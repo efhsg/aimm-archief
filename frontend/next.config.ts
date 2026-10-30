@@ -1,0 +1,19 @@
+import type { NextConfig } from "next";
+
+// Next.js legt rewrites vast tijdens `next build`; de web-image krijgt AIMM_API_URL
+// daarom als build-argument. Wijzigen vraagt een nieuwe build van `web`.
+function apiUrl(): string {
+  const value = process.env.AIMM_API_URL;
+  if (!value) {
+    throw new Error("AIMM_API_URL ontbreekt (interne API-URL, bijvoorbeeld http://api:8000)");
+  }
+  return value.replace(/\/+$/, "");
+}
+
+const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  // Alleen de publieke API doorsturen; health-routes blijven intern.
+  rewrites: async () => [{ source: "/api/v1/:path*", destination: `${apiUrl()}/api/v1/:path*` }],
+};
+
+export default nextConfig;
