@@ -43,7 +43,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [ ] SQLAlchemy Data Mapper, Alembic, eerste Securities-migratie en seed; leesroutes volgens het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract).
 - [ ] Read-only Next.js-pagina met laad-, leeg- en foutstatus.
 - [x] README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's (Claude, 30 okt; hostcommando's zelf nog niet uitgevoerd, zie volgende taak; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
-- [ ] Erwin bouwt en start; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren.
+- [ ] Erwin bouwt en start; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren. Eén commando: `sh scripts/verify-1a.sh` (log in `artifacts/`); `db` gebruikt de officiële image als UID 999.
 - [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen. Claude gedaan (30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)); Codex open.
 - [x] Compacte gedeelde leesroute toegevoegd: [AGENTS.md](../AGENTS.md) en [CLAUDE.md](../CLAUDE.md); documentverwijzingen gecontroleerd.
 

@@ -4,9 +4,10 @@ Bewijs en beperkingen per fase. Taakstatus staat uitsluitend in de [todo](aimm_t
 
 ## Fase 1a — Skelet
 
-**Getoetste versie:** code op commit `c8ceacc` (branch `main`, niet gepusht).
+**Getoetste versie laag 1:** code op commit `c8ceacc` (branch `main`, niet gepusht); de
+vervolgwijziging van `compose.yaml` raakt geen code die laag 1 controleert.
 **Uitvoerder laag 1:** Claude (Opus 5.5) in de PromptManager-runner, 30 oktober 2026.
-**Laag 2:** nog niet uitgevoerd; zie [Open controles](#open-controles).
+**Laag 2:** nog niet uitgevoerd; Erwin draait `sh scripts/verify-1a.sh`, zie [Open controles](#open-controles).
 
 ### Versies
 
@@ -31,8 +32,14 @@ Keuzes binnen de lijnen van het plan:
   build-argument van `web`.
 - **Images zonder bronmounts:** `api` en `web` draaien de gebouwde image; een codewijziging
   vraagt een nieuwe build van die dienst.
-- **PostgreSQL als UID 1000:** `docker/db.Dockerfile` zet de `postgres`-gebruiker op
-  UID/GID 1000, zodat ook `db` zonder root draait.
+- **PostgreSQL:** de officiële image `postgres:18.6-trixie`, gestart met `user: postgres`
+  en `cap_drop: [ALL]`. De server draait als UID 999 (niet 1000) en de entrypoint start
+  niet als root. Dat werkt omdat `/var/lib/postgresql` in de image eigendom is van
+  `postgres` (gecontroleerd in de officiële Dockerfile) en een nieuw named volume die
+  eigenaar overneemt; een volume dat eerder door een andere UID is aangemaakt vraagt
+  `docker compose down --volumes`. De eerdere eigen image (`docker/db.Dockerfile`) is vervallen.
+- **Healthcheck `db` via TCP** (`pg_isready -h 127.0.0.1`): tijdens de eerste initialisatie
+  luistert de tijdelijke server alleen op de unix-socket en mag `db` nog niet gezond heten.
 
 ### Laag 1: commando's en exitstatus
 
@@ -75,18 +82,26 @@ Geen vervanging van laag 2; ze verkleinen alleen het risico vóór Erwins uitvoe
   `aimm-feature-x`/8505 en `aimm-y`/8506, tweede run laat `.env` ongemoeid, rechten 600.
   De runner heeft geen `ss`; de controle op bezette hostpoorten is daar niet getoetst.
 - `compose.yaml` geparst met js-yaml (merges correct); `docker compose config` is niet uitgevoerd.
+- `scripts/verify-1a.sh` (`sh -n` en een proefrun met nagebootste `docker` en `curl`):
+  het goede pad doorloopt stap 0–20 met exit 0; een tweede migratie met `Running upgrade`
+  stopt in stap 11 met exit 1 en voegt `docker compose ps -a` en `logs` aan het log toe.
+  Dit toetst alleen de controlelogica, niet Docker zelf.
 
 ### Open controles
 
-Uit te voeren door Erwin met de [hostcommando's](../README.md#hostcommandos). Leg per
-controle versie, commando, exitstatus en relevante uitvoer vast.
+Uit te voeren door Erwin met `sh scripts/verify-1a.sh` (zie de [README](../README.md#verificatie-stap-1a-in-één-commando));
+het log in `artifacts/` legt versies, commit, commando's, exitstatus en uitvoer vast.
+Stap 16 controleert de HTML-schil en de API via de rewrite met `curl`; dat de browser het
+aandeel en het fictief-label rendert, blijft een korte handmatige controle.
 
 | Controle (implementatieplan, hoofdstuk 9) | Status |
 |---|---|
 | Tooling-images en app-images bouwen | Niet geverifieerd |
 | Migraties: lege database naar head; tweede run zonder wijziging | Niet geverifieerd |
 | Seed: tweede run geeft hetzelfde id | Niet geverifieerd |
-| Pagina toont het fictieve aandeel met fictief-label | Niet geverifieerd |
+| Pagina en API via `web`: HTML-schil, lijst en detail met het seed-id | Niet geverifieerd |
+| Browser toont het aandeel met fictief-label | Niet geverifieerd (handmatig) |
+| Poorten en gebruikers: alleen `web` op 127.0.0.1; `api`/`web` UID 1000, `db` UID 999 | Niet geverifieerd |
 | Persistentie: record blijft na `down`/`up` | Niet geverifieerd |
 | Gereedheid: databaseuitval maakt readiness negatief, herstel positief | Niet geverifieerd |
 | Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Niet geverifieerd |

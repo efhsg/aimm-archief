@@ -1,0 +1,256 @@
+#!/bin/sh
+# Laag-2-verificatie van stap 1a op de host: voert de overdrachtsstappen 1–20 uit,
+# controleert elke verwachte uitkomst en stopt bij de eerste afwijking (exit 1).
+# Alle uitvoer gaat met tijdstempels naar artifacts/verify-1a-<UTC>.log; bij een
+# afwijking komen `docker compose ps -a` en `docker compose logs` erbij.
+#
+# Gebruik vanuit de repository-root: sh scripts/verify-1a.sh
+#
+# Let op: na het aanmaken van een ontbrekende .env (Compose heeft die nodig) volgt
+# `docker compose down --volumes`; de fictieve database van dit project wordt gewist.
+# Na afloop blijft de stack draaien, zodat je de pagina in de browser kunt bekijken.
+set -u
+
+cd "$(dirname "$0")/.." || exit 1
+root=$(pwd)
+
+backend_tooling=aimm-backend-tooling:py3.15.2-uv0.13.6
+frontend_tooling=aimm-frontend-tooling:node26.13.0-pnpm12.16.1
+
+mkdir -p artifacts || exit 1
+started=$(date -u +%Y%m%dT%H%M%SZ)
+log="$root/artifacts/verify-1a-$started.log"
+out="$root/artifacts/.verify-1a-$started.out"
+rc_file="$root/artifacts/.verify-1a-$started.rc"
+trap 'rm -f "$out" "$rc_file"' EXIT
+step=0
+
+ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+say() { printf '%s %s\n' "$(ts)" "$*" | tee -a "$log"; }
+
+stamp() {
+    while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s   %s\n' "$(ts)" "$line"
+    done | tee -a "$log"
+}
+
+fail() {
+    say "AFWIJKING in stap $step: $*"
+    say "--- docker compose ps -a"
+    docker compose ps -a 2>&1 | stamp
+    say "--- docker compose logs"
+    docker compose logs --no-color --timestamps 2>&1 | stamp
+    say "VERIFICATIE MISLUKT; log: $log"
+    exit 1
+}
+
+begin() {
+    step=$1
+    shift
+    say "=== Stap $step: $*"
+}
+
+# Voert een commando uit; uitvoer naar terminal en log, en ruw naar $out voor controles.
+run() {
+    say "\$ $*"
+    { "$@" 2>&1; echo $? >"$rc_file"; } </dev/null | tee "$out" | stamp
+    rc=$(cat "$rc_file")
+    say "  exit $rc"
+    return "$rc"
+}
+
+must() { run "$@" || fail "exitstatus $rc voor: $*"; }
+
+expect() { grep -qF -- "$1" "$out" || fail "verwacht in uitvoer: $1"; }
+
+expect_regex() { grep -qE -- "$1" "$out" || fail "verwacht in uitvoer (regex): $1"; }
+
+expect_not() { if grep -qF -- "$1" "$out"; then fail "onverwacht in uitvoer: $1"; fi; }
+
+env_value() { sed -n "s/^$1=//p" .env | tail -n 1; }
+
+container() {
+    id=$(docker compose ps -q "$1")
+    [ -n "$id" ] || fail "geen container voor $1"
+    printf '%s' "$id"
+}
+
+wait_healthy() {
+    deadline=$(($(date +%s) + $2))
+    while :; do
+        health=$(docker inspect -f '{{.State.Health.Status}}' "$(container "$1")" 2>/dev/null)
+        [ "$health" = healthy ] && break
+        [ "$(date +%s)" -lt "$deadline" ] || fail "$1 werd niet healthy binnen $2 s (laatste status: $health)"
+        sleep 2
+    done
+    say "$1 is healthy"
+}
+
+port_bindings() {
+    docker inspect -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostIp}}:{{.HostPort}}->{{$p}} {{end}}{{end}}' "$(container "$1")"
+}
+
+ready_probe() {
+    must docker compose exec -T web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()), (e) => { console.log('fout', e.message); process.exit(1); })"
+}
+
+say "AIMM verificatie stap 1a; log: $log"
+
+begin 0 "Omgeving vastleggen"
+command -v docker >/dev/null 2>&1 || fail "docker ontbreekt"
+command -v curl >/dev/null 2>&1 || fail "curl ontbreekt"
+must docker version --format 'Docker Engine {{.Server.Version}}'
+must docker compose version
+must git log -1 --format='Commit %H %s'
+run git status --short
+say "Host-UID: $(id -u)"
+
+begin 1 "Ontbrekende .env aanmaken, daarna schone start"
+must sh docker/setup-env.sh
+project=$(env_value COMPOSE_PROJECT_NAME)
+port=$(env_value AIMM_WEB_PORT)
+host=$(env_value AIMM_HOSTNAME)
+[ -n "$project" ] && [ -n "$port" ] || fail ".env mist COMPOSE_PROJECT_NAME of AIMM_WEB_PORT"
+say "Project $project, poort $port, hostnaam $host"
+must docker compose down --volumes --remove-orphans
+
+begin 2 "Tooling-image backend bouwen"
+must docker build --target tooling -t "$backend_tooling" -f docker/backend.Dockerfile .
+
+begin 3 "Toolversies backend"
+must docker run --rm "$backend_tooling" sh -c 'python --version && uv --version'
+expect "Python 3.15.2"
+expect "uv 0.13.6"
+
+begin 4 "uv.lock is actueel (alleen-lezen mounts)"
+must docker run --rm \
+    -v "$root/backend/pyproject.toml:/work/pyproject.toml:ro" \
+    -v "$root/backend/uv.lock:/work/uv.lock:ro" \
+    -v "$root/backend/.python-version:/work/.python-version:ro" \
+    "$backend_tooling" uv lock --check
+expect "Resolved"
+
+begin 5 "Tooling-image frontend bouwen"
+must docker build --target tooling -t "$frontend_tooling" -f docker/frontend.Dockerfile .
+
+begin 6 "Toolversies frontend"
+must docker run --rm "$frontend_tooling" sh -c 'node --version && pnpm --version'
+expect "v26.13.0"
+expect "12.16.1"
+
+begin 7 "pnpm-lock.yaml is actueel (alleen-lezen mounts)"
+must docker run --rm \
+    -v "$root/frontend/package.json:/work/package.json:ro" \
+    -v "$root/frontend/pnpm-lock.yaml:/work/pnpm-lock.yaml:ro" \
+    -v "$root/frontend/pnpm-workspace.yaml:/work/pnpm-workspace.yaml:ro" \
+    "$frontend_tooling" pnpm install --lockfile-only --frozen-lockfile
+
+begin 8 "App-images bouwen"
+must docker compose build
+must docker image inspect --format '{{.RepoTags}}' "$project-backend" "$project-web"
+
+begin 9 "Database starten"
+must docker compose up -d --wait --wait-timeout 120 db
+wait_healthy db 10
+
+begin 10 "Migreren op een lege database"
+must docker compose run --rm -T migrate
+expect "Running upgrade  -> 0001"
+
+begin 11 "Tweede migratie wijzigt niets"
+must docker compose run --rm -T migrate
+expect_not "Running upgrade"
+must docker compose run --rm -T migrate alembic current
+expect "0001 (head)"
+
+begin 12 "Seeden, twee keer"
+must docker compose run --rm -T api aimm seed
+security_id=$(sed -n "s/^Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id \([0-9a-f-]*\))\$/\1/p" "$out")
+[ -n "$security_id" ] || fail "geen seedregel met id gevonden"
+must docker compose run --rm -T api aimm seed
+expect "(id $security_id)"
+say "Seed-id $security_id is na herhalen gelijk"
+
+begin 13 "web en api starten"
+must docker compose up -d --wait --wait-timeout 180 web api
+wait_healthy api 10
+wait_healthy web 10
+
+begin 14 "Status, poorten en gebruikers"
+must docker compose ps
+db_ports=$(port_bindings db)
+api_ports=$(port_bindings api)
+web_ports=$(port_bindings web)
+say "Poortbindingen: db='$db_ports' api='$api_ports' web='$web_ports'"
+[ -z "$db_ports" ] || fail "db heeft een hostpoort: $db_ports"
+[ -z "$api_ports" ] || fail "api heeft een hostpoort: $api_ports"
+[ "$web_ports" = "127.0.0.1:$port->3000/tcp " ] || fail "web is niet alleen aan 127.0.0.1:$port gebonden: $web_ports"
+for check in api:1000 web:1000 db:999; do
+    service=${check%%:*}
+    must docker compose exec -T "$service" id -u
+    [ "$(tr -d '\r\n' <"$out")" = "${check#*:}" ] || fail "$service draait niet als UID ${check#*:}"
+done
+
+begin 15 "Logs na de start"
+must docker compose logs --no-color api web
+expect "Application startup complete"
+expect_not "Traceback"
+
+begin 16 "Pagina en API via web (curl in plaats van browser)"
+must curl -fsS "http://127.0.0.1:$port/"
+expect '<html lang="nl">'
+expect "Aandelen laden"
+must curl -fsS "http://127.0.0.1:$port/api/v1/securities"
+expect "\"id\":\"$security_id\""
+expect '"name":"AIMM Demo-aandeel"'
+expect '"symbol":"AIMM-DEMO"'
+expect '"exchange":"DEMO"'
+expect '"currency":"EUR"'
+expect '"is_fictitious":true'
+must curl -fsS "http://127.0.0.1:$port/api/v1/securities/$security_id"
+expect "\"id\":\"$security_id\""
+must curl -sS -o /dev/null -w 'HTTP %{http_code}\n' "http://127.0.0.1:$port/health/ready"
+expect "HTTP 404"
+must docker compose logs --no-color api
+expect_regex '\[[0-9a-f]{32}\] GET /api/v1/securities 200'
+
+begin 17 "Persistentie na down en up"
+must docker compose down
+must docker volume inspect --format '{{.Name}}' "${project}_db-data"
+must docker compose up -d --wait --wait-timeout 180 web api
+must curl -fsS "http://127.0.0.1:$port/api/v1/securities"
+expect "\"id\":\"$security_id\""
+[ "$(grep -o '"id":' "$out" | wc -l)" -eq 1 ] || fail "verwacht precies één effect na down/up"
+
+begin 18 "Readiness met database"
+ready_probe
+expect '200 {"status":"ready"}'
+
+begin 19 "Readiness zonder database"
+must docker compose stop db
+must docker compose ps --status running --services
+expect "api"
+expect "web"
+expect_not "db"
+probe_start=$(date +%s)
+ready_probe
+probe_seconds=$(($(date +%s) - probe_start))
+expect '503 {"status":"not_ready"}'
+[ "$probe_seconds" -le 15 ] || fail "readiness duurde $probe_seconds s (begrensde wachttijd verwacht)"
+say "Readiness negatief binnen $probe_seconds s"
+must curl -sS -w '\nHTTP %{http_code}\n' "http://127.0.0.1:$port/api/v1/securities"
+expect "HTTP 503"
+expect "Database tijdelijk niet beschikbaar"
+
+begin 20 "Database weer starten"
+must docker compose start db
+wait_healthy db 90
+ready_probe
+expect '200 {"status":"ready"}'
+must curl -fsS "http://127.0.0.1:$port/api/v1/securities"
+expect "\"id\":\"$security_id\""
+
+say "ALLE CONTROLES GESLAAGD"
+say "De stack draait: http://$host:$port (of http://127.0.0.1:$port)"
+say "Log: $log"

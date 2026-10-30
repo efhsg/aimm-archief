@@ -14,7 +14,8 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 |---|---|
 | `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities` (module) en `aimm.application` (HTTP, CLI, samenstelling) |
 | `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client |
-| `docker/` | Dockerfiles (`tooling`- en `app`-stage), PostgreSQL-image en `setup-env.sh` |
+| `docker/` | Dockerfiles (`tooling`- en `app`-stage) en `setup-env.sh` |
+| `scripts/verify-1a.sh` | Laag-2-verificatie van stap 1a op de host |
 | `compose.yaml` | Diensten `db`, `api`, `web` en het eenmalige `migrate` |
 
 | Dienst | Bereikbaarheid |
@@ -24,7 +25,8 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 | `db` | Alleen intern; eigen volume `db-data` per Compose-project |
 | `migrate` | Alleen via `docker compose run --rm migrate` (profiel `tools`) |
 
-Alle containers draaien als UID/GID 1000 zonder extra capabilities.
+`api`, `migrate` en `web` draaien als UID/GID 1000, `db` (officiële `postgres`-image) direct
+als `postgres` (UID 999); geen enkele container heeft extra capabilities of een root-entrypoint.
 
 ## Installatie en start
 
@@ -32,7 +34,7 @@ Alle commando's vanuit de worktree-root op de host.
 
 ```sh
 sh docker/setup-env.sh                   # maakt een ontbrekende .env (bestaande blijft)
-docker compose build                     # bouwt db-, backend- en web-image
+docker compose build                     # bouwt backend- en web-image
 docker compose up -d db
 docker compose run --rm migrate          # lege database naar head
 docker compose run --rm api aimm seed    # fictief demo-aandeel; herhaalbaar
@@ -55,7 +57,7 @@ databasewachtwoord.
 |---|---|---|
 | Tooling-image backend | `docker build --target tooling -t aimm-backend-tooling:py3.15.2-uv0.13.6 -f docker/backend.Dockerfile .` | Image gebouwd |
 | Tooling-image frontend | `docker build --target tooling -t aimm-frontend-tooling:node26.13.0-pnpm12.16.1 -f docker/frontend.Dockerfile .` | Image gebouwd |
-| App-images | `docker compose build` | `db`, `api` (image `<project>-backend`, ook voor `migrate`) en `web` gebouwd |
+| App-images | `docker compose build` | `api` (image `<project>-backend`, ook voor `migrate`) en `web` gebouwd; `db` gebruikt `postgres:18.6-trixie` |
 | Database starten | `docker compose up -d db` | `db` wordt `healthy` |
 | Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001`; een volgende run toont geen upgrade |
 | Seeden | `docker compose run --rm api aimm seed` | `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id …)`; herhalen geeft hetzelfde id |
@@ -63,6 +65,21 @@ databasewachtwoord.
 | Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads |
 | Readiness | `docker compose exec web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()))"` | `200 {"status":"ready"}`; zonder database of migratie `503 {"status":"not_ready"}` |
 | Stoppen | `docker compose down` (zonder `--volumes`) | Containers en netwerk weg; volume `db-data` blijft |
+
+### Verificatie stap 1a in één commando
+
+```sh
+sh scripts/verify-1a.sh
+```
+
+Het script maakt zo nodig `.env`, begint daarna met `docker compose down --volumes`
+(de fictieve database van dit project wordt gewist) en doorloopt alle stappen hierboven:
+tooling- en app-images, migratie twee keer, seed twee keer, poorten en gebruikers,
+pagina en API via `curl`, persistentie na `down`/`up` en readiness met en zonder database.
+Het stopt bij de eerste afwijking met exitstatus 1 en schrijft alles met tijdstempels
+naar `artifacts/verify-1a-<UTC>.log`, bij een fout aangevuld met `docker compose ps -a`
+en `docker compose logs`. Daarna blijft de stack draaien. Het script gebruikt naast Docker
+en Compose alleen `curl`, `sh docker/setup-env.sh` en `git` (alleen-lezen, voor de commit in het log).
 
 Wijzig je code, bouw dan alleen de betrokken image opnieuw en vervang die container,
 bijvoorbeeld `docker compose build api && docker compose up -d api`. Starten werkt
