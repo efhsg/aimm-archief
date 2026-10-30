@@ -1,6 +1,6 @@
 # AIMM — Architectuuroverzicht
 
-**Status:** Ontwerp; applicatiecode en runtimevalidatie zijn nog niet gerealiseerd.
+**Status:** Fase 1a-code (Securities en Application) aanwezig; runtimevalidatie in Docker staat nog open.
 
 Dit is het centrale overzicht voor ontwikkelaars en coding-agents. Diagrammen
 tonen de geplande relaties, geen bewijs van werkende infrastructuur. De
@@ -128,23 +128,27 @@ in Evidence vastgelegd. Deze route wijzigt het lokale financiële leespad niet.
 
 ## Modules in de eerste implementatie
 
-Onderstaande modules zijn gepland voor het fundament, nog niet geïmplementeerd.
-Werk deze secties bij zodra hun code bestaat; voeg toekomstige modules pas toe
-wanneer ze daadwerkelijk worden gebouwd. De grotere modulekaart staat in het MVP.
+Deze modules bestaan sinds stap 1a (`backend/src/aimm/`). Voeg toekomstige modules
+pas toe wanneer ze daadwerkelijk worden gebouwd. De grotere modulekaart staat in het MVP.
+De importgrenzen worden gecontroleerd met import-linter (`[tool.importlinter]` in
+`backend/pyproject.toml`).
 
 ### Application
 
-Coördineert HTTP/CLI-invoer, authenticatie, use-cases, transacties en het samenstellen
-van concrete adapters. Transportcode roept de use-cases aan; financiële logica
-hoort hier niet. Application gebruikt uitsluitend publieke moduleoperaties, met
-de beperkte bootstrap-uitzondering uit de ontwikkelstandaard voor samenstelling.
+Coördineert HTTP/CLI-invoer, use-cases, transacties en het samenstellen van concrete
+adapters (authenticatie volgt in fase 1b). `config.py` valideert de omgeving,
+`bootstrap.py` levert de transactiecontext en readiness, `use_cases.py` bepaalt wat
+samen slaagt of faalt, `http.py` en `cli.py` (`aimm seed`) zijn de transportlagen.
+Financiële logica hoort hier niet. Application gebruikt uitsluitend publieke
+moduleoperaties, met de beperkte bootstrap-uitzondering uit de ontwikkelstandaard.
 
 ### Securities
 
-Bezit onderneming, effect en notering. Biedt de publieke leesoperaties en
-naamswijziging uit het [eerste gebruikscontract](project/aimm_implementation_plan.md#eerste-gebruikscontract).
-`api.py` en `contracts.py` vormen de publieke grens; opslagprotocol en
-SQLAlchemy-adapter blijven intern. Een klein intern protocol mag in `api.py` staan.
+Bezit onderneming, effect en notering (schema `securities`). Biedt de publieke
+leesoperaties uit het [eerste gebruikscontract](project/aimm_implementation_plan.md#eerste-gebruikscontract)
+en het idempotent aanmaken van een fictief effect; naamswijziging volgt in fase 1b.
+`api.py` (`Securities`) en `contracts.py` vormen de publieke grens; het opslagprotocol
+`_SecuritiesStore` en de SQLAlchemy-adapter in `adapters/postgres.py` blijven intern.
 Andere modules lezen geen Securities-tabellen of ORM-objecten rechtstreeks.
 Securities is niet afhankelijk van Application of andere domeinmodules.
 

@@ -40,8 +40,9 @@ hoofdstuk 1; leg een onopgelost conflict voor.
 
 ## Commando's
 
-Beoogde vorm; bij stap 1a vervangen door de geteste commando's. Controles wijzigen
-geen code of lockfiles; formatteren en genereren zijn aparte handelingen.
+Laag 1, getest in de runner bij stap 1a (uv 0.13.6, Python 3.15.2, Node 26.13.0,
+pnpm 12.16.1). Controles wijzigen geen code of lockfiles; formatteren en genereren
+zijn aparte handelingen. Laag-2-commando's (Docker/Compose) staan in de [README](README.md).
 
 | Handeling | Commando (vanuit de worktree-root) |
 |---|---|
@@ -55,6 +56,7 @@ geen code of lockfiles; formatteren en genereren zijn aparte handelingen.
 
 Een dependency toevoegen of bijwerken is een bewuste handeling (`uv add`,
 `pnpm add`); controleer daarna de lockfilediff. Bewerk lockfiles nooit met de hand.
+Het buildscriptbeleid van pnpm staat met reden in `frontend/pnpm-workspace.yaml`.
 
 ## Klaar (Definition of Done)
 

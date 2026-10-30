@@ -1,7 +1,7 @@
 # AIMM — Todo
 
 **Datum:** 30 oktober 2026  
-**Status:** Technische hoofdkeuzes vastgesteld; implementatie nog niet gestart.
+**Status:** Stap 1a gebouwd en laag 1 groen; laag-2-controles door Erwin staan open.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -32,19 +32,19 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] Git-binding gecontroleerd (Erwin, 30 okt, `gh`): `/opt/dev/aim/aimm` is een werkmap op `main`, gekoppeld aan private `efhsg/aimm` met ADMIN-recht; SSH-toegang werkt; Git 2.53.
 - [x] Webpoort 8504 vrij (Erwin, 30 okt; alleen 8503 in gebruik door `pma_nginx`).
 - [x] TypeScript 6.0.x gekozen: TypeScript 7.0.2 breekt typescript-eslint en openapi-typescript (30 okt getest); zie implementatieplan, hoofdstuk 2.
-- [ ] Exacte patchversies kiezen; Next.js pas na de security-release van 3 november.
+- [ ] Exacte patchversies kiezen; Next.js pas na de security-release van 3 november. Gekozen bij stap 1a ([verslag](aimm_implementation_report.md#fase-1a--skelet)); Next.js 16.4.3 is voorlopig en wordt na 3 november herpind.
 
 ### Stap 1a — Skelet
 
-- [ ] Minimale backend- en frontendstructuur; tooling-stages; packages en lockfiles daarmee genereren.
-- [ ] ruff, mypy strict, import-linter, `tsc` strict, ESLint en pytest inrichten volgens de ontwikkelstandaard.
+- [ ] Minimale backend- en frontendstructuur; tooling-stages; packages en lockfiles daarmee genereren. Structuur en lockfiles gereed (runner, zelfde versies als de tooling-stages); bouwen van de tooling-images wacht op Erwin ([verslag](aimm_implementation_report.md#fase-1a--skelet)).
+- [x] ruff, mypy strict, import-linter, `tsc` strict, ESLint en pytest inrichten volgens de ontwikkelstandaard (Claude, 30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
 - [ ] Compose met `db`, `api`, `web`, `migrate`, zonder vaste projectnaam of poort; configuratievoorbeelden, secretscheiding, volumes en healthchecks.
-- [ ] Setupcommando dat per worktree een ontbrekende `.env` aanmaakt (eigen `COMPOSE_PROJECT_NAME`, poort, hostnaam `aimm-<suffix>.localhost`, vanaf 1b ook de sleutel); een bestaande `.env` blijft ongemoeid.
+- [x] Setupcommando dat per worktree een ontbrekende `.env` aanmaakt (eigen `COMPOSE_PROJECT_NAME`, poort, hostnaam `aimm-<suffix>.localhost`, vanaf 1b ook de sleutel); een bestaande `.env` blijft ongemoeid. `docker/setup-env.sh`, getest in een wegwerprepository (Claude, 30 okt; poortcontrole met `ss` alleen op de host; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
 - [ ] SQLAlchemy Data Mapper, Alembic, eerste Securities-migratie en seed; leesroutes volgens het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract).
 - [ ] Read-only Next.js-pagina met laad-, leeg- en foutstatus.
-- [ ] README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's.
+- [x] README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's (Claude, 30 okt; hostcommando's zelf nog niet uitgevoerd, zie volgende taak; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
 - [ ] Erwin bouwt en start; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren.
-- [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen.
+- [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen. Claude gedaan (30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)); Codex open.
 - [x] Compacte gedeelde leesroute toegevoegd: [AGENTS.md](../AGENTS.md) en [CLAUDE.md](../CLAUDE.md); documentverwijzingen gecontroleerd.
 
 ### Stap 1b — Gebruiksketen
