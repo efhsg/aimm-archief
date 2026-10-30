@@ -1,7 +1,7 @@
 # AIMM — Plan van aanpak
 
 **Datum:** 30 oktober 2026  
-**Versie:** 1.3  
+**Versie:** 1.4  
 **Status:** Vastgelegde fasering; uitvoering en acceptatie nog te realiseren.
 
 ## 1. Doel en gebruik
@@ -26,8 +26,9 @@ binnen de overeengekomen scope werkt de uitvoerder zelfstandig.
 
 PromptManager ondersteunt bouwen en onderhouden. AIMM draait zelfstandig.
 Erwin start Docker-builds en containers vanaf de host; projecttools en applicatiecode
-draaien in containers. Een LLM zonder Docker-toegang bereidt exacte commando's voor
-en beoordeelt de vastgelegde uitvoer. Ontbrekende toegang wordt niet omzeild.
+draaien in containers. Een LLM draait de snelle controles zelf in de PromptManager-runner,
+bereidt de overige commando's voor en beoordeelt de vastgelegde uitvoer. Ontbrekende
+toegang wordt niet omzeild.
 
 Per fase:
 
@@ -86,23 +87,26 @@ zijn geen voorwaarde voor deze fasen.
 
 ## 4. Fase 1 — Werkend fundament
 
-**Doel:** aantonen dat AIMM zelfstandig kan worden gebouwd, gebruikt en hersteld.
+**Doel:** aantonen dat AIMM zelfstandig kan worden gebouwd en gebruikt, en dat
+de coding-agents hun eigen wijzigingen kunnen controleren.
 
-**Scope:** repository, agentleesroute, container-tooling, Next.js, beveiligde
-FastAPI, PostgreSQL, Alembic en lichte CI. De functionele doorsnede is het
-[eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract).
-Geen echte financiële berekening, worker of AI-integratie.
+**Scope:** in twee delen. 1a: repository, agentleesroute, container-tooling,
+Compose, PostgreSQL, Alembic en een read-only pagina. 1b: single-user toegang,
+hernoemen, gegenereerde API-typen, één browsersmoketest en lichte CI. De functionele
+doorsnede is het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract).
+Geen back-up, HTTPS-ingang, financiële berekening, worker of AI-integratie;
+back-up en herstel volgen vóór de eerste echte import in fase 2.
 
 | ID | Verificatie | Verwachte uitkomst |
 |---|---|---|
 | F1.1 | Bouw en start vanuit een schone instantie volgens de README, zonder toegang tot PromptManager | Images bouwen; migratie en healthchecks slagen; AIMM gebruikt uitsluitend eigen configuratie en opslag |
 | F1.2 | Ontgrendel, lees en hernoem het fictieve aandeel; probeer ongeldige toegang en een ongeldige naam | Geldige wijziging zichtbaar en opgeslagen; ongeldige toegang levert geen gegevens; ongeldige naam wijzigt niets |
 | F1.3 | Lees onafhankelijk opnieuw, seed opnieuw en vervang containers | Hetzelfde effect-ID en de gewijzigde naam blijven behouden; geen dubbele seedrecords |
-| F1.4 | Maak een back-up en herstel naar een geïsoleerd doel; controleer rotatie en externe kopie | Record en migratiestatus kloppen; back-upbeleid is aangetoond, inclusief externe synchronisatie |
+| F1.4 | Laat Claude en Codex in de PromptManager-runner de snelle controles draaien, ook na een bewust ingevoerde verboden import en typefout | Beide agents volgen dezelfde leesroute en commando's; de controles falen op de fouten en slagen na herstel |
 | F1.5 | Voer de fundamentcontroles uit hoofdstuk 9 van het implementatieplan uit, zoveel mogelijk in dezelfde doorloop | Controles en lichte CI slagen; agentleesroute, grenzen en zelfstandige bediening zijn geverifieerd |
 
 **Bewijs:** één compacte doorloop met build-/migratielogs, API- of browserresultaten,
-CI-run en herstelresultaat. De concrete technische criteria blijven in het
+agentcontroles en CI-run. De concrete technische criteria blijven in het
 implementatieplan; bovenstaande rijen groeperen die zonder ze te vervangen.
 
 ## 5. Fase 2 — Aandelendossier en eerste data-import
@@ -111,8 +115,9 @@ implementatieplan; bovenstaande rijen groeperen die zonder ze te vervangen.
 bedrijfsdata voor analyses zonder afhankelijkheid van FMP-beschikbaarheid.
 
 **Scope:** echte effecten invoeren/selecteren, rijke Tiptap-notities, documenten
-toevoegen en terugvinden. Evidence beheert brongegevens; de eigen bestandsopslag
-wordt toegevoegd aan back-up en herstel. Bouw ook de eerste FMP-adapter binnen Evidence:
+toevoegen en terugvinden. Evidence beheert brongegevens. Richt vóór de eerste echte
+import back-up en herstel in volgens het [back-upbeleid](aimm_techstack.md#bestandsopslag--vastgesteld),
+inclusief de eigen bestandsopslag. Bouw ook de eerste FMP-adapter binnen Evidence:
 expliciete import van de benodigde bedrijfsidentiteit en financiële historie naar
 lokale opslag volgens het [MVP-contract](aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)
 en de [opslaguitwerking](aimm_techstack.md#fmp-import-en-lokale-opslag).
@@ -130,7 +135,7 @@ Geen generieke document-AI, OCR-pijplijn of automatische analyse.
 | F2.2 | Sla een Tiptap-document met opmaak en ondersteunde verwijzing op, heropen en wijzig het | Inhoud en ondersteunde structuur blijven behouden volgens het editorcontract; revisies/verwijzingen blijven consistent |
 | F2.3 | Zoek een unieke testterm, wijzig die term en herbouw de zoekrepresentatie | De juiste notitie wordt gevonden; verwijderde tekst verdwijnt uit actuele zoekresultaten; herbouw levert dezelfde actuele treffers |
 | F2.4 | Vraag een ontbrekend document en een referentie buiten de toegestane opslag op | Verklaarbare fout; geen willekeurige bestanden of gegevens uit een ander dossier teruggegeven |
-| F2.5 | Herstel database en bestanden gezamenlijk in een geïsoleerde instantie | Notities leesbaar, documenten via hun dossierreferentie bereikbaar en bestandsinhoud gelijk aan de bron, gecontroleerd met hash |
+| F2.5 | Maak een back-up volgens het beleid en herstel database en bestanden gezamenlijk in een geïsoleerde instantie; controleer rotatie en externe kopie | Notities leesbaar, documenten via hun dossierreferentie bereikbaar en bestandsinhoud gelijk aan de bron, gecontroleerd met hash; back-upbeleid aangetoond, inclusief externe synchronisatie |
 | F2.6 | Importeer een kleine vaste FMP-fixture en een beperkte echte levering; blokkeer daarna FMP en lees de dataset opnieuw, ook na herstel | Ruwe payload, genormaliseerde feiten en herkomst zijn lokaal aanwezig en consistent; leesacties veroorzaken nul FMP-requests; echte import toont werkende aansluiting |
 | F2.7 | Vergelijk de minimale gegevenslijst met een volledig en een bewust onvolledig Ahold-testsnapshot | Verplichte velden, perioden en eenheden zijn expliciet; de volledigheidscontrole vindt de vooraf aangebrachte lacune en toont conflicten zonder nulwaarden te verzinnen |
 | F2.8 | Extraheer een tekst-PDF en aangeleverde tekst, zoek een bekende passage en probeer een scan zonder tekst | De tekst is terug te vinden onder de juiste bronrevisie en fysieke PDF-pagina of passage-ID; niet-leesbare inhoud krijgt geen successtatus |

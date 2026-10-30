@@ -11,18 +11,20 @@ acceptatie. De [todo-lijst](project/aimm_todo.md) beheert uitsluitend de voortga
 
 ## Ontwikkeling en beheer
 
-PromptManager laat coding-agents de AIMM-code en configuratie onderhouden. Erwin
-voert Docker/Compose-aanroepen handmatig uit op de host. Agents en projecttools
-draaien in containers; de agents krijgen geen algemene Docker-daemontoegang.
+PromptManager laat coding-agents de AIMM-code en configuratie onderhouden. De
+agents draaien de snelle controles zelf in de PromptManager-runner (laag 1). Erwin
+voert Docker/Compose-aanroepen handmatig uit op de host (laag 2); de agents krijgen
+geen Docker-daemontoegang.
 
 ```mermaid
 flowchart TD
     Erwin["Erwin"] -->|Ontwikkelopdracht| PM["PromptManager"]
-    subgraph Ontwikkeling["Ontwikkelcontainers"]
+    subgraph Runner["PromptManager-runner"]
         PM --> Agents["Claude en Codex"]
+        Agents -->|Laag 1: lint, typen, unit-tests| Checks["uv en pnpm"]
     end
-    Agents -->|Wijzigingen| Repo["AIMM-repository"]
-    Erwin -->|Handmatige commando's| Docker["Docker en Compose op de host"]
+    Agents -->|Wijzigingen| Repo["AIMM-worktree"]
+    Erwin -->|Laag 2: handmatige commando's| Docker["Docker en Compose op de host"]
     Repo -->|Buildcontext en configuratie| Docker
     Docker -->|Bouwt en start| AIMM["Zelfstandige AIMM-containers"]
 ```
@@ -30,36 +32,29 @@ flowchart TD
 Er loopt geen runtimeverbinding van AIMM naar PromptManager. Containerbeheer
 vanuit PromptManager is een nog te specificeren nice-to-have en staat daarom niet
 als bestaande verbinding in het diagram. Begin met één actieve ontwikkelinstantie;
-een extra instantie volgt pas bij parallel werk. Een geïsoleerde hersteltest blijft
-onderdeel van de eerste oplevercontrole.
+een extra instantie volgt pas bij parallel werk.
 
 ## Eerste oplevering
 
-De browser ontgrendelt de applicatie en leest of wijzigt een fictief aandeel.
-Next.js verzorgt de UI en stuurt API-verkeer door naar FastAPI onder dezelfde
+De browser ontgrendelt de applicatie (fase 1b) en leest of wijzigt een fictief
+aandeel. Next.js verzorgt de UI en stuurt API-verkeer door naar FastAPI onder dezelfde
 origin. FastAPI voert de use-case uit via Securities en diens PostgreSQL-adapter.
 
 ```mermaid
 flowchart TD
-    Browser["Browser"] -->|Private HTTPS| Ingang
-    subgraph Stack["AIMM-containers — eerste oplevering"]
-        Ingang["Private netwerkingang"] --> Web["Next.js"]
-        Web -->|REST via same-origin rewrite| API["FastAPI"]
+    Browser["Browser"] -->|localhost| Web
+    subgraph Stack["AIMM-containers — fase 1"]
+        Web["Next.js"] -->|REST via same-origin rewrite| API["FastAPI"]
         API -->|SQLAlchemy| DB["PostgreSQL"]
         Migratie["Alembic — eenmalig"] --> DB
-        DB -->|Lezen voor back-up| Backup["Back-up en herstel"]
-        Backup -->|Herstellen naar geïsoleerd doel| HerstelDB["Tijdelijke herstel-database"]
     end
     DB --- Volume["Eigen databasevolume"]
-    Backup --> Bestemming["Geconfigureerde back-upmap"]
 ```
 
-De private HTTPS-ingang wordt bij inrichting gekozen; localhost-HTTP is toegestaan
-voor uitsluitend lokale ontwikkeling. De diagramblokken leggen geen extra proxy-
-of beheerplatform op. API en database zijn intern bereikbaar. Migratie en herstel
-zijn expliciete handelingen; ze worden niet verborgen in een gewone applicatiestart.
-De herstel-database gebruikt eigen opslag. Externe synchronisatie van de back-upmap
-moet afzonderlijk worden aangetoond volgens het implementatieplan.
+Fase 1 gebruikt alleen localhost. API en database zijn intern bereikbaar. Migratie
+is een expliciete handeling, niet verborgen in een gewone applicatiestart. Back-up
+en herstel volgen vóór de eerste echte import in fase 2; de private HTTPS-ingang
+zodra AIMM vanaf een ander apparaat wordt gebruikt.
 
 De API bevestigt een wijziging pas na commit en retourneert het opgeslagen object.
 De UI gebruikt dat antwoord direct. De oplevercontrole leest apart opnieuw om

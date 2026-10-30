@@ -10,6 +10,37 @@ horen bij het genoemde document, niet bij een software-release.
 
 ## Implementatieplan
 
+### Versie 1.39
+
+Plan ingekort van ±8.200 naar ±2.300 woorden, zodat coding-agents per taak minder
+hoeven te lezen. Besluiten van 30 oktober:
+
+- Fase 1 gesplitst in 1a (skelet) en 1b (gebruiksketen). Back-up en herstel gaan naar
+  vóór de eerste echte import in fase 2; de private HTTPS-ingang volgt zodra AIMM vanaf
+  een ander apparaat wordt gebruikt. Het back-upbeleid en de uitvoeringsregels staan
+  nu in de techstack.
+- Uitvoeringscontract in twee lagen: agents draaien de snelle controles zelf in de
+  PromptManager-runner; Erwin bedient Docker. Laag 2 in de runner is een later doel.
+  Agentisolatie volgt het bestaande PromptManager-niveau.
+- Versielijnen vastgelegd: Python 3.15 (uv-beheerd, uv ≥ 0.13), Node 26 (runner
+  26.13.0), pnpm 12 zonder corepack, Next.js 16.4.x, PostgreSQL 18, import-linter en
+  openapi-typescript. Python 3.15 is op 30 oktober getoetst: de backendstack van
+  fase 1 installeert en ruff, mypy strict, pytest en FastAPI werken.
+- `AGENTS.md` kreeg commando's, Definition of Done, bewijsregels en commitprefixen.
+- Het Securities-contract is expliciet een referentiepatroon dat in fase 2 mag wijzigen.
+- Containerbeheer vanuit PromptManager staat alleen nog als nice-to-have in de todo.
+
+Verplaatst uit versie 1.38 — onderzoek PromptManager-aansluiting (commit `6010a3db`)
+en groeiwijze.nl (commit `0b0f0781`): ontwikkelruns draaien in `pma_queue`; de gedeelde
+runnerimage bevatte toen beide CLI's, Node 22, Debian-Python en Chromium, maar geen uv
+of pnpm. Queuecontainers mounten `/opt/dev` als `/projects`, PromptManager zelf ook op zijn
+hostpad, en `~/.ssh`; er is geen harde projectrouting
+naar een eigen toolchain. `Stack` kent alleen `yii2` en `static`; Python/Next.js-setup
+ontbreekt. Groeiwijze gebruikt projectinstructies, PromptManagers worktree-beheer, een
+projectscript in de runner en een eigen Compose-stack die Erwin op de host start.
+AIMM neemt dat patroon over, zonder hostscripts, brede productieconfiguratie of
+`?wt=`-preview.
+
 ### Versie 1.38
 
 Kennisborging 1.0 toegevoegd als eigenaar van vakbronnen, methodeonderbouwing en
@@ -249,6 +280,12 @@ ports.py is niet verplicht. Publieke contracten, opslagisolatie en transactiegre
 blijven gelden. Modulebeschrijvingen staan centraal tot een aparte beschrijving nuttig is.
 
 ## Plan van aanpak
+
+### Versie 1.4
+
+Fase 1 in 1a/1b; F1.4 toetst nu de agentcontroles in de PromptManager-runner in plaats
+van back-up en herstel. Back-up, rotatie en externe kopie zijn toegevoegd aan F2.5 en
+worden vóór de eerste echte import ingericht.
 
 ### Versie 1.3
 

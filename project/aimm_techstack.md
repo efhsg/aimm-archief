@@ -70,7 +70,9 @@ Hostnaam, web-origin, gepubliceerde interfaces/poorten, HTTPS-afhandeling en
 opslaglocaties zijn configuratie. Applicatiecode bevat geen vaste Tailscale-IP's,
 lokale hostpaden of PromptManager-adressen. Browser en API gebruiken dezelfde
 origin; API, database en worker worden niet rechtstreeks publiek aangeboden.
-De langlevende API-sleutel blijft vereist, ook binnen Tailscale.
+De langlevende API-sleutel blijft vereist, ook binnen Tailscale. Fase 1 gebruikt
+uitsluitend localhost; de private HTTPS-ingang wordt ingericht zodra AIMM vanaf een
+ander apparaat wordt gebruikt.
 
 Gebruik HTTPS voor toegang vanaf andere apparaten; uitsluitend lokale ontwikkeling
 mag via localhost-HTTP. De concrete ingang en certificaatvoorziening worden bij
@@ -104,7 +106,7 @@ De twee leidende ontwerpprincipes zijn:
 | Dependencybeheer | uv voor Python; pnpm voor Next.js | `uv.lock` en `pnpm-lock.yaml` in Git; gepinde tools, gecontroleerde installatie en expliciet onderhoud via containers. |
 | Kwaliteit | Ruff, mypy, TypeScript, ESLint; pytest en Playwright gericht | Lichte controles voor één gebruiker/ontwikkelaar; bescherming tegen relevante fouten, één Chromium-smoketest, geen dekkingsdoel. Zie ontwikkelstandaard. |
 | Repository en CI | GitHub + GitHub Actions | Kleine controle bij push via dezelfde Docker-commando's als lokaal; geen automatische deployment. Scope staat in het implementatieplan. |
-| Coding-agents | Claude en Codex via PromptManager, alle lokale uitvoering in Docker | Hergebruik de projectworkflow zoals bij groeiwijze.nl, met ontwikkelruns, CLI-sessies en worktrees. Voeg alleen ontbrekende AIMM-tooling/setup toe volgens het implementatieplan. AIMM draait zelfstandig zonder PromptManager. |
+| Coding-agents | Claude en Codex via PromptManager, alle lokale uitvoering in Docker | Hergebruik de projectworkflow zoals bij groeiwijze.nl. Agents draaien de snelle controles zelf in de PromptManager-runner; Erwin bedient Docker. Zie het uitvoeringscontract in het implementatieplan. AIMM draait zelfstandig zonder PromptManager. |
 | Toegang | Eén langlevende API-sleutel | Eén eigenaar met volledige applicatierechten; browsercookie is `HttpOnly`, CLI gebruikt Bearer. Geen gebruikers- of rollentabellen. Details staan in het implementatieplan. |
 | Bestandsopslag | Eigen named Docker-volume | PDF’s, bijlagen en datasets; metadata en relatieve bestandsreferenties in PostgreSQL. Geen object-store in versie 1. |
 | Dataverwerking | Python en PostgreSQL | Python verzorgt import, normalisatie en berekeningen; PostgreSQL bewaart en bevraagt lokale bedrijfsdata en historie. |
@@ -120,7 +122,7 @@ De twee leidende ontwerpprincipes zijn:
 FastAPI, Next.js App Router, SQLAlchemy/Data Mapper, Alembic, uv + pnpm en de lichte
 kwaliteitstooling zijn vastgesteld. Het implementatieplan beheert de resterende
 open keuzes en concrete inrichting. Hosting en productie-inrichting vallen buiten het fundament;
-concrete ondersteunde versies worden vóór de build vastgelegd. Extra technologie
+de versielijnen staan in het implementatieplan, hoofdstuk 2. Extra technologie
 voor datasetverwerking vraagt een afzonderlijk besluit volgens hoofdstuk 7;
 pgvector valt buiten de MVP. De stack van Captain blijft vergelijkingsmateriaal.
 
@@ -236,9 +238,26 @@ elke herstelset krijgt een omgevingsprefix en UTC-datum-tijdstempel, bijvoorbeel
 `dev-2026-10-30T23-00-00Z`. Rotatie selecteert alleen de eigen omgeving. Een kopie buiten
 de Docker-host blijft vereist; de externe synchronisatie van dit pad wordt bij
 implementatie geverifieerd. Schrijvende processen mogen kort worden gepauzeerd voor een consistente
-set; planning, back-up en rotatie draaien in Docker. Het
-[implementatieplan](aimm_implementation_plan.md) beheert uitvoering en herstelcontrole.
+set; planning, back-up en rotatie draaien in Docker, zonder host-cron.
 Alleen een volume of een database-export vormt geen volledige AIMM-back-up.
+
+De inrichting volgt vóór de eerste echte import in fase 2 (plan van aanpak, F2.5).
+Daarbij gelden deze uitvoeringsregels:
+
+- De bestemming wordt alleen in de back-upcontainer gemount (bijv. `/backups`);
+  applicatiecode kent alleen dat containerpad.
+- Een set wordt eerst volledig in tijdelijke opslag gemaakt en daarna als afgerond
+  gepubliceerd. Een set telt pas als geleverd na controle van de externe kopie.
+- Rotatie verwijdert alleen herkenbaar gemarkeerde sets van de eigen omgeving binnen
+  `aimm`, op basis van hun aanmaaktijdstip; nooit andere bestanden in de bovenliggende map.
+  Versiehistorie van de bestemming bewaart ook niets langer dan 30 dagen.
+- De opruimcontrole draait dagelijks, ook als een back-up mislukt; meld dan zichtbaar
+  dat het laatste herstelpunt ouder is of ontbreekt. Hervat de applicatie ook na een mislukte back-up.
+- Herstel gebruikt dezelfde image, gaat altijd naar een expliciet gekozen, afzonderlijke
+  doelinstantie met eigen volumes en weigert een actieve bron of niet-lege doelinstantie
+  te overschrijven. Controleer na herstel gegevens en migratiestatus.
+- Bewijs herstel eenmaal in een geïsoleerde instantie en controleer rotatie rond de
+  grens van 30 dagen; herhaal alleen bij relevante wijzigingen.
 
 ### Chat en eerste provider
 

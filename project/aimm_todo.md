@@ -12,71 +12,59 @@ controle is uitgevoerd. Verwijs bij afgeronde taken naar het uitvoeringsbewijs;
 houd niet-uitgevoerde controles open. Het implementatieverslag bevat bewijs en
 beperkingen, geen tweede taakstatus. Configuratiewaarden staan bij de documenteigenaar.
 
-PromptManager bouwt en onderhoudt AIMM. Erwin bedient Docker/Compose handmatig
-vanaf de host; agents, ontwikkeltools, buildstappen en applicatieprocessen draaien
-in containers. AIMM blijft zelfstandig zonder PromptManager draaien.
+Agents draaien de snelle controles zelf in de PromptManager-runner (laag 1).
+Erwin bedient Docker/Compose op de host (laag 2); zie het
+[uitvoeringscontract](aimm_implementation_plan.md#3-uitvoeringscontract).
+AIMM blijft zelfstandig zonder PromptManager draaien.
 
 ## Fase 1 — Werkend fundament
 
 Acceptatie: F1.1–F1.5 in het plan van aanpak.
 
-### 1.1 Uitvoeromgeving vaststellen
+### Stap 0 — Startcontrole
 
-- [ ] Bestaande Git-binding, GitHub-repository en toegang controleren.
-- [ ] PromptManager-project en worktree-werkwijze voor AIMM instellen; benodigde Python/uv- en Node/pnpm-tooling en agentisolatie controleren. Eventuele PromptManager-aanpassingen apart bij diens DevOps-beheer beleggen.
-- [ ] Concrete ondersteunde versies van Python, Node, PostgreSQL, Next.js en ontwikkeltools vastleggen.
-- [ ] Docker-toegang voor Erwin, package-/registrybereikbaarheid, schijfruimte en mountrechten controleren.
-- [ ] Eigen Compose-projectnaam, poorten, volumes en private HTTPS-ingang vastleggen; begin met één actieve ontwikkelinstantie; extra instanties pas bij parallel werk inrichten en isoleren.
+- [x] PromptManager-runner op Node 26.13.0 (Erwin, 30 okt; pins in `docker/yii/Dockerfile`, `pma_npm` en `pma_docs` gecontroleerd).
+- [x] Versie- en toolkeuzes vastgelegd in het [implementatieplan](aimm_implementation_plan.md#2-vastgelegde-keuzes).
+- [x] Laag 1 in de runner geverifieerd (Erwin, 30 okt, `pma_queue` als `appuser`): Node 26.13.0, uv 0.13.6, Python 3.15.2 uit `/opt/uv` zonder download; ruff, mypy strict en pytest geslaagd; pnpm 12.16.1 installeert TypeScript; AIMM leesbaar op `/projects/aim/aimm`.
+- [ ] PromptManager-project en worktree-werkwijze voor AIMM instellen.
+- [x] Git-binding gecontroleerd (Erwin, 30 okt, `gh`): `/opt/dev/aim/aimm` is een werkmap op `main`, gekoppeld aan private `efhsg/aimm` met ADMIN-recht; SSH-toegang werkt; Git 2.53.
+- [ ] Webpoort controleren en exacte patchversies kiezen (Next.js na de security-release van 3 november; TypeScript-major afstemmen op typescript-eslint en Next.js, pnpm koos standaard 7.0.2).
 
-### 1.2 Repository en ontwikkeltooling
+### Stap 1a — Skelet
 
-- [ ] Minimale backend- en frontendstructuur aanmaken; toekomstige modules pas bij gebruik toevoegen en de relevante sectie van [ARCHITECTURE.md](../ARCHITECTURE.md) bijwerken.
-- [ ] Toolingcontainers maken en packages en uv-/pnpm-lockfiles daarmee genereren.
+- [ ] Minimale backend- en frontendstructuur; tooling-stages; packages en lockfiles daarmee genereren.
+- [ ] ruff, mypy strict, import-linter, `tsc` strict, ESLint en pytest inrichten volgens de ontwikkelstandaard.
+- [ ] Compose met `db`, `api`, `web`, `migrate`; configuratievoorbeelden, secretscheiding, volumes en healthchecks.
+- [ ] SQLAlchemy Data Mapper, Alembic, eerste Securities-migratie en seed; leesroutes volgens het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract).
+- [ ] Read-only Next.js-pagina met laad-, leeg- en foutstatus.
+- [ ] README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's.
+- [ ] Erwin bouwt en start; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren.
+- [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen.
 - [x] Compacte gedeelde leesroute toegevoegd: [AGENTS.md](../AGENTS.md) en [CLAUDE.md](../CLAUDE.md); documentverwijzingen gecontroleerd.
-- [ ] Bij inrichting aantonen dat beide agents deze leesroute volgen.
-- [ ] Ruff, mypy strict, TypeScript strict, ESLint en modulegrenscontroles inrichten volgens de ontwikkelstandaard.
-- [ ] De [commandoworkflow](aimm_implementation_plan.md) realiseren en exact documenteren: Docker-aanroepen voor Erwin/CI en binnencontainercommando's zonder Docker-toegang, inclusief herstel.
 
-### 1.3 Docker en database
+### Stap 1b — Gebruiksketen
 
-- [ ] Backend- en frontendimages en eigen Compose-configuratie maken.
-- [ ] Configuratievoorbeelden, secretscheiding, persistente databaseopslag en healthchecks inrichten.
-- [ ] PostgreSQL-applicatie- en testdatabase inrichten; ontwikkelgegevens per instantie scheiden.
-- [ ] SQLAlchemy Data Mapper met synchrone sessies, Alembic en de eerste Securities-migratie implementeren.
-- [ ] Migratie op een lege database en veilige herhaalde uitvoering controleren.
-- [ ] Erwin de images laten bouwen en containers laten starten; resultaten vastleggen.
+- [ ] Single-user sleutel, ontgrendelen/vergrendelen en authcontroles.
+- [ ] `PATCH` en naamveld met opslaan; het teruggegeven object gebruiken zonder extra GET.
+- [ ] TypeScript-typen vanuit OpenAPI met driftcontrole.
+- [ ] Integratietest atomiciteit seed; één Playwright-smoketest in Chromium.
+- [ ] Lichte GitHub Actions-pushcontrole en een geslaagde run.
+- [ ] Dependencyonderhoud zonder gegevensverlies; gebouwde start zonder bronmounts; schone installatie met nieuwe volumes.
+- [ ] Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles.
 
-### 1.4 Eerste werkende gebruiksketen
-
-- [ ] Single-user API-sleutel, ontgrendelen/vergrendelen en beveiligde REST-routes implementeren.
-- [ ] Seed en lees-/schrijfroutes implementeren volgens het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract); geen eigen parallel schema ontwerpen.
-- [ ] TypeScript-transporttypen vanuit OpenAPI genereren.
-- [ ] Next.js-ontgrendelscherm en eenvoudige interactieve aandelenpagina bouwen; na opslaan het teruggegeven object gebruiken zonder verplichte extra GET.
-- [ ] Liveness/readiness en begrijpelijke foutafhandeling implementeren.
-- [ ] Ontgrendelen, bekijken en wijzigen via de browser aantonen; ongeldige toegang controleren.
-- [ ] Ontwikkelherladen en start vanuit gebouwde images zonder bronmounts controleren.
-- [ ] Behoud van gegevens na containervervanging aantonen.
-
-### 1.5 Controles, back-up en overdracht
-
-- [ ] Gerichte pytest-controles en één kleine Playwright-smoketest in Chromium toevoegen; testomvang beperkt houden.
-- [ ] Lichte GitHub Actions-pushcontrole met dezelfde containercommando's inrichten en een geslaagde run aantonen.
-- [ ] Dependencyonderhoud en herinstallatie uit lockfiles controleren zonder gegevensverlies.
-- [ ] Databaseback-up vanuit Docker implementeren volgens [Back-up en rotatie](aimm_implementation_plan.md#back-up-en-rotatie), inclusief planning, bestemming en naamgeving.
-- [ ] Automatische rotatie en scheiding tussen omgevingen controleren volgens hetzelfde back-upbeleid.
-- [ ] Schrijfrechten, externe synchronisatie en retentie op de externe bestemming verifiëren; een lokale back-up bewijst geen externe kopie.
-- [ ] Databaseherstel naar een geïsoleerde instantie daadwerkelijk uitvoeren.
-- [ ] Schone installatie en zelfstandige start zonder PromptManager aantonen.
-- [ ] De gecombineerde opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en eventuele open controles opleveren.
-
-**Eerste oplevering gereed:** de fictieve aandelenpagina werkt via de beveiligde
-API en database; installatie, gegevensbehoud en herstel zijn aangetoond. Worker,
-financiële analyse en CLI-integraties zijn geen onderdeel van deze eerste oplevering.
+**Fase 1 gereed:** de fictieve aandelenpagina werkt via de beveiligde API en
+database; de agents controleren hun eigen code; installatie en gegevensbehoud
+zijn aangetoond. Back-up, HTTPS-ingang, worker, financiële analyse en
+CLI-integraties horen niet bij fase 1.
 
 ## Fase 2 — Aandelendossier en eerste data-import
 
 Acceptatie: F2.1–F2.9 in het plan van aanpak.
 
+- [ ] Vóór de eerste echte import: back-up en herstel in Docker inrichten volgens het [back-upbeleid](aimm_techstack.md#bestandsopslag--vastgesteld), inclusief planning, naamgeving en rotatie per omgeving.
+- [ ] Schrijfrechten, externe synchronisatie en retentie op de externe bestemming verifiëren; een lokale back-up bewijst geen externe kopie.
+- [ ] Databaseherstel naar een geïsoleerde instantie uitvoeren vóór de eerste echte import.
+- [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
 - [ ] Echte aandelen en dossierkoppelingen realiseren.
 - [ ] Vóór implementatie van de canonical datamodellen en opslag een validatieronde van de **eigen getypeerde AIMM-structuur** uitvoeren. Toets met concrete FMP-fixtures en bruikbare voorbeelden uit `aim_old`: veldbetekenis en mapping, datatypes/precisie, eenheden/valuta, boekjaren en verslagperioden, ontbrekende waarden, bronherkomst en revisies. Leg bevindingen en de gevalideerde structuur vast; neem oude aannames niet ongecontroleerd over.
 - [ ] Bij de canonical-validatie de minimale Ahold-gegevenslijst vastleggen en een volledigheidscontrole realiseren volgens het MVP.
@@ -85,7 +73,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [ ] Fixture en echte import toetsen; lokale dataset met geblokkeerde FMP-toegang lezen en herstellen.
 - [ ] Tiptap-notities, documentopslag en zoeken realiseren volgens de techstack.
 - [ ] Teksthoudende PDF's en aangeleverde tekst ontsluiten met bron-/pagina-/passageverwijzingen; onleesbare inhoud zichtbaar afhandelen.
-- [ ] Samenhangend herstel uitbreiden met bestanden en de dossierdoorloop verifiëren.
+- [ ] Samenhangend herstel uitbreiden met bestanden en de dossierdoorloop verifiëren (F2.5).
 
 ## Fase 3 — Eerste financiële analyse
 
@@ -131,7 +119,8 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 
 ## Nice-to-have — geen oplevervoorwaarde
 
-- [ ] De nice-to-have voor containerbeheer uit het [implementatieplan](aimm_implementation_plan.md) later specificeren; nog geen beheervoorziening bouwen.
+- [ ] Laag 2 in de PromptManager-runner: PostgreSQL-integratietests, migraties en Playwright door de agent.
+- [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
 
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt
 pas toegevoegd wanneer een concrete behoefte dat rechtvaardigt.

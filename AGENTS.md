@@ -1,40 +1,90 @@
-# AIMM — Leesroute voor coding-agents
+# AIMM — Leesroute en agentcontract
+
+Geldt voor Claude, Codex en menselijke ontwikkelaars. Dit bestand claimt geen
+werkende software; controleer de actuele bestanden.
 
 ## Begin bij de opdracht
 
-Volg de actuele gebruikersopdracht. Gebruik [project/aimm_todo.md](project/aimm_todo.md)
-als enige afvinkbare voortgangslijst; pak geen volgende fase op zonder opdracht.
-De fasevolgorde, doelen en bewijscriteria staan in het
-[plan van aanpak](project/aimm_plan_van_aanpak.md). De eerste oplevergrens is
-technisch uitgewerkt in hoofdstuk 1 van het implementatieplan.
-Raadpleeg bij aanvang de actuele bestanden; deze leesroute claimt geen werkende software.
+Volg de actuele gebruikersopdracht. [project/aimm_todo.md](project/aimm_todo.md) is
+de enige afvinkbare voortgangslijst; pak geen volgende fase op zonder opdracht.
+Fasen en acceptatie staan in het [plan van aanpak](project/aimm_plan_van_aanpak.md),
+de inrichting van fase 1 in het [implementatieplan](project/aimm_implementation_plan.md).
 
 ## Lees gericht
 
-| Werk | Leidende bron en relevante onderdelen |
+| Werk | Leidende bron |
 |---|---|
-| Docker, configuratie, installatie, herstel | [Implementatieplan](project/aimm_implementation_plan.md), hoofdstukken 3, 5, 8 en 9 |
-| Eerste aandelenpagina en API | [Implementatieplan](project/aimm_implementation_plan.md), hoofdstuk 6: Eerste gebruikscontract; hoofdstuk 5: authenticatie |
+| Docker, configuratie, installatie, uitvoering | Implementatieplan, hoofdstukken 3, 5 en 8 |
+| Eerste aandelenpagina en API | Implementatieplan, hoofdstukken 6 en 7 |
 | Backendcode, database en modulegrenzen | [Ontwikkelstandaard](project/aimm_development_standards.md), hoofdstukken 1–3 |
-| Frontendcode en tests | [Ontwikkelstandaard](project/aimm_development_standards.md), hoofdstuk 4; implementatieplan hoofdstuk 4 |
-| AI-uitvoering en chat | [Chatontwerp](project/aimm_chat_architecture.md), begin met CLI-proef en Minimale eerste uitvoering; lees daarna de relevante contracten |
-| Editor, zoeken of technologiekeuze | [Techstack](project/aimm_techstack.md), alleen het betrokken onderwerp |
-| Bedrijfsdata laden en actualiseren | [MVP](project/aimm_mvp.md): Lokale bedrijfsdata als analysebron; [techstack](project/aimm_techstack.md): FMP-import en lokale opslag |
-| Financiële functionaliteit | [MVP](project/aimm_mvp.md), actuele scope en methodebesluit; harmoniseer het historische financiële contract vóór implementatie |
+| Frontendcode en tests | Ontwikkelstandaard, hoofdstuk 4; implementatieplan, hoofdstuk 4 |
+| Versies en toolkeuzes | Implementatieplan, hoofdstuk 2 |
+| AI-uitvoering en chat | [Chatontwerp](project/aimm_chat_architecture.md): begin bij CLI-proef en Minimale eerste uitvoering |
+| Editor, zoeken, back-up of technologiekeuze | [Techstack](project/aimm_techstack.md), alleen het betrokken onderwerp |
+| Bedrijfsdata laden en actualiseren | [MVP](project/aimm_mvp.md): Lokale bedrijfsdata als analysebron; techstack: FMP-import en lokale opslag |
+| Financiële functionaliteit | MVP: actuele scope en methodebesluit |
 
-Lees bij codewijzigingen ook de bestaande code en de relevante modulesectie in
-[ARCHITECTURE.md](ARCHITECTURE.md). Een afzonderlijk moduledocument wordt alleen
-gebruikt als het centrale overzicht daarnaar verwijst. De definitie beschrijft de langetermijnvisie; het changelog
-bevat historie. Beide zijn geen standaard leeswerk of opdrachtenlijst voor iedere taak.
-Bij een tegenstrijdigheid geldt de documenteigenaar uit hoofdstuk 2 van het
-implementatieplan; leg een onopgelost inhoudelijk conflict expliciet voor.
+Lees bij codewijzigingen ook de bestaande code en de modulesectie in
+[ARCHITECTURE.md](ARCHITECTURE.md). Definitie en changelog zijn geen standaard leeswerk.
+Bij tegenstrijdigheid geldt de documenteigenaar uit het implementatieplan,
+hoofdstuk 1; leg een onopgelost conflict voor.
 
-## Uitvoeren en opleveren
+## Uitvoeren
 
-- PromptManager ondersteunt ontwikkeling; AIMM heeft geen runtime-afhankelijkheid daarvan.
-- Erwin bedient Docker/Compose op de host. Projecttools, builds, tests en applicatieprocessen draaien in containers. Geef agents geen Docker-daemontoegang om een ontbrekend uitvoerpad te omzeilen.
-- Wijzigingen aan documentatie vragen alleen toepasselijke documentcontroles. Voor code geldt de lichte testaanpak uit de ontwikkelstandaard; geen uitgebreide suite voor elke wijziging.
-- Bouw alleen wat de huidige taak nodig heeft. Volg het concrete Securities-patroon; introduceer geen generiek framework of ongebruikte module.
-- Wijzig afspraken bij hun documenteigenaar; kopieer geen beleidsregels naar nieuwe documenten.
-- Werk de todo-status bij na aantoonbare uitvoering. Noteer bewijs en beperkingen in het implementatieverslag; een niet-uitgevoerde controle blijft open.
+- Jij werkt in de PromptManager-runner (laag 1). Je hebt geen Docker-toegang en
+  omzeilt dat niet. Imagebuilds, starten, migraties, integratietests en Playwright
+  doet Erwin met de hostcommando's uit de README; vraag daar gericht om.
+- Bouw alleen wat de taak vraagt. Volg het Securities-patroon; geen generiek
+  framework, geen lege modules.
+- Wijzig afspraken bij hun eigenaar; kopieer geen regels naar andere documenten.
 
+## Commando's
+
+Beoogde vorm; bij stap 1a vervangen door de geteste commando's. Controles wijzigen
+geen code of lockfiles; formatteren en genereren zijn aparte handelingen.
+
+| Handeling | Commando (vanuit de worktree-root) |
+|---|---|
+| Backend-dependencies | `cd backend && uv sync --locked` |
+| Backend-controles | `cd backend && uv run --locked ruff format --check . && uv run --locked ruff check . && uv run --locked mypy && uv run --locked lint-imports` |
+| Backendtests (laag 1) | `cd backend && uv run --locked pytest -m "not integration"` |
+| Frontend-dependencies | `cd frontend && pnpm install --frozen-lockfile` |
+| Frontend-controles | `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint .` |
+| API-typen | Volgt bij stap 1b (export plus openapi-typescript, met driftcontrole) |
+| Formatteren | `cd backend && uv run --locked ruff format .` |
+
+Een dependency toevoegen of bijwerken is een bewuste handeling (`uv add`,
+`pnpm add`); controleer daarna de lockfilediff. Bewerk lockfiles nooit met de hand.
+
+## Klaar (Definition of Done)
+
+- De wijziging is minimaal en past bij de opdracht.
+- Gewijzigde code: de laag-1-controles zijn groen; benodigde laag-2-controles
+  zijn uitgevoerd of staan expliciet open.
+- Alleen documentatie gewijzigd: links en verwijzingen gecontroleerd; geen testruns.
+- Een nieuwe test alleen als die een relevante fout vangt die bestaande controles
+  missen (ontwikkelstandaard, hoofdstuk 4).
+- Todo bijgewerkt na aantoonbare uitvoering; bewijs en beperkingen in het
+  implementatieverslag.
+
+## Bewijs
+
+Claim alleen wat je hebt waargenomen: commando, exitstatus en relevante output.
+Een geschreven test, workflow of commando is geen geslaagde uitvoering. Resultaten
+van Erwin tellen als bewijs wanneer versie, commando en uitkomst zijn vastgelegd.
+Meld gestaged, gecommit en gepusht als afzonderlijk gecontroleerde toestanden.
+
+## Commits
+
+Prefix plus korte, gebiedende beschrijving (±70 tekens); de body legt zo nodig
+uit waarom. Geen AI-attributie.
+
+| Prefix | Wanneer |
+|---|---|
+| `ADD:` | Nieuwe functionaliteit |
+| `CHG:` | Gewijzigd gedrag |
+| `FIX:` | Bugfix |
+| `DEL:` | Verwijderd |
+| `TXT:` | Tekst in code of templates, geen functionele wijziging |
+| `REFACTOR:` | Structuur gewijzigd, gedrag gelijk |
+| `DOC:` | Alleen documentatie |
