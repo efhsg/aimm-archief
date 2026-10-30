@@ -1,0 +1,88 @@
+# Eén Compose-project per worktree. Projectnaam, webpoort en databasegegevens komen
+# uit .env; maak die met `sh docker/setup-env.sh`. Zie README voor de commando's.
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-backend-runtime: &backend-runtime
+  <<: *hardening
+  image: ${COMPOSE_PROJECT_NAME:?maak eerst .env met sh docker/setup-env.sh}-backend
+  environment:
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: docker/db.Dockerfile
+    image: ${COMPOSE_PROJECT_NAME:?}-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Eenmalig en expliciet: `docker compose run --rm migrate`. Het profiel voorkomt
+  # dat een gewone `up` migreert. Gebruikt de image die `api` bouwt.
+  migrate:
+    <<: *backend-runtime
+    profiles: [tools]
+    pull_policy: never
+    command: ["alembic", "upgrade", "head"]
+
+  api:
+    <<: *backend-runtime
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+      target: app
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  web:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      target: app
+      args:
+        AIMM_API_URL: ${AIMM_API_URL:?}
+    image: ${COMPOSE_PROJECT_NAME:?}-web
+    ports:
+      - "127.0.0.1:${AIMM_WEB_PORT:?}:3000"
+    depends_on:
+      - api
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  db-data:
