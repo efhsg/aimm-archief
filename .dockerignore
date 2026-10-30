@@ -1,0 +1,17 @@
+# Alleen backend/ en frontend/ horen in de buildcontext; geheimen en lokale omgevingen nooit.
+*
+!backend/
+!frontend/
+backend/.venv/
+backend/tests/
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts
+**/__pycache__/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.pytest_cache/
+**/.import_linter_cache/
+**/*.tsbuildinfo
+**/.env
+**/.env.*

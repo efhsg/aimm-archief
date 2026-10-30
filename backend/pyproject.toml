@@ -1,0 +1,29 @@
+[project]
+name = "aimm"
+version = "0.1.0"
+description = "AIMM-backend: FastAPI, SQLAlchemy en Alembic"
+requires-python = "==3.15.*"
+dependencies = [
+    "alembic>=1.20.1,<2",
+    "fastapi>=0.162.0",
+    "psycopg[binary]>=3.3.6,<4",
+    "pydantic>=2.14.2,<3",
+    "sqlalchemy>=2.1.6,<3",
+    "uvicorn>=0.54.0",
+]
+
+[project.scripts]
+aimm = "aimm.application.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16.0",
+    "import-linter>=2.15",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14"]
+build-backend = "uv_build"

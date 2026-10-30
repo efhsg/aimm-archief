@@ -1,0 +1,5 @@
+# Buildscripts van dependencies zijn standaard geblokkeerd; elke uitzondering staat hier met reden.
+allowBuilds:
+  # postinstall controleert alleen of de native binding aanwezig is en downloadt anders
+  # een fallback; de binding komt al via optionalDependencies (@unrs/resolver-binding-*).
+  unrs-resolver: false

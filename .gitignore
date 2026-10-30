@@ -1,0 +1,19 @@
+# Lokale configuratie en geheimen
+.env
+
+# Omgevingen en builds (de runner maakt ze in de worktree; containers mounten ze nooit)
+backend/.venv/
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# Caches
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.import_linter_cache/
+
+# Logs en browserdiagnostiek
+artifacts/
