@@ -43,7 +43,7 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 | API-typen | openapi-typescript, gegenereerd uit een geëxporteerd schema |
 | Compose | Projectnaam `aimm-dev`; webpoort `127.0.0.1:8504` (bij stap 0 controleren) |
 | Toegang | Eén eigenaar, één langlevende API-sleutel; geen gebruikers of rollen |
-| Repository en CI | GitHub; lichte GitHub Actions-controle bij push, geen deployment |
+| Repository en CI | GitHub `efhsg/aimm`, private tot fase 2; lichte GitHub Actions-controle bij push, geen deployment |
 | Agentomgeving | Ontwikkelen via PromptManager; zie hoofdstuk 3 |
 
 Exacte patchversies worden bij stap 0 vastgelegd in Dockerfiles, `.python-version`,

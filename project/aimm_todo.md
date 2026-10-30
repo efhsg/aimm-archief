@@ -65,6 +65,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [ ] Schrijfrechten, externe synchronisatie en retentie op de externe bestemming verifiëren; een lokale back-up bewijst geen externe kopie.
 - [ ] Databaseherstel naar een geïsoleerde instantie uitvoeren vóór de eerste echte import.
 - [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
+- [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): FMP-data alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
 - [ ] Echte aandelen en dossierkoppelingen realiseren.
 - [ ] Vóór implementatie van de canonical datamodellen en opslag een validatieronde van de **eigen getypeerde AIMM-structuur** uitvoeren. Toets met concrete FMP-fixtures en bruikbare voorbeelden uit `aim_old`: veldbetekenis en mapping, datatypes/precisie, eenheden/valuta, boekjaren en verslagperioden, ontbrekende waarden, bronherkomst en revisies. Leg bevindingen en de gevalideerde structuur vast; neem oude aannames niet ongecontroleerd over.
 - [ ] Bij de canonical-validatie de minimale Ahold-gegevenslijst vastleggen en een volledigheidscontrole realiseren volgens het MVP.
