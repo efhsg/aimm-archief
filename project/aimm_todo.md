@@ -26,11 +26,13 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] PromptManager-runner op Node 26.13.0 (Erwin, 30 okt; pins in `docker/yii/Dockerfile`, `pma_npm` en `pma_docs` gecontroleerd).
 - [x] Versie- en toolkeuzes vastgelegd in het [implementatieplan](aimm_implementation_plan.md#2-vastgelegde-keuzes).
 - [x] Laag 1 in de runner geverifieerd (Erwin, 30 okt, `pma_queue` als `appuser`): Node 26.13.0, uv 0.13.6, Python 3.15.2 uit `/opt/uv` zonder download; ruff, mypy strict en pytest geslaagd; pnpm 12.16.1 installeert TypeScript; AIMM leesbaar op `/projects/aim/aimm`.
-- [ ] `git -C /opt/dev/aim/aimm config worktree.useRelativePaths true` zetten.
-- [ ] PromptManager-project voor AIMM aanmaken: stack `static`, root `/projects/aim/aimm`, uitgesloten mappen `.venv`, `node_modules`, `.next`, `artifacts`.
-- [ ] Testworktree via PromptManager: `.git` bevat een relatief pad, `git status` werkt op de host en in de runner, `worktree list` toont niets als prunable; daarna verwijderen.
+- [x] `worktree.useRelativePaths=true` gezet; `.git/config` toont ook `extensions.relativeWorktrees` (30 okt).
+- [x] PromptManager-project voor AIMM aangemaakt (Erwin, 30 okt): stack `static`, root `/projects/aim/aimm`, uitgesloten mappen `.venv`, `node_modules`, `.next`, `artifacts`.
+- [x] Testworktree via PromptManager (Erwin, 30 okt; geen worktree-resten in `.git`): `.git` bevat een relatief pad, `git status` werkt op de host en in de runner, `worktree list` toont niets als prunable; daarna verwijderen.
 - [x] Git-binding gecontroleerd (Erwin, 30 okt, `gh`): `/opt/dev/aim/aimm` is een werkmap op `main`, gekoppeld aan private `efhsg/aimm` met ADMIN-recht; SSH-toegang werkt; Git 2.53.
-- [ ] Webpoort controleren en exacte patchversies kiezen (Next.js na de security-release van 3 november; TypeScript-major afstemmen op typescript-eslint en Next.js, pnpm koos standaard 7.0.2).
+- [x] Webpoort 8504 vrij (Erwin, 30 okt; alleen 8503 in gebruik door `pma_nginx`).
+- [x] TypeScript 6.0.x gekozen: TypeScript 7.0.2 breekt typescript-eslint en openapi-typescript (30 okt getest); zie implementatieplan, hoofdstuk 2.
+- [ ] Exacte patchversies kiezen; Next.js pas na de security-release van 3 november.
 
 ### Stap 1a — Skelet
 

@@ -35,20 +35,23 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 | Architectuur | Eén repository; modulaire monoliet met expliciete publieke contracten |
 | Backend | Python 3.15 (uv-beheerd; runner 3.15.2), FastAPI, Pydantic 2, SQLAlchemy 2.x synchroon met psycopg 3, Alembic; `uvicorn` zonder `[standard]` |
 | API | REST/JSON onder `/api/v1`, beschreven met OpenAPI |
-| Frontend | TypeScript, Next.js 16.4.x met App Router, React volgens Next.js |
+| Frontend | TypeScript 6.0.x, Next.js 16.4.x met App Router, React volgens Next.js |
 | Database | PostgreSQL 18 |
 | Dependencybeheer | uv ≥ 0.13 met `uv.lock` (runner 0.13.6); pnpm 12.x met `pnpm-lock.yaml`, vastgelegd via `packageManager`, geen corepack (runner 12.16.1) |
 | Node | 26 LTS, gelijk aan de PromptManager-runner (26.13.0) |
 | Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest; één Playwright-smoketest in Chromium |
 | API-typen | openapi-typescript, gegenereerd uit een geëxporteerd schema |
-| Compose | Eén Compose-project per worktree, naam en webpoort uit `.env`; main: `aimm-dev`, `127.0.0.1:8504` (bij stap 0 controleren) |
+| Compose | Eén Compose-project per worktree, naam en webpoort uit `.env`; main: `aimm-dev`, `127.0.0.1:8504`; worktrees vanaf 8505 |
 | Toegang | Eén eigenaar, één langlevende API-sleutel; geen gebruikers of rollen |
 | Repository en CI | GitHub `efhsg/aimm`, private tot fase 2; lichte GitHub Actions-controle bij push, geen deployment |
 | Agentomgeving | Ontwikkelen via PromptManager, project-stack `static`, root `/projects/aim/aimm`; zie hoofdstuk 3 |
 
 Exacte patchversies worden bij stap 0 vastgelegd in Dockerfiles, `.python-version`,
 `packageManager` en lockfiles, niet in dit plan. Images krijgen geen `latest`-tag.
-Next.js wordt gepind ná de security-release van 3 november 2026.
+Next.js wordt gepind ná de security-release van 3 november 2026. TypeScript blijft op
+6.0.x: TypeScript 7 heeft nog geen JavaScript-API, waardoor typescript-eslint
+(peer-range `<6.1.0`) en openapi-typescript (getest: crash) er niet mee werken.
+Heroverweeg zodra typescript-eslint TypeScript 7 ondersteunt.
 
 ## 3. Uitvoeringscontract
 
