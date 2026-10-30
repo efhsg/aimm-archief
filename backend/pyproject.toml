@@ -27,3 +27,64 @@ dev = [
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14"]
 build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py315"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "N", "SIM", "RUF", "PL"]
+ignore = ["PLR2004"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests", "migrations"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest]
+addopts = ["--strict-markers"]
+testpaths = ["tests"]
+markers = ["integration: vereist een draaiende PostgreSQL-database"]
+
+# Importgrenzen uit de ontwikkelstandaard, hoofdstuk 3 ("Exacte importgrenzen").
+[tool.importlinter]
+root_package = "aimm"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Alleen application/bootstrap.py importeert de concrete Securities-adapter"
+type = "protected"
+protected_modules = ["aimm.securities.adapters"]
+allowed_importers = ["aimm.application.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "Alleen de HTTP- en CLI-entrypoints roepen bootstrap aan"
+type = "protected"
+protected_modules = ["aimm.application.bootstrap"]
+allowed_importers = ["aimm.application.http", "aimm.application.cli"]
+
+[[tool.importlinter.contracts]]
+name = "Use-cases importeren geen bootstrap of adapters"
+type = "forbidden"
+source_modules = ["aimm.application.use_cases"]
+forbidden_modules = ["aimm.application.bootstrap", "aimm.securities.adapters"]
+
+[[tool.importlinter.contracts]]
+name = "Domeinmodules importeren Application niet"
+type = "forbidden"
+source_modules = ["aimm.securities"]
+forbidden_modules = ["aimm.application"]
+
+[[tool.importlinter.contracts]]
+name = "Publieke Securities-contracten en -operaties importeren geen infrastructuur"
+type = "forbidden"
+source_modules = ["aimm.securities.api", "aimm.securities.contracts"]
+forbidden_modules = ["alembic", "fastapi", "psycopg", "sqlalchemy", "starlette", "uvicorn"]
+
+[[tool.importlinter.contracts]]
+name = "Afhankelijkheden tussen modules blijven acyclisch"
+type = "acyclic_siblings"
+ancestors = ["aimm"]
