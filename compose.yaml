@@ -16,12 +16,12 @@ x-backend-runtime: &backend-runtime
       condition: service_healthy
 
 services:
+  # Officiële image, direct als `postgres` (UID 999): geen root-entrypoint en geen
+  # capabilities. Een nieuw volume neemt bij de eerste koppeling die eigenaar over.
   db:
     <<: *hardening
-    build:
-      context: .
-      dockerfile: docker/db.Dockerfile
-    image: ${COMPOSE_PROJECT_NAME:?}-db
+    image: postgres:18.6-trixie
+    user: postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -29,7 +29,9 @@ services:
     volumes:
       - db-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      # Via TCP: de tijdelijke server tijdens de eerste initialisatie luistert alleen
+      # op de unix-socket en mag nog niet als gezond gelden.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 3s
       retries: 10
