@@ -26,7 +26,9 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] PromptManager-runner op Node 26.13.0 (Erwin, 30 okt; pins in `docker/yii/Dockerfile`, `pma_npm` en `pma_docs` gecontroleerd).
 - [x] Versie- en toolkeuzes vastgelegd in het [implementatieplan](aimm_implementation_plan.md#2-vastgelegde-keuzes).
 - [x] Laag 1 in de runner geverifieerd (Erwin, 30 okt, `pma_queue` als `appuser`): Node 26.13.0, uv 0.13.6, Python 3.15.2 uit `/opt/uv` zonder download; ruff, mypy strict en pytest geslaagd; pnpm 12.16.1 installeert TypeScript; AIMM leesbaar op `/projects/aim/aimm`.
-- [ ] PromptManager-project en worktree-werkwijze voor AIMM instellen.
+- [ ] `git -C /opt/dev/aim/aimm config worktree.useRelativePaths true` zetten.
+- [ ] PromptManager-project voor AIMM aanmaken: stack `static`, root `/projects/aim/aimm`, uitgesloten mappen `.venv`, `node_modules`, `.next`, `artifacts`.
+- [ ] Testworktree via PromptManager: `.git` bevat een relatief pad, `git status` werkt op de host en in de runner, `worktree list` toont niets als prunable; daarna verwijderen.
 - [x] Git-binding gecontroleerd (Erwin, 30 okt, `gh`): `/opt/dev/aim/aimm` is een werkmap op `main`, gekoppeld aan private `efhsg/aimm` met ADMIN-recht; SSH-toegang werkt; Git 2.53.
 - [ ] Webpoort controleren en exacte patchversies kiezen (Next.js na de security-release van 3 november; TypeScript-major afstemmen op typescript-eslint en Next.js, pnpm koos standaard 7.0.2).
 
@@ -34,7 +36,8 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 
 - [ ] Minimale backend- en frontendstructuur; tooling-stages; packages en lockfiles daarmee genereren.
 - [ ] ruff, mypy strict, import-linter, `tsc` strict, ESLint en pytest inrichten volgens de ontwikkelstandaard.
-- [ ] Compose met `db`, `api`, `web`, `migrate`; configuratievoorbeelden, secretscheiding, volumes en healthchecks.
+- [ ] Compose met `db`, `api`, `web`, `migrate`, zonder vaste projectnaam of poort; configuratievoorbeelden, secretscheiding, volumes en healthchecks.
+- [ ] Setupcommando dat per worktree een ontbrekende `.env` aanmaakt (eigen `COMPOSE_PROJECT_NAME`, poort, hostnaam `aimm-<suffix>.localhost`, vanaf 1b ook de sleutel); een bestaande `.env` blijft ongemoeid.
 - [ ] SQLAlchemy Data Mapper, Alembic, eerste Securities-migratie en seed; leesroutes volgens het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract).
 - [ ] Read-only Next.js-pagina met laad-, leeg- en foutstatus.
 - [ ] README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's.

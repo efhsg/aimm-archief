@@ -41,10 +41,10 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 | Node | 26 LTS, gelijk aan de PromptManager-runner (26.13.0) |
 | Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest; één Playwright-smoketest in Chromium |
 | API-typen | openapi-typescript, gegenereerd uit een geëxporteerd schema |
-| Compose | Projectnaam `aimm-dev`; webpoort `127.0.0.1:8504` (bij stap 0 controleren) |
+| Compose | Eén Compose-project per worktree, naam en webpoort uit `.env`; main: `aimm-dev`, `127.0.0.1:8504` (bij stap 0 controleren) |
 | Toegang | Eén eigenaar, één langlevende API-sleutel; geen gebruikers of rollen |
 | Repository en CI | GitHub `efhsg/aimm`, private tot fase 2; lichte GitHub Actions-controle bij push, geen deployment |
-| Agentomgeving | Ontwikkelen via PromptManager; zie hoofdstuk 3 |
+| Agentomgeving | Ontwikkelen via PromptManager, project-stack `static`, root `/projects/aim/aimm`; zie hoofdstuk 3 |
 
 Exacte patchversies worden bij stap 0 vastgelegd in Dockerfiles, `.python-version`,
 `packageManager` en lockfiles, niet in dit plan. Images krijgen geen `latest`-tag.
@@ -75,8 +75,16 @@ Laag 2 door de runner is een later doel (zie todo); het blokkeert fase 1 niet.
   Aanscherping hoort bij het beheer van PromptManager.
 - `.env` bevat in fase 1 alleen ontwikkelgeheimen. Echte FMP- of providercredentials
   komen pas in latere fasen en staan dan buiten de worktree.
-- Eén schrijvende agentrun tegelijk. Een extra Compose-instantie pas bij echt parallel werk,
-  met eigen projectnaam, hostnaam, poort en volumes.
+- PromptManager beheert de worktrees (`/opt/dev/aim/aimm-<suffix>`) met stack `static`:
+  geen setupstappen. De repository gebruikt `worktree.useRelativePaths=true`, zodat
+  worktrees op de host en in de runner werken.
+- Eigen database per worktree: elke worktree is een eigen Compose-project met eigen
+  containers, netwerk en PostgreSQL-volume. Het setupcommando maakt de ontbrekende
+  `.env` van de worktree aan met eigen `COMPOSE_PROJECT_NAME` (`aimm-<suffix>`),
+  webpoort, hostnaam en (vanaf 1b) sleutel. Start een tweede stack pas wanneer je hem nodig hebt.
+- Elke instantie heeft een eigen hostnaam, bijvoorbeeld `aimm-<suffix>.localhost`;
+  host-only cookies zijn per hostnaam gescheiden, een andere poort alleen niet.
+- Eén schrijvende agentrun per worktree.
 
 ## 4. Repository-indeling
 
@@ -141,7 +149,8 @@ Behoud de dependency-isolatie van pnpm; leg toegestane buildscripts vooraf vast.
 
 **Configuratie.** Lever `.env.example`, `.gitignore` en `.dockerignore`. Geheimen
 blijven buiten Git, buildcontext, browserbundel en logs. Setup overschrijft een
-bestaande `.env` nooit. Documenteer projectnaam, webpoort, databaseconfiguratie,
+bestaande `.env` nooit. `compose.yaml` bevat geen vaste projectnaam of poort.
+Documenteer `COMPOSE_PROJECT_NAME`, webpoort en hostnaam, databaseconfiguratie,
 testdatabase, logniveau, interne API-URL, web-origin en `AIMM_API_KEY`.
 `DATABASE_URL` en de sleutel gaan alleen naar backendprocessen; de frontend krijgt
 geen credentials. Configuratie wordt bij start gevalideerd met een bruikbare fout
@@ -225,7 +234,8 @@ begrensde wachttijd de database en de verwachte migratiestatus.
 ### Stap 0 — Startcontrole
 
 - Laag 1 in de runner werkt: Node 26, uv, Python 3.15 en pnpm voor de appgebruiker.
-- PromptManager-project voor AIMM is ingericht (root, instructies, worktrees).
+- PromptManager-project voor AIMM is ingericht: stack `static`, root `/projects/aim/aimm`,
+  uitgesloten mappen `.venv`, `node_modules`, `.next`, `artifacts`; relatieve worktreepaden aan.
 - Git- en GitHub-binding vastgesteld; maak niet blind een nieuwe repository.
 - Webpoort vrij; exacte patchversies gekozen.
 
@@ -235,7 +245,8 @@ begrensde wachttijd de database en de verwachte migratiestatus.
 
 - Indeling, tooling-stages, packages en lockfiles; ruff, mypy, import-linter, `tsc`,
   ESLint en pytest geconfigureerd.
-- Compose met `db`, `api`, `web`, `migrate`; Securities-mapping, eerste migratie, seed.
+- Compose met `db`, `api`, `web`, `migrate`, zonder vaste projectnaam of poort;
+  setupcommando dat per worktree een `.env` aanmaakt; Securities-mapping, eerste migratie, seed.
 - Leesroutes en health-routes; read-only pagina met laad-, leeg- en foutstatus.
 - README met hostcommando's; de commandosectie in `AGENTS.md` geverifieerd.
 
