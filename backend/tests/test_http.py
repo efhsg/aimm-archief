@@ -56,6 +56,21 @@ def test_without_valid_key_or_cookie_every_route_gives_401() -> None:
     assert "set-cookie" not in client.post("/api/v1/auth/unlock", json={"key": "x"}).headers
 
 
+def test_access_checks_precede_invalid_json() -> None:
+    """Een kapotte body geeft pas 422 na toegang, Origin en mediatype (anders 401/403)."""
+    client = _client()
+    broken = {"Content-Type": "application/json", "Origin": _ORIGIN}
+    evil = {**broken, "Origin": "http://evil.localhost:8504"}
+    rename = f"{_SECURITIES}/{uuid4()}"
+
+    assert client.patch(rename, content="{", headers=broken).status_code == 401
+    assert client.post("/api/v1/auth/unlock", content="{", headers=evil).status_code == 403
+    assert _unlock(client) == 204
+    assert client.patch(rename, content="{", headers=evil).status_code == 403
+    assert client.patch(rename, content="{", headers=broken).status_code == 422
+    assert client.post("/api/v1/auth/unlock", content="{", headers=broken).status_code == 422
+
+
 def test_unlock_sets_strict_httponly_cookie_that_grants_access() -> None:
     client = _client()
 

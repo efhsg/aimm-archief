@@ -9,7 +9,10 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exception_handlers import (
+    http_exception_handler,
+    request_validation_exception_handler,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
@@ -151,6 +154,16 @@ class _Access:
             # Vergrendelen (POST) heeft geen body; PATCH wel.
             self.check_mutation(request, json_body=request.method != "POST")
 
+    def require_from_headers(self, request: Request) -> None:
+        """`require` zonder dependencies: voor fouten die FastAPI vóór de dependencies geeft."""
+        scheme, _, credentials = request.headers.get("Authorization", "").partition(" ")
+        bearer = (
+            HTTPAuthorizationCredentials(scheme=scheme, credentials=credentials)
+            if scheme.lower() == "bearer" and credentials
+            else None
+        )
+        self.require(request, bearer, request.cookies.get(SESSION_COOKIE))
+
     def check_unlock(self, request: Request) -> None:
         """Als dependency: vóór de bodyvalidatie, zodat 403/415 voorgaan op 422."""
         self.check_mutation(request, json_body=True)
@@ -208,8 +221,8 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
 
     app = FastAPI(title="AIMM", version="0.1.0", lifespan=lifespan)
     _add_request_context(app)
-    _add_error_handlers(app)
     access = _Access(auth)
+    _add_error_handlers(app, access)
     app.include_router(_auth_router(access))
     app.include_router(_securities_router(runtime, access))
     app.include_router(_health_router(runtime))
@@ -249,10 +262,20 @@ def _add_request_context(app: FastAPI) -> None:
             _request_id.reset(token)
 
 
-def _add_error_handlers(app: FastAPI) -> None:
+def _add_error_handlers(app: FastAPI, access: _Access) -> None:
     @app.exception_handler(RequestValidationError)
-    async def invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
-        if request.url.path != _UNLOCK_PATH:
+    async def invalid_request(request: Request, error: RequestValidationError) -> Response:
+        # Een onleesbare JSON-body valt vóór de dependencies; toegang, Origin en
+        # mediatype gaan alsnog voor, zodat een request zonder toegang 401 krijgt.
+        path = request.url.path
+        try:
+            if path == _UNLOCK_PATH:
+                access.check_unlock(request)
+            elif path.startswith(f"{_API_PREFIX}/"):
+                access.require_from_headers(request)
+        except HTTPException as denied:
+            return await http_exception_handler(request, denied)
+        if path != _UNLOCK_PATH:
             return await request_validation_exception_handler(request, error)
         # De ruwe invoer kan de sleutel bevatten, ook als veldnaam in `loc` of als
         # waarde in `input`/`ctx`. Daarom alleen soort en melding, op de hele body.
