@@ -1,6 +1,8 @@
 #!/bin/sh
-# Laag-2-verificatie van stap 1a op de host: voert de overdrachtsstappen 1–20 uit,
-# controleert elke verwachte uitkomst en stopt bij de eerste afwijking (exit 1).
+# Laag-2-verificatie van stap 1a: voert de overdrachtsstappen 1–20 uit, controleert
+# elke verwachte uitkomst en stopt bij de eerste afwijking (exit 1). Werkt op de host
+# en in de PromptManager-runner (DOCKER_HOST naar de agent-Engine). HTTP-controles
+# lopen daarom binnen het stacknetwerk: de runner bereikt 127.0.0.1 van de host niet.
 # Alle uitvoer gaat met tijdstempels naar artifacts/verify-1a-<UTC>.log; bij een
 # afwijking komen `docker compose ps -a` en `docker compose logs` erbij.
 #
@@ -9,6 +11,7 @@
 # Let op: na het aanmaken van een ontbrekende .env (Compose heeft die nodig) volgt
 # `docker compose down --volumes`; de fictieve database van dit project wordt gewist.
 # Na afloop blijft de stack draaien, zodat je de pagina in de browser kunt bekijken.
+# Een bezette webpoort is een afwijking in stap 1, niet pas bij de start in stap 13.
 set -u
 
 cd "$(dirname "$0")/.." || exit 1
@@ -91,20 +94,26 @@ port_bindings() {
     docker inspect -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostIp}}:{{.HostPort}}->{{$p}} {{end}}{{end}}' "$(container "$1")"
 }
 
+# HTTP-verzoek vanuit de web-container, via de servicenaam in het stacknetwerk.
+# Uitvoer: de body (modus ok/any) en altijd een regel "HTTP <status>".
+# Modus ok faalt bij status >= 400; any en status falen alleen bij geen antwoord.
+fetch_js='const [url, mode] = process.argv.slice(1); fetch(url, { signal: AbortSignal.timeout(20000) }).then(async (r) => { const body = await r.text(); if (mode !== "status") console.log(body); console.log(`HTTP ${r.status}`); if (mode === "ok" && !r.ok) process.exit(1); }, (e) => { console.log(`fout ${e.message}`); process.exit(1); });'
+
+http_get() { must docker compose exec -T web node -e "$fetch_js" "$1" "${2:-ok}"; }
+
 ready_probe() {
-    must docker compose exec -T web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()), (e) => { console.log('fout', e.message); process.exit(1); })"
+    http_get http://api:8000/health/ready any
 }
 
 say "AIMM verificatie stap 1a; log: $log"
 
 begin 0 "Omgeving vastleggen"
 command -v docker >/dev/null 2>&1 || fail "docker ontbreekt"
-command -v curl >/dev/null 2>&1 || fail "curl ontbreekt"
 must docker version --format 'Docker Engine {{.Server.Version}}'
 must docker compose version
 must git log -1 --format='Commit %H %s'
 run git status --short
-say "Host-UID: $(id -u)"
+say "UID $(id -u), DOCKER_HOST=${DOCKER_HOST:-standaard}"
 
 begin 1 "Ontbrekende .env aanmaken, daarna schone start"
 must sh docker/setup-env.sh
@@ -114,6 +123,11 @@ host=$(env_value AIMM_HOSTNAME)
 [ -n "$project" ] && [ -n "$port" ] || fail ".env mist COMPOSE_PROJECT_NAME of AIMM_WEB_PORT"
 say "Project $project, poort $port, hostnaam $host"
 must docker compose down --volumes --remove-orphans
+db_image=$(docker compose config --images db)
+[ -n "$db_image" ] || fail "geen image voor db in compose.yaml"
+run docker run --rm --pull missing --cap-drop ALL -p "127.0.0.1:$port:5432" --entrypoint true "$db_image" ||
+    fail "poort $port op 127.0.0.1 is niet te publiceren (zie de Docker-melding hierboven); stop wat die poort gebruikt of pas AIMM_WEB_PORT in .env aan"
+say "Poort $port op 127.0.0.1 is vrij"
 
 begin 2 "Tooling-image backend bouwen"
 must docker build --target tooling -t "$backend_tooling" -f docker/backend.Dockerfile .
@@ -197,20 +211,20 @@ must docker compose logs --no-color api web
 expect "Application startup complete"
 expect_not "Traceback"
 
-begin 16 "Pagina en API via web (curl in plaats van browser)"
-must curl -fsS "http://127.0.0.1:$port/"
+begin 16 "Pagina en API via web (vanuit het stacknetwerk, in plaats van browser)"
+http_get http://web:3000/
 expect '<html lang="nl">'
 expect "Aandelen laden"
-must curl -fsS "http://127.0.0.1:$port/api/v1/securities"
+http_get http://web:3000/api/v1/securities
 expect "\"id\":\"$security_id\""
 expect '"name":"AIMM Demo-aandeel"'
 expect '"symbol":"AIMM-DEMO"'
 expect '"exchange":"DEMO"'
 expect '"currency":"EUR"'
 expect '"is_fictitious":true'
-must curl -fsS "http://127.0.0.1:$port/api/v1/securities/$security_id"
+http_get "http://web:3000/api/v1/securities/$security_id"
 expect "\"id\":\"$security_id\""
-must curl -sS -o /dev/null -w 'HTTP %{http_code}\n' "http://127.0.0.1:$port/health/ready"
+http_get http://web:3000/health/ready status
 expect "HTTP 404"
 must docker compose logs --no-color api
 expect_regex '\[[0-9a-f]{32}\] GET /api/v1/securities 200'
@@ -219,13 +233,14 @@ begin 17 "Persistentie na down en up"
 must docker compose down
 must docker volume inspect --format '{{.Name}}' "${project}_db-data"
 must docker compose up -d --wait --wait-timeout 180 web api
-must curl -fsS "http://127.0.0.1:$port/api/v1/securities"
+http_get http://web:3000/api/v1/securities
 expect "\"id\":\"$security_id\""
 [ "$(grep -o '"id":' "$out" | wc -l)" -eq 1 ] || fail "verwacht precies één effect na down/up"
 
 begin 18 "Readiness met database"
 ready_probe
-expect '200 {"status":"ready"}'
+expect '{"status":"ready"}'
+expect "HTTP 200"
 
 begin 19 "Readiness zonder database"
 must docker compose stop db
@@ -236,10 +251,11 @@ expect_not "db"
 probe_start=$(date +%s)
 ready_probe
 probe_seconds=$(($(date +%s) - probe_start))
-expect '503 {"status":"not_ready"}'
+expect '{"status":"not_ready"}'
+expect "HTTP 503"
 [ "$probe_seconds" -le 15 ] || fail "readiness duurde $probe_seconds s (begrensde wachttijd verwacht)"
 say "Readiness negatief binnen $probe_seconds s"
-must curl -sS -w '\nHTTP %{http_code}\n' "http://127.0.0.1:$port/api/v1/securities"
+http_get http://web:3000/api/v1/securities any
 expect "HTTP 503"
 expect "Database tijdelijk niet beschikbaar"
 
@@ -247,10 +263,11 @@ begin 20 "Database weer starten"
 must docker compose start db
 wait_healthy db 90
 ready_probe
-expect '200 {"status":"ready"}'
-must curl -fsS "http://127.0.0.1:$port/api/v1/securities"
+expect '{"status":"ready"}'
+expect "HTTP 200"
+http_get http://web:3000/api/v1/securities
 expect "\"id\":\"$security_id\""
 
 say "ALLE CONTROLES GESLAAGD"
-say "De stack draait: http://$host:$port (of http://127.0.0.1:$port)"
+say "De stack draait; in de browser op de host: http://$host:$port (of http://127.0.0.1:$port)"
 say "Log: $log"
