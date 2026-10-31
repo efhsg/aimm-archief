@@ -720,3 +720,72 @@ variant die de herbeoordeling niet noemt: `{"name": "\ud800"}` met geldige Beare
 contract valt. Een unlock met een andere methode dan POST geeft zonder juiste Origin 403 in
 plaats van 405. Geen schone installatie herhaald (eerder liep de Engine vol; deze wijziging
 raakt geen build of dependencies). Herbeoordeling staat open.
+
+## Herbeoordeling 74d7799
+
+**Uitvoerder:** Codex, onafhankelijke reviewer, 31 oktober 2026. Alleen fix
+`74d77991449db52fc87dc7823f3f95bf8e12eb4f` beoordeeld; niet in deze run geschreven.
+Uitgevoerd op `5ec2739058a359995be51ed310793e77d1f42171` (`main`): uitsluitend
+verslag en todo verschillen van de fixcommit. `git diff --exit-code 74d7799 HEAD
+-- backend frontend scripts docker compose.yaml` gaf exit 0. Gevolgde werkboom en
+index waren schoon; de bestaande ongetrackte `.claude/` is ongemoeid gelaten.
+
+Gelezen: [Herbeoordeling review 1b](#herbeoordeling-review-1b), inclusief N1–N3,
+en [Herstel N1, N2 en N3](#herstel-n1-n2-en-n3-claude-31-oktober). De hersteltekst
+is als claim behandeld. Daarnaast de commitdiff, actuele HTTP-/authcode en tests,
+AGENTS, README, architectuur, ontwikkelstandaard en relevante acceptatie uit het
+implementatieplan en plan van aanpak gecontroleerd. Geen productcode, bestaande
+tests, dependencies of gegenereerde bestanden gewijzigd; aanvullende proeven staan
+alleen onder het genegeerde `artifacts/`.
+
+**Eindoordeel stap 1b: PASS binnen deze herbeoordelingsscope. N1 PASS, N2 PASS,
+N3 PASS; geen regressie in de gevraagde gebruiksketen.** Het blokkerende N1 is
+opgelost. De eerdere PASS-oordelen over R1/R2/R3 blijven het afzonderlijke bewijs
+voor die fixes; deze review beoordeelt die commits niet opnieuw.
+
+| Punt | Oordeel en waarneming | Code en bewijs |
+|---|---|---|
+| N1 | **PASS.** PATCH `/api/v1/securities/not-a-uuid` met JSON-byte `ff`, zonder toegang of met foute Bearer, geeft 401. Unlock met vreemde of ontbrekende Origin geeft voor zowel `{` als `ff` 403 vóór bodyparsing. Rechtstreeks naar `api:8000` én via `web:3000` herhaald. | `http.py:224–225,266–289`: de toegangsmiddleware ligt vóór routing/bodyparsing en binnen de request-contextmiddleware. `review-74d7799-http.log`, `review-74d7799-network-replay.log`, `review-74d7799-probes-local.log`, `review-74d7799-probes-network.log`. |
+| N2 | **PASS voor de gemelde routinggevallen.** Zonder toegang geven GET `/api/v1/missing`, DELETE `/api/v1/securities` en GET `/api/v1` 401, rechtstreeks en via web. Met geldige Bearer of cookie blijven onbekende route en methode respectievelijk 404 en 405. De unlock-uitzondering en webnormalisatie hieronder begrenzen dit oordeel. | `http.py:279–284` controleert de API-prefix vóór de router. Beide `review-74d7799-probes-*.log`; de oorspronkelijke GET-/DELETE-reproducties ook in `review-74d7799-http.log`. |
+| N3 | **PASS.** Unlock met `{"key":"\ud800"}` of `\udfff` geeft 401. Een beschermde PATCH met geldige Bearer geeft 422 voor beide surrogaten als volledige stringbody én als `name`, ook met een geldige UUID. Geen 500. Ook een cookie-PATCH met surrogaatnaam geeft 422. | `auth.py:14–16` vergelijkt surrogaatveilig; `http.py:292–305` serialiseert validatiefouten als ASCII-JSON. Beide `review-74d7799-probes-*.log`. |
+| Geen regressie | **PASS.** Interne health/live en health/ready zonder toegang 200; health via web blijft 404. Unlock geeft 204 en een bruikbare cookie; geldige toegang behoudt 404/405/422. Laag 2 bevestigt lezen/opslaan, integratietest, browserketen, rotatie, persistentie, readiness 503 bij database-uitval en herstel. API-antwoorden in de gerichte proeven hebben `no-store` en request-ID. | Beide `review-74d7799-probes-*.log` en `verify-1b-20261031T211657Z.log`. De lokale proef gebruikt bewust een onbereikbare database: readiness daar 503, liveness 200. |
+
+### Uitvoering en grenzen
+
+Alle onderstaande logs staan onder `artifacts/`; alle genoemde eindruns hadden
+exit 0. Python 3.15.2/uv 0.13.6 en Node 26.13.0/pnpm 12.16.1 zijn in de schone
+verificatierun gecontroleerd.
+
+| Commando vanuit de worktree-root | Resultaat | Log |
+|---|---|---|
+| `sh scripts/check.sh` | `LAAG 1 GESLAAGD`; 11 unit-tests, 6 importcontracten, formatting/lint/typen en OpenAPI-drift groen | `review-74d7799-check.log` |
+| `cd backend && uv run --locked python -I ../artifacts/herreview-http.py` | Alle 47 oorspronkelijke HTTP-proeven herhaald; geen synthetische sleutelreflectie | `review-74d7799-http.log` |
+| `cd backend && uv run --locked python -I ../artifacts/review-74d7799-probes.py` | 30 aanvullende proeven met expliciete verwachte statuscodes | `review-74d7799-probes-local.log` |
+| `sh scripts/verify-1b.sh` | Zonder `--cached`, bouwmodus `clean`, 21:16:57–21:22:11 UTC: `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`; nieuwe volumes, alle images zonder buildcache | `verify-1b-20261031T211657Z.log`, `review-74d7799-verify-console.log` |
+| `docker compose exec -T api python - < artifacts/herreview-network.py` | Oorspronkelijke netwerkproeven herhaald: `{` en `ff` zonder toegang 401, rechtstreeks en via rewrite; geen reflectie | `review-74d7799-network-replay.log` |
+| `docker compose exec -T api python - --network < artifacts/review-74d7799-probes.py` | 59 controles op de gebouwde stack: N1/N2/N3, Bearer/cookie, health en afzonderlijk de webredirect hieronder | `review-74d7799-probes-network.log` |
+
+**Begrenzing van N2:** Next.js normaliseert een afsluitende slash vóór de rewrite.
+Zonder automatisch volgen geeft web voor `/api/v1/missing/` en
+`/api/v1/auth/unlock/` eerst 308 naar hetzelfde pad zonder slash; rechtstreeks geeft
+de API voor beide 401. De eerste aanvullende netwerkrun volgde redirects en faalde
+met exit 1 op de te brede verwachting dat `/auth/unlock/` via web 401 zou geven:
+na de redirect naar unlock zonder Origin werd het 403
+(`review-74d7799-probes-network-first.log`). Apart zonder redirectvolgen vastgesteld
+in `review-74d7799-redirect.log` (exit 0), daarna als afzonderlijke grenscontrole in
+de proef opgenomen. Dit is geen bewijs dat letterlijk iedere web-URL vóór
+normalisatie 401 geeft. De frontend/configuratie is ongewijzigd in `74d7799`; dit
+valt buiten de gemelde N2-reproducties. Ook het exacte unlock-pad is bewust een
+uitzondering: de Origin-/mediatypecontrole gaat daar vóór routing, ook voor een
+andere methode dan POST. Geldige toegang tot beschermde routes behoudt 404/405.
+
+Met geldige toegang geeft ongeldige UTF-8 nog 400 van FastAPI; de gevraagde 401
+betreft requests zonder toegang. Dit is afzonderlijk bevestigd en geen regressie.
+Geen codefoutinjecties gedaan. CI op de fixcommit, hostuitvoering buiten de runner
+en HTTPS zijn in deze run niet opnieuw geverifieerd; daarvoor wordt geen nieuw
+bewijs geclaimd. De eerdere ruimtebeperking verhinderde deze schone run niet.
+
+Documentcontrole: 61 lokale links/ankers PASS; `git diff --check` exit 0 en
+`git diff --exit-code -- . ':!project/aimm_implementation_report.md'
+':!project/aimm_todo.md'` exit 0. Bewijs: `review-74d7799-documentcheck.log`.
+Alleen verslag en todo worden gestaged, gecommit en naar `main` gepusht.
