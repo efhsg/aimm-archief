@@ -32,10 +32,11 @@ AIMM-hostcronjobs of eigen systemd-services.
 
 De host levert alleen de algemene infrastructuur: besturingssysteem, Docker met
 Compose, netwerk en opslag. Het bedienen van Docker/Compose start of beheert
-containers; het voert geen AIMM-applicatielogica op de host uit. Erwin voert
-Docker-imagebuilds en containerstarts handmatig vanaf de host uit, zoals bij
-groeiwijze.nl. Automatische Docker-aansturing vanuit PromptManager of de coding-agents
-is geen vereiste. Buildstappen en ontwikkeltools blijven in containers draaien.
+containers; het voert geen AIMM-applicatielogica op de host uit. Sinds 31 oktober 2026
+voeren de coding-agents Docker-imagebuilds en containerstarts uit vanuit de
+PromptManager-runner, via een rootless agent-Engine op de host; Erwin richt die
+eenmalig in. Zie het uitvoeringscontract in het implementatieplan. Buildstappen en
+ontwikkeltools blijven in containers draaien.
 Een gewone browser
 is de client. Persistente gegevens staan in de geconfigureerde volumes; een andere
 Docker-host kan AIMM draaien met de eigen images, configuratie en benodigde gegevens,
@@ -106,7 +107,7 @@ De twee leidende ontwerpprincipes zijn:
 | Dependencybeheer | uv voor Python; pnpm voor Next.js | `uv.lock` en `pnpm-lock.yaml` in Git; gepinde tools, gecontroleerde installatie en expliciet onderhoud via containers. |
 | Kwaliteit | Ruff, mypy, TypeScript, ESLint; pytest en Playwright gericht | Lichte controles voor één gebruiker/ontwikkelaar; bescherming tegen relevante fouten, één Chromium-smoketest, geen dekkingsdoel. Zie ontwikkelstandaard. |
 | Repository en CI | GitHub + GitHub Actions | Kleine controle bij push via dezelfde Docker-commando's als lokaal; geen automatische deployment. Scope staat in het implementatieplan. |
-| Coding-agents | Claude en Codex via PromptManager, alle lokale uitvoering in Docker | Hergebruik de projectworkflow zoals bij groeiwijze.nl. Agents draaien de snelle controles zelf in de PromptManager-runner; Erwin bedient Docker. Zie het uitvoeringscontract in het implementatieplan. AIMM draait zelfstandig zonder PromptManager. |
+| Coding-agents | Claude en Codex via PromptManager, alle lokale uitvoering in Docker | Hergebruik de projectworkflow zoals bij groeiwijze.nl. Agents draaien de snelle controles en Docker/Compose zelf in de PromptManager-runner, Docker via de agent-Engine; Erwin richt die eenmalig in. Zie het uitvoeringscontract in het implementatieplan. AIMM draait zelfstandig zonder PromptManager. |
 | Toegang | Eén langlevende API-sleutel | Eén eigenaar met volledige applicatierechten; browsercookie is `HttpOnly`, CLI gebruikt Bearer. Geen gebruikers- of rollentabellen. Details staan in het implementatieplan. |
 | Bestandsopslag | Eigen named Docker-volume | PDF’s, bijlagen en datasets; metadata en relatieve bestandsreferenties in PostgreSQL. Geen object-store in versie 1. |
 | Dataverwerking | Python en PostgreSQL | Python verzorgt import, normalisatie en berekeningen; PostgreSQL bewaart en bevraagt lokale bedrijfsdata en historie. |

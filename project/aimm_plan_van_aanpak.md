@@ -25,10 +25,11 @@ binnen de overeengekomen scope werkt de uitvoerder zelfstandig.
 ## 2. Werkwijze en verificatie door een LLM
 
 PromptManager ondersteunt bouwen en onderhouden. AIMM draait zelfstandig.
-Erwin start Docker-builds en containers vanaf de host; projecttools en applicatiecode
-draaien in containers. Een LLM draait de snelle controles zelf in de PromptManager-runner,
-bereidt de overige commando's voor en beoordeelt de vastgelegde uitvoer. Ontbrekende
-toegang wordt niet omzeild.
+Projecttools en applicatiecode draaien in containers. Een LLM draait in de
+PromptManager-runner zelf de snelle controles en, via de rootless agent-Engine, ook
+Docker-builds, containerstarts en de zwaardere controles; het beoordeelt de vastgelegde
+uitvoer. Erwin richt die Engine eenmalig in op de host. Ontbrekende toegang wordt niet
+omzeild.
 
 Per fase:
 
