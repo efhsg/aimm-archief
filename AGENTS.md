@@ -31,7 +31,7 @@ hoofdstuk 1; leg een onopgelost conflict voor.
 
 ## Uitvoeren
 
-- Jij werkt in de PromptManager-runner en voert laag 1 en laag 2 zelf uit. Docker
+- Agents werken in de PromptManager-runner en voeren laag 1 en laag 2 zelf uit. Docker
   is beschikbaar: `DOCKER_HOST` wijst naar de agent-Engine. Gebruik voor builds,
   starten, migraties, integratietests, Playwright en controles de commando's uit de
   [README](README.md); fase 1 (1a en 1b) verifieer je met `sh scripts/verify-1b.sh`
@@ -39,25 +39,28 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   netwerk: [uitvoeringscontract](project/aimm_implementation_plan.md#3-uitvoeringscontract).
 - `/tmp` is `noexec`: maak omgevingen, builds en tijdelijke bestanden in de worktree
   of onder `$HOME`.
+- Code via een branch. Laag 1 groen per commit. Vóór de merge naar `main`:
+  `verify-*.sh` groen, CI groen op de branch, en een review door de andere agent
+  (Claude ↔ Codex) met eindoordeel PASS. Daarna mergen en pushen.
+- Alleen documentatie: direct op `main`, na controle van links.
+- Eén schrijvende run per map; parallel werk in een eigen worktree.
+- Neem technische keuzes binnen de afgesproken richting zelf. Leg Erwin alleen
+  echte keuzes voor: scope, risico of iets onomkeerbaars.
 - Bouw alleen wat de taak vraagt. Volg het Securities-patroon; geen generiek
   framework, geen lege modules.
 - Wijzig afspraken bij hun eigenaar; kopieer geen regels naar andere documenten.
 
 ## Commando's
 
-Laag 1, getest in de runner bij stap 1a en 1b (uv 0.13.6, Python 3.15.2, Node 26.13.0,
-pnpm 12.16.1); CI draait `sh scripts/check.sh`. Controles wijzigen geen code of lockfiles; formatteren en genereren
-zijn aparte handelingen. Laag-2-commando's (Docker/Compose) staan in de [README](README.md).
+Laag 1 draait met `sh scripts/check.sh`, lokaal en in CI; dat script is de bron.
+Voor een losse controle draai je de betreffende regel uit het script. Versies staan
+in implementatieplan hoofdstuk 2. Controles wijzigen geen code of lockfiles;
+formatteren en genereren zijn aparte handelingen. Laag-2-commando's (Docker/Compose)
+staan in de [README](README.md).
 
 | Handeling | Commando (vanuit de worktree-root) |
 |---|---|
-| Backend-dependencies | `cd backend && uv sync --locked` |
-| Backend-controles | `cd backend && uv run --locked ruff format --check . && uv run --locked ruff check . && uv run --locked mypy && uv run --locked lint-imports` |
-| Backendtests (laag 1) | `cd backend && uv run --locked pytest -m "not integration"` |
-| Frontend-dependencies | `cd frontend && pnpm install --frozen-lockfile` |
-| Frontend-controles | `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint .` |
-| API-typen, driftcontrole | `sh scripts/api-types.sh --check` (na beide installaties) |
-| Laag 1 in één keer (ook CI) | `sh scripts/check.sh` |
+| Laag 1 (ook CI) | `sh scripts/check.sh` |
 | Formatteren | `cd backend && uv run --locked ruff format .` |
 | API-typen genereren | `sh scripts/api-types.sh` (OpenAPI-export naar `frontend/src/generated/`) |
 

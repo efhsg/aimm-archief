@@ -1,8 +1,8 @@
 #!/bin/sh
 # Laag 1 in één commando: dependencies uit de lockfiles, formatting, lint, typen,
 # importgrenzen, unit-tests zonder database en de driftcontrole van de API-typen.
-# Dezelfde commando's als in AGENTS.md; CI roept dit script aan. Wijzigt geen code
-# of lockfiles. Gebruik vanuit de repository-root: sh scripts/check.sh
+# Dit script is de bron voor laag 1; AGENTS.md en CI verwijzen ernaar. Wijzigt geen
+# code of lockfiles. Gebruik vanuit de repository-root: sh scripts/check.sh
 set -eu
 
 cd "$(dirname "$0")/.."
