@@ -1,6 +1,8 @@
-"""CLI-transport: `aimm seed` maakt het fictieve demo-aandeel aan."""
+"""CLI-transport: `aimm seed` maakt het fictieve demo-aandeel aan; `aimm openapi`
+schrijft het OpenAPI-schema naar stdout (zonder database of configuratie)."""
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 
@@ -9,13 +11,19 @@ from sqlalchemy.exc import OperationalError
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import ConfigurationError, load_settings
+from aimm.application.http import openapi_document
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="aimm")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed", help="maak het fictieve demo-aandeel aan (herhaalbaar)")
-    parser.parse_args(argv)
+    commands.add_parser("openapi", help="schrijf het OpenAPI-schema als JSON naar stdout")
+    args = parser.parse_args(argv)
+
+    if args.command == "openapi":
+        print(json.dumps(openapi_document(), indent=2, ensure_ascii=False))
+        return 0
 
     try:
         settings = load_settings()

@@ -5,6 +5,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -15,7 +16,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
-from aimm.application.config import ConfigurationError, load_settings
+from aimm.application.config import ConfigurationError, Settings, load_settings
 from aimm.securities.contracts import Security, SecurityNotFoundError
 
 logger = logging.getLogger("aimm.http")
@@ -72,6 +73,16 @@ def create_app() -> FastAPI:
         raise SystemExit(str(error)) from None
     _configure_logging(settings.log_level)
     return build_app(Runtime(settings))
+
+
+def openapi_document() -> dict[str, Any]:
+    """Het OpenAPI-schema, zonder database of configuratie.
+
+    De engine van `Runtime` maakt pas bij gebruik verbinding; het schema bouwen voert
+    geen route uit. De placeholder-URL bereikt daarom nooit een database.
+    """
+    placeholder = Settings(database_url="postgresql+psycopg://openapi.invalid/aimm")
+    return build_app(Runtime(placeholder)).openapi()
 
 
 def build_app(runtime: Runtime) -> FastAPI:

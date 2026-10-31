@@ -55,8 +55,10 @@ zijn aparte handelingen. Laag-2-commando's (Docker/Compose) staan in de [README]
 | Backendtests (laag 1) | `cd backend && uv run --locked pytest -m "not integration"` |
 | Frontend-dependencies | `cd frontend && pnpm install --frozen-lockfile` |
 | Frontend-controles | `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint .` |
-| API-typen | Volgt bij stap 1b (export plus openapi-typescript, met driftcontrole) |
+| API-typen, driftcontrole | `sh scripts/api-types.sh --check` (na beide installaties) |
+| Laag 1 in één keer (ook CI) | `sh scripts/check.sh` |
 | Formatteren | `cd backend && uv run --locked ruff format .` |
+| API-typen genereren | `sh scripts/api-types.sh` (OpenAPI-export naar `frontend/src/generated/`) |
 
 Een dependency toevoegen of bijwerken is een bewuste handeling (`uv add`,
 `pnpm add`); controleer daarna de lockfilediff. Bewerk lockfiles nooit met de hand.

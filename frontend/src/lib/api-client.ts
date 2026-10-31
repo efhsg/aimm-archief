@@ -1,14 +1,11 @@
 // Gedeelde API-client: één plek voor time-outs, annulering, fouten en antwoordcontrole.
 // Requests gaan same-origin naar /api/v1; Next.js stuurt ze door naar de interne API.
+// Transporttypen komen uit de OpenAPI-export (sh scripts/api-types.sh); antwoorden
+// worden hier toch gecontroleerd, omdat ze van buiten de TypeScript-grens komen.
 
-export type Security = {
-  id: string;
-  name: string;
-  symbol: string;
-  exchange: string;
-  currency: string;
-  is_fictitious: boolean;
-};
+import type { components } from "@/generated/api";
+
+export type Security = components["schemas"]["SecurityResponse"];
 
 export type ApiErrorKind = "http" | "timeout" | "network" | "invalid-response";
 
