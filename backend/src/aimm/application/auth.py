@@ -12,7 +12,8 @@ _SESSION_CONTEXT = b"aimm-session:"
 
 
 def key_matches(api_key: str, candidate: str) -> bool:
-    return hmac.compare_digest(api_key.encode(), candidate.encode())
+    # `surrogatepass`: een losse surrogaat uit JSON is geen fout (500) maar een niet-match.
+    return hmac.compare_digest(api_key.encode(), candidate.encode("utf-8", "surrogatepass"))
 
 
 def _signature(api_key: str, expires: str) -> str:

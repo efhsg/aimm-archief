@@ -63,8 +63,12 @@ def test_access_checks_precede_invalid_json() -> None:
     evil = {**broken, "Origin": "http://evil.localhost:8504"}
     rename = f"{_SECURITIES}/{uuid4()}"
 
-    assert client.patch(rename, content="{", headers=broken).status_code == 401
-    assert client.post("/api/v1/auth/unlock", content="{", headers=evil).status_code == 403
+    for body in ("{", b"\xff"):  # onleesbare JSON en ongeldige UTF-8
+        assert client.patch(rename, content=body, headers=broken).status_code == 401
+        assert client.post("/api/v1/auth/unlock", content=body, headers=evil).status_code == 403
+    # Ook routing verraadt zonder toegang niets: onbekend pad of methode geeft 401.
+    assert client.get("/api/v1/onbekend").status_code == 401
+    assert client.delete(_SECURITIES).status_code == 401
     assert _unlock(client) == 204
     assert client.patch(rename, content="{", headers=evil).status_code == 403
     assert client.patch(rename, content="{", headers=broken).status_code == 422
@@ -122,6 +126,23 @@ def test_invalid_unlock_body_never_reflects_the_key() -> None:
         assert response.status_code == 422
         assert secret not in response.text
         assert response.json()["detail"]
+
+
+def test_invalid_unicode_gives_401_or_422_instead_of_500() -> None:
+    """Een losse surrogaat (geldige JSON, ongeldige Unicode) mag geen 500 geven."""
+    client = _client()
+    unlock = {"Content-Type": "application/json", "Origin": _ORIGIN}
+    bearer = {"Content-Type": "application/json", "Authorization": f"Bearer {_KEY}"}
+    rename = f"{_SECURITIES}/{uuid4()}"
+
+    assert (
+        client.post(
+            "/api/v1/auth/unlock", content=b'{"key": "\\ud800"}', headers=unlock
+        ).status_code
+        == 401
+    )
+    assert client.patch(rename, content=b'"\\ud800"', headers=bearer).status_code == 422
+    assert client.patch(rename, content=b'{"name": "\\ud800"}', headers=bearer).status_code == 422
 
 
 def test_rotated_key_revokes_old_cookie_and_bearer() -> None:

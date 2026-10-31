@@ -1,5 +1,6 @@
 """HTTP-transport: toegang, invoer valideren, use-cases aanroepen, resultaten en fouten vertalen."""
 
+import json
 import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -9,10 +10,7 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.exception_handlers import (
-    http_exception_handler,
-    request_validation_exception_handler,
-)
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
@@ -155,7 +153,7 @@ class _Access:
             self.check_mutation(request, json_body=request.method != "POST")
 
     def require_from_headers(self, request: Request) -> None:
-        """`require` zonder dependencies: voor fouten die FastAPI vóór de dependencies geeft."""
+        """`require` op de ruwe headers, voor de middleware vóór routing en bodyparsing."""
         scheme, _, credentials = request.headers.get("Authorization", "").partition(" ")
         bearer = (
             HTTPAuthorizationCredentials(scheme=scheme, credentials=credentials)
@@ -220,9 +218,12 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
         runtime.dispose()
 
     app = FastAPI(title="AIMM", version="0.1.0", lifespan=lifespan)
-    _add_request_context(app)
     access = _Access(auth)
-    _add_error_handlers(app, access)
+    # Later toegevoegde middleware ligt buiten eerdere: request-ID en no-store gelden
+    # zo ook voor een weigering door de toegangscontrole.
+    _add_access_check(app, access)
+    _add_request_context(app)
+    _add_error_handlers(app)
     app.include_router(_auth_router(access))
     app.include_router(_securities_router(runtime, access))
     app.include_router(_health_router(runtime))
@@ -262,25 +263,46 @@ def _add_request_context(app: FastAPI) -> None:
             _request_id.reset(token)
 
 
-def _add_error_handlers(app: FastAPI, access: _Access) -> None:
-    @app.exception_handler(RequestValidationError)
-    async def invalid_request(request: Request, error: RequestValidationError) -> Response:
-        # Een onleesbare JSON-body valt vóór de dependencies; toegang, Origin en
-        # mediatype gaan alsnog voor, zodat een request zonder toegang 401 krijgt.
+def _add_access_check(app: FastAPI, access: _Access) -> None:
+    """Toegang voor alles onder /api/v1, vóór routing en bodyparsing.
+
+    FastAPI parseert de body (400 bij ongeldige UTF-8, 422 bij onleesbare JSON) en kiest
+    de route (404/405) vóór de dependencies. Zonder toegang geeft daarom niets anders dan
+    401, en unlock zonder juiste Origin of mediatype niets anders dan 403/415. De
+    dependencies op de routes blijven: ze beschrijven de toegang in OpenAPI.
+    """
+
+    @app.middleware("http")
+    async def access_check(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
         path = request.url.path
         try:
             if path == _UNLOCK_PATH:
                 access.check_unlock(request)
-            elif path.startswith(f"{_API_PREFIX}/"):
+            elif path == _API_PREFIX or path.startswith(f"{_API_PREFIX}/"):
                 access.require_from_headers(request)
         except HTTPException as denied:
-            return await http_exception_handler(request, denied)
-        if path != _UNLOCK_PATH:
-            return await request_validation_exception_handler(request, error)
-        # De ruwe invoer kan de sleutel bevatten, ook als veldnaam in `loc` of als
-        # waarde in `input`/`ctx`. Daarom alleen soort en melding, op de hele body.
-        detail = [{"type": e["type"], "loc": ["body"], "msg": e["msg"]} for e in error.errors()]
-        return JSONResponse({"detail": detail}, status_code=422)
+            return JSONResponse(
+                {"detail": denied.detail}, status_code=denied.status_code, headers=denied.headers
+            )
+        return await call_next(request)
+
+
+def _add_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, error: RequestValidationError) -> Response:
+        if request.url.path == _UNLOCK_PATH:
+            # De ruwe invoer kan de sleutel bevatten, ook als veldnaam in `loc` of als
+            # waarde in `input`/`ctx`. Daarom alleen soort en melding, op de hele body.
+            errors = [{"type": e["type"], "loc": ["body"], "msg": e["msg"]} for e in error.errors()]
+        else:
+            errors = jsonable_encoder(error.errors())
+        # ASCII-JSON: een losse surrogaat in de invoer (geldige JSON, ongeldige Unicode)
+        # wordt een escape in plaats van een coderingsfout en dus een 500.
+        return Response(
+            json.dumps({"detail": errors}), status_code=422, media_type="application/json"
+        )
 
     @app.exception_handler(OperationalError)
     @app.exception_handler(PoolTimeoutError)
