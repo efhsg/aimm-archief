@@ -529,6 +529,9 @@ en `1b476c6` is gecommit.
 
 **Logs:** laag 1 `artifacts/laag1-20261031T190517Z.log` (exit 0, 10 unit-tests), laag 2
 `artifacts/verify-1b-20261031T190532Z.log` (`--cached`, `ALLE CONTROLES GESLAAGD`).
+Schone installatie met alle herstelcommits: de herhaalde agentcontrole door Codex draaide
+`sh scripts/verify-1b.sh` zonder buildcache op `dd29316` met een schone worktree
+(`artifacts/verify-1b-20261031T191220Z.log`, smoketest `1 passed`, `ALLE CONTROLES GESLAAGD`).
 
 **Beoordeling van de review:** de feiten en logs van review 1b kloppen (logs, regelnummers,
 reproducties en push van `cee3940` nagegaan). Twee kanttekeningen. R2 noemt een regel "dat
