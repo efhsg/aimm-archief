@@ -1,7 +1,7 @@
 # AIMM — Todo
 
 **Datum:** 31 oktober 2026  
-**Status:** Stap 1a en 1b gebouwd; laag 1 en `verify-1b.sh` (schone installatie, in de runner) ook door Codex groen uitgevoerd. Beide agentcontroles geslaagd. Review 1b (Codex): FAIL; R1, R2, R3 en een gemiste 401-afwijking daarna hersteld (Claude), herbeoordeling open. CI op GitHub geslaagd (Erwin). Verder open: Next.js actueel vóór fase 2.
+**Status:** Stap 1a en 1b gebouwd; laag 1 en verificatie door beide agents uitgevoerd. Herbeoordeling review 1b (Codex, 31 okt): R1, R2 en R3 PASS; 401/422 onvolledig, eindoordeel stap 1b FAIL wegens N1 (400 vóór toegang bij ongeldige UTF-8). Laatste verificatie met buildcache groen; schone poging liep op een volle Engine vast. CI op GitHub eerder geslaagd (Erwin). Verder open: Next.js actueel vóór fase 2.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -53,7 +53,8 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 
 ### Stap 1b — Gebruiksketen
 
-- [ ] Blokkerende bevindingen R1 (invoerverlies tijdens opslaan) en R2 (sleutelreflectie in validatiefouten) uit [Review 1b (Codex)](aimm_implementation_report.md#review-1b-codex) herstellen en opnieuw laten beoordelen; huidig eindoordeel FAIL. Codex draaide `sh scripts/verify-1b.sh` wel groen op `82acc87` (log `artifacts/verify-1b-20261031T182143Z.log`). R3 is een verbeterpunt bij de HttpOnly-browserassertie. Herstel door Claude (31 okt, `1cd85be` R2, `aeba8ee` R1): laag 1 en `verify-1b.sh --cached` groen, tegenproef voor beide; daarna ook R3 (`1b476c6`) en 401 in plaats van 422 bij een onleesbare body zonder toegang (`7a76f62`), elk met tegenproef; herbeoordeling nog open ([verslag](aimm_implementation_report.md#herstel-r1-en-r2-claude-31-oktober), [vervolg](aimm_implementation_report.md#herstel-r3-en-401-bij-onleesbare-json-claude-31-oktober)).
+- [x] Blokkerende bevindingen R1 (invoerverlies tijdens opslaan) en R2 (sleutelreflectie in validatiefouten) uit [Review 1b (Codex)](aimm_implementation_report.md#review-1b-codex) herstellen en opnieuw laten beoordelen. Herstel `aeba8ee` / `1cd85be` onafhankelijk getoetst door Codex op `ac84f46`: beide PASS; ook R3 (`1b476c6`) PASS. Oorspronkelijke proeven, varianten en onderscheidende tegenproeven uitgevoerd; laag 1 vóór/na en `verify-1b.sh --cached` exit 0. [Herbeoordeling](aimm_implementation_report.md#herbeoordeling-review-1b), logs `artifacts/herreview-*.log` en `artifacts/verify-1b-20261031T200001Z.log`.
+- [ ] N1 uit de [herbeoordeling](aimm_implementation_report.md#herbeoordeling-review-1b) herstellen en opnieuw beoordelen: ongeldige UTF-8 geeft bij een beschermde PATCH zonder toegang nog 400 in plaats van 401, ook via web. `7a76f62` herstelt de oorspronkelijke onleesbare JSON, maar dekt deze variant niet. Stap 1b blijft FAIL; N2 (routing 404/405) en N3 (Unicode 500) zijn afzonderlijke, niet-blokkerende bevindingen in het verslag.
 - [x] Single-user sleutel, ontgrendelen/vergrendelen en authcontroles. `setup-env.sh` maakt de sleutel; zonder of met foute sleutel 401, cookie `HttpOnly`/`SameSite=Strict`/`Path=/api/v1`, vreemde origin 403, verkeerd mediatype 415, `no-store`, rotatie trekt sleutel en cookie in, geen geheimen in logs; applicatierol zonder superuser- of migratierechten en een aparte testdatabase (Claude, 31 okt; laag-1-tests en log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 - [x] `PATCH` en naamveld met opslaan; het teruggegeven object gebruiken zonder extra GET. Ongeldige invoer en onbekende ID via de rewrite getoetst; de smoketest bevestigt dat opslaan geen GET doet (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 - [x] TypeScript-typen vanuit OpenAPI met driftcontrole. `sh scripts/api-types.sh` (generatie) en `--check` (ook extra en ontbrekende bestanden falen), onderdeel van `scripts/check.sh` (Claude, 31 okt; log `artifacts/laag1-20261031T172251Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
@@ -65,7 +66,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [ ] Next.js actueel vóór fase 2, via het gewone dependencyonderhoud (nu 16.4.3).
 - [x] Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles. Ontgrendelen, lezen, hernoemen, onafhankelijk lezen, opnieuw seeden, containers vervangen en opnieuw controleren in één doorloop (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 
-**Fase 1 gereed:** de fictieve aandelenpagina werkt via de beveiligde API en
+**Acceptatie fase 1:** de fictieve aandelenpagina werkt via de beveiligde API en
 database; de agents controleren hun eigen code; installatie en gegevensbehoud
 zijn aangetoond. Back-up, HTTPS-ingang, worker, financiële analyse en
 CLI-integraties horen niet bij fase 1.

@@ -553,3 +553,144 @@ Playwright). Commando's en logverwijzingen staan per stap in de todo. Index en
 gevolgde werkboom waren vóór de documentatie-update schoon; het al aanwezige
 ongetrackte `.claude/settings.local.json` bleef ongemoeid. Alleen todo en verslag
 gewijzigd; deze uitvoering is geen inhoudelijke herbeoordeling van review 1b.
+
+## Herbeoordeling review 1b
+
+**Uitvoerder:** Codex, onafhankelijke reviewer, 31 oktober 2026. De fixes zijn niet
+in deze run geschreven. **Beoordeeld:** `ac84f467aa20305545cf12095945fd34eb8d5750`
+(`main`), met `1cd85be` (R2), `aeba8ee` (R1), `7a76f62` (401/422) en `1b476c6`
+(R3). Beginstatus: gevolgde werkboom en index schoon; alleen het bestaande
+`?? .claude/`, ongemoeid gelaten. `/proc/*/cwd` en `cmdline` gecontroleerd omdat
+`ps` ontbreekt: alleen de eigen Codex app-server en code-mode-host, geen andere
+Claude/Codex-run in deze worktree. Het recent gewijzigde verslag hoorde bij de
+HEAD-commit. Vastlegging: `artifacts/herreview-preparation.log`.
+
+Gelezen: AGENTS, README, architectuur, ontwikkelstandaard (inclusief hoofdstuk 4),
+implementatieplan (met name hoofdstukken 6–7), oorspronkelijke review, herstelclaims,
+beide oorspronkelijke randgevallen-artifacts en de betrokken code/tests. De
+herstelverslagen zijn als claims behandeld. Productcode en bestaande tests zijn
+na de tijdelijke proeven volledig hersteld; alleen dit verslag en de todo worden
+gecommit. Geen push.
+
+**Eindoordeel stap 1b: FAIL. R1 PASS, R2 PASS, R3 PASS; 401/422 FAIL op volledigheid.**
+De oorspronkelijke kapotte-JSON-reproductie is opgelost, maar ongeldige UTF-8
+omzeilt nog de bedoelde volgorde van foutafhandeling (N1). Dit bewijst geen
+gegevens- of authenticatiebypass. De R1/R2-herstelopdracht kan wel worden afgevinkt;
+het resterende toegangsprobleem blijft apart open in de todo.
+
+### Oordeel per fix
+
+| Punt | Oordeel, locatie en reproductie | Bewijs |
+|---|---|---|
+| R2 | **PASS.** `backend/src/aimm/application/http.py:280`: de unlock-handler verwijdert ruwe invoer, context en aangeleverde veldnamen. De oorspronkelijke bodies `{"key":[s]}` en `[s]`, plus geneste objecten, extra veld met sleutel als naam, null/bool/getal/string, onleesbare JSON, verkeerd mediatype en vreemde/ontbrekende Origin geven geen synthetische sleutel terug in body of headers. 422/415/403 volgens de invoer. | `cd backend && uv run --locked python ../artifacts/herreview-http.py`, exit 0, 47 proeven, `herreview-http.log`; via de gebouwde rewrite `docker compose exec -T api python - < artifacts/herreview-network.py`, exit 0, `herreview-network.log`. |
+| R1 | **PASS.** `frontend/src/components/security-detail.tsx:70` maakt het veld readOnly; regel 39 blokkeert herhaald submitten, regels 35/45/51 beschermen unmount. De oorspronkelijke proef is opnieuw uitgevoerd met een echt HTTP-200-antwoord dat ná de databasewijziging wordt vastgehouden. Typen, Enter, dubbel klikken en twee extra submits houden de draft gelijk en leveren samen één PATCH. Bij een geïnjecteerde 503 blijft de draft staan, verschijnt een fout zonder succes en wordt het veld weer bewerkbaar. Herselectie/unmount en vergrendelen tijdens een lopende PATCH laten geen oud antwoord de nieuwe draft of het ontgrendelscherm overschrijven. | `docker compose run --rm -T --no-deps e2e node --input-type=module - < artifacts/herreview-browser.mjs`, exit 0, `herreview-browser.log`. Naamherstel HTTP 200. |
+| 401/422 | **FAIL (onvolledig).** `backend/src/aimm/application/http.py:265` onderschept alleen `RequestValidationError`. De oorspronkelijke body `{` geeft nu zonder toegang 401, met geldige Bearer/cookie 422, met cookie en vreemde Origin 403. Maar `Content-Type: application/json` met byte `ff` geeft zonder toegang nog 400, ook via web; zie N1. | `herreview-http.py` (exit 0), `herreview-auth-matrix.log` (72 combinaties, exit 0), `herreview-network.log` (exit 0). Geldige/ongeldige Bearer, lock/PATCH, wel/geen cookie, eigen/vreemde/ontbrekende Origin en beide kapotte bodies afzonderlijk vastgelegd. |
+| R3 | **PASS.** `frontend/tests/smoke.spec.ts:29`: de test leest de opgeslagen cookie, regel 30 eist alle drie attributen. In een verse wegwerpbrowser is telkens één attribuut veranderd: HttpOnly=false, SameSite=Lax of Path=/. De bestaande smoketest faalt telkens precies op die assertie. De oude `document.cookie`-proef op `/` blijft zonder HttpOnly waar en is dus terecht vervangen. | `python3 artifacts/herreview-cookie-mutations.py`, exit 0; de drie interne Playwright-runs elk exit 1, met respectievelijk `httpOnly`, `sameSite` en `path` in de diff; `herreview-cookie-mutations.log`. Met de oude assertie teruggezet en HttpOnly=false slaagt de hele smoketest ten onrechte: `herreview-r3-old-assertion.log`, exit 0. |
+
+Bij unmount/vergrendelen kan een reeds gecommitteerde PATCH niet door browserannulering
+worden teruggedraaid; de proef controleert het uitblijven van verouderde UI-updates.
+Dit past bij het contract dat de laatste commit wint.
+
+### Nieuwe bevindingen
+
+**N1 — Middel, blokkerend voor het expliciete 401-contract: ongeldige UTF-8 geeft
+400 vóór authenticatie.** Locatie: `backend/src/aimm/application/http.py:265`
+(handler alleen voor validatiefouten; de routes registreren toegang als dependency
+op regels 315 en 328). Reproductie: PATCH `/api/v1/securities/not-a-uuid`, geen
+cookie/Bearer, `Content-Type: application/json`, body `b'\xff'`. Zowel rechtstreeks
+naar `api:8000` als via `web:3000`: HTTP 400 met
+`{"detail":"There was an error parsing the body"}`, in plaats van 401. Ook unlock
+met vreemde/ontbrekende Origin krijgt voor deze body 400 vóór de Origin-controle.
+De geïnstalleerde FastAPI-parser zet deze decodeerfout om in een HTTPException;
+de nieuwe handler wordt niet aangeroepen. `herreview-http.log`,
+`herreview-auth-matrix.log` en `herreview-network.log`, alle exit 0, tonen dit.
+**Voorstel:** voer de bestaande toegang voor beschermde API-operaties vóór
+bodyparsing uit, met expliciete behandeling van unlock en health; breid de
+bestaande toegangsproef uit met deze bytes. Alleen nog een validatiefoutvariant
+toevoegen dekt deze uitzondering niet.
+
+**N2 — Laag, niet blokkerend: routing geeft zonder toegang nog 404/405.** Locatie:
+`backend/src/aimm/application/http.py:224` (routerregistratie), `:328`
+(toegangsdependency binnen de Securities-router). GET `/api/v1/missing` geeft
+404; DELETE `/api/v1/securities` geeft 405 met de standaard methodeninformatie.
+De letterlijke claim dat geen enkel pad zonder toegang meer informatie dan 401
+geeft, is dus niet waar. Geen persoonlijke data of validatiedetails onthuld.
+Reproductie in `herreview-http.log`, exit 0. **Voorstel:** leg vast of de eis alleen
+bestaande ondersteunde API-operaties betreft; als ook routediscovery afgeschermd
+moet zijn, moet de toegang vóór routing liggen. Dit is geen nieuwe regressie.
+
+**N3 — Laag, niet blokkerend: ongeldige Unicode-sleutel veroorzaakt 500.** Locatie:
+`backend/src/aimm/application/auth.py:15` (`candidate.encode()`). POST unlock met
+eigen Origin en JSON `{"key":"\ud800"}` geeft 500 met request-ID: een losse
+surrogaatcode kan niet naar UTF-8 worden gecodeerd. Vreemde Origin geeft bij deze
+wel parseerbare JSON terecht 403. `cd backend && uv run --locked python -`
+(proef vastgelegd in `artifacts/herreview-unicode.log`), exit 0. Een beschermde
+PATCH met geldige Bearer en dezelfde surrogaatstring als volledige body geeft
+ook 500 bij serialisatie van de standaard validatiefout (`http.py:279`).
+**Voorstel:** behandel ongeldige Unicode bij sleutelvergelijking als niet-match
+(401), en zorg dat validatiefouten met surrogaten veilig serialiseren (422).
+Geen toegang verkregen; geen sleutel in het antwoord waargenomen.
+
+Deze drie bevindingen zijn ook zonder bronwijziging tegen de geladen HTTP-module
+uit `82acc87` gereproduceerd: `cd backend && uv run --locked python
+../artifacts/herreview-baseline.py`, exit 0, `herreview-baseline.log`. Het zijn
+bestaande gaten, geen door deze vier commits geïntroduceerde regressies.
+
+### Onderscheidende tests en uitvoering
+
+Alle logs hieronder staan onder `artifacts/`. Exit 1 bij een foutinjectie is het
+verwachte onderscheidende resultaat, geen geslaagde gewone testuitvoering.
+
+| Commando / proef | Exit en resultaat | Log |
+|---|---|---|
+| `sh scripts/check.sh`, vóór de proeven | 0; 10 unit-tests, 6 importcontracten, typen/lint en OpenAPI-drift groen | `herreview-check-before.log` |
+| `python3 artifacts/herreview-mutations.py` | 0; zonder R2-sanering faalt de nieuwe reflectietest (pytest exit 1); zonder de toegangscontrole in de validatiehandler faalt de nieuwe 401-test (pytest exit 1, 422 != 401). HTTP-bron bytegelijk hersteld; alle 7 HTTP-tests daarna groen (exit 0). | `herreview-mutations.log` |
+| `sh scripts/verify-1b.sh` (zonder cache) | 1; Engine vol bij exporteren van images, stap 8. Geen geslaagde schone installatie geclaimd. | `verify-1b-20261031T195749Z.log`, `herreview-verify-console.log` |
+| `sh scripts/verify-1b.sh --cached`, eerste poging | 1; dezelfde ruimtefout, stap 5. `docker builder prune --force` verwijderde daarna alleen ongebruikte buildcache, exit 0, 8.889 GB. | `verify-1b-20261031T195918Z.log`, `herreview-cache-cleanup.log` |
+| `sh scripts/verify-1b.sh --cached`, na cache-opruiming | 0; `ALLE CONTROLES GESLAAGD`: migraties, rollen, integratietest, browserketen, rotatie, persistentie, herstel en log-/lockfilecontroles | `verify-1b-20261031T200001Z.log`, `herreview-verify-retry-console.log` |
+| `python3 artifacts/herreview-r1-mutation.py` | 0; `readOnly` en submitguard tijdelijk verwijderd, web gebouwd; smoketest exit 1 op `not.toBeEditable`. Bron bytegelijk teruggezet, originele web-image herbouwd en gestart; dezelfde smoketest exit 0 (`1 passed`). | `herreview-r1-mutation.log` |
+| `python3 artifacts/herreview-cookie-mutations.py` | 0; drie afzonderlijke attribuutmutaties elk exit 1 op de nieuwe cookieassertie. Alleen wegwerpcontainers/browsers aangepast; bestaande testbron ongewijzigd. | `herreview-cookie-mutations.log` |
+| `sh scripts/check.sh`, na alle foutinjecties | 0; opnieuw alle laag-1-controles groen, inclusief OpenAPI-drift | `herreview-check-after.log` |
+| `git diff --exit-code` en `git diff --cached --exit-code`, vóór de documentatie-update | beide 0; geen bron-, test-, lockfile- of gegenereerde wijzigingen over; alleen de vooraf aanwezige ongetrackte `.claude/` | `herreview-source-restored.log` |
+
+De aanvullende browserproef had eerst twee fouten in het tijdelijke proefscript:
+een te brede `alert`-locator vond ook de Next-route-announcer (exit 1,
+`herreview-browser-first.log`); daarna moest het script het al afgehandelde,
+geannuleerde request bij unmount accepteren (exit 1,
+`herreview-browser-second.log`). Na correctie uitsluitend van het proefscript is
+de hele browserproef groen (exit 0, `herreview-browser.log`). De demo-naam is na
+alle proeven teruggezet naar de naam uit de geslaagde verificatiedoorloop en apart
+opnieuw gelezen: `herreview-data-restore.log`, exit 0.
+
+Geen regressie waargenomen in normale routes, foutmeldingen, no-store,
+OpenAPI-typen of bestaande tests. Alle 47 HTTP-proeven en de 72 combinaties hadden
+`Cache-Control: no-store`; ook de netwerkproeven via web behouden dit. De
+containerlogs van api/web bevatten noch de synthetische sleutel noch de ingestelde
+sleutel: `herreview-log-scan.log`, PASS. Geen nieuwe permanente tests toegevoegd;
+de bestaande gerichte tests blijken onderscheidend voor hun herstelde fouten,
+maar de 401-test mist ongeldige UTF-8. CI, hostuitvoering buiten PromptManager en
+HTTPS zijn in deze herbeoordeling niet opnieuw uitgevoerd. Een schone build is
+geprobeerd maar niet voltooid; de geslaagde run gebruikte buildcache.
+
+### Weging van R2 en advies aan de documenteigenaar
+
+R2 onthulde de door de afzender zelf aangeleverde synthetische invoer, geen onbekende
+serversleutel en geen toegang. Het antwoord had no-store. Hoofdstuk 6 verbiedt
+sleutels in logs/traces, maar noemt antwoorden niet. **Op uitsluitend de vastgelegde
+projectacceptatie was R2 daarom niet zelfstandig als blokkerend te onderbouwen.**
+Als de opdracht expliciet geen sleutel in antwoorden toestaat (zoals de roltekst
+in deze opdracht), is afkeur tegen die opdrachtregel wel terecht. De oorspronkelijke
+review had opdrachtregel en projectacceptatie duidelijker moeten onderscheiden.
+Het herstel is zinvol en nu aantoonbaar volledig voor de onderzochte reflectiepaden.
+
+Advies: voeg bij de eigenaar, hoofdstuk 6 van het implementatieplan, expliciet toe
+dat sleutel, Authorization en cookie niet in foutantwoorden worden gereflecteerd,
+inclusief bodywaarden, veldnamen en validatiecontext. Maak daarbij de functionele
+uitzondering duidelijk: unlock moet de nieuw uitgegeven sessiecookie via Set-Cookie
+kunnen zetten en lock moet die kunnen wissen. Dit is een advies; het plan is niet
+gewijzigd. Het aan R2 toegeschreven beveiligingsrisico blijft invoerreflectie, geen
+bewezen credentialdiefstal.
+
+Documentcontrole: 58 lokale links/ankers gecontroleerd, PASS; `git diff --check`
+exit 0; `git diff --exit-code -- . ':!project/aimm_implementation_report.md'
+':!project/aimm_todo.md'` exit 0 (`artifacts/herreview-documentcheck.log`).
