@@ -193,7 +193,7 @@ Tot 31 oktober was dat `scripts/verify-1a.sh`; de logs van 1a hierboven horen da
 | Testdatabase apart | Geslaagd (31 okt): `aimm_test` met eigen gebruiker, alleen daar wissen de tests |
 | Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Gedeeltelijk: alle processen in containers op een eigen Compose-project; start zonder PromptManager op de host niet getoetst |
 | CI: een geslaagde run op GitHub | Open: workflow staat op `main`; `gh` in de runner heeft een ongeldig token |
-| Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Niet geverifieerd; volgt bij de eerste echte Codex-run |
+| Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Geslaagd (31 okt), inclusief falende controles en volledig herstel; zie [Review 1b (Codex)](#review-1b-codex) |
 | Next.js actueel vóór fase 2, via het gewone dependencyonderhoud | Open; op 31 okt is 16.4.3 de `latest` op npm |
 
 ## Fase 1b — Gebruiksketen
@@ -366,3 +366,113 @@ anders weigert SQLAlchemy die commit) faalt de integratietest met
   het dependencyonderhoud uit (commit `906ab18`, zie hierboven). Mijn eerste lockfilediff
   bevatte daardoor ook diens `electron-to-chromium`-update; gecommit is alleen de eigen
   wijziging (openapi-typescript), op `906ab18`.
+
+## Review 1b (Codex)
+
+**Uitvoerder:** Codex, onafhankelijke reviewer in de PromptManager-runner, 31 oktober
+2026. **Diff:** `906ab18..82acc87e13a2990b019b2de602b14386c5f2331b` (HEAD bij aanvang).
+Gelezen: `AGENTS.md`, ontwikkelstandaard hoofdstukken 1–4, implementatieplan
+hoofdstukken 4–9, README, modulebeschrijvingen in `ARCHITECTURE.md`, gewijzigde code,
+tests, scripts, todo en verslag. De productcode is niet aangepast; alleen de hieronder
+beschreven foutinjecties zijn tijdelijk aangebracht en volledig teruggedraaid.
+
+**Eindoordeel: FAIL.** De bestaande controles zijn groen, maar R1 en R2 hieronder
+blokkeren goedkeuring. De geslaagde agentcontrole staat los van dit productoordeel.
+
+### Uitvoeringsbewijs
+
+Alle commando's hieronder zijn door Codex uitgevoerd op bovenstaande versie.
+Laag 2 gebruikte Docker Engine 29.9.2 en Compose v5.6.1 via de agent-Engine.
+
+| Controle / commando | Exit | Waarneming en log onder `artifacts/` |
+|---|---|---|
+| `sh scripts/check.sh`, vóór de foutinjecties | 0 | ruff groen; mypy: 20 bestanden zonder fouten; 6 importcontracten kept; `8 passed, 1 deselected`; tsc, ESLint en driftcontrole groen. `review-codex-check-before-20261031T182051Z.log` |
+| Verboden import onderaan `application/use_cases.py`: `import aimm.securities.adapters.postgres`; `cd backend && uv run --locked lint-imports` | 1 | `Contracts: 4 kept, 2 broken`: adapter buiten bootstrap en use-case met adapter. `review-codex-faalcontrole-20261031T182123Z.log` |
+| Tijdelijk `_review_type_error() -> int` met `return "geen int"` in `securities/contracts.py`; `cd backend && uv run --locked mypy` | 1 | `Incompatible return value type (got "str", expected "int")`. Zelfde faalcontrolelog |
+| Tijdelijk `const reviewTypeError: number = "geen getal"` in `src/lib/api-client.ts`; `cd frontend && pnpm exec tsc --noEmit` | 2 | TS2322: string niet toewijsbaar aan number. Zelfde faalcontrolelog |
+| Foutinjecties herstellen; daarna `sh scripts/check.sh` | 0 | Alle drie bronbestanden bytegelijk hersteld; opnieuw 6 kept, 8 tests geslaagd en alle overige laag-1-controles groen. `review-codex-check-after-20261031T182133Z.log` |
+| `sh scripts/verify-1b.sh` | 0 | 18:21:43–18:28:26Z, bouwmodus `clean`, alle 32 stappen geslaagd. `verify-1b-20261031T182143Z.log` en vier bijbehorende screenshots |
+| Aanvullende inline TestClient-proef: `cd backend && uv run --locked python -` | 0 | Ongeldige unlock-invoer met een synthetische sleutel geeft 422 en reflecteert die sleutel in het antwoord; geen cookie gezet. `review-codex-http-randgevallen.log` |
+| `docker compose run --rm -T --no-deps e2e node --input-type=module - < artifacts/review-codex-browser-randgevallen.mjs` | 0 | Invoerverlies bij vertraagd PATCH-antwoord en tegenproef van de HttpOnly-assertie gereproduceerd; oorspronkelijke naam hersteld met HTTP 200. `review-codex-browser-randgevallen.log`; controlescript naast het log |
+
+De schone doorloop bevestigt migratie naar `0002 (head)` en een tweede migratie zonder
+upgrade, beperkte applicatierechten en gescheiden databases, de atomiciteitstest tegen
+`aimm_test` (`1 passed`), toegang en sleutelrotatie, PATCH-validatie, de Chromium-smoketest
+(`1 passed`), idempotent seeden, vervangen van containers, persistentie na `down`/`up`
+en readiness bij database-uitval (503 binnen 0 s) en herstel (200). API en web hebben
+geen bronmounts; alleen web publiceert `127.0.0.1:8504`. Lockfilehashes vóór en na zijn
+gelijk; gegenereerde bestanden zijn ongewijzigd. De screenshots voor leeg en
+onbereikbare API zijn ook visueel bekeken.
+
+### Bevindingen
+
+**R1 — Blokkerend: een opslagantwoord wist nieuwere invoer.**
+Bestand en regel: `frontend/src/components/security-detail.tsx:42` (naamveld blijft
+bewerkbaar op regel 62–70). Het formulier schakelt alleen de opslagknop uit.
+Tijdens een lopende PATCH kan de gebruiker verder typen; zodra het eerdere antwoord
+arriveert, vervangt `setDraft(saved.name)` die nieuwere tekst en verschijnt
+`Opgeslagen.`. De browserproef hield het echte HTTP-200-antwoord tegen na uitvoering
+van de PATCH: vóór vrijgave stond er `Review: nieuwe invoer tijdens opslaan`, daarna
+`Review: eerste naam`. Dit veroorzaakt stil verlies van gebruikersinvoer. De bestaande
+smoketest wacht op het antwoord voordat hij verder typt en vangt dit niet.
+**Voorgestelde oplossing:** maak het naamveld tijdens opslaan tijdelijk niet bewerkbaar,
+of behoud een inmiddels gewijzigde draft en toon daarvoor geen opslagbevestiging.
+Controleer dit met een vertraagd opslagantwoord in de bestaande browserketen.
+
+**R2 — Blokkerend: validatiefouten sturen de sleutel terug.**
+Bestand en regel: `backend/src/aimm/application/http.py:94` (`UnlockRequest`, gebruikt
+door de unlock-route op regel 273). De standaard validatiefout bevat de ruwe invoer.
+Een POST naar `/api/v1/auth/unlock` met de juiste Origin en bijvoorbeeld
+`{"key": ["<synthetische sleutel>"]}` of een array als body met daarin een sleutel
+geeft 422 met die sleutel in `detail[].input`. Beide gevallen zijn gereproduceerd
+zonder echte geheimen te gebruiken of af te drukken. Dit is reflectie van aangeleverde
+invoer, geen aangetoonde toegangsbypass of onthulling van een onbekende serversleutel;
+het schendt wel de opdrachtregel dat een sleutel nooit in antwoorden terechtkomt.
+**Voorgestelde oplossing:** geef voor validatiefouten van de unlock-route uitsluitend
+geschoonde foutinformatie terug, zonder ruwe invoer, ook bij een ongeldige bodyvorm.
+Alleen het veld naar `SecretStr` veranderen dekt een fout op de volledige body niet af.
+Breid de bestaande HTTP-controle uit met deze twee invoervormen en controleer dat de
+synthetische sleutel nergens in het antwoord staat.
+
+**R3 — Verbeterpunt: de browserassertie bewijst HttpOnly niet.**
+Bestand en regel: `frontend/tests/smoke.spec.ts:27`. De pagina staat op `/`, terwijl
+de cookie `Path=/api/v1` heeft. Daardoor is `document.cookie` hier ook leeg zonder
+HttpOnly. Tegenproef: alleen in de testbrowser de bestaande cookie op `httpOnly: false`
+gezet; de assertie bleef waar en de aandelenpagina bleef toegankelijk.
+**Voorgestelde oplossing:** controleer de sessiecookie via `context.cookies()` op
+`httpOnly: true`, of voer de JavaScript-controle uit op een passend pad.
+De HTTP-tests en `verify-1b.sh` controleren het HttpOnly-attribuut al; er is dus geen
+aangetoonde fout in de werkelijke cookieconfiguratie.
+
+### Opslag, grenzen, tests en administratie
+
+Geen blokkerende bevinding bij opslag of importgrenzen: de adapter levert expliciete
+contractobjecten en commit niet; de use-case omvat de transactiecontext uit bootstrap
+en retourneert pas na commit. Routes bevatten geen SQL of workflowlogica. Concrete
+adapterimports blijven in bootstrap; contracten en publieke Securities-operaties
+kennen geen infrastructuur. De importtegenproef bevestigt het vangnet.
+
+De seedtest heeft onderscheidende waarde: een echte unieke-sleutelfout bij de notering
+moet onderneming en effect terugrollen, terwijl de bestaande identiteit behouden
+blijft. De HTTP-tests beschermen de toegangsgrens; de ene smoketest toetst foutinvoer,
+herstel, het PATCH-resultaat zonder extra GET en onafhankelijk opnieuw lezen.
+R1 en R2 laten concrete ontbrekende controles zien; R3 beperkt één bewijsclaim.
+
+`verify-1b.sh`, todo en het eerdere verslag sluiten aan op de waargenomen gebruiksketen.
+De groene verificatie dekt de aanvullende randgevallen R1 en R2 niet. CI blijft
+onbewezen: `gh api 'repos/efhsg/aimm/actions/runs?per_page=1'` gaf exit 1 / HTTP 404;
+`gh auth status` gaf exit 1 met `The token in default is invalid`
+(`artifacts/review-codex-ci.log`). De eerdere dependency-update is niet herhaald;
+deze run bewijst lockfilebehoud bij installatie en herbouw. Start buiten PromptManager
+op de host en HTTPS/Secure zijn ook nu niet getoetst. De bestaande beperkingen rond
+gekopieerde cookies na vergrendelen blijven juist beschreven.
+
+Het Codex-deel van de agentcontrole mag worden afgevinkt: lezen, groen draaien,
+bedoeld falen en volledig groen herstellen zijn alle uitgevoerd. R1 en R2 vereisen
+herstel en een nieuwe inhoudelijke beoordeling voordat het productoordeel PASS kan
+worden. Deze review levert uitsluitend documentatiewijzigingen op.
+
+Documentcontrole: 51 lokale links en ankers gecontroleerd, geen fouten
+(`artifacts/review-codex-documentcontrole.log`); `git diff --check` exit 0.
+De diff buiten dit verslag en de todo is leeg (exit 0). De al aanwezige, ongetrackte
+map `.claude/` is niet gewijzigd of meegenomen.
