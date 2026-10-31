@@ -192,6 +192,61 @@ weergave in Chromium staat bij de [browsercontrole](#browsercontrole-31-oktober)
 | Persistentie: record blijft na `down`/`up` | Geslaagd (31 okt) |
 | Gereedheid: databaseuitval maakt readiness negatief, herstel positief | Geslaagd (31 okt) |
 | Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Gedeeltelijk: alle processen in containers op een eigen Compose-project; start zonder PromptManager op de host niet getoetst |
-| Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Niet geverifieerd (alleen Claude); volgt bij de eerste dependency-update door Codex |
+| Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Niet geverifieerd: de eerste dependency-update (31 okt) is door Claude uitgevoerd, niet door Codex; volgt bij de eerste echte Codex-run |
 | Testdatabase apart (migraties) | Open: 1a heeft nog geen integratietest of testdatabase; volgt met de seedtest in 1b |
-| Next.js actueel vóór fase 2, via het gewone dependencyonderhoud | Open |
+| Next.js actueel vóór fase 2, via het gewone dependencyonderhoud | Open; op 31 okt is 16.4.3 de `latest` op npm |
+
+## Fase 1b — Gebruiksketen
+
+### Dependencyonderhoud (31 oktober)
+
+**Uitvoerder:** Claude (Opus 5.5) in de PromptManager-runner, laag 2 via de agent-Engine,
+op commit `a06e27e` plus de gewijzigde `frontend/pnpm-lock.yaml`. Dezelfde run herhaalde de
+falende controles van 1a; het Codex-deel daarvan blijft open (zie [Open controles](#open-controles)).
+
+**Falende controles** (log `artifacts/faalcontrole-20261031T163254Z.log`; dezelfde ingrepen
+als op 30 oktober, teruggedraaid met `git checkout`):
+
+| Ingreep | Commando | Exit | Uitvoer |
+|---|---|---|---|
+| `use_cases.py` importeert `aimm.securities.adapters.postgres` | `lint-imports` | 1 | `Contracts: 4 kept, 2 broken.` (adapter alleen via bootstrap; use-cases zonder adapters) |
+| `_typefout() -> int` geeft `"geen int"` in `securities/contracts.py` | `mypy` | 1 | `Incompatible return value type (got "str", expected "int")` |
+| `const typefout: number = "geen getal"` in `api-client.ts` | `tsc --noEmit` | 2 | `TS2322: Type 'string' is not assignable to type 'number'.` |
+
+Na het terugdraaien: `git status` schoon, `lint-imports` 6 kept, `mypy` en `tsc` exit 0.
+
+**Dependency-update** (log `artifacts/deps-1b-20261031T163442Z.log`):
+
+| Handeling | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Backend zoeken | `uv tree --outdated --depth 1`; `uv lock --upgrade --dry-run --refresh` | 0 | Geen nieuwere versie; `No lockfile changes detected` (ook transitief) |
+| Frontend zoeken | `pnpm outdated` | 1 | Alleen ESLint 10.14.0 en TypeScript 7.0.2, beide buiten de vastgelegde lijnen |
+| Transitief zoeken | `pnpm update --lockfile-only` in een wegwerpkopie onder `$HOME` | 0 | `electron-to-chromium` 1.5.467 → 1.5.468, `node-releases` 2.0.61 → 2.0.62 |
+| Bijwerken | `cd frontend && pnpm update electron-to-chromium` | 0 | Lockfilediff: alleen `electron-to-chromium` (pakket, snapshot en de verwijzing in `browserslist`); `package.json` ongewijzigd |
+| Installatie | `pnpm install --frozen-lockfile` | 0 | `Lockfile is up to date`; geen verdere wijziging |
+| Herbouwen | `docker compose build web`; `docker compose up -d --wait web` | 0 | Nieuwe image; alleen `web` vervangen, `db` (`f699fd6f158c`) en `api` (`8225f62cfa07`) liepen door |
+| Actief | `ls -d /app/node_modules/.pnpm/electron-to-chromium@*` en resolutie langs `next` → `styled-jsx` → `@babel/core` → `browserslist` in `web` | 0 | Vóór 1.5.467, daarna 1.5.468 |
+| Seedrecord | `GET http://web:3000/api/v1/securities` vanuit `web`, vóór en na | 0 | Beide keren `200` met id `d68ff803-1ae8-4428-b018-70687b1ed0cd` |
+
+`electron-to-chromium` hangt onder `next` (via `styled-jsx`) en `eslint-config-next`, en staat
+dus ook in de `web`-image.
+
+**Daarna:** laag 1 groen (`artifacts/laag1-20261031T163655Z.log`: ruff, mypy, 6 contracten
+kept, 2 passed, `tsc` en ESLint zonder meldingen) en `sh scripts/verify-1a.sh` exit 0,
+`ALLE CONTROLES GESLAAGD` (`artifacts/verify-1a-20261031T163721Z.log`; stap 7 `pnpm install
+--lockfile-only --frozen-lockfile` op de nieuwe lockfile geslaagd, stap 8 bouwt `web` opnieuw).
+
+Waarnemingen en beperkingen:
+
+- De update is transitief: backend en directe frontend-dependencies waren binnen hun lijnen
+  al actueel. Next.js 16.4.3 is de `latest` op npm.
+- `verify-1a.sh` begint met `down --volumes`; het seedrecord krijgt daarna een nieuw id
+  (`0d29efd5-…`). Het behoud is daarom vóór die run aangetoond.
+- pnpm meldt `deprecated eslint@9.39.5`. ESLint 10 blijft geblokkeerd door de peer-ranges
+  van eslint-config-next (zie [Versies](#versies)).
+- pnpm in de runner gebruikt de store `/projects/.pnpm-store` (buiten de worktree, sinds
+  30 oktober), omdat de store onder `$HOME` niet te hardlinken is.
+- Tijdens deze run schreef een tweede agentrun in dezelfde worktree (vanaf 16:38:28Z:
+  `aimm openapi`, `openapi-typescript`, `scripts/api-types.sh`). De laag-1-run en stap 8 van
+  `verify-1a.sh` (klaar om 16:37:40Z) lagen daarvoor; `git status` in beide logs toont alleen
+  de lockfile. Die wijzigingen zijn geen onderdeel van dit bewijs of deze commit.

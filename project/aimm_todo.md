@@ -1,7 +1,7 @@
 # AIMM — Todo
 
 **Datum:** 31 oktober 2026  
-**Status:** Stap 1a gebouwd; laag 1, laag 2 (`verify-1a.sh` in de runner) en de browsercontrole groen. Open: Codex-agentcontrole (bij de eerste dependency-update); de lege status volgt in 1b.
+**Status:** Stap 1a gebouwd; laag 1, laag 2 (`verify-1a.sh` in de runner) en de browsercontrole groen. Eerste dependency-update door Claude gedaan, zonder gegevensverlies. Open: Codex-agentcontrole (eerste echte Codex-run); de lege status volgt in 1b.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -44,7 +44,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] Read-only Next.js-pagina met laad-, leeg- en foutstatus. Laadstatus via `web` (`verify-1a.sh` stap 16); aandeel met fictief-label, foutstatus bij gestopte `api` en herstel via "Opnieuw proberen" in Chromium met Playwright in het stacknetwerk (Claude, 31 okt; log en screenshots `artifacts/browser-1a-20261031T155448Z*`; [verslag](aimm_implementation_report.md#browsercontrole-31-oktober)). De lege status is naar 1b verschoven.
 - [x] README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's (Claude, 30 okt; hostcommando's zelf nog niet uitgevoerd, zie volgende taak; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
 - [x] Bouwen en starten; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren. Eén commando: `sh scripts/verify-1a.sh` (log in `artifacts/`); `db` gebruikt de officiële image als UID 999. Exit 0 in de runner via de agent-Engine op commit `647a432` (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
-- [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen. Claude gedaan (30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)); Codex open: aan te tonen met de eerste echte Codex-run, de eerste dependency-update wanneer die uitkomt, inclusief de tijdelijke verboden import en typefout.
+- [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen. Claude gedaan (30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)) en bij de eerste dependency-update herhaald (31 okt; log `artifacts/faalcontrole-20261031T163254Z.log`; [verslag](aimm_implementation_report.md#dependencyonderhoud-31-oktober)). Codex open: die run was Claude, niet Codex; aan te tonen met de eerste echte Codex-run, inclusief de tijdelijke verboden import en typefout.
 - [x] Compacte gedeelde leesroute toegevoegd: [AGENTS.md](../AGENTS.md) en [CLAUDE.md](../CLAUDE.md); documentverwijzingen gecontroleerd.
 
 ### Stap 1b — Gebruiksketen
@@ -55,7 +55,8 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [ ] Integratietest atomiciteit seed; één Playwright-smoketest in Chromium.
 - [ ] Lege status van de aandelenpagina in de browser aantonen (uit 1a verschoven).
 - [ ] Lichte GitHub Actions-pushcontrole en een geslaagde run.
-- [ ] Dependencyonderhoud zonder gegevensverlies; gebouwde start zonder bronmounts; schone installatie met nieuwe volumes.
+- [x] Dependencyonderhoud zonder gegevensverlies. `electron-to-chromium` 1.5.467 → 1.5.468 via `pnpm update` (transitief onder `next`; backend en directe frontend-dependencies waren al actueel binnen hun lijnen); alleen de lockfile gewijzigd, `web` herbouwd en vervangen, nieuwe versie actief, seedrecord en `db`-container behouden; daarna laag 1 en `verify-1a.sh` groen (Claude, 31 okt; logs `artifacts/deps-1b-20261031T163442Z.log`, `artifacts/laag1-20261031T163655Z.log`, `artifacts/verify-1a-20261031T163721Z.log`; [verslag](aimm_implementation_report.md#dependencyonderhoud-31-oktober)).
+- [ ] Gebouwde start zonder bronmounts; schone installatie met nieuwe volumes.
 - [ ] Next.js actueel vóór fase 2, via het gewone dependencyonderhoud (nu 16.4.3).
 - [ ] Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles.
 
