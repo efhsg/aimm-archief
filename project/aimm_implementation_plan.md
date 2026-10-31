@@ -150,7 +150,9 @@ importuitzonderingen staan in de ontwikkelstandaard, hoofdstukken 1–3.
 | `migrate` | Eenmalig commando, zelfde backendimage | Expliciet vóór de API |
 
 Geen vaste `container_name` en geen extern gedeeld netwerk. Applicatieprocessen
-draaien zonder root; mount geen Docker-socket, SSH-map of PromptManager-credentials.
+draaien zonder root. `db` gebruikt de officiële PostgreSQL-image en draait direct als
+`postgres` (`user: postgres`, `cap_drop: [ALL]`), zonder root-entrypoint. Mount geen
+Docker-socket, SSH-map of PromptManager-credentials.
 
 **Dependencies.** Elke Dockerfile heeft een kleine `tooling`-stage met de gepinde
 uv/Python- of Node/pnpm-versie. Die maakt de eerste manifests en lockfiles en voert
