@@ -9,6 +9,8 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, SecretStr, StrictStr, StringConstraints
@@ -99,6 +101,7 @@ class UnlockRequest(BaseModel):
 
 SESSION_COOKIE = "aimm_session"
 _API_PREFIX = "/api/v1"
+_UNLOCK_PATH = f"{_API_PREFIX}/auth/unlock"
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 # Beschrijven de toegang in OpenAPI; de controle zelf staat in `_Access.require`.
@@ -247,6 +250,15 @@ def _add_request_context(app: FastAPI) -> None:
 
 
 def _add_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
+        if request.url.path != _UNLOCK_PATH:
+            return await request_validation_exception_handler(request, error)
+        # De ruwe invoer kan de sleutel bevatten, ook als veldnaam in `loc` of als
+        # waarde in `input`/`ctx`. Daarom alleen soort en melding, op de hele body.
+        detail = [{"type": e["type"], "loc": ["body"], "msg": e["msg"]} for e in error.errors()]
+        return JSONResponse({"detail": detail}, status_code=422)
+
     @app.exception_handler(OperationalError)
     @app.exception_handler(PoolTimeoutError)
     async def database_unavailable(_: Request, __: Exception) -> JSONResponse:

@@ -97,6 +97,18 @@ def test_cookie_requests_from_a_foreign_origin_or_without_json_cannot_mutate() -
     assert client.get(_SECURITIES).status_code == 503  # cookie nog geldig
 
 
+def test_invalid_unlock_body_never_reflects_the_key() -> None:
+    client = _client()
+    secret = "d" * 64
+    bodies: list[object] = [{"key": [secret]}, [secret], [{"key": secret}], {secret: secret}]
+
+    for body in bodies:
+        response = client.post("/api/v1/auth/unlock", json=body, headers={"Origin": _ORIGIN})
+        assert response.status_code == 422
+        assert secret not in response.text
+        assert response.json()["detail"]
+
+
 def test_rotated_key_revokes_old_cookie_and_bearer() -> None:
     old = _client()
     assert _unlock(old) == 204
