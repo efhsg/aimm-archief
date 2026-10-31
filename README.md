@@ -15,7 +15,7 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 | `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities` (module) en `aimm.application` (HTTP, CLI, samenstelling) |
 | `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client |
 | `docker/` | Dockerfiles (`tooling`- en `app`-stage) en `setup-env.sh` |
-| `scripts/verify-1a.sh` | Laag-2-verificatie van stap 1a op de host |
+| `scripts/verify-1a.sh` | Laag-2-verificatie van stap 1a, op de host of in de runner |
 | `compose.yaml` | Diensten `db`, `api`, `web` en het eenmalige `migrate` |
 
 | Dienst | Bereikbaarheid |
@@ -30,7 +30,8 @@ als `postgres` (UID 999); geen enkele container heeft extra capabilities of een 
 
 ## Installatie en start
 
-Alle commando's vanuit de worktree-root op de host.
+Alle commando's vanuit de worktree-root, op de host of in de PromptManager-runner
+(daar wijst `DOCKER_HOST` naar de agent-Engine).
 
 ```sh
 sh docker/setup-env.sh                   # maakt een ontbrekende .env (bestaande blijft)
@@ -48,10 +49,12 @@ Open daarna de URL die `setup-env.sh` toont: `http://<AIMM_HOSTNAME>:<AIMM_WEB_P
 
 `setup-env.sh` kiest in main `aimm-dev` en poort 8504, in een worktree `aimm-<suffix>`
 en de eerste poort vanaf 8505 die niet in de `.env` van een andere worktree staat en
-niet in gebruik is (`ss`). De `.env` krijgt rechten 600 en een willekeurig
-databasewachtwoord.
+die Docker op 127.0.0.1 kan publiceren. Dat toetst een korte probecontainer met de
+`db`-image, zodat het ook in de runner klopt (die ziet de hostpoorten niet). Is 8504
+in main bezet of Docker onbereikbaar, dan stopt het script zonder `.env`. De `.env`
+krijgt rechten 600 en een willekeurig databasewachtwoord.
 
-## Hostcommando's
+## Docker-commando's
 
 | Handeling | Commando | Verwachte uitkomst |
 |---|---|---|
@@ -73,13 +76,15 @@ sh scripts/verify-1a.sh
 ```
 
 Het script maakt zo nodig `.env`, begint daarna met `docker compose down --volumes`
-(de fictieve database van dit project wordt gewist) en doorloopt alle stappen hierboven:
-tooling- en app-images, migratie twee keer, seed twee keer, poorten en gebruikers,
-pagina en API via `curl`, persistentie na `down`/`up` en readiness met en zonder database.
+(de fictieve database van dit project wordt gewist) en toetst of de webpoort vrij is.
+Daarna doorloopt het alle stappen hierboven: tooling- en app-images, migratie twee keer,
+seed twee keer, poorten en gebruikers, pagina en API via `web`, persistentie na
+`down`/`up` en readiness met en zonder database. HTTP-verzoeken gaan vanuit de
+`web`-container naar de servicenamen, zodat het script ook in de runner werkt.
 Het stopt bij de eerste afwijking met exitstatus 1 en schrijft alles met tijdstempels
 naar `artifacts/verify-1a-<UTC>.log`, bij een fout aangevuld met `docker compose ps -a`
 en `docker compose logs`. Daarna blijft de stack draaien. Het script gebruikt naast Docker
-en Compose alleen `curl`, `sh docker/setup-env.sh` en `git` (alleen-lezen, voor de commit in het log).
+en Compose alleen `sh docker/setup-env.sh` en `git` (alleen-lezen, voor de commit in het log).
 
 Wijzig je code, bouw dan alleen de betrokken image opnieuw en vervang die container,
 bijvoorbeeld `docker compose build api && docker compose up -d api`. Starten werkt
@@ -88,7 +93,7 @@ dependencies nooit bij; de database blijft in zijn volume.
 ### Tooling-images: lockfiles en dependencies
 
 De tooling-stages bevatten exact dezelfde uv/Python- en Node/pnpm-versies als de
-runner. Gebruik ze voor lockfilecontrole en dependencywijzigingen op de host:
+runner. Gebruik ze voor lockfilecontrole en dependencywijzigingen:
 
 ```sh
 docker run --rm -v "$PWD/backend:/work" aimm-backend-tooling:py3.15.2-uv0.13.6 uv lock --check
@@ -131,5 +136,5 @@ variabele noemt, nooit de waarde.
 | Pagina toont "Er zijn nog geen aandelen" | Seed nog niet uitgevoerd |
 | Pagina of API geeft 503 | Readinesscommando hierboven; `docker compose ps db`; migratie uitgevoerd? |
 | `api` start niet | `docker compose logs api`: configuratiefout of ontbrekende migratiebestanden |
-| Poort bezet | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
+| Poort bezet (`setup-env.sh` of stap 1 van `verify-1a.sh`) | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
 | `migrate`: image ontbreekt | Eerst `docker compose build` (bouwt `<project>-backend`) |

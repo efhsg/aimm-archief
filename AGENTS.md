@@ -31,9 +31,13 @@ hoofdstuk 1; leg een onopgelost conflict voor.
 
 ## Uitvoeren
 
-- Jij werkt in de PromptManager-runner (laag 1). Je hebt geen Docker-toegang en
-  omzeilt dat niet. Imagebuilds, starten, migraties, integratietests en Playwright
-  doet Erwin met de hostcommando's uit de README; vraag daar gericht om.
+- Jij werkt in de PromptManager-runner en voert laag 1 en laag 2 zelf uit. Docker
+  is beschikbaar: `DOCKER_HOST` wijst naar de agent-Engine. Gebruik voor builds,
+  starten, migraties en controles de commando's uit de [README](README.md); stap 1a
+  verifieer je met `sh scripts/verify-1a.sh` en het log in `artifacts/`. Grenzen en
+  netwerk: [uitvoeringscontract](project/aimm_implementation_plan.md#3-uitvoeringscontract).
+- `/tmp` is `noexec`: maak omgevingen, builds en tijdelijke bestanden in de worktree
+  of onder `$HOME`.
 - Bouw alleen wat de taak vraagt. Volg het Securities-patroon; geen generiek
   framework, geen lege modules.
 - Wijzig afspraken bij hun eigenaar; kopieer geen regels naar andere documenten.

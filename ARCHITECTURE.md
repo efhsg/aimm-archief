@@ -12,9 +12,9 @@ acceptatie. De [todo-lijst](project/aimm_todo.md) beheert uitsluitend de voortga
 ## Ontwikkeling en beheer
 
 PromptManager laat coding-agents de AIMM-code en configuratie onderhouden. De
-agents draaien de snelle controles zelf in de PromptManager-runner (laag 1). Erwin
-voert Docker/Compose-aanroepen handmatig uit op de host (laag 2); de agents krijgen
-geen Docker-daemontoegang.
+agents draaien de snelle controles (laag 1) en de Docker/Compose-aanroepen (laag 2)
+zelf in de PromptManager-runner; laag 2 gaat naar de rootless agent-Engine van
+PromptManager. Erwin richt die Engine eenmalig in op de host.
 
 ```mermaid
 flowchart TD
@@ -24,7 +24,8 @@ flowchart TD
         Agents -->|Laag 1: lint, typen, unit-tests| Checks["uv en pnpm"]
     end
     Agents -->|Wijzigingen| Repo["AIMM-worktree"]
-    Erwin -->|Laag 2: handmatige commando's| Docker["Docker en Compose op de host"]
+    Agents -->|Laag 2: Compose via DOCKER_HOST| Docker["Rootless agent-Engine op de host"]
+    Erwin -.->|Eenmalige inrichting| Docker
     Repo -->|Buildcontext en configuratie| Docker
     Docker -->|Bouwt en start| AIMM["Zelfstandige AIMM-containers"]
 ```
