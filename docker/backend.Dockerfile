@@ -30,3 +30,19 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8000
 CMD ["uvicorn", "aimm.application.http:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
+# Test: met dev-dependencies en tests, voor de integratietests tegen de aparte
+# testdatabase (`docker compose run --rm test`, laag 2). Geen bronmounts.
+FROM tooling AS test
+ENV UV_NO_CACHE=1
+WORKDIR /app
+COPY --chown=1000:1000 backend/pyproject.toml backend/uv.lock backend/.python-version ./
+RUN uv sync --locked --no-install-project
+COPY --chown=1000:1000 backend/src ./src
+COPY --chown=1000:1000 backend/alembic.ini ./
+COPY --chown=1000:1000 backend/migrations ./migrations
+COPY --chown=1000:1000 backend/tests ./tests
+RUN uv sync --locked --no-editable
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1
+CMD ["pytest", "-m", "integration", "-p", "no:cacheprovider"]

@@ -83,7 +83,7 @@ def _select_securities() -> Select[UUID, str, str, str, str, bool]:
 
 
 def _to_contract(row: _SecurityRow) -> Security:
-    security_id, name, symbol, exchange, currency, is_fictitious = row.tuple()
+    security_id, name, symbol, exchange, currency, is_fictitious = row
     return Security(
         id=security_id,
         name=name,

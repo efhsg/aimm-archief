@@ -216,8 +216,9 @@ must docker run --rm \
 begin 8 "App-images bouwen (er draait geen database of API)"
 must docker compose ps --all --quiet
 [ ! -s "$out" ] || fail "er draaien nog containers tijdens de build"
-must docker compose build $no_cache
-must docker image inspect --format '{{.RepoTags}}' "$project-backend" "$project-web"
+# Met profiel tools: ook de testimage (integratietests); migrate gebruikt de backendimage.
+must docker compose --profile tools build $no_cache
+must docker image inspect --format '{{.RepoTags}}' "$project-backend" "$project-web" "$project-backend-test"
 
 begin 9 "Database starten"
 must docker compose up -d --wait --wait-timeout 120 db
@@ -251,6 +252,11 @@ expect "permission denied for database"
 run docker compose exec -T db sh -c 'PGPASSWORD="$AIMM_DB_TEST_PASSWORD" psql -h 127.0.0.1 -U aimm_test -d "$POSTGRES_DB" -c "SELECT 1"' &&
     fail "aimm_test kan verbinden met de applicatiedatabase"
 expect "permission denied for database"
+
+begin 11c "Integratietest: mislukte notering laat geen gedeeltelijke seed achter (testdatabase)"
+must docker compose run --rm -T test pytest -m integration -p no:cacheprovider -W error -v
+expect "test_failed_listing_leaves_no_partial_seed_identity PASSED"
+expect "1 passed"
 
 begin 12 "web en api starten (lege database)"
 must docker compose up -d --wait --wait-timeout 180 web api
