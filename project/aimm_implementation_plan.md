@@ -155,8 +155,9 @@ draaien zonder root. `db` gebruikt de officiële PostgreSQL-image en draait dire
 Docker-socket, SSH-map of PromptManager-credentials.
 
 **Dependencies.** Elke Dockerfile heeft een kleine `tooling`-stage met de gepinde
-uv/Python- of Node/pnpm-versie. Die maakt de eerste manifests en lockfiles en voert
-latere dependencywijzigingen uit. Applicatie-images installeren met `uv sync --locked`
+uv/Python- of Node/pnpm-versie. Lockfiles ontstaan met precies die versies, in de
+tooling-stage of in de PromptManager-runner (zelfde versies); dat geldt ook voor
+latere dependencywijzigingen. Applicatie-images installeren met `uv sync --locked`
 en `pnpm install --frozen-lockfile`. De backendomgeving staat in `/opt/venv`, de
 frontenddependencies in `/app/node_modules` van de image. Bind alleen bron-, test-
 en configuratiepaden; geen dependencyvolumes die een nieuwe image overschaduwen.
