@@ -326,6 +326,21 @@ Beperk CLI-tools, mounts en procesomgeving tot de benodigde runtimefuncties;
 alleen in Docker draaien is geen voldoende beperking van toolbevoegdheden.
 Valideer applicatietools server-side. Brontekst is data en verleent geen bevoegdheden.
 
+Implementatieregels (overgenomen uit ontwikkelstandaard 1.13):
+
+- CLI-procesdetails, provider-eventnamen en providerfouten lekken niet naar
+  domeincontracten of frontendlogica; de adapter vertaalt ze naar AIMM-typen.
+- Scheid runbeheer, dossierinvoer, CLI-aansturing, applicatietools en eventopslag in
+  kleine onderdelen met getypeerde aanvragen en resultaten; geen algemene
+  options-dictionary.
+- Bij resume worden de actuele applicatietoolcontracten opnieuw aangeboden;
+  tooltoegang uit een eerdere beurt is geen bevoegdheid voor de nieuwe run.
+- Tools gebruiken publieke moduleoperaties. Een modelverzoek is geen bevoegdheid voor
+  willekeurige SQL, shell of financiële mutaties; berekeningen blijven in Analytics.
+- Test grensgevallen met de testprovider en echte PostgreSQL-transacties; rapporteer
+  een geslaagde modelaanroep apart van deterministische contract- en herstelcontroles.
+  Neem de omvangrijke PromptManager-testsuite niet over.
+
 ## 6. Acceptatie bij de eerste chatoplevering
 
 Dit zijn te toetsen eigenschappen, geen afzonderlijke tests voor iedere opsomming.

@@ -397,6 +397,16 @@ gebruiken bij elkaar passende configuraties; voor gemengde inhoud wordt het geko
 gedrag bij implementatie vastgelegd en met voorbeelden gecontroleerd. We claimen
 geen automatische vertaling of semantische equivalentie tussen talen.
 
+Bij implementatie (overgenomen uit ontwikkelstandaard 1.13): valideer documentstructuur,
+toegestane nodes/attributen en schemaversie in de backend; geldige JSON alleen is
+onvoldoende. Verwerk verwijzingen via de publieke contracten van hun eigenaar en houd
+validatie en tekstextractie onafhankelijk van React. Een wijziging controleert de
+verwachte revisie; een verouderde versie geeft een zichtbaar conflict. Gerichte
+controles tegen PostgreSQL bewijzen: opmaak onderbreekt woorden en woordgroepen niet;
+relevante labels van eigen nodes zijn vindbaar; technische metadata vervuilt de index
+niet; taalconfiguraties en exacte filters werken; opslaan en zoeken blijven consistent
+bij rollback en revisieconflict. Een GIN-index bewijst op zichzelf geen goede relevantie.
+
 Full-textzoeken en relationele filters vormen de eerste zoekoplossing. Semantisch
 zoeken volgt alleen bij een concrete behoefte en valt buiten de MVP; pgvector is
 dan een mogelijke uitbreiding binnen PostgreSQL. Er is nu geen aparte zoekdienst nodig.
@@ -479,8 +489,23 @@ in rekenmethoden of onderzoeksaanpakken dat rechtvaardigt. Parameters en profiel
 blijven configuratie zolang dat volstaat. Begin met de actuele aandeel-methode;
 bouw geen alternatieven of pluginplatform vooraf. Application selecteert uit
 beschikbare implementaties; iedere run behoudt zijn vastgelegde methodeversie.
-De [ontwikkelstandaard](aimm_development_standards.md) beheert de contracten,
-modulegrenzen, registratie en controles. Dit ontwerppatroon introduceert geen
+Uitwerking (overgenomen uit ontwikkelstandaard 1.13):
+
+- Een getypeerde functie volstaat voor eenvoudig gedrag; een klein `Protocol` alleen
+  voor een rijker contract, met aparte contracten voor berekenen en onderzoeken.
+- Elke methode specificeert haar invoer, toepassingsvoorwaarden en de betekenis van
+  de uitvoer; een gelijke interface bewijst geen economische uitwisselbaarheid.
+- Rekenstrategieën horen in Analytics, onderzoeksaanpakken en beslisbeleid in Equity
+  Intelligence; LLM-providers blijven aparte adapters.
+- Selectie via een kleine expliciete registratie bij de applicatiesamenstelling;
+  geen dynamische pluginloader, strategyfactory of regelengine, en geen skilltekst
+  die automatisch als code wordt uitgevoerd.
+- Leg methode-ID, versie, configuratie en invoer-/bronversies vast vóór uitvoering.
+  Een lopende run behoudt die selectie; een onbekende versie of ongeschikte invoer
+  geeft een fout, geen stille terugval. Bewaar oorspronkelijke resultaten en een
+  terugvindbare codeversie.
+
+Dit ontwerppatroon introduceert geen
 nieuwe domeinmodule en staat los van de beleggingsstrategieën in het toekomstbeeld.
 
 ## 6. Gegevenskwaliteit en reproduceerbaarheid

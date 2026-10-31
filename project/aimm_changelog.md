@@ -267,6 +267,14 @@ automatische retries zijn geen verplichting. De bestaande herstelgaranties blijv
 
 ## Ontwikkelstandaard
 
+### Versie 1.14
+
+Ingekort van ±2.400 naar ±1.100 woorden. Werkwijze, commando's en lockfileregels
+verwijzen naar `AGENTS.md`; de GraphQL-alinea's zijn vervallen (techstack is eigenaar).
+De hoofdstukken over chat, documenten en Strategy zijn vervangen door verwijzingen;
+hun unieke regels staan nu in het chatontwerp en de techstack. De verouderde zin over
+containercommando's voor uv en pnpm is gecorrigeerd: laag 1 draait in de runner.
+
 ### Versie 1.13
 
 Het lokale leespad en het Evidence-importpad zijn expliciet gescheiden en worden
