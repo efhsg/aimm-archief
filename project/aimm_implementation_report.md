@@ -516,3 +516,25 @@ met `route.continue()`.
 uitgevoerde PATCH; voor de UI is dat dezelfde toestand (een lopende PATCH). Geen schone
 installatie herhaald; de wijziging raakt geen build of dependencies. Herbeoordeling van R1
 en R2 door een reviewer staat open.
+
+### Herstel R3 en 401 bij onleesbare JSON (Claude, 31 oktober)
+
+**Uitvoerder:** Claude (Opus 5.5), op `f2d7c80` plus de werkkopie die daarna als `7a76f62`
+en `1b476c6` is gecommit.
+
+| Punt | Herstel | Controle |
+|---|---|---|
+| Gemist in review 1b (`7a76f62`): het log `review-codex-http-randgevallen.log` toont "PATCH zonder toegang met ongeldige JSON: HTTP 422". FastAPI meldt onleesbare JSON vóór de dependencies; hoofdstuk 6 van het implementatieplan vraagt 401 | De handler voor validatiefouten controleert eerst toegang (routes onder `/api/v1`) of Origin en mediatype (unlock); pas daarna 422 | Nieuwe test `test_access_checks_precede_invalid_json`: zonder toegang 401, vreemde origin 403 (PATCH en unlock), met toegang 422. Vóór het herstel faalde de test met `assert 422 == 401` |
+| R3 (`1b476c6`) | De smoketest leest de sessiecookie uit `page.context().cookies()` en eist `httpOnly: true`, `sameSite: "Strict"` en `path: "/api/v1"` | Tegenproef (`artifacts/tegenproef-r3-20261031T190936Z.log`): `api` tijdelijk met `httponly=False` gebouwd; de smoketest faalt op `"httpOnly": false`. Hersteld en `api` opnieuw gebouwd: `1 passed` |
+
+**Logs:** laag 1 `artifacts/laag1-20261031T190517Z.log` (exit 0, 10 unit-tests), laag 2
+`artifacts/verify-1b-20261031T190532Z.log` (`--cached`, `ALLE CONTROLES GESLAAGD`).
+
+**Beoordeling van de review:** de feiten en logs van review 1b kloppen (logs, regelnummers,
+reproducties en push van `cee3940` nagegaan). Twee kanttekeningen. R2 noemt een regel "dat
+een sleutel nooit in antwoorden terechtkomt"; die staat in geen projectdocument (hoofdstuk 6
+verbiedt de sleutel in logs en traces). De reflectie gaat naar de afzender zelf, met
+`no-store`; herstel is zinvol, maar blokkerend volgt alleen als die regel bij de eigenaar
+wordt vastgelegd. De voorgestelde oplossing (geen ruwe invoer) dekte bovendien een sleutel
+als veldnaam in `loc` niet; het herstel in `1cd85be` wel. R1 als blokkerend is streng
+(typen tijdens een korte PATCH), maar verdedigbaar: het verlies was stil.
