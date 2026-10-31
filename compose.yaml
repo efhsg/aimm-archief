@@ -8,9 +8,6 @@ x-hardening: &hardening
 x-backend-runtime: &backend-runtime
   <<: *hardening
   image: ${COMPOSE_PROJECT_NAME:?maak eerst .env met sh docker/setup-env.sh}-backend
-  environment:
-    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
-    LOG_LEVEL: ${LOG_LEVEL:-INFO}
   depends_on:
     db:
       condition: service_healthy
@@ -26,8 +23,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: ${POSTGRES_DB:?}
+      # Alleen voor docker/db-init.sh bij een nieuw volume: applicatie- en testrol.
+      AIMM_DB_APP_PASSWORD: ${AIMM_DB_APP_PASSWORD:?ontbreekt in .env; draai sh docker/setup-env.sh}
+      AIMM_DB_TEST_PASSWORD: ${AIMM_DB_TEST_PASSWORD:?ontbreekt in .env; draai sh docker/setup-env.sh}
     volumes:
       - db-data:/var/lib/postgresql
+      - ./docker/db-init.sh:/docker-entrypoint-initdb.d/10-aimm-roles.sh:ro
     healthcheck:
       # Via TCP: de tijdelijke server tijdens de eerste initialisatie luistert alleen
       # op de unix-socket en mag nog niet als gezond gelden.
@@ -39,14 +40,21 @@ services:
 
   # Eenmalig en expliciet: `docker compose run --rm migrate`. Het profiel voorkomt
   # dat een gewone `up` migreert. Gebruikt de image die `api` bouwt.
+  # Migratierol: POSTGRES_USER, eigenaar van de schema's en tabellen.
   migrate:
     <<: *backend-runtime
     profiles: [tools]
     pull_policy: never
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
     command: ["alembic", "upgrade", "head"]
 
+  # Applicatierol aimm_app: geen superuser- of migratierechten (docker/db-init.sh).
   api:
     <<: *backend-runtime
+    environment:
+      DATABASE_URL: postgresql+psycopg://aimm_app:${AIMM_DB_APP_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     build:
       context: .
       dockerfile: docker/backend.Dockerfile

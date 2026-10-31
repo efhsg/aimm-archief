@@ -1,0 +1,21 @@
+# Eenmalig bij een nieuw databasevolume: de officiële postgres-entrypoint leest dit
+# bestand in (gemount op /docker-entrypoint-initdb.d/, zie compose.yaml).
+#   aimm_app   applicatierol van api en seed: geen superuser, geen migratierechten
+#              (eigenaar van de tabellen blijft POSTGRES_USER, de migratierol);
+#              de rechten per tabel geeft de migratie.
+#   aimm_test  eigenaar van de aparte testdatabase aimm_test, voor integratietests.
+# Elke rol mag alleen verbinden met zijn eigen database.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+    -v app_db="$POSTGRES_DB" \
+    -v app_password="$AIMM_DB_APP_PASSWORD" \
+    -v test_password="$AIMM_DB_TEST_PASSWORD" <<'SQL'
+CREATE ROLE aimm_app LOGIN PASSWORD :'app_password'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE aimm_test LOGIN PASSWORD :'test_password'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+REVOKE ALL ON DATABASE :"app_db" FROM PUBLIC;
+GRANT CONNECT ON DATABASE :"app_db" TO aimm_app;
+CREATE DATABASE aimm_test OWNER aimm_test;
+REVOKE ALL ON DATABASE aimm_test FROM PUBLIC;
+GRANT CONNECT, TEMPORARY ON DATABASE aimm_test TO aimm_test;
+SQL

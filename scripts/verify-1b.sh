@@ -1,30 +1,44 @@
 #!/bin/sh
-# Laag-2-verificatie van stap 1a: voert de overdrachtsstappen 1–20 uit, controleert
-# elke verwachte uitkomst en stopt bij de eerste afwijking (exit 1). Werkt op de host
-# en in de PromptManager-runner (DOCKER_HOST naar de agent-Engine). HTTP-controles
-# lopen daarom binnen het stacknetwerk: de runner bereikt 127.0.0.1 van de host niet.
-# Alle uitvoer gaat met tijdstempels naar artifacts/verify-1a-<UTC>.log; bij een
-# afwijking komen `docker compose ps -a` en `docker compose logs` erbij.
+# Laag-2-verificatie van fase 1 (stap 1a en 1b) in één doorloop: bouwen, migreren,
+# rollen, seeden, starten en controleren; stopt bij de eerste afwijking (exit 1).
+# Werkt op de host en in de PromptManager-runner (DOCKER_HOST naar de agent-Engine).
+# HTTP-controles lopen daarom binnen het stacknetwerk: de runner bereikt 127.0.0.1
+# van de host niet. Alle uitvoer gaat met tijdstempels naar
+# artifacts/verify-1b-<UTC>.log; bij een afwijking komen `docker compose ps -a` en
+# `docker compose logs` erbij. Geheimen uit .env komen niet in het log.
 #
-# Gebruik vanuit de repository-root: sh scripts/verify-1a.sh
+# Gebruik vanuit de repository-root:
+#   sh scripts/verify-1b.sh            schone installatie: images zonder buildcache
+#   sh scripts/verify-1b.sh --cached   sneller, met buildcache (geen bewijs van een
+#                                      schone installatie)
 #
-# Let op: na het aanmaken van een ontbrekende .env (Compose heeft die nodig) volgt
+# Let op: na het aanmaken of aanvullen van .env (Compose heeft die nodig) volgt
 # `docker compose down --volumes`; de fictieve database van dit project wordt gewist.
 # Na afloop blijft de stack draaien, zodat je de pagina in de browser kunt bekijken.
-# Een bezette webpoort is een afwijking in stap 1, niet pas bij de start in stap 13.
+# Een bezette webpoort is een afwijking in stap 1, niet pas bij de start.
 set -u
 
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
+
+case ${1:-} in
+    "") build_mode=clean ;;
+    --cached) build_mode=cached ;;
+    *)
+        echo "Gebruik: sh scripts/verify-1b.sh [--cached]" >&2
+        exit 2
+        ;;
+esac
+if [ "$build_mode" = clean ]; then no_cache=--no-cache; else no_cache=; fi
 
 backend_tooling=aimm-backend-tooling:py3.15.2-uv0.13.6
 frontend_tooling=aimm-frontend-tooling:node26.13.0-pnpm12.16.1
 
 mkdir -p artifacts || exit 1
 started=$(date -u +%Y%m%dT%H%M%SZ)
-log="$root/artifacts/verify-1a-$started.log"
-out="$root/artifacts/.verify-1a-$started.out"
-rc_file="$root/artifacts/.verify-1a-$started.rc"
+log="$root/artifacts/verify-1b-$started.log"
+out="$root/artifacts/.verify-1b-$started.out"
+rc_file="$root/artifacts/.verify-1b-$started.rc"
 trap 'rm -f "$out" "$rc_file"' EXIT
 step=0
 
@@ -105,7 +119,7 @@ ready_probe() {
     http_get http://api:8000/health/ready any
 }
 
-say "AIMM verificatie stap 1a; log: $log"
+say "AIMM verificatie fase 1 (1a en 1b), bouwmodus $build_mode; log: $log"
 
 begin 0 "Omgeving vastleggen"
 command -v docker >/dev/null 2>&1 || fail "docker ontbreekt"
@@ -130,7 +144,7 @@ run docker run --rm --pull missing --cap-drop ALL -p "127.0.0.1:$port:5432" --en
 say "Poort $port op 127.0.0.1 is vrij"
 
 begin 2 "Tooling-image backend bouwen"
-must docker build --target tooling -t "$backend_tooling" -f docker/backend.Dockerfile .
+must docker build $no_cache --target tooling -t "$backend_tooling" -f docker/backend.Dockerfile .
 
 begin 3 "Toolversies backend"
 must docker run --rm "$backend_tooling" sh -c 'python --version && uv --version'
@@ -146,7 +160,7 @@ must docker run --rm \
 expect "Resolved"
 
 begin 5 "Tooling-image frontend bouwen"
-must docker build --target tooling -t "$frontend_tooling" -f docker/frontend.Dockerfile .
+must docker build $no_cache --target tooling -t "$frontend_tooling" -f docker/frontend.Dockerfile .
 
 begin 6 "Toolversies frontend"
 must docker run --rm "$frontend_tooling" sh -c 'node --version && pnpm --version'
@@ -160,8 +174,10 @@ must docker run --rm \
     -v "$root/frontend/pnpm-workspace.yaml:/work/pnpm-workspace.yaml:ro" \
     "$frontend_tooling" pnpm install --lockfile-only --frozen-lockfile
 
-begin 8 "App-images bouwen"
-must docker compose build
+begin 8 "App-images bouwen (er draait geen database of API)"
+must docker compose ps --all --quiet
+[ ! -s "$out" ] || fail "er draaien nog containers tijdens de build"
+must docker compose build $no_cache
 must docker image inspect --format '{{.RepoTags}}' "$project-backend" "$project-web"
 
 begin 9 "Database starten"
@@ -171,12 +187,31 @@ wait_healthy db 10
 begin 10 "Migreren op een lege database"
 must docker compose run --rm -T migrate
 expect "Running upgrade  -> 0001"
+expect "Running upgrade 0001 -> 0002"
 
 begin 11 "Tweede migratie wijzigt niets"
 must docker compose run --rm -T migrate
 expect_not "Running upgrade"
 must docker compose run --rm -T migrate alembic current
-expect "0001 (head)"
+expect "0002 (head)"
+
+begin 11b "Rollen: applicatierol zonder superuser- of migratierechten, testdatabase apart"
+# Wachtwoorden blijven in de db-container (omgeving); het log toont alleen namen.
+must docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT rolname, rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname IN (current_user, '"'aimm_app', 'aimm_test'"') ORDER BY rolname"'
+expect "aimm|t|t|t"
+expect "aimm_app|f|f|f"
+expect "aimm_test|f|f|f"
+must docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT tableowner FROM pg_tables WHERE schemaname = '"'securities'"' GROUP BY tableowner"'
+[ "$(tr -d '\r' <"$out")" = "$(env_value POSTGRES_USER)" ] || fail "tabellen in securities zijn niet van de migratierol"
+run docker compose exec -T db sh -c 'PGPASSWORD="$AIMM_DB_APP_PASSWORD" psql -h 127.0.0.1 -U aimm_app -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "CREATE TABLE securities.verboden (id int)"' &&
+    fail "aimm_app mag een tabel aanmaken"
+expect "permission denied for schema securities"
+run docker compose exec -T db sh -c 'PGPASSWORD="$AIMM_DB_APP_PASSWORD" psql -h 127.0.0.1 -U aimm_app -d aimm_test -c "SELECT 1"' &&
+    fail "aimm_app kan verbinden met de testdatabase"
+expect "permission denied for database"
+run docker compose exec -T db sh -c 'PGPASSWORD="$AIMM_DB_TEST_PASSWORD" psql -h 127.0.0.1 -U aimm_test -d "$POSTGRES_DB" -c "SELECT 1"' &&
+    fail "aimm_test kan verbinden met de applicatiedatabase"
+expect "permission denied for database"
 
 begin 12 "Seeden, twee keer"
 must docker compose run --rm -T api aimm seed

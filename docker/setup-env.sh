@@ -1,5 +1,8 @@
 #!/bin/sh
-# Maakt een ontbrekende .env voor deze worktree; een bestaande .env blijft ongemoeid.
+# Maakt een ontbrekende .env voor deze worktree. Een bestaande .env wordt nooit
+# overschreven: ontbreken daarin alleen de geheimen van stap 1b (API-sleutel en
+# databasewachtwoorden van de applicatie- en testrol), dan voegt het script die toe
+# en laat het elke bestaande waarde staan.
 #   main:     COMPOSE_PROJECT_NAME=aimm-dev, poort 8504
 #   worktree: COMPOSE_PROJECT_NAME=aimm-<suffix>, eerste vrije poort vanaf 8505
 # Vrij betekent: niet in de .env van een andere worktree en publiceerbaar op 127.0.0.1.
@@ -12,8 +15,29 @@ set -eu
 root=$(git rev-parse --show-toplevel)
 env_file="$root/.env"
 
+# 256 bits uit /dev/urandom als 64 hextekens.
+secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+
+# Geheimen sinds stap 1b. Een bestaande waarde blijft; rotatie: zie README.
+secrets_1b="AIMM_API_KEY AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD"
+
+umask 077
+
 if [ -e "$env_file" ]; then
-    echo ".env bestaat al en blijft ongewijzigd: $env_file"
+    added=""
+    # Een laatste regel zonder regeleinde zou met de nieuwe regel versmelten.
+    [ -z "$(tail -c 1 "$env_file")" ] || echo >>"$env_file"
+    for name in $secrets_1b; do
+        if ! grep -q "^$name=" "$env_file"; then
+            printf '%s=%s\n' "$name" "$(secret)" >>"$env_file"
+            added="$added $name"
+        fi
+    done
+    if [ -n "$added" ]; then
+        echo ".env bestaat al; alleen ontbrekende geheimen toegevoegd:$added ($env_file)"
+    else
+        echo ".env bestaat al en blijft ongewijzigd: $env_file"
+    fi
     exit 0
 fi
 
@@ -84,7 +108,6 @@ fi
 password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 hostname="$project.localhost"
 
-umask 077
 set -C  # noclobber: nooit een .env overschrijven die intussen is ontstaan
 cat > "$env_file" <<ENV
 # Gemaakt door docker/setup-env.sh; zie .env.example voor de betekenis.
@@ -96,6 +119,9 @@ POSTGRES_PASSWORD=$password
 POSTGRES_DB=aimm
 LOG_LEVEL=INFO
 AIMM_API_URL=http://api:8000
+AIMM_API_KEY=$(secret)
+AIMM_DB_APP_PASSWORD=$(secret)
+AIMM_DB_TEST_PASSWORD=$(secret)
 ENV
 
 echo ".env aangemaakt: $env_file"
