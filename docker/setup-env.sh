@@ -2,7 +2,10 @@
 # Maakt een ontbrekende .env voor deze worktree; een bestaande .env blijft ongemoeid.
 #   main:     COMPOSE_PROJECT_NAME=aimm-dev, poort 8504
 #   worktree: COMPOSE_PROJECT_NAME=aimm-<suffix>, eerste vrije poort vanaf 8505
-# Vrij betekent: niet in de .env van een andere worktree en niet in gebruik op de host.
+# Vrij betekent: niet in de .env van een andere worktree en publiceerbaar op 127.0.0.1.
+# Dat laatste toetst een korte probecontainer op dezelfde Docker Engine die de stack
+# start; `ss` zou in de PromptManager-runner alleen het eigen netwerk zien. Is de poort
+# van main bezet of de Engine onbereikbaar, dan stopt het script zonder .env (exit 1).
 # Gebruik vanuit de worktree: sh docker/setup-env.sh
 set -eu
 
@@ -23,16 +26,43 @@ reserved_ports() {
             sed -n 's/^AIMM_WEB_PORT=\([0-9][0-9]*\)$/\1/p' "$tree/.env"
         fi
     done
-    if command -v ss >/dev/null 2>&1; then
-        ss -Hltn | awk '{ n = split($4, part, ":"); print part[n] }'
-    else
-        echo "Let op: 'ss' ontbreekt; poorten in gebruik op de host zijn niet gecontroleerd." >&2
-    fi
 }
+
+# De db-image uit compose.yaml dient als probe; die is voor de stack toch nodig.
+probe_image=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\)[[:space:]]*$/\1/p' "$root/compose.yaml" | head -n 1)
+if [ -z "$probe_image" ]; then
+    echo "Geen postgres-image gevonden in $root/compose.yaml." >&2
+    exit 1
+fi
+
+# 0: de Engine kan 127.0.0.1:<poort> publiceren. 1: bezet, op de host of door een
+# andere container. Elke andere fout stopt het script: dan is niets aangetoond.
+port_free() {
+    if probe=$(docker run --rm --pull missing --cap-drop ALL -p "127.0.0.1:$1:5432" \
+        --entrypoint true "$probe_image" 2>&1); then
+        return 0
+    fi
+    case $probe in
+        *"address already in use"* | *"port is already allocated"*) return 1 ;;
+    esac
+    echo "Poort $1 is niet te controleren via Docker:" >&2
+    printf '%s\n' "$probe" >&2
+    exit 1
+}
+
+if ! docker info >/dev/null 2>&1; then
+    echo "Docker Engine onbereikbaar (DOCKER_HOST=${DOCKER_HOST:-standaard}); poorten zijn niet te controleren." >&2
+    exit 1
+fi
 
 if [ "$git_dir" = "$common_dir" ]; then
     project=aimm-dev
     port=8504
+    if ! port_free "$port"; then
+        echo "Poort $port op 127.0.0.1 is bezet; main gebruikt vast $port. Stop wat die poort gebruikt" >&2
+        echo "(docker ps, of een hostproces) en draai dit script opnieuw. Geen .env aangemaakt." >&2
+        exit 1
+    fi
 else
     suffix=$(basename "$root" | sed 's/^aimm-//' | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
     if [ -z "$suffix" ]; then
@@ -42,8 +72,12 @@ else
     project="aimm-$suffix"
     taken=$(reserved_ports | sort -un)
     port=8505
-    while printf '%s\n' "$taken" | grep -qx "$port"; do
+    while printf '%s\n' "$taken" | grep -qx "$port" || ! port_free "$port"; do
         port=$((port + 1))
+        if [ "$port" -gt 8599 ]; then
+            echo "Geen vrije poort in 8505-8599; geen .env aangemaakt." >&2
+            exit 1
+        fi
     done
 fi
 
