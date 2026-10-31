@@ -1,7 +1,7 @@
 # AIMM — Todo
 
 **Datum:** 31 oktober 2026  
-**Status:** Stap 1a gebouwd; laag 1, laag 2 (`verify-1a.sh` in de runner) en de browsercontrole groen. Open: Codex-agentcontrole, Next.js-herpin; de lege status volgt in 1b.
+**Status:** Stap 1a gebouwd; laag 1, laag 2 (`verify-1a.sh` in de runner) en de browsercontrole groen. Open: Codex-agentcontrole (bij de eerste dependency-update); de lege status volgt in 1b.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -32,7 +32,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] Git-binding gecontroleerd (Erwin, 30 okt, `gh`): `/opt/dev/aim/aimm` is een werkmap op `main`, gekoppeld aan private `efhsg/aimm` met ADMIN-recht; SSH-toegang werkt; Git 2.53.
 - [x] Webpoort 8504 vrij (Erwin, 30 okt; alleen 8503 in gebruik door `pma_nginx`).
 - [x] TypeScript 6.0.x gekozen: TypeScript 7.0.2 breekt typescript-eslint en openapi-typescript (30 okt getest); zie implementatieplan, hoofdstuk 2.
-- [ ] Exacte patchversies kiezen; Next.js pas na de security-release van 3 november. Gekozen bij stap 1a ([verslag](aimm_implementation_report.md#fase-1a--skelet)); Next.js 16.4.3 is voorlopig en wordt na 3 november herpind.
+- [x] Exacte patchversies kiezen. Gekozen bij stap 1a ([verslag](aimm_implementation_report.md#fase-1a--skelet)); Next.js (nu 16.4.3) gaat mee in het gewone dependencyonderhoud, zie stap 1b.
 
 ### Stap 1a — Skelet
 
@@ -44,7 +44,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] Read-only Next.js-pagina met laad-, leeg- en foutstatus. Laadstatus via `web` (`verify-1a.sh` stap 16); aandeel met fictief-label, foutstatus bij gestopte `api` en herstel via "Opnieuw proberen" in Chromium met Playwright in het stacknetwerk (Claude, 31 okt; log en screenshots `artifacts/browser-1a-20261031T155448Z*`; [verslag](aimm_implementation_report.md#browsercontrole-31-oktober)). De lege status is naar 1b verschoven.
 - [x] README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's (Claude, 30 okt; hostcommando's zelf nog niet uitgevoerd, zie volgende taak; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
 - [x] Bouwen en starten; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren. Eén commando: `sh scripts/verify-1a.sh` (log in `artifacts/`); `db` gebruikt de officiële image als UID 999. Exit 0 in de runner via de agent-Engine op commit `647a432` (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
-- [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen. Claude gedaan (30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)); Codex open: aan te tonen met de eerste echte Codex-run, het herpinnen van Next.js na 3 november (stap 0), inclusief de tijdelijke verboden import en typefout.
+- [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen. Claude gedaan (30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)); Codex open: aan te tonen met de eerste echte Codex-run, de eerste dependency-update wanneer die uitkomt, inclusief de tijdelijke verboden import en typefout.
 - [x] Compacte gedeelde leesroute toegevoegd: [AGENTS.md](../AGENTS.md) en [CLAUDE.md](../CLAUDE.md); documentverwijzingen gecontroleerd.
 
 ### Stap 1b — Gebruiksketen
@@ -56,6 +56,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [ ] Lege status van de aandelenpagina in de browser aantonen (uit 1a verschoven).
 - [ ] Lichte GitHub Actions-pushcontrole en een geslaagde run.
 - [ ] Dependencyonderhoud zonder gegevensverlies; gebouwde start zonder bronmounts; schone installatie met nieuwe volumes.
+- [ ] Next.js actueel vóór fase 2, via het gewone dependencyonderhoud (nu 16.4.3).
 - [ ] Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles.
 
 **Fase 1 gereed:** de fictieve aandelenpagina werkt via de beveiligde API en

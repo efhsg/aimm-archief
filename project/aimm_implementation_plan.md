@@ -48,9 +48,9 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 
 Exacte patchversies worden bij stap 0 vastgelegd in Dockerfiles, `.python-version`,
 `packageManager` en lockfiles, niet in dit plan. Images krijgen geen `latest`-tag.
-Next.js wordt gepind ná de security-release van 3 november 2026. TypeScript blijft op
-6.0.x: TypeScript 7 heeft nog geen JavaScript-API, waardoor typescript-eslint
-(peer-range `<6.1.0`) en openapi-typescript (getest: crash) er niet mee werken.
+Next.js gaat mee in het gewone dependencyonderhoud en is actueel vóór fase 2.
+TypeScript blijft op 6.0.x: TypeScript 7 heeft nog geen JavaScript-API, waardoor
+typescript-eslint (peer-range `<6.1.0`) en openapi-typescript (getest: crash) er niet mee werken.
 Heroverweeg zodra typescript-eslint TypeScript 7 ondersteunt.
 
 ## 3. Uitvoeringscontract
