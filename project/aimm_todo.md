@@ -1,7 +1,7 @@
 # AIMM — Todo
 
 **Datum:** 31 oktober 2026  
-**Status:** Stap 1a gebouwd; laag 1 en laag 2 (`verify-1a.sh` in de runner) groen. Open: browserweergave, Codex-agentcontrole, Next.js-herpin.
+**Status:** Stap 1a gebouwd; laag 1, laag 2 (`verify-1a.sh` in de runner) en de browsercontrole groen. Open: Codex-agentcontrole, Next.js-herpin; de lege status volgt in 1b.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -41,7 +41,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] Compose met `db`, `api`, `web`, `migrate`, zonder vaste projectnaam of poort; configuratievoorbeelden, secretscheiding, volumes en healthchecks. `verify-1a.sh` stap 8–20: healthchecks, alleen `web` op 127.0.0.1, UID's, volume na `down`/`up` (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
 - [x] Setupcommando dat per worktree een ontbrekende `.env` aanmaakt (eigen `COMPOSE_PROJECT_NAME`, poort, hostnaam `aimm-<suffix>.localhost`, vanaf 1b ook de sleutel); een bestaande `.env` blijft ongemoeid. `docker/setup-env.sh`, getest in een wegwerprepository (Claude, 30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)). Poortcontrole via een probecontainer op de Docker Engine in plaats van `ss`, in de runner getest met bezette en vrije poorten (Claude, 31 okt; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
 - [x] SQLAlchemy Data Mapper, Alembic, eerste Securities-migratie en seed; leesroutes volgens het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract). Migratie, seed en lijst-/detailroute via `web` in `verify-1a.sh` stap 10–12 en 16 (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
-- [ ] Read-only Next.js-pagina met laad-, leeg- en foutstatus. HTML-schil met laadstatus via `web` aangetoond (`verify-1a.sh` stap 16); weergave van aandeel met fictief-label, leeg- en foutstatus in een browser staat open.
+- [x] Read-only Next.js-pagina met laad-, leeg- en foutstatus. Laadstatus via `web` (`verify-1a.sh` stap 16); aandeel met fictief-label, foutstatus bij gestopte `api` en herstel via "Opnieuw proberen" in Chromium met Playwright in het stacknetwerk (Claude, 31 okt; log en screenshots `artifacts/browser-1a-20261031T155448Z*`; [verslag](aimm_implementation_report.md#browsercontrole-31-oktober)). De lege status is naar 1b verschoven.
 - [x] README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's (Claude, 30 okt; hostcommando's zelf nog niet uitgevoerd, zie volgende taak; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
 - [x] Bouwen en starten; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren. Eén commando: `sh scripts/verify-1a.sh` (log in `artifacts/`); `db` gebruikt de officiële image als UID 999. Exit 0 in de runner via de agent-Engine op commit `647a432` (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
 - [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen. Claude gedaan (30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)); Codex open.
@@ -53,6 +53,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [ ] `PATCH` en naamveld met opslaan; het teruggegeven object gebruiken zonder extra GET.
 - [ ] TypeScript-typen vanuit OpenAPI met driftcontrole.
 - [ ] Integratietest atomiciteit seed; één Playwright-smoketest in Chromium.
+- [ ] Lege status van de aandelenpagina in de browser aantonen (uit 1a verschoven).
 - [ ] Lichte GitHub Actions-pushcontrole en een geslaagde run.
 - [ ] Dependencyonderhoud zonder gegevensverlies; gebouwde start zonder bronmounts; schone installatie met nieuwe volumes.
 - [ ] Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles.

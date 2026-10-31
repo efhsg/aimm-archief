@@ -138,12 +138,47 @@ Beperkingen:
   `Permission denied` voor `pnpm-lock.yaml` in de container. Dat past bij een bestand
   met mode `600` onder de subuid van de Engine; nu heeft geen getrackt bestand die mode.
 
+### Browsercontrole (31 oktober)
+
+**Uitvoerder:** Claude in de PromptManager-runner, op commit `65ac300` en de draaiende
+stack uit `verify-1a.sh`. **Image:** `mcr.microsoft.com/playwright/python:v1.64.1-noble`
+met het pakket `playwright==1.64.1` (in de wegwerpcontainer geïnstalleerd), Chromium
+156.0.8078.4. **Netwerk:** `aimm-dev_default`, URL `http://web:3000/`; `--cap-drop ALL`,
+`no-new-privileges`, geen mounts. Het controlescript ging via stdin, de screenshots
+via stdout naar `artifacts/`. Ad hoc: de Playwright-smoketest in de repository volgt in 1b.
+
+| Fase | Handeling | Waarneming |
+|---|---|---|
+| A | Pagina laden | Lijst `AIMM Demo-aandeel AIMM-DEMO` met label `Fictief`; detail met label, symbool `AIMM-DEMO`, beurs `DEMO`, valuta `EUR`, het seed-id |
+| B | `docker compose stop api` (runner, exit 0), pagina herladen | Binnen `<main>`: `Aandelen laden mislukt: De API gaf een fout (HTTP 500).` met knop `Opnieuw proberen`; detail `Kies een aandeel.` |
+| C | `docker compose start api` (exit 0), na `/health/live` op "Opnieuw proberen" klikken | Aandeel weer zichtbaar, geen foutmelding in `<main>` |
+
+**Resultaat:** container exit 0, `BROWSERCONTROLE GESLAAGD`. Log
+`artifacts/browser-1a-20261031T155448Z.log`, screenshots `…-aandeel.png`,
+`…-foutstatus.png` en `…-herstel.png` (zelf bekeken).
+
+Waarnemingen en beperkingen:
+
+- Drie eerdere pogingen faalden op het controlescript, niet op de applicatie. Bij de
+  eerste stopte de runner `api` niet (shellvariabelen in een achtergrondjob; A geslaagd).
+  Bij de tweede telde de controle "geen alert" ook de route-announcer van Next.js mee
+  (A en B geslaagd); die heeft `role="alert"` en lege tekst in de shadow root van
+  `next-route-announcer`. De controle kijkt nu alleen binnen `<main>`. Bij de derde
+  slaagde die controle, maar crashte de diagnoseregel die de announcer benoemt
+  (`browser-1a-20261031T155419Z.log`). Alleen dat log van de mislukte pogingen is bewaard.
+- Bij een gestopte `api` geeft de Next.js-rewrite HTTP 500, niet 502 of 503. De pagina
+  meldt daarom "De API gaf een fout (HTTP 500)" en niet "De API is niet bereikbaar".
+  Dat is functioneel juist, maar de tekst kan duidelijker; beoordeling hoort bij 1b.
+- De lege status is niet getoetst; die is naar 1b verschoven.
+- De browser draaide in het stacknetwerk, niet op de host; de hostbinding blijft
+  gecontroleerd met `docker inspect`.
+
 ### Open controles
 
 Laag 2 draait de agent met `sh scripts/verify-1a.sh` (zie de [README](../README.md#verificatie-stap-1a-in-één-commando));
 het log in `artifacts/` legt versies, commit, commando's, exitstatus en uitvoer vast.
-Stap 16 controleert de HTML-schil en de API via de rewrite vanuit het stacknetwerk; dat
-de browser het aandeel en het fictief-label rendert, blijft open.
+Stap 16 controleert de HTML-schil en de API via de rewrite vanuit het stacknetwerk; de
+weergave in Chromium staat bij de [browsercontrole](#browsercontrole-31-oktober).
 
 | Controle (implementatieplan, hoofdstuk 9) | Status |
 |---|---|
@@ -151,7 +186,7 @@ de browser het aandeel en het fictief-label rendert, blijft open.
 | Migraties: lege database naar head; tweede run zonder wijziging | Geslaagd (31 okt) |
 | Seed: tweede run geeft hetzelfde id | Geslaagd (31 okt) |
 | Pagina en API via `web`: HTML-schil, lijst en detail met het seed-id | Geslaagd (31 okt) |
-| Browser toont het aandeel met fictief-label | Niet geverifieerd |
+| Browser toont het aandeel met fictief-label | Geslaagd (31 okt, Playwright in het stacknetwerk); ook foutstatus en herstel. Lege status naar 1b |
 | Poorten en gebruikers: alleen `web` op 127.0.0.1; `api`/`web` UID 1000, `db` UID 999 | Geslaagd (31 okt) |
 | Persistentie: record blijft na `down`/`up` | Geslaagd (31 okt) |
 | Gereedheid: databaseuitval maakt readiness negatief, herstel positief | Geslaagd (31 okt) |
