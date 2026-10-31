@@ -1,8 +1,9 @@
 # AIMM
 
-Fase 1a (skelet): een Next.js-pagina toont via FastAPI een fictief aandeel uit
-PostgreSQL. Alles draait in Docker; op de host zijn alleen Git en Docker Engine met
-Compose v2 (BuildKit) nodig, geen host-Python, -Node of -database.
+Fase 1 (ontwikkelfundament): een Next.js-pagina toont via FastAPI een fictief aandeel
+uit PostgreSQL en laat het hernoemen, na ontgrendelen met één API-sleutel. Alles draait
+in Docker; op de host zijn alleen Git en Docker Engine met Compose v2 (BuildKit) nodig,
+geen host-Python, -Node of -database.
 
 Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 [implementatieplan](project/aimm_implementation_plan.md). Voortgang:
@@ -12,21 +13,30 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 
 | Pad | Inhoud |
 |---|---|
-| `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities` (module) en `aimm.application` (HTTP, CLI, samenstelling) |
-| `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client |
-| `docker/` | Dockerfiles (`tooling`- en `app`-stage) en `setup-env.sh` |
-| `scripts/verify-1a.sh` | Laag-2-verificatie van stap 1a, op de host of in de runner |
-| `compose.yaml` | Diensten `db`, `api`, `web` en het eenmalige `migrate` |
+| `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities` (module) en `aimm.application` (HTTP, toegang, CLI, samenstelling) |
+| `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client, `src/generated/` komt uit OpenAPI, `tests/` bevat de Playwright-smoketest |
+| `docker/` | Dockerfiles (`tooling`-, `app`-, `test`- en `e2e`-stage), `setup-env.sh` en `db-init.sh` (databaserollen) |
+| `scripts/check.sh` | Laag 1 in één commando, ook in CI |
+| `scripts/api-types.sh` | OpenAPI-export en TypeScript-typen; `--check` is de driftcontrole |
+| `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
+| `compose.yaml` | Diensten `db`, `api`, `web` en de eenmalige `migrate`, `test` en `e2e` |
+| `.github/workflows/check.yml` | Lichte CI bij elke push: `scripts/check.sh` |
 
 | Dienst | Bereikbaarheid |
 |---|---|
 | `web` | `127.0.0.1:<AIMM_WEB_PORT>`; stuurt `/api/v1/*` door naar `api` |
 | `api` | Alleen intern (`api:8000`); ook `/health/live` en `/health/ready` |
 | `db` | Alleen intern; eigen volume `db-data` per Compose-project |
-| `migrate` | Alleen via `docker compose run --rm migrate` (profiel `tools`) |
+| `migrate`, `test`, `e2e` | Alleen via `docker compose run --rm <dienst>` (profiel `tools`) |
 
-`api`, `migrate` en `web` draaien als UID/GID 1000, `db` (officiële `postgres`-image) direct
-als `postgres` (UID 999); geen enkele container heeft extra capabilities of een root-entrypoint.
+`api`, `migrate`, `test` en `web` draaien als UID/GID 1000, `e2e` als `pwuser` (1001),
+`db` (officiële `postgres`-image) direct als `postgres` (UID 999); geen enkele container
+heeft extra capabilities of een root-entrypoint.
+
+Databaserollen: `migrate` gebruikt `POSTGRES_USER` (eigenaar van schema's en tabellen);
+`api` en de seed gebruiken `aimm_app` zonder superuser- of migratierechten. Integratietests
+gebruiken de aparte database `aimm_test` met gebruiker `aimm_test`. Elke rol mag alleen
+met zijn eigen database verbinden. `docker/db-init.sh` maakt de rollen bij een nieuw volume.
 
 ## Installatie en start
 
@@ -34,7 +44,7 @@ Alle commando's vanuit de worktree-root, op de host of in de PromptManager-runne
 (daar wijst `DOCKER_HOST` naar de agent-Engine).
 
 ```sh
-sh docker/setup-env.sh                   # maakt een ontbrekende .env (bestaande blijft)
+sh docker/setup-env.sh                   # maakt een ontbrekende .env, of vult ontbrekende geheimen aan
 docker compose build                     # bouwt backend- en web-image
 docker compose up -d db
 docker compose run --rm migrate          # lege database naar head
@@ -45,14 +55,26 @@ docker compose ps
 
 Open daarna de URL die `setup-env.sh` toont: `http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`
 (main: <http://aimm-dev.localhost:8504>). `*.localhost` wijst in de browser naar
-127.0.0.1; `http://127.0.0.1:<poort>` werkt ook.
+127.0.0.1. Gebruik deze hostnaam en niet `127.0.0.1`: de API accepteert wijzigende
+browserrequests alleen van die origin, en de sessiecookie hoort bij die host.
+
+De pagina vraagt eerst om de API-sleutel: de waarde van `AIMM_API_KEY` in `.env`
+(bijvoorbeeld `grep '^AIMM_API_KEY=' .env`). Na ontgrendelen bewaart de browser een
+HttpOnly-cookie voor `/api/v1` (standaard 30 dagen); "Vergrendelen" wist die. Lokale
+clients gebruiken `Authorization: Bearer <sleutel>`.
 
 `setup-env.sh` kiest in main `aimm-dev` en poort 8504, in een worktree `aimm-<suffix>`
 en de eerste poort vanaf 8505 die niet in de `.env` van een andere worktree staat en
 die Docker op 127.0.0.1 kan publiceren. Dat toetst een korte probecontainer met de
 `db`-image, zodat het ook in de runner klopt (die ziet de hostpoorten niet). Is 8504
 in main bezet of Docker onbereikbaar, dan stopt het script zonder `.env`. De `.env`
-krijgt rechten 600 en een willekeurig databasewachtwoord.
+krijgt rechten 600, een willekeurig databasewachtwoord en drie geheimen van 256 bits:
+`AIMM_API_KEY`, `AIMM_DB_APP_PASSWORD` en `AIMM_DB_TEST_PASSWORD`. Bestaat `.env` al,
+dan voegt het script alleen ontbrekende geheimen toe; elke bestaande waarde blijft.
+
+**Van stap 1a naar 1b:** de databaserollen ontstaan alleen bij een nieuw volume. Een
+volume uit 1a (alleen fictieve data) vervang je met `docker compose down --volumes`,
+daarna de stappen hierboven.
 
 ## Docker-commando's
 
@@ -61,30 +83,46 @@ krijgt rechten 600 en een willekeurig databasewachtwoord.
 | Tooling-image backend | `docker build --target tooling -t aimm-backend-tooling:py3.15.2-uv0.13.6 -f docker/backend.Dockerfile .` | Image gebouwd |
 | Tooling-image frontend | `docker build --target tooling -t aimm-frontend-tooling:node26.13.0-pnpm12.16.1 -f docker/frontend.Dockerfile .` | Image gebouwd |
 | App-images | `docker compose build` | `api` (image `<project>-backend`, ook voor `migrate`) en `web` gebouwd; `db` gebruikt `postgres:18.6-trixie` |
+| Test- en e2e-images | `docker compose --profile tools build` | Daarnaast `<project>-backend-test` en `<project>-e2e` |
 | Database starten | `docker compose up -d db` | `db` wordt `healthy` |
-| Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001`; een volgende run toont geen upgrade |
-| Seeden | `docker compose run --rm api aimm seed` | `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id …)`; herhalen geeft hetzelfde id |
+| Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001` en `0001 -> 0002`; een volgende run toont geen upgrade |
+| Seeden | `docker compose run --rm api aimm seed` | `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id …)`; herhalen geeft hetzelfde id en laat een gewijzigde naam staan |
 | Applicatie starten | `docker compose up -d web api` | `api` en `web` worden `healthy` |
-| Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads |
+| Integratietests | `docker compose run --rm test` | `1 passed` (testdatabase `aimm_test`; wist alleen daar) |
+| Playwright-smoketest | `docker compose run --rm e2e` | `1 passed`; vereist een geseed aandeel; hernoemt het |
+| Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads, headers of cookies |
 | Readiness | `docker compose exec web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()))"` | `200 {"status":"ready"}`; zonder database of migratie `503 {"status":"not_ready"}` |
 | Stoppen | `docker compose down` (zonder `--volumes`) | Containers en netwerk weg; volume `db-data` blijft |
 
-### Verificatie stap 1a in één commando
+De smoketest draait Chromium in het stacknetwerk. De browser opent de echte web-origin
+(`http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`) en verbindt daarvoor met `web:3000`
+(`--host-resolver-rules`), zodat Origin-controle en cookie gelijk zijn aan die op de host.
+
+### Verificatie in één commando
 
 ```sh
-sh scripts/verify-1a.sh
+sh scripts/verify-1b.sh            # schone installatie: alle images zonder buildcache
+sh scripts/verify-1b.sh --cached   # sneller, met buildcache
 ```
 
-Het script maakt zo nodig `.env`, begint daarna met `docker compose down --volumes`
+Het script maakt of vult zo nodig `.env`, begint daarna met `docker compose down --volumes`
 (de fictieve database van dit project wordt gewist) en toetst of de webpoort vrij is.
-Daarna doorloopt het alle stappen hierboven: tooling- en app-images, migratie twee keer,
-seed twee keer, poorten en gebruikers, pagina en API via `web`, persistentie na
-`down`/`up` en readiness met en zonder database. HTTP-verzoeken gaan vanuit de
-`web`-container naar de servicenamen, zodat het script ook in de runner werkt.
+Daarna doorloopt het fase 1a en 1b: tooling- en app-images (bouwen terwijl er geen
+database of API draait), lockfiles, migratie twee keer, databaserollen, de integratietest,
+start zonder bronmounts, toegang (401, cookie-attributen, vreemde origin, mediatype),
+de lege status in de browser, seed twee keer, het databasecontract van `PATCH`, de
+Playwright-smoketest, de opleverdoorloop (onafhankelijk lezen, opnieuw seeden, containers
+vervangen), sleutelrotatie, een onbereikbare API in de browser, persistentie na
+`down`/`up`, readiness met en zonder database, geen geheimen in logs en ongewijzigde
+lockfiles. HTTP-verzoeken gaan via servicenamen in het stacknetwerk, zodat het script
+ook in de runner werkt. Sleutel en cookie gaan alleen via de omgeving naar de
+controlecontainers en komen niet in het log.
+
 Het stopt bij de eerste afwijking met exitstatus 1 en schrijft alles met tijdstempels
-naar `artifacts/verify-1a-<UTC>.log`, bij een fout aangevuld met `docker compose ps -a`
-en `docker compose logs`. Daarna blijft de stack draaien. Het script gebruikt naast Docker
-en Compose alleen `sh docker/setup-env.sh` en `git` (alleen-lezen, voor de commit in het log).
+naar `artifacts/verify-1b-<UTC>.log` (screenshots als `…-<label>.png`), bij een fout
+aangevuld met `docker compose ps -a` en `docker compose logs`. Daarna blijft de stack
+draaien. Het script gebruikt naast Docker en Compose alleen `sh docker/setup-env.sh`,
+`git` (alleen-lezen) en `base64`.
 
 Wijzig je code, bouw dan alleen de betrokken image opnieuw en vervang die container,
 bijvoorbeeld `docker compose build api && docker compose up -d api`. Starten werkt
@@ -104,13 +142,20 @@ docker run --rm -v "$PWD/frontend:/work" aimm-frontend-tooling:node26.13.0-pnpm1
 
 De backendomgeving van de tooling-container staat in `/opt/venv` binnen de container,
 niet in `backend/.venv`. Controleer daarna de lockfilediff en bouw de app-image opnieuw.
+`@playwright/test` staat exact gepind; bij een update hoort de tag van de Playwright-image
+in de `e2e`-stage van `docker/frontend.Dockerfile` mee te gaan.
 
 ## Controles
 
 De snelle controles (laag 1: formatting, lint, typen, importgrenzen, pytest zonder
-database) staan in [AGENTS.md](AGENTS.md#commandos) en draaien in de PromptManager-runner
-of in een omgeving met dezelfde toolversies. Tests die PostgreSQL nodig hebben krijgen de
-marker `integration`; fase 1a heeft er nog geen.
+database, driftcontrole van de API-typen) staan in [AGENTS.md](AGENTS.md#commandos);
+`sh scripts/check.sh` draait ze allemaal, in de PromptManager-runner, in CI of in een
+omgeving met dezelfde toolversies. Tests die PostgreSQL nodig hebben krijgen de marker
+`integration` en draaien met `docker compose run --rm test`.
+
+Na een API-wijziging: `sh scripts/api-types.sh` genereert `frontend/src/generated/`
+opnieuw (OpenAPI-export zonder database of sleutel, daarna openapi-typescript). Bewerk
+die bestanden niet met de hand; `sh scripts/api-types.sh --check` faalt bij drift.
 
 ## Configuratie
 
@@ -120,21 +165,35 @@ beschrijft elke variabele.
 | Variabele | Gebruik |
 |---|---|
 | `COMPOSE_PROJECT_NAME` | Compose-project per worktree; ook de prefix van de images |
-| `AIMM_WEB_PORT`, `AIMM_HOSTNAME` | Hostpoort van `web` (alleen 127.0.0.1) en browserhostnaam |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database; Compose vormt hieruit `DATABASE_URL`, alleen voor `api` en `migrate` |
+| `AIMM_WEB_PORT`, `AIMM_HOSTNAME` | Hostpoort van `web` (alleen 127.0.0.1) en browserhostnaam; samen ook de web-origin (`AIMM_WEB_ORIGIN` van `api`) |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database en migratierol; Compose vormt hieruit `DATABASE_URL` voor `migrate` |
+| `AIMM_DB_APP_PASSWORD` | Rol `aimm_app`; Compose vormt hieruit `DATABASE_URL` voor `api` |
+| `AIMM_DB_TEST_PASSWORD` | Rol `aimm_test` van de testdatabase; alleen voor `test` |
+| `AIMM_API_KEY` | Single-user sleutel (minimaal 64 tekens); alleen voor `api` (en `e2e`, dat als gebruiker ontgrendelt), nooit voor `web` |
+| `AIMM_SESSION_DAYS` | Optioneel: geldigheid van de sessiecookie in dagen (standaard 30) |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |
 | `AIMM_API_URL` | Interne API-URL voor de rewrite; build-argument van `web` (wijzigen vraagt een nieuwe `web`-build) |
 
 De API valideert zijn configuratie bij start en stopt met een melding die de
-variabele noemt, nooit de waarde.
+variabele noemt, nooit de waarde. Zonder sleutel start de API niet.
+
+**Sleutel roteren:** vervang de waarde van `AIMM_API_KEY` in `.env` (bijvoorbeeld met
+`od -An -N32 -tx1 /dev/urandom | tr -d ' \n'`) en start `api` opnieuw met
+`docker compose up -d api`. De oude sleutel en alle cookies vervallen; ontgrendel
+daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser.
 
 ## Probleemdiagnose
 
 | Symptoom | Controle |
 |---|---|
-| `required variable COMPOSE_PROJECT_NAME is missing` | `.env` ontbreekt: `sh docker/setup-env.sh` |
+| `required variable … is missing` | `.env` ontbreekt of mist een geheim: `sh docker/setup-env.sh` |
+| `api` start niet: `Ongeldige configuratie: AIMM_API_KEY …` | Sleutel ontbreekt of is te kort: `sh docker/setup-env.sh` of zelf een langere waarde |
+| `api` of seed: `password authentication failed for user "aimm_app"` | Volume van vóór 1b: `docker compose down --volumes` (wist de fictieve data), daarna migreren en seeden |
+| Pagina toont het ontgrendelscherm | Sleutel uit `.env` invullen; na rotatie of 30 dagen opnieuw nodig |
+| Ontgrendelen of opslaan geeft "Origin niet toegestaan" (403) | Open de pagina via `http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`, niet via `127.0.0.1` |
 | Pagina toont "Er zijn nog geen aandelen" | Seed nog niet uitgevoerd |
+| Pagina toont "De API is niet bereikbaar" | `docker compose ps api` en `docker compose logs api`; de rewrite bereikt `api` niet |
 | Pagina of API geeft 503 | Readinesscommando hierboven; `docker compose ps db`; migratie uitgevoerd? |
-| `api` start niet | `docker compose logs api`: configuratiefout of ontbrekende migratiebestanden |
-| Poort bezet (`setup-env.sh` of stap 1 van `verify-1a.sh`) | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
+| Poort bezet (`setup-env.sh` of stap 1 van `verify-1b.sh`) | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
 | `migrate`: image ontbreekt | Eerst `docker compose build` (bouwt `<project>-backend`) |
+| Driftcontrole faalt | `sh scripts/api-types.sh` en de diff van `frontend/src/generated/` committen |

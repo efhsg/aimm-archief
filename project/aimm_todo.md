@@ -1,7 +1,7 @@
 # AIMM — Todo
 
 **Datum:** 31 oktober 2026  
-**Status:** Stap 1a gebouwd; laag 1, laag 2 (`verify-1a.sh` in de runner) en de browsercontrole groen. Eerste dependency-update door Claude gedaan, zonder gegevensverlies. Open: Codex-agentcontrole (eerste echte Codex-run); de lege status volgt in 1b.
+**Status:** Stap 1a en 1b gebouwd; laag 1 en `verify-1b.sh` (schone installatie, in de runner) groen. Open: een geslaagde CI-run (`gh` in de runner heeft een ongeldig token), Codex-agentcontrole (eerste echte Codex-run) en Next.js actueel vóór fase 2.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -49,16 +49,16 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 
 ### Stap 1b — Gebruiksketen
 
-- [ ] Single-user sleutel, ontgrendelen/vergrendelen en authcontroles.
-- [ ] `PATCH` en naamveld met opslaan; het teruggegeven object gebruiken zonder extra GET.
-- [ ] TypeScript-typen vanuit OpenAPI met driftcontrole.
-- [ ] Integratietest atomiciteit seed; één Playwright-smoketest in Chromium.
-- [ ] Lege status van de aandelenpagina in de browser aantonen (uit 1a verschoven).
-- [ ] Lichte GitHub Actions-pushcontrole en een geslaagde run.
+- [x] Single-user sleutel, ontgrendelen/vergrendelen en authcontroles. `setup-env.sh` maakt de sleutel; zonder of met foute sleutel 401, cookie `HttpOnly`/`SameSite=Strict`/`Path=/api/v1`, vreemde origin 403, verkeerd mediatype 415, `no-store`, rotatie trekt sleutel en cookie in, geen geheimen in logs; applicatierol zonder superuser- of migratierechten en een aparte testdatabase (Claude, 31 okt; laag-1-tests en log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
+- [x] `PATCH` en naamveld met opslaan; het teruggegeven object gebruiken zonder extra GET. Ongeldige invoer en onbekende ID via de rewrite getoetst; de smoketest bevestigt dat opslaan geen GET doet (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
+- [x] TypeScript-typen vanuit OpenAPI met driftcontrole. `sh scripts/api-types.sh` (generatie) en `--check` (ook extra en ontbrekende bestanden falen), onderdeel van `scripts/check.sh` (Claude, 31 okt; log `artifacts/laag1-20261031T172251Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
+- [x] Integratietest atomiciteit seed; één Playwright-smoketest in Chromium. `docker compose run --rm test` tegen `aimm_test`, met tegenproef (`artifacts/tegenproef-seed-20261031T170629Z.log`); `docker compose run --rm e2e` in het stacknetwerk (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
+- [x] Lege status van de aandelenpagina in de browser aantonen (uit 1a verschoven), plus een duidelijke melding als de API onbereikbaar is (was "HTTP 500"). Chromium toont "Er zijn nog geen aandelen" en "Aandelen laden mislukt: De API is niet bereikbaar.", daarna herstel (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`, screenshots `artifacts/verify-1b-20261031T172405Z-leeg.png` en `-onbereikbaar.png`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
+- [ ] Lichte GitHub Actions-pushcontrole en een geslaagde run. Workflow `.github/workflows/check.yml` (`sh scripts/check.sh`) staat op `main`; een geslaagde run is nog niet aangetoond: `gh` in de runner heeft een ongeldig token ([verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 - [x] Dependencyonderhoud zonder gegevensverlies. `electron-to-chromium` 1.5.467 → 1.5.468 via `pnpm update` (transitief onder `next`; backend en directe frontend-dependencies waren al actueel binnen hun lijnen); alleen de lockfile gewijzigd, `web` herbouwd en vervangen, nieuwe versie actief, seedrecord en `db`-container behouden; daarna laag 1 en `verify-1a.sh` groen (Claude, 31 okt; logs `artifacts/deps-1b-20261031T163442Z.log`, `artifacts/laag1-20261031T163655Z.log`, `artifacts/verify-1a-20261031T163721Z.log`; [verslag](aimm_implementation_report.md#dependencyonderhoud-31-oktober)).
-- [ ] Gebouwde start zonder bronmounts; schone installatie met nieuwe volumes.
+- [x] Gebouwde start zonder bronmounts; schone installatie met nieuwe volumes. Alle images zonder buildcache gebouwd terwijl geen database of API draaide, `api` en `web` zonder mounts, rewrite werkt, nieuw volume (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 - [ ] Next.js actueel vóór fase 2, via het gewone dependencyonderhoud (nu 16.4.3).
-- [ ] Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles.
+- [x] Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles. Ontgrendelen, lezen, hernoemen, onafhankelijk lezen, opnieuw seeden, containers vervangen en opnieuw controleren in één doorloop (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 
 **Fase 1 gereed:** de fictieve aandelenpagina werkt via de beveiligde API en
 database; de agents controleren hun eigen code; installatie en gegevensbehoud
@@ -128,7 +128,7 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 
 ## Nice-to-have — geen oplevervoorwaarde
 
-- [ ] Laag 2 in de PromptManager-runner: PostgreSQL-integratietests, migraties en Playwright door de agent. Agent-Engine werkt; builds, start, migraties en `verify-1a.sh` aangetoond (31 okt; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)); integratietests en Playwright volgen met stap 1b.
+- [x] Laag 2 in de PromptManager-runner: PostgreSQL-integratietests, migraties en Playwright door de agent. Builds, start, migraties, integratietest en Playwright via de agent-Engine (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 - [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
 
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt

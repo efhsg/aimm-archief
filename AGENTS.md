@@ -33,8 +33,9 @@ hoofdstuk 1; leg een onopgelost conflict voor.
 
 - Jij werkt in de PromptManager-runner en voert laag 1 en laag 2 zelf uit. Docker
   is beschikbaar: `DOCKER_HOST` wijst naar de agent-Engine. Gebruik voor builds,
-  starten, migraties en controles de commando's uit de [README](README.md); stap 1a
-  verifieer je met `sh scripts/verify-1a.sh` en het log in `artifacts/`. Grenzen en
+  starten, migraties, integratietests, Playwright en controles de commando's uit de
+  [README](README.md); fase 1 (1a en 1b) verifieer je met `sh scripts/verify-1b.sh`
+  (`--cached` voor een snelle run) en het log in `artifacts/`. Grenzen en
   netwerk: [uitvoeringscontract](project/aimm_implementation_plan.md#3-uitvoeringscontract).
 - `/tmp` is `noexec`: maak omgevingen, builds en tijdelijke bestanden in de worktree
   of onder `$HOME`.
@@ -44,8 +45,8 @@ hoofdstuk 1; leg een onopgelost conflict voor.
 
 ## Commando's
 
-Laag 1, getest in de runner bij stap 1a (uv 0.13.6, Python 3.15.2, Node 26.13.0,
-pnpm 12.16.1). Controles wijzigen geen code of lockfiles; formatteren en genereren
+Laag 1, getest in de runner bij stap 1a en 1b (uv 0.13.6, Python 3.15.2, Node 26.13.0,
+pnpm 12.16.1); CI draait `sh scripts/check.sh`. Controles wijzigen geen code of lockfiles; formatteren en genereren
 zijn aparte handelingen. Laag-2-commando's (Docker/Compose) staan in de [README](README.md).
 
 | Handeling | Commando (vanuit de worktree-root) |

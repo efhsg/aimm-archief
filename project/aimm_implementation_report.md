@@ -176,24 +176,24 @@ Waarnemingen en beperkingen:
 
 ### Open controles
 
-Laag 2 draait de agent met `sh scripts/verify-1a.sh` (zie de [README](../README.md#verificatie-stap-1a-in-één-commando));
+Laag 2 draait de agent met `sh scripts/verify-1b.sh` (zie de [README](../README.md#verificatie-in-één-commando));
 het log in `artifacts/` legt versies, commit, commando's, exitstatus en uitvoer vast.
-Stap 16 controleert de HTML-schil en de API via de rewrite vanuit het stacknetwerk; de
-weergave in Chromium staat bij de [browsercontrole](#browsercontrole-31-oktober).
+Tot 31 oktober was dat `scripts/verify-1a.sh`; de logs van 1a hierboven horen daarbij.
 
 | Controle (implementatieplan, hoofdstuk 9) | Status |
 |---|---|
-| Tooling-images en app-images bouwen | Geslaagd (31 okt, uit buildcache); zonder cache open tot 1b |
-| Migraties: lege database naar head; tweede run zonder wijziging | Geslaagd (31 okt) |
-| Seed: tweede run geeft hetzelfde id | Geslaagd (31 okt) |
-| Pagina en API via `web`: HTML-schil, lijst en detail met het seed-id | Geslaagd (31 okt) |
-| Browser toont het aandeel met fictief-label | Geslaagd (31 okt, Playwright in het stacknetwerk); ook foutstatus en herstel. Lege status naar 1b |
-| Poorten en gebruikers: alleen `web` op 127.0.0.1; `api`/`web` UID 1000, `db` UID 999 | Geslaagd (31 okt) |
-| Persistentie: record blijft na `down`/`up` | Geslaagd (31 okt) |
-| Gereedheid: databaseuitval maakt readiness negatief, herstel positief | Geslaagd (31 okt) |
+| Migraties, persistentie, gereedheid, poorten en gebruikers (1a) | Geslaagd (31 okt), opnieuw in de schone run van 1b |
+| Tooling- en app-images zonder buildcache; schone installatie met nieuwe volumes | Geslaagd (31 okt, [gebruiksketen](#gebruiksketen-31-oktober)) |
+| Browser: aandeel met fictief-label, foutstatus en herstel, lege status | Geslaagd (31 okt; lege status en onbereikbare API in 1b) |
+| Databasecontract, single-user toegang, atomiciteit, frontendketen | Geslaagd (31 okt, [gebruiksketen](#gebruiksketen-31-oktober)) |
+| Contractaansluiting (driftcontrole) | Geslaagd (31 okt, laag 1) |
+| Gebouwde start zonder bronmounts; rewrite | Geslaagd (31 okt) |
+| Dependencies: installatie wijzigt geen lockfiles | Geslaagd (31 okt, schone run) |
+| Dependencies: gewijzigde dependency actief na herbouw, seedrecord behouden | Uitgevoerd door een andere Claude-run ([Dependencyonderhoud](#dependencyonderhoud-31-oktober)) |
+| Testdatabase apart | Geslaagd (31 okt): `aimm_test` met eigen gebruiker, alleen daar wissen de tests |
 | Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Gedeeltelijk: alle processen in containers op een eigen Compose-project; start zonder PromptManager op de host niet getoetst |
-| Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Niet geverifieerd: de eerste dependency-update (31 okt) is door Claude uitgevoerd, niet door Codex; volgt bij de eerste echte Codex-run |
-| Testdatabase apart (migraties) | Open: 1a heeft nog geen integratietest of testdatabase; volgt met de seedtest in 1b |
+| CI: een geslaagde run op GitHub | Open: workflow staat op `main`; `gh` in de runner heeft een ongeldig token |
+| Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Niet geverifieerd; volgt bij de eerste echte Codex-run |
 | Next.js actueel vóór fase 2, via het gewone dependencyonderhoud | Open; op 31 okt is 16.4.3 de `latest` op npm |
 
 ## Fase 1b — Gebruiksketen
@@ -250,3 +250,119 @@ Waarnemingen en beperkingen:
   `aimm openapi`, `openapi-typescript`, `scripts/api-types.sh`). De laag-1-run en stap 8 van
   `verify-1a.sh` (klaar om 16:37:40Z) lagen daarvoor; `git status` in beide logs toont alleen
   de lockfile. Die wijzigingen zijn geen onderdeel van dit bewijs of deze commit.
+
+### Gebruiksketen (31 oktober)
+
+**Uitvoerder:** Claude (Opus 5.5) in de PromptManager-runner; laag 2 via de agent-Engine
+(Docker Engine 29.9.2, Compose v5.6.1). **Code:** commits `5ab4498` tot en met `ae9e05b`
+op `main`, gepusht; de bewijsrun hieronder liep op `ae9e05b`.
+
+#### Keuzes binnen het plan
+
+- **Sessiecookie:** een HMAC-SHA256-token `<verloopmoment>.<handtekening>`, ondertekend
+  met de API-sleutel (`application/auth.py`). De server bewaart geen sessies; rotatie van
+  de sleutel maakt alle cookies ongeldig. Vergelijkingen lopen in constante tijd.
+- **Toegang:** `Authorization: Bearer` voor lokale clients, anders de cookie. Wijzigende
+  cookie-requests (`PATCH`, vergrendelen) en ontgrendelen vereisen `Origin` gelijk aan de
+  web-origin, en bij een JSON-body `application/json` (anders 403 of 415). Die controle
+  draait als dependency vóór de bodyvalidatie: een laag-1-test liet zien dat een
+  formulier-POST anders 422 kreeg in plaats van 415.
+- **Web-origin:** Compose vormt `AIMM_WEB_ORIGIN` uit `AIMM_HOSTNAME` en `AIMM_WEB_PORT`.
+  Via `http://127.0.0.1:<poort>` kan de browser daarom niet ontgrendelen of wijzigen; de
+  README verwijst naar de hostnaam.
+- **Databaserollen:** `docker/db-init.sh` maakt bij een nieuw volume `aimm_app` (geen
+  superuser, `CREATEDB` of `CREATEROLE`) en de testdatabase `aimm_test` met eigen eigenaar;
+  elke rol mag alleen met zijn eigen database verbinden. Migratie `0002` geeft `aimm_app`
+  `SELECT`, `INSERT` en `UPDATE` op `securities` (ook via default privileges) en leesrecht
+  op `alembic_version` voor readiness. `migrate` blijft `POSTGRES_USER`, de eigenaar.
+  Een volume uit 1a vraagt daarom eenmalig `docker compose down --volumes`.
+- **`setup-env.sh`:** een bestaande `.env` blijft staan; ontbreken daarin
+  `AIMM_API_KEY`, `AIMM_DB_APP_PASSWORD` of `AIMM_DB_TEST_PASSWORD`, dan voegt het script
+  alleen die toe (256 bits, 64 hextekens). Zo blijft "een bestaande waarde blijft" waar en
+  krijgt de main-worktree zijn sleutel zonder dat `.env` wordt overschreven. Getoetst op
+  de main-`.env` (bestaande regels gelijk, mode 600) en in een wegwerpworktree.
+- **OpenAPI:** `aimm openapi` bouwt de app met placeholderconfiguratie; de engine maakt
+  pas bij gebruik verbinding, dus zonder database of sleutel. `scripts/api-types.sh`
+  genereert `frontend/src/generated/` (`openapi.json`, `api.ts`); `--check` vergelijkt met
+  `diff -r`. Ook een extra, ontbrekend of gewijzigd bestand liet die controle falen.
+  openapi-typescript 7.13.0 heeft `typescript ^5.x` als peer; met TypeScript 6.0.3 werkt
+  het, pnpm meldt een peerwaarschuwing.
+- **Playwright:** `@playwright/test` 1.64.1 exact gepind. De `e2e`-stage gebruikt
+  `mcr.microsoft.com/playwright:v1.64.1-noble` met Node 26.13.0 en pnpm 12.16.1 uit de
+  tooling-stage (de image zelf heeft Node 24.22.1, waarop `engines` faalt). Chromium opent
+  de echte web-origin en verbindt via `--host-resolver-rules=MAP <host>:<poort> web:3000`
+  met `web`; vooraf getoetst: `location.origin` is `http://aimm-dev.localhost:8504`.
+- **Eén smoketest:** `frontend/tests/smoke.spec.ts`. De lege status en de onbereikbare
+  API zijn herhaalbare browsercontroles in `verify-1b.sh` (`scripts/browser-state.mjs`),
+  geen extra tests.
+- **Onbereikbare API:** de Next.js-rewrite geeft dan 500 zonder `X-Request-ID`; elk
+  antwoord van de API zelf heeft die header. De client meldt daarom "De API is niet
+  bereikbaar." (in 1a: "De API gaf een fout (HTTP 500)").
+- **Verificatie:** `verify-1a.sh` is `verify-1b.sh` geworden en bevat 1a. Standaard bouwt
+  het alles zonder buildcache (`--cached` voor snelle runs); sleutel en cookie gaan alleen
+  via de omgeving naar de controlecontainers.
+- **Bijvangst:** `Row.tuple()` vervangen; die is deprecated in SQLAlchemy 2.1 en gaf een
+  waarschuwing in de integratietest.
+
+#### Laag 1
+
+| Commando | Exit | Relevante uitvoer |
+|---|---|---|
+| `sh scripts/check.sh` (commando's uit AGENTS.md plus driftcontrole) op `ae9e05b` | 0 | ruff, mypy strict (20 bestanden), 6 contracten kept, `8 passed, 1 deselected`, `tsc` en ESLint zonder meldingen, `API-typen actueel`; log `artifacts/laag1-20261031T172251Z.log` |
+
+Na elke stap van deze run was laag 1 groen vóór de commit.
+
+#### Laag 2: `sh scripts/verify-1b.sh`, schone installatie
+
+Op commit `ae9e05b`, 31 oktober 17:24–17:30Z, exit 0, `ALLE CONTROLES GESLAAGD`, 32 stappen;
+log `artifacts/verify-1b-20261031T172405Z.log`, screenshots `…-leeg.png`, `…-doorloop.png`, `…-onbereikbaar.png` en
+`…-herstel.png` (`…-leeg.png` en `…-onbereikbaar.png` zelf bekeken).
+Bouwmodus `clean`: `docker build --no-cache` voor beide tooling-images en
+`docker compose --profile tools build --no-cache` voor `backend`, `backend-test`, `web` en `e2e`.
+
+| Controle (implementatieplan, hoofdstuk 9) | Stap | Waarneming |
+|---|---|---|
+| Databasecontract | 21 | Trimmen naar `Hernoemd via verify`, 200 tekens geldig; `""`, spaties, 201 tekens, getal, `null`, `{}`, extra veld, array en geen JSON 422; ongeldige UUID 422, onbekende 404; daarna naam ongewijzigd |
+| Single-user toegang | 17, 24 | Zonder of met foute sleutel 401 (met `no-store`); cookie `HttpOnly; Max-Age=2592000; Path=/api/v1; SameSite=strict`, geen `Domain`; vreemde of ontbrekende Origin 403; na rotatie oude cookie en sleutel 401, nieuwe 200. Smoketest: `document.cookie` leeg |
+| Rollen en testdatabase | 12, 13 | `aimm_app|f|f|f`, `aimm_test|f|f|f`; tabellen van de migratierol; `aimm_app` kan geen tabel maken en niet met `aimm_test` verbinden, `aimm_test` niet met `aimm` |
+| Atomiciteit | 13 | `test_failed_listing_leaves_no_partial_seed_identity PASSED` tegen `aimm_test`, met `-W error` |
+| Frontendketen | 18, 22, 23, 25 | Lege status; smoketest `1 passed` (foute sleutel, ongeldige naam met behouden invoer, opslaan zonder GET, herladen, vergrendelen); na `stop api` HTTP 500 zonder request-ID en "Aandelen laden mislukt: De API is niet bereikbaar.", na `start api` weer de naam |
+| Opleverdoorloop | 19–23, 26 | Seed twee keer id `fc0a3811-…`; hernoemd in de browser; onafhankelijk gelezen; opnieuw seeden geeft `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel (hernoemd in de browser)'` met hetzelfde id; `--force-recreate` van `api` en `web` en `down`/`up`: één effect met de nieuwe naam |
+| Contractaansluiting | laag 1 | `sh scripts/api-types.sh --check` in `scripts/check.sh`; `git status` daarna alleen documentatie |
+| Dependencies | 4, 7, 31 | Lockfiles actueel op alleen-lezen mounts; `git hash-object` van beide lockfiles vóór en na gelijk. Gewijzigde dependency na herbouw: zie [Dependencyonderhoud](#dependencyonderhoud-31-oktober) (andere run) |
+| Gebouwde start | 8, 15, 20 | Build terwijl geen container draaide; `api` en `web` `0 mounts`; `web` zonder `AIMM_API_KEY` of `DATABASE_URL`; rewrite naar `/api/v1` werkt, `/health/ready` via `web` 404 |
+| Schone installatie | 1–11 | `down --volumes`, alle images zonder cache, migratie `-> 0001` en `0001 -> 0002` op het nieuwe volume, tweede run zonder upgrade |
+| Migraties, persistentie, gereedheid (1a) | 10, 11, 26–29 | `0002 (head)`; één effect na `down`/`up`; readiness zonder `db` binnen 1 s 503, daarna 200 |
+| Geen geheimen in logs | 30 | Sleutel, rotatiesleutel, wachtwoorden en cookie niet in containerlogs of in het log |
+| CI | — | Workflow gepusht; geslaagde run niet aangetoond (`gh`-token ongeldig) |
+
+**Tegenproef atomiciteit** (log `artifacts/tegenproef-seed-20261031T170629Z.log`): met een
+tijdelijke verborgen `commit()` in `add_company` (en een sessie zonder `begin()`-bewaking,
+anders weigert SQLAlchemy die commit) faalt de integratietest met
+`assert (2, 1, 1) == (1, 1, 1)`: er bleef een onderneming achter. Na terugdraaien:
+`1 passed` met `-W error`.
+
+#### Waarnemingen en beperkingen
+
+- **CI:** `.github/workflows/check.yml` draait `sh scripts/check.sh` bij elke push
+  (uv 0.13.6, Node 26.13.0, pnpm 12.16.1). Een geslaagde run is niet aangetoond: `gh` in
+  de runner heeft een ongeldig token (`gh auth status`: "The token in default is
+  invalid") en krijgt op de private repository HTTP 404.
+- **Vergrendelen** wist de cookie in de browser. Een eerder gekopieerde cookie blijft
+  geldig tot het verloop (standaard 30 dagen) of tot rotatie van de sleutel.
+- **`Secure`** is niet getoetst: fase 1 heeft geen HTTPS. De code zet het zodra de
+  web-origin met `https://` begint.
+- **Schone installatie:** `--no-cache` bouwt alle lagen opnieuw; de basisimages (`python`,
+  `node`, `postgres`, `playwright`) kwamen uit de lokale store van de Engine, niet opnieuw
+  van de registry.
+- **Agent-Engine vol:** de eerste schone run (`artifacts/verify-1b-20261031T172129Z.log`)
+  faalde in stap 8 op `no space left on device`. De Engine heeft eigen opslag van 20 GB.
+  Opgeruimd: de buildcache (11,9 GB) en de ongebruikte `playwright/python`-image van de
+  browsercontrole van 1a (3,5 GB); daarna 13 GB vrij. De `e2e`-image is 4,7 GB; met
+  herhaalde schone builds loopt de Engine weer vol.
+- **Browser:** Chromium draait in het stacknetwerk, niet op de host; de hostbinding
+  blijft gecontroleerd met `docker inspect`.
+- **Gelijktijdige run:** tijdens deze run voerde een andere agentrun in dezelfde worktree
+  het dependencyonderhoud uit (commit `906ab18`, zie hierboven). Mijn eerste lockfilediff
+  bevatte daardoor ook diens `electron-to-chromium`-update; gecommit is alleen de eigen
+  wijziging (openapi-typescript), op `906ab18`.

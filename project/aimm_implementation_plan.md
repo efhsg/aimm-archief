@@ -64,7 +64,7 @@ bedient voor AIMM verder geen Docker.
 | Laag | Wie | Wat | Waar |
 |---|---|---|---|
 | 1 Snel | Agent | Dependencies installeren uit locks, formatting, linting, typen, importgrenzen, pytest zonder database, OpenAPI-export en typegeneratie | PromptManager-runner (Node 26, uv, Python 3.15, pnpm) |
-| 2 Zwaar | Agent of CI | Imagebuilds, starten, migraties, PostgreSQL-integratietests, Playwright | PromptManager-runner via de agent-Engine: Compose-commando's uit de README en `scripts/verify-1a.sh` |
+| 2 Zwaar | Agent of CI | Imagebuilds, starten, migraties, PostgreSQL-integratietests, Playwright | PromptManager-runner via de agent-Engine: Compose-commando's uit de README en `scripts/verify-1b.sh` |
 
 Laag 1 gebruikt de commando's uit [AGENTS.md](../AGENTS.md#commandos), laag 2 die uit
 de [README](../README.md); op de host en in de runner zijn ze gelijk.
@@ -76,7 +76,9 @@ de [README](../README.md); op de host en in de runner zijn ze gelijk.
 - De runner ziet `127.0.0.1` en de luisterpoorten van de host niet. HTTP-controles
   lopen daarom binnen het stacknetwerk (`docker compose exec -T web …`) en
   `docker/setup-env.sh` toetst een webpoort met een probecontainer op de Engine.
-  De hostbinding van `web` controleert `verify-1a.sh` met `docker inspect`.
+  De hostbinding van `web` controleert `verify-1b.sh` met `docker inspect`. Chromium
+  opent in het stacknetwerk de echte web-origin en verbindt via `--host-resolver-rules`
+  met `web:3000`, zodat Origin en cookiehost gelijk zijn aan die op de host.
 
 - In de runner staat `/opt/dev` op `/projects`; AIMM is daar `/projects/aim/aimm`.
   Gebruik in configuratie en scripts alleen relatieve paden.
@@ -268,7 +270,8 @@ begrensde wachttijd de database en de verwachte migratiestatus.
 - Leesroutes en health-routes; read-only pagina met laad-, leeg- en foutstatus.
 - README met hostcommando's; de commandosectie in `AGENTS.md` geverifieerd.
 
-**Gereed:** bouwen en starten volgens de README slaagt (`scripts/verify-1a.sh`); de
+**Gereed:** bouwen en starten volgens de README slaagt (`scripts/verify-1a.sh`, sinds 1b
+opgenomen in `scripts/verify-1b.sh`); de
 pagina toont het fictieve aandeel. De agent draait laag 1 zelf groen. Migratie op een lege database slaagt,
 een tweede keer wijzigt niets. Gegevens overleven `down`/`up`.
 

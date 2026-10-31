@@ -1,6 +1,6 @@
 # AIMM — Architectuuroverzicht
 
-**Status:** Fase 1a-code (Securities en Application) aanwezig; runtimevalidatie in Docker staat nog open.
+**Status:** Fase 1-code (Securities en Application, met single-user toegang en hernoemen) aanwezig en in Docker geverifieerd met `scripts/verify-1b.sh`; zie het [implementatieverslag](project/aimm_implementation_report.md).
 
 Dit is het centrale overzicht voor ontwikkelaars en coding-agents. Diagrammen
 tonen de geplande relaties, geen bewijs van werkende infrastructuur. De
@@ -136,18 +136,21 @@ De importgrenzen worden gecontroleerd met import-linter (`[tool.importlinter]` i
 
 ### Application
 
-Coördineert HTTP/CLI-invoer, use-cases, transacties en het samenstellen van concrete
-adapters (authenticatie volgt in fase 1b). `config.py` valideert de omgeving,
-`bootstrap.py` levert de transactiecontext en readiness, `use_cases.py` bepaalt wat
-samen slaagt of faalt, `http.py` en `cli.py` (`aimm seed`) zijn de transportlagen.
+Coördineert HTTP/CLI-invoer, toegang, use-cases, transacties en het samenstellen van
+concrete adapters. `config.py` valideert de omgeving, `auth.py` controleert de sleutel en
+de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
+transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt,
+`http.py` en `cli.py` (`aimm seed`, `aimm openapi`) zijn de transportlagen. `http.py`
+controleert toegang, Origin en mediatype vóór elke use-case.
 Financiële logica hoort hier niet. Application gebruikt uitsluitend publieke
 moduleoperaties, met de beperkte bootstrap-uitzondering uit de ontwikkelstandaard.
 
 ### Securities
 
 Bezit onderneming, effect en notering (schema `securities`). Biedt de publieke
-leesoperaties uit het [eerste gebruikscontract](project/aimm_implementation_plan.md#eerste-gebruikscontract)
-en het idempotent aanmaken van een fictief effect; naamswijziging volgt in fase 1b.
+lees- en hernoemoperaties uit het [eerste gebruikscontract](project/aimm_implementation_plan.md#eerste-gebruikscontract)
+en het idempotent aanmaken van een fictief effect. De naamregel (trimmen, 1–200 tekens)
+staat in `api.py`, zodat elke transportlaag hem krijgt.
 `api.py` (`Securities`) en `contracts.py` vormen de publieke grens; het opslagprotocol
 `_SecuritiesStore` en de SQLAlchemy-adapter in `adapters/postgres.py` blijven intern.
 Andere modules lezen geen Securities-tabellen of ORM-objecten rechtstreeks.
