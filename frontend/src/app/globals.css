@@ -64,14 +64,16 @@ dd {
   justify-content: flex-end;
 }
 
-.unlock {
+.unlock,
+.rename {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
 }
 
-.unlock input {
+.unlock input,
+.rename input {
   font: inherit;
-  min-width: 20rem;
+  min-width: 16rem;
 }

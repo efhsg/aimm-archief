@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, SecretStr, StrictStr
+from pydantic import BaseModel, ConfigDict, SecretStr, StrictStr, StringConstraints
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
@@ -26,7 +26,12 @@ from aimm.application.config import (
     load_auth_settings,
     load_settings,
 )
-from aimm.securities.contracts import Security, SecurityNotFoundError
+from aimm.securities.contracts import (
+    SECURITY_NAME_MAX_LENGTH,
+    InvalidSecurityNameError,
+    Security,
+    SecurityNotFoundError,
+)
 
 logger = logging.getLogger("aimm.http")
 
@@ -73,6 +78,17 @@ class SecurityResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
+
+
+class RenameSecurityRequest(BaseModel):
+    """Uitsluitend `name`: een string, zonder conversie; onbekende velden geven 422."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[
+        StrictStr,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=SECURITY_NAME_MAX_LENGTH),
+    ]
 
 
 class UnlockRequest(BaseModel):
@@ -290,6 +306,20 @@ def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
             security = use_cases.get_security(runtime.securities, security_id)
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        return SecurityResponse.from_contract(security)
+
+    @router.patch(
+        "/{security_id}",
+        responses={404: {"description": "Onbekend"}, 415: {"description": "Geen JSON"}},
+    )
+    def rename_security(security_id: UUID, body: RenameSecurityRequest) -> SecurityResponse:
+        """Wijzigt de naam en geeft het volledige object terug, na de commit."""
+        try:
+            security = use_cases.rename_security(runtime.securities, security_id, body.name)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except InvalidSecurityNameError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
         return SecurityResponse.from_contract(security)
 
     return router

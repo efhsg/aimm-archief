@@ -33,6 +33,12 @@ def get_security(open_securities: OpenSecurities, security_id: UUID) -> Security
         return securities.get_security(security_id)
 
 
+def rename_security(open_securities: OpenSecurities, security_id: UUID, name: str) -> Security:
+    """Eén transactie; het resultaat komt pas terug na de commit bij het sluiten."""
+    with open_securities() as securities:
+        return securities.rename_security(security_id, name)
+
+
 def seed_demo_security(open_securities: OpenSecurities) -> Security:
     """Onderneming, effect en notering in één transactie; herhalen wijzigt niets."""
     with open_securities() as securities:

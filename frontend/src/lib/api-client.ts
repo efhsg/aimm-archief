@@ -8,6 +8,7 @@
 import type { components } from "@/generated/api";
 
 export type Security = components["schemas"]["SecurityResponse"];
+type RenameSecurityRequest = components["schemas"]["RenameSecurityRequest"];
 type UnlockRequest = components["schemas"]["UnlockRequest"];
 
 export type ApiErrorKind =
@@ -120,6 +121,28 @@ export async function listSecurities(signal: AbortSignal): Promise<Security[]> {
 
 export async function getSecurity(id: string, signal: AbortSignal): Promise<Security> {
   return parseSecurity(await requestJson(`/api/v1/securities/${encodeURIComponent(id)}`, signal));
+}
+
+// Eén poging, geen retry; het antwoord is het opgeslagen object na de commit.
+export async function renameSecurity(
+  id: string,
+  name: string,
+  signal: AbortSignal,
+): Promise<Security> {
+  const body: RenameSecurityRequest = { name };
+  const path = `/api/v1/securities/${encodeURIComponent(id)}`;
+  try {
+    return parseSecurity(await requestJson(path, signal, { method: "PATCH", body }));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) {
+      throw new ApiError(
+        "http",
+        "Ongeldige naam: gebruik 1 tot en met 200 tekens (witruimte aan begin en eind telt niet).",
+        error.status,
+      );
+    }
+    throw error;
+  }
 }
 
 export async function unlock(key: string, signal: AbortSignal): Promise<void> {

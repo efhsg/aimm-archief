@@ -349,6 +349,41 @@ must docker compose logs --no-color api
 expect_regex '\[[0-9a-f]{32}\] GET /api/v1/securities 200'
 expect_regex '\[[0-9a-f]{32}\] POST /api/v1/auth/unlock 401'
 
+begin 17b "Databasecontract: hernoemen, ongeldige invoer en onbekende ID"
+unlock_session
+detail="$web/api/v1/securities/$security_id"
+api_call "$detail" --method PATCH --auth cookie --origin "$origin" --json '{"name": "  Hernoemd via verify  "}'
+expect "HTTP 200"
+expect "\"id\":\"$security_id\""
+expect '"name":"Hernoemd via verify"'
+expect '"symbol":"AIMM-DEMO"'
+long_name=$(printf '%0200d' 0)
+api_call "$detail" --method PATCH --auth bearer --json "{\"name\": \"$long_name\"}"
+expect "HTTP 200"
+expect "\"name\":\"$long_name\""
+api_call "$detail" --method PATCH --auth bearer --json '{"name": "Hernoemd via verify"}'
+expect "HTTP 200"
+for invalid in '{"name": ""}' '{"name": "   "}' "{\"name\": \"${long_name}1\"}" '{"name": 5}' \
+    '{"name": null}' '{}' '{"name": "Nieuw", "symbol": "X"}' '[]' 'geen json'; do
+    api_call "$detail" --method PATCH --auth cookie --origin "$origin" --json "$invalid"
+    expect "HTTP 422"
+done
+api_call "$web/api/v1/securities/geen-uuid" --method PATCH --auth bearer --json '{"name": "Nieuw"}'
+expect "HTTP 422"
+api_call "$web/api/v1/securities/geen-uuid" --auth bearer
+expect "HTTP 422"
+api_call "$web/api/v1/securities/00000000-0000-4000-8000-000000000000" --method PATCH --auth bearer --json '{"name": "Nieuw"}'
+expect "HTTP 404"
+api_call "$web/api/v1/securities/00000000-0000-4000-8000-000000000000" --auth bearer
+expect "HTTP 404"
+api_call "$detail" --method PATCH --auth cookie --origin http://evil.localhost:8504 --json '{"name": "Van elders"}'
+expect "HTTP 403"
+api_call "$detail" --method PATCH --auth cookie --origin "$origin" --content-type text/plain --json '{"name": "Als tekst"}'
+expect "HTTP 415"
+api_call "$detail" --auth bearer
+expect '"name":"Hernoemd via verify"'
+say "Ongeldige wijzigingen schreven niets: de naam is nog 'Hernoemd via verify'"
+
 begin 18 "Persistentie na down en up"
 must docker compose down
 must docker volume inspect --format '{{.Name}}' "${project}_db-data"

@@ -3,6 +3,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+# Weergavenaam: na het weghalen van witruimte aan begin en eind 1 tot en met 200 tekens.
+SECURITY_NAME_MAX_LENGTH = 200
+
 
 @dataclass(frozen=True, slots=True)
 class Security:
@@ -38,3 +41,7 @@ class SecurityNotFoundError(Exception):
     def __init__(self, security_id: UUID) -> None:
         super().__init__(f"Effect {security_id} bestaat niet")
         self.security_id = security_id
+
+
+class InvalidSecurityNameError(ValueError):
+    """De naam is na trimmen leeg of langer dan `SECURITY_NAME_MAX_LENGTH`."""

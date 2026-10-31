@@ -7,7 +7,13 @@ importeren alleen `Securities` en de contracten.
 from typing import Protocol
 from uuid import UUID, uuid4
 
-from aimm.securities.contracts import FictitiousSecuritySeed, Security, SecurityNotFoundError
+from aimm.securities.contracts import (
+    SECURITY_NAME_MAX_LENGTH,
+    FictitiousSecuritySeed,
+    InvalidSecurityNameError,
+    Security,
+    SecurityNotFoundError,
+)
 
 
 class _SecuritiesStore(Protocol):
@@ -16,6 +22,10 @@ class _SecuritiesStore(Protocol):
     def get_security(self, security_id: UUID) -> Security | None: ...
 
     def find_security_by_seed_key(self, seed_key: str) -> Security | None: ...
+
+    def rename_security(self, security_id: UUID, name: str) -> bool:
+        """Zet de naam; False als het effect niet bestaat."""
+        ...
 
     def add_company(self, company_id: UUID, name: str, seed_key: str | None) -> None: ...
 
@@ -41,6 +51,21 @@ class Securities:
         if security is None:
             raise SecurityNotFoundError(security_id)
         return security
+
+    def rename_security(self, security_id: UUID, name: str) -> Security:
+        """Wijzig de weergavenaam; witruimte aan begin en eind telt niet mee.
+
+        Een ongeldige naam schrijft niets. Bevestiging hoort bij de transactie van de
+        aanroeper; het resultaat is het effect zoals het na de wijziging is opgeslagen.
+        """
+        trimmed = name.strip()
+        if not 1 <= len(trimmed) <= SECURITY_NAME_MAX_LENGTH:
+            raise InvalidSecurityNameError(
+                f"De naam moet 1 tot en met {SECURITY_NAME_MAX_LENGTH} tekens zijn"
+            )
+        if not self._store.rename_security(security_id, trimmed):
+            raise SecurityNotFoundError(security_id)
+        return self.get_security(security_id)
 
     def ensure_fictitious_security(self, seed: FictitiousSecuritySeed) -> Security:
         """Maak onderneming, effect en notering aan, tenzij de seedidentiteit al bestaat.

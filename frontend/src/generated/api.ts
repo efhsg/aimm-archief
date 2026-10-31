@@ -75,7 +75,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename Security
+         * @description Wijzigt de naam en geeft het volledige object terug, na de commit.
+         */
+        patch: operations["rename_security_api_v1_securities__security_id__patch"];
         trace?: never;
     };
     "/health/live": {
@@ -125,6 +129,14 @@ export interface components {
         HealthResponse: {
             /** Status */
             status: string;
+        };
+        /**
+         * RenameSecurityRequest
+         * @description Uitsluitend `name`: een string, zonder conversie; onbekende velden geven 422.
+         */
+        RenameSecurityRequest: {
+            /** Name */
+            name: string;
         };
         /** SecurityResponse */
         SecurityResponse: {
@@ -325,6 +337,69 @@ export interface operations {
             };
             /** @description Onbekend */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_security_api_v1_securities__security_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameSecurityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

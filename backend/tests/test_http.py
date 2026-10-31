@@ -4,6 +4,8 @@ Een request dat de toegangscontrole passeert, eindigt hier in 503: de database i
 onbereikbaar. Zo blijkt dat de controle vóór de use-case zit.
 """
 
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
@@ -83,6 +85,15 @@ def test_cookie_requests_from_a_foreign_origin_or_without_json_cannot_mutate() -
         headers={"Origin": _ORIGIN, "Content-Type": "application/x-www-form-urlencoded"},
     )
     assert form.status_code == 415
+    rename = f"{_SECURITIES}/{uuid4()}"
+    evil = {"Origin": "http://evil.localhost:8504"}
+    assert client.patch(rename, json={"name": "Nieuw"}, headers=evil).status_code == 403
+    text = {"Origin": _ORIGIN, "Content-Type": "text/plain"}
+    assert client.patch(rename, content='{"name": "Nieuw"}', headers=text).status_code == 415
+    # Met origin en JSON komt de PATCH door de toegangscontrole (en faalt op de database).
+    assert (
+        client.patch(rename, json={"name": "Nieuw"}, headers={"Origin": _ORIGIN}).status_code == 503
+    )
     assert client.get(_SECURITIES).status_code == 503  # cookie nog geldig
 
 

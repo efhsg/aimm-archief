@@ -1,0 +1,92 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+import { errorMessage, isUnauthorized, renameSecurity, type Security } from "@/lib/api-client";
+
+type SaveState =
+  | { status: "idle" }
+  | { status: "saving" }
+  | { status: "saved" }
+  | { status: "error"; message: string };
+
+export function FictitiousLabel() {
+  return <span className="label">Fictief</span>;
+}
+
+// Detail met naamveld. Succes verschijnt pas na bevestiging door de API; bij een fout
+// blijft de invoer staan. Het teruggegeven object gaat naar de ouder (onSaved).
+export function SecurityDetail({
+  security,
+  onSaved,
+  onLocked,
+}: {
+  security: Security;
+  onSaved: (security: Security) => void;
+  onLocked: () => void;
+}) {
+  const [draft, setDraft] = useState(security.name);
+  const [save, setSave] = useState<SaveState>({ status: "idle" });
+  const pending = useRef<AbortController | null>(null);
+
+  useEffect(() => () => pending.current?.abort(), []);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const controller = new AbortController();
+    pending.current = controller;
+    setSave({ status: "saving" });
+    renameSecurity(security.id, draft, controller.signal).then(
+      (saved) => {
+        if (controller.signal.aborted) return;
+        setDraft(saved.name);
+        setSave({ status: "saved" });
+        onSaved(saved);
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) onLocked();
+        else setSave({ status: "error", message: errorMessage(error) });
+      },
+    );
+  }
+
+  return (
+    <article>
+      <h3>
+        {security.name}
+        {security.is_fictitious && <FictitiousLabel />}
+      </h3>
+      <form onSubmit={submit} className="rename">
+        <label htmlFor="security-name">Naam</label>
+        <input
+          id="security-name"
+          name="name"
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            if (save.status === "saved") setSave({ status: "idle" });
+          }}
+        />
+        <button type="submit" disabled={save.status === "saving"}>
+          Opslaan
+        </button>
+      </form>
+      {save.status === "saving" && <p role="status">Opslaan…</p>}
+      {save.status === "saved" && <p role="status">Opgeslagen.</p>}
+      {save.status === "error" && <p role="alert">Opslaan mislukt: {save.message}</p>}
+      <dl>
+        <dt>Symbool</dt>
+        <dd>{security.symbol}</dd>
+        <dt>Beurs</dt>
+        <dd>{security.exchange}</dd>
+        <dt>Valuta</dt>
+        <dd>{security.currency}</dd>
+        <dt>ID</dt>
+        <dd>
+          <code>{security.id}</code>
+        </dd>
+      </dl>
+    </article>
+  );
+}

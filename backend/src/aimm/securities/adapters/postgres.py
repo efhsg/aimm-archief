@@ -116,6 +116,14 @@ class PostgresSecuritiesStore:
         row = self._session.execute(query).one_or_none()
         return None if row is None else _to_contract(row)
 
+    def rename_security(self, security_id: UUID, name: str) -> bool:
+        record = self._session.get(SecurityRecord, security_id)
+        if record is None:
+            return False
+        record.name = name
+        self._session.flush()
+        return True
+
     def add_company(self, company_id: UUID, name: str, seed_key: str | None) -> None:
         self._session.add(CompanyRecord(id=company_id, name=name, seed_key=seed_key))
         self._session.flush()

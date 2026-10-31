@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { FictitiousLabel, SecurityDetail } from "@/components/security-detail";
 import { UnlockForm } from "@/components/unlock-form";
 import {
   errorMessage,
@@ -22,10 +23,6 @@ type DetailState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; security: Security };
-
-function FictitiousLabel() {
-  return <span className="label">Fictief</span>;
-}
 
 export function SecuritiesView() {
   const [list, setList] = useState<ListState>({ status: "loading" });
@@ -83,6 +80,23 @@ export function SecuritiesView() {
     );
     return () => controller.abort();
   }, [listAttempt, openSecurity, showLocked]);
+
+  // Na een geslaagde wijziging: het teruggegeven object in lijst en detail, zonder GET.
+  const saved = useCallback((security: Security) => {
+    setList((current) =>
+      current.status === "ready"
+        ? {
+            status: "ready",
+            securities: current.securities.map((item) => (item.id === security.id ? security : item)),
+          }
+        : current,
+    );
+    setDetail((current) =>
+      current.status === "ready" && current.security.id === security.id
+        ? { status: "ready", security }
+        : current,
+    );
+  }, []);
 
   function retryList() {
     setList({ status: "loading" });
@@ -145,7 +159,7 @@ export function SecuritiesView() {
             </ul>
           )}
         </section>
-  
+
         <section aria-labelledby="detail-heading" aria-live="polite">
           <h2 id="detail-heading">Details</h2>
           {detail.status === "idle" && <p className="muted">Kies een aandeel.</p>}
@@ -161,24 +175,12 @@ export function SecuritiesView() {
             </div>
           )}
           {detail.status === "ready" && (
-            <article>
-              <h3>
-                {detail.security.name}
-                {detail.security.is_fictitious && <FictitiousLabel />}
-              </h3>
-              <dl>
-                <dt>Symbool</dt>
-                <dd>{detail.security.symbol}</dd>
-                <dt>Beurs</dt>
-                <dd>{detail.security.exchange}</dd>
-                <dt>Valuta</dt>
-                <dd>{detail.security.currency}</dd>
-                <dt>ID</dt>
-                <dd>
-                  <code>{detail.security.id}</code>
-                </dd>
-              </dl>
-            </article>
+            <SecurityDetail
+              key={detail.security.id}
+              security={detail.security}
+              onSaved={saved}
+              onLocked={showLocked}
+            />
           )}
         </section>
       </div>
