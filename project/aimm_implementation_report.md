@@ -694,3 +694,29 @@ bewezen credentialdiefstal.
 Documentcontrole: 58 lokale links/ankers gecontroleerd, PASS; `git diff --check`
 exit 0; `git diff --exit-code -- . ':!project/aimm_implementation_report.md'
 ':!project/aimm_todo.md'` exit 0 (`artifacts/herreview-documentcheck.log`).
+
+### Herstel N1, N2 en N3 (Claude, 31 oktober)
+
+**Uitvoerder:** Claude (Opus 5.5), op `b716855` plus de werkkopie die als `74d7799` is
+gecommit. Alle drie bevindingen eerst zelf gereproduceerd (400, 404/405, 500), plus een
+variant die de herbeoordeling niet noemt: `{"name": "\ud800"}` met geldige Bearer gaf ook 500.
+
+| Punt | Oorzaak | Herstel |
+|---|---|---|
+| N1, N2 | De toegang zat in route-dependencies; FastAPI parseert de body (400/422) en kiest de route (404/405) daarvoor | Middleware `_add_access_check` vóór routing en bodyparsing: alles onder `/api/v1` vereist toegang, unlock eerst Origin en mediatype. Zij ligt binnen de request-contextmiddleware, dus ook een weigering krijgt `no-store` en een request-ID. De dependencies blijven voor OpenAPI. De toegangscontrole in de validatiehandler (`7a76f62`) is daarmee overbodig en vervallen |
+| N3 en variant | `str.encode()` faalt op een losse surrogaat, in `key_matches` en bij het UTF-8-serialiseren van de standaard-422 | `key_matches` codeert met `surrogatepass` (niet-match, 401); 422-antwoorden worden ASCII-JSON (surrogaat als escape). De vorm van de 422 blijft gelijk |
+
+**Controles**
+
+| Commando | Exit | Resultaat en log onder `artifacts/` |
+|---|---|---|
+| `uv run --locked pytest -q tests/test_http.py -k "precede or unicode"` op `http.py`/`auth.py` van `b716855` | 1 (verwacht) | `2 failed` (o.a. `assert 500 == 401`); daarna hersteld, `git diff --exit-code` 0, `8 passed`. `tegenproef-n1-n3-20261031T202002Z.log` |
+| `sh scripts/check.sh` | 0 | 11 unit-tests, OpenAPI-typen ongewijzigd. `laag1-20261031T201516Z.log` |
+| `cd backend && uv run --locked python -I ../artifacts/herreview-http.py` | 0 | 47 proeven: zonder toegang overal 401 (ook `\xff`, surrogaat, onbekend pad, DELETE); geen sleutelreflectie; overal `no-store` |
+| `sh scripts/verify-1b.sh --cached` | 0 | `ALLE CONTROLES GESLAAGD`, smoketest `1 passed`. `verify-1b-20261031T201610Z.log` |
+| `docker compose exec -T api python - < artifacts/herreview-network.py` | 0 | Via `api` en via `web`: `{` en `\xff` zonder toegang 401. `herstel-n1-network-20261031T201940Z.log` |
+
+**Beperkingen:** met geldige toegang geeft ongeldige UTF-8 nog 400 (FastAPI), wat binnen het
+contract valt. Een unlock met een andere methode dan POST geeft zonder juiste Origin 403 in
+plaats van 405. Geen schone installatie herhaald (eerder liep de Engine vol; deze wijziging
+raakt geen build of dependencies). Herbeoordeling staat open.
