@@ -789,3 +789,99 @@ Documentcontrole: 61 lokale links/ankers PASS; `git diff --check` exit 0 en
 `git diff --exit-code -- . ':!project/aimm_implementation_report.md'
 ':!project/aimm_todo.md'` exit 0. Bewijs: `review-74d7799-documentcheck.log`.
 Alleen verslag en todo worden gestaged, gecommit en naar `main` gepusht.
+
+## Auditherstel M2, M3, M5 en L6 (Claude, 31 oktober)
+
+Branch `fix/audit-1`. Uitvoerder: Claude (Opus 5.5) in de PromptManager-runner, laag 2
+via de agent-Engine. Alle logs staan onder `artifacts/`.
+
+### M2: pre-commit-hook
+
+`.githooks/pre-commit` weigert een commit op `main` zodra de index iets buiten `*.md`
+bevat (ook verwijderingen en beide kanten van een hernoeming); het afronden van een
+merge (`MERGE_HEAD`) en commits op andere branches of een losse HEAD blijven
+toegestaan. Activering en regel staan in [AGENTS.md](../AGENTS.md#uitvoeren);
+`git config core.hooksPath .githooks` is in deze clone gezet.
+
+Proef in een wegwerprepository (`sh $HOME/hooktest/run.sh`, Git 2.50.1): tien gevallen,
+alle tien zoals verwacht. Toegestaan: alleen `.md` op main (top en submap), `.py` op
+een branch, een conflicterende merge afronden, losse HEAD. Geweigerd op main: `.py`,
+`.md` met `.py`, verwijderde niet-`.md`, `notes.txt` → `notes.md`, nieuw bestand met
+spatie, `.py` gestaged naast ongestagede `.md`. Log `hook-pre-commit-20261031T222835Z.log`.
+
+Grenzen: de hook is lokaal. Een clone zonder `core.hooksPath`, `--no-verify` of een push
+vanaf een andere machine omzeilt hem; een fast-forward-merge draait geen hook (dat is
+de bedoelde merge na review). Een serverzijdige branchbeveiliging is niet ingericht.
+
+### M3: zelfstandigheid (F1.1)
+
+| Stap | Resultaat | Log |
+|---|---|---|
+| `git clone --branch main git@github.com:efhsg/aimm.git /projects/aim/aimm-f11` | exit 0; `a093993` = `origin/main`; geen `core.hooksPath`, geen `.env` | `f11-setup-20261031T223045Z.log` |
+| `sh docker/setup-env.sh` in de clone | exit 1, geen `.env`: een losse clone telt als main (`aimm-dev`, 8504) en 8504 was bezet door de main-stack | idem |
+| Eigen `.env` (`COMPOSE_PROJECT_NAME=aimm-f11`, poort 8505 via probecontainer), daarna `sh docker/setup-env.sh` | exit 0; alleen de drie geheimen toegevoegd; `.env` 600 | idem |
+| `sh scripts/verify-1b.sh`, eerste poging | exit 1 in stap 8: `no space left on device` op de Engine (20 GB, 693 MB vrij) | `f11-verify-1b-20261031T223102Z-ruimte.log` |
+| `docker builder prune --force` | exit 0; 5,953 GB ongebruikte buildcache weg; 6,0 GB vrij; main-stack bleef healthy | `f11-cache-cleanup-20261031T223045Z.log` |
+| `sh scripts/verify-1b.sh` (bouwmodus clean, zonder buildcache), 22:32:42–22:38:50 UTC | exit 0, `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed` | `f11-verify-1b-20261031T223242Z.log` (+ screenshots), `f11-verify-console-20261031T223045Z.log` |
+| `docker inspect` van `api`, `db`, `web`; `docker compose --profile tools config` | Zie hieronder | `f11-inspect-20261031T223045Z.log` |
+| Opruimen: `docker compose --profile tools down --volumes --remove-orphans`, `docker rmi` van de vier `aimm-f11-*`-images, `rm -rf /projects/aim/aimm-f11` | Alle exit 0; geen containers, volumes, netwerken of images met project `aimm-f11` meer; main-stack healthy | `f11-cleanup-20261031T223045Z.log` |
+
+`docker inspect` van de draaiende stack: elke container zit alleen op `aimm-f11_default`
+(bridge, niet extern); `api` en `web` hebben geen mounts; `db` alleen het eigen volume
+`aimm-f11_db-data` en `docker/db-init.sh` van de clone, alleen-lezen. Omgevingsvariabelen
+(alleen namen gelogd) zijn de AIMM-variabelen plus image-standaarden; geen
+PromptManager-credential. Alle containers `cap_drop: ALL`, niet privileged, alleen `web`
+op `127.0.0.1:8505`. De Compose-configuratie met profiel `tools` toont hetzelfde voor
+`migrate`, `test` en `e2e`: geen volumes, alleen het eigen netwerk, geen externe netwerken,
+volumes, secrets of configs.
+
+Een patroonzoektocht (`promptmanager`, `pma`, `/var/www`, `docker.sock`, `.ssh`, `.claude`,
+`.codex`, …) over de volledige inspect-JSON gaf tien treffers. Dat zijn allemaal paden onder
+de `DockerRootDir` van de rootless Engine (`/home/pma-docker/.local/share/docker`):
+`resolv.conf`, `hostname` en `hosts` per container en de data van het benoemde volume.
+Die beheert de Engine zelf; het is geen mount uit PromptManager. De waarden staan in het log.
+
+Grenzen: build en start liepen op de agent-Engine van PromptManager, niet op een host
+zonder PromptManager. Bewezen is dat de AIMM-containers geen PromptManager-mount,
+-netwerk of -credential hebben; uitvoering op een andere Docker-host is niet getoetst.
+
+**Bevinding (open):** `setup-env.sh` kiest in elke losse clone `aimm-dev` en poort 8504.
+Op dezelfde Engine faalt dat veilig zolang de main-stack draait (poort bezet). Staat
+die stack stil, dan krijgt de clone dezelfde projectnaam en begint `verify-1b.sh` met
+`docker compose down --volumes` op het volume van main. In fase 1 is dat fictieve data;
+vóór echte data in fase 2 verdient dit een oplossing. Niet in deze opdracht aangepast.
+
+### M5: dependencywijzigingen via de runner
+
+Schrijfproef: beide tooling-images (`id`: UID 1000) zien een gemounte worktree-map als
+UID 65534; `touch` geeft `Permission denied`, exit 1 (`m5-schrijfproef-20261031T222852Z.log`).
+De README zet `uv add` en `pnpm add` daarom in de runner en houdt de tooling-images
+alleen voor de alleen-lezende lockfilecontrole. Die commando's, letterlijk uit de README:
+`uv lock --check` exit 0 (`Resolved 43 packages`) en
+`pnpm install --lockfile-only --frozen-lockfile` exit 0 (`m5-lockcheck-20261031T222912Z.log`).
+Implementatieplan hoofdstuk 5 en de techstack zeggen nu hetzelfde.
+`uv add`/`pnpm add` zelf zijn niet uitgevoerd: er was geen dependencywijziging nodig.
+
+### L6: documenten
+
+- Techstack regel 109 en implementatieplan hoofdstuk 2: CI draait `sh scripts/check.sh`.
+  Ook hoofdstuk 3 en het kopje in hoofdstuk 8 noemden CI nog bij laag 2; dat is geschrapt.
+- Implementatieplan hoofdstuk 7: de veld- en routetabellen vervangen door een verwijzing
+  naar OpenAPI (`frontend/src/generated/openapi.json`, driftcontrole). Alleen gedrag dat
+  OpenAPI niet vastlegt staat er nog (seedwaarden, trimmen, sortering, last-commit-wins).
+  De ontwikkelstandaard verwijst daarnaar.
+- Herhaalde modulegrenzen geschrapt in `ARCHITECTURE.md` (Application en Securities) en
+  in techstack hoofdstuk 5; die verwijzen nu naar de ontwikkelstandaard.
+
+Documentcontrole: lokale links en ankers in de 15 Markdown-bestanden van root en
+`project/`: 0 gebroken (`python3 -I $HOME/linkcheck/check.py …`).
+
+### Controles op de branch
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `sh scripts/check.sh` op `098e575` | exit 0, `LAAG 1 GESLAAGD`; 11 unit-tests, 6 importcontracten KEPT, API-typen actueel | `laag1-audit1-20261031T223106Z.log` |
+| `docker builder prune --force` vóór de branchrun | exit 0; 2,78 GB; 6,1 GB vrij | `audit1-cache-cleanup-20261031T223950Z.log` |
+| `sh scripts/verify-1b.sh` op `098e575` | Bouwmodus clean (zonder buildcache), 22:39:56–22:45:23 UTC: exit 0, `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed` | `verify-1b-20261031T223956Z.log` (+ screenshots), `audit1-verify-console-20261031T223956Z.log` |
+
+CI op de branch wordt na de push gecontroleerd.

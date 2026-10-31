@@ -1,7 +1,7 @@
 # AIMM — Todo
 
 **Datum:** 31 oktober 2026  
-**Status:** Stap 1a en 1b gebouwd; laag 1 en verificatie door beide agents uitgevoerd. Herbeoordeling `74d7799` (Codex, 31 okt): N1, N2 en N3 PASS binnen de vastgelegde scope; eindoordeel stap 1b PASS. Laag 1 en `verify-1b.sh` zonder buildcache groen; webnormalisatie met afsluitende slash als grens vastgelegd. CI op GitHub eerder geslaagd (Erwin), in deze review niet opnieuw geverifieerd. Verder open: Next.js actueel vóór fase 2.
+**Status:** Stap 1a en 1b gebouwd; laag 1 en verificatie door beide agents uitgevoerd. Herbeoordeling `74d7799` (Codex, 31 okt): N1, N2 en N3 PASS binnen de vastgelegde scope; eindoordeel stap 1b PASS. Laag 1 en `verify-1b.sh` zonder buildcache groen; webnormalisatie met afsluitende slash als grens vastgelegd. CI op GitHub eerder geslaagd (Erwin), in deze review niet opnieuw geverifieerd. Auditherstel M2, M3 (F1.1), M5 en L6 op `fix/audit-1` uitgevoerd; CI op de branch en Codex-review open. Verder open: Next.js actueel vóór fase 2.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -68,11 +68,12 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 
 ### Auditherstel (branch `fix/audit-1`)
 
-- [ ] M2: `.githooks/pre-commit` weigert commits op `main` met wijzigingen buiten `*.md`; activering en regel in [AGENTS.md](../AGENTS.md).
-- [ ] M3 / F1.1: zelfstandigheid aantonen. Verse clone van `origin/main` naar `/projects/aim/aimm-f11`, `sh scripts/verify-1b.sh` met een eigen Compose-project, `docker inspect` zonder PromptManager-mount, -netwerk of -credential; daarna clone en stack opruimen.
-- [ ] M5: README: dependencywijzigingen via de runner; tooling-images alleen voor de alleen-lezende lockfilecontrole.
-- [ ] L6: techstack en implementatieplan: CI draait `sh scripts/check.sh`; hoofdstuk 7 verwijst naar OpenAPI; herhaalde modulegrenzen geschrapt.
-- [ ] `sh scripts/check.sh` en `sh scripts/verify-1b.sh` op de branch; review door Codex met PASS vóór de merge.
+- [x] M2: `.githooks/pre-commit` weigert commits op `main` met wijzigingen buiten `*.md`; activering en regel in [AGENTS.md](../AGENTS.md). Tien gevallen in een wegwerprepository zoals verwacht (Claude, 31 okt; log `artifacts/hook-pre-commit-20261031T222835Z.log`; [verslag](aimm_implementation_report.md#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)).
+- [x] M3 / F1.1: zelfstandigheid aantonen. Verse clone van `origin/main` (`a093993`) naar `/projects/aim/aimm-f11`; `sh scripts/verify-1b.sh` zonder buildcache met Compose-project `aimm-f11` exit 0; `docker inspect`: alleen eigen netwerk, volume en `db-init.sh` (ro), geen PromptManager-mount, -netwerk of -credential; clone, stack, volume en images opgeruimd (Claude, 31 okt; logs `artifacts/f11-*`, `artifacts/f11-verify-1b-20261031T223242Z.log`; [verslag](aimm_implementation_report.md#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)). Grens: uitgevoerd op de agent-Engine, niet op een host zonder PromptManager. Open bevinding over `setup-env.sh` in een losse clone staat in het verslag.
+- [x] M5: README: dependencywijzigingen via de runner; tooling-images alleen voor de alleen-lezende lockfilecontrole. Schrijven vanuit de tooling-images faalt op de agent-Engine; de README-lockfilecontroles exit 0 (Claude, 31 okt; logs `artifacts/m5-*`; [verslag](aimm_implementation_report.md#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)).
+- [x] L6: techstack en implementatieplan: CI draait `sh scripts/check.sh`; hoofdstuk 7 verwijst naar OpenAPI; herhaalde modulegrenzen geschrapt (Claude, 31 okt; links gecontroleerd; [verslag](aimm_implementation_report.md#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)).
+- [x] `sh scripts/check.sh` en `sh scripts/verify-1b.sh` (zonder buildcache) op de branch: beide exit 0 (Claude, 31 okt; logs `artifacts/laag1-audit1-20261031T223106Z.log`, `artifacts/verify-1b-20261031T223956Z.log`; [verslag](aimm_implementation_report.md#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)).
+- [ ] CI op de branch geslaagd; review door Codex met PASS; daarna merge naar `main`.
 
 **Acceptatie fase 1:** de fictieve aandelenpagina werkt via de beveiligde API en
 database; de agents controleren hun eigen code; installatie en gegevensbehoud
