@@ -16,6 +16,8 @@ export function FictitiousLabel() {
 
 // Detail met naamveld. Succes verschijnt pas na bevestiging door de API; bij een fout
 // blijft de invoer staan. Het teruggegeven object gaat naar de ouder (onSaved).
+// Tijdens het opslaan is het veld alleen-lezen: het antwoord vervangt de invoer, dus
+// tussentijds getypte tekst zou anders stil verdwijnen.
 export function SecurityDetail({
   security,
   onSaved,
@@ -27,12 +29,14 @@ export function SecurityDetail({
 }) {
   const [draft, setDraft] = useState(security.name);
   const [save, setSave] = useState<SaveState>({ status: "idle" });
+  const saving = save.status === "saving";
   const pending = useRef<AbortController | null>(null);
 
   useEffect(() => () => pending.current?.abort(), []);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
     const controller = new AbortController();
     pending.current = controller;
     setSave({ status: "saving" });
@@ -63,16 +67,17 @@ export function SecurityDetail({
           id="security-name"
           name="name"
           value={draft}
+          readOnly={saving}
           onChange={(event) => {
             setDraft(event.target.value);
             if (save.status === "saved") setSave({ status: "idle" });
           }}
         />
-        <button type="submit" disabled={save.status === "saving"}>
+        <button type="submit" disabled={saving}>
           Opslaan
         </button>
       </form>
-      {save.status === "saving" && <p role="status">Opslaan…</p>}
+      {saving && <p role="status">Opslaan…</p>}
       {save.status === "saved" && <p role="status">Opgeslagen.</p>}
       {save.status === "error" && <p role="alert">Opslaan mislukt: {save.message}</p>}
       <dl>

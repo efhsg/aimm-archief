@@ -34,13 +34,29 @@ test("ontgrendelen, hernoemen en opnieuw lezen", async ({ page }) => {
   await expect(main.getByText("Opgeslagen.")).toHaveCount(0);
 
   // Herstel: geldige naam. De UI gebruikt het antwoord van de PATCH, zonder extra GET.
+  // De PATCH wordt vastgehouden (in de browser, die web via host-resolver-rules bereikt):
+  // tijdens het opslaan kan geen invoer verloren gaan.
   const reads: string[] = [];
   page.on("request", (request) => {
     if (request.method() === "GET" && request.url().includes("/api/v1/")) reads.push(request.url());
   });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/v1/securities/*", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    await held;
+    await route.continue();
+  });
   await nameField.fill(`  ${newName}  `);
   await main.getByRole("button", { name: "Opslaan" }).click();
+  await expect(main.getByText("Opslaan…")).toBeVisible();
+  await expect(nameField).not.toBeEditable();
+  await nameField.focus();
+  await page.keyboard.type(" nieuwe invoer tijdens opslaan");
+  await expect(nameField).toHaveValue(`  ${newName}  `);
+  release();
   await expect(main.getByText("Opgeslagen.")).toBeVisible();
+  await page.unroute("**/api/v1/securities/*");
   await expect(nameField).toHaveValue(newName);
   await expect(main.getByRole("heading", { level: 3 })).toHaveText(`${newName}Fictief`);
   await expect(main.getByRole("button", { name: newName })).toBeVisible();
