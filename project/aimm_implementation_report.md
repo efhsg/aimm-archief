@@ -192,7 +192,7 @@ Tot 31 oktober was dat `scripts/verify-1a.sh`; de logs van 1a hierboven horen da
 | Dependencies: gewijzigde dependency actief na herbouw, seedrecord behouden | Uitgevoerd door een andere Claude-run ([Dependencyonderhoud](#dependencyonderhoud-31-oktober)) |
 | Testdatabase apart | Geslaagd (31 okt): `aimm_test` met eigen gebruiker, alleen daar wissen de tests |
 | Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Gedeeltelijk: alle processen in containers op een eigen Compose-project; start zonder PromptManager op de host niet getoetst |
-| CI: een geslaagde run op GitHub | Open: workflow staat op `main`; `gh` in de runner heeft een ongeldig token |
+| CI: een geslaagde run op GitHub | Geslaagd (31 okt, Erwin; [CI-run op GitHub](#ci-run-op-github-31-oktober)) |
 | Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Geslaagd (31 okt), inclusief falende controles en volledig herstel; zie [Review 1b (Codex)](#review-1b-codex) |
 | Next.js actueel vóór fase 2, via het gewone dependencyonderhoud | Open; op 31 okt is 16.4.3 de `latest` op npm |
 
@@ -334,7 +334,7 @@ Bouwmodus `clean`: `docker build --no-cache` voor beide tooling-images en
 | Schone installatie | 1–11 | `down --volumes`, alle images zonder cache, migratie `-> 0001` en `0001 -> 0002` op het nieuwe volume, tweede run zonder upgrade |
 | Migraties, persistentie, gereedheid (1a) | 10, 11, 26–29 | `0002 (head)`; één effect na `down`/`up`; readiness zonder `db` binnen 1 s 503, daarna 200 |
 | Geen geheimen in logs | 30 | Sleutel, rotatiesleutel, wachtwoorden en cookie niet in containerlogs of in het log |
-| CI | — | Workflow gepusht; geslaagde run niet aangetoond (`gh`-token ongeldig) |
+| CI | — | Workflow gepusht; geslaagde run later door Erwin aangetoond, zie [CI-run op GitHub](#ci-run-op-github-31-oktober) |
 
 **Tegenproef atomiciteit** (log `artifacts/tegenproef-seed-20261031T170629Z.log`): met een
 tijdelijke verborgen `commit()` in `add_company` (en een sessie zonder `begin()`-bewaking,
@@ -345,9 +345,10 @@ anders weigert SQLAlchemy die commit) faalt de integratietest met
 #### Waarnemingen en beperkingen
 
 - **CI:** `.github/workflows/check.yml` draait `sh scripts/check.sh` bij elke push
-  (uv 0.13.6, Node 26.13.0, pnpm 12.16.1). Een geslaagde run is niet aangetoond: `gh` in
-  de runner heeft een ongeldig token (`gh auth status`: "The token in default is
-  invalid") en krijgt op de private repository HTTP 404.
+  (uv 0.13.6, Node 26.13.0, pnpm 12.16.1). `gh` in de runner heeft een ongeldig token
+  (`gh auth status`: "The token in default is invalid") en krijgt op de private
+  repository HTTP 404; de geslaagde runs heeft Erwin daarom vastgesteld, zie
+  [CI-run op GitHub](#ci-run-op-github-31-oktober).
 - **Vergrendelen** wist de cookie in de browser. Een eerder gekopieerde cookie blijft
   geldig tot het verloop (standaard 30 dagen) of tot rotatie van de sleutel.
 - **`Secure`** is niet getoetst: fase 1 heeft geen HTTPS. De code zet het zodra de
@@ -366,6 +367,22 @@ anders weigert SQLAlchemy die commit) faalt de integratietest met
   het dependencyonderhoud uit (commit `906ab18`, zie hierboven). Mijn eerste lockfilediff
   bevatte daardoor ook diens `electron-to-chromium`-update; gecommit is alleen de eigen
   wijziging (openapi-typescript), op `906ab18`.
+
+### CI-run op GitHub (31 oktober)
+
+**Uitvoerder:** Erwin, `gh run list -R efhsg/aimm -L 3` (buiten de runner; daar geeft
+`gh run view` nog HTTP 404). Workflow "Controle" (`.github/workflows/check.yml`, laag 1
+via `sh scripts/check.sh`), branch `main`, event `push`:
+
+| Run | Commit | Status | Duur |
+|---|---|---|---|
+| 41224946674 | `145e972` DOC: stap 1b in README, AGENTS, architectuur, todo en verslag | ✓ | 41 s |
+| 41227866742 | `974a00b` DOC: AGENTS.md werkwijze en check.sh als enige bron | ✓ | 47 s |
+| 41228311702 | `82acc87` DOC: ontwikkelstandaard 1.14 ingekort; latere-faseregels naar eigenaars | ✓ | 51 s |
+
+De commit staat niet in de uitvoer; de koppeling volgt uit de titel, die in `git log`
+uniek is. De opmerking over CI in [Review 1b (Codex)](#review-1b-codex) beschrijft de
+stand vóór deze vaststelling.
 
 ## Review 1b (Codex)
 
