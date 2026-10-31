@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { errorMessage, getSecurity, listSecurities, type Security } from "@/lib/api-client";
+import { UnlockForm } from "@/components/unlock-form";
+import {
+  errorMessage,
+  getSecurity,
+  isUnauthorized,
+  listSecurities,
+  lock,
+  type Security,
+} from "@/lib/api-client";
 
 type ListState =
   | { status: "loading" }
@@ -24,7 +32,17 @@ export function SecuritiesView() {
   const [listAttempt, setListAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
+  const [locked, setLocked] = useState(false);
+  const [lockError, setLockError] = useState<string | null>(null);
   const detailRequest = useRef<AbortController | null>(null);
+
+  // Een 401 op welk verzoek ook toont het ontgrendelscherm.
+  const showLocked = useCallback(() => {
+    detailRequest.current?.abort();
+    setLocked(true);
+    setSelectedId(null);
+    setDetail({ status: "idle" });
+  }, []);
 
   // Een nieuwe selectie annuleert het vorige verzoek, zodat een ouder antwoord
   // nooit een nieuwere selectie overschrijft.
@@ -39,10 +57,12 @@ export function SecuritiesView() {
         if (!controller.signal.aborted) setDetail({ status: "ready", security });
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setDetail({ status: "error", message: errorMessage(error) });
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) showLocked();
+        else setDetail({ status: "error", message: errorMessage(error) });
       },
     );
-  }, []);
+  }, [showLocked]);
 
   useEffect(() => () => detailRequest.current?.abort(), []);
 
@@ -56,86 +76,112 @@ export function SecuritiesView() {
         if (first) openSecurity(first.id);
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setList({ status: "error", message: errorMessage(error) });
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) showLocked();
+        else setList({ status: "error", message: errorMessage(error) });
       },
     );
     return () => controller.abort();
-  }, [listAttempt, openSecurity]);
+  }, [listAttempt, openSecurity, showLocked]);
 
   function retryList() {
     setList({ status: "loading" });
     setListAttempt((attempt) => attempt + 1);
   }
 
-  return (
-    <div className="columns">
-      <section aria-labelledby="securities-heading">
-        <h2 id="securities-heading">Aandelen</h2>
-        {list.status === "loading" && <p role="status">Aandelen laden…</p>}
-        {list.status === "error" && (
-          <div role="alert">
-            <p>Aandelen laden mislukt: {list.message}</p>
-            <button type="button" onClick={retryList}>
-              Opnieuw proberen
-            </button>
-          </div>
-        )}
-        {list.status === "ready" && list.securities.length === 0 && (
-          <p>Er zijn nog geen aandelen. Voer de seed uit (zie README).</p>
-        )}
-        {list.status === "ready" && list.securities.length > 0 && (
-          <ul className="securities">
-            {list.securities.map((security) => (
-              <li key={security.id}>
-                <button
-                  type="button"
-                  aria-pressed={security.id === selectedId}
-                  onClick={() => openSecurity(security.id)}
-                >
-                  {security.name} <span className="muted">{security.symbol}</span>
-                  {security.is_fictitious && <FictitiousLabel />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+  function unlocked() {
+    setLocked(false);
+    setLockError(null);
+    retryList();
+  }
 
-      <section aria-labelledby="detail-heading" aria-live="polite">
-        <h2 id="detail-heading">Details</h2>
-        {detail.status === "idle" && <p className="muted">Kies een aandeel.</p>}
-        {detail.status === "loading" && <p role="status">Details laden…</p>}
-        {detail.status === "error" && (
-          <div role="alert">
-            <p>Details laden mislukt: {detail.message}</p>
-            {selectedId && (
-              <button type="button" onClick={() => openSecurity(selectedId)}>
+  function lockNow() {
+    setLockError(null);
+    lock(new AbortController().signal).then(showLocked, (error: unknown) => {
+      if (isUnauthorized(error)) showLocked();
+      else setLockError(errorMessage(error));
+    });
+  }
+
+  if (locked) return <UnlockForm onUnlocked={unlocked} />;
+
+  return (
+    <>
+      <div className="toolbar">
+        <button type="button" onClick={lockNow}>
+          Vergrendelen
+        </button>
+        {lockError && <p role="alert">Vergrendelen mislukt: {lockError}</p>}
+      </div>
+      <div className="columns">
+        <section aria-labelledby="securities-heading">
+          <h2 id="securities-heading">Aandelen</h2>
+          {list.status === "loading" && <p role="status">Aandelen laden…</p>}
+          {list.status === "error" && (
+            <div role="alert">
+              <p>Aandelen laden mislukt: {list.message}</p>
+              <button type="button" onClick={retryList}>
                 Opnieuw proberen
               </button>
-            )}
-          </div>
-        )}
-        {detail.status === "ready" && (
-          <article>
-            <h3>
-              {detail.security.name}
-              {detail.security.is_fictitious && <FictitiousLabel />}
-            </h3>
-            <dl>
-              <dt>Symbool</dt>
-              <dd>{detail.security.symbol}</dd>
-              <dt>Beurs</dt>
-              <dd>{detail.security.exchange}</dd>
-              <dt>Valuta</dt>
-              <dd>{detail.security.currency}</dd>
-              <dt>ID</dt>
-              <dd>
-                <code>{detail.security.id}</code>
-              </dd>
-            </dl>
-          </article>
-        )}
-      </section>
-    </div>
+            </div>
+          )}
+          {list.status === "ready" && list.securities.length === 0 && (
+            <p>Er zijn nog geen aandelen. Voer de seed uit (zie README).</p>
+          )}
+          {list.status === "ready" && list.securities.length > 0 && (
+            <ul className="securities">
+              {list.securities.map((security) => (
+                <li key={security.id}>
+                  <button
+                    type="button"
+                    aria-pressed={security.id === selectedId}
+                    onClick={() => openSecurity(security.id)}
+                  >
+                    {security.name} <span className="muted">{security.symbol}</span>
+                    {security.is_fictitious && <FictitiousLabel />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+  
+        <section aria-labelledby="detail-heading" aria-live="polite">
+          <h2 id="detail-heading">Details</h2>
+          {detail.status === "idle" && <p className="muted">Kies een aandeel.</p>}
+          {detail.status === "loading" && <p role="status">Details laden…</p>}
+          {detail.status === "error" && (
+            <div role="alert">
+              <p>Details laden mislukt: {detail.message}</p>
+              {selectedId && (
+                <button type="button" onClick={() => openSecurity(selectedId)}>
+                  Opnieuw proberen
+                </button>
+              )}
+            </div>
+          )}
+          {detail.status === "ready" && (
+            <article>
+              <h3>
+                {detail.security.name}
+                {detail.security.is_fictitious && <FictitiousLabel />}
+              </h3>
+              <dl>
+                <dt>Symbool</dt>
+                <dd>{detail.security.symbol}</dd>
+                <dt>Beurs</dt>
+                <dd>{detail.security.exchange}</dd>
+                <dt>Valuta</dt>
+                <dd>{detail.security.currency}</dd>
+                <dt>ID</dt>
+                <dd>
+                  <code>{detail.security.id}</code>
+                </dd>
+              </dl>
+            </article>
+          )}
+        </section>
+      </div>
+    </>
   );
 }

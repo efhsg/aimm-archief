@@ -1,19 +1,38 @@
-"""Fouten aan de HTTP-grens wanneer de database onbereikbaar is; geen PostgreSQL nodig."""
+"""De HTTP-grens zonder PostgreSQL: toegang, en fouten bij een onbereikbare database.
+
+Een request dat de toegangscontrole passeert, eindigt hier in 503: de database is
+onbereikbaar. Zo blijkt dat de controle vóór de use-case zit.
+"""
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from aimm.application.bootstrap import Runtime
-from aimm.application.config import Settings
-from aimm.application.http import build_app
+from aimm.application.config import AuthSettings, Settings
+from aimm.application.http import SESSION_COOKIE, build_app
 
 # Poort 1 op localhost weigert direct: een onbereikbare database zonder wachttijd.
 _UNREACHABLE = Settings(database_url="postgresql+psycopg://aimm:geheim-wachtwoord@127.0.0.1:1/aimm")
+_KEY = "a" * 64
+_ORIGIN = "http://aimm-dev.localhost:8504"
+_SECURITIES = "/api/v1/securities"
+
+
+def _client(key: str = _KEY) -> TestClient:
+    auth = AuthSettings(api_key=SecretStr(key), web_origin=_ORIGIN)
+    return TestClient(build_app(Runtime(_UNREACHABLE), auth))
+
+
+def _unlock(client: TestClient, key: str = _KEY, origin: str = _ORIGIN) -> int:
+    return client.post(
+        "/api/v1/auth/unlock", json={"key": key}, headers={"Origin": origin}
+    ).status_code
 
 
 def test_unavailable_database_gives_503_without_internal_details() -> None:
-    client = TestClient(build_app(Runtime(_UNREACHABLE)))
+    client = _client()
 
-    response = client.get("/api/v1/securities")
+    response = client.get(_SECURITIES, headers={"Authorization": f"Bearer {_KEY}"})
 
     assert response.status_code == 503
     assert response.json()["request_id"] == response.headers["X-Request-ID"]
@@ -21,3 +40,57 @@ def test_unavailable_database_gives_503_without_internal_details() -> None:
     assert "SELECT" not in response.text
     assert client.get("/health/ready").status_code == 503
     assert client.get("/health/live").status_code == 200
+
+
+def test_without_valid_key_or_cookie_every_route_gives_401() -> None:
+    client = _client()
+
+    assert client.get(_SECURITIES).status_code == 401
+    assert client.get(_SECURITIES, headers={"Authorization": "Bearer fout"}).status_code == 401
+    client.cookies.set(SESSION_COOKIE, "9999999999.vervalst")
+    assert client.get(_SECURITIES).status_code == 401
+    assert client.post("/api/v1/auth/lock", headers={"Origin": _ORIGIN}).status_code == 401
+    assert _unlock(client, key="b" * 64) == 401
+    assert "set-cookie" not in client.post("/api/v1/auth/unlock", json={"key": "x"}).headers
+
+
+def test_unlock_sets_strict_httponly_cookie_that_grants_access() -> None:
+    client = _client()
+
+    response = client.post("/api/v1/auth/unlock", json={"key": _KEY}, headers={"Origin": _ORIGIN})
+
+    assert response.status_code == 204
+    assert response.headers["Cache-Control"] == "no-store"
+    cookie = response.headers["set-cookie"].lower()
+    for attribute in ("httponly", "samesite=strict", "path=/api/v1", "max-age=2592000"):
+        assert attribute in cookie
+    assert "secure" not in cookie  # http-origin; Secure volgt bij HTTPS
+    assert _KEY not in response.headers["set-cookie"]
+    assert client.get(_SECURITIES).status_code == 503
+
+
+def test_cookie_requests_from_a_foreign_origin_or_without_json_cannot_mutate() -> None:
+    client = _client()
+    assert _unlock(client) == 204
+
+    assert _unlock(client, origin="http://evil.localhost:8504") == 403
+    foreign = client.post("/api/v1/auth/lock", headers={"Origin": "http://evil.localhost:8504"})
+    assert foreign.status_code == 403
+    assert client.post("/api/v1/auth/lock").status_code == 403  # zonder Origin
+    form = client.post(
+        "/api/v1/auth/unlock",
+        content=f"key={_KEY}",
+        headers={"Origin": _ORIGIN, "Content-Type": "application/x-www-form-urlencoded"},
+    )
+    assert form.status_code == 415
+    assert client.get(_SECURITIES).status_code == 503  # cookie nog geldig
+
+
+def test_rotated_key_revokes_old_cookie_and_bearer() -> None:
+    old = _client()
+    assert _unlock(old) == 204
+    rotated = _client(key="c" * 64)
+    rotated.cookies = old.cookies
+
+    assert rotated.get(_SECURITIES).status_code == 401
+    assert rotated.get(_SECURITIES, headers={"Authorization": f"Bearer {_KEY}"}).status_code == 401

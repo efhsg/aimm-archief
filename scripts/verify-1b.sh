@@ -108,7 +108,8 @@ port_bindings() {
     docker inspect -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostIp}}:{{.HostPort}}->{{$p}} {{end}}{{end}}' "$(container "$1")"
 }
 
-# HTTP-verzoek vanuit de web-container, via de servicenaam in het stacknetwerk.
+# HTTP-verzoek vanuit de web-container, via de servicenaam in het stacknetwerk; alleen
+# voor de HTML-schil en de interne health-routes (geen credentials in web).
 # Uitvoer: de body (modus ok/any) en altijd een regel "HTTP <status>".
 # Modus ok faalt bij status >= 400; any en status falen alleen bij geen antwoord.
 fetch_js='const [url, mode] = process.argv.slice(1); fetch(url, { signal: AbortSignal.timeout(20000) }).then(async (r) => { const body = await r.text(); if (mode !== "status") console.log(body); console.log(`HTTP ${r.status}`); if (mode === "ok" && !r.ok) process.exit(1); }, (e) => { console.log(`fout ${e.message}`); process.exit(1); });'
@@ -117,6 +118,37 @@ http_get() { must docker compose exec -T web node -e "$fetch_js" "$1" "${2:-ok}"
 
 ready_probe() {
     http_get http://api:8000/health/ready any
+}
+
+# API-verzoek als client in het stacknetwerk: een wegwerpcontainer met de
+# frontend-tooling-image (Node) en scripts/http-check.mjs via stdin. Sleutel en
+# cookie gaan alleen via de omgeving mee (-e zonder waarde) en komen niet in het log.
+api_call() {
+    say "\$ api $*"
+    { docker run --rm -i --network "${project}_default" --cap-drop ALL \
+        --security-opt no-new-privileges -e AIMM_KEY -e AIMM_COOKIE \
+        "$frontend_tooling" node --input-type=module - "$@" \
+        <"$root/scripts/http-check.mjs" 2>&1; echo $? >"$rc_file"; } | tee "$out" | stamp
+    rc=$(cat "$rc_file")
+    say "  exit $rc"
+    [ "$rc" -eq 0 ] || fail "geen HTTP-antwoord voor: $*"
+}
+
+# Ontgrendelen als de browser (Origin van web) en de sessiecookie bewaren in
+# AIMM_COOKIE; het log toont de cookie-attributen, niet de waarde.
+unlock_session() {
+    say "\$ api $web/api/v1/auth/unlock --method POST --origin $origin --key-body --token-out"
+    docker run --rm -i --network "${project}_default" --cap-drop ALL \
+        --security-opt no-new-privileges -e AIMM_KEY \
+        "$frontend_tooling" node --input-type=module - \
+        "$web/api/v1/auth/unlock" --method POST --origin "$origin" --key-body --token-out \
+        <"$root/scripts/http-check.mjs" >"$out" 2>&1 || fail "geen HTTP-antwoord bij ontgrendelen"
+    AIMM_COOKIE=$(sed -n 's/^TOKEN //p' "$out")
+    export AIMM_COOKIE
+    sed -i '/^TOKEN /d' "$out"
+    stamp <"$out"
+    expect "HTTP 204"
+    [ -n "$AIMM_COOKIE" ] || fail "geen sessiecookie na ontgrendelen"
 }
 
 say "AIMM verificatie fase 1 (1a en 1b), bouwmodus $build_mode; log: $log"
@@ -135,7 +167,14 @@ project=$(env_value COMPOSE_PROJECT_NAME)
 port=$(env_value AIMM_WEB_PORT)
 host=$(env_value AIMM_HOSTNAME)
 [ -n "$project" ] && [ -n "$port" ] || fail ".env mist COMPOSE_PROJECT_NAME of AIMM_WEB_PORT"
-say "Project $project, poort $port, hostnaam $host"
+AIMM_KEY=$(env_value AIMM_API_KEY)
+[ -n "$AIMM_KEY" ] || fail ".env mist AIMM_API_KEY"
+export AIMM_KEY
+AIMM_COOKIE=
+export AIMM_COOKIE
+origin="http://$host:$port"
+web=http://web:3000
+say "Project $project, poort $port, hostnaam $host, web-origin $origin"
 must docker compose down --volumes --remove-orphans
 db_image=$(docker compose config --images db)
 [ -n "$db_image" ] || fail "geen image voor db in compose.yaml"
@@ -213,20 +252,12 @@ run docker compose exec -T db sh -c 'PGPASSWORD="$AIMM_DB_TEST_PASSWORD" psql -h
     fail "aimm_test kan verbinden met de applicatiedatabase"
 expect "permission denied for database"
 
-begin 12 "Seeden, twee keer"
-must docker compose run --rm -T api aimm seed
-security_id=$(sed -n "s/^Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id \([0-9a-f-]*\))\$/\1/p" "$out")
-[ -n "$security_id" ] || fail "geen seedregel met id gevonden"
-must docker compose run --rm -T api aimm seed
-expect "(id $security_id)"
-say "Seed-id $security_id is na herhalen gelijk"
-
-begin 13 "web en api starten"
+begin 12 "web en api starten (lege database)"
 must docker compose up -d --wait --wait-timeout 180 web api
 wait_healthy api 10
 wait_healthy web 10
 
-begin 14 "Status, poorten en gebruikers"
+begin 13 "Status, poorten, gebruikers en gebouwde start zonder bronmounts"
 must docker compose ps
 db_ports=$(port_bindings db)
 api_ports=$(port_bindings api)
@@ -240,44 +271,98 @@ for check in api:1000 web:1000 db:999; do
     must docker compose exec -T "$service" id -u
     [ "$(tr -d '\r\n' <"$out")" = "${check#*:}" ] || fail "$service draait niet als UID ${check#*:}"
 done
+for service in api web; do
+    must docker inspect -f '{{len .Mounts}} mounts: {{range .Mounts}}{{.Type}}:{{.Source}} {{end}}' "$(container "$service")"
+    expect "0 mounts"
+done
+must docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}' "$(container db)"
+say "db: alleen het volume en docker/db-init.sh (alleen-lezen) zijn gemount"
+must docker compose exec -T web sh -c 'env | cut -d= -f1 | sort'
+expect_not "AIMM_API_KEY"
+expect_not "DATABASE_URL"
 
-begin 15 "Logs na de start"
+begin 14 "Logs na de start"
 must docker compose logs --no-color api web
 expect "Application startup complete"
 expect_not "Traceback"
 
-begin 16 "Pagina en API via web (vanuit het stacknetwerk, in plaats van browser)"
-http_get http://web:3000/
+begin 15 "Toegang: zonder of met foute sleutel 401, vreemde origin muteert niet"
+api_call "$web/api/v1/securities"
+expect "HTTP 401"
+expect "cache-control: no-store"
+api_call "$web/api/v1/securities" --auth bearer-wrong
+expect "HTTP 401"
+api_call "$web/api/v1/auth/unlock" --method POST --origin "$origin" --json '{"key": "onjuiste-sleutel"}'
+expect "HTTP 401"
+expect_not "set-cookie"
+api_call "$web/api/v1/auth/unlock" --method POST --origin http://evil.localhost:8504 --json '{"key": "onjuiste-sleutel"}'
+expect "HTTP 403"
+unlock_session
+for attribute in "set-cookie: aimm_session=<verborgen>;" HttpOnly Max-Age=2592000 Path=/api/v1 SameSite=strict; do
+    expect "$attribute"
+done
+expect_not "Domain="
+expect_not "Secure"
+api_call "$web/api/v1/securities" --auth cookie
+expect "HTTP 200"
+expect "cache-control: no-store"
+expect_regex '^\[\]$'
+api_call "$web/api/v1/auth/lock" --method POST --auth cookie --origin http://evil.localhost:8504
+expect "HTTP 403"
+api_call "$web/api/v1/auth/lock" --method POST --auth cookie
+expect "HTTP 403"
+api_call "$web/api/v1/securities" --auth bearer
+expect "HTTP 200"
+say "Lege database: de lijst is [] met cookie en met bearer"
+
+begin 16 "Seeden, twee keer"
+must docker compose run --rm -T api aimm seed
+security_id=$(sed -n "s/^Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id \([0-9a-f-]*\))\$/\1/p" "$out")
+[ -n "$security_id" ] || fail "geen seedregel met id gevonden"
+must docker compose run --rm -T api aimm seed
+expect "(id $security_id)"
+say "Seed-id $security_id is na herhalen gelijk"
+
+begin 17 "Pagina en API via web (vanuit het stacknetwerk)"
+http_get "$web/"
 expect '<html lang="nl">'
 expect "Aandelen laden"
-http_get http://web:3000/api/v1/securities
+api_call "$web/api/v1/securities" --auth cookie
+expect "HTTP 200"
 expect "\"id\":\"$security_id\""
 expect '"name":"AIMM Demo-aandeel"'
 expect '"symbol":"AIMM-DEMO"'
 expect '"exchange":"DEMO"'
 expect '"currency":"EUR"'
 expect '"is_fictitious":true'
-http_get "http://web:3000/api/v1/securities/$security_id"
+api_call "$web/api/v1/securities/$security_id" --auth bearer
+expect "HTTP 200"
 expect "\"id\":\"$security_id\""
-http_get http://web:3000/health/ready status
+expect "x-request-id: aanwezig"
+http_get "$web/health/ready" status
 expect "HTTP 404"
+api_call "$web/api/v1/auth/lock" --method POST --auth cookie --origin "$origin"
+expect "HTTP 204"
+expect "set-cookie: aimm_session=;"
+expect "Max-Age=0"
 must docker compose logs --no-color api
 expect_regex '\[[0-9a-f]{32}\] GET /api/v1/securities 200'
+expect_regex '\[[0-9a-f]{32}\] POST /api/v1/auth/unlock 401'
 
-begin 17 "Persistentie na down en up"
+begin 18 "Persistentie na down en up"
 must docker compose down
 must docker volume inspect --format '{{.Name}}' "${project}_db-data"
 must docker compose up -d --wait --wait-timeout 180 web api
-http_get http://web:3000/api/v1/securities
+api_call "$web/api/v1/securities" --auth bearer
 expect "\"id\":\"$security_id\""
 [ "$(grep -o '"id":' "$out" | wc -l)" -eq 1 ] || fail "verwacht precies één effect na down/up"
 
-begin 18 "Readiness met database"
+begin 19 "Readiness met database"
 ready_probe
 expect '{"status":"ready"}'
 expect "HTTP 200"
 
-begin 19 "Readiness zonder database"
+begin 20 "Readiness zonder database"
 must docker compose stop db
 must docker compose ps --status running --services
 expect "api"
@@ -290,19 +375,32 @@ expect '{"status":"not_ready"}'
 expect "HTTP 503"
 [ "$probe_seconds" -le 15 ] || fail "readiness duurde $probe_seconds s (begrensde wachttijd verwacht)"
 say "Readiness negatief binnen $probe_seconds s"
-http_get http://web:3000/api/v1/securities any
+api_call "$web/api/v1/securities" --auth bearer
 expect "HTTP 503"
 expect "Database tijdelijk niet beschikbaar"
 
-begin 20 "Database weer starten"
+begin 21 "Database weer starten"
 must docker compose start db
 wait_healthy db 90
 ready_probe
 expect '{"status":"ready"}'
 expect "HTTP 200"
-http_get http://web:3000/api/v1/securities
+api_call "$web/api/v1/securities" --auth bearer
 expect "\"id\":\"$security_id\""
 
+begin 22 "Geen geheimen in logs"
+docker compose logs --no-color >"$out" 2>&1
+for name in AIMM_API_KEY POSTGRES_PASSWORD AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD; do
+    value=$(env_value "$name")
+    if grep -qF -- "$value" "$out" || grep -qF -- "$value" "$log"; then
+        fail "de waarde van $name staat in de containerlogs of in dit log"
+    fi
+done
+if [ -n "$AIMM_COOKIE" ] && grep -qF -- "$AIMM_COOKIE" "$log"; then
+    fail "de sessiecookie staat in dit log"
+fi
+say "Sleutel, wachtwoorden en sessiecookie staan niet in de containerlogs of in dit log"
+
 say "ALLE CONTROLES GESLAAGD"
-say "De stack draait; in de browser op de host: http://$host:$port (of http://127.0.0.1:$port)"
+say "De stack draait; in de browser op de host: $origin (alleen via deze hostnaam: de API accepteert wijzigingen alleen van deze origin)"
 say "Log: $log"

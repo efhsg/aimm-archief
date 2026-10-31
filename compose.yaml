@@ -55,6 +55,11 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://aimm_app:${AIMM_DB_APP_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Single-user toegang; alleen de API krijgt de sleutel, web nooit.
+      AIMM_API_KEY: ${AIMM_API_KEY:?ontbreekt in .env; draai sh docker/setup-env.sh}
+      # Wijzigende browserrequests moeten van deze origin komen (ook de cookiehost).
+      AIMM_WEB_ORIGIN: http://${AIMM_HOSTNAME:?}:${AIMM_WEB_PORT:?}
+      AIMM_SESSION_DAYS: ${AIMM_SESSION_DAYS:-30}
     build:
       context: .
       dockerfile: docker/backend.Dockerfile

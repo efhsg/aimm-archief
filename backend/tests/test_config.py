@@ -1,6 +1,6 @@
 import pytest
 
-from aimm.application.config import ConfigurationError, load_settings
+from aimm.application.config import ConfigurationError, load_auth_settings, load_settings
 
 
 def test_invalid_configuration_does_not_reveal_database_password() -> None:
@@ -14,3 +14,16 @@ def test_invalid_configuration_does_not_reveal_database_password() -> None:
     assert "LOG_LEVEL" in message
     assert "geheim-wachtwoord" not in message
     assert raised.value.__suppress_context__
+
+
+def test_short_api_key_is_refused_without_revealing_it() -> None:
+    environ = {
+        "AIMM_API_KEY": "te-kort-geheim",
+        "AIMM_WEB_ORIGIN": "http://aimm-dev.localhost:8504",
+    }
+
+    with pytest.raises(ConfigurationError) as raised:
+        load_auth_settings(environ)
+
+    assert "AIMM_API_KEY" in str(raised.value)
+    assert "te-kort-geheim" not in str(raised.value)

@@ -5,6 +5,73 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/auth/unlock": {
+      "post": {
+        "summary": "Unlock",
+        "description": "Controleert de sleutel en zet een HttpOnly-sessiecookie voor deze host.",
+        "operationId": "unlock_api_v1_auth_unlock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Onjuiste sleutel"
+          },
+          "403": {
+            "description": "Origin niet toegestaan"
+          },
+          "415": {
+            "description": "Geen application/json"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/lock": {
+      "post": {
+        "summary": "Lock",
+        "description": "Wist de sessiecookie.",
+        "operationId": "lock_api_v1_auth_lock_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/securities": {
       "get": {
         "summary": "List Securities",
@@ -23,14 +90,36 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
       }
     },
     "/api/v1/securities/{security_id}": {
       "get": {
         "summary": "Get Security",
         "operationId": "get_security_api_v1_securities__security_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
         "parameters": [
           {
             "name": "security_id",
@@ -53,6 +142,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
           },
           "404": {
             "description": "Onbekend"
@@ -182,6 +277,20 @@
         ],
         "title": "SecurityResponse"
       },
+      "UnlockRequest": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "UnlockRequest"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -221,6 +330,19 @@
           "type"
         ],
         "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Lokale CLI-clients: de API-sleutel",
+        "scheme": "bearer"
+      },
+      "APIKeyCookie": {
+        "type": "apiKey",
+        "description": "Browser: cookie na /api/v1/auth/unlock",
+        "in": "cookie",
+        "name": "aimm_session"
       }
     }
   }

@@ -56,3 +56,22 @@ dl {
 dd {
   margin: 0;
 }
+
+.toolbar {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.unlock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.unlock input {
+  font: inherit;
+  min-width: 20rem;
+}

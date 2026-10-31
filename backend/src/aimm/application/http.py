@@ -1,22 +1,31 @@
-"""HTTP-transport: invoer valideren, use-cases aanroepen, resultaten en fouten vertalen."""
+"""HTTP-transport: toegang, invoer valideren, use-cases aanroepen, resultaten en fouten vertalen."""
 
 import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, SecretStr, StrictStr
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from aimm.application import use_cases
+from aimm.application.auth import issue_session_token, key_matches, session_token_valid
 from aimm.application.bootstrap import Runtime
-from aimm.application.config import ConfigurationError, Settings, load_settings
+from aimm.application.config import (
+    API_KEY_MIN_LENGTH,
+    AuthSettings,
+    ConfigurationError,
+    Settings,
+    load_auth_settings,
+    load_settings,
+)
 from aimm.securities.contracts import Security, SecurityNotFoundError
 
 logger = logging.getLogger("aimm.http")
@@ -66,35 +75,129 @@ class HealthResponse(BaseModel):
     status: str
 
 
+class UnlockRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: StrictStr
+
+
+SESSION_COOKIE = "aimm_session"
+_API_PREFIX = "/api/v1"
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+# Beschrijven de toegang in OpenAPI; de controle zelf staat in `_Access.require`.
+_bearer = HTTPBearer(auto_error=False, description="Lokale CLI-clients: de API-sleutel")
+_session = APIKeyCookie(
+    name=SESSION_COOKIE, auto_error=False, description="Browser: cookie na /api/v1/auth/unlock"
+)
+
+
+def _unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=401, detail="Niet ontgrendeld", headers={"WWW-Authenticate": "Bearer"}
+    )
+
+
+class _Access:
+    """Single-user toegang aan de HTTP-grens, vóór elke use-case."""
+
+    def __init__(self, auth: AuthSettings) -> None:
+        self._key = auth.api_key.get_secret_value()
+        self._origin = auth.web_origin
+        self._secure = auth.secure_cookie
+        self._session_seconds = auth.session_days * 86_400
+
+    def check_mutation(self, request: Request, *, json_body: bool) -> None:
+        """Wijzigende browserrequests: alleen vanaf de web-origin, met het juiste mediatype."""
+        if request.headers.get("Origin") != self._origin:
+            raise HTTPException(status_code=403, detail="Origin niet toegestaan")
+        media_type = request.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        if json_body and media_type != "application/json":
+            raise HTTPException(status_code=415, detail="Verwacht application/json")
+
+    def require(
+        self,
+        request: Request,
+        bearer: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+        session: Annotated[str | None, Depends(_session)],
+    ) -> None:
+        """Bearer voor lokale clients, anders de sessiecookie; zonder geldige toegang 401."""
+        if bearer is not None:
+            if key_matches(self._key, bearer.credentials):
+                return
+            raise _unauthorized()
+        if session is None or not session_token_valid(self._key, session, now=time.time()):
+            raise _unauthorized()
+        if request.method not in _SAFE_METHODS:
+            # Vergrendelen (POST) heeft geen body; PATCH wel.
+            self.check_mutation(request, json_body=request.method != "POST")
+
+    def check_unlock(self, request: Request) -> None:
+        """Als dependency: vóór de bodyvalidatie, zodat 403/415 voorgaan op 422."""
+        self.check_mutation(request, json_body=True)
+
+    def unlock(self, key: str, response: Response) -> None:
+        if not key_matches(self._key, key):
+            raise _unauthorized()
+        token = issue_session_token(
+            self._key, now=time.time(), lifetime_seconds=self._session_seconds
+        )
+        response.set_cookie(
+            SESSION_COOKIE,
+            token,
+            max_age=self._session_seconds,
+            path=_API_PREFIX,
+            secure=self._secure,
+            httponly=True,
+            samesite="strict",
+        )
+
+    def lock(self, response: Response) -> None:
+        response.delete_cookie(
+            SESSION_COOKIE, path=_API_PREFIX, secure=self._secure, httponly=True, samesite="strict"
+        )
+
+
 def create_app() -> FastAPI:
     try:
         settings = load_settings()
+        auth = load_auth_settings()
     except ConfigurationError as error:
         raise SystemExit(str(error)) from None
     _configure_logging(settings.log_level)
-    return build_app(Runtime(settings))
+    return build_app(Runtime(settings), auth)
 
 
 def openapi_document() -> dict[str, Any]:
-    """Het OpenAPI-schema, zonder database of configuratie.
+    """Het OpenAPI-schema, zonder database, configuratie of sleutel.
 
     De engine van `Runtime` maakt pas bij gebruik verbinding; het schema bouwen voert
-    geen route uit. De placeholder-URL bereikt daarom nooit een database.
+    geen route uit. De placeholders bereiken daarom nooit een database of client.
     """
     placeholder = Settings(database_url="postgresql+psycopg://openapi.invalid/aimm")
-    return build_app(Runtime(placeholder)).openapi()
+    auth = AuthSettings(
+        api_key=SecretStr("0" * API_KEY_MIN_LENGTH), web_origin="http://openapi.invalid"
+    )
+    return build_app(Runtime(placeholder), auth).openapi()
 
 
-def build_app(runtime: Runtime) -> FastAPI:
-    expected_heads = runtime.expected_migration_heads()
-
+def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         runtime.dispose()
 
     app = FastAPI(title="AIMM", version="0.1.0", lifespan=lifespan)
+    _add_request_context(app)
+    _add_error_handlers(app)
+    access = _Access(auth)
+    app.include_router(_auth_router(access))
+    app.include_router(_securities_router(runtime, access))
+    app.include_router(_health_router(runtime))
+    return app
 
+
+def _add_request_context(app: FastAPI) -> None:
     @app.middleware("http")
     async def request_context(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -111,6 +214,10 @@ def build_app(runtime: Runtime) -> FastAPI:
                     {"detail": "Interne fout", "request_id": request_id}, status_code=500
                 )
             response.headers["X-Request-ID"] = request_id
+            if request.url.path.startswith("/api/"):
+                # Persoonlijke antwoorden, ook fouten: nooit in een (browser)cache.
+                response.headers["Cache-Control"] = "no-store"
+            # Alleen methode, pad en status: geen headers, cookies of payloads.
             logger.info(
                 "%s %s %s %.0f ms",
                 request.method,
@@ -122,6 +229,8 @@ def build_app(runtime: Runtime) -> FastAPI:
         finally:
             _request_id.reset(token)
 
+
+def _add_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(OperationalError)
     @app.exception_handler(PoolTimeoutError)
     async def database_unavailable(_: Request, __: Exception) -> JSONResponse:
@@ -131,13 +240,51 @@ def build_app(runtime: Runtime) -> FastAPI:
             status_code=503,
         )
 
+
+def _auth_router(access: _Access) -> APIRouter:
+    router = APIRouter(prefix=f"{_API_PREFIX}/auth")
+
+    @router.post(
+        "/unlock",
+        status_code=204,
+        dependencies=[Depends(access.check_unlock)],
+        responses={
+            401: {"description": "Onjuiste sleutel"},
+            403: {"description": "Origin niet toegestaan"},
+            415: {"description": "Geen application/json"},
+        },
+    )
+    def unlock(body: UnlockRequest, response: Response) -> None:
+        """Controleert de sleutel en zet een HttpOnly-sessiecookie voor deze host."""
+        access.unlock(body.key, response)
+
+    @router.post(
+        "/lock",
+        status_code=204,
+        dependencies=[Depends(access.require)],
+        responses={401: {"description": "Niet ontgrendeld"}, 403: {"description": "Origin"}},
+    )
+    def lock(response: Response) -> None:
+        """Wist de sessiecookie."""
+        access.lock(response)
+
+    return router
+
+
+def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities",
+        dependencies=[Depends(access.require)],
+        responses={401: {"description": "Niet ontgrendeld"}, 403: {"description": "Origin"}},
+    )
+
     # Synchrone routes: FastAPI voert ze in een threadpool uit, buiten de eventloop.
-    @app.get("/api/v1/securities")
+    @router.get("")
     def list_securities() -> list[SecurityResponse]:
         securities = use_cases.list_securities(runtime.securities)
         return [SecurityResponse.from_contract(security) for security in securities]
 
-    @app.get("/api/v1/securities/{security_id}", responses={404: {"description": "Onbekend"}})
+    @router.get("/{security_id}", responses={404: {"description": "Onbekend"}})
     def get_security(security_id: UUID) -> SecurityResponse:
         try:
             security = use_cases.get_security(runtime.securities, security_id)
@@ -145,14 +292,21 @@ def build_app(runtime: Runtime) -> FastAPI:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         return SecurityResponse.from_contract(security)
 
-    @app.get("/health/live")
+    return router
+
+
+def _health_router(runtime: Runtime) -> APIRouter:
+    router = APIRouter(prefix="/health")
+    expected_heads = runtime.expected_migration_heads()
+
+    @router.get("/live")
     def live() -> HealthResponse:
         return HealthResponse(status="live")
 
-    @app.get("/health/ready", responses={503: {"model": HealthResponse}})
+    @router.get("/ready", responses={503: {"model": HealthResponse}})
     def ready() -> JSONResponse:
         if runtime.database_ready(expected_heads):
             return JSONResponse({"status": "ready"})
         return JSONResponse({"status": "not_ready"}, status_code=503)
 
-    return app
+    return router

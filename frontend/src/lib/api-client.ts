@@ -1,13 +1,22 @@
 // Gedeelde API-client: één plek voor time-outs, annulering, fouten en antwoordcontrole.
 // Requests gaan same-origin naar /api/v1; Next.js stuurt ze door naar de interne API.
+// De browser stuurt de HttpOnly-sessiecookie zelf mee; JavaScript ziet of bewaart
+// geen sleutel of cookie. Geen automatische retries, ook niet voor writes.
 // Transporttypen komen uit de OpenAPI-export (sh scripts/api-types.sh); antwoorden
 // worden hier toch gecontroleerd, omdat ze van buiten de TypeScript-grens komen.
 
 import type { components } from "@/generated/api";
 
 export type Security = components["schemas"]["SecurityResponse"];
+type UnlockRequest = components["schemas"]["UnlockRequest"];
 
-export type ApiErrorKind = "http" | "timeout" | "network" | "invalid-response";
+export type ApiErrorKind =
+  | "unauthorized"
+  | "http"
+  | "unreachable"
+  | "timeout"
+  | "network"
+  | "invalid-response";
 
 export class ApiError extends Error {
   constructor(
@@ -22,33 +31,62 @@ export class ApiError extends Error {
 
 const TIMEOUT_MS = 10_000;
 
-function httpErrorMessage(status: number): string {
-  if (status === 404) return "Niet gevonden.";
-  if (status === 503) return "De database is tijdelijk niet beschikbaar.";
-  return `De API gaf een fout (HTTP ${status}).`;
+function httpError(response: Response): ApiError {
+  const { status } = response;
+  // Elk antwoord van de API zelf heeft een request-ID. Zonder die header komt de fout
+  // van de Next.js-rewrite: die geeft 500 als de API niet bereikbaar is.
+  const requestId = response.headers.get("X-Request-ID");
+  if (!requestId && status >= 500) {
+    return new ApiError("unreachable", "De API is niet bereikbaar.", status);
+  }
+  if (status === 401) return new ApiError("unauthorized", "Niet ontgrendeld.", status);
+  if (status === 404) return new ApiError("http", "Niet gevonden.", status);
+  if (status === 503) {
+    return new ApiError("http", "De database is tijdelijk niet beschikbaar.", status);
+  }
+  const suffix = requestId ? `, request-ID ${requestId}` : "";
+  return new ApiError("http", `De API gaf een fout (HTTP ${status}${suffix}).`, status);
 }
 
 // Gooit bij annulering door de aanroeper de oorspronkelijke AbortError door;
 // controleer `signal.aborted` voordat je een fout toont.
-async function getJson(path: string, signal: AbortSignal): Promise<unknown> {
+async function request(
+  path: string,
+  signal: AbortSignal,
+  init: { method?: "GET" | "POST" | "PATCH"; body?: unknown } = {},
+): Promise<Response> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (init.body !== undefined) headers["Content-Type"] = "application/json";
   try {
     const response = await fetch(path, {
-      headers: { Accept: "application/json" },
+      method: init.method ?? "GET",
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
       cache: "no-store",
+      credentials: "same-origin",
       signal: AbortSignal.any([signal, timeout]),
     });
-    if (!response.ok) {
-      throw new ApiError("http", httpErrorMessage(response.status), response.status);
-    }
-    return (await response.json()) as unknown;
+    if (!response.ok) throw httpError(response);
+    return response;
   } catch (error) {
     if (error instanceof ApiError || signal.aborted) throw error;
     if (timeout.aborted) throw new ApiError("timeout", "De API reageerde niet op tijd.");
-    if (error instanceof SyntaxError) {
-      throw new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.");
-    }
     throw new ApiError("network", "De API is niet bereikbaar.");
+  }
+}
+
+async function requestJson(
+  path: string,
+  signal: AbortSignal,
+  init?: Parameters<typeof request>[2],
+): Promise<unknown> {
+  const response = await request(path, signal, init);
+  try {
+    return (await response.json()) as unknown;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.");
   }
 }
 
@@ -73,7 +111,7 @@ function parseSecurity(value: unknown): Security {
 }
 
 export async function listSecurities(signal: AbortSignal): Promise<Security[]> {
-  const body = await getJson("/api/v1/securities", signal);
+  const body = await requestJson("/api/v1/securities", signal);
   if (!Array.isArray(body)) {
     throw new ApiError("invalid-response", "De API gaf een onverwacht antwoord.");
   }
@@ -81,7 +119,27 @@ export async function listSecurities(signal: AbortSignal): Promise<Security[]> {
 }
 
 export async function getSecurity(id: string, signal: AbortSignal): Promise<Security> {
-  return parseSecurity(await getJson(`/api/v1/securities/${encodeURIComponent(id)}`, signal));
+  return parseSecurity(await requestJson(`/api/v1/securities/${encodeURIComponent(id)}`, signal));
+}
+
+export async function unlock(key: string, signal: AbortSignal): Promise<void> {
+  const body: UnlockRequest = { key };
+  try {
+    await request("/api/v1/auth/unlock", signal, { method: "POST", body });
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === "unauthorized") {
+      throw new ApiError("unauthorized", "Onjuiste sleutel.", error.status);
+    }
+    throw error;
+  }
+}
+
+export async function lock(signal: AbortSignal): Promise<void> {
+  await request("/api/v1/auth/lock", signal, { method: "POST" });
+}
+
+export function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.kind === "unauthorized";
 }
 
 export function errorMessage(error: unknown): string {
