@@ -1,7 +1,7 @@
 # AIMM — Todo
 
 **Datum:** 31 oktober 2026  
-**Status:** Stap 1a en 1b gebouwd; laag 1 en `verify-1b.sh` (schone installatie, in de runner) ook door Codex groen uitgevoerd. Beide agentcontroles geslaagd. Review 1b (Codex): FAIL; twee blokkerende bevindingen open. CI op GitHub geslaagd (Erwin). Verder open: Next.js actueel vóór fase 2.
+**Status:** Stap 1a en 1b gebouwd; laag 1 en `verify-1b.sh` (schone installatie, in de runner) ook door Codex groen uitgevoerd. Beide agentcontroles geslaagd. Review 1b (Codex): FAIL; R1 en R2 daarna hersteld (Claude), herbeoordeling open. CI op GitHub geslaagd (Erwin). Verder open: Next.js actueel vóór fase 2.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -49,7 +49,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 
 ### Stap 1b — Gebruiksketen
 
-- [ ] Blokkerende bevindingen R1 (invoerverlies tijdens opslaan) en R2 (sleutelreflectie in validatiefouten) uit [Review 1b (Codex)](aimm_implementation_report.md#review-1b-codex) herstellen en opnieuw laten beoordelen; huidig eindoordeel FAIL. Codex draaide `sh scripts/verify-1b.sh` wel groen op `82acc87` (log `artifacts/verify-1b-20261031T182143Z.log`). R3 is een verbeterpunt bij de HttpOnly-browserassertie.
+- [ ] Blokkerende bevindingen R1 (invoerverlies tijdens opslaan) en R2 (sleutelreflectie in validatiefouten) uit [Review 1b (Codex)](aimm_implementation_report.md#review-1b-codex) herstellen en opnieuw laten beoordelen; huidig eindoordeel FAIL. Codex draaide `sh scripts/verify-1b.sh` wel groen op `82acc87` (log `artifacts/verify-1b-20261031T182143Z.log`). R3 is een verbeterpunt bij de HttpOnly-browserassertie. Herstel door Claude (31 okt, `1cd85be` R2, `aeba8ee` R1): laag 1 en `verify-1b.sh --cached` groen, tegenproef voor beide; herbeoordeling nog open ([verslag](aimm_implementation_report.md#herstel-r1-en-r2-claude-31-oktober)).
 - [x] Single-user sleutel, ontgrendelen/vergrendelen en authcontroles. `setup-env.sh` maakt de sleutel; zonder of met foute sleutel 401, cookie `HttpOnly`/`SameSite=Strict`/`Path=/api/v1`, vreemde origin 403, verkeerd mediatype 415, `no-store`, rotatie trekt sleutel en cookie in, geen geheimen in logs; applicatierol zonder superuser- of migratierechten en een aparte testdatabase (Claude, 31 okt; laag-1-tests en log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 - [x] `PATCH` en naamveld met opslaan; het teruggegeven object gebruiken zonder extra GET. Ongeldige invoer en onbekende ID via de rewrite getoetst; de smoketest bevestigt dat opslaan geen GET doet (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 - [x] TypeScript-typen vanuit OpenAPI met driftcontrole. `sh scripts/api-types.sh` (generatie) en `--check` (ook extra en ontbrekende bestanden falen), onderdeel van `scripts/check.sh` (Claude, 31 okt; log `artifacts/laag1-20261031T172251Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).

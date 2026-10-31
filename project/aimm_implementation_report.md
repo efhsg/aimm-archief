@@ -493,3 +493,26 @@ Documentcontrole: 51 lokale links en ankers gecontroleerd, geen fouten
 (`artifacts/review-codex-documentcontrole.log`); `git diff --check` exit 0.
 De diff buiten dit verslag en de todo is leeg (exit 0). De al aanwezige, ongetrackte
 map `.claude/` is niet gewijzigd of meegenomen.
+
+### Herstel R1 en R2 (Claude, 31 oktober)
+
+**Uitvoerder:** Claude (Opus 5.5) in de PromptManager-runner, laag 2 via de agent-Engine,
+op `d7c2de3` plus de werkkopie die daarna als `1cd85be` en `aeba8ee` is gecommit. R3 is
+niet aangepakt.
+
+| Bevinding | Herstel | Controle |
+|---|---|---|
+| R2 (`1cd85be`) | Validatiefouten van `/api/v1/auth/unlock` geven alleen `type` en `msg` per fout, met `loc` `["body"]`: geen `input`, geen `ctx`, geen veldnamen uit de body. Andere routes houden de standaardfout | Nieuwe test `test_invalid_unlock_body_never_reflects_the_key`: `{"key": [s]}`, `[s]`, `[{"key": s}]` en `{s: s}` geven 422 zonder de synthetische sleutel. Tegenproef met de handler uitgeschakeld: de test faalt op `secret not in response.text` |
+| R1 (`aeba8ee`) | Het naamveld is `readOnly` zolang de PATCH loopt; een tweede submit tijdens het opslaan doet niets | De smoketest houdt de PATCH in de browser vast, controleert "Opslaan…" en een niet-bewerkbaar veld, typt verder en ziet de invoer ongewijzigd; na vrijgave "Opgeslagen.". Tegenproef zonder `readOnly` (`artifacts/tegenproef-r1-20261031T184505Z.log`): `expect(locator).not.toBeEditable() failed`, daarna hersteld `1 passed` |
+
+**Logs:** laag 1 `artifacts/laag1-20261031T184622Z.log` (exit 0), laag 2
+`artifacts/verify-1b-20261031T184134Z.log` (`--cached`, `ALLE CONTROLES GESLAAGD`, stap 22
+`1 passed`). De eerste laag-2-run (`artifacts/verify-1b-20261031T183916Z.log`) faalde in stap
+22 op de testopzet: `route.fetch` loopt via Node, dat de `host-resolver-rules` van Chromium
+niet kent (`ECONNREFUSED 127.0.0.1:8504`). De test houdt het request nu in de browser vast
+met `route.continue()`.
+
+**Beperkingen:** de smoketest houdt het request vast, niet het antwoord van een al
+uitgevoerde PATCH; voor de UI is dat dezelfde toestand (een lopende PATCH). Geen schone
+installatie herhaald; de wijziging raakt geen build of dependencies. Herbeoordeling van R1
+en R2 door een reviewer staat open.
