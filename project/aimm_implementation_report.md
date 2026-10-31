@@ -538,3 +538,15 @@ verbiedt de sleutel in logs en traces). De reflectie gaat naar de afzender zelf,
 wordt vastgelegd. De voorgestelde oplossing (geen ruwe invoer) dekte bovendien een sleutel
 als veldnaam in `loc` niet; het herstel in `1cd85be` wel. R1 als blokkerend is streng
 (typen tijdens een korte PATCH), maar verdedigbaar: het verlies was stil.
+
+### Agentcontrole Codex herhaald (31 oktober)
+
+Op `dd29316` de leesroute gevolgd en de [agentcontrole](aimm_todo.md#stap-1a--skelet)
+herhaald: `sh scripts/check.sh` vóór en na de foutproeven exit 0 (10 unit-tests);
+`lint-imports` exit 1, `mypy` exit 1 en `tsc --noEmit` exit 2 op de tijdelijke
+fouten, alle drie bestanden byte voor byte hersteld. `sh scripts/verify-1b.sh`
+zonder buildcache exit 0, alle controles geslaagd (inclusief integratietest en
+Playwright). Commando's en logverwijzingen staan per stap in de todo. Index en
+gevolgde werkboom waren vóór de documentatie-update schoon; het al aanwezige
+ongetrackte `.claude/settings.local.json` bleef ongemoeid. Alleen todo en verslag
+gewijzigd; deze uitvoering is geen inhoudelijke herbeoordeling van review 1b.
