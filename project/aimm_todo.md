@@ -66,6 +66,14 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [ ] Next.js actueel vóór fase 2, via het gewone dependencyonderhoud (nu 16.4.3).
 - [x] Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles. Ontgrendelen, lezen, hernoemen, onafhankelijk lezen, opnieuw seeden, containers vervangen en opnieuw controleren in één doorloop (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 
+### Auditherstel (branch `fix/audit-1`)
+
+- [ ] M2: `.githooks/pre-commit` weigert commits op `main` met wijzigingen buiten `*.md`; activering en regel in [AGENTS.md](../AGENTS.md).
+- [ ] M3 / F1.1: zelfstandigheid aantonen. Verse clone van `origin/main` naar `/projects/aim/aimm-f11`, `sh scripts/verify-1b.sh` met een eigen Compose-project, `docker inspect` zonder PromptManager-mount, -netwerk of -credential; daarna clone en stack opruimen.
+- [ ] M5: README: dependencywijzigingen via de runner; tooling-images alleen voor de alleen-lezende lockfilecontrole.
+- [ ] L6: techstack en implementatieplan: CI draait `sh scripts/check.sh`; hoofdstuk 7 verwijst naar OpenAPI; herhaalde modulegrenzen geschrapt.
+- [ ] `sh scripts/check.sh` en `sh scripts/verify-1b.sh` op de branch; review door Codex met PASS vóór de merge.
+
 **Acceptatie fase 1:** de fictieve aandelenpagina werkt via de beveiligde API en
 database; de agents controleren hun eigen code; installatie en gegevensbehoud
 zijn aangetoond. Back-up, HTTPS-ingang, worker, financiële analyse en
