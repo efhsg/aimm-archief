@@ -22,8 +22,9 @@ vervolgwijziging van `compose.yaml` raakt geen code die laag 1 controleert.
 
 Keuzes binnen de lijnen van het plan:
 
-- **Next.js 16.4.3** is in de opdracht vastgelegd, maar het [implementatieplan](aimm_implementation_plan.md#2-vastgelegde-keuzes)
-  vraagt pinnen ná de security-release van 3 november 2026. Herpinnen na die release staat open.
+- **Next.js 16.4.3** is in de opdracht vastgelegd. Het [implementatieplan](aimm_implementation_plan.md#2-vastgelegde-keuzes)
+  vroeg eerst om pinnen ná de security-release van 3 november 2026; sinds 31 oktober gaat
+  Next.js mee in het gewone dependencyonderhoud en is het actueel vóór fase 2.
 - **ESLint 9.39.5** in plaats van 10.x: eslint-config-next 16.4.3 gebruikt
   eslint-plugin-react, -import en -jsx-a11y, die ESLint 10 nog niet in hun peer-range hebben.
 - **httpx2** in plaats van httpx voor de `TestClient`: Starlette 1.10 markeert httpx als verouderd.
@@ -191,6 +192,6 @@ weergave in Chromium staat bij de [browsercontrole](#browsercontrole-31-oktober)
 | Persistentie: record blijft na `down`/`up` | Geslaagd (31 okt) |
 | Gereedheid: databaseuitval maakt readiness negatief, herstel positief | Geslaagd (31 okt) |
 | Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Gedeeltelijk: alle processen in containers op een eigen Compose-project; start zonder PromptManager op de host niet getoetst |
-| Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Niet geverifieerd (alleen Claude) |
+| Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Niet geverifieerd (alleen Claude); volgt bij de eerste dependency-update door Codex |
 | Testdatabase apart (migraties) | Open: 1a heeft nog geen integratietest of testdatabase; volgt met de seedtest in 1b |
-| Next.js herpinnen na de security-release van 3 november | Open |
+| Next.js actueel vóór fase 2, via het gewone dependencyonderhoud | Open |
