@@ -40,7 +40,7 @@ log="$root/artifacts/verify-1b-$started.log"
 out="$root/artifacts/.verify-1b-$started.out"
 rc_file="$root/artifacts/.verify-1b-$started.rc"
 trap 'rm -f "$out" "$rc_file"' EXIT
-step=0
+step=-1
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -63,8 +63,7 @@ fail() {
 }
 
 begin() {
-    step=$1
-    shift
+    step=$((step + 1))
     say "=== Stap $step: $*"
 }
 
@@ -151,17 +150,39 @@ unlock_session() {
     [ -n "$AIMM_COOKIE" ] || fail "geen sessiecookie na ontgrendelen"
 }
 
+# Browsercontrole in Chromium (e2e-image, stacknetwerk): verschijnt de tekst in <main>?
+# Screenshot naar artifacts/verify-1b-<UTC>-<label>.png. --no-deps: een bewust gestopte
+# api blijft gestopt.
+browser_state() {
+    label=$1
+    shift
+    shot="$root/artifacts/verify-1b-$started-$label.png"
+    say "\$ docker compose run --rm -T --no-deps e2e node --input-type=module - $* < scripts/browser-state.mjs"
+    docker compose run --rm -T --no-deps e2e node --input-type=module - "$@" \
+        <"$root/scripts/browser-state.mjs" >"$out" 2>&1
+    rc=$?
+    sed -n 's/^PNG //p' "$out" | base64 -d >"$shot" 2>/dev/null
+    sed -i '/^PNG /d' "$out"
+    stamp <"$out"
+    say "  exit $rc; screenshot $shot"
+    [ "$rc" -eq 0 ] || fail "browser toont niet: $1"
+}
+
+lockfiles_hash() { git hash-object backend/uv.lock frontend/pnpm-lock.yaml | tr '\n' ' '; }
+
 say "AIMM verificatie fase 1 (1a en 1b), bouwmodus $build_mode; log: $log"
 
-begin 0 "Omgeving vastleggen"
+begin "Omgeving vastleggen"
 command -v docker >/dev/null 2>&1 || fail "docker ontbreekt"
 must docker version --format 'Docker Engine {{.Server.Version}}'
 must docker compose version
 must git log -1 --format='Commit %H %s'
 run git status --short
 say "UID $(id -u), DOCKER_HOST=${DOCKER_HOST:-standaard}"
+locks_before=$(lockfiles_hash)
+say "Lockfiles (git hash-object uv.lock, pnpm-lock.yaml): $locks_before"
 
-begin 1 "Ontbrekende .env aanmaken, daarna schone start"
+begin "Ontbrekende .env aanmaken, daarna schone start"
 must sh docker/setup-env.sh
 project=$(env_value COMPOSE_PROJECT_NAME)
 port=$(env_value AIMM_WEB_PORT)
@@ -182,15 +203,15 @@ run docker run --rm --pull missing --cap-drop ALL -p "127.0.0.1:$port:5432" --en
     fail "poort $port op 127.0.0.1 is niet te publiceren (zie de Docker-melding hierboven); stop wat die poort gebruikt of pas AIMM_WEB_PORT in .env aan"
 say "Poort $port op 127.0.0.1 is vrij"
 
-begin 2 "Tooling-image backend bouwen"
+begin "Tooling-image backend bouwen"
 must docker build $no_cache --target tooling -t "$backend_tooling" -f docker/backend.Dockerfile .
 
-begin 3 "Toolversies backend"
+begin "Toolversies backend"
 must docker run --rm "$backend_tooling" sh -c 'python --version && uv --version'
 expect "Python 3.15.2"
 expect "uv 0.13.6"
 
-begin 4 "uv.lock is actueel (alleen-lezen mounts)"
+begin "uv.lock is actueel (alleen-lezen mounts)"
 must docker run --rm \
     -v "$root/backend/pyproject.toml:/work/pyproject.toml:ro" \
     -v "$root/backend/uv.lock:/work/uv.lock:ro" \
@@ -198,44 +219,44 @@ must docker run --rm \
     "$backend_tooling" uv lock --check
 expect "Resolved"
 
-begin 5 "Tooling-image frontend bouwen"
+begin "Tooling-image frontend bouwen"
 must docker build $no_cache --target tooling -t "$frontend_tooling" -f docker/frontend.Dockerfile .
 
-begin 6 "Toolversies frontend"
+begin "Toolversies frontend"
 must docker run --rm "$frontend_tooling" sh -c 'node --version && pnpm --version'
 expect "v26.13.0"
 expect "12.16.1"
 
-begin 7 "pnpm-lock.yaml is actueel (alleen-lezen mounts)"
+begin "pnpm-lock.yaml is actueel (alleen-lezen mounts)"
 must docker run --rm \
     -v "$root/frontend/package.json:/work/package.json:ro" \
     -v "$root/frontend/pnpm-lock.yaml:/work/pnpm-lock.yaml:ro" \
     -v "$root/frontend/pnpm-workspace.yaml:/work/pnpm-workspace.yaml:ro" \
     "$frontend_tooling" pnpm install --lockfile-only --frozen-lockfile
 
-begin 8 "App-images bouwen (er draait geen database of API)"
+begin "App-images bouwen (er draait geen database of API)"
 must docker compose ps --all --quiet
 [ ! -s "$out" ] || fail "er draaien nog containers tijdens de build"
 # Met profiel tools: ook de testimage (integratietests); migrate gebruikt de backendimage.
 must docker compose --profile tools build $no_cache
-must docker image inspect --format '{{.RepoTags}}' "$project-backend" "$project-web" "$project-backend-test"
+must docker image inspect --format '{{.RepoTags}}' "$project-backend" "$project-web" "$project-backend-test" "$project-e2e"
 
-begin 9 "Database starten"
+begin "Database starten"
 must docker compose up -d --wait --wait-timeout 120 db
 wait_healthy db 10
 
-begin 10 "Migreren op een lege database"
+begin "Migreren op een lege database"
 must docker compose run --rm -T migrate
 expect "Running upgrade  -> 0001"
 expect "Running upgrade 0001 -> 0002"
 
-begin 11 "Tweede migratie wijzigt niets"
+begin "Tweede migratie wijzigt niets"
 must docker compose run --rm -T migrate
 expect_not "Running upgrade"
 must docker compose run --rm -T migrate alembic current
 expect "0002 (head)"
 
-begin 11b "Rollen: applicatierol zonder superuser- of migratierechten, testdatabase apart"
+begin "Rollen: applicatierol zonder superuser- of migratierechten, testdatabase apart"
 # Wachtwoorden blijven in de db-container (omgeving); het log toont alleen namen.
 must docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT rolname, rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname IN (current_user, '"'aimm_app', 'aimm_test'"') ORDER BY rolname"'
 expect "aimm|t|t|t"
@@ -253,17 +274,17 @@ run docker compose exec -T db sh -c 'PGPASSWORD="$AIMM_DB_TEST_PASSWORD" psql -h
     fail "aimm_test kan verbinden met de applicatiedatabase"
 expect "permission denied for database"
 
-begin 11c "Integratietest: mislukte notering laat geen gedeeltelijke seed achter (testdatabase)"
+begin "Integratietest: mislukte notering laat geen gedeeltelijke seed achter (testdatabase)"
 must docker compose run --rm -T test pytest -m integration -p no:cacheprovider -W error -v
 expect "test_failed_listing_leaves_no_partial_seed_identity PASSED"
 expect "1 passed"
 
-begin 12 "web en api starten (lege database)"
+begin "web en api starten (lege database)"
 must docker compose up -d --wait --wait-timeout 180 web api
 wait_healthy api 10
 wait_healthy web 10
 
-begin 13 "Status, poorten, gebruikers en gebouwde start zonder bronmounts"
+begin "Status, poorten, gebruikers en gebouwde start zonder bronmounts"
 must docker compose ps
 db_ports=$(port_bindings db)
 api_ports=$(port_bindings api)
@@ -287,12 +308,12 @@ must docker compose exec -T web sh -c 'env | cut -d= -f1 | sort'
 expect_not "AIMM_API_KEY"
 expect_not "DATABASE_URL"
 
-begin 14 "Logs na de start"
+begin "Logs na de start"
 must docker compose logs --no-color api web
 expect "Application startup complete"
 expect_not "Traceback"
 
-begin 15 "Toegang: zonder of met foute sleutel 401, vreemde origin muteert niet"
+begin "Toegang: zonder of met foute sleutel 401, vreemde origin muteert niet"
 api_call "$web/api/v1/securities"
 expect "HTTP 401"
 expect "cache-control: no-store"
@@ -321,7 +342,10 @@ api_call "$web/api/v1/securities" --auth bearer
 expect "HTTP 200"
 say "Lege database: de lijst is [] met cookie en met bearer"
 
-begin 16 "Seeden, twee keer"
+begin "Browser: ontgrendelen en de lege status van de aandelenpagina"
+browser_state leeg "Er zijn nog geen aandelen" --unlock
+
+begin "Seeden, twee keer"
 must docker compose run --rm -T api aimm seed
 security_id=$(sed -n "s/^Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id \([0-9a-f-]*\))\$/\1/p" "$out")
 [ -n "$security_id" ] || fail "geen seedregel met id gevonden"
@@ -329,7 +353,7 @@ must docker compose run --rm -T api aimm seed
 expect "(id $security_id)"
 say "Seed-id $security_id is na herhalen gelijk"
 
-begin 17 "Pagina en API via web (vanuit het stacknetwerk)"
+begin "Pagina en API via web (vanuit het stacknetwerk)"
 http_get "$web/"
 expect '<html lang="nl">'
 expect "Aandelen laden"
@@ -355,7 +379,7 @@ must docker compose logs --no-color api
 expect_regex '\[[0-9a-f]{32}\] GET /api/v1/securities 200'
 expect_regex '\[[0-9a-f]{32}\] POST /api/v1/auth/unlock 401'
 
-begin 17b "Databasecontract: hernoemen, ongeldige invoer en onbekende ID"
+begin "Databasecontract: hernoemen, ongeldige invoer en onbekende ID"
 unlock_session
 detail="$web/api/v1/securities/$security_id"
 api_call "$detail" --method PATCH --auth cookie --origin "$origin" --json '{"name": "  Hernoemd via verify  "}'
@@ -390,20 +414,82 @@ api_call "$detail" --auth bearer
 expect '"name":"Hernoemd via verify"'
 say "Ongeldige wijzigingen schreven niets: de naam is nog 'Hernoemd via verify'"
 
-begin 18 "Persistentie na down en up"
+begin "Playwright-smoketest: ontgrendelen, hernoemen (fout en herstel), opnieuw lezen"
+new_name="AIMM Demo-aandeel (hernoemd in de browser)"
+E2E_NEW_NAME=$new_name
+export E2E_NEW_NAME
+must docker compose run --rm -T --no-deps -e E2E_NEW_NAME e2e
+expect "1 passed"
+expect "HERNOEMD: $new_name"
+
+begin "Opleverdoorloop: onafhankelijk lezen, opnieuw seeden, containers vervangen"
+api_call "$detail" --auth bearer
+expect "\"name\":\"$new_name\""
+must docker compose run --rm -T api aimm seed
+expect "Seed gereed: AIMM-DEMO '$new_name' (id $security_id)"
+must docker compose up -d --force-recreate --wait --wait-timeout 180 api web
+must docker compose ps --format '{{.Service}} {{.CreatedAt}} {{.Status}}'
+api_call "$web/api/v1/securities" --auth bearer
+expect "\"id\":\"$security_id\""
+expect "\"name\":\"$new_name\""
+[ "$(grep -o '"id":' "$out" | wc -l)" -eq 1 ] || fail "verwacht precies één effect na opnieuw seeden"
+browser_state doorloop "$new_name" --unlock
+say "Na seed en vervangen containers: hetzelfde id, de nieuwe naam, één effect"
+
+begin "Rotatie: nieuwe sleutel en herstart van api trekken oude sleutel en cookie in"
+unlock_session
+api_call "$web/api/v1/securities" --auth cookie
+expect "HTTP 200"
+rotated=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+say "\$ AIMM_API_KEY=<nieuwe sleutel> docker compose up -d --wait api"
+(
+    AIMM_API_KEY=$rotated
+    export AIMM_API_KEY
+    docker compose up -d --wait --wait-timeout 120 api
+) >"$out" 2>&1 || fail "api start niet met de nieuwe sleutel"
+stamp <"$out"
+api_call "$web/api/v1/securities" --auth cookie
+expect "HTTP 401"
+api_call "$web/api/v1/securities" --auth bearer
+expect "HTTP 401"
+original_key=$AIMM_KEY
+AIMM_KEY=$rotated
+api_call "$web/api/v1/securities" --auth bearer
+AIMM_KEY=$original_key
+expect "HTTP 200"
+must docker compose up -d --wait --wait-timeout 120 api
+api_call "$web/api/v1/securities" --auth bearer
+expect "HTTP 200"
+say "Oude cookie en sleutel 401 na rotatie, nieuwe sleutel 200; daarna weer de sleutel uit .env"
+
+begin "API onbereikbaar: duidelijke melding in de browser, daarna herstel"
+must docker compose stop api
+api_call "$web/api/v1/securities" --auth bearer
+expect "HTTP 500"
+expect "x-request-id: afwezig"
+browser_state onbereikbaar "De API is niet bereikbaar"
+expect "Aandelen laden mislukt: De API is niet bereikbaar."
+expect "Opnieuw proberen"
+expect_not "HTTP 500"
+must docker compose start api
+wait_healthy api 60
+browser_state herstel "$new_name" --unlock
+
+begin "Persistentie na down en up"
 must docker compose down
 must docker volume inspect --format '{{.Name}}' "${project}_db-data"
 must docker compose up -d --wait --wait-timeout 180 web api
 api_call "$web/api/v1/securities" --auth bearer
 expect "\"id\":\"$security_id\""
+expect "\"name\":\"$new_name\""
 [ "$(grep -o '"id":' "$out" | wc -l)" -eq 1 ] || fail "verwacht precies één effect na down/up"
 
-begin 19 "Readiness met database"
+begin "Readiness met database"
 ready_probe
 expect '{"status":"ready"}'
 expect "HTTP 200"
 
-begin 20 "Readiness zonder database"
+begin "Readiness zonder database"
 must docker compose stop db
 must docker compose ps --status running --services
 expect "api"
@@ -420,7 +506,7 @@ api_call "$web/api/v1/securities" --auth bearer
 expect "HTTP 503"
 expect "Database tijdelijk niet beschikbaar"
 
-begin 21 "Database weer starten"
+begin "Database weer starten"
 must docker compose start db
 wait_healthy db 90
 ready_probe
@@ -429,7 +515,7 @@ expect "HTTP 200"
 api_call "$web/api/v1/securities" --auth bearer
 expect "\"id\":\"$security_id\""
 
-begin 22 "Geen geheimen in logs"
+begin "Geen geheimen in logs"
 docker compose logs --no-color >"$out" 2>&1
 for name in AIMM_API_KEY POSTGRES_PASSWORD AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD; do
     value=$(env_value "$name")
@@ -437,10 +523,18 @@ for name in AIMM_API_KEY POSTGRES_PASSWORD AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PAS
         fail "de waarde van $name staat in de containerlogs of in dit log"
     fi
 done
-if [ -n "$AIMM_COOKIE" ] && grep -qF -- "$AIMM_COOKIE" "$log"; then
-    fail "de sessiecookie staat in dit log"
-fi
-say "Sleutel, wachtwoorden en sessiecookie staan niet in de containerlogs of in dit log"
+for value in "$AIMM_COOKIE" "$rotated"; do
+    if [ -n "$value" ] && { grep -qF -- "$value" "$out" || grep -qF -- "$value" "$log"; }; then
+        fail "een sessiecookie of de rotatiesleutel staat in de containerlogs of in dit log"
+    fi
+done
+say "Sleutels, wachtwoorden en sessiecookie staan niet in de containerlogs of in dit log"
+
+begin "Lockfiles ongewijzigd na installatie, builds en controles"
+locks_after=$(lockfiles_hash)
+say "Lockfiles nu: $locks_after"
+[ "$locks_after" = "$locks_before" ] || fail "uv.lock of pnpm-lock.yaml is tijdens de doorloop gewijzigd"
+run git status --short -- backend/uv.lock frontend/pnpm-lock.yaml frontend/src/generated
 
 say "ALLE CONTROLES GESLAAGD"
 say "De stack draait; in de browser op de host: $origin (alleen via deze hostnaam: de API accepteert wijzigingen alleen van deze origin)"

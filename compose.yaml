@@ -91,6 +91,24 @@ services:
       db:
         condition: service_healthy
 
+  # Playwright-smoketest in Chromium, in het stacknetwerk: `docker compose run --rm e2e`.
+  # De browser opent de web-origin van deze worktree en verbindt daarvoor met web:3000.
+  # Krijgt de sleutel om als gebruiker te ontgrendelen; web zelf krijgt hem nooit.
+  e2e:
+    <<: *hardening
+    profiles: [tools]
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      target: e2e
+    image: ${COMPOSE_PROJECT_NAME:?}-e2e
+    environment:
+      E2E_BASE_URL: http://${AIMM_HOSTNAME:?}:${AIMM_WEB_PORT:?}
+      E2E_WEB_TARGET: web:3000
+      AIMM_API_KEY: ${AIMM_API_KEY:?}
+    depends_on:
+      - web
+
   web:
     <<: *hardening
     build:
