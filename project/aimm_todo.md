@@ -1,7 +1,7 @@
 # AIMM — Todo
 
-**Datum:** 30 oktober 2026  
-**Status:** Stap 1a gebouwd en laag 1 groen; laag-2-controles door Erwin staan open.
+**Datum:** 31 oktober 2026  
+**Status:** Stap 1a gebouwd; laag 1 en laag 2 (`verify-1a.sh` in de runner) groen. Open: browserweergave, Codex-agentcontrole, Next.js-herpin.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -12,8 +12,8 @@ controle is uitgevoerd. Verwijs bij afgeronde taken naar het uitvoeringsbewijs;
 houd niet-uitgevoerde controles open. Het implementatieverslag bevat bewijs en
 beperkingen, geen tweede taakstatus. Configuratiewaarden staan bij de documenteigenaar.
 
-Agents draaien de snelle controles zelf in de PromptManager-runner (laag 1).
-Erwin bedient Docker/Compose op de host (laag 2); zie het
+Agents draaien de snelle controles (laag 1) en Docker/Compose (laag 2) zelf in de
+PromptManager-runner, laag 2 via de agent-Engine; Erwin richt die eenmalig in. Zie het
 [uitvoeringscontract](aimm_implementation_plan.md#3-uitvoeringscontract).
 AIMM blijft zelfstandig zonder PromptManager draaien.
 
@@ -36,14 +36,14 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 
 ### Stap 1a — Skelet
 
-- [ ] Minimale backend- en frontendstructuur; tooling-stages; packages en lockfiles daarmee genereren. Structuur en lockfiles gereed (runner, zelfde versies als de tooling-stages); bouwen van de tooling-images wacht op Erwin ([verslag](aimm_implementation_report.md#fase-1a--skelet)).
+- [x] Minimale backend- en frontendstructuur; tooling-stages; packages en lockfiles daarmee genereren. Structuur en lockfiles gereed (runner, zelfde versies als de tooling-stages); tooling-images gebouwd, toolversies en beide lockfiles actueel in `verify-1a.sh` stap 2–7 (Claude via de agent-Engine, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
 - [x] ruff, mypy strict, import-linter, `tsc` strict, ESLint en pytest inrichten volgens de ontwikkelstandaard (Claude, 30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
-- [ ] Compose met `db`, `api`, `web`, `migrate`, zonder vaste projectnaam of poort; configuratievoorbeelden, secretscheiding, volumes en healthchecks.
-- [x] Setupcommando dat per worktree een ontbrekende `.env` aanmaakt (eigen `COMPOSE_PROJECT_NAME`, poort, hostnaam `aimm-<suffix>.localhost`, vanaf 1b ook de sleutel); een bestaande `.env` blijft ongemoeid. `docker/setup-env.sh`, getest in een wegwerprepository (Claude, 30 okt; poortcontrole met `ss` alleen op de host; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
-- [ ] SQLAlchemy Data Mapper, Alembic, eerste Securities-migratie en seed; leesroutes volgens het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract).
-- [ ] Read-only Next.js-pagina met laad-, leeg- en foutstatus.
+- [x] Compose met `db`, `api`, `web`, `migrate`, zonder vaste projectnaam of poort; configuratievoorbeelden, secretscheiding, volumes en healthchecks. `verify-1a.sh` stap 8–20: healthchecks, alleen `web` op 127.0.0.1, UID's, volume na `down`/`up` (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
+- [x] Setupcommando dat per worktree een ontbrekende `.env` aanmaakt (eigen `COMPOSE_PROJECT_NAME`, poort, hostnaam `aimm-<suffix>.localhost`, vanaf 1b ook de sleutel); een bestaande `.env` blijft ongemoeid. `docker/setup-env.sh`, getest in een wegwerprepository (Claude, 30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)). Poortcontrole via een probecontainer op de Docker Engine in plaats van `ss`, in de runner getest met bezette en vrije poorten (Claude, 31 okt; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
+- [x] SQLAlchemy Data Mapper, Alembic, eerste Securities-migratie en seed; leesroutes volgens het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract). Migratie, seed en lijst-/detailroute via `web` in `verify-1a.sh` stap 10–12 en 16 (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
+- [ ] Read-only Next.js-pagina met laad-, leeg- en foutstatus. HTML-schil met laadstatus via `web` aangetoond (`verify-1a.sh` stap 16); weergave van aandeel met fictief-label, leeg- en foutstatus in een browser staat open.
 - [x] README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's (Claude, 30 okt; hostcommando's zelf nog niet uitgevoerd, zie volgende taak; [verslag](aimm_implementation_report.md#fase-1a--skelet)).
-- [ ] Erwin bouwt en start; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren. Eén commando: `sh scripts/verify-1a.sh` (log in `artifacts/`); `db` gebruikt de officiële image als UID 999.
+- [x] Bouwen en starten; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren. Eén commando: `sh scripts/verify-1a.sh` (log in `artifacts/`); `db` gebruikt de officiële image als UID 999. Exit 0 in de runner via de agent-Engine op commit `647a432` (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)).
 - [ ] Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen. Claude gedaan (30 okt; [verslag](aimm_implementation_report.md#fase-1a--skelet)); Codex open.
 - [x] Compacte gedeelde leesroute toegevoegd: [AGENTS.md](../AGENTS.md) en [CLAUDE.md](../CLAUDE.md); documentverwijzingen gecontroleerd.
 
@@ -125,7 +125,7 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 
 ## Nice-to-have — geen oplevervoorwaarde
 
-- [ ] Laag 2 in de PromptManager-runner: PostgreSQL-integratietests, migraties en Playwright door de agent.
+- [ ] Laag 2 in de PromptManager-runner: PostgreSQL-integratietests, migraties en Playwright door de agent. Agent-Engine werkt; builds, start, migraties en `verify-1a.sh` aangetoond (31 okt; [verslag](aimm_implementation_report.md#laag-2-in-de-runner-31-oktober)); integratietests en Playwright volgen met stap 1b.
 - [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
 
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt

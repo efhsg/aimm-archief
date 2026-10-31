@@ -7,7 +7,8 @@ Bewijs en beperkingen per fase. Taakstatus staat uitsluitend in de [todo](aimm_t
 **Getoetste versie laag 1:** code op commit `c8ceacc` (branch `main`, niet gepusht); de
 vervolgwijziging van `compose.yaml` raakt geen code die laag 1 controleert.
 **Uitvoerder laag 1:** Claude (Opus 5.5) in de PromptManager-runner, 30 oktober 2026.
-**Laag 2:** nog niet uitgevoerd; Erwin draait `sh scripts/verify-1a.sh`, zie [Open controles](#open-controles).
+**Laag 2:** Claude (Opus 5.5) in de PromptManager-runner via de agent-Engine, 31 oktober
+2026, op commit `647a432`; zie [Laag 2 in de runner](#laag-2-in-de-runner-31-oktober).
 
 ### Versies
 
@@ -67,7 +68,7 @@ Na het terugdraaien waren backend- en frontendcontroles weer exit 0.
 
 ### Aanvullende waarnemingen in de runner
 
-Geen vervanging van laag 2; ze verkleinen alleen het risico vóór Erwins uitvoering.
+Waarnemingen van 30 oktober, toen de runner nog geen Docker had; geen vervanging van laag 2.
 
 - `alembic upgrade head --sql` (offline, dummy-`DATABASE_URL`) rendert schema
   `securities` met `companies`, `securities` en `listings`; de DDL uit de ORM-mapping
@@ -80,31 +81,81 @@ Geen vervanging van laag 2; ze verkleinen alleen het risico vóór Erwins uitvoe
   configuratiefouten noemen de variabele zonder waarde.
 - `docker/setup-env.sh` in een wegwerprepository: main `aimm-dev`/8504, worktrees
   `aimm-feature-x`/8505 en `aimm-y`/8506, tweede run laat `.env` ongemoeid, rechten 600.
-  De runner heeft geen `ss`; de controle op bezette hostpoorten is daar niet getoetst.
+  De runner heeft geen `ss`; de controle op bezette hostpoorten is daar niet getoetst
+  (sinds 31 oktober vervangen door een Docker-probe, zie laag 2).
 - `compose.yaml` geparst met js-yaml (merges correct); `docker compose config` is niet uitgevoerd.
 - `scripts/verify-1a.sh` (`sh -n` en een proefrun met nagebootste `docker` en `curl`):
   het goede pad doorloopt stap 0–20 met exit 0; een tweede migratie met `Running upgrade`
   stopt in stap 11 met exit 1 en voegt `docker compose ps -a` en `logs` aan het log toe.
   Dit toetst alleen de controlelogica, niet Docker zelf.
 
+### Laag 2 in de runner (31 oktober)
+
+**Omgeving:** PromptManager-runner als `appuser` (UID 1000, groep `pma-docker-api`),
+`DOCKER_HOST=unix:///run/pma-docker/docker.sock` (rootless agent-Engine), Docker Engine
+29.9.2, Compose v5.6.1. De runner heeft geen `ss` en bereikt `127.0.0.1` van de host niet.
+
+**Aanpassingen** (commits `06d694e` en `647a432`):
+
+- `docker/setup-env.sh` toetst een webpoort met een korte probecontainer
+  (`docker run --rm -p 127.0.0.1:<poort>:5432 --entrypoint true <db-image>`) op dezelfde
+  Engine die de stack start, in plaats van met `ss`. Bezet (hostproces of andere
+  container) betekent een volgende poort; in main stopt het script. Elke andere
+  Docker-fout, of een onbereikbare Engine, stopt het script zonder `.env`.
+- `scripts/verify-1a.sh` doet de HTTP-controles van stap 16–20 vanuit de `web`-container
+  (`docker compose exec -T web node -e …`) op `http://web:3000` en `http://api:8000`, in
+  plaats van `curl` naar `127.0.0.1:<poort>`. Stap 1 toetst na `down` met dezelfde probe
+  of de webpoort te publiceren is. `curl` is geen vereiste meer.
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Stap 1a volledig | `sh scripts/verify-1a.sh` op commit `647a432` | 0 | `ALLE CONTROLES GESLAAGD`; log `artifacts/verify-1a-20261031T153815Z.log` |
+| Bezette webpoort | Zelfde script terwijl een andere container `127.0.0.1:8504` publiceert | 1 | `AFWIJKING in stap 1: poort 8504 op 127.0.0.1 is niet te publiceren`; log `artifacts/verify-1a-20261031T153735Z.log` |
+| `setup-env.sh`, main | Wegwerpkloon onder `$HOME`, 8504 bezet door `aimm-dev` | 1 | `Poort 8504 op 127.0.0.1 is bezet`; geen `.env` |
+| `setup-env.sh`, worktree | Wegwerpworktree, 8505 bezet door een probecontainer | 0 | `AIMM_WEB_PORT=8506`, `.env` mode 600 |
+| `setup-env.sh`, Engine weg | `DOCKER_HOST=unix:///nonexistent.sock` | 1 | `Docker Engine onbereikbaar`; geen `.env` |
+| Bezette hostpoort via Engine | Probe op 8503 (rootful `pma_nginx`) | 125 | `RootlessKit PortManager.AddPort(): listen tcp4 127.0.0.1:8503: bind: address already in use` |
+| Bestandsrechten | `git ls-files -z \| xargs -0 stat -c '%a'` | 0 | 54× `644`, 1× `755`; geen `600` |
+| Laag 1 | Commando's uit AGENTS.md (backend en frontend) | 0 | ruff, mypy, 6 contracten kept, 2 passed, `tsc` en ESLint zonder meldingen |
+
+Waarnemingen uit het log van de geslaagde run: Python 3.15.2 en uv 0.13.6, Node v26.13.0
+en pnpm 12.16.1 in de tooling-images; `uv lock --check` en `pnpm install --lockfile-only
+--frozen-lockfile` op alleen-lezen mounts slagen. Migratie `-> 0001` op een nieuw volume,
+tweede run zonder upgrade en `0001 (head)`. Seed twee keer hetzelfde id. `api`, `web` en
+`db` healthy; alleen `web` gebonden op `127.0.0.1:8504`; UID's 1000, 1000 en 999. Via `web`:
+HTML-schil met `lang="nl"` en laadstatus, lijst en detail met het seed-id en
+`is_fictitious: true`, `/health/ready` 404. Na `down`/`up` precies één effect. Readiness
+200, zonder `db` binnen 0 s 503 en de API 503 met `Database tijdelijk niet beschikbaar`,
+na herstart weer 200.
+
+Beperkingen:
+
+- De images kwamen uit de buildcache van de agent-Engine (stap 2, 5 en 8 duurden
+  enkele seconden). Een build zonder cache hoort bij de schone installatie van 1b.
+- Dat de pagina op de host via `127.0.0.1:8504` laadt, kan de runner niet waarnemen;
+  `verify-1a.sh` controleert de binding met `docker inspect`.
+- De eerste host-run (`verify-1a-20261031T003332Z.log`) faalde in stap 7 op
+  `Permission denied` voor `pnpm-lock.yaml` in de container. Dat past bij een bestand
+  met mode `600` onder de subuid van de Engine; nu heeft geen getrackt bestand die mode.
+
 ### Open controles
 
-Uit te voeren door Erwin met `sh scripts/verify-1a.sh` (zie de [README](../README.md#verificatie-stap-1a-in-één-commando));
+Laag 2 draait de agent met `sh scripts/verify-1a.sh` (zie de [README](../README.md#verificatie-stap-1a-in-één-commando));
 het log in `artifacts/` legt versies, commit, commando's, exitstatus en uitvoer vast.
-Stap 16 controleert de HTML-schil en de API via de rewrite met `curl`; dat de browser het
-aandeel en het fictief-label rendert, blijft een korte handmatige controle.
+Stap 16 controleert de HTML-schil en de API via de rewrite vanuit het stacknetwerk; dat
+de browser het aandeel en het fictief-label rendert, blijft open.
 
 | Controle (implementatieplan, hoofdstuk 9) | Status |
 |---|---|
-| Tooling-images en app-images bouwen | Niet geverifieerd |
-| Migraties: lege database naar head; tweede run zonder wijziging | Niet geverifieerd |
-| Seed: tweede run geeft hetzelfde id | Niet geverifieerd |
-| Pagina en API via `web`: HTML-schil, lijst en detail met het seed-id | Niet geverifieerd |
-| Browser toont het aandeel met fictief-label | Niet geverifieerd (handmatig) |
-| Poorten en gebruikers: alleen `web` op 127.0.0.1; `api`/`web` UID 1000, `db` UID 999 | Niet geverifieerd |
-| Persistentie: record blijft na `down`/`up` | Niet geverifieerd |
-| Gereedheid: databaseuitval maakt readiness negatief, herstel positief | Niet geverifieerd |
-| Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Niet geverifieerd |
+| Tooling-images en app-images bouwen | Geslaagd (31 okt, uit buildcache); zonder cache open tot 1b |
+| Migraties: lege database naar head; tweede run zonder wijziging | Geslaagd (31 okt) |
+| Seed: tweede run geeft hetzelfde id | Geslaagd (31 okt) |
+| Pagina en API via `web`: HTML-schil, lijst en detail met het seed-id | Geslaagd (31 okt) |
+| Browser toont het aandeel met fictief-label | Niet geverifieerd |
+| Poorten en gebruikers: alleen `web` op 127.0.0.1; `api`/`web` UID 1000, `db` UID 999 | Geslaagd (31 okt) |
+| Persistentie: record blijft na `down`/`up` | Geslaagd (31 okt) |
+| Gereedheid: databaseuitval maakt readiness negatief, herstel positief | Geslaagd (31 okt) |
+| Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Gedeeltelijk: alle processen in containers op een eigen Compose-project; start zonder PromptManager op de host niet getoetst |
 | Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Niet geverifieerd (alleen Claude) |
 | Testdatabase apart (migraties) | Open: 1a heeft nog geen integratietest of testdatabase; volgt met de seedtest in 1b |
 | Next.js herpinnen na de security-release van 3 november | Open |
