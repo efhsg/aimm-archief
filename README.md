@@ -128,22 +128,32 @@ Wijzig je code, bouw dan alleen de betrokken image opnieuw en vervang die contai
 bijvoorbeeld `docker compose build api && docker compose up -d api`. Starten werkt
 dependencies nooit bij; de database blijft in zijn volume.
 
-### Tooling-images: lockfiles en dependencies
+### Dependencies en lockfiles
 
-De tooling-stages bevatten exact dezelfde uv/Python- en Node/pnpm-versies als de
-runner. Gebruik ze voor lockfilecontrole en dependencywijzigingen:
+Een dependency toevoegen of bijwerken gebeurt in de PromptManager-runner, die dezelfde
+uv/Python- en Node/pnpm-versies heeft als de tooling-stages:
 
 ```sh
-docker run --rm -v "$PWD/backend:/work" aimm-backend-tooling:py3.15.2-uv0.13.6 uv lock --check
-docker run --rm -v "$PWD/backend:/work" aimm-backend-tooling:py3.15.2-uv0.13.6 uv add <pakket>
-docker run --rm -v "$PWD/frontend:/work" aimm-frontend-tooling:node26.13.0-pnpm12.16.1 pnpm install --lockfile-only --frozen-lockfile
-docker run --rm -v "$PWD/frontend:/work" aimm-frontend-tooling:node26.13.0-pnpm12.16.1 pnpm add <pakket> --lockfile-only
+(cd backend && uv add <pakket>)
+(cd frontend && pnpm add <pakket>)
 ```
 
-De backendomgeving van de tooling-container staat in `/opt/venv` binnen de container,
-niet in `backend/.venv`. Controleer daarna de lockfilediff en bouw de app-image opnieuw.
-`@playwright/test` staat exact gepind; bij een update hoort de tag van de Playwright-image
-in de `e2e`-stage van `docker/frontend.Dockerfile` mee te gaan.
+Controleer daarna de lockfilediff, draai `sh scripts/check.sh` en bouw de betrokken
+app-image opnieuw. `@playwright/test` staat exact gepind; bij een update hoort de tag
+van de Playwright-image in de `e2e`-stage van `docker/frontend.Dockerfile` mee te gaan.
+
+De tooling-images schrijven niet in de worktree: op de agent-Engine ziet een container
+de gemounte map als UID 65534 en faalt schrijven. Ze dienen alleen voor de
+alleen-lezende lockfilecontrole, zoals `verify-1b.sh` die draait:
+
+```sh
+docker run --rm -v "$PWD/backend/pyproject.toml:/work/pyproject.toml:ro" \
+    -v "$PWD/backend/uv.lock:/work/uv.lock:ro" -v "$PWD/backend/.python-version:/work/.python-version:ro" \
+    aimm-backend-tooling:py3.15.2-uv0.13.6 uv lock --check
+docker run --rm -v "$PWD/frontend/package.json:/work/package.json:ro" \
+    -v "$PWD/frontend/pnpm-lock.yaml:/work/pnpm-lock.yaml:ro" -v "$PWD/frontend/pnpm-workspace.yaml:/work/pnpm-workspace.yaml:ro" \
+    aimm-frontend-tooling:node26.13.0-pnpm12.16.1 pnpm install --lockfile-only --frozen-lockfile
+```
 
 ## Controles
 

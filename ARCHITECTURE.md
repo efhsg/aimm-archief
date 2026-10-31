@@ -142,8 +142,7 @@ de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
 transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`) zijn de transportlagen. `http.py`
 controleert toegang, Origin en mediatype vóór elke use-case.
-Financiële logica hoort hier niet. Application gebruikt uitsluitend publieke
-moduleoperaties, met de beperkte bootstrap-uitzondering uit de ontwikkelstandaard.
+Financiële logica hoort hier niet.
 
 ### Securities
 
@@ -151,11 +150,8 @@ Bezit onderneming, effect en notering (schema `securities`). Biedt de publieke
 lees- en hernoemoperaties uit het [eerste gebruikscontract](project/aimm_implementation_plan.md#eerste-gebruikscontract)
 en het idempotent aanmaken van een fictief effect. De naamregel (trimmen, 1–200 tekens)
 staat in `api.py`, zodat elke transportlaag hem krijgt.
-`api.py` (`Securities`) en `contracts.py` vormen de publieke grens; het opslagprotocol
-`_SecuritiesStore` en de SQLAlchemy-adapter in `adapters/postgres.py` blijven intern.
-Andere modules lezen geen Securities-tabellen of ORM-objecten rechtstreeks.
-Securities is niet afhankelijk van Application of andere domeinmodules.
 
 De [ontwikkelstandaard](project/aimm_development_standards.md#3-eerste-referentiepatroon-securities)
-beheert de precieze transactie- en importregels. Er zijn geen aparte
-architectuurbestanden per module nodig zolang deze centrale beschrijving volstaat.
+beheert de publieke grens, de transactie- en de importregels van beide modules.
+Er zijn geen aparte architectuurbestanden per module nodig zolang deze centrale
+beschrijving volstaat.
