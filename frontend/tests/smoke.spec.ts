@@ -23,8 +23,11 @@ test("ontgrendelen, hernoemen en opnieuw lezen", async ({ page }) => {
   await expect(main.getByRole("heading", { name: "Aandelen" })).toBeVisible();
   await expect(nameField).not.toHaveValue("");
   await expect(main.getByText("Fictief").first()).toBeVisible();
-  // HttpOnly: de sessiecookie is niet leesbaar voor JavaScript.
-  expect(await page.evaluate(() => document.cookie)).toBe("");
+  // De sessiecookie zoals de browser hem bewaart: HttpOnly (niet leesbaar voor
+  // JavaScript), Strict en alleen voor /api/v1. document.cookie op / bewijst dat niet,
+  // omdat de cookie daar door zijn pad al ontbreekt.
+  const session = (await page.context().cookies()).find((c) => c.name === "aimm_session");
+  expect(session).toMatchObject({ httpOnly: true, sameSite: "Strict", path: "/api/v1" });
 
   // Een ongeldige naam: foutmelding, de invoer blijft staan, geen succes.
   await nameField.fill("   ");
