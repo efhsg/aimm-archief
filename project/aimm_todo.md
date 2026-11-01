@@ -26,6 +26,8 @@ AIMM blijft zelfstandig zonder PromptManager draaien.
 - [x] DBeaver-proef afgerond; zie [DBeaver-proef](aimm_implementation_report_phase1.md#dbeaver-proef-1-november).
 - [x] Aanvullend auditherstel afgerond; zie [auditherstel](aimm_implementation_report_phase1.md#aanvullend-auditherstel-1-november).
 
+- [ ] Reviewherstel auditherstel afronden; zie [herstelverslag](aimm_implementation_report_phase1.md#herstel-review-auditherstel-1-november).
+
 ## Fase 2 — Aandelendossier en eerste data-import
 
 Acceptatie: F2.1–F2.9 in het plan van aanpak.

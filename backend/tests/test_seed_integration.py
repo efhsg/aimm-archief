@@ -54,9 +54,9 @@ _COUNTS = text(
 )
 
 
-def _counts(url: str) -> tuple[int, int, int]:
+def _counts(url: SecretStr) -> tuple[int, int, int]:
     """(ondernemingen, effecten, noteringen)."""
-    engine = create_engine(url, hide_parameters=True)
+    engine = create_engine(url.get_secret_value(), hide_parameters=True)
     try:
         with engine.connect() as connection:
             companies, securities, listings = connection.execute(_COUNTS).one()
@@ -75,7 +75,7 @@ def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: Secre
     try:
         with runtime.securities() as securities:
             securities.ensure_fictitious_security(occupant)
-        assert _counts(test_database_url.get_secret_value()) == (1, 1, 1)
+        assert _counts(test_database_url) == (1, 1, 1)
 
         with pytest.raises(IntegrityError, match="uq_listings_exchange_symbol"):
             use_cases.seed_demo_security(runtime.securities)
@@ -85,5 +85,5 @@ def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: Secre
     finally:
         runtime.dispose()
 
-    assert _counts(test_database_url.get_secret_value()) == (1, 1, 1)
+    assert _counts(test_database_url) == (1, 1, 1)
     assert names == ["Bezet"]

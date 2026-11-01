@@ -545,7 +545,7 @@ als veldnaam in `loc` niet; het herstel in `1cd85be` wel. R1 als blokkerend is s
 
 ### Agentcontrole Codex herhaald (31 oktober)
 
-Op `dd29316` de leesroute gevolgd en de [agentcontrole](aimm_todo.md#fase-1--werkend-fundament)
+Op `dd29316` de leesroute gevolgd en de [agentcontrole](#bijlage-stap-1a--skelet)
 herhaald: `sh scripts/check.sh` vóór en na de foutproeven exit 0 (10 unit-tests);
 `lint-imports` exit 1, `mypy` exit 1 en `tsc --noEmit` exit 2 op de tijdelijke
 fouten, alle drie bestanden byte voor byte hersteld. `sh scripts/verify-1b.sh`
@@ -1451,11 +1451,11 @@ bewijs; in deze documentatieronde zijn geen tests of builds gedraaid.
 
 | Punt | Uitkomst en bewijs in verslag en todo |
 |---|---|
-| F1.1 | Aangetoond. [Review fix/audit-1](#review-fixaudit-1-codex), M3 en README-doorloop op `c3d4e3d`: verse clone, installatie-/migratie-/seed-/startcommando's exit 0, drie healthy diensten, readiness 200; alleen eigen netwerk, configuratie en opslag. Logs `artifacts/codex-review-audit1-readme-final.log` en `artifacts/codex-review-audit1-standalone-inspect.json`. Todo: [Auditherstel](aimm_todo.md#fase-1--werkend-fundament), M3 en naamherstel. |
-| F1.2 | Aangetoond. [Gebruiksketen](#gebruiksketen-31-oktober), databasecontract, single-user toegang en frontendketen op `ae9e05b`: ontgrendelen, lezen en hernoemen; foute toegang 401; ongeldige naam 422 zonder wijziging. `sh scripts/verify-1b.sh` exit 0, log `artifacts/verify-1b-20261031T172405Z.log`. Latere auth- en invoerfixes PASS in [Herbeoordeling 74d7799](#herbeoordeling-74d7799). Todo: [Stap 1b](aimm_todo.md#fase-1--werkend-fundament), toegang, PATCH en herbeoordelingen. |
-| F1.3 | Aangetoond. Dezelfde [gebruiksketen](#gebruiksketen-31-oktober), stappen 19–23 en 26: onafhankelijk lezen, opnieuw seeden, `--force-recreate` en `down`/`up` behouden één effect met ID `fc0a3811-4c22-4e36-85b5-5133318d336e` en de gewijzigde naam. Zelfde log en exit 0. Todo: [Stap 1b](aimm_todo.md#fase-1--werkend-fundament), opleverdoorloop. |
-| F1.4 | Aangetoond. Claude: [Dependencyonderhoud](#dependencyonderhoud-31-oktober), log `artifacts/faalcontrole-20261031T163254Z.log`; verboden import exit 1, mypy-typefout exit 1 en TypeScript-typefout exit 2, daarna hersteld en laag 1 groen. Codex: [Agentcontrole herhaald](#agentcontrole-codex-herhaald-31-oktober) op `dd29316`, dezelfde foutuitkomsten en `sh scripts/check.sh` vóór/na exit 0; logs `artifacts/agentcontrole-codex-{check-before-20261031T191135Z,faalcontrole-20261031T191159Z,check-after-20261031T191207Z}.log`. Todo: [Stap 1a](aimm_todo.md#fase-1--werkend-fundament), beide agents en foutproeven. |
-| F1.5 | Aangetoond. [Gebruiksketen](#gebruiksketen-31-oktober) koppelt de controles uit implementatieplan hoofdstuk 9 aan stappen en resultaten; aanvullingen F1.1/F1.4 hierboven. Laatste scriptwijziging: [Review verify met buildcache](#review-verify-met-buildcache-codex), schone en twee cacheruns exit 0, laag 1 groen. Log schone proef `artifacts/verify-1b-20261101T024702Z.log`. [Afronding buildcache](#afronding-buildcache-review-en-volumeprune-codex): main `225bbd6`, laag 1 exit 0 en CI `completed/success`, [run 41267975501](https://github.com/efhsg/aimm/actions/runs/41267975501), opgeslagen in `artifacts/codex-buildcache-ci-main.json`. Todo: [Stap 1a](aimm_todo.md#fase-1--werkend-fundament), [Stap 1b](aimm_todo.md#fase-1--werkend-fundament), [Auditherstel](aimm_todo.md#fase-1--werkend-fundament) en [Verify met buildcache](aimm_todo.md#fase-1--werkend-fundament). |
+| F1.1 | Aangetoond. [Review fix/audit-1](#review-fixaudit-1-codex), M3 en README-doorloop op `c3d4e3d`: verse clone, installatie-/migratie-/seed-/startcommando's exit 0, drie healthy diensten, readiness 200; alleen eigen netwerk, configuratie en opslag. Logs `artifacts/codex-review-audit1-readme-final.log` en `artifacts/codex-review-audit1-standalone-inspect.json`. Todo: [Auditherstel](#bijlage-auditherstel-branch-fixaudit-1), M3 en naamherstel. |
+| F1.2 | Aangetoond. [Gebruiksketen](#gebruiksketen-31-oktober), databasecontract, single-user toegang en frontendketen op `ae9e05b`: ontgrendelen, lezen en hernoemen; foute toegang 401; ongeldige naam 422 zonder wijziging. `sh scripts/verify-1b.sh` exit 0, log `artifacts/verify-1b-20261031T172405Z.log`. Latere auth- en invoerfixes PASS in [Herbeoordeling 74d7799](#herbeoordeling-74d7799). Todo: [Stap 1b](#bijlage-stap-1b--gebruiksketen), toegang, PATCH en herbeoordelingen. |
+| F1.3 | Aangetoond. Dezelfde [gebruiksketen](#gebruiksketen-31-oktober), stappen 19–23 en 26: onafhankelijk lezen, opnieuw seeden, `--force-recreate` en `down`/`up` behouden één effect met ID `fc0a3811-4c22-4e36-85b5-5133318d336e` en de gewijzigde naam. Zelfde log en exit 0. Todo: [Stap 1b](#bijlage-stap-1b--gebruiksketen), opleverdoorloop. |
+| F1.4 | Aangetoond. Claude: [Dependencyonderhoud](#dependencyonderhoud-31-oktober), log `artifacts/faalcontrole-20261031T163254Z.log`; verboden import exit 1, mypy-typefout exit 1 en TypeScript-typefout exit 2, daarna hersteld en laag 1 groen. Codex: [Agentcontrole herhaald](#agentcontrole-codex-herhaald-31-oktober) op `dd29316`, dezelfde foutuitkomsten en `sh scripts/check.sh` vóór/na exit 0; logs `artifacts/agentcontrole-codex-{check-before-20261031T191135Z,faalcontrole-20261031T191159Z,check-after-20261031T191207Z}.log`. Todo: [Stap 1a](#bijlage-stap-1a--skelet), beide agents en foutproeven. |
+| F1.5 | Aangetoond. [Gebruiksketen](#gebruiksketen-31-oktober) koppelt de controles uit implementatieplan hoofdstuk 9 aan stappen en resultaten; aanvullingen F1.1/F1.4 hierboven. Laatste scriptwijziging: [Review verify met buildcache](#review-verify-met-buildcache-codex), schone en twee cacheruns exit 0, laag 1 groen. Log schone proef `artifacts/verify-1b-20261101T024702Z.log`. [Afronding buildcache](#afronding-buildcache-review-en-volumeprune-codex): main `225bbd6`, laag 1 exit 0 en CI `completed/success`, [run 41267975501](https://github.com/efhsg/aimm/actions/runs/41267975501), opgeslagen in `artifacts/codex-buildcache-ci-main.json`. Todo: [Stap 1a](#bijlage-stap-1a--skelet), [Stap 1b](#bijlage-stap-1b--gebruiksketen), [Auditherstel](#bijlage-auditherstel-branch-fixaudit-1) en [Verify met buildcache](#bijlage-verify-met-buildcache-branch-fixverify-buildcache). |
 
 Next.js: `pnpm view next dist-tags` vanuit `/projects/aim/aimm` op 1 november 2026,
 exit 0, geeft `"latest": "16.4.3"`; de exacte pin in
@@ -1575,6 +1575,9 @@ Erwin bevestigt op 1 november 2026 dat DBeaver op de host verbindt met
 de bestaande fase-1-installatie, geen uitvoering vanuit de runner. DBeaver-versie
 en exact tijdstip zijn niet aangeleverd; de handeling was verbinden via DBeaver,
 zonder CLI-commando. De bijbehorende todo is op die bevestiging afgevinkt.
+Erwin gaf expliciet opdracht dit vinkje op zijn bevestiging te zetten. Die
+opdrachtspecifieke gebruikersacceptatie gaat hier vóór de algemene bewijsregel
+uit AGENTS.md; de ontbrekende versie blijft als beperking vermeld.
 
 ## Aanvullend auditherstel (1 november)
 
@@ -1640,3 +1643,169 @@ Log: `artifacts/auditherstel-ci-4a158b4-20261101.log`. Deze administratieve
 afronding legt dat resultaat vast en vinkt het auditherstel af. De branch blijft
 ongemerged; een onafhankelijke review door Claude en merge zijn niet uitgevoerd
 binnen deze opdracht.
+
+## Herstel review auditherstel (1 november)
+
+Uitgangspunt: `fa61784`, branch `fix/fase1-auditherstel`. De review van
+`4a158b4` en `fa61784` constateerde terecht dat de oorspronkelijke foutproef
+alleen het testframe controleerde en bewijs uit de oude todo niet was overgenomen.
+De eerdere afvinking betekent geen PASS op deze review; dit herstel vereist nog
+een onafhankelijke herbeoordeling vóór een merge.
+
+### Afscherming van helper- en configuratieargumenten
+
+`_counts` ontvangt nu `SecretStr` en pakt die alleen in `create_engine` uit.
+`Settings.database_url` heeft `Field(repr=False)`, zodat een fout in
+`Runtime.__init__` de URL niet via het `settings`-argument toont. Dat laatste
+wijzigt alleen de objectweergave; validatie, databasegebruik en serialisatie
+blijven gelijk. De standaard tracebackstijl blijft behouden, ook bij de directe
+Compose-aanroep. Dit is geen algemene bescherming voor expliciet afdrukken,
+serialiseren of `--showlocals`; de proef controleert de bestaande pytest-aanroep.
+
+### Behoud historisch bewijs
+
+De volledige fase-1-sectie uit `63323d5:project/aimm_todo.md` staat hieronder als
+bijlage, inclusief Erwins startcontroles. Alleen checkboxnotatie, koppen en
+verwijzingen zijn aangepast; de destijds open DBeaver-proef is expliciet gemarkeerd.
+De negen eerder veralgemeniseerde links verwijzen nu naar de bedoelde bijlagekoppen.
+De actuele todo blijft de enige afvinkbare voortgangslijst.
+
+### Gebruikersacceptatie en restrisico
+
+De DBeaver-afvinking blijft berusten op Erwins expliciete opdracht en bevestiging
+van 1 november, zoals verduidelijkt bij de DBeaver-proef. De versie is onbekend;
+AGENTS.md is niet gewijzigd.
+
+Het testdatabasewachtwoord is bewust niet geroteerd in deze wijziging. Het gelekte
+log is verwijderd, maar verwijdering trekt eventuele kopieën in runner-transcripts
+niet in. Zulke kopieën zijn niet vastgesteld. Het resterende risico betreft de
+lokale testdatabase; productie- en applicatiewachtwoorden zijn niet in dat log
+aangetroffen. Rotatie wordt hier niet als uitgevoerd geclaimd.
+
+### Uitvoeringsbewijs
+
+- `docker compose build test`: exit 0; log `artifacts/reviewherstel-test-build-20261101.log`.
+- Foutproef binnen `_counts`: tijdelijk een niet-bestaande tabel in de query;
+  `docker compose run --rm --volume <tijdelijke testbron>:/app/tests/test_seed_integration.py:ro test`
+  exit 1, `1 failed`; helperframe toont `url = SecretStr('**********')`.
+  Ruwe stdout/stderr in geheugen gescand op alle actuele wachtwoorden en API-sleutel
+  uit `.env`: geen treffers. Log `artifacts/reviewherstel-faalproef-counts-20261101.log`.
+- Foutproef binnen `Runtime.__init__`: tijdelijk een `RuntimeError` vóór
+  `create_engine`, gemount op de geïnstalleerde module onder
+  `/opt/venv/lib/python3.15/site-packages/aimm/application/bootstrap.py`.
+  `docker compose run --rm --volume <tijdelijke bootstrap>:<geïnstalleerde module>:ro test`
+  exit 1, `1 failed`; frame toont `settings = Settings(log_level='INFO')`, zonder URL.
+  Dezelfde controle van ruwe stdout/stderr: geen actuele geheimen. Log
+  `artifacts/reviewherstel-faalproef-runtime-20261101.log`.
+  De eerste poging met `/app/src/…` als mountpad raakte de geïnstalleerde module
+  niet en gaf exit 0; die poging telt niet als bewijs van foutafscherming (log
+  `artifacts/reviewherstel-runtime-verkeerd-mountpad-20261101.log`).
+- Beide tijdelijke bronkopieën zijn in `finally` verwijderd. Werkboombronnen
+  bleven bytegelijk aan de herstelde versie; geen foutcode gecommit.
+- `docker compose run --rm test` zonder tijdelijke mount: exit 0, `1 passed`;
+  log `artifacts/reviewherstel-integration-20261101.log`.
+- `sh scripts/check.sh`: exit 0, `LAAG 1 GESLAAGD`;
+  log `artifacts/reviewherstel-check-20261101.log`.
+- Lokale linkcontrole: 228 verwijzingen en ankers, 0 fouten;
+  log `artifacts/reviewherstel-links-20261101.log`.
+- `sh scripts/verify-1b.sh`: exit 0, `ALLE CONTROLES GESLAAGD`, inclusief
+  opruiming van het wegwerpproject. Logs `artifacts/reviewherstel-verify-console-20261101.log`
+  en `artifacts/verify-1b-20261101T131617Z.log`.
+- Historische bijlage vergeleken met de oude todo na alleen de beschreven
+  notatie-, kop- en linkaanpassingen: inhoud gelijk; log
+  `artifacts/reviewherstel-archiefvergelijking-20261101.log`.
+- Nieuwe opgeslagen scan: 2026-11-01T13:19:44.842907+00:00: 547 bestanden; 0 actuele geheimtreffers.
+  Log `artifacts/reviewherstel-env-scan-20261101.log` bevat meettijdstip, aantal,
+  bestandsnamen en variabelenamen. Overige treffers zijn niet-geheime configuratie.
+  De eerdere aantallen 528 en 531 betroffen verschillende meetmomenten; de
+  531-bestandenscan stond alleen in de runner-tooluitvoer, niet in een apart log.
+  Bovenstaande opgeslagen meting vervangt die als afsluitend scanbewijs van dit herstel.
+
+## Bijlage — Historische fase-1-takenlijst
+
+Overgenomen uit `63323d5:project/aimm_todo.md`; inhoud en historische status
+blijven bewijs van die stand. Checkboxmarkeringen zijn gewone opsommingen
+geworden; verwijzingen en bijlagekoppen zijn aangepast aan dit archief.
+De DBeaver-proef stond destijds nog open en is later door Erwin bevestigd.
+
+Acceptatie: F1.1–F1.5 in het plan van aanpak.
+
+### Bijlage Stap 0 — Startcontrole
+
+- PromptManager-runner op Node 26.13.0 (Erwin, 30 okt; pins in `docker/yii/Dockerfile`, `pma_npm` en `pma_docs` gecontroleerd).
+- Versie- en toolkeuzes vastgelegd in het [implementatieplan](aimm_implementation_plan.md#2-vastgelegde-keuzes).
+- Laag 1 in de runner geverifieerd (Erwin, 30 okt, `pma_queue` als `appuser`): Node 26.13.0, uv 0.13.6, Python 3.15.2 uit `/opt/uv` zonder download; ruff, mypy strict en pytest geslaagd; pnpm 12.16.1 installeert TypeScript; AIMM leesbaar op `/projects/aim/aimm`.
+- `worktree.useRelativePaths=true` gezet; `.git/config` toont ook `extensions.relativeWorktrees` (30 okt).
+- PromptManager-project voor AIMM aangemaakt (Erwin, 30 okt): stack `static`, root `/projects/aim/aimm`, uitgesloten mappen `.venv`, `node_modules`, `.next`, `artifacts`.
+- Testworktree via PromptManager (Erwin, 30 okt; geen worktree-resten in `.git`): `.git` bevat een relatief pad, `git status` werkt op de host en in de runner, `worktree list` toont niets als prunable; daarna verwijderen.
+- Git-binding gecontroleerd (Erwin, 30 okt, `gh`): `/opt/dev/aim/aimm` is een werkmap op `main`, gekoppeld aan private `efhsg/aimm` met ADMIN-recht; SSH-toegang werkt; Git 2.53.
+- Webpoort 8504 vrij (Erwin, 30 okt; alleen 8503 in gebruik door `pma_nginx`).
+- TypeScript 6.0.x gekozen: TypeScript 7.0.2 breekt typescript-eslint en openapi-typescript (30 okt getest); zie implementatieplan, hoofdstuk 2.
+- Exacte patchversies kiezen. Gekozen bij stap 1a ([verslag](#fase-1a--skelet)); Next.js (nu 16.4.3) gaat mee in het gewone dependencyonderhoud, zie stap 1b.
+
+### Bijlage Stap 1a — Skelet
+
+- Minimale backend- en frontendstructuur; tooling-stages; packages en lockfiles daarmee genereren. Structuur en lockfiles gereed (runner, zelfde versies als de tooling-stages); tooling-images gebouwd, toolversies en beide lockfiles actueel in `verify-1a.sh` stap 2–7 (Claude via de agent-Engine, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](#laag-2-in-de-runner-31-oktober)).
+- ruff, mypy strict, import-linter, `tsc` strict, ESLint en pytest inrichten volgens de ontwikkelstandaard (Claude, 30 okt; [verslag](#fase-1a--skelet)).
+- Compose met `db`, `api`, `web`, `migrate`, zonder vaste projectnaam of poort; configuratievoorbeelden, secretscheiding, volumes en healthchecks. `verify-1a.sh` stap 8–20: healthchecks, alleen `web` op 127.0.0.1, UID's, volume na `down`/`up` (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](#laag-2-in-de-runner-31-oktober)).
+- Setupcommando dat per worktree een ontbrekende `.env` aanmaakt (eigen `COMPOSE_PROJECT_NAME`, poort, hostnaam `aimm-<suffix>.localhost`, vanaf 1b ook de sleutel); een bestaande `.env` blijft ongemoeid. `docker/setup-env.sh`, getest in een wegwerprepository (Claude, 30 okt; [verslag](#fase-1a--skelet)). Poortcontrole via een probecontainer op de Docker Engine in plaats van `ss`, in de runner getest met bezette en vrije poorten (Claude, 31 okt; [verslag](#laag-2-in-de-runner-31-oktober)).
+- SQLAlchemy Data Mapper, Alembic, eerste Securities-migratie en seed; leesroutes volgens het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract). Migratie, seed en lijst-/detailroute via `web` in `verify-1a.sh` stap 10–12 en 16 (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](#laag-2-in-de-runner-31-oktober)).
+- Read-only Next.js-pagina met laad-, leeg- en foutstatus. Laadstatus via `web` (`verify-1a.sh` stap 16); aandeel met fictief-label, foutstatus bij gestopte `api` en herstel via "Opnieuw proberen" in Chromium met Playwright in het stacknetwerk (Claude, 31 okt; log en screenshots `artifacts/browser-1a-20261031T155448Z*`; [verslag](#browsercontrole-31-oktober)). De lege status is naar 1b verschoven.
+- README met hostcommando's; commandosectie in [AGENTS.md](../AGENTS.md) vervangen door geteste commando's (Claude, 30 okt; hostcommando's zelf nog niet uitgevoerd, zie volgende taak; [verslag](#fase-1a--skelet)).
+- Bouwen en starten; migratie twee keer, persistentie na `down`/`up` en readiness bij database-uitval controleren. Eén commando: `sh scripts/verify-1a.sh` (log in `artifacts/`); `db` gebruikt de officiële image als UID 999. Exit 0 in de runner via de agent-Engine op commit `647a432` (Claude, 31 okt; log `artifacts/verify-1a-20261031T153815Z.log`; [verslag](#laag-2-in-de-runner-31-oktober)).
+- Beide agents volgen de leesroute en draaien laag 1 zelf; tijdelijke verboden import en typefout laten de controles falen. Claude gedaan (30 okt; [verslag](#fase-1a--skelet)) en bij de eerste dependency-update herhaald (31 okt; log `artifacts/faalcontrole-20261031T163254Z.log`; [verslag](#dependencyonderhoud-31-oktober)). Codex herhaald op `dd29316` (31 okt; [verslag](#agentcontrole-codex-herhaald-31-oktober)):
+  - `sh scripts/check.sh` vóór de foutproeven: exit 0, `LAAG 1 GESLAAGD`; log `artifacts/agentcontrole-codex-check-before-20261031T191135Z.log`.
+  - Tijdelijk `import aimm.securities.adapters.postgres` in `application/use_cases.py`: `(cd backend && uv run --locked lint-imports)` exit 1 (twee gebroken contracten); tijdelijk `int = "geen getal"` in `securities/contracts.py`: `(cd backend && uv run --locked mypy)` exit 1 (`[assignment]`); tijdelijk `number = "geen getal"` in `src/lib/api-client.ts`: `(cd frontend && pnpm exec tsc --noEmit)` exit 2 (`TS2322`). Log met alle commando's, fouten en byte-voor-byte-herstel: `artifacts/agentcontrole-codex-faalcontrole-20261031T191159Z.log`.
+  - Na herstel `sh scripts/check.sh`: exit 0, `LAAG 1 GESLAAGD`; `git diff --exit-code` en `git diff --cached --exit-code`: beide exit 0. Log `artifacts/agentcontrole-codex-check-after-20261031T191207Z.log` bevat ook `git status --porcelain=v1 --untracked-files=all`: uitsluitend het vooraf aanwezige, ongemoeid gelaten `?? .claude/settings.local.json`; gevolgde werkboom en index schoon.
+  - `sh scripts/verify-1b.sh` zonder buildcache: exit 0, `ALLE CONTROLES GESLAAGD`; log `artifacts/verify-1b-20261031T191220Z.log`, commando-exitstatus ook in `artifacts/agentcontrole-codex-verify-console.log`.
+- Compacte gedeelde leesroute toegevoegd: [AGENTS.md](../AGENTS.md) en [CLAUDE.md](../CLAUDE.md); documentverwijzingen gecontroleerd.
+
+### Bijlage Stap 1b — Gebruiksketen
+
+- Blokkerende bevindingen R1 (invoerverlies tijdens opslaan) en R2 (sleutelreflectie in validatiefouten) uit [Review 1b (Codex)](#review-1b-codex) herstellen en opnieuw laten beoordelen. Herstel `aeba8ee` / `1cd85be` onafhankelijk getoetst door Codex op `ac84f46`: beide PASS; ook R3 (`1b476c6`) PASS. Oorspronkelijke proeven, varianten en onderscheidende tegenproeven uitgevoerd; laag 1 vóór/na en `verify-1b.sh --cached` exit 0. [Herbeoordeling](#herbeoordeling-review-1b), logs `artifacts/herreview-*.log` en `artifacts/verify-1b-20261031T200001Z.log`.
+- N1, N2 en N3 uit de [herbeoordeling](#herbeoordeling-review-1b) herstellen en opnieuw beoordelen. Fix `74d7799` onafhankelijk getoetst door Codex (31 okt): N1 PASS (ongeldige UTF-8 zonder toegang 401; unlock met vreemde/ontbrekende Origin 403), N2 PASS voor de gemelde routinggevallen (onbekende route/methode zonder toegang 401), N3 PASS (surrogaten 401/422, geen 500). Rechtstreeks en via web; geldige toegang behoudt 404/405/422, health en unlock werken. Laag 1 en `verify-1b.sh` zonder buildcache exit 0; stap 1b PASS binnen deze reviewscope. Webredirects bij afsluitende slash en overige grenzen expliciet vastgelegd in [Herbeoordeling 74d7799](#herbeoordeling-74d7799); logs `artifacts/review-74d7799-*.log` en `artifacts/verify-1b-20261031T211657Z.log`.
+- Single-user sleutel, ontgrendelen/vergrendelen en authcontroles. `setup-env.sh` maakt de sleutel; zonder of met foute sleutel 401, cookie `HttpOnly`/`SameSite=Strict`/`Path=/api/v1`, vreemde origin 403, verkeerd mediatype 415, `no-store`, rotatie trekt sleutel en cookie in, geen geheimen in logs; applicatierol zonder superuser- of migratierechten en een aparte testdatabase (Claude, 31 okt; laag-1-tests en log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](#gebruiksketen-31-oktober)).
+- `PATCH` en naamveld met opslaan; het teruggegeven object gebruiken zonder extra GET. Ongeldige invoer en onbekende ID via de rewrite getoetst; de smoketest bevestigt dat opslaan geen GET doet (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](#gebruiksketen-31-oktober)).
+- TypeScript-typen vanuit OpenAPI met driftcontrole. `sh scripts/api-types.sh` (generatie) en `--check` (ook extra en ontbrekende bestanden falen), onderdeel van `scripts/check.sh` (Claude, 31 okt; log `artifacts/laag1-20261031T172251Z.log`; [verslag](#gebruiksketen-31-oktober)).
+- Integratietest atomiciteit seed; één Playwright-smoketest in Chromium. `docker compose run --rm test` tegen `aimm_test`, met tegenproef (`artifacts/tegenproef-seed-20261031T170629Z.log`); `docker compose run --rm e2e` in het stacknetwerk (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](#gebruiksketen-31-oktober)).
+- Lege status van de aandelenpagina in de browser aantonen (uit 1a verschoven), plus een duidelijke melding als de API onbereikbaar is (was "HTTP 500"). Chromium toont "Er zijn nog geen aandelen" en "Aandelen laden mislukt: De API is niet bereikbaar.", daarna herstel (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`, screenshots `artifacts/verify-1b-20261031T172405Z-leeg.png` en `-onbereikbaar.png`; [verslag](#gebruiksketen-31-oktober)).
+- Lichte GitHub Actions-pushcontrole en een geslaagde run. Workflow `.github/workflows/check.yml` (`sh scripts/check.sh`) op `main`; workflow "Controle" geslaagd bij de push van `145e972` (run 41224946674, 41 s), `974a00b` (41227866742, 47 s) en `82acc87` (41228311702, 51 s) (Erwin, 31 okt, `gh run list -R efhsg/aimm -L 3`; [verslag](#ci-run-op-github-31-oktober)).
+- Dependencyonderhoud zonder gegevensverlies. `electron-to-chromium` 1.5.467 → 1.5.468 via `pnpm update` (transitief onder `next`; backend en directe frontend-dependencies waren al actueel binnen hun lijnen); alleen de lockfile gewijzigd, `web` herbouwd en vervangen, nieuwe versie actief, seedrecord en `db`-container behouden; daarna laag 1 en `verify-1a.sh` groen (Claude, 31 okt; logs `artifacts/deps-1b-20261031T163442Z.log`, `artifacts/laag1-20261031T163655Z.log`, `artifacts/verify-1a-20261031T163721Z.log`; [verslag](#dependencyonderhoud-31-oktober)).
+- Gebouwde start zonder bronmounts; schone installatie met nieuwe volumes. Alle images zonder buildcache gebouwd terwijl geen database of API draaide, `api` en `web` zonder mounts, rewrite werkt, nieuw volume (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](#gebruiksketen-31-oktober)).
+- Next.js actueel vóór fase 2: `pnpm view next dist-tags` op 1 november 2026, exit 0, geeft `latest: 16.4.3`; gelijk aan de exacte pin `dependencies.next` in `frontend/package.json`. Geen dependencywijziging nodig; [bewijs](#afsluiting-fase-1).
+- Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles. Ontgrendelen, lezen, hernoemen, onafhankelijk lezen, opnieuw seeden, containers vervangen en opnieuw controleren in één doorloop (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](#gebruiksketen-31-oktober)).
+
+### Bijlage Auditherstel (branch `fix/audit-1`)
+
+- M2: `.githooks/pre-commit` weigert commits op `main` met wijzigingen buiten `*.md`; activering en regel in [AGENTS.md](../AGENTS.md). Tien gevallen in een wegwerprepository zoals verwacht (Claude, 31 okt; log `artifacts/hook-pre-commit-20261031T222835Z.log`; [verslag](#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)).
+- M3 / F1.1: zelfstandigheid aantonen. Verse clone van `origin/main` (`a093993`) naar `/projects/aim/aimm-f11`; `sh scripts/verify-1b.sh` zonder buildcache met Compose-project `aimm-f11` exit 0; `docker inspect`: alleen eigen netwerk, volume en `db-init.sh` (ro), geen PromptManager-mount, -netwerk of -credential; clone, stack, volume en images opgeruimd (Claude, 31 okt; logs `artifacts/f11-*`, `artifacts/f11-verify-1b-20261031T223242Z.log`; [verslag](#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)). Grens: uitgevoerd op de agent-Engine, niet op een host zonder PromptManager. De projectnaam uit `setup-env.sh` bleef na dit bewijs onveilig bij een clone in een map `aimm`; zie het aanvullende herstel hieronder.
+- M5: README: dependencywijzigingen via de runner; tooling-images alleen voor de alleen-lezende lockfilecontrole. Schrijven vanuit de tooling-images faalt op de agent-Engine; de README-lockfilecontroles exit 0 (Claude, 31 okt; logs `artifacts/m5-*`; [verslag](#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)).
+- L6: techstack en implementatieplan: CI draait `sh scripts/check.sh`; hoofdstuk 7 verwijst naar OpenAPI; herhaalde modulegrenzen geschrapt (Claude, 31 okt; links gecontroleerd; [verslag](#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)).
+- `sh scripts/check.sh` en `sh scripts/verify-1b.sh` (zonder buildcache) op de branch: beide exit 0 (Claude, 31 okt; logs `artifacts/laag1-audit1-20261031T223106Z.log`, `artifacts/verify-1b-20261031T223956Z.log`; [verslag](#auditherstel-m2-m3-m5-en-l6-claude-31-oktober)).
+- Verificatiedeel van het risico uit M3 hersteld (`8bc3f15`): `verify-1b.sh` draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met geclaimde naam en poort en ruimt dat bij elke afloop op; `setup-env.sh` leidt de projectnaam af van de mapnaam. Overlevingsproef: een draaiende `aimm-dev` met gewijzigde naam bleef tijdens een schone `verify-1b.sh` (exit 0) healthy en ongewijzigd (containers, volume, `.env`, data; `diff` exit 0). Ook afbreken, gelijktijdige runs en `setup-env.sh` per mapnaam getoetst; `sh scripts/check.sh` exit 0 (Claude, 1 nov; logs `artifacts/overleving-20261101T000133Z.log`, `artifacts/verify-1b-20261101T000139Z.log`, `artifacts/laag1-audit1b-20261101T000104Z.log`; [verslag](#herstel-verify-1b-in-een-wegwerpproject-claude-1-november)).
+- Resterend FAIL-punt projectnaam uit M3 herstellen: nieuwe `.env` altijd `aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>`, nooit `aimm-dev`; bestaande `.env` behouden. Twee verse clones op `cb95465` in een map `aimm` kregen `aimm-aimm-15aa` en `aimm-aimm-119e`; bestaande main-`.env` bytegelijk. README-wachtwoorddiagnose, setupcommentaar en M3-status gecorrigeerd; `sh scripts/check.sh` en `sh scripts/verify-1b.sh` zonder buildcache beide exit 0 (Codex, 1 nov; logs `artifacts/setup-env-clone-{commit,projectnaam}-20261101.log`, `artifacts/laag1-audit1-projectnaam-20261101.log`, `artifacts/verify-1b-20261101T004353Z.log`; [verslag](#herstel-projectnaam-codex-1-november)).
+- R1 uit de Codex-review hersteld (`5d069af`): claimcontainers gaan met hun anonieme volumes weg, ook na een afgewezen poortprobe; de eindcontrole toetst de vastgelegde volume-ID's. Schone `sh scripts/verify-1b.sh` exit 0 met 8600 bezet: alle drie claimvolumes daarna weg, `aimm-dev` ongewijzigd (`diff` exit 0); `sh scripts/check.sh` exit 0 (Claude, 1 nov; logs `artifacts/verify-1b-20261101T013530Z.log`, `artifacts/r1-claude-20261101T013520Z-*`; [verslag](#herstel-r1-claude)). Review van de naamfix (`cb95465`, `9457adf`) door Claude: PASS ([verslag](#review-naamfix-claude)).
+- CI op branch-head `efa32f1` geslaagd ([run](https://github.com/efhsg/aimm/actions/runs/41263298673)); review door Codex met PASS op het R1-herstel ([verslag](#review-herstel-r1-codex)). Daarna `fix/audit-1` met `--no-ff` gemerged als `421f51d`; `sh scripts/check.sh` op main exit 0 en main gepusht (Codex, 1 nov; [afronding](#afronding-auditherstel-en-documentatie-codex)).
+
+### Bijlage Verify met buildcache (branch `fix/verify-buildcache`)
+
+- `verify-1b.sh` bouwt standaard met buildcache; `--no-cache` voor de schone proef. Het wegwerpproject ruimt zijn eigen images op zoals voorheen (Claude, 1 nov; [verslag](#verify-met-buildcache-claude-1-november)).
+- Eenmalig ongebruikte images en buildcache op de agent-Engine opgeruimd; `aimm-dev` en zijn volume ongemoeid. Buildcache 9,825 GB → 0 B (Claude, 1 nov; log `artifacts/schijf-buildcache-20261101T022322Z.log`; [verslag](#verify-met-buildcache-claude-1-november)).
+- Geen groei aangetoond: na twee opeenvolgende verify-runs (beide exit 0) is `docker system df` gelijk: 7 images, 7,119 GB; buildcache 55 records, 6,536 GB; 17 volumes. `sh scripts/check.sh` exit 0 (Claude, 1 nov; logs `artifacts/schijf-buildcache-runs-20261101T022348Z.log`, `artifacts/verify-1b-20261101T02{2348,3055}Z.log`, `artifacts/laag1-buildcache-20261101T022243Z.log`; [verslag](#verify-met-buildcache-claude-1-november)).
+- CI groen op de branch: workflow "Controle" op `afd5173` geslaagd ([run 41265870379](https://github.com/efhsg/aimm/actions/runs/41265870379); Claude, 1 nov, `gh run view`).
+- Review door Codex: PASS op `3b78fe9`; schone proef en twee standaardruns exit 0, geen groei of dangling images, cleanup volledig, `aimm-dev` ongewijzigd en healthy; ShellCheck `-S warning` en laag 1 groen ([verslag](#review-verify-met-buildcache-codex)).
+- Reviewcommit `965cd89` gepusht en branch-CI groen ([run](https://github.com/efhsg/aimm/actions/runs/41267792651)); merge met `--no-ff` als `225bbd6`, laag 1 op main exit 0, gepusht en main-CI groen ([run](https://github.com/efhsg/aimm/actions/runs/41267975501)). Daarna `docker volume prune -f` op de agent-Engine exit 0: 17 → 1 volume, `aimm-dev_db-data` behouden en `aimm-dev` ongewijzigd healthy ([verslag](#afronding-buildcache-review-en-volumeprune-codex)).
+
+- **Acceptatie fase 1 behaald (1 november 2026):** F1.1–F1.5 aangetoond; beoordeling en bewijs per punt in [Afsluiting fase 1](#afsluiting-fase-1). De fictieve aandelenpagina werkt via de beveiligde API en
+database; de agents controleren hun eigen code; installatie en gegevensbehoud
+zijn aangetoond. Back-up, HTTPS-ingang, worker, financiële analyse en
+CLI-integraties horen niet bij fase 1.
+
+### Bijlage Database vanaf de host (branch `feat/db-hostpoort`)
+
+- `db` publiceert alleen op `127.0.0.1:${AIMM_DB_PORT}`; `setup-env.sh` kiest een vrij poortpaar (db = web + 10000) en vult in een bestaande `.env` alleen een ontbrekende `AIMM_DB_PORT` aan; `.env.example`, README ("Database vanaf de host") en implementatieplan hoofdstuk 5 bijgewerkt. Tien setupgevallen in een wegwerprepository zoals verwacht (Claude, 1 nov; log `artifacts/setup-env-dbpoort-20261101T121116Z.log`; [verslag](#database-vanaf-de-host-claude-1-november)).
+- `verify-1b.sh` claimt ook de databasepoort en eist dat alleen `web` en `db` publiceren, beide uitsluitend op 127.0.0.1; opruimen volledig. Run exit 0, tegenproef met `db` op 127.0.0.2 exit 1 in stap 15 (Claude, 1 nov; logs `artifacts/verify-1b-20261101T121139Z.log`, `artifacts/verify-1b-20261101T121439Z.log`; [verslag](#database-vanaf-de-host-claude-1-november)).
+- `aimm-dev` omgezet: `AIMM_DB_PORT=18504` via `setup-env.sh`, alleen `db` opnieuw aangemaakt, volume en seedrecord behouden; `psql` via `127.0.0.1:18504` verbindt als `aimm` en `aimm_app` (Claude, 1 nov; log `artifacts/aimm-dev-dbpoort-20261101T121557Z.log`; [verslag](#database-vanaf-de-host-claude-1-november)).
+- `sh scripts/check.sh` exit 0 en branch-CI groen op `15cbf56` ([run 41305686149](https://github.com/efhsg/aimm/actions/runs/41305686149)); log `artifacts/laag1-dbpoort-20261101T121127Z.log`.
+- (Destijds open) DBeaver op de host verbindt met `127.0.0.1:18504` (Erwin; de runner bereikt `127.0.0.1` van de host niet).
+- Review door Codex met PASS op `8c298e0`; eigen setup-, Compose-, laag-1- en verify-proeven geslaagd, `aimm-dev` ongewijzigd en healthy ([Review db-hostpoort](#review-db-hostpoort-codex)).
