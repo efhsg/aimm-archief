@@ -215,6 +215,6 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | Pagina toont "De API is niet bereikbaar" | `docker compose ps api` en `docker compose logs api`; de rewrite bereikt `api` niet |
 | Pagina of API geeft 503 | Readinesscommando hierboven; `docker compose ps db`; migratie uitgevoerd? |
 | Poort bezet (`setup-env.sh`) | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
-| `verify-1b.sh`: geen vrije webpoort in 8600-8699 | Na een onderbroken run (bijvoorbeeld uitval van de Engine) kunnen resten blijven: `docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`; verwijder alleen `aimm-verify-*` |
+| `verify-1b.sh`: geen vrije webpoort in 8600-8699 | Na een onderbroken run (bijvoorbeeld uitval van de Engine) kunnen resten blijven: `docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`; verwijder alleen `aimm-verify-*`, containers met `docker rm -fv` (ook hun anonieme volume) |
 | `migrate`: image ontbreekt | Eerst `docker compose build` (bouwt `<project>-backend`) |
 | Driftcontrole faalt | `sh scripts/api-types.sh` en de diff van `frontend/src/generated/` committen |

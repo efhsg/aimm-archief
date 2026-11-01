@@ -16,8 +16,9 @@
 # env-bestand (artifacts/.verify-1b-<UTC>.env), eigen geheimen en de eerste vrije
 # webpoort vanaf 8600. De .env, containers en het volume van de werkinstantie
 # (aimm-dev of een worktree) worden niet gelezen of aangeraakt. Na afloop, ook bij een
-# afwijking of afbreken, verwijdert het script containers, netwerk, volume en images
-# van het wegwerpproject en het env-bestand. De gedeelde tooling-images blijven.
+# afwijking of afbreken, verwijdert het script containers (ook de claims), netwerk,
+# volumes en images van het wegwerpproject en het env-bestand. De gedeelde
+# tooling-images blijven.
 set -u
 
 # Alleen het wegwerp-env-bestand bepaalt de Compose-variabelen: een geëxporteerde
@@ -58,6 +59,8 @@ env_file="$root/artifacts/.verify-1b-$started.env"
 # verschillende worktrees, krijgen elk een eigen project.
 project=aimm-verify-$(printf '%s' "$started" | tr '[:upper:]' '[:lower:]')-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')
 owned=
+# Anonieme volumes van de claimcontainers (de postgres-image verklaart VOLUME).
+claim_volumes=
 step=-1
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -92,6 +95,9 @@ leftovers() {
         docker volume ls -q --filter "label=com.docker.compose.project=$project"
         docker network ls -q --filter "label=com.docker.compose.project=$project"
         docker images -q --filter "reference=$project-*"
+        for volume in $claim_volumes; do
+            docker volume ls -q --filter "name=^$volume\$"
+        done
     } 2>&1
 }
 
@@ -102,7 +108,7 @@ cleanup() {
     if [ -n "$owned" ]; then
         say "=== Opruimen: wegwerpproject $project"
         [ ! -f "$env_file" ] || dc --profile tools down --volumes --remove-orphans 2>&1 | stamp
-        docker ps -aq --filter "label=nl.aimm.verify-1b=$project" | xargs -r docker rm -f >/dev/null 2>&1
+        docker ps -aq --filter "label=nl.aimm.verify-1b=$project" | xargs -r docker rm -fv >/dev/null 2>&1
         for image in backend web backend-test e2e; do
             if docker image inspect "$project-$image" >/dev/null 2>&1; then
                 docker image rm "$project-$image" 2>&1 | grep -v '^Deleted:' | stamp
@@ -261,6 +267,13 @@ docker image inspect "$db_image" >/dev/null 2>&1 || must docker pull "$db_image"
 docker create --name "$project-claim" --label "nl.aimm.verify-1b=$project" \
     --entrypoint true "$db_image" >/dev/null || fail "kan projectnaam $project niet claimen"
 owned=1
+# Legt het anonieme volume van een claimcontainer vast voor de eindcontrole.
+claim_volume() {
+    volume=$(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$1") || fail "kan volume van $1 niet vastleggen"
+    claim_volumes="$claim_volumes $volume"
+    say "Claimcontainer $1, volume: ${volume:-geen}"
+}
+claim_volume "$project-claim"
 # De eerste webpoort vanaf 8600 die vrij is; werkinstanties gebruiken 8504-8599.
 # Reservering: een containernaam is per Engine uniek, dus `docker create` van
 # aimm-verify-poort-<poort> slaagt voor maar één run tegelijk. Daarna toetst een
@@ -270,11 +283,12 @@ port=8600
 while :; do
     if reserve=$(docker create --name "aimm-verify-poort-$port" --label "nl.aimm.verify-1b=$project" \
         --entrypoint true "$db_image" 2>&1); then
+        claim_volume "aimm-verify-poort-$port"
         if probe=$(docker run --rm --cap-drop ALL -p "127.0.0.1:$port:5432" \
             --entrypoint true "$db_image" 2>&1); then
             break
         fi
-        docker rm -f "aimm-verify-poort-$port" >/dev/null 2>&1
+        docker rm -fv "aimm-verify-poort-$port" >/dev/null 2>&1
         case $probe in
             *"address already in use"* | *"port is already allocated"*) say "Poort $port is bezet" ;;
             *) printf '%s\n' "$probe" | stamp; fail "poort $port is niet te controleren via Docker" ;;
