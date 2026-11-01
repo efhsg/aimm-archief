@@ -1339,3 +1339,63 @@ CI: workflow "Controle" op branch-head `afd5173` (code en verslag) is geslaagd,
 gecontroleerd met `gh run view 41265870379`: status `completed`, conclusie `success`,
 job `Laag 1` `success` ([run](https://github.com/efhsg/aimm/actions/runs/41265870379)).
 Niet gemerged; review door Codex staat open.
+
+## Review verify met buildcache (Codex)
+
+**Eindoordeel: PASS.** `main..fix/verify-buildcache` tot en met `3b78fe9`
+(`90aa431`, `afd5173`, `3b78fe9`) onafhankelijk beoordeeld op correctheid,
+consistentie, volledigheid, DRY, YAGNI en KISS. De wijziging beperkt zich tot de
+standaardmodus, de expliciete optie en bijbehorende documentatie. Beide modi
+gebruiken dezelfde bestaande bouw- en opruimcode; geen extra bouwpad, abstractie
+of functionaliteit. Geen blokkerende bevindingen binnen deze scope.
+
+Uitgevoerd op 1 november 2026, 02:47–03:03 UTC, als `appuser` in de
+PromptManager-runner, werkmap `/projects/aim/aimm`, via
+`DOCKER_HOST=unix:///run/pma-docker/docker.sock` (agent-Engine, Docker 29.9.2).
+Getoetst script SHA-256:
+`18fa6afff95f18f8887a1d5199732377a79c0125453524f44e50905efd239aa3`.
+De host-Engine is alleen gebruikt om de runner met `docker exec` te benaderen.
+Alle onderstaande logs staan onder `artifacts/`.
+
+| Eigen proef | Exit | Bewijs |
+|---|---|---|
+| `sh scripts/verify-1b.sh --no-cache` | 0 | `verify-1b-20261101T024702Z.log`; `ALLE CONTROLES GESLAAGD`, integratietest en Playwright elk `1 passed`, volledige cleanup |
+| `sh scripts/verify-1b.sh`, eerste standaardrun | 0 | `verify-1b-20261101T025405Z.log`; bouwmodus `cached`, alle controles en cleanup geslaagd |
+| `sh scripts/verify-1b.sh`, tweede standaardrun | 0 | `verify-1b-20261101T025901Z.log`; bouwmodus `cached`, alle controles en cleanup geslaagd |
+| `sh scripts/verify-1b.sh --onbekend` | 2 | Gebruiksregel met `[--no-cache]`; `codex-buildcache-unknown.log` |
+| ShellCheck via `docker run --rm -i koalaman/shellcheck:stable -S warning - < scripts/verify-1b.sh` | 0 | Geen meldingen; `codex-buildcache-shellcheck-warning.log` |
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`, 11 unit-tests, 6 importcontracten, API-typen actueel; `codex-buildcache-check-branch.log` |
+
+ShellCheck gebruikt hierboven de bestaande projectinstelling `-S warning`.
+Ook zonder die instelling uitgevoerd: exit 1 met uitsluitend zes bestaande
+SC2016-informatiemeldingen over bewust in JavaScript of de binnenste shell
+geëxpandeerde variabelen (`codex-buildcache-shellcheck.log`); geen waarschuwingen
+of fouten. De ShellCheck-image is vóór de beginmeting opgehaald.
+
+| Meting met `docker system df` | Images | Containers | Volumes | Buildcache |
+|---|---|---|---|---|
+| Vóór de schone proef | 8 / 7,139 GB | 3 / 90,11 kB | 17 / 73,96 MB | 55 / 6,536 GB |
+| Na `--no-cache` | 8 / 7,139 GB | 3 / 90,11 kB | 17 / 73,96 MB | 89 / 9,078 GB |
+| Na standaardrun 1 | 8 / 7,139 GB | 3 / 90,11 kB | 17 / 73,96 MB | 69 / 7,803 GB |
+| Na standaardrun 2 | 8 / 7,139 GB | 3 / 90,11 kB | 17 / 73,96 MB | 69 / 7,803 GB |
+
+Geen groei tijdens de twee standaardruns; hun eindmetingen zijn bytegelijk.
+De cache daalde tijdens de eerste standaardrun; de oorzaak is niet afzonderlijk
+onderzocht. `docker image ls -aq --filter dangling=true` was vóór en na alle runs
+leeg. De lijsten containers, netwerken, volumes en imagetags waren na elke run
+bytegelijk aan de beginstand. Geen tijdelijke `.verify-1b-*`-bestanden over.
+Alle drie de wegwerpprojecten verdwenen volledig, inclusief claimvolumes.
+
+`aimm-dev` bleef ongewijzigd: dezelfde container-ID's, image-ID's, starttijden,
+restarttellers (0), mounts en status `running healthy` van alle drie diensten.
+De inspectie van `aimm-dev_db-data` en de SHA-256 van `.env` bleven bytegelijk.
+Meetproef: `sh artifacts/codex-buildcache-review.sh`; afzonderlijke exits en
+meetresultaten in `codex-buildcache-results.log`, snapshots
+`codex-buildcache-{before,clean,cached1,cached2}-*`. Onafhankelijke vergelijking
+met Python: exit 0, `codex-buildcache-comparisons.log`.
+
+Branch-CI op de gereviewde head `3b78fe9` gecontroleerd met `gh run list`:
+`completed/success`, [run 41265949823](https://github.com/efhsg/aimm/actions/runs/41265949823)
+(`codex-buildcache-ci-initial.json`). Merge volgt pas na groene CI op de
+reviewcommit. De 16 ongebruikte anonieme volumes zijn tijdens de review bewaard;
+de gevraagde volumeprune volgt na de merge.
