@@ -845,11 +845,11 @@ Grenzen: build en start liepen op de agent-Engine van PromptManager, niet op een
 zonder PromptManager. Bewezen is dat de AIMM-containers geen PromptManager-mount,
 -netwerk of -credential hebben; uitvoering op een andere Docker-host is niet getoetst.
 
-**Bevinding (open):** `setup-env.sh` kiest in elke losse clone `aimm-dev` en poort 8504.
+**Bevinding (opgelost in `8bc3f15`, zie [Herstel wegwerpproject](#herstel-verify-1b-in-een-wegwerpproject-claude-1-november)):** `setup-env.sh` koos in elke losse clone `aimm-dev` en poort 8504.
 Op dezelfde Engine faalt dat veilig zolang de main-stack draait (poort bezet). Staat
 die stack stil, dan krijgt de clone dezelfde projectnaam en begint `verify-1b.sh` met
 `docker compose down --volumes` op het volume van main. In fase 1 is dat fictieve data;
-vóór echte data in fase 2 verdient dit een oplossing. Niet in deze opdracht aangepast.
+vóór echte data in fase 2 verdient dit een oplossing.
 
 ### M5: dependencywijzigingen via de runner
 
@@ -885,3 +885,65 @@ Documentcontrole: lokale links en ankers in de 15 Markdown-bestanden van root en
 | `sh scripts/verify-1b.sh` op `098e575` | Bouwmodus clean (zonder buildcache), 22:39:56–22:45:23 UTC: exit 0, `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed` | `verify-1b-20261031T223956Z.log` (+ screenshots), `audit1-verify-console-20261031T223956Z.log` |
 
 CI op de branch wordt na de push gecontroleerd.
+
+### Herstel: verify-1b in een wegwerpproject (Claude, 1 november)
+
+Commit `8bc3f15` op `fix/audit-1`, vóór de review.
+
+- `scripts/verify-1b.sh` leest en raakt de werkinstantie niet meer. Het maakt een eigen
+  project `aimm-verify-<utc>-<hex>` met eigen env-bestand (`artifacts/.verify-1b-<UTC>.env`,
+  600, nieuwe geheimen). Elke Compose-aanroep krijgt `-p` en `--env-file`, en geëxporteerde
+  Compose-variabelen worden eerst gewist. Projectnaam en webpoort (vanaf 8600) worden
+  atomair geclaimd met een containernaam (`<project>-claim`, `aimm-verify-poort-<poort>`).
+  Bij elke afloop, ook na een afwijking of SIGTERM, verwijdert een `EXIT`-trap containers,
+  netwerk, volume, de vier images, de claims en het env-bestand. Daarna controleert het
+  script dat er niets over is; zo niet, dan exit 1. Het log wordt atomair aangemaakt; een
+  tweede run in dezelfde seconde en map stopt meteen.
+- `docker/setup-env.sh` leidt de projectnaam af van de mapnaam: alleen de map `aimm` wordt
+  `aimm-dev` (poort 8504), elke andere map `aimm-<map>` (vanaf 8505). `aimm-dev` buiten de
+  map `aimm` en `aimm-verify-*` zijn gereserveerd.
+- README, `.env.example` en implementatieplan (hoofdstukken 2 en 3) beschrijven dit.
+
+| Proef | Resultaat | Log |
+|---|---|---|
+| `docker compose -p … --env-file <bestand zonder AIMM_API_KEY> config` terwijl `.env` hem wel heeft | exit 1, `required variable AIMM_API_KEY is missing`: de `.env` van de werkinstantie wordt niet geladen | `envfile-proef-20261101T000736Z.log` |
+| `setup-env.sh` in wegwerprepositories | Map `aimm` kiest `aimm-dev` (stopt op bezette 8504); losse clone `aimm-f11` → `aimm-f11`:8505; worktree `aimm-wt1` → `aimm-wt1`:8506 (8505 in de `.env` van de clone); `Feature_X` → `aimm-feature-x`; `aimm-dev` en `verify-1` geweigerd, exit 1 | `setup-env-naam-20261031T233212Z.log` |
+| SIGTERM tijdens stap 10 (`--cached`) | exit 130; migratiecontainer, `db`, volume, netwerk, images, poortreservering en env-bestand weg | `verify-afbreken-20261031T235329Z.log`, `verify-1b-20261031T235329Z.log` |
+| Twee runs tegelijk (`--cached`, 1 s na elkaar) | Poorten 8600 en 8601 (tweede: "gereserveerd door een andere verify-run"); beide `ALLE CONTROLES GESLAAGD`, exit 0, niets over | `verify-gelijktijdig-20261031T235941Z.log` |
+| Twee runs in dezelfde seconde en map | Eén stopt meteen (log bestaat al, exit 1, geen Docker-acties); de ander na SIGTERM exit 130, claim en reservering weg | `verify-zelfde-seconde-20261101T000008Z.log` |
+| Overlevingsproef: `sh scripts/verify-1b.sh` (clean) op `8bc3f15`, schone werkboom, terwijl `aimm-dev` draait met naam `Overlevingsproef 20261101T000133Z` | verify exit 0, `ALLE CONTROLES GESLAAGD`, project `aimm-verify-20261101t000139z-f5911a` op 8600 en daarna weg. `aimm-dev` in alle 23 samples (15 s) healthy. Snapshot vóór (twee keer, identiek) en na: container-ID's, `StartedAt`, restarts, images, volume, netwerk, `.env`-hash, rij `id|name` en de hash van `pg_dump --data-only --schema=securities` gelijk; `diff` exit 0 | `overleving-20261101T000133Z.log`, `verify-1b-20261101T000139Z.log` (+ screenshots) |
+| `sh scripts/check.sh` vóór de commit | exit 0, `LAAG 1 GESLAAGD` | `laag1-audit1b-20261101T000104Z.log` |
+
+Shellcheck (`koalaman/shellcheck:stable -S warning`) op `verify-1b.sh`: exit 0.
+Links en ankers in de 15 Markdown-bestanden: 0 gebroken.
+
+**Eerdere pogingen van de overlevingsproef, niet als bewijs gebruikt:**
+
+1. `overleving-20261031T233355Z.log`: verify geslaagd, maar de dumphash verschilde al
+   tussen twee snapshots vóór de run. PostgreSQL 18 zet in elke `pg_dump` een
+   `\restrict`-regel met een willekeurige sleutel; twee dumps direct na elkaar
+   verschilden alleen daarin. Daarna filtert de snapshot die regels.
+2. `overleving-20261031T234122Z.log`: de agent-Engine viel weg tijdens stap 8 (23:43:38,
+   socket ontbrak) en was om 23:44:02 terug. `verify-1b.sh` meldde fail-closed
+   `OPRUIMEN ONVOLLEDIG`, exit 1. Twee images van dat project bleven staan en zijn
+   handmatig verwijderd. Door de herstart van de Engine startten de `aimm-dev`-containers
+   opnieuw (restart-policy); daarom zegt deze poging niets over het script.
+3. `overleving-20261031T234433Z.log`: geslaagd (`diff` exit 0), maar op het script vóór
+   de claims. Tijdens die run startte een ander proces in deze map ook `verify-1b.sh`
+   (23:44:34, gebruiker `appuser`, andere umask). Dat koos dezelfde poort 8600 en faalde
+   in stap 14 op de poortbinding, maar ruimde zijn eigen project op. Die race leidde tot
+   de poort- en projectclaims.
+
+**Waarnemingen en grenzen:**
+
+- Om 23:22–23:27 UTC draaide `root` in deze map `verify-1b.sh` (oude versie) op `1fa3dc3`;
+  dat herbouwde de `aimm-dev`-stack. Met het oude script was elke run een `down --volumes`
+  op `aimm-dev`; dat kan nu niet meer.
+- Schijfruimte op de Engine (20 GB): vóór de runs drie keer `docker builder prune`
+  (`audit1b-cache-cleanup-*.log`), de laatste keer `--all` (10,88 GB, alle buildcache was
+  niet-actief). Daarna moest de volgende build zonder cache beginnen. Images, containers
+  en volumes bleven staan. Een schone run laat buildcache achter; het script ruimt die
+  bewust niet op, omdat die met andere projecten wordt gedeeld.
+- Een run die halverwege de Engine kwijtraakt, kan resten achterlaten. Het script meldt
+  dat; opruimen staat in de probleemdiagnose van de README.
+- CI op de branch is in de runner niet te controleren: `gh` is niet ingelogd.
