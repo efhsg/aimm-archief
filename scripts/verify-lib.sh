@@ -1,0 +1,239 @@
+# Gedeelde wegwerpprojectlogica voor de laag-2-verificaties (scripts/verify-*.sh); wordt
+# ingelezen met `. scripts/verify-lib.sh`, niet los uitgevoerd. Vooraf zet het script
+# `verify_name` (bijvoorbeeld verify-1b); daarvan hangen log en env-bestand af:
+# artifacts/<verify_name>-<UTC>.log en artifacts/.<verify_name>-<UTC>.env.
+#
+# Levert een eigen Compose-project `aimm-verify-<utc>-<hex>` met eigen env-bestand,
+# eigen geheimen en het eerste vrije poortpaar vanaf 8600 (web) / 18600 (db)
+# (`create_project`), plus `dc` voor elke Compose-aanroep daarop. De .env, containers
+# en volumes van de werkinstantie (aimm-dev of een worktree) worden niet gelezen of
+# aangeraakt. Na afloop, ook bij een afwijking of afbreken, verwijdert `cleanup`
+# containers (ook de claims), netwerk, volumes en images van het wegwerpproject en het
+# env-bestand, en controleert dat er niets van over is (anders exitstatus 1).
+# Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
+# (run, must, expect, expect_regex, expect_not, fail), env_value, container en wait_healthy.
+
+# Alleen het wegwerp-env-bestand bepaalt de Compose-variabelen: een geëxporteerde
+# variabele zou daar voorrang op krijgen.
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES \
+    AIMM_WEB_PORT AIMM_DB_PORT AIMM_HOSTNAME AIMM_API_URL AIMM_API_KEY AIMM_SESSION_DAYS \
+    AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD POSTGRES_USER POSTGRES_PASSWORD \
+    POSTGRES_DB LOG_LEVEL AIMM_BACKUP_DIR
+
+: "${verify_name:?zet verify_name vóór het inlezen van verify-lib.sh}"
+cd "$(dirname "$0")/.." || exit 1
+root=$(pwd)
+
+mkdir -p artifacts || exit 1
+started=$(date -u +%Y%m%dT%H%M%SZ)
+log="$root/artifacts/$verify_name-$started.log"
+# Atomair aanmaken: een tweede run in dezelfde seconde en map stopt hier.
+if ! (set -C && : >"$log") 2>/dev/null; then
+    echo "Log $log bestaat al: er is in dezelfde seconde een andere verify-run gestart." >&2
+    exit 1
+fi
+out="$root/artifacts/.$verify_name-$started.out"
+rc_file="$root/artifacts/.$verify_name-$started.rc"
+env_file="$root/artifacts/.$verify_name-$started.env"
+# Tijd plus willekeurig achtervoegsel: ook twee runs in dezelfde seconde, uit
+# verschillende worktrees, krijgen elk een eigen project.
+project=aimm-verify-$(printf '%s' "$started" | tr '[:upper:]' '[:lower:]')-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')
+owned=
+# Anonieme volumes van de claimcontainers (de postgres-image verklaart VOLUME).
+claim_volumes=
+step=-1
+
+ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+say() { printf '%s %s\n' "$(ts)" "$*" | tee -a "$log"; }
+
+stamp() {
+    while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s   %s\n' "$(ts)" "$line"
+    done | tee -a "$log"
+}
+
+fail() {
+    say "AFWIJKING in stap $step: $*"
+    if [ -n "$owned" ]; then
+        say "--- docker compose ps -a"
+        dc ps -a 2>&1 | stamp
+        say "--- docker compose logs"
+        dc logs --no-color --timestamps 2>&1 | stamp
+    fi
+    say "VERIFICATIE MISLUKT; log: $log"
+    exit 1
+}
+
+# Elke Compose-aanroep gaat expliciet naar het wegwerpproject en zijn env-bestand.
+dc() { docker compose -p "$project" --env-file "$env_file" "$@"; }
+
+leftovers() {
+    {
+        docker ps -aq --filter "label=com.docker.compose.project=$project"
+        docker ps -aq --filter "label=nl.aimm.verify=$project"
+        docker volume ls -q --filter "label=com.docker.compose.project=$project"
+        docker network ls -q --filter "label=com.docker.compose.project=$project"
+        docker images -q --filter "reference=$project-*"
+        for volume in $claim_volumes; do
+            docker volume ls -q --filter "name=^$volume\$"
+        done
+    } 2>&1
+}
+
+# Bij elke afloop: alleen wat dit script onder $project heeft aangemaakt verdwijnt.
+cleanup() {
+    status=$?
+    trap - EXIT
+    if [ -n "$owned" ]; then
+        say "=== Opruimen: wegwerpproject $project"
+        [ ! -f "$env_file" ] || dc --profile tools down --volumes --remove-orphans 2>&1 | stamp
+        docker ps -aq --filter "label=nl.aimm.verify=$project" | xargs -r docker rm -fv >/dev/null 2>&1
+        for image in $(docker images --format '{{.Repository}}' --filter "reference=$project-*"); do
+            docker image rm "$image" 2>&1 | grep -v '^Deleted:' | stamp
+        done
+        rest=$(leftovers)
+        if [ -n "$rest" ]; then
+            say "OPRUIMEN ONVOLLEDIG; resten van $project:"
+            printf '%s\n' "$rest" | stamp
+            [ "$status" -ne 0 ] || status=1
+        else
+            say "Geen containers, volumes, netwerken of images van $project meer"
+        fi
+    fi
+    rm -f "$out" "$rc_file" "$env_file"
+    say "Log: $log"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' HUP INT TERM
+
+begin() {
+    step=$((step + 1))
+    say "=== Stap $step: $*"
+}
+
+# Voert een commando uit; uitvoer naar terminal en log, en ruw naar $out voor controles.
+run() {
+    say "\$ $*"
+    { "$@" 2>&1; echo $? >"$rc_file"; } </dev/null | tee "$out" | stamp
+    rc=$(cat "$rc_file")
+    say "  exit $rc"
+    return "$rc"
+}
+
+must() { run "$@" || fail "exitstatus $rc voor: $*"; }
+
+expect() { grep -qF -- "$1" "$out" || fail "verwacht in uitvoer: $1"; }
+
+expect_regex() { grep -qE -- "$1" "$out" || fail "verwacht in uitvoer (regex): $1"; }
+
+expect_not() { if grep -qF -- "$1" "$out"; then fail "onverwacht in uitvoer: $1"; fi; }
+
+env_value() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
+
+container() {
+    id=$(dc ps -q "$1")
+    [ -n "$id" ] || fail "geen container voor $1"
+    printf '%s' "$id"
+}
+
+wait_healthy() {
+    deadline=$(($(date +%s) + $2))
+    while :; do
+        health=$(docker inspect -f '{{.State.Health.Status}}' "$(container "$1")" 2>/dev/null)
+        [ "$health" = healthy ] && break
+        [ "$(date +%s)" -lt "$deadline" ] || fail "$1 werd niet healthy binnen $2 s (laatste status: $health)"
+        sleep 2
+    done
+    say "$1 is healthy"
+}
+
+# Legt het anonieme volume van een claimcontainer vast voor de eindcontrole.
+claim_volume() {
+    volume=$(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$1") || fail "kan volume van $1 niet vastleggen"
+    claim_volumes="$claim_volumes $volume"
+    say "Claimcontainer $1, volume: ${volume:-geen}"
+}
+
+# Projectnaam claimen, poortpaar reserveren en het env-bestand schrijven. Zet daarna
+# db_image, port, db_port, host, origin, web, AIMM_KEY en AIMM_COOKIE (geëxporteerd).
+create_project() {
+    case $project in
+        aimm-verify-[0-9]*-[0-9a-f]*) ;;
+        *) fail "onverwachte projectnaam: $project" ;;
+    esac
+    work_project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env 2>/dev/null | tail -n 1)
+    say "Werkinstantie (alleen de naam uit .env, als die bestaat): ${work_project:-geen}"
+    [ "$project" != "$work_project" ] || fail "wegwerpproject heeft de naam van de werkinstantie"
+    db_image=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\)[[:space:]]*$/\1/p' compose.yaml | head -n 1)
+    [ -n "$db_image" ] || fail "geen postgres-image in compose.yaml"
+    docker image inspect "$db_image" >/dev/null 2>&1 || must docker pull "$db_image"
+    # Claim op de projectnaam: de containernaam is per Engine uniek. Alleen na een
+    # geslaagde claim ruimt dit script het project ook weer op.
+    [ -z "$(leftovers)" ] || fail "project $project bestaat al; het script ruimt alleen eigen projecten op"
+    docker create --name "$project-claim" --label "nl.aimm.verify=$project" \
+        --entrypoint true "$db_image" >/dev/null || fail "kan projectnaam $project niet claimen"
+    owned=1
+    claim_volume "$project-claim"
+    # Het eerste vrije poortpaar vanaf 8600: webpoort en databasepoort = webpoort + 10000;
+    # werkinstanties gebruiken 8504-8599 en 18504-18599.
+    # Reservering: een containernaam is per Engine uniek, dus `docker create` van
+    # aimm-verify-poort-<webpoort> slaagt voor maar één run tegelijk en reserveert het
+    # paar. Daarna toetst één probecontainer of de Engine beide poorten op 127.0.0.1 kan
+    # publiceren. Het opruimen verwijdert de reservering (label nl.aimm.verify).
+    port=8600
+    while :; do
+        db_port=$((port + 10000))
+        if reserve=$(docker create --name "aimm-verify-poort-$port" --label "nl.aimm.verify=$project" \
+            --entrypoint true "$db_image" 2>&1); then
+            claim_volume "aimm-verify-poort-$port"
+            if probe=$(docker run --rm --cap-drop ALL -p "127.0.0.1:$port:5432" \
+                -p "127.0.0.1:$db_port:5433" --entrypoint true "$db_image" 2>&1); then
+                break
+            fi
+            docker rm -fv "aimm-verify-poort-$port" >/dev/null 2>&1
+            case $probe in
+                *"address already in use"* | *"port is already allocated"*) say "Poort $port of $db_port is bezet" ;;
+                *) printf '%s\n' "$probe" | stamp; fail "poort $port of $db_port is niet te controleren via Docker" ;;
+            esac
+        else
+            case $reserve in
+                *"is already in use"* | *Conflict*) say "Poort $port is gereserveerd door een andere verify-run" ;;
+                *) printf '%s\n' "$reserve" | stamp; fail "kan poort $port niet reserveren via Docker" ;;
+            esac
+        fi
+        port=$((port + 1))
+        [ "$port" -le 8699 ] || fail "geen vrij poortpaar in 8600-8699 / 18600-18699"
+    done
+    say "Poorten $port (web) en $db_port (db) gereserveerd (container aimm-verify-poort-$port)"
+    host="$project.localhost"
+    secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+    (
+        umask 077
+        set -C
+        cat >"$env_file" <<ENV
+COMPOSE_PROJECT_NAME=$project
+AIMM_WEB_PORT=$port
+AIMM_DB_PORT=$db_port
+AIMM_HOSTNAME=$host
+POSTGRES_USER=aimm
+POSTGRES_PASSWORD=$(secret)
+POSTGRES_DB=aimm
+LOG_LEVEL=INFO
+AIMM_API_URL=http://api:8000
+AIMM_API_KEY=$(secret)
+AIMM_DB_APP_PASSWORD=$(secret)
+AIMM_DB_TEST_PASSWORD=$(secret)
+ENV
+    ) || fail "kan $env_file niet aanmaken"
+    AIMM_KEY=$(env_value AIMM_API_KEY)
+    export AIMM_KEY
+    AIMM_COOKIE=
+    export AIMM_COOKIE
+    origin="http://$host:$port"
+    # shellcheck disable=SC2034 # voor de verify-scripts: web via de servicenaam
+    web=http://web:3000
+    say "Project $project, webpoort $port, databasepoort $db_port, hostnaam $host, web-origin $origin"
+    say "dc = docker compose -p $project --env-file artifacts/.$verify_name-$started.env"
+}
