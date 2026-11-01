@@ -143,8 +143,10 @@ wait_job
 case $job in "daily|succeeded|aimm-"*"-daily.dump|") ;; *) fail "geen geslaagde dagelijkse back-up: $job" ;; esac
 backups
 [ "$(count_own)" -eq 1 ] || fail "verwacht precies één back-up"
-must docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' "$(container backup)"
-expect "volume:${project}_backups:/backups"
+# Alleen het back-upvolume: het VOLUME-pad van de postgres-image heeft een tmpfs en
+# levert dus geen anoniem volume op.
+must docker inspect -f '{{len .Mounts}} mounts: {{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' "$(container backup)"
+expect "1 mounts: volume:${project}_backups:/backups "
 # Containerroot zonder capabilities; de map en de back-up zijn van die gebruiker.
 must dc exec -T backup sh -c 'id -u; grep ^CapEff /proc/self/status; stat -c "%u %a %n" /backups /backups/*.dump'
 [ "$(sed -n 1p "$out" | tr -d '\r')" = 0 ] || fail "backup draait niet als containerroot"

@@ -41,7 +41,9 @@ bestandsrechten en schrijft alleen in een map die van hem is.
 Geen container krijgt een bind-mount van projectbestanden: de agent-Engine ziet de
 projectpaden niet. Wat een container nodig heeft, komt via de buildcontext in de image
 (`COPY`), ook `db-init.sh` en de lockfilecontrole. De enige bind-mount is
-`AIMM_BACKUP_DIR` van main; `docker compose config` toont verder alleen volumes.
+`AIMM_BACKUP_DIR` van main; `docker compose config` toont verder alleen volumes en een
+leeg tmpfs op `/var/lib/postgresql` van `backup`. Dat pad is een `VOLUME` van de
+postgres-image; zonder die mount kreeg elke back-upcontainer een anoniem volume.
 
 Databaserollen: `migrate` en `backup` gebruiken `POSTGRES_USER` (eigenaar van schema's en tabellen);
 `api` en de seed gebruiken `aimm_app` zonder superuser- of migratierechten. Integratietests
