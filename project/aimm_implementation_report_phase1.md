@@ -1733,6 +1733,49 @@ Deze administratieve afronding vinkt de uitvoering van het reviewherstel af;
 een onafhankelijke herbeoordeling met PASS blijft vóór merge vereist.
 De branch wordt gepusht en blijft ongemerged.
 
+## Korte tracebacks in de testdienst (Claude, 1 november)
+
+Uitgangspunt: `d740927`. De herbeoordeling vond dat `SecretStr` alleen eigen
+frames afschermt. Pytest toont in de standaard tracebackstijl ook de argumenten
+van libraryframes; psycopg krijgt `conninfo` en `kwargs` met het wachtwoord mee.
+Elke verbindingsfout (database niet klaar, verkeerd wachtwoord, netwerk) toonde
+daardoor het testwachtwoord, in de fixture, `_counts` en `Runtime`.
+
+Herstel: de dienst `test` in `compose.yaml` zet `PYTEST_ADDOPTS: --tb=short`.
+Korte tracebacks tonen geen frame-argumenten. Dit geldt voor de directe
+`docker compose run --rm test` en voor de integratiestap in `verify-1b.sh`.
+`SecretStr` en `Field(repr=False)` blijven als extra laag staan. Wie zelf
+`--tb=long` of `--showlocals` meegeeft, zet de afscherming weer uit.
+
+### Uitvoeringsbewijs
+
+- `docker compose build test`: exit 0; log `artifacts/tbshort-test-build-20261101.log`.
+  `docker compose config test` toont `PYTEST_ADDOPTS: --tb=short`.
+- Foutproef verbindingsfout: een override buiten de repository zet
+  `TEST_DATABASE_URL` op poort 5433 met het echte wachtwoord via
+  Compose-interpolatie, dus niet op de commandoregel.
+  `docker compose -f compose.yaml -f <override> run --rm -T test`: exit 1,
+  `1 error` in de fixture, `psycopg.OperationalError ... Connection refused`.
+  Ruwe uitvoer in geheugen getoetst op de vier actuele geheimen uit `.env`:
+  0 treffers; geen `conninfo =` of `kwargs =` in de uitvoer.
+  Log `artifacts/tbshort-faalproef-verbinding-20261101.log`.
+- Tegenproef met dezelfde override en `-e PYTEST_ADDOPTS=` (standaardstijl):
+  exit 1, `conninfo =` en `kwargs =` zichtbaar, 4 treffers van
+  `AIMM_DB_TEST_PASSWORD`. Daarmee is het lek aangetoond en is `--tb=short` de
+  oorzaak van de afscherming. Alleen tijdstip, exit, tellingen en markers zijn
+  opgeslagen, geen uitvoer: `artifacts/tbshort-tegenproef-standaardstijl-20261101.log`.
+- `docker compose run --rm -T test` zonder override: exit 0, `1 passed`;
+  log `artifacts/tbshort-integration-20261101.log`.
+- `sh scripts/check.sh`: exit 0, `LAAG 1 GESLAAGD`; log `artifacts/tbshort-check-20261101.log`.
+- `sh scripts/verify-1b.sh` (buildcache): exit 0, `ALLE CONTROLES GESLAAGD`,
+  integratiestap `1 passed`, wegwerpproject opgeruimd. Logs
+  `artifacts/tbshort-verify-console-20261101.log` en `artifacts/verify-1b-20261101T133824Z.log`.
+  `--no-cache` niet gedraaid: Dockerfiles en lockfiles zijn ongewijzigd.
+
+Grens: de tegenproef bevestigt het lek met het actuele testwachtwoord in het
+geheugen van de proef. Die uitvoer is niet bewaard; de container is met `--rm`
+verwijderd.
+
 ## Bijlage — Historische fase-1-takenlijst
 
 Overgenomen uit `63323d5:project/aimm_todo.md`; inhoud en historische status
