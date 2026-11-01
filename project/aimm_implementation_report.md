@@ -1549,3 +1549,20 @@ blijft staan. ShellCheck is niet beschikbaar in deze runner en is niet uitgevoer
 De bestaande ongetrackte `.claude/` is ongemoeid gelaten. Dit oordeel betreft de
 branch tot en met `8c298e0`; reviewdocumentatie wordt afzonderlijk gecommit en de CI
 op die nieuwe branchtip wordt vóór de merge opnieuw gecontroleerd.
+
+### Merge db-hostpoort (Codex)
+
+De reviewdocumentatie en todo zijn afzonderlijk gestaged, gecontroleerd met
+`git diff --cached --stat` en gecommit als `dd181d2` (`DOC:`), daarna naar de branch
+gepusht. CI op die exacte reviewcommit: `completed/success`,
+[Controle 41307707627](https://github.com/efhsg/aimm/actions/runs/41307707627), bevestigd
+met `gh run watch --exit-status` (exit 0) en `gh run view`;
+`artifacts/codex-db-hostpoort-ci-review.json` bevat SHA en uitkomst.
+
+Vervolgens `git switch main` en `git merge --no-ff feat/db-hostpoort`: exit 0,
+mergecommit `c081127`. `sh scripts/check.sh` op main na de merge: exit 0,
+`LAAG 1 GESLAAGD`; log `artifacts/codex-db-hostpoort-check-main.log`.
+Deze aanvulling wijzigt alleen documentatie; lokale links en `git diff --check`
+worden vóór de documentatiecommit gecontroleerd. Push, main-CI en branchverwijdering
+volgen na deze vastlegging; hun gecontroleerde eindtoestand staat in het
+opleverantwoord, zodat deze tekst geen toekomstige uitvoering als bewijs opvoert.
