@@ -43,6 +43,10 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   `verify-*.sh` groen, CI groen op de branch, en een review door de andere agent
   (Claude ↔ Codex) met eindoordeel PASS. Daarna mergen en pushen.
 - Alleen documentatie: direct op `main`, na controle van links.
+- `.githooks/pre-commit` weigert commits op `main` met wijzigingen buiten `*.md`;
+  het afronden van een merge (`MERGE_HEAD`) blijft toegestaan. Activeer de hook
+  eenmalig per clone met `git config core.hooksPath .githooks` (geldt dan ook voor
+  alle worktrees); omzeil hem niet met `--no-verify`.
 - Eén schrijvende run per map; parallel werk in een eigen worktree.
 - Neem technische keuzes binnen de afgesproken richting zelf. Leg Erwin alleen
   echte keuzes voor: scope, risico of iets onomkeerbaars.

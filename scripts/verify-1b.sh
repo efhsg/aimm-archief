@@ -5,18 +5,28 @@
 # HTTP-controles lopen daarom binnen het stacknetwerk: de runner bereikt 127.0.0.1
 # van de host niet. Alle uitvoer gaat met tijdstempels naar
 # artifacts/verify-1b-<UTC>.log; bij een afwijking komen `docker compose ps -a` en
-# `docker compose logs` erbij. Geheimen uit .env komen niet in het log.
+# `docker compose logs` erbij. Geheimen komen niet in het log.
 #
 # Gebruik vanuit de repository-root:
 #   sh scripts/verify-1b.sh            schone installatie: images zonder buildcache
 #   sh scripts/verify-1b.sh --cached   sneller, met buildcache (geen bewijs van een
 #                                      schone installatie)
 #
-# Let op: na het aanmaken of aanvullen van .env (Compose heeft die nodig) volgt
-# `docker compose down --volumes`; de fictieve database van dit project wordt gewist.
-# Na afloop blijft de stack draaien, zodat je de pagina in de browser kunt bekijken.
-# Een bezette webpoort is een afwijking in stap 1, niet pas bij de start.
+# De doorloop draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met een eigen
+# env-bestand (artifacts/.verify-1b-<UTC>.env), eigen geheimen en de eerste vrije
+# webpoort vanaf 8600. De .env, containers en het volume van de werkinstantie
+# (aimm-dev of een worktree) worden niet gelezen of aangeraakt. Na afloop, ook bij een
+# afwijking of afbreken, verwijdert het script containers (ook de claims), netwerk,
+# volumes en images van het wegwerpproject en het env-bestand. De gedeelde
+# tooling-images blijven.
 set -u
+
+# Alleen het wegwerp-env-bestand bepaalt de Compose-variabelen: een geëxporteerde
+# variabele zou daar voorrang op krijgen.
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES \
+    AIMM_WEB_PORT AIMM_HOSTNAME AIMM_API_URL AIMM_API_KEY AIMM_SESSION_DAYS \
+    AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD POSTGRES_USER POSTGRES_PASSWORD \
+    POSTGRES_DB LOG_LEVEL
 
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
@@ -37,9 +47,20 @@ frontend_tooling=aimm-frontend-tooling:node26.13.0-pnpm12.16.1
 mkdir -p artifacts || exit 1
 started=$(date -u +%Y%m%dT%H%M%SZ)
 log="$root/artifacts/verify-1b-$started.log"
+# Atomair aanmaken: een tweede run in dezelfde seconde en map stopt hier.
+if ! (set -C && : >"$log") 2>/dev/null; then
+    echo "Log $log bestaat al: er is in dezelfde seconde een andere verify-run gestart." >&2
+    exit 1
+fi
 out="$root/artifacts/.verify-1b-$started.out"
 rc_file="$root/artifacts/.verify-1b-$started.rc"
-trap 'rm -f "$out" "$rc_file"' EXIT
+env_file="$root/artifacts/.verify-1b-$started.env"
+# Tijd plus willekeurig achtervoegsel: ook twee runs in dezelfde seconde, uit
+# verschillende worktrees, krijgen elk een eigen project.
+project=aimm-verify-$(printf '%s' "$started" | tr '[:upper:]' '[:lower:]')-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')
+owned=
+# Anonieme volumes van de claimcontainers (de postgres-image verklaart VOLUME).
+claim_volumes=
 step=-1
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -54,13 +75,60 @@ stamp() {
 
 fail() {
     say "AFWIJKING in stap $step: $*"
-    say "--- docker compose ps -a"
-    docker compose ps -a 2>&1 | stamp
-    say "--- docker compose logs"
-    docker compose logs --no-color --timestamps 2>&1 | stamp
+    if [ -n "$owned" ]; then
+        say "--- docker compose ps -a"
+        dc ps -a 2>&1 | stamp
+        say "--- docker compose logs"
+        dc logs --no-color --timestamps 2>&1 | stamp
+    fi
     say "VERIFICATIE MISLUKT; log: $log"
     exit 1
 }
+
+# Elke Compose-aanroep gaat expliciet naar het wegwerpproject en zijn env-bestand.
+dc() { docker compose -p "$project" --env-file "$env_file" "$@"; }
+
+leftovers() {
+    {
+        docker ps -aq --filter "label=com.docker.compose.project=$project"
+        docker ps -aq --filter "label=nl.aimm.verify-1b=$project"
+        docker volume ls -q --filter "label=com.docker.compose.project=$project"
+        docker network ls -q --filter "label=com.docker.compose.project=$project"
+        docker images -q --filter "reference=$project-*"
+        for volume in $claim_volumes; do
+            docker volume ls -q --filter "name=^$volume\$"
+        done
+    } 2>&1
+}
+
+# Bij elke afloop: alleen wat dit script onder $project heeft aangemaakt verdwijnt.
+cleanup() {
+    status=$?
+    trap - EXIT
+    if [ -n "$owned" ]; then
+        say "=== Opruimen: wegwerpproject $project"
+        [ ! -f "$env_file" ] || dc --profile tools down --volumes --remove-orphans 2>&1 | stamp
+        docker ps -aq --filter "label=nl.aimm.verify-1b=$project" | xargs -r docker rm -fv >/dev/null 2>&1
+        for image in backend web backend-test e2e; do
+            if docker image inspect "$project-$image" >/dev/null 2>&1; then
+                docker image rm "$project-$image" 2>&1 | grep -v '^Deleted:' | stamp
+            fi
+        done
+        rest=$(leftovers)
+        if [ -n "$rest" ]; then
+            say "OPRUIMEN ONVOLLEDIG; resten van $project:"
+            printf '%s\n' "$rest" | stamp
+            [ "$status" -ne 0 ] || status=1
+        else
+            say "Geen containers, volumes, netwerken of images van $project meer"
+        fi
+    fi
+    rm -f "$out" "$rc_file" "$env_file"
+    say "Log: $log"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' HUP INT TERM
 
 begin() {
     step=$((step + 1))
@@ -84,10 +152,10 @@ expect_regex() { grep -qE -- "$1" "$out" || fail "verwacht in uitvoer (regex): $
 
 expect_not() { if grep -qF -- "$1" "$out"; then fail "onverwacht in uitvoer: $1"; fi; }
 
-env_value() { sed -n "s/^$1=//p" .env | tail -n 1; }
+env_value() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
 
 container() {
-    id=$(docker compose ps -q "$1")
+    id=$(dc ps -q "$1")
     [ -n "$id" ] || fail "geen container voor $1"
     printf '%s' "$id"
 }
@@ -113,7 +181,7 @@ port_bindings() {
 # Modus ok faalt bij status >= 400; any en status falen alleen bij geen antwoord.
 fetch_js='const [url, mode] = process.argv.slice(1); fetch(url, { signal: AbortSignal.timeout(20000) }).then(async (r) => { const body = await r.text(); if (mode !== "status") console.log(body); console.log(`HTTP ${r.status}`); if (mode === "ok" && !r.ok) process.exit(1); }, (e) => { console.log(`fout ${e.message}`); process.exit(1); });'
 
-http_get() { must docker compose exec -T web node -e "$fetch_js" "$1" "${2:-ok}"; }
+http_get() { must dc exec -T web node -e "$fetch_js" "$1" "${2:-ok}"; }
 
 ready_probe() {
     http_get http://api:8000/health/ready any
@@ -157,8 +225,8 @@ browser_state() {
     label=$1
     shift
     shot="$root/artifacts/verify-1b-$started-$label.png"
-    say "\$ docker compose run --rm -T --no-deps e2e node --input-type=module - $* < scripts/browser-state.mjs"
-    docker compose run --rm -T --no-deps e2e node --input-type=module - "$@" \
+    say "\$ dc run --rm -T --no-deps e2e node --input-type=module - $* < scripts/browser-state.mjs"
+    dc run --rm -T --no-deps e2e node --input-type=module - "$@" \
         <"$root/scripts/browser-state.mjs" >"$out" 2>&1
     rc=$?
     sed -n 's/^PNG //p' "$out" | base64 -d >"$shot" 2>/dev/null
@@ -182,26 +250,89 @@ say "UID $(id -u), DOCKER_HOST=${DOCKER_HOST:-standaard}"
 locks_before=$(lockfiles_hash)
 say "Lockfiles (git hash-object uv.lock, pnpm-lock.yaml): $locks_before"
 
-begin "Ontbrekende .env aanmaken, daarna schone start"
-must sh docker/setup-env.sh
-project=$(env_value COMPOSE_PROJECT_NAME)
-port=$(env_value AIMM_WEB_PORT)
-host=$(env_value AIMM_HOSTNAME)
-[ -n "$project" ] && [ -n "$port" ] || fail ".env mist COMPOSE_PROJECT_NAME of AIMM_WEB_PORT"
+begin "Wegwerpproject: eigen env-bestand, projectnaam en webpoort"
+case $project in
+    aimm-verify-[0-9]*-[0-9a-f]*) ;;
+    *) fail "onverwachte projectnaam: $project" ;;
+esac
+work_project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env 2>/dev/null | tail -n 1)
+say "Werkinstantie (alleen de naam uit .env, als die bestaat): ${work_project:-geen}"
+[ "$project" != "$work_project" ] || fail "wegwerpproject heeft de naam van de werkinstantie"
+db_image=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\)[[:space:]]*$/\1/p' compose.yaml | head -n 1)
+[ -n "$db_image" ] || fail "geen postgres-image in compose.yaml"
+docker image inspect "$db_image" >/dev/null 2>&1 || must docker pull "$db_image"
+# Claim op de projectnaam: de containernaam is per Engine uniek. Alleen na een
+# geslaagde claim ruimt dit script het project ook weer op.
+[ -z "$(leftovers)" ] || fail "project $project bestaat al; het script ruimt alleen eigen projecten op"
+docker create --name "$project-claim" --label "nl.aimm.verify-1b=$project" \
+    --entrypoint true "$db_image" >/dev/null || fail "kan projectnaam $project niet claimen"
+owned=1
+# Legt het anonieme volume van een claimcontainer vast voor de eindcontrole.
+claim_volume() {
+    volume=$(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$1") || fail "kan volume van $1 niet vastleggen"
+    claim_volumes="$claim_volumes $volume"
+    say "Claimcontainer $1, volume: ${volume:-geen}"
+}
+claim_volume "$project-claim"
+# De eerste webpoort vanaf 8600 die vrij is; werkinstanties gebruiken 8504-8599.
+# Reservering: een containernaam is per Engine uniek, dus `docker create` van
+# aimm-verify-poort-<poort> slaagt voor maar één run tegelijk. Daarna toetst een
+# probecontainer of de Engine de poort op 127.0.0.1 kan publiceren. Het opruimen
+# verwijdert de reservering (label nl.aimm.verify-1b).
+port=8600
+while :; do
+    if reserve=$(docker create --name "aimm-verify-poort-$port" --label "nl.aimm.verify-1b=$project" \
+        --entrypoint true "$db_image" 2>&1); then
+        claim_volume "aimm-verify-poort-$port"
+        if probe=$(docker run --rm --cap-drop ALL -p "127.0.0.1:$port:5432" \
+            --entrypoint true "$db_image" 2>&1); then
+            break
+        fi
+        docker rm -fv "aimm-verify-poort-$port" >/dev/null 2>&1
+        case $probe in
+            *"address already in use"* | *"port is already allocated"*) say "Poort $port is bezet" ;;
+            *) printf '%s\n' "$probe" | stamp; fail "poort $port is niet te controleren via Docker" ;;
+        esac
+    else
+        case $reserve in
+            *"is already in use"* | *Conflict*) say "Poort $port is gereserveerd door een andere verify-run" ;;
+            *) printf '%s\n' "$reserve" | stamp; fail "kan poort $port niet reserveren via Docker" ;;
+        esac
+    fi
+    port=$((port + 1))
+    [ "$port" -le 8699 ] || fail "geen vrije webpoort in 8600-8699"
+done
+say "Poort $port gereserveerd (container aimm-verify-poort-$port)"
+host="$project.localhost"
+secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+(
+    umask 077
+    set -C
+    cat >"$env_file" <<ENV
+COMPOSE_PROJECT_NAME=$project
+AIMM_WEB_PORT=$port
+AIMM_HOSTNAME=$host
+POSTGRES_USER=aimm
+POSTGRES_PASSWORD=$(secret)
+POSTGRES_DB=aimm
+LOG_LEVEL=INFO
+AIMM_API_URL=http://api:8000
+AIMM_API_KEY=$(secret)
+AIMM_DB_APP_PASSWORD=$(secret)
+AIMM_DB_TEST_PASSWORD=$(secret)
+ENV
+) || fail "kan $env_file niet aanmaken"
 AIMM_KEY=$(env_value AIMM_API_KEY)
-[ -n "$AIMM_KEY" ] || fail ".env mist AIMM_API_KEY"
 export AIMM_KEY
 AIMM_COOKIE=
 export AIMM_COOKIE
 origin="http://$host:$port"
 web=http://web:3000
 say "Project $project, poort $port, hostnaam $host, web-origin $origin"
-must docker compose down --volumes --remove-orphans
-db_image=$(docker compose config --images db)
-[ -n "$db_image" ] || fail "geen image voor db in compose.yaml"
-run docker run --rm --pull missing --cap-drop ALL -p "127.0.0.1:$port:5432" --entrypoint true "$db_image" ||
-    fail "poort $port op 127.0.0.1 is niet te publiceren (zie de Docker-melding hierboven); stop wat die poort gebruikt of pas AIMM_WEB_PORT in .env aan"
-say "Poort $port op 127.0.0.1 is vrij"
+say "dc = docker compose -p $project --env-file artifacts/.verify-1b-$started.env"
+must dc config --images
+expect "$project-backend"
+expect "$project-web"
 
 begin "Tooling-image backend bouwen"
 must docker build $no_cache --target tooling -t "$backend_tooling" -f docker/backend.Dockerfile .
@@ -235,57 +366,57 @@ must docker run --rm \
     "$frontend_tooling" pnpm install --lockfile-only --frozen-lockfile
 
 begin "App-images bouwen (er draait geen database of API)"
-must docker compose ps --all --quiet
+must dc ps --all --quiet
 [ ! -s "$out" ] || fail "er draaien nog containers tijdens de build"
 # Met profiel tools: ook de testimage (integratietests); migrate gebruikt de backendimage.
-must docker compose --profile tools build $no_cache
+must dc --profile tools build $no_cache
 must docker image inspect --format '{{.RepoTags}}' "$project-backend" "$project-web" "$project-backend-test" "$project-e2e"
 
 begin "Database starten"
-must docker compose up -d --wait --wait-timeout 120 db
+must dc up -d --wait --wait-timeout 120 db
 wait_healthy db 10
 
 begin "Migreren op een lege database"
-must docker compose run --rm -T migrate
+must dc run --rm -T migrate
 expect "Running upgrade  -> 0001"
 expect "Running upgrade 0001 -> 0002"
 
 begin "Tweede migratie wijzigt niets"
-must docker compose run --rm -T migrate
+must dc run --rm -T migrate
 expect_not "Running upgrade"
-must docker compose run --rm -T migrate alembic current
+must dc run --rm -T migrate alembic current
 expect "0002 (head)"
 
 begin "Rollen: applicatierol zonder superuser- of migratierechten, testdatabase apart"
 # Wachtwoorden blijven in de db-container (omgeving); het log toont alleen namen.
-must docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT rolname, rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname IN (current_user, '"'aimm_app', 'aimm_test'"') ORDER BY rolname"'
+must dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT rolname, rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname IN (current_user, '"'aimm_app', 'aimm_test'"') ORDER BY rolname"'
 expect "aimm|t|t|t"
 expect "aimm_app|f|f|f"
 expect "aimm_test|f|f|f"
-must docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT tableowner FROM pg_tables WHERE schemaname = '"'securities'"' GROUP BY tableowner"'
+must dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT tableowner FROM pg_tables WHERE schemaname = '"'securities'"' GROUP BY tableowner"'
 [ "$(tr -d '\r' <"$out")" = "$(env_value POSTGRES_USER)" ] || fail "tabellen in securities zijn niet van de migratierol"
-run docker compose exec -T db sh -c 'PGPASSWORD="$AIMM_DB_APP_PASSWORD" psql -h 127.0.0.1 -U aimm_app -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "CREATE TABLE securities.verboden (id int)"' &&
+run dc exec -T db sh -c 'PGPASSWORD="$AIMM_DB_APP_PASSWORD" psql -h 127.0.0.1 -U aimm_app -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "CREATE TABLE securities.verboden (id int)"' &&
     fail "aimm_app mag een tabel aanmaken"
 expect "permission denied for schema securities"
-run docker compose exec -T db sh -c 'PGPASSWORD="$AIMM_DB_APP_PASSWORD" psql -h 127.0.0.1 -U aimm_app -d aimm_test -c "SELECT 1"' &&
+run dc exec -T db sh -c 'PGPASSWORD="$AIMM_DB_APP_PASSWORD" psql -h 127.0.0.1 -U aimm_app -d aimm_test -c "SELECT 1"' &&
     fail "aimm_app kan verbinden met de testdatabase"
 expect "permission denied for database"
-run docker compose exec -T db sh -c 'PGPASSWORD="$AIMM_DB_TEST_PASSWORD" psql -h 127.0.0.1 -U aimm_test -d "$POSTGRES_DB" -c "SELECT 1"' &&
+run dc exec -T db sh -c 'PGPASSWORD="$AIMM_DB_TEST_PASSWORD" psql -h 127.0.0.1 -U aimm_test -d "$POSTGRES_DB" -c "SELECT 1"' &&
     fail "aimm_test kan verbinden met de applicatiedatabase"
 expect "permission denied for database"
 
 begin "Integratietest: mislukte notering laat geen gedeeltelijke seed achter (testdatabase)"
-must docker compose run --rm -T test pytest -m integration -p no:cacheprovider -W error -v
+must dc run --rm -T test pytest -m integration -p no:cacheprovider -W error -v
 expect "test_failed_listing_leaves_no_partial_seed_identity PASSED"
 expect "1 passed"
 
 begin "web en api starten (lege database)"
-must docker compose up -d --wait --wait-timeout 180 web api
+must dc up -d --wait --wait-timeout 180 web api
 wait_healthy api 10
 wait_healthy web 10
 
 begin "Status, poorten, gebruikers en gebouwde start zonder bronmounts"
-must docker compose ps
+must dc ps
 db_ports=$(port_bindings db)
 api_ports=$(port_bindings api)
 web_ports=$(port_bindings web)
@@ -295,7 +426,7 @@ say "Poortbindingen: db='$db_ports' api='$api_ports' web='$web_ports'"
 [ "$web_ports" = "127.0.0.1:$port->3000/tcp " ] || fail "web is niet alleen aan 127.0.0.1:$port gebonden: $web_ports"
 for check in api:1000 web:1000 db:999; do
     service=${check%%:*}
-    must docker compose exec -T "$service" id -u
+    must dc exec -T "$service" id -u
     [ "$(tr -d '\r\n' <"$out")" = "${check#*:}" ] || fail "$service draait niet als UID ${check#*:}"
 done
 for service in api web; do
@@ -304,12 +435,12 @@ for service in api web; do
 done
 must docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}' "$(container db)"
 say "db: alleen het volume en docker/db-init.sh (alleen-lezen) zijn gemount"
-must docker compose exec -T web sh -c 'env | cut -d= -f1 | sort'
+must dc exec -T web sh -c 'env | cut -d= -f1 | sort'
 expect_not "AIMM_API_KEY"
 expect_not "DATABASE_URL"
 
 begin "Logs na de start"
-must docker compose logs --no-color api web
+must dc logs --no-color api web
 expect "Application startup complete"
 expect_not "Traceback"
 
@@ -346,10 +477,10 @@ begin "Browser: ontgrendelen en de lege status van de aandelenpagina"
 browser_state leeg "Er zijn nog geen aandelen" --unlock
 
 begin "Seeden, twee keer"
-must docker compose run --rm -T api aimm seed
+must dc run --rm -T api aimm seed
 security_id=$(sed -n "s/^Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id \([0-9a-f-]*\))\$/\1/p" "$out")
 [ -n "$security_id" ] || fail "geen seedregel met id gevonden"
-must docker compose run --rm -T api aimm seed
+must dc run --rm -T api aimm seed
 expect "(id $security_id)"
 say "Seed-id $security_id is na herhalen gelijk"
 
@@ -375,7 +506,7 @@ api_call "$web/api/v1/auth/lock" --method POST --auth cookie --origin "$origin"
 expect "HTTP 204"
 expect "set-cookie: aimm_session=;"
 expect "Max-Age=0"
-must docker compose logs --no-color api
+must dc logs --no-color api
 expect_regex '\[[0-9a-f]{32}\] GET /api/v1/securities 200'
 expect_regex '\[[0-9a-f]{32}\] POST /api/v1/auth/unlock 401'
 
@@ -418,17 +549,17 @@ begin "Playwright-smoketest: ontgrendelen, hernoemen (fout en herstel), opnieuw 
 new_name="AIMM Demo-aandeel (hernoemd in de browser)"
 E2E_NEW_NAME=$new_name
 export E2E_NEW_NAME
-must docker compose run --rm -T --no-deps -e E2E_NEW_NAME e2e
+must dc run --rm -T --no-deps -e E2E_NEW_NAME e2e
 expect "1 passed"
 expect "HERNOEMD: $new_name"
 
 begin "Opleverdoorloop: onafhankelijk lezen, opnieuw seeden, containers vervangen"
 api_call "$detail" --auth bearer
 expect "\"name\":\"$new_name\""
-must docker compose run --rm -T api aimm seed
+must dc run --rm -T api aimm seed
 expect "Seed gereed: AIMM-DEMO '$new_name' (id $security_id)"
-must docker compose up -d --force-recreate --wait --wait-timeout 180 api web
-must docker compose ps --format '{{.Service}} {{.CreatedAt}} {{.Status}}'
+must dc up -d --force-recreate --wait --wait-timeout 180 api web
+must dc ps --format '{{.Service}} {{.CreatedAt}} {{.Status}}'
 api_call "$web/api/v1/securities" --auth bearer
 expect "\"id\":\"$security_id\""
 expect "\"name\":\"$new_name\""
@@ -441,11 +572,11 @@ unlock_session
 api_call "$web/api/v1/securities" --auth cookie
 expect "HTTP 200"
 rotated=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
-say "\$ AIMM_API_KEY=<nieuwe sleutel> docker compose up -d --wait api"
+say "\$ AIMM_API_KEY=<nieuwe sleutel> dc up -d --wait api"
 (
     AIMM_API_KEY=$rotated
     export AIMM_API_KEY
-    docker compose up -d --wait --wait-timeout 120 api
+    dc up -d --wait --wait-timeout 120 api
 ) >"$out" 2>&1 || fail "api start niet met de nieuwe sleutel"
 stamp <"$out"
 api_call "$web/api/v1/securities" --auth cookie
@@ -457,13 +588,13 @@ AIMM_KEY=$rotated
 api_call "$web/api/v1/securities" --auth bearer
 AIMM_KEY=$original_key
 expect "HTTP 200"
-must docker compose up -d --wait --wait-timeout 120 api
+must dc up -d --wait --wait-timeout 120 api
 api_call "$web/api/v1/securities" --auth bearer
 expect "HTTP 200"
-say "Oude cookie en sleutel 401 na rotatie, nieuwe sleutel 200; daarna weer de sleutel uit .env"
+say "Oude cookie en sleutel 401 na rotatie, nieuwe sleutel 200; daarna weer de oorspronkelijke sleutel"
 
 begin "API onbereikbaar: duidelijke melding in de browser, daarna herstel"
-must docker compose stop api
+must dc stop api
 api_call "$web/api/v1/securities" --auth bearer
 expect "HTTP 500"
 expect "x-request-id: afwezig"
@@ -471,14 +602,14 @@ browser_state onbereikbaar "De API is niet bereikbaar"
 expect "Aandelen laden mislukt: De API is niet bereikbaar."
 expect "Opnieuw proberen"
 expect_not "HTTP 500"
-must docker compose start api
+must dc start api
 wait_healthy api 60
 browser_state herstel "$new_name" --unlock
 
 begin "Persistentie na down en up"
-must docker compose down
+must dc down
 must docker volume inspect --format '{{.Name}}' "${project}_db-data"
-must docker compose up -d --wait --wait-timeout 180 web api
+must dc up -d --wait --wait-timeout 180 web api
 api_call "$web/api/v1/securities" --auth bearer
 expect "\"id\":\"$security_id\""
 expect "\"name\":\"$new_name\""
@@ -490,8 +621,8 @@ expect '{"status":"ready"}'
 expect "HTTP 200"
 
 begin "Readiness zonder database"
-must docker compose stop db
-must docker compose ps --status running --services
+must dc stop db
+must dc ps --status running --services
 expect "api"
 expect "web"
 expect_not "db"
@@ -507,7 +638,7 @@ expect "HTTP 503"
 expect "Database tijdelijk niet beschikbaar"
 
 begin "Database weer starten"
-must docker compose start db
+must dc start db
 wait_healthy db 90
 ready_probe
 expect '{"status":"ready"}'
@@ -516,7 +647,7 @@ api_call "$web/api/v1/securities" --auth bearer
 expect "\"id\":\"$security_id\""
 
 begin "Geen geheimen in logs"
-docker compose logs --no-color >"$out" 2>&1
+dc logs --no-color >"$out" 2>&1
 for name in AIMM_API_KEY POSTGRES_PASSWORD AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD; do
     value=$(env_value "$name")
     if grep -qF -- "$value" "$out" || grep -qF -- "$value" "$log"; then
@@ -537,5 +668,3 @@ say "Lockfiles nu: $locks_after"
 run git status --short -- backend/uv.lock frontend/pnpm-lock.yaml frontend/src/generated
 
 say "ALLE CONTROLES GESLAAGD"
-say "De stack draait; in de browser op de host: $origin (alleen via deze hostnaam: de API accepteert wijzigingen alleen van deze origin)"
-say "Log: $log"

@@ -104,9 +104,9 @@ De twee leidende ontwerpprincipes zijn:
 | Bedrijfsdata-import | FMP-adapter binnen Evidence | Expliciete import/actualisatie naar lokale opslag; analyses gebruiken het lokale gegevenscontract uit het MVP. |
 | Database-integratie | SQLAlchemy volgens Data Mapper | Interne opslagadapters; geen ORM-objecten in publieke contracten. |
 | Databasemigraties | Alembic | Eén geordende migratiegeschiedenis, gecontroleerde migraties en één expliciet uitvoeringscommando. |
-| Dependencybeheer | uv voor Python; pnpm voor Next.js | `uv.lock` en `pnpm-lock.yaml` in Git; gepinde tools, gecontroleerde installatie en expliciet onderhoud via containers. |
+| Dependencybeheer | uv voor Python; pnpm voor Next.js | `uv.lock` en `pnpm-lock.yaml` in Git; gepinde tools, gecontroleerde installatie en expliciet onderhoud in de PromptManager-runner. |
 | Kwaliteit | Ruff, mypy, TypeScript, ESLint; pytest en Playwright gericht | Lichte controles voor één gebruiker/ontwikkelaar; bescherming tegen relevante fouten, één Chromium-smoketest, geen dekkingsdoel. Zie ontwikkelstandaard. |
-| Repository en CI | GitHub + GitHub Actions | Kleine controle bij push via dezelfde Docker-commando's als lokaal; geen automatische deployment. Scope staat in het implementatieplan. |
+| Repository en CI | GitHub + GitHub Actions | Kleine controle bij push: CI draait `sh scripts/check.sh` (laag 1), hetzelfde commando als lokaal; geen Docker en geen automatische deployment. Scope staat in het implementatieplan. |
 | Coding-agents | Claude en Codex via PromptManager, alle lokale uitvoering in Docker | Hergebruik de projectworkflow zoals bij groeiwijze.nl. Agents draaien de snelle controles en Docker/Compose zelf in de PromptManager-runner, Docker via de agent-Engine; Erwin richt die eenmalig in. Zie het uitvoeringscontract in het implementatieplan. AIMM draait zelfstandig zonder PromptManager. |
 | Toegang | Eén langlevende API-sleutel | Eén eigenaar met volledige applicatierechten; browsercookie is `HttpOnly`, CLI gebruikt Bearer. Geen gebruikers- of rollentabellen. Details staan in het implementatieplan. |
 | Bestandsopslag | Eigen named Docker-volume | PDF’s, bijlagen en datasets; metadata en relatieve bestandsreferenties in PostgreSQL. Geen object-store in versie 1. |
@@ -447,18 +447,16 @@ De inhoudelijke scheiding blijft strikt: **data levert feiten, analytics bereken
 
 ### Een publieke voordeur per module
 
-Iedere domeinmodule krijgt `api.py` voor publieke operaties en `contracts.py` voor
-publieke datatypen. Andere modules importeren uitsluitend daaruit. Opslagmodellen
-blijven intern. De ontwikkelstandaard legt het concrete Securities-patroon en de
-exacte uitzonderingen voor applicatiesamenstelling en migratiemetadata vast.
+Iedere domeinmodule heeft één publieke voordeur voor operaties en datatypen; haar
+opslag blijft intern. De [ontwikkelstandaard](aimm_development_standards.md#3-eerste-referentiepatroon-securities)
+beheert de bestanden, importgrenzen en uitzonderingen.
 
 Een value-strategie vraagt bijvoorbeeld een metric via een publiek contract. Zij importeert niet de interne ROIC-calculator, voert geen SQL op financiële tabellen uit en opent geen interne databestanden van een andere module.
 
 ### Acyclische afhankelijkheden
 
-In de MVP coördineert Application de publieke module-API's. Securities heeft geen
-afhankelijkheid van andere domeinmodules. De rekenkern kent geen onderzoeksworkflow,
-opslag of strategiebeleid. Voor het toekomstbeeld kan Research publieke contracten
+In de MVP coördineert Application de publieke module-API's. De rekenkern kent geen
+onderzoeksworkflow, opslag of strategiebeleid. Voor het toekomstbeeld kan Research publieke contracten
 van Analytics, Strategies, Knowledge en Portfolio gebruiken; de omgekeerde richting
 is niet toegestaan. Introduceer deze afhankelijkheden niet vooraf in de MVP.
 

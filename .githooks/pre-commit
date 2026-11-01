@@ -1,0 +1,20 @@
+#!/bin/sh
+# Weigert een commit op main met wijzigingen buiten *.md (AGENTS.md: code via een
+# branch, alleen documentatie direct op main). Een samenvoeging die met `git commit`
+# wordt afgerond (MERGE_HEAD aanwezig) mag wel: dat is de merge na review.
+# Activeren per clone: git config core.hooksPath .githooks
+set -eu
+
+branch=$(git symbolic-ref --short -q HEAD || true)
+[ "$branch" = main ] || exit 0
+git rev-parse -q --verify MERGE_HEAD >/dev/null && exit 0
+
+# Ook verwijderingen en beide kanten van een hernoeming tellen mee.
+if git diff --cached --quiet --no-renames -- . ':(exclude,glob)**/*.md'; then
+    exit 0
+fi
+
+echo "Commit op main geweigerd: wijzigingen buiten *.md horen op een branch." >&2
+git diff --cached --name-status --no-renames -- . ':(exclude,glob)**/*.md' >&2
+echo "Maak een branch (git switch -c <naam>) en commit daar; zie AGENTS.md." >&2
+exit 1

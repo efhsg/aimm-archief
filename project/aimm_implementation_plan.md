@@ -1,7 +1,7 @@
 # AIMM — Technisch implementatieplan
 
 **Datum:** 30 oktober 2026  
-**Versie:** 1.39  
+**Versie:** 1.40\
 **Status:** Plan voor fase 1 (ontwikkelfundament); implementatie nog niet gestart.  
 **Doelproject:** `/opt/dev/aim/aimm`
 
@@ -41,9 +41,9 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 | Node | 26 LTS, gelijk aan de PromptManager-runner (26.13.0) |
 | Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest; één Playwright-smoketest in Chromium |
 | API-typen | openapi-typescript, gegenereerd uit een geëxporteerd schema |
-| Compose | Eén Compose-project per worktree, naam en webpoort uit `.env`; main: `aimm-dev`, `127.0.0.1:8504`; worktrees vanaf 8505 |
+| Compose | Eén Compose-project per worktree, naam en webpoort uit `.env`; nieuwe naam `aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>` vanaf poort 8505; `aimm-dev`/8504 alleen via de bestaande `.env` van main; `verify-1b.sh` in een wegwerpproject vanaf 8600 |
 | Toegang | Eén eigenaar, één langlevende API-sleutel; geen gebruikers of rollen |
-| Repository en CI | GitHub `efhsg/aimm`, private tot fase 2; lichte GitHub Actions-controle bij push, geen deployment |
+| Repository en CI | GitHub `efhsg/aimm`, private tot fase 2; lichte GitHub Actions-controle bij push (`sh scripts/check.sh`), geen deployment |
 | Agentomgeving | Ontwikkelen via PromptManager, project-stack `static`, root `/projects/aim/aimm`; zie hoofdstuk 3 |
 
 Exacte patchversies worden bij stap 0 vastgelegd in Dockerfiles, `.python-version`,
@@ -64,7 +64,7 @@ bedient voor AIMM verder geen Docker.
 | Laag | Wie | Wat | Waar |
 |---|---|---|---|
 | 1 Snel | Agent | Dependencies installeren uit locks, formatting, linting, typen, importgrenzen, pytest zonder database, OpenAPI-export en typegeneratie | PromptManager-runner (Node 26, uv, Python 3.15, pnpm) |
-| 2 Zwaar | Agent of CI | Imagebuilds, starten, migraties, PostgreSQL-integratietests, Playwright | PromptManager-runner via de agent-Engine: Compose-commando's uit de README en `scripts/verify-1b.sh` |
+| 2 Zwaar | Agent | Imagebuilds, starten, migraties, PostgreSQL-integratietests, Playwright | PromptManager-runner via de agent-Engine: Compose-commando's uit de README en `scripts/verify-1b.sh` |
 
 Laag 1 gebruikt de commando's uit [AGENTS.md](../AGENTS.md#commandos), laag 2 die uit
 de [README](../README.md); op de host en in de runner zijn ze gelijk.
@@ -97,8 +97,10 @@ de [README](../README.md); op de host en in de runner zijn ze gelijk.
   worktrees op de host en in de runner werken.
 - Eigen database per worktree: elke worktree is een eigen Compose-project met eigen
   containers, netwerk en PostgreSQL-volume. Het setupcommando maakt de ontbrekende
-  `.env` van de worktree aan met eigen `COMPOSE_PROJECT_NAME` (`aimm-<suffix>`),
-  webpoort, hostnaam en (vanaf 1b) sleutel. Start een tweede stack pas wanneer je hem nodig hebt.
+  `.env` van de worktree aan met eigen `COMPOSE_PROJECT_NAME`
+  (`aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>`), webpoort, hostnaam en
+  (vanaf 1b) sleutel. Start een tweede stack pas wanneer je hem nodig hebt. `verify-1b.sh` raakt de werkinstantie niet: het draait in een eigen
+  wegwerpproject en ruimt dat na afloop op.
 - Elke instantie heeft een eigen hostnaam, bijvoorbeeld `aimm-<suffix>.localhost`;
   host-only cookies zijn per hostnaam gescheiden, een andere poort alleen niet.
 - Eén schrijvende agentrun per worktree.
@@ -157,9 +159,9 @@ draaien zonder root. `db` gebruikt de officiële PostgreSQL-image en draait dire
 Docker-socket, SSH-map of PromptManager-credentials.
 
 **Dependencies.** Elke Dockerfile heeft een kleine `tooling`-stage met de gepinde
-uv/Python- of Node/pnpm-versie. Lockfiles ontstaan met precies die versies, in de
-tooling-stage of in de PromptManager-runner (zelfde versies); dat geldt ook voor
-latere dependencywijzigingen. Applicatie-images installeren met `uv sync --locked`
+uv/Python- of Node/pnpm-versie. Lockfiles ontstaan en wijzigen in de PromptManager-runner,
+met precies die versies; de tooling-stage controleert ze alleen-lezend, want op de
+agent-Engine kan een container niet in de worktree schrijven. Applicatie-images installeren met `uv sync --locked`
 en `pnpm install --frozen-lockfile`. De backendomgeving staat in `/opt/venv`, de
 frontenddependencies in `/app/node_modules` van de image. Bind alleen bron-, test-
 en configuratiepaden; geen dependencyvolumes die een nieuwe image overschaduwen.
@@ -215,36 +217,26 @@ Dit contract begrenst fase 1; het is een referentiepatroon, geen definitief
 effectenregister. Het Securities-model mag in fase 2 na de canonical-validatie
 worden vervangen.
 
-| Veld | Betekenis en seedwaarde |
-|---|---|
-| `id` | Stabiele UUID, bij eerste seed aangemaakt en daarna behouden |
-| `name` | Bewerkbare weergavenaam; initieel `AIMM Demo-aandeel` |
-| `symbol` | `AIMM-DEMO`, niet bewerkbaar |
-| `exchange` | `DEMO`, fictieve beurscode, niet bewerkbaar |
-| `currency` | `EUR`, niet bewerkbaar |
-| `is_fictitious` | `true`; de UI toont altijd een fictief-label |
+Routes, velden en statuscodes staan in OpenAPI, de bron voor het transportcontract:
+`frontend/src/generated/openapi.json` (geëxporteerd met `sh scripts/api-types.sh`,
+bewaakt door de driftcontrole). Lijst (`GET /api/v1/securities`) en detail
+(`GET /api/v1/securities/{security_id}`) horen bij 1a, hernoemen (`PATCH`) bij 1b.
+Hieronder alleen het gedrag dat OpenAPI niet vastlegt.
 
 De seed maakt onderneming, effect en notering atomair aan via een stabiele interne
-seedidentiteit. Herhaald seeden behoudt identifiers en gebruikerswijzigingen. Geen
-seed tijdens de normale start.
+seedidentiteit: het fictieve aandeel `AIMM-DEMO` op beurscode `DEMO` in `EUR`, met
+beginnaam `AIMM Demo-aandeel`; de UI toont altijd een fictief-label. Het `id` is een
+UUID die bij de eerste seed ontstaat. Herhaald seeden behoudt identifiers en
+gebruikerswijzigingen. Geen seed tijdens de normale start.
 
-| Route | Invoer | Succes | Deel |
-|---|---|---|---|
-| `GET /api/v1/securities` | Geen filters | `200`, array gesorteerd op `id`; leeg geeft `[]` | 1a |
-| `GET /api/v1/securities/{id}` | UUID | `200`, één object | 1a |
-| `PATCH /api/v1/securities/{id}` | JSON met uitsluitend `name` | `200`, volledig object na commit | 1b |
-
-`name`: string, witruimte trimmen, daarna 1–200 tekens; geen impliciete conversie.
-Onbekende velden, ontbrekende naam of ongeldige UUID geven `422`; een onbekende
-UUID `404`. Een ongeldige wijziging schrijft niets. Bij gelijktijdige wijzigingen
-wint de laatste commit. Geen create-, delete- of foutinjectie-endpoints.
+De lijst is gesorteerd op `id`; leeg geeft `[]`. Alleen `name` is bewerkbaar:
+witruimte trimmen, daarna 1–200 tekens, geen impliciete conversie. `PATCH` geeft het
+volledige object na commit. Een ongeldige wijziging schrijft niets. Bij gelijktijdige
+wijzigingen wint de laatste commit. Geen create-, delete- of foutinjectie-endpoints.
 
 De frontend haalt de lijst op en opent het gekozen aandeel via de detailroute,
 zonder hardgecodeerd ID. Toon laden, leeg, succes en fout. Bij een mislukte opslag
 blijft de invoer staan; toon geen succes vóór bevestiging door de API.
-
-Zodra de routes in FastAPI bestaan, is OpenAPI de bron voor het veldschema en
-vervangen we deze tabellen door een verwijzing.
 
 `/health/live` bewijst dat het proces reageert. `/health/ready` controleert met
 begrensde wachttijd de database en de verwachte migratiestatus.
@@ -285,7 +277,7 @@ een tweede keer wijzigt niets. Gegevens overleven `down`/`up`.
 
 **Gereed:** alle controles uit hoofdstuk 9 zijn uitgevoerd of staan expliciet open.
 
-### Laag-2-commando's (agent en CI)
+### Laag-2-commando's (agent)
 
 | Handeling | Commando |
 |---|---|

@@ -63,11 +63,16 @@ De pagina vraagt eerst om de API-sleutel: de waarde van `AIMM_API_KEY` in `.env`
 HttpOnly-cookie voor `/api/v1` (standaard 30 dagen); "Vergrendelen" wist die. Lokale
 clients gebruiken `Authorization: Bearer <sleutel>`.
 
-`setup-env.sh` kiest in main `aimm-dev` en poort 8504, in een worktree `aimm-<suffix>`
-en de eerste poort vanaf 8505 die niet in de `.env` van een andere worktree staat en
-die Docker op 127.0.0.1 kan publiceren. Dat toetst een korte probecontainer met de
-`db`-image, zodat het ook in de runner klopt (die ziet de hostpoorten niet). Is 8504
-in main bezet of Docker onbereikbaar, dan stopt het script zonder `.env`. De `.env`
+`setup-env.sh` maakt voor elke nieuwe `.env` de projectnaam
+`aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>`. De mapnaam wordt
+omgezet naar kleine letters, cijfers en streepjes; ook een clone in een map `aimm`
+krijgt zo een naam als `aimm-aimm-1a2b`. `aimm-dev` blijft alleen bestaan via de
+bestaande `.env` van main; setup genereert die naam nooit. Vier hextekens beperken
+botsingen tussen nieuwe projecten, maar sluiten ze niet volledig uit.
+De webpoort is de eerste vanaf 8505 die niet in de `.env` van een andere worktree
+staat en die Docker op 127.0.0.1 kan publiceren. Dat toetst een korte probecontainer
+met de `db`-image, zodat het ook in de runner klopt (die ziet de hostpoorten niet).
+Is Docker onbereikbaar, dan stopt het script zonder `.env`. De `.env`
 krijgt rechten 600, een willekeurig databasewachtwoord en drie geheimen van 256 bits:
 `AIMM_API_KEY`, `AIMM_DB_APP_PASSWORD` en `AIMM_DB_TEST_PASSWORD`. Bestaat `.env` al,
 dan voegt het script alleen ontbrekende geheimen toe; elke bestaande waarde blijft.
@@ -105,9 +110,12 @@ sh scripts/verify-1b.sh            # schone installatie: alle images zonder buil
 sh scripts/verify-1b.sh --cached   # sneller, met buildcache
 ```
 
-Het script maakt of vult zo nodig `.env`, begint daarna met `docker compose down --volumes`
-(de fictieve database van dit project wordt gewist) en toetst of de webpoort vrij is.
-Daarna doorloopt het fase 1a en 1b: tooling- en app-images (bouwen terwijl er geen
+Het script draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met een eigen
+env-bestand (`artifacts/.verify-1b-<UTC>.env`, rechten 600, nieuwe geheimen) en de
+eerste vrije webpoort vanaf 8600, gereserveerd met een containernaam
+(`aimm-verify-poort-<poort>`), zodat gelijktijdige runs niet dezelfde poort kiezen. Elke Compose-aanroep krijgt expliciet `-p` en
+`--env-file`; de `.env`, containers en het volume van je werkinstantie (`aimm-dev` of
+een worktree) leest of raakt het niet, die blijft gewoon draaien. Het doorloopt fase 1a en 1b: tooling- en app-images (bouwen terwijl er geen
 database of API draait), lockfiles, migratie twee keer, databaserollen, de integratietest,
 start zonder bronmounts, toegang (401, cookie-attributen, vreemde origin, mediatype),
 de lege status in de browser, seed twee keer, het databasecontract van `PATCH`, de
@@ -120,30 +128,42 @@ controlecontainers en komen niet in het log.
 
 Het stopt bij de eerste afwijking met exitstatus 1 en schrijft alles met tijdstempels
 naar `artifacts/verify-1b-<UTC>.log` (screenshots als `…-<label>.png`), bij een fout
-aangevuld met `docker compose ps -a` en `docker compose logs`. Daarna blijft de stack
-draaien. Het script gebruikt naast Docker en Compose alleen `sh docker/setup-env.sh`,
-`git` (alleen-lezen) en `base64`.
+aangevuld met `docker compose ps -a` en `docker compose logs`. Na afloop, ook na een
+afwijking of afbreken, verwijdert het containers, netwerk, volume en images van het
+wegwerpproject en het env-bestand, en controleert dat er niets van over is (anders
+exitstatus 1). De gedeelde tooling-images en de buildcache blijven. Het script gebruikt
+naast Docker en Compose alleen `git` (alleen-lezen) en `base64`.
 
 Wijzig je code, bouw dan alleen de betrokken image opnieuw en vervang die container,
 bijvoorbeeld `docker compose build api && docker compose up -d api`. Starten werkt
 dependencies nooit bij; de database blijft in zijn volume.
 
-### Tooling-images: lockfiles en dependencies
+### Dependencies en lockfiles
 
-De tooling-stages bevatten exact dezelfde uv/Python- en Node/pnpm-versies als de
-runner. Gebruik ze voor lockfilecontrole en dependencywijzigingen:
+Een dependency toevoegen of bijwerken gebeurt in de PromptManager-runner, die dezelfde
+uv/Python- en Node/pnpm-versies heeft als de tooling-stages:
 
 ```sh
-docker run --rm -v "$PWD/backend:/work" aimm-backend-tooling:py3.15.2-uv0.13.6 uv lock --check
-docker run --rm -v "$PWD/backend:/work" aimm-backend-tooling:py3.15.2-uv0.13.6 uv add <pakket>
-docker run --rm -v "$PWD/frontend:/work" aimm-frontend-tooling:node26.13.0-pnpm12.16.1 pnpm install --lockfile-only --frozen-lockfile
-docker run --rm -v "$PWD/frontend:/work" aimm-frontend-tooling:node26.13.0-pnpm12.16.1 pnpm add <pakket> --lockfile-only
+(cd backend && uv add <pakket>)
+(cd frontend && pnpm add <pakket>)
 ```
 
-De backendomgeving van de tooling-container staat in `/opt/venv` binnen de container,
-niet in `backend/.venv`. Controleer daarna de lockfilediff en bouw de app-image opnieuw.
-`@playwright/test` staat exact gepind; bij een update hoort de tag van de Playwright-image
-in de `e2e`-stage van `docker/frontend.Dockerfile` mee te gaan.
+Controleer daarna de lockfilediff, draai `sh scripts/check.sh` en bouw de betrokken
+app-image opnieuw. `@playwright/test` staat exact gepind; bij een update hoort de tag
+van de Playwright-image in de `e2e`-stage van `docker/frontend.Dockerfile` mee te gaan.
+
+De tooling-images schrijven niet in de worktree: op de agent-Engine ziet een container
+de gemounte map als UID 65534 en faalt schrijven. Ze dienen alleen voor de
+alleen-lezende lockfilecontrole, zoals `verify-1b.sh` die draait:
+
+```sh
+docker run --rm -v "$PWD/backend/pyproject.toml:/work/pyproject.toml:ro" \
+    -v "$PWD/backend/uv.lock:/work/uv.lock:ro" -v "$PWD/backend/.python-version:/work/.python-version:ro" \
+    aimm-backend-tooling:py3.15.2-uv0.13.6 uv lock --check
+docker run --rm -v "$PWD/frontend/package.json:/work/package.json:ro" \
+    -v "$PWD/frontend/pnpm-lock.yaml:/work/pnpm-lock.yaml:ro" -v "$PWD/frontend/pnpm-workspace.yaml:/work/pnpm-workspace.yaml:ro" \
+    aimm-frontend-tooling:node26.13.0-pnpm12.16.1 pnpm install --lockfile-only --frozen-lockfile
+```
 
 ## Controles
 
@@ -188,12 +208,13 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 |---|---|
 | `required variable … is missing` | `.env` ontbreekt of mist een geheim: `sh docker/setup-env.sh` |
 | `api` start niet: `Ongeldige configuratie: AIMM_API_KEY …` | Sleutel ontbreekt of is te kort: `sh docker/setup-env.sh` of zelf een langere waarde |
-| `api` of seed: `password authentication failed for user "aimm_app"` | Volume van vóór 1b: `docker compose down --volumes` (wist de fictieve data), daarna migreren en seeden |
+| `api` of seed: `password authentication failed for user "aimm_app"` | Gebruik de oorspronkelijke `.env` die bij dit volume hoort. Ontbreekt die, kies dan voor een nieuwe instantie een nieuwe `COMPOSE_PROJECT_NAME` en bijpassende `AIMM_HOSTNAME` in `.env`, en voer de installatiestappen uit; het oude volume blijft behouden |
 | Pagina toont het ontgrendelscherm | Sleutel uit `.env` invullen; na rotatie of 30 dagen opnieuw nodig |
 | Ontgrendelen of opslaan geeft "Origin niet toegestaan" (403) | Open de pagina via `http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`, niet via `127.0.0.1` |
 | Pagina toont "Er zijn nog geen aandelen" | Seed nog niet uitgevoerd |
 | Pagina toont "De API is niet bereikbaar" | `docker compose ps api` en `docker compose logs api`; de rewrite bereikt `api` niet |
 | Pagina of API geeft 503 | Readinesscommando hierboven; `docker compose ps db`; migratie uitgevoerd? |
-| Poort bezet (`setup-env.sh` of stap 1 van `verify-1b.sh`) | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
+| Poort bezet (`setup-env.sh`) | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
+| `verify-1b.sh`: geen vrije webpoort in 8600-8699 | Na een onderbroken run (bijvoorbeeld uitval van de Engine) kunnen resten blijven: `docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`; verwijder alleen `aimm-verify-*`, containers met `docker rm -fv` (ook hun anonieme volume) |
 | `migrate`: image ontbreekt | Eerst `docker compose build` (bouwt `<project>-backend`) |
 | Driftcontrole faalt | `sh scripts/api-types.sh` en de diff van `frontend/src/generated/` committen |

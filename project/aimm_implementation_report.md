@@ -789,3 +789,460 @@ Documentcontrole: 61 lokale links/ankers PASS; `git diff --check` exit 0 en
 `git diff --exit-code -- . ':!project/aimm_implementation_report.md'
 ':!project/aimm_todo.md'` exit 0. Bewijs: `review-74d7799-documentcheck.log`.
 Alleen verslag en todo worden gestaged, gecommit en naar `main` gepusht.
+
+## Auditherstel M2, M3, M5 en L6 (Claude, 31 oktober)
+
+Branch `fix/audit-1`. Uitvoerder: Claude (Opus 5.5) in de PromptManager-runner, laag 2
+via de agent-Engine. Alle logs staan onder `artifacts/`.
+
+### M2: pre-commit-hook
+
+`.githooks/pre-commit` weigert een commit op `main` zodra de index iets buiten `*.md`
+bevat (ook verwijderingen en beide kanten van een hernoeming); het afronden van een
+merge (`MERGE_HEAD`) en commits op andere branches of een losse HEAD blijven
+toegestaan. Activering en regel staan in [AGENTS.md](../AGENTS.md#uitvoeren);
+`git config core.hooksPath .githooks` is in deze clone gezet.
+
+Proef in een wegwerprepository (`sh $HOME/hooktest/run.sh`, Git 2.50.1): tien gevallen,
+alle tien zoals verwacht. Toegestaan: alleen `.md` op main (top en submap), `.py` op
+een branch, een conflicterende merge afronden, losse HEAD. Geweigerd op main: `.py`,
+`.md` met `.py`, verwijderde niet-`.md`, `notes.txt` → `notes.md`, nieuw bestand met
+spatie, `.py` gestaged naast ongestagede `.md`. Log `hook-pre-commit-20261031T222835Z.log`.
+
+Grenzen: de hook is lokaal. Een clone zonder `core.hooksPath`, `--no-verify` of een push
+vanaf een andere machine omzeilt hem; een fast-forward-merge draait geen hook (dat is
+de bedoelde merge na review). Een serverzijdige branchbeveiliging is niet ingericht.
+
+### M3: zelfstandigheid (F1.1)
+
+| Stap | Resultaat | Log |
+|---|---|---|
+| `git clone --branch main git@github.com:efhsg/aimm.git /projects/aim/aimm-f11` | exit 0; `a093993` = `origin/main`; geen `core.hooksPath`, geen `.env` | `f11-setup-20261031T223045Z.log` |
+| `sh docker/setup-env.sh` in de clone | exit 1, geen `.env`: een losse clone telt als main (`aimm-dev`, 8504) en 8504 was bezet door de main-stack | idem |
+| Eigen `.env` (`COMPOSE_PROJECT_NAME=aimm-f11`, poort 8505 via probecontainer), daarna `sh docker/setup-env.sh` | exit 0; alleen de drie geheimen toegevoegd; `.env` 600 | idem |
+| `sh scripts/verify-1b.sh`, eerste poging | exit 1 in stap 8: `no space left on device` op de Engine (20 GB, 693 MB vrij) | `f11-verify-1b-20261031T223102Z-ruimte.log` |
+| `docker builder prune --force` | exit 0; 5,953 GB ongebruikte buildcache weg; 6,0 GB vrij; main-stack bleef healthy | `f11-cache-cleanup-20261031T223045Z.log` |
+| `sh scripts/verify-1b.sh` (bouwmodus clean, zonder buildcache), 22:32:42–22:38:50 UTC | exit 0, `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed` | `f11-verify-1b-20261031T223242Z.log` (+ screenshots), `f11-verify-console-20261031T223045Z.log` |
+| `docker inspect` van `api`, `db`, `web`; `docker compose --profile tools config` | Zie hieronder | `f11-inspect-20261031T223045Z.log` |
+| Opruimen: `docker compose --profile tools down --volumes --remove-orphans`, `docker rmi` van de vier `aimm-f11-*`-images, `rm -rf /projects/aim/aimm-f11` | Alle exit 0; geen containers, volumes, netwerken of images met project `aimm-f11` meer; main-stack healthy | `f11-cleanup-20261031T223045Z.log` |
+
+`docker inspect` van de draaiende stack: elke container zit alleen op `aimm-f11_default`
+(bridge, niet extern); `api` en `web` hebben geen mounts; `db` alleen het eigen volume
+`aimm-f11_db-data` en `docker/db-init.sh` van de clone, alleen-lezen. Omgevingsvariabelen
+(alleen namen gelogd) zijn de AIMM-variabelen plus image-standaarden; geen
+PromptManager-credential. Alle containers `cap_drop: ALL`, niet privileged, alleen `web`
+op `127.0.0.1:8505`. De Compose-configuratie met profiel `tools` toont hetzelfde voor
+`migrate`, `test` en `e2e`: geen volumes, alleen het eigen netwerk, geen externe netwerken,
+volumes, secrets of configs.
+
+Een patroonzoektocht (`promptmanager`, `pma`, `/var/www`, `docker.sock`, `.ssh`, `.claude`,
+`.codex`, …) over de volledige inspect-JSON gaf tien treffers. Dat zijn allemaal paden onder
+de `DockerRootDir` van de rootless Engine (`/home/pma-docker/.local/share/docker`):
+`resolv.conf`, `hostname` en `hosts` per container en de data van het benoemde volume.
+Die beheert de Engine zelf; het is geen mount uit PromptManager. De waarden staan in het log.
+
+Grenzen: build en start liepen op de agent-Engine van PromptManager, niet op een host
+zonder PromptManager. Bewezen is dat de AIMM-containers geen PromptManager-mount,
+-netwerk of -credential hebben; uitvoering op een andere Docker-host is niet getoetst.
+
+**Bevinding (deels opgelost in `8bc3f15`; projectnaam nog FAIL bij de review hieronder):** `setup-env.sh` koos in elke losse clone `aimm-dev` en poort 8504.
+Op dezelfde Engine faalt dat veilig zolang de main-stack draait (poort bezet). Staat
+die stack stil, dan krijgt de clone dezelfde projectnaam en begint `verify-1b.sh` met
+`docker compose down --volumes` op het volume van main. In fase 1 is dat fictieve data.
+Het wegwerpproject uit `8bc3f15` verhelpt het wissen door verificatie, maar niet
+de gedeelde projectnaam bij een nieuwe clone in een map `aimm`. Zie het
+[aanvullende herstel](#herstel-projectnaam-codex-1-november) voor de huidige status.
+
+### M5: dependencywijzigingen via de runner
+
+Schrijfproef: beide tooling-images (`id`: UID 1000) zien een gemounte worktree-map als
+UID 65534; `touch` geeft `Permission denied`, exit 1 (`m5-schrijfproef-20261031T222852Z.log`).
+De README zet `uv add` en `pnpm add` daarom in de runner en houdt de tooling-images
+alleen voor de alleen-lezende lockfilecontrole. Die commando's, letterlijk uit de README:
+`uv lock --check` exit 0 (`Resolved 43 packages`) en
+`pnpm install --lockfile-only --frozen-lockfile` exit 0 (`m5-lockcheck-20261031T222912Z.log`).
+Implementatieplan hoofdstuk 5 en de techstack zeggen nu hetzelfde.
+`uv add`/`pnpm add` zelf zijn niet uitgevoerd: er was geen dependencywijziging nodig.
+
+### L6: documenten
+
+- Techstack regel 109 en implementatieplan hoofdstuk 2: CI draait `sh scripts/check.sh`.
+  Ook hoofdstuk 3 en het kopje in hoofdstuk 8 noemden CI nog bij laag 2; dat is geschrapt.
+- Implementatieplan hoofdstuk 7: de veld- en routetabellen vervangen door een verwijzing
+  naar OpenAPI (`frontend/src/generated/openapi.json`, driftcontrole). Alleen gedrag dat
+  OpenAPI niet vastlegt staat er nog (seedwaarden, trimmen, sortering, last-commit-wins).
+  De ontwikkelstandaard verwijst daarnaar.
+- Herhaalde modulegrenzen geschrapt in `ARCHITECTURE.md` (Application en Securities) en
+  in techstack hoofdstuk 5; die verwijzen nu naar de ontwikkelstandaard.
+
+Documentcontrole: lokale links en ankers in de 15 Markdown-bestanden van root en
+`project/`: 0 gebroken (`python3 -I $HOME/linkcheck/check.py …`).
+
+### Controles op de branch
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `sh scripts/check.sh` op `098e575` | exit 0, `LAAG 1 GESLAAGD`; 11 unit-tests, 6 importcontracten KEPT, API-typen actueel | `laag1-audit1-20261031T223106Z.log` |
+| `docker builder prune --force` vóór de branchrun | exit 0; 2,78 GB; 6,1 GB vrij | `audit1-cache-cleanup-20261031T223950Z.log` |
+| `sh scripts/verify-1b.sh` op `098e575` | Bouwmodus clean (zonder buildcache), 22:39:56–22:45:23 UTC: exit 0, `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed` | `verify-1b-20261031T223956Z.log` (+ screenshots), `audit1-verify-console-20261031T223956Z.log` |
+
+CI op de branch wordt na de push gecontroleerd.
+
+### Herstel: verify-1b in een wegwerpproject (Claude, 1 november)
+
+Commit `8bc3f15` op `fix/audit-1`, vóór de review.
+
+- `scripts/verify-1b.sh` leest en raakt de werkinstantie niet meer. Het maakt een eigen
+  project `aimm-verify-<utc>-<hex>` met eigen env-bestand (`artifacts/.verify-1b-<UTC>.env`,
+  600, nieuwe geheimen). Elke Compose-aanroep krijgt `-p` en `--env-file`, en geëxporteerde
+  Compose-variabelen worden eerst gewist. Projectnaam en webpoort (vanaf 8600) worden
+  atomair geclaimd met een containernaam (`<project>-claim`, `aimm-verify-poort-<poort>`).
+  Bij elke afloop, ook na een afwijking of SIGTERM, verwijdert een `EXIT`-trap containers,
+  netwerk, volume, de vier images, de claims en het env-bestand. Daarna controleert het
+  script dat er niets over is; zo niet, dan exit 1. Het log wordt atomair aangemaakt; een
+  tweede run in dezelfde seconde en map stopt meteen.
+- `docker/setup-env.sh` leidt de projectnaam af van de mapnaam: alleen de map `aimm` wordt
+  `aimm-dev` (poort 8504), elke andere map `aimm-<map>` (vanaf 8505). `aimm-dev` buiten de
+  map `aimm` en `aimm-verify-*` zijn gereserveerd.
+- README, `.env.example` en implementatieplan (hoofdstukken 2 en 3) beschrijven dit.
+
+| Proef | Resultaat | Log |
+|---|---|---|
+| `docker compose -p … --env-file <bestand zonder AIMM_API_KEY> config` terwijl `.env` hem wel heeft | exit 1, `required variable AIMM_API_KEY is missing`: de `.env` van de werkinstantie wordt niet geladen | `envfile-proef-20261101T000736Z.log` |
+| `setup-env.sh` in wegwerprepositories | Map `aimm` kiest `aimm-dev` (stopt op bezette 8504); losse clone `aimm-f11` → `aimm-f11`:8505; worktree `aimm-wt1` → `aimm-wt1`:8506 (8505 in de `.env` van de clone); `Feature_X` → `aimm-feature-x`; `aimm-dev` en `verify-1` geweigerd, exit 1 | `setup-env-naam-20261031T233212Z.log` |
+| SIGTERM tijdens stap 10 (`--cached`) | exit 130; migratiecontainer, `db`, volume, netwerk, images, poortreservering en env-bestand weg | `verify-afbreken-20261031T235329Z.log`, `verify-1b-20261031T235329Z.log` |
+| Twee runs tegelijk (`--cached`, 1 s na elkaar) | Poorten 8600 en 8601 (tweede: "gereserveerd door een andere verify-run"); beide `ALLE CONTROLES GESLAAGD`, exit 0, niets over | `verify-gelijktijdig-20261031T235941Z.log` |
+| Twee runs in dezelfde seconde en map | Eén stopt meteen (log bestaat al, exit 1, geen Docker-acties); de ander na SIGTERM exit 130, claim en reservering weg | `verify-zelfde-seconde-20261101T000008Z.log` |
+| Overlevingsproef: `sh scripts/verify-1b.sh` (clean) op `8bc3f15`, schone werkboom, terwijl `aimm-dev` draait met naam `Overlevingsproef 20261101T000133Z` | verify exit 0, `ALLE CONTROLES GESLAAGD`, project `aimm-verify-20261101t000139z-f5911a` op 8600 en daarna weg. `aimm-dev` in alle 23 samples (15 s) healthy. Snapshot vóór (twee keer, identiek) en na: container-ID's, `StartedAt`, restarts, images, volume, netwerk, `.env`-hash, rij `id|name` en de hash van `pg_dump --data-only --schema=securities` gelijk; `diff` exit 0 | `overleving-20261101T000133Z.log`, `verify-1b-20261101T000139Z.log` (+ screenshots) |
+| `sh scripts/check.sh` vóór de commit | exit 0, `LAAG 1 GESLAAGD` | `laag1-audit1b-20261101T000104Z.log` |
+
+Shellcheck (`koalaman/shellcheck:stable -S warning`) op `verify-1b.sh`: exit 0.
+Links en ankers in de 15 Markdown-bestanden: 0 gebroken.
+
+**Eerdere pogingen van de overlevingsproef, niet als bewijs gebruikt:**
+
+1. `overleving-20261031T233355Z.log`: verify geslaagd, maar de dumphash verschilde al
+   tussen twee snapshots vóór de run. PostgreSQL 18 zet in elke `pg_dump` een
+   `\restrict`-regel met een willekeurige sleutel; twee dumps direct na elkaar
+   verschilden alleen daarin. Daarna filtert de snapshot die regels.
+2. `overleving-20261031T234122Z.log`: de agent-Engine viel weg tijdens stap 8 (23:43:38,
+   socket ontbrak) en was om 23:44:02 terug. `verify-1b.sh` meldde fail-closed
+   `OPRUIMEN ONVOLLEDIG`, exit 1. Twee images van dat project bleven staan en zijn
+   handmatig verwijderd. Door de herstart van de Engine startten de `aimm-dev`-containers
+   opnieuw (restart-policy); daarom zegt deze poging niets over het script.
+3. `overleving-20261031T234433Z.log`: geslaagd (`diff` exit 0), maar op het script vóór
+   de claims. Tijdens die run startte een ander proces in deze map ook `verify-1b.sh`
+   (23:44:34, gebruiker `appuser`, andere umask). Dat koos dezelfde poort 8600 en faalde
+   in stap 14 op de poortbinding, maar ruimde zijn eigen project op. Die race leidde tot
+   de poort- en projectclaims.
+
+**Waarnemingen en grenzen:**
+
+- Om 23:22–23:27 UTC draaide `root` in deze map `verify-1b.sh` (oude versie) op `1fa3dc3`;
+  dat herbouwde de `aimm-dev`-stack. Met het oude script was elke run een `down --volumes`
+  op `aimm-dev`; dat kan nu niet meer.
+- Schijfruimte op de Engine (20 GB): vóór de runs drie keer `docker builder prune`
+  (`audit1b-cache-cleanup-*.log`), de laatste keer `--all` (10,88 GB, alle buildcache was
+  niet-actief). Daarna moest de volgende build zonder cache beginnen. Images, containers
+  en volumes bleven staan. Een schone run laat buildcache achter; het script ruimt die
+  bewust niet op, omdat die met andere projecten wordt gedeeld.
+- Een run die halverwege de Engine kwijtraakt, kan resten achterlaten. Het script meldt
+  dat; opruimen staat in de probleemdiagnose van de README.
+- CI op de branch is in de runner niet te controleren: `gh` is niet ingelogd.
+
+## Review fix/audit-1
+
+Review van `main..fix/audit-1` (`a093993..243cded`) op 1 november, 00:13–00:30 UTC, in
+de PromptManager-runner; laag 2 via de agent-Engine. De claims in de secties hierboven
+zijn als claims behandeld en zelf nagelopen. Code is niet gewijzigd. Alle logs staan
+onder `artifacts/review-audit1-*`, met daarbij `verify-1b-20261101T002024Z.log`.
+
+**Reviewer:** Claude (Opus 5.5). De opdracht vroeg om een Codex-review, maar is door
+Claude uitgevoerd. Dat is dezelfde agent als de auteur, dus deze review telt niet als
+"review door de andere agent" uit [AGENTS.md](../AGENTS.md#uitvoeren). Een Codex-review
+blijft nodig vóór de merge.
+
+| Punt | Oordeel | Bewijs |
+|---|---|---|
+| M2: hook weigert code op `main`, laat documentatie toe | PASS | Hook letterlijk uit de branch in een wegwerprepository (Git 2.50.1): 16/16 zoals verwacht. Toegestaan: `.md` op main (top en submap), een branch, een losse HEAD, een merge afronden. Geweigerd op main: `.py`, `.md` met `.py`, een verwijdering, `notes.txt` → `notes.md`, een bestandsnaam met spatie, `.py` gestaged naast ongestagede `.md`, een bestand onder `.githooks/`, `X.MD`, `commit -a` en `commit <pad>`. `core.hooksPath` = `.githooks` in deze clone. Log `review-audit1-hook-20261101T002858Z.log`. |
+| M3: zelfstandigheid (F1.1) | PASS, op logs | Niet opnieuw in een verse clone gedraaid. Gecontroleerd: alle genoemde `f11-*`-logs bestaan. `f11-verify-1b-20261031T223242Z.log` draait op `a093993` met project `aimm-f11` en eindigt met `ALLE CONTROLES GESLAAGD`. De treffers voor `PromptManager` in `f11-inspect-*` zijn de paden `ResolvConfPath`, `HostnamePath` en `HostsPath`, plus één volumebron, zoals het verslag zegt. Grens zoals vastgelegd: alleen de agent-Engine. |
+| M5: dependencies via de runner | PASS | Schrijfproef: beide tooling-images draaien als UID 1000, zien de gemounte map als 65534, `touch` geeft `Permission denied`, exit 1 (`review-audit1-m5-20261101T002820Z.log`). De lockfilecontroles letterlijk uit de README: `uv lock --check` exit 0 (`Resolved 43 packages`) en `pnpm install --lockfile-only --frozen-lockfile` exit 0 (`review-audit1-readme-20261101T002216Z.log`). `(cd backend && uv add six)` en `(cd frontend && pnpm add is-number)` in een wegwerpclone: de lockfilediff toont beide toevoegingen (`review-audit1-deps-20261101T002233Z.log`; de exitstatus daar is die van `tail`, de diff is het bewijs). |
+| L6: documenten | PASS | `.github/workflows/check.yml` draait `sh scripts/check.sh`. `openapi.json` bevat de routes, `404`/`422`, `additionalProperties: false` op `RenameSecurityRequest` en `name` 1–200, dus de geschrapte tabellen verliezen niets. De geschrapte modulegrenzen in `ARCHITECTURE.md` en de techstack staan in de ontwikkelstandaard, hoofdstuk 3 (Exacte importgrenzen). |
+| Wegwerpproject: een draaiende `aimm-dev` overleeft `verify-1b.sh` | PASS | `sh scripts/verify-1b.sh` (clean) op `243cded`, schone werkboom, met `aimm-dev` actief en de rij `Overlevingsproef 20261101T000133Z` in de database: exit 0, `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`. Project `aimm-verify-20261101t002024z-85f099` op 8600. `aimm-dev` was in alle 42 samples (elke ±10 s, 00:20:24–00:27:42) healthy, met 0 restarts en readiness 200. Momentopnamen vóór (twee keer, identiek) en na: container-ID's, `StartedAt`, restarts, image-ID's, volume, netwerk, `.env`-hash, rij en de dumphash van `securities` gelijk; `diff` exit 0. Daarna 0 containers, volumes, netwerken en images `aimm-verify-*` en geen `artifacts/.verify-1b-*`. Alle Compose-variabelen uit `compose.yaml` staan in de `unset`-lijst. Logs `verify-1b-20261101T002024Z.log`, `review-audit1-{snap-*,samples,verify-console}-20261101T002013Z.*`. |
+| Projectnaam uit de mapnaam | FAIL | Het gedrag klopt met de README: `aimm-r1` → `aimm-r1`:8505, `Feature_X` → `aimm-feature-x`, `aimm-dev` en `aimm-verify-x` geweigerd. Maar een clone in een andere map met de naam `aimm` (de standaardnaam van `git clone …/aimm.git`) leidt ook `aimm-dev` af. Dat stopt nu alleen omdat 8504 bezet is (`review-audit1-setupenv-20261101T002908Z.log`). Staat de main-stack stil, dan delen die clone en main project, containers en volume. Dan kloppen het commentaar in `docker/setup-env.sh` ("raakt die nooit het volume van main") en "opgelost" bij de bevinding in M3 niet. De nieuwe `.env` heeft andere wachtwoorden dan het bestaande volume, en de probleemdiagnose van de README wijst bij `password authentication failed` naar `docker compose down --volumes`. |
+| README-commando's | PASS | De lockfilecontroles, `uv add`/`pnpm add`, `setup-env.sh` en de nieuwe diagnoseregel (`docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`, beide exit 0) zijn uitgevoerd, zie hierboven. `verify-1b.sh` werkt zoals beschreven. Niet uitgevoerd: de ongewijzigde startcommando's (die zouden `aimm-dev` herbouwen) en `--cached`. |
+| Links en ankers | PASS | 166 lokale links en ankers in de 15 getrackte Markdown-bestanden: 0 gebroken. Tegenproef: een ontbrekend anker en bestand worden gemeld. Alle vijf de nieuwe ankers in de diff bestaan. `git diff --check main..fix/audit-1` exit 0. |
+| `sh scripts/check.sh` | PASS | Exit 0, `LAAG 1 GESLAAGD`; 11 unit-tests, 6 importcontracten KEPT, API-typen actueel (`review-audit1-laag1-20261101T002034Z.log`). Shellcheck `-S warning` op `verify-1b.sh`, `setup-env.sh` en de hook: exit 0 (`review-audit1-shellcheck-20261101T002305Z.log`). |
+
+**Eindoordeel: FAIL.** Alleen het punt over de projectnaam faalt. Het destructieve
+pad uit de bevinding (`down --volumes` door `verify-1b.sh`) is wel weg: het
+wegwerpproject raakt de werkinstantie aantoonbaar niet. Herstel vóór de merge, naar
+keuze van de auteur:
+
+- maak de keuze voor `aimm-dev` strenger, zodat alleen de hoofdcheckout die naam
+  krijgt, niet elke map met de naam `aimm`;
+- of beschrijf de grens eerlijk in `setup-env.sh`, de README en het verslag, en zet de
+  bevinding uit M3 op "deels opgelost".
+
+**Grenzen en waarnemingen:**
+
+- CI op de branch is niet gecontroleerd: `gh run list --branch fix/audit-1` geeft
+  HTTP 404 vanuit de runner.
+- De hook laat bij een merge met `MERGE_HEAD` ook extra code toe die vóór het afronden
+  is gestaged (`merge --no-commit` plus `a.py`: toegestaan). Dat volgt uit de regel; de
+  hook blijft daarnaast lokaal, zoals de auteur vastlegt.
+- Om 00:12–00:18 UTC liep een niet in het verslag genoemde `verify-1b.sh` op `243cded`
+  (`verify-1b-20261101T001224Z.log`, geslaagd, opgeruimd).
+
+## Herstel projectnaam (Codex, 1 november)
+
+Herstel van het FAIL-punt uit de review van `fix/audit-1`, codecommit `cb95465`.
+De eerste controles startten op `c3d4e3d` plus de werkboomwijziging die daarna
+ongewijzigd is gecommit; de cloneproef is herhaald op `cb95465` zonder lokale
+aanpassingen. SHA-256 van de getoetste `docker/setup-env.sh`:
+`447fc79280812e9362b38904f9329024c44f02818619b4cdbc13fde480ec5052`.
+
+Elke nieuwe `.env` krijgt nu `aimm-<genormaliseerde mapnaam>-<4 hex van SHA-256 van
+het absolute pad>` en een vrije poort vanaf 8505. De uitzondering voor een map
+`aimm` is verwijderd: setup genereert nooit `aimm-dev`. Bestaande `.env`-waarden
+blijven behouden, inclusief de bestaande main-instantie. Vier hextekens sluiten
+botsingen tussen andere nieuwe projecten niet volledig uit.
+README, `.env.example` en de naamafspraak in het implementatieplan zijn aangepast.
+Bij een wachtwoordfout verwijst de README naar de oorspronkelijke `.env`, of een
+nieuwe projectnaam met bijpassende hostnaam; het bestaande volume blijft behouden.
+
+**M3-status:** `8bc3f15` loste de bevinding deels op (verificatie in een
+wegwerpproject); de projectnaam bleef FAIL in de daaropvolgende review. Dit herstel
+neemt ook die resterende fout weg, zoals onderstaande cloneproef aantoont. Het
+historische reviewoordeel hierboven blijft staan; een nieuwe onafhankelijke review
+en geslaagde branch-CI blijven open vóór een merge. De eerdere beperking van F1.1
+blijft gelden: uitgevoerd via de agent-Engine, niet op een andere Docker-host.
+
+| Commando / proef | Exit | Waarneming en log onder `artifacts/` |
+|---|---|---|
+| `git clone --no-local --branch fix/audit-1 /projects/aim/aimm <elders>/aimm`, daarna `sh docker/setup-env.sh` | 0 | Twee verse clones op `cb95465`, schone werkboom zonder `.env` of lokale aanpassingen: `/home/appuser/aimm-commitbewijs-m0umv2if/eerste/aimm` → `aimm-aimm-15aa`; `/home/appuser/aimm-commitbewijs-m0umv2if/tweede/aimm` → `aimm-aimm-119e`. Verwachte SHA-256-prefixen apart berekend; beide namen verschillen van `aimm-dev` en van elkaar. `.env`-modus 600; herhaalde setup bytegelijk. `setup-env-clone-commit-20261101.log` |
+| `sh docker/setup-env.sh` opnieuw, met gegenereerde `.env`, met legacy `aimm-dev` in een clone en met de echte bestaande `.env` van main | 0 | Alle `.env`-bestanden vóór/na bytegelijk; bestaande projectnaam `aimm-dev` behouden. `setup-env-clone-projectnaam-20261101.log` (eerste proef op dezelfde setupcode vóór de commit); beide clones daarna verwijderd. |
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`; 11 unit-tests, zes importcontracten intact, ruff/mypy/TypeScript/ESLint en API-typedrift groen. `laag1-audit1-projectnaam-20261101.log` |
+| `sh scripts/verify-1b.sh` (zonder buildcache) | 0 | `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`, persistentie, sleutelrotatie, fout/herstel en readiness groen; lockfiles ongewijzigd. Project `aimm-verify-20261101t004353z-c4f369` volledig opgeruimd. `verify-1b-20261101T004353Z.log` en `verify-audit1-projectnaam-console-20261101.log` |
+| Lokale Markdown-links en ankers; `git diff --check` | 0 | 168 links/ankers in 15 getrackte Markdown-bestanden, geen gebroken verwijzingen; `links-audit1-projectnaam-20261101.log`. |
+
+## Review fix/audit-1 (Codex)
+
+**Reviewer:** Codex, 1 november 2026, circa 01:01–01:14 UTC. Opdracht: review
+van Claudes commits in `main..fix/audit-1`, zonder codewijzigingen en zonder merge.
+Beoordeeld: `a093993..c3d4e3d`; eigen commits `cb95465` en `9457adf` zijn uitgesloten.
+De eerdere review door Claude hierboven geldt niet als onafhankelijke goedkeuring.
+
+De actuele branch stond op `9457adf`. `sh scripts/check.sh` en de schone
+`sh scripts/verify-1b.sh` zijn daar zelf uitgevoerd. De scripts, hook, applicatiecode,
+Compose en applicatie-Dockerfiles zijn bytegelijk aan `c3d4e3d`:
+`git diff --exit-code c3d4e3d HEAD -- scripts .githooks backend frontend compose.yaml
+docker/backend.Dockerfile docker/frontend.Dockerfile` gaf exit 0. De zelfstandige
+README-doorloop is bovendien in een verse, onafhankelijke clone met detached HEAD
+op `c3d4e3d` uitgevoerd. Het eigen projectnaamherstel is niet opnieuw beoordeeld;
+het M3-oordeel hieronder betreft F1.1 (runtimezelfstandigheid). Claims uit eerdere
+verslagen zijn niet als vervanging voor deze proeven gebruikt.
+
+**Eindoordeel: FAIL.** M2, F1.1, M5, L6 en de overlevingsproef slagen. Eén nieuwe
+bevinding blokkeert goedkeuring van de wegwerpverificatie: R1, anonieme volumes
+blijven achter terwijl het script volledige opruiming meldt en exit 0 geeft.
+
+Alle genoemde logs en momentopnamen staan onder `artifacts/` en zijn niet gecommit.
+
+| Punt | Oordeel | Zelf waargenomen bewijs |
+|---|---|---|
+| M2: pre-commit-hook | **PASS** | Letterlijke hook in een wegwerprepository met `core.hooksPath=.githooks`: 14/14 commitproeven volgens verwachting. Toegestaan: `.md` op main (root en submap), code op een branch, afronden van een merge en detached HEAD. Geweigerd op main: bronbestand, hoofdletterextensie `X.MD`, spatie of newline in de naam, verborgen bestand, `Makefile`, code onder een map `a.md`, verwijdering en hernoemen van bronbestand naar `.md`. Geweigerde commits exit 1, toegestane exit 0. `codex-review-audit1-hook.log`. De hook is lokaal en heeft de afgesproken merge-uitzondering; hij bewijst geen serverzijdige branchbeveiliging. |
+| M3 / F1.1: zelfstandigheid | **PASS** | Verse clone via `git clone --no-local`, daarna checkout van `c3d4e3d`, zonder bestaande `.env`. README-installatie, migratie, seed, integratietest, Playwright en herstart uitgevoerd. Alle drie diensten healthy; readiness 200. `api` en `web` hebben geen mounts; `db` alleen `aimm-standalone_db-data` en de alleen-lezen `docker/db-init.sh` uit de clone. Alle containers uitsluitend op `aimm-standalone_default`, niet privileged, capabilities ALL verwijderd; alleen AIMM- en imagevariabelen, geen PromptManager-credentials. `codex-review-audit1-readme-final.log` en `codex-review-audit1-standalone-inspect.json`. Grens: uitgevoerd via de agent-Engine, niet op een andere Docker-host. |
+| M5: dependencies via de runner | **PASS** | Op `c3d4e3d` in een aparte wegwerpclone: `uv add six` en `pnpm add is-number`, beide exit 0; manifests en lockfilediff tonen de toevoegingen. Beide alleen-lezende lockfilecommando's uit de README exit 0 (`Resolved 43 packages`, frozen pnpm-lock geldig). Op het gedeelde projectpad draaien beide tooling-images als UID 1000, zien `/work` als `nobody:nogroup` en weigeren `touch`, exit 1. `codex-review-audit1-deps.log` en `codex-review-audit1-tooling-write.log`. Geen dependencies of lockfiles in de beoordeelde werkboom gewijzigd. |
+| L6: documenten | **PASS** | Werkelijke workflow `.github/workflows/check.yml` draait `sh scripts/check.sh`, zonder Docker. OpenAPI bevat lijst/detail/PATCH, 404/422, een verplichte string `name` van 1–200 tekens en `additionalProperties: false`. Gedrag zoals trimmen, sortering en seedidentiteit blijft in het implementatieplan. De geschrapte importgrenzen staan bij hun eigenaar in ontwikkelstandaard hoofdstuk 3. `codex-review-audit1-documenten.log`; driftcontrole groen. |
+| Overleven van draaiende `aimm-dev` | **PASS** | Schone verificatie terwijl de bestaande stack blijft draaien: alle 45 meetmomenten readiness 200 en drie healthy containers (135 containerwaarnemingen). Twee beginmomentopnamen waren identiek; vóór/na ook identiek: container-ID's, starttijden, restarts, image-ID's, mounts inclusief volume, netwerkidentiteit, `.env`-SHA-256 en hash van de data uit schema `securities`. De dumphash filtert alleen de willekeurige `pg_dump`-restrictregels. `diff -u …-before.json …-after.json` exit 0. Bewijs: `codex-review-audit1-20261101T010355Z-{before,after}.json`, `…-samples.log`, `…-result.log` en `…-verify-console.log`. |
+| README-commando's: installatie en gebruik | **PASS** | Zelf uitgevoerd op `c3d4e3d`: setup, `docker compose build`, database starten, migreren, seeden, web/api starten, status/logs, readiness, tools-images bouwen, `run --rm test`, `run --rm e2e`, `down` en opnieuw `up`. Elk commando exit 0; integratietest en Playwright elk `1 passed`; readiness vóór en na herstart `200 {"status":"ready"}`. Voor de runtime-inspectie en readiness expliciet gewacht met `up --wait`. De clone was daarna Git-schoon. `codex-review-audit1-readme-final.log`. De README-claim over volledige opruiming door verify faalt afzonderlijk bij R1. |
+| Verificatie in een volledig opgeruimd wegwerpproject | **FAIL — R1** | `sh scripts/verify-1b.sh` zonder buildcache gaf exit 0, `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`, lockfiles ongewijzigd. Project `aimm-verify-20261101t010356z-eb2d5c`, poort 8600. Compose-resources, projectimages en tijdelijk env-bestand verwijderd, maar twee anonieme volumes van de claimcontainers bleven achter. Het script meldde toch dat geen volumes over waren. `verify-1b-20261101T010356Z.log`, `codex-review-audit1-claim-volumes-before.json` en `codex-review-audit1-orphan-proof.log`. |
+| `sh scripts/check.sh` | **PASS** | Exit 0, `LAAG 1 GESLAAGD`: 11 unit-tests, zes importcontracten intact, formatting/lint/mypy/TypeScript/ESLint en API-typedrift groen. `codex-review-audit1-laag1.log`. |
+| Links en verwijzingen | **PASS** | Alle 15 getrackte Markdown-bestanden gecontroleerd: 0 gebroken lokale links/ankers. `git diff --check main..fix/audit-1` exit 0. `codex-review-audit1-links.log`. |
+
+### R1 — P2: claimcontainers laten anonieme volumes achter
+
+Locatie: `scripts/verify-1b.sh:105`, ook het foutpad op regel 277;
+aanmaak op regels 261–272 en onvolledige eindcontrole op regel 92.
+
+De projectclaim en poortreservering gebruiken `postgres:18.6-trixie`. Die image
+verklaart `VOLUME /var/lib/postgresql`; ook `docker create --entrypoint true`
+maakt daarom een anoniem volume. De containerlabels worden niet op dat volume
+overgenomen. `docker rm -f` verwijdert de claimcontainer maar behoudt het volume.
+`leftovers()` zoekt uitsluitend volumes met `com.docker.compose.project=$project`
+en ziet deze anonieme volumes niet. Hetzelfde lek bestaat bij een mislukte poortprobe.
+
+Voor de volledige run zijn de mounts van beide claimcontainers vooraf vastgelegd:
+
+| Claimcontainer | Achtergebleven volume |
+|---|---|
+| `aimm-verify-poort-8600` | `40d9aa152ae5ba53179bba9197c5ac9fa1ab5790727d22b373ddbfa0c879a2ee` |
+| `aimm-verify-20261101t010356z-eb2d5c-claim` | `40624b93a0e127b08c24f4669e9ef90afdc834e697c76d5109e31a2bf621008f` |
+
+Na script-exit 0 gaf `docker volume inspect <id>` voor beide exit 0, met alleen
+het label `com.docker.volume.anonymous`; `docker ps -aq --filter volume=<id>` gaf
+exit 0 zonder containers. Toch staat op 01:11:45 UTC in het verificatielog:
+`Geen containers, volumes, netwerken of images van … meer`.
+De README-belofte van volledige opruiming en de eerdere bewijsclaims daarover
+zijn daarmee niet aangetoond en voor deze run weerlegd.
+
+**Benodigd herstel:** verwijder ook de anonieme volumes van claimcontainers, zowel
+in cleanup als bij een afgewezen poortprobe, en laat de eindcontrole deze resources
+meenemen. Code is in deze review niet aangepast. Na vastleggen van het bewijs zijn
+alleen de twee bovenstaande restvolumes handmatig verwijderd, elk exit 0.
+
+### Uitvoeringsgrenzen en opruiming
+
+- De eerste schone verify-poging (`verify-1b-20261101T010150Z.log`) en eerste
+  README-build liepen vast op `no space left on device`. De gelijktijdige builds
+  zijn daarna na elkaar uitgevoerd. `docker builder prune --all --force` verwijderde
+  13,22 GB ongebruikte buildcache; geen containers of applicatievolumes verwijderd.
+  De mislukte verify gaf exit 1 en liet `aimm-dev` eveneens ongewijzigd
+  (`codex-review-audit1-20261101T010149Z-result.log`). Ook de twee anonieme volumes
+  van die poging zijn op basis van hun aanmaaktijd geïdentificeerd en afzonderlijk
+  verwijderd; bewijs in `codex-review-audit1-failed-run-volume-cleanup.log`.
+  De schijfruimtefout betrof de buildcache, niet de lege claimvolumes.
+- Een eerste tooling-bindmountproef onder `$HOME` gaf exit 126: de Engine kon dat
+  runnerpad niet bereiken. De relevante proef is herhaald op het gedeelde
+  `/projects`-pad; daar is de bedoelde schrijffout met exit 1 zelf vastgesteld.
+  De runtimeclone stond daarom onder `artifacts/codex-review-disposable/standalone`.
+- De runtimeclone is opgeruimd met `docker compose --profile tools down --volumes
+  --rmi local`, exit 0. Eigen wegwerpclones en proefbestanden zijn daarna verwijderd;
+  bewijslogs blijven bewaard. Bestaande oudere anonieme volumes zijn niet aangeraakt.
+- Geen nieuwe gelijktijdigheids- of signaalproef uitgevoerd; een geslaagde normale
+  afloop weerlegt de algemene opruimclaim al. De schone verificatie is zelf herhaald;
+  `--cached` is in deze review niet afzonderlijk uitgevoerd.
+- Branch-CI is niet opnieuw gecontroleerd. Alleen dit verslag wordt op
+  `fix/audit-1` gecommit en gepusht; todo, code en bestaande `.claude/` blijven
+  ongemoeid. Er wordt niet gemerged.
+
+## Herstel R1 (Claude)
+
+Herstel van R1 uit de [review van Codex](#r1--p2-claimcontainers-laten-anonieme-volumes-achter),
+1 november, 01:30–01:50 UTC, in de PromptManager-runner via de agent-Engine.
+Codecommit `5d069af`; SHA-256 van het getoetste `scripts/verify-1b.sh`:
+`4dd1b27a9d05e10114f2bde33cf053a4a52cf5482ecc1dcf89998e615773ccfa`. De run hieronder
+draaide op `b314be9` plus precies deze werkboomwijziging, die daarna ongewijzigd is
+gecommit (samen met één regel README-diagnose).
+
+- Claimcontainers gaan weg met `docker rm -fv`: in de opruiming en bij een afgewezen
+  poortprobe. De probe zelf draaide al met `docker run --rm`, dat het anonieme volume
+  meeneemt.
+- Na elke `docker create` van een claim legt het script de volume-ID's vast en logt ze
+  (`Claimcontainer …, volume: …`). `leftovers()` zoekt die ID's exact
+  (`docker volume ls -q --filter name=^<id>$`). Een overgebleven volume of een
+  Docker-fout geeft dus `OPRUIMEN ONVOLLEDIG` en exit 1; kan het script het volume niet
+  vastleggen, dan stopt het meteen.
+- README, probleemdiagnose: handmatig opruimen van `aimm-verify-*`-containers met
+  `docker rm -fv`.
+
+| Proef | Exit | Waarneming en log onder `artifacts/` |
+|---|---|---|
+| `sh scripts/verify-1b.sh` (zonder buildcache), terwijl `aimm-dev` draait en een eigen container `127.0.0.1:8600` bezet houdt | 0 | `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`. Project `aimm-verify-20261101t013530z-5e8c62`. Poort 8600 afgewezen (`Poort 8600 is bezet`), 8601 gereserveerd. Drie claimvolumes gelogd: projectclaim `035dd0f4…`, afgewezen `aimm-verify-poort-8600` `4496f92a…`, `aimm-verify-poort-8601` `15daa865…`. Log `verify-1b-20261101T013530Z.log`, console `r1-claude-20261101T013520Z-verify-console.log`. |
+| Vóór: `docker volume inspect` van de gelogde ID's, 20 s na de start | — | `035dd0f4…` en `15daa865…` bestaan, alleen label `com.docker.volume.anonymous`. `4496f92a…` is dan al weg: de afgewezen reservering is meteen met haar volume verwijderd. `r1-claude-20261101T013520Z-claimvolumes-tijdens.txt` |
+| `docker events` (volumes en containers) tijdens de hele run | — | `4496f92a…` create 01:35:31, destroy 01:35:32 (foutpad). `035dd0f4…` en `15daa865…` create 01:35:31/32, destroy 01:42:58 (opruiming). `r1-claude-20261101T013520Z-events.log` |
+| Na: `docker volume inspect` van alle drie de ID's | 1, 1, 1 | Geen van de drie bestaat nog. Het script meldde pas daarna `Geen containers, volumes, netwerken of images van … meer`. Volumelijst van de Engine vóór en na: `diff` exit 0. Containers, volumes, netwerken en images `aimm-verify-*`: 0; geen `artifacts/.verify-1b-*`. `r1-claude-20261101T013520Z-na.log` |
+| `aimm-dev` vóór (twee keer, identiek) en na | 0 | Container-ID's, `StartedAt`, restarts 0, health, image-ID's, volume, netwerk, `.env`-hash, rij `Overlevingsproef 20261101T000133Z` en de dumphash van `securities` gelijk; `diff` exit 0. Alle drie containers daarna `healthy`. `r1-claude-20261101T013520Z-{voor1,voor2,na}.txt`, script `r1-claude-snap.sh` |
+| Tegenproef eindcontrole: claimcontainer met `docker rm -f` (oud) en met `docker rm -fv` (nieuw) | 0 | Oud: de controlelus uit `leftovers()` meldt het achtergebleven volume. Nieuw: meldt niets. `r1-claude-tegenproef-eindcontrole.log` |
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`. `laag1-r1-claude-20261101T013924Z.log` |
+| Shellcheck `koalaman/shellcheck:stable -S warning` op `verify-1b.sh` | 0 | geen meldingen |
+
+Grenzen: geen nieuwe proef met SIGTERM of uitval van de Engine; de opruiming gebruikt
+in die paden dezelfde `cleanup()`. Vóór de run is `docker builder prune -f` gedraaid
+(2,04 GB ongebruikte buildcache). De poortbezetter (`r1-claude-bezet`, zonder volume) is
+daarna verwijderd. Branch-CI niet gecontroleerd.
+
+## Review naamfix (Claude)
+
+**Reviewer:** Claude (Opus 5.5), 1 november, 01:35–01:50 UTC. Beoordeeld: de commits
+van Codex `cb95465` (FIX: projectnaam met padhash) en `9457adf` (verslag en todo). De
+getoetste `docker/setup-env.sh` is bytegelijk aan `cb95465` (SHA-256 `447fc792…`, gelijk
+aan het verslag). Proeven in wegwerp-worktrees onder `artifacts/`, daarna verwijderd met
+hun volumes. Log: `artifacts/review-naam-claude-setupenv.log`.
+
+| Proef | Resultaat |
+|---|---|
+| Twee worktrees met mapnaam `aimm` op verschillende paden | `aimm-aimm-1da7` (poort 8505) en `aimm-aimm-a62d` (8506). De hash is apart berekend met Python `hashlib` en klopt. De tweede slaat de poort van de eerste over. |
+| Mapnamen `dev` en `Feature_X` | `aimm-dev-9643` en `aimm-feature-x-c2db`; nooit `aimm-dev`. `.env` modus 600. |
+| Main | `sh docker/setup-env.sh` in `/projects/aim/aimm`: `.env bestaat al en blijft ongewijzigd`, bytegelijk, `aimm-dev`/8504. |
+| Stabiel na herstart | Setup opnieuw in alle vier worktrees: `.env` bytegelijk. `docker compose up -d db`, `down`, `up -d db`: zelfde projectlabel `aimm-aimm-1da7` en zelfde volume `aimm-aimm-1da7_db-data` met dezelfde `CreatedAt`. |
+| Symlinkpad | `git rev-parse --show-toplevel` geeft het fysieke pad, dus dezelfde hash via een symlink. |
+| Worktree opnieuw op hetzelfde pad, oud volume nog aanwezig | Zelfde naam `aimm-aimm-a62d`, setup exit 0 zonder waarschuwing. Het nieuwe wachtwoord past niet: `password authentication failed for user "aimm"` (psql via het stacknetwerk). Een eerste psql-poging via loopback in de db-container slaagde, maar telt niet: daar geldt `trust`. |
+| Verslag en todo van `9457adf` | De claims komen overeen met wat ik zie (script-hash, namen anders dan `aimm-dev`, bestaande `.env` behouden). |
+
+| Criterium | Oordeel |
+|---|---|
+| Correct | Ja. Een nieuwe `.env` krijgt nooit `aimm-dev`; dezelfde mapnaam op een ander pad geeft een andere naam. Het FAIL-punt uit de review van `fix/audit-1` is weg. |
+| Consistent | Grotendeels; zie B1 en B2. |
+| Compleet | Ja voor het FAIL-punt; zie B3 voor een bestaande grens. |
+| DRY | Zie B4. |
+| YAGNI / KISS | Ja. De uitzondering voor `aimm`, de reservering van namen en de aparte tak voor poort 8504 zijn weg; één codepad. |
+
+**Bevindingen (alle laag, geen blokkade):**
+
+- **B1.** In het implementatieplan, hoofdstuk 3, staat nog `aimm-<suffix>.localhost` als
+  voorbeeldhostnaam. `<suffix>` is niet meer gedefinieerd; het moet
+  `aimm-<mapnaam>-<hash>.localhost` zijn. Hoofdstuk 5 noemt voor `web` vast
+  `127.0.0.1:8504`; dat geldt alleen nog voor main. De gewijzigde regel in hoofdstuk 3
+  is bovendien veel langer dan de rest.
+- **B2.** In de kop van het implementatieplan staat `**Versie:** 1.40\`, met een
+  backslash in plaats van de twee spaties van de andere kopregels.
+- **B3.** Een worktree die opnieuw op hetzelfde pad wordt aangemaakt, krijgt dezelfde
+  naam en treft het oude volume met andere wachtwoorden (zie de proef). Dat was vóór
+  `cb95465` ook zo, en de diagnose in de README dekt het. Een goedkope verbetering:
+  laat setup stoppen als `<project>_db-data` al bestaat.
+- **B4.** De naamformule staat letterlijk op vijf plekken: commentaar in
+  `setup-env.sh`, `.env.example`, README en twee keer in het implementatieplan. Volgens
+  AGENTS.md hoort een afspraak bij één eigenaar, met verwijzingen vanaf de andere plekken.
+- Waarneming: `aimm-` wordt niet meer van de mapnaam gestript. PromptManager-worktrees
+  `aimm-<x>` worden dus `aimm-aimm-<x>-<hash>`. Dat is lelijker maar simpeler, en klopt
+  met de beschreven formule.
+
+**Eindoordeel: PASS.** De fix is correct, eenvoudig en aantoonbaar; B1–B4 zijn
+verbeteringen op documentatie en robuustheid, geen blokkade voor de merge. Nog open vóór
+de merge: branch-CI (niet te controleren vanuit de runner) en een PASS van Codex op
+`5d069af` (Herstel R1).
+
+## Review herstel R1 (Codex)
+
+**Eindoordeel: PASS.** Beoordeeld: commit `5d069af` op `fix/audit-1`, met eigen
+proeven op branch-head `e9edaee` op 1 november 2026, 01:50–01:58 UTC. Het script en
+de README zijn bytegelijk aan `5d069af` (`git diff 5d069af -- scripts/verify-1b.sh
+README.md`: leeg). SHA-256 van `scripts/verify-1b.sh`:
+`4dd1b27a9d05e10114f2bde33cf053a4a52cf5482ecc1dcf89998e615773ccfa`.
+
+| Criterium | Oordeel |
+|---|---|
+| Correct | PASS: `docker rm -fv` verwijdert de anonieme volumes zowel bij een afgewezen poortprobe als bij de eindopruiming. De eindcontrole zoekt alle vastgelegde claimvolume-ID's exact en verandert een succesvolle afloop in exit 1 als er een rest bestaat. |
+| Consistent | PASS: beide opruimpaden gebruiken dezelfde Docker-optie; de README-diagnose sluit daarop aan. |
+| Compleet | PASS voor R1: projectclaim, afgewezen poortclaim en gekozen poortclaim zijn afgedekt; fouten bij het inspecteren stoppen de run. De tegenproef toont de foutstatus van de echte eindopruiming aan. |
+| DRY | PASS: één functie legt de claimvolumes vast; dezelfde `leftovers()` wordt bij de start en de eindopruiming gebruikt. |
+| YAGNI / KISS | PASS: gerichte shellwijziging zonder nieuwe dependencies, framework of extra productgedrag. |
+
+### Eigen proeven
+
+Logs en hulpproeven staan onder `artifacts/`; de repositorycode is niet gewijzigd.
+
+| Proef | Exit | Waarneming en bewijs |
+|---|---|---|
+| `sh scripts/check.sh` op `e9edaee` | 0 | `LAAG 1 GESLAAGD`; 11 unit-tests, zes importcontracten, formatting, lint, typen en API-typedrift groen. `codex-r1-check-branch.log`. |
+| `sh scripts/verify-1b.sh`, zonder buildcache, met eigen poortbezetter op `127.0.0.1:8600` | 0 | `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`. Project `aimm-verify-20261101t015054z-6f4ce9`; 8600 bezet, 8601 gekozen. `verify-1b-20261101T015054Z.log`, `codex-r1-verify-console.log`, `codex-r1-verify-result.log`. De poortbezetter is na afloop met `docker rm -fv` verwijderd. |
+| `docker volume inspect` van alle drie gelogde claimvolume-ID's, tijdens en na de run | Tijdens: 0/1/0; na: 1/1/1 | Tijdens de run bestaan projectclaim en gekozen poortclaim; de afgewezen claim is al verwijderd. Na exit 0 bestaat geen van de drie volumes meer (`no such volume`). `codex-r1-volumes-{during,after}.log`. |
+| Momentopnamen van `aimm-dev` vóór en na; `diff -u artifacts/codex-r1-before.txt artifacts/codex-r1-after.txt` | 0 | Gelijke container-ID's, starttijden, restarts, health, image-ID's, volume- en netwerkidentiteit, `.env`-hash en data uit `securities` (rijen en dumphash). Momentopnamen via het bestaande alleen-lezende `r1-claude-snap.sh`. Alle 40 tussentijdse metingen: drie healthy containers en readiness `200 {"status":"ready"}`; `codex-r1-samples.log`. |
+| Tegenproef: ongewijzigde scriptinitialisatie en `cleanup()`/`leftovers()` uit het gereviewde script, met echte claimcontainer die bewust met `docker rm -f` wordt verwijderd; vervolgens `exit 0` | 1 | De EXIT-trap meldt `OPRUIMEN ONVOLLEDIG` met het achtergebleven volume `530acbe7d0d5d907de96d3c6677fd2b2e864bef35a06cdd646bd8fd94d70bf8e`. Afzonderlijke `docker volume inspect` bevestigt daarna dat het volume bestaat (exit 0); vervolgens alleen dat proefvolume verwijderd. `codex-r1-negative.sh`, `codex-r1-negative.log`, `verify-1b-20261101T015112Z.log`. |
+| Lokale Markdown-links en ankers; `git diff --check`; `sh -n scripts/verify-1b.sh` | 0 | Links en ankers gecontroleerd met `codex-r1-links.py`; shellsyntax geldig, geen whitespacefouten. |
+
+Geen nieuwe proef met signalen of uitval van de Engine uitgevoerd. De tegenproef
+gebruikt het echte opruimblok in isolatie en voert niet opnieuw de hele bouw- en
+gebruiksketen uit. De ongetrackte map `.claude/` is niet gewijzigd of gestaged.
+
+### Mergevoorwaarde nog open
+
+De codebeoordeling is PASS, maar groene branch-CI is niet vastgesteld.
+`gh run list --branch fix/audit-1 --limit 5 --json headSha,status,conclusion,url`
+geeft exit 1 en HTTP 404; `gh auth status` meldt een ongeldig token. Bewijs:
+`codex-r1-ci.log`. Git via SSH werkt (`git ls-remote origin`). Volgens
+[AGENTS.md](../AGENTS.md#uitvoeren) moet CI groen zijn vóór de merge. Daarom nog geen
+merge, laag-1-run op main of push van main; de daaropvolgende documentatiecorrecties
+B1/B2/B4 zijn nog niet uitgevoerd. B3 blijft ongewijzigd.
