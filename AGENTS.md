@@ -40,9 +40,13 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   [uitvoeringscontract](project/aimm_implementation_plan.md#3-uitvoeringscontract).
 - `/tmp` is `noexec`: maak omgevingen, builds en tijdelijke bestanden in de worktree
   of onder `$HOME`.
-- Code via een branch. Laag 1 groen per commit. Vóór de merge naar `main`:
-  `verify-*.sh` groen, CI groen op de branch, en een review door de andere agent
-  (Claude ↔ Codex) met eindoordeel PASS. Daarna mergen en pushen.
+- Code via een branch. Laag 1 groen per commit. Toets vóór de review zelf de
+  randgevallen en het opruimen van je wijziging; de review is een controle, geen
+  zoektocht. Vóór de merge naar `main`: `verify-*.sh` groen, CI groen op de branch,
+  en een review door de andere agent (Claude ↔ Codex) met eindoordeel PASS. Na een
+  FAIL beoordeelt de reviewer alleen het herstel.
+- Breid `verify-1b.sh` niet uit buiten fase 1. Nieuwe controles krijgen een eigen,
+  klein `scripts/verify-<stap>.sh`; deel alleen de wegwerpprojectlogica.
 - Alleen documentatie: direct op `main`, na controle van links.
 - `.githooks/pre-commit` weigert commits op `main` met wijzigingen buiten `*.md`;
   het afronden van een merge (`MERGE_HEAD`) blijft toegestaan. Activeer de hook
@@ -81,8 +85,10 @@ Het buildscriptbeleid van pnpm staat met reden in `frontend/pnpm-workspace.yaml`
 - Alleen documentatie gewijzigd: links en verwijzingen gecontroleerd; geen testruns.
 - Een nieuwe test alleen als die een relevante fout vangt die bestaande controles
   missen (ontwikkelstandaard, hoofdstuk 4).
-- Todo bijgewerkt na aantoonbare uitvoering; bewijs en beperkingen in het
-  implementatieverslag.
+- Todo bijgewerkt na aantoonbare uitvoering: status en een verwijzing, geen
+  bewijsdetails. In het verslag per taak kort: commando, exitstatus, logpad en open
+  punten; geen kopie van logs of todo. Controleer de links, commit als DOC: en push
+  main.
 
 ## Bewijs
 
