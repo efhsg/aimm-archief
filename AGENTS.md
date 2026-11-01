@@ -43,8 +43,10 @@ hoofdstuk 1; leg een onopgelost conflict voor.
 - Code via een branch. Laag 1 groen per commit. Toets vóór de review zelf de
   randgevallen en het opruimen van je wijziging; de review is een controle, geen
   zoektocht. Vóór de merge naar `main`: `verify-*.sh` groen, CI groen op de branch,
-  en een review door de andere agent (Claude ↔ Codex) met eindoordeel PASS. Na een
-  FAIL beoordeelt de reviewer alleen het herstel.
+  en een onafhankelijke review met eindoordeel PASS: door de andere agent
+  (Claude ↔ Codex), of door Erwins reviewer in claude.ai als Erwin dat aangeeft. Een
+  bouwer reviewt nooit zijn eigen werk. Na een FAIL beoordeelt de reviewer alleen het
+  herstel.
 - Zoek bij een fout eerst de oorzaak en herstel die in één keer; stapel geen lagen op
   een symptoom.
 - Breid `verify-1b.sh` niet uit buiten fase 1. Nieuwe controles krijgen een eigen,
@@ -54,7 +56,10 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   het afronden van een merge (`MERGE_HEAD`) blijft toegestaan. Activeer de hook
   eenmalig per clone met `git config core.hooksPath .githooks` (geldt dan ook voor
   alle worktrees); omzeil hem niet met `--no-verify`.
-- Eén schrijvende run per map; parallel werk in een eigen worktree.
+- Code-branches alleen in een eigen worktree; de hoofdmap blijft op `main`. Eén
+  schrijvende run per map.
+- `aimm-dev` (de instantie van de hoofdmap) is Erwins werkinstantie met echte data.
+  Test er niet tegen; werk hem alleen bij na een merge naar `main`.
 - Neem technische keuzes binnen de afgesproken richting zelf. Leg Erwin alleen
   echte keuzes voor: scope, risico of iets onomkeerbaars.
 - Bouw alleen wat de taak vraagt. Volg het Securities-patroon; geen generiek
