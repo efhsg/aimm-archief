@@ -243,8 +243,9 @@ Bronbestanden, documenten en CLI-sessies vallen erbuiten.
 - Herstellen via het beheermenu, achter de bestaande single-user toegang: kies een
   back-up en bevestig. Eerst ontstaat een back-up van de huidige stand; mislukt het
   herstel, dan blijft de database ongewijzigd.
-- Bestemming van main (`aimm-dev`): `/home/esg/gdrive/bu/lenovo-ubuntu/aimm`, alleen in
-  de back-updienst gemount. Worktrees en de verify-projecten gebruiken een eigen lokaal
+- Bestemming van main (`aimm-dev`): het hostpad `/srv/aimm-backups` (`AIMM_BACKUP_DIR`,
+  alleen in de `.env` van main), alleen in de back-updienst gemount; de enige
+  bind-mount van AIMM. Worktrees en de verify-projecten gebruiken een eigen lokaal
   volume en schrijven nooit naar die map.
 
 Inrichting en bediening staan in de [README](../README.md#back-up-en-herstel).

@@ -71,9 +71,11 @@ bedient voor AIMM verder geen Docker.
 Laag 1 gebruikt de commando's uit [AGENTS.md](../AGENTS.md#commandos), laag 2 die uit
 de [README](../README.md); op de host en in de runner zijn ze gelijk.
 
-- De agent-Engine ziet het project op hetzelfde pad als de runner, zodat bind-mounts
-  ongewijzigd werken. Containerprocessen draaien daar als subuid: bestanden die een
-  container leest, zoals manifests en lockfiles, staan op `644`. `.env` blijft `600`; die leest
+- De agent-Engine krijgt geen hostpaden van projecten. AIMM gebruikt daarom geen
+  bind-mounts van projectbestanden: wat een container nodig heeft, komt via de
+  buildcontext in de image (`COPY`), zoals `docker/db-init.sh` en de lockfilecontrole
+  (stage `lockcheck`). De enige bind-mount is de back-upmap van main
+  (`AIMM_BACKUP_DIR`, een hostpad buiten elk project). `.env` blijft `600`; die leest
   alleen de Compose-client, niet een container.
 - De runner ziet `127.0.0.1` en de luisterpoorten van de host niet. HTTP-controles
   lopen daarom binnen het stacknetwerk (`docker compose exec -T web …`) en
@@ -157,17 +159,18 @@ importuitzonderingen staan in de ontwikkelstandaard, hoofdstukken 1–3.
 | `migrate` | Eenmalig commando, zelfde backendimage | Expliciet vóór de API |
 
 Geen vaste `container_name` en geen extern gedeeld netwerk. Applicatieprocessen
-draaien zonder root. `db` gebruikt de officiële PostgreSQL-image en draait direct als
-`postgres` (`user: postgres`, `cap_drop: [ALL]`), zonder root-entrypoint. Mount geen
+draaien zonder root. `db` gebruikt de officiële PostgreSQL-image met alleen
+`docker/db-init.sh` erin en draait direct als `postgres` (`user: postgres`,
+`cap_drop: [ALL]`), zonder root-entrypoint. Mount geen
 Docker-socket, SSH-map of PromptManager-credentials.
 
 **Dependencies.** Elke Dockerfile heeft een kleine `tooling`-stage met de gepinde
 uv/Python- of Node/pnpm-versie. Lockfiles ontstaan en wijzigen in de PromptManager-runner,
-met precies die versies; de tooling-stage controleert ze alleen-lezend, want op de
-agent-Engine kan een container niet in de worktree schrijven. Applicatie-images installeren met `uv sync --locked`
+met precies die versies; de stage `lockcheck` controleert ze als build-stap, zonder
+mounts. Applicatie-images installeren met `uv sync --locked`
 en `pnpm install --frozen-lockfile`. De backendomgeving staat in `/opt/venv`, de
-frontenddependencies in `/app/node_modules` van de image. Bind alleen bron-, test-
-en configuratiepaden; geen dependencyvolumes die een nieuwe image overschaduwen.
+frontenddependencies in `/app/node_modules` van de image. Geen bind-mounts van
+projectpaden en geen dependencyvolumes die een nieuwe image overschaduwen.
 Starten werkt dependencies nooit bij. Een dependencywijziging: lockfilediff controleren,
 image herbouwen, alleen de betrokken container vervangen; databasevolumes blijven.
 Behoud de dependency-isolatie van pnpm; leg toegestane buildscripts vooraf vast.
