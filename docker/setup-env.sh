@@ -1,18 +1,21 @@
 #!/bin/sh
 # Maakt een ontbrekende .env voor deze worktree. Een bestaande .env wordt nooit
 # overschreven: ontbreken daarin alleen de geheimen van stap 1b (API-sleutel en
-# databasewachtwoorden van de applicatie- en testrol), dan voegt het script die toe
-# en laat het elke bestaande waarde staan.
+# databasewachtwoorden van de applicatie- en testrol) of AIMM_DB_PORT, dan voegt het
+# script die toe en laat het elke bestaande waarde staan.
 # Elke nieuwe projectnaam is aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>.
 # De mapnaam wordt genormaliseerd naar kleine letters, cijfers en streepjes.
 # aimm-dev blijft alleen behouden in de bestaande .env van main; setup genereert
 # die naam nooit. De padhash onderscheidt ook clones met dezelfde mapnaam; vier
 # hextekens sluiten botsingen tussen andere nieuwe projecten niet volledig uit.
-# De eerste vrije poort vanaf 8505 wordt gekozen: niet in de .env van een andere
-# worktree en publiceerbaar op 127.0.0.1. Dat laatste toetst een korte probecontainer
-# op dezelfde Docker Engine die de stack start; `ss` zou in de PromptManager-runner
-# alleen het eigen netwerk zien. Is de Engine onbereikbaar, dan stopt het script
-# zonder .env (exit 1).
+# Poorten komen in paren: databasepoort = webpoort + 10000. Gekozen wordt het eerste
+# paar vanaf 8505/18505 waarvan geen van beide poorten in de .env van een andere
+# worktree staat en beide publiceerbaar zijn op 127.0.0.1. Dat laatste toetst een
+# korte probecontainer op dezelfde Docker Engine die de stack start; `ss` zou in de
+# PromptManager-runner alleen het eigen netwerk zien. Een ontbrekende AIMM_DB_PORT in
+# een bestaande .env wordt AIMM_WEB_PORT + 10000, alleen als die poort ook zo vrij is.
+# Is de Engine onbereikbaar terwijl een poort gekozen moet worden, dan stopt het
+# script zonder iets te schrijven (exit 1).
 # Gebruik vanuit de worktree: sh docker/setup-env.sh
 set -eu
 
@@ -27,7 +30,75 @@ secrets_1b="AIMM_API_KEY AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD"
 
 umask 077
 
+# Web- en databasepoorten uit de .env van de andere worktrees. Zonder AIMM_DB_PORT
+# geldt de afgeleide databasepoort (webpoort + 10000) ook als bezet.
+reserved_ports() {
+    git -C "$root" worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r tree; do
+        if [ "$tree" != "$root" ] && [ -f "$tree/.env" ]; then
+            awk -F= '/^AIMM_WEB_PORT=[0-9]+$/ { print $2; print $2 + 10000 }
+                /^AIMM_DB_PORT=[0-9]+$/ { print $2 }' "$tree/.env"
+        fi
+    done | sort -un
+}
+
+is_reserved() { printf '%s\n' "$taken" | grep -qx "$1"; }
+
+# De db-image uit compose.yaml dient als probe; die is voor de stack toch nodig.
+probe_image=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\)[[:space:]]*$/\1/p' "$root/compose.yaml" | head -n 1)
+
+require_docker() {
+    if [ -z "$probe_image" ]; then
+        echo "Geen postgres-image gevonden in $root/compose.yaml." >&2
+        exit 1
+    fi
+    if ! docker info >/dev/null 2>&1; then
+        echo "Docker Engine onbereikbaar (DOCKER_HOST=${DOCKER_HOST:-standaard}); poorten zijn niet te controleren." >&2
+        exit 1
+    fi
+}
+
+# 0: de Engine kan alle opgegeven poorten op 127.0.0.1 publiceren (één probe).
+# 1: minstens één is bezet, op de host of door een andere container. Elke andere
+# fout stopt het script: dan is niets aangetoond.
+port_free() {
+    publish=
+    target=5432
+    for p in "$@"; do
+        publish="$publish -p 127.0.0.1:$p:$target"
+        target=$((target + 1))
+    done
+    # shellcheck disable=SC2086 # $publish bevat bewust meerdere argumenten
+    if probe=$(docker run --rm --pull missing --cap-drop ALL $publish \
+        --entrypoint true "$probe_image" 2>&1); then
+        return 0
+    fi
+    case $probe in
+        *"address already in use"* | *"port is already allocated"*) return 1 ;;
+    esac
+    echo "Poort $* is niet te controleren via Docker:" >&2
+    printf '%s\n' "$probe" >&2
+    exit 1
+}
+
+taken=$(reserved_ports)
+
 if [ -e "$env_file" ]; then
+    # Eerst de databasepoort bepalen en toetsen: bij een fout blijft .env ongewijzigd.
+    db_port=
+    if ! grep -q '^AIMM_DB_PORT=' "$env_file"; then
+        web_port=$(sed -n 's/^AIMM_WEB_PORT=\([0-9][0-9]*\)$/\1/p' "$env_file" | tail -n 1)
+        if [ -z "$web_port" ]; then
+            echo "Geen geldige AIMM_WEB_PORT in $env_file; AIMM_DB_PORT is niet af te leiden. .env ongewijzigd." >&2
+            exit 1
+        fi
+        db_port=$((web_port + 10000))
+        require_docker
+        if is_reserved "$db_port" || ! port_free "$db_port"; then
+            echo "Databasepoort $db_port (AIMM_WEB_PORT + 10000) is bezet; .env ongewijzigd." >&2
+            echo "Zet zelf een vrije AIMM_DB_PORT in $env_file." >&2
+            exit 1
+        fi
+    fi
     added=""
     # Een laatste regel zonder regeleinde zou met de nieuwe regel versmelten.
     [ -z "$(tail -c 1 "$env_file")" ] || echo >>"$env_file"
@@ -37,48 +108,19 @@ if [ -e "$env_file" ]; then
             added="$added $name"
         fi
     done
+    if [ -n "$db_port" ]; then
+        printf 'AIMM_DB_PORT=%s\n' "$db_port" >>"$env_file"
+        added="$added AIMM_DB_PORT"
+    fi
     if [ -n "$added" ]; then
-        echo ".env bestaat al; alleen ontbrekende geheimen toegevoegd:$added ($env_file)"
+        echo ".env bestaat al; alleen ontbrekende waarden toegevoegd:$added ($env_file)"
     else
         echo ".env bestaat al en blijft ongewijzigd: $env_file"
     fi
     exit 0
 fi
 
-reserved_ports() {
-    git -C "$root" worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r tree; do
-        if [ "$tree" != "$root" ] && [ -f "$tree/.env" ]; then
-            sed -n 's/^AIMM_WEB_PORT=\([0-9][0-9]*\)$/\1/p' "$tree/.env"
-        fi
-    done
-}
-
-# De db-image uit compose.yaml dient als probe; die is voor de stack toch nodig.
-probe_image=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\)[[:space:]]*$/\1/p' "$root/compose.yaml" | head -n 1)
-if [ -z "$probe_image" ]; then
-    echo "Geen postgres-image gevonden in $root/compose.yaml." >&2
-    exit 1
-fi
-
-# 0: de Engine kan 127.0.0.1:<poort> publiceren. 1: bezet, op de host of door een
-# andere container. Elke andere fout stopt het script: dan is niets aangetoond.
-port_free() {
-    if probe=$(docker run --rm --pull missing --cap-drop ALL -p "127.0.0.1:$1:5432" \
-        --entrypoint true "$probe_image" 2>&1); then
-        return 0
-    fi
-    case $probe in
-        *"address already in use"* | *"port is already allocated"*) return 1 ;;
-    esac
-    echo "Poort $1 is niet te controleren via Docker:" >&2
-    printf '%s\n' "$probe" >&2
-    exit 1
-}
-
-if ! docker info >/dev/null 2>&1; then
-    echo "Docker Engine onbereikbaar (DOCKER_HOST=${DOCKER_HOST:-standaard}); poorten zijn niet te controleren." >&2
-    exit 1
-fi
+require_docker
 
 dir_name=$(basename "$root")
 suffix=$(printf '%s\n' "$dir_name" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
@@ -88,15 +130,16 @@ if [ -z "$suffix" ]; then
 fi
 path_hash=$(printf '%s' "$root" | sha256sum | cut -c 1-4)
 project="aimm-$suffix-$path_hash"
-taken=$(reserved_ports | sort -un)
 port=8505
-while printf '%s\n' "$taken" | grep -qx "$port" || ! port_free "$port"; do
+while is_reserved "$port" || is_reserved "$((port + 10000))" ||
+    ! port_free "$port" "$((port + 10000))"; do
     port=$((port + 1))
     if [ "$port" -gt 8599 ]; then
-        echo "Geen vrije poort in 8505-8599; geen .env aangemaakt." >&2
+        echo "Geen vrij poortpaar in 8505-8599 / 18505-18599; geen .env aangemaakt." >&2
         exit 1
     fi
 done
+db_port=$((port + 10000))
 
 password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 hostname="$project.localhost"
@@ -106,6 +149,7 @@ cat > "$env_file" <<ENV
 # Gemaakt door docker/setup-env.sh; zie .env.example voor de betekenis.
 COMPOSE_PROJECT_NAME=$project
 AIMM_WEB_PORT=$port
+AIMM_DB_PORT=$db_port
 AIMM_HOSTNAME=$hostname
 POSTGRES_USER=aimm
 POSTGRES_PASSWORD=$password
@@ -120,3 +164,4 @@ ENV
 echo ".env aangemaakt: $env_file"
 echo "  COMPOSE_PROJECT_NAME=$project"
 echo "  URL: http://$hostname:$port"
+echo "  Database vanaf de host: 127.0.0.1:$db_port"
