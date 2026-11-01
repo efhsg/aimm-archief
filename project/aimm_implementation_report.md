@@ -947,3 +947,47 @@ Links en ankers in de 15 Markdown-bestanden: 0 gebroken.
 - Een run die halverwege de Engine kwijtraakt, kan resten achterlaten. Het script meldt
   dat; opruimen staat in de probleemdiagnose van de README.
 - CI op de branch is in de runner niet te controleren: `gh` is niet ingelogd.
+
+## Review fix/audit-1
+
+Review van `main..fix/audit-1` (`a093993..243cded`) op 1 november, 00:13–00:30 UTC, in
+de PromptManager-runner; laag 2 via de agent-Engine. De claims in de secties hierboven
+zijn als claims behandeld en zelf nagelopen. Code is niet gewijzigd. Alle logs staan
+onder `artifacts/review-audit1-*`, met daarbij `verify-1b-20261101T002024Z.log`.
+
+**Reviewer:** Claude (Opus 5.5). De opdracht vroeg om een Codex-review, maar is door
+Claude uitgevoerd. Dat is dezelfde agent als de auteur, dus deze review telt niet als
+"review door de andere agent" uit [AGENTS.md](../AGENTS.md#uitvoeren). Een Codex-review
+blijft nodig vóór de merge.
+
+| Punt | Oordeel | Bewijs |
+|---|---|---|
+| M2: hook weigert code op `main`, laat documentatie toe | PASS | Hook letterlijk uit de branch in een wegwerprepository (Git 2.50.1): 16/16 zoals verwacht. Toegestaan: `.md` op main (top en submap), een branch, een losse HEAD, een merge afronden. Geweigerd op main: `.py`, `.md` met `.py`, een verwijdering, `notes.txt` → `notes.md`, een bestandsnaam met spatie, `.py` gestaged naast ongestagede `.md`, een bestand onder `.githooks/`, `X.MD`, `commit -a` en `commit <pad>`. `core.hooksPath` = `.githooks` in deze clone. Log `review-audit1-hook-20261101T002858Z.log`. |
+| M3: zelfstandigheid (F1.1) | PASS, op logs | Niet opnieuw in een verse clone gedraaid. Gecontroleerd: alle genoemde `f11-*`-logs bestaan. `f11-verify-1b-20261031T223242Z.log` draait op `a093993` met project `aimm-f11` en eindigt met `ALLE CONTROLES GESLAAGD`. De treffers voor `PromptManager` in `f11-inspect-*` zijn de paden `ResolvConfPath`, `HostnamePath` en `HostsPath`, plus één volumebron, zoals het verslag zegt. Grens zoals vastgelegd: alleen de agent-Engine. |
+| M5: dependencies via de runner | PASS | Schrijfproef: beide tooling-images draaien als UID 1000, zien de gemounte map als 65534, `touch` geeft `Permission denied`, exit 1 (`review-audit1-m5-20261101T002820Z.log`). De lockfilecontroles letterlijk uit de README: `uv lock --check` exit 0 (`Resolved 43 packages`) en `pnpm install --lockfile-only --frozen-lockfile` exit 0 (`review-audit1-readme-20261101T002216Z.log`). `(cd backend && uv add six)` en `(cd frontend && pnpm add is-number)` in een wegwerpclone: de lockfilediff toont beide toevoegingen (`review-audit1-deps-20261101T002233Z.log`; de exitstatus daar is die van `tail`, de diff is het bewijs). |
+| L6: documenten | PASS | `.github/workflows/check.yml` draait `sh scripts/check.sh`. `openapi.json` bevat de routes, `404`/`422`, `additionalProperties: false` op `RenameSecurityRequest` en `name` 1–200, dus de geschrapte tabellen verliezen niets. De geschrapte modulegrenzen in `ARCHITECTURE.md` en de techstack staan in de ontwikkelstandaard, hoofdstuk 3 (Exacte importgrenzen). |
+| Wegwerpproject: een draaiende `aimm-dev` overleeft `verify-1b.sh` | PASS | `sh scripts/verify-1b.sh` (clean) op `243cded`, schone werkboom, met `aimm-dev` actief en de rij `Overlevingsproef 20261101T000133Z` in de database: exit 0, `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`. Project `aimm-verify-20261101t002024z-85f099` op 8600. `aimm-dev` was in alle 42 samples (elke ±10 s, 00:20:24–00:27:42) healthy, met 0 restarts en readiness 200. Momentopnamen vóór (twee keer, identiek) en na: container-ID's, `StartedAt`, restarts, image-ID's, volume, netwerk, `.env`-hash, rij en de dumphash van `securities` gelijk; `diff` exit 0. Daarna 0 containers, volumes, netwerken en images `aimm-verify-*` en geen `artifacts/.verify-1b-*`. Alle Compose-variabelen uit `compose.yaml` staan in de `unset`-lijst. Logs `verify-1b-20261101T002024Z.log`, `review-audit1-{snap-*,samples,verify-console}-20261101T002013Z.*`. |
+| Projectnaam uit de mapnaam | FAIL | Het gedrag klopt met de README: `aimm-r1` → `aimm-r1`:8505, `Feature_X` → `aimm-feature-x`, `aimm-dev` en `aimm-verify-x` geweigerd. Maar een clone in een andere map met de naam `aimm` (de standaardnaam van `git clone …/aimm.git`) leidt ook `aimm-dev` af. Dat stopt nu alleen omdat 8504 bezet is (`review-audit1-setupenv-20261101T002908Z.log`). Staat de main-stack stil, dan delen die clone en main project, containers en volume. Dan kloppen het commentaar in `docker/setup-env.sh` ("raakt die nooit het volume van main") en "opgelost" bij de bevinding in M3 niet. De nieuwe `.env` heeft andere wachtwoorden dan het bestaande volume, en de probleemdiagnose van de README wijst bij `password authentication failed` naar `docker compose down --volumes`. |
+| README-commando's | PASS | De lockfilecontroles, `uv add`/`pnpm add`, `setup-env.sh` en de nieuwe diagnoseregel (`docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`, beide exit 0) zijn uitgevoerd, zie hierboven. `verify-1b.sh` werkt zoals beschreven. Niet uitgevoerd: de ongewijzigde startcommando's (die zouden `aimm-dev` herbouwen) en `--cached`. |
+| Links en ankers | PASS | 166 lokale links en ankers in de 15 getrackte Markdown-bestanden: 0 gebroken. Tegenproef: een ontbrekend anker en bestand worden gemeld. Alle vijf de nieuwe ankers in de diff bestaan. `git diff --check main..fix/audit-1` exit 0. |
+| `sh scripts/check.sh` | PASS | Exit 0, `LAAG 1 GESLAAGD`; 11 unit-tests, 6 importcontracten KEPT, API-typen actueel (`review-audit1-laag1-20261101T002034Z.log`). Shellcheck `-S warning` op `verify-1b.sh`, `setup-env.sh` en de hook: exit 0 (`review-audit1-shellcheck-20261101T002305Z.log`). |
+
+**Eindoordeel: FAIL.** Alleen het punt over de projectnaam faalt. Het destructieve
+pad uit de bevinding (`down --volumes` door `verify-1b.sh`) is wel weg: het
+wegwerpproject raakt de werkinstantie aantoonbaar niet. Herstel vóór de merge, naar
+keuze van de auteur:
+
+- maak de keuze voor `aimm-dev` strenger, zodat alleen de hoofdcheckout die naam
+  krijgt, niet elke map met de naam `aimm`;
+- of beschrijf de grens eerlijk in `setup-env.sh`, de README en het verslag, en zet de
+  bevinding uit M3 op "deels opgelost".
+
+**Grenzen en waarnemingen:**
+
+- CI op de branch is niet gecontroleerd: `gh run list --branch fix/audit-1` geeft
+  HTTP 404 vanuit de runner.
+- De hook laat bij een merge met `MERGE_HEAD` ook extra code toe die vóór het afronden
+  is gestaged (`merge --no-commit` plus `a.py`: toegestaan). Dat volgt uit de regel; de
+  hook blijft daarnaast lokaal, zoals de auteur vastlegt.
+- Om 00:12–00:18 UTC liep een niet in het verslag genoemde `verify-1b.sh` op `243cded`
+  (`verify-1b-20261101T001224Z.log`, geslaagd, opgeruimd).
