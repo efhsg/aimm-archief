@@ -63,11 +63,13 @@ De pagina vraagt eerst om de API-sleutel: de waarde van `AIMM_API_KEY` in `.env`
 HttpOnly-cookie voor `/api/v1` (standaard 30 dagen); "Vergrendelen" wist die. Lokale
 clients gebruiken `Authorization: Bearer <sleutel>`.
 
-`setup-env.sh` kiest in main `aimm-dev` en poort 8504, in een worktree `aimm-<suffix>`
-en de eerste poort vanaf 8505 die niet in de `.env` van een andere worktree staat en
-die Docker op 127.0.0.1 kan publiceren. Dat toetst een korte probecontainer met de
+`setup-env.sh` leidt de projectnaam af van de mapnaam: de map `aimm` krijgt `aimm-dev`
+en poort 8504, elke andere map `aimm-<map>` (`aimm-f11` blijft `aimm-f11`; geldt ook voor
+een losse clone) en de eerste poort vanaf 8505 die niet in de `.env` van een andere
+worktree staat en die Docker op 127.0.0.1 kan publiceren. De namen `aimm-dev` buiten de
+map `aimm` en `aimm-verify-*` zijn gereserveerd; dan stopt het script. Dat toetst een korte probecontainer met de
 `db`-image, zodat het ook in de runner klopt (die ziet de hostpoorten niet). Is 8504
-in main bezet of Docker onbereikbaar, dan stopt het script zonder `.env`. De `.env`
+in de map `aimm` bezet of Docker onbereikbaar, dan stopt het script zonder `.env`. De `.env`
 krijgt rechten 600, een willekeurig databasewachtwoord en drie geheimen van 256 bits:
 `AIMM_API_KEY`, `AIMM_DB_APP_PASSWORD` en `AIMM_DB_TEST_PASSWORD`. Bestaat `.env` al,
 dan voegt het script alleen ontbrekende geheimen toe; elke bestaande waarde blijft.
@@ -105,9 +107,12 @@ sh scripts/verify-1b.sh            # schone installatie: alle images zonder buil
 sh scripts/verify-1b.sh --cached   # sneller, met buildcache
 ```
 
-Het script maakt of vult zo nodig `.env`, begint daarna met `docker compose down --volumes`
-(de fictieve database van dit project wordt gewist) en toetst of de webpoort vrij is.
-Daarna doorloopt het fase 1a en 1b: tooling- en app-images (bouwen terwijl er geen
+Het script draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met een eigen
+env-bestand (`artifacts/.verify-1b-<UTC>.env`, rechten 600, nieuwe geheimen) en de
+eerste vrije webpoort vanaf 8600, gereserveerd met een containernaam
+(`aimm-verify-poort-<poort>`), zodat gelijktijdige runs niet dezelfde poort kiezen. Elke Compose-aanroep krijgt expliciet `-p` en
+`--env-file`; de `.env`, containers en het volume van je werkinstantie (`aimm-dev` of
+een worktree) leest of raakt het niet, die blijft gewoon draaien. Het doorloopt fase 1a en 1b: tooling- en app-images (bouwen terwijl er geen
 database of API draait), lockfiles, migratie twee keer, databaserollen, de integratietest,
 start zonder bronmounts, toegang (401, cookie-attributen, vreemde origin, mediatype),
 de lege status in de browser, seed twee keer, het databasecontract van `PATCH`, de
@@ -120,9 +125,11 @@ controlecontainers en komen niet in het log.
 
 Het stopt bij de eerste afwijking met exitstatus 1 en schrijft alles met tijdstempels
 naar `artifacts/verify-1b-<UTC>.log` (screenshots als `…-<label>.png`), bij een fout
-aangevuld met `docker compose ps -a` en `docker compose logs`. Daarna blijft de stack
-draaien. Het script gebruikt naast Docker en Compose alleen `sh docker/setup-env.sh`,
-`git` (alleen-lezen) en `base64`.
+aangevuld met `docker compose ps -a` en `docker compose logs`. Na afloop, ook na een
+afwijking of afbreken, verwijdert het containers, netwerk, volume en images van het
+wegwerpproject en het env-bestand, en controleert dat er niets van over is (anders
+exitstatus 1). De gedeelde tooling-images en de buildcache blijven. Het script gebruikt
+naast Docker en Compose alleen `git` (alleen-lezen) en `base64`.
 
 Wijzig je code, bouw dan alleen de betrokken image opnieuw en vervang die container,
 bijvoorbeeld `docker compose build api && docker compose up -d api`. Starten werkt
@@ -204,6 +211,7 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | Pagina toont "Er zijn nog geen aandelen" | Seed nog niet uitgevoerd |
 | Pagina toont "De API is niet bereikbaar" | `docker compose ps api` en `docker compose logs api`; de rewrite bereikt `api` niet |
 | Pagina of API geeft 503 | Readinesscommando hierboven; `docker compose ps db`; migratie uitgevoerd? |
-| Poort bezet (`setup-env.sh` of stap 1 van `verify-1b.sh`) | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
+| Poort bezet (`setup-env.sh`) | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
+| `verify-1b.sh`: geen vrije webpoort in 8600-8699 | Na een onderbroken run (bijvoorbeeld uitval van de Engine) kunnen resten blijven: `docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`; verwijder alleen `aimm-verify-*` |
 | `migrate`: image ontbreekt | Eerst `docker compose build` (bouwt `<project>-backend`) |
 | Driftcontrole faalt | `sh scripts/api-types.sh` en de diff van `frontend/src/generated/` committen |

@@ -3,8 +3,11 @@
 # overschreven: ontbreken daarin alleen de geheimen van stap 1b (API-sleutel en
 # databasewachtwoorden van de applicatie- en testrol), dan voegt het script die toe
 # en laat het elke bestaande waarde staan.
-#   main:     COMPOSE_PROJECT_NAME=aimm-dev, poort 8504
-#   worktree: COMPOSE_PROJECT_NAME=aimm-<suffix>, eerste vrije poort vanaf 8505
+# De projectnaam volgt altijd uit de mapnaam, nooit uit het soort checkout:
+#   map aimm:          COMPOSE_PROJECT_NAME=aimm-dev, poort 8504
+#   elke andere map:   COMPOSE_PROJECT_NAME=aimm-<map> (een voorvoegsel aimm- telt niet
+#                      dubbel: aimm-f11 wordt aimm-f11), eerste vrije poort vanaf 8505
+# Zo krijgt ook een losse clone een eigen project en raakt die nooit het volume van main.
 # Vrij betekent: niet in de .env van een andere worktree en publiceerbaar op 127.0.0.1.
 # Dat laatste toetst een korte probecontainer op dezelfde Docker Engine die de stack
 # start; `ss` zou in de PromptManager-runner alleen het eigen netwerk zien. Is de poort
@@ -41,9 +44,6 @@ if [ -e "$env_file" ]; then
     exit 0
 fi
 
-git_dir=$(git -C "$root" rev-parse --path-format=absolute --git-dir)
-common_dir=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
-
 reserved_ports() {
     git -C "$root" worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r tree; do
         if [ "$tree" != "$root" ] && [ -f "$tree/.env" ]; then
@@ -79,7 +79,8 @@ if ! docker info >/dev/null 2>&1; then
     exit 1
 fi
 
-if [ "$git_dir" = "$common_dir" ]; then
+dir_name=$(basename "$root")
+if [ "$dir_name" = aimm ]; then
     project=aimm-dev
     port=8504
     if ! port_free "$port"; then
@@ -88,11 +89,18 @@ if [ "$git_dir" = "$common_dir" ]; then
         exit 1
     fi
 else
-    suffix=$(basename "$root" | sed 's/^aimm-//' | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
+    suffix=$(printf '%s\n' "$dir_name" | sed 's/^aimm-//' | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
     if [ -z "$suffix" ]; then
         echo "Kan geen suffix afleiden uit de mapnaam: $root" >&2
         exit 1
     fi
+    case $suffix in
+        dev | verify-*)
+            # aimm-dev hoort bij de map aimm; aimm-verify-* zijn wegwerpprojecten van verify-1b.sh.
+            echo "Mapnaam $dir_name geeft projectnaam aimm-$suffix, die gereserveerd is; kies een andere mapnaam." >&2
+            exit 1
+            ;;
+    esac
     project="aimm-$suffix"
     taken=$(reserved_ports | sort -un)
     port=8505
