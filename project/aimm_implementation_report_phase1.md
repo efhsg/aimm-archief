@@ -1721,6 +1721,18 @@ aangetroffen. Rotatie wordt hier niet als uitgevoerd geclaimd.
   531-bestandenscan stond alleen in de runner-tooluitvoer, niet in een apart log.
   Bovenstaande opgeslagen meting vervangt die als afsluitend scanbewijs van dit herstel.
 
+### Commit, push en branch-CI van het herstel
+
+Code en administratie expliciet gestaged en gecommit als `5af722b`;
+`git push` exit 0. Index en gevolgde werkboom waren daarna schoon.
+`gh run watch 41310728279 --exit-status --interval 10` exit 0;
+`gh run view` bevestigt `completed/success` op de volledige SHA van `5af722b`
+([Controle](https://github.com/efhsg/aimm/actions/runs/41310728279)). Log:
+`artifacts/reviewherstel-ci-5af722b-20261101.log`.
+Deze administratieve afronding vinkt de uitvoering van het reviewherstel af;
+een onafhankelijke herbeoordeling met PASS blijft vóór merge vereist.
+De branch wordt gepusht en blijft ongemerged.
+
 ## Bijlage — Historische fase-1-takenlijst
 
 Overgenomen uit `63323d5:project/aimm_todo.md`; inhoud en historische status
