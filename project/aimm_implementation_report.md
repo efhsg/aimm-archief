@@ -1116,3 +1116,90 @@ alleen de twee bovenstaande restvolumes handmatig verwijderd, elk exit 0.
 - Branch-CI is niet opnieuw gecontroleerd. Alleen dit verslag wordt op
   `fix/audit-1` gecommit en gepusht; todo, code en bestaande `.claude/` blijven
   ongemoeid. Er wordt niet gemerged.
+
+## Herstel R1 (Claude)
+
+Herstel van R1 uit de [review van Codex](#r1--p2-claimcontainers-laten-anonieme-volumes-achter),
+1 november, 01:30–01:50 UTC, in de PromptManager-runner via de agent-Engine.
+Codecommit `5d069af`; SHA-256 van het getoetste `scripts/verify-1b.sh`:
+`4dd1b27a9d05e10114f2bde33cf053a4a52cf5482ecc1dcf89998e615773ccfa`. De run hieronder
+draaide op `b314be9` plus precies deze werkboomwijziging, die daarna ongewijzigd is
+gecommit (samen met één regel README-diagnose).
+
+- Claimcontainers gaan weg met `docker rm -fv`: in de opruiming en bij een afgewezen
+  poortprobe. De probe zelf draaide al met `docker run --rm`, dat het anonieme volume
+  meeneemt.
+- Na elke `docker create` van een claim legt het script de volume-ID's vast en logt ze
+  (`Claimcontainer …, volume: …`). `leftovers()` zoekt die ID's exact
+  (`docker volume ls -q --filter name=^<id>$`). Een overgebleven volume of een
+  Docker-fout geeft dus `OPRUIMEN ONVOLLEDIG` en exit 1; kan het script het volume niet
+  vastleggen, dan stopt het meteen.
+- README, probleemdiagnose: handmatig opruimen van `aimm-verify-*`-containers met
+  `docker rm -fv`.
+
+| Proef | Exit | Waarneming en log onder `artifacts/` |
+|---|---|---|
+| `sh scripts/verify-1b.sh` (zonder buildcache), terwijl `aimm-dev` draait en een eigen container `127.0.0.1:8600` bezet houdt | 0 | `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`. Project `aimm-verify-20261101t013530z-5e8c62`. Poort 8600 afgewezen (`Poort 8600 is bezet`), 8601 gereserveerd. Drie claimvolumes gelogd: projectclaim `035dd0f4…`, afgewezen `aimm-verify-poort-8600` `4496f92a…`, `aimm-verify-poort-8601` `15daa865…`. Log `verify-1b-20261101T013530Z.log`, console `r1-claude-20261101T013520Z-verify-console.log`. |
+| Vóór: `docker volume inspect` van de gelogde ID's, 20 s na de start | — | `035dd0f4…` en `15daa865…` bestaan, alleen label `com.docker.volume.anonymous`. `4496f92a…` is dan al weg: de afgewezen reservering is meteen met haar volume verwijderd. `r1-claude-20261101T013520Z-claimvolumes-tijdens.txt` |
+| `docker events` (volumes en containers) tijdens de hele run | — | `4496f92a…` create 01:35:31, destroy 01:35:32 (foutpad). `035dd0f4…` en `15daa865…` create 01:35:31/32, destroy 01:42:58 (opruiming). `r1-claude-20261101T013520Z-events.log` |
+| Na: `docker volume inspect` van alle drie de ID's | 1, 1, 1 | Geen van de drie bestaat nog. Het script meldde pas daarna `Geen containers, volumes, netwerken of images van … meer`. Volumelijst van de Engine vóór en na: `diff` exit 0. Containers, volumes, netwerken en images `aimm-verify-*`: 0; geen `artifacts/.verify-1b-*`. `r1-claude-20261101T013520Z-na.log` |
+| `aimm-dev` vóór (twee keer, identiek) en na | 0 | Container-ID's, `StartedAt`, restarts 0, health, image-ID's, volume, netwerk, `.env`-hash, rij `Overlevingsproef 20261101T000133Z` en de dumphash van `securities` gelijk; `diff` exit 0. Alle drie containers daarna `healthy`. `r1-claude-20261101T013520Z-{voor1,voor2,na}.txt`, script `r1-claude-snap.sh` |
+| Tegenproef eindcontrole: claimcontainer met `docker rm -f` (oud) en met `docker rm -fv` (nieuw) | 0 | Oud: de controlelus uit `leftovers()` meldt het achtergebleven volume. Nieuw: meldt niets. `r1-claude-tegenproef-eindcontrole.log` |
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`. `laag1-r1-claude-20261101T013924Z.log` |
+| Shellcheck `koalaman/shellcheck:stable -S warning` op `verify-1b.sh` | 0 | geen meldingen |
+
+Grenzen: geen nieuwe proef met SIGTERM of uitval van de Engine; de opruiming gebruikt
+in die paden dezelfde `cleanup()`. Vóór de run is `docker builder prune -f` gedraaid
+(2,04 GB ongebruikte buildcache). De poortbezetter (`r1-claude-bezet`, zonder volume) is
+daarna verwijderd. Branch-CI niet gecontroleerd.
+
+## Review naamfix (Claude)
+
+**Reviewer:** Claude (Opus 5.5), 1 november, 01:35–01:50 UTC. Beoordeeld: de commits
+van Codex `cb95465` (FIX: projectnaam met padhash) en `9457adf` (verslag en todo). De
+getoetste `docker/setup-env.sh` is bytegelijk aan `cb95465` (SHA-256 `447fc792…`, gelijk
+aan het verslag). Proeven in wegwerp-worktrees onder `artifacts/`, daarna verwijderd met
+hun volumes. Log: `artifacts/review-naam-claude-setupenv.log`.
+
+| Proef | Resultaat |
+|---|---|
+| Twee worktrees met mapnaam `aimm` op verschillende paden | `aimm-aimm-1da7` (poort 8505) en `aimm-aimm-a62d` (8506). De hash is apart berekend met Python `hashlib` en klopt. De tweede slaat de poort van de eerste over. |
+| Mapnamen `dev` en `Feature_X` | `aimm-dev-9643` en `aimm-feature-x-c2db`; nooit `aimm-dev`. `.env` modus 600. |
+| Main | `sh docker/setup-env.sh` in `/projects/aim/aimm`: `.env bestaat al en blijft ongewijzigd`, bytegelijk, `aimm-dev`/8504. |
+| Stabiel na herstart | Setup opnieuw in alle vier worktrees: `.env` bytegelijk. `docker compose up -d db`, `down`, `up -d db`: zelfde projectlabel `aimm-aimm-1da7` en zelfde volume `aimm-aimm-1da7_db-data` met dezelfde `CreatedAt`. |
+| Symlinkpad | `git rev-parse --show-toplevel` geeft het fysieke pad, dus dezelfde hash via een symlink. |
+| Worktree opnieuw op hetzelfde pad, oud volume nog aanwezig | Zelfde naam `aimm-aimm-a62d`, setup exit 0 zonder waarschuwing. Het nieuwe wachtwoord past niet: `password authentication failed for user "aimm"` (psql via het stacknetwerk). Een eerste psql-poging via loopback in de db-container slaagde, maar telt niet: daar geldt `trust`. |
+| Verslag en todo van `9457adf` | De claims komen overeen met wat ik zie (script-hash, namen anders dan `aimm-dev`, bestaande `.env` behouden). |
+
+| Criterium | Oordeel |
+|---|---|
+| Correct | Ja. Een nieuwe `.env` krijgt nooit `aimm-dev`; dezelfde mapnaam op een ander pad geeft een andere naam. Het FAIL-punt uit de review van `fix/audit-1` is weg. |
+| Consistent | Grotendeels; zie B1 en B2. |
+| Compleet | Ja voor het FAIL-punt; zie B3 voor een bestaande grens. |
+| DRY | Zie B4. |
+| YAGNI / KISS | Ja. De uitzondering voor `aimm`, de reservering van namen en de aparte tak voor poort 8504 zijn weg; één codepad. |
+
+**Bevindingen (alle laag, geen blokkade):**
+
+- **B1.** In het implementatieplan, hoofdstuk 3, staat nog `aimm-<suffix>.localhost` als
+  voorbeeldhostnaam. `<suffix>` is niet meer gedefinieerd; het moet
+  `aimm-<mapnaam>-<hash>.localhost` zijn. Hoofdstuk 5 noemt voor `web` vast
+  `127.0.0.1:8504`; dat geldt alleen nog voor main. De gewijzigde regel in hoofdstuk 3
+  is bovendien veel langer dan de rest.
+- **B2.** In de kop van het implementatieplan staat `**Versie:** 1.40\`, met een
+  backslash in plaats van de twee spaties van de andere kopregels.
+- **B3.** Een worktree die opnieuw op hetzelfde pad wordt aangemaakt, krijgt dezelfde
+  naam en treft het oude volume met andere wachtwoorden (zie de proef). Dat was vóór
+  `cb95465` ook zo, en de diagnose in de README dekt het. Een goedkope verbetering:
+  laat setup stoppen als `<project>_db-data` al bestaat.
+- **B4.** De naamformule staat letterlijk op vijf plekken: commentaar in
+  `setup-env.sh`, `.env.example`, README en twee keer in het implementatieplan. Volgens
+  AGENTS.md hoort een afspraak bij één eigenaar, met verwijzingen vanaf de andere plekken.
+- Waarneming: `aimm-` wordt niet meer van de mapnaam gestript. PromptManager-worktrees
+  `aimm-<x>` worden dus `aimm-aimm-<x>-<hash>`. Dat is lelijker maar simpeler, en klopt
+  met de beschreven formule.
+
+**Eindoordeel: PASS.** De fix is correct, eenvoudig en aantoonbaar; B1–B4 zijn
+verbeteringen op documentatie en robuustheid, geen blokkade voor de merge. Nog open vóór
+de merge: branch-CI (niet te controleren vanuit de runner) en een PASS van Codex op
+`5d069af` (Herstel R1).
