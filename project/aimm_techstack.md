@@ -232,7 +232,8 @@ gegevens en configuratie over te zetten, met behoud van relatieve referenties.
 ### Back-up — vastgesteld
 
 Besluit van 1 november 2026: de back-up omvat alleen de PostgreSQL-database.
-Bronbestanden, documenten en CLI-sessies vallen erbuiten.
+Bronbestanden, documenten en CLI-sessies gaan pas mee zodra AIMM ze opslaat; de back-up
+wordt dan bij die stap uitgebreid.
 
 - Dagelijks één back-up, zonder host-cron: de Compose-dienst `backup` plant, maakt en
   roteert. Daarnaast handmatig via het beheermenu in de app.

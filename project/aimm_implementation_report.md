@@ -80,9 +80,6 @@ Open punten:
   schrijfbaar; de dienst weigert dan met een melding (README: Probleemdiagnose). Dat
   geldt ook voor de eigen instantie van deze worktree (`aimm-aimm-db-backup-e98d`).
   Main heeft nog geen `backups`-volume.
-- Niet aangepast, voor Erwin: MVP-criterium 12 (bronbestanden in de back-up) en F5.5/F6.5
-  in het plan van aanpak (sessieopslag en volledige instantie herstellen) wijken af van
-  het nieuwe beleid.
 
 ### Review db-backup (Claude, claude.ai)
 
@@ -94,3 +91,22 @@ een andere schemaversie, herstel in één transactie en het ontbreken van bind-m
 projectpaden zijn in de bron gecontroleerd. Kanttekeningen: `aimm_app` kan ook `daily`
 aanvragen (onschuldig); `backup.sh` niet verder laten groeien; de e2e-image per worktree
 blijft groot. Controles door de bouwer vóór de merge.
+
+### Controles na de review en vóór de merge (Claude, 1 november)
+
+Alles op `2334bcc` (reviewcommit 18:18:52Z), vóór de merge `fb707d2` (18:35:46Z). Een
+eerste verify-ronde faalde op een volle agent-Engine (`no space left on device`) en
+daarna op een handmatige prune halverwege de run; geen codefout.
+
+| Controle | Exit | Log (in `artifacts/` van main) |
+|---|---|---|
+| `sh scripts/check.sh` (runner, 18:19Z) | 0 | `check-premerge.log` |
+| `sh scripts/verify-1b.sh` (18:30–18:34Z) | 0 | `verify-1b-20261101T183046Z.log` |
+| `sh scripts/verify-backup.sh` (18:34–18:35Z) | 0 | `verify-backup-20261101T183412Z.log` |
+| Branch-CI "Controle" | success | run 41335978957 |
+
+Na de merge: `check.sh` op main exit 0 (`check-main.log`), CI van main success (run
+41337486461, `7ea6f69`). aimm-dev bijgewerkt zonder `AIMM_BACKUP_DIR`: migratie
+`0002 -> 0003`, readiness 200, seeddata aanwezig, `backup` maakte
+`aimm-20261101T183846Z-daily.dump` in het volume `aimm-dev_backups`
+(`aimm-dev-update-20261101.log`).
