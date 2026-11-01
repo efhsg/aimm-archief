@@ -1,7 +1,7 @@
 # AIMM — Technisch implementatieplan
 
 **Datum:** 30 oktober 2026  
-**Versie:** 1.40\
+**Versie:** 1.40  
 **Status:** Plan voor fase 1 (ontwikkelfundament); implementatie nog niet gestart.  
 **Doelproject:** `/opt/dev/aim/aimm`
 
@@ -25,7 +25,9 @@ localhost; de private HTTPS-ingang volgt zodra AIMM vanaf een ander apparaat wor
 Het [plan van aanpak](aimm_plan_van_aanpak.md) beheert fasevolgorde en acceptatie,
 de [ontwikkelstandaard](aimm_development_standards.md) coderegels en het
 Securities-referentiepatroon, de [techstack](aimm_techstack.md) de technologierichting.
-Dit plan beheert de technische inrichting van fase 1. Wijzig een afspraak bij haar
+Dit plan beheert de technische inrichting van fase 1. De naamformule voor nieuwe
+Compose-projecten wordt beheerd door het [setupscript](../docker/setup-env.sh);
+documentatie verwijst voor die formule naar het script. Wijzig een afspraak bij haar
 eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 
 ## 2. Vastgelegde keuzes
@@ -41,7 +43,7 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 | Node | 26 LTS, gelijk aan de PromptManager-runner (26.13.0) |
 | Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest; één Playwright-smoketest in Chromium |
 | API-typen | openapi-typescript, gegenereerd uit een geëxporteerd schema |
-| Compose | Eén Compose-project per worktree, naam en webpoort uit `.env`; nieuwe naam `aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>` vanaf poort 8505; `aimm-dev`/8504 alleen via de bestaande `.env` van main; `verify-1b.sh` in een wegwerpproject vanaf 8600 |
+| Compose | Eén Compose-project per worktree; naam volgens het [setupscript](../docker/setup-env.sh), naam en webpoort uit `.env`; nieuwe instanties vanaf poort 8505; `aimm-dev`/8504 alleen via de bestaande `.env` van main; `verify-1b.sh` in een wegwerpproject vanaf 8600 |
 | Toegang | Eén eigenaar, één langlevende API-sleutel; geen gebruikers of rollen |
 | Repository en CI | GitHub `efhsg/aimm`, private tot fase 2; lichte GitHub Actions-controle bij push (`sh scripts/check.sh`), geen deployment |
 | Agentomgeving | Ontwikkelen via PromptManager, project-stack `static`, root `/projects/aim/aimm`; zie hoofdstuk 3 |
@@ -97,12 +99,13 @@ de [README](../README.md); op de host en in de runner zijn ze gelijk.
   worktrees op de host en in de runner werken.
 - Eigen database per worktree: elke worktree is een eigen Compose-project met eigen
   containers, netwerk en PostgreSQL-volume. Het setupcommando maakt de ontbrekende
-  `.env` van de worktree aan met eigen `COMPOSE_PROJECT_NAME`
-  (`aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>`), webpoort, hostnaam en
-  (vanaf 1b) sleutel. Start een tweede stack pas wanneer je hem nodig hebt. `verify-1b.sh` raakt de werkinstantie niet: het draait in een eigen
-  wegwerpproject en ruimt dat na afloop op.
-- Elke instantie heeft een eigen hostnaam, bijvoorbeeld `aimm-<suffix>.localhost`;
-  host-only cookies zijn per hostnaam gescheiden, een andere poort alleen niet.
+  `.env` van de worktree aan met eigen `COMPOSE_PROJECT_NAME` volgens het
+  [setupscript](../docker/setup-env.sh), webpoort, hostnaam en (vanaf 1b) sleutel.
+  Start een tweede stack pas wanneer je hem nodig hebt. `verify-1b.sh` raakt de
+  werkinstantie niet: het draait in een eigen wegwerpproject en ruimt dat na afloop op.
+- Elke instantie heeft een eigen hostnaam: `<COMPOSE_PROJECT_NAME>.localhost`,
+  vastgelegd als `AIMM_HOSTNAME` in `.env`. Host-only cookies zijn per hostnaam
+  gescheiden, een andere poort alleen niet.
 - Eén schrijvende agentrun per worktree.
 
 ## 4. Repository-indeling
@@ -148,7 +151,7 @@ importuitzonderingen staan in de ontwikkelstandaard, hoofdstukken 1–3.
 
 | Service | Uitvoering | Opslag en bereikbaarheid |
 |---|---|---|
-| `web` | Next.js in eigen Node-image | `127.0.0.1:8504` |
+| `web` | Next.js in eigen Node-image | `127.0.0.1:<AIMM_WEB_PORT>` uit `.env` (8504 alleen voor main) |
 | `api` | FastAPI in Python-image | Alleen intern; `/health/live` en `/health/ready` |
 | `db` | PostgreSQL 18 | Eigen volume; geen hostpoort |
 | `migrate` | Eenmalig commando, zelfde backendimage | Expliciet vóór de API |

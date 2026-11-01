@@ -1246,3 +1246,36 @@ geeft exit 1 en HTTP 404; `gh auth status` meldt een ongeldig token. Bewijs:
 [AGENTS.md](../AGENTS.md#uitvoeren) moet CI groen zijn vóór de merge. Daarom nog geen
 merge, laag-1-run op main of push van main; de daaropvolgende documentatiecorrecties
 B1/B2/B4 zijn nog niet uitgevoerd. B3 blijft ongewijzigd.
+
+## Afronding auditherstel en documentatie (Codex)
+
+Op 1 november 2026 is de eerdere CI-blokkade opgeheven. Zelf gecontroleerd met
+`gh run list --branch fix/audit-1` en `gh run view 41263298673`: branch-head
+`efa32f17feec11825c367e85e275a44a17883b08`, status `completed`, conclusie `success`;
+job `Laag 1` en alle stappen geslaagd. Bewijs:
+[GitHub Actions-run](https://github.com/efhsg/aimm/actions/runs/41263298673) en
+`artifacts/codex-r1-ci-confirmed.json`. Daarmee zijn de mergevoorwaarden uit de
+[review herstel R1](#review-herstel-r1-codex) vervuld.
+
+- `git merge --no-ff fix/audit-1` op de bijgewerkte main: exit 0, mergecommit
+  `421f51d320e2015a91c6ede233c9e243249ced11`.
+- `sh scripts/check.sh` op deze mergecommit: exit 0, `LAAG 1 GESLAAGD`;
+  11 unit-tests, zes importcontracten en de overige laag-1-controles groen.
+  Log: `artifacts/codex-r1-check-main.log`.
+- `git push origin main`: exit 0, `a093993..421f51d`; `git ls-remote origin
+  refs/heads/main` bevestigt de volledige merge-SHA.
+
+Daarna uitsluitend Markdown gewijzigd op main naar aanleiding van de
+[review naamfix](#review-naamfix-claude):
+
+| Bevinding | Afhandeling |
+|---|---|
+| B1 | Implementatieplan: hostnaam beschreven als `<COMPOSE_PROJECT_NAME>.localhost`, vastgelegd in `AIMM_HOSTNAME`; webpoort uit `.env` via `AIMM_WEB_PORT`. Poort 8504 alleen voor main. De lange alinea over worktrees opnieuw afgebroken. |
+| B2 | Kop van het implementatieplan: de losse backslash na versie 1.40 vervangen door de twee Markdown-spaties van de andere kopregels. |
+| B4 | Het [setupscript](../docker/setup-env.sh) aangewezen als eigenaar van de naamformule. README en beide plekken in het implementatieplan verwijzen naar die eigenaar in plaats van de formule te herhalen. `.env.example` verwijst al in de eerste regel naar dat script; script en template zijn ongewijzigd. Historische proefresultaten in verslag en todo blijven bewijs van toen. |
+| B3 | Ongewijzigd, zoals gevraagd; bestaande wachtwoorddiagnose in de README behouden. |
+
+De todo is na de aantoonbaar geslaagde merge bijgewerkt. Lokale Markdown-links en
+ankers gecontroleerd met `python3 artifacts/codex-r1-links.py`: exit 0; log
+`artifacts/codex-r1-links-final.log`. Voor deze documentatiewijziging geen testruns.
+De ongetrackte map `.claude/` blijft buiten de commits.

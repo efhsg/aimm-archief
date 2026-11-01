@@ -63,12 +63,11 @@ De pagina vraagt eerst om de API-sleutel: de waarde van `AIMM_API_KEY` in `.env`
 HttpOnly-cookie voor `/api/v1` (standaard 30 dagen); "Vergrendelen" wist die. Lokale
 clients gebruiken `Authorization: Bearer <sleutel>`.
 
-`setup-env.sh` maakt voor elke nieuwe `.env` de projectnaam
-`aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>`. De mapnaam wordt
-omgezet naar kleine letters, cijfers en streepjes; ook een clone in een map `aimm`
-krijgt zo een naam als `aimm-aimm-1a2b`. `aimm-dev` blijft alleen bestaan via de
-bestaande `.env` van main; setup genereert die naam nooit. Vier hextekens beperken
-botsingen tussen nieuwe projecten, maar sluiten ze niet volledig uit.
+Voor elke nieuwe `.env` bepaalt het [setupscript](docker/setup-env.sh) de projectnaam;
+dat script beheert de naamformule. Ook een clone in een map `aimm` krijgt een eigen
+naam. `aimm-dev` blijft alleen bestaan via de bestaande `.env` van main; setup
+genereert die naam nooit. De korte padhash beperkt botsingen tussen nieuwe projecten,
+maar sluit ze niet volledig uit.
 De webpoort is de eerste vanaf 8505 die niet in de `.env` van een andere worktree
 staat en die Docker op 127.0.0.1 kan publiceren. Dat toetst een korte probecontainer
 met de `db`-image, zodat het ook in de runner klopt (die ziet de hostpoorten niet).
