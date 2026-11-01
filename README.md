@@ -105,9 +105,13 @@ De smoketest draait Chromium in het stacknetwerk. De browser opent de echte web-
 ### Verificatie in één commando
 
 ```sh
-sh scripts/verify-1b.sh            # schone installatie: alle images zonder buildcache
-sh scripts/verify-1b.sh --cached   # sneller, met buildcache
+sh scripts/verify-1b.sh              # standaard: met buildcache
+sh scripts/verify-1b.sh --no-cache   # schone proef: alle images zonder buildcache
 ```
+
+De standaardrun hergebruikt de buildcache en laat de Engine daardoor niet groeien.
+Gebruik `--no-cache` alleen als bewijs van een schone installatie: die run vervangt
+de tooling-images en vult de buildcache opnieuw.
 
 Het script draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met een eigen
 env-bestand (`artifacts/.verify-1b-<UTC>.env`, rechten 600, nieuwe geheimen) en de
