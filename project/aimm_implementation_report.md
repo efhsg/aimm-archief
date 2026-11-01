@@ -110,3 +110,19 @@ Na de merge: `check.sh` op main exit 0 (`check-main.log`), CI van main success (
 `0002 -> 0003`, readiness 200, seeddata aanwezig, `backup` maakte
 `aimm-20261101T183846Z-daily.dump` in het volume `aimm-dev_backups`
 (`aimm-dev-update-20261101.log`).
+
+### Main schrijft naar `/srv/aimm-backups` (Claude, 1 november)
+
+`/srv/aimm-backups` bestond al op de host van de agent-Engine: leeg, in een container
+eigenaar UID 0 (`pma-docker`). `AIMM_BACKUP_DIR=/srv/aimm-backups` in de `.env` van main
+gezet; alleen `backup` opnieuw aangemaakt.
+
+| Stap | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Dienst opnieuw | `docker compose up -d --force-recreate --wait backup` | 0 | bind-mount `/srv/aimm-backups:/backups`; `Database bereikbaar` |
+| Handmatige back-up via de API (`POST /api/v1/backups`, Bearer, als het menu) | Python in `api` | 0 | 202, aanvraag 2 `succeeded`: `aimm-20261101T195948Z-manual.dump`, 8737 bytes; ook in `GET` |
+| Bestand in de map | `docker compose exec backup ls -ln /backups` | 0 | eigenaar UID 0, dienst `uid=0`; ook zichtbaar via een losse bind-mount van de hostmap |
+| Oud volume weg | `docker volume rm aimm-dev_backups` | 0 | bevatte alleen `aimm-20261101T183846Z-daily.dump` van vandaag |
+
+Logboek: `docker compose logs backup` (terminal). De dagelijkse back-up van vandaag was
+al geslaagd, dus de eerste `daily` in de nieuwe map volgt op 2 november (UTC).
