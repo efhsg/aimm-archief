@@ -83,4 +83,14 @@ Open punten:
 - Niet aangepast, voor Erwin: MVP-criterium 12 (bronbestanden in de back-up) en F5.5/F6.5
   in het plan van aanpak (sessieopslag en volledige instantie herstellen) wijken af van
   het nieuwe beleid.
-- Review door Codex.
+
+### Review db-backup (Claude, claude.ai)
+
+Uitgevoerd door Erwins reviewer in claude.ai, op aangeven van Erwin; vastgelegd door de
+bouwer.
+
+PASS op de code (t/m `34edd54`). Toegang, rechten van `aimm_app`, rotatie, weigering bij
+een andere schemaversie, herstel in één transactie en het ontbreken van bind-mounts van
+projectpaden zijn in de bron gecontroleerd. Kanttekeningen: `aimm_app` kan ook `daily`
+aanvragen (onschuldig); `backup.sh` niet verder laten groeien; de e2e-image per worktree
+blijft groot. Controles door de bouwer vóór de merge.
