@@ -34,7 +34,7 @@ AIMM blijft zelfstandig zonder PromptManager draaien.
 
 Acceptatie: F2.1–F2.9 in het plan van aanpak.
 
-- [ ] Vóór de eerste echte import: databaseback-up volgens het [back-upbeleid](aimm_techstack.md#back-up--vastgesteld) (dagelijks, maximaal 30, maken en herstellen via het beheermenu). Gebouwd en geverifieerd op branch `feature/db-backup`; zie het [verslag](aimm_implementation_report.md#databaseback-up-claude-1-november). Zonder bind-mounts van projectbestanden: zie [verslag](aimm_implementation_report.md#geen-bind-mounts-van-projectbestanden-claude-1-november). Review en merge open.
+- [x] Vóór de eerste echte import: databaseback-up volgens het [back-upbeleid](aimm_techstack.md#back-up--vastgesteld) (dagelijks, maximaal 30, maken en herstellen via het beheermenu). Gebouwd, geverifieerd, gereviewd (PASS) en gemerged; zie het [verslag](aimm_implementation_report.md#databaseback-up-claude-1-november) en de [review](aimm_implementation_report.md#review-db-backup-claude-claudeai).
 - [ ] Na de merge: `/srv/aimm-backups` op de host aanmaken met eigenaar `pma-docker` (de containerroot van de rootless agent-Engine), `AIMM_BACKUP_DIR=/srv/aimm-backups` in de `.env` van main zetten, aimm-dev bijwerken (ook `db` op de image `aimm-dev-db`) en de eerste back-up van main in die map controleren.
 - [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
 - [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): FMP-data alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
