@@ -45,6 +45,8 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   zoektocht. Vóór de merge naar `main`: `verify-*.sh` groen, CI groen op de branch,
   en een review door de andere agent (Claude ↔ Codex) met eindoordeel PASS. Na een
   FAIL beoordeelt de reviewer alleen het herstel.
+- Zoek bij een fout eerst de oorzaak en herstel die in één keer; stapel geen lagen op
+  een symptoom.
 - Breid `verify-1b.sh` niet uit buiten fase 1. Nieuwe controles krijgen een eigen,
   klein `scripts/verify-<stap>.sh`; deel alleen de wegwerpprojectlogica.
 - Alleen documentatie: direct op `main`, na controle van links.
@@ -87,8 +89,7 @@ Het buildscriptbeleid van pnpm staat met reden in `frontend/pnpm-workspace.yaml`
   missen (ontwikkelstandaard, hoofdstuk 4).
 - Todo bijgewerkt na aantoonbare uitvoering: status en een verwijzing, geen
   bewijsdetails. In het verslag per taak kort: commando, exitstatus, logpad en open
-  punten; geen kopie van logs of todo. Controleer de links, commit als DOC: en push
-  main.
+  punten; geen kopie van logs of todo.
 
 ## Bewijs
 
