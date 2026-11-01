@@ -10,7 +10,7 @@ horen bij het genoemde document, niet bij een software-release.
 
 ## Faseafsluitingen
 
-- 1 november 2026: fase 1 geaccepteerd op bestaand bewijs voor F1.1–F1.5; Next.js-pin 16.4.3 gelijk aan npm `latest`. Zie [Afsluiting fase 1](aimm_implementation_report.md#afsluiting-fase-1) en de [todo](aimm_todo.md#fase-1--werkend-fundament).
+- 1 november 2026: fase 1 geaccepteerd op bestaand bewijs voor F1.1–F1.5; Next.js-pin 16.4.3 gelijk aan npm `latest`. Zie [Afsluiting fase 1](aimm_implementation_report_phase1.md#afsluiting-fase-1) en de [todo](aimm_todo.md#fase-1--werkend-fundament).
 
 ## Implementatieplan
 

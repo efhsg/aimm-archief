@@ -1,6 +1,6 @@
 # AIMM — Architectuuroverzicht
 
-**Status:** Fase 1-code (Securities en Application, met single-user toegang en hernoemen) aanwezig en in Docker geverifieerd met `scripts/verify-1b.sh`; zie het [implementatieverslag](project/aimm_implementation_report.md).
+**Status:** Fase 1-code (Securities en Application, met single-user toegang en hernoemen) aanwezig en in Docker geverifieerd met `scripts/verify-1b.sh`; zie het [implementatieverslag](project/aimm_implementation_report_phase1.md).
 
 Dit is het centrale overzicht voor ontwikkelaars en coding-agents. Diagrammen
 tonen de geplande relaties, geen bewijs van werkende infrastructuur. De

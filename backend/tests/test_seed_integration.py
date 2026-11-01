@@ -11,6 +11,7 @@ from dataclasses import replace
 import pytest
 from alembic import command
 from alembic.config import Config
+from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
@@ -24,7 +25,7 @@ _TEST_IDENTITY = ("aimm_test", "aimm_test")  # (database, gebruiker)
 
 
 @pytest.fixture
-def test_database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+def test_database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[SecretStr]:
     url = os.environ.get("TEST_DATABASE_URL")
     if not url:
         pytest.fail("TEST_DATABASE_URL ontbreekt; een overgeslagen integratietest bewijst niets")
@@ -42,7 +43,8 @@ def test_database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
         engine.dispose()
     monkeypatch.setenv("DATABASE_URL", url)  # migrations/env.py leest DATABASE_URL
     command.upgrade(Config("alembic.ini"), "head")
-    yield url
+    # Pytest toont fixtureargumenten bij fouten; de URL bevat een wachtwoord.
+    yield SecretStr(url)
 
 
 _COUNTS = text(
@@ -63,8 +65,8 @@ def _counts(url: str) -> tuple[int, int, int]:
     return companies, securities, listings
 
 
-def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: str) -> None:
-    runtime = Runtime(Settings(database_url=test_database_url))
+def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: SecretStr) -> None:
+    runtime = Runtime(Settings(database_url=test_database_url.get_secret_value()))
     # Een ander fictief effect bezet beurs en symbool van de demo. De demoseed voegt
     # onderneming en effect toe en faalt pas op de unieke sleutel van de notering.
     occupant = replace(
@@ -73,7 +75,7 @@ def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: str) 
     try:
         with runtime.securities() as securities:
             securities.ensure_fictitious_security(occupant)
-        assert _counts(test_database_url) == (1, 1, 1)
+        assert _counts(test_database_url.get_secret_value()) == (1, 1, 1)
 
         with pytest.raises(IntegrityError, match="uq_listings_exchange_symbol"):
             use_cases.seed_demo_security(runtime.securities)
@@ -83,5 +85,5 @@ def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: str) 
     finally:
         runtime.dispose()
 
-    assert _counts(test_database_url) == (1, 1, 1)
+    assert _counts(test_database_url.get_secret_value()) == (1, 1, 1)
     assert names == ["Bezet"]
