@@ -20,6 +20,7 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 | `scripts/api-types.sh` | OpenAPI-export en TypeScript-typen; `--check` is de driftcontrole |
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
 | `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up; deelt met `verify-1b.sh` de wegwerpprojectlogica in `scripts/verify-lib.sh` |
+| `scripts/e2e.sh` | Playwright-smoketest van de worktree; de e2e-image bestaat alleen tijdens de run |
 | `compose.yaml` | Diensten `db`, `api`, `web`, `backup` en de eenmalige `migrate`, `test` en `e2e` |
 | `.github/workflows/check.yml` | Lichte CI bij elke push: `scripts/check.sh` |
 
@@ -29,7 +30,7 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 | `api` | Alleen intern (`api:8000`); ook `/health/live` en `/health/ready` |
 | `db` | `127.0.0.1:<AIMM_DB_PORT>` voor een databaseclient op de host; eigen volume `db-data` per Compose-project |
 | `backup` | Geen poort; schrijft naar het volume `backups` van het project, alleen bij main naar het hostpad `AIMM_BACKUP_DIR` ([Back-up en herstel](#back-up-en-herstel)) |
-| `migrate`, `test`, `e2e` | Alleen via `docker compose run --rm <dienst>` (profiel `tools`) |
+| `migrate`, `test`, `e2e` | Alleen eenmalig (profiel `tools`): `docker compose run --rm <dienst>`, `e2e` via `sh scripts/e2e.sh` |
 
 `api`, `migrate`, `test` en `web` draaien als UID/GID 1000, `e2e` als `pwuser` (1001),
 `db` direct als `postgres` (UID 999). `backup` draait als containerroot: op de rootless
@@ -120,13 +121,13 @@ bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
 | Tooling-image backend | `docker build --target tooling -t aimm-backend-tooling:py3.15.2-uv0.13.6 -f docker/backend.Dockerfile .` | Image gebouwd |
 | Tooling-image frontend | `docker build --target tooling -t aimm-frontend-tooling:node26.13.0-pnpm12.16.1 -f docker/frontend.Dockerfile .` | Image gebouwd |
 | App-images | `docker compose build` | `db` (image `<project>-db`: `postgres:18.6-trixie` met `db-init.sh`), `api` (`<project>-backend`, ook voor `migrate`), `web` en `backup` gebouwd |
-| Test- en e2e-images | `docker compose --profile tools build` | Daarnaast `<project>-backend-test` en `<project>-e2e` |
+| Testimage | `docker compose --profile tools build test` | Daarnaast `<project>-backend-test` |
 | Database starten | `docker compose up -d db` | `db` wordt `healthy` |
 | Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001`, `0001 -> 0002` en `0002 -> 0003`; een volgende run toont geen upgrade |
 | Seeden | `docker compose run --rm api aimm seed` | `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id …)`; herhalen geeft hetzelfde id en laat een gewijzigde naam staan |
 | Applicatie starten | `docker compose up -d web api backup` | `api` en `web` worden `healthy`; `backup` draait en maakt de dagelijkse back-up |
 | Integratietests | `docker compose run --rm test` | `1 passed` (testdatabase `aimm_test`; wist alleen daar) |
-| Playwright-smoketest | `docker compose run --rm e2e` | `1 passed`; vereist een geseed aandeel; hernoemt het |
+| Playwright-smoketest | `sh scripts/e2e.sh` | `1 passed`; vereist een geseed aandeel; hernoemt het. Bouwt `<project>-e2e` (±3 GB op de Engine) en verwijdert die na de run, ook na een fout |
 | Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads, headers of cookies |
 | Readiness | `docker compose exec web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()))"` | `200 {"status":"ready"}`; zonder database of migratie `503 {"status":"not_ready"}` |
 | Stoppen | `docker compose down` (zonder `--volumes`) | Containers en netwerk weg; volume `db-data` blijft |
@@ -144,7 +145,16 @@ sh scripts/verify-1b.sh --no-cache   # schone proef: alle images zonder buildcac
 
 De standaardrun hergebruikt de buildcache en laat de Engine daardoor niet groeien.
 Gebruik `--no-cache` alleen als bewijs van een schone installatie: die run vervangt
-de tooling-images en vult de buildcache opnieuw.
+de tooling-images en vult de buildcache opnieuw. Builds daarna gebruiken de nieuwe
+dependencylagen; de draaiende images van `aimm-dev` delen die pas na hun volgende build.
+
+Images van verschillende projecten delen hun lagen alleen via de buildcache: een stap
+die opnieuw draait, levert een nieuwe laag op, ook bij gelijke inhoud. Daarom kopiëren
+de Dockerfiles manifest en lockfile via de stage `manifests` (vaste modus 644, zodat
+de umask van de checkout de cachesleutel niet verandert), en bestaan de e2e-images
+alleen tijdens een run (`scripts/e2e.sh`, verify-scripts). De Playwright-basis blijft
+één keer in de buildcache (±3,6 GB); `docker builder prune` ruimt die met alle andere
+ongebruikte buildcache op, waarna de volgende e2e-run hem opnieuw downloadt.
 
 Het script draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met een eigen
 env-bestand (`artifacts/.verify-1b-<UTC>.env`, rechten 600, nieuwe geheimen) en het

@@ -14,10 +14,17 @@ RUN groupadd --gid 1000 aimm \
 USER 1000:1000
 WORKDIR /work
 
+# Manifest en lockfile met vaste modus 644. De cachesleutel van een COPY uit de
+# buildcontext telt de bestandsmodus mee, en die volgt de umask van de checkout (main
+# 664, een nieuwe worktree 644); zo kreeg elk project een eigen dependencylaag. Een COPY
+# uit deze stage heeft overal dezelfde sleutel, dus delen alle projecten die laag.
+FROM scratch AS manifests
+COPY --chmod=644 backend/pyproject.toml backend/uv.lock backend/.python-version /
+
 # Lockfilecontrole als build-stap, zonder mounts: faalt als uv.lock niet bij
 # pyproject.toml past (`docker build --target lockcheck`, zie README).
 FROM tooling AS lockcheck
-COPY --chown=1000:1000 backend/pyproject.toml backend/uv.lock backend/.python-version ./
+COPY --from=manifests --chown=1000:1000 / ./
 RUN uv lock --check
 
 # App: dependencies uitsluitend uit uv.lock, zonder dev-dependencies.
@@ -25,7 +32,7 @@ FROM tooling AS app
 ENV UV_COMPILE_BYTECODE=1 \
     UV_NO_CACHE=1
 WORKDIR /app
-COPY --chown=1000:1000 backend/pyproject.toml backend/uv.lock backend/.python-version ./
+COPY --from=manifests --chown=1000:1000 / ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY --chown=1000:1000 backend/src ./src
 RUN uv sync --locked --no-dev --no-editable
@@ -42,7 +49,7 @@ CMD ["uvicorn", "aimm.application.http:create_app", "--factory", "--host", "0.0.
 FROM tooling AS test
 ENV UV_NO_CACHE=1
 WORKDIR /app
-COPY --chown=1000:1000 backend/pyproject.toml backend/uv.lock backend/.python-version ./
+COPY --from=manifests --chown=1000:1000 / ./
 RUN uv sync --locked --no-install-project
 COPY --chown=1000:1000 backend/src ./src
 COPY --chown=1000:1000 backend/alembic.ini ./
