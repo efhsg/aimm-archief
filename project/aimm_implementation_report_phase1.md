@@ -1776,6 +1776,20 @@ Grens: de tegenproef bevestigt het lek met het actuele testwachtwoord in het
 geheugen van de proef. Die uitvoer is niet bewaard; de container is met `--rm`
 verwijderd.
 
+### Scan, links, commit en CI
+
+- Exacte bytescan van alle 560 bestanden onder `artifacts/` op de vier actuele
+  geheimen uit `.env`, na beide proeven: 0 bestanden met treffers; log met tijdstip
+  `artifacts/tbshort-geheimenscan-20261101.log`.
+- Lokale Markdown-links en ankers: 229 gecontroleerd, 0 fouten; `git diff --check`
+  exit 0. Log `artifacts/tbshort-links-20261101.log`.
+- Expliciet gestaged en gecommit als `1d1d739`, gepusht; `git rev-parse` van
+  `HEAD` en `origin/fix/fase1-auditherstel` gelijk. `gh run watch 41312588584
+  --exit-status` exit 0; `gh run view`: `completed/success` op de volledige SHA van
+  `1d1d739` ([Controle](https://github.com/efhsg/aimm/actions/runs/41312588584)).
+  Log `artifacts/tbshort-ci-1d1d739-20261101.log`.
+- Niet gemerged; een onafhankelijke herbeoordeling door Codex met PASS staat open.
+
 ## Bijlage — Historische fase-1-takenlijst
 
 Overgenomen uit `63323d5:project/aimm_todo.md`; inhoud en historische status
