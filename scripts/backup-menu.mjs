@@ -1,8 +1,10 @@
 // Beheermenu in Chromium voor scripts/verify-backup.sh: ontgrendelen, naar Beheer, en
 // "Back-up maken" of "Herstellen" (kiezen en bevestigen); wacht tot de back-updienst de
-// aanvraag heeft afgerond. Draait in de e2e-image in het stacknetwerk, via stdin:
+// aanvraag heeft afgerond: geslaagd, of bij restore-refused geweigerd wegens een andere
+// schemaversie. Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T e2e node --input-type=module - backup
 //   docker compose run --rm -T e2e node --input-type=module - restore <bestand>
+//   docker compose run --rm -T e2e node --input-type=module - restore-refused <bestand>
 // De sleutel komt uit AIMM_API_KEY (omgeving) en wordt nooit geprint.
 // Uitvoer: "MAIN <zichtbare tekst>" en "PNG <base64>". Exit 1 zonder "gereed".
 import { chromium } from "@playwright/test";
@@ -22,22 +24,30 @@ try {
   await main.getByRole("link", { name: "Beheer" }).click();
   await main.getByRole("heading", { name: "Back-ups" }).waitFor();
   await main.getByText("Back-ups laden…").waitFor({ state: "detached" });
-  // Alleen een nieuwe melding telt: een eerdere "gereed" staat er mogelijk al.
-  const before = await main.getByRole("status").allInnerTexts();
+  // Alleen een nieuwe melding telt: een eerdere staat er mogelijk al.
+  const notices = async () => [
+    ...(await main.getByRole("status").allInnerTexts()),
+    ...(await main.getByRole("alert").allInnerTexts()),
+  ];
+  const before = await notices();
   let done;
   if (action === "backup") {
     await main.getByRole("button", { name: "Back-up maken" }).click();
     done = /^Back-up \(aimm-\S+-manual\.dump\) gereed\./;
-  } else if (action === "restore" && file) {
+  } else if ((action === "restore" || action === "restore-refused") && file) {
     await main.getByRole("row").filter({ hasText: file }).getByRole("button", { name: "Herstellen" }).click();
     await main.getByRole("dialog").getByRole("button", { name: "Bevestig herstel" }).click();
-    done = new RegExp(`^Herstel \\(${file.replaceAll(".", "\\.")}\\) gereed\\. Hersteld; vooraf bewaard als aimm-\\S+-pre-restore\\.dump`);
+    const name = file.replaceAll(".", "\\.");
+    done =
+      action === "restore"
+        ? new RegExp(`^Herstel \\(${name}\\) gereed\\. Hersteld; vooraf bewaard als aimm-\\S+-pre-restore\\.dump`)
+        : new RegExp(`^Mislukt: Herstel \\(${name}\\)\\. Niet hersteld: andere schemaversie`);
   } else {
-    throw new Error("Gebruik: backup | restore <bestand>");
+    throw new Error("Gebruik: backup | restore <bestand> | restore-refused <bestand>");
   }
   const deadline = Date.now() + 60_000;
   for (;;) {
-    const texts = await main.getByRole("status").allInnerTexts();
+    const texts = await notices();
     const text = texts.find((item) => done.test(item) && !before.includes(item));
     if (text) {
       console.log(`GEREED: ${text}`);

@@ -32,8 +32,11 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 | `migrate`, `test`, `e2e` | Alleen via `docker compose run --rm <dienst>` (profiel `tools`) |
 
 `api`, `migrate`, `test` en `web` draaien als UID/GID 1000, `e2e` als `pwuser` (1001),
-`db` en `backup` (beide op de officiële `postgres`-image) direct als `postgres` (UID 999); geen
-enkele container heeft extra capabilities of een root-entrypoint.
+`db` direct als `postgres` (UID 999). `backup` draait als containerroot: op de rootless
+agent-Engine is dat de Engine-gebruiker `pma-docker`, de eigenaar van de back-upmap van
+main (UID 999 zou daar een sub-UID zijn). Geen enkele container heeft capabilities
+(`cap_drop: [ALL]`, `no-new-privileges`), ook `backup` niet: root negeert daar geen
+bestandsrechten en schrijft alleen in een map die van hem is.
 
 Geen container krijgt een bind-mount van projectbestanden: de agent-Engine ziet de
 projectpaden niet. Wat een container nodig heeft, komt via de buildcontext in de image
@@ -178,8 +181,11 @@ De dienst `backup` (`docker/backup.sh`, image `<project>-backup`, stage `backup`
 zodra hij draait. In de app opent **Beheer** het menu: **Back-up maken**, of bij een
 back-up **Herstellen** en daarna **Bevestig herstel**. De API legt alleen de aanvraag
 vast; de dienst voert hem binnen enkele seconden uit en het menu toont de uitkomst.
-Herstel maakt eerst een back-up van de huidige stand (`…-pre-restore.dump`) en loopt in
-één transactie; mislukt het, dan blijft de database ongewijzigd.
+Herstel weigert een back-up met een andere schemaversie (Alembic) dan de database; het
+menu toont dan `Niet hersteld: andere schemaversie: back-up <versie>, database <versie>`.
+Een bestand zonder leesbare schemaversie wordt ook geweigerd. Anders maakt herstel eerst
+een back-up van de huidige stand (`…-pre-restore.dump`) en loopt het in één transactie;
+mislukt het, dan blijft de database ongewijzigd.
 
 Een bestaande instantie krijgt de dienst met `docker compose build`,
 `docker compose run --rm migrate` en `docker compose up -d db api web backup`. `db`
@@ -197,9 +203,10 @@ worktrees en de verify-projecten. Alleen main (`aimm-dev`) zet in zijn `.env`
 project. Die map wordt alleen in `backup` gemount, de enige bind-mount van AIMM. Elk
 ander project met `AIMM_BACKUP_DIR` weigert te starten (`Geweigerd: AIMM_BACKUP_DIR is
 alleen voor aimm-dev`) en schrijft dus niet naar die map. De rotatie tot 30 doet
-`backup` zelf, ook in die map. De dienst schrijft als UID 999; op de rootless
-agent-Engine is dat een subuid van `pma-docker`, dus de map moet op de host bestaan en
-voor die gebruiker schrijfbaar zijn. Na het zetten: `docker compose up -d backup`.
+`backup` zelf, ook in die map. De dienst schrijft als containerroot zonder
+capabilities, op de rootless agent-Engine dus als `pma-docker`: de map moet op de host
+bestaan en van `pma-docker` zijn (bijvoorbeeld `install -d -o pma-docker -g pma-docker
+-m 700 /srv/aimm-backups`). Na het zetten: `docker compose up -d backup`.
 
 ### Dependencies en lockfiles
 
@@ -282,5 +289,7 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | `migrate`: image ontbreekt | Eerst `docker compose build` (bouwt `<project>-backend`) |
 | Beheermenu: "wacht op de back-updienst" | `docker compose ps backup` en `docker compose logs backup`; draait de dienst en is de migratie uitgevoerd? |
 | `backup` herstart steeds: `Geweigerd: AIMM_BACKUP_DIR …` | Alleen main mag `AIMM_BACKUP_DIR` zetten; haal hem uit de `.env` van dit project |
-| `backup` start niet bij main: `bind source path does not exist` of `permission denied` | `/srv/aimm-backups` ontbreekt op de host van de Engine of is niet schrijfbaar voor UID 999 in de container |
+| `backup` start niet bij main: `bind source path does not exist` of `Geweigerd: /backups is niet schrijfbaar` | `/srv/aimm-backups` ontbreekt op de host van de Engine of is niet van `pma-docker` (de containerroot van de rootless Engine) |
+| `backup` herstart steeds in een worktree: `Geweigerd: /backups is niet schrijfbaar … (eigenaar 999:999 …)` | Volume van vóór de dienst als containerroot draaide. Alleen in een worktree (de back-ups daarin gaan verloren): `docker compose rm -sf backup`, `docker volume rm <COMPOSE_PROJECT_NAME>_backups`, `docker compose up -d backup` |
+| Herstel: `Niet hersteld: andere schemaversie …` | De back-up hoort bij een andere migratieversie dan de database; herstel alleen een back-up met dezelfde versie |
 | Driftcontrole faalt | `sh scripts/api-types.sh` en de diff van `frontend/src/generated/` committen |

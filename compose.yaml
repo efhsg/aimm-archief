@@ -89,8 +89,11 @@ services:
   # schrijft alleen aanvragen. Bestemming: het volume `backups` van dit project; alleen
   # main zet AIMM_BACKUP_DIR naar een hostpad (README: Back-up en herstel). Dat is de
   # enige bind-mount: projectbestanden komen via de buildcontext in de images.
+  # Containerroot zonder capabilities (cap_drop ALL, no-new-privileges): op de rootless
+  # agent-Engine is dat pma-docker, de eigenaar van die hostmap (docker/db.Dockerfile).
   backup:
     <<: *hardening
+    user: root
     build:
       context: .
       dockerfile: docker/db.Dockerfile

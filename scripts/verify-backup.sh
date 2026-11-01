@@ -2,7 +2,9 @@
 # Laag-2-verificatie van de databaseback-up (fase 2, F2.5) in een eigen wegwerpproject
 # (scripts/verify-lib.sh): automatische en handmatige back-up (beheermenu), rotatie tot
 # 30 met een vreemd bestand, herstel via het menu met de back-up van vóór het herstel,
-# een mislukt herstel zonder gevolgen, rechten van aimm_app, en de bestemming: geen
+# weigering van een back-up met een andere schemaversie (menu) of een onleesbaar bestand,
+# een mislukt herstel zonder gevolgen, rechten van aimm_app, de dienst als containerroot
+# zonder capabilities, en de bestemming: geen
 # bind-mount van een projectpad (alleen AIMM_BACKUP_DIR mag), en een niet-main-instantie
 # met AIMM_BACKUP_DIR weigert. Stopt bij de eerste afwijking (exit 1); log en
 # screenshots: artifacts/verify-backup-<UTC>.log en …-<label>.png. De werkinstantie
@@ -143,6 +145,12 @@ backups
 [ "$(count_own)" -eq 1 ] || fail "verwacht precies één back-up"
 must docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' "$(container backup)"
 expect "volume:${project}_backups:/backups"
+# Containerroot zonder capabilities; de map en de back-up zijn van die gebruiker.
+must dc exec -T backup sh -c 'id -u; grep ^CapEff /proc/self/status; stat -c "%u %a %n" /backups /backups/*.dump'
+[ "$(sed -n 1p "$out" | tr -d '\r')" = 0 ] || fail "backup draait niet als containerroot"
+expect_regex '^CapEff:[[:space:]]+0+$'
+expect "0 700 /backups"
+expect_regex '^0 644 /backups/aimm-[0-9]{8}T[0-9]{6}Z-daily\.dump$'
 
 begin "Niet-main met AIMM_BACKUP_DIR weigert te starten (alleen de omgeving, geen mount)"
 backups
@@ -202,15 +210,59 @@ must dc exec -T backup sh -c "pg_restore --data-only --table=securities -f - /ba
 must dc run --rm -T migrate alembic current
 expect "(head)"
 
-begin "Mislukt herstel (onleesbaar bestand) laat de database ongewijzigd"
-# De nieuwste nepback-up: de oudere zijn inmiddels weggeroteerd.
+begin "Herstel van een back-up met een andere schemaversie: geweigerd in het menu"
+db_sql "SELECT version_num FROM public.alembic_version"
+head=$(tr -d '\r\n' <"$out")
+[ -n "$head" ] || fail "geen schemaversie in de database"
+# Een back-up met een oudere versie nabootsen: versie en naam tijdelijk anders.
+db_sql "UPDATE public.alembic_version SET version_num = '0002'"
+db_sql "UPDATE securities.securities SET name = 'Stand van de andere versie' WHERE id = '$security_id'"
+api /api/v1/backups --method POST
+wait_job
+other=$(printf '%s' "$job" | cut -d'|' -f3)
+db_sql "UPDATE public.alembic_version SET version_num = '$head'"
+db_sql "UPDATE securities.securities SET name = 'Stand van de back-up' WHERE id = '$security_id'"
+must dc exec -T backup sh -c "pg_restore --data-only --table=alembic_version -f - /backups/$other | grep -x 0002"
+backups
+pre_count=$(grep -c -- '-pre-restore\.dump$' "$out")
+menu weigering restore-refused "$other"
+expect "Mislukt: Herstel ($other). Niet hersteld: andere schemaversie: back-up 0002, database $head. Herstel kan alleen bij dezelfde versie"
+wait_job
+case $job in "restore|failed|$other|Niet hersteld: andere schemaversie: back-up 0002, database $head."*) ;;
+    *) fail "verwacht een geweigerd herstel: $job" ;; esac
+api "/api/v1/securities/$security_id"
+expect '"name":"Stand van de back-up"'
+backups
+[ "$(grep -c -- '-pre-restore\.dump$' "$out")" -eq "$pre_count" ] || fail "geweigerd herstel maakte toch een pre-restore-back-up"
+db_sql "SELECT version_num FROM public.alembic_version"
+[ "$(tr -d '\r\n' <"$out")" = "$head" ] || fail "schemaversie gewijzigd door een geweigerd herstel"
+say "Geweigerd vóór enige wijziging: naam, schemaversie en back-ups ongewijzigd"
+
+begin "Onleesbaar bestand: herstel geweigerd"
+# De nieuwste nepback-up (leeg bestand): de oudere zijn inmiddels weggeroteerd.
 api /api/v1/backups/aimm-20250128T000000Z-daily.dump/restore --method POST
 expect "HTTP 202"
 wait_job
-case $job in "restore|failed|aimm-20250128T000000Z-daily.dump|Herstel mislukt, database ongewijzigd"*) ;;
-    *) fail "verwacht een mislukt herstel: $job" ;; esac
+case $job in "restore|failed|aimm-20250128T000000Z-daily.dump|Niet hersteld: schemaversie van de back-up niet leesbaar"*) ;;
+    *) fail "verwacht een geweigerd herstel: $job" ;; esac
 api "/api/v1/securities/$security_id"
 expect '"name":"Stand van de back-up"'
+
+begin "Mislukt herstel (een afhankelijk object blokkeert) laat de database ongewijzigd"
+# Een geldige back-up met de juiste versie; een view op de tabel laat de DROP van
+# pg_restore --clean falen, midden in de transactie.
+db_sql "CREATE VIEW public.verify_blokkade AS SELECT id FROM securities.securities"
+db_sql "UPDATE securities.securities SET name = 'Stand vóór mislukt herstel' WHERE id = '$security_id'"
+api "/api/v1/backups/$chosen/restore" --method POST
+expect "HTTP 202"
+wait_job
+case $job in "restore|failed|$chosen|Herstel mislukt, database ongewijzigd"*) ;;
+    *) fail "verwacht een mislukt herstel: $job" ;; esac
+api "/api/v1/securities/$security_id"
+expect '"name":"Stand vóór mislukt herstel"'
+db_sql "SELECT count(*) FROM pg_views WHERE viewname = 'verify_blokkade'"
+[ "$(tr -d '\r\n' <"$out")" = 1 ] || fail "de blokkerende view is weg: het herstel is niet teruggedraaid"
+db_sql "DROP VIEW public.verify_blokkade"
 
 begin "Toegang: zonder sleutel 401"
 api /api/v1/backups --auth none

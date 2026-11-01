@@ -3,8 +3,9 @@
 #   - Dagelijks: één back-up per UTC-dag, zodra de dienst draait (mislukt: na een uur
 #     opnieuw). Planning in deze container; geen host-cron.
 #   - Aanvragen uit het beheermenu (tabel backup.jobs): `manual` maakt een back-up;
-#     `restore` maakt eerst een back-up van de huidige stand (`pre-restore`) en zet dan
-#     de gekozen back-up terug, in één transactie (mislukt: database ongewijzigd).
+#     `restore` weigert een back-up met een andere schemaversie (alembic) dan de
+#     database, maakt anders eerst een back-up van de huidige stand (`pre-restore`) en
+#     zet dan de gekozen back-up terug, in één transactie (mislukt: database ongewijzigd).
 #   - Rotatie na elke back-up: maximaal $keep eigen bestanden; de oudste gaan eerst.
 #     Eigen bestanden: aimm-<UTC>-<soort>.dump; andere bestanden blijven altijd staan.
 #   - Daarna ververst de dienst de lijst voor het menu (backup.files).
@@ -13,7 +14,8 @@
 # Bestemming /backups: standaard het volume `backups` van dit Compose-project. Alleen
 # main (project aimm-dev) zet AIMM_BACKUP_DIR naar een hostpad (/srv/aimm-backups); elk
 # ander project met AIMM_BACKUP_DIR weigert hier te starten en schrijft dus nooit naar
-# die map.
+# die map. De dienst draait als containerroot zonder capabilities: hij schrijft alleen
+# in een map die van hem is (rootless agent-Engine: van pma-docker).
 # Verbinding via PGHOST, PGUSER, PGPASSWORD en PGDATABASE uit de omgeving.
 set -u
 
@@ -28,6 +30,14 @@ sql() { psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }
 
 if [ -n "${AIMM_BACKUP_DIR:-}" ] && [ "${AIMM_PROJECT:-}" != "$main_project" ]; then
     log "Geweigerd: AIMM_BACKUP_DIR is alleen voor $main_project (main); project ${AIMM_PROJECT:-onbekend} gebruikt het volume backups"
+    exit 1
+fi
+
+# Zonder capabilities negeert root de bestandsrechten niet: een map van een andere
+# eigenaar (zoals een volume van vóór deze dienst als root draaide) is niet schrijfbaar.
+probe="$dir/.aimm-schrijfproef"
+if ! : >"$probe" 2>/dev/null || ! rm -f -- "$probe"; then
+    log "Geweigerd: $dir is niet schrijfbaar voor de dienst (eigenaar $(stat -c %u:%g "$dir"), dienst $(id -u):$(id -g)); zie README: Probleemdiagnose"
     exit 1
 fi
 
@@ -70,11 +80,36 @@ rotate() {
     done
 }
 
-restore() {
+# Schemaversie (alembic_version) van de database en van een back-up; leeg als die
+# ontbreekt of het bestand geen leesbare back-up is.
+db_version() { sql -c "SELECT version_num FROM public.alembic_version"; }
+dump_version() {
+    pg_restore --data-only --schema=public --table=alembic_version -f - "$dir/$1" 2>/dev/null |
+        sed -n '/^COPY public\.alembic_version /,/^\\\.$/p' | sed '1d;$d'
+}
+
+# Zet $error als de back-up niet bij de schemaversie van de database past.
+check_version() {
     if [ ! -f "$dir/$1" ]; then
         error="back-up $1 ontbreekt in de map"
         return 1
     fi
+    if ! database_version=$(db_version) || [ -z "$database_version" ]; then
+        error="schemaversie van de database niet leesbaar"
+        return 1
+    fi
+    backup_version=$(dump_version "$1")
+    if [ -z "$backup_version" ]; then
+        error="schemaversie van de back-up niet leesbaar; is dit een back-up van AIMM?"
+        return 1
+    fi
+    if [ "$backup_version" != "$database_version" ]; then
+        error="andere schemaversie: back-up $backup_version, database $database_version. Herstel kan alleen bij dezelfde versie"
+        return 1
+    fi
+}
+
+restore() {
     if error=$(pg_restore --clean --if-exists --single-transaction --exit-on-error \
         --dbname="$PGDATABASE" "$dir/$1" 2>&1); then
         log "Hersteld: $1"
@@ -120,7 +155,10 @@ run_job() { # id soort [bestand]
             ;;
         restore)
             file=$3
-            if ! make_backup pre-restore; then
+            if ! check_version "$3"; then
+                status=failed; message="Niet hersteld: $error"
+                log "Herstel geweigerd: $error"
+            elif ! make_backup pre-restore; then
                 status=failed; message="Niet hersteld: back-up van de huidige stand mislukt: $error"
             elif restore "$3"; then
                 status=succeeded; message="Hersteld; vooraf bewaard als $made"
