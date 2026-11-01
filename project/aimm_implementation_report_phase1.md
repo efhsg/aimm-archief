@@ -1625,3 +1625,18 @@ en changelog verwijzen naar dit archief.
   de vervallen todo-kopjes zijn bijgewerkt.
 - Herhaalde exacte geheimenscan na verwijdering en foutproef: 528 bestanden,
   0 treffers; log `artifacts/auditherstel-geheimenscan-na-20261101.log`.
+
+### Branch en CI
+
+Wijzigingen expliciet gestaged en gecommit als `4a158b4` en met
+`git push -u origin fix/fase1-auditherstel` gepusht (exit 0).
+`git rev-parse HEAD origin/fix/fase1-auditherstel` gaf dezelfde volledige SHA;
+index en gevolgde werkboom waren schoon. Het vooraf aanwezige `.claude/` bleef
+ongevolgd en ongemoeid.
+
+`gh run watch 41309284764 --exit-status --interval 10`: exit 0; branch-CI op
+`4a158b4` geslaagd ([Controle](https://github.com/efhsg/aimm/actions/runs/41309284764)).
+Log: `artifacts/auditherstel-ci-4a158b4-20261101.log`. Deze administratieve
+afronding legt dat resultaat vast en vinkt het auditherstel af. De branch blijft
+ongemerged; een onafhankelijke review door Claude en merge zijn niet uitgevoerd
+binnen deze opdracht.

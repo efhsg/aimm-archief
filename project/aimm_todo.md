@@ -24,7 +24,7 @@ AIMM blijft zelfstandig zonder PromptManager draaien.
 - [x] Auditherstel en verify met buildcache afgerond; zie het [archief fase 1](aimm_implementation_report_phase1.md).
 - [x] Database vanaf de host beschikbaar; zie [database vanaf de host](aimm_implementation_report_phase1.md#database-vanaf-de-host-claude-1-november).
 - [x] DBeaver-proef afgerond; zie [DBeaver-proef](aimm_implementation_report_phase1.md#dbeaver-proef-1-november).
-- [ ] Aanvullend auditherstel afronden; zie [auditherstel](aimm_implementation_report_phase1.md#aanvullend-auditherstel-1-november).
+- [x] Aanvullend auditherstel afgerond; zie [auditherstel](aimm_implementation_report_phase1.md#aanvullend-auditherstel-1-november).
 
 ## Fase 2 — Aandelendossier en eerste data-import
 
