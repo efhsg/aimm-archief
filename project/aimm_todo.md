@@ -85,7 +85,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] Geen groei aangetoond: na twee opeenvolgende verify-runs (beide exit 0) is `docker system df` gelijk: 7 images, 7,119 GB; buildcache 55 records, 6,536 GB; 17 volumes. `sh scripts/check.sh` exit 0 (Claude, 1 nov; logs `artifacts/schijf-buildcache-runs-20261101T022348Z.log`, `artifacts/verify-1b-20261101T02{2348,3055}Z.log`, `artifacts/laag1-buildcache-20261101T022243Z.log`; [verslag](aimm_implementation_report.md#verify-met-buildcache-claude-1-november)).
 - [x] CI groen op de branch: workflow "Controle" op `afd5173` geslaagd ([run 41265870379](https://github.com/efhsg/aimm/actions/runs/41265870379); Claude, 1 nov, `gh run view`).
 - [x] Review door Codex: PASS op `3b78fe9`; schone proef en twee standaardruns exit 0, geen groei of dangling images, cleanup volledig, `aimm-dev` ongewijzigd en healthy; ShellCheck `-S warning` en laag 1 groen ([verslag](aimm_implementation_report.md#review-verify-met-buildcache-codex)).
-- [ ] Reviewcommit: branch-CI groen; daarna merge met `--no-ff`, laag 1 en CI op main, en volumeprune op de agent-Engine.
+- [x] Reviewcommit `965cd89` gepusht en branch-CI groen ([run](https://github.com/efhsg/aimm/actions/runs/41267792651)); merge met `--no-ff` als `225bbd6`, laag 1 op main exit 0, gepusht en main-CI groen ([run](https://github.com/efhsg/aimm/actions/runs/41267975501)). Daarna `docker volume prune -f` op de agent-Engine exit 0: 17 → 1 volume, `aimm-dev_db-data` behouden en `aimm-dev` ongewijzigd healthy ([verslag](aimm_implementation_report.md#afronding-buildcache-review-en-volumeprune-codex)).
 
 **Acceptatie fase 1:** de fictieve aandelenpagina werkt via de beveiligde API en
 database; de agents controleren hun eigen code; installatie en gegevensbehoud

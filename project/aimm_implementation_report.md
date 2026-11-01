@@ -1399,3 +1399,42 @@ Branch-CI op de gereviewde head `3b78fe9` gecontroleerd met `gh run list`:
 (`codex-buildcache-ci-initial.json`). Merge volgt pas na groene CI op de
 reviewcommit. De 16 ongebruikte anonieme volumes zijn tijdens de review bewaard;
 de gevraagde volumeprune volgt na de merge.
+
+## Afronding buildcache-review en volumeprune (Codex)
+
+1 november 2026, na de bovenstaande PASS-review. Reviewverslag en todo gestaged,
+gecommit als `965cd89` (`DOC: leg review van verify met buildcache vast`) en
+gepusht naar `origin/fix/verify-buildcache`. CI op exact die commit:
+`completed/success`, job `Laag 1` `success`,
+[run 41267792651](https://github.com/efhsg/aimm/actions/runs/41267792651).
+Bewijs: `gh run view 41267792651 --json headSha,status,conclusion,jobs,url`, exit 0;
+`artifacts/codex-buildcache-ci-review.json`.
+
+Daarna, na `git fetch origin`, `main` gelijk aan `origin/main` vastgesteld en
+`git merge --no-ff fix/verify-buildcache` uitgevoerd: exit 0, mergecommit `225bbd6`
+met ouders `9ba4a61` en `965cd89`. `sh scripts/check.sh` op deze main in de runner:
+exit 0, `LAAG 1 GESLAAGD`, 11 unit-tests en actuele API-typen;
+`artifacts/codex-buildcache-check-main.log`. `git push origin main`: exit 0,
+`9ba4a61..225bbd6`; daarna `git status --short --branch`: schoon en gelijk aan
+`origin/main`. Main-CI op `225bbd6` gecontroleerd:
+`completed/success`, job `Laag 1` `success`,
+[run 41267975501](https://github.com/efhsg/aimm/actions/runs/41267975501).
+Bewijs: `gh run view 41267975501 --json headSha,status,conclusion,jobs,url`, exit 0;
+`artifacts/codex-buildcache-ci-main.json`.
+
+Vervolgens uitsluitend op de agent-Engine, als `appuser` in de runner met
+`DOCKER_HOST=unix:///run/pma-docker/docker.sock`:
+
+| Controle/handeling | Exit | Waarneming |
+|---|---|---|
+| `docker volume ls -q` vóór de prune | 0 | 17 volumes |
+| `docker volume prune -f` (zonder `--all`) | 0 | 16 ongebruikte anonieme volumes verwijderd; `Total reclaimed space: 0B` |
+| `docker volume ls -q` na de prune | 0 | 1 volume: `aimm-dev_db-data` |
+| `docker volume inspect aimm-dev_db-data` vóór/na, daarna `diff` | 0 | Inspecties bytegelijk; databasevolume behouden |
+| Containerinspecties van `aimm-dev` vergeleken met de reviewbeginstand | 0 | Zelfde ID's, images, starttijden, restarttellers en mounts; alle drie `running healthy` |
+
+Volledig log: `artifacts/codex-buildcache-prune.log`; volumelijsten
+`codex-buildcache-prune-{before,after}.txt`, volume-inspecties
+`codex-buildcache-prune-db-{before,after}.json` en containerinspectie
+`codex-buildcache-prune-dev-after.txt` onder `artifacts/`.
+De host-Engine is niet gepruned. Geen AIMM-code gewijzigd na de gereviewde versie.
