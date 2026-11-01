@@ -100,7 +100,7 @@ CLI-integraties horen niet bij fase 1.
 - [x] `aimm-dev` omgezet: `AIMM_DB_PORT=18504` via `setup-env.sh`, alleen `db` opnieuw aangemaakt, volume en seedrecord behouden; `psql` via `127.0.0.1:18504` verbindt als `aimm` en `aimm_app` (Claude, 1 nov; log `artifacts/aimm-dev-dbpoort-20261101T121557Z.log`; [verslag](aimm_implementation_report.md#database-vanaf-de-host-claude-1-november)).
 - [x] `sh scripts/check.sh` exit 0 en branch-CI groen op `15cbf56` ([run 41305686149](https://github.com/efhsg/aimm/actions/runs/41305686149)); log `artifacts/laag1-dbpoort-20261101T121127Z.log`.
 - [ ] DBeaver op de host verbindt met `127.0.0.1:18504` (Erwin; de runner bereikt `127.0.0.1` van de host niet).
-- [ ] Review door Codex met PASS; daarna mergen naar `main`.
+- [x] Review door Codex met PASS op `8c298e0`; eigen setup-, Compose-, laag-1- en verify-proeven geslaagd, `aimm-dev` ongewijzigd en healthy ([Review db-hostpoort](aimm_implementation_report.md#review-db-hostpoort-codex)).
 
 ## Fase 2 — Aandelendossier en eerste data-import
 

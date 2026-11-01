@@ -1521,3 +1521,31 @@ Grenzen:
   `main` maakt `db` dan zonder hostpoort opnieuw aan (volume blijft).
 - `--no-cache` is niet opnieuw gedraaid; de builds zijn niet gewijzigd.
 - Niet gemerged; review door Codex staat open.
+
+
+## Review db-hostpoort (Codex)
+
+**Oordeel: PASS.** Review op 1 november 2026, 12:36–12:41 UTC, van
+`main..feat/db-hostpoort` (`f85adaa..8c298e0`), inclusief eigen proeven in de
+PromptManager-runner via de agent-Engine. Geen blokkerende bevindingen op correctheid,
+consistentie, volledigheid, DRY, YAGNI of KISS. De wijziging blijft bij
+Compose-publicatie, poortkeuze en de bestaande verificatiedoorloop; geen nieuwe
+applicatielogica, afhankelijkheden of abstrahering. Poortcontrole wordt hergebruikt
+voor één of twee poorten; de bestaande geheimenaanvulling blijft behouden.
+README, voorbeeldconfiguratie en implementatieplan sluiten aan op de uitvoering.
+
+| Eigen proef | Exit | Waargenomen resultaat en bewijs onder `artifacts/` |
+|---|---|---|
+| `python3 artifacts/codex-db-hostpoort-probes.py` | 0 | Wegwerprepository met het ongewijzigde setupscript. Nieuwe `.env`: 8505/18505, rechten 600. Webpoort 8505 bezet en afzonderlijk db-poort 18505 bezet: 8506/18506. Bestaande `.env` met alle geheimen: uitsluitend ontbrekende `AIMM_DB_PORT=18505` toegevoegd, gehele byteprefix behouden; tweede run bytegelijk. Bij bezette db-poort of onbereikbare Docker: script exit 1, `.env` bytegelijk. Eigen probecontainers inclusief volumes en wegwerprepository opgeruimd. `codex-db-hostpoort-probes.log` |
+| Compose-configuratie, in dezelfde proef | 0 / 1 | `docker compose --env-file <proef> config --format json`: db exact één binding, `host_ip=127.0.0.1`, doel 5432, gepubliceerde poort uit `AIMM_DB_PORT`. Zonder variabele: `config --quiet` exit 1 met `AIMM_DB_PORT` in de foutmelding. Geen geheimen gelogd. |
+| `sh scripts/check.sh` op `8c298e0` | 0 | `LAAG 1 GESLAAGD`, 11 unit-tests geslaagd, 1 integratietest uitgesloten; typen actueel. `codex-db-hostpoort-check-branch.log` |
+| `sh scripts/verify-1b.sh` (buildcache) | 0 | `ALLE CONTROLES GESLAAGD`; stap 15: api geen publicatie, db exact `127.0.0.1:18600->5432/tcp`, web exact `127.0.0.1:8600->3000/tcp`. Volledige integratie- en browserketen geslaagd. `verify-1b-20261101T123805Z.log` |
+| Opruiming en behoud `aimm-dev` | 0 | Verify meldt geen containers, volumes, netwerken of images van `aimm-verify-20261101t123805z-661eca` meer; aanvullende Docker-query's leeg en tijdelijk env-bestand afwezig. `cmp` van `codex-db-hostpoort-before.txt` en `codex-db-hostpoort-after.txt`: dezelfde volledige container-ID's, healthy-status, mounts en bindings. Db blijft `127.0.0.1:18504->5432/tcp`; api en web eveneens healthy. `sha256sum -c artifacts/codex-db-hostpoort-env-before.sha`: `.env: OK`. Readiness via bestaande webcontainer: `200 {"status":"ready"}` in `codex-db-hostpoort-dev-ready.log`. |
+| Branch-CI op gereviewde tip | — | `gh run view 41305815828 --json headSha,status,conclusion,url`: exact `8c298e01d05904fcf444d6e50b189aa5828a3ddf`, `completed/success`; [Controle 41305815828](https://github.com/efhsg/aimm/actions/runs/41305815828). `codex-db-hostpoort-ci-original.json` |
+
+Grenzen: buildcache gebruikt; geen nieuwe schone build vereist omdat Dockerfiles en
+locks ongewijzigd zijn. DBeaver op de host niet bediend; de open gebruikerscontrole
+blijft staan. ShellCheck is niet beschikbaar in deze runner en is niet uitgevoerd.
+De bestaande ongetrackte `.claude/` is ongemoeid gelaten. Dit oordeel betreft de
+branch tot en met `8c298e0`; reviewdocumentatie wordt afzonderlijk gecommit en de CI
+op die nieuwe branchtip wordt vóór de merge opnieuw gecontroleerd.
