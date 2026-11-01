@@ -845,11 +845,13 @@ Grenzen: build en start liepen op de agent-Engine van PromptManager, niet op een
 zonder PromptManager. Bewezen is dat de AIMM-containers geen PromptManager-mount,
 -netwerk of -credential hebben; uitvoering op een andere Docker-host is niet getoetst.
 
-**Bevinding (opgelost in `8bc3f15`, zie [Herstel wegwerpproject](#herstel-verify-1b-in-een-wegwerpproject-claude-1-november)):** `setup-env.sh` koos in elke losse clone `aimm-dev` en poort 8504.
+**Bevinding (deels opgelost in `8bc3f15`; projectnaam nog FAIL bij de review hieronder):** `setup-env.sh` koos in elke losse clone `aimm-dev` en poort 8504.
 Op dezelfde Engine faalt dat veilig zolang de main-stack draait (poort bezet). Staat
 die stack stil, dan krijgt de clone dezelfde projectnaam en begint `verify-1b.sh` met
-`docker compose down --volumes` op het volume van main. In fase 1 is dat fictieve data;
-vóór echte data in fase 2 verdient dit een oplossing.
+`docker compose down --volumes` op het volume van main. In fase 1 is dat fictieve data.
+Het wegwerpproject uit `8bc3f15` verhelpt het wissen door verificatie, maar niet
+de gedeelde projectnaam bij een nieuwe clone in een map `aimm`. Zie het
+[aanvullende herstel](#herstel-projectnaam-codex-1-november) voor de huidige status.
 
 ### M5: dependencywijzigingen via de runner
 
@@ -991,3 +993,35 @@ keuze van de auteur:
   hook blijft daarnaast lokaal, zoals de auteur vastlegt.
 - Om 00:12–00:18 UTC liep een niet in het verslag genoemde `verify-1b.sh` op `243cded`
   (`verify-1b-20261101T001224Z.log`, geslaagd, opgeruimd).
+
+## Herstel projectnaam (Codex, 1 november)
+
+Herstel van het FAIL-punt uit de review van `fix/audit-1`, codecommit `cb95465`.
+De eerste controles startten op `c3d4e3d` plus de werkboomwijziging die daarna
+ongewijzigd is gecommit; de cloneproef is herhaald op `cb95465` zonder lokale
+aanpassingen. SHA-256 van de getoetste `docker/setup-env.sh`:
+`447fc79280812e9362b38904f9329024c44f02818619b4cdbc13fde480ec5052`.
+
+Elke nieuwe `.env` krijgt nu `aimm-<genormaliseerde mapnaam>-<4 hex van SHA-256 van
+het absolute pad>` en een vrije poort vanaf 8505. De uitzondering voor een map
+`aimm` is verwijderd: setup genereert nooit `aimm-dev`. Bestaande `.env`-waarden
+blijven behouden, inclusief de bestaande main-instantie. Vier hextekens sluiten
+botsingen tussen andere nieuwe projecten niet volledig uit.
+README, `.env.example` en de naamafspraak in het implementatieplan zijn aangepast.
+Bij een wachtwoordfout verwijst de README naar de oorspronkelijke `.env`, of een
+nieuwe projectnaam met bijpassende hostnaam; het bestaande volume blijft behouden.
+
+**M3-status:** `8bc3f15` loste de bevinding deels op (verificatie in een
+wegwerpproject); de projectnaam bleef FAIL in de daaropvolgende review. Dit herstel
+neemt ook die resterende fout weg, zoals onderstaande cloneproef aantoont. Het
+historische reviewoordeel hierboven blijft staan; een nieuwe onafhankelijke review
+en geslaagde branch-CI blijven open vóór een merge. De eerdere beperking van F1.1
+blijft gelden: uitgevoerd via de agent-Engine, niet op een andere Docker-host.
+
+| Commando / proef | Exit | Waarneming en log onder `artifacts/` |
+|---|---|---|
+| `git clone --no-local --branch fix/audit-1 /projects/aim/aimm <elders>/aimm`, daarna `sh docker/setup-env.sh` | 0 | Twee verse clones op `cb95465`, schone werkboom zonder `.env` of lokale aanpassingen: `/home/appuser/aimm-commitbewijs-m0umv2if/eerste/aimm` → `aimm-aimm-15aa`; `/home/appuser/aimm-commitbewijs-m0umv2if/tweede/aimm` → `aimm-aimm-119e`. Verwachte SHA-256-prefixen apart berekend; beide namen verschillen van `aimm-dev` en van elkaar. `.env`-modus 600; herhaalde setup bytegelijk. `setup-env-clone-commit-20261101.log` |
+| `sh docker/setup-env.sh` opnieuw, met gegenereerde `.env`, met legacy `aimm-dev` in een clone en met de echte bestaande `.env` van main | 0 | Alle `.env`-bestanden vóór/na bytegelijk; bestaande projectnaam `aimm-dev` behouden. `setup-env-clone-projectnaam-20261101.log` (eerste proef op dezelfde setupcode vóór de commit); beide clones daarna verwijderd. |
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`; 11 unit-tests, zes importcontracten intact, ruff/mypy/TypeScript/ESLint en API-typedrift groen. `laag1-audit1-projectnaam-20261101.log` |
+| `sh scripts/verify-1b.sh` (zonder buildcache) | 0 | `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`, persistentie, sleutelrotatie, fout/herstel en readiness groen; lockfiles ongewijzigd. Project `aimm-verify-20261101t004353z-c4f369` volledig opgeruimd. `verify-1b-20261101T004353Z.log` en `verify-audit1-projectnaam-console-20261101.log` |
+| Lokale Markdown-links en ankers; `git diff --check` | 0 | 168 links/ankers in 15 getrackte Markdown-bestanden, geen gebroken verwijzingen; `links-audit1-projectnaam-20261101.log`. |
