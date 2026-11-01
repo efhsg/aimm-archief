@@ -234,6 +234,132 @@
         }
       }
     },
+    "/api/v1/backups": {
+      "get": {
+        "summary": "Backup Overview",
+        "operationId": "backup_overview_api_v1_backups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupOverviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Request Backup",
+        "operationId": "request_backup_api_v1_backups_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJobResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "409": {
+            "description": "Er loopt al een back-up of herstel"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/backups/{name}/restore": {
+      "post": {
+        "summary": "Request Restore",
+        "description": "Herstelt de database naar deze back-up, na een back-up van de huidige stand.",
+        "operationId": "request_restore_api_v1_backups__name__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^aimm-[0-9]{8}T[0-9]{6}Z-(daily|manual|pre-restore)\\.dump$",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJobResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "409": {
+            "description": "Er loopt al een back-up of herstel"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "summary": "Live",
@@ -281,6 +407,131 @@
   },
   "components": {
     "schemas": {
+      "BackupFileResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "created_at",
+          "size_bytes"
+        ],
+        "title": "BackupFileResponse"
+      },
+      "BackupJobResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "manual",
+              "restore"
+            ],
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "file",
+          "message",
+          "requested_at",
+          "finished_at"
+        ],
+        "title": "BackupJobResponse"
+      },
+      "BackupOverviewResponse": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/BackupFileResponse"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/BackupJobResponse"
+            },
+            "type": "array",
+            "title": "Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files",
+          "jobs"
+        ],
+        "title": "BackupOverviewResponse"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {

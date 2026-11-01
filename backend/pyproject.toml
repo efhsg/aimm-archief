@@ -55,9 +55,9 @@ root_package = "aimm"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Alleen application/bootstrap.py importeert de concrete Securities-adapter"
+name = "Alleen application/bootstrap.py importeert de concrete adapters"
 type = "protected"
-protected_modules = ["aimm.securities.adapters"]
+protected_modules = ["aimm.securities.adapters", "aimm.backups.adapters"]
 allowed_importers = ["aimm.application.bootstrap"]
 
 [[tool.importlinter.contracts]]
@@ -70,18 +70,27 @@ allowed_importers = ["aimm.application.http", "aimm.application.cli"]
 name = "Use-cases importeren geen bootstrap of adapters"
 type = "forbidden"
 source_modules = ["aimm.application.use_cases"]
-forbidden_modules = ["aimm.application.bootstrap", "aimm.securities.adapters"]
+forbidden_modules = [
+    "aimm.application.bootstrap",
+    "aimm.securities.adapters",
+    "aimm.backups.adapters",
+]
 
 [[tool.importlinter.contracts]]
 name = "Domeinmodules importeren Application niet"
 type = "forbidden"
-source_modules = ["aimm.securities"]
+source_modules = ["aimm.securities", "aimm.backups"]
 forbidden_modules = ["aimm.application"]
 
 [[tool.importlinter.contracts]]
-name = "Publieke Securities-contracten en -operaties importeren geen infrastructuur"
+name = "Publieke contracten en operaties importeren geen infrastructuur"
 type = "forbidden"
-source_modules = ["aimm.securities.api", "aimm.securities.contracts"]
+source_modules = [
+    "aimm.securities.api",
+    "aimm.securities.contracts",
+    "aimm.backups.api",
+    "aimm.backups.contracts",
+]
 forbidden_modules = ["alembic", "fastapi", "psycopg", "sqlalchemy", "starlette", "uvicorn"]
 
 [[tool.importlinter.contracts]]

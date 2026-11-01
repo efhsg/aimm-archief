@@ -80,6 +80,30 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # Back-up van alleen de database: dagelijks en op aanvraag uit het beheermenu, met
+  # rotatie tot 30 bestanden (docker/backup.sh). Migratierol, zoals migrate; aimm_app
+  # schrijft alleen aanvragen. Bestemming: het volume `backups` van dit project; alleen
+  # main zet AIMM_BACKUP_DIR naar de Drive-map (README: Back-up en herstel).
+  backup:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: docker/backup.Dockerfile
+    image: ${COMPOSE_PROJECT_NAME:?}-backup
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:?}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      PGDATABASE: ${POSTGRES_DB:?}
+      AIMM_PROJECT: ${COMPOSE_PROJECT_NAME:?}
+      AIMM_BACKUP_DIR: ${AIMM_BACKUP_DIR:-}
+    volumes:
+      - ${AIMM_BACKUP_DIR:-backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
   # Integratietests tegen de aparte testdatabase aimm_test (eigen gebruiker), los van
   # de applicatiedatabase: `docker compose run --rm test`.
   test:
@@ -143,3 +167,4 @@ services:
 
 volumes:
   db-data:
+  backups:

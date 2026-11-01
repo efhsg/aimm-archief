@@ -8,6 +8,9 @@
 import type { components } from "@/generated/api";
 
 export type Security = components["schemas"]["SecurityResponse"];
+export type BackupFile = components["schemas"]["BackupFileResponse"];
+export type BackupJob = components["schemas"]["BackupJobResponse"];
+export type BackupOverview = components["schemas"]["BackupOverviewResponse"];
 type RenameSecurityRequest = components["schemas"]["RenameSecurityRequest"];
 type UnlockRequest = components["schemas"]["UnlockRequest"];
 
@@ -143,6 +146,77 @@ export async function renameSecurity(
     }
     throw error;
   }
+}
+
+const JOB_KINDS: readonly BackupJob["kind"][] = ["daily", "manual", "restore"];
+const JOB_STATUSES: readonly BackupJob["status"][] = ["requested", "running", "succeeded", "failed"];
+
+function unexpected(): ApiError {
+  return new ApiError("invalid-response", "De API gaf een onverwacht antwoord.");
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function parseBackupFile(value: unknown): BackupFile {
+  if (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    typeof value.created_at === "string" &&
+    typeof value.size_bytes === "number"
+  ) {
+    const { name, created_at, size_bytes } = value;
+    return { name, created_at, size_bytes };
+  }
+  throw unexpected();
+}
+
+function parseBackupJob(value: unknown): BackupJob {
+  if (!isRecord(value)) throw unexpected();
+  const kind = JOB_KINDS.find((item) => item === value.kind);
+  const status = JOB_STATUSES.find((item) => item === value.status);
+  const { id, file, message, requested_at, finished_at } = value;
+  if (
+    typeof id === "number" &&
+    kind &&
+    status &&
+    isNullableString(file) &&
+    isNullableString(message) &&
+    typeof requested_at === "string" &&
+    isNullableString(finished_at)
+  ) {
+    return { id, kind, status, file, message, requested_at, finished_at };
+  }
+  throw unexpected();
+}
+
+export async function listBackups(signal: AbortSignal): Promise<BackupOverview> {
+  const body = await requestJson("/api/v1/backups", signal);
+  if (!isRecord(body) || !Array.isArray(body.files) || !Array.isArray(body.jobs)) {
+    throw unexpected();
+  }
+  return { files: body.files.map(parseBackupFile), jobs: body.jobs.map(parseBackupJob) };
+}
+
+// Een aanvraag voor de back-updienst; die voert hem daarna uit. Eén poging, geen retry.
+async function requestBackupJob(path: string, signal: AbortSignal): Promise<BackupJob> {
+  try {
+    return parseBackupJob(await requestJson(path, signal, { method: "POST" }));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      throw new ApiError("http", "Er loopt al een back-up of herstel.", error.status);
+    }
+    throw error;
+  }
+}
+
+export async function requestBackup(signal: AbortSignal): Promise<BackupJob> {
+  return requestBackupJob("/api/v1/backups", signal);
+}
+
+export async function requestRestore(name: string, signal: AbortSignal): Promise<BackupJob> {
+  return requestBackupJob(`/api/v1/backups/${encodeURIComponent(name)}/restore`, signal);
 }
 
 export async function unlock(key: string, signal: AbortSignal): Promise<void> {

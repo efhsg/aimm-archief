@@ -1,17 +1,20 @@
 """Use-cases: bepalen welke publieke operaties samen slagen of falen.
 
 Ze kennen geen HTTP, CLI of sessie; ze krijgen een contextfactory die bij openen een
-`Securities`-API levert binnen één transactie.
+publieke module-API (`Securities`, `Backups`) levert binnen één transactie.
 """
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from uuid import UUID
 
+from aimm.backups.api import Backups
+from aimm.backups.contracts import BackupJob, BackupOverview
 from aimm.securities.api import Securities
 from aimm.securities.contracts import FictitiousSecuritySeed, Security
 
 type OpenSecurities = Callable[[], AbstractContextManager[Securities]]
+type OpenBackups = Callable[[], AbstractContextManager[Backups]]
 
 DEMO_SECURITY = FictitiousSecuritySeed(
     seed_key="aimm-demo",
@@ -43,3 +46,20 @@ def seed_demo_security(open_securities: OpenSecurities) -> Security:
     """Onderneming, effect en notering in één transactie; herhalen wijzigt niets."""
     with open_securities() as securities:
         return securities.ensure_fictitious_security(DEMO_SECURITY)
+
+
+def backup_overview(open_backups: OpenBackups) -> BackupOverview:
+    with open_backups() as backups:
+        return backups.overview()
+
+
+def request_backup(open_backups: OpenBackups) -> BackupJob:
+    """Legt de aanvraag vast; de back-updienst voert hem daarna uit."""
+    with open_backups() as backups:
+        return backups.request_backup()
+
+
+def request_restore(open_backups: OpenBackups, name: str) -> BackupJob:
+    """Legt de herstelaanvraag vast; de dienst maakt eerst een back-up van de huidige stand."""
+    with open_backups() as backups:
+        return backups.request_restore(name)

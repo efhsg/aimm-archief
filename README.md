@@ -13,13 +13,14 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 
 | Pad | Inhoud |
 |---|---|
-| `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities` (module) en `aimm.application` (HTTP, toegang, CLI, samenstelling) |
+| `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities` en `aimm.backups` (modules) en `aimm.application` (HTTP, toegang, CLI, samenstelling) |
 | `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client, `src/generated/` komt uit OpenAPI, `tests/` bevat de Playwright-smoketest |
-| `docker/` | Dockerfiles (`tooling`-, `app`-, `test`- en `e2e`-stage), `setup-env.sh` en `db-init.sh` (databaserollen) |
+| `docker/` | Dockerfiles (`tooling`-, `app`-, `test`- en `e2e`-stage, `backup.Dockerfile`), `setup-env.sh`, `db-init.sh` (databaserollen) en `backup.sh` (back-updienst) |
 | `scripts/check.sh` | Laag 1 in één commando, ook in CI |
 | `scripts/api-types.sh` | OpenAPI-export en TypeScript-typen; `--check` is de driftcontrole |
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
-| `compose.yaml` | Diensten `db`, `api`, `web` en de eenmalige `migrate`, `test` en `e2e` |
+| `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up; deelt met `verify-1b.sh` de wegwerpprojectlogica in `scripts/verify-lib.sh` |
+| `compose.yaml` | Diensten `db`, `api`, `web`, `backup` en de eenmalige `migrate`, `test` en `e2e` |
 | `.github/workflows/check.yml` | Lichte CI bij elke push: `scripts/check.sh` |
 
 | Dienst | Bereikbaarheid |
@@ -27,13 +28,14 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 | `web` | `127.0.0.1:<AIMM_WEB_PORT>`; stuurt `/api/v1/*` door naar `api` |
 | `api` | Alleen intern (`api:8000`); ook `/health/live` en `/health/ready` |
 | `db` | `127.0.0.1:<AIMM_DB_PORT>` voor een databaseclient op de host; eigen volume `db-data` per Compose-project |
+| `backup` | Geen poort; schrijft naar het volume `backups` van het project, alleen bij main naar de Drive-map ([Back-up en herstel](#back-up-en-herstel)) |
 | `migrate`, `test`, `e2e` | Alleen via `docker compose run --rm <dienst>` (profiel `tools`) |
 
 `api`, `migrate`, `test` en `web` draaien als UID/GID 1000, `e2e` als `pwuser` (1001),
-`db` (officiële `postgres`-image) direct als `postgres` (UID 999); geen enkele container
+`db` (officiële `postgres`-image) en `backup` direct als `postgres` (UID 999); geen enkele container
 heeft extra capabilities of een root-entrypoint.
 
-Databaserollen: `migrate` gebruikt `POSTGRES_USER` (eigenaar van schema's en tabellen);
+Databaserollen: `migrate` en `backup` gebruiken `POSTGRES_USER` (eigenaar van schema's en tabellen);
 `api` en de seed gebruiken `aimm_app` zonder superuser- of migratierechten. Integratietests
 gebruiken de aparte database `aimm_test` met gebruiker `aimm_test`. Elke rol mag alleen
 met zijn eigen database verbinden. `docker/db-init.sh` maakt de rollen bij een nieuw volume.
@@ -49,7 +51,7 @@ docker compose build                     # bouwt backend- en web-image
 docker compose up -d db
 docker compose run --rm migrate          # lege database naar head
 docker compose run --rm api aimm seed    # fictief demo-aandeel; herhaalbaar
-docker compose up -d web api
+docker compose up -d web api backup
 docker compose ps
 ```
 
@@ -109,9 +111,9 @@ bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
 | App-images | `docker compose build` | `api` (image `<project>-backend`, ook voor `migrate`) en `web` gebouwd; `db` gebruikt `postgres:18.6-trixie` |
 | Test- en e2e-images | `docker compose --profile tools build` | Daarnaast `<project>-backend-test` en `<project>-e2e` |
 | Database starten | `docker compose up -d db` | `db` wordt `healthy` |
-| Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001` en `0001 -> 0002`; een volgende run toont geen upgrade |
+| Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001`, `0001 -> 0002` en `0002 -> 0003`; een volgende run toont geen upgrade |
 | Seeden | `docker compose run --rm api aimm seed` | `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id …)`; herhalen geeft hetzelfde id en laat een gewijzigde naam staan |
-| Applicatie starten | `docker compose up -d web api` | `api` en `web` worden `healthy` |
+| Applicatie starten | `docker compose up -d web api backup` | `api` en `web` worden `healthy`; `backup` draait en maakt de dagelijkse back-up |
 | Integratietests | `docker compose run --rm test` | `1 passed` (testdatabase `aimm_test`; wist alleen daar) |
 | Playwright-smoketest | `docker compose run --rm e2e` | `1 passed`; vereist een geseed aandeel; hernoemt het |
 | Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads, headers of cookies |
@@ -161,6 +163,34 @@ naast Docker en Compose alleen `git` (alleen-lezen) en `base64`.
 Wijzig je code, bouw dan alleen de betrokken image opnieuw en vervang die container,
 bijvoorbeeld `docker compose build api && docker compose up -d api`. Starten werkt
 dependencies nooit bij; de database blijft in zijn volume.
+
+## Back-up en herstel
+
+Alleen de database, volgens het [back-upbeleid](project/aimm_techstack.md#back-up--vastgesteld).
+De dienst `backup` (`docker/backup.sh`, image `<project>-backup` op basis van de
+`db`-image) draait mee met `docker compose up -d` en maakt per UTC-dag één back-up,
+zodra hij draait. In de app opent **Beheer** het menu: **Back-up maken**, of bij een
+back-up **Herstellen** en daarna **Bevestig herstel**. De API legt alleen de aanvraag
+vast; de dienst voert hem binnen enkele seconden uit en het menu toont de uitkomst.
+Herstel maakt eerst een back-up van de huidige stand (`…-pre-restore.dump`) en loopt in
+één transactie; mislukt het, dan blijft de database ongewijzigd.
+
+Een bestaande instantie krijgt de dienst met `docker compose build api web backup`,
+`docker compose run --rm migrate` en `docker compose up -d api web backup`.
+
+| Handeling | Commando |
+|---|---|
+| Logboek van de dienst | `docker compose logs backup` |
+| Bestanden bekijken | `docker compose exec backup ls -l /backups` |
+| Verificatie in een wegwerpproject | `sh scripts/verify-backup.sh` (log `artifacts/verify-backup-<UTC>.log`) |
+
+**Bestemming.** Standaard het volume `backups` van het Compose-project. Alleen main
+(`aimm-dev`) zet in zijn `.env` `AIMM_BACKUP_DIR` op de Drive-map, zoals de Docker
+Engine die ziet. Die map wordt alleen in `backup` gemount. Elk ander project met
+`AIMM_BACKUP_DIR` weigert te starten (`Geweigerd: AIMM_BACKUP_DIR is alleen voor
+aimm-dev`) en schrijft dus niet naar Drive. De dienst schrijft als UID 999; op de
+rootless agent-Engine is dat een subuid van `pma-docker`, dus de map moet voor die
+gebruiker schrijfbaar zijn. Na het zetten: `docker compose up -d backup`.
 
 ### Dependencies en lockfiles
 
@@ -218,6 +248,7 @@ beschrijft elke variabele.
 | `AIMM_SESSION_DAYS` | Optioneel: geldigheid van de sessiecookie in dagen (standaard 30) |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |
 | `AIMM_API_URL` | Interne API-URL voor de rewrite; build-argument van `web` (wijzigen vraagt een nieuwe `web`-build) |
+| `AIMM_BACKUP_DIR` | Alleen main: map voor de back-ups (Drive); zonder deze variabele het volume `backups`. Zie [Back-up en herstel](#back-up-en-herstel) |
 
 De API valideert zijn configuratie bij start en stopt met een melding die de
 variabele noemt, nooit de waarde. Zonder sleutel start de API niet.
@@ -242,4 +273,6 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | Poort bezet (`setup-env.sh`) | Pas `AIMM_WEB_PORT` of `AIMM_DB_PORT` in `.env` aan en maak `web` of `db` opnieuw aan (`docker compose up -d --no-deps <dienst>`) |
 | `verify-1b.sh`: geen vrij poortpaar in 8600-8699 / 18600-18699 | Na een onderbroken run (bijvoorbeeld uitval van de Engine) kunnen resten blijven: `docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`; verwijder alleen `aimm-verify-*`, containers met `docker rm -fv` (ook hun anonieme volume) |
 | `migrate`: image ontbreekt | Eerst `docker compose build` (bouwt `<project>-backend`) |
+| Beheermenu: "wacht op de back-updienst" | `docker compose ps backup` en `docker compose logs backup`; draait de dienst en is de migratie uitgevoerd? |
+| `backup` herstart steeds: `Geweigerd: AIMM_BACKUP_DIR …` | Alleen main mag `AIMM_BACKUP_DIR` zetten; haal hem uit de `.env` van dit project |
 | Driftcontrole faalt | `sh scripts/api-types.sh` en de diff van `frontend/src/generated/` committen |

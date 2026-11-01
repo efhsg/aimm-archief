@@ -13,6 +13,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 from aimm.application.config import Settings
+from aimm.backups.adapters.postgres import PostgresBackupsStore
+from aimm.backups.api import Backups
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore
 from aimm.securities.api import Securities
 
@@ -46,6 +48,12 @@ class Runtime:
         """Eén sessie en één transactie: commit bij normaal einde, anders rollback."""
         with self._sessions.begin() as session:
             yield Securities(PostgresSecuritiesStore(session))
+
+    @contextmanager
+    def backups(self) -> Iterator[Backups]:
+        """Eén sessie en één transactie, zoals `securities`."""
+        with self._sessions.begin() as session:
+            yield Backups(PostgresBackupsStore(session))
 
     def expected_migration_heads(self) -> set[str]:
         script = ScriptDirectory.from_config(Config(str(self._alembic_ini)))

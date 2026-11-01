@@ -174,7 +174,7 @@ begin "Tweede migratie wijzigt niets"
 must dc run --rm -T migrate
 expect_not "Running upgrade"
 must dc run --rm -T migrate alembic current
-expect "0002 (head)"
+expect "(head)"
 
 begin "Rollen: applicatierol zonder superuser- of migratierechten, testdatabase apart"
 # Wachtwoorden blijven in de db-container (omgeving); het log toont alleen namen.
