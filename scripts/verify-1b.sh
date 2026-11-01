@@ -13,18 +13,18 @@
 #   sh scripts/verify-1b.sh --no-cache   schone proef: alle images zonder buildcache
 #
 # De doorloop draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met een eigen
-# env-bestand (artifacts/.verify-1b-<UTC>.env), eigen geheimen en de eerste vrije
-# webpoort vanaf 8600. De .env, containers en het volume van de werkinstantie
-# (aimm-dev of een worktree) worden niet gelezen of aangeraakt. Na afloop, ook bij een
-# afwijking of afbreken, verwijdert het script containers (ook de claims), netwerk,
-# volumes en images van het wegwerpproject en het env-bestand. De gedeelde
-# tooling-images blijven.
+# env-bestand (artifacts/.verify-1b-<UTC>.env), eigen geheimen en het eerste vrije
+# poortpaar vanaf 8600 (web) / 18600 (db). De .env, containers en het volume van de
+# werkinstantie (aimm-dev of een worktree) worden niet gelezen of aangeraakt. Na
+# afloop, ook bij een afwijking of afbreken, verwijdert het script containers (ook de
+# claims), netwerk, volumes en images van het wegwerpproject en het env-bestand. De
+# gedeelde tooling-images blijven.
 set -u
 
 # Alleen het wegwerp-env-bestand bepaalt de Compose-variabelen: een geëxporteerde
 # variabele zou daar voorrang op krijgen.
 unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES \
-    AIMM_WEB_PORT AIMM_HOSTNAME AIMM_API_URL AIMM_API_KEY AIMM_SESSION_DAYS \
+    AIMM_WEB_PORT AIMM_DB_PORT AIMM_HOSTNAME AIMM_API_URL AIMM_API_KEY AIMM_SESSION_DAYS \
     AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD POSTGRES_USER POSTGRES_PASSWORD \
     POSTGRES_DB LOG_LEVEL
 
@@ -250,7 +250,7 @@ say "UID $(id -u), DOCKER_HOST=${DOCKER_HOST:-standaard}"
 locks_before=$(lockfiles_hash)
 say "Lockfiles (git hash-object uv.lock, pnpm-lock.yaml): $locks_before"
 
-begin "Wegwerpproject: eigen env-bestand, projectnaam en webpoort"
+begin "Wegwerpproject: eigen env-bestand, projectnaam, web- en databasepoort"
 case $project in
     aimm-verify-[0-9]*-[0-9a-f]*) ;;
     *) fail "onverwachte projectnaam: $project" ;;
@@ -274,24 +274,26 @@ claim_volume() {
     say "Claimcontainer $1, volume: ${volume:-geen}"
 }
 claim_volume "$project-claim"
-# De eerste webpoort vanaf 8600 die vrij is; werkinstanties gebruiken 8504-8599.
+# Het eerste vrije poortpaar vanaf 8600: webpoort en databasepoort = webpoort + 10000;
+# werkinstanties gebruiken 8504-8599 en 18504-18599.
 # Reservering: een containernaam is per Engine uniek, dus `docker create` van
-# aimm-verify-poort-<poort> slaagt voor maar één run tegelijk. Daarna toetst een
-# probecontainer of de Engine de poort op 127.0.0.1 kan publiceren. Het opruimen
-# verwijdert de reservering (label nl.aimm.verify-1b).
+# aimm-verify-poort-<webpoort> slaagt voor maar één run tegelijk en reserveert het
+# paar. Daarna toetst één probecontainer of de Engine beide poorten op 127.0.0.1 kan
+# publiceren. Het opruimen verwijdert de reservering (label nl.aimm.verify-1b).
 port=8600
 while :; do
+    db_port=$((port + 10000))
     if reserve=$(docker create --name "aimm-verify-poort-$port" --label "nl.aimm.verify-1b=$project" \
         --entrypoint true "$db_image" 2>&1); then
         claim_volume "aimm-verify-poort-$port"
         if probe=$(docker run --rm --cap-drop ALL -p "127.0.0.1:$port:5432" \
-            --entrypoint true "$db_image" 2>&1); then
+            -p "127.0.0.1:$db_port:5433" --entrypoint true "$db_image" 2>&1); then
             break
         fi
         docker rm -fv "aimm-verify-poort-$port" >/dev/null 2>&1
         case $probe in
-            *"address already in use"* | *"port is already allocated"*) say "Poort $port is bezet" ;;
-            *) printf '%s\n' "$probe" | stamp; fail "poort $port is niet te controleren via Docker" ;;
+            *"address already in use"* | *"port is already allocated"*) say "Poort $port of $db_port is bezet" ;;
+            *) printf '%s\n' "$probe" | stamp; fail "poort $port of $db_port is niet te controleren via Docker" ;;
         esac
     else
         case $reserve in
@@ -300,9 +302,9 @@ while :; do
         esac
     fi
     port=$((port + 1))
-    [ "$port" -le 8699 ] || fail "geen vrije webpoort in 8600-8699"
+    [ "$port" -le 8699 ] || fail "geen vrij poortpaar in 8600-8699 / 18600-18699"
 done
-say "Poort $port gereserveerd (container aimm-verify-poort-$port)"
+say "Poorten $port (web) en $db_port (db) gereserveerd (container aimm-verify-poort-$port)"
 host="$project.localhost"
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 (
@@ -311,6 +313,7 @@ secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
     cat >"$env_file" <<ENV
 COMPOSE_PROJECT_NAME=$project
 AIMM_WEB_PORT=$port
+AIMM_DB_PORT=$db_port
 AIMM_HOSTNAME=$host
 POSTGRES_USER=aimm
 POSTGRES_PASSWORD=$(secret)
@@ -328,7 +331,7 @@ AIMM_COOKIE=
 export AIMM_COOKIE
 origin="http://$host:$port"
 web=http://web:3000
-say "Project $project, poort $port, hostnaam $host, web-origin $origin"
+say "Project $project, webpoort $port, databasepoort $db_port, hostnaam $host, web-origin $origin"
 say "dc = docker compose -p $project --env-file artifacts/.verify-1b-$started.env"
 must dc config --images
 expect "$project-backend"
@@ -417,13 +420,22 @@ wait_healthy web 10
 
 begin "Status, poorten, gebruikers en gebouwde start zonder bronmounts"
 must dc ps
-db_ports=$(port_bindings db)
-api_ports=$(port_bindings api)
-web_ports=$(port_bindings web)
-say "Poortbindingen: db='$db_ports' api='$api_ports' web='$web_ports'"
-[ -z "$db_ports" ] || fail "db heeft een hostpoort: $db_ports"
-[ -z "$api_ports" ] || fail "api heeft een hostpoort: $api_ports"
-[ "$web_ports" = "127.0.0.1:$port->3000/tcp " ] || fail "web is niet alleen aan 127.0.0.1:$port gebonden: $web_ports"
+# Alleen web en db publiceren, elk precies één poort en uitsluitend op 127.0.0.1;
+# elke andere draaiende dienst heeft geen hostpoort.
+services=$(dc ps --services)
+for service in db api web; do
+    printf '%s\n' "$services" | grep -qx "$service" || fail "$service draait niet"
+done
+for service in $services; do
+    bindings=$(port_bindings "$service")
+    say "Poortbinding $service: '$bindings'"
+    case $service in
+        web) expected="127.0.0.1:$port->3000/tcp " ;;
+        db) expected="127.0.0.1:$db_port->5432/tcp " ;;
+        *) expected= ;;
+    esac
+    [ "$bindings" = "$expected" ] || fail "$service: poortbinding '$bindings', verwacht '$expected'"
+done
 for check in api:1000 web:1000 db:999; do
     service=${check%%:*}
     must dc exec -T "$service" id -u

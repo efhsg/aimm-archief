@@ -153,7 +153,7 @@ importuitzonderingen staan in de ontwikkelstandaard, hoofdstukken 1–3.
 |---|---|---|
 | `web` | Next.js in eigen Node-image | `127.0.0.1:<AIMM_WEB_PORT>` uit `.env` (8504 alleen voor main) |
 | `api` | FastAPI in Python-image | Alleen intern; `/health/live` en `/health/ready` |
-| `db` | PostgreSQL 18 | Eigen volume; geen hostpoort |
+| `db` | PostgreSQL 18 | Eigen volume; `127.0.0.1:<AIMM_DB_PORT>` uit `.env` (`AIMM_WEB_PORT` + 10000; 18504 voor main) voor een databaseclient op de host, nooit op een ander adres |
 | `migrate` | Eenmalig commando, zelfde backendimage | Expliciet vóór de API |
 
 Geen vaste `container_name` en geen extern gedeeld netwerk. Applicatieprocessen
@@ -175,7 +175,7 @@ Behoud de dependency-isolatie van pnpm; leg toegestane buildscripts vooraf vast.
 **Configuratie.** Lever `.env.example`, `.gitignore` en `.dockerignore`. Geheimen
 blijven buiten Git, buildcontext, browserbundel en logs. Setup overschrijft een
 bestaande `.env` nooit. `compose.yaml` bevat geen vaste projectnaam of poort.
-Documenteer `COMPOSE_PROJECT_NAME`, webpoort en hostnaam, databaseconfiguratie,
+Documenteer `COMPOSE_PROJECT_NAME`, web- en databasepoort en hostnaam, databaseconfiguratie,
 testdatabase, logniveau, interne API-URL, web-origin en `AIMM_API_KEY`.
 `DATABASE_URL` en de sleutel gaan alleen naar backendprocessen; de frontend krijgt
 geen credentials. Configuratie wordt bij start gevalideerd met een bruikbare fout

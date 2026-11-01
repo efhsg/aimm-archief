@@ -26,7 +26,7 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 |---|---|
 | `web` | `127.0.0.1:<AIMM_WEB_PORT>`; stuurt `/api/v1/*` door naar `api` |
 | `api` | Alleen intern (`api:8000`); ook `/health/live` en `/health/ready` |
-| `db` | Alleen intern; eigen volume `db-data` per Compose-project |
+| `db` | `127.0.0.1:<AIMM_DB_PORT>` voor een databaseclient op de host; eigen volume `db-data` per Compose-project |
 | `migrate`, `test`, `e2e` | Alleen via `docker compose run --rm <dienst>` (profiel `tools`) |
 
 `api`, `migrate`, `test` en `web` draaien als UID/GID 1000, `e2e` als `pwuser` (1001),
@@ -68,17 +68,37 @@ dat script beheert de naamformule. Ook een clone in een map `aimm` krijgt een ei
 naam. `aimm-dev` blijft alleen bestaan via de bestaande `.env` van main; setup
 genereert die naam nooit. De korte padhash beperkt botsingen tussen nieuwe projecten,
 maar sluit ze niet volledig uit.
-De webpoort is de eerste vanaf 8505 die niet in de `.env` van een andere worktree
-staat en die Docker op 127.0.0.1 kan publiceren. Dat toetst een korte probecontainer
-met de `db`-image, zodat het ook in de runner klopt (die ziet de hostpoorten niet).
-Is Docker onbereikbaar, dan stopt het script zonder `.env`. De `.env`
-krijgt rechten 600, een willekeurig databasewachtwoord en drie geheimen van 256 bits:
-`AIMM_API_KEY`, `AIMM_DB_APP_PASSWORD` en `AIMM_DB_TEST_PASSWORD`. Bestaat `.env` al,
-dan voegt het script alleen ontbrekende geheimen toe; elke bestaande waarde blijft.
+Web- en databasepoort vormen een paar: `AIMM_DB_PORT` = `AIMM_WEB_PORT` + 10000. Het
+script kiest het eerste paar vanaf 8505/18505 waarvan geen van beide poorten in de
+`.env` van een andere worktree staat en dat Docker op 127.0.0.1 kan publiceren. Dat
+toetst een korte probecontainer met de `db`-image, zodat het ook in de runner klopt
+(die ziet de hostpoorten niet). Is Docker onbereikbaar, dan stopt het script zonder
+`.env`. De `.env` krijgt rechten 600, een willekeurig databasewachtwoord en drie
+geheimen van 256 bits: `AIMM_API_KEY`, `AIMM_DB_APP_PASSWORD` en
+`AIMM_DB_TEST_PASSWORD`. Bestaat `.env` al, dan voegt het script alleen ontbrekende
+geheimen en een ontbrekende `AIMM_DB_PORT` (webpoort + 10000, alleen als die vrij is)
+toe; elke bestaande waarde blijft. Na het toevoegen van `AIMM_DB_PORT` maak je alleen
+`db` opnieuw aan: `docker compose up -d --no-deps db`; het volume blijft.
 
 **Van stap 1a naar 1b:** de databaserollen ontstaan alleen bij een nieuw volume. Een
 volume uit 1a (alleen fictieve data) vervang je met `docker compose down --volumes`,
 daarna de stappen hierboven.
+
+## Database vanaf de host
+
+`db` publiceert PostgreSQL alleen op `127.0.0.1:<AIMM_DB_PORT>` (main: 18504), zodat
+een client op dezelfde machine, zoals DBeaver, rechtstreeks verbindt:
+
+| Veld | Waarde |
+|---|---|
+| Host | `127.0.0.1` |
+| Poort | `AIMM_DB_PORT` uit `.env` |
+| Database | `aimm` |
+| Gebruiker | `aimm` met wachtwoord `POSTGRES_PASSWORD` (eigenaar, migratierechten), of `aimm_app` met `AIMM_DB_APP_PASSWORD` voor alleen applicatierechten |
+
+De database `aimm_test` (gebruiker `aimm_test`) is van de integratietests; die wissen
+daar hun gegevens. Vanuit de PromptManager-runner is `127.0.0.1` van de host niet
+bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
 
 ## Docker-commando's
 
@@ -114,13 +134,14 @@ Gebruik `--no-cache` alleen als bewijs van een schone installatie: die run verva
 de tooling-images en vult de buildcache opnieuw.
 
 Het script draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met een eigen
-env-bestand (`artifacts/.verify-1b-<UTC>.env`, rechten 600, nieuwe geheimen) en de
-eerste vrije webpoort vanaf 8600, gereserveerd met een containernaam
-(`aimm-verify-poort-<poort>`), zodat gelijktijdige runs niet dezelfde poort kiezen. Elke Compose-aanroep krijgt expliciet `-p` en
+env-bestand (`artifacts/.verify-1b-<UTC>.env`, rechten 600, nieuwe geheimen) en het
+eerste vrije poortpaar vanaf 8600 (web) / 18600 (db), gereserveerd met een containernaam
+(`aimm-verify-poort-<webpoort>`), zodat gelijktijdige runs niet dezelfde poorten kiezen. Elke Compose-aanroep krijgt expliciet `-p` en
 `--env-file`; de `.env`, containers en het volume van je werkinstantie (`aimm-dev` of
 een worktree) leest of raakt het niet, die blijft gewoon draaien. Het doorloopt fase 1a en 1b: tooling- en app-images (bouwen terwijl er geen
 database of API draait), lockfiles, migratie twee keer, databaserollen, de integratietest,
-start zonder bronmounts, toegang (401, cookie-attributen, vreemde origin, mediatype),
+alleen `web` en `db` gepubliceerd en beide uitsluitend op 127.0.0.1, start zonder
+bronmounts, toegang (401, cookie-attributen, vreemde origin, mediatype),
 de lege status in de browser, seed twee keer, het databasecontract van `PATCH`, de
 Playwright-smoketest, de opleverdoorloop (onafhankelijk lezen, opnieuw seeden, containers
 vervangen), sleutelrotatie, een onbereikbare API in de browser, persistentie na
@@ -189,6 +210,7 @@ beschrijft elke variabele.
 |---|---|
 | `COMPOSE_PROJECT_NAME` | Compose-project per worktree; ook de prefix van de images |
 | `AIMM_WEB_PORT`, `AIMM_HOSTNAME` | Hostpoort van `web` (alleen 127.0.0.1) en browserhostnaam; samen ook de web-origin (`AIMM_WEB_ORIGIN` van `api`) |
+| `AIMM_DB_PORT` | Hostpoort van `db` (alleen 127.0.0.1), standaard `AIMM_WEB_PORT` + 10000; zie [Database vanaf de host](#database-vanaf-de-host) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database en migratierol; Compose vormt hieruit `DATABASE_URL` voor `migrate` |
 | `AIMM_DB_APP_PASSWORD` | Rol `aimm_app`; Compose vormt hieruit `DATABASE_URL` voor `api` |
 | `AIMM_DB_TEST_PASSWORD` | Rol `aimm_test` van de testdatabase; alleen voor `test` |
@@ -209,7 +231,7 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 
 | Symptoom | Controle |
 |---|---|
-| `required variable … is missing` | `.env` ontbreekt of mist een geheim: `sh docker/setup-env.sh` |
+| `required variable … is missing` | `.env` ontbreekt of mist een geheim of `AIMM_DB_PORT`: `sh docker/setup-env.sh` |
 | `api` start niet: `Ongeldige configuratie: AIMM_API_KEY …` | Sleutel ontbreekt of is te kort: `sh docker/setup-env.sh` of zelf een langere waarde |
 | `api` of seed: `password authentication failed for user "aimm_app"` | Gebruik de oorspronkelijke `.env` die bij dit volume hoort. Ontbreekt die, kies dan voor een nieuwe instantie een nieuwe `COMPOSE_PROJECT_NAME` en bijpassende `AIMM_HOSTNAME` in `.env`, en voer de installatiestappen uit; het oude volume blijft behouden |
 | Pagina toont het ontgrendelscherm | Sleutel uit `.env` invullen; na rotatie of 30 dagen opnieuw nodig |
@@ -217,7 +239,7 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | Pagina toont "Er zijn nog geen aandelen" | Seed nog niet uitgevoerd |
 | Pagina toont "De API is niet bereikbaar" | `docker compose ps api` en `docker compose logs api`; de rewrite bereikt `api` niet |
 | Pagina of API geeft 503 | Readinesscommando hierboven; `docker compose ps db`; migratie uitgevoerd? |
-| Poort bezet (`setup-env.sh`) | Pas `AIMM_WEB_PORT` in `.env` aan en start `web` opnieuw |
-| `verify-1b.sh`: geen vrije webpoort in 8600-8699 | Na een onderbroken run (bijvoorbeeld uitval van de Engine) kunnen resten blijven: `docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`; verwijder alleen `aimm-verify-*`, containers met `docker rm -fv` (ook hun anonieme volume) |
+| Poort bezet (`setup-env.sh`) | Pas `AIMM_WEB_PORT` of `AIMM_DB_PORT` in `.env` aan en maak `web` of `db` opnieuw aan (`docker compose up -d --no-deps <dienst>`) |
+| `verify-1b.sh`: geen vrij poortpaar in 8600-8699 / 18600-18699 | Na een onderbroken run (bijvoorbeeld uitval van de Engine) kunnen resten blijven: `docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`; verwijder alleen `aimm-verify-*`, containers met `docker rm -fv` (ook hun anonieme volume) |
 | `migrate`: image ontbreekt | Eerst `docker compose build` (bouwt `<project>-backend`) |
 | Driftcontrole faalt | `sh scripts/api-types.sh` en de diff van `frontend/src/generated/` committen |

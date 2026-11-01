@@ -1,5 +1,6 @@
-# Eén Compose-project per worktree. Projectnaam, webpoort en databasegegevens komen
-# uit .env; maak die met `sh docker/setup-env.sh`. Zie README voor de commando's.
+# Eén Compose-project per worktree. Projectnaam, web- en databasepoort en
+# databasegegevens komen uit .env; maak die met `sh docker/setup-env.sh`. Zie README
+# voor de commando's.
 
 x-hardening: &hardening
   cap_drop: [ALL]
@@ -26,6 +27,10 @@ services:
       # Alleen voor docker/db-init.sh bij een nieuw volume: applicatie- en testrol.
       AIMM_DB_APP_PASSWORD: ${AIMM_DB_APP_PASSWORD:?ontbreekt in .env; draai sh docker/setup-env.sh}
       AIMM_DB_TEST_PASSWORD: ${AIMM_DB_TEST_PASSWORD:?ontbreekt in .env; draai sh docker/setup-env.sh}
+    # Alleen op 127.0.0.1, voor een databaseclient op de host (README: Database
+    # vanaf de host); nooit op een ander adres.
+    ports:
+      - "127.0.0.1:${AIMM_DB_PORT:?ontbreekt in .env; draai sh docker/setup-env.sh}:5432"
     volumes:
       - db-data:/var/lib/postgresql
       - ./docker/db-init.sh:/docker-entrypoint-initdb.d/10-aimm-roles.sh:ro
