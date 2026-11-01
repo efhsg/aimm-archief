@@ -241,8 +241,9 @@ Bronbestanden, documenten en CLI-sessies vallen erbuiten.
 - Na elke back-up (dagelijks, handmatig of vóór herstel) blijven maximaal 30 eigen
   back-upbestanden over; de oudste gaan eerst. Andere bestanden in de map blijven staan.
 - Herstellen via het beheermenu, achter de bestaande single-user toegang: kies een
-  back-up en bevestig. Eerst ontstaat een back-up van de huidige stand; mislukt het
-  herstel, dan blijft de database ongewijzigd.
+  back-up en bevestig. Een back-up met een andere schemaversie (Alembic) dan de
+  database wordt geweigerd, met een melding in het menu. Anders ontstaat eerst een
+  back-up van de huidige stand; mislukt het herstel, dan blijft de database ongewijzigd.
 - Bestemming van main (`aimm-dev`): het hostpad `/srv/aimm-backups` (`AIMM_BACKUP_DIR`,
   alleen in de `.env` van main), alleen in de back-updienst gemount; de enige
   bind-mount van AIMM. Worktrees en de verify-projecten gebruiken een eigen lokaal

@@ -161,7 +161,9 @@ importuitzonderingen staan in de ontwikkelstandaard, hoofdstukken 1–3.
 Geen vaste `container_name` en geen extern gedeeld netwerk. Applicatieprocessen
 draaien zonder root. `db` gebruikt de officiële PostgreSQL-image met alleen
 `docker/db-init.sh` erin en draait direct als `postgres` (`user: postgres`,
-`cap_drop: [ALL]`), zonder root-entrypoint. Mount geen
+`cap_drop: [ALL]`), zonder root-entrypoint. Uitzondering: de back-updienst draait als
+containerroot zonder capabilities, zodat hij op de rootless agent-Engine als
+`pma-docker` in de hostmap van main schrijft (README: Back-up en herstel). Mount geen
 Docker-socket, SSH-map of PromptManager-credentials.
 
 **Dependencies.** Elke Dockerfile heeft een kleine `tooling`-stage met de gepinde

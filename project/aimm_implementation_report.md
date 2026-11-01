@@ -48,17 +48,38 @@ PromptManager-runner (`docker exec -u appuser promptmanager-pma_queue-1`).
 | Lockfiles via `lockcheck` (`Resolved 43 packages`, pnpm `Done`); `db` alleen `volume:…_db-data:/var/lib/postgresql`; rollen uit de image; `api`/`web` 0 mounts | `sh scripts/verify-1b.sh` | 0 | `artifacts/verify-1b-20261101T171015Z.log` |
 | `lockcheck` faalt bij een manifest dat niet bij de lock past (kopie met extra dependency) | `docker build --target lockcheck` per Dockerfile | 1 en 1 | terminal |
 
+### Review: containerroot en schemaversie bij herstel (Claude, 1 november)
+
+Naar aanleiding van Erwins review. `backup` draait als containerroot met `cap_drop: ALL`:
+op de rootless agent-Engine is dat `pma-docker`, de eigenaar van `/srv/aimm-backups`
+(UID 999 was daar een sub-UID). De image maakt `/backups` als root met modus 700. Een
+volume van een andere eigenaar weigert de dienst met een melding (schrijfproef bij de
+start). Herstel van een back-up met een andere Alembic-versie dan de database weigert
+`docker/backup.sh` vóór enige wijziging, en het menu toont de melding. Een bestand zonder
+leesbare versie wordt ook geweigerd. Een mislukt herstel test verify-backup nu met een
+geldige back-up die een afhankelijke view laat falen. Een leeg bestand kan die test niet
+meer dienen, want dat wordt al vooraf geweigerd.
+
+| Punt | Commando | Exit | Log |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` (runner) | 0 | `artifacts/check-root-version.log` |
+| `backup`: UID 0, `CapEff` 0, `/backups` `0 700`, dump `0 644` (stap 6); andere schemaversie (back-up 0002, database 0003) geweigerd in het menu, data, versie en back-ups ongewijzigd (stap 11, `…-weigering.png`); onleesbaar bestand geweigerd (stap 12); mislukt herstel teruggedraaid, view nog aanwezig (stap 13) | `sh scripts/verify-backup.sh` | 0 | `artifacts/verify-backup-20261101T173515Z.log` |
+
+`verify-1b.sh` is na deze review niet opnieuw gedraaid: het start `backup` niet, en de
+rest van compose en de images is ongewijzigd sinds de run van 17:10.
+
 Open punten:
 
 - `/srv/aimm-backups` bestaat nog niet, op de host noch in de agent-Engine (`bind
-  source path does not exist`). De map moet schrijfbaar zijn voor UID 999 in de
-  container (op de agent-Engine een subuid van `pma-docker`); schrijven door main is
-  daarom niet getoetst.
+  source path does not exist`). De map moet van `pma-docker` zijn; schrijven door main
+  is daarom niet getoetst.
 - Na de merge: `AIMM_BACKUP_DIR=/srv/aimm-backups` in de `.env` van main zetten en
   aimm-dev bijwerken, ook `db` naar de image `aimm-dev-db` (README:
   [Back-up en herstel](../README.md#back-up-en-herstel)).
-- Herstel gaat uit van hetzelfde schema als de back-up. Na een latere migratie kan herstel
-  van een oudere back-up mislukken (database ongewijzigd) of een migratie vragen.
+- Een `backups`-volume van een bestaande worktree-instantie (eigenaar 999) is niet meer
+  schrijfbaar; de dienst weigert dan met een melding (README: Probleemdiagnose). Dat
+  geldt ook voor de eigen instantie van deze worktree (`aimm-aimm-db-backup-e98d`).
+  Main heeft nog geen `backups`-volume.
 - Niet aangepast, voor Erwin: MVP-criterium 12 (bronbestanden in de back-up) en F5.5/F6.5
   in het plan van aanpak (sessieopslag en volledige instantie herstellen) wijken af van
   het nieuwe beleid.
