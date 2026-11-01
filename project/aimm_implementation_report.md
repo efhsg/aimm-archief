@@ -43,13 +43,19 @@ Vóór was de verify-run alleen goedkoop doordat de worktree zijn e2e-image van 
 liet staan. Worktree A speelt aimm-dev na de merge: pas als aimm-dev opnieuw gebouwd
 is, deelt het de nieuwe dependencylagen.
 
-| Controle | Commando | Exit | Log (in `artifacts/` van de worktree) |
+| Controle | Commando | Exit | Log (in `artifacts/` van main) |
 |---|---|---|---|
-| Meting vóór / na | zie hierboven | 0 | `images-meting-voor.log`, `images-meting-na.log` |
-| Laag 1 op `13523cc` | `sh scripts/check.sh` | 0 | `check-images.log` |
-| README-doorloop A en B, `run --rm test`, `sh scripts/e2e.sh` | README | 0 | `images-worktree-a-na.log`, `images-worktree-b-na.log` |
+| Meting vóór / na | zie hierboven | 0 | alleen de steekproef tijdens verify-1b: `images-verify-steekproef.log` |
+| Laag 1 op `13523cc` | `sh scripts/check.sh` | 0 | niet bewaard (`LAAG 1 GESLAAGD`) |
+| README-doorloop A en B, `run --rm test`, `sh scripts/e2e.sh` | README | 0 | niet bewaard (`1 passed` voor beide) |
 | Fase 1 vanuit B | `sh scripts/verify-1b.sh` | 0 | `verify-1b-20261101T213955Z.log` |
 | Back-up vanuit B; `backup` heeft alleen zijn volume | `sh scripts/verify-backup.sh` | 0 | `verify-backup-20261101T214429Z.log` |
+
+De logs stonden in `artifacts/` van de worktree en verdwenen met `git worktree remove`.
+Teruggezet uit de consoleuitvoer van de runs: beide verify-logs, de vóór-run
+`verify-1b-20261101T212654Z.log` en de steekproef; zonder screenshots. De meetlogs met
+`docker system df -v` per stap zijn verloren; de cijfers hierboven komen daaruit.
+`images.diff` is opnieuw gemaakt (`git diff 8c2b00e...959ca1d^2`).
 
 Open: review; daarna aimm-dev opnieuw bouwen. De Playwright-basis blijft één keer in
 de buildcache (±3,6 GB). Bestaande anonieme volumes van aimm-dev (drie losse van 0 B,
