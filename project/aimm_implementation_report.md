@@ -64,6 +64,21 @@ PASS (t/m `d3f92dd`). Bevinding, als todo-punt: `setup-env.sh` was na de merge v
 `feature/db-backup` kapot voor elke nieuwe worktree zonder dat een controle het ving,
 omdat verify een eigen env-bestand maakt.
 
+### Merge, aimm-dev en opruimen (Claude, 1 november)
+
+Merge `959ca1d` (`--no-ff`): `check.sh` op main exit 0 (`check-main-images.log`), CI van
+main success (run 41355037409). aimm-dev bijgewerkt met `docker compose build`,
+`run --rm migrate` (geen upgrade) en `up -d --wait`: readiness `200 {"status":"ready"}`.
+`backup` hield daarbij zijn oude anonieme volume (Compose neemt het over bij opnieuw
+aanmaken); na `up -d --wait --force-recreate --renew-anon-volumes backup` precies één
+mount, `bind:/srv/aimm-backups:/backups` (`aimm-dev-update-images.log`; README).
+
+Opruimen met `docker builder prune -f` (8,0 GB) en `docker volume prune -f` (vier
+anonieme volumes van 0 B): `/var/lib/pma-docker` van 13G naar 5,7G gebruikt; alleen
+`aimm-dev_db-data` bleef, aimm-dev daarna healthy (`engine-prune-images.log`, logs in
+`artifacts/` van main). De Playwright-basis zat in die buildcache; de volgende e2e-run
+downloadt hem opnieuw.
+
 ## Databaseback-up (Claude, 1 november)
 
 Branch `feature/db-backup`: `2cb73b8` deelt de wegwerpprojectlogica van `verify-1b.sh`

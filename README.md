@@ -202,6 +202,10 @@ mislukt het, dan blijft de database ongewijzigd.
 Een bestaande instantie krijgt de dienst met `docker compose build`,
 `docker compose run --rm migrate` en `docker compose up -d db api web backup`. `db`
 draait dan op de image `<project>-db`; het volume en de rollen blijven.
+Draaide `backup` al vóór de tmpfs op `/var/lib/postgresql`, dan neemt een nieuwe
+container het anonieme volume van de vorige over. Eenmalig:
+`docker compose up -d --wait --force-recreate --renew-anon-volumes backup`; het oude
+volume is daarna los en verdwijnt met `docker volume prune -f`.
 
 | Handeling | Commando |
 |---|---|
