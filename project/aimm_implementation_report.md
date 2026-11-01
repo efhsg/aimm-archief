@@ -1279,3 +1279,58 @@ De todo is na de aantoonbaar geslaagde merge bijgewerkt. Lokale Markdown-links e
 ankers gecontroleerd met `python3 artifacts/codex-r1-links.py`: exit 0; log
 `artifacts/codex-r1-links-final.log`. Voor deze documentatiewijziging geen testruns.
 De ongetrackte map `.claude/` blijft buiten de commits.
+
+## Verify met buildcache (Claude, 1 november)
+
+Branch `fix/verify-buildcache`, 1 november, 02:20–02:35 UTC, in de PromptManager-runner
+(`pma_queue` als `appuser`) via de agent-Engine. De runs draaiden op `9ba4a61` plus de
+werkboomwijziging die daarna ongewijzigd is gecommit. SHA-256 van het getoetste
+`scripts/verify-1b.sh`: `18fa6afff95f18f8887a1d5199732377a79c0125453524f44e50905efd239aa3`.
+
+Aanleiding: elke run zonder buildcache vulde de buildcache opnieuw en verving de
+tooling-images. Vóór deze wijziging stond op de agent-Engine 9,825 GB buildcache.
+
+- `verify-1b.sh` bouwt standaard mét buildcache; `--no-cache` is de expliciete optie
+  voor de schone proef. `--cached` bestaat niet meer en geeft, net als elke andere
+  onbekende optie, de gebruiksregel en exit 2. README en [AGENTS.md](../AGENTS.md)
+  aangepast.
+- Het opruimen van het wegwerpproject is ongewijzigd: containers, claims, netwerk,
+  volumes en de vier `<project>-*`-images verdwijnen.
+- Eenmalig opgeruimd op de agent-Engine: images zonder container, behalve die van
+  `aimm-dev` (`aimm-backend-tooling`, `aimm-frontend-tooling`,
+  `python:3.15.2-slim-trixie`, `mcr.microsoft.com/playwright:v1.64.1-noble`,
+  `koalaman/shellcheck:stable`), daarna `docker builder prune -a -f`. Ook de ongebruikte
+  images `aimm-dev-e2e` en `aimm-dev-backend-test` zijn als onderdeel van `aimm-dev`
+  blijven staan. De host-Engine van PromptManager is niet aangeraakt.
+
+| Moment | Images | Buildcache | Volumes | Log onder `artifacts/` |
+|---|---|---|---|---|
+| Vóór opruimen | 10, 7,142 GB | 107 records, 9,825 GB | 17 | `schijf-buildcache-20261101T022322Z.log` |
+| Na opruimen | 5, 6,963 GB | 0, 0 B | 17 | idem |
+| Na verify-run 1 (exit 0, 7:01 min) | 7, 7,119 GB | 55 records, 6,536 GB | 17 | `schijf-buildcache-runs-20261101T022348Z.log`, run `verify-1b-20261101T022348Z.log` |
+| Na verify-run 2 (exit 0, 3:48 min) | 7, 7,119 GB | 55 records, 6,536 GB | 17 | idem, run `verify-1b-20261101T023055Z.log` |
+
+Run 1 vulde de lege buildcache; run 2 veranderde geen enkel getal van
+`docker system df`. Beide runs: `bouwmodus cached`, `ALLE CONTROLES GESLAAGD`,
+integratietest en Playwright elk `1 passed`, en `Geen containers, volumes, netwerken
+of images van <project> meer`. `aimm-dev` bleef ongewijzigd: dezelfde container-ID's,
+`Up 3 hours (healthy)`, volume `aimm-dev_db-data` met dezelfde aanmaaktijd.
+
+| Proef | Exit | Waarneming |
+|---|---|---|
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`; log `laag1-buildcache-20261101T022243Z.log` |
+| `sh scripts/verify-1b.sh --cached` | 2 | `Gebruik: sh scripts/verify-1b.sh [--no-cache]`; er ontstaat geen log of project |
+| `docker images -a -f dangling=true` na run 2 | 0 | leeg |
+
+Grenzen:
+
+- De tooling-images krijgen per run een andere image-ID (de indexdigest), met dezelfde
+  `Created`-tijd van run 1. De vorige index blijft niet achter: geen dangling images
+  en een gelijk aantal images.
+- `--no-cache` is niet opnieuw uitgevoerd. Dat pad is het ongewijzigde codepad van de
+  vorige standaardrun.
+- De 16 lege anonieme volumes (0 B, aangemaakt op 31 oktober en 1 november vóór
+  `5d069af`) vielen buiten deze opdracht en staan er nog. Ze groeiden niet tijdens
+  de twee runs.
+- Shellcheck niet gedraaid: de image is opgeruimd en een nieuwe pull zou de meting
+  verstoren. `sh -n scripts/verify-1b.sh`: exit 0.

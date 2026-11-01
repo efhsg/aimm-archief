@@ -78,6 +78,14 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] R1 uit de Codex-review hersteld (`5d069af`): claimcontainers gaan met hun anonieme volumes weg, ook na een afgewezen poortprobe; de eindcontrole toetst de vastgelegde volume-ID's. Schone `sh scripts/verify-1b.sh` exit 0 met 8600 bezet: alle drie claimvolumes daarna weg, `aimm-dev` ongewijzigd (`diff` exit 0); `sh scripts/check.sh` exit 0 (Claude, 1 nov; logs `artifacts/verify-1b-20261101T013530Z.log`, `artifacts/r1-claude-20261101T013520Z-*`; [verslag](aimm_implementation_report.md#herstel-r1-claude)). Review van de naamfix (`cb95465`, `9457adf`) door Claude: PASS ([verslag](aimm_implementation_report.md#review-naamfix-claude)).
 - [x] CI op branch-head `efa32f1` geslaagd ([run](https://github.com/efhsg/aimm/actions/runs/41263298673)); review door Codex met PASS op het R1-herstel ([verslag](aimm_implementation_report.md#review-herstel-r1-codex)). Daarna `fix/audit-1` met `--no-ff` gemerged als `421f51d`; `sh scripts/check.sh` op main exit 0 en main gepusht (Codex, 1 nov; [afronding](aimm_implementation_report.md#afronding-auditherstel-en-documentatie-codex)).
 
+### Verify met buildcache (branch `fix/verify-buildcache`)
+
+- [x] `verify-1b.sh` bouwt standaard met buildcache; `--no-cache` voor de schone proef. Het wegwerpproject ruimt zijn eigen images op zoals voorheen (Claude, 1 nov; [verslag](aimm_implementation_report.md#verify-met-buildcache-claude-1-november)).
+- [x] Eenmalig ongebruikte images en buildcache op de agent-Engine opgeruimd; `aimm-dev` en zijn volume ongemoeid. Buildcache 9,825 GB → 0 B (Claude, 1 nov; log `artifacts/schijf-buildcache-20261101T022322Z.log`; [verslag](aimm_implementation_report.md#verify-met-buildcache-claude-1-november)).
+- [x] Geen groei aangetoond: na twee opeenvolgende verify-runs (beide exit 0) is `docker system df` gelijk: 7 images, 7,119 GB; buildcache 55 records, 6,536 GB; 17 volumes. `sh scripts/check.sh` exit 0 (Claude, 1 nov; logs `artifacts/schijf-buildcache-runs-20261101T022348Z.log`, `artifacts/verify-1b-20261101T02{2348,3055}Z.log`, `artifacts/laag1-buildcache-20261101T022243Z.log`; [verslag](aimm_implementation_report.md#verify-met-buildcache-claude-1-november)).
+- [ ] CI groen op de branch.
+- [ ] Review door Codex met PASS; daarna mergen.
+
 **Acceptatie fase 1:** de fictieve aandelenpagina werkt via de beveiligde API en
 database; de agents controleren hun eigen code; installatie en gegevensbehoud
 zijn aangetoond. Back-up, HTTPS-ingang, worker, financiële analyse en
