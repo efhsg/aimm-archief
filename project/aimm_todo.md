@@ -28,7 +28,7 @@ AIMM blijft zelfstandig zonder PromptManager draaien.
 - [x] Reviewherstel auditherstel uitgevoerd; zie [herstelverslag](aimm_implementation_report_phase1.md#herstel-review-auditherstel-1-november).
 - [x] Pytest-tracebacks van de testdienst afgeschermd; zie [korte tracebacks](aimm_implementation_report_phase1.md#korte-tracebacks-in-de-testdienst-claude-1-november).
 
-- [ ] Herbeoordeling auditherstel: FAIL; zie [bevinding R1](aimm_implementation_report_phase1.md#r1--verwijder-de-overbodige-tracebacklagen).
+- [x] Herbeoordeling auditherstel na R1-herstel: PASS; zie [review en bewijs](aimm_implementation_report_phase1.md#r1--verwijder-de-overbodige-tracebacklagen).
 
 ## Fase 2 — Aandelendossier en eerste data-import
 

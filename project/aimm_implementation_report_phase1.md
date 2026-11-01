@@ -1792,40 +1792,37 @@ verwijderd.
 
 ## Herbeoordeling auditherstel (Codex)
 
-**Oordeel: FAIL.** Op 1 november 2026 beoordeeld: `main..fix/fase1-auditherstel`,
-`63323d5..997e4d4`, in het bijzonder tracebackherstel `1d1d739` van Claude.
-Het wachtwoordlek in de voorgeschreven Compose-aanroep is hersteld. Eén bevinding
-blokkeert acceptatie op de expliciet gevraagde DRY-, YAGNI- en KISS-toets.
+**Oordeel: PASS na R1-herstel.** Op 1 november 2026 herbeoordeeld:
+`main..fix/fase1-auditherstel`, vanaf `63323d5`, inclusief `997e4d4` en het
+hieronder beschreven R1-herstel. De eerste beoordeling in `d3250bf` was FAIL.
+Erwin heeft daarna het criterium verduidelijkt: beoordeel ook het nut buiten de
+testdienst. Mijn eis om `Field(repr=False)` te verwijderen was daardoor onjuist.
 
 ### R1 — Verwijder de overbodige tracebacklagen
 
-`compose.yaml:97` stelt `PYTEST_ADDOPTS: --tb=short` in. Deze laag is nodig:
-een verbindingsfout in de integratiefixture geeft daarmee nul geheimtreffers;
-met alleen die optie uitgeschakeld verschijnt het testwachtwoord vier keer in
-libraryframes (`conninfo` en `kwargs`). De overige lagen voorkomen dat lek niet.
+R1 is opgelost door alleen de testfixture te vereenvoudigen:
+`backend/tests/test_seed_integration.py` gebruikt weer gewone strings in de
+fixture, `_counts` en de test, zonder SecretStr-import of -conversies.
+`compose.yaml` behoudt `PYTEST_ADDOPTS: --tb=short`. Deze laag voorkomt dat
+pytest wachtwoordargumenten in psycopg-frames toont, ook bij verbindingsfouten.
 
-Met de korte tracebackstijl leveren `SecretStr` in de integratiefixture en
-`_counts` (`backend/tests/test_seed_integration.py:14–69`) en
-`Field(repr=False)` op `Settings.database_url`
-(`backend/src/aimm/application/config.py:27`) binnen deze testdienst geen extra
-afscherming. Eigen foutinjecties in `_counts` en `Runtime.__init__` geven zowel
-met als zonder deze lagen nul geheimtreffers. Pytest toont de frameargumenten
-immers al niet. Het uitpakken en doorgeven van `SecretStr` voegt hier dus alleen
-code toe; de productieaanpassing van de Settings-repr is voor dit testlek evenmin
-nodig. Losse `repr(Settings)` wordt er wel door afgeschermd, maar een afzonderlijk
-actueel gebruik of contract daarvoor is in deze wijziging niet aangetoond.
+`Settings.database_url` behoudt `Field(repr=False)`: deze laag heeft buiten de
+testdienst een eigen bijdrage. De database-URL ontbreekt in de representatie
+van productie-instellingen en daarmee in logs of foutmeldingen die die
+representatie gebruiken. Een eigen proef controleert `repr(settings)`,
+`str(settings)` en `str(RuntimeError(settings))`; de URL-waarde zelf blijft
+beschikbaar voor databasegebruik. Dit is geen afscherming van expliciete
+veldtoegang of serialisatie. `AuthSettings.api_key: SecretStr` blijft eveneens
+ongewijzigd.
 
-Gevraagd herstel: behoud `--tb=short`, herstel de gewone stringfixture en
-stringparameter van `_counts`, verwijder de bijbehorende SecretStr-conversies en
-herstel `Settings.database_url: str`. Dit betreft uitsluitend de in deze branch
-geïntroduceerde afscherming; `AuthSettings.api_key: SecretStr` heeft een eigen
-functie en valt hierbuiten. Herschrijf het herstelverslag naar de uiteindelijke
-oplossing en herhaal foutproef, tegenproef en de voorgeschreven controles.
-Geen code aangepast binnen deze herbeoordeling: bij FAIL vraagt de opdracht alleen
-om bevindingen.
+De uiteindelijke oplossing heeft dus twee verschillende verantwoordelijkheden:
+geen frameargumenten in pytest en geen database-URL in de Settings-representatie.
+De extra SecretStr-laag binnen de integratietest vervalt. Geen overige
+bevindingen op correctheid, consistentie, volledigheid, DRY, YAGNI of KISS.
 
-### Eigen uitvoeringsbewijs
+### Eigen uitvoeringsbewijs vóór R1-herstel
 
+Historisch bewijs op `997e4d4`, vóór de hierboven beschreven correctie.
 Commando: `python3 artifacts/codex-auditherstel-probes.py`, exit 0.
 Het script voert `docker compose run --rm --no-deps -T test` uit; `--no-deps`
 voorkomt wijzigingen aan de bestaande databasecontainer. Voor de verbindingsfout
@@ -1880,12 +1877,41 @@ Overige controles:
   [branch-CI](https://github.com/efhsg/aimm/actions/runs/41312687659),
   `artifacts/codex-auditherstel-ci.json`.
 
-Geen nieuwe volledige `verify-1b.sh`-run: deze review eindigt op FAIL en de
-mergevoorwaarde is niet vervuld. De eerdere verify wordt hierboven historisch
-beschreven en niet als eigen uitvoering geclaimd. Geen merge, push of
-branchverwijdering uitgevoerd. De review wordt als afzonderlijke DOC-commit op
-de reviewbranch vastgelegd; `main` blijft ongewijzigd en de map blijft op
-`fix/fase1-auditherstel` voor herstel.
+### Uitvoering R1-herstel
+
+- `docker compose build test`: exit 0; `artifacts/auditherstel-r1-build.log`.
+- `sh scripts/check.sh`: exit 0, `LAAG 1 GESLAAGD`;
+  `artifacts/auditherstel-r1-check.log`.
+- Lokale Markdown-linkcontrole: exit 0, 230 links en ankers, 0 fouten;
+  `artifacts/auditherstel-r1-links.log`. `git diff --check`: exit 0.
+- `python3 artifacts/auditherstel-r1-probes.py`: exit 0. Het script gebruikt
+  `docker compose run --rm --no-deps -T test`, met uitsluitend voor de lekproef
+  een tijdelijke Compose-override naar gesloten db-poort 5433. Ruwe uitvoer wordt
+  uitsluitend in geheugen op de vier actuele geheimen gescand. Bewijs:
+  `artifacts/auditherstel-r1-probes.json`.
+
+| Herhaalde proef | Exit | Uitkomst |
+|---|---|---|
+| Falende integratiefixture met `--tb=short` | 1 | 0 treffers op alle vier geheimen |
+| Dezelfde fout zonder `--tb=short` | 1 | 4 treffers op het testwachtwoord; 0 op overige geheimen |
+| Productie-Settings: repr, str en exceptionrepresentatie | 0 | Geen database-URL in representaties; veldwaarde ongewijzigd; 0 geheimtreffers |
+| Ongewijzigde integratietest | 0 | `1 passed`; 0 geheimtreffers |
+
+Geen geheimen getoond of opgeslagen; alleen tellingen en foutmarkers bewaard.
+Tijdelijke override verwijderd. De bestaande db-, api- en webcontainers van
+`aimm-dev` zijn vóór/na gelijk op ID, image, starttijd, mounts en poortbindings;
+alle drie healthy. `.env` bytegelijk op SHA-256. Alleen de aparte testdatabase
+is door de bestaande integratiefixture opnieuw ingericht.
+
+Er is geen nieuwe test toegevoegd: de bestaande integratietest en gerichte
+lekproef dekken deze vereenvoudiging. Geen nieuwe volledige verify-run; deze
+opdracht vraagt laag 1, integratietest en lekproef en verbiedt de merge.
+Fase 2 blijft ongewijzigd en niet gestart. De review is bijgewerkt in dezelfde
+FIX-commit als het herstel. De branch wordt gepusht; geen merge of
+branchverwijdering. Het opleverantwoord vermeldt de gecontroleerde pushstatus.
+De gevraagde vergelijking met `997e4d4` staat in
+`artifacts/auditherstel-r1.diff`, gegenereerd met
+`git diff 997e4d4..HEAD -- backend compose.yaml` na de herstelcommit.
 
 ## Bijlage — Historische fase-1-takenlijst
 

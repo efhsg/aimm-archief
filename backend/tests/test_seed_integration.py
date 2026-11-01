@@ -11,7 +11,6 @@ from dataclasses import replace
 import pytest
 from alembic import command
 from alembic.config import Config
-from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
@@ -25,7 +24,7 @@ _TEST_IDENTITY = ("aimm_test", "aimm_test")  # (database, gebruiker)
 
 
 @pytest.fixture
-def test_database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[SecretStr]:
+def test_database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     url = os.environ.get("TEST_DATABASE_URL")
     if not url:
         pytest.fail("TEST_DATABASE_URL ontbreekt; een overgeslagen integratietest bewijst niets")
@@ -43,8 +42,7 @@ def test_database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[SecretStr]:
         engine.dispose()
     monkeypatch.setenv("DATABASE_URL", url)  # migrations/env.py leest DATABASE_URL
     command.upgrade(Config("alembic.ini"), "head")
-    # Pytest toont fixtureargumenten bij fouten; de URL bevat een wachtwoord.
-    yield SecretStr(url)
+    yield url
 
 
 _COUNTS = text(
@@ -54,9 +52,9 @@ _COUNTS = text(
 )
 
 
-def _counts(url: SecretStr) -> tuple[int, int, int]:
+def _counts(url: str) -> tuple[int, int, int]:
     """(ondernemingen, effecten, noteringen)."""
-    engine = create_engine(url.get_secret_value(), hide_parameters=True)
+    engine = create_engine(url, hide_parameters=True)
     try:
         with engine.connect() as connection:
             companies, securities, listings = connection.execute(_COUNTS).one()
@@ -65,8 +63,8 @@ def _counts(url: SecretStr) -> tuple[int, int, int]:
     return companies, securities, listings
 
 
-def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: SecretStr) -> None:
-    runtime = Runtime(Settings(database_url=test_database_url.get_secret_value()))
+def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: str) -> None:
+    runtime = Runtime(Settings(database_url=test_database_url))
     # Een ander fictief effect bezet beurs en symbool van de demo. De demoseed voegt
     # onderneming en effect toe en faalt pas op de unieke sleutel van de notering.
     occupant = replace(
