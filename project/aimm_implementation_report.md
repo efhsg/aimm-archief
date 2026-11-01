@@ -1471,3 +1471,53 @@ na een afzonderlijke opdracht; deze afsluiting start die fase niet.
 Documentcontrole: `python3 artifacts/codex-r1-links.py` exit 0, 214 lokale links
 en ankers gecontroleerd, `PASS`; `git diff --check` exit 0. Alleen todo, verslag
 en changelog gewijzigd; de bestaande ongetrackte `.claude/` blijft ongemoeid.
+
+## Database vanaf de host (Claude, 1 november)
+
+Branch `feat/db-hostpoort`, commit `15cbf56` op `f85adaa`, 1 november 12:11–12:16 UTC,
+in de PromptManager-runner via de agent-Engine. Doel: in dev altijd vanaf de host
+(DBeaver) bij de database kunnen. De runs draaiden op de werkboom die daarna
+ongewijzigd is gecommit; SHA-256 van de getoetste bestanden:
+`scripts/verify-1b.sh` `0bbe8d59…44aa`, `compose.yaml` `7c810032…c6c9`,
+`docker/setup-env.sh` `20f5eb9b…c915`, gelijk aan `15cbf56`.
+
+- `compose.yaml`: `db` publiceert `127.0.0.1:${AIMM_DB_PORT}:5432`; zonder variabele
+  weigert Compose te starten met een verwijzing naar `setup-env.sh`.
+- `docker/setup-env.sh`: `AIMM_DB_PORT` = `AIMM_WEB_PORT` + 10000. Een nieuwe `.env`
+  krijgt het eerste paar vanaf 8505/18505 waarvan geen van beide poorten in de `.env`
+  van een andere worktree staat (zonder `AIMM_DB_PORT` geldt daar webpoort + 10000)
+  en dat één probecontainer op 127.0.0.1 kan publiceren. In een bestaande `.env`
+  komt alleen een ontbrekende `AIMM_DB_PORT` erbij, en alleen als die poort vrij is;
+  anders exit 1 en blijft `.env` bytegelijk. Ontbrekende geheimen aanvullen werkt
+  zoals voorheen, ook zonder Docker.
+- `scripts/verify-1b.sh`: de reservering `aimm-verify-poort-<webpoort>` geldt voor het
+  paar 8600–8699 / 18600–18699; de probe toetst beide poorten. Stap 15 eist voor elke
+  draaiende dienst: `web` precies `127.0.0.1:<webpoort>`, `db` precies
+  `127.0.0.1:<databasepoort>`, alle andere geen hostpoort.
+- README: sectie [Database vanaf de host](../README.md#database-vanaf-de-host) met de
+  DBeaver-gegevens; `.env.example` en implementatieplan hoofdstuk 5 bijgewerkt.
+
+| Proef | Exit | Waarneming en log onder `artifacts/` |
+|---|---|---|
+| `setup-env.sh` in een wegwerprepository, tien gevallen | 0 | Nieuw: 8505/18505, rechten 600. 18505 of 8505 bezet: 8506/18506. Andere worktrees met `AIMM_WEB_PORT=8505` en `AIMM_DB_PORT=18506`: 8507/18507. Bestaande `.env` zonder regeleinde: alleen `AIMM_DB_PORT=18504` toegevoegd (`diff`), tweede run bytegelijk. 18504 bezet of Docker onbereikbaar: exit 1, `.env` bytegelijk. Alleen een ontbrekend geheim: zonder Docker aangevuld. Geen geldige webpoort: exit 1. `setup-env-dbpoort-20261101T121116Z.log` |
+| ShellCheck `-S warning` op `setup-env.sh` en `verify-1b.sh` | 0 | geen meldingen |
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`; `laag1-dbpoort-20261101T121127Z.log` |
+| `sh scripts/verify-1b.sh` (buildcache) | 0 | Poorten 8600/18600; `api ''`, `db '127.0.0.1:18600->5432/tcp '`, `web '127.0.0.1:8600->3000/tcp '`; `ALLE CONTROLES GESLAAGD`; niets van het project over. `verify-1b-20261101T121139Z.log` |
+| Tegenproef: `db` tijdelijk op `127.0.0.2` | 1 | `AFWIJKING in stap 15: db: poortbinding '127.0.0.2:18600->5432/tcp ', verwacht '127.0.0.1:18600->5432/tcp '`; opruimen volledig; `compose.yaml` daarna bytegelijk hersteld. `verify-1b-20261101T121439Z.log` |
+| `aimm-dev` omzetten | 0 | `setup-env.sh` op de `.env` van main: alleen `AIMM_DB_PORT=18504` toegevoegd, rechten 600. `docker compose up -d --no-deps --wait db`: alleen `db` opnieuw (nieuw ID, `127.0.0.1:18504->5432/tcp`); `api` en `web` dezelfde ID's, volume `aimm-dev_db-data` dezelfde aanmaaktijd. `aimm-dev-dbpoort-20261101T121557Z.log` |
+| `psql -h 127.0.0.1 -p 18504` | 0 | Als `aimm`: PostgreSQL 18.6 en het seedrecord `9e9d9cdb-…`, `AIMM-DEMO`/`DEMO`, fictief, met de naam uit de eerdere overlevingsproef, gelijk aan vóór de wissel. Als `aimm_app`: 1 aandeel; `CREATE TABLE` geweigerd (`permission denied for schema securities`). Readiness daarna `200`. Zelfde log |
+| Branch-CI | — | "Controle" op `15cbf56`: `completed/success`, job `Laag 1` ([run 41305686149](https://github.com/efhsg/aimm/actions/runs/41305686149)) |
+
+Tijdens de verify-runs bleef `aimm-dev` draaien met dezelfde container-ID's. Geen
+geheime waarde staat in de logs (gecontroleerd met `grep -F` op de vier waarden).
+
+Grenzen:
+
+- `psql` draaide in een container met `--network host` op de agent-Engine. Dat bewijst
+  de binding op 127.0.0.1 van de Engine; DBeaver op de host is niet door mij getoetst,
+  de runner bereikt `127.0.0.1` van de host niet. De webpoort gebruikt hetzelfde
+  publicatiemechanisme; de controle met DBeaver staat open voor Erwin.
+- Tot de merge mist `compose.yaml` op `main` de poort: een `docker compose up -d` vanaf
+  `main` maakt `db` dan zonder hostpoort opnieuw aan (volume blijft).
+- `--no-cache` is niet opnieuw gedraaid; de builds zijn niet gewijzigd.
+- Niet gemerged; review door Codex staat open.

@@ -93,6 +93,15 @@ database; de agents controleren hun eigen code; installatie en gegevensbehoud
 zijn aangetoond. Back-up, HTTPS-ingang, worker, financiële analyse en
 CLI-integraties horen niet bij fase 1.
 
+### Database vanaf de host (branch `feat/db-hostpoort`)
+
+- [x] `db` publiceert alleen op `127.0.0.1:${AIMM_DB_PORT}`; `setup-env.sh` kiest een vrij poortpaar (db = web + 10000) en vult in een bestaande `.env` alleen een ontbrekende `AIMM_DB_PORT` aan; `.env.example`, README ("Database vanaf de host") en implementatieplan hoofdstuk 5 bijgewerkt. Tien setupgevallen in een wegwerprepository zoals verwacht (Claude, 1 nov; log `artifacts/setup-env-dbpoort-20261101T121116Z.log`; [verslag](aimm_implementation_report.md#database-vanaf-de-host-claude-1-november)).
+- [x] `verify-1b.sh` claimt ook de databasepoort en eist dat alleen `web` en `db` publiceren, beide uitsluitend op 127.0.0.1; opruimen volledig. Run exit 0, tegenproef met `db` op 127.0.0.2 exit 1 in stap 15 (Claude, 1 nov; logs `artifacts/verify-1b-20261101T121139Z.log`, `artifacts/verify-1b-20261101T121439Z.log`; [verslag](aimm_implementation_report.md#database-vanaf-de-host-claude-1-november)).
+- [x] `aimm-dev` omgezet: `AIMM_DB_PORT=18504` via `setup-env.sh`, alleen `db` opnieuw aangemaakt, volume en seedrecord behouden; `psql` via `127.0.0.1:18504` verbindt als `aimm` en `aimm_app` (Claude, 1 nov; log `artifacts/aimm-dev-dbpoort-20261101T121557Z.log`; [verslag](aimm_implementation_report.md#database-vanaf-de-host-claude-1-november)).
+- [x] `sh scripts/check.sh` exit 0 en branch-CI groen op `15cbf56` ([run 41305686149](https://github.com/efhsg/aimm/actions/runs/41305686149)); log `artifacts/laag1-dbpoort-20261101T121127Z.log`.
+- [ ] DBeaver op de host verbindt met `127.0.0.1:18504` (Erwin; de runner bereikt `127.0.0.1` van de host niet).
+- [ ] Review door Codex met PASS; daarna mergen naar `main`.
+
 ## Fase 2 — Aandelendossier en eerste data-import
 
 Acceptatie: F2.1–F2.9 in het plan van aanpak.
