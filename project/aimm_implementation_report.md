@@ -2,6 +2,68 @@
 
 Voorgaande uitvoering en auditherstel: [archief fase 1](aimm_implementation_report_phase1.md).
 
+## Schijfgebruik van de agent-Engine (Claude, 1 november)
+
+Branch `images-dedup` (`ae72e41`, `20479ef`, `13523cc`). Niet gemerged; aimm-dev is
+niet gebruikt of gewijzigd. Engine: Docker 29.9.2 met containerd-snapshotter, 20 GB.
+
+**Oorzaak.** Images van verschillende projecten delen een laag alleen via een treffer
+in de buildcache; een stap die opnieuw draait geeft een nieuwe laag, ook bij gelijke
+inhoud. Gemeten oorzaken van een misser of extra ruimte:
+
+- De cachesleutel van een `COPY` uit de buildcontext telt de bestandsmodus mee. In main
+  staan o.a. `backend/pyproject.toml` en `frontend/src` op 664, in een nieuwe worktree
+  op 644: met 664 kreeg de worktree exact de dependencylagen van aimm-dev, met 644
+  andere. `COPY --chmod` helpt niet (de bronmodus blijft in de sleutel); een `COPY`
+  uit de stage `manifests` wel: modus 644, 664 en 660 en een nieuwe mtime gaven
+  dezelfde lagen.
+- Na een `--no-cache`-build kiezen latere builds de nieuwe records; de draaiende
+  images van aimm-dev delen die pas na hun volgende build (README).
+- De e2e-image bevat de Playwright-basis (±2,6 GB uitgepakt) en kostte per project
+  3,3 GB echte ruimte (verwijderen gaf 14 155 → 10 847 MB); `--profile tools build`
+  en `run --rm e2e` lieten hem staan.
+- De afgedwongen lockcheck van pnpm liet per verify-run ±214 MB metadatacache als
+  nieuw buildcacherecord achter.
+- `backup` erft `VOLUME /var/lib/postgresql` en kreeg per container een anoniem volume.
+
+Daarnaast stopte `setup-env.sh` voor elke nieuwe worktree: het zocht de postgres-image
+nog in `compose.yaml` (`ae72e41`).
+
+**Meting** (`df -BM /var/lib/pma-docker` via een container; `docker system df -v` per
+stap in de logs):
+
+| Toestand | Vóór (MB) | Na (MB) |
+|---|---|---|
+| Alleen aimm-dev | 11 222 | 11 449 |
+| + worktree: README-doorloop incl. test en e2e, stack draait | 14 856 (+3 634) | A, eerste build met de nieuwe Dockerfiles: 14 096 (+2 647, eenmalig); B, umask 002 (664 zoals main): 14 252 (+156) |
+| verify-1b daarbovenop: piek / na afloop | 15 153 (+297) / 15 081 (+225) | 17 636 (+3 384, e2e-image tijdens de run) / 14 256 (+4) |
+| verify-backup daarna | — | 14 257 (+1) |
+
+Vóór was de verify-run alleen goedkoop doordat de worktree zijn e2e-image van 3,3 GB
+liet staan. Worktree A speelt aimm-dev na de merge: pas als aimm-dev opnieuw gebouwd
+is, deelt het de nieuwe dependencylagen.
+
+| Controle | Commando | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|
+| Meting vóór / na | zie hierboven | 0 | `images-meting-voor.log`, `images-meting-na.log` |
+| Laag 1 op `13523cc` | `sh scripts/check.sh` | 0 | `check-images.log` |
+| README-doorloop A en B, `run --rm test`, `sh scripts/e2e.sh` | README | 0 | `images-worktree-a-na.log`, `images-worktree-b-na.log` |
+| Fase 1 vanuit B | `sh scripts/verify-1b.sh` | 0 | `verify-1b-20261101T213955Z.log` |
+| Back-up vanuit B; `backup` heeft alleen zijn volume | `sh scripts/verify-backup.sh` | 0 | `verify-backup-20261101T214429Z.log` |
+
+Open: review; daarna aimm-dev opnieuw bouwen. De Playwright-basis blijft één keer in
+de buildcache (±3,6 GB). Bestaande anonieme volumes van aimm-dev (drie losse van 0 B,
+plus dat van de huidige `backup`) en oude buildcache zijn niet opgeruimd.
+
+### Review images-dedup (Claude, claude.ai)
+
+Uitgevoerd door Erwins reviewer in claude.ai, op aangeven van Erwin; vastgelegd door de
+bouwer.
+
+PASS (t/m `d3f92dd`). Bevinding, als todo-punt: `setup-env.sh` was na de merge van
+`feature/db-backup` kapot voor elke nieuwe worktree zonder dat een controle het ving,
+omdat verify een eigen env-bestand maakt.
+
 ## Databaseback-up (Claude, 1 november)
 
 Branch `feature/db-backup`: `2cb73b8` deelt de wegwerpprojectlogica van `verify-1b.sh`

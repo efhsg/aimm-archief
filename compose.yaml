@@ -108,6 +108,10 @@ services:
       AIMM_BACKUP_DIR: ${AIMM_BACKUP_DIR:-}
     volumes:
       - ${AIMM_BACKUP_DIR:-backups}:/backups
+    # De postgres-image verklaart VOLUME /var/lib/postgresql; zonder eigen mount daar
+    # krijgt elke back-upcontainer een anoniem volume dat na `down` blijft liggen.
+    tmpfs:
+      - /var/lib/postgresql
     depends_on:
       db:
         condition: service_healthy

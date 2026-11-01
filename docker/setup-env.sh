@@ -43,12 +43,12 @@ reserved_ports() {
 
 is_reserved() { printf '%s\n' "$taken" | grep -qx "$1"; }
 
-# De db-image uit compose.yaml dient als probe; die is voor de stack toch nodig.
-probe_image=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\)[[:space:]]*$/\1/p' "$root/compose.yaml" | head -n 1)
+# De basisimage van de db-stage dient als probe; die is voor de stack toch nodig.
+probe_image=$(sed -n 's/^FROM[[:space:]]\{1,\}\(postgres:[^[:space:]]*\)[[:space:]]\{1,\}AS db[[:space:]]*$/\1/p' "$root/docker/db.Dockerfile" | head -n 1)
 
 require_docker() {
     if [ -z "$probe_image" ]; then
-        echo "Geen postgres-image gevonden in $root/compose.yaml." >&2
+        echo "Geen postgres-image gevonden in $root/docker/db.Dockerfile." >&2
         exit 1
     fi
     if ! docker info >/dev/null 2>&1; then
