@@ -1203,3 +1203,46 @@ hun volumes. Log: `artifacts/review-naam-claude-setupenv.log`.
 verbeteringen op documentatie en robuustheid, geen blokkade voor de merge. Nog open vóór
 de merge: branch-CI (niet te controleren vanuit de runner) en een PASS van Codex op
 `5d069af` (Herstel R1).
+
+## Review herstel R1 (Codex)
+
+**Eindoordeel: PASS.** Beoordeeld: commit `5d069af` op `fix/audit-1`, met eigen
+proeven op branch-head `e9edaee` op 1 november 2026, 01:50–01:58 UTC. Het script en
+de README zijn bytegelijk aan `5d069af` (`git diff 5d069af -- scripts/verify-1b.sh
+README.md`: leeg). SHA-256 van `scripts/verify-1b.sh`:
+`4dd1b27a9d05e10114f2bde33cf053a4a52cf5482ecc1dcf89998e615773ccfa`.
+
+| Criterium | Oordeel |
+|---|---|
+| Correct | PASS: `docker rm -fv` verwijdert de anonieme volumes zowel bij een afgewezen poortprobe als bij de eindopruiming. De eindcontrole zoekt alle vastgelegde claimvolume-ID's exact en verandert een succesvolle afloop in exit 1 als er een rest bestaat. |
+| Consistent | PASS: beide opruimpaden gebruiken dezelfde Docker-optie; de README-diagnose sluit daarop aan. |
+| Compleet | PASS voor R1: projectclaim, afgewezen poortclaim en gekozen poortclaim zijn afgedekt; fouten bij het inspecteren stoppen de run. De tegenproef toont de foutstatus van de echte eindopruiming aan. |
+| DRY | PASS: één functie legt de claimvolumes vast; dezelfde `leftovers()` wordt bij de start en de eindopruiming gebruikt. |
+| YAGNI / KISS | PASS: gerichte shellwijziging zonder nieuwe dependencies, framework of extra productgedrag. |
+
+### Eigen proeven
+
+Logs en hulpproeven staan onder `artifacts/`; de repositorycode is niet gewijzigd.
+
+| Proef | Exit | Waarneming en bewijs |
+|---|---|---|
+| `sh scripts/check.sh` op `e9edaee` | 0 | `LAAG 1 GESLAAGD`; 11 unit-tests, zes importcontracten, formatting, lint, typen en API-typedrift groen. `codex-r1-check-branch.log`. |
+| `sh scripts/verify-1b.sh`, zonder buildcache, met eigen poortbezetter op `127.0.0.1:8600` | 0 | `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`. Project `aimm-verify-20261101t015054z-6f4ce9`; 8600 bezet, 8601 gekozen. `verify-1b-20261101T015054Z.log`, `codex-r1-verify-console.log`, `codex-r1-verify-result.log`. De poortbezetter is na afloop met `docker rm -fv` verwijderd. |
+| `docker volume inspect` van alle drie gelogde claimvolume-ID's, tijdens en na de run | Tijdens: 0/1/0; na: 1/1/1 | Tijdens de run bestaan projectclaim en gekozen poortclaim; de afgewezen claim is al verwijderd. Na exit 0 bestaat geen van de drie volumes meer (`no such volume`). `codex-r1-volumes-{during,after}.log`. |
+| Momentopnamen van `aimm-dev` vóór en na; `diff -u artifacts/codex-r1-before.txt artifacts/codex-r1-after.txt` | 0 | Gelijke container-ID's, starttijden, restarts, health, image-ID's, volume- en netwerkidentiteit, `.env`-hash en data uit `securities` (rijen en dumphash). Momentopnamen via het bestaande alleen-lezende `r1-claude-snap.sh`. Alle 40 tussentijdse metingen: drie healthy containers en readiness `200 {"status":"ready"}`; `codex-r1-samples.log`. |
+| Tegenproef: ongewijzigde scriptinitialisatie en `cleanup()`/`leftovers()` uit het gereviewde script, met echte claimcontainer die bewust met `docker rm -f` wordt verwijderd; vervolgens `exit 0` | 1 | De EXIT-trap meldt `OPRUIMEN ONVOLLEDIG` met het achtergebleven volume `530acbe7d0d5d907de96d3c6677fd2b2e864bef35a06cdd646bd8fd94d70bf8e`. Afzonderlijke `docker volume inspect` bevestigt daarna dat het volume bestaat (exit 0); vervolgens alleen dat proefvolume verwijderd. `codex-r1-negative.sh`, `codex-r1-negative.log`, `verify-1b-20261101T015112Z.log`. |
+| Lokale Markdown-links en ankers; `git diff --check`; `sh -n scripts/verify-1b.sh` | 0 | Links en ankers gecontroleerd met `codex-r1-links.py`; shellsyntax geldig, geen whitespacefouten. |
+
+Geen nieuwe proef met signalen of uitval van de Engine uitgevoerd. De tegenproef
+gebruikt het echte opruimblok in isolatie en voert niet opnieuw de hele bouw- en
+gebruiksketen uit. De ongetrackte map `.claude/` is niet gewijzigd of gestaged.
+
+### Mergevoorwaarde nog open
+
+De codebeoordeling is PASS, maar groene branch-CI is niet vastgesteld.
+`gh run list --branch fix/audit-1 --limit 5 --json headSha,status,conclusion,url`
+geeft exit 1 en HTTP 404; `gh auth status` meldt een ongeldig token. Bewijs:
+`codex-r1-ci.log`. Git via SSH werkt (`git ls-remote origin`). Volgens
+[AGENTS.md](../AGENTS.md#uitvoeren) moet CI groen zijn vóór de merge. Daarom nog geen
+merge, laag-1-run op main of push van main; de daaropvolgende documentatiecorrecties
+B1/B2/B4 zijn nog niet uitgevoerd. B3 blijft ongewijzigd.
