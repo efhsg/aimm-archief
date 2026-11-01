@@ -1,7 +1,10 @@
-# Alleen backend/ en frontend/ horen in de buildcontext; geheimen en lokale omgevingen nooit.
+# Alleen backend/, frontend/, het database-initscript en het back-upscript horen in de
+# buildcontext; geheimen en lokale omgevingen nooit.
 *
 !backend/
 !frontend/
+!docker/db-init.sh
+!docker/backup.sh
 backend/.venv/
 frontend/node_modules/
 frontend/.next/

@@ -14,11 +14,16 @@ x-backend-runtime: &backend-runtime
       condition: service_healthy
 
 services:
-  # Officiële image, direct als `postgres` (UID 999): geen root-entrypoint en geen
-  # capabilities. Een nieuw volume neemt bij de eerste koppeling die eigenaar over.
+  # Officiële image met docker/db-init.sh erin (docker/db.Dockerfile), direct als
+  # `postgres` (UID 999): geen root-entrypoint en geen capabilities. Een nieuw volume
+  # neemt bij de eerste koppeling die eigenaar over.
   db:
     <<: *hardening
-    image: postgres:18.6-trixie
+    build:
+      context: .
+      dockerfile: docker/db.Dockerfile
+      target: db
+    image: ${COMPOSE_PROJECT_NAME:?}-db
     user: postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?}
@@ -33,7 +38,6 @@ services:
       - "127.0.0.1:${AIMM_DB_PORT:?ontbreekt in .env; draai sh docker/setup-env.sh}:5432"
     volumes:
       - db-data:/var/lib/postgresql
-      - ./docker/db-init.sh:/docker-entrypoint-initdb.d/10-aimm-roles.sh:ro
     healthcheck:
       # Via TCP: de tijdelijke server tijdens de eerste initialisatie luistert alleen
       # op de unix-socket en mag nog niet als gezond gelden.
@@ -78,6 +82,35 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+    restart: unless-stopped
+
+  # Back-up van alleen de database: dagelijks en op aanvraag uit het beheermenu, met
+  # rotatie tot 30 bestanden (docker/backup.sh). Migratierol, zoals migrate; aimm_app
+  # schrijft alleen aanvragen. Bestemming: het volume `backups` van dit project; alleen
+  # main zet AIMM_BACKUP_DIR naar een hostpad (README: Back-up en herstel). Dat is de
+  # enige bind-mount: projectbestanden komen via de buildcontext in de images.
+  # Containerroot zonder capabilities (cap_drop ALL, no-new-privileges): op de rootless
+  # agent-Engine is dat pma-docker, de eigenaar van die hostmap (docker/db.Dockerfile).
+  backup:
+    <<: *hardening
+    user: root
+    build:
+      context: .
+      dockerfile: docker/db.Dockerfile
+      target: backup
+    image: ${COMPOSE_PROJECT_NAME:?}-backup
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:?}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      PGDATABASE: ${POSTGRES_DB:?}
+      AIMM_PROJECT: ${COMPOSE_PROJECT_NAME:?}
+      AIMM_BACKUP_DIR: ${AIMM_BACKUP_DIR:-}
+    volumes:
+      - ${AIMM_BACKUP_DIR:-backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
   # Integratietests tegen de aparte testdatabase aimm_test (eigen gebruiker), los van
@@ -143,3 +176,4 @@ services:
 
 volumes:
   db-data:
+  backups:

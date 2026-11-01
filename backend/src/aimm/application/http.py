@@ -6,10 +6,11 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -28,6 +29,15 @@ from aimm.application.config import (
     Settings,
     load_auth_settings,
     load_settings,
+)
+from aimm.backups.contracts import (
+    BACKUP_NAME_PATTERN,
+    BackupBusyError,
+    BackupFile,
+    BackupJob,
+    BackupJobKind,
+    BackupJobStatus,
+    BackupNotFoundError,
 )
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
@@ -77,6 +87,43 @@ class SecurityResponse(BaseModel):
             currency=security.currency,
             is_fictitious=security.is_fictitious,
         )
+
+
+class BackupFileResponse(BaseModel):
+    name: str
+    created_at: datetime
+    size_bytes: int
+
+    @classmethod
+    def from_contract(cls, file: BackupFile) -> BackupFileResponse:
+        return cls(name=file.name, created_at=file.created_at, size_bytes=file.size_bytes)
+
+
+class BackupJobResponse(BaseModel):
+    id: int
+    kind: BackupJobKind
+    status: BackupJobStatus
+    file: str | None
+    message: str | None
+    requested_at: datetime
+    finished_at: datetime | None
+
+    @classmethod
+    def from_contract(cls, job: BackupJob) -> BackupJobResponse:
+        return cls(
+            id=job.id,
+            kind=job.kind,
+            status=job.status,
+            file=job.file,
+            message=job.message,
+            requested_at=job.requested_at,
+            finished_at=job.finished_at,
+        )
+
+
+class BackupOverviewResponse(BaseModel):
+    files: list[BackupFileResponse]
+    jobs: list[BackupJobResponse]
 
 
 class HealthResponse(BaseModel):
@@ -226,6 +273,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     _add_error_handlers(app)
     app.include_router(_auth_router(access))
     app.include_router(_securities_router(runtime, access))
+    app.include_router(_backups_router(runtime, access))
     app.include_router(_health_router(runtime))
     return app
 
@@ -378,6 +426,55 @@ def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
         except InvalidSecurityNameError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
         return SecurityResponse.from_contract(security)
+
+    return router
+
+
+def _backups_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Beheermenu: de back-updienst voert de aanvragen uit (202), niet de API zelf."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/backups",
+        dependencies=[Depends(access.require)],
+        responses={401: {"description": "Niet ontgrendeld"}, 403: {"description": "Origin"}},
+    )
+    busy: dict[int | str, dict[str, Any]] = {
+        409: {"description": "Er loopt al een back-up of herstel"}
+    }
+
+    @router.get("")
+    def backup_overview() -> BackupOverviewResponse:
+        overview = use_cases.backup_overview(runtime.backups)
+        return BackupOverviewResponse(
+            files=[BackupFileResponse.from_contract(file) for file in overview.files],
+            jobs=[BackupJobResponse.from_contract(job) for job in overview.jobs],
+        )
+
+    @router.post("", status_code=202, responses=busy)
+    def request_backup() -> BackupJobResponse:
+        try:
+            job = use_cases.request_backup(runtime.backups)
+        except BackupBusyError:
+            raise HTTPException(
+                status_code=409, detail="Er loopt al een back-up of herstel"
+            ) from None
+        return BackupJobResponse.from_contract(job)
+
+    @router.post(
+        "/{name}/restore", status_code=202, responses=busy | {404: {"description": "Onbekend"}}
+    )
+    def request_restore(
+        name: Annotated[str, Path(pattern=BACKUP_NAME_PATTERN)],
+    ) -> BackupJobResponse:
+        """Herstelt de database naar deze back-up, na een back-up van de huidige stand."""
+        try:
+            job = use_cases.request_restore(runtime.backups, name)
+        except BackupNotFoundError:
+            raise HTTPException(status_code=404, detail="Back-up niet gevonden") from None
+        except BackupBusyError:
+            raise HTTPException(
+                status_code=409, detail="Er loopt al een back-up of herstel"
+            ) from None
+        return BackupJobResponse.from_contract(job)
 
     return router
 

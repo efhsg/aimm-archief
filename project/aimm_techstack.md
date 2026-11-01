@@ -229,36 +229,27 @@ persistente gegevens wissen. Er komt geen object-storage-service of ongebruikte
 S3-adapter in versie 1. Verplaatsen naar een andere Docker-host gebeurt door de
 gegevens en configuratie over te zetten, met behoud van relatieve referenties.
 
-Back-up en herstel omvatten samenhangend PostgreSQL, bronbestanden/datasets en
-CLI-sessies zodra die aanwezig zijn. Loginmateriaal wordt afzonderlijk beschermd;
-opnieuw aanmelden blijft mogelijk. Dagelijkse back-ups worden maximaal 30 dagen
-bewaard en daarna automatisch verwijderd, zowel lokaal als op de externe bestemming.
-Er zijn geen langere week-, maand- of jaararchieven. Bestemming is
-`/home/esg/gdrive/bu/lenovo-ubuntu/aimm`, configureerbaar gemount in de back-upcontainer;
-elke herstelset krijgt een omgevingsprefix en UTC-datum-tijdstempel, bijvoorbeeld
-`dev-2026-10-30T23-00-00Z`. Rotatie selecteert alleen de eigen omgeving. Een kopie buiten
-de Docker-host blijft vereist; de externe synchronisatie van dit pad wordt bij
-implementatie geverifieerd. Schrijvende processen mogen kort worden gepauzeerd voor een consistente
-set; planning, back-up en rotatie draaien in Docker, zonder host-cron.
-Alleen een volume of een database-export vormt geen volledige AIMM-back-up.
+### Back-up — vastgesteld
 
-De inrichting volgt vóór de eerste echte import in fase 2 (plan van aanpak, F2.5).
-Daarbij gelden deze uitvoeringsregels:
+Besluit van 1 november 2026: de back-up omvat alleen de PostgreSQL-database.
+Bronbestanden, documenten en CLI-sessies vallen erbuiten.
 
-- De bestemming wordt alleen in de back-upcontainer gemount (bijv. `/backups`);
-  applicatiecode kent alleen dat containerpad.
-- Een set wordt eerst volledig in tijdelijke opslag gemaakt en daarna als afgerond
-  gepubliceerd. Een set telt pas als geleverd na controle van de externe kopie.
-- Rotatie verwijdert alleen herkenbaar gemarkeerde sets van de eigen omgeving binnen
-  `aimm`, op basis van hun aanmaaktijdstip; nooit andere bestanden in de bovenliggende map.
-  Versiehistorie van de bestemming bewaart ook niets langer dan 30 dagen.
-- De opruimcontrole draait dagelijks, ook als een back-up mislukt; meld dan zichtbaar
-  dat het laatste herstelpunt ouder is of ontbreekt. Hervat de applicatie ook na een mislukte back-up.
-- Herstel gebruikt dezelfde image, gaat altijd naar een expliciet gekozen, afzonderlijke
-  doelinstantie met eigen volumes en weigert een actieve bron of niet-lege doelinstantie
-  te overschrijven. Controleer na herstel gegevens en migratiestatus.
-- Bewijs herstel eenmaal in een geïsoleerde instantie en controleer rotatie rond de
-  grens van 30 dagen; herhaal alleen bij relevante wijzigingen.
+- Dagelijks één back-up, zonder host-cron: de Compose-dienst `backup` plant, maakt en
+  roteert. Daarnaast handmatig via het beheermenu in de app.
+- Elk bestand heet `aimm-<UTC-tijdstempel>-<soort>.dump`; soort is `daily`, `manual`
+  of `pre-restore`.
+- Na elke back-up (dagelijks, handmatig of vóór herstel) blijven maximaal 30 eigen
+  back-upbestanden over; de oudste gaan eerst. Andere bestanden in de map blijven staan.
+- Herstellen via het beheermenu, achter de bestaande single-user toegang: kies een
+  back-up en bevestig. Een back-up met een andere schemaversie (Alembic) dan de
+  database wordt geweigerd, met een melding in het menu. Anders ontstaat eerst een
+  back-up van de huidige stand; mislukt het herstel, dan blijft de database ongewijzigd.
+- Bestemming van main (`aimm-dev`): het hostpad `/srv/aimm-backups` (`AIMM_BACKUP_DIR`,
+  alleen in de `.env` van main), alleen in de back-updienst gemount; de enige
+  bind-mount van AIMM. Worktrees en de verify-projecten gebruiken een eigen lokaal
+  volume en schrijven nooit naar die map.
+
+Inrichting en bediening staan in de [README](../README.md#back-up-en-herstel).
 
 ### Chat en eerste provider
 
@@ -356,8 +347,9 @@ bron-/aandeelfilters. Maak een nieuwe extractie pas als geheel beschikbaar voor
 zoekopdrachten en AI-invoer. Bij herextractie veranderen bestaande broncitaten niet
 stilzwijgend: behoud de gebruikte extractierevisie. Bewaar geen lege tekst als
 succes; toon onleesbare, gedeeltelijke of niet-ondersteunde inhoud expliciet.
-De oorspronkelijke bestanden en bron-/extractierelaties vallen onder dezelfde
-back-up-/herstelprocedure. Geen afzonderlijk vectorplatform voor deze functie.
+Bron-/extractierelaties staan in PostgreSQL en vallen onder de
+[back-up](#back-up--vastgesteld); de oorspronkelijke bestanden niet. Geen afzonderlijk
+vectorplatform voor deze functie.
 
 ### Documentopslag en zoeken — vastgesteld
 

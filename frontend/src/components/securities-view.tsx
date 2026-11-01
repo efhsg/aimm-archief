@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { FictitiousLabel, SecurityDetail } from "@/components/security-detail";
@@ -122,6 +123,7 @@ export function SecuritiesView() {
   return (
     <>
       <div className="toolbar">
+        <Link href="/beheer">Beheer</Link>
         <button type="button" onClick={lockNow}>
           Vergrendelen
         </button>

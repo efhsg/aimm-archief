@@ -186,7 +186,8 @@ en bij vervolgbeurten `--resume <session-id>`. Invoer gaat via stdin.
 
 Sessiebestanden en benodigde CLI-configuratie staan in eigen persistente Docker-volumes,
 met stabiele containerpaden. Alleen een sessie-ID in PostgreSQL is onvoldoende voor
-hervatting. Bewaar deze sessiegegevens naast de database bij back-up en verplaatsing;
+hervatting. Bewaar deze sessiegegevens naast de database bij verplaatsing; ze vallen
+buiten de [back-up](aimm_techstack.md#back-up--vastgesteld), die alleen de database omvat;
 behandel het interne CLI-formaat als beheerd door de CLI, niet als een eigen database.
 Loginopslag blijft geheim en wordt afzonderlijk beschermd; opnieuw aanmelden moet
 mogelijk blijven. Geen mounts of sessies uit PromptManager.

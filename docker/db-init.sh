@@ -1,5 +1,5 @@
 # Eenmalig bij een nieuw databasevolume: de officiële postgres-entrypoint leest dit
-# bestand in (gemount op /docker-entrypoint-initdb.d/, zie compose.yaml).
+# bestand in (in de db-image op /docker-entrypoint-initdb.d/, zie docker/db.Dockerfile).
 #   aimm_app   applicatierol van api en seed: geen superuser, geen migratierechten
 #              (eigenaar van de tabellen blijft POSTGRES_USER, de migratierol);
 #              de rechten per tabel geeft de migratie.

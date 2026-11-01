@@ -53,9 +53,11 @@ flowchart TD
 ```
 
 Fase 1 gebruikt alleen localhost. API en database zijn intern bereikbaar. Migratie
-is een expliciete handeling, niet verborgen in een gewone applicatiestart. Back-up
-en herstel volgen vóór de eerste echte import in fase 2; de private HTTPS-ingang
-zodra AIMM vanaf een ander apparaat wordt gebruikt.
+is een expliciete handeling, niet verborgen in een gewone applicatiestart. De
+Compose-dienst `backup` maakt dagelijks en op aanvraag uit het beheermenu een back-up
+van alleen de database en herstelt er een op aanvraag; de API legt alleen de aanvraag
+vast ([back-upbeleid](project/aimm_techstack.md#back-up--vastgesteld)). De private
+HTTPS-ingang volgt zodra AIMM vanaf een ander apparaat wordt gebruikt.
 
 De API bevestigt een wijziging pas na commit en retourneert het opgeslagen object.
 De UI gebruikt dat antwoord direct. De oplevercontrole leest apart opnieuw om
@@ -121,18 +123,18 @@ van een gedeelde image. Er is geen directe model-API-integratie of afhankelijkhe
 van PromptManager-sessies. Modelinference vindt plaats bij de externe provider.
 
 Voor de actuele contracten, toolgrenzen en herstelgaranties geldt uitsluitend het
-[chatontwerp](project/aimm_chat_architecture.md). Document- en sessieopslag worden
-bij introductie aan dezelfde back-up-/herstelprocedure toegevoegd. AI-onderzoek
+[chatontwerp](project/aimm_chat_architecture.md). Document- en sessieopslag vallen
+buiten de back-up, die alleen de database omvat. AI-onderzoek
 verwijst naar daadwerkelijk gebruikte lokale passages. Expliciet webonderzoek wordt
 alleen aangeboden bij bewezen CLI-ondersteuning; gebruikte passages worden vervolgens
 in Evidence vastgelegd. Deze route wijzigt het lokale financiële leespad niet.
 
 ## Modules in de eerste implementatie
 
-Deze modules bestaan sinds stap 1a (`backend/src/aimm/`). Voeg toekomstige modules
-pas toe wanneer ze daadwerkelijk worden gebouwd. De grotere modulekaart staat in het MVP.
-De importgrenzen worden gecontroleerd met import-linter (`[tool.importlinter]` in
-`backend/pyproject.toml`).
+Securities en Application bestaan sinds stap 1a, Backups sinds fase 2
+(`backend/src/aimm/`). Voeg toekomstige modules pas toe wanneer ze daadwerkelijk
+worden gebouwd. De grotere modulekaart staat in het MVP. De importgrenzen worden
+gecontroleerd met import-linter (`[tool.importlinter]` in `backend/pyproject.toml`).
 
 ### Application
 
@@ -150,6 +152,13 @@ Bezit onderneming, effect en notering (schema `securities`). Biedt de publieke
 lees- en hernoemoperaties uit het [eerste gebruikscontract](project/aimm_implementation_plan.md#eerste-gebruikscontract)
 en het idempotent aanmaken van een fictief effect. De naamregel (trimmen, 1–200 tekens)
 staat in `api.py`, zodat elke transportlaag hem krijgt.
+
+### Backups
+
+Bezit de aanvragen aan de back-updienst en de lijst van back-ups (schema `backup`).
+Biedt het overzicht en het aanvragen van een back-up of herstel; uitvoeren, roteren
+en de lijst bijwerken doet de dienst `backup` (`docker/backup.sh`) met de migratierol.
+Schema `backup` zit niet in een back-up, zodat herstel de aanvragen laat staan.
 
 De [ontwikkelstandaard](project/aimm_development_standards.md#3-eerste-referentiepatroon-securities)
 beheert de publieke grens, de transactie- en de importregels van beide modules.
