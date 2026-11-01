@@ -1334,3 +1334,8 @@ Grenzen:
   de twee runs.
 - Shellcheck niet gedraaid: de image is opgeruimd en een nieuwe pull zou de meting
   verstoren. `sh -n scripts/verify-1b.sh`: exit 0.
+
+CI: workflow "Controle" op branch-head `afd5173` (code en verslag) is geslaagd,
+gecontroleerd met `gh run view 41265870379`: status `completed`, conclusie `success`,
+job `Laag 1` `success` ([run](https://github.com/efhsg/aimm/actions/runs/41265870379)).
+Niet gemerged; review door Codex staat open.
