@@ -1025,3 +1025,94 @@ blijft gelden: uitgevoerd via de agent-Engine, niet op een andere Docker-host.
 | `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`; 11 unit-tests, zes importcontracten intact, ruff/mypy/TypeScript/ESLint en API-typedrift groen. `laag1-audit1-projectnaam-20261101.log` |
 | `sh scripts/verify-1b.sh` (zonder buildcache) | 0 | `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`, persistentie, sleutelrotatie, fout/herstel en readiness groen; lockfiles ongewijzigd. Project `aimm-verify-20261101t004353z-c4f369` volledig opgeruimd. `verify-1b-20261101T004353Z.log` en `verify-audit1-projectnaam-console-20261101.log` |
 | Lokale Markdown-links en ankers; `git diff --check` | 0 | 168 links/ankers in 15 getrackte Markdown-bestanden, geen gebroken verwijzingen; `links-audit1-projectnaam-20261101.log`. |
+
+## Review fix/audit-1 (Codex)
+
+**Reviewer:** Codex, 1 november 2026, circa 01:01–01:14 UTC. Opdracht: review
+van Claudes commits in `main..fix/audit-1`, zonder codewijzigingen en zonder merge.
+Beoordeeld: `a093993..c3d4e3d`; eigen commits `cb95465` en `9457adf` zijn uitgesloten.
+De eerdere review door Claude hierboven geldt niet als onafhankelijke goedkeuring.
+
+De actuele branch stond op `9457adf`. `sh scripts/check.sh` en de schone
+`sh scripts/verify-1b.sh` zijn daar zelf uitgevoerd. De scripts, hook, applicatiecode,
+Compose en applicatie-Dockerfiles zijn bytegelijk aan `c3d4e3d`:
+`git diff --exit-code c3d4e3d HEAD -- scripts .githooks backend frontend compose.yaml
+docker/backend.Dockerfile docker/frontend.Dockerfile` gaf exit 0. De zelfstandige
+README-doorloop is bovendien in een verse, onafhankelijke clone met detached HEAD
+op `c3d4e3d` uitgevoerd. Het eigen projectnaamherstel is niet opnieuw beoordeeld;
+het M3-oordeel hieronder betreft F1.1 (runtimezelfstandigheid). Claims uit eerdere
+verslagen zijn niet als vervanging voor deze proeven gebruikt.
+
+**Eindoordeel: FAIL.** M2, F1.1, M5, L6 en de overlevingsproef slagen. Eén nieuwe
+bevinding blokkeert goedkeuring van de wegwerpverificatie: R1, anonieme volumes
+blijven achter terwijl het script volledige opruiming meldt en exit 0 geeft.
+
+Alle genoemde logs en momentopnamen staan onder `artifacts/` en zijn niet gecommit.
+
+| Punt | Oordeel | Zelf waargenomen bewijs |
+|---|---|---|
+| M2: pre-commit-hook | **PASS** | Letterlijke hook in een wegwerprepository met `core.hooksPath=.githooks`: 14/14 commitproeven volgens verwachting. Toegestaan: `.md` op main (root en submap), code op een branch, afronden van een merge en detached HEAD. Geweigerd op main: bronbestand, hoofdletterextensie `X.MD`, spatie of newline in de naam, verborgen bestand, `Makefile`, code onder een map `a.md`, verwijdering en hernoemen van bronbestand naar `.md`. Geweigerde commits exit 1, toegestane exit 0. `codex-review-audit1-hook.log`. De hook is lokaal en heeft de afgesproken merge-uitzondering; hij bewijst geen serverzijdige branchbeveiliging. |
+| M3 / F1.1: zelfstandigheid | **PASS** | Verse clone via `git clone --no-local`, daarna checkout van `c3d4e3d`, zonder bestaande `.env`. README-installatie, migratie, seed, integratietest, Playwright en herstart uitgevoerd. Alle drie diensten healthy; readiness 200. `api` en `web` hebben geen mounts; `db` alleen `aimm-standalone_db-data` en de alleen-lezen `docker/db-init.sh` uit de clone. Alle containers uitsluitend op `aimm-standalone_default`, niet privileged, capabilities ALL verwijderd; alleen AIMM- en imagevariabelen, geen PromptManager-credentials. `codex-review-audit1-readme-final.log` en `codex-review-audit1-standalone-inspect.json`. Grens: uitgevoerd via de agent-Engine, niet op een andere Docker-host. |
+| M5: dependencies via de runner | **PASS** | Op `c3d4e3d` in een aparte wegwerpclone: `uv add six` en `pnpm add is-number`, beide exit 0; manifests en lockfilediff tonen de toevoegingen. Beide alleen-lezende lockfilecommando's uit de README exit 0 (`Resolved 43 packages`, frozen pnpm-lock geldig). Op het gedeelde projectpad draaien beide tooling-images als UID 1000, zien `/work` als `nobody:nogroup` en weigeren `touch`, exit 1. `codex-review-audit1-deps.log` en `codex-review-audit1-tooling-write.log`. Geen dependencies of lockfiles in de beoordeelde werkboom gewijzigd. |
+| L6: documenten | **PASS** | Werkelijke workflow `.github/workflows/check.yml` draait `sh scripts/check.sh`, zonder Docker. OpenAPI bevat lijst/detail/PATCH, 404/422, een verplichte string `name` van 1–200 tekens en `additionalProperties: false`. Gedrag zoals trimmen, sortering en seedidentiteit blijft in het implementatieplan. De geschrapte importgrenzen staan bij hun eigenaar in ontwikkelstandaard hoofdstuk 3. `codex-review-audit1-documenten.log`; driftcontrole groen. |
+| Overleven van draaiende `aimm-dev` | **PASS** | Schone verificatie terwijl de bestaande stack blijft draaien: alle 45 meetmomenten readiness 200 en drie healthy containers (135 containerwaarnemingen). Twee beginmomentopnamen waren identiek; vóór/na ook identiek: container-ID's, starttijden, restarts, image-ID's, mounts inclusief volume, netwerkidentiteit, `.env`-SHA-256 en hash van de data uit schema `securities`. De dumphash filtert alleen de willekeurige `pg_dump`-restrictregels. `diff -u …-before.json …-after.json` exit 0. Bewijs: `codex-review-audit1-20261101T010355Z-{before,after}.json`, `…-samples.log`, `…-result.log` en `…-verify-console.log`. |
+| README-commando's: installatie en gebruik | **PASS** | Zelf uitgevoerd op `c3d4e3d`: setup, `docker compose build`, database starten, migreren, seeden, web/api starten, status/logs, readiness, tools-images bouwen, `run --rm test`, `run --rm e2e`, `down` en opnieuw `up`. Elk commando exit 0; integratietest en Playwright elk `1 passed`; readiness vóór en na herstart `200 {"status":"ready"}`. Voor de runtime-inspectie en readiness expliciet gewacht met `up --wait`. De clone was daarna Git-schoon. `codex-review-audit1-readme-final.log`. De README-claim over volledige opruiming door verify faalt afzonderlijk bij R1. |
+| Verificatie in een volledig opgeruimd wegwerpproject | **FAIL — R1** | `sh scripts/verify-1b.sh` zonder buildcache gaf exit 0, `ALLE CONTROLES GESLAAGD`; integratietest en Playwright elk `1 passed`, lockfiles ongewijzigd. Project `aimm-verify-20261101t010356z-eb2d5c`, poort 8600. Compose-resources, projectimages en tijdelijk env-bestand verwijderd, maar twee anonieme volumes van de claimcontainers bleven achter. Het script meldde toch dat geen volumes over waren. `verify-1b-20261101T010356Z.log`, `codex-review-audit1-claim-volumes-before.json` en `codex-review-audit1-orphan-proof.log`. |
+| `sh scripts/check.sh` | **PASS** | Exit 0, `LAAG 1 GESLAAGD`: 11 unit-tests, zes importcontracten intact, formatting/lint/mypy/TypeScript/ESLint en API-typedrift groen. `codex-review-audit1-laag1.log`. |
+| Links en verwijzingen | **PASS** | Alle 15 getrackte Markdown-bestanden gecontroleerd: 0 gebroken lokale links/ankers. `git diff --check main..fix/audit-1` exit 0. `codex-review-audit1-links.log`. |
+
+### R1 — P2: claimcontainers laten anonieme volumes achter
+
+Locatie: `scripts/verify-1b.sh:105`, ook het foutpad op regel 277;
+aanmaak op regels 261–272 en onvolledige eindcontrole op regel 92.
+
+De projectclaim en poortreservering gebruiken `postgres:18.6-trixie`. Die image
+verklaart `VOLUME /var/lib/postgresql`; ook `docker create --entrypoint true`
+maakt daarom een anoniem volume. De containerlabels worden niet op dat volume
+overgenomen. `docker rm -f` verwijdert de claimcontainer maar behoudt het volume.
+`leftovers()` zoekt uitsluitend volumes met `com.docker.compose.project=$project`
+en ziet deze anonieme volumes niet. Hetzelfde lek bestaat bij een mislukte poortprobe.
+
+Voor de volledige run zijn de mounts van beide claimcontainers vooraf vastgelegd:
+
+| Claimcontainer | Achtergebleven volume |
+|---|---|
+| `aimm-verify-poort-8600` | `40d9aa152ae5ba53179bba9197c5ac9fa1ab5790727d22b373ddbfa0c879a2ee` |
+| `aimm-verify-20261101t010356z-eb2d5c-claim` | `40624b93a0e127b08c24f4669e9ef90afdc834e697c76d5109e31a2bf621008f` |
+
+Na script-exit 0 gaf `docker volume inspect <id>` voor beide exit 0, met alleen
+het label `com.docker.volume.anonymous`; `docker ps -aq --filter volume=<id>` gaf
+exit 0 zonder containers. Toch staat op 01:11:45 UTC in het verificatielog:
+`Geen containers, volumes, netwerken of images van … meer`.
+De README-belofte van volledige opruiming en de eerdere bewijsclaims daarover
+zijn daarmee niet aangetoond en voor deze run weerlegd.
+
+**Benodigd herstel:** verwijder ook de anonieme volumes van claimcontainers, zowel
+in cleanup als bij een afgewezen poortprobe, en laat de eindcontrole deze resources
+meenemen. Code is in deze review niet aangepast. Na vastleggen van het bewijs zijn
+alleen de twee bovenstaande restvolumes handmatig verwijderd, elk exit 0.
+
+### Uitvoeringsgrenzen en opruiming
+
+- De eerste schone verify-poging (`verify-1b-20261101T010150Z.log`) en eerste
+  README-build liepen vast op `no space left on device`. De gelijktijdige builds
+  zijn daarna na elkaar uitgevoerd. `docker builder prune --all --force` verwijderde
+  13,22 GB ongebruikte buildcache; geen containers of applicatievolumes verwijderd.
+  De mislukte verify gaf exit 1 en liet `aimm-dev` eveneens ongewijzigd
+  (`codex-review-audit1-20261101T010149Z-result.log`). Ook de twee anonieme volumes
+  van die poging zijn op basis van hun aanmaaktijd geïdentificeerd en afzonderlijk
+  verwijderd; bewijs in `codex-review-audit1-failed-run-volume-cleanup.log`.
+  De schijfruimtefout betrof de buildcache, niet de lege claimvolumes.
+- Een eerste tooling-bindmountproef onder `$HOME` gaf exit 126: de Engine kon dat
+  runnerpad niet bereiken. De relevante proef is herhaald op het gedeelde
+  `/projects`-pad; daar is de bedoelde schrijffout met exit 1 zelf vastgesteld.
+  De runtimeclone stond daarom onder `artifacts/codex-review-disposable/standalone`.
+- De runtimeclone is opgeruimd met `docker compose --profile tools down --volumes
+  --rmi local`, exit 0. Eigen wegwerpclones en proefbestanden zijn daarna verwijderd;
+  bewijslogs blijven bewaard. Bestaande oudere anonieme volumes zijn niet aangeraakt.
+- Geen nieuwe gelijktijdigheids- of signaalproef uitgevoerd; een geslaagde normale
+  afloop weerlegt de algemene opruimclaim al. De schone verificatie is zelf herhaald;
+  `--cached` is in deze review niet afzonderlijk uitgevoerd.
+- Branch-CI is niet opnieuw gecontroleerd. Alleen dit verslag wordt op
+  `fix/audit-1` gecommit en gepusht; todo, code en bestaande `.claude/` blijven
+  ongemoeid. Er wordt niet gemerged.
