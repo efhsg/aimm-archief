@@ -35,8 +35,9 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   is beschikbaar: `DOCKER_HOST` wijst naar de agent-Engine. Gebruik voor builds,
   starten, migraties, integratietests, Playwright en controles de commando's uit de
   [README](README.md); fase 1 (1a en 1b) verifieer je met `sh scripts/verify-1b.sh`
-  (`--cached` voor een snelle run) en het log in `artifacts/`. Grenzen en
-  netwerk: [uitvoeringscontract](project/aimm_implementation_plan.md#3-uitvoeringscontract).
+  (standaard met buildcache, `--no-cache` voor de schone proef) en het log in
+  `artifacts/`. Grenzen en netwerk:
+  [uitvoeringscontract](project/aimm_implementation_plan.md#3-uitvoeringscontract).
 - `/tmp` is `noexec`: maak omgevingen, builds en tijdelijke bestanden in de worktree
   of onder `$HOME`.
 - Code via een branch. Laag 1 groen per commit. Vóór de merge naar `main`:

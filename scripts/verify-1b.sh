@@ -8,9 +8,9 @@
 # `docker compose logs` erbij. Geheimen komen niet in het log.
 #
 # Gebruik vanuit de repository-root:
-#   sh scripts/verify-1b.sh            schone installatie: images zonder buildcache
-#   sh scripts/verify-1b.sh --cached   sneller, met buildcache (geen bewijs van een
-#                                      schone installatie)
+#   sh scripts/verify-1b.sh              standaard: images met buildcache (snel; geen
+#                                        bewijs van een schone installatie)
+#   sh scripts/verify-1b.sh --no-cache   schone proef: alle images zonder buildcache
 #
 # De doorloop draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met een eigen
 # env-bestand (artifacts/.verify-1b-<UTC>.env), eigen geheimen en de eerste vrije
@@ -32,10 +32,10 @@ cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
 
 case ${1:-} in
-    "") build_mode=clean ;;
-    --cached) build_mode=cached ;;
+    "") build_mode=cached ;;
+    --no-cache) build_mode=clean ;;
     *)
-        echo "Gebruik: sh scripts/verify-1b.sh [--cached]" >&2
+        echo "Gebruik: sh scripts/verify-1b.sh [--no-cache]" >&2
         exit 2
         ;;
 esac
