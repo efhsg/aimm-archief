@@ -55,6 +55,15 @@ Open: review; daarna aimm-dev opnieuw bouwen. De Playwright-basis blijft één k
 de buildcache (±3,6 GB). Bestaande anonieme volumes van aimm-dev (drie losse van 0 B,
 plus dat van de huidige `backup`) en oude buildcache zijn niet opgeruimd.
 
+### Review images-dedup (Claude, claude.ai)
+
+Uitgevoerd door Erwins reviewer in claude.ai, op aangeven van Erwin; vastgelegd door de
+bouwer.
+
+PASS (t/m `d3f92dd`). Bevinding, als todo-punt: `setup-env.sh` was na de merge van
+`feature/db-backup` kapot voor elke nieuwe worktree zonder dat een controle het ving,
+omdat verify een eigen env-bestand maakt.
+
 ## Databaseback-up (Claude, 1 november)
 
 Branch `feature/db-backup`: `2cb73b8` deelt de wegwerpprojectlogica van `verify-1b.sh`
