@@ -1790,6 +1790,103 @@ verwijderd.
   Log `artifacts/tbshort-ci-1d1d739-20261101.log`.
 - Niet gemerged; een onafhankelijke herbeoordeling door Codex met PASS staat open.
 
+## Herbeoordeling auditherstel (Codex)
+
+**Oordeel: FAIL.** Op 1 november 2026 beoordeeld: `main..fix/fase1-auditherstel`,
+`63323d5..997e4d4`, in het bijzonder tracebackherstel `1d1d739` van Claude.
+Het wachtwoordlek in de voorgeschreven Compose-aanroep is hersteld. Eén bevinding
+blokkeert acceptatie op de expliciet gevraagde DRY-, YAGNI- en KISS-toets.
+
+### R1 — Verwijder de overbodige tracebacklagen
+
+`compose.yaml:97` stelt `PYTEST_ADDOPTS: --tb=short` in. Deze laag is nodig:
+een verbindingsfout in de integratiefixture geeft daarmee nul geheimtreffers;
+met alleen die optie uitgeschakeld verschijnt het testwachtwoord vier keer in
+libraryframes (`conninfo` en `kwargs`). De overige lagen voorkomen dat lek niet.
+
+Met de korte tracebackstijl leveren `SecretStr` in de integratiefixture en
+`_counts` (`backend/tests/test_seed_integration.py:14–69`) en
+`Field(repr=False)` op `Settings.database_url`
+(`backend/src/aimm/application/config.py:27`) binnen deze testdienst geen extra
+afscherming. Eigen foutinjecties in `_counts` en `Runtime.__init__` geven zowel
+met als zonder deze lagen nul geheimtreffers. Pytest toont de frameargumenten
+immers al niet. Het uitpakken en doorgeven van `SecretStr` voegt hier dus alleen
+code toe; de productieaanpassing van de Settings-repr is voor dit testlek evenmin
+nodig. Losse `repr(Settings)` wordt er wel door afgeschermd, maar een afzonderlijk
+actueel gebruik of contract daarvoor is in deze wijziging niet aangetoond.
+
+Gevraagd herstel: behoud `--tb=short`, herstel de gewone stringfixture en
+stringparameter van `_counts`, verwijder de bijbehorende SecretStr-conversies en
+herstel `Settings.database_url: str`. Dit betreft uitsluitend de in deze branch
+geïntroduceerde afscherming; `AuthSettings.api_key: SecretStr` heeft een eigen
+functie en valt hierbuiten. Herschrijf het herstelverslag naar de uiteindelijke
+oplossing en herhaal foutproef, tegenproef en de voorgeschreven controles.
+Geen code aangepast binnen deze herbeoordeling: bij FAIL vraagt de opdracht alleen
+om bevindingen.
+
+### Eigen uitvoeringsbewijs
+
+Commando: `python3 artifacts/codex-auditherstel-probes.py`, exit 0.
+Het script voert `docker compose run --rm --no-deps -T test` uit; `--no-deps`
+voorkomt wijzigingen aan de bestaande databasecontainer. Voor de verbindingsfout
+zet een tijdelijke Compose-override alleen de test-URL op db-poort 5433. Het
+wachtwoord wordt via Compose-interpolatie doorgegeven. Voor de tegenproef komt
+`-e PYTEST_ADDOPTS=` erbij. Ruwe stdout/stderr blijft uitsluitend in geheugen;
+alleen tellingen, foutmarkers en toestandsmetadata worden bewaard in
+`artifacts/codex-auditherstel-probes.json`.
+
+| Eigen proef | Exit | Waarneming |
+|---|---|---|
+| Bestaande fixture, verbinding geweigerd, `--tb=short` | 1 | 0 treffers op alle vier actuele geheimen; geen conninfo-/kwargs-argumenten |
+| Dezelfde fout, zonder `--tb=short` | 1 | 4 treffers op het testwachtwoord, 0 op de andere geheimen; conninfo-/kwargs-argumenten aanwezig |
+| `_counts`, ontbrekende tabel, huidige lagen | 1 | Juiste foutmarker; 0 geheimtreffers |
+| `Runtime.__init__`, geïnjecteerde RuntimeError, huidige lagen | 1 | Juiste foutmarker; 0 geheimtreffers |
+| Dezelfde twee foutinjecties, SecretStr en repr=False samen verwijderd | elk 1 | Beide juiste foutmarkers; beide 0 geheimtreffers |
+| Ongewijzigde integratietest | 0 | Geslaagd; 0 geheimtreffers |
+
+De aangepaste bronbestanden bestaan alleen in de wegwerpcontainers. Het script
+herlaadt gewijzigde modules vóór pytest; de foutmarkers controleren dat de
+injecties daadwerkelijk geraakt zijn. Een eerdere runtime-injectiepoging raakte
+de al geladen module niet (test exit 0) en telt niet als foutproef. Geen ruwe
+proefuitvoer opgeslagen en geen geheimen getoond. Tijdelijke override verwijderd.
+
+Overige controles:
+
+- `docker compose build test`: exit 0; alleen de testimage gebouwd, log
+  `artifacts/codex-auditherstel-build.log`.
+- `sh scripts/check.sh` op `997e4d4`: exit 0, `LAAG 1 GESLAAGD`; log
+  `artifacts/codex-auditherstel-check.log`.
+- `python3 artifacts/codex-r1-links.py`: exit 0, 229 lokale links en ankers
+  gecontroleerd vóór toevoeging van deze review, 0 fouten; log
+  `artifacts/codex-auditherstel-links.log`. Archiefverwijzingen vanuit architectuur,
+  changelog en todo kloppen. De historische fase-1-todo is vergeleken met
+  `63323d5`: alleen checkboxnotatie, bijlagekoppen, linkdoelen en de expliciete
+  aanduiding van de destijds open DBeaver-proef verschillen; log
+  `artifacts/codex-auditherstel-archief.log`.
+- Linkcontrole na toevoeging van review en todostatus: exit 0, 230 lokale links
+  en ankers, 0 fouten; `artifacts/codex-auditherstel-links-final.log`.
+  `git diff --check`: exit 0.
+- De fase-1-todo bevat compacte statusregels en bewijsverwijzingen; het fase-2-verslag
+  bevat uitsluitend de lege startmelding en archiefverwijzing. Fase 2 niet gestart.
+- Exacte bytescan van 577 bestanden onder `artifacts/`: 0 bestanden met een van de
+  vier actuele geheimen; `artifacts/codex-auditherstel-scan.json` bevat meettijdstip
+  en tellingen. Geen geheime waarden opgeslagen in het bewijs.
+- `aimm-dev` vóór/na: dezelfde volledige container-ID's, images, starttijden,
+  mounts en poortbindings voor db, api en web; alle drie healthy. `.env` bytegelijk
+  op SHA-256. Vergelijkingsresultaat staat in het proef-JSON. Alleen de aparte
+  testdatabase is door de bestaande integratiefixture gebruikt en opnieuw ingericht.
+- `gh run view 41312687659 --json headSha,status,conclusion,url`: exit 0,
+  exact `997e4d440e52ce928f1ac3b3cfce8dd9d282b9f4`, `completed/success`;
+  [branch-CI](https://github.com/efhsg/aimm/actions/runs/41312687659),
+  `artifacts/codex-auditherstel-ci.json`.
+
+Geen nieuwe volledige `verify-1b.sh`-run: deze review eindigt op FAIL en de
+mergevoorwaarde is niet vervuld. De eerdere verify wordt hierboven historisch
+beschreven en niet als eigen uitvoering geclaimd. Geen merge, push of
+branchverwijdering uitgevoerd. De review wordt als afzonderlijke DOC-commit op
+de reviewbranch vastgelegd; `main` blijft ongewijzigd en de map blijft op
+`fix/fase1-auditherstel` voor herstel.
+
 ## Bijlage — Historische fase-1-takenlijst
 
 Overgenomen uit `63323d5:project/aimm_todo.md`; inhoud en historische status
