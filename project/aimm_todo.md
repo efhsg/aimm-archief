@@ -1,7 +1,8 @@
 # AIMM — Todo
 
-**Datum:** 31 oktober 2026  
-**Status:** Stap 1a en 1b gebouwd; laag 1 en verificatie door beide agents uitgevoerd. Herbeoordeling `74d7799` (Codex, 31 okt): N1, N2 en N3 PASS binnen de vastgelegde scope; eindoordeel stap 1b PASS. Laag 1 en `verify-1b.sh` zonder buildcache groen; webnormalisatie met afsluitende slash als grens vastgelegd. CI op GitHub eerder geslaagd (Erwin), in deze review niet opnieuw geverifieerd. Auditherstel M2, M3 (F1.1), M5 en L6 op `fix/audit-1` uitgevoerd, plus herstel van het open risico (`verify-1b.sh` raakt de werkinstantie niet meer); CI op de branch en Codex-review open. Verder open: Next.js actueel vóór fase 2.
+**Datum:** 1 november 2026
+
+**Status:** Fase 1 geaccepteerd: F1.1–F1.5 aangetoond met de vastgelegde uitvoeringslogs, agentreviews en geslaagde CI. Auditherstel en verify met buildcache zijn gereviewd, gemerged en gepusht. Next.js-pin 16.4.3 gelijk aan npm `latest` (1 nov, `pnpm view next dist-tags`, exit 0). Zie [Afsluiting fase 1](aimm_implementation_report.md#afsluiting-fase-1). Fase 2 is niet gestart.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -63,7 +64,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] Lichte GitHub Actions-pushcontrole en een geslaagde run. Workflow `.github/workflows/check.yml` (`sh scripts/check.sh`) op `main`; workflow "Controle" geslaagd bij de push van `145e972` (run 41224946674, 41 s), `974a00b` (41227866742, 47 s) en `82acc87` (41228311702, 51 s) (Erwin, 31 okt, `gh run list -R efhsg/aimm -L 3`; [verslag](aimm_implementation_report.md#ci-run-op-github-31-oktober)).
 - [x] Dependencyonderhoud zonder gegevensverlies. `electron-to-chromium` 1.5.467 → 1.5.468 via `pnpm update` (transitief onder `next`; backend en directe frontend-dependencies waren al actueel binnen hun lijnen); alleen de lockfile gewijzigd, `web` herbouwd en vervangen, nieuwe versie actief, seedrecord en `db`-container behouden; daarna laag 1 en `verify-1a.sh` groen (Claude, 31 okt; logs `artifacts/deps-1b-20261031T163442Z.log`, `artifacts/laag1-20261031T163655Z.log`, `artifacts/verify-1a-20261031T163721Z.log`; [verslag](aimm_implementation_report.md#dependencyonderhoud-31-oktober)).
 - [x] Gebouwde start zonder bronmounts; schone installatie met nieuwe volumes. Alle images zonder buildcache gebouwd terwijl geen database of API draaide, `api` en `web` zonder mounts, rewrite werkt, nieuw volume (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
-- [ ] Next.js actueel vóór fase 2, via het gewone dependencyonderhoud (nu 16.4.3).
+- [x] Next.js actueel vóór fase 2: `pnpm view next dist-tags` op 1 november 2026, exit 0, geeft `latest: 16.4.3`; gelijk aan de exacte pin `dependencies.next` in `frontend/package.json`. Geen dependencywijziging nodig; [bewijs](aimm_implementation_report.md#afsluiting-fase-1).
 - [x] Opleverdoorloop uit het implementatieplan uitvoeren; README en één compact verslag met resultaten en open controles. Ontgrendelen, lezen, hernoemen, onafhankelijk lezen, opnieuw seeden, containers vervangen en opnieuw controleren in één doorloop (Claude, 31 okt; log `artifacts/verify-1b-20261031T172405Z.log`; [verslag](aimm_implementation_report.md#gebruiksketen-31-oktober)).
 
 ### Auditherstel (branch `fix/audit-1`)
@@ -87,7 +88,7 @@ Acceptatie: F1.1–F1.5 in het plan van aanpak.
 - [x] Review door Codex: PASS op `3b78fe9`; schone proef en twee standaardruns exit 0, geen groei of dangling images, cleanup volledig, `aimm-dev` ongewijzigd en healthy; ShellCheck `-S warning` en laag 1 groen ([verslag](aimm_implementation_report.md#review-verify-met-buildcache-codex)).
 - [x] Reviewcommit `965cd89` gepusht en branch-CI groen ([run](https://github.com/efhsg/aimm/actions/runs/41267792651)); merge met `--no-ff` als `225bbd6`, laag 1 op main exit 0, gepusht en main-CI groen ([run](https://github.com/efhsg/aimm/actions/runs/41267975501)). Daarna `docker volume prune -f` op de agent-Engine exit 0: 17 → 1 volume, `aimm-dev_db-data` behouden en `aimm-dev` ongewijzigd healthy ([verslag](aimm_implementation_report.md#afronding-buildcache-review-en-volumeprune-codex)).
 
-**Acceptatie fase 1:** de fictieve aandelenpagina werkt via de beveiligde API en
+- [x] **Acceptatie fase 1 behaald (1 november 2026):** F1.1–F1.5 aangetoond; beoordeling en bewijs per punt in [Afsluiting fase 1](aimm_implementation_report.md#afsluiting-fase-1). De fictieve aandelenpagina werkt via de beveiligde API en
 database; de agents controleren hun eigen code; installatie en gegevensbehoud
 zijn aangetoond. Back-up, HTTPS-ingang, worker, financiële analyse en
 CLI-integraties horen niet bij fase 1.

@@ -191,10 +191,10 @@ Tot 31 oktober was dat `scripts/verify-1a.sh`; de logs van 1a hierboven horen da
 | Dependencies: installatie wijzigt geen lockfiles | Geslaagd (31 okt, schone run) |
 | Dependencies: gewijzigde dependency actief na herbouw, seedrecord behouden | Uitgevoerd door een andere Claude-run ([Dependencyonderhoud](#dependencyonderhoud-31-oktober)) |
 | Testdatabase apart | Geslaagd (31 okt): `aimm_test` met eigen gebruiker, alleen daar wissen de tests |
-| Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Gedeeltelijk: alle processen in containers op een eigen Compose-project; start zonder PromptManager op de host niet getoetst |
+| Zelfstandigheid: start zonder PromptManager, host-Python, -Node of -database | Later aangetoond in een verse clone met alleen eigen runtimeconfiguratie en opslag; via de agent-Engine, niet op een andere host. Zie [Afsluiting fase 1](#afsluiting-fase-1) |
 | CI: een geslaagde run op GitHub | Geslaagd (31 okt, Erwin; [CI-run op GitHub](#ci-run-op-github-31-oktober)) |
 | Agentworkflow: Codex volgt `AGENTS.md` en draait laag 1 zelf | Geslaagd (31 okt), inclusief falende controles en volledig herstel; zie [Review 1b (Codex)](#review-1b-codex) |
-| Next.js actueel vóór fase 2, via het gewone dependencyonderhoud | Open; op 31 okt is 16.4.3 de `latest` op npm |
+| Next.js actueel vóór fase 2, via het gewone dependencyonderhoud | Gecontroleerd op 1 nov: pin en npm `latest` beide 16.4.3; zie [Afsluiting fase 1](#afsluiting-fase-1) |
 
 ## Fase 1b — Gebruiksketen
 
@@ -1438,3 +1438,36 @@ Volledig log: `artifacts/codex-buildcache-prune.log`; volumelijsten
 `codex-buildcache-prune-db-{before,after}.json` en containerinspectie
 `codex-buildcache-prune-dev-after.txt` onder `artifacts/`.
 De host-Engine is niet gepruned. Geen AIMM-code gewijzigd na de gereviewde versie.
+
+
+## Afsluiting fase 1
+
+1 november 2026, Codex, documentcontrole op main `5058ecb`. De acceptatie uit het
+[plan van aanpak](aimm_plan_van_aanpak.md#4-fase-1--werkend-fundament) is aangetoond:
+AIMM toont en hernoemt een fictief aandeel via de beveiligde API en database in
+een zelfstandige Docker-stack. Onderstaande beoordeling hergebruikt uitgevoerd
+bewijs; in deze documentatieronde zijn geen tests of builds gedraaid.
+
+| Punt | Uitkomst en bewijs in verslag en todo |
+|---|---|
+| F1.1 | Aangetoond. [Review fix/audit-1](#review-fixaudit-1-codex), M3 en README-doorloop op `c3d4e3d`: verse clone, installatie-/migratie-/seed-/startcommando's exit 0, drie healthy diensten, readiness 200; alleen eigen netwerk, configuratie en opslag. Logs `artifacts/codex-review-audit1-readme-final.log` en `artifacts/codex-review-audit1-standalone-inspect.json`. Todo: [Auditherstel](aimm_todo.md#auditherstel-branch-fixaudit-1), M3 en naamherstel. |
+| F1.2 | Aangetoond. [Gebruiksketen](#gebruiksketen-31-oktober), databasecontract, single-user toegang en frontendketen op `ae9e05b`: ontgrendelen, lezen en hernoemen; foute toegang 401; ongeldige naam 422 zonder wijziging. `sh scripts/verify-1b.sh` exit 0, log `artifacts/verify-1b-20261031T172405Z.log`. Latere auth- en invoerfixes PASS in [Herbeoordeling 74d7799](#herbeoordeling-74d7799). Todo: [Stap 1b](aimm_todo.md#stap-1b--gebruiksketen), toegang, PATCH en herbeoordelingen. |
+| F1.3 | Aangetoond. Dezelfde [gebruiksketen](#gebruiksketen-31-oktober), stappen 19–23 en 26: onafhankelijk lezen, opnieuw seeden, `--force-recreate` en `down`/`up` behouden één effect met ID `fc0a3811-4c22-4e36-85b5-5133318d336e` en de gewijzigde naam. Zelfde log en exit 0. Todo: [Stap 1b](aimm_todo.md#stap-1b--gebruiksketen), opleverdoorloop. |
+| F1.4 | Aangetoond. Claude: [Dependencyonderhoud](#dependencyonderhoud-31-oktober), log `artifacts/faalcontrole-20261031T163254Z.log`; verboden import exit 1, mypy-typefout exit 1 en TypeScript-typefout exit 2, daarna hersteld en laag 1 groen. Codex: [Agentcontrole herhaald](#agentcontrole-codex-herhaald-31-oktober) op `dd29316`, dezelfde foutuitkomsten en `sh scripts/check.sh` vóór/na exit 0; logs `artifacts/agentcontrole-codex-{check-before-20261031T191135Z,faalcontrole-20261031T191159Z,check-after-20261031T191207Z}.log`. Todo: [Stap 1a](aimm_todo.md#stap-1a--skelet), beide agents en foutproeven. |
+| F1.5 | Aangetoond. [Gebruiksketen](#gebruiksketen-31-oktober) koppelt de controles uit implementatieplan hoofdstuk 9 aan stappen en resultaten; aanvullingen F1.1/F1.4 hierboven. Laatste scriptwijziging: [Review verify met buildcache](#review-verify-met-buildcache-codex), schone en twee cacheruns exit 0, laag 1 groen. Log schone proef `artifacts/verify-1b-20261101T024702Z.log`. [Afronding buildcache](#afronding-buildcache-review-en-volumeprune-codex): main `225bbd6`, laag 1 exit 0 en CI `completed/success`, [run 41267975501](https://github.com/efhsg/aimm/actions/runs/41267975501), opgeslagen in `artifacts/codex-buildcache-ci-main.json`. Todo: [Stap 1a](aimm_todo.md#stap-1a--skelet), [Stap 1b](aimm_todo.md#stap-1b--gebruiksketen), [Auditherstel](aimm_todo.md#auditherstel-branch-fixaudit-1) en [Verify met buildcache](aimm_todo.md#verify-met-buildcache-branch-fixverify-buildcache). |
+
+Next.js: `pnpm view next dist-tags` vanuit `/projects/aim/aimm` op 1 november 2026,
+exit 0, geeft `"latest": "16.4.3"`; de exacte pin in
+[frontend/package.json](../frontend/package.json) is eveneens `16.4.3`.
+`canary: 16.5.0-canary.36` is geen stabiele release. Geen manifest of lockfile gewijzigd.
+
+Grenzen blijven gelden: de zelfstandige runtime is op de agent-Engine aangetoond,
+niet op een andere Docker-host; Chromium draaide in het stacknetwerk. De
+[webnormalisatie bij een afsluitende slash](#herbeoordeling-74d7799) en cookielevensduur
+blijven zoals beschreven. Back-up/herstel vóór echte import en HTTPS bij gebruik
+vanaf een ander apparaat horen bij fase 2. De volgende afhankelijke stap is fase 2,
+na een afzonderlijke opdracht; deze afsluiting start die fase niet.
+
+Documentcontrole: `python3 artifacts/codex-r1-links.py` exit 0, 214 lokale links
+en ankers gecontroleerd, `PASS`; `git diff --check` exit 0. Alleen todo, verslag
+en changelog gewijzigd; de bestaande ongetrackte `.claude/` blijft ongemoeid.

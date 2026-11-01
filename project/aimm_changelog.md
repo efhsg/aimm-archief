@@ -1,12 +1,16 @@
 # AIMM — Historische documentwijzigingen
 
-**Bijgewerkt:** 30 oktober 2026
+**Bijgewerkt:** 1 november 2026
 
 Dit bestand bewaart historische context, inclusief vervangen voorstellen en punten
 die destijds nog open waren. Het is **geen bron voor actuele eisen of taken**.
 Gebruik daarvoor het [implementatieplan](aimm_implementation_plan.md), de daarin
 benoemde documenteigenaars en de [todo-lijst](aimm_todo.md). Versienummers hieronder
 horen bij het genoemde document, niet bij een software-release.
+
+## Faseafsluitingen
+
+- 1 november 2026: fase 1 geaccepteerd op bestaand bewijs voor F1.1–F1.5; Next.js-pin 16.4.3 gelijk aan npm `latest`. Zie [Afsluiting fase 1](aimm_implementation_report.md#afsluiting-fase-1) en de [todo](aimm_todo.md#fase-1--werkend-fundament).
 
 ## Implementatieplan
 
