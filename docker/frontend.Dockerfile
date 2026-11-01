@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 # Buildcontext: de worktree-root (zie .dockerignore).
 
-# Tooling: gepinde Node en pnpm (geen corepack) voor lockfile en dependencywijzigingen.
-# Gebruik met frontend/ gemount op /work (zie README).
+# Tooling: gepinde Node en pnpm (geen corepack), gelijk aan de PromptManager-runner;
+# basis van de andere stages.
 FROM node:26.13.0-trixie-slim AS tooling
 RUN npm install --global pnpm@12.16.1 \
     && npm cache clean --force \
@@ -10,6 +10,12 @@ RUN npm install --global pnpm@12.16.1 \
 ENV NEXT_TELEMETRY_DISABLED=1
 USER node
 WORKDIR /work
+
+# Lockfilecontrole als build-stap, zonder mounts: faalt als pnpm-lock.yaml niet bij
+# package.json past (`docker build --target lockcheck`, zie README).
+FROM tooling AS lockcheck
+COPY --chown=node:node frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --lockfile-only --frozen-lockfile
 
 # App: dependencies uitsluitend uit pnpm-lock.yaml; de build heeft geen draaiende API nodig.
 FROM tooling AS app

@@ -2,10 +2,12 @@
 # Laag-2-verificatie van de databaseback-up (fase 2, F2.5) in een eigen wegwerpproject
 # (scripts/verify-lib.sh): automatische en handmatige back-up (beheermenu), rotatie tot
 # 30 met een vreemd bestand, herstel via het menu met de back-up van vóór het herstel,
-# een mislukt herstel zonder gevolgen, rechten van aimm_app, en dat een niet-main-
-# instantie niet naar een externe map (Drive) schrijft. Stopt bij de eerste afwijking
-# (exit 1); log en screenshots: artifacts/verify-backup-<UTC>.log en …-<label>.png.
-# De werkinstantie (aimm-dev of een worktree) en de echte Drive-map blijven onaangeroerd.
+# een mislukt herstel zonder gevolgen, rechten van aimm_app, en de bestemming: geen
+# bind-mount van een projectpad (alleen AIMM_BACKUP_DIR mag), en een niet-main-instantie
+# met AIMM_BACKUP_DIR weigert. Stopt bij de eerste afwijking (exit 1); log en
+# screenshots: artifacts/verify-backup-<UTC>.log en …-<label>.png. De werkinstantie
+# (aimm-dev of een worktree) en de back-upmap van main blijven onaangeroerd; geen
+# enkele stap mount een hostpad.
 #
 # Gebruik vanuit de repository-root: sh scripts/verify-backup.sh
 set -u
@@ -19,7 +21,22 @@ verify_name=verify-backup
 # shellcheck source=scripts/verify-lib.sh
 . "$(dirname "$0")/verify-lib.sh"
 
-drive="$root/artifacts/.verify-backup-$started-drive"
+# Hostpad van main (README: Back-up en herstel); alleen voor `config` en als waarde in
+# de omgeving van een container, nooit gemount.
+main_backup_dir=/srv/aimm-backups
+
+# Mounts uit `docker compose config`, als "dienst type bron doel" in het log; zet
+# $binds op de bind-mounts ("bron doel"). De configuratie zelf bevat de geheimen en
+# komt daarom niet in het log.
+compose_mounts() {
+    say "\$ dc --profile tools config (alleen de mounts in dit log)"
+    dc --profile tools config >"$out" 2>&1 || fail "docker compose config faalde"
+    mounts=$(awk '/^[^ ]/ { in_services = ($0 == "services:") }
+        in_services && /^  [^ ].*:$/ { service = $1; sub(/:$/, "", service) }
+        in_services && /^      - type: / { type = $3; getline; source = $2; getline; print service, type, source, $2 }' "$out")
+    printf '%s\n' "$mounts" | stamp
+    binds=$(printf '%s\n' "$mounts" | awk '$2 == "bind" { print $3, $4 }')
+}
 
 # SQL als migratierol in de db-container; uitvoer zonder opmaak.
 db_sql() { must dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh "$1"; }
@@ -82,8 +99,21 @@ run git status --short
 begin "Wegwerpproject: eigen env-bestand, projectnaam, web- en databasepoort"
 create_project
 
+begin "Geen bind-mount van een projectpad; alleen AIMM_BACKUP_DIR (docker compose config)"
+compose_mounts
+[ -n "$mounts" ] || fail "geen mounts gevonden in docker compose config"
+[ -z "$binds" ] || fail "bind-mounts zonder AIMM_BACKUP_DIR: $binds"
+say "Zonder AIMM_BACKUP_DIR: alleen volumes, geen bind-mounts"
+say "Met AIMM_BACKUP_DIR=$main_backup_dir (tijdelijk geëxporteerd, daarna weer ongezet):"
+AIMM_BACKUP_DIR=$main_backup_dir
+export AIMM_BACKUP_DIR
+compose_mounts
+unset AIMM_BACKUP_DIR
+[ "$binds" = "$main_backup_dir /backups" ] || fail "verwacht alleen $main_backup_dir op /backups, gevonden: $binds"
+say "Met AIMM_BACKUP_DIR: precies één bind-mount, $binds"
+
 begin "Images bouwen (met buildcache)"
-must dc --profile tools build api web backup e2e
+must dc --profile tools build db api web backup e2e
 
 begin "Database starten, migreren en seeden"
 must dc up -d --wait --wait-timeout 120 db
@@ -114,19 +144,15 @@ backups
 must docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' "$(container backup)"
 expect "volume:${project}_backups:/backups"
 
-begin "Geen Drive buiten main: een ander project met AIMM_BACKUP_DIR weigert te starten"
-mkdir "$drive" || fail "kan testmap $drive niet maken"
-say "\$ AIMM_BACKUP_DIR=$drive dc run --rm -T --no-deps backup"
-(
-    AIMM_BACKUP_DIR=$drive
-    export AIMM_BACKUP_DIR
-    dc run --rm -T --no-deps backup
-) >"$out" 2>&1 && fail "backup startte met AIMM_BACKUP_DIR in $project"
-stamp <"$out"
+begin "Niet-main met AIMM_BACKUP_DIR weigert te starten (alleen de omgeving, geen mount)"
+backups
+before=$(cat "$out")
+run dc run --rm -T --no-deps -e AIMM_BACKUP_DIR=$main_backup_dir backup &&
+    fail "backup startte met AIMM_BACKUP_DIR in $project"
 expect "Geweigerd: AIMM_BACKUP_DIR is alleen voor aimm-dev"
-[ -z "$(ls -A "$drive")" ] || fail "er staat iets in de testmap $drive"
-rmdir "$drive" || fail "kan testmap $drive niet verwijderen"
-say "Testmap bleef leeg en is verwijderd"
+backups
+[ "$(cat "$out")" = "$before" ] || fail "de inhoud van /backups is veranderd"
+say "Geweigerd vóór enige back-up; /backups ongewijzigd"
 
 begin "Handmatig via het beheermenu: Back-up maken"
 menu back-up backup

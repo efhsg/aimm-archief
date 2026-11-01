@@ -166,8 +166,8 @@ create_project() {
     work_project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env 2>/dev/null | tail -n 1)
     say "Werkinstantie (alleen de naam uit .env, als die bestaat): ${work_project:-geen}"
     [ "$project" != "$work_project" ] || fail "wegwerpproject heeft de naam van de werkinstantie"
-    db_image=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\)[[:space:]]*$/\1/p' compose.yaml | head -n 1)
-    [ -n "$db_image" ] || fail "geen postgres-image in compose.yaml"
+    db_image=$(sed -n 's/^FROM[[:space:]]\{1,\}\(postgres:[^[:space:]]*\)[[:space:]]\{1,\}AS db[[:space:]]*$/\1/p' docker/db.Dockerfile | head -n 1)
+    [ -n "$db_image" ] || fail "geen postgres-image in docker/db.Dockerfile"
     docker image inspect "$db_image" >/dev/null 2>&1 || must docker pull "$db_image"
     # Claim op de projectnaam: de containernaam is per Engine uniek. Alleen na een
     # geslaagde claim ruimt dit script het project ook weer op.

@@ -11,8 +11,9 @@
 # Schema `backup` (aanvragen en lijst) zit niet in een back-up; herstel laat het staan.
 #
 # Bestemming /backups: standaard het volume `backups` van dit Compose-project. Alleen
-# main (project aimm-dev) zet AIMM_BACKUP_DIR naar de Drive-map; elk ander project
-# met AIMM_BACKUP_DIR weigert hier te starten en schrijft dus nooit naar die map.
+# main (project aimm-dev) zet AIMM_BACKUP_DIR naar een hostpad (/srv/aimm-backups); elk
+# ander project met AIMM_BACKUP_DIR weigert hier te starten en schrijft dus nooit naar
+# die map.
 # Verbinding via PGHOST, PGUSER, PGPASSWORD en PGDATABASE uit de omgeving.
 set -u
 

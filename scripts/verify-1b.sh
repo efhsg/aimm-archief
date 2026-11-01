@@ -29,7 +29,14 @@ case ${1:-} in
         exit 2
         ;;
 esac
-if [ "$build_mode" = clean ]; then no_cache=--no-cache; else no_cache=; fi
+# De lockfilecontrole draait ook met buildcache altijd opnieuw (--no-cache-filter).
+if [ "$build_mode" = clean ]; then
+    no_cache=--no-cache
+    lock_cache=--no-cache
+else
+    no_cache=
+    lock_cache="--no-cache-filter lockcheck"
+fi
 
 verify_name=verify-1b
 # shellcheck source=scripts/verify-lib.sh
@@ -131,12 +138,9 @@ must docker run --rm "$backend_tooling" sh -c 'python --version && uv --version'
 expect "Python 3.15.2"
 expect "uv 0.13.6"
 
-begin "uv.lock is actueel (alleen-lezen mounts)"
-must docker run --rm \
-    -v "$root/backend/pyproject.toml:/work/pyproject.toml:ro" \
-    -v "$root/backend/uv.lock:/work/uv.lock:ro" \
-    -v "$root/backend/.python-version:/work/.python-version:ro" \
-    "$backend_tooling" uv lock --check
+begin "uv.lock is actueel (build-stap lockcheck, zonder mounts)"
+must docker build $lock_cache --progress=plain --output type=cacheonly --target lockcheck -f docker/backend.Dockerfile .
+expect "RUN uv lock --check"
 expect "Resolved"
 
 begin "Tooling-image frontend bouwen"
@@ -147,19 +151,17 @@ must docker run --rm "$frontend_tooling" sh -c 'node --version && pnpm --version
 expect "v26.13.0"
 expect "12.16.1"
 
-begin "pnpm-lock.yaml is actueel (alleen-lezen mounts)"
-must docker run --rm \
-    -v "$root/frontend/package.json:/work/package.json:ro" \
-    -v "$root/frontend/pnpm-lock.yaml:/work/pnpm-lock.yaml:ro" \
-    -v "$root/frontend/pnpm-workspace.yaml:/work/pnpm-workspace.yaml:ro" \
-    "$frontend_tooling" pnpm install --lockfile-only --frozen-lockfile
+begin "pnpm-lock.yaml is actueel (build-stap lockcheck, zonder mounts)"
+must docker build $lock_cache --progress=plain --output type=cacheonly --target lockcheck -f docker/frontend.Dockerfile .
+expect "RUN pnpm install --lockfile-only --frozen-lockfile"
+expect "Done in"
 
 begin "App-images bouwen (er draait geen database of API)"
 must dc ps --all --quiet
 [ ! -s "$out" ] || fail "er draaien nog containers tijdens de build"
 # Met profiel tools: ook de testimage (integratietests); migrate gebruikt de backendimage.
 must dc --profile tools build $no_cache
-must docker image inspect --format '{{.RepoTags}}' "$project-backend" "$project-web" "$project-backend-test" "$project-e2e"
+must docker image inspect --format '{{.RepoTags}}' "$project-db" "$project-backend" "$project-web" "$project-backend-test" "$project-e2e"
 
 begin "Database starten"
 must dc up -d --wait --wait-timeout 120 db
@@ -231,8 +233,9 @@ for service in api web; do
     must docker inspect -f '{{len .Mounts}} mounts: {{range .Mounts}}{{.Type}}:{{.Source}} {{end}}' "$(container "$service")"
     expect "0 mounts"
 done
-must docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}' "$(container db)"
-say "db: alleen het volume en docker/db-init.sh (alleen-lezen) zijn gemount"
+# db: alleen het eigen volume; docker/db-init.sh zit in de image (geen bind-mount).
+must docker inspect -f '{{len .Mounts}} mounts: {{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' "$(container db)"
+expect "1 mounts: volume:${project}_db-data:/var/lib/postgresql "
 must dc exec -T web sh -c 'env | cut -d= -f1 | sort'
 expect_not "AIMM_API_KEY"
 expect_not "DATABASE_URL"

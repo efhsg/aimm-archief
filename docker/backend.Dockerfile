@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 # Buildcontext: de worktree-root (zie .dockerignore).
 
-# Tooling: gepinde Python en uv voor lockfiles en dependencywijzigingen.
-# Gebruik met backend/ gemount op /work (zie README); de omgeving blijft in de container.
+# Tooling: gepinde Python en uv, gelijk aan de PromptManager-runner; basis van de
+# andere stages.
 FROM python:3.15.2-slim-trixie AS tooling
 COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /uvx /usr/local/bin/
 ENV UV_PYTHON_DOWNLOADS=never \
@@ -13,6 +13,12 @@ RUN groupadd --gid 1000 aimm \
     && install -d -o 1000 -g 1000 /opt/venv /work /app
 USER 1000:1000
 WORKDIR /work
+
+# Lockfilecontrole als build-stap, zonder mounts: faalt als uv.lock niet bij
+# pyproject.toml past (`docker build --target lockcheck`, zie README).
+FROM tooling AS lockcheck
+COPY --chown=1000:1000 backend/pyproject.toml backend/uv.lock backend/.python-version ./
+RUN uv lock --check
 
 # App: dependencies uitsluitend uit uv.lock, zonder dev-dependencies.
 FROM tooling AS app
