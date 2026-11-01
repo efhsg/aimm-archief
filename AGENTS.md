@@ -57,7 +57,8 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   eenmalig per clone met `git config core.hooksPath .githooks` (geldt dan ook voor
   alle worktrees); omzeil hem niet met `--no-verify`.
 - Code-branches alleen in een eigen worktree; de hoofdmap blijft op `main`. Eén
-  schrijvende run per map.
+  schrijvende run per map. Kopieer vóór het verwijderen van een worktree de logs uit
+  zijn `artifacts/` naar `artifacts/` van de hoofdmap; `git worktree remove` wist ze.
 - `aimm-dev` (de instantie van de hoofdmap) is Erwins werkinstantie met echte data.
   Test er niet tegen; werk hem alleen bij na een merge naar `main`.
 - Neem technische keuzes binnen de afgesproken richting zelf. Leg Erwin alleen
