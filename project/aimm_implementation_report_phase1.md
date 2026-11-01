@@ -1913,6 +1913,29 @@ De gevraagde vergelijking met `997e4d4` staat in
 `artifacts/auditherstel-r1.diff`, gegenereerd met
 `git diff 997e4d4..HEAD -- backend compose.yaml` na de herstelcommit.
 
+### Onafhankelijke review en mergeopdracht
+
+Erwin bevestigt op 1 november 2026: **review van `528a6b1` door Claude: PASS**.
+Dit is door de gebruiker aangeleverd reviewbewijs; de onderliggende reviewtekst
+is niet in deze run gelezen. Daarmee is ook het R1-herstel door de andere agent
+beoordeeld. Codex heeft de herstelbranch niet zelfstandig als onafhankelijke
+reviewer van zijn eigen wijziging opgevoerd.
+
+Branch-CI op exact `528a6b1f26999ba383580f2bbae544754fad9e34` gecontroleerd met
+`gh run view 41314241760 --json headSha,status,conclusion,url`: exit 0,
+`completed/success`; [Controle](https://github.com/efhsg/aimm/actions/runs/41314241760).
+De bestaande volledige verify op de voorafgaande code staat hierboven beschreven;
+R1 wijzigt uitsluitend de integratietest, waarvoor laag 1, de integratietest en
+lekproef opnieuw groen zijn uitgevoerd.
+
+Erwin geeft nu expliciet opdracht tot merge met `--no-ff`, laag 1 op main,
+push, controle van main-CI en verwijdering van de herstelbranch lokaal en op
+origin. Dit vervangt het eerdere mergeverbod voor het R1-herstel.
+Deze reviewvastlegging wordt eerst afzonderlijk gecommit en gepusht; vóór merge
+wordt ook de CI van die nieuwe branchtip gecontroleerd. Het opleverantwoord en
+de logs onder `artifacts/auditherstel-merge-*` leggen de daarna waargenomen
+merge-, controle-, push- en opruimstatus vast.
+
 ## Bijlage — Historische fase-1-takenlijst
 
 Overgenomen uit `63323d5:project/aimm_todo.md`; inhoud en historische status
