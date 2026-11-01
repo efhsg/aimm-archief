@@ -3,15 +3,16 @@
 # overschreven: ontbreken daarin alleen de geheimen van stap 1b (API-sleutel en
 # databasewachtwoorden van de applicatie- en testrol), dan voegt het script die toe
 # en laat het elke bestaande waarde staan.
-# De projectnaam volgt altijd uit de mapnaam, nooit uit het soort checkout:
-#   map aimm:          COMPOSE_PROJECT_NAME=aimm-dev, poort 8504
-#   elke andere map:   COMPOSE_PROJECT_NAME=aimm-<map> (een voorvoegsel aimm- telt niet
-#                      dubbel: aimm-f11 wordt aimm-f11), eerste vrije poort vanaf 8505
-# Zo krijgt ook een losse clone een eigen project en raakt die nooit het volume van main.
-# Vrij betekent: niet in de .env van een andere worktree en publiceerbaar op 127.0.0.1.
-# Dat laatste toetst een korte probecontainer op dezelfde Docker Engine die de stack
-# start; `ss` zou in de PromptManager-runner alleen het eigen netwerk zien. Is de poort
-# van main bezet of de Engine onbereikbaar, dan stopt het script zonder .env (exit 1).
+# Elke nieuwe projectnaam is aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>.
+# De mapnaam wordt genormaliseerd naar kleine letters, cijfers en streepjes.
+# aimm-dev blijft alleen behouden in de bestaande .env van main; setup genereert
+# die naam nooit. De padhash onderscheidt ook clones met dezelfde mapnaam; vier
+# hextekens sluiten botsingen tussen andere nieuwe projecten niet volledig uit.
+# De eerste vrije poort vanaf 8505 wordt gekozen: niet in de .env van een andere
+# worktree en publiceerbaar op 127.0.0.1. Dat laatste toetst een korte probecontainer
+# op dezelfde Docker Engine die de stack start; `ss` zou in de PromptManager-runner
+# alleen het eigen netwerk zien. Is de Engine onbereikbaar, dan stopt het script
+# zonder .env (exit 1).
 # Gebruik vanuit de worktree: sh docker/setup-env.sh
 set -eu
 
@@ -80,38 +81,22 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 dir_name=$(basename "$root")
-if [ "$dir_name" = aimm ]; then
-    project=aimm-dev
-    port=8504
-    if ! port_free "$port"; then
-        echo "Poort $port op 127.0.0.1 is bezet; main gebruikt vast $port. Stop wat die poort gebruikt" >&2
-        echo "(docker ps, of een hostproces) en draai dit script opnieuw. Geen .env aangemaakt." >&2
-        exit 1
-    fi
-else
-    suffix=$(printf '%s\n' "$dir_name" | sed 's/^aimm-//' | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
-    if [ -z "$suffix" ]; then
-        echo "Kan geen suffix afleiden uit de mapnaam: $root" >&2
-        exit 1
-    fi
-    case $suffix in
-        dev | verify-*)
-            # aimm-dev hoort bij de map aimm; aimm-verify-* zijn wegwerpprojecten van verify-1b.sh.
-            echo "Mapnaam $dir_name geeft projectnaam aimm-$suffix, die gereserveerd is; kies een andere mapnaam." >&2
-            exit 1
-            ;;
-    esac
-    project="aimm-$suffix"
-    taken=$(reserved_ports | sort -un)
-    port=8505
-    while printf '%s\n' "$taken" | grep -qx "$port" || ! port_free "$port"; do
-        port=$((port + 1))
-        if [ "$port" -gt 8599 ]; then
-            echo "Geen vrije poort in 8505-8599; geen .env aangemaakt." >&2
-            exit 1
-        fi
-    done
+suffix=$(printf '%s\n' "$dir_name" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
+if [ -z "$suffix" ]; then
+    echo "Kan geen suffix afleiden uit de mapnaam: $root" >&2
+    exit 1
 fi
+path_hash=$(printf '%s' "$root" | sha256sum | cut -c 1-4)
+project="aimm-$suffix-$path_hash"
+taken=$(reserved_ports | sort -un)
+port=8505
+while printf '%s\n' "$taken" | grep -qx "$port" || ! port_free "$port"; do
+    port=$((port + 1))
+    if [ "$port" -gt 8599 ]; then
+        echo "Geen vrije poort in 8505-8599; geen .env aangemaakt." >&2
+        exit 1
+    fi
+done
 
 password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 hostname="$project.localhost"

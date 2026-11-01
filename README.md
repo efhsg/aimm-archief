@@ -63,13 +63,16 @@ De pagina vraagt eerst om de API-sleutel: de waarde van `AIMM_API_KEY` in `.env`
 HttpOnly-cookie voor `/api/v1` (standaard 30 dagen); "Vergrendelen" wist die. Lokale
 clients gebruiken `Authorization: Bearer <sleutel>`.
 
-`setup-env.sh` leidt de projectnaam af van de mapnaam: de map `aimm` krijgt `aimm-dev`
-en poort 8504, elke andere map `aimm-<map>` (`aimm-f11` blijft `aimm-f11`; geldt ook voor
-een losse clone) en de eerste poort vanaf 8505 die niet in de `.env` van een andere
-worktree staat en die Docker op 127.0.0.1 kan publiceren. De namen `aimm-dev` buiten de
-map `aimm` en `aimm-verify-*` zijn gereserveerd; dan stopt het script. Dat toetst een korte probecontainer met de
-`db`-image, zodat het ook in de runner klopt (die ziet de hostpoorten niet). Is 8504
-in de map `aimm` bezet of Docker onbereikbaar, dan stopt het script zonder `.env`. De `.env`
+`setup-env.sh` maakt voor elke nieuwe `.env` de projectnaam
+`aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>`. De mapnaam wordt
+omgezet naar kleine letters, cijfers en streepjes; ook een clone in een map `aimm`
+krijgt zo een naam als `aimm-aimm-1a2b`. `aimm-dev` blijft alleen bestaan via de
+bestaande `.env` van main; setup genereert die naam nooit. Vier hextekens beperken
+botsingen tussen nieuwe projecten, maar sluiten ze niet volledig uit.
+De webpoort is de eerste vanaf 8505 die niet in de `.env` van een andere worktree
+staat en die Docker op 127.0.0.1 kan publiceren. Dat toetst een korte probecontainer
+met de `db`-image, zodat het ook in de runner klopt (die ziet de hostpoorten niet).
+Is Docker onbereikbaar, dan stopt het script zonder `.env`. De `.env`
 krijgt rechten 600, een willekeurig databasewachtwoord en drie geheimen van 256 bits:
 `AIMM_API_KEY`, `AIMM_DB_APP_PASSWORD` en `AIMM_DB_TEST_PASSWORD`. Bestaat `.env` al,
 dan voegt het script alleen ontbrekende geheimen toe; elke bestaande waarde blijft.
@@ -205,7 +208,7 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 |---|---|
 | `required variable … is missing` | `.env` ontbreekt of mist een geheim: `sh docker/setup-env.sh` |
 | `api` start niet: `Ongeldige configuratie: AIMM_API_KEY …` | Sleutel ontbreekt of is te kort: `sh docker/setup-env.sh` of zelf een langere waarde |
-| `api` of seed: `password authentication failed for user "aimm_app"` | Volume van vóór 1b: `docker compose down --volumes` (wist de fictieve data), daarna migreren en seeden |
+| `api` of seed: `password authentication failed for user "aimm_app"` | Gebruik de oorspronkelijke `.env` die bij dit volume hoort. Ontbreekt die, kies dan voor een nieuwe instantie een nieuwe `COMPOSE_PROJECT_NAME` en bijpassende `AIMM_HOSTNAME` in `.env`, en voer de installatiestappen uit; het oude volume blijft behouden |
 | Pagina toont het ontgrendelscherm | Sleutel uit `.env` invullen; na rotatie of 30 dagen opnieuw nodig |
 | Ontgrendelen of opslaan geeft "Origin niet toegestaan" (403) | Open de pagina via `http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`, niet via `127.0.0.1` |
 | Pagina toont "Er zijn nog geen aandelen" | Seed nog niet uitgevoerd |

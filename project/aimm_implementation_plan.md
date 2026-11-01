@@ -1,7 +1,7 @@
 # AIMM — Technisch implementatieplan
 
 **Datum:** 30 oktober 2026  
-**Versie:** 1.39  
+**Versie:** 1.40\
 **Status:** Plan voor fase 1 (ontwikkelfundament); implementatie nog niet gestart.  
 **Doelproject:** `/opt/dev/aim/aimm`
 
@@ -41,7 +41,7 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 | Node | 26 LTS, gelijk aan de PromptManager-runner (26.13.0) |
 | Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest; één Playwright-smoketest in Chromium |
 | API-typen | openapi-typescript, gegenereerd uit een geëxporteerd schema |
-| Compose | Eén Compose-project per worktree, naam (uit de mapnaam) en webpoort uit `.env`; map `aimm`: `aimm-dev`, `127.0.0.1:8504`; andere mappen `aimm-<map>` vanaf 8505; `verify-1b.sh` in een wegwerpproject vanaf 8600 |
+| Compose | Eén Compose-project per worktree, naam en webpoort uit `.env`; nieuwe naam `aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>` vanaf poort 8505; `aimm-dev`/8504 alleen via de bestaande `.env` van main; `verify-1b.sh` in een wegwerpproject vanaf 8600 |
 | Toegang | Eén eigenaar, één langlevende API-sleutel; geen gebruikers of rollen |
 | Repository en CI | GitHub `efhsg/aimm`, private tot fase 2; lichte GitHub Actions-controle bij push (`sh scripts/check.sh`), geen deployment |
 | Agentomgeving | Ontwikkelen via PromptManager, project-stack `static`, root `/projects/aim/aimm`; zie hoofdstuk 3 |
@@ -97,9 +97,9 @@ de [README](../README.md); op de host en in de runner zijn ze gelijk.
   worktrees op de host en in de runner werken.
 - Eigen database per worktree: elke worktree is een eigen Compose-project met eigen
   containers, netwerk en PostgreSQL-volume. Het setupcommando maakt de ontbrekende
-  `.env` van de worktree aan met eigen `COMPOSE_PROJECT_NAME` (`aimm-<suffix>`, uit de
-  mapnaam), webpoort, hostnaam en (vanaf 1b) sleutel. Start een tweede stack pas wanneer
-  je hem nodig hebt. `verify-1b.sh` raakt de werkinstantie niet: het draait in een eigen
+  `.env` van de worktree aan met eigen `COMPOSE_PROJECT_NAME`
+  (`aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>`), webpoort, hostnaam en
+  (vanaf 1b) sleutel. Start een tweede stack pas wanneer je hem nodig hebt. `verify-1b.sh` raakt de werkinstantie niet: het draait in een eigen
   wegwerpproject en ruimt dat na afloop op.
 - Elke instantie heeft een eigen hostnaam, bijvoorbeeld `aimm-<suffix>.localhost`;
   host-only cookies zijn per hostnaam gescheiden, een andere poort alleen niet.
