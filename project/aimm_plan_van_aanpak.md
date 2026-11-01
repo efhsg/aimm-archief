@@ -117,8 +117,8 @@ bedrijfsdata voor analyses zonder afhankelijkheid van FMP-beschikbaarheid.
 
 **Scope:** echte effecten invoeren/selecteren, rijke Tiptap-notities, documenten
 toevoegen en terugvinden. Evidence beheert brongegevens. Richt vóór de eerste echte
-import back-up en herstel in volgens het [back-upbeleid](aimm_techstack.md#bestandsopslag--vastgesteld),
-inclusief de eigen bestandsopslag. Bouw ook de eerste FMP-adapter binnen Evidence:
+import de databaseback-up in volgens het [back-upbeleid](aimm_techstack.md#back-up--vastgesteld).
+Bouw ook de eerste FMP-adapter binnen Evidence:
 expliciete import van de benodigde bedrijfsidentiteit en financiële historie naar
 lokale opslag volgens het [MVP-contract](aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)
 en de [opslaguitwerking](aimm_techstack.md#fmp-import-en-lokale-opslag).
@@ -136,7 +136,7 @@ Geen generieke document-AI, OCR-pijplijn of automatische analyse.
 | F2.2 | Sla een Tiptap-document met opmaak en ondersteunde verwijzing op, heropen en wijzig het | Inhoud en ondersteunde structuur blijven behouden volgens het editorcontract; revisies/verwijzingen blijven consistent |
 | F2.3 | Zoek een unieke testterm, wijzig die term en herbouw de zoekrepresentatie | De juiste notitie wordt gevonden; verwijderde tekst verdwijnt uit actuele zoekresultaten; herbouw levert dezelfde actuele treffers |
 | F2.4 | Vraag een ontbrekend document en een referentie buiten de toegestane opslag op | Verklaarbare fout; geen willekeurige bestanden of gegevens uit een ander dossier teruggegeven |
-| F2.5 | Maak een back-up volgens het beleid en herstel database en bestanden gezamenlijk in een geïsoleerde instantie; controleer rotatie en externe kopie | Notities leesbaar, documenten via hun dossierreferentie bereikbaar en bestandsinhoud gelijk aan de bron, gecontroleerd met hash; back-upbeleid aangetoond, inclusief externe synchronisatie |
+| F2.5 | Maak een databaseback-up automatisch en via het beheermenu, herstel er een via het menu in een wegwerpinstantie en controleer rotatie en bestemming | Gegevens na herstel gelijk aan de gekozen back-up; vooraf is een back-up van de huidige stand gemaakt; na elke back-up maximaal 30 eigen bestanden, de oudste eerst weg en andere bestanden onaangeroerd; alleen main schrijft naar de Drive-map |
 | F2.6 | Importeer een kleine vaste FMP-fixture en een beperkte echte levering; blokkeer daarna FMP en lees de dataset opnieuw, ook na herstel | Ruwe payload, genormaliseerde feiten en herkomst zijn lokaal aanwezig en consistent; leesacties veroorzaken nul FMP-requests; echte import toont werkende aansluiting |
 | F2.7 | Vergelijk de minimale gegevenslijst met een volledig en een bewust onvolledig Ahold-testsnapshot | Verplichte velden, perioden en eenheden zijn expliciet; de volledigheidscontrole vindt de vooraf aangebrachte lacune en toont conflicten zonder nulwaarden te verzinnen |
 | F2.8 | Extraheer een tekst-PDF en aangeleverde tekst, zoek een bekende passage en probeer een scan zonder tekst | De tekst is terug te vinden onder de juiste bronrevisie en fysieke PDF-pagina of passage-ID; niet-leesbare inhoud krijgt geen successtatus |

@@ -19,7 +19,7 @@ schrijven en onderhouden de code; zij moeten hun eigen wijzigingen kunnen contro
 Buiten fase 1: back-up en herstel, private HTTPS-ingang, worker, FMP, AI-functionaliteit,
 financiële berekeningen en productiedeployment. Back-up en herstel worden ingericht
 vóór de eerste echte import in fase 2; het beleid staat in de
-[techstack](aimm_techstack.md#bestandsopslag--vastgesteld). Fase 1 gebruikt alleen
+[techstack](aimm_techstack.md#back-up--vastgesteld). Fase 1 gebruikt alleen
 localhost; de private HTTPS-ingang volgt zodra AIMM vanaf een ander apparaat wordt gebruikt.
 
 Het [plan van aanpak](aimm_plan_van_aanpak.md) beheert fasevolgorde en acceptatie,

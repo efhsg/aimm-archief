@@ -34,9 +34,8 @@ AIMM blijft zelfstandig zonder PromptManager draaien.
 
 Acceptatie: F2.1–F2.9 in het plan van aanpak.
 
-- [ ] Vóór de eerste echte import: back-up en herstel in Docker inrichten volgens het [back-upbeleid](aimm_techstack.md#bestandsopslag--vastgesteld), inclusief planning, naamgeving en rotatie per omgeving.
-- [ ] Schrijfrechten, externe synchronisatie en retentie op de externe bestemming verifiëren; een lokale back-up bewijst geen externe kopie.
-- [ ] Databaseherstel naar een geïsoleerde instantie uitvoeren vóór de eerste echte import.
+- [ ] Vóór de eerste echte import: databaseback-up volgens het [back-upbeleid](aimm_techstack.md#back-up--vastgesteld) (dagelijks, maximaal 30, maken en herstellen via het beheermenu). Gebouwd en geverifieerd op branch `feature/db-backup`; zie het [verslag](aimm_implementation_report.md#databaseback-up-claude-1-november). Review en merge open.
+- [ ] Na de merge: Drive-map in de agent-Engine beschikbaar en schrijfbaar maken, `AIMM_BACKUP_DIR` in de `.env` van main zetten, aimm-dev bijwerken en de eerste back-up van main in de Drive-map controleren.
 - [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
 - [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): FMP-data alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
 - [ ] Echte aandelen en dossierkoppelingen realiseren.
@@ -47,7 +46,6 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [ ] Fixture en echte import toetsen; lokale dataset met geblokkeerde FMP-toegang lezen en herstellen.
 - [ ] Tiptap-notities, documentopslag en zoeken realiseren volgens de techstack.
 - [ ] Teksthoudende PDF's en aangeleverde tekst ontsluiten met bron-/pagina-/passageverwijzingen; onleesbare inhoud zichtbaar afhandelen.
-- [ ] Samenhangend herstel uitbreiden met bestanden en de dossierdoorloop verifiëren (F2.5).
 
 ## Fase 3 — Eerste financiële analyse
 
@@ -80,7 +78,7 @@ Acceptatie: F5.1–F5.7 in het plan van aanpak.
 - [ ] Kwalitatieve conclusies toetsen op onderscheid tussen feiten, aannames en gevolgtrekkingen, onzekerheden en relevant tegenbewijs volgens kennisborging.
 - [ ] Kwalitatief onderzoek met geselecteerde bronnen realiseren; CLI-ondersteuning voor gericht webonderzoek aantonen vóór aanbieden, anders de aangeleverde-bronnenroute gebruiken.
 - [ ] Streaming, annulering, toolrechten en fout-/herstelgedrag controleren volgens het chatontwerp.
-- [ ] Persistente CLI-opslag en samenhangend herstel uitbreiden en verifiëren.
+- [ ] Persistente CLI-opslag verifiëren; CLI-sessies vallen buiten de [back-up](aimm_techstack.md#back-up--vastgesteld).
 - [ ] Claude aansluiten en diens abonnementslogin en sessiehervatting afzonderlijk bewijzen.
 
 ## Fase 6 — Beslissingsondersteuning en leren
