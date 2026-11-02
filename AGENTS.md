@@ -22,7 +22,7 @@ de inrichting van fase 1 in het [implementatieplan](project/aimm_implementation_
 | AI-uitvoering en chat | [Chatontwerp](project/aimm_chat_architecture.md): begin bij CLI-proef en Minimale eerste uitvoering |
 | Editor, zoeken, back-up of technologiekeuze | [Techstack](project/aimm_techstack.md), alleen het betrokken onderwerp |
 | Bedrijfsdata laden en actualiseren | [MVP](project/aimm_mvp.md): Lokale bedrijfsdata als analysebron; techstack: Leveranciersimport en lokale opslag |
-| Financiële functionaliteit | MVP: actuele scope en methodebesluit |
+| Financiële functionaliteit | MVP: actuele scope en methodebesluit; [specificatie kwaliteits- en prijsanalyse](project/price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md); [herontwerp kwaliteit en prijs](project/price_quality_analysis/herontwerp_kwaliteit_prijs.md) |
 
 Lees bij codewijzigingen ook de bestaande code en de modulesectie in
 [ARCHITECTURE.md](ARCHITECTURE.md). Definitie en changelog zijn geen standaard leeswerk.
