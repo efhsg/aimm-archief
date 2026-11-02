@@ -10,13 +10,14 @@ van het contract. De [techstack](aimm_techstack.md#leveranciersimport-en-lokale-
 blijft eigenaar van import en opslag. Fase 3 bevestigt de lijst tegen de dan
 geharmoniseerde methode.
 
-**Belangrijkste beperking:** er zijn **geen echte EODHD-aanvragen gedaan (0)**. De
-opdracht noemde de plek van de sleutel niet (`<PAD>`). In deze runner stond geen
-EODHD-variabele in de omgeving en geen EODHD-sleutel in `.env`. Deel 1 is daarom
-niet met Ahold-data getoetst. Wat hieronder over EODHD staat, komt uit de openbare
-EODHD-documentatie (opgehaald op 2 november 2026; kopie in
-`artifacts/eodhd-validatie/docs/`, niet in Git) en uit de code van `aim_old`. Alles wat
-alleen met een echte Ahold-levering vast te stellen is, staat als **te verifiëren**.
+**Uitvoering deel 1:** op 2 november 2026 zijn met de sleutel uit `.env` 7 begrensde
+EODHD-requests gedaan: 5 data-aanvragen en 2 gebruikscontroles. Volgens de
+gebruiksteller kostte dat **14 API-calls** (van 66 naar 80). De ruwe antwoorden staan
+in `artifacts/eodhd-validatie/raw/`, niet in Git; de token is daar uit verwijderd.
+Ter controle van de mapping is één Ahold-bron gelezen: het persbericht over Q4 2025
+van 11 februari 2026 (kopie in `artifacts/eodhd-validatie/ahold/`). De PDF-rapporten
+van Ahold kon `web-fetch` niet lezen. Geraadpleegde EODHD-documentatie staat in
+`artifacts/eodhd-validatie/docs/`.
 
 De gevraagde skillreferenties (`eodhd.md`, `rekenprotocol.md`,
 `financiele-gevallen.md` van `aandeel` 3.57.2) staan niet in deze runner:
@@ -25,46 +26,35 @@ Ze zijn dus niet gebruikt.
 
 ## 1. EODHD-dekking voor Ahold Delhaize
 
-### Uitgevoerd
+### Aanvragen
 
-| Onderdeel | Uitkomst |
-|---|---|
-| Echte API-aanvragen | **0**; sleutel niet beschikbaar |
-| Ruwe antwoorden in `artifacts/eodhd-validatie/` | Geen. Alleen documentatiepagina's in `docs/` (fundamentals, EOD, dividenden/splitsingen, limieten) |
-| `aim_old` | Gebruikte EODHD alleen voor dividenden en splitsingen. De fixtures zijn van een Amerikaans aandeel (USD, splitsingen 2/1, 7/1, 4/1), niet van Ahold |
+| # | Aanvraag | HTTP | Kosten | Uitkomst |
+|---|---|---|---|---|
+| 0 | `GET /api/user` (voor en na) | 200 | 0 calls | Betaald maandabonnement, 100.000 calls per dag; fundamentals zitten erin |
+| 1 | `GET /api/exchange-symbol-list/AS` | 200 | 1 call | 531 symbolen; Ahold: `AD`, EUR, `NL0011794037`, "Common Stock" |
+| 2 | `GET /api/v1.1/fundamentals/AD.AS` | 200 | 10 calls | 596 kB, 12 secties |
+| 3 | `GET /api/eod/AD.AS?from=2021-01-01&to=2026-11-02` | 200 | 1 call | 1.495 handelsdagen |
+| 4 | `GET /api/div/AD.AS?from=2016-01-01` | 200 | 1 call | 20 dividenden |
+| 5 | `GET /api/splits/AD.AS` | 200 | 1 call | 15 kapitaalhandelingen, 1990–2016 |
 
-### Geplande begrensde aanvragen (uit te voeren zodra de sleutel er is)
+Alle data-aanvragen met `fmt=json`. De minuutlimiet in de headers was 1.200 requests.
+`aim_old` gebruikte EODHD alleen voor dividenden en splitsingen, met fixtures van
+een Amerikaans aandeel; voor Ahold bruikbaar is daar alleen de vorm.
 
-| # | Aanvraag | Kosten volgens documentatie | Doel |
-|---|---|---|---|
-| 0 | `GET /api/user` | 0 calls | Plan en resterend dagbudget; toont of fundamentals in het abonnement zitten |
-| 1 | `GET /api/exchange-symbol-list/AS?fmt=json` | 1 call | Code, ISIN en valuta van Ahold op Euronext Amsterdam vaststellen zonder te gokken (een onbekende ticker kost ook calls) |
-| 2 | `GET /api/v1.1/fundamentals/AD.AS?fmt=json` | 10 calls; `filter` verlaagt de kosten niet | Velden, perioden, valuta, eenheden, `date`/`filing_date`, diepte van de historie |
-| 3 | `GET /api/eod/AD.AS?from=<5 jaar terug>&fmt=json` | 1 call | Koersvelden, aangepast tegenover onaangepast |
-| 4 | `GET /api/div/AD.AS?from=2016-01-01&fmt=json` | 1 call | Dividendvelden, valuta, interim/slot |
-| 5 | `GET /api/splits/AD.AS?fmt=json` | 1 call | Splitsingen en kapitaalhandelingen |
+### Wat EODHD voor Ahold levert (waargenomen)
 
-Totaal 6 requests, ongeveer 14 calls. `fmt=json` moet expliciet mee: bij dividenden
-en splitsingen is CSV de standaard en die mist zes velden. `AD.AS` is een aanname;
-aanvraag 1 bevestigt de code.
-
-### Wat de documentatie belooft (te verifiëren voor Ahold)
-
-| Endpoint | Velden en perioden | Valuta en eenheden |
+| Onderdeel | Velden en perioden | Valuta, eenheden en types |
 |---|---|---|
-| Fundamentals, `General` | `Code`, `Exchange`, `CurrencyCode`, `ISIN`, `LEI`, `PrimaryTicker`, `FiscalYearEnd` (alleen de maand), `Listings`, `UpdatedAt` (één datum voor het hele record) | Valuta van de notering |
-| Fundamentals, `Financials` (`Income_Statement`, `Balance_Sheet`, `Cash_Flow`) | `yearly` en `quarterly`, als object met de periode-einddatum als sleutel. Elke periode heeft `date` en `filing_date`. Niet-Amerikaanse symbolen vanaf ongeveer 2000; kleinere ondernemingen 6 jaar en 20 kwartalen; velden kunnen leeg zijn | `currency_symbol` per overzicht. Bedragen als **string met twee decimalen in volle eenheden** (voorbeeld: `"416161000000.00"`), niet in miljoenen |
-| Fundamentals, `outstandingShares` | `annual`/`quarterly` met `date` (periodelabel, bijvoorbeeld `"2026"`), `dateFormatted`, `sharesMln` (string, 4 decimalen) en `shares` (geheel getal) | Aantal; de basis (ultimo, gewogen, met of zonder eigen aandelen) staat er niet bij. In het voorbeeld van de documentatie heeft een onderneming met een boekjaar tot september `dateFormatted` 31 december: het label volgt het kalenderjaar |
-| Fundamentals, `Earnings` | `History` met `reportDate`, `date`, `currency`, `epsActual`, `epsEstimate`; `Trend` met analistenramingen; `Annual` | EPS per aandeel; de basis (gewoon of verwaterd, IFRS of underlying) wordt niet genoemd |
-| Fundamentals, `Highlights`/`Valuation`/`SharesStats` | Momentopnamen (TTM, marktwaarde, ratio's) zonder periode per veld | JSON-getallen (floats), geen strings |
-| EOD | `date`, `open`, `high`, `low`, `close`, `adjusted_close`, `volume` per handelsdag | Geen valutaveld. OHLC zijn ongecorrigeerd; `adjusted_close` is gecorrigeerd voor splitsingen én dividenden; volume alleen voor splitsingen |
-| Dividenden | `date` (ex-datum), `declarationDate`, `recordDate`, `paymentDate`, `period`, `value`, `unadjustedValue`, `currency` | `value` is herrekend naar de huidige aandelen; `unadjustedValue` is wat één aandeel destijds ontving. De drie extra datums en `period` zijn buiten Noord-Amerika vaak leeg. De dividendvaluta kan afwijken van de noteringsvaluta |
-| Splitsingen | `date`, `split` als string `"teller/noemer"` met decimalen (ook bij stockdividend of reorganisatie, zoals `"104.000000/100.000000"`) | Verhouding |
-
-Bekende valkuilen uit de documentatie: een onleesbare `from`-datum geeft HTTP 200 met
-een lege lijst, dus een fout in de client ziet eruit als "geen dividend". Een
-mislukte opzoeking kost toch calls. Een uitgeput dagbudget geeft HTTP 402; de
-minuutlimiet geeft HTTP 429 met `Retry-After`.
+| `General` | `Code` `AD`, `Exchange` `AS`, `PrimaryTicker` `AD.AS`, `ISIN`, `LEI`, `OpenFigi`, `FiscalYearEnd` `"December"`, `UpdatedAt` `2026-11-01`. `Listings` is leeg: Brussel ontbreekt | `CurrencyCode` EUR |
+| `Financials` (resultatenrekening, balans, kasstroom) | `yearly`: 28 jaren, 1998–2025. `quarterly`: resultatenrekening 90 kwartalen (2004 tot en met Q2 2026), balans en kasstroom 98 (vanaf medio 2000). Sleutel en `date` zijn **kalenderdatums** (`2025-12-31`, `2026-06-30`), niet de werkelijke einddatums van Ahold. Ongeveer een derde van de velden is `null` | `currency_symbol` EUR. Bedragen als string in volle euro's, meestal met `.00`. Uitzondering: `capitalExpenditures` zonder decimalen (`"2564000000"`, `"0"`) |
+| `filing_date` | Geen indieningsdatum. Tot en met Q2 2023 staat er meestal de werkelijke einddatum van de periode (boekjaar 2020 → `2021-01-03`, 2015 → `2016-01-03`). Vanaf Q3 2023 is het gelijk aan de kalendersleutel; 24–32 kwartalen hebben `null` | Datum |
+| `outstandingShares` | 18 jaren en 66 kwartalen. Labels `"2026"` en `"2026-Q2"`, `dateFormatted` op kalenderultimo. "2026" is de stand van het laatste kwartaal, geen afgesloten boekjaar | Afgerond op hele miljoenen (`"881.0000"`, 881000000) |
+| `SharesStats` | `SharesOutstanding` 873.011.999, zonder datum | Geheel getal |
+| `Earnings` | `History`: 111 kwartalen met `reportDate` (publicatiedatum), `epsActual`, `epsEstimate`. De volgende publicatie staat er al in (Q3 2026, `reportDate` 2026-11-04, `epsActual` leeg). `Annual` bevat ook `2026-09-30` met 1,26: een lopend jaar onder "Annual". `Trend` bevat ramingen | `currency` is `null`; EPS is **verwaterd underlying** (zie §3) |
+| `Highlights`, `Valuation`, `SplitsDividends` | Momentopnamen zonder periode per veld. `LastSplitFactor` `"16:17"` (andere notatie dan het splitsingsendpoint) | Mix van gehele getallen en floats; `PercentInstitutions` komt als `58.784000000000006` binnen |
+| EOD | `date`, `open`, `high`, `low`, `close`, `adjusted_close`, `volume`; geen dubbele of nuldagen. Laatste rij: 2 november 2026 | Geen valutaveld. `close` is zoals verhandeld (4 januari 2021: 23,79), `adjusted_close` gecorrigeerd voor dividend (19,2959). Volume als geheel getal |
+| Dividenden | Sinds 2016: 11 slot-, 8 interim- en 1 speciaal dividend, alle in EUR. Ex- en betaaldatum altijd gevuld; `recordDate` altijd `null`. `declarationDate` onbetrouwbaar: het interim-dividend van augustus 2025 draagt de datum van de slotdividendaankondiging (12 februari 2025) | `value` en `unadjustedValue` verschillen alleen bij het slotdividend van april 2016 en het speciale dividend van 18 juli 2016, de dag van de samenvoeging 16/17. Daar is `value` hóger, omdat een samenvoeging de herrekening omkeert |
+| Splitsingen | 15 records, waaronder `"12.000000/13.000000"` (28 maart 2014) en `"16.000000/17.000000"` (18 juli 2016): samenvoegingen, waarschijnlijk bij kapitaalterugbetaling of fusie; ook breuken als `9997/3332` | Verhouding als string |
 
 ## 2. Minimale Ahold-gegevenslijst
 
@@ -77,9 +67,10 @@ prestaties (A.3) en bij krappe liquiditeit 12–24 maanden per kwartaal (A.6). F
 bevestigt deze diepte.
 
 **Bron:** E = EODHD, D = document (jaarverslag, kwartaalbericht, presentatie),
-H = handmatig met bron en reden. "E→D" betekent: EODHD levert waarschijnlijk iets,
-maar de mapping of definitie moet tegen het document worden gecontroleerd voordat
-de waarde verplicht kan meetellen.
+H = handmatig met bron en reden. "E→D" betekent: EODHD levert een waarde, maar
+mapping, definitie of betrouwbaarheid is nog niet tegen het document bevestigd. De
+waarde telt pas als verplicht beschikbaar na die controle. "E ✓" betekent: voor
+boekjaar 2025 aangesloten op het persbericht van Ahold.
 
 **V/O:** V = verplicht voor de eerste financiële analyse; O = optioneel. "V*" is
 alleen verplicht voor de berekening die het nodig heeft (MVP: alleen ontbrekende
@@ -92,39 +83,40 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Onderneming, effect, notering (naam, ISIN, beurs, ticker, noteringsvaluta) | Actueel | Tekst; ISO 4217 | E (`General`, symbollijst) + controle | V |
 | Leverancierscode per notering (`AD.AS`) | Actueel, met geldigheid | Tekst | E | V |
 | Rapportagevaluta en verslaggevingsstandaard (EUR, IFRS-EU verwacht) | Per boekjaar | ISO 4217; tekst | D | V |
-| Boekjaarkalender: begin- en einddatum, aantal weken (52/53), kwartaalgrenzen | Per boekjaar en kwartaal in de lijst | Datums; weken | D (EODHD geeft alleen de maand) | V |
+| Boekjaarkalender: begin- en einddatum, aantal weken (52/53), kwartaalgrenzen | Per boekjaar en kwartaal in de lijst | Datums; weken | D (EODHD geeft alleen de maand; `filing_date` bevatte tot medio 2023 de echte einddatum, daarna niet) | V |
 
 ### Resultatenrekening (5 boekjaren, 8 kwartalen)
 
 | Begrip | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|
-| Netto-omzet (R) | EUR | E (`totalRevenue`) | V |
+| Netto-omzet (R) | EUR | E ✓ (`totalRevenue`: 92.352 mln, persbericht € 92,4 mld; Q4 23.490 tegenover € 23,5 mld). Kwartalen vóór 2022 zie §3 | V |
 | Brutomarge | EUR | E (`grossProfit`) | O |
-| Bedrijfsresultaat volgens IFRS (EBIT) | EUR | E→D (`operatingIncome` of `ebit`: welke van de twee aansluit, nog te bepalen) | V |
-| Underlying bedrijfsresultaat (Ahold-definitie) | EUR | D | V |
-| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D (`depreciationAndAmortization`, `reconciledDepreciation` of kasstroom `depreciation`) | V |
-| Aandelengebaseerde beloning (SBC) | EUR | E→D (`stockBasedCompensation`; bij Europese ondernemingen vaak leeg) | V |
+| Bedrijfsresultaat volgens IFRS (EBIT) | EUR | E ✓ (`operatingIncome` 3.542 mln = persbericht; `ebit` 3.718 mln is iets anders) | V |
+| Underlying bedrijfsresultaat (Ahold-definitie) | EUR | D (EODHD heeft geen veld) | V |
+| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D (`depreciationAndAmortization` 3.586 mln tegenover `reconciledDepreciation` en kasstroom `depreciation` 3.733 mln; welke aansluit, is open) | V |
+| Aandelengebaseerde beloning (SBC) | EUR | E→D (`stockBasedCompensation`: 70 mln in 2025) | V |
 | Rentelasten, gesplitst naar leaserente en overige rente | EUR | E (`interestExpense`, totaal) + D (splitsing) | V (totaal), O (splitsing) |
 | Rentebaten | EUR | E (`interestIncome`) | O |
 | Resultaat vóór belasting en belastinglast | EUR | E (`incomeBeforeTax`, `taxProvision`/`incomeTaxExpense`) | V |
-| Nettowinst toe te rekenen aan gewone aandeelhouders (NI) | EUR | E→D (`netIncomeApplicableToCommonShares`, `netIncome`, `minorityInterest`) | V |
+| Nettowinst toe te rekenen aan gewone aandeelhouders (NI) | EUR | E→D (`netIncome`; `netIncomeApplicableToCommonShares` is leeg en `minorityInterest` staat structureel op `"0.00"`) | V |
 | Resultaat uit beëindigde activiteiten | EUR | E (`discontinuedOperations`) | O |
 | Eenmalige posten: bijzondere waardeverminderingen, herstructurering, boekwinsten, transactiekosten, pensioeneffecten | EUR, met definitie | D | V* (normalisatie) |
-| Winst per aandeel, gewoon en verwaterd, IFRS en underlying | EUR per aandeel | E (`Earnings`, basis onbekend) → D | O |
+| Winst per aandeel, verwaterd underlying | EUR per aandeel | E ✓ (`Earnings`: 2,67 jaar, 0,73 Q4 = persbericht) | O |
+| Winst per aandeel, gewoon en verwaterd volgens IFRS | EUR per aandeel | D (IFRS verwaterd 2025: € 2,50; EODHD levert dit niet apart) | O |
 
 ### Kasstroom (5 boekjaren, 8 kwartalen)
 
 | Begrip | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|
 | Operationele kasstroom (CFO) | EUR | E (`totalCashFromOperatingActivities`) | V |
-| Capex totaal (materieel en immaterieel) | EUR | E→D (`capitalExpenditures`; teken en reikwijdte nog te bepalen) | V |
+| Capex totaal (materieel en immaterieel) | EUR | E→D (`capitalExpenditures`: positief, 2.564 mln in 2025; reikwijdte open; kwartalen met `"0"` als gat) | V |
 | Capex gesplitst naar onderhoud/vervanging en groei | EUR, met definitie | D/H (EODHD levert dit niet) | V* (A.5) |
-| Aflossing van leaseverplichtingen (IFRS 16) | EUR | D (EODHD levert geen aparte post) | V |
+| Aflossing van leaseverplichtingen (IFRS 16) | EUR | D (EODHD heeft geen aparte post; mogelijk in `otherCashflowsFromFinancingActivities`) | V |
 | Mutatie werkkapitaal | EUR | E (`changeInWorkingCapital`) | V |
-| Betaald dividend | EUR | E (`dividendsPaid`) | V |
-| Inkoop eigen aandelen | EUR | E→D (`salePurchaseOfStock` is saldo) | V |
+| Betaald dividend | EUR | E→D (`dividendsPaid`: positief teken; jaarwaarde plausibel, kwartalen onbetrouwbaar) | V |
+| Inkoop eigen aandelen | EUR | E→D (`salePurchaseOfStock`: saldo, negatief teken) | V |
 | Opname en aflossing van schuld, bruto | EUR | E (`netBorrowings` alleen netto) → D | O |
-| Vrije kasstroom volgens Ahold-definitie | EUR, met definitie | D | O (controle tegen eigen berekening) |
+| Vrije kasstroom volgens Ahold-definitie | EUR, met definitie | D (persbericht € 2,6 mld; EODHD `freeCashFlow` is onbruikbaar, zie §3) | O (controle tegen eigen berekening) |
 
 ### Balans (jaar- en kwartaalultimo)
 
@@ -132,9 +124,9 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 |---|---|---|---|
 | Liquide middelen (C) | EUR | E (`cashAndEquivalents`/`cash`) | V |
 | Kortlopende beleggingen; niet vrij beschikbare kas | EUR | E (`shortTermInvestments`) + D | O |
-| Bruto financiële schuld zonder leases (B) | EUR | E→D (`shortTermDebt`, `longTermDebt`, `shortLongTermDebtTotal`) | V |
-| Leaseverplichtingen | EUR | E→D (`capitalLeaseObligations`; dekking onzeker) | V |
-| Minderheidsbelangen | EUR | E (`noncontrollingInterestInConsolidatedEntity`) | V |
+| Bruto financiële schuld zonder leases (B) | EUR | E→D (`shortTermDebt` 3.300 + `longTermDebt` 4.577 mln; `shortLongTermDebtTotal` 18.403 mln lijkt leases te bevatten) | V |
+| Leaseverplichtingen | EUR | E→D (`capitalLeaseObligations` 11.974 mln) | V |
+| Minderheidsbelangen | EUR | D (`noncontrollingInterestInConsolidatedEntity` is leeg) | V |
 | Werkkapitaalposten: voorraden, vorderingen, schulden aan leveranciers | EUR | E (`inventory`, `netReceivables`, `accountsPayable`) | V |
 | Eigen vermogen | EUR | E (`totalStockholderEquity`) | O |
 | Goodwill, materiële vaste activa, gebruiksrechten | EUR | E + D (gebruiksrechten) | O |
@@ -145,75 +137,80 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 
 | Begrip | Periode/historie | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|---|
-| Uitstaande gewone aandelen exclusief eigen aandelen (S), op balansdatum en actueel | Jaar- en kwartaalultimo; peildatum | Aantal | E→D (`outstandingShares`, `SharesStats`; basis onbekend) | V |
+| Uitstaande gewone aandelen exclusief eigen aandelen (S), op balansdatum en actueel | Jaar- en kwartaalultimo; peildatum | Aantal | E→D (`outstandingShares` afgerond op miljoenen; `SharesStats` exact maar zonder datum; basis onbekend) → D voor exacte standen | V |
 | Gewogen gemiddeld aantal aandelen, gewoon en verwaterd | 5 jaar | Aantal | D | V |
 | Eigen aandelen; andere aandelenklassen | Jaarultimo | Aantal | D | O |
-| Splitsingen, aandelensamenvoegingen en kapitaalterugbetalingen | Vanaf 2016 | Verhouding; EUR per aandeel | E (`splits`) + D | V |
-| Slotkoers zoals verhandeld (P0) en peildatum | Dagelijks, 5 jaar; peildatum | EUR per aandeel | E (`close`) | V |
+| Splitsingen, aandelensamenvoegingen en kapitaalterugbetalingen | Vanaf 2014 | Verhouding; EUR per aandeel | E (`splits`, verhouding) + D (betekenis, zoals de samenvoegingen van 2014 en 2016) | V |
+| Slotkoers zoals verhandeld (P0) en peildatum | Dagelijks, 5 jaar; peildatum | EUR per aandeel (valuta uit de notering) | E (`close`) | V |
 | Aangepaste slotkoers | Dagelijks, 5 jaar | EUR per aandeel | E (`adjusted_close`) | O |
-| Dividend per aandeel: ex-datum, betaaldatum, onaangepast bedrag, valuta, interim of slot | Vanaf 2016 | EUR per aandeel | E (`div`, `unadjustedValue`) → D (soort) | V |
+| Dividend per aandeel: ex-datum, betaaldatum, onaangepast bedrag, valuta, interim of slot | Vanaf 2016 | EUR per aandeel | E (`div`: ex- en betaaldatum, `unadjustedValue`, EUR, `period` Final/Interim/Special). Aankondigingsdatum: D; registratiedatum ontbreekt | V |
 | Dividend- en inkoopbeleid (uitkeringsgrondslag, bandbreedte) | Laatste versie, met datum | Fractie; EUR | D | O |
 | ADR-verhouding | Alleen bij gebruik van een ADR | Verhouding | D | O |
 
-### Onderbouwing van aannames (EODHD levert dit waarschijnlijk niet)
+### Onderbouwing van aannames (EODHD levert dit niet)
 
 | Begrip | Periode/historie | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|---|
 | Segmentcijfers: omzet, underlying bedrijfsresultaat, capex en winkelaantal per segment (verwacht: Verenigde Staten en Europa) | 5 jaar, 8 kwartalen | Segmentvaluta en EUR; aantal | D | V* (kernaanname over omzet en marge) |
 | Vergelijkbare omzetgroei per segment | 8 kwartalen | Fractie | D | O |
 | Wisselkoers EUR/USD, gemiddeld en ultimo, zoals gebruikt in het verslag | Per periode | Koers met datum en bron | D (eventueel ECB) | V* (segmentvertaling) |
-| Guidance: maatstaf, Ahold-definitie, doelperiode, waarde of bandbreedte, publicatiedatum, bron | Laatste en vorige versie | Volgens maatstaf | D | O (V* als een aanname erop steunt) |
+| Guidance: maatstaf, Ahold-definitie, doelperiode, waarde of bandbreedte, publicatiedatum, bron (voorbeeld 2026: underlying operationele marge rond 4%, vrije kasstroom minstens € 2,3 mld, bruto kas-capex rond € 2,7 mld, boekjaar van 53 weken) | Laatste en vorige versie | Volgens maatstaf | D | O (V* als een aanname erop steunt) |
 | Consensusramingen | Actueel, met datum | Volgens maatstaf | E (`Earnings::Trend`), gelabeld als consensus | O |
 
 ## 3. Bevindingen per toetspunt
 
-Herkomst van elke bevinding: [doc] = EODHD-documentatie, [old] = code van `aim_old`,
-[A] = aanname over Ahold die met jaarverslag en levering moet worden geverifieerd.
-Niets hiervan is met een echte Ahold-levering getoetst.
+Herkomst: [obs] = waargenomen in de EODHD-levering van 2 november 2026; [pers] =
+persbericht van Ahold over Q4 2025; [doc] = EODHD-documentatie; [old] = code van
+`aim_old`. Getallen in miljoenen euro tenzij anders vermeld.
 
 ### Veldbetekenis en mapping
 
-- EODHD-namen zijn generiek en volgen geen IFRS-terminologie. Bij `operatingIncome` tegenover `ebit`, `totalDebt`/`netDebt` (met of zonder leases?), `capitalExpenditures` (alleen materieel of ook immaterieel?) en `freeCashFlow` (eigen EODHD-formule) is de definitie onbekend [doc]. Voorstel: map per begrip naar precies één EODHD-pad. De mapping krijgt een versie. Elk verplicht E→D-begrip wordt bij de eerste echte levering vergeleken met het jaarverslag van één boekjaar. Een begrip dat niet aansluit, krijgt bron D of H en geen benadering.
-- Ahold stuurt op underlying cijfers en een eigen vrije-kasstroomdefinitie [A]. EODHD levert alleen IFRS-achtige totalen. Gerapporteerd en underlying zijn verschillende begrippen, niet twee bronnen voor hetzelfde begrip.
-- `Highlights`, `Valuation` en `Technicals` zijn door de leverancier afgeleid en hebben geen periode per veld [doc]. Niet als feit opslaan. Wat nodig is, leidt AIMM zelf af uit opgeslagen feiten.
+- **Aangesloten op het persbericht** [obs, pers]: `totalRevenue` (92.352; Q4 23.490), `operatingIncome` = IFRS-bedrijfsresultaat (3.542). `ebit` (3.718) is een ander begrip en niet het IFRS-bedrijfsresultaat. `Earnings` geeft **verwaterde underlying EPS** (jaar 2,67, Q4 0,73), niet de IFRS-EPS (2,50). Een EPS uit `Earnings` is dus het begrip "underlying EPS", geen gerapporteerd IFRS-feit.
+- **Onbruikbaar** [obs, pers]: `freeCashFlow` is in 2025 gelijk aan de operationele kasstroom (6.989); Ahold rapporteert € 2,6 mld. `propertyPlantAndEquipmentGross` is gelijk aan `...Net` (21.117). `Highlights.EBITDA` (5.388) wijkt af van `ebitda` (7.304) zonder periode of definitie. Deze velden worden niet als feit opgeslagen. AIMM leidt zelf af uit gerapporteerde feiten.
+- **Open mapping** [obs]: D&A (3.586 tegenover 3.733), schuld met of zonder leases (`shortLongTermDebtTotal` 18.403 is groter dan de som van korte en lange schuld, 7.877; `netDebt` 14.856 = 18.403 − kas 3.547), capex (wel of niet immaterieel), leaseaflossingen (geen aparte post). Elk wordt pas verplicht bruikbaar na aansluiting op het jaarverslag.
+- Ahold stuurt op underlying cijfers en een eigen vrije-kasstroomdefinitie [pers]. Gerapporteerd en underlying zijn verschillende begrippen, niet twee bronnen voor hetzelfde begrip.
+- Tekenconventies verschillen per veld [obs]: `capitalExpenditures` en `dividendsPaid` zijn positief, `salePurchaseOfStock` en `netBorrowings` negatief. De tekenconventie hoort per begrip in de catalogus en de normalisatie zet alles om naar die conventie.
 - Bruikbaar uit `aim_old`: een bronlocatie per waarde (JSON-pad plus fragment, `SourceLocator`) en het onderscheid tussen "lege splitsingenlijst = geen splitsingen" en "lege dividendenlijst = niet gevonden" [old].
-- Niet overnemen: `aim_old` gebruikte het dividendveld `value` (herrekend naar de huidige aandelen) als historisch dividend [old]. Voor wat een aandeel ontving en voor de jaarbrug is `unadjustedValue` het feit; `value` hoort alleen naast aangepaste koersen [doc]. Ook niet overnemen: `aim_old` rekende met een vaste set kolommen per jaar (één bron per rij). Daardoor kan een waarde geen eigen herkomst of eigen revisie krijgen.
+- Niet overnemen: `aim_old` gebruikte het dividendveld `value` als historisch dividend [old]. Voor wat een aandeel ontving is `unadjustedValue` het feit [doc]; bij Ahold wijkt `value` in 2016 af [obs]. Ook niet overnemen: de vaste set kolommen per jaar (één bron per rij) [old], waardoor een waarde geen eigen herkomst of revisie krijgt.
 
 ### Datatypes en precisie
 
-- Bedragen in de overzichten komen als string met twee decimalen [doc]. Parse ze direct naar een decimaal type, nooit via float. `Highlights` en koersen komen als JSON-getal [doc]. Parse ook die met een decimale JSON-parser, zodat de ruwe tekst exact blijft.
-- `aim_old` gebruikte PHP-floats in de DTO's en `DECIMAL(20,2)` in de database [old]. Bedragen in volle euro's passen in `DECIMAL(20,2)`. Per-aandeelwaarden en verhoudingen hebben meer decimalen nodig (`sharesMln` heeft er 4, splitsverhoudingen 6). Voorstel: een decimaal getal zonder schaalverlies in de ruwe vorm en een vaste, ruime precisie per soort waarde in de genormaliseerde vorm (open punt 4).
-- Aantallen aandelen zijn gehele getallen. `sharesMln` en `shares` kunnen elkaar door afronding tegenspreken. Neem `shares` als feit en toets het verschil.
-- Datums zijn `YYYY-MM-DD` zonder tijdzone. Een datum blijft een datum en wordt geen tijdstip.
+- Bedragen in de overzichten komen als string [obs]. Meestal met `.00`, maar `capitalExpenditures` zonder decimalen. Parse direct naar een decimaal type, nooit via float; accepteer beide notaties.
+- `Highlights`, koersen en EPS zijn JSON-getallen. De leverancier stuurt daarin al float-ruis (`58.784000000000006`) [obs]. Decimaal parsen bewaart de ruwe tekst, maar maakt de waarde niet exacter. Zulke velden zijn hooguit informatief.
+- `aim_old` gebruikte PHP-floats en `DECIMAL(20,2)` [old]. Bedragen in volle euro's passen daarin. Koersen hebben 2–4 decimalen (`adjusted_close` 19,2959), dividenden tot 5 (1,21411), splitsingen 6 [obs]. Voorstel: een decimaal zonder schaalverlies in de ruwe vorm en een ruime precisie per eenheidstype in de genormaliseerde vorm (open punt 4).
+- Aandelenaantallen in `outstandingShares` zijn afgerond op hele miljoenen [obs]. Voor exacte standen is het document de bron; `SharesStats` is exact maar heeft geen datum.
+- Datums zijn `YYYY-MM-DD` zonder tijdzone. Een datum blijft een datum.
 
 ### Eenheden en valuta
 
-- De overzichten zijn in volle eenheden [doc]. Bijlage A rekent in miljoenen gedeeld door miljoenen aandelen. Voorstel: sla altijd op in volle eenheden met expliciete eenheid en valuta. Schaal pas om aan de rekengrens, op beide kanten gelijk.
-- Valuta komt uit verschillende plekken: `currency_symbol` per overzicht, `CurrencyCode` voor de notering, `currency` per dividend. Koersen hebben geen valutaveld [doc]. Elke waarneming legt de eigen valuta vast. De koersvaluta komt uit de notering, niet uit een aanname. Een ontbrekende valuta maakt de waarde ongeldig. `aim_old` viel stil terug op `USD` [old]; niet overnemen.
-- Voor Ahold verwachten we overal EUR [A]. Toch moeten de segmentcijfers van de Verenigde Staten met wisselkoers en datum worden vastgelegd als ze in USD worden gebruikt (A.2). De pence/pond-valkuil van de LSE [doc] laat zien waarom een valutacontrole per waarneming nodig is, ook al speelt die niet bij Ahold.
-- Percentages worden intern fracties (A.2). EODHD-velden zoals `PercentInsiders` zijn procenten, `DividendYield` is al een fractie [doc]: de eenheid is per veld vast te leggen, niet per leverancier.
+- Bedragen in volle euro's [obs]. Bijlage A rekent in miljoenen gedeeld door miljoenen aandelen. Voorstel: opslaan in volle eenheden met expliciete eenheid en valuta; schaal pas om aan de rekengrens, aan beide kanten gelijk.
+- Alles van Ahold is EUR [obs]: `currency_symbol`, `CurrencyCode`, symbollijst en alle 20 dividenden. Koersen hebben geen valutaveld en `Earnings` heeft `currency: null` [obs]. Elke waarneming legt haar valuta vast; ontbreekt die, dan komt hij uit een expliciete bron (notering of overzicht), nooit uit een standaard. `aim_old` viel stil terug op `USD` [old]; niet overnemen.
+- Segmentcijfers voor de Verenigde Staten komen uit documenten en vragen bij gebruik in USD een wisselkoers met datum (A.2). De pence/pond-valkuil van de LSE [doc] laat zien waarom een valutacontrole per waarneming nodig is.
+- Percentages worden intern fracties (A.2). `PercentInstitutions` (58,78) is een percentage, `DividendYield` (0,0381) een fractie [obs]: de eenheid wordt per veld vastgelegd, niet per leverancier.
 
 ### Boekjaren en verslagperioden
 
-- **Belangrijkste risico.** Ahold heeft naar verwachting een boekjaar van 52 of 53 weken, eindigend op de zondag die het dichtst bij 31 december ligt [A]. Volgens die regel eindigde boekjaar 2020 op 3 januari 2021 en loopt boekjaar 2026 van 29 december 2025 tot 3 januari 2027 (53 weken). De kwartaallengtes in weken moeten uit het verslag komen.
-- `aim_old` leidde het boekjaar af uit het kalenderjaar van de einddatum en het kwartaal uit de kalendermaand (`PeriodValue::getFiscalYear`/`getFiscalQuarter`) [old]. Voor Ahold wordt boekjaar 2020 dan 2021, en een kwartaal dat op een zondag eind maart of begin april eindigt, kan in het verkeerde kwartaal vallen. Niet overnemen.
-- EODHD gebruikt de periode-einddatum als sleutel en `outstandingShares` gebruikt kalenderlabels [doc]. Te verifiëren: geeft EODHD voor Ahold de werkelijke einddatum (bijvoorbeeld `2021-01-03`) of een genormaliseerde datum (`2020-12-31`)?
-- Voorstel: een eigen verslagperiode per onderneming met boekjaarlabel, soort (jaar, kwartaal, halfjaar, cumulatief), begin, einde en aantal weken. De koppeling van een leveranciersdatum aan een verslagperiode is een expliciete, getoetste stap. Een datum die niet binnen een bekende periode valt, wordt geweigerd. TTM en "kwartaal maal vier" zijn afgeleide waarden, geen opgeslagen feiten (A.2).
-- Te verifiëren: zijn de kwartalen van EODHD losse kwartalen of cumulatief? Is Q4 gerapporteerd of afgeleid (jaar min negen maanden)? Controle: de vier kwartalen tellen op tot het jaar, rekening houdend met 53 weken.
+- **Belangrijkste risico, bevestigd.** Ahold werkt met boekjaren van 52/53 weken. 2026 is een jaar van 53 weken [pers]. De oude `filing_date`-waarden tonen de echte einddatums: boekjaar 2020 eindigde op 3 januari 2021, 2015 op 3 januari 2016, 2019 op 29 december 2019 [obs].
+- EODHD zet alle perioden op kalenderdatums (`2025-12-31`, `2026-06-30`). Vanaf Q3 2023 is de echte einddatum nergens meer in de levering te vinden [obs]. De boekjaarkalender komt dus uit het document; EODHD-sleutels worden via die kalender aan een verslagperiode gekoppeld.
+- `aim_old` leidde boekjaar en kwartaal af uit kalenderjaar en -maand [old]. Voor Ahold wordt boekjaar 2020 dan 2021. Niet overnemen.
+- **Kwartalen zijn niet overal betrouwbaar** [obs]. De vier kwartalen tellen exact op tot het jaar voor omzet 2022–2025 (2021: 1 mln verschil). Maar: 2019 telt op tot 68.152 tegenover 66.260 voor het jaar. In 2019 verschuift `filing_date` een kwartaal ten opzichte van de sleutel (`2019-06-30` → `2019-09-29`). Q2 en Q3 2020 hebben precies dezelfde omzet (17.826), net als Q4 2024 en Q1 2025 (23.276). Bij capex 2025 staan twee kwartalen op `"0"`, terwijl het jaar 2.564 is. Betaald dividend 2023 telt per kwartaal op tot 1.618, tegenover 1.044 voor het jaar.
+- Gevolg: kwartaalwaarden van EODHD zijn standaard "E→D". De volledigheidscontrole toetst per jaar of de kwartalen optellen tot het jaar. Bij een verschil worden ze conflicterend, nooit stilzwijgend gecorrigeerd. Of Q4 gerapporteerd of afgeleid is (jaar min negen maanden), is uit de levering niet vast te stellen.
+- `outstandingShares` en `Earnings::Annual` gebruiken kalenderlabels en bevatten het lopende jaar (`"2026"`, `2026-09-30`) alsof het een afgesloten periode is [obs]. Niet als boekjaarwaarde gebruiken.
+- Voorstel: een eigen verslagperiode per onderneming met boekjaarlabel, soort, begin, einde en aantal weken. TTM en "kwartaal maal vier" zijn afgeleide waarden (A.2).
 
 ### Ontbrekende waarden
 
-- EODHD zegt dat velden leeg kunnen zijn [doc]. Te verifiëren: komt leeg binnen als `null`, als ontbrekende sleutel of als `"0.00"`? Bij `"0.00"` is een echte nul niet te onderscheiden van een gat. Die velden mogen dan voor een verplicht begrip alleen tellen na bevestiging met een document.
-- `aim_old` sloeg onleesbare datums en waarden zonder melding over en gaf bij een jaartotaal van 0 "niet gevonden" terug [old]. Voor AIMM: ontbrekend is geen nul (MVP). Een onleesbare waarde is een validatiefout met bronlocatie, geen stil gat.
-- Een lege lijst bij dividenden kan ook een verkeerde `from`-datum betekenen [doc]. Valideer de parameters dus vóór de aanvraag.
+- Leeg komt binnen als `null`, maar ook als `"0.00"` of `"0"` [obs]. Sinds 2021: `minorityInterest` 23 keer `"0.00"`, capex twee kwartalen `"0"`, dividend en investeringen enkele keren `"0.00"`. Een nul van EODHD telt voor een verplicht begrip daarom pas na bevestiging met een document of een aansluitcontrole. Anders is de status "ongeldig", niet "beschikbaar".
+- `recordDate` is bij Ahold altijd leeg; `declarationDate` is gevuld maar onjuist [obs]. Een gevuld veld is dus geen bewijs van juistheid.
+- `aim_old` sloeg onleesbare datums en waarden zonder melding over [old]. Voor AIMM: ontbrekend is geen nul (MVP). Een onleesbare waarde is een validatiefout met bronlocatie.
+- Een lege dividendlijst kan een verkeerde `from`-datum betekenen [doc]. Valideer de parameters vóór de aanvraag.
 
 ### Herkomst en revisies
 
-- EODHD levert geen as-reported-versies. Waarden worden ter plekke overschreven; `UpdatedAt` geldt voor het hele record en `filing_date` kan buiten de VS leeg zijn [doc]. AIMM moet revisies zelf herkennen: vergelijk per begrip en periode de genormaliseerde waarde met de vorige revisie, met de payloadhash als eerste filter (techstack).
-- `filing_date` en `Earnings::History.reportDate` zijn leveranciersclaims over het publicatiemoment. Sla ze op als zodanig en vul niets aan met de ophaaltijd of het periode-einde (MVP, techstack).
-- `aim_old` had `version` (maximaal 255) en een veranderlijke vlag `is_current` per jaarrij [old]. Het idee van revisies is bruikbaar. Een veranderlijke actueel-vlag past niet bij snapshots die naar vaste revisies verwijzen. Daar hoort de keuze in het snapshot, niet in de feitentabel.
-- Herwerkingen bij Ahold (beëindigde activiteiten, standaardwijzigingen) [A] maken een eerdere periode later anders. Dat is een nieuwe bronrevisie met verwijzing naar de vorige, geen correctie die de oude waarde vervangt.
-- Bruikbaar uit `aim_old`: herkomsteisen per verzamelmethode (`CollectionMethod`, met verplichte URL/locator bij API) en vastleggen van een valutaomrekening met koers, datum en bron (`FxConversion`) [old]. Zie de eigen vorm hieronder.
+- EODHD levert geen as-reported-versies; `UpdatedAt` geldt voor het hele record (`2026-11-01`) [obs]. De verschillen in 2019–2020 passen bij latere herwerkingen of fouten, maar dat is uit de levering niet te onderscheiden. AIMM herkent revisies zelf: payloadhash als eerste filter, daarna per begrip en periode de genormaliseerde waarde vergelijken met de vorige revisie (techstack).
+- `filing_date` is geen publicatiemoment [obs]. `Earnings::History.reportDate` lijkt dat wel te zijn: Q4 2025 → 11 februari 2026, de datum van het persbericht [obs, pers]. Opslaan als leveranciersclaim over het publicatiemoment; niets aanvullen met ophaaltijd of periode-einde (MVP). Een `reportDate` in de toekomst (4 november 2026) is een aangekondigde datum, geen publicatie.
+- `aim_old` had `version` en een veranderlijke vlag `is_current` per jaarrij [old]. Revisies zijn bruikbaar; de actueel-vlag niet: de keuze hoort in het snapshot.
+- Bruikbaar uit `aim_old`: herkomsteisen per verzamelmethode (`CollectionMethod`) en het vastleggen van een valutaomrekening met koers, datum en bron (`FxConversion`) [old].
 
 ## 4. Voorgestelde eigen getypeerde structuur
 
@@ -272,8 +269,9 @@ Securities-model mag na deze validatie worden vervangen
 5. Plek van de catalogus zodra hij gebouwd is (code of seed), zodat deze lijst niet
    naast de code blijft bestaan als tweede catalogus. Daarna verwijst dit document
    naar de code.
-6. Leverancierssleutel en abonnement: valt fundamentals in het EODHD-plan? Pas dan
-   is deel 1 uitvoerbaar.
+6. De sleutel staat in `.env` als `OEDHD_API_KEY` (letters omgedraaid ten opzichte
+   van EODHD). Vóór de adapter de naam vastleggen, zodat configuratie en code dezelfde
+   naam gebruiken.
 7. Hoe guidance wordt bijgewerkt: als nieuwe Waarneming met grondslag
    managementverwachting per publicatie, met de oude intact (voorstel).
 
