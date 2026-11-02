@@ -59,6 +59,25 @@ waar de deploy draait.
 
 Open: herbeoordeling van dit punt; daarna merge en de eerste deploy van aimm-dev.
 
+### Merge, eerste deploy en opruimen (Claude, 2 november)
+
+Review PASS op `65c2ad0` en `13866ff`. Merge `ea176fd` (`--no-ff`): `check.sh` op main
+exit 0 (`check-main-deploy-20261102T172546Z.log`), CI van main success (run
+41491138297).
+
+Eerste deploy van aimm-dev in de runner (`DOCKER_HOST` naar de agent-Engine):
+`sh scripts/deploy.sh` exit 0, log `deploy-20261102T172703Z.log` (in `artifacts/` van
+main). Back-up `/srv/aimm-backups/aimm-20261102T172708Z-manual.dump`; schema bleef 0003
+(geen upgrade), readiness `200 {"status":"ready"}`. Alle vier images kregen een nieuw ID;
+`api` en `web` zijn opnieuw gebouwd en vervangen. `db` en `backup` hebben dezelfde
+inhoud en draaien in hun oude containers door, nu op een image-ID dat niet meer in de
+lijst staat. Daarna alleen de vier draaiende containers, geen dangling images van het
+project; `docker images -a` toont alleen getagde images.
+
+Worktree 124 had geen `.env` en geen Compose-project, dus geen `docker compose down`.
+`worktree/remove` (exit 0): verwijderd met de branch, logs bewaard in
+`/var/www/worktree/promptmanager/yii/runtime/worktree-artifacts/36/feature-deploy-script/20261102T172830Z-124`.
+
 ## Eén generator voor env-bestanden (Claude, 2 november)
 
 Branch `verify-setup-env` (`7688471`). Niet gemerged; aimm-dev is niet gebruikt of
