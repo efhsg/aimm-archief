@@ -35,6 +35,19 @@ verify-runs ruimden hun project volledig op.
 CI op `7688471`: run 41366254200, success. Open: review door Erwins reviewer; daarna
 merge en het todo-punt afvinken.
 
+### Merge en opruimen (Claude, 2 november)
+
+Review door Erwins reviewer in claude.ai: PASS op `7688471`. Merge `a6f1870` (`--no-ff`,
+inclusief verslagcommit `7710048`): `check.sh` op main exit 0
+(`check-main-merge-20261102T163836Z.log`), CI van main success (run 41483552318).
+aimm-dev niet bijgewerkt: de wijziging raakt alleen scripts.
+
+Worktree `aimm-verify-setup-env` had geen `.env` en geen Compose-project, dus geen
+`docker compose down`. Logs gekopieerd naar `artifacts/verify-setup-env/` van main;
+daarna `git worktree remove` en `git branch -d` (beide exit 0, eenmalig buiten de
+PromptManager-tool omdat de worktree daarvan dateert). Open: de remote branch
+`origin/verify-setup-env` bestaat nog uit de tijd vóór "alleen `main` pushen".
+
 ## Schijfgebruik van de agent-Engine (Claude, 1 november)
 
 Branch `images-dedup` (`ae72e41`, `20479ef`, `13523cc`). Niet gemerged; aimm-dev is
