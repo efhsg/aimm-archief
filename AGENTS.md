@@ -42,7 +42,7 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   of onder `$HOME`.
 - Code via een branch. Laag 1 groen per commit. Toets vóór de review zelf de
   randgevallen en het opruimen van je wijziging; de review is een controle, geen
-  zoektocht. Vóór de merge naar `main`: `verify-*.sh` groen, CI groen op de branch,
+  zoektocht. Vóór de merge naar `main`: `check.sh` en `verify-*.sh` groen in de worktree,
   en een onafhankelijke review met eindoordeel PASS: door de andere agent
   (Claude ↔ Codex), of door Erwins reviewer in claude.ai als Erwin dat aangeeft. Een
   bouwer reviewt nooit zijn eigen werk. Na een FAIL beoordeelt de reviewer alleen het
@@ -56,6 +56,8 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   het afronden van een merge (`MERGE_HEAD`) blijft toegestaan. Activeer de hook
   eenmalig per clone met `git config core.hooksPath .githooks` (geldt dan ook voor
   alle worktrees); omzeil hem niet met `--no-verify`.
+- Push alleen `main`. Branches van worktrees blijven lokaal en gaan nooit naar de
+  remote; CI draait na de push op `main` (dezelfde `check.sh`).
 - Code-branches alleen in een eigen worktree; de hoofdmap blijft op `main`. Eén
   schrijvende run per map. Kopieer vóór het verwijderen van een worktree de logs uit
   zijn `artifacts/` naar `artifacts/` van de hoofdmap; `git worktree remove` wist ze.
