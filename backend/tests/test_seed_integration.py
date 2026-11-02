@@ -4,45 +4,17 @@ Draai met `docker compose run --rm test` (zie README); TEST_DATABASE_URL wijst n
 aimm_test als aimm_test. De fixture controleert die identiteit vóór ze iets wist.
 """
 
-import os
-from collections.abc import Iterator
 from dataclasses import replace
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import IntegrityError
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.securities.contracts import DuplicateIdentityError
 
 pytestmark = pytest.mark.integration
-
-_TEST_IDENTITY = ("aimm_test", "aimm_test")  # (database, gebruiker)
-
-
-@pytest.fixture
-def test_database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    url = os.environ.get("TEST_DATABASE_URL")
-    if not url:
-        pytest.fail("TEST_DATABASE_URL ontbreekt; een overgeslagen integratietest bewijst niets")
-    engine = create_engine(url, hide_parameters=True)
-    try:
-        with engine.begin() as connection:
-            identity = tuple(
-                connection.execute(text("SELECT current_database(), current_user")).one()
-            )
-            if identity != _TEST_IDENTITY:
-                pytest.fail(f"Geen testdatabase ({identity}); er is niets gewist")
-            connection.execute(text("DROP SCHEMA IF EXISTS securities CASCADE"))
-            connection.execute(text("DROP TABLE IF EXISTS public.alembic_version"))
-    finally:
-        engine.dispose()
-    monkeypatch.setenv("DATABASE_URL", url)  # migrations/env.py leest DATABASE_URL
-    command.upgrade(Config("alembic.ini"), "head")
-    yield url
 
 
 _COUNTS = text(
@@ -75,7 +47,7 @@ def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: str) 
             securities.ensure_fictitious_security(occupant)
         assert _counts(test_database_url) == (1, 1, 1)
 
-        with pytest.raises(IntegrityError, match="uq_listings_exchange_symbol"):
+        with pytest.raises(DuplicateIdentityError, match="Beurs en ticker"):
             use_cases.seed_demo_security(runtime.securities)
 
         with runtime.securities() as securities:

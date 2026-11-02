@@ -148,10 +148,14 @@ Financiële logica hoort hier niet.
 
 ### Securities
 
-Bezit onderneming, effect en notering (schema `securities`). Biedt de publieke
-lees- en hernoemoperaties uit het [eerste gebruikscontract](project/aimm_implementation_plan.md#eerste-gebruikscontract)
-en het idempotent aanmaken van een fictief effect. De naamregel (trimmen, 1–200 tekens)
-staat in `api.py`, zodat elke transportlaag hem krijgt.
+Bezit onderneming, effect, noteringen en leveranciersidentifiers (schema
+`securities`). Biedt lezen, hernoemen, het idempotent aanmaken van een fictief effect
+en het atomair handmatig aanmaken van een echt effect met ISIN, aandelenklasse en
+minstens één notering. Identiteitsvalidatie en uniciteitscontroles vóór schrijven
+staan in `api.py`; databaseconstraints beschermen daarnaast tegen gelijktijdige
+duplicaten. Application vertaalt die pas na rollback naar modulefouten.
+Het dossier leest deze lokale identiteit via het publieke contract; er is geen
+leveranciersaanroep. Zie [gebruik en verificatie](README.md#echte-aandelen-en-identiteit-basis-f21).
 
 ### Backups
 

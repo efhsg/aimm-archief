@@ -4,13 +4,23 @@ De opslag wordt geïnjecteerd via het interne protocol `_SecuritiesStore`; consu
 importeren alleen `Securities` en de contracten.
 """
 
+import re
+from dataclasses import replace
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID, uuid4
 
+from iso4217 import Currency
+
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
+    CreateSecurity,
+    DuplicateIdentityError,
     FictitiousSecuritySeed,
+    InvalidIdentityError,
     InvalidSecurityNameError,
+    ListingInput,
+    ProviderIdentifierInput,
     Security,
     SecurityNotFoundError,
 )
@@ -27,15 +37,30 @@ class _SecuritiesStore(Protocol):
         """Zet de naam; False als het effect niet bestaat."""
         ...
 
+    def identity_exists(self, isin: str) -> bool: ...
+
+    def listing_exists(self, exchange: str, symbol: str) -> bool: ...
+
+    def provider_identifier_exists(self, provider: str, code: str) -> bool: ...
+
+    def add_provider_identifier(
+        self, identifier_id: UUID, listing_id: UUID, identifier: ProviderIdentifierInput
+    ) -> None: ...
+
     def add_company(self, company_id: UUID, name: str, seed_key: str | None) -> None: ...
 
-    def add_security(
-        self, security_id: UUID, company_id: UUID, name: str, *, is_fictitious: bool
+    def add_security(  # noqa: PLR0913 — de effectvelden blijven expliciet aan de opslaggrens
+        self,
+        security_id: UUID,
+        company_id: UUID,
+        name: str,
+        *,
+        is_fictitious: bool,
+        isin: str | None = None,
+        share_class: str | None = None,
     ) -> None: ...
 
-    def add_listing(
-        self, listing_id: UUID, security_id: UUID, exchange: str, symbol: str, currency: str
-    ) -> None: ...
+    def add_listing(self, listing_id: UUID, security_id: UUID, listing: ListingInput) -> None: ...
 
 
 class Securities:
@@ -67,6 +92,38 @@ class Securities:
             raise SecurityNotFoundError(security_id)
         return self.get_security(security_id)
 
+    def create_security(self, request: CreateSecurity) -> Security:
+        """Valideer alles vóór de eerste write; onderneming/effect/noteringen zijn atomair."""
+        request = _validate_identity(request)
+        if self._store.identity_exists(request.isin):
+            raise DuplicateIdentityError("Er bestaat al een effect met deze ISIN")
+        for listing in request.listings:
+            if self._store.listing_exists(listing.exchange, listing.symbol):
+                raise DuplicateIdentityError("Deze beurs en ticker zijn al gekoppeld")
+            for identifier in listing.provider_identifiers:
+                if self._store.provider_identifier_exists(identifier.provider, identifier.code):
+                    raise DuplicateIdentityError("Deze leverancier en code zijn al gekoppeld")
+        company_id, security_id = uuid4(), uuid4()
+        self._store.add_company(company_id, request.company_name, None)
+        self._store.add_security(
+            security_id,
+            company_id,
+            request.name,
+            is_fictitious=False,
+            isin=request.isin,
+            share_class=request.share_class,
+        )
+        for listing in request.listings:
+            listing_id = uuid4()
+            self._store.add_listing(
+                listing_id,
+                security_id,
+                listing,
+            )
+            for identifier in listing.provider_identifiers:
+                self._store.add_provider_identifier(uuid4(), listing_id, identifier)
+        return self.get_security(security_id)
+
     def ensure_fictitious_security(self, seed: FictitiousSecuritySeed) -> Security:
         """Maak onderneming, effect en notering aan, tenzij de seedidentiteit al bestaat.
 
@@ -80,5 +137,87 @@ class Securities:
         security_id = uuid4()
         self._store.add_company(company_id, seed.company_name, seed.seed_key)
         self._store.add_security(security_id, company_id, seed.name, is_fictitious=True)
-        self._store.add_listing(uuid4(), security_id, seed.exchange, seed.symbol, seed.currency)
+        self._store.add_listing(
+            uuid4(),
+            security_id,
+            ListingInput(seed.exchange, seed.symbol, seed.currency, Decimal(1)),
+        )
         return self.get_security(security_id)
+
+
+def _text(value: str, field: str) -> str:
+    value = value.strip()
+    if not 1 <= len(value) <= 200 or any(ord(c) < 32 for c in value):
+        raise InvalidIdentityError(f"{field}: gebruik 1 tot en met 200 tekens zonder stuurtekens")
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        raise InvalidIdentityError(f"{field}: ongeldige tekst") from None
+    return value
+
+
+def _validate_identity(request: CreateSecurity) -> CreateSecurity:
+    isin = request.isin.strip().upper()
+    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
+        raise InvalidIdentityError(
+            "ISIN: verwacht 2 letters, 9 letters/cijfers en een controlecijfer"
+        )
+    digits = "".join(str(ord(c) - 55) if c.isalpha() else c for c in isin)
+    total = sum(
+        (int(c) * (2 if i % 2 else 1)) // 10 + (int(c) * (2 if i % 2 else 1)) % 10
+        for i, c in enumerate(reversed(digits))
+    )
+    if total % 10:
+        raise InvalidIdentityError("ISIN: het controlecijfer is ongeldig")
+    if not request.listings:
+        raise InvalidIdentityError("Minstens één notering is verplicht")
+    listings: list[ListingInput] = []
+    listing_keys: set[tuple[str, str]] = set()
+    provider_keys: set[tuple[str, str]] = set()
+    for listing in request.listings:
+        exchange = listing.exchange.strip().upper()
+        if not re.fullmatch(r"[A-Z0-9]{4}", exchange):
+            raise InvalidIdentityError("Beurs: gebruik een MIC van 4 letters/cijfers")
+        symbol = _text(listing.symbol, "Ticker")
+        currency = listing.currency.strip().upper()
+        try:
+            Currency(currency)
+        except ValueError:
+            raise InvalidIdentityError("Valuta: onbekende ISO 4217-code") from None
+        if not listing.quote_unit.is_finite() or listing.quote_unit <= 0:
+            raise InvalidIdentityError("Koerseenheid: gebruik een positief aantal valuta-eenheden")
+        if (exchange, symbol) in listing_keys:
+            raise DuplicateIdentityError("Dezelfde beurs en ticker staan twee keer in de invoer")
+        listing_keys.add((exchange, symbol))
+        identifiers: list[ProviderIdentifierInput] = []
+        for identifier in listing.provider_identifiers:
+            provider = _text(identifier.provider, "Leverancier").casefold()
+            code = _text(identifier.code, "Leverancierscode")
+            if (
+                identifier.valid_until is not None
+                and identifier.valid_until < identifier.valid_from
+            ):
+                raise InvalidIdentityError("Geldigheid: einddatum ligt vóór begindatum")
+            if (provider, code) in provider_keys:
+                raise DuplicateIdentityError(
+                    "Dezelfde leverancier en code staan twee keer in de invoer"
+                )
+            provider_keys.add((provider, code))
+            identifiers.append(replace(identifier, provider=provider, code=code))
+        listings.append(
+            replace(
+                listing,
+                exchange=exchange,
+                symbol=symbol,
+                currency=currency,
+                provider_identifiers=tuple(identifiers),
+            )
+        )
+    return replace(
+        request,
+        company_name=_text(request.company_name, "Onderneming"),
+        name=_text(request.name, "Naam"),
+        isin=isin,
+        share_class=_text(request.share_class, "Aandelenklasse"),
+        listings=tuple(listings),
+    )

@@ -11,7 +11,7 @@ from uuid import UUID
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
 from aimm.securities.api import Securities
-from aimm.securities.contracts import FictitiousSecuritySeed, Security
+from aimm.securities.contracts import CreateSecurity, FictitiousSecuritySeed, Security
 
 type OpenSecurities = Callable[[], AbstractContextManager[Securities]]
 type OpenBackups = Callable[[], AbstractContextManager[Backups]]
@@ -63,3 +63,8 @@ def request_restore(open_backups: OpenBackups, name: str) -> BackupJob:
     """Legt de herstelaanvraag vast; de dienst maakt eerst een back-up van de huidige stand."""
     with open_backups() as backups:
         return backups.request_restore(name)
+
+
+def create_security(open_securities: OpenSecurities, request: CreateSecurity) -> Security:
+    with open_securities() as securities:
+        return securities.create_security(request)

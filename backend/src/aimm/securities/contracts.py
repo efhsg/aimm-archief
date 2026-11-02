@@ -1,32 +1,78 @@
-"""Publieke Securities-contracten: gewone, getypeerde gegevensobjecten zonder opslagdetails."""
+"""Publieke Securities-contracten zonder opslagdetails."""
 
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
-# Weergavenaam: na het weghalen van witruimte aan begin en eind 1 tot en met 200 tekens.
 SECURITY_NAME_MAX_LENGTH = 200
 
 
 @dataclass(frozen=True, slots=True)
-class Security:
-    """Een effect met zijn notering, zoals andere modules en transportlagen het zien."""
+class ProviderIdentifierInput:
+    provider: str
+    code: str
+    valid_from: date
+    valid_until: date | None = None
 
+
+@dataclass(frozen=True, slots=True)
+class ListingInput:
+    exchange: str
+    symbol: str
+    currency: str
+    # Aantal eenheden noteringsvaluta per genoteerde koerseenheid (pence: GBP, 0.01).
+    quote_unit: Decimal
+    provider_identifiers: tuple[ProviderIdentifierInput, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CreateSecurity:
+    company_name: str
+    name: str
+    isin: str
+    share_class: str
+    listings: tuple[ListingInput, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderIdentifier:
+    id: UUID
+    provider: str
+    code: str
+    valid_from: date
+    valid_until: date | None
+
+
+@dataclass(frozen=True, slots=True)
+class Listing:
+    id: UUID
+    exchange: str
+    symbol: str
+    currency: str
+    quote_unit: Decimal
+    provider_identifiers: tuple[ProviderIdentifier, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Security:
     id: UUID
     name: str
     symbol: str
     exchange: str
     currency: str
     is_fictitious: bool
+    # De platte noteringsvelden blijven voor het fase-1-contract; bij meerdere
+    # noteringen vertegenwoordigen ze de eerste op stabiele notering-ID-volgorde.
+    company_id: UUID
+    company_name: str
+    isin: str | None
+    share_class: str | None
+    listings: tuple[Listing, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class FictitiousSecuritySeed:
-    """Invoer voor één fictieve onderneming met effect en notering.
-
-    `seed_key` is de stabiele interne seedidentiteit: herhaald seeden met dezelfde
-    sleutel levert hetzelfde effect op en laat gebruikerswijzigingen staan.
-    """
-
     seed_key: str
     company_name: str
     name: str
@@ -36,12 +82,18 @@ class FictitiousSecuritySeed:
 
 
 class SecurityNotFoundError(Exception):
-    """Het gevraagde effect bestaat niet."""
-
     def __init__(self, security_id: UUID) -> None:
         super().__init__(f"Effect {security_id} bestaat niet")
         self.security_id = security_id
 
 
 class InvalidSecurityNameError(ValueError):
-    """De naam is na trimmen leeg of langer dan `SECURITY_NAME_MAX_LENGTH`."""
+    """Ongeldige weergavenaam."""
+
+
+class InvalidIdentityError(ValueError):
+    """Onvolledige of ongeldige effectidentiteit."""
+
+
+class DuplicateIdentityError(ValueError):
+    """Een ISIN, beurs/ticker of leverancierscode bestaat al."""

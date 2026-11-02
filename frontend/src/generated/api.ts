@@ -54,7 +54,8 @@ export interface paths {
         /** List Securities */
         get: operations["list_securities_api_v1_securities_get"];
         put?: never;
-        post?: never;
+        /** Create Security */
+        post: operations["create_security_api_v1_securities_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -203,6 +204,19 @@ export interface components {
             /** Jobs */
             jobs: components["schemas"]["BackupJobResponse"][];
         };
+        /** CreateSecurityRequest */
+        CreateSecurityRequest: {
+            /** Company Name */
+            company_name: string;
+            /** Name */
+            name: string;
+            /** Isin */
+            isin: string;
+            /** Share Class */
+            share_class: string;
+            /** Listings */
+            listings: components["schemas"]["ListingRequest"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -212,6 +226,73 @@ export interface components {
         HealthResponse: {
             /** Status */
             status: string;
+        };
+        /** Listing */
+        Listing: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Exchange */
+            exchange: string;
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /** Quote Unit */
+            quote_unit: string;
+            /** Provider Identifiers */
+            provider_identifiers: components["schemas"]["ProviderIdentifier"][];
+        };
+        /** ListingRequest */
+        ListingRequest: {
+            /** Exchange */
+            exchange: string;
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /** Quote Unit */
+            quote_unit: number | string;
+            /**
+             * Provider Identifiers
+             * @default []
+             */
+            provider_identifiers: components["schemas"]["ProviderIdentifierRequest"][];
+        };
+        /** ProviderIdentifier */
+        ProviderIdentifier: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider */
+            provider: string;
+            /** Code */
+            code: string;
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Valid Until */
+            valid_until: string | null;
+        };
+        /** ProviderIdentifierRequest */
+        ProviderIdentifierRequest: {
+            /** Provider */
+            provider: string;
+            /** Code */
+            code: string;
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Valid Until */
+            valid_until?: string | null;
         };
         /**
          * RenameSecurityRequest
@@ -238,6 +319,19 @@ export interface components {
             currency: string;
             /** Is Fictitious */
             is_fictitious: boolean;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Company Name */
+            company_name: string;
+            /** Isin */
+            isin: string | null;
+            /** Share Class */
+            share_class: string | null;
+            /** Listings */
+            listings: components["schemas"]["Listing"][];
         };
         /** UnlockRequest */
         UnlockRequest: {
@@ -377,6 +471,65 @@ export interface operations {
             };
             /** @description Origin */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_security_api_v1_securities_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSecurityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Identiteit bestaat al */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldige identiteit */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

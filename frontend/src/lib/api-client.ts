@@ -11,6 +11,9 @@ export type Security = components["schemas"]["SecurityResponse"];
 export type BackupFile = components["schemas"]["BackupFileResponse"];
 export type BackupJob = components["schemas"]["BackupJobResponse"];
 export type BackupOverview = components["schemas"]["BackupOverviewResponse"];
+export type CreateSecurityRequest = components["schemas"]["CreateSecurityRequest"];
+type Listing = components["schemas"]["Listing"];
+type ProviderIdentifier = components["schemas"]["ProviderIdentifier"];
 type RenameSecurityRequest = components["schemas"]["RenameSecurityRequest"];
 type UnlockRequest = components["schemas"]["UnlockRequest"];
 
@@ -35,7 +38,7 @@ export class ApiError extends Error {
 
 const TIMEOUT_MS = 10_000;
 
-function httpError(response: Response): ApiError {
+async function httpError(response: Response): Promise<ApiError> {
   const { status } = response;
   // Elk antwoord van de API zelf heeft een request-ID. Zonder die header komt de fout
   // van de Next.js-rewrite: die geeft 500 als de API niet bereikbaar is.
@@ -47,6 +50,13 @@ function httpError(response: Response): ApiError {
   if (status === 404) return new ApiError("http", "Niet gevonden.", status);
   if (status === 503) {
     return new ApiError("http", "De database is tijdelijk niet beschikbaar.", status);
+  }
+  if (status === 409 || status === 422) {
+    const body: unknown = await response.json().catch(() => null);
+    if (isRecord(body) && typeof body.detail === "string") {
+      return new ApiError("http", body.detail, status);
+    }
+    return new ApiError("http", "Controleer de ingevulde velden en datums.", status);
   }
   const suffix = requestId ? `, request-ID ${requestId}` : "";
   return new ApiError("http", `De API gaf een fout (HTTP ${status}${suffix}).`, status);
@@ -71,7 +81,7 @@ async function request(
       credentials: "same-origin",
       signal: AbortSignal.any([signal, timeout]),
     });
-    if (!response.ok) throw httpError(response);
+    if (!response.ok) throw await httpError(response);
     return response;
   } catch (error) {
     if (error instanceof ApiError || signal.aborted) throw error;
@@ -106,12 +116,46 @@ function parseSecurity(value: unknown): Security {
     typeof value.symbol === "string" &&
     typeof value.exchange === "string" &&
     typeof value.currency === "string" &&
-    typeof value.is_fictitious === "boolean"
+    typeof value.is_fictitious === "boolean" &&
+    typeof value.company_id === "string" &&
+    typeof value.company_name === "string" &&
+    isNullableString(value.isin) &&
+    isNullableString(value.share_class) &&
+    Array.isArray(value.listings) && value.listings.length > 0
   ) {
     const { id, name, symbol, exchange, currency, is_fictitious } = value;
-    return { id, name, symbol, exchange, currency, is_fictitious };
+    return { id, name, symbol, exchange, currency, is_fictitious,
+      company_id: value.company_id, company_name: value.company_name,
+      isin: value.isin, share_class: value.share_class,
+      listings: value.listings.map(parseListing),
+    };
   }
   throw new ApiError("invalid-response", "De API gaf een onverwacht antwoord.");
+}
+
+function parseProviderIdentifier(value: unknown): ProviderIdentifier {
+  if (isRecord(value) && typeof value.id === "string" && typeof value.provider === "string" &&
+      typeof value.code === "string" && typeof value.valid_from === "string" &&
+      isNullableString(value.valid_until)) {
+    return { id: value.id, provider: value.provider, code: value.code,
+      valid_from: value.valid_from, valid_until: value.valid_until };
+  }
+  throw unexpected();
+}
+
+function parseListing(value: unknown): Listing {
+  if (isRecord(value) && typeof value.id === "string" && typeof value.exchange === "string" &&
+      typeof value.symbol === "string" && typeof value.currency === "string" &&
+      typeof value.quote_unit === "string" && Array.isArray(value.provider_identifiers)) {
+    return { id: value.id, exchange: value.exchange, symbol: value.symbol,
+      currency: value.currency, quote_unit: value.quote_unit,
+      provider_identifiers: value.provider_identifiers.map(parseProviderIdentifier) };
+  }
+  throw unexpected();
+}
+
+export async function createSecurity(body: CreateSecurityRequest, signal: AbortSignal): Promise<Security> {
+  return parseSecurity(await requestJson("/api/v1/securities", signal, { method: "POST", body }));
 }
 
 export async function listSecurities(signal: AbortSignal): Promise<Security[]> {

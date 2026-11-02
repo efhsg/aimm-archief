@@ -6,7 +6,9 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
-from datetime import datetime
+from dataclasses import asdict
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
@@ -41,7 +43,13 @@ from aimm.backups.contracts import (
 )
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
+    CreateSecurity,
+    DuplicateIdentityError,
+    InvalidIdentityError,
     InvalidSecurityNameError,
+    Listing,
+    ListingInput,
+    ProviderIdentifierInput,
     Security,
     SecurityNotFoundError,
 )
@@ -77,15 +85,61 @@ class SecurityResponse(BaseModel):
     currency: str
     is_fictitious: bool
 
+    company_id: UUID
+    company_name: str
+    isin: str | None
+    share_class: str | None
+    listings: tuple[Listing, ...]
+
     @classmethod
     def from_contract(cls, security: Security) -> SecurityResponse:
-        return cls(
-            id=security.id,
-            name=security.name,
-            symbol=security.symbol,
-            exchange=security.exchange,
-            currency=security.currency,
-            is_fictitious=security.is_fictitious,
+        return cls.model_validate(asdict(security))
+
+
+class ProviderIdentifierRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: StrictStr
+    code: StrictStr
+    valid_from: date
+    valid_until: date | None = None
+
+
+class ListingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    exchange: StrictStr
+    symbol: StrictStr
+    currency: StrictStr
+    quote_unit: Decimal
+    provider_identifiers: list[ProviderIdentifierRequest] = []
+
+
+class CreateSecurityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    company_name: StrictStr
+    name: StrictStr
+    isin: StrictStr
+    share_class: StrictStr
+    listings: list[ListingRequest]
+
+    def to_contract(self) -> CreateSecurity:
+        return CreateSecurity(
+            company_name=self.company_name,
+            name=self.name,
+            isin=self.isin,
+            share_class=self.share_class,
+            listings=tuple(
+                ListingInput(
+                    exchange=listing.exchange,
+                    symbol=listing.symbol,
+                    currency=listing.currency,
+                    quote_unit=listing.quote_unit,
+                    provider_identifiers=tuple(
+                        ProviderIdentifierInput(**i.model_dump())
+                        for i in listing.provider_identifiers
+                    ),
+                )
+                for listing in self.listings
+            ),
         )
 
 
@@ -197,7 +251,11 @@ class _Access:
             raise _unauthorized()
         if request.method not in _SAFE_METHODS:
             # Vergrendelen (POST) heeft geen body; PATCH wel.
-            self.check_mutation(request, json_body=request.method != "POST")
+            self.check_mutation(
+                request,
+                json_body=request.method != "POST"
+                or request.url.path == f"{_API_PREFIX}/securities",
+            )
 
     def require_from_headers(self, request: Request) -> None:
         """`require` op de ruwe headers, voor de middleware vóór routing en bodyparsing."""
@@ -404,6 +462,24 @@ def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
     def list_securities() -> list[SecurityResponse]:
         securities = use_cases.list_securities(runtime.securities)
         return [SecurityResponse.from_contract(security) for security in securities]
+
+    @router.post(
+        "",
+        status_code=201,
+        responses={
+            409: {"description": "Identiteit bestaat al"},
+            422: {"description": "Ongeldige identiteit"},
+            415: {"description": "Geen JSON"},
+        },
+    )
+    def create_security(body: CreateSecurityRequest) -> SecurityResponse:
+        try:
+            security = use_cases.create_security(runtime.securities, body.to_contract())
+        except InvalidIdentityError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except DuplicateIdentityError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from None
+        return SecurityResponse.from_contract(security)
 
     @router.get("/{security_id}", responses={404: {"description": "Onbekend"}})
     def get_security(security_id: UUID) -> SecurityResponse:

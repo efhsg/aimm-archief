@@ -1,0 +1,102 @@
+"""Identiteitsregels gelden vóór enige opslagactie, ook buiten HTTP."""
+
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+from unittest.mock import Mock
+
+import pytest
+
+from aimm.securities.adapters.postgres import PostgresSecuritiesStore
+from aimm.securities.api import Securities
+from aimm.securities.contracts import (
+    CreateSecurity,
+    DuplicateIdentityError,
+    InvalidIdentityError,
+    ListingInput,
+    ProviderIdentifierInput,
+)
+
+# Handmatig samengestelde voorbeelden, geen payload van een leverancier.
+AHOLD = CreateSecurity(
+    company_name="Koninklijke Ahold Delhaize N.V.",
+    name="Ahold Delhaize",
+    isin="NL0011794037",
+    share_class="Gewoon",
+    listings=(
+        ListingInput(
+            "XAMS",
+            "AD",
+            "EUR",
+            Decimal(1),
+            (ProviderIdentifierInput("voorbeeld", "AD.AS", date(2026, 1, 1)),),
+        ),
+        ListingInput("XBRU", "AD", "EUR", Decimal(1)),
+    ),
+)
+ASML = CreateSecurity(
+    company_name="ASML Holding N.V.",
+    name="ASML",
+    isin="NL0010273215",
+    share_class="Gewoon",
+    listings=(ListingInput("XAMS", "ASML", "EUR", Decimal(1)),),
+)
+
+
+@pytest.mark.parametrize(
+    "identity, message",
+    [
+        (replace(AHOLD, isin="NL0011794038"), "controlecijfer"),
+        (replace(AHOLD, isin="geen-isin"), "ISIN"),
+        (replace(AHOLD, listings=()), "notering"),
+        (replace(AHOLD, listings=(replace(AHOLD.listings[0], currency="ZZZ"),)), "ISO 4217"),
+        (replace(AHOLD, listings=(replace(AHOLD.listings[0], currency="GBX"),)), "ISO 4217"),
+        (
+            replace(AHOLD, listings=(replace(AHOLD.listings[0], quote_unit=Decimal("NaN")),)),
+            "Koerseenheid",
+        ),
+        (
+            replace(AHOLD, listings=(replace(AHOLD.listings[0], quote_unit=Decimal(0)),)),
+            "Koerseenheid",
+        ),
+        (
+            replace(
+                AHOLD,
+                listings=(
+                    replace(
+                        AHOLD.listings[0],
+                        provider_identifiers=(
+                            ProviderIdentifierInput(
+                                "voorbeeld", "AD.AS", date(2026, 2, 1), date(2026, 1, 1)
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            "Geldigheid",
+        ),
+        (replace(AHOLD, company_name="  "), "Onderneming"),
+    ],
+)
+def test_invalid_identity_never_reaches_store(identity: CreateSecurity, message: str) -> None:
+    store = Mock(spec=PostgresSecuritiesStore)
+    with pytest.raises(InvalidIdentityError, match=message):
+        Securities(store).create_security(identity)
+    assert store.mock_calls == []
+
+
+def test_repeated_provider_code_in_request_never_reaches_store() -> None:
+    store = Mock(spec=PostgresSecuritiesStore)
+    request = replace(
+        AHOLD,
+        listings=(
+            AHOLD.listings[0],
+            replace(
+                AHOLD.listings[1],
+                provider_identifiers=AHOLD.listings[0].provider_identifiers,
+            ),
+        ),
+    )
+    with pytest.raises(DuplicateIdentityError, match="leverancier en code"):
+        Securities(store).create_security(request)
+    assert store.mock_calls == []

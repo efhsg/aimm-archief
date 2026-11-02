@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { errorMessage, isUnauthorized, renameSecurity, type Security } from "@/lib/api-client";
@@ -80,18 +81,31 @@ export function SecurityDetail({
       {saving && <p role="status">Opslaan…</p>}
       {save.status === "saved" && <p role="status">Opgeslagen.</p>}
       {save.status === "error" && <p role="alert">Opslaan mislukt: {save.message}</p>}
+      <p><Link href={`/aandelen/${security.id}`}>Dossier openen</Link></p>
+      <dl>
+        <dt>Onderneming</dt><dd>{security.company_name}</dd>
+        <dt>ISIN</dt><dd>{security.isin ?? "Niet van toepassing (fictief)"}</dd>
+        <dt>Aandelenklasse</dt><dd>{security.share_class ?? "Niet van toepassing (fictief)"}</dd>
+        <dt>ID</dt><dd><code>{security.id}</code></dd>
+        <dt>Onderneming-ID</dt><dd><code>{security.company_id}</code></dd>
+      </dl>
+      {security.listings.map((listing) => <section key={listing.id} aria-label={`Notering ${listing.symbol} ${listing.exchange}`}>
+      <h4>{listing.symbol} · {listing.exchange}</h4>
       <dl>
         <dt>Symbool</dt>
-        <dd>{security.symbol}</dd>
+        <dd>{listing.symbol}</dd>
         <dt>Beurs</dt>
-        <dd>{security.exchange}</dd>
+        <dd>{listing.exchange}</dd>
         <dt>Valuta</dt>
-        <dd>{security.currency}</dd>
-        <dt>ID</dt>
-        <dd>
-          <code>{security.id}</code>
-        </dd>
+        <dd>{listing.currency}</dd>
+        <dt>Koerseenheid</dt><dd>{listing.quote_unit} {listing.currency} per koerspunt</dd>
+        <dt>Notering-ID</dt><dd><code>{listing.id}</code></dd>
       </dl>
+      {listing.provider_identifiers.map((identifier) => <p key={identifier.id}>
+        {identifier.provider}: <strong>{identifier.code}</strong> · geldig vanaf {identifier.valid_from}
+        {identifier.valid_until ? ` tot en met ${identifier.valid_until}` : " (geen einddatum)"}
+      </p>)}
+      </section>)}
     </article>
   );
 }

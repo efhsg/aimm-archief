@@ -153,3 +153,35 @@ def test_rotated_key_revokes_old_cookie_and_bearer() -> None:
 
     assert rotated.get(_SECURITIES).status_code == 401
     assert rotated.get(_SECURITIES, headers={"Authorization": f"Bearer {_KEY}"}).status_code == 401
+
+
+def test_create_requires_browser_origin_and_json_before_identity_validation() -> None:
+    client = _client()
+    body = {
+        "company_name": "Voorbeeld",
+        "name": "Voorbeeld",
+        "isin": "NL0011794038",  # Fout controlecijfer; mag geen database nodig hebben.
+        "share_class": "Gewoon",
+        "listings": [{"exchange": "XAMS", "symbol": "TEST", "currency": "EUR", "quote_unit": "1"}],
+    }
+    assert client.post(_SECURITIES, json=body).status_code == 401
+    assert _unlock(client) == 204
+    assert client.post(_SECURITIES, json=body).status_code == 403
+    assert (
+        client.post(_SECURITIES, json=body, headers={"Origin": "http://evil.localhost"}).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            _SECURITIES,
+            content="{}",
+            headers={
+                "Origin": _ORIGIN,
+                "Content-Type": "text/plain",
+            },
+        ).status_code
+        == 415
+    )
+    response = client.post(_SECURITIES, json=body, headers={"Origin": _ORIGIN})
+    assert response.status_code == 422
+    assert "controlecijfer" in response.json()["detail"]

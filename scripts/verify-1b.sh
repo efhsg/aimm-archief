@@ -197,7 +197,7 @@ run dc exec -T db sh -c 'PGPASSWORD="$AIMM_DB_TEST_PASSWORD" psql -h 127.0.0.1 -
 expect "permission denied for database"
 
 begin "Integratietest: mislukte notering laat geen gedeeltelijke seed achter (testdatabase)"
-must dc run --rm -T test pytest -m integration -p no:cacheprovider -W error -v
+must dc run --rm -T test pytest tests/test_seed_integration.py -m integration -p no:cacheprovider -W error -v
 expect "test_failed_listing_leaves_no_partial_seed_identity PASSED"
 expect "1 passed"
 
