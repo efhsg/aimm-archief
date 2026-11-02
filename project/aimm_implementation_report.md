@@ -43,6 +43,22 @@ wegwerpproject `aimm-verify-20261102t165822z-67946e` heb ik met de hand opgeruim
 reviewer; na de merge de eerste deploy van aimm-dev. Die bouwt zonder attestatie en
 geeft dus eenmalig andere image-ID's.
 
+### Herstel na de review (Claude, 2 november)
+
+Review van `65c2ad0` door Erwins reviewer: FAIL op één punt. `deploy.sh` toetste niet of
+het de juiste Engine bereikt; op de host-Docker ontbreekt `aimm-dev_db-data`, zodat het
+"nieuw project" koos en een lege aimm-dev startte. Herstel `13866ff`: zet `.env`
+`AIMM_BACKUP_DIR` en ontbreekt het volume op de bereikte Engine, dan weigert het vóór
+elke wijziging (exit 2, met `DOCKER_HOST` en de runner in de melding). README noemt
+waar de deploy draait.
+
+| Controle | Commando | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `check-20261102T172033Z.log` |
+| Deploy, nu met de weigering zonder container, volume, netwerk, image of log | `sh scripts/verify-deploy.sh` | 0 | `verify-deploy-20261102T172047Z.log` |
+
+Open: herbeoordeling van dit punt; daarna merge en de eerste deploy van aimm-dev.
+
 ## Eén generator voor env-bestanden (Claude, 2 november)
 
 Branch `verify-setup-env` (`7688471`). Niet gemerged; aimm-dev is niet gebruikt of
