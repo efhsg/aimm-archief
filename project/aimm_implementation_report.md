@@ -2,6 +2,39 @@
 
 Voorgaande uitvoering en auditherstel: [archief fase 1](aimm_implementation_report_phase1.md).
 
+## Eén generator voor env-bestanden (Claude, 2 november)
+
+Branch `verify-setup-env` (`7688471`). Niet gemerged; aimm-dev is niet gebruikt of
+gewijzigd. Engine vooraf 13,8 GB vrij, na de runs 8,6 GB (de Playwright-basis staat
+weer in de buildcache).
+
+**Oorzaak.** `docker/setup-env.sh` (worktrees) en `create_project` in
+`scripts/verify-lib.sh` (verify) schreven elk een env-bestand; verify doorliep
+setup-env nooit, waardoor de probe-image uit `compose.yaml` (`ae72e41`) onopgemerkt
+bleef. Nu schrijft alleen setup-env een env-bestand. Het kreeg `--env-file`,
+`--project` en `--port`; met een optie maakt het alleen een nieuw bestand (bestaat het
+al: exit 1), met `--port` leest het geen `.env` van andere worktrees en toetst de probe
+alleen dat paar (bezet: exit 3). `create_project` houdt de claim en de
+poortreservering via containernamen en roept daarna setup-env aan.
+
+| Controle | Commando | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|
+| Laag 1 op `7688471` | `sh scripts/check.sh` | 0 | `check-1-20261102T000632Z.log` |
+| Opties: foute invoer (2), bestaand doelbestand (1), bezette poort (3), nieuw bestand (600, project en poorten) | `sh docker/setup-env.sh --env-file … --project … --port …` | zie log | `setup-env-options-20261102T000621Z.log` |
+| Faalproef: probe-image weer uit `compose.yaml` (niet gecommit) | `sh scripts/verify-1b.sh` | 1, in stap 1 (wegwerpproject) | `verify-1b-20261102T000719Z.log` |
+| Fase 1 | `sh scripts/verify-1b.sh` | 0 | `verify-1b-20261102T000727Z.log` |
+| Back-up | `sh scripts/verify-backup.sh` | 0 | `verify-backup-20261102T001354Z.log` |
+| Nieuwe worktree zonder `.env`, daarna tweede aanroep; ter vergelijking eerst het script van main | `sh docker/setup-env.sh` | 0, 0 | `setup-env-worktree-20261102T000739Z.log` |
+
+Nieuwe worktree: zowel main als de branch gaven `aimm-aimm-setup-env-proef-7dec`,
+8505/18505, rechten 600 en dezelfde sleutels; de tweede aanroep liet `.env` ongewijzigd
+(gelijke SHA-256). De faalproef meldt "Geen postgres-image gevonden in
+…/db.Dockerfile": alleen de leesregel is teruggezet, niet de foutmelding. Alle drie
+verify-runs ruimden hun project volledig op.
+
+CI op `7688471`: run 41366254200, success. Open: review door Erwins reviewer; daarna
+merge en het todo-punt afvinken.
+
 ## Schijfgebruik van de agent-Engine (Claude, 1 november)
 
 Branch `images-dedup` (`ae72e41`, `20479ef`, `13523cc`). Niet gemerged; aimm-dev is

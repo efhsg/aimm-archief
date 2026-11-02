@@ -159,7 +159,10 @@ ongebruikte buildcache op, waarna de volgende e2e-run hem opnieuw downloadt.
 Het script draait in een eigen wegwerpproject `aimm-verify-<utc>-<hex>` met een eigen
 env-bestand (`artifacts/.verify-1b-<UTC>.env`, rechten 600, nieuwe geheimen) en het
 eerste vrije poortpaar vanaf 8600 (web) / 18600 (db), gereserveerd met een containernaam
-(`aimm-verify-poort-<webpoort>`), zodat gelijktijdige runs niet dezelfde poorten kiezen. Elke Compose-aanroep krijgt expliciet `-p` en
+(`aimm-verify-poort-<webpoort>`), zodat gelijktijdige runs niet dezelfde poorten kiezen.
+Dat env-bestand schrijft hetzelfde [setupscript](docker/setup-env.sh) als voor een
+worktree, met `--env-file`, `--project` en `--port` (inclusief de poortprobe), zodat
+verify ook dat pad dekt. Elke Compose-aanroep krijgt expliciet `-p` en
 `--env-file`; de `.env`, containers en het volume van je werkinstantie (`aimm-dev` of
 een worktree) leest of raakt het niet, die blijft gewoon draaien. Het doorloopt fase 1a en 1b: tooling- en app-images (bouwen terwijl er geen
 database of API draait), lockfiles (build-stap `lockcheck`), migratie twee keer, databaserollen, de integratietest,

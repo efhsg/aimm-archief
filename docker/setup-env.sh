@@ -1,8 +1,11 @@
 #!/bin/sh
-# Maakt een ontbrekende .env voor deze worktree. Een bestaande .env wordt nooit
-# overschreven: ontbreken daarin alleen de geheimen van stap 1b (API-sleutel en
-# databasewachtwoorden van de applicatie- en testrol) of AIMM_DB_PORT, dan voegt het
-# script die toe en laat het elke bestaande waarde staan.
+# De enige generator van env-bestanden: de .env van een worktree of main, en met
+# opties het env-bestand van een verify-wegwerpproject (scripts/verify-lib.sh).
+#
+# Zonder opties maakt het een ontbrekende .env voor deze worktree. Een bestaande .env
+# wordt nooit overschreven: ontbreken daarin alleen de geheimen van stap 1b
+# (API-sleutel en databasewachtwoorden van de applicatie- en testrol) of AIMM_DB_PORT,
+# dan voegt het script die toe en laat het elke bestaande waarde staan.
 # Elke nieuwe projectnaam is aimm-<mapnaam>-<4 hex van SHA-256 van het absolute pad>.
 # De mapnaam wordt genormaliseerd naar kleine letters, cijfers en streepjes.
 # aimm-dev blijft alleen behouden in de bestaande .env van main; setup genereert
@@ -16,11 +19,50 @@
 # een bestaande .env wordt AIMM_WEB_PORT + 10000, alleen als die poort ook zo vrij is.
 # Is de Engine onbereikbaar terwijl een poort gekozen moet worden, dan stopt het
 # script zonder iets te schrijven (exit 1).
+#
+# Opties (verify): --env-file PAD (doelbestand in plaats van .env), --project NAAM
+# (in plaats van de naamformule) en --port WEBPOORT (vast poortpaar WEBPOORT en
+# WEBPOORT + 10000). Met een optie maakt het script alleen een nieuw bestand: bestaat
+# het doelbestand al, dan stopt het zonder te schrijven (exit 1). Met --port leest het
+# geen .env van andere worktrees (de aanroeper reserveert de poorten) en toetst de
+# probecontainer alleen dat paar; is een van beide bezet, dan exit 3 zonder bestand.
+#
 # Gebruik vanuit de worktree: sh docker/setup-env.sh
+#   [--env-file PAD] [--project NAAM] [--port WEBPOORT]
 set -eu
+
+usage() {
+    echo "Gebruik: sh docker/setup-env.sh [--env-file PAD] [--project NAAM] [--port WEBPOORT]" >&2
+    exit 2
+}
 
 root=$(git rev-parse --show-toplevel)
 env_file="$root/.env"
+project=
+fixed_port=
+with_options=
+while [ $# -gt 0 ]; do
+    [ $# -ge 2 ] || usage
+    case $1 in
+        --env-file) env_file=$2 ;;
+        --project) project=$2 ;;
+        --port) fixed_port=$2 ;;
+        *) usage ;;
+    esac
+    with_options=1
+    shift 2
+done
+# Een projectnaam van Compose; een vaste webpoort met een databasepoort tot 65535.
+case $project in
+    *[!a-z0-9_-]* | [_-]*) echo "Ongeldige projectnaam: $project" >&2; exit 2 ;;
+esac
+case $fixed_port in
+    *[!0-9]* | 0*) echo "Ongeldige webpoort: $fixed_port" >&2; exit 2 ;;
+esac
+if [ -n "$fixed_port" ] && [ "$fixed_port" -gt 55535 ]; then
+    echo "Webpoort $fixed_port te hoog: databasepoort zou boven 65535 komen." >&2
+    exit 2
+fi
 
 # 256 bits uit /dev/urandom als 64 hextekens.
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
@@ -80,7 +122,14 @@ port_free() {
     exit 1
 }
 
-taken=$(reserved_ports)
+# Met --port reserveert de aanroeper de poorten; de .env van andere worktrees blijft ongelezen.
+taken=
+[ -n "$fixed_port" ] || taken=$(reserved_ports)
+
+if [ -e "$env_file" ] && [ -n "$with_options" ]; then
+    echo "$env_file bestaat al; met opties maakt setup-env alleen een nieuw bestand. Ongewijzigd." >&2
+    exit 1
+fi
 
 if [ -e "$env_file" ]; then
     # Eerst de databasepoort bepalen en toetsen: bij een fout blijft .env ongewijzigd.
@@ -122,29 +171,39 @@ fi
 
 require_docker
 
-dir_name=$(basename "$root")
-suffix=$(printf '%s\n' "$dir_name" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
-if [ -z "$suffix" ]; then
-    echo "Kan geen suffix afleiden uit de mapnaam: $root" >&2
-    exit 1
-fi
-path_hash=$(printf '%s' "$root" | sha256sum | cut -c 1-4)
-project="aimm-$suffix-$path_hash"
-port=8505
-while is_reserved "$port" || is_reserved "$((port + 10000))" ||
-    ! port_free "$port" "$((port + 10000))"; do
-    port=$((port + 1))
-    if [ "$port" -gt 8599 ]; then
-        echo "Geen vrij poortpaar in 8505-8599 / 18505-18599; geen .env aangemaakt." >&2
+if [ -z "$project" ]; then
+    dir_name=$(basename "$root")
+    suffix=$(printf '%s\n' "$dir_name" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//')
+    if [ -z "$suffix" ]; then
+        echo "Kan geen suffix afleiden uit de mapnaam: $root" >&2
         exit 1
     fi
-done
+    path_hash=$(printf '%s' "$root" | sha256sum | cut -c 1-4)
+    project="aimm-$suffix-$path_hash"
+fi
+if [ -n "$fixed_port" ]; then
+    port=$fixed_port
+    if ! port_free "$port" "$((port + 10000))"; then
+        echo "Poort $port of $((port + 10000)) is bezet; geen bestand aangemaakt." >&2
+        exit 3
+    fi
+else
+    port=8505
+    while is_reserved "$port" || is_reserved "$((port + 10000))" ||
+        ! port_free "$port" "$((port + 10000))"; do
+        port=$((port + 1))
+        if [ "$port" -gt 8599 ]; then
+            echo "Geen vrij poortpaar in 8505-8599 / 18505-18599; geen .env aangemaakt." >&2
+            exit 1
+        fi
+    done
+fi
 db_port=$((port + 10000))
 
 password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 hostname="$project.localhost"
 
-set -C  # noclobber: nooit een .env overschrijven die intussen is ontstaan
+set -C  # noclobber: nooit een bestand overschrijven dat intussen is ontstaan
 cat > "$env_file" <<ENV
 # Gemaakt door docker/setup-env.sh; zie .env.example voor de betekenis.
 COMPOSE_PROJECT_NAME=$project

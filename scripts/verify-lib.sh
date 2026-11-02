@@ -5,11 +5,13 @@
 #
 # Levert een eigen Compose-project `aimm-verify-<utc>-<hex>` met eigen env-bestand,
 # eigen geheimen en het eerste vrije poortpaar vanaf 8600 (web) / 18600 (db)
-# (`create_project`), plus `dc` voor elke Compose-aanroep daarop. De .env, containers
-# en volumes van de werkinstantie (aimm-dev of een worktree) worden niet gelezen of
-# aangeraakt. Na afloop, ook bij een afwijking of afbreken, verwijdert `cleanup`
-# containers (ook de claims), netwerk, volumes en images van het wegwerpproject en het
-# env-bestand, en controleert dat er niets van over is (anders exitstatus 1).
+# (`create_project`), plus `dc` voor elke Compose-aanroep daarop. Het env-bestand
+# schrijft docker/setup-env.sh (met --env-file, --project en --port), zodat verify ook
+# dat pad dekt. De .env, containers en volumes van de werkinstantie (aimm-dev of een
+# worktree) worden niet gelezen of aangeraakt. Na afloop, ook bij een afwijking of
+# afbreken, verwijdert `cleanup` containers (ook de claims), netwerk, volumes en images
+# van het wegwerpproject en het env-bestand, en controleert dat er niets van over is
+# (anders exitstatus 1).
 # Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
 # (run, must, expect, expect_regex, expect_not, fail), env_value, container en wait_healthy.
 
@@ -156,8 +158,9 @@ claim_volume() {
     say "Claimcontainer $1, volume: ${volume:-geen}"
 }
 
-# Projectnaam claimen, poortpaar reserveren en het env-bestand schrijven. Zet daarna
-# db_image, port, db_port, host, origin, web, AIMM_KEY en AIMM_COOKIE (geëxporteerd).
+# Projectnaam claimen en poortpaar reserveren; docker/setup-env.sh schrijft het
+# env-bestand. Zet daarna db_image, port, db_port, host, origin, web, AIMM_KEY en
+# AIMM_COOKIE (geëxporteerd).
 create_project() {
     case $project in
         aimm-verify-[0-9]*-[0-9a-f]*) ;;
@@ -180,22 +183,21 @@ create_project() {
     # werkinstanties gebruiken 8504-8599 en 18504-18599.
     # Reservering: een containernaam is per Engine uniek, dus `docker create` van
     # aimm-verify-poort-<webpoort> slaagt voor maar één run tegelijk en reserveert het
-    # paar. Daarna toetst één probecontainer of de Engine beide poorten op 127.0.0.1 kan
-    # publiceren. Het opruimen verwijdert de reservering (label nl.aimm.verify).
+    # paar. Daarna schrijft docker/setup-env.sh, de enige generator van env-bestanden,
+    # het env-bestand; het toetst eerst met zijn probecontainer of de Engine beide
+    # poorten op 127.0.0.1 kan publiceren (exit 3: bezet). Het opruimen verwijdert de
+    # reservering (label nl.aimm.verify).
     port=8600
     while :; do
         db_port=$((port + 10000))
         if reserve=$(docker create --name "aimm-verify-poort-$port" --label "nl.aimm.verify=$project" \
             --entrypoint true "$db_image" 2>&1); then
             claim_volume "aimm-verify-poort-$port"
-            if probe=$(docker run --rm --cap-drop ALL -p "127.0.0.1:$port:5432" \
-                -p "127.0.0.1:$db_port:5433" --entrypoint true "$db_image" 2>&1); then
-                break
-            fi
-            docker rm -fv "aimm-verify-poort-$port" >/dev/null 2>&1
-            case $probe in
-                *"address already in use"* | *"port is already allocated"*) say "Poort $port of $db_port is bezet" ;;
-                *) printf '%s\n' "$probe" | stamp; fail "poort $port of $db_port is niet te controleren via Docker" ;;
+            run sh docker/setup-env.sh --env-file "$env_file" --project "$project" --port "$port"
+            case $rc in
+                0) break ;;
+                3) docker rm -fv "aimm-verify-poort-$port" >/dev/null 2>&1 ;;
+                *) fail "setup-env.sh maakte geen env-bestand (exit $rc)" ;;
             esac
         else
             case $reserve in
@@ -207,26 +209,9 @@ create_project() {
         [ "$port" -le 8699 ] || fail "geen vrij poortpaar in 8600-8699 / 18600-18699"
     done
     say "Poorten $port (web) en $db_port (db) gereserveerd (container aimm-verify-poort-$port)"
-    host="$project.localhost"
-    secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
-    (
-        umask 077
-        set -C
-        cat >"$env_file" <<ENV
-COMPOSE_PROJECT_NAME=$project
-AIMM_WEB_PORT=$port
-AIMM_DB_PORT=$db_port
-AIMM_HOSTNAME=$host
-POSTGRES_USER=aimm
-POSTGRES_PASSWORD=$(secret)
-POSTGRES_DB=aimm
-LOG_LEVEL=INFO
-AIMM_API_URL=http://api:8000
-AIMM_API_KEY=$(secret)
-AIMM_DB_APP_PASSWORD=$(secret)
-AIMM_DB_TEST_PASSWORD=$(secret)
-ENV
-    ) || fail "kan $env_file niet aanmaken"
+    [ "$(env_value COMPOSE_PROJECT_NAME) $(env_value AIMM_WEB_PORT) $(env_value AIMM_DB_PORT)" = "$project $port $db_port" ] ||
+        fail "env-bestand van setup-env.sh past niet bij project $project en poorten $port/$db_port"
+    host=$(env_value AIMM_HOSTNAME)
     AIMM_KEY=$(env_value AIMM_API_KEY)
     export AIMM_KEY
     AIMM_COOKIE=
