@@ -21,7 +21,7 @@ de inrichting van fase 1 in het [implementatieplan](project/aimm_implementation_
 | Versies en toolkeuzes | Implementatieplan, hoofdstuk 2 |
 | AI-uitvoering en chat | [Chatontwerp](project/aimm_chat_architecture.md): begin bij CLI-proef en Minimale eerste uitvoering |
 | Editor, zoeken, back-up of technologiekeuze | [Techstack](project/aimm_techstack.md), alleen het betrokken onderwerp |
-| Bedrijfsdata laden en actualiseren | [MVP](project/aimm_mvp.md): Lokale bedrijfsdata als analysebron; techstack: FMP-import en lokale opslag |
+| Bedrijfsdata laden en actualiseren | [MVP](project/aimm_mvp.md): Lokale bedrijfsdata als analysebron; techstack: Leveranciersimport en lokale opslag |
 | Financiële functionaliteit | MVP: actuele scope en methodebesluit |
 
 Lees bij codewijzigingen ook de bestaande code en de modulesectie in

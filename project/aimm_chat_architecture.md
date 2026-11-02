@@ -41,7 +41,7 @@ geen gedeelde uitvoeringsdienst met PromptManager.
 - Eerste tools lezen bestaande dossiers/bronrevisies en roepen deterministische
   berekeningen aan. Deze tools lezen lokale snapshots volgens het
   [MVP-gegevenscontract](aimm_mvp.md#lokale-bedrijfsdata-als-analysebron); een modelvraag
-  start geen verborgen FMP-download. Een gesprek is niet automatisch een vastgelegde beleggingsthese
+  start geen verborgen leveranciersdownload. Een gesprek is niet automatisch een vastgelegde beleggingsthese
   of gebruikersbeslissing; daarvoor blijft een expliciete applicatieoperatie nodig.
 
 Geen extra broker, eigen agentframework, ontwikkelworktrees of vectorzoekdienst

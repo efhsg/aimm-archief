@@ -27,7 +27,7 @@ Lees alleen wat de gewijzigde paden raken; kopieer geen regels in de review.
 | `frontend/**` | Ontwikkelstandaard §4; `project/aimm_implementation_plan.md` §4 (Frontend en API) |
 | `docker/**`, `compose.yaml`, `scripts/**`, `.env.example` | Implementatieplan §3 (Uitvoeringscontract) en §5 |
 | Toegang, sleutel, cookies | Implementatieplan §6 |
-| Bedrijfsdata, FMP | `project/aimm_mvp.md` → Lokale bedrijfsdata als analysebron |
+| Bedrijfsdata, leveranciersimport | `project/aimm_mvp.md` → Lokale bedrijfsdata als analysebron |
 | Lockfiles | `AGENTS.md` → Commando's; implementatieplan §5 (Dependencies) |
 
 ## Algoritme
@@ -72,7 +72,7 @@ Pas alleen toe wat de gewijzigde paden raken.
    SQL en runtime-objecten controleer je in de bron.
 4. **Toegang en geheimen** — sleutel, cookie, Origin, `no-store`, geen geheimen in
    logs, buildcontext of browserbundel (implementatieplan §5–6).
-5. **Lokale data** — geen netwerkfallback naar FMP buiten het Evidence-importpad.
+5. **Lokale data** — geen netwerkfallback naar de leverancier buiten het Evidence-importpad.
 6. **Typen** — geen `Any`, cast of ignore zonder lokale reden; gegenereerde
    API-typen niet met de hand gewijzigd (§4).
 7. **Frontend** — gedeelde API-client, geen bedrijfslogica in Server Actions of

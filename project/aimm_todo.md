@@ -2,7 +2,7 @@
 
 **Datum:** 1 november 2026
 
-**Status:** Fase 1 geaccepteerd; zie het [archief fase 1](aimm_implementation_report_phase1.md). Fase 2 is niet gestart.
+**Status:** Fase 1 geaccepteerd; zie het [archief fase 1](aimm_implementation_report_phase1.md). Fase 2 loopt: de voorbereiding is af, de inhoud (F2.1–F2.4, F2.6–F2.9) nog niet.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -40,13 +40,13 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] Het wegwerpproject van verify maakt zijn env via `setup-env.sh`, zodat verify dat pad dekt; `setup-env.sh` was na de merge van `feature/db-backup` kapot voor nieuwe worktrees zonder dat een controle het ving. Zie de [review](aimm_implementation_report.md#review-images-dedup-claude-claudeai). Gebouwd, geverifieerd, gereviewd (PASS) en gemerged; zie het [verslag](aimm_implementation_report.md#eén-generator-voor-env-bestanden-claude-2-november).
 - [x] aimm-dev na een merge bijwerken met `sh scripts/deploy.sh`: weigert buiten de hoofdmap, buiten `main`, met een vuile werkboom of afwijking van `origin/main`; eerst een back-up, dan bouwen, migreren en starten, zonder resten. Gebouwd, geverifieerd, gereviewd (PASS), gemerged en voor het eerst op aimm-dev gedraaid; zie het [verslag](aimm_implementation_report.md#deploy-van-aimm-dev-claude-2-november).
 - [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
-- [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): FMP-data alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
+- [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): leveranciersdata alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
 - [ ] Echte aandelen en dossierkoppelingen realiseren.
-- [ ] Vóór implementatie van de canonical datamodellen en opslag een validatieronde van de **eigen getypeerde AIMM-structuur** uitvoeren. Toets met concrete FMP-fixtures en bruikbare voorbeelden uit `aim_old`: veldbetekenis en mapping, datatypes/precisie, eenheden/valuta, boekjaren en verslagperioden, ontbrekende waarden, bronherkomst en revisies. Leg bevindingen en de gevalideerde structuur vast; neem oude aannames niet ongecontroleerd over.
+- [ ] Vóór implementatie van de canonical datamodellen en opslag een validatieronde van de **eigen getypeerde AIMM-structuur** uitvoeren. Toets met concrete EODHD-fixtures en bruikbare voorbeelden uit `aim_old`: veldbetekenis en mapping, datatypes/precisie, eenheden/valuta, boekjaren en verslagperioden, ontbrekende waarden, bronherkomst en revisies. Leg bevindingen en de gevalideerde structuur vast; neem oude aannames niet ongecontroleerd over.
 - [ ] Bij de canonical-validatie de minimale Ahold-gegevenslijst vastleggen en een volledigheidscontrole realiseren volgens het MVP.
 - [ ] Beperkte handmatige aanvullingen en correcties met expliciete bronselectie realiseren; leveranciersdata en historie behouden.
-- [ ] Eerste FMP-adapter binnen Evidence bouwen: gerichte import, blijvende ruwe en genormaliseerde bedrijfsdata en herkomst volgens het MVP-contract.
-- [ ] Fixture en echte import toetsen; lokale dataset met geblokkeerde FMP-toegang lezen en herstellen.
+- [ ] Eerste leveranciersadapter (EODHD) binnen Evidence bouwen: gerichte import, blijvende ruwe en genormaliseerde bedrijfsdata en herkomst volgens het MVP-contract.
+- [ ] Fixture en echte import toetsen; lokale dataset met geblokkeerde leverancierstoegang lezen en herstellen.
 - [ ] Tiptap-notities, documentopslag en zoeken realiseren volgens de techstack.
 - [ ] Teksthoudende PDF's en aangeleverde tekst ontsluiten met bron-/pagina-/passageverwijzingen; onleesbare inhoud zichtbaar afhandelen.
 
@@ -58,14 +58,14 @@ Acceptatie: F3.1–F3.6 in het plan van aanpak.
 - [ ] De kleine Ahold-methodeset vastleggen met vakbronnen, toepassingsgrenzen en onafhankelijke controlevoorbeelden volgens [kennisborging](aimm_kennisborging.md).
 - [ ] Erwin de eenmalige inhoudelijke beoordeling van methodeset en Ahold-dossier laten organiseren; bevindingen en afhandeling vastleggen. Tot uitvoering blijft deze validatie open.
 - [ ] Analytics en versieopslag bouwen met onafhankelijk controleerbare rekengevallen.
-- [ ] Ahold doorrekenen met opgeslagen invoer; reproduceerbaarheid en nul FMP-aanroepen bij herhaalde analyses aantonen.
+- [ ] Ahold doorrekenen met opgeslagen invoer; reproduceerbaarheid en nul leveranciersaanroepen bij herhaalde analyses aantonen.
 - [ ] Bewijzen dat een handmatige correctie alleen een nieuwe analysevariant beïnvloedt en de eerdere analyse intact laat.
 
 ## Fase 4 — Efficiënte actualisatie en uitbreiding
 
 Acceptatie: F4.1–F4.6 in het plan van aanpak.
 
-- [ ] Bestaande FMP-import uitbreiden met benodigde datasets, eenvoudige actualiteitsregels en gerichte actualisatie.
+- [ ] Bestaande EODHD-import uitbreiden met benodigde datasets, eenvoudige actualiteitsregels en gerichte actualisatie.
 - [ ] Hergebruik, requesttellingen, leverancierscorrecties en behoud van historische snapshots controleren; ook conflicten met geselecteerde handmatige correcties toetsen.
 - [ ] PostgreSQL-worker toevoegen bij de eerste achtergrondtaak; herhaling en onderbreking controleren.
 - [ ] Fixturecontroles en een beperkte echte leveranciersimport uitvoeren.

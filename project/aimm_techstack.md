@@ -101,7 +101,7 @@ De twee leidende ontwerpprincipes zijn:
 | Frontend | TypeScript + Next.js App Router | Getypeerde frontendcode die via HTTP de backend benadert; bedrijfslogica blijft in Python. |
 | Teksteditor | Tiptap met React | Gedeelde editorbasis voor chatinvoer en rijke notities; gerichte extensies voor commands, rollen en bronverwijzingen. |
 | Transactionele opslag | PostgreSQL | Applicatiegegevens en lokale bedrijfsdata: ruwe leveringen, genormaliseerde feiten, revisies en snapshotreferenties. |
-| Bedrijfsdata-import | FMP-adapter binnen Evidence | Expliciete import/actualisatie naar lokale opslag; analyses gebruiken het lokale gegevenscontract uit het MVP. |
+| Bedrijfsdata-import | leveranciersadapter (EODHD) binnen Evidence | Expliciete import/actualisatie naar lokale opslag; analyses gebruiken het lokale gegevenscontract uit het MVP. |
 | Database-integratie | SQLAlchemy volgens Data Mapper | Interne opslagadapters; geen ORM-objecten in publieke contracten. |
 | Databasemigraties | Alembic | Eén geordende migratiegeschiedenis, gecontroleerde migraties en één expliciet uitvoeringscommando. |
 | Dependencybeheer | uv voor Python; pnpm voor Next.js | `uv.lock` en `pnpm-lock.yaml` in Git; gepinde tools, gecontroleerde installatie en expliciet onderhoud in de PromptManager-runner. |
@@ -139,7 +139,7 @@ PostgreSQL beheert applicatiegegevens, lokale bedrijfsdata en historie. Python v
 
 De keuze betekent niet dat ieder gegeven dubbel wordt opgeslagen. Per dataset moet duidelijk zijn wie de eigenaar is, wat de gezaghebbende opslag is en welke afgeleide representaties bestaan. Andere modules krijgen gegevens via publieke contracten, niet via directe toegang tot tabellen of bestanden van de eigenaar.
 
-### FMP-import en lokale opslag
+### Leveranciersimport en lokale opslag
 
 Het [MVP-contract voor lokale bedrijfsdata](aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)
 beheert het lees-/importgedrag. De eerste implementatie gebruikt de bestaande
@@ -175,7 +175,7 @@ Houd het ophalen eenvoudig en meetbaar:
 - Registreer per import het aantal requests, uitkomst en laatst geslaagde actualisatie. Geen apart facturatie- of quotaplatform.
 
 Back-up en herstel omvatten ook de ruwe data, genormaliseerde feiten en hun
-revisierelaties. Het lokale leespad wordt getest met geblokkeerde FMP-toegang;
+revisierelaties. Het lokale leespad wordt getest met geblokkeerde leverancierstoegang;
 fixtures controleren daarnaast de requestteller en het gedrag bij ontbrekende data.
 
 ### Een eenvoudige operationele basis

@@ -16,7 +16,7 @@ schrijven en onderhouden de code; zij moeten hun eigen wijzigingen kunnen contro
 | **1a Skelet** | Repository, tooling, Compose met `db`/`api`/`web`/`migrate`, Securities-migratie en seed, leesroutes, read-only pagina, snelle controles in de PromptManager-runner, README |
 | **1b Gebruiksketen** | Single-user sleutel, hernoemen, OpenAPI-typen met driftcontrole, importgrenzen, één Playwright-smoketest, lichte CI, gebouwde start en schone installatie |
 
-Buiten fase 1: back-up en herstel, private HTTPS-ingang, worker, FMP, AI-functionaliteit,
+Buiten fase 1: back-up en herstel, private HTTPS-ingang, worker, leveranciersimport, AI-functionaliteit,
 financiële berekeningen en productiedeployment. Back-up en herstel worden ingericht
 vóór de eerste echte import in fase 2; het beleid staat in de
 [techstack](aimm_techstack.md#back-up--vastgesteld). Fase 1 gebruikt alleen
@@ -94,7 +94,7 @@ de [README](../README.md); op de host en in de runner zijn ze gelijk.
   draait `-m "not integration"`.
 - Agentisolatie volgt het bestaande PromptManager-niveau, zoals bij groeiwijze.nl.
   Aanscherping hoort bij het beheer van PromptManager.
-- `.env` bevat in fase 1 alleen ontwikkelgeheimen. Echte FMP- of providercredentials
+- `.env` bevat in fase 1 alleen ontwikkelgeheimen. Echte leveranciers- of providercredentials
   komen pas in latere fasen en staan dan buiten de worktree.
 - PromptManager beheert de worktrees (`/opt/dev/aim/aimm-<suffix>`) met stack `static`:
   geen setupstappen. De repository gebruikt `worktree.useRelativePaths=true`, zodat
@@ -187,7 +187,7 @@ geen credentials. Configuratie wordt bij start gevalideerd met een bruikbare fou
 zonder geheime inhoud. Logs gaan naar stdout/stderr met request-ID; geen payloads.
 
 Een gebouwde start zonder bronmounts moet werken. Een imagebuild vereist geen
-database, FMP- of LLM-account.
+database, leveranciers- of LLM-account.
 
 ## 6. Single-user toegang (fase 1b)
 

@@ -75,7 +75,7 @@ uitvoeringslogica; hij bewijst geen werkende abonnementslogin.
 | Fase | Bruikbare oplevering | Voorwaarde |
 |---|---|---|
 | 1. Fundament | Fictief aandeel bekijken en wijzigen in een zelfstandige Docker-stack | Vastgelegde technische keuzes |
-| 2. Aandelendossier en eerste data-import | Echte aandelen, lokale FMP-bedrijfsdata, notities, documenten en zoeken | Fase 1 geaccepteerd |
+| 2. Aandelendossier en eerste data-import | Echte aandelen, lokale bedrijfsdata van de leverancier, notities, documenten en zoeken | Fase 1 geaccepteerd |
 | 3. Financiële analyse | Reproduceerbare berekening met gecontroleerde invoer | Fase 2; actueel financieel contract vastgelegd vóór financiële code |
 | 4. Efficiënte actualisatie | De bestaande import gericht uitbreiden en actualiseren | Fase 3 specificeert aanvullende databehoeften |
 | 5. AI-dialogen en opdrachten | Codex en daarna Claude gebruiken dossier en analysetools | Fase 4; CLI-proef vóór volledige AI-integratie |
@@ -113,15 +113,15 @@ implementatieplan; bovenstaande rijen groeperen die zonder ze te vervangen.
 ## 5. Fase 2 — Aandelendossier en eerste data-import
 
 **Doel:** per echt aandeel een blijvend dossier opbouwen, inclusief lokaal opgeslagen
-bedrijfsdata voor analyses zonder afhankelijkheid van FMP-beschikbaarheid.
+bedrijfsdata voor analyses zonder afhankelijkheid van leveranciersbeschikbaarheid.
 
 **Scope:** echte effecten invoeren/selecteren, rijke Tiptap-notities, documenten
 toevoegen en terugvinden. Evidence beheert brongegevens. Richt vóór de eerste echte
 import de databaseback-up in volgens het [back-upbeleid](aimm_techstack.md#back-up--vastgesteld).
-Bouw ook de eerste FMP-adapter binnen Evidence:
+Bouw ook de eerste leveranciersadapter (EODHD) binnen Evidence:
 expliciete import van de benodigde bedrijfsidentiteit en financiële historie naar
 lokale opslag volgens het [MVP-contract](aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)
-en de [opslaguitwerking](aimm_techstack.md#fmp-import-en-lokale-opslag).
+en de [opslaguitwerking](aimm_techstack.md#leveranciersimport-en-lokale-opslag).
 De canonical-validatie levert tevens de minimale gegevenslijst voor Ahold en de
 volledigheidscontrole. Voeg beperkte handmatige aanvullingen/correcties en extractie
 van teksthoudende PDF's en aangeleverde tekst toe volgens het MVP. Geen stilzwijgende
@@ -137,13 +137,13 @@ Geen generieke document-AI, OCR-pijplijn of automatische analyse.
 | F2.3 | Zoek een unieke testterm, wijzig die term en herbouw de zoekrepresentatie | De juiste notitie wordt gevonden; verwijderde tekst verdwijnt uit actuele zoekresultaten; herbouw levert dezelfde actuele treffers |
 | F2.4 | Vraag een ontbrekend document en een referentie buiten de toegestane opslag op | Verklaarbare fout; geen willekeurige bestanden of gegevens uit een ander dossier teruggegeven |
 | F2.5 | Maak een databaseback-up automatisch en via het beheermenu, herstel er een via het menu in een wegwerpinstantie en controleer rotatie en bestemming | Gegevens na herstel gelijk aan de gekozen back-up; vooraf is een back-up van de huidige stand gemaakt; na elke back-up maximaal 30 eigen bestanden, de oudste eerst weg en andere bestanden onaangeroerd; alleen main schrijft naar zijn back-upmap (`AIMM_BACKUP_DIR`) |
-| F2.6 | Importeer een kleine vaste FMP-fixture en een beperkte echte levering; blokkeer daarna FMP en lees de dataset opnieuw, ook na herstel | Ruwe payload, genormaliseerde feiten en herkomst zijn lokaal aanwezig en consistent; leesacties veroorzaken nul FMP-requests; echte import toont werkende aansluiting |
+| F2.6 | Importeer een kleine vaste leveranciersfixture en een beperkte echte levering; blokkeer daarna leverancierstoegang en lees de dataset opnieuw, ook na herstel | Ruwe payload, genormaliseerde feiten en herkomst zijn lokaal aanwezig en consistent; leesacties veroorzaken nul leveranciersrequests; echte import toont werkende aansluiting |
 | F2.7 | Vergelijk de minimale gegevenslijst met een volledig en een bewust onvolledig Ahold-testsnapshot | Verplichte velden, perioden en eenheden zijn expliciet; de volledigheidscontrole vindt de vooraf aangebrachte lacune en toont conflicten zonder nulwaarden te verzinnen |
 | F2.8 | Extraheer een tekst-PDF en aangeleverde tekst, zoek een bekende passage en probeer een scan zonder tekst | De tekst is terug te vinden onder de juiste bronrevisie en fysieke PDF-pagina of passage-ID; niet-leesbare inhoud krijgt geen successtatus |
 | F2.9 | Voeg een ontbrekend gegeven toe en corrigeer een leverancierswaarde; kies de correctie, importeer opnieuw en probeer ongeldige invoer | Leverancierswaarde blijft behouden; nieuwe selectie heeft eigen snapshot; herimport overschrijft de handmatige keuze niet; ongeldige invoer wordt geweigerd |
 
 **Bewijs:** kleine vaste dossierfixture met bekende tekstpassages, zoektreffers,
-documenthashes, aanvulling/correctie en één herstelcontrole. De FMP-aansluiting toont
+documenthashes, aanvulling/correctie en één herstelcontrole. De leveranciersaansluiting toont
 bronpayloads, bekende genormaliseerde waarden en requesttellingen. Zonder echte
 leverancierstoegang blijft het live deel van F2.6 niet geverifieerd. Een fixture
 bewijst geen werkende koppeling. Bronextractie gebruikt ten minste een tekst-PDF,
@@ -170,7 +170,7 @@ juistheid; de overige fasecontroles blijven door een LLM op bewijs verifieerbaar
 | F3.2 | Bereken kleine gevallen met onafhankelijk vastgestelde uitkomsten, waaronder een relevante financiële grenssituatie | Uitkomsten en aansluitingen voldoen aan het geharmoniseerde contract binnen de vooraf gekozen tolerantie |
 | F3.3 | Herhaal een opgeslagen run en wijzig daarna één aanname in een nieuwe variant | Gelijke invoer/rekenversie geeft gelijke uitkomst; oorspronkelijke run blijft onveranderd; de variant heeft herleidbare gewijzigde invoer |
 | F3.4 | Voer het gecontroleerde Ahold-dossier door de volledige keten; lever ook onvolledige of tegenstrijdige invoer aan | Geldige run is herleidbaar tot bronrevisies; ontbrekende gegevens worden zichtbaar gemaakt en nooit stilzwijgend nul of een koopadvies |
-| F3.5 | Blokkeer FMP-toegang en voer meerdere analyses en scenario's op dezelfde opgeslagen dataset uit; probeer ook ontbrekende en verouderde invoer | Berekeningen blijven werken met dezelfde bronrevisies en nul FMP-aanroepen; ontbrekende data leidt niet tot een verborgen download; ouderdom/peildatum is zichtbaar |
+| F3.5 | Blokkeer leverancierstoegang en voer meerdere analyses en scenario's op dezelfde opgeslagen dataset uit; probeer ook ontbrekende en verouderde invoer | Berekeningen blijven werken met dezelfde bronrevisies en nul leveranciersaanroepen; ontbrekende data leidt niet tot een verborgen download; ouderdom/peildatum is zichtbaar |
 | F3.6 | Bevestig de gegevenslijst tegen de geharmoniseerde methode en bereken dezelfde case vóór en na een handmatige correctie | Nieuwe analyse gebruikt aantoonbaar de geselecteerde waarneming; oude analyse en bronselectie blijven ongewijzigd; een ontbrekend vereist gegeven blokkeert alleen de afhankelijke berekening |
 
 **Bewijs:** versie van het methodecontract, invoerfixtures, onafhankelijke rekenreferenties,
@@ -181,7 +181,7 @@ aansluitingen en herkomst; een plausibel klinkend beleggingsadvies is geen reken
 
 **Doel:** dossiers gecontroleerd actualiseren zonder eerdere bron- of analyseversies te verliezen.
 
-**Scope:** de bestaande FMP-koppeling uitbreiden met benodigde datasets en efficiënte
+**Scope:** de bestaande EODHD-import uitbreiden met benodigde datasets en efficiënte
 herhaalbare actualisatie. Voeg de PostgreSQL-worker toe bij de eerste werkelijke
 achtergrondtaak, voor zover nog niet aanwezig. Begin met door de gebruiker gestarte actualisatie; planningen alleen bij een concrete behoefte.
 Maak geen algemeen ETL-platform of meerdere leveranciersadapters vooraf.
@@ -191,7 +191,7 @@ Maak geen algemeen ETL-platform of meerdere leveranciersadapters vooraf.
 | F4.1 | Normaliseer een vaste leveranciersfixture met bekende perioden, eenheden en valuta | Gegevens vullen het contract uit fase 3 correct; bron en beschikbaarheidsmoment zijn vastgelegd |
 | F4.2 | Importeer dezelfde levering tweemaal en daarna een gewijzigde levering | Geen dubbele feiten bij herhaling; nieuwe revisie bij wijziging; bestaande analyses behouden hun oorspronkelijke bronversie |
 | F4.3 | Onderbreek een import en simuleer een leverancierfout of limiet | Geen half-gepubliceerde dataset; zichtbare taakstatus; herstel veroorzaakt geen dubbele vastlegging |
-| F4.4 | Actualiseer een beperkte echte dataset en analyseer daarna met geblokkeerde FMP-toegang | Gerichte actualisatie slaagt; geselecteerde waarden sluiten aan op de bewaarde bronrespons; analyse gebruikt uitsluitend de opgeslagen revisie |
+| F4.4 | Actualiseer een beperkte echte dataset en analyseer daarna met geblokkeerde leverancierstoegang | Gerichte actualisatie slaagt; geselecteerde waarden sluiten aan op de bewaarde bronrespons; analyse gebruikt uitsluitend de opgeslagen revisie |
 | F4.5 | Herhaal een laadopdracht binnen de ingestelde actualiteitsregel; forceer daarna actualisatie en lever een correctie van een oudere periode aan | Herhaling doet nul onnodige requests; expliciete refresh doet alleen de benodigde requests; correctie wordt een nieuwe revisie en wijzigt geen historische analyse |
 | F4.6 | Actualiseer een bron waarvoor een handmatige correctie is geselecteerd en lever afwijkende nieuwe leveranciersdata aan | Correctie en oude bron blijven bestaan; conflict is zichtbaar; een andere selectie vraagt een nieuw snapshot en wijzigt geen eerdere analyse |
 
@@ -216,7 +216,7 @@ automatisch providerwisselen, crawler of eigen agentframework.
 |---|---|---|
 | F5.1 | Voer de CLI-proef uit vóór de volledige integratie, per aangesloten provider | Abonnementslogin, twee beurten, hervatting na containervervanging, annulering en beperkte rechten zijn aangetoond |
 | F5.2 | Voer een dialoog met tegenvraag en vervolgantwoord; herlaad de browser en hervat | Sessiebinding en relevante context blijven correct; reconnect veroorzaakt geen extra modelaanroep of dubbele antwoorddelen |
-| F5.3 | Laat chat en een headless opdracht dezelfde dossier-/rekentool gebruiken | Beide volgen hetzelfde uitvoeringscontract; toolresultaat verwijst naar de juiste lokale bron/run en veroorzaakt nul FMP-requests; headless maakt geen kunstmatig gesprek |
+| F5.3 | Laat chat en een headless opdracht dezelfde dossier-/rekentool gebruiken | Beide volgen hetzelfde uitvoeringscontract; toolresultaat verwijst naar de juiste lokale bron/run en veroorzaakt nul leveranciersrequests; headless maakt geen kunstmatig gesprek |
 | F5.4 | Controleer dubbele starts, workeruitval, annulering, ontbrekende sessie en login-/quotumfouten | De bedoelde statussen uit het chatontwerp; geen dubbele effecten of API-fallback; een oude worker kan niet alsnog publiceren |
 | F5.5 | Voer de overige chatacceptatie uit; neem de sessieopslag op in de back-up en herstel een back-up | Beide providers voldoen aan hun contract; gesprekken en benodigde sessies blijven na herstel hervatbaar; AIMM heeft geen PromptManager-toegang nodig |
 | F5.6 | Beantwoord een vraag uit een geselecteerde PDF-passage en aangeleverde tekst; controleer ook een foutieve bronreferentie en een kwalitatieve conclusie met relevant tegenbewijs volgens kennisborging | Onderbouwing komt overeen met de passage; citaat opent de juiste revisie/pagina; onbekende verwijzing wordt niet als geverifieerd getoond; feiten, aannames, gevolgtrekkingen en onzekerheden zijn onderscheiden en relevant tegenbewijs is verwerkt |

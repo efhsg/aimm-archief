@@ -73,9 +73,9 @@ Branchekennis, strategie en analyseprofielen zijn versieerbare onderzoeksinstruc
 
 ### Lokale bedrijfsdata als analysebron
 
-FMP is de eerste importleverancier. De adapter valt onder Evidence en vult een
+EODHD is de eerste importleverancier. De adapter valt onder Evidence en vult een
 blijvende lokale bedrijfsdataset. **Dossierweergave, financiële analyses en AI-
-analysetools lezen opgeslagen gegevens; ze roepen FMP niet rechtstreeks of via een
+analysetools lezen opgeslagen gegevens; ze roepen de leverancier niet rechtstreeks of via een
 verborgen fallback aan.** Dit geldt ook voor in analyses gebruikte koerswaarnemingen:
 actualiseren is een afzonderlijke handeling, met een opgeslagen peildatum.
 De pure rekenkern ontvangt een expliciet snapshot via Application.
@@ -84,7 +84,7 @@ De gebruiker kan gericht bedrijfsdata laden of actualiseren. Begin met de benodi
 bedrijfsidentiteit en gerapporteerde financiële historie; voeg datasets alleen toe
 wanneer de analyse ze nodig heeft. Koppel leveranciersidentifiers aan de juiste
 onderneming/effect/notering; een ticker alleen is geen universele bedrijfsidentiteit.
-De concrete FMP-dekking, endpoints en toegang worden bij aansluiting geverifieerd.
+De concrete EODHD-dekking, endpoints en toegang worden bij aansluiting geverifieerd.
 
 Bewaar ruwe leveringen, genormaliseerde feiten en hun herkomst lokaal. Een analyse
 verwijst naar een vast lokaal snapshot en de gebruikte bronrevisies. Leveranciers-
@@ -98,7 +98,7 @@ actueel gepresenteerd. De gebruiker kan actualiseren of bewust met een historisc
 peildatum werken. Een mislukte import laat het laatste geldige snapshot beschikbaar
 met de foutstatus; er is geen stilzwijgende nulwaarde of externe leesactie.
 
-Herhaalde analyses op dezelfde opgeslagen invoer veroorzaken **nul FMP-aanroepen**.
+Herhaalde analyses op dezelfde opgeslagen invoer veroorzaken **nul leveranciersaanroepen**.
 Ook dashboardverversing en chatvragen halen niet ongemerkt dezelfde dataset opnieuw
 op. Doel is minder leveranciersrequests en quotumverbruik; de feitelijke geldbesparing
 hangt af van het gebruikte abonnement. Nieuwe data vereist toegang tot de leverancier;
@@ -150,7 +150,7 @@ toepassing, ophaal-/aanlevertijd en bekende publicatiedatum. Onbekende publicati
 blijven onbekend. Een URL of zoekresultaatsnippet alleen bewijst niet dat de onderliggende
 publicatie is gelezen. Een analyse verwijst naar de daadwerkelijk gebruikte passages;
 bij PDF's tevens naar pagina's. Onderscheid bronuitspraken van eigen gevolgtrekkingen.
-Deze onderzoeksroute vervangt de expliciete FMP-import niet en mag geen verborgen
+Deze onderzoeksroute vervangt de expliciete leveranciersimport niet en mag geen verborgen
 leveranciersaanroepen in het financiële leespad introduceren.
 
 ### Modulegrenzen
@@ -283,7 +283,7 @@ De revisies en modulegegevens zijn de gezaghebbende opslag; de events ondersteun
 | Database-integratie | SQLAlchemy volgens Data Mapper; opslagmodellen blijven intern volgens de ontwikkelstandaard |
 | Databasemigraties | Alembic met één geordende migratiegeschiedenis, gecontroleerde wijzigingen en expliciete uitvoering |
 | Bronbestanden en bijlagen | Eigen Docker-volume; metadata en relatieve referenties in PostgreSQL. Bedrijfsdata en historie blijven in PostgreSQL. Geen object-store in versie 1. |
-| Gegevensaanvoer | Eén FMP-adapter binnen Evidence, aangevuld met bronrapportages en gecontroleerde bestands-/handmatige invoer |
+| Gegevensaanvoer | Eén leveranciersadapter (EODHD) binnen Evidence, aangevuld met bronrapportages en gecontroleerde bestands-/handmatige invoer |
 | AI | Codex CLI en Claude Code via abonnementen, Codex eerst; native sessies en kleine adapters in Docker. AIMM beheert runs en dossierinformatie; de CLI beheert de agentlus en modelcontext |
 | Achtergrondwerk | Python-worker met PostgreSQL-jobs bij de eerste echte langdurige taak, uiterlijk bij chat; geen worker in het ontwikkelfundament. Cron volgt pas bij periodieke taken. |
 | Zoeken | Tiptap-JSON in JSONB; afgeleide leesbare zoektekst en tsvector met GIN, gecombineerd met relationele filters en expliciete NL/EN-taalconfiguratie volgens de techstack. Semantisch zoeken valt buiten de MVP. |
@@ -294,7 +294,7 @@ Modelleer belangrijke financiële velden, identifiers en datums expliciet. Gebru
 
 Per dataset is één opslag gezaghebbend. Exports of queryweergaven zijn herkenbaar afgeleid; dezelfde gegevens hebben niet twee onafhankelijke waarheden. Brondocumenten en ruwe payloads krijgen een versie of inhoudshash en worden vanuit Evidence gerefereerd.
 
-FMP is een leverancier, geen domeinmodel. Leveranciersvelden worden aan de rand vertaald naar eigen contracten. Dekking, toegang, definities en tijdigheid worden met echte voorbeeldgegevens getoetst. Een onvolledige leverancier mag het gecontroleerd aanvullen van een dossier niet blokkeren.
+EODHD is een leverancier, geen domeinmodel. Leveranciersvelden worden aan de rand vertaald naar eigen contracten. Dekking, toegang, definities en tijdigheid worden met echte voorbeeldgegevens getoetst. Een onvolledige leverancier mag het gecontroleerd aanvullen van een dossier niet blokkeren.
 
 Jobs hebben een zichtbare status, begrensde retries en veilige hervatting na een onderbreking. Claim taken atomair in een korte PostgreSQL-transactie, bijvoorbeeld met `SELECT ... FOR UPDATE SKIP LOCKED`; voer het langdurige werk buiten die transactie uit. Dubbele uitvoering veroorzaakt geen dubbele publicatie of stilzwijgende overschrijving. Geheimen blijven in de runtimeconfiguratie en komen niet in analysebestanden of logs.
 

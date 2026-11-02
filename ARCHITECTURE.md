@@ -65,7 +65,7 @@ daadwerkelijke opslag te verifiëren.
 
 ## Bedrijfsdata: importeren en lokaal analyseren
 
-Vanaf fase 2 laadt de FMP-adapter binnen Evidence de benodigde bedrijfsdata in
+Vanaf fase 2 laadt de leveranciersadapter (EODHD) binnen Evidence de benodigde bedrijfsdata in
 PostgreSQL. Fase 3 gebruikt die lokale gegevens voor analyses; fase 4 breidt de
 actualisatie uit. Ruwe payloads, genormaliseerde feiten en revisies blijven bewaard.
 Een externe API is nodig om nieuwe data te laden, niet om opgeslagen data opnieuw
@@ -73,8 +73,8 @@ te analyseren. Dit geldt ook voor financiële tools die de AI aanroept.
 
 ```mermaid
 flowchart TD
-    Gebruiker["Gebruiker"] -->|Expliciet laden of actualiseren| Import["Evidence: FMP-importadapter"]
-    FMP["Externe FMP-API"] -->|Gericht opgehaalde data| Import
+    Gebruiker["Gebruiker"] -->|Expliciet laden of actualiseren| Import["Evidence: EODHD-importadapter"]
+    EODHD["Externe EODHD-API"] -->|Gericht opgehaalde data| Import
     Import -->|Valideren en opslaan| Data["Lokale PostgreSQL-opslag"]
     Gebruiker -->|Analyseren of scenario wijzigen| App["Application"]
     Data -->|Snapshot via Evidence-contract| App
@@ -82,10 +82,10 @@ flowchart TD
     Rekenen -->|Resultaat met bronrevisies| Runs["Lokale analyseruns"]
 ```
 
-Er is geen verbinding van Analytics naar FMP. Herhaalde analyses veroorzaken nul
-FMP-aanroepen; ontbrekende of oude data wordt zichtbaar gemaakt. Het
+Er is geen verbinding van Analytics naar de leverancier. Herhaalde analyses veroorzaken nul
+leveranciersaanroepen; ontbrekende of oude data wordt zichtbaar gemaakt. Het
 [MVP-contract](project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron) beheert dit
-gedrag; de [techstack](project/aimm_techstack.md#fmp-import-en-lokale-opslag) de
+gedrag; de [techstack](project/aimm_techstack.md#leveranciersimport-en-lokale-opslag) de
 opslag, requestbeperking en actualisatie. De financiële rekenkern blijft pure Python;
 Application slaat uitkomsten op via het publieke Analytics-contract.
 

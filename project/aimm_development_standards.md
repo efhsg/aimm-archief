@@ -47,7 +47,7 @@ worden niet hergebruikt als rekeninvoer of API-schema.
 ### Leespad voor bedrijfsdata
 
 Volg het [lokale gegevenscontract](aimm_mvp.md#lokale-bedrijfsdata-als-analysebron):
-alleen het Evidence-importpad roept de FMP-adapter aan; een ontbrekend of verouderd
+alleen het Evidence-importpad roept de leveranciersadapter aan; een ontbrekend of verouderd
 gegeven activeert geen netwerkfallback. Controleer dit met een geblokkeerde
 leverancier en een requestteller; hetzelfde geldt voor financiële tools die een LLM
 aanroept.
