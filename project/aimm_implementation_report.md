@@ -2,6 +2,47 @@
 
 Voorgaande uitvoering en auditherstel: [archief fase 1](aimm_implementation_report_phase1.md).
 
+## Deploy van aimm-dev (Claude, 2 november)
+
+Branch `feature/deploy-script` (`65c2ad0`), worktree via de PromptManager-tool. Niet
+gemerged; aimm-dev is niet gebruikt of gewijzigd.
+
+`scripts/deploy.sh` weigert (exit 2, geen log) buiten de hoofdmap, buiten `main`, met
+niet-gecommitte of niet-gevolgde bestanden, of bij afwijking van `origin/main` (na
+`git fetch origin main`). Daarna: back-up als `manual`-aanvraag in `backup.jobs`, die
+de back-updienst uitvoert; bouwen, `db` starten, `run --rm migrate`, `up -d --wait
+--remove-orphans`, readiness, oude images van het project weg en een controle dat
+alleen de draaiende diensten over zijn. Zonder databasevolume of schema: geen back-up.
+Bij een fout: exit 1 met reden en back-up, geen herstel.
+
+Keuzes: `BUILDX_NO_DEFAULT_ATTESTATIONS=1`, omdat de standaard provenance-attestatie
+(met bouwtijd) bij gelijke inhoud een nieuw image-ID gaf (gelijke config-digest, andere
+manifest-list); de eerste proef ving dat. `.claude/settings.local.json` in `.gitignore`,
+anders weigert deploy in de hoofdmap op dat niet-gevolgde bestand. `verify-lib.sh` ruimt
+ook hulpmappen (`$scratch`, alleen onder `artifacts/.`) en dangling images met het
+projectlabel op.
+
+| Controle | Commando | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `check-20261102T165915Z.log` |
+| Deploy | `sh scripts/verify-deploy.sh` | 0 | `verify-deploy-20261102T165929Z.log`, deploylogs `…-deploy-1.log` t/m `-4.log` |
+| Fase 1 | `sh scripts/verify-1b.sh` | 0 | `verify-1b-20261102T170127Z.log` |
+| Back-up (gedeelde `verify-lib.sh`) | `sh scripts/verify-backup.sh` | 0 | `verify-backup-20261102T170553Z.log` |
+
+Verify-deploy: eerste deploy op een leeg project zonder back-up; tweede deploy met
+testdata: data intact, precies één nieuwe back-up (met de testdata), schema op head,
+containers en images gelijk; vijf weigeringen zonder enige wijziging; deploy na een
+nieuwe commit: nieuwe backend-image, oude weg, alleen vier draaiende containers; een
+falende migratie: exit 1 in stap 3 met de back-up, schema 0003, `api` en data
+ongewijzigd, readiness 200; geen geheimen in de deploylogs.
+
+Een eerdere verify-batch heb ik hard gestopt; de opruimtrap draaide niet. Het
+wegwerpproject `aimm-verify-20261102t165822z-67946e` heb ik met de hand opgeruimd
+(`down --volumes`, claims, images, hulpmappen); daarbij ook `docker volume prune -f`
+(alleen anonieme volumes; `aimm-dev_db-data` bleef). Open: review door Erwins
+reviewer; na de merge de eerste deploy van aimm-dev. Die bouwt zonder attestatie en
+geeft dus eenmalig andere image-ID's.
+
 ## Eén generator voor env-bestanden (Claude, 2 november)
 
 Branch `verify-setup-env` (`7688471`). Niet gemerged; aimm-dev is niet gebruikt of
