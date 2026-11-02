@@ -331,3 +331,101 @@ gezet; alleen `backup` opnieuw aangemaakt.
 
 Logboek: `docker compose logs backup` (terminal). De dagelijkse back-up van vandaag was
 al geslaagd, dus de eerste `daily` in de nieuwe map volgt op 2 november (UTC).
+
+## Identiteit en dossierbasis F2.1 (Codex, 2 november 2026)
+
+**Status:** gebouwd en geverifieerd in de eigen PromptManager-worktree
+`/projects/aim/aimm-feature-f2-1-security-identity`, branch
+`feature/f2.1-security-identity`. Onafhankelijke review, merge en deploy staan open.
+Dit is de identiteitbasis van F2.1; notities en documenten blijven buiten deze opdracht.
+
+Implementatiecommits: `774a7d7` (identiteit, API/UI en controles) en `ec295b3`
+(directe Playwright-import in de browserproef), plus `0e2bda2`
+(lijsttelling in de fase-1-proef). Er is niets gepusht.
+
+### Gedrag en afbakening
+
+Securities bezit nu ISIN en aandelenklasse op het effect, meerdere noteringen met
+MIC, ticker, ISO 4217-valuta en decimale koerseenheid, en leveranciersidentifiers per
+notering met geldigheid. Elke onderneming, elk effect en elke notering heeft een
+eigen UUID. Leverancier plus code is uniek, ook voor een afgelopen geldigheid.
+Het pakket `iso4217` is via `uv add` toegevoegd; de lockfilediff bevat alleen deze
+nieuwe dependency (gelockt op `1.16.20260101`).
+
+`POST /api/v1/securities` maakt het geheel in één transactie aan. De module valideert
+alle invoer en controleert bestaande sleutels vóór de eerste write. Unieke
+constraints vangen daarnaast concurrerende invoer af; Application vertaalt bekende
+conflicten pas na rollback. Het formulier bewaart invoer bij fouten en biedt meerdere
+noteringen en per notering één optionele leveranciersidentifier. De API accepteert
+meerdere identifiers. Het dossier op `/aandelen/<UUID>` toont uitsluitend de lokale
+identiteit en noteringen. Er zijn geen leveranciersaanroepen, notities of documenten.
+
+De voorwaartse migratie `0004` behoudt bestaande fictieve records en identifiers.
+Alleen fictieve effecten mogen via het bestaande seedpad zonder ISIN blijven.
+De oude platte noteringsvelden blijven compatibel; `listings` is de volledige
+verzameling. De nieuwe [verificatie](../scripts/verify-f2.1.sh) deelt uitsluitend de
+wegwerpprojectlogica met andere stappen. `verify-1b.sh` selecteert nu expliciet zijn
+bestaande seedtest en telt effecten via de lengte van de JSON-lijst in plaats van
+ieder genest `id`-veld te tellen; fase 1 krijgt geen nieuwe controles. `verify-deploy.sh`
+gebruikt de actuele schemahead voor zijn foutmigratie in plaats van hardcoded `0003`.
+
+### Bewijs vóór review
+
+Alle onderstaande logs staan in `artifacts/` van de genoemde worktree, buiten Git.
+De uitvoeringen gebruiken uitsluitend eigen wegwerpprojecten; aimm-dev is niet als
+testdoel gebruikt.
+
+| Commando | Exit | Log |
+|---|---|---|
+| `sh scripts/check.sh` | 0 | `check-f2.1.log` — 22 tests, lint, typen, importgrenzen, frontend en API-typedrift groen |
+| `sh scripts/verify-1b.sh` | 0 | `verify-1b-20261102T221802Z.log` — volledige fase-1-doorloop en browser-smoketest groen; opruiming volledig |
+| `sh scripts/verify-f2.1.sh` | 0 | `verify-f2.1-20261102T221343Z.log` — 4 integratietests en API/UI-proef groen; opruiming volledig |
+| `sh scripts/verify-backup.sh` | 0 | `verify-backup-20261102T221436Z.log` — back-up/herstel groen; opruiming volledig |
+| `sh scripts/verify-deploy.sh` | 0 | `verify-deploy-20261102T221436Z.log` — deploy, weigeringen en falende migratie in wegwerpclone groen; opruiming volledig |
+
+`verify-deploy.sh` gebruikte de gecommitte code op `774a7d7`; de latere wijziging
+`ec295b3` raakt alleen de via stdin uitgevoerde F2.1-browserproef. De andere
+verificaties bouwden dezelfde applicatiecode rechtstreeks uit de worktree.
+
+De browserproef maakte Ahold aan via de API en ASML via de UI, uit handmatig
+samengestelde identiteitsvoorbeelden, zonder leverancierspayloads. De effect-ID's
+waren `5e63f841-60a3-441c-a2fa-7b614a788f02` en
+`c2ae922e-d5bd-4f04-8fae-851a31c1fc5c`. Het Ahold-effect had twee noteringen
+(`XAMS`/`XBRU`). Beide dossiers zijn afzonderlijk heropend en herladen: eigen
+onderneming, ISIN, effect-ID en noteringen bleven gelijk; de identiteit van het andere
+aandeel ontbrak. Een dubbele ISIN gaf `409`; een fout controlecijfer en onbekende
+valuta `422`; een dubbele leverancier/code `409`. Na iedere weigering bleef de
+opgeslagen dataset gelijk.
+
+De integratietests toetsten daarnaast twee concurrerende aanmaakpogingen met dezelfde
+ISIN, rollback bij een mislukte notering, en migratie van `0003` met reeds bestaande
+fictieve gegevens naar `0004`, inclusief opnieuw seeden met behoud van UUID's en naam.
+De unitcontroles tonen dat ongeldige identiteit geen opslagmethode aanroept; een
+HTTP-controle bewaakt Origin en JSON-mediatype voor de nieuwe browser-POST.
+
+Twee eerste verificatieruns faalden tijdens de testinrichting: eerst op de
+voor pytest gereserveerde parameternaam `request`, daarna op het back-upschema dat
+de gedeelde testfixture nog niet tussen tests wiste. Beide oorzaken zijn hersteld;
+logs: `verify-f2.1-20261102T221132Z.log` en
+`verify-f2.1-20261102T221216Z.log` (beide exit 1). De controle op database en gebruiker
+`aimm_test` staat vóór iedere wisactie. Ook deze wegwerpprojecten zijn volledig
+opgeruimd.
+
+De eerste fase-1-doorloop stopte bij de bestaande telling na opnieuw seeden:
+`verify-1b-20261102T221343Z.log` (exit 1). Die telde ook het nieuw toegevoegde
+notering-ID. De HTTP-helper rapporteert nu desgevraagd de lengte van de JSON-lijst;
+de controle blijft precies één effect eisen. Dit herstelt de telling zonder fase 1
+uit te breiden.
+
+### Open vóór en na review
+
+- Onafhankelijke review met PASS ontbreekt. Diff voor review:
+  `artifacts/review-f2.1.diff` ten opzichte van `main`.
+- Externe CI vóór de merge is niet uitvoerbaar binnen de afgesproken volgorde:
+  `.github/workflows/check.yml` draait na push, alleen `main` mag gepusht worden, en
+  merge mag pas na PASS. Hetzelfde CI-commando `check.sh` is lokaal groen; er wordt
+  geen externe CI-success geclaimd. Na PASS: merge, push, CI controleren en
+  `sh scripts/deploy.sh` in de hoofdmap.
+- De hoofdmap had bij aanvang een reeds gestagede wijziging in `.env.example`.
+  Die is ongemoeid gelaten; voor deploy moet de hoofdmap schoon zijn.
+- De volledige F2.1-acceptatie met notitie en document volgt in een latere opdracht.
