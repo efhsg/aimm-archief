@@ -1,7 +1,7 @@
 // Handmatig samengestelde identiteitsvoorbeelden; geen leverancierspayloads.
 // Draait uitsluitend via verify-f2.1.sh in diens wegwerpproject.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium } from '@playwright/test';
 
 const origin = process.env.E2E_BASE_URL;
 const key = process.env.AIMM_API_KEY;
