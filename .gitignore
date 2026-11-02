@@ -1,5 +1,6 @@
 # Lokale configuratie en geheimen
 .env
+.claude/settings.local.json
 
 # Omgevingen en builds (de runner maakt ze in de worktree; containers mounten ze nooit)
 backend/.venv/

@@ -66,7 +66,7 @@ hoofdstuk 1; leg een onopgelost conflict voor.
   op met `docker compose down --volumes --rmi all`, nooit in de hoofdmap; PromptManager
   doet dat nog niet.
 - `aimm-dev` (de instantie van de hoofdmap) is Erwins werkinstantie met echte data.
-  Test er niet tegen; werk hem alleen bij na een merge naar `main`.
+  Test er niet tegen; werk hem alleen bij na een merge, met `sh scripts/deploy.sh`.
 - Neem technische keuzes binnen de afgesproken richting zelf. Leg Erwin alleen
   echte keuzes voor: scope, risico of iets onomkeerbaars.
 - Bouw alleen wat de taak vraagt. Volg het Securities-patroon; geen generiek
