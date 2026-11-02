@@ -1,0 +1,211 @@
+#!/bin/sh
+# Brengt de instantie van de hoofdmap (aimm-dev) na een merge naar de stand van main:
+# eerst een back-up via de back-updienst, daarna bouwen, vooruit migreren (Alembic),
+# starten en wachten tot api en web gezond zijn en de API ready is. Daarna mogen er
+# van het project alleen de draaiende diensten en hun images over zijn: oude images
+# (dangling, label van het project) worden verwijderd, andere resten zijn een fout.
+#
+# Weigert zonder iets te wijzigen (exit 2, geen log) buiten de hoofdmap (een
+# gekoppelde worktree), buiten branch main, met niet-gecommitte of niet-gevolgde
+# bestanden (die komen anders in de buildcontext), of als main afwijkt van origin/main
+# na `git fetch origin main` (dat werkt alleen de remote-tracking-ref bij).
+#
+# Bij een fout stopt het (exit 1) met de reden en het pad van de back-up. Er volgt geen
+# automatisch herstel; herstel blijft handmatig (README: Back-up en herstel). Zonder
+# databasevolume (nieuw project) of zonder enig schema is er niets te back-uppen.
+# Een tweede run zonder nieuwe commits wijzigt niets behalve een nieuwe back-up.
+# Log: artifacts/deploy-<UTC>.log. Elke Compose-aanroep gaat naar het project en de
+# .env van deze map; geheimen komen niet in het log.
+#
+# Gebruik vanuit de hoofdmap: sh scripts/deploy.sh
+set -u
+
+[ $# -eq 0 ] || {
+    echo "Gebruik: sh scripts/deploy.sh" >&2
+    exit 2
+}
+
+# Alleen de .env van deze map bepaalt de Compose-variabelen: een geëxporteerde
+# variabele zou daar voorrang op krijgen.
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES \
+    AIMM_WEB_PORT AIMM_DB_PORT AIMM_HOSTNAME AIMM_API_URL AIMM_API_KEY AIMM_SESSION_DAYS \
+    AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD POSTGRES_USER POSTGRES_PASSWORD \
+    POSTGRES_DB LOG_LEVEL AIMM_BACKUP_DIR
+# Zonder de standaard provenance-attestatie (met bouwtijd) krijgt een build met gelijke
+# inhoud hetzelfde image-ID; anders zou elke run de images vernieuwen.
+BUILDX_NO_DEFAULT_ATTESTATIONS=1
+export BUILDX_NO_DEFAULT_ATTESTATIONS
+
+refuse() {
+    echo "Geweigerd: $*" >&2
+    echo "Er is niets gewijzigd." >&2
+    exit 2
+}
+
+root=$(cd "$(dirname "$0")/.." && pwd -P) || refuse "map van het script niet te bepalen"
+cd "$root" || refuse "kan niet naar $root"
+
+# --- Voorwaarden: alleen lezen (en git fetch), nog geen log.
+top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "$root is geen Git-werkmap"
+[ "$top" = "$root" ] || refuse "het script hoort bij $top, niet bij $root"
+git_dir=$(git rev-parse --path-format=absolute --git-dir)
+common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+[ "$git_dir" = "$common_dir" ] ||
+    refuse "$root is een gekoppelde worktree, niet de hoofdmap; draai het script in de hoofdmap"
+branch=$(git symbolic-ref -q --short HEAD)
+[ "$branch" = main ] || refuse "de hoofdmap staat op ${branch:-een losse HEAD}, niet op main"
+changes=$(git status --porcelain --untracked-files=all)
+if [ -n "$changes" ]; then
+    printf '%s\n' "$changes" | head -n 20 >&2
+    refuse "niet-gecommitte of niet-gevolgde bestanden (hierboven); commit of verwijder ze eerst"
+fi
+git fetch --quiet origin main || refuse "origin/main is niet op te halen (git fetch origin main)"
+head=$(git rev-parse HEAD)
+remote=$(git rev-parse --verify -q refs/remotes/origin/main) || refuse "geen origin/main na git fetch"
+if [ "$head" != "$remote" ]; then
+    counts=$(git rev-list --left-right --count "$head...$remote")
+    refuse "main ($(git rev-parse --short "$head")) wijkt af van origin/main ($(git rev-parse --short "$remote")): ${counts%%[[:space:]]*} vóór, ${counts##*[[:space:]]} achter; pull of push eerst"
+fi
+[ -f .env ] || refuse "geen .env in $root; installeer eerst volgens de README"
+project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -n 1)
+[ -n "$project" ] || refuse "geen COMPOSE_PROJECT_NAME in .env"
+backup_dir=$(sed -n 's/^AIMM_BACKUP_DIR=//p' .env | tail -n 1)
+docker info >/dev/null 2>&1 || refuse "Docker Engine onbereikbaar (DOCKER_HOST=${DOCKER_HOST:-standaard})"
+
+mkdir -p artifacts || refuse "kan artifacts/ niet aanmaken"
+started=$(date -u +%Y%m%dT%H%M%SZ)
+log="$root/artifacts/deploy-$started.log"
+(set -C && : >"$log") 2>/dev/null || refuse "log $log bestaat al: er is in dezelfde seconde een andere deploy gestart"
+
+# --- Vanaf hier wijzigt het script de instantie; elke fout stopt met de back-up erbij.
+out="$root/artifacts/.deploy-$started.out"
+rc_file="$root/artifacts/.deploy-$started.rc"
+step=0
+backup_note="niet gemaakt; er is nog niets gebouwd of gemigreerd"
+
+ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+say() { printf '%s %s\n' "$(ts)" "$*" | tee -a "$log"; }
+
+stamp() {
+    while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s   %s\n' "$(ts)" "$line"
+    done | tee -a "$log"
+}
+
+dc() { docker compose --project-directory "$root" -p "$project" --env-file "$root/.env" "$@"; }
+
+fail() {
+    say "DEPLOY MISLUKT in stap $step: $*"
+    say "Back-up: $backup_note"
+    say "Er volgt geen automatisch herstel; herstel handmatig volgens README, Back-up en herstel."
+    say "--- docker compose ps -a"
+    dc ps -a 2>&1 | stamp
+    say "Log: $log"
+    exit 1
+}
+trap 'rm -f "$out" "$rc_file"' EXIT
+trap 'fail "afgebroken"' HUP INT TERM
+
+begin() {
+    step=$((step + 1))
+    say "=== Stap $step: $*"
+}
+
+# Voert een commando uit; uitvoer naar terminal en log, en ruw naar $out.
+run() {
+    say "\$ $*"
+    { "$@" 2>&1; echo $? >"$rc_file"; } </dev/null | tee "$out" | stamp
+    rc=$(cat "$rc_file")
+    say "  exit $rc"
+    return "$rc"
+}
+
+must() { run "$@" || fail "exitstatus $rc voor: $*"; }
+
+# SQL als migratierol in de db-container, zonder opmaak; alleen voor korte waarden.
+sql() { dc exec -T db sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$1"; }
+
+say "AIMM deploy van $project; log: $log"
+say "Commit $(git log -1 --format='%h %s') (gelijk aan origin/main)"
+
+begin "Back-up via de back-updienst"
+if [ -z "$(docker volume ls -q --filter "name=^${project}_db-data\$")" ]; then
+    say "Geen databasevolume ${project}_db-data: nieuw project, geen back-up nodig"
+    backup_note="geen (nieuw project zonder database)"
+else
+    # Met de bestaande images en containers: nog niets bouwen of vervangen.
+    must dc up -d --wait --wait-timeout 120 --no-build --no-recreate db backup
+    schema=$(sql "SELECT to_regclass('backup.jobs') IS NOT NULL, to_regclass('public.alembic_version') IS NOT NULL") ||
+        fail "database niet leesbaar"
+    case $schema in
+        "f|f")
+            say "Database zonder schema: niets te back-uppen"
+            backup_note="geen (database zonder schema)"
+            ;;
+        "t|t")
+            # Hoogstens één open aanvraag (ux_jobs_one_open): wacht tot een lopende klaar is.
+            deadline=$(($(date +%s) + 120))
+            while :; do
+                id=$(sql "INSERT INTO backup.jobs (kind) VALUES ('manual') ON CONFLICT DO NOTHING RETURNING id") ||
+                    fail "kan geen back-up aanvragen"
+                [ -z "$id" ] || break
+                [ "$(date +%s)" -lt "$deadline" ] || fail "er loopt al 120 s een andere aanvraag van de back-updienst"
+                sleep 2
+            done
+            say "Back-up aangevraagd (backup.jobs $id)"
+            deadline=$(($(date +%s) + 600))
+            while :; do
+                job=$(sql "SELECT status, coalesce(file, ''), coalesce(message, '') FROM backup.jobs WHERE id = $id") ||
+                    fail "status van de back-up niet leesbaar"
+                case $job in
+                    "succeeded|"*) break ;;
+                    "failed|"*) fail "back-up mislukt: ${job#failed|}" ;;
+                esac
+                if [ "$(date +%s)" -ge "$deadline" ]; then
+                    # Een blijvend open aanvraag zou het beheermenu blokkeren.
+                    sql "UPDATE backup.jobs SET status = 'failed', finished_at = now(),
+                        message = 'Deploy: niet op tijd verwerkt' WHERE id = $id AND status = 'requested'" >/dev/null 2>&1
+                    fail "back-up niet klaar binnen 600 s; draait de dienst backup? (docker compose logs backup)"
+                fi
+                sleep 2
+            done
+            file=$(printf '%s' "$job" | cut -d'|' -f2)
+            if [ -n "$backup_dir" ]; then
+                backup_note="$backup_dir/$file (hostpad van de Docker Engine)"
+            else
+                backup_note="$file in het volume ${project}_backups (/backups in de dienst backup)"
+            fi
+            say "Back-up gemaakt: $backup_note"
+            ;;
+        *) fail "geen back-upmechanisme in de database (schema backup ontbreekt); maak eerst handmatig een back-up" ;;
+    esac
+fi
+
+begin "Images bouwen"
+must dc build
+
+begin "Database starten en vooruit migreren"
+must dc up -d --wait --wait-timeout 120 db
+must dc run --rm -T migrate
+
+begin "Stack starten en wachten tot api en web gezond zijn"
+must dc up -d --wait --wait-timeout 180 --remove-orphans
+must dc exec -T web node -e "fetch('http://api:8000/health/ready').then(async (r) => { console.log(r.status, await r.text()); process.exit(r.ok ? 0 : 1); }, (e) => { console.log('fout', e.message); process.exit(1); })"
+
+begin "Oude images opruimen en resten controleren"
+must docker image prune -f --filter "label=com.docker.compose.project=$project"
+services=$(dc config --services | sort | tr '\n' ' ')
+containers=$(docker ps -a --filter "label=com.docker.compose.project=$project" \
+    --format '{{.Label "com.docker.compose.service"}} {{.State}}' | sort)
+say "Containers van $project:"
+printf '%s\n' "$containers" | stamp
+[ "$(printf '%s\n' "$containers" | awk '$2 == "running" { print $1 }' | tr '\n' ' ')" = "$services" ] &&
+    [ "$(printf '%s\n' "$containers" | wc -l)" -eq "$(printf '%s' "$services" | wc -w)" ] ||
+    fail "de stack draait op de nieuwe stand, maar de containers zijn niet precies de draaiende diensten ($services)"
+dangling=$(docker images -q --filter dangling=true --filter "label=com.docker.compose.project=$project")
+[ -z "$dangling" ] || fail "de stack draait op de nieuwe stand, maar oude images zijn niet verwijderd: $dangling"
+must docker images --filter "reference=$project-*" --format '{{.Repository}} {{.ID}} {{.CreatedSince}}'
+
+say "DEPLOY GESLAAGD: $project op $(git rev-parse --short HEAD); back-up: $backup_note"
+say "Log: $log"

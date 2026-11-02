@@ -10,8 +10,9 @@
 # dat pad dekt. De .env, containers en volumes van de werkinstantie (aimm-dev of een
 # worktree) worden niet gelezen of aangeraakt. Na afloop, ook bij een afwijking of
 # afbreken, verwijdert `cleanup` containers (ook de claims), netwerk, volumes en images
-# van het wegwerpproject en het env-bestand, en controleert dat er niets van over is
-# (anders exitstatus 1).
+# (ook oude, dangling images met het label van het project) van het wegwerpproject, het
+# env-bestand en de hulpmappen in $scratch (alleen onder artifacts/.), en controleert
+# dat er niets van over is (anders exitstatus 1).
 # Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
 # (run, must, expect, expect_regex, expect_not, fail), env_value, container en wait_healthy.
 
@@ -43,6 +44,9 @@ project=aimm-verify-$(printf '%s' "$started" | tr '[:upper:]' '[:lower:]')-$(od 
 owned=
 # Anonieme volumes van de claimcontainers (de postgres-image verklaart VOLUME).
 claim_volumes=
+# Hulpmappen van een verify-script (bijvoorbeeld een wegwerpclone), gescheiden door
+# spaties; cleanup verwijdert ze alleen als ze onder artifacts/. liggen.
+scratch=
 step=-1
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -77,6 +81,7 @@ leftovers() {
         docker volume ls -q --filter "label=com.docker.compose.project=$project"
         docker network ls -q --filter "label=com.docker.compose.project=$project"
         docker images -q --filter "reference=$project-*"
+        docker images -q --filter dangling=true --filter "label=com.docker.compose.project=$project"
         for volume in $claim_volumes; do
             docker volume ls -q --filter "name=^$volume\$"
         done
@@ -94,6 +99,7 @@ cleanup() {
         for image in $(docker images --format '{{.Repository}}' --filter "reference=$project-*"); do
             docker image rm "$image" 2>&1 | grep -v '^Deleted:' | stamp
         done
+        docker image prune -f --filter "label=com.docker.compose.project=$project" >/dev/null 2>&1
         rest=$(leftovers)
         if [ -n "$rest" ]; then
             say "OPRUIMEN ONVOLLEDIG; resten van $project:"
@@ -104,6 +110,9 @@ cleanup() {
         fi
     fi
     rm -f "$out" "$rc_file" "$env_file"
+    for dir in $scratch; do
+        case $dir in "$root"/artifacts/.*) rm -rf -- "$dir" ;; esac
+    done
     say "Log: $log"
     exit "$status"
 }

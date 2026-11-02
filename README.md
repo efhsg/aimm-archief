@@ -20,6 +20,8 @@ Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
 | `scripts/api-types.sh` | OpenAPI-export en TypeScript-typen; `--check` is de driftcontrole |
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
 | `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up; deelt met `verify-1b.sh` de wegwerpprojectlogica in `scripts/verify-lib.sh` |
+| `scripts/deploy.sh` | Brengt aimm-dev na een merge naar de stand van `main` ([Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)) |
+| `scripts/verify-deploy.sh` | Laag-2-verificatie van `deploy.sh` in een wegwerpproject, nooit op aimm-dev |
 | `scripts/e2e.sh` | Playwright-smoketest van de worktree; de e2e-image bestaat alleen tijdens de run |
 | `compose.yaml` | Diensten `db`, `api`, `web`, `backup` en de eenmalige `migrate`, `test` en `e2e` |
 | `.github/workflows/check.yml` | Lichte CI bij elke push: `scripts/check.sh` |
@@ -97,6 +99,44 @@ toe; elke bestaande waarde blijft. Na het toevoegen van `AIMM_DB_PORT` maak je a
 **Van stap 1a naar 1b:** de databaserollen ontstaan alleen bij een nieuw volume. Een
 volume uit 1a (alleen fictieve data) vervang je met `docker compose down --volumes`,
 daarna de stappen hierboven.
+
+## Bijwerken na een merge (aimm-dev)
+
+Na een merge naar `main` en de push, in de hoofdmap:
+
+```sh
+sh scripts/deploy.sh
+```
+
+Het script weigert zonder iets te wijzigen (exit 2) buiten de hoofdmap (in een
+gekoppelde worktree), buiten branch `main`, met niet-gecommitte of niet-gevolgde
+bestanden (die zouden in de buildcontext komen), of als `main` afwijkt van
+`origin/main`; daarvoor haalt het eerst `origin/main` op. Daarna:
+
+1. **Back-up** via de back-updienst, zoals **Back-up maken** in het beheermenu, met de
+   draaiende images; alleen als die slaagt gaat het verder. Een project zonder
+   databasevolume of zonder schema heeft niets te back-uppen.
+2. **Bouwen** (`docker compose build`), zonder de standaard provenance-attestatie, zodat
+   een build met gelijke inhoud hetzelfde image-ID houdt.
+3. **Vooruit migreren**: `db` starten en `docker compose run --rm migrate`.
+4. **Starten** met `up -d --wait --remove-orphans`: `api` en `web` healthy, readiness
+   `200`.
+5. **Opruimen**: oude images van het project weg; daarna mogen er alleen de draaiende
+   diensten en hun images zijn, anders faalt het script.
+
+Bij een fout stopt het (exit 1) met de reden en het pad van de back-up (bij main in
+`/srv/aimm-backups`). Er volgt geen automatisch herstel: herstel handmatig via het
+beheermenu ([Back-up en herstel](#back-up-en-herstel)). Een tweede run zonder nieuwe
+commits verandert niets behalve een nieuwe back-up. Log: `artifacts/deploy-<UTC>.log`.
+
+`sh scripts/verify-deploy.sh` toetst dit in een wegwerpproject (log
+`artifacts/verify-deploy-<UTC>.log`, de deploylogs als `…-deploy-<n>.log`). Het draait
+`deploy.sh` in een clone van de gecommitte HEAD op `main`, met een lokale bare
+repository als `origin`: eerste deploy op een leeg project, testdata, een tweede
+deploy (data intact, één back-up erbij, schema op head, containers en images gelijk),
+de vijf weigeringen zonder enige wijziging, een deploy na een nieuwe commit (oude image
+weg) en een mislukte migratie (stopt met het pad van de back-up; schema, `api` en data
+ongewijzigd).
 
 ## Database vanaf de host
 
