@@ -2,9 +2,11 @@
 
 **Datum:** 2 november 2026
 
-**Status:** analyse voor de twee fase-2-punten in de [todo](aimm_todo.md) over de
-canonical-validatie en de minimale Ahold-gegevenslijst. Nog niet beoordeeld; niets
-afgevinkt. Dit document is de onderbouwing en het voorstel, geen code. Het
+**Status:** Beoordeeld: PASS met voorwaarden (2 november 2026). Analyse voor de twee
+fase-2-punten in de [todo](aimm_todo.md) over de canonical-validatie en de minimale
+Ahold-gegevenslijst; de besluiten en de open voorwaarde staan aan het eind van
+[deel 4](#4-voorgestelde-eigen-getypeerde-structuur). Dit document is de onderbouwing
+en het voorstel, geen code. Het
 [MVP](aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen) blijft eigenaar
 van het contract. De [techstack](aimm_techstack.md#leveranciersimport-en-lokale-opslag)
 blijft eigenaar van import en opslag. Fase 3 bevestigt de lijst tegen de dan
@@ -177,7 +179,7 @@ persbericht van Ahold over Q4 2025; [doc] = EODHD-documentatie; [old] = code van
 
 - Bedragen in de overzichten komen als string [obs]. Meestal met `.00`, maar `capitalExpenditures` zonder decimalen. Parse direct naar een decimaal type, nooit via float; accepteer beide notaties.
 - `Highlights`, koersen en EPS zijn JSON-getallen. De leverancier stuurt daarin al float-ruis (`58.784000000000006`) [obs]. Decimaal parsen bewaart de ruwe tekst, maar maakt de waarde niet exacter. Zulke velden zijn hooguit informatief.
-- `aim_old` gebruikte PHP-floats en `DECIMAL(20,2)` [old]. Bedragen in volle euro's passen daarin. Koersen hebben 2–4 decimalen (`adjusted_close` 19,2959), dividenden tot 5 (1,21411), splitsingen 6 [obs]. Voorstel: een decimaal zonder schaalverlies in de ruwe vorm en een ruime precisie per eenheidstype in de genormaliseerde vorm (open punt 4).
+- `aim_old` gebruikte PHP-floats en `DECIMAL(20,2)` [old]. Bedragen in volle euro's passen daarin. Koersen hebben 2–4 decimalen (`adjusted_close` 19,2959), dividenden tot 5 (1,21411), splitsingen 6 [obs]. Besloten: één decimale kolom zonder vaste schaal (besluit 4).
 - Aandelenaantallen in `outstandingShares` zijn afgerond op hele miljoenen [obs]. Voor exacte standen is het document de bron; `SharesStats` is exact maar heeft geen datum.
 - Datums zijn `YYYY-MM-DD` zonder tijdzone. Een datum blijft een datum.
 
@@ -257,23 +259,21 @@ Securities-model mag na deze validatie worden vervangen
     volledigheidscontrole en het moment van publicatie. Vast na publicatie; een
     nieuwe keuze geeft een nieuw snapshot (MVP).
 
-**Open punten**
+**Besluiten**
 
-1. Underlying en gerapporteerd als aparte begrippen of als één begrip met een
-   grondslag? Voorstel: aparte begrippen, omdat de definities verschillen.
-2. Segmenten als consolidatiekring op Waarneming (voorstel) of als eigen begrippen.
-3. Kwartaalwaarden opslaan als losse kwartalen of als cumulatief, zoals gerapporteerd.
-   Voorstel: zoals gerapporteerd, met de soort in de verslagperiode; het losse
-   kwartaal wordt een afgeleide waarde.
-4. Precisie in de database: één ruime decimale kolom of een precisie per eenheidstype.
-5. Plek van de catalogus zodra hij gebouwd is (code of seed), zodat deze lijst niet
-   naast de code blijft bestaan als tweede catalogus. Daarna verwijst dit document
-   naar de code.
-6. De sleutel staat in `.env` als `OEDHD_API_KEY` (letters omgedraaid ten opzichte
-   van EODHD). Vóór de adapter de naam vastleggen, zodat configuratie en code dezelfde
-   naam gebruiken.
-7. Hoe guidance wordt bijgewerkt: als nieuwe Waarneming met grondslag
-   managementverwachting per publicatie, met de oude intact (voorstel).
+1. Underlying en gerapporteerd worden aparte begrippen.
+2. Een segment wordt een consolidatiekring op de Waarneming.
+3. Kwartalen worden opgeslagen zoals gerapporteerd; het losse kwartaal wordt afgeleid.
+4. Eén decimale kolom zonder vaste schaal (`NUMERIC`).
+5. De catalogus staat in code. Dit document verwijst daarnaar zodra hij bestaat.
+6. De variabele heet `EODHD_API_KEY`.
+7. Guidance wordt per publicatie een nieuwe Waarneming.
+
+**Open voorwaarde**
+
+De aansluiting op het jaarverslag van D&A, schuld met of zonder leases, capex en
+leaseaflossingen moet klaar zijn vóór de acceptatie van F2.7. Daarvoor zijn leesbare
+PDF's nodig: via F2.8, of met `pdftotext` in de runner.
 
 ## 5. Volledigheidscontrole (F2.7)
 
