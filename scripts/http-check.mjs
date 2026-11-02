@@ -2,7 +2,8 @@
 // stacknetwerk (de runner bereikt de hostpoort niet); het script komt via stdin:
 //   node --input-type=module - <url> [opties]
 // Opties: --method M, --auth none|bearer|bearer-wrong|cookie, --origin O, --json BODY,
-// --key-body (body {"key": AIMM_KEY}), --content-type T, --status-only, --token-out.
+// --array-length (lengte van JSON-lijst), --key-body (body {"key": AIMM_KEY}),
+// --content-type T, --status-only, --token-out.
 // Geheimen komen alleen uit de omgeving (AIMM_KEY, AIMM_COOKIE) en worden nooit
 // geprint; een Set-Cookie-waarde verschijnt als <verborgen>. Met --token-out staat de
 // cookiewaarde op de laatste regel ("TOKEN …"); verify-1b.sh haalt die uit het log.
@@ -12,7 +13,7 @@ const [url, ...rest] = process.argv.slice(2);
 const options = { method: "GET", auth: "none" };
 for (let i = 0; i < rest.length; i += 1) {
   const name = rest[i].replace(/^--/, "");
-  if (["status-only", "token-out", "key-body"].includes(name)) options[name] = true;
+  if (["status-only", "token-out", "key-body", "array-length"].includes(name)) options[name] = true;
   else options[name] = rest[(i += 1)];
 }
 
@@ -34,6 +35,11 @@ try {
   });
   const body = await response.text();
   if (!options["status-only"]) console.log(body.slice(0, 2000));
+  if (options["array-length"]) {
+    const items = JSON.parse(body);
+    if (!Array.isArray(items)) throw new Error("verwacht een JSON-lijst");
+    console.log(`array-length: ${items.length}`);
+  }
   console.log(`HTTP ${response.status}`);
   console.log(`cache-control: ${response.headers.get("cache-control") ?? "-"}`);
   console.log(`x-request-id: ${response.headers.has("x-request-id") ? "aanwezig" : "afwezig"}`);

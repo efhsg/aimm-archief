@@ -361,10 +361,10 @@ must dc run --rm -T api aimm seed
 expect "Seed gereed: AIMM-DEMO '$new_name' (id $security_id)"
 must dc up -d --force-recreate --wait --wait-timeout 180 api web
 must dc ps --format '{{.Service}} {{.CreatedAt}} {{.Status}}'
-api_call "$web/api/v1/securities" --auth bearer
+api_call "$web/api/v1/securities" --auth bearer --array-length
 expect "\"id\":\"$security_id\""
 expect "\"name\":\"$new_name\""
-[ "$(grep -o '"id":' "$out" | wc -l)" -eq 1 ] || fail "verwacht precies één effect na opnieuw seeden"
+expect "array-length: 1"
 browser_state doorloop "$new_name" --unlock
 say "Na seed en vervangen containers: hetzelfde id, de nieuwe naam, één effect"
 
@@ -411,10 +411,10 @@ begin "Persistentie na down en up"
 must dc down
 must docker volume inspect --format '{{.Name}}' "${project}_db-data"
 must dc up -d --wait --wait-timeout 180 web api
-api_call "$web/api/v1/securities" --auth bearer
+api_call "$web/api/v1/securities" --auth bearer --array-length
 expect "\"id\":\"$security_id\""
 expect "\"name\":\"$new_name\""
-[ "$(grep -o '"id":' "$out" | wc -l)" -eq 1 ] || fail "verwacht precies één effect na down/up"
+expect "array-length: 1"
 
 begin "Readiness met database"
 ready_probe
