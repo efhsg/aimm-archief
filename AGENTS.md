@@ -59,8 +59,12 @@ hoofdstuk 1; leg een onopgelost conflict voor.
 - Push alleen `main`. Branches van worktrees blijven lokaal en gaan nooit naar de
   remote; CI draait na de push op `main` (dezelfde `check.sh`).
 - Code-branches alleen in een eigen worktree; de hoofdmap blijft op `main`. Eén
-  schrijvende run per map. Kopieer vóór het verwijderen van een worktree de logs uit
-  zijn `artifacts/` naar `artifacts/` van de hoofdmap; `git worktree remove` wist ze.
+  schrijvende run per map. Maak, bekijk en verwijder worktrees met de PromptManager-tool
+  (`worktree/create`, `worktree/list`, `worktree/remove`), nooit met `git worktree`; dan
+  ziet Erwin ze in het Worktrees-paneel. Verwijderen lukt pas na de merge en bewaart
+  `artifacts/` zelf. Ruim vóór het verwijderen in de worktree je eigen Compose-project
+  op met `docker compose down --volumes --rmi all`, nooit in de hoofdmap; PromptManager
+  doet dat nog niet.
 - `aimm-dev` (de instantie van de hoofdmap) is Erwins werkinstantie met echte data.
   Test er niet tegen; werk hem alleen bij na een merge naar `main`.
 - Neem technische keuzes binnen de afgesproken richting zelf. Leg Erwin alleen
