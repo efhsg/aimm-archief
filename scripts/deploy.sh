@@ -8,7 +8,11 @@
 # Weigert zonder iets te wijzigen (exit 2, geen log) buiten de hoofdmap (een
 # gekoppelde worktree), buiten branch main, met niet-gecommitte of niet-gevolgde
 # bestanden (die komen anders in de buildcontext), of als main afwijkt van origin/main
-# na `git fetch origin main` (dat werkt alleen de remote-tracking-ref bij).
+# na `git fetch origin main` (dat werkt alleen de remote-tracking-ref bij). Weigert ook
+# als .env AIMM_BACKUP_DIR zet (alleen de echte instantie, main) en het databasevolume
+# niet bestaat op de bereikte Docker Engine: dan is het de verkeerde Engine (bijvoorbeeld
+# de host-Docker) en zou het script een lege aimm-dev starten. aimm-dev draait op de
+# agent-Engine: deploy in de PromptManager-runner, of met DOCKER_HOST naar die Engine.
 #
 # Bij een fout stopt het (exit 1) met de reden en het pad van de back-up. Er volgt geen
 # automatisch herstel; herstel blijft handmatig (README: Back-up en herstel). Zonder
@@ -71,6 +75,11 @@ project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -n 1)
 [ -n "$project" ] || refuse "geen COMPOSE_PROJECT_NAME in .env"
 backup_dir=$(sed -n 's/^AIMM_BACKUP_DIR=//p' .env | tail -n 1)
 docker info >/dev/null 2>&1 || refuse "Docker Engine onbereikbaar (DOCKER_HOST=${DOCKER_HOST:-standaard})"
+db_volume=$(docker volume ls -q --filter "name=^${project}_db-data\$") ||
+    refuse "volumes op de Docker Engine niet leesbaar (DOCKER_HOST=${DOCKER_HOST:-standaard})"
+if [ -n "$backup_dir" ] && [ -z "$db_volume" ]; then
+    refuse ".env zet AIMM_BACKUP_DIR (de echte instantie), maar het volume ${project}_db-data bestaat niet op de bereikte Docker Engine (DOCKER_HOST=${DOCKER_HOST:-standaard}); dat is waarschijnlijk de verkeerde Engine. Deploy in de PromptManager-runner, of met DOCKER_HOST naar de agent-Engine"
+fi
 
 mkdir -p artifacts || refuse "kan artifacts/ niet aanmaken"
 started=$(date -u +%Y%m%dT%H%M%SZ)
@@ -130,7 +139,7 @@ say "AIMM deploy van $project; log: $log"
 say "Commit $(git log -1 --format='%h %s') (gelijk aan origin/main)"
 
 begin "Back-up via de back-updienst"
-if [ -z "$(docker volume ls -q --filter "name=^${project}_db-data\$")" ]; then
+if [ -z "$db_volume" ]; then
     say "Geen databasevolume ${project}_db-data: nieuw project, geen back-up nodig"
     backup_note="geen (nieuw project zonder database)"
 else

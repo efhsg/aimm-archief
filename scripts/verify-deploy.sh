@@ -3,7 +3,8 @@
 # (scripts/verify-lib.sh), nooit op aimm-dev. Het script draait in een wegwerp-hoofdmap:
 # een clone op branch main van de gecommitte HEAD van deze worktree, met een lokale
 # bare repository als origin en het env-bestand van het wegwerpproject als .env.
-# Doorloop: eerste deploy op een leeg project; testdata; tweede deploy zonder nieuwe
+# Doorloop: weigering bij AIMM_BACKUP_DIR zonder databasevolume (verkeerde Engine);
+# eerste deploy op een leeg project; testdata; tweede deploy zonder nieuwe
 # commits (data intact, één back-up erbij, schema op head, containers en images
 # ongewijzigd); weigeringen (vuile werkboom, niet-gevolgd bestand, andere branch,
 # afwijking van origin/main, gekoppelde worktree) zonder enige wijziging; een deploy
@@ -108,6 +109,32 @@ must git -C "$repo" config user.email verify-deploy@aimm.invalid
 [ "$(git -C "$repo" rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || fail "de clone staat niet op HEAD van deze worktree"
 must cp "$env_file" "$repo/.env"
 must git -C "$repo" status --short --branch
+
+begin "Weigering: AIMM_BACKUP_DIR zonder databasevolume (verkeerde Engine)"
+# Alleen als waarde in .env: de weigering komt vóór elke Compose-aanroep, er wordt niets gemount.
+compose_resources() {
+    {
+        docker ps -aq --filter "label=com.docker.compose.project=$project"
+        docker volume ls -q --filter "label=com.docker.compose.project=$project"
+        docker volume ls -q --filter "name=^${project}_"
+        docker network ls -q --filter "label=com.docker.compose.project=$project"
+        docker images -q --filter "reference=$project-*"
+        docker images -q --filter "label=com.docker.compose.project=$project"
+    } 2>&1
+}
+[ -z "$(compose_resources)" ] || fail "het wegwerpproject heeft al Docker-resources"
+printf 'AIMM_BACKUP_DIR=/srv/aimm-backups\n' >>"$repo/.env"
+deploy "$repo"
+[ "$deploy_rc" -eq 2 ] || fail "verwacht exit 2 (geweigerd) bij AIMM_BACKUP_DIR zonder volume; kreeg $deploy_rc"
+expect "Geweigerd: .env zet AIMM_BACKUP_DIR (de echte instantie), maar het volume ${project}_db-data bestaat niet"
+expect "DOCKER_HOST="
+expect "PromptManager-runner"
+expect "Er is niets gewijzigd."
+rest=$(compose_resources)
+[ -z "$rest" ] || fail "weigering liet Docker-resources achter: $rest"
+[ ! -e "$repo/artifacts" ] || fail "weigering schreef in artifacts/"
+must cp "$env_file" "$repo/.env"
+say "Geweigerd: geen container, volume, netwerk of image van $project en geen log"
 
 begin "Eerste deploy op een leeg project"
 deploy "$repo"

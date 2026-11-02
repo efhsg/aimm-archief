@@ -108,10 +108,18 @@ Na een merge naar `main` en de push, in de hoofdmap:
 sh scripts/deploy.sh
 ```
 
+**Waar:** aimm-dev draait op de agent-Engine. Draai de deploy daarom in de
+PromptManager-runner (daar wijst `DOCKER_HOST` naar de agent-Engine), of op de host met
+`DOCKER_HOST` naar die Engine. De standaard-Docker van de host is een andere Engine.
+
 Het script weigert zonder iets te wijzigen (exit 2) buiten de hoofdmap (in een
 gekoppelde worktree), buiten branch `main`, met niet-gecommitte of niet-gevolgde
 bestanden (die zouden in de buildcontext komen), of als `main` afwijkt van
-`origin/main`; daarvoor haalt het eerst `origin/main` op. Daarna:
+`origin/main`; daarvoor haalt het eerst `origin/main` op. Het weigert ook als `.env`
+`AIMM_BACKUP_DIR` zet (alleen de echte instantie) en het volume
+`<COMPOSE_PROJECT_NAME>_db-data` niet bestaat op de bereikte Engine: dan is het de
+verkeerde Engine, en zonder die weigering zou het een lege aimm-dev starten. De melding
+noemt `DOCKER_HOST`. Daarna:
 
 1. **Back-up** via de back-updienst, zoals **Back-up maken** in het beheermenu, met de
    draaiende images; alleen als die slaagt gaat het verder. Een project zonder
@@ -132,7 +140,8 @@ commits verandert niets behalve een nieuwe back-up. Log: `artifacts/deploy-<UTC>
 `sh scripts/verify-deploy.sh` toetst dit in een wegwerpproject (log
 `artifacts/verify-deploy-<UTC>.log`, de deploylogs als `…-deploy-<n>.log`). Het draait
 `deploy.sh` in een clone van de gecommitte HEAD op `main`, met een lokale bare
-repository als `origin`: eerste deploy op een leeg project, testdata, een tweede
+repository als `origin`: de weigering bij `AIMM_BACKUP_DIR` zonder databasevolume
+(geen container, volume of image), eerste deploy op een leeg project, testdata, een tweede
 deploy (data intact, één back-up erbij, schema op head, containers en images gelijk),
 de vijf weigeringen zonder enige wijziging, een deploy na een nieuwe commit (oude image
 weg) en een mislukte migratie (stopt met het pad van de back-up; schema, `api` en data
