@@ -34,7 +34,7 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 
 | # | Stap | Wie | Hoe |
 |---|---|---|---|
-| 1 | Specificatie bouwen | ia, in een eigen worktree | Het item uit het [plan van aanpak](../../project/aimm_plan_van_aanpak.md) met de opdracht in `project/opdrachten/<feature>.md` |
+| 1 | Worktree maken en de specificatie bouwen | ia; `worktree/create` zet de chat vanaf de volgende beurt in de nieuwe worktree | Het item uit het [plan van aanpak](../../project/aimm_plan_van_aanpak.md) met de opdracht in `project/opdrachten/<feature>.md` |
 | 2 | Review | andere sessie, bij voorkeur een andere provider | `/review-changes` |
 | 3 | Triage en herstel van alle geldige punten | ia | `/triage-code-review <review>` |
 | 4 | Afronden | ia | `/finalize-changes` |
@@ -45,6 +45,8 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   van je wijziging; de review is een controle, geen zoektocht en geen poort.
 - Een bouwer reviewt niet zijn eigen werk. Na het herstel volgt geen tweede review.
 - Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is.
+- De ia maakt de worktree zelf en beëindigt dan zijn beurt. Pas in de volgende beurt
+  werkt de chat in de worktree; controleer dat eerst met `git rev-parse --show-toplevel`.
 - Merge niet via de merge-back-knop van PromptManager: dan volgen push en deploy
   niet vanzelf, en kan een andere wijziging ertussen komen. `/merge-deploy` voert
   merge, push, CI, deploy en opruimen in vaste volgorde uit.
