@@ -752,3 +752,43 @@ containers draaien.
 
 Opruimen van worktree 127 (Compose-project `pm36-wt127-e12f89`) en branch
 `feature/compose-setup` volgt na deze commit.
+
+## F2.6 EODHD-import en lokaal leespad (Claude, 3 november 2026)
+
+Branch `feature/f2.6-eodhd-import`, worktree 128 (Compose-project `pm36-wt128-435c86`).
+Opdracht: [F2.6 EODHD-import](opdrachten/f2.6-eodhd-import.md). Niet gemerged; aimm-dev
+is niet gebruikt of gewijzigd.
+
+Gebouwd in `defe873`: module Evidence (contracten, publieke API, PostgreSQL- en
+EODHD-adapter, importgrenzen), migratie `0005` (alleen vooruit), CLI
+`aimm import eodhd`, leesroutes en de dossiersectie Bedrijfsdata. Herstel daarna:
+`b45efbe` forceert de import bij geblokkeerde leverancier en ruimt de nepleverancier op;
+`b567b78` leest de inhoudshash uit `evidence.deliveries` in plaats van uit
+`evidence.imports` (de query van stap 5 faalde) en legt de datum van de
+EODHD-dagteller vast. `636226f` meldt bij een andere datum vóór en na geen verschil
+maar beide standen, en haalt de integratiestap uit `verify-f2.1.sh` en
+`verify-f2.6.sh` (testing.md → Welke controles bij welke wijziging); die tests draaien
+één keer apart met een verse image.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | `636226f` | 0 | `check-f2.6-636226f.log` (38 passed, API-typen actueel) |
+| Integratietests, verse image, stack van de worktree | `docker compose run --build --rm test` | `636226f` | 0 | `integration-f2.6-636226f.log` (8 passed) |
+| Fixture, herhaling, geblokkeerde leverancier en herstel | `sh scripts/verify-f2.6.sh` | `636226f` | 0 | `verify-f2.6-20261103T162612Z.log` |
+| Identiteit en dossier | `sh scripts/verify-f2.1.sh` | `636226f` | 0 | `verify-f2.1-20261103T162837Z.log` |
+| Fase 1 (branch raakt `verify-lib.sh` en de sleutel in de env) | `sh scripts/verify-1b.sh` | `636226f` | 0 | `verify-1b-20261103T162916Z.log` |
+| Echte levering `AD.AS` | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` | `636226f` | 0 | `verify-f2.6-live-20261103T163239Z.log`; ruwe antwoorden in `verify-f2.6-live-20261103T163239Z/` |
+
+Live-proef op `636226f`: `eod` 1280 koerswaarnemingen (2021-11-03 t/m 2026-11-02),
+`div` 20, `splits` 15, `fundamentals` alleen ruw (ISIN `NL0011794037`, `AD.AS`, EUR);
+4 data-requests en 13 API-calls (teller 26 → 39 op 2026-11-03). De sleutel staat niet
+in het log, de containerlogs of de ruwe antwoorden. Eerdere live-runs: `…161823Z`
+(exit 1: query van stap 5, en een negatief verschil doordat de dagteller tussen vóór en
+na wisselde) en `…161947Z` (exit 0 op `b567b78`). Samen drie runs, ongeveer 39 calls.
+
+Niet gedraaid: `verify-deploy.sh` en `verify-backup.sh`; de branch wijzigt
+`compose.yaml` en `docker/**` niet.
+
+Open: review uit een andere sessie, triage en `/merge-deploy`. Het label op de
+nepleverancier blijft; het structurele herstel in `verify-lib.sh` volgt in
+[verify-lib](opdrachten/verify-lib.md) (op main).
