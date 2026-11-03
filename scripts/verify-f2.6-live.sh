@@ -49,7 +49,8 @@ with urllib.request.urlopen(request, timeout=10) as answer:
 calls() {
     run dc run --rm -T --no-deps -e EODHD_API_KEY api python -c "$usage_code" || fail "gebruik niet leesbaar"
     calls_now=$(sed -n 's/^CALLS \([0-9]*\) .*/\1/p' "$out")
-    [ -n "$calls_now" ] || fail "geen aantal calls"
+    calls_date=$(sed -n 's/^CALLS [0-9]* datum \([0-9-]*\) .*/\1/p' "$out")
+    [ -n "$calls_now" ] && [ -n "$calls_date" ] || fail "geen aantal calls of datum"
 }
 
 db_sql() { must dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh "$1"; }
@@ -73,6 +74,7 @@ security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 begin "Gebruik vóór de import (/api/user, 0 calls)"
 calls
 calls_before=$calls_now
+date_before=$calls_date
 
 begin "Import van de vier datasets voor AD.AS"
 for dataset in eod div splits fundamentals; do
@@ -87,7 +89,13 @@ data_requests=$(tr -d '\r\n' <"$out")
 begin "Gebruik na de import"
 calls
 calls_after=$calls_now
-say "API-calls: vóór $calls_before, na $calls_after, verschil $((calls_after - calls_before)) voor $data_requests data-requests"
+# De teller geldt per dag (apiRequestsDate); na een dagwissel begint hij bij 0.
+if [ "$calls_date" = "$date_before" ]; then
+    used=$((calls_after - calls_before))
+else
+    used=$calls_after
+fi
+say "API-calls: vóór $calls_before ($date_before), na $calls_after ($calls_date): $used calls voor $data_requests data-requests"
 
 begin "Ruwe antwoorden naar $raw_dir, feiten en herkomst"
 mkdir -p "$raw_dir" || fail "kan $raw_dir niet maken"
@@ -96,7 +104,7 @@ for dataset in eod div splits fundamentals; do
         >"$raw_dir/$dataset-AD.AS.json" || fail "export $dataset mislukt"
     say "$raw_dir/$dataset-AD.AS.json: $(wc -c <"$raw_dir/$dataset-AD.AS.json") bytes"
 done
-db_sql "SELECT dataset, outcome, http_status, request_count, fact_count, fetched_at, content_hash FROM evidence.imports ORDER BY dataset"
+db_sql "SELECT i.dataset, i.outcome, i.http_status, i.request_count, i.fact_count, i.fetched_at, d.content_hash FROM evidence.imports i JOIN evidence.deliveries d ON d.id = i.delivery_id ORDER BY i.dataset"
 db_sql "SELECT count(*), min(trade_date), max(trade_date), (array_agg(close ORDER BY trade_date DESC))[1] FROM evidence.price_observations"
 db_sql "SELECT kind, count(*), min(ex_date), max(ex_date) FROM evidence.capital_actions GROUP BY kind ORDER BY kind"
 db_sql "SELECT payload #>> '{General,ISIN}', payload #>> '{General,PrimaryTicker}', payload #>> '{General,CurrencyCode}' FROM evidence.deliveries WHERE dataset = 'fundamentals'"
@@ -114,4 +122,4 @@ must git rev-parse HEAD
 [ "$(cat "$out")" = "$source_sha" ] || fail "HEAD is tijdens de proef gewijzigd"
 must git status --porcelain=v1
 [ ! -s "$out" ] || fail "werkboom is tijdens de proef gewijzigd"
-say "F2.6 LIVE GESLAAGD: $data_requests data-requests, $((calls_after - calls_before)) API-calls"
+say "F2.6 LIVE GESLAAGD: $data_requests data-requests, $used API-calls"
