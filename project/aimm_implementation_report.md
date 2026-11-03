@@ -795,3 +795,59 @@ Na het verwijderen van de attributieregel heet `636226f` nu `90f2116`; de boom i
 Open: review uit een andere sessie, triage en `/merge-deploy`. Het label op de
 nepleverancier blijft; het structurele herstel in `verify-lib.sh` volgt in
 [verify-lib](opdrachten/verify-lib.md) (op main).
+
+### Verwerking review F2.6 (Claude, 3 november 2026)
+
+#### Ontvangen review
+
+Bron: review uit een andere sessie (OpenAI/Codex), door Erwin aangeleverd; letterlijk:
+
+> ### Review feature/f2.6-eodhd-import (OpenAI/Codex)
+>
+> **PASS** (t/m `38f6f9c`; scope `dcb5971..38f6f9c`). Geen kritieke of hoge bevindingen.
+>
+> **Kanttekeningen**
+>
+> - [frontend/src/components/company-data.tsx:66](/projects/aim/aimm-feature-f2-6-eodhd-import/frontend/src/components/company-data.tsx:66) — laag — het tabelbijschrift kiest de eerste EODHD-identifier zonder geldigheidscontrole. Bij een verlopen en een actuele identifier kan het dossier daardoor een andere code tonen dan de import gebruikt. Herstel: toon de code uit de importherkomst of selecteer expliciet de geldige identifier. `[ZEKER]`
+>
+> **Open vóór merge**
+>
+> - Bewijs voor `verify-backup.sh` en `verify-deploy.sh` ontbreekt voor deze codeversie: het [verslag:789](/projects/aim/aimm-feature-f2-6-eodhd-import/project/aimm_implementation_report.md:789) vermeldt dat ze niet zijn gedraaid, terwijl de [opdracht:85](/projects/aim/aimm-feature-f2-6-eodhd-import/project/opdrachten/f2.6-eodhd-import.md:85) beide vraagt. Leg commando, exitstatus en logpad vast.
+>
+> **Gecontroleerd**
+>
+> Alle 34 gewijzigde bestanden volledig gelezen en aanroepers gecontroleerd: **Evidence/migratie** op decimale normalisatie, herkomst, deduplicatie, foutstatus en rechten; **Application** op transacties, importlock, leveranciersisolatie en toegang; **frontend** op API-contracten en dossierweergave; **scripts/documentatie** op isolatie, herstel, requesttellingen en uitvoeringsbewijs.
+>
+> Het verslag registreert groene controles op `636226f`; de boom is aantoonbaar gelijk aan `90f2116`, waarna alleen Markdown wijzigde. Hoofdmap en branchworktree zijn schoon. Geen bestanden gewijzigd en geen tests of verify-scripts uitgevoerd.
+
+#### Triage
+
+Review PASS t/m `38f6f9c`, gelijk aan HEAD bij de triage. Punten: 2; afgewezen 1, geldig 1 (laag).
+Status: HERSTEL NODIG.
+
+- **Geldig — bijschrift kiest de eerste EODHD-identifier** (laag, S). Juist: de import
+  kiest de identifier die vandaag geldt (`import_target` in `application/use_cases.py`),
+  en Securities staat meer `eodhd`-identifiers per notering toe. Het bijschrift nam de
+  eerste uit de lijst.
+- **Afgewezen — bewijs voor `verify-backup.sh` en `verify-deploy.sh`.** Strijdig met de
+  afspraak: `testing.md` → Welke controles bij welke wijziging (op main) koppelt die
+  scripts aan `scripts/deploy.sh`, `compose.yaml`, `docker/**` en
+  `backend/src/aimm/backups/**`; deze branch raakt geen van die paden, en Erwin gaf
+  voor deze branch expliciet de opdracht ze alleen bij een wijziging van `compose.yaml`
+  of een Dockerfile te draaien. Back-up en herstel van de Evidence-gegevens dekt
+  `verify-f2.6.sh` stap 4. De regel in de opdracht is ouder dan die afspraak.
+
+#### Herstel
+
+`83e9438` kiest in [company-data.tsx](../frontend/src/components/company-data.tsx) de
+identifier met `valid_from ≤ vandaag (UTC) ≤ valid_until`, net als de import; zonder
+geldige identifier staat er "geen geldige identifier".
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | `83e9438` | 0 | `check-f2.6-triage-83e9438.log` |
+| Import, dossier (bijschrift `EODHD VRZN.AS`), back-up en herstel | `sh scripts/verify-f2.6.sh` | `83e9438` | 0 | `verify-f2.6-20261103T164356Z.log` |
+| Identiteit en dossier | `sh scripts/verify-f2.1.sh` | `83e9438` | 0 | `verify-f2.1-20261103T164619Z.log` |
+
+Niet opnieuw gedraaid: integratietests, `verify-1b.sh` en de live-proef; het herstel
+raakt alleen dit frontendcomponent. Volgende stap: `/finalize-changes`.
