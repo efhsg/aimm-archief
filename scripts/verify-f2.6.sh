@@ -101,7 +101,10 @@ security_id=$(sed -n 's/^{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
 [ -n "$security_id" ] || fail "geen effect-ID"
 FAKE_EODHD_KEY=$fake_key
 export FAKE_EODHD_KEY
-must dc run -d --no-deps --name "$fake_container" -e FAKE_EODHD_KEY -e FAKE_EODHD_SCRIPT e2e \
+# Het label laat verify-lib.sh de container ook na een afwijking opruimen; `down`
+# verwijdert een draaiende `run -d`-container niet.
+must dc run -d --no-deps --name "$fake_container" --label "nl.aimm.verify=$project" \
+    -e FAKE_EODHD_KEY -e FAKE_EODHD_SCRIPT e2e \
     sh -c 'exec node --input-type=module -e "$FAKE_EODHD_SCRIPT"'
 deadline=$(($(date +%s) + 30))
 until docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__count').then(() => process.exit(0), () => process.exit(1))" 2>/dev/null; do
@@ -175,7 +178,7 @@ blocked_from=$(requests)
 read_data
 [ "$reading" = "$reference" ] || fail "andere data bij geblokkeerde leverancier"
 expect_requests "$blocked_from"
-import --dataset splits && fail "een import moet falen bij een geblokkeerde leverancier"
+import --dataset splits --force && fail "een import moet falen bij een geblokkeerde leverancier"
 expect "HTTP 403"
 expect_requests $((blocked_from + 1))
 read_data
