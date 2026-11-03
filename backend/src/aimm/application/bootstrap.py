@@ -12,15 +12,26 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
-from aimm.application.config import Settings
+from aimm.application.config import EodhdSettings, Settings
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
+from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.api import EodhdPort, Evidence
+from aimm.evidence.contracts import ImportBusyError
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
 
 # Begrensde wachttijd: een onbereikbare database geeft snel een fout in plaats van te hangen.
 _CONNECT_TIMEOUT_SECONDS = 3
 _READY_STATEMENT_TIMEOUT = "2s"
+# Sleutel van de advisory lock voor "één import tegelijk" (ASCII "AIMMEVID").
+_IMPORT_LOCK_KEY = 0x41494D4D45564944
+
+
+def eodhd_client(settings: EodhdSettings) -> EodhdPort:
+    """De echte leverancier; alleen het importpad maakt deze aan."""
+    return EodhdClient(settings.api_key.get_secret_value(), settings.base_url)
 
 
 class Runtime:
@@ -61,6 +72,30 @@ class Runtime:
         """Eén sessie en één transactie, zoals `securities`."""
         with self._sessions.begin() as session:
             yield Backups(PostgresBackupsStore(session))
+
+    @contextmanager
+    def evidence(self) -> Iterator[Evidence]:
+        """Eén sessie en één transactie, zoals `securities`."""
+        with self._sessions.begin() as session:
+            yield Evidence(PostgresEvidenceStore(session))
+
+    @contextmanager
+    def import_lock(self) -> Iterator[None]:
+        """Hoogstens één import tegelijk, ook over processen heen.
+
+        Een advisory lock op een eigen verbinding zonder transactie: de leveranciersrequest
+        valt zo buiten elke open transactie, en een afgebroken proces geeft de lock vrij
+        doordat zijn verbinding sluit.
+        """
+        with self._probe_engine.connect() as raw:
+            connection = raw.execution_options(isolation_level="AUTOCOMMIT")
+            params = {"key": _IMPORT_LOCK_KEY}
+            if not connection.scalar(text("SELECT pg_try_advisory_lock(:key)"), params):
+                raise ImportBusyError
+            try:
+                yield
+            finally:
+                connection.execute(text("SELECT pg_advisory_unlock(:key)"), params)
 
     def expected_migration_heads(self) -> set[str]:
         script = ScriptDirectory.from_config(Config(str(self._alembic_ini)))

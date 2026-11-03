@@ -12,6 +12,8 @@ export type BackupFile = components["schemas"]["BackupFileResponse"];
 export type BackupJob = components["schemas"]["BackupJobResponse"];
 export type BackupOverview = components["schemas"]["BackupOverviewResponse"];
 export type CreateSecurityRequest = components["schemas"]["CreateSecurityRequest"];
+export type DatasetStatus = components["schemas"]["DatasetStatus"];
+type ImportRecord = components["schemas"]["ImportRecord"];
 type Listing = components["schemas"]["Listing"];
 type ProviderIdentifier = components["schemas"]["ProviderIdentifier"];
 type RenameSecurityRequest = components["schemas"]["RenameSecurityRequest"];
@@ -268,6 +270,71 @@ export async function requestBackup(signal: AbortSignal): Promise<BackupJob> {
 
 export async function requestRestore(name: string, signal: AbortSignal): Promise<BackupJob> {
   return requestBackupJob(`/api/v1/backups/${encodeURIComponent(name)}/restore`, signal);
+}
+
+const DATASETS: readonly DatasetStatus["dataset"][] = ["eod", "div", "splits", "fundamentals"];
+const FRESHNESS: readonly DatasetStatus["freshness"][] = ["current", "stale", "missing"];
+const OUTCOMES: readonly ImportRecord["outcome"][] = ["published", "unchanged", "failed"];
+
+function isNullableNumber(value: unknown): value is number | null {
+  return value === null || typeof value === "number";
+}
+
+function parseParameters(value: unknown): Record<string, string> {
+  if (!isRecord(value)) throw unexpected();
+  const parameters: Record<string, string> = {};
+  for (const [name, item] of Object.entries(value)) {
+    if (typeof item !== "string") throw unexpected();
+    parameters[name] = item;
+  }
+  return parameters;
+}
+
+function parseImportRecord(value: unknown): ImportRecord | null {
+  if (value === null) return null;
+  if (!isRecord(value)) throw unexpected();
+  const dataset = DATASETS.find((item) => item === value.dataset);
+  const outcome = OUTCOMES.find((item) => item === value.outcome);
+  const { id, provider, listing_id, provider_code, endpoint, endpoint_version, period_from,
+    period_to, fetched_at, http_status, request_count, error, delivery_id, content_hash,
+    fact_count, normalization_version } = value;
+  if (
+    dataset && outcome && typeof id === "string" && typeof provider === "string" &&
+    typeof listing_id === "string" && typeof provider_code === "string" &&
+    typeof endpoint === "string" && isNullableString(endpoint_version) &&
+    isNullableString(period_from) && isNullableString(period_to) &&
+    typeof fetched_at === "string" && isNullableNumber(http_status) &&
+    typeof request_count === "number" && isNullableString(error) &&
+    isNullableString(delivery_id) && isNullableString(content_hash) &&
+    typeof fact_count === "number" && isNullableNumber(normalization_version)
+  ) {
+    return { id, provider, listing_id, provider_code, dataset, endpoint, endpoint_version,
+      parameters: parseParameters(value.parameters), period_from, period_to, fetched_at,
+      http_status, request_count, outcome, error, delivery_id, content_hash, fact_count,
+      normalization_version };
+  }
+  throw unexpected();
+}
+
+function parseDatasetStatus(value: unknown): DatasetStatus {
+  if (!isRecord(value)) throw unexpected();
+  const dataset = DATASETS.find((item) => item === value.dataset);
+  const freshness = FRESHNESS.find((item) => item === value.freshness);
+  const { listing_id, current_until } = value;
+  if (dataset && freshness && typeof listing_id === "string" && isNullableString(current_until)) {
+    return { listing_id, dataset, freshness, current_until,
+      last_success: parseImportRecord(value.last_success),
+      last_failure: parseImportRecord(value.last_failure) };
+  }
+  throw unexpected();
+}
+
+// Alleen lokaal opgeslagen bedrijfsdata; de API roept hiervoor nooit de leverancier aan.
+export async function getCompanyData(securityId: string, signal: AbortSignal): Promise<DatasetStatus[]> {
+  const body = await requestJson(
+    `/api/v1/securities/${encodeURIComponent(securityId)}/company-data`, signal);
+  if (!isRecord(body) || !Array.isArray(body.datasets)) throw unexpected();
+  return body.datasets.map(parseDatasetStatus);
 }
 
 export async function unlock(key: string, signal: AbortSignal): Promise<void> {

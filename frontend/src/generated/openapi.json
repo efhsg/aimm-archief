@@ -409,6 +409,139 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/company-data": {
+      "get": {
+        "summary": "Company Data",
+        "operationId": "company_data_api_v1_securities__security_id__company_data_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDataResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/listings/{listing_id}/company-data/{dataset}": {
+      "get": {
+        "summary": "Company Dataset",
+        "operationId": "company_dataset_api_v1_securities__security_id__listings__listing_id__company_data__dataset__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "listing_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Listing Id"
+            }
+          },
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "eod",
+                "div",
+                "splits",
+                "fundamentals"
+              ],
+              "type": "string",
+              "title": "Dataset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetContentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "summary": "Live",
@@ -581,6 +714,138 @@
         ],
         "title": "BackupOverviewResponse"
       },
+      "CapitalAction": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "dividend",
+              "split"
+            ],
+            "title": "Kind"
+          },
+          "ex_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Ex Date"
+          },
+          "declaration_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declaration Date"
+          },
+          "record_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Date"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "dividend_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Period"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "numerator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numerator"
+          },
+          "denominator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denominator"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "ex_date"
+        ],
+        "title": "CapitalAction",
+        "description": "Dividend (onaangepast bedrag) of splitsing (teller/noemer); `ex_date` is de EODHD-`date`."
+      },
+      "CompanyDataResponse": {
+        "properties": {
+          "datasets": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetStatus"
+            },
+            "type": "array",
+            "title": "Datasets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "datasets"
+        ],
+        "title": "CompanyDataResponse",
+        "description": "Per notering en dataset de actualiteit en de laatste geslaagde en mislukte import."
+      },
       "CreateSecurityRequest": {
         "properties": {
           "company_name": {
@@ -618,6 +883,106 @@
         ],
         "title": "CreateSecurityRequest"
       },
+      "DatasetContentResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/DatasetStatus"
+          },
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/PriceObservation"
+            },
+            "type": "array",
+            "title": "Prices"
+          },
+          "capital_actions": {
+            "items": {
+              "$ref": "#/components/schemas/CapitalAction"
+            },
+            "type": "array",
+            "title": "Capital Actions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "prices",
+          "capital_actions"
+        ],
+        "title": "DatasetContentResponse",
+        "description": "De actuele dataset: status met herkomst, en de feiten van de actuele levering."
+      },
+      "DatasetStatus": {
+        "properties": {
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "eod",
+              "div",
+              "splits",
+              "fundamentals"
+            ],
+            "title": "Dataset"
+          },
+          "freshness": {
+            "type": "string",
+            "enum": [
+              "current",
+              "stale",
+              "missing"
+            ],
+            "title": "Freshness"
+          },
+          "current_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Until"
+          },
+          "last_success": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "listing_id",
+          "dataset",
+          "freshness",
+          "current_until",
+          "last_success",
+          "last_failure"
+        ],
+        "title": "DatasetStatus",
+        "description": "Actualiteit van één dataset van één notering.\n\n`last_success` is de import waarvan de levering de actuele dataset is; `last_failure`\nstaat er alleen als die later kwam."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -643,6 +1008,185 @@
           "status"
         ],
         "title": "HealthResponse"
+      },
+      "ImportRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "provider_code": {
+            "type": "string",
+            "title": "Provider Code"
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "eod",
+              "div",
+              "splits",
+              "fundamentals"
+            ],
+            "title": "Dataset"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "endpoint_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint Version"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Parameters"
+          },
+          "period_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period From"
+          },
+          "period_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period To"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
+          "request_count": {
+            "type": "integer",
+            "title": "Request Count"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "published",
+              "unchanged",
+              "failed"
+            ],
+            "title": "Outcome"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "delivery_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Id"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "fact_count": {
+            "type": "integer",
+            "title": "Fact Count"
+          },
+          "normalization_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalization Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "listing_id",
+          "provider_code",
+          "dataset",
+          "endpoint",
+          "endpoint_version",
+          "parameters",
+          "period_from",
+          "period_to",
+          "fetched_at",
+          "http_status",
+          "request_count",
+          "outcome",
+          "error",
+          "delivery_id",
+          "content_hash",
+          "fact_count",
+          "normalization_version"
+        ],
+        "title": "ImportRecord"
       },
       "Listing": {
         "properties": {
@@ -729,6 +1273,98 @@
           "quote_unit"
         ],
         "title": "ListingRequest"
+      },
+      "PriceObservation": {
+        "properties": {
+          "trade_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Trade Date"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "adjusted_close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Close"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trade_date",
+          "open",
+          "high",
+          "low",
+          "close",
+          "adjusted_close",
+          "volume",
+          "currency"
+        ],
+        "title": "PriceObservation",
+        "description": "Koers zoals verhandeld (`close`) en door de leverancier aangepast; valuta van de notering."
       },
       "ProviderIdentifier": {
         "properties": {

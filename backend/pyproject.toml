@@ -58,7 +58,11 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "Alleen application/bootstrap.py importeert de concrete adapters"
 type = "protected"
-protected_modules = ["aimm.securities.adapters", "aimm.backups.adapters"]
+protected_modules = [
+    "aimm.securities.adapters",
+    "aimm.backups.adapters",
+    "aimm.evidence.adapters",
+]
 allowed_importers = ["aimm.application.bootstrap"]
 
 [[tool.importlinter.contracts]]
@@ -75,12 +79,13 @@ forbidden_modules = [
     "aimm.application.bootstrap",
     "aimm.securities.adapters",
     "aimm.backups.adapters",
+    "aimm.evidence.adapters",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Domeinmodules importeren Application niet"
 type = "forbidden"
-source_modules = ["aimm.securities", "aimm.backups"]
+source_modules = ["aimm.securities", "aimm.backups", "aimm.evidence"]
 forbidden_modules = ["aimm.application"]
 
 [[tool.importlinter.contracts]]
@@ -91,8 +96,20 @@ source_modules = [
     "aimm.securities.contracts",
     "aimm.backups.api",
     "aimm.backups.contracts",
+    "aimm.evidence.api",
+    "aimm.evidence.contracts",
+    "aimm.evidence.normalization",
 ]
-forbidden_modules = ["alembic", "fastapi", "psycopg", "sqlalchemy", "starlette", "uvicorn"]
+forbidden_modules = [
+    "alembic",
+    "fastapi",
+    "psycopg",
+    "sqlalchemy",
+    "starlette",
+    "uvicorn",
+    "urllib",
+    "http",
+]
 
 [[tool.importlinter.contracts]]
 name = "Afhankelijkheden tussen modules blijven acyclisch"

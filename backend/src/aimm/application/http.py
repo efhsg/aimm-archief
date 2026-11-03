@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import asdict
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID, uuid4
@@ -41,6 +41,7 @@ from aimm.backups.contracts import (
     BackupJobStatus,
     BackupNotFoundError,
 )
+from aimm.evidence.contracts import CapitalAction, Dataset, DatasetStatus, PriceObservation
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
     CreateSecurity,
@@ -178,6 +179,20 @@ class BackupJobResponse(BaseModel):
 class BackupOverviewResponse(BaseModel):
     files: list[BackupFileResponse]
     jobs: list[BackupJobResponse]
+
+
+class CompanyDataResponse(BaseModel):
+    """Per notering en dataset de actualiteit en de laatste geslaagde en mislukte import."""
+
+    datasets: list[DatasetStatus]
+
+
+class DatasetContentResponse(BaseModel):
+    """De actuele dataset: status met herkomst, en de feiten van de actuele levering."""
+
+    status: DatasetStatus
+    prices: list[PriceObservation]
+    capital_actions: list[CapitalAction]
 
 
 class HealthResponse(BaseModel):
@@ -332,6 +347,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_auth_router(access))
     app.include_router(_securities_router(runtime, access))
     app.include_router(_backups_router(runtime, access))
+    app.include_router(_company_data_router(runtime, access))
     app.include_router(_health_router(runtime))
     return app
 
@@ -551,6 +567,50 @@ def _backups_router(runtime: Runtime, access: _Access) -> APIRouter:
                 status_code=409, detail="Er loopt al een back-up of herstel"
             ) from None
         return BackupJobResponse.from_contract(job)
+
+    return router
+
+
+def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Lokaal opgeslagen bedrijfsdata; deze routes roepen de leverancier nooit aan."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}",
+        dependencies=[Depends(access.require)],
+        responses={401: {"description": "Niet ontgrendeld"}, 404: {"description": "Onbekend"}},
+    )
+
+    @router.get("/company-data")
+    def company_data(security_id: UUID) -> CompanyDataResponse:
+        try:
+            statuses = use_cases.company_data(
+                runtime.securities, runtime.evidence, security_id, datetime.now(UTC)
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        return CompanyDataResponse(datasets=statuses)
+
+    @router.get("/listings/{listing_id}/company-data/{dataset}")
+    def company_dataset(
+        security_id: UUID, listing_id: UUID, dataset: Dataset
+    ) -> DatasetContentResponse:
+        try:
+            content = use_cases.company_dataset(
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                listing_id=listing_id,
+                dataset=dataset,
+                now=datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except use_cases.ListingNotFoundError:
+            raise HTTPException(status_code=404, detail="Notering niet gevonden") from None
+        return DatasetContentResponse(
+            status=content.status,
+            prices=list(content.facts.prices),
+            capital_actions=list(content.facts.capital_actions),
+        )
 
     return router
 

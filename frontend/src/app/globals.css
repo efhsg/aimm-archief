@@ -114,3 +114,14 @@ dd {
 .create-security label { display: flex; flex-direction: column; margin: 0.5rem 0; }
 .create-security input { font: inherit; max-width: 28rem; }
 code { overflow-wrap: anywhere; }
+
+section[aria-label="Bedrijfsdata"] table {
+  border-collapse: collapse;
+  margin: 0.5rem 0 1rem;
+}
+
+section[aria-label="Bedrijfsdata"] :is(th, td) {
+  text-align: left;
+  padding: 0.25rem 0.5rem;
+  vertical-align: top;
+}

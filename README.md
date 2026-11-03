@@ -187,10 +187,10 @@ bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
 | App-images | `docker compose build` | `db` (image `<project>-db`: `postgres:18.6-trixie` met `db-init.sh`), `api` (`<project>-backend`, ook voor `migrate`), `web` en `backup` gebouwd |
 | Testimage | `docker compose --profile tools build test` | Daarnaast `<project>-backend-test` |
 | Database starten | `docker compose up -d db` | `db` wordt `healthy` |
-| Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001`, `0001 -> 0002`, `0002 -> 0003` en `0003 -> 0004`; een volgende run toont geen upgrade |
+| Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001`, `0001 -> 0002`, `0002 -> 0003`, `0003 -> 0004` en `0004 -> 0005`; een volgende run toont geen upgrade |
 | Seeden | `docker compose run --rm api aimm seed` | `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id …)`; herhalen geeft hetzelfde id en laat een gewijzigde naam staan |
 | Applicatie starten | `docker compose up -d web api backup` | `api` en `web` worden `healthy`; `backup` draait en maakt de dagelijkse back-up |
-| Integratietests | `docker compose run --rm test` | `4 passed` (testdatabase `aimm_test`; wist alleen daar) |
+| Integratietests | `docker compose run --rm test` | `8 passed` (testdatabase `aimm_test`; wist alleen daar) |
 | Playwright-smoketest | `sh scripts/e2e.sh` | `1 passed`; vereist een geseed aandeel; hernoemt het. Bouwt `<project>-e2e` (±3 GB op de Engine) en verwijdert die na de run, ook na een fout |
 | Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads, headers of cookies |
 | Readiness | `docker compose exec web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()))"` | `200 {"status":"ready"}`; zonder database of migratie `503 {"status":"not_ready"}` |
@@ -277,9 +277,64 @@ de eerste notering op UUID-volgorde; `listings` bevat alle noteringen.
 Migratie `0004` behoudt fictieve gegevens en hun UUID's; ze krijgen geen verzonnen
 ISIN. Deze migratie is uitsluitend vooruit: herstel vraagt een back-up die past bij
 de applicatieversie. `sh scripts/verify-f2.1.sh` controleert API/UI, twee handmatig
-samengestelde echte aandelen, dossierisolatie, validatiefouten, gelijktijdige
-duplicaten en behoud van bestaande gegevens bij migratie, in een eigen
-wegwerpproject. Log: `artifacts/verify-f2.1-<UTC>.log`.
+samengestelde echte aandelen, dossierisolatie en validatiefouten, in een eigen
+wegwerpproject. Log: `artifacts/verify-f2.1-<UTC>.log`. Gelijktijdige duplicaten en
+behoud van bestaande gegevens bij migratie dekken de integratietests
+(`docker compose run --build --rm test`).
+
+## Bedrijfsdata: EODHD-import (F2.6)
+
+Bedrijfsdata komt alleen via een expliciete import binnen. Dossier, API en analyses
+lezen daarna uitsluitend de lokale opslag; een gewone leesactie roept de leverancier
+nooit aan, ook niet als een dataset ontbreekt of verouderd is
+([MVP-contract](project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)). Zo blijft
+alles leesbaar zonder leverancierstoegang en na herstel van een back-up.
+
+Importeren gaat per dataset, voor de notering met een op vandaag geldige
+leveranciersidentifier `eodhd` (bijvoorbeeld `AD.AS`; precies één per effect):
+
+```sh
+docker compose run --rm -e EODHD_API_KEY api aimm import eodhd <effect-id> --dataset eod
+docker compose run --rm -e EODHD_API_KEY api aimm import eodhd <effect-id> --dataset div --force
+```
+
+`-e EODHD_API_KEY` zonder waarde neemt de sleutel uit `.env`; alleen deze eenmalige
+container krijgt hem, de draaiende `api`, `web` en de browser nooit. Zonder sleutel
+weigert de import met exit 2. Er loopt hoogstens één import tegelijk. Exit 0 bij een
+gepubliceerde, ongewijzigde of overgeslagen import, 1 bij een mislukte.
+
+| Dataset | Request | Opslag | Actueel na de laatste geslaagde import |
+|---|---|---|---|
+| `eod` | `eod/<code>`, vijf jaar tot vandaag | Koerswaarnemingen: handelsdag, open/hoog/laag, slot zoals verhandeld, aangepaste slot, volume; valuta van de notering | 1 dag |
+| `div` | `div/<code>`, vanaf 2016-01-01 | Dividenden: ex-, aankondigings-, registratie- en betaaldatum, soort, onaangepast bedrag (`unadjustedValue`), valuta uit de levering, anders van de notering | 7 dagen |
+| `splits` | `splits/<code>` | Splitsingen: datum, teller en noemer | 30 dagen |
+| `fundamentals` | `v1.1/fundamentals/<code>` | Alleen de ruwe levering; normalisatie volgt in F2.7 | 30 dagen |
+
+De actualiteitsregel staat in code (`MAX_AGE` in `backend/src/aimm/evidence/contracts.py`).
+Zonder `--force` slaat een import een actuele dataset over, zonder request; `--force`
+haalt hem toch op. Elke import legt leverancier, notering en code, dataset, endpoint
+en versie, parameters zonder sleutel, periode, ophaaltijd, HTTP-status, aantal
+requests, uitkomst en fout vast. De ruwe levering staat in JSONB met een SHA-256
+inhoudshash. Een gelijke hash maakt geen nieuwe levering of feiten; de import telt dan
+als controle (`ongewijzigd`). Normalisatie leest de opgeslagen payload, getallen
+decimaal (nooit via float); leeg blijft leeg. Een ongeldige of mislukte levering wordt
+met foutstatus bewaard, maar niet de actuele dataset: de laatste geldige blijft
+actueel. Alles in schema `evidence` is alleen toevoegen.
+
+Lezen: `GET /api/v1/securities/<id>/company-data` (actualiteit per notering en dataset)
+en `GET /api/v1/securities/<id>/listings/<notering-id>/company-data/<dataset>` (de
+feiten van de actuele levering). Het dossier toont de sectie **Bedrijfsdata**: per
+dataset de laatste geslaagde import (ophaaltijd, uitkomst, aantal feiten), de
+actualiteit en een latere mislukte poging. Er is bewust geen importknop.
+
+| Controle | Commando |
+|---|---|
+| Fixture, herhaalde import, geblokkeerde leverancier en herstel, in een wegwerpproject | `sh scripts/verify-f2.6.sh` (log `artifacts/verify-f2.6-<UTC>.log`) |
+| Echte levering voor `AD.AS`, alleen op aanvraag (4 data-requests, ±13 API-calls) | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` (log en ruwe antwoorden in `artifacts/`) |
+
+`verify-f2.6.sh` gebruikt een synthetische nepleverancier ([eodhd-fake.mjs](scripts/eodhd-fake.mjs))
+die elke request telt, nooit de echte leverancier. Echte leveranciersdata komt niet in
+Git; ruwe antwoorden van de live-proef staan alleen in `artifacts/`.
 
 ## Back-up en herstel
 
@@ -351,7 +406,7 @@ De snelle controles (laag 1: formatting, lint, typen, importgrenzen, pytest zond
 database, driftcontrole van de API-typen) staan in [project.md](.claude/config/project.md#commandos);
 `sh scripts/check.sh` draait ze allemaal, in de PromptManager-runner, in CI of in een
 omgeving met dezelfde toolversies. Tests die PostgreSQL nodig hebben krijgen de marker
-`integration` en draaien met `docker compose run --rm test`.
+`integration` en draaien met een verse image: `docker compose run --build --rm test`.
 
 Na een API-wijziging: `sh scripts/api-types.sh` genereert `frontend/src/generated/`
 opnieuw (OpenAPI-export zonder database of sleutel, daarna openapi-typescript). Bewerk
@@ -374,6 +429,8 @@ beschrijft elke variabele.
 | `AIMM_SESSION_DAYS` | Optioneel: geldigheid van de sessiecookie in dagen (standaard 30) |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |
 | `AIMM_API_URL` | Interne API-URL voor de rewrite; build-argument van `web` (wijzigen vraagt een nieuwe `web`-build) |
+| `EODHD_API_KEY` | Leverancierssleutel, alleen voor `aimm import eodhd` via `docker compose run --rm -e EODHD_API_KEY api …`; geen dienst krijgt hem. Leeg mag; dan weigert alleen de import. Zie [Bedrijfsdata](#bedrijfsdata-eodhd-import-f26) |
+| `EODHD_BASE_URL` | Optioneel, alleen voor de nepleverancier van `verify-f2.6.sh`; standaard `https://eodhd.com/api` |
 | `AIMM_BACKUP_DIR` | Alleen main: `/srv/aimm-backups`, hostpad van de Engine voor de back-ups; zonder deze variabele het volume `backups`. Zie [Back-up en herstel](#back-up-en-herstel) |
 
 De API valideert zijn configuratie bij start en stopt met een melding die de
@@ -391,6 +448,9 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | `required variable … is missing` | `.env` ontbreekt of mist een geheim of `AIMM_DB_PORT`: `sh docker/setup-env.sh` |
 | `api` start niet: `Ongeldige configuratie: AIMM_API_KEY …` | Sleutel ontbreekt of is te kort: `sh docker/setup-env.sh` of zelf een langere waarde |
 | `api` of seed: `password authentication failed for user "aimm_app"` | Gebruik de oorspronkelijke `.env` die bij dit volume hoort. Ontbreekt die, kies dan voor een nieuwe instantie een nieuwe `COMPOSE_PROJECT_NAME` en bijpassende `AIMM_HOSTNAME` in `.env`, en voer de installatiestappen uit; het oude volume blijft behouden |
+| Import: `Ongeldige configuratie: EODHD_API_KEY …` (exit 2) | Sleutel ontbreekt in `.env` of `-e EODHD_API_KEY` ontbreekt in het commando |
+| Import: `… geldige eodhd-identifiers; verwacht precies één` | Het effect heeft geen of meerdere op vandaag geldige `eodhd`-identifiers |
+| Import: `Er loopt al een import` | Wacht tot de andere import klaar is; een afgebroken import geeft de lock vrij |
 | Pagina toont het ontgrendelscherm | Sleutel uit `.env` invullen; na rotatie of 30 dagen opnieuw nodig |
 | Ontgrendelen of opslaan geeft "Origin niet toegestaan" (403) | Open de pagina via `http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`, niet via `127.0.0.1` |
 | Pagina toont "Er zijn nog geen aandelen" | Seed nog niet uitgevoerd |

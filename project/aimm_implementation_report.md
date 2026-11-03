@@ -752,3 +752,103 @@ containers draaien.
 
 Opruimen van worktree 127 (Compose-project `pm36-wt127-e12f89`) en branch
 `feature/compose-setup` volgt na deze commit.
+
+## F2.6 EODHD-import en lokaal leespad (Claude, 3 november 2026)
+
+Branch `feature/f2.6-eodhd-import`, worktree 128 (Compose-project `pm36-wt128-435c86`).
+Opdracht: [F2.6 EODHD-import](opdrachten/f2.6-eodhd-import.md). Niet gemerged; aimm-dev
+is niet gebruikt of gewijzigd.
+
+Gebouwd in `defe873`: module Evidence (contracten, publieke API, PostgreSQL- en
+EODHD-adapter, importgrenzen), migratie `0005` (alleen vooruit), CLI
+`aimm import eodhd`, leesroutes en de dossiersectie Bedrijfsdata. Herstel daarna:
+`b45efbe` forceert de import bij geblokkeerde leverancier en ruimt de nepleverancier op;
+`b567b78` leest de inhoudshash uit `evidence.deliveries` in plaats van uit
+`evidence.imports` (de query van stap 5 faalde) en legt de datum van de
+EODHD-dagteller vast. `636226f` meldt bij een andere datum vóór en na geen verschil
+maar beide standen, en haalt de integratiestap uit `verify-f2.1.sh` en
+`verify-f2.6.sh` (testing.md → Welke controles bij welke wijziging); die tests draaien
+één keer apart met een verse image.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | `636226f` | 0 | `check-f2.6-636226f.log` (38 passed, API-typen actueel) |
+| Integratietests, verse image, stack van de worktree | `docker compose run --build --rm test` | `636226f` | 0 | `integration-f2.6-636226f.log` (8 passed) |
+| Fixture, herhaling, geblokkeerde leverancier en herstel | `sh scripts/verify-f2.6.sh` | `636226f` | 0 | `verify-f2.6-20261103T162612Z.log` |
+| Identiteit en dossier | `sh scripts/verify-f2.1.sh` | `636226f` | 0 | `verify-f2.1-20261103T162837Z.log` |
+| Fase 1 (branch raakt `verify-lib.sh` en de sleutel in de env) | `sh scripts/verify-1b.sh` | `636226f` | 0 | `verify-1b-20261103T162916Z.log` |
+| Echte levering `AD.AS` | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` | `636226f` | 0 | `verify-f2.6-live-20261103T163239Z.log`; ruwe antwoorden in `verify-f2.6-live-20261103T163239Z/` |
+
+Live-proef op `636226f`: `eod` 1280 koerswaarnemingen (2021-11-03 t/m 2026-11-02),
+`div` 20, `splits` 15, `fundamentals` alleen ruw (ISIN `NL0011794037`, `AD.AS`, EUR);
+4 data-requests en 13 API-calls (teller 26 → 39 op 2026-11-03). De sleutel staat niet
+in het log, de containerlogs of de ruwe antwoorden. Eerdere live-runs: `…161823Z`
+(exit 1: query van stap 5, en een negatief verschil doordat de dagteller tussen vóór en
+na wisselde) en `…161947Z` (exit 0 op `b567b78`). Samen drie runs, ongeveer 39 calls.
+
+Niet gedraaid: `verify-deploy.sh` en `verify-backup.sh`; de branch wijzigt
+`compose.yaml` en `docker/**` niet.
+
+Na het verwijderen van de attributieregel heet `636226f` nu `90f2116`; de boom is gelijk
+(tree `56ac5650503b39e8daf8e1fff9779b5372e9255b`), dus het bewijs hierboven geldt ongewijzigd.
+
+Open: `/commit-push` en `/merge-deploy`; de review en triage zijn verwerkt (zie
+[Verwerking review F2.6](#verwerking-review-f26-claude-3-november-2026)). Het label op de
+nepleverancier blijft; het structurele herstel in `verify-lib.sh` volgt in
+[verify-lib](opdrachten/verify-lib.md) (op main).
+
+### Verwerking review F2.6 (Claude, 3 november 2026)
+
+#### Ontvangen review
+
+Bron: review uit een andere sessie (OpenAI/Codex), door Erwin aangeleverd; letterlijk:
+
+> ### Review feature/f2.6-eodhd-import (OpenAI/Codex)
+>
+> **PASS** (t/m `38f6f9c`; scope `dcb5971..38f6f9c`). Geen kritieke of hoge bevindingen.
+>
+> **Kanttekeningen**
+>
+> - [frontend/src/components/company-data.tsx:66](/projects/aim/aimm-feature-f2-6-eodhd-import/frontend/src/components/company-data.tsx:66) — laag — het tabelbijschrift kiest de eerste EODHD-identifier zonder geldigheidscontrole. Bij een verlopen en een actuele identifier kan het dossier daardoor een andere code tonen dan de import gebruikt. Herstel: toon de code uit de importherkomst of selecteer expliciet de geldige identifier. `[ZEKER]`
+>
+> **Open vóór merge**
+>
+> - Bewijs voor `verify-backup.sh` en `verify-deploy.sh` ontbreekt voor deze codeversie: het [verslag:789](/projects/aim/aimm-feature-f2-6-eodhd-import/project/aimm_implementation_report.md:789) vermeldt dat ze niet zijn gedraaid, terwijl de [opdracht:85](/projects/aim/aimm-feature-f2-6-eodhd-import/project/opdrachten/f2.6-eodhd-import.md:85) beide vraagt. Leg commando, exitstatus en logpad vast.
+>
+> **Gecontroleerd**
+>
+> Alle 34 gewijzigde bestanden volledig gelezen en aanroepers gecontroleerd: **Evidence/migratie** op decimale normalisatie, herkomst, deduplicatie, foutstatus en rechten; **Application** op transacties, importlock, leveranciersisolatie en toegang; **frontend** op API-contracten en dossierweergave; **scripts/documentatie** op isolatie, herstel, requesttellingen en uitvoeringsbewijs.
+>
+> Het verslag registreert groene controles op `636226f`; de boom is aantoonbaar gelijk aan `90f2116`, waarna alleen Markdown wijzigde. Hoofdmap en branchworktree zijn schoon. Geen bestanden gewijzigd en geen tests of verify-scripts uitgevoerd.
+
+#### Triage
+
+Review PASS t/m `38f6f9c`, gelijk aan HEAD bij de triage. Punten: 2; afgewezen 1, geldig 1 (laag).
+Status: HERSTEL NODIG.
+
+- **Geldig — bijschrift kiest de eerste EODHD-identifier** (laag, S). Juist: de import
+  kiest de identifier die vandaag geldt (`import_target` in `application/use_cases.py`),
+  en Securities staat meer `eodhd`-identifiers per notering toe. Het bijschrift nam de
+  eerste uit de lijst.
+- **Afgewezen — bewijs voor `verify-backup.sh` en `verify-deploy.sh`.** Strijdig met de
+  afspraak: `testing.md` → Welke controles bij welke wijziging (op main) koppelt die
+  scripts aan `scripts/deploy.sh`, `compose.yaml`, `docker/**` en
+  `backend/src/aimm/backups/**`; deze branch raakt geen van die paden, en Erwin gaf
+  voor deze branch expliciet de opdracht ze alleen bij een wijziging van `compose.yaml`
+  of een Dockerfile te draaien. Back-up en herstel van de Evidence-gegevens dekt
+  `verify-f2.6.sh` stap 4. De regel in de opdracht is ouder dan die afspraak.
+
+#### Herstel
+
+`83e9438` kiest in [company-data.tsx](../frontend/src/components/company-data.tsx) de
+identifier met `valid_from ≤ vandaag (UTC) ≤ valid_until`, net als de import; zonder
+geldige identifier staat er "geen geldige identifier".
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | `83e9438` | 0 | `check-f2.6-triage-83e9438.log` |
+| Import, dossier (bijschrift `EODHD VRZN.AS`), back-up en herstel | `sh scripts/verify-f2.6.sh` | `83e9438` | 0 | `verify-f2.6-20261103T164356Z.log` |
+| Identiteit en dossier | `sh scripts/verify-f2.1.sh` | `83e9438` | 0 | `verify-f2.1-20261103T164619Z.log` |
+
+Niet opnieuw gedraaid: integratietests, `verify-1b.sh` en de live-proef; het herstel
+raakt alleen dit frontendcomponent. Volgende stap: `/finalize-changes`.
