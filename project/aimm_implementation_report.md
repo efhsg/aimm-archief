@@ -732,3 +732,23 @@ Commit `610a713`.
 `verify-1b`, `verify-deploy` en `verify-backup` zijn niet opnieuw gedraaid: in hun
 paden wijzigde alleen commentaar in `docker/setup-env.sh`. Hun groene runs op
 `cca3530` staan hierboven. Er volgt geen tweede review.
+
+### Merge, CI en deploy compose-setup (Claude, 3 november 2026)
+
+Merge `f2efac4` (`--no-ff`, ouders `7763a20` en `be6a69c`) staat op `origin/main`.
+Mergevolgorde vóór F2.6 volgens `7763a20`. Sinds de merge-base wijzigde `main` alleen
+`project/opdrachten/compose-setup.md`; `git merge-tree` meldde geen conflict.
+
+| Stap | Commando | Exit | Bewijs |
+|---|---|---|---|
+| Laag 1 op `f2efac4` | `sh scripts/check.sh` (hoofdmap) | 0 | `artifacts/check-merge-f2efac4.log` |
+| CI op `f2efac4` | GitHub Actions `Controle`, run 41653768531 | 0 | `success` |
+| Deploy aimm-dev | `sh scripts/deploy.sh` (runner, hoofdmap) | 0 | `artifacts/deploy-20261103T142755Z.log` |
+
+Het deploylog toont de back-up `aimm-20261103T142759Z-manual.dump`, readiness
+`200 {"status":"ready"}` en `DEPLOY GESLAAGD: aimm-dev op f2efac4`. De merge bevat geen
+migratie; de schemaversie van aimm-dev is `0004`, de nieuwste revisie. Alle vier
+containers draaien.
+
+Opruimen van worktree 127 (Compose-project `pm36-wt127-e12f89`) en branch
+`feature/compose-setup` volgt na deze commit.
