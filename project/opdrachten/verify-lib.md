@@ -33,7 +33,9 @@ script, zodat een nieuw verify-script ze vanzelf goed doet.
    welke wijziging en vervang die tabel door een korte verwijzing naar het script.
    `verify-f2.6-live.sh` staat er nooit in.
 4. **Drift voorkomen.** `verify-select.sh --check` faalt als een `scripts/verify-*.sh`
-   in de koppeling ontbreekt (behalve `verify-lib.sh` en `verify-f2.6-live.sh`).
+   in de koppeling ontbreekt (behalve `verify-lib.sh` en `verify-f2.6-live.sh`; bij de
+   triage aangevuld met de hulpmiddelen `verify-select.sh` en `verify-cleanup.sh`, zie
+   `.claude/rules/testing.md`).
    `scripts/check.sh` draait die controle, zodat CI een vergeten rij vangt.
 5. **Gebruik.** `.claude/skills/finalize-changes.md` stap 3 gebruikt
    `sh scripts/verify-select.sh`. Werk de README bij in de tabel met scripts.

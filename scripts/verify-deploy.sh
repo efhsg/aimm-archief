@@ -90,12 +90,11 @@ refused() { # omschrijving verwachte-melding deploy-map
 
 say "AIMM verificatie deploy; log: $log"
 
+source_commit start
+
 begin "Omgeving vastleggen"
 must docker version --format 'Docker Engine {{.Server.Version}}'
 must docker compose version
-must git log -1 --format='Commit %H %s'
-run git status --short --untracked-files=no
-[ ! -s "$out" ] || fail "niet-gecommitte wijzigingen: verify test de gecommitte HEAD; commit eerst"
 
 begin "Wegwerpproject: eigen env-bestand, projectnaam, web- en databasepoort"
 create_project
@@ -280,4 +279,5 @@ for name in POSTGRES_PASSWORD AIMM_API_KEY AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PAS
 done
 say "Geen van de vier geheimen in de vier deploylogs of dit log"
 
+source_commit end
 say "ALLE CONTROLES GESLAAGD"

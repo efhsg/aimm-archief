@@ -1,0 +1,11 @@
+#!/bin/sh
+# Weigert een commitbericht met een regel `Co-Authored-By:` (hoofdletterongevoelig):
+# geen AI-attributie in commits (.claude/rules/commits.md). Geldt in alle worktrees
+# via `git config core.hooksPath .githooks`.
+set -eu
+
+if grep -qiE '^[[:space:]]*co-authored-by:' "$1"; then
+    echo "Commit geweigerd: het bericht bevat een regel Co-Authored-By:." >&2
+    echo "Geen AI-attributie in commits; zie .claude/rules/commits.md." >&2
+    exit 1
+fi

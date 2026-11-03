@@ -114,12 +114,12 @@ lockfiles_hash() { git hash-object backend/uv.lock frontend/pnpm-lock.yaml | tr 
 
 say "AIMM verificatie fase 1 (1a en 1b), bouwmodus $build_mode; log: $log"
 
+source_commit start
+
 begin "Omgeving vastleggen"
 command -v docker >/dev/null 2>&1 || fail "docker ontbreekt"
 must docker version --format 'Docker Engine {{.Server.Version}}'
 must docker compose version
-must git log -1 --format='Commit %H %s'
-run git status --short
 say "UID $(id -u), DOCKER_HOST=${DOCKER_HOST:-standaard}"
 locks_before=$(lockfiles_hash)
 say "Lockfiles (git hash-object uv.lock, pnpm-lock.yaml): $locks_before"
@@ -468,4 +468,5 @@ say "Lockfiles nu: $locks_after"
 [ "$locks_after" = "$locks_before" ] || fail "uv.lock of pnpm-lock.yaml is tijdens de doorloop gewijzigd"
 run git status --short -- backend/uv.lock frontend/pnpm-lock.yaml frontend/src/generated
 
+source_commit end
 say "ALLE CONTROLES GESLAAGD"

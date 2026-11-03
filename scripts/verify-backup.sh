@@ -92,11 +92,11 @@ count_own() { grep -cE '^aimm-[0-9]{8}T[0-9]{6}Z-(daily|manual|pre-restore)\.dum
 
 say "AIMM verificatie back-up; log: $log"
 
+source_commit start
+
 begin "Omgeving vastleggen"
 must docker version --format 'Docker Engine {{.Server.Version}}'
 must docker compose version
-must git log -1 --format='Commit %H %s'
-run git status --short
 
 begin "Wegwerpproject: eigen env-bestand, projectnaam, web- en databasepoort"
 create_project
@@ -280,4 +280,5 @@ for name in POSTGRES_PASSWORD AIMM_API_KEY AIMM_DB_APP_PASSWORD; do
     fi
 done
 
+source_commit end
 say "ALLE CONTROLES GESLAAGD"

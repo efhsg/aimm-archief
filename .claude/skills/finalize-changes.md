@@ -54,9 +54,9 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 
 1. Staan er nog niet-gecommitte codewijzigingen, dan gaat dat op de stoplijst: bewijs
    hoort bij een commit.
-2. Bepaal welke controles nodig zijn met `.claude/rules/testing.md` → Welke controles
-   bij welke wijziging, op basis van `git diff --name-only <base>..HEAD`. Draai niet
-   standaard alle verify-scripts.
+2. Bepaal welke controles nodig zijn met `sh scripts/verify-select.sh` (paden uit
+   `git diff --name-only main...HEAD`) en draai de commando's die het afdrukt. Draai
+   niet standaard alle verify-scripts.
 3. Hergebruik een log alleen als het de huidige commit en een schone werkboom noemt,
    of als sindsdien uitsluitend `*.md` is gewijzigd. Draai anders opnieuw.
 4. Ontbreekt een geldig log, draai die controle dan in de voorgrond. Faalt ze, dan gaat

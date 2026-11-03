@@ -75,11 +75,7 @@ wait_job() {
     say "Laatste back-upaanvraag: $job"
 }
 
-begin "Gecommitte bronversie vastleggen"
-must git rev-parse HEAD
-source_sha=$(cat "$out")
-must git status --porcelain=v1
-[ ! -s "$out" ] || fail "commit eerst de werkboom; deze proef vereist een schone bronversie"
+source_commit start
 
 begin "Wegwerpproject, images, migratie en stack"
 create_project
@@ -98,9 +94,8 @@ security_id=$(sed -n 's/^{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
 [ -n "$security_id" ] || fail "geen effect-ID"
 FAKE_EODHD_KEY=$fake_key
 export FAKE_EODHD_KEY
-# Het label laat verify-lib.sh de container ook na een afwijking opruimen; `down`
-# verwijdert een draaiende `run -d`-container niet.
-must dc run -d --no-deps --name "$fake_container" --label "nl.aimm.verify=$project" \
+# cleanup in verify-lib.sh ruimt deze `run -d`-container op via het projectlabel.
+must dc run -d --no-deps --name "$fake_container" \
     -e FAKE_EODHD_KEY -e FAKE_EODHD_SCRIPT e2e \
     sh -c 'exec node --input-type=module -e "$FAKE_EODHD_SCRIPT"'
 deadline=$(($(date +%s) + 30))
@@ -219,11 +214,6 @@ api_env=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(conta
 found=$(key_in_database)
 [ "$found" = 0 ] || fail "sleutel in de database"
 say "Geen sleutel in logs, webbuild, database of de omgeving van de API-dienst"
-docker rm -f "$fake_container" >/dev/null 2>&1
 
-begin "Bronversie na de controles"
-must git rev-parse HEAD
-[ "$(cat "$out")" = "$source_sha" ] || fail "HEAD is tijdens de proef gewijzigd"
-must git status --porcelain=v1
-[ ! -s "$out" ] || fail "werkboom is tijdens de proef gewijzigd"
+source_commit end
 say 'F2.6 VERIFICATIE GESLAAGD'

@@ -1,0 +1,147 @@
+#!/bin/sh
+# Welke controles een wijziging nodig heeft. Leidt uit de gewijzigde paden af welke
+# controles nodig zijn en drukt ze af als commando's, één per regel, altijd beginnend
+# met `sh scripts/check.sh`. Dit script is de enige koppeling tussen paden en
+# controles; .claude/rules/testing.md verwijst hierheen.
+#
+# Gebruik vanuit de repository-root of een worktree:
+#   sh scripts/verify-select.sh [<base>]   paden uit `git diff --name-only <base>...HEAD`
+#                                          (standaard main)
+#   sh scripts/verify-select.sh --check    faalt als een scripts/verify-*.sh niet in de
+#                                          koppeling staat; scripts/check.sh draait dit
+set -eu
+cd "$(dirname "$0")/.."
+
+# Koppeling: padpatroon (shellpatroon zoals in `case`; * omvat ook /) en controle.
+# `test` is de integratiesuite, de andere zijn scripts/<naam>.sh. De volgorde van de
+# eerste vermelding is de volgorde van de uitvoer. Daarnaast (zie select_path): een
+# gewijzigd verify-script selecteert zichzelf, scripts/verify-lib.sh alle verify-scripts
+# en een ander bestand onder scripts/ elk verify-script dat het bij naam noemt.
+rules='
+backend/*                                 test
+compose.yaml                              verify-1b
+docker/*                                  verify-1b
+backend/src/aimm/application/auth.py      verify-1b
+backend/src/aimm/application/http.py      verify-1b
+frontend/src/lib/api-client.ts            verify-1b
+scripts/deploy.sh                         verify-deploy
+compose.yaml                              verify-deploy
+docker/*.Dockerfile                       verify-deploy
+backend/src/aimm/backups/*                verify-backup
+docker/backup.sh                          verify-backup
+docker/db.Dockerfile                      verify-backup
+.promptmanager/*                          verify-compose-setup
+docker/setup-env.sh                       verify-compose-setup
+backend/src/aimm/securities/*             verify-f2.1
+frontend/src/app/aandelen/*               verify-f2.1
+frontend/src/components/security-*       verify-f2.1
+backend/src/aimm/evidence/*               verify-f2.6
+frontend/src/components/company-data.tsx  verify-f2.6
+'
+
+# Buiten --check (geen controle van productcode; vastgelegd in .claude/rules/testing.md):
+# de gedeelde bibliotheek, de live-proef met betaalde EODHD-calls (alleen op
+# uitdrukkelijke aanvraag), dit script zelf (check.sh draait --check bij elke commit)
+# en de opruimer van verlaten wegwerpprojecten. Die laatste wordt wel geselecteerd,
+# zonder --apply (alleen tonen), als hij zelf of verify-lib.sh wijzigt.
+excluded=' verify-lib verify-f2.6-live verify-cleanup verify-select '
+
+# Verify-scripts die in de koppeling horen, zonder pad en .sh.
+verify_scripts() {
+    for file in scripts/verify-*.sh; do
+        name=${file#scripts/}
+        name=${name%.sh}
+        case $excluded in *" $name "*) continue ;; esac
+        printf '%s\n' "$name"
+    done
+}
+
+targets() { printf '%s\n' "$rules" | awk 'NF == 2 && !seen[$2]++ { print $2 }'; }
+
+check_rules() {
+    problems=0
+    for name in $(verify_scripts); do
+        # Een eigen regel buiten scripts/: de code die het script controleert.
+        if ! printf '%s\n' "$rules" | awk -v n="$name" 'NF == 2 && $2 == n && $1 !~ /^scripts\// { found = 1 } END { exit !found }'; then
+            echo "scripts/$name.sh staat niet in de koppeling van scripts/verify-select.sh (rules): voeg een regel toe met de paden die het controleert" >&2
+            problems=$((problems + 1))
+        fi
+    done
+    for target in $(targets); do
+        [ "$target" = test ] || [ -f "scripts/$target.sh" ] || {
+            echo "scripts/verify-select.sh noemt $target, maar scripts/$target.sh bestaat niet" >&2
+            problems=$((problems + 1))
+        }
+    done
+    [ "$problems" -eq 0 ] || exit 1
+    echo "Koppeling volledig: $(verify_scripts | wc -l | tr -d ' ') verify-scripts in scripts/verify-select.sh"
+}
+
+selected=' '
+add() { case $selected in *" $1 "*) ;; *) selected="$selected$1 " ;; esac; }
+
+select_path() {
+    case $1 in
+        scripts/verify-lib.sh)
+            for name in $(verify_scripts); do add "$name"; done
+            add verify-cleanup
+            ;;
+        scripts/verify-cleanup.sh)
+            [ ! -f "$1" ] || add verify-cleanup
+            ;;
+        scripts/verify-*.sh)
+            name=${1#scripts/}
+            name=${name%.sh}
+            case $excluded in *" $name "*) ;; *) [ ! -f "$1" ] || add "$name" ;; esac
+            ;;
+        scripts/*)
+            for name in $(verify_scripts); do
+                ! grep -qF -- "$1" "scripts/$name.sh" || add "$name"
+            done
+            ;;
+    esac
+    while read -r pattern target; do
+        [ -n "$pattern" ] || continue
+        # shellcheck disable=SC2254 # het patroon komt bewust ongequote uit de koppeling
+        case $1 in $pattern) add "$target" ;; esac
+    done <<EOF
+$rules
+EOF
+}
+
+command_for() {
+    if [ "$1" = test ]; then
+        echo "docker compose run --build --rm test"
+    else
+        echo "sh scripts/$1.sh"
+    fi
+}
+
+case ${1:-main} in
+    --check)
+        [ $# -eq 1 ] || { echo 'Gebruik: sh scripts/verify-select.sh --check' >&2; exit 2; }
+        check_rules
+        exit 0
+        ;;
+    -*)
+        echo 'Gebruik: sh scripts/verify-select.sh [<base>] | --check' >&2
+        exit 2
+        ;;
+esac
+[ $# -le 1 ] || { echo 'Gebruik: sh scripts/verify-select.sh [<base>] | --check' >&2; exit 2; }
+base=${1:-main}
+paths=$(git diff --name-only "$base"...HEAD) || { echo "git diff $base...HEAD mislukt" >&2; exit 1; }
+
+while IFS= read -r path; do
+    [ -z "$path" ] || select_path "$path"
+done <<EOF
+$paths
+EOF
+
+echo "sh scripts/check.sh"
+printed=' '
+for target in $(targets) $(verify_scripts) verify-cleanup; do
+    case $printed in *" $target "*) continue ;; esac
+    case $selected in *" $target "*) command_for "$target" ;; esac
+    printed="$printed$target "
+done

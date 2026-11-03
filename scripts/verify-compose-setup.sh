@@ -49,11 +49,7 @@ expect_contract() {
     say "  docker compose config: $1; geen containers met het projectlabel"
 }
 
-begin "Gecommitte bronversie vastleggen"
-must git rev-parse HEAD
-source_sha=$(cat "$out")
-must git status --porcelain=v1
-[ ! -s "$out" ] || fail "commit eerst de werkboom; deze proef vereist een schone bronversie"
+source_commit start
 
 begin "Wegwerpclone en tijdelijke worktree op $source_sha"
 scratch=$base
@@ -118,9 +114,5 @@ for name in "$name_a" "$name_b" "$name_c"; do
 done
 say "Geen containers, volumes, netwerken of images van $name_a, $name_b en $name_c"
 
-begin "Bronversie na de controles"
-must git rev-parse HEAD
-[ "$(cat "$out")" = "$source_sha" ] || fail "HEAD is tijdens de proef gewijzigd"
-must git status --porcelain=v1
-[ ! -s "$out" ] || fail "werkboom is tijdens de proef gewijzigd"
+source_commit end
 say 'COMPOSE-SETUP VERIFICATIE GESLAAGD'
