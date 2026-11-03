@@ -17,6 +17,8 @@ de PromptManager-testpoort. Committen en pushen: `/commit-push`.
 
 ## Rules
 
+- Write messages in Dutch, like the existing history.
+
 - Report staged, committed and pushed as separate observed states, using
   [execution-evidence.md](execution-evidence.md). A suggested message is not a commit.
 
