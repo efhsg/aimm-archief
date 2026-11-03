@@ -1073,3 +1073,22 @@ herhaling hierboven is de geldige run.
 
 Open: dezelfde overgang naar de echte live-run als hierboven. Volgende stap:
 `/finalize-changes`, daarna `/commit-push` en `/merge-deploy`.
+
+### Merge, CI en deploy verify-lib (Claude, 3 november 2026)
+
+- `/finalize-changes` op de eindcommit `42d9a4b`: uitkomst "No changes" (werkboom schoon,
+  niets gestaged). Sinds `36fe903`, waarop laag 1 en alle verify-scripts groen draaiden,
+  wijzigde alleen Markdown; dat bewijs geldt dus voor de eindcommit.
+- Merge: `b5b0a79` (`git merge --no-ff feature/verify-lib`), na de voorcontroles van
+  `/merge-deploy` (geen `Co-Authored-By:`, `main` ongewijzigd sinds de merge-base, geen
+  conflict).
+- Laag 1 op het mergeresultaat: `sh scripts/check.sh`, exit 0,
+  `artifacts/check-merge-b5b0a79.log` (koppeling volledig, 38 passed).
+- Push: `0817c45..b5b0a79`; `main` gelijk aan `origin/main`.
+- CI: workflow `Controle`, run
+  [41695505603](https://github.com/efhsg/aimm/actions/runs/41695505603), `success` op
+  `b5b0a79`.
+- Deploy: `sh scripts/deploy.sh`, exit 0, `artifacts/deploy-20261103T183807Z.log`:
+  `DEPLOY GESLAAGD: aimm-dev op b5b0a79`, readiness `200`; back-up
+  `/srv/aimm-backups/aimm-20261103T183811Z-manual.dump`. Geen migratie in de merge;
+  schema blijft op `0005`.
