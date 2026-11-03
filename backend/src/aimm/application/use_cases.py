@@ -1,20 +1,39 @@
 """Use-cases: bepalen welke publieke operaties samen slagen of falen.
 
 Ze kennen geen HTTP, CLI of sessie; ze krijgen een contextfactory die bij openen een
-publieke module-API (`Securities`, `Backups`) levert binnen één transactie.
+publieke module-API (`Securities`, `Backups`, `Evidence`) levert binnen één transactie.
 """
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from datetime import datetime
 from uuid import UUID
 
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
+from aimm.evidence.api import EodhdPort, Evidence
+from aimm.evidence.contracts import (
+    PROVIDER,
+    Dataset,
+    DatasetContent,
+    DatasetStatus,
+    ImportResult,
+    ImportTarget,
+    MissingProviderIdentifierError,
+)
 from aimm.securities.api import Securities
 from aimm.securities.contracts import CreateSecurity, FictitiousSecuritySeed, Security
 
 type OpenSecurities = Callable[[], AbstractContextManager[Securities]]
 type OpenBackups = Callable[[], AbstractContextManager[Backups]]
+type OpenEvidence = Callable[[], AbstractContextManager[Evidence]]
+# Hoogstens één import tegelijk; geeft ImportBusyError als er al een loopt.
+type ImportLock = Callable[[], AbstractContextManager[None]]
+
+
+class ListingNotFoundError(Exception):
+    """De notering hoort niet bij dit effect."""
+
 
 DEMO_SECURITY = FictitiousSecuritySeed(
     seed_key="aimm-demo",
@@ -68,3 +87,79 @@ def request_restore(open_backups: OpenBackups, name: str) -> BackupJob:
 def create_security(open_securities: OpenSecurities, request: CreateSecurity) -> Security:
     with open_securities() as securities:
         return securities.create_security(request)
+
+
+def import_target(security: Security, today: datetime) -> ImportTarget:
+    """De notering met een op `today` geldige EODHD-identifier; precies één."""
+    targets = [
+        ImportTarget(listing.id, identifier.code, listing.currency)
+        for listing in security.listings
+        for identifier in listing.provider_identifiers
+        if identifier.provider == PROVIDER
+        and identifier.valid_from <= today.date()
+        and (identifier.valid_until is None or today.date() <= identifier.valid_until)
+    ]
+    if len(targets) != 1:
+        raise MissingProviderIdentifierError(
+            f"Effect {security.id} heeft {len(targets)} geldige {PROVIDER}-identifiers; "
+            "verwacht precies één"
+        )
+    return targets[0]
+
+
+def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    lock: ImportLock,
+    provider: EodhdPort,
+    *,
+    security_id: UUID,
+    dataset: Dataset,
+    force: bool,
+    now: datetime,
+) -> ImportResult:
+    """Expliciete import van één dataset; zonder `force` slaat een actuele dataset over.
+
+    Plannen en vastleggen zijn elk één transactie; de leveranciersrequest valt daartussen,
+    buiten een open transactie. De lock houdt overlappende imports tegen.
+    """
+    with open_securities() as securities:
+        target = import_target(securities.get_security(security_id), now)
+    with lock():
+        with open_evidence() as evidence:
+            request = evidence.plan_import(target, dataset, force=force, now=now)
+            if request is None:
+                return ImportResult(None, evidence.status(target.listing_id, dataset, now))
+        response = provider.fetch(request)
+        with open_evidence() as evidence:
+            record = evidence.record_import(target, request, response)
+            # Commit bij het verlaten van deze context, vóór het resultaat terugkomt.
+            return ImportResult(record, evidence.status(target.listing_id, dataset, now))
+
+
+def company_data(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID, now: datetime
+) -> list[DatasetStatus]:
+    """Per notering en dataset de actualiteit; alleen lokale gegevens."""
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.statuses([listing.id for listing in security.listings], now)
+
+
+def company_dataset(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    *,
+    listing_id: UUID,
+    dataset: Dataset,
+    now: datetime,
+) -> DatasetContent:
+    """De actuele dataset van één notering van het effect; alleen lokale gegevens."""
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    if listing_id not in {listing.id for listing in security.listings}:
+        raise ListingNotFoundError
+    with open_evidence() as evidence:
+        return evidence.dataset(listing_id, dataset, now)

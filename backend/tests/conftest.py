@@ -28,6 +28,7 @@ def test_database_url(
                 pytest.fail(f"Geen testdatabase ({identity}); er is niets gewist")
             connection.execute(text("DROP SCHEMA IF EXISTS securities CASCADE"))
             connection.execute(text("DROP SCHEMA IF EXISTS backup CASCADE"))
+            connection.execute(text("DROP SCHEMA IF EXISTS evidence CASCADE"))
             connection.execute(text("DROP TABLE IF EXISTS public.alembic_version"))
     finally:
         engine.dispose()

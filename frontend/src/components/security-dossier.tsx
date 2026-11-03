@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CompanyData } from "@/components/company-data";
 import { SecurityDetail } from "@/components/security-detail";
 import { UnlockForm } from "@/components/unlock-form";
 import { errorMessage, getSecurity, isUnauthorized, type Security } from "@/lib/api-client";
@@ -26,7 +27,11 @@ export function SecurityDossier({ id }: { id: string }) {
   if (state.status === "locked") return <UnlockForm onUnlocked={retry} />;
   if (state.status === "loading") return <p role="status">Dossier laden…</p>;
   if (state.status === "error") return <div role="alert"><p>{state.message}</p><button onClick={retry}>Opnieuw proberen</button></div>;
-  return <SecurityDetail key={state.security.id} security={state.security}
-    onSaved={(security) => setState({ status: "ready", security })}
-    onLocked={() => setState({ status: "locked" })} />;
+  return <>
+    <SecurityDetail key={state.security.id} security={state.security}
+      onSaved={(security) => setState({ status: "ready", security })}
+      onLocked={() => setState({ status: "locked" })} />
+    <CompanyData key={`data-${state.security.id}`} security={state.security}
+      onLocked={() => setState({ status: "locked" })} />
+  </>;
 }

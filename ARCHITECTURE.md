@@ -131,7 +131,7 @@ in Evidence vastgelegd. Deze route wijzigt het lokale financiële leespad niet.
 
 ## Modules in de eerste implementatie
 
-Securities en Application bestaan sinds stap 1a, Backups sinds fase 2
+Securities en Application bestaan sinds stap 1a, Backups en Evidence sinds fase 2
 (`backend/src/aimm/`). Voeg toekomstige modules pas toe wanneer ze daadwerkelijk
 worden gebouwd. De grotere modulekaart staat in het MVP. De importgrenzen worden
 gecontroleerd met import-linter (`[tool.importlinter]` in `backend/pyproject.toml`).
@@ -142,7 +142,9 @@ Coördineert HTTP/CLI-invoer, toegang, use-cases, transacties en het samenstelle
 concrete adapters. `config.py` valideert de omgeving, `auth.py` controleert de sleutel en
 de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
 transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt,
-`http.py` en `cli.py` (`aimm seed`, `aimm openapi`) zijn de transportlagen. `http.py`
+`http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`) zijn de
+transportlagen. Alleen het importcommando laadt de leverancierssleutel en maakt via
+`bootstrap.py` de EODHD-adapter aan; de API-dienst kent hem niet. `http.py`
 controleert toegang, Origin en mediatype vóór elke use-case.
 Financiële logica hoort hier niet.
 
@@ -164,7 +166,20 @@ Biedt het overzicht en het aanvragen van een back-up of herstel; uitvoeren, rote
 en de lijst bijwerken doet de dienst `backup` (`docker/backup.sh`) met de migratierol.
 Schema `backup` zit niet in een back-up, zodat herstel de aanvragen laat staan.
 
+### Evidence
+
+Bezit de leveranciersimport en de lokale bedrijfsdata (schema `evidence`): imports met
+herkomst, ruwe leveringen (JSONB met inhoudshash) en genormaliseerde feiten
+(koerswaarnemingen en kapitaalhandelingen), alleen toevoegen. `api.py` plant een
+import met de actualiteitsregel, legt de levering vast en publiceert de feiten atomair
+na validatie; `normalization.py` leest de opgeslagen payload decimaal. De leverancier
+zit achter de poort `EodhdPort` (`adapters/eodhd.py`); alleen de use-case
+`import_eodhd` roept die aan, tussen twee transacties en onder een advisory lock (één
+import tegelijk). Lezen (`company_data`, `company_dataset`) gebruikt alleen de opslag.
+Evidence kent noteringen alleen als ID: Application zoekt via Securities de notering
+met een geldige `eodhd`-identifier. Zie [gebruik en verificatie](README.md#bedrijfsdata-eodhd-import-f26).
+
 De [codestandaard](.claude/rules/coding-standards.md#referentiepatroon-securities)
-beheert de publieke grens, de transactie- en de importregels van beide modules.
+beheert de publieke grens, de transactie- en de importregels van deze modules.
 Er zijn geen aparte architectuurbestanden per module nodig zolang deze centrale
 beschrijving volstaat.

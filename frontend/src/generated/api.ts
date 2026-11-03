@@ -121,6 +121,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/company-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Company Data */
+        get: operations["company_data_api_v1_securities__security_id__company_data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/listings/{listing_id}/company-data/{dataset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Company Dataset */
+        get: operations["company_dataset_api_v1_securities__security_id__listings__listing_id__company_data__dataset__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -204,6 +238,46 @@ export interface components {
             /** Jobs */
             jobs: components["schemas"]["BackupJobResponse"][];
         };
+        /**
+         * CapitalAction
+         * @description Dividend (onaangepast bedrag) of splitsing (teller/noemer); `ex_date` is de EODHD-`date`.
+         */
+        CapitalAction: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "dividend" | "split";
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+            /** Declaration Date */
+            declaration_date?: string | null;
+            /** Record Date */
+            record_date?: string | null;
+            /** Payment Date */
+            payment_date?: string | null;
+            /** Dividend Period */
+            dividend_period?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Numerator */
+            numerator?: string | null;
+            /** Denominator */
+            denominator?: string | null;
+        };
+        /**
+         * CompanyDataResponse
+         * @description Per notering en dataset de actualiteit en de laatste geslaagde en mislukte import.
+         */
+        CompanyDataResponse: {
+            /** Datasets */
+            datasets: components["schemas"]["DatasetStatus"][];
+        };
         /** CreateSecurityRequest */
         CreateSecurityRequest: {
             /** Company Name */
@@ -217,6 +291,45 @@ export interface components {
             /** Listings */
             listings: components["schemas"]["ListingRequest"][];
         };
+        /**
+         * DatasetContentResponse
+         * @description De actuele dataset: status met herkomst, en de feiten van de actuele levering.
+         */
+        DatasetContentResponse: {
+            status: components["schemas"]["DatasetStatus"];
+            /** Prices */
+            prices: components["schemas"]["PriceObservation"][];
+            /** Capital Actions */
+            capital_actions: components["schemas"]["CapitalAction"][];
+        };
+        /**
+         * DatasetStatus
+         * @description Actualiteit van één dataset van één notering.
+         *
+         *     `last_success` is de import waarvan de levering de actuele dataset is; `last_failure`
+         *     staat er alleen als die later kwam.
+         */
+        DatasetStatus: {
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /**
+             * Dataset
+             * @enum {string}
+             */
+            dataset: "eod" | "div" | "splits" | "fundamentals";
+            /**
+             * Freshness
+             * @enum {string}
+             */
+            freshness: "current" | "stale" | "missing";
+            /** Current Until */
+            current_until: string | null;
+            last_success: components["schemas"]["ImportRecord"] | null;
+            last_failure: components["schemas"]["ImportRecord"] | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -226,6 +339,64 @@ export interface components {
         HealthResponse: {
             /** Status */
             status: string;
+        };
+        /** ImportRecord */
+        ImportRecord: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider */
+            provider: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Provider Code */
+            provider_code: string;
+            /**
+             * Dataset
+             * @enum {string}
+             */
+            dataset: "eod" | "div" | "splits" | "fundamentals";
+            /** Endpoint */
+            endpoint: string;
+            /** Endpoint Version */
+            endpoint_version: string | null;
+            /** Parameters */
+            parameters: {
+                [key: string]: string;
+            };
+            /** Period From */
+            period_from: string | null;
+            /** Period To */
+            period_to: string | null;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Http Status */
+            http_status: number | null;
+            /** Request Count */
+            request_count: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "published" | "unchanged" | "failed";
+            /** Error */
+            error: string | null;
+            /** Delivery Id */
+            delivery_id: string | null;
+            /** Content Hash */
+            content_hash: string | null;
+            /** Fact Count */
+            fact_count: number;
+            /** Normalization Version */
+            normalization_version: number | null;
         };
         /** Listing */
         Listing: {
@@ -260,6 +431,31 @@ export interface components {
              * @default []
              */
             provider_identifiers: components["schemas"]["ProviderIdentifierRequest"][];
+        };
+        /**
+         * PriceObservation
+         * @description Koers zoals verhandeld (`close`) en door de leverancier aangepast; valuta van de notering.
+         */
+        PriceObservation: {
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+            /** Open */
+            open: string | null;
+            /** High */
+            high: string | null;
+            /** Low */
+            low: string | null;
+            /** Close */
+            close: string | null;
+            /** Adjusted Close */
+            adjusted_close: string | null;
+            /** Volume */
+            volume: string | null;
+            /** Currency */
+            currency: string;
         };
         /** ProviderIdentifier */
         ProviderIdentifier: {
@@ -770,6 +966,98 @@ export interface operations {
             };
             /** @description Er loopt al een back-up of herstel */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    company_data_api_v1_securities__security_id__company_data_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDataResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    company_dataset_api_v1_securities__security_id__listings__listing_id__company_data__dataset__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                listing_id: string;
+                dataset: "eod" | "div" | "splits" | "fundamentals";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetContentResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

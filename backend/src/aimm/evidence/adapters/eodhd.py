@@ -1,0 +1,77 @@
+"""EODHD-adapter achter `EodhdPort`: precies één HTTP-request per aanroep.
+
+De sleutel gaat alleen als `api_token` in de request-URL. De URL wordt nergens gelogd of
+teruggegeven; fouten krijgen een vaste melding, en de sleutel wordt uit de ontvangen
+inhoud verwijderd voordat iemand anders die ziet.
+"""
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from http.client import HTTPException
+from typing import Protocol
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
+
+from aimm.evidence.contracts import ProviderRequest, ProviderResponse
+
+# Ruim boven fundamentals (circa 600 kB); een groter antwoord wordt niet bewaard.
+MAX_BODY_BYTES = 20 * 1024 * 1024
+_TIMEOUT_SECONDS = 60
+_HIDDEN = b"<verborgen>"
+
+# (url) -> (HTTP-status, inhoud); vervangbaar door een nep-transport in tests.
+type Transport = Callable[[str], tuple[int, bytes]]
+
+
+class ResponseTooLargeError(OSError):
+    pass
+
+
+class _Readable(Protocol):
+    def read(self, amount: int, /) -> bytes: ...
+
+
+def _read_limited(stream: _Readable) -> bytes:
+    body = stream.read(MAX_BODY_BYTES + 1)
+    if len(body) > MAX_BODY_BYTES:
+        raise ResponseTooLargeError
+    return body
+
+
+def urllib_transport(url: str) -> tuple[int, bytes]:
+    request = Request(url, headers={"Accept": "application/json", "User-Agent": "aimm"})  # noqa: S310 — schema gecontroleerd in de configuratie
+    try:
+        with urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310 — idem
+            return int(response.status), _read_limited(response)
+    except HTTPError as error:
+        with error:
+            return error.code, _read_limited(error)
+
+
+class EodhdClient:
+    def __init__(
+        self, api_key: str, base_url: str, transport: Transport = urllib_transport
+    ) -> None:
+        if not api_key:
+            raise ValueError("EODHD-sleutel ontbreekt")
+        self._key = api_key
+        self._base_url = base_url.rstrip("/")
+        self._transport = transport
+
+    def fetch(self, request: ProviderRequest) -> ProviderResponse:
+        path = request.endpoint.format(code=quote(request.code, safe=""))
+        query = urlencode({**request.parameters, "api_token": self._key})
+        fetched_at = datetime.now(UTC)
+        try:
+            status, body = self._transport(f"{self._base_url}/{path}?{query}")
+        except ResponseTooLargeError:
+            return ProviderResponse(fetched_at, None, None, 1, "antwoord groter dan 20 MB")
+        except (URLError, OSError, HTTPException) as error:
+            # Alleen de soort fout: de tekst van een URL-fout kan de request-URL bevatten.
+            return ProviderResponse(
+                fetched_at, None, None, 1, f"leverancier niet bereikbaar ({type(error).__name__})"
+            )
+        for secret in {self._key, quote(self._key, safe="")}:
+            body = body.replace(secret.encode(), _HIDDEN)
+        return ProviderResponse(fetched_at, status, body, request_count=1)

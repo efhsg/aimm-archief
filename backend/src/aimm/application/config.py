@@ -1,7 +1,8 @@
 """Configuratie uit omgevingsvariabelen, gevalideerd bij start.
 
 Een fout noemt de variabele en het probleem, nooit de waarde: `DATABASE_URL` bevat
-een wachtwoord en `AIMM_API_KEY` is de toegangssleutel.
+een wachtwoord, `AIMM_API_KEY` is de toegangssleutel en `EODHD_API_KEY` de
+leverancierssleutel.
 """
 
 import os
@@ -60,6 +61,26 @@ class AuthSettings(BaseModel):
         return self.web_origin.startswith("https://")
 
 
+class EodhdSettings(BaseModel):
+    """Leveranciersimport; alleen het importpad (`aimm import eodhd`) laadt dit."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    api_key: SecretStr = Field(min_length=1)
+    # Alleen anders voor de verificatie met een nepleverancier (scripts/verify-f2.6.sh).
+    base_url: str = "https://eodhd.com/api"
+
+    @field_validator("base_url")
+    @classmethod
+    def _require_http_url(cls, value: str) -> str:
+        parts = urlsplit(value)
+        if parts.scheme not in {"http", "https"} or not parts.hostname:
+            raise ValueError("moet een http(s)-URL zijn, zoals https://eodhd.com/api")
+        if parts.query or parts.fragment or parts.username or parts.password:
+            raise ValueError("alleen schema, host, poort en pad")
+        return value
+
+
 _SETTINGS_ENV = {"database_url": "DATABASE_URL", "log_level": "LOG_LEVEL"}
 _AUTH_ENV = {
     "api_key": "AIMM_API_KEY",
@@ -81,9 +102,16 @@ def _load[T: BaseModel](model: type[T], names: Mapping[str, str], environ: Mappi
         raise ConfigurationError(f"Ongeldige configuratie: {problems}") from None
 
 
+_EODHD_ENV = {"api_key": "EODHD_API_KEY", "base_url": "EODHD_BASE_URL"}
+
+
 def load_settings(environ: Mapping[str, str] = os.environ) -> Settings:
     return _load(Settings, _SETTINGS_ENV, environ)
 
 
 def load_auth_settings(environ: Mapping[str, str] = os.environ) -> AuthSettings:
     return _load(AuthSettings, _AUTH_ENV, environ)
+
+
+def load_eodhd_settings(environ: Mapping[str, str] = os.environ) -> EodhdSettings:
+    return _load(EodhdSettings, _EODHD_ENV, environ)
