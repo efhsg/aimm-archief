@@ -1,10 +1,9 @@
 # Opdracht — Verify-scripts structureel gelijktrekken
 
-**Status:** klaar om te bouwen na de merge van F2.6 (3 november 2026).
+**Status:** klaar om te bouwen (3 november 2026).
 **Cyclus:** [Ontwikkelcyclus](../../.claude/rules/workflow.md#ontwikkelcyclus), stap 1.
 **Branch:** `feature/verify-lib`, in een eigen worktree.
-**Volgorde:** start pas als `feature/f2.6-eodhd-import` op `main` staat; F2.6 wijzigt
-`verify-lib.sh` en voegt `verify-f2.6.sh` toe.
+**Volgorde:** F2.6 staat op `main` (`142ef07`); deze opdracht kan starten.
 
 ## Doel
 
@@ -45,8 +44,18 @@ script, zodat een nieuw verify-script ze vanzelf goed doet.
    weigert een branch waarvan een commitbericht zo'n regel bevat. Noem de hook in
    `commits.md`.
 
-Buiten scope: een opruimer voor resten van hard gestopte sessies, en het
-samenvoegen of inkorten van verify-scripts.
+7. **Resten van hard gestopte runs.** Stopt een sessie hard, dan draait `cleanup` niet
+   (twee keer op 3 november, één keer met zo'n 8,5 GB aan images). Nieuw
+   `scripts/verify-cleanup.sh` ruimt alleen `aimm-verify-*`-projecten op die
+   aantoonbaar verlaten zijn: het log `artifacts/<script>-<UTC>.log` heeft geen
+   afsluitende `Log:`-regel, of ontbreekt, en het project is ouder dan twee uur
+   (volgens de naam en de aanmaaktijd van de claimcontainer). Zonder optie toont het
+   alleen wat het zou opruimen; met `--apply` ruimt het op met dezelfde labels als
+   `cleanup`. Het raakt nooit aimm-dev, een worktreeproject (`pm…`) of een lopende run.
+   Hergebruik de opruimlogica uit `verify-lib.sh`; geen tweede kopie. `/merge-deploy`
+   stap 8 draait het zonder `--apply` en meldt eventuele resten.
+
+Buiten scope: het samenvoegen of inkorten van verify-scripts.
 
 ## Verificatie
 
@@ -59,6 +68,9 @@ samenvoegen of inkorten van verify-scripts.
 - Bewijs voor punt 1: een verify-run waarin een met `dc run -d` gestarte container na
   een bewust veroorzaakte afwijking toch wordt opgeruimd, met `Geen containers,
   volumes, netwerken of images` in het log.
+- Bewijs voor punt 7: een bewust afgebroken verify-run (proces gestopt met `kill -9`)
+  wordt door `verify-cleanup.sh` getoond en met `--apply` opgeruimd; een gelijktijdig
+  lopende run en aimm-dev blijven staan.
 - Bewijs voor punt 6: een proefcommit met `Co-Authored-By:` wordt geweigerd, dezelfde
   commit zonder die regel slaagt; maak beide in een wegwerpclone, niet op de branch.
 
@@ -69,5 +81,6 @@ samenvoegen of inkorten van verify-scripts.
 - [ ] `verify-select.sh` is de enige koppeling tussen paden en controles; `testing.md` en `finalize-changes.md` verwijzen ernaar.
 - [ ] `check.sh` faalt bij een verify-script dat niet in de koppeling staat.
 - [ ] De `commit-msg`-hook weigert `Co-Authored-By:`; `/merge-deploy` weigert een branch met zo'n bericht.
+- [ ] `verify-cleanup.sh` ruimt alleen verlaten wegwerpprojecten op, met dezelfde logica als `cleanup`.
 - [ ] `check.sh` en alle verify-scripts groen op de eindcommit; de drie voorbeelden en het opruimbewijs staan in het verslag.
 - [ ] Verslag en todo bijgewerkt; daarna review, triage, `/finalize-changes` en `/commit-push` volgens de cyclus.
