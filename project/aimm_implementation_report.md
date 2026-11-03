@@ -336,7 +336,9 @@ al geslaagd, dus de eerste `daily` in de nieuwe map volgt op 2 november (UTC).
 
 **Status:** gebouwd en geverifieerd in de eigen PromptManager-worktree
 `/projects/aim/aimm-feature-f2-1-security-identity`, branch
-`feature/f2.1-security-identity`. Onafhankelijke review, merge en deploy staan open.
+`feature/f2.1-security-identity`. De oorspronkelijke review en het herstel staan
+onder [Verwerking review F2.1](#verwerking-review-f21-codex-3-november-2026);
+merge en deploy staan open.
 Dit is de identiteitbasis van F2.1; notities en documenten blijven buiten deze opdracht.
 
 Implementatiecommits: `774a7d7` (identiteit, API/UI en controles) en `ec295b3`
@@ -419,8 +421,9 @@ uit te breiden.
 
 ### Open vóór en na review
 
-- Onafhankelijke review met PASS ontbreekt. Diff voor review:
-  `artifacts/review-f2.1.diff` ten opzichte van `main`.
+- De oorspronkelijke onafhankelijke review gaf PASS t/m `72e8544`.
+  Zie [reviewverwerking en herstel](#verwerking-review-f21-codex-3-november-2026).
+  De volledige diff staat in `artifacts/review-f2.1.diff` ten opzichte van `main`.
 - Externe CI vóór de merge is niet uitvoerbaar binnen de afgesproken volgorde:
   `.github/workflows/check.yml` draait na push, alleen `main` mag gepusht worden, en
   merge mag pas na PASS. Hetzelfde CI-commando `check.sh` is lokaal groen; er wordt
@@ -429,3 +432,112 @@ uit te breiden.
 - De hoofdmap had bij aanvang een reeds gestagede wijziging in `.env.example`.
   Die is ongemoeid gelaten; voor deploy moet de hoofdmap schoon zijn.
 - De volledige F2.1-acceptatie met notitie en document volgt in een latere opdracht.
+
+## Verwerking review F2.1 (Codex, 3 november 2026)
+
+### Ontvangen review
+
+Erwin leverde de externe review van **Claude Code/claude-opus-5-5** aan:
+**PASS t/m `72e8544`, scope `a937907..72e8544`**. Dit oordeel geldt voor de
+voorgaande versie, niet automatisch voor het hieronder beschreven herstel.
+De bouwer heeft geen onafhankelijke review van zijn eigen herstel uitgevoerd.
+
+De reviewer bevestigde identiteit en validatie, atomaire aanmaak en rollback,
+modulegrenzen, toegang en `no-store`, lokaal lezen zonder leveranciersaanroep,
+gegenereerde typen, dependencybeheer, proportionele tests en de begrensde scope.
+De acht kanttekeningen en het afzonderlijke bewijspunt zijn hieronder getrieerd.
+
+### Triage en besluit
+
+Uitgevoerd volgens het [triagecontract](../.claude/skills/triage-code-review.md).
+De triage zelf wijzigde geen bestanden en startte geen tests. Erwin koos daarna
+**Herstel geldige punten**. Telling: 10 afzonderlijke beweringen, waarvan 6 geldig
+(middel 1, laag 5), 3 afgewezen en 1 bekende keuze. Status: **HERSTEL NODIG**.
+Het bewijspunt is opgesplitst in de onjuiste algemene SHA-bewering en de geldige
+ontbrekende koppeling aan de eindcommit.
+
+| Reviewpunt | Classificatie | Onderbouwing / gekozen aanpak |
+|---|---|---|
+| Constraintnaam in `0004` wijkt af van het model | Geldig, laag, S | Alembic neemt de naamconventie over; de expliciete naam zonder `op.f` krijgt nogmaals het `ck`-voorvoegsel. Corrigeer de bestaande, nog niet uitgerolde migratie met `op.f`; behoud de afgesproken ene migratie. Alleen toepassing in opgeruimde wegwerpproeven was vastgelegd. |
+| `list_securities` doet `1 + N + M` queries | Afgewezen: buiten scope of schaal | De telling klopt, maar er is geen aangetoond prestatieprobleem. Ontwikkelstandaard §1 en §4 vragen een kleine uitwerking voor één gebruiker. Geen batching toegevoegd. |
+| De eerste notering volgt UUID-volgorde | Informatie / bekende keuze | Beschreven in README en het publieke contract; arbitrair bij aanmaak, daarna stabiel. Een hoofdnotering volgt alleen bij een concrete behoefte. |
+| Bootstrap kent constraintnamen en afwijkende meldingen | Geldig, laag, S | De dubbele meldingen verschillen aantoonbaar. De plaatsing in Bootstrap is op zichzelf geen geschonden importgrens. Centraliseer de meldingen in Securities en de constraintkoppeling in de adapter; vertaal na rollback. |
+| Extra CHECKs voor echte identiteit en positieve koerseenheid | Afgewezen: al opgevangen / buiten scope | Het huidige schrijfpad valideert deze regels vóór opslag; een bypass is niet aangetoond. Geen aanvullende databaseguards toegevoegd. |
+| DEL en C1 passeren `_text` | Geldig, laag, S | `ord(c) < 32` dekt deze stuurtekens niet. Controleer Unicode-categorie `Cc`. |
+| Ongeldig dossieradres krijgt formuliermelding | Geldig, laag, S | De API valideert het pad als UUID; `getSecurity` liet de algemene 422-formuliermelding door. Geef een dossiergerichte melding. |
+| Backslash voor `$` in de logregel | Geldig, laag, S | Enkele quotes behouden de backslash; het oorspronkelijke log bevestigt dit. Verwijder de backslash. |
+| Geen enkel log bevat een commit-SHA | Afgewezen: feitelijk onjuist | Het oorspronkelijke deploylog noemt `774a7d7`; het fase-1-log van 22:18:02Z noemt `ec295b3`. |
+| Geen sluitende koppeling van check/F2.1 aan eindcommit | Geldig, ontbrekend bewijs, middel, S | De oorspronkelijke check en F2.1-proef registreerden geen bron-SHA; tijdstempels tonen uitvoering vóór commits. Controleer na herstel een schone, gecommitte versie en registreer SHA en werkboomstatus vóór en na uitvoering. |
+
+Er waren geen geldige punten die bewust onhersteld zijn gelaten. De afgewezen
+voorstellen zijn geen nieuwe todo's. De hoofdnotering blijft de reeds beschreven
+keuze, geen extra scope voor deze opdracht.
+
+### Uitgevoerd herstel
+
+Commit `ad4fd86` herstelt de geldige punten:
+
+- `0004` gebruikt `op.f("ck_provider_identifiers_validity")`; de bestaande
+  migratieproef controleert de naam nu ook via `pg_constraint` na upgrade vanaf
+  `0003`, met behoud van de fictieve identiteit. Er is geen tweede migratie en geen
+  downgrade uitgevoerd.
+- De drie conflictmeldingen staan in `securities/contracts.py`. De adapter koppelt
+  constraintnamen via `identity_conflict`; Bootstrap roept die helper aan nadat de
+  transactie is teruggedraaid. De bestaande API-controle vergelijkt de volledige
+  meldingen. De gelijktijdigheidstest synchroniseert beide aanvragen vóór hun
+  eerste write, zodat het ISIN-conflict gegarandeerd uit PostgreSQL komt. De seedtest
+  controleert de gedeelde noteringsmelding na een databaseconflict en rollback.
+- `_text` weigert na trimmen alle tekens van Unicode-categorie `Cc`. Twee gevallen
+  in de bestaande validatietest controleren DEL en een intern C1-teken zonder
+  opslagaanroep.
+- `getSecurity` vertaalt een 422 naar `Onbekend aandeel.`. De bestaande browserproef
+  opent ook `/aandelen/geen-uuid` en controleert de dossiermelding.
+- De F2.1-logregel begint met `$` zonder backslash. `verify-f2.1.sh` registreert
+  de volledige SHA en werkboomstatus vóór en na de proef en weigert een vuile
+  werkboom of een gewijzigde HEAD.
+
+De eerste herstelproef op `ad4fd86` had vier geslaagde integratietests maar stopte
+in de nieuwe browsercontrole: de onbegrensde alertselector vond ook de Next.js
+route-announcer. Commit `7d539fb` beperkt die selector tot `<main>`. De volledige
+F2.1-proef is daarna opnieuw uitgevoerd. Het mislukte wegwerpproject is volledig
+opgeruimd; de fout betrof de controle, de pagina toonde de bedoelde melding al.
+
+### Bewijs op gecommitte herstelcode
+
+De definitief gecontroleerde bronversie is
+**`7d539fb6ff64471f184054000dbf65d468c046d9`**. Beide eindcontroles begonnen en
+eindigden op deze SHA met lege `git status --porcelain=v1`-uitvoer. Tijdens de runs
+is geen broncode of documentatie gewijzigd. Deze verslagaanvulling en de
+bijbehorende todo-status worden daarna als uitsluitend Markdown gecommit;
+zij veranderen de geteste broncode niet. De documentatielinks zijn apart gecontroleerd.
+
+| Commando | Broncommit | Exit | Log in `artifacts/` |
+|---|---|---|---|
+| `sh scripts/check.sh` vóór de eerste herstelcommit | Werkboom vóór `ad4fd86` | 0 | `check-f2.1-herstel-precommit.log` |
+| `sh scripts/check.sh` met SHA en werkboomstatus vóór/na | `ad4fd86` | 0 | `check-f2.1-herstel-ad4fd86.log` |
+| `sh scripts/verify-f2.1.sh` — browserselector ambigu | `ad4fd86` | 1 | `verify-f2.1-20261103T023115Z.log`; opruiming volledig |
+| `sh scripts/check.sh` vóór de selectorcommit | Werkboom vóór `7d539fb` | 0 | `check-f2.1-herstel-selector-precommit.log` |
+| `sh scripts/check.sh` met SHA en werkboomstatus vóór/na | `7d539fb` | 0 | [check-f2.1-herstel-7d539fb.log](../artifacts/check-f2.1-herstel-7d539fb.log) |
+| `sh scripts/verify-f2.1.sh` met SHA en werkboomstatus vóór/na | `7d539fb` | 0 | [verify-f2.1-20261103T023406Z.log](../artifacts/verify-f2.1-20261103T023406Z.log); opruiming volledig |
+
+Laag 1: **24 tests**, lint, typen, importgrenzen, frontend en API-typedrift groen.
+F2.1: **4 integratietests**, inclusief fysieke constraintnaam, afgedwongen
+concurrent databaseconflict en rollback, plus de volledige API/UI-proef groen.
+De browser toont bij een ongeldig dossieradres `Onbekend aandeel.` en bevestigt
+opnieuw twee verschillende, geïsoleerde dossiers en de gevraagde weigeringen.
+Alleen eigen wegwerpprojecten zijn gebruikt; aimm-dev is niet als testdoel gebruikt.
+
+De oorspronkelijke fase-1-, back-up- en deploylogs hierboven blijven historisch
+bewijs voor de oorspronkelijke uitvoering. Voor dit gerichte herstel zijn de door
+de reviewer gevraagde `check.sh` en `verify-f2.1.sh` opnieuw uitgevoerd.
+
+### Overdracht na herstel
+
+- Hersteldiff vanaf de gereviewde `72e8544`: `artifacts/review-f2.1-herstel.diff`.
+  De volledige diff tegenover `main` staat bijgewerkt in `artifacts/review-f2.1.diff`.
+- De oorspronkelijke PASS geldt t/m `72e8544`. Het herstel ligt klaar voor een
+  onafhankelijke controle; de bouwer geeft daar zelf geen PASS voor.
+- Er is niet gemerged of gepusht en aimm-dev is niet bijgewerkt. Na de vereiste
+  onafhankelijke beoordeling volgen de controles vóór merge, merge/push, externe CI
+  en deploy volgens het bestaande contract.
+- De volledige F2.1-acceptatie met notitie en document blijft buiten deze opdracht.
