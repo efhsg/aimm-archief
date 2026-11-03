@@ -37,22 +37,24 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 
 | # | Stap | Wie | Hoe |
 |---|---|---|---|
-| 1 | Worktree maken en de specificatie bouwen | ia; `worktree/create` zet de chat vanaf de volgende beurt in de nieuwe worktree | Het item uit het [plan van aanpak](../../project/aimm_plan_van_aanpak.md) met de opdracht in `project/opdrachten/<feature>.md` |
+| 1 | Worktree maken en de specificatie bouwen | ia; na `worktree/create` start PromptManager zelf de vervolgrun in de nieuwe worktree | Het item uit het [plan van aanpak](../../project/aimm_plan_van_aanpak.md) met de opdracht in `project/opdrachten/<feature>.md` |
 | 2 | Review | andere sessie, bij voorkeur een andere provider | `/review-changes` |
 | 3 | Triage en herstel van alle geldige punten | ia | `/triage-code-review <review>` |
 | 4 | Afronden | ia | `/finalize-changes` |
 | 5 | Commit op de branch | ia | `/commit-push` |
-| 6–7 | Merge, push, CI, deploy en opruimen, in één run | de chat van de ia, na "terug naar hoofdmap"; gestart door Erwin | `/merge-deploy <worktree>` |
+| 6–7 | Merge, push, CI, deploy en opruimen, in één run | de chat van de ia, gestart door Erwin; de skill wisselt zelf naar main | `/merge-deploy <worktree>` |
 
 - Laag 1 groen per commit. Toets vóór de review zelf de randgevallen en het opruimen
   van je wijziging; de review is een controle, geen zoektocht en geen poort.
 - Een bouwer reviewt niet zijn eigen werk. Na het herstel volgt geen tweede review.
 - Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is.
-- De ia maakt de worktree zelf en beëindigt dan zijn beurt. Pas in de volgende beurt
-  werkt de chat in de worktree; controleer dat eerst met `git rev-parse --show-toplevel`.
+- Een wissel van plek eindigt de beurt. Na `worktree/create` (naar de worktree) en
+  `worktree/return` (terug naar main) start PromptManager zelf één vervolgrun met
+  dezelfde opdracht; controleer daar eerst met `git rev-parse --show-toplevel` waar je
+  staat. Start die vervolgrun niet, dan meldt de chat waarom en stuurt Erwin de
+  opdracht opnieuw.
 - `/merge-deploy` draait in de chat die de worktree maakte: alleen die chat mag hem met
-  `worktree/remove` verwijderen. Erwin klikt in die chat eerst "terug naar hoofdmap"
-  bij de worktreemelding; de volgende prompt draait dan in de hoofdmap.
+  `worktree/remove` verwijderen.
 - Merge niet via de merge-back-knop van PromptManager: dan volgen push en deploy
   niet vanzelf, en kan een andere wijziging ertussen komen. `/merge-deploy` voert
   merge, push, CI, deploy en opruimen in vaste volgorde uit.
