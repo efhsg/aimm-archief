@@ -34,7 +34,7 @@ Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zon
 | CI-run op die commit met conclusie `success` | 5 (CI) |
 | `artifacts/deploy-*.log` met `DEPLOY GESLAAGD: aimm-dev op <sha>` voor deze of een latere commit | 6 (deploy) |
 | Sectie in het verslag met deze merge-commit | 7 (verslag) |
-| Worktree ontbreekt in `worktree/list` | 8 (opruimen) |
+| Worktree ontbreekt in `worktree/list` en `git branch --list <branch>` is leeg | 8 (opruimen) |
 
 ### 1. Vooraf controleren
 
@@ -94,9 +94,12 @@ bij. Commit als `DOC:` op `main`, push, en controleer `main` gelijk aan `origin/
 1. Heeft de worktree een eigen `.env`, ruim dan daar het Compose-project op met
    `docker compose down --volumes --rmi all`; nooit in de hoofdmap. Zonder `.env` is er
    geen project; meld dat.
-2. Verwijder de worktree met PromptManager `worktree/remove`; dat verwijdert ook de
-   branch en bewaart `artifacts/`.
-3. Controleer met `worktree/list` en `git branch --list <branch>`.
+2. Verwijder de worktree met PromptManager `worktree/remove`. Dat bewaart
+   `artifacts/` in het archief van PromptManager
+   (`yii/runtime/worktree-artifacts/<project-id>/<suffix>/`), maar laat de branch staan.
+3. Verwijder de branch in de hoofdmap met `git branch -d <branch>`; `-d` weigert een
+   branch die niet volledig in `main` zit. Nooit `-D`.
+4. Controleer met `worktree/list` en `git branch --list <branch>`.
 
 ## Uitvoer
 
