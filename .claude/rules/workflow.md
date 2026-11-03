@@ -47,7 +47,11 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 - Laag 1 groen per commit. Toets vóór de review zelf de randgevallen en het opruimen
   van je wijziging; de review is een controle, geen zoektocht en geen poort.
 - Een bouwer reviewt niet zijn eigen werk. Na het herstel volgt geen tweede review.
-- Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is.
+- Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is. Bij
+  Verificatie noemt ze alleen bewijs dat specifiek is voor de opdracht (een live-proef,
+  voorbeelden); welke verify-scripts nodig zijn, volgt uit `testing.md` → Welke
+  controles bij welke wijziging, niet uit een opsomming in de opdracht.
+- Wijzigt een regel op `main` terwijl een branch loopt, dan geldt de versie op `main`.
 - Een wissel van plek eindigt de beurt. Na `worktree/create` (naar de worktree) en
   `worktree/return` (terug naar main) start PromptManager zelf één vervolgrun met
   dezelfde opdracht; controleer daar eerst met `git rev-parse --show-toplevel` waar je

@@ -54,6 +54,13 @@ script, zodat een nieuw verify-script ze vanzelf goed doet.
    `cleanup`. Het raakt nooit aimm-dev, een worktreeproject (`pm…`) of een lopende run.
    Hergebruik de opruimlogica uit `verify-lib.sh`; geen tweede kopie. `/merge-deploy`
    stap 8 draait het zonder `--apply` en meldt eventuele resten.
+8. **Eerst gratis, dan betaald.** Een verify-script dat een betaalde dienst aanroept,
+   draait eerst dezelfde stappen tegen de nepleverancier. `verify-f2.6-live.sh` krijgt
+   daarvoor een droge run met `EODHD_BASE_URL` naar `scripts/eodhd-fake.mjs`: 0 calls,
+   en alle SQL en controles van het script worden geraakt. De echte run start pas na
+   een geslaagde droge run in dezelfde aanroep. Aanleiding: op 3 november faalde de
+   eerste live-run op een niet-bestaande kolom, wat samen met de herhalingen zo'n 39
+   calls kostte.
 
 Buiten scope: het samenvoegen of inkorten van verify-scripts.
 
@@ -68,6 +75,8 @@ Buiten scope: het samenvoegen of inkorten van verify-scripts.
 - Bewijs voor punt 1: een verify-run waarin een met `dc run -d` gestarte container na
   een bewust veroorzaakte afwijking toch wordt opgeruimd, met `Geen containers,
   volumes, netwerken of images` in het log.
+- Bewijs voor punt 8: een droge run van `verify-f2.6-live.sh` met 0 calls volgens
+  `/api/user` van de nepleverancier; geen echte run nodig voor deze opdracht.
 - Bewijs voor punt 7: een bewust afgebroken verify-run (proces gestopt met `kill -9`)
   wordt door `verify-cleanup.sh` getoond en met `--apply` opgeruimd; een gelijktijdig
   lopende run en aimm-dev blijven staan.
@@ -82,5 +91,6 @@ Buiten scope: het samenvoegen of inkorten van verify-scripts.
 - [ ] `check.sh` faalt bij een verify-script dat niet in de koppeling staat.
 - [ ] De `commit-msg`-hook weigert `Co-Authored-By:`; `/merge-deploy` weigert een branch met zo'n bericht.
 - [ ] `verify-cleanup.sh` ruimt alleen verlaten wegwerpprojecten op, met dezelfde logica als `cleanup`.
+- [ ] `verify-f2.6-live.sh` draait eerst droog tegen de nepleverancier; een fout daar stopt vóór de eerste betaalde call.
 - [ ] `check.sh` en alle verify-scripts groen op de eindcommit; de drie voorbeelden en het opruimbewijs staan in het verslag.
 - [ ] Verslag en todo bijgewerkt; daarna review, triage, `/finalize-changes` en `/commit-push` volgens de cyclus.
