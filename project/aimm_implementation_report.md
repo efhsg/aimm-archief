@@ -437,15 +437,18 @@ uit te breiden.
 
 ### Ontvangen review
 
-Erwin leverde de externe review van **Claude Code/claude-opus-5-5** aan:
-**PASS t/m `72e8544`, scope `a937907..72e8544`**. Dit oordeel geldt voor de
-voorgaande versie, niet automatisch voor het hieronder beschreven herstel.
-De bouwer heeft geen onafhankelijke review van zijn eigen herstel uitgevoerd.
+De onafhankelijke review van **Claude (claude-opus-5-5), uitgevoerd op de host
+op aangeven van Erwin**, staat in `artifacts/review-f2.1-claude.md`. De twee
+blokken hieronder zijn ongewijzigd overgenomen: PASS t/m `72e8544` en PASS op
+het herstel t/m `b4faa0d`.
 
-De reviewer bevestigde identiteit en validatie, atomaire aanmaak en rollback,
-modulegrenzen, toegang en `no-store`, lokaal lezen zonder leveranciersaanroep,
-gegenereerde typen, dependencybeheer, proportionele tests en de begrensde scope.
-De acht kanttekeningen en het afzonderlijke bewijspunt zijn hieronder getrieerd.
+De hieronder vastgelegde eerdere triage bevat daarnaast DEL/C1, backslash,
+ongeldig dossieradres en de bewering dat geen enkel log een commit-SHA bevat.
+Die punten komen **niet** uit deze Claude-review. De oorspronkelijke tekst en
+auteur van die andere review zijn in de beschikbare bestanden niet vastgelegd;
+de eerdere toeschrijving aan Claude Code/claude-opus-5-5 was daarom onterecht.
+De exacte bron blijft open totdat de oorspronkelijke aangeleverde reviewtekst
+beschikbaar is; de triagetabel is geen bewijs van het auteurschap.
 
 ### Triage en besluit
 
@@ -541,3 +544,68 @@ de reviewer gevraagde `check.sh` en `verify-f2.1.sh` opnieuw uitgevoerd.
   onafhankelijke beoordeling volgen de controles vóór merge, merge/push, externe CI
   en deploy volgens het bestaande contract.
 - De volledige F2.1-acceptatie met notitie en document blijft buiten deze opdracht.
+
+### Letterlijke reviewblokken
+
+### Review feature/f2.1-security-identity (Claude, claude-opus-5-5)
+
+Uitgevoerd door Claude op de host, op aangeven van Erwin; vastgelegd door de bouwer.
+
+PASS (t/m `72e8544`; scope `a937907..72e8544`). Herstel van bevinding 1 vóór de merge
+aanbevolen, met een korte herbeoordeling van alleen dat herstel.
+
+**Bevindingen**
+- [backend/migrations/versions/0004_security_identity.py:40](backend/migrations/versions/0004_security_identity.py:40) — middel — de check-constraint krijgt een gewone naam terwijl de naamconventie `ck_%(table_name)s_%(constraint_name)s` gebruikt. Alembic past de conventie van `target_metadata` toe, dus in PostgreSQL heet hij `ck_provider_identifiers_ck_provider_identifiers_validity`; het model ([postgres.py:86](backend/src/aimm/securities/adapters/postgres.py:86)) verwacht `ck_provider_identifiers_validity`. Gedrag klopt, maar een latere migratie die hem bij naam raakt faalt, en na de deploy kan 0004 niet meer gewijzigd worden (alleen vooruit). Herstel: `name=op.f("ck_provider_identifiers_validity")`, zoals 0001 doet `[ZEKER]` (bron: `sqlalchemy/sql/naming.py` `_constraint_name_for_table`, `alembic/operations/schemaobj.py`).
+- [backend/src/aimm/application/bootstrap.py:53](backend/src/aimm/application/bootstrap.py:53) — middel — Application kent de constraintnamen van Securities, en de meldingen staan dubbel met net andere tekst ("Leverancier en code zijn al gekoppeld" naast "Deze leverancier en code …" in `api.py`). Herstel (mag mee, niet vereist): leg de vertaling constraint → `DuplicateIdentityError` in de Securities-adapter (functie die bootstrap na rollback aanroept), met één bron voor de meldingen `[ZEKER]`.
+
+**Kanttekeningen**
+- [backend/src/aimm/securities/adapters/postgres.py:132](backend/src/aimm/securities/adapters/postgres.py:132) — laag — `listings[0]` geeft een 500 bij een effect zonder notering; vroeger viel zo'n effect weg door de inner join. Alleen bereikbaar via handmatige SQL.
+- [backend/src/aimm/securities/adapters/postgres.py:101](backend/src/aimm/securities/adapters/postgres.py:101) — laag — `list_securities` doet 1 + N + M queries. Prima voor tientallen aandelen; herzien als de lijst groeit.
+- [backend/src/aimm/securities/contracts.py:75](backend/src/aimm/securities/contracts.py:75) — laag — de docstrings zijn verwijderd, ook de uitleg van `seed_key` (idempotent seeden, gebruikerswijzigingen blijven staan). Zet die uitleg terug.
+- Geen databaseregel dat een niet-fictief effect een ISIN heeft; alleen het aanmaakpad dwingt dat af. Laag; optioneel `CHECK (is_fictitious OR isin IS NOT NULL)` in een latere migratie.
+- [frontend/src/components/security-detail.tsx:84](frontend/src/components/security-detail.tsx:84) — laag — "Dossier openen" verschijnt ook op de dossierpagina zelf en linkt dan naar dezelfde pagina.
+- [scripts/verify-f2.1.sh:9](scripts/verify-f2.1.sh:9) — laag — het log legt geen commit en werkboomstand vast, anders dan `verify-1b.sh`, `verify-backup.sh` en `verify-deploy.sh`.
+
+**Open vóór merge**
+- `verify-f2.1-20261102T221343Z.log` (22:13–22:15Z) draaide vóór de commits `774a7d7` (22:14Z) en `ec295b3` (22:16Z) en noemt geen commit. Draai na het herstel `check.sh` en `verify-f2.1.sh` op de eindcommit.
+- `verify-1b-20261102T221802Z.log` draaide op `ec295b3` met de wijzigingen van `0e2bda2` nog ongecommit in de werkboom; inhoudelijk dezelfde stand. Akkoord.
+- `.env.example` in de hoofdmap: de gestagede wijziging (placeholder, geen sleutel) staat nu in `stash@{0}`; de hoofdmap is schoon voor `deploy.sh`. `EODHD_API_KEY=` (leeg) komt in de adapterbranch.
+
+**Gecontroleerd**
+Scope F2.1 (ISIN en aandelenklasse, notering met MIC/ticker/valuta/koerseenheid, meerdere noteringen, leveranciersidentifier met geldigheid, aanmaken via API en UI in één transactie, dossier zonder lege secties, geen leveranciersaanroep); validatie in `securities/api.py` vóór de eerste write (ISIN-controlecijfer nagerekend op negen echte ISIN's, ook met letters; ISO 4217 via het gelockte `iso4217`; dubbele ISIN, beurs/ticker en leverancier/code, ook binnen één verzoek), met unieke constraints en vertaling na rollback voor gelijktijdige invoer; één migratie, alleen vooruit, fictieve gegevens en UUID's behouden (integratietest vanaf 0003); HTTP-grens zonder logica, Origin en JSON-mediatype vóór de bodyvalidatie; `verify-1b.sh` is hersteld, niet uitgebreid (zelfde seedtest met `1 passed`, zelfde eis van één effect, nu op lijstlengte); de testfixture controleert `aimm_test` vóór elke `DROP`, ook van `backup`; `verify-deploy.sh` gebruikt de actuele schemahead; geen leverancierspayloads in Git (handmatige voorbeelden, publieke ISIN's); lockfilediff past bij `uv add iso4217`; OpenAPI-export zonder drift (`check-f2.1.log`: "API-typen actueel"); frontend via de gedeelde API-client, één poging, geen retry.
+
+### Review herstel feature/f2.1-security-identity (Claude, claude-opus-5-5)
+
+PASS (t/m `b4faa0d`; scope `72e8544..b4faa0d`; herbeoordeling van het herstel na `72e8544`).
+
+**Kanttekeningen**
+- [project/aimm_implementation_report.md](project/aimm_implementation_report.md) — laag — "Ontvangen review" triageert punten die niet in deze review staan (DEL/C1, backslash, ongeldig dossieradres, "geen enkel log bevat een commit-SHA") en schrijft ze toe aan Claude Code/claude-opus-5-5. Deze review stelde het laatste niet: alleen dat het verify-f2.1-log geen commit noemde. Het reviewblok staat niet ongewijzigd in het verslag. Herstel: neem beide blokken uit `artifacts/review-f2.1-claude.md` ongewijzigd op en noem de bron van de andere review.
+- [backend/src/aimm/securities/contracts.py](backend/src/aimm/securities/contracts.py) — laag — de uitleg van `seed_key` is niet teruggezet en niet getrieerd.
+
+**Gecontroleerd**
+`op.f` in 0004 met een test op de fysieke naam in `pg_constraint`; meldingen op één plek in `contracts.py` en de constraintkoppeling in de adapter (`identity_conflict`), vertaald na rollback; `Cc`-controle dekt C0, DEL en C1; de gelijktijdigheidstest dwingt het databaseconflict af met een barrier; 422 → "Onbekend aandeel." alleen in `getSecurity`; `verify-f2.1.sh` legt SHA en werkboom vóór en na vast. Bewijs: `check-f2.1-herstel-7d539fb.log` (24 passed, API-typen actueel) en `verify-f2.1-20261103T023406Z.log` (4 passed, browserproef geslaagd), beide op `7d539fb` met schone werkboom; `b4faa0d` raakt alleen Markdown. Proefmerge met `main` (`e314f79`) is schoon en laat geen verouderde links naar de ontwikkelstandaard achter.
+
+### Tekstherstel na PASS (Codex, 3 november 2026)
+
+Beide reviewblokken hierboven zijn letterlijk overgenomen uit
+`artifacts/review-f2.1-claude.md`; de bestandsverwijzingen daarin behouden hun
+repo-relatieve schrijfwijze. De oorspronkelijke docstring van
+`FictitiousSecuritySeed` is teruggezet, inclusief de betekenis van `seed_key`.
+Alleen tekst is gewijzigd; er is geen nieuw gedrag of nieuwe test toegevoegd.
+
+| Commando | Exit | Logpad / uitkomst |
+|---|---|---|
+| `sh scripts/check.sh` | 0 | `artifacts/check-f2.1-reviewtekst.log`; 24 tests geslaagd, API-typen actueel |
+| `docker compose down --volumes --rmi all` in de worktree | 1 | `artifacts/cleanup-f2.1-reviewtekst.log`; `.env` ontbreekt, verplichte Compose-waarden ontbreken |
+
+`docker compose ls --all --format json` (exit 0) toonde alleen `aimm-dev`.
+`docker ps -a` en `docker volume ls` (exit 0) toonden alleen containers en het
+datavolume van aimm-dev. Die zijn ongemoeid gelaten. De worktree is niet verwijderd.
+
+De actuele runnerinstructie verbiedt schrijven buiten deze worktree. Daarom zijn
+merge in de hoofdmap, check daar, push, CI-controle voor die merge, deploy,
+readinesscontrole en controle van migratie 0004 **niet uitgevoerd**. Er zijn geen
+merge-, CI- of deploylogs voor deze opdracht. Main stond bij de alleen-lezen
+controle nog op `e314f79`, met schone werkboom en de adapterstash op `stash@{0}`.
+Het gevraagde DOC-vervolg met verslag en todo op main staat eveneens open.
+F2.1 blijft open totdat elk aandeel een notitie en een document heeft.

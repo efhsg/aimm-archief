@@ -76,6 +76,12 @@ class Security:
 
 @dataclass(frozen=True, slots=True)
 class FictitiousSecuritySeed:
+    """Invoer voor één fictieve onderneming met effect en notering.
+
+    `seed_key` is de stabiele interne seedidentiteit: herhaald seeden met dezelfde
+    sleutel levert hetzelfde effect op en laat gebruikerswijzigingen staan.
+    """
+
     seed_key: str
     company_name: str
     name: str
