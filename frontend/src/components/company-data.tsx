@@ -28,6 +28,14 @@ const FRESHNESS_LABEL: Record<DatasetStatus["freshness"], string> = {
   missing: "Ontbreekt",
 };
 
+// Dezelfde keuze als de import (`import_target`): de EODHD-identifier die vandaag (UTC)
+// geldt, niet de eerste in de lijst.
+function currentEodhdCode(listing: Security["listings"][number]): string | undefined {
+  const today = new Date().toISOString().slice(0, 10);
+  return listing.provider_identifiers.find((item) => item.provider === "eodhd"
+    && item.valid_from <= today && (item.valid_until === null || today <= item.valid_until))?.code;
+}
+
 function Freshness({ dataset }: { dataset: DatasetStatus }) {
   const label = FRESHNESS_LABEL[dataset.freshness];
   return dataset.current_until && dataset.freshness === "current"
@@ -63,11 +71,11 @@ export function CompanyData({ security, onLocked }: { security: Security; onLock
       {state.status === "loading" && <p role="status">Bedrijfsdata laden…</p>}
       {state.status === "error" && <p role="alert">{state.message}</p>}
       {state.status === "ready" && security.listings.map((listing) => {
-        const code = listing.provider_identifiers.find((item) => item.provider === "eodhd")?.code;
+        const code = currentEodhdCode(listing);
         const rows = state.datasets.filter((item) => item.listing_id === listing.id);
         return (
           <table key={listing.id} aria-label={`Bedrijfsdata ${listing.symbol} ${listing.exchange}`}>
-            <caption>{listing.symbol} · {listing.exchange} · EODHD {code ?? "geen identifier"}</caption>
+            <caption>{listing.symbol} · {listing.exchange} · EODHD {code ?? "geen geldige identifier"}</caption>
             <thead>
               <tr><th>Dataset</th><th>Laatste geslaagde import</th><th>Uitkomst</th><th>Feiten</th><th>Actualiteit</th></tr>
             </thead>
