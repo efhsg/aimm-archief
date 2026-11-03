@@ -91,9 +91,13 @@ bij. Commit als `DOC:` op `main`, push, en controleer `main` gelijk aan `origin/
 
 ### 8. Opruimen
 
-1. Heeft de worktree een eigen `.env`, ruim dan daar het Compose-project op met
+1. Staat de setup van de worktree in `worktree/list` op `complete`, dan ruimt
+   `worktree/remove` het Compose-project op; sla deze stap over en meld dat. Anders:
+   heeft de worktree een eigen `.env` met een andere `COMPOSE_PROJECT_NAME` dan
+   `aimm-dev`, ruim dan daar het Compose-project op met
    `docker compose down --volumes --rmi all`; nooit in de hoofdmap. Zonder `.env` is er
-   geen project; meld dat.
+   geen project; meld dat. Gebruik `.env.voor-compose-setup` nooit om op te ruimen:
+   die kan van de hoofdmap komen.
 2. Verwijder de worktree met PromptManager `worktree/remove`. Dat bewaart
    `artifacts/` in het archief van PromptManager
    (`yii/runtime/worktree-artifacts/<project-id>/<suffix>/`), maar laat de branch staan.

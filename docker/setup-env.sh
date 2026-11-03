@@ -21,11 +21,12 @@
 # script zonder iets te schrijven (exit 1).
 #
 # Opties (verify): --env-file PAD (doelbestand in plaats van .env), --project NAAM
-# (in plaats van de naamformule) en --port WEBPOORT (vast poortpaar WEBPOORT en
-# WEBPOORT + 10000). Met een optie maakt het script alleen een nieuw bestand: bestaat
-# het doelbestand al, dan stopt het zonder te schrijven (exit 1). Met --port leest het
-# geen .env van andere worktrees (de aanroeper reserveert de poorten) en toetst de
-# probecontainer alleen dat paar; is een van beide bezet, dan exit 3 zonder bestand.
+# (in plaats van de naamformule; ook .promptmanager/compose-setup.sh) en --port
+# WEBPOORT (vast poortpaar WEBPOORT en WEBPOORT + 10000). Met een optie maakt het
+# script alleen een nieuw bestand: bestaat het doelbestand al, dan stopt het zonder te
+# schrijven (exit 1). Met --port leest het geen .env van andere worktrees (de aanroeper
+# reserveert de poorten) en toetst de probecontainer alleen dat paar; is een van beide
+# bezet, dan exit 3 zonder bestand.
 #
 # Gebruik vanuit de worktree: sh docker/setup-env.sh
 #   [--env-file PAD] [--project NAAM] [--port WEBPOORT]

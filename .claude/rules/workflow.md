@@ -15,9 +15,12 @@
 - Maak, bekijk en verwijder worktrees met de PromptManager-tool (`worktree/create`,
   `worktree/list`, `worktree/remove`), nooit met `git worktree`; dan ziet Erwin ze in
   het Worktrees-paneel. Verwijderen lukt pas na de merge en bewaart `artifacts/` zelf.
-- Ruim vóór het verwijderen in de worktree je eigen Compose-project op met
-  `docker compose down --volumes --rmi all`, nooit in de hoofdmap; PromptManager
-  doet dat nog niet.
+- `worktree/create` geeft de worktree via `.promptmanager/compose-setup.sh` een eigen
+  `.env` en Compose-project ([README](../../README.md#promptmanager-worktree)). Staat
+  de setup in `worktree/list` op `complete`, dan ruimt `worktree/remove` dat project
+  zelf op. Anders ruim je vóór het verwijderen in de worktree je eigen Compose-project
+  op met `docker compose down --volumes --rmi all`, nooit in de hoofdmap en nooit
+  voor `aimm-dev`.
 - Alleen documentatie of agentinstructies (`*.md`): direct op `main`, na controle
   van links.
 - `.githooks/pre-commit` weigert commits op `main` met wijzigingen buiten `*.md`;
