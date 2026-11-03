@@ -609,3 +609,34 @@ merge-, CI- of deploylogs voor deze opdracht. Main stond bij de alleen-lezen
 controle nog op `e314f79`, met schone werkboom en de adapterstash op `stash@{0}`.
 Het gevraagde DOC-vervolg met verslag en todo op main staat eveneens open.
 F2.1 blijft open totdat elk aandeel een notitie en een document heeft.
+
+### Merge, CI en deploy F2.1 (Claude, 3 november 2026)
+
+Merge `b3802ab` (`--no-ff`, ouders `e314f79` en `2a7a5ca`) staat op `origin/main`. De
+boom is gelijk aan een zuivere `git merge-tree` van die twee ouders, zonder extra
+wijzigingen. `check.sh` op de merge draaide in CI; de host heeft geen uv of pnpm.
+
+| Stap | Commando | Exit | Bewijs |
+|---|---|---|---|
+| CI op `b3802ab` | GitHub Actions `Controle`, run 41631590345 | 0 | `success` |
+| Deploy aimm-dev | `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/deploy.sh` (host, hoofdmap) | 0 | `artifacts/deploy-20261103T120136Z.log` |
+
+Het deploylog toont de back-up `aimm-20261103T120140Z-manual.dump`, `Running
+upgrade 0003 -> 0004`, readiness `200 {"status":"ready"}` en `DEPLOY GESLAAGD:
+aimm-dev op b3802ab`. Daarna gecontroleerd in de database van aimm-dev: schemaversie
+`0004`, check-constraint `ck_provider_identifiers_validity`, het fictieve
+demo-aandeel ongewijzigd (één effect zonder ISIN, één notering met koerseenheid 1).
+Alle vier containers draaien op het image van hun tag; er zijn geen dangling images
+van het project.
+
+Kanttekening voor `deploy.sh`: `db` en `backup` kregen opnieuw een ander image-ID en
+werden daarom vervangen, hoewel hun bron sinds 1 november niet is gewijzigd. Vóór deze
+deploy draaiden ze nog op images die niet meer bij hun tag hoorden. Een build vanaf
+de host levert hier blijkbaar andere ID's op dan een build in de runner. De database
+liep daarbij geen risico (data in het volume, back-up vooraf), maar de belofte "een
+tweede run zonder nieuwe commits wijzigt niets" geldt dus niet tussen host en runner.
+
+`stash@{0}` met de `.env.example`-placeholder blijft staan voor de adapterbranch. De
+worktree `aimm-feature-f2-1-security-identity` kan via PromptManager worden
+verwijderd; die heeft geen eigen Compose-project. F2.1 blijft open totdat elk
+aandeel een notitie en een document heeft.
