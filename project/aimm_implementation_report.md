@@ -792,7 +792,8 @@ Niet gedraaid: `verify-deploy.sh` en `verify-backup.sh`; de branch wijzigt
 Na het verwijderen van de attributieregel heet `636226f` nu `90f2116`; de boom is gelijk
 (tree `56ac5650503b39e8daf8e1fff9779b5372e9255b`), dus het bewijs hierboven geldt ongewijzigd.
 
-Open: review uit een andere sessie, triage en `/merge-deploy`. Het label op de
+Open: `/commit-push` en `/merge-deploy`; de review en triage zijn verwerkt (zie
+[Verwerking review F2.6](#verwerking-review-f26-claude-3-november-2026)). Het label op de
 nepleverancier blijft; het structurele herstel in `verify-lib.sh` volgt in
 [verify-lib](opdrachten/verify-lib.md) (op main).
 
