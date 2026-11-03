@@ -75,8 +75,10 @@ Buiten scope: het samenvoegen of inkorten van verify-scripts.
 - Bewijs voor punt 1: een verify-run waarin een met `dc run -d` gestarte container na
   een bewust veroorzaakte afwijking toch wordt opgeruimd, met `Geen containers,
   volumes, netwerken of images` in het log.
-- Bewijs voor punt 8: een droge run van `verify-f2.6-live.sh` met 0 calls volgens
-  `/api/user` van de nepleverancier; geen echte run nodig voor deze opdracht.
+- Bewijs voor punt 8: een droge run van `verify-f2.6-live.sh` tegen de nepleverancier,
+  met de requestteller (`/__count`) in het log en geen request naar EODHD. De
+  nepleverancier krijgt daarvoor ook een `/api/user`. Geen echte run nodig voor deze
+  opdracht.
 - Bewijs voor punt 7: een bewust afgebroken verify-run (proces gestopt met `kill -9`)
   wordt door `verify-cleanup.sh` getoond en met `--apply` opgeruimd; een gelijktijdig
   lopende run en aimm-dev blijven staan.
