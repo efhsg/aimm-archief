@@ -4,24 +4,50 @@ De adapter commit nooit; de transactie hoort bij de applicatiesamenstelling.
 Er zijn bewust geen ORM-relaties, zodat een consument geen lazy loading kan activeren.
 """
 
+from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     MetaData,
-    Row,
-    Select,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
     select,
 )
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from aimm.securities.contracts import Security
+from aimm.securities.contracts import (
+    DUPLICATE_ISIN_MESSAGE,
+    DUPLICATE_LISTING_MESSAGE,
+    DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
+    DuplicateIdentityError,
+    Listing,
+    ListingInput,
+    ProviderIdentifier,
+    ProviderIdentifierInput,
+    Security,
+)
 
 SCHEMA = "securities"
+
+
+def identity_conflict(error: IntegrityError) -> DuplicateIdentityError | None:
+    """Herken opslagconflicten; de aanroeper vertaalt ze pas na rollback."""
+    constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+    if not isinstance(constraint, str):
+        return None
+    messages = {
+        "uq_securities_isin": DUPLICATE_ISIN_MESSAGE,
+        "uq_provider_identifiers_provider_code": DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
+        "uq_listings_exchange_symbol": DUPLICATE_LISTING_MESSAGE,
+    }
+    message = messages.get(constraint)
+    return None if message is None else DuplicateIdentityError(message)
 
 
 class Base(DeclarativeBase):
@@ -53,68 +79,153 @@ class SecurityRecord(Base):
     company_id: Mapped[UUID] = mapped_column(ForeignKey(CompanyRecord.id), index=True)
     name: Mapped[str] = mapped_column(Text)
     is_fictitious: Mapped[bool]
+    isin: Mapped[str | None] = mapped_column(String(12), unique=True)
+    share_class: Mapped[str | None] = mapped_column(Text)
 
 
 class ListingRecord(Base):
-    """Notering van een effect; in fase 1 precies één per effect."""
+    """Een effect kan meerdere zelfstandig geïdentificeerde noteringen hebben."""
 
     __tablename__ = "listings"
     __table_args__ = (UniqueConstraint("exchange", "symbol"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    security_id: Mapped[UUID] = mapped_column(ForeignKey(SecurityRecord.id), unique=True)
+    security_id: Mapped[UUID] = mapped_column(ForeignKey(SecurityRecord.id), index=True)
     exchange: Mapped[str] = mapped_column(Text)
     symbol: Mapped[str] = mapped_column(Text)
     currency: Mapped[str] = mapped_column(String(3))
 
-
-type _SecurityRow = Row[UUID, str, str, str, str, bool]
-
-
-def _select_securities() -> Select[UUID, str, str, str, str, bool]:
-    return select(
-        SecurityRecord.id,
-        SecurityRecord.name,
-        ListingRecord.symbol,
-        ListingRecord.exchange,
-        ListingRecord.currency,
-        SecurityRecord.is_fictitious,
-    ).join(ListingRecord, ListingRecord.security_id == SecurityRecord.id)
+    quote_unit: Mapped[Decimal] = mapped_column(Numeric, default=Decimal(1))
 
 
-def _to_contract(row: _SecurityRow) -> Security:
-    security_id, name, symbol, exchange, currency, is_fictitious = row
-    return Security(
-        id=security_id,
-        name=name,
-        symbol=symbol,
-        exchange=exchange,
-        currency=currency,
-        is_fictitious=is_fictitious,
+class ProviderIdentifierRecord(Base):
+    __tablename__ = "provider_identifiers"
+    __table_args__ = (
+        UniqueConstraint("provider", "code"),
+        CheckConstraint("valid_until IS NULL OR valid_until >= valid_from", name="validity"),
     )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    listing_id: Mapped[UUID] = mapped_column(ForeignKey(ListingRecord.id), index=True)
+    provider: Mapped[str] = mapped_column(Text)
+    code: Mapped[str] = mapped_column(Text)
+    valid_from: Mapped[date]
+    valid_until: Mapped[date | None]
 
 
 class PostgresSecuritiesStore:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def _to_contract(self, record: SecurityRecord, company: CompanyRecord) -> Security:
+        listings: list[Listing] = []
+        for listing in self._session.scalars(
+            select(ListingRecord)
+            .where(ListingRecord.security_id == record.id)
+            .order_by(ListingRecord.id)
+        ):
+            identifiers = tuple(
+                ProviderIdentifier(
+                    id=i.id,
+                    provider=i.provider,
+                    code=i.code,
+                    valid_from=i.valid_from,
+                    valid_until=i.valid_until,
+                )
+                for i in self._session.scalars(
+                    select(ProviderIdentifierRecord)
+                    .where(ProviderIdentifierRecord.listing_id == listing.id)
+                    .order_by(ProviderIdentifierRecord.id)
+                )
+            )
+            listings.append(
+                Listing(
+                    id=listing.id,
+                    exchange=listing.exchange,
+                    symbol=listing.symbol,
+                    currency=listing.currency,
+                    quote_unit=listing.quote_unit,
+                    provider_identifiers=identifiers,
+                )
+            )
+        first = listings[0]
+        return Security(
+            id=record.id,
+            name=record.name,
+            symbol=first.symbol,
+            exchange=first.exchange,
+            currency=first.currency,
+            is_fictitious=record.is_fictitious,
+            company_id=company.id,
+            company_name=company.name,
+            isin=record.isin,
+            share_class=record.share_class,
+            listings=tuple(listings),
+        )
+
     def list_securities(self) -> list[Security]:
-        rows = self._session.execute(_select_securities().order_by(SecurityRecord.id))
-        return [_to_contract(row) for row in rows]
+        rows = self._session.execute(
+            select(SecurityRecord, CompanyRecord).join(CompanyRecord).order_by(SecurityRecord.id)
+        )
+        return [self._to_contract(record, company) for record, company in rows]
 
     def get_security(self, security_id: UUID) -> Security | None:
-        query = _select_securities().where(SecurityRecord.id == security_id)
-        row = self._session.execute(query).one_or_none()
-        return None if row is None else _to_contract(row)
+        row = self._session.execute(
+            select(SecurityRecord, CompanyRecord)
+            .join(CompanyRecord)
+            .where(SecurityRecord.id == security_id)
+        ).one_or_none()
+        return None if row is None else self._to_contract(*row)
 
     def find_security_by_seed_key(self, seed_key: str) -> Security | None:
-        query = (
-            _select_securities()
-            .join(CompanyRecord, CompanyRecord.id == SecurityRecord.company_id)
+        row = self._session.execute(
+            select(SecurityRecord, CompanyRecord)
+            .join(CompanyRecord)
             .where(CompanyRecord.seed_key == seed_key)
+        ).one_or_none()
+        return None if row is None else self._to_contract(*row)
+
+    def identity_exists(self, isin: str) -> bool:
+        return (
+            self._session.scalar(select(SecurityRecord.id).where(SecurityRecord.isin == isin))
+            is not None
         )
-        row = self._session.execute(query).one_or_none()
-        return None if row is None else _to_contract(row)
+
+    def listing_exists(self, exchange: str, symbol: str) -> bool:
+        return (
+            self._session.scalar(
+                select(ListingRecord.id).where(
+                    ListingRecord.exchange == exchange, ListingRecord.symbol == symbol
+                )
+            )
+            is not None
+        )
+
+    def provider_identifier_exists(self, provider: str, code: str) -> bool:
+        return (
+            self._session.scalar(
+                select(ProviderIdentifierRecord.id).where(
+                    ProviderIdentifierRecord.provider == provider,
+                    ProviderIdentifierRecord.code == code,
+                )
+            )
+            is not None
+        )
+
+    def add_provider_identifier(
+        self, identifier_id: UUID, listing_id: UUID, identifier: ProviderIdentifierInput
+    ) -> None:
+        self._session.add(
+            ProviderIdentifierRecord(
+                id=identifier_id,
+                listing_id=listing_id,
+                provider=identifier.provider,
+                code=identifier.code,
+                valid_from=identifier.valid_from,
+                valid_until=identifier.valid_until,
+            )
+        )
+        self._session.flush()
 
     def rename_security(self, security_id: UUID, name: str) -> bool:
         record = self._session.get(SecurityRecord, security_id)
@@ -128,26 +239,37 @@ class PostgresSecuritiesStore:
         self._session.add(CompanyRecord(id=company_id, name=name, seed_key=seed_key))
         self._session.flush()
 
-    def add_security(
-        self, security_id: UUID, company_id: UUID, name: str, *, is_fictitious: bool
+    def add_security(  # noqa: PLR0913 — de effectvelden blijven expliciet aan de opslaggrens
+        self,
+        security_id: UUID,
+        company_id: UUID,
+        name: str,
+        *,
+        is_fictitious: bool,
+        isin: str | None = None,
+        share_class: str | None = None,
     ) -> None:
         self._session.add(
             SecurityRecord(
-                id=security_id, company_id=company_id, name=name, is_fictitious=is_fictitious
+                id=security_id,
+                company_id=company_id,
+                name=name,
+                is_fictitious=is_fictitious,
+                isin=isin,
+                share_class=share_class,
             )
         )
         self._session.flush()
 
-    def add_listing(
-        self, listing_id: UUID, security_id: UUID, exchange: str, symbol: str, currency: str
-    ) -> None:
+    def add_listing(self, listing_id: UUID, security_id: UUID, listing: ListingInput) -> None:
         self._session.add(
             ListingRecord(
                 id=listing_id,
                 security_id=security_id,
-                exchange=exchange,
-                symbol=symbol,
-                currency=currency,
+                exchange=listing.exchange,
+                symbol=listing.symbol,
+                currency=listing.currency,
+                quote_unit=listing.quote_unit,
             )
         )
         self._session.flush()

@@ -109,3 +109,8 @@ dd {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.create-security fieldset { margin: 1rem 0; }
+.create-security label { display: flex; flex-direction: column; margin: 0.5rem 0; }
+.create-security input { font: inherit; max-width: 28rem; }
+code { overflow-wrap: anywhere; }

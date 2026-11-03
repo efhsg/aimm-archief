@@ -106,6 +106,55 @@
             "APIKeyCookie": []
           }
         ]
+      },
+      "post": {
+        "summary": "Create Security",
+        "operationId": "create_security_api_v1_securities_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSecurityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "409": {
+            "description": "Identiteit bestaat al"
+          },
+          "422": {
+            "description": "Ongeldige identiteit"
+          },
+          "415": {
+            "description": "Geen JSON"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
       }
     },
     "/api/v1/securities/{security_id}": {
@@ -532,6 +581,43 @@
         ],
         "title": "BackupOverviewResponse"
       },
+      "CreateSecurityRequest": {
+        "properties": {
+          "company_name": {
+            "type": "string",
+            "title": "Company Name"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "isin": {
+            "type": "string",
+            "title": "Isin"
+          },
+          "share_class": {
+            "type": "string",
+            "title": "Share Class"
+          },
+          "listings": {
+            "items": {
+              "$ref": "#/components/schemas/ListingRequest"
+            },
+            "type": "array",
+            "title": "Listings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "company_name",
+          "name",
+          "isin",
+          "share_class",
+          "listings"
+        ],
+        "title": "CreateSecurityRequest"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -557,6 +643,172 @@
           "status"
         ],
         "title": "HealthResponse"
+      },
+      "Listing": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "exchange": {
+            "type": "string",
+            "title": "Exchange"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "quote_unit": {
+            "type": "string",
+            "title": "Quote Unit"
+          },
+          "provider_identifiers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderIdentifier"
+            },
+            "type": "array",
+            "title": "Provider Identifiers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "exchange",
+          "symbol",
+          "currency",
+          "quote_unit",
+          "provider_identifiers"
+        ],
+        "title": "Listing"
+      },
+      "ListingRequest": {
+        "properties": {
+          "exchange": {
+            "type": "string",
+            "title": "Exchange"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "quote_unit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quote Unit"
+          },
+          "provider_identifiers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderIdentifierRequest"
+            },
+            "type": "array",
+            "title": "Provider Identifiers",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exchange",
+          "symbol",
+          "currency",
+          "quote_unit"
+        ],
+        "title": "ListingRequest"
+      },
+      "ProviderIdentifier": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "code",
+          "valid_from",
+          "valid_until"
+        ],
+        "title": "ProviderIdentifier"
+      },
+      "ProviderIdentifierRequest": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "provider",
+          "code",
+          "valid_from"
+        ],
+        "title": "ProviderIdentifierRequest"
       },
       "RenameSecurityRequest": {
         "properties": {
@@ -601,6 +853,44 @@
           "is_fictitious": {
             "type": "boolean",
             "title": "Is Fictitious"
+          },
+          "company_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Company Id"
+          },
+          "company_name": {
+            "type": "string",
+            "title": "Company Name"
+          },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
+          "share_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Class"
+          },
+          "listings": {
+            "items": {
+              "$ref": "#/components/schemas/Listing"
+            },
+            "type": "array",
+            "title": "Listings"
           }
         },
         "type": "object",
@@ -610,7 +900,12 @@
           "symbol",
           "exchange",
           "currency",
-          "is_fictitious"
+          "is_fictitious",
+          "company_id",
+          "company_name",
+          "isin",
+          "share_class",
+          "listings"
         ],
         "title": "SecurityResponse"
       },

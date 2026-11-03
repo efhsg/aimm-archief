@@ -172,10 +172,10 @@ bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
 | App-images | `docker compose build` | `db` (image `<project>-db`: `postgres:18.6-trixie` met `db-init.sh`), `api` (`<project>-backend`, ook voor `migrate`), `web` en `backup` gebouwd |
 | Testimage | `docker compose --profile tools build test` | Daarnaast `<project>-backend-test` |
 | Database starten | `docker compose up -d db` | `db` wordt `healthy` |
-| Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001`, `0001 -> 0002` en `0002 -> 0003`; een volgende run toont geen upgrade |
+| Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001`, `0001 -> 0002`, `0002 -> 0003` en `0003 -> 0004`; een volgende run toont geen upgrade |
 | Seeden | `docker compose run --rm api aimm seed` | `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id …)`; herhalen geeft hetzelfde id en laat een gewijzigde naam staan |
 | Applicatie starten | `docker compose up -d web api backup` | `api` en `web` worden `healthy`; `backup` draait en maakt de dagelijkse back-up |
-| Integratietests | `docker compose run --rm test` | `1 passed` (testdatabase `aimm_test`; wist alleen daar) |
+| Integratietests | `docker compose run --rm test` | `4 passed` (testdatabase `aimm_test`; wist alleen daar) |
 | Playwright-smoketest | `sh scripts/e2e.sh` | `1 passed`; vereist een geseed aandeel; hernoemt het. Bouwt `<project>-e2e` (±3 GB op de Engine) en verwijdert die na de run, ook na een fout |
 | Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads, headers of cookies |
 | Readiness | `docker compose exec web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()))"` | `200 {"status":"ready"}`; zonder database of migratie `503 {"status":"not_ready"}` |
@@ -236,6 +236,35 @@ naast Docker en Compose alleen `git` (alleen-lezen) en `base64`.
 Wijzig je code, bouw dan alleen de betrokken image opnieuw en vervang die container,
 bijvoorbeeld `docker compose build api && docker compose up -d api`. Starten werkt
 dependencies nooit bij; de database blijft in zijn volume.
+
+## Echte aandelen en identiteit (basis F2.1)
+
+Via **Aandeel aanmaken** voer je onderneming, naam, ISIN, aandelenklasse en minstens
+één notering in. Elke notering heeft een MIC, ticker, ISO 4217-valuta en koerseenheid:
+het aantal valuta-eenheden per koerspunt (bijvoorbeeld `1` EUR of `0.01` GBP voor
+pence). MIC krijgt een vormcontrole van vier letters/cijfers; er is geen beursregister
+of leveranciersaanroep. De valutacodes komen uit het gelockte pakket `iso4217`.
+
+Een optionele leveranciersidentifier hoort bij één notering en heeft leverancier,
+code, begindatum en eventueel een einddatum (inclusief). De leverancier wordt naar
+kleine letters omgezet; de code behoudt hoofdletters. Leverancier plus code is uniek,
+ook bij een beëindigde geldigheid. De API ondersteunt meerdere identifiers per
+notering; het aanmaakformulier biedt er één per notering aan.
+
+`POST /api/v1/securities` maakt het geheel atomair aan en bevestigt na commit (`201`).
+Ongeldige identiteit geeft `422`; bestaande ISIN, beurs/ticker of leverancier/code geeft
+`409`, zonder gedeeltelijk dossier. OpenAPI beschrijft de velden. Het dossier op
+`/aandelen/<effect-UUID>` toont de opgeslagen identiteit en alle noteringen. Elke
+onderneming, elk effect en elke notering heeft een eigen stabiele UUID; de ISIN is
+bovendien uniek. De oude platte noteringsvelden in het API-antwoord vertegenwoordigen
+de eerste notering op UUID-volgorde; `listings` bevat alle noteringen.
+
+Migratie `0004` behoudt fictieve gegevens en hun UUID's; ze krijgen geen verzonnen
+ISIN. Deze migratie is uitsluitend vooruit: herstel vraagt een back-up die past bij
+de applicatieversie. `sh scripts/verify-f2.1.sh` controleert API/UI, twee handmatig
+samengestelde echte aandelen, dossierisolatie, validatiefouten, gelijktijdige
+duplicaten en behoud van bestaande gegevens bij migratie, in een eigen
+wegwerpproject. Log: `artifacts/verify-f2.1-<UTC>.log`.
 
 ## Back-up en herstel
 

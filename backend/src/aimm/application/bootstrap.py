@@ -8,14 +8,14 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 from aimm.application.config import Settings
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
-from aimm.securities.adapters.postgres import PostgresSecuritiesStore
+from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
 
 # Begrensde wachttijd: een onbereikbare database geeft snel een fout in plaats van te hangen.
@@ -46,8 +46,15 @@ class Runtime:
     @contextmanager
     def securities(self) -> Iterator[Securities]:
         """Eén sessie en één transactie: commit bij normaal einde, anders rollback."""
-        with self._sessions.begin() as session:
-            yield Securities(PostgresSecuritiesStore(session))
+        try:
+            with self._sessions.begin() as session:
+                yield Securities(PostgresSecuritiesStore(session))
+        except IntegrityError as error:
+            # Vang ook een gelijktijdige create na de preflight af, ná rollback.
+            conflict = identity_conflict(error)
+            if conflict is not None:
+                raise conflict from None
+            raise
 
     @contextmanager
     def backups(self) -> Iterator[Backups]:

@@ -123,6 +123,7 @@ export function SecuritiesView() {
   return (
     <>
       <div className="toolbar">
+        <Link href="/aandelen/nieuw">Aandeel aanmaken</Link>
         <Link href="/beheer">Beheer</Link>
         <button type="button" onClick={lockNow}>
           Vergrendelen
@@ -142,7 +143,7 @@ export function SecuritiesView() {
             </div>
           )}
           {list.status === "ready" && list.securities.length === 0 && (
-            <p>Er zijn nog geen aandelen. Voer de seed uit (zie README).</p>
+            <p>Er zijn nog geen aandelen. Maak een aandeel aan.</p>
           )}
           {list.status === "ready" && list.securities.length > 0 && (
             <ul className="securities">

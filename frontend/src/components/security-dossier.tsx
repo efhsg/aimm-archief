@@ -1,0 +1,32 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { SecurityDetail } from "@/components/security-detail";
+import { UnlockForm } from "@/components/unlock-form";
+import { errorMessage, getSecurity, isUnauthorized, type Security } from "@/lib/api-client";
+
+type State = { status: "loading" } | { status: "locked" } |
+  { status: "error"; message: string } | { status: "ready"; security: Security };
+
+export function SecurityDossier({ id }: { id: string }) {
+  const [state, setState] = useState<State>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    getSecurity(id, controller.signal).then(
+      (security) => { if (!controller.signal.aborted) setState({ status: "ready", security }); },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setState(isUnauthorized(error) ? { status: "locked" } : { status: "error", message: errorMessage(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [id, attempt]);
+  function retry() { setState({ status: "loading" }); setAttempt((value) => value + 1); }
+  if (state.status === "locked") return <UnlockForm onUnlocked={retry} />;
+  if (state.status === "loading") return <p role="status">Dossier laden…</p>;
+  if (state.status === "error") return <div role="alert"><p>{state.message}</p><button onClick={retry}>Opnieuw proberen</button></div>;
+  return <SecurityDetail key={state.security.id} security={state.security}
+    onSaved={(security) => setState({ status: "ready", security })}
+    onLocked={() => setState({ status: "locked" })} />;
+}

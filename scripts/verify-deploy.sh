@@ -230,11 +230,13 @@ db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
 [ "$(value)" = "Testdata van verify-deploy" ] || fail "testdata niet intact na de deploy"
 
 begin "Mislukte migratie: stopt met het pad van de back-up, geen herstel, stack blijft"
-cat >"$repo/backend/migrations/versions/0004_verify_deploy_fout.py" <<'PY'
+db_sql "SELECT version_num FROM public.alembic_version"
+head=$(value)
+cat >"$repo/backend/migrations/versions/verify_deploy_fout.py" <<PY
 """verify-deploy: bewust falende migratie"""
 
-revision = "0004"
-down_revision = "0003"
+revision = "verify_deploy_fout"
+down_revision = "$head"
 branch_labels = None
 depends_on = None
 
@@ -246,7 +248,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     pass
 PY
-must git -C "$repo" add backend/migrations/versions/0004_verify_deploy_fout.py
+must git -C "$repo" add backend/migrations/versions/verify_deploy_fout.py
 must git -C "$repo" commit --quiet -m "verify-deploy: falende migratie"
 must git -C "$repo" push --quiet origin main
 running_api=$(container_id api)
@@ -260,12 +262,12 @@ failed_backup=$(sed -n 's/.*Back-up: \(aimm-[0-9T]*Z-manual\.dump\) in het volum
 backups
 grep -qx "$failed_backup" "$out" || fail "back-up $failed_backup uit de foutmelding bestaat niet"
 db_sql "SELECT version_num FROM public.alembic_version"
-[ "$(value)" = 0003 ] || fail "schemaversie gewijzigd door de mislukte migratie"
+[ "$(value)" = "$head" ] || fail "schemaversie gewijzigd door de mislukte migratie"
 [ "$(container_id api)" = "$running_api" ] || fail "api-container vervangen ondanks de mislukte migratie"
 db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
 [ "$(value)" = "Testdata van verify-deploy" ] || fail "testdata niet intact na de mislukte deploy"
 must dc exec -T web node -e "fetch('http://api:8000/health/ready').then(async (r) => { console.log(r.status, await r.text()); process.exit(r.ok ? 0 : 1); })"
-say "Gestopt na de back-up $failed_backup; schema 0003, api en data ongewijzigd"
+say "Gestopt na de back-up $failed_backup; schema $head, api en data ongewijzigd"
 
 begin "Geen geheimen in de deploylogs"
 [ "$deploys" -eq 4 ] || fail "verwacht vier deploylogs, gevonden: $deploys"
