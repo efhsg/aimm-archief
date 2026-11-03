@@ -789,6 +789,9 @@ na wisselde) en `…161947Z` (exit 0 op `b567b78`). Samen drie runs, ongeveer 39
 Niet gedraaid: `verify-deploy.sh` en `verify-backup.sh`; de branch wijzigt
 `compose.yaml` en `docker/**` niet.
 
+Na het verwijderen van de attributieregel heet `636226f` nu `90f2116`; de boom is gelijk
+(tree `56ac5650503b39e8daf8e1fff9779b5372e9255b`), dus het bewijs hierboven geldt ongewijzigd.
+
 Open: review uit een andere sessie, triage en `/merge-deploy`. Het label op de
 nepleverancier blijft; het structurele herstel in `verify-lib.sh` volgt in
 [verify-lib](opdrachten/verify-lib.md) (op main).
