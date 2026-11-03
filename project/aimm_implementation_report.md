@@ -668,3 +668,67 @@ sloot `**/.env.*` al uit. Alle gebouwde images in `compose.yaml` heten al
 Open: review uit een andere sessie, triage en `/merge-deploy` (na F2.6). Draaide er
 vóór een geslaagde setup al een stack onder een andere naam, dan ruimt `worktree/remove`
 die niet op; `.env.voor-compose-setup` toont de oude naam.
+
+### Verwerking review compose-setup (Claude, 3 november 2026)
+
+#### Ontvangen review
+
+Bron: externe sessie, door Erwin doorgegeven. Letterlijk:
+
+> Review feature/compose-setup (Claude, claude-opus-5-5)
+>
+> PASS (t/m cbf7335; scope 625c1f3..cbf7335).
+>
+> Kanttekeningen
+>
+> scripts/verify-compose-setup.sh:44 — laag — grep -qx "  \\"name\\": \\"$1\\"," hangt af van de JSON-opmaak van docker compose config, zoals inspringing en de komma erachter. Een andere Compose-versie kan de controle laten falen terwijl de naam klopt. Robuuster is docker compose config | sed -n 's/^name: //p', of de naam uit de JSON halen zonder op opmaak te leunen.
+>
+> docker/setup-env.sh:24 — laag — de aangevulde commentaarregel is veel langer dan de rest; breek hem af.
+>
+> check-compose-setup-cca3530.log noemt zijn commit alleen in de bestandsnaam, niet in de inhoud. Dat is genoeg, omdat cbf7335 alleen Markdown wijzigt.
+>
+> De bouwer was een Claude-sessie in PromptManager, en de reviewer is ook Claude, in een andere sessie. Dat mag volgens de cyclus, maar die geeft de voorkeur aan een andere provider.
+>
+> Gecontroleerd
+>
+> Contract van PromptManager: het script start niets, zet de naam via setup-env.sh, en een tweede run geeft dezelfde .env.
+>
+> Weigeringen: in de hoofdmap, en bij een ongeldige naam (exit 2).
+>
+> .env met een andere naam: wordt hernoemd, niet gewist; bestaat de reservekopie al, dan stopt het script zonder iets te wijzigen.
+>
+> Geheimen: staan niet in de uitvoer. .env.voor-compose-setup staat in .gitignore en valt buiten de buildcontext (.dockerignore sluit **/.env.* en alles buiten de allowlist uit).
+>
+> Image-tags: zijn per project (${COMPOSE_PROJECT_NAME}-…).
+>
+> De verify: draait in een wegwerpclone onder artifacts/ en ruimt die op. Hij legt de SHA en een schone werkboom vóór en na vast, en laat geen Docker-resten achter.
+>
+> verify-1b.sh: is niet gewijzigd.
+>
+> Opruimregels: workflow.md en merge-deploy.md zijn correct aangepast. Er staat een vangnet in voor een mislukte setup, en .env.voor-compose-setup wordt nooit gebruikt om op te ruimen.
+>
+> Bewijs: check.sh, verify-compose-setup.sh, verify-1b.sh, verify-deploy.sh en verify-backup.sh gaven exit 0 op cca3530, met een schone werkboom. “Retry Setup” gaf twee keer complete met een gelijke .env. De worktree heeft nu COMPOSE_PROJECT_NAME=pm36-wt127-e12f89, met bestandsrechten 600.
+
+#### Triage
+
+Status HERSTEL NODIG: 4 punten, 0 afgewezen, 2 geldig (laag), 2 informatie.
+
+| Punt | Besluit | Herstel |
+|---|---|---|
+| Naamcontrole leunt op JSON-opmaak | Geldig, laag, S | Naam uit de YAML-uitvoer met `sed -n 's/^name: //p'` (topniveau staat in kolom 0) |
+| Lange commentaarregel `setup-env.sh:24` (116 tekens) | Geldig, laag, S | Alinea opnieuw afgebroken; alleen commentaar |
+| Commit alleen in de lognaam | Informatie | Geen |
+| Bouwer en reviewer beide Claude | Informatie | Geen; voorkeur voor een andere provider ligt bij Erwin |
+
+#### Herstel en bewijs
+
+Commit `610a713`.
+
+| Controle | Commando | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|
+| Laag 1 op `610a713` | `sh scripts/check.sh` | 0 | `check-compose-setup-herstel-610a713.log` |
+| Compose-setup | `sh scripts/verify-compose-setup.sh` | 0 | `verify-compose-setup-20261103T141621Z.log` |
+
+`verify-1b`, `verify-deploy` en `verify-backup` zijn niet opnieuw gedraaid: in hun
+paden wijzigde alleen commentaar in `docker/setup-env.sh`. Hun groene runs op
+`cca3530` staan hierboven. Er volgt geen tweede review.
