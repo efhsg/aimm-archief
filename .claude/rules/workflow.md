@@ -42,7 +42,7 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 | 3 | Triage en herstel van alle geldige punten | ia | `/triage-code-review <review>` |
 | 4 | Afronden | ia | `/finalize-changes` |
 | 5 | Commit op de branch | ia | `/commit-push` |
-| 6–7 | Merge, push, CI, deploy en opruimen, in één run | sessie op de hoofdmap, gestart door Erwin | `/merge-deploy <worktree>` |
+| 6–7 | Merge, push, CI, deploy en opruimen, in één run | de chat van de ia, na "terug naar hoofdmap"; gestart door Erwin | `/merge-deploy <worktree>` |
 
 - Laag 1 groen per commit. Toets vóór de review zelf de randgevallen en het opruimen
   van je wijziging; de review is een controle, geen zoektocht en geen poort.
@@ -50,6 +50,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 - Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is.
 - De ia maakt de worktree zelf en beëindigt dan zijn beurt. Pas in de volgende beurt
   werkt de chat in de worktree; controleer dat eerst met `git rev-parse --show-toplevel`.
+- `/merge-deploy` draait in de chat die de worktree maakte: alleen die chat mag hem met
+  `worktree/remove` verwijderen. Erwin klikt in die chat eerst "terug naar hoofdmap"
+  bij de worktreemelding; de volgende prompt draait dan in de hoofdmap.
 - Merge niet via de merge-back-knop van PromptManager: dan volgen push en deploy
   niet vanzelf, en kan een andere wijziging ertussen komen. `/merge-deploy` voert
   merge, push, CI, deploy en opruimen in vaste volgorde uit.

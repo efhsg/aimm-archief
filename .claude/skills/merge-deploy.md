@@ -6,8 +6,10 @@ description: Merge een afgeronde AIMM-worktree naar main en voer push, CI, deplo
 # Merge Deploy
 
 Stap 6–7 van `.claude/rules/workflow.md` → Ontwikkelcyclus, in één run vanuit de
-hoofdmap. Erwin start `/merge-deploy <worktree>`; die aanroep autoriseert merge, push,
-deploy van aimm-dev, de DOC-commit op `main` en het verwijderen van de worktree.
+hoofdmap. Erwin start `/merge-deploy <worktree>` in de chat van de ia die de worktree
+maakte, nadat hij daar "terug naar hoofdmap" heeft gekozen; alleen die chat mag de
+worktree verwijderen. De aanroep autoriseert merge, push, deploy van aimm-dev, de
+DOC-commit op `main` en het verwijderen van de worktree.
 
 Elke stap begint pas als de vorige bewezen geslaagd is. Zo komt er geen andere
 wijziging tussen merge en deploy, en vergeet niemand een stap.
@@ -39,7 +41,9 @@ Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zon
 ### 1. Vooraf controleren
 
 1. Dit is de hoofdmap op `main`: `git rev-parse --git-dir` is gelijk aan
-   `git rev-parse --git-common-dir`, en `git branch --show-current` is `main`.
+   `git rev-parse --git-common-dir`, en `git branch --show-current` is `main`. Staat de chat
+   nog in de worktree, stop dan met: kies "terug naar hoofdmap" in deze chat en start
+   `/merge-deploy` opnieuw. Schrijf niet via expliciete paden in de hoofdmap.
 2. `git status --porcelain` is leeg; `git fetch origin main`; `main` is gelijk aan `origin/main`.
 3. Resolveer de worktree en zijn branch met `worktree/list`. Zijn werkboom is schoon
    en de branch heeft commits die niet in `main` zitten.
@@ -123,6 +127,7 @@ Stop zonder volgende mutatie en meld de toestand, het bewijs en de volgende eige
 
 | Situatie | Toestand na stop | Volgende stap |
 |---|---|---|
+| Chat staat nog in de worktree | ongewijzigd | Erwin: "terug naar hoofdmap", daarna opnieuw `/merge-deploy` |
 | Hoofdmap vuil of niet gelijk aan `origin/main` | ongewijzigd | Erwin |
 | Geen review, triage of finalize-bewijs op de branch | ongewijzigd | ia rondt de cyclus af |
 | `main` heeft code gewijzigd sinds de merge-base, of merge-conflict | ongewijzigd | ia werkt de worktree bij en draait de controles opnieuw |
