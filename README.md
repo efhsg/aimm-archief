@@ -22,6 +22,8 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up; deelt met `verify-1b.sh` de wegwerpprojectlogica in `scripts/verify-lib.sh` |
 | `scripts/deploy.sh` | Brengt aimm-dev na een merge naar de stand van `main` ([Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)) |
 | `scripts/verify-deploy.sh` | Laag-2-verificatie van `deploy.sh` in een wegwerpproject, nooit op aimm-dev |
+| `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
+| `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
 | `scripts/e2e.sh` | Playwright-smoketest van de worktree; de e2e-image bestaat alleen tijdens de run |
 | `compose.yaml` | Diensten `db`, `api`, `web`, `backup` en de eenmalige `migrate`, `test` en `e2e` |
 | `.github/workflows/check.yml` | Lichte CI bij elke push: `scripts/check.sh` |
@@ -99,6 +101,19 @@ toe; elke bestaande waarde blijft. Na het toevoegen van `AIMM_DB_PORT` maak je a
 **Van stap 1a naar 1b:** de databaserollen ontstaan alleen bij een nieuw volume. Een
 volume uit 1a (alleen fictieve data) vervang je met `docker compose down --volumes`,
 daarna de stappen hierboven.
+
+### PromptManager-worktree
+
+Bij `worktree/create` draait PromptManager in de nieuwe worktree
+`sh .promptmanager/compose-setup.sh <naam>` en verwijdert het bij `worktree/remove` het
+Compose-project met die naam (containers, netwerk, volumes en gebouwde images). Het
+[script](.promptmanager/compose-setup.sh) start niets: het zorgt via `setup-env.sh`
+alleen voor een `.env` met `COMPOSE_PROJECT_NAME=<naam>`. Een bestaande `.env` met die
+naam wordt aangevuld; een `.env` met een andere naam (bijvoorbeeld gekopieerd van main)
+wordt eerst `.env.voor-compose-setup`. In de hoofdmap weigert het script. Mislukt de
+setup, herstel dan de oorzaak en kies **Retry Setup** in het Worktrees-paneel. Wanneer
+je zelf nog moet opruimen: [werkwijze](.claude/rules/workflow.md#branches-en-worktrees).
+`sh scripts/verify-compose-setup.sh` toetst het script in een wegwerpclone.
 
 ## Bijwerken na een merge (aimm-dev)
 
