@@ -13,6 +13,11 @@ probleem los je op en daarna toets je opnieuw.
 Afgeleid van PromptManager `.claude/skills/finalize-changes.md`. Weggelaten:
 spec-archivering, Jev-testselectie en het applicatiejournaal; AIMM kent die niet.
 
+Dit commando draait in PromptManager bewust op een licht model (effort low). Het
+controleert, draait ontbrekende controles en staget; het bouwt en herstelt niet.
+Ontbreekt iets of faalt iets, dan stopt het met een lijst. De ia herstelt dat in een
+gewone beurt en roept `/finalize-changes` daarna opnieuw aan.
+
 ## Persona
 
 Implementatieagent die zijn eigen werk afmaakt. Claimt alleen wat aantoonbaar is
@@ -37,24 +42,26 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 
 ### 2. Opdracht en regels
 
-1. Loop de eindtoestand uit de opdracht na, punt voor punt. Ontbreekt iets, bouw het af.
-2. Toets de gewijzigde paden aan de regels die de brontabel aanwijst. Herstel een
-   overtreding bij de oorzaak.
+1. Loop de eindtoestand uit de opdracht na, punt voor punt, en zoek in het verslag het
+   bewijs per punt. Ontbreekt bewijs: noteer het punt voor de stoplijst.
+2. Toets de gewijzigde paden aan de regels die de brontabel aanwijst. Een overtreding
+   gaat op de stoplijst; herstel haar niet zelf.
 3. Geen geheimen, `.env`, echte leveranciersdata of ruwe EODHD-antwoorden in de
    wijzigingsset (`security.md`); die horen in `artifacts/`.
 4. Is er een triage, dan zijn alle geldige punten hersteld of met reden een todo-punt.
 
 ### 3. Bewijs op de eindstand
 
-1. Commit eerst de codewijzigingen die nog open staan op de branch, zodat het bewijs
-   aan een commit hangt.
+1. Staan er nog niet-gecommitte codewijzigingen, dan gaat dat op de stoplijst: bewijs
+   hoort bij een commit.
 2. Bepaal welke controles nodig zijn met `sh scripts/verify-select.sh` (paden uit
    `git diff --name-only main...HEAD`) en draai de commando's die het afdrukt. Draai
    niet standaard alle verify-scripts.
 3. Hergebruik een log alleen als het de huidige commit en een schone werkboom noemt,
    of als sindsdien uitsluitend `*.md` is gewijzigd. Draai anders opnieuw.
-4. Faalt een controle: zoek de oorzaak, herstel die, commit en draai opnieuw. Ga pas
-   verder als alles groen is.
+4. Ontbreekt een geldig log, draai die controle dan in de voorgrond. Faalt ze, dan gaat
+   ze met logpad op de stoplijst; zoek of herstel de oorzaak niet zelf.
+5. Is de stoplijst niet leeg, stop dan hier (zie Stoppunten).
 
 ### 4. Verslag en todo
 
@@ -67,7 +74,8 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 
 1. Stage alleen wat bij deze taak hoort. Laat andere wijzigingen ongemoeid; gebruik
    geen `git add -A` als oplossing.
-2. Stel een commitbericht voor volgens `.claude/rules/commits.md`.
+2. Schrijf het commitbericht volgens `.claude/rules/commits.md` naar
+   `artifacts/commit-message.txt`; `/commit-push` gebruikt dat bestand letterlijk.
 
 ## Uitvoer
 
@@ -84,13 +92,14 @@ Binnen de ontwikkelcyclus ga je daarna direct door met `/commit-push`.
 
 ## Stoppunten
 
-- Een controle blijft falen na herstel van de gevonden oorzaak, of het herstel vraagt
-  een andere afspraak (scope, risico of iets onomkeerbaars): meld oorzaak, bewijs en
-  het ontbrekende besluit, en eindig met:
+- De stoplijst is niet leeg: meld per punt wat ontbreekt of faalt, met logpad, en
+  eindig met:
 
   ```text
-  Besluit nemen / Stoppen?
+  Herstellen / Stoppen?
   ```
+
+  "Herstellen" is een opdracht aan de ia in een gewone beurt, niet aan dit commando.
 
 ## Klaar
 

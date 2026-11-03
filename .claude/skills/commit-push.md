@@ -48,8 +48,10 @@ git diff --staged
 ### 3. Bericht
 
 1. Een expliciet `message`, ongewijzigd.
-2. Anders een voorgesteld bericht dat bij deze staging past.
-3. Anders een bericht uit de staged diff volgens `.claude/rules/commits.md`.
+2. Anders `artifacts/commit-message.txt` van `/finalize-changes`, letterlijk, met
+   `git commit -F`. Verwijder het bestand na een geslaagde commit.
+3. Anders een bericht uit de staged diff volgens `.claude/rules/commits.md`, in het
+   Nederlands.
 
 Gebruik `git commit -F <bestand>` of veilige quoting; interpoleer geen modeltekst als
 shellcode.

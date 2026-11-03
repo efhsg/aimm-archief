@@ -48,8 +48,11 @@ Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zon
    Schrijf nooit via expliciete paden in de hoofdmap.
 2. `git status --porcelain` is leeg; `git fetch origin main`; `main` is gelijk aan `origin/main`.
 3. Resolveer de worktree en zijn branch met `worktree/list`. Zijn werkboom is schoon
-   en de branch heeft commits die niet in `main` zitten. Geen van die commits heeft in
-   zijn bericht een regel `Co-Authored-By:`: `git log --format=%B main..<branch> |
+   en de branch heeft commits die niet in `main` zitten. `created_by_this_chat` is
+   `true`; anders kan stap 8 de worktree niet verwijderen. Stop dan hier, vóór enige
+   mutatie, en meld dat `/merge-deploy` in de chat moet draaien die de worktree maakte
+   (zie "Created by" in het Worktrees-paneel). Geen van de branchcommits heeft in zijn
+   bericht een regel `Co-Authored-By:`: `git log --format=%B main..<branch> |
    grep -iE '^[[:space:]]*co-authored-by:'` vindt niets (`.claude/rules/commits.md`;
    vangnet voor commits buiten de `commit-msg`-hook).
 4. Het verslag op de branch noemt een review uit een andere sessie en de verwerking
@@ -109,9 +112,10 @@ bij. Commit als `DOC:` op `main`, push, en controleer `main` gelijk aan `origin/
    die kan van de hoofdmap komen.
 2. Verwijder de worktree met PromptManager `worktree/remove`. Dat bewaart
    `artifacts/` in het archief van PromptManager
-   (`yii/runtime/worktree-artifacts/<project-id>/<suffix>/`), maar laat de branch staan.
-3. Verwijder de branch in de hoofdmap met `git branch -d <branch>`; `-d` weigert een
-   branch die niet volledig in `main` zit. Nooit `-D`.
+   (`yii/runtime/worktree-artifacts/<project-id>/<suffix>/`) en verwijdert ook de branch.
+3. Staat de branch er daarna nog, verwijder hem dan in de hoofdmap met
+   `git branch -d <branch>`; `-d` weigert een branch die niet volledig in `main` zit.
+   Nooit `-D`.
 4. Controleer met `worktree/list` en `git branch --list <branch>`.
 5. `sh scripts/verify-cleanup.sh` (zonder `--apply`) toont verlaten wegwerpprojecten
    van hard gestopte verify-runs. Meld eventuele resten; opruimen met `--apply` is een
@@ -137,6 +141,7 @@ Stop zonder volgende mutatie en meld de toestand, het bewijs en de volgende eige
 |---|---|---|
 | Chat staat nog in de worktree | ongewijzigd; `worktree/return` | PromptManager start de vervolgrun op main; zonder die tool Erwin |
 | Hoofdmap vuil of niet gelijk aan `origin/main` | ongewijzigd | Erwin |
+| Deze chat heeft de worktree niet gemaakt (`created_by_this_chat` is niet `true`) | ongewijzigd | Erwin start `/merge-deploy` in de chat van de ia |
 | Geen review, triage of finalize-bewijs op de branch | ongewijzigd | ia rondt de cyclus af |
 | Commitbericht op de branch met `Co-Authored-By:` | ongewijzigd | ia herschrijft het bericht op de branch |
 | `main` heeft code gewijzigd sinds de merge-base, of merge-conflict | ongewijzigd | ia werkt de worktree bij en draait de controles opnieuw |
