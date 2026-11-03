@@ -870,3 +870,103 @@ had sinds de merge-base alleen `*.md` gewijzigd en `merge-tree` meldde geen conf
 Alle vier containers van aimm-dev draaien. Opruimen van worktree 128 (Compose-project
 `pm36-wt128-435c86`, setup `complete`) en de branch volgt na deze commit. Volgende
 opdracht: [verify-lib](opdrachten/verify-lib.md).
+
+## Verify-scripts structureel gelijktrekken (Claude, 3 november 2026)
+
+Branch `feature/verify-lib`, worktree 129 (Compose-project `pm36-wt129-bfa0ca`).
+Opdracht: [verify-lib](opdrachten/verify-lib.md). Niet gemerged; aimm-dev is niet
+gebruikt of gewijzigd.
+
+Gebouwd in `7d117c7`:
+
+- `verify-lib.sh`: `remove_project` ruimt een wegwerpproject op label en naam op, zonder
+  env-bestand of `down`. Eerst alle containers met het projectlabel (ook `dc run -d`) en
+  de claims, dan netwerken, volumes en images, en daarna de restcontrole. `cleanup`
+  gebruikt die functie. `verify-f2.6.sh` heeft geen eigen label meer op de
+  nepleverancier.
+- `source_commit start|end` in `verify-lib.sh` legt de SHA vast, weigert een vuile
+  werkboom (ook ongevolgde bestanden) en controleert aan het eind HEAD en werkboom.
+  Alle zeven verify-scripts gebruiken die functie; de kopieën en losse
+  `git log`/`git status`-regels zijn weg. Gevolg: ook `verify-1b.sh` en
+  `verify-backup.sh` weigeren nu een vuile werkboom; die logden hem eerder alleen.
+- `verify-select.sh [<base>]` is de enige koppeling tussen paden en controles; `--check`
+  draait in `check.sh`. Aanvullingen op de vroegere tabel in `testing.md`:
+  `verify-lib.sh` selecteert alle verify-scripts, een gewijzigd verify-script zichzelf,
+  een hulpbestand onder `scripts/` elk verify-script dat het noemt, en de dossierpagina
+  en Bedrijfsdata zijn concrete paden. `verify-cleanup.sh` en `verify-select.sh` zelf
+  staan, net als `verify-lib.sh` en `verify-f2.6-live.sh`, buiten de koppeling: het zijn
+  geen controles van productcode.
+- `.githooks/commit-msg` weigert `Co-Authored-By:`; `/merge-deploy` stap 1.3 weigert
+  zo'n branch; `commits.md` noemt beide.
+- `verify-cleanup.sh [--apply]` hergebruikt `remove_project`; verlaten = log zonder
+  afsluitende `Log:`-regel of geen log (in de `artifacts/` van alle worktrees) en ouder
+  dan twee uur volgens naam én claimcontainer. `/merge-deploy` stap 8.5 draait het
+  zonder `--apply`.
+- `verify-f2.6-live.sh` draait eerst droog tegen de nepleverancier (VRZN.AS,
+  synthetische sleutel), daarna op een lege database de echte run; `--dry-run` alleen
+  droog. De nepleverancier kreeg `/api/user` (niet geteld, zoals bij EODHD) en ISIN en
+  PrimaryTicker in `fundamentals`.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1, met `verify-select.sh --check` | `sh scripts/check.sh` | `7d117c7` | 0 | `check-verify-lib-7d117c7.log` (koppeling volledig: 6 verify-scripts; 38 passed) |
+| Fase 1 | `sh scripts/verify-1b.sh` | `7d117c7` | 0 | `verify-1b-20261103T171236Z.log` |
+| Deploy | `sh scripts/verify-deploy.sh` | `7d117c7` | 0 | `verify-deploy-20261103T171406Z.log` |
+| Back-up | `sh scripts/verify-backup.sh` | `7d117c7` | 0 | `verify-backup-20261103T171211Z.log` |
+| Compose-setup | `sh scripts/verify-compose-setup.sh` | `7d117c7` | 0 | `verify-compose-setup-20261103T171020Z.log` |
+| Identiteit en dossier | `sh scripts/verify-f2.1.sh` | `7d117c7` | 0 | `verify-f2.1-20261103T171055Z.log` |
+| EODHD-import met nepleverancier | `sh scripts/verify-f2.6.sh` | `7d117c7` | 0 | `verify-f2.6-20261103T171409Z.log` |
+| Droge live-run (punt 8) | `sh scripts/verify-f2.6-live.sh --dry-run` | `7d117c7` | 0 | `verify-f2.6-live-20261103T171017Z.log` |
+
+Elk log begint en eindigt met `Bronversie 7d117c7…, werkboom schoon` en sluit af met
+`Geen containers, volumes, netwerken of images van <project> meer`. De integratiesuite
+(`docker compose run --build --rm test`) is niet nodig: de branch wijzigt `backend/**`
+niet.
+
+Bewijs per punt:
+
+- **Punt 1, opruimen na een afwijking.** Een kopie van `verify-f2.6.sh` met een bewuste
+  `fail` direct na de start van de nepleverancier, in een wegwerpclone op `7d117c7`
+  plus die ene proefcommit: `dc ps -a` toont `…-eodhd` als `Up`, het log eindigt met
+  `Geen containers, volumes, netwerken of images van aimm-verify-20261103t171233z-3aa2cb
+  meer`. Log: `opruimbewijs-verify-f2.6-20261103T171233Z.log`. De droge live-run ruimde
+  ook een draaiende `dc run -d`-nepleverancier op.
+- **Punt 3, drie voorbeelden** (`verify-select-voorbeelden.log`, echte commits in een
+  wegwerpclone met base `7d117c7`):
+  alleen `README.md` en `project/aimm_todo.md` → `sh scripts/check.sh`;
+  `backend/src/aimm/evidence/api.py` → `sh scripts/check.sh`,
+  `docker compose run --build --rm test`, `sh scripts/verify-f2.6.sh`;
+  `compose.yaml` en `scripts/deploy.sh` → `sh scripts/check.sh`,
+  `sh scripts/verify-1b.sh`, `sh scripts/verify-deploy.sh`.
+- **Punt 4, drift.** Met een tijdelijk `scripts/verify-dummy.sh` faalt
+  `verify-select.sh --check` met exit 1 en de melding dat het script niet in de
+  koppeling staat; zonder dat bestand exit 0.
+- **Punt 6, hook** (`proef-commit-msg-hook.log`, wegwerpclone onder `artifacts/`):
+  `Co-authored-by:` en `  CO-AUTHORED-BY:` geweigerd (exit 1), dezelfde commit zonder
+  die regel slaagt (exit 0); een commit met `--no-verify` en `Co-Authored-By:` wordt door
+  de grep van `/merge-deploy` stap 1.3 gevonden. Een eerste poging in `/tmp` liet de
+  hooks ongebruikt: `/tmp` is hier `noexec`; in Git staan beide hooks op `100755`.
+- **Punt 7, verlaten run.** Om 17:11:52Z `kill -9` op een lopende
+  `verify-f2.1.sh` (project `aimm-verify-20261103t171117z-671612`, log zonder
+  afsluitende `Log:`-regel; stack en claims bleven staan). Om 17:12 toonde
+  `verify-cleanup.sh` dat project en een gelijktijdig lopende run als `BLIJFT` (jonger
+  dan twee uur). Om 17:41, met een kopie onder `artifacts/` waarin alleen `max_age`
+  600 s is in plaats van 7200 s (de opdracht vraagt geen twee uur wachten):
+  zonder `--apply` `VERLATEN` voor het gestopte project en `BLIJFT` voor een
+  gelijktijdig gestarte `verify-f2.1.sh`; met `--apply` `Geen containers, volumes,
+  netwerken of images van aimm-verify-20261103t171117z-671612 meer`. De gelijktijdige
+  run slaagde daarna (`verify-f2.1-20261103T174144Z.log`), aimm-dev bleef draaien. Log:
+  `opruimbewijs-verify-cleanup.log`. De grens van twee uur zelf is niet doorlopen.
+- **Punt 8, droog vóór betaald.** De droge run telde `/__count 0` vóór en
+  `/__count: 4 requests` na de import, gelijk aan de 4 data-requests in
+  `evidence.imports` en aan het verschil van `/api/user` (0 → 4). Sleutel synthetisch,
+  `EODHD_BASE_URL` naar de nepleverancier; geen request naar EODHD.
+
+`909c0c0` merget `main` (alleen `*.md`: commit-push, finalize-changes, merge-deploy)
+in de branch; de conflicten in `finalize-changes.md` en `merge-deploy.md` zijn opgelost
+met de tekst van `main` plus de aanvullingen van deze opdracht. Sinds `7d117c7` is alleen
+`*.md` gewijzigd, dus het bewijs hierboven geldt ongewijzigd.
+
+Open: de overgang naar de echte run (`dc down --volumes`, daarna de live-doorloop) is
+niet gedraaid; de opdracht vraagt geen echte run en die kost EODHD-calls. Review uit een
+andere sessie, triage en `/merge-deploy` volgen volgens de cyclus.
