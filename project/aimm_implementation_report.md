@@ -852,3 +852,21 @@ geldige identifier staat er "geen geldige identifier".
 
 Niet opnieuw gedraaid: integratietests, `verify-1b.sh` en de live-proef; het herstel
 raakt alleen dit frontendcomponent. Volgende stap: `/finalize-changes`.
+
+### Merge, CI en deploy F2.6 (Claude, 3 november 2026)
+
+`feature/f2.6-eodhd-import` (t/m `2b30e6b`) is gemerged in `main` als `142ef07`; `main`
+had sinds de merge-base alleen `*.md` gewijzigd en `merge-tree` meldde geen conflict.
+
+| Stap | Resultaat | Bewijs |
+|---|---|---|
+| Laag 1 op de merge | exit 0 | `artifacts/check-merge-142ef07.log` |
+| Push | `main` = `origin/main` = `142ef07` | `git rev-parse main origin/main` |
+| CI `Controle` | `success` | run [41678747893](https://github.com/efhsg/aimm/actions/runs/41678747893) |
+| Deploy aimm-dev | exit 0; `DEPLOY GESLAAGD: aimm-dev op 142ef07`; readiness `200` | `artifacts/deploy-20261103T165424Z.log` |
+| Back-up vóór migratie | gemaakt | `/srv/aimm-backups/aimm-20261103T165427Z-manual.dump` (hostpad Docker Engine) |
+| Migratie | `0004 -> 0005`; schemaversie aimm-dev `0005`, de nieuwste revisie | deploylog; `alembic_version` |
+
+Alle vier containers van aimm-dev draaien. Opruimen van worktree 128 (Compose-project
+`pm36-wt128-435c86`, setup `complete`) en de branch volgt na deze commit. Volgende
+opdracht: [verify-lib](opdrachten/verify-lib.md).
