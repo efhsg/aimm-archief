@@ -9,10 +9,14 @@
 # schrijft docker/setup-env.sh (met --env-file, --project en --port), zodat verify ook
 # dat pad dekt. De .env, containers en volumes van de werkinstantie (aimm-dev of een
 # worktree) worden niet gelezen of aangeraakt. Na afloop, ook bij een afwijking of
-# afbreken, verwijdert `cleanup` containers (ook de claims), netwerk, volumes en images
-# (ook oude, dangling images met het label van het project) van het wegwerpproject, het
-# env-bestand en de hulpmappen in $scratch (alleen onder artifacts/.), en controleert
-# dat er niets van over is (anders exitstatus 1).
+# afbreken, verwijdert `cleanup` met `remove_project` alle containers met het
+# projectlabel (ook die van `dc run -d`) en de claims, daarna netwerken, volumes en
+# images (ook oude, dangling images met het label van het project) van het
+# wegwerpproject, het env-bestand en de hulpmappen in $scratch (alleen onder
+# artifacts/.), en controleert dat er niets van over is (anders exitstatus 1).
+# scripts/verify-cleanup.sh gebruikt `remove_project` voor verlaten projecten.
+# `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
+# controleren die aan het eind; elk verify-script roept beide aan.
 # Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
 # (run, must, expect, expect_regex, expect_not, fail), env_value, container en wait_healthy.
 
@@ -44,6 +48,8 @@ project=aimm-verify-$(printf '%s' "$started" | tr '[:upper:]' '[:lower:]')-$(od 
 owned=
 # Anonieme volumes van de claimcontainers (de postgres-image verklaart VOLUME).
 claim_volumes=
+# Gecommitte bronversie; source_commit start zet hem.
+source_sha=
 # Hulpmappen van een verify-script (bijvoorbeeld een wegwerpclone), gescheiden door
 # spaties; cleanup verwijdert ze alleen als ze onder artifacts/. liggen.
 scratch=
@@ -74,18 +80,51 @@ fail() {
 # Elke Compose-aanroep gaat expliciet naar het wegwerpproject en zijn env-bestand.
 dc() { docker compose -p "$project" --env-file "$env_file" "$@"; }
 
+# Resten van wegwerpproject $1, plus de volumes in $2 (de anonieme volumes van de claims).
 leftovers() {
     {
-        docker ps -aq --filter "label=com.docker.compose.project=$project"
-        docker ps -aq --filter "label=nl.aimm.verify=$project"
-        docker volume ls -q --filter "label=com.docker.compose.project=$project"
-        docker network ls -q --filter "label=com.docker.compose.project=$project"
-        docker images -q --filter "reference=$project-*"
-        docker images -q --filter dangling=true --filter "label=com.docker.compose.project=$project"
-        for volume in $claim_volumes; do
+        docker ps -aq --filter "label=com.docker.compose.project=$1"
+        docker ps -aq --filter "label=nl.aimm.verify=$1"
+        docker volume ls -q --filter "label=com.docker.compose.project=$1"
+        docker network ls -q --filter "label=com.docker.compose.project=$1"
+        docker images -q --filter "reference=$1-*"
+        docker images -q --filter dangling=true --filter "label=com.docker.compose.project=$1"
+        for volume in $2; do
             docker volume ls -q --filter "name=^$volume\$"
         done
     } 2>&1
+}
+
+# Verwijdert alles van wegwerpproject $1 op label en naam, zonder env-bestand of
+# compose.yaml: eerst alle containers met het projectlabel (ook die van `dc run -d`,
+# die `down` laat staan en die het netwerk vasthouden) en de claims, dan netwerken,
+# volumes en images. $2: volumes die de aanroeper al kent. Controleert daarna dat er
+# niets over is; anders meldt de functie de resten en geeft status 1.
+remove_project() {
+    rp_volumes="$2 $(docker ps -aq --filter "label=nl.aimm.verify=$1" |
+        xargs -r docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' 2>/dev/null)"
+    {
+        docker ps -aq --filter "label=com.docker.compose.project=$1"
+        docker ps -aq --filter "label=nl.aimm.verify=$1"
+    } | sort -u | xargs -r docker rm -fv 2>&1 >/dev/null | stamp
+    docker network ls -q --filter "label=com.docker.compose.project=$1" |
+        xargs -r docker network rm 2>&1 >/dev/null | stamp
+    docker volume ls -q --filter "label=com.docker.compose.project=$1" |
+        xargs -r docker volume rm -f 2>&1 >/dev/null | stamp
+    for image in $(docker images --format '{{.Repository}}' --filter "reference=$1-*"); do
+        docker image rm "$image" 2>&1 | grep -vE '^(Deleted|Untagged):' | stamp
+    done
+    docker image prune -f --filter "label=com.docker.compose.project=$1" >/dev/null 2>&1
+    for volume in $rp_volumes; do
+        docker volume rm -f "$volume" >/dev/null 2>&1
+    done
+    rp_rest=$(leftovers "$1" "$rp_volumes")
+    if [ -n "$rp_rest" ]; then
+        say "OPRUIMEN ONVOLLEDIG; resten van $1:"
+        printf '%s\n' "$rp_rest" | stamp
+        return 1
+    fi
+    say "Geen containers, volumes, netwerken of images van $1 meer"
 }
 
 # Bij elke afloop: alleen wat dit script onder $project heeft aangemaakt verdwijnt.
@@ -94,20 +133,7 @@ cleanup() {
     trap - EXIT
     if [ -n "$owned" ]; then
         say "=== Opruimen: wegwerpproject $project"
-        [ ! -f "$env_file" ] || dc --profile tools down --volumes --remove-orphans 2>&1 | stamp
-        docker ps -aq --filter "label=nl.aimm.verify=$project" | xargs -r docker rm -fv >/dev/null 2>&1
-        for image in $(docker images --format '{{.Repository}}' --filter "reference=$project-*"); do
-            docker image rm "$image" 2>&1 | grep -v '^Deleted:' | stamp
-        done
-        docker image prune -f --filter "label=com.docker.compose.project=$project" >/dev/null 2>&1
-        rest=$(leftovers)
-        if [ -n "$rest" ]; then
-            say "OPRUIMEN ONVOLLEDIG; resten van $project:"
-            printf '%s\n' "$rest" | stamp
-            [ "$status" -ne 0 ] || status=1
-        else
-            say "Geen containers, volumes, netwerken of images van $project meer"
-        fi
+        remove_project "$project" "$claim_volumes" || [ "$status" -ne 0 ] || status=1
     fi
     rm -f "$out" "$rc_file" "$env_file"
     for dir in $scratch; do
@@ -118,6 +144,29 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
+
+# Gecommitte bronversie: `start` legt HEAD vast en weigert een vuile werkboom (ook
+# ongevolgde bestanden); `end` controleert dat HEAD en werkboom niet zijn gewijzigd.
+# Beide schrijven SHA en status in het log, zodat het log begint en eindigt met dezelfde
+# bronversie.
+source_commit() {
+    case $1 in
+        start) begin "Gecommitte bronversie vastleggen" ;;
+        end) begin "Bronversie na de controles" ;;
+        *) fail "source_commit: onbekende modus $1" ;;
+    esac
+    must git rev-parse HEAD
+    sc_sha=$(cat "$out")
+    must git status --porcelain=v1
+    if [ "$1" = start ]; then
+        [ ! -s "$out" ] || fail "commit eerst de werkboom; verify test de gecommitte HEAD"
+        source_sha=$sc_sha
+    else
+        [ "$sc_sha" = "$source_sha" ] || fail "HEAD is tijdens de proef gewijzigd ($source_sha -> $sc_sha)"
+        [ ! -s "$out" ] || fail "werkboom is tijdens de proef gewijzigd"
+    fi
+    say "Bronversie $sc_sha, werkboom schoon"
+}
 
 begin() {
     step=$((step + 1))
@@ -183,7 +232,7 @@ create_project() {
     docker image inspect "$db_image" >/dev/null 2>&1 || must docker pull "$db_image"
     # Claim op de projectnaam: de containernaam is per Engine uniek. Alleen na een
     # geslaagde claim ruimt dit script het project ook weer op.
-    [ -z "$(leftovers)" ] || fail "project $project bestaat al; het script ruimt alleen eigen projecten op"
+    [ -z "$(leftovers "$project" "")" ] || fail "project $project bestaat al; het script ruimt alleen eigen projecten op"
     docker create --name "$project-claim" --label "nl.aimm.verify=$project" \
         --entrypoint true "$db_image" >/dev/null || fail "kan projectnaam $project niet claimen"
     owned=1

@@ -5,11 +5,7 @@ set -u
 verify_name=verify-f2.1
 . "$(dirname "$0")/verify-lib.sh"
 
-begin "Gecommitte bronversie vastleggen"
-must git rev-parse HEAD
-source_sha=$(cat "$out")
-must git status --porcelain=v1
-[ ! -s "$out" ] || fail "commit eerst de werkboom; deze proef vereist een schone bronversie"
+source_commit start
 
 begin "Wegwerpproject en images"
 create_project
@@ -24,9 +20,5 @@ say '$ dc run --rm -T --no-deps e2e node --input-type=module - < scripts/identit
 rc=$(cat "$rc_file")
 [ "$rc" -eq 0 ] || fail "browsercontrole exit $rc"
 expect 'F2.1 IDENTITEIT GESLAAGD'
-begin "Bronversie na de controles"
-must git rev-parse HEAD
-[ "$(cat "$out")" = "$source_sha" ] || fail "HEAD is tijdens de proef gewijzigd"
-must git status --porcelain=v1
-[ ! -s "$out" ] || fail "werkboom is tijdens de proef gewijzigd"
+source_commit end
 say 'F2.1 VERIFICATIE GESLAAGD'

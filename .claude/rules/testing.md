@@ -13,25 +13,19 @@
 
 ## Welke controles bij welke wijziging
 
-Draai niet standaard alle verify-scripts. Kies per gewijzigd pad op de eindcommit;
-een pad kan meer rijen raken.
+`sh scripts/verify-select.sh [<base>]` leidt uit `git diff --name-only <base>...HEAD`
+(standaard `main`) af welke controles nodig zijn en drukt ze af als commando's, te
+beginnen met `sh scripts/check.sh`. Dat script is de enige koppeling tussen paden en
+controles; draai niet standaard alle verify-scripts.
 
-| Gewijzigd | Draai naast `sh scripts/check.sh` |
-|---|---|
-| `backend/**` | De integratietests één keer, in de stack van de worktree, met een verse image: `docker compose run --build --rm test` |
-| `compose.yaml`, `docker/**`, toegang (`application/auth.py`, `application/http.py`), `frontend/src/lib/api-client.ts`, `scripts/verify-lib.sh` | `verify-1b.sh` |
-| `scripts/deploy.sh`, `compose.yaml`, `docker/*.Dockerfile` | `verify-deploy.sh` |
-| `backend/src/aimm/backups/**`, `docker/backup.sh`, `docker/db.Dockerfile` | `verify-backup.sh` |
-| `.promptmanager/**`, `docker/setup-env.sh` | `verify-compose-setup.sh` |
-| `backend/src/aimm/securities/**`, de dossierpagina | `verify-f2.1.sh` |
-| `backend/src/aimm/evidence/**`, de EODHD-import | `verify-f2.6.sh` |
-| Een nieuwe feature met een eigen script | dat script |
-| Alleen `*.md` | niets |
-
-- Een feature-verify draait niet de hele integratiesuite; die draait één keer volgens
-  de eerste rij.
-- `verify-f2.6-live.sh` kost EODHD-calls en draait alleen als de opdracht erom vraagt.
-- Een nieuw verify-script krijgt hier een rij in dezelfde commit.
+- Een feature-verify draait niet de hele integratiesuite; die staat als eigen regel in
+  de uitvoer.
+- `verify-f2.6-live.sh` kost EODHD-calls en draait alleen als de opdracht erom vraagt;
+  `--dry-run` draait alleen de gratis droge run tegen de nepleverancier.
+- Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
+  `check.sh` faalt anders (`verify-select.sh --check`).
+- Na een hard gestopte run: `sh scripts/verify-cleanup.sh` toont verlaten
+  wegwerpprojecten, `--apply` ruimt ze op.
 
 ## Proportioneel testen
 

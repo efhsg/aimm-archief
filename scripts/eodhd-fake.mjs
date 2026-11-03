@@ -1,8 +1,12 @@
-// Nepleverancier in EODHD-vorm voor scripts/verify-f2.6.sh, met eigen verzonnen waarden
+// Nepleverancier in EODHD-vorm voor scripts/verify-f2.6.sh en de droge run van
+// scripts/verify-f2.6-live.sh, met eigen verzonnen waarden
 // (geen kopie van een echte levering). Draait als losse container in het stacknetwerk:
 //   node --input-type=module -e "<dit script>"   (poort 8080, sleutel uit FAKE_EODHD_KEY)
 // Elke data-request telt mee, ook een geweigerde. Bediening, niet geteld:
 //   GET /__count                 -> {"requests": n}
+//   GET /api/user?api_token=…    gebruik in EODHD-vorm (apiRequests = n), zoals bij
+//                                EODHD zelf zonder kosten; voor de droge run van
+//                                scripts/verify-f2.6-live.sh
 //   POST /__mode/<modus>         normal | changed (nieuwe koersrij) | invalid (kapotte
 //                                koers) | blocked (elke data-request 403)
 // Logt alleen methode, pad zonder query en status: nooit de sleutel.
@@ -27,7 +31,8 @@ const answers = {
         period: "Interim", value: 0.31, unadjustedValue: "0.31000", currency: null },
     ],
     splits: [{ date: "2019-06-03", split: "3.000000/2.000000" }],
-    fundamentals: { General: { Code: "VRZN", Exchange: "AS", Name: "Verzonnen Voorbeeld N.V.", CurrencyCode: "EUR" },
+    fundamentals: { General: { Code: "VRZN", Exchange: "AS", Name: "Verzonnen Voorbeeld N.V.", CurrencyCode: "EUR",
+        ISIN: "NL000VRZN004", PrimaryTicker: "VRZN.AS" },
       Highlights: { PercentInstitutions: 41.230000000000004 } },
   },
 };
@@ -55,6 +60,14 @@ createServer((request, response) => {
     mode = control[1];
     send(response, 200, { mode });
     console.log(`modus ${mode}`);
+    return;
+  }
+  if (url.pathname === "/api/user") {
+    status = url.searchParams.get("api_token") === key ? 200 : 401;
+    send(response, status, status === 200
+      ? { apiRequests: requests, apiRequestsDate: new Date().toISOString().slice(0, 10), dailyRateLimit: 100000 }
+      : { error: "Unauthenticated" });
+    console.log(`${request.method} ${url.pathname} ${status} (niet geteld)`);
     return;
   }
   requests += 1;

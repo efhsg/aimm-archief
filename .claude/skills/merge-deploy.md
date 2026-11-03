@@ -48,7 +48,10 @@ Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zon
    Schrijf nooit via expliciete paden in de hoofdmap.
 2. `git status --porcelain` is leeg; `git fetch origin main`; `main` is gelijk aan `origin/main`.
 3. Resolveer de worktree en zijn branch met `worktree/list`. Zijn werkboom is schoon
-   en de branch heeft commits die niet in `main` zitten.
+   en de branch heeft commits die niet in `main` zitten. Geen van die commits heeft in
+   zijn bericht een regel `Co-Authored-By:`: `git log --format=%B main..<branch> |
+   grep -iE '^[[:space:]]*co-authored-by:'` vindt niets (`.claude/rules/commits.md`;
+   vangnet voor commits buiten de `commit-msg`-hook).
 4. Het verslag op de branch noemt een review uit een andere sessie en de verwerking
    daarvan (`/triage-code-review`), en `/finalize-changes`-bewijs op de eindcommit.
 5. Sinds de merge-base heeft `main` alleen `*.md` gewijzigd:
@@ -110,6 +113,9 @@ bij. Commit als `DOC:` op `main`, push, en controleer `main` gelijk aan `origin/
 3. Verwijder de branch in de hoofdmap met `git branch -d <branch>`; `-d` weigert een
    branch die niet volledig in `main` zit. Nooit `-D`.
 4. Controleer met `worktree/list` en `git branch --list <branch>`.
+5. `sh scripts/verify-cleanup.sh` (zonder `--apply`) toont verlaten wegwerpprojecten
+   van hard gestopte verify-runs. Meld eventuele resten; opruimen met `--apply` is een
+   keuze van Erwin.
 
 ## Uitvoer
 
@@ -121,7 +127,7 @@ bij. Commit als `DOC:` op `main`, push, en controleer `main` gelijk aan `origin/
 | CI | conclusie | run-ID |
 | Deploy | exit, schemaversie | deploylog, back-up |
 | Verslag | DOC-commit, gepusht | hash |
-| Opruimen | worktree en branch weg | `worktree/list` |
+| Opruimen | worktree en branch weg; verlaten verify-projecten gemeld | `worktree/list`, log van `verify-cleanup.sh` |
 
 ## Stoppunten
 
@@ -132,6 +138,7 @@ Stop zonder volgende mutatie en meld de toestand, het bewijs en de volgende eige
 | Chat staat nog in de worktree | ongewijzigd; `worktree/return` | PromptManager start de vervolgrun op main; zonder die tool Erwin |
 | Hoofdmap vuil of niet gelijk aan `origin/main` | ongewijzigd | Erwin |
 | Geen review, triage of finalize-bewijs op de branch | ongewijzigd | ia rondt de cyclus af |
+| Commitbericht op de branch met `Co-Authored-By:` | ongewijzigd | ia herschrijft het bericht op de branch |
 | `main` heeft code gewijzigd sinds de merge-base, of merge-conflict | ongewijzigd | ia werkt de worktree bij en draait de controles opnieuw |
 | `check.sh` rood of push geweigerd | lokale merge ongedaan | ia of opnieuw `/merge-deploy` |
 | CI rood | gepusht, niet gedeployd | nieuwe cyclus voor het herstel |

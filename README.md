@@ -16,13 +16,19 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities` en `aimm.backups` (modules) en `aimm.application` (HTTP, toegang, CLI, samenstelling) |
 | `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client, `src/generated/` komt uit OpenAPI, `tests/` bevat de Playwright-smoketest |
 | `docker/` | Dockerfiles (`tooling`-, `lockcheck`-, `app`-, `test`- en `e2e`-stage; `db.Dockerfile` met de stages `db` en `backup`), `setup-env.sh`, `db-init.sh` (databaserollen) en `backup.sh` (back-updienst) |
-| `scripts/check.sh` | Laag 1 in één commando, ook in CI |
+| `scripts/check.sh` | Laag 1 in één commando, ook in CI; controleert ook dat elk verify-script in `verify-select.sh` staat |
 | `scripts/api-types.sh` | OpenAPI-export en TypeScript-typen; `--check` is de driftcontrole |
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
-| `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up; deelt met `verify-1b.sh` de wegwerpprojectlogica in `scripts/verify-lib.sh` |
+| `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up |
+| `scripts/verify-lib.sh` | Gedeelde logica van de verify-scripts: wegwerpproject, opruimen op projectlabel en de gecommitte bronversie (`source_commit`) |
+| `scripts/verify-select.sh` | Drukt af welke controles een branch nodig heeft (uit `git diff main...HEAD`); de enige koppeling tussen paden en controles |
+| `scripts/verify-cleanup.sh` | Toont verlaten wegwerpprojecten van hard gestopte verify-runs; `--apply` ruimt ze op |
 | `scripts/deploy.sh` | Brengt aimm-dev na een merge naar de stand van `main` ([Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)) |
 | `scripts/verify-deploy.sh` | Laag-2-verificatie van `deploy.sh` in een wegwerpproject, nooit op aimm-dev |
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
+| `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
+| `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
+| `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
 | `scripts/e2e.sh` | Playwright-smoketest van de worktree; de e2e-image bestaat alleen tijdens de run |
 | `compose.yaml` | Diensten `db`, `api`, `web`, `backup` en de eenmalige `migrate`, `test` en `e2e` |
@@ -330,9 +336,10 @@ actualiteit en een latere mislukte poging. Er is bewust geen importknop.
 | Controle | Commando |
 |---|---|
 | Fixture, herhaalde import, geblokkeerde leverancier en herstel, in een wegwerpproject | `sh scripts/verify-f2.6.sh` (log `artifacts/verify-f2.6-<UTC>.log`) |
-| Echte levering voor `AD.AS`, alleen op aanvraag (4 data-requests, ±13 API-calls) | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` (log en ruwe antwoorden in `artifacts/`) |
+| Echte levering voor `AD.AS`, alleen op aanvraag (4 data-requests, ±13 API-calls), na een droge run tegen de nepleverancier in dezelfde aanroep | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` (log en ruwe antwoorden in `artifacts/`) |
+| Alleen de droge run van de live-proef: dezelfde stappen tegen de nepleverancier, 0 EODHD-calls | `sh scripts/verify-f2.6-live.sh --dry-run` |
 
-`verify-f2.6.sh` gebruikt een synthetische nepleverancier ([eodhd-fake.mjs](scripts/eodhd-fake.mjs))
+`verify-f2.6.sh` en de droge run van `verify-f2.6-live.sh` gebruiken een synthetische nepleverancier ([eodhd-fake.mjs](scripts/eodhd-fake.mjs))
 die elke request telt, nooit de echte leverancier. Echte leveranciersdata komt niet in
 Git; ruwe antwoorden van de live-proef staan alleen in `artifacts/`.
 
@@ -430,7 +437,7 @@ beschrijft elke variabele.
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |
 | `AIMM_API_URL` | Interne API-URL voor de rewrite; build-argument van `web` (wijzigen vraagt een nieuwe `web`-build) |
 | `EODHD_API_KEY` | Leverancierssleutel, alleen voor `aimm import eodhd` via `docker compose run --rm -e EODHD_API_KEY api …`; geen dienst krijgt hem. Leeg mag; dan weigert alleen de import. Zie [Bedrijfsdata](#bedrijfsdata-eodhd-import-f26) |
-| `EODHD_BASE_URL` | Optioneel, alleen voor de nepleverancier van `verify-f2.6.sh`; standaard `https://eodhd.com/api` |
+| `EODHD_BASE_URL` | Optioneel, alleen voor de nepleverancier van `verify-f2.6.sh` en de droge run van `verify-f2.6-live.sh`; standaard `https://eodhd.com/api` |
 | `AIMM_BACKUP_DIR` | Alleen main: `/srv/aimm-backups`, hostpad van de Engine voor de back-ups; zonder deze variabele het volume `backups`. Zie [Back-up en herstel](#back-up-en-herstel) |
 
 De API valideert zijn configuratie bij start en stopt met een melding die de
@@ -457,7 +464,7 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | Pagina toont "De API is niet bereikbaar" | `docker compose ps api` en `docker compose logs api`; de rewrite bereikt `api` niet |
 | Pagina of API geeft 503 | Readinesscommando hierboven; `docker compose ps db`; migratie uitgevoerd? |
 | Poort bezet (`setup-env.sh`) | Pas `AIMM_WEB_PORT` of `AIMM_DB_PORT` in `.env` aan en maak `web` of `db` opnieuw aan (`docker compose up -d --no-deps <dienst>`) |
-| `verify-1b.sh`: geen vrij poortpaar in 8600-8699 / 18600-18699 | Na een onderbroken run (bijvoorbeeld uitval van de Engine) kunnen resten blijven: `docker compose ls -a`, `docker ps -a --filter name=aimm-verify-`; verwijder alleen `aimm-verify-*`, containers met `docker rm -fv` (ook hun anonieme volume) |
+| `verify-1b.sh`: geen vrij poortpaar in 8600-8699 / 18600-18699 | Na een onderbroken run (bijvoorbeeld uitval van de Engine of `kill -9`) kunnen resten blijven: `sh scripts/verify-cleanup.sh` toont verlaten `aimm-verify-*`-projecten, `--apply` ruimt ze op |
 | `migrate`: image ontbreekt | Eerst `docker compose build` (bouwt `<project>-backend`) |
 | Beheermenu: "wacht op de back-updienst" | `docker compose ps backup` en `docker compose logs backup`; draait de dienst en is de migratie uitgevoerd? |
 | `backup` herstart steeds: `Geweigerd: AIMM_BACKUP_DIR …` | Alleen main mag `AIMM_BACKUP_DIR` zetten; haal hem uit de `.env` van dit project |
