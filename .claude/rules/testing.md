@@ -23,7 +23,11 @@ controles; draai niet standaard alle verify-scripts.
 - `verify-f2.6-live.sh` kost EODHD-calls en draait alleen als de opdracht erom vraagt;
   `--dry-run` draait alleen de gratis droge run tegen de nepleverancier.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
-  `check.sh` faalt anders (`verify-select.sh --check`).
+  `check.sh` faalt anders (`verify-select.sh --check`). Uitgezonderd, omdat ze geen
+  productcode controleren: `verify-lib.sh` (een wijziging selecteert alle
+  verify-scripts), `verify-f2.6-live.sh` (betaald), `verify-select.sh` (draait als
+  `--check` in `check.sh`) en `verify-cleanup.sh` (beheer; een wijziging aan dit script
+  of `verify-lib.sh` selecteert de tonende run zonder `--apply`).
 - Na een hard gestopte run: `sh scripts/verify-cleanup.sh` toont verlaten
   wegwerpprojecten, `--apply` ruimt ze op.
 

@@ -39,9 +39,11 @@ backend/src/aimm/evidence/*               verify-f2.6
 frontend/src/components/company-data.tsx  verify-f2.6
 '
 
-# Geen controle in de koppeling: de gedeelde bibliotheek, de live-proef met betaalde
-# EODHD-calls (alleen op uitdrukkelijke aanvraag), de opruimer van verlaten
-# wegwerpprojecten en dit script zelf (check.sh draait --check).
+# Buiten --check (geen controle van productcode; vastgelegd in .claude/rules/testing.md):
+# de gedeelde bibliotheek, de live-proef met betaalde EODHD-calls (alleen op
+# uitdrukkelijke aanvraag), dit script zelf (check.sh draait --check bij elke commit)
+# en de opruimer van verlaten wegwerpprojecten. Die laatste wordt wel geselecteerd,
+# zonder --apply (alleen tonen), als hij zelf of verify-lib.sh wijzigt.
 excluded=' verify-lib verify-f2.6-live verify-cleanup verify-select '
 
 # Verify-scripts die in de koppeling horen, zonder pad en .sh.
@@ -82,6 +84,10 @@ select_path() {
     case $1 in
         scripts/verify-lib.sh)
             for name in $(verify_scripts); do add "$name"; done
+            add verify-cleanup
+            ;;
+        scripts/verify-cleanup.sh)
+            [ ! -f "$1" ] || add verify-cleanup
             ;;
         scripts/verify-*.sh)
             name=${1#scripts/}
@@ -134,7 +140,7 @@ EOF
 
 echo "sh scripts/check.sh"
 printed=' '
-for target in $(targets) $(verify_scripts); do
+for target in $(targets) $(verify_scripts) verify-cleanup; do
     case $printed in *" $target "*) continue ;; esac
     case $selected in *" $target "*) command_for "$target" ;; esac
     printed="$printed$target "

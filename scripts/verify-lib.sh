@@ -14,7 +14,8 @@
 # images (ook oude, dangling images met het label van het project) van het
 # wegwerpproject, het env-bestand en de hulpmappen in $scratch (alleen onder
 # artifacts/.), en controleert dat er niets van over is (anders exitstatus 1).
-# scripts/verify-cleanup.sh gebruikt `remove_project` voor verlaten projecten.
+# scripts/verify-cleanup.sh gebruikt `remove_project` voor verlaten projecten; een run
+# houdt zolang hij leeft een lock (flock) op zijn log.
 # `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
 # controleren die aan het eind; elk verify-script roept beide aan.
 # Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
@@ -39,6 +40,10 @@ if ! (set -C && : >"$log") 2>/dev/null; then
     echo "Log $log bestaat al: er is in dezelfde seconde een andere verify-run gestart." >&2
     exit 1
 fi
+# Zolang de run leeft, houdt hij een lock op zijn log (fd 9; kindprocessen erven die).
+# scripts/verify-cleanup.sh herkent daaraan een lopende run, ongeacht zijn leeftijd.
+exec 9>>"$log"
+flock -n 9 || { echo "Kan geen lock op $log nemen." >&2; exit 1; }
 out="$root/artifacts/.$verify_name-$started.out"
 rc_file="$root/artifacts/.$verify_name-$started.rc"
 env_file="$root/artifacts/.$verify_name-$started.env"
