@@ -89,13 +89,14 @@ data_requests=$(tr -d '\r\n' <"$out")
 begin "Gebruik na de import"
 calls
 calls_after=$calls_now
-# De teller geldt per dag (apiRequestsDate); na een dagwissel begint hij bij 0.
+# De teller geldt per dag (apiRequestsDate). Bij een andere datum is er geen
+# betrouwbaar verschil; dan meldt de proef alleen beide standen.
 if [ "$calls_date" = "$date_before" ]; then
-    used=$((calls_after - calls_before))
+    used="$((calls_after - calls_before)) API-calls"
 else
-    used=$calls_after
+    used="geen verschil (dagwissel): vóór $calls_before op $date_before, na $calls_after op $calls_date"
 fi
-say "API-calls: vóór $calls_before ($date_before), na $calls_after ($calls_date): $used calls voor $data_requests data-requests"
+say "API-calls: vóór $calls_before ($date_before), na $calls_after ($calls_date); $used voor $data_requests data-requests"
 
 begin "Ruwe antwoorden naar $raw_dir, feiten en herkomst"
 mkdir -p "$raw_dir" || fail "kan $raw_dir niet maken"
@@ -122,4 +123,4 @@ must git rev-parse HEAD
 [ "$(cat "$out")" = "$source_sha" ] || fail "HEAD is tijdens de proef gewijzigd"
 must git status --porcelain=v1
 [ ! -s "$out" ] || fail "werkboom is tijdens de proef gewijzigd"
-say "F2.6 LIVE GESLAAGD: $data_requests data-requests, $used API-calls"
+say "F2.6 LIVE GESLAAGD: $data_requests data-requests, $used"

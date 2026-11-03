@@ -277,9 +277,10 @@ de eerste notering op UUID-volgorde; `listings` bevat alle noteringen.
 Migratie `0004` behoudt fictieve gegevens en hun UUID's; ze krijgen geen verzonnen
 ISIN. Deze migratie is uitsluitend vooruit: herstel vraagt een back-up die past bij
 de applicatieversie. `sh scripts/verify-f2.1.sh` controleert API/UI, twee handmatig
-samengestelde echte aandelen, dossierisolatie, validatiefouten, gelijktijdige
-duplicaten en behoud van bestaande gegevens bij migratie, in een eigen
-wegwerpproject. Log: `artifacts/verify-f2.1-<UTC>.log`.
+samengestelde echte aandelen, dossierisolatie en validatiefouten, in een eigen
+wegwerpproject. Log: `artifacts/verify-f2.1-<UTC>.log`. Gelijktijdige duplicaten en
+behoud van bestaande gegevens bij migratie dekken de integratietests
+(`docker compose run --build --rm test`).
 
 ## Bedrijfsdata: EODHD-import (F2.6)
 
@@ -405,7 +406,7 @@ De snelle controles (laag 1: formatting, lint, typen, importgrenzen, pytest zond
 database, driftcontrole van de API-typen) staan in [project.md](.claude/config/project.md#commandos);
 `sh scripts/check.sh` draait ze allemaal, in de PromptManager-runner, in CI of in een
 omgeving met dezelfde toolversies. Tests die PostgreSQL nodig hebben krijgen de marker
-`integration` en draaien met `docker compose run --rm test`.
+`integration` en draaien met een verse image: `docker compose run --build --rm test`.
 
 Na een API-wijziging: `sh scripts/api-types.sh` genereert `frontend/src/generated/`
 opnieuw (OpenAPI-export zonder database of sleutel, daarna openapi-typescript). Bewerk

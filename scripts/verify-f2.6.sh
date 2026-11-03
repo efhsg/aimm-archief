@@ -84,15 +84,12 @@ must git status --porcelain=v1
 begin "Wegwerpproject, images, migratie en stack"
 create_project
 fake_container="$project-eodhd"
-must dc --profile tools build db api web test e2e backup
+must dc --profile tools build db api web e2e backup
 must dc up -d --wait db
 must dc run --rm -T migrate
 expect "Running upgrade 0004 -> 0005"
 must dc up -d --wait api web backup
 wait_job
-
-begin "Integratietests (PostgreSQL, nep-transport met requestteller)"
-must dc run --rm -T test pytest -m integration -p no:cacheprovider -W error -v
 
 begin "Effect met een eodhd-identifier en de nepleverancier"
 api /api/v1/securities --method POST --json '{"company_name":"Verzonnen Voorbeeld N.V.","name":"Verzonnen Voorbeeld","isin":"NL000VRZN004","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"VRZN","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"VRZN.AS","valid_from":"2026-01-01"}]}]}'
