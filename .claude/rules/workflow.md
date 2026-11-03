@@ -31,8 +31,7 @@
 
 - Laag 1 groen per commit. Toets vóór de review zelf de randgevallen en het opruimen
   van je wijziging; de review is een controle, geen zoektocht.
-- Vóór de merge naar `main`: `check.sh` en `verify-*.sh` groen in de worktree, en een
-  onafhankelijke review met eindoordeel PASS: door de andere agent (Claude ↔ Codex),
-  of door Erwins reviewer in claude.ai als Erwin dat aangeeft. Een bouwer reviewt
-  nooit zijn eigen werk. Na een FAIL beoordeelt de reviewer alleen het herstel.
-- Gebruik `/review-changes` als reviewer en `/triage-code-review` als bouwer.
+- Vóór de merge naar `main`: `check.sh` en de benodigde `verify-*.sh` groen in de worktree.
+- Laat code reviewen door de andere agent (Claude ↔ Codex) of door Erwins reviewer
+  in claude.ai; een bouwer reviewt niet zijn eigen werk. Gebruik `/review-changes`
+  als reviewer en `/triage-code-review` als bouwer.

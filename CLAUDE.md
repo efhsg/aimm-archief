@@ -1,7 +1,8 @@
 # CLAUDE.md — Agentconfiguratie AIMM
 
-Dit bestand configureert **Claude Code en Codex** voor de AIMM-repository. Het volgt
-de opbouw van PromptManager; [AGENTS.md](AGENTS.md) verwijst hierheen. Dit bestand
+Dit bestand configureert **Claude Code, Codex en Antigravity** voor de
+AIMM-repository. Het volgt de opbouw van PromptManager; [AGENTS.md](AGENTS.md)
+verwijst hierheen. Dit bestand
 claimt geen werkende software; controleer de actuele bestanden.
 
 ## Rol

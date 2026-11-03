@@ -1,7 +1,7 @@
 # AGENTS.md — Agentconfiguratie AIMM
 
-Dit bestand configureert **AI coding agents** (Codex en andere) voor de
-AIMM-repository.
+Dit bestand configureert **Codex** en **Antigravity** voor de AIMM-repository.
+Claude Code leest `CLAUDE.md` direct. Andere agenttools worden niet gebruikt.
 
 ## Eén bron
 
