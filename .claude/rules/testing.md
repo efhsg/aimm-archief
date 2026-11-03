@@ -18,7 +18,7 @@ een pad kan meer rijen raken.
 
 | Gewijzigd | Draai naast `sh scripts/check.sh` |
 |---|---|
-| `backend/**` | De integratietests één keer, in de stack van de worktree: `docker compose run --rm test` |
+| `backend/**` | De integratietests één keer, in de stack van de worktree, met een verse image: `docker compose run --build --rm test` |
 | `compose.yaml`, `docker/**`, toegang (`application/auth.py`, `application/http.py`), `frontend/src/lib/api-client.ts`, `scripts/verify-lib.sh` | `verify-1b.sh` |
 | `scripts/deploy.sh`, `compose.yaml`, `docker/*.Dockerfile` | `verify-deploy.sh` |
 | `backend/src/aimm/backups/**`, `docker/backup.sh`, `docker/db.Dockerfile` | `verify-backup.sh` |
