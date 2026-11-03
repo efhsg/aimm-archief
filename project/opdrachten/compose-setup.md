@@ -3,8 +3,8 @@
 **Status:** klaar om te bouwen (3 november 2026).
 **Cyclus:** [Ontwikkelcyclus](../../.claude/rules/workflow.md#ontwikkelcyclus), stap 1.
 **Branch:** `feature/compose-setup`, in een eigen worktree (`worktree/create`).
-**Mergevolgorde:** na `feature/f2.6-eodhd-import`. Is F2.6 eerder gemerged, werk deze
-worktree dan bij en draai de controles opnieuw vóór `/merge-deploy`.
+**Mergevolgorde:** vóór F2.6. De eerste F2.6-worktree is zonder werk verwijderd; een
+nieuwe F2.6-worktree krijgt na deze merge meteen een werkende setup.
 
 ## Doel
 
