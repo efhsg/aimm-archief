@@ -39,10 +39,11 @@ expect_contract() {
         [ -n "$value" ] || fail "$secret ontbreekt in de .env van de worktree"
         if grep -qF -- "$value" "$out"; then fail "uitvoer van de setup bevat $secret"; fi
     done
-    say "\$ (cd worktree && docker compose config --format json)"
-    (cd "$tree" && docker compose config --format json) >"$out" 2>&1 </dev/null ||
+    say "\$ (cd worktree && docker compose config)"
+    (cd "$tree" && docker compose config) >"$out" 2>&1 </dev/null ||
         fail "docker compose config faalt in de worktree"
-    grep -qx "  \"name\": \"$1\"," "$out" || fail "docker compose config geeft niet de naam $1"
+    # De projectnaam is de enige YAML-sleutel `name` op het hoogste niveau (kolom 0).
+    [ "$(sed -n 's/^name: //p' "$out")" = "$1" ] || fail "docker compose config geeft niet de naam $1"
     containers=$(docker ps -aq --filter "label=com.docker.compose.project=$1")
     [ -z "$containers" ] || fail "containers van project $1 na de setup: $containers"
     say "  docker compose config: $1; geen containers met het projectlabel"
