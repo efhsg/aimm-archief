@@ -38,6 +38,12 @@ script, zodat een nieuw verify-script ze vanzelf goed doet.
    `scripts/check.sh` draait die controle, zodat CI een vergeten rij vangt.
 5. **Gebruik.** `.claude/skills/finalize-changes.md` stap 3 gebruikt
    `sh scripts/verify-select.sh`. Werk de README bij in de tabel met scripts.
+6. **Geen AI-attributie.** Een `commit-msg`-hook in `.githooks/` weigert een bericht
+   met een regel `Co-Authored-By:` (hoofdletterongevoelig), met een korte melding die
+   naar `.claude/rules/commits.md` verwijst. De hook geldt in alle worktrees via
+   `core.hooksPath`. Vangnet voor commits van buiten die hook: `/merge-deploy` stap 1
+   weigert een branch waarvan een commitbericht zo'n regel bevat. Noem de hook in
+   `commits.md`.
 
 Buiten scope: een opruimer voor resten van hard gestopte sessies, en het
 samenvoegen of inkorten van verify-scripts.
@@ -53,6 +59,8 @@ samenvoegen of inkorten van verify-scripts.
 - Bewijs voor punt 1: een verify-run waarin een met `dc run -d` gestarte container na
   een bewust veroorzaakte afwijking toch wordt opgeruimd, met `Geen containers,
   volumes, netwerken of images` in het log.
+- Bewijs voor punt 6: een proefcommit met `Co-Authored-By:` wordt geweigerd, dezelfde
+  commit zonder die regel slaagt; maak beide in een wegwerpclone, niet op de branch.
 
 ## Eindtoestand
 
@@ -60,5 +68,6 @@ samenvoegen of inkorten van verify-scripts.
 - [ ] Eén functie voor de broncommit, gebruikt door alle verify-scripts; geen kopieën meer.
 - [ ] `verify-select.sh` is de enige koppeling tussen paden en controles; `testing.md` en `finalize-changes.md` verwijzen ernaar.
 - [ ] `check.sh` faalt bij een verify-script dat niet in de koppeling staat.
+- [ ] De `commit-msg`-hook weigert `Co-Authored-By:`; `/merge-deploy` weigert een branch met zo'n bericht.
 - [ ] `check.sh` en alle verify-scripts groen op de eindcommit; de drie voorbeelden en het opruimbewijs staan in het verslag.
 - [ ] Verslag en todo bijgewerkt; daarna review, triage, `/finalize-changes` en `/commit-push` volgens de cyclus.
