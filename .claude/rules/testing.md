@@ -11,6 +11,28 @@
   klein `scripts/verify-<stap>.sh`; deel alleen de wegwerpprojectlogica.
 - Alleen documentatie of agentinstructies gewijzigd: geen testruns.
 
+## Welke controles bij welke wijziging
+
+Draai niet standaard alle verify-scripts. Kies per gewijzigd pad op de eindcommit;
+een pad kan meer rijen raken.
+
+| Gewijzigd | Draai naast `sh scripts/check.sh` |
+|---|---|
+| `backend/**` | De integratietests één keer, in de stack van de worktree: `docker compose run --rm test` |
+| `compose.yaml`, `docker/**`, toegang (`application/auth.py`, `application/http.py`), `frontend/src/lib/api-client.ts`, `scripts/verify-lib.sh` | `verify-1b.sh` |
+| `scripts/deploy.sh`, `compose.yaml`, `docker/*.Dockerfile` | `verify-deploy.sh` |
+| `backend/src/aimm/backups/**`, `docker/backup.sh`, `docker/db.Dockerfile` | `verify-backup.sh` |
+| `.promptmanager/**`, `docker/setup-env.sh` | `verify-compose-setup.sh` |
+| `backend/src/aimm/securities/**`, de dossierpagina | `verify-f2.1.sh` |
+| `backend/src/aimm/evidence/**`, de EODHD-import | `verify-f2.6.sh` |
+| Een nieuwe feature met een eigen script | dat script |
+| Alleen `*.md` | niets |
+
+- Een feature-verify draait niet de hele integratiesuite; die draait één keer volgens
+  de eerste rij.
+- `verify-f2.6-live.sh` kost EODHD-calls en draait alleen als de opdracht erom vraagt.
+- Een nieuw verify-script krijgt hier een rij in dezelfde commit.
+
 ## Proportioneel testen
 
 Erwin is de enige gebruiker en ontwikkelaar; er is geen apart QA- of acceptatieteam.
