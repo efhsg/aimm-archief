@@ -21,7 +21,7 @@
 # script zonder iets te schrijven (exit 1).
 #
 # Opties (verify): --env-file PAD (doelbestand in plaats van .env), --project NAAM
-# (in plaats van de naamformule) en --port WEBPOORT (vast poortpaar WEBPOORT en
+# (in plaats van de naamformule; ook .promptmanager/compose-setup.sh) en --port WEBPOORT (vast poortpaar WEBPOORT en
 # WEBPOORT + 10000). Met een optie maakt het script alleen een nieuw bestand: bestaat
 # het doelbestand al, dan stopt het zonder te schrijven (exit 1). Met --port leest het
 # geen .env van andere worktrees (de aanroeper reserveert de poorten) en toetst de
