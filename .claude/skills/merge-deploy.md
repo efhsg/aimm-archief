@@ -106,9 +106,10 @@ bij. Commit als `DOC:` op `main`, push, en controleer `main` gelijk aan `origin/
    die kan van de hoofdmap komen.
 2. Verwijder de worktree met PromptManager `worktree/remove`. Dat bewaart
    `artifacts/` in het archief van PromptManager
-   (`yii/runtime/worktree-artifacts/<project-id>/<suffix>/`), maar laat de branch staan.
-3. Verwijder de branch in de hoofdmap met `git branch -d <branch>`; `-d` weigert een
-   branch die niet volledig in `main` zit. Nooit `-D`.
+   (`yii/runtime/worktree-artifacts/<project-id>/<suffix>/`) en verwijdert ook de branch.
+3. Staat de branch er daarna nog, verwijder hem dan in de hoofdmap met
+   `git branch -d <branch>`; `-d` weigert een branch die niet volledig in `main` zit.
+   Nooit `-D`.
 4. Controleer met `worktree/list` en `git branch --list <branch>`.
 
 ## Uitvoer
