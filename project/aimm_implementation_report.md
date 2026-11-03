@@ -640,3 +640,31 @@ tweede run zonder nieuwe commits wijzigt niets" geldt dus niet tussen host en ru
 worktree `aimm-feature-f2-1-security-identity` kan via PromptManager worden
 verwijderd; die heeft geen eigen Compose-project. F2.1 blijft open totdat elk
 aandeel een notitie en een document heeft.
+
+## Compose-setup voor PromptManager-worktrees (Claude, 3 november 2026)
+
+Branch `feature/compose-setup` (`cca3530`), worktree 127 via de PromptManager-tool.
+Opdracht: [compose-setup](opdrachten/compose-setup.md). Niet gemerged; aimm-dev is niet
+gebruikt of gewijzigd.
+
+`.promptmanager/compose-setup.sh <naam>` weigert in de hoofdmap (exit 1) en bij een
+ongeldige of ontbrekende naam (exit 2). Zonder `.env` maakt het die via
+`setup-env.sh --project <naam>`; met dezelfde naam vult `setup-env.sh` alleen aan; met
+een andere naam wordt `.env` eerst `.env.voor-compose-setup`. Bestaat dat bestand al,
+dan stopt het zonder wijziging (exit 1): er wordt niets gewist. Het start niets en
+toont geen geheimen. `.env.voor-compose-setup` staat in `.gitignore`; `.dockerignore`
+sloot `**/.env.*` al uit. Alle gebouwde images in `compose.yaml` heten al
+`${COMPOSE_PROJECT_NAME}-…`; geen gedeelde tags, geen wijziging nodig.
+
+| Controle | Commando | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|
+| Laag 1 op `cca3530` | `sh scripts/check.sh` | 0 | `check-compose-setup-cca3530.log` |
+| Compose-setup in wegwerpclone en tijdelijke worktree | `sh scripts/verify-compose-setup.sh` | 0 | `verify-compose-setup-20261103T133948Z.log` |
+| Fase 1 | `sh scripts/verify-1b.sh` | 0 | `verify-1b-20261103T133951Z.log` |
+| Deploy (stap 9 is de bedoelde mislukte migratie) | `sh scripts/verify-deploy.sh` | 0 | `verify-deploy-20261103T134401Z.log` |
+| Back-up | `sh scripts/verify-backup.sh` | 0 | `verify-backup-20261103T134557Z.log` |
+| Retry Setup eigen worktree, twee keer | PromptManager `worktree/setup` (project 36, worktree 127) | `complete`, `complete` | `.env` vóór en na de tweede run gelijk (SHA-256); project `pm36-wt127-e12f89` |
+
+Open: review uit een andere sessie, triage en `/merge-deploy` (na F2.6). Draaide er
+vóór een geslaagde setup al een stack onder een andere naam, dan ruimt `worktree/remove`
+die niet op; `.env.voor-compose-setup` toont de oude naam.
