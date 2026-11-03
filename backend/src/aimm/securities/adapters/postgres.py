@@ -18,9 +18,14 @@ from sqlalchemy import (
     UniqueConstraint,
     select,
 )
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from aimm.securities.contracts import (
+    DUPLICATE_ISIN_MESSAGE,
+    DUPLICATE_LISTING_MESSAGE,
+    DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
+    DuplicateIdentityError,
     Listing,
     ListingInput,
     ProviderIdentifier,
@@ -29,6 +34,20 @@ from aimm.securities.contracts import (
 )
 
 SCHEMA = "securities"
+
+
+def identity_conflict(error: IntegrityError) -> DuplicateIdentityError | None:
+    """Herken opslagconflicten; de aanroeper vertaalt ze pas na rollback."""
+    constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+    if not isinstance(constraint, str):
+        return None
+    messages = {
+        "uq_securities_isin": DUPLICATE_ISIN_MESSAGE,
+        "uq_provider_identifiers_provider_code": DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
+        "uq_listings_exchange_symbol": DUPLICATE_LISTING_MESSAGE,
+    }
+    message = messages.get(constraint)
+    return None if message is None else DuplicateIdentityError(message)
 
 
 class Base(DeclarativeBase):

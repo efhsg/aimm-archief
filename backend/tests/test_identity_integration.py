@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from datetime import date
 from decimal import Decimal
-from uuid import uuid4
+from threading import Barrier
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -19,7 +20,14 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
-from aimm.securities.contracts import DuplicateIdentityError, ProviderIdentifierInput
+from aimm.securities.adapters.postgres import PostgresSecuritiesStore
+from aimm.securities.contracts import (
+    DUPLICATE_ISIN_MESSAGE,
+    DUPLICATE_LISTING_MESSAGE,
+    DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
+    DuplicateIdentityError,
+    ProviderIdentifierInput,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -45,7 +53,7 @@ def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: 
         assert client.get(f"{path}/{uuid4()}", headers=headers).status_code == 404
         baseline = client.get(path, headers=headers).json()
         cases = [
-            (AHOLD, 409, "ISIN"),
+            (AHOLD, 409, DUPLICATE_ISIN_MESSAGE),
             (replace(ASML, isin="NL0010273216"), 422, "controlecijfer"),
             (replace(ASML, listings=(replace(ASML.listings[0], currency="ZZZ"),)), 422, "ISO 4217"),
             (
@@ -63,14 +71,16 @@ def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: 
                     ),
                 ),
                 409,
-                "leverancier en code",
+                DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
             ),
-            (replace(ASML, isin="GB0002634946"), 409, "beurs en ticker"),
+            (replace(ASML, isin="GB0002634946"), 409, DUPLICATE_LISTING_MESSAGE),
         ]
         for request, status, message in cases:
             response = client.post(path, json=jsonable_encoder(asdict(request)), headers=headers)
             assert response.status_code == status, response.text
             assert message.casefold() in response.json()["detail"].casefold()
+            if status == 409:
+                assert response.json()["detail"] == message
             assert client.get(path, headers=headers).json() == baseline
     engine = create_engine(test_database_url, hide_parameters=True)
     with engine.connect() as connection:
@@ -78,8 +88,22 @@ def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: 
     engine.dispose()
 
 
-def test_concurrent_duplicate_isin_is_explained_and_atomic(test_database_url: str) -> None:
+def test_concurrent_duplicate_isin_is_explained_and_atomic(
+    test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     runtime = Runtime(Settings(database_url=test_database_url))
+    # Beide aanvragen moeten de controles vooraf afronden vóór de eerste write.
+    # Het conflict komt zo gegarandeerd uit PostgreSQL en niet uit de preflight.
+    before_write = Barrier(2)
+    add_company = PostgresSecuritiesStore.add_company
+
+    def synchronized_add_company(
+        store: PostgresSecuritiesStore, company_id: UUID, name: str, seed_key: str | None
+    ) -> None:
+        before_write.wait(timeout=10)
+        add_company(store, company_id, name, seed_key)
+
+    monkeypatch.setattr(PostgresSecuritiesStore, "add_company", synchronized_add_company)
 
     def create() -> str:
         try:
@@ -90,7 +114,7 @@ def test_concurrent_duplicate_isin_is_explained_and_atomic(test_database_url: st
     try:
         with ThreadPoolExecutor(max_workers=2) as executor:
             results = list(executor.map(lambda _: create(), range(2)))
-        assert sum("ISIN" in result for result in results) == 1
+        assert results.count(DUPLICATE_ISIN_MESSAGE) == 1
         assert len(use_cases.list_securities(runtime.securities)) == 1
     finally:
         runtime.dispose()
@@ -116,9 +140,17 @@ def test_forward_migration_preserves_existing_fictitious_identity(test_database_
             ),
             {"id": listing_id, "security": security_id},
         )
+    command.upgrade(Config("alembic.ini"), "head")
+    command.upgrade(Config("alembic.ini"), "head")
+    with engine.connect() as connection:
+        names = connection.scalars(
+            text(
+                "SELECT conname FROM pg_constraint "
+                "WHERE conrelid = 'securities.provider_identifiers'::regclass AND contype = 'c'"
+            )
+        ).all()
+        assert names == ["ck_provider_identifiers_validity"]
     engine.dispose()
-    command.upgrade(Config("alembic.ini"), "head")
-    command.upgrade(Config("alembic.ini"), "head")
     runtime = Runtime(Settings(database_url=test_database_url))
     try:
         security = use_cases.seed_demo_security(runtime.securities)

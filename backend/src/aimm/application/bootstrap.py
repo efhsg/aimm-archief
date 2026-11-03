@@ -15,9 +15,8 @@ from sqlalchemy.pool import NullPool
 from aimm.application.config import Settings
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
-from aimm.securities.adapters.postgres import PostgresSecuritiesStore
+from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
-from aimm.securities.contracts import DuplicateIdentityError
 
 # Begrensde wachttijd: een onbereikbare database geeft snel een fout in plaats van te hangen.
 _CONNECT_TIMEOUT_SECONDS = 3
@@ -52,14 +51,9 @@ class Runtime:
                 yield Securities(PostgresSecuritiesStore(session))
         except IntegrityError as error:
             # Vang ook een gelijktijdige create na de preflight af, ná rollback.
-            constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
-            messages = {
-                "uq_securities_isin": "Er bestaat al een effect met deze ISIN",
-                "uq_provider_identifiers_provider_code": "Leverancier en code zijn al gekoppeld",
-                "uq_listings_exchange_symbol": "Beurs en ticker zijn al gekoppeld",
-            }
-            if constraint in messages:
-                raise DuplicateIdentityError(messages[constraint]) from None
+            conflict = identity_conflict(error)
+            if conflict is not None:
+                raise conflict from None
             raise
 
     @contextmanager

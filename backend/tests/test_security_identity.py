@@ -76,6 +76,8 @@ ASML = CreateSecurity(
             "Geldigheid",
         ),
         (replace(AHOLD, company_name="  "), "Onderneming"),
+        (replace(AHOLD, company_name="A\x7fB"), "stuurtekens"),
+        (replace(AHOLD, company_name="A\x80B"), "stuurtekens"),
     ],
 )
 def test_invalid_identity_never_reaches_store(identity: CreateSecurity, message: str) -> None:

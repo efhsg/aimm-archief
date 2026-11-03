@@ -6,6 +6,9 @@ from decimal import Decimal
 from uuid import UUID
 
 SECURITY_NAME_MAX_LENGTH = 200
+DUPLICATE_ISIN_MESSAGE = "Er bestaat al een effect met deze ISIN"
+DUPLICATE_LISTING_MESSAGE = "Deze beurs en ticker zijn al gekoppeld"
+DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE = "Deze leverancier en code zijn al gekoppeld"
 
 
 @dataclass(frozen=True, slots=True)

@@ -70,6 +70,10 @@ try {
     await page.getByRole('heading', { name: security.name, exact: true }).waitFor();
     assert.deepEqual((await api('GET', `${path}/${security.id}`)).body, security);
   }
+  await page.goto(`${origin}/aandelen/geen-uuid`);
+  await page.getByRole('alert').filter({ hasText: 'Onbekend aandeel.' }).waitFor();
+  assert(!(await page.getByRole('alert').innerText()).includes('ingevulde velden'));
+  console.log('DOSSIER: ongeldig adres toont Onbekend aandeel.');
   const baseline = (await api('GET', path)).body;
   for (const [input, status, message] of [
     [aholdInput, 409, 'ISIN'],

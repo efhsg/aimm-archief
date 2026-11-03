@@ -37,7 +37,7 @@ def upgrade() -> None:
         sa.UniqueConstraint("provider", "code", name="uq_provider_identifiers_provider_code"),
         sa.CheckConstraint(
             "valid_until IS NULL OR valid_until >= valid_from",
-            name="ck_provider_identifiers_validity",
+            name=op.f("ck_provider_identifiers_validity"),
         ),
         schema="securities",
     )

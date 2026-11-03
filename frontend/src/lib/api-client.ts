@@ -167,7 +167,14 @@ export async function listSecurities(signal: AbortSignal): Promise<Security[]> {
 }
 
 export async function getSecurity(id: string, signal: AbortSignal): Promise<Security> {
-  return parseSecurity(await requestJson(`/api/v1/securities/${encodeURIComponent(id)}`, signal));
+  try {
+    return parseSecurity(await requestJson(`/api/v1/securities/${encodeURIComponent(id)}`, signal));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) {
+      throw new ApiError("http", "Onbekend aandeel.", error.status);
+    }
+    throw error;
+  }
 }
 
 // Eén poging, geen retry; het antwoord is het opgeslagen object na de commit.

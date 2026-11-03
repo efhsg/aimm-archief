@@ -8,11 +8,15 @@ import re
 from dataclasses import replace
 from decimal import Decimal
 from typing import Protocol
+from unicodedata import category
 from uuid import UUID, uuid4
 
 from iso4217 import Currency
 
 from aimm.securities.contracts import (
+    DUPLICATE_ISIN_MESSAGE,
+    DUPLICATE_LISTING_MESSAGE,
+    DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
     SECURITY_NAME_MAX_LENGTH,
     CreateSecurity,
     DuplicateIdentityError,
@@ -96,13 +100,13 @@ class Securities:
         """Valideer alles vóór de eerste write; onderneming/effect/noteringen zijn atomair."""
         request = _validate_identity(request)
         if self._store.identity_exists(request.isin):
-            raise DuplicateIdentityError("Er bestaat al een effect met deze ISIN")
+            raise DuplicateIdentityError(DUPLICATE_ISIN_MESSAGE)
         for listing in request.listings:
             if self._store.listing_exists(listing.exchange, listing.symbol):
-                raise DuplicateIdentityError("Deze beurs en ticker zijn al gekoppeld")
+                raise DuplicateIdentityError(DUPLICATE_LISTING_MESSAGE)
             for identifier in listing.provider_identifiers:
                 if self._store.provider_identifier_exists(identifier.provider, identifier.code):
-                    raise DuplicateIdentityError("Deze leverancier en code zijn al gekoppeld")
+                    raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
         company_id, security_id = uuid4(), uuid4()
         self._store.add_company(company_id, request.company_name, None)
         self._store.add_security(
@@ -147,7 +151,7 @@ class Securities:
 
 def _text(value: str, field: str) -> str:
     value = value.strip()
-    if not 1 <= len(value) <= 200 or any(ord(c) < 32 for c in value):
+    if not 1 <= len(value) <= 200 or any(category(c) == "Cc" for c in value):
         raise InvalidIdentityError(f"{field}: gebruik 1 tot en met 200 tekens zonder stuurtekens")
     try:
         value.encode("utf-8")
