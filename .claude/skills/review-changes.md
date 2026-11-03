@@ -6,7 +6,7 @@ description: Onafhankelijke review van een AIMM-branch met eindoordeel PASS of F
 # Review Changes
 
 Beoordeel de commits van een branch vóór de merge naar `main`. Dit is de
-onafhankelijke review uit `.claude/rules/workflow.md` → Review en merge: een controle, geen zoektocht.
+onafhankelijke review uit `.claude/rules/workflow.md` → Ontwikkelcyclus (stap 2): een controle, geen zoektocht.
 De review wijzigt geen bestanden; de bouwer herstelt en legt het oordeel vast.
 
 ## Persona

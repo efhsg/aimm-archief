@@ -1,7 +1,8 @@
 # Skills Index
 
 Skills zijn herbruikbare contracten met algoritme, uitvoer en stoppunten. Commands in
-`.claude/commands/` roepen ze aan; het skillbestand is de bron.
+`.claude/commands/` roepen ze aan; het skillbestand is de bron. De volgorde staat in
+`.claude/rules/workflow.md` → Ontwikkelcyclus.
 
 ## Gebruik
 
@@ -10,16 +11,22 @@ Skills zijn herbruikbare contracten met algoritme, uitvoer en stoppunten. Comman
 3. Volg het contract: bronnen, algoritme, uitvoer, Klaar.
 4. Houd deze index actueel bij een nieuwe of gewijzigde skill.
 
-## Review
+## Ontwikkelcyclus
 
-| Skill | Beschrijving | Contract |
-|-------|--------------|----------|
-| Review Changes | Onafhankelijke review van een branch met eindoordeel PASS of FAIL | `skills/review-changes.md` |
-| Triage Code Review | Externe codereview toetsen tegen code en afspraken | `skills/triage-code-review.md` |
+| Stap | Skill | Beschrijving | Contract |
+|------|-------|--------------|----------|
+| 2 | Review Changes | Onafhankelijke review van een branch met eindoordeel PASS of FAIL | `skills/review-changes.md` |
+| 3 | Triage Code Review | Review toetsen tegen code en afspraken; alle geldige punten herstellen | `skills/triage-code-review.md` |
+| 4 | Finalize Changes | Regels, bewijs op de eindcommit, verslag en todo, staging | `skills/finalize-changes.md` |
+| 5 | Commit and Push | Commit; push alleen `main` vanuit de hoofdmap | `skills/commit-push.md` |
+| 6–7 | Merge Deploy | Merge, push, CI, deploy, verslag en opruimen in één run | `skills/merge-deploy.md` |
 
 ## Commands
 
-| Command | Skill | Doel |
-|---------|-------|------|
-| `/review-changes` | `skills/review-changes.md` | Review als niet-bouwer, vóór de merge |
-| `/triage-code-review` | `skills/triage-code-review.md` | Review verwerken als bouwer |
+| Command | Skill | Wie |
+|---------|-------|-----|
+| `/review-changes` | `skills/review-changes.md` | Reviewer, niet de bouwer |
+| `/triage-code-review` | `skills/triage-code-review.md` | ia |
+| `/finalize-changes` | `skills/finalize-changes.md` | ia |
+| `/commit-push` | `skills/commit-push.md` | ia, of wie `*.md` op `main` vastlegt |
+| `/merge-deploy` | `skills/merge-deploy.md` | Sessie op de hoofdmap, gestart door Erwin |

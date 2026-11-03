@@ -27,11 +27,24 @@
 - Push alleen `main`. Branches van worktrees blijven lokaal en gaan nooit naar de
   remote; CI draait na de push op `main` (dezelfde `check.sh`).
 
-## Review en merge
+## Ontwikkelcyclus
+
+De regie ligt in PromptManager. Eén implementatieagent (ia) bouwt een specificatie
+zelfstandig af; Erwin geeft de review door en start de merge.
+
+| # | Stap | Wie | Hoe |
+|---|---|---|---|
+| 1 | Specificatie bouwen | ia, in een eigen worktree | Het item uit het [plan van aanpak](../../project/aimm_plan_van_aanpak.md) met de opdracht in `project/opdrachten/<feature>.md` |
+| 2 | Review | andere sessie, bij voorkeur een andere provider | `/review-changes` |
+| 3 | Triage en herstel van alle geldige punten | ia | `/triage-code-review <review>` |
+| 4 | Afronden | ia | `/finalize-changes` |
+| 5 | Commit op de branch | ia | `/commit-push` |
+| 6–7 | Merge, push, CI, deploy en opruimen, in één run | sessie op de hoofdmap, gestart door Erwin | `/merge-deploy <worktree>` |
 
 - Laag 1 groen per commit. Toets vóór de review zelf de randgevallen en het opruimen
-  van je wijziging; de review is een controle, geen zoektocht.
-- Vóór de merge naar `main`: `check.sh` en de benodigde `verify-*.sh` groen in de worktree.
-- Laat code reviewen door de andere agent (Claude ↔ Codex) of door Erwins reviewer
-  in claude.ai; een bouwer reviewt niet zijn eigen werk. Gebruik `/review-changes`
-  als reviewer en `/triage-code-review` als bouwer.
+  van je wijziging; de review is een controle, geen zoektocht en geen poort.
+- Een bouwer reviewt niet zijn eigen werk. Na het herstel volgt geen tweede review.
+- Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is.
+- Merge niet via de merge-back-knop van PromptManager: dan volgen push en deploy
+  niet vanzelf, en kan een andere wijziging ertussen komen. `/merge-deploy` voert
+  merge, push, CI, deploy en opruimen in vaste volgorde uit.

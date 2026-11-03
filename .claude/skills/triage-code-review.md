@@ -1,13 +1,14 @@
 ---
 name: triage-code-review
-description: Beoordeel een externe codereview van een AIMM-branch kritisch tegen code en afspraken en lever geordende herstelpunten
+description: Beoordeel een externe codereview van een AIMM-branch kritisch tegen code en afspraken en herstel alle geldige punten
 ---
 
 # Triage Code Review
 
-Verwerk een externe codereview: van de andere agent (`/review-changes`) of van
-Erwins reviewer in claude.ai. Toets elk punt aan de code en de AIMM-afspraken en
-lever een triageverslag. De triage zelf wijzigt geen code.
+Verwerk een externe codereview (`/review-changes` uit een andere sessie). Toets elk
+punt aan de code en de AIMM-afspraken, lever een triageverslag en herstel daarna
+alle geldige punten op de branch. Dit is stap 3 van `.claude/rules/workflow.md` →
+Ontwikkelcyclus. De classificatie (stap 1–5) wijzigt nog geen code.
 
 ## Persona
 
@@ -148,25 +149,20 @@ Ontbrekend bewijs is meestal een uit te voeren controle (`check.sh`, een
 
 Laat lege kopjes weg.
 
-### Afsluiting
+## Herstel
 
-Zijn er geldige punten, eindig dan met deze keuzeregel als laatste regel:
+Zonder geldige punten: sla deze stap over. Anders, zonder nieuwe keuzevraag:
 
-```text
-Herstel geldige punten / Herstel alleen kritiek en hoog / Stoppen?
-```
+1. Herstel alle geldige punten op de branch, in de volgorde van herstel. Stuit een
+   punt op een stoppunt (afspraak wijzigen), herstel de overige punten eerst.
+2. Draai laag 1 en de laag-2-controle die bij de herstelde paden hoort.
+3. Leg in het implementatieverslag vast: de review letterlijk met reviewer en bron,
+   deze triage, en het herstel met commando, exitstatus en logpad.
+4. Commit het herstel op de branch (`FIX:` of passend prefix). Er volgt geen tweede
+   review; de volgende stap is `/finalize-changes`.
 
-Beëindig de beurt direct na de keuze. Een herstelkeuze machtigt in de volgende
-beurt tot:
-
-- het herstel van de gekozen punten op de branch;
-- laag 1 en de benodigde laag-2-controle;
-- het vastleggen in het implementatieverslag: de review, deze triage en het herstel
-  met commando, exitstatus en logpad.
-
-Een geldig punt dat niet wordt hersteld, wordt een todo-punt. Na een FAIL
-beoordeelt de reviewer daarna alleen het herstel (`/review-changes herstel <vorige-sha>`
-in de sessie van de andere agent). Zonder geldige punten is er geen keuzeregel.
+Een geldig punt dat buiten de opdracht valt en niet wordt hersteld, wordt een
+todo-punt met reden.
 
 ## Stoppunten
 
@@ -203,4 +199,6 @@ Stel bij elk stoppunt deze ene vraag en beëindig de beurt.
 - Elk punt is getoetst en geclassificeerd; informatie telt niet mee als herstel.
 - Elke afwijzing heeft bewijs; elk geldig punt heeft bestand, ernst, moeite en herstel.
 - De status volgt de geldige punten.
-- Geen code gewijzigd tijdens de triage.
+- Geen code gewijzigd vóór de classificatie af was.
+- Alle geldige punten zijn hersteld en gecommit, of staan met reden als todo-punt.
+- Review, triage en herstelbewijs staan in het implementatieverslag.

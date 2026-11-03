@@ -11,7 +11,8 @@ onder `project/`; dit bestand verwijst ernaar.
 - `/tmp` is `noexec`: maak omgevingen, builds en tijdelijke bestanden in de worktree
   of onder `$HOME`.
 - `aimm-dev` (de instantie van de hoofdmap) is Erwins werkinstantie met echte data.
-  Test er niet tegen; werk hem alleen bij na een merge, met `sh scripts/deploy.sh`.
+  Test er niet tegen; werk hem alleen bij na een merge, via `/merge-deploy`
+  (dat draait `sh scripts/deploy.sh`).
 
 ## Leesroute
 

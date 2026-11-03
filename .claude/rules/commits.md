@@ -1,7 +1,7 @@
 # Commit Message Format
 
 Overgenomen uit PromptManager `.claude/rules/commits.md` (`a5301a57`). Weggelaten:
-de PromptManager-testpoort en `/commit-push`.
+de PromptManager-testpoort. Committen en pushen: `/commit-push`.
 
 ## Prefixes
 

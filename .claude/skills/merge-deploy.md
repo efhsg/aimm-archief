@@ -1,0 +1,132 @@
+---
+name: merge-deploy
+description: Merge een afgeronde AIMM-worktree naar main en voer push, CI, deploy, verslag en opruimen in vaste volgorde uit
+---
+
+# Merge Deploy
+
+Stap 6–7 van `.claude/rules/workflow.md` → Ontwikkelcyclus, in één run vanuit de
+hoofdmap. Erwin start `/merge-deploy <worktree>`; die aanroep autoriseert merge, push,
+deploy van aimm-dev, de DOC-commit op `main` en het verwijderen van de worktree.
+
+Elke stap begint pas als de vorige bewezen geslaagd is. Zo komt er geen andere
+wijziging tussen merge en deploy, en vergeet niemand een stap.
+
+## Persona
+
+Releasebeheerder die volgorde bewaakt, niets dubbel uitvoert en bij twijfel stopt
+vóór een onomkeerbare stap (`.claude/rules/execution-evidence.md`).
+
+## Invoer
+
+- `worktree`: naam of branch van de afgeronde worktree (uit `worktree/list`).
+
+## Algoritme
+
+### 0. Hervatting
+
+Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zonder bewijs:
+
+| Bewijs | Stap klaar |
+|---|---|
+| `git merge-base --is-ancestor <branch> main` | 2 (merge) |
+| `git fetch origin main`; de merge zit in `origin/main` | 4 (push) |
+| CI-run op die commit met conclusie `success` | 5 (CI) |
+| `artifacts/deploy-*.log` met `DEPLOY GESLAAGD: aimm-dev op <sha>` voor deze of een latere commit | 6 (deploy) |
+| Sectie in het verslag met deze merge-commit | 7 (verslag) |
+| Worktree ontbreekt in `worktree/list` | 8 (opruimen) |
+
+### 1. Vooraf controleren
+
+1. Dit is de hoofdmap op `main`: `git rev-parse --git-dir` is gelijk aan
+   `git rev-parse --git-common-dir`, en `git branch --show-current` is `main`.
+2. `git status --porcelain` is leeg; `git fetch origin main`; `main` is gelijk aan `origin/main`.
+3. Resolveer de worktree en zijn branch met `worktree/list`. Zijn werkboom is schoon
+   en de branch heeft commits die niet in `main` zitten.
+4. Het verslag op de branch noemt een review uit een andere sessie en de verwerking
+   daarvan (`/triage-code-review`), en `/finalize-changes`-bewijs op de eindcommit.
+5. Sinds de merge-base heeft `main` alleen `*.md` gewijzigd:
+   `git diff --name-only <branch>...main`. Anders dekt het bewijs van de branch de
+   merge niet: stop (zie Stoppunten).
+6. `git merge-tree --write-tree main <branch>` meldt geen conflict.
+
+### 2. Merge
+
+`git merge --no-ff --no-edit <branch>`. De pre-commit-hook laat het afronden van een
+merge toe. Noteer de merge-commit.
+
+### 3. Laag 1 op het mergeresultaat
+
+`sh scripts/check.sh`, log in `artifacts/check-merge-<korte-sha>.log`. Rood: maak de
+lokale merge ongedaan met `git reset --keep ORIG_HEAD`, controleer dat `main` weer
+gelijk is aan `origin/main`, en stop.
+
+### 4. Push
+
+`git push origin main`, daarna `git fetch origin main` en controleer gelijkheid.
+Geweigerd omdat `origin/main` intussen veranderd is: maak de lokale merge ongedaan
+zoals in stap 3 en stop. Nooit force-push.
+
+### 5. CI
+
+Zoek de run van workflow `Controle` voor de merge-commit
+(`gh run list --branch main --commit <sha>`) en wacht op de conclusie
+(`gh run watch <id> --exit-status`). Niet `success`: stop. `main` is dan al gepusht;
+herstel loopt via een nieuwe cyclus, niet via een revert in deze run.
+
+### 6. Deploy
+
+`sh scripts/deploy.sh` in de hoofdmap; gedrag en weigeringen staan in de
+[README](../../README.md#bijwerken-na-een-merge-aimm-dev). Controleer in het log: exit 0,
+de back-up, readiness `200` en `DEPLOY GESLAAGD: aimm-dev op <sha>`. Bevat de merge een
+migratie, controleer dan ook de schemaversie van aimm-dev tegen de nieuwste revisie
+in `backend/migrations/versions/`. Mislukt: stop en meld het pad van de back-up;
+herstel blijft handmatig.
+
+### 7. Verslag en todo
+
+Voeg aan `project/aimm_implementation_report.md` een korte sectie toe: merge-commit,
+CI-run en conclusie, deploylog, back-up en schemaversie. Werk `project/aimm_todo.md`
+bij. Commit als `DOC:` op `main`, push, en controleer `main` gelijk aan `origin/main`.
+
+### 8. Opruimen
+
+1. Heeft de worktree een eigen `.env`, ruim dan daar het Compose-project op met
+   `docker compose down --volumes --rmi all`; nooit in de hoofdmap. Zonder `.env` is er
+   geen project; meld dat.
+2. Verwijder de worktree met PromptManager `worktree/remove`; dat verwijdert ook de
+   branch en bewaart `artifacts/`.
+3. Controleer met `worktree/list` en `git branch --list <branch>`.
+
+## Uitvoer
+
+| Stap | Resultaat | Bewijs |
+|---|---|---|
+| Merge | merge-commit | `git log -1` |
+| Laag 1 | exit | logpad |
+| Push | `main` = `origin/main` | hash |
+| CI | conclusie | run-ID |
+| Deploy | exit, schemaversie | deploylog, back-up |
+| Verslag | DOC-commit, gepusht | hash |
+| Opruimen | worktree en branch weg | `worktree/list` |
+
+## Stoppunten
+
+Stop zonder volgende mutatie en meld de toestand, het bewijs en de volgende eigenaar.
+
+| Situatie | Toestand na stop | Volgende stap |
+|---|---|---|
+| Hoofdmap vuil of niet gelijk aan `origin/main` | ongewijzigd | Erwin |
+| Geen review, triage of finalize-bewijs op de branch | ongewijzigd | ia rondt de cyclus af |
+| `main` heeft code gewijzigd sinds de merge-base, of merge-conflict | ongewijzigd | ia werkt de worktree bij en draait de controles opnieuw |
+| `check.sh` rood of push geweigerd | lokale merge ongedaan | ia of opnieuw `/merge-deploy` |
+| CI rood | gepusht, niet gedeployd | nieuwe cyclus voor het herstel |
+| Deploy mislukt | gepusht; back-up gemaakt | Erwin beslist over herstel |
+
+Een stop vraagt geen keuze; eindig met de melding.
+
+## Klaar
+
+- Elke stap is precies eenmaal uitgevoerd, in volgorde, met bewijs.
+- `main` is gelijk aan `origin/main`, CI is groen, aimm-dev draait op de merge.
+- Verslag en todo zijn bijgewerkt en gepusht; worktree en branch zijn weg.

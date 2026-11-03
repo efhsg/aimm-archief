@@ -1,8 +1,8 @@
 # Response Format
 
 Overgenomen uit PromptManager `.claude/rules/response-format.md` (`a5301a57`).
-Weggelaten: de PromptManager-testtoestemming en de `/finalize-changes`-overdracht;
-AIMM kent die workflows niet.
+Weggelaten: de PromptManager-testtoestemming; AIMM kent die workflow niet. De
+overdracht na `/finalize-changes` staat in `.claude/rules/workflow.md` → Ontwikkelcyclus.
 
 ## Doelgerichte keuzes
 
