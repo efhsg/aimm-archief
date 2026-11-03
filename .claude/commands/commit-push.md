@@ -1,7 +1,7 @@
 ---
 description: Commit de gestagede AIMM-wijzigingen; push alleen main vanuit de hoofdmap
 label: Commit and Push
-min_level: standard
+min_level: light
 argument-hint: '[commitbericht]'
 ---
 
