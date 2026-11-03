@@ -6,7 +6,7 @@
 
 Dit document beheert technologie en architectuurrichting. Het [MVP](aimm_mvp.md)
 beheert de actuele productscope en module-indeling; de
-[ontwikkelstandaard](aimm_development_standards.md) beheert coderegels. Het
+[codestandaard](../.claude/rules/coding-standards.md) beheert coderegels. Het
 [plan van aanpak](aimm_plan_van_aanpak.md) beheert fasevolgorde en faseacceptatie;
 het [implementatieplan](aimm_implementation_plan.md) beheert technische inrichting
 en fundamentcontroles. De grotere modulekaart hieronder is uitsluitend een toekomstbeeld.
@@ -105,7 +105,7 @@ De twee leidende ontwerpprincipes zijn:
 | Database-integratie | SQLAlchemy volgens Data Mapper | Interne opslagadapters; geen ORM-objecten in publieke contracten. |
 | Databasemigraties | Alembic | Eén geordende migratiegeschiedenis, gecontroleerde migraties en één expliciet uitvoeringscommando. |
 | Dependencybeheer | uv voor Python; pnpm voor Next.js | `uv.lock` en `pnpm-lock.yaml` in Git; gepinde tools, gecontroleerde installatie en expliciet onderhoud in de PromptManager-runner. |
-| Kwaliteit | Ruff, mypy, TypeScript, ESLint; pytest en Playwright gericht | Lichte controles voor één gebruiker/ontwikkelaar; bescherming tegen relevante fouten, één Chromium-smoketest, geen dekkingsdoel. Zie ontwikkelstandaard. |
+| Kwaliteit | Ruff, mypy, TypeScript, ESLint; pytest en Playwright gericht | Lichte controles voor één gebruiker/ontwikkelaar; bescherming tegen relevante fouten, één Chromium-smoketest, geen dekkingsdoel. Zie [testing.md](../.claude/rules/testing.md#proportioneel-testen). |
 | Repository en CI | GitHub + GitHub Actions | Kleine controle bij push: CI draait `sh scripts/check.sh` (laag 1), hetzelfde commando als lokaal; geen Docker en geen automatische deployment. Scope staat in het implementatieplan. |
 | Coding-agents | Claude en Codex via PromptManager, alle lokale uitvoering in Docker | Hergebruik de projectworkflow zoals bij groeiwijze.nl. Agents draaien de snelle controles en Docker/Compose zelf in de PromptManager-runner, Docker via de agent-Engine; Erwin richt die eenmalig in. Zie het uitvoeringscontract in het implementatieplan. AIMM draait zelfstandig zonder PromptManager. |
 | Toegang | Eén langlevende API-sleutel | Eén eigenaar met volledige applicatierechten; browsercookie is `HttpOnly`, CLI gebruikt Bearer. Geen gebruikers- of rollentabellen. Details staan in het implementatieplan. |
@@ -211,7 +211,7 @@ querybegrenzing, eventueel batchoperaties tegen N+1-queries en controle van
 frontendcaching. Analyseversies behouden een expliciete eigen identiteit. De
 daadwerkelijke omvang wordt beoordeeld aan de hand van de dan benodigde schermen.
 We bouwen nu geen GraphQL-infrastructuur, generieke querylaag of ongebruikte
-batchinterfaces. De [ontwikkelstandaard](aimm_development_standards.md) beschrijft
+batchinterfaces. De [codestandaard](../.claude/rules/coding-standards.md) beschrijft
 de grenzen die deze latere uitbreiding mogelijk maken.
 
 ### Bestandsopslag — vastgesteld
@@ -441,7 +441,7 @@ De inhoudelijke scheiding blijft strikt: **data levert feiten, analytics bereken
 ### Een publieke voordeur per module
 
 Iedere domeinmodule heeft één publieke voordeur voor operaties en datatypen; haar
-opslag blijft intern. De [ontwikkelstandaard](aimm_development_standards.md#3-eerste-referentiepatroon-securities)
+opslag blijft intern. De [codestandaard](../.claude/rules/coding-standards.md#referentiepatroon-securities)
 beheert de bestanden, importgrenzen en uitzonderingen.
 
 Een value-strategie vraagt bijvoorbeeld een metric via een publiek contract. Zij importeert niet de interne ROIC-calculator, voert geen SQL op financiële tabellen uit en opent geen interne databestanden van een andere module.
@@ -527,12 +527,12 @@ Dit zijn geen geplande toevoegingen. Een concrete datasetbehoefte of gemeten bep
 
 ## 8. Afdwingen in de repository
 
-De [ontwikkelstandaard](aimm_development_standards.md) concretiseert de afspraken
+De [codestandaard](../.claude/rules/coding-standards.md) concretiseert de afspraken
 voor implementatie en review, waaronder Data Mapper, interne opslagmodellen en
 een database-onafhankelijke rekenkern.
 
 Het centrale [ARCHITECTURE.md](../ARCHITECTURE.md) beschrijft de ingevoerde modules
-compact, volgens de ontwikkelstandaard. Aparte modulebestanden volgen alleen bij
+compact, volgens de codestandaard. Aparte modulebestanden volgen alleen bij
 aantoonbare behoefte; diagrammen tonen expliciet welke delen nog gepland zijn.
 
 Automatische architectuurcontroles bewaken verboden imports en cyclische afhankelijkheden. Inhoudelijke tests verifiëren financiële berekeningen en relevante applicatie-invarianten. Hierdoor zijn de afspraken ook tijdens AI-native ontwikkeling controleerbaar.

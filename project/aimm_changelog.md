@@ -1,6 +1,6 @@
 # AIMM — Historische documentwijzigingen
 
-**Bijgewerkt:** 1 november 2026
+**Bijgewerkt:** 3 november 2026
 
 Dit bestand bewaart historische context, inclusief vervangen voorstellen en punten
 die destijds nog open waren. Het is **geen bron voor actuele eisen of taken**.
@@ -270,6 +270,14 @@ begint met één provider en één actieve run; aparte job-/pogingeninfrastructu
 automatische retries zijn geen verplichting. De bestaande herstelgaranties blijven gelden.
 
 ## Ontwikkelstandaard
+
+### Opgeheven (3 november 2026)
+
+De agentconfiguratie volgt de opbouw van PromptManager: werkafspraken staan in
+`.claude/rules/`, productkennis in `project/`. Hoofdstukken 1–3 en het typendeel van
+hoofdstuk 4 staan ongewijzigd in `.claude/rules/coding-standards.md`, proportioneel
+testen in `.claude/rules/testing.md`, hoofdstuk 5 onder Latere fasen in de
+codestandaard. `CLAUDE.md` is leidend; `AGENTS.md` verwijst ernaar.
 
 ### Versie 1.14
 

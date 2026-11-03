@@ -1,16 +1,11 @@
-# AIMM — Ontwikkelstandaard
+# Codestandaard
 
-**Datum:** 31 oktober 2026  
-**Versie:** 1.14  
-**Status:** Vastgelegde ontwikkelafspraken; geldt voor de bestaande code.
+Geldt voor menselijke ontwikkelaars en coding-agents. Contracten en acceptatie staan
+in het [implementatieplan](../../project/aimm_implementation_plan.md), technologie in
+de [techstack](../../project/aimm_techstack.md), testen in [testing.md](testing.md),
+toegang en geheimen in [security.md](security.md).
 
-Deze standaard geldt voor menselijke ontwikkelaars en coding-agents. Werkwijze,
-commando's en Definition of Done staan in [AGENTS.md](../AGENTS.md); contracten en
-acceptatie in het [implementatieplan](aimm_implementation_plan.md); technologie in de
-[techstack](aimm_techstack.md). Voor toegang en geheimen is de single-user
-authenticatie in het implementatieplan leidend.
-
-## 1. Database-integratie: Data Mapper
+## Database-integratie: Data Mapper
 
 SQLAlchemy wordt gebruikt volgens het Data Mapper-patroon. Een `Session` beheert
 opgeslagen objecten; modellen krijgen geen Active Record-methoden zoals `save()`,
@@ -46,7 +41,7 @@ worden niet hergebruikt als rekeninvoer of API-schema.
 
 ### Leespad voor bedrijfsdata
 
-Volg het [lokale gegevenscontract](aimm_mvp.md#lokale-bedrijfsdata-als-analysebron):
+Volg het [lokale gegevenscontract](../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron):
 alleen het Evidence-importpad roept de leveranciersadapter aan; een ontbrekend of verouderd
 gegeven activeert geen netwerkfallback. Controleer dit met een geblokkeerde
 leverancier en een requestteller; hetzelfde geldt voor financiële tools die een LLM
@@ -59,7 +54,7 @@ gerichte queries, binnen dezelfde module- en transactiegrenzen. Maak niet standa
 per tabel een repositoryinterface, basisklasse of extra domeinobject; een abstractie
 alleen voor een betekenisvolle grens.
 
-## 2. API en use-cases
+## API en use-cases
 
 REST + OpenAPI is de externe API. HTTP-routes verzorgen authenticatie,
 transportvalidatie en de vertaling van invoer, uitvoer en fouten. Ze delegeren aan
@@ -72,12 +67,12 @@ bevatten stabiele identifiers; zodra versies en rekenruns bestaan ook expliciete
 versie- en runidentifiers. Een transportlaag of frontendcache vermengt nooit een
 historische en een actuele versie.
 
-**Review:** controleer deze regels en die van hoofdstuk 1 bij elke wijziging, met de
-importcontroles als vangnet; maak geen tests die alleen deze tekst toetsen.
+**Review:** controleer deze regels en die van Database-integratie bij elke wijziging,
+met de importcontroles als vangnet; maak geen tests die alleen deze tekst toetsen.
 
-## 3. Eerste referentiepatroon: Securities
+## Referentiepatroon: Securities
 
-Het [eerste gebruikscontract](aimm_implementation_plan.md#eerste-gebruikscontract)
+Het [eerste gebruikscontract](../../project/aimm_implementation_plan.md#eerste-gebruikscontract)
 beheert het gedrag; velden en routes staan in OpenAPI. Deze keten is het voorbeeld
 voor volgende modules. Gebruik deze verdeling; maak geen generiek repository- of Unit of Work-framework.
 
@@ -121,13 +116,11 @@ Deze grenzen staan als import-linter-contracten in `backend/pyproject.toml`; leg
 uitzonderingen vast op exacte modules. Importcontroles bewijzen niet dat dynamische
 SQL of runtime-objecten de grenzen respecteren; review blijft nodig.
 
-[ARCHITECTURE.md](../ARCHITECTURE.md) beschrijft per ingevoerde module
+[ARCHITECTURE.md](../../ARCHITECTURE.md) beschrijft per ingevoerde module
 verantwoordelijkheid en grenzen. Transacties over meerdere modules worden pas
 uitgewerkt wanneer een use-case ze nodig heeft.
 
-## 4. Typen, controles en tests
-
-### Typen en gegenereerde code
+## Typen en gegenereerde code
 
 - mypy `strict` en TypeScript `strict: true` voor eigen code; geen algemene
   uitsluiting van modules om controles groen te krijgen.
@@ -139,31 +132,14 @@ uitgewerkt wanneer een use-case ze nodig heeft.
 - Herstel ontbrekende directe dependencies door ze te declareren; verzwak de
   pnpm-isolatie of het buildscriptbeleid niet algemeen.
 
-### Proportioneel testen: één gebruiker, één ontwikkelaar
+Versies en toolkeuzes: [implementatieplan §2](../../project/aimm_implementation_plan.md#2-vastgelegde-keuzes).
+Stijl, typen en importgrenzen dwingt `sh scripts/check.sh` af.
 
-Erwin is de enige gebruiker en ontwikkelaar; er is geen apart QA- of acceptatieteam.
-KISS is leidend: ruff, mypy, TypeScript en ESLint geven snelle feedback; pytest en
-Playwright worden gericht ingezet. Een wijziging vereist niet automatisch een nieuwe
-test. Geen dekkingspercentage, test per functie, browsermatrix of apart testproces.
-
-- Automatiseer vooral bescherming tegen stille rekenfouten, dataverlies, gedeeltelijke
-  writes, dubbele effecten en fouten in de toegangsgrens.
-- Voor zichtbare, eenvoudig herstelbare UI-wijzigingen volstaan statische controles
-  en een korte browsercontrole; geen snapshots of componenttests per scherm.
-- Eén Playwright-smoketest in Chromium voor de belangrijkste browserketen; uitbreiden
-  alleen bij een concrete fout of aantoonbaar risico.
-- Tests met PostgreSQL krijgen de marker `integration` en draaien tegen de aparte
-  testdatabase.
-- Tests blijven kort en begrijpelijk; geen tests die de implementatie naschrijven of
-  frameworkgedrag herhalen, geen omvangrijke mockinfrastructuur.
-
-Een korte toelichting bij de wijziging volstaat voor testkeuze en resultaat.
-
-## 5. Latere fasen
+## Latere fasen
 
 Regels voor latere functionaliteit staan bij hun eigenaar en worden hier pas
 opgenomen wanneer die functionaliteit wordt gebouwd:
 
-- AI-uitvoering, CLI-adapters, applicatietools en chat: [chatontwerp](aimm_chat_architecture.md).
-- Tiptap-documenten, tekstextractie en zoeken: [techstack](aimm_techstack.md#documentopslag-en-zoeken--vastgesteld).
-- Strategy-patroon voor rekenmethoden en onderzoeksaanpakken: [techstack](aimm_techstack.md#gerichte-toepassing-van-strategy).
+- AI-uitvoering, CLI-adapters, applicatietools en chat: [chatontwerp](../../project/aimm_chat_architecture.md).
+- Tiptap-documenten, tekstextractie en zoeken: [techstack](../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld).
+- Strategy-patroon voor rekenmethoden en onderzoeksaanpakken: [techstack](../../project/aimm_techstack.md#gerichte-toepassing-van-strategy).

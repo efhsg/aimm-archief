@@ -6,7 +6,7 @@
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
-de [techstack](aimm_techstack.md), de [ontwikkelstandaard](aimm_development_standards.md)
+de [techstack](aimm_techstack.md), de [codestandaard](../.claude/rules/coding-standards.md)
 en het [chatontwerp](aimm_chat_architecture.md) blijven leidend voor de details.
 Vink een taak pas af wanneer het resultaat is gerealiseerd en de bijbehorende
 controle is uitgevoerd. Verwijs bij afgeronde taken naar het uitvoeringsbewijs;

@@ -12,7 +12,7 @@ De [besluitgeschiedenis](aimm_changelog.md) bevat de eerdere documentwijzigingen
 de [todo-lijst](aimm_todo.md) beheert de uitvoeringsvoortgang.
 
 Dit document beheert MVP-scope en module-eigenaarschap; coderegels staan in de
-[ontwikkelstandaard](aimm_development_standards.md), open technische voorstellen
+[codestandaard](../.claude/rules/coding-standards.md), open technische voorstellen
 en fundamentacceptatie in het [implementatieplan](aimm_implementation_plan.md).
 
 ## 1. Doel
@@ -280,7 +280,7 @@ De revisies en modulegegevens zijn de gezaghebbende opslag; de events ondersteun
 | Backend | Python en FastAPI; getypeerde, deterministische rekenfuncties blijven onafhankelijk van het HTTP-framework |
 | Frontend | TypeScript en Next.js App Router |
 | Operationele opslag | PostgreSQL voor modulegegevens, canonieke waarnemingen, metadata, analyseversies, rekenruns en jobs |
-| Database-integratie | SQLAlchemy volgens Data Mapper; opslagmodellen blijven intern volgens de ontwikkelstandaard |
+| Database-integratie | SQLAlchemy volgens Data Mapper; opslagmodellen blijven intern volgens de codestandaard |
 | Databasemigraties | Alembic met één geordende migratiegeschiedenis, gecontroleerde wijzigingen en expliciete uitvoering |
 | Bronbestanden en bijlagen | Eigen Docker-volume; metadata en relatieve referenties in PostgreSQL. Bedrijfsdata en historie blijven in PostgreSQL. Geen object-store in versie 1. |
 | Gegevensaanvoer | Eén leveranciersadapter (EODHD) binnen Evidence, aangevuld met bronrapportages en gecontroleerde bestands-/handmatige invoer |

@@ -23,7 +23,7 @@ vóór de eerste echte import in fase 2; het beleid staat in de
 localhost; de private HTTPS-ingang volgt zodra AIMM vanaf een ander apparaat wordt gebruikt.
 
 Het [plan van aanpak](aimm_plan_van_aanpak.md) beheert fasevolgorde en acceptatie,
-de [ontwikkelstandaard](aimm_development_standards.md) coderegels en het
+de [codestandaard](../.claude/rules/coding-standards.md) coderegels en het
 Securities-referentiepatroon, de [techstack](aimm_techstack.md) de technologierichting.
 Dit plan beheert de technische inrichting van fase 1. De naamformule voor nieuwe
 Compose-projecten wordt beheerd door het [setupscript](../docker/setup-env.sh);
@@ -68,7 +68,7 @@ bedient voor AIMM verder geen Docker.
 | 1 Snel | Agent | Dependencies installeren uit locks, formatting, linting, typen, importgrenzen, pytest zonder database, OpenAPI-export en typegeneratie | PromptManager-runner (Node 26, uv, Python 3.15, pnpm) |
 | 2 Zwaar | Agent | Imagebuilds, starten, migraties, PostgreSQL-integratietests, Playwright | PromptManager-runner via de agent-Engine: Compose-commando's uit de README en `scripts/verify-1b.sh` |
 
-Laag 1 gebruikt de commando's uit [AGENTS.md](../AGENTS.md#commandos), laag 2 die uit
+Laag 1 gebruikt de commando's uit [project.md](../.claude/config/project.md#commandos), laag 2 die uit
 de [README](../README.md); op de host en in de runner zijn ze gelijk.
 
 - De agent-Engine krijgt geen hostpaden van projecten. AIMM gebruikt daarom geen
@@ -117,7 +117,7 @@ de [README](../README.md); op de host en in de runner zijn ze gelijk.
 | `project/` | Projectdocumentatie |
 | `README.md` | Installatie, start, controles en probleemdiagnose |
 | `ARCHITECTURE.md` | Compact overzicht van de ingevoerde modules |
-| `AGENTS.md`, `CLAUDE.md` | Leesroute en agentcontract; `CLAUDE.md` verwijst alleen |
+| `CLAUDE.md`, `.claude/` | Agentcontract (regels, projectconfiguratie, skills); `AGENTS.md` verwijst alleen |
 | `backend/pyproject.toml`, `backend/uv.lock`, `backend/.python-version` | Backendpackage en toolingconfiguratie |
 | `backend/src/aimm/application/` | HTTP, CLI, use-cases, configuratie en samenstelling |
 | `backend/src/aimm/securities/` | Eerste domeinmodule en opslagadapter |
@@ -130,7 +130,7 @@ de [README](../README.md); op de host en in de runner zijn ze gelijk.
 | `artifacts/` | Genegeerde logs en browserdiagnostiek |
 
 Maak geen lege modules voor latere fasen. Publieke modulegrenzen, transacties en
-importuitzonderingen staan in de ontwikkelstandaard, hoofdstukken 1–3.
+importuitzonderingen staan in de [codestandaard](../.claude/rules/coding-standards.md).
 
 ### Frontend en API
 
@@ -327,7 +327,7 @@ containers vervangen en de wijziging opnieuw controleren.
 Leg per controle vast: getoetste versie, commando, uitvoerder, exitstatus en
 loglocatie. Uitvoering door Erwin telt als bewijs. Een niet-uitgevoerde controle
 blijft open; een geschreven workflowbestand bewijst geen geslaagde CI-run. Bij later
-onderhoud: alleen de controles die de wijziging raakt (ontwikkelstandaard, hoofdstuk 4).
+onderhoud: alleen de controles die de wijziging raakt ([testing.md](../.claude/rules/testing.md#proportioneel-testen)).
 
 ## 10. Naslag
 

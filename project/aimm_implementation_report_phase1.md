@@ -45,7 +45,7 @@ Keuzes binnen de lijnen van het plan:
 
 ### Laag 1: commando's en exitstatus
 
-Commando's uit [AGENTS.md](../AGENTS.md#commandos), vanuit de worktree-root.
+Commando's uit [AGENTS.md](../.claude/config/project.md#commandos), vanuit de worktree-root.
 
 | Commando | Exit | Relevante uitvoer |
 |---|---|---|
@@ -801,7 +801,7 @@ via de agent-Engine. Alle logs staan onder `artifacts/`.
 `.githooks/pre-commit` weigert een commit op `main` zodra de index iets buiten `*.md`
 bevat (ook verwijderingen en beide kanten van een hernoeming); het afronden van een
 merge (`MERGE_HEAD`) en commits op andere branches of een losse HEAD blijven
-toegestaan. Activering en regel staan in [AGENTS.md](../AGENTS.md#uitvoeren);
+toegestaan. Activering en regel staan in [AGENTS.md](../.claude/rules/workflow.md);
 `git config core.hooksPath .githooks` is in deze clone gezet.
 
 Proef in een wegwerprepository (`sh $HOME/hooktest/run.sh`, Git 2.50.1): tien gevallen,
@@ -960,7 +960,7 @@ onder `artifacts/review-audit1-*`, met daarbij `verify-1b-20261101T002024Z.log`.
 
 **Reviewer:** Claude (Opus 5.5). De opdracht vroeg om een Codex-review, maar is door
 Claude uitgevoerd. Dat is dezelfde agent als de auteur, dus deze review telt niet als
-"review door de andere agent" uit [AGENTS.md](../AGENTS.md#uitvoeren). Een Codex-review
+"review door de andere agent" uit [AGENTS.md](../.claude/rules/workflow.md). Een Codex-review
 blijft nodig vóór de merge.
 
 | Punt | Oordeel | Bewijs |
@@ -1244,7 +1244,7 @@ De codebeoordeling is PASS, maar groene branch-CI is niet vastgesteld.
 `gh run list --branch fix/audit-1 --limit 5 --json headSha,status,conclusion,url`
 geeft exit 1 en HTTP 404; `gh auth status` meldt een ongeldig token. Bewijs:
 `codex-r1-ci.log`. Git via SSH werkt (`git ls-remote origin`). Volgens
-[AGENTS.md](../AGENTS.md#uitvoeren) moet CI groen zijn vóór de merge. Daarom nog geen
+[AGENTS.md](../.claude/rules/workflow.md) moet CI groen zijn vóór de merge. Daarom nog geen
 merge, laag-1-run op main of push van main; de daaropvolgende documentatiecorrecties
 B1/B2/B4 zijn nog niet uitgevoerd. B3 blijft ongewijzigd.
 

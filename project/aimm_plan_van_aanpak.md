@@ -14,7 +14,7 @@ Dit document beheert de **fasevolgorde en faseacceptatie**. Het
 [MVP](aimm_mvp.md) beheert de productscope en financiële methode; het
 [implementatieplan](aimm_implementation_plan.md) beheert de technische inrichting
 en gedetailleerde fundamentcontroles. De [techstack](aimm_techstack.md),
-[ontwikkelstandaard](aimm_development_standards.md) en het
+[codestandaard](../.claude/rules/coding-standards.md) en het
 [chatontwerp](aimm_chat_architecture.md) blijven leidend binnen hun onderwerp.
 Wijzig eisen bij hun eigenaar; dit plan introduceert geen tweede financieel contract.
 

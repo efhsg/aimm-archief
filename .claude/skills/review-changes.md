@@ -6,7 +6,7 @@ description: Onafhankelijke review van een AIMM-branch met eindoordeel PASS of F
 # Review Changes
 
 Beoordeel de commits van een branch vóór de merge naar `main`. Dit is de
-onafhankelijke review uit `AGENTS.md` → Uitvoeren: een controle, geen zoektocht.
+onafhankelijke review uit `.claude/rules/workflow.md` → Review en merge: een controle, geen zoektocht.
 De review wijzigt geen bestanden; de bouwer herstelt en legt het oordeel vast.
 
 ## Persona
@@ -21,21 +21,21 @@ Lees alleen wat de gewijzigde paden raken; kopieer geen regels in de review.
 
 | Gewijzigd | Lees |
 |---|---|
-| Altijd | `AGENTS.md`; modulesectie van `ARCHITECTURE.md` |
-| `backend/src/**`, `backend/migrations/**` | `project/aimm_development_standards.md` §1–3; importcontracten in `backend/pyproject.toml` |
-| `backend/tests/**`, `frontend/tests/**` | Ontwikkelstandaard §4 |
-| `frontend/**` | Ontwikkelstandaard §4; `project/aimm_implementation_plan.md` §4 (Frontend en API) |
+| Altijd | `CLAUDE.md` en `.claude/rules/workflow.md`; modulesectie van `ARCHITECTURE.md` |
+| `backend/src/**`, `backend/migrations/**` | `.claude/rules/coding-standards.md`; importcontracten in `backend/pyproject.toml` |
+| `backend/tests/**`, `frontend/tests/**` | `.claude/rules/testing.md` |
+| `frontend/**` | `.claude/rules/coding-standards.md` → Typen en gegenereerde code; `project/aimm_implementation_plan.md` §4 (Frontend en API) |
 | `docker/**`, `compose.yaml`, `scripts/**`, `.env.example` | Implementatieplan §3 (Uitvoeringscontract) en §5 |
 | Toegang, sleutel, cookies | Implementatieplan §6 |
 | Bedrijfsdata, leveranciersimport | `project/aimm_mvp.md` → Lokale bedrijfsdata als analysebron |
-| Lockfiles | `AGENTS.md` → Commando's; implementatieplan §5 (Dependencies) |
+| Lockfiles | `.claude/config/project.md` → Commando's; implementatieplan §5 (Dependencies) |
 
 ## Algoritme
 
 ### 1. Onafhankelijkheid en scope
 
 1. **VERPLICHT** — Stop als deze sessie de te reviewen wijziging zelf heeft gemaakt
-   of hersteld (`AGENTS.md`: een bouwer reviewt nooit zijn eigen werk). Zie Stoppunten.
+   of hersteld (`.claude/rules/workflow.md`: een bouwer reviewt nooit zijn eigen werk). Zie Stoppunten.
 2. Bepaal de scope uit de argumenten:
    - geen argument: de huidige branch; base = `git merge-base main HEAD`, scope `base..HEAD`;
    - `<branch>`: `git merge-base main <branch>`..`<branch>`;
@@ -65,7 +65,7 @@ Pas alleen toe wat de gewijzigde paden raken.
 
 1. **Juistheid** — logica, randgevallen, foutafhandeling, opruimen bij falen.
 2. **Data en transacties** — Data Mapper, transactie-eigenaar, geen verborgen
-   commit, geen externe aanroep binnen een open transactie (ontwikkelstandaard §1).
+   commit, geen externe aanroep binnen een open transactie (codestandaard → Database-integratie).
    Migraties: Alembic, herhaalbaar, rollen en rechten kloppen.
 3. **Grenzen** — modulecontracten, importgrenzen, HTTP/CLI zonder logica,
    foutvertaling aan de HTTP-grens (§2–3). Import-linter is een vangnet; dynamische
@@ -74,7 +74,7 @@ Pas alleen toe wat de gewijzigde paden raken.
    logs, buildcontext of browserbundel (implementatieplan §5–6).
 5. **Lokale data** — geen netwerkfallback naar de leverancier buiten het Evidence-importpad.
 6. **Typen** — geen `Any`, cast of ignore zonder lokale reden; gegenereerde
-   API-typen niet met de hand gewijzigd (§4).
+   API-typen niet met de hand gewijzigd (codestandaard → Typen en gegenereerde code).
 7. **Frontend** — gedeelde API-client, geen bedrijfslogica in Server Actions of
    Route Handlers, geen writes met retry of optimistische update.
 8. **Docker en scripts** — geen bind-mounts van projectpaden, relatieve paden,
@@ -82,7 +82,7 @@ Pas alleen toe wat de gewijzigde paden raken.
    een eigen `scripts/verify-<stap>.sh`, `verify-1b.sh` niet uitgebreid.
 9. **Dependencies** — alleen uv en pnpm, lockfilediff past bij de manifestwijziging,
    pnpm-isolatie en buildscriptbeleid intact.
-10. **Tests** — proportioneel volgens §4: een nieuwe test vangt een relevante fout
+10. **Tests** — proportioneel volgens `.claude/rules/testing.md`: een nieuwe test vangt een relevante fout
     die bestaande controles missen; PostgreSQL-tests hebben marker `integration`.
     Een ontbrekende test is alleen een bevinding bij een concreet risico op stille
     rekenfouten, dataverlies, gedeeltelijke writes, dubbele effecten of de toegangsgrens.

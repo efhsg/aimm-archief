@@ -67,19 +67,19 @@ punten, gebruikersbesluiten en feitelijke notities staan apart onder
 | **Verouderde verwijzing** | De code is sinds de gereviewde commit gewijzigd of verdwenen |
 | **Afgedwongen door laag 1** | ruff, mypy, import-linter, `tsc`, ESLint of de API-typecontrole in `scripts/check.sh` vangt dit al |
 | **Door bibliotheek geregeld** | SQLAlchemy, Pydantic, FastAPI of React regelt dit al aantoonbaar |
-| **Buiten scope of schaal** | Niet gevraagd door de taak, of extra infrastructuur zonder concreet risico (`AGENTS.md`: bouw alleen wat de taak vraagt) |
+| **Buiten scope of schaal** | Niet gevraagd door de taak, of extra infrastructuur zonder concreet risico (`CLAUDE.md` → Projectschaal: bouw alleen wat de taak vraagt) |
 
 #### Voorbeelden van afwijzing
 
 > Reviewer: "Maak per tabel een repositoryinterface en een Unit of Work."
-> Toets: ontwikkelstandaard §1 → Houd de uitwerking klein; §3: geen generiek
+> Toets: codestandaard → Houd de uitwerking klein; → Referentiepatroon: geen generiek
 > repository- of Unit of Work-framework. Afwijzen: strijdig met AIMM-afspraak.
 
 > Reviewer: "Voeg een `save()`-methode toe aan het model."
-> Toets: ontwikkelstandaard §1: Data Mapper, geen Active Record-methoden. Afwijzen.
+> Toets: codestandaard → Database-integratie: Data Mapper, geen Active Record-methoden. Afwijzen.
 
 > Reviewer: "Schrijf voor elke nieuwe functie een unittest."
-> Toets: ontwikkelstandaard §4: geen test per functie; alleen bij een relevante fout
+> Toets: `.claude/rules/testing.md` → Proportioneel testen: geen test per functie; alleen bij een relevante fout
 > die bestaande controles missen. Afwijzen, tenzij de reviewer zo'n concreet risico aantoont.
 
 > Reviewer: "De query is kwetsbaar voor SQL-injectie."
@@ -189,7 +189,7 @@ Stel bij elk stoppunt deze ene vraag en beëindig de beurt.
   ```
 
 - Het voorstel vraagt een afspraak zelf te wijzigen (scope, risico of iets
-  onomkeerbaars, `AGENTS.md` → Uitvoeren). Technische keuzes binnen de afgesproken
+  onomkeerbaars, `.claude/rules/workflow.md` → Samenwerking). Technische keuzes binnen de afgesproken
   richting beslis je zelf.
 
   ```text

@@ -5,7 +5,7 @@ uit PostgreSQL en laat het hernoemen, na ontgrendelen met één API-sleutel. All
 in Docker; op de host zijn alleen Git en Docker Engine met Compose v2 (BuildKit) nodig,
 geen host-Python, -Node of -database.
 
-Leesroute en agentregels: [AGENTS.md](AGENTS.md). Technische inrichting:
+Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 [implementatieplan](project/aimm_implementation_plan.md). Voortgang:
 [todo](project/aimm_todo.md).
 
@@ -304,7 +304,7 @@ docker build --no-cache-filter lockcheck --output type=cacheonly --target lockch
 ## Controles
 
 De snelle controles (laag 1: formatting, lint, typen, importgrenzen, pytest zonder
-database, driftcontrole van de API-typen) staan in [AGENTS.md](AGENTS.md#commandos);
+database, driftcontrole van de API-typen) staan in [project.md](.claude/config/project.md#commandos);
 `sh scripts/check.sh` draait ze allemaal, in de PromptManager-runner, in CI of in een
 omgeving met dezelfde toolversies. Tests die PostgreSQL nodig hebben krijgen de marker
 `integration` en draaien met `docker compose run --rm test`.

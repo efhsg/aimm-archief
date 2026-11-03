@@ -13,7 +13,7 @@ geen zelfstandig bewijs van inhoudelijke juistheid.
 
 Dit document beheert de selectie, onderbouwing en validatie van analysekennis.
 Het [MVP](aimm_mvp.md) blijft eigenaar van het financiële contract en de productscope;
-de [ontwikkelstandaard](aimm_development_standards.md) van de rekenimplementatie.
+de [codestandaard](../.claude/rules/coding-standards.md) van de rekenimplementatie.
 Het [plan van aanpak](aimm_plan_van_aanpak.md) beheert faseacceptatie en de
 [todo-lijst](aimm_todo.md) is de enige afvinkbare voortgangslijst.
 
@@ -69,7 +69,7 @@ alleen de varianten die het actuele dossier nodig heeft.
 ## Toepassen en controleren
 
 **Berekeningen:** implementeer deterministische, getypeerde Python volgens de
-ontwikkelstandaard. De LLM helpt gegevens selecteren en aannames onderbouwen;
+codestandaard. De LLM helpt gegevens selecteren en aannames onderbouwen;
 de rekenkern berekent. Een handmatig gecontroleerd voorbeeld of passende externe
 referentieberekening levert het verwachte resultaat. Een door dezelfde implementatie
 gegenereerde verwachting is geen onafhankelijke controle. Houd de testset klein.

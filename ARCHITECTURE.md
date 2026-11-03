@@ -4,7 +4,7 @@
 
 Dit is het centrale overzicht voor ontwikkelaars en coding-agents. Diagrammen
 tonen de geplande relaties, geen bewijs van werkende infrastructuur. De
-[techstack](project/aimm_techstack.md), [ontwikkelstandaard](project/aimm_development_standards.md)
+[techstack](project/aimm_techstack.md), [codestandaard](.claude/rules/coding-standards.md)
 en het [implementatieplan](project/aimm_implementation_plan.md) beheren de afspraken.
 Het [plan van aanpak](project/aimm_plan_van_aanpak.md) beheert de opleverfasen en
 acceptatie. De [todo-lijst](project/aimm_todo.md) beheert uitsluitend de voortgang.
@@ -160,7 +160,7 @@ Biedt het overzicht en het aanvragen van een back-up of herstel; uitvoeren, rote
 en de lijst bijwerken doet de dienst `backup` (`docker/backup.sh`) met de migratierol.
 Schema `backup` zit niet in een back-up, zodat herstel de aanvragen laat staan.
 
-De [ontwikkelstandaard](project/aimm_development_standards.md#3-eerste-referentiepatroon-securities)
+De [codestandaard](.claude/rules/coding-standards.md#referentiepatroon-securities)
 beheert de publieke grens, de transactie- en de importregels van beide modules.
 Er zijn geen aparte architectuurbestanden per module nodig zolang deze centrale
 beschrijving volstaat.
