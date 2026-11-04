@@ -161,11 +161,13 @@ Laat lege kopjes weg.
 Zonder geldige punten: sla deze stap over. Anders, zonder nieuwe keuzevraag:
 
 1. Herstel alle geldige punten op de branch, in de volgorde van herstel.
-2. Draai de controles die `sh scripts/verify-select.sh` voor de branch noemt
+2. Doe de zelfcontrole uit `.claude/rules/workflow.md` → Ontwikkelcyclus op de
+   herstel-diff; er volgt geen tweede review die het vangt.
+3. Draai de controles die `sh scripts/verify-select.sh` voor de branch noemt
    (`.claude/rules/testing.md` → Welke controles bij welke wijziging).
-3. Leg in het implementatieverslag vast: de review letterlijk met reviewer en bron,
-   deze triage, en het herstel met commando, exitstatus en logpad.
-4. Commit het herstel op de branch volgens `.claude/rules/commits.md`. Er volgt
+4. Leg in het implementatieverslag vast: de review letterlijk met reviewer en bron,
+   deze triage, het herstel met commando, exitstatus en logpad, en de zelfcontrole.
+5. Commit het herstel op de branch volgens `.claude/rules/commits.md`. Er volgt
    geen tweede review; de volgende stap is `/finalize-changes`.
 
 Een geldig punt dat buiten de opdracht valt en niet wordt hersteld, wordt een

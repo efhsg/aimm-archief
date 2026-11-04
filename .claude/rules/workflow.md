@@ -44,8 +44,17 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 | 5 | Commit op de branch | ia | `/commit-push` |
 | 6–7 | Merge, push, CI, deploy en opruimen, in één run | de chat van de ia, gestart door Erwin; de skill wisselt zelf naar main | `/merge-deploy <worktree>` |
 
-- Laag 1 groen per commit. Toets vóór de review zelf de randgevallen en het opruimen
-  van je wijziging; de review is een controle, geen zoektocht en geen poort.
+- Laag 1 groen per commit. De review is een controle, geen zoektocht en geen poort.
+- **Zelfcontrole** vóór de review (op `git diff main...HEAD`) en na het herstel in
+  de triage (op de herstel-diff). Herstel wat je vindt en noteer in het verslag één
+  regel, bijvoorbeeld "Zelfcontrole: 2 punten hersteld (DRY, Compleet)" of "geen":
+  - Correct: loop één normaal en één faalgeval door de gewijzigde code, inclusief
+    randgevallen en opruimen bij falen.
+  - Consistent: lees samen wat naar het gewijzigde verwijst (stap, Klaar, sjabloon, wrapper).
+  - Compleet: `grep` op verwijderde of hernoemde termen.
+  - DRY: staat de regel of code al elders? Verwijs ernaar.
+  - YAGNI: wijs per toevoeging de aanleiding aan; zonder aanleiding eruit.
+  - KISS: wat kan eruit zonder verlies?
 - Een bouwer reviewt niet zijn eigen werk. Na het herstel volgt geen tweede review.
 - Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is. Bij
   Verificatie noemt ze alleen bewijs dat specifiek is voor de opdracht (een live-proef,
