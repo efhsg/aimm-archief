@@ -1180,3 +1180,71 @@ Open:
 - Voor F2.7 zelf blijft de voorwaarde uit de canonical-validatie (aansluiting op het
   jaarverslag) open; de spec noemt dat bij de acceptatietest van de eigenaar.
 - Review door een andere sessie.
+
+### Verwerking review release-contract (Claude, 4 november 2026)
+
+Letterlijke review (OpenAI/Codex, andere sessie, via `/review-changes`):
+
+> **FAIL** (t/m `c70d1ab`; scope `636c7f1ebf0fc867e49fed2d6b5b71bf1c58b0e4..c70d1ab617d0456b67e0eedb35a1ff145ae7f45b`).
+>
+> **Bevindingen**
+>
+> - scripts/release.sh:226 — **hoog** — De voorcontroles gebruiken de vastgelegde
+>   branch-SHA `$target`, maar de daadwerkelijke merge gebruikt `$arg`. Bij een lokale
+>   branch en tag met dezelfde naam kan Git daardoor de tag mergen. De basiscontrole,
+>   conflictcontrole en controle van commitberichten gelden dan voor een andere commit
+>   dan degene die wordt gepusht en gedeployd. De afsluitende deploycontrole ontdekt dit
+>   pas nadat de verkeerde code live kan staan. Herstel: merge de reeds gecontroleerde
+>   SHA `$target` en voeg een gericht verificatiegeval met een gelijknamige branch en
+>   tag toe. `[ZEKER]`
+>
+> **Kanttekeningen**
+>
+> - De worktree is schoon; de wijzigingen zijn inmiddels gecommit in `c70d1ab`. Er zijn
+>   geen ongecommitte wijzigingen buiten het oordeel.
+> - Revert via een afzonderlijke commit en merge, exit 3 bij mergeconflicten en
+>   bescherming van `backend/pyproject.toml` passen bij de beschreven keuzes.
+> - Historische deploylogs als hervattingsbewijs volgen het PromptManager-plan. Dit
+>   bewijst een eerdere geslaagde deploy, niet de actuele gezondheid van de instantie.
+> - De beperkte F2.7-proef houdt de aansluiting op het jaarverslag expliciet open.
+>
+> **Open vóór merge**
+>
+> - Herstel de hoge bevinding en leg het bijbehorende verificatiebewijs vast.
+> - De genoemde gevallen zonder schema, met geweigerde push en met revertconflict
+>   blijven zonder uitvoeringsbewijs.
+> - Het bestaande bewijs op `336df4d` is bruikbaar: de logs melden geslaagde controles
+>   en volledige opruiming; tegenover `c70d1ab` verschillen uitsluitend verslag en todo.
+>
+> **Gecontroleerd** Alle negen gewijzigde bestanden volledig gelezen; aanroepers,
+> exitcodes, merge/revert, foutafhandeling, back-upvoorwaarden, projectisolatie, invoer
+> en bewijs beoordeeld. Voor hergebruik zijn `deploy.sh`, `verify-lib.sh`,
+> `verify-deploy.sh` en `merge-deploy.md` vergeleken. Geen bestanden gewijzigd en geen
+> tests of verify-scripts uitgevoerd.
+
+Triage (t/m `c70d1ab`, gelijk aan HEAD bij de triage): 1 betwist punt, geldig (hoog);
+status HERSTEL VÓÓR MERGE.
+
+- **Geldig, hoog, S — merge op naam in plaats van SHA.** Nagespeeld in een
+  wegwerprepository: met een branch en een tag `feat` op verschillende commits merget
+  `git merge --no-ff --no-edit feat` de tag (`Merge tag 'feat'`, `HEAD^2` = tagcommit).
+  Herstel in `52e92b1`: `release.sh` merget `$target` met het bericht
+  `Merge branch '<branch>'`. `verify-release.sh` zet in de stap van de geslaagde release
+  een gelijknamige tag op een andere commit en controleert dat `HEAD^2` de branch is en
+  dat de tekst van de tagcommit niet in `main` staat.
+- Informatie: hervatting op historische deploylogs volgt het PromptManager-plan
+  (§Fase 4, hervatting); de actuele gezondheid controleert `deploy.sh` alleen bij een
+  nieuwe deploy. De niet doorlopen gevallen (database zonder schema, geweigerde push,
+  revertconflict) en de open voorwaarde van F2.7 stonden al onder Open hierboven.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | `52e92b1` | 0 | `check-52e92b1.log` |
+| Release en `--require-backup` | `sh scripts/verify-release.sh` | `52e92b1` | 0 | `verify-release-20261104T181536Z.log` (merge `b92ab62`, `HEAD^2` = branch, geen tagtekst) |
+| Deploy | `sh scripts/verify-deploy.sh` | `52e92b1` | 0 | `verify-deploy-20261104T181538Z.log` |
+
+`verify-select.sh` selecteerde precies deze drie. Beide verify-logs beginnen en eindigen
+met `Bronversie 52e92b1…, werkboom schoon` en ruimen hun project volledig op.
+
+Zelfcontrole op de herstel-diff: geen nieuwe punten (`$arg` wordt verder alleen als
+`refs/heads/$arg` gebruikt).
