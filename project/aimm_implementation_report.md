@@ -1248,3 +1248,26 @@ met `Bronversie 52e92b1…, werkboom schoon` en ruimen hun project volledig op.
 
 Zelfcontrole op de herstel-diff: geen nieuwe punten (`$arg` wordt verder alleen als
 `refs/heads/$arg` gebruikt).
+
+### Merge, CI en deploy release-contract (Claude, 4 november 2026)
+
+- `/finalize-changes` op de eindcommit `69ac29e`: uitkomst "No changes" (werkboom schoon,
+  niets gestaged). Sinds `52e92b1`, waarop laag 1, `verify-release.sh` en
+  `verify-deploy.sh` groen draaiden, wijzigde alleen Markdown; dat bewijs geldt dus voor
+  de eindcommit.
+- Merge: `af83be0` (`git merge --no-ff feature/release-contract`), na de voorcontroles
+  van `/merge-deploy` (geen `Co-Authored-By:`, `main` ongewijzigd sinds de merge-base,
+  geen conflict).
+- Laag 1 op het mergeresultaat: `sh scripts/check.sh`, exit 0,
+  `artifacts/check-merge-af83be0.log` (koppeling volledig: 7 verify-scripts; 38 passed).
+- Push: `636c7f1..af83be0`; `main` gelijk aan `origin/main`.
+- CI: workflow `Controle`, run
+  [41887299774](https://github.com/efhsg/aimm/actions/runs/41887299774), `success` op
+  `af83be0`.
+- Deploy: `sh scripts/deploy.sh`, exit 0, `artifacts/deploy-20261104T182805Z.log`:
+  `DEPLOY GESLAAGD: aimm-dev op af83be0`, readiness `200`; back-up
+  `/srv/aimm-backups/aimm-20261104T182812Z-manual.dump`. Geen migratie in de merge;
+  schema blijft op `0005`.
+- Opmerking voor PromptManager: op aimm-dev is de back-upnotitie in de succesregel een
+  hostpad (`/srv/aimm-backups/…dump (hostpad van de Docker Engine)`), geen kale
+  bestandsnaam. Ze begint niet met `geen` of `niet gemaakt` en telt dus als bewijs.
