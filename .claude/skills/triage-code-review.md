@@ -28,9 +28,12 @@ gewijzigde paden. Bij strijd geldt de documenteigenaar uit
 
 1. Haal elk afzonderlijk punt uit de reviewtekst. Noteer per punt: bestand en regel,
    bewering, voorgestelde ernst, en of het een defect, ontbrekend bewijs,
-   gebruikersbesluit of informatie is.
+   gebruikersbesluit of informatie is. Bij `/review-changes`: **Bevindingen** en
+   **Kanttekeningen** zijn betwiste punten, **Open vóór merge** bekende open punten,
+   **Gecontroleerd** context.
 2. Noteer het eindoordeel (PASS/FAIL) en de commit waarop de review slaat ("t/m `<sha>`").
-3. Geen punten te vinden: zie Stoppunten.
+3. Is de tekst geen herkenbare review: zie Stoppunten. Een PASS zonder punten is
+   geen lege review: ga door met status GEEN HERSTEL.
 
 ### 2. Context
 
@@ -41,7 +44,8 @@ gewijzigde paden. Bij strijd geldt de documenteigenaar uit
 3. Lees `project/aimm_todo.md` en het betrokken deel van
    `project/aimm_implementation_report.md`: een punt kan al als open punt bekend zijn.
 4. Bij hervatting na onderbreking: controleer reviewtekst en `HEAD`; ga verder bij
-   het eerste nog niet geclassificeerde punt.
+   het eerste nog niet geclassificeerde punt. Tijdens Herstel toont `git log` welke
+   punten al hersteld zijn.
 
 ### 3. Toetsen per punt
 
@@ -51,6 +55,9 @@ gewijzigde paden. Bij strijd geldt de documenteigenaar uit
 2. Is de bewering technisch juist? Volg aanroepers en verwante code.
 3. Past het voorstel bij de AIMM-afspraken, of botst het ermee?
 4. Bij een geldig punt: bepaal ernst en moeite.
+
+Een punt dat je niet kunt toetsen, zet je onder **Informatie en bekende open punten**
+met wat ontbreekt; ga door met het volgende punt.
 
 ### 4. Classificeren
 
@@ -66,7 +73,7 @@ punten, gebruikersbesluiten en feitelijke notities staan apart onder
 | **Al opgevangen** | Elders in de code geregeld (noem de plek) |
 | **Strijdig met AIMM-afspraak** | Het voorstel botst met een eigenaardocument (noem document en paragraaf) |
 | **Verouderde verwijzing** | De code is sinds de gereviewde commit gewijzigd of verdwenen |
-| **Afgedwongen door laag 1** | ruff, mypy, import-linter, `tsc`, ESLint of de API-typecontrole in `scripts/check.sh` vangt dit al |
+| **Afgedwongen door laag 1** | ruff, mypy, import-linter, `tsc`, ESLint of de API-typecontrole in `scripts/check.sh` vangt dit al, en `check.sh` is groen op de actuele HEAD |
 | **Door bibliotheek geregeld** | SQLAlchemy, Pydantic, FastAPI of React regelt dit al aantoonbaar |
 | **Buiten scope of schaal** | Niet gevraagd door de taak, of extra infrastructuur zonder concreet risico (`CLAUDE.md` → Projectschaal: bouw alleen wat de taak vraagt) |
 
@@ -111,10 +118,10 @@ Ontbrekend bewijs is meestal een uit te voeren controle (`check.sh`, een
 
 ### 5. Verslag
 
-1. Bepaal de status: **ALLES AFGEWEZEN** (geen geldige punten), **GEEN HERSTEL**
-   (alleen informatie of bekende open punten), **HERSTEL NODIG** (geldige punten,
-   hoogste ernst middel of laag) of **HERSTEL VÓÓR MERGE** (minstens één kritiek of
-   hoog geldig punt).
+1. Bepaal de status: **ALLES AFGEWEZEN** (minstens één betwist punt, geen geldig),
+   **GEEN HERSTEL** (geen betwiste punten; alleen informatie of bekende open punten,
+   of niets), **HERSTEL NODIG** (geldige punten, hoogste ernst middel of laag) of
+   **HERSTEL VÓÓR MERGE** (minstens één kritiek of hoog geldig punt).
 2. Sorteer geldige punten op ernst, en binnen een ernst in de volgorde van de review.
 3. Schrijf in de taal van de gebruiker volgens Uitvoer.
 
@@ -141,7 +148,7 @@ Ontbrekend bewijs is meestal een uit te voeren controle (`check.sh`, een
 - **Herstel:** ...
 
 ## Informatie en bekende open punten
-- {punt} — bron: {todo of verslag}; volgende stap: {wie, wat}
+- {punt} — bron: {review, todo of verslag}; volgende stap: {wie, wat}
 
 ## Volgorde van herstel
 1. ...
@@ -153,22 +160,22 @@ Laat lege kopjes weg.
 
 Zonder geldige punten: sla deze stap over. Anders, zonder nieuwe keuzevraag:
 
-1. Herstel alle geldige punten op de branch, in de volgorde van herstel. Stuit een
-   punt op een stoppunt (afspraak wijzigen), herstel de overige punten eerst.
-2. Draai laag 1 en de laag-2-controle die bij de herstelde paden hoort.
+1. Herstel alle geldige punten op de branch, in de volgorde van herstel.
+2. Draai de controles die `sh scripts/verify-select.sh` voor de branch noemt
+   (`.claude/rules/testing.md` → Welke controles bij welke wijziging).
 3. Leg in het implementatieverslag vast: de review letterlijk met reviewer en bron,
    deze triage, en het herstel met commando, exitstatus en logpad.
-4. Commit het herstel op de branch (`FIX:` of passend prefix). Er volgt geen tweede
-   review; de volgende stap is `/finalize-changes`.
+4. Commit het herstel op de branch volgens `.claude/rules/commits.md`. Er volgt
+   geen tweede review; de volgende stap is `/finalize-changes`.
 
 Een geldig punt dat buiten de opdracht valt en niet wordt hersteld, wordt een
 todo-punt met reden.
 
 ## Stoppunten
 
-Stel bij elk stoppunt deze ene vraag en beëindig de beurt.
+Stel bij een stoppunt deze ene vraag en beëindig de beurt.
 
-- Geen punten te vinden:
+- De tekst is geen herkenbare review:
 
   ```text
   Uit deze tekst zijn geen reviewpunten te halen. Plak de review opnieuw of stop.
@@ -176,27 +183,21 @@ Stel bij elk stoppunt deze ene vraag en beëindig de beurt.
   Review plakken / Stoppen?
   ```
 
-- Het doel van een punt is niet af te leiden uit de reviewtekst of de branch:
-
-  ```text
-  Het bestand waar dit reviewpunt over gaat is niet te bepalen. Noem het bestand of sla het punt over.
-
-  Bestand noemen / Punt overslaan / Stoppen?
-  ```
-
-- Het voorstel vraagt een afspraak zelf te wijzigen (scope, risico of iets
-  onomkeerbaars, `.claude/rules/workflow.md` → Samenwerking). Technische keuzes binnen de afgesproken
-  richting beslis je zelf.
+- Een voorstel vraagt een afspraak zelf te wijzigen (scope, risico of iets
+  onomkeerbaars, `.claude/rules/workflow.md` → Samenwerking). Wijs het af onder de
+  huidige afspraak, herstel de rest en stel de vraag na afloop. Technische keuzes
+  binnen de afgesproken richting beslis je zelf.
 
   ```text
   Dit reviewpunt vraagt om een andere afspraak in {document §}. Dat is een besluit voor Erwin.
 
-  Afspraak volgen / Afspraak laten wijzigen / Stoppen?
+  Afspraak volgen / Afspraak laten wijzigen?
   ```
 
 ## Klaar
 
-- Elk punt is getoetst en geclassificeerd; informatie telt niet mee als herstel.
+- Elk punt is getoetst en geclassificeerd, of staat als niet te toetsen onder
+  Informatie; informatie telt niet mee als herstel.
 - Elke afwijzing heeft bewijs; elk geldig punt heeft bestand, ernst, moeite en herstel.
 - De status volgt de geldige punten.
 - Geen code gewijzigd vóór de classificatie af was.

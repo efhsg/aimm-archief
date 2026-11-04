@@ -39,31 +39,38 @@ Lees alleen wat de gewijzigde paden raken; kopieer geen regels in de review.
 2. Bepaal de scope uit de argumenten:
    - geen argument: de huidige branch; base = `git merge-base main HEAD`, scope `base..HEAD`;
    - `<branch>`: `git merge-base main <branch>`..`<branch>`;
-   - `<base>..<sha>`: precies dat bereik;
-   - `herstel <vorige-sha>`: alleen `<vorige-sha>..<eind>`. Beoordeel uitsluitend
-     of het herstel de eerdere FAIL-bevindingen oplost zonder nieuwe defecten.
+   - `<base>..<sha>`: precies dat bereik.
 3. Op `main` zonder argument of met een lege scope: meld `Geen branchcommits om te
    reviewen` en stop. Alleen documentatie op `main` vereist geen review.
-4. Leg de eindcommit (`git rev-parse <eind>`) vast; het oordeel geldt "t/m" die
-   commit. Niet-gecommitte wijzigingen vallen buiten het oordeel; noem ze apart.
+4. Leg base en eindcommit vast als volledige SHA (`git rev-parse`) en gebruik die
+   in alle volgende stappen; het oordeel geldt "t/m" de eindcommit. Niet-gecommitte
+   wijzigingen vallen buiten het oordeel; noem ze apart.
+5. Lees vóór de code de opdracht (`project/opdrachten/<feature>.md`) of het item in
+   `project/aimm_plan_van_aanpak.md`; daaruit volgt het verwachte gedrag, niet uit de code.
 
 ### 2. Lezen
 
 1. `git log --oneline <scope>` en `git diff --stat <scope>`; daarna de volledige diff.
 2. **VERPLICHT** — Lees elk gewijzigd bestand volledig op de eindcommit. Staat de
-   branch niet uitgecheckt, gebruik `git show <eind>:<pad>`.
+   branch niet uitgecheckt, gebruik `git show <eind>:<pad>`; een verwijderd bestand
+   lees je op de base.
 3. **VERPLICHT** — Zoek aanroepers en verwante code van gewijzigde functies,
    contracten, routes en Compose-diensten (`Grep`, of `git grep <patroon> <eind>`).
+   Raakt de wijziging een gedeelde helper of configuratie (zoals `verify-lib.sh`,
+   `compose.yaml` of de API-client), zoek dan alle gebruikers; bestaand gebruik
+   bewijst geen juistheid.
 4. Bij meer dan 20 bestanden: groepeer per module (`application`, domeinmodule,
    migraties, frontend, docker/scripts) met een deelsamenvatting per groep.
-5. Bij hervatting na onderbreking: controleer dat de eindcommit gelijk is. Is die
-   gewijzigd, bepaal de scope opnieuw; anders ga verder waar je was.
+5. Bij hervatting na onderbreking: controleer dat base en eindcommit gelijk zijn.
+   Is een van beide gewijzigd, bepaal de scope opnieuw; anders ga verder waar je was.
 
 ### 3. Controles
 
 Pas alleen toe wat de gewijzigde paden raken.
 
-1. **Juistheid** — logica, randgevallen, foutafhandeling, opruimen bij falen.
+1. **Juistheid** — loop per gewijzigd gedrag een normaal geval en de relevante
+   rand- en faalgevallen door, met gelijktijdigheid bij gedeelde toestand
+   (worktrees, Compose-projecten, locks); logica, foutafhandeling, opruimen bij falen.
 2. **Data en transacties** — Data Mapper, transactie-eigenaar, geen verborgen
    commit, geen externe aanroep binnen een open transactie (codestandaard → Database-integratie).
    Migraties: Alembic, herhaalbaar, rollen en rechten kloppen.
@@ -87,6 +94,11 @@ Pas alleen toe wat de gewijzigde paden raken.
     Een ontbrekende test is alleen een bevinding bij een concreet risico op stille
     rekenfouten, dataverlies, gedeeltelijke writes, dubbele effecten of de toegangsgrens.
 11. **Omvang** — alleen wat de taak vraagt; geen generiek framework of lege modules.
+12. **Hergebruik** — zoek voor elke nieuwe functie, helper, script of afspraak een
+    bestaand equivalent, zoals in stap 2.3. Een dubbeling is een bevinding (middel);
+    een afwijkende kopie die tot ander gedrag leidt is hoog.
+13. **Invoer** — parsers, regexes, padherkenning en requestinvoer: lege invoer, afsluitende
+    newline, spaties in paden, ongeldige UTF-8.
 
 Stijl, formatting, typen en importgrenzen die `sh scripts/check.sh` afdwingt, meld
 je niet opnieuw, tenzij de wijziging die controle omzeilt of verzwakt.
@@ -101,18 +113,22 @@ van de code.
 
 ### 5. Oordeel
 
-Geef elke bevinding een ernst en een zekerheid:
+Gedrag buiten de opdracht of een neveneffect elders is een bevinding met ernst,
+geen kanttekening. Kanttekeningen zijn waarnemingen zonder concreet verkeerd
+resultaat. Geef elke bevinding een ernst en een zekerheid:
 
 | Ernst | Criterium | Gevolg |
 |---|---|---|
 | **kritiek** | Dataverlies, stille rekenfout, gedeeltelijke write, lek van geheimen, fout in de toegangsgrens | FAIL |
 | **hoog** | Bug, onjuiste logica, ontbrekende foutafhandeling, geschonden modulegrens of transactie-eigenaar | FAIL |
-| **middel** | Suboptimaal patroon, ontbrekende test bij concreet risico, onnodige complexiteit | Kanttekening; herstel aanbevolen |
-| **laag** | Naamgeving, documentatie, kleine verbetering | Kanttekening |
+| **middel** | Suboptimaal patroon, ontbrekende test bij concreet risico, onnodige complexiteit | Geen FAIL; herstel aanbevolen |
+| **laag** | Naamgeving, documentatie, kleine verbetering | Geen FAIL |
 
 - `[ZEKER]`: bevestigd in de volledige bron. `[TE VERIFIËREN]`: alleen uit diff of
   deelcontext. Een `[TE VERIFIËREN]`-bevinding geeft geen FAIL zonder bevestiging.
 - **PASS**: geen kritieke of hoge bevinding. **FAIL**: minstens één.
+- Wat je niet kon lezen of controleren, noem je onder **Open vóór merge**; verklein
+  de scope niet om PASS te halen.
 
 ## Uitvoer
 
@@ -123,7 +139,7 @@ implementatieverslag kan opnemen.
 ```markdown
 ### Review {branch} ({reviewer: provider/model of claude.ai})
 
-{PASS | FAIL} (t/m `{korte sha}`; scope `{base}..{eind}`{; herbeoordeling van het herstel na `{vorige-sha}`}).
+{PASS | FAIL} (t/m `{korte sha}`; scope `{base}..{eind}`).
 
 **Bevindingen**
 - [{pad}:{regel}]({pad}:{regel}) — {ernst} — {beschrijving}; herstel: {voorstel} `[ZEKER|TE VERIFIËREN]`
@@ -132,14 +148,14 @@ implementatieverslag kan opnemen.
 - ...
 
 **Open vóór merge**
-- {ontbrekend of verouderd bewijs van check.sh/verify-*.sh; niet-gecommitte wijzigingen}
+- {ontbrekend of verouderd bewijs van check.sh/verify-*.sh; niet-gecommitte wijzigingen; wat niet gelezen of gecontroleerd kon worden}
 
 **Gecontroleerd**
-{controles uit stap 3 die van toepassing waren, in één zin}
+{controles uit stap 3 die van toepassing waren, in één zin; bij Hergebruik het gezochte bestaande equivalent of "geen gevonden"}
 ```
 
-Laat lege kopjes weg. Eindig zonder keuzeregel: de bouwer verwerkt het oordeel in
-zijn eigen sessie, bij voorkeur met `/triage-code-review`.
+Zwaarste bevinding eerst. Laat lege kopjes weg. Eindig zonder keuzeregel: de bouwer
+verwerkt het oordeel in zijn eigen sessie, bij voorkeur met `/triage-code-review`.
 
 ## Stoppunten
 
