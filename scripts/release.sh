@@ -223,7 +223,8 @@ else
     # --- 3. Merge.
     say "=== Merge"
     if [ "$mode" = branch ]; then
-        run git merge --no-ff --no-edit "$arg"
+        # De gecontroleerde SHA, niet de naam: een gelijknamige tag gaat voor de branch.
+        run git merge --no-ff -m "Merge branch '$arg'" "$target"
     else
         run git merge --no-ff -m "Zet merge $(short "$merge") terug" "$target"
     fi

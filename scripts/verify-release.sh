@@ -5,7 +5,8 @@
 # gecommitte HEAD van deze worktree, met een lokale bare repository als origin, het
 # env-bestand van het wegwerpproject als .env en de hooks van .githooks actief.
 # Doorloop: --require-backup zonder databasevolume weigert; eerste deploy; een
-# geslaagde release (merge, check.sh, push, deploy met back-up in de succesregel); een
+# geslaagde release (merge, check.sh, push, deploy met back-up in de succesregel), ook
+# met een gelijknamige tag op een andere commit; een
 # herhaalde aanroep daarna (geen merge, geen deploy); een herhaalde aanroep na een
 # merge zonder push (alleen check.sh, push en deploy); check.sh rood (lokale merge
 # ongedaan, exit 1); een verschoven basis (exit 3, niets gewijzigd); een revert en een
@@ -111,6 +112,9 @@ expect "DEPLOY GESLAAGD: $project op "
 begin "Geslaagde release: merge, check.sh, push en deploy met back-up"
 branch_commit feature/proef-1 backend/src/aimm/__init__.py "# verify-release: wijziging 1"
 tip1=$(g rev-parse feature/proef-1)
+# Een gelijknamige tag op een andere commit: release.sh merget de gecontroleerde branch.
+branch_commit tag-bron backend/src/aimm/__init__.py "# verify-release: commit van de tag"
+must g tag feature/proef-1 tag-bron
 release feature/proef-1
 [ "$release_rc" -eq 0 ] || fail "release faalde (exit $release_rc)"
 merge1=$(g rev-parse HEAD)
@@ -119,6 +123,8 @@ merge1=$(g rev-parse HEAD)
 expect "LAAG 1 GESLAAGD"
 expect_success_line "$(g rev-parse --short "$merge1")"
 expect "RELEASE GESLAAGD: merge $merge1"
+must g show HEAD:backend/src/aimm/__init__.py
+expect_not "commit van de tag"
 say "Merge $merge1 gepusht en gedeployd met back-up"
 
 begin "Herhaalde aanroep na de geslaagde release: geen merge, geen deploy"
