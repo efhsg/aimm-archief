@@ -1,0 +1,244 @@
+#!/bin/sh
+# Laag-2-verificatie van scripts/release.sh en `deploy.sh --require-backup` in een
+# eigen wegwerpproject (scripts/verify-lib.sh), nooit op aimm-dev. Zoals
+# scripts/verify-deploy.sh in een wegwerp-hoofdmap: een clone op branch main van de
+# gecommitte HEAD van deze worktree, met een lokale bare repository als origin, het
+# env-bestand van het wegwerpproject als .env en de hooks van .githooks actief.
+# Doorloop: --require-backup zonder databasevolume weigert; eerste deploy; een
+# geslaagde release (merge, check.sh, push, deploy met back-up in de succesregel), ook
+# met een gelijknamige tag op een andere commit; een
+# herhaalde aanroep daarna (geen merge, geen deploy); een herhaalde aanroep na een
+# merge zonder push (alleen check.sh, push en deploy); check.sh rood (lokale merge
+# ongedaan, exit 1); een verschoven basis (exit 3, niets gewijzigd); een revert en een
+# herhaalde revert; de weigering van een revert van een merge met een migratie (exit 2);
+# geen geheimen in de logs.
+# Stopt bij de eerste afwijking (exit 1); log: artifacts/verify-release-<UTC>.log, de
+# logs van de releases als …-release-<n>.log.
+#
+# Gebruik vanuit de repository-root: sh scripts/verify-release.sh
+set -u
+
+[ $# -eq 0 ] || {
+    echo "Gebruik: sh scripts/verify-release.sh" >&2
+    exit 2
+}
+
+verify_name=verify-release
+# shellcheck source=scripts/verify-lib.sh
+. "$(dirname "$0")/verify-lib.sh"
+
+origin_repo="$root/artifacts/.verify-release-$started.origin.git"
+repo="$root/artifacts/.verify-release-$started.repo"
+scratch="$origin_repo $repo"
+releases=0
+
+g() { git -C "$repo" "$@"; }
+
+# Een release in de wegwerp-hoofdmap; het log komt naast dat van verify. Eén seconde
+# wachten: release.sh weigert een tweede start in dezelfde seconde (zelfde lognaam).
+release() {
+    sleep 1
+    run sh "$repo/scripts/release.sh" "$@"
+    release_rc=$rc
+    releases=$((releases + 1))
+    newest=$(ls -t "$repo"/artifacts/release-*.log 2>/dev/null | head -n 1)
+    [ -n "$newest" ] || fail "release.sh schreef geen log"
+    cp "$newest" "$root/artifacts/verify-release-$started-release-$releases.log"
+    say "Releaselog: artifacts/verify-release-$started-release-$releases.log"
+}
+
+deploy_logs() { ls "$repo"/artifacts/deploy-*.log 2>/dev/null | wc -l | tr -d ' '; }
+
+# Alles wat een geweigerde of herhaalde release niet mag wijzigen.
+state() {
+    {
+        g rev-parse HEAD
+        git -C "$origin_repo" rev-parse main
+        g status --porcelain --untracked-files=all
+        deploy_logs
+    } 2>&1
+}
+
+# Een nieuwe commit op een nieuwe branch vanaf main; de hoofdmap blijft op main.
+branch_commit() { # branch bestand regel
+    must g switch --quiet -c "$1" main
+    printf '%s\n' "$3" >>"$repo/$2"
+    must g commit --quiet -am "verify-release: $1"
+    must g switch --quiet main
+}
+
+expect_success_line() { # korte-sha
+    expect_regex "DEPLOY GESLAAGD: $project op $1; back-up: aimm-[0-9T]+Z-manual\.dump in het volume ${project}_backups"
+}
+
+say "AIMM verificatie release; log: $log"
+
+source_commit start
+
+begin "Omgeving vastleggen"
+must docker version --format 'Docker Engine {{.Server.Version}}'
+must docker compose version
+must git --version
+
+begin "Wegwerpproject: eigen env-bestand, projectnaam, web- en databasepoort"
+create_project
+
+begin "Wegwerp-hoofdmap: clone van HEAD op main, met een lokale origin en de hooks"
+must git init --quiet --bare "$origin_repo"
+must git -C "$origin_repo" fetch --quiet "$root" HEAD:refs/heads/main
+must git clone --quiet --branch main "$origin_repo" "$repo"
+must g config user.name verify-release
+must g config user.email verify-release@aimm.invalid
+must g config core.hooksPath .githooks
+[ "$(g rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || fail "de clone staat niet op HEAD van deze worktree"
+must cp "$env_file" "$repo/.env"
+must g status --short --branch
+
+begin "deploy.sh --require-backup zonder databasevolume weigert"
+run sh "$repo/scripts/deploy.sh" --require-backup
+[ "$rc" -eq 2 ] || fail "verwacht exit 2 (geweigerd); kreeg $rc"
+expect "Geweigerd: --require-backup, maar het volume ${project}_db-data bestaat niet"
+expect "Er is niets gewijzigd."
+rest=$(docker volume ls -q --filter "name=^${project}_")
+[ -z "$rest" ] || fail "weigering liet volumes achter: $rest"
+[ ! -e "$repo/artifacts" ] || fail "weigering schreef in artifacts/"
+say "Geweigerd zonder volume of log"
+
+begin "Eerste deploy (zonder vlag): database met schema"
+must sh "$repo/scripts/deploy.sh"
+expect "nieuw project, geen back-up nodig"
+expect "DEPLOY GESLAAGD: $project op "
+
+begin "Geslaagde release: merge, check.sh, push en deploy met back-up"
+branch_commit feature/proef-1 backend/src/aimm/__init__.py "# verify-release: wijziging 1"
+tip1=$(g rev-parse feature/proef-1)
+# Een gelijknamige tag op een andere commit: release.sh merget de gecontroleerde branch.
+branch_commit tag-bron backend/src/aimm/__init__.py "# verify-release: commit van de tag"
+must g tag feature/proef-1 tag-bron
+release feature/proef-1
+[ "$release_rc" -eq 0 ] || fail "release faalde (exit $release_rc)"
+merge1=$(g rev-parse HEAD)
+[ "$(g rev-parse HEAD^2)" = "$tip1" ] || fail "HEAD is geen merge van feature/proef-1"
+[ "$(git -C "$origin_repo" rev-parse main)" = "$merge1" ] || fail "origin/main is niet de merge"
+expect "LAAG 1 GESLAAGD"
+expect_success_line "$(g rev-parse --short "$merge1")"
+expect "RELEASE GESLAAGD: merge $merge1"
+must g show HEAD:backend/src/aimm/__init__.py
+expect_not "commit van de tag"
+say "Merge $merge1 gepusht en gedeployd met back-up"
+
+begin "Herhaalde aanroep na de geslaagde release: geen merge, geen deploy"
+before=$(state)
+release feature/proef-1
+[ "$release_rc" -eq 0 ] || fail "herhaalde release faalde (exit $release_rc)"
+expect "Al gemerged"
+expect "Al gedeployd"
+expect_success_line "$(g rev-parse --short "$merge1")"
+expect_not "LAAG 1 GESLAAGD"
+[ "$(state)" = "$before" ] || fail "herhaalde release wijzigde de toestand"
+say "Geen nieuwe merge, push of deploy"
+
+begin "Herhaalde aanroep na een merge zonder push: check.sh, push en deploy"
+branch_commit feature/proef-2 backend/src/aimm/securities/__init__.py "# verify-release: wijziging 2"
+must g merge --no-ff --no-edit feature/proef-2
+merge2=$(g rev-parse HEAD)
+logs=$(deploy_logs)
+release feature/proef-2
+[ "$release_rc" -eq 0 ] || fail "release na een merge zonder push faalde (exit $release_rc)"
+expect "Al gemerged"
+expect "De merge is nog niet gepusht"
+expect "LAAG 1 GESLAAGD"
+expect_success_line "$(g rev-parse --short "$merge2")"
+[ "$(g rev-parse HEAD)" = "$merge2" ] || fail "release maakte een tweede merge"
+[ "$(git -C "$origin_repo" rev-parse main)" = "$merge2" ] || fail "origin/main is niet de merge"
+[ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"
+
+begin "check.sh rood: lokale merge ongedaan, exit 1, geen push of deploy"
+must g switch --quiet -c feature/rood main
+printf 'x  =  1\n' >"$repo/backend/src/aimm/verify_release_rood.py"
+must g add backend/src/aimm/verify_release_rood.py
+must g commit --quiet -m "verify-release: opmaakfout"
+must g switch --quiet main
+before=$(state)
+release feature/rood
+[ "$release_rc" -eq 1 ] || fail "verwacht exit 1 bij rode check.sh; kreeg $release_rc"
+expect "RELEASE MISLUKT: check.sh rood"
+expect "Lokale merge ongedaan; main is gelijk aan origin/main"
+[ "$(state)" = "$before" ] || fail "rode check.sh liet een wijziging achter"
+
+begin "Verschoven basis: exit 3, niets gewijzigd"
+branch_commit feature/verschoven backend/src/aimm/securities/__init__.py "# verify-release: wijziging 3"
+# Een codewijziging op main via de remote, zoals een andere merge dat doet.
+must g switch --quiet -c tijdelijk main
+printf '# verify-release: wijziging op main\n' >>"$repo/backend/src/aimm/evidence/__init__.py"
+must g commit --quiet -am "verify-release: codewijziging op main"
+must g push --quiet origin tijdelijk:main
+must g switch --quiet main
+must g merge --quiet --ff-only origin/main
+must g branch --quiet -D tijdelijk
+before=$(state)
+release feature/verschoven
+[ "$release_rc" -eq 3 ] || fail "verwacht exit 3 (verschoven basis); kreeg $release_rc"
+expect "BASIS VERSCHOVEN"
+expect "backend/src/aimm/evidence/__init__.py"
+expect "Er is niets gewijzigd."
+[ "$(state)" = "$before" ] || fail "verschoven basis wijzigde de toestand"
+
+begin "Revert van de eerste merge, langs dezelfde weg"
+main_before=$(g rev-parse HEAD)
+release --revert "$merge1"
+[ "$release_rc" -eq 0 ] || fail "revert faalde (exit $release_rc)"
+revert_merge=$(g rev-parse HEAD)
+revert=$(g rev-parse HEAD^2)
+[ "$(g rev-parse HEAD^1)" = "$main_before" ] || fail "HEAD is geen merge bovenop de vorige main"
+[ "$(g rev-parse "$revert^")" = "$main_before" ] || fail "de revert-commit staat niet direct op de vorige main"
+must g log -1 --format=%B "$revert"
+expect "This reverts commit $merge1"
+must g show HEAD:backend/src/aimm/__init__.py
+expect_not "wijziging 1"
+must g show HEAD:backend/src/aimm/securities/__init__.py
+expect "wijziging 2"
+[ "$(git -C "$origin_repo" rev-parse main)" = "$revert_merge" ] || fail "origin/main is niet de revert-merge"
+must cat "$root/artifacts/verify-release-$started-release-$releases.log"
+expect "LAAG 1 GESLAAGD"
+expect_success_line "$(g rev-parse --short "$revert_merge")"
+say "Revert $revert via merge $revert_merge gepusht en gedeployd"
+
+begin "Herhaalde revert: geen nieuwe revert, geen deploy"
+before=$(state)
+release --revert "$merge1"
+[ "$release_rc" -eq 0 ] || fail "herhaalde revert faalde (exit $release_rc)"
+expect "main bevat al revert $(g rev-parse --short "$revert")"
+expect "Al gedeployd"
+expect_success_line "$(g rev-parse --short "$revert_merge")"
+[ "$(state)" = "$before" ] || fail "herhaalde revert wijzigde de toestand"
+
+begin "Revert van een merge met een migratie: geweigerd (exit 2)"
+must g switch --quiet -c feature/migratie main
+must cp "$repo/backend/migrations/versions/0005_evidence.py" "$repo/backend/migrations/versions/9999_verify_release.py"
+must g add backend/migrations/versions/9999_verify_release.py
+must g commit --quiet -m "verify-release: migratie"
+must g switch --quiet main
+must g merge --no-ff --no-edit feature/migratie
+must g push --quiet origin main
+merge4=$(g rev-parse HEAD)
+before=$(state)
+release --revert "$merge4"
+[ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij een migratie; kreeg $release_rc"
+expect "bevat een migratie"
+expect "backend/migrations/versions/9999_verify_release.py"
+expect "Er is niets gewijzigd."
+[ "$(state)" = "$before" ] || fail "weigering wijzigde de toestand"
+
+begin "Geen geheimen in de logs"
+for name in POSTGRES_PASSWORD AIMM_API_KEY AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD; do
+    secret_value=$(env_value "$name")
+    [ -n "$secret_value" ] || fail "geen waarde voor $name in het env-bestand"
+    if grep -qF -- "$secret_value" "$root"/artifacts/verify-release-"$started"-release-*.log "$repo"/artifacts/deploy-*.log "$log"; then
+        fail "de waarde van $name staat in een log"
+    fi
+done
+say "Geen van de vier geheimen in $releases releaselogs, de deploylogs of dit log"
+
+source_commit end
+say "ALLE CONTROLES GESLAAGD"

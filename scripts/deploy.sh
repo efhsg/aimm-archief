@@ -16,18 +16,23 @@
 #
 # Bij een fout stopt het (exit 1) met de reden en het pad van de back-up. Er volgt geen
 # automatisch herstel; herstel blijft handmatig (README: Back-up en herstel). Zonder
-# databasevolume (nieuw project) of zonder enig schema is er niets te back-uppen.
+# databasevolume (nieuw project) of zonder enig schema is er niets te back-uppen; met
+# --require-backup (scripts/release.sh) is dat een fout: zonder volume weigert het
+# (exit 2, niets gewijzigd), zonder schema stopt het (exit 1) vóór het bouwen.
 # Een tweede run zonder nieuwe commits wijzigt niets behalve een nieuwe back-up.
 # Log: artifacts/deploy-<UTC>.log. Elke Compose-aanroep gaat naar het project en de
 # .env van deze map; geheimen komen niet in het log.
 #
-# Gebruik vanuit de hoofdmap: sh scripts/deploy.sh
+# Gebruik vanuit de hoofdmap: sh scripts/deploy.sh [--require-backup]
 set -u
 
-[ $# -eq 0 ] || {
-    echo "Gebruik: sh scripts/deploy.sh" >&2
+require_backup=
+if [ $# -eq 1 ] && [ "$1" = --require-backup ]; then
+    require_backup=1
+elif [ $# -ne 0 ]; then
+    echo "Gebruik: sh scripts/deploy.sh [--require-backup]" >&2
     exit 2
-}
+fi
 
 # Alleen de .env van deze map bepaalt de Compose-variabelen: een geëxporteerde
 # variabele zou daar voorrang op krijgen.
@@ -79,6 +84,9 @@ db_volume=$(docker volume ls -q --filter "name=^${project}_db-data\$") ||
     refuse "volumes op de Docker Engine niet leesbaar (DOCKER_HOST=${DOCKER_HOST:-standaard})"
 if [ -n "$backup_dir" ] && [ -z "$db_volume" ]; then
     refuse ".env zet AIMM_BACKUP_DIR (de echte instantie), maar het volume ${project}_db-data bestaat niet op de bereikte Docker Engine (DOCKER_HOST=${DOCKER_HOST:-standaard}); dat is waarschijnlijk de verkeerde Engine. Deploy in de PromptManager-runner, of met DOCKER_HOST naar de agent-Engine"
+fi
+if [ -n "$require_backup" ] && [ -z "$db_volume" ]; then
+    refuse "--require-backup, maar het volume ${project}_db-data bestaat niet op de bereikte Docker Engine (DOCKER_HOST=${DOCKER_HOST:-standaard}); zonder database is er geen back-up"
 fi
 
 mkdir -p artifacts || refuse "kan artifacts/ niet aanmaken"
@@ -149,6 +157,7 @@ else
         fail "database niet leesbaar"
     case $schema in
         "f|f")
+            [ -z "$require_backup" ] || fail "database zonder schema: geen back-up mogelijk, en --require-backup eist er een"
             say "Database zonder schema: niets te back-uppen"
             backup_note="geen (database zonder schema)"
             ;;

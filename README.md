@@ -168,6 +168,48 @@ de vijf weigeringen zonder enige wijziging, een deploy na een nieuwe commit (oud
 weg) en een mislukte migratie (stopt met het pad van de back-up; schema, `api` en data
 ongewijzigd).
 
+**`--require-backup`.** Met `sh scripts/deploy.sh --require-backup` is een deploy
+zonder back-up een fout: zonder databasevolume weigert het script (exit 2, niets
+gewijzigd), bij een database zonder schema stopt het vóór het bouwen (exit 1). Zonder
+de vlag blijft het gedrag hierboven. De succesregel is
+`DEPLOY GESLAAGD: <project> op <korte-sha>; back-up: <notitie>`.
+
+### Release voor de lus van PromptManager
+
+De lus van PromptManager roept `release_command` uit [.ai/loop.json](.ai/loop.json) aan
+in de hoofdmap en leest exitcode en log:
+
+```sh
+sh scripts/release.sh <branch>                # merge, check.sh, push, deploy
+sh scripts/release.sh --revert <merge-sha>    # zet een merge terug, zelfde weg
+```
+
+Het [script](scripts/release.sh) volgt `/merge-deploy` zonder het wachten op CI:
+`main` is schoon en gelijk aan `origin/main`, sinds de merge-base heeft `main` alleen
+`*.md` gewijzigd en `git merge-tree` meldt geen conflict. Daarna volgen
+`git merge --no-ff`, `sh scripts/check.sh` op het mergeresultaat, `git push origin main`
+en `sh scripts/deploy.sh --require-backup`. Zijn `check.sh` of de push rood, dan maakt
+het de lokale merge ongedaan. `--revert` maakt zonder checkout een revert-commit van
+de merge en merget die langs dezelfde weg; een merge met een migratie
+(`backend/migrations/versions/`) weigert het, want databaseherstel blijft handmatig.
+
+Een herhaalde aanroep is veilig. Zit de branch of een revert van de merge al in `main`,
+dan volgt geen nieuwe merge of revert; een nog niet gepushte merge krijgt alleen
+`check.sh` en de push. Staat in `artifacts/deploy-*.log` al een succesregel met
+back-up voor een commit die de wijziging bevat, dan volgt geen nieuwe deploy en
+herhaalt het script die regel.
+
+| Exit | Betekenis |
+|---|---|
+| `0` | Geslaagd; de uitvoer bevat de succesregel van `deploy.sh` |
+| `1` | Fout tijdens de uitvoering (`check.sh` rood, push geweigerd, deploy mislukt); een lokale merge is ongedaan gemaakt, een push niet |
+| `2` | Geweigerd, niets gewijzigd: gebruik, voorwaarden, een merge met een migratie, een conflict bij het terugzetten |
+| `3` | Verschoven basis: `main` heeft sinds de merge-base meer dan `*.md` gewijzigd, of de merge geeft een conflict; niets gewijzigd. Werk de branch bij met `main` |
+
+Log: `artifacts/release-<UTC>.log`, plus het deploylog. `sh scripts/verify-release.sh`
+toetst `release.sh` en `--require-backup` in een wegwerpproject en een wegwerpclone
+(log `artifacts/verify-release-<UTC>.log`).
+
 ## Database vanaf de host
 
 `db` publiceert PostgreSQL alleen op `127.0.0.1:<AIMM_DB_PORT>` (main: 18504), zodat

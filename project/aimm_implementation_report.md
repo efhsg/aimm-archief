@@ -1092,3 +1092,159 @@ Open: dezelfde overgang naar de echte live-run als hierboven. Volgende stap:
   `DEPLOY GESLAAGD: aimm-dev op b5b0a79`, readiness `200`; back-up
   `/srv/aimm-backups/aimm-20261103T183811Z-manual.dump`. Geen migratie in de merge;
   schema blijft op `0005`.
+
+## Releasecontract voor de lus van PromptManager (Claude, 4 november 2026)
+
+Branch `feature/release-contract`, worktree 131 (Compose-project `pm36-wt131-4c927b`).
+Opdracht: de AIMM-implementatieprompt in PromptManager
+(`.ai/features/loop-engineering/prompts/aimm-release.md`; plan §Fase 1 en §Fase 4).
+Niet gemerged; aimm-dev is niet gebruikt of gewijzigd.
+
+Gebouwd:
+
+- `.ai/loop.json`: `check_commands` `sh scripts/check.sh` en
+  `docker compose run --build --rm test`, `release_command` `sh scripts/release.sh`.
+  `protected_paths`: de controles (`check.sh`, `api-types.sh`, `verify-*`), `release.sh`,
+  `deploy.sh`, `.github`, `.githooks`, `.ai/loop.json` en de test-, lint- en
+  typeconfiguratie (`backend/pyproject.toml`, `backend/tests/conftest.py`,
+  `frontend/eslint.config.mjs`, `frontend/tsconfig.json`,
+  `frontend/playwright.config.ts`). Gevolg: een dependencywijziging in
+  `backend/pyproject.toml` vraagt in de lus een besluit van de eigenaar.
+- `scripts/release.sh <branch>` en `--revert <merge-sha>`; exitcodes `0` geslaagd, `1`
+  fout tijdens de uitvoering, `2` geweigerd zonder wijziging, `3` verschoven basis
+  (ook bij een mergeconflict: de remedie is dezelfde, `main` in de branch mergen). De
+  revert-commit ontstaat zonder checkout (`git merge-tree --merge-base` plus
+  `git commit-tree`) en gaat met `merge --no-ff` naar `main`, omdat de pre-commit-hook
+  een gewone commit met code op `main` weigert. De deploycontrole hergebruikt een
+  succesregel met back-up uit `artifacts/deploy-*.log` als die commit de wijziging
+  bevat, zoals de hervatting in het PromptManager-plan.
+- `scripts/deploy.sh --require-backup`: zonder databasevolume exit 2 (niets gewijzigd),
+  zonder schema exit 1 vóór het bouwen; zonder vlag ongewijzigd.
+- `scripts/verify-release.sh` met regels in `verify-select.sh` (`scripts/release.sh`,
+  `scripts/deploy.sh`, `.githooks/*`); README → Bijwerken na een merge.
+- `.ai/features/f2-7/spec.md` voor de eerste proef: catalogus en volledigheidscontrole
+  op synthetische snapshots, zonder migratie, zodat `--revert` in de proef bruikbaar
+  blijft. Normalisatie van `fundamentals` en opslag van snapshots vallen erbuiten. De
+  vijf verplichte koppen zijn gevuld (zelfde koppenparser als `LoopRegistrationService`
+  nagebootst).
+
+De verify-scripts eisen een gecommitte HEAD. De runs draaiden daarom op een tijdelijke
+commit `336df4d` (tree `34d4a8c`), die daarna met `git reset --soft` is teruggedraaid;
+de opdracht vroeg eerst niet te committen. Omdat `/review-changes` alleen commits
+beoordeelt, is het werk daarna in één commit op de branch gezet. Die commit verschilt
+van `336df4d` alleen in `*.md` (dit verslag en de todo); de overige bestanden zijn
+byte-gelijk gecontroleerd.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | `336df4d` | 0 | `check-336df4d.log` (koppeling volledig: 7 verify-scripts) |
+| Release en `--require-backup` | `sh scripts/verify-release.sh` | `336df4d` | 0 | `verify-release-20261104T180037Z.log`, releaselogs `…-release-1..8.log` |
+| Deploy | `sh scripts/verify-deploy.sh` | `336df4d` | 0 | `verify-deploy-20261104T180038Z.log` |
+
+`verify-select.sh` selecteerde precies deze drie. De integratiesuite is niet nodig:
+`backend/**` is niet gewijzigd. Elk verify-log begint en eindigt met `Bronversie
+336df4d…, werkboom schoon` en sluit af met `Geen containers, volumes, netwerken of
+images van <project> meer`.
+
+Bewijs per punt (`verify-release-20261104T180037Z.log`, stappen 4–13):
+
+- `--require-backup` zonder databasevolume: exit 2, `Geweigerd: --require-backup, maar
+  het volume …_db-data bestaat niet`; geen volume en geen deploylog.
+- Geslaagde release: merge `702879b`, `LAAG 1 GESLAAGD`, push, `DEPLOY GESLAAGD: <project>
+  op 702879b; back-up: aimm-20261104T…Z-manual.dump in het volume …`, exit 0.
+- Herhaalde aanroep na die release: `Al gemerged`, `Al gedeployd`, dezelfde succesregel;
+  HEAD, origin, werkboom en aantal deploylogs ongewijzigd; exit 0.
+- Herhaalde aanroep na een merge zonder push: `De merge is nog niet gepusht`, check.sh,
+  push en één nieuwe deploy; geen tweede merge; exit 0.
+- check.sh rood (opmaakfout): exit 1, `Lokale merge ongedaan; main is gelijk aan
+  origin/main`; geen push of deploy.
+- Verschoven basis: exit 3, `BASIS VERSCHOVEN` met het gewijzigde pad; toestand
+  ongewijzigd.
+- Revert van `702879b`: revert-commit `28b1a5c` (`This reverts commit 702879b…`) via
+  merge `f8e1099`, met de hooks van `.githooks` actief; de wijziging is weg en een
+  latere wijziging blijft staan; deploy met back-up, exit 0.
+- Herhaalde revert: `main bevat al revert 28b1a5c`, `Al gedeployd`; toestand
+  ongewijzigd; exit 0.
+- Revert van een merge met een migratie: exit 2, `bevat een migratie` met het pad;
+  toestand ongewijzigd.
+- Geen van de vier geheimen in de releaselogs, de deploylogs of het verify-log.
+
+Zelfcontrole: geen nieuwe punten na de verify-runs.
+
+Open:
+
+- `--require-backup` bij een database zonder schema is niet doorlopen; de opdracht
+  vraagt alleen het geval zonder volume.
+- Een push die geweigerd wordt (exit 1, lokale merge ongedaan) en een conflict bij het
+  terugzetten (exit 2) zijn niet doorlopen.
+- Voor F2.7 zelf blijft de voorwaarde uit de canonical-validatie (aansluiting op het
+  jaarverslag) open; de spec noemt dat bij de acceptatietest van de eigenaar.
+- Review door een andere sessie.
+
+### Verwerking review release-contract (Claude, 4 november 2026)
+
+Letterlijke review (OpenAI/Codex, andere sessie, via `/review-changes`):
+
+> **FAIL** (t/m `c70d1ab`; scope `636c7f1ebf0fc867e49fed2d6b5b71bf1c58b0e4..c70d1ab617d0456b67e0eedb35a1ff145ae7f45b`).
+>
+> **Bevindingen**
+>
+> - scripts/release.sh:226 — **hoog** — De voorcontroles gebruiken de vastgelegde
+>   branch-SHA `$target`, maar de daadwerkelijke merge gebruikt `$arg`. Bij een lokale
+>   branch en tag met dezelfde naam kan Git daardoor de tag mergen. De basiscontrole,
+>   conflictcontrole en controle van commitberichten gelden dan voor een andere commit
+>   dan degene die wordt gepusht en gedeployd. De afsluitende deploycontrole ontdekt dit
+>   pas nadat de verkeerde code live kan staan. Herstel: merge de reeds gecontroleerde
+>   SHA `$target` en voeg een gericht verificatiegeval met een gelijknamige branch en
+>   tag toe. `[ZEKER]`
+>
+> **Kanttekeningen**
+>
+> - De worktree is schoon; de wijzigingen zijn inmiddels gecommit in `c70d1ab`. Er zijn
+>   geen ongecommitte wijzigingen buiten het oordeel.
+> - Revert via een afzonderlijke commit en merge, exit 3 bij mergeconflicten en
+>   bescherming van `backend/pyproject.toml` passen bij de beschreven keuzes.
+> - Historische deploylogs als hervattingsbewijs volgen het PromptManager-plan. Dit
+>   bewijst een eerdere geslaagde deploy, niet de actuele gezondheid van de instantie.
+> - De beperkte F2.7-proef houdt de aansluiting op het jaarverslag expliciet open.
+>
+> **Open vóór merge**
+>
+> - Herstel de hoge bevinding en leg het bijbehorende verificatiebewijs vast.
+> - De genoemde gevallen zonder schema, met geweigerde push en met revertconflict
+>   blijven zonder uitvoeringsbewijs.
+> - Het bestaande bewijs op `336df4d` is bruikbaar: de logs melden geslaagde controles
+>   en volledige opruiming; tegenover `c70d1ab` verschillen uitsluitend verslag en todo.
+>
+> **Gecontroleerd** Alle negen gewijzigde bestanden volledig gelezen; aanroepers,
+> exitcodes, merge/revert, foutafhandeling, back-upvoorwaarden, projectisolatie, invoer
+> en bewijs beoordeeld. Voor hergebruik zijn `deploy.sh`, `verify-lib.sh`,
+> `verify-deploy.sh` en `merge-deploy.md` vergeleken. Geen bestanden gewijzigd en geen
+> tests of verify-scripts uitgevoerd.
+
+Triage (t/m `c70d1ab`, gelijk aan HEAD bij de triage): 1 betwist punt, geldig (hoog);
+status HERSTEL VÓÓR MERGE.
+
+- **Geldig, hoog, S — merge op naam in plaats van SHA.** Nagespeeld in een
+  wegwerprepository: met een branch en een tag `feat` op verschillende commits merget
+  `git merge --no-ff --no-edit feat` de tag (`Merge tag 'feat'`, `HEAD^2` = tagcommit).
+  Herstel in `52e92b1`: `release.sh` merget `$target` met het bericht
+  `Merge branch '<branch>'`. `verify-release.sh` zet in de stap van de geslaagde release
+  een gelijknamige tag op een andere commit en controleert dat `HEAD^2` de branch is en
+  dat de tekst van de tagcommit niet in `main` staat.
+- Informatie: hervatting op historische deploylogs volgt het PromptManager-plan
+  (§Fase 4, hervatting); de actuele gezondheid controleert `deploy.sh` alleen bij een
+  nieuwe deploy. De niet doorlopen gevallen (database zonder schema, geweigerde push,
+  revertconflict) en de open voorwaarde van F2.7 stonden al onder Open hierboven.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | `52e92b1` | 0 | `check-52e92b1.log` |
+| Release en `--require-backup` | `sh scripts/verify-release.sh` | `52e92b1` | 0 | `verify-release-20261104T181536Z.log` (merge `b92ab62`, `HEAD^2` = branch, geen tagtekst) |
+| Deploy | `sh scripts/verify-deploy.sh` | `52e92b1` | 0 | `verify-deploy-20261104T181538Z.log` |
+
+`verify-select.sh` selecteerde precies deze drie. Beide verify-logs beginnen en eindigen
+met `Bronversie 52e92b1…, werkboom schoon` en ruimen hun project volledig op.
+
+Zelfcontrole op de herstel-diff: geen nieuwe punten (`$arg` wordt verder alleen als
+`refs/heads/$arg` gebruikt).

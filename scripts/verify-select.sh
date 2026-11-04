@@ -25,6 +25,9 @@ backend/src/aimm/application/auth.py      verify-1b
 backend/src/aimm/application/http.py      verify-1b
 frontend/src/lib/api-client.ts            verify-1b
 scripts/deploy.sh                         verify-deploy
+scripts/release.sh                        verify-release
+scripts/deploy.sh                         verify-release
+.githooks/*                               verify-release
 compose.yaml                              verify-deploy
 docker/*.Dockerfile                       verify-deploy
 backend/src/aimm/backups/*                verify-backup
