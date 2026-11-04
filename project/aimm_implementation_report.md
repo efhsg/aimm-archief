@@ -1092,3 +1092,91 @@ Open: dezelfde overgang naar de echte live-run als hierboven. Volgende stap:
   `DEPLOY GESLAAGD: aimm-dev op b5b0a79`, readiness `200`; back-up
   `/srv/aimm-backups/aimm-20261103T183811Z-manual.dump`. Geen migratie in de merge;
   schema blijft op `0005`.
+
+## Releasecontract voor de lus van PromptManager (Claude, 4 november 2026)
+
+Branch `feature/release-contract`, worktree 131 (Compose-project `pm36-wt131-4c927b`).
+Opdracht: de AIMM-implementatieprompt in PromptManager
+(`.ai/features/loop-engineering/prompts/aimm-release.md`; plan §Fase 1 en §Fase 4).
+Niet gemerged; aimm-dev is niet gebruikt of gewijzigd.
+
+Gebouwd:
+
+- `.ai/loop.json`: `check_commands` `sh scripts/check.sh` en
+  `docker compose run --build --rm test`, `release_command` `sh scripts/release.sh`.
+  `protected_paths`: de controles (`check.sh`, `api-types.sh`, `verify-*`), `release.sh`,
+  `deploy.sh`, `.github`, `.githooks`, `.ai/loop.json` en de test-, lint- en
+  typeconfiguratie (`backend/pyproject.toml`, `backend/tests/conftest.py`,
+  `frontend/eslint.config.mjs`, `frontend/tsconfig.json`,
+  `frontend/playwright.config.ts`). Gevolg: een dependencywijziging in
+  `backend/pyproject.toml` vraagt in de lus een besluit van de eigenaar.
+- `scripts/release.sh <branch>` en `--revert <merge-sha>`; exitcodes `0` geslaagd, `1`
+  fout tijdens de uitvoering, `2` geweigerd zonder wijziging, `3` verschoven basis
+  (ook bij een mergeconflict: de remedie is dezelfde, `main` in de branch mergen). De
+  revert-commit ontstaat zonder checkout (`git merge-tree --merge-base` plus
+  `git commit-tree`) en gaat met `merge --no-ff` naar `main`, omdat de pre-commit-hook
+  een gewone commit met code op `main` weigert. De deploycontrole hergebruikt een
+  succesregel met back-up uit `artifacts/deploy-*.log` als die commit de wijziging
+  bevat, zoals de hervatting in het PromptManager-plan.
+- `scripts/deploy.sh --require-backup`: zonder databasevolume exit 2 (niets gewijzigd),
+  zonder schema exit 1 vóór het bouwen; zonder vlag ongewijzigd.
+- `scripts/verify-release.sh` met regels in `verify-select.sh` (`scripts/release.sh`,
+  `scripts/deploy.sh`, `.githooks/*`); README → Bijwerken na een merge.
+- `.ai/features/f2-7/spec.md` voor de eerste proef: catalogus en volledigheidscontrole
+  op synthetische snapshots, zonder migratie, zodat `--revert` in de proef bruikbaar
+  blijft. Normalisatie van `fundamentals` en opslag van snapshots vallen erbuiten. De
+  vijf verplichte koppen zijn gevuld (zelfde koppenparser als `LoopRegistrationService`
+  nagebootst).
+
+De verify-scripts eisen een gecommitte HEAD. De runs draaiden daarom op een tijdelijke
+commit `336df4d` (tree `34d4a8c`), die daarna met `git reset --soft` is teruggedraaid;
+de opdracht vroeg eerst niet te committen. Omdat `/review-changes` alleen commits
+beoordeelt, is het werk daarna in één commit op de branch gezet. Die commit verschilt
+van `336df4d` alleen in `*.md` (dit verslag en de todo); de overige bestanden zijn
+byte-gelijk gecontroleerd.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | `336df4d` | 0 | `check-336df4d.log` (koppeling volledig: 7 verify-scripts) |
+| Release en `--require-backup` | `sh scripts/verify-release.sh` | `336df4d` | 0 | `verify-release-20261104T180037Z.log`, releaselogs `…-release-1..8.log` |
+| Deploy | `sh scripts/verify-deploy.sh` | `336df4d` | 0 | `verify-deploy-20261104T180038Z.log` |
+
+`verify-select.sh` selecteerde precies deze drie. De integratiesuite is niet nodig:
+`backend/**` is niet gewijzigd. Elk verify-log begint en eindigt met `Bronversie
+336df4d…, werkboom schoon` en sluit af met `Geen containers, volumes, netwerken of
+images van <project> meer`.
+
+Bewijs per punt (`verify-release-20261104T180037Z.log`, stappen 4–13):
+
+- `--require-backup` zonder databasevolume: exit 2, `Geweigerd: --require-backup, maar
+  het volume …_db-data bestaat niet`; geen volume en geen deploylog.
+- Geslaagde release: merge `702879b`, `LAAG 1 GESLAAGD`, push, `DEPLOY GESLAAGD: <project>
+  op 702879b; back-up: aimm-20261104T…Z-manual.dump in het volume …`, exit 0.
+- Herhaalde aanroep na die release: `Al gemerged`, `Al gedeployd`, dezelfde succesregel;
+  HEAD, origin, werkboom en aantal deploylogs ongewijzigd; exit 0.
+- Herhaalde aanroep na een merge zonder push: `De merge is nog niet gepusht`, check.sh,
+  push en één nieuwe deploy; geen tweede merge; exit 0.
+- check.sh rood (opmaakfout): exit 1, `Lokale merge ongedaan; main is gelijk aan
+  origin/main`; geen push of deploy.
+- Verschoven basis: exit 3, `BASIS VERSCHOVEN` met het gewijzigde pad; toestand
+  ongewijzigd.
+- Revert van `702879b`: revert-commit `28b1a5c` (`This reverts commit 702879b…`) via
+  merge `f8e1099`, met de hooks van `.githooks` actief; de wijziging is weg en een
+  latere wijziging blijft staan; deploy met back-up, exit 0.
+- Herhaalde revert: `main bevat al revert 28b1a5c`, `Al gedeployd`; toestand
+  ongewijzigd; exit 0.
+- Revert van een merge met een migratie: exit 2, `bevat een migratie` met het pad;
+  toestand ongewijzigd.
+- Geen van de vier geheimen in de releaselogs, de deploylogs of het verify-log.
+
+Zelfcontrole: geen nieuwe punten na de verify-runs.
+
+Open:
+
+- `--require-backup` bij een database zonder schema is niet doorlopen; de opdracht
+  vraagt alleen het geval zonder volume.
+- Een push die geweigerd wordt (exit 1, lokale merge ongedaan) en een conflict bij het
+  terugzetten (exit 2) zijn niet doorlopen.
+- Voor F2.7 zelf blijft de voorwaarde uit de canonical-validatie (aansluiting op het
+  jaarverslag) open; de spec noemt dat bij de acceptatietest van de eigenaar.
+- Review door een andere sessie.
