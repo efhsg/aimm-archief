@@ -265,7 +265,7 @@ Securities-model mag na deze validatie worden vervangen
 2. Een segment wordt een consolidatiekring op de Waarneming.
 3. Kwartalen worden opgeslagen zoals gerapporteerd; het losse kwartaal wordt afgeleid.
 4. Eén decimale kolom zonder vaste schaal (`NUMERIC`).
-5. De catalogus staat in code. Dit document verwijst daarnaar zodra hij bestaat.
+5. De catalogus staat in code: [`backend/src/aimm/evidence/catalog.py`](../backend/src/aimm/evidence/catalog.py).
 6. De variabele heet `EODHD_API_KEY`.
 7. Guidance wordt per publicatie een nieuwe Waarneming.
 
