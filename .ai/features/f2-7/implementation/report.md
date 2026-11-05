@@ -1,8 +1,9 @@
 # F2.7 — Uitvoering en overdracht
 
-Actuele herstelronde: R1-F1 en R1-F2 zijn hieronder onder
-**Herstel R1-F1 en R1-F2** verantwoord. De eerdere bouwresultaten hieronder zijn
-historie; het onafhankelijke reviewverdict blijft FAIL in afwachting van nieuwe review.
+Actuele ronde: run #93 (5 november 2026), herstel van R1-F1 onderaan onder
+**Herstel R1-F1 (run #93)**. Daarvoor staat **Run #93: validatie op main**; die
+validatie miste R1-F1 en is op dat punt gecorrigeerd. De eerdere bouw- en
+herstelresultaten zijn historie.
 
 Bouw van [spec.md](../spec.md) volgens [plan.md](../plan.md), hervat op
 5 november 2026 door Codex, daarna zelfcontrole uitgevoerd voor onafhankelijke review.
@@ -180,3 +181,159 @@ expliciete import-linterdekking van de twee nieuwe rekenkernmodules en de
 jaarverslagaansluiting/eigenaarsacceptatie. Broncriteria en spec zijn niet aangepast.
 De gewijzigde werkstand wordt overgedragen voor een nieuwe onafhankelijke review;
 deze bouwstap heft het huidige FAIL niet op. Geen commit, push, merge, release of deploy.
+
+## Run #93: validatie op main
+
+Uitgevoerd door Claude op 5 november 2026 in worktree `delivery/run-93-f2-7`, vanaf
+broncommit `f5f8e92`. De F2.7-code van run #92 was al gemerged; de branch was bij
+aanvang gelijk aan `main`. De hele F2.7-eindstand (contracten, catalogus, controle,
+tests) is opnieuw tegen de spec gelegd. Eerdere claims in dit verslag zijn niet als
+bewijs gebruikt.
+
+**Wijziging:** alleen de moduledocstring van `backend/src/aimm/evidence/catalog.py`.
+Bij het naast elkaar leggen van `CATALOG` en canonical-validatie §2 (alle 52 begrippen:
+periode, eenheid/valuta, bron, V/V*/O) bleek één afwijking niet vastgelegd: §2 vraagt
+voor guidance de laatste en vorige versie, de catalogus vraagt één waarneming op de
+peildatum. Geen inhoudelijke catalogswijziging, dus `CATALOG_VERSION` bleef 1. De
+overige afwijkingen stonden al in docstring of verslag (zie Cataloguskeuzes en grenzen).
+*Gecorrigeerd:* deze vergelijking zag de leaseaflossingen (bron D) als conform §2 en
+miste dat de spec voor dit begrip documentbevestiging eist; zie Herstel R1-F1.
+
+**Guidance-afwijking tegen de acceptatie.** De beoordeelbare acceptatie staat
+afwijkingen van §2 toe als ze met reden in code of verslag staan. De eerste
+formulering van de reden ("versies vragen opslag") klopte niet: de controle krijgt
+gewone waarden, dus opslag is niet de beperking. De werkelijke reden is dat de invoer
+die de spec voorschrijft (periode of datum, waarde, eenheid, valuta, bron, gekozen)
+geen publicatiedatum kent; twee versies op de peildatum zouden als conflict tellen.
+De docstring noemt nu die reden. Guidance is O; volgens de spec verandert een
+ontbrekend O-begrip de samenvatting niet, dus de afwijking raakt geen meetbare
+acceptatie. Een publicatiedatum op `Observation` toevoegen valt buiten de spec.
+
+**Rekenkern infrastructuurvrij.** `catalog.py` importeert alleen `datetime` en
+Evidence-contracten; `completeness.py` alleen standaardbibliotheek, de catalogus en
+de contracten. `contracts.py` staat al in het bestaande import-linter-contract. Een
+tijdelijke import-linter-configuratie buiten `pyproject.toml` met hetzelfde verbod
+(plus `aimm.evidence.adapters`, `aimm.evidence.api`, `aimm.application`) voor beide
+modules is KEPT; een negatieve controle met `aimm.evidence.adapters.postgres` als bron
+breekt dat contract wel (exit 1), dus de controle onderscheidt. Na `import
+aimm.evidence.completeness` in een schone interpreter is geen infrastructuurmodule
+geladen. De bescherming tegen toekomstige regressie ontbreekt nog in `check.sh`; zie
+Open punten.
+
+**Logica nagelopen, geen fout gevonden:** volgorde van de statusregels, E→D-bevestiging
+(leverancier en handmatig), conflict zonder keuze, uitvouwing met 53-wekenjaar en
+samenvallende jaar-/Q4-ultimo (12 datums voor de aandelenstand), kalenderweigering,
+onbruikbare waarden, het ontbreken van een waarde bij elke niet-beschikbare status.
+Een niet-gekozen geldige waarneming zonder alternatief geeft ontbrekend met reden
+"geen gekozen waarneming" (plan, regel 6); een datumwaarneming voor een periodebegrip
+wordt niet gekoppeld en telt als ontbrekend.
+
+### Uitvoering run #93
+
+Logpaden relatief aan de worktree-root; alle commando's na de laatste docstringwijziging.
+
+| Commando/controle | Exit | Waargenomen resultaat | Log |
+|---|---|---|---|
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`; 65 geslaagd, 8 integration uitgesloten | `artifacts/f2-7-run93b-layer1.log` |
+| `docker compose run --build --rm test` | 0 | 8 integratietests geslaagd | `artifacts/f2-7-run93b-compose.log` |
+| `cd backend && uv run --locked pytest -m "not integration" -v -k volledigheid` | 0 | 27 geslaagd | `artifacts/f2-7-run93b-volledigheid.log` |
+| `uv run --locked lint-imports --config ../artifacts/f2-7-run93-rekenkern.importlinter.ini` en importcontrole in schone interpreter | 0 | Contract KEPT; geen verboden modules geladen | `artifacts/f2-7-run93-rekenkern-imports.log` |
+| Negatieve controle: hetzelfde contract met `aimm.evidence.adapters.postgres` als bron | 1 | Contract BROKEN, zoals bedoeld | — |
+| `sh scripts/verify-select.sh main` | 0 | Alleen `sh scripts/check.sh`; HEAD is gelijk aan `main`, dus de selectie ziet de ongecommitte docstring niet. Voor alleen `catalog.py` volgt geen ander verify-script | — |
+| `git diff --check`; diff van beschermde paden en `backend/migrations` tegen `main`; SHA-256 van `spec.md` | 0 | Geen witruimtefouten, geen wijziging aan beschermde paden of migraties; spec-hash gelijk aan het frozen manifest | — |
+
+Eerdere runs in deze ronde (`artifacts/f2-7-run93-layer1*.log`,
+`artifacts/f2-7-run93-compose*.log`, `artifacts/f2-7-run93-volledigheid.log`, alle
+exit 0) draaiden vóór de laatste docstringwijziging en tellen niet als eindbewijs.
+
+### Zelfcontrole run #93
+
+Zelfcontrole: 1 punt hersteld (Correct).
+
+| Vraag | Bevinding |
+|---|---|
+| Correct | De eerder in deze run toegevoegde reden voor de guidance-afwijking was onjuist (opslag); vervangen door de werkelijke reden (geen publicatiedatum in de invoer). Normaal geval (volledig snapshot) en faalgeval (onvolledig snapshot, valuta USD) door de code gelopen; geen fout. |
+| Consistent | Niets. Plan, contracten, ARCHITECTURE.md, besluit 5 in canonical-validatie en de onafgevinkte todo passen bij de code. |
+| Compleet | Niets. Alle meetbare acceptatiepunten hebben een test of een gedraaid commando; geen termen verwijderd of hernoemd. |
+| DRY | Niets. De afwijking staat één keer in de docstring; het verslag verwijst ernaar. |
+| YAGNI | Niets. Geen code toegevoegd; de tijdelijke importconfiguratie staat alleen in `artifacts/`. |
+| KISS | Niets. |
+
+### Open punten
+
+- `catalog.py` en `completeness.py` staan niet in het import-linter-contract
+  "Publieke contracten en operaties importeren geen infrastructuur". Ze zijn nu
+  aantoonbaar infrastructuurvrij (zie hierboven), maar `check.sh` vangt een
+  toekomstige regressie niet. Aanvullen vraagt een wijziging aan het beschermde
+  `backend/pyproject.toml`; die beslissing ligt bij de eigenaar.
+- De aansluiting op het jaarverslag (D&A, schuld met/zonder leases, capex,
+  leaseaflossingen) blijft open; F2.7 blijft onafgevinkt in de todo.
+- `sh scripts/verify-f2.6.sh` is niet gedraaid: `verify-select.sh` selecteert hem niet
+  voor deze diff en F2.6-code is ongewijzigd. De eigenaarscontrole van F2.6 op
+  aimm-dev na release blijft staan.
+- Geen reviewuitspraak; de eindstand gaat naar onafhankelijke review.
+- Niet gecommit, gepusht, gemerged, gereleased of gedeployd; dat doet de server.
+
+## Herstel R1-F1 (run #93)
+
+Uitgevoerd door Claude op 5 november 2026 in dezelfde worktree, na de validatie
+hierboven. Spec en beschermde paden zijn niet gewijzigd.
+
+**Bevinding (geldig).** `leaseaflossingen` stond als bron D in de catalogus.
+`_unconfirmed` dwingt documentbevestiging alleen af bij E→D, dus een gekozen
+leveranciers- of handmatige leaseaflossing zonder `document_confirmed` werd beschikbaar
+met waarde. De spec (Acceptatietest eigenaar) eist dat leaseaflossingen tot de
+aansluiting op het jaarverslag niet beschikbaar zijn zonder documentbevestiging.
+
+**Herstel.**
+
+- `backend/src/aimm/evidence/catalog.py`: `leaseaflossingen` heeft nu bron E→D;
+  `CATALOG_VERSION` is 2 (inhoudelijke wijziging). De moduledocstring legt de
+  afwijking van canonical-validatie §2 (daar bron D) met reden vast. De controle zelf is
+  niet gewijzigd: E→D geeft al precies het gevraagde gedrag.
+- `backend/tests/test_evidence_volledigheid.py`: nieuwe geparametriseerde test
+  `test_volledigheid_leaseaflossingen_vragen_documentbevestiging`. Een gekozen
+  onbevestigde leveranciers- of handmatige waarneming geeft ongeldig zonder waarde; een
+  bevestigde leverancierswaarneming en een documentwaarneming geven beschikbaar met
+  waarde. Vóór de catalogswijziging faalden de twee onbevestigde gevallen (beschikbaar
+  in plaats van ongeldig); daarna slagen alle vier.
+- De testsnapshots zijn ongewijzigd. De fixture maakt van een E→D-begrip een bevestigde
+  leverancierswaarneming, dus het volledige snapshot blijft volledig en het onvolledige
+  snapshot houdt precies dezelfde twee afwijkingen.
+
+### Uitvoering herstel R1-F1
+
+Logpaden relatief aan de worktree-root; alle commando's na de laatste codewijziging.
+
+| Commando/controle | Exit | Waargenomen resultaat | Log |
+|---|---|---|---|
+| Nieuwe test vóór de catalogswijziging (`pytest -k leaseaflossingen`) | 1 | 2 gefaald (leverancier en handmatig onbevestigd), 2 geslaagd | — |
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`; 69 geslaagd, 8 integration uitgesloten | `artifacts/f2-7-run93-r1f1-layer1.log` |
+| `docker compose run --build --rm test` | 0 | 8 integratietests geslaagd | `artifacts/f2-7-run93-r1f1-compose.log` |
+| `cd backend && uv run --locked pytest -m "not integration" -v -k volledigheid` | 0 | 31 geslaagd, waaronder de vier leaseaflossingengevallen | `artifacts/f2-7-run93-r1f1-volledigheid.log` |
+| `sh scripts/verify-select.sh main` | 0 | Alleen `sh scripts/check.sh`; de wijzigingen zijn nog niet gecommit, dus de selectie ziet ze niet. Voor `catalog.py` en de testmodule volgt geen ander verify-script | — |
+| `git diff --check`; diff tegen `main` van migraties, `backend/pyproject.toml`, `scripts`, CI en hooks; SHA-256 van `spec.md` | 0 | Geen witruimtefouten, geen wijziging aan die paden; spec-hash gelijk aan het frozen manifest | — |
+
+De eerdere run-#93-logs (`artifacts/f2-7-run93b-*`) draaiden vóór dit herstel en tellen
+niet als eindbewijs.
+
+### Zelfcontrole herstel R1-F1
+
+Zelfcontrole: 1 punt hersteld (Consistent).
+
+| Vraag | Bevinding |
+|---|---|
+| Correct | Normaal geval (documentwaarneming, bevestigde leverancier) en faalgeval (onbevestigde leverancier/handmatig) zijn de testgevallen; geen waarde bij ongeldig. |
+| Consistent | De validatie hierboven noemde `CATALOG_VERSION` 1 en geen catalogswijziging; gemarkeerd als gecorrigeerd. `contracts.py` beschrijft E→D al passend. |
+| Compleet | Geen termen hernoemd; `CATALOG_VERSION` wordt alleen via de constante gebruikt. |
+| DRY | De reden staat één keer, in de docstring; het verslag verwijst ernaar. |
+| YAGNI | Eén catalogusregel, één versieverhoging, één test. |
+| KISS | Geen wijziging aan de controle; de bestaande E→D-regel volstaat. |
+
+### Open punten na herstel
+
+- De open punten van run #93 hierboven blijven staan (import-linter-contract voor
+  `catalog.py`/`completeness.py`, jaarverslagaansluiting, F2.6-eigenaarscontrole).
+- Na de jaarverslagaansluiting beslist de eigenaar of `leaseaflossingen` terug naar D
+  gaat; dat is dan opnieuw een nieuwe catalogusversie.
+- Geen reviewuitspraak; niet gecommit, gepusht, gemerged, gereleased of gedeployd.

@@ -222,6 +222,39 @@ def test_volledigheid_e_naar_d_telt_pas_na_documentbevestiging(source: Observati
     ]
 
 
+@pytest.mark.parametrize(
+    ("source", "confirmed", "available"),
+    [
+        ("leverancier", False, False),
+        ("handmatig", False, False),
+        ("leverancier", True, True),
+        ("document", False, True),
+    ],
+)
+def test_volledigheid_leaseaflossingen_vragen_documentbevestiging(
+    source: ObservationSource, confirmed: bool, available: bool
+) -> None:
+    """Spec, Acceptatietest eigenaar: tot de jaarverslagaansluiting niet zonder document."""
+    snapshot = complete_snapshot()
+    lease = next(
+        o
+        for o in snapshot.observations
+        if o.concept == "leaseaflossingen" and o.period and o.period.label == "2024"
+    )
+    changed = replace(lease, source=source, document_confirmed=confirmed)
+    observations = tuple(changed if o is lease else o for o in snapshot.observations)
+
+    result = check_completeness(replace(snapshot, observations=observations))
+
+    [combination] = [
+        c
+        for c in result.combinations
+        if c.concept == "leaseaflossingen" and c.period and c.period.label == "2024"
+    ]
+    assert combination.status == ("beschikbaar" if available else "ongeldig")
+    assert combination.value == (lease.value if available else None)
+
+
 def test_volledigheid_ontbrekend_v_ster_blokkeert_alleen_de_berekening() -> None:
     result = check_completeness(_without(complete_snapshot(), "capex_onderhoud_groei"))
 
