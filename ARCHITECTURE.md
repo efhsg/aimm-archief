@@ -179,6 +179,12 @@ import tegelijk). Lezen (`company_data`, `company_dataset`) gebruikt alleen de o
 Evidence kent noteringen alleen als ID: Application zoekt via Securities de notering
 met een geldige `eodhd`-identifier. Zie [gebruik en verificatie](README.md#bedrijfsdata-eodhd-import-f26).
 
+`catalog.py` is de begrippencatalogus (de enige veldcatalogus, uit de
+[canonical-validatie](project/aimm_canonical_validatie.md#2-minimale-ahold-gegevenslijst)) en
+`completeness.py` de volledigheidscontrole (F2.7): beide rekenkern zonder opslag of netwerk,
+met publieke typen in `contracts.py`. De controle krijgt boekjaarkalender en waarnemingen als
+gewone waarden en geeft per begrip en periode beschikbaar, ontbrekend, conflicterend of ongeldig.
+
 De [codestandaard](.claude/rules/coding-standards.md#referentiepatroon-securities)
 beheert de publieke grens, de transactie- en de importregels van deze modules.
 Er zijn geen aparte architectuurbestanden per module nodig zolang deze centrale

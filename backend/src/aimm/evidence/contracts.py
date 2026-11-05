@@ -175,3 +175,196 @@ class ImportBusyError(Exception):
 
 class MissingProviderIdentifierError(ValueError):
     """Het effect heeft geen (eenduidige) geldige leveranciersidentifier."""
+
+
+# --- Begrippencatalogus en volledigheidscontrole (F2.7) ---------------------------------
+# De catalogus zelf staat in `catalog.py`, de controle in `completeness.py`; beide zijn
+# rekenkern zonder opslag of netwerk. Bron: canonical-validatie §2 en §5.
+
+# Verwachte bron: E = leverancier (EODHD), D = document, H = handmatig. "E→D": de
+# leverancier levert een waarde, maar die telt pas na bevestiging tegen het document.
+# "E+D": de leverancier levert een deel, het document de rest; "D/H": document of handmatig.
+ExpectedSource = Literal["E", "D", "H", "E→D", "E+D", "D/H"]
+# V = verplicht, V* = alleen verplicht voor de genoemde berekening, O = optioneel.
+Obligation = Literal["V", "V*", "O"]
+Unit = Literal[
+    "bedrag",
+    "bedrag_per_aandeel",
+    "aantal",
+    "verhouding",
+    "fractie",
+    "wisselkoers",
+    "weken",
+    "tekst",
+    "volgens_maatstaf",
+]
+ObservationSource = Literal["leverancier", "document", "handmatig"]
+PeriodKind = Literal["boekjaar", "kwartaal", "reeks"]
+CompletenessStatus = Literal["beschikbaar", "ontbrekend", "conflicterend", "ongeldig"]
+CompletenessOutcome = Literal["volledig", "onvolledig"]
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodRequirement:
+    """Welke combinaties van periode of datum een begrip nodig heeft.
+
+    Aantallen tellen terug vanaf de peildatum over afgesloten perioden uit de
+    boekjaarkalender. Een reeks (koersen, dividenden) is één combinatie die het bereik
+    tot de peildatum moet dekken: vanaf `series_from`, of `series_years` jaar terug.
+    """
+
+    description: str
+    fiscal_years: int = 0
+    quarters: int = 0
+    year_ends: int = 0
+    quarter_ends: int = 0
+    reference_date: bool = False
+    series_from: date | None = None
+    series_years: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Concept:
+    """Eén begrip uit de catalogus; `currency` is None voor een begrip zonder valuta."""
+
+    key: str
+    definition: str
+    unit: Unit
+    currency: str | None
+    periods: PeriodRequirement
+    expected_source: ExpectedSource
+    obligation: Obligation
+    calculation: str | None = None  # alleen bij V*: de berekening die het begrip nodig heeft
+
+    def __post_init__(self) -> None:
+        if (self.obligation == "V*") != (self.calculation is not None):
+            raise ValueError(f"{self.key}: alleen een V*-begrip noemt een berekening")
+
+
+@dataclass(frozen=True, slots=True)
+class ReportingPeriod:
+    """Verslagperiode uit de boekjaarkalender, of een reeks (`kind` "reeks")."""
+
+    kind: PeriodKind
+    label: str
+    start: date
+    end: date
+
+    @property
+    def weeks(self) -> int:
+        return ((self.end - self.start).days + 1) // 7
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    """Eén waarneming voor een begrip: over een periode óf op een datum.
+
+    `document_confirmed` zegt dat een waarde tegen het document is bevestigd;
+    een waarneming uit een document is dat vanzelf.
+    Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
+    verwijst dan naar die reeks.
+    """
+
+    concept: str
+    value: Decimal | str
+    unit: Unit
+    currency: str | None
+    source: ObservationSource
+    chosen: bool
+    period: ReportingPeriod | None = None
+    on_date: date | None = None
+    document_confirmed: bool = False
+
+    def __post_init__(self) -> None:
+        if (self.period is None) == (self.on_date is None):
+            raise ValueError(f"{self.concept}: een waarneming heeft een periode óf een datum")
+
+
+@dataclass(frozen=True, slots=True)
+class CompletenessInput:
+    """Wat de controle nodig heeft: gewone waarden, geen opslag."""
+
+    company_id: UUID
+    reference_date: date
+    calendar: tuple[ReportingPeriod, ...]
+    observations: tuple[Observation, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CombinationResult:
+    """Status van één begrip in één periode of op één datum.
+
+    `value` staat er alleen bij de status beschikbaar; anders is hij None, nooit een nul,
+    benadering of waarde van een andere periode. `reasons` licht een afwijking toe.
+    """
+
+    concept: str
+    obligation: Obligation
+    status: CompletenessStatus
+    period: ReportingPeriod | None
+    on_date: date | None
+    value: Decimal | str | None
+    reasons: tuple[str, ...] = ()
+
+    def describe(self) -> str:
+        where = f"{self.period.kind} {self.period.label}" if self.period else f"op {self.on_date}"
+        text = f"{self.concept} ({self.obligation}) {where}: {self.status}"
+        return f"{text} — {'; '.join(self.reasons)}" if self.reasons else text
+
+
+@dataclass(frozen=True, slots=True)
+class ConceptSummary:
+    """Samenvatting per begrip; `blocked_calculation` alleen bij een onvolledig V*-begrip."""
+
+    concept: str
+    obligation: Obligation
+    required: int
+    available: int
+    blocked_calculation: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ObligationSummary:
+    """Aantal vereiste en beschikbare combinaties per verplichting."""
+
+    obligation: Obligation
+    required: int
+    available: int
+
+
+@dataclass(frozen=True, slots=True)
+class CompletenessResult:
+    """Uitkomst van de controle: onvolledig zodra één V-combinatie niet beschikbaar is."""
+
+    company_id: UUID
+    reference_date: date
+    catalog_version: int
+    outcome: CompletenessOutcome
+    combinations: tuple[CombinationResult, ...]
+    concepts: tuple[ConceptSummary, ...]
+
+    @property
+    def obligations(self) -> tuple[ObligationSummary, ...]:
+        obligations: tuple[Obligation, ...] = ("V", "V*", "O")
+        return tuple(
+            ObligationSummary(
+                obligation,
+                sum(c.required for c in self.concepts if c.obligation == obligation),
+                sum(c.available for c in self.concepts if c.obligation == obligation),
+            )
+            for obligation in obligations
+        )
+
+    @property
+    def deviations(self) -> tuple[CombinationResult, ...]:
+        return tuple(c for c in self.combinations if c.status != "beschikbaar")
+
+    @property
+    def blocked_calculations(self) -> tuple[str, ...]:
+        return tuple(
+            dict.fromkeys(c.blocked_calculation for c in self.concepts if c.blocked_calculation)
+        )
+
+
+class IncompleteCalendarError(ValueError):
+    """De boekjaarkalender bevat niet genoeg afgesloten perioden voor de peildatum."""
