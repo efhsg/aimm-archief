@@ -342,7 +342,8 @@ def document_source(
 ) -> tuple[DocumentSourceType, str | None]:
     """Brontype en omschrijving als ze samen kloppen; anders InvalidDocumentError.
 
-    Een omschrijving van alleen spaties telt als geen omschrijving.
+    Een omschrijving van alleen spaties telt als geen omschrijving; een NUL-teken
+    weigert PostgreSQL in tekst en is dus ongeldig.
     """
     checked = next((item for item in DOCUMENT_SOURCE_TYPES if item == source_type), None)
     if checked is None:
@@ -355,6 +356,8 @@ def document_source(
             raise InvalidDocumentError("Bij brontype overig hoort een korte omschrijving.")
         if len(description) > DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH:
             raise InvalidDocumentError("De omschrijving is langer dan 200 tekens.")
+        if "\x00" in description:
+            raise InvalidDocumentError("De omschrijving bevat een NUL-teken.")
     elif description is not None:
         raise InvalidDocumentError("Alleen bij brontype overig hoort een omschrijving.")
     return checked, description

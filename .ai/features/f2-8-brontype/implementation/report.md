@@ -80,6 +80,36 @@ Geen punten te herstellen.
 - YAGNI/KISS: geen filter, geen beheerscherm en geen tabel voor typen. Er is geen
   unittest naast de integratietests.
 
+## Herstel R1
+
+**R1-F1 (hoog):** een omschrijving met een NUL-teken passeerde de validatie. Het bestand
+werd weggeschreven, waarna PostgreSQL de tekst weigerde: 500 en een bestand zonder metadata.
+
+- Oorzaak: `document_source` in `backend/src/aimm/evidence/api.py` controleerde alleen
+  aanwezigheid en lengte van de omschrijving.
+- Herstel: `document_source` weigert bij `overig` een omschrijving met `\x00`
+  (`InvalidDocumentError`, 422). Upload (`prepare_document`, vóór `DocumentStorage.store`)
+  en correctie (`Evidence.set_document_source`, vóór de UPDATE) gebruiken dezelfde functie.
+  Bij een ander type weigerde de bestaande regel ("Alleen bij brontype overig") dit al.
+- Regressie in `backend/tests/test_documents_integration.py`:
+  `test_refusals_leave_no_metadata_and_no_file` uploadt `overig` met `\x00` en eist 422,
+  nul rijen en nul bestanden. `test_correcting_the_source_changes_only_source_type_and_description`
+  stuurt een PATCH met `Notulen\x00` en eist 422 en een ongewijzigd document in de lijst.
+
+| Controle | Commando | Exit | Log |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/f2-8-r1-check.log` |
+| Integratie | `docker compose run --build --rm test` | 0, 21 passed | `artifacts/f2-8-r1-test.log` |
+| Tegenproef zonder fix | `docker compose run --build --rm test pytest -m integration tests/test_documents_integration.py -k "refusals or correcting"` | 1, 2 failed (500 i.p.v. 422) | `artifacts/f2-8-r1-test-zonder-fix.log` |
+
+Alles in het Compose-project `pm36-wt141-735254`, niets tegen `aimm-dev`. De verify-scripts
+draaiden niet opnieuw: het herstel raakt alleen de validatiefunctie en een test, en die
+scripts draaiden al op `061f589`.
+
+Zelfcontrole herstel: geen punten. Correct: normaal geval (`Notulen`) en faalgeval (`\x00`,
+ook `Notulen\x00`) doorgelopen; het faalgeval laat geen bestand achter. Consistent:
+één validatiefunctie voor upload en correctie. DRY/KISS: geen aparte HTTP-regel.
+
 ## Open punten
 
 - Review en de acceptatietest van Erwin op `aimm-dev` na de release.

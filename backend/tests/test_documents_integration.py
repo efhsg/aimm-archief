@@ -214,6 +214,7 @@ def test_refusals_leave_no_metadata_and_no_file(
         ({"source_type": "blog"}, "source_type"),
         ({"source_type": "overig"}, "korte omschrijving"),
         ({"source_type": "overig", "source_description": "  "}, "korte omschrijving"),
+        ({"source_type": "overig", "source_description": "\x00"}, "NUL-teken"),
         ({"source_type": "jaarverslag", "source_description": "FY2025"}, "Alleen bij"),
     ]
     for source, message in wrong_sources:
@@ -339,6 +340,7 @@ def test_correcting_the_source_changes_only_source_type_and_description(
     for body in (
         {"source_type": "blog"},
         {"source_type": "overig"},
+        {"source_type": "overig", "source_description": "Notulen\x00"},
         {"source_type": "jaarverslag", "source_description": "FY2025"},
         {"source_type": "jaarverslag", "sha256": "0" * 64},
     ):
