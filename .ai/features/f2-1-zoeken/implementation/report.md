@@ -314,9 +314,15 @@ wegwerpproject met de nepleverancier:
 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/f2-1-a1/check.log` |
 | `sh -c '. .ai/features/f2-1-zoeken/implementation/cli-proof.sh' scripts/cli-proof` (bron `d8898c8`) | 0, `F2.1 CLI-IMPORTPROEF GESLAAGD` | `artifacts/cli-proof-f2.1-zoeken-20261106T161413Z.log` |
 | `sh scripts/verify-select.sh main` | 0; `check.sh` en de integratiesuite | — |
-| `docker compose run --build --rm test` | TEST_RC | `artifacts/f2-1-a1/test.log` |
-| `sh scripts/verify-f2.1.sh` | F21_RC | F21_LOG |
-| `sh scripts/verify-f2.6.sh` | F26_RC | F26_LOG |
+| `docker compose run --build --rm test` | 0, 15 passed (bron `d8898c8`) | `artifacts/f2-1-a1/test.log` |
+| `sh scripts/verify-f2.1.sh` | 0, `F2.1 VERIFICATIE GESLAAGD` (bron `f248a54`) | `artifacts/verify-f2.1-20261106T161753Z.log` |
+| `sh scripts/verify-f2.6.sh` | 0, `F2.6 VERIFICATIE GESLAAGD` (bron `f248a54`) | `artifacts/verify-f2.6-20261106T161922Z.log` |
+
+Een eerste run van beide verify-scripts faalde (exit 1) omdat ik `report.md` tijdens de run
+bewerkte: `verify-f2.1.sh` stap 4 "werkboom is tijdens de proef gewijzigd" (stappen 0–3
+geslaagd), `verify-f2.6.sh` stap 0 "commit eerst de werkboom"
+(`artifacts/verify-f2.1-20261106T161622Z.log`, `artifacts/verify-f2.6-20261106T161742Z.log`).
+Na het committen van het verslag zijn beide opnieuw gedraaid, zonder tussentijdse wijziging.
 
 **Zelfcontrole:** geen punten. Correct: normaal geval (lege URL → standaard, import loopt)
 en faalgevallen (geen sleutel, ongeldige expliciete URL blijft gevalideerd) doorlopen.
