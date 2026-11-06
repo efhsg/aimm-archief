@@ -4,16 +4,22 @@ De opslag wordt geïnjecteerd via de interne protocollen `_EvidenceStore` (metad
 `_DocumentFiles` (bestanden in de documentmap); `DocumentStorage` schrijft een bestand
 zonder database, zodat Application dat buiten een open transactie doet. De leverancier
 zit achter de poort `EodhdPort`; alleen het importpad (Application) roept die aan, tussen
-`plan_import` en `record_import` en buiten een open transactie. Lezen raakt de leverancier nooit.
+`plan_import` en `record_import` en buiten een open transactie. De enige andere aanroep is
+`search_instruments` achter `SearchPort`: een voorstel voor het aanmaakformulier, zonder opslag.
+Lezen raakt de leverancier nooit.
 """
 
 import hashlib
 import json
+import re
 import unicodedata
 from collections.abc import Iterable
 from datetime import date, datetime
+from decimal import Decimal
 from typing import BinaryIO, Protocol
 from uuid import UUID, uuid4
+
+from iso4217 import Currency
 
 from aimm.evidence.contracts import (
     DATASETS,
@@ -22,6 +28,8 @@ from aimm.evidence.contracts import (
     MAX_AGE,
     NORMALIZATION_VERSION,
     PROVIDER,
+    SEARCH_QUERY_MAX_LENGTH,
+    SEARCH_QUERY_MIN_LENGTH,
     Dataset,
     DatasetContent,
     DatasetStatus,
@@ -35,12 +43,16 @@ from aimm.evidence.contracts import (
     ImportOutcome,
     ImportRecord,
     ImportTarget,
+    InstrumentMatch,
     InvalidDeliveryError,
     InvalidDocumentError,
+    InvalidSearchQueryError,
+    ListingProposal,
     NormalizedFacts,
     PreparedDocument,
     ProviderRequest,
     ProviderResponse,
+    SearchFailedError,
 )
 from aimm.evidence.normalization import normalize, parse_payload
 
@@ -52,6 +64,12 @@ _HTTP_OK = 200
 class EodhdPort(Protocol):
     def fetch(self, request: ProviderRequest) -> ProviderResponse:
         """Precies één request; fouten komen terug in het antwoord, niet als uitzondering."""
+        ...
+
+
+class SearchPort(Protocol):
+    def search(self, query: str) -> ProviderResponse:
+        """Precies één zoekrequest; fouten komen terug in het antwoord, niet als uitzondering."""
         ...
 
 
@@ -152,6 +170,100 @@ def provider_request(dataset: Dataset, code: str, today: date) -> ProviderReques
     return ProviderRequest(
         dataset, code, "v1.1/fundamentals/{code}", "v1.1", {"fmt": "json"}, None, None
     )
+
+
+# EODHD-beurscode naar MIC; alleen codes die op één beurs wijzen. `US` omvat meerdere
+# Amerikaanse beurzen en ontbreekt daarom, net als elke andere code: liever leeg dan gegokt.
+_EXCHANGE_MIC = {
+    "AS": "XAMS",
+    "BR": "XBRU",
+    "PA": "XPAR",
+    "LSE": "XLON",
+    "XETRA": "XETR",
+    "F": "XFRA",
+    "STU": "XSTU",
+}
+_COMMON_STOCK = "Common Stock"
+
+
+def search_query(raw: str) -> str:
+    """De getrimde zoekterm; InvalidSearchQueryError als die te kort of te lang is."""
+    query = raw.strip()
+    if not SEARCH_QUERY_MIN_LENGTH <= len(query) <= SEARCH_QUERY_MAX_LENGTH:
+        raise InvalidSearchQueryError(
+            f"Gebruik een zoekterm van {SEARCH_QUERY_MIN_LENGTH} tot en met "
+            f"{SEARCH_QUERY_MAX_LENGTH} tekens."
+        )
+    return query
+
+
+def search_instruments(provider: SearchPort, raw_query: str) -> list[InstrumentMatch]:
+    """Eén zoekrequest; gewone aandelen per ISIN, in volgorde van het antwoord.
+
+    Een ongeldige zoekterm doet geen request. Een fout of onleesbaar antwoord geeft
+    SearchFailedError met een vaste melding. Slaat niets op.
+    """
+    response = provider.search(search_query(raw_query))
+    if response.body is None:
+        raise SearchFailedError(response.error or "geen antwoord van de leverancier")
+    if response.http_status != _HTTP_OK:
+        raise SearchFailedError(f"de leverancier gaf HTTP {response.http_status}")
+    try:
+        items = json.loads(response.body)
+    except ValueError:
+        raise SearchFailedError("onleesbaar antwoord van de leverancier") from None
+    if not isinstance(items, list):
+        raise SearchFailedError("onleesbaar antwoord van de leverancier")
+    groups: dict[str, tuple[str, list[ListingProposal]]] = {}
+    for item in items:
+        found = _search_hit(item)
+        if found is not None:
+            isin, name, listing = found
+            groups.setdefault(isin, (name, []))[1].append(listing)
+    return [
+        InstrumentMatch(
+            isin, name, tuple(sorted(listings, key=lambda listing: not listing.primary))
+        )
+        for isin, (name, listings) in groups.items()
+    ]
+
+
+def _search_hit(item: object) -> tuple[str, str, ListingProposal] | None:
+    """ISIN, naam en notering van een gewoon aandeel; None voor iets anders of onvolledigs."""
+    if not isinstance(item, dict):
+        return None
+    text = {
+        key: value.strip() if isinstance(value, str) else ""
+        for key, value in item.items()
+        if isinstance(key, str)
+    }
+    isin = text.get("ISIN", "").upper()
+    symbol, exchange = text.get("Code", ""), text.get("Exchange", "")
+    if text.get("Type") != _COMMON_STOCK or not (isin and symbol and exchange):
+        return None
+    currency = _iso_currency(text.get("Currency", ""))
+    listing = ListingProposal(
+        symbol=symbol,
+        exchange_code=exchange,
+        mic=_EXCHANGE_MIC.get(exchange.upper()),
+        currency=currency,
+        quote_unit=Decimal(1) if currency else None,
+        provider=PROVIDER,
+        provider_code=f"{symbol}.{exchange}",
+        primary=item.get("isPrimary") is True,
+    )
+    return isin, text.get("Name", ""), listing
+
+
+def _iso_currency(raw: str) -> str | None:
+    """Alleen een ISO 4217-code van drie hoofdletters; `GBX` en `ZAc` niet."""
+    if not re.fullmatch(r"[A-Z]{3}", raw):
+        return None
+    try:
+        Currency(raw)
+    except ValueError:
+        return None
+    return raw
 
 
 def _years_back(today: date, years: int) -> date:

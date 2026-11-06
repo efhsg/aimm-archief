@@ -8,15 +8,19 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from uuid import UUID
 
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 from test_security_identity import AHOLD
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
-from aimm.application.config import Settings
+from aimm.application.config import AuthSettings, Settings
+from aimm.application.http import build_app
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.contracts import Dataset, ImportBusyError, ImportResult
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
@@ -25,6 +29,11 @@ pytestmark = pytest.mark.integration
 
 _NOW = datetime(2026, 11, 3, 12, tzinfo=UTC)
 _EOD = b'[{"date":"2026-11-02","open":1.5,"close":"12.3400","adjusted_close":12.1,"volume":10}]'
+
+_SEARCH_ANSWER = (
+    b'[{"Code":"VRZN","Exchange":"AS","Type":"Common Stock","ISIN":"NL000VRZN004",'
+    b'"Currency":"EUR","isPrimary":true}]'
+)
 
 
 class FakeEodhd:
@@ -192,3 +201,46 @@ def test_only_one_import_at_a_time(runtime: Runtime) -> None:
         _import(runtime, fake, security_id, "eod")
     assert fake.urls == []
     assert _import(runtime, fake, security_id, "eod").record is not None
+
+
+def test_with_search_configured_only_a_search_reaches_the_provider(
+    test_database_url: str, tmp_path: Path
+) -> None:
+    """De API heeft de sleutel voor zoeken; lezen, dossier en documenten doen toch geen request,
+    en een zoekopdracht slaat niets op."""
+    fake = FakeEodhd()
+    fake.answers["search"] = (200, _SEARCH_ANSWER)
+    (tmp_path / "docs").mkdir()
+    runtime = Runtime(
+        Settings(database_url=test_database_url, documents_dir=tmp_path / "docs"),
+        search=EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake),
+    )
+    key = "e" * 64
+    auth = AuthSettings(api_key=SecretStr(key), web_origin="http://aimm-test.localhost:8504")
+    client = TestClient(build_app(runtime, auth), headers={"Authorization": f"Bearer {key}"})
+    try:
+        security_id = _security(runtime)
+        path = f"/api/v1/securities/{security_id}"
+        listing_id = client.get(path).json()["listings"][0]["id"]
+        assert client.get(f"{path}/company-data").status_code == 200
+        dataset = client.get(f"{path}/listings/{listing_id}/company-data/eod")
+        assert dataset.status_code == 200
+        added = client.post(
+            f"{path}/documents",
+            params={"filename": "notulen.txt"},
+            content=b"synthetisch",
+            headers={"Content-Type": "text/plain"},
+        )
+        assert added.status_code == 201
+        assert client.get(f"{path}/documents").status_code == 200
+        assert fake.urls == []
+        before = (_counts(test_database_url), client.get("/api/v1/securities").json())
+
+        found = client.get("/api/v1/securities/search", params={"q": "VRZN"})
+
+        assert found.status_code == 200
+        assert found.json()["matches"][0]["listings"][0]["provider_code"] == "VRZN.AS"
+        assert len(fake.urls) == 1
+        assert (_counts(test_database_url), client.get("/api/v1/securities").json()) == before
+    finally:
+        runtime.dispose()

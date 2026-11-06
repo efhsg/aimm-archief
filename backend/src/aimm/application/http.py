@@ -25,13 +25,14 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from aimm.application import use_cases
 from aimm.application.auth import issue_session_token, key_matches, session_token_valid
-from aimm.application.bootstrap import Runtime
+from aimm.application.bootstrap import Runtime, instrument_search
 from aimm.application.config import (
     API_KEY_MIN_LENGTH,
     AuthSettings,
     ConfigurationError,
     Settings,
     load_auth_settings,
+    load_search_settings,
     load_settings,
 )
 from aimm.backups.contracts import (
@@ -54,8 +55,11 @@ from aimm.evidence.contracts import (
     DocumentMediaType,
     DocumentNotFoundError,
     DocumentUpload,
+    InstrumentMatch,
     InvalidDocumentError,
+    InvalidSearchQueryError,
     PriceObservation,
+    SearchFailedError,
 )
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
@@ -157,6 +161,12 @@ class CreateSecurityRequest(BaseModel):
                 for listing in self.listings
             ),
         )
+
+
+class SecuritySearchResponse(BaseModel):
+    """Voorstellen voor het aanmaakformulier: gewone aandelen per ISIN, primaire notering eerst."""
+
+    matches: list[InstrumentMatch]
 
 
 class BackupFileResponse(BaseModel):
@@ -343,10 +353,11 @@ def create_app() -> FastAPI:
     try:
         settings = load_settings()
         auth = load_auth_settings()
+        search = instrument_search(load_search_settings())
     except ConfigurationError as error:
         raise SystemExit(str(error)) from None
     _configure_logging(settings.log_level)
-    return build_app(Runtime(settings), auth)
+    return build_app(Runtime(settings, search=search), auth)
 
 
 def openapi_document() -> dict[str, Any]:
@@ -528,6 +539,34 @@ def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
         except DuplicateIdentityError as error:
             raise HTTPException(status_code=409, detail=str(error)) from None
         return SecurityResponse.from_contract(security)
+
+    # Vóór `/{security_id}`: anders zou "search" als effect-ID gelden.
+    @router.get(
+        "/search",
+        responses={
+            422: {"description": "Zoekterm leeg, korter dan 2 of langer dan 100 tekens"},
+            502: {"description": "De leverancier gaf geen bruikbaar antwoord"},
+            503: {"description": "Zoeken is niet ingesteld (geen leverancierssleutel)"},
+        },
+    )
+    def search_securities(q: Annotated[str, Query(max_length=1000)]) -> SecuritySearchResponse:
+        """Zoekt bij de leverancier op naam, ticker of ISIN: precies één request, slaat niets op."""
+        try:
+            matches = use_cases.search_securities(runtime.search, q)
+        except use_cases.SearchUnavailableError:
+            raise HTTPException(
+                status_code=503,
+                detail="Zoeken is niet ingesteld: er is geen leverancierssleutel.",
+            ) from None
+        except InvalidSearchQueryError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except SearchFailedError as error:
+            logger.warning("Zoeken bij de leverancier mislukt: %s", error)
+            raise HTTPException(
+                status_code=502,
+                detail=f"Zoeken bij de leverancier mislukt: {error}.",
+            ) from None
+        return SecuritySearchResponse(matches=matches)
 
     @router.get("/{security_id}", responses={404: {"description": "Onbekend"}})
     def get_security(security_id: UUID) -> SecurityResponse:

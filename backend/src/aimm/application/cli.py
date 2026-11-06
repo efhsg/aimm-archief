@@ -1,6 +1,7 @@
 """CLI-transport: `aimm seed` maakt het fictieve demo-aandeel aan; `aimm openapi`
 schrijft het OpenAPI-schema naar stdout (zonder database of configuratie);
-`aimm import eodhd` importeert één EODHD-dataset (het enige pad met leverancierssleutel)."""
+`aimm import eodhd` importeert één EODHD-dataset (het enige importpad; de API gebruikt de
+leverancierssleutel alleen voor zoeken bij het aanmaken)."""
 
 import argparse
 import json

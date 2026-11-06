@@ -62,6 +62,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Securities
+         * @description Zoekt bij de leverancier op naam, ticker of ISIN: precies één request, slaat niets op.
+         */
+        get: operations["search_securities_api_v1_securities_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}": {
         parameters: {
             query?: never;
@@ -471,6 +491,18 @@ export interface components {
             /** Normalization Version */
             normalization_version: number | null;
         };
+        /**
+         * InstrumentMatch
+         * @description Eén gewoon aandeel (één ISIN) met zijn noteringen, de primaire eerst.
+         */
+        InstrumentMatch: {
+            /** Isin */
+            isin: string;
+            /** Name */
+            name: string;
+            /** Listings */
+            listings: components["schemas"]["ListingProposal"][];
+        };
         /** Listing */
         Listing: {
             /**
@@ -488,6 +520,31 @@ export interface components {
             quote_unit: string;
             /** Provider Identifiers */
             provider_identifiers: components["schemas"]["ProviderIdentifier"][];
+        };
+        /**
+         * ListingProposal
+         * @description Een notering zoals voorgesteld; None waar de leverancier geen betrouwbaar gegeven levert.
+         *
+         *     `mic` alleen voor een bekende beurscode, `currency` alleen voor een ISO 4217-code, en
+         *     `quote_unit` alleen als de valuta bekend is.
+         */
+        ListingProposal: {
+            /** Symbol */
+            symbol: string;
+            /** Exchange Code */
+            exchange_code: string;
+            /** Mic */
+            mic: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Quote Unit */
+            quote_unit: string | null;
+            /** Provider */
+            provider: string;
+            /** Provider Code */
+            provider_code: string;
+            /** Primary */
+            primary: boolean;
         };
         /** ListingRequest */
         ListingRequest: {
@@ -601,6 +658,14 @@ export interface components {
             share_class: string | null;
             /** Listings */
             listings: components["schemas"]["Listing"][];
+        };
+        /**
+         * SecuritySearchResponse
+         * @description Voorstellen voor het aanmaakformulier: gewone aandelen per ISIN, primaire notering eerst.
+         */
+        SecuritySearchResponse: {
+            /** Matches */
+            matches: components["schemas"]["InstrumentMatch"][];
         };
         /** UnlockRequest */
         UnlockRequest: {
@@ -799,6 +864,63 @@ export interface operations {
             };
             /** @description Ongeldige identiteit */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_securities_api_v1_securities_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecuritySearchResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Zoekterm leeg, korter dan 2 of langer dan 100 tekens */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description De leverancier gaf geen bruikbaar antwoord */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Zoeken is niet ingesteld (geen leverancierssleutel) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

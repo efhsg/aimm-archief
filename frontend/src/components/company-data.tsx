@@ -44,7 +44,8 @@ function Freshness({ dataset }: { dataset: DatasetStatus }) {
 
 // Bedrijfsdata in het dossier: alleen lokaal opgeslagen gegevens. Laden of actualiseren
 // gebeurt expliciet met de CLI (`aimm import eodhd`); deze sectie roept de leverancier
-// nooit aan en heeft bewust geen importknop.
+// nooit aan en heeft bewust geen importknop. De API kent de leverancierssleutel alleen
+// voor zoeken bij het aanmaken (security-create.tsx), nooit voor dit leespad.
 export function CompanyData({ security, onLocked }: { security: Security; onLocked: () => void }) {
   const [state, setState] = useState<State>({ status: "loading" });
   // Laatste callback zonder hem als effectafhankelijkheid: een nieuwe functie van de

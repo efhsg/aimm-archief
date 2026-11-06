@@ -1,5 +1,5 @@
-// Nepleverancier in EODHD-vorm voor scripts/verify-f2.6.sh en de droge run van
-// scripts/verify-f2.6-live.sh, met eigen verzonnen waarden
+// Nepleverancier in EODHD-vorm voor scripts/verify-f2.6.sh, de droge run van
+// scripts/verify-f2.6-live.sh en de webproef van zoeken (F2.1), met eigen verzonnen waarden
 // (geen kopie van een echte levering). Draait als losse container in het stacknetwerk:
 //   node --input-type=module -e "<dit script>"   (poort 8080, sleutel uit FAKE_EODHD_KEY)
 // Elke data-request telt mee, ook een geweigerde. Bediening, niet geteld:
@@ -8,7 +8,10 @@
 //                                EODHD zelf zonder kosten; voor de droge run van
 //                                scripts/verify-f2.6-live.sh
 //   POST /__mode/<modus>         normal | changed (nieuwe koersrij) | invalid (kapotte
-//                                koers) | blocked (elke data-request 403)
+//                                koers; zoeken geeft geen JSON) | blocked (elke
+//                                data-request 403)
+// Zoeken: GET /api/search/<term>?type=stock&fmt=json geeft altijd dezelfde verzonnen
+// treffers (twee ISIN's, een ETF, een GBX-notering en een onbekende beurscode).
 // Logt alleen methode, pad zonder query en status: nooit de sleutel.
 import { createServer } from "node:http";
 
@@ -36,9 +39,24 @@ const answers = {
       Highlights: { PercentInstitutions: 41.230000000000004 } },
   },
 };
+// Volgorde zoals bij EODHD niet gegarandeerd: de primaire notering staat hier niet vooraan.
+const search = [
+  { Code: "0VRZ", Exchange: "LSE", Name: "Verzonnen Voorbeeld N.V.", Type: "Common Stock", Country: "UK",
+    Currency: "GBX", ISIN: "NL000VRZN004", isPrimary: false, previousClose: 1712, previousCloseDate: "2026-10-30" },
+  { Code: "VRZN", Exchange: "AS", Name: "Verzonnen Voorbeeld N.V.", Type: "Common Stock", Country: "Netherlands",
+    Currency: "EUR", ISIN: "NL000VRZN004", isPrimary: true, previousClose: 17.18, previousCloseDate: "2026-10-30" },
+  { Code: "VRZ", Exchange: "XYZ", Name: "Verzonnen Voorbeeld N.V.", Type: "Common Stock", Country: "Nergensland",
+    Currency: "EUR", ISIN: "NL000VRZN004", isPrimary: false },
+  { Code: "VRZNY", Exchange: "US", Name: "Verzonnen Voorbeeld ADR", Type: "Common Stock", Country: "USA",
+    Currency: "USD", ISIN: "US000VRZN009", isPrimary: true },
+  { Code: "VRZE", Exchange: "AS", Name: "Verzonnen Voorbeeld ETF", Type: "ETF", Country: "Netherlands",
+    Currency: "EUR", ISIN: "NL000VRZE001", isPrimary: true },
+];
+answers.normal.search = search;
 answers.changed = { ...answers.normal, eod: [...eod,
   { date: "2026-11-02", open: 17.2, high: 17.4, low: 17.1, close: 17.37, adjusted_close: 17.2138, volume: 105000 }] };
-answers.invalid = { ...answers.normal, eod: [{ date: "2026-11-02", close: "zeventien" }] };
+answers.invalid = { ...answers.normal, eod: [{ date: "2026-11-02", close: "zeventien" }],
+  search: "<html>storing</html>" };
 
 let mode = "normal";
 let requests = 0;
@@ -72,12 +90,16 @@ createServer((request, response) => {
   }
   requests += 1;
   const data = url.pathname.match(/^\/api\/(?:v1\.1\/)?(eod|div|splits|fundamentals)\/([^/]+)$/);
+  const searched = url.pathname.match(/^\/api\/search\/[^/]+$/);
   if (mode === "blocked") {
     status = 403;
     send(response, status, "Leverancier geblokkeerd");
   } else if (url.searchParams.get("api_token") !== key) {
     status = 401;
     send(response, status, { error: "Unauthenticated" });
+  } else if (searched && url.searchParams.get("fmt") === "json") {
+    status = 200;
+    send(response, status, answers[mode].search);
   } else if (!data || decodeURIComponent(data[2]) !== code || url.searchParams.get("fmt") !== "json") {
     status = 404;
     send(response, status, "Ticker Not Found.");

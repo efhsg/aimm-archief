@@ -1,11 +1,11 @@
-"""EODHD-adapter achter `EodhdPort`: precies één HTTP-request per aanroep.
+"""EODHD-adapter achter `EodhdPort` en `SearchPort`: precies één HTTP-request per aanroep.
 
 De sleutel gaat alleen als `api_token` in de request-URL. De URL wordt nergens gelogd of
 teruggegeven; fouten krijgen een vaste melding, en de sleutel wordt uit de ontvangen
 inhoud verwijderd voordat iemand anders die ziet.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from http.client import HTTPException
 from typing import Protocol
@@ -19,6 +19,8 @@ from aimm.evidence.contracts import ProviderRequest, ProviderResponse
 MAX_BODY_BYTES = 20 * 1024 * 1024
 _TIMEOUT_SECONDS = 60
 _HIDDEN = b"<verborgen>"
+# Alle beurzen van een aandeel in één antwoord; de standaardlimiet van EODHD is 15.
+_SEARCH_PARAMETERS = {"type": "stock", "limit": "50", "fmt": "json"}
 
 # (url) -> (HTTP-status, inhoud); vervangbaar door een nep-transport in tests.
 type Transport = Callable[[str], tuple[int, bytes]]
@@ -61,7 +63,14 @@ class EodhdClient:
 
     def fetch(self, request: ProviderRequest) -> ProviderResponse:
         path = request.endpoint.format(code=quote(request.code, safe=""))
-        query = urlencode({**request.parameters, "api_token": self._key})
+        return self._get(path, request.parameters)
+
+    def search(self, query: str) -> ProviderResponse:
+        """Gewone aandelen en andere effecten op naam, ticker of ISIN; de aanroeper filtert."""
+        return self._get(f"search/{quote(query, safe='')}", _SEARCH_PARAMETERS)
+
+    def _get(self, path: str, parameters: Mapping[str, str]) -> ProviderResponse:
+        query = urlencode({**parameters, "api_token": self._key})
         fetched_at = datetime.now(UTC)
         try:
             status, body = self._transport(f"{self._base_url}/{path}?{query}")

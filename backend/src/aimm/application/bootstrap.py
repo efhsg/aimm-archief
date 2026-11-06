@@ -18,7 +18,7 @@ from aimm.backups.api import Backups
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.api import DocumentStorage, EodhdPort, Evidence
+from aimm.evidence.api import DocumentStorage, EodhdPort, Evidence, SearchPort
 from aimm.evidence.contracts import ImportBusyError
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
@@ -35,8 +35,20 @@ def eodhd_client(settings: EodhdSettings) -> EodhdPort:
     return EodhdClient(settings.api_key.get_secret_value(), settings.base_url)
 
 
+def instrument_search(settings: EodhdSettings | None) -> SearchPort | None:
+    """De leverancier voor zoeken in de API; zonder sleutel geen zoekadapter."""
+    if settings is None:
+        return None
+    return EodhdClient(settings.api_key.get_secret_value(), settings.base_url)
+
+
 class Runtime:
-    def __init__(self, settings: Settings, alembic_ini: Path = Path("alembic.ini")) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        alembic_ini: Path = Path("alembic.ini"),
+        search: SearchPort | None = None,
+    ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
         self._engine = create_engine(
             settings.database_url,
@@ -57,6 +69,8 @@ class Runtime:
         self._documents = LocalDocumentFiles(settings.documents_dir)
         # Documentbestanden buiten elke transactie (use_cases.add_document).
         self.document_storage = DocumentStorage(self._documents)
+        # Zoeken bij de leverancier (alleen de API); None zonder sleutel.
+        self.search = search
 
     @contextmanager
     def securities(self) -> Iterator[Securities]:

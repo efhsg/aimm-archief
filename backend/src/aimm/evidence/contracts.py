@@ -438,3 +438,43 @@ class DocumentNotFoundError(Exception):
 
 class DocumentFileUnavailableError(Exception):
     """Het bestand van een bekend document ontbreekt of ligt buiten de documentmap."""
+
+
+# Zoeken bij de leverancier (F2.1): een voorstel voor het aanmaakformulier, niets opgeslagen.
+SEARCH_QUERY_MIN_LENGTH = 2
+SEARCH_QUERY_MAX_LENGTH = 100
+
+
+@dataclass(frozen=True, slots=True)
+class ListingProposal:
+    """Een notering zoals voorgesteld; None waar de leverancier geen betrouwbaar gegeven levert.
+
+    `mic` alleen voor een bekende beurscode, `currency` alleen voor een ISO 4217-code, en
+    `quote_unit` alleen als de valuta bekend is.
+    """
+
+    symbol: str
+    exchange_code: str
+    mic: str | None
+    currency: str | None
+    quote_unit: Decimal | None
+    provider: str
+    provider_code: str
+    primary: bool
+
+
+@dataclass(frozen=True, slots=True)
+class InstrumentMatch:
+    """Eén gewoon aandeel (één ISIN) met zijn noteringen, de primaire eerst."""
+
+    isin: str
+    name: str
+    listings: tuple[ListingProposal, ...]
+
+
+class InvalidSearchQueryError(ValueError):
+    """De zoekterm is leeg, te kort of te lang; er is geen request gedaan."""
+
+
+class SearchFailedError(Exception):
+    """De leverancier gaf geen bruikbaar antwoord; de melding bevat nooit de sleutel of URL."""

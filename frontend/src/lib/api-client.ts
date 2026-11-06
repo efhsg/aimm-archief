@@ -14,6 +14,8 @@ export type BackupOverview = components["schemas"]["BackupOverviewResponse"];
 export type CreateSecurityRequest = components["schemas"]["CreateSecurityRequest"];
 export type DatasetStatus = components["schemas"]["DatasetStatus"];
 export type DocumentInfo = components["schemas"]["DocumentResponse"];
+export type InstrumentMatch = components["schemas"]["InstrumentMatch"];
+export type ListingProposal = components["schemas"]["ListingProposal"];
 type ImportRecord = components["schemas"]["ImportRecord"];
 type Listing = components["schemas"]["Listing"];
 type ProviderIdentifier = components["schemas"]["ProviderIdentifier"];
@@ -167,6 +169,41 @@ function parseListing(value: unknown): Listing {
 
 export async function createSecurity(body: CreateSecurityRequest, signal: AbortSignal): Promise<Security> {
   return parseSecurity(await requestJson("/api/v1/securities", signal, { method: "POST", body }));
+}
+
+function parseListingProposal(value: unknown): ListingProposal {
+  if (!isRecord(value)) throw unexpected();
+  const { symbol, exchange_code, mic, currency, quote_unit, provider, provider_code, primary } = value;
+  if (typeof symbol === "string" && typeof exchange_code === "string" && isNullableString(mic) &&
+      isNullableString(currency) && isNullableString(quote_unit) && typeof provider === "string" &&
+      typeof provider_code === "string" && typeof primary === "boolean") {
+    return { symbol, exchange_code, mic, currency, quote_unit, provider, provider_code, primary };
+  }
+  throw unexpected();
+}
+
+function parseInstrumentMatch(value: unknown): InstrumentMatch {
+  if (isRecord(value) && typeof value.isin === "string" && typeof value.name === "string" &&
+      Array.isArray(value.listings)) {
+    return { isin: value.isin, name: value.name, listings: value.listings.map(parseListingProposal) };
+  }
+  throw unexpected();
+}
+
+// Zoeken bij de leverancier voor het aanmaakformulier: één request per aanroep, slaat niets
+// op. Zonder sleutel (503) of bij een leveranciersfout (502) blijft handmatig invullen mogelijk.
+export async function searchSecurities(query: string, signal: AbortSignal): Promise<InstrumentMatch[]> {
+  let body: unknown;
+  try {
+    body = await requestJson(`/api/v1/securities/search?q=${encodeURIComponent(query)}`, signal);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503 && error.kind === "http") {
+      throw new ApiError("http", "Zoeken is niet ingesteld: er is geen leverancierssleutel.", error.status);
+    }
+    throw error;
+  }
+  if (!isRecord(body) || !Array.isArray(body.matches)) throw unexpected();
+  return body.matches.map(parseInstrumentMatch);
 }
 
 export async function listSecurities(signal: AbortSignal): Promise<Security[]> {
