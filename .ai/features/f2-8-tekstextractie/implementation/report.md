@@ -156,10 +156,15 @@ Dat deze tests de fouten vangen, is aangetoond door de code tijdelijk terug te z
 | Laag 1 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/f2-8-tekstextractie/check-repair.log` |
 | Integratie | `docker compose run --build --rm test` | 0, 36 passed | `artifacts/f2-8-tekstextractie/test-repair.log` |
 
-Beide in het eigen Compose-project `pm36-wt142-58e2b9`, op de werkboom vóór de commit.
-`verify-select.sh` selecteert voor deze herstelwijziging geen ander script dan voor
-`815783d`. De gewijzigde backendcode raakt geen pad dat de eerdere verify-runs anders
-maakt; die zijn niet opnieuw gedraaid en staan voor de eindcommit open.
+| Fase 1b | `sh scripts/verify-1b.sh` | 0 | `artifacts/verify-1b-20261106T220048Z.log` |
+| Deploy | `sh scripts/verify-deploy.sh` | 0 | `artifacts/verify-deploy-20261106T220444Z.log` |
+| F2.1 | `sh scripts/verify-f2.1.sh` | 0 | `artifacts/verify-f2.1-20261106T220638Z.log` |
+| F2.6 | `sh scripts/verify-f2.6.sh` | 0 | `artifacts/verify-f2.6-20261106T220712Z.log` |
+
+Laag 1 en de integratietests draaiden in het eigen Compose-project `pm36-wt142-58e2b9`,
+op de werkboom vlak vóór herstelcommit `f3bbc53`, met dezelfde code. De vier verify-scripts
+draaiden op `f3bbc53` zelf, elk in een wegwerpproject `aimm-verify-*` dat daarna is
+opgeruimd. `verify-select.sh` selecteert dezelfde zes controles als voor `815783d`.
 
 Zelfcontrole herstel: geen nieuwe punten. Een bewuste keuze: na "uitkomst niet
 vastgelegd" is de vorige tekst weg, net als bij elke andere `mislukt`. De tekst is
