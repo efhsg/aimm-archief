@@ -11,6 +11,9 @@ import {
 // Een gekozen zoekresultaat: de beginwaarden van het formulier, daarna gewoon wijzigbaar.
 type Prefill = { match: InstrumentMatch; listings: ListingProposal[]; validFrom: string };
 
+// Dezelfde vaste keuzes als `SHARE_CLASSES` in `securities/contracts.py`; de server weigert andere.
+const SHARE_CLASSES = ["Gewoon", "Preferent", "Klasse A", "Klasse B", "Certificaat"] as const;
+
 type Search = { status: "idle" } | { status: "searching" } |
   { status: "results"; matches: InstrumentMatch[] } | { status: "error"; message: string };
 
@@ -79,8 +82,14 @@ export function SecurityCreate() {
           <label>Onderneming<input name="company_name" required maxLength={200} defaultValue={prefill?.match.name} /></label>
           <label>Naam aandeel<input name="name" required maxLength={200} defaultValue={prefill?.match.name} /></label>
           <label>ISIN<input name="isin" required maxLength={12} defaultValue={prefill?.match.isin} /></label>
-          <label>Aandelenklasse<input name="share_class" required maxLength={200} /></label>
-          {prefill && <p className="muted">De leverancier kent geen aandelenklasse: vul die zelf in.</p>}
+          {/* Begint altijd leeg: de leverancier noemt ook preferente aandelen en ADR's soms gewoon. */}
+          <label>Aandelenklasse<select name="share_class" required defaultValue="">
+            <option value="" disabled>Kies een aandelenklasse</option>
+            {SHARE_CLASSES.map((shareClass) => <option key={shareClass} value={shareClass}>
+              {shareClass === "Certificaat" ? "Certificaat (ADR of ander certificaat)" : shareClass}
+            </option>)}
+          </select></label>
+          {prefill && <p className="muted">Kies de aandelenklasse zelf: de leverancier levert die niet betrouwbaar.</p>}
         </fieldset>
         {Array.from({ length: listingCount }, (_, index) => <fieldset key={index} disabled={saving}>
           <legend>Notering {index + 1}</legend>

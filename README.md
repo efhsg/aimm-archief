@@ -302,8 +302,11 @@ dependencies nooit bij; de database blijft in zijn volume.
 
 ## Echte aandelen en identiteit (basis F2.1)
 
-Via **Aandeel aanmaken** voer je onderneming, naam, ISIN, aandelenklasse en minstens
-één notering in. Elke notering heeft een MIC, ticker, ISO 4217-valuta en koerseenheid:
+Via **Aandeel aanmaken** voer je onderneming, naam, ISIN en minstens één notering in,
+en kies je de aandelenklasse uit een vaste lijst: `Gewoon`, `Preferent`, `Klasse A`,
+`Klasse B` of `Certificaat` (ADR's en andere certificaten). De server weigert bij het
+aanmaken elke andere waarde (422); een bestaand aandeel met een afwijkende of lege
+aandelenklasse blijft ongewijzigd leesbaar. Elke notering heeft een MIC, ticker, ISO 4217-valuta en koerseenheid:
 het aantal valuta-eenheden per koerspunt (bijvoorbeeld `1` EUR of `0.01` GBP voor
 pence). MIC krijgt een vormcontrole van vier letters/cijfers; er is geen beursregister
 of leveranciersaanroep. De valutacodes komen uit het gelockte pakket `iso4217`.
@@ -345,7 +348,9 @@ per gekozen notering MIC, ticker, valuta, koerseenheid en leveranciersidentifier
 code zoals `AD.AS`, geldig vanaf vandaag in UTC) in. Alles blijft wijzigbaar; pas
 **Aandeel aanmaken** slaat op, via de gewone validatie. Zoeken slaat niets op.
 
-Onbekend blijft leeg en vul je zelf in: de aandelenklasse altijd, de MIC bij een beurscode
+De aandelenklasse blijft na zoeken leeg en kies je altijd zelf: het type bij de leverancier
+is niet betrouwbaar, want ook een preferent aandeel of ADR kan als `Common Stock` terugkomen.
+Onbekend blijft verder leeg en vul je zelf in: de MIC bij een beurscode
 buiten de vaste tabel (`AS`, `BR`, `PA`, `LSE`, `XETRA`, `F`, `STU`; `US` wijst niet op één
 beurs), en valuta en koerseenheid bij een code die geen ISO 4217 is, zoals `GBX`.
 Zonder sleutel (503) of bij een fout of onleesbaar antwoord van de leverancier (502) meldt

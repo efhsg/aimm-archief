@@ -18,6 +18,7 @@ from aimm.securities.contracts import (
     DUPLICATE_LISTING_MESSAGE,
     DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
     SECURITY_NAME_MAX_LENGTH,
+    SHARE_CLASSES,
     CreateSecurity,
     DuplicateIdentityError,
     FictitiousSecuritySeed,
@@ -160,6 +161,13 @@ def _text(value: str, field: str) -> str:
     return value
 
 
+def _share_class(value: str) -> str:
+    value = value.strip()
+    if value not in SHARE_CLASSES:
+        raise InvalidIdentityError(f"Aandelenklasse: kies uit {', '.join(SHARE_CLASSES)}")
+    return value
+
+
 def _validate_identity(request: CreateSecurity) -> CreateSecurity:
     isin = request.isin.strip().upper()
     if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
@@ -222,6 +230,6 @@ def _validate_identity(request: CreateSecurity) -> CreateSecurity:
         company_name=_text(request.company_name, "Onderneming"),
         name=_text(request.name, "Naam"),
         isin=isin,
-        share_class=_text(request.share_class, "Aandelenklasse"),
+        share_class=_share_class(request.share_class),
         listings=tuple(listings),
     )

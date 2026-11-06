@@ -40,7 +40,13 @@ try {
   await page.getByLabel('Onderneming', { exact: true }).fill('ASML Holding N.V.');
   await page.getByLabel('Naam aandeel').fill('ASML');
   await page.getByLabel('ISIN', { exact: true }).fill('NL0010273216');
-  await page.getByLabel('Aandelenklasse').fill('Gewoon');
+  // De vaste keuzes; de dropdown begint leeg en zonder keuze verstuurt het formulier niets.
+  const shareClass = page.getByLabel('Aandelenklasse');
+  assert.equal(await shareClass.inputValue(), '');
+  assert.deepEqual(await shareClass.locator('option:not([disabled])').evaluateAll((options) => options.map((option) => option.value)),
+    ['Gewoon', 'Preferent', 'Klasse A', 'Klasse B', 'Certificaat']);
+  assert.equal(await shareClass.evaluate((select) => select.validity.valueMissing), true);
+  await shareClass.selectOption('Gewoon');
   await page.getByLabel('Beurs (MIC)').fill('XAMS');
   await page.getByLabel('Ticker', { exact: true }).fill('ASML');
   await page.getByLabel('Noteringsvaluta (ISO 4217)').fill('EUR');

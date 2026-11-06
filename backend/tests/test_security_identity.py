@@ -10,6 +10,7 @@ import pytest
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore
 from aimm.securities.api import Securities
 from aimm.securities.contracts import (
+    SHARE_CLASSES,
     CreateSecurity,
     DuplicateIdentityError,
     InvalidIdentityError,
@@ -78,6 +79,9 @@ ASML = CreateSecurity(
         (replace(AHOLD, company_name="  "), "Onderneming"),
         (replace(AHOLD, company_name="A\x7fB"), "stuurtekens"),
         (replace(AHOLD, company_name="A\x80B"), "stuurtekens"),
+        (replace(AHOLD, share_class="Gewone aandelen"), "Aandelenklasse"),
+        (replace(AHOLD, share_class="gewoon"), "Aandelenklasse"),
+        (replace(AHOLD, share_class=""), "Aandelenklasse"),
     ],
 )
 def test_invalid_identity_never_reaches_store(identity: CreateSecurity, message: str) -> None:
@@ -102,3 +106,13 @@ def test_repeated_provider_code_in_request_never_reaches_store() -> None:
     with pytest.raises(DuplicateIdentityError, match="leverancier en code"):
         Securities(store).create_security(request)
     assert store.mock_calls == []
+
+
+@pytest.mark.parametrize("share_class", SHARE_CLASSES)
+def test_each_share_class_choice_is_stored(share_class: str) -> None:
+    store = Mock(spec=PostgresSecuritiesStore)
+    store.identity_exists.return_value = False
+    store.listing_exists.return_value = False
+    store.provider_identifier_exists.return_value = False
+    Securities(store).create_security(replace(ASML, share_class=f" {share_class} "))
+    assert store.add_security.call_args.kwargs["share_class"] == share_class
