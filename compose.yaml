@@ -69,6 +69,9 @@ services:
       # Wijzigende browserrequests moeten van deze origin komen (ook de cookiehost).
       AIMM_WEB_ORIGIN: http://${AIMM_HOSTNAME:?}:${AIMM_WEB_PORT:?}
       AIMM_SESSION_DAYS: ${AIMM_SESSION_DAYS:-30}
+    # Documenten van Evidence (F2.4): eigen named volume, map van UID 1000 uit de image.
+    volumes:
+      - documents:/data/documents
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
@@ -84,11 +87,12 @@ services:
       retries: 3
     restart: unless-stopped
 
-  # Back-up van alleen de database: dagelijks en op aanvraag uit het beheermenu, met
-  # rotatie tot 30 bestanden (docker/backup.sh). Migratierol, zoals migrate; aimm_app
-  # schrijft alleen aanvragen. Bestemming: het volume `backups` van dit project; alleen
-  # main zet AIMM_BACKUP_DIR naar een hostpad (README: Back-up en herstel). Dat is de
-  # enige bind-mount: projectbestanden komen via de buildcontext in de images.
+  # Back-up van de database: dagelijks en op aanvraag uit het beheermenu, met rotatie
+  # tot 30 bestanden, plus een kopie van de documenten (docker/backup.sh). Migratierol,
+  # zoals migrate; aimm_app schrijft alleen aanvragen. Bestemming: het volume `backups`
+  # van dit project; alleen main zet AIMM_BACKUP_DIR naar een hostpad (README: Back-up
+  # en herstel). Dat is de enige bind-mount: projectbestanden komen via de buildcontext
+  # in de images.
   # Containerroot zonder capabilities (cap_drop ALL, no-new-privileges): op de rootless
   # agent-Engine is dat pma-docker, de eigenaar van die hostmap (docker/db.Dockerfile).
   backup:
@@ -108,6 +112,9 @@ services:
       AIMM_BACKUP_DIR: ${AIMM_BACKUP_DIR:-}
     volumes:
       - ${AIMM_BACKUP_DIR:-backups}:/backups
+      # Alleen lezen: na elke databaseback-up kopieert de dienst ontbrekende documenten
+      # naar /backups/documents.
+      - documents:/documents:ro
     # De postgres-image verklaart VOLUME /var/lib/postgresql; zonder eigen mount daar
     # krijgt elke back-upcontainer een anoniem volume dat na `down` blijft liggen.
     tmpfs:
@@ -181,3 +188,4 @@ services:
 volumes:
   db-data:
   backups:
+  documents:

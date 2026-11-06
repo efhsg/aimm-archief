@@ -37,9 +37,9 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | Dienst | Bereikbaarheid |
 |---|---|
 | `web` | `127.0.0.1:<AIMM_WEB_PORT>`; stuurt `/api/v1/*` door naar `api` |
-| `api` | Alleen intern (`api:8000`); ook `/health/live` en `/health/ready` |
+| `api` | Alleen intern (`api:8000`); ook `/health/live` en `/health/ready`; documenten in het eigen volume `documents` |
 | `db` | `127.0.0.1:<AIMM_DB_PORT>` voor een databaseclient op de host; eigen volume `db-data` per Compose-project |
-| `backup` | Geen poort; schrijft naar het volume `backups` van het project, alleen bij main naar het hostpad `AIMM_BACKUP_DIR` ([Back-up en herstel](#back-up-en-herstel)) |
+| `backup` | Geen poort; schrijft naar het volume `backups` van het project, alleen bij main naar het hostpad `AIMM_BACKUP_DIR` ([Back-up en herstel](#back-up-en-herstel)); leest `documents` alleen |
 | `migrate`, `test`, `e2e` | Alleen eenmalig (profiel `tools`): `docker compose run --rm <dienst>`, `e2e` via `sh scripts/e2e.sh` |
 
 `api`, `migrate`, `test` en `web` draaien als UID/GID 1000, `e2e` als `pwuser` (1001),
@@ -242,7 +242,7 @@ bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
 | Playwright-smoketest | `sh scripts/e2e.sh` | `1 passed`; vereist een geseed aandeel; hernoemt het. Bouwt `<project>-e2e` (±3 GB op de Engine) en verwijdert die na de run, ook na een fout |
 | Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads, headers of cookies |
 | Readiness | `docker compose exec web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()))"` | `200 {"status":"ready"}`; zonder database of migratie `503 {"status":"not_ready"}` |
-| Stoppen | `docker compose down` (zonder `--volumes`) | Containers en netwerk weg; volume `db-data` blijft |
+| Stoppen | `docker compose down` (zonder `--volumes`) | Containers en netwerk weg; de volumes (`db-data`, `documents`, `backups`) blijven |
 
 De smoketest draait Chromium in het stacknetwerk. De browser opent de echte web-origin
 (`http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`) en verbindt daarvoor met `web:3000`
@@ -385,9 +385,33 @@ actualiteit en een latere mislukte poging. Er is bewust geen importknop.
 die elke request telt, nooit de echte leverancier. Echte leveranciersdata komt niet in
 Git; ruwe antwoorden van de live-proef staan alleen in `artifacts/`.
 
+## Documenten per aandeel (F2.4)
+
+In het dossier van een aandeel voegt **Documenten** een PDF of tekstbestand (UTF-8) tot
+50 MB toe; de lijst toont naam, type, grootte en datum, nieuwste bovenaan, en een klik
+op de naam downloadt het oorspronkelijke bestand. Hetzelfde bestand opnieuw bij
+hetzelfde aandeel geeft het bestaande document. Evidence bewaart het bestand ongewijzigd
+in het named volume `documents` (in `api` op `/data/documents`, op zijn SHA-256);
+PostgreSQL bewaart de metadata en een relatieve verwijzing (`evidence.documents`). Een
+document wordt niet gewijzigd of verwijderd. De upload gaat via de bestaande
+Next.js-rewrite; die buffert een requestbody tot 51 MB (`proxyClientMaxBodySize` in
+`frontend/next.config.ts`).
+
+| Handeling | Commando |
+|---|---|
+| Bestanden in de documentmap | `docker compose exec api ls -lR /data/documents` |
+| Kopie in de back-up | `docker compose exec backup ls -lR /backups/documents` |
+
+**Documentvolume verloren.** Herstel via het beheermenu raakt alleen de database. Zet
+de bestanden handmatig terug uit de back-upbestemming; bestaande bestanden blijven
+staan. Voor main (`aimm-dev`):
+`docker compose run --rm --no-deps -v /srv/aimm-backups/documents:/herstel:ro api cp -Rn /herstel/. /data/documents/`.
+In een worktree is de bron het volume `<project>_backups`, met de map `documents`
+erin.
+
 ## Back-up en herstel
 
-Alleen de database, volgens het [back-upbeleid](project/aimm_techstack.md#back-up--vastgesteld).
+De database en de documenten, volgens het [back-upbeleid](project/aimm_techstack.md#back-up--vastgesteld).
 De dienst `backup` (`docker/backup.sh`, image `<project>-backup`, stage `backup` van
 `docker/db.Dockerfile`) draait mee met `docker compose up -d` en maakt per UTC-dag één back-up,
 zodra hij draait. In de app opent **Beheer** het menu: **Back-up maken**, of bij een
@@ -398,6 +422,14 @@ menu toont dan `Niet hersteld: andere schemaversie: back-up <versie>, database <
 Een bestand zonder leesbare schemaversie wordt ook geweigerd. Anders maakt herstel eerst
 een back-up van de huidige stand (`…-pre-restore.dump`) en loopt het in één transactie;
 mislukt het, dan blijft de database ongewijzigd.
+
+Na elke geslaagde dump kopieert de dienst de nog ontbrekende documenten uit het volume
+`documents` (alleen lezen) naar `documents/` in de bestemming, dus bij main naar
+`/srv/aimm-backups/documents`. Elke kopie wordt tegen haar SHA-256 gecontroleerd. De
+kopie voegt alleen toe en valt buiten de rotatie; herstel via het menu raakt alleen
+de database. Omdat documenten niet verdwijnen, verwijst een herstelde oudere back-up
+alleen naar bestanden die er staan. Een mislukte kopie staat in het logboek
+(`Documentkopie mislukt`); de volgende back-up kopieert de ontbrekende bestanden alsnog.
 
 Een bestaande instantie krijgt de dienst met `docker compose build`,
 `docker compose run --rm migrate` en `docker compose up -d db api web backup`. `db`
@@ -512,5 +544,8 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | `backup` herstart steeds: `Geweigerd: AIMM_BACKUP_DIR …` | Alleen main mag `AIMM_BACKUP_DIR` zetten; haal hem uit de `.env` van dit project |
 | `backup` start niet bij main: `bind source path does not exist` of `Geweigerd: /backups is niet schrijfbaar` | `/srv/aimm-backups` ontbreekt op de host van de Engine of is niet van `pma-docker` (de containerroot van de rootless Engine) |
 | `backup` herstart steeds in een worktree: `Geweigerd: /backups is niet schrijfbaar … (eigenaar 999:999 …)` | Volume van vóór de dienst als containerroot draaide. Alleen in een worktree (de back-ups daarin gaan verloren): `docker compose rm -sf backup`, `docker volume rm <COMPOSE_PROJECT_NAME>_backups`, `docker compose up -d backup` |
+| Logboek van `backup`: `Documentkopie mislukt: <map>/<sha256>` | Het bestand is niet leesbaar voor de dienst (moet 0644 zijn, mappen 0755) of de bestemming is vol; de volgende back-up probeert het opnieuw |
+| Download: "Het bestand van dit document ontbreekt in de documentopslag" (500) | Het bestand staat niet (meer) in het volume `documents`: zet het terug uit de back-up (Documenten per aandeel → Documentvolume verloren) |
+| Upload: "Het bestand is groter dan 50 MB" (413) | Alleen bestanden tot 50 MB; een groter bestand wordt niet bewaard |
 | Herstel: `Niet hersteld: andere schemaversie …` | De back-up hoort bij een andere migratieversie dan de database; herstel alleen een back-up met dezelfde versie |
 | Driftcontrole faalt | `sh scripts/api-types.sh` en de diff van `frontend/src/generated/` committen |

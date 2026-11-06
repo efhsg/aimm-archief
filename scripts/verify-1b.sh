@@ -229,10 +229,11 @@ for check in api:1000 web:1000 db:999; do
     must dc exec -T "$service" id -u
     [ "$(tr -d '\r\n' <"$out")" = "${check#*:}" ] || fail "$service draait niet als UID ${check#*:}"
 done
-for service in api web; do
-    must docker inspect -f '{{len .Mounts}} mounts: {{range .Mounts}}{{.Type}}:{{.Source}} {{end}}' "$(container "$service")"
-    expect "0 mounts"
-done
+must docker inspect -f '{{len .Mounts}} mounts: {{range .Mounts}}{{.Type}}:{{.Source}} {{end}}' "$(container web)"
+expect "0 mounts"
+# api: alleen het eigen, schrijfbare documentvolume (F2.4).
+must docker inspect -f '{{len .Mounts}} mounts: {{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}}:rw={{.RW}} {{end}}' "$(container api)"
+expect "1 mounts: volume:${project}_documents:/data/documents:rw=true "
 # db: alleen het eigen volume; docker/db-init.sh zit in de image (geen bind-mount).
 must docker inspect -f '{{len .Mounts}} mounts: {{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' "$(container db)"
 expect "1 mounts: volume:${project}_db-data:/var/lib/postgresql "

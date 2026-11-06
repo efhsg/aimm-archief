@@ -13,6 +13,7 @@ export type BackupJob = components["schemas"]["BackupJobResponse"];
 export type BackupOverview = components["schemas"]["BackupOverviewResponse"];
 export type CreateSecurityRequest = components["schemas"]["CreateSecurityRequest"];
 export type DatasetStatus = components["schemas"]["DatasetStatus"];
+export type DocumentInfo = components["schemas"]["DocumentResponse"];
 type ImportRecord = components["schemas"]["ImportRecord"];
 type Listing = components["schemas"]["Listing"];
 type ProviderIdentifier = components["schemas"]["ProviderIdentifier"];
@@ -53,6 +54,7 @@ async function httpError(response: Response): Promise<ApiError> {
   if (status === 503) {
     return new ApiError("http", "De database is tijdelijk niet beschikbaar.", status);
   }
+  if (status === 413) return new ApiError("http", "Het bestand is groter dan 50 MB.", status);
   if (status === 409 || status === 422) {
     const body: unknown = await response.json().catch(() => null);
     if (isRecord(body) && typeof body.detail === "string") {
@@ -61,24 +63,31 @@ async function httpError(response: Response): Promise<ApiError> {
     return new ApiError("http", "Controleer de ingevulde velden en datums.", status);
   }
   const suffix = requestId ? `, request-ID ${requestId}` : "";
+  // De melding van de API zelf, zoals bij een ontbrekend documentbestand.
+  const body: unknown = await response.json().catch(() => null);
+  if (isRecord(body) && typeof body.detail === "string") {
+    return new ApiError("http", `${body.detail} (HTTP ${status}${suffix})`, status);
+  }
   return new ApiError("http", `De API gaf een fout (HTTP ${status}${suffix}).`, status);
 }
 
 // Gooit bij annulering door de aanroeper de oorspronkelijke AbortError door;
 // controleer `signal.aborted` voordat je een fout toont.
+// `file` gaat ongewijzigd als body mee, met zijn eigen type; anders is `body` JSON.
 async function request(
   path: string,
   signal: AbortSignal,
-  init: { method?: "GET" | "POST" | "PATCH"; body?: unknown } = {},
+  init: { method?: "GET" | "POST" | "PATCH"; body?: unknown; file?: File; timeoutMs?: number } = {},
 ): Promise<Response> {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(init.timeoutMs ?? TIMEOUT_MS);
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  if (init.file) headers["Content-Type"] = init.file.type || "application/octet-stream";
+  else if (init.body !== undefined) headers["Content-Type"] = "application/json";
   try {
     const response = await fetch(path, {
       method: init.method ?? "GET",
       headers,
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.file ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       cache: "no-store",
       credentials: "same-origin",
       signal: AbortSignal.any([signal, timeout]),
@@ -335,6 +344,54 @@ export async function getCompanyData(securityId: string, signal: AbortSignal): P
     `/api/v1/securities/${encodeURIComponent(securityId)}/company-data`, signal);
   if (!isRecord(body) || !Array.isArray(body.datasets)) throw unexpected();
   return body.datasets.map(parseDatasetStatus);
+}
+
+const MEDIA_TYPES: readonly DocumentInfo["media_type"][] = ["application/pdf", "text/plain"];
+// Een bestand tot 50 MB heen of terug: ruim boven de gewone time-out.
+const DOCUMENT_TIMEOUT_MS = 300_000;
+
+function parseDocument(value: unknown): DocumentInfo {
+  if (!isRecord(value)) throw unexpected();
+  const media_type = MEDIA_TYPES.find((item) => item === value.media_type);
+  const { id, security_id, filename, size_bytes, sha256, added_at } = value;
+  if (media_type && typeof id === "string" && typeof security_id === "string" &&
+      typeof filename === "string" && typeof size_bytes === "number" &&
+      typeof sha256 === "string" && typeof added_at === "string") {
+    return { id, security_id, filename, media_type, size_bytes, sha256, added_at };
+  }
+  throw unexpected();
+}
+
+function documentsPath(securityId: string): string {
+  return `/api/v1/securities/${encodeURIComponent(securityId)}/documents`;
+}
+
+export async function listDocuments(securityId: string, signal: AbortSignal): Promise<DocumentInfo[]> {
+  const body = await requestJson(documentsPath(securityId), signal);
+  if (!Array.isArray(body)) throw unexpected();
+  return body.map(parseDocument);
+}
+
+// Het oorspronkelijke bestand als body; hetzelfde bestand opnieuw geeft het bestaande
+// document terug. Eén poging, geen retry.
+export async function addDocument(securityId: string, file: File, signal: AbortSignal): Promise<DocumentInfo> {
+  const path = `${documentsPath(securityId)}?filename=${encodeURIComponent(file.name)}`;
+  return parseDocument(await requestJson(path, signal,
+    { method: "POST", file, timeoutMs: DOCUMENT_TIMEOUT_MS }));
+}
+
+// De oorspronkelijke bytes; de aanroeper biedt ze als download aan.
+export async function downloadDocument(
+  securityId: string, documentId: string, signal: AbortSignal,
+): Promise<Blob> {
+  const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}`;
+  const response = await request(path, signal, { timeoutMs: DOCUMENT_TIMEOUT_MS });
+  try {
+    return await response.blob();
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new ApiError("network", "Het document kon niet volledig worden opgehaald.");
+  }
 }
 
 export async function unlock(key: string, signal: AbortSignal): Promise<void> {

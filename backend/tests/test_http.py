@@ -185,3 +185,32 @@ def test_create_requires_browser_origin_and_json_before_identity_validation() ->
     response = client.post(_SECURITIES, json=body, headers={"Origin": _ORIGIN})
     assert response.status_code == 422
     assert "controlecijfer" in response.json()["detail"]
+
+
+def test_documents_need_access_and_the_web_origin_like_other_routes() -> None:
+    client = _client()
+    documents = f"{_SECURITIES}/{uuid4()}/documents"
+    pdf = {"Origin": _ORIGIN, "Content-Type": "application/pdf"}
+
+    assert client.get(documents).status_code == 401
+    assert client.get(f"{documents}/{uuid4()}").status_code == 401
+    assert (
+        client.post(f"{documents}?filename=a.pdf", content=b"%PDF-1", headers=pdf).status_code
+        == 401
+    )
+    assert _unlock(client) == 204
+    evil = {**pdf, "Origin": "http://evil.localhost:8504"}
+    assert (
+        client.post(f"{documents}?filename=a.pdf", content=b"%PDF-1", headers=evil).status_code
+        == 403
+    )
+    no_origin = {"Content-Type": "application/pdf"}
+    assert (
+        client.post(f"{documents}?filename=a.pdf", content=b"%PDF-1", headers=no_origin).status_code
+        == 403
+    )
+    # Met sessie en Origin komt de upload door de toegangscontrole (en faalt op de database).
+    assert (
+        client.post(f"{documents}?filename=a.pdf", content=b"%PDF-1", headers=pdf).status_code
+        == 503
+    )

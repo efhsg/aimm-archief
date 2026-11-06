@@ -1,5 +1,6 @@
 #!/bin/sh
-# Back-updienst (Compose-dienst `backup`): alleen de database, met de migratierol.
+# Back-updienst (Compose-dienst `backup`): de database, met de migratierol, en de
+# documenten van Evidence.
 #   - Dagelijks: één back-up per UTC-dag, zodra de dienst draait (mislukt: na een uur
 #     opnieuw). Planning in deze container; geen host-cron.
 #   - Aanvragen uit het beheermenu (tabel backup.jobs): `manual` maakt een back-up;
@@ -9,6 +10,12 @@
 #   - Rotatie na elke back-up: maximaal $keep eigen bestanden; de oudste gaan eerst.
 #     Eigen bestanden: aimm-<UTC>-<soort>.dump; andere bestanden blijven altijd staan.
 #   - Daarna ververst de dienst de lijst voor het menu (backup.files).
+#   - Documenten (F2.4): na elke geslaagde dump kopieert de dienst de nog ontbrekende
+#     bestanden uit /documents (volume `documents`, alleen lezen) naar
+#     /backups/documents. Ná de dump, zodat elk document uit de dump erin staat.
+#     Bestanden zijn onveranderlijk en heten naar hun SHA-256: alleen toevoegen, buiten
+#     de rotatie. Een mislukte kopie staat in het log; de volgende back-up kopieert de
+#     ontbrekende bestanden alsnog.
 # Schema `backup` (aanvragen en lijst) zit niet in een back-up; herstel laat het staan.
 #
 # Bestemming /backups: standaard het volume `backups` van dit Compose-project. Alleen
@@ -21,6 +28,8 @@ set -u
 
 dir=/backups
 keep=30
+documents=/documents
+documents_copy=$dir/documents
 main_project=aimm-dev
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
@@ -64,12 +73,52 @@ make_backup() {
     if error=$(pg_dump --format=custom --exclude-schema=backup --file="$part" 2>&1) &&
         error=$(mv -- "$part" "$dir/$made" 2>&1); then
         log "Back-up gemaakt: $made ($(stat -c %s "$dir/$made") bytes)"
+        copy_documents
         return 0
     fi
     rm -f -- "$part"
     log "Back-up mislukt: $error"
     made=
     return 1
+}
+
+# Kopieert de documenten die nog niet in $documents_copy staan: eerst naar een
+# tijdelijke naam, dan de SHA-256 tegen de bestandsnaam controleren en hernoemen. Een
+# mislukking breekt de databaseback-up niet af, maar staat in het log.
+copy_documents() {
+    [ -d "$documents" ] || return 0
+    doc_copied=0
+    doc_failed=0
+    for doc_sub in "$documents" "$documents"/*/; do
+        [ -d "$doc_sub" ] || continue
+        if [ ! -r "$doc_sub" ] || [ ! -x "$doc_sub" ]; then
+            log "Documentkopie mislukt: map ${doc_sub#"$documents"} niet leesbaar"
+            doc_failed=$((doc_failed + 1))
+        fi
+    done
+    for doc_path in "$documents"/[0-9a-f][0-9a-f]/*; do
+        doc_name=${doc_path##*/}
+        [ -f "$doc_path" ] && [ ${#doc_name} -eq 64 ] || continue
+        case $doc_name in *[!0-9a-f]*) continue ;; esac
+        doc_rel=${doc_path#"$documents"/}
+        doc_target=$documents_copy/$doc_rel
+        [ -f "$doc_target" ] && continue
+        doc_part=${doc_target%/*}/.$doc_name.part
+        if mkdir -p -- "${doc_target%/*}" && cp -- "$doc_path" "$doc_part" &&
+            [ "$(sha256sum <"$doc_part" | cut -d' ' -f1)" = "$doc_name" ] &&
+            mv -- "$doc_part" "$doc_target"; then
+            doc_copied=$((doc_copied + 1))
+        else
+            rm -f -- "$doc_part"
+            log "Documentkopie mislukt: $doc_rel"
+            doc_failed=$((doc_failed + 1))
+        fi
+    done
+    if [ "$doc_failed" -gt 0 ]; then
+        log "Documentkopie onvolledig: $doc_failed mislukt; de volgende back-up kopieert de ontbrekende bestanden alsnog"
+        return 1
+    fi
+    [ "$doc_copied" -eq 0 ] || log "Documenten gekopieerd: $doc_copied naar $documents_copy"
 }
 
 rotate() {
@@ -201,7 +250,7 @@ SQL
 trap 'log "Gestopt"; exit 0' TERM INT
 
 log "Back-updienst gestart: map $dir, maximaal $keep eigen back-ups"
-rm -f -- "$dir"/.aimm-*.dump.part
+rm -f -- "$dir"/.aimm-*.dump.part "$documents_copy"/*/.*.part
 ready=
 while :; do
     if [ -z "$ready" ]; then

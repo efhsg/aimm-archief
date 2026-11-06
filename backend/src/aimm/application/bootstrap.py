@@ -16,6 +16,7 @@ from aimm.application.config import EodhdSettings, Settings
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import EodhdPort, Evidence
 from aimm.evidence.contracts import ImportBusyError
@@ -53,6 +54,7 @@ class Runtime:
         )
         self._sessions = sessionmaker(self._engine, expire_on_commit=False)
         self._alembic_ini = alembic_ini
+        self._documents = LocalDocumentFiles(settings.documents_dir)
 
     @contextmanager
     def securities(self) -> Iterator[Securities]:
@@ -77,7 +79,7 @@ class Runtime:
     def evidence(self) -> Iterator[Evidence]:
         """Eén sessie en één transactie, zoals `securities`."""
         with self._sessions.begin() as session:
-            yield Evidence(PostgresEvidenceStore(session))
+            yield Evidence(PostgresEvidenceStore(session), self._documents)
 
     @contextmanager
     def import_lock(self) -> Iterator[None]:
