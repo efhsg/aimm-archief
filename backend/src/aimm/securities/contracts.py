@@ -9,6 +9,9 @@ SECURITY_NAME_MAX_LENGTH = 200
 DUPLICATE_ISIN_MESSAGE = "Er bestaat al een effect met deze ISIN"
 DUPLICATE_LISTING_MESSAGE = "Deze beurs en ticker zijn al gekoppeld"
 DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE = "Deze leverancier en code zijn al gekoppeld"
+# Vaste keuzes bij het aanmaken; opgeslagen afwijkende of lege waarden blijven leesbaar.
+# De frontend (`security-create.tsx`) houdt dezelfde lijst aan.
+SHARE_CLASSES = ("Gewoon", "Preferent", "Klasse A", "Klasse B", "Certificaat")
 
 
 @dataclass(frozen=True, slots=True)
