@@ -303,7 +303,9 @@ echte leveranciersdata in Git.
 ## 6. Eis voor F2.4/F2.8: brontype en spreker
 
 Niet bouwen in deze stap; vastleggen als eis voor de documentopslag en de
-tekstontsluiting.
+tekstontsluiting. Stand: het brontype is gebouwd in F2.8 brontype
+([verslag](../.ai/features/f2-8-brontype/implementation/report.md)); de spreker nog
+niet, want er bestaan nog geen passages.
 
 - Elk document krijgt precies één **brontype** uit een vaste lijst: `jaarverslag`,
   `kwartaalbericht`, `transcript`, `presentatie`, `toezichthouder`, `statistiek`,

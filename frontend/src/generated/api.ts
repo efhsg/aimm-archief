@@ -190,7 +190,9 @@ export interface paths {
         put?: never;
         /**
          * Add Document
-         * @description Het bestand als body met zijn eigen Content-Type; de naam als queryparameter.
+         * @description Het bestand als body met zijn eigen Content-Type; naam, brontype en (bij `overig`)
+         *     omschrijving als queryparameters. Hetzelfde bestand opnieuw geeft het bestaande
+         *     document met zijn bewaarde brontype.
          */
         post: operations["add_document_api_v1_securities__security_id__documents_post"];
         delete?: never;
@@ -213,7 +215,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Set Document Source
+         * @description Corrigeert alleen brontype en omschrijving; bestand en hash blijven gelijk.
+         */
+        patch: operations["set_document_source_api_v1_securities__security_id__documents__document_id__patch"];
         trace?: never;
     };
     "/health/live": {
@@ -422,6 +428,26 @@ export interface components {
              * Format: date-time
              */
             added_at: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
+            /** Source Description */
+            source_description: string | null;
+        };
+        /**
+         * DocumentSourceRequest
+         * @description Brontype en omschrijving; de omschrijving alleen bij `overig`.
+         */
+        DocumentSourceRequest: {
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
+            /** Source Description */
+            source_description?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1325,6 +1351,8 @@ export interface operations {
         parameters: {
             query: {
                 filename: string;
+                source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
+                source_description?: string | null;
             };
             header?: never;
             path: {
@@ -1385,7 +1413,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Leeg, of geen PDF of UTF-8-tekst */
+            /** @description Leeg, geen PDF of UTF-8-tekst, of ongeldig brontype */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1448,6 +1476,68 @@ export interface operations {
             };
             /** @description Het bestand ontbreekt in de documentopslag */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_document_source_api_v1_securities__security_id__documents__document_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldig brontype of omschrijving */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

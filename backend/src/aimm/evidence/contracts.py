@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import BinaryIO, Literal
+from typing import BinaryIO, Literal, get_args
 from uuid import UUID
 
 Dataset = Literal["eod", "div", "splits", "fundamentals"]
@@ -372,12 +372,26 @@ class IncompleteCalendarError(ValueError):
 
 # --- Documenten per aandeel (F2.4) ------------------------------------------------------
 # Het oorspronkelijke bestand staat ongewijzigd in de documentopslag van Evidence; de
-# metadata in PostgreSQL. Alleen toevoegen: geen wijzigen of verwijderen.
+# metadata in PostgreSQL. Geen verwijderen; alleen brontype en omschrijving zijn te wijzigen.
 
 DocumentMediaType = Literal["application/pdf", "text/plain"]
 DOCUMENT_MEDIA_TYPES: tuple[DocumentMediaType, ...] = ("application/pdf", "text/plain")
 DOCUMENT_MAX_BYTES = 50 * 1024 * 1024
 DOCUMENT_FILENAME_MAX_LENGTH = 255
+
+# Brontype (F2.8, canonical-validatie §6): precies één per document; de lijst wijzigt
+# alleen met een besluit. Bij `overig` hoort een korte omschrijving, bij de rest geen.
+DocumentSourceType = Literal[
+    "jaarverslag",
+    "kwartaalbericht",
+    "transcript",
+    "presentatie",
+    "toezichthouder",
+    "statistiek",
+    "overig",
+]
+DOCUMENT_SOURCE_TYPES: tuple[DocumentSourceType, ...] = get_args(DocumentSourceType)
+DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -391,15 +405,19 @@ class Document:
     size_bytes: int
     sha256: str
     added_at: datetime
+    source_type: DocumentSourceType
+    source_description: str | None
 
 
 @dataclass(frozen=True, slots=True)
 class DocumentUpload:
-    """Een aangeleverd bestand; `media_type` is het opgegeven type, nog ongecontroleerd."""
+    """Een aangeleverd bestand; type, brontype en omschrijving zijn nog ongecontroleerd."""
 
     filename: str
     media_type: str
     content: bytes
+    source_type: str
+    source_description: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -410,6 +428,8 @@ class PreparedDocument:
     media_type: DocumentMediaType
     sha256: str
     content: bytes
+    source_type: DocumentSourceType
+    source_description: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -429,7 +449,8 @@ class DocumentDownload:
 
 
 class InvalidDocumentError(ValueError):
-    """Het bestand is leeg, te groot of geen PDF of UTF-8-tekst; de melding zegt welke."""
+    """Het bestand is leeg, te groot of geen PDF of UTF-8-tekst, of het brontype of de
+    omschrijving is ongeldig; de melding zegt welke."""
 
 
 class DocumentNotFoundError(Exception):

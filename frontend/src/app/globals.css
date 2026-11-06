@@ -161,3 +161,7 @@ section[aria-label="Bedrijfsdata"] :is(th, td) {
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+
+.document-add select {
+  font: inherit;
+}

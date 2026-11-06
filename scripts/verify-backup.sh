@@ -302,7 +302,7 @@ const documents = \`\${base}/api/v1/securities/$security_id/documents\`;
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 let failed = 0;
 const check = (label, ok) => { console.log(\`\${ok ? "OK  " : "FOUT"} \${label}\`); if (!ok) failed += 1; };
-const add = (name, type, body) => fetch(\`\${documents}?filename=\${encodeURIComponent(name)}\`,
+const add = (name, type, body) => fetch(\`\${documents}?filename=\${encodeURIComponent(name)}&source_type=jaarverslag\`,
   { method: "POST", headers: { ...headers, "Content-Type": type }, body, signal: AbortSignal.timeout(300_000) });
 const big = Buffer.concat([Buffer.from("%PDF-1.7\n"), randomBytes(50 * 1024 * 1024 - 9)]);
 const up = await add("jaarverslag 50MB.pdf", "application/pdf", big);
@@ -356,7 +356,7 @@ say "Beide documenten staan in /backups/documents; inhoud, naam en metadata hebb
 
 begin "Herstel van de oudere back-up $older: de documenten daaruit zijn te openen"
 web_node "nieuw document na de back-up" <<JS
-const r = await fetch("$web/api/v1/securities/$security_id/documents?filename=na-backup.txt", { method: "POST",
+const r = await fetch("$web/api/v1/securities/$security_id/documents?filename=na-backup.txt&source_type=jaarverslag", { method: "POST",
   headers: { Authorization: \`Bearer \${process.env.AIMM_KEY}\`, Origin: process.env.ORIGIN, "Content-Type": "text/plain" },
   body: "Toegevoegd na de back-up\n" });
 console.log(\`nieuw document na de back-up: HTTP \${r.status}\`);

@@ -227,7 +227,11 @@ def test_with_search_configured_only_a_search_reaches_the_provider(
         assert dataset.status_code == 200
         added = client.post(
             f"{path}/documents",
-            params={"filename": "notulen.txt"},
+            params={
+                "filename": "notulen.txt",
+                "source_type": "overig",
+                "source_description": "Notulen",
+            },
             content=b"synthetisch",
             headers={"Content-Type": "text/plain"},
         )

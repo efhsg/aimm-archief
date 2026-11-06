@@ -14,6 +14,8 @@ export type BackupOverview = components["schemas"]["BackupOverviewResponse"];
 export type CreateSecurityRequest = components["schemas"]["CreateSecurityRequest"];
 export type DatasetStatus = components["schemas"]["DatasetStatus"];
 export type DocumentInfo = components["schemas"]["DocumentResponse"];
+export type DocumentSource = components["schemas"]["DocumentSourceRequest"];
+export type DocumentSourceType = DocumentInfo["source_type"];
 export type InstrumentMatch = components["schemas"]["InstrumentMatch"];
 export type ListingProposal = components["schemas"]["ListingProposal"];
 type ImportRecord = components["schemas"]["ImportRecord"];
@@ -384,17 +386,24 @@ export async function getCompanyData(securityId: string, signal: AbortSignal): P
 }
 
 const MEDIA_TYPES: readonly DocumentInfo["media_type"][] = ["application/pdf", "text/plain"];
+// De vaste lijst brontypen, in de volgorde van de API (F2.8).
+export const SOURCE_TYPES: readonly DocumentSourceType[] = [
+  "jaarverslag", "kwartaalbericht", "transcript", "presentatie", "toezichthouder", "statistiek", "overig",
+];
 // Een bestand tot 50 MB heen of terug: ruim boven de gewone time-out.
 const DOCUMENT_TIMEOUT_MS = 300_000;
 
 function parseDocument(value: unknown): DocumentInfo {
   if (!isRecord(value)) throw unexpected();
   const media_type = MEDIA_TYPES.find((item) => item === value.media_type);
-  const { id, security_id, filename, size_bytes, sha256, added_at } = value;
-  if (media_type && typeof id === "string" && typeof security_id === "string" &&
+  const source_type = SOURCE_TYPES.find((item) => item === value.source_type);
+  const { id, security_id, filename, size_bytes, sha256, added_at, source_description } = value;
+  if (media_type && source_type && typeof id === "string" && typeof security_id === "string" &&
       typeof filename === "string" && typeof size_bytes === "number" &&
-      typeof sha256 === "string" && typeof added_at === "string") {
-    return { id, security_id, filename, media_type, size_bytes, sha256, added_at };
+      typeof sha256 === "string" && typeof added_at === "string" &&
+      isNullableString(source_description)) {
+    return { id, security_id, filename, media_type, size_bytes, sha256, added_at,
+      source_type, source_description };
   }
   throw unexpected();
 }
@@ -409,12 +418,24 @@ export async function listDocuments(securityId: string, signal: AbortSignal): Pr
   return body.map(parseDocument);
 }
 
-// Het oorspronkelijke bestand als body; hetzelfde bestand opnieuw geeft het bestaande
-// document terug. Eén poging, geen retry.
-export async function addDocument(securityId: string, file: File, signal: AbortSignal): Promise<DocumentInfo> {
-  const path = `${documentsPath(securityId)}?filename=${encodeURIComponent(file.name)}`;
-  return parseDocument(await requestJson(path, signal,
+// Het oorspronkelijke bestand als body, met naam en brontype als queryparameters;
+// hetzelfde bestand opnieuw geeft het bestaande document met zijn bewaarde brontype
+// terug. Eén poging, geen retry.
+export async function addDocument(
+  securityId: string, file: File, source: DocumentSource, signal: AbortSignal,
+): Promise<DocumentInfo> {
+  const query = new URLSearchParams({ filename: file.name, source_type: source.source_type });
+  if (source.source_description) query.set("source_description", source.source_description);
+  return parseDocument(await requestJson(`${documentsPath(securityId)}?${query.toString()}`, signal,
     { method: "POST", file, timeoutMs: DOCUMENT_TIMEOUT_MS }));
+}
+
+// Corrigeert alleen brontype en omschrijving; bestand en hash blijven gelijk.
+export async function setDocumentSource(
+  securityId: string, documentId: string, source: DocumentSource, signal: AbortSignal,
+): Promise<DocumentInfo> {
+  const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}`;
+  return parseDocument(await requestJson(path, signal, { method: "PATCH", body: source }));
 }
 
 // De oorspronkelijke bytes; de aanroeper biedt ze als download aan.

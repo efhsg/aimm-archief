@@ -47,6 +47,7 @@ from aimm.backups.contracts import (
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
     DOCUMENT_MEDIA_TYPES,
+    DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH,
     CapitalAction,
     Dataset,
     DatasetStatus,
@@ -54,6 +55,7 @@ from aimm.evidence.contracts import (
     DocumentFileUnavailableError,
     DocumentMediaType,
     DocumentNotFoundError,
+    DocumentSourceType,
     DocumentUpload,
     InstrumentMatch,
     InvalidDocumentError,
@@ -230,10 +232,24 @@ class DocumentResponse(BaseModel):
     size_bytes: int
     sha256: str
     added_at: datetime
+    source_type: DocumentSourceType
+    source_description: str | None
 
     @classmethod
     def from_contract(cls, document: Document) -> DocumentResponse:
         return cls.model_validate(asdict(document))
+
+
+class DocumentSourceRequest(BaseModel):
+    """Brontype en omschrijving; de omschrijving alleen bij `overig`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_type: DocumentSourceType
+    source_description: (
+        Annotated[StrictStr, StringConstraints(max_length=DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH)]
+        | None
+    ) = None
 
 
 class HealthResponse(BaseModel):
@@ -754,18 +770,30 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
         responses={
             200: {"model": DocumentResponse, "description": "Hetzelfde bestand bestond al"},
             413: {"description": "Groter dan 50 MB"},
-            422: {"description": "Leeg, of geen PDF of UTF-8-tekst"},
+            422: {"description": "Leeg, geen PDF of UTF-8-tekst, of ongeldig brontype"},
         },
     )
-    async def add_document(
+    async def add_document(  # noqa: PLR0913, PLR0917 — elke queryparameter is een argument
         security_id: UUID,
         filename: Annotated[str, Query(min_length=1, max_length=1024)],
+        source_type: DocumentSourceType,
         request: Request,
         response: Response,
+        source_description: Annotated[
+            str | None, Query(max_length=DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH)
+        ] = None,
     ) -> DocumentResponse:
-        """Het bestand als body met zijn eigen Content-Type; de naam als queryparameter."""
+        """Het bestand als body met zijn eigen Content-Type; naam, brontype en (bij `overig`)
+        omschrijving als queryparameters. Hetzelfde bestand opnieuw geeft het bestaande
+        document met zijn bewaarde brontype."""
         content = await _read_document(request)
-        upload = DocumentUpload(filename, request.headers.get("Content-Type", ""), content)
+        upload = DocumentUpload(
+            filename,
+            request.headers.get("Content-Type", ""),
+            content,
+            source_type,
+            source_description,
+        )
         try:
             added = await run_in_threadpool(
                 use_cases.add_document,
@@ -783,6 +811,31 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
         if not added.created:
             response.status_code = 200
         return DocumentResponse.from_contract(added.document)
+
+    @router.patch(
+        "/{document_id}",
+        responses={
+            415: {"description": "Geen JSON"},
+            422: {"description": "Ongeldig brontype of omschrijving"},
+        },
+    )
+    def set_document_source(
+        security_id: UUID, document_id: UUID, body: DocumentSourceRequest
+    ) -> DocumentResponse:
+        """Corrigeert alleen brontype en omschrijving; bestand en hash blijven gelijk."""
+        try:
+            document = use_cases.set_document_source(
+                runtime.evidence,
+                security_id,
+                document_id,
+                body.source_type,
+                body.source_description,
+            )
+        except DocumentNotFoundError:
+            raise HTTPException(status_code=404, detail="Document niet gevonden") from None
+        except InvalidDocumentError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return DocumentResponse.from_contract(document)
 
     @router.get(
         "/{document_id}",
