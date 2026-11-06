@@ -10,6 +10,7 @@ import {
   listDocuments,
   setDocumentSource,
   SOURCE_TYPES,
+  startExtraction,
   type DocumentInfo,
   type DocumentSource,
   type DocumentSourceType,
@@ -93,8 +94,38 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
 }
 
+// Zolang een document `bezig` is, ververst de lijst zichzelf.
+const POLL_MS = 3_000;
+
+function count(value: number, one: string, many: string): string {
+  return `${value.toLocaleString("nl-NL")} ${value === 1 ? one : many}`;
+}
+
+// De tekststatus, eerlijk: een scan of deels lege PDF zegt hoeveel pagina's geen tekst hebben.
+function extractionLabel(document: DocumentInfo): string {
+  const extraction = document.extraction;
+  if (!extraction) return "Tekst niet uitgelezen";
+  const pdf = document.media_type === "application/pdf";
+  const items = extraction.item_count ?? 0;
+  const empty = extraction.empty_count ?? 0;
+  switch (extraction.status) {
+    case "bezig":
+      return `Tekst uitlezen… (gestart ${formatDate(extraction.started_at)})`;
+    case "gereed":
+      if (!pdf) return `Tekst uitgelezen: ${count(items, "passage", "passages")}`;
+      return `Tekst uitgelezen: ${count(items, "pagina", "pagina's")}` +
+        (empty > 0 ? `, waarvan ${count(empty, "pagina", "pagina's")} zonder tekst` : "");
+    case "geen_tekst":
+      return pdf
+        ? `Geen tekst gevonden: ${count(items, "pagina", "pagina's")} zonder tekst (scan?); niet gelezen`
+        : "Geen tekst gevonden; niet gelezen";
+    case "mislukt":
+      return `Uitlezen mislukt: ${extraction.reason ?? "onbekende reden"}`;
+  }
+}
+
 // Documenten in het dossier: toevoegen met brontype, lijst (nieuwste eerst), brontype
-// corrigeren en ophalen als download.
+// corrigeren, ophalen als download, en de tekstextractie met status en opnieuw starten.
 // Een document opent nooit in de pagina; de browser bewaart het als bestand.
 export function SecurityDocuments({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
@@ -121,6 +152,13 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
     );
     return () => controller.abort();
   }, [securityId, reload]);
+
+  // Elke nieuwe lijst met een document `bezig` plant de volgende verversing.
+  useEffect(() => {
+    if (list.status !== "ready" || !list.documents.some((item) => item.extraction?.status === "bezig")) return;
+    const timer = setTimeout(() => setReload((value) => value + 1), POLL_MS);
+    return () => clearTimeout(timer);
+  }, [list]);
 
   function run<T>(label: string, work: (signal: AbortSignal) => Promise<T>, done: (result: T) => string) {
     pending.current?.abort();
@@ -171,6 +209,15 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
       });
   }
 
+  function extract(document: DocumentInfo) {
+    if (action.status === "busy") return;
+    run(`Uitlezen van ${document.filename} starten…`,
+      (signal) => startExtraction(securityId, document.id, signal), () => {
+        setReload((value) => value + 1);
+        return `Uitlezen van ${document.filename} is gestart.`;
+      });
+  }
+
   function download(document: DocumentInfo) {
     if (action.status === "busy") return;
     run(`${document.filename} ophalen…`, (signal) => downloadDocument(securityId, document.id, signal), (blob) => {
@@ -213,6 +260,11 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
               <span className="muted">
                 {TYPE_LABEL[document.media_type]} · {formatSize(document.size_bytes)} · {formatDate(document.added_at)}
               </span>
+              <span>{extractionLabel(document)}</span>
+              <button type="button" className="link" disabled={busy} onClick={() => extract(document)}
+                title={`Tekst opnieuw uitlezen: ${document.filename}`}>
+                {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
+              </button>
               {editing?.id === document.id ? (
                 <form className="document-add" aria-label={`Brontype van ${document.filename}`}
                   onSubmit={(event) => saveSource(event, document, editing.draft)}>

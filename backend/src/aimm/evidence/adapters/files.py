@@ -68,6 +68,13 @@ class LocalDocumentFiles:
         except FileNotFoundError, IsADirectoryError, NotADirectoryError:
             raise DocumentFileUnavailableError("het bestand ontbreekt in de documentmap") from None
 
+    def path(self, storage_ref: str) -> Path:
+        """Het gecontroleerde pad, voor een extern leesproces zoals pdftotext."""
+        path = self._resolve(storage_ref)
+        if not path.is_file():
+            raise DocumentFileUnavailableError("het bestand ontbreekt in de documentmap")
+        return path
+
     def _resolve(self, storage_ref: str) -> Path:
         """Alleen een relatieve verwijzing die, ook na symlinks, onder de documentmap blijft."""
         relative = PurePosixPath(storage_ref)

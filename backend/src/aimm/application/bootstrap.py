@@ -17,8 +17,9 @@ from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.files import LocalDocumentFiles
+from aimm.evidence.adapters.pdf_text import PdfText
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.api import DocumentStorage, EodhdPort, Evidence, SearchPort
+from aimm.evidence.api import DocumentReader, DocumentStorage, EodhdPort, Evidence, SearchPort
 from aimm.evidence.contracts import ImportBusyError
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
@@ -48,6 +49,7 @@ class Runtime:
         settings: Settings,
         alembic_ini: Path = Path("alembic.ini"),
         search: SearchPort | None = None,
+        pdf_text: PdfText | None = None,
     ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
         self._engine = create_engine(
@@ -69,6 +71,9 @@ class Runtime:
         self._documents = LocalDocumentFiles(settings.documents_dir)
         # Documentbestanden buiten elke transactie (use_cases.add_document).
         self.document_storage = DocumentStorage(self._documents)
+        # Tekstextractie buiten elke transactie (use_cases.run_extraction); één
+        # pdftotext-adapter per proces, met de standaardlimieten tenzij een test ze zet.
+        self.document_reader = DocumentReader(self._documents, pdf_text or PdfText())
         # Zoeken bij de leverancier (alleen de API); None zonder sleutel.
         self.search = search
 

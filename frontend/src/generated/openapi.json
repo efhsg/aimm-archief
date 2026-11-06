@@ -659,7 +659,7 @@
       },
       "post": {
         "summary": "Add Document",
-        "description": "Het bestand als body met zijn eigen Content-Type; naam, brontype en (bij `overig`)\nomschrijving als queryparameters. Hetzelfde bestand opnieuw geeft het bestaande\ndocument met zijn bewaarde brontype.",
+        "description": "Het bestand als body met zijn eigen Content-Type; naam, brontype en (bij `overig`)\nomschrijving als queryparameters. Hetzelfde bestand opnieuw geeft het bestaande\ndocument met zijn bewaarde brontype. Een nieuw document antwoordt met extractie\n`bezig`; de extractie loopt daarna op de achtergrond.",
         "operationId": "add_document_api_v1_securities__security_id__documents_post",
         "security": [
           {
@@ -908,6 +908,153 @@
           },
           "500": {
             "description": "Het bestand ontbreekt in de documentopslag"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/documents/{document_id}/extraction": {
+      "post": {
+        "summary": "Start Extraction",
+        "description": "Start de extractie (opnieuw), ook als er al een loopt; de nieuwe uitkomst\nvervangt de vorige in één transactie. Antwoordt met `bezig`.",
+        "operationId": "start_extraction_api_v1_securities__security_id__documents__document_id__extraction_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/documents/{document_id}/passages/{position}": {
+      "get": {
+        "summary": "Get Passage",
+        "description": "De tekst van één fysieke PDF-pagina of tekstpassage, genummerd vanaf 1.",
+        "operationId": "get_passage_api_v1_securities__security_id__documents__document_id__passages__position__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Position"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
           },
           "422": {
             "description": "Validation Error",
@@ -1423,6 +1570,16 @@
               }
             ],
             "title": "Source Description"
+          },
+          "extraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1435,10 +1592,11 @@
           "sha256",
           "added_at",
           "source_type",
-          "source_description"
+          "source_description",
+          "extraction"
         ],
         "title": "DocumentResponse",
-        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud."
+        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`\nis leeg als het document nooit is uitgelezen."
       },
       "DocumentSourceRequest": {
         "properties": {
@@ -1475,6 +1633,105 @@
         ],
         "title": "DocumentSourceRequest",
         "description": "Brontype en omschrijving; de omschrijving alleen bij `overig`."
+      },
+      "ExtractionResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "bezig",
+              "gereed",
+              "geen_tekst",
+              "mislukt"
+            ],
+            "title": "Status"
+          },
+          "extractor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extractor"
+          },
+          "extractor_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extractor Version"
+          },
+          "item_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Count"
+          },
+          "empty_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Empty Count"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "extractor",
+          "extractor_version",
+          "item_count",
+          "empty_count",
+          "reason",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "ExtractionResponse",
+        "description": "De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of\ntekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en\nbij `mislukt`."
       },
       "HTTPValidationError": {
         "properties": {
@@ -1863,6 +2120,31 @@
           "quote_unit"
         ],
         "title": "ListingRequest"
+      },
+      "PassageResponse": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "position",
+          "text"
+        ],
+        "title": "PassageResponse",
+        "description": "Tekst van één fysieke PDF-pagina of tekstpassage; `position` begint bij 1."
       },
       "PriceObservation": {
         "properties": {

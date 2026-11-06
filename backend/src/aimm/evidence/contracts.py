@@ -394,9 +394,64 @@ DOCUMENT_SOURCE_TYPES: tuple[DocumentSourceType, ...] = get_args(DocumentSourceT
 DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH = 200
 
 
+# Tekstextractie (F2.8): de tekst is afgeleid van het ongewijzigde bestand en altijd
+# opnieuw te maken. `bezig` loopt nog (of het proces viel weg); `geen_tekst` is een
+# leesbaar bestand zonder enige tekst, zoals een scan; `mislukt` heeft een korte reden.
+ExtractionStatus = Literal["bezig", "gereed", "geen_tekst", "mislukt"]
+EXTRACTION_REASON_MAX_LENGTH = 200
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentExtraction:
+    """De laatste extractie van een document, zonder tekst.
+
+    `item_count` telt de fysieke pagina's van een PDF of de passages van een tekstbestand,
+    `empty_count` daarvan die zonder tekst. `run_id` hoort bij de laatste start: alleen die
+    run legt zijn uitkomst vast.
+    """
+
+    document_id: UUID
+    run_id: UUID
+    status: ExtractionStatus
+    extractor: str | None
+    extractor_version: str | None
+    item_count: int | None
+    empty_count: int | None
+    reason: str | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentPassage:
+    """Tekst van één fysieke PDF-pagina of tekstpassage; `position` begint bij 1."""
+
+    document_id: UUID
+    position: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractedText:
+    """Uitkomst van een extractor: de tekst per pagina of passage, of de reden van falen."""
+
+    extractor: str
+    extractor_version: str | None
+    items: tuple[str, ...]
+    reason: str | None = None
+
+
+class TextExtractionError(Exception):
+    """De extractor kon het bestand niet lezen; de melding is een korte eigen tekst, zonder
+    pad of documenttekst."""
+
+
 @dataclass(frozen=True, slots=True)
 class Document:
-    """Een document van één aandeel; `sha256` is de bronrevisie van de inhoud."""
+    """Een document van één aandeel; `sha256` is de bronrevisie van de inhoud.
+
+    `extraction` is None als het document nog nooit is uitgelezen.
+    """
 
     id: UUID
     security_id: UUID
@@ -407,6 +462,7 @@ class Document:
     added_at: datetime
     source_type: DocumentSourceType
     source_description: str | None
+    extraction: DocumentExtraction | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -459,6 +515,10 @@ class DocumentNotFoundError(Exception):
 
 class DocumentFileUnavailableError(Exception):
     """Het bestand van een bekend document ontbreekt of ligt buiten de documentmap."""
+
+
+class PassageNotFoundError(Exception):
+    """Geen pagina of passage met dit nummer bij dit document."""
 
 
 # Zoeken bij de leverancier (F2.1): een voorstel voor het aanmaakformulier, niets opgeslagen.

@@ -7,6 +7,11 @@ zit achter de poort `EodhdPort`; alleen het importpad (Application) roept die aa
 `plan_import` en `record_import` en buiten een open transactie. De enige andere aanroep is
 `search_instruments` achter `SearchPort`: een voorstel voor het aanmaakformulier, zonder opslag.
 Lezen raakt de leverancier nooit.
+
+Tekstextractie (F2.8): `DocumentReader` leest de tekst van een opgeslagen bestand zonder
+database; PDF's via de poort `_DocumentText` (pdftotext), tekstbestanden met
+`text_passages`. Application roept dat buiten een open transactie aan, tussen
+`start_extraction` en `record_extraction`.
 """
 
 import hashlib
@@ -16,6 +21,7 @@ import unicodedata
 from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import BinaryIO, Protocol
 from uuid import UUID, uuid4
 
@@ -27,6 +33,7 @@ from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
     DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH,
     DOCUMENT_SOURCE_TYPES,
+    EXTRACTION_REASON_MAX_LENGTH,
     MAX_AGE,
     NORMALIZATION_VERSION,
     PROVIDER,
@@ -38,10 +45,15 @@ from aimm.evidence.contracts import (
     Document,
     DocumentAdded,
     DocumentDownload,
+    DocumentExtraction,
+    DocumentFileUnavailableError,
     DocumentMediaType,
     DocumentNotFoundError,
+    DocumentPassage,
     DocumentSourceType,
     DocumentUpload,
+    ExtractedText,
+    ExtractionStatus,
     Freshness,
     ImportOutcome,
     ImportRecord,
@@ -52,10 +64,12 @@ from aimm.evidence.contracts import (
     InvalidSearchQueryError,
     ListingProposal,
     NormalizedFacts,
+    PassageNotFoundError,
     PreparedDocument,
     ProviderRequest,
     ProviderResponse,
     SearchFailedError,
+    TextExtractionError,
 )
 from aimm.evidence.normalization import normalize, parse_payload
 
@@ -144,6 +158,35 @@ class _EvidenceStore(Protocol):
         aandeel hoort."""
         ...
 
+    def start_extraction(
+        self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime
+    ) -> DocumentExtraction | None:
+        """Zet de extractie op `bezig` met deze run; None als het document niet bij dit
+        aandeel hoort."""
+        ...
+
+    def record_extraction(  # noqa: PLR0913 — de uitkomstvelden blijven expliciet
+        self,
+        document_id: UUID,
+        run_id: UUID,
+        *,
+        status: ExtractionStatus,
+        extractor: str,
+        extractor_version: str | None,
+        item_count: int | None,
+        empty_count: int | None,
+        reason: str | None,
+        finished_at: datetime,
+        items: tuple[str, ...],
+    ) -> DocumentExtraction | None:
+        """Vervang de vorige uitkomst en tekst onder een rijvergrendeling; None (en niets
+        gewijzigd) als intussen een nieuwere run is gestart."""
+        ...
+
+    def passage(
+        self, security_id: UUID, document_id: UUID, position: int
+    ) -> DocumentPassage | None: ...
+
 
 class _DocumentFiles(Protocol):
     def store(self, sha256: str, content: bytes) -> str:
@@ -153,6 +196,20 @@ class _DocumentFiles(Protocol):
     def open(self, storage_ref: str) -> BinaryIO:
         """Open het bestand; DocumentFileUnavailableError als het ontbreekt of de
         verwijzing buiten de documentmap wijst."""
+        ...
+
+    def path(self, storage_ref: str) -> Path:
+        """Het pad van het bestand voor een extern leesproces; dezelfde fouten als `open`."""
+        ...
+
+
+class _DocumentText(Protocol):
+    def version(self) -> str:
+        """De versie van pdftotext; TextExtractionError als die niet te bepalen is."""
+        ...
+
+    def pages(self, path: Path) -> tuple[str, ...]:
+        """De tekst per fysieke pagina; TextExtractionError met een korte reden bij falen."""
         ...
 
 
@@ -392,6 +449,66 @@ class DocumentStorage:
         return self._files.store(document.sha256, document.content)
 
 
+PDF_EXTRACTOR = "pdftotext"
+TEXT_EXTRACTOR = "aimm-tekst"
+# Verhoog bij een inhoudelijke wijziging van `text_passages`.
+TEXT_EXTRACTOR_VERSION = "1"
+_FILE_UNAVAILABLE = "het bestand ontbreekt in de documentopslag"
+_BLANK_LINE = re.compile(r"\n[ \t]*\n")
+
+
+def text_passages(content: bytes) -> tuple[str, ...]:
+    """Passages van aangeleverde tekst, gesplitst op lege regels, in volgorde.
+
+    Een passage zonder tekst telt niet mee. NUL-tekens verdwijnen: PostgreSQL `text`
+    kan ze niet bevatten.
+    """
+    text = content.decode("utf-8", errors="replace").replace("\x00", "").removeprefix("\ufeff")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    return tuple(part.strip() for part in _BLANK_LINE.split(text) if part.strip())
+
+
+def empty_count(items: tuple[str, ...]) -> int:
+    """Het aantal pagina's of passages zonder zichtbare tekst."""
+    return sum(1 for item in items if not item.strip())
+
+
+def extraction_status(result: ExtractedText) -> ExtractionStatus:
+    """`mislukt` met een reden; `geen_tekst` als nergens tekst staat, ook bij nul pagina's."""
+    if result.reason is not None:
+        return "mislukt"
+    if empty_count(result.items) == len(result.items):
+        return "geen_tekst"
+    return "gereed"
+
+
+class DocumentReader:
+    """Tekst uit een opgeslagen bestand, zonder database: Application roept `extract`
+    buiten elke transactie aan. Een verwacht falen wordt een uitkomst met reden."""
+
+    def __init__(self, files: _DocumentFiles, pdf: _DocumentText) -> None:
+        self._files = files
+        self._pdf = pdf
+
+    def extract(self, document: Document, storage_ref: str) -> ExtractedText:
+        if document.media_type == "application/pdf":
+            version: str | None = None
+            try:
+                version = self._pdf.version()
+                pages = self._pdf.pages(self._files.path(storage_ref))
+            except TextExtractionError as error:
+                return ExtractedText(PDF_EXTRACTOR, version, (), str(error))
+            except DocumentFileUnavailableError:
+                return ExtractedText(PDF_EXTRACTOR, version, (), _FILE_UNAVAILABLE)
+            return ExtractedText(PDF_EXTRACTOR, version, pages)
+        try:
+            with self._files.open(storage_ref) as file:
+                content = file.read()
+        except DocumentFileUnavailableError:
+            return ExtractedText(TEXT_EXTRACTOR, TEXT_EXTRACTOR_VERSION, (), _FILE_UNAVAILABLE)
+        return ExtractedText(TEXT_EXTRACTOR, TEXT_EXTRACTOR_VERSION, text_passages(content))
+
+
 class Evidence:
     def __init__(self, store: _EvidenceStore, files: _DocumentFiles) -> None:
         self._store = store
@@ -420,7 +537,11 @@ class Evidence:
             source_description=document.source_description,
         )
         stored = self._store.add_document(candidate, storage_ref)
-        return DocumentAdded(stored, created=stored.id == candidate.id)
+        if stored.id != candidate.id:
+            return DocumentAdded(stored, created=False)
+        # Een nieuw document begint direct als `bezig`; Application start de extractie.
+        self.start_extraction(security_id, stored.id, now)
+        return DocumentAdded(self.extraction_source(security_id, stored.id)[0], created=True)
 
     def set_document_source(
         self,
@@ -451,6 +572,54 @@ class Evidence:
             raise DocumentNotFoundError
         document, storage_ref = found
         return DocumentDownload(document, self._files.open(storage_ref))
+
+    def start_extraction(
+        self, security_id: UUID, document_id: UUID, now: datetime
+    ) -> DocumentExtraction:
+        """Een nieuwe run, ook als er al een loopt of het proces wegviel; alleen de laatste
+        run legt zijn uitkomst vast. Een document van een ander aandeel geeft niet-gevonden."""
+        started = self._store.start_extraction(security_id, document_id, uuid4(), now)
+        if started is None:
+            raise DocumentNotFoundError
+        return started
+
+    def extraction_source(self, security_id: UUID, document_id: UUID) -> tuple[Document, str]:
+        """Het document met zijn opslagverwijzing, voor `DocumentReader`."""
+        found = self._store.document(security_id, document_id)
+        if found is None:
+            raise DocumentNotFoundError
+        return found
+
+    def record_extraction(
+        self, document_id: UUID, run_id: UUID, result: ExtractedText, now: datetime
+    ) -> DocumentExtraction | None:
+        """Vervang in de transactie van de aanroeper de vorige uitkomst en tekst.
+
+        None als intussen een nieuwere run is gestart; die legt dan zelf vast.
+        """
+        status = extraction_status(result)
+        failed = status == "mislukt"
+        reason = (result.reason or "onbekende fout")[:EXTRACTION_REASON_MAX_LENGTH]
+        return self._store.record_extraction(
+            document_id,
+            run_id,
+            status=status,
+            extractor=result.extractor,
+            extractor_version=result.extractor_version,
+            item_count=None if failed else len(result.items),
+            empty_count=None if failed else empty_count(result.items),
+            reason=reason if failed else None,
+            finished_at=now,
+            items=() if failed else result.items,
+        )
+
+    def passage(self, security_id: UUID, document_id: UUID, position: int) -> DocumentPassage:
+        """Eén pagina of passage; een document van een ander aandeel geeft niet-gevonden."""
+        self.extraction_source(security_id, document_id)
+        passage = self._store.passage(security_id, document_id, position)
+        if passage is None:
+            raise PassageNotFoundError
+        return passage
 
     def status(self, listing_id: UUID, dataset: Dataset, now: datetime) -> DatasetStatus:
         success = self._store.last_import(listing_id, dataset, successful=True)

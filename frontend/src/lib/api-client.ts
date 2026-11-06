@@ -16,6 +16,7 @@ export type DatasetStatus = components["schemas"]["DatasetStatus"];
 export type DocumentInfo = components["schemas"]["DocumentResponse"];
 export type DocumentSource = components["schemas"]["DocumentSourceRequest"];
 export type DocumentSourceType = DocumentInfo["source_type"];
+export type DocumentExtraction = components["schemas"]["ExtractionResponse"];
 export type InstrumentMatch = components["schemas"]["InstrumentMatch"];
 export type ListingProposal = components["schemas"]["ListingProposal"];
 type ImportRecord = components["schemas"]["ImportRecord"];
@@ -393,6 +394,23 @@ export const SOURCE_TYPES: readonly DocumentSourceType[] = [
 // Een bestand tot 50 MB heen of terug: ruim boven de gewone time-out.
 const DOCUMENT_TIMEOUT_MS = 300_000;
 
+const EXTRACTION_STATUSES: readonly DocumentExtraction["status"][] = [
+  "bezig", "gereed", "geen_tekst", "mislukt",
+];
+
+function parseExtraction(value: unknown): DocumentExtraction {
+  if (!isRecord(value)) throw unexpected();
+  const status = EXTRACTION_STATUSES.find((item) => item === value.status);
+  const { extractor, extractor_version, item_count, empty_count, reason, started_at, finished_at } = value;
+  if (status && isNullableString(extractor) && isNullableString(extractor_version) &&
+      isNullableNumber(item_count) && isNullableNumber(empty_count) && isNullableString(reason) &&
+      typeof started_at === "string" && isNullableString(finished_at)) {
+    return { status, extractor, extractor_version, item_count, empty_count, reason, started_at,
+      finished_at };
+  }
+  throw unexpected();
+}
+
 function parseDocument(value: unknown): DocumentInfo {
   if (!isRecord(value)) throw unexpected();
   const media_type = MEDIA_TYPES.find((item) => item === value.media_type);
@@ -402,8 +420,9 @@ function parseDocument(value: unknown): DocumentInfo {
       typeof filename === "string" && typeof size_bytes === "number" &&
       typeof sha256 === "string" && typeof added_at === "string" &&
       isNullableString(source_description)) {
+    const extraction = value.extraction === null ? null : parseExtraction(value.extraction);
     return { id, security_id, filename, media_type, size_bytes, sha256, added_at,
-      source_type, source_description };
+      source_type, source_description, extraction };
   }
   throw unexpected();
 }
@@ -436,6 +455,15 @@ export async function setDocumentSource(
 ): Promise<DocumentInfo> {
   const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}`;
   return parseDocument(await requestJson(path, signal, { method: "PATCH", body: source }));
+}
+
+// Start de tekstextractie (opnieuw); de API antwoordt direct met `bezig` en leest
+// daarna op de achtergrond. Eén poging, geen retry.
+export async function startExtraction(
+  securityId: string, documentId: string, signal: AbortSignal,
+): Promise<DocumentExtraction> {
+  const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}/extraction`;
+  return parseExtraction(await requestJson(path, signal, { method: "POST" }));
 }
 
 // De oorspronkelijke bytes; de aanroeper biedt ze als download aan.

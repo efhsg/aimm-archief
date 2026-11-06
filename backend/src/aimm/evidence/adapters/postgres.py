@@ -1,9 +1,10 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0007).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0008).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
-verwijderd (aimm_app heeft daar ook geen rechten voor). De enige uitzondering is het
-brontype van een document met zijn omschrijving. De actuele dataset is de levering van de
-laatste geslaagde import. De adapter commit nooit.
+verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
+een document met zijn omschrijving, en de afgeleide tekst (extractie en passages), die een
+nieuwe extractie vervangt. De actuele dataset is de levering van de laatste geslaagde
+import. De adapter commit nooit.
 """
 
 from collections.abc import Mapping
@@ -21,8 +22,11 @@ from aimm.evidence.contracts import (
     CapitalActionKind,
     Dataset,
     Document,
+    DocumentExtraction,
     DocumentMediaType,
+    DocumentPassage,
     DocumentSourceType,
+    ExtractionStatus,
     ImportOutcome,
     ImportRecord,
     ImportTarget,
@@ -58,10 +62,53 @@ def _is_source_type(value: object) -> TypeIs[DocumentSourceType]:
     return value in get_args(DocumentSourceType)
 
 
-_DOCUMENT_COLUMNS = (
-    "id, security_id, filename, media_type, size_bytes, sha256, added_at, "
-    "source_type, source_description"
+def _is_extraction_status(value: object) -> TypeIs[ExtractionStatus]:
+    return value in get_args(ExtractionStatus)
+
+
+_EXTRACTION_COLUMNS = (
+    "x.document_id, x.run_id, x.status, x.extractor, x.extractor_version, x.item_count, "
+    "x.empty_count, x.reason, x.started_at, x.finished_at"
 )
+# Een document met zijn laatste extractie (of zonder, als het nooit is uitgelezen).
+_DOCUMENT_COLUMNS = (
+    "d.id, d.security_id, d.filename, d.media_type, d.size_bytes, d.sha256, d.added_at, "
+    f"d.source_type, d.source_description, {_EXTRACTION_COLUMNS}"
+)
+_DOCUMENTS = (
+    "evidence.documents d LEFT JOIN evidence.document_extractions x ON x.document_id = d.id"
+)
+
+
+def _to_extraction(values: tuple[Any, ...]) -> DocumentExtraction | None:
+    (
+        document_id,
+        run_id,
+        status,
+        extractor,
+        extractor_version,
+        item_count,
+        empty_count,
+        reason,
+        started_at,
+        finished_at,
+    ) = values
+    if document_id is None:
+        return None
+    if not _is_extraction_status(status):
+        raise ValueError(f"Onbekende status in evidence.document_extractions {document_id}")
+    return DocumentExtraction(
+        document_id=document_id,
+        run_id=run_id,
+        status=status,
+        extractor=extractor,
+        extractor_version=extractor_version,
+        item_count=item_count,
+        empty_count=empty_count,
+        reason=reason,
+        started_at=started_at,
+        finished_at=finished_at,
+    )
 
 
 def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
@@ -90,6 +137,7 @@ def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
         added_at=added_at,
         source_type=source_type,
         source_description=source_description,
+        extraction=_to_extraction(tuple(row[9:19])),
     )
 
 
@@ -375,8 +423,8 @@ class PostgresEvidenceStore:
     def find_document(self, security_id: UUID, sha256: str) -> Document | None:
         row = self._session.execute(
             text(
-                f"SELECT {_DOCUMENT_COLUMNS} FROM evidence.documents "  # noqa: S608 — vaste tekst
-                "WHERE security_id = :security_id AND sha256 = :sha256"
+                f"SELECT {_DOCUMENT_COLUMNS} FROM {_DOCUMENTS} "  # noqa: S608 — vaste tekst
+                "WHERE d.security_id = :security_id AND d.sha256 = :sha256"
             ),
             {"security_id": security_id, "sha256": sha256},
         ).one_or_none()
@@ -387,11 +435,11 @@ class PostgresEvidenceStore:
         # volgende statement ziet daarna diens document.
         row = self._session.execute(
             text(
-                "INSERT INTO evidence.documents (id, security_id, filename, media_type, "  # noqa: S608 — vaste tekst
+                "INSERT INTO evidence.documents (id, security_id, filename, media_type, "
                 "size_bytes, sha256, storage_ref, added_at, source_type, source_description) "
                 "VALUES (:id, :security_id, :filename, :media_type, :size_bytes, :sha256, "
                 ":storage_ref, :added_at, :source_type, :source_description) "
-                f"ON CONFLICT (security_id, sha256) DO NOTHING RETURNING {_DOCUMENT_COLUMNS}"
+                "ON CONFLICT (security_id, sha256) DO NOTHING RETURNING id"
             ),
             {
                 "id": document.id,
@@ -407,7 +455,7 @@ class PostgresEvidenceStore:
             },
         ).one_or_none()
         if row is not None:
-            return _to_document(row)
+            return document
         existing = self.find_document(document.security_id, document.sha256)
         if existing is None:
             raise RuntimeError("evidence.documents: conflict zonder bestaand document")
@@ -416,8 +464,8 @@ class PostgresEvidenceStore:
     def documents(self, security_id: UUID) -> list[Document]:
         rows = self._session.execute(
             text(
-                f"SELECT {_DOCUMENT_COLUMNS} FROM evidence.documents "  # noqa: S608 — vaste tekst
-                "WHERE security_id = :security_id ORDER BY added_at DESC, id"
+                f"SELECT {_DOCUMENT_COLUMNS} FROM {_DOCUMENTS} "  # noqa: S608 — vaste tekst
+                "WHERE d.security_id = :security_id ORDER BY d.added_at DESC, d.id"
             ),
             {"security_id": security_id},
         )
@@ -426,8 +474,8 @@ class PostgresEvidenceStore:
     def document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str] | None:
         row = self._session.execute(
             text(
-                f"SELECT {_DOCUMENT_COLUMNS}, storage_ref FROM evidence.documents "  # noqa: S608
-                "WHERE id = :id AND security_id = :security_id"
+                f"SELECT {_DOCUMENT_COLUMNS}, d.storage_ref FROM {_DOCUMENTS} "  # noqa: S608
+                "WHERE d.id = :id AND d.security_id = :security_id"
             ),
             {"id": document_id, "security_id": security_id},
         ).one_or_none()
@@ -440,11 +488,11 @@ class PostgresEvidenceStore:
         source_type: DocumentSourceType,
         source_description: str | None,
     ) -> Document | None:
-        row = self._session.execute(
+        updated = self._session.execute(
             text(
-                "UPDATE evidence.documents SET source_type = :source_type, "  # noqa: S608 — vaste tekst
+                "UPDATE evidence.documents SET source_type = :source_type, "
                 "source_description = :source_description "
-                f"WHERE id = :id AND security_id = :security_id RETURNING {_DOCUMENT_COLUMNS}"
+                "WHERE id = :id AND security_id = :security_id RETURNING id"
             ),
             {
                 "id": document_id,
@@ -453,4 +501,99 @@ class PostgresEvidenceStore:
                 "source_description": source_description,
             },
         ).one_or_none()
-        return None if row is None else _to_document(row)
+        found = None if updated is None else self.document(security_id, document_id)
+        return None if found is None else found[0]
+
+    def start_extraction(
+        self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime
+    ) -> DocumentExtraction | None:
+        # Alleen een document van dit aandeel; een nieuwe start neemt de rij over.
+        row = self._session.execute(
+            text(
+                "INSERT INTO evidence.document_extractions AS x (document_id, run_id, status, "  # noqa: S608 — vaste tekst
+                "started_at) SELECT id, :run_id, 'bezig', :now FROM evidence.documents "
+                "WHERE id = :id AND security_id = :security_id "
+                "ON CONFLICT (document_id) DO UPDATE SET run_id = excluded.run_id, "
+                "status = 'bezig', extractor = NULL, extractor_version = NULL, "
+                "item_count = NULL, empty_count = NULL, reason = NULL, "
+                "started_at = excluded.started_at, finished_at = NULL "
+                f"RETURNING {_EXTRACTION_COLUMNS}"
+            ),
+            {"id": document_id, "security_id": security_id, "run_id": run_id, "now": now},
+        ).one_or_none()
+        return None if row is None else _to_extraction(tuple(row))
+
+    def record_extraction(  # noqa: PLR0913 — de uitkomstvelden blijven expliciet
+        self,
+        document_id: UUID,
+        run_id: UUID,
+        *,
+        status: ExtractionStatus,
+        extractor: str,
+        extractor_version: str | None,
+        item_count: int | None,
+        empty_count: int | None,
+        reason: str | None,
+        finished_at: datetime,
+        items: tuple[str, ...],
+    ) -> DocumentExtraction | None:
+        # De rijvergrendeling serialiseert gelijktijdige runs van dit document; alleen de
+        # run van de laatste start schrijft, dus nooit een mengsel van twee uitkomsten.
+        current = self._session.execute(
+            text(
+                "SELECT run_id FROM evidence.document_extractions "
+                "WHERE document_id = :id FOR UPDATE"
+            ),
+            {"id": document_id},
+        ).scalar_one_or_none()
+        if current != run_id:
+            return None
+        self._session.execute(
+            text("DELETE FROM evidence.document_passages WHERE document_id = :id"),
+            {"id": document_id},
+        )
+        if items:
+            self._session.execute(
+                text(
+                    "INSERT INTO evidence.document_passages (document_id, position, text) "
+                    "VALUES (:document_id, :position, :text)"
+                ),
+                [
+                    {"document_id": document_id, "position": position, "text": item}
+                    for position, item in enumerate(items, 1)
+                ],
+            )
+        row = self._session.execute(
+            text(
+                "UPDATE evidence.document_extractions AS x SET status = :status, "  # noqa: S608 — vaste tekst
+                "extractor = :extractor, extractor_version = :extractor_version, "
+                "item_count = :item_count, empty_count = :empty_count, reason = :reason, "
+                "finished_at = :finished_at WHERE document_id = :id "
+                f"RETURNING {_EXTRACTION_COLUMNS}"
+            ),
+            {
+                "id": document_id,
+                "status": status,
+                "extractor": extractor,
+                "extractor_version": extractor_version,
+                "item_count": item_count,
+                "empty_count": empty_count,
+                "reason": reason,
+                "finished_at": finished_at,
+            },
+        ).one()
+        return _to_extraction(tuple(row))
+
+    def passage(
+        self, security_id: UUID, document_id: UUID, position: int
+    ) -> DocumentPassage | None:
+        row = self._session.execute(
+            text(
+                "SELECT p.document_id, p.position, p.text FROM evidence.document_passages p "
+                "JOIN evidence.documents d ON d.id = p.document_id "
+                "WHERE p.document_id = :id AND d.security_id = :security_id "
+                "AND p.position = :position"
+            ),
+            {"id": document_id, "security_id": security_id, "position": position},
+        ).one_or_none()
+        return None if row is None else DocumentPassage(row.document_id, row.position, row.text)

@@ -199,6 +199,18 @@ Securities; Evidence kent aandelen alleen als ID. Controleren, hashen en het bes
 wegschrijven (`DocumentStorage`) gebeuren buiten een open transactie; Application opent
 alleen korte transacties voor opzoeken en vastleggen van de metadata. Zie [gebruik](README.md#documenten-per-aandeel-f24).
 
+Tekstextractie (F2.8): de tekst per fysieke PDF-pagina of tekstpassage is afgeleid en
+altijd opnieuw te maken (`evidence.document_extractions` en `evidence.document_passages`).
+`DocumentReader` in `api.py` leest zonder database; PDF's gaan via de poort `_DocumentText`
+naar `adapters/pdf_text.py`, de enige plek die `pdftotext` aanroept, zonder shell en met
+tijd-, geheugen- en uitvoerlimiet. Application zet de extractie in een korte transactie op
+`bezig`, leest buiten elke transactie, en vervangt daarna in één transactie uitkomst en
+tekst. Faalt dat vastleggen, dan legt één nieuwe transactie `mislukt` vast; er volgt
+geen verdere poging. Alleen de run van de laatste start schrijft; een rijvergrendeling
+serialiseert gelijktijdige runs. Er is geen worker of jobtabel: de HTTP-laag start de extractie als
+`BackgroundTasks` binnen het API-proces, na de upload of op verzoek. Zie
+[gebruik](README.md#documenten-per-aandeel-f24).
+
 De [codestandaard](.claude/rules/coding-standards.md#referentiepatroon-securities)
 beheert de publieke grens, de transactie- en de importregels van deze modules.
 Er zijn geen aparte architectuurbestanden per module nodig zolang deze centrale
