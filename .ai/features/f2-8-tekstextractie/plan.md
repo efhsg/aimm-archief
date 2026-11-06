@@ -65,3 +65,14 @@ Volg `.claude/rules/testing.md`. Geen nieuw verify-script en geen nieuwe depende
 - `README.md`: statussen, limieten, opnieuw starten en bestaande documenten.
 - `ARCHITECTURE.md`: de extractie binnen Evidence en de achtergrondroute.
 - `project/aimm_todo.md`: de bestaande regel bijwerken; F2.8 blijft open tot het zoeken van stap 3.
+
+## Uitwerking tijdens de bouw
+
+Gecontroleerd op `main` @ `c4db9d0`, ná F2.8 brontype; de migratie is `0008`.
+
+- `evidence.document_extractions` heeft ook `run_id`. Elke start zet een nieuwe run; alleen de run van de laatste start legt vast, onder `SELECT … FOR UPDATE`. Zo overschrijft een trage oudere run (bijvoorbeeld na een tijdlimiet) nooit een nieuwere uitkomst.
+- Een nieuw document krijgt `bezig` in dezelfde transactie als zijn metadata (`Evidence.record_document`); de upload antwoordt dus met `bezig`.
+- `Document` krijgt `extraction` (None = niet uitgelezen); de opslag leest dat met een `LEFT JOIN`, zodat `DocumentResponse` het zonder extra query toont.
+- De uitvoerlimiet is `prlimit --fsize` op een tijdelijk bestand: de kernel stopt het proces. De tijdlimiet stopt het via `subprocess.run(timeout=…)`.
+- De extractieroutes staan in een eigen router naast de documentrouter (`_document_text_router`), met dezelfde toegang.
+- Tests met de echte `pdftotext` hebben de marker `integration`: ze draaien in de testimage, net als de databasetests.

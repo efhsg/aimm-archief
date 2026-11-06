@@ -12,6 +12,7 @@ from uuid import UUID
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
 from aimm.evidence.api import (
+    DocumentReader,
     DocumentStorage,
     EodhdPort,
     Evidence,
@@ -27,7 +28,10 @@ from aimm.evidence.contracts import (
     Document,
     DocumentAdded,
     DocumentDownload,
+    DocumentExtraction,
+    DocumentPassage,
     DocumentUpload,
+    ExtractedText,
     ImportResult,
     ImportTarget,
     InstrumentMatch,
@@ -41,6 +45,7 @@ type OpenBackups = Callable[[], AbstractContextManager[Backups]]
 type OpenEvidence = Callable[[], AbstractContextManager[Evidence]]
 # Hoogstens één import tegelijk; geeft ImportBusyError als er al een loopt.
 type ImportLock = Callable[[], AbstractContextManager[None]]
+type Clock = Callable[[], datetime]
 
 
 class ListingNotFoundError(Exception):
@@ -204,7 +209,8 @@ def add_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag bl
     Controleren, hashen en het bestand wegschrijven gebeuren buiten een open transactie;
     de transacties omvatten alleen het opzoeken en het vastleggen van de metadata. Een
     gelijktijdige toevoeging van hetzelfde bestand geeft bij het vastleggen het bestaande
-    document.
+    document. Een nieuw document staat direct op extractie `bezig`; de aanroeper start
+    daarna `run_extraction` met de run uit `document.extraction`.
     """
     with open_securities() as securities:
         securities.get_security(security_id)
@@ -251,3 +257,50 @@ def set_document_source(
         return evidence.set_document_source(
             security_id, document_id, source_type, source_description
         )
+
+
+def start_extraction(
+    open_evidence: OpenEvidence, security_id: UUID, document_id: UUID, now: datetime
+) -> DocumentExtraction:
+    """Zet de extractie in een korte transactie op `bezig`, met een nieuwe run.
+
+    Ook als er al een loopt of het proces wegviel: de laatste start bepaalt de uitkomst.
+    Een onbekend aandeel of een document van een ander aandeel geeft niet-gevonden; de
+    aanroeper start daarna `run_extraction` met de teruggegeven run.
+    """
+    with open_evidence() as evidence:
+        return evidence.start_extraction(security_id, document_id, now)
+
+
+def run_extraction(  # noqa: PLR0913, PLR0917 — transacties en extractor blijven expliciet
+    open_evidence: OpenEvidence,
+    reader: DocumentReader,
+    security_id: UUID,
+    document_id: UUID,
+    run_id: UUID,
+    clock: Clock,
+) -> DocumentExtraction | None:
+    """Lees de tekst en leg de uitkomst vast; None als intussen een nieuwere run startte.
+
+    Lezen en extraheren gebeuren buiten elke transactie; daarna vervangt één korte
+    transactie de vorige uitkomst en tekst. Elke fout van de extractie eindigt in
+    `mislukt`, zonder documenttekst in de reden.
+    """
+    with open_evidence() as evidence:
+        document, storage_ref = evidence.extraction_source(security_id, document_id)
+    try:
+        result = reader.extract(document, storage_ref)
+    except Exception as error:
+        result = ExtractedText(
+            "onbekend", None, (), f"onverwachte fout bij het uitlezen ({type(error).__name__})"
+        )
+    with open_evidence() as evidence:
+        return evidence.record_extraction(document.id, run_id, result, clock())
+
+
+def document_passage(
+    open_evidence: OpenEvidence, security_id: UUID, document_id: UUID, position: int
+) -> DocumentPassage:
+    """De tekst van één pagina of passage; ook een ander aandeel geeft niet-gevonden."""
+    with open_evidence() as evidence:
+        return evidence.passage(security_id, document_id, position)

@@ -13,7 +13,17 @@ from typing import Annotated, Any, BinaryIO
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -57,9 +67,11 @@ from aimm.evidence.contracts import (
     DocumentNotFoundError,
     DocumentSourceType,
     DocumentUpload,
+    ExtractionStatus,
     InstrumentMatch,
     InvalidDocumentError,
     InvalidSearchQueryError,
+    PassageNotFoundError,
     PriceObservation,
     SearchFailedError,
 )
@@ -222,8 +234,24 @@ class DatasetContentResponse(BaseModel):
     capital_actions: list[CapitalAction]
 
 
+class ExtractionResponse(BaseModel):
+    """De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of
+    tekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en
+    bij `mislukt`."""
+
+    status: ExtractionStatus
+    extractor: str | None
+    extractor_version: str | None
+    item_count: int | None
+    empty_count: int | None
+    reason: str | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
 class DocumentResponse(BaseModel):
-    """Metadata van een document; `sha256` is de bronrevisie van de inhoud."""
+    """Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`
+    is leeg als het document nooit is uitgelezen."""
 
     id: UUID
     security_id: UUID
@@ -234,10 +262,19 @@ class DocumentResponse(BaseModel):
     added_at: datetime
     source_type: DocumentSourceType
     source_description: str | None
+    extraction: ExtractionResponse | None
 
     @classmethod
     def from_contract(cls, document: Document) -> DocumentResponse:
         return cls.model_validate(asdict(document))
+
+
+class PassageResponse(BaseModel):
+    """Tekst van één fysieke PDF-pagina of tekstpassage; `position` begint bij 1."""
+
+    document_id: UUID
+    position: int
+    text: str
 
 
 class DocumentSourceRequest(BaseModel):
@@ -407,6 +444,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_backups_router(runtime, access))
     app.include_router(_company_data_router(runtime, access))
     app.include_router(_documents_router(runtime, access))
+    app.include_router(_document_text_router(runtime, access))
     app.include_router(_health_router(runtime))
     return app
 
@@ -735,8 +773,29 @@ def _file_chunks(content: BinaryIO) -> Iterator[bytes]:
             yield chunk
 
 
+def _extract_in_background(
+    runtime: Runtime, security_id: UUID, document_id: UUID, run_id: UUID
+) -> None:
+    """Achtergrondtaak na het antwoord; een fout bij vastleggen laat de status `bezig`
+    (opnieuw starten blijft mogelijk). Alleen het fouttype in het logboek."""
+    try:
+        use_cases.run_extraction(
+            runtime.evidence,
+            runtime.document_reader,
+            security_id,
+            document_id,
+            run_id,
+            lambda: datetime.now(UTC),
+        )
+    except Exception as error:
+        logger.error(
+            "Tekstextractie niet vastgelegd (document %s): %s", document_id, type(error).__name__
+        )
+
+
 def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
-    """Documenten per aandeel: toevoegen als ruwe body, lijst, en ophalen als download."""
+    """Documenten per aandeel: toevoegen als ruwe body, lijst, en ophalen als download.
+    Een nieuw document start de tekstextractie op de achtergrond."""
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}/documents",
         dependencies=[Depends(access.require)],
@@ -779,13 +838,15 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
         source_type: DocumentSourceType,
         request: Request,
         response: Response,
+        background_tasks: BackgroundTasks,
         source_description: Annotated[
             str | None, Query(max_length=DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH)
         ] = None,
     ) -> DocumentResponse:
         """Het bestand als body met zijn eigen Content-Type; naam, brontype en (bij `overig`)
         omschrijving als queryparameters. Hetzelfde bestand opnieuw geeft het bestaande
-        document met zijn bewaarde brontype."""
+        document met zijn bewaarde brontype. Een nieuw document antwoordt met extractie
+        `bezig`; de extractie loopt daarna op de achtergrond."""
         content = await _read_document(request)
         upload = DocumentUpload(
             filename,
@@ -810,6 +871,14 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=422, detail=str(error)) from None
         if not added.created:
             response.status_code = 200
+        elif added.document.extraction is not None:
+            background_tasks.add_task(
+                _extract_in_background,
+                runtime,
+                security_id,
+                added.document.id,
+                added.document.extraction.run_id,
+            )
         return DocumentResponse.from_contract(added.document)
 
     @router.patch(
@@ -873,6 +942,56 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
                 "X-Content-Type-Options": "nosniff",
             },
         )
+
+    return router
+
+
+def _document_text_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Tekstextractie van een document (F2.8): opnieuw starten, en de tekst per fysieke
+    PDF-pagina of tekstpassage. Geen tekst in logboek of foutmelding."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/documents/{{document_id}}",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend"},
+        },
+    )
+
+    @router.post("/extraction", status_code=202)
+    def start_extraction(
+        security_id: UUID, document_id: UUID, background_tasks: BackgroundTasks
+    ) -> ExtractionResponse:
+        """Start de extractie (opnieuw), ook als er al een loopt; de nieuwe uitkomst
+        vervangt de vorige in één transactie. Antwoordt met `bezig`."""
+        try:
+            started = use_cases.start_extraction(
+                runtime.evidence, security_id, document_id, datetime.now(UTC)
+            )
+        except DocumentNotFoundError:
+            raise HTTPException(status_code=404, detail="Document niet gevonden") from None
+        background_tasks.add_task(
+            _extract_in_background, runtime, security_id, document_id, started.run_id
+        )
+        return ExtractionResponse.model_validate(asdict(started))
+
+    @router.get("/passages/{position}")
+    def get_passage(
+        security_id: UUID,
+        document_id: UUID,
+        position: Annotated[int, Path(ge=1, le=2_147_483_647)],
+    ) -> PassageResponse:
+        """De tekst van één fysieke PDF-pagina of tekstpassage, genummerd vanaf 1."""
+        try:
+            passage = use_cases.document_passage(
+                runtime.evidence, security_id, document_id, position
+            )
+        except DocumentNotFoundError:
+            raise HTTPException(status_code=404, detail="Document niet gevonden") from None
+        except PassageNotFoundError:
+            raise HTTPException(status_code=404, detail="Pagina of passage niet gevonden") from None
+        return PassageResponse.model_validate(asdict(passage))
 
     return router
 

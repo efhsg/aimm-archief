@@ -440,6 +440,36 @@ omschrijving `Nog niet ingedeeld`; de lijst toont ze als `Overig: Nog niet inged
 Deel ze daarna elk via **Brontype wijzigen** in. De migratie is alleen vooruit, zoals
 `0006`: terugzetten kan alleen met een passende back-up.
 
+**Tekst van documenten (F2.8).** Na het toevoegen leest de API de tekst van een nieuw
+document op de achtergrond uit; het toevoegen wacht daar niet op en slaagt ook als het
+uitlezen mislukt. Een PDF levert de tekst per fysieke pagina (`pdftotext -layout` uit
+`poppler-utils`), een tekstbestand passages, gesplitst op lege regels. De tekst staat in
+`evidence.document_passages`, genummerd vanaf 1; het oorspronkelijke bestand en de hash
+blijven ongewijzigd. Geen OCR, geen tabelinterpretatie en geen AI. De lijst in het
+dossier toont per document de status en ververst zichzelf zolang een document bezig is:
+
+| Status | Betekenis |
+|---|---|
+| Tekst niet uitgelezen | Geen extractie, zoals een document van vóór migratie `0008` |
+| `bezig` | De extractie loopt, met de starttijd. Blijft dit staan nadat de API herstartte, start dan opnieuw |
+| `gereed` | Tekst gevonden; een PDF noemt hoeveel pagina's geen tekst hebben |
+| `geen_tekst` | Leesbaar, maar nergens tekst, zoals een scan; telt niet als gelezen |
+| `mislukt` | Met een korte reden: kapotte PDF, wachtwoord, een limiet of een ontbrekend bestand |
+
+Elke aanroep van `pdftotext` heeft een tijdlimiet van 120 seconden, een geheugenlimiet
+van 2 GiB (`prlimit --as`) en een uitvoerlimiet van 64 MiB (`prlimit --fsize`), zonder
+shell en zonder geheimen in de omgeving; bij overschrijding stopt het proces en wordt de
+status `mislukt`. **Opnieuw uitlezen** (of **Tekst uitlezen** bij een document zonder
+extractie) start een nieuwe extractie, ook als er nog een loopt. De uitkomst vervangt
+status en tekst van dat document in één transactie; alleen de laatst gestarte run legt
+vast. De API geeft de tekst van één pagina of passage; een leesscherm volgt pas met het
+zoeken.
+
+| Handeling | API |
+|---|---|
+| Extractie (opnieuw) starten; antwoordt 202 met `bezig` | `POST /api/v1/securities/{id}/documents/{document_id}/extraction` |
+| Tekst van pagina of passage `n` (vanaf 1); 404 als die er niet is of bij een ander aandeel | `GET /api/v1/securities/{id}/documents/{document_id}/passages/{n}` |
+
 | Handeling | Commando |
 |---|---|
 | Bestanden in de documentmap | `docker compose exec api ls -lR /data/documents` |
@@ -589,6 +619,8 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | `backup` herstart steeds in een worktree: `Geweigerd: /backups is niet schrijfbaar … (eigenaar 999:999 …)` | Volume van vóór de dienst als containerroot draaide. Alleen in een worktree (de back-ups daarin gaan verloren): `docker compose rm -sf backup`, `docker volume rm <COMPOSE_PROJECT_NAME>_backups`, `docker compose up -d backup` |
 | Logboek van `backup`: `Documentkopie mislukt: <map>/<sha256>` | Het bestand is niet leesbaar voor de dienst (moet 0644 zijn, mappen 0755) of de bestemming is vol; de volgende back-up probeert het opnieuw |
 | Download: "Het bestand van dit document ontbreekt in de documentopslag" (500) | Het bestand staat niet (meer) in het volume `documents`: zet het terug uit de back-up (Documenten per aandeel → Documentvolume verloren) |
+| Document blijft `bezig` | De API herstartte tijdens het uitlezen; **Opnieuw uitlezen** start een nieuwe extractie |
+| `mislukt`: "tijdlimiet van 120 seconden overschreden" of "uitvoerlimiet …" | Het bestand is te groot of te zwaar voor de limieten in `evidence/adapters/pdf_text.py`; meld het, de limieten zijn een besluit |
 | Upload: "Het bestand is groter dan 50 MB" (413) | Alleen bestanden tot 50 MB; een groter bestand wordt niet bewaard |
 | Herstel: `Niet hersteld: andere schemaversie …` | De back-up hoort bij een andere migratieversie dan de database; herstel alleen een back-up met dezelfde versie |
 | Driftcontrole faalt | `sh scripts/api-types.sh` en de diff van `frontend/src/generated/` committen |

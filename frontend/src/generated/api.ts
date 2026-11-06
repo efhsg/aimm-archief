@@ -192,7 +192,8 @@ export interface paths {
          * Add Document
          * @description Het bestand als body met zijn eigen Content-Type; naam, brontype en (bij `overig`)
          *     omschrijving als queryparameters. Hetzelfde bestand opnieuw geeft het bestaande
-         *     document met zijn bewaarde brontype.
+         *     document met zijn bewaarde brontype. Een nieuw document antwoordt met extractie
+         *     `bezig`; de extractie loopt daarna op de achtergrond.
          */
         post: operations["add_document_api_v1_securities__security_id__documents_post"];
         delete?: never;
@@ -220,6 +221,47 @@ export interface paths {
          * @description Corrigeert alleen brontype en omschrijving; bestand en hash blijven gelijk.
          */
         patch: operations["set_document_source_api_v1_securities__security_id__documents__document_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/documents/{document_id}/extraction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Extraction
+         * @description Start de extractie (opnieuw), ook als er al een loopt; de nieuwe uitkomst
+         *     vervangt de vorige in één transactie. Antwoordt met `bezig`.
+         */
+        post: operations["start_extraction_api_v1_securities__security_id__documents__document_id__extraction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/documents/{document_id}/passages/{position}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Passage
+         * @description De tekst van één fysieke PDF-pagina of tekstpassage, genummerd vanaf 1.
+         */
+        get: operations["get_passage_api_v1_securities__security_id__documents__document_id__passages__position__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/health/live": {
@@ -399,7 +441,8 @@ export interface components {
         };
         /**
          * DocumentResponse
-         * @description Metadata van een document; `sha256` is de bronrevisie van de inhoud.
+         * @description Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`
+         *     is leeg als het document nooit is uitgelezen.
          */
         DocumentResponse: {
             /**
@@ -435,6 +478,7 @@ export interface components {
             source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
             /** Source Description */
             source_description: string | null;
+            extraction: components["schemas"]["ExtractionResponse"] | null;
         };
         /**
          * DocumentSourceRequest
@@ -448,6 +492,36 @@ export interface components {
             source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
             /** Source Description */
             source_description?: string | null;
+        };
+        /**
+         * ExtractionResponse
+         * @description De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of
+         *     tekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en
+         *     bij `mislukt`.
+         */
+        ExtractionResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "bezig" | "gereed" | "geen_tekst" | "mislukt";
+            /** Extractor */
+            extractor: string | null;
+            /** Extractor Version */
+            extractor_version: string | null;
+            /** Item Count */
+            item_count: number | null;
+            /** Empty Count */
+            empty_count: number | null;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -587,6 +661,21 @@ export interface components {
              * @default []
              */
             provider_identifiers: components["schemas"]["ProviderIdentifierRequest"][];
+        };
+        /**
+         * PassageResponse
+         * @description Tekst van één fysieke PDF-pagina of tekstpassage; `position` begint bij 1.
+         */
+        PassageResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Position */
+            position: number;
+            /** Text */
+            text: string;
         };
         /**
          * PriceObservation
@@ -1542,6 +1631,113 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    start_extraction_api_v1_securities__security_id__documents__document_id__extraction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_passage_api_v1_securities__security_id__documents__document_id__passages__position__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                document_id: string;
+                position: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
