@@ -1,6 +1,7 @@
 # F2.7 — Uitvoering en overdracht
 
-Actuele ronde: run #93 (5 november 2026), herstel van R1-F1 onderaan onder
+Actuele ronde: run #94 (6 november 2026), validatie zonder codewijziging onderaan
+onder **Run #94: validatie op main**. Daarvoor run #93, herstel van R1-F1 onder
 **Herstel R1-F1 (run #93)**. Daarvoor staat **Run #93: validatie op main**; die
 validatie miste R1-F1 en is op dat punt gecorrigeerd. De eerdere bouw- en
 herstelresultaten zijn historie.
@@ -337,3 +338,78 @@ Zelfcontrole: 1 punt hersteld (Consistent).
 - Na de jaarverslagaansluiting beslist de eigenaar of `leaseaflossingen` terug naar D
   gaat; dat is dan opnieuw een nieuwe catalogusversie.
 - Geen reviewuitspraak; niet gecommit, gepusht, gemerged, gereleased of gedeployd.
+
+## Run #94: validatie op main
+
+Uitgevoerd door Claude op 6 november 2026 in worktree `delivery/run-94-f2-7`, vanaf
+broncommit `99d011f`. De F2.7-code met het herstel van R1-F1 was al gemerged; de branch
+was bij aanvang gelijk aan `main`. Deze ronde kreeg geen open bevindingen mee.
+Er is geen code gewijzigd; alleen dit verslag.
+
+**Nagelopen tegen de spec.** `completeness.py` opnieuw gelezen: statusvolgorde,
+E→D-bevestiging, waarde alleen bij beschikbaar, kalenderweigering en uitvouwing. De
+aanname in `_matches` dat een begrip ten hoogste één vereist reeksbereik heeft, klopt
+met de catalogus: geen begrip combineert `series_from` en `series_years`. De
+uitkomst van de twee snapshots is ook buiten de testasserties om waargenomen:
+
+- volledig snapshot: `volledig`, catalogusversie 2, 507 combinaties, geen V-afwijking;
+- onvolledig snapshot: `onvolledig`, precies `capex_totaal` 2022 ontbrekend en
+  `aandelen_uitstaand` op 2025-11-05 conflicterend (handmatig, leverancier), beide
+  zonder waarde; een tweede aanroep met dezelfde invoer gaf een gelijk resultaat.
+
+### Uitvoering run #94
+
+Logpaden relatief aan de worktree-root.
+
+| Commando/controle | Exit | Waargenomen resultaat | Log |
+|---|---|---|---|
+| `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD`; 69 geslaagd, 8 integration uitgesloten | `artifacts/f2-7-run94-layer1.log` |
+| `docker compose run --build --rm test` | 0 | 8 integratietests geslaagd | `artifacts/f2-7-run94-compose.log` |
+| `cd backend && uv run --locked pytest -m "not integration" -v -k volledigheid` | 0 | 31 geslaagd | `artifacts/f2-7-run94-volledigheid.log` |
+| Snapshotuitkomst via `check_completeness` op beide fixtures | 0 | Zie hierboven | `artifacts/f2-7-run94-demo.log` |
+| `sh scripts/verify-select.sh main` | 0 | Alleen `sh scripts/check.sh` | — |
+| SHA-256 van `spec.md` | — | Gelijk aan het frozen manifest | — |
+
+Zelfcontrole: geen (alleen het verslag gewijzigd).
+
+### Open punten run #94
+
+Ongewijzigd ten opzichte van run #93: het import-linter-contract voor `catalog.py`
+en `completeness.py` (vraagt een wijziging aan het beschermde
+`backend/pyproject.toml`, besluit van de eigenaar), de jaarverslagaansluiting (F2.7
+blijft onafgevinkt) en de F2.6-eigenaarscontrole op aimm-dev na release. Niet
+gecommit, gepusht, gemerged, gereleased of gedeployd.
+
+### Zelfcontrole run #94 (op de bestaande implementatie)
+
+Uitgevoerd op `catalog.py`, `completeness.py`, de F2.7-typen in `contracts.py` en
+`test_evidence_volledigheid.py` tegen de spec. Uitkomst: geen concrete tekortkoming;
+geen code gewijzigd. Randgevallen nagelopen met `check_completeness` op varianten van de
+testsnapshots (`artifacts/f2-7-run94-zelfcontrole.log`, exit 0).
+
+| Vraag | Bevinding |
+|---|---|
+| Correct | Normaal geval: `aandelen_uitstaand` (E→D) uit een document op de peildatum is beschikbaar met waarde. Faalgeval: een gekozen leverancierswaarde zonder documentbevestiging is ongeldig zonder waarde en maakt het snapshot onvolledig. Twee geldige waarden zonder keuze naast een ongeldige USD-waarneming geven conflicterend, zonder waarde. Statusvolgorde komt overeen met het plan. Kalenderuitvouwing van capex: vijf boekjaren 2020–2024 (2020 met 53 weken) en acht kwartalen 2023-Q4 t/m 2025-Q3. Onvolledig snapshot: precies capex 2022 ontbrekend en aandelenstand 2025-11-05 conflicterend, beide zonder waarde. Kalenderweigering (omgekeerd, dubbel, overlap, te kort) zit in `_closed` en is getest. |
+| Consistent | Catalogusdekking: §2 telt 51 rijen, de catalogus 52 begrippen; het verschil is de gedocumenteerde splitsing van rentelasten. Leaseaflossingen D→E→D staat met reden in de docstring (versie 2). De E→D-regel in `_unconfirmed` past bij de docstring van `Observation`. |
+| Compleet | Alle onderdelen van de spec aanwezig: catalogusvelden, invoer zonder opslag, vier statussen, samenvatting per begrip en verplichting, `blocked_calculations`, catalogusversie, twee synthetische snapshots. Geen hernoemde termen. |
+| DRY | Niets gevonden. |
+| YAGNI | Niets gevonden; geen opslag, route of migratie. |
+| KISS | Niets gevonden. |
+
+**Toekomstige verbeteringen (geen tekortkoming tegen de spec):**
+
+- Een waarneming met een periode voor een datumbegrip (bijvoorbeeld `aandelen_uitstaand`)
+  koppelt aan geen combinatie en geeft daarom ontbrekend in plaats van ongeldig. De
+  uitkomst blijft veilig: geen waarde, niet beschikbaar, snapshot onvolledig. De spec
+  bepaalt niet aan welke datum zo'n waarneming hoort; de koppeling hoort bij de invoer
+  van F2.9.
+- Import-linterdekking: `aimm.evidence.catalog` en `aimm.evidence.completeness`
+  staan niet in het contract "Publieke contracten en operaties importeren geen
+  infrastructuur". Vandaag importeren ze alleen `datetime`, `decimal`,
+  `collections.abc` en Evidence-contracten; een toekomstige regressie vangt
+  `check.sh` niet. Toevoegen vraagt een wijziging aan het beschermde
+  `backend/pyproject.toml` en blijft een besluit van de eigenaar.
+
+Geen testruns herhaald: deze ronde wijzigde alleen dit verslag; de controles in de
+tabel hierboven gelden voor dezelfde code. F2.7 blijft onafgevinkt in de todo tot de
+jaarverslagaansluiting er is.
