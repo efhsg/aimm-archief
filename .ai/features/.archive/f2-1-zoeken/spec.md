@@ -1,10 +1,10 @@
 # F2.1 — Aandeel zoeken bij het aanmaken
 
 **Status:** klaar voor de lus van PromptManager (6 november 2026).
-**Plan:** [plan van aanpak §5](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import): "echte effecten invoeren/selecteren".
-**Bronnen:** [MVP → Lokale bedrijfsdata](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron),
-[codestandaard → Leespad voor bedrijfsdata](../../../.claude/rules/coding-standards.md),
-[security](../../../.claude/rules/security.md). [plan.md](plan.md) werkt dit uit.
+**Plan:** [plan van aanpak §5](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import): "echte effecten invoeren/selecteren".
+**Bronnen:** [MVP → Lokale bedrijfsdata](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron),
+[codestandaard → Leespad voor bedrijfsdata](../../../../.claude/rules/coding-standards.md),
+[security](../../../../.claude/rules/security.md). [plan.md](plan.md) werkt dit uit.
 
 **Besluit eigenaar (6 november 2026):** de API-container krijgt de EODHD-sleutel, uitsluitend
 voor zoeken. Dit wijzigt de afspraak "geen andere dienst krijgt de sleutel". Importeren

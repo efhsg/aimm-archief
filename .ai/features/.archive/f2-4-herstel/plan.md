@@ -42,9 +42,9 @@ stroomstoring; geen eigen test.
 
 - `project/aimm_todo.md`: de statusregel bovenaan. F2.4 is geaccepteerd door de eigenaar op 6 november
   2026 (run 96). De taken voor F2.1 en voor notities en zoeken blijven open.
-- `.ai/features/f2-4/spec.md`: één zin bij de beschermde invarianten over de uitzondering voor de
+- `.ai/features/.archive/f2-4/spec.md`: één zin bij de beschermde invarianten over de uitzondering voor de
   mountcontroles, met verwijzing naar het verslag.
-- Verwijder `.ai/features/.archive/f2-4/`: dat is een kopie, de originelen staan in `.ai/features/f2-4/`.
+- Verwijder `.ai/features/.archive/f2-4/`: dat is een kopie, de originelen staan in `.ai/features/.archive/f2-4/`.
 
 ## Tests
 

@@ -1,10 +1,10 @@
 # F2.4 — Documenten per aandeel
 
 **Status:** klaar voor de lus van PromptManager (6 november 2026).
-**Plan:** [plan van aanpak §5, F2.4](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import); ook het documentdeel van F2.1.
-**Bronnen:** [techstack → Bestandsopslag en Back-up](../../../project/aimm_techstack.md#bestandsopslag--vastgesteld),
-[MVP → Documentinhoud](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek),
-[codestandaard](../../../.claude/rules/coding-standards.md). Lees ze; deze spec neemt over
+**Plan:** [plan van aanpak §5, F2.4](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import); ook het documentdeel van F2.1.
+**Bronnen:** [techstack → Bestandsopslag en Back-up](../../../../project/aimm_techstack.md#bestandsopslag--vastgesteld),
+[MVP → Documentinhoud](../../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek),
+[codestandaard](../../../../.claude/rules/coding-standards.md). Lees ze; deze spec neemt over
 wat hiervoor nodig is. [plan.md](plan.md) werkt dit uit.
 
 ## Resultaat
