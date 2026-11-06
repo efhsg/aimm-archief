@@ -55,8 +55,8 @@ flowchart TD
 Fase 1 gebruikt alleen localhost. API en database zijn intern bereikbaar. Migratie
 is een expliciete handeling, niet verborgen in een gewone applicatiestart. De
 Compose-dienst `backup` maakt dagelijks en op aanvraag uit het beheermenu een back-up
-van alleen de database en herstelt er een op aanvraag; de API legt alleen de aanvraag
-vast ([back-upbeleid](project/aimm_techstack.md#back-up--vastgesteld)). De private
+van de database, kopieert daarna de nieuwe documenten en herstelt op aanvraag de
+database; de API legt alleen de aanvraag vast ([back-upbeleid](project/aimm_techstack.md#back-up--vastgesteld)). De private
 HTTPS-ingang volgt zodra AIMM vanaf een ander apparaat wordt gebruikt.
 
 De API bevestigt een wijziging pas na commit en retourneert het opgeslagen object.
@@ -123,8 +123,8 @@ van een gedeelde image. Er is geen directe model-API-integratie of afhankelijkhe
 van PromptManager-sessies. Modelinference vindt plaats bij de externe provider.
 
 Voor de actuele contracten, toolgrenzen en herstelgaranties geldt uitsluitend het
-[chatontwerp](project/aimm_chat_architecture.md). Document- en sessieopslag vallen
-buiten de back-up, die alleen de database omvat. AI-onderzoek
+[chatontwerp](project/aimm_chat_architecture.md). Sessieopslag valt buiten de back-up,
+die de database en de documenten omvat. AI-onderzoek
 verwijst naar daadwerkelijk gebruikte lokale passages. Expliciet webonderzoek wordt
 alleen aangeboden bij bewezen CLI-ondersteuning; gebruikte passages worden vervolgens
 in Evidence vastgelegd. Deze route wijzigt het lokale financiële leespad niet.
@@ -184,6 +184,13 @@ met een geldige `eodhd`-identifier. Zie [gebruik en verificatie](README.md#bedri
 `completeness.py` de volledigheidscontrole (F2.7): beide rekenkern zonder opslag of netwerk,
 met publieke typen in `contracts.py`. De controle krijgt boekjaarkalender en waarnemingen als
 gewone waarden en geeft per begrip en periode beschikbaar, ontbrekend, conflicterend of ongeldig.
+
+Documenten per aandeel (F2.4): `api.py` controleert type, grootte en bestandsnaam en
+legt het document vast (`evidence.documents`, alleen toevoegen, uniek per aandeel en
+SHA-256). Het bestand zelf staat achter de poort `_DocumentFiles`
+(`adapters/files.py`) in het volume `documents`, op zijn inhoudshash; de adapter weigert
+elke verwijzing buiten de documentmap. Application controleert het aandeel via
+Securities; Evidence kent aandelen alleen als ID. Zie [gebruik](README.md#documenten-per-aandeel-f24).
 
 De [codestandaard](.claude/rules/coding-standards.md#referentiepatroon-securities)
 beheert de publieke grens, de transactie- en de importregels van deze modules.

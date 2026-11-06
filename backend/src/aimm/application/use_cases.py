@@ -17,6 +17,10 @@ from aimm.evidence.contracts import (
     Dataset,
     DatasetContent,
     DatasetStatus,
+    Document,
+    DocumentAdded,
+    DocumentDownload,
+    DocumentUpload,
     ImportResult,
     ImportTarget,
     MissingProviderIdentifierError,
@@ -163,3 +167,35 @@ def company_dataset(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
         raise ListingNotFoundError
     with open_evidence() as evidence:
         return evidence.dataset(listing_id, dataset, now)
+
+
+def add_document(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    upload: DocumentUpload,
+    now: datetime,
+) -> DocumentAdded:
+    """Een document bij een bestaand aandeel; een onbekend aandeel slaat niets op."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.add_document(security_id, upload, now)
+
+
+def list_documents(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID
+) -> list[Document]:
+    """De documenten van dit aandeel, nieuwste eerst."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.documents(security_id)
+
+
+def open_document(
+    open_evidence: OpenEvidence, security_id: UUID, document_id: UUID
+) -> DocumentDownload:
+    """Alleen een document van dit aandeel; de aanroeper sluit de inhoud."""
+    with open_evidence() as evidence:
+        return evidence.open_document(security_id, document_id)

@@ -125,3 +125,39 @@ section[aria-label="Bedrijfsdata"] :is(th, td) {
   padding: 0.25rem 0.5rem;
   vertical-align: top;
 }
+
+.document-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.document-add input {
+  font: inherit;
+  max-width: 100%;
+}
+
+.documents {
+  list-style: none;
+  padding: 0;
+}
+
+.documents li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  padding: 0.25rem 0;
+}
+
+.documents .link {
+  font: inherit;
+  padding: 0;
+  border: none;
+  background: none;
+  color: LinkText;
+  text-decoration: underline;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}

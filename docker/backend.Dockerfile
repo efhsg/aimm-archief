@@ -8,9 +8,11 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /uvx /usr/local/bin/
 ENV UV_PYTHON_DOWNLOADS=never \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv
+# /data/documents: een nieuw volume `documents` neemt deze eigenaar (UID 1000) over.
 RUN groupadd --gid 1000 aimm \
     && useradd --uid 1000 --gid 1000 --create-home aimm \
-    && install -d -o 1000 -g 1000 /opt/venv /work /app
+    && install -d -o 1000 -g 1000 /opt/venv /work /app \
+    && install -d -o 1000 -g 1000 -m 755 /data/documents
 USER 1000:1000
 WORKDIR /work
 

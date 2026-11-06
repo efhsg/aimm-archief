@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import BinaryIO, Literal
 from uuid import UUID
 
 Dataset = Literal["eod", "div", "splits", "fundamentals"]
@@ -368,3 +368,63 @@ class CompletenessResult:
 
 class IncompleteCalendarError(ValueError):
     """De boekjaarkalender bevat niet genoeg afgesloten perioden voor de peildatum."""
+
+
+# --- Documenten per aandeel (F2.4) ------------------------------------------------------
+# Het oorspronkelijke bestand staat ongewijzigd in de documentopslag van Evidence; de
+# metadata in PostgreSQL. Alleen toevoegen: geen wijzigen of verwijderen.
+
+DocumentMediaType = Literal["application/pdf", "text/plain"]
+DOCUMENT_MEDIA_TYPES: tuple[DocumentMediaType, ...] = ("application/pdf", "text/plain")
+DOCUMENT_MAX_BYTES = 50 * 1024 * 1024
+DOCUMENT_FILENAME_MAX_LENGTH = 255
+
+
+@dataclass(frozen=True, slots=True)
+class Document:
+    """Een document van één aandeel; `sha256` is de bronrevisie van de inhoud."""
+
+    id: UUID
+    security_id: UUID
+    filename: str
+    media_type: DocumentMediaType
+    size_bytes: int
+    sha256: str
+    added_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentUpload:
+    """Een aangeleverd bestand; `media_type` is het opgegeven type, nog ongecontroleerd."""
+
+    filename: str
+    media_type: str
+    content: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentAdded:
+    """`created` is False als hetzelfde bestand al bij dit aandeel hoorde."""
+
+    document: Document
+    created: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentDownload:
+    """Het document en zijn oorspronkelijke bytes; de aanroeper sluit `content`."""
+
+    document: Document
+    content: BinaryIO
+
+
+class InvalidDocumentError(ValueError):
+    """Het bestand is leeg, te groot of geen PDF of UTF-8-tekst; de melding zegt welke."""
+
+
+class DocumentNotFoundError(Exception):
+    """Geen document met dit ID bij dit aandeel."""
+
+
+class DocumentFileUnavailableError(Exception):
+    """Het bestand van een bekend document ontbreekt of ligt buiten de documentmap."""

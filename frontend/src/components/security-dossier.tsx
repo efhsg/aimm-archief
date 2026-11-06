@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CompanyData } from "@/components/company-data";
 import { SecurityDetail } from "@/components/security-detail";
+import { SecurityDocuments } from "@/components/security-documents";
 import { UnlockForm } from "@/components/unlock-form";
 import { errorMessage, getSecurity, isUnauthorized, type Security } from "@/lib/api-client";
 
@@ -30,6 +31,8 @@ export function SecurityDossier({ id }: { id: string }) {
   return <>
     <SecurityDetail key={state.security.id} security={state.security}
       onSaved={(security) => setState({ status: "ready", security })}
+      onLocked={() => setState({ status: "locked" })} />
+    <SecurityDocuments key={`documents-${state.security.id}`} securityId={state.security.id}
       onLocked={() => setState({ status: "locked" })} />
     <CompanyData key={`data-${state.security.id}`} security={state.security}
       onLocked={() => setState({ status: "locked" })} />

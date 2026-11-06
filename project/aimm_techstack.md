@@ -235,6 +235,13 @@ Besluit van 1 november 2026: de back-up omvat alleen de PostgreSQL-database.
 Bronbestanden, documenten en CLI-sessies gaan pas mee zodra AIMM ze opslaat; de back-up
 wordt dan bij die stap uitgebreid.
 
+Uitbreiding met F2.4 (6 november 2026): na elke geslaagde databaseback-up kopieert de
+dienst `backup` de nog ontbrekende documenten naar `documents/` in dezelfde
+bestemming. De kopie volgt ná de dump, zodat elk document uit de dump erin staat.
+Documenten zijn onveranderlijk: de kopie voegt alleen toe en valt buiten de rotatie.
+Herstel via het beheermenu raakt alleen de database; bij verlies van het
+documentvolume geldt de handmatige stap uit de README.
+
 - Dagelijks één back-up, zonder host-cron: de Compose-dienst `backup` plant, maakt en
   roteert. Daarnaast handmatig via het beheermenu in de app.
 - Elk bestand heet `aimm-<UTC-tijdstempel>-<soort>.dump`; soort is `daily`, `manual`

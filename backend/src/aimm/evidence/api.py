@@ -1,31 +1,41 @@
-"""Publieke Evidence-operaties: import plannen en vastleggen, en lokaal lezen.
+"""Publieke Evidence-operaties: import plannen en vastleggen, lokaal lezen, en documenten.
 
-De opslag wordt geïnjecteerd via het interne protocol `_EvidenceStore`. De leverancier
-zit achter de poort `EodhdPort`; alleen het importpad (Application) roept die aan, tussen
-`plan_import` en `record_import` en buiten een open transactie. Lezen raakt de
-leverancier nooit.
+De opslag wordt geïnjecteerd via de interne protocollen `_EvidenceStore` (metadata) en
+`_DocumentFiles` (bestanden in de documentmap). De leverancier zit achter de poort
+`EodhdPort`; alleen het importpad (Application) roept die aan, tussen `plan_import` en
+`record_import` en buiten een open transactie. Lezen raakt de leverancier nooit.
 """
 
 import hashlib
 import json
+import unicodedata
 from collections.abc import Iterable
 from datetime import date, datetime
-from typing import Protocol
+from typing import BinaryIO, Protocol
 from uuid import UUID, uuid4
 
 from aimm.evidence.contracts import (
     DATASETS,
+    DOCUMENT_FILENAME_MAX_LENGTH,
+    DOCUMENT_MAX_BYTES,
     MAX_AGE,
     NORMALIZATION_VERSION,
     PROVIDER,
     Dataset,
     DatasetContent,
     DatasetStatus,
+    Document,
+    DocumentAdded,
+    DocumentDownload,
+    DocumentMediaType,
+    DocumentNotFoundError,
+    DocumentUpload,
     Freshness,
     ImportOutcome,
     ImportRecord,
     ImportTarget,
     InvalidDeliveryError,
+    InvalidDocumentError,
     NormalizedFacts,
     ProviderRequest,
     ProviderResponse,
@@ -85,6 +95,32 @@ class _EvidenceStore(Protocol):
 
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts: ...
 
+    def find_document(self, security_id: UUID, sha256: str) -> Document | None: ...
+
+    def add_document(self, document: Document, storage_ref: str) -> Document:
+        """Voeg toe; bestaat dezelfde inhoud al bij dit aandeel (ook gelijktijdig
+        toegevoegd), dan het bestaande document."""
+        ...
+
+    def documents(self, security_id: UUID) -> list[Document]:
+        """Nieuwste eerst."""
+        ...
+
+    def document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str] | None:
+        """Het document met zijn opslagverwijzing, alleen als het bij dit aandeel hoort."""
+        ...
+
+
+class _DocumentFiles(Protocol):
+    def store(self, sha256: str, content: bytes) -> str:
+        """Bewaar de inhoud ongewijzigd en atomair; geeft de relatieve verwijzing."""
+        ...
+
+    def open(self, storage_ref: str) -> BinaryIO:
+        """Open het bestand; DocumentFileUnavailableError als het ontbreekt of de
+        verwijzing buiten de documentmap wijst."""
+        ...
+
 
 def provider_request(dataset: Dataset, code: str, today: date) -> ProviderRequest:
     """Het begrensde request per dataset: koersen vijf jaar, dividenden vanaf 2016."""
@@ -136,9 +172,78 @@ def _payload_json(body: bytes) -> str:
     return json.dumps(text)
 
 
+def document_filename(raw: str) -> str:
+    """Alleen de laatste naamcomponent, zonder besturings- of opmaaktekens, hoogstens 255."""
+    name = raw.replace("\\", "/").rsplit("/", 1)[-1]
+    name = "".join(ch for ch in name if unicodedata.category(ch)[0] != "C").strip()
+    name = name[:DOCUMENT_FILENAME_MAX_LENGTH].strip()
+    return name if name.strip(".") else "document"
+
+
+def document_media_type(upload: DocumentUpload) -> DocumentMediaType:
+    """Het type als de inhoud erbij past; anders InvalidDocumentError met de reden."""
+    size = len(upload.content)
+    if size == 0:
+        raise InvalidDocumentError("Het bestand is leeg.")
+    if size > DOCUMENT_MAX_BYTES:
+        raise InvalidDocumentError("Het bestand is groter dan 50 MB.")
+    media_type = upload.media_type.split(";")[0].strip().lower()
+    if media_type == "application/pdf":
+        if not upload.content.startswith(b"%PDF-"):
+            raise InvalidDocumentError("Geen geldige PDF: het bestand begint niet met %PDF-.")
+        return "application/pdf"
+    if media_type == "text/plain":
+        try:
+            upload.content.decode("utf-8")
+        except UnicodeDecodeError:
+            raise InvalidDocumentError(
+                "Geen platte tekst: het bestand is geen geldige UTF-8."
+            ) from None
+        return "text/plain"
+    raise InvalidDocumentError("Alleen een PDF of platte tekst (UTF-8) kan worden toegevoegd.")
+
+
 class Evidence:
-    def __init__(self, store: _EvidenceStore) -> None:
+    def __init__(self, store: _EvidenceStore, files: _DocumentFiles) -> None:
         self._store = store
+        self._files = files
+
+    def add_document(
+        self, security_id: UUID, upload: DocumentUpload, now: datetime
+    ) -> DocumentAdded:
+        """Bewaar het bestand ongewijzigd en leg de metadata vast.
+
+        Het bestand staat er vóór de metadata; een bestand zonder metadata is onschadelijk.
+        Hetzelfde bestand bij hetzelfde aandeel geeft het bestaande document terug.
+        """
+        media_type = document_media_type(upload)
+        sha256 = hashlib.sha256(upload.content).hexdigest()
+        existing = self._store.find_document(security_id, sha256)
+        if existing is not None:
+            return DocumentAdded(existing, created=False)
+        storage_ref = self._files.store(sha256, upload.content)
+        candidate = Document(
+            id=uuid4(),
+            security_id=security_id,
+            filename=document_filename(upload.filename),
+            media_type=media_type,
+            size_bytes=len(upload.content),
+            sha256=sha256,
+            added_at=now,
+        )
+        stored = self._store.add_document(candidate, storage_ref)
+        return DocumentAdded(stored, created=stored.id == candidate.id)
+
+    def documents(self, security_id: UUID) -> list[Document]:
+        return self._store.documents(security_id)
+
+    def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:
+        """Het document van dit aandeel met zijn bytes; een ander aandeel geeft niet-gevonden."""
+        found = self._store.document(security_id, document_id)
+        if found is None:
+            raise DocumentNotFoundError
+        document, storage_ref = found
+        return DocumentDownload(document, self._files.open(storage_ref))
 
     def status(self, listing_id: UUID, dataset: Dataset, now: datetime) -> DatasetStatus:
         success = self._store.last_import(listing_id, dataset, successful=True)

@@ -7,6 +7,7 @@ leverancierssleutel.
 
 import os
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -27,6 +28,9 @@ class Settings(BaseModel):
 
     database_url: str = Field(repr=False)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # Documentmap van Evidence in de container: het named volume `documents` (compose.yaml);
+    # alleen tests geven een andere map.
+    documents_dir: Path = Path("/data/documents")
 
     @field_validator("database_url")
     @classmethod

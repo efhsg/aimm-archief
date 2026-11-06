@@ -1,4 +1,4 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migratie 0005).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 en 0006).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). De actuele dataset is de
@@ -19,6 +19,8 @@ from aimm.evidence.contracts import (
     CapitalAction,
     CapitalActionKind,
     Dataset,
+    Document,
+    DocumentMediaType,
     ImportOutcome,
     ImportRecord,
     ImportTarget,
@@ -44,6 +46,28 @@ def _is_outcome(value: object) -> TypeIs[ImportOutcome]:
 
 def _is_kind(value: object) -> TypeIs[CapitalActionKind]:
     return value in get_args(CapitalActionKind)
+
+
+def _is_media_type(value: object) -> TypeIs[DocumentMediaType]:
+    return value in get_args(DocumentMediaType)
+
+
+_DOCUMENT_COLUMNS = "id, security_id, filename, media_type, size_bytes, sha256, added_at"
+
+
+def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
+    document_id, security_id, filename, media_type, size_bytes, sha256, added_at = row[:7]
+    if not _is_media_type(media_type):
+        raise ValueError(f"Onbekend mediatype in evidence.documents {document_id}")
+    return Document(
+        id=document_id,
+        security_id=security_id,
+        filename=filename,
+        media_type=media_type,
+        size_bytes=size_bytes,
+        sha256=sha256,
+        added_at=added_at,
+    )
 
 
 def _parameters(value: object) -> Mapping[str, str]:
@@ -324,3 +348,61 @@ class PostgresEvidenceStore:
                 )
             )
         return NormalizedFacts(prices=prices, capital_actions=tuple(actions))
+
+    def find_document(self, security_id: UUID, sha256: str) -> Document | None:
+        row = self._session.execute(
+            text(
+                f"SELECT {_DOCUMENT_COLUMNS} FROM evidence.documents "  # noqa: S608 — vaste tekst
+                "WHERE security_id = :security_id AND sha256 = :sha256"
+            ),
+            {"security_id": security_id, "sha256": sha256},
+        ).one_or_none()
+        return None if row is None else _to_document(row)
+
+    def add_document(self, document: Document, storage_ref: str) -> Document:
+        # Bij een gelijktijdige toevoeging wacht ON CONFLICT op de andere transactie; het
+        # volgende statement ziet daarna diens document.
+        row = self._session.execute(
+            text(
+                "INSERT INTO evidence.documents (id, security_id, filename, media_type, "  # noqa: S608 — vaste tekst
+                "size_bytes, sha256, storage_ref, added_at) VALUES (:id, :security_id, "
+                ":filename, :media_type, :size_bytes, :sha256, :storage_ref, :added_at) "
+                f"ON CONFLICT (security_id, sha256) DO NOTHING RETURNING {_DOCUMENT_COLUMNS}"
+            ),
+            {
+                "id": document.id,
+                "security_id": document.security_id,
+                "filename": document.filename,
+                "media_type": document.media_type,
+                "size_bytes": document.size_bytes,
+                "sha256": document.sha256,
+                "storage_ref": storage_ref,
+                "added_at": document.added_at,
+            },
+        ).one_or_none()
+        if row is not None:
+            return _to_document(row)
+        existing = self.find_document(document.security_id, document.sha256)
+        if existing is None:
+            raise RuntimeError("evidence.documents: conflict zonder bestaand document")
+        return existing
+
+    def documents(self, security_id: UUID) -> list[Document]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_DOCUMENT_COLUMNS} FROM evidence.documents "  # noqa: S608 — vaste tekst
+                "WHERE security_id = :security_id ORDER BY added_at DESC, id"
+            ),
+            {"security_id": security_id},
+        )
+        return [_to_document(row) for row in rows]
+
+    def document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str] | None:
+        row = self._session.execute(
+            text(
+                f"SELECT {_DOCUMENT_COLUMNS}, storage_ref FROM evidence.documents "  # noqa: S608
+                "WHERE id = :id AND security_id = :security_id"
+            ),
+            {"id": document_id, "security_id": security_id},
+        ).one_or_none()
+        return None if row is None else (_to_document(row), row.storage_ref)

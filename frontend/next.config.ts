@@ -12,6 +12,11 @@ function apiUrl(): string {
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    // De rewrite buffert een requestbody standaard tot 10 MB. Documenten mogen 50 MB
+    // zijn (F2.4); net daarboven, zodat de API zelf een te groot bestand weigert (413).
+    proxyClientMaxBodySize: "51mb",
+  },
   // Alleen de publieke API doorsturen; health-routes blijven intern.
   rewrites: async () => [{ source: "/api/v1/:path*", destination: `${apiUrl()}/api/v1/:path*` }],
 };

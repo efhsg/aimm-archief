@@ -3,19 +3,21 @@
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, BinaryIO
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, SecretStr, StrictStr, StringConstraints
 from sqlalchemy.exc import OperationalError
@@ -41,7 +43,20 @@ from aimm.backups.contracts import (
     BackupJobStatus,
     BackupNotFoundError,
 )
-from aimm.evidence.contracts import CapitalAction, Dataset, DatasetStatus, PriceObservation
+from aimm.evidence.contracts import (
+    DOCUMENT_MAX_BYTES,
+    DOCUMENT_MEDIA_TYPES,
+    CapitalAction,
+    Dataset,
+    DatasetStatus,
+    Document,
+    DocumentFileUnavailableError,
+    DocumentMediaType,
+    DocumentNotFoundError,
+    DocumentUpload,
+    InvalidDocumentError,
+    PriceObservation,
+)
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
     CreateSecurity,
@@ -193,6 +208,22 @@ class DatasetContentResponse(BaseModel):
     status: DatasetStatus
     prices: list[PriceObservation]
     capital_actions: list[CapitalAction]
+
+
+class DocumentResponse(BaseModel):
+    """Metadata van een document; `sha256` is de bronrevisie van de inhoud."""
+
+    id: UUID
+    security_id: UUID
+    filename: str
+    media_type: DocumentMediaType
+    size_bytes: int
+    sha256: str
+    added_at: datetime
+
+    @classmethod
+    def from_contract(cls, document: Document) -> DocumentResponse:
+        return cls.model_validate(asdict(document))
 
 
 class HealthResponse(BaseModel):
@@ -348,6 +379,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_securities_router(runtime, access))
     app.include_router(_backups_router(runtime, access))
     app.include_router(_company_data_router(runtime, access))
+    app.include_router(_documents_router(runtime, access))
     app.include_router(_health_router(runtime))
     return app
 
@@ -610,6 +642,143 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:
             status=content.status,
             prices=list(content.facts.prices),
             capital_actions=list(content.facts.capital_actions),
+        )
+
+    return router
+
+
+_DOCUMENT_TOO_LARGE = "Het bestand is groter dan 50 MB."
+_DOCUMENT_CHUNK_BYTES = 1024 * 1024
+
+
+async def _read_document(request: Request) -> bytes:
+    """De ruwe body, hoogstens 50 MB; daarboven 413 zonder verder te lezen."""
+    length = request.headers.get("Content-Length", "")
+    if length.isdigit() and int(length) > DOCUMENT_MAX_BYTES:
+        raise HTTPException(status_code=413, detail=_DOCUMENT_TOO_LARGE)
+    content = bytearray()
+    while True:  # ASGI-berichten: een afgebroken upload wordt een 400, geen 500
+        message = await request.receive()
+        if message["type"] == "http.disconnect":
+            raise HTTPException(status_code=400, detail="Upload afgebroken")
+        content += message.get("body", b"")
+        if len(content) > DOCUMENT_MAX_BYTES:
+            raise HTTPException(status_code=413, detail=_DOCUMENT_TOO_LARGE)
+        if not message.get("more_body", False):
+            return bytes(content)
+
+
+def _content_disposition(filename: str) -> str:
+    """Altijd als download; een ASCII-terugvalnaam en de volledige naam als UTF-8."""
+    fallback = "".join(ch if " " <= ch <= "~" and ch not in '"\\;%' else "_" for ch in filename)
+    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
+
+
+def _file_chunks(content: BinaryIO) -> Iterator[bytes]:
+    with content:
+        while chunk := content.read(_DOCUMENT_CHUNK_BYTES):
+            yield chunk
+
+
+def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Documenten per aandeel: toevoegen als ruwe body, lijst, en ophalen als download."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/documents",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend"},
+        },
+    )
+    upload_body = {
+        "required": True,
+        "content": {
+            media_type: {"schema": {"type": "string", "format": "binary"}}
+            for media_type in DOCUMENT_MEDIA_TYPES
+        },
+    }
+
+    @router.get("")
+    def list_documents(security_id: UUID) -> list[DocumentResponse]:
+        """Nieuwste eerst."""
+        try:
+            documents = use_cases.list_documents(runtime.securities, runtime.evidence, security_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        return [DocumentResponse.from_contract(document) for document in documents]
+
+    @router.post(
+        "",
+        status_code=201,
+        openapi_extra={"requestBody": upload_body},
+        responses={
+            200: {"model": DocumentResponse, "description": "Hetzelfde bestand bestond al"},
+            413: {"description": "Groter dan 50 MB"},
+            422: {"description": "Leeg, of geen PDF of UTF-8-tekst"},
+        },
+    )
+    async def add_document(
+        security_id: UUID,
+        filename: Annotated[str, Query(min_length=1, max_length=1024)],
+        request: Request,
+        response: Response,
+    ) -> DocumentResponse:
+        """Het bestand als body met zijn eigen Content-Type; de naam als queryparameter."""
+        content = await _read_document(request)
+        upload = DocumentUpload(filename, request.headers.get("Content-Type", ""), content)
+        try:
+            added = await run_in_threadpool(
+                use_cases.add_document,
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                upload,
+                datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except InvalidDocumentError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        if not added.created:
+            response.status_code = 200
+        return DocumentResponse.from_contract(added.document)
+
+    @router.get(
+        "/{document_id}",
+        response_class=StreamingResponse,
+        responses={
+            200: {
+                "description": "Het oorspronkelijke bestand, als download",
+                "content": {media_type: {} for media_type in DOCUMENT_MEDIA_TYPES},
+            },
+            500: {"description": "Het bestand ontbreekt in de documentopslag"},
+        },
+    )
+    def download_document(security_id: UUID, document_id: UUID) -> Response:
+        try:
+            download = use_cases.open_document(runtime.evidence, security_id, document_id)
+        except DocumentNotFoundError:
+            raise HTTPException(status_code=404, detail="Document niet gevonden") from None
+        except DocumentFileUnavailableError as error:
+            logger.error("Documentbestand niet beschikbaar (document %s): %s", document_id, error)
+            return JSONResponse(
+                {
+                    "detail": "Het bestand van dit document ontbreekt in de documentopslag.",
+                    "request_id": _request_id.get(),
+                },
+                status_code=500,
+            )
+        document = download.document
+        media_type = document.media_type
+        return StreamingResponse(
+            _file_chunks(download.content),
+            media_type=f"{media_type}; charset=utf-8" if media_type == "text/plain" else media_type,
+            headers={
+                "Content-Disposition": _content_disposition(document.filename),
+                "Content-Length": str(document.size_bytes),
+                "X-Content-Type-Options": "nosniff",
+            },
         )
 
     return router
