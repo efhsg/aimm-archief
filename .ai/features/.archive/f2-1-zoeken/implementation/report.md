@@ -50,7 +50,7 @@ Herstelronde R2).
   aanmaken (F2.1)*, variabelentabel, `docker/`-regel), `.claude/rules/coding-standards.md`
   (Leespad) en `ARCHITECTURE.md` (Application en Evidence).
 - `project/aimm_todo.md`: statusverwijzing. `plan.md`: uitwerking van de keuze "Lege sleutel".
-- `.ai/features/f2-1-zoeken/implementation/web-proof.sh` en `search-web.mjs` (nieuw): de
+- `.ai/features/.archive/f2-1-zoeken/implementation/web-proof.sh` en `search-web.mjs` (nieuw): de
   webproef. Ze staan bij de feature en niet onder `scripts/verify-*`, omdat die paden
   beschermd zijn. `verify-lib.sh` wordt ongewijzigd ingelezen. Zo ook `cli-proof.sh` (nieuw,
   Herstelronde A1) voor het CLI-importpad met een lege basis-URL.
@@ -88,7 +88,7 @@ Laag 2 controleert alleen een gecommitte HEAD; alle onderstaande laag-2-runs dra
 |---|---|---|
 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/check-run98-3.log` |
 | `docker compose run --build --rm test` | 0, 15 passed (integratie) | `artifacts/test-run98-3.log` |
-| `sh -c '. .ai/features/f2-1-zoeken/implementation/web-proof.sh' scripts/web-proof` | 0, `F2.1 ZOEKEN WEBPROEF GESLAAGD` | `artifacts/web-proof-f2.1-zoeken-20261106T144520Z.log` |
+| `sh -c '. .ai/features/.archive/f2-1-zoeken/implementation/web-proof.sh' scripts/web-proof` | 0, `F2.1 ZOEKEN WEBPROEF GESLAAGD` | `artifacts/web-proof-f2.1-zoeken-20261106T144520Z.log` |
 | `sh scripts/verify-f2.6.sh` | 0, `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261106T144523Z.log` |
 | `sh scripts/verify-f2.1.sh` | 0, `F2.1 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.1-20261106T144923Z.log` |
 | `sh scripts/verify-1b.sh` | 0, `ALLE CONTROLES GESLAAGD` | `artifacts/verify-1b-20261106T144920Z.log` |
@@ -294,7 +294,7 @@ R1-F1 en R1-F2 zijn ongewijzigd.
 een expliciete URL blijft, zonder sleutel `ConfigurationError`. Vóór het herstel gezien
 falen (`ConfigurationError` op `config.py:108`), daarna groen.
 
-**CLI-proef** (`.ai/features/f2-1-zoeken/implementation/cli-proof.sh`, nieuw), in een
+**CLI-proef** (`.ai/features/.archive/f2-1-zoeken/implementation/cli-proof.sh`, nieuw), in een
 wegwerpproject met de nepleverancier:
 
 1. Sleutel gezet, `EODHD_BASE_URL` niet: `api` heeft één lege `EODHD_BASE_URL`-regel;
@@ -312,7 +312,7 @@ wegwerpproject met de nepleverancier:
 |---|---|---|
 | `uv run pytest -q tests/test_security_search.py -k empty_base_url` (vóór herstel) | 1, verwacht | (terminal) |
 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/f2-1-a1/check.log` |
-| `sh -c '. .ai/features/f2-1-zoeken/implementation/cli-proof.sh' scripts/cli-proof` (bron `d8898c8`) | 0, `F2.1 CLI-IMPORTPROEF GESLAAGD` | `artifacts/cli-proof-f2.1-zoeken-20261106T161413Z.log` |
+| `sh -c '. .ai/features/.archive/f2-1-zoeken/implementation/cli-proof.sh' scripts/cli-proof` (bron `d8898c8`) | 0, `F2.1 CLI-IMPORTPROEF GESLAAGD` | `artifacts/cli-proof-f2.1-zoeken-20261106T161413Z.log` |
 | `sh scripts/verify-select.sh main` | 0; `check.sh` en de integratiesuite | — |
 | `docker compose run --build --rm test` | 0, 15 passed (bron `d8898c8`) | `artifacts/f2-1-a1/test.log` |
 | `sh scripts/verify-f2.1.sh` | 0, `F2.1 VERIFICATIE GESLAAGD` (bron `f248a54`) | `artifacts/verify-f2.1-20261106T161753Z.log` |

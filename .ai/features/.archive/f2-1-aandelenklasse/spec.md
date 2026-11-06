@@ -1,7 +1,7 @@
 # F2.1 aandelenklasse — Vaste keuze bij het aanmaken
 
 **Status:** klaar voor de lus van PromptManager (6 november 2026).
-**Aanleiding:** acceptatietest van [F2.1 zoeken](../../f2-1-zoeken/spec.md): een vrij tekstveld levert uiteenlopende schrijfwijzen op voor dezelfde aandelenklasse.
+**Aanleiding:** acceptatietest van [F2.1 zoeken](../f2-1-zoeken/spec.md): een vrij tekstveld levert uiteenlopende schrijfwijzen op voor dezelfde aandelenklasse.
 **Bronnen:** [codestandaard](../../../../.claude/rules/coding-standards.md), [testing](../../../../.claude/rules/testing.md). [plan.md](plan.md) werkt dit uit.
 
 ## Resultaat

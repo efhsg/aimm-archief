@@ -3,7 +3,7 @@
 **Status:** klaar voor de lus van PromptManager (6 november 2026).
 **Aanleiding:** review van `2b0d549..d3d6042` (F2.4): PASS met twee middelgrote en één lage bevinding.
 **Bronnen:** [F2.4-spec](../f2-4/spec.md), [F2.4-verslag](../f2-4/implementation/report.md),
-[codestandaard](../../../.claude/rules/coding-standards.md), [testing](../../../.claude/rules/testing.md).
+[codestandaard](../../../../.claude/rules/coding-standards.md), [testing](../../../../.claude/rules/testing.md).
 [plan.md](plan.md) werkt dit uit.
 
 ## Resultaat

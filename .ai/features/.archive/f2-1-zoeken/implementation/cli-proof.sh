@@ -4,7 +4,7 @@
 # EODHD_BASE_URL in `api`; het README-commando `aimm import eodhd` moet die als standaard-URL
 # lezen in plaats van met exit 2 te weigeren. Gebruikt scripts/verify-lib.sh ongewijzigd.
 # Vanuit de worktree-root, met een schone, gecommitte werkboom:
-#   sh -c '. .ai/features/f2-1-zoeken/implementation/cli-proof.sh' scripts/cli-proof
+#   sh -c '. .ai/features/.archive/f2-1-zoeken/implementation/cli-proof.sh' scripts/cli-proof
 # Log: artifacts/cli-proof-f2.1-zoeken-<UTC>.log
 set -u
 verify_name=cli-proof-f2.1-zoeken

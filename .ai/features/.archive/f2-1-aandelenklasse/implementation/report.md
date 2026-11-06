@@ -47,7 +47,7 @@ Geen punten te herstellen.
 - Correct: `" Gewoon "` wordt `Gewoon`; `gewoon` en leeg geven 422 vóór de eerste write.
 - Consistent: frontendlijst verwijst naar `SHARE_CLASSES`; README en browserscript bijgewerkt.
 - Compleet: `git grep` op de oude toelichting en `.fill('Gewoon')` op dit veld: alleen de
-  gearchiveerde proef in `.ai/features/f2-1-zoeken/` gebruikt nog `fill`; die is geen controle.
+  gearchiveerde proef in `.ai/features/.archive/f2-1-zoeken/` gebruikt nog `fill`; die is geen controle.
 - YAGNI/KISS: geen tabel, route of beheerscherm; de frontend houdt de lijst als constante.
 
 ## Open punten

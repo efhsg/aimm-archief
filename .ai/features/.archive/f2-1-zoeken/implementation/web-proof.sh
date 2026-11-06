@@ -3,13 +3,13 @@
 # Gebruikt scripts/verify-lib.sh ongewijzigd (verify-scripts zijn beschermd; dit is bewijs
 # bij de feature, geen nieuwe projectcontrole). Vanuit de worktree-root, met een schone,
 # gecommitte werkboom:
-#   sh -c '. .ai/features/f2-1-zoeken/implementation/web-proof.sh' scripts/web-proof
+#   sh -c '. .ai/features/.archive/f2-1-zoeken/implementation/web-proof.sh' scripts/web-proof
 # ($0 = scripts/web-proof, zodat verify-lib.sh de repository-root vindt.)
 # Log: artifacts/web-proof-f2.1-zoeken-<UTC>.log
 set -u
 verify_name=web-proof-f2.1-zoeken
 . "$(dirname "$0")/verify-lib.sh"
-here=$root/.ai/features/f2-1-zoeken/implementation
+here=$root/.ai/features/.archive/f2-1-zoeken/implementation
 
 # Synthetische sleutel voor de nepleverancier; alleen via de omgeving, nooit in het log.
 fake_key=synthetisch-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')

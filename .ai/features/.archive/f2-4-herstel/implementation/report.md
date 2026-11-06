@@ -32,10 +32,10 @@ migratie en geen nieuwe dependency.
 - `ARCHITECTURE.md`: één zin over de transactiegrens bij documenten.
 - `project/aimm_todo.md`: statusregel (F2.4 en F2.6 af) en de taak documentopslag (F2.4
   geaccepteerd; de herhaalbare controle staat in `verify-backup.sh`).
-- `.ai/features/f2-4/spec.md`: één zin over de uitzondering voor de mountcontroles.
-- `.ai/features/f2-4-herstel/plan.md`: verwijzing naar het verwijderde `proof.md` is nu platte tekst.
+- `.ai/features/.archive/f2-4/spec.md`: één zin over de uitzondering voor de mountcontroles.
+- `.ai/features/.archive/f2-4-herstel/plan.md`: verwijzing naar het verwijderde `proof.md` is nu platte tekst.
 - Verwijderd: `.ai/features/.archive/f2-4/` (identieke kopie, `diff -q` gaf geen verschil) en
-  `.ai/features/f2-4-herstel/proof.md` (stappen overgenomen).
+  `.ai/features/.archive/f2-4-herstel/proof.md` (stappen overgenomen).
 
 ## Nieuwe stappen in verify-backup.sh
 
