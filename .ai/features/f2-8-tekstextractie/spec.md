@@ -1,6 +1,6 @@
 # F2.8 tekstextractie — Tekst per pagina en passage
 
-**Status:** klaar voor de lus van PromptManager, ná [F2.8 brontype](../f2-8-brontype/spec.md) (6 november 2026).
+**Status:** klaar voor de lus van PromptManager, ná [F2.8 brontype](../.archive/f2-8-brontype/spec.md) (6 november 2026).
 **Plan:** [plan van aanpak §5, F2.8](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import), tweede van vier stappen.
 **Bronnen:** [MVP → Documentinhoud](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek), [techstack](../../../project/aimm_techstack.md), [codestandaard](../../../.claude/rules/coding-standards.md), [security](../../../.claude/rules/security.md), [testing](../../../.claude/rules/testing.md). [plan.md](plan.md) werkt dit uit.
 

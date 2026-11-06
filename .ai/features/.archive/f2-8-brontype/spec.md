@@ -1,8 +1,8 @@
 # F2.8 brontype — Elk document krijgt een brontype
 
 **Status:** klaar voor de lus van PromptManager (6 november 2026).
-**Plan:** [plan van aanpak §5](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import), eerste van vier stappen naar F2.8 en de afronding van F2.7.
-**Bronnen:** [canonical-validatie §6](../../../project/aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker), [codestandaard](../../../.claude/rules/coding-standards.md), [testing](../../../.claude/rules/testing.md). [plan.md](plan.md) werkt dit uit.
+**Plan:** [plan van aanpak §5](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import), eerste van vier stappen naar F2.8 en de afronding van F2.7.
+**Bronnen:** [canonical-validatie §6](../../../../project/aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker), [codestandaard](../../../../.claude/rules/coding-standards.md), [testing](../../../../.claude/rules/testing.md). [plan.md](plan.md) werkt dit uit.
 
 ## Resultaat
 
@@ -50,6 +50,6 @@ Erwin voert na de release op `aimm-dev` uit en beoordeelt:
 
 ## Buiten deze opdracht
 
-- Tekstextractie en passages — stap 2, [F2.8 tekstextractie](../f2-8-tekstextractie/spec.md).
+- Tekstextractie en passages — stap 2, [F2.8 tekstextractie](../../f2-8-tekstextractie/spec.md).
 - Filteren of zoeken op brontype — pas zinvol bij de zoekfunctie.
 - De grondslag van een waarneming afleiden uit het brontype — hoort bij de afleiding van waarnemingen.

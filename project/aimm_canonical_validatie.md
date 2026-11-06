@@ -304,7 +304,7 @@ echte leveranciersdata in Git.
 
 Niet bouwen in deze stap; vastleggen als eis voor de documentopslag en de
 tekstontsluiting. Stand: het brontype is gebouwd in F2.8 brontype
-([verslag](../.ai/features/f2-8-brontype/implementation/report.md)); de spreker nog
+([verslag](../.ai/features/.archive/f2-8-brontype/implementation/report.md)); de spreker nog
 niet, want er bestaan nog geen passages.
 
 - Elk document krijgt precies één **brontype** uit een vaste lijst: `jaarverslag`,
