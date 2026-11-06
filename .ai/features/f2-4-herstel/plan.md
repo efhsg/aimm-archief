@@ -5,7 +5,7 @@ Uitwerking van [spec.md](spec.md); de spec blijft leidend. Gelezen op `main` @ `
 
 ## Herhaalbare controle
 
-- [proof.md](proof.md) bevat de eenmalige proeven uit run 96; ze draaiden groen. Gebruik ze als
+- `proof.md` (verwijderd in run 97; zie git-historie `499bcfc`) bevatte de eenmalige proeven uit run 96; die draaiden groen. Gebruik ze als
   bron voor de stappen. Ze zijn geen eindproduct: de vaste projectnaam en vaste paden horen niet
   in `verify-backup.sh`, en verwijder `proof.md` in deze opdracht als de stappen zijn overgenomen.
 - Voeg geen eigen verify-script toe: `check.sh` draait `verify-select.sh --check`, dat elk script

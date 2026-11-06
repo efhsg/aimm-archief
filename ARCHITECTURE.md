@@ -190,7 +190,9 @@ legt het document vast (`evidence.documents`, alleen toevoegen, uniek per aandee
 SHA-256). Het bestand zelf staat achter de poort `_DocumentFiles`
 (`adapters/files.py`) in het volume `documents`, op zijn inhoudshash; de adapter weigert
 elke verwijzing buiten de documentmap. Application controleert het aandeel via
-Securities; Evidence kent aandelen alleen als ID. Zie [gebruik](README.md#documenten-per-aandeel-f24).
+Securities; Evidence kent aandelen alleen als ID. Controleren, hashen en het bestand
+wegschrijven (`DocumentStorage`) gebeuren buiten een open transactie; Application opent
+alleen korte transacties voor opzoeken en vastleggen van de metadata. Zie [gebruik](README.md#documenten-per-aandeel-f24).
 
 De [codestandaard](.claude/rules/coding-standards.md#referentiepatroon-securities)
 beheert de publieke grens, de transactie- en de importregels van deze modules.

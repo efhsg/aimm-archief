@@ -11,7 +11,7 @@ from uuid import UUID
 
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
-from aimm.evidence.api import EodhdPort, Evidence
+from aimm.evidence.api import DocumentStorage, EodhdPort, Evidence, prepare_document
 from aimm.evidence.contracts import (
     PROVIDER,
     Dataset,
@@ -169,18 +169,31 @@ def company_dataset(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
         return evidence.dataset(listing_id, dataset, now)
 
 
-def add_document(
+def add_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag blijven expliciet
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
+    storage: DocumentStorage,
     security_id: UUID,
     upload: DocumentUpload,
     now: datetime,
 ) -> DocumentAdded:
-    """Een document bij een bestaand aandeel; een onbekend aandeel slaat niets op."""
+    """Een document bij een bestaand aandeel; een onbekend aandeel slaat niets op.
+
+    Controleren, hashen en het bestand wegschrijven gebeuren buiten een open transactie;
+    de transacties omvatten alleen het opzoeken en het vastleggen van de metadata. Een
+    gelijktijdige toevoeging van hetzelfde bestand geeft bij het vastleggen het bestaande
+    document.
+    """
     with open_securities() as securities:
         securities.get_security(security_id)
+    document = prepare_document(upload)
     with open_evidence() as evidence:
-        return evidence.add_document(security_id, upload, now)
+        existing = evidence.find_document(security_id, document.sha256)
+    if existing is not None:
+        return DocumentAdded(existing, created=False)
+    storage_ref = storage.store(document)
+    with open_evidence() as evidence:
+        return evidence.record_document(security_id, document, storage_ref, now)
 
 
 def list_documents(

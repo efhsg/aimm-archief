@@ -732,6 +732,7 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
                 use_cases.add_document,
                 runtime.securities,
                 runtime.evidence,
+                runtime.document_storage,
                 security_id,
                 upload,
                 datetime.now(UTC),

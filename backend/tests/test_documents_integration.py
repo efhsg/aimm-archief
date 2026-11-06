@@ -7,7 +7,8 @@ die een bestand buiten de documentmap oplevert.
 
 import hashlib
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -22,6 +23,8 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
+from aimm.evidence.adapters.files import LocalDocumentFiles
+from aimm.evidence.api import DocumentStorage
 from aimm.evidence.contracts import DOCUMENT_MAX_BYTES, DocumentUpload
 
 pytestmark = pytest.mark.integration
@@ -120,7 +123,12 @@ def test_same_file_twice_also_concurrently_gives_one_document_per_dossier(
     def add() -> None:
         start.wait()
         added = use_cases.add_document(
-            runtime.securities, runtime.evidence, ahold, upload, datetime.now(UTC)
+            runtime.securities,
+            runtime.evidence,
+            runtime.document_storage,
+            ahold,
+            upload,
+            datetime.now(UTC),
         )
         ids.append(added.document.id)
 
@@ -135,6 +143,45 @@ def test_same_file_twice_also_concurrently_gives_one_document_per_dossier(
     assert (status, again["id"]) == (200, str(ids[0]))
     assert _upload(client, asml, "jaarverslag.pdf", _PDF, "application/pdf")[0] == 201
     assert _document_rows(test_database_url) == 2
+
+
+def test_file_is_stored_outside_every_open_transaction(runtime: Runtime, tmp_path: Path) -> None:
+    ahold = use_cases.create_security(runtime.securities, AHOLD).id
+    open_now = 0
+
+    def counted[T](
+        open_context: Callable[[], AbstractContextManager[T]],
+    ) -> Callable[[], AbstractContextManager[T]]:
+        @contextmanager
+        def opened() -> Iterator[T]:
+            nonlocal open_now
+            with open_context() as api:
+                open_now += 1
+                try:
+                    yield api
+                finally:
+                    open_now -= 1
+
+        return opened
+
+    class CheckedFiles(LocalDocumentFiles):
+        def store(self, sha256: str, content: bytes) -> str:
+            assert open_now == 0, "bestand weggeschreven binnen een open transactie"
+            return super().store(sha256, content)
+
+    added = use_cases.add_document(
+        counted(runtime.securities),
+        counted(runtime.evidence),
+        DocumentStorage(CheckedFiles(tmp_path / "docs")),
+        ahold,
+        DocumentUpload("jaarverslag.pdf", "application/pdf", _PDF),
+        datetime.now(UTC),
+    )
+
+    assert added.created
+    assert (
+        tmp_path / "docs" / added.document.sha256[:2] / added.document.sha256
+    ).read_bytes() == _PDF
 
 
 def test_refusals_leave_no_metadata_and_no_file(
