@@ -5,10 +5,11 @@ worktree `aimm-delivery-run-98-f2-1-zoeken` (Compose-project `pm36-wt139-d19632`
 en de webproef in eigen wegwerpprojecten; niet tegen `aimm-dev`, geen echte EODHD-calls).
 Alle leveranciersantwoorden zijn synthetisch.
 
-**Uitkomst.** Alle meetbare acceptatiecriteria zijn aangetoond. Er is geen migratie, geen
-nieuwe dependency en geen wijziging aan beschermde paden. De bouw staat in `e7d7039`, het
-herstel van R1-F2 in een eigen commit op de branch; er is niets gepusht of gemerged. R1-F1
-wacht op toestemming van de eigenaar (zie Herstelronde R1).
+**Uitkomst.** Alle meetbare acceptatiecriteria zijn aangetoond. Er is geen migratie en geen
+nieuwe dependency. De bouw staat in `e7d7039`, het herstel van R1-F2 in `ab9f1fd` en dat van
+R1-F1 in `e1f0e01`, op de branch; er is niets gepusht of gemerged. Het enige beschermde pad
+dat wijzigt is `scripts/deploy.sh` (R1-F1), met expliciete toestemming van de eigenaar (zie
+Herstelronde R2).
 
 ## Gewijzigde bestanden
 
@@ -51,6 +52,8 @@ wacht op toestemming van de eigenaar (zie Herstelronde R1).
 - `.ai/features/f2-1-zoeken/implementation/web-proof.sh` en `search-web.mjs` (nieuw): de
   webproef. Ze staan bij de feature en niet onder `scripts/verify-*`, omdat die paden
   beschermd zijn. `verify-lib.sh` wordt ongewijzigd ingelezen.
+- `scripts/deploy.sh` (beschermd, met toestemming van de eigenaar): `EODHD_API_KEY` en
+  `EODHD_BASE_URL` in de bestaande `unset` (Herstelronde R2).
 
 ## Afwijking van het plan: de sleutel in Compose
 
@@ -188,7 +191,7 @@ Laag 2 is in deze ronde niet opnieuw gedraaid. De wijziging zit alleen in de zoe
 zonder database, die de pytest-test hierboven dekt. `verify-f2.1.sh` toetst identiteit en
 dossier, niet zoeken. De laag-2-controles uit `.ai/loop.json` meet de server.
 
-### Geblokkeerd: R1-F1, deploy wist de zoekvariabelen niet
+### Voorgesteld: R1-F1, deploy wist de zoekvariabelen niet
 
 `scripts/deploy.sh` belooft dat alleen de `.env` van de map de Compose-variabelen bepaalt
 en wist daarom elke variabele die Compose invult. Deze branch voegt er twee toe
@@ -197,7 +200,7 @@ Daardoor kan een geërfde lege sleutel zoeken op `aimm-dev` stil uitschakelen, e
 geërfde URL de echte sleutel naar een andere host sturen.
 
 `scripts/deploy.sh` staat in `protected_paths` (`.ai/loop.json`). De spec houdt die paden
-ongewijzigd. **Niet toegepast**: deze ronde bevat geen toestemming van de eigenaar. Er is
+ongewijzigd. In ronde R1 **niet toegepast**: die ronde bevatte geen toestemming van de eigenaar. Er is
 ook geen omweg gebruikt. De voorgestelde, minimale wijziging is één `unset`-uitbreiding,
 zonder ander gedrag:
 
@@ -217,10 +220,58 @@ aan `deploy.sh`). Het alternatief is
 voorrang van de shell aanvaarden; dan moeten het commentaar in `deploy.sh` (ook beschermd)
 en de README dat zeggen. Aanbevolen is de `unset`.
 
+## Herstelronde R2
+
+Toepassing van R1-F1. Geen echte leverancierscalls, niet tegen `aimm-dev`, geen merge of
+release.
+
+**Toestemming eigenaar.** De opdracht van deze ronde staat uitsluitend toe dat
+`EODHD_API_KEY` en `EODHD_BASE_URL` worden toegevoegd aan de bestaande `unset` in
+`scripts/deploy.sh`, zoals voorgesteld onder Herstelronde R1. Er is geen ander beschermd pad
+gewijzigd en de spec is ongewijzigd.
+
+**Wijziging.** Precies de voorgestelde regel uit Herstelronde R1, in commit `e1f0e01`. Het
+herstel van R1-F2 (`ab9f1fd`) is behouden.
+
+**Proef met synthetische configuratie.** Doelomgeving vooraf gecontroleerd: een tijdelijke map
+onder `/tmp` met een kopie van `compose.yaml` en `docker/eodhd-search.env` en een synthetische
+`.env` (project `r2-proof-synthetic`, sleutel `synthetic-dotenv-key`, URL
+`http://dotenv.invalid/api`). De proef draait alleen `docker compose config`: geen containers,
+geen netwerk naar de leverancier, `aimm-dev` niet geraakt. De `unset`-regel komt letterlijk uit
+`deploy.sh` op `main` en op de branch, met geërfd `EODHD_API_KEY=` (leeg) en
+`EODHD_BASE_URL=http://shell.invalid/api`.
+
+| `unset` uit | Geërfd | `EODHD_API_KEY` in `api` | `EODHD_BASE_URL` in `api` |
+|---|---|---|---|
+| `main` | lege sleutel + shell-URL | afwezig (zoeken stil uit) | afwezig |
+| `main` | alleen shell-URL | n.v.t. (sleutel uit `.env`) | `http://shell.invalid/api` |
+| branch | lege sleutel + shell-URL | synthetische `.env`-sleutel | `http://dotenv.invalid/api` |
+| branch | alleen shell-URL | n.v.t. (sleutel uit `.env`) | `http://dotenv.invalid/api` |
+
+Op `main` schakelt een geërfde lege sleutel zoeken uit en stuurt een geërfde URL de sleutel
+naar een andere host; met de wijziging bepaalt alleen `.env` beide waarden.
+
+| Commando | Exit | Log |
+|---|---|---|
+| synthetische `docker compose config`-proef (hierboven) | 0 | `artifacts/r2-deploy-env-proof.log` |
+| `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/r2-check.log` |
+| `sh scripts/verify-deploy.sh` (bron `e1f0e01`) | 0, `ALLE CONTROLES GESLAAGD` | `artifacts/verify-deploy-20261106T151239Z.log` |
+| `sh scripts/verify-release.sh` (bron `e1f0e01`) | 0, `ALLE CONTROLES GESLAAGD` | `artifacts/verify-release-20261106T151440Z.log` |
+
+Beide verify-scripts draaiden in een eigen wegwerpproject en ruimden dat op; `docker compose ls`
+toont daarna alleen `aimm-dev` en het project van deze worktree, ongewijzigd. De overige
+regels uit `verify-select.sh` (`verify-1b.sh`, `verify-f2.1.sh`, `verify-f2.6.sh`, de
+integratiesuite) zijn in deze ronde niet opnieuw gedraaid: ze volgen uit de eerdere wijzigingen
+van de branch, niet uit `deploy.sh`, en de server meet ze.
+
+**Zelfcontrole:** geen punten. Correct: normaal geval (geërfde waarden genegeerd) en
+faalgeval op `main` doorlopen. Consistent: het commentaar boven de `unset` ("alleen de `.env`
+van deze map") klopt nu ook voor de EODHD-variabelen, net als `verify-lib.sh`, dat dezelfde
+twee variabelen al wiste. Compleet, DRY, YAGNI, KISS: één regel, geen ander gedrag.
+
 ## Open punten
 
-- **R1-F1 wacht op de eigenaar.** Zie Herstelronde R1; de deploywijziging is voorgesteld,
-  niet toegepast.
+- **Nieuwe onafhankelijke review** na herstelronde R2 (R1-F1 toegepast in `e1f0e01`).
 
 - **Bevestiging door de eigenaar.** De spec beweert dat de verify-scripts de sleutel in
   `api` niet controleren; `verify-f2.6.sh` doet dat wel. De conditionele `env_file` lost dit
