@@ -6,8 +6,9 @@ en de webproef in eigen wegwerpprojecten; niet tegen `aimm-dev`, geen echte EODH
 Alle leveranciersantwoorden zijn synthetisch.
 
 **Uitkomst.** Alle meetbare acceptatiecriteria zijn aangetoond. Er is geen migratie, geen
-nieuwe dependency en geen wijziging aan beschermde paden. Alles staat in één commit op de
-branch (`e7d7039`, plus dit verslag); er is niets gepusht of gemerged.
+nieuwe dependency en geen wijziging aan beschermde paden. De bouw staat in `e7d7039`, het
+herstel van R1-F2 in een eigen commit op de branch; er is niets gepusht of gemerged. R1-F1
+wacht op toestemming van de eigenaar (zie Herstelronde R1).
 
 ## Gewijzigde bestanden
 
@@ -157,7 +158,69 @@ Eén punt hersteld (Correct): de Compose-doorgifte. Verder geen.
 - **YAGNI en KISS.** Geen opslag, cache of suggesties tijdens het typen. Het formulier
   blijft ongecontroleerd.
 
+## Herstelronde R1
+
+Na de review (R1-F1, R1-F2). Geen echte leverancierscalls, niet tegen `aimm-dev`, geen
+release.
+
+### Uitgevoerd: R1-F2, dubbele treffers ontdubbeld
+
+- `backend/src/aimm/evidence/api.py`, `search_instruments`: per ISIN staat elke
+  leverancierscode (`{Code}.{Exchange}`) nog maar één keer. Bij een dubbele treffer blijft de
+  primaire, anders de eerste. De volgorde (primair eerst) is ongewijzigd. Frontend en
+  aanmaakpad zijn niet gewijzigd.
+- `backend/tests/test_security_search.py`: het synthetische antwoord krijgt een
+  niet-primaire tweede `VBD`/`AS` met afwijkende valuta (`USD`), vóór de primaire. De
+  bestaande test eist nu precies drie noteringen, met `VBD.AS` als de primaire in `EUR`.
+- **Waarom dit de weigering voorkomt.** Het formulier selecteert op `provider_code`
+  (`security-create.tsx`, `filter` op de gekozen codes). Met unieke codes per groep vult één
+  vinkje precies één notering in. Daarmee bereikt het formulier de controle
+  "Dezelfde beurs en ticker staan twee keer in de invoer" (`securities/api.py`) niet meer
+  door een dubbele treffer. Ook de React-`key` per rij is weer uniek.
+
+| Commando | Exit | Log |
+|---|---|---|
+| `uv run pytest -q tests/test_security_search.py` (in `backend/`), test vóór de fix | 1, `ValueError` bij het uitpakken van vier noteringen | niet bewaard (terminaluitvoer) |
+| idem, na de fix | 0, 13 passed | niet bewaard (terminaluitvoer) |
+| `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/r1-check.log` |
+
+Laag 2 is in deze ronde niet opnieuw gedraaid. De wijziging zit alleen in de zoeklogica
+zonder database, die de pytest-test hierboven dekt. `verify-f2.1.sh` toetst identiteit en
+dossier, niet zoeken. De laag-2-controles uit `.ai/loop.json` meet de server.
+
+### Geblokkeerd: R1-F1, deploy wist de zoekvariabelen niet
+
+`scripts/deploy.sh` belooft dat alleen de `.env` van de map de Compose-variabelen bepaalt
+en wist daarom elke variabele die Compose invult. Deze branch voegt er twee toe
+(`EODHD_API_KEY` en `EODHD_BASE_URL`, via `compose.yaml` en `docker/eodhd-search.env`).
+Daardoor kan een geërfde lege sleutel zoeken op `aimm-dev` stil uitschakelen, en kan een
+geërfde URL de echte sleutel naar een andere host sturen.
+
+`scripts/deploy.sh` staat in `protected_paths` (`.ai/loop.json`). De spec houdt die paden
+ongewijzigd. **Niet toegepast**: deze ronde bevat geen toestemming van de eigenaar. Er is
+ook geen omweg gebruikt. De voorgestelde, minimale wijziging is één `unset`-uitbreiding,
+zonder ander gedrag:
+
+```diff
+--- a/scripts/deploy.sh
++++ b/scripts/deploy.sh
+@@ unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES \
+     AIMM_WEB_PORT AIMM_DB_PORT AIMM_HOSTNAME AIMM_API_URL AIMM_API_KEY AIMM_SESSION_DAYS \
+     AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD POSTGRES_USER POSTGRES_PASSWORD \
+-    POSTGRES_DB LOG_LEVEL AIMM_BACKUP_DIR
++    POSTGRES_DB LOG_LEVEL AIMM_BACKUP_DIR EODHD_API_KEY EODHD_BASE_URL
+```
+
+Na toestemming: toepassen, `sh scripts/check.sh` en `sh scripts/verify-deploy.sh` en
+`sh scripts/verify-release.sh` draaien (die selecteert `verify-select.sh` bij een wijziging
+aan `deploy.sh`). Het alternatief is
+voorrang van de shell aanvaarden; dan moeten het commentaar in `deploy.sh` (ook beschermd)
+en de README dat zeggen. Aanbevolen is de `unset`.
+
 ## Open punten
+
+- **R1-F1 wacht op de eigenaar.** Zie Herstelronde R1; de deploywijziging is voorgesteld,
+  niet toegepast.
 
 - **Bevestiging door de eigenaar.** De spec beweert dat de verify-scripts de sleutel in
   `api` niet controleren; `verify-f2.6.sh` doet dat wel. De conditionele `env_file` lost dit
@@ -169,7 +232,6 @@ Eén punt hersteld (Correct): de Compose-doorgifte. Verder geen.
 - **Kleine randgevallen, bewust niet gebouwd.**
   - Een groep zonder primaire notering heeft niets voorgeselecteerd; **Formulier invullen**
   vraagt dan om minstens één keuze.
-  - Twee identieke treffers (zelfde code en beurs) worden niet ontdubbeld.
 - **Webproef.** Die staat bij de feature, niet in `verify-select.sh`. Een blijvende
   controle vraagt een wijziging aan beschermde paden.
 - De acceptatietest van de eigenaar op `aimm-dev` volgt na de release.

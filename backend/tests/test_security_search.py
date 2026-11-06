@@ -29,6 +29,9 @@ _SEARCH = "/api/v1/securities/search"
 _ANSWER = [
     {"Code": "0VBD", "Exchange": "LSE", "Name": "Voorbeeld NV", "Type": "Common Stock",
      "Currency": "GBX", "ISIN": "NL0000000001", "isPrimary": False, "previousClose": 1.0},
+    # Dezelfde notering nogmaals, niet-primair en met afwijkende valuta: de primaire blijft.
+    {"Code": "VBD", "Exchange": "AS", "Name": "Voorbeeld NV", "Type": "Common Stock",
+     "Currency": "USD", "ISIN": "NL0000000001", "isPrimary": False},
     {"Code": "VBD", "Exchange": "AS", "Name": "Voorbeeld NV", "Type": "Common Stock",
      "Currency": "EUR", "ISIN": "NL0000000001", "isPrimary": True},
     {"Code": "VBD", "Exchange": "XYZ", "Name": "Voorbeeld NV", "Type": "Common Stock",
@@ -82,6 +85,7 @@ def test_common_stocks_are_grouped_per_isin_with_the_primary_listing_first() -> 
         ("NL0000000001", "Voorbeeld NV"),
         ("US0000000002", "Voorbeeld NV ADR"),
     ]
+    # Elke notering één keer: één gekozen leverancierscode vult één notering in.
     amsterdam, london, unknown = matches[0].listings
     assert amsterdam == ListingProposal(
         "VBD", "AS", "XAMS", "EUR", Decimal(1), "eodhd", "VBD.AS", primary=True

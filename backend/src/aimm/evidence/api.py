@@ -200,8 +200,9 @@ def search_query(raw: str) -> str:
 def search_instruments(provider: SearchPort, raw_query: str) -> list[InstrumentMatch]:
     """Eén zoekrequest; gewone aandelen per ISIN, in volgorde van het antwoord.
 
-    Een ongeldige zoekterm doet geen request. Een fout of onleesbaar antwoord geeft
-    SearchFailedError met een vaste melding. Slaat niets op.
+    Elke leverancierscode staat één keer per ISIN; bij een dubbele treffer blijft de
+    primaire, anders de eerste. Een ongeldige zoekterm doet geen request. Een fout of
+    onleesbaar antwoord geeft SearchFailedError met een vaste melding. Slaat niets op.
     """
     response = provider.search(search_query(raw_query))
     if response.body is None:
@@ -214,15 +215,20 @@ def search_instruments(provider: SearchPort, raw_query: str) -> list[InstrumentM
         raise SearchFailedError("onleesbaar antwoord van de leverancier") from None
     if not isinstance(items, list):
         raise SearchFailedError("onleesbaar antwoord van de leverancier")
-    groups: dict[str, tuple[str, list[ListingProposal]]] = {}
+    groups: dict[str, tuple[str, dict[str, ListingProposal]]] = {}
     for item in items:
         found = _search_hit(item)
         if found is not None:
             isin, name, listing = found
-            groups.setdefault(isin, (name, []))[1].append(listing)
+            listings = groups.setdefault(isin, (name, {}))[1]
+            known = listings.get(listing.provider_code)
+            if known is None or (listing.primary and not known.primary):
+                listings[listing.provider_code] = listing
     return [
         InstrumentMatch(
-            isin, name, tuple(sorted(listings, key=lambda listing: not listing.primary))
+            isin,
+            name,
+            tuple(sorted(listings.values(), key=lambda listing: not listing.primary)),
         )
         for isin, (name, listings) in groups.items()
     ]
