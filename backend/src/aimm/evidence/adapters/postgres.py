@@ -1,8 +1,9 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 en 0006).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0007).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
-verwijderd (aimm_app heeft daar ook geen rechten voor). De actuele dataset is de
-levering van de laatste geslaagde import. De adapter commit nooit.
+verwijderd (aimm_app heeft daar ook geen rechten voor). De enige uitzondering is het
+brontype van een document met zijn omschrijving. De actuele dataset is de levering van de
+laatste geslaagde import. De adapter commit nooit.
 """
 
 from collections.abc import Mapping
@@ -21,6 +22,7 @@ from aimm.evidence.contracts import (
     Dataset,
     Document,
     DocumentMediaType,
+    DocumentSourceType,
     ImportOutcome,
     ImportRecord,
     ImportTarget,
@@ -52,13 +54,32 @@ def _is_media_type(value: object) -> TypeIs[DocumentMediaType]:
     return value in get_args(DocumentMediaType)
 
 
-_DOCUMENT_COLUMNS = "id, security_id, filename, media_type, size_bytes, sha256, added_at"
+def _is_source_type(value: object) -> TypeIs[DocumentSourceType]:
+    return value in get_args(DocumentSourceType)
+
+
+_DOCUMENT_COLUMNS = (
+    "id, security_id, filename, media_type, size_bytes, sha256, added_at, "
+    "source_type, source_description"
+)
 
 
 def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
-    document_id, security_id, filename, media_type, size_bytes, sha256, added_at = row[:7]
+    (
+        document_id,
+        security_id,
+        filename,
+        media_type,
+        size_bytes,
+        sha256,
+        added_at,
+        source_type,
+        source_description,
+    ) = row[:9]
     if not _is_media_type(media_type):
         raise ValueError(f"Onbekend mediatype in evidence.documents {document_id}")
+    if not _is_source_type(source_type):
+        raise ValueError(f"Onbekend brontype in evidence.documents {document_id}")
     return Document(
         id=document_id,
         security_id=security_id,
@@ -67,6 +88,8 @@ def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
         size_bytes=size_bytes,
         sha256=sha256,
         added_at=added_at,
+        source_type=source_type,
+        source_description=source_description,
     )
 
 
@@ -365,8 +388,9 @@ class PostgresEvidenceStore:
         row = self._session.execute(
             text(
                 "INSERT INTO evidence.documents (id, security_id, filename, media_type, "  # noqa: S608 — vaste tekst
-                "size_bytes, sha256, storage_ref, added_at) VALUES (:id, :security_id, "
-                ":filename, :media_type, :size_bytes, :sha256, :storage_ref, :added_at) "
+                "size_bytes, sha256, storage_ref, added_at, source_type, source_description) "
+                "VALUES (:id, :security_id, :filename, :media_type, :size_bytes, :sha256, "
+                ":storage_ref, :added_at, :source_type, :source_description) "
                 f"ON CONFLICT (security_id, sha256) DO NOTHING RETURNING {_DOCUMENT_COLUMNS}"
             ),
             {
@@ -378,6 +402,8 @@ class PostgresEvidenceStore:
                 "sha256": document.sha256,
                 "storage_ref": storage_ref,
                 "added_at": document.added_at,
+                "source_type": document.source_type,
+                "source_description": document.source_description,
             },
         ).one_or_none()
         if row is not None:
@@ -406,3 +432,25 @@ class PostgresEvidenceStore:
             {"id": document_id, "security_id": security_id},
         ).one_or_none()
         return None if row is None else (_to_document(row), row.storage_ref)
+
+    def set_document_source(
+        self,
+        security_id: UUID,
+        document_id: UUID,
+        source_type: DocumentSourceType,
+        source_description: str | None,
+    ) -> Document | None:
+        row = self._session.execute(
+            text(
+                "UPDATE evidence.documents SET source_type = :source_type, "  # noqa: S608 — vaste tekst
+                "source_description = :source_description "
+                f"WHERE id = :id AND security_id = :security_id RETURNING {_DOCUMENT_COLUMNS}"
+            ),
+            {
+                "id": document_id,
+                "security_id": security_id,
+                "source_type": source_type,
+                "source_description": source_description,
+            },
+        ).one_or_none()
+        return None if row is None else _to_document(row)

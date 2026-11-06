@@ -191,8 +191,8 @@ met publieke typen in `contracts.py`. De controle krijgt boekjaarkalender en waa
 gewone waarden en geeft per begrip en periode beschikbaar, ontbrekend, conflicterend of ongeldig.
 
 Documenten per aandeel (F2.4): `api.py` controleert type, grootte en bestandsnaam en
-legt het document vast (`evidence.documents`, alleen toevoegen, uniek per aandeel en
-SHA-256). Het bestand zelf staat achter de poort `_DocumentFiles`
+legt het document vast (`evidence.documents`, uniek per aandeel en SHA-256). Alleen
+brontype en omschrijving zijn te wijzigen (F2.8); de vaste lijst staat in `contracts.py`. Het bestand zelf staat achter de poort `_DocumentFiles`
 (`adapters/files.py`) in het volume `documents`, op zijn inhoudshash; de adapter weigert
 elke verwijzing buiten de documentmap. Application controleert het aandeel via
 Securities; Evidence kent aandelen alleen als ID. Controleren, hashen en het bestand

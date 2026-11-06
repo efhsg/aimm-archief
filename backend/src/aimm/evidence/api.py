@@ -25,6 +25,8 @@ from aimm.evidence.contracts import (
     DATASETS,
     DOCUMENT_FILENAME_MAX_LENGTH,
     DOCUMENT_MAX_BYTES,
+    DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH,
+    DOCUMENT_SOURCE_TYPES,
     MAX_AGE,
     NORMALIZATION_VERSION,
     PROVIDER,
@@ -38,6 +40,7 @@ from aimm.evidence.contracts import (
     DocumentDownload,
     DocumentMediaType,
     DocumentNotFoundError,
+    DocumentSourceType,
     DocumentUpload,
     Freshness,
     ImportOutcome,
@@ -128,6 +131,17 @@ class _EvidenceStore(Protocol):
 
     def document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str] | None:
         """Het document met zijn opslagverwijzing, alleen als het bij dit aandeel hoort."""
+        ...
+
+    def set_document_source(
+        self,
+        security_id: UUID,
+        document_id: UUID,
+        source_type: DocumentSourceType,
+        source_description: str | None,
+    ) -> Document | None:
+        """Wijzig alleen brontype en omschrijving; None als het document niet bij dit
+        aandeel hoort."""
         ...
 
 
@@ -323,14 +337,40 @@ def document_media_type(upload: DocumentUpload) -> DocumentMediaType:
     raise InvalidDocumentError("Alleen een PDF of platte tekst (UTF-8) kan worden toegevoegd.")
 
 
+def document_source(
+    source_type: str, source_description: str | None
+) -> tuple[DocumentSourceType, str | None]:
+    """Brontype en omschrijving als ze samen kloppen; anders InvalidDocumentError.
+
+    Een omschrijving van alleen spaties telt als geen omschrijving.
+    """
+    checked = next((item for item in DOCUMENT_SOURCE_TYPES if item == source_type), None)
+    if checked is None:
+        raise InvalidDocumentError(
+            f"Onbekend brontype; kies uit {', '.join(DOCUMENT_SOURCE_TYPES)}."
+        )
+    description = (source_description or "").strip() or None
+    if checked == "overig":
+        if description is None:
+            raise InvalidDocumentError("Bij brontype overig hoort een korte omschrijving.")
+        if len(description) > DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH:
+            raise InvalidDocumentError("De omschrijving is langer dan 200 tekens.")
+    elif description is not None:
+        raise InvalidDocumentError("Alleen bij brontype overig hoort een omschrijving.")
+    return checked, description
+
+
 def prepare_document(upload: DocumentUpload) -> PreparedDocument:
-    """Controleer het bestand en bepaal naam en SHA-256; raakt geen opslag."""
+    """Controleer bestand en brontype en bepaal naam en SHA-256; raakt geen opslag."""
+    source_type, source_description = document_source(upload.source_type, upload.source_description)
     media_type = document_media_type(upload)
     return PreparedDocument(
         filename=document_filename(upload.filename),
         media_type=media_type,
         sha256=hashlib.sha256(upload.content).hexdigest(),
         content=upload.content,
+        source_type=source_type,
+        source_description=source_description,
     )
 
 
@@ -373,9 +413,30 @@ class Evidence:
             size_bytes=len(document.content),
             sha256=document.sha256,
             added_at=now,
+            source_type=document.source_type,
+            source_description=document.source_description,
         )
         stored = self._store.add_document(candidate, storage_ref)
         return DocumentAdded(stored, created=stored.id == candidate.id)
+
+    def set_document_source(
+        self,
+        security_id: UUID,
+        document_id: UUID,
+        source_type: str,
+        source_description: str | None,
+    ) -> Document:
+        """Corrigeer het brontype; bestand, hash, naam, grootte en datum blijven gelijk.
+
+        Een document van een ander aandeel geeft niet-gevonden.
+        """
+        checked_type, checked_description = document_source(source_type, source_description)
+        updated = self._store.set_document_source(
+            security_id, document_id, checked_type, checked_description
+        )
+        if updated is None:
+            raise DocumentNotFoundError
+        return updated
 
     def documents(self, security_id: UUID) -> list[Document]:
         return self._store.documents(security_id)

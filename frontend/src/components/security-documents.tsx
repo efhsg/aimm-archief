@@ -8,7 +8,11 @@ import {
   errorMessage,
   isUnauthorized,
   listDocuments,
+  setDocumentSource,
+  SOURCE_TYPES,
   type DocumentInfo,
+  type DocumentSource,
+  type DocumentSourceType,
 } from "@/lib/api-client";
 
 type ListState =
@@ -25,6 +29,59 @@ const TYPE_LABEL: Record<DocumentInfo["media_type"], string> = {
   "text/plain": "Tekst",
 };
 
+const SOURCE_LABEL: Record<DocumentSourceType, string> = {
+  jaarverslag: "Jaarverslag",
+  kwartaalbericht: "Kwartaalbericht",
+  transcript: "Transcript",
+  presentatie: "Presentatie",
+  toezichthouder: "Toezichthouder",
+  statistiek: "Statistiek",
+  overig: "Overig",
+};
+
+// Een brontype in wording: leeg tot de eigenaar bewust kiest.
+type SourceDraft = { type: DocumentSourceType | ""; description: string };
+const EMPTY_SOURCE: SourceDraft = { type: "", description: "" };
+
+function sourceLabel(document: DocumentInfo): string {
+  const label = SOURCE_LABEL[document.source_type];
+  return document.source_description ? `${label}: ${document.source_description}` : label;
+}
+
+// Het verzoek als de keuze compleet is: een type, en bij Overig een omschrijving.
+function completeSource(draft: SourceDraft): DocumentSource | null {
+  if (draft.type === "") return null;
+  if (draft.type !== "overig") return { source_type: draft.type, source_description: null };
+  const description = draft.description.trim();
+  return description ? { source_type: "overig", source_description: description } : null;
+}
+
+// Brontype verplicht; de omschrijving alleen bij Overig.
+function SourceFields({ id, draft, disabled, onChange }: {
+  id: string; draft: SourceDraft; disabled: boolean; onChange: (draft: SourceDraft) => void;
+}) {
+  return (
+    <>
+      <label htmlFor={`${id}-type`}>Brontype</label>
+      <select id={`${id}-type`} required value={draft.type} disabled={disabled}
+        onChange={(event) => {
+          const type = SOURCE_TYPES.find((item) => item === event.target.value) ?? "";
+          onChange({ type, description: type === "overig" ? draft.description : "" });
+        }}>
+        <option value="" disabled>Kies een brontype…</option>
+        {SOURCE_TYPES.map((type) => <option key={type} value={type}>{SOURCE_LABEL[type]}</option>)}
+      </select>
+      {draft.type === "overig" && (
+        <>
+          <label htmlFor={`${id}-description`}>Omschrijving</label>
+          <input id={`${id}-description`} required maxLength={200} value={draft.description}
+            disabled={disabled} onChange={(event) => onChange({ ...draft, description: event.target.value })} />
+        </>
+      )}
+    </>
+  );
+}
+
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
@@ -36,12 +93,15 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
 }
 
-// Documenten in het dossier: toevoegen, lijst (nieuwste eerst) en ophalen als download.
+// Documenten in het dossier: toevoegen met brontype, lijst (nieuwste eerst), brontype
+// corrigeren en ophalen als download.
 // Een document opent nooit in de pagina; de browser bewaart het als bestand.
 export function SecurityDocuments({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [action, setAction] = useState<Action>({ status: "idle" });
   const [file, setFile] = useState<File | null>(null);
+  const [source, setSource] = useState<SourceDraft>(EMPTY_SOURCE);
+  const [editing, setEditing] = useState<{ id: string; draft: SourceDraft } | null>(null);
   const [reload, setReload] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -79,19 +139,36 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || action.status === "busy") return;
+    const chosen = completeSource(source);
+    if (!file || !chosen || action.status === "busy") return;
     if (file.size === 0) { setAction({ status: "error", message: "Het bestand is leeg." }); return; }
     if (file.size > MAX_BYTES) {
       setAction({ status: "error", message: "Het bestand is groter dan 50 MB." });
       return;
     }
     const known = list.status === "ready" ? new Set(list.documents.map((item) => item.id)) : new Set<string>();
-    run(`${file.name} toevoegen…`, (signal) => addDocument(securityId, file, signal), (added) => {
+    run(`${file.name} toevoegen…`, (signal) => addDocument(securityId, file, chosen, signal), (added) => {
       setFile(null);
+      setSource(EMPTY_SOURCE);
       if (input.current) input.current.value = "";
       setReload((value) => value + 1);
-      return known.has(added.id) ? `${added.filename} stond al in dit dossier.` : `${added.filename} is toegevoegd.`;
+      // Een bestaand document houdt zijn eigen brontype; zeg welk.
+      return known.has(added.id)
+        ? `${added.filename} stond al in dit dossier, met brontype ${sourceLabel(added)}.`
+        : `${added.filename} is toegevoegd als ${sourceLabel(added)}.`;
     });
+  }
+
+  function saveSource(event: FormEvent<HTMLFormElement>, document: DocumentInfo, draft: SourceDraft) {
+    event.preventDefault();
+    const chosen = completeSource(draft);
+    if (!chosen || action.status === "busy") return;
+    run(`Brontype van ${document.filename} wijzigen…`,
+      (signal) => setDocumentSource(securityId, document.id, chosen, signal), (changed) => {
+        setEditing(null);
+        setReload((value) => value + 1);
+        return `${changed.filename} heeft nu brontype ${sourceLabel(changed)}.`;
+      });
   }
 
   function download(document: DocumentInfo) {
@@ -115,7 +192,8 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
         <label htmlFor="document-file">PDF of tekstbestand, tot 50 MB</label>
         <input id="document-file" ref={input} type="file" accept="application/pdf,text/plain,.pdf,.txt"
           disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAction({ status: "idle" }); }} />
-        <button type="submit" disabled={!file || busy}>Toevoegen</button>
+        <SourceFields id="document-source" draft={source} disabled={busy} onChange={setSource} />
+        <button type="submit" disabled={!file || !completeSource(source) || busy}>Toevoegen</button>
       </form>
       {action.status === "busy" && <p role="status">{action.label}</p>}
       {action.status === "done" && <p role="status">{action.message}</p>}
@@ -131,9 +209,26 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
                 title={`Downloaden: ${document.filename}`}>
                 {document.filename}
               </button>
+              <span>{sourceLabel(document)}</span>
               <span className="muted">
                 {TYPE_LABEL[document.media_type]} · {formatSize(document.size_bytes)} · {formatDate(document.added_at)}
               </span>
+              {editing?.id === document.id ? (
+                <form className="document-add" aria-label={`Brontype van ${document.filename}`}
+                  onSubmit={(event) => saveSource(event, document, editing.draft)}>
+                  <SourceFields id={`source-${document.id}`} draft={editing.draft} disabled={busy}
+                    onChange={(draft) => setEditing({ id: document.id, draft })} />
+                  <button type="submit" disabled={!completeSource(editing.draft) || busy}>Opslaan</button>
+                  <button type="button" disabled={busy} onClick={() => setEditing(null)}>Annuleren</button>
+                </form>
+              ) : (
+                <button type="button" className="link" disabled={busy}
+                  title={`Brontype wijzigen: ${document.filename}`}
+                  onClick={() => setEditing({ id: document.id, draft: {
+                    type: document.source_type, description: document.source_description ?? "" } })}>
+                  Brontype wijzigen
+                </button>
+              )}
             </li>
           ))}
         </ul>

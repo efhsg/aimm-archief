@@ -659,7 +659,7 @@
       },
       "post": {
         "summary": "Add Document",
-        "description": "Het bestand als body met zijn eigen Content-Type; de naam als queryparameter.",
+        "description": "Het bestand als body met zijn eigen Content-Type; naam, brontype en (bij `overig`)\nomschrijving als queryparameters. Hetzelfde bestand opnieuw geeft het bestaande\ndocument met zijn bewaarde brontype.",
         "operationId": "add_document_api_v1_securities__security_id__documents_post",
         "security": [
           {
@@ -689,6 +689,41 @@
               "minLength": 1,
               "maxLength": 1024,
               "title": "Filename"
+            }
+          },
+          {
+            "name": "source_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "jaarverslag",
+                "kwartaalbericht",
+                "transcript",
+                "presentatie",
+                "toezichthouder",
+                "statistiek",
+                "overig"
+              ],
+              "type": "string",
+              "title": "Source Type"
+            }
+          },
+          {
+            "name": "source_description",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Description"
             }
           }
         ],
@@ -726,7 +761,7 @@
             "description": "Groter dan 50 MB"
           },
           "422": {
-            "description": "Leeg, of geen PDF of UTF-8-tekst"
+            "description": "Leeg, geen PDF of UTF-8-tekst, of ongeldig brontype"
           }
         },
         "requestBody": {
@@ -749,6 +784,78 @@
       }
     },
     "/api/v1/securities/{security_id}/documents/{document_id}": {
+      "patch": {
+        "summary": "Set Document Source",
+        "description": "Corrigeert alleen brontype en omschrijving; bestand en hash blijven gelijk.",
+        "operationId": "set_document_source_api_v1_securities__security_id__documents__document_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentSourceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "415": {
+            "description": "Geen JSON"
+          },
+          "422": {
+            "description": "Ongeldig brontype of omschrijving"
+          }
+        }
+      },
       "get": {
         "summary": "Download Document",
         "operationId": "download_document_api_v1_securities__security_id__documents__document_id__get",
@@ -1292,6 +1399,30 @@
             "type": "string",
             "format": "date-time",
             "title": "Added At"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "jaarverslag",
+              "kwartaalbericht",
+              "transcript",
+              "presentatie",
+              "toezichthouder",
+              "statistiek",
+              "overig"
+            ],
+            "title": "Source Type"
+          },
+          "source_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Description"
           }
         },
         "type": "object",
@@ -1302,10 +1433,48 @@
           "media_type",
           "size_bytes",
           "sha256",
-          "added_at"
+          "added_at",
+          "source_type",
+          "source_description"
         ],
         "title": "DocumentResponse",
         "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud."
+      },
+      "DocumentSourceRequest": {
+        "properties": {
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "jaarverslag",
+              "kwartaalbericht",
+              "transcript",
+              "presentatie",
+              "toezichthouder",
+              "statistiek",
+              "overig"
+            ],
+            "title": "Source Type"
+          },
+          "source_description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_type"
+        ],
+        "title": "DocumentSourceRequest",
+        "description": "Brontype en omschrijving; de omschrijving alleen bij `overig`."
       },
       "HTTPValidationError": {
         "properties": {

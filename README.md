@@ -415,14 +415,30 @@ Git; ruwe antwoorden van de live-proef staan alleen in `artifacts/`.
 ## Documenten per aandeel (F2.4)
 
 In het dossier van een aandeel voegt **Documenten** een PDF of tekstbestand (UTF-8) tot
-50 MB toe; de lijst toont naam, type, grootte en datum, nieuwste bovenaan, en een klik
-op de naam downloadt het oorspronkelijke bestand. Hetzelfde bestand opnieuw bij
-hetzelfde aandeel geeft het bestaande document. Evidence bewaart het bestand ongewijzigd
-in het named volume `documents` (in `api` op `/data/documents`, op zijn SHA-256);
-PostgreSQL bewaart de metadata en een relatieve verwijzing (`evidence.documents`). Een
-document wordt niet gewijzigd of verwijderd. De upload gaat via de bestaande
+50 MB toe; de lijst toont naam, brontype, type, grootte en datum, nieuwste bovenaan, en
+een klik op de naam downloadt het oorspronkelijke bestand. Hetzelfde bestand opnieuw bij
+hetzelfde aandeel geeft het bestaande document, met zijn bewaarde brontype. Evidence
+bewaart het bestand ongewijzigd in het named volume `documents` (in `api` op
+`/data/documents`, op zijn SHA-256); PostgreSQL bewaart de metadata en een relatieve
+verwijzing (`evidence.documents`). Een document wordt niet verwijderd; alleen het
+brontype is te wijzigen. De upload gaat via de bestaande
 Next.js-rewrite; die buffert een requestbody tot 51 MB (`proxyClientMaxBodySize` in
 `frontend/next.config.ts`).
+
+**Brontype (F2.8).** Elk document heeft precies één brontype uit een vaste lijst:
+`jaarverslag`, `kwartaalbericht`, `transcript`, `presentatie`, `toezichthouder`,
+`statistiek` of `overig`. De lijst wijzigt alleen met een besluit. Het formulier begint
+zonder keuze; zonder brontype voegt het niets toe. Bij `overig` hoort een korte
+omschrijving (hoogstens 200 tekens), bij een ander type geen. De API weigert een
+ontbrekend of onbekend brontype, en `overig` zonder omschrijving, met 422 en slaat dan
+niets op. **Brontype wijzigen** bij een document in de lijst corrigeert alleen brontype
+en omschrijving; bestand, hash, naam, grootte en datum blijven gelijk
+(`PATCH /api/v1/securities/{id}/documents/{document_id}`).
+
+**Eerste indeling.** Migratie `0007` zet bestaande documenten op `overig` met de
+omschrijving `Nog niet ingedeeld`; de lijst toont ze als `Overig: Nog niet ingedeeld`.
+Deel ze daarna elk via **Brontype wijzigen** in. De migratie is alleen vooruit, zoals
+`0006`: terugzetten kan alleen met een passende back-up.
 
 | Handeling | Commando |
 |---|---|

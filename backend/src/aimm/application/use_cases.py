@@ -234,3 +234,20 @@ def open_document(
     """Alleen een document van dit aandeel; de aanroeper sluit de inhoud."""
     with open_evidence() as evidence:
         return evidence.open_document(security_id, document_id)
+
+
+def set_document_source(
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    document_id: UUID,
+    source_type: str,
+    source_description: str | None,
+) -> Document:
+    """Corrigeer brontype en omschrijving in één transactie; het bestand blijft gelijk.
+
+    Een onbekend aandeel of een document van een ander aandeel geeft niet-gevonden.
+    """
+    with open_evidence() as evidence:
+        return evidence.set_document_source(
+            security_id, document_id, source_type, source_description
+        )
