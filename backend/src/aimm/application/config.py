@@ -120,13 +120,15 @@ def load_auth_settings(environ: Mapping[str, str] = os.environ) -> AuthSettings:
 
 
 def load_eodhd_settings(environ: Mapping[str, str] = os.environ) -> EodhdSettings:
-    return _load(EodhdSettings, _EODHD_ENV, environ)
+    """Een lege `EODHD_BASE_URL` (zoals docker/eodhd-search.env die doorgeeft) betekent de
+    standaard; de sleutel blijft verplicht."""
+    names = _EODHD_ENV if environ.get("EODHD_BASE_URL") else {"api_key": "EODHD_API_KEY"}
+    return _load(EodhdSettings, names, environ)
 
 
 def load_search_settings(environ: Mapping[str, str] = os.environ) -> EodhdSettings | None:
     """Voor zoeken in de API: zonder (of met lege) sleutel None; dan blijft alleen handmatige
-    invoer. Een lege `EODHD_BASE_URL` betekent de standaard."""
+    invoer."""
     if not environ.get("EODHD_API_KEY"):
         return None
-    names = _EODHD_ENV if environ.get("EODHD_BASE_URL") else {"api_key": "EODHD_API_KEY"}
-    return _load(EodhdSettings, names, environ)
+    return load_eodhd_settings(environ)

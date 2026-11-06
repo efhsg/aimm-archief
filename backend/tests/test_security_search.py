@@ -15,7 +15,13 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from aimm.application.bootstrap import Runtime
-from aimm.application.config import AuthSettings, Settings, load_search_settings
+from aimm.application.config import (
+    AuthSettings,
+    ConfigurationError,
+    Settings,
+    load_eodhd_settings,
+    load_search_settings,
+)
 from aimm.application.http import build_app
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.api import search_instruments
@@ -170,3 +176,14 @@ def test_search_settings_are_optional_and_never_reveal_the_key() -> None:
     assert settings is not None
     assert settings.base_url == "https://eodhd.com/api"
     assert _LEVERANCIERSSLEUTEL not in repr(settings)
+
+
+def test_import_settings_treat_empty_base_url_as_default() -> None:
+    # docker/eodhd-search.env geeft zonder EODHD_BASE_URL een lege waarde door aan `api`;
+    # de CLI-import (`aimm import eodhd`) moet dan de standaard gebruiken (A1-F1).
+    key = {"EODHD_API_KEY": _LEVERANCIERSSLEUTEL}
+    assert load_eodhd_settings({**key, "EODHD_BASE_URL": ""}).base_url == "https://eodhd.com/api"
+    explicit = load_eodhd_settings({**key, "EODHD_BASE_URL": "http://nep:8080/api"})
+    assert explicit.base_url == "http://nep:8080/api"
+    with pytest.raises(ConfigurationError):
+        load_eodhd_settings({"EODHD_BASE_URL": ""})
