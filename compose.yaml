@@ -69,6 +69,14 @@ services:
       # Wijzigende browserrequests moeten van deze origin komen (ook de cookiehost).
       AIMM_WEB_ORIGIN: http://${AIMM_HOSTNAME:?}:${AIMM_WEB_PORT:?}
       AIMM_SESSION_DAYS: ${AIMM_SESSION_DAYS:-30}
+    # Leverancierssleutel uit .env, uitsluitend voor zoeken bij het aanmaken (F2.1); geen
+    # andere dienst krijgt hem. Alleen met een sleutel leest Compose docker/eodhd-search.env
+    # (EODHD_API_KEY en EODHD_BASE_URL); zonder sleutel staat er geen EODHD-variabele in de
+    # container, ook geen lege, en werkt alleen handmatige invoer. Importeren blijft
+    # `aimm import eodhd` (README).
+    env_file:
+      - path: ${EODHD_API_KEY:+docker/eodhd-search.env}
+        required: false
     # Documenten van Evidence (F2.4): eigen named volume, map van UID 1000 uit de image.
     volumes:
       - documents:/data/documents

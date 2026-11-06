@@ -3,7 +3,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { UnlockForm } from "@/components/unlock-form";
-import { createSecurity, errorMessage, isUnauthorized, type CreateSecurityRequest } from "@/lib/api-client";
+import {
+  createSecurity, errorMessage, isUnauthorized, searchSecurities,
+  type CreateSecurityRequest, type InstrumentMatch, type ListingProposal,
+} from "@/lib/api-client";
+
+// Een gekozen zoekresultaat: de beginwaarden van het formulier, daarna gewoon wijzigbaar.
+type Prefill = { match: InstrumentMatch; listings: ListingProposal[]; validFrom: string };
+
+type Search = { status: "idle" } | { status: "searching" } |
+  { status: "results"; matches: InstrumentMatch[] } | { status: "error"; message: string };
 
 export function SecurityCreate() {
   const router = useRouter();
@@ -11,8 +20,19 @@ export function SecurityCreate() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
+  // Een nieuwe sleutel bouwt het formulier opnieuw op met de beginwaarden van de keuze.
+  const [formKey, setFormKey] = useState(0);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+
+  function choose(match: InstrumentMatch, listings: ListingProposal[]) {
+    // Dezelfde datum als de import (`import_target`): vandaag in UTC.
+    setPrefill({ match, listings, validFrom: new Date().toISOString().slice(0, 10) });
+    setListingCount(listings.length);
+    setMessage(null);
+    setFormKey((key) => key + 1);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,35 +68,123 @@ export function SecurityCreate() {
     }
   }
 
+  const proposed = (index: number) => prefill?.listings[index];
   return <>
     {locked && <UnlockForm onUnlocked={() => setLocked(false)} />}
-    <form onSubmit={submit} className="create-security" hidden={locked}>
-      <fieldset disabled={saving}>
-        <legend>Effect</legend>
-        <label>Onderneming<input name="company_name" required maxLength={200} /></label>
-        <label>Naam aandeel<input name="name" required maxLength={200} /></label>
-        <label>ISIN<input name="isin" required maxLength={12} /></label>
-        <label>Aandelenklasse<input name="share_class" required maxLength={200} /></label>
-      </fieldset>
-      {Array.from({ length: listingCount }, (_, index) => <fieldset key={index} disabled={saving}>
-        <legend>Notering {index + 1}</legend>
-        <label>Beurs (MIC)<input name={`${index}-exchange`} required maxLength={4} /></label>
-        <label>Ticker<input name={`${index}-symbol`} required maxLength={200} /></label>
-        <label>Noteringsvaluta (ISO 4217)<input name={`${index}-currency`} required maxLength={3} /></label>
-        <label>Koerseenheid<input name={`${index}-quote_unit`} required type="number" min="0.00000001" step="any" defaultValue="1" /></label>
-        <p className="muted">Valuta-eenheden per koerspunt: 1 voor hele valuta, 0,01 voor pence in GBP.</p>
-        <details><summary>Leveranciersidentifier (optioneel)</summary>
-          <label>Leverancier<input name={`${index}-provider`} maxLength={200} /></label>
-          <label>Leverancierscode<input name={`${index}-code`} maxLength={200} /></label>
-          <label>Geldig vanaf<input name={`${index}-valid_from`} type="date" /></label>
-          <label>Geldig tot en met<input name={`${index}-valid_until`} type="date" /></label>
-        </details>
-      </fieldset>)}
-      <button type="button" disabled={saving} onClick={() => setListingCount((count) => count + 1)}>Notering toevoegen</button>{" "}
-      {listingCount > 1 && <button type="button" disabled={saving} onClick={() => setListingCount((count) => count - 1)}>Laatste notering verwijderen</button>}{" "}
-      <button type="submit" disabled={saving}>Aandeel aanmaken</button>
-      {saving && <p role="status">Aandeel opslaan…</p>}
-      {message && <p role="alert">Aanmaken mislukt: {message}</p>}
-    </form>
+    <div hidden={locked}>
+      <SecuritySearch disabled={saving} onChoose={choose} onLocked={() => setLocked(true)} />
+      <form key={formKey} onSubmit={submit} className="create-security">
+        <fieldset disabled={saving}>
+          <legend>Effect</legend>
+          <label>Onderneming<input name="company_name" required maxLength={200} defaultValue={prefill?.match.name} /></label>
+          <label>Naam aandeel<input name="name" required maxLength={200} defaultValue={prefill?.match.name} /></label>
+          <label>ISIN<input name="isin" required maxLength={12} defaultValue={prefill?.match.isin} /></label>
+          <label>Aandelenklasse<input name="share_class" required maxLength={200} /></label>
+          {prefill && <p className="muted">De leverancier kent geen aandelenklasse: vul die zelf in.</p>}
+        </fieldset>
+        {Array.from({ length: listingCount }, (_, index) => <fieldset key={index} disabled={saving}>
+          <legend>Notering {index + 1}</legend>
+          <label>Beurs (MIC)<input name={`${index}-exchange`} required maxLength={4} defaultValue={proposed(index)?.mic ?? undefined} /></label>
+          <label>Ticker<input name={`${index}-symbol`} required maxLength={200} defaultValue={proposed(index)?.symbol} /></label>
+          <label>Noteringsvaluta (ISO 4217)<input name={`${index}-currency`} required maxLength={3} defaultValue={proposed(index)?.currency ?? undefined} /></label>
+          <label>Koerseenheid<input name={`${index}-quote_unit`} required type="number" min="0.00000001" step="any"
+            defaultValue={proposed(index) ? proposed(index)?.quote_unit ?? undefined : "1"} /></label>
+          <p className="muted">Valuta-eenheden per koerspunt: 1 voor hele valuta, 0,01 voor pence in GBP.</p>
+          <details open={Boolean(proposed(index))}><summary>Leveranciersidentifier (optioneel)</summary>
+            <label>Leverancier<input name={`${index}-provider`} maxLength={200} defaultValue={proposed(index)?.provider} /></label>
+            <label>Leverancierscode<input name={`${index}-code`} maxLength={200} defaultValue={proposed(index)?.provider_code} /></label>
+            <label>Geldig vanaf<input name={`${index}-valid_from`} type="date" defaultValue={proposed(index) && prefill?.validFrom} /></label>
+            <label>Geldig tot en met<input name={`${index}-valid_until`} type="date" /></label>
+          </details>
+        </fieldset>)}
+        <button type="button" disabled={saving} onClick={() => setListingCount((count) => count + 1)}>Notering toevoegen</button>{" "}
+        {listingCount > 1 && <button type="button" disabled={saving} onClick={() => setListingCount((count) => count - 1)}>Laatste notering verwijderen</button>}{" "}
+        <button type="submit" disabled={saving}>Aandeel aanmaken</button>
+        {saving && <p role="status">Aandeel opslaan…</p>}
+        {message && <p role="alert">Aanmaken mislukt: {message}</p>}
+      </form>
+    </div>
   </>;
+}
+
+// Zoeken bij de leverancier: alleen een klik of Enter doet één request; typen doet niets.
+// Bij een fout of zonder sleutel blijft het formulier eronder gewoon bruikbaar.
+function SecuritySearch({ disabled, onChoose, onLocked }: {
+  disabled: boolean;
+  onChoose: (match: InstrumentMatch, listings: ListingProposal[]) => void;
+  onLocked: () => void;
+}) {
+  const [search, setSearch] = useState<Search>({ status: "idle" });
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (search.status === "searching") return;
+    const query = String(new FormData(event.currentTarget).get("q") ?? "");
+    const controller = new AbortController();
+    pending.current = controller;
+    setSearch({ status: "searching" });
+    try {
+      const matches = await searchSecurities(query, controller.signal);
+      if (!controller.signal.aborted) setSearch({ status: "results", matches });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      setSearch({ status: "error",
+        message: `${errorMessage(error)} Vul het formulier hieronder handmatig in.` });
+    }
+  }
+
+  return <section aria-label="Aandeel zoeken">
+    <form role="search" onSubmit={submit}>
+      <label>Zoek op naam, ticker of ISIN<input name="q" type="search" required minLength={2} maxLength={100} /></label>{" "}
+      <button type="submit" disabled={disabled || search.status === "searching"}>Zoeken</button>
+    </form>
+    {search.status === "searching" && <p role="status">Zoeken…</p>}
+    {search.status === "error" && <p role="alert">{search.message}</p>}
+    {search.status === "results" && (search.matches.length === 0
+      ? <p role="status">Geen gewone aandelen gevonden.</p>
+      : search.matches.map((match) => <SearchResult key={match.isin} match={match} disabled={disabled} onChoose={onChoose} />))}
+  </section>;
+}
+
+function SearchResult({ match, disabled, onChoose }: {
+  match: InstrumentMatch;
+  disabled: boolean;
+  onChoose: (match: InstrumentMatch, listings: ListingProposal[]) => void;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const chosen = new Set(new FormData(event.currentTarget).getAll("listing").map(String));
+    const listings = match.listings.filter((listing) => chosen.has(listing.provider_code));
+    if (listings.length === 0) {
+      setProblem("Kies minstens één notering.");
+      return;
+    }
+    setProblem(null);
+    onChoose(match, listings);
+  }
+
+  return <form onSubmit={submit} className="search-result">
+    <fieldset disabled={disabled}>
+      <legend>{match.name || "Naam onbekend"} · {match.isin}</legend>
+      <table>
+        <thead><tr><th>Kies</th><th>Ticker</th><th>Beurs</th><th>Valuta</th></tr></thead>
+        <tbody>
+          {match.listings.map((listing) => <tr key={listing.provider_code}>
+            <td><input type="checkbox" name="listing" value={listing.provider_code} defaultChecked={listing.primary}
+              aria-label={`${listing.provider_code} kiezen`} /></td>
+            <td>{listing.symbol}{listing.primary && <> <strong>(primair)</strong></>}</td>
+            <td>{listing.exchange_code} · {listing.mic ?? "MIC onbekend"}</td>
+            <td>{listing.currency ?? "onbekend"}</td>
+          </tr>)}
+        </tbody>
+      </table>
+      <button type="submit">Formulier invullen</button>
+      {problem && <p role="alert">{problem}</p>}
+    </fieldset>
+  </form>;
 }

@@ -11,7 +11,14 @@ from uuid import UUID
 
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
-from aimm.evidence.api import DocumentStorage, EodhdPort, Evidence, prepare_document
+from aimm.evidence.api import (
+    DocumentStorage,
+    EodhdPort,
+    Evidence,
+    SearchPort,
+    prepare_document,
+    search_instruments,
+)
 from aimm.evidence.contracts import (
     PROVIDER,
     Dataset,
@@ -23,6 +30,7 @@ from aimm.evidence.contracts import (
     DocumentUpload,
     ImportResult,
     ImportTarget,
+    InstrumentMatch,
     MissingProviderIdentifierError,
 )
 from aimm.securities.api import Securities
@@ -91,6 +99,20 @@ def request_restore(open_backups: OpenBackups, name: str) -> BackupJob:
 def create_security(open_securities: OpenSecurities, request: CreateSecurity) -> Security:
     with open_securities() as securities:
         return securities.create_security(request)
+
+
+class SearchUnavailableError(Exception):
+    """Zoeken bij de leverancier is niet ingesteld (geen sleutel); handmatig invoeren kan wel."""
+
+
+def search_securities(search: SearchPort | None, query: str) -> list[InstrumentMatch]:
+    """Een voorstel voor het aanmaakformulier: één leveranciersrequest, geen transactie of opslag.
+
+    Een ongeldige zoekterm geeft InvalidSearchQueryError zonder request.
+    """
+    if search is None:
+        raise SearchUnavailableError
+    return search_instruments(search, query)
 
 
 def import_target(security: Security, today: datetime) -> ImportTarget:

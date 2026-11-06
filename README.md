@@ -15,7 +15,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 |---|---|
 | `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities` en `aimm.backups` (modules) en `aimm.application` (HTTP, toegang, CLI, samenstelling) |
 | `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client, `src/generated/` komt uit OpenAPI, `tests/` bevat de Playwright-smoketest |
-| `docker/` | Dockerfiles (`tooling`-, `lockcheck`-, `app`-, `test`- en `e2e`-stage; `db.Dockerfile` met de stages `db` en `backup`), `setup-env.sh`, `db-init.sh` (databaserollen) en `backup.sh` (back-updienst) |
+| `docker/` | Dockerfiles (`tooling`-, `lockcheck`-, `app`-, `test`- en `e2e`-stage; `db.Dockerfile` met de stages `db` en `backup`), `setup-env.sh`, `db-init.sh` (databaserollen), `backup.sh` (back-updienst) en `eodhd-search.env` (leverancierssleutel naar `api`, alleen als `.env` er een heeft) |
 | `scripts/check.sh` | Laag 1 in één commando, ook in CI; controleert ook dat elk verify-script in `verify-select.sh` staat |
 | `scripts/api-types.sh` | OpenAPI-export en TypeScript-typen; `--check` is de driftcontrole |
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
@@ -330,6 +330,27 @@ wegwerpproject. Log: `artifacts/verify-f2.1-<UTC>.log`. Gelijktijdige duplicaten
 behoud van bestaande gegevens bij migratie dekken de integratietests
 (`docker compose run --build --rm test`).
 
+## Aandeel zoeken bij het aanmaken (F2.1)
+
+Boven het formulier op `/aandelen/nieuw` zoekt **Zoeken** (klik of Enter) bij EODHD op
+naam, ticker of ISIN; typen alleen doet niets. Eén zoekopdracht is precies één
+leveranciersrequest (`search/<term>`, `type=stock`, hoogstens 50 treffers) via
+`GET /api/v1/securities/search?q=<term>`, na ontgrendelen. De zoekterm is na trimmen 2 tot
+en met 100 tekens; anders volgt 422 zonder request.
+
+De uitkomst toont alleen gewone aandelen, per ISIN gegroepeerd, met per notering ticker,
+beurs en valuta; de primaire notering staat bovenaan en is voorgeselecteerd. Een ADR heeft
+een eigen ISIN en dus een eigen groep. **Formulier invullen** vult onderneming, naam, ISIN en
+per gekozen notering MIC, ticker, valuta, koerseenheid en leveranciersidentifier (`eodhd`,
+code zoals `AD.AS`, geldig vanaf vandaag in UTC) in. Alles blijft wijzigbaar; pas
+**Aandeel aanmaken** slaat op, via de gewone validatie. Zoeken slaat niets op.
+
+Onbekend blijft leeg en vul je zelf in: de aandelenklasse altijd, de MIC bij een beurscode
+buiten de vaste tabel (`AS`, `BR`, `PA`, `LSE`, `XETRA`, `F`, `STU`; `US` wijst niet op één
+beurs), en valuta en koerseenheid bij een code die geen ISO 4217 is, zoals `GBX`.
+Zonder sleutel (503) of bij een fout of onleesbaar antwoord van de leverancier (502) meldt
+het zoekvak dat; handmatig invullen werkt dan gewoon.
+
 ## Bedrijfsdata: EODHD-import (F2.6)
 
 Bedrijfsdata komt alleen via een expliciete import binnen. Dossier, API en analyses
@@ -346,9 +367,10 @@ docker compose run --rm -e EODHD_API_KEY api aimm import eodhd <effect-id> --dat
 docker compose run --rm -e EODHD_API_KEY api aimm import eodhd <effect-id> --dataset div --force
 ```
 
-`-e EODHD_API_KEY` zonder waarde neemt de sleutel uit `.env`; alleen deze eenmalige
-container krijgt hem, de draaiende `api`, `web` en de browser nooit. Zonder sleutel
-weigert de import met exit 2. Er loopt hoogstens één import tegelijk. Exit 0 bij een
+`-e EODHD_API_KEY` zonder waarde neemt de sleutel uit `.env`. Importeren gebeurt alleen
+zo, met de CLI. De draaiende `api` krijgt de sleutel ook, maar uitsluitend voor
+[zoeken bij het aanmaken](#aandeel-zoeken-bij-het-aanmaken-f21); `web`, `db`, `backup` en de
+browser krijgen hem nooit. Zonder sleutel weigert de import met exit 2. Er loopt hoogstens één import tegelijk. Exit 0 bij een
 gepubliceerde, ongewijzigde of overgeslagen import, 1 bij een mislukte.
 
 | Dataset | Request | Opslag | Actueel na de laatste geslaagde import |
@@ -510,8 +532,8 @@ beschrijft elke variabele.
 | `AIMM_SESSION_DAYS` | Optioneel: geldigheid van de sessiecookie in dagen (standaard 30) |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |
 | `AIMM_API_URL` | Interne API-URL voor de rewrite; build-argument van `web` (wijzigen vraagt een nieuwe `web`-build) |
-| `EODHD_API_KEY` | Leverancierssleutel, alleen voor `aimm import eodhd` via `docker compose run --rm -e EODHD_API_KEY api …`; geen dienst krijgt hem. Leeg mag; dan weigert alleen de import. Zie [Bedrijfsdata](#bedrijfsdata-eodhd-import-f26) |
-| `EODHD_BASE_URL` | Optioneel, alleen voor de nepleverancier van `verify-f2.6.sh` en de droge run van `verify-f2.6-live.sh`; standaard `https://eodhd.com/api` |
+| `EODHD_API_KEY` | Leverancierssleutel voor `aimm import eodhd` via `docker compose run --rm -e EODHD_API_KEY api …`, en als enige uitzondering voor zoeken bij het aanmaken in de dienst `api`; nooit voor `web`, `db`, `backup` of de browser. Leeg mag; dan weigert de import en werkt aanmaken alleen handmatig. Wijzigen vraagt `docker compose up -d api`. Zie [Bedrijfsdata](#bedrijfsdata-eodhd-import-f26) en [Aandeel zoeken](#aandeel-zoeken-bij-het-aanmaken-f21) |
+| `EODHD_BASE_URL` | Optioneel, alleen voor een nepleverancier (`verify-f2.6.sh`, de droge run van `verify-f2.6-live.sh`); leeg of afwezig is `https://eodhd.com/api` |
 | `AIMM_BACKUP_DIR` | Alleen main: `/srv/aimm-backups`, hostpad van de Engine voor de back-ups; zonder deze variabele het volume `backups`. Zie [Back-up en herstel](#back-up-en-herstel) |
 
 De API valideert zijn configuratie bij start en stopt met een melding die de

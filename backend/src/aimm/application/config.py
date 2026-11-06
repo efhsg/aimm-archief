@@ -66,7 +66,9 @@ class AuthSettings(BaseModel):
 
 
 class EodhdSettings(BaseModel):
-    """Leveranciersimport; alleen het importpad (`aimm import eodhd`) laadt dit."""
+    """Leverancierssleutel. Het importpad (`aimm import eodhd`) vereist hem; de API laadt hem
+    alleen voor zoeken bij het aanmaken (`load_search_settings`), de enige uitzondering.
+    Lezen en analyseren gebruiken hem nooit."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -119,3 +121,12 @@ def load_auth_settings(environ: Mapping[str, str] = os.environ) -> AuthSettings:
 
 def load_eodhd_settings(environ: Mapping[str, str] = os.environ) -> EodhdSettings:
     return _load(EodhdSettings, _EODHD_ENV, environ)
+
+
+def load_search_settings(environ: Mapping[str, str] = os.environ) -> EodhdSettings | None:
+    """Voor zoeken in de API: zonder (of met lege) sleutel None; dan blijft alleen handmatige
+    invoer. Een lege `EODHD_BASE_URL` betekent de standaard."""
+    if not environ.get("EODHD_API_KEY"):
+        return None
+    names = _EODHD_ENV if environ.get("EODHD_BASE_URL") else {"api_key": "EODHD_API_KEY"}
+    return _load(EodhdSettings, names, environ)

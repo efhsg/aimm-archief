@@ -157,6 +157,60 @@
         ]
       }
     },
+    "/api/v1/securities/search": {
+      "get": {
+        "summary": "Search Securities",
+        "description": "Zoekt bij de leverancier op naam, ticker of ISIN: precies één request, slaat niets op.",
+        "operationId": "search_securities_api_v1_securities_search_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 1000,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecuritySearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "422": {
+            "description": "Zoekterm leeg, korter dan 2 of langer dan 100 tekens"
+          },
+          "502": {
+            "description": "De leverancier gaf geen bruikbaar antwoord"
+          },
+          "503": {
+            "description": "Zoeken is niet ingesteld (geen leverancierssleutel)"
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}": {
       "get": {
         "summary": "Get Security",
@@ -1458,6 +1512,33 @@
         ],
         "title": "ImportRecord"
       },
+      "InstrumentMatch": {
+        "properties": {
+          "isin": {
+            "type": "string",
+            "title": "Isin"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "listings": {
+            "items": {
+              "$ref": "#/components/schemas/ListingProposal"
+            },
+            "type": "array",
+            "title": "Listings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isin",
+          "name",
+          "listings"
+        ],
+        "title": "InstrumentMatch",
+        "description": "Eén gewoon aandeel (één ISIN) met zijn noteringen, de primaire eerst."
+      },
       "Listing": {
         "properties": {
           "id": {
@@ -1499,6 +1580,76 @@
           "provider_identifiers"
         ],
         "title": "Listing"
+      },
+      "ListingProposal": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "exchange_code": {
+            "type": "string",
+            "title": "Exchange Code"
+          },
+          "mic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mic"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "quote_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Unit"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "provider_code": {
+            "type": "string",
+            "title": "Provider Code"
+          },
+          "primary": {
+            "type": "boolean",
+            "title": "Primary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "exchange_code",
+          "mic",
+          "currency",
+          "quote_unit",
+          "provider",
+          "provider_code",
+          "primary"
+        ],
+        "title": "ListingProposal",
+        "description": "Een notering zoals voorgesteld; None waar de leverancier geen betrouwbaar gegeven levert.\n\n`mic` alleen voor een bekende beurscode, `currency` alleen voor een ISO 4217-code, en\n`quote_unit` alleen als de valuta bekend is."
       },
       "ListingRequest": {
         "properties": {
@@ -1814,6 +1965,23 @@
           "listings"
         ],
         "title": "SecurityResponse"
+      },
+      "SecuritySearchResponse": {
+        "properties": {
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/InstrumentMatch"
+            },
+            "type": "array",
+            "title": "Matches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "matches"
+        ],
+        "title": "SecuritySearchResponse",
+        "description": "Voorstellen voor het aanmaakformulier: gewone aandelen per ISIN, primaire notering eerst."
       },
       "UnlockRequest": {
         "properties": {

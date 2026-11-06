@@ -38,7 +38,12 @@ Geen migratie en geen wijziging aan beschermde paden.
 
 ## Keuzes
 
-- **Lege sleutel.** Compose geeft `${EODHD_API_KEY:-}` door, dus een lege waarde betekent "geen
+- **Lege sleutel.** *Uitwerking run 98:* niet `${EODHD_API_KEY:-}` of een doorgifte zonder
+  waarde: Docker bewaart die als regel `EODHD_API_KEY` in de containerconfiguratie, en
+  `verify-f2.6.sh` (beschermd) eist dat `api` zonder sleutel geen `EODHD_`-regel heeft. Daarom
+  leest `api` `docker/eodhd-search.env` als optioneel `env_file` met pad
+  `${EODHD_API_KEY:+docker/eodhd-search.env}`: alleen met een sleutel komen beide variabelen
+  erin. Oorspronkelijk plan: Compose geeft `${EODHD_API_KEY:-}` door, dus een lege waarde betekent "geen
   zoekadapter". De route geeft dan 503 met een duidelijke melding. De API moet zonder sleutel
   gewoon starten. `load_eodhd_settings` blijft voor de CLI streng; de CLI moet zonder sleutel
   blijven weigeren. Geef `EODHD_BASE_URL` alleen door als hij een waarde heeft, of behandel

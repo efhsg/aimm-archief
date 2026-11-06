@@ -143,8 +143,10 @@ concrete adapters. `config.py` valideert de omgeving, `auth.py` controleert de s
 de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
 transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`) zijn de
-transportlagen. Alleen het importcommando laadt de leverancierssleutel en maakt via
-`bootstrap.py` de EODHD-adapter aan; de API-dienst kent hem niet. `http.py`
+transportlagen. Het importcommando laadt de leverancierssleutel en maakt via
+`bootstrap.py` de EODHD-adapter aan. De API-dienst krijgt de sleutel als enige
+uitzondering voor zoeken bij het aanmaken (`GET /api/v1/securities/search`); zonder sleutel
+maakt `bootstrap.py` geen zoekadapter. `http.py`
 controleert toegang, Origin en mediatype vóór elke use-case.
 Financiële logica hoort hier niet.
 
@@ -176,6 +178,9 @@ na validatie; `normalization.py` leest de opgeslagen payload decimaal. De levera
 zit achter de poort `EodhdPort` (`adapters/eodhd.py`); alleen de use-case
 `import_eodhd` roept die aan, tussen twee transacties en onder een advisory lock (één
 import tegelijk). Lezen (`company_data`, `company_dataset`) gebruikt alleen de opslag.
+Zoeken bij het aanmaken (`search_instruments` achter `SearchPort`, dezelfde adapter) doet
+één request zonder transactie of opslag en geeft een voorstel per ISIN (`InstrumentMatch`);
+Securities ziet dat voorstel pas als de gebruiker het formulier verstuurt.
 Evidence kent noteringen alleen als ID: Application zoekt via Securities de notering
 met een geldige `eodhd`-identifier. Zie [gebruik en verificatie](README.md#bedrijfsdata-eodhd-import-f26).
 
