@@ -50,6 +50,6 @@ Erwin voert na de release op `aimm-dev` uit en beoordeelt:
 
 ## Buiten deze opdracht
 
-- Tekstextractie en passages — stap 2, [F2.8 tekstextractie](../../f2-8-tekstextractie/spec.md).
+- Tekstextractie en passages — stap 2, [F2.8 tekstextractie](../f2-8-tekstextractie/spec.md).
 - Filteren of zoeken op brontype — pas zinvol bij de zoekfunctie.
 - De grondslag van een waarneming afleiden uit het brontype — hoort bij de afleiding van waarnemingen.
