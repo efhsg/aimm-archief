@@ -30,6 +30,9 @@ controles; draai niet standaard alle verify-scripts.
   of `verify-lib.sh` selecteert de tonende run zonder `--apply`).
 - Na een hard gestopte run: `sh scripts/verify-cleanup.sh` toont verlaten
   wegwerpprojecten, `--apply` ruimt ze op.
+- Een eenmalig proefscript hoort in `artifacts/`, een herhaalbare controle in een
+  verify-script. Zo bevat een feature-map alleen Markdown en kan die na acceptatie
+  worden gearchiveerd.
 
 ## Proportioneel testen
 
