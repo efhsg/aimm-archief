@@ -7,8 +7,8 @@ Alle leveranciersantwoorden zijn synthetisch.
 
 **Uitkomst.** Alle meetbare acceptatiecriteria zijn aangetoond. Er is geen migratie en geen
 nieuwe dependency. De bouw staat in `e7d7039`, het herstel van R1-F2 in `ab9f1fd` en dat van
-R1-F1 in `e1f0e01`, op de branch; er is niets gepusht of gemerged. Het enige beschermde pad
-dat wijzigt is `scripts/deploy.sh` (R1-F1), met expliciete toestemming van de eigenaar (zie
+R1-F1 in `e1f0e01` en dat van A1-F1 in `d8898c8`, op de branch; er is niets gepusht of
+gemerged. Het enige beschermde pad dat wijzigt is `scripts/deploy.sh` (R1-F1), met expliciete toestemming van de eigenaar (zie
 Herstelronde R2).
 
 ## Gewijzigde bestanden
@@ -24,7 +24,8 @@ Herstelronde R2).
   `type=stock`, `limit=50`, `fmt=json`. `fetch` en `search` delen `_get`, met dezelfde vaste
   foutmeldingen en sleutelverwijdering.
 - `backend/src/aimm/application/config.py`: `load_search_settings` (zonder of met lege sleutel
-  `None`, lege basis-URL = standaard) en de docstring van `EodhdSettings`.
+  `None`) en de docstring van `EodhdSettings`; `load_eodhd_settings` leest een lege basis-URL
+  als standaard (Herstelronde A1).
 - `backend/src/aimm/application/bootstrap.py`: `instrument_search` (zonder sleutel geen
   adapter) en `Runtime.search`.
 - `backend/src/aimm/application/use_cases.py`: `search_securities` en `SearchUnavailableError`.
@@ -51,7 +52,8 @@ Herstelronde R2).
 - `project/aimm_todo.md`: statusverwijzing. `plan.md`: uitwerking van de keuze "Lege sleutel".
 - `.ai/features/f2-1-zoeken/implementation/web-proof.sh` en `search-web.mjs` (nieuw): de
   webproef. Ze staan bij de feature en niet onder `scripts/verify-*`, omdat die paden
-  beschermd zijn. `verify-lib.sh` wordt ongewijzigd ingelezen.
+  beschermd zijn. `verify-lib.sh` wordt ongewijzigd ingelezen. Zo ook `cli-proof.sh` (nieuw,
+  Herstelronde A1) voor het CLI-importpad met een lege basis-URL.
 - `scripts/deploy.sh` (beschermd, met toestemming van de eigenaar): `EODHD_API_KEY` en
   `EODHD_BASE_URL` in de bestaande `unset` (Herstelronde R2).
 
@@ -269,9 +271,63 @@ faalgeval op `main` doorlopen. Consistent: het commentaar boven de `unset` ("all
 van deze map") klopt nu ook voor de EODHD-variabelen, net als `verify-lib.sh`, dat dezelfde
 twee variabelen al wiste. Compleet, DRY, YAGNI, KISS: één regel, geen ander gedrag.
 
+## Herstelronde A1 (A1-F1, afwijzing eigenaar)
+
+Geen echte leverancierscalls, niet tegen `aimm-dev`, geen merge of release, geen beschermd
+pad gewijzigd.
+
+**Oorzaak.** Met een sleutel en zonder `EODHD_BASE_URL` zet `docker/eodhd-search.env` een
+lege `EODHD_BASE_URL` in de dienst `api` (ook bij `docker compose run … api`). Alleen
+`load_search_settings` behandelde leeg als afwezig; `load_eodhd_settings` (CLI-import) gaf
+de lege waarde aan de URL-validatie, zodat het README-commando `aimm import eodhd` met
+exit 2 stopte. `verify-f2.6.sh` zag dit niet, omdat het altijd een expliciete basis-URL
+meegeeft.
+
+**Herstel** (commit `d8898c8`). `load_eodhd_settings` laat een lege `EODHD_BASE_URL` weg,
+zodat de standaard uit `EodhdSettings` geldt (één plek). `load_search_settings` controleert
+alleen nog de sleutel en roept daarna `load_eodhd_settings` aan. Een expliciete URL blijft
+gevalideerd; zonder sleutel weigert de CLI nog steeds. Zoekgedrag en de herstelpunten
+R1-F1 en R1-F2 zijn ongewijzigd.
+
+**Regressietest.** `test_import_settings_treat_empty_base_url_as_default` in
+`backend/tests/test_security_search.py`: sleutel + lege basis-URL geeft de standaard,
+een expliciete URL blijft, zonder sleutel `ConfigurationError`. Vóór het herstel gezien
+falen (`ConfigurationError` op `config.py:108`), daarna groen.
+
+**CLI-proef** (`.ai/features/f2-1-zoeken/implementation/cli-proof.sh`, nieuw), in een
+wegwerpproject met de nepleverancier:
+
+1. Sleutel gezet, `EODHD_BASE_URL` niet: `api` heeft één lege `EODHD_BASE_URL`-regel;
+   `load_eodhd_settings()` in de container geeft `https://eodhd.com/api`. Het
+   README-commando `dc run --rm -T -e EODHD_API_KEY api aimm import eodhd <id> --dataset eod`
+   komt voorbij de configuratie (geen "Ongeldige configuratie"). `HTTPS_PROXY` naar een
+   gesloten lokale poort houdt het request in de container: import `mislukt` (URLError),
+   exit 1, nul requests bij EODHD.
+2. Hetzelfde commando met `-e EODHD_BASE_URL` naar de nepleverancier: `gepubliceerd`,
+   3 feiten, 1 geteld request.
+3. Zonder sleutel: exit 2 met `EODHD_API_KEY`.
+4. Sleutel in geen enkel container- of proeflog.
+
+| Commando | Exit | Log |
+|---|---|---|
+| `uv run pytest -q tests/test_security_search.py -k empty_base_url` (vóór herstel) | 1, verwacht | (terminal) |
+| `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/f2-1-a1/check.log` |
+| `sh -c '. .ai/features/f2-1-zoeken/implementation/cli-proof.sh' scripts/cli-proof` (bron `d8898c8`) | 0, `F2.1 CLI-IMPORTPROEF GESLAAGD` | `artifacts/cli-proof-f2.1-zoeken-20261106T161413Z.log` |
+| `sh scripts/verify-select.sh main` | 0; `check.sh` en de integratiesuite | — |
+| `docker compose run --build --rm test` | TEST_RC | `artifacts/f2-1-a1/test.log` |
+| `sh scripts/verify-f2.1.sh` | F21_RC | F21_LOG |
+| `sh scripts/verify-f2.6.sh` | F26_RC | F26_LOG |
+
+**Zelfcontrole:** geen punten. Correct: normaal geval (lege URL → standaard, import loopt)
+en faalgevallen (geen sleutel, ongeldige expliciete URL blijft gevalideerd) doorlopen.
+Consistent: README (`leeg of afwezig is https://eodhd.com/api`) en het commentaar in
+`docker/eodhd-search.env` kloppen nu voor beide paden. Compleet: `grep` op
+`EODHD_BASE_URL` in `backend/`; geen andere lezer. DRY: de lege-URL-regel staat op één plek.
+YAGNI/KISS: één verplaatste regel en één test.
+
 ## Open punten
 
-- **Nieuwe onafhankelijke review** na herstelronde R2 (R1-F1 toegepast in `e1f0e01`).
+- **Nieuwe onafhankelijke review** na herstelronde A1 (A1-F1 hersteld in `d8898c8`).
 
 - **Bevestiging door de eigenaar.** De spec beweert dat de verify-scripts de sleutel in
   `api` niet controleren; `verify-f2.6.sh` doet dat wel. De conditionele `env_file` lost dit
