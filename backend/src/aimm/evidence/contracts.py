@@ -403,6 +403,16 @@ class DocumentUpload:
 
 
 @dataclass(frozen=True, slots=True)
+class PreparedDocument:
+    """Een gecontroleerd bestand met zijn veilige naam en inhoudshash, nog niet opgeslagen."""
+
+    filename: str
+    media_type: DocumentMediaType
+    sha256: str
+    content: bytes
+
+
+@dataclass(frozen=True, slots=True)
 class DocumentAdded:
     """`created` is False als hetzelfde bestand al bij dit aandeel hoorde."""
 

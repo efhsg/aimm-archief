@@ -33,6 +33,7 @@ docker/*.Dockerfile                       verify-deploy
 backend/src/aimm/backups/*                verify-backup
 docker/backup.sh                          verify-backup
 docker/db.Dockerfile                      verify-backup
+frontend/next.config.ts                   verify-backup
 .promptmanager/*                          verify-compose-setup
 docker/setup-env.sh                       verify-compose-setup
 backend/src/aimm/securities/*             verify-f2.1

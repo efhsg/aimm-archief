@@ -6,7 +6,11 @@
 # een mislukt herstel zonder gevolgen, rechten van aimm_app, de dienst als containerroot
 # zonder capabilities, en de bestemming: geen
 # bind-mount van een projectpad (alleen AIMM_BACKUP_DIR mag), en een niet-main-instantie
-# met AIMM_BACKUP_DIR weigert. Stopt bij de eerste afwijking (exit 1); log en
+# met AIMM_BACKUP_DIR weigert. Documenten (F2.4): een bestand van precies 50 MB heen en
+# terug via de web-ingang (Next.js) en 50 MB + 1 byte geweigerd, de kopie naar
+# /backups/documents met dezelfde SHA-256, een mislukte kopie die de back-up laat slagen
+# en bij de volgende back-up alsnog volgt, en te openen documenten na herstel van een
+# oudere back-up; alleen synthetische bestanden. Stopt bij de eerste afwijking (exit 1); log en
 # screenshots: artifacts/verify-backup-<UTC>.log en …-<label>.png. De werkinstantie
 # (aimm-dev of een worktree) en de back-upmap van main blijven onaangeroerd; geen
 # enkele stap mount een hostpad.
@@ -89,6 +93,27 @@ wait_job() {
 backups() { must dc exec -T backup ls -1A /backups; }
 
 count_own() { grep -cE '^aimm-[0-9]{8}T[0-9]{6}Z-(daily|manual|pre-restore)\.dump$' "$out"; }
+
+# Node-script via stdin in de e2e-container, met de sleutel als bearer en de web-origin
+# (WEB, ORIGIN, AIMM_KEY); het script print nooit de sleutel. $1: wat faalt bij exit ≠ 0.
+web_node() {
+    say "\$ dc run --rm -T --no-deps e2e node --input-type=module - (script: $1)"
+    { dc run --rm -T --no-deps -e AIMM_KEY -e WEB="$web" -e ORIGIN="$origin" e2e \
+        node --input-type=module - 2>&1; echo $? >"$rc_file"; } | tee "$out" | stamp
+    rc=$(cat "$rc_file")
+    say "  exit $rc"
+    [ "$rc" -eq 0 ] || fail "$1"
+}
+
+# Per bestand in /backups/documents: "<SHA-256 van de inhoud> <bestandsnaam>", gesorteerd.
+copied_documents() {
+    must dc exec -T backup sh -c 'cd /backups/documents 2>/dev/null || exit 0
+        for f in [0-9a-f][0-9a-f]/*; do
+            [ -f "$f" ] && printf "%s %s\n" "$(sha256sum <"$f" | cut -d" " -f1)" "${f#*/}"
+        done'
+    copies=$(tr -d '\r' <"$out" | LC_ALL=C sort)
+    [ -z "$(printf '%s\n' "$copies" | awk 'NF && $1 != $2')" ] || fail "kopie met een andere SHA-256 dan haar naam"
+}
 
 say "AIMM verificatie back-up; log: $log"
 
@@ -268,6 +293,95 @@ expect '"name":"Stand vóór mislukt herstel"'
 db_sql "SELECT count(*) FROM pg_views WHERE viewname = 'verify_blokkade'"
 [ "$(tr -d '\r\n' <"$out")" = 1 ] || fail "de blokkerende view is weg: het herstel is niet teruggedraaid"
 db_sql "DROP VIEW public.verify_blokkade"
+
+begin "Documenten via de web-ingang: precies 50 MB heen en terug, 50 MB + 1 byte geweigerd"
+web_node "documenten via de web-ingang" <<JS
+import { createHash, randomBytes } from "node:crypto";
+const base = process.env.WEB, headers = { Authorization: \`Bearer \${process.env.AIMM_KEY}\`, Origin: process.env.ORIGIN };
+const documents = \`\${base}/api/v1/securities/$security_id/documents\`;
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+let failed = 0;
+const check = (label, ok) => { console.log(\`\${ok ? "OK  " : "FOUT"} \${label}\`); if (!ok) failed += 1; };
+const add = (name, type, body) => fetch(\`\${documents}?filename=\${encodeURIComponent(name)}\`,
+  { method: "POST", headers: { ...headers, "Content-Type": type }, body, signal: AbortSignal.timeout(300_000) });
+const big = Buffer.concat([Buffer.from("%PDF-1.7\n"), randomBytes(50 * 1024 * 1024 - 9)]);
+const up = await add("jaarverslag 50MB.pdf", "application/pdf", big);
+const doc = await up.json();
+check(\`50 MB (\${big.length} bytes) toegevoegd: HTTP \${up.status}, \${doc.size_bytes} bytes\`, up.status === 201 && doc.size_bytes === big.length);
+check("SHA-256 van de API gelijk aan het origineel", doc.sha256 === sha(big));
+const down = await fetch(\`\${documents}/\${doc.id}\`, { headers, signal: AbortSignal.timeout(300_000) });
+const bytes = Buffer.from(await down.arrayBuffer());
+check(\`50 MB opgehaald: HTTP \${down.status}, \${bytes.length} bytes, byte-voor-byte gelijk\`, down.status === 200 && bytes.equals(big));
+const again = await add("kopie.pdf", "application/pdf", big);
+check(\`zelfde bestand opnieuw: HTTP \${again.status}, zelfde document\`, again.status === 200 && (await again.json()).id === doc.id);
+const over = await add("te-groot.pdf", "application/pdf", Buffer.concat([big, Buffer.from("x")]));
+check(\`50 MB + 1 byte: HTTP \${over.status} \${await over.text()}\`, over.status === 413);
+const text = await add("notulen.txt", "text/plain", "Notulen AVA — synthetisch\n");
+const note = await text.json();
+check(\`tekstbestand toegevoegd: HTTP \${text.status}\`, text.status === 201);
+console.log(\`SHA \${doc.sha256} \${note.sha256}\`);
+process.exit(failed ? 1 : 0);
+JS
+big_sha=$(sed -n 's/^SHA \([0-9a-f]\{64\}\) [0-9a-f]\{64\}$/\1/p' "$out")
+text_sha=$(sed -n 's/^SHA [0-9a-f]\{64\} \([0-9a-f]\{64\}\)$/\1/p' "$out")
+[ -n "$big_sha" ] && [ -n "$text_sha" ] || fail "geen SHA-256 van de toegevoegde documenten"
+db_sql "SELECT count(*) FROM evidence.documents"
+[ "$(tr -d '\r\n' <"$out")" = 2 ] || fail "verwacht twee documenten: een weigering liet iets achter"
+
+begin "Mislukte documentkopie: de back-up slaagt, het log meldt het"
+big_ref=$(printf '%s' "$big_sha" | cut -c1-2)/$big_sha
+# Tijdelijk onleesbaar voor de back-updienst (containerroot zonder capabilities).
+must dc exec -T api chmod 600 "/data/documents/$big_ref"
+api /api/v1/backups --method POST
+expect "HTTP 202"
+wait_job
+case $job in "manual|succeeded|aimm-"*"-manual.dump|") ;; *) fail "back-up niet geslaagd bij een mislukte kopie: $job" ;; esac
+must dc logs --no-color backup
+expect "Documentkopie mislukt: $big_ref"
+expect "Documentkopie onvolledig: 1 mislukt"
+copied_documents
+[ "$copies" = "$text_sha $text_sha" ] || fail "verwacht alleen het tekstbestand in /backups/documents: $copies"
+must dc exec -T api chmod 644 "/data/documents/$big_ref"
+
+begin "Volgende back-up kopieert het alsnog: elk document in /backups/documents, met dezelfde SHA-256"
+api /api/v1/backups --method POST
+wait_job
+case $job in "manual|succeeded|aimm-"*"-manual.dump|") ;; *) fail "geen geslaagde back-up: $job" ;; esac
+older=$(printf '%s' "$job" | cut -d'|' -f3)
+db_sql "SELECT sha256 || ' ' || sha256 FROM evidence.documents ORDER BY 1"
+expected=$(tr -d '\r' <"$out" | LC_ALL=C sort)
+copied_documents
+[ "$copies" = "$expected" ] || fail "documenten en kopieën verschillen: '$copies' tegenover '$expected'"
+say "Beide documenten staan in /backups/documents; inhoud, naam en metadata hebben dezelfde SHA-256"
+
+begin "Herstel van de oudere back-up $older: de documenten daaruit zijn te openen"
+web_node "nieuw document na de back-up" <<JS
+const r = await fetch("$web/api/v1/securities/$security_id/documents?filename=na-backup.txt", { method: "POST",
+  headers: { Authorization: \`Bearer \${process.env.AIMM_KEY}\`, Origin: process.env.ORIGIN, "Content-Type": "text/plain" },
+  body: "Toegevoegd na de back-up\n" });
+console.log(\`nieuw document na de back-up: HTTP \${r.status}\`);
+process.exit(r.status === 201 ? 0 : 1);
+JS
+api "/api/v1/backups/$older/restore" --method POST
+expect "HTTP 202"
+wait_job
+case $job in "restore|succeeded|$older|Hersteld; vooraf bewaard als aimm-"*) ;; *) fail "herstel niet geslaagd: $job" ;; esac
+web_node "documenten na herstel" <<JS
+import { createHash } from "node:crypto";
+const headers = { Authorization: \`Bearer \${process.env.AIMM_KEY}\` };
+const documents = "$web/api/v1/securities/$security_id/documents";
+const list = await (await fetch(documents, { headers })).json();
+let failed = list.map((d) => d.sha256).sort().join(" ") === ["$big_sha", "$text_sha"].sort().join(" ") ? 0 : 1;
+console.log(\`\${failed ? "FOUT" : "OK  "} na herstel de documenten van de back-up: \${list.map((d) => d.filename).join(", ")}\`);
+for (const d of list) {
+  const r = await fetch(\`\${documents}/\${d.id}\`, { headers, signal: AbortSignal.timeout(300_000) });
+  const sha = createHash("sha256").update(Buffer.from(await r.arrayBuffer())).digest("hex");
+  const ok = r.status === 200 && sha === d.sha256;
+  if (!ok) failed += 1;
+  console.log(\`\${ok ? "OK  " : "FOUT"} te openen: \${d.filename}, HTTP \${r.status}, SHA-256 \${sha === d.sha256 ? "gelijk" : "anders"}\`);
+}
+process.exit(failed ? 1 : 0);
+JS
 
 begin "Toegang: zonder sleutel 401"
 api /api/v1/backups --auth none

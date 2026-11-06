@@ -79,6 +79,9 @@ van dat aandeel en opent het weer. Het bestand gaat mee in de back-up.
   en de eerstvolgende back-up kopieert de ontbrekende bestanden alsnog.
 - Geen nieuwe dependency: `backend/pyproject.toml` en de andere beschermde paden uit
   `.ai/loop.json` blijven ongewijzigd.
+  Uitzondering met toestemming van de eigenaar: de mountcontroles in `scripts/verify-1b.sh`
+  en `scripts/verify-backup.sh` kennen het documentvolume (zie het
+  [verslag](implementation/report.md#reparatieronde-mountcontroles)).
 - Geen echte documenten in Git; tests gebruiken kleine synthetische bestanden.
 - Niet testen tegen `aimm-dev`; alleen de release raakt die instantie.
 - Geen tekstextractie, geen leveranciersaanroep en geen uitvoering van bestandsinhoud:

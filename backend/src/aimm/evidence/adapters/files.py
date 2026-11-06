@@ -20,36 +20,45 @@ _FILE_MODE = 0o644
 _DIR_MODE = 0o755
 
 
+def _fsync_directory(path: Path) -> None:
+    directory = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 class LocalDocumentFiles:
     def __init__(self, root: Path) -> None:
         self._root = root
 
     def store(self, sha256: str, content: bytes) -> str:
-        """Schrijf naar een tijdelijk bestand in dezelfde map, fsync en hernoem atomair."""
+        """Schrijf naar een tijdelijk bestand in dezelfde map, fsync en hernoem atomair.
+
+        Elke geslaagde aanroep doet daarna zelf `fsync` op de submap en de documentmap,
+        ook als het bestand of de submap al bestond: een gelijktijdige of eerder mislukte
+        aanroep kan die nog niet hebben gesynchroniseerd.
+        """
         if not _SHA256.fullmatch(sha256):
             raise ValueError("ongeldige SHA-256")
         storage_ref = f"{sha256[:2]}/{sha256}"
         target = self._resolve(storage_ref)
-        if target.is_file():
-            return storage_ref
-        target.parent.mkdir(mode=_DIR_MODE, exist_ok=True)
-        target.parent.chmod(_DIR_MODE)
-        handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".", suffix=".part")
-        try:
-            with os.fdopen(handle, "wb") as file:
-                file.write(content)
-                file.flush()
-                os.fsync(file.fileno())
-            Path(temporary).chmod(_FILE_MODE)
-            Path(temporary).replace(target)
-        except BaseException:
-            Path(temporary).unlink(missing_ok=True)
-            raise
-        directory = os.open(target.parent, os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        if not target.is_file():
+            target.parent.mkdir(mode=_DIR_MODE, exist_ok=True)
+            target.parent.chmod(_DIR_MODE)
+            handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".", suffix=".part")
+            try:
+                with os.fdopen(handle, "wb") as file:
+                    file.write(content)
+                    file.flush()
+                    os.fsync(file.fileno())
+                Path(temporary).chmod(_FILE_MODE)
+                Path(temporary).replace(target)
+            except BaseException:
+                Path(temporary).unlink(missing_ok=True)
+                raise
+        _fsync_directory(target.parent)
+        _fsync_directory(target.parent.parent)
         return storage_ref
 
     def open(self, storage_ref: str) -> BinaryIO:

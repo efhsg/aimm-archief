@@ -1,9 +1,10 @@
 """Publieke Evidence-operaties: import plannen en vastleggen, lokaal lezen, en documenten.
 
 De opslag wordt geïnjecteerd via de interne protocollen `_EvidenceStore` (metadata) en
-`_DocumentFiles` (bestanden in de documentmap). De leverancier zit achter de poort
-`EodhdPort`; alleen het importpad (Application) roept die aan, tussen `plan_import` en
-`record_import` en buiten een open transactie. Lezen raakt de leverancier nooit.
+`_DocumentFiles` (bestanden in de documentmap); `DocumentStorage` schrijft een bestand
+zonder database, zodat Application dat buiten een open transactie doet. De leverancier
+zit achter de poort `EodhdPort`; alleen het importpad (Application) roept die aan, tussen
+`plan_import` en `record_import` en buiten een open transactie. Lezen raakt de leverancier nooit.
 """
 
 import hashlib
@@ -37,6 +38,7 @@ from aimm.evidence.contracts import (
     InvalidDeliveryError,
     InvalidDocumentError,
     NormalizedFacts,
+    PreparedDocument,
     ProviderRequest,
     ProviderResponse,
 )
@@ -203,32 +205,55 @@ def document_media_type(upload: DocumentUpload) -> DocumentMediaType:
     raise InvalidDocumentError("Alleen een PDF of platte tekst (UTF-8) kan worden toegevoegd.")
 
 
+def prepare_document(upload: DocumentUpload) -> PreparedDocument:
+    """Controleer het bestand en bepaal naam en SHA-256; raakt geen opslag."""
+    media_type = document_media_type(upload)
+    return PreparedDocument(
+        filename=document_filename(upload.filename),
+        media_type=media_type,
+        sha256=hashlib.sha256(upload.content).hexdigest(),
+        content=upload.content,
+    )
+
+
+class DocumentStorage:
+    """De documentbestanden zonder database: Application roept `store` buiten elke
+    transactie aan, vóór het vastleggen van de metadata."""
+
+    def __init__(self, files: _DocumentFiles) -> None:
+        self._files = files
+
+    def store(self, document: PreparedDocument) -> str:
+        """Bewaar de inhoud ongewijzigd; geeft de opslagverwijzing voor de metadata.
+
+        Het bestand staat er vóór de metadata; een bestand zonder metadata is onschadelijk.
+        """
+        return self._files.store(document.sha256, document.content)
+
+
 class Evidence:
     def __init__(self, store: _EvidenceStore, files: _DocumentFiles) -> None:
         self._store = store
         self._files = files
 
-    def add_document(
-        self, security_id: UUID, upload: DocumentUpload, now: datetime
-    ) -> DocumentAdded:
-        """Bewaar het bestand ongewijzigd en leg de metadata vast.
+    def find_document(self, security_id: UUID, sha256: str) -> Document | None:
+        """Hetzelfde bestand bij dit aandeel, als het er al is."""
+        return self._store.find_document(security_id, sha256)
 
-        Het bestand staat er vóór de metadata; een bestand zonder metadata is onschadelijk.
-        Hetzelfde bestand bij hetzelfde aandeel geeft het bestaande document terug.
+    def record_document(
+        self, security_id: UUID, document: PreparedDocument, storage_ref: str, now: datetime
+    ) -> DocumentAdded:
+        """Leg de metadata vast van een al opgeslagen bestand.
+
+        Is hetzelfde bestand intussen bij dit aandeel toegevoegd, dan het bestaande document.
         """
-        media_type = document_media_type(upload)
-        sha256 = hashlib.sha256(upload.content).hexdigest()
-        existing = self._store.find_document(security_id, sha256)
-        if existing is not None:
-            return DocumentAdded(existing, created=False)
-        storage_ref = self._files.store(sha256, upload.content)
         candidate = Document(
             id=uuid4(),
             security_id=security_id,
-            filename=document_filename(upload.filename),
-            media_type=media_type,
-            size_bytes=len(upload.content),
-            sha256=sha256,
+            filename=document.filename,
+            media_type=document.media_type,
+            size_bytes=len(document.content),
+            sha256=document.sha256,
             added_at=now,
         )
         stored = self._store.add_document(candidate, storage_ref)

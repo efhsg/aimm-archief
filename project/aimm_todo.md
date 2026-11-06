@@ -2,7 +2,7 @@
 
 **Datum:** 1 november 2026
 
-**Status:** Fase 1 geaccepteerd; zie het [archief fase 1](aimm_implementation_report_phase1.md). Fase 2 loopt: de voorbereiding is af, de inhoud (F2.1–F2.4, F2.6–F2.9) nog niet.
+**Status:** Fase 1 geaccepteerd; zie het [archief fase 1](aimm_implementation_report_phase1.md). Fase 2 loopt: de voorbereiding is af, F2.4 en F2.6 zijn af (F2.4 op 6 november 2026 geaccepteerd door Erwin, run 96); F2.1–F2.3 en F2.7–F2.9 nog niet.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -50,7 +50,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [ ] Beperkte handmatige aanvullingen en correcties met expliciete bronselectie realiseren; leveranciersdata en historie behouden.
 - [x] Eerste leveranciersadapter (EODHD) binnen Evidence bouwen: gerichte import, blijvende ruwe en genormaliseerde bedrijfsdata en herkomst volgens het MVP-contract. Opdracht: [F2.6 EODHD-import](opdrachten/f2.6-eodhd-import.md). Gebouwd, geverifieerd, ook live; gereviewd (PASS), herstel verwerkt, gemerged en op aimm-dev gedeployd. Zie het [verslag](aimm_implementation_report.md#merge-ci-en-deploy-f26-claude-3-november-2026).
 - [x] Fixture en echte import toetsen; lokale dataset met geblokkeerde leverancierstoegang lezen en herstellen. Geverifieerd met F2.6, gemerged en gedeployd.
-- [ ] Tiptap-notities, documentopslag en zoeken realiseren volgens de techstack. Documentopslag met back-up gebouwd in de lus F2.4 ([verslag](../.ai/features/f2-4/implementation/report.md)); de mountcontroles van `verify-1b.sh` en `verify-backup.sh` kennen het documentvolume en zijn groen. Open: de acceptatie door Erwin op aimm-dev, notities (F2.2) en zoeken (F2.3).
+- [ ] Tiptap-notities, documentopslag en zoeken realiseren volgens de techstack. Documentopslag met back-up gebouwd in de lus F2.4 ([verslag](../.ai/features/f2-4/implementation/report.md)); de mountcontroles van `verify-1b.sh` en `verify-backup.sh` kennen het documentvolume en zijn groen. Op 6 november 2026 geaccepteerd door Erwin (run 96); de herhaalbare controle staat in `scripts/verify-backup.sh` ([herstel](../.ai/features/f2-4-herstel/implementation/report.md)). Open: notities (F2.2) en zoeken (F2.3).
 - [ ] Teksthoudende PDF's en aangeleverde tekst ontsluiten met bron-/pagina-/passageverwijzingen; onleesbare inhoud zichtbaar afhandelen.
 
 ## Fase 3 — Eerste financiële analyse
