@@ -111,17 +111,66 @@ Eén punt hersteld (Correct): de eerste versie van de migratietest gebruikte bro
 `overig` zonder omschrijving en faalde. Verder geen punten.
 
 - Correct: normaal pad (upload → `bezig` → `gereed`) en faalpaden (kapot, wachtwoord,
-  limiet, ontbrekend bestand, onverwachte fout) eindigen in een status. Een fout bij het
-  vastleggen laat `bezig` staan; opnieuw starten blijft dan mogelijk. Een trage oudere run
-  overschrijft nooit een nieuwere.
+  limiet, ontbrekend bestand, onverwachte fout) eindigen in een status. Een trage oudere
+  run overschrijft nooit een nieuwere. (Een fout bij het vastleggen liet hier eerst `bezig`
+  staan; hersteld na de review, zie hieronder.)
 - Consistent: README, ARCHITECTURE en de docstrings noemen dezelfde statussen, limieten en
   routes.
 - Compleet: elke lezer van `Document` (lijst, upload, PATCH) krijgt `extraction` via
   dezelfde `JOIN`.
 - YAGNI/KISS: geen leesscherm, zoeken, OCR, worker of jobtabel; geen spreker per passage.
 
+## Herstel na review (R1)
+
+Beide bevindingen zijn geldig en hersteld; de eerdere secties beschrijven `815783d`.
+
+| Bevinding | Herstel |
+|---|---|
+| R1-F1 (hoog): een fout bij vastleggen of commit liet `bezig` staan | `use_cases.run_extraction`: faalt het ophalen of vastleggen (ook de commit), dan is die transactie al teruggedraaid en legt precies één nieuwe transactie `mislukt` vast met de reden "uitkomst niet vastgelegd (<fouttype>)", zonder documenttekst. Die poging gaat door `record_extraction`, dus onder `FOR UPDATE` en alleen voor dezelfde `run_id`: een nieuwere start wint. Faalt ook die poging (database onbereikbaar), dan gaat de fout naar de aanroeper, logt `http.py` alleen het fouttype en blijft `bezig` staan. Er volgt geen verdere poging, dus geen lus. Een wegvallend proces kan niets meer vastleggen en laat ook `bezig` staan; README en ARCHITECTURE noemen beide gevallen |
+| R1-F2 (middel): geen test die faalt tussen DELETE en INSERT | Nieuwe integratietests met twee echte PostgreSQL-fouten, beide ná de `DELETE`: een NUL-teken in een passage (faalt bij de `INSERT`) en een uitgestelde constraint-trigger die de `COMMIT` zelf weigert |
+
+Nieuwe tests in `backend/tests/test_document_text_integration.py`:
+
+- `test_a_failed_write_or_commit_keeps_the_previous_passages_whole` (beide fouten): na
+  de mislukte vervanging ziet een andere verbinding exact dezelfde extractierij en alle
+  drie de vorige passages.
+- `test_a_failed_write_or_commit_ends_in_mislukt_after_rollback` (beide fouten):
+  `run_extraction` eindigt in `mislukt` voor dezelfde run, de reden bevat de passagetekst
+  niet, en er staan geen half geschreven passages.
+- `test_a_failed_write_never_overrides_a_newer_run_and_is_retried_once`: een nieuwere
+  start vóór de terugvalpoging blijft `bezig` met zijn eigen run; bij een onbereikbare
+  database volgt precies één terugvalpoging (drie transacties in totaal), dan de fout, en
+  `bezig` blijft.
+
+Dat deze tests de fouten vangen, is aangetoond door de code tijdelijk terug te zetten
+(`artifacts/f2-8-tekstextractie/mutation-repair.log`, daarna hersteld):
+
+| Tijdelijke fout | Uitkomst |
+|---|---|
+| Geen terugvalpoging (het oude gedrag) | 3 failed: beide `ends_in_mislukt` en `newer_run` |
+| `commit()` in de adapter tussen `DELETE` en `INSERT` | 4 failed: beide `keeps_the_previous_passages_whole` en beide `ends_in_mislukt` |
+| `run_id`-controle vervangen door alleen "rij bestaat" | 1 failed: `newer_run` |
+
+| Controle | Commando | Exit | Log |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/f2-8-tekstextractie/check-repair.log` |
+| Integratie | `docker compose run --build --rm test` | 0, 36 passed | `artifacts/f2-8-tekstextractie/test-repair.log` |
+
+Beide in het eigen Compose-project `pm36-wt142-58e2b9`, op de werkboom vóór de commit.
+`verify-select.sh` selecteert voor deze herstelwijziging geen ander script dan voor
+`815783d`. De gewijzigde backendcode raakt geen pad dat de eerdere verify-runs anders
+maakt; die zijn niet opnieuw gedraaid en staan voor de eindcommit open.
+
+Zelfcontrole herstel: geen nieuwe punten. Een bewuste keuze: na "uitkomst niet
+vastgelegd" is de vorige tekst weg, net als bij elke andere `mislukt`. De tekst is
+afgeleid en komt terug met **Opnieuw uitlezen**; zo toont de API nooit tekst bij een
+mislukte status.
+
 ## Open punten
 
+- Een nieuwe onafhankelijke review van dit herstel.
+- Valt de database weg tijdens het vastleggen en ook tijdens de ene terugvalpoging, dan
+  blijft `bezig` staan; de eigenaar start opnieuw. Er is geen automatische opruiming.
 - Review door een andere sessie en de acceptatietest van de eigenaar op `aimm-dev` na de
   release, waaronder de meting met een echt jaarverslag.
 - Een herstart van de API tijdens een extractie laat `bezig` staan, met de starttijd in de

@@ -5,7 +5,8 @@ in de TestClient na het antwoord en vóór de terugkeer, dus de uitkomst is dire
 
 Risico's: tekst op de verkeerde pagina, een scan of kapot bestand dat als gelezen telt,
 een proces dat na een limiet doorloopt, een herhaling die oude en nieuwe tekst mengt,
-tekst over de dossiergrens en een open transactie tijdens het uitlezen.
+tekst over de dossiergrens, een open transactie tijdens het uitlezen, en een mislukt
+vastleggen dat `bezig` laat staan of de vorige tekst half vervangt.
 """
 
 import threading
@@ -22,6 +23,7 @@ from fastapi.testclient import TestClient
 from pdf_samples import pdf
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError, OperationalError
 from test_security_identity import AHOLD, ASML
 
 from aimm.application import use_cases
@@ -352,6 +354,166 @@ def test_no_transaction_is_open_while_reading_the_text(
 
     assert recorded is not None
     assert recorded.status == "gereed"
+
+
+# Twee echte fouten van PostgreSQL bij het vastleggen, beide ná de DELETE van de oude
+# passages: een NUL-teken faalt bij de INSERT, en een uitgestelde trigger laat de COMMIT
+# zelf falen.
+_WRITE_FAILURE = "tekst\x00met NUL"
+_COMMIT_FAILURE = "commit-fout"
+_FAILURES = pytest.mark.parametrize("bad_text", [_WRITE_FAILURE, _COMMIT_FAILURE])
+
+
+def _refuse_commit_of(database_url: str) -> None:
+    """Een uitgestelde trigger weigert de COMMIT van een passage `commit-fout`."""
+    engine = create_engine(database_url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "CREATE FUNCTION evidence.refuse_commit() RETURNS trigger LANGUAGE plpgsql "
+                    "AS $$ BEGIN RAISE EXCEPTION 'commit geweigerd'; END $$"
+                )
+            )
+            connection.execute(
+                text(
+                    "CREATE CONSTRAINT TRIGGER refuse_commit AFTER INSERT "
+                    "ON evidence.document_passages DEFERRABLE INITIALLY DEFERRED "
+                    "FOR EACH ROW WHEN (NEW.text = 'commit-fout') "
+                    "EXECUTE FUNCTION evidence.refuse_commit()"
+                )
+            )
+    finally:
+        engine.dispose()
+
+
+def _stored(database_url: str) -> tuple[tuple[object, ...], list[tuple[object, ...]]]:
+    """De extractierij en alle passages, zoals een andere verbinding ze ziet."""
+    engine = create_engine(database_url, hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            extraction = connection.execute(
+                text("SELECT run_id, status, item_count, reason FROM evidence.document_extractions")
+            ).one()
+            passages = connection.execute(
+                text("SELECT position, text FROM evidence.document_passages ORDER BY position")
+            ).all()
+    finally:
+        engine.dispose()
+    return tuple(extraction), [tuple(passage) for passage in passages]
+
+
+class _FixedReader(DocumentReader):
+    def __init__(self, items: tuple[str, ...]) -> None:
+        self._items = items
+
+    def extract(self, document: Document, storage_ref: str) -> ExtractedText:
+        return ExtractedText("test", "1", self._items)
+
+
+@_FAILURES
+def test_a_failed_write_or_commit_keeps_the_previous_passages_whole(
+    make_client: Callable[[PdfText | None], tuple[Runtime, TestClient]],
+    test_database_url: str,
+    bad_text: str,
+) -> None:
+    runtime, client = make_client(None)
+    ahold = use_cases.create_security(runtime.securities, AHOLD).id
+    document_id = UUID(str(_upload(client, ahold, _REPORT)["id"]))
+    _refuse_commit_of(test_database_url)
+    before = _stored(test_database_url)
+    assert before[0][1] == "gereed"
+    assert len(before[1]) == 3
+
+    # Dezelfde run vervangt zijn tekst; de fout valt na de DELETE van de oude passages.
+    replacement = ExtractedText("test", "1", ("nieuw", bad_text, "nieuw"))
+    with pytest.raises(DBAPIError), runtime.evidence() as evidence:
+        evidence.record_extraction(
+            document_id, UUID(str(before[0][0])), replacement, datetime.now(UTC)
+        )
+
+    assert _stored(test_database_url) == before
+
+
+@_FAILURES
+def test_a_failed_write_or_commit_ends_in_mislukt_after_rollback(
+    make_client: Callable[[PdfText | None], tuple[Runtime, TestClient]],
+    test_database_url: str,
+    bad_text: str,
+) -> None:
+    runtime, client = make_client(None)
+    ahold = use_cases.create_security(runtime.securities, AHOLD).id
+    document_id = UUID(str(_upload(client, ahold, _REPORT)["id"]))
+    _refuse_commit_of(test_database_url)
+    started = use_cases.start_extraction(runtime.evidence, ahold, document_id, datetime.now(UTC))
+
+    recorded = use_cases.run_extraction(
+        runtime.evidence,
+        _FixedReader(("nieuw", bad_text)),
+        ahold,
+        document_id,
+        started.run_id,
+        lambda: datetime.now(UTC),
+    )
+
+    assert recorded is not None
+    assert recorded.run_id == started.run_id
+    assert recorded.status == "mislukt"
+    assert str(recorded.reason).startswith("uitkomst niet vastgelegd (")
+    assert bad_text not in str(recorded.reason)
+    assert _stored(test_database_url)[1] == []
+    assert _extraction(client, ahold, str(document_id))["status"] == "mislukt"
+
+
+def test_a_failed_write_never_overrides_a_newer_run_and_is_retried_once(
+    make_client: Callable[[PdfText | None], tuple[Runtime, TestClient]],
+    test_database_url: str,
+) -> None:
+    runtime, client = make_client(None)
+    ahold = use_cases.create_security(runtime.securities, AHOLD).id
+    document_id = UUID(str(_upload(client, ahold, _REPORT)["id"]))
+    reader = _FixedReader(("nieuw", _WRITE_FAILURE))
+
+    # Een nieuwere start tussen het mislukte vastleggen en de terugvalpoging wint.
+    opened = 0
+
+    @contextmanager
+    def newer_run_before_fallback() -> Iterator[Evidence]:
+        nonlocal opened
+        opened += 1
+        if opened == 3:
+            use_cases.start_extraction(runtime.evidence, ahold, document_id, datetime.now(UTC))
+        with runtime.evidence() as evidence:
+            yield evidence
+
+    started = use_cases.start_extraction(runtime.evidence, ahold, document_id, datetime.now(UTC))
+    open_evidence: Callable[[], AbstractContextManager[Evidence]] = newer_run_before_fallback
+    outcome = use_cases.run_extraction(
+        open_evidence, reader, ahold, document_id, started.run_id, lambda: datetime.now(UTC)
+    )
+    assert outcome is None
+    newer_run, status, _, _ = _stored(test_database_url)[0]
+    assert (newer_run != started.run_id, status) == (True, "bezig")
+
+    # Database onbereikbaar na het ophalen: één terugvalpoging, dan de fout; `bezig` blijft.
+    opened = 0
+
+    @contextmanager
+    def unavailable_after_reading() -> Iterator[Evidence]:
+        nonlocal opened
+        opened += 1
+        if opened > 1:
+            raise OperationalError("COMMIT", {}, ConnectionError("database onbereikbaar"))
+        with runtime.evidence() as evidence:
+            yield evidence
+
+    open_evidence = unavailable_after_reading
+    with pytest.raises(OperationalError):
+        use_cases.run_extraction(
+            open_evidence, reader, ahold, document_id, UUID(str(newer_run)), datetime.now
+        )
+    assert opened == 3
+    assert _stored(test_database_url)[0][:2] == (newer_run, "bezig")
 
 
 @pytest.mark.parametrize("test_database_url", ["0007"], indirect=True)

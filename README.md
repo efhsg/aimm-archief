@@ -451,10 +451,10 @@ dossier toont per document de status en ververst zichzelf zolang een document be
 | Status | Betekenis |
 |---|---|
 | Tekst niet uitgelezen | Geen extractie, zoals een document van vóór migratie `0008` |
-| `bezig` | De extractie loopt, met de starttijd. Blijft dit staan nadat de API herstartte, start dan opnieuw |
+| `bezig` | De extractie loopt, met de starttijd. Blijft dit staan nadat de API herstartte of de database onbereikbaar was, start dan opnieuw |
 | `gereed` | Tekst gevonden; een PDF noemt hoeveel pagina's geen tekst hebben |
 | `geen_tekst` | Leesbaar, maar nergens tekst, zoals een scan; telt niet als gelezen |
-| `mislukt` | Met een korte reden: kapotte PDF, wachtwoord, een limiet of een ontbrekend bestand |
+| `mislukt` | Met een korte reden: kapotte PDF, wachtwoord, een limiet, een ontbrekend bestand of "uitkomst niet vastgelegd" (de database weigerde de tekst; de vorige tekst is dan verwijderd, niet half vervangen) |
 
 Elke aanroep van `pdftotext` heeft een tijdlimiet van 120 seconden, een geheugenlimiet
 van 2 GiB (`prlimit --as`) en een uitvoerlimiet van 64 MiB (`prlimit --fsize`), zonder
@@ -619,7 +619,7 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | `backup` herstart steeds in een worktree: `Geweigerd: /backups is niet schrijfbaar … (eigenaar 999:999 …)` | Volume van vóór de dienst als containerroot draaide. Alleen in een worktree (de back-ups daarin gaan verloren): `docker compose rm -sf backup`, `docker volume rm <COMPOSE_PROJECT_NAME>_backups`, `docker compose up -d backup` |
 | Logboek van `backup`: `Documentkopie mislukt: <map>/<sha256>` | Het bestand is niet leesbaar voor de dienst (moet 0644 zijn, mappen 0755) of de bestemming is vol; de volgende back-up probeert het opnieuw |
 | Download: "Het bestand van dit document ontbreekt in de documentopslag" (500) | Het bestand staat niet (meer) in het volume `documents`: zet het terug uit de back-up (Documenten per aandeel → Documentvolume verloren) |
-| Document blijft `bezig` | De API herstartte tijdens het uitlezen; **Opnieuw uitlezen** start een nieuwe extractie |
+| Document blijft `bezig` | De API herstartte tijdens het uitlezen, of de database was onbereikbaar bij het vastleggen (logboek: `Tekstextractie niet vastgelegd`); **Opnieuw uitlezen** start een nieuwe extractie |
 | `mislukt`: "tijdlimiet van 120 seconden overschreden" of "uitvoerlimiet …" | Het bestand is te groot of te zwaar voor de limieten in `evidence/adapters/pdf_text.py`; meld het, de limieten zijn een besluit |
 | Upload: "Het bestand is groter dan 50 MB" (413) | Alleen bestanden tot 50 MB; een groter bestand wordt niet bewaard |
 | Herstel: `Niet hersteld: andere schemaversie …` | De back-up hoort bij een andere migratieversie dan de database; herstel alleen een back-up met dezelfde versie |

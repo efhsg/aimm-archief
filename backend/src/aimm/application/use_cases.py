@@ -285,17 +285,29 @@ def run_extraction(  # noqa: PLR0913, PLR0917 — transacties en extractor blijv
     Lezen en extraheren gebeuren buiten elke transactie; daarna vervangt één korte
     transactie de vorige uitkomst en tekst. Elke fout van de extractie eindigt in
     `mislukt`, zonder documenttekst in de reden.
+
+    Faalt het ophalen of vastleggen (ook de commit), dan is die transactie teruggedraaid
+    en legt precies één nieuwe transactie `mislukt` vast, alleen voor deze run. Faalt ook
+    die, bijvoorbeeld omdat de database onbereikbaar is, dan komt die fout naar de
+    aanroeper en blijft de status `bezig`, net als na een wegvallend proces.
     """
-    with open_evidence() as evidence:
-        document, storage_ref = evidence.extraction_source(security_id, document_id)
     try:
-        result = reader.extract(document, storage_ref)
+        with open_evidence() as evidence:
+            document, storage_ref = evidence.extraction_source(security_id, document_id)
+        try:
+            result = reader.extract(document, storage_ref)
+        except Exception as error:
+            result = ExtractedText(
+                "onbekend", None, (), f"onverwachte fout bij het uitlezen ({type(error).__name__})"
+            )
+        with open_evidence() as evidence:
+            return evidence.record_extraction(document_id, run_id, result, clock())
     except Exception as error:
-        result = ExtractedText(
-            "onbekend", None, (), f"onverwachte fout bij het uitlezen ({type(error).__name__})"
+        failure = ExtractedText(
+            "onbekend", None, (), f"uitkomst niet vastgelegd ({type(error).__name__})"
         )
-    with open_evidence() as evidence:
-        return evidence.record_extraction(document.id, run_id, result, clock())
+        with open_evidence() as evidence:
+            return evidence.record_extraction(document_id, run_id, failure, clock())
 
 
 def document_passage(

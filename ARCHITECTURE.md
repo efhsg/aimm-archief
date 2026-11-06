@@ -205,8 +205,9 @@ altijd opnieuw te maken (`evidence.document_extractions` en `evidence.document_p
 naar `adapters/pdf_text.py`, de enige plek die `pdftotext` aanroept, zonder shell en met
 tijd-, geheugen- en uitvoerlimiet. Application zet de extractie in een korte transactie op
 `bezig`, leest buiten elke transactie, en vervangt daarna in één transactie uitkomst en
-tekst. Alleen de run van de laatste start schrijft; een rijvergrendeling serialiseert
-gelijktijdige runs. Er is geen worker of jobtabel: de HTTP-laag start de extractie als
+tekst. Faalt dat vastleggen, dan legt één nieuwe transactie `mislukt` vast; er volgt
+geen verdere poging. Alleen de run van de laatste start schrijft; een rijvergrendeling
+serialiseert gelijktijdige runs. Er is geen worker of jobtabel: de HTTP-laag start de extractie als
 `BackgroundTasks` binnen het API-proces, na de upload of op verzoek. Zie
 [gebruik](README.md#documenten-per-aandeel-f24).
 

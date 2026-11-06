@@ -776,8 +776,9 @@ def _file_chunks(content: BinaryIO) -> Iterator[bytes]:
 def _extract_in_background(
     runtime: Runtime, security_id: UUID, document_id: UUID, run_id: UUID
 ) -> None:
-    """Achtergrondtaak na het antwoord; een fout bij vastleggen laat de status `bezig`
-    (opnieuw starten blijft mogelijk). Alleen het fouttype in het logboek."""
+    """Achtergrondtaak na het antwoord. Een fout bij vastleggen wordt `mislukt`; alleen als
+    ook dat niet lukt, blijft de status `bezig` (opnieuw starten blijft mogelijk). Alleen
+    het fouttype in het logboek."""
     try:
         use_cases.run_extraction(
             runtime.evidence,
