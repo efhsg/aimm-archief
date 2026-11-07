@@ -1,7 +1,7 @@
 # F2.7 normalisatie — Fundamentals naar financiële waarnemingen
 
-**Status:** ontwerpkeuzes door Erwin akkoord bevonden (7 november 2026); wacht op
-specreview, nog niet vrijgegeven voor de lus.
+**Status:** ontwerpkeuzes door Erwin akkoord bevonden (7 november 2026); specreview 1
+verwerkt (FN-001 t/m FN-007, besluit Erwin bij FN-006); nog niet vrijgegeven voor de lus.
 **Plan:** [plan van aanpak §5, F2.6/F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** de [todo](../../../project/aimm_todo.md): de import bewaart `fundamentals`
 alleen ruw ([`normalization.py`](../../../backend/src/aimm/evidence/normalization.py)), en
@@ -20,19 +20,23 @@ de voortgang staat alleen in de todo.
 Een geslaagde `fundamentals`-import levert naast de ruwe levering financiële
 waarnemingen per begrip en leveranciersperiode. Een pure koppelfunctie zet ze met een
 expliciete periodekoppeling om naar invoer voor de volledigheidscontrole. De controle
-past drie bronregels toe die tot nu toe ontbraken.
+past vier bronregels toe die tot nu toe ontbraken.
 
 ### 1. Catalogusversie 4
 
 - **Teken per begrip.** `Concept` krijgt `sign`: `niet-negatief` of `vrij`. Niet-negatief
   zijn: `netto_omzet`, `afschrijvingen_amortisatie`, `aandelengebaseerde_beloning`,
   `rentelasten_totaal`, `rentebaten`, `capex_totaal`, `leasebetalingen`,
-  `leaseaflossingen`, `betaald_dividend`, `inkoop_eigen_aandelen`, `liquide_middelen`,
+  `leaseaflossingen`, `betaald_dividend`, `liquide_middelen`,
   `kortlopende_beleggingen`, `bruto_schuld_zonder_leases`, `leaseverplichtingen`,
   `voorraden`, `handelsvorderingen`, `schulden_aan_leveranciers` en `aandelen_uitstaand`.
   Alle andere begrippen zijn `vrij`. Bij een uitgave of last noemt de definitie dat
-  positief de uitgave of last is (bijvoorbeeld "Inkoop eigen aandelen, netto, positief
-  is uitgaand").
+  positief de uitgave of last is (bijvoorbeeld "Capex totaal (materieel en immaterieel),
+  positief is uitgave").
+- **Netto aandeleninkoop** (besluit Erwin, 7 november, FN-006). `inkoop_eigen_aandelen`
+  krijgt de definitie "Netto inkoop eigen aandelen (inkoop min uitgifte), positief is
+  uitgaand" en teken `vrij`. Een jaar met netto uitgifte is een negatieve, bruikbare
+  waarde. Bron (E→D) en verplichting (V) blijven.
 - **Bundels gesplitst.** `resultaat_voor_belasting_en_belastinglast` wordt
   `resultaat_voor_belasting` en `belastinglast` (`vrij`; positief is last).
   `werkkapitaalposten` wordt `voorraden`, `handelsvorderingen` en
@@ -68,7 +72,7 @@ bronpad (bijvoorbeeld `Financials.Cash_Flow.yearly.2025-12-31.capitalExpenditure
 | `capex_totaal` | `Cash_Flow.capitalExpenditures` (leverancier: positief is uitgave) | gelijk |
 | `mutatie_werkkapitaal` | `Cash_Flow.changeInWorkingCapital` | gelijk |
 | `betaald_dividend` | `Cash_Flow.dividendsPaid` (leverancier: positief is uitgave) | gelijk |
-| `inkoop_eigen_aandelen` | `Cash_Flow.salePurchaseOfStock` (leverancier: negatief saldo is netto inkoop) | × −1 |
+| `inkoop_eigen_aandelen` | `Cash_Flow.salePurchaseOfStock` (leverancier: saldo; negatief is netto inkoop) | × −1 |
 | `liquide_middelen` | `Balance_Sheet.cash` (`cashAndEquivalents` is bij Ahold leeg) | gelijk |
 | `kortlopende_beleggingen` | `Balance_Sheet.shortTermInvestments` | gelijk |
 | `leaseverplichtingen` | `Balance_Sheet.capitalLeaseObligations` | gelijk |
@@ -121,11 +125,14 @@ afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
 
 - Een waarneming zonder link telt niet mee; zo blijft `"2026"` van `outstandingShares`
   (een lopend jaar) buiten de controle.
-- Een link waarvan de soort niet bij de periode past, of twee links voor dezelfde
-  sleutel of dezelfde periode, geeft een `ValueError`.
+- De bron van een link is het paar (periodesoort, leverancierssleutel). Jaar en Q4
+  mogen dus allebei sleutel `2025-12-31` hebben, met elk een eigen periode. Een link
+  waarvan de soort niet bij de periode past, twee links met hetzelfde paar, of twee
+  links naar dezelfde periode, geeft een `ValueError`.
 - Een stroom krijgt de periode; een stand krijgt `on_date` = einde van de periode.
-  Geven een jaar- en een kwartaalrij dezelfde stand op dezelfde datum met dezelfde
-  waarde, dan telt die één keer; bij verschillende waarden blijven beide staan.
+  Geven een jaar- en een kwartaalrij voor hetzelfde begrip een stand op dezelfde datum
+  met dezelfde waarde, eenheid en valuta, dan telt die één keer. Wijkt een van die
+  vier af, dan blijven beide staan, ongeacht de volgorde van de invoer.
 - Elke waarneming heeft bron `leverancier`, `chosen` onwaar en `document_confirmed`
   onwaar. Kiezen en bevestigen horen bij F2.9.
 
@@ -141,7 +148,13 @@ afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
   waarneming hebben, en de som van de kwartalen wijkt af van het jaar, dan krijgen de
   vereiste kwartaalcombinaties van dat jaar de status conflicterend, met het verschil in
   de reden. Het jaar blijft beschikbaar. Er is geen afrondingsmarge en niets wordt
-  gecorrigeerd. Zonder alle vier kwartalen volgt geen toets.
+  gecorrigeerd. Zonder vier bruikbare gekozen kwartalen volgt geen toets.
+- **R4 Kwartaalwaarde van de leverancier** (canonical-validatie §3: EODHD-kwartalen
+  zijn standaard E→D). Een waarneming van de leverancier voor een kwartaalperiode, of
+  op een kwartaaleinde dat geen boekjaareinde is, telt pas na documentbevestiging, ook
+  bij een begrip met bron E. Zonder bevestiging is ze ongeldig met de reden "waarde niet
+  bevestigd tegen het document". Jaarwaarden en standen op een boekjaareinde volgen de
+  bron van het begrip.
 
 ## Meetbare acceptatie
 
@@ -158,18 +171,43 @@ afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
    waarnemingen bij de levering en normalisatieversie 2; een tweede import met dezelfde
    inhoud maakt geen nieuwe rijen; lezen met geblokkeerde leverancier geeft dezelfde
    waarnemingen en nul requests; een ongeldige levering laat de actuele dataset staan.
+   Twee gerichte varianten:
+   - **Fout tijdens opslaan** (FN-004): bij een geldige vorige dataset faalt de volgende
+     import via de adaptergrens nadat de financiële rijen zijn toegevoegd en vóór de
+     importregistratie. Daarna bestaan geen nieuwe financiële rijen en geen nieuwe
+     geslaagde import, en het leespad levert de vorige levering.
+   - **Versieovergang** (FN-005): een levering die al met normalisatieversie 1 is
+     gepubliceerd (zonder financials) wordt met dezelfde inhoud opnieuw geïmporteerd.
+     De levering-ID blijft gelijk, de versie-2-waarnemingen ontstaan één keer, de
+     import met versie 1 blijft bestaan en het leespad levert versie 2. Een tweede
+     import onder versie 2 voegt niets toe.
 4. **Koppeling:** sleutel `2025-12-31` (`boekjaar`) koppelt via de link aan een boekjaar
-   van 30 december 2024 tot 28 december 2025; een sleutel zonder link ontbreekt in de
-   uitvoer; een dubbele link of een soortfout geeft `ValueError`; een gelijke jaar- en
-   kwartaalstand op dezelfde datum telt één keer.
-5. **R1–R3:** een gekozen leveranciersnul is ongeldig en na bevestiging beschikbaar; een
-   gekozen negatieve capex is ongeldig; vier gekozen kwartalen die niet optellen tot het
-   gekozen jaar geven conflicterend met het verschil, en het jaar blijft beschikbaar;
-   kwartalen die wel optellen blijven beschikbaar.
+   van 30 december 2024 tot 28 december 2025; links voor (`boekjaar`, `2025-12-31`) en
+   (`kwartaal`, `2025-12-31`) naar jaar en Q4 zijn samen toegestaan; een sleutel zonder
+   link ontbreekt in de uitvoer; een herhaald paar, een tweede link naar dezelfde
+   periode of een soortfout geeft `ValueError`; een gelijke jaar- en kwartaalstand op
+   dezelfde datum telt één keer; jaarstand 100 EUR en kwartaalstand 100 USD blijven
+   allebei staan, in beide invoervolgorden.
+5. **R1–R4:**
+   - Een gekozen leveranciersnul is ongeldig en na bevestiging beschikbaar.
+   - Een gekozen negatieve capex is ongeldig; een gekozen negatieve
+     `inkoop_eigen_aandelen` (netto uitgifte), bevestigd, is beschikbaar.
+   - Vier gekozen, bruikbare kwartalen die niet optellen tot het gekozen jaar geven
+     conflicterend met het verschil; het jaar blijft beschikbaar. Kwartalen die wel
+     optellen blijven beschikbaar.
+   - R3 toetst niet (FN-007): bij jaar 100 en bevestigde gekozen kwartalen 20/20/20
+     geeft een ontbrekend vierde kwartaal "ontbrekend", een gekozen onbevestigde
+     leveranciersnul "ongeldig" met de R1-reden, en een bevestigde maar niet gekozen 40
+     "ontbrekend" wegens de ontbrekende keuze. In alle drie blijven de drie kwartalen en
+     het jaar beschikbaar.
+   - Een gekozen leverancierskwartaal voor `netto_omzet` (bron E) zonder bevestiging is
+     ongeldig, ook als R3 niet toetst, en na bevestiging beschikbaar. Een gekozen
+     jaarwaarde voor `netto_omzet` zonder bevestiging is beschikbaar (R4).
 6. **Keten:** een synthetische fixture, genormaliseerd, gekoppeld met een synthetische
    kalender en in de test als gekozen gemarkeerd, geeft bij de controle: E-begrippen
-   uit de tabel beschikbaar, E→D-begrippen ongeldig met "waarde niet bevestigd tegen het
-   document", niet-gemapte D-begrippen ontbrekend, uitkomst onvolledig. Geen netwerk- of
+   uit de tabel beschikbaar voor boekjaren en boekjaareinden, maar ongeldig voor
+   kwartalen (R4); E→D-begrippen ongeldig met "waarde niet bevestigd tegen het
+   document"; niet-gemapte D-begrippen ontbrekend; uitkomst onvolledig. Geen netwerk- of
    databaseaanroep in normalisatie, koppeling en controle.
 
 ## Beoordeelbare acceptatie
@@ -179,7 +217,7 @@ afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
 - Normalisatie, koppeling en controle zijn rekenkern zonder infrastructuur; de
   opslag zit in de Postgres-adapter, zonder commit; geen repository per begrip.
 - Tests zijn kort en toetsen onderscheidend gedrag (mapping, teken, nul, koppeling,
-  R1–R3), geen implementatiedetails.
+  R1–R4), geen implementatiedetails.
 
 ## Beschermde invarianten
 
@@ -210,7 +248,7 @@ Erwin voert na de release uit en beoordeelt:
    `leaseverplichtingen` 11.974 mln, `liquide_middelen` 3.547 mln en
    `inkoop_eigen_aandelen` 1.008 mln, positief.
 3. Draait `cd backend && uv run --locked pytest -m "not integration" -v -k "volledigheid or normalis"`
-   en ziet R1–R3 en de keten slagen.
+   en ziet R1–R4 en de keten slagen.
 
 ## Buiten deze opdracht
 
