@@ -1,0 +1,224 @@
+# F2.7 normalisatie — Fundamentals naar financiële waarnemingen
+
+**Status:** ontwerpkeuzes door Erwin akkoord bevonden (7 november 2026); wacht op
+specreview, nog niet vrijgegeven voor de lus.
+**Plan:** [plan van aanpak §5, F2.6/F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** de [todo](../../../project/aimm_todo.md): de import bewaart `fundamentals`
+alleen ruw ([`normalization.py`](../../../backend/src/aimm/evidence/normalization.py)), en
+de bronregels uit [F2.7, Buiten deze proef](../f2-7/spec.md#buiten-deze-proef) wachten op
+genormaliseerde leverancierswaarden. F2.9 (bronselectie en snapshots) en fase 3 bouwen hierop.
+**Bronnen:** [canonical-validatie](../../../project/aimm_canonical_validatie.md) §2
+(gegevenslijst), §3 (mapping, tekens, nullen, kwartalen, kalender) en §4 punten 6–7;
+[MVP → Lokale bedrijfsdata](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron);
+[codestandaard](../../../.claude/rules/coding-standards.md);
+[testing](../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+de voortgang staat alleen in de todo.
+
+## Resultaat
+
+Een geslaagde `fundamentals`-import levert naast de ruwe levering financiële
+waarnemingen per begrip en leveranciersperiode. Een pure koppelfunctie zet ze met een
+expliciete periodekoppeling om naar invoer voor de volledigheidscontrole. De controle
+past drie bronregels toe die tot nu toe ontbraken.
+
+### 1. Catalogusversie 4
+
+- **Teken per begrip.** `Concept` krijgt `sign`: `niet-negatief` of `vrij`. Niet-negatief
+  zijn: `netto_omzet`, `afschrijvingen_amortisatie`, `aandelengebaseerde_beloning`,
+  `rentelasten_totaal`, `rentebaten`, `capex_totaal`, `leasebetalingen`,
+  `leaseaflossingen`, `betaald_dividend`, `inkoop_eigen_aandelen`, `liquide_middelen`,
+  `kortlopende_beleggingen`, `bruto_schuld_zonder_leases`, `leaseverplichtingen`,
+  `voorraden`, `handelsvorderingen`, `schulden_aan_leveranciers` en `aandelen_uitstaand`.
+  Alle andere begrippen zijn `vrij`. Bij een uitgave of last noemt de definitie dat
+  positief de uitgave of last is (bijvoorbeeld "Inkoop eigen aandelen, netto, positief
+  is uitgaand").
+- **Bundels gesplitst.** `resultaat_voor_belasting_en_belastinglast` wordt
+  `resultaat_voor_belasting` en `belastinglast` (`vrij`; positief is last).
+  `werkkapitaalposten` wordt `voorraden`, `handelsvorderingen` en
+  `schulden_aan_leveranciers`. Bron, perioden en verplichting blijven die van de
+  oorspronkelijke rij (E, V). Andere bundels blijven één begrip.
+- **Versie.** `CATALOG_VERSION` gaat naar 4. De moduledocstring vervangt de zin dat de
+  splitsing bij de normalisatie hoort door de splitsing zelf, met reden.
+- **Soort** komt niet als veld: een begrip met boekjaren en kwartalen is een stroom, een
+  begrip met jaar- en kwartaalultimo een stand. Dat staat al in de periode-eis.
+
+### 2. Normalisatie van `fundamentals`
+
+`normalize("fundamentals", …)` levert `FinancialObservation`s in een nieuw veld
+`NormalizedFacts.financials`, alleen voor de velden in de tabel hieronder. Elke
+waarneming heeft: begrip, periodesoort (`boekjaar` voor `yearly`/`annual`, `kwartaal`
+voor `quarterly`), leverancierssleutel (de datum), decimale waarde, eenheid, valuta en
+bronpad (bijvoorbeeld `Financials.Cash_Flow.yearly.2025-12-31.capitalExpenditures`).
+
+| Begrip | Veld | Waarde |
+|---|---|---|
+| `netto_omzet` | `Income_Statement.totalRevenue` | gelijk |
+| `brutomarge` | `Income_Statement.grossProfit` | gelijk |
+| `bedrijfsresultaat_ifrs` | `Income_Statement.operatingIncome` (niet `ebit`) | gelijk |
+| `afschrijvingen_amortisatie` | `Income_Statement.depreciationAndAmortization` (niet `Cash_Flow.depreciation` of `reconciledDepreciation`) | gelijk |
+| `rentelasten_totaal` | `Income_Statement.interestExpense` | gelijk |
+| `rentebaten` | `Income_Statement.interestIncome` | gelijk |
+| `resultaat_voor_belasting` | `Income_Statement.incomeBeforeTax` | gelijk |
+| `belastinglast` | `Income_Statement.incomeTaxExpense` (niet `taxProvision`) | gelijk |
+| `nettowinst_gewone_aandeelhouders` | `Income_Statement.netIncome` | gelijk |
+| `resultaat_beeindigde_activiteiten` | `Income_Statement.discontinuedOperations` | gelijk |
+| `aandelengebaseerde_beloning` | `Cash_Flow.stockBasedCompensation` | gelijk |
+| `operationele_kasstroom` | `Cash_Flow.totalCashFromOperatingActivities` | gelijk |
+| `capex_totaal` | `Cash_Flow.capitalExpenditures` (leverancier: positief is uitgave) | gelijk |
+| `mutatie_werkkapitaal` | `Cash_Flow.changeInWorkingCapital` | gelijk |
+| `betaald_dividend` | `Cash_Flow.dividendsPaid` (leverancier: positief is uitgave) | gelijk |
+| `inkoop_eigen_aandelen` | `Cash_Flow.salePurchaseOfStock` (leverancier: negatief saldo is netto inkoop) | × −1 |
+| `liquide_middelen` | `Balance_Sheet.cash` (`cashAndEquivalents` is bij Ahold leeg) | gelijk |
+| `kortlopende_beleggingen` | `Balance_Sheet.shortTermInvestments` | gelijk |
+| `leaseverplichtingen` | `Balance_Sheet.capitalLeaseObligations` | gelijk |
+| `voorraden` | `Balance_Sheet.inventory` | gelijk |
+| `handelsvorderingen` | `Balance_Sheet.netReceivables` | gelijk |
+| `schulden_aan_leveranciers` | `Balance_Sheet.accountsPayable` | gelijk |
+| `eigen_vermogen` | `Balance_Sheet.totalStockholderEquity` | gelijk |
+| `aandelen_uitstaand` | `outstandingShares.annual`/`quarterly`, veld `shares`, sleutel `dateFormatted` | gelijk, eenheid `aantal`, geen valuta |
+
+Regels:
+
+- Getallen direct als decimaal, ook zonder decimalen (`"2564000000"`); nooit via float.
+- `null` of `""` geeft geen waarneming. `"0"` en `"0.00"` geven de waarde 0; de
+  controle beoordeelt die (regel R1 hieronder).
+- Een niet-numerieke waarde, een sleutel die geen datum is, of een sectie met waarden
+  zonder `currency_symbol` maakt de levering ongeldig (`InvalidDeliveryError` met het
+  pad). De valuta komt uit `currency_symbol` van de sectie, nooit uit een standaard of
+  uit de notering.
+- Een omgerekend teken wordt niet gecorrigeerd: een negatieve capex blijft negatief en
+  wordt door de controle afgekeurd (R2).
+- Bewust niet gemapt, met reden uit §2/§3: `bruto_schuld_zonder_leases` (de
+  documentafleiding heeft voorkeur; geen impliciete mapping van `shortLongTermDebtTotal`
+  of `shortTermDebt`), `leasebetalingen` en `leaseaflossingen` (geen passende post;
+  `otherCashflowsFromFinancingActivities` is afgewezen), `opname_aflossing_schuld_bruto`
+  (`netBorrowings` is netto), `minderheidsbelangen` (`minorityInterest` staat
+  structureel op nul), en de onbruikbare velden `freeCashFlow`, `ebit` en
+  `Highlights.EBITDA`. Ook `Earnings` en `Highlights` vallen buiten deze opdracht.
+- `NORMALIZATION_VERSION` gaat naar 2. Het gedrag van `eod`, `div` en `splits` wijzigt niet.
+
+### 3. Opslag en lezen
+
+- Migratie `0010`: tabel `evidence.financial_observations` met levering,
+  normalisatieversie, notering, begrip, periodesoort, leverancierssleutel, waarde
+  (`numeric`, verplicht), eenheid, valuta (leeg alleen bij `aantal`) en bronpad. Uniek
+  per levering, normalisatieversie, begrip, periodesoort en sleutel. Zoals de rest van
+  schema `evidence`: `aimm_app` mag alleen lezen en toevoegen.
+- `add_facts` en `facts` in de adapter slaan `financials` op en lezen ze terug, binnen
+  de bestaande transactie van de import. Een gelijke levering met dezelfde
+  normalisatieversie maakt geen nieuwe rijen.
+- Het bestaande leespad (`DatasetContent` van `fundamentals`) levert de waarnemingen,
+  zonder leveranciersaanroep. HTTP-antwoord, OpenAPI en frontend blijven ongewijzigd.
+
+### 4. Koppeling aan verslagperioden
+
+Een pure functie in Evidence, bijvoorbeeld `couple_financials(financials, links)`,
+geeft `Observation`s voor de controle. `links` is expliciete invoer: per
+periodesoort en leverancierssleutel de `ReportingPeriod` uit de boekjaarkalender
+(canonical-validatie §3: de sleutels zijn kalenderlabels, geen einddatums). Er is geen
+afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
+
+- Een waarneming zonder link telt niet mee; zo blijft `"2026"` van `outstandingShares`
+  (een lopend jaar) buiten de controle.
+- Een link waarvan de soort niet bij de periode past, of twee links voor dezelfde
+  sleutel of dezelfde periode, geeft een `ValueError`.
+- Een stroom krijgt de periode; een stand krijgt `on_date` = einde van de periode.
+  Geven een jaar- en een kwartaalrij dezelfde stand op dezelfde datum met dezelfde
+  waarde, dan telt die één keer; bij verschillende waarden blijven beide staan.
+- Elke waarneming heeft bron `leverancier`, `chosen` onwaar en `document_confirmed`
+  onwaar. Kiezen en bevestigen horen bij F2.9.
+
+### 5. Bronregels in de volledigheidscontrole
+
+- **R1 Leveranciersnul.** Een waarneming van de leverancier met waarde 0 en zonder
+  documentbevestiging is ongeldig, met de reden "leveranciersnul zonder bevestiging".
+  Na bevestiging telt ze normaal.
+- **R2 Teken.** Een negatieve waarde bij een `niet-negatief` begrip is ongeldig, met de
+  reden "teken past niet bij het begrip".
+- **R3 Kwartaalaansluiting.** Voor een bedragbegrip met boekjaren en kwartalen: als voor
+  een boekjaar het jaar en alle vier kwartalen binnen dat jaar een bruikbare gekozen
+  waarneming hebben, en de som van de kwartalen wijkt af van het jaar, dan krijgen de
+  vereiste kwartaalcombinaties van dat jaar de status conflicterend, met het verschil in
+  de reden. Het jaar blijft beschikbaar. Er is geen afrondingsmarge en niets wordt
+  gecorrigeerd. Zonder alle vier kwartalen volgt geen toets.
+
+## Meetbare acceptatie
+
+1. `sh scripts/check.sh` eindigt met exit 0 (`LAAG 1 GESLAAGD`);
+   `docker compose run --build --rm test` eindigt met exit 0; de controles uit
+   `sh scripts/verify-select.sh` eindigen met exit 0.
+2. **Normalisatie** (synthetische fixture, geen echte leveringsdata): elk gemapt veld
+   geeft één waarneming met de juiste sleutel, soort, valuta en het bronpad;
+   `salePurchaseOfStock` `"-100.00"` wordt 100; `"2564"` zonder decimalen wordt gelezen;
+   `null` geeft geen waarneming en `"0.00"` de waarde 0; `ebit`, `taxProvision` en
+   `freeCashFlow` geven geen waarneming; een tekst als waarde en een ontbrekende
+   `currency_symbol` geven `InvalidDeliveryError` met het pad.
+3. **Opslag** (integratie, met de nepleverancier): een `fundamentals`-import bewaart de
+   waarnemingen bij de levering en normalisatieversie 2; een tweede import met dezelfde
+   inhoud maakt geen nieuwe rijen; lezen met geblokkeerde leverancier geeft dezelfde
+   waarnemingen en nul requests; een ongeldige levering laat de actuele dataset staan.
+4. **Koppeling:** sleutel `2025-12-31` (`boekjaar`) koppelt via de link aan een boekjaar
+   van 30 december 2024 tot 28 december 2025; een sleutel zonder link ontbreekt in de
+   uitvoer; een dubbele link of een soortfout geeft `ValueError`; een gelijke jaar- en
+   kwartaalstand op dezelfde datum telt één keer.
+5. **R1–R3:** een gekozen leveranciersnul is ongeldig en na bevestiging beschikbaar; een
+   gekozen negatieve capex is ongeldig; vier gekozen kwartalen die niet optellen tot het
+   gekozen jaar geven conflicterend met het verschil, en het jaar blijft beschikbaar;
+   kwartalen die wel optellen blijven beschikbaar.
+6. **Keten:** een synthetische fixture, genormaliseerd, gekoppeld met een synthetische
+   kalender en in de test als gekozen gemarkeerd, geeft bij de controle: E-begrippen
+   uit de tabel beschikbaar, E→D-begrippen ongeldig met "waarde niet bevestigd tegen het
+   document", niet-gemapte D-begrippen ontbrekend, uitkomst onvolledig. Geen netwerk- of
+   databaseaanroep in normalisatie, koppeling en controle.
+
+## Beoordeelbare acceptatie
+
+- De mappingtabel in de code komt overeen met deze spec en met canonical-validatie §2/§3;
+  elke bewust niet gemapte post heeft haar reden in de code of het verslag.
+- Normalisatie, koppeling en controle zijn rekenkern zonder infrastructuur; de
+  opslag zit in de Postgres-adapter, zonder commit; geen repository per begrip.
+- Tests zijn kort en toetsen onderscheidend gedrag (mapping, teken, nul, koppeling,
+  R1–R3), geen implementatiedetails.
+
+## Beschermde invarianten
+
+- Onbekend blijft onbekend: geen nul, standaardvaluta, afgeleide periode of benadering
+  voor ontbrekende invoer.
+- Geen leveranciersaanroep buiten het importpad; normalisatie gebeurt uit de
+  opgeslagen payload.
+- `eod`, `div` en `splits`, het HTTP-antwoord en OpenAPI wijzigen niet in gedrag; de
+  bestaande tests blijven groen.
+- Schema `evidence` blijft alleen toevoegen; de migratie is uitsluitend vooruit. Een
+  merge met migratie zet `release.sh --revert` niet terug; herstel gaat via de back-up
+  die de deploy vooraf maakt.
+- De normalisatie zet nooit `chosen` of `document_confirmed`.
+- Geen echte leveranciersdata in Git; fixtures zijn synthetisch.
+- De beschermde paden uit `.ai/loop.json` blijven ongewijzigd.
+
+## Acceptatietest eigenaar
+
+Erwin voert na de release uit en beoordeelt:
+
+1. Importeert op aimm-dev de fundamentals van Ahold opnieuw, in de hoofdmap (ongeveer
+   10 API-calls):
+   `docker compose run --rm -e EODHD_API_KEY api aimm import eodhd <effect-id> --dataset fundamentals --force`.
+2. Bekijkt in DBeaver `evidence.financial_observations` van die levering voor sleutel
+   `2025-12-31`, soort `boekjaar`, en vergelijkt met het jaarverslag 2025
+   (canonical-validatie §2/§3): `netto_omzet` 92.352 mln, `bedrijfsresultaat_ifrs`
+   3.542 mln, `afschrijvingen_amortisatie` 3.586 mln, `capex_totaal` 2.564 mln,
+   `leaseverplichtingen` 11.974 mln, `liquide_middelen` 3.547 mln en
+   `inkoop_eigen_aandelen` 1.008 mln, positief.
+3. Draait `cd backend && uv run --locked pytest -m "not integration" -v -k "volledigheid or normalis"`
+   en ziet R1–R3 en de keten slagen.
+
+## Buiten deze opdracht
+
+- Opslag van de boekjaarkalender en van de periodekoppeling: documentinvoer, met F2.9.
+- Kiezen, bevestigen, handmatige aanvullingen en snapshots (F2.9); de uitkomst van de
+  controle bij het snapshot bewaren (F2.7 afronden).
+- Koersen, dividenden en splitsingen als invoer voor de controle; `Earnings`,
+  `Highlights` en consensus.
+- Revisievergelijking tussen leveringen, grondslag en consolidatiekring op de
+  waarneming (§4 punt 7): alle gemapte velden zijn gerapporteerde groepscijfers.
+- Een scherm of API-route voor de waarnemingen; fase 3 bepaalt waar ze nodig zijn.
