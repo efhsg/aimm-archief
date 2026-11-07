@@ -85,8 +85,8 @@ lock in `delete_document` tijdelijk vervangen door `if True:` faalt de test met
 
 ## Commando's en uitkomst
 
-Branch `delivery/run-105-f2-4-verwijderen`, commit `8cc30f3` (alleen lokaal; niet gepusht of
-gemerged). `sh scripts/verify-select.sh` selecteerde: `check.sh`, de integratiesuite,
+Branch `delivery/run-105-f2-4-verwijderen`: code in `8cc30f3`, verslag in `199ddbb` en de
+slotcommit met deze tabel (alleen lokaal; niet gepusht of gemerged). `sh scripts/verify-select.sh` selecteerde: `check.sh`, de integratiesuite,
 `verify-1b`, `verify-f2.1`, `verify-f2.6`.
 
 | Commando | Exit | Log |
@@ -94,7 +94,16 @@ gemerged). `sh scripts/verify-select.sh` selecteerde: `check.sh`, de integraties
 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` (112 unit-tests) | `artifacts/check-20261107T201438Z.log` |
 | `docker compose run --build --rm test` | 0, `45 passed` | `artifacts/test-20261107T201438Z.log` |
 | idem, alleen `during_a_delete`, met de lock uitgeschakeld (mutatie, teruggezet) | 1, `assert (500, …) == (200, …)` | `artifacts/f2-4-verwijderen-mutatie.log` |
-VERIFY_ROWS
+| `sh scripts/verify-1b.sh` (op `199ddbb`; Playwright-keten met de nieuwe verwijderstap: `1 passed`) | 0, `ALLE CONTROLES GESLAAGD` | `artifacts/verify-1b-20261107T201908Z.log` |
+| `sh scripts/verify-f2.1.sh` (op `199ddbb`) | 0, `F2.1 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.1-20261107T202235Z.log` |
+| `sh scripts/verify-f2.6.sh` (op `199ddbb`) | 0, `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261107T202335Z.log` |
+
+Een eerste run van de verify-scripts op `8cc30f3` faalde alleen op de controle van een schone
+werkboom, omdat dit verslag tijdens de run ontstond (`verify-1b`: alle inhoudelijke stappen
+groen, `AFWIJKING in stap 33`; `verify-f2.1` en `verify-f2.6`: stap 0). Na het committen van
+het verslag (`199ddbb`, codegelijk aan `8cc30f3`) slaagden alle drie. De logs staan onder
+`artifacts/` van deze runworktree en verdwijnen met die worktree; de beslissende regels staan
+hierboven.
 
 ## Aandachtspunten voor de review
 
