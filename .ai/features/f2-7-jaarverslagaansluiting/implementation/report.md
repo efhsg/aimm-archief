@@ -4,8 +4,9 @@
 Na het leasebesluit van 7 november hebben alle vier groepen een inhoudelijk
 onderbouwde bronroute; voor leases is dat de betaling inclusief rente. Dat is geen
 algemene vrijgave van leveranciersvelden. Het PDF-bronpakket en de visuele controle
-zijn op 7 november afgerond. Open: eigenaaracceptatie en volledige F2.7-acceptatie. De afzonderlijke
-leasehoofdsom (V*) blijft onopgelost.
+zijn op 7 november afgerond. Erwin heeft op 7 november beide eigenaarcontroles
+akkoord bevonden; de jaarverslagvoorwaarde is daarmee vervuld voor 2025/2024.
+Open: volledige F2.7-acceptatie. De afzonderlijke leasehoofdsom (V*) blijft onopgelost.
 
 De inhoudelijke eigenaar is de
 [canonical-validatie](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
@@ -100,7 +101,7 @@ uitkomst en nul verschil. Controleer dat immaterieel is opgenomen en M&A,
 desinvesteringen en niet-contante leases niet zijn vermengd.
 **Voorwaarde:** PDF-originelen eerst vastzetten en visueel controleren. Vervuld op
 7 november: gebruik `sources/pdf/PR25.pdf` en `sources/pdf/FS25.pdf`.
-Uitkomst Erwin: **nog niet uitgevoerd**.
+Uitkomst Erwin: **akkoord** (7 november 2026); dezelfde uitkomst, verschil 0.
 
 **2. Afwijzing/bronlacune: leasehoofdsom 2025.** Gebruik de bestaande regels
 `2025-otherCashflowsFromFinancingActivities` en `2025-hoofdsom`, zonder bronbestanden
@@ -109,7 +110,7 @@ en fysiek 50/gedrukt 258. Verwacht: het leveranciersaggregaat én de gecombineer
 documentkasstroom krijgen geen bevestigde hoofdsommapping. De aanwezige
 renteaangroei bewijst geen betaalde rente. Zonder aanvullende bron blijft de
 hoofdsom onbekend, geen nulwaarde. Deze dossiercontrole is geen geautomatiseerde
-producttest. Uitkomst Erwin: **nog niet uitgevoerd**.
+producttest. Uitkomst Erwin: **akkoord** (7 november 2026); geen hoofdsommapping.
 
 ## Afsluitende controle
 
@@ -301,3 +302,19 @@ Uitkomsten:
 
 Open voor deze opdracht: de twee eigenaarcontroles van Erwin. Geen producttests:
 alleen Markdown en het genegeerde onderzoeksdossier gewijzigd.
+
+## Eigenaaracceptatie — 7 november 2026
+
+Erwin heeft beide [voorbereide eigenaarcontroles](#voorbereide-eigenaarcontroles)
+op de lokale PDF-originelen uitgevoerd en akkoord bevonden:
+
+1. **Narekening kas-capex 2025:** 4.161 − 1.630 + 33 = 2.564; gelijk aan de
+   kasstroompost en aan `capitalExpenditures` (`2564000000`); verschil 0.
+2. **Afwijzing leasehoofdsom 2025:** geen bedrag krijgt de mapping leasehoofdsom;
+   de hoofdsom blijft onbekend (V*), zonder nulwaarde.
+
+Daarmee is de jaarverslagvoorwaarde uit de
+[canonical-validatie](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+vervuld, uitsluitend voor boekjaren 2025 en 2024. Niet afgevinkt: andere jaren en
+kwartalen, de catalogusaanpassing, normalisatie, snapshots en volledige F2.7-acceptatie.
+`E→D` en `document_confirmed` worden niet algemeen opgeheven.

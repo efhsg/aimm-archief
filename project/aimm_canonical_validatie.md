@@ -17,8 +17,8 @@ geharmoniseerde methode.
 [de jaarverslagaansluiting hieronder](#jaarverslagaansluiting-7-november-2026).
 Besluit Erwin, 7 november: betalingen op leaseverplichtingen inclusief rente zijn
 verplicht; afzonderlijke leasehoofdsom is V*. Het PDF-bronpakket is op 7 november
-voltooid en gecontroleerd. De hoofdsom en eigenaaracceptatie blijven open. Dit is
-geen volledige F2.7-acceptatie.
+voltooid en gecontroleerd. Erwin heeft de aansluiting op 7 november geaccepteerd
+voor 2025/2024. De hoofdsom (V*) blijft open. Dit is geen volledige F2.7-acceptatie.
 
 **Uitvoering deel 1 (historie, 2 november 2026):** op 2 november 2026 zijn met de sleutel uit `.env` 7 begrensde
 EODHD-requests gedaan: 5 data-aanvragen en 2 gebruikscontroles. Volgens de
@@ -423,9 +423,9 @@ Securities-model mag na deze validatie worden vervangen
 **Open voorwaarde**
 
 De [jaarverslagaansluiting](#jaarverslagaansluiting-7-november-2026) is op
-7 november 2026 onderzocht voor uitsluitend 2025/2024. De voorwaarde is nog niet
-vervuld: eigenaaracceptatie ontbreekt. Het PDF-bronpakket met hashes en de visuele
-controle zijn op 7 november afgerond. Alle vier groepen hebben een inhoudelijk onderbouwde bronroute, zonder
+7 november 2026 onderzocht voor uitsluitend 2025/2024. **De voorwaarde is vervuld
+voor 2025/2024:** het PDF-bronpakket met hashes en de visuele controle zijn afgerond,
+en Erwin heeft op 7 november beide eigenaarcontroles akkoord bevonden. Alle vier groepen hebben een inhoudelijk onderbouwde bronroute, zonder
 algemene vrijgave. Voor leases is dat de gecombineerde betaling inclusief rente,
 volgens het besluit van 7 november. Afzonderlijke hoofdsom is V* en blijft
 onopgelost; zij blokkeert deze voorwaarde niet. Zie de
