@@ -138,6 +138,8 @@ mislukte tekstextractie krijgt een zichtbare status. Een scan zonder tekst wordt
 niet als gelezen gepresenteerd. OCR en automatische interpretatie van tabellen
 zijn geen MVP-vereiste; gecontroleerde handmatige invoer blijft daarvoor beschikbaar.
 
+Een document waarnaar nog geen analyse, snapshot of andere vastlegging verwijst, mag de eigenaar echt verwijderen. Zodra er een verwijzing bestaat, wordt het document ingetrokken en niet gewist. De bouwstap die de eerste verwijzing naar een document invoert, bouwt die blokkade mee.
+
 Fase 5 gebruikt geselecteerde bronpassages voor kwalitatief onderzoek: onder meer
 jaarverslagen, managementtoelichting, concurrentie en recente ontwikkelingen.
 Gericht webonderzoek is een expliciete onderzoeksactie, uitsluitend wanneer de

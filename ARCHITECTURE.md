@@ -197,7 +197,12 @@ brontype en omschrijving zijn te wijzigen (F2.8); de vaste lijst staat in `contr
 elke verwijzing buiten de documentmap. Application controleert het aandeel via
 Securities; Evidence kent aandelen alleen als ID. Controleren, hashen en het bestand
 wegschrijven (`DocumentStorage`) gebeuren buiten een open transactie; Application opent
-alleen korte transacties voor opzoeken en vastleggen van de metadata. Zie [gebruik](README.md#documenten-per-aandeel-f24).
+alleen korte transacties voor opzoeken en vastleggen van de metadata. Verwijderen
+(`use_cases.delete_document`) haalt passages, extractie en document expliciet in één
+transactie weg; daarna, buiten die transactie, verwijdert `DocumentStorage` het bestand als
+geen document het meer gebruikt. Toevoegen (wegschrijven tot en met de commit) en dat
+opruimen delen een advisory lock per bestand (`Runtime.document_file_lock`); een mislukt
+opruimen laat een wees-bestand achter, nooit een document zonder bestand. Zie [gebruik](README.md#documenten-per-aandeel-f24).
 
 Tekstextractie (F2.8): de tekst per fysieke PDF-pagina of tekstpassage is afgeleid en
 altijd opnieuw te maken (`evidence.document_extractions` en `evidence.document_passages`).

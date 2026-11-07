@@ -42,6 +42,7 @@ export async function verifyDocumentReader(page: Page) {
   const uploadHeld = new Promise<void>((resolve) => { releaseUpload = resolve; });
   let uploadStarted = false;
   let uploadReturned = false;
+  const deleted: string[] = [];
 
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -92,6 +93,13 @@ export async function verifyDocumentReader(page: Page) {
         document_id: malformed ? "verkeerd-document" : match[1], position,
         text: match[1] === text.id ? "Een lange tekstregel ".repeat(80) : passages[position - 1],
       } });
+    }
+    const removed = path.match(/\/documents\/([^/]+)$/);
+    if (removed && method === "DELETE") {
+      const index = documents.findIndex((item) => item.id === removed[1]);
+      if (index >= 0) documents.splice(index, 1);
+      deleted.push(removed[1] ?? "");
+      return route.fulfill({ status: 204, headers: { "X-Request-ID": "reader-test" } });
     }
     // Onverwachte API-verzoeken mogen nooit de echte API bereiken.
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
@@ -246,6 +254,31 @@ export async function verifyDocumentReader(page: Page) {
     await expect(next).toBeFocused();
     expect(page.url()).toBe(new URL(`/aandelen/${securityId}`, test.info().project.use.baseURL).href);
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  });
+
+  await test.step("verwijderen na bevestiging sluit de leesweergave en ververst de lijst", async () => {
+    const textRow = row(text.filename);
+    const textReader = page.getByRole("region", { name: `Tekst van ${text.filename}` });
+    const dialog = docs.getByRole("dialog", { name: `${text.filename} verwijderen`, exact: true });
+    await textRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await expect(textReader.locator("pre")).toContainText("Een lange tekstregel");
+    await textRow.getByRole("button", { name: "Verwijderen", exact: true }).click();
+    await expect(dialog).toContainText(text.filename);
+    await expect(dialog).toContainText("Verwijderen kan niet ongedaan worden gemaakt.");
+    await dialog.getByRole("button", { name: "Annuleren", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(textReader).toBeVisible();
+    expect(deleted).toEqual([]);
+    const readsBeforeDelete = listReads;
+    await textRow.getByRole("button", { name: "Verwijderen", exact: true }).click();
+    await dialog.getByRole("button", { name: "Definitief verwijderen", exact: true }).click();
+    await expect(docs.getByText(`${text.filename} is verwijderd.`, { exact: true })).toBeVisible();
+    expect(deleted).toEqual([text.id]);
+    await expect(textReader).toHaveCount(0);
+    await expect(textRow).toHaveCount(0);
+    expect(listReads).toBeGreaterThan(readsBeforeDelete);
+    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await expect(reader.locator("pre")).toHaveText(layout);
   });
 
   await test.step("fouten houden navigatie beschikbaar; heropenen ververst; nieuwe extractie sluit", async () => {

@@ -82,7 +82,7 @@ async function httpError(response: Response): Promise<ApiError> {
 async function request(
   path: string,
   signal: AbortSignal,
-  init: { method?: "GET" | "POST" | "PATCH"; body?: unknown; file?: File; timeoutMs?: number } = {},
+  init: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; file?: File; timeoutMs?: number } = {},
 ): Promise<Response> {
   const timeout = AbortSignal.timeout(init.timeoutMs ?? TIMEOUT_MS);
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -455,6 +455,15 @@ export async function setDocumentSource(
 ): Promise<DocumentInfo> {
   const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}`;
   return parseDocument(await requestJson(path, signal, { method: "PATCH", body: source }));
+}
+
+// Verwijdert het document met zijn tekst; niet ongedaan te maken. Een al verwijderd
+// document geeft 404.
+export async function deleteDocument(
+  securityId: string, documentId: string, signal: AbortSignal,
+): Promise<void> {
+  const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}`;
+  await request(path, signal, { method: "DELETE" });
 }
 
 // Start de tekstextractie (opnieuw); de API antwoordt direct met `bezig` en leest

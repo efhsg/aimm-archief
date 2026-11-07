@@ -359,10 +359,10 @@ class _Access:
         if session is None or not session_token_valid(self._key, session, now=time.time()):
             raise _unauthorized()
         if request.method not in _SAFE_METHODS:
-            # Vergrendelen (POST) heeft geen body; PATCH wel.
+            # Vergrendelen (POST) en verwijderen (DELETE) hebben geen JSON-body; PATCH wel.
             self.check_mutation(
                 request,
-                json_body=request.method != "POST"
+                json_body=request.method not in {"POST", "DELETE"}
                 or request.url.path == f"{_API_PREFIX}/securities",
             )
 
@@ -795,8 +795,8 @@ def _extract_in_background(
 
 
 def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
-    """Documenten per aandeel: toevoegen als ruwe body, lijst, en ophalen als download.
-    Een nieuw document start de tekstextractie op de achtergrond."""
+    """Documenten per aandeel: toevoegen als ruwe body, lijst, ophalen als download en
+    verwijderen. Een nieuw document start de tekstextractie op de achtergrond."""
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}/documents",
         dependencies=[Depends(access.require)],
@@ -862,6 +862,7 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
                 runtime.securities,
                 runtime.evidence,
                 runtime.document_storage,
+                runtime.document_file_lock,
                 security_id,
                 upload,
                 datetime.now(UTC),
@@ -906,6 +907,21 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
         except InvalidDocumentError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
         return DocumentResponse.from_contract(document)
+
+    @router.delete("/{document_id}", status_code=204)
+    def delete_document(security_id: UUID, document_id: UUID) -> None:
+        """Verwijdert het document met zijn extractie en passages; niet ongedaan te maken.
+        Het bestand verdwijnt alleen als geen ander document dezelfde inhoud heeft."""
+        try:
+            use_cases.delete_document(
+                runtime.evidence,
+                runtime.document_storage,
+                runtime.document_file_lock,
+                security_id,
+                document_id,
+            )
+        except DocumentNotFoundError:
+            raise HTTPException(status_code=404, detail="Document niet gevonden") from None
 
     @router.get(
         "/{document_id}",

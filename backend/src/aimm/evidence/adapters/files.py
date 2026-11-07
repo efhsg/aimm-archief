@@ -2,7 +2,8 @@
 
 Een bestand staat op zijn inhoudshash: `<eerste twee hextekens>/<sha256>`. De
 oorspronkelijke bestandsnaam komt nooit in het pad; die staat alleen in de metadata.
-Bestanden zijn onveranderlijk: een bestaand bestand wordt niet overschreven. Bestanden
+Bestanden zijn onveranderlijk: een bestaand bestand wordt niet overschreven, alleen
+verwijderd als geen document het meer gebruikt (`use_cases.delete_document`). Bestanden
 zijn leesbaar voor anderen (0644) en mappen doorzoekbaar (0755), zodat de back-updienst
 ze zonder capabilities kan kopiëren.
 """
@@ -67,6 +68,15 @@ class LocalDocumentFiles:
             return path.open("rb")
         except FileNotFoundError, IsADirectoryError, NotADirectoryError:
             raise DocumentFileUnavailableError("het bestand ontbreekt in de documentmap") from None
+
+    def remove(self, storage_ref: str) -> None:
+        """Verwijder het bestand en synchroniseer de submap; een ontbrekend bestand is al weg."""
+        path = self._resolve(storage_ref)
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            return
+        _fsync_directory(path.parent)
 
     def path(self, storage_ref: str) -> Path:
         """Het gecontroleerde pad, voor een extern leesproces zoals pdftotext."""

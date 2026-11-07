@@ -4,6 +4,7 @@ Ze kennen geen HTTP, CLI of sessie; ze krijgen een contextfactory die bij openen
 publieke module-API (`Securities`, `Backups`, `Evidence`) levert binnen één transactie.
 """
 
+import logging
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from datetime import datetime
@@ -46,6 +47,10 @@ type OpenEvidence = Callable[[], AbstractContextManager[Evidence]]
 # Hoogstens één import tegelijk; geeft ImportBusyError als er al een loopt.
 type ImportLock = Callable[[], AbstractContextManager[None]]
 type Clock = Callable[[], datetime]
+# Alleenrecht op het documentbestand met deze SHA-256; wacht tot het vrij is.
+type DocumentFileLock = Callable[[str], AbstractContextManager[None]]
+
+_logger = logging.getLogger(__name__)
 
 
 class ListingNotFoundError(Exception):
@@ -200,6 +205,7 @@ def add_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag bl
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
     storage: DocumentStorage,
+    file_lock: DocumentFileLock,
     security_id: UUID,
     upload: DocumentUpload,
     now: datetime,
@@ -211,17 +217,59 @@ def add_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag bl
     gelijktijdige toevoeging van hetzelfde bestand geeft bij het vastleggen het bestaande
     document. Een nieuw document staat direct op extractie `bezig`; de aanroeper start
     daarna `run_extraction` met de run uit `document.extraction`.
+
+    Opzoeken, wegschrijven en vastleggen gebeuren onder het alleenrecht op dit bestand,
+    tot en met de commit: zie `delete_document`.
     """
     with open_securities() as securities:
         securities.get_security(security_id)
     document = prepare_document(upload)
+    with file_lock(document.sha256):
+        with open_evidence() as evidence:
+            existing = evidence.find_document(security_id, document.sha256)
+        if existing is not None:
+            return DocumentAdded(existing, created=False)
+        storage_ref = storage.store(document)
+        with open_evidence() as evidence:
+            return evidence.record_document(security_id, document, storage_ref, now)
+
+
+def delete_document(
+    open_evidence: OpenEvidence,
+    storage: DocumentStorage,
+    file_lock: DocumentFileLock,
+    security_id: UUID,
+    document_id: UUID,
+) -> None:
+    """Verwijder een document met zijn extractie en passages in één transactie; daarna,
+    buiten die transactie, het bestand als geen enkel document het nog gebruikt.
+
+    Een onbekend aandeel, een document van een ander aandeel of een al verwijderd document
+    geeft niet-gevonden en wijzigt niets. Na de commit is het document weg, ook als het
+    opruimen van het bestand mislukt: dan blijft een wees-bestand achter (aanvaardbaar),
+    nooit een document zonder bestand.
+
+    Volgorde bij een gedeeld bestand: controleren en verwijderen gebeuren onder hetzelfde
+    alleenrecht als `add_document` voor wegschrijven tot en met de commit. Komt een
+    toevoeging van dezelfde inhoud (ook bij een ander aandeel) eerst, dan ziet de controle
+    haar document en blijft het bestand staan; komt ze daarna, dan schrijft ze het bestand
+    opnieuw weg vóór haar document wordt vastgelegd.
+    """
     with open_evidence() as evidence:
-        existing = evidence.find_document(security_id, document.sha256)
-    if existing is not None:
-        return DocumentAdded(existing, created=False)
-    storage_ref = storage.store(document)
-    with open_evidence() as evidence:
-        return evidence.record_document(security_id, document, storage_ref, now)
+        document, storage_ref = evidence.delete_document(security_id, document_id)
+    # Hier is het verwijderen gecommit; niets hierna draait het terug.
+    try:
+        with file_lock(document.sha256):
+            with open_evidence() as evidence:
+                in_use = evidence.file_in_use(document.sha256, storage_ref)
+            if not in_use:
+                storage.remove(storage_ref)
+    except Exception as error:  # het verwijderde document blijft verwijderd
+        _logger.warning(
+            "Documentbestand niet opgeruimd na verwijderen (document %s): %s",
+            document_id,
+            type(error).__name__,
+        )
 
 
 def list_documents(

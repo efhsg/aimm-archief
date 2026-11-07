@@ -420,8 +420,8 @@ een klik op de naam downloadt het oorspronkelijke bestand. Hetzelfde bestand opn
 hetzelfde aandeel geeft het bestaande document, met zijn bewaarde brontype. Evidence
 bewaart het bestand ongewijzigd in het named volume `documents` (in `api` op
 `/data/documents`, op zijn SHA-256); PostgreSQL bewaart de metadata en een relatieve
-verwijzing (`evidence.documents`). Een document wordt niet verwijderd; alleen het
-brontype is te wijzigen. De upload gaat via de bestaande
+verwijzing (`evidence.documents`). Van een document is alleen het brontype te wijzigen;
+verwijderen kan wel (zie hieronder). De upload gaat via de bestaande
 Next.js-rewrite; die buffert een requestbody tot 51 MB (`proxyClientMaxBodySize` in
 `frontend/next.config.ts`).
 
@@ -475,6 +475,31 @@ zoeken.
 | Bestanden in de documentmap | `docker compose exec api ls -lR /data/documents` |
 | Kopie in de back-up | `docker compose exec backup ls -lR /backups/documents` |
 
+**Verwijderen.** **Verwijderen** bij een document vraagt eerst om bevestiging; die noemt
+de bestandsnaam en zegt dat verwijderen niet ongedaan te maken is. Na **Definitief
+verwijderen** zijn het document, zijn extractie en zijn passages in één transactie weg
+(`DELETE /api/v1/securities/{id}/documents/{document_id}`, antwoord 204); een open
+leesweergave van dat document sluit en de lijst ververst. Een onbekend document, een al
+verwijderd document of een document van een ander aandeel geeft 404 en wijzigt niets.
+Hetzelfde bestand kan daarna opnieuw worden toegevoegd, als nieuw document met een nieuwe
+extractie. Er is geen prullenbak of intrekstatus; dat volgt met de eerste verwijzing naar
+een document (zie [MVP](project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)).
+
+**Gedeelde bestanden.** Hetzelfde bestand bij twee aandelen is één bestand in de
+documentmap. Na het verwijderen, en pas na de commit, verdwijnt het bestand alleen als
+geen enkel ander document dezelfde SHA-256 heeft. Mislukt dat opruimen, dan blijft het
+document verwijderd en blijft een ongebruikt bestand staan; dat is onschadelijk. Het
+logboek van `api` meldt dan `Documentbestand niet opgeruimd na verwijderen`. Een
+gelijktijdige toevoeging van hetzelfde bestand wacht op het opruimen of omgekeerd (een
+advisory lock per bestand), zodat nooit een document zonder bestand ontstaat.
+
+**Herstel van een oudere back-up.** Back-ups worden bij verwijderen niet aangepast. Een
+herstel van een back-up van vóór het verwijderen brengt het document terug; dat is
+verwacht gedrag. Was zijn bestand opgeruimd, dan geeft de download "Het bestand van dit
+document ontbreekt in de documentopslag" (500), tot het bestand is teruggezet zoals bij
+**Documentvolume verloren**: de back-upbestemming bewaart elk gekopieerd bestand. Verwijder
+het document daarna zo nodig opnieuw.
+
 **Documentvolume verloren.** Herstel via het beheermenu raakt alleen de database. Zet
 de bestanden handmatig terug uit de back-upbestemming; bestaande bestanden blijven
 staan. Voor main (`aimm-dev`):
@@ -500,8 +525,10 @@ Na elke geslaagde dump kopieert de dienst de nog ontbrekende documenten uit het 
 `documents` (alleen lezen) naar `documents/` in de bestemming, dus bij main naar
 `/srv/aimm-backups/documents`. Elke kopie wordt tegen haar SHA-256 gecontroleerd. De
 kopie voegt alleen toe en valt buiten de rotatie; herstel via het menu raakt alleen
-de database. Omdat documenten niet verdwijnen, verwijst een herstelde oudere back-up
-alleen naar bestanden die er staan. Een mislukte kopie staat in het logboek
+de database. Een herstelde oudere back-up kan naar een sindsdien verwijderd document
+verwijzen; zet dan het bestand terug zoals beschreven bij
+[Documenten per aandeel](#documenten-per-aandeel-f24) (Herstel van een oudere back-up).
+Een mislukte kopie staat in het logboek
 (`Documentkopie mislukt`); de volgende back-up kopieert de ontbrekende bestanden alsnog.
 
 Een bestaande instantie krijgt de dienst met `docker compose build`,
@@ -618,7 +645,7 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | `backup` start niet bij main: `bind source path does not exist` of `Geweigerd: /backups is niet schrijfbaar` | `/srv/aimm-backups` ontbreekt op de host van de Engine of is niet van `pma-docker` (de containerroot van de rootless Engine) |
 | `backup` herstart steeds in een worktree: `Geweigerd: /backups is niet schrijfbaar … (eigenaar 999:999 …)` | Volume van vóór de dienst als containerroot draaide. Alleen in een worktree (de back-ups daarin gaan verloren): `docker compose rm -sf backup`, `docker volume rm <COMPOSE_PROJECT_NAME>_backups`, `docker compose up -d backup` |
 | Logboek van `backup`: `Documentkopie mislukt: <map>/<sha256>` | Het bestand is niet leesbaar voor de dienst (moet 0644 zijn, mappen 0755) of de bestemming is vol; de volgende back-up probeert het opnieuw |
-| Download: "Het bestand van dit document ontbreekt in de documentopslag" (500) | Het bestand staat niet (meer) in het volume `documents`: zet het terug uit de back-up (Documenten per aandeel → Documentvolume verloren) |
+| Download: "Het bestand van dit document ontbreekt in de documentopslag" (500) | Het bestand staat niet (meer) in het volume `documents`, bijvoorbeeld na herstel van een back-up van vóór het verwijderen: zet het terug uit de back-up (Documenten per aandeel → Documentvolume verloren) |
 | Document blijft `bezig` | De API herstartte tijdens het uitlezen, of de database was onbereikbaar bij het vastleggen (logboek: `Tekstextractie niet vastgelegd`); **Opnieuw uitlezen** start een nieuwe extractie |
 | `mislukt`: "tijdlimiet van 120 seconden overschreden" of "uitvoerlimiet …" | Het bestand is te groot of te zwaar voor de limieten in `evidence/adapters/pdf_text.py`; meld het, de limieten zijn een besluit |
 | Upload: "Het bestand is groter dan 50 MB" (413) | Alleen bestanden tot 50 MB; een groter bestand wordt niet bewaard |
