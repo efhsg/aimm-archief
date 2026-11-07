@@ -4,8 +4,8 @@
 
 Gebouwd en lokaal uitgevoerd op 7 november 2026, uitsluitend in de gebonden
 worktree `/projects/aim/aimm-delivery-run-102-f2-8-leesweergave`, branch
-`delivery/run-102-f2-8-leesweergave`. Gereed voor onafhankelijke review zodra de
-hieronder nog open verificatie is afgerond. Eigenaaracceptatie na release blijft open.
+`delivery/run-102-f2-8-leesweergave`. Gereed voor onafhankelijke review. Alle vereiste
+technische controles zijn groen; eigenaaracceptatie na release blijft open.
 
 - Broncommit: `bccaef694cf7bebd52c4d8d95500c755208364c1` (`main`).
 - Bevroren input: `da3c8a8b293cab6f549734244ff06faff02b84847214364930f0e19978f6e41a`.
@@ -58,6 +58,7 @@ het genegeerde `artifacts/`; ze zijn uitvoerbewijs, geen productiegegevens.
 | `sh scripts/check.sh` (vervolg) | 0 | `artifacts/reader-check.log`; laag 1 groen, 111 tests. |
 | `sh scripts/check.sh` (productcode en afzonderlijk lezerscenario) | 0 | `artifacts/reader-check-final.log`; `LAAG 1 GESLAAGD`, 111 tests, TypeScript, ESLint, importgrenzen en API-typedrift groen. |
 | `sh scripts/check.sh` (lezerscenario in bestaande smoketest) | 0 | `artifacts/reader-check-browser-integration.log`; `LAAG 1 GESLAAGD`, 111 tests en API-typedrift groen. |
+| `sh scripts/check.sh` (schone validatiecommit `c700aac`) | 0 | `artifacts/reader-check-commit.log`; `LAAG 1 GESLAAGD`, 111 tests, typen, lint, importgrenzen en API-typedrift groen. |
 | `docker compose run --build --rm test` | 0 | `artifacts/reader-integration.log`; 36 PostgreSQL-integratietests geslaagd, 111 uitgesloten. |
 | `docker compose up --build -d --wait web` | 0 | `artifacts/reader-build.log`; productiebuild en gezonde diensten na de breedtecorrectie. |
 | `docker compose build e2e` | 0 | `artifacts/reader-e2e-build.log`; browserfixture-image vóór samenvoegen met de bestaande smoketest. |
@@ -66,8 +67,15 @@ het genegeerde `artifacts/`; ze zijn uitvoerbewijs, geen productiegegevens.
 | `git diff --check` | 0 | `artifacts/reader-diff-check.log`; geen whitespacefouten. |
 | `sh scripts/verify-select.sh` | 0 | `artifacts/reader-verify-select.log`; selecteert laag 1, `verify-1b` (client) en `verify-f2.1` (security-component). |
 | `sh scripts/verify-f2.1.sh` | 0 | `artifacts/verify-f2.1-20261107T010234Z.log` (ook `artifacts/reader-verify-f2.1-run.log`); identiteit, dossierisolatie, herladen en opruimen geslaagd. |
+| `sh scripts/verify-f2.1.sh` (schone validatiecommit `c700aac`) | 0 | `artifacts/verify-f2.1-20261107T010626Z.log` (ook `artifacts/reader-verify-f2.1-final-run.log`); opnieuw geslaagd en volledig opgeruimd. |
 | `sh scripts/verify-1b.sh` (eerste run) | 1 | `artifacts/verify-1b-20261107T010234Z.log` (ook `artifacts/reader-verify-1b-run.log`); beide browsertests slaagden, maar het script verwacht letterlijk `1 passed`. Zie herstel hieronder. |
-| `sh scripts/verify-1b.sh` (na integratie in bestaande smoketest) | open | Nog uitvoeren op de volgende schone validatiecommit. |
+| `sh scripts/verify-1b.sh` (schone validatiecommit `c700aac`) | 0 | `artifacts/verify-1b-20261107T010626Z.log` (ook `artifacts/reader-verify-1b-final-run.log`); `ALLE CONTROLES GESLAAGD`, één gecombineerde browsertest geslaagd (17,4 s), toegang, opslag, herstart, readiness, geheimencontrole en volledig opruimen groen. |
+
+Laag 1 en beide geselecteerde verificaties draaien op
+`c700aac4de5043624f95397c65238680ac7e22cd`; de scripts bevestigen deze bronversie en
+een schone werkboom aan begin en einde. Daarna is uitsluitend dit verslag bijgewerkt.
+De PostgreSQL-suite controleert dezelfde ongewijzigde backend en productcode.
+De API-export en gegenereerde transporttypen blijven identiek aan de broncommit.
 
 Ontwikkelproeven en herstel:
 
@@ -107,7 +115,7 @@ Ontwikkelproeven en herstel:
 | Laden en toegankelijkheid | Vastgehouden pagina toont `Pagina laden…` met role status. Zichtbaar nummerlabel en totaal; foutmeldingen met role alert; Tab bereikt Volgende met zichtbare focus en Enter bladert. |
 | Lichte/donkere telefoonweergave | Beide modi op 375 × 812: paginabreedte blijft binnen viewport, bediening loopt door en alleen de PDF-regel schuift intern. Synthetische screenshots visueel bekeken. |
 | Geen tekst in browseropslag of URL | Browserasserties bevestigen lege localStorage/sessionStorage en dezelfde dossier-URL. Statische zelfcontrole vindt geen opslag-, HTML- of loggingpad in de lezer. |
-| Laag 1, integraties, contract en selectie | Uitgevoerde commando's hierboven; `verify-1b` staat nog open tot uitvoering op de validatiecommit. |
+| Laag 1, integraties, contract en selectie | Alle verplichte commando's hierboven zijn met exit 0 afgerond. De gecombineerde smoketest op de validatiecommit omvat zowel de bestaande toegang-/opslagketen als alle lezerstappen. |
 
 Screenshots uit het geslaagde afzonderlijke lezerscenario zijn gekopieerd naar
 `artifacts/reader-browser-final-results/`: `reader-light-phone.png`,
@@ -123,6 +131,6 @@ Controllerlevensduur, gedeelde client, componentidentiteit bij polling,
 veilig tekstgebruik en de volledige wijzigingsdiff nagelezen; geen resterende
 codebevindingen. Geen voorbereidingen voor zoeken, PDF-inbedding of latere stappen.
 
-Open: `verify-1b` na integratie van de browserketen afronden; daarna
-onafhankelijke review. De vijf acceptatiestappen met echte documenten blijven voor
-Erwin na release; niet uitgevoerd tegen zijn werkinstantie. Geen contractblokkade.
+Open: onafhankelijke review en de vijf acceptatiestappen met echte documenten door
+Erwin na release. Niet uitgevoerd tegen zijn werkinstantie. Geen technische controle,
+codebevinding of contractblokkade blijft open. Er is niet gepusht, gemerged of gedeployd.
