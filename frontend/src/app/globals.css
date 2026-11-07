@@ -126,6 +126,11 @@ section[aria-label="Bedrijfsdata"] :is(th, td) {
   vertical-align: top;
 }
 
+.company-data-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .document-add {
   display: flex;
   flex-wrap: wrap;
@@ -164,4 +169,49 @@ section[aria-label="Bedrijfsdata"] :is(th, td) {
 
 .document-add select {
   font: inherit;
+}
+
+.document-reader {
+  flex-basis: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0.5rem 0;
+  padding: 0.75rem;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+}
+
+.reader-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reader-controls :is(input, button) {
+  font: inherit;
+}
+
+.reader-controls input {
+  width: 5rem;
+}
+
+.document-reader pre {
+  font-family: monospace;
+  overflow-x: auto;
+}
+
+.reader-pdf {
+  white-space: pre;
+}
+
+.reader-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.document-reader :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }

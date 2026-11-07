@@ -1,0 +1,341 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Eén browserketen met uitsluitend synthetische documenten en nagebootste API.
+export async function verifyDocumentReader(page: Page) {
+  test.setTimeout(60_000);
+  const securityId = "11111111-1111-4111-8111-111111111111";
+  const base = `/api/v1/securities/${securityId}`;
+  const extraction = (status: "gereed" | "bezig" | "geen_tekst" | "mislukt") => ({
+    status, extractor: "fixture", extractor_version: "1", item_count: 4, empty_count: 1,
+    reason: status === "mislukt" ? "Niet leesbaar" : null,
+    started_at: "2026-11-07T10:00:00Z", finished_at: status === "bezig" ? null : "2026-11-07T10:00:01Z",
+  });
+  const documents = ["gereed", "bezig", "geen_tekst", "mislukt", "zonder", "tekst"].map((name, index) => ({
+    id: `22222222-2222-4222-8222-22222222222${index}`, security_id: securityId,
+    filename: `${name}.${name === "tekst" ? "txt" : "pdf"}`,
+    media_type: name === "tekst" ? "text/plain" : "application/pdf",
+    size_bytes: 123, sha256: "a".repeat(64), added_at: "2026-11-07T10:00:00Z",
+    source_type: "jaarverslag", source_description: null,
+    extraction: name === "zonder" ? null : extraction(
+      name === "tekst" || name === "gereed" ? "gereed" : name === "bezig" ? "bezig" :
+        name === "geen_tekst" ? "geen_tekst" : "mislukt"),
+  }));
+  const pdf = documents[0];
+  const text = documents[5];
+  if (!pdf || !text) throw new Error("Lezerfixtures ontbreken");
+  const layout = "(x € 1 miljoen)       2025      2024\nNetto-omzet          12.345    11.987\n" + "kolom   ".repeat(50);
+  const hostile = '<script>window.readerExecuted = true</script><img src=x onerror="window.readerExecuted=true">';
+  const passages = [layout, "TWEE", " \n\t\f ", hostile];
+  let listReads = 0;
+  let passageReads = 0;
+  let failStatus = 0;
+  let malformed = false;
+  let extractionStatus = 0;
+  let extractionStarted = false;
+  let releaseExtraction = () => {};
+  let extractionHeld = Promise.resolve();
+  let holdSecond = false;
+  let secondStarted = false;
+  let releaseSecond = () => {};
+  let secondReturned = Promise.resolve();
+  let releaseUpload = () => {};
+  const uploadHeld = new Promise<void>((resolve) => { releaseUpload = resolve; });
+  let uploadStarted = false;
+  let uploadReturned = false;
+
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    if (path === base) return route.fulfill({ json: {
+      id: securityId, name: "Leestest", symbol: "LEES", exchange: "XAMS", currency: "EUR",
+      is_fictitious: true, company_id: securityId, company_name: "Leestest", isin: null, share_class: null,
+      listings: [{ id: securityId, symbol: "LEES", exchange: "XAMS", currency: "EUR",
+        quote_unit: "eenheid", provider_identifiers: [] }],
+    } });
+    if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [] } });
+    if (path === `${base}/documents` && method === "GET") {
+      listReads++;
+      return route.fulfill({ json: documents });
+    }
+    if (path === `${base}/documents` && method === "POST") {
+      uploadStarted = true;
+      await uploadHeld;
+      await route.fulfill({ json: { ...documents[4], id: "33333333-3333-4333-8333-333333333333", filename: "upload.txt" } });
+      uploadReturned = true;
+      return;
+    }
+    if (path.endsWith("/extraction")) {
+      extractionStarted = true;
+      await extractionHeld;
+      if (extractionStatus) return route.fulfill({ status: extractionStatus, headers: { "X-Request-ID": "reader-test" },
+        json: { detail: "Niet beschikbaar" } });
+      pdf.extraction = extraction("bezig");
+      return route.fulfill({ json: pdf.extraction });
+    }
+    const match = path.match(/\/documents\/([^/]+)\/passages\/(\d+)$/);
+    if (match) {
+      passageReads++;
+      const position = Number(match[2]);
+      if (holdSecond && position === 2) {
+        holdSecond = false;
+        secondStarted = true;
+        const held = new Promise<void>((resolve) => { releaseSecond = resolve; });
+        secondReturned = held.then(async () => {
+          await route.fulfill({ json: { document_id: match[1], position, text: "LAAT ANTWOORD" } });
+        });
+        await secondReturned;
+        return;
+      }
+      if (failStatus) return route.fulfill({ status: failStatus, headers: { "X-Request-ID": "reader-test" },
+        json: { detail: "Niet beschikbaar" } });
+      return route.fulfill({ json: {
+        document_id: malformed ? "verkeerd-document" : match[1], position,
+        text: match[1] === text.id ? "Een lange tekstregel ".repeat(80) : passages[position - 1],
+      } });
+    }
+    // Onverwachte API-verzoeken mogen nooit de echte API bereiken.
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+  await page.goto(`/aandelen/${securityId}`);
+  const docs = page.getByRole("region", { name: "Documenten", exact: true });
+  const row = (filename: string) => docs.getByRole("listitem").filter({ has: page.getByRole("button", { name: filename, exact: true }) });
+  const pdfRow = row(pdf.filename);
+  const reader = page.getByRole("region", { name: `Tekst van ${pdf.filename}` });
+  const number = reader.getByRole("spinbutton", { name: "Pagina", exact: true });
+  const previous = reader.getByRole("button", { name: "Vorige", exact: true });
+  const next = reader.getByRole("button", { name: "Volgende", exact: true });
+
+  await test.step("alleen gereed, openen op 1, navigeren, begrenzen en witruimte", async () => {
+    await expect(docs.getByRole("button", { name: "Tekst lezen", exact: true })).toHaveCount(2);
+    await expect(docs.getByRole("button", { name: "Tekst uitlezen", exact: true })).toHaveCount(1);
+    await expect(docs.getByRole("button", { name: "Opnieuw uitlezen", exact: true })).toHaveCount(5);
+    for (const item of documents.slice(1, 5)) {
+      await expect(row(item.filename).getByRole("button", { name: "Tekst lezen", exact: true })).toHaveCount(0);
+    }
+    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await expect(reader.locator("pre")).toHaveText(layout);
+    await expect(reader.locator("pre")).toHaveJSProperty("textContent", layout);
+    await expect(number).toHaveValue("1");
+    await expect(reader).toContainText("van 4");
+    await expect(reader).toContainText("Fysieke pagina in de PDF");
+    await expect(previous).toBeDisabled();
+    await next.click();
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    await number.fill("3");
+    await number.press("Enter");
+    await expect(reader.getByRole("status")).toContainText("Op deze pagina is geen tekst gevonden. Controleer de PDF: het kan een afbeelding of een lege pagina zijn.");
+    await number.fill("999");
+    await number.press("Enter");
+    await expect(number).toHaveValue("4");
+    await expect(next).toBeDisabled();
+    await expect(reader.locator("pre")).toHaveText(hostile);
+    expect(await page.evaluate(() => "readerExecuted" in window)).toBe(false);
+    await expect(reader.locator("script, img")).toHaveCount(0);
+    await number.fill("2.9");
+    await number.press("Tab");
+    await expect(number).toHaveValue("2");
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    await number.fill("999");
+    await number.press("Tab");
+    await expect(number).toHaveValue("4");
+    await expect(reader.locator("pre")).toHaveText(hostile);
+    await number.fill("-5");
+    await number.press("Enter");
+    await expect(number).toHaveValue("1");
+    await expect(reader.locator("pre")).toHaveText(layout);
+  });
+
+  await test.step("late pagina overschrijft nieuwere selectie niet; polling bewaart pagina", async () => {
+    holdSecond = true;
+    await next.click();
+    await expect(reader.getByRole("status")).toHaveText("Pagina laden…");
+    await expect.poll(() => secondStarted).toBe(true);
+    await next.click();
+    await expect(number).toHaveValue("3");
+    releaseSecond();
+    await secondReturned;
+    await expect(reader).not.toContainText("LAAT ANTWOORD");
+    await expect(reader.getByRole("status")).toContainText("Op deze pagina is geen tekst gevonden.");
+    await previous.click();
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    const beforePoll = listReads;
+    const beforePages = passageReads;
+    await expect.poll(() => listReads, { timeout: 6_000 }).toBeGreaterThan(beforePoll);
+    await expect(number).toHaveValue("2");
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    expect(passageReads).toBe(beforePages);
+  });
+
+  await test.step("bladeren en wisselen breken een lopende upload niet af", async () => {
+    await docs.getByLabel("PDF of tekstbestand, tot 50 MB").setInputFiles({ name: "upload.txt", mimeType: "text/plain", buffer: Buffer.from("synthetisch") });
+    await docs.getByLabel("Brontype", { exact: true }).selectOption("jaarverslag");
+    await docs.getByRole("button", { name: "Toevoegen", exact: true }).click();
+    await expect.poll(() => uploadStarted).toBe(true);
+    await previous.click();
+    await expect(reader.locator("pre")).toHaveText(layout);
+    await row(text.filename).getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await expect(reader).toHaveCount(0);
+    const textReader = page.getByRole("region", { name: `Tekst van ${text.filename}` });
+    await expect(textReader.getByRole("spinbutton", { name: "Passage", exact: true })).toHaveValue("1");
+    await expect(textReader.locator("pre")).toContainText("Een lange tekstregel");
+    await expect(textReader).not.toContainText("Fysieke pagina");
+    expect(await textReader.locator("pre").evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("pre-wrap");
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(await textReader.locator("pre").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await textReader.screenshot({ path: "test-results/reader-text-phone.png" });
+    releaseUpload();
+    await expect.poll(() => uploadReturned).toBe(true);
+    await expect(docs.getByText("upload.txt is toegevoegd als Jaarverslag.", { exact: true })).toBeVisible();
+    await textReader.getByRole("button", { name: "Volgende", exact: true }).click();
+    await expect(textReader.getByRole("spinbutton")).toHaveValue("2");
+    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await expect(number).toHaveValue("1");
+    await expect(reader.locator("pre")).toHaveText(layout);
+  });
+
+  await test.step("telefoon, kleurmodi, behouden kolommen en toetsenbord", async () => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({ path: `test-results/dossier-${colorScheme}-phone.png`, fullPage: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      const table = page.getByRole("table", { name: "Bedrijfsdata LEES XAMS", exact: true });
+      expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe("table");
+      await expect(table.getByRole("columnheader")).toHaveCount(5);
+      const scroll = page.getByRole("region", { name: "Tabel LEES XAMS verschuiven", exact: true });
+      await expect(scroll).toHaveAttribute("tabindex", "0");
+      await docs.getByRole("button", { name: "Brontype wijzigen", exact: true }).last().focus();
+      await page.keyboard.press("Tab");
+      await expect(scroll).toBeFocused();
+      expect(await scroll.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+      expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+      await scroll.press("ArrowRight");
+      await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      await scroll.evaluate((el) => { el.scrollLeft = 0; });
+      const pre = reader.locator("pre");
+      expect(await pre.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+      expect(await pre.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("pre");
+      expect(await pre.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("monospace");
+      await reader.screenshot({ path: `test-results/reader-${colorScheme}-phone.png` });
+    }
+    await number.focus();
+    await number.press("Tab");
+    await expect(next).toBeFocused();
+    expect(await next.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+    await next.press("Enter");
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    const content = reader.getByRole("region", { name: "Pagina 2", exact: true });
+    await content.focus();
+    await expect(content).toBeFocused();
+    expect(await content.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+    await next.focus();
+    await next.press("Enter");
+    await next.press("Enter");
+    await expect(number).toHaveValue("4");
+    await expect(next).toBeDisabled();
+    await expect(number).toBeFocused();
+    await number.press("Shift+Tab");
+    await expect(previous).toBeFocused();
+    await previous.press("Enter");
+    await previous.press("Enter");
+    await previous.press("Enter");
+    await expect(number).toHaveValue("1");
+    await expect(previous).toBeDisabled();
+    await expect(number).toBeFocused();
+    await number.press("Tab");
+    await expect(next).toBeFocused();
+    expect(page.url()).toBe(new URL(`/aandelen/${securityId}`, test.info().project.use.baseURL).href);
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  });
+
+  await test.step("fouten houden navigatie beschikbaar; heropenen ververst; nieuwe extractie sluit", async () => {
+    failStatus = 503;
+    await number.fill("1");
+    // Eerst naar 2 en terug: laat juist de eerste pagina falen.
+    await next.click();
+    await previous.click();
+    await expect(reader.getByRole("alert")).toContainText("De database is tijdelijk niet beschikbaar.");
+    await expect(number).toHaveValue("1");
+    const beforeRetry = passageReads;
+    await number.focus();
+    await number.press("Tab");
+    await expect(next).toBeFocused();
+    // Wacht kort om ook een onbedoelde asynchrone laadpoging te kunnen zien.
+    await page.waitForTimeout(200);
+    expect(passageReads).toBe(beforeRetry);
+    await expect(reader.getByRole("alert")).toContainText("De database is tijdelijk niet beschikbaar.");
+    failStatus = 0;
+    await number.fill("1");
+    await number.press("Enter");
+    await expect(reader.locator("pre")).toHaveText(layout);
+    expect(passageReads).toBe(beforeRetry + 1);
+    await next.click();
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    await expect(previous).toBeEnabled();
+    failStatus = 404;
+    await previous.click();
+    await expect(reader.getByRole("alert")).toContainText("opnieuw");
+    const before404Retry = passageReads;
+    await number.focus();
+    await number.press("Tab");
+    await expect(next).toBeFocused();
+    await page.waitForTimeout(200);
+    expect(passageReads).toBe(before404Retry);
+    await expect(reader.getByRole("alert")).toContainText("opnieuw");
+    failStatus = 0;
+    await reader.locator("form").evaluate((form) => {
+      if (!(form instanceof HTMLFormElement)) throw new Error("Lezerformulier ontbreekt");
+      form.requestSubmit();
+    });
+    await expect(reader.locator("pre")).toHaveText(layout);
+    expect(passageReads).toBe(before404Retry + 1);
+    failStatus = 404;
+    await next.click();
+    await expect(reader.getByRole("alert")).toContainText("opnieuw");
+    const readsBeforeOpen = listReads;
+    failStatus = 0;
+    await pdfRow.getByRole("button", { name: "Tekst sluiten", exact: true }).click();
+    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await expect.poll(() => listReads).toBeGreaterThan(readsBeforeOpen);
+    await expect(number).toHaveValue("1");
+    await expect(reader.locator("pre")).toHaveText(layout);
+    malformed = true;
+    await next.click();
+    await expect(reader.getByRole("alert")).toContainText("onverwacht antwoord");
+    malformed = false;
+    await number.press("Enter");
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    extractionStatus = 503;
+    await pdfRow.getByRole("button", { name: "Opnieuw uitlezen", exact: true }).click();
+    await expect(docs.getByRole("alert")).toContainText("De database is tijdelijk niet beschikbaar.");
+    await expect(number).toHaveValue("2");
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    await expect(pdfRow.getByRole("button", { name: "Tekst sluiten", exact: true })).toBeVisible();
+    extractionStatus = 0;
+    extractionStarted = false;
+    extractionHeld = new Promise<void>((resolve) => { releaseExtraction = resolve; });
+    await pdfRow.getByRole("button", { name: "Opnieuw uitlezen", exact: true }).click();
+    await expect.poll(() => extractionStarted).toBe(true);
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    // Bladeren blijft onafhankelijk van de lopende documentactie.
+    await previous.click();
+    await expect(reader.locator("pre")).toHaveText(layout);
+    releaseExtraction();
+    await expect(reader).toHaveCount(0);
+    await expect(pdfRow.getByRole("button", { name: "Tekst lezen", exact: true })).toHaveCount(0);
+    pdf.extraction = extraction("gereed");
+    await expect(pdfRow.getByRole("button", { name: "Tekst lezen", exact: true })).toBeVisible({ timeout: 6_000 });
+    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await expect(reader.locator("pre")).toHaveText(layout);
+    pdf.extraction = extraction("bezig");
+    await expect(reader).toHaveCount(0, { timeout: 6_000 });
+    pdf.extraction = extraction("gereed");
+    await expect(pdfRow.getByRole("button", { name: "Tekst lezen", exact: true })).toBeVisible({ timeout: 6_000 });
+    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await expect(reader.locator("pre")).toHaveText(layout);
+    failStatus = 401;
+    await next.click();
+    await expect(page.getByRole("heading", { name: "Ontgrendelen", exact: true })).toBeVisible();
+    await expect(reader).toHaveCount(0);
+  });
+}
