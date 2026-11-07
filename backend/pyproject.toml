@@ -99,6 +99,8 @@ source_modules = [
     "aimm.evidence.api",
     "aimm.evidence.contracts",
     "aimm.evidence.normalization",
+    "aimm.evidence.catalog",
+    "aimm.evidence.completeness",
 ]
 forbidden_modules = [
     "alembic",
