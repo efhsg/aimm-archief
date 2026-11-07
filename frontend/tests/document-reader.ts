@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Eén browserketen met uitsluitend synthetische documenten en nagebootste API.
-test("documenttekst lezen, onafhankelijk bladeren en veilig herstellen", async ({ page }) => {
+export async function verifyDocumentReader(page: Page) {
   test.setTimeout(60_000);
   const securityId = "11111111-1111-4111-8111-111111111111";
   const base = `/api/v1/securities/${securityId}`;
@@ -236,4 +236,4 @@ test("documenttekst lezen, onafhankelijk bladeren en veilig herstellen", async (
     await expect(page.getByRole("heading", { name: "Ontgrendelen", exact: true })).toBeVisible();
     await expect(reader).toHaveCount(0);
   });
-});
+}

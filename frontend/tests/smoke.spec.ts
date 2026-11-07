@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { verifyDocumentReader } from "./document-reader";
 
-// De belangrijkste browserketen: ontgrendelen, tonen, hernoemen (eerst een fout, dan
-// herstel), onafhankelijk opnieuw lezen en vergrendelen. Vereist een geseed aandeel.
-test("ontgrendelen, hernoemen en opnieuw lezen", async ({ page }) => {
+// De belangrijkste browserketen: eerst de echte toegang en opslag, daarna de
+// documentlezer met een nagebootste API. Vereist een geseed aandeel.
+test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", async ({ page }) => {
   const key = process.env.AIMM_API_KEY;
   if (!key) throw new Error("AIMM_API_KEY ontbreekt");
   const newName = process.env.E2E_NEW_NAME ?? `AIMM Demo-aandeel ${Date.now()}`;
@@ -75,4 +76,5 @@ test("ontgrendelen, hernoemen en opnieuw lezen", async ({ page }) => {
   await expect(main.getByRole("heading", { name: "Ontgrendelen" })).toBeVisible();
 
   console.log(`HERNOEMD: ${newName}`);
+  await test.step("documenttekst lezen met nagebootste API", () => verifyDocumentReader(page));
 });

@@ -23,7 +23,7 @@ hieronder nog open verificatie is afgerond. Eigenaaracceptatie na release blijft
 | `frontend/src/components/document-reader.tsx` | Eén lezer voor fysieke PDF-pagina's en tekstpassages. Vorige/volgende, begrensde nummerinvoer, laden, lege pagina en fouten; alleen React-tekstweergave. |
 | `frontend/src/components/security-documents.tsx` | Alleen `gereed` krijgt lezen/sluiten. Hoogstens één open document, altijd beginnen op 1. Heropenen ververst de lijst. Nieuwe extractie en een verversing met een niet-gereed document sluiten de lezer. |
 | `frontend/src/app/globals.css` | Flexbediening die doorloopt, monospace en horizontaal schuiven binnen de PDF-lezer; doorlopende tekstpassages en zichtbare toetsenbordfocus. Op smalle schermen schuift ook de bestaande bedrijfsdatatabel binnen zichzelf. |
-| `frontend/tests/document-reader.spec.ts` | Eén Chromium-browserketen met synthetische documenten en volledig nagebootste API, inclusief gelijktijdige upload, polling, verlate antwoorden, fouten en telefoonbreedte. |
+| `frontend/tests/document-reader.ts`, `frontend/tests/smoke.spec.ts` | De bestaande ene Chromium-smoketest voert ook de lezerketen uit met synthetische documenten en volledig nagebootste API, inclusief upload, polling, verlate antwoorden, fouten en telefoonbreedte. |
 | `project/aimm_todo.md` | Status en verwijzing naar dit verslag; review/eigenaaracceptatie niet afgevinkt. |
 
 De lezer heeft een eigen AbortController per pagina. Bij wisselen of sluiten wordt
@@ -56,15 +56,18 @@ het genegeerde `artifacts/`; ze zijn uitvoerbewijs, geen productiegegevens.
 |---|---:|---|
 | `sh scripts/check.sh` (eerste doorloop) | 0 | `artifacts/reader-check-first.log`; laag 1 groen. |
 | `sh scripts/check.sh` (vervolg) | 0 | `artifacts/reader-check.log`; laag 1 groen, 111 tests. |
-| `sh scripts/check.sh` (definitieve code en test) | 0 | `artifacts/reader-check-final.log`; `LAAG 1 GESLAAGD`, 111 tests, TypeScript, ESLint, importgrenzen en API-typedrift groen. |
+| `sh scripts/check.sh` (productcode en afzonderlijk lezerscenario) | 0 | `artifacts/reader-check-final.log`; `LAAG 1 GESLAAGD`, 111 tests, TypeScript, ESLint, importgrenzen en API-typedrift groen. |
+| `sh scripts/check.sh` (lezerscenario in bestaande smoketest) | 0 | `artifacts/reader-check-browser-integration.log`; `LAAG 1 GESLAAGD`, 111 tests en API-typedrift groen. |
 | `docker compose run --build --rm test` | 0 | `artifacts/reader-integration.log`; 36 PostgreSQL-integratietests geslaagd, 111 uitgesloten. |
 | `docker compose up --build -d --wait web` | 0 | `artifacts/reader-build.log`; productiebuild en gezonde diensten na de breedtecorrectie. |
-| `docker compose build e2e` | 0 | `artifacts/reader-e2e-build.log`; definitieve browserfixture-image. |
-| `docker compose run --no-deps --name f28-reader-browser-102 e2e pnpm exec playwright test tests/document-reader.spec.ts` | 0 | `artifacts/reader-browser-final.log`; 1 test geslaagd (15,3 s; totale Playwright-run 16,5 s). |
+| `docker compose build e2e` | 0 | `artifacts/reader-e2e-build.log`; browserfixture-image vóór samenvoegen met de bestaande smoketest. |
+| `docker compose run --no-deps --name f28-reader-browser-102 e2e pnpm exec playwright test tests/document-reader.spec.ts` | 0 | `artifacts/reader-browser-final.log`; afzonderlijk lezerscenario geslaagd (15,3 s; totale run 16,5 s). Productcode en asserts zijn daarna behouden; alleen de testaanroep is in de bestaande smoketest opgenomen. |
 | `python3 artifacts/reader-invariants.py` | 0 | `artifacts/reader-invariants.log`; spec-hash, beschermde paden, backend/contracten en gevoelige lezerpaden gecontroleerd. |
 | `git diff --check` | 0 | `artifacts/reader-diff-check.log`; geen whitespacefouten. |
-| `sh scripts/verify-select.sh` | open | Na lokale validatiecommit: selectie op de daadwerkelijke commitdiff. De clientwijziging selecteert `verify-1b`. |
-| `sh scripts/verify-1b.sh` | open | Wordt uitgevoerd op een schone lokale validatiecommit, zoals het bestaande script vereist. |
+| `sh scripts/verify-select.sh` | 0 | `artifacts/reader-verify-select.log`; selecteert laag 1, `verify-1b` (client) en `verify-f2.1` (security-component). |
+| `sh scripts/verify-f2.1.sh` | 0 | `artifacts/verify-f2.1-20261107T010234Z.log` (ook `artifacts/reader-verify-f2.1-run.log`); identiteit, dossierisolatie, herladen en opruimen geslaagd. |
+| `sh scripts/verify-1b.sh` (eerste run) | 1 | `artifacts/verify-1b-20261107T010234Z.log` (ook `artifacts/reader-verify-1b-run.log`); beide browsertests slaagden, maar het script verwacht letterlijk `1 passed`. Zie herstel hieronder. |
+| `sh scripts/verify-1b.sh` (na integratie in bestaande smoketest) | open | Nog uitvoeren op de volgende schone validatiecommit. |
 
 Ontwikkelproeven en herstel:
 
@@ -80,6 +83,13 @@ Ontwikkelproeven en herstel:
 - Na de CSS-correctie slaagde de gehele keten met exit 0
   (`artifacts/reader-browser.log`). De definitieve run voegt ook een expliciete
   telefooncontrole voor tekstpassages en controle op lege browseropslag toe.
+- `verify-1b` controleert letterlijk `1 passed`, terwijl de eerste opzet twee
+  geslaagde tests opleverde. Zonder het beschermde script of een assert te wijzigen
+  is het lezerscenario daarom opgenomen als stap in de bestaande smoketest, met een
+  aparte helper onder `frontend/tests/`. De oorspronkelijke toegang-/opslagasserties
+  en alle nieuwe lezerasserties blijven uitgevoerd. Het script en zijn criteria
+  blijven ongewijzigd. De eerste verificaties draaiden op de schone lokale commit
+  `6a5d0fdf61edf8376699ee14e468acab3f5bffff`; de productcode verandert daarna niet.
 
 ## Acceptatiebewijs
 
@@ -99,7 +109,7 @@ Ontwikkelproeven en herstel:
 | Geen tekst in browseropslag of URL | Browserasserties bevestigen lege localStorage/sessionStorage en dezelfde dossier-URL. Statische zelfcontrole vindt geen opslag-, HTML- of loggingpad in de lezer. |
 | Laag 1, integraties, contract en selectie | Uitgevoerde commando's hierboven; `verify-1b` staat nog open tot uitvoering op de validatiecommit. |
 
-Screenshots uit de definitieve browserrun worden gekopieerd naar
+Screenshots uit het geslaagde afzonderlijke lezerscenario zijn gekopieerd naar
 `artifacts/reader-browser-final-results/`: `reader-light-phone.png`,
 `reader-dark-phone.png`, `reader-text-phone.png` en de twee volledige dossierbeelden.
 
@@ -107,11 +117,12 @@ Screenshots uit de definitieve browserrun worden gekopieerd naar
 
 Zelfcontrole: de normale keten (openen, bladeren, passagewissel, sluiten) en de
 faalketen (vertraagd antwoord, API-fout, ongeldig antwoord en verlopen sessie)
-doorlopen. Eén productpunt hersteld: bestaande tabeloverloop op telefoonbreedte
-(Compleet). Controllerlevensduur, gedeelde client, componentidentiteit bij polling,
+doorlopen. Twee punten hersteld: bestaande tabeloverloop op telefoonbreedte en
+aansluiting van het lezerscenario op de bestaande ene smoketest (Compleet/Consistent).
+Controllerlevensduur, gedeelde client, componentidentiteit bij polling,
 veilig tekstgebruik en de volledige wijzigingsdiff nagelezen; geen resterende
 codebevindingen. Geen voorbereidingen voor zoeken, PDF-inbedding of latere stappen.
 
-Open: `verify-select` en de daardoor geselecteerde verificatie afronden; daarna
+Open: `verify-1b` na integratie van de browserketen afronden; daarna
 onafhankelijke review. De vijf acceptatiestappen met echte documenten blijven voor
 Erwin na release; niet uitgevoerd tegen zijn werkinstantie. Geen contractblokkade.
