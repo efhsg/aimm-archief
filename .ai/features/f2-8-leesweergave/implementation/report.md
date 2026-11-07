@@ -1,5 +1,63 @@
 # Uitvoering F2.8 leesweergave
 
+## Herstel R2-F1 en R2-F2 (7 november 2026)
+
+Deze herstelronde vertrekt van `e5050d8` en wijzigt uitsluitend de twee gemelde
+bevindingen binnen de bestaande spec. Eerdere verslagsecties zijn historisch bewijs.
+
+| Bevinding | Afhandeling en gericht bewijs |
+|---|---|
+| R2-F1 | `document-reader.tsx` staat herhalen van dezelfde pagina na een fout alleen toe bij expliciet verzenden (`commitDraft(true)`). Focusverlies normaliseert de invoer nog steeds en laadt een werkelijk andere pagina, maar herhaalt dezelfde pagina niet. De browser telt na Tab bij zowel 503 als 404 nul extra passage-aanvragen; de foutmelding blijft staan. Enter na 503 en `requestSubmit()` na 404 leveren ieder precies één aanvraag en herstellen de tekst. Gewijzigde invoer met Tab blijft verwerkt: 2.9 → 2 en 999 → 4. |
+| R2-F2 | `company-data.tsx` geeft de bestaande schuifomhulling expliciet `tabIndex={0}`, `role="region"` en een naam met symbool en beurs. Op 375 px bereikt Tab vanaf de laatste documentactie de regio, is focus zichtbaar en vergroot ArrowRight daadwerkelijk `scrollLeft`. Beide kleurmodi behouden de benoemde native tabel met vijf kolomkoppen; de pagina loopt niet horizontaal over. |
+
+De bestaande ene Chromium-smoketest is gericht uitgebreid in
+`frontend/tests/document-reader.ts`. Alle eerdere browsercontroles en herstelpunten
+blijven behouden: toegang/opslag, grensfocus, benoemde tekstregio, annulering en late
+antwoorden, polling, upload, extractiestart, HTML als tekst, 401 en heropenen na 404.
+Er is geen nieuwe testketen of verify-script toegevoegd.
+
+### Uitvoeringsbewijs van deze ronde
+
+Alle commando's zijn vanuit de gebonden worktree uitgevoerd. Alleen synthetische
+documenten; de eigen stack `pm36-wt143-9fab3a` en wegwerpprojecten van verify,
+nooit `aimm-dev`.
+
+| Commando / controle | Exit | Logpad en waarneming |
+|---|---:|---|
+| `docker compose build e2e` en `docker compose run --no-deps --name f28-reader-r2-red e2e` (test eerst, oude productimage) | 0 / 1 | `artifacts/reader-r2-red-build.log`, `artifacts/reader-r2-red-browser.log`; de nieuwe controle faalt op de ontbrekende benoemde regio met expliciete tabindex. |
+| `sh scripts/check.sh` | 0 | `artifacts/reader-r2-check.log`; `LAAG 1 GESLAAGD`, 111 tests, typen, lint, importgrenzen en API-typedrift groen. |
+| `docker compose run --build --rm test` | 0 | `artifacts/reader-r2-integration.log`; 36 integratietests geslaagd, 111 uitgesloten. |
+| `docker compose up --build -d --wait web` | 0 | `artifacts/reader-r2-build.log`; productiebuild en gezonde diensten. |
+| `docker compose build e2e` en `docker compose run --no-deps --name f28-reader-r2-final e2e` | 0 / 0 | `artifacts/reader-r2-e2e-build.log`, `artifacts/reader-r2-browser.log`; één volledige browsertest geslaagd (17,5 s). Nieuwe regressiecontroles en alle bestaande browsercontroles uitgevoerd. |
+| `python3 artifacts/reader-invariants.py` en `git diff --check` | 0 / 0 | `artifacts/reader-r2-invariants.log`, `artifacts/reader-r2-diff-check.log`; bevroren spec-hash, beschermde paden, backend/contracten, tekstveiligheid en whitespace ongewijzigd/groen. |
+| `sh scripts/verify-select.sh` | 0 | `artifacts/reader-r2-verify-select.log`; laag 1, `verify-1b`, `verify-f2.1` en `verify-f2.6` geselecteerd. |
+
+De eerste statische testproef vond een TypeScript-fout in de nieuwe test:
+`requestSubmit` op een nog niet vernauwd elementtype
+(`artifacts/reader-r2-check-tests.log`, exit 2). Een `instanceof HTMLFormElement`
+controle herstelt dit zonder cast of type-uitzondering; bovenstaande laag 1 is daarna
+geslaagd. Browserresultaten en synthetische screenshots zijn bewaard in
+`artifacts/reader-r2-browser-results/`; de twee tijdelijke e2e-containers zijn verwijderd.
+
+De geselecteerde verify-scripts volgen op de schone lokale validatiecommit;
+hun uitvoerbewijs wordt na uitvoering aan deze sectie toegevoegd.
+
+### Zelfcontrole en grenzen
+
+Zelfcontrole: geen aanvullende bevindingen op de herstel-diff. Normaal navigeren,
+gewijzigde en ongewijzigde nummerinvoer, begrenzen, 503/404, expliciet herladen en
+focusoverdracht nagelezen en in de browser uitgevoerd. De annulering, request-eigenaar,
+componentidentiteit en eerdere herstelpunten zijn behouden. De tabel houdt haar
+native semantiek en bestaande lokale overflowbegrenzing. Geen latere fase toegevoegd.
+
+Geen beschermd pad, backend, migratie, API-client, API-contract of gegenereerd type
+gewijzigd. De expliciete tabindex maakt toetsenbordtoegang onafhankelijk van
+automatische focusbaarheid; een daadwerkelijke WebKit/VoiceOver-proef is niet
+uitgevoerd. Onafhankelijke review en eigenaaracceptatie met echte documenten blijven
+open. Er is niet gepusht, gemerged of gedeployd.
+
+---
+
 ## Herstel R1-F1 tot en met R1-F5 (7 november 2026)
 
 Deze sectie beschrijft de huidige herstelronde op basis van `6d56ecd`. Het eerdere

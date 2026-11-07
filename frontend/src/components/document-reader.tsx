@@ -37,10 +37,10 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, o
     return () => controller.abort();
   }, [securityId, documentId, position, retry]);
 
-  function go(value: number, button?: HTMLButtonElement) {
+  function go(value: number, button?: HTMLButtonElement, allowRetry = false) {
     const next = Math.max(1, Math.min(total, Math.trunc(value)));
     setDraft(String(next));
-    if (next === position && state.status !== "error") return;
+    if (next === position && (!allowRetry || state.status !== "error")) return;
     // Verplaats focus voordat de gebruikte grensknop uitgeschakeld wordt.
     if ((next === 1 || next === total) && button === window.document.activeElement) input.current?.focus();
     setState({ status: "loading" });
@@ -50,12 +50,12 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, o
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    commitDraft();
+    commitDraft(true);
   }
 
-  function commitDraft() {
+  function commitDraft(allowRetry = false) {
     const value = Number(draft);
-    go(draft.trim() && Number.isFinite(value) ? value : position);
+    go(draft.trim() && Number.isFinite(value) ? value : position, undefined, allowRetry);
   }
 
   const label = pdf ? "Pagina" : "Passage";
@@ -68,7 +68,7 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, o
         <label htmlFor={fieldId}>{label}</label>
         <input id={fieldId} ref={input} type="number" min={1} max={total} step={1} value={draft}
           aria-describedby={`${fieldId}-total`}
-          onChange={(event) => setDraft(event.target.value)} onBlur={commitDraft} />
+          onChange={(event) => setDraft(event.target.value)} onBlur={() => commitDraft()} />
         <span id={`${fieldId}-total`}>van {total}</span>
         <button type="button" disabled={position === total}
           onClick={(event) => go(position + 1, event.currentTarget)}>Volgende</button>
