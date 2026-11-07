@@ -12,10 +12,10 @@ afwijkingen, met reden:
 - Valuta: het Ahold-dossier rapporteert en noteert in EUR (§3), dus een geldbegrip vraagt
   EUR. Segmentcijfers vragen hier EUR; de segmentvaluta volgt met de documentinvoer.
 - Bron "E ✓" en "E + controle" zijn E; "E (…) → D" is E→D; "D (eventueel ECB)" is D.
-- Leaseaflossingen: §2 noemt bron D, de catalogus E→D. De spec (Acceptatietest
-  eigenaar) eist dat leaseaflossingen tot de aansluiting op het jaarverslag (§4, Open
-  voorwaarde) niet beschikbaar zijn zonder documentbevestiging; bij D zou een gekozen
-  leveranciers- of handmatige waarde zonder bevestiging wel tellen. Sinds versie 2.
+- Leaseaflossingen: §2 noemt bron D, de catalogus E→D. Het leveranciersaggregaat is
+  afgewezen (§3, jaarverslagaansluiting 7 november): EODHD levert geen passende post,
+  dus een leveranciers- of handmatige waarde telt alleen na documentbevestiging; bij D
+  zou zo'n gekozen waarde zonder bevestiging wel tellen. Sinds versie 2.
 - Guidance is O; §2 maakt het V* zodra een aanname erop steunt, dat bepaalt fase 3.
   §2 vraagt de laatste en vorige versie; de controle vraagt één waarneming op de
   peildatum, omdat de invoer van F2.7 geen publicatiedatum kent om versies per
@@ -28,7 +28,7 @@ from datetime import date
 
 from aimm.evidence.contracts import Concept, ExpectedSource, Obligation, PeriodRequirement
 
-CATALOG_VERSION = 2
+CATALOG_VERSION = 3
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -180,7 +180,23 @@ CATALOG: tuple[Concept, ...] = (
         "V*",
         "A.5 onderhouds- en groeicapex",
     ),
-    _eur("leaseaflossingen", "Aflossing van leaseverplichtingen (IFRS 16)", _P, "E→D", "V"),
+    _eur(
+        "leasebetalingen",
+        "Betalingen op leaseverplichtingen, inclusief rente (IFRS 16)",
+        _P,
+        "D",
+        "V",
+    ),
+    Concept(
+        "leaseaflossingen",
+        "Aflossing van leaseverplichtingen, alleen hoofdsom (IFRS 16)",
+        "bedrag",
+        "EUR",
+        _P,
+        "E→D",
+        "V*",
+        "Berekeningen met afzonderlijke leasehoofdsom",
+    ),
     _eur("mutatie_werkkapitaal", "Mutatie werkkapitaal", _P, "E", "V"),
     _eur("betaald_dividend", "Betaald dividend", _P, "E→D", "V"),
     _eur("inkoop_eigen_aandelen", "Inkoop eigen aandelen", _P, "E→D", "V"),

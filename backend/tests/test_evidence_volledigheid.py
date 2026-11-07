@@ -234,7 +234,7 @@ def test_volledigheid_e_naar_d_telt_pas_na_documentbevestiging(source: Observati
 def test_volledigheid_leaseaflossingen_vragen_documentbevestiging(
     source: ObservationSource, confirmed: bool, available: bool
 ) -> None:
-    """Spec, Acceptatietest eigenaar: tot de jaarverslagaansluiting niet zonder document."""
+    """E→D blijft: het leveranciersaggregaat is afgewezen, dus alleen na documentbevestiging."""
     snapshot = complete_snapshot()
     lease = next(
         o
@@ -264,6 +264,21 @@ def test_volledigheid_ontbrekend_v_ster_blokkeert_alleen_de_berekening() -> None
     assert {c.concept for c in result.deviations} == {"capex_onderhoud_groei"}
     summary = next(s for s in result.obligations if s.obligation == "V*")
     assert summary.required - summary.available == 13
+
+
+def test_volledigheid_leasebetalingen_zijn_v_en_leasehoofdsom_v_ster() -> None:
+    """Leasebesluit 7 november, los van de catalogus getoetst."""
+    without_payments = check_completeness(_without(complete_snapshot(), "leasebetalingen"))
+    without_principal = check_completeness(_without(complete_snapshot(), "leaseaflossingen"))
+
+    assert without_payments.outcome == "onvolledig"
+    assert {(c.concept, c.obligation) for c in without_payments.deviations} == {
+        ("leasebetalingen", "V")
+    }
+    assert without_principal.outcome == "volledig"
+    assert without_principal.blocked_calculations == (
+        "Berekeningen met afzonderlijke leasehoofdsom",
+    )
 
 
 def test_volledigheid_ontbrekend_o_verandert_de_samenvatting_niet() -> None:
