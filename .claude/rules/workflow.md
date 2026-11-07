@@ -71,3 +71,22 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 - Merge niet via de merge-back-knop van PromptManager: dan volgen push en deploy
   niet vanzelf, en kan een andere wijziging ertussen komen. `/merge-deploy` voert
   merge, push, CI, deploy en opruimen in vaste volgorde uit.
+
+### Lus van PromptManager
+
+De tweede route. De lus bouwt een spec in `.ai/features/<feature>/spec.md` af op een
+eigen branch `delivery/run-<n>-<feature>`, in deze volgorde:
+
+1. Bouwer; daarna de `check_commands` uit [`.ai/loop.json`](../../.ai/loop.json).
+   Een gewijzigd beschermd pad legt de lus eerst aan Erwin voor.
+2. Onafhankelijke review door een andere provider; triage en herstel alleen bij
+   bevindingen.
+3. `release_command` (`scripts/release.sh`: merge, `check.sh`, push, deploy); zie de
+   [README](../../README.md#release-voor-de-lus-van-promptmanager).
+4. Acceptatie door Erwin; daarna archiveert de lus de spec naar `.ai/features/.archive/`.
+
+- Het reviewoordeel (PASS/FAIL en bevindingen) staat bij de run in PromptManager, niet
+  in het verslag. Een verslag zonder herstelsectie bewijst dus niet dat er geen review
+  was; controleer de run.
+- Logs onder `artifacts/` van de runworktree verdwijnen met die worktree. Het verslag
+  neemt de beslissende uitvoer daarom zelf op.
