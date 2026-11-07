@@ -20,6 +20,9 @@ De eerdere asserts voor upload tijdens bladeren, late antwoorden, paginabehoud b
 polling, HTML als tekst, 404 en 401 blijven uitgevoerd. De nieuwe tabelomhulling
 maakt ook `verify-f2.6.sh` toepasselijk volgens de bestaande selectie.
 
+Alle vereiste technische controles voor dit herstel zijn groen. Gereed voor een
+nieuwe onafhankelijke review.
+
 Geen backend-, migratie-, API-client-, API-contract- of gegenereerde typewijziging
 in deze herstelronde. Geen beschermd pad gewijzigd. Alleen synthetische documenten
 in het eigen worktreeproject `pm36-wt143-9fab3a` en de wegwerpprojecten van de
@@ -37,18 +40,24 @@ versie; de historische logs onderaan zijn geen vervanging voor deze controles.
 | `sh scripts/check.sh` | 0 | `artifacts/reader-r1-check.log`; 111 tests en alle overige laag-1-controles inclusief API-typedrift groen. |
 | `docker compose run --build --rm test` | 0 | `artifacts/reader-r1-integration.log`; 36 PostgreSQL-integratietests geslaagd, 111 uitgesloten. |
 | `docker compose up --build -d --wait web` | 0 | `artifacts/reader-r1-build.log`; productiebuild en gezonde diensten. |
-| `python3 artifacts/reader-invariants.py` en `git diff --check` | 0 | `artifacts/reader-r1-invariants.log`, `artifacts/reader-r1-diff-check.log`; spec-hash, beschermde paden, backend/contracten, tekstveiligheid en whitespace gecontroleerd. |
-
+| `python3 artifacts/reader-invariants.py` en `git diff --check` | 0 | `artifacts/reader-r1-invariants-final.log`, `artifacts/reader-r1-diff-check-final.log`; spec-hash, beschermde paden, backend/contracten, tekstveiligheid en whitespace gecontroleerd. |
 | `docker compose build e2e` en `docker compose run --no-deps --name f28-reader-r1-final e2e` | 0 | `artifacts/reader-r1-e2e-build.log`, `artifacts/reader-r1-browser-final.log`; één volledige browsertest geslaagd (16,0 s). Alle herstelasserts en eerdere ketenasserts uitgevoerd. |
 | `sh scripts/check.sh` (definitieve herstelcode en fixture) | 0 | `artifacts/reader-r1-check-final.log`; `LAAG 1 GESLAAGD`, 111 tests en API-typedrift groen. |
+| `sh scripts/verify-select.sh` | 0 | `artifacts/reader-r1-verify-select.log`; selecteert laag 1, `verify-1b`, `verify-f2.1` en `verify-f2.6`. |
+| `sh scripts/verify-1b.sh` | 0 | `artifacts/verify-1b-20261107T012121Z.log` (ook `artifacts/reader-r1-verify-1b-run.log`); `ALLE CONTROLES GESLAAGD`, één gecombineerde browsertest (18,0 s), toegang/opslag, uitval/herstel, geheimencontrole en opruimen groen. |
+| `sh scripts/verify-f2.1.sh` | 0 | `artifacts/verify-f2.1-20261107T012121Z.log` (ook `artifacts/reader-r1-verify-f2.1-run.log`); dossierisolatie, identiteit en opruimen geslaagd. |
+| `sh scripts/verify-f2.6.sh` | 0 | `artifacts/verify-f2.6-20261107T012121Z.log` (ook `artifacts/reader-r1-verify-f2.6-run.log`); import, lokaal leespad zonder leveranciersrequests, back-up/herstel en opruimen geslaagd. |
 
 Screenshots staan in `artifacts/reader-r1-browser-final-results/`. Het volledige
 lichte dossier, de donkere lezer en de tekstpassage op telefoonbreedte zijn
 visueel bekeken: bediening loopt door, tekst blijft leesbaar en de tabel schuift
 binnen haar omhulling.
 
-De geselecteerde verify-scripts worden na de lokale validatiecommit op een schone
-werkboom uitgevoerd; hun nieuwe uitkomsten volgen in dit verslag.
+Alle drie geselecteerde verificaties bevestigen bronversie
+`e9e6eafdc32da7882f6414589c38525bf772e4ff` en een schone werkboom aan het begin en
+einde. Daarna is alleen dit verslag aangevuld. De browserketen in `verify-1b` draait
+op de definitieve herstelcode inclusief de tabelomhulling. De eerdere browserproef
+gebruikt dezelfde productlogica, vóór alleen de inspringing van de tabel is aangepast.
 
 Ontwikkelproeven: de eerste twee browserpogingen kwamen niet voorbij de bestaande
 smoketest omdat de eigen applicatiedatabase nog geen tabellen/aandeel had. De
@@ -63,8 +72,9 @@ header als de passagefixture; de foutverwachting en productieclient zijn behoude
 
 ### Zelfcontrole en resterende acceptatie
 
-Zelfcontrole op de herstel-diff: normale navigatie, beide grenzen, herladen na een
-fout, mislukte en vertraagde extractiestart en polling nagelezen. De lezer houdt
+Zelfcontrole: geen aanvullende codebevindingen. Op de herstel-diff zijn normale
+navigatie, beide grenzen, herladen na een fout, mislukte en vertraagde
+extractiestart en polling nagelezen. De lezer houdt
 zijn eigen controller en componentidentiteit bij polling; de documentactie behoudt
 haar eigen controller. De callback sluit uitsluitend het op dat moment geopende
 betrokken document. Geen voorbereidingen voor latere fasen toegevoegd.
