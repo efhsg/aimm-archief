@@ -15,8 +15,9 @@ geharmoniseerde methode.
 **Aanvulling 7 november:** de vier jaarverslaggroepen zijn onderzocht voor 2025 en
 2024. De inhoudelijke mappingbesluiten en bronlacunes staan in
 [de jaarverslagaansluiting hieronder](#jaarverslagaansluiting-7-november-2026).
-Leasehoofdsom, het complete lokale PDF-bronpakket en eigenaaracceptatie blijven open.
-Dit is geen volledige F2.7-acceptatie.
+Besluit Erwin, 7 november: betalingen op leaseverplichtingen inclusief rente zijn
+verplicht; afzonderlijke leasehoofdsom is V*. Het complete lokale PDF-bronpakket,
+de hoofdsom en eigenaaracceptatie blijven open. Dit is geen volledige F2.7-acceptatie.
 
 **Uitvoering deel 1 (historie, 2 november 2026):** op 2 november 2026 zijn met de sleutel uit `.env` 7 begrensde
 EODHD-requests gedaan: 5 data-aanvragen en 2 gebruikscontroles. Volgens de
@@ -101,7 +102,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Brutomarge | EUR | E (`grossProfit`) | O |
 | Bedrijfsresultaat volgens IFRS (EBIT) | EUR | E ✓ (`operatingIncome` 3.542 mln = persbericht; `ebit` 3.718 mln is iets anders) | V |
 | Underlying bedrijfsresultaat (Ahold-definitie) | EUR | D (EODHD heeft geen veld) | V |
-| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D; 2025: `depreciationAndAmortization` sluit aan; 2024: documenttotaal Note 8 gebruiken. Andere D&A-velden zijn niet consistent tussen jaren. Zie jaarverslagaansluiting §3; bronpakket nog onvolledig | V |
+| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D; `depreciationAndAmortization` inhoudelijk bruikbaar voor 2025/2024, met zichtbaar afrondingsverschil in 2024; gepubliceerd totaal Note 8 leidend. Andere D&A-velden zijn niet consistent tussen jaren. Zie jaarverslagaansluiting §3; bronpakket nog onvolledig | V |
 | Aandelengebaseerde beloning (SBC) | EUR | E→D (`stockBasedCompensation`: 70 mln in 2025) | V |
 | Rentelasten, gesplitst naar leaserente en overige rente | EUR | E (`interestExpense`, totaal) + D (splitsing) | V (totaal), O (splitsing) |
 | Rentebaten | EUR | E (`interestIncome`) | O |
@@ -119,7 +120,8 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Operationele kasstroom (CFO) | EUR | E (`totalCashFromOperatingActivities`) | V |
 | Capex totaal (materieel en immaterieel) | EUR | E→D; `capitalExpenditures` sluit voor 2025/2024 aan op bruto kas-capex inclusief immaterieel, exclusief M&A en niet-contante leases. Zie §3; kwartalen onbevestigd en bronpakket nog onvolledig | V |
 | Capex gesplitst naar onderhoud/vervanging en groei | EUR, met definitie | D/H (EODHD levert dit niet) | V* (A.5) |
-| Aflossing van leaseverplichtingen (IFRS 16) | EUR | D nodig; leasehoofdsom 2025/2024 onopgelost. Zowel het leveranciersaggregaat als Aholds kasstroompost bevat meer dan hoofdsom; zie §3 | V |
+| Betalingen op leaseverplichtingen, inclusief rente (IFRS 16) | EUR | D; Aholds financieringskasstroompost `Repayment of lease liabilities` (Note 28) sluit voor 2025/2024 aan. Niet het ruimere totaal van alle leasekasuitgaven (Note 33) en niet `otherCashflowsFromFinancingActivities`; zie §3 | V |
+| Aflossing van leaseverplichtingen, alleen hoofdsom (IFRS 16) | EUR | D nodig; 2025/2024 onopgelost. Ahold splitst leasebetalingen niet in rente en hoofdsom; zie §3 | V* (berekeningen die de splitsing nodig hebben) |
 | Mutatie werkkapitaal | EUR | E (`changeInWorkingCapital`) | V |
 | Betaald dividend | EUR | E→D (`dividendsPaid`: positief teken; jaarwaarde plausibel, kwartalen onbetrouwbaar) | V |
 | Inkoop eigen aandelen | EUR | E→D (`salePurchaseOfStock`: saldo, negatief teken) | V |
@@ -214,10 +216,10 @@ onderzoeksuitkomsten; zij geven nog geen algemene `document_confirmed`-vrijgave.
 
 | Groep | Besluit voor 2025 en 2024 | Gevolg |
 |---|---|---|
-| D&A | 2025: `depreciationAndAmortization` direct bruikbaar op definitie en bedrag. 2024: **documentbron nodig**, Note 8-totaal heeft voorkeur boven een som van afgeronde activanotatotalen | Exclusief bijzondere waardeverminderingen, inclusief gebruiksrechten en vastgoedbeleggingen. Geen algemene mapping van kasstroom-`depreciation` of `reconciledDepreciation` |
+| D&A | `depreciationAndAmortization` **direct bruikbaar** voor 2025/2024: 2025 exact; 2024 met zichtbaar afrondingsverschil van 1 mln. Gepubliceerd Note 8-totaal blijft leidend | Exclusief bijzondere waardeverminderingen, inclusief gebruiksrechten en vastgoedbeleggingen. Geen algemene mapping van kasstroom-`depreciation` of `reconciledDepreciation`; geen automatische vrijgave zonder compleet bronpakket |
 | Schuld met/zonder leases | **Bruikbaar na expliciete afleiding**: gepubliceerde bruto schuld minus totale leaseverplichtingen. `capitalLeaseObligations` sluit rechtstreeks aan; korte en lange schuld hebben verschillende lease-inhoud | Leases niet dubbel aftrekken. Schuld betreft boekwaarde van leningen, bankoverdrafts en kortlopende financiering; geen nettoschuld |
 | Capex | `capitalExpenditures` **direct bruikbaar** als positieve bruto kas-capex voor deze twee jaren | Inclusief materiële en immateriële activa; exclusief overnames en niet-contante lease-toevoegingen; desinvesteringen niet salderen |
-| Leaseaflossingen | **Onopgelost** voor afzonderlijke leasehoofdsom in beide jaren | De exacte documentpost voor gecombineerde leasebetalingen is gevonden, maar voldoet niet aan het gevraagde begrip. Afzonderlijke betaalde leaserente ontbreekt in het gelezen bewijs |
+| Leasebetalingen | Betalingen inclusief rente: **documentbron**, de kasstroompost uit Note 28 voor beide jaren. Afzonderlijke hoofdsom: **onopgelost** in beide jaren | Na het besluit van 7 november is de gecombineerde post het verplichte begrip; hoofdsom is V*. Afzonderlijke betaalde leaserente ontbreekt in het gelezen bewijs |
 
 **D&A.** Note 8 rapporteert 3.586 (2025) en 3.477 (2024). Notes 11–14 geven
 respectievelijk afschrijvingen PPE 1.656/1.618, gebruiksrechten 1.378/1.311,
@@ -231,6 +233,16 @@ inhoud; hun naam bewijst de definitie niet. De verklaring dat de leverancier zel
 de activanotatotalen optelt is slechts een mogelijke verklaring, geen bewezen
 leveranciersmethodiek. De oorspronkelijke 2024-publicatie bevat dezelfde
 D&A-, impairment- en kasstroomtotalen als de vergelijkende cijfers in 2025.
+
+**Besluithistorie, 7 november 2026 — triage Claude-review op `6f5c8a2`.** Het
+eerdere oordeel voor `depreciationAndAmortization` in 2024 was “documentbron nodig”.
+Dat is aangescherpt naar “direct bruikbaar, afrondingsverschil zichtbaar”: de
+onderzochte componenten ondersteunen dezelfde D&A-definitie als in 2025, en het
+verschil van 1 ligt binnen de onderbouwde envelop van 2,5. Zoals bij schuld vormt
+afronding geen zelfstandige reden om het leveranciersveld af te wijzen. De
+leveranciersformule is daarmee niet bewezen; bronselectie houdt het gepubliceerde
+totaal aan en overschrijft de leverancierswaarneming niet. De afwijzing van de
+andere twee D&A-velden en alle bron- en acceptatievoorwaarden blijven staan.
 
 **Schuld.** Langlopende leningen bedragen 4.577/5.175. Kortlopende leningen,
 bankoverdrafts en overige kortlopende financiering bedragen samen
@@ -272,6 +284,23 @@ krijgt de mapping leasehoofdsom. Nodig blijft een bron die de betaalde leaserent
 of rechtstreeks de betaalde hoofdsom afzonderlijk bewijst; anders blijft de waarde
 onbekend. Dit is geen oordeel over de beleggingskwaliteit van Ahold.
 
+**Afbakening leasebetalingen, triage 7 november 2026.** De gecombineerde kasstroompost
+1.944/1.743 betreft betalingen op leaseverplichtingen inclusief rente. Note 28
+plaatst betaalde rente op leningen afzonderlijk in financieringskasstromen; de
+post `Interest paid` (261/230) bevat dus niet nogmaals deze leaserente. Deze twee
+kasstroomposten afzonderlijk aftrekken van de gerapporteerde operationele kasstroom
+geeft op dit punt geen dubbeltelling. Dat bewijst geen algemeen vrije-kasstroommodel.
+De ruimere `Total cash outflow for leases` uit Note 33 (2.001/1.808) omvat ook
+kortlopende, laagwaardige en variabele leases die al in operationele kasstromen
+zitten. Dat ruimere totaal daarnaast aftrekken zou die uitgaven dubbel tellen.
+
+**Besluit Erwin, 7 november 2026.** Betalingen op leaseverplichtingen inclusief rente
+zijn verplicht (V): de kasstroompost uit Note 28, 1.944/1.743. Afzonderlijke
+leasehoofdsom blijft verplicht voor berekeningen die de splitsing nodig hebben (V*);
+een ontbrekende hoofdsom blokkeert alleen die berekeningen. Het ruimere totaal van
+alle leasekasuitgaven uit Note 33 wordt hiervoor niet gebruikt, om dubbeltelling met
+de operationele kasstroom te voorkomen. Tot dit besluit was afzonderlijke hoofdsom V.
+
 **Precisie en revisies.** Alle bewerkingen gebruiken `Decimal`, rechtstreeks uit
 strings. Documentbedragen worden met 1.000.000 vermenigvuldigd; dat verhoogt de
 weergaveprecisie niet. Note 2 meldt afronding op miljoenen. Voor de som van n
@@ -287,8 +316,10 @@ de hier gevonden D&A-verschillen niet. Niet onderzochte posten worden niet mee b
 vast, scheid afschrijving van impairment en leasehoofdsom van gecombineerde
 leasebetalingen, en gebruik de echte kalender. Bewaar documentafleidingen en
 afrondingsverschillen als herleidbare waarnemingen. Neem geen impliciete leveranciers-
-of jaargenerieke mapping op. Cataloguscode, normalisatie en snapshots zijn hier niet
-gewijzigd. Andere jaren, kwartalen en ondernemingen blijven onbevestigd;
+of jaargenerieke mapping op. Volg het leasebesluit: een verplicht begrip voor
+betalingen op leaseverplichtingen inclusief rente, en `leaseaflossingen` als
+V*-hoofdsom. Dat vraagt een nieuwe catalogusversie. Cataloguscode, normalisatie en
+snapshots zijn hier niet gewijzigd. Andere jaren, kwartalen en ondernemingen blijven onbevestigd;
 `E→D` en de eis `document_confirmed` blijven gelden. De open bronvoorwaarden en
 de twee voorbereide eigenaarcontroles staan in het uitvoeringsverslag.
 
@@ -390,9 +421,11 @@ Securities-model mag na deze validatie worden vervangen
 
 De [jaarverslagaansluiting](#jaarverslagaansluiting-7-november-2026) is op
 7 november 2026 onderzocht voor uitsluitend 2025/2024. De voorwaarde is nog niet
-vervuld: afzonderlijke leasehoofdsom, lokale PDF-originelen met hashes, visuele
-controle en eigenaaracceptatie ontbreken. Drie groepen hebben een inhoudelijk
-onderbouwde bronroute, zonder algemene vrijgave. Zie de
+vervuld: lokale PDF-originelen met hashes, visuele controle en eigenaaracceptatie
+ontbreken. Alle vier groepen hebben een inhoudelijk onderbouwde bronroute, zonder
+algemene vrijgave. Voor leases is dat de gecombineerde betaling inclusief rente,
+volgens het besluit van 7 november. Afzonderlijke hoofdsom is V* en blijft
+onopgelost; zij blokkeert deze voorwaarde niet. Zie de
 [specificatie](../.ai/features/f2-7-jaarverslagaansluiting/spec.md) en het
 [uitvoeringsverslag](../.ai/features/f2-7-jaarverslagaansluiting/implementation/report.md).
 De vijfjaars- en achtkwartaaldekking en volledige F2.7-acceptatie blijven open.

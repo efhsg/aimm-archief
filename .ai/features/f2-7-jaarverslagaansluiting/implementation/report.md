@@ -7,7 +7,7 @@ bronroute, geen algemene vrijgave van leveranciersvelden.
 
 De inhoudelijke eigenaar is de
 [canonical-validatie](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
-De [specificatie](../spec.md), inclusief R-01/R-02, is gevolgd. Geen financiële
+De [specificatie](../spec.md) is gevolgd. Geen financiële
 normalisatie, cataloguscode, database of andere productcode gewijzigd.
 
 ## Bronversies en bewaard bewijs
@@ -47,7 +47,7 @@ Beide perioden omvatten 364 dagen/52 weken. Standen horen bij de echte einddatum
 
 | Groep | Inhoudelijk besluit | Nog open |
 |---|---|---|
-| D&A | 2025: passend leveranciersveld; 2024: gerapporteerd documenttotaal verkiezen boven afgeronde componentensom | Voltooien PDF-bewijs; geen algemene goedkeuring van kasstroom-D&A |
+| D&A | `depreciationAndAmortization` inhoudelijk direct bruikbaar voor 2025/2024; afrondingsverschil 2024 zichtbaar, gepubliceerd documenttotaal leidend | Voltooien PDF-bewijs; geen algemene goedkeuring van kasstroom-D&A |
 | Schuld | Bruto schuld zonder leases afleiden; totale leaseverplichtingen afzonderlijk. Korte schuld bevat leases, lange leningen niet | Voltooien PDF-bewijs en visuele controle; afrondingsverschillen zichtbaar behouden |
 | Capex | Bruto kas-capex inclusief immaterieel sluit in beide jaren aan; teken expliciet omzetten vanuit negatieve documentkasstroom | Voltooien PDF-bewijs; geen bevestiging van kwartalen of een kas-splitsing per activacategorie |
 | Leaseaflossingen | Geen bewezen afzonderlijke hoofdsom. Documentkasstroom en leveranciersaggregaat afgewezen als hoofdsom | Betaalde rente/hoofdsom afzonderlijk bewijzen; niet gelijkstellen aan renteaangroei |
@@ -119,6 +119,119 @@ eindigde met exit 0. Dit controleert de dossierconsistentie, niet ontbrekend bro
 Zelfcontrole: drie punten expliciet gemaakt vóór afronding — de directe
 documentpost voor leasebetalingen bevat rente; afronding van schuldcomponenten mag
 geen sluitpost opleveren; een hash van een extractie bewijst geen PDF-revisie.
-Geen onafhankelijke review of eigenaaracceptatie geclaimd. De
+Bij deze oorspronkelijke uitvoering was geen onafhankelijke review of eigenaaracceptatie vastgelegd. De
 [todo](../../../../project/aimm_todo.md) blijft open op de inhoudelijke lacunes,
 bronvoorwaarden en de overige F2.7-criteria.
+
+## Triage Claude-review — 7 november 2026
+
+**Review:** Claude, aangeleverd door Erwin in deze sessie; “inhoudelijk in orde”
+(PASS met open voorwaarden), t/m `6f5c8a2`. Actuele HEAD bij aanvang:
+`6f5c8a237d11719fb70e417d604c4016817106f2`, branch `main`; werkboom schoon.
+Review en HEAD zijn gelijk. `git merge-base main HEAD` gaf dezelfde SHA; geen
+branchcommits boven main. De eerdere uitvoeringsgegevens hierboven blijven historie.
+
+De [letterlijke review](../../../../artifacts/f2-7-jaarverslagaansluiting/claude-review-6f5c8a2.md)
+staat bij het onderzoeksdossier. Omdat zij numerieke leveranciersvergelijkingen
+bevat, blijft zij buiten Git conform de beschermde invarianten van de specificatie.
+De triage en afhandeling staan hieronder wel in Git.
+
+**Punten:** 5 (vier bevindingen en de voorgestelde sluitroute) | **Afgewezen:** 0 |
+**Geldig:** 2 (kritiek 0, hoog 0, middel 0, laag 2) | **Informatie:** 3.
+**Status bij triage:** HERSTEL NODIG. Beide geldige documentatiepunten zijn hersteld;
+productbesluit en bekende bronlacunes blijven open.
+
+### Geldig en hersteld
+
+1. **D&A 2024: ongelijke behandeling van afronding.** Bestand:
+   [canonical-validatie, jaarverslagaansluiting](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
+   Soort / ernst / moeite: documentatiedefect / laag / S.
+   De definitie is onderbouwd via Note 8 en Notes 11–14; het verschil van 1 mln
+   past binnen de envelop van 2,5 mln. Herstel: uitsluitend
+   `depreciationAndAmortization` in 2024 inhoudelijk direct bruikbaar verklaard,
+   met zichtbaar verschil en voorkeur voor het gepubliceerde totaal. Eerder
+   besluit als gedateerde historie behouden. Geen bewijs van de exacte
+   leveranciersformule geclaimd, geen ruwe waarde gewijzigd, geen versoepeling
+   voor de twee andere D&A-velden. Besluit verwerkt in de minimale lijst, de
+   mappingtabel, dit verslag en de gegenereerde bewijsregels.
+2. **Niet-herleidbare R-01/R-02-verwijzing.** Bestand: dit verslag, inleiding.
+   Soort / ernst / moeite: documentatiedefect / laag / S.
+   Er stond geen daadwerkelijke link naar `artifacts/spec-review/`; de precieze
+   padclaim van de reviewer klopt dus niet. Het onderliggende punt is geldig:
+   de losse review-ID's verklaren niets zonder hun bron. De overbodige frase is
+   verwijderd; de bestaande link naar de actuele specificatie is voldoende.
+
+Herstelvolgorde: D&A-besluit en afgeleid dossier consistent maken; losse review-ID's
+verwijderen; links, gegevensbehoud en herstel-diff controleren.
+
+### Informatie en bekende open punten
+
+1. **Leasehoofdsom: productbesluit, geen nieuw defect.** De lacune was al vastgelegd
+   in de canonical-validatie, de specificatie en de open F2.7-todo. De huidige
+   opdracht vraagt uitdrukkelijk afzonderlijke hoofdsom. Een combinatie van rente
+   en hoofdsom kan die niet stilzwijgend vervangen. Note 28 (FS25 fysiek 51,
+   gedrukt 259; FS24 fysiek 53, gedrukt 308) bevestigt de combinatie en de
+   afzonderlijke betaalde rente op leningen. De betaalde leaserente blijft onbekend;
+   onvindbaarheid in alle openbare bronnen is niet bewezen.
+
+   **Aanbevolen besluit voor Erwin:** definieer als verplicht begrip
+   “betalingen op leaseverplichtingen, inclusief rente” en behoud afzonderlijke
+   leasehoofdsom als V*: vereist voor berekeningen die juist die splitsing nodig
+   hebben. Dit betreft de kasstroompost uit Note 28, niet het ruimere totaal uit
+   Note 33. Kortlopende, laagwaardige en bepaalde variabele leases zitten al in
+   operationele kasstromen. Het ruimere totaal nogmaals aftrekken zou dubbeltellen.
+   Het combineren met de afzonderlijke post `Interest paid` telt bij de onderzochte
+   Ahold-presentatie geen leaserente dubbel. Dit is nog geen goedgekeurd rekenmodel.
+   Bronbewijs: `extracts/final-source-check.json` (2025 Notes 28/33) en
+   `extracts/notes2025b.json` (oorspronkelijk 2024 Notes 28/33).
+
+   **Nog niet doorgevoerd:** gewijzigde verplichting, catalogussleutel of
+   acceptatie-eis. Na een besluit moeten canonical-validatie en de betrokken
+   specificaties samen worden aangepast. Cataloguscode en financiële normalisatie
+   vallen buiten deze documentatieopdracht. Onder de huidige afspraak blijft
+   afzonderlijke hoofdsom verplicht en onopgelost. Volgende eigenaar: Erwin.
+
+   **Besluit Erwin, 7 november 2026:** het aanbevolen besluit is genomen en vastgelegd
+   in de [canonical-validatie](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
+   Betalingen inclusief rente zijn V, afzonderlijke hoofdsom is V*. De bovenstaande
+   zin over de huidige afspraak is daarmee historie. De catalogus volgt in een
+   aparte bouwopdracht.
+2. **Committaal: feitelijke procesnotitie.** `git log` bevestigt de Engelse
+   onderwerpen van `6f5c8a2` en `8d8ea60`, in strijd met
+   [commits.md](../../../../.claude/rules/commits.md). Geen geschiedenis herschreven.
+   De push is door de reviewer gemeld; deze triage heeft geen remotecontrole
+   uitgevoerd. Volgende uitvoerder gebruikt Nederlandse commitberichten.
+   Geen commit, push of deploy in deze triage, conform de gebruikersopdracht.
+3. **PDF-sluitroute: bestaande bronlacune, geen bewezen voltooiing.** Het eerdere
+   log bevestigt fetchlimiet en DNS-fout, maar “eenvoudig op te lossen” is nog geen
+   uitvoeringsbewijs. Deze triage heeft geen nieuwe download geprobeerd. Bewaar
+   originelen, URL, publicatie-/ophaaltijd, SHA-256 en extractie; controleer de
+   tabellen visueel. Let op: de huidige fysieke paginanummers horen bij losse
+   hoofdstuk-PDF's. Bij gebruik van volledige jaarverslagen moeten bronrevisies en
+   fysieke paginaverwijzingen opnieuw worden aangesloten, inclusief de vergelijkingen.
+   Daarna blijven het leasebesluit en de twee eigenaarcontroles voor deze beperkte
+   bronopdracht open. Volledige F2.7 heeft daarnaast de al geregistreerde
+   product-/snapshotvoorwaarden; twee boekjaren bewijzen geen andere jaren of kwartalen.
+   Volgende uitvoerder: agent met toegang tot de PDF-originelen; acceptatie: Erwin.
+
+### Herstelbewijs en zelfcontrole
+
+Commando's en exitstatussen staan in
+`artifacts/f2-7-jaarverslagaansluiting/logs/triage-20261107.log`.
+
+| Controle | Commando | Exit / uitkomst |
+|---|---|---|
+| Controleselectie | `sh scripts/verify-select.sh` | 0; noemt standaard `check.sh`, niet uitgevoerd vanwege de expliciete documentatie-uitzondering |
+| Bewijsregels opnieuw genereren | `python3 artifacts/f2-7-jaarverslagaansluiting/reconcile.py` | 0; 24 regels; vergelijking vóór/na bevestigt uitsluitend gewijzigd besluit en verklaring van D&A 2024 |
+| Dossier, hashes en verwijzingen | `python3 artifacts/f2-7-jaarverslagaansluiting/verify_evidence.py` | 0; 22 JSON-paden, 91 lokale links/ankers; vier bronbestanden bytegelijk aan originelen |
+| Herstel-diff | `git diff --check` | 0; geen whitespacefouten |
+
+Zelfcontrole op de herstel-diff: bedragen en ruwe bronnen behouden; gewijzigde
+besluittekst consistent in lijst, toelichting, tabel en dossier; eerdere beslissing
+als historie zichtbaar. Normaal geval: D&A-veld met onderbouwde definitie en
+afrondingsverschil blijft bruikbaar. Afwijzingsgeval: geaggregeerde financieringskasstroom
+blijft onbruikbaar als leasehoofdsom. PDF- en acceptatievoorwaarden blijven open.
+Geen producttests: uitsluitend twee bijgehouden Markdown-bestanden en het genegeerde
+onderzoeksdossier aangepast. Geen beschermde paden of leveranciersbronnen gewijzigd.
+De bestaande spec- en todo-status vereisen geen wijziging: er is geen acceptatiepunt
+gesloten en het leasebesluit valt onder de bestaande open voorwaarde.
