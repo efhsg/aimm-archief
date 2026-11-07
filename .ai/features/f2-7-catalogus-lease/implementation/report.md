@@ -58,3 +58,22 @@ Geen punten te herstellen.
 - De berekeningsnaam is een plaatshouder tot fase 3 een concrete methode noemt.
 - Laag 2 (`docker compose run --build --rm test`) is alleen gedraaid als
   `verify-select.sh` hem selecteert.
+
+## Eigenaaracceptatie — 7 november 2026
+
+Erwin heeft de [acceptatietest](../spec.md#acceptatietest-eigenaar) na de release
+(merge `f07c7a8`, live op aimm-dev volgens `artifacts/release-20261107T135908Z.log`)
+beoordeeld en **akkoord** bevonden.
+
+| Stap | Uitkomst |
+|---|---|
+| 1. Leasebegrippen naast canonical-validatie §2 | Definitie, perioden, bron en V/V* gelijk; E→D bij `leaseaflossingen` als bewuste afwijking in de docstring |
+| 2. `CATALOG_VERSION` | `3`, exit 0 |
+| 3. `pytest -m "not integration" -v -k volledigheid` | `32 passed, 116 deselected`, inclusief `test_volledigheid_leasebetalingen_zijn_v_en_leasehoofdsom_v_ster` |
+| 4. `lint-imports` in dit verslag | Met tijdelijke import `BROKEN` (`aimm.evidence.catalog -> sqlalchemy`), zonder `6 kept, 0 broken` |
+
+Stap 2 en 3 zijn op `main` `f07c7a8` gedraaid in de PromptManager-runner
+(`docker exec -w /projects/aim/aimm/backend pma_yii …`), zonder database en niet
+tegen aimm-dev. Log: `artifacts/f2-7-catalogus-lease-acceptatie-20261107.log`.
+De logs van stap 4 staan in de run-worktree onder
+`artifacts/f2-7-catalogus-lease/`.
