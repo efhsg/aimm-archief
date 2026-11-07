@@ -2,7 +2,8 @@
 
 **Status:** ontwerpkeuzes door Erwin akkoord bevonden (7 november 2026); specreview 1
 verwerkt (FN-001 t/m FN-007, besluit Erwin bij FN-006); financiële review 2 verwerkt
-(FN-001 rest, FN-008, FN-009, besluit Erwin bij FN-009); nog niet vrijgegeven voor de lus.
+(FN-001 rest, FN-008, FN-009, besluit Erwin bij FN-009); klaar voor de lus van
+PromptManager.
 **Plan:** [plan van aanpak §5, F2.6/F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** de [todo](../../../project/aimm_todo.md): de import bewaart `fundamentals`
 alleen ruw ([`normalization.py`](../../../backend/src/aimm/evidence/normalization.py)), en
