@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { DocumentReader } from "@/components/document-reader";
 
 import {
   addDocument,
@@ -134,6 +135,7 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
   const [source, setSource] = useState<SourceDraft>(EMPTY_SOURCE);
   const [editing, setEditing] = useState<{ id: string; draft: SourceDraft } | null>(null);
   const [reload, setReload] = useState(0);
+  const [reading, setReading] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
   const locked = useRef(onLocked);
@@ -143,7 +145,11 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
   useEffect(() => {
     const controller = new AbortController();
     listDocuments(securityId, controller.signal).then(
-      (documents) => { if (!controller.signal.aborted) setList({ status: "ready", documents }); },
+      (documents) => {
+        if (controller.signal.aborted) return;
+        setList({ status: "ready", documents });
+        setReading((id) => documents.some((item) => item.id === id && item.extraction?.status === "gereed") ? id : null);
+      },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(error)) locked.current();
@@ -211,6 +217,7 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
 
   function extract(document: DocumentInfo) {
     if (action.status === "busy") return;
+    if (reading === document.id) setReading(null);
     run(`Uitlezen van ${document.filename} starten…`,
       (signal) => startExtraction(securityId, document.id, signal), () => {
         setReload((value) => value + 1);
@@ -261,6 +268,16 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
                 {TYPE_LABEL[document.media_type]} · {formatSize(document.size_bytes)} · {formatDate(document.added_at)}
               </span>
               <span>{extractionLabel(document)}</span>
+              {document.extraction?.status === "gereed" && (
+                <button type="button" className="link" aria-expanded={reading === document.id}
+                  aria-controls={reading === document.id ? `reader-${document.id}` : undefined}
+                  onClick={() => {
+                    setReading(reading === document.id ? null : document.id);
+                    if (reading !== document.id) setReload((value) => value + 1);
+                  }}>
+                  {reading === document.id ? "Tekst sluiten" : "Tekst lezen"}
+                </button>
+              )}
               <button type="button" className="link" disabled={busy} onClick={() => extract(document)}
                 title={`Tekst opnieuw uitlezen: ${document.filename}`}>
                 {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
@@ -280,6 +297,11 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
                     type: document.source_type, description: document.source_description ?? "" } })}>
                   Brontype wijzigen
                 </button>
+              )}
+              {reading === document.id && document.extraction?.status === "gereed" && (
+                <DocumentReader key={document.id} securityId={securityId} documentId={document.id}
+                  filename={document.filename} pdf={document.media_type === "application/pdf"}
+                  total={document.extraction.item_count ?? 1} onLocked={onLocked} />
               )}
             </li>
           ))}

@@ -466,6 +466,19 @@ export async function startExtraction(
   return parseExtraction(await requestJson(path, signal, { method: "POST" }));
 }
 
+// De bestaande route nummert zowel fysieke PDF-pagina's als tekstpassages vanaf 1.
+export async function getDocumentPassage(
+  securityId: string, documentId: string, position: number, signal: AbortSignal,
+): Promise<components["schemas"]["PassageResponse"]> {
+  const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}/passages/${position}`;
+  const value = await requestJson(path, signal);
+  if (isRecord(value) && value.document_id === documentId && value.position === position &&
+      typeof value.text === "string") {
+    return { document_id: documentId, position, text: value.text };
+  }
+  throw unexpected();
+}
+
 // De oorspronkelijke bytes; de aanroeper biedt ze als download aan.
 export async function downloadDocument(
   securityId: string, documentId: string, signal: AbortSignal,
