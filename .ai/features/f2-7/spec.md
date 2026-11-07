@@ -134,7 +134,8 @@ Erwin voert na de release uit en beoordeelt:
 Voorwaarde voor het afvinken van F2.7 in de todo (niet voor deze proef): de aansluiting
 op het jaarverslag van D&A, schuld met of zonder leases, capex en leaseaflossingen
 (canonical-validatie §4, Open voorwaarde). Tot die er is, blijven die begrippen E→D en
-dus niet beschikbaar zonder documentbevestiging.
+dus niet beschikbaar zonder documentbevestiging. De aparte opdracht staat in
+[F2.7 jaarverslagaansluiting](../f2-7-jaarverslagaansluiting/spec.md).
 
 ## Buiten deze proef
 

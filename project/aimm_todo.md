@@ -2,16 +2,17 @@
 
 **Datum:** 7 november 2026
 
-**Status:** Fase 1 geaccepteerd; fase 2 loopt. F2.4, F2.5 en F2.6 zijn gerealiseerd en geverifieerd; F2.4 is op 6 november door Erwin geaccepteerd (run 96). F2.1 is gedeeltelijk gebouwd, F2.2–F2.3 ontbreken, F2.7 is een geverifieerde rekenkern zonder aansluiting op echte financiële waarnemingen, F2.8 is gebouwd tot en met de leesweergave en F2.9 ontbreekt. Fasen 3–6 zijn nog niet opgeleverd.
+**Status:** Fase 1 geaccepteerd; fase 2 loopt. F2.4, F2.5 en F2.6 zijn gerealiseerd en geverifieerd; F2.4 is op 6 november door Erwin geaccepteerd (run 96). F2.1 is gedeeltelijk gebouwd, F2.2–F2.3 ontbreken, F2.7 is een geverifieerde rekenkern zonder aansluiting op echte financiële waarnemingen, F2.8 is gebouwd tot en met de leesweergave en F2.9 ontbreekt. Voor de jaarverslagaansluiting van F2.7 ligt een [spec](../.ai/features/f2-7-jaarverslagaansluiting/spec.md) klaar; die is nog niet uitgevoerd. Fasen 3–6 zijn nog niet opgeleverd.
 
-Status gecontroleerd op 7 november tegen `main` (`b27903b`), het
-[MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis en uitvoeringsverslagen.
+Status gecontroleerd op 7 november tegen `main` (`8d8ea60`, gelijk aan `origin/main`),
+het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis en uitvoeringsverslagen.
 Afgevinkte bouwtaken betekenen niet automatisch volledige fase- of eigenaaracceptatie.
-De verslagen van de recente lussen eindigen vóór de merge: hun code staat inmiddels
-op `main`, maar een definitieve reviewuitkomst, actuele deploy en eigenaaracceptatie
-zijn daarmee niet afzonderlijk bewezen. Open acceptatie blijft hieronder zichtbaar.
-Alleen documentatie bijgewerkt; bestaande testuitkomsten geraadpleegd, geen nieuwe
-testruns of controles tegen `aimm-dev` uitgevoerd.
+De laatste codemerge (`2d825c0`, F2.8-leesweergave) staat live op aimm-dev volgens
+`artifacts/release-20261107T014234Z.log`; daarna is alleen Markdown gewijzigd. CI op
+`main` is groen. Een definitieve reviewuitkomst en eigenaaracceptatie van de recente
+lussen zijn niet afzonderlijk vastgelegd. Open acceptatie blijft hieronder zichtbaar.
+Alleen documentatie bijgewerkt; bestaande testuitkomsten en logs geraadpleegd, geen
+nieuwe testruns of controles tegen `aimm-dev` uitgevoerd.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -58,7 +59,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [ ] F2.1 volledig aantonen met twee echte aandelen, ieder met een eigen notitie en document. Documenten bestaan; notities (F2.2) ontbreken. Definitieve review- en eigenaaracceptatie van zoeken/aandelenklasse zijn in de beschikbare verslagen nog niet vastgelegd.
 - [x] Vóór implementatie van de canonical datamodellen en opslag een validatieronde van de **eigen getypeerde AIMM-structuur** uitvoeren. Toets met concrete EODHD-fixtures en bruikbare voorbeelden uit `aim_old`: veldbetekenis en mapping, datatypes/precisie, eenheden/valuta, boekjaren en verslagperioden, ontbrekende waarden, bronherkomst en revisies. Leg bevindingen en de gevalideerde structuur vast; neem oude aannames niet ongecontroleerd over. Uitgevoerd en beoordeeld (PASS met voorwaarden); zie de [canonical-validatie](aimm_canonical_validatie.md). Open voorwaarde vóór de acceptatie van F2.7: de [aansluiting op het jaarverslag](aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur) van D&A, schuld met of zonder leases, capex en leaseaflossingen.
 - [x] Minimale Ahold-gegevenslijst, begrippencatalogus en pure volledigheidscontrole bouwen en met volledige/onvolledige synthetische snapshots verifiëren. Catalogusversie 2 staat op `main`; zie [run 94](../.ai/features/f2-7/implementation/report.md#run-94-validatie-op-main). Dit bewijst nog geen volledige echte dataset.
-- [ ] F2.7 afronden: D&A, schuld met/zonder leases, capex en leaseaflossingen aansluiten op het jaarverslag; zie de [open voorwaarde](aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur). De uitkomst met catalogusversie bij het gekozen snapshot bewaren zodra F2.9 de snapshots levert; zie de [volledigheidscontrole](aimm_canonical_validatie.md#5-volledigheidscontrole-f27).
+- [ ] F2.7 afronden: D&A, schuld met/zonder leases, capex en leaseaflossingen aansluiten op het jaarverslag volgens de [spec](../.ai/features/f2-7-jaarverslagaansluiting/spec.md) (gespecificeerd, nog niet uitgevoerd); zie de [open voorwaarde](aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur). De uitkomst met catalogusversie bij het gekozen snapshot bewaren zodra F2.9 de snapshots levert; zie de [volledigheidscontrole](aimm_canonical_validatie.md#5-volledigheidscontrole-f27).
 - [ ] Importgrenzen ook automatisch bewaken voor `catalog.py` en `completeness.py`; deze ontbreken nog in het infrastructuurverbod van `backend/pyproject.toml`. Zie [open punten run 94](../.ai/features/f2-7/implementation/report.md#open-punten-run-94).
 - [ ] `fundamentals` normaliseren naar financiële waarnemingen en aansluiten op de volledigheidscontrole. De huidige import bewaart alleen de ruwe fundamentals; zie [`normalization.py`](../backend/src/aimm/evidence/normalization.py). Neem de uitgestelde bronregels mee: kwartalen aansluiten op jaarcijfers, onbevestigde leveranciersnullen afkeuren, soort en tekenconventie per begrip, onderdelen van samengestelde begrippen en inhoud van reeksen; zie [F2.7, Buiten deze proef](../.ai/features/f2-7/spec.md#buiten-deze-proef).
 - [ ] F2.9 bouwen: handmatige aanvullingen en correcties met bron en reden, expliciete bronselectie en onveranderlijke snapshots. Leveranciersdata en historie behouden; herimport mag de keuze niet overschrijven. Alleen de invoertypen en synthetische waarnemingen van F2.7 bestaan; opslag, bediening en de acceptatieketen ontbreken.

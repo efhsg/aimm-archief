@@ -273,7 +273,9 @@ Securities-model mag na deze validatie worden vervangen
 
 De aansluiting op het jaarverslag van D&A, schuld met of zonder leases, capex en
 leaseaflossingen moet klaar zijn vóór de acceptatie van F2.7. Daarvoor zijn leesbare
-PDF's nodig: via F2.8, of met `pdftotext` in de runner.
+PDF's nodig: via F2.8, of met `pdftotext` in de runner. De uitvoering is afgebakend
+in [F2.7 jaarverslagaansluiting](../.ai/features/f2-7-jaarverslagaansluiting/spec.md);
+deze specificatie is nog geen uitgevoerde aansluiting.
 
 ## 5. Volledigheidscontrole (F2.7)
 
