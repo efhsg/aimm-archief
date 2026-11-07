@@ -126,12 +126,9 @@ section[aria-label="Bedrijfsdata"] :is(th, td) {
   vertical-align: top;
 }
 
-@media (max-width: 40rem) {
-  section[aria-label="Bedrijfsdata"] table {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
-  }
+.company-data-scroll {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .document-add {

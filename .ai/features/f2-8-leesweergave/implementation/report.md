@@ -1,5 +1,84 @@
 # Uitvoering F2.8 leesweergave
 
+## Herstel R1-F1 tot en met R1-F5 (7 november 2026)
+
+Deze sectie beschrijft de huidige herstelronde op basis van `6d56ecd`. Het eerdere
+verslag hieronder blijft als historisch uitvoerbewijs staan. De geaccepteerde spec
+is ongewijzigd; uitsluitend de vijf bevindingen zijn hersteld.
+
+| Bevinding | Afhandeling | Gericht browserbewijs |
+|---|---|---|
+| R1-F1 | `company-data.tsx` omhult iedere tabel met `.company-data-scroll`; `globals.css` laat de tabel zijn oorspronkelijke weergave houden. Alleen de omhulling schuift horizontaal. | Op 375 px blijft de documentbreedte binnen de viewport in beide kleurmodi. De benoemde tabel heeft `display: table` en vijf kolomkoppen. |
+| R1-F2 | `document-reader.tsx` verplaatst focus van de gebruikte grensknop naar het paginaveld voordat die knop uitgeschakeld wordt. Andere bediening verplaatst geen focus. | Enter op Volgende tot pagina 4 en Vorige tot pagina 1: de grensknop is uitgeschakeld, het paginaveld houdt focus en Tab/Shift+Tab bereikt de beschikbare knop. |
+| R1-F3 | Alleen bij een fout kan hetzelfde paginanummer opnieuw een eigen laadpoging starten. De bestaande annulering en bescherming tegen late antwoorden gelden ook voor die poging. | Pagina 1 geeft 503; hetzelfde nummer met Enter herstelt de tekst met precies één nieuwe aanvraag. Ook een ongeldig API-antwoord op pagina 2 is zo herstelbaar. |
+| R1-F4 | Het focusbare `pre` heeft nu `role="region"`, waarop de toegankelijke naam geldig is. | De regio met naam `Pagina 2` is via de toegankelijkheidsrol vindbaar, focusbaar en heeft zichtbare focus. |
+| R1-F5 | `security-documents.tsx` sluit het betrokken document pas in de geslaagde callback van `startExtraction`. De callback gebruikt het actuele open document. Polling met `bezig` blijft sluiten. | Een extractiestart met 503 behoudt pagina 2 en de tekst. Een vastgehouden nieuwe start laat lezen en bladeren toe; het antwoord `bezig` sluit de lezer. Een afzonderlijke lijstverversing met `bezig` sluit eveneens. |
+
+De bestaande ene Chromium-smoketest is gericht uitgebreid in
+`frontend/tests/document-reader.ts`; geen aparte testketen of nieuw verify-script.
+De eerdere asserts voor upload tijdens bladeren, late antwoorden, paginabehoud bij
+polling, HTML als tekst, 404 en 401 blijven uitgevoerd. De nieuwe tabelomhulling
+maakt ook `verify-f2.6.sh` toepasselijk volgens de bestaande selectie.
+
+Geen backend-, migratie-, API-client-, API-contract- of gegenereerde typewijziging
+in deze herstelronde. Geen beschermd pad gewijzigd. Alleen synthetische documenten
+in het eigen worktreeproject `pm36-wt143-9fab3a` en de wegwerpprojecten van de
+verify-scripts; `aimm-dev` is niet gebruikt.
+
+### Nieuw uitvoerbewijs
+
+Alle commando's vanuit de gebonden worktree-root. De controles testen de herstelde
+versie; de historische logs onderaan zijn geen vervanging voor deze controles.
+
+| Controle / commando | Exit | Logpad / resultaat |
+|---|---:|---|
+| `docker compose build e2e` (test eerst) | 0 | `artifacts/reader-r1-red-build.log`. |
+| `docker compose run --no-deps --name f28-reader-r1-regression-red e2e` (oude productimage) | 1 | `artifacts/reader-r1-regression-red.log`; de nieuwe tabelassert faalt daadwerkelijk op `block` in plaats van `table`. |
+| `sh scripts/check.sh` | 0 | `artifacts/reader-r1-check.log`; 111 tests en alle overige laag-1-controles inclusief API-typedrift groen. |
+| `docker compose run --build --rm test` | 0 | `artifacts/reader-r1-integration.log`; 36 PostgreSQL-integratietests geslaagd, 111 uitgesloten. |
+| `docker compose up --build -d --wait web` | 0 | `artifacts/reader-r1-build.log`; productiebuild en gezonde diensten. |
+| `python3 artifacts/reader-invariants.py` en `git diff --check` | 0 | `artifacts/reader-r1-invariants.log`, `artifacts/reader-r1-diff-check.log`; spec-hash, beschermde paden, backend/contracten, tekstveiligheid en whitespace gecontroleerd. |
+
+| `docker compose build e2e` en `docker compose run --no-deps --name f28-reader-r1-final e2e` | 0 | `artifacts/reader-r1-e2e-build.log`, `artifacts/reader-r1-browser-final.log`; één volledige browsertest geslaagd (16,0 s). Alle herstelasserts en eerdere ketenasserts uitgevoerd. |
+| `sh scripts/check.sh` (definitieve herstelcode en fixture) | 0 | `artifacts/reader-r1-check-final.log`; `LAAG 1 GESLAAGD`, 111 tests en API-typedrift groen. |
+
+Screenshots staan in `artifacts/reader-r1-browser-final-results/`. Het volledige
+lichte dossier, de donkere lezer en de tekstpassage op telefoonbreedte zijn
+visueel bekeken: bediening loopt door, tekst blijft leesbaar en de tabel schuift
+binnen haar omhulling.
+
+De geselecteerde verify-scripts worden na de lokale validatiecommit op een schone
+werkboom uitgevoerd; hun nieuwe uitkomsten volgen in dit verslag.
+
+Ontwikkelproeven: de eerste twee browserpogingen kwamen niet voorbij de bestaande
+smoketest omdat de eigen applicatiedatabase nog geen tabellen/aandeel had. De
+seedpoging faalde met exit 1 (`artifacts/reader-r1-seed.log`). De bestaande migraties
+zijn expliciet uitgevoerd (exit 0, `artifacts/reader-r1-migrate.log`) en daarna is
+het synthetische demo-aandeel geseed (exit 0, `artifacts/reader-r1-seed-ready.log`).
+Daarna ving de test de tabelregressie. De eerste proef met de reparatie liep door
+alle toegankelijkheids- en laadherstelasserts heen, maar faalde op een onvolledige
+503-fixture zonder `X-Request-ID` (`artifacts/reader-r1-browser.log`). De gedeelde
+client vertaalde die terecht naar API-onbereikbaarheid. De fixture kreeg dezelfde
+header als de passagefixture; de foutverwachting en productieclient zijn behouden.
+
+### Zelfcontrole en resterende acceptatie
+
+Zelfcontrole op de herstel-diff: normale navigatie, beide grenzen, herladen na een
+fout, mislukte en vertraagde extractiestart en polling nagelezen. De lezer houdt
+zijn eigen controller en componentidentiteit bij polling; de documentactie behoudt
+haar eigen controller. De callback sluit uitsluitend het op dat moment geopende
+betrokken document. Geen voorbereidingen voor latere fasen toegevoegd.
+
+De toegankelijkheidsproef controleert Chromium-rollen, namen, native tabelweergave,
+toetsenbordfocus en telefoonbreedte. Dit bewijst geen daadwerkelijke
+WebKit/VoiceOver-uitspraak; een handmatige schermlezerproef is niet uitgevoerd.
+De onafhankelijke review en eigenaaracceptatie met echte documenten blijven open.
+Er is niet gepusht, gemerged of gedeployd.
+
+---
+
+## Eerdere implementatie en uitvoering (vóór deze herstelronde)
+
 ## Status en invoer
 
 Gebouwd en lokaal uitgevoerd op 7 november 2026, uitsluitend in de gebonden

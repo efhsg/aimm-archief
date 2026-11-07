@@ -15,7 +15,9 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, o
 }) {
   const [position, setPosition] = useState(1);
   const [draft, setDraft] = useState("1");
+  const [retry, setRetry] = useState(0);
   const [state, setState] = useState<State>({ status: "loading" });
+  const input = useRef<HTMLInputElement>(null);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   useEffect(() => {
@@ -33,14 +35,17 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, o
       },
     );
     return () => controller.abort();
-  }, [securityId, documentId, position]);
+  }, [securityId, documentId, position, retry]);
 
-  function go(value: number) {
+  function go(value: number, button?: HTMLButtonElement) {
     const next = Math.max(1, Math.min(total, Math.trunc(value)));
     setDraft(String(next));
-    if (next === position) return;
+    if (next === position && state.status !== "error") return;
+    // Verplaats focus voordat de gebruikte grensknop uitgeschakeld wordt.
+    if ((next === 1 || next === total) && button === window.document.activeElement) input.current?.focus();
     setState({ status: "loading" });
-    setPosition(next);
+    if (next === position) setRetry((value) => value + 1);
+    else setPosition(next);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -58,20 +63,22 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, o
   return (
     <section id={`reader-${documentId}`} className="document-reader" aria-label={`Tekst van ${filename}`}>
       <form className="reader-controls" onSubmit={submit} noValidate>
-        <button type="button" disabled={position === 1} onClick={() => go(position - 1)}>Vorige</button>
+        <button type="button" disabled={position === 1}
+          onClick={(event) => go(position - 1, event.currentTarget)}>Vorige</button>
         <label htmlFor={fieldId}>{label}</label>
-        <input id={fieldId} type="number" min={1} max={total} step={1} value={draft}
+        <input id={fieldId} ref={input} type="number" min={1} max={total} step={1} value={draft}
           aria-describedby={`${fieldId}-total`}
           onChange={(event) => setDraft(event.target.value)} onBlur={commitDraft} />
         <span id={`${fieldId}-total`}>van {total}</span>
-        <button type="button" disabled={position === total} onClick={() => go(position + 1)}>Volgende</button>
+        <button type="button" disabled={position === total}
+          onClick={(event) => go(position + 1, event.currentTarget)}>Volgende</button>
         {pdf && <span>Fysieke pagina in de PDF</span>}
       </form>
       {state.status === "loading" && <p role="status">{label} laden…</p>}
       {state.status === "error" && <p role="alert">{state.message}</p>}
       {state.status === "ready" && (state.text.trim() ? <>
         <p role="status" className="visually-hidden">{label} {position} geladen.</p>
-        <pre className={pdf ? "reader-pdf" : "reader-text"} tabIndex={0}
+        <pre className={pdf ? "reader-pdf" : "reader-text"} tabIndex={0} role="region"
           aria-label={`${label} ${position}`}>{state.text}</pre>
       </> : <p role="status">Op deze pagina is geen tekst gevonden. Controleer de PDF: het kan een afbeelding of een lege pagina zijn.</p>)}
     </section>

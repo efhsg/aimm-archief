@@ -217,9 +217,9 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
 
   function extract(document: DocumentInfo) {
     if (action.status === "busy") return;
-    if (reading === document.id) setReading(null);
     run(`Uitlezen van ${document.filename} starten…`,
       (signal) => startExtraction(securityId, document.id, signal), () => {
+        setReading((id) => id === document.id ? null : id);
         setReload((value) => value + 1);
         return `Uitlezen van ${document.filename} is gestart.`;
       });

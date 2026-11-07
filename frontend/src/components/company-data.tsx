@@ -75,26 +75,28 @@ export function CompanyData({ security, onLocked }: { security: Security; onLock
         const code = currentEodhdCode(listing);
         const rows = state.datasets.filter((item) => item.listing_id === listing.id);
         return (
-          <table key={listing.id} aria-label={`Bedrijfsdata ${listing.symbol} ${listing.exchange}`}>
-            <caption>{listing.symbol} · {listing.exchange} · EODHD {code ?? "geen geldige identifier"}</caption>
-            <thead>
-              <tr><th>Dataset</th><th>Laatste geslaagde import</th><th>Uitkomst</th><th>Feiten</th><th>Actualiteit</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((dataset) => <tr key={dataset.dataset}>
-                <th scope="row">{DATASET_LABEL[dataset.dataset]}</th>
-                <td>{dataset.last_success?.fetched_at ?? "Nog niet geïmporteerd"}</td>
-                <td>{dataset.last_success ? OUTCOME_LABEL[dataset.last_success.outcome] : "—"}</td>
-                <td>{dataset.last_success?.fact_count ?? "—"}</td>
-                <td>
-                  <Freshness dataset={dataset} />
-                  {dataset.last_failure && <span role="note">
-                    {" "}· laatste poging mislukt ({dataset.last_failure.fetched_at}): {dataset.last_failure.error}
-                  </span>}
-                </td>
-              </tr>)}
-            </tbody>
-          </table>
+          <div key={listing.id} className="company-data-scroll">
+            <table aria-label={`Bedrijfsdata ${listing.symbol} ${listing.exchange}`}>
+              <caption>{listing.symbol} · {listing.exchange} · EODHD {code ?? "geen geldige identifier"}</caption>
+              <thead>
+                <tr><th>Dataset</th><th>Laatste geslaagde import</th><th>Uitkomst</th><th>Feiten</th><th>Actualiteit</th></tr>
+              </thead>
+              <tbody>
+                {rows.map((dataset) => <tr key={dataset.dataset}>
+                  <th scope="row">{DATASET_LABEL[dataset.dataset]}</th>
+                  <td>{dataset.last_success?.fetched_at ?? "Nog niet geïmporteerd"}</td>
+                  <td>{dataset.last_success ? OUTCOME_LABEL[dataset.last_success.outcome] : "—"}</td>
+                  <td>{dataset.last_success?.fact_count ?? "—"}</td>
+                  <td>
+                    <Freshness dataset={dataset} />
+                    {dataset.last_failure && <span role="note">
+                      {" "}· laatste poging mislukt ({dataset.last_failure.fetched_at}): {dataset.last_failure.error}
+                    </span>}
+                  </td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
         );
       })}
     </section>

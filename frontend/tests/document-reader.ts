@@ -30,6 +30,10 @@ export async function verifyDocumentReader(page: Page) {
   let passageReads = 0;
   let failStatus = 0;
   let malformed = false;
+  let extractionStatus = 0;
+  let extractionStarted = false;
+  let releaseExtraction = () => {};
+  let extractionHeld = Promise.resolve();
   let holdSecond = false;
   let secondStarted = false;
   let releaseSecond = () => {};
@@ -61,6 +65,10 @@ export async function verifyDocumentReader(page: Page) {
       return;
     }
     if (path.endsWith("/extraction")) {
+      extractionStarted = true;
+      await extractionHeld;
+      if (extractionStatus) return route.fulfill({ status: extractionStatus, headers: { "X-Request-ID": "reader-test" },
+        json: { detail: "Niet beschikbaar" } });
       pdf.extraction = extraction("bezig");
       return route.fulfill({ json: pdf.extraction });
     }
@@ -183,6 +191,9 @@ export async function verifyDocumentReader(page: Page) {
       await page.emulateMedia({ colorScheme });
       await page.screenshot({ path: `test-results/dossier-${colorScheme}-phone.png`, fullPage: true });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      const table = page.getByRole("table", { name: "Bedrijfsdata LEES XAMS", exact: true });
+      expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe("table");
+      await expect(table.getByRole("columnheader")).toHaveCount(5);
       const pre = reader.locator("pre");
       expect(await pre.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
       expect(await pre.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("pre");
@@ -195,14 +206,46 @@ export async function verifyDocumentReader(page: Page) {
     expect(await next.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
     await next.press("Enter");
     await expect(reader.locator("pre")).toHaveText("TWEE");
+    const content = reader.getByRole("region", { name: "Pagina 2", exact: true });
+    await content.focus();
+    await expect(content).toBeFocused();
+    expect(await content.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+    await next.focus();
+    await next.press("Enter");
+    await next.press("Enter");
+    await expect(number).toHaveValue("4");
+    await expect(next).toBeDisabled();
+    await expect(number).toBeFocused();
+    await number.press("Shift+Tab");
+    await expect(previous).toBeFocused();
+    await previous.press("Enter");
+    await previous.press("Enter");
+    await previous.press("Enter");
+    await expect(number).toHaveValue("1");
+    await expect(previous).toBeDisabled();
+    await expect(number).toBeFocused();
+    await number.press("Tab");
+    await expect(next).toBeFocused();
     expect(page.url()).toBe(new URL(`/aandelen/${securityId}`, test.info().project.use.baseURL).href);
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
   });
 
   await test.step("fouten houden navigatie beschikbaar; heropenen ververst; nieuwe extractie sluit", async () => {
     failStatus = 503;
+    await number.fill("1");
+    // Eerst naar 2 en terug: laat juist de eerste pagina falen.
     await next.click();
+    await previous.click();
     await expect(reader.getByRole("alert")).toContainText("De database is tijdelijk niet beschikbaar.");
+    await expect(number).toHaveValue("1");
+    const beforeRetry = passageReads;
+    failStatus = 0;
+    await number.fill("1");
+    await number.press("Enter");
+    await expect(reader.locator("pre")).toHaveText(layout);
+    expect(passageReads).toBe(beforeRetry + 1);
+    await next.click();
+    await expect(reader.locator("pre")).toHaveText("TWEE");
     await expect(previous).toBeEnabled();
     failStatus = 404;
     await previous.click();
@@ -218,7 +261,24 @@ export async function verifyDocumentReader(page: Page) {
     await next.click();
     await expect(reader.getByRole("alert")).toContainText("onverwacht antwoord");
     malformed = false;
+    await number.press("Enter");
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    extractionStatus = 503;
     await pdfRow.getByRole("button", { name: "Opnieuw uitlezen", exact: true }).click();
+    await expect(docs.getByRole("alert")).toContainText("De database is tijdelijk niet beschikbaar.");
+    await expect(number).toHaveValue("2");
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    await expect(pdfRow.getByRole("button", { name: "Tekst sluiten", exact: true })).toBeVisible();
+    extractionStatus = 0;
+    extractionStarted = false;
+    extractionHeld = new Promise<void>((resolve) => { releaseExtraction = resolve; });
+    await pdfRow.getByRole("button", { name: "Opnieuw uitlezen", exact: true }).click();
+    await expect.poll(() => extractionStarted).toBe(true);
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+    // Bladeren blijft onafhankelijk van de lopende documentactie.
+    await previous.click();
+    await expect(reader.locator("pre")).toHaveText(layout);
+    releaseExtraction();
     await expect(reader).toHaveCount(0);
     await expect(pdfRow.getByRole("button", { name: "Tekst lezen", exact: true })).toHaveCount(0);
     pdf.extraction = extraction("gereed");
