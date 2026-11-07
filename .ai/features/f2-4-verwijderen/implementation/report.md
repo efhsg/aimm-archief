@@ -192,6 +192,28 @@ poort en met een anoniem volume. Daarna ruimt het alles op.
 | `db-init`: `aimm-dev` zonder vlag | start, 0 lidmaatschappen |
 | `db-init`: vlag 1 + testproject | start, 1 lidmaatschap |
 
+**Geldige testomgeving met nieuw volume.** Een vers project (`setup-env.sh --env-file …
+--project r2f1-fresh-109745`, dus met de vlag) draaide de roltest: `2 passed`. Het lidmaatschap
+was `aimm_app|aimm_test|f|f|t` (admin, inherit, set). Daarna is het project opgeruimd met
+`down --volumes --rmi all` (exit 0, geen containers over).
+
+| Commando (R2-F1, code in `a9bc59c`) | Exit | Log |
+|---|---|---|
+| `sh artifacts/r2f1-proef.sh` | 0, 15× OK, `fouten: 0` | `artifacts/r2f1-proef.log` |
+| roltest in een vers verify-achtig project (zie hierboven) | 0, `2 passed` | `artifacts/r2f1-fresh-roltest.log` |
+| `sh scripts/check.sh` (vóór de commit, zelfde code) | 0, `LAAG 1 GESLAAGD` | `artifacts/check-20261107T211113Z.log` |
+| `docker compose run --build --rm test` (bestaand volume van deze worktree) | 0, `46 passed` | `artifacts/test-20261107T211139Z.log` |
+| `sh scripts/verify-1b.sh` | 0, `ALLE CONTROLES GESLAAGD` | `artifacts/verify-1b-20261107T211205Z.log` |
+| `sh scripts/verify-deploy.sh` | 0, `ALLE CONTROLES GESLAAGD` | `artifacts/verify-deploy-20261107T211538Z.log` |
+| `sh scripts/verify-compose-setup.sh` | 0, `COMPOSE-SETUP VERIFICATIE GESLAAGD` | `artifacts/verify-compose-setup-20261107T211656Z.log` |
+| `sh scripts/verify-f2.1.sh` | 0, `F2.1 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.1-20261107T211658Z.log` |
+| `sh scripts/verify-f2.6.sh` | 0, `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261107T211755Z.log` |
+
+`verify-select.sh` selecteerde deze vijf verify-scripts. Open: `setup-env.sh` vraagt nu
+`realpath -m` (GNU coreutils), net als de runner en de host. Een vlag die iemand met de hand
+in een `.env` buiten `aimm-dev` zet, houdt geen slot tegen; dat valt onder de handmatige
+grant uit de README. Zelfcontrole: geen punten.
+
 ## Commando's en uitkomst
 
 Branch `delivery/run-105-f2-4-verwijderen`: code in `8cc30f3`, verslag in `199ddbb` en de
