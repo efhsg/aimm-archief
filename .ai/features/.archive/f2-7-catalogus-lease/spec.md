@@ -1,14 +1,14 @@
 # F2.7 catalogus — Leasebesluit en importgrenzen
 
 **Status:** klaar voor de lus van PromptManager (7 november 2026); specreview 1 verwerkt.
-**Plan:** [plan van aanpak §5, F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** het [leasebesluit van 7 november](../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026)
-en het [open punt van run 94](../f2-7/implementation/report.md#open-punten-run-94) over de importgrenzen.
-**Bronnen:** [canonical-validatie §2](../../../project/aimm_canonical_validatie.md#2-minimale-ahold-gegevenslijst),
-[F2.7-proef](../f2-7/spec.md), [codestandaard](../../../.claude/rules/coding-standards.md),
-[testing](../../../.claude/rules/testing.md).
-**Cyclus:** [ontwikkelcyclus](../../../.claude/rules/workflow.md#ontwikkelcyclus); de
-voortgang staat alleen in de [todo](../../../project/aimm_todo.md).
+**Plan:** [plan van aanpak §5, F2.7](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** het [leasebesluit van 7 november](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026)
+en het [open punt van run 94](../../f2-7/implementation/report.md#open-punten-run-94) over de importgrenzen.
+**Bronnen:** [canonical-validatie §2](../../../../project/aimm_canonical_validatie.md#2-minimale-ahold-gegevenslijst),
+[F2.7-proef](../../f2-7/spec.md), [codestandaard](../../../../.claude/rules/coding-standards.md),
+[testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [ontwikkelcyclus](../../../../.claude/rules/workflow.md#ontwikkelcyclus); de
+voortgang staat alleen in de [todo](../../../../project/aimm_todo.md).
 
 ## Resultaat
 
@@ -55,7 +55,7 @@ dat; omzeil de bescherming niet. Alle andere beschermde paden blijven ongewijzig
 
    Deze test vangt een verkeerde verplichting bij een van beide begrippen; de
    bestaande tests missen die fout, omdat ze hun invoer uit dezelfde catalogus bouwen.
-   Verder geen nieuwe tests ([testing](../../../.claude/rules/testing.md)).
+   Verder geen nieuwe tests ([testing](../../../../.claude/rules/testing.md)).
 2. **Importgrens.** Voeg tijdelijk `import sqlalchemy  # noqa: F401` toe aan
    `catalog.py`. Draai alleen `cd backend && uv run --locked lint-imports`, niet
    `check.sh`: daar faalt ruff eerder en bewijst de exitstatus de grens niet. Verwacht: een niet-nul exitstatus,
@@ -64,7 +64,7 @@ dat; omzeil de bescherming niet. Alle andere beschermde paden blijven ongewijzig
    import opnieuw: exit 0. Leg beide commando's, exitstatussen en de relevante regel
    uit de uitvoer vast in het verslag. Commit de tijdelijke import niet.
 3. **Controles.** Laag 1 en de controles uit `sh scripts/verify-select.sh` zijn groen
-   op de eindcommit ([testing](../../../.claude/rules/testing.md#welke-controles-bij-welke-wijziging)).
+   op de eindcommit ([testing](../../../../.claude/rules/testing.md#welke-controles-bij-welke-wijziging)).
 
 ## Beoordeelbare acceptatie
 
