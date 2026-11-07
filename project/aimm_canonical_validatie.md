@@ -107,7 +107,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Aandelengebaseerde beloning (SBC) | EUR | E→D (`stockBasedCompensation`: 70 mln in 2025) | V |
 | Rentelasten, gesplitst naar leaserente en overige rente | EUR | E (`interestExpense`, totaal) + D (splitsing) | V (totaal), O (splitsing) |
 | Rentebaten | EUR | E (`interestIncome`) | O |
-| Resultaat vóór belasting en belastinglast | EUR | E (`incomeBeforeTax`, `taxProvision`/`incomeTaxExpense`) | V |
+| Resultaat vóór belasting en belastinglast | EUR | Resultaat vóór belasting: D. `incomeBeforeTax` telt het aandeel in joint ventures en deelnemingen mee (2.913/2.245 mln tegenover gerapporteerd 2.895/2.222 mln in 2025/2024; verschil 18/23 mln, jaarverslag 2025 p. 211). Belastinglast: E (`incomeTaxExpense`, gelijk aan `taxProvision`). Specreview F2.7-normalisatie, 7 november 2026 | V |
 | Nettowinst toe te rekenen aan gewone aandeelhouders (NI) | EUR | E→D (`netIncome`; `netIncomeApplicableToCommonShares` is leeg en `minorityInterest` staat structureel op `"0.00"`) | V |
 | Resultaat uit beëindigde activiteiten | EUR | E (`discontinuedOperations`) | O |
 | Eenmalige posten: bijzondere waardeverminderingen, herstructurering, boekwinsten, transactiekosten, pensioeneffecten | EUR, met definitie | D | V* (normalisatie) |
@@ -133,7 +133,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 
 | Begrip | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|
-| Liquide middelen (C) | EUR | E (`cashAndEquivalents`/`cash`) | V |
+| Liquide middelen (C), exclusief geblokkeerde kas zoals in het kasstroomoverzicht (besluit Erwin, 7 november 2026) | EUR | E→D (`cash`; `cashAndEquivalents` is leeg). `cash` volgt in 2025 deze definitie (3.547 mln), in 2024 de balansdefinitie inclusief 12 mln geblokkeerde kas (6.169 tegenover 6.157 mln; jaarverslag 2025, Note 28) | V |
 | Kortlopende beleggingen; niet vrij beschikbare kas | EUR | E (`shortTermInvestments`) + D | O |
 | Bruto financiële schuld zonder leases (B) | EUR | E→D; documentafleiding bruto schuld minus totale leases heeft voorkeur. `shortTermDebt` bevat kortlopende leases; `longTermDebt` sluit leases uit. Zie §3 voor 2025/2024 en afronding | V |
 | Leaseverplichtingen | EUR | E→D; `capitalLeaseObligations` sluit voor 2025/2024 aan op Notes 23/26/33 | V |

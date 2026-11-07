@@ -1,7 +1,8 @@
 # F2.7 normalisatie — Fundamentals naar financiële waarnemingen
 
 **Status:** ontwerpkeuzes door Erwin akkoord bevonden (7 november 2026); specreview 1
-verwerkt (FN-001 t/m FN-007, besluit Erwin bij FN-006); nog niet vrijgegeven voor de lus.
+verwerkt (FN-001 t/m FN-007, besluit Erwin bij FN-006); financiële review 2 verwerkt
+(FN-001 rest, FN-008, FN-009, besluit Erwin bij FN-009); nog niet vrijgegeven voor de lus.
 **Plan:** [plan van aanpak §5, F2.6/F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** de [todo](../../../project/aimm_todo.md): de import bewaart `fundamentals`
 alleen ruw ([`normalization.py`](../../../backend/src/aimm/evidence/normalization.py)), en
@@ -41,7 +42,20 @@ past vier bronregels toe die tot nu toe ontbraken.
   `resultaat_voor_belasting` en `belastinglast` (`vrij`; positief is last).
   `werkkapitaalposten` wordt `voorraden`, `handelsvorderingen` en
   `schulden_aan_leveranciers`. Bron, perioden en verplichting blijven die van de
-  oorspronkelijke rij (E, V). Andere bundels blijven één begrip.
+  oorspronkelijke rij (E, V), behalve bij `resultaat_voor_belasting` (hieronder).
+  Andere bundels blijven één begrip.
+- **Resultaat vóór belasting wordt D** (FN-008). Definitie: "Resultaat vóór belasting
+  zoals gerapporteerd; bij Ahold exclusief het aandeel in het resultaat van joint
+  ventures en deelnemingen". `incomeBeforeTax` telt dat aandeel wel mee: 2.913/2.245 mln
+  tegenover gerapporteerd 2.895/2.222 mln in 2025/2024 (jaarverslag 2025, p. 211); het
+  verschil is precies 18/23 mln. De waarde komt uit het document. De rij in
+  canonical-validatie §2 is hierop bijgewerkt; de catalogus volgt haar.
+- **Liquide middelen zonder geblokkeerde kas, bron E→D** (FN-009, besluit Erwin,
+  7 november). Definitie: "Liquide middelen exclusief geblokkeerde kas, zoals in het
+  kasstroomoverzicht". Het veld `cash` volgt die definitie in 2025 (3.547 mln), maar in
+  2024 de balansdefinitie inclusief 12 mln geblokkeerde kas (6.169 tegenover 6.157 mln;
+  jaarverslag 2025, Note 28). Een leverancierswaarde telt daarom pas na bevestiging.
+  Ook deze rij in canonical-validatie §2 is bijgewerkt.
 - **Versie.** `CATALOG_VERSION` gaat naar 4. De moduledocstring vervangt de zin dat de
   splitsing bij de normalisatie hoort door de splitsing zelf, met reden.
 - **Soort** komt niet als veld: een begrip met boekjaren en kwartalen is een stroom, een
@@ -63,7 +77,6 @@ bronpad (bijvoorbeeld `Financials.Cash_Flow.yearly.2025-12-31.capitalExpenditure
 | `afschrijvingen_amortisatie` | `Income_Statement.depreciationAndAmortization` (niet `Cash_Flow.depreciation` of `reconciledDepreciation`) | gelijk |
 | `rentelasten_totaal` | `Income_Statement.interestExpense` | gelijk |
 | `rentebaten` | `Income_Statement.interestIncome` | gelijk |
-| `resultaat_voor_belasting` | `Income_Statement.incomeBeforeTax` | gelijk |
 | `belastinglast` | `Income_Statement.incomeTaxExpense` (niet `taxProvision`) | gelijk |
 | `nettowinst_gewone_aandeelhouders` | `Income_Statement.netIncome` | gelijk |
 | `resultaat_beeindigde_activiteiten` | `Income_Statement.discontinuedOperations` | gelijk |
@@ -73,7 +86,7 @@ bronpad (bijvoorbeeld `Financials.Cash_Flow.yearly.2025-12-31.capitalExpenditure
 | `mutatie_werkkapitaal` | `Cash_Flow.changeInWorkingCapital` | gelijk |
 | `betaald_dividend` | `Cash_Flow.dividendsPaid` (leverancier: positief is uitgave) | gelijk |
 | `inkoop_eigen_aandelen` | `Cash_Flow.salePurchaseOfStock` (leverancier: saldo; negatief is netto inkoop) | × −1 |
-| `liquide_middelen` | `Balance_Sheet.cash` (`cashAndEquivalents` is bij Ahold leeg) | gelijk |
+| `liquide_middelen` | `Balance_Sheet.cash` (`cashAndEquivalents` is bij Ahold leeg; definitie wisselt per jaar, dus E→D) | gelijk |
 | `kortlopende_beleggingen` | `Balance_Sheet.shortTermInvestments` | gelijk |
 | `leaseverplichtingen` | `Balance_Sheet.capitalLeaseObligations` | gelijk |
 | `voorraden` | `Balance_Sheet.inventory` | gelijk |
@@ -98,7 +111,8 @@ Regels:
   of `shortTermDebt`), `leasebetalingen` en `leaseaflossingen` (geen passende post;
   `otherCashflowsFromFinancingActivities` is afgewezen), `opname_aflossing_schuld_bruto`
   (`netBorrowings` is netto), `minderheidsbelangen` (`minorityInterest` staat
-  structureel op nul), en de onbruikbare velden `freeCashFlow`, `ebit` en
+  structureel op nul), `resultaat_voor_belasting` (`incomeBeforeTax` bevat het aandeel
+  in joint ventures; FN-008), en de onbruikbare velden `freeCashFlow`, `ebit` en
   `Highlights.EBITDA`. Ook `Earnings` en `Highlights` vallen buiten deze opdracht.
 - `NORMALIZATION_VERSION` gaat naar 2. Het gedrag van `eod`, `div` en `splits` wijzigt niet.
 
@@ -130,9 +144,13 @@ afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
   waarvan de soort niet bij de periode past, twee links met hetzelfde paar, of twee
   links naar dezelfde periode, geeft een `ValueError`.
 - Een stroom krijgt de periode; een stand krijgt `on_date` = einde van de periode.
-  Geven een jaar- en een kwartaalrij voor hetzelfde begrip een stand op dezelfde datum
-  met dezelfde waarde, eenheid en valuta, dan telt die één keer. Wijkt een van die
-  vier af, dan blijven beide staan, ongeacht de volgorde van de invoer.
+- **Kwartaalherkomst** (FN-001). `Observation` krijgt een vlag, bijvoorbeeld
+  `quarterly`, die waar is voor elke waarneming uit een kwartaalrij. Een datum bewijst
+  geen jaarbron: een Q4-stand op het boekjaareinde houdt de vlag.
+- Geven een jaar- en een kwartaalrij voor hetzelfde begrip een stand op dezelfde datum
+  met dezelfde waarde, eenheid en valuta, dan telt die één keer, als jaarwaarneming
+  (vlag onwaar). Wijkt een van die vier af, dan blijven beide staan, ongeacht de
+  volgorde van de invoer.
 - Elke waarneming heeft bron `leverancier`, `chosen` onwaar en `document_confirmed`
   onwaar. Kiezen en bevestigen horen bij F2.9.
 
@@ -150,11 +168,11 @@ afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
   de reden. Het jaar blijft beschikbaar. Er is geen afrondingsmarge en niets wordt
   gecorrigeerd. Zonder vier bruikbare gekozen kwartalen volgt geen toets.
 - **R4 Kwartaalwaarde van de leverancier** (canonical-validatie §3: EODHD-kwartalen
-  zijn standaard E→D). Een waarneming van de leverancier voor een kwartaalperiode, of
-  op een kwartaaleinde dat geen boekjaareinde is, telt pas na documentbevestiging, ook
-  bij een begrip met bron E. Zonder bevestiging is ze ongeldig met de reden "waarde niet
-  bevestigd tegen het document". Jaarwaarden en standen op een boekjaareinde volgen de
-  bron van het begrip.
+  zijn standaard E→D). Een waarneming van de leverancier met de kwartaalvlag telt pas
+  na documentbevestiging, ook bij een begrip met bron E, en ook als haar datum een
+  boekjaareinde is. Zonder bevestiging is ze ongeldig met de reden "waarde niet
+  bevestigd tegen het document". Waarnemingen uit een jaarrij volgen de bron van het
+  begrip.
 
 ## Meetbare acceptatie
 
@@ -164,8 +182,8 @@ afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
 2. **Normalisatie** (synthetische fixture, geen echte leveringsdata): elk gemapt veld
    geeft één waarneming met de juiste sleutel, soort, valuta en het bronpad;
    `salePurchaseOfStock` `"-100.00"` wordt 100; `"2564"` zonder decimalen wordt gelezen;
-   `null` geeft geen waarneming en `"0.00"` de waarde 0; `ebit`, `taxProvision` en
-   `freeCashFlow` geven geen waarneming; een tekst als waarde en een ontbrekende
+   `null` geeft geen waarneming en `"0.00"` de waarde 0; `ebit`, `taxProvision`,
+   `incomeBeforeTax` en `freeCashFlow` geven geen waarneming; een tekst als waarde en een ontbrekende
    `currency_symbol` geven `InvalidDeliveryError` met het pad.
 3. **Opslag** (integratie, met de nepleverancier): een `fundamentals`-import bewaart de
    waarnemingen bij de levering en normalisatieversie 2; een tweede import met dezelfde
@@ -186,8 +204,9 @@ afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
    (`kwartaal`, `2025-12-31`) naar jaar en Q4 zijn samen toegestaan; een sleutel zonder
    link ontbreekt in de uitvoer; een herhaald paar, een tweede link naar dezelfde
    periode of een soortfout geeft `ValueError`; een gelijke jaar- en kwartaalstand op
-   dezelfde datum telt één keer; jaarstand 100 EUR en kwartaalstand 100 USD blijven
-   allebei staan, in beide invoervolgorden.
+   dezelfde datum telt één keer, zonder kwartaalvlag; jaarstand 100 EUR en
+   kwartaalstand 100 USD blijven allebei staan, in beide invoervolgorden; een
+   Q4-stand op het boekjaareinde zonder jaarrij houdt de kwartaalvlag.
 5. **R1–R4:**
    - Een gekozen leveranciersnul is ongeldig en na bevestiging beschikbaar.
    - Een gekozen negatieve capex is ongeldig; een gekozen negatieve
@@ -203,10 +222,12 @@ afleiding uit datums: Ahold-Q1 eindigt rond 20 april, de sleutel is 31 maart.
    - Een gekozen leverancierskwartaal voor `netto_omzet` (bron E) zonder bevestiging is
      ongeldig, ook als R3 niet toetst, en na bevestiging beschikbaar. Een gekozen
      jaarwaarde voor `netto_omzet` zonder bevestiging is beschikbaar (R4).
+   - Een gekozen Q4-stand voor `voorraden` (bron E) op het boekjaareinde, zonder jaarrij
+     en zonder bevestiging, is ongeldig; dezelfde stand uit een jaarrij is beschikbaar.
 6. **Keten:** een synthetische fixture, genormaliseerd, gekoppeld met een synthetische
    kalender en in de test als gekozen gemarkeerd, geeft bij de controle: E-begrippen
-   uit de tabel beschikbaar voor boekjaren en boekjaareinden, maar ongeldig voor
-   kwartalen (R4); E→D-begrippen ongeldig met "waarde niet bevestigd tegen het
+   uit de tabel beschikbaar als ze uit een jaarrij komen, maar ongeldig met de
+   kwartaalvlag (R4); E→D-begrippen ongeldig met "waarde niet bevestigd tegen het
    document"; niet-gemapte D-begrippen ontbrekend; uitkomst onvolledig. Geen netwerk- of
    databaseaanroep in normalisatie, koppeling en controle.
 
