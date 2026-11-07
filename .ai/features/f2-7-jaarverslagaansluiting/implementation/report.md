@@ -1,9 +1,11 @@
 # F2.7 — Jaarverslagaansluiting Ahold: brononderzoek
 
-**Uitvoering:** 7 november 2026. **Status:** vier groepen voor 2025/2024 onderzocht;
-bronpakket onvolledig, leasehoofdsom onopgelost, eigenaaracceptatie en volledige
-F2.7-acceptatie open. De drie andere groepen hebben een inhoudelijk onderbouwde
-bronroute, geen algemene vrijgave van leveranciersvelden.
+**Uitvoering:** 7 november 2026. **Status:** vier groepen voor 2025/2024 onderzocht.
+Na het leasebesluit van 7 november hebben alle vier groepen een inhoudelijk
+onderbouwde bronroute; voor leases is dat de betaling inclusief rente. Dat is geen
+algemene vrijgave van leveranciersvelden. Open: het PDF-bronpakket, de visuele
+controle, eigenaaracceptatie en volledige F2.7-acceptatie. De afzonderlijke
+leasehoofdsom (V*) blijft onopgelost.
 
 De inhoudelijke eigenaar is de
 [canonical-validatie](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
@@ -19,7 +21,7 @@ externe back-up of andere duurzame kopie is in deze run niet aangetoond.
 
 - [Bronregister](../../../../artifacts/f2-7-jaarverslagaansluiting/source-register.md): officiële URL's, titels, publicatiedata, fysieke/gedrukte pagina's, beschikbaarheid en lacunes.
 - [Leveranciersmanifest](../../../../artifacts/f2-7-jaarverslagaansluiting/sources/manifest.json): bytehashes van de hergebruikte antwoorden en metadata.
-- [Numerieke tabel](../../../../artifacts/f2-7-jaarverslagaansluiting/reconciliation.md) en [JSON-bewijsregels](../../../../artifacts/f2-7-jaarverslagaansluiting/reconciliation.json): 24 vergelijkingen, volledige ruwe JSON-paden en waarden, documentcomponenten, Decimal-uitkomsten en verschillen.
+- [Numerieke tabel](../../../../artifacts/f2-7-jaarverslagaansluiting/reconciliation.md) en [JSON-bewijsregels](../../../../artifacts/f2-7-jaarverslagaansluiting/reconciliation.json): 26 vergelijkingen (24 bij de eerste uitvoering, plus de leasebetalingen per jaar), volledige ruwe JSON-paden en waarden, documentcomponenten, Decimal-uitkomsten en verschillen.
 - [Bestandshashes](../../../../artifacts/f2-7-jaarverslagaansluiting/hashes.json): SHA-256 van de lokaal aanwezige bewijsbestanden; geen gefingeerde PDF-hashes.
 
 Leverancier: oorspronkelijke AD.AS-fundamentals, ontvangen
@@ -50,7 +52,7 @@ Beide perioden omvatten 364 dagen/52 weken. Standen horen bij de echte einddatum
 | D&A | `depreciationAndAmortization` inhoudelijk direct bruikbaar voor 2025/2024; afrondingsverschil 2024 zichtbaar, gepubliceerd documenttotaal leidend | Voltooien PDF-bewijs; geen algemene goedkeuring van kasstroom-D&A |
 | Schuld | Bruto schuld zonder leases afleiden; totale leaseverplichtingen afzonderlijk. Korte schuld bevat leases, lange leningen niet | Voltooien PDF-bewijs en visuele controle; afrondingsverschillen zichtbaar behouden |
 | Capex | Bruto kas-capex inclusief immaterieel sluit in beide jaren aan; teken expliciet omzetten vanuit negatieve documentkasstroom | Voltooien PDF-bewijs; geen bevestiging van kwartalen of een kas-splitsing per activacategorie |
-| Leaseaflossingen | Geen bewezen afzonderlijke hoofdsom. Documentkasstroom en leveranciersaggregaat afgewezen als hoofdsom | Betaalde rente/hoofdsom afzonderlijk bewijzen; niet gelijkstellen aan renteaangroei |
+| Leasebetalingen | Betaling inclusief rente (V): documentkasstroompost 1.944/1.743, regels `2025-leasebetalingen` en `2024-leasebetalingen`. Afzonderlijke hoofdsom (V*): niet bewezen; documentkasstroom en leveranciersaggregaat afgewezen als hoofdsom | Voltooien PDF-bewijs. Voor V*: betaalde rente of hoofdsom afzonderlijk bewijzen; niet gelijkstellen aan renteaangroei |
 
 De numerieke tabel maakt verschillen zichtbaar. Berekeningen gebruiken rechtstreeks
 `Decimal` uit strings; vermenigvuldigen met een miljoen maakt een afgerond
@@ -209,8 +211,8 @@ verwijderen; links, gegevensbehoud en herstel-diff controleren.
    tabellen visueel. Let op: de huidige fysieke paginanummers horen bij losse
    hoofdstuk-PDF's. Bij gebruik van volledige jaarverslagen moeten bronrevisies en
    fysieke paginaverwijzingen opnieuw worden aangesloten, inclusief de vergelijkingen.
-   Daarna blijven het leasebesluit en de twee eigenaarcontroles voor deze beperkte
-   bronopdracht open. Volledige F2.7 heeft daarnaast de al geregistreerde
+   Daarna blijven de twee eigenaarcontroles voor deze beperkte bronopdracht open;
+   het leasebesluit is inmiddels genomen (zie punt 1). Volledige F2.7 heeft daarnaast de al geregistreerde
    product-/snapshotvoorwaarden; twee boekjaren bewijzen geen andere jaren of kwartalen.
    Volgende uitvoerder: agent met toegang tot de PDF-originelen; acceptatie: Erwin.
 
@@ -234,4 +236,29 @@ blijft onbruikbaar als leasehoofdsom. PDF- en acceptatievoorwaarden blijven open
 Geen producttests: uitsluitend twee bijgehouden Markdown-bestanden en het genegeerde
 onderzoeksdossier aangepast. Geen beschermde paden of leveranciersbronnen gewijzigd.
 De bestaande spec- en todo-status vereisen geen wijziging: er is geen acceptatiepunt
-gesloten en het leasebesluit valt onder de bestaande open voorwaarde.
+gesloten en het leasebesluit valt onder de bestaande open voorwaarde. Dit gold bij de
+triage; het besluit is daarna genomen en hieronder verwerkt.
+
+## Verwerking leasebesluit — 7 november 2026
+
+Het [besluit](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026)
+is doorgevoerd in de aansluitingstabel van de [specificatie](../spec.md), in dit
+verslag en in het bewijsdossier. Het dossier heeft per jaar een zelfstandige
+aansluiting `leasebetalingen` (catalogussleutel voorlopig
+`leasebetalingen_inclusief_rente`; de definitieve sleutel volgt in de catalogusopdracht).
+
+- Bron: kasstroompost `Repayment of lease liabilities`, 1.944 (2025) en 1.743 (2024),
+  omgezet naar een positief bedrag. Note 28 bevestigt dat de post hoofdsom en rente
+  samen bevat.
+- Geen leverancierspost: EODHD levert geen afzonderlijk veld. Het aggregaat
+  `otherCashflowsFromFinancingActivities` blijft afgewezen.
+- Afgebakend: `Interest paid` (261/230) bevat geen leaserente, dus samen aftrekken
+  telt niet dubbel. Het ruimere totaal uit Note 33 (2.001/1.808) wordt niet gebruikt.
+- De mutatietabel in Note 28 (1.939/1.742) wijkt 5 respectievelijk 1 mln af. De
+  kasstroompost is leidend; de verschillen blijven zichtbaar.
+- Besluit in het dossier: `documentbron nodig`. De afzonderlijke hoofdsom blijft
+  `onopgelost` (V*).
+
+Commando's en exitstatussen staan in
+`artifacts/f2-7-jaarverslagaansluiting/logs/leasebesluit-20261107.log`.
+Geen producttests: alleen Markdown en het genegeerde onderzoeksdossier gewijzigd.
