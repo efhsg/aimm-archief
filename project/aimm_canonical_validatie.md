@@ -1,6 +1,6 @@
 # AIMM — Canonical-validatie en minimale Ahold-gegevenslijst
 
-**Datum:** 2 november 2026
+**Datum:** 2 november 2026; brononderzoek aangevuld op 7 november 2026
 
 **Status:** Beoordeeld: PASS met voorwaarden (2 november 2026). Analyse voor de twee
 fase-2-punten in de [todo](aimm_todo.md) over de canonical-validatie en de minimale
@@ -12,7 +12,13 @@ van het contract. De [techstack](aimm_techstack.md#leveranciersimport-en-lokale-
 blijft eigenaar van import en opslag. Fase 3 bevestigt de lijst tegen de dan
 geharmoniseerde methode.
 
-**Uitvoering deel 1:** op 2 november 2026 zijn met de sleutel uit `.env` 7 begrensde
+**Aanvulling 7 november:** de vier jaarverslaggroepen zijn onderzocht voor 2025 en
+2024. De inhoudelijke mappingbesluiten en bronlacunes staan in
+[de jaarverslagaansluiting hieronder](#jaarverslagaansluiting-7-november-2026).
+Leasehoofdsom, het complete lokale PDF-bronpakket en eigenaaracceptatie blijven open.
+Dit is geen volledige F2.7-acceptatie.
+
+**Uitvoering deel 1 (historie, 2 november 2026):** op 2 november 2026 zijn met de sleutel uit `.env` 7 begrensde
 EODHD-requests gedaan: 5 data-aanvragen en 2 gebruikscontroles. Volgens de
 gebruiksteller kostte dat **14 API-calls** (van 66 naar 80). De ruwe antwoorden staan
 in `artifacts/eodhd-validatie/raw/`, niet in Git; de token is daar uit verwijderd.
@@ -95,7 +101,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Brutomarge | EUR | E (`grossProfit`) | O |
 | Bedrijfsresultaat volgens IFRS (EBIT) | EUR | E ✓ (`operatingIncome` 3.542 mln = persbericht; `ebit` 3.718 mln is iets anders) | V |
 | Underlying bedrijfsresultaat (Ahold-definitie) | EUR | D (EODHD heeft geen veld) | V |
-| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D (`depreciationAndAmortization` 3.586 mln tegenover `reconciledDepreciation` en kasstroom `depreciation` 3.733 mln; welke aansluit, is open) | V |
+| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D; 2025: `depreciationAndAmortization` sluit aan; 2024: documenttotaal Note 8 gebruiken. Andere D&A-velden zijn niet consistent tussen jaren. Zie jaarverslagaansluiting §3; bronpakket nog onvolledig | V |
 | Aandelengebaseerde beloning (SBC) | EUR | E→D (`stockBasedCompensation`: 70 mln in 2025) | V |
 | Rentelasten, gesplitst naar leaserente en overige rente | EUR | E (`interestExpense`, totaal) + D (splitsing) | V (totaal), O (splitsing) |
 | Rentebaten | EUR | E (`interestIncome`) | O |
@@ -111,9 +117,9 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Begrip | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|
 | Operationele kasstroom (CFO) | EUR | E (`totalCashFromOperatingActivities`) | V |
-| Capex totaal (materieel en immaterieel) | EUR | E→D (`capitalExpenditures`: positief, 2.564 mln in 2025; reikwijdte open; kwartalen met `"0"` als gat) | V |
+| Capex totaal (materieel en immaterieel) | EUR | E→D; `capitalExpenditures` sluit voor 2025/2024 aan op bruto kas-capex inclusief immaterieel, exclusief M&A en niet-contante leases. Zie §3; kwartalen onbevestigd en bronpakket nog onvolledig | V |
 | Capex gesplitst naar onderhoud/vervanging en groei | EUR, met definitie | D/H (EODHD levert dit niet) | V* (A.5) |
-| Aflossing van leaseverplichtingen (IFRS 16) | EUR | D (EODHD heeft geen aparte post; mogelijk in `otherCashflowsFromFinancingActivities`) | V |
+| Aflossing van leaseverplichtingen (IFRS 16) | EUR | D nodig; leasehoofdsom 2025/2024 onopgelost. Zowel het leveranciersaggregaat als Aholds kasstroompost bevat meer dan hoofdsom; zie §3 | V |
 | Mutatie werkkapitaal | EUR | E (`changeInWorkingCapital`) | V |
 | Betaald dividend | EUR | E→D (`dividendsPaid`: positief teken; jaarwaarde plausibel, kwartalen onbetrouwbaar) | V |
 | Inkoop eigen aandelen | EUR | E→D (`salePurchaseOfStock`: saldo, negatief teken) | V |
@@ -126,8 +132,8 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 |---|---|---|---|
 | Liquide middelen (C) | EUR | E (`cashAndEquivalents`/`cash`) | V |
 | Kortlopende beleggingen; niet vrij beschikbare kas | EUR | E (`shortTermInvestments`) + D | O |
-| Bruto financiële schuld zonder leases (B) | EUR | E→D (`shortTermDebt` 3.300 + `longTermDebt` 4.577 mln; `shortLongTermDebtTotal` 18.403 mln lijkt leases te bevatten) | V |
-| Leaseverplichtingen | EUR | E→D (`capitalLeaseObligations` 11.974 mln) | V |
+| Bruto financiële schuld zonder leases (B) | EUR | E→D; documentafleiding bruto schuld minus totale leases heeft voorkeur. `shortTermDebt` bevat kortlopende leases; `longTermDebt` sluit leases uit. Zie §3 voor 2025/2024 en afronding | V |
+| Leaseverplichtingen | EUR | E→D; `capitalLeaseObligations` sluit voor 2025/2024 aan op Notes 23/26/33; bronpakket nog onvolledig | V |
 | Minderheidsbelangen | EUR | D (`noncontrollingInterestInConsolidatedEntity` is leeg) | V |
 | Werkkapitaalposten: voorraden, vorderingen, schulden aan leveranciers | EUR | E (`inventory`, `netReceivables`, `accountsPayable`) | V |
 | Eigen vermogen | EUR | E (`totalStockholderEquity`) | O |
@@ -169,11 +175,122 @@ persbericht van Ahold over Q4 2025; [doc] = EODHD-documentatie; [old] = code van
 
 - **Aangesloten op het persbericht** [obs, pers]: `totalRevenue` (92.352; Q4 23.490), `operatingIncome` = IFRS-bedrijfsresultaat (3.542). `ebit` (3.718) is een ander begrip en niet het IFRS-bedrijfsresultaat. `Earnings` geeft **verwaterde underlying EPS** (jaar 2,67, Q4 0,73), niet de IFRS-EPS (2,50). Een EPS uit `Earnings` is dus het begrip "underlying EPS", geen gerapporteerd IFRS-feit.
 - **Onbruikbaar** [obs, pers]: `freeCashFlow` is in 2025 gelijk aan de operationele kasstroom (6.989); Ahold rapporteert € 2,6 mld. `propertyPlantAndEquipmentGross` is gelijk aan `...Net` (21.117). `Highlights.EBITDA` (5.388) wijkt af van `ebitda` (7.304) zonder periode of definitie. Deze velden worden niet als feit opgeslagen. AIMM leidt zelf af uit gerapporteerde feiten.
-- **Open mapping** [obs]: D&A (3.586 tegenover 3.733), schuld met of zonder leases (`shortLongTermDebtTotal` 18.403 is groter dan de som van korte en lange schuld, 7.877; `netDebt` 14.856 = 18.403 − kas 3.547), capex (wel of niet immaterieel), leaseaflossingen (geen aparte post). Elk wordt pas verplicht bruikbaar na aansluiting op het jaarverslag.
+- **Historische open mapping, 2 november 2026** [obs]: D&A (3.586 tegenover 3.733), schuld met of zonder leases (`shortLongTermDebtTotal` 18.403 is groter dan de som van korte en lange schuld, 7.877; `netDebt` 14.856 = 18.403 − kas 3.547), capex (wel of niet immaterieel), leaseaflossingen (geen aparte post). Dit was de onderzoeksaanleiding, geen goedgekeurde definitie. De aanvulling hieronder corrigeert met name de veronderstelling dat korte plus lange schuld leases uitsluit.
 - Ahold stuurt op underlying cijfers en een eigen vrije-kasstroomdefinitie [pers]. Gerapporteerd en underlying zijn verschillende begrippen, niet twee bronnen voor hetzelfde begrip.
 - Tekenconventies verschillen per veld [obs]: `capitalExpenditures` en `dividendsPaid` zijn positief, `salePurchaseOfStock` en `netBorrowings` negatief. De tekenconventie hoort per begrip in de catalogus en de normalisatie zet alles om naar die conventie.
 - Bruikbaar uit `aim_old`: een bronlocatie per waarde (JSON-pad plus fragment, `SourceLocator`) en het onderscheid tussen "lege splitsingenlijst = geen splitsingen" en "lege dividendenlijst = niet gevonden" [old].
 - Niet overnemen: `aim_old` gebruikte het dividendveld `value` als historisch dividend [old]. Voor wat een aandeel ontving is `unadjustedValue` het feit [doc]; bij Ahold wijkt `value` in 2016 af [obs]. Ook niet overnemen: de vaste set kolommen per jaar (één bron per rij) [old], waardoor een waarde geen eigen herkomst of revisie krijgt.
+
+### Jaarverslagaansluiting 7 november 2026
+
+**Status:** inhoudelijk onderzocht, met open bron- en acceptatievoorwaarden. De
+oorspronkelijke EODHD-levering van 2 november is daadwerkelijk gelezen en ongewijzigd
+gekopieerd; geen nieuwe leverancieraanroep, import of kosten. Het
+[uitvoeringsverslag](../.ai/features/f2-7-jaarverslagaansluiting/implementation/report.md)
+beschrijft de controles en beperkingen. De
+[numerieke aansluiting](../artifacts/f2-7-jaarverslagaansluiting/reconciliation.md)
+en [gestructureerde bewijsregels](../artifacts/f2-7-jaarverslagaansluiting/reconciliation.json)
+staan buiten Git. Die bevatten de leverancierswaarden, volledige JSON-paden,
+documentposten, fysieke/gedrukte pagina's, componenten en verschillen. Hieronder
+staan uitsluitend mappingbesluiten en uit openbare jaarverslagen afgeleide bedragen.
+
+**Bronnen en bereik.** Officiële hoofdstukken uit Annual Report 2025 (gepubliceerd
+25 februari 2026) en Annual Report 2024 (26 februari 2025): Financial statements
+en Performance review. Zie het [bronregister](../artifacts/f2-7-jaarverslagaansluiting/source-register.md).
+Identiteit bevestigd: Koninklijke Ahold Delhaize N.V., AD.AS, NL0011794037; geen ADR.
+Gerapporteerde geconsolideerde IFRS-EU-cijfers in miljoenen EUR. Boekjaar 2025 loopt
+van 30 december 2024 tot en met 28 december 2025; 2024 van 1 januari tot en met
+29 december 2024, beide 52 weken. Balansdatums zijn de genoemde einddatums.
+De leverancierssleutels op 31 december zijn labels en worden expliciet gekoppeld
+aan deze perioden. Publicatiedatum, kalenderlabel en ophaalmoment zijn geen balansdatum.
+
+**Bronbeperking:** web-fetch leverde leesbare tekst van de officiële hoofdstukken.
+De volledige PDF's overschrijden de fetchlimiet; lokale downloads mislukten op DNS.
+De screenshotaanroep leverde alleen tekstmarkers, geen inspecteerbare pixels.
+Daarom ontbreken originele PDF-bestanden, hun SHA-256 en een voltooide visuele
+controle van complexe tabellen. Hashes van bewaarde extracties bewijzen uitsluitend
+die extracties, niet de PDF-revisie. De onderstaande besluiten zijn inhoudelijke
+onderzoeksuitkomsten; zij geven nog geen algemene `document_confirmed`-vrijgave.
+
+| Groep | Besluit voor 2025 en 2024 | Gevolg |
+|---|---|---|
+| D&A | 2025: `depreciationAndAmortization` direct bruikbaar op definitie en bedrag. 2024: **documentbron nodig**, Note 8-totaal heeft voorkeur boven een som van afgeronde activanotatotalen | Exclusief bijzondere waardeverminderingen, inclusief gebruiksrechten en vastgoedbeleggingen. Geen algemene mapping van kasstroom-`depreciation` of `reconciledDepreciation` |
+| Schuld met/zonder leases | **Bruikbaar na expliciete afleiding**: gepubliceerde bruto schuld minus totale leaseverplichtingen. `capitalLeaseObligations` sluit rechtstreeks aan; korte en lange schuld hebben verschillende lease-inhoud | Leases niet dubbel aftrekken. Schuld betreft boekwaarde van leningen, bankoverdrafts en kortlopende financiering; geen nettoschuld |
+| Capex | `capitalExpenditures` **direct bruikbaar** als positieve bruto kas-capex voor deze twee jaren | Inclusief materiële en immateriële activa; exclusief overnames en niet-contante lease-toevoegingen; desinvesteringen niet salderen |
+| Leaseaflossingen | **Onopgelost** voor afzonderlijke leasehoofdsom in beide jaren | De exacte documentpost voor gecombineerde leasebetalingen is gevonden, maar voldoet niet aan het gevraagde begrip. Afzonderlijke betaalde leaserente ontbreekt in het gelezen bewijs |
+
+**D&A.** Note 8 rapporteert 3.586 (2025) en 3.477 (2024). Notes 11–14 geven
+respectievelijk afschrijvingen PPE 1.656/1.618, gebruiksrechten 1.378/1.311,
+vastgoedbeleggingen 39/40 en amortisatie 513/509. Gebruiksrechten in
+vastgoedbeleggingen zitten al in de laatste activacategorie en worden niet dubbel
+geteld. De sommen zijn 3.586 en 3.478. Het verschil van 1 in 2024 past bij
+afzonderlijk afgeronde componenten; het gepubliceerde totaal 3.477 blijft leidend.
+Met netto impairments 147/229 wordt de kasstroomcorrectie 3.733/3.706.
+De leveranciersvelden voor die correctie wisselen tussen de twee jaren van
+inhoud; hun naam bewijst de definitie niet. De verklaring dat de leverancier zelf
+de activanotatotalen optelt is slechts een mogelijke verklaring, geen bewezen
+leveranciersmethodiek. De oorspronkelijke 2024-publicatie bevat dezelfde
+D&A-, impairment- en kasstroomtotalen als de vergelijkende cijfers in 2025.
+
+**Schuld.** Langlopende leningen bedragen 4.577/5.175. Kortlopende leningen,
+bankoverdrafts en overige kortlopende financiering bedragen samen
+926 + 590 + 336 = 1.852 respectievelijk 630 + 1.962 + 295 = 2.887.
+Kortlopende leases zijn 1.448/1.444; langlopende leases 10.526/10.809.
+Totale leases zijn dus 11.974/12.253. Het gepubliceerde bruto-schuldtotaal
+18.404/20.315 minus totale leases geeft **6.430/8.062** zonder leases.
+De som van de afzonderlijk afgeronde niet-leasecomponenten geeft 6.429/8.062;
+dit verschil blijft zichtbaar, zonder correctiepost. Alle componenten komen uit
+Notes 22, 23 en 26; de totalen uit Note 33 en Performance review, Debt.
+De gepubliceerde bruto schuld sluit derivaten, voorzieningen en overige financiële
+verplichtingen buiten deze financieringsdefinitie uit. Cashpool-overdrafts blijven
+bruto opgenomen; er wordt geen kas gesaldeerd. Netto schuld en een kasstand met een
+andere restricted-cash-grondslag zijn geen vervanging voor deze aansluiting.
+
+**Capex.** De documentbrug is 4.161 − 1.630 + 33 = **2.564** (2025) en
+3.673 − 1.375 + 1 = **2.299** (2024): reguliere activatoevoegingen minus
+gebruiksrechtenaanpassingen plus wijzigingen in te betalen investeringen en andere
+niet-contante correcties. De immateriële toevoegingen 544/531 zijn in de basis
+opgenomen; de brug bewijst dus meer dan alleen PPE. De kasstroompost is negatief,
+de gekozen capexconventie positief. Desinvesteringen 82/250 leveren afzonderlijke
+netto kas-capex 2.482/2.049; M&A-kasuitgaven 1.197/26 blijven apart. De
+gedetailleerde activatoevoegingen, lease-aanpassingen en kasbrug staan in het dossier.
+Er is geen afzonderlijke bewezen splitsing van de kasuitgaven tussen materieel en
+immaterieel; voor het gevraagde totaal is die splitsing niet nodig.
+
+**Leasehoofdsom.** De kasstroompost bedraagt 1.944/1.743, maar Note 28 verklaart
+expliciet dat hierin zowel rente als hoofdsom zit. De schuldmutatietabel vermeldt
+1.939/1.742 aan leasebetalingen en 465/422 aan renteaangroei. Renteaangroei is niet
+zonder nader bewijs gelijk aan betaalde rente. Bovendien vermeldt 2025 een
+netto kasuitgave van 4 voor initiële directe kosten en incentives; het resterende
+verschil van 1 past binnen de afrondingsenvelop. Voor het verschil van 1 in 2024
+is geen afzonderlijke verklaring bewezen; niet als incentive of correctie invullen.
+Nieuwe leaseverplichtingen en wijzigingen zijn niet-contante mutaties, geen
+aflossingen. Ook totale leasekasuitgaven uit Note 33 omvatten andere leasecategorieën.
+Het leveranciersaggregaat `otherCashflowsFromFinancingActivities` bevat daarnaast
+overige betaalde rente en andere financieringskasstromen. Geen van deze bedragen
+krijgt de mapping leasehoofdsom. Nodig blijft een bron die de betaalde leaserente
+of rechtstreeks de betaalde hoofdsom afzonderlijk bewijst; anders blijft de waarde
+onbekend. Dit is geen oordeel over de beleggingskwaliteit van Ahold.
+
+**Precisie en revisies.** Alle bewerkingen gebruiken `Decimal`, rechtstreeks uit
+strings. Documentbedragen worden met 1.000.000 vermenigvuldigd; dat verhoogt de
+weergaveprecisie niet. Note 2 meldt afronding op miljoenen. Voor de som van n
+afgeronde posten tegenover één afzonderlijk afgerond totaal is de controle-envelop
+(n + 1) × 0,5 miljoen. Dit is een conservatieve afrondingscontrole, geen bewijs van
+de leveranciersformule of toestemming om definities te vermengen. Gelijke direct
+overgenomen posten worden op het gepubliceerde bedrag vergeleken. Er is in de
+onderzochte 2024-posten geen numerieke herwerking aangetroffen tussen de twee
+verslagen. De 2024-herpresentatie van vergelijkende omzet betreft 2023 en verklaart
+de hier gevonden D&A-verschillen niet. Niet onderzochte posten worden niet mee bevestigd.
+
+**Gevolg voor de volgende bouwopdracht.** Leg de scope en tekenconventie per begrip
+vast, scheid afschrijving van impairment en leasehoofdsom van gecombineerde
+leasebetalingen, en gebruik de echte kalender. Bewaar documentafleidingen en
+afrondingsverschillen als herleidbare waarnemingen. Neem geen impliciete leveranciers-
+of jaargenerieke mapping op. Cataloguscode, normalisatie en snapshots zijn hier niet
+gewijzigd. Andere jaren, kwartalen en ondernemingen blijven onbevestigd;
+`E→D` en de eis `document_confirmed` blijven gelden. De open bronvoorwaarden en
+de twee voorbereide eigenaarcontroles staan in het uitvoeringsverslag.
 
 ### Datatypes en precisie
 
@@ -271,11 +388,14 @@ Securities-model mag na deze validatie worden vervangen
 
 **Open voorwaarde**
 
-De aansluiting op het jaarverslag van D&A, schuld met of zonder leases, capex en
-leaseaflossingen moet klaar zijn vóór de acceptatie van F2.7. Daarvoor zijn leesbare
-PDF's nodig: via F2.8, of met `pdftotext` in de runner. De uitvoering is afgebakend
-in [F2.7 jaarverslagaansluiting](../.ai/features/f2-7-jaarverslagaansluiting/spec.md);
-deze specificatie is nog geen uitgevoerde aansluiting.
+De [jaarverslagaansluiting](#jaarverslagaansluiting-7-november-2026) is op
+7 november 2026 onderzocht voor uitsluitend 2025/2024. De voorwaarde is nog niet
+vervuld: afzonderlijke leasehoofdsom, lokale PDF-originelen met hashes, visuele
+controle en eigenaaracceptatie ontbreken. Drie groepen hebben een inhoudelijk
+onderbouwde bronroute, zonder algemene vrijgave. Zie de
+[specificatie](../.ai/features/f2-7-jaarverslagaansluiting/spec.md) en het
+[uitvoeringsverslag](../.ai/features/f2-7-jaarverslagaansluiting/implementation/report.md).
+De vijfjaars- en achtkwartaaldekking en volledige F2.7-acceptatie blijven open.
 
 ## 5. Volledigheidscontrole (F2.7)
 

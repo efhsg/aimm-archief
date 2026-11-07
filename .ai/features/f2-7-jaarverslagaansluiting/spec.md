@@ -1,6 +1,9 @@
 # F2.7 — Jaarverslagaansluiting voor Ahold
 
-**Status:** gespecificeerd op 7 november 2026; onderzoek en acceptatie nog niet uitgevoerd.
+**Status:** gespecificeerd op 7 november 2026; brononderzoek voor 2025/2024 uitgevoerd
+met open lacunes. Leasehoofdsom, lokaal PDF-bronpakket, visuele controle en
+eigenaaracceptatie blijven open; zie het [verslag](implementation/report.md).
+Volledige F2.7-acceptatie is niet geclaimd.
 **Plan:** [plan van aanpak §5, F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Bronnen:** [canonical-validatie §2–§4](../../../project/aimm_canonical_validatie.md),
 [MVP: lokale bedrijfsdata](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)
