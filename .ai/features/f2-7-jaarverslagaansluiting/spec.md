@@ -108,9 +108,12 @@ De [todo](../../../project/aimm_todo.md) blijft de enige afvinkbare voortgangsli
 
 ## Beoordeelbare acceptatie
 
-4. Voor ieder begrip bestaat een bewezen leveranciersmapping/afleiding of een exact
-   aangewezen documentbron. Een onderbouwde afwijzing van een EODHD-veld is toegestaan;
-   een onopgelost verschil of ontbrekend noodzakelijk documentbewijs sluit het punt niet.
+4. Voor ieder verplicht (V) begrip bestaat een bewezen leveranciersmapping/afleiding
+   of een exact aangewezen documentbron. Een onderbouwde afwijzing van een EODHD-veld is
+   toegestaan; een onopgelost verschil of ontbrekend noodzakelijk documentbewijs sluit
+   het punt niet. Na het leasebesluit van 7 november is de afzonderlijke leasehoofdsom
+   V\*: blijft die onbekend, dan blokkeert dat alleen de berekeningen die de hoofdsom
+   nodig hebben, niet dit punt. De hoofdsom krijgt geen nulwaarde of afgeleide waarde.
 5. De canonical-validatie benoemt welke open mappings zijn opgelost en voor welk
    bereik. Niet onderzochte kwartalen/jaren blijven onbevestigd. `E→D` en
    `document_confirmed` worden niet algemeen opgeheven door deze beperkte proef.
