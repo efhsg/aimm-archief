@@ -203,3 +203,10 @@ def test_documents_need_access_and_the_web_origin_like_other_routes() -> None:
     assert client.post(upload, content=b"%PDF-1", headers=no_origin).status_code == 403
     # Met sessie en Origin komt de upload door de toegangscontrole (en faalt op de database).
     assert client.post(upload, content=b"%PDF-1", headers=pdf).status_code == 503
+    # Verwijderen heeft geen body: alleen de Origin telt, geen JSON-mediatype.
+    document = f"{documents}/{uuid4()}"
+    assert (
+        client.delete(document, headers={"Origin": "http://evil.localhost:8504"}).status_code == 403
+    )
+    assert client.delete(document).status_code == 403
+    assert client.delete(document, headers={"Origin": _ORIGIN}).status_code == 503

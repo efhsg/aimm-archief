@@ -29,6 +29,9 @@ _CONNECT_TIMEOUT_SECONDS = 3
 _READY_STATEMENT_TIMEOUT = "2s"
 # Sleutel van de advisory lock voor "één import tegelijk" (ASCII "AIMMEVID").
 _IMPORT_LOCK_KEY = 0x41494D4D45564944
+# Eerste sleutel van de advisory lock per documentbestand (ASCII "AIMD"); de tweede komt
+# uit de SHA-256. Twee sleutels van 32 bits botsen nooit met de lock van 64 bits hierboven.
+_DOCUMENT_FILE_LOCK_SPACE = 0x41494D44
 
 
 def eodhd_client(settings: EodhdSettings) -> EodhdPort:
@@ -69,7 +72,8 @@ class Runtime:
         self._sessions = sessionmaker(self._engine, expire_on_commit=False)
         self._alembic_ini = alembic_ini
         self._documents = LocalDocumentFiles(settings.documents_dir)
-        # Documentbestanden buiten elke transactie (use_cases.add_document).
+        # Documentbestanden buiten elke transactie (use_cases.add_document en
+        # use_cases.delete_document).
         self.document_storage = DocumentStorage(self._documents)
         # Tekstextractie buiten elke transactie (use_cases.run_extraction); één
         # pdftotext-adapter per proces, met de standaardlimieten tenzij een test ze zet.
@@ -119,6 +123,29 @@ class Runtime:
                 yield
             finally:
                 connection.execute(text("SELECT pg_advisory_unlock(:key)"), params)
+
+    @contextmanager
+    def document_file_lock(self, sha256: str) -> Iterator[None]:
+        """Wacht op en houd het alleenrecht op het bestand met deze inhoud, over processen heen.
+
+        Toevoegen (bestand schrijven tot en met de commit van het document) en het
+        verwijderen van een ongebruikt bestand (controleren en verwijderen) lopen zo nooit
+        door elkaar; zie `use_cases.delete_document`. Een advisory lock op een eigen
+        verbinding zonder transactie, zoals `import_lock`; een afgebroken proces geeft de
+        lock vrij doordat zijn verbinding sluit. Een andere inhoud met dezelfde eerste acht
+        hextekens wacht onnodig mee; dat is alleen trager.
+        """
+        params = {
+            "space": _DOCUMENT_FILE_LOCK_SPACE,
+            "key": int.from_bytes(bytes.fromhex(sha256[:8]), signed=True),
+        }
+        with self._probe_engine.connect() as raw:
+            connection = raw.execution_options(isolation_level="AUTOCOMMIT")
+            connection.execute(text("SELECT pg_advisory_lock(:space, :key)"), params)
+            try:
+                yield
+            finally:
+                connection.execute(text("SELECT pg_advisory_unlock(:space, :key)"), params)
 
     def expected_migration_heads(self) -> set[str]:
         script = ScriptDirectory.from_config(Config(str(self._alembic_ini)))

@@ -5,6 +5,7 @@ import { DocumentReader } from "@/components/document-reader";
 
 import {
   addDocument,
+  deleteDocument,
   downloadDocument,
   errorMessage,
   isUnauthorized,
@@ -126,7 +127,8 @@ function extractionLabel(document: DocumentInfo): string {
 }
 
 // Documenten in het dossier: toevoegen met brontype, lijst (nieuwste eerst), brontype
-// corrigeren, ophalen als download, en de tekstextractie met status en opnieuw starten.
+// corrigeren, ophalen als download, de tekstextractie met status en opnieuw starten, en
+// verwijderen na bevestiging.
 // Een document opent nooit in de pagina; de browser bewaart het als bestand.
 export function SecurityDocuments({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
@@ -136,6 +138,7 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
   const [editing, setEditing] = useState<{ id: string; draft: SourceDraft } | null>(null);
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
   const locked = useRef(onLocked);
@@ -225,6 +228,20 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
       });
   }
 
+  // Na bevestiging: de leesweergave en het brontypeformulier van dit document sluiten,
+  // en de lijst ververst.
+  function remove(document: DocumentInfo) {
+    setConfirming(null);
+    if (action.status === "busy") return;
+    run(`${document.filename} verwijderen…`,
+      (signal) => deleteDocument(securityId, document.id, signal), () => {
+        setReading((id) => id === document.id ? null : id);
+        setEditing((current) => current?.id === document.id ? null : current);
+        setReload((value) => value + 1);
+        return `${document.filename} is verwijderd.`;
+      });
+  }
+
   function download(document: DocumentInfo) {
     if (action.status === "busy") return;
     run(`${document.filename} ophalen…`, (signal) => downloadDocument(securityId, document.id, signal), (blob) => {
@@ -282,6 +299,11 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
                 title={`Tekst opnieuw uitlezen: ${document.filename}`}>
                 {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
               </button>
+              <button type="button" className="link" disabled={busy}
+                aria-expanded={confirming === document.id}
+                title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
+                Verwijderen
+              </button>
               {editing?.id === document.id ? (
                 <form className="document-add" aria-label={`Brontype van ${document.filename}`}
                   onSubmit={(event) => saveSource(event, document, editing.draft)}>
@@ -297,6 +319,16 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
                     type: document.source_type, description: document.source_description ?? "" } })}>
                   Brontype wijzigen
                 </button>
+              )}
+              {confirming === document.id && !busy && (
+                <div role="dialog" aria-label={`${document.filename} verwijderen`} className="confirm">
+                  <p>
+                    <strong>{document.filename}</strong> wordt met zijn uitgelezen tekst uit dit dossier
+                    verwijderd. Verwijderen kan niet ongedaan worden gemaakt.
+                  </p>
+                  <button type="button" onClick={() => remove(document)}>Definitief verwijderen</button>
+                  <button type="button" onClick={() => setConfirming(null)}>Annuleren</button>
+                </div>
               )}
               {reading === document.id && document.extraction?.status === "gereed" && (
                 <DocumentReader key={document.id} securityId={securityId} documentId={document.id}

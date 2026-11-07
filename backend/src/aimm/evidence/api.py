@@ -12,6 +12,10 @@ Tekstextractie (F2.8): `DocumentReader` leest de tekst van een opgeslagen bestan
 database; PDF's via de poort `_DocumentText` (pdftotext), tekstbestanden met
 `text_passages`. Application roept dat buiten een open transactie aan, tussen
 `start_extraction` en `record_extraction`.
+
+Verwijderen (F2.4): `Evidence.delete_document` haalt passages, extractie en document weg
+in de transactie van de aanroeper; `DocumentStorage.remove` verwijdert daarna, buiten die
+transactie, het bestand als `Evidence.file_in_use` zegt dat geen document het nog gebruikt.
 """
 
 import hashlib
@@ -158,6 +162,15 @@ class _EvidenceStore(Protocol):
         aandeel hoort."""
         ...
 
+    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str] | None:
+        """Verwijder passages, extractie en document; None (en niets gewijzigd) als het
+        document niet bij dit aandeel hoort. Geeft het document met zijn opslagverwijzing."""
+        ...
+
+    def file_in_use(self, sha256: str, storage_ref: str) -> bool:
+        """Een document, bij welk aandeel ook, gebruikt deze inhoud of dit bestand."""
+        ...
+
     def start_extraction(
         self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime
     ) -> DocumentExtraction | None:
@@ -200,6 +213,10 @@ class _DocumentFiles(Protocol):
 
     def path(self, storage_ref: str) -> Path:
         """Het pad van het bestand voor een extern leesproces; dezelfde fouten als `open`."""
+        ...
+
+    def remove(self, storage_ref: str) -> None:
+        """Verwijder het bestand; een ontbrekend bestand is al weg."""
         ...
 
 
@@ -436,7 +453,8 @@ def prepare_document(upload: DocumentUpload) -> PreparedDocument:
 
 class DocumentStorage:
     """De documentbestanden zonder database: Application roept `store` buiten elke
-    transactie aan, vóór het vastleggen van de metadata."""
+    transactie aan, vóór het vastleggen van de metadata, en `remove` pas na de commit
+    van het verwijderen."""
 
     def __init__(self, files: _DocumentFiles) -> None:
         self._files = files
@@ -447,6 +465,13 @@ class DocumentStorage:
         Het bestand staat er vóór de metadata; een bestand zonder metadata is onschadelijk.
         """
         return self._files.store(document.sha256, document.content)
+
+    def remove(self, storage_ref: str) -> None:
+        """Verwijder een bestand dat geen document meer gebruikt.
+
+        Een bestand zonder metadata is onschadelijk; mislukt dit, dan blijft het staan.
+        """
+        self._files.remove(storage_ref)
 
 
 PDF_EXTRACTOR = "pdftotext"
@@ -564,6 +589,22 @@ class Evidence:
 
     def documents(self, security_id: UUID) -> list[Document]:
         return self._store.documents(security_id)
+
+    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str]:
+        """Verwijder het document met zijn extractie en passages, in de transactie van de
+        aanroeper; het bestand blijft staan. Geeft het document met zijn opslagverwijzing.
+
+        Een document van een ander aandeel, of een al verwijderd document, geeft
+        niet-gevonden.
+        """
+        removed = self._store.delete_document(security_id, document_id)
+        if removed is None:
+            raise DocumentNotFoundError
+        return removed
+
+    def file_in_use(self, sha256: str, storage_ref: str) -> bool:
+        """Gebruikt nog een document, bij welk aandeel ook, deze inhoud of dit bestand?"""
+        return self._store.file_in_use(sha256, storage_ref)
 
     def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:
         """Het document van dit aandeel met zijn bytes; een ander aandeel geeft niet-gevonden."""

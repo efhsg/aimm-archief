@@ -2,9 +2,9 @@
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
-een document met zijn omschrijving, en de afgeleide tekst (extractie en passages), die een
-nieuwe extractie vervangt. De actuele dataset is de levering van de laatste geslaagde
-import. De adapter commit nooit.
+een document met zijn omschrijving, de afgeleide tekst (extractie en passages), die een
+nieuwe extractie vervangt, en het verwijderen van een document met zijn tekst. De actuele
+dataset is de levering van de laatste geslaagde import. De adapter commit nooit.
 """
 
 from collections.abc import Mapping
@@ -503,6 +503,48 @@ class PostgresEvidenceStore:
         ).one_or_none()
         found = None if updated is None else self.document(security_id, document_id)
         return None if found is None else found[0]
+
+    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str] | None:
+        # Eerst het document en daarna zijn extractie vergrendelen: een lopende
+        # `record_extraction` (die de extractie al vergrendelt) schrijft eerst af, zodat de
+        # DELETE van de passages ook diens nieuwe passages ziet. Een latere run vindt geen
+        # extractie meer en schrijft niets. Expliciet in volgorde, zonder ON DELETE CASCADE.
+        params = {"id": document_id, "security_id": security_id}
+        row = self._session.execute(
+            text(
+                f"SELECT {_DOCUMENT_COLUMNS}, d.storage_ref FROM {_DOCUMENTS} "  # noqa: S608
+                "WHERE d.id = :id AND d.security_id = :security_id FOR UPDATE OF d"
+            ),
+            params,
+        ).one_or_none()
+        if row is None:
+            return None
+        self._session.execute(
+            text("SELECT 1 FROM evidence.document_extractions WHERE document_id = :id FOR UPDATE"),
+            params,
+        )
+        self._session.execute(
+            text("DELETE FROM evidence.document_passages WHERE document_id = :id"), params
+        )
+        self._session.execute(
+            text("DELETE FROM evidence.document_extractions WHERE document_id = :id"), params
+        )
+        self._session.execute(
+            text("DELETE FROM evidence.documents WHERE id = :id AND security_id = :security_id"),
+            params,
+        )
+        return _to_document(row), row.storage_ref
+
+    def file_in_use(self, sha256: str, storage_ref: str) -> bool:
+        return bool(
+            self._session.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM evidence.documents "
+                    "WHERE sha256 = :sha256 OR storage_ref = :storage_ref)"
+                ),
+                {"sha256": sha256, "storage_ref": storage_ref},
+            ).scalar_one()
+        )
 
     def start_extraction(
         self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime

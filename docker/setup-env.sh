@@ -19,6 +19,14 @@
 # een bestaande .env wordt AIMM_WEB_PORT + 10000, alleen als die poort ook zo vrij is.
 # Is de Engine onbereikbaar terwijl een poort gekozen moet worden, dan stopt het
 # script zonder iets te schrijven (exit 1).
+# AIMM_DB_TEST_AS_APP=1 (de testrol mag omschakelen naar de applicatierol, zie
+# docker/db-init.sh) komt in elk env-bestand behalve de .env van de hoofdmap (main,
+# aimm-dev) en een env-bestand met COMPOSE_PROJECT_NAME=aimm-dev. Het doelbestand wordt
+# eerst gecanonicaliseerd (realpath: relatief, absoluut en via een symlink geven hetzelfde
+# pad), en vergeleken met de .env van de hoofdmap, ook vanuit een gekoppelde worktree.
+# --project aimm-dev wordt geweigerd. In een bestaande .env van een gekoppelde worktree
+# vult het script een ontbrekende waarde aan; dat geldt pas voor een nieuw databasevolume
+# (README).
 #
 # Opties (verify): --env-file PAD (doelbestand in plaats van .env), --project NAAM
 # (in plaats van de naamformule; ook .promptmanager/compose-setup.sh) en --port
@@ -63,6 +71,27 @@ esac
 if [ -n "$fixed_port" ] && [ "$fixed_port" -gt 55535 ]; then
     echo "Webpoort $fixed_port te hoog: databasepoort zou boven 65535 komen." >&2
     exit 2
+fi
+
+# setup-env genereert aimm-dev nooit; die naam staat alleen in de bestaande .env van main.
+if [ "$project" = aimm-dev ]; then
+    echo "Geweigerd: --project aimm-dev; die naam blijft voorbehouden aan de .env van main." >&2
+    exit 2
+fi
+
+# Geïsoleerd: elk doelbestand behalve de .env van de hoofdmap (main, aimm-dev) en een
+# bestand van project aimm-dev. Vóór elke schrijfactie, op gecanonicaliseerde paden: een
+# relatief of absoluut pad of een (ook nog loze) symlink naar die .env telt als die .env.
+# De hoofdmap is de eerste regel van `git worktree list`, ook vanuit een gekoppelde worktree.
+main_root=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
+target=$(realpath -m -- "$env_file")
+main_env=$(realpath -m -- "$main_root/.env")
+isolated=1
+if [ -z "$main_root" ] || [ "$target" = "$main_env" ]; then
+    isolated=
+elif [ -f "$env_file" ] &&
+    [ "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$env_file" | tail -n 1)" = aimm-dev ]; then
+    isolated=
 fi
 
 # 256 bits uit /dev/urandom als 64 hextekens.
@@ -162,6 +191,10 @@ if [ -e "$env_file" ]; then
         printf 'AIMM_DB_PORT=%s\n' "$db_port" >>"$env_file"
         added="$added AIMM_DB_PORT"
     fi
+    if [ -n "$isolated" ] && ! grep -q '^AIMM_DB_TEST_AS_APP=' "$env_file"; then
+        echo 'AIMM_DB_TEST_AS_APP=1' >>"$env_file"
+        added="$added AIMM_DB_TEST_AS_APP"
+    fi
     if [ -n "$added" ]; then
         echo ".env bestaat al; alleen ontbrekende waarden toegevoegd:$added ($env_file)"
     else
@@ -220,6 +253,7 @@ AIMM_API_KEY=$(secret)
 AIMM_DB_APP_PASSWORD=$(secret)
 AIMM_DB_TEST_PASSWORD=$(secret)
 ENV
+[ -z "$isolated" ] || echo 'AIMM_DB_TEST_AS_APP=1' >>"$env_file"
 
 echo ".env aangemaakt: $env_file"
 echo "  COMPOSE_PROJECT_NAME=$project"

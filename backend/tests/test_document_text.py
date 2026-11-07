@@ -59,6 +59,9 @@ class _Files:
             raise DocumentFileUnavailableError("/data/documents/ab/geheim-pad")
         return Path("/data/documents") / storage_ref
 
+    def remove(self, storage_ref: str) -> None:
+        raise NotImplementedError
+
 
 class _Pdf:
     def __init__(self, error: str | None = None) -> None:

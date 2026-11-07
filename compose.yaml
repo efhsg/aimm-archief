@@ -32,6 +32,11 @@ services:
       # Alleen voor docker/db-init.sh bij een nieuw volume: applicatie- en testrol.
       AIMM_DB_APP_PASSWORD: ${AIMM_DB_APP_PASSWORD:?ontbreekt in .env; draai sh docker/setup-env.sh}
       AIMM_DB_TEST_PASSWORD: ${AIMM_DB_TEST_PASSWORD:?ontbreekt in .env; draai sh docker/setup-env.sh}
+      # 1 alleen in een geïsoleerde testomgeving (worktree, verify): aimm_test mag
+      # omschakelen naar aimm_app. setup-env.sh zet het nooit in de .env van main;
+      # db-init.sh weigert het voor project aimm-dev.
+      AIMM_DB_TEST_AS_APP: ${AIMM_DB_TEST_AS_APP:-}
+      AIMM_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:?}
     # Alleen op 127.0.0.1, voor een databaseclient op de host (README: Database
     # vanaf de host); nooit op een ander adres.
     ports:
