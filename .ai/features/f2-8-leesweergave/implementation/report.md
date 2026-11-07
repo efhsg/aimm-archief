@@ -8,7 +8,7 @@ bevindingen binnen de bestaande spec. Eerdere verslagsecties zijn historisch bew
 | Bevinding | Afhandeling en gericht bewijs |
 |---|---|
 | R2-F1 | `document-reader.tsx` staat herhalen van dezelfde pagina na een fout alleen toe bij expliciet verzenden (`commitDraft(true)`). Focusverlies normaliseert de invoer nog steeds en laadt een werkelijk andere pagina, maar herhaalt dezelfde pagina niet. De browser telt na Tab bij zowel 503 als 404 nul extra passage-aanvragen; de foutmelding blijft staan. Enter na 503 en `requestSubmit()` na 404 leveren ieder precies één aanvraag en herstellen de tekst. Gewijzigde invoer met Tab blijft verwerkt: 2.9 → 2 en 999 → 4. |
-| R2-F2 | `company-data.tsx` geeft de bestaande schuifomhulling expliciet `tabIndex={0}`, `role="region"` en een naam met symbool en beurs. Op 375 px bereikt Tab vanaf de laatste documentactie de regio, is focus zichtbaar en vergroot ArrowRight daadwerkelijk `scrollLeft`. Beide kleurmodi behouden de benoemde native tabel met vijf kolomkoppen; de pagina loopt niet horizontaal over. |
+| R2-F2 | `company-data.tsx` geeft de bestaande schuifomhulling expliciet `tabIndex={0}`, `role="region"` en de naam `Tabel <symbool> <beurs> verschuiven`. Op 375 px bereikt Tab vanaf de laatste documentactie de regio, is focus zichtbaar en vergroot ArrowRight daadwerkelijk `scrollLeft`. Beide kleurmodi behouden de benoemde native tabel met vijf kolomkoppen; de pagina loopt niet horizontaal over. |
 
 De bestaande ene Chromium-smoketest is gericht uitgebreid in
 `frontend/tests/document-reader.ts`. Alle eerdere browsercontroles en herstelpunten
@@ -39,12 +39,28 @@ controle herstelt dit zonder cast of type-uitzondering; bovenstaande laag 1 is d
 geslaagd. Browserresultaten en synthetische screenshots zijn bewaard in
 `artifacts/reader-r2-browser-results/`; de twee tijdelijke e2e-containers zijn verwijderd.
 
-De geselecteerde verify-scripts volgen op de schone lokale validatiecommit;
-hun uitvoerbewijs wordt na uitvoering aan deze sectie toegevoegd.
+De eerste geselecteerde verificaties draaiden op schone lokale validatiecommit
+`18f33b6c35227d9448fb4a4ef20d09faaa458858`:
+
+- `sh scripts/verify-1b.sh`: exit 0, `artifacts/reader-r2-verify-1b-run.log`
+  en `artifacts/verify-1b-20261107T013218Z.log`; alle controles en opruimen geslaagd.
+- `sh scripts/verify-f2.1.sh`: exit 0, `artifacts/reader-r2-verify-f2.1-run.log`
+  en `artifacts/verify-f2.1-20261107T013218Z.log`; identiteit en opruimen geslaagd.
+- `sh scripts/verify-f2.6.sh`: exit 1, `artifacts/reader-r2-verify-f2.6-run.log`
+  en `artifacts/verify-f2.6-20261107T013218Z.log`. De bestaande dossiercontrole
+  selecteerde met `getByRole("region", { name: "Bedrijfsdata" })` ook de nieuwe
+  schuifregio. De specifieke naam is daarom gewijzigd naar
+  `Tabel <symbool> <beurs> verschuiven`; de sectienaam en beschermde controles
+  blijven behouden. Het wegwerpproject is volledig opgeruimd.
+
+Na deze naamcorrectie volgen laag 1 en alle geselecteerde verificaties opnieuw op
+de definitieve lokale validatiecommit. Hun resultaten worden hieronder aangevuld.
 
 ### Zelfcontrole en grenzen
 
-Zelfcontrole: geen aanvullende bevindingen op de herstel-diff. Normaal navigeren,
+Zelfcontrole: één aanvullend punt hersteld (Consistent): de nieuwe regionaam
+conflicteerde met een bestaande browserselector; de naam is specifiek gemaakt.
+Normaal navigeren,
 gewijzigde en ongewijzigde nummerinvoer, begrenzen, 503/404, expliciet herladen en
 focusoverdracht nagelezen en in de browser uitgevoerd. De annulering, request-eigenaar,
 componentidentiteit en eerdere herstelpunten zijn behouden. De tabel houdt haar

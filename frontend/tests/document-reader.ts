@@ -202,7 +202,7 @@ export async function verifyDocumentReader(page: Page) {
       const table = page.getByRole("table", { name: "Bedrijfsdata LEES XAMS", exact: true });
       expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe("table");
       await expect(table.getByRole("columnheader")).toHaveCount(5);
-      const scroll = page.getByRole("region", { name: "Bedrijfsdata LEES XAMS verschuiven", exact: true });
+      const scroll = page.getByRole("region", { name: "Tabel LEES XAMS verschuiven", exact: true });
       await expect(scroll).toHaveAttribute("tabindex", "0");
       await docs.getByRole("button", { name: "Brontype wijzigen", exact: true }).last().focus();
       await page.keyboard.press("Tab");

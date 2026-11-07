@@ -76,7 +76,7 @@ export function CompanyData({ security, onLocked }: { security: Security; onLock
         const rows = state.datasets.filter((item) => item.listing_id === listing.id);
         return (
           <div key={listing.id} className="company-data-scroll" tabIndex={0} role="region"
-            aria-label={`Bedrijfsdata ${listing.symbol} ${listing.exchange} verschuiven`}>
+            aria-label={`Tabel ${listing.symbol} ${listing.exchange} verschuiven`}>
             <table aria-label={`Bedrijfsdata ${listing.symbol} ${listing.exchange}`}>
               <caption>{listing.symbol} · {listing.exchange} · EODHD {code ?? "geen geldige identifier"}</caption>
               <thead>
