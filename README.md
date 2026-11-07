@@ -62,6 +62,22 @@ gebruiken de aparte database `aimm_test` met gebruiker `aimm_test`. Elke rol mag
 met zijn eigen database verbinden. `docker/db-init.sh` (in de image `<project>-db`) maakt de
 rollen bij een nieuw volume.
 
+Alleen in een geïsoleerde testomgeving (een worktree of een verify-wegwerpproject, met
+`AIMM_DB_TEST_AS_APP=1`) mag `aimm_test` met `SET ROLE` omschakelen naar `aimm_app`, zodat een
+integratietest de code met de productierechten draait. Het lidmaatschap heeft geen overerving
+en geen `ADMIN`: `aimm_test` krijgt zelf geen apprechten, ook geen toegang tot de
+applicatiedatabase. `setup-env.sh` zet de vlag nooit in de `.env` van main; `aimm-dev` krijgt
+het lidmaatschap dus niet. Een volume van vóór deze inrichting krijgt het eenmalig met de hand,
+alleen in een worktree en nooit voor `aimm-dev`; controleer eerst `COMPOSE_PROJECT_NAME` in
+`.env`:
+
+```sh
+sh docker/setup-env.sh   # vult AIMM_DB_TEST_AS_APP=1 aan in de .env van een worktree
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "GRANT aimm_app TO aimm_test WITH ADMIN FALSE, INHERIT FALSE, SET TRUE"'
+```
+
+Zonder dat lidmaatschap faalt de integratietest die het verwijderen als `aimm_app` draait.
+
 ## Installatie en start
 
 Alle commando's vanuit de worktree-root, op de host of in de PromptManager-runner
@@ -606,6 +622,7 @@ beschrijft elke variabele.
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database en migratierol; Compose vormt hieruit `DATABASE_URL` voor `migrate` |
 | `AIMM_DB_APP_PASSWORD` | Rol `aimm_app`; Compose vormt hieruit `DATABASE_URL` voor `api` |
 | `AIMM_DB_TEST_PASSWORD` | Rol `aimm_test` van de testdatabase; alleen voor `test` |
+| `AIMM_DB_TEST_AS_APP` | `1` alleen buiten main (worktree, verify): `aimm_test` mag omschakelen naar `aimm_app`, bij een nieuw volume; zie [Opbouw](#opbouw), Databaserollen |
 | `AIMM_API_KEY` | Single-user sleutel (minimaal 64 tekens); alleen voor `api` (en `e2e`, dat als gebruiker ontgrendelt), nooit voor `web` |
 | `AIMM_SESSION_DAYS` | Optioneel: geldigheid van de sessiecookie in dagen (standaard 30) |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |

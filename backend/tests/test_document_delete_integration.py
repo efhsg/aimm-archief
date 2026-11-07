@@ -4,7 +4,7 @@ Risico's: tekst of metadata die achterblijft, een gedeeld bestand dat bij het an
 aandeel verdwijnt (ook bij een gelijktijdige toevoeging), een verwijdering over de
 dossiergrens, een bestand dat binnen of vóór de commit verdwijnt, een mislukte
 bestandsverwijdering die het verwijderen terugdraait, en een extractie die na het
-verwijderen toch tekst vastlegt.
+verwijderen toch tekst vastlegt; en dat de hele keten werkt met de rechten van `aimm_app`.
 """
 
 import logging
@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, event, make_url, text
 from test_security_identity import AHOLD, ASML
 
 from aimm.application import use_cases
@@ -48,10 +48,14 @@ def runtime(test_database_url: str, tmp_path: Path) -> Iterator[Runtime]:
     runtime.dispose()
 
 
-@pytest.fixture
-def client(runtime: Runtime) -> TestClient:
+def _client(runtime: Runtime) -> TestClient:
     auth = AuthSettings(api_key=SecretStr(_KEY), web_origin="http://aimm-test.localhost")
     return TestClient(build_app(runtime, auth))
+
+
+@pytest.fixture
+def client(runtime: Runtime) -> TestClient:
+    return _client(runtime)
 
 
 def _document(security_id: UUID, document_id: object = "") -> str:
@@ -413,3 +417,70 @@ def test_the_api_role_may_delete_a_document_but_not_change_its_file(
     finally:
         engine.dispose()
     assert tuple(privileges) == (True, False, False)
+
+
+def _membership(url: str) -> tuple[bool, bool]:
+    """(mag omschakelen naar aimm_app, erft de rechten van aimm_app) voor de testrol."""
+    engine = create_engine(url, hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            may_set, inherits = connection.execute(
+                text(
+                    "SELECT pg_has_role(current_user, 'aimm_app', 'SET'), "
+                    "pg_has_role(current_user, 'aimm_app', 'USAGE')"
+                )
+            ).one()
+            return bool(may_set), bool(inherits)
+    finally:
+        engine.dispose()
+
+
+def test_the_delete_chain_runs_with_the_rights_of_the_api_role(
+    runtime: Runtime, client: TestClient, test_database_url: str, tmp_path: Path
+) -> None:
+    """Het verwijderen via HTTP, met elke verbinding omgeschakeld naar aimm_app (zoals `api`).
+
+    Opzet en controles draaien als eigenaar aimm_test; alleen het verwijderen als aimm_app.
+    """
+    membership = _membership(test_database_url)
+    if membership != (True, False):
+        pytest.fail(
+            f"aimm_test moet zonder overerving kunnen omschakelen naar aimm_app, maar is "
+            f"(SET, overerving) = {membership}; zie README: Databaserollen (AIMM_DB_TEST_AS_APP)"
+        )
+    ahold = use_cases.create_security(runtime.securities, AHOLD).id
+    report = _upload(client, ahold)
+    documents, extractions, passages = _rows(test_database_url)
+    assert (documents, extractions) == (1, 1)
+    assert passages > 0
+
+    as_app = make_url(test_database_url).update_query_dict({"options": "-c role=aimm_app"})
+    url = as_app.render_as_string(hide_password=False)
+    app_runtime = Runtime(Settings(database_url=url, documents_dir=tmp_path / "docs"))
+    executed: list[tuple[str, str]] = []  # (opdracht, current_user tijdens die opdracht)
+
+    def record(conn: Connection, _cursor: object, statement: str, *_: object) -> None:
+        if statement != "SELECT current_user":
+            user = conn.exec_driver_sql("SELECT current_user").scalar_one()
+            executed.append((" ".join(statement.split()), str(user)))
+
+    event.listen(Engine, "after_cursor_execute", record)
+    try:
+        status = _delete(_client(app_runtime), ahold, report["id"])
+    finally:
+        event.remove(Engine, "after_cursor_execute", record)
+        app_runtime.dispose()
+
+    assert status == 204
+    assert {user for _, user in executed} == {"aimm_app"}
+    statements = [statement for statement, _ in executed]
+    for expected in (
+        "DELETE FROM evidence.document_passages",
+        "DELETE FROM evidence.document_extractions",
+        "DELETE FROM evidence.documents",
+        "SELECT pg_advisory_lock",  # het opruimen na de commit, onder het alleenrecht
+        "SELECT EXISTS (SELECT 1 FROM evidence.documents",
+    ):
+        assert any(s.startswith(expected) for s in statements), expected
+    assert _rows(test_database_url) == (0, 0, 0)
+    assert _files(tmp_path) == []
