@@ -1,8 +1,8 @@
 # F2.8 leesweergave — Uitgelezen tekst lezen in het dossier
 
-**Status:** klaar voor de lus van PromptManager, na de acceptatie van [F2.8 tekstextractie](../.archive/f2-8-tekstextractie/spec.md) (6 november 2026).
-**Plan:** [plan van aanpak §5, F2.8](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import). De extractie zette een leesscherm nog buiten de opdracht; de eigenaar wil de uitgelezen tekst nu al kunnen controleren.
-**Bronnen:** [codestandaard](../../../.claude/rules/coding-standards.md), [security](../../../.claude/rules/security.md), [testing](../../../.claude/rules/testing.md).
+**Status:** klaar voor de lus van PromptManager, na de acceptatie van [F2.8 tekstextractie](../f2-8-tekstextractie/spec.md) (6 november 2026).
+**Plan:** [plan van aanpak §5, F2.8](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import). De extractie zette een leesscherm nog buiten de opdracht; de eigenaar wil de uitgelezen tekst nu al kunnen controleren.
+**Bronnen:** [codestandaard](../../../../.claude/rules/coding-standards.md), [security](../../../../.claude/rules/security.md), [testing](../../../../.claude/rules/testing.md).
 **Ontwerp:** board "AIMM: tekst lezen in dossier" op de [ontwerpcanvas](https://claude.ai/artifact/2ddDysYdxJH9ke2MC927bC) van de eigenaar. Het bord staat niet in de repository; de schets hieronder en deze spec zijn leidend.
 
 ## Resultaat
