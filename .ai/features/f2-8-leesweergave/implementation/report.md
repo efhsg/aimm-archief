@@ -53,8 +53,21 @@ De eerste geselecteerde verificaties draaiden op schone lokale validatiecommit
   `Tabel <symbool> <beurs> verschuiven`; de sectienaam en beschermde controles
   blijven behouden. Het wegwerpproject is volledig opgeruimd.
 
-Na deze naamcorrectie volgen laag 1 en alle geselecteerde verificaties opnieuw op
-de definitieve lokale validatiecommit. Hun resultaten worden hieronder aangevuld.
+Na de naamcorrectie zijn laag 1 en alle geselecteerde verificaties opnieuw geslaagd:
+
+| Definitieve controle / commando | Exit | Logpad en resultaat |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | `artifacts/reader-r2-check-final.log`; `LAAG 1 GESLAAGD`, 111 tests, typen, lint, importgrenzen en API-typedrift groen. |
+| `sh scripts/verify-1b.sh` | 0 | `artifacts/verify-1b-20261107T013644Z.log` en `artifacts/reader-r2-verify-1b-final-run.log`; `ALLE CONTROLES GESLAAGD`, één volledige browsertest (18,3 s), toegang/opslag, uitval/herstel, geheimencontrole en opruimen geslaagd. |
+| `sh scripts/verify-f2.1.sh` | 0 | `artifacts/verify-f2.1-20261107T013644Z.log` en `artifacts/reader-r2-verify-f2.1-final-run.log`; identiteit, dossierisolatie en opruimen geslaagd. |
+| `sh scripts/verify-f2.6.sh` | 0 | `artifacts/verify-f2.6-20261107T013644Z.log` en `artifacts/reader-r2-verify-f2.6-final-run.log`; import, lokaal leespad zonder leveranciersrequests, back-up/herstel en opruimen geslaagd. |
+| `python3 artifacts/reader-invariants.py` en `git diff --check` | 0 / 0 | `artifacts/reader-r2-invariants-final.log`, `artifacts/reader-r2-diff-check-final.log`; spec, beschermde paden, backend/contracten en whitespace groen. |
+
+Alle drie definitieve verificaties bevestigen bronversie
+`39b2e888eb2e28c85db8bfb2a7140b7f24c47165` en een schone werkboom aan begin en
+einde. De definitieve browserketen bevat de aangepaste regionaam en alle nieuwe en
+eerdere asserts. Daarna is alleen dit verslag bijgewerkt. Alle vereiste technische
+controles zijn groen; gereed voor onafhankelijke review.
 
 ### Zelfcontrole en grenzen
 
