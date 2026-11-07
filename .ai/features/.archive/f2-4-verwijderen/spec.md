@@ -1,8 +1,8 @@
 # F2.4 verwijderen — Een document uit het dossier verwijderen
 
 **Status:** klaar voor de lus van PromptManager (7 november 2026).
-**Plan:** [plan van aanpak §5, F2.4](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import). F2.4 bouwde toevoegen, downloaden en herstel, maar geen verwijderen. Een vergist document blijft daardoor in het dossier en straks in zoeken, bronselectie en AI-invoer.
-**Bronnen:** [MVP, Documentinhoud](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek), [codestandaard](../../../.claude/rules/coding-standards.md), [testing](../../../.claude/rules/testing.md). Richting vastgesteld in een strategische intake met de eigenaar op 7 november 2026.
+**Plan:** [plan van aanpak §5, F2.4](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import). F2.4 bouwde toevoegen, downloaden en herstel, maar geen verwijderen. Een vergist document blijft daardoor in het dossier en straks in zoeken, bronselectie en AI-invoer.
+**Bronnen:** [MVP, Documentinhoud](../../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek), [codestandaard](../../../../.claude/rules/coding-standards.md), [testing](../../../../.claude/rules/testing.md). Richting vastgesteld in een strategische intake met de eigenaar op 7 november 2026.
 
 ## Resultaat
 
@@ -14,7 +14,7 @@ De eigenaar kan een document echt verwijderen, zolang niets ernaar verwijst. Op 
 - **Bestand na de transactie.** Het bestand wordt pas na de commit verwijderd, buiten de transactie. Mislukt dat, dan blijft het verwijderen van het document geslaagd en blijft een wees-bestand achter. Een wees-bestand is aanvaardbaar; een document zonder bestand niet.
 - **Opnieuw toevoegen.** Hetzelfde bestand kan daarna opnieuw worden toegevoegd. Het krijgt een nieuwe identiteit en een nieuwe extractie.
 - **HTTP.** `DELETE /api/v1/securities/{security_id}/documents/{document_id}` geeft `204`. Een onbekend document of een document van een ander aandeel geeft `404` en wijzigt niets.
-- **MVP-regel.** Voeg in [MVP, Documentinhoud](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek) direct na de zin die eindigt op "met een bronrevisie;" deze tekst toe, als nieuwe alinea na die alinea:
+- **MVP-regel.** Voeg in [MVP, Documentinhoud](../../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek) direct na de zin die eindigt op "met een bronrevisie;" deze tekst toe, als nieuwe alinea na die alinea:
 
   > Een document waarnaar nog geen analyse, snapshot of andere vastlegging verwijst, mag de eigenaar echt verwijderen. Zodra er een verwijzing bestaat, wordt het document ingetrokken en niet gewist. De bouwstap die de eerste verwijzing naar een document invoert, bouwt die blokkade mee.
 
