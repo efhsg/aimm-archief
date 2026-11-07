@@ -11,12 +11,21 @@
 # omschakelen naar aimm_app, zodat een integratietest code met de productierechten
 # draait. Zonder overerving (INHERIT FALSE) en zonder ADMIN: aimm_test krijgt zelf geen
 # apprechten, dus ook geen CONNECT op de applicatiedatabase. Een lidmaatschap geldt voor
-# de hele instantie; vandaar alleen in een eigen, wegwerpbare instantie.
+# de hele instantie; vandaar alleen in een eigen, wegwerpbare instantie. Tweede slot,
+# los van setup-env.sh: met de vlag weigert de initialisatie voor project aimm-dev of een
+# onbekend project (AIMM_COMPOSE_PROJECT uit compose.yaml), vóórdat er een rol bestaat.
 case ${AIMM_DB_TEST_AS_APP:-} in
     1) test_as_app=true ;;
     '' | 0) test_as_app=false ;;
     *) echo "AIMM_DB_TEST_AS_APP moet 1, 0 of leeg zijn" >&2; exit 1 ;;
 esac
+if [ "$test_as_app" = true ]; then
+    case ${AIMM_COMPOSE_PROJECT:-} in
+        '' | aimm-dev)
+            echo "Geweigerd: AIMM_DB_TEST_AS_APP=1 alleen in een testomgeving, niet voor project '${AIMM_COMPOSE_PROJECT:-onbekend}'" >&2
+            exit 1 ;;
+    esac
+fi
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
     -v app_db="$POSTGRES_DB" \
     -v test_as_app="$test_as_app" \

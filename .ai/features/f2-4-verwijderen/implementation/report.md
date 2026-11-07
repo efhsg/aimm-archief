@@ -154,6 +154,44 @@ Open: bestaande worktreevolumes van andere worktrees hebben de handmatige grant 
 nodig. Anders faalt deze ene test daar met de genoemde melding. R1-F1 en R1-F3 blijven
 afgewezen, zoals eerder.
 
+## Doelcontrole van de testgrant (R2-F1)
+
+De review vond twee gaten. Ten eerste vergeleek `setup-env.sh` het doelpad letterlijk:
+`--env-file .env --project aimm-dev` in de hoofdmap gaf daarom de vlag. Ten tweede kende
+`db-init.sh` de doelomgeving niet. Het herstel heeft twee onafhankelijke sloten; beide
+controleren vóór een schrijfactie of grant.
+
+- `docker/setup-env.sh`: `--project aimm-dev` wordt geweigerd (exit 2, geen bestand). Het
+  doelbestand en de `.env` van de hoofdmap worden gecanonicaliseerd met `realpath -m`. Zo geven
+  een relatief pad, een absoluut pad, `..` en een symlink (ook een loze) hetzelfde pad. De
+  hoofdmap is de eerste regel van `git worktree list`, dus ook vanuit een gekoppelde worktree.
+  Een bestaand env-bestand met `COMPOSE_PROJECT_NAME=aimm-dev` krijgt de vlag niet.
+- `compose.yaml` geeft `COMPOSE_PROJECT_NAME` als `AIMM_COMPOSE_PROJECT` aan `db`. Met de vlag
+  weigert `docker/db-init.sh` de initialisatie (exit 1) voor `aimm-dev` of een lege naam,
+  vóórdat er een rol bestaat. Dit slot werkt ook bij een met de hand gezette vlag.
+- README (Databaserollen, tabel met variabelen) en `.env.example` beschrijven beide sloten.
+
+Gevolg voor `aimm-dev`: de nieuwe omgevingsvariabele van `db` laat Compose de db-container bij
+de volgende deploy opnieuw maken, op hetzelfde volume. `db-init.sh` draait dan niet; de vlag
+staat daar niet. Aan `aimm-dev` is niets gewijzigd of gestart.
+
+**Proef.** Eenmalig script `artifacts/r2f1-proef.sh` (log `artifacts/r2f1-proef.log`, exit 0,
+`fouten: 0`). Het draait in een wegwerpclone als hoofdmap met een gekoppelde worktree. Voor
+`db-init.sh` gebruikt het wegwerpcontainers van de herbouwde db-image van deze worktree, zonder
+poort en met een anoniem volume. Daarna ruimt het alles op.
+
+| Geval | Uitkomst |
+|---|---|
+| Gemeld: hoofdmap zonder `.env`, `--env-file .env --project aimm-dev` | exit 2, "Geweigerd: --project aimm-dev …", geen `.env` |
+| Hoofdmap: `--env-file .env`, absoluut pad met `sub/..`, zonder opties | `.env` zonder vlag |
+| Hoofdmap: loze symlink `link.env -> .env` | schrijven geweigerd (noclobber), geen `.env` |
+| Worktree: absoluut, relatief (`../clone/.env`) en via een symlink naar de hoofdmap | `.env` van de hoofdmap zonder vlag |
+| Worktree: bestaande `.env` met `COMPOSE_PROJECT_NAME=aimm-dev` | vlag niet aangevuld |
+| Worktree: nieuwe `.env`; verify-bestand via `--env-file` | vlag 1 |
+| `db-init`: vlag 1 + `aimm-dev`; vlag 1 + lege naam | exit 1, "Geweigerd: AIMM_DB_TEST_AS_APP=1 alleen in een testomgeving …" |
+| `db-init`: `aimm-dev` zonder vlag | start, 0 lidmaatschappen |
+| `db-init`: vlag 1 + testproject | start, 1 lidmaatschap |
+
 ## Commando's en uitkomst
 
 Branch `delivery/run-105-f2-4-verwijderen`: code in `8cc30f3`, verslag in `199ddbb` en de

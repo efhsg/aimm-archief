@@ -20,9 +20,13 @@
 # Is de Engine onbereikbaar terwijl een poort gekozen moet worden, dan stopt het
 # script zonder iets te schrijven (exit 1).
 # AIMM_DB_TEST_AS_APP=1 (de testrol mag omschakelen naar de applicatierol, zie
-# docker/db-init.sh) komt in elk env-bestand behalve de .env van main: daar draait
-# aimm-dev. In een bestaande .env van een gekoppelde worktree vult het script een
-# ontbrekende waarde aan; dat geldt pas voor een nieuw databasevolume (README).
+# docker/db-init.sh) komt in elk env-bestand behalve de .env van de hoofdmap (main,
+# aimm-dev) en een env-bestand met COMPOSE_PROJECT_NAME=aimm-dev. Het doelbestand wordt
+# eerst gecanonicaliseerd (realpath: relatief, absoluut en via een symlink geven hetzelfde
+# pad), en vergeleken met de .env van de hoofdmap, ook vanuit een gekoppelde worktree.
+# --project aimm-dev wordt geweigerd. In een bestaande .env van een gekoppelde worktree
+# vult het script een ontbrekende waarde aan; dat geldt pas voor een nieuw databasevolume
+# (README).
 #
 # Opties (verify): --env-file PAD (doelbestand in plaats van .env), --project NAAM
 # (in plaats van de naamformule; ook .promptmanager/compose-setup.sh) en --port
@@ -69,10 +73,24 @@ if [ -n "$fixed_port" ] && [ "$fixed_port" -gt 55535 ]; then
     exit 2
 fi
 
-# Geïsoleerd: elk doelbestand behalve de .env van de hoofdmap (main, aimm-dev).
+# setup-env genereert aimm-dev nooit; die naam staat alleen in de bestaande .env van main.
+if [ "$project" = aimm-dev ]; then
+    echo "Geweigerd: --project aimm-dev; die naam blijft voorbehouden aan de .env van main." >&2
+    exit 2
+fi
+
+# Geïsoleerd: elk doelbestand behalve de .env van de hoofdmap (main, aimm-dev) en een
+# bestand van project aimm-dev. Vóór elke schrijfactie, op gecanonicaliseerde paden: een
+# relatief of absoluut pad of een (ook nog loze) symlink naar die .env telt als die .env.
+# De hoofdmap is de eerste regel van `git worktree list`, ook vanuit een gekoppelde worktree.
+main_root=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
+target=$(realpath -m -- "$env_file")
+main_env=$(realpath -m -- "$main_root/.env")
 isolated=1
-if [ "$env_file" = "$root/.env" ] &&
-    [ "$(git rev-parse --path-format=absolute --git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
+if [ -z "$main_root" ] || [ "$target" = "$main_env" ]; then
+    isolated=
+elif [ -f "$env_file" ] &&
+    [ "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$env_file" | tail -n 1)" = aimm-dev ]; then
     isolated=
 fi
 

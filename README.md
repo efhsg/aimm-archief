@@ -66,8 +66,11 @@ Alleen in een geïsoleerde testomgeving (een worktree of een verify-wegwerpproje
 `AIMM_DB_TEST_AS_APP=1`) mag `aimm_test` met `SET ROLE` omschakelen naar `aimm_app`, zodat een
 integratietest de code met de productierechten draait. Het lidmaatschap heeft geen overerving
 en geen `ADMIN`: `aimm_test` krijgt zelf geen apprechten, ook geen toegang tot de
-applicatiedatabase. `setup-env.sh` zet de vlag nooit in de `.env` van main; `aimm-dev` krijgt
-het lidmaatschap dus niet. Een volume van vóór deze inrichting krijgt het eenmalig met de hand,
+applicatiedatabase. `setup-env.sh` zet de vlag nooit in de `.env` van main, ook niet via een
+ander pad of een symlink ernaartoe, en niet in een env-bestand van project `aimm-dev`;
+`--project aimm-dev` weigert het. Staat de vlag toch aan voor `aimm-dev`, of zonder
+projectnaam, dan weigert `docker/db-init.sh` de initialisatie van een nieuw volume vóórdat er
+een rol bestaat. Een volume van vóór deze inrichting krijgt het eenmalig met de hand,
 alleen in een worktree en nooit voor `aimm-dev`; controleer eerst `COMPOSE_PROJECT_NAME` in
 `.env`:
 
@@ -622,7 +625,7 @@ beschrijft elke variabele.
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database en migratierol; Compose vormt hieruit `DATABASE_URL` voor `migrate` |
 | `AIMM_DB_APP_PASSWORD` | Rol `aimm_app`; Compose vormt hieruit `DATABASE_URL` voor `api` |
 | `AIMM_DB_TEST_PASSWORD` | Rol `aimm_test` van de testdatabase; alleen voor `test` |
-| `AIMM_DB_TEST_AS_APP` | `1` alleen buiten main (worktree, verify): `aimm_test` mag omschakelen naar `aimm_app`, bij een nieuw volume; zie [Opbouw](#opbouw), Databaserollen |
+| `AIMM_DB_TEST_AS_APP` | `1` alleen buiten main (worktree, verify): `aimm_test` mag omschakelen naar `aimm_app`, bij een nieuw volume; geweigerd voor `aimm-dev`; zie [Opbouw](#opbouw), Databaserollen |
 | `AIMM_API_KEY` | Single-user sleutel (minimaal 64 tekens); alleen voor `api` (en `e2e`, dat als gebruiker ontgrendelt), nooit voor `web` |
 | `AIMM_SESSION_DAYS` | Optioneel: geldigheid van de sessiecookie in dagen (standaard 30) |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |
