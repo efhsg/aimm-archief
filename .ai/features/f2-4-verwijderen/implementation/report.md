@@ -80,8 +80,79 @@ lock in `delete_document` tijdelijk vervangen door `if True:` faalt de test met
 | Onbekend, al verwijderd, ander aandeel: 404, niets gewijzigd | `test_unknown_deleted_or_foreign_document_gives_404_and_changes_nothing` (ook onbekend aandeel; tellingen en bestanden gelijk) |
 | Opnieuw toevoegen: `created` waar, nieuwe ID | `test_the_same_file_can_be_added_again_as_a_new_document` (nieuwe extractie `bezig`, bestand opnieuw weggeschreven) |
 | Extractie die na het verwijderen eindigt | `test_an_extraction_that_ends_after_the_delete_leaves_nothing` (verwijderen tijdens het lezen; `run_extraction` geeft `None`, nul rijen) |
-| Rechten productie | `test_the_api_role_may_delete_a_document_but_not_change_its_file` |
+| Rechten productie | `test_the_api_role_may_delete_a_document_but_not_change_its_file`; `test_the_delete_chain_runs_with_the_rights_of_the_api_role` (zie hieronder) |
 | Bevestiging, annuleren, leesweergave sluit, lijst ververst | Playwright-stap "verwijderen na bevestiging sluit de leesweergave en ververst de lijst" (via `verify-1b.sh`) |
+
+## Verwijderen met de rechten van `aimm_app` (R1-F2)
+
+De andere integratietests draaien als eigenaar `aimm_test` en zien een ontbrekend recht dus
+niet. Daarom kan `aimm_test` nu in een testomgeving omschakelen naar `aimm_app`.
+
+**Inrichting.**
+- `docker/db-init.sh`: alleen bij `AIMM_DB_TEST_AS_APP=1` geldt
+  `GRANT aimm_app TO aimm_test WITH ADMIN FALSE, INHERIT FALSE, SET TRUE`. Zonder overerving
+  krijgt `aimm_test` zelf geen apprechten, ook geen `CONNECT` op de applicatiedatabase. Een
+  andere waarde dan `1`, `0` of leeg laat de initialisatie falen.
+- `docker/setup-env.sh` zet `AIMM_DB_TEST_AS_APP=1` in elk env-bestand behalve de `.env` van de
+  hoofdmap (main, `aimm-dev`). In een bestaande `.env` van een gekoppelde worktree vult het de
+  regel aan. `compose.yaml` geeft de waarde alleen aan `db`. Een lidmaatschap geldt voor de
+  hele instantie. Daarom komt het alleen in eigen, wegwerpbare instanties: worktrees en
+  verify-projecten.
+- Een volume van vóór deze inrichting krijgt de grant eenmalig met de hand; de README
+  (Opbouw, Databaserollen) beschrijft dat met een controle op `COMPOSE_PROJECT_NAME`.
+  Productierechten en migraties zijn ongewijzigd.
+
+**Doelomgeving vóór de wijziging.** Het ging om een gekoppelde worktree (`git-dir` ≠
+`git-common-dir`) met `COMPOSE_PROJECT_NAME=pm36-wt145-e8c090` en PostgreSQL 18.6.
+`pg_has_role('aimm_test','aimm_app','MEMBER')` gaf `f`. Daarna gaf `sh docker/setup-env.sh`:
+"alleen ontbrekende waarden toegevoegd: AIMM_DB_TEST_AS_APP". De grant is eenmalig in dit
+volume gezet. `pg_auth_members` geeft daarna
+`aimm_test|aimm_app|f|f|t` (admin, inherit, set). Aan `aimm-dev` is niets gewijzigd.
+
+**Test.** `test_the_delete_chain_runs_with_the_rights_of_the_api_role` controleert eerst dat
+`aimm_test` kan omschakelen en niets erft (`pg_has_role` SET waar, USAGE onwaar). Anders
+faalt de test met een verwijzing naar de README. Opzet en controles lopen als eigenaar. Het
+verwijderen loopt via HTTP met een eigen `Runtime`, waarvan elke verbinding start met
+`options=-c role=aimm_app`; dat geldt ook voor de lockverbinding. Een SQLAlchemy-event legt
+bij elke opdracht `current_user` vast. De test eist dat:
+- alleen `aimm_app` voorkomt;
+- DELETE op passages, extractie en document is uitgevoerd;
+- `pg_advisory_lock` en de controle "gebruikt nog iemand dit bestand?" na de commit zijn
+  uitgevoerd;
+- het antwoord 204 is, met daarna nul documenten, extracties en passages en een lege
+  documentmap.
+
+**Mutatieproef.** Met de `GRANT DELETE` in `0009` tijdelijk vervangen door `pass` faalt de test
+met `assert 500 == 204`. De code is teruggezet (`grep -c MUTATIE` gaf 0).
+
+**Nieuw volume.** Twee wegwerpcontainers van de db-image van deze worktree draaiden zonder
+poort en zonder benoemd volume:
+- met de vlag: één lidmaatschap, `admin=false inherit=false set=true`;
+- zonder vlag: geen lidmaatschap.
+
+In beide gevallen weigert `psql -U aimm_test -d aimm` met "User does not have CONNECT
+privilege". In een wegwerpclone als hoofdmap schreef `setup-env.sh` de vlag niet, ook niet bij
+een tweede run. In het wegwerpproject van `verify-1b` (env via `--env-file`, dus met de vlag)
+weigert de database `aimm_test` nog steeds op de applicatiedatabase. Dat het lidmaatschap daar
+bestond, heb ik niet afzonderlijk uitgelezen; het volgt uit de code en de containerproef
+hierboven.
+
+| Commando (R1-F2, code in `c8f805f`) | Exit | Log |
+|---|---|---|
+| `docker compose run --build --rm -T test pytest tests/test_document_delete_integration.py -m integration -k api_role`, vóór de grant | 1, `(SET, overerving) = (False, False)` | `artifacts/test-red-20261107T205207Z.log` |
+| idem, na de grant (vóór de opmaakcorrectie; de eindversie zit in de volle suite hieronder) | 0, `2 passed` | `artifacts/test-green-20261107T205227Z.log` |
+| mutatie zonder `GRANT DELETE` in `0009` (teruggezet) | 1, `assert 500 == 204` | `artifacts/f2-4-verwijderen-mutatie-rol.log` |
+| `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `artifacts/check-20261107T205318Z.log` |
+| `docker compose run --build --rm test` | 0, `46 passed` | `artifacts/test-20261107T205330Z.log` |
+| `sh scripts/verify-1b.sh` | 0, `ALLE CONTROLES GESLAAGD` | `artifacts/verify-1b-20261107T205404Z.log` |
+| `sh scripts/verify-deploy.sh` | 0, `ALLE CONTROLES GESLAAGD` | `artifacts/verify-deploy-20261107T205732Z.log` |
+| `sh scripts/verify-compose-setup.sh` | 0, `COMPOSE-SETUP VERIFICATIE GESLAAGD` | `artifacts/verify-compose-setup-20261107T205901Z.log` |
+| `sh scripts/verify-f2.1.sh` | 0, `F2.1 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.1-20261107T205904Z.log` |
+| `sh scripts/verify-f2.6.sh` | 0, `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261107T210003Z.log` |
+
+Open: bestaande worktreevolumes van andere worktrees hebben de handmatige grant uit de README
+nodig. Anders faalt deze ene test daar met de genoemde melding. R1-F1 en R1-F3 blijven
+afgewezen, zoals eerder.
 
 ## Commando's en uitkomst
 
