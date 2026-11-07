@@ -1,6 +1,10 @@
 # F2.7 — Begrippencatalogus en volledigheidscontrole (eerste lusproef)
 
-**Status:** klaar voor de eerste proef van de lus van PromptManager (4 november 2026).
+**Status (7 november 2026):** de afgebakende proef is gebouwd, technisch
+geverifieerd en gemerged op `main`. De volledige F2.7-acceptatie blijft open wegens
+de jaarverslagaansluiting. Zie de [actuele statuscontrole](implementation/report.md#statuscontrole-7-november-2026)
+voor bewijs en beperkingen; de [todo](../../../project/aimm_todo.md) blijft de enige
+afvinkbare voortgangslijst.
 **Plan:** [plan van aanpak §5, F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Bronnen:** [canonical-validatie](../../../project/aimm_canonical_validatie.md) §2 (minimale
 Ahold-gegevenslijst), §4 punten 5–7 en 10 met de besluiten, §5 (volledigheidscontrole);

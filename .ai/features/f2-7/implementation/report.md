@@ -1,10 +1,54 @@
 # F2.7 — Uitvoering en overdracht
 
-Actuele ronde: run #94 (6 november 2026), validatie zonder codewijziging onderaan
+## Statuscontrole 7 november 2026
+
+De afgebakende lusproef is gebouwd, technisch geverifieerd en gemerged. De
+status "klaar voor de eerste proef" in de spec was verouderd en is gecorrigeerd.
+De taakstatus blijft uitsluitend in [aimm_todo.md](../../../../project/aimm_todo.md).
+Dit is een controle van de actuele implementatie en het bestaande bewijs, geen
+nieuwe onafhankelijke review of eigenaaracceptatie.
+
+**Gecontroleerde versie:** `main`, `b27903bec1f6a2d7c46c5927e903fc447b27b745`.
+Gelezen: de actuele spec en het plan, catalogus, volledigheidscontrole, publieke
+F2.7-typen, bijbehorende tests en de verslagen/mergegeschiedenis.
+
+| Onderdeel | Waargenomen stand |
+|---|---|
+| Catalogus en controle | Catalogusversie 2; statusvolgorde, documentbevestiging, V/V*/O-samenvattingen, waarde uitsluitend bij beschikbaar en kalenderweigering zijn geïmplementeerd. |
+| Aangescherpte spec | `b27903b` verduidelijkt het al aanwezige gedrag en de beperkte dekking van bundels en reeksen. In deze vergelijking is geen nieuwe bouwopdracht binnen de proef gevonden. |
+| Bestaand uitvoeringsbewijs | Run 94 registreert 31 geslaagde volledigheidstests, laag 1 en 8 geslaagde integratietests. De twee fixtures leveren 507 combinaties zonder V-afwijking respectievelijk precies ontbrekende capex 2022 en een conflicterende aandelenstand, zonder vervangende waarden. Zie [run 94](#run-94-validatie-op-main). |
+| Aansluiting op die versie | `catalog.py`, `completeness.py` en `test_evidence_volledigheid.py` zijn bytegelijk aan broncommit `99d011f` van run 94. De publieke F2.7-typen zijn eveneens ongewijzigd; latere toevoegingen in `contracts.py` betreffen andere functies. |
+| Merge | De Git-geschiedenis bevat de merges van run 93 (`99d011f`) en run 94 (`457d3de`). De oude opmerkingen "niet gemerged" hieronder beschrijven hun toenmalige werkstand. |
+| Deploy en eigenaaracceptatie | Niet afzonderlijk bevestigd in deze controle. Een merge bewijst geen actuele deploy of inhoudelijke acceptatie door Erwin. |
+
+**Wat nog nodig is voor de volledige F2.7-acceptatie.** De aansluiting op het
+jaarverslag van D&A, schuld met/zonder leases, capex en leaseaflossingen blijft
+open. Ook de eigenaarcontrole van catalogus en de F2.6-gebruiksketen na release
+is niet als afgerond vastgelegd. De documentextractie en leesweergave zijn inmiddels
+beschikbaar, maar bewijzen op zichzelf geen financiële aansluiting.
+
+**Grenzen van deze proef.** Normalisatie van fundamentals, inhoudelijke bronregels,
+controle van onderdelen binnen bundels/reeksen, snapshotopslag en bronselectie,
+en een scherm/API voor de controle vallen volgens de spec buiten deze proef.
+Hun ontbreken is geen onafgemaakte implementatie van dit plan; ze blijven nodig
+voor de verdere dossier- en analyseketen. Het infrastructuurverbod in import-linter
+dekt `catalog.py` en `completeness.py` nog niet expliciet; zie de bestaande open
+punten van run 94 en de todo.
+
+**Controlebewijs van deze statusactualisatie:**
+`git diff --exit-code 99d011f HEAD -- backend/src/aimm/evidence/catalog.py backend/src/aimm/evidence/completeness.py backend/tests/test_evidence_volledigheid.py`
+en een bytevergelijking van de F2.7-sectie in `contracts.py`: exit 0.
+Links/kopankers en `git diff --check`: exit 0. Log:
+`artifacts/f2-7-status-20261107.log`. Geen producttests herhaald: alleen Markdown
+gewijzigd en bestaand uitvoeringsbewijs beoordeeld. `aimm-dev` is niet aangeroepen.
+
+## Historische uitvoering
+
+Laatste uitvoeringsronde: run #94 (6 november 2026), validatie zonder codewijziging
 onder **Run #94: validatie op main**. Daarvoor run #93, herstel van R1-F1 onder
-**Herstel R1-F1 (run #93)**. Daarvoor staat **Run #93: validatie op main**; die
-validatie miste R1-F1 en is op dat punt gecorrigeerd. De eerdere bouw- en
-herstelresultaten zijn historie.
+**Herstel R1-F1 (run #93)**. De eerdere run-#93-validatie miste R1-F1 en is op dat
+punt gecorrigeerd. Onderstaande bouw-, herstel- en overdrachtsclaims gelden voor
+hun eigen ronde, niet als actuele Git- of acceptatiestatus.
 
 Bouw van [spec.md](../spec.md) volgens [plan.md](../plan.md), hervat op
 5 november 2026 door Codex, daarna zelfcontrole uitgevoerd voor onafhankelijke review.

@@ -2,6 +2,12 @@
 
 Uitwerking van [spec.md](spec.md); de spec blijft leidend.
 
+**Stand (7 november 2026):** dit plan is uitgevoerd voor de afgebakende proef.
+De implementatie staat op `main`; de aanscherping van de spec op 7 november
+expliciteert het bestaande gedrag en de grenzen. De jaarverslagaansluiting en
+volledige F2.7-acceptatie blijven open. Zie de
+[statuscontrole](implementation/report.md#statuscontrole-7-november-2026).
+
 ## Indeling
 
 | Bestand | Inhoud |
