@@ -16,8 +16,9 @@ geharmoniseerde methode.
 2024. De inhoudelijke mappingbesluiten en bronlacunes staan in
 [de jaarverslagaansluiting hieronder](#jaarverslagaansluiting-7-november-2026).
 Besluit Erwin, 7 november: betalingen op leaseverplichtingen inclusief rente zijn
-verplicht; afzonderlijke leasehoofdsom is V*. Het complete lokale PDF-bronpakket,
-de hoofdsom en eigenaaracceptatie blijven open. Dit is geen volledige F2.7-acceptatie.
+verplicht; afzonderlijke leasehoofdsom is V*. Het PDF-bronpakket is op 7 november
+voltooid en gecontroleerd. De hoofdsom en eigenaaracceptatie blijven open. Dit is
+geen volledige F2.7-acceptatie.
 
 **Uitvoering deel 1 (historie, 2 november 2026):** op 2 november 2026 zijn met de sleutel uit `.env` 7 begrensde
 EODHD-requests gedaan: 5 data-aanvragen en 2 gebruikscontroles. Volgens de
@@ -102,7 +103,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Brutomarge | EUR | E (`grossProfit`) | O |
 | Bedrijfsresultaat volgens IFRS (EBIT) | EUR | E ✓ (`operatingIncome` 3.542 mln = persbericht; `ebit` 3.718 mln is iets anders) | V |
 | Underlying bedrijfsresultaat (Ahold-definitie) | EUR | D (EODHD heeft geen veld) | V |
-| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D; `depreciationAndAmortization` inhoudelijk bruikbaar voor 2025/2024, met zichtbaar afrondingsverschil in 2024; gepubliceerd totaal Note 8 leidend. Andere D&A-velden zijn niet consistent tussen jaren. Zie jaarverslagaansluiting §3; bronpakket nog onvolledig | V |
+| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D; `depreciationAndAmortization` inhoudelijk bruikbaar voor 2025/2024, met zichtbaar afrondingsverschil in 2024; gepubliceerd totaal Note 8 leidend. Andere D&A-velden zijn niet consistent tussen jaren. Zie jaarverslagaansluiting §3 | V |
 | Aandelengebaseerde beloning (SBC) | EUR | E→D (`stockBasedCompensation`: 70 mln in 2025) | V |
 | Rentelasten, gesplitst naar leaserente en overige rente | EUR | E (`interestExpense`, totaal) + D (splitsing) | V (totaal), O (splitsing) |
 | Rentebaten | EUR | E (`interestIncome`) | O |
@@ -118,7 +119,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Begrip | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|
 | Operationele kasstroom (CFO) | EUR | E (`totalCashFromOperatingActivities`) | V |
-| Capex totaal (materieel en immaterieel) | EUR | E→D; `capitalExpenditures` sluit voor 2025/2024 aan op bruto kas-capex inclusief immaterieel, exclusief M&A en niet-contante leases. Zie §3; kwartalen onbevestigd en bronpakket nog onvolledig | V |
+| Capex totaal (materieel en immaterieel) | EUR | E→D; `capitalExpenditures` sluit voor 2025/2024 aan op bruto kas-capex inclusief immaterieel, exclusief M&A en niet-contante leases. Zie §3; kwartalen onbevestigd | V |
 | Capex gesplitst naar onderhoud/vervanging en groei | EUR, met definitie | D/H (EODHD levert dit niet) | V* (A.5) |
 | Betalingen op leaseverplichtingen, inclusief rente (IFRS 16) | EUR | D; Aholds financieringskasstroompost `Repayment of lease liabilities` (Note 28) sluit voor 2025/2024 aan. Niet het ruimere totaal van alle leasekasuitgaven (Note 33) en niet `otherCashflowsFromFinancingActivities`; zie §3 | V |
 | Aflossing van leaseverplichtingen, alleen hoofdsom (IFRS 16) | EUR | D nodig; 2025/2024 onopgelost. Ahold splitst leasebetalingen niet in rente en hoofdsom; zie §3 | V* (berekeningen die de splitsing nodig hebben) |
@@ -135,7 +136,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Liquide middelen (C) | EUR | E (`cashAndEquivalents`/`cash`) | V |
 | Kortlopende beleggingen; niet vrij beschikbare kas | EUR | E (`shortTermInvestments`) + D | O |
 | Bruto financiële schuld zonder leases (B) | EUR | E→D; documentafleiding bruto schuld minus totale leases heeft voorkeur. `shortTermDebt` bevat kortlopende leases; `longTermDebt` sluit leases uit. Zie §3 voor 2025/2024 en afronding | V |
-| Leaseverplichtingen | EUR | E→D; `capitalLeaseObligations` sluit voor 2025/2024 aan op Notes 23/26/33; bronpakket nog onvolledig | V |
+| Leaseverplichtingen | EUR | E→D; `capitalLeaseObligations` sluit voor 2025/2024 aan op Notes 23/26/33 | V |
 | Minderheidsbelangen | EUR | D (`noncontrollingInterestInConsolidatedEntity` is leeg) | V |
 | Werkkapitaalposten: voorraden, vorderingen, schulden aan leveranciers | EUR | E (`inventory`, `netReceivables`, `accountsPayable`) | V |
 | Eigen vermogen | EUR | E (`totalStockholderEquity`) | O |
@@ -206,13 +207,15 @@ van 30 december 2024 tot en met 28 december 2025; 2024 van 1 januari tot en met
 De leverancierssleutels op 31 december zijn labels en worden expliciet gekoppeld
 aan deze perioden. Publicatiedatum, kalenderlabel en ophaalmoment zijn geen balansdatum.
 
-**Bronbeperking:** web-fetch leverde leesbare tekst van de officiële hoofdstukken.
-De volledige PDF's overschrijden de fetchlimiet; lokale downloads mislukten op DNS.
-De screenshotaanroep leverde alleen tekstmarkers, geen inspecteerbare pixels.
-Daarom ontbreken originele PDF-bestanden, hun SHA-256 en een voltooide visuele
-controle van complexe tabellen. Hashes van bewaarde extracties bewijzen uitsluitend
-die extracties, niet de PDF-revisie. De onderstaande besluiten zijn inhoudelijke
-onderzoeksuitkomsten; zij geven nog geen algemene `document_confirmed`-vrijgave.
+**Bronpakket.** Het onderzoek begon met web-extracties, omdat downloaden toen
+mislukte. Op 7 november 2026 zijn de vier officiële hoofdstuk-PDF's alsnog lokaal
+bewaard met SHA-256; zie het [bronregister](../artifacts/f2-7-jaarverslagaansluiting/source-register.md#pdf-originelen-7-november-2026-aanvulling).
+Alle 101 gebruikte locaties staan met hetzelfde bedrag op de opgegeven fysieke en
+gedrukte pagina. De complexe tabellen zijn ook visueel gecontroleerd. Daarbij is
+één paginaverwijzing in Note 33 gecorrigeerd; geen bedrag of besluit wijzigde.
+De server meldt voor de PDF's een wijzigingsdatum van 5 maart 2026, na publicatie;
+de vastgelegde hash is daarom de bronrevisie. De onderstaande besluiten geven nog
+geen algemene `document_confirmed`-vrijgave.
 
 | Groep | Besluit voor 2025 en 2024 | Gevolg |
 |---|---|---|
@@ -421,8 +424,8 @@ Securities-model mag na deze validatie worden vervangen
 
 De [jaarverslagaansluiting](#jaarverslagaansluiting-7-november-2026) is op
 7 november 2026 onderzocht voor uitsluitend 2025/2024. De voorwaarde is nog niet
-vervuld: lokale PDF-originelen met hashes, visuele controle en eigenaaracceptatie
-ontbreken. Alle vier groepen hebben een inhoudelijk onderbouwde bronroute, zonder
+vervuld: eigenaaracceptatie ontbreekt. Het PDF-bronpakket met hashes en de visuele
+controle zijn op 7 november afgerond. Alle vier groepen hebben een inhoudelijk onderbouwde bronroute, zonder
 algemene vrijgave. Voor leases is dat de gecombineerde betaling inclusief rente,
 volgens het besluit van 7 november. Afzonderlijke hoofdsom is V* en blijft
 onopgelost; zij blokkeert deze voorwaarde niet. Zie de

@@ -3,8 +3,8 @@
 **Uitvoering:** 7 november 2026. **Status:** vier groepen voor 2025/2024 onderzocht.
 Na het leasebesluit van 7 november hebben alle vier groepen een inhoudelijk
 onderbouwde bronroute; voor leases is dat de betaling inclusief rente. Dat is geen
-algemene vrijgave van leveranciersvelden. Open: het PDF-bronpakket, de visuele
-controle, eigenaaracceptatie en volledige F2.7-acceptatie. De afzonderlijke
+algemene vrijgave van leveranciersvelden. Het PDF-bronpakket en de visuele controle
+zijn op 7 november afgerond. Open: eigenaaracceptatie en volledige F2.7-acceptatie. De afzonderlijke
 leasehoofdsom (V*) blijft onopgelost.
 
 De inhoudelijke eigenaar is de
@@ -36,8 +36,9 @@ Documenten: de officiële financiële en performance-hoofdstukken van Annual Rep
 en 26 februari 2025 zijn gecontroleerd bij het bedrijf. De exacte ophaaltijd staat
 bij de laatste web-extracties; bij eerdere fragmenten is alleen de datum bekend.
 PDF-bytes, originele PDF-SHA-256 en een geslaagde visuele inspectie ontbreken.
-De bronrevisie is dus begrensd tot bewaarde web-extracties. Zie bronregister en
-`logs/access-limitations.log`; dit blokkeert afronding van het voorgeschreven bronpakket.
+De bronrevisie was dus begrensd tot bewaarde web-extracties; zie bronregister en
+`logs/access-limitations.log`. Dit is later op 7 november opgelost; zie
+[PDF-bronpakket](#pdf-bronpakket--7-november-2026).
 
 ## Resultaten en controles
 
@@ -49,10 +50,10 @@ Beide perioden omvatten 364 dagen/52 weken. Standen horen bij de echte einddatum
 
 | Groep | Inhoudelijk besluit | Nog open |
 |---|---|---|
-| D&A | `depreciationAndAmortization` inhoudelijk direct bruikbaar voor 2025/2024; afrondingsverschil 2024 zichtbaar, gepubliceerd documenttotaal leidend | Voltooien PDF-bewijs; geen algemene goedkeuring van kasstroom-D&A |
-| Schuld | Bruto schuld zonder leases afleiden; totale leaseverplichtingen afzonderlijk. Korte schuld bevat leases, lange leningen niet | Voltooien PDF-bewijs en visuele controle; afrondingsverschillen zichtbaar behouden |
-| Capex | Bruto kas-capex inclusief immaterieel sluit in beide jaren aan; teken expliciet omzetten vanuit negatieve documentkasstroom | Voltooien PDF-bewijs; geen bevestiging van kwartalen of een kas-splitsing per activacategorie |
-| Leasebetalingen | Betaling inclusief rente (V): documentkasstroompost 1.944/1.743, regels `2025-leasebetalingen` en `2024-leasebetalingen`. Afzonderlijke hoofdsom (V*): niet bewezen; documentkasstroom en leveranciersaggregaat afgewezen als hoofdsom | Voltooien PDF-bewijs. Voor V*: betaalde rente of hoofdsom afzonderlijk bewijzen; niet gelijkstellen aan renteaangroei |
+| D&A | `depreciationAndAmortization` inhoudelijk direct bruikbaar voor 2025/2024; afrondingsverschil 2024 zichtbaar, gepubliceerd documenttotaal leidend | Geen algemene goedkeuring van kasstroom-D&A |
+| Schuld | Bruto schuld zonder leases afleiden; totale leaseverplichtingen afzonderlijk. Korte schuld bevat leases, lange leningen niet | Afrondingsverschillen zichtbaar behouden |
+| Capex | Bruto kas-capex inclusief immaterieel sluit in beide jaren aan; teken expliciet omzetten vanuit negatieve documentkasstroom | Geen bevestiging van kwartalen of een kas-splitsing per activacategorie |
+| Leasebetalingen | Betaling inclusief rente (V): documentkasstroompost 1.944/1.743, regels `2025-leasebetalingen` en `2024-leasebetalingen`. Afzonderlijke hoofdsom (V*): niet bewezen; documentkasstroom en leveranciersaggregaat afgewezen als hoofdsom | Voor V*: betaalde rente of hoofdsom afzonderlijk bewijzen; niet gelijkstellen aan renteaangroei |
 
 De numerieke tabel maakt verschillen zichtbaar. Berekeningen gebruiken rechtstreeks
 `Decimal` uit strings; vermenigvuldigen met een miljoen maakt een afgerond
@@ -97,8 +98,9 @@ na; draai het negatieve teken van de documentkasstroom om en schaal naar volle E
 Lees het volledige JSON-pad en de ruwe waarde uit de bewijsregel. Verwacht dezelfde
 uitkomst en nul verschil. Controleer dat immaterieel is opgenomen en M&A,
 desinvesteringen en niet-contante leases niet zijn vermengd.
-**Voorwaarde:** PDF-originelen eerst vastzetten en visueel controleren; de huidige
-extracthash is daarvoor niet voldoende. Uitkomst Erwin: **nog niet uitgevoerd**.
+**Voorwaarde:** PDF-originelen eerst vastzetten en visueel controleren. Vervuld op
+7 november: gebruik `sources/pdf/PR25.pdf` en `sources/pdf/FS25.pdf`.
+Uitkomst Erwin: **nog niet uitgevoerd**.
 
 **2. Afwijzing/bronlacune: leasehoofdsom 2025.** Gebruik de bestaande regels
 `2025-otherCashflowsFromFinancingActivities` en `2025-hoofdsom`, zonder bronbestanden
@@ -204,7 +206,8 @@ verwijderen; links, gegevensbehoud en herstel-diff controleren.
    De push is door de reviewer gemeld; deze triage heeft geen remotecontrole
    uitgevoerd. Volgende uitvoerder gebruikt Nederlandse commitberichten.
    Geen commit, push of deploy in deze triage, conform de gebruikersopdracht.
-3. **PDF-sluitroute: bestaande bronlacune, geen bewezen voltooiing.** Het eerdere
+3. **PDF-sluitroute: bestaande bronlacune, geen bewezen voltooiing** (inmiddels afgerond;
+   zie [PDF-bronpakket](#pdf-bronpakket--7-november-2026)). Het eerdere
    log bevestigt fetchlimiet en DNS-fout, maar “eenvoudig op te lossen” is nog geen
    uitvoeringsbewijs. Deze triage heeft geen nieuwe download geprobeerd. Bewaar
    originelen, URL, publicatie-/ophaaltijd, SHA-256 en extractie; controleer de
@@ -262,3 +265,39 @@ aansluiting `leasebetalingen` (catalogussleutel voorlopig
 Commando's en exitstatussen staan in
 `artifacts/f2-7-jaarverslagaansluiting/logs/leasebesluit-20261107.log`.
 Geen producttests: alleen Markdown en het genegeerde onderzoeksdossier gewijzigd.
+
+## PDF-bronpakket — 7 november 2026
+
+Na akkoord van Erwin zijn de vier officiële hoofdstuk-PDF's gedownload van dezelfde
+URL's (FS25, PR25, FS24, PR24; samen 10,8 MB). Ze staan buiten Git in
+`artifacts/f2-7-jaarverslagaansluiting/sources/pdf/`, met responseheaders. SHA-256,
+serverwijzigingsdatum en paginatal staan in het
+[bronregister](../../../../artifacts/f2-7-jaarverslagaansluiting/source-register.md#pdf-originelen-7-november-2026-aanvulling)
+en in de documenten van `reconciliation.json`.
+
+| Handeling / commando | Exit / uitkomst | Log |
+|---|---|---|
+| `curl -sSL` van de vier PDF's | 0 voor alle vier; 111, 28, 82 en 36 pagina's | `logs/pdf-download-20261107.log` |
+| `python3 check_pdf.py` (pdftotext per pagina) | 0; 101 unieke locaties, 0 afwijkingen in bedrag en gedrukte pagina | `logs/pdf-bronpakket-20261107.log` |
+| Visuele controle van gerenderde pagina's (`pdftoppm`, 110 dpi) | Alle gebruikte bedragen gelijk; FS25 7, 25, 26, 48, 50, 64; FS24 7, 27; PR25 17, 20; PR24 18 | `visual/` |
+| `python3 reconcile.py` | 0; 26 regels, PDF-hashes ingevuld | `logs/pdf-bronpakket-20261107.log` |
+| `python3 verify_evidence.py` | 0; 4 PDF-hashes gelijk aan het dossier | `logs/pdf-bronpakket-20261107.log` |
+
+Uitkomsten:
+
+- De eerste `check_pdf.py`-run vond 3 afwijkingen, alle in de nieuwe Note 33-component:
+  die staat op FS25 fysiek 64 en FS24 fysiek 65, niet op 63/64. Gecorrigeerd; geen
+  bedrag of besluit wijzigde. Alle andere paginaverwijzingen uit de web-extracties
+  kloppen met de PDF's.
+- De fysieke pagina's zijn definitief voor deze hoofdstuk-PDF's; volledige
+  jaarverslagen zijn niet nodig.
+- De server meldt voor alle vier bestanden een wijzigingsdatum van 5 maart 2026, na
+  publicatie. De vastgelegde hash is de bronrevisie; de bedragen komen overeen met
+  de eerdere extracties.
+- Extra bevestigd: voetnoot 2 bij Note 28 noemt € 4 mln initiële directe kosten in
+  de leasebetaling 2025. In 2024 blijft het verschil van 1 mln onverklaard. De
+  debt-tabel (PR25) toont 3.301 voor kortlopende schuld met leases, de bron van het
+  afrondingsverschil 6.430/6.429.
+
+Open voor deze opdracht: de twee eigenaarcontroles van Erwin. Geen producttests:
+alleen Markdown en het genegeerde onderzoeksdossier gewijzigd.

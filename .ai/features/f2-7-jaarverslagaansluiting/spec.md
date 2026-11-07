@@ -1,8 +1,8 @@
 # F2.7 — Jaarverslagaansluiting voor Ahold
 
 **Status:** gespecificeerd op 7 november 2026; brononderzoek voor 2025/2024 uitgevoerd
-met open lacunes. Lokaal PDF-bronpakket, visuele controle en eigenaaracceptatie
-blijven open; zie het [verslag](implementation/report.md). Besluit 7 november: voor
+en op 7 november aangevuld met het lokale PDF-bronpakket en de visuele controle.
+Eigenaaracceptatie blijft open; zie het [verslag](implementation/report.md). Besluit 7 november: voor
 leases is de betaling inclusief rente verplicht en de afzonderlijke hoofdsom V*; zie de
 [canonical-validatie](../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
 Volledige F2.7-acceptatie is niet geclaimd.
