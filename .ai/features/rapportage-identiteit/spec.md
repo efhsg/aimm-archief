@@ -32,10 +32,10 @@ Deze opdracht levert de eerste twee operaties en de ESEF-adapter; de
 | Operatie | Invoer | Uitvoer |
 |---|---|---|
 | Identiteit zoeken | naam, ISIN van het effect | kandidaten: identifier (schema en code), juridische naam, land, status, en de controles "ISIN-koppeling" en "rapportages aanwezig" |
-| Rapportages vinden | identifier, periodebereik | nul of meer rapportageverwijzingen (bron-ID, periode-einde, originele vindplaats) |
+| Rapportages vinden | identifier, periodebereik | nul of meer rapportageverwijzingen (bron-ID, periode-einde, registratiemoment in het register, originele vindplaats) |
 
 - **Rapportages vinden** levert alleen rapportages met een periode-einde binnen het bereik,
-  grenzen inclusief, elk met bron-ID, periode-einde en originele vindplaats. Nul treffers is
+  grenzen inclusief, elk met bron-ID, periode-einde, registratiemoment en originele vindplaats. Nul treffers is
   een geldig leeg resultaat. Een onbereikbaar register is een fout, geen lege lijst en geen
   negatieve markering "rapportages aanwezig".
 - Per regio verschillen bewust het identiteitsschema (LEI, later CIK) en het register. Die
@@ -103,7 +103,7 @@ Deze opdracht levert de eerste twee operaties en de ESEF-adapter; de
    - Een lege term, alleen witruimte en 101 tekens geven een invoermelding; een effect
      zonder ISIN geeft de reden; in alle gevallen nul requests.
    - **Rapportages vinden:** een nepregister met rapportages vóór, op en na de grenzen van
-     het bereik levert alleen die op en binnen de grenzen, met bron-ID, periode-einde en
+     het bereik levert alleen die op en binnen de grenzen, met bron-ID, periode-einde, registratiemoment en
      vindplaats; een bereik zonder rapportages levert nul verwijzingen; een onbereikbaar
      register is een fout.
 3. **Bevestigen** (integratie, PostgreSQL):
