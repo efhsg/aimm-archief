@@ -4,9 +4,13 @@ Pure functies: geen opslag, geen netwerk, geen klok. Stap 1 vouwt elk begrip uit
 combinaties van begrip en periode of datum, stap 2 geeft elke combinatie één status,
 stap 3 vat samen per begrip en per verplichting. Onbekend blijft onbekend: een
 combinatie zonder status beschikbaar heeft geen waarde.
+
+`couple_financials` maakt van genormaliseerde leverancierswaarden invoer voor de controle,
+met een expliciete periodekoppeling; er is geen afleiding uit datums.
 """
 
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -18,9 +22,12 @@ from aimm.evidence.contracts import (
     CompletenessStatus,
     Concept,
     ConceptSummary,
+    FinancialObservation,
+    FinancialPeriodKind,
     IncompleteCalendarError,
     Observation,
     PeriodKind,
+    PeriodLink,
     ReportingPeriod,
 )
 
@@ -37,6 +44,8 @@ def check_completeness(snapshot: CompletenessInput) -> CompletenessResult:
             _assess(concept, requirement, observations)
             for requirement in expand(concept, snapshot.calendar, snapshot.reference_date)
         ]
+        if concept.unit == "bedrag" and concept.periods.fiscal_years and concept.periods.quarters:
+            results = _reconcile_quarters(concept, results, snapshot.calendar, observations)
         available = sum(r.status == "beschikbaar" for r in results)
         blocked = concept.calculation if available < len(results) else None
         summaries.append(
@@ -153,15 +162,66 @@ def _assess(
 
 
 _UNCONFIRMED = "waarde niet bevestigd tegen het document"
+_SUPPLIER_ZERO = "leveranciersnul zonder bevestiging"
+_WRONG_SIGN = "teken past niet bij het begrip"
+_QUARTERS = 4  # kwartalen in een boekjaar
 
 
 def _unconfirmed(concept: Concept, observation: Observation) -> bool:
-    """Een E→D-waarde telt pas na bevestiging tegen het document."""
-    return (
-        concept.expected_source == "E→D"
-        and observation.source != "document"
-        and not observation.document_confirmed
+    """Een E→D-waarde telt pas na bevestiging tegen het document, net als een kwartaalwaarde
+    van de leverancier (R4: EODHD-kwartalen zijn E→D), ook bij een begrip met bron E."""
+    if observation.source == "document" or observation.document_confirmed:
+        return False
+    return concept.expected_source == "E→D" or (
+        observation.source == "leverancier" and observation.quarterly
     )
+
+
+def _reconcile_quarters(
+    concept: Concept,
+    results: list[CombinationResult],
+    calendar: Iterable[ReportingPeriod],
+    observations: list[Observation],
+) -> list[CombinationResult]:
+    """R3: tellen vier bruikbare gekozen kwartalen niet op tot het bruikbare gekozen jaar,
+    dan zijn de vereiste kwartalen van dat jaar conflicterend. Het jaar blijft staan; geen
+    afrondingsmarge en geen correctie. Zonder vier bruikbare kwartalen geen toets."""
+    calendar = tuple(calendar)
+    usable = {
+        (p.kind, p.label): result.value
+        for p in calendar
+        if p.kind in ("boekjaar", "kwartaal")
+        and (result := _assess(concept, p, observations)).status == "beschikbaar"
+    }
+    conflicts: dict[str, str] = {}
+    for year in (p for p in calendar if p.kind == "boekjaar"):
+        quarters = [
+            q
+            for q in calendar
+            if q.kind == "kwartaal" and year.start <= q.start and q.end <= year.end
+        ]
+        annual = usable.get(("boekjaar", year.label))
+        amounts = [
+            value
+            for q in quarters
+            if isinstance(value := usable.get(("kwartaal", q.label)), Decimal)
+        ]
+        if len(quarters) != _QUARTERS or len(amounts) != _QUARTERS:
+            continue
+        total = sum(amounts, Decimal(0))
+        if not isinstance(annual, Decimal) or total == annual:
+            continue
+        reason = (
+            f"kwartalen tellen op tot {total}, boekjaar {year.label} is {annual}, "
+            f"verschil {total - annual}"
+        )
+        conflicts |= {q.label: reason for q in quarters}
+    return [
+        replace(r, status="conflicterend", value=None, reasons=(conflicts[r.period.label],))
+        if r.period is not None and r.period.kind == "kwartaal" and r.period.label in conflicts
+        else r
+        for r in results
+    ]
 
 
 def _matches(observation: Observation, requirement: Requirement) -> bool:
@@ -174,6 +234,19 @@ def _matches(observation: Observation, requirement: Requirement) -> bool:
     if requirement.kind == "reeks":
         return True  # Eén vereist reeksbereik per begrip; valideer ook een verkeerde soort.
     return period.label == requirement.label
+
+
+def _source_problems(concept: Concept, observation: Observation) -> list[str]:
+    """R1 en R2: een onbevestigde leveranciersnul en een teken dat niet bij het begrip past."""
+    value = observation.value
+    if not isinstance(value, Decimal) or not value.is_finite():
+        return []
+    problems: list[str] = []
+    if concept.sign == "niet-negatief" and value < 0:
+        problems.append(_WRONG_SIGN)
+    if value == 0 and observation.source == "leverancier" and not observation.document_confirmed:
+        problems.append(_SUPPLIER_ZERO)
+    return problems
 
 
 def _problems(concept: Concept, requirement: Requirement, observation: Observation) -> list[str]:
@@ -190,6 +263,7 @@ def _problems(concept: Concept, requirement: Requirement, observation: Observati
             problems.append("tekst of reeksverwijzing mag niet leeg zijn")
     else:
         problems.append("waarde moet een eindig decimaal getal zijn")
+    problems += _source_problems(concept, observation)
     if observation.unit != concept.unit:
         problems.append(f"eenheid {observation.unit}, verwacht {concept.unit}")
     if observation.currency != concept.currency:
@@ -210,3 +284,66 @@ def _problems(concept: Concept, requirement: Requirement, observation: Observati
                 f"{requirement.start} t/m {requirement.end}"
             )
     return problems
+
+
+def couple_financials(
+    financials: Iterable[FinancialObservation], links: Iterable[PeriodLink]
+) -> tuple[Observation, ...]:
+    """Leverancierswaarden als waarnemingen voor de controle, via expliciete links.
+
+    Een waarde zonder link telt niet mee. Een stroom krijgt de periode, een stand de
+    einddatum. Een gelijke jaar- en kwartaalstand op dezelfde datum telt één keer, als
+    jaarwaarneming. Kiezen en bevestigen horen hier niet: `chosen` en
+    `document_confirmed` blijven onwaar.
+    """
+    periods: dict[tuple[FinancialPeriodKind, date], ReportingPeriod] = {}
+    targets: set[tuple[PeriodKind, str]] = set()
+    for link in links:
+        source = (link.period_kind, link.provider_key)
+        target = (link.period.kind, link.period.label)
+        where = f"periodekoppeling {link.period_kind} {link.provider_key}"
+        if link.period.kind != link.period_kind:
+            raise ValueError(f"{where}: soort past niet bij {link.period.kind} {link.period.label}")
+        if source in periods:
+            raise ValueError(f"{where}: dubbele koppeling")
+        if target in targets:
+            raise ValueError(f"{where}: {link.period.kind} {link.period.label} is al gekoppeld")
+        periods[source] = link.period
+        targets.add(target)
+    concepts = {c.key: c for c in CATALOG}
+    coupled: list[Observation] = []
+    for financial in financials:
+        period = periods.get((financial.period_kind, financial.provider_key))
+        if period is None:
+            continue
+        concept = concepts.get(financial.concept)
+        if concept is None:
+            raise ValueError(f"onbekend begrip {financial.concept}")
+        stock = bool(concept.periods.year_ends or concept.periods.quarter_ends)
+        coupled.append(
+            Observation(
+                financial.concept,
+                financial.value,
+                financial.unit,
+                financial.currency,
+                "leverancier",
+                chosen=False,
+                period=None if stock else period,
+                on_date=period.end if stock else None,
+                quarterly=financial.period_kind == "kwartaal",
+            )
+        )
+    annual_stocks = {
+        (o.concept, o.on_date, o.value, o.unit, o.currency)
+        for o in coupled
+        if o.on_date is not None and not o.quarterly
+    }
+    return tuple(
+        o
+        for o in coupled
+        if not (
+            o.quarterly
+            and o.on_date is not None
+            and (o.concept, o.on_date, o.value, o.unit, o.currency) in annual_stocks
+        )
+    )
