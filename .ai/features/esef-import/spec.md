@@ -1,9 +1,10 @@
-# ESEF-import — Gedeponeerde jaarcijfers als tweede bron
+# Gedeponeerde rapportages — één rapportagebron, ESEF als eerste implementatie
 
 **Status:** ontwerpkeuzes door Erwin akkoord bevonden (8 november 2026: register
 `filings.xbrl.org`, LEI zoeken op de dossierpagina, numerieke feiten als ruwe levering,
-vergelijkende cijfers als eigen waarnemingen, ESEF onbevestigd tot F2.9); wacht op
-specreview, nog niet vrijgegeven voor de lus.
+vergelijkende cijfers als eigen waarnemingen, ESEF onbevestigd tot F2.9, één generieke
+rapportagebron met implementaties per regio); wacht op specreview, nog niet vrijgegeven
+voor de lus.
 **Plan:** [plan van aanpak §5, F2.6/F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** [besluit 9](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
 (ESEF primaire bron voor jaarcijfers) en de ESEF-proef van 8 november
@@ -21,19 +22,43 @@ de voortgang staat alleen in de todo.
 
 ## Resultaat
 
-Evidence kan de gedeponeerde ESEF-jaarverslagen van een onderneming expliciet importeren.
-Van elke filing blijven de numerieke feiten als ruwe levering bewaard; de getagde jaarcijfers worden financiële
-waarnemingen met dezelfde vorm als die van EODHD, met de echte begin- en einddatum van het
-boekjaar en een vindplaats per waarde.
+Evidence krijgt één **rapportagebron**: een bronneutraal contract voor het vinden, ophalen
+en normaliseren van gedeponeerde rapportages van een onderneming. ESEF (Europa) is de eerste
+implementatie; SEC-XBRL (VS) volgt later als tweede, zonder het contract te wijzigen.
+Van elke rapportage blijven de numerieke feiten als ruwe levering bewaard; de getagde
+jaarcijfers worden financiële waarnemingen met dezelfde vorm als die van EODHD, met de echte
+begin- en einddatum van de periode en een vindplaats per waarde.
+
+### 0. Het contract van de rapportagebron
+
+Een poort in Evidence, naast die van EODHD, met per regio een adapter:
+
+| Operatie | Invoer | Uitvoer |
+|---|---|---|
+| Identiteit zoeken | naam, ISIN van het effect | kandidaten: identifier (schema en code), juridische naam, land, status, en de controles "ISIN-koppeling" en "rapportages aanwezig" |
+| Rapportages vinden | identifier, periodebereik | één of meer rapportageverwijzingen (bron-ID, periode-einde, originele vindplaats) |
+| Rapportage ophalen | rapportageverwijzing | ruwe levering |
+
+- Eén levering kan feiten van meer rapportages bevatten (de vorm van de SEC); daarom draagt
+  elk feit zijn eigen vindplaats (filing-ID of accessienummer).
+- Normaliseren gebeurt in de rekenkern met een **mappingtabel per taxonomie** naar dezelfde
+  catalogusbegrippen. Deze opdracht levert de tabel voor IFRS-ESEF; US GAAP volgt met de SEC.
+- Per regio verschillen bewust: het identiteitsschema (LEI tegenover CIK), het register
+  en eventuele afleidingen zoals losse kwartalen uit cumulatieve perioden. Die horen in de
+  adapter of de mapping van die regio, niet in het contract.
+- Opslag, koppeling, bevestiging en de volledigheidscontrole kennen alleen de uitvoer van
+  het contract, niet de regio.
 
 ### 1. Identiteit
 
-De eigenaar typt geen LEI, maar zoekt op naam op de dossierpagina en bevestigt een
-kandidaat; zo krijgt de notering een leveranciersidentifier `esef` met de LEI als code.
+De eigenaar typt geen identifier, maar zoekt op naam op de dossierpagina en bevestigt een
+kandidaat; zo krijgt de notering een leveranciersidentifier van de rapportagebron. Voor ESEF
+is dat `esef` met de LEI als code.
 
-- **Zoeken.** De dossierpagina van een aandeel heeft de actie "LEI zoeken" met een zoekveld,
-  voorgevuld met de ondernemingsnaam. Het systeem zoekt bij GLEIF (`api.gleif.org`, geen
-  sleutel) op naam en toont per kandidaat LEI, juridische naam, land en status.
+- **Zoeken.** De dossierpagina van een aandeel heeft de actie "Rapportage-identiteit
+  zoeken" met een zoekveld, voorgevuld met de ondernemingsnaam. Scherm en route zijn
+  bronneutraal. Voor ESEF zoekt het systeem bij GLEIF (`api.gleif.org`, geen sleutel) op naam
+  en toont per kandidaat LEI, juridische naam, land en status.
 - **Markeren.** Per kandidaat toont het twee controles: "ISIN-koppeling" (GLEIF koppelt de
   LEI aan de ISIN van het effect) en "ESEF-filings" (`filings.xbrl.org` heeft filings onder
   de LEI). Kandidaten met beide staan bovenaan; is er precies één, dan is die voorgeselecteerd.
@@ -74,7 +99,8 @@ kandidaat; zo krijgt de notering een leveranciersidentifier `esef` met de LEI al
 ### 3. Normalisatie
 
 De bestaande ingang krijgt een dataset `esef`: `normalize("esef", payload, valuta)` levert
-`NormalizedFacts.financials`, net als `fundamentals`. `FinancialObservation` krijgt de
+`NormalizedFacts.financials`, net als `fundamentals`. De mapping hieronder is de tabel voor
+de taxonomie IFRS-ESEF; een volgende taxonomie krijgt een eigen tabel naar dezelfde begrippen. `FinancialObservation` krijgt de
 begindatum van de periode erbij (leeg bij EODHD en bij een stand). Alleen
 niet-dimensionale numerieke feiten (geen as of lid buiten concept, entiteit, periode en
 eenheid) tellen. Mapping naar de catalogus:
@@ -138,8 +164,9 @@ Regels:
 - ESEF-waarnemingen gebruiken de opslag van de F2.7-normalisatie, met de begindatum van
   de periode erbij; de levering zegt dat de bron ESEF is. Bestaande EODHD-waarnemingen blijven ongewijzigd.
 - Het leespad levert per notering de ESEF-waarnemingen van alle actuele filings, zonder
-  netwerk. Bestaande HTTP-antwoorden blijven gelijk; nieuw zijn alleen de route voor LEI
-  zoeken en bevestigen, de gegenereerde API-typen en de actie op de dossierpagina.
+  netwerk. Bestaande HTTP-antwoorden blijven gelijk; nieuw zijn alleen de bronneutrale route
+  voor identiteit zoeken en bevestigen, de gegenereerde API-typen en de actie op de
+  dossierpagina.
 
 ### 5. Documentatie
 
@@ -148,9 +175,11 @@ Regels:
   ESEF-levering de numerieke feiten zonder tekstblokken is (circa 110 kB per filing), met de
   hash van de volledige download en de `package_url` van het origineel; toelichtingen komen
   uit de documentpassages (F2.8).
-- De README beschrijft het zoeken van de LEI en het importcommando.
+- De README beschrijft het zoeken van de rapportage-identiteit en het importcommando.
+- [ARCHITECTURE.md](../../../ARCHITECTURE.md) noemt de rapportagebron als grens in Evidence,
+  met ESEF als implementatie.
 - De codestandaard (`.claude/rules/coding-standards.md` → Leespad voor bedrijfsdata) noemt
-  naast zoeken bij het aanmaken (F2.1) het zoeken van de LEI als tweede uitzondering op
+  naast zoeken bij het aanmaken (F2.1) het zoeken van de rapportage-identiteit als tweede uitzondering op
   "alleen het importpad roept een externe bron aan", met dezelfde grenzen.
 
 ## Meetbare acceptatie
@@ -182,6 +211,10 @@ Regels:
    een filing met een andere LEI of met `error_count` > 0 geeft een mislukte import en
    laat de vorige waarnemingen staan; lezen met geblokkeerd netwerk geeft dezelfde
    waarnemingen en nul requests.
+   - **Contract** (tweede nepimplementatie van de rapportagebron, met de vorm van de SEC):
+     één levering met feiten uit twee rapportages en een eigen taxonomietabel geeft
+     waarnemingen met per waarde de juiste vindplaats, via dezelfde opslag en hetzelfde
+     leespad, zonder wijziging aan opslag of koppeling.
 5. **Echte filing** (eigenaartest hieronder): de normalisatie van de opgeslagen Ahold-filing
    over 2025 geeft de waarden van de ESEF-proef.
 
@@ -224,7 +257,7 @@ register. Stap 3 is de echte inrichting van Ahold op aimm-dev en is aan Erwin.
    `handelsvorderingen` 2721, `kortlopende_beleggingen` 323 en `liquide_middelen` 6157
    (de waarden uit het jaarverslag, waar EODHD afwijkt).
 
-3. Erwin opent op aimm-dev de dossierpagina van Ahold, kiest "LEI zoeken" met
+3. Erwin opent op aimm-dev de dossierpagina van Ahold, kiest "Rapportage-identiteit zoeken" met
    "Ahold Delhaize" en bevestigt de voorgeselecteerde kandidaat. Verwacht: 8 kandidaten;
    alleen Koninklijke Ahold Delhaize N.V. (`724500C9GNBV20UYRX36`) heeft beide
    markeringen en is voorgeselecteerd; na bevestigen toont het dossier de `esef`-identifier.
@@ -239,6 +272,6 @@ stap 3 de verwachte kandidaat en identifier toont.
   bevestiging per waarneming bepaalt.
 - De boekjaarkalender uit ESEF opslaan als kalender — F2.9; de waarnemingen bewaren wel
   begin en einde.
-- SEC-XBRL voor Amerikaanse effecten — bij het eerste Amerikaanse dossier (Micron).
+- De SEC-implementatie van de rapportagebron (US GAAP-tabel, CIK, kwartaalafleiding) — bij het eerste Amerikaanse dossier (Micron).
 - Dimensionale feiten (segmenten) en tekstblokken uit toelichtingen.
 - Kwartaalcijfers: die vallen niet onder ESEF.
