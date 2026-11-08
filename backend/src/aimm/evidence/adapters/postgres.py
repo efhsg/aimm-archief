@@ -314,10 +314,13 @@ class PostgresEvidenceStore:
         content_hash: str,
         *,
         provider: str,
+        report_id: str | None = None,
     ) -> UUID | None:
+        # Een EODHD-levering heeft geen rapportage; haar query blijft die van vóór 0011.
         query = text(
-            "SELECT id FROM evidence.deliveries WHERE provider = :provider "
+            "SELECT id FROM evidence.deliveries WHERE provider = :provider "  # noqa: S608 — vaste tekst
             "AND listing_id = :listing_id AND dataset = :dataset AND content_hash = :hash"
+            + ("" if report_id is None else " AND report_id = :report_id")
         )
         found: UUID | None = self._session.execute(
             query,
@@ -326,6 +329,7 @@ class PostgresEvidenceStore:
                 "listing_id": listing_id,
                 "dataset": dataset,
                 "hash": content_hash,
+                "report_id": report_id,
             },
         ).scalar_one_or_none()
         return found
@@ -340,13 +344,15 @@ class PostgresEvidenceStore:
         content_hash: str,
         payload_json: str,
         fetched_at: datetime,
+        report_id: str | None = None,
     ) -> None:
+        report = ("", "") if report_id is None else (", report_id", ", :report_id")
         self._session.execute(
             text(
-                "INSERT INTO evidence.deliveries "
+                "INSERT INTO evidence.deliveries "  # noqa: S608 — vaste tekst
                 "(id, provider, listing_id, provider_code, dataset, content_hash, payload, "
-                "fetched_at) VALUES (:id, :provider, :listing_id, :code, :dataset, :hash, "
-                "CAST(:payload AS jsonb), :fetched_at)"
+                f"fetched_at{report[0]}) VALUES (:id, :provider, :listing_id, :code, "
+                f":dataset, :hash, CAST(:payload AS jsonb), :fetched_at{report[1]})"
             ),
             {
                 "id": delivery_id,
@@ -357,6 +363,7 @@ class PostgresEvidenceStore:
                 "hash": content_hash,
                 "payload": payload_json,
                 "fetched_at": fetched_at,
+                "report_id": report_id,
             },
         )
 

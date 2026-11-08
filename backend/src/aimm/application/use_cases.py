@@ -332,14 +332,17 @@ def import_reports(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
                 raise ReportNotSelectedError(report_id)
         outcomes: list[ReportOutcome] = []
         for reference in selection:
-            with open_evidence() as evidence:
-                current = evidence.report_current(
-                    target.listing_id, dataset, reference.source_id, now
-                )
-            if current and not force:
-                outcomes.append(ReportOutcome(reference, None))
-                continue
+            # Een weigering volgens het register gaat vóór de actualiteit: ook een eerder
+            # geïmporteerde rapportage met registerfouten is een mislukte import.
             error = report_refusal(reference)
+            if error is None:
+                with open_evidence() as evidence:
+                    current = evidence.report_current(
+                        target.listing_id, dataset, reference.source_id, now
+                    )
+                if current and not force:
+                    outcomes.append(ReportOutcome(reference, None))
+                    continue
             delivery: ReportDelivery | None = None
             requests = 0
             if error is None:

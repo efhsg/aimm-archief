@@ -92,6 +92,28 @@ zonder xBRL-JSON telde een request dat niet werd gedaan. Verder:
   importtabel; de rapportage-import gebruikt `evidence.imports` met de verwijzing in
   `parameters`.
 
+## Herstel review 1 (R1-F1 t/m R1-F4)
+
+- **R1-F1** (gelijke inhoud van een andere filing): een levering hoort nu bij één
+  rapportage. `evidence.deliveries` kreeg in migratie 0011 de kolom `report_id`; de unieke
+  inhoudssleutel telt die mee (`NULLS NOT DISTINCT`, dus gelijk voor EODHD).
+  `Evidence.record_report` zoekt en bewaart de levering met het bron-ID van de filing; de
+  EODHD-queries blijven letterlijk die van vóór 0011. Test: in de vervangingstest heeft B
+  dezelfde inhoud als A en levert het leespad `report_id` en bronpad van B.
+- **R1-F2** (geldbedrag zonder eenheid): de adapter bewaart naast de feiten met een
+  eenheid ook elk feit met een gemapt concept (`normalization.esef_mapped`, op namespace),
+  zodat de normalisatie het afkeurt. Test: omzet zonder eenheid plus geldige brutomarge
+  geeft na `fetch_report` een ongeldige levering met de vindplaats.
+- **R1-F3** (registerfouten bij een actuele filing): `import_reports` weegt de weigering
+  van het register vóór de actualiteit. Test: zonder `--force` mislukt een eerder
+  geïmporteerde filing met `error_count` 2.
+- **R1-F4** (eigenaartest stap 1 en 2): de spec zelf kan ik niet wijzigen. Wel controleert
+  `verify-esef-live.sh` nu ook alle waarden van stap 1 en 2 (19 begrippen voor 2025-12-28,
+  de vier vergelijkende cijfers voor 2024-12-29) uit dezelfde echte filing, met de code van
+  de branch en zonder bestand buiten Git. Open voor de eigenaar: stap 1 en 2 van de spec
+  verwijzen nog naar de gemergde code en het bestand in de hoofdmap; voorstel is ze te laten
+  vervallen ten gunste van stap 3.
+
 ## Beperkingen
 
 - De tweede nepimplementatie (vorm van de SEC) slaat op met dataset `esef`: `ReportDataset`

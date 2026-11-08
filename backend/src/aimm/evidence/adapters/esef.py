@@ -5,7 +5,8 @@ Identiteit zoeken doet drie requests: GLEIF op naam, GLEIF op ISIN (de ISIN-kopp
 het register voor alle kandidaten tegelijk (een onderneming staat daar alleen met
 rapportages). Rapportages vinden vraagt het register op LEI en periode. Rapportage ophalen
 downloadt het xBRL-JSON-bestand van de filing (één request) en bewaart daarvan alleen
-`documentInfo` en de feiten met een eenheid; het rapportpakket zelf niet.
+`documentInfo`, de feiten met een eenheid en de feiten met een gemapt concept; het
+rapportpakket zelf niet.
 """
 
 import hashlib
@@ -26,6 +27,7 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportReference,
 )
+from aimm.evidence.normalization import esef_mapped
 
 PROVIDER = "esef"
 GLEIF_URL = "https://api.gleif.org/api/v1"
@@ -112,11 +114,14 @@ class EsefSource:
             raise InvalidDeliveryError("geen JSON") from None
         if not isinstance(document, dict) or not isinstance(document.get("facts"), dict):
             raise InvalidDeliveryError("esef: verwacht een xBRL-JSON-object met facts")
-        # Feiten zonder eenheid zijn tekst(blokken); die blijven buiten de ruwe levering.
+        # Feiten zonder eenheid zijn tekst(blokken); die blijven buiten de ruwe levering. Een
+        # gemapt concept blijft er ook zonder eenheid in: de normalisatie keurt dat af.
+        namespaces = _field(document, "documentInfo", "namespaces")
         facts = {
             fact_id: fact
             for fact_id, fact in document["facts"].items()
-            if isinstance(dimensions := _field(fact, "dimensions"), dict) and "unit" in dimensions
+            if isinstance(dimensions := _field(fact, "dimensions"), dict)
+            and ("unit" in dimensions or esef_mapped(namespaces, dimensions.get("concept")))
         }
         entities = sorted(
             {

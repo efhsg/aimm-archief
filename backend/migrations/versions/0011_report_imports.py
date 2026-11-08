@@ -6,7 +6,10 @@ periode (leeg bij EODHD en bij een stand) en het bron-ID van haar rapportage (le
 EODHD). Eén levering kan feiten van meer rapportages bevatten: hetzelfde begrip over
 dezelfde periode uit twee rapportages zijn twee waarnemingen. De sleutel van een
 waarneming telt daarom de rapportage mee; een lege rapportage telt als één waarde, zodat
-de sleutel voor EODHD gelijk blijft. Uitsluitend vooruit migreren.
+de sleutel voor EODHD gelijk blijft. Een levering van een rapportage draagt het bron-ID
+van die rapportage: een gelijke inhoud van een andere rapportage is een eigen levering. De
+unieke inhoudssleutel telt de rapportage daarom mee, met leeg als één waarde, zodat die
+voor EODHD gelijk blijft. Uitsluitend vooruit migreren.
 
 Revision ID: 0011
 Revises: 0010
@@ -31,6 +34,15 @@ def upgrade() -> None:
             f"ALTER TABLE evidence.{table} DROP CONSTRAINT ck_{table}_dataset, "
             f"ADD CONSTRAINT ck_{table}_dataset {_DATASET}"
         )
+    op.execute(
+        """
+        ALTER TABLE evidence.deliveries
+            ADD COLUMN report_id text,
+            DROP CONSTRAINT uq_deliveries_content,
+            ADD CONSTRAINT uq_deliveries_content UNIQUE NULLS NOT DISTINCT
+                (provider, listing_id, dataset, report_id, content_hash)
+        """
+    )
     op.execute(
         """
         ALTER TABLE evidence.financial_observations

@@ -6,13 +6,14 @@ standaardwaarde voor een ontbrekend begrip.
 """
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
 import pytest
 
-from aimm.evidence.contracts import InvalidDeliveryError
+from aimm.evidence.adapters.esef import EsefSource
+from aimm.evidence.contracts import InvalidDeliveryError, ReportReference
 from aimm.evidence.normalization import normalize
 
 IFRS = "https://xbrl.ifrs.org/taxonomy/2024-03-27/ifrs-full"
@@ -238,3 +239,17 @@ def test_alleen_een_jaarduur_telt_ook_van_53_weken() -> None:
 def test_ongeldige_levering_noemt_de_vindplaats(facts: list[dict[str, Any]], reason: str) -> None:
     with pytest.raises(InvalidDeliveryError, match=reason):
         normalize("esef", xbrl(*facts), "EUR")
+
+
+def test_ruwe_levering_bewaart_gemapt_geldbedrag_zonder_eenheid_en_blijft_ongeldig() -> None:
+    """De adapter laat tekstblokken weg, maar geen gemapt concept zonder eenheid: dat zou een
+    ongeldige levering stil geldig maken."""
+    document = xbrl(fact("Revenue", "100", unit=None), fact("GrossProfit", "40"))
+    reference = ReportReference(
+        "1", date(2025, 12, 28), datetime(2026, 3, 1, tzinfo=UTC), "x", "http://test/f.json"
+    )
+    delivery = EsefSource(lambda _: (200, document.encode())).fetch_report(reference)
+
+    assert len(json.loads(delivery.payload)["facts"]) == 2
+    with pytest.raises(InvalidDeliveryError, match=r"facts\.f-1\.dimensions\.unit: geen geldige"):
+        normalize("esef", delivery.payload, "EUR")

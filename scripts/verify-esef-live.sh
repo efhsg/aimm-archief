@@ -6,7 +6,9 @@
 # 28 december 2025) met `aimm import esef <effect-id> --filing 23719` (twee requests:
 # rapportages vinden en het xBRL-JSON-bestand) en leest daarna terug met geblokkeerd
 # netwerk: elke netwerkaanroep vanuit Python faalt en wordt geteld; de database loopt via
-# libpq en blijft bereikbaar.
+# libpq en blijft bereikbaar. Het teruglezen controleert ook de waarden van stap 1 en 2 van
+# de eigenaartest (deze filing en haar vergelijkende cijfers), met de code van deze
+# werkboom en zonder bestand buiten Git.
 # Log: artifacts/verify-esef-live-<UTC>.log. Gebruik: sh scripts/verify-esef-live.sh
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-esef-live.sh' >&2; exit 2; }
@@ -84,6 +86,17 @@ expect "REQUESTS 0"
 expect_regex "^FILING $filing download-hash [0-9a-f]{64} normalisatieversie 1 "
 expect_regex "^WAARDE $filing 2025-12-28 netto_omzet 92352(\\.0*)? $filing ifrs-full:Revenue "
 expect_not "inkoop_eigen_aandelen"
+# Eigenaartest stap 1 en 2: waarden in miljoenen per einddatum.
+value() { expect_regex "^WAARDE $filing $1 $2 $3(\\.0*)? "; }
+value 2025-12-28 resultaat_voor_belasting 2895
+value 2025-12-28 leasebetalingen 1944
+value 2025-12-28 liquide_middelen 3547
+value 2024-12-29 netto_omzet 89356
+value 2024-12-29 handelsvorderingen 2721
+value 2024-12-29 kortlopende_beleggingen 323
+value 2024-12-29 liquide_middelen 6157
+concepts=$(grep -c "^WAARDE $filing 2025-12-28 " "$out")
+[ "$concepts" -eq 19 ] || fail "verwacht 19 begrippen voor 2025-12-28, gevonden $concepts"
 
 source_commit end
 say "VERIFICATIE GESLAAGD: filing $filing geïmporteerd en met geblokkeerd netwerk teruggelezen"

@@ -159,7 +159,10 @@ class _EvidenceStore(Protocol):
         content_hash: str,
         *,
         provider: str,
-    ) -> UUID | None: ...
+        report_id: str | None = None,
+    ) -> UUID | None:
+        """De levering met deze inhoud; bij een rapportage alleen die van dezelfde rapportage."""
+        ...
 
     def add_delivery(  # noqa: PLR0913 — de herkomstvelden blijven expliciet aan de opslaggrens
         self,
@@ -171,6 +174,7 @@ class _EvidenceStore(Protocol):
         content_hash: str,
         payload_json: str,
         fetched_at: datetime,
+        report_id: str | None = None,
     ) -> None: ...
 
     def delivery_payload(self, delivery_id: UUID) -> str:
@@ -961,8 +965,14 @@ class Evidence:
         if delivery is not None:
             payload = _payload_json(delivery.payload.encode())
             content_hash = hashlib.sha256(delivery.payload.encode()).hexdigest()
+            # Een levering hoort bij één rapportage: een gelijke inhoud van een andere
+            # rapportage is een eigen levering met eigen waarnemingen.
             delivery_id = self._store.find_delivery(
-                target.listing_id, dataset, content_hash, provider=provider
+                target.listing_id,
+                dataset,
+                content_hash,
+                provider=provider,
+                report_id=reference.source_id,
             )
             if delivery_id is None:
                 delivery_id = uuid4()
@@ -974,6 +984,7 @@ class Evidence:
                     content_hash=content_hash,
                     payload_json=payload,
                     fetched_at=delivery.fetched_at,
+                    report_id=reference.source_id,
                 )
             if error is None and delivery.entities != (target.code,):
                 found = ", ".join(delivery.entities) or "geen"

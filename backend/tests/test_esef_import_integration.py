@@ -240,15 +240,23 @@ def test_vervanging_mislukte_vervanging_en_verschuivend_bereik(
     fake.add(replacement, b"storing", status=500)
     failed = _import(runtime, fake, ids[0])
     after_failure = _read(runtime, ids)
+    # Dezelfde inhoud als A: een eigen levering met eigen waarnemingen van B.
+    fake.add(replacement, revenue("100", "2024-12-29"))
+    same = _import(runtime, fake, ids[0])
+    same_content = use_cases.company_reports(
+        runtime.securities, runtime.evidence, ids[0], listing_id=ids[1]
+    ).financials
     fake.add(replacement, revenue("101", "2024-12-29"))
-    replaced = _import(runtime, fake, ids[0])
+    replaced = _import(runtime, fake, ids[0], force=True)
 
     assert _outcomes(failed) == [("B", "failed")]
+    assert _outcomes(same) == [("B", "published")]
+    assert [(f.report_id, f.source_path.split()[0]) for f in same_content] == [("B", "B")]
     assert failed[0].record is not None and failed[0].record.error == "download gaf HTTP 500"
     assert after_failure == [("A", "2024-12-29", Decimal(100))]
     assert _outcomes(replaced) == [("B", "published")]
     assert _read(runtime, ids) == [("B", "2024-12-29", Decimal(101))]
-    assert _rows(test_database_url)[1:] == (2, 2)  # A blijft als historie bewaard
+    assert _rows(test_database_url)[1:] == (3, 3)  # A blijft als historie bewaard
 
     # Vijf boekjaren; een zesde schuift het oudste uit het leespad, niet uit de opslag.
     for source_id, end in [("21", "2022-01-02"), ("22", "2023-01-01"), ("23", "2023-12-31")]:
@@ -285,8 +293,11 @@ def test_andere_lei_en_registerfouten_laten_de_vorige_leveringen_staan(
     )
     fake.add(register_filing("25", "2025-12-28", errors=2), revenue("998", "2025-12-28"))
     downloads = fake.downloaded
+    # Registerfouten wegen zwaarder dan de actualiteit: ook zonder force mislukt 25.
+    unforced = _import(runtime, fake, ids[0])
     outcomes = _import(runtime, fake, ids[0], force=True)
 
+    assert _outcomes(unforced) == [("24", "overgeslagen"), ("25", "failed")]
     assert _outcomes(outcomes) == [("24", "failed"), ("25", "failed")]
     errors = [o.record.error if o.record else None for o in outcomes]
     assert errors == [

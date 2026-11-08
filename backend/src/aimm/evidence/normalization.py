@@ -556,12 +556,8 @@ def _esef_fact(namespaces: Mapping[str, object], where: str, raw: object) -> Tag
     concept = dimensions.get("concept")
     if not isinstance(concept, str):
         raise InvalidDeliveryError(f"{where}.dimensions.concept: verwacht een naam")
-    prefix, _, local = concept.partition(":")
-    namespace = namespaces.get(prefix)
-    if not isinstance(namespace, str) or not _IFRS_NAMESPACE.fullmatch(namespace):
-        return None
-    name = f"ifrs-full:{local}"
-    if name not in _ESEF_SOURCES:
+    name = _esef_source(namespaces, concept)
+    if name is None:
         return None
     period = dimensions.get("period")
     if not isinstance(period, str):
@@ -574,6 +570,29 @@ def _esef_fact(namespaces: Mapping[str, object], where: str, raw: object) -> Tag
         raise InvalidDeliveryError(f"{where}.value: geen getal")
     currency = _xbrl_currency(namespaces, dimensions.get("unit"), f"{where}.dimensions.unit")
     return TaggedFact(None, name, start, end, value, currency, where, f"{concept} {period}")
+
+
+def esef_mapped(namespaces: object, concept: object) -> bool:
+    """Het concept staat (op zijn namespace) in de tabel IFRS-ESEF.
+
+    De adapter bewaart zo'n feit ook zonder eenheid in de ruwe levering, zodat de
+    normalisatie een geldbedrag zonder geldige eenheid kan afkeuren.
+    """
+    return (
+        isinstance(namespaces, dict)
+        and isinstance(concept, str)
+        and _esef_source(namespaces, concept) is not None
+    )
+
+
+def _esef_source(namespaces: Mapping[str, object], concept: str) -> str | None:
+    """De naam in de tabel IFRS-ESEF; None voor een ander concept of een andere namespace."""
+    prefix, _, local = concept.partition(":")
+    namespace = namespaces.get(prefix)
+    if not isinstance(namespace, str) or not _IFRS_NAMESPACE.fullmatch(namespace):
+        return None
+    name = f"ifrs-full:{local}"
+    return name if name in _ESEF_SOURCES else None
 
 
 def _xbrl_period(period: str, where: str) -> tuple[date | None, date]:
