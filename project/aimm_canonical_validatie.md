@@ -430,6 +430,25 @@ Securities-model mag na deze validatie worden vervangen
    leveranciersbrutomarge 23.805 volgt uit 89.356). F2.9 bouwt de bevestiging met
    vindplaats; de catalogus volgt dan. Tot die tijd kiest niets een waarneming, dus
    telt geen onbevestigde leverancierswaarde mee.
+9. **ESEF als primaire bron voor jaarcijfers** (besluit Erwin, 8 november 2026). Voor
+   jaarcijfers uit de primaire overzichten is het gedeponeerde ESEF-jaarverslag
+   (inline XBRL, IFRS-taxonomie) de primaire bron; voor een Amerikaans effect de
+   XBRL-gegevens van de SEC. EODHD blijft de bron voor koersen, dividenden en
+   splitsingen, en dient met bevestiging (besluit 8) voor kwartalen en voor historie
+   zonder ESEF (vóór boekjaar 2021). Wat ESEF niet tagt (toelichtingen, underlying,
+   segmenten), komt uit de documentpassages (F2.8). Een waarde is bevestigd als twee
+   onafhankelijke bronnen gelijk zijn, met vindplaats per bron; een verschil is een
+   conflict voor de eigenaar. De betekenis van een tag is per begrip een mappingbesluit:
+   Ahold zet capex inclusief immateriële activa onder een tag voor materiële vaste activa.
+   Grondslag: de [ESEF-proef van 8 november](../artifacts/esef-proef/verslag.md). Ahold
+   heeft vijf foutvrije ESEF-filings op `filings.xbrl.org` (boekjaar 2021–2025), met de
+   echte einddatums van de boekjaren. De filing over 2025 tagt 20 van 24 vergeleken
+   begrippen. Alle 2025-waarden zijn gelijk aan EODHD. Voor 2024 wijkt EODHD vier keer af
+   en ESEF geen keer van het jaarverslag: netto-omzet (89.357 tegenover 89.356),
+   liquide middelen (6.169 tegenover 6.157), kortlopende beleggingen (40 tegenover 323)
+   en handelsvorderingen (2.946 tegenover 2.721 mln). ESEF levert ook wat EODHD mist:
+   resultaat vóór belasting, leasebetalingen en leaserente apart. Niet getagd zijn D&A
+   zonder impairments, mutatie werkkapitaal, leaseverplichtingen en uitstaande aandelen.
 
 **Open voorwaarde**
 
