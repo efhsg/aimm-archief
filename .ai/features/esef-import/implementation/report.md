@@ -215,6 +215,7 @@ de nieuwe kolom; Consistent: README noemt nu ook gemapte feiten zonder eenheid).
 |---|---|---|---|
 | Laag 1 | `sh scripts/check.sh` | 0 | `164 passed, 63 deselected`; `LAAG 1 GESLAAGD` |
 | Integratiesuite | `docker compose run --build --rm test` | 0 | `63 passed, 164 deselected` |
+| F2.6 | `sh scripts/verify-f2.6.sh` | 0 | `Bronversie 3e647769…, werkboom schoon`; `F2.6 VERIFICATIE GESLAAGD` |
 
 Zelfcontrole herstel: geen. De terugval geldt alleen voor `liquide_middelen`; `een` en
 `som` negeren nil-sleutels zoals voorheen.
