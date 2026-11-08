@@ -128,6 +128,24 @@ zonder xBRL-JSON telde een request dat niet werd gedaan. Verder:
 Zelfcontrole herstel: 2 punten hersteld (Correct: de EODHD-query raakte onder schema 0010
 de nieuwe kolom; Consistent: README noemt nu ook gemapte feiten zonder eenheid).
 
+## Herstel review 2 (R2-F1, R2-F2)
+
+- **R2-F1** (eigenaartest stap 1 en 2): niet met code te herstellen. Beide stappen draaien
+  volgens de spec "met de gemergde code" in de hoofdmap, op een download in
+  `/projects/aim/aimm/artifacts/` die de acceptatieseed niet maakt en die niet in Git mag.
+  Vóór de merge heeft de hoofdmap (`f9c1c5d`) de ESEF-normalisatie nog niet. Alleen de
+  eigenaar kan de spec aanpassen. Zonder codewijziging opnieuw uitgevoerd: hetzelfde
+  commando met de code van deze branch (`uv run` in `backend/` van de worktree) op de
+  bestaande download, exit 0, log `artifacts/eigenaar-stap1-2-20261108T232028Z.log`:
+  19 begrippen voor 2025-12-28 met `netto_omzet` 92352, `resultaat_voor_belasting` 2895,
+  `leasebetalingen` 1944 en `liquide_middelen` 3547, zonder `inkoop_eigen_aandelen`;
+  voor 2024-12-29 `netto_omzet` 89356, `handelsvorderingen` 2721,
+  `kortlopende_beleggingen` 323 en `liquide_middelen` 6157.
+  Besluit nodig: stap 1 en 2 laten vervallen ten gunste van stap 3 (`verify-esef-live.sh`
+  controleert dezelfde waarden), of ze na de merge laten uitvoeren.
+- **R2-F2** (niet blokkerend): stap 3 vraagt netwerktoegang tot `filings.xbrl.org`. Dat
+  staat zo in de spec; de proef slaagde op 2026-11-08 (zie hierboven).
+
 ## Beperkingen
 
 - De tweede nepimplementatie (vorm van de SEC) slaat op met dataset `esef`: `ReportDataset`
