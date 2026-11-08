@@ -57,6 +57,20 @@
 | Integratiesuite | `docker compose run --build --rm test` | 0 | `63 passed, 163 deselected` |
 | Eigenaartest stap 1 en 2 in de runner (zelfde Python-regel, met `uv run` in `backend/` op de echte download uit de hoofdmap) | `uv run --locked python -c "…normalize(\"esef\", …)…" …/aholddelhaize-2025-12-28-en.json` | 0 | 2025-12-28: 19 begrippen, `netto_omzet` 92352, `resultaat_voor_belasting` 2895, `leasebetalingen` 1944, `liquide_middelen` 3547, geen `inkoop_eigen_aandelen`; 2024-12-29: `netto_omzet` 89356, `handelsvorderingen` 2721, `kortlopende_beleggingen` 323, `liquide_middelen` 6157 |
 
+## Bewijs op commit `b8b926b`
+
+`sh scripts/verify-select.sh` selecteert `sh scripts/check.sh`,
+`docker compose run --build --rm test` (beide hierboven groen; geen codewijziging sinds) en
+`sh scripts/verify-f2.6.sh`.
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| F2.6 (EODHD-import en leespad) | `sh scripts/verify-f2.6.sh` | 0 | `Bronversie b8b926bd…, werkboom schoon`; `F2.6 VERIFICATIE GESLAAGD`; opruimen volledig |
+| Eigenaartest stap 3 (echt register, 2026-11-08) | `sh scripts/verify-esef-live.sh` | 0 | `Import esef filing 23719 (boekjaar tot 2025-12-28): gepubliceerd, 39 waarnemingen, 1 request(s)`, `download-hash b86b295989b062eb013ddc7277e1d3347ba15b0e864d710375511f015af86e25`, `normalisatieversie 1`; teruglezen met geblokkeerd netwerk: `WAARDE 23719 2025-12-28 netto_omzet 92352.0 23719 ifrs-full:Revenue 2024-12-30T00:00:00/2025-12-29T00:00:00`, `REQUESTS 0`; `VERIFICATIE GESLAAGD` |
+| Omvang ruwe levering (runner, echte download uit de hoofdmap) | `EsefSource(...).fetch_report(...)` met een transport dat het bestand teruggeeft | 0 | 453 feiten, 119 736 bytes, entiteit `724500C9GNBV20UYRX36` |
+
+De download-hash is gelijk aan die uit de ESEF-proef (`b86b295989b062eb…`).
+
 De nieuwe tests: `tests/test_esef_normalization.py` (acceptatie 2, laag 1) en
 `tests/test_esef_import_integration.py` (acceptatie 3 en 4: twee filings, herhaling, force,
 nieuwe filing, vervanging en mislukte vervanging, verschuivend bereik, andere LEI en
