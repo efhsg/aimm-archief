@@ -60,6 +60,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   Verificatie noemt ze alleen bewijs dat specifiek is voor de opdracht (een live-proef,
   voorbeelden); welke verify-scripts nodig zijn, volgt uit `testing.md` → Welke
   controles bij welke wijziging, niet uit een opsomming in de opdracht.
+- De **Acceptatietest eigenaar** in een spec is uitvoerbaar door een agent: per stap één
+  commando of handeling met de verwachte uitkomst, zonder plaatshouders, en alleen wat
+  de automatische controles niet bewijzen.
 - Wijzigt een regel op `main` terwijl een branch loopt, dan geldt de versie op `main`.
 - Een wissel van plek eindigt de beurt. Na `worktree/create` (naar de worktree) en
   `worktree/return` (terug naar main) start PromptManager zelf één vervolgrun met
