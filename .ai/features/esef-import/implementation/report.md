@@ -220,6 +220,28 @@ de nieuwe kolom; Consistent: README noemt nu ook gemapte feiten zonder eenheid).
 Zelfcontrole herstel: geen. De terugval geldt alleen voor `liquide_middelen`; `een` en
 `som` negeren nil-sleutels zoals voorheen.
 
+## Eigenaarsakkoord (R7-F1, R7-F2)
+
+- **R7-F1** (eigenaartest stap 1 en 2): opgelost met het akkoord van Erwin. De
+  acceptatietest in `spec.md` heeft nu één stap: `sh scripts/verify-esef-live.sh` vóór de
+  merge, in de werkboom van de deliverybranch, met de branchcode in een wegwerpproject. Alle
+  waarden van de oude stap 1 en 2 blijven vereist, net als 19 begrippen voor 2025-12-28 en het
+  ontbreken van `inkoop_eigen_aandelen`. De spec noemt de registertoegang en het teruglezen
+  met geblokkeerd netwerk expliciet. Een onbereikbaar register laat de acceptatie open. In
+  `verify-esef-live.sh` zijn alleen de commentaarverwijzingen naar "stap 1, 2 en 3"
+  aangepast; de controles zijn ongewijzigd.
+- **R7-F2** (niet blokkerend): de proef vraagt toegang tot `filings.xbrl.org` en niet de
+  fictieve acceptatieseed; de spec zegt dat nu zelf. Geen echte filing in Git.
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Acceptatietest eigenaar, commit `e3abb0d` | `sh scripts/verify-esef-live.sh` | 0 | Log `artifacts/verify-esef-live-20261108T234156Z.log`. `Bronversie e3abb0df6983fb3fb2cb28ce35ad9d968af5e6ed, werkboom schoon` (begin en einde); `Import esef filing 23719 (boekjaar tot 2025-12-28): gepubliceerd, 39 waarnemingen, 1 request(s)`, `download-hash b86b295989b062eb013ddc7277e1d3347ba15b0e864d710375511f015af86e25`, `normalisatieversie 1`; teruglezen met geblokkeerd netwerk: `REQUESTS 0`; 19 regels `WAARDE 23719 2025-12-28`, o.a. `netto_omzet 92352.0`, `resultaat_voor_belasting 2895.0`, `leasebetalingen 1944.0`, `liquide_middelen 3547.0`; voor 2024-12-29 `netto_omzet 89356.0`, `handelsvorderingen 2721.0`, `kortlopende_beleggingen 323.0`, `liquide_middelen 6157.0`; 0 regels met `inkoop_eigen_aandelen`; `VERIFICATIE GESLAAGD`; wegwerpproject opgeruimd |
+| Laag 1, commit `e3abb0d` | `sh scripts/check.sh` | 0 | Log `artifacts/check-e3abb0d.log`; `164 passed, 63 deselected`; `API-typen actueel`; `LAAG 1 GESLAAGD` |
+
+Zelfcontrole herstel: 1 punt hersteld (Compleet: verwijzingen naar stap 1–3 in het
+commentaar van `verify-esef-live.sh`). Geen productiegegevens gewijzigd; aimm-dev niet
+gebruikt.
+
 ## Beperkingen
 
 - De tweede nepimplementatie (vorm van de SEC) slaat op met dataset `esef`: `ReportDataset`
