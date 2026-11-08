@@ -1,14 +1,14 @@
 #!/bin/sh
-# Aansluitproef ESEF-import (spec esef-import, acceptatietest eigenaar stap 3), alleen op
+# Aansluitproef ESEF-import (spec esef-import, acceptatietest eigenaar), alleen op
 # aanvraag: één echte filing uit het openbare register filings.xbrl.org (geen sleutel), in
 # een eigen wegwerpproject, nooit aimm-dev. Maakt een effect met de esef-identifier van
 # Ahold Delhaize (LEI 724500C9GNBV20UYRX36), importeert alleen filing 23719 (boekjaar tot
 # 28 december 2025) met `aimm import esef <effect-id> --filing 23719` (twee requests:
 # rapportages vinden en het xBRL-JSON-bestand) en leest daarna terug met geblokkeerd
 # netwerk: elke netwerkaanroep vanuit Python faalt en wordt geteld; de database loopt via
-# libpq en blijft bereikbaar. Het teruglezen controleert ook de waarden van stap 1 en 2 van
-# de eigenaartest (deze filing en haar vergelijkende cijfers), met de code van deze
-# werkboom en zonder bestand buiten Git.
+# libpq en blijft bereikbaar. Het teruglezen controleert alle waarden van de eigenaartest
+# (deze filing en haar vergelijkende cijfers), met de code van deze werkboom en zonder
+# bestand buiten Git.
 # Log: artifacts/verify-esef-live-<UTC>.log. Gebruik: sh scripts/verify-esef-live.sh
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-esef-live.sh' >&2; exit 2; }
@@ -86,7 +86,7 @@ expect "REQUESTS 0"
 expect_regex "^FILING $filing download-hash [0-9a-f]{64} normalisatieversie 1 "
 expect_regex "^WAARDE $filing 2025-12-28 netto_omzet 92352(\\.0*)? $filing ifrs-full:Revenue "
 expect_not "inkoop_eigen_aandelen"
-# Eigenaartest stap 1 en 2: waarden in miljoenen per einddatum.
+# Waarden van de eigenaartest, in miljoenen per einddatum.
 value() { expect_regex "^WAARDE $filing $1 $2 $3(\\.0*)? "; }
 value 2025-12-28 resultaat_voor_belasting 2895
 value 2025-12-28 leasebetalingen 1944
