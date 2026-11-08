@@ -76,3 +76,43 @@ write; zonder lock faalt de test. Verder:
 - De korte browsercontrole van het scherm (acceptatie 5) staat in de eindrapportage van de run.
 - Stap 2 van de acceptatietest (Ahold op aimm-dev) is aan Erwin.
 - De todo is niet bijgewerkt; dat volgt na review, release en acceptatie door Erwin.
+
+<!-- promptmanager-loop-run-trace run=107 -->
+## Runspoor looprun #107
+
+Dit runspoor vat het opgeslagen bewijs van looprun #107 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 107
+- Keten: `Implementation loop`
+- Branch: `delivery/run-107-rapportage-identiteit` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `143dde95aa04`, wijzigingen `590c5ea00d58`, spec `42dc816bfb99`
+
+### Release
+
+- Releasecommit: `53ec2b546012`
+- Mergecommit: `a037c36833c4`
+- Gedeployde commit: `a037c36833c4`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `143dde95aa04`, wijzigingen `590c5ea00d58`, spec `42dc816bfb99`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `143dde95aa04`, wijzigingen `590c5ea00d58`, spec `42dc816bfb99`
+- Eerdere controlerondes: 2
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel FAIL, score 8, gecontroleerde versie basiscommit `143dde95aa04`, wijzigingen `4f53cda18c2b`, spec `42dc816bfb99`, bevindingen: 1
+  - hoog: Herbevestiging van een bestaande, verlopen esef-code retourneert succes zonder write of geldige identifier op de bevestigingsdatum (gereproduceerd met valid\_until=2024-12-31), doordat gelijke codes vóór de geldigheidscontrole terugkeren; weiger dit conflict expliciet in plaats van onterecht succes …
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel FAIL, score 8, gecontroleerde versie basiscommit `143dde95aa04`, wijzigingen `5780f25f5a54`, spec `42dc816bfb99`, bevindingen: 1
+  - hoog: Een bestaande esef-code met valid\_from=2027-01-01 geeft bij bevestiging op 2026-11-08 nog steeds HTTP 200 zonder write of geldige identifier op de bevestigingsdatum (gereproduceerd), doordat de idempotentiecontrole alleen de einddatum controleert; weiger ook dit conflict met 409.
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel PASS, score 9, gecontroleerde versie basiscommit `143dde95aa04`, wijzigingen `590c5ea00d58`, spec `42dc816bfb99`, bevindingen: geen bevindingen
+
+### Eigenaarsbesluiten
+
+- 2026-11-08 22:07:09: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

@@ -2,19 +2,19 @@
 
 **Status:** ontwerpkeuzes door Erwin akkoord bevonden (8 november 2026: zoeken op naam op de
 dossierpagina met bevestiging, één generieke rapportagebron met implementaties per regio);
-afgesplitst van de [importspec](../esef-import/spec.md); specreview 1 verwerkt (RI-01 t/m
+afgesplitst van de [importspec](../../esef-import/spec.md); specreview 1 verwerkt (RI-01 t/m
 RI-08, besluit Erwin bij RI-01: doelnotering kiezen, voorgeselecteerd de EODHD-notering);
 nog niet vrijgegeven voor de lus.
-**Plan:** [plan van aanpak §5, F2.6/F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** [besluit 9](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur):
+**Plan:** [plan van aanpak §5, F2.6/F2.7](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** [besluit 9](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur):
 gedeponeerde rapportages worden de primaire bron voor jaarcijfers. De import van die
-rapportages ([importspec](../esef-import/spec.md)) heeft per notering een betrouwbare
+rapportages ([importspec](../../esef-import/spec.md)) heeft per notering een betrouwbare
 identiteit bij het register nodig. Een LEI typen is foutgevoelig: zoeken op "Ahold Delhaize"
 geeft bij GLEIF 8 geldige, actieve entiteiten, waarvan één de beursgenoteerde.
-**Bronnen:** [MVP → Lokale bedrijfsdata](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron);
-[codestandaard](../../../.claude/rules/coding-standards.md) (Leespad voor bedrijfsdata, het
-patroon van zoeken bij het aanmaken uit F2.1); [testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+**Bronnen:** [MVP → Lokale bedrijfsdata](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron);
+[codestandaard](../../../../.claude/rules/coding-standards.md) (Leespad voor bedrijfsdata, het
+patroon van zoeken bij het aanmaken uit F2.1); [testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Resultaat
@@ -27,7 +27,7 @@ leveranciersidentifier van de rapportagebron. Voor Europa is dat `esef` met de L
 
 Evidence krijgt een poort **rapportagebron**, naast die van EODHD, met per regio een adapter.
 Deze opdracht levert de eerste twee operaties en de ESEF-adapter; de
-[importspec](../esef-import/spec.md) voegt het ophalen toe.
+[importspec](../../esef-import/spec.md) voegt het ophalen toe.
 
 | Operatie | Invoer | Uitvoer |
 |---|---|---|
@@ -70,7 +70,7 @@ Deze opdracht levert de eerste twee operaties en de ESEF-adapter; de
   opnieuw voegt niets toe. Bij gelijktijdige bevestigingen blijft er één; de andere krijgt
   `409`. Succes volgt pas na de commit.
 - **Toegang.** Zoeken en bevestigen volgen het toegangscontract van de andere routes
-  ([implementatieplan §6](../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b)).
+  ([implementatieplan §6](../../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b)).
 - **Afwijkingen.** Geen treffer: melding. Geen kandidaat met ISIN-koppeling: geen
   voorselectie en een waarschuwing. Meer dan één kandidaat met beide controles: geen
   voorselectie. Status anders dan ACTIVE/ISSUED: waarschuwing bij die kandidaat. Een
@@ -84,7 +84,7 @@ Deze opdracht levert de eerste twee operaties en de ESEF-adapter; de
 - De codestandaard (`.claude/rules/coding-standards.md` → Leespad voor bedrijfsdata) noemt
   naast zoeken bij het aanmaken (F2.1) het zoeken van de rapportage-identiteit als tweede
   uitzondering op "alleen het importpad roept een externe bron aan", met dezelfde grenzen.
-- [ARCHITECTURE.md](../../../ARCHITECTURE.md) noemt de rapportagebron als grens in Evidence,
+- [ARCHITECTURE.md](../../../../ARCHITECTURE.md) noemt de rapportagebron als grens in Evidence,
   met ESEF als eerste adapter.
 - De README beschrijft de actie op de dossierpagina.
 
@@ -156,7 +156,7 @@ Akkoord als stap 1 exit 0 geeft met de verwachte voorselectie en stap 2 de ident
 
 ## Buiten deze opdracht
 
-- Rapportages ophalen, normaliseren en opslaan — de [importspec](../esef-import/spec.md).
+- Rapportages ophalen, normaliseren en opslaan — de [importspec](../../esef-import/spec.md).
 - De SEC-adapter (CIK zoeken via de SEC) — bij het eerste Amerikaanse dossier (Micron).
 - De identiteit zoeken bij het aanmaken van een aandeel — kan later dezelfde poort gebruiken.
 - De LEI op ondernemingsniveau: de identifier hangt, net als die van EODHD, aan de notering.
