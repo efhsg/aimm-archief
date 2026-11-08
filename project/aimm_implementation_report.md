@@ -1352,3 +1352,21 @@ punten; status GEEN HERSTEL.
   aanroep in de hoofdmap exit 1 (`Geweigerd: … hoofdmap`).
 
 Zelfcontrole: geen herstel-diff, geen punten.
+
+### Bijwerken met main en finalize (Claude, 8 november 2026)
+
+- `/finalize-changes` op `0866ba3`: uitkomst "No changes" (werkboom schoon, niets gestaged; geen
+  ontwerp in `.ai/features/` hoort bij deze branch).
+- De eerste `/merge-deploy` stopte vóór elke mutatie: `main` had sinds de merge-base `90b2e49`
+  code gewijzigd (rapportage-identiteit), en dit verslag noemde de finalize-uitkomst nog niet.
+- `49bc9c5` merget `main` (`15ed615`) in de branch, zonder conflict.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Selectie | `sh scripts/verify-select.sh main` | `49bc9c5` | 0 | — (`check.sh`, `verify-compose-setup.sh`) |
+| Laag 1 | `sh scripts/check.sh` | `49bc9c5` | 0 | `check-49bc9c5.log` |
+| Compose-setup | `sh scripts/verify-compose-setup.sh` | `49bc9c5` | 0 | `verify-compose-setup-20261108T214941Z.log` (`Bronversie 49bc9c5…, werkboom schoon`) |
+| Hook | `env -i PATH HOME DOCKER_HOST timeout 1800 sh .promptmanager/acceptance-start.sh pm36-wt149-f89fa1` | `49bc9c5` | 0 | `acceptance-start-49bc9c5.log` (23 s; `ACCEPTANCE_URL=http://pm36-wt149-f89fa1.localhost:8507`; seed-id `1d3f276c-…` ongewijzigd; `web` intern HTTP 200) |
+
+Na `49bc9c5` wijzigt alleen dit verslag; het bewijs geldt dus voor de eindcommit. Open blijft de
+acceptatie-URL in de browser van Erwin.
