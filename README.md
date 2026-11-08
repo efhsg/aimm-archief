@@ -375,6 +375,37 @@ beurs), en valuta en koerseenheid bij een code die geen ISO 4217 is, zoals `GBX`
 Zonder sleutel (503) of bij een fout of onleesbaar antwoord van de leverancier (502) meldt
 het zoekvak dat; handmatig invullen werkt dan gewoon.
 
+## Rapportage-identiteit op de dossierpagina
+
+Gedeponeerde rapportages worden gevonden via de **rapportagebron**: per regio een adapter
+(eerst ESEF: GLEIF en filings.xbrl.org, openbaar en zonder sleutel). Daarvoor heeft de
+notering een identifier van die bron nodig; voor Europa `esef` met de LEI als code.
+
+Op de dossierpagina opent **Rapportage-identiteit zoeken** een zoekveld, voorgevuld met de
+ondernemingsnaam. **Zoeken** doet `GET /api/v1/securities/<id>/reporting-identity/search?q=<naam>`:
+drie requests buiten een transactie (GLEIF op naam, GLEIF op de ISIN van het effect, het
+register voor alle kandidaten), en slaat niets op. Per kandidaat staan identifier,
+juridische naam, land, status en de controles **ISIN-koppeling** en **rapportages
+aanwezig**. Kandidaten met beide controles staan bovenaan; precies één is voorgeselecteerd.
+Een status anders dan `ACTIVE/ISSUED` krijgt een waarschuwing. Geen treffer, geen kandidaat
+met ISIN-koppeling of meer dan één kandidaat met beide controles geeft een melding en geen
+voorselectie. De zoekterm is na trimmen 2 tot en met 100 tekens; een effect zonder ISIN kan
+niet zoeken. Een onbereikbare dienst geeft 503.
+
+Heeft het effect meer noteringen, dan kies je de doelnotering; voorgeselecteerd is die met de
+geldige `eodhd`-identifier. **Bevestigen** (`POST /api/v1/securities/<id>/reporting-identity`)
+zet de identifier op die notering, geldig vanaf vandaag (UTC) zonder einddatum. Een notering
+heeft hooguit één geldige identifier per bron: een andere code geeft 409, dezelfde opnieuw
+voegt niets toe. Een bestaande identifier toont de actie en vervangt niets.
+
+Zonder database, voor een controle in de runner:
+
+```bash
+cd backend && uv run --locked aimm identiteit zoek "Ahold Delhaize" --isin NL0011794037
+```
+
+Dit drukt de kandidaten met hun controles af (`*` = voorgeselecteerd) en slaat niets op.
+
 ## Bedrijfsdata: EODHD-import (F2.6)
 
 Bedrijfsdata komt alleen via een expliciete import binnen. Dossier, API en analyses

@@ -68,11 +68,14 @@ from aimm.evidence.contracts import (
     DocumentSourceType,
     DocumentUpload,
     ExtractionStatus,
+    IdentityCandidate,
     InstrumentMatch,
     InvalidDocumentError,
     InvalidSearchQueryError,
     PassageNotFoundError,
     PriceObservation,
+    ReportingIdentifier,
+    ReportingSourceUnavailableError,
     SearchFailedError,
 )
 from aimm.securities.contracts import (
@@ -83,6 +86,7 @@ from aimm.securities.contracts import (
     InvalidSecurityNameError,
     Listing,
     ListingInput,
+    ListingNotFoundError,
     ProviderIdentifierInput,
     Security,
     SecurityNotFoundError,
@@ -181,6 +185,38 @@ class SecuritySearchResponse(BaseModel):
     """Voorstellen voor het aanmaakformulier: gewone aandelen per ISIN, primaire notering eerst."""
 
     matches: list[InstrumentMatch]
+
+
+class ReportingIdentitySearchResponse(BaseModel):
+    """Kandidaten met beide controles eerst, de voorselectie en de doelnoteringen."""
+
+    candidates: list[IdentityCandidate]
+    preselected: ReportingIdentifier | None
+    notices: list[str]
+    listings: list[use_cases.ReportingListing]
+    preselected_listing_id: UUID | None
+
+    @classmethod
+    def from_result(
+        cls, result: use_cases.ReportingIdentitySearch
+    ) -> ReportingIdentitySearchResponse:
+        return cls(
+            candidates=list(result.search.candidates),
+            preselected=result.search.preselected,
+            notices=list(result.search.notices),
+            listings=list(result.listings),
+            preselected_listing_id=result.preselected_listing_id,
+        )
+
+
+class ConfirmReportingIdentityRequest(BaseModel):
+    """De bevestigde kandidaat en de doelnotering; onbekende velden geven 422."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    listing_id: UUID
+    provider: StrictStr
+    code: StrictStr
 
 
 class BackupFileResponse(BaseModel):
@@ -360,10 +396,12 @@ class _Access:
             raise _unauthorized()
         if request.method not in _SAFE_METHODS:
             # Vergrendelen (POST) en verwijderen (DELETE) hebben geen JSON-body; PATCH wel.
+            path = request.url.path
             self.check_mutation(
                 request,
                 json_body=request.method not in {"POST", "DELETE"}
-                or request.url.path == f"{_API_PREFIX}/securities",
+                or path == f"{_API_PREFIX}/securities"
+                or path.endswith("/reporting-identity"),
             )
 
     def require_from_headers(self, request: Request) -> None:
@@ -442,6 +480,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_auth_router(access))
     app.include_router(_securities_router(runtime, access))
     app.include_router(_backups_router(runtime, access))
+    app.include_router(_reporting_identity_router(runtime, access))
     app.include_router(_company_data_router(runtime, access))
     app.include_router(_documents_router(runtime, access))
     app.include_router(_document_text_router(runtime, access))
@@ -696,6 +735,88 @@ def _backups_router(runtime: Runtime, access: _Access) -> APIRouter:
     return router
 
 
+def _reporting_identity_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Rapportage-identiteit: zoeken bij de rapportagebron en bevestigen op een notering."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/reporting-identity",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend effect of onbekende notering"},
+        },
+    )
+
+    @router.get(
+        "/search",
+        responses={
+            422: {"description": "Zoekterm ongeldig of effect zonder ISIN"},
+            503: {"description": "De rapportagebron is niet bereikbaar"},
+        },
+    )
+    def search_reporting_identity(
+        security_id: UUID, q: Annotated[str, Query(max_length=1000)]
+    ) -> ReportingIdentitySearchResponse:
+        """Zoekt de onderneming op naam bij de rapportagebron; slaat niets op."""
+        try:
+            result = use_cases.search_reporting_identity(
+                runtime.securities,
+                runtime.reporting,
+                security_id,
+                query=q,
+                now=datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except use_cases.MissingIsinError:
+            raise HTTPException(
+                status_code=422,
+                detail="Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.",
+            ) from None
+        except InvalidSearchQueryError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except ReportingSourceUnavailableError as error:
+            logger.warning("Rapportagebron niet bereikbaar: %s", error)
+            raise HTTPException(
+                status_code=503,
+                detail=f"De rapportagebron is niet bereikbaar ({error}); probeer het later.",
+            ) from None
+        return ReportingIdentitySearchResponse.from_result(result)
+
+    @router.post(
+        "",
+        responses={
+            409: {"description": "De notering heeft al een identifier van deze bron"},
+            415: {"description": "Geen JSON"},
+            422: {"description": "Ongeldige identifier"},
+        },
+    )
+    def confirm_reporting_identity(
+        security_id: UUID, body: ConfirmReportingIdentityRequest
+    ) -> SecurityResponse:
+        """Slaat de bevestigde identifier op de notering op en geeft het effect na de commit."""
+        try:
+            security = use_cases.confirm_reporting_identity(
+                runtime.securities,
+                runtime.reporting,
+                security_id,
+                listing_id=body.listing_id,
+                identifier=ReportingIdentifier(body.provider, body.code),
+                today=datetime.now(UTC).date(),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except ListingNotFoundError:
+            raise HTTPException(status_code=404, detail="Notering niet gevonden") from None
+        except InvalidIdentityError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except DuplicateIdentityError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from None
+        return SecurityResponse.from_contract(security)
+
+    return router
+
+
 def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:
     """Lokaal opgeslagen bedrijfsdata; deze routes roepen de leverancier nooit aan."""
     router = APIRouter(
@@ -729,7 +850,7 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        except use_cases.ListingNotFoundError:
+        except ListingNotFoundError:
             raise HTTPException(status_code=404, detail="Notering niet gevonden") from None
         return DatasetContentResponse(
             status=content.status,

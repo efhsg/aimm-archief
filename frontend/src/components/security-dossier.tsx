@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CompanyData } from "@/components/company-data";
+import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityDetail } from "@/components/security-detail";
 import { SecurityDocuments } from "@/components/security-documents";
 import { UnlockForm } from "@/components/unlock-form";
@@ -30,6 +31,9 @@ export function SecurityDossier({ id }: { id: string }) {
   if (state.status === "error") return <div role="alert"><p>{state.message}</p><button onClick={retry}>Opnieuw proberen</button></div>;
   return <>
     <SecurityDetail key={state.security.id} security={state.security}
+      onSaved={(security) => setState({ status: "ready", security })}
+      onLocked={() => setState({ status: "locked" })} />
+    <ReportingIdentity key={`reporting-${state.security.id}`} security={state.security}
       onSaved={(security) => setState({ status: "ready", security })}
       onLocked={() => setState({ status: "locked" })} />
     <SecurityDocuments key={`documents-${state.security.id}`} securityId={state.security.id}

@@ -19,6 +19,11 @@ export type DocumentSourceType = DocumentInfo["source_type"];
 export type DocumentExtraction = components["schemas"]["ExtractionResponse"];
 export type InstrumentMatch = components["schemas"]["InstrumentMatch"];
 export type ListingProposal = components["schemas"]["ListingProposal"];
+export type ReportingIdentitySearch = components["schemas"]["ReportingIdentitySearchResponse"];
+export type IdentityCandidate = components["schemas"]["IdentityCandidate"];
+export type ReportingListing = components["schemas"]["ReportingListing"];
+type ReportingIdentifier = components["schemas"]["ReportingIdentifier"];
+type ConfirmReportingIdentityRequest = components["schemas"]["ConfirmReportingIdentityRequest"];
 type ImportRecord = components["schemas"]["ImportRecord"];
 type Listing = components["schemas"]["Listing"];
 type ProviderIdentifier = components["schemas"]["ProviderIdentifier"];
@@ -207,6 +212,74 @@ export async function searchSecurities(query: string, signal: AbortSignal): Prom
   }
   if (!isRecord(body) || !Array.isArray(body.matches)) throw unexpected();
   return body.matches.map(parseInstrumentMatch);
+}
+
+function parseReportingIdentifier(value: unknown): ReportingIdentifier {
+  if (isRecord(value) && typeof value.provider === "string" && typeof value.code === "string") {
+    return { provider: value.provider, code: value.code };
+  }
+  throw unexpected();
+}
+
+function parseIdentityCandidate(value: unknown): IdentityCandidate {
+  if (!isRecord(value)) throw unexpected();
+  const { legal_name, country, status, active, isin_linked, has_reports } = value;
+  if (typeof legal_name === "string" && typeof country === "string" && typeof status === "string" &&
+      typeof active === "boolean" && typeof isin_linked === "boolean" && typeof has_reports === "boolean") {
+    return { identifier: parseReportingIdentifier(value.identifier), legal_name, country, status,
+      active, isin_linked, has_reports };
+  }
+  throw unexpected();
+}
+
+function parseReportingListing(value: unknown): ReportingListing {
+  if (isRecord(value) && typeof value.listing_id === "string" && typeof value.exchange === "string" &&
+      typeof value.symbol === "string" && isNullableString(value.existing_code)) {
+    return { listing_id: value.listing_id, exchange: value.exchange, symbol: value.symbol,
+      existing_code: value.existing_code };
+  }
+  throw unexpected();
+}
+
+// Zoeken naar de rapportage-identiteit: de API vraagt GLEIF en het register, slaat niets op.
+// De rangschikking, voorselectie en meldingen komen van de API.
+export async function searchReportingIdentity(
+  securityId: string,
+  query: string,
+  signal: AbortSignal,
+): Promise<ReportingIdentitySearch> {
+  const path = `/api/v1/securities/${encodeURIComponent(securityId)}/reporting-identity/search` +
+    `?q=${encodeURIComponent(query)}`;
+  let body: unknown;
+  try {
+    body = await requestJson(path, signal, { timeoutMs: 60_000 });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503 && error.kind === "http") {
+      throw new ApiError("http", "De rapportagebron is niet bereikbaar; probeer het later opnieuw.", error.status);
+    }
+    throw error;
+  }
+  if (!isRecord(body) || !Array.isArray(body.candidates) || !Array.isArray(body.notices) ||
+      !Array.isArray(body.listings) || !isNullableString(body.preselected_listing_id)) {
+    throw unexpected();
+  }
+  return {
+    candidates: body.candidates.map(parseIdentityCandidate),
+    preselected: body.preselected === null ? null : parseReportingIdentifier(body.preselected),
+    notices: body.notices.map((notice) => { if (typeof notice !== "string") throw unexpected(); return notice; }),
+    listings: body.listings.map(parseReportingListing),
+    preselected_listing_id: body.preselected_listing_id,
+  };
+}
+
+// Eén poging, geen retry; het antwoord is het effect na de commit.
+export async function confirmReportingIdentity(
+  securityId: string,
+  body: ConfirmReportingIdentityRequest,
+  signal: AbortSignal,
+): Promise<Security> {
+  const path = `/api/v1/securities/${encodeURIComponent(securityId)}/reporting-identity`;
+  return parseSecurity(await requestJson(path, signal, { method: "POST", body }));
 }
 
 export async function listSecurities(signal: AbortSignal): Promise<Security[]> {
