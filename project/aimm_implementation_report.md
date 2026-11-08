@@ -1271,3 +1271,102 @@ Zelfcontrole op de herstel-diff: geen nieuwe punten (`$arg` wordt verder alleen 
 - Opmerking voor PromptManager: op aimm-dev is de back-upnotitie in de succesregel een
   hostpad (`/srv/aimm-backups/…dump (hostpad van de Docker Engine)`), geen kale
   bestandsnaam. Ze begint niet met `geen` of `niet gemaakt` en telt dus als bewijs.
+
+## Acceptatieomgeving voor loops van PromptManager (Claude, 8 november 2026)
+
+Opdracht: [acceptance-start](opdrachten/acceptance-start.md). Gebouwd vanuit de PromptManager-feature
+`parallelle-loops` (project 12); de branch `feature/acceptatie-start-hook` is daar met `git worktree`
+gemaakt, niet met `worktree/create`. Start review en merge daarom vanuit een nieuwe worktree met
+`source_branch: feature/acceptatie-start-hook`.
+
+- `6dccb11`: `.promptmanager/acceptance-start.sh` volgens het contract in de opdracht.
+- README (bestandentabel, PromptManager-worktree) en `workflow.md` → Lus van PromptManager: acceptatie
+  vóór `release_command`, één loop tegelijk naar `main`.
+- Proef in de PromptManager-runner, minimale omgeving `PATH HOME DOCKER_HOST`:
+
+| Meting | Uitkomst |
+|---|---|
+| `aimm-pl-spike-1` (poort 8505) | exit 0, 25 s; laatste regel `ACCEPTANCE_URL=http://aimm-pl-spike-1.localhost:8505` |
+| Herhaling | exit 0, 8 s; `Seed gereed` met hetzelfde id |
+| `aimm-pl-spike-2` (poort 8506) naast spike-1 en aimm-dev | exit 0, 25 s |
+| Schijf agent-Engine | images +57 MB, volumes +147 MB |
+
+- Laag 1 en verify-scripts op deze branch: zie Verwerking review hieronder.
+- Open: de acceptatie-URL in de browser van Erwin; opruimen van de spike-stacks en -worktrees
+  (`aimm-pl-spike-1/2`) na die controle.
+
+Zelfcontrole: geen punten (Correct: weigering in de hoofdmap en bij een andere `.env`; Compleet: README
+en `workflow.md` noemen het script).
+
+### Verwerking review acceptance-start (Claude, 8 november 2026)
+
+Worktree `feature/acceptance-start` (PromptManager-worktree 149, Compose-project `pm36-wt149-f89fa1`),
+gemaakt met `worktree/create` vanaf `feature/acceptatie-start-hook`.
+
+Letterlijke review (OpenAI/Codex, andere sessie, via `/review-changes`):
+
+> **PASS** (t/m `3d1d063`; scope `90b2e49b7d8ed7b62979d9918dba43c4f6216faa..3d1d06360e5fc60deaacaacc7a69764b515effdc`). Geen bevindingen.
+>
+> **Open vóór merge**
+>
+> - Het verslag:1294 vermeldt dat `sh scripts/check.sh` en de geselecteerde
+>   `sh scripts/verify-compose-setup.sh` niet zijn gedraaid. Leg bronversie, commando,
+>   exitstatus en logpad vast.
+> - `verify-compose-setup.sh` controleert de nieuwe acceptatiehook niet. De beschreven
+>   spikeproeven missen een sluitende koppeling aan de gecommitte bronversie en een
+>   uitvoeringslog.
+> - De browsercontrole en opruiming van de spikeomgevingen staan open. Houd de
+>   afgesproken mergevolgorde met PromptManager `feature/parallelle-loops` aan.
+>
+> **Gecontroleerd** Alle vijf gewijzigde bestanden volledig gelezen en aanroepers
+> gecontroleerd; invoervalidatie, weigering in de hoofdmap, projectisolatie, startvolgorde,
+> foutafhandeling, herhaalbaarheid, seedtransactie, geheimen en URL-contract beoordeeld,
+> inclusief de PromptManager-aanroeper. Voor hergebruik vergeleken met `compose-setup.sh`,
+> `setup-env.sh`, `deploy.sh` en `verify-lib.sh`; de bestaande seed wordt gebruikt. Geen
+> bestanden gewijzigd en geen tests of controlescripts uitgevoerd.
+
+Triage (t/m `3d1d063`, gelijk aan HEAD bij de triage): 0 betwiste punten, 3 bekende open
+punten; status GEEN HERSTEL.
+
+- Laag 1 en `verify-compose-setup.sh`: gedraaid op `3d1d063`, zie de tabel.
+- Koppeling van de hook aan de bronversie: de hook draaide zelf op `3d1d063` (schone werkboom),
+  met de minimale omgeving van het contract en een log per run. Een eigen verify-script voor
+  de hook is niet gemaakt: een fout blokkeert alleen die loop en is zichtbaar aan exit en
+  URL (`testing.md` → Proportioneel testen).
+- Browsercontrole, opruimen van `aimm-pl-spike-1/2` en de mergevolgorde: blijven open, zie
+  Open hierboven en de opdracht.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Selectie | `sh scripts/verify-select.sh main` | `3d1d063` | 0 | — (`check.sh`, `verify-compose-setup.sh`) |
+| Laag 1 | `sh scripts/check.sh` | `3d1d063` | 0 | `check-acceptance-start.log` |
+| Compose-setup | `sh scripts/verify-compose-setup.sh` | `3d1d063` | 0 | `verify-compose-setup-20261108T212128Z.log` |
+| Hook | `env -i PATH HOME DOCKER_HOST timeout 1800 sh .promptmanager/acceptance-start.sh pm36-wt149-f89fa1` | `3d1d063` | 0 | `acceptance-start-1.log` (25 s; laatste regel `ACCEPTANCE_URL=http://pm36-wt149-f89fa1.localhost:8507`) |
+| Herhaling | hetzelfde commando | `3d1d063` | 0 | `acceptance-start-2.log` (9 s; `Seed gereed` met hetzelfde id `1d3f276c-…`) |
+
+- Een eerdere herhaling zonder `DOCKER_HOST` gaf exit 1 (geen verbinding met de Engine):
+  een fout in de aanroep, niet in het script.
+- Na de runs: `db`, `api` en `web` draaien, `backup` niet; `web` antwoordt in de container
+  met HTTP 200. De hostpoort `127.0.0.1:8507` is vanuit de agentcontainer niet bereikbaar.
+- Weigeringen: andere naam exit 1 (`.env hoort bij project …`), ongeldige naam `Fout` exit 2,
+  aanroep in de hoofdmap exit 1 (`Geweigerd: … hoofdmap`).
+
+Zelfcontrole: geen herstel-diff, geen punten.
+
+### Bijwerken met main en finalize (Claude, 8 november 2026)
+
+- `/finalize-changes` op `0866ba3`: uitkomst "No changes" (werkboom schoon, niets gestaged; geen
+  ontwerp in `.ai/features/` hoort bij deze branch).
+- De eerste `/merge-deploy` stopte vóór elke mutatie: `main` had sinds de merge-base `90b2e49`
+  code gewijzigd (rapportage-identiteit), en dit verslag noemde de finalize-uitkomst nog niet.
+- `49bc9c5` merget `main` (`15ed615`) in de branch, zonder conflict.
+
+| Controle | Commando | Commit | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Selectie | `sh scripts/verify-select.sh main` | `49bc9c5` | 0 | — (`check.sh`, `verify-compose-setup.sh`) |
+| Laag 1 | `sh scripts/check.sh` | `49bc9c5` | 0 | `check-49bc9c5.log` |
+| Compose-setup | `sh scripts/verify-compose-setup.sh` | `49bc9c5` | 0 | `verify-compose-setup-20261108T214941Z.log` (`Bronversie 49bc9c5…, werkboom schoon`) |
+| Hook | `env -i PATH HOME DOCKER_HOST timeout 1800 sh .promptmanager/acceptance-start.sh pm36-wt149-f89fa1` | `49bc9c5` | 0 | `acceptance-start-49bc9c5.log` (23 s; `ACCEPTANCE_URL=http://pm36-wt149-f89fa1.localhost:8507`; seed-id `1d3f276c-…` ongewijzigd; `web` intern HTTP 200) |
+
+Na `49bc9c5` wijzigt alleen dit verslag; het bewijs geldt dus voor de eindcommit. Open blijft de
+acceptatie-URL in de browser van Erwin.

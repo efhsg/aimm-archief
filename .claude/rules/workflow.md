@@ -84,9 +84,13 @@ eigen branch `delivery/run-<n>-<feature>`, in deze volgorde:
    Een gewijzigd beschermd pad legt de lus eerst aan Erwin voor.
 2. Onafhankelijke review door een andere provider; triage en herstel alleen bij
    bevindingen.
-3. `release_command` (`scripts/release.sh`: merge, `check.sh`, push, deploy); zie de
-   [README](../../README.md#release-voor-de-lus-van-promptmanager).
-4. Acceptatie door Erwin; daarna archiveert de lus de spec naar `.ai/features/.archive/`.
+3. Acceptatie door Erwin in de eigen omgeving van de loop op de branch
+   (`.promptmanager/acceptance-start.sh`, testdata uit de seed). Een afkeuring gaat
+   terug naar herstel; de versie bereikt `main` dan niet.
+4. Eén loop tegelijk per project: de branch wordt bijgewerkt met `main`, daarna
+   `release_command` (`scripts/release.sh`: merge, `check.sh`, push, deploy); zie de
+   [README](../../README.md#release-voor-de-lus-van-promptmanager). Na de bewezen deploy
+   archiveert de lus de spec naar `.ai/features/.archive/` als Erwin dat bij het akkoord koos.
 
 - Het reviewoordeel (PASS/FAIL en bevindingen) staat bij de run in PromptManager, niet
   in het verslag. Een verslag zonder herstelsectie bewijst dus niet dat er geen review
