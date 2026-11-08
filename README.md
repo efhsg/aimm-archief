@@ -432,7 +432,8 @@ ontdekt) en selecteert per boekjaar (periode-einde) van de laatste vijf afgeslot
 boekjaren de filing met het laatste registratiemoment. Daarna haalt hij per geselecteerde
 filing die niet actueel is (30 dagen) het xBRL-JSON-bestand op; `--force` haalt ook een
 actuele filing op, `--filing` beperkt de import tot één filing uit de selectie. Bewaard
-worden alleen `documentInfo` en de feiten met een eenheid (Ahold 2025: circa 110 kB in
+worden alleen `documentInfo`, de feiten met een eenheid en de feiten met een gemapt
+concept (een gemapt geldbedrag zonder eenheid maakt de levering ongeldig; Ahold 2025: circa 110 kB in
 plaats van 16 MB), met de hash van de volledige download, het filing-ID en de
 `package_url` van het originele rapportpakket. Een filing met een andere LEI of met
 fouten volgens het register mislukt met reden.

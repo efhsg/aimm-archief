@@ -114,6 +114,20 @@ zonder xBRL-JSON telde een request dat niet werd gedaan. Verder:
   verwijzen nog naar de gemergde code en het bestand in de hoofdmap; voorstel is ze te laten
   vervallen ten gunste van stap 3.
 
+### Bewijs herstel op commit `89e7dca`
+
+`sh scripts/verify-select.sh` selecteert `check.sh`, de integratiesuite en `verify-f2.6.sh`.
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `164 passed, 63 deselected`; `LAAG 1 GESLAAGD` |
+| Integratiesuite | `docker compose run --build --rm test` | 0 | `63 passed, 164 deselected` |
+| F2.6 | `sh scripts/verify-f2.6.sh` | 0 | `Bronversie 89e7dcae…, werkboom schoon`; `F2.6 VERIFICATIE GESLAAGD` |
+| Aansluitproef, met stap 1 en 2 | `sh scripts/verify-esef-live.sh` | 0 | `Bronversie 89e7dcae…, werkboom schoon`; `gepubliceerd, 39 waarnemingen`, `download-hash b86b2959…af86e25`, `normalisatieversie 1`; `REQUESTS 0`; 19 regels `WAARDE 23719 2025-12-28`, o.a. `netto_omzet 92352.0`, `resultaat_voor_belasting 2895.0`, `leasebetalingen 1944.0`, `liquide_middelen 3547.0`; voor 2024-12-29 `netto_omzet 89356.0`, `handelsvorderingen 2721.0`, `kortlopende_beleggingen 323.0`, `liquide_middelen 6157.0`; `VERIFICATIE GESLAAGD` |
+
+Zelfcontrole herstel: 2 punten hersteld (Correct: de EODHD-query raakte onder schema 0010
+de nieuwe kolom; Consistent: README noemt nu ook gemapte feiten zonder eenheid).
+
 ## Beperkingen
 
 - De tweede nepimplementatie (vorm van de SEC) slaat op met dataset `esef`: `ReportDataset`
