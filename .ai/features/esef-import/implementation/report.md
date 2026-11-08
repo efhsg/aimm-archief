@@ -146,6 +146,19 @@ de nieuwe kolom; Consistent: README noemt nu ook gemapte feiten zonder eenheid).
 - **R2-F2** (niet blokkerend): stap 3 vraagt netwerktoegang tot `filings.xbrl.org`. Dat
   staat zo in de spec; de proef slaagde op 2026-11-08 (zie hierboven).
 
+## Herstel review 3 (R3-F1, R3-F2)
+
+- **R3-F1** (eigenaartest stap 1 en 2): ongewijzigd ten opzichte van R2-F1 en niet met code
+  te herstellen. De spec schrijft voor beide stappen een commando voor in de hoofdmap
+  (`/projects/aim/aimm/backend`) op een download onder `/projects/aim/aimm/artifacts/`. Die
+  download staat niet in Git en de acceptatieseed maakt hem niet. De bouwer mag `spec.md`
+  niet wijzigen, dus de stappen blijven zoals ze zijn. Sinds `89e7dca` is alleen
+  documentatie gewijzigd; het bewijs van R2-F1 met de branchcode blijft geldig. Besluit
+  van Erwin nodig: stap 1 en 2 laten vervallen ten gunste van stap 3, of ze na de merge
+  uitvoeren.
+- **R3-F2** (niet blokkerend): gelijk aan R2-F2; stap 3 vraagt toegang tot
+  `filings.xbrl.org`, zoals de spec voorschrijft.
+
 ## Beperkingen
 
 - De tweede nepimplementatie (vorm van de SEC) slaat op met dataset `esef`: `ReportDataset`
