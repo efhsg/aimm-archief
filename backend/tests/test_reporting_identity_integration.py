@@ -152,6 +152,36 @@ def test_confirm_sets_the_identifier_on_the_chosen_listing_only(test_database_ur
     runtime.dispose()
 
 
+@pytest.mark.parametrize(
+    ("valid_from", "valid_until"),
+    [(date(2024, 1, 1), date(2024, 12, 31)), (date(2099, 1, 1), None)],
+    ids=["expired", "future"],
+)
+def test_reconfirming_a_code_not_valid_today_is_refused(
+    test_database_url: str, valid_from: date, valid_until: date | None
+) -> None:
+    existing = ProviderIdentifierInput("esef", AHOLD_LEI, valid_from, valid_until)
+    with_existing = replace(
+        AHOLD,
+        listings=(
+            replace(AHOLD.listings[0], provider_identifiers=(existing,)),
+            AHOLD.listings[1],
+        ),
+    )
+    runtime, client = _setup(test_database_url)
+    security = use_cases.create_security(runtime.securities, with_existing)
+    before = _identifiers(test_database_url)
+
+    response = _confirm(client, security, with_existing.listings[0].exchange, AHOLD_LEI)
+
+    assert (response.status_code, response.json()["detail"]) == (
+        409,
+        DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
+    )
+    assert _identifiers(test_database_url) == before
+    runtime.dispose()
+
+
 def test_concurrent_confirmations_leave_one(
     test_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

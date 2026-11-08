@@ -141,9 +141,12 @@ class Securities:
         """Voeg een leveranciersidentifier toe aan een bestaande notering.
 
         Dezelfde validatie en uniciteit als bij het aanmaken. Een notering heeft hooguit één
-        identifier per leverancier die vanaf `valid_from` geldig is: dezelfde code opnieuw
-        voegt niets toe, een andere code geeft DuplicateIdentityError. De vergrendeling van
-        de notering laat een gelijktijdige toevoeging wachten tot deze transactie klaar is.
+        identifier per leverancier die vanaf `valid_from` geldig is: dezelfde, nog geldige code
+        opnieuw voegt niets toe, een andere code geeft DuplicateIdentityError. Een gelijke code
+        die op `valid_from` verlopen of nog niet geldig is, geeft ook DuplicateIdentityError,
+        want (leverancier, code) is uniek en een nieuwe rij is dus niet mogelijk. De
+        vergrendeling van de notering laat een gelijktijdige toevoeging wachten tot deze
+        transactie klaar is.
         Effect, onderneming en andere noteringen blijven ongewijzigd.
         """
         identifier = _validate_identifier(identifier)
@@ -155,10 +158,13 @@ class Securities:
         for existing in listing.provider_identifiers:
             if existing.provider != identifier.provider:
                 continue
-            if existing.code == identifier.code:
-                return security
-            if existing.valid_until is None or existing.valid_until >= identifier.valid_from:
+            if existing.valid_until is not None and existing.valid_until < identifier.valid_from:
+                continue
+            if existing.code != identifier.code:
                 raise DuplicateIdentityError(LISTING_HAS_PROVIDER_MESSAGE)
+            if existing.valid_from <= identifier.valid_from:
+                return security
+            raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
         if self._store.provider_identifier_exists(identifier.provider, identifier.code):
             raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
         self._store.add_provider_identifier(uuid4(), listing_id, identifier)
