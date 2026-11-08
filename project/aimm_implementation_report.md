@@ -1370,3 +1370,23 @@ Zelfcontrole: geen herstel-diff, geen punten.
 
 Na `49bc9c5` wijzigt alleen dit verslag; het bewijs geldt dus voor de eindcommit. Open blijft de
 acceptatie-URL in de browser van Erwin.
+
+### Merge, CI en deploy acceptance-start (Claude, 8 november 2026)
+
+- `/finalize-changes` op `0866ba3`: "No changes". Na de merge van `main` in de branch (`49bc9c5`)
+  draaiden laag 1, `verify-compose-setup.sh` en de hook groen; daarna wijzigde alleen Markdown
+  (`f19670b`). Zie Bijwerken met main en finalize hierboven.
+- Merge: `5ecff37` (`git merge --no-ff feature/acceptance-start`), na de voorcontroles van
+  `/merge-deploy` (geen `Co-Authored-By:`, `main` ongewijzigd sinds de merge-base, geen conflict).
+- Laag 1 op het mergeresultaat: `sh scripts/check.sh`, exit 0, `artifacts/check-merge-5ecff37.log`
+  (150 passed).
+- Push: `15ed615..5ecff37`; `main` gelijk aan `origin/main`.
+- CI: workflow `Controle`, run
+  [42527341567](https://github.com/efhsg/aimm/actions/runs/42527341567), `success` op `5ecff37`.
+- Deploy: `sh scripts/deploy.sh`, exit 0, `artifacts/deploy-20261108T215318Z.log`:
+  `DEPLOY GESLAAGD: aimm-dev op 5ecff37`, readiness `200`; back-up
+  `/srv/aimm-backups/aimm-20261108T215321Z-manual.dump`. Geen migratie in de merge; nieuwste
+  revisie blijft `0010`.
+- Open: de acceptatie-URL in de browser van Erwin (opdracht, Eindtoestand); opruimen van de
+  spike-stacks en -worktrees `aimm-pl-spike-1/2`. Het script wordt pas gebruikt met PromptManager
+  `feature/parallelle-loops`.

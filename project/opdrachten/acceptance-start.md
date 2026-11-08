@@ -1,6 +1,6 @@
 # Opdracht — Acceptatieomgeving voor loops van PromptManager
 
-**Status:** gebouwd op `feature/acceptatie-start-hook` (commit `6dccb11`), klaar voor review (8 november 2026).
+**Status:** gemerged (`5ecff37`) en op aimm-dev gedeployd (8 november 2026); de browsercontrole staat open.
 **Cyclus:** [Ontwikkelcyclus](../../.claude/rules/workflow.md#ontwikkelcyclus), stap 2 (review) en verder.
 **Branch:** start de worktree met `worktree/create` vanaf `feature/acceptatie-start-hook`
 (`source_branch`), zodat de commits meegaan.
