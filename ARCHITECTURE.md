@@ -142,7 +142,8 @@ Coördineert HTTP/CLI-invoer, toegang, use-cases, transacties en het samenstelle
 concrete adapters. `config.py` valideert de omgeving, `auth.py` controleert de sleutel en
 de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
 transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt,
-`http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`) zijn de
+`http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`,
+`aimm identiteit zoek`) zijn de
 transportlagen. Het importcommando laadt de leverancierssleutel en maakt via
 `bootstrap.py` de EODHD-adapter aan. De API-dienst krijgt de sleutel als enige
 uitzondering voor zoeken bij het aanmaken (`GET /api/v1/securities/search`); zonder sleutel
@@ -155,7 +156,8 @@ Financiële logica hoort hier niet.
 Bezit onderneming, effect, noteringen en leveranciersidentifiers (schema
 `securities`). Biedt lezen, hernoemen, het idempotent aanmaken van een fictief effect
 en het atomair handmatig aanmaken van een echt effect met ISIN, aandelenklasse en
-minstens één notering. Identiteitsvalidatie en uniciteitscontroles vóór schrijven
+minstens één notering, en het toevoegen van een leveranciersidentifier aan een bestaande
+notering (dezelfde validatie en uniciteit). Identiteitsvalidatie en uniciteitscontroles vóór schrijven
 staan in `api.py`; databaseconstraints beschermen daarnaast tegen gelijktijdige
 duplicaten. Application vertaalt die pas na rollback naar modulefouten.
 Het dossier leest deze lokale identiteit via het publieke contract; er is geen
@@ -183,6 +185,16 @@ Zoeken bij het aanmaken (`search_instruments` achter `SearchPort`, dezelfde adap
 Securities ziet dat voorstel pas als de gebruiker het formulier verstuurt.
 Evidence kent noteringen alleen als ID: Application zoekt via Securities de notering
 met een geldige `eodhd`-identifier. Zie [gebruik en verificatie](README.md#bedrijfsdata-eodhd-import-f26).
+
+De **rapportagebron** is de tweede leveranciersgrens in Evidence: de poort `ReportingSource`
+(`api.py`) met per regio een adapter. Het identiteitsschema en het register horen in de
+adapter, niet in de poort; de eerste is ESEF (`adapters/esef.py`: GLEIF voor de LEI en de
+ISIN-koppeling, filings.xbrl.org voor de rapportages). De poort zoekt de identiteit op naam
+en vindt rapportages per periode. `find_reporting_identity` rangschikt de kandidaten en
+kiest hoogstens één voor; Application roept het aan buiten een transactie en slaat niets op.
+Bevestigen zet de identifier via `Securities.add_provider_identifier` op een notering; een
+rijvergrendeling op die notering houdt het bij één geldige identifier per bron. Zie
+[gebruik](README.md#rapportage-identiteit-op-de-dossierpagina).
 
 `catalog.py` is de begrippencatalogus (de enige veldcatalogus, uit de
 [canonical-validatie](project/aimm_canonical_validatie.md#2-minimale-ahold-gegevenslijst)) en

@@ -8,6 +8,10 @@ zit achter de poort `EodhdPort`; alleen het importpad (Application) roept die aa
 `search_instruments` achter `SearchPort`: een voorstel voor het aanmaakformulier, zonder opslag.
 Lezen raakt de leverancier nooit.
 
+Rapportagebron: de poort `ReportingSource` heeft per regio een adapter (eerst ESEF). Alleen
+`find_reporting_identity` (zoeken op de dossierpagina en in de CLI) en later het importpad
+roepen die aan; zoeken slaat niets op.
+
 Tekstextractie (F2.8): `DocumentReader` leest de tekst van een opgeslagen bestand zonder
 database; PDF's via de poort `_DocumentText` (pdftotext), tekstbestanden met
 `text_passages`. Application roept dat buiten een open transactie aan, tussen
@@ -59,6 +63,8 @@ from aimm.evidence.contracts import (
     ExtractedText,
     ExtractionStatus,
     Freshness,
+    IdentityCandidate,
+    IdentitySearch,
     ImportOutcome,
     ImportRecord,
     ImportTarget,
@@ -72,6 +78,8 @@ from aimm.evidence.contracts import (
     PreparedDocument,
     ProviderRequest,
     ProviderResponse,
+    ReportingIdentifier,
+    ReportReference,
     SearchFailedError,
     TextExtractionError,
 )
@@ -91,6 +99,29 @@ class EodhdPort(Protocol):
 class SearchPort(Protocol):
     def search(self, query: str) -> ProviderResponse:
         """Precies één zoekrequest; fouten komen terug in het antwoord, niet als uitzondering."""
+        ...
+
+
+class ReportingSource(Protocol):
+    """Het register van gedeponeerde rapportages van één regio.
+
+    Beide operaties geven ReportingSourceUnavailableError als het register of de
+    identiteitsdienst geen bruikbaar antwoord geeft; nooit een leeg resultaat.
+    """
+
+    @property
+    def provider(self) -> str:
+        """De leverancier van de identifiers die deze bron levert."""
+        ...
+
+    def find_identity(self, name: str, isin: str) -> list[IdentityCandidate]:
+        """Kandidaten op naam, met de controles ISIN-koppeling en rapportages aanwezig."""
+        ...
+
+    def find_reports(
+        self, identifier: ReportingIdentifier, period_from: date, period_until: date
+    ) -> list[ReportReference]:
+        """Rapportages met een periode-einde in het bereik, grenzen inclusief."""
         ...
 
 
@@ -320,6 +351,52 @@ def search_instruments(provider: SearchPort, raw_query: str) -> list[InstrumentM
         )
         for isin, (name, listings) in groups.items()
     ]
+
+
+def find_reporting_identity(
+    source: ReportingSource, raw_name: str, raw_isin: str
+) -> IdentitySearch:
+    """Zoek de onderneming bij de rapportagebron; slaat niets op.
+
+    Een ongeldige zoekterm of ISIN geeft InvalidSearchQueryError zonder request.
+    Kandidaten met beide controles staan bovenaan (verder in de volgorde van de bron); is
+    er precies één, dan is die voorgeselecteerd.
+    """
+    name = search_query(raw_name)
+    isin = raw_isin.strip().upper()
+    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
+        raise InvalidSearchQueryError("Het effect heeft geen geldige ISIN.")
+    found = source.find_identity(name, isin)
+    candidates = sorted(found, key=lambda c: not (c.isin_linked and c.has_reports))
+    both = [c for c in candidates if c.isin_linked and c.has_reports]
+    notices: list[str] = []
+    if not candidates:
+        notices.append("Geen treffer bij het register; probeer een andere naam.")
+    elif not any(c.isin_linked for c in candidates):
+        notices.append(
+            "Geen kandidaat is aan de ISIN van het effect gekoppeld; controleer de keuze."
+        )
+    elif not both:
+        notices.append("Geen kandidaat met ISIN-koppeling heeft rapportages in het register.")
+    elif len(both) > 1:
+        notices.append("Meer dan één kandidaat heeft beide controles; kies zelf.")
+    return IdentitySearch(
+        tuple(candidates), both[0].identifier if len(both) == 1 else None, tuple(notices)
+    )
+
+
+def find_reports(
+    source: ReportingSource,
+    identifier: ReportingIdentifier,
+    period_from: date,
+    period_until: date,
+) -> list[ReportReference]:
+    """Rapportages met een periode-einde binnen het bereik, grenzen inclusief, op periode."""
+    reports = source.find_reports(identifier, period_from, period_until)
+    return sorted(
+        (r for r in reports if period_from <= r.period_end <= period_until),
+        key=lambda r: (r.period_end, r.registered_at, r.source_id),
+    )
 
 
 def _search_hit(item: object) -> tuple[str, str, ListingProposal] | None:

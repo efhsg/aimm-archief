@@ -16,10 +16,18 @@ from aimm.application.config import EodhdSettings, Settings
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.pdf_text import PdfText
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.api import DocumentReader, DocumentStorage, EodhdPort, Evidence, SearchPort
+from aimm.evidence.api import (
+    DocumentReader,
+    DocumentStorage,
+    EodhdPort,
+    Evidence,
+    ReportingSource,
+    SearchPort,
+)
 from aimm.evidence.contracts import ImportBusyError
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
@@ -39,6 +47,11 @@ def eodhd_client(settings: EodhdSettings) -> EodhdPort:
     return EodhdClient(settings.api_key.get_secret_value(), settings.base_url)
 
 
+def reporting_source() -> ReportingSource:
+    """De rapportagebron voor zoeken zonder database (CLI)."""
+    return EsefSource()
+
+
 def instrument_search(settings: EodhdSettings | None) -> SearchPort | None:
     """De leverancier voor zoeken in de API; zonder sleutel geen zoekadapter."""
     if settings is None:
@@ -53,6 +66,7 @@ class Runtime:
         alembic_ini: Path = Path("alembic.ini"),
         search: SearchPort | None = None,
         pdf_text: PdfText | None = None,
+        reporting: ReportingSource | None = None,
     ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
         self._engine = create_engine(
@@ -80,6 +94,9 @@ class Runtime:
         self.document_reader = DocumentReader(self._documents, pdf_text or PdfText())
         # Zoeken bij de leverancier (alleen de API); None zonder sleutel.
         self.search = search
+        # De rapportagebron (ESEF, openbaar en zonder sleutel); alleen zoeken naar de
+        # rapportage-identiteit roept die aan, buiten een transactie.
+        self.reporting = reporting or EsefSource()
 
     @contextmanager
     def securities(self) -> Iterator[Securities]:

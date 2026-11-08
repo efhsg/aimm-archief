@@ -463,6 +463,137 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/reporting-identity/search": {
+      "get": {
+        "summary": "Search Reporting Identity",
+        "description": "Zoekt de onderneming op naam bij de rapportagebron; slaat niets op.",
+        "operationId": "search_reporting_identity_api_v1_securities__security_id__reporting_identity_search_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 1000,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportingIdentitySearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of onbekende notering"
+          },
+          "422": {
+            "description": "Zoekterm ongeldig of effect zonder ISIN"
+          },
+          "503": {
+            "description": "De rapportagebron is niet bereikbaar"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/reporting-identity": {
+      "post": {
+        "summary": "Confirm Reporting Identity",
+        "description": "Slaat de bevestigde identifier op de notering op en geeft het effect na de commit.",
+        "operationId": "confirm_reporting_identity_api_v1_securities__security_id__reporting_identity_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmReportingIdentityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of onbekende notering"
+          },
+          "409": {
+            "description": "De notering heeft al een identifier van deze bron"
+          },
+          "415": {
+            "description": "Geen JSON"
+          },
+          "422": {
+            "description": "Ongeldige identifier"
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/company-data": {
       "get": {
         "summary": "Company Data",
@@ -1432,6 +1563,32 @@
         "title": "CompanyDataResponse",
         "description": "Per notering en dataset de actualiteit en de laatste geslaagde en mislukte import."
       },
+      "ConfirmReportingIdentityRequest": {
+        "properties": {
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "listing_id",
+          "provider",
+          "code"
+        ],
+        "title": "ConfirmReportingIdentityRequest",
+        "description": "De bevestigde kandidaat en de doelnotering; onbekende velden geven 422."
+      },
       "CreateSecurityRequest": {
         "properties": {
           "company_name": {
@@ -1817,6 +1974,49 @@
           "status"
         ],
         "title": "HealthResponse"
+      },
+      "IdentityCandidate": {
+        "properties": {
+          "identifier": {
+            "$ref": "#/components/schemas/ReportingIdentifier"
+          },
+          "legal_name": {
+            "type": "string",
+            "title": "Legal Name"
+          },
+          "country": {
+            "type": "string",
+            "title": "Country"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "isin_linked": {
+            "type": "boolean",
+            "title": "Isin Linked"
+          },
+          "has_reports": {
+            "type": "boolean",
+            "title": "Has Reports"
+          }
+        },
+        "type": "object",
+        "required": [
+          "identifier",
+          "legal_name",
+          "country",
+          "status",
+          "active",
+          "isin_linked",
+          "has_reports"
+        ],
+        "title": "IdentityCandidate",
+        "description": "Eén onderneming uit het register, met de twee controles van de rapportagebron.\n\n`active` zegt of de registratie volgens de bron geldig en actief is; `status` is de\nleesbare status van de bron."
       },
       "ImportRecord": {
         "properties": {
@@ -2393,6 +2593,119 @@
         ],
         "title": "RenameSecurityRequest",
         "description": "Uitsluitend `name`: een string, zonder conversie; onbekende velden geven 422."
+      },
+      "ReportingIdentifier": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "code"
+        ],
+        "title": "ReportingIdentifier",
+        "description": "De leveranciersidentifier van de rapportagebron, zoals die op een notering komt."
+      },
+      "ReportingIdentitySearchResponse": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "preselected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportingIdentifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notices"
+          },
+          "listings": {
+            "items": {
+              "$ref": "#/components/schemas/ReportingListing"
+            },
+            "type": "array",
+            "title": "Listings"
+          },
+          "preselected_listing_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preselected Listing Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "candidates",
+          "preselected",
+          "notices",
+          "listings",
+          "preselected_listing_id"
+        ],
+        "title": "ReportingIdentitySearchResponse",
+        "description": "Kandidaten met beide controles eerst, de voorselectie en de doelnoteringen."
+      },
+      "ReportingListing": {
+        "properties": {
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "exchange": {
+            "type": "string",
+            "title": "Exchange"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "existing_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "listing_id",
+          "exchange",
+          "symbol",
+          "existing_code"
+        ],
+        "title": "ReportingListing",
+        "description": "Een notering als doel voor de rapportage-identiteit.\n\n`existing_code` is een identifier van de rapportagebron die vandaag of later geldt;\nbevestigen vervangt die niet."
       },
       "SecurityResponse": {
         "properties": {

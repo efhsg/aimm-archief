@@ -603,3 +603,53 @@ class InvalidSearchQueryError(ValueError):
 
 class SearchFailedError(Exception):
     """De leverancier gaf geen bruikbaar antwoord; de melding bevat nooit de sleutel of URL."""
+
+
+# Rapportage-identiteit: de onderneming bij het register van gedeponeerde rapportages. Het
+# schema van de identifier (LEI, later CIK) en het register horen bij de adapter per regio.
+@dataclass(frozen=True, slots=True)
+class ReportingIdentifier:
+    """De leveranciersidentifier van de rapportagebron, zoals die op een notering komt."""
+
+    provider: str
+    code: str
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityCandidate:
+    """Eén onderneming uit het register, met de twee controles van de rapportagebron.
+
+    `active` zegt of de registratie volgens de bron geldig en actief is; `status` is de
+    leesbare status van de bron.
+    """
+
+    identifier: ReportingIdentifier
+    legal_name: str
+    country: str
+    status: str
+    active: bool
+    isin_linked: bool
+    has_reports: bool
+
+
+@dataclass(frozen=True, slots=True)
+class IdentitySearch:
+    """Kandidaten met beide controles eerst; `preselected` alleen als er precies één is."""
+
+    candidates: tuple[IdentityCandidate, ...]
+    preselected: ReportingIdentifier | None
+    notices: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ReportReference:
+    """Een gedeponeerde rapportage: bron-ID, periode-einde, registratie en vindplaats."""
+
+    source_id: str
+    period_end: date
+    registered_at: datetime
+    location: str
+
+
+class ReportingSourceUnavailableError(Exception):
+    """Het register gaf geen bruikbaar antwoord; nooit een leeg resultaat of een markering."""

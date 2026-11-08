@@ -17,6 +17,7 @@ from aimm.securities.contracts import (
     DUPLICATE_ISIN_MESSAGE,
     DUPLICATE_LISTING_MESSAGE,
     DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
+    LISTING_HAS_PROVIDER_MESSAGE,
     SECURITY_NAME_MAX_LENGTH,
     SHARE_CLASSES,
     CreateSecurity,
@@ -25,6 +26,7 @@ from aimm.securities.contracts import (
     InvalidIdentityError,
     InvalidSecurityNameError,
     ListingInput,
+    ListingNotFoundError,
     ProviderIdentifierInput,
     Security,
     SecurityNotFoundError,
@@ -47,6 +49,10 @@ class _SecuritiesStore(Protocol):
     def listing_exists(self, exchange: str, symbol: str) -> bool: ...
 
     def provider_identifier_exists(self, provider: str, code: str) -> bool: ...
+
+    def lock_listing(self, security_id: UUID, listing_id: UUID) -> bool:
+        """Vergrendel de notering tot het einde van de transactie; False als die niet bestaat."""
+        ...
 
     def add_provider_identifier(
         self, identifier_id: UUID, listing_id: UUID, identifier: ProviderIdentifierInput
@@ -129,6 +135,41 @@ class Securities:
                 self._store.add_provider_identifier(uuid4(), listing_id, identifier)
         return self.get_security(security_id)
 
+    def add_provider_identifier(
+        self, security_id: UUID, listing_id: UUID, identifier: ProviderIdentifierInput
+    ) -> Security:
+        """Voeg een leveranciersidentifier toe aan een bestaande notering.
+
+        Dezelfde validatie en uniciteit als bij het aanmaken. Een notering heeft hooguit één
+        identifier per leverancier die vanaf `valid_from` geldig is: dezelfde, nog geldige code
+        opnieuw voegt niets toe, een andere code geeft DuplicateIdentityError. Een gelijke code
+        die op `valid_from` verlopen of nog niet geldig is, geeft ook DuplicateIdentityError,
+        want (leverancier, code) is uniek en een nieuwe rij is dus niet mogelijk. De
+        vergrendeling van de notering laat een gelijktijdige toevoeging wachten tot deze
+        transactie klaar is.
+        Effect, onderneming en andere noteringen blijven ongewijzigd.
+        """
+        identifier = _validate_identifier(identifier)
+        if not self._store.lock_listing(security_id, listing_id):
+            self.get_security(security_id)
+            raise ListingNotFoundError
+        security = self.get_security(security_id)
+        listing = next(listing for listing in security.listings if listing.id == listing_id)
+        for existing in listing.provider_identifiers:
+            if existing.provider != identifier.provider:
+                continue
+            if existing.valid_until is not None and existing.valid_until < identifier.valid_from:
+                continue
+            if existing.code != identifier.code:
+                raise DuplicateIdentityError(LISTING_HAS_PROVIDER_MESSAGE)
+            if existing.valid_from <= identifier.valid_from:
+                return security
+            raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
+        if self._store.provider_identifier_exists(identifier.provider, identifier.code):
+            raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
+        self._store.add_provider_identifier(uuid4(), listing_id, identifier)
+        return self.get_security(security_id)
+
     def ensure_fictitious_security(self, seed: FictitiousSecuritySeed) -> Security:
         """Maak onderneming, effect en notering aan, tenzij de seedidentiteit al bestaat.
 
@@ -168,6 +209,14 @@ def _share_class(value: str) -> str:
     return value
 
 
+def _validate_identifier(identifier: ProviderIdentifierInput) -> ProviderIdentifierInput:
+    provider = _text(identifier.provider, "Leverancier").casefold()
+    code = _text(identifier.code, "Leverancierscode")
+    if identifier.valid_until is not None and identifier.valid_until < identifier.valid_from:
+        raise InvalidIdentityError("Geldigheid: einddatum ligt vóór begindatum")
+    return replace(identifier, provider=provider, code=code)
+
+
 def _validate_identity(request: CreateSecurity) -> CreateSecurity:
     isin = request.isin.strip().upper()
     if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
@@ -203,19 +252,13 @@ def _validate_identity(request: CreateSecurity) -> CreateSecurity:
         listing_keys.add((exchange, symbol))
         identifiers: list[ProviderIdentifierInput] = []
         for identifier in listing.provider_identifiers:
-            provider = _text(identifier.provider, "Leverancier").casefold()
-            code = _text(identifier.code, "Leverancierscode")
-            if (
-                identifier.valid_until is not None
-                and identifier.valid_until < identifier.valid_from
-            ):
-                raise InvalidIdentityError("Geldigheid: einddatum ligt vóór begindatum")
-            if (provider, code) in provider_keys:
+            validated = _validate_identifier(identifier)
+            if (validated.provider, validated.code) in provider_keys:
                 raise DuplicateIdentityError(
                     "Dezelfde leverancier en code staan twee keer in de invoer"
                 )
-            provider_keys.add((provider, code))
-            identifiers.append(replace(identifier, provider=provider, code=code))
+            provider_keys.add((validated.provider, validated.code))
+            identifiers.append(validated)
         listings.append(
             replace(
                 listing,
