@@ -30,6 +30,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
+| `.promptmanager/acceptance-start.sh` | Acceptatieomgeving van een loop van PromptManager: stack met seeddata en de URL als laatste regel |
 | `scripts/e2e.sh` | Playwright-smoketest van de worktree; de e2e-image bestaat alleen tijdens de run |
 | `compose.yaml` | Diensten `db`, `api`, `web`, `backup` en de eenmalige `migrate`, `test` en `e2e` |
 | `.github/workflows/check.yml` | Lichte CI bij elke push: `scripts/check.sh` |
@@ -139,6 +140,14 @@ wordt eerst `.env.voor-compose-setup`. In de hoofdmap weigert het script. Misluk
 setup, herstel dan de oorzaak en kies **Retry Setup** in het Worktrees-paneel. Wanneer
 je zelf nog moet opruimen: [werkwijze](.claude/rules/workflow.md#branches-en-worktrees).
 `sh scripts/verify-compose-setup.sh` toetst het script in een wegwerpclone.
+
+Voor een loop start PromptManager na een geslaagde review
+`sh .promptmanager/acceptance-start.sh <naam>` met alleen `PATH`, `HOME` en `DOCKER_HOST`.
+Het [script](.promptmanager/acceptance-start.sh) weigert in de hoofdmap, bouwt `db`, `api` en
+`web`, migreert, draait `aimm seed` en start `api` en `web` met `--wait`; `backup` start
+niet. De laatste regel is `ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`. Opnieuw
+draaien laat bestaande data staan. De omgeving heeft de eigen geheimen van de worktree,
+geen sleutels van aimm-dev.
 
 ## Bijwerken na een merge (aimm-dev)
 

@@ -1271,3 +1271,29 @@ Zelfcontrole op de herstel-diff: geen nieuwe punten (`$arg` wordt verder alleen 
 - Opmerking voor PromptManager: op aimm-dev is de back-upnotitie in de succesregel een
   hostpad (`/srv/aimm-backups/…dump (hostpad van de Docker Engine)`), geen kale
   bestandsnaam. Ze begint niet met `geen` of `niet gemaakt` en telt dus als bewijs.
+
+## Acceptatieomgeving voor loops van PromptManager (Claude, 8 november 2026)
+
+Opdracht: [acceptance-start](opdrachten/acceptance-start.md). Gebouwd vanuit de PromptManager-feature
+`parallelle-loops` (project 12); de branch `feature/acceptatie-start-hook` is daar met `git worktree`
+gemaakt, niet met `worktree/create`. Start review en merge daarom vanuit een nieuwe worktree met
+`source_branch: feature/acceptatie-start-hook`.
+
+- `6dccb11`: `.promptmanager/acceptance-start.sh` volgens het contract in de opdracht.
+- README (bestandentabel, PromptManager-worktree) en `workflow.md` → Lus van PromptManager: acceptatie
+  vóór `release_command`, één loop tegelijk naar `main`.
+- Proef in de PromptManager-runner, minimale omgeving `PATH HOME DOCKER_HOST`:
+
+| Meting | Uitkomst |
+|---|---|
+| `aimm-pl-spike-1` (poort 8505) | exit 0, 25 s; laatste regel `ACCEPTANCE_URL=http://aimm-pl-spike-1.localhost:8505` |
+| Herhaling | exit 0, 8 s; `Seed gereed` met hetzelfde id |
+| `aimm-pl-spike-2` (poort 8506) naast spike-1 en aimm-dev | exit 0, 25 s |
+| Schijf agent-Engine | images +57 MB, volumes +147 MB |
+
+- Niet gedraaid: laag 1 en verify-scripts op deze branch. Dat hoort bij `/finalize-changes`.
+- Open: de acceptatie-URL in de browser van Erwin; opruimen van de spike-stacks en -worktrees
+  (`aimm-pl-spike-1/2`) na die controle.
+
+Zelfcontrole: geen punten (Correct: weigering in de hoofdmap en bij een andere `.env`; Compleet: README
+en `workflow.md` noemen het script).
