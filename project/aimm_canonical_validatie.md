@@ -79,7 +79,8 @@ bevestigt deze diepte.
 **Bron:** E = EODHD, D = document (jaarverslag, kwartaalbericht, presentatie),
 H = handmatig met bron en reden. "E→D" betekent: EODHD levert een waarde, maar
 mapping, definitie of betrouwbaarheid is nog niet tegen het document bevestigd. De
-waarde telt pas als verplicht beschikbaar na die controle. "E ✓" betekent: voor
+waarde telt pas als verplicht beschikbaar na die controle. Sinds besluit 8 (deel 4)
+geldt voor bedragen altijd E→D, ook waar hieronder E staat. "E ✓" betekent: voor
 boekjaar 2025 aangesloten op het persbericht van Ahold.
 
 **V/O:** V = verplicht voor de eerste financiële analyse; O = optioneel. "V*" is
@@ -419,6 +420,16 @@ Securities-model mag na deze validatie worden vervangen
 5. De catalogus staat in code: [`backend/src/aimm/evidence/catalog.py`](../backend/src/aimm/evidence/catalog.py).
 6. De variabele heet `EODHD_API_KEY`.
 7. Guidance wordt per publicatie een nieuwe Waarneming.
+8. **Bevestiging per waarde** (besluit Erwin, 8 november 2026). Een leveranciersbedrag
+   telt pas als voor dat begrip en die periode een aansluiting is vastgelegd:
+   document, pagina of passage, en waarde. Bron E voor bedragen vervalt; zo'n begrip
+   wordt E→D. Een aansluiting van één jaar ("E ✓") bewijst geen andere perioden.
+   Aanleiding: drie gevallen waarin een leveranciersveld per begrip werd vertrouwd en
+   afweek van het jaarverslag: `incomeBeforeTax` (definitie, 2025/2024), `cash`
+   (definitie wisselt, 2024) en `totalRevenue` 2024 (89.357 tegenover 89.356 mln; de
+   leveranciersbrutomarge 23.805 volgt uit 89.356). F2.9 bouwt de bevestiging met
+   vindplaats; de catalogus volgt dan. Tot die tijd kiest niets een waarneming, dus
+   telt geen onbevestigde leverancierswaarde mee.
 
 **Open voorwaarde**
 
