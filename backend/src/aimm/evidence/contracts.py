@@ -9,6 +9,9 @@ from uuid import UUID
 
 Dataset = Literal["eod", "div", "splits", "fundamentals"]
 DATASETS: tuple[Dataset, ...] = ("eod", "div", "splits", "fundamentals")
+# Dataset van een gedeponeerde rapportage (rapportagebron); los van `Dataset`, dat het
+# HTTP-leespad van EODHD beschrijft.
+ReportDataset = Literal["esef"]
 
 # published: nieuwe of opnieuw geldige levering is de actuele dataset; unchanged: gelijke
 # inhoud als de actuele levering, alleen de controle is geregistreerd; failed: de actuele
@@ -32,6 +35,10 @@ MAX_AGE: Mapping[Dataset, timedelta] = {
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
 NORMALIZATION_VERSION = 2
+# Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
+REPORT_NORMALIZATION_VERSION = 1
+# Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
+REPORT_MAX_AGE = timedelta(days=30)
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +159,10 @@ class FinancialObservation:
     §3: een kalenderlabel); pas een expliciete periodekoppeling maakt er een verslagperiode
     van. `currency` is None alleen bij de eenheid `aantal`. `source_path` wijst de waarde aan
     in de ruwe levering.
+
+    Uit een gedeponeerde rapportage: `provider_key` is de inclusieve einddatum,
+    `period_start` de inclusieve begindatum van een stroom (None bij een stand) en
+    `report_id` het bron-ID van de rapportage. Bij EODHD zijn beide None.
     """
 
     concept: str
@@ -161,6 +172,8 @@ class FinancialObservation:
     unit: Literal["bedrag", "aantal"]
     currency: str | None
     source_path: str
+    period_start: date | None = None
+    report_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -643,13 +656,96 @@ class IdentitySearch:
 
 @dataclass(frozen=True, slots=True)
 class ReportReference:
-    """Een gedeponeerde rapportage: bron-ID, periode-einde, registratie en vindplaats."""
+    """Een gedeponeerde rapportage: bron-ID, periode-einde, registratie en vindplaats.
+
+    `location` is het originele rapportpakket; `data_location` de gegevens die "rapportage
+    ophalen" downloadt (None als het register ze niet heeft). `error_count` is het aantal
+    fouten volgens het register, None als het register dat niet noemt.
+    """
 
     source_id: str
     period_end: date
     registered_at: datetime
     location: str
+    data_location: str | None = None
+    error_count: int | None = None
 
 
 class ReportingSourceUnavailableError(Exception):
     """Het register gaf geen bruikbaar antwoord; nooit een leeg resultaat of een markering."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReportDelivery:
+    """Ruwe levering van "rapportage ophalen".
+
+    `payload` is wat bewaard wordt (JSON-tekst), `download_hash` de SHA-256 van de
+    volledige download. `entities` zijn de identifiers (bij ESEF de LEI) van de
+    onderneming in de feiten. Eén levering kan feiten van meer rapportages bevatten; een
+    feit zonder eigen rapportage hoort bij `reference`.
+    """
+
+    reference: ReportReference
+    dataset: ReportDataset
+    payload: str
+    download_hash: str
+    fetched_at: datetime
+    request_count: int
+    entities: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ReportImport:
+    """De import van één rapportage, met de vindplaats van het origineel.
+
+    `period_from` en `period_to` zijn de oudste en nieuwste periode-einden van de selectie
+    van deze import: het leespad toont alleen rapportages binnen het bereik van de laatste.
+    `content_hash` hoort bij de bewaarde payload, `download_hash` bij de volledige download.
+    """
+
+    id: UUID
+    provider: str
+    dataset: ReportDataset
+    listing_id: UUID
+    provider_code: str
+    report: ReportReference
+    period_from: date
+    period_to: date
+    fetched_at: datetime
+    request_count: int
+    outcome: ImportOutcome
+    error: str | None
+    delivery_id: UUID | None
+    content_hash: str | None
+    download_hash: str | None
+    fact_count: int
+    normalization_version: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReportOutcome:
+    """Uitkomst per rapportage van één import.
+
+    `record` is None als de rapportage actueel was (geen request) of als het vastleggen
+    mislukte; dan staat de reden in `error`.
+    """
+
+    report: ReportReference
+    record: ReportImport | None
+    error: str | None = None
+
+    @property
+    def failed(self) -> bool:
+        return self.error is not None or (
+            self.record is not None and self.record.outcome == "failed"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ReportsContent:
+    """De actuele selectie van een notering: per periode-einde de nieuwste geslaagd
+    geïmporteerde rapportage binnen het bereik van de laatste import, met haar waarnemingen.
+    """
+
+    imports: tuple[ReportImport, ...]
+    financials: tuple[FinancialObservation, ...]

@@ -3,11 +3,15 @@ rapportages. Beide zijn openbaar en zonder sleutel.
 
 Identiteit zoeken doet drie requests: GLEIF op naam, GLEIF op ISIN (de ISIN-koppeling) en
 het register voor alle kandidaten tegelijk (een onderneming staat daar alleen met
-rapportages). Rapportages vinden vraagt het register op LEI en periode.
+rapportages). Rapportages vinden vraagt het register op LEI en periode. Rapportage ophalen
+downloadt het xBRL-JSON-bestand van de filing (één request) en bewaart daarvan alleen
+`documentInfo` en de feiten met een eenheid; het rapportpakket zelf niet.
 """
 
+import hashlib
 import json
 from datetime import UTC, date, datetime
+from functools import partial
 from http.client import HTTPException
 from typing import Any
 from urllib.error import URLError
@@ -16,6 +20,8 @@ from urllib.parse import quote, urlencode
 from aimm.evidence.adapters.eodhd import ResponseTooLargeError, Transport, urllib_transport
 from aimm.evidence.contracts import (
     IdentityCandidate,
+    InvalidDeliveryError,
+    ReportDelivery,
     ReportingIdentifier,
     ReportingSourceUnavailableError,
     ReportReference,
@@ -30,12 +36,15 @@ _PAGE_SIZE = 200
 # Vangnet tegen een register dat steeds een volgende pagina noemt.
 _MAX_PAGES = 20
 _HTTP_OK = 200
+# Een volledig xBRL-JSON-bestand met tekstblokken is groot (Ahold 2025: 16 MB).
+_MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
+_esef_transport: Transport = partial(urllib_transport, max_bytes=_MAX_DOWNLOAD_BYTES)
 
 
 class EsefSource:
     def __init__(
         self,
-        transport: Transport = urllib_transport,
+        transport: Transport = _esef_transport,
         gleif_url: str = GLEIF_URL,
         filings_url: str = FILINGS_URL,
     ) -> None:
@@ -89,6 +98,56 @@ class EsefSource:
             _report(item, self._filings)
             for item in self._pages(f"{self._filings}/api/filings", conditions)
         ]
+
+    def fetch_report(self, reference: ReportReference) -> ReportDelivery:
+        """De numerieke feiten van één filing; een fout geeft ReportingSourceUnavailableError
+        (download) of InvalidDeliveryError (geen xBRL-JSON)."""
+        if reference.data_location is None:
+            raise ReportingSourceUnavailableError("het register noemt geen xBRL-JSON-bestand")
+        fetched_at = datetime.now(UTC)
+        body = self._download(reference.data_location)
+        try:
+            document = json.loads(body)
+        except ValueError:
+            raise InvalidDeliveryError("geen JSON") from None
+        if not isinstance(document, dict) or not isinstance(document.get("facts"), dict):
+            raise InvalidDeliveryError("esef: verwacht een xBRL-JSON-object met facts")
+        # Feiten zonder eenheid zijn tekst(blokken); die blijven buiten de ruwe levering.
+        facts = {
+            fact_id: fact
+            for fact_id, fact in document["facts"].items()
+            if isinstance(dimensions := _field(fact, "dimensions"), dict) and "unit" in dimensions
+        }
+        entities = sorted(
+            {
+                entity.rpartition(":")[2]
+                for fact in facts.values()
+                if isinstance(entity := _field(fact, "dimensions", "entity"), str)
+            }
+        )
+        payload = {"documentInfo": document.get("documentInfo"), "facts": facts}
+        return ReportDelivery(
+            reference=reference,
+            dataset="esef",
+            payload=json.dumps(payload, ensure_ascii=False),
+            download_hash=hashlib.sha256(body).hexdigest(),
+            fetched_at=fetched_at,
+            request_count=1,
+            entities=tuple(entities),
+        )
+
+    def _download(self, url: str) -> bytes:
+        try:
+            status, body = self._transport(url)
+        except ResponseTooLargeError:
+            raise ReportingSourceUnavailableError("download te groot") from None
+        except (URLError, OSError, HTTPException) as error:
+            raise ReportingSourceUnavailableError(
+                f"download mislukt ({type(error).__name__})"
+            ) from None
+        if status != _HTTP_OK:
+            raise ReportingSourceUnavailableError(f"download gaf HTTP {status}")
+        return body
 
     def _registered(self, leis: set[str]) -> set[str]:
         """De LEI's die het register kent; een onderneming staat er alleen met rapportages."""
@@ -177,7 +236,11 @@ def _candidate(record: object) -> tuple[str, str, str, str] | None:
 
 
 def _report(item: object, filings_url: str) -> ReportReference:
-    """Een rapportage met alle vier de gegevens; anders is het antwoord onleesbaar."""
+    """Een rapportage met alle vier de gegevens; anders is het antwoord onleesbaar.
+
+    Het xBRL-JSON-bestand en het aantal fouten zijn optioneel; zonder bestand mislukt het
+    ophalen later met een reden.
+    """
     try:
         source_id = _field(item, "id")
         period_end = date.fromisoformat(_text(item, "attributes", "period_end"))
@@ -187,6 +250,19 @@ def _report(item: object, filings_url: str) -> ReportReference:
         raise ReportingSourceUnavailableError("onleesbare rapportage in het register") from None
     if not isinstance(source_id, str) or not source_id or not package.startswith("/"):
         raise ReportingSourceUnavailableError("onleesbare rapportage in het register")
+    data = _text(item, "attributes", "json_url")
+    errors = _field(item, "attributes", "error_count")
+    if (data and not data.startswith("/")) or not (
+        errors is None or (isinstance(errors, int) and not isinstance(errors, bool))
+    ):
+        raise ReportingSourceUnavailableError("onleesbare rapportage in het register")
     # Het register geeft tijden zonder zone; die zijn UTC.
     registered_at = added if added.tzinfo else added.replace(tzinfo=UTC)
-    return ReportReference(source_id, period_end, registered_at, f"{filings_url}{package}")
+    return ReportReference(
+        source_id,
+        period_end,
+        registered_at,
+        f"{filings_url}{package}",
+        f"{filings_url}{data}" if data else None,
+        errors,
+    )

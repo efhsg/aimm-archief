@@ -9,8 +9,10 @@ zit achter de poort `EodhdPort`; alleen het importpad (Application) roept die aa
 Lezen raakt de leverancier nooit.
 
 Rapportagebron: de poort `ReportingSource` heeft per regio een adapter (eerst ESEF). Alleen
-`find_reporting_identity` (zoeken op de dossierpagina en in de CLI) en later het importpad
-roepen die aan; zoeken slaat niets op.
+`find_reporting_identity` (zoeken op de dossierpagina en in de CLI) en het importpad
+(`find_reports`, `fetch_report`, buiten een open transactie) roepen die aan; zoeken slaat
+niets op. Elke rapportage publiceert met `Evidence.record_report` in een eigen transactie;
+`Evidence.reports` leest de actuele selectie zonder netwerk.
 
 Tekstextractie (F2.8): `DocumentReader` leest de tekst van een opgeslagen bestand zonder
 database; PDF's via de poort `_DocumentText` (pdftotext), tekstbestanden met
@@ -26,8 +28,9 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Iterable
-from datetime import date, datetime
+from collections.abc import Callable, Iterable
+from dataclasses import replace
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import BinaryIO, Protocol
@@ -45,6 +48,8 @@ from aimm.evidence.contracts import (
     MAX_AGE,
     NORMALIZATION_VERSION,
     PROVIDER,
+    REPORT_MAX_AGE,
+    REPORT_NORMALIZATION_VERSION,
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
     Dataset,
@@ -62,6 +67,7 @@ from aimm.evidence.contracts import (
     DocumentUpload,
     ExtractedText,
     ExtractionStatus,
+    FinancialObservation,
     Freshness,
     IdentityCandidate,
     IdentitySearch,
@@ -78,8 +84,12 @@ from aimm.evidence.contracts import (
     PreparedDocument,
     ProviderRequest,
     ProviderResponse,
+    ReportDataset,
+    ReportDelivery,
+    ReportImport,
     ReportingIdentifier,
     ReportReference,
+    ReportsContent,
     SearchFailedError,
     TextExtractionError,
 )
@@ -87,7 +97,12 @@ from aimm.evidence.normalization import normalize, parse_payload
 
 _DIVIDENDS_FROM = date(2016, 1, 1)
 _PRICE_YEARS = 5
+# Rapportages: de laatste vijf afgesloten boekjaren vóór de importdatum.
+_REPORT_YEARS = 5
 _HTTP_OK = 200
+
+# De normalisatie van een rapportagelevering: opgeslagen payload naar feiten.
+type ReportNormalizer = Callable[[str], NormalizedFacts]
 
 
 class EodhdPort(Protocol):
@@ -124,6 +139,11 @@ class ReportingSource(Protocol):
         """Rapportages met een periode-einde in het bereik, grenzen inclusief."""
         ...
 
+    def fetch_report(self, reference: ReportReference) -> ReportDelivery:
+        """De ruwe levering van één rapportage; ReportingSourceUnavailableError als de
+        download mislukt, InvalidDeliveryError als de inhoud onleesbaar is."""
+        ...
+
 
 class _EvidenceStore(Protocol):
     def last_import(
@@ -133,15 +153,21 @@ class _EvidenceStore(Protocol):
         ...
 
     def find_delivery(
-        self, listing_id: UUID, dataset: Dataset, content_hash: str
+        self,
+        listing_id: UUID,
+        dataset: Dataset | ReportDataset,
+        content_hash: str,
+        *,
+        provider: str,
     ) -> UUID | None: ...
 
     def add_delivery(  # noqa: PLR0913 — de herkomstvelden blijven expliciet aan de opslaggrens
         self,
         delivery_id: UUID,
         target: ImportTarget,
-        dataset: Dataset,
+        dataset: Dataset | ReportDataset,
         *,
+        provider: str,
         content_hash: str,
         payload_json: str,
         fetched_at: datetime,
@@ -164,6 +190,12 @@ class _EvidenceStore(Protocol):
     ) -> None: ...
 
     def add_import(self, record: ImportRecord) -> None: ...
+
+    def report_imports(self, listing_id: UUID, dataset: ReportDataset) -> list[ReportImport]:
+        """Alle imports van rapportages van deze notering, oudste eerst."""
+        ...
+
+    def add_report_import(self, record: ReportImport) -> None: ...
 
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts: ...
 
@@ -396,6 +428,46 @@ def find_reports(
     return sorted(
         (r for r in reports if period_from <= r.period_end <= period_until),
         key=lambda r: (r.period_end, r.registered_at, r.source_id),
+    )
+
+
+def report_window(today: date) -> tuple[date, date]:
+    """Het bereik voor "rapportages vinden": ruim de laatste vijf afgesloten boekjaren."""
+    return _years_back(today, _REPORT_YEARS + 1), today - timedelta(days=1)
+
+
+def select_reports(reports: Iterable[ReportReference], today: date) -> list[ReportReference]:
+    """De rapportages van de laatste vijf afgesloten boekjaren vóór `today`, oudste eerst.
+
+    Een boekjaar is een periode-einde; per boekjaar de rapportage met het laatste
+    registratiemoment in het register (een vervangen versie valt af).
+    """
+    latest: dict[date, ReportReference] = {}
+    for report in reports:
+        if report.period_end >= today:
+            continue
+        known = latest.get(report.period_end)
+        if known is None or (report.registered_at, report.source_id) > (
+            known.registered_at,
+            known.source_id,
+        ):
+            latest[report.period_end] = report
+    return [latest[end] for end in sorted(latest)[-_REPORT_YEARS:]]
+
+
+def report_refusal(reference: ReportReference) -> str | None:
+    """De reden om een rapportage niet op te halen: fouten volgens het register."""
+    if reference.error_count:
+        return f"het register meldt {reference.error_count} fout(en) in deze rapportage"
+    return None
+
+
+def _in_report(observation: FinancialObservation, source_id: str) -> FinancialObservation:
+    """Een waarneming zonder eigen rapportage hoort bij de rapportage van de levering."""
+    if observation.report_id is not None:
+        return observation
+    return replace(
+        observation, report_id=source_id, source_path=f"{source_id} {observation.source_path}"
     )
 
 
@@ -792,13 +864,16 @@ class Evidence:
             error = error or "geen antwoord van de leverancier"
         else:
             content_hash = hashlib.sha256(response.body).hexdigest()
-            delivery_id = self._store.find_delivery(target.listing_id, dataset, content_hash)
+            delivery_id = self._store.find_delivery(
+                target.listing_id, dataset, content_hash, provider=PROVIDER
+            )
             if delivery_id is None:
                 delivery_id = uuid4()
                 self._store.add_delivery(
                     delivery_id,
                     target,
                     dataset,
+                    provider=PROVIDER,
                     content_hash=content_hash,
                     payload_json=_payload_json(response.body),
                     fetched_at=response.fetched_at,
@@ -847,3 +922,157 @@ class Evidence:
         if current is not None and current.delivery_id == delivery_id:
             return "unchanged", None, facts.count
         return "published", None, facts.count
+
+    # --- Gedeponeerde rapportages ---------------------------------------------------------
+
+    def report_current(
+        self, listing_id: UUID, dataset: ReportDataset, source_id: str, now: datetime
+    ) -> bool:
+        """De laatste geslaagde import van deze rapportage is jonger dan de actualiteitsregel."""
+        last = _last_success(self._store.report_imports(listing_id, dataset), source_id)
+        return last is not None and now < last.fetched_at + REPORT_MAX_AGE
+
+    def record_report(  # noqa: PLR0913 — de herkomstvelden blijven expliciet
+        self,
+        target: ImportTarget,
+        reference: ReportReference,
+        *,
+        provider: str,
+        dataset: ReportDataset,
+        selection: tuple[date, date],
+        delivery: ReportDelivery | None,
+        error: str | None,
+        now: datetime,
+        request_count: int = 0,
+        normalizer: ReportNormalizer | None = None,
+    ) -> ReportImport:
+        """Bewaar de levering van één rapportage en publiceer haar als ze geldig is.
+
+        Alles in de transactie van de aanroeper: levering, waarnemingen en importregel slagen
+        samen of niet. Een gelijke inhoud maakt geen nieuwe levering of waarnemingen. Zonder
+        levering, met `error`, of met een levering van een andere onderneming is de import
+        mislukt; de vorige levering van deze rapportage blijft dan actueel. `selection` is
+        het bereik (oudste en nieuwste periode-einde) van de selectie van deze import.
+        """
+        delivery_id: UUID | None = None
+        content_hash: str | None = None
+        outcome: ImportOutcome = "failed"
+        fact_count = 0
+        if delivery is not None:
+            payload = _payload_json(delivery.payload.encode())
+            content_hash = hashlib.sha256(delivery.payload.encode()).hexdigest()
+            delivery_id = self._store.find_delivery(
+                target.listing_id, dataset, content_hash, provider=provider
+            )
+            if delivery_id is None:
+                delivery_id = uuid4()
+                self._store.add_delivery(
+                    delivery_id,
+                    target,
+                    dataset,
+                    provider=provider,
+                    content_hash=content_hash,
+                    payload_json=payload,
+                    fetched_at=delivery.fetched_at,
+                )
+            if error is None and delivery.entities != (target.code,):
+                found = ", ".join(delivery.entities) or "geen"
+                error = f"andere onderneming in de rapportage: {found}, verwacht {target.code}"
+            if error is None:
+                outcome, error, fact_count = self._publish_report(
+                    target, reference, dataset, delivery_id, normalizer
+                )
+        record = ReportImport(
+            id=uuid4(),
+            provider=provider,
+            dataset=dataset,
+            listing_id=target.listing_id,
+            provider_code=target.code,
+            report=reference,
+            period_from=selection[0],
+            period_to=selection[1],
+            fetched_at=now if delivery is None else delivery.fetched_at,
+            request_count=request_count if delivery is None else delivery.request_count,
+            outcome=outcome,
+            error=(error or "geen levering") if outcome == "failed" else None,
+            delivery_id=delivery_id,
+            content_hash=content_hash,
+            download_hash=None if delivery is None else delivery.download_hash,
+            fact_count=fact_count,
+            normalization_version=REPORT_NORMALIZATION_VERSION if outcome != "failed" else None,
+        )
+        self._store.add_report_import(record)
+        return record
+
+    def _publish_report(
+        self,
+        target: ImportTarget,
+        reference: ReportReference,
+        dataset: ReportDataset,
+        delivery_id: UUID,
+        normalizer: ReportNormalizer | None,
+    ) -> tuple[ImportOutcome, str | None, int]:
+        """Normaliseer uit de opgeslagen payload; waarnemingen alleen voor een nieuwe levering."""
+        payload = self._store.delivery_payload(delivery_id)
+        try:
+            if normalizer is None:
+                facts = normalize(dataset, payload, target.currency)
+            else:
+                facts = normalizer(payload)
+        except InvalidDeliveryError as invalid:
+            return "failed", f"ongeldige levering: {invalid}", 0
+        facts = NormalizedFacts(
+            financials=tuple(_in_report(f, reference.source_id) for f in facts.financials)
+        )
+        if not self._store.delivery_published(delivery_id, REPORT_NORMALIZATION_VERSION):
+            self._store.add_facts(
+                delivery_id, target.listing_id, REPORT_NORMALIZATION_VERSION, facts
+            )
+        records = self._store.report_imports(target.listing_id, dataset)
+        current = _last_success(records, reference.source_id)
+        if current is not None and current.delivery_id == delivery_id:
+            return "unchanged", None, facts.count
+        return "published", None, facts.count
+
+    def reports(self, listing_id: UUID, dataset: ReportDataset) -> ReportsContent:
+        """De actuele selectie, alleen lokaal: per periode-einde binnen het bereik van de
+        laatste import de nieuwste rapportage met een geslaagde import, met de waarnemingen
+        van haar actuele levering. Oudere en vervangen rapportages blijven als historie."""
+        records = self._store.report_imports(listing_id, dataset)
+        if not records:
+            return ReportsContent((), ())
+        latest = records[-1]
+        current: dict[str, ReportImport] = {}
+        for record in records:
+            if record.outcome != "failed":
+                current[record.report.source_id] = record
+        chosen: dict[date, ReportImport] = {}
+        for record in current.values():
+            report = record.report
+            if not latest.period_from <= report.period_end <= latest.period_to:
+                continue
+            known = chosen.get(report.period_end)
+            if known is None or (report.registered_at, report.source_id) > (
+                known.report.registered_at,
+                known.report.source_id,
+            ):
+                chosen[report.period_end] = record
+        imports = tuple(chosen[end] for end in sorted(chosen))
+        financials: list[FinancialObservation] = []
+        seen: set[UUID] = set()
+        for record in imports:
+            if record.delivery_id is None or record.delivery_id in seen:
+                continue
+            seen.add(record.delivery_id)
+            version = record.normalization_version or REPORT_NORMALIZATION_VERSION
+            financials.extend(self._store.facts(record.delivery_id, version).financials)
+        return ReportsContent(imports, tuple(financials))
+
+
+def _last_success(records: Iterable[ReportImport], source_id: str) -> ReportImport | None:
+    """De laatste geslaagde import van deze rapportage: haar actuele levering."""
+    last: ReportImport | None = None
+    for record in records:
+        if record.report.source_id == source_id and record.outcome != "failed":
+            last = record
+    return last

@@ -415,6 +415,45 @@ cd backend && uv run --locked aimm identiteit zoek "Ahold Delhaize" --isin NL001
 
 Dit drukt de kandidaten met hun controles af (`*` = voorgeselecteerd) en slaat niets op.
 
+## Gedeponeerde rapportages: ESEF-import
+
+Met de `esef`-identifier importeert de CLI de gedeponeerde jaarverslagen uit het openbare
+register `filings.xbrl.org` (geen sleutel), voor de notering met precies één op vandaag
+geldige `esef`-identifier:
+
+```sh
+docker compose run --rm api aimm import esef <effect-id>
+docker compose run --rm api aimm import esef <effect-id> --force
+docker compose run --rm api aimm import esef <effect-id> --filing <filing-ID>
+```
+
+Elke import vraagt eerst het register welke filings er zijn (zo wordt een nieuwe filing
+ontdekt) en selecteert per boekjaar (periode-einde) van de laatste vijf afgesloten
+boekjaren de filing met het laatste registratiemoment. Daarna haalt hij per geselecteerde
+filing die niet actueel is (30 dagen) het xBRL-JSON-bestand op; `--force` haalt ook een
+actuele filing op, `--filing` beperkt de import tot één filing uit de selectie. Bewaard
+worden alleen `documentInfo` en de feiten met een eenheid (Ahold 2025: circa 110 kB in
+plaats van 16 MB), met de hash van de volledige download, het filing-ID en de
+`package_url` van het originele rapportpakket. Een filing met een andere LEI of met
+fouten volgens het register mislukt met reden.
+
+Elke filing publiceert in een eigen transactie: levering, waarnemingen en importregel
+slagen samen of niet, en een gelijke inhoud maakt niets nieuws. De CLI drukt per filing
+de uitkomst af en eindigt met exit 1 zodra een filing mislukt, het register onbereikbaar
+is of er geen filings zijn; anders exit 0. Er loopt hoogstens één import tegelijk.
+
+De normalisatie gebruikt de mappingtabel IFRS-ESEF (`IFRS_ESEF` in
+`backend/src/aimm/evidence/normalization.py`): alleen niet-dimensionale jaarcijfers, met
+begin- en einddatum inclusief, valuta uit het feit en als bronpad filing-ID, concept en
+periode. Vergelijkende cijfers tellen als eigen waarnemingen van die filing. Het leespad
+(`use_cases.company_reports`) toont per boekjaar de nieuwste geslaagd geïmporteerde filing
+binnen het bereik van de laatste import, zonder netwerk; oudere en vervangen filings
+blijven als historie bewaard. ESEF-waarnemingen tellen nog niet als bevestigd (F2.9).
+
+| Controle | Commando |
+|---|---|
+| Aansluitproef met filing 23719 van Ahold uit het echte register, alleen op aanvraag | `sh scripts/verify-esef-live.sh` (log `artifacts/verify-esef-live-<UTC>.log`) |
+
 ## Bedrijfsdata: EODHD-import (F2.6)
 
 Bedrijfsdata komt alleen via een expliciete import binnen. Dossier, API en analyses

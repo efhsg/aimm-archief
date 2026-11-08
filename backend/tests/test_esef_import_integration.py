@@ -1,0 +1,549 @@
+"""Import van gedeponeerde rapportages tegen PostgreSQL, met een nepregister dat requests telt.
+
+Risico's: een nieuwe filing die niet wordt ontdekt, een vervangen of mislukte filing die
+het leespad stil verandert, een gedeeltelijk geschreven filing, dubbele waarnemingen bij
+herhaling, een onbereikbaar register als geslaagde lege import, een leespad dat het
+register aanroept, en een migratie die EODHD verandert. Daarnaast het contract: twee
+rapportages in één levering blijven na opslaan en teruglezen afzonderlijk herleidbaar.
+"""
+
+import hashlib
+import json
+from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+from urllib.error import URLError
+from urllib.parse import urlsplit
+from uuid import UUID
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, text
+from test_esef_normalization import LEI, fact, xbrl
+from test_evidence_integration import FakeEodhd
+from test_reporting_identity import FakeServices
+from test_security_identity import AHOLD
+
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.cli import _import_reports
+from aimm.application.config import Settings
+from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.adapters.esef import EsefSource
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.contracts import (
+    FinancialObservation,
+    ImportTarget,
+    InvalidDeliveryError,
+    NormalizedFacts,
+    ReportDelivery,
+    ReportImport,
+    ReportingSourceUnavailableError,
+    ReportOutcome,
+    ReportReference,
+)
+from aimm.evidence.normalization import TaggedFact, TaxonomyMapping, tagged_financials
+from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
+
+pytestmark = pytest.mark.integration
+
+_NOW = datetime(2026, 11, 8, 12, tzinfo=UTC)
+_FILINGS = "http://filings.test"
+
+
+def register_filing(
+    source_id: str, period_end: str, added: str = "2026-03-01 10:00:00", errors: int = 0
+) -> dict[str, Any]:
+    """Een filing in de vorm van filings.xbrl.org, met xBRL-JSON en aantal fouten."""
+    base = f"/{LEI}/{period_end}/ESEF/NL/0/vrzn-{source_id}"
+    return {
+        "type": "filing",
+        "id": source_id,
+        "attributes": {
+            "period_end": period_end,
+            "date_added": added,
+            "package_url": f"{base}.zip",
+            "json_url": f"{base}.json",
+            "error_count": errors,
+        },
+    }
+
+
+def revenue(value: str, period_end: str, entity: str = LEI) -> bytes:
+    """Een xBRL-JSON-bestand met de omzet over het boekjaar tot `period_end` (inclusief) en
+    een tekstblok, dat niet in de ruwe levering komt."""
+    end = date.fromisoformat(period_end) + timedelta(days=1)
+    start = end - timedelta(days=364)
+    item = fact("Revenue", value, f"{start}T00:00:00/{end}T00:00:00")
+    item["dimensions"]["entity"] = f"scheme:{entity}"
+    document = json.loads(xbrl(item))
+    document["facts"]["tekst"] = {
+        "value": "<p>Toelichting</p>",
+        "dimensions": {"concept": "ifrs-full:DisclosureOfRevenueExplanatory", "period": "x"},
+    }
+    return json.dumps(document).encode()
+
+
+class FakeRegister(FakeServices):
+    """Het nepregister met downloads per filing; elke request geteld."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.downloads: dict[str, tuple[int, bytes]] = {}
+
+    def add(self, filing: dict[str, Any], body: bytes, status: int = 200) -> None:
+        self.filings = [f for f in self.filings if f["id"] != filing["id"]] + [filing]
+        self.downloads[filing["attributes"]["json_url"]] = (status, body)
+
+    def __call__(self, url: str) -> tuple[int, bytes]:
+        path = urlsplit(url).path
+        if not path.endswith(".json"):
+            return super().__call__(url)
+        self.urls.append(url)
+        if self.error is not None:
+            raise self.error
+        return self.downloads[path]
+
+    @property
+    def downloaded(self) -> int:
+        return sum(1 for url in self.urls if url.endswith(".json"))
+
+
+@pytest.fixture
+def runtime(test_database_url: str) -> Iterator[Runtime]:
+    runtime = Runtime(Settings(database_url=test_database_url))
+    yield runtime
+    runtime.dispose()
+
+
+def _security(runtime: Runtime) -> tuple[UUID, UUID]:
+    """Een effect met de esef-identifier op zijn enige notering; (effect, notering)."""
+    listing = ListingInput(
+        "XAMS", "VRZN", "EUR", Decimal(1), (ProviderIdentifierInput("esef", LEI, date(2026, 1, 1)),)
+    )
+    security = use_cases.create_security(runtime.securities, replace(AHOLD, listings=(listing,)))
+    return security.id, security.listings[0].id
+
+
+def _import(
+    runtime: Runtime,
+    fake: FakeRegister,
+    security_id: UUID,
+    *,
+    force: bool = False,
+    filing: str | None = None,
+) -> tuple[ReportOutcome, ...]:
+    return use_cases.import_reports(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EsefSource(fake, "http://gleif.test/api/v1", _FILINGS),
+        security_id=security_id,
+        force=force,
+        report_id=filing,
+        now=_NOW,
+    )
+
+
+def _read(runtime: Runtime, ids: tuple[UUID, UUID]) -> list[tuple[str | None, str, Decimal]]:
+    """(rapportage, einddatum, waarde) van de actuele selectie, uit de database."""
+    content = use_cases.company_reports(
+        runtime.securities, runtime.evidence, ids[0], listing_id=ids[1]
+    )
+    return [(f.report_id, f.provider_key.isoformat(), f.value) for f in content.financials]
+
+
+def _count(url: str, query: str) -> int:
+    engine = create_engine(url, hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            value = connection.execute(text(query)).scalar_one()
+    finally:
+        engine.dispose()
+    assert isinstance(value, int)
+    return value
+
+
+def _rows(url: str) -> tuple[int, int, int]:
+    """(imports, leveringen, waarnemingen) van rapportages."""
+    return (
+        _count(url, "SELECT count(*) FROM evidence.imports WHERE dataset = 'esef'"),
+        _count(url, "SELECT count(*) FROM evidence.deliveries WHERE dataset = 'esef'"),
+        _count(url, "SELECT count(*) FROM evidence.financial_observations"),
+    )
+
+
+def _outcomes(outcomes: tuple[ReportOutcome, ...]) -> list[tuple[str, str]]:
+    return [
+        (o.report.source_id, o.error or (o.record.outcome if o.record else "overgeslagen"))
+        for o in outcomes
+    ]
+
+
+def test_twee_filings_herhaling_force_en_nieuwe_filing(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    fake = FakeRegister()
+    fake.add(register_filing("24", "2024-12-29"), revenue("89356", "2024-12-29"))
+    latest = revenue("92352", "2025-12-28")
+    fake.add(register_filing("25", "2025-12-28"), latest)
+    ids = _security(runtime)
+
+    first = _import(runtime, fake, ids[0])
+    stored = _count(
+        test_database_url, "SELECT octet_length(payload::text) FROM evidence.deliveries LIMIT 1"
+    )
+    again = _import(runtime, fake, ids[0])
+    downloads = fake.downloaded
+    forced = _import(runtime, fake, ids[0], force=True)
+    fake.add(register_filing("23", "2023-12-31"), revenue("88000", "2023-12-31"))
+    discovered = _import(runtime, fake, ids[0])
+
+    assert _outcomes(first) == [("24", "published"), ("25", "published")]
+    record = first[1].record
+    assert record is not None and record.download_hash is not None
+    assert record.download_hash == hashlib.sha256(latest).hexdigest()
+    assert record.report.location.endswith("vrzn-25.zip")
+    assert stored < 1000  # het tekstblok staat niet in de ruwe levering
+    assert _outcomes(again) == [("24", "overgeslagen"), ("25", "overgeslagen")]
+    assert downloads == 2  # de herhaling vroeg alleen het register
+    assert _outcomes(forced) == [("24", "unchanged"), ("25", "unchanged")]
+    assert _outcomes(discovered) == [
+        ("23", "published"),
+        ("24", "overgeslagen"),
+        ("25", "overgeslagen"),
+    ]
+    assert fake.downloaded == 5
+    assert _rows(test_database_url) == (5, 3, 3)
+    assert _read(runtime, ids) == [
+        ("23", "2023-12-31", Decimal(88000)),
+        ("24", "2024-12-29", Decimal(89356)),
+        ("25", "2025-12-28", Decimal(92352)),
+    ]
+
+
+def test_vervanging_mislukte_vervanging_en_verschuivend_bereik(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    fake = FakeRegister()
+    fake.add(
+        register_filing("A", "2024-12-29", "2025-03-01 10:00:00"), revenue("100", "2024-12-29")
+    )
+    ids = _security(runtime)
+    _import(runtime, fake, ids[0])
+
+    # B vervangt A voor hetzelfde boekjaar, maar de download mislukt eerst.
+    replacement = register_filing("B", "2024-12-29", "2025-06-01 10:00:00")
+    fake.add(replacement, b"storing", status=500)
+    failed = _import(runtime, fake, ids[0])
+    after_failure = _read(runtime, ids)
+    fake.add(replacement, revenue("101", "2024-12-29"))
+    replaced = _import(runtime, fake, ids[0])
+
+    assert _outcomes(failed) == [("B", "failed")]
+    assert failed[0].record is not None and failed[0].record.error == "download gaf HTTP 500"
+    assert after_failure == [("A", "2024-12-29", Decimal(100))]
+    assert _outcomes(replaced) == [("B", "published")]
+    assert _read(runtime, ids) == [("B", "2024-12-29", Decimal(101))]
+    assert _rows(test_database_url)[1:] == (2, 2)  # A blijft als historie bewaard
+
+    # Vijf boekjaren; een zesde schuift het oudste uit het leespad, niet uit de opslag.
+    for source_id, end in [("21", "2022-01-02"), ("22", "2023-01-01"), ("23", "2023-12-31")]:
+        fake.add(register_filing(source_id, end), revenue("90", end))
+    fake.add(register_filing("20", "2021-01-03"), revenue("80", "2021-01-03"))
+    _import(runtime, fake, ids[0])
+    five = [end for _, end, _ in _read(runtime, ids)]
+    fake.add(register_filing("25", "2025-12-28"), revenue("110", "2025-12-28"))
+    _import(runtime, fake, ids[0])
+
+    assert five == ["2021-01-03", "2022-01-02", "2023-01-01", "2023-12-31", "2024-12-29"]
+    assert [end for _, end, _ in _read(runtime, ids)] == [*five[1:], "2025-12-28"]
+    assert (
+        _count(
+            test_database_url,
+            "SELECT count(*) FROM evidence.financial_observations WHERE report_id = '20'",
+        )
+        == 1
+    )
+
+
+def test_andere_lei_en_registerfouten_laten_de_vorige_leveringen_staan(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    fake = FakeRegister()
+    fake.add(register_filing("24", "2024-12-29"), revenue("100", "2024-12-29"))
+    fake.add(register_filing("25", "2025-12-28"), revenue("110", "2025-12-28"))
+    ids = _security(runtime)
+    _import(runtime, fake, ids[0])
+    before = _read(runtime, ids)
+
+    fake.add(
+        register_filing("24", "2024-12-29"), revenue("999", "2024-12-29", "724500ANDERS000000X2")
+    )
+    fake.add(register_filing("25", "2025-12-28", errors=2), revenue("998", "2025-12-28"))
+    downloads = fake.downloaded
+    outcomes = _import(runtime, fake, ids[0], force=True)
+
+    assert _outcomes(outcomes) == [("24", "failed"), ("25", "failed")]
+    errors = [o.record.error if o.record else None for o in outcomes]
+    assert errors == [
+        f"andere onderneming in de rapportage: 724500ANDERS000000X2, verwacht {LEI}",
+        "het register meldt 2 fout(en) in deze rapportage",
+    ]
+    assert fake.downloaded == downloads + 1  # een filing met registerfouten wordt niet opgehaald
+    assert _read(runtime, ids) == before
+
+
+def test_gedeeltelijk_succes_per_filing_atomair_en_herhaling_zonder_dubbelen(
+    test_database_url: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeRegister()
+    runtime = Runtime(
+        Settings(database_url=test_database_url),
+        reporting=EsefSource(fake, "http://gleif.test/api/v1", _FILINGS),
+    )
+    try:
+        fake.add(register_filing("24", "2024-12-29"), revenue("100", "2024-12-29"))
+        fake.add(register_filing("25", "2025-12-28"), revenue("110", "2025-12-28"))
+        ids = _security(runtime)
+        assert _import_reports(runtime, ids[0], False, None) == 0
+        observations = _rows(test_database_url)[2]
+        fake.add(register_filing("24", "2024-12-29"), revenue("101", "2024-12-29"))
+        fake.add(register_filing("25", "2025-12-28"), revenue("111", "2025-12-28"))
+        original = PostgresEvidenceStore.add_report_import
+        seen: list[int] = []
+
+        def fail_second(store: PostgresEvidenceStore, record: ReportImport) -> None:
+            if record.report.source_id == "25":
+                seen.append(
+                    store._session.execute(  # de rijen binnen deze transactie
+                        text("SELECT count(*) FROM evidence.financial_observations")
+                    ).scalar_one()
+                )
+                raise RuntimeError("synthetische fout bij de importregistratie")
+            original(store, record)
+
+        monkeypatch.setattr(PostgresEvidenceStore, "add_report_import", fail_second)
+        capsys.readouterr()
+        status = _import_reports(runtime, ids[0], True, None)
+        report = capsys.readouterr().out
+        monkeypatch.undo()
+
+        assert status == 1
+        assert "filing 24 (boekjaar tot 2024-12-29): gepubliceerd, 1 waarnemingen" in report
+        assert "filing 25 (boekjaar tot 2025-12-28): mislukt; fout: vastleggen mislukt" in report
+        assert seen == [observations + 2]  # de nieuwe waarneming van 25 was toegevoegd
+        assert _read(runtime, ids) == [
+            ("24", "2024-12-29", Decimal(101)),
+            ("25", "2025-12-28", Decimal(110)),
+        ]
+        assert _rows(test_database_url)[2] == observations + 1
+
+        assert _import_reports(runtime, ids[0], True, None) == 0
+        assert _import_reports(runtime, ids[0], True, None) == 0
+        assert _rows(test_database_url)[2] == observations + 2
+        assert _read(runtime, ids) == [
+            ("24", "2024-12-29", Decimal(101)),
+            ("25", "2025-12-28", Decimal(111)),
+        ]
+    finally:
+        runtime.dispose()
+
+
+def test_onbereikbaar_register_en_mislukte_download_zijn_geen_geslaagde_import(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    fake = FakeRegister()
+    fake.add(register_filing("25", "2025-12-28"), b"", status=404)
+    ids = _security(runtime)
+
+    fake.error = URLError("dns")
+    with pytest.raises(ReportingSourceUnavailableError):
+        _import(runtime, fake, ids[0])
+    assert _rows(test_database_url) == (0, 0, 0)
+    fake.error = None
+    failed = _import(runtime, fake, ids[0])
+
+    assert _outcomes(failed) == [("25", "failed")]
+    assert failed[0].failed
+    assert _rows(test_database_url) == (1, 0, 0)
+    assert _read(runtime, ids) == []
+    with pytest.raises(use_cases.ReportNotSelectedError):
+        _import(runtime, fake, ids[0], filing="99")
+
+
+def test_lezen_met_geblokkeerd_netwerk_geeft_dezelfde_waarnemingen(runtime: Runtime) -> None:
+    fake = FakeRegister()
+    fake.add(register_filing("24", "2024-12-29"), revenue("100", "2024-12-29"))
+    fake.add(register_filing("25", "2025-12-28"), revenue("110", "2025-12-28"))
+    ids = _security(runtime)
+    only = _import(runtime, fake, ids[0], filing="25")
+    read = _read(runtime, ids)
+    requests = len(fake.urls)
+
+    fake.error = AssertionError("het leespad mag het register niet aanroepen")
+    blocked = _read(runtime, ids)
+
+    assert _outcomes(only) == [("25", "published")]
+    assert blocked == read == [("25", "2025-12-28", Decimal(110))]
+    assert len(fake.urls) == requests
+
+
+@pytest.mark.parametrize("test_database_url", ["0010"], indirect=True)
+def test_eodhd_rijen_van_voor_de_migratie_lezen_hetzelfde(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    """Koersen via de import en een financiële rij in de vorm van 0010; na de migratie
+    leest EODHD ze ongewijzigd, en een herhaalde import is een controle zonder nieuwe rijen."""
+    fake = FakeEodhd()
+    listing = ListingInput(
+        "XAMS",
+        "VRZN",
+        "EUR",
+        Decimal(1),
+        (ProviderIdentifierInput("eodhd", "VRZN.AS", date(2026, 1, 1)),),
+    )
+    security = use_cases.create_security(runtime.securities, replace(AHOLD, listings=(listing,)))
+    listing_id = security.listings[0].id
+
+    def run() -> Any:
+        return use_cases.import_eodhd(
+            runtime.securities,
+            runtime.evidence,
+            runtime.import_lock,
+            EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake),
+            security_id=security.id,
+            dataset="eod",
+            force=True,
+            now=_NOW,
+        )
+
+    first = run()
+    engine = create_engine(test_database_url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO evidence.financial_observations (delivery_id, "
+                    "normalization_version, position, listing_id, concept, period_kind, "
+                    "provider_key, value, unit, currency, source_path) VALUES (:delivery, 2, 0, "
+                    ":listing, 'netto_omzet', 'boekjaar', '2025-12-31', 92352, 'bedrag', 'EUR', "
+                    "'Financials.Income_Statement.yearly.2025-12-31.totalRevenue')"
+                ),
+                {"delivery": first.record.delivery_id, "listing": listing_id},
+            )
+    finally:
+        engine.dispose()
+    command.upgrade(Config("alembic.ini"), "head")
+    content = use_cases.company_dataset(
+        runtime.securities,
+        runtime.evidence,
+        security.id,
+        listing_id=listing_id,
+        dataset="eod",
+        now=_NOW,
+    )
+    repeated = run()
+
+    assert first.record.outcome == "published"
+    assert [(p.trade_date, p.close) for p in content.facts.prices] == [
+        (date(2026, 11, 2), Decimal("12.3400"))
+    ]
+    assert content.facts.financials == (
+        FinancialObservation(
+            concept="netto_omzet",
+            period_kind="boekjaar",
+            provider_key=date(2025, 12, 31),
+            value=Decimal(92352),
+            unit="bedrag",
+            currency="EUR",
+            source_path="Financials.Income_Statement.yearly.2025-12-31.totalRevenue",
+        ),
+    )
+    assert repeated.record.outcome == "unchanged"
+    assert repeated.record.delivery_id == first.record.delivery_id
+
+
+# --- Contract: een tweede nepimplementatie met de vorm van de SEC -----------------------
+# Eén levering met feiten van meer rapportages (accessienummer per feit), een eigen
+# taxonomietabel en de kern van de normalisatie; opslag en leespad zijn dezelfde.
+
+_US_GAAP = (TaxonomyMapping("netto_omzet", ("us-gaap:Revenues",), "stroom"),)
+
+
+def sec_facts(*values: tuple[str, int]) -> str:
+    """`companyfacts`-vorm: per concept en eenheid feiten met periode en accessienummer."""
+    rows = [
+        {"start": "2024-01-01", "end": "2024-12-31", "val": value, "accn": accn, "form": "10-K"}
+        for accn, value in values
+    ]
+    return json.dumps({"cik": 1, "facts": {"us-gaap": {"Revenues": {"units": {"USD": rows}}}}})
+
+
+def sec_normalize(payload: str) -> NormalizedFacts:
+    """De mapping van de nep-SEC: einddatum is al inclusief; de rapportage per feit."""
+    rows = json.loads(payload)["facts"]["us-gaap"]["Revenues"]["units"]["USD"]
+    facts = [
+        TaggedFact(
+            report_id=row["accn"],
+            concept="us-gaap:Revenues",
+            start=date.fromisoformat(row["start"]),
+            end=date.fromisoformat(row["end"]),
+            value=Decimal(row["val"]),
+            currency="USD",
+            where=f"facts.us-gaap.Revenues.units.USD[{index}]",
+            path=f"us-gaap:Revenues {row['start']}/{row['end']}",
+        )
+        for index, row in enumerate(rows)
+    ]
+    return NormalizedFacts(financials=tagged_financials(facts, _US_GAAP))
+
+
+def test_contract_twee_rapportages_in_een_levering_blijven_herleidbaar(runtime: Runtime) -> None:
+    listing = ListingInput(
+        "XNAS",
+        "VRZN",
+        "USD",
+        Decimal(1),
+        (ProviderIdentifierInput("sec-nep", "0000000001", date(2026, 1, 1)),),
+    )
+    security = use_cases.create_security(runtime.securities, replace(AHOLD, listings=(listing,)))
+    target = ImportTarget(security.listings[0].id, "0000000001", "USD")
+    reference = ReportReference("B", date(2024, 12, 31), _NOW, "http://sec.test/B")
+
+    def record(payload: str) -> ReportImport:
+        delivery = ReportDelivery(reference, "esef", payload, "0" * 64, _NOW, 1, ("0000000001",))
+        with runtime.evidence() as evidence:
+            return evidence.record_report(
+                target,
+                reference,
+                provider="sec-nep",
+                dataset="esef",
+                selection=(reference.period_end, reference.period_end),
+                delivery=delivery,
+                error=None,
+                now=_NOW,
+                normalizer=sec_normalize,
+            )
+
+    conflicting = record(sec_facts(("A", 100), ("A", 101), ("B", 110)))
+    stored = record(sec_facts(("A", 100), ("B", 110), ("A", 100)))
+    content = use_cases.company_reports(
+        runtime.securities, runtime.evidence, security.id, listing_id=target.listing_id
+    )
+
+    assert conflicting.outcome == "failed"
+    assert conflicting.error is not None and "twee waarden" in conflicting.error
+    assert stored.outcome == "published" and stored.fact_count == 2
+    assert [(f.report_id, f.value, f.source_path) for f in content.financials] == [
+        ("A", Decimal(100), "A us-gaap:Revenues 2024-01-01/2024-12-31"),
+        ("B", Decimal(110), "B us-gaap:Revenues 2024-01-01/2024-12-31"),
+    ]
+    assert {(f.concept, f.period_start, f.provider_key) for f in content.financials} == {
+        ("netto_omzet", date(2024, 1, 1), date(2024, 12, 31))
+    }
+    with pytest.raises(InvalidDeliveryError, match="twee waarden"):
+        sec_normalize(sec_facts(("A", 100), ("A", 101)))

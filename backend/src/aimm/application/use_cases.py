@@ -21,8 +21,12 @@ from aimm.evidence.api import (
     ReportingSource,
     SearchPort,
     find_reporting_identity,
+    find_reports,
     prepare_document,
+    report_refusal,
+    report_window,
     search_instruments,
+    select_reports,
 )
 from aimm.evidence.contracts import (
     PROVIDER,
@@ -40,8 +44,14 @@ from aimm.evidence.contracts import (
     ImportResult,
     ImportTarget,
     InstrumentMatch,
+    InvalidDeliveryError,
     MissingProviderIdentifierError,
+    ReportDataset,
+    ReportDelivery,
     ReportingIdentifier,
+    ReportingSourceUnavailableError,
+    ReportOutcome,
+    ReportsContent,
 )
 from aimm.securities.api import Securities
 from aimm.securities.contracts import (
@@ -228,19 +238,19 @@ def confirm_reporting_identity(  # noqa: PLR0913 — de afhankelijkheden blijven
         )
 
 
-def import_target(security: Security, today: datetime) -> ImportTarget:
-    """De notering met een op `today` geldige EODHD-identifier; precies één."""
+def import_target(security: Security, today: datetime, provider: str = PROVIDER) -> ImportTarget:
+    """De notering met een op `today` geldige identifier van `provider`; precies één."""
     targets = [
         ImportTarget(listing.id, identifier.code, listing.currency)
         for listing in security.listings
         for identifier in listing.provider_identifiers
-        if identifier.provider == PROVIDER
+        if identifier.provider == provider
         and identifier.valid_from <= today.date()
         and (identifier.valid_until is None or today.date() <= identifier.valid_until)
     ]
     if len(targets) != 1:
         raise MissingProviderIdentifierError(
-            f"Effect {security.id} heeft {len(targets)} geldige {PROVIDER}-identifiers; "
+            f"Effect {security.id} heeft {len(targets)} geldige {provider}-identifiers; "
             "verwacht precies één"
         )
     return targets[0]
@@ -274,6 +284,111 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
             record = evidence.record_import(target, request, response)
             # Commit bij het verlaten van deze context, vóór het resultaat terugkomt.
             return ImportResult(record, evidence.status(target.listing_id, dataset, now))
+
+
+# De dataset van de gedeponeerde rapportages; ESEF is de eerste implementatie.
+_REPORT_DATASET: ReportDataset = "esef"
+
+
+class ReportNotSelectedError(Exception):
+    """De gevraagde rapportage zit niet in de selectie van deze import."""
+
+
+def import_reports(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    lock: ImportLock,
+    source: ReportingSource,
+    *,
+    security_id: UUID,
+    force: bool,
+    report_id: str | None,
+    now: datetime,
+) -> tuple[ReportOutcome, ...]:
+    """Expliciete import van de gedeponeerde rapportages van de laatste vijf boekjaren.
+
+    Eerst altijd "rapportages vinden", zodat een nieuwe rapportage wordt ontdekt; een
+    onbereikbaar register geeft ReportingSourceUnavailableError en legt niets vast. Daarna
+    per geselecteerde rapportage die niet actueel is (of met `force`) "rapportage ophalen",
+    buiten een open transactie, en vastleggen in een eigen transactie. Een fout bij de ene
+    rapportage laat de andere en de vorige levering van die rapportage staan; de uitkomst
+    per rapportage komt terug. `report_id` beperkt de import tot één rapportage uit de
+    selectie (anders ReportNotSelectedError).
+    """
+    with open_securities() as securities:
+        target = import_target(securities.get_security(security_id), now, source.provider)
+    identifier = ReportingIdentifier(source.provider, target.code)
+    dataset = _REPORT_DATASET
+    with lock():
+        selection = select_reports(
+            find_reports(source, identifier, *report_window(now.date())), now.date()
+        )
+        if not selection:
+            return ()
+        window = (selection[0].period_end, selection[-1].period_end)
+        if report_id is not None:
+            selection = [report for report in selection if report.source_id == report_id]
+            if not selection:
+                raise ReportNotSelectedError(report_id)
+        outcomes: list[ReportOutcome] = []
+        for reference in selection:
+            with open_evidence() as evidence:
+                current = evidence.report_current(
+                    target.listing_id, dataset, reference.source_id, now
+                )
+            if current and not force:
+                outcomes.append(ReportOutcome(reference, None))
+                continue
+            error = report_refusal(reference)
+            delivery: ReportDelivery | None = None
+            requests = 0
+            if error is None:
+                requests = 0 if reference.data_location is None else 1
+                try:
+                    delivery = source.fetch_report(reference)
+                except (ReportingSourceUnavailableError, InvalidDeliveryError) as failure:
+                    error = str(failure)
+            try:
+                with open_evidence() as evidence:
+                    record = evidence.record_report(
+                        target,
+                        reference,
+                        provider=source.provider,
+                        dataset=dataset,
+                        selection=window,
+                        delivery=delivery,
+                        error=error,
+                        now=now,
+                        request_count=requests,
+                    )
+            except Exception as failure:  # deze rapportage is teruggedraaid; ga door
+                _logger.warning(
+                    "Rapportage %s niet vastgelegd: %s",
+                    reference.source_id,
+                    type(failure).__name__,
+                )
+                outcomes.append(
+                    ReportOutcome(reference, None, f"vastleggen mislukt ({type(failure).__name__})")
+                )
+                continue
+            outcomes.append(ReportOutcome(reference, record))
+        return tuple(outcomes)
+
+
+def company_reports(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    *,
+    listing_id: UUID,
+) -> ReportsContent:
+    """De actuele selectie van gedeponeerde rapportages van één notering; alleen lokaal."""
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    if listing_id not in {listing.id for listing in security.listings}:
+        raise ListingNotFoundError
+    with open_evidence() as evidence:
+        return evidence.reports(listing_id, _REPORT_DATASET)
 
 
 def company_data(

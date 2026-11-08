@@ -1,0 +1,88 @@
+# ESEF-import — Uitvoering (run 109)
+
+**Spec:** [spec.md](../spec.md), SHA-256 `6bbec5c2…6926d`, broncommit `f9c1c5d`.
+**Branch:** `delivery/run-109-esef-import`. Geen review, merge of release in deze run.
+
+## Resultaat
+
+- **Contract** (`evidence/contracts.py`, `evidence/api.py`): de poort `ReportingSource` heeft
+  nu ook `fetch_report(reference) -> ReportDelivery` (ruwe levering: payload, hash van de
+  volledige download, ophaaltijd, requests en de identifiers van de onderneming in de
+  feiten). `ReportReference` kreeg `data_location` (het te downloaden bestand) en
+  `error_count`. `FinancialObservation` kreeg `period_start` en `report_id` (beide leeg bij
+  EODHD). Nieuwe contracten `ReportImport`, `ReportOutcome` en `ReportsContent`; de dataset
+  van een rapportage is `ReportDataset = Literal["esef"]`, los van `Dataset`, zodat de
+  HTTP-typen en OpenAPI ongewijzigd blijven.
+- **Normalisatie** (`evidence/normalization.py`, rekenkern): `tagged_financials(facts, table)`
+  normaliseert getagde feiten met een mappingtabel per taxonomie (`een`, `som`, `terugval`),
+  alleen jaarduren van 364 tot en met 371 dagen voor een stroom en datums voor een stand;
+  gelijke feiten tellen één keer, een verschil binnen een rapportage of twee jaarduren met
+  dezelfde einddatum maakt de levering ongeldig. Rapportages blijven gescheiden via
+  `report_id`. `normalize("esef", …)` leest xBRL-JSON: concept op namespace (IFRS van elk
+  jaar), alleen de aspecten concept/entiteit/periode/eenheid, exclusief einde naar inclusief,
+  valuta alleen uit een geldige ISO 4217-eenheid, nil geeft niets, tekst is ongeldig met
+  vindplaats. Tabel `IFRS_ESEF` volgens de spec, met de niet-gemapte posten en de
+  capex-toelichting erbij.
+- **Adapter** (`adapters/esef.py`): `find_reports` leest ook `json_url` en `error_count`;
+  `fetch_report` downloadt het xBRL-JSON-bestand (één request, limiet 200 MB) en bewaart
+  alleen `documentInfo` en de feiten met een eenheid. De transport kreeg een parameter
+  `max_bytes` (EODHD blijft 20 MB).
+- **Import** (`application/use_cases.py`, `Evidence`): `import_reports` vraagt altijd eerst
+  het register, selecteert per periode-einde de laatst geregistreerde filing van de laatste
+  vijf afgesloten boekjaren (`select_reports`), slaat actuele filings (30 dagen) over tenzij
+  `force`, weigert een filing met registerfouten zonder request en haalt de rest buiten een
+  transactie op. `Evidence.record_report` legt per filing levering, waarnemingen en
+  importregel in één transactie vast; een andere LEI is een mislukte import met reden. Een
+  fout bij het vastleggen van één filing wordt per filing gemeld; de andere gaan door.
+  `Evidence.reports` / `company_reports` leest de actuele selectie zonder netwerk.
+- **CLI**: `aimm import esef <effect-id> [--force] [--filing <filing-ID>]`; een regel per
+  filing met uitkomst, download-hash, normalisatieversie en pakket; exit 1 zodra een filing
+  mislukt, het register onbereikbaar is of er geen filings zijn.
+- **Migratie 0011**: de datasetcontroles van `deliveries` en `imports` staan `esef` toe;
+  `financial_observations` kreeg `period_start`, `report_id` en een controle
+  `period_start <= provider_key`; de primaire sleutel is vervangen door een unieke sleutel
+  `NULLS NOT DISTINCT` die de rapportage meetelt. Bestaande rijen veranderen niet.
+- **Verify**: `scripts/verify-esef-live.sh` (nieuw) en één uitzonderingsregel in
+  `scripts/verify-select.sh`, zoals de spec toestaat; `testing.md` noemt dezelfde uitzondering.
+- **Documentatie**: README (sectie Gedeponeerde rapportages: ESEF-import), techstack
+  (tweede bron), ARCHITECTURE.md (rapportage ophalen en het leespad).
+- Niet gewijzigd: EODHD-normalisatie en `NORMALIZATION_VERSION`, HTTP-routes, OpenAPI en
+  frontend, overige beschermde paden.
+
+## Bewijs (werkboom, vóór de commit)
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `163 passed, 63 deselected`; `API-typen actueel`; `LAAG 1 GESLAAGD` |
+| Integratiesuite | `docker compose run --build --rm test` | 0 | `63 passed, 163 deselected` |
+| Eigenaartest stap 1 en 2 in de runner (zelfde Python-regel, met `uv run` in `backend/` op de echte download uit de hoofdmap) | `uv run --locked python -c "…normalize(\"esef\", …)…" …/aholddelhaize-2025-12-28-en.json` | 0 | 2025-12-28: 19 begrippen, `netto_omzet` 92352, `resultaat_voor_belasting` 2895, `leasebetalingen` 1944, `liquide_middelen` 3547, geen `inkoop_eigen_aandelen`; 2024-12-29: `netto_omzet` 89356, `handelsvorderingen` 2721, `kortlopende_beleggingen` 323, `liquide_middelen` 6157 |
+
+De nieuwe tests: `tests/test_esef_normalization.py` (acceptatie 2, laag 1) en
+`tests/test_esef_import_integration.py` (acceptatie 3 en 4: twee filings, herhaling, force,
+nieuwe filing, vervanging en mislukte vervanging, verschuivend bereik, andere LEI en
+registerfouten, gedeeltelijk succes met CLI-uitvoer en exit 1, onbereikbaar register en
+mislukte download, lezen met geblokkeerd register, EODHD-rijen van vóór de migratie, en
+het contract met een nep-SEC met twee rapportages in één levering).
+
+## Zelfcontrole
+
+2 punten hersteld (Correct): een commentaar stond bij de verkeerde regel, en een filing
+zonder xBRL-JSON telde een request dat niet werd gedaan. Verder:
+
+- Correct: de eerste migratietest kon de "voor"-toestand niet met de nieuwe code lezen;
+  vervangen door rijen in de vorm van 0010 die na de migratie ongewijzigd teruglezen.
+- Consistent: CLI-uitvoer, README en verify-script gebruiken dezelfde teksten
+  (`Import esef filing …`, `download-hash`, `normalisatieversie`).
+- Compleet: `grep` op `_read_limited` en `urllib_transport`: alle aanroepen bijgewerkt.
+- YAGNI/KISS: geen HTTP-route of frontend (de spec houdt die ongewijzigd), geen apart
+  importtabel; de rapportage-import gebruikt `evidence.imports` met de verwijzing in
+  `parameters`.
+
+## Beperkingen
+
+- De tweede nepimplementatie (vorm van de SEC) slaat op met dataset `esef`: `ReportDataset`
+  kent alleen die waarde, en een SEC-dataset hoort bij de SEC-implementatie. Leverancier,
+  taxonomietabel en rapportagegrens zijn die van de nep-SEC.
+- De spec noemt een uitbreiding van "de controles op leverancier"; schema `evidence` heeft
+  geen controle op de leverancier, dus alleen de datasetcontroles zijn uitgebreid.
+- De todo is niet bijgewerkt; dat volgt na review, release en acceptatie door Erwin.
