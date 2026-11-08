@@ -76,7 +76,10 @@ zonder het contract te wijzigen.
 - **Registratie:** de import legt de leverancier `esef` en de dataset `esef` vast. De
   migratie breidt de controles op leverancier en dataset in schema `evidence` uit; bestaande
   rijen veranderen niet.
-- Leesacties roepen het register nooit aan (MVP); alleen het importpad doet dat.
+- Leesacties roepen het register nooit aan (MVP). Buiten het importpad doet alleen het
+  zoeken van de rapportage-identiteit dat, volgens de uitzondering in de codestandaard
+  (Leespad voor bedrijfsdata) die de [rapportage-identiteit](../rapportage-identiteit/spec.md)
+  vastlegt.
 
 ### 3. Normalisatie
 
@@ -187,8 +190,8 @@ Regels:
 
 - De mapping in de code komt overeen met de tabel en besluit 9; elke niet-gemapte post en de
   capex-toelichting staan bij de mapping.
-- De ESEF-adapter volgt het patroon van de EODHD-adapter: alleen het importpad roept het
-  register aan; normalisatie en controle blijven rekenkern zonder infrastructuur; de adapter
+- De ESEF-adapter volgt het patroon van de EODHD-adapter: het ophalen gebeurt alleen in het
+  importpad, binnen de netwerkgrens van de codestandaard; normalisatie en controle blijven rekenkern zonder infrastructuur; de adapter
   doet geen commit.
 - Tests toetsen onderscheidend gedrag (mapping, periode, filter, actualiteit per filing,
   foutgevallen), geen implementatiedetails.
