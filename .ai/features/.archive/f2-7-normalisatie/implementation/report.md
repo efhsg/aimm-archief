@@ -71,3 +71,39 @@ de rij een gemapte waarde had; nu altijd. Verder:
 - De todo is niet bijgewerkt; dat volgt na review, release en acceptatie door Erwin.
 - De mappingtabel is getoetst met synthetische data; de vergelijking met het
   jaarverslag 2025 is de acceptatietest van de eigenaar.
+
+<!-- promptmanager-loop-run-trace run=106 -->
+## Runspoor looprun #106
+
+Dit runspoor vat het opgeslagen bewijs van looprun #106 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 106
+- Keten: `Implementation loop`
+- Branch: `delivery/run-106-f2-7-normalisatie` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `a6c0644bc844`, wijzigingen `4f53cda18c2b`, spec `ba055962639e`
+
+### Release
+
+- Releasecommit: `a6c0644bc844`
+- Mergecommit: `a79ba7032cb8`
+- Gedeployde commit: `a79ba7032cb8`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `a6c0644bc844`, wijzigingen `4f53cda18c2b`, spec `ba055962639e`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `a6c0644bc844`, wijzigingen `4f53cda18c2b`, spec `ba055962639e`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel PASS, score 9, gecontroleerde versie basiscommit `a6c0644bc844`, wijzigingen `4f53cda18c2b`, spec `ba055962639e`, bevindingen: geen bevindingen
+
+### Eigenaarsbesluiten
+
+- 2026-11-08 18:06:51: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

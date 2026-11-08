@@ -4,17 +4,17 @@
 verwerkt (FN-001 t/m FN-007, besluit Erwin bij FN-006); financiële review 2 verwerkt
 (FN-001 rest, FN-008, FN-009, besluit Erwin bij FN-009); klaar voor de lus van
 PromptManager.
-**Plan:** [plan van aanpak §5, F2.6/F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** de [todo](../../../project/aimm_todo.md): de import bewaart `fundamentals`
-alleen ruw ([`normalization.py`](../../../backend/src/aimm/evidence/normalization.py)), en
-de bronregels uit [F2.7, Buiten deze proef](../f2-7/spec.md#buiten-deze-proef) wachten op
+**Plan:** [plan van aanpak §5, F2.6/F2.7](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** de [todo](../../../../project/aimm_todo.md): de import bewaart `fundamentals`
+alleen ruw ([`normalization.py`](../../../../backend/src/aimm/evidence/normalization.py)), en
+de bronregels uit [F2.7, Buiten deze proef](../../f2-7/spec.md#buiten-deze-proef) wachten op
 genormaliseerde leverancierswaarden. F2.9 (bronselectie en snapshots) en fase 3 bouwen hierop.
-**Bronnen:** [canonical-validatie](../../../project/aimm_canonical_validatie.md) §2
+**Bronnen:** [canonical-validatie](../../../../project/aimm_canonical_validatie.md) §2
 (gegevenslijst), §3 (mapping, tekens, nullen, kwartalen, kalender) en §4 punten 6–7;
-[MVP → Lokale bedrijfsdata](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron);
-[codestandaard](../../../.claude/rules/coding-standards.md);
-[testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+[MVP → Lokale bedrijfsdata](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron);
+[codestandaard](../../../../.claude/rules/coding-standards.md);
+[testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Resultaat
