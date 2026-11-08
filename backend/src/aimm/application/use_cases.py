@@ -7,7 +7,8 @@ publieke module-API (`Securities`, `Backups`, `Evidence`) levert binnen één tr
 import logging
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import date, datetime
 from uuid import UUID
 
 from aimm.backups.api import Backups
@@ -17,7 +18,9 @@ from aimm.evidence.api import (
     DocumentStorage,
     EodhdPort,
     Evidence,
+    ReportingSource,
     SearchPort,
+    find_reporting_identity,
     prepare_document,
     search_instruments,
 )
@@ -33,13 +36,22 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentUpload,
     ExtractedText,
+    IdentitySearch,
     ImportResult,
     ImportTarget,
     InstrumentMatch,
     MissingProviderIdentifierError,
+    ReportingIdentifier,
 )
 from aimm.securities.api import Securities
-from aimm.securities.contracts import CreateSecurity, FictitiousSecuritySeed, Security
+from aimm.securities.contracts import (
+    CreateSecurity,
+    FictitiousSecuritySeed,
+    InvalidIdentityError,
+    ListingNotFoundError,
+    ProviderIdentifierInput,
+    Security,
+)
 
 type OpenSecurities = Callable[[], AbstractContextManager[Securities]]
 type OpenBackups = Callable[[], AbstractContextManager[Backups]]
@@ -51,10 +63,6 @@ type Clock = Callable[[], datetime]
 type DocumentFileLock = Callable[[str], AbstractContextManager[None]]
 
 _logger = logging.getLogger(__name__)
-
-
-class ListingNotFoundError(Exception):
-    """De notering hoort niet bij dit effect."""
 
 
 DEMO_SECURITY = FictitiousSecuritySeed(
@@ -123,6 +131,101 @@ def search_securities(search: SearchPort | None, query: str) -> list[InstrumentM
     if search is None:
         raise SearchUnavailableError
     return search_instruments(search, query)
+
+
+class MissingIsinError(Exception):
+    """Het effect heeft geen ISIN; zonder ISIN is er geen rapportage-identiteit te zoeken."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReportingListing:
+    """Een notering als doel voor de rapportage-identiteit.
+
+    `existing_code` is een identifier van de rapportagebron die vandaag of later geldt;
+    bevestigen vervangt die niet.
+    """
+
+    listing_id: UUID
+    exchange: str
+    symbol: str
+    existing_code: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReportingIdentitySearch:
+    search: IdentitySearch
+    listings: tuple[ReportingListing, ...]
+    # Eén notering: die; meer: de notering met de geldige EODHD-identifier, anders geen.
+    preselected_listing_id: UUID | None
+
+
+def search_reporting_identity(
+    open_securities: OpenSecurities,
+    source: ReportingSource,
+    security_id: UUID,
+    *,
+    query: str,
+    now: datetime,
+) -> ReportingIdentitySearch:
+    """Zoek de onderneming bij de rapportagebron: buiten een transactie, slaat niets op.
+
+    Zonder ISIN (MissingIsinError) of met een ongeldige zoekterm (InvalidSearchQueryError)
+    volgt geen request; een onbereikbare bron geeft ReportingSourceUnavailableError.
+    """
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    if security.isin is None:
+        raise MissingIsinError
+    search = find_reporting_identity(source, query, security.isin)
+    today = now.date()
+    listings = tuple(
+        ReportingListing(
+            listing.id,
+            listing.exchange,
+            listing.symbol,
+            next(
+                (
+                    identifier.code
+                    for identifier in listing.provider_identifiers
+                    if identifier.provider == source.provider
+                    and (identifier.valid_until is None or identifier.valid_until >= today)
+                ),
+                None,
+            ),
+        )
+        for listing in security.listings
+    )
+    if len(listings) == 1:
+        preselected: UUID | None = listings[0].listing_id
+    else:
+        try:
+            preselected = import_target(security, now).listing_id
+        except MissingProviderIdentifierError:
+            preselected = None
+    return ReportingIdentitySearch(search, listings, preselected)
+
+
+def confirm_reporting_identity(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
+    open_securities: OpenSecurities,
+    source: ReportingSource,
+    security_id: UUID,
+    *,
+    listing_id: UUID,
+    identifier: ReportingIdentifier,
+    today: date,
+) -> Security:
+    """Zet de bevestigde identifier op de doelnotering, geldig vanaf vandaag.
+
+    Eén transactie; het resultaat komt pas terug na de commit bij het sluiten.
+    """
+    if identifier.provider != source.provider:
+        raise InvalidIdentityError(f"Leverancier: verwacht {source.provider}")
+    with open_securities() as securities:
+        return securities.add_provider_identifier(
+            security_id,
+            listing_id,
+            ProviderIdentifierInput(identifier.provider, identifier.code, today),
+        )
 
 
 def import_target(security: Security, today: datetime) -> ImportTarget:

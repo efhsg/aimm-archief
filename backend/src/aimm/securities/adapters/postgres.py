@@ -212,6 +212,16 @@ class PostgresSecuritiesStore:
             is not None
         )
 
+    def lock_listing(self, security_id: UUID, listing_id: UUID) -> bool:
+        return (
+            self._session.scalar(
+                select(ListingRecord.id)
+                .where(ListingRecord.id == listing_id, ListingRecord.security_id == security_id)
+                .with_for_update()
+            )
+            is not None
+        )
+
     def add_provider_identifier(
         self, identifier_id: UUID, listing_id: UUID, identifier: ProviderIdentifierInput
     ) -> None:

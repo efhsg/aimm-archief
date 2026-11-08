@@ -43,8 +43,10 @@ worden niet hergebruikt als rekeninvoer of API-schema.
 
 Volg het [lokale gegevenscontract](../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron):
 alleen het Evidence-importpad roept de leveranciersadapter aan; een ontbrekend of verouderd
-gegeven activeert geen netwerkfallback. De enige uitzondering is zoeken bij het aanmaken
-van een aandeel (F2.1): Evidence levert via de adapter een voorstel en slaat niets op; geen
+gegeven activeert geen netwerkfallback. Er zijn twee uitzonderingen, met dezelfde grenzen:
+zoeken bij het aanmaken van een aandeel (F2.1) en zoeken van de rapportage-identiteit op de
+dossierpagina (via de rapportagebron). Evidence levert via de adapter een voorstel, buiten
+een transactie, en slaat niets op; pas een bevestiging door de gebruiker schrijft. Geen
 lees- of analysepad gebruikt het. Controleer dit met een geblokkeerde
 leverancier en een requestteller; hetzelfde geldt voor financiële tools die een LLM
 aanroept.

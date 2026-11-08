@@ -9,6 +9,9 @@ SECURITY_NAME_MAX_LENGTH = 200
 DUPLICATE_ISIN_MESSAGE = "Er bestaat al een effect met deze ISIN"
 DUPLICATE_LISTING_MESSAGE = "Deze beurs en ticker zijn al gekoppeld"
 DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE = "Deze leverancier en code zijn al gekoppeld"
+LISTING_HAS_PROVIDER_MESSAGE = (
+    "Deze notering heeft al een geldige identifier van deze leverancier; er is niets vervangen"
+)
 # Vaste keuzes bij het aanmaken; opgeslagen afwijkende of lege waarden blijven leesbaar.
 # De frontend (`security-create.tsx`) houdt dezelfde lijst aan.
 SHARE_CLASSES = ("Gewoon", "Preferent", "Klasse A", "Klasse B", "Certificaat")
@@ -97,6 +100,10 @@ class SecurityNotFoundError(Exception):
     def __init__(self, security_id: UUID) -> None:
         super().__init__(f"Effect {security_id} bestaat niet")
         self.security_id = security_id
+
+
+class ListingNotFoundError(Exception):
+    """De notering hoort niet bij dit effect."""
 
 
 class InvalidSecurityNameError(ValueError):

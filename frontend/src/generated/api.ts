@@ -141,6 +141,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/reporting-identity/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Reporting Identity
+         * @description Zoekt de onderneming op naam bij de rapportagebron; slaat niets op.
+         */
+        get: operations["search_reporting_identity_api_v1_securities__security_id__reporting_identity_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/reporting-identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Reporting Identity
+         * @description Slaat de bevestigde identifier op de notering op en geeft het effect na de commit.
+         */
+        post: operations["confirm_reporting_identity_api_v1_securities__security_id__reporting_identity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/company-data": {
         parameters: {
             query?: never;
@@ -392,6 +432,21 @@ export interface components {
             /** Datasets */
             datasets: components["schemas"]["DatasetStatus"][];
         };
+        /**
+         * ConfirmReportingIdentityRequest
+         * @description De bevestigde kandidaat en de doelnotering; onbekende velden geven 422.
+         */
+        ConfirmReportingIdentityRequest: {
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Provider */
+            provider: string;
+            /** Code */
+            code: string;
+        };
         /** CreateSecurityRequest */
         CreateSecurityRequest: {
             /** Company Name */
@@ -537,6 +592,28 @@ export interface components {
         HealthResponse: {
             /** Status */
             status: string;
+        };
+        /**
+         * IdentityCandidate
+         * @description Eén onderneming uit het register, met de twee controles van de rapportagebron.
+         *
+         *     `active` zegt of de registratie volgens de bron geldig en actief is; `status` is de
+         *     leesbare status van de bron.
+         */
+        IdentityCandidate: {
+            identifier: components["schemas"]["ReportingIdentifier"];
+            /** Legal Name */
+            legal_name: string;
+            /** Country */
+            country: string;
+            /** Status */
+            status: string;
+            /** Active */
+            active: boolean;
+            /** Isin Linked */
+            isin_linked: boolean;
+            /** Has Reports */
+            has_reports: boolean;
         };
         /** ImportRecord */
         ImportRecord: {
@@ -747,6 +824,51 @@ export interface components {
         RenameSecurityRequest: {
             /** Name */
             name: string;
+        };
+        /**
+         * ReportingIdentifier
+         * @description De leveranciersidentifier van de rapportagebron, zoals die op een notering komt.
+         */
+        ReportingIdentifier: {
+            /** Provider */
+            provider: string;
+            /** Code */
+            code: string;
+        };
+        /**
+         * ReportingIdentitySearchResponse
+         * @description Kandidaten met beide controles eerst, de voorselectie en de doelnoteringen.
+         */
+        ReportingIdentitySearchResponse: {
+            /** Candidates */
+            candidates: components["schemas"]["IdentityCandidate"][];
+            preselected: components["schemas"]["ReportingIdentifier"] | null;
+            /** Notices */
+            notices: string[];
+            /** Listings */
+            listings: components["schemas"]["ReportingListing"][];
+            /** Preselected Listing Id */
+            preselected_listing_id: string | null;
+        };
+        /**
+         * ReportingListing
+         * @description Een notering als doel voor de rapportage-identiteit.
+         *
+         *     `existing_code` is een identifier van de rapportagebron die vandaag of later geldt;
+         *     bevestigen vervangt die niet.
+         */
+        ReportingListing: {
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Exchange */
+            exchange: string;
+            /** Symbol */
+            symbol: string;
+            /** Existing Code */
+            existing_code: string | null;
         };
         /** SecurityResponse */
         SecurityResponse: {
@@ -1294,6 +1416,133 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    search_reporting_identity_api_v1_securities__security_id__reporting_identity_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportingIdentitySearchResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of onbekende notering */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Zoekterm ongeldig of effect zonder ISIN */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description De rapportagebron is niet bereikbaar */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_reporting_identity_api_v1_securities__security_id__reporting_identity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmReportingIdentityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of onbekende notering */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description De notering heeft al een identifier van deze bron */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldige identifier */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
