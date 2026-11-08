@@ -13,6 +13,8 @@ from decimal import Decimal, InvalidOperation
 from aimm.evidence.contracts import (
     CapitalAction,
     Dataset,
+    FinancialObservation,
+    FinancialPeriodKind,
     InvalidDeliveryError,
     NormalizedFacts,
     PriceObservation,
@@ -35,7 +37,7 @@ def parse_payload(text: str) -> object:
 
 
 def normalize(dataset: Dataset, payload_text: str, listing_currency: str) -> NormalizedFacts:
-    """Feiten uit de opgeslagen payload; `fundamentals` levert in F2.6 nog geen feiten."""
+    """Feiten uit de opgeslagen payload."""
     payload = parse_payload(payload_text)
     normalizers: dict[Dataset, Callable[[object, str], NormalizedFacts]] = {
         "eod": _eod,
@@ -176,8 +178,135 @@ def _splits(payload: object, _: str) -> NormalizedFacts:
     return NormalizedFacts(capital_actions=tuple(actions))
 
 
+# Mapping van `fundamentals` naar begrippen (canonical-validatie §2/§3): begrip, sectie
+# onder `Financials`, veld en factor. Bewust niet gemapt, met reden:
+# - `bruto_schuld_zonder_leases`: de documentafleiding heeft voorkeur; geen impliciete
+#   mapping van `shortLongTermDebtTotal` of `shortTermDebt`.
+# - `leasebetalingen`, `leaseaflossingen`: geen passende post;
+#   `otherCashflowsFromFinancingActivities` is afgewezen.
+# - `opname_aflossing_schuld_bruto`: `netBorrowings` is netto.
+# - `minderheidsbelangen`: `minorityInterest` staat structureel op nul.
+# - `resultaat_voor_belasting`: `incomeBeforeTax` telt het aandeel in joint ventures en
+#   deelnemingen mee; de gerapporteerde waarde komt uit het document.
+# - Onbruikbaar: `freeCashFlow`, `ebit`, `Highlights.EBITDA`; ook `taxProvision`,
+#   `Cash_Flow.depreciation` en `reconciledDepreciation` niet. `Earnings` en `Highlights`
+#   vallen buiten deze normalisatie.
+_FINANCIALS: tuple[tuple[str, str, str, int], ...] = (
+    ("netto_omzet", "Income_Statement", "totalRevenue", 1),
+    ("brutomarge", "Income_Statement", "grossProfit", 1),
+    ("bedrijfsresultaat_ifrs", "Income_Statement", "operatingIncome", 1),
+    ("afschrijvingen_amortisatie", "Income_Statement", "depreciationAndAmortization", 1),
+    ("rentelasten_totaal", "Income_Statement", "interestExpense", 1),
+    ("rentebaten", "Income_Statement", "interestIncome", 1),
+    ("belastinglast", "Income_Statement", "incomeTaxExpense", 1),
+    ("nettowinst_gewone_aandeelhouders", "Income_Statement", "netIncome", 1),
+    ("resultaat_beeindigde_activiteiten", "Income_Statement", "discontinuedOperations", 1),
+    ("aandelengebaseerde_beloning", "Cash_Flow", "stockBasedCompensation", 1),
+    ("operationele_kasstroom", "Cash_Flow", "totalCashFromOperatingActivities", 1),
+    ("capex_totaal", "Cash_Flow", "capitalExpenditures", 1),  # positief is uitgave
+    ("mutatie_werkkapitaal", "Cash_Flow", "changeInWorkingCapital", 1),
+    ("betaald_dividend", "Cash_Flow", "dividendsPaid", 1),  # positief is uitgave
+    # Saldo, negatief is netto inkoop; het begrip is netto inkoop, positief is uitgaand.
+    ("inkoop_eigen_aandelen", "Cash_Flow", "salePurchaseOfStock", -1),
+    # `cashAndEquivalents` is bij Ahold leeg; de definitie van `cash` wisselt per jaar (E→D).
+    ("liquide_middelen", "Balance_Sheet", "cash", 1),
+    ("kortlopende_beleggingen", "Balance_Sheet", "shortTermInvestments", 1),
+    ("leaseverplichtingen", "Balance_Sheet", "capitalLeaseObligations", 1),
+    ("voorraden", "Balance_Sheet", "inventory", 1),
+    ("handelsvorderingen", "Balance_Sheet", "netReceivables", 1),
+    ("schulden_aan_leveranciers", "Balance_Sheet", "accountsPayable", 1),
+    ("eigen_vermogen", "Balance_Sheet", "totalStockholderEquity", 1),
+)
+_FINANCIAL_PERIODS: tuple[tuple[str, FinancialPeriodKind], ...] = (
+    ("yearly", "boekjaar"),
+    ("quarterly", "kwartaal"),
+)
+_SHARE_PERIODS: tuple[tuple[str, FinancialPeriodKind], ...] = (
+    ("annual", "boekjaar"),
+    ("quarterly", "kwartaal"),
+)
+
+
 def _fundamentals(payload: object, _: str) -> NormalizedFacts:
-    # F2.6 bewaart alleen de ruwe levering; de normalisatie volgt in F2.7.
+    """Financiële waarnemingen per begrip en leveranciersperiode; de valuta komt alleen uit
+    `currency_symbol` van de sectie, nooit uit een standaard of de notering."""
     if not isinstance(payload, dict) or not isinstance(payload.get("General"), dict):
         raise InvalidDeliveryError("fundamentals: verwacht een object met General")
-    return NormalizedFacts()
+    financials = _object(payload, "Financials", "Financials")
+    found: list[FinancialObservation] = []
+    for concept, section_name, field, factor in _FINANCIALS:
+        where = f"Financials.{section_name}"
+        section = _object(financials, section_name, where)
+        for period_name, kind in _FINANCIAL_PERIODS:
+            for key, row in _object(section, period_name, f"{where}.{period_name}").items():
+                row_where = f"{where}.{period_name}.{key}"
+                provider_key = _key_date(key, row_where)
+                if not isinstance(row, dict):
+                    raise InvalidDeliveryError(f"{row_where}: verwacht een object")
+                value = _decimal(row, field, row_where)
+                if value is None:
+                    continue
+                found.append(
+                    FinancialObservation(
+                        concept=concept,
+                        period_kind=kind,
+                        provider_key=provider_key,
+                        value=value if factor == 1 else Decimal(0) - value,
+                        unit="bedrag",
+                        currency=_section_currency(section, where),
+                        source_path=f"{row_where}.{field}",
+                    )
+                )
+    shares = _object(payload, "outstandingShares", "outstandingShares")
+    for period_name, kind in _SHARE_PERIODS:
+        where = f"outstandingShares.{period_name}"
+        seen: set[date] = set()
+        for key, row in _object(shares, period_name, where).items():
+            row_where = f"{where}.{key}"
+            if not isinstance(row, dict):
+                raise InvalidDeliveryError(f"{row_where}: verwacht een object")
+            provider_key = _required_date(row, "dateFormatted", row_where)
+            value = _decimal(row, "shares", row_where)
+            if value is None:
+                continue
+            if provider_key in seen:
+                raise InvalidDeliveryError(f"{row_where}.dateFormatted: dubbel {provider_key}")
+            seen.add(provider_key)
+            found.append(
+                FinancialObservation(
+                    concept="aandelen_uitstaand",
+                    period_kind=kind,
+                    provider_key=provider_key,
+                    value=value,
+                    unit="aantal",
+                    currency=None,
+                    source_path=f"{row_where}.shares",
+                )
+            )
+    return NormalizedFacts(financials=tuple(found))
+
+
+def _object(parent: Mapping[str, object], name: str, where: str) -> Mapping[str, object]:
+    """Een deelobject; ontbreekt het of is het leeg (EODHD geeft dan soms `[]`), dan leeg."""
+    value = parent.get(name)
+    if value is None or value == []:
+        return {}
+    if not isinstance(value, dict):
+        raise InvalidDeliveryError(f"{where}: verwacht een object")
+    return value
+
+
+def _key_date(key: str, where: str) -> date:
+    try:
+        if _DATE.fullmatch(key):
+            return date.fromisoformat(key)
+    except ValueError:
+        pass
+    raise InvalidDeliveryError(f"{where}: sleutel is geen datum JJJJ-MM-DD")
+
+
+def _section_currency(section: Mapping[str, object], where: str) -> str:
+    currency = section.get("currency_symbol")
+    if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
+        raise InvalidDeliveryError(f"{where}.currency_symbol: verwacht een ISO 4217-code")
+    return currency

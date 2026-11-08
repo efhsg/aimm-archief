@@ -1,4 +1,4 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0008).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0010).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
@@ -9,7 +9,7 @@ dataset is de levering van de laatste geslaagde import. De adapter commit nooit.
 
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any, TypeIs, get_args
+from typing import Any, Literal, TypeIs, get_args
 from uuid import UUID
 
 from sqlalchemy import Row, text
@@ -27,6 +27,8 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentSourceType,
     ExtractionStatus,
+    FinancialObservation,
+    FinancialPeriodKind,
     ImportOutcome,
     ImportRecord,
     ImportTarget,
@@ -52,6 +54,14 @@ def _is_outcome(value: object) -> TypeIs[ImportOutcome]:
 
 def _is_kind(value: object) -> TypeIs[CapitalActionKind]:
     return value in get_args(CapitalActionKind)
+
+
+def _is_financial_kind(value: object) -> TypeIs[FinancialPeriodKind]:
+    return value in get_args(FinancialPeriodKind)
+
+
+def _is_financial_unit(value: object) -> TypeIs[Literal["bedrag", "aantal"]]:
+    return value in ("bedrag", "aantal")
 
 
 def _is_media_type(value: object) -> TypeIs[DocumentMediaType]:
@@ -335,6 +345,30 @@ class PostgresEvidenceStore:
                     for position, a in enumerate(facts.capital_actions)
                 ],
             )
+        if facts.financials:
+            self._session.execute(
+                text(
+                    "INSERT INTO evidence.financial_observations (delivery_id, "
+                    "normalization_version, position, listing_id, concept, period_kind, "
+                    "provider_key, value, unit, currency, source_path) VALUES (:delivery_id, "
+                    ":version, :position, :listing_id, :concept, :period_kind, :provider_key, "
+                    ":value, :unit, :currency, :source_path)"
+                ),
+                [
+                    base
+                    | {
+                        "position": position,
+                        "concept": f.concept,
+                        "period_kind": f.period_kind,
+                        "provider_key": f.provider_key,
+                        "value": f.value,
+                        "unit": f.unit,
+                        "currency": f.currency,
+                        "source_path": f.source_path,
+                    }
+                    for position, f in enumerate(facts.financials)
+                ],
+            )
 
     def add_import(self, record: ImportRecord) -> None:
         query = text(
@@ -418,7 +452,33 @@ class PostgresEvidenceStore:
                     denominator=row.denominator,
                 )
             )
-        return NormalizedFacts(prices=prices, capital_actions=tuple(actions))
+        financials: list[FinancialObservation] = []
+        for row in self._session.execute(
+            text(
+                "SELECT concept, period_kind, provider_key, value, unit, currency, source_path "
+                "FROM evidence.financial_observations WHERE delivery_id = :delivery_id "
+                "AND normalization_version = :version ORDER BY position"
+            ),
+            params,
+        ):
+            if not (_is_financial_kind(row.period_kind) and _is_financial_unit(row.unit)):
+                raise ValueError(
+                    f"Onbekende soort of eenheid in evidence.financial_observations: {row.concept}"
+                )
+            financials.append(
+                FinancialObservation(
+                    concept=row.concept,
+                    period_kind=row.period_kind,
+                    provider_key=row.provider_key,
+                    value=row.value,
+                    unit=row.unit,
+                    currency=row.currency,
+                    source_path=row.source_path,
+                )
+            )
+        return NormalizedFacts(
+            prices=prices, capital_actions=tuple(actions), financials=tuple(financials)
+        )
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None:
         row = self._session.execute(

@@ -31,7 +31,7 @@ MAX_AGE: Mapping[Dataset, timedelta] = {
 
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
-NORMALIZATION_VERSION = 1
+NORMALIZATION_VERSION = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,14 +139,39 @@ class CapitalAction:
     denominator: Decimal | None = None
 
 
+# Periodesoort van een leveranciersrij: `yearly`/`annual` is een boekjaar, `quarterly` een
+# kwartaal. De sleutel is een kalenderlabel, geen einddatum van de periode.
+FinancialPeriodKind = Literal["boekjaar", "kwartaal"]
+
+
+@dataclass(frozen=True, slots=True)
+class FinancialObservation:
+    """Eén leverancierswaarde voor een begrip uit de catalogus, per leveranciersperiode.
+
+    `provider_key` is de datum waaronder de leverancier de rij levert (canonical-validatie
+    §3: een kalenderlabel); pas een expliciete periodekoppeling maakt er een verslagperiode
+    van. `currency` is None alleen bij de eenheid `aantal`. `source_path` wijst de waarde aan
+    in de ruwe levering.
+    """
+
+    concept: str
+    period_kind: FinancialPeriodKind
+    provider_key: date
+    value: Decimal
+    unit: Literal["bedrag", "aantal"]
+    currency: str | None
+    source_path: str
+
+
 @dataclass(frozen=True, slots=True)
 class NormalizedFacts:
     prices: tuple[PriceObservation, ...] = ()
     capital_actions: tuple[CapitalAction, ...] = ()
+    financials: tuple[FinancialObservation, ...] = ()
 
     @property
     def count(self) -> int:
-        return len(self.prices) + len(self.capital_actions)
+        return len(self.prices) + len(self.capital_actions) + len(self.financials)
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +223,9 @@ Unit = Literal[
     "tekst",
     "volgens_maatstaf",
 ]
+# Teken: bij `niet-negatief` is een negatieve waarde ongeldig; bij een uitgave of last noemt
+# de definitie dat positief de uitgave of last is.
+Sign = Literal["niet-negatief", "vrij"]
 ObservationSource = Literal["leverancier", "document", "handmatig"]
 PeriodKind = Literal["boekjaar", "kwartaal", "reeks"]
 CompletenessStatus = Literal["beschikbaar", "ontbrekend", "conflicterend", "ongeldig"]
@@ -235,6 +263,7 @@ class Concept:
     expected_source: ExpectedSource
     obligation: Obligation
     calculation: str | None = None  # alleen bij V*: de berekening die het begrip nodig heeft
+    sign: Sign = "vrij"
 
     def __post_init__(self) -> None:
         if (self.obligation == "V*") != (self.calculation is not None):
@@ -260,7 +289,8 @@ class Observation:
     """Eén waarneming voor een begrip: over een periode óf op een datum.
 
     `document_confirmed` zegt dat een waarde tegen het document is bevestigd;
-    een waarneming uit een document is dat vanzelf.
+    een waarneming uit een document is dat vanzelf. `quarterly` zegt dat de waarde uit een
+    kwartaalrij komt, ook als het een stand op een boekjaareinde is.
     Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
     verwijst dan naar die reeks.
     """
@@ -274,6 +304,7 @@ class Observation:
     period: ReportingPeriod | None = None
     on_date: date | None = None
     document_confirmed: bool = False
+    quarterly: bool = False
 
     def __post_init__(self) -> None:
         if (self.period is None) == (self.on_date is None):
@@ -364,6 +395,19 @@ class CompletenessResult:
         return tuple(
             dict.fromkeys(c.blocked_calculation for c in self.concepts if c.blocked_calculation)
         )
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodLink:
+    """Expliciete koppeling van een leveranciersperiode aan een verslagperiode.
+
+    Komt uit de boekjaarkalender, nooit uit de datum zelf: Ahold-Q1 eindigt rond 20 april,
+    de leverancierssleutel is 31 maart.
+    """
+
+    period_kind: FinancialPeriodKind
+    provider_key: date
+    period: ReportingPeriod
 
 
 class IncompleteCalendarError(ValueError):

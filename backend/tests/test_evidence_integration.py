@@ -4,6 +4,7 @@ Risico's: dubbele feiten bij een gelijke payload, een mislukte import die de laa
 geldige dataset vervangt, en een leespad dat toch de leverancier aanroept.
 """
 
+import json
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -15,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
+from test_evidence_normalization import fundamentals_payload
 from test_security_identity import AHOLD
 
 from aimm.application import use_cases
@@ -22,7 +24,17 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
 from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.contracts import Dataset, ImportBusyError, ImportResult
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.contracts import (
+    NORMALIZATION_VERSION,
+    Dataset,
+    DatasetContent,
+    ImportBusyError,
+    ImportRecord,
+    ImportResult,
+    NormalizedFacts,
+)
+from aimm.evidence.normalization import normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
 
 pytestmark = pytest.mark.integration
@@ -248,3 +260,132 @@ def test_with_search_configured_only_a_search_reaches_the_provider(
         assert (_counts(test_database_url), client.get("/api/v1/securities").json()) == before
     finally:
         runtime.dispose()
+
+
+# --- Financiële waarnemingen uit fundamentals (F2.7-normalisatie) -----------------------
+
+_FUNDAMENTALS = json.dumps(fundamentals_payload(["2025-12-31"], ["2025-09-30"])).encode()
+
+
+def _scalar(url: str, query: str) -> object:
+    engine = create_engine(url, hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            return connection.execute(text(query)).scalar_one()
+    finally:
+        engine.dispose()
+
+
+def _financial_rows(url: str) -> int:
+    count = _scalar(url, "SELECT count(*) FROM evidence.financial_observations")
+    assert isinstance(count, int)
+    return count
+
+
+def _fundamentals(runtime: Runtime, security_id: UUID, listing_id: UUID) -> DatasetContent:
+    return use_cases.company_dataset(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        listing_id=listing_id,
+        dataset="fundamentals",
+        now=_NOW,
+    )
+
+
+def test_fundamentals_import_bewaart_financiele_waarnemingen_eenmalig(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
+    security_id = _security(runtime)
+    expected = normalize("fundamentals", _FUNDAMENTALS.decode(), "EUR").financials
+
+    first = _import(runtime, fake, security_id, "fundamentals")
+    rows = _financial_rows(test_database_url)
+    again = _import(runtime, fake, security_id, "fundamentals")
+    fake.answers["fundamentals"] = (200, b'{"General":{"Code":"VRZN"},"Financials":[1]}')
+    invalid = _import(runtime, fake, security_id, "fundamentals")
+    requests = len(fake.urls)
+    content = _fundamentals(runtime, security_id, first.status.listing_id)
+
+    assert first.record is not None and first.record.normalization_version == 2
+    assert first.record.fact_count == len(expected) == rows == 46
+    assert again.record is not None and again.record.outcome == "unchanged"
+    assert _financial_rows(test_database_url) == rows  # geen nieuwe rijen
+    assert invalid.record is not None and invalid.record.outcome == "failed"
+    assert content.facts.financials == expected  # dezelfde waarnemingen, uit de database
+    assert content.status.last_success is not None
+    assert content.status.last_success.delivery_id == first.record.delivery_id
+    assert len(fake.urls) == requests  # lezen deed geen leveranciersrequest
+
+
+def test_fundamentals_fout_na_financiele_rijen_laat_vorige_levering_staan(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
+    security_id = _security(runtime)
+    previous = _import(runtime, fake, security_id, "fundamentals")
+    before = (_financial_rows(test_database_url), _counts(test_database_url)[0])
+    seen: list[int] = []
+
+    def fail_after_facts(store: PostgresEvidenceStore, record: ImportRecord) -> None:
+        seen.append(
+            store._session.execute(  # de rijen binnen deze transactie
+                text("SELECT count(*) FROM evidence.financial_observations")
+            ).scalar_one()
+        )
+        raise RuntimeError("synthetische fout bij de importregistratie")
+
+    monkeypatch.setattr(PostgresEvidenceStore, "add_import", fail_after_facts)
+    other = fundamentals_payload(["2024-12-31"], [])
+    fake.answers["fundamentals"] = (200, json.dumps(other).encode())
+    with pytest.raises(RuntimeError, match="synthetische fout"):
+        _import(runtime, fake, security_id, "fundamentals")
+    monkeypatch.undo()
+
+    assert seen == [before[0] + 23]  # de nieuwe rijen waren toegevoegd
+    assert (_financial_rows(test_database_url), _counts(test_database_url)[0]) == before
+    content = _fundamentals(runtime, security_id, previous.status.listing_id)
+    assert previous.record is not None and content.status.last_success is not None
+    assert content.status.last_success.delivery_id == previous.record.delivery_id
+    assert {f.provider_key.isoformat() for f in content.facts.financials} == {
+        "2025-12-31",
+        "2025-09-30",
+    }
+
+
+def test_fundamentals_versieovergang_normaliseert_dezelfde_levering_opnieuw(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
+    security_id = _security(runtime)
+    # Versie 1 leverde voor fundamentals geen feiten.
+    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 1)
+    monkeypatch.setattr("aimm.evidence.api.normalize", lambda *_: NormalizedFacts())
+    old = _import(runtime, fake, security_id, "fundamentals")
+    monkeypatch.undo()
+
+    new = _import(runtime, fake, security_id, "fundamentals")
+    rows = _financial_rows(test_database_url)
+    again = _import(runtime, fake, security_id, "fundamentals")
+
+    assert old.record is not None and old.record.normalization_version == 1
+    assert new.record is not None and new.record.normalization_version == NORMALIZATION_VERSION
+    assert new.record.delivery_id == old.record.delivery_id
+    assert rows == 46
+    assert _financial_rows(test_database_url) == rows  # tweede import onder versie 2: niets
+    assert again.record is not None and again.record.outcome == "unchanged"
+    assert (
+        _scalar(
+            test_database_url,
+            "SELECT count(*) FROM evidence.imports WHERE normalization_version = 1",
+        )
+        == 1
+    )
+    content = _fundamentals(runtime, security_id, new.status.listing_id)
+    assert content.status.last_success is not None
+    assert content.status.last_success.normalization_version == NORMALIZATION_VERSION
+    assert len(content.facts.financials) == rows

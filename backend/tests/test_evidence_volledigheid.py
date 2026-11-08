@@ -6,25 +6,34 @@ mist de capex van boekjaar 2022 en heeft een conflicterende aandelenstand op de
 peildatum (leverancier tegenover handmatig, zonder keuze).
 """
 
+import json
 import socket
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 import pytest
+from test_evidence_normalization import fundamentals_payload
 
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
-from aimm.evidence.completeness import check_completeness, expand
+from aimm.evidence.completeness import check_completeness, couple_financials, expand
 from aimm.evidence.contracts import (
+    CombinationResult,
     CompletenessInput,
     CompletenessResult,
     Concept,
+    FinancialObservation,
+    FinancialPeriodKind,
     IncompleteCalendarError,
     Observation,
     ObservationSource,
+    PeriodLink,
     ReportingPeriod,
 )
+from aimm.evidence.normalization import normalize
 
 COMPANY = UUID("00000000-0000-4000-8000-0000000000a1")
 PEILDATUM = date(2025, 11, 5)
@@ -88,8 +97,20 @@ def _observations(concept: Concept, number: int) -> list[Observation]:
     result: list[Observation] = []
     kinds = {"boekjaar"} if need.fiscal_years else set()
     kinds |= {"kwartaal"} if need.quarters else set()
-    for index, period in enumerate(p for p in CALENDAR if p.kind in kinds):
-        result.append(make(value(index, period), period=period))
+    periods = [p for p in CALENDAR if p.kind in kinds]
+    values = {p: value(i, p) for i, p in enumerate(periods)}
+    if concept.unit == "bedrag" and kinds == {"boekjaar", "kwartaal"}:
+        # Kwartalen tellen op tot het jaar, anders zijn ze conflicterend (R3).
+        for year in (p for p in periods if p.kind == "boekjaar"):
+            values[year] = sum(
+                (
+                    Decimal(v)
+                    for q, v in values.items()
+                    if q.kind == "kwartaal" and year.start <= q.start and q.end <= year.end
+                ),
+                Decimal(0),
+            )
+    result.extend(make(values[p], period=p) for p in periods)
     dates = {p.end for p in CALENDAR if p.kind == "boekjaar"} if need.year_ends else set()
     dates |= {p.end for p in CALENDAR if p.kind == "kwartaal"} if need.quarter_ends else set()
     dates |= {PEILDATUM} if need.reference_date else set()
@@ -462,3 +483,281 @@ def test_volledigheid_reeks_met_verkeerde_periodesoort_is_ongeldig() -> None:
         "periodesoort boekjaar, verwacht reeks"
     ]
     assert result.deviations[0].value is None
+
+
+# --- Bronregels R1 tot en met R4 (F2.7-normalisatie) -------------------------------------
+
+
+def _changed(
+    snapshot: CompletenessInput, change: Callable[[Observation], Observation | None]
+) -> CompletenessInput:
+    """Het snapshot met elke waarneming door `change`; None laat haar weg."""
+    kept = (change(o) for o in snapshot.observations)
+    return replace(snapshot, observations=tuple(o for o in kept if o is not None))
+
+
+def _at(result: CompletenessResult, key: str, where: str | date) -> CombinationResult:
+    return next(
+        c
+        for c in result.combinations
+        if c.concept == key
+        and (
+            c.on_date == where if isinstance(where, date) else c.period and c.period.label == where
+        )
+    )
+
+
+def _period(label: str) -> ReportingPeriod:
+    return next(p for p in CALENDAR if p.label == label)
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_volledigheid_r1_leveranciersnul_telt_pas_na_bevestiging(confirmed: bool) -> None:
+    year_end = _period("2024").end
+    snapshot = _changed(
+        complete_snapshot(),
+        lambda o: (
+            replace(o, value=Decimal(0), document_confirmed=confirmed)
+            if o.concept == "eigen_vermogen" and o.on_date == year_end
+            else o
+        ),
+    )
+
+    combination = _at(check_completeness(snapshot), "eigen_vermogen", year_end)
+
+    if confirmed:
+        assert (combination.status, combination.value) == ("beschikbaar", Decimal(0))
+    else:
+        assert (combination.status, combination.reasons) == (
+            "ongeldig",
+            ("leveranciersnul zonder bevestiging",),
+        )
+
+
+def test_volledigheid_r2_teken_negatieve_capex_ongeldig_netto_uitgifte_bruikbaar() -> None:
+    # Boekjaar 2020: geen vereiste kwartalen, dus geen kwartaalaansluiting (R3).
+    def negative(o: Observation) -> Observation:
+        if o.period == _period("2020") and o.concept in ("capex_totaal", "inkoop_eigen_aandelen"):
+            return replace(o, value=Decimal(-5))
+        return o
+
+    result = check_completeness(_changed(complete_snapshot(), negative))
+
+    assert [c.describe() for c in result.deviations] == [
+        "capex_totaal (V) boekjaar 2020: ongeldig — teken past niet bij het begrip"
+    ]
+    assert _at(result, "inkoop_eigen_aandelen", "2020").value == Decimal(-5)
+
+
+def test_volledigheid_r3_kwartalen_die_niet_optellen_zijn_conflicterend() -> None:
+    def off_by_one(o: Observation) -> Observation:
+        if o.concept == "netto_omzet" and o.period == _period("2024-Q2"):
+            return replace(o, value=Decimal(o.value) + 1)
+        return o
+
+    result = check_completeness(_changed(complete_snapshot(), off_by_one))
+
+    assert [(c.period.label, c.status) for c in result.deviations if c.period] == [
+        ("2024-Q1", "conflicterend"),
+        ("2024-Q2", "conflicterend"),
+        ("2024-Q3", "conflicterend"),
+        ("2024-Q4", "conflicterend"),
+    ]
+    assert all(c.value is None and "verschil 1" in c.reasons[0] for c in result.deviations)
+    assert _at(result, "netto_omzet", "2024").status == "beschikbaar"
+
+
+@pytest.mark.parametrize("fourth", ["ontbreekt", "leveranciersnul", "niet gekozen"])
+def test_volledigheid_r3_toetst_niet_zonder_vier_bruikbare_gekozen_kwartalen(fourth: str) -> None:
+    labels = ("2024", "2024-Q1", "2024-Q2", "2024-Q3", "2024-Q4")
+
+    def base(o: Observation) -> Observation | None:
+        if o.concept != "netto_omzet" or o.period is None or o.period.label not in labels:
+            return o
+        if o.period.label == "2024":
+            return replace(o, value=Decimal(100))
+        if o.period.label != "2024-Q4":
+            return replace(o, value=Decimal(20), quarterly=True, document_confirmed=True)
+        if fourth == "ontbreekt":
+            return None
+        if fourth == "leveranciersnul":
+            return replace(o, value=Decimal(0), quarterly=True)
+        return replace(o, value=Decimal(40), quarterly=True, document_confirmed=True, chosen=False)
+
+    result = check_completeness(_changed(complete_snapshot(), base))
+
+    q4 = _at(result, "netto_omzet", "2024-Q4")
+    expected = {
+        "ontbreekt": ("ontbrekend", "geen waarneming"),
+        "leveranciersnul": ("ongeldig", "leveranciersnul zonder bevestiging"),
+        "niet gekozen": ("ontbrekend", "geen gekozen waarneming"),
+    }[fourth]
+    assert q4.status == expected[0]
+    assert expected[1] in q4.reasons
+    assert [_at(result, "netto_omzet", label).status for label in labels[:4]] == ["beschikbaar"] * 4
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_volledigheid_r4_kwartaalwaarde_leverancier_telt_pas_na_bevestiging(
+    confirmed: bool,
+) -> None:
+    # 2025-Q1 ligt in een niet afgesloten boekjaar: R3 toetst niet.
+    snapshot = _changed(
+        complete_snapshot(),
+        lambda o: (
+            replace(o, quarterly=True, document_confirmed=confirmed)
+            if o.concept == "netto_omzet" and o.period == _period("2025-Q1")
+            else o
+        ),
+    )
+
+    result = check_completeness(snapshot)
+
+    quarter = _at(result, "netto_omzet", "2025-Q1")
+    assert quarter.status == ("beschikbaar" if confirmed else "ongeldig")
+    assert quarter.reasons == (() if confirmed else ("waarde niet bevestigd tegen het document",))
+    year = _at(result, "netto_omzet", "2024")  # jaarrij, bron E, niet bevestigd
+    assert year.status == "beschikbaar"
+
+
+@pytest.mark.parametrize("quarterly", [True, False])
+def test_volledigheid_r4_q4_stand_op_boekjaareinde_houdt_de_kwartaalbron(quarterly: bool) -> None:
+    year_end = _period("2024").end
+    snapshot = _changed(
+        complete_snapshot(),
+        lambda o: (
+            replace(o, quarterly=quarterly)
+            if o.concept == "voorraden" and o.on_date == year_end
+            else o
+        ),
+    )
+
+    stock = _at(check_completeness(snapshot), "voorraden", year_end)
+
+    assert stock.status == ("ongeldig" if quarterly else "beschikbaar")
+
+
+# --- Koppeling aan verslagperioden --------------------------------------------------------
+
+_YEAR_2025 = ReportingPeriod("boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28))
+_Q4_2025 = ReportingPeriod("kwartaal", "2025-Q4", date(2025, 9, 29), date(2025, 12, 28))
+_KEY = date(2025, 12, 31)
+_LINKS = (PeriodLink("boekjaar", _KEY, _YEAR_2025), PeriodLink("kwartaal", _KEY, _Q4_2025))
+
+
+def _financial(
+    concept: str, kind: FinancialPeriodKind, value: int = 100, currency: str = "EUR"
+) -> FinancialObservation:
+    unit: Literal["bedrag", "aantal"] = "aantal" if concept == "aandelen_uitstaand" else "bedrag"
+    return FinancialObservation(
+        concept, kind, _KEY, Decimal(value), unit, currency, f"synthetisch.{concept}"
+    )
+
+
+def test_volledigheid_koppeling_jaar_en_q4_met_dezelfde_sleutel() -> None:
+    late = replace(_financial("aandelen_uitstaand", "boekjaar"), provider_key=date(2026, 12, 31))
+
+    year, quarter = couple_financials(
+        [_financial("netto_omzet", "boekjaar"), _financial("netto_omzet", "kwartaal"), late],
+        _LINKS,
+    )
+
+    assert (year.period, year.quarterly) == (_YEAR_2025, False)
+    assert (quarter.period, quarter.quarterly) == (_Q4_2025, True)
+    assert {(o.source, o.chosen, o.document_confirmed) for o in (year, quarter)} == {
+        ("leverancier", False, False)
+    }
+
+
+@pytest.mark.parametrize(
+    "links",
+    [
+        (*_LINKS, PeriodLink("boekjaar", _KEY, replace(_YEAR_2025, label="2026"))),
+        (*_LINKS, PeriodLink("boekjaar", date(2025, 12, 30), _YEAR_2025)),
+        (PeriodLink("kwartaal", _KEY, _YEAR_2025),),
+    ],
+    ids=["herhaald paar", "tweede link naar dezelfde periode", "soortfout"],
+)
+def test_volledigheid_koppeling_ongeldige_links(links: tuple[PeriodLink, ...]) -> None:
+    with pytest.raises(ValueError, match="periodekoppeling"):
+        couple_financials([], links)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_volledigheid_koppeling_gelijke_jaar_en_kwartaalstand_telt_een_keer(
+    reverse: bool,
+) -> None:
+    same = [_financial("voorraden", "boekjaar"), _financial("voorraden", "kwartaal")]
+    other = [_financial("voorraden", "boekjaar"), _financial("voorraden", "kwartaal", 100, "USD")]
+    if reverse:
+        same.reverse()
+        other.reverse()
+
+    (single,) = couple_financials(same, _LINKS)
+    both = couple_financials(other, _LINKS)
+
+    assert (single.on_date, single.period, single.quarterly) == (_YEAR_2025.end, None, False)
+    assert sorted((o.currency, o.quarterly) for o in both) == [("EUR", False), ("USD", True)]
+
+
+def test_volledigheid_koppeling_q4_stand_zonder_jaarrij_houdt_kwartaalvlag() -> None:
+    (stock,) = couple_financials([_financial("voorraden", "kwartaal")], _LINKS)
+
+    assert (stock.on_date, stock.quarterly) == (_YEAR_2025.end, True)
+
+
+# --- Keten: normaliseren, koppelen en controleren ------------------------------------------
+
+
+def test_volledigheid_keten_normalisatie_koppeling_en_controle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def no_network(*args: object, **kwargs: object) -> None:
+        raise AssertionError("netwerk- of databaseaanroep in de keten")
+
+    monkeypatch.setattr(socket.socket, "connect", no_network)
+    monkeypatch.setattr(socket, "create_connection", no_network)
+    years = [p for p in CALENDAR if p.kind == "boekjaar" and "2020" <= p.label <= "2024"]
+    quarters = [p for p in CALENDAR if p.kind == "kwartaal" and "2023-Q4" <= p.label <= "2025-Q3"]
+
+    def key(period: ReportingPeriod) -> date:
+        """Kalenderlabel van de leverancier: het kalenderkwartaal- of jaareinde."""
+        month = 12 if period.kind == "boekjaar" else 3 * int(period.label[-1])
+        year = int(period.label[:4])
+        return date(year, 12, 31) if month == 12 else date(year, month + 1, 1) - _DAY
+
+    links = [PeriodLink("boekjaar", key(p), p) for p in years]
+    links += [PeriodLink("kwartaal", key(p), p) for p in quarters]
+    payload = fundamentals_payload(
+        [key(p).isoformat() for p in years], [key(p).isoformat() for p in quarters]
+    )
+    financials = normalize("fundamentals", json.dumps(payload), "EUR").financials
+    observations = tuple(replace(o, chosen=True) for o in couple_financials(financials, links))
+
+    result = check_completeness(CompletenessInput(COMPANY, PEILDATUM, CALENDAR, observations))
+
+    def statuses(concept: str, quarterly: bool) -> set[tuple[str, tuple[str, ...]]]:
+        return {
+            (c.status, c.reasons)
+            for c in result.combinations
+            if c.concept == concept
+            and c.period is not None
+            and (c.period.kind == "kwartaal") == quarterly
+        }
+
+    unconfirmed = ("ongeldig", ("waarde niet bevestigd tegen het document",))
+    for concept in ("netto_omzet", "operationele_kasstroom", "belastinglast"):  # E, stroom
+        assert statuses(concept, quarterly=False) == {("beschikbaar", ())}
+        assert statuses(concept, quarterly=True) == {unconfirmed}
+    voorraden = {c.on_date: c.status for c in result.combinations if c.concept == "voorraden"}
+    assert {voorraden[p.end] for p in years} == {"beschikbaar"}  # jaarrij, ook bij Q4-ultimo
+    assert {voorraden[p.end] for p in quarters if p.end not in {y.end for y in years}} == {
+        "ongeldig"
+    }
+    for concept in ("capex_totaal", "liquide_middelen", "inkoop_eigen_aandelen"):  # E→D
+        assert {(c.status, c.reasons) for c in result.combinations if c.concept == concept} == {
+            unconfirmed
+        }
+    for concept in ("resultaat_voor_belasting", "bruto_schuld_zonder_leases", "leasebetalingen"):
+        assert {c.status for c in result.combinations if c.concept == concept} == {"ontbrekend"}
+    assert result.outcome == "onvolledig"

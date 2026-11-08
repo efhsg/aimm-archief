@@ -1,7 +1,10 @@
 """Normalisatie en EODHD-adapter zonder database: stille rekenfouten en sleutellekken."""
 
+import json
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -77,6 +80,152 @@ def test_invalid_delivery_is_refused_with_location(
 ) -> None:
     with pytest.raises(InvalidDeliveryError, match=message):
         normalize(dataset, payload, "EUR")
+
+
+# De mapping uit de spec (F2.7-normalisatie §2): begrip, sectie onder Financials en veld.
+MAPPING = (
+    ("netto_omzet", "Income_Statement", "totalRevenue"),
+    ("brutomarge", "Income_Statement", "grossProfit"),
+    ("bedrijfsresultaat_ifrs", "Income_Statement", "operatingIncome"),
+    ("afschrijvingen_amortisatie", "Income_Statement", "depreciationAndAmortization"),
+    ("rentelasten_totaal", "Income_Statement", "interestExpense"),
+    ("rentebaten", "Income_Statement", "interestIncome"),
+    ("belastinglast", "Income_Statement", "incomeTaxExpense"),
+    ("nettowinst_gewone_aandeelhouders", "Income_Statement", "netIncome"),
+    ("resultaat_beeindigde_activiteiten", "Income_Statement", "discontinuedOperations"),
+    ("aandelengebaseerde_beloning", "Cash_Flow", "stockBasedCompensation"),
+    ("operationele_kasstroom", "Cash_Flow", "totalCashFromOperatingActivities"),
+    ("capex_totaal", "Cash_Flow", "capitalExpenditures"),
+    ("mutatie_werkkapitaal", "Cash_Flow", "changeInWorkingCapital"),
+    ("betaald_dividend", "Cash_Flow", "dividendsPaid"),
+    ("inkoop_eigen_aandelen", "Cash_Flow", "salePurchaseOfStock"),
+    ("liquide_middelen", "Balance_Sheet", "cash"),
+    ("kortlopende_beleggingen", "Balance_Sheet", "shortTermInvestments"),
+    ("leaseverplichtingen", "Balance_Sheet", "capitalLeaseObligations"),
+    ("voorraden", "Balance_Sheet", "inventory"),
+    ("handelsvorderingen", "Balance_Sheet", "netReceivables"),
+    ("schulden_aan_leveranciers", "Balance_Sheet", "accountsPayable"),
+    ("eigen_vermogen", "Balance_Sheet", "totalStockholderEquity"),
+)
+# Velden die bewust geen waarneming geven (onbruikbaar of niet de gerapporteerde waarde).
+UNMAPPED = {
+    "Income_Statement": ("ebit", "taxProvision", "incomeBeforeTax", "minorityInterest"),
+    "Cash_Flow": ("freeCashFlow", "depreciation", "netBorrowings"),
+    "Balance_Sheet": ("shortLongTermDebtTotal", "cashAndEquivalents"),
+}
+
+
+def fundamentals_payload(years: list[str], quarters: list[str]) -> dict[str, Any]:
+    """Synthetische `fundamentals`: elk gemapt en een paar ongemapte velden "1000.00";
+    `salePurchaseOfStock` als saldo "-1000.00". Geen echte leveringsdata."""
+
+    def rows(keys: list[str], section: str) -> dict[str, object]:
+        fields = [f for _, s, f in MAPPING if s == section] + list(UNMAPPED[section])
+        return {
+            key: {"date": key}
+            | {f: "-1000.00" if f == "salePurchaseOfStock" else "1000.00" for f in fields}
+            for key in keys
+        }
+
+    def shares(keys: list[str]) -> dict[str, object]:
+        return {
+            str(i): {"date": key[:4], "dateFormatted": key, "shares": 881000000}
+            for i, key in enumerate(keys)
+        }
+
+    return {
+        "General": {"Code": "VRZN", "CurrencyCode": "EUR"},
+        "Highlights": {"EBITDA": 1},
+        "Financials": {
+            section: {
+                "currency_symbol": "EUR",
+                "yearly": rows(years, section),
+                "quarterly": rows(quarters, section),
+            }
+            for section in UNMAPPED
+        },
+        "outstandingShares": {"annual": shares(years), "quarterly": shares(quarters)},
+    }
+
+
+def test_normalisatie_fundamentals_geeft_per_gemapt_veld_een_waarneming() -> None:
+    payload = fundamentals_payload(["2025-12-31"], ["2025-09-30"])
+
+    financials = normalize("fundamentals", json.dumps(payload), "USD").financials
+
+    expected = {
+        (concept, kind, key, f"Financials.{section}.{name}.{key}.{field}")
+        for concept, section, field in MAPPING
+        for name, kind, key in (
+            ("yearly", "boekjaar", "2025-12-31"),
+            ("quarterly", "kwartaal", "2025-09-30"),
+        )
+    } | {
+        ("aandelen_uitstaand", "boekjaar", "2025-12-31", "outstandingShares.annual.0.shares"),
+        ("aandelen_uitstaand", "kwartaal", "2025-09-30", "outstandingShares.quarterly.0.shares"),
+    }
+    found = [
+        (f.concept, f.period_kind, f.provider_key.isoformat(), f.source_path) for f in financials
+    ]
+    assert sorted(found) == sorted(expected)  # geen ebit, taxProvision, incomeBeforeTax, …
+    money = [f for f in financials if f.concept != "aandelen_uitstaand"]
+    assert {(f.unit, f.currency) for f in money} == {("bedrag", "EUR")}  # niet de notering
+    shares = [f for f in financials if f.concept == "aandelen_uitstaand"]
+    assert {(f.unit, f.currency, f.value) for f in shares} == {("aantal", None, Decimal(881000000))}
+
+
+def test_normalisatie_fundamentals_teken_decimalen_nul_en_leeg() -> None:
+    payload = fundamentals_payload(["2025-12-31"], [])
+    payload["Financials"]["Cash_Flow"]["yearly"]["2025-12-31"] |= {
+        "salePurchaseOfStock": "-100.00",
+        "capitalExpenditures": "2564",
+        "dividendsPaid": None,
+        "stockBasedCompensation": "0.00",
+        "changeInWorkingCapital": "",
+    }
+
+    found = {
+        f.concept: f.value
+        for f in normalize("fundamentals", json.dumps(payload), "EUR").financials
+        if f.period_kind == "boekjaar" and f.source_path.startswith("Financials.Cash_Flow")
+    }
+
+    assert found["inkoop_eigen_aandelen"] == Decimal("100.00")  # netto inkoop, positief
+    assert found["capex_totaal"] == Decimal(2564)
+    assert found["aandelengebaseerde_beloning"] == Decimal(0)
+    assert "betaald_dividend" not in found  # null: onbekend, geen nul
+    assert "mutatie_werkkapitaal" not in found
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            lambda p: p["Financials"]["Balance_Sheet"]["yearly"]["2025-12-31"].update(
+                cash="onbekend"
+            ),
+            r"Financials\.Balance_Sheet\.yearly\.2025-12-31\.cash: geen getal",
+        ),
+        (
+            lambda p: p["Financials"]["Cash_Flow"].pop("currency_symbol"),
+            r"Financials\.Cash_Flow\.currency_symbol",
+        ),
+        (
+            lambda p: p["Financials"]["Income_Statement"]["yearly"].update(
+                {"FY2025": {"totalRevenue": "1"}}
+            ),
+            r"Financials\.Income_Statement\.yearly\.FY2025: sleutel is geen datum",
+        ),
+    ],
+)
+def test_normalisatie_fundamentals_ongeldige_levering_noemt_het_pad(
+    change: Callable[[Any], None], message: str
+) -> None:
+    payload = fundamentals_payload(["2025-12-31"], [])
+    change(payload)
+
+    with pytest.raises(InvalidDeliveryError, match=message):
+        normalize("fundamentals", json.dumps(payload), "EUR")
 
 
 def test_eodhd_client_sends_key_only_in_the_url_and_hides_it_in_the_answer() -> None:
