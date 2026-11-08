@@ -159,6 +159,22 @@ de nieuwe kolom; Consistent: README noemt nu ook gemapte feiten zonder eenheid).
 - **R3-F2** (niet blokkerend): gelijk aan R2-F2; stap 3 vraagt toegang tot
   `filings.xbrl.org`, zoals de spec voorschrijft.
 
+## Herstel review 4 (R4-F1, R4-F2)
+
+- **R4-F1** (eigenaartest stap 1 en 2): gelijk aan R2-F1 en R3-F1 en niet met code te
+  herstellen. De oorzaak zit in de tekst van `spec.md`: stap 1 en 2 draaien in de hoofdmap
+  met de gemergde code, op een download die niet in Git mag en die de acceptatieseed niet
+  maakt. Alleen Erwin kan `spec.md` wijzigen. Sinds `89e7dca` is geen code gewijzigd. Het
+  commando van stap 1 opnieuw gedraaid met de code van deze branch (`uv run` in `backend/`
+  van de worktree) op de bestaande download
+  `/projects/aim/aimm/artifacts/esef-proef/download/aholddelhaize-2025-12-28-en.json`:
+  exit 0, log `artifacts/eigenaar-stap1-2-20261108T232542Z.log`, 19 begrippen voor
+  2025-12-28 en alle genoemde waarden van stap 1 en 2 gelijk, zonder
+  `inkoop_eigen_aandelen`. Besluit van Erwin nodig: stap 1 en 2 laten vervallen ten gunste
+  van stap 3, of ze na de merge in de hoofdmap uitvoeren.
+- **R4-F2** (niet blokkerend): gelijk aan R2-F2; stap 3 vraagt toegang tot
+  `filings.xbrl.org`, zoals de spec voorschrijft.
+
 ## Beperkingen
 
 - De tweede nepimplementatie (vorm van de SEC) slaat op met dataset `esef`: `ReportDataset`
