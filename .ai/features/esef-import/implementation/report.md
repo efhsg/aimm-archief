@@ -189,6 +189,36 @@ de nieuwe kolom; Consistent: README noemt nu ook gemapte feiten zonder eenheid).
 - **R5-F2** (niet blokkerend): gelijk aan R2-F2; stap 3 vraagt toegang tot
   `filings.xbrl.org`, zoals de spec voorschrijft.
 
+## Herstel review 6 (R6-F1 t/m R6-F3)
+
+- **R6-F1** (nil-feit bij de terugval): opgelost. Een nil-feit is nu aanwezig maar geen
+  waarneming. `_esef_fact` geeft voor een nil-feit zijn sleutel, en `tagged_financials`
+  krijgt die sleutels als `nil`. Bij een terugval kiest de normalisatie het eerste concept
+  dat er voor de periode is, ook als het nil is; dan volgt geen waarneming. Een nil
+  `CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition` naast
+  `CashAndCashEquivalents` 50 geeft dus geen `liquide_middelen`. Test:
+  `test_som_alleen_compleet_en_kas_valt_alleen_terug_als_kas_zonder_blokkade_ontbreekt`
+  faalde eerst en slaagt nu.
+- **R6-F2** (eigenaartest stap 1 en 2): gelijk aan R2-F1 tot en met R5-F1 en niet door de
+  bouwer te herstellen; alleen Erwin kan `spec.md` wijzigen. Stap 1 opnieuw gedraaid met de
+  code van deze branch (na R6-F1) op de bestaande download: exit 0, log
+  `artifacts/eigenaar-stap1-2-20261108T233209Z.log`, 19 begrippen voor 2025-12-28 met
+  `netto_omzet` 92352.0, `resultaat_voor_belasting` 2895.0, `leasebetalingen` 1944.0 en
+  `liquide_middelen` 3547.0, geen `inkoop_eigen_aandelen`; voor 2024-12-29 `netto_omzet`
+  89356.0, `handelsvorderingen` 2721.0, `kortlopende_beleggingen` 323.0 en
+  `liquide_middelen` 6157.0. Besluit van Erwin nodig: stap 1 en 2 laten vervallen ten
+  gunste van stap 3, of ze na de merge in de hoofdmap uitvoeren.
+- **R6-F3** (niet blokkerend): gelijk aan R2-F2; stap 3 vraagt toegang tot
+  `filings.xbrl.org`, zoals de spec voorschrijft.
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `164 passed, 63 deselected`; `LAAG 1 GESLAAGD` |
+| Integratiesuite | `docker compose run --build --rm test` | 0 | `63 passed, 164 deselected` |
+
+Zelfcontrole herstel: geen. De terugval geldt alleen voor `liquide_middelen`; `een` en
+`som` negeren nil-sleutels zoals voorheen.
+
 ## Beperkingen
 
 - De tweede nepimplementatie (vorm van de SEC) slaat op met dataset `esef`: `ReportDataset`

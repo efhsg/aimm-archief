@@ -327,7 +327,7 @@ def _section_currency(section: Mapping[str, object], where: str) -> str:
 
 ReportPeriodKind = Literal["stroom", "stand"]
 # een: één concept; som: alle onderdelen samen, anders niets; terugval: het eerste concept
-# dat er voor die periode is.
+# dat er voor die periode is, ook als nil (dan geen waarneming).
 Combination = Literal["een", "som", "terugval"]
 # Een stroom telt alleen over een boekjaar: 52 of 53 weken of een kalenderjaar.
 _YEAR_DAYS = range(364, 372)
@@ -363,13 +363,19 @@ class TaxonomyMapping:
     combination: Combination = "een"
 
 
-type _FactKey = tuple[str | None, str, date | None, date]
+# Rapportage, concept, begin (None bij een stand) en einde, beide inclusief.
+type FactKey = tuple[str | None, str, date | None, date]
 
 
 def tagged_financials(
-    facts: Iterable[TaggedFact], table: Sequence[TaxonomyMapping]
+    facts: Iterable[TaggedFact],
+    table: Sequence[TaxonomyMapping],
+    nil: Iterable[FactKey] = (),
 ) -> tuple[FinancialObservation, ...]:
     """Waarnemingen per rapportage, begrip en periode volgens de tabel.
+
+    `nil` wijst de aanwezige nil-feiten aan: die geven geen waarneming, maar ontbreken
+    ook niet, zodat een terugval niet naar het volgende concept gaat.
 
     Een stroom telt alleen over een boekjaar, een stand alleen op een datum. Gelijke feiten
     binnen een rapportage tellen één keer; een verschil binnen een rapportage, of twee
@@ -377,7 +383,8 @@ def tagged_financials(
     Tussen rapportages is een verschil een herpresentatie: twee waarnemingen.
     """
     kinds = {source: mapping.kind for mapping in table for source in mapping.sources}
-    found: dict[_FactKey, TaggedFact] = {}
+    found: dict[FactKey, TaggedFact] = {}
+    nils = set(nil)
     starts: dict[tuple[str | None, str, date], date] = {}
     for fact in facts:
         kind = kinds.get(fact.concept)
@@ -409,7 +416,10 @@ def tagged_financials(
     observations: list[FinancialObservation] = []
     for report_id, start, end in periods:
         for mapping in table:
-            parts = [found.get((report_id, source, start, end)) for source in mapping.sources]
+            keys = [(report_id, source, start, end) for source in mapping.sources]
+            if mapping.combination == "terugval":
+                keys = next(([key] for key in keys if key in found or key in nils), [])
+            parts = [found.get(key) for key in keys]
             observation = _combine(mapping, parts)
             if observation is not None:
                 observations.append(observation)
@@ -538,16 +548,24 @@ def _esef(payload: object, _: str) -> NormalizedFacts:
     info = _object(payload, "documentInfo", "documentInfo")
     namespaces = _object(info, "namespaces", "documentInfo.namespaces")
     facts = _object(payload, "facts", "facts")
-    tagged = [
-        fact
-        for fact_id, raw in facts.items()
-        if (fact := _esef_fact(namespaces, f"facts.{fact_id}", raw)) is not None
-    ]
-    return NormalizedFacts(financials=tagged_financials(tagged, IFRS_ESEF))
+    tagged: list[TaggedFact] = []
+    nil: list[FactKey] = []
+    for fact_id, raw in facts.items():
+        fact = _esef_fact(namespaces, f"facts.{fact_id}", raw)
+        if isinstance(fact, TaggedFact):
+            tagged.append(fact)
+        elif fact is not None:
+            nil.append(fact)
+    return NormalizedFacts(financials=tagged_financials(tagged, IFRS_ESEF, nil))
 
 
-def _esef_fact(namespaces: Mapping[str, object], where: str, raw: object) -> TaggedFact | None:
-    """Het feit als het meetelt: niet-dimensionaal, met een gemapt IFRS-concept en niet nil."""
+def _esef_fact(
+    namespaces: Mapping[str, object], where: str, raw: object
+) -> TaggedFact | FactKey | None:
+    """Het feit als het meetelt: niet-dimensionaal en met een gemapt IFRS-concept.
+
+    Een nil-feit geeft alleen zijn sleutel: het is aanwezig, maar geen waarneming.
+    """
     if not isinstance(raw, dict):
         raise InvalidDeliveryError(f"{where}: verwacht een object")
     dimensions = _object(raw, "dimensions", f"{where}.dimensions")
@@ -564,7 +582,7 @@ def _esef_fact(namespaces: Mapping[str, object], where: str, raw: object) -> Tag
         raise InvalidDeliveryError(f"{where}.dimensions.period: verwacht een periode")
     start, end = _xbrl_period(period, f"{where}.dimensions.period")
     if raw.get("value") is None:
-        return None  # nil: geen waarneming
+        return (None, name, start, end)  # nil: aanwezig, geen waarneming
     value = _decimal(raw, "value", where)
     if value is None:
         raise InvalidDeliveryError(f"{where}.value: geen getal")

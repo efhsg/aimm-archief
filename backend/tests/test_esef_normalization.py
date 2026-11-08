@@ -148,10 +148,13 @@ def test_som_alleen_compleet_en_kas_valt_alleen_terug_als_kas_zonder_blokkade_on
     restricted = "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition"
     without_lease_interest = esef(fact("InterestExpense", "300"), fact(cash, "50", END))
     both = esef(fact(cash, "50", END), fact(restricted, "45", END))
+    restricted_nil = esef(fact(cash, "50", END), fact(restricted, None, END))
 
     assert set(without_lease_interest) == {"liquide_middelen"}
     assert without_lease_interest["liquide_middelen"][2] == Decimal(50)
     assert both["liquide_middelen"][2] == Decimal(45)
+    # Een aanwezig nil-feit ontbreekt niet: geen terugval op de kas.
+    assert restricted_nil == {}
 
 
 def test_herhaald_feit_telt_een_keer_en_valuta_komt_alleen_uit_het_feit() -> None:
