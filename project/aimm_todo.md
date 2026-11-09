@@ -4,13 +4,16 @@
 
 **Status:** Fase 1 geaccepteerd; fase 2 loopt. F2.4, F2.5 en F2.6 zijn gerealiseerd en geverifieerd; F2.4 is op 6 november door Erwin geaccepteerd (run 96), verwijderen op 7 november (run 105). F2.1 is gedeeltelijk gebouwd, F2.2–F2.3 ontbreken, F2.7 heeft een rekenkern (catalogusversie 4) en genormaliseerde leverancierswaarnemingen uit `fundamentals` (normalisatieversie 2, op 8 november geaccepteerd, run 106); bevestiging, keuze en snapshots volgen met F2.9. De rapportage-identiteit (run 107) en de import van ESEF-jaarverslagen (run 109) zijn gebouwd en geaccepteerd: het gedeponeerde jaarverslag is een tweede bron naast EODHD. F2.8 is gebouwd tot en met de leesweergave en F2.9 ontbreekt. Het [brononderzoek voor de jaarverslagaansluiting](../.ai/features/f2-7-jaarverslagaansluiting/implementation/report.md) is voor 2025/2024 uitgevoerd en op 7 november door Erwin geaccepteerd; catalogusversie 3 is dezelfde dag geaccepteerd. Fasen 3–6 zijn nog niet opgeleverd.
 
-Status gecontroleerd op 9 november tegen `main` (`5579ef2`, gelijk aan `origin/main`),
+Status gecontroleerd op 9 november tegen `main` (`d38bba3`, gelijk aan `origin/main`),
 het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis en uitvoeringsverslagen.
 Afgevinkte bouwtaken betekenen niet automatisch volledige fase- of eigenaaracceptatie.
 De laatste codemerge (`3b3e4f3`, ESEF-import) staat live op aimm-dev volgens
 `artifacts/release-20261109T093010Z.log`, met migratie 0011; daarna is alleen Markdown
-gewijzigd. CI op `main` is groen. Een definitieve reviewuitkomst en eigenaaracceptatie van de recente
-lussen zijn niet afzonderlijk vastgelegd. Open acceptatie blijft hieronder zichtbaar.
+gewijzigd. CI op `main` is groen. De code bevat nog geen notities (F2.2–F2.3), geen
+zoeken in passages, geen spreker per passage en geen opslag voor bevestiging, keuze
+of snapshots (F2.9). Bij de lussen van PromptManager staat de eigenaaracceptatie per
+afgevinkte taak; voor zoeken en aandelenklasse (F2.1) en voor F2.8 ontbreken review en
+eigenaaracceptatie nog. Open acceptatie blijft hieronder zichtbaar.
 Alleen documentatie bijgewerkt; bestaande testuitkomsten en logs geraadpleegd, geen
 nieuwe testruns of controles tegen `aimm-dev` uitgevoerd.
 
