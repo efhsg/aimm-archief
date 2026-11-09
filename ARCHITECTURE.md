@@ -143,7 +143,7 @@ concrete adapters. `config.py` valideert de omgeving, `auth.py` controleert de s
 de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
 transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`,
-`aimm identiteit zoek`) zijn de
+`aimm identiteit zoek`, `aimm kalender toon|vastleggen`, `aimm bevestiging`) zijn de
 transportlagen. Het importcommando laadt de leverancierssleutel en maakt via
 `bootstrap.py` de EODHD-adapter aan. De API-dienst krijgt de sleutel als enige
 uitzondering voor zoeken bij het aanmaken (`GET /api/v1/securities/search`); zonder sleutel
@@ -210,6 +210,14 @@ netwerk. Zie [gebruik](README.md#gedeponeerde-rapportages-esef-import).
 `completeness.py` de volledigheidscontrole (F2.7): beide rekenkern zonder opslag of netwerk,
 met publieke typen in `contracts.py`. De controle krijgt boekjaarkalender en waarnemingen als
 gewone waarden en geeft per begrip en periode beschikbaar, ontbrekend, conflicterend of ongeldig.
+
+Boekjaarkalender en bevestiging (F2.9): Evidence bewaart per onderneming (alleen als ID) de
+kalender in `evidence.fiscal_periods`, alleen toevoegen; actueel is per soort en label de
+laatst vastgelegde. `Evidence.record_fiscal_period` toetst de kalender ná het vastleggen
+(`check_fiscal_period`) onder een advisory lock per onderneming in dezelfde transactie.
+`completeness.confirm` (rekenkern) koppelt de actuele EODHD- en ESEF-waarnemingen aan die
+kalender en geeft per begrip en periode conflict, bevestigd of één bron; niets wordt
+gekozen of opgeslagen. Application kiest de notering per bron zoals bij de import.
 
 Documenten per aandeel (F2.4): `api.py` controleert type, grootte en bestandsnaam en
 legt het document vast (`evidence.documents`, uniek per aandeel en SHA-256). Alleen

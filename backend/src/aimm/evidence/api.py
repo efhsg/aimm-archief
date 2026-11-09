@@ -19,12 +19,17 @@ database; PDF's via de poort `_DocumentText` (pdftotext), tekstbestanden met
 `text_passages`. Application roept dat buiten een open transactie aan, tussen
 `start_extraction` en `record_extraction`.
 
+Boekjaarkalender (F2.9): `Evidence.record_fiscal_period` toetst een periode met
+`check_fiscal_period` tegen de kalender ná het vastleggen, onder een lock per onderneming;
+`propose_fiscal_years` stelt jaarperioden uit de ESEF-selectie voor, zonder op te slaan.
+
 Verwijderen (F2.4): `Evidence.delete_document` haalt passages, extractie en document weg
 in de transactie van de aanroeper; `DocumentStorage.remove` verwijdert daarna, buiten die
 transactie, het bestand als `Evidence.file_in_use` zegt dat geen document het nog gebruikt.
 """
 
 import hashlib
+import itertools
 import json
 import re
 import unicodedata
@@ -45,6 +50,8 @@ from aimm.evidence.contracts import (
     DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH,
     DOCUMENT_SOURCE_TYPES,
     EXTRACTION_REASON_MAX_LENGTH,
+    FISCAL_QUARTER_DAYS,
+    FISCAL_YEAR_DAYS,
     MAX_AGE,
     NORMALIZATION_VERSION,
     PROVIDER,
@@ -68,6 +75,9 @@ from aimm.evidence.contracts import (
     ExtractedText,
     ExtractionStatus,
     FinancialObservation,
+    FinancialPeriodKind,
+    FiscalPeriod,
+    FiscalPeriodInput,
     Freshness,
     IdentityCandidate,
     IdentitySearch,
@@ -77,10 +87,12 @@ from aimm.evidence.contracts import (
     InstrumentMatch,
     InvalidDeliveryError,
     InvalidDocumentError,
+    InvalidFiscalPeriodError,
     InvalidSearchQueryError,
     ListingProposal,
     NormalizedFacts,
     PassageNotFoundError,
+    PeriodProposal,
     PreparedDocument,
     ProviderRequest,
     ProviderResponse,
@@ -88,6 +100,7 @@ from aimm.evidence.contracts import (
     ReportDelivery,
     ReportImport,
     ReportingIdentifier,
+    ReportingPeriod,
     ReportReference,
     ReportsContent,
     SearchFailedError,
@@ -266,6 +279,18 @@ class _EvidenceStore(Protocol):
     def passage(
         self, security_id: UUID, document_id: UUID, position: int
     ) -> DocumentPassage | None: ...
+
+    def lock_calendar(self, company_id: UUID) -> None:
+        """Wacht op en houd tot het einde van de transactie het alleenrecht op de kalender."""
+        ...
+
+    def fiscal_periods(self, company_id: UUID) -> list[FiscalPeriod]:
+        """De actuele kalender: per soort en label de laatst vastgelegde, chronologisch."""
+        ...
+
+    def add_fiscal_period(self, company_id: UUID, period: FiscalPeriodInput) -> FiscalPeriod:
+        """Voeg toe; een eerdere periode met hetzelfde label blijft als historie bewaard."""
+        ...
 
 
 class _DocumentFiles(Protocol):
@@ -464,6 +489,93 @@ def report_refusal(reference: ReportReference) -> str | None:
     if reference.error_count:
         return f"het register meldt {reference.error_count} fout(en) in deze rapportage"
     return None
+
+
+_FISCAL_LABELS: dict[FinancialPeriodKind, re.Pattern[str]] = {
+    "boekjaar": re.compile(r"[0-9]{4}"),
+    "kwartaal": re.compile(r"[0-9]{4}-Q[1-4]"),
+}
+_FISCAL_DAYS: dict[FinancialPeriodKind, range] = {
+    "boekjaar": FISCAL_YEAR_DAYS,
+    "kwartaal": FISCAL_QUARTER_DAYS,
+}
+
+
+def _describe(period: ReportingPeriod) -> str:
+    return f"{period.kind} {period.label} ({period.start} t/m {period.end})"
+
+
+def check_fiscal_period(
+    current: Iterable[FiscalPeriod], new: FiscalPeriodInput
+) -> FiscalPeriodInput:
+    """De periode met een opgeschoonde bron, als de kalender ná het vastleggen klopt.
+
+    Hetzelfde label vervangt de actuele periode; de regels gelden voor de kalender zonder
+    die vervangen periode. Anders InvalidFiscalPeriodError met de reden.
+    """
+    source = new.source.strip()
+    if not source:
+        raise InvalidFiscalPeriodError("Bron is verplicht: noem de vindplaats van de periode")
+    if not _FISCAL_LABELS[new.kind].fullmatch(new.label):
+        example = "2025" if new.kind == "boekjaar" else "2025-Q1"
+        raise InvalidFiscalPeriodError(
+            f"Label {new.label!r} past niet bij soort {new.kind} (bijvoorbeeld {example})"
+        )
+    if new.start > new.end:
+        raise InvalidFiscalPeriodError(f"Begin {new.start} ligt na einde {new.end}")
+    days = (new.end - new.start).days + 1
+    allowed = _FISCAL_DAYS[new.kind]
+    if days not in allowed:
+        raise InvalidFiscalPeriodError(
+            f"Een {new.kind} duurt {allowed.start} tot en met {allowed.stop - 1} dagen; "
+            f"{new.label} duurt {days} dagen"
+        )
+    periods = [
+        (p.period, p.eodhd_key) for p in current if (p.kind, p.label) != (new.kind, new.label)
+    ]
+    periods.append((ReportingPeriod(new.kind, new.label, new.start, new.end), new.eodhd_key))
+    for kind in _FISCAL_LABELS:
+        same = sorted((p for p in periods if p[0].kind == kind), key=lambda p: p[0].start)
+        for (previous, _), (period, _) in itertools.pairwise(same):
+            if period.start <= previous.end:
+                raise InvalidFiscalPeriodError(
+                    f"{_describe(period)} overlapt met {_describe(previous)}"
+                )
+        keys: dict[date, str] = {}
+        for period, key in same:
+            if key is None:
+                continue
+            if key in keys:
+                raise InvalidFiscalPeriodError(
+                    f"EODHD-sleutel {key} hoort al bij {kind} {keys[key]}"
+                )
+            keys[key] = period.label
+    years = {p.label: p for p, _ in periods if p.kind == "boekjaar"}
+    for quarter, _ in periods:
+        year = years.get(quarter.label[:4]) if quarter.kind == "kwartaal" else None
+        if year is not None and not (year.start <= quarter.start and quarter.end <= year.end):
+            raise InvalidFiscalPeriodError(
+                f"{_describe(quarter)} ligt niet binnen {_describe(year)}"
+            )
+    return replace(new, source=source)
+
+
+def propose_fiscal_years(
+    calendar: Iterable[FiscalPeriod], financials: Iterable[FinancialObservation]
+) -> tuple[PeriodProposal, ...]:
+    """De jaarperioden van de stromen in een rapportageselectie die nog niet als boekjaar in
+    de kalender staan, met de filings die ze noemen (ook als vergelijkende cijfers)."""
+    known = {(p.start, p.end) for p in calendar if p.kind == "boekjaar"}
+    found: dict[tuple[date, date], set[str]] = {}
+    for financial in financials:
+        if financial.period_start is None or financial.report_id is None:
+            continue
+        period = (financial.period_start, financial.provider_key)
+        if period not in known:
+            found.setdefault(period, set()).add(financial.report_id)
+    return tuple(
+        PeriodProposal(start, end, tuple(sorted(found[start, end]))) for start, end in sorted(found)
+    )
 
 
 def _in_report(observation: FinancialObservation, source_id: str) -> FinancialObservation:
@@ -814,6 +926,18 @@ class Evidence:
         if passage is None:
             raise PassageNotFoundError
         return passage
+
+    def fiscal_calendar(self, company_id: UUID) -> tuple[FiscalPeriod, ...]:
+        """De actuele boekjaarkalender van de onderneming, chronologisch."""
+        return tuple(self._store.fiscal_periods(company_id))
+
+    def record_fiscal_period(self, company_id: UUID, period: FiscalPeriodInput) -> FiscalPeriod:
+        """Leg een periode vast in de transactie van de aanroeper, onder het alleenrecht op
+        de kalender van deze onderneming: twee gelijktijdige schrijvers toetsen zo elk tegen
+        de kalender ná de ander. Ongeldig geeft InvalidFiscalPeriodError en legt niets vast."""
+        self._store.lock_calendar(company_id)
+        checked = check_fiscal_period(self._store.fiscal_periods(company_id), period)
+        return self._store.add_fiscal_period(company_id, checked)
 
     def status(self, listing_id: UUID, dataset: Dataset, now: datetime) -> DatasetStatus:
         success = self._store.last_import(listing_id, dataset, successful=True)
