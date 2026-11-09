@@ -2,13 +2,13 @@
 
 **Status:** ontwerpkeuzes door Erwin akkoord bevonden (8 november 2026: zoeken op naam op de
 dossierpagina met bevestiging, één generieke rapportagebron met implementaties per regio);
-afgesplitst van de [importspec](../../esef-import/spec.md); specreview 1 verwerkt (RI-01 t/m
+afgesplitst van de [importspec](../esef-import/spec.md); specreview 1 verwerkt (RI-01 t/m
 RI-08, besluit Erwin bij RI-01: doelnotering kiezen, voorgeselecteerd de EODHD-notering);
 nog niet vrijgegeven voor de lus.
 **Plan:** [plan van aanpak §5, F2.6/F2.7](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** [besluit 9](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur):
 gedeponeerde rapportages worden de primaire bron voor jaarcijfers. De import van die
-rapportages ([importspec](../../esef-import/spec.md)) heeft per notering een betrouwbare
+rapportages ([importspec](../esef-import/spec.md)) heeft per notering een betrouwbare
 identiteit bij het register nodig. Een LEI typen is foutgevoelig: zoeken op "Ahold Delhaize"
 geeft bij GLEIF 8 geldige, actieve entiteiten, waarvan één de beursgenoteerde.
 **Bronnen:** [MVP → Lokale bedrijfsdata](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron);
@@ -27,7 +27,7 @@ leveranciersidentifier van de rapportagebron. Voor Europa is dat `esef` met de L
 
 Evidence krijgt een poort **rapportagebron**, naast die van EODHD, met per regio een adapter.
 Deze opdracht levert de eerste twee operaties en de ESEF-adapter; de
-[importspec](../../esef-import/spec.md) voegt het ophalen toe.
+[importspec](../esef-import/spec.md) voegt het ophalen toe.
 
 | Operatie | Invoer | Uitvoer |
 |---|---|---|
@@ -156,7 +156,7 @@ Akkoord als stap 1 exit 0 geeft met de verwachte voorselectie en stap 2 de ident
 
 ## Buiten deze opdracht
 
-- Rapportages ophalen, normaliseren en opslaan — de [importspec](../../esef-import/spec.md).
+- Rapportages ophalen, normaliseren en opslaan — de [importspec](../esef-import/spec.md).
 - De SEC-adapter (CIK zoeken via de SEC) — bij het eerste Amerikaanse dossier (Micron).
 - De identiteit zoeken bij het aanmaken van een aandeel — kan later dezelfde poort gebruiken.
 - De LEI op ondernemingsniveau: de identifier hangt, net als die van EODHD, aan de notering.

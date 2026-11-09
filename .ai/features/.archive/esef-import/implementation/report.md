@@ -250,3 +250,64 @@ gebruikt.
 - De spec noemt een uitbreiding van "de controles op leverancier"; schema `evidence` heeft
   geen controle op de leverancier, dus alleen de datasetcontroles zijn uitgebreid.
 - De todo is niet bijgewerkt; dat volgt na review, release en acceptatie door Erwin.
+
+<!-- promptmanager-loop-run-trace run=109 -->
+## Runspoor looprun #109
+
+Dit runspoor vat het opgeslagen bewijs van looprun #109 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 109
+- Keten: `Implementation loop`
+- Branch: `delivery/run-109-esef-import` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `7b353e5433af`, wijzigingen `4f53cda18c2b`, spec `1640c4d2a9e3`
+
+### Release
+
+- Releasecommit: `7b353e5433af`
+- Mergecommit: `3b3e4f304fa9`
+- Gedeployde commit: `3b3e4f304fa9`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `7b353e5433af`, wijzigingen `4f53cda18c2b`, spec `1640c4d2a9e3`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `7b353e5433af`, wijzigingen `4f53cda18c2b`, spec `1640c4d2a9e3`
+- Eerdere controlerondes: 7
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel FAIL, score 6, gecontroleerde versie basiscommit `9dc68ac2f1fd`, wijzigingen `4f53cda18c2b`, spec `6bbec5c2967c`, bevindingen: 4
+  - hoog: Bij vervanging van filing A door B met dezelfde numerieke payload wordt dezelfde levering hergebruikt en worden B-waarnemingen niet opgeslagen, waardoor een uitgevoerde leesproef import B toont met report\_id en bronpad van A.
+  - hoog: De adapter verwijdert geldfeiten zonder eenheid vóór de validatie, waardoor een uitgevoerde proef met omzet zonder unit en geldige brutomarge succesvol normaliseert terwijl de oorspronkelijke levering terecht InvalidDeliveryError geeft.
+  - hoog: De actualiteitscontrole slaat een recent geïmporteerde filing over voordat error\_count wordt gecontroleerd, waardoor een uitgevoerde proef met twee registerfouten failed=False oplevert in plaats van de voorgeschreven mislukte import.
+  - hoog: Eigenaarteststappen 1 en 2 vereisen een echt JSON-bestand uit de hoofdmap dat de acceptatieseed niet aanmaakt en gebruiken bovendien code buiten de deliverybranch, waardoor deze stappen niet uitvoerbaar zijn tegen uitsluitend de eigen acceptatieomgeving.
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel FAIL, score 8, gecontroleerde versie basiscommit `d17f08f9838f`, wijzigingen `4f53cda18c2b`, spec `6bbec5c2967c`, bevindingen: 2
+  - hoog: Eigenaarteststappen 1 en 2 vereisen nog steeds een echte download die de acceptatieseed niet aanmaakt en gebruiken code uit de hoofdmap; de aanvullende controles in het live-script vervangen deze verplichte stappen niet zonder eigenaarsbesluit.
+  - middel: De echte registeraanroep en download van filing 23719 uit eigenaarteststap 3 kunnen niet worden geoefend met uitsluitend de fictieve acceptatieseed en vereisen toegang tot de externe dienst filings.xbrl.org.
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel FAIL, score 8, gecontroleerde versie basiscommit `5e7717a24171`, wijzigingen `4f53cda18c2b`, spec `6bbec5c2967c`, bevindingen: 2
+  - hoog: Eigenaarteststappen 1 en 2 vereisen nog steeds een echte download die de acceptatieseed niet aanmaakt en draaien code uit de hoofdmap buiten de deliverybranch; de aanvullende controles in verify-esef-live.sh vervangen deze verplichte stappen niet zonder eigenaarsbesluit.
+  - middel: De echte registeraanroep en download van filing 23719 uit eigenaarteststap 3 zijn niet te oefenen met uitsluitend de fictieve acceptatieseed en vereisen toegang tot de externe dienst filings.xbrl.org.
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel FAIL, score 8, gecontroleerde versie basiscommit `ad3cb0217c55`, wijzigingen `4f53cda18c2b`, spec `6bbec5c2967c`, bevindingen: 2
+  - hoog: Eigenaarteststappen 1 en 2 vereisen een echte download die de acceptatieseed niet aanmaakt en draaien code buiten de deliverybranch; de aanvullende controles in verify-esef-live.sh vervangen deze verplichte stappen niet zonder eigenaarsbesluit.
+  - middel: De echte registeraanroep en download van filing 23719 uit eigenaarteststap 3 zijn niet uitvoerbaar met uitsluitend de fictieve acceptatieseed en vereisen toegang tot filings.xbrl.org.
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel FAIL, score 8, gecontroleerde versie basiscommit `1351ac8d5c85`, wijzigingen `4f53cda18c2b`, spec `6bbec5c2967c`, bevindingen: 2
+  - hoog: Eigenaarteststappen 1 en 2 vereisen nog steeds een echte download die de acceptatieseed niet aanmaakt en draaien code buiten de deliverybranch; de aanvullende controles in verify-esef-live.sh vervangen deze verplichte stappen niet zonder eigenaarsbesluit.
+  - middel: De echte registeraanroep en download van filing 23719 uit eigenaarteststap 3 zijn niet uitvoerbaar met uitsluitend de fictieve acceptatieseed en vereisen toegang tot de externe dienst filings.xbrl.org.
+- Reviewronde 6: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel FAIL, score 7, gecontroleerde versie basiscommit `ed5cdc10b6f8`, wijzigingen `4f53cda18c2b`, spec `6bbec5c2967c`, bevindingen: 3
+  - hoog: Een aanwezig nil-feit voor CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition wordt als ontbrekend behandeld, waardoor een uitgevoerde proef met CashAndCashEquivalents=50 toch liquide\_middelen=50 oplevert terwijl de spec terugval uitsluitend bij een ontbrekend concept toestaat.
+  - hoog: Eigenaarteststappen 1 en 2 vereisen nog steeds een echte download die de acceptatieseed niet aanmaakt en draaien code buiten de deliverybranch; de aanvullende controles in verify-esef-live.sh vervangen deze verplichte stappen niet zonder eigenaarsbesluit.
+  - middel: De echte registeraanroep en download van filing 23719 uit eigenaarteststap 3 zijn niet uitvoerbaar met uitsluitend de fictieve acceptatieseed en vereisen toegang tot filings.xbrl.org.
+- Reviewronde 7: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel FAIL, score 8, gecontroleerde versie basiscommit `0915b90b3d5d`, wijzigingen `4f53cda18c2b`, spec `6bbec5c2967c`, bevindingen: 2
+  - hoog: Eigenaarteststappen 1 en 2 vereisen nog steeds een echte download die de acceptatieseed niet aanmaakt en draaien code buiten de deliverybranch; de aanvullende controles in verify-esef-live.sh vervangen deze verplichte stappen niet zonder eigenaarsbesluit.
+  - middel: De echte registeraanroep en download van filing 23719 uit eigenaarteststap 3 zijn niet uitvoerbaar met uitsluitend de fictieve acceptatieseed en vereisen toegang tot filings.xbrl.org.
+- Reviewronde 8: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel PASS, score 9, gecontroleerde versie basiscommit `7b353e5433af`, wijzigingen `4f53cda18c2b`, spec `1640c4d2a9e3`, bevindingen: geen bevindingen
+
+### Eigenaarsbesluiten
+
+- 2026-11-09 00:06:21: beschermde paden geaccepteerd: `scripts/verify-select.sh`
+- 2026-11-09 10:30:08: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

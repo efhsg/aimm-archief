@@ -4,25 +4,25 @@
 `filings.xbrl.org`, numerieke feiten als ruwe levering, vergelijkende cijfers als eigen
 waarnemingen, ESEF onbevestigd tot F2.9, één generieke rapportagebron met implementaties per
 regio); het zoeken van de identiteit is afgesplitst naar de spec
-[rapportage-identiteit](../.archive/rapportage-identiteit/spec.md), die eerst komt. Specreview 1
+[rapportage-identiteit](../rapportage-identiteit/spec.md), die eerst komt. Specreview 1
 verwerkt (ESEF-01 t/m ESEF-08, besluit Erwin bij ESEF-05: generiek normaliseren); nog niet
 vrijgegeven voor de lus.
-**Plan:** [plan van aanpak §5, F2.6/F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** [besluit 9](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+**Plan:** [plan van aanpak §5, F2.6/F2.7](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** [besluit 9](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
 (ESEF primaire bron voor jaarcijfers) en de ESEF-proef van 8 november
 (`artifacts/esef-proef/verslag.md`, buiten Git): EODHD week voor 2024 vier keer af van het
 jaarverslag, ESEF geen keer. F2.9 bevestigt een waarde met twee onafhankelijke bronnen en
 heeft deze tweede bron nodig.
-**Voorwaarde:** de [rapportage-identiteit](../.archive/rapportage-identiteit/spec.md) is gebouwd: de
+**Voorwaarde:** de [rapportage-identiteit](../rapportage-identiteit/spec.md) is gebouwd: de
 poort rapportagebron met "identiteit zoeken" en "rapportages vinden" bestaat, en een notering
 kan een `esef`-identifier met de LEI hebben.
-**Bronnen:** [canonical-validatie](../../../project/aimm_canonical_validatie.md) §4 (besluiten
-8 en 9); [MVP → Lokale bedrijfsdata](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron);
-[techstack → Leveranciersimport](../../../project/aimm_techstack.md#leveranciersimport-en-lokale-opslag);
-[F2.7-normalisatie](../.archive/f2-7-normalisatie/spec.md) (opslag en koppeling van financiële
-waarnemingen); [codestandaard](../../../.claude/rules/coding-standards.md);
-[testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+**Bronnen:** [canonical-validatie](../../../../project/aimm_canonical_validatie.md) §4 (besluiten
+8 en 9); [MVP → Lokale bedrijfsdata](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron);
+[techstack → Leveranciersimport](../../../../project/aimm_techstack.md#leveranciersimport-en-lokale-opslag);
+[F2.7-normalisatie](../f2-7-normalisatie/spec.md) (opslag en koppeling van financiële
+waarnemingen); [codestandaard](../../../../.claude/rules/coding-standards.md);
+[testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Resultaat
@@ -94,7 +94,7 @@ zonder het contract te wijzigen.
   rijen veranderen niet.
 - Leesacties roepen het register nooit aan (MVP). Buiten het importpad doet alleen het
   zoeken van de rapportage-identiteit dat, volgens de uitzondering in de codestandaard
-  (Leespad voor bedrijfsdata) die de [rapportage-identiteit](../.archive/rapportage-identiteit/spec.md)
+  (Leespad voor bedrijfsdata) die de [rapportage-identiteit](../rapportage-identiteit/spec.md)
   vastlegt.
 
 ### 3. Normalisatie
@@ -185,7 +185,7 @@ Regels:
 
 ### 5. Documentatie
 
-- De [techstack](../../../project/aimm_techstack.md#leveranciersimport-en-lokale-opslag) noemt
+- De [techstack](../../../../project/aimm_techstack.md#leveranciersimport-en-lokale-opslag) noemt
   ESEF als tweede bron, met register, actualiteit per filing en actualiteitsregel. Ze legt
   vast dat de ruwe ESEF-levering de numerieke feiten zonder tekstblokken is (circa 110 kB
   per filing), met de hash van de volledige download en de `package_url` van het origineel;
@@ -305,13 +305,13 @@ De eigenaartest vraagt een nieuw verify-script; `scripts/verify-*` is beschermd 
 Erwin staat voor deze opdracht (8 november 2026) precies twee wijzigingen toe:
 `scripts/verify-esef-live.sh` (nieuw, gebouwd op `verify-lib.sh`) en één uitzonderingsregel in
 `scripts/verify-select.sh`, zodat het script net als `verify-f2.6-live.sh` alleen op verzoek
-draait. [testing.md](../../../.claude/rules/testing.md) krijgt dezelfde uitzondering. Alle andere
+draait. [testing.md](../../../../.claude/rules/testing.md) krijgt dezelfde uitzondering. Alle andere
 beschermde paden blijven ongewijzigd.
 
 ## Buiten deze opdracht
 
 - Het zoeken en bevestigen van de identiteit — de spec
-  [rapportage-identiteit](../.archive/rapportage-identiteit/spec.md).
+  [rapportage-identiteit](../rapportage-identiteit/spec.md).
 - Bevestiging met twee bronnen, keuze en snapshots — F2.9.
 - Koppeling van ESEF-waarnemingen aan de volledigheidscontrole — met F2.9, dat de bron en
   bevestiging per waarneming bepaalt.
