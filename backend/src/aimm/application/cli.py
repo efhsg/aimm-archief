@@ -1,8 +1,9 @@
 """CLI-transport: `aimm seed` maakt het fictieve demo-aandeel aan; `aimm openapi`
 schrijft het OpenAPI-schema naar stdout (zonder database of configuratie);
-`aimm import eodhd` importeert één EODHD-dataset (het enige importpad; de API gebruikt de
-leverancierssleutel alleen voor zoeken bij het aanmaken); `aimm identiteit zoek` zoekt de
-rapportage-identiteit zonder database en slaat niets op."""
+`aimm import eodhd` importeert één EODHD-dataset en `aimm import esef` de gedeponeerde
+rapportages (de importpaden; de API gebruikt de leverancierssleutel alleen voor zoeken bij
+het aanmaken); `aimm identiteit zoek` zoekt de rapportage-identiteit zonder database en
+slaat niets op."""
 
 import argparse
 import json
@@ -15,7 +16,12 @@ from sqlalchemy.exc import OperationalError
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime, eodhd_client, reporting_source
-from aimm.application.config import ConfigurationError, load_eodhd_settings, load_settings
+from aimm.application.config import (
+    ConfigurationError,
+    EodhdSettings,
+    load_eodhd_settings,
+    load_settings,
+)
 from aimm.application.http import openapi_document
 from aimm.evidence.api import EodhdPort, ReportingSource, find_reporting_identity
 from aimm.evidence.contracts import (
@@ -27,6 +33,7 @@ from aimm.evidence.contracts import (
     InvalidSearchQueryError,
     MissingProviderIdentifierError,
     ReportingSourceUnavailableError,
+    ReportOutcome,
 )
 from aimm.securities.contracts import SecurityNotFoundError
 
@@ -59,6 +66,14 @@ def _parser() -> argparse.ArgumentParser:
         "--dataset", required=True, type=_dataset, metavar="{" + ",".join(DATASETS) + "}"
     )
     eodhd.add_argument("--force", action="store_true", help="ook als de dataset actueel is")
+    esef = providers.add_parser(
+        "esef",
+        help="gedeponeerde ESEF-rapportages van de laatste vijf boekjaren, voor de notering "
+        "met een geldige esef-identifier (openbaar register, geen sleutel)",
+    )
+    esef.add_argument("security_id", type=UUID, metavar="effect-id")
+    esef.add_argument("--force", action="store_true", help="ook als een filing actueel is")
+    esef.add_argument("--filing", metavar="filing-ID", help="alleen deze filing uit de selectie")
     identity = commands.add_parser(
         "identiteit", help="rapportage-identiteit bij de rapportagebron (slaat niets op)"
     )
@@ -80,17 +95,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "identiteit":
         return search_identity(reporting_source(), args.name, args.isin)
 
+    importing_eodhd = args.command == "import" and args.provider == "eodhd"
     try:
         settings = load_settings()
-        eodhd = load_eodhd_settings() if args.command == "import" else None
+        eodhd = load_eodhd_settings() if importing_eodhd else None
     except ConfigurationError as error:
         print(error, file=sys.stderr)
         return 2
 
     runtime = Runtime(settings)
     try:
-        if eodhd is not None:
-            return _import(runtime, eodhd_client(eodhd), args.security_id, args.dataset, args.force)
+        if args.command == "import":
+            return _run_import(runtime, args, eodhd)
         security = use_cases.seed_demo_security(runtime.securities)
     except OperationalError:
         print(f"{args.command} mislukt: database niet beschikbaar", file=sys.stderr)
@@ -100,6 +116,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(f"Seed gereed: {security.symbol} '{security.name}' (id {security.id})")
     return 0
+
+
+def _run_import(runtime: Runtime, args: argparse.Namespace, eodhd: EodhdSettings | None) -> int:
+    if eodhd is None:
+        return _import_reports(runtime, args.security_id, args.force, args.filing)
+    return _import(runtime, eodhd_client(eodhd), args.security_id, args.dataset, args.force)
 
 
 def _import(
@@ -153,6 +175,66 @@ def _summary(dataset: Dataset, result: ImportResult) -> str:
     if record.error is not None:
         line += f"; fout: {record.error}"
     return f"{line} ({freshness})"
+
+
+def _import_reports(runtime: Runtime, security_id: UUID, force: bool, report_id: str | None) -> int:
+    """Uitkomst per filing; een niet-nul exitstatus zodra één filing faalt."""
+    try:
+        outcomes = use_cases.import_reports(
+            runtime.securities,
+            runtime.evidence,
+            runtime.import_lock,
+            runtime.reporting,
+            security_id=security_id,
+            force=force,
+            report_id=report_id,
+            now=datetime.now(UTC),
+        )
+    except (SecurityNotFoundError, MissingProviderIdentifierError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    except ImportBusyError:
+        print("Er loopt al een import; probeer het later opnieuw", file=sys.stderr)
+        return 1
+    except ReportingSourceUnavailableError as error:
+        print(f"Import esef mislukt: het register is niet bereikbaar ({error})", file=sys.stderr)
+        return 1
+    except use_cases.ReportNotSelectedError:
+        print(
+            f"Filing {report_id} zit niet in de selectie van de laatste vijf boekjaren",
+            file=sys.stderr,
+        )
+        return 1
+    if not outcomes:
+        print(
+            "Import esef: geen filings in het register voor de laatste vijf boekjaren",
+            file=sys.stderr,
+        )
+        return 1
+    for outcome in outcomes:
+        print(_report_summary(outcome))
+    return 1 if any(outcome.failed for outcome in outcomes) else 0
+
+
+def _report_summary(outcome: ReportOutcome) -> str:
+    report = outcome.report
+    line = f"Import esef filing {report.source_id} (boekjaar tot {report.period_end})"
+    record = outcome.record
+    if record is None:
+        if outcome.error is not None:
+            return f"{line}: mislukt; fout: {outcome.error}"
+        return f"{line}: overgeslagen, actueel; 0 requests"
+    line += (
+        f": {_OUTCOME[record.outcome]}, {record.fact_count} waarnemingen, "
+        f"{record.request_count} request(s), import {record.id}"
+    )
+    if record.download_hash is not None:
+        line += f", download-hash {record.download_hash}"
+    if record.normalization_version is not None:
+        line += f", normalisatieversie {record.normalization_version}"
+    if record.error is not None:
+        line += f"; fout: {record.error}"
+    return f"{line}; pakket {report.location}"
 
 
 def search_identity(source: ReportingSource, name: str, isin: str) -> int:

@@ -48,7 +48,7 @@ frontend/src/components/company-data.tsx  verify-f2.6
 # uitdrukkelijke aanvraag), dit script zelf (check.sh draait --check bij elke commit)
 # en de opruimer van verlaten wegwerpprojecten. Die laatste wordt wel geselecteerd,
 # zonder --apply (alleen tonen), als hij zelf of verify-lib.sh wijzigt.
-excluded=' verify-lib verify-f2.6-live verify-cleanup verify-select '
+excluded=' verify-lib verify-f2.6-live verify-esef-live verify-cleanup verify-select '
 
 # Verify-scripts die in de koppeling horen, zonder pad en .sh.
 verify_scripts() {

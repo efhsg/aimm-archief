@@ -267,39 +267,41 @@ Regels:
 
 ## Acceptatietest eigenaar
 
-Uitvoerbaar door een agent, zonder aimm-dev. Stap 1 en 2 gebruiken geen netwerk; stap 3 haalt
-één echte filing op in een wegwerpproject.
+Uitvoerbaar door een agent, zonder aimm-dev, vóór de merge, met de code van de
+deliverybranch. Eén stap; die vraagt toegang tot het openbare register `filings.xbrl.org`
+(geen sleutel). De fictieve acceptatieseed is hiervoor niet nodig. Er komt geen echte filing
+in Git en geen bestand buiten de werkboom wordt gebruikt.
 
-1. Normaliseer de opgeslagen echte filing met de gemergde code, in de PromptManager-runner
-   (`pma_yii` ziet `/opt/dev/aim` als `/projects/aim`):
-
-   ```bash
-   docker exec -w /projects/aim/aimm/backend pma_yii sh -c 'uv run --locked python -c "import sys; from aimm.evidence.normalization import normalize; f = normalize(\"esef\", open(sys.argv[1]).read(), \"EUR\").financials; [print(o.provider_key, o.concept, o.value / 1000000) for o in sorted(f, key=lambda o: (o.provider_key, o.concept))]" /projects/aim/aimm/artifacts/esef-proef/download/aholddelhaize-2025-12-28-en.json'
-   ```
-
-   Verwacht voor `2025-12-28`: 19 begrippen, onder meer `netto_omzet` 92352,
-   `resultaat_voor_belasting` 2895, `leasebetalingen` 1944 en `liquide_middelen` 3547;
-   geen `inkoop_eigen_aandelen`.
-2. Lees in dezelfde uitvoer `2024-12-29`. Verwacht: `netto_omzet` 89356,
-   `handelsvorderingen` 2721, `kortlopende_beleggingen` 323 en `liquide_middelen` 6157
-   (de waarden uit het jaarverslag, waar EODHD afwijkt).
-3. Draai de aansluitproef met het echte register:
+1. Draai in de werkboom van de deliverybranch de aansluitproef met het echte register:
 
    ```bash
    sh scripts/verify-esef-live.sh
    ```
 
-   Het script maakt een wegwerpproject met een effect met de `esef`-identifier
-   `724500C9GNBV20UYRX36`, draait `aimm import esef <effect-id> --filing 23719` (de filing
-   van Ahold over 2025) en leest daarna met geblokkeerd netwerk terug. Verwacht: exit 0,
-   `VERIFICATIE GESLAAGD`, en in het log het filing-ID, de hash van de volledige download,
-   de normalisatieversie en `netto_omzet` 92352 voor `2025-12-28`.
+   Het script maakt een wegwerpproject met de branchcode en een effect met de
+   `esef`-identifier `724500C9GNBV20UYRX36`. Het draait `aimm import esef <effect-id>
+   --filing 23719` (de filing van Ahold over 2025) tegen het echte register. Daarna leest het
+   de opgeslagen waarnemingen terug met geblokkeerd netwerk: elke netwerkaanroep vanuit
+   Python faalt en wordt geteld.
 
-Akkoord als alle drie stappen exit 0 geven en alle genoemde waarden gelijk zijn.
+   Verwacht: exit 0 en `VERIFICATIE GESLAAGD`. In het log staan de bronversie, het
+   filing-ID, de hash van de volledige download, normalisatieversie 1 en `REQUESTS 0`. Voor
+   `2025-12-28` staan er 19 begrippen, onder meer `netto_omzet` 92352,
+   `resultaat_voor_belasting` 2895, `leasebetalingen` 1944 en `liquide_middelen` 3547; er is
+   geen `inkoop_eigen_aandelen`. Voor `2024-12-29` (vergelijkende cijfers in dezelfde filing):
+   `netto_omzet` 89356, `handelsvorderingen` 2721, `kortlopende_beleggingen` 323 en
+   `liquide_middelen` 6157 (de waarden uit het jaarverslag, waar EODHD afwijkt). Bedragen in
+   miljoenen.
+
+Akkoord als de stap exit 0 geeft en alle genoemde waarden gelijk zijn. Is het register
+onbereikbaar, dan is de proef niet uitgevoerd en blijft de acceptatie open.
+
+Eigenaarsbesluit (9 november 2026): deze stap vervangt de eerdere stappen 1 en 2, die een
+echte download buiten Git normaliseerden met de gemergde code.
 
 ## Uitzondering op de beschermde paden
 
-Stap 3 vraagt een nieuw verify-script; `scripts/verify-*` is beschermd in `.ai/loop.json`.
+De eigenaartest vraagt een nieuw verify-script; `scripts/verify-*` is beschermd in `.ai/loop.json`.
 Erwin staat voor deze opdracht (8 november 2026) precies twee wijzigingen toe:
 `scripts/verify-esef-live.sh` (nieuw, gebouwd op `verify-lib.sh`) en één uitzonderingsregel in
 `scripts/verify-select.sh`, zodat het script net als `verify-f2.6-live.sh` alleen op verzoek

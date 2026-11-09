@@ -1,4 +1,5 @@
-"""Normalisatie van een opgeslagen EODHD-levering naar feiten; pure functies.
+"""Normalisatie van een opgeslagen levering (EODHD of een rapportage) naar feiten; pure
+functies.
 
 Getallen worden direct als decimaal gelezen, nooit via float; leeg (`null` of `""`) blijft
 leeg. Een afwijkende vorm is een `InvalidDeliveryError` met de plek in de levering.
@@ -6,9 +7,13 @@ leeg. Een afwijkende vorm is een `InvalidDeliveryError` met de plek in de leveri
 
 import json
 import re
-from collections.abc import Callable, Mapping
-from datetime import date
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from typing import Literal
+
+from iso4217 import Currency
 
 from aimm.evidence.contracts import (
     CapitalAction,
@@ -18,6 +23,7 @@ from aimm.evidence.contracts import (
     InvalidDeliveryError,
     NormalizedFacts,
     PriceObservation,
+    ReportDataset,
 )
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -36,14 +42,17 @@ def parse_payload(text: str) -> object:
         raise InvalidDeliveryError("geen JSON") from None
 
 
-def normalize(dataset: Dataset, payload_text: str, listing_currency: str) -> NormalizedFacts:
+def normalize(
+    dataset: Dataset | ReportDataset, payload_text: str, listing_currency: str
+) -> NormalizedFacts:
     """Feiten uit de opgeslagen payload."""
     payload = parse_payload(payload_text)
-    normalizers: dict[Dataset, Callable[[object, str], NormalizedFacts]] = {
+    normalizers: dict[Dataset | ReportDataset, Callable[[object, str], NormalizedFacts]] = {
         "eod": _eod,
         "div": _dividends,
         "splits": _splits,
         "fundamentals": _fundamentals,
+        "esef": _esef,
     }
     return normalizers[dataset](payload, listing_currency)
 
@@ -310,3 +319,322 @@ def _section_currency(section: Mapping[str, object], where: str) -> str:
     if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
         raise InvalidDeliveryError(f"{where}.currency_symbol: verwacht een ISO 4217-code")
     return currency
+
+
+# --- Gedeponeerde rapportages: mappingtabel per taxonomie --------------------------------
+# De kern kent alleen getagde feiten en een tabel; het lezen van de vorm (xBRL-JSON bij
+# ESEF) en afleidingen die alleen in één regio voorkomen horen bij die regio.
+
+ReportPeriodKind = Literal["stroom", "stand"]
+# een: één concept; som: alle onderdelen samen, anders niets; terugval: het eerste concept
+# dat er voor die periode is, ook als nil (dan geen waarneming).
+Combination = Literal["een", "som", "terugval"]
+# Een stroom telt alleen over een boekjaar: 52 of 53 weken of een kalenderjaar.
+_YEAR_DAYS = range(364, 372)
+
+
+@dataclass(frozen=True, slots=True)
+class TaggedFact:
+    """Eén niet-dimensionaal numeriek feit uit een rapportage, in gewone waarden.
+
+    `concept` is de naam zoals de tabel die kent; `start` (inclusief) is None bij een
+    stand, `end` is inclusief. `report_id` is None als de levering één rapportage is.
+    `where` wijst het feit aan voor een foutmelding, `path` is het bronpad (concept en
+    periode zoals in de rapportage).
+    """
+
+    report_id: str | None
+    concept: str
+    start: date | None
+    end: date
+    value: Decimal
+    currency: str
+    where: str
+    path: str
+
+
+@dataclass(frozen=True, slots=True)
+class TaxonomyMapping:
+    """Eén regel van een mappingtabel: catalogusbegrip, concepten, soort en combinatie."""
+
+    concept: str
+    sources: tuple[str, ...]
+    kind: ReportPeriodKind
+    combination: Combination = "een"
+
+
+# Rapportage, concept, begin (None bij een stand) en einde, beide inclusief.
+type FactKey = tuple[str | None, str, date | None, date]
+
+
+def tagged_financials(
+    facts: Iterable[TaggedFact],
+    table: Sequence[TaxonomyMapping],
+    nil: Iterable[FactKey] = (),
+) -> tuple[FinancialObservation, ...]:
+    """Waarnemingen per rapportage, begrip en periode volgens de tabel.
+
+    `nil` wijst de aanwezige nil-feiten aan: die geven geen waarneming, maar ontbreken
+    ook niet, zodat een terugval niet naar het volgende concept gaat.
+
+    Een stroom telt alleen over een boekjaar, een stand alleen op een datum. Gelijke feiten
+    binnen een rapportage tellen één keer; een verschil binnen een rapportage, of twee
+    jaarduren met dezelfde einddatum en een ander begin, maakt de levering ongeldig.
+    Tussen rapportages is een verschil een herpresentatie: twee waarnemingen.
+    """
+    kinds = {source: mapping.kind for mapping in table for source in mapping.sources}
+    found: dict[FactKey, TaggedFact] = {}
+    nils = set(nil)
+    starts: dict[tuple[str | None, str, date], date] = {}
+    for fact in facts:
+        kind = kinds.get(fact.concept)
+        if kind is None or (kind == "stand") != (fact.start is None):
+            continue
+        if fact.start is not None and (fact.end - fact.start).days + 1 not in _YEAR_DAYS:
+            continue
+        key = (fact.report_id, fact.concept, fact.start, fact.end)
+        known = found.get(key)
+        if known is not None:
+            if (known.value, known.currency) != (fact.value, fact.currency):
+                raise InvalidDeliveryError(
+                    f"{fact.where}: {fact.path} heeft twee waarden "
+                    f"({known.value} {known.currency} en {fact.value} {fact.currency})"
+                )
+            continue
+        if fact.start is not None:
+            other = starts.setdefault((fact.report_id, fact.concept, fact.end), fact.start)
+            if other != fact.start:
+                raise InvalidDeliveryError(
+                    f"{fact.where}: {fact.concept} heeft twee jaarduren tot {fact.end} "
+                    f"(vanaf {other} en vanaf {fact.start})"
+                )
+        found[key] = fact
+    periods = sorted(
+        {(report_id, start, end) for report_id, _, start, end in found},
+        key=lambda period: (period[0] or "", period[2]),
+    )
+    observations: list[FinancialObservation] = []
+    for report_id, start, end in periods:
+        for mapping in table:
+            keys = [(report_id, source, start, end) for source in mapping.sources]
+            if mapping.combination == "terugval":
+                keys = next(([key] for key in keys if key in found or key in nils), [])
+            parts = [found.get(key) for key in keys]
+            observation = _combine(mapping, parts)
+            if observation is not None:
+                observations.append(observation)
+    return tuple(observations)
+
+
+def _combine(
+    mapping: TaxonomyMapping, parts: list[TaggedFact | None]
+) -> FinancialObservation | None:
+    present = [part for part in parts if part is not None]
+    if not present:
+        return None
+    if mapping.combination == "som":
+        if len(present) != len(parts):
+            return None  # een som telt alleen met alle onderdelen
+        currencies = {part.currency for part in present}
+        if len(currencies) != 1:
+            raise InvalidDeliveryError(
+                f"{present[0].where}: {mapping.concept} telt bedragen in "
+                f"verschillende valuta op ({', '.join(sorted(currencies))})"
+            )
+        value = sum((part.value for part in present), Decimal(0))
+        path = " + ".join(part.path for part in present)
+    else:
+        value, path = present[0].value, present[0].path
+    first = present[0]
+    return FinancialObservation(
+        concept=mapping.concept,
+        period_kind="boekjaar",
+        provider_key=first.end,
+        value=value,
+        unit="bedrag",
+        currency=first.currency,
+        source_path=f"{first.report_id} {path}" if first.report_id is not None else path,
+        period_start=first.start,
+        report_id=first.report_id,
+    )
+
+
+# Mappingtabel voor de taxonomie IFRS-ESEF (besluit 9, ESEF-proef van 8 november 2026).
+# De tabel geldt voor elke onderneming met een ESEF-identifier; een ruimer of ander gebruik
+# van een concept is een mappingbesluit per begrip, tot dan vangt F2.9 het op (ESEF telt
+# pas als een tweede bron hetzelfde zegt). Uitgaven en lasten staan positief, net als in
+# de catalogus; er is geen omrekening. Bewust niet gemapt, met reden uit de proef:
+# - `afschrijvingen_amortisatie`: alleen inclusief impairments getagd.
+# - `mutatie_werkkapitaal`: alleen de onderdelen zijn getagd.
+# - `leaseverplichtingen`: zit in de overige financiële verplichtingen.
+# - `aandelen_uitstaand`: niet getagd.
+# - `inkoop_eigen_aandelen`: de catalogus vraagt netto inkoop (inkoop min uitgifte), en
+#   `PaymentsToAcquireOrRedeemEntitysShares` is alleen de bruto betaling. Ahold tagt geen
+#   uitgiftepost; een ontbrekende uitgifte is geen bewezen nul.
+IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
+    TaxonomyMapping("netto_omzet", ("ifrs-full:Revenue",), "stroom"),
+    TaxonomyMapping("brutomarge", ("ifrs-full:GrossProfit",), "stroom"),
+    TaxonomyMapping(
+        "bedrijfsresultaat_ifrs", ("ifrs-full:ProfitLossFromOperatingActivities",), "stroom"
+    ),
+    TaxonomyMapping(
+        "aandelengebaseerde_beloning", ("ifrs-full:AdjustmentsForSharebasedPayments",), "stroom"
+    ),
+    TaxonomyMapping(
+        "rentelasten_totaal",
+        ("ifrs-full:InterestExpense", "ifrs-full:InterestExpenseOnLeaseLiabilities"),
+        "stroom",
+        "som",
+    ),
+    TaxonomyMapping("rentebaten", ("ifrs-full:RevenueFromInterest",), "stroom"),
+    TaxonomyMapping("resultaat_voor_belasting", ("ifrs-full:ProfitLossBeforeTax",), "stroom"),
+    TaxonomyMapping("belastinglast", ("ifrs-full:IncomeTaxExpenseContinuingOperations",), "stroom"),
+    TaxonomyMapping(
+        "nettowinst_gewone_aandeelhouders",
+        ("ifrs-full:ProfitLossAttributableToOwnersOfParent",),
+        "stroom",
+    ),
+    TaxonomyMapping(
+        "operationele_kasstroom", ("ifrs-full:CashFlowsFromUsedInOperatingActivities",), "stroom"
+    ),
+    # Bij Ahold dekt deze tag ook immateriële activa: de onderneming gebruikt hem ruimer
+    # dan de naam. De mapping blijft; F2.9 bevestigt de waarde tegen een tweede bron.
+    TaxonomyMapping(
+        "capex_totaal",
+        ("ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",),
+        "stroom",
+    ),
+    TaxonomyMapping(
+        "leasebetalingen",
+        ("ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities",),
+        "stroom",
+    ),
+    TaxonomyMapping(
+        "betaald_dividend", ("ifrs-full:DividendsPaidClassifiedAsFinancingActivities",), "stroom"
+    ),
+    # Kas zonder geblokkeerde kas; rapporteert de onderneming geen verschil, dan de kas.
+    TaxonomyMapping(
+        "liquide_middelen",
+        (
+            "ifrs-full:CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition",
+            "ifrs-full:CashAndCashEquivalents",
+        ),
+        "stand",
+        "terugval",
+    ),
+    TaxonomyMapping("kortlopende_beleggingen", ("ifrs-full:OtherCurrentFinancialAssets",), "stand"),
+    TaxonomyMapping("voorraden", ("ifrs-full:Inventories",), "stand"),
+    TaxonomyMapping("handelsvorderingen", ("ifrs-full:TradeAndOtherCurrentReceivables",), "stand"),
+    TaxonomyMapping(
+        "schulden_aan_leveranciers", ("ifrs-full:TradeAndOtherCurrentPayables",), "stand"
+    ),
+    TaxonomyMapping("eigen_vermogen", ("ifrs-full:EquityAttributableToOwnersOfParent",), "stand"),
+)
+
+# Een concept telt alleen uit de IFRS-namespace (welk jaar ook), nooit op het voorvoegsel.
+_IFRS_NAMESPACE = re.compile(
+    r"https?://xbrl\.ifrs\.org/taxonomy/[0-9]{4}-[0-9]{2}-[0-9]{2}/ifrs-full"
+)
+_ISO4217_NAMESPACE = "http://www.xbrl.org/2003/iso4217"
+# Niet-dimensionaal: geen andere aspecten dan deze.
+_CORE_ASPECTS = frozenset({"concept", "entity", "period", "unit"})
+_ESEF_SOURCES = frozenset(source for mapping in IFRS_ESEF for source in mapping.sources)
+
+
+def _esef(payload: object, _: str) -> NormalizedFacts:
+    """Financiële waarnemingen uit xBRL-JSON; valuta en eenheid komen alleen uit het feit."""
+    if not isinstance(payload, dict):
+        raise InvalidDeliveryError("esef: verwacht een xBRL-JSON-object")
+    info = _object(payload, "documentInfo", "documentInfo")
+    namespaces = _object(info, "namespaces", "documentInfo.namespaces")
+    facts = _object(payload, "facts", "facts")
+    tagged: list[TaggedFact] = []
+    nil: list[FactKey] = []
+    for fact_id, raw in facts.items():
+        fact = _esef_fact(namespaces, f"facts.{fact_id}", raw)
+        if isinstance(fact, TaggedFact):
+            tagged.append(fact)
+        elif fact is not None:
+            nil.append(fact)
+    return NormalizedFacts(financials=tagged_financials(tagged, IFRS_ESEF, nil))
+
+
+def _esef_fact(
+    namespaces: Mapping[str, object], where: str, raw: object
+) -> TaggedFact | FactKey | None:
+    """Het feit als het meetelt: niet-dimensionaal en met een gemapt IFRS-concept.
+
+    Een nil-feit geeft alleen zijn sleutel: het is aanwezig, maar geen waarneming.
+    """
+    if not isinstance(raw, dict):
+        raise InvalidDeliveryError(f"{where}: verwacht een object")
+    dimensions = _object(raw, "dimensions", f"{where}.dimensions")
+    if not _CORE_ASPECTS.issuperset(dimensions):
+        return None
+    concept = dimensions.get("concept")
+    if not isinstance(concept, str):
+        raise InvalidDeliveryError(f"{where}.dimensions.concept: verwacht een naam")
+    name = _esef_source(namespaces, concept)
+    if name is None:
+        return None
+    period = dimensions.get("period")
+    if not isinstance(period, str):
+        raise InvalidDeliveryError(f"{where}.dimensions.period: verwacht een periode")
+    start, end = _xbrl_period(period, f"{where}.dimensions.period")
+    if raw.get("value") is None:
+        return (None, name, start, end)  # nil: aanwezig, geen waarneming
+    value = _decimal(raw, "value", where)
+    if value is None:
+        raise InvalidDeliveryError(f"{where}.value: geen getal")
+    currency = _xbrl_currency(namespaces, dimensions.get("unit"), f"{where}.dimensions.unit")
+    return TaggedFact(None, name, start, end, value, currency, where, f"{concept} {period}")
+
+
+def esef_mapped(namespaces: object, concept: object) -> bool:
+    """Het concept staat (op zijn namespace) in de tabel IFRS-ESEF.
+
+    De adapter bewaart zo'n feit ook zonder eenheid in de ruwe levering, zodat de
+    normalisatie een geldbedrag zonder geldige eenheid kan afkeuren.
+    """
+    return (
+        isinstance(namespaces, dict)
+        and isinstance(concept, str)
+        and _esef_source(namespaces, concept) is not None
+    )
+
+
+def _esef_source(namespaces: Mapping[str, object], concept: str) -> str | None:
+    """De naam in de tabel IFRS-ESEF; None voor een ander concept of een andere namespace."""
+    prefix, _, local = concept.partition(":")
+    namespace = namespaces.get(prefix)
+    if not isinstance(namespace, str) or not _IFRS_NAMESPACE.fullmatch(namespace):
+        return None
+    name = f"ifrs-full:{local}"
+    return name if name in _ESEF_SOURCES else None
+
+
+def _xbrl_period(period: str, where: str) -> tuple[date | None, date]:
+    """Begin en einde inclusief; het einde van xBRL-JSON (ook een stand) is exclusief."""
+    begin, _, end = period.rpartition("/")
+    try:
+        end_at = datetime.fromisoformat(end)
+        begin_at = datetime.fromisoformat(begin) if begin else None
+    except ValueError:
+        raise InvalidDeliveryError(f"{where}: ongeldige periode {period}") from None
+    if begin_at is not None and end_at < begin_at:
+        raise InvalidDeliveryError(f"{where}: einde vóór begin in {period}")
+    inclusive_end = (end_at - timedelta(microseconds=1)).date()
+    return (None if begin_at is None else begin_at.date()), inclusive_end
+
+
+def _xbrl_currency(namespaces: Mapping[str, object], unit: object, where: str) -> str:
+    """De ISO 4217-code van een geldbedrag; elke andere eenheid maakt de levering ongeldig."""
+    prefix, _, code = unit.partition(":") if isinstance(unit, str) else ("", "", "")
+    if namespaces.get(prefix) == _ISO4217_NAMESPACE and _CURRENCY.fullmatch(code):
+        try:
+            Currency(code)
+        except ValueError:
+            pass
+        else:
+            return code
+    raise InvalidDeliveryError(f"{where}: geen geldige ISO 4217-eenheid ({unit})")

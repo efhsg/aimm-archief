@@ -34,21 +34,21 @@ class _Readable(Protocol):
     def read(self, amount: int, /) -> bytes: ...
 
 
-def _read_limited(stream: _Readable) -> bytes:
-    body = stream.read(MAX_BODY_BYTES + 1)
-    if len(body) > MAX_BODY_BYTES:
+def _read_limited(stream: _Readable, max_bytes: int) -> bytes:
+    body = stream.read(max_bytes + 1)
+    if len(body) > max_bytes:
         raise ResponseTooLargeError
     return body
 
 
-def urllib_transport(url: str) -> tuple[int, bytes]:
+def urllib_transport(url: str, max_bytes: int = MAX_BODY_BYTES) -> tuple[int, bytes]:
     request = Request(url, headers={"Accept": "application/json", "User-Agent": "aimm"})  # noqa: S310 — schema gecontroleerd in de configuratie
     try:
         with urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310 — idem
-            return int(response.status), _read_limited(response)
+            return int(response.status), _read_limited(response, max_bytes)
     except HTTPError as error:
         with error:
-            return error.code, _read_limited(error)
+            return error.code, _read_limited(error, max_bytes)
 
 
 class EodhdClient:

@@ -174,6 +174,14 @@ Houd het ophalen eenvoudig en meetbaar:
 - Onderscheid een controle zonder inhoudswijziging van een nieuwe bronrevisie; herhaalde payloads maken geen dubbele feiten. Bewaar oorspronkelijke ophaalgegevens en registreer de laatste controle apart.
 - Registreer per import het aantal requests, uitkomst en laatst geslaagde actualisatie. Geen apart facturatie- of quotaplatform.
 
+De tweede bron is het openbare ESEF-register `filings.xbrl.org` (gedeponeerde
+jaarverslagen per LEI, geen sleutel), achter de generieke rapportagebron met een adapter
+per regio. Elke filing is een eigen dataset-eenheid met actualiteit per filing (30 dagen,
+zoals `fundamentals`). De ruwe ESEF-levering is het xBRL-JSON-bestand zonder tekstblokken:
+`documentInfo` en de numerieke feiten (circa 110 kB per filing), met de hash van de
+volledige download en de `package_url` van het originele rapportpakket, dat zelf niet
+wordt gedownload. Toelichtingen komen uit de documentpassages (F2.8).
+
 Back-up en herstel omvatten ook de ruwe data, genormaliseerde feiten en hun
 revisierelaties. Het lokale leespad wordt getest met geblokkeerde leverancierstoegang;
 fixtures controleren daarnaast de requestteller en het gedrag bij ontbrekende data.

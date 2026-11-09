@@ -196,6 +196,15 @@ Bevestigen zet de identifier via `Securities.add_provider_identifier` op een not
 rijvergrendeling op die notering houdt het bij één geldige identifier per bron. Zie
 [gebruik](README.md#rapportage-identiteit-op-de-dossierpagina).
 
+"Rapportage ophalen" geeft de ruwe levering van één rapportage (`ReportDelivery`). De
+use-case `import_reports` vindt de rapportages, selecteert per boekjaar de nieuwste
+(`select_reports`) en haalt per rapportage buiten een transactie op; `Evidence.record_report`
+legt levering, waarnemingen en importregel per rapportage in één transactie vast.
+`normalization.py` normaliseert met een mappingtabel per taxonomie (`tagged_financials`,
+eerst `IFRS_ESEF`); elke waarneming draagt haar rapportage (`report_id`), ook als één
+levering meer rapportages bevat. `Evidence.reports` leest de actuele selectie zonder
+netwerk. Zie [gebruik](README.md#gedeponeerde-rapportages-esef-import).
+
 `catalog.py` is de begrippencatalogus (de enige veldcatalogus, uit de
 [canonical-validatie](project/aimm_canonical_validatie.md#2-minimale-ahold-gegevenslijst)) en
 `completeness.py` de volledigheidscontrole (F2.7): beide rekenkern zonder opslag of netwerk,

@@ -1,14 +1,18 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0010).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0011).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
 een document met zijn omschrijving, de afgeleide tekst (extractie en passages), die een
 nieuwe extractie vervangt, en het verwijderen van een document met zijn tekst. De actuele
 dataset is de levering van de laatste geslaagde import. De adapter commit nooit.
+
+Een import van een rapportage staat in dezelfde tabel `evidence.imports`, met de
+rapportageverwijzing in `parameters` en het bereik van de selectie in `period_from` en
+`period_to`.
 """
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal, TypeIs, get_args
 from uuid import UUID
 
@@ -34,6 +38,9 @@ from aimm.evidence.contracts import (
     ImportTarget,
     NormalizedFacts,
     PriceObservation,
+    ReportDataset,
+    ReportImport,
+    ReportReference,
 )
 
 _IMPORT_COLUMNS = (
@@ -46,6 +53,10 @@ _IMPORT_COLUMNS = (
 
 def _is_dataset(value: object) -> TypeIs[Dataset]:
     return value in get_args(Dataset)
+
+
+def _is_report_dataset(value: object) -> TypeIs[ReportDataset]:
+    return value in get_args(ReportDataset)
 
 
 def _is_outcome(value: object) -> TypeIs[ImportOutcome]:
@@ -205,6 +216,78 @@ def _to_import(row: Row[*tuple[Any, ...]]) -> ImportRecord:
     )
 
 
+def _to_report_import(row: Row[*tuple[Any, ...]]) -> ReportImport:
+    """Een rapportage-import; de verwijzing komt uit `parameters` (zie `_report_parameters`)."""
+    (
+        import_id,
+        provider,
+        listing_id,
+        provider_code,
+        dataset,
+        endpoint,
+        _endpoint_version,
+        parameters,
+        period_from,
+        period_to,
+        fetched_at,
+        _http_status,
+        request_count,
+        outcome,
+        error,
+        delivery_id,
+        content_hash,
+        fact_count,
+        normalization_version,
+    ) = row
+    if not (_is_report_dataset(dataset) and _is_outcome(outcome)):
+        raise ValueError(f"Onbekende dataset of uitkomst in evidence.imports {import_id}")
+    values = _parameters(parameters)
+    errors = values.get("error_count")
+    reference = ReportReference(
+        source_id=values["source_id"],
+        period_end=date.fromisoformat(values["period_end"]),
+        registered_at=datetime.fromisoformat(values["registered_at"]),
+        location=values["location"],
+        data_location=None if endpoint == "-" else endpoint,
+        error_count=None if errors is None else int(errors),
+    )
+    return ReportImport(
+        id=import_id,
+        provider=provider,
+        dataset=dataset,
+        listing_id=listing_id,
+        provider_code=provider_code,
+        report=reference,
+        period_from=period_from,
+        period_to=period_to,
+        fetched_at=fetched_at,
+        request_count=request_count,
+        outcome=outcome,
+        error=error,
+        delivery_id=delivery_id,
+        content_hash=content_hash,
+        download_hash=values.get("download_hash"),
+        fact_count=fact_count,
+        normalization_version=normalization_version,
+    )
+
+
+def _report_parameters(record: ReportImport) -> dict[str, str]:
+    """De rapportageverwijzing en de hash van de volledige download als importmetadata."""
+    report = record.report
+    values = {
+        "source_id": report.source_id,
+        "period_end": report.period_end.isoformat(),
+        "registered_at": report.registered_at.isoformat(),
+        "location": report.location,
+    }
+    if report.error_count is not None:
+        values["error_count"] = str(report.error_count)
+    if record.download_hash is not None:
+        values["download_hash"] = record.download_hash
+    return values
+
+
 class PostgresEvidenceStore:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -224,13 +307,30 @@ class PostgresEvidenceStore:
         ).one_or_none()
         return None if row is None else _to_import(row)
 
-    def find_delivery(self, listing_id: UUID, dataset: Dataset, content_hash: str) -> UUID | None:
+    def find_delivery(
+        self,
+        listing_id: UUID,
+        dataset: Dataset | ReportDataset,
+        content_hash: str,
+        *,
+        provider: str,
+        report_id: str | None = None,
+    ) -> UUID | None:
+        # Een EODHD-levering heeft geen rapportage; haar query blijft die van vóór 0011.
         query = text(
-            "SELECT id FROM evidence.deliveries WHERE provider = 'eodhd' "
+            "SELECT id FROM evidence.deliveries WHERE provider = :provider "  # noqa: S608 — vaste tekst
             "AND listing_id = :listing_id AND dataset = :dataset AND content_hash = :hash"
+            + ("" if report_id is None else " AND report_id = :report_id")
         )
         found: UUID | None = self._session.execute(
-            query, {"listing_id": listing_id, "dataset": dataset, "hash": content_hash}
+            query,
+            {
+                "provider": provider,
+                "listing_id": listing_id,
+                "dataset": dataset,
+                "hash": content_hash,
+                "report_id": report_id,
+            },
         ).scalar_one_or_none()
         return found
 
@@ -238,27 +338,32 @@ class PostgresEvidenceStore:
         self,
         delivery_id: UUID,
         target: ImportTarget,
-        dataset: Dataset,
+        dataset: Dataset | ReportDataset,
         *,
+        provider: str,
         content_hash: str,
         payload_json: str,
         fetched_at: datetime,
+        report_id: str | None = None,
     ) -> None:
+        report = ("", "") if report_id is None else (", report_id", ", :report_id")
         self._session.execute(
             text(
-                "INSERT INTO evidence.deliveries "
+                "INSERT INTO evidence.deliveries "  # noqa: S608 — vaste tekst
                 "(id, provider, listing_id, provider_code, dataset, content_hash, payload, "
-                "fetched_at) VALUES (:id, 'eodhd', :listing_id, :code, :dataset, :hash, "
-                "CAST(:payload AS jsonb), :fetched_at)"
+                f"fetched_at{report[0]}) VALUES (:id, :provider, :listing_id, :code, "
+                f":dataset, :hash, CAST(:payload AS jsonb), :fetched_at{report[1]})"
             ),
             {
                 "id": delivery_id,
+                "provider": provider,
                 "listing_id": target.listing_id,
                 "code": target.code,
                 "dataset": dataset,
                 "hash": content_hash,
                 "payload": payload_json,
                 "fetched_at": fetched_at,
+                "report_id": report_id,
             },
         )
 
@@ -350,9 +455,10 @@ class PostgresEvidenceStore:
                 text(
                     "INSERT INTO evidence.financial_observations (delivery_id, "
                     "normalization_version, position, listing_id, concept, period_kind, "
-                    "provider_key, value, unit, currency, source_path) VALUES (:delivery_id, "
-                    ":version, :position, :listing_id, :concept, :period_kind, :provider_key, "
-                    ":value, :unit, :currency, :source_path)"
+                    "provider_key, value, unit, currency, source_path, period_start, "
+                    "report_id) VALUES (:delivery_id, :version, :position, :listing_id, "
+                    ":concept, :period_kind, :provider_key, :value, :unit, :currency, "
+                    ":source_path, :period_start, :report_id)"
                 ),
                 [
                     base
@@ -365,23 +471,15 @@ class PostgresEvidenceStore:
                         "unit": f.unit,
                         "currency": f.currency,
                         "source_path": f.source_path,
+                        "period_start": f.period_start,
+                        "report_id": f.report_id,
                     }
                     for position, f in enumerate(facts.financials)
                 ],
             )
 
     def add_import(self, record: ImportRecord) -> None:
-        query = text(
-            "INSERT INTO evidence.imports (id, provider, listing_id, provider_code, dataset, "
-            "endpoint, endpoint_version, parameters, period_from, period_to, fetched_at, "
-            "http_status, request_count, outcome, error, delivery_id, fact_count, "
-            "normalization_version) VALUES (:id, :provider, :listing_id, :provider_code, "
-            ":dataset, :endpoint, :endpoint_version, :parameters, :period_from, :period_to, "
-            ":fetched_at, :http_status, :request_count, :outcome, :error, :delivery_id, "
-            ":fact_count, :normalization_version)"
-        ).bindparams(bindparam("parameters", type_=JSONB))
-        self._session.execute(
-            query,
+        self._insert_import(
             {
                 "id": record.id,
                 "provider": record.provider,
@@ -401,7 +499,56 @@ class PostgresEvidenceStore:
                 "delivery_id": record.delivery_id,
                 "fact_count": record.fact_count,
                 "normalization_version": record.normalization_version,
-            },
+            }
+        )
+
+    def _insert_import(self, values: Mapping[str, object]) -> None:
+        query = text(
+            "INSERT INTO evidence.imports (id, provider, listing_id, provider_code, dataset, "
+            "endpoint, endpoint_version, parameters, period_from, period_to, fetched_at, "
+            "http_status, request_count, outcome, error, delivery_id, fact_count, "
+            "normalization_version) VALUES (:id, :provider, :listing_id, :provider_code, "
+            ":dataset, :endpoint, :endpoint_version, :parameters, :period_from, :period_to, "
+            ":fetched_at, :http_status, :request_count, :outcome, :error, :delivery_id, "
+            ":fact_count, :normalization_version)"
+        ).bindparams(bindparam("parameters", type_=JSONB))
+        self._session.execute(query, dict(values))
+
+    def report_imports(self, listing_id: UUID, dataset: ReportDataset) -> list[ReportImport]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_IMPORT_COLUMNS} FROM evidence.imports i "  # noqa: S608 — vaste tekst
+                "LEFT JOIN evidence.deliveries d ON d.id = i.delivery_id "
+                "WHERE i.listing_id = :listing_id AND i.dataset = :dataset "
+                "ORDER BY i.fetched_at, i.recorded_at"
+            ),
+            {"listing_id": listing_id, "dataset": dataset},
+        )
+        return [_to_report_import(row) for row in rows]
+
+    def add_report_import(self, record: ReportImport) -> None:
+        # Zonder bestand van het register is er geen endpoint; dan staat er "-".
+        self._insert_import(
+            {
+                "id": record.id,
+                "provider": record.provider,
+                "listing_id": record.listing_id,
+                "provider_code": record.provider_code,
+                "dataset": record.dataset,
+                "endpoint": record.report.data_location or "-",
+                "endpoint_version": None,
+                "parameters": _report_parameters(record),
+                "period_from": record.period_from,
+                "period_to": record.period_to,
+                "fetched_at": record.fetched_at,
+                "http_status": None,
+                "request_count": record.request_count,
+                "outcome": record.outcome,
+                "error": record.error,
+                "delivery_id": record.delivery_id,
+                "fact_count": record.fact_count,
+                "normalization_version": record.normalization_version,
+            }
         )
 
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts:
@@ -455,9 +602,10 @@ class PostgresEvidenceStore:
         financials: list[FinancialObservation] = []
         for row in self._session.execute(
             text(
-                "SELECT concept, period_kind, provider_key, value, unit, currency, source_path "
-                "FROM evidence.financial_observations WHERE delivery_id = :delivery_id "
-                "AND normalization_version = :version ORDER BY position"
+                "SELECT concept, period_kind, provider_key, value, unit, currency, source_path, "
+                "period_start, report_id FROM evidence.financial_observations "
+                "WHERE delivery_id = :delivery_id AND normalization_version = :version "
+                "ORDER BY position"
             ),
             params,
         ):
@@ -474,6 +622,8 @@ class PostgresEvidenceStore:
                     unit=row.unit,
                     currency=row.currency,
                     source_path=row.source_path,
+                    period_start=row.period_start,
+                    report_id=row.report_id,
                 )
             )
         return NormalizedFacts(
