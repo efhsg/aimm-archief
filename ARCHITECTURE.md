@@ -143,7 +143,8 @@ concrete adapters. `config.py` valideert de omgeving, `auth.py` controleert de s
 de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
 transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`,
-`aimm identiteit zoek`, `aimm kalender toon|vastleggen`, `aimm bevestiging`) zijn de
+`aimm identiteit zoek`, `aimm kalender toon|vastleggen`, `aimm bevestiging`,
+`aimm waarneming vastleggen|intrekken`) zijn de
 transportlagen. Het importcommando laadt de leverancierssleutel en maakt via
 `bootstrap.py` de EODHD-adapter aan. De API-dienst krijgt de sleutel als enige
 uitzondering voor zoeken bij het aanmaken (`GET /api/v1/securities/search`); zonder sleutel
@@ -218,6 +219,12 @@ laatst vastgelegde. `Evidence.record_fiscal_period` toetst de kalender ná het v
 `completeness.confirm` (rekenkern) koppelt de actuele EODHD- en ESEF-waarnemingen aan die
 kalender en geeft per begrip en periode conflict, bevestigd of één bron; niets wordt
 gekozen of opgeslagen. Application kiest de notering per bron zoals bij de import.
+Handmatige waarnemingen met documentvindplaats (`evidence.manual_observations`, met
+intrekkingen in eigen tabellen, alleen toevoegen) zijn de derde bronsoort `document`.
+`Evidence.record_observation` toetst en legt vast onder een gedeelde rijvergrendeling op het
+document; de verwijzende sleutel naar `evidence.documents` heeft geen cascade.
+`use_cases.delete_document` is de enige plek die kiest tussen wissen en intrekken: met een
+verwijzende waarneming krijgt het document een rij in `evidence.document_withdrawals`.
 
 Documenten per aandeel (F2.4): `api.py` controleert type, grootte en bestandsnaam en
 legt het document vast (`evidence.documents`, uniek per aandeel en SHA-256). Alleen

@@ -507,7 +507,9 @@ class TextExtractionError(Exception):
 class Document:
     """Een document van één aandeel; `sha256` is de bronrevisie van de inhoud.
 
-    `extraction` is None als het document nog nooit is uitgelezen.
+    `extraction` is None als het document nog nooit is uitgelezen. `withdrawn_at` staat er
+    alleen bij een ingetrokken document: verwijderen met een verwijzende waarneming (F2.9)
+    trekt het in en wist niets.
     """
 
     id: UUID
@@ -520,6 +522,7 @@ class Document:
     source_type: DocumentSourceType
     source_description: str | None
     extraction: DocumentExtraction | None = None
+    withdrawn_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -807,22 +810,39 @@ class PeriodProposal:
     report_ids: tuple[str, ...]
 
 
-# Onafhankelijke bronsoorten (besluit 9); twee ESEF-filings zijn één bronsoort.
-SourceKind = Literal["esef", "eodhd"]
+# Onafhankelijke bronsoorten (besluit 9); twee ESEF-filings zijn één bronsoort, net als
+# waarden uit verschillende documenten.
+SourceKind = Literal["esef", "eodhd", "document"]
+# De bronsoorten waarvan een handmatige waarneming een waarde kan betwisten.
+DisputableSource = Literal["esef", "eodhd"]
 ConfirmationStatus = Literal["conflict", "bevestigd", "één bron"]
+
+
+@dataclass(frozen=True, slots=True)
+class DisputedValue:
+    """De waarde die een correctie betwist, met haar vindplaats: bronsoort, filing- of
+    leverings-ID, bronpad en waarde. De bronwaarde zelf verandert niet."""
+
+    source: DisputableSource
+    origin: str
+    source_path: str
+    value: Decimal
 
 
 @dataclass(frozen=True, slots=True)
 class SourceValue:
     """Eén waarde van een bronsoort met haar vindplaats.
 
-    `origin` is bij ESEF het filing-ID, bij EODHD het ID van de levering; het bronpad staat
-    in `observation.source_path`.
+    `origin` is bij ESEF het filing-ID, bij EODHD het ID van de levering en bij een document
+    het ID van de handmatige waarneming; het bronpad (bij een document bestandsnaam en
+    pagina of passage) staat in `observation.source_path`. `disputed` alleen bij een
+    documentwaarde die een correctie is.
     """
 
     source: SourceKind
     origin: str
     observation: FinancialObservation
+    disputed: DisputedValue | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -846,3 +866,68 @@ class ConfirmationResult:
 
     confirmations: tuple[Confirmation, ...]
     uncoupled: tuple[SourceValue, ...]
+
+
+# --- Handmatige waarneming met documentvindplaats (F2.9) --------------------------------
+# Aanvullen en corrigeren als afzonderlijke waarneming; de bronwaarde blijft bestaan. Elke
+# waarneming heeft een vindplaats in een document van het effect (besluit 8).
+
+
+@dataclass(frozen=True, slots=True)
+class ObservationInput:
+    """Een vast te leggen waarneming; nog ongecontroleerd.
+
+    `period` is het label van een actuele kalenderperiode (`2025`, `2025-Q1`), `value` het
+    volledige getal als tekst, `position` de fysieke PDF-pagina of tekstpassage vanaf 1.
+    `corrects` noemt de bronsoort waarvan de waarde wordt betwist.
+    """
+
+    concept: str
+    period: str
+    value: str
+    currency: str | None
+    document_id: UUID
+    position: int
+    reason: str
+    corrects: DisputableSource | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ManualObservation:
+    """Een vastgelegde handmatige waarneming van een onderneming.
+
+    De periode staat vast zoals bij het vastleggen: label, soort, begin (alleen bij een
+    stroom) en einde. Een latere kalendercorrectie verschuift haar niet. `withdrawn_at` en
+    `withdrawal_reason` staan er alleen bij een ingetrokken waarneming.
+    """
+
+    id: UUID
+    company_id: UUID
+    concept: str
+    period_kind: FinancialPeriodKind
+    period_label: str
+    period_start: date | None
+    period_end: date
+    value: Decimal
+    unit: Literal["bedrag", "aantal"]
+    currency: str | None
+    document_id: UUID
+    filename: str
+    media_type: DocumentMediaType
+    position: int
+    reason: str
+    recorded_at: datetime
+    disputed: DisputedValue | None = None
+    withdrawn_at: datetime | None = None
+    withdrawal_reason: str | None = None
+
+    @property
+    def location(self) -> str:
+        """Bestandsnaam met `p. <n>` bij een PDF of `passage <n>` bij tekst."""
+        where = "p." if self.media_type == "application/pdf" else "passage"
+        return f"{self.filename} {where} {self.position}"
+
+
+class InvalidObservationError(ValueError):
+    """De waarneming of intrekking is ongeldig; de melding zegt waarom. Er is niets
+    vastgelegd."""

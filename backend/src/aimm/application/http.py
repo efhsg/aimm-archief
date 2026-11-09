@@ -287,7 +287,8 @@ class ExtractionResponse(BaseModel):
 
 class DocumentResponse(BaseModel):
     """Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`
-    is leeg als het document nooit is uitgelezen."""
+    is leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief
+    document en anders het intrekmoment."""
 
     id: UUID
     security_id: UUID
@@ -299,6 +300,7 @@ class DocumentResponse(BaseModel):
     source_type: DocumentSourceType
     source_description: str | None
     extraction: ExtractionResponse | None
+    withdrawn_at: datetime | None
 
     @classmethod
     def from_contract(cls, document: Document) -> DocumentResponse:
@@ -1029,12 +1031,26 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=422, detail=str(error)) from None
         return DocumentResponse.from_contract(document)
 
-    @router.delete("/{document_id}", status_code=204)
-    def delete_document(security_id: UUID, document_id: UUID) -> None:
+    @router.delete(
+        "/{document_id}",
+        status_code=204,
+        response_class=Response,
+        responses={
+            204: {"description": "Gewist met extractie en passages"},
+            200: {
+                "model": DocumentResponse,
+                "description": "Ingetrokken: een waarneming verwijst naar het document",
+            },
+        },
+    )
+    def delete_document(security_id: UUID, document_id: UUID) -> Response:
         """Verwijdert het document met zijn extractie en passages; niet ongedaan te maken.
-        Het bestand verdwijnt alleen als geen ander document dezelfde inhoud heeft."""
+        Het bestand verdwijnt alleen als geen ander document dezelfde inhoud heeft.
+
+        Verwijst een handmatige waarneming naar het document, dan wordt het ingetrokken:
+        het blijft met bestand en tekst bestaan en komt terug met zijn intrekmoment."""
         try:
-            use_cases.delete_document(
+            withdrawn = use_cases.delete_document(
                 runtime.evidence,
                 runtime.document_storage,
                 runtime.document_file_lock,
@@ -1043,6 +1059,9 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
             )
         except DocumentNotFoundError:
             raise HTTPException(status_code=404, detail="Document niet gevonden") from None
+        if withdrawn is None:
+            return Response(status_code=204)
+        return JSONResponse(DocumentResponse.from_contract(withdrawn).model_dump(mode="json"))
 
     @router.get(
         "/{document_id}",

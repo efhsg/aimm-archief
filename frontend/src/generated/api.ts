@@ -257,6 +257,9 @@ export interface paths {
          * Delete Document
          * @description Verwijdert het document met zijn extractie en passages; niet ongedaan te maken.
          *     Het bestand verdwijnt alleen als geen ander document dezelfde inhoud heeft.
+         *
+         *     Verwijst een handmatige waarneming naar het document, dan wordt het ingetrokken:
+         *     het blijft met bestand en tekst bestaan en komt terug met zijn intrekmoment.
          */
         delete: operations["delete_document_api_v1_securities__security_id__documents__document_id__delete"];
         options?: never;
@@ -502,7 +505,8 @@ export interface components {
         /**
          * DocumentResponse
          * @description Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`
-         *     is leeg als het document nooit is uitgelezen.
+         *     is leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief
+         *     document en anders het intrekmoment.
          */
         DocumentResponse: {
             /**
@@ -539,6 +543,8 @@ export interface components {
             /** Source Description */
             source_description: string | null;
             extraction: components["schemas"]["ExtractionResponse"] | null;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
         };
         /**
          * DocumentSourceRequest
@@ -1838,7 +1844,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Ingetrokken: een waarneming verwijst naar het document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Gewist met extractie en passages */
             204: {
                 headers: {
                     [name: string]: unknown;

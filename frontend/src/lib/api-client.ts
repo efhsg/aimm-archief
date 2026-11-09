@@ -488,14 +488,15 @@ function parseDocument(value: unknown): DocumentInfo {
   if (!isRecord(value)) throw unexpected();
   const media_type = MEDIA_TYPES.find((item) => item === value.media_type);
   const source_type = SOURCE_TYPES.find((item) => item === value.source_type);
-  const { id, security_id, filename, size_bytes, sha256, added_at, source_description } = value;
+  const { id, security_id, filename, size_bytes, sha256, added_at, source_description,
+    withdrawn_at } = value;
   if (media_type && source_type && typeof id === "string" && typeof security_id === "string" &&
       typeof filename === "string" && typeof size_bytes === "number" &&
       typeof sha256 === "string" && typeof added_at === "string" &&
-      isNullableString(source_description)) {
+      isNullableString(source_description) && isNullableString(withdrawn_at)) {
     const extraction = value.extraction === null ? null : parseExtraction(value.extraction);
     return { id, security_id, filename, media_type, size_bytes, sha256, added_at,
-      source_type, source_description, extraction };
+      source_type, source_description, extraction, withdrawn_at };
   }
   throw unexpected();
 }
@@ -531,12 +532,20 @@ export async function setDocumentSource(
 }
 
 // Verwijdert het document met zijn tekst; niet ongedaan te maken. Een al verwijderd
-// document geeft 404.
+// document geeft 404. Verwijst een waarneming naar het document, dan trekt de API het in
+// en komt het ingetrokken document terug (200); na wissen (204) is de uitkomst null.
 export async function deleteDocument(
   securityId: string, documentId: string, signal: AbortSignal,
-): Promise<void> {
+): Promise<DocumentInfo | null> {
   const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}`;
-  await request(path, signal, { method: "DELETE" });
+  const response = await request(path, signal, { method: "DELETE" });
+  if (response.status === 204) return null;
+  try {
+    return parseDocument(await response.json());
+  } catch (error) {
+    if (signal.aborted || error instanceof ApiError) throw error;
+    throw new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.");
+  }
 }
 
 // Start de tekstextractie (opnieuw); de API antwoordt direct met `bezig` en leest

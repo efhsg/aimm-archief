@@ -26,6 +26,12 @@ Boekjaarkalender (F2.9): `Evidence.record_fiscal_period` toetst een periode met
 Verwijderen (F2.4): `Evidence.delete_document` haalt passages, extractie en document weg
 in de transactie van de aanroeper; `DocumentStorage.remove` verwijdert daarna, buiten die
 transactie, het bestand als `Evidence.file_in_use` zegt dat geen document het nog gebruikt.
+Verwijst een handmatige waarneming naar het document (`Evidence.document_referenced`), dan
+trekt `Evidence.withdraw_document` het in en blijft alles staan; de keuze maakt Application.
+
+Handmatige waarneming (F2.9): `Evidence.record_observation` toetst een waarneming met
+documentvindplaats en legt haar vast onder een gedeelde lock op het document;
+`Evidence.withdraw_observation` trekt haar in met reden. Niets wordt gewist.
 """
 
 import hashlib
@@ -34,15 +40,17 @@ import json
 import re
 import unicodedata
 from collections.abc import Callable, Iterable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import BinaryIO, Protocol
+from typing import BinaryIO, Literal, Protocol
 from uuid import UUID, uuid4
 
 from iso4217 import Currency
 
+from aimm.evidence.catalog import CATALOG
+from aimm.evidence.completeness import confirm, is_stock
 from aimm.evidence.contracts import (
     DATASETS,
     DOCUMENT_FILENAME_MAX_LENGTH,
@@ -62,6 +70,8 @@ from aimm.evidence.contracts import (
     Dataset,
     DatasetContent,
     DatasetStatus,
+    DisputableSource,
+    DisputedValue,
     Document,
     DocumentAdded,
     DocumentDownload,
@@ -88,9 +98,12 @@ from aimm.evidence.contracts import (
     InvalidDeliveryError,
     InvalidDocumentError,
     InvalidFiscalPeriodError,
+    InvalidObservationError,
     InvalidSearchQueryError,
     ListingProposal,
+    ManualObservation,
     NormalizedFacts,
+    ObservationInput,
     PassageNotFoundError,
     PeriodProposal,
     PreparedDocument,
@@ -104,6 +117,7 @@ from aimm.evidence.contracts import (
     ReportReference,
     ReportsContent,
     SearchFailedError,
+    SourceValue,
     TextExtractionError,
 )
 from aimm.evidence.normalization import normalize, parse_payload
@@ -249,6 +263,35 @@ class _EvidenceStore(Protocol):
 
     def file_in_use(self, sha256: str, storage_ref: str) -> bool:
         """Een document, bij welk aandeel ook, gebruikt deze inhoud of dit bestand."""
+        ...
+
+    def lock_document(
+        self, security_id: UUID, document_id: UUID, *, exclusive: bool
+    ) -> Document | None:
+        """Het document van dit aandeel, vergrendeld tot het einde van de transactie
+        (gedeeld of exclusief); None als het niet (meer) bij dit aandeel hoort."""
+        ...
+
+    def document_referenced(self, document_id: UUID) -> bool:
+        """Verwijst een handmatige waarneming, ook een ingetrokken, naar dit document?"""
+        ...
+
+    def withdraw_document(self, document_id: UUID) -> None:
+        """Leg het intrekmoment vast; een al ingetrokken document blijft ongewijzigd."""
+        ...
+
+    def add_observation(self, observation: ManualObservation) -> ManualObservation:
+        """Voeg toe; geeft de waarneming zoals opgeslagen."""
+        ...
+
+    def manual_observation(self, observation_id: UUID) -> ManualObservation | None: ...
+
+    def manual_observations(self, company_id: UUID) -> list[ManualObservation]:
+        """Alle handmatige waarnemingen van de onderneming, ook ingetrokken, oudste eerst."""
+        ...
+
+    def withdraw_observation(self, observation_id: UUID, reason: str) -> bool:
+        """Leg de intrekking vast; False (en niets gewijzigd) als die er al is."""
         ...
 
     def start_extraction(
@@ -578,6 +621,94 @@ def propose_fiscal_years(
     )
 
 
+_CONCEPTS = {concept.key: concept for concept in CATALOG}
+_CURRENCY = re.compile(r"[A-Z]{3}")
+
+
+@dataclass(frozen=True, slots=True)
+class _CheckedValue:
+    concept: str
+    unit: Literal["bedrag", "aantal"]
+    value: Decimal
+    currency: str | None
+    reason: str
+
+
+def _check_observation(observation: ObservationInput) -> _CheckedValue:
+    """Toets wat zonder opslag te toetsen is: reden, begrip, getal, teken, valuta en positie.
+
+    Anders InvalidObservationError met de reden.
+    """
+    reason = observation.reason.strip()
+    if not reason:
+        raise InvalidObservationError("Reden is verplicht: zeg waarom deze waarneming nodig is")
+    concept = _CONCEPTS.get(observation.concept)
+    if concept is None:
+        raise InvalidObservationError(f"Onbekend begrip {observation.concept!r}")
+    unit: Literal["bedrag", "aantal"]
+    if concept.unit == "bedrag":
+        unit = "bedrag"
+    elif concept.unit == "aantal":
+        unit = "aantal"
+    else:
+        raise InvalidObservationError(
+            f"Begrip {concept.key} heeft eenheid {concept.unit}; alleen bedrag of aantal kan nu"
+        )
+    try:
+        value = Decimal(observation.value.strip())
+    except InvalidOperation:
+        value = Decimal("NaN")
+    if not value.is_finite():
+        raise InvalidObservationError(f"Waarde {observation.value!r} is geen getal")
+    if concept.sign == "niet-negatief" and value < 0:
+        raise InvalidObservationError(f"Begrip {concept.key} is niet-negatief; waarde {value}")
+    currency = (observation.currency or "").strip() or None  # leeg is geen valuta
+    if unit == "bedrag" and currency is None:
+        raise InvalidObservationError(f"Valuta is verplicht bij {concept.key} (eenheid bedrag)")
+    if unit == "bedrag" and not _CURRENCY.fullmatch(currency or ""):
+        raise InvalidObservationError(f"Valuta {currency!r} is geen code van drie hoofdletters")
+    if unit == "aantal" and currency is not None:
+        raise InvalidObservationError(f"Geen valuta bij {concept.key} (eenheid aantal)")
+    if observation.position < 1:
+        raise InvalidObservationError(
+            f"Positie {observation.position} bestaat niet; pagina's en passages beginnen bij 1"
+        )
+    return _CheckedValue(concept.key, unit, value, currency, reason)
+
+
+def _disputed(
+    calendar: tuple[FiscalPeriod, ...],
+    values: Iterable[SourceValue],
+    concept: str,
+    period: FiscalPeriod,
+    source: DisputableSource,
+) -> DisputedValue:
+    """De waarde van `source` voor dit begrip en deze periode of datum in de bevestiging."""
+    target = period.end if is_stock(concept) else period.period
+    found = [
+        value
+        for item in confirm(calendar, values).confirmations
+        if item.concept == concept and (item.on_date or item.period) == target
+        for value in item.values
+        if value.source == source
+    ]
+    where = f"{concept} {period.kind} {period.label}"
+    if not found:
+        raise InvalidObservationError(
+            f"Geen {source}-waarde voor {where} in de bevestiging; er is niets te corrigeren"
+        )
+    if len({value.observation.value for value in found}) > 1:
+        shown = ", ".join(str(value.observation.value) for value in found)
+        raise InvalidObservationError(
+            f"Meer dan één verschillende {source}-waarde voor {where} ({shown}); "
+            "kies eerst welke je corrigeert"
+        )
+    first = found[0]
+    return DisputedValue(
+        source, first.origin, first.observation.source_path, first.observation.value
+    )
+
+
 def _in_report(observation: FinancialObservation, source_id: str) -> FinancialObservation:
     """Een waarneming zonder eigen rapportage hoort bij de rapportage van de levering."""
     if observation.report_id is not None:
@@ -870,6 +1001,121 @@ class Evidence:
     def file_in_use(self, sha256: str, storage_ref: str) -> bool:
         """Gebruikt nog een document, bij welk aandeel ook, deze inhoud of dit bestand?"""
         return self._store.file_in_use(sha256, storage_ref)
+
+    def document_referenced(self, security_id: UUID, document_id: UUID) -> bool:
+        """Verwijst een handmatige waarneming (ook een ingetrokken) naar dit document?
+
+        Vergrendelt het document exclusief tot het einde van de transactie van de aanroeper:
+        een gelijktijdige waarneming wacht, of is al vastgelegd en wordt gezien. Een document
+        van een ander aandeel, of een al verwijderd document, geeft niet-gevonden.
+        """
+        if self._store.lock_document(security_id, document_id, exclusive=True) is None:
+            raise DocumentNotFoundError
+        return self._store.document_referenced(document_id)
+
+    def withdraw_document(self, security_id: UUID, document_id: UUID) -> Document:
+        """Trek het document in, in de transactie van de aanroeper: bestand, extractie en
+        passages blijven. Opnieuw intrekken verandert niets."""
+        self._store.withdraw_document(document_id)
+        found = self._store.document(security_id, document_id)
+        if found is None:
+            raise DocumentNotFoundError
+        return found[0]
+
+    def record_observation(
+        self,
+        company_id: UUID,
+        security_id: UUID,
+        observation: ObservationInput,
+        now: datetime,
+        provider_values: Iterable[SourceValue] = (),
+    ) -> ManualObservation:
+        """Leg een handmatige waarneming vast in de transactie van de aanroeper.
+
+        Het label moet in de actuele kalender van de onderneming staan; de waarneming krijgt
+        soort, begin (alleen bij een stroom) en einde van die periode. Het document hoort
+        bij het effect en is niet ingetrokken; het blijft gedeeld vergrendeld tot de commit,
+        zodat een gelijktijdige verwijdering de verwijzing ziet. Bij een correctie is
+        `provider_values` de ESEF- en EODHD-invoer van de bevestiging; de betwiste waarde
+        komt daaruit. Ongeldig geeft InvalidObservationError en legt niets vast.
+        """
+        checked = _check_observation(observation)
+        calendar = tuple(self._store.fiscal_periods(company_id))
+        period = next((p for p in calendar if p.label == observation.period), None)
+        if period is None:
+            raise InvalidObservationError(
+                f"Periode {observation.period!r} staat niet in de actuele kalender"
+            )
+        document = self._store.lock_document(security_id, observation.document_id, exclusive=False)
+        if document is None:
+            raise InvalidObservationError(
+                f"Document {observation.document_id} hoort niet bij dit effect"
+            )
+        if document.withdrawn_at is not None:
+            raise InvalidObservationError(f"Document {document.filename} is ingetrokken")
+        extraction = document.extraction
+        items = None if extraction is None else extraction.item_count
+        if items is not None and observation.position > items:
+            kind = "pagina's" if document.media_type == "application/pdf" else "passages"
+            raise InvalidObservationError(
+                f"Positie {observation.position} bestaat niet; {document.filename} heeft "
+                f"{items} {kind}"
+            )
+        disputed = (
+            None
+            if observation.corrects is None
+            else _disputed(calendar, provider_values, checked.concept, period, observation.corrects)
+        )
+        return self._store.add_observation(
+            ManualObservation(
+                id=uuid4(),
+                company_id=company_id,
+                concept=checked.concept,
+                period_kind=period.kind,
+                period_label=period.label,
+                period_start=None if is_stock(checked.concept) else period.start,
+                period_end=period.end,
+                value=checked.value,
+                unit=checked.unit,
+                currency=checked.currency,
+                document_id=document.id,
+                filename=document.filename,
+                media_type=document.media_type,
+                position=observation.position,
+                reason=checked.reason,
+                recorded_at=now,
+                disputed=disputed,
+            )
+        )
+
+    def manual_observations(self, company_id: UUID) -> tuple[ManualObservation, ...]:
+        """Alle handmatige waarnemingen van de onderneming, ook ingetrokken, oudste eerst."""
+        return tuple(self._store.manual_observations(company_id))
+
+    def withdraw_observation(
+        self, company_id: UUID, observation_id: UUID, reason: str
+    ) -> ManualObservation:
+        """Trek een waarneming van deze onderneming in, met reden; de waarneming blijft.
+
+        Een onbekende waarneming, een van een andere onderneming of een al ingetrokken
+        waarneming geeft InvalidObservationError en wijzigt niets.
+        """
+        reason = reason.strip()
+        if not reason:
+            raise InvalidObservationError("Reden is verplicht: zeg waarom je intrekt")
+        found = self._store.manual_observation(observation_id)
+        if found is None:
+            raise InvalidObservationError(f"Waarneming {observation_id} bestaat niet")
+        if found.company_id != company_id:
+            raise InvalidObservationError(
+                f"Waarneming {observation_id} hoort bij een andere onderneming dan dit effect"
+            )
+        if not self._store.withdraw_observation(observation_id, reason):
+            raise InvalidObservationError(f"Waarneming {observation_id} is al ingetrokken")
+        withdrawn = self._store.manual_observation(observation_id)
+        if withdrawn is None:
+            raise InvalidObservationError(f"Waarneming {observation_id} bestaat niet")
+        return withdrawn
 
     def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:
         """Het document van dit aandeel met zijn bytes; een ander aandeel geeft niet-gevonden."""

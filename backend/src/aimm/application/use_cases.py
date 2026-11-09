@@ -50,7 +50,9 @@ from aimm.evidence.contracts import (
     ImportTarget,
     InstrumentMatch,
     InvalidDeliveryError,
+    ManualObservation,
     MissingProviderIdentifierError,
+    ObservationInput,
     PeriodProposal,
     ReportDataset,
     ReportDelivery,
@@ -472,9 +474,15 @@ def delete_document(
     file_lock: DocumentFileLock,
     security_id: UUID,
     document_id: UUID,
-) -> None:
+) -> Document | None:
     """Verwijder een document met zijn extractie en passages in één transactie; daarna,
-    buiten die transactie, het bestand als geen enkel document het nog gebruikt.
+    buiten die transactie, het bestand als geen enkel document het nog gebruikt. Geeft None.
+
+    Verwijst een handmatige waarneming (ook een ingetrokken) naar het document, dan wordt
+    het in plaats daarvan ingetrokken: bestand, extractie en passages blijven, en het
+    ingetrokken document komt terug. Dit is de enige plek van die keuze; de verwijzende
+    sleutel in de database is het vangnet. Het document blijft tijdens de keuze exclusief
+    vergrendeld, zodat een gelijktijdige waarneming wacht of al wordt gezien.
 
     Een onbekend aandeel, een document van een ander aandeel of een al verwijderd document
     geeft niet-gevonden en wijzigt niets. Na de commit is het document weg, ook als het
@@ -488,6 +496,8 @@ def delete_document(
     opnieuw weg vóór haar document wordt vastgelegd.
     """
     with open_evidence() as evidence:
+        if evidence.document_referenced(security_id, document_id):
+            return evidence.withdraw_document(security_id, document_id)
         document, storage_ref = evidence.delete_document(security_id, document_id)
     # Hier is het verwijderen gecommit; niets hierna draait het terug.
     try:
@@ -502,6 +512,7 @@ def delete_document(
             document_id,
             type(error).__name__,
         )
+    return None
 
 
 def list_documents(
@@ -667,34 +678,89 @@ def record_fiscal_period(
         return evidence.record_fiscal_period(company_id, period)
 
 
+def _provider_values(
+    evidence: Evidence, targets: dict[str, ImportTarget | None], now: datetime
+) -> list[SourceValue]:
+    """De actuele ESEF-selectie en EODHD-fundamentals als invoer voor de bevestiging."""
+    values: list[SourceValue] = []
+    esef = targets[_REPORT_DATASET]
+    if esef is not None:
+        values += [
+            SourceValue("esef", financial.report_id or "?", financial)
+            for financial in evidence.reports(esef.listing_id, _REPORT_DATASET).financials
+        ]
+    eodhd = targets[PROVIDER]
+    if eodhd is not None:
+        content = evidence.dataset(eodhd.listing_id, "fundamentals", now)
+        success = content.status.last_success
+        origin = str(success.delivery_id) if success is not None else "?"
+        values += [
+            SourceValue("eodhd", origin, financial) for financial in content.facts.financials
+        ]
+    return values
+
+
+def _provider_targets(security: Security, now: datetime) -> dict[str, ImportTarget | None]:
+    return {source: _source_target(security, now, source) for source in (_REPORT_DATASET, PROVIDER)}
+
+
 def confirmation(
     open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID, now: datetime
 ) -> ConfirmationView:
-    """Per begrip en periode of ESEF en EODHD dezelfde waarde geven; alleen lokaal lezen.
+    """Per begrip en periode of ESEF, EODHD en documenten dezelfde waarde geven; alleen
+    lokaal lezen.
 
-    De uitkomst wordt elke keer opnieuw berekend; niets wordt gekozen of opgeslagen.
+    De documentwaarden zijn de niet-ingetrokken handmatige waarnemingen van de onderneming
+    van het effect. De uitkomst wordt elke keer opnieuw berekend; niets wordt gekozen of
+    opgeslagen.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
-    targets = {
-        source: _source_target(security, now, source) for source in (_REPORT_DATASET, PROVIDER)
-    }
-    values: list[SourceValue] = []
+    targets = _provider_targets(security, now)
     with open_evidence() as evidence:
         calendar = evidence.fiscal_calendar(security.company_id)
-        esef = targets[_REPORT_DATASET]
-        if esef is not None:
-            values += [
-                SourceValue("esef", financial.report_id or "?", financial)
-                for financial in evidence.reports(esef.listing_id, _REPORT_DATASET).financials
-            ]
-        eodhd = targets[PROVIDER]
-        if eodhd is not None:
-            content = evidence.dataset(eodhd.listing_id, "fundamentals", now)
-            success = content.status.last_success
-            origin = str(success.delivery_id) if success is not None else "?"
-            values += [
-                SourceValue("eodhd", origin, financial) for financial in content.facts.financials
-            ]
+        values = _provider_values(evidence, targets, now)
+        manual = evidence.manual_observations(security.company_id)
     missing = tuple(source for source, target in targets.items() if target is None)
-    return ConfirmationView(security, calendar, confirm(calendar, values), missing)
+    return ConfirmationView(security, calendar, confirm(calendar, values, manual), missing)
+
+
+# --- Handmatige waarneming met documentvindplaats (F2.9): alleen lokaal -----------------
+
+
+def record_observation(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    observation: ObservationInput,
+    now: datetime,
+) -> ManualObservation:
+    """Leg een handmatige waarneming vast voor de onderneming van het effect.
+
+    Eén transactie, onder een gedeelde lock op het document. Bij een correctie leest de
+    transactie de actuele ESEF- en EODHD-waarden voor de betwiste waarde; geen leverancier
+    of register. Ongeldig geeft InvalidObservationError en legt niets vast.
+    """
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    targets = None if observation.corrects is None else _provider_targets(security, now)
+    with open_evidence() as evidence:
+        values = () if targets is None else _provider_values(evidence, targets, now)
+        return evidence.record_observation(
+            security.company_id, security.id, observation, now, values
+        )
+
+
+def withdraw_observation(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    observation_id: UUID,
+    reason: str,
+) -> ManualObservation:
+    """Trek een waarneming van de onderneming van het effect in, met reden; niets wordt
+    gewist. Eén transactie; ongeldig geeft InvalidObservationError."""
+    with open_securities() as securities:
+        company_id = securities.get_security(security_id).company_id
+    with open_evidence() as evidence:
+        return evidence.withdraw_observation(company_id, observation_id, reason)

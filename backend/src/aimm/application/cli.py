@@ -4,8 +4,9 @@ schrijft het OpenAPI-schema naar stdout (zonder database of configuratie);
 rapportages (de importpaden; de API gebruikt de leverancierssleutel alleen voor zoeken bij
 het aanmaken); `aimm identiteit zoek` zoekt de rapportage-identiteit zonder database en
 slaat niets op. `aimm kalender toon|vastleggen` beheert de boekjaarkalender en
-`aimm bevestiging` toont per begrip en periode of ESEF en EODHD dezelfde waarde geven; beide
-lezen alleen lokaal."""
+`aimm bevestiging` toont per begrip en periode of ESEF, EODHD en documenten dezelfde waarde
+geven; `aimm waarneming vastleggen|intrekken` beheert handmatige waarnemingen met een
+documentvindplaats. Ze gebruiken alleen lokale gegevens."""
 
 import argparse
 import json
@@ -30,6 +31,8 @@ from aimm.evidence.contracts import (
     DATASETS,
     Confirmation,
     Dataset,
+    DisputableSource,
+    DisputedValue,
     FinancialPeriodKind,
     FiscalPeriod,
     FiscalPeriodInput,
@@ -37,8 +40,11 @@ from aimm.evidence.contracts import (
     ImportBusyError,
     ImportResult,
     InvalidFiscalPeriodError,
+    InvalidObservationError,
     InvalidSearchQueryError,
+    ManualObservation,
     MissingProviderIdentifierError,
+    ObservationInput,
     ReportingSourceUnavailableError,
     ReportOutcome,
     SourceValue,
@@ -115,10 +121,55 @@ def _parser() -> argparse.ArgumentParser:
     )
     confirm = commands.add_parser(
         "bevestiging",
-        help="per begrip en periode of ESEF en EODHD dezelfde waarde geven (alleen lokaal)",
+        help="per begrip en periode of ESEF, EODHD en documenten dezelfde waarde geven "
+        "(alleen lokaal)",
     )
     confirm.add_argument("security_id", type=UUID, metavar="effect-id")
+    _observation_parser(commands)
     return parser
+
+
+def _observation_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    observation = commands.add_parser(
+        "waarneming",
+        help="handmatige waarneming met een vindplaats in een document (alleen lokaal)",
+    )
+    actions = observation.add_subparsers(dest="action", required=True)
+    record = actions.add_parser(
+        "vastleggen", help="leg een waarneming vast voor de onderneming van het effect"
+    )
+    record.add_argument("security_id", type=UUID, metavar="effect-id")
+    record.add_argument(
+        "--begrip", required=True, metavar="sleutel", help="begrip uit de catalogus"
+    )
+    record.add_argument(
+        "--periode", required=True, metavar="label", help="label uit de kalender: 2025 of 2025-Q1"
+    )
+    record.add_argument("--waarde", required=True, metavar="getal", help="het volledige getal")
+    record.add_argument("--valuta", metavar="code", help="verplicht bij een bedrag, zoals EUR")
+    record.add_argument("--document", required=True, type=UUID, metavar="document-id")
+    record.add_argument(
+        "--positie", required=True, type=int, metavar="n", help="fysieke PDF-pagina of passage"
+    )
+    record.add_argument("--reden", required=True, metavar="tekst")
+    record.add_argument(
+        "--corrigeert",
+        type=_disputable,
+        metavar="esef|eodhd",
+        help="betwist de waarde van deze bron voor hetzelfde begrip en dezelfde periode",
+    )
+    withdraw = actions.add_parser("intrekken", help="trek een waarneming in, met reden")
+    withdraw.add_argument("security_id", type=UUID, metavar="effect-id")
+    withdraw.add_argument("observation_id", type=UUID, metavar="waarneming-id")
+    withdraw.add_argument("--reden", required=True, metavar="tekst")
+
+
+def _disputable(value: str) -> DisputableSource:
+    if value == "esef":
+        return "esef"
+    if value == "eodhd":
+        return "eodhd"
+    raise argparse.ArgumentTypeError(f"onbekende bron {value!r}; verwacht esef of eodhd")
 
 
 def _date(value: str) -> date:
@@ -168,6 +219,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _run(runtime: Runtime, args: argparse.Namespace, eodhd: EodhdSettings | None) -> int:
     if args.command == "import":
         return _run_import(runtime, args, eodhd)
+    if args.command == "waarneming":
+        return _run_observation(runtime, args)
     if args.command != "seed":
         return _run_calendar(runtime, args)
     security = use_cases.seed_demo_security(runtime.securities)
@@ -395,11 +448,27 @@ def _calendar_summary(runtime: Runtime, security_id: UUID, now: datetime) -> str
     return "\n".join(lines)
 
 
+_ORIGIN = {"esef": "filing", "eodhd": "levering", "document": "waarneming"}
+
+
 def _source_line(value: SourceValue) -> str:
+    """Waarde en vindplaats; bij een correctie ook de betwiste waarde met haar vindplaats."""
     observation = value.observation
-    origin = f"filing {value.origin}" if value.source == "esef" else f"levering {value.origin}"
     unit = observation.currency or observation.unit
-    return f"{value.source} {observation.value} {unit} — {origin}, {observation.source_path}"
+    line = (
+        f"{value.source} {observation.value} {unit} — {_ORIGIN[value.source]} {value.origin}, "
+        f"{observation.source_path}"
+    )
+    return line + _disputed(value.disputed)
+
+
+def _disputed(disputed: DisputedValue | None) -> str:
+    if disputed is None:
+        return ""
+    return (
+        f"; corrigeert {disputed.source} {disputed.value} — "
+        f"{_ORIGIN[disputed.source]} {disputed.origin}, {disputed.source_path}"
+    )
 
 
 def _confirmation_line(item: Confirmation) -> str:
@@ -440,3 +509,61 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     ]
     lines.append(f"Totaal: {', '.join(counts)}, niet gekoppeld {len(result.uncoupled)}")
     return "\n".join(lines)
+
+
+def _run_observation(runtime: Runtime, args: argparse.Namespace) -> int:
+    """`waarneming vastleggen|intrekken`: alleen lokaal; een fout geeft exit 1 met de reden."""
+    try:
+        if args.action == "vastleggen":
+            observation = use_cases.record_observation(
+                runtime.securities,
+                runtime.evidence,
+                args.security_id,
+                ObservationInput(
+                    args.begrip,
+                    args.periode,
+                    args.waarde,
+                    args.valuta,
+                    args.document,
+                    args.positie,
+                    args.reden,
+                    args.corrigeert,
+                ),
+                datetime.now(UTC),
+            )
+            print(f"Vastgelegd: {_observation_line(observation)}")
+        else:
+            observation = use_cases.withdraw_observation(
+                runtime.securities,
+                runtime.evidence,
+                args.security_id,
+                args.observation_id,
+                args.reden,
+            )
+            print(
+                f"Ingetrokken: {_observation_line(observation)}; ingetrokken op "
+                f"{observation.withdrawn_at}, reden: {observation.withdrawal_reason}"
+            )
+    except (
+        SecurityNotFoundError,
+        MissingProviderIdentifierError,
+        InvalidObservationError,
+    ) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+def _observation_line(observation: ManualObservation) -> str:
+    """ID, begrip, periode, waarde, vindplaats en reden; bij een correctie de betwiste waarde."""
+    span = (
+        f"{observation.period_start} t/m {observation.period_end}"
+        if observation.period_start is not None
+        else f"op {observation.period_end}"
+    )
+    unit = observation.currency or observation.unit
+    return (
+        f"waarneming {observation.id}: {observation.concept} {observation.period_kind} "
+        f"{observation.period_label} ({span}) {observation.value} {unit} — "
+        f"{observation.location}, reden: {observation.reason}"
+    ) + _disputed(observation.disputed)

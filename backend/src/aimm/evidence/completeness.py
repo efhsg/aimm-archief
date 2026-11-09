@@ -8,8 +8,9 @@ combinatie zonder status beschikbaar heeft geen waarde.
 `couple_financials` maakt van genormaliseerde leverancierswaarden invoer voor de controle,
 met een expliciete periodekoppeling; er is geen afleiding uit datums.
 
-`confirm` (F2.9) geeft per begrip en periode of ESEF en EODHD dezelfde waarde geven, via de
-opgeslagen boekjaarkalender; ook dat is rekenkern en kiest niets.
+`confirm` (F2.9) geeft per begrip en periode of ESEF, EODHD en handmatige waarnemingen met
+een documentvindplaats dezelfde waarde geven, via de opgeslagen boekjaarkalender; ook dat
+is rekenkern en kiest niets.
 """
 
 from collections.abc import Iterable
@@ -32,6 +33,7 @@ from aimm.evidence.contracts import (
     FinancialPeriodKind,
     FiscalPeriod,
     IncompleteCalendarError,
+    ManualObservation,
     Observation,
     PeriodKind,
     PeriodLink,
@@ -311,7 +313,7 @@ def couple_financials(
         period = periods.get((financial.period_kind, financial.provider_key))
         if period is None:
             continue
-        stock = _is_stock(financial.concept)
+        stock = is_stock(financial.concept)
         coupled.append(
             Observation(
                 financial.concept,
@@ -365,7 +367,7 @@ def _link_periods(
 _CONCEPTS = {c.key: c for c in CATALOG}
 
 
-def _is_stock(key: str) -> bool:
+def is_stock(key: str) -> bool:
     """Een stand (balanspost of aantal) telt op een datum, een stroom over een periode."""
     concept = _CONCEPTS.get(key)
     if concept is None:
@@ -373,33 +375,60 @@ def _is_stock(key: str) -> bool:
     return bool(concept.periods.year_ends or concept.periods.quarter_ends)
 
 
-# --- Bevestiging met twee bronnen (F2.9, besluit 9) -------------------------------------
+# --- Bevestiging met drie bronsoorten (F2.9, besluit 9) ---------------------------------
 
 type _Target = ReportingPeriod | date
-_SOURCE_ORDER: dict[SourceKind, int] = {"esef": 0, "eodhd": 1}
+_SOURCE_ORDER: dict[SourceKind, int] = {"esef": 0, "eodhd": 1, "document": 2}
 _CATALOG_ORDER = {c.key: index for index, c in enumerate(CATALOG)}
 
 
-def confirm(calendar: Iterable[FiscalPeriod], values: Iterable[SourceValue]) -> ConfirmationResult:
+def document_value(observation: ManualObservation) -> SourceValue:
+    """Een handmatige waarneming als documentwaarde, met haar vindplaats en betwiste waarde."""
+    return SourceValue(
+        "document",
+        str(observation.id),
+        FinancialObservation(
+            observation.concept,
+            observation.period_kind,
+            observation.period_end,
+            observation.value,
+            observation.unit,
+            observation.currency,
+            observation.location,
+            period_start=observation.period_start,
+        ),
+        observation.disputed,
+    )
+
+
+def confirm(
+    calendar: Iterable[FiscalPeriod],
+    values: Iterable[SourceValue],
+    manual: Iterable[ManualObservation] = (),
+) -> ConfirmationResult:
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
     EODHD koppelt via de EODHD-sleutel van de kalender (dezelfde regels als
     `couple_financials`), ESEF op de echte datums: een stroom aan het boekjaar met precies
     dezelfde begin- en einddatum, een stand aan het einde van een vastgelegde periode. Een
-    waarde zonder passende periode telt niet mee en staat in `uncoupled`. Gelijk is
-    numeriek gelijk met dezelfde eenheid en valuta, zonder afrondingsmarge.
+    handmatige waarneming (`manual`, bronsoort document) koppelt ook op de echte datums: een
+    stroom aan de periode met dezelfde soort, begin en einde, een stand aan het einde van
+    een vastgelegde periode; een ingetrokken waarneming telt niet mee. Een waarde zonder
+    passende periode telt niet mee en staat in `uncoupled`. Gelijk is numeriek gelijk met
+    dezelfde eenheid en valuta, zonder afrondingsmarge.
     """
     calendar = tuple(calendar)
     links = _link_periods(
         PeriodLink(p.kind, p.eodhd_key, p.period) for p in calendar if p.eodhd_key is not None
     )
-    years = {(p.start, p.end): p.period for p in calendar if p.kind == "boekjaar"}
+    periods = {(p.kind, p.start, p.end): p.period for p in calendar}
     ends = {p.end for p in calendar}
     groups: dict[tuple[str, _Target], list[SourceValue]] = {}
     uncoupled: list[SourceValue] = []
-    for value in values:
+    documents = [document_value(o) for o in manual if o.withdrawn_at is None]
+    for value in (*values, *documents):
         observation = value.observation
-        stock = _is_stock(observation.concept)  # een onbekend begrip is een fout
+        stock = is_stock(observation.concept)  # een onbekend begrip is een fout
         target: _Target | None
         if value.source == "eodhd":
             period = links.get((observation.period_kind, observation.provider_key))
@@ -407,7 +436,9 @@ def confirm(calendar: Iterable[FiscalPeriod], values: Iterable[SourceValue]) -> 
         elif observation.period_start is None:
             target = observation.provider_key if observation.provider_key in ends else None
         else:
-            target = years.get((observation.period_start, observation.provider_key))
+            # ESEF levert alleen jaarstromen; een documentstroom houdt haar eigen soort.
+            kind = observation.period_kind if value.source == "document" else "boekjaar"
+            target = periods.get((kind, observation.period_start, observation.provider_key))
         if target is None:
             uncoupled.append(value)
         else:
@@ -453,9 +484,7 @@ def _confirmation(concept: str, target: _Target, values: list[SourceValue]) -> C
         return Confirmation(
             concept, period, on_date, "conflict", tuple(values), _conflict_reason(values)
         )
-    status: ConfirmationStatus = (
-        "bevestigd" if len({v.source for v in values}) == len(_SOURCE_ORDER) else "één bron"
-    )
+    status: ConfirmationStatus = "bevestigd" if len({v.source for v in values}) > 1 else "één bron"
     return Confirmation(concept, period, on_date, status, tuple(values))
 
 
@@ -469,8 +498,8 @@ def _conflict_reason(values: list[SourceValue]) -> str:
             return str(observation.value)
         return f"{observation.value} {observation.currency or observation.unit}"
 
-    esef = [v for v in values if v.source == "esef"]
-    eodhd = [v for v in values if v.source == "eodhd"]
+    by_source = {kind: [v for v in values if v.source == kind] for kind in _SOURCE_ORDER}
+    esef, eodhd, documents = by_source["esef"], by_source["eodhd"], by_source["document"]
     reasons = ["eenheid of valuta verschilt"] if mixed else []
     within = False
     if len({_key(v) for v in esef}) > 1:
@@ -481,6 +510,13 @@ def _conflict_reason(values: list[SourceValue]) -> str:
         reasons.append(
             "eodhd verschilt: " + ", ".join(f"{v.observation.period_kind} {show(v)}" for v in eodhd)
         )
-    if esef and eodhd and not within:
-        reasons.append(f"esef {show(esef[0])}, eodhd {show(eodhd[0])}")
+    if len({_key(v) for v in documents}) > 1:
+        within = True
+        reasons.append(
+            "document verschilt: "
+            + ", ".join(f"waarneming {v.origin} {show(v)}" for v in documents)
+        )
+    present = [found for found in by_source.values() if found]
+    if len(present) > 1 and not within:
+        reasons.append(", ".join(f"{found[0].source} {show(found[0])}" for found in present))
     return "; ".join(reasons)

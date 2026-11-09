@@ -989,7 +989,7 @@
       },
       "delete": {
         "summary": "Delete Document",
-        "description": "Verwijdert het document met zijn extractie en passages; niet ongedaan te maken.\nHet bestand verdwijnt alleen als geen ander document dezelfde inhoud heeft.",
+        "description": "Verwijdert het document met zijn extractie en passages; niet ongedaan te maken.\nHet bestand verdwijnt alleen als geen ander document dezelfde inhoud heeft.\n\nVerwijst een handmatige waarneming naar het document, dan wordt het ingetrokken:\nhet blijft met bestand en tekst bestaan en komt terug met zijn intrekmoment.",
         "operationId": "delete_document_api_v1_securities__security_id__documents__document_id__delete",
         "security": [
           {
@@ -1023,7 +1023,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Successful Response"
+            "description": "Gewist met extractie en passages"
           },
           "401": {
             "description": "Niet ontgrendeld"
@@ -1033,6 +1033,16 @@
           },
           "404": {
             "description": "Onbekend"
+          },
+          "200": {
+            "description": "Ingetrokken: een waarneming verwijst naar het document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1796,6 +1806,18 @@
                 "type": "null"
               }
             ]
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
           }
         },
         "type": "object",
@@ -1809,10 +1831,11 @@
           "added_at",
           "source_type",
           "source_description",
-          "extraction"
+          "extraction",
+          "withdrawn_at"
         ],
         "title": "DocumentResponse",
-        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`\nis leeg als het document nooit is uitgelezen."
+        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`\nis leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief\ndocument en anders het intrekmoment."
       },
       "DocumentSourceRequest": {
         "properties": {
