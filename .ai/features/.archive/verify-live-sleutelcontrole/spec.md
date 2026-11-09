@@ -2,15 +2,15 @@
 
 **Status:** opgesteld op 9 november 2026, na de evaluatie van loop 111; dezelfde dag door
 Erwin akkoord bevonden.
-**Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** loop 111 ([verslag](../.archive/f2-9-live-proef/implementation/report.md)).
+**Plan:** [plan van aanpak §5, F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** loop 111 ([verslag](../f2-9-live-proef/implementation/report.md)).
 De review vond R1-F1: `scripts/verify-f2.9-live.sh` negeert een mislukte `dc logs` en meldt
 dan toch "Sleutel niet gevonden". Hetzelfde patroon staat in `scripts/verify-f2.6-live.sh`.
 Daarnaast schrijft `fail` uit `scripts/verify-lib.sh` bij elke afwijking alle containerlogs in
 het verify-log. Vindt de sleutelcontrole de sleutel in een containerlog, dan komt de sleutel
 zo alsnog in `artifacts/`.
-**Bronnen:** [security](../../../.claude/rules/security.md); [testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+**Bronnen:** [security](../../../../.claude/rules/security.md); [testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Resultaat

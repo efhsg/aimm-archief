@@ -55,3 +55,43 @@ met een onbekende optie, die wel exit 1 geeft. Ook die wegwerpbranch is verwijde
 - `dc logs` met een onbekende service slaagt stil in Compose v5.6.1. De live-proeven
   noemen vaste services (`api db`), dus dit raakt de controle nu niet; wel een beperking van
   de exitstatus als bewijs dat de logs volledig zijn.
+
+<!-- promptmanager-loop-run-trace run=112 -->
+## Runspoor looprun #112
+
+Dit runspoor vat het opgeslagen bewijs van looprun #112 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 112
+- Keten: `Implementation loop`
+- Branch: `delivery/run-112-verify-live-sleutelcontrole` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `1bf606b27cc4`, wijzigingen `4f53cda18c2b`, spec `01cb76c6a22d`
+
+### Release
+
+- Releasecommit: `1bf606b27cc4`
+- Mergecommit: `4afe68ef72c5`
+- Gedeployde commit: `4afe68ef72c5`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `1bf606b27cc4`, wijzigingen `4f53cda18c2b`, spec `01cb76c6a22d`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `1bf606b27cc4`, wijzigingen `4f53cda18c2b`, spec `01cb76c6a22d`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 10, gecontroleerde versie basiscommit `1bf606b27cc4`, wijzigingen `4f53cda18c2b`, spec `01cb76c6a22d`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `1bf606b27cc4`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-09 19:29:55: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

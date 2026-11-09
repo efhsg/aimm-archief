@@ -17,7 +17,7 @@ punt 7 (Waarneming); [F2.4 verwijderen](../.archive/f2-4-verwijderen/spec.md);
 [F2.8 tekstextractie](../.archive/f2-8-tekstextractie/spec.md);
 [codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
-de voortgang staat alleen in de todo. Deze spec en [de sleutelcontrole](../verify-live-sleutelcontrole/spec.md)
+de voortgang staat alleen in de todo. Deze spec en [de sleutelcontrole](../.archive/verify-live-sleutelcontrole/spec.md)
 wijzigen allebei `scripts/verify-f2.9-live.sh`; wie later bouwt, gaat uit van de versie op `main`.
 
 ## Keuzes ter beoordeling
