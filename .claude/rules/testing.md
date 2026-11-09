@@ -20,6 +20,8 @@ controles; draai niet standaard alle verify-scripts.
 
 - Een feature-verify draait niet de hele integratiesuite; die staat als eigen regel in
   de uitvoer.
+- Draai de geselecteerde verify-scripts tegelijk: elk script reserveert een eigen
+  wegwerpproject en poortpaar (`verify-lib.sh`).
 - Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht
   erom vraagt; `verify-select.sh` selecteert zo'n script nooit.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
