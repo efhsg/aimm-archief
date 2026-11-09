@@ -78,6 +78,29 @@ Zelfcontrole: 1 punt hersteld (KISS: een overbodige voorcontrole in de use-case
 - De uitvoer van `bevestiging` toont bedragen zoals opgeslagen (volle euro's, EODHD vaak
   met `.00`); de eigenaartest noemt miljoenen. Dat is alleen notatie.
 
+## Acceptatieproef met echte gegevens (9 november)
+
+De drie stappen van de Acceptatietest eigenaar zijn vóór het akkoord automatisch uitgevoerd
+op de branchcode, in een wegwerpproject op `verify-lib.sh`, niet op aimm-dev en niet in de
+lusomgeving. Erwin stond het gebruik van de EODHD-sleutel uit de `.env` van main toe; de sleutel
+ging alleen via `-e` naar de importcontainer. Daarmee is het eerste open punt hierboven gedekt.
+Het eenmalige proefscript (`artifacts/acc-f2-9.sh`) en het log verdwenen met de worktree; de
+beslissende uitvoer staat hieronder.
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Acceptatieproef, commit `ba6ac59` | `EODHD_API_KEY=… sh artifacts/acc-f2-9.sh` | 0 | Log `artifacts/acc-f2-9-20261109T142634Z.log`. `Bronversie ba6ac5998f41935586b5056d9c5142e785a08208, werkboom schoon` (begin en einde); `Import esef filing 23719 (boekjaar tot 2025-12-28): gepubliceerd, 39 waarnemingen, 1 request(s)`, download-hash `b86b2959…6e25`; `Import fundamentals AD.AS: gepubliceerd, 2218 feiten, HTTP 200, 1 request(s)`, hash `c245892f…5276`; `kalender toon`: geen perioden, voorstel `boekjaar 2024-01-01 t/m 2024-12-29 (364 dagen), filing 23719` en `boekjaar 2024-12-30 t/m 2025-12-28 (364 dagen), filing 23719`; twee keer `kalender vastleggen` en `kalender toon` exit 0 met bron en EODHD-sleutel; `bevestiging`: `netto_omzet boekjaar 2025: bevestigd`, `liquide_middelen op 2025-12-28: bevestigd`, conflicten `netto_omzet boekjaar 2024` (esef 89356000000.0, eodhd 89357000000.00), `liquide_middelen op 2024-12-29` (6157/6169 mln), `kortlopende_beleggingen op 2024-12-29` (323/40 mln), `handelsvorderingen op 2024-12-29` (2721/2946 mln), `resultaat_voor_belasting boekjaar 2025: één bron` (esef 2895000000.0); `Totaal: bevestigd 30, conflict 4, één bron 14, niet gekoppeld 2175`; sleutel niet in log of containerlogs; `ACCEPTATIEPROEF GESLAAGD`; wegwerpproject opgeruimd |
+
+- Een eerdere run (`…T142427Z`) gaf dezelfde uitkomsten en EODHD-hash, maar faalde op een
+  controle in het proefscript: standen staan in de uitvoer als `<begrip> op <datum>`, niet als
+  `boekjaar <label>`. Dat is het gedrag van de spec; alleen het script is aangepast.
+- De EODHD-waarden zijn gelijk aan de ESEF-proef van 8 november. Een herpresentatie tussen
+  filings over 2024 is niet getoetst; de proef importeerde alleen filing 23719.
+- De 2175 niet-gekoppelde EODHD-waarden (jaren vanaf 1998 en kwartalen) maken de uitvoer van
+  `bevestiging` lang. Geen afwijking van de spec.
+- Op aimm-dev stonden bij de release geen leveringen of waarnemingen; de bevestiging toont
+  daar pas iets na een ESEF- en EODHD-import.
+
 <!-- promptmanager-loop-run-trace run=110 -->
 ## Runspoor looprun #110
 
