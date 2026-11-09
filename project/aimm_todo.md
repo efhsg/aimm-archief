@@ -80,6 +80,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] F2.8: tekstextractie per fysieke PDF-pagina of tekstpassage met zichtbare foutstatussen bouwen en technisch verifiëren, inclusief reviewherstel. Staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-tekstextractie/implementation/report.md).
 - [x] F2.8: leesweergave met navigatie, foutafhandeling en toetsenbordbediening bouwen en technisch verifiëren. Herstel R1 en R2 staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-leesweergave/implementation/report.md).
 - [ ] F2.8 afronden: zoeken in passages (stap 3), met treffers onder de juiste bronrevisie en pagina/passage; daarna de aansluiting voor F2.7 (stap 4). Bladeren door tekst is nog geen zoekfunctie. Definitieve review- en eigenaaracceptatie van brontype, extractie en lezer zijn niet vastgelegd in de beschikbare verslagen; de proef met een echt jaarverslag blijft open.
+- [ ] Document toevoegen vanaf een URL volgens de [spec](../.ai/features/document-url/spec.md): herbruikbare poort `WebSource` met adresbeveiliging en grenzen, `html_passages` voor HTML-documenten, herkomst per document, HTTP-route en veld in het dossier. Op 9 november door Erwin akkoord bevonden; nog niet gebouwd.
 - [ ] Spreker per transcriptpassage vastleggen volgens [canonical-validatie §6](aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker). Passages bestaan inmiddels, maar naam, functie en organisatie van de spreker ontbreken nog.
 
 ## Fase 3 — Eerste financiële analyse

@@ -22,7 +22,8 @@ wijzigen allebei `scripts/verify-f2.9-live.sh`; wie later bouwt, gaat uit van de
 ## Keuzes ter beoordeling
 
 1. **Elke handmatige waarneming heeft een documentvindplaats.** Een bron buiten een PDF
-   (website, persbericht) wordt eerst een document als aangeleverde tekst (F2.8). Zo voldoet
+   (website, persbericht) wordt eerst een document: als aangeleverde tekst (F2.8) of, na de
+   [URL-import](../document-url/spec.md), rechtstreeks vanaf de URL. Zo voldoet
    elke waarneming aan besluit 8 en is er één bronsoort `document`. Een waarneming zonder
    document (bron H, zoals eigen schattingen) komt pas als fase 3 haar nodig heeft.
 2. **Alleen begrippen met eenheid `bedrag` of `aantal`**, dezelfde als de bestaande
