@@ -1,7 +1,7 @@
 # F2.9 bevestiging — Boekjaarkalender en bevestiging met twee bronnen
 
 **Status:** ontwerp door Erwin akkoord bevonden (9 november 2026), inclusief de eigenaartest
-op aimm-dev na de release. Eerste van drie specs voor F2.9 (zie [Route F2.9](#route-f29)).
+op aimm-dev na de release; specreview 1 verwerkt (FB-001 t/m FB-006). Eerste van drie specs voor F2.9 (zie [Route F2.9](#route-f29)).
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** [besluit 8](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
 (een leveranciersbedrag telt pas na bevestiging per begrip en periode) en besluit 9 (bevestigd
@@ -60,13 +60,18 @@ netwerk.
   (52 of 53 weken, of een kalenderjaar); een kwartaal 77 tot en met 119 dagen (Ahold Q1 is
   16 weken). Het label past bij de soort. Actuele perioden van dezelfde soort overlappen
   niet. Een kwartaal ligt binnen het boekjaar met hetzelfde jaartal, als dat boekjaar is
-  vastgelegd. Een EODHD-sleutel komt per soort hooguit één keer voor. Ongeldige invoer wordt
-  geweigerd met de reden.
+  vastgelegd. Een EODHD-sleutel komt per soort hooguit één keer voor. Deze regels gelden
+  voor de actuele kalender ná het vastleggen, dus ook als een nieuw of gecorrigeerd boekjaar
+  een bestaand kwartaal buiten zich zou laten vallen. Ongeldige invoer wordt geweigerd met
+  de reden en verandert niets.
 - **Corrigeren.** Opnieuw vastleggen van hetzelfde label vervangt de actuele periode; de
   vorige blijft bewaard (schema `evidence` blijft alleen toevoegen). De validatie toetst
   tegen de actuele perioden zonder de vervangen periode.
-- **Opslag.** Migratie `0012`: tabel `evidence.fiscal_periods` met onderneming (`uuid`,
-  zonder verwijzing naar een tabel van Securities), soort, label, begin, einde, bron,
+- **Per onderneming.** Elke onderneming heeft een eigen kalender; alle regels hierboven
+  gelden per onderneming. Twee ondernemingen mogen hetzelfde label en dezelfde
+  EODHD-sleutel hebben. Effecten van dezelfde onderneming delen haar kalender.
+- **Opslag.** Een migratie voegt de tabel `evidence.fiscal_periods` toe, met onderneming
+  (`uuid`, zonder verwijzing naar een tabel van Securities), soort, label, begin, einde, bron,
   EODHD-sleutel en vastlegmoment. Actueel is per onderneming, soort en label de laatst
   vastgelegde. `aimm_app` mag alleen lezen en toevoegen. Vastleggen gebeurt in één
   transactie, onder een lock per onderneming, zodat twee gelijktijdige schrijvers de
@@ -74,8 +79,8 @@ netwerk.
 
 ### 2. Bevestiging
 
-Een pure functie in de rekenkern van Evidence (in `completeness.py`, naast
-`couple_financials`), met als invoer de actuele kalender, de actuele
+Een pure functie in de rekenkern van Evidence, onder het bestaande infrastructuurverbod
+voor die rekenkern; `backend/pyproject.toml` (beschermd pad) verandert niet. Invoer: de actuele kalender, de actuele
 `fundamentals`-waarnemingen van EODHD en de actuele ESEF-selectie.
 
 - **Koppelen.** EODHD via de EODHD-sleutel van de kalender (`PeriodLink`, bestaande regels
@@ -86,13 +91,15 @@ Een pure functie in de rekenkern van Evidence (in `completeness.py`, naast
 - **Bronsoort.** `esef` en `eodhd` zijn onafhankelijke bronnen (besluit 9). Twee
   ESEF-waarnemingen uit verschillende filings zijn één bronsoort.
 - **Status per begrip en periode of datum**, alleen voor combinaties met minstens één
-  gekoppelde waarneming:
-  - **bevestigd**: beide bronsoorten hebben een waarde, binnen elke bronsoort zijn alle
-    waarden gelijk, en de bronsoorten zijn onderling gelijk;
-  - **conflict**: twee waarden verschillen, met de reden: tussen bronnen (`esef 89356000000,
-    eodhd 89357000000`) of binnen ESEF (`herpresentatie: filing A …, filing B …`);
-  - **één bron**: alleen één bronsoort heeft een waarde (bijvoorbeeld een kwartaal, dat
-    alleen EODHD levert, of `resultaat_voor_belasting`, dat alleen ESEF levert).
+  gekoppelde waarneming. Precies één status, in deze volgorde:
+  1. **conflict**: twee gekoppelde waarden verschillen, ook als er maar één bronsoort is.
+     De reden noemt de waarden met hun vindplaats: tussen bronnen (`esef 89356000000,
+     eodhd 89357000000`), binnen ESEF (`herpresentatie: filing A …, filing B …`) of binnen
+     EODHD (een jaar- en een kwartaalstand op dezelfde datum met een andere waarde);
+  2. **bevestigd**: beide bronsoorten hebben een waarde en alle waarden zijn gelijk;
+  3. **één bron**: alleen één bronsoort heeft een waarde en die waarden zijn gelijk
+     (bijvoorbeeld een kwartaal, dat alleen EODHD levert, of `resultaat_voor_belasting`,
+     dat alleen ESEF levert).
 - **Gelijk** is numeriek gelijk (`92352000000.00` en `92352000000`), met dezelfde eenheid en
   valuta. Geen afrondingsmarge. Een verschil in eenheid of valuta is een conflict met die
   reden. Een nul telt als waarde: een leveranciersnul die ESEF bevestigt, is bevestigd.
@@ -105,15 +112,18 @@ Een pure functie in de rekenkern van Evidence (in `completeness.py`, naast
 
 - `aimm kalender toon <effect-id>`: de actuele kalender van de onderneming van het effect,
   daarna de jaarperioden (begin en einde) uit de actuele ESEF-selectie die nog niet in de
-  kalender staan, als voorstel om vast te leggen.
+  kalender staan, met het filing-ID, als voorstel om vast te leggen. Ook de vergelijkende
+  cijfers van een filing leveren een voorstel.
 - `aimm kalender vastleggen <effect-id> --soort boekjaar|kwartaal --label <label> --begin
   <datum> --einde <datum> --bron <tekst> [--eodhd <datum>]`.
 - `aimm bevestiging <effect-id>`: per begrip (in catalogusvolgorde) en periode
   (chronologisch) de status, de waarde per bron met vindplaats, en de reden bij een
   conflict; daarna de niet-gekoppelde waarnemingen; tot slot het aantal per status.
 - Het effect bepaalt de onderneming (Securities). De notering per bron volgt dezelfde keuze
-  als de import (`import_target`). Heeft het effect geen geldige identifier voor een bron,
-  dan meldt de uitvoer dat die bron ontbreekt; dat is geen fout.
+  als de import (`import_target`: precies één geldige identifier). Heeft het effect nul
+  geldige identifiers voor een bron, dan meldt de uitvoer dat die bron ontbreekt; dat is
+  geen fout. Meer dan één geldige identifier is wel een fout: een niet-nulle exitstatus met
+  de reden, zonder willekeurige keuze.
 - Onbekend effect of ongeldige invoer: een niet-nulle exitstatus met de reden. Lezen roept
   geen leverancier en geen register aan (MVP, lokaal gegevenscontract).
 - HTTP, OpenAPI en frontend blijven ongewijzigd; de weergave in het dossier komt met spec 3.
@@ -138,13 +148,22 @@ Een pure functie in de rekenkern van Evidence (in `completeness.py`, naast
      bron;
    - opnieuw vastleggen van `2025` met een ander einde maakt de nieuwe periode actueel; de
      vorige rij bestaat nog;
+   - met `2025-Q1` van 30 december 2024 tot en met 20 april 2025 vastgelegd, wordt boekjaar
+     `2025` van 6 januari 2025 tot en met 4 januari 2026 geweigerd, zowel als nieuw jaar als
+     als correctie van een bestaand jaar `2025` (30 december 2024 tot en met 28 december
+     2025); de actuele kalender en de historie blijven gelijk;
+   - ondernemingen A en B leggen elk `2025` vast met sleutel `2025-12-31` en andere datums:
+     beide slagen, en elk effect toont alleen de kalender van zijn eigen onderneming;
+   - een onbekend effect bij `kalender toon`, `kalender vastleggen` en `bevestiging` geeft
+     een niet-nulle exitstatus met reden en schrijft niets;
    - twee gelijktijdige schrijvers met overlappende boekjaren: precies één slaagt.
 3. **Bevestiging** (puur, synthetische waarden, geen echte leveringsdata):
    - ESEF en EODHD gelijk (ook `100.00` tegenover `100`) geeft bevestigd met beide
      vindplaatsen;
    - ESEF 100 en EODHD 101 geeft conflict met beide waarden in de reden;
-   - twee ESEF-filings met 100 en 99 voor dezelfde periode en EODHD 100 geeft conflict
-     (herpresentatie), niet bevestigd;
+   - twee ESEF-filings met 100 en 99 voor dezelfde periode geeft conflict (herpresentatie),
+     met en zonder EODHD 100; twee ESEF-filings met 100 zonder EODHD geeft één bron;
+   - een EODHD-jaarstand 100 en -kwartaalstand 99 op dezelfde datum geeft conflict;
    - alleen EODHD (een kwartaal) geeft één bron; EODHD 0 en ESEF 0 geeft bevestigd;
    - dezelfde waarde in een andere valuta geeft conflict;
    - een EODHD-jaarsleutel `2025-12-31` koppelt via de kalender aan boekjaar 2025
@@ -155,7 +174,10 @@ Een pure functie in de rekenkern van Evidence (in `completeness.py`, naast
 4. **CLI** (integratie, nepleverancier en nepregister): na een EODHD- en een ESEF-import
    toont `aimm bevestiging` de verwachte statussen; lezen met geblokkeerd netwerk geeft
    dezelfde uitvoer en nul requests. Een effect zonder `esef`-identifier toont dat ESEF
-   ontbreekt, met exit 0.
+   ontbreekt, met exit 0. Een effect met twee noteringen die elk een geldige
+   `eodhd`-identifier hebben, geeft een niet-nulle exitstatus met de reden, zonder request.
+   Bij twee ondernemingen koppelt `bevestiging` alleen de waarnemingen van het eigen effect
+   aan de eigen kalender.
 5. De bestaande tests van import, normalisatie en volledigheidscontrole blijven ongewijzigd
    groen; `CATALOG_VERSION` blijft 4.
 
@@ -185,16 +207,36 @@ branch. Deze stap toetst de echte gegevens en is aan Erwin, op aimm-dev, na de r
 schrijft alleen kalenderperioden; dat is gewoon gebruik.
 
 Voorwaarde: Ahold heeft op aimm-dev een geslaagde `fundamentals`-import van EODHD en een
-geslaagde ESEF-import (`aimm import esef <effect-id>`; gratis, geen sleutel).
+geslaagde ESEF-import (gratis, geen sleutel). Alle commando's draaien in de hoofdmap.
 
-1. `docker compose run --rm api aimm kalender toon <effect-id van Ahold>`. Verwacht: een lege
-   kalender en als voorstel onder meer boekjaar 2025 van 30 december 2024 tot en met
-   28 december 2025.
-2. Leg de boekjaren 2024 en 2025 vast uit het voorstel, met bron `ESEF filing <ID>` en
-   `--eodhd 2024-12-31` en `--eodhd 2025-12-31`. Verwacht: exit 0; `kalender toon` toont
-   beide.
-3. `docker compose run --rm api aimm bevestiging <effect-id van Ahold>`. Verwacht, in miljoenen
-   en volgens de [ESEF-proef van 8 november](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur):
+1. Open het Ahold-dossier in de browser en neem het effect-ID uit de adresbalk
+   (`/aandelen/<id>`) over in de shell:
+
+   ```bash
+   AHOLD=…   # het gekopieerde effect-ID
+   docker compose run --rm api aimm kalender toon "$AHOLD"
+   ```
+
+   Verwacht: een lege kalender en als voorstel onder meer boekjaar 2025 van 30 december 2024
+   tot en met 28 december 2025 en boekjaar 2024 van 1 januari 2024 tot en met 29 december
+   2024, beide met filing-ID 23719 (de filing over 2025 bevat 2024 als vergelijkende
+   cijfers).
+2. Leg beide jaren vast:
+
+   ```bash
+   docker compose run --rm api aimm kalender vastleggen "$AHOLD" --soort boekjaar --label 2025 --begin 2024-12-30 --einde 2025-12-28 --bron "ESEF filing 23719" --eodhd 2025-12-31
+   docker compose run --rm api aimm kalender vastleggen "$AHOLD" --soort boekjaar --label 2024 --begin 2024-01-01 --einde 2024-12-29 --bron "ESEF filing 23719" --eodhd 2024-12-31
+   docker compose run --rm api aimm kalender toon "$AHOLD"
+   ```
+
+   Verwacht: drie keer exit 0; de kalender toont beide jaren met bron en sleutel.
+3. Toon de bevestiging:
+
+   ```bash
+   docker compose run --rm api aimm bevestiging "$AHOLD"
+   ```
+
+   Verwacht, in miljoenen en volgens de [ESEF-proef van 8 november](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur):
    - 2025: `netto_omzet` 92.352 en `liquide_middelen` 3.547 bevestigd;
    - 2024: conflict bij `netto_omzet` (ESEF 89.356, EODHD 89.357), `liquide_middelen`
      (6.157, 6.169), `kortlopende_beleggingen` (323, 40) en `handelsvorderingen`
@@ -202,7 +244,8 @@ geslaagde ESEF-import (`aimm import esef <effect-id>`; gratis, geen sleutel).
    - `resultaat_voor_belasting` 2025 met één bron (ESEF 2.895).
 
 Akkoord als de stappen deze uitkomsten geven. Heeft EODHD zijn waarden sinds 8 november
-gewijzigd, dan noteert het verslag de nieuwe waarden en beoordeelt Erwin of de status klopt.
+gewijzigd, of verschillen de filings over 2024 onderling (een herpresentatie), dan noteert
+het verslag de waarden en beoordeelt Erwin of de status klopt.
 
 ## Buiten deze opdracht
 
