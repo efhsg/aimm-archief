@@ -62,7 +62,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   controles bij welke wijziging, niet uit een opsomming in de opdracht.
 - De **Acceptatietest eigenaar** in een spec is uitvoerbaar door een agent: per stap één
   commando of handeling met de verwachte uitkomst, zonder plaatshouders, en alleen wat
-  de automatische controles niet bewijzen.
+  de automatische controles niet bewijzen. Hij draait vóór de merge op de branchcode in
+  een wegwerpproject, nooit op aimm-dev; een echte bron loopt via een live verify-script
+  (voorbeeld `verify-esef-live.sh`), een betaalde sleutel komt uit de omgeving.
 - Wijzigt een regel op `main` terwijl een branch loopt, dan geldt de versie op `main`.
 - Een wissel van plek eindigt de beurt. Na `worktree/create` (naar de worktree) en
   `worktree/return` (terug naar main) start PromptManager zelf één vervolgrun met
