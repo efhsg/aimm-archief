@@ -179,11 +179,13 @@ pass() {
     expect "$isin|$code|EUR"
 
     begin "$label: sleutel nergens in log, containerlogs of ruwe antwoorden"
-    dc logs --no-color api db >"$out" 2>&1
-    [ "$mode" != droog ] || docker logs "$fake_container" >>"$out" 2>&1
-    grep -qF -- "$EODHD_API_KEY" "$out" && fail "de sleutel staat in een containerlog"
-    grep -rqF -- "$EODHD_API_KEY" "$raw_dir" && fail "de sleutel staat in de ruwe antwoorden"
-    grep -qF -- "$EODHD_API_KEY" "$log" && fail "de sleutel staat in het verify-log"
+    dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
+    if [ "$mode" = droog ]; then
+        docker logs "$fake_container" >>"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
+    fi
+    grep -qF -- "$EODHD_API_KEY" "$out" && fail_without_logs "de sleutel staat in een containerlog"
+    grep -rqF -- "$EODHD_API_KEY" "$raw_dir" && fail_without_logs "de sleutel staat in de ruwe antwoorden"
+    grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in het verify-log"
     say "Sleutel niet gevonden"
 }
 

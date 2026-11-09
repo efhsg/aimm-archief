@@ -19,7 +19,8 @@
 # `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
 # controleren die aan het eind; elk verify-script roept beide aan.
 # Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
-# (run, must, expect, expect_regex, expect_not, fail), env_value, container en wait_healthy.
+# (run, must, expect, expect_regex, expect_not, fail, fail_without_logs), env_value,
+# container en wait_healthy.
 
 # Alleen het wegwerp-env-bestand bepaalt de Compose-variabelen: een geëxporteerde
 # variabele zou daar voorrang op krijgen.
@@ -71,13 +72,19 @@ stamp() {
 }
 
 fail() {
-    say "AFWIJKING in stap $step: $*"
     if [ -n "$owned" ]; then
         say "--- docker compose ps -a"
         dc ps -a 2>&1 | stamp
         say "--- docker compose logs"
         dc logs --no-color --timestamps 2>&1 | stamp
     fi
+    fail_without_logs "$@"
+}
+
+# Als fail, maar zonder ps en containerlogs in het log: voor de sleutelcontrole, waar
+# een containerlog de sleutel kan bevatten. Het opruimen loopt via de EXIT-trap.
+fail_without_logs() {
+    say "AFWIJKING in stap $step: $*"
     say "VERIFICATIE MISLUKT; log: $log"
     exit 1
 }
