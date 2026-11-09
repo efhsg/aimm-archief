@@ -15,7 +15,7 @@ export async function verifyDocumentReader(page: Page) {
     filename: `${name}.${name === "tekst" ? "txt" : "pdf"}`,
     media_type: name === "tekst" ? "text/plain" : "application/pdf",
     size_bytes: 123, sha256: "a".repeat(64), added_at: "2026-11-07T10:00:00Z",
-    source_type: "jaarverslag", source_description: null,
+    source_type: "jaarverslag", source_description: null, withdrawn_at: null,
     extraction: name === "zonder" ? null : extraction(
       name === "tekst" || name === "gereed" ? "gereed" : name === "bezig" ? "bezig" :
         name === "geen_tekst" ? "geen_tekst" : "mislukt"),

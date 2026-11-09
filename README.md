@@ -461,8 +461,9 @@ blijven als historie bewaard. Of ESEF en EODHD dezelfde waarde geven, toont
 
 Elke onderneming heeft een eigen boekjaarkalender met de echte begin- en einddatum van elk
 boekjaar en kwartaal, met bron. Effecten van dezelfde onderneming delen die kalender. De
-kalender wordt nooit uit datums afgeleid: de eigenaar legt elke periode vast. Alle drie
-commando's lezen alleen lokaal, zonder leverancier of register:
+kalender wordt nooit uit datums afgeleid: de eigenaar legt elke periode vast. Deze
+commando's en die van [handmatige waarnemingen](#handmatige-waarneming-met-documentvindplaats-f29)
+gebruiken alleen lokale gegevens, zonder leverancier of register:
 
 ```sh
 docker compose run --rm api aimm kalender toon <effect-id>
@@ -483,16 +484,53 @@ docker compose run --rm api aimm bevestiging <effect-id>
   Ongeldige invoer geeft exit 1 met de reden en legt niets vast.
 - `bevestiging` geeft per begrip (catalogusvolgorde) en periode (chronologisch) één status,
   met de waarde en vindplaats per bron: **conflict** (twee gekoppelde waarden verschillen,
-  ook binnen ESEF of binnen EODHD), **bevestigd** (ESEF en EODHD gelijk) of **één bron**.
-  Gelijk is numeriek gelijk met dezelfde eenheid en valuta, zonder afrondingsmarge. EODHD
-  koppelt via de EODHD-sleutel van de kalender. ESEF koppelt op de echte datums: een
-  stroom aan het boekjaar met dezelfde begin- en einddatum, een stand aan het einde van een
-  vastgelegde periode. Daarna volgen de niet-gekoppelde waarden en het aantal per status.
-  Niets wordt gekozen of opgeslagen.
+  ook binnen ESEF, EODHD of de documenten), **bevestigd** (minstens twee bronsoorten en
+  alle waarden gelijk) of **één bron**. De bronsoorten zijn `esef`, `eodhd` en `document`
+  (de niet-ingetrokken handmatige waarnemingen). Gelijk is numeriek gelijk met dezelfde
+  eenheid en valuta, zonder afrondingsmarge. EODHD koppelt via de EODHD-sleutel van de
+  kalender. ESEF en documenten koppelen op de echte datums: een stroom aan de periode met
+  dezelfde begin- en einddatum (bij ESEF alleen een boekjaar), een stand aan het einde van
+  een vastgelegde periode. Bij een conflict tussen bronnen noemt de reden de waarde per
+  bronsoort in de volgorde esef, eodhd, document. Daarna volgen de niet-gekoppelde waarden
+  en het aantal per status. Niets wordt gekozen of opgeslagen.
 
 De notering per bron volgt dezelfde regel als de import: precies één geldige identifier.
 Zonder identifier meldt de uitvoer dat die bron ontbreekt (exit 0). Met meer dan één
 geldige identifier volgt exit 1 met de reden. Een onbekend effect geeft ook exit 1.
+
+## Handmatige waarneming met documentvindplaats (F2.9)
+
+Een handmatige waarneming vult een waarde aan of corrigeert er een, met een vindplaats in
+een document van het effect: fysieke PDF-pagina of tekstpassage, vanaf 1. Een bron buiten
+een PDF wordt eerst een document, bijvoorbeeld als aangeleverde tekst. De waarneming hoort
+bij de onderneming van het effect; de leverancierswaarde blijft bestaan.
+
+```sh
+docker compose run --rm api aimm waarneming vastleggen <effect-id> --begrip netto_omzet   --periode 2024 --waarde 89356000000 --valuta EUR --document <document-id> --positie 3   --reden "Resultatenrekening jaarverslag 2025" [--corrigeert esef|eodhd]
+docker compose run --rm api aimm waarneming intrekken <effect-id> <waarneming-id> --reden "tikfout"
+```
+
+- `waarneming vastleggen` toont het ID en de vastgelegde waarneming. Alleen begrippen met
+  eenheid `bedrag` of `aantal`. De periode is het label van een actuele kalenderperiode
+  (`2025` of `2025-Q1`); bij een stroom bewaart de waarneming begin en einde, bij een stand
+  het einde. Een latere kalendercorrectie verschuift haar niet. De waarde is het volledige
+  getal, zonder schaalfactor. Bij een bedrag is de valuta verplicht (drie hoofdletters), bij
+  een aantal verboden. `--corrigeert` bewaart de betwiste waarde van die bron voor hetzelfde
+  begrip en dezelfde periode uit de actuele bevestiging, met haar vindplaats; de status
+  verandert daar niet door. Geweigerd, met de reden en exit 1: een onbekend begrip of een
+  andere eenheid, geen getal, een negatieve waarde bij een niet-negatief begrip, een
+  ontbrekende, ongeldige of verboden valuta, een label buiten de kalender, een document van
+  een ander effect of een ingetrokken document, een positie onder 1 of boven het aantal
+  pagina's of passages, een lege reden, en een correctie zonder (of met meer dan één
+  verschillende) waarde van die bron.
+- `waarneming intrekken` legt reden en moment vast; de waarneming blijft bewaard en telt
+  niet meer mee in de bevestiging. Een waarneming van een andere onderneming of een al
+  ingetrokken waarneming geeft exit 1.
+
+`bevestiging` toont per documentwaarde de bestandsnaam met `p. <n>` of `passage <n>` en het
+waarneming-ID, en bij een correctie de betwiste waarde met haar vindplaats. Een document
+waarnaar een waarneming verwijst, wordt bij verwijderen ingetrokken (zie
+[Documenten](#documenten-per-aandeel-f24)).
 
 ## Bedrijfsdata: EODHD-import (F2.6)
 
@@ -620,8 +658,15 @@ verwijderen** zijn het document, zijn extractie en zijn passages in één transa
 leesweergave van dat document sluit en de lijst ververst. Een onbekend document, een al
 verwijderd document of een document van een ander aandeel geeft 404 en wijzigt niets.
 Hetzelfde bestand kan daarna opnieuw worden toegevoegd, als nieuw document met een nieuwe
-extractie. Er is geen prullenbak of intrekstatus; dat volgt met de eerste verwijzing naar
-een document (zie [MVP](project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)).
+extractie. Er is geen prullenbak.
+
+**Intrekken.** Verwijst een [handmatige waarneming](#handmatige-waarneming-met-documentvindplaats-f29)
+(ook een ingetrokken) naar het document, dan wordt het niet gewist maar ingetrokken
+(antwoord 200 met het document en zijn intrekmoment `withdrawn_at`). Bestand, extractie en
+passages blijven; het document staat met de status ingetrokken in het dossier, zonder knop
+**Verwijderen**, en blijft te openen en te lezen. Opnieuw verwijderen verandert niets;
+hetzelfde bestand opnieuw toevoegen geeft het ingetrokken document terug. De bevestigingsvraag
+noemt dit (zie [MVP](project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)).
 
 **Gedeelde bestanden.** Hetzelfde bestand bij twee aandelen is één bestand in de
 documentmap. Na het verwijderen, en pas na de commit, verdwijnt het bestand alleen als

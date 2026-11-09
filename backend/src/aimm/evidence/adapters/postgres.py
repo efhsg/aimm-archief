@@ -1,10 +1,11 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0012).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0013).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
 een document met zijn omschrijving, de afgeleide tekst (extractie en passages), die een
-nieuwe extractie vervangt, en het verwijderen van een document met zijn tekst. De actuele
-dataset is de levering van de laatste geslaagde import. De adapter commit nooit.
+nieuwe extractie vervangt, en het verwijderen van een document met zijn tekst zonder
+verwijzende waarneming. Intrekken (van een waarneming of document) is een nieuwe rij. De
+actuele dataset is de levering van de laatste geslaagde import. De adapter commit nooit.
 
 Een import van een rapportage staat in dezelfde tabel `evidence.imports`, met de
 rapportageverwijzing in `parameters` en het bereik van de selectie in `period_from` en
@@ -25,6 +26,7 @@ from aimm.evidence.contracts import (
     CapitalAction,
     CapitalActionKind,
     Dataset,
+    DisputedValue,
     Document,
     DocumentExtraction,
     DocumentMediaType,
@@ -38,6 +40,7 @@ from aimm.evidence.contracts import (
     ImportOutcome,
     ImportRecord,
     ImportTarget,
+    ManualObservation,
     NormalizedFacts,
     PriceObservation,
     ReportDataset,
@@ -105,13 +108,15 @@ _EXTRACTION_COLUMNS = (
     "x.document_id, x.run_id, x.status, x.extractor, x.extractor_version, x.item_count, "
     "x.empty_count, x.reason, x.started_at, x.finished_at"
 )
-# Een document met zijn laatste extractie (of zonder, als het nooit is uitgelezen).
+# Een document met zijn laatste extractie (of zonder, als het nooit is uitgelezen) en zijn
+# intrekmoment (leeg bij een actief document).
 _DOCUMENT_COLUMNS = (
     "d.id, d.security_id, d.filename, d.media_type, d.size_bytes, d.sha256, d.added_at, "
-    f"d.source_type, d.source_description, {_EXTRACTION_COLUMNS}"
+    f"d.source_type, d.source_description, {_EXTRACTION_COLUMNS}, w.withdrawn_at"
 )
 _DOCUMENTS = (
-    "evidence.documents d LEFT JOIN evidence.document_extractions x ON x.document_id = d.id"
+    "evidence.documents d LEFT JOIN evidence.document_extractions x ON x.document_id = d.id "
+    "LEFT JOIN evidence.document_withdrawals w ON w.document_id = d.id"
 )
 
 
@@ -173,6 +178,61 @@ def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
         source_type=source_type,
         source_description=source_description,
         extraction=_to_extraction(tuple(row[9:19])),
+        withdrawn_at=row[19],
+    )
+
+
+_OBSERVATION_COLUMNS = (
+    "o.id, o.company_id, o.concept, o.period_kind, o.period_label, o.period_start, "
+    "o.period_end, o.value, o.unit, o.currency, o.document_id, d.filename, d.media_type, "
+    "o.position, o.reason, o.recorded_at, o.disputed_source, o.disputed_origin, "
+    "o.disputed_path, o.disputed_value, w.withdrawn_at, w.reason AS withdrawal_reason"
+)
+_OBSERVATIONS = (
+    "evidence.manual_observations o JOIN evidence.documents d ON d.id = o.document_id "
+    "LEFT JOIN evidence.observation_withdrawals w ON w.observation_id = o.id"
+)
+
+
+def _is_disputable(value: object) -> TypeIs[Literal["esef", "eodhd"]]:
+    return value in ("esef", "eodhd")
+
+
+def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
+    # De CHECK-constraints garanderen dit; een afwijking is een fout, geen stille cast.
+    if not (
+        _is_financial_kind(row.period_kind)
+        and _is_financial_unit(row.unit)
+        and _is_media_type(row.media_type)
+    ):
+        raise ValueError(f"Onbekende soort of eenheid in evidence.manual_observations {row.id}")
+    disputed: DisputedValue | None = None
+    if row.disputed_source is not None:
+        if not _is_disputable(row.disputed_source):
+            raise ValueError(f"Onbekende betwiste bron in evidence.manual_observations {row.id}")
+        disputed = DisputedValue(
+            row.disputed_source, row.disputed_origin, row.disputed_path, row.disputed_value
+        )
+    return ManualObservation(
+        id=row.id,
+        company_id=row.company_id,
+        concept=row.concept,
+        period_kind=row.period_kind,
+        period_label=row.period_label,
+        period_start=row.period_start,
+        period_end=row.period_end,
+        value=row.value,
+        unit=row.unit,
+        currency=row.currency,
+        document_id=row.document_id,
+        filename=row.filename,
+        media_type=row.media_type,
+        position=row.position,
+        reason=row.reason,
+        recorded_at=row.recorded_at,
+        disputed=disputed,
+        withdrawn_at=row.withdrawn_at,
+        withdrawal_reason=row.withdrawal_reason,
     )
 
 
@@ -759,6 +819,54 @@ class PostgresEvidenceStore:
         )
         return _to_document(row), row.storage_ref
 
+    def lock_document(
+        self, security_id: UUID, document_id: UUID, *, exclusive: bool
+    ) -> Document | None:
+        # Gedeeld bij vastleggen van een waarneming, exclusief bij verwijderen: wie als
+        # tweede komt, wacht en ziet daarna de verwijzing of het verwijderde document.
+        # Eerst vergrendelen, dan in een nieuwe opdracht lezen: na het wachten herleest
+        # PostgreSQL alleen de vergrendelde rij, niet de intrekking uit de join.
+        mode = "UPDATE" if exclusive else "SHARE"
+        params = {"id": document_id, "security_id": security_id}
+        locked = self._session.execute(
+            text(
+                "SELECT 1 FROM evidence.documents "  # noqa: S608 — vaste tekst
+                f"WHERE id = :id AND security_id = :security_id FOR {mode}"
+            ),
+            params,
+        ).one_or_none()
+        if locked is None:
+            return None
+        row = self._session.execute(
+            text(
+                f"SELECT {_DOCUMENT_COLUMNS} FROM {_DOCUMENTS} "  # noqa: S608 — vaste tekst
+                "WHERE d.id = :id AND d.security_id = :security_id"
+            ),
+            params,
+        ).one()
+        return _to_document(row)
+
+    def document_referenced(self, document_id: UUID) -> bool:
+        return bool(
+            self._session.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM evidence.manual_observations "
+                    "WHERE document_id = :id)"
+                ),
+                {"id": document_id},
+            ).scalar_one()
+        )
+
+    def withdraw_document(self, document_id: UUID) -> None:
+        # Opnieuw intrekken verandert niets: het eerste intrekmoment blijft.
+        self._session.execute(
+            text(
+                "INSERT INTO evidence.document_withdrawals (document_id) VALUES (:id) "
+                "ON CONFLICT (document_id) DO NOTHING"
+            ),
+            {"id": document_id},
+        )
+
     def file_in_use(self, sha256: str, storage_ref: str) -> bool:
         return bool(
             self._session.execute(
@@ -905,3 +1013,73 @@ class PostgresEvidenceStore:
             },
         ).one()
         return _to_fiscal_period(row)
+
+    def add_observation(self, observation: ManualObservation) -> ManualObservation:
+        disputed = observation.disputed
+        self._session.execute(
+            text(
+                "INSERT INTO evidence.manual_observations (id, company_id, concept, "
+                "period_kind, period_label, period_start, period_end, value, unit, currency, "
+                "document_id, position, reason, disputed_source, disputed_origin, "
+                "disputed_path, disputed_value, recorded_at) VALUES (:id, :company_id, "
+                ":concept, :period_kind, :period_label, :period_start, :period_end, :value, "
+                ":unit, :currency, :document_id, :position, :reason, :disputed_source, "
+                ":disputed_origin, :disputed_path, :disputed_value, :recorded_at)"
+            ),
+            {
+                "id": observation.id,
+                "company_id": observation.company_id,
+                "concept": observation.concept,
+                "period_kind": observation.period_kind,
+                "period_label": observation.period_label,
+                "period_start": observation.period_start,
+                "period_end": observation.period_end,
+                "value": observation.value,
+                "unit": observation.unit,
+                "currency": observation.currency,
+                "document_id": observation.document_id,
+                "position": observation.position,
+                "reason": observation.reason,
+                "disputed_source": None if disputed is None else disputed.source,
+                "disputed_origin": None if disputed is None else disputed.origin,
+                "disputed_path": None if disputed is None else disputed.source_path,
+                "disputed_value": None if disputed is None else disputed.value,
+                "recorded_at": observation.recorded_at,
+            },
+        )
+        stored = self.manual_observation(observation.id)
+        if stored is None:
+            raise RuntimeError("evidence.manual_observations: toegevoegde rij niet gevonden")
+        return stored
+
+    def manual_observation(self, observation_id: UUID) -> ManualObservation | None:
+        row = self._session.execute(
+            text(
+                f"SELECT {_OBSERVATION_COLUMNS} FROM {_OBSERVATIONS} "  # noqa: S608 — vaste tekst
+                "WHERE o.id = :id"
+            ),
+            {"id": observation_id},
+        ).one_or_none()
+        return None if row is None else _to_observation(row)
+
+    def manual_observations(self, company_id: UUID) -> list[ManualObservation]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_OBSERVATION_COLUMNS} FROM {_OBSERVATIONS} "  # noqa: S608 — vaste tekst
+                "WHERE o.company_id = :company_id ORDER BY o.recorded_at, o.id"
+            ),
+            {"company_id": company_id},
+        )
+        return [_to_observation(row) for row in rows]
+
+    def withdraw_observation(self, observation_id: UUID, reason: str) -> bool:
+        # De primaire sleutel laat één intrekking per waarneming toe, ook gelijktijdig.
+        row = self._session.execute(
+            text(
+                "INSERT INTO evidence.observation_withdrawals (observation_id, reason) "
+                "VALUES (:id, :reason) ON CONFLICT (observation_id) DO NOTHING "
+                "RETURNING observation_id"
+            ),
+            {"id": observation_id, "reason": reason},
+        ).one_or_none()
+        return row is not None

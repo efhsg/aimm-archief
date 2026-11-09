@@ -401,7 +401,12 @@ Securities-model mag na deze validatie worden vervangen
    passage, of handmatig + reden), publicatiemoment, beschikbaarheidsmoment,
    ophaalmoment (elk afzonderlijk leeg toegestaan), bronrevisie, normalisatieversie,
    vorige revisie, en bij een correctie de betwiste waarneming. Een eventuele
-   valutaomrekening heeft oorspronkelijke waarde, koers, koersdatum en bron.
+   valutaomrekening heeft oorspronkelijke waarde, koers, koersdatum en bron. Sinds F2.9
+   slaat Evidence handmatige waarnemingen met documentvindplaats op
+   (`evidence.manual_observations`): per onderneming begrip, periode uit de kalender,
+   waarde, eenheid (`bedrag` of `aantal`), valuta, document en pagina of passage, reden,
+   vastlegmoment en bij een correctie de betwiste waarde met haar vindplaats; intrekken
+   legt reden en moment vast en wist niets.
 8. **Koerswaarneming.** Notering, handelsdag, slotkoers zoals verhandeld,
    aangepaste slotkoers en volume, valuta van de notering, import. Apart van
    Waarneming vanwege volume en vorm.

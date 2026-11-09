@@ -1,19 +1,20 @@
-"""Bevestiging met twee bronnen (F2.9): pure functie, synthetische waarden.
+"""Bevestiging met drie bronsoorten (F2.9): pure functie, synthetische waarden.
 
 Risico's: een waarde die als bevestigd telt terwijl de bronnen verschillen (ook binnen één
 bron, of in valuta), een koppeling die een periode uit datums afleidt in plaats van uit de
-vastgelegde kalender, en een stille nul.
+vastgelegde kalender, een ingetrokken waarneming die toch meetelt, en een stille nul.
 """
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from aimm.evidence.completeness import confirm
 from aimm.evidence.contracts import (
     FinancialObservation,
     FinancialPeriodKind,
     FiscalPeriod,
+    ManualObservation,
     SourceValue,
 )
 
@@ -180,3 +181,103 @@ def test_zonder_kalender_is_alles_niet_gekoppeld() -> None:
 
     assert result.confirmations == ()
     assert set(result.uncoupled) == set(values)
+
+
+# --- Document als derde bron ------------------------------------------------------------
+
+
+def document(  # noqa: PLR0913 — de waarnemingsvelden blijven expliciet
+    concept: str,
+    value: str,
+    period: FiscalPeriod = YEAR,
+    *,
+    number: int = 1,
+    span: tuple[date | None, date] | None = None,
+    withdrawn: bool = False,
+) -> ManualObservation:
+    """Waarneming `number` op pagina 3: een stroom over `period`, of over `span`
+    (begin None is een stand op het einde)."""
+    start, end = span or (period.start, period.end)
+    return ManualObservation(
+        id=UUID(int=number),
+        company_id=_COMPANY,
+        concept=concept,
+        period_kind=period.kind,
+        period_label=period.label,
+        period_start=start,
+        period_end=end,
+        value=Decimal(value),
+        unit="bedrag",
+        currency="EUR",
+        document_id=uuid4(),
+        filename="jaarverslag.pdf",
+        media_type="application/pdf",
+        position=3,
+        reason="resultatenrekening",
+        recorded_at=_NOW,
+        withdrawn_at=_NOW if withdrawn else None,
+    )
+
+
+def test_document_bevestigt_ook_een_kwartaal() -> None:
+    eodhd_q1 = eodhd("netto_omzet", "100", "kwartaal", date(2025, 3, 31))
+
+    (item,) = confirm(CALENDAR, [eodhd_q1], [document("netto_omzet", "100", Q1)]).confirmations
+
+    assert (item.period, item.status) == (Q1.period, "bevestigd")
+    assert [(v.source, v.observation.source_path) for v in item.values] == [
+        ("eodhd", "Financials.kwartaal.2025-03-31"),
+        ("document", "jaarverslag.pdf p. 3"),
+    ]
+
+
+def test_alleen_een_documentwaarde_is_een_bron() -> None:
+    (item,) = confirm(CALENDAR, [], [document("netto_omzet", "100")]).confirmations
+
+    assert (item.period, item.status, item.reason) == (YEAR.period, "één bron", None)
+
+
+def test_conflict_tussen_drie_bronnen_noemt_de_drie_waarden() -> None:
+    values = [esef("netto_omzet", "100"), eodhd("netto_omzet", "101")]
+
+    (item,) = confirm(CALENDAR, values, [document("netto_omzet", "100")]).confirmations
+
+    assert item.status == "conflict"
+    assert item.reason == "esef 100, eodhd 101, document 100"
+
+
+def test_twee_verschillende_documentwaarden_zijn_een_conflict_binnen_de_bron() -> None:
+    manual = [document("netto_omzet", "100", number=1), document("netto_omzet", "99", number=2)]
+
+    (item,) = confirm(CALENDAR, [esef("netto_omzet", "100")], manual).confirmations
+
+    assert item.status == "conflict"
+    assert item.reason == (
+        f"document verschilt: waarneming {UUID(int=1)} 100, waarneming {UUID(int=2)} 99"
+    )
+
+
+def test_een_ingetrokken_waarneming_telt_niet_mee() -> None:
+    manual = [document("netto_omzet", "99", withdrawn=True)]
+
+    result = confirm(CALENDAR, [esef("netto_omzet", "100")], manual)
+
+    assert [(c.status, len(c.values)) for c in result.confirmations] == [("één bron", 1)]
+    assert result.uncoupled == ()
+
+
+def test_documentstroom_over_het_kalenderjaar_koppelt_niet_aan_een_boekjaar_van_52_weken() -> None:
+    calendar_year = document("netto_omzet", "100", span=(date(2025, 1, 1), date(2025, 12, 31)))
+
+    result = confirm(CALENDAR, [], [calendar_year])
+
+    assert result.confirmations == ()
+    assert [(v.source, v.origin) for v in result.uncoupled] == [("document", str(UUID(int=1)))]
+
+
+def test_documentstand_koppelt_aan_het_einde_van_een_vastgelegde_periode() -> None:
+    stand = document("liquide_middelen", "7", Q1, span=(None, Q1.end))
+
+    (item,) = confirm(CALENDAR, [], [stand]).confirmations
+
+    assert (item.on_date, item.status) == (Q1.end, "één bron")

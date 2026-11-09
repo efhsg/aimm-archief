@@ -128,7 +128,8 @@ function extractionLabel(document: DocumentInfo): string {
 
 // Documenten in het dossier: toevoegen met brontype, lijst (nieuwste eerst), brontype
 // corrigeren, ophalen als download, de tekstextractie met status en opnieuw starten, en
-// verwijderen na bevestiging.
+// verwijderen na bevestiging. Verwijst een waarneming naar het document, dan trekt de API
+// het in: het blijft staan en te lezen, met de status ingetrokken en zonder Verwijderen.
 // Een document opent nooit in de pagina; de browser bewaart het als bestand.
 export function SecurityDocuments({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
@@ -234,11 +235,14 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
     setConfirming(null);
     if (action.status === "busy") return;
     run(`${document.filename} verwijderen…`,
-      (signal) => deleteDocument(securityId, document.id, signal), () => {
+      (signal) => deleteDocument(securityId, document.id, signal), (withdrawn) => {
         setReading((id) => id === document.id ? null : id);
         setEditing((current) => current?.id === document.id ? null : current);
         setReload((value) => value + 1);
-        return `${document.filename} is verwijderd.`;
+        return withdrawn
+          ? `${document.filename} is ingetrokken: een waarneming verwijst ernaar. ` +
+            "Het blijft in het dossier en te lezen."
+          : `${document.filename} is verwijderd.`;
       });
   }
 
@@ -285,6 +289,9 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
                 {TYPE_LABEL[document.media_type]} · {formatSize(document.size_bytes)} · {formatDate(document.added_at)}
               </span>
               <span>{extractionLabel(document)}</span>
+              {document.withdrawn_at && (
+                <span>Ingetrokken op {formatDate(document.withdrawn_at)}</span>
+              )}
               {document.extraction?.status === "gereed" && (
                 <button type="button" className="link" aria-expanded={reading === document.id}
                   aria-controls={reading === document.id ? `reader-${document.id}` : undefined}
@@ -299,11 +306,13 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
                 title={`Tekst opnieuw uitlezen: ${document.filename}`}>
                 {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
               </button>
-              <button type="button" className="link" disabled={busy}
-                aria-expanded={confirming === document.id}
-                title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
-                Verwijderen
-              </button>
+              {!document.withdrawn_at && (
+                <button type="button" className="link" disabled={busy}
+                  aria-expanded={confirming === document.id}
+                  title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
+                  Verwijderen
+                </button>
+              )}
               {editing?.id === document.id ? (
                 <form className="document-add" aria-label={`Brontype van ${document.filename}`}
                   onSubmit={(event) => saveSource(event, document, editing.draft)}>
@@ -325,6 +334,10 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
                   <p>
                     <strong>{document.filename}</strong> wordt met zijn uitgelezen tekst uit dit dossier
                     verwijderd. Verwijderen kan niet ongedaan worden gemaakt.
+                  </p>
+                  <p>
+                    Verwijst een waarneming naar dit document, dan wordt het in plaats daarvan
+                    ingetrokken: het blijft in het dossier en te lezen.
                   </p>
                   <button type="button" onClick={() => remove(document)}>Definitief verwijderen</button>
                   <button type="button" onClick={() => setConfirming(null)}>Annuleren</button>
