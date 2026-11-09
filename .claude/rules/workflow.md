@@ -27,6 +27,10 @@
   het afronden van een merge (`MERGE_HEAD`) blijft toegestaan. Activeer de hook
   eenmalig per clone met `git config core.hooksPath .githooks` (geldt dan ook voor
   alle worktrees); omzeil hem niet met `--no-verify`.
+- Erwin mag op `main` ook andere bestanden committen: de hook laat een commit met
+  `AIMM_OWNER=1` door. VS Code zet die marker via `git.path` naar een wrapper buiten
+  de repo (`~/.local/share/aimm/git-owner`). Een agent zet de marker alleen als
+  Erwin daar in dezelfde beurt letterlijk om vraagt.
 - Push alleen `main`. Branches van worktrees blijven lokaal en gaan nooit naar de
   remote; CI draait na de push op `main` (dezelfde `check.sh`).
 

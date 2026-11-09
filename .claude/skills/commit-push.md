@@ -42,7 +42,9 @@ git diff --staged
 ```
 
 - Lege staging: meld `Geen gestagede wijzigingen` en stop zonder Git-mutatie.
-- Op `main` alleen `*.md`; de pre-commit-hook dwingt dat ook af.
+- Op `main` alleen `*.md`; de pre-commit-hook dwingt dat ook af. Uitzondering:
+  Erwin vraagt in dezelfde beurt letterlijk om `AIMM_OWNER=1` (`workflow.md` →
+  Branches en worktrees).
 - Behoud gedeeltelijke staging en overige wijzigingen; voeg niets toe met `git add -A`.
 
 ### 3. Bericht

@@ -1,13 +1,15 @@
 #!/bin/sh
 # Weigert een commit op main met wijzigingen buiten *.md (AGENTS.md: code via een
 # branch, alleen documentatie direct op main). Een samenvoeging die met `git commit`
-# wordt afgerond (MERGE_HEAD aanwezig) mag wel: dat is de merge na review.
+# wordt afgerond (MERGE_HEAD aanwezig) mag wel: dat is de merge na review. Commits
+# van de eigenaar (AIMM_OWNER=1, zie .claude/rules/workflow.md) mogen ook.
 # Activeren per clone: git config core.hooksPath .githooks
 set -eu
 
 branch=$(git symbolic-ref --short -q HEAD || true)
 [ "$branch" = main ] || exit 0
 git rev-parse -q --verify MERGE_HEAD >/dev/null && exit 0
+[ "${AIMM_OWNER:-}" = 1 ] && exit 0
 
 # Ook verwijderingen en beide kanten van een hernoeming tellen mee.
 if git diff --cached --quiet --no-renames -- . ':(exclude,glob)**/*.md'; then
