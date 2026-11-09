@@ -42,26 +42,40 @@ antwoorden"):
 2. `sh scripts/verify-f2.6-live.sh --dry-run` geeft exit 0 en het log bevat
    `Sleutel niet gevonden`. De droge run gebruikt alleen de nepleverancier en een synthetische
    sleutel, dus geen EODHD-call.
-3. Toon éénmalig twee faalgevallen in de droge run van F2.6, met een tijdelijke wijziging die
-   daarna weer weg is. Zet beide uitkomsten in het verslag:
-   - `dc logs` faalt, bijvoorbeeld door een niet-bestaande service. Verwacht: exit 1,
-     `containerlogs niet leesbaar`, geen `Sleutel niet gevonden`.
-   - De synthetische sleutel staat in de verzamelde containerlogs. Verwacht: exit 1,
-     `de sleutel staat in een containerlog`.
-   In beide gevallen bevat het log geen regel `--- docker compose logs`.
+3. Toon éénmalig drie faalgevallen in de droge run van F2.6 en zet de uitkomsten in het
+   verslag. `source_commit start` weigert een ongecommitte werkboom; omzeil die controle niet.
+   Werkwijze per geval: maak vanaf de deliverycommit de wegwerpbranch
+   `wegwerp/sleutelproef-1`, `-2` of `-3`, commit daar de tijdelijke wijziging en draai
+   `sh scripts/verify-f2.6-live.sh --dry-run`. Keer daarna terug naar de deliverybranch en
+   verwijder de wegwerpbranch. Noteer per geval de commit, de tijdelijke wijziging en de
+   uitkomst.
+   - `dc logs` faalt, bijvoorbeeld door een niet-bestaande service. Verwacht:
+     `containerlogs niet leesbaar`.
+   - `dc logs` slaagt en `docker logs "$fake_container"` faalt, bijvoorbeeld door een
+     niet-bestaande containernaam. Verwacht: `containerlogs niet leesbaar`.
+   - De synthetische sleutel staat in de verzamelde containerlogs. Verwacht:
+     `de sleutel staat in een containerlog`, en `grep -cF` op de synthetische sleutel in het
+     verify-log geeft 0. Leg alleen dat aantal vast, niet de sleutel.
+
+   In alle drie gevallen: exit 1, geen `Sleutel niet gevonden`, geen regel
+   `--- docker compose logs`, en het log bevat
+   `Geen containers, volumes, netwerken of images van` gevolgd door het wegwerpproject.
 
 ## Beoordeelbare acceptatie
 
 - Er is één nieuwe functie in `verify-lib.sh`. `fail` hergebruikt haar; er komt geen tweede
   kopie van de meldregels.
-- De sleutelcontrole in beide scripts gebruikt hetzelfde patroon. Er komen geen nieuwe
-  controles of meldingen bij, behalve `containerlogs niet leesbaar`.
+- De sleutelcontrole in beide scripts gebruikt hetzelfde patroon: op elke mislukte
+  verzameling en elke treffer volgt `fail_without_logs`, en die stap roept `fail` niet meer
+  aan. Er komen geen nieuwe controles of meldingen bij, behalve `containerlogs niet leesbaar`.
 
 ## Beschermde invarianten
 
 - Geen wijziging aan productcode, tests of andere verify-scripts dan de drie genoemde.
 - `fail` dumpt bij alle andere afwijkingen nog steeds `ps` en containerlogs.
-- Geen sleutel in Git, logs, `artifacts/` of de opdrachtregel.
+- Deze wijziging voegt geen route toe waarlangs de sleutel in Git, logs, `artifacts/` of de
+  opdrachtregel komt. Een gevonden sleutel stopt de proef zonder verdere kopie; de bestaande
+  `EXIT`-trap verwijdert de tijdelijke verzameling `$out`.
 - Geen betaalde EODHD-aanroep, ook niet in de acceptatietest.
 
 ## Acceptatietest eigenaar
@@ -74,11 +88,18 @@ antwoorden"):
 
    Verwacht: exit 0, `Sleutel niet gevonden` in het log en geen `--- docker compose logs`.
    De droge run doet geen EODHD-call.
+2. Lees in het verslag de drie faalgevallen van Meetbare acceptatie 3. Verwacht: per geval
+   een commit, de tijdelijke wijziging en alle daar genoemde uitkomsten.
+3. Draai `git branch --list 'wegwerp/*'`. Verwacht: geen uitvoer.
 
-Akkoord als de stap exit 0 geeft.
+Akkoord als alle drie stappen de verwachte uitkomst geven.
 
 ## Buiten deze opdracht
 
 - Een betaalde run van `verify-f2.9-live.sh`: de gewijzigde regels gebruiken dezelfde
   functie als de droge run van F2.6.
+- Een bestand opruimen waarin de proef de sleutel al aantrof (ruwe antwoorden of verify-log).
+  De bestaande melding noemt de plaats en het pad staat in het log. Erwin verwijdert het
+  bestand met de hand en vervangt zo nodig de sleutel. Een treffer wijst op een lek in de
+  productcode, dat een eigen herstel vraagt.
 - Wijzigingen aan de looptemplates en aan PromptManager uit de evaluatie van loop 111.
