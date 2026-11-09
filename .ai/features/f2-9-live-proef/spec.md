@@ -94,6 +94,17 @@ van deze run nog beschermd; de lus legt die wijzigingen samen met de diff aan Er
    de uitkomst in het verslag; daarna verwijderen.
 4. De integratiesuite is groen.
 
+## Beoordeelbare acceptatie
+
+- `verify-f2.9-live.sh` volgt `verify-f2.6-live.sh` en `verify-esef-live.sh`: het gebruikt
+  het wegwerpproject van `verify-lib.sh` en bevat geen eigen opstart- of opruimlogica.
+- De controles in het script zijn de letterlijke regels uit §1, geen losse of afgeleide
+  patronen. Bij een afwijking staat de afwijkende regel in het log.
+- De netwerkblokkade in de test volgt `read_code` uit `verify-esef-live.sh`, zonder nieuwe
+  mockinfrastructuur.
+- De naamregel staat één keer in `verify-select.sh` en één keer in `testing.md`; de README en
+  `testing.md` herhalen geen regels per live-proef.
+
 ## Beschermde invarianten
 
 - Geen wijziging aan productcode of gedrag van F2.9; alleen de twee scripts, `.ai/loop.json`
