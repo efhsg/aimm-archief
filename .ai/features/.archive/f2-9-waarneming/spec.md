@@ -2,29 +2,29 @@
 
 **Status:** opgesteld op 9 november 2026 en dezelfde dag door Erwin akkoord bevonden, met de
 vier keuzes hieronder. Tweede van drie specs
-voor F2.9 (zie [Route F2.9](../.archive/f2-9-bevestiging/spec.md#route-f29)).
-**Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** [MVP → Minimale datadekking](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen)
+voor F2.9 (zie [Route F2.9](../f2-9-bevestiging/spec.md#route-f29)).
+**Plan:** [plan van aanpak §5, F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** [MVP → Minimale datadekking](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen)
 (aanvullen en corrigeren als afzonderlijke handmatige waarneming; de leverancierswaarde
-blijft bestaan) en [besluiten 8 en 9](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+blijft bestaan) en [besluiten 8 en 9](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
 (een bedrag telt pas met vindplaats: document, pagina of passage, en waarde; ESEF, EODHD en
-documentpassage zijn onafhankelijke bronnen). [Spec 1](../.archive/f2-9-bevestiging/spec.md)
+documentpassage zijn onafhankelijke bronnen). [Spec 1](../f2-9-bevestiging/spec.md)
 bouwde de kalender en de bevestiging met ESEF en EODHD. Een document als derde bron ontbreekt
 nog, en daarmee ook de bevestiging van kwartalen, want ESEF heeft geen kwartalen.
-**Bronnen:** [MVP → Documentinhoud](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)
-(blokkade bij een verwijzing); [canonical-validatie §4](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
-punt 7 (Waarneming); [F2.4 verwijderen](../.archive/f2-4-verwijderen/spec.md);
-[F2.8 tekstextractie](../.archive/f2-8-tekstextractie/spec.md);
-[codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
-de voortgang staat alleen in de todo. Deze spec en [de sleutelcontrole](../.archive/verify-live-sleutelcontrole/spec.md)
+**Bronnen:** [MVP → Documentinhoud](../../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)
+(blokkade bij een verwijzing); [canonical-validatie §4](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+punt 7 (Waarneming); [F2.4 verwijderen](../f2-4-verwijderen/spec.md);
+[F2.8 tekstextractie](../f2-8-tekstextractie/spec.md);
+[codestandaard](../../../../.claude/rules/coding-standards.md); [testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
+de voortgang staat alleen in de todo. Deze spec en [de sleutelcontrole](../verify-live-sleutelcontrole/spec.md)
 wijzigen allebei `scripts/verify-f2.9-live.sh`; wie later bouwt, gaat uit van de versie op `main`.
 
 ## Keuzes ter beoordeling
 
 1. **Elke handmatige waarneming heeft een documentvindplaats.** Een bron buiten een PDF
    (website, persbericht) wordt eerst een document: als aangeleverde tekst (F2.8) of, na de
-   [URL-import](../document-url/spec.md), rechtstreeks vanaf de URL. Zo voldoet
+   [URL-import](../../document-url/spec.md), rechtstreeks vanaf de URL. Zo voldoet
    elke waarneming aan besluit 8 en is er één bronsoort `document`. Een waarneming zonder
    document (bron H, zoals eigen schattingen) komt pas als fase 3 haar nodig heeft.
 2. **Alleen begrippen met eenheid `bedrag` of `aantal`**, dezelfde als de bestaande

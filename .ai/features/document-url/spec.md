@@ -5,7 +5,7 @@
 (F2.4 documenten, F2.8 tekstextractie).
 **Aanleiding:** een bron van buiten, zoals een webpagina of een jaarverslag op de site van de
 onderneming, moet nu met de hand worden gedownload of als tekst worden geplakt. Voor
-[F2.9 waarneming](../f2-9-waarneming/spec.md) moet elke waarneming een vindplaats in een
+[F2.9 waarneming](../.archive/f2-9-waarneming/spec.md) moet elke waarneming een vindplaats in een
 document hebben. [MVP → Documentinhoud](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)
 vraagt per bron URL, ophaalmoment en, als die bekend is, de publicatiedatum. Docuchat
 (`WebTextExtractor`) haalt alle tekst uit een pagina als één blok. Dat geeft geen passages,

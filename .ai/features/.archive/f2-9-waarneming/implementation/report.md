@@ -89,3 +89,46 @@ applicatiewaarde; Consistent: de publieke toetsfunctie met privé resultaattype 
   gedraaid; die hoort bij de acceptatie.
 - Geen aparte browsercontrole van de ingetrokken weergave in het dossier; alleen statische
   controles en de bestaande Playwright-smoketest (verwijderen met 204).
+
+<!-- promptmanager-loop-run-trace run=113 -->
+## Runspoor looprun #113
+
+Dit runspoor vat het opgeslagen bewijs van looprun #113 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 113
+- Keten: `Implementation loop`
+- Branch: `delivery/run-113-f2-9-waarneming` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `bc566b0cbf85`, wijzigingen `4f53cda18c2b`, spec `0fc30d9fc8c8`
+
+### Release
+
+- Releasecommit: `bc566b0cbf85`
+- Mergecommit: `867273ff2cf3`
+- Gedeployde commit: `867273ff2cf3`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `bc566b0cbf85`, wijzigingen `4f53cda18c2b`, spec `0fc30d9fc8c8`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `bc566b0cbf85`, wijzigingen `4f53cda18c2b`, spec `0fc30d9fc8c8`
+- Eerdere controlerondes: 2
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie basiscommit `31eacf5c4838`, wijzigingen `4f53cda18c2b`, spec `0fc30d9fc8c8`, bevindingen: 1
+  - hoog: De query leest de intrekstatus vóór het wachten op de documentlock en vernieuwt die daarna niet, waardoor een gelijktijdige DELETE met een bestaande verwijzing eerst het document intrekt en vastleggen vervolgens toch slaagt; dit is gereproduceerd tegen PostgreSQL en schendt de verplichte weigering …
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie basiscommit `947d3bd752fc`, wijzigingen `4f53cda18c2b`, spec `0fc30d9fc8c8`, bevindingen: geen bevindingen
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie basiscommit `bc566b0cbf85`, wijzigingen `4f53cda18c2b`, spec `0fc30d9fc8c8`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `947d3bd752fc`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-09 23:03:31: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
