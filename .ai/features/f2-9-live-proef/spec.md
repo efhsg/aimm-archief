@@ -95,6 +95,9 @@ netwerkaanroepen 0. De bestaande inhoudelijke asserties blijven.
    einde gelijk, werkboom schoon), de twee imports, alle regels uit §1 en "Sleutel niet
    gevonden".
 
+Deze stap mag één betaalde EODHD-request doen (`fundamentals` voor `AD.AS`); andere betaalde
+aanroepen niet.
+
 Akkoord als de stap exit 0 geeft. Ontbreekt de sleutel in de omgeving van de
 acceptatieproef, dan blijft de stap open en draait Erwin dit ene commando zelf in de
 werkboom van de branch.
