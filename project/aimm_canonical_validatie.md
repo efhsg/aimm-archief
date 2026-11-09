@@ -387,7 +387,9 @@ Securities-model mag na deze validatie worden vervangen
    geregistreerd (techstack).
 5. **Verslagperiode.** Onderneming, boekjaarlabel, soort (jaar, kwartaal, halfjaar,
    cumulatief), begin, einde, aantal weken en de bron van de kalender. Een
-   standmoment (balansultimo, peildatum) is een datum, geen periode.
+   standmoment (balansultimo, peildatum) is een datum, geen periode. Sinds F2.9 slaat
+   Evidence de kalender op (`evidence.fiscal_periods`): per onderneming boekjaren en
+   kwartalen met begin, einde, bron per periode en de EODHD-sleutel van de periode.
 6. **Begrip.** Eén catalogus, gevuld uit de lijst in deel 2: sleutel, definitie,
    soort (stroom over een periode, stand op een datum, per aandeel, aantal,
    verhouding), eenheidstype, toegestaan teken en tekenconventie, verwachte bron,

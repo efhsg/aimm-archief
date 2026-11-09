@@ -1,4 +1,4 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0011).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0012).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
@@ -14,7 +14,7 @@ rapportageverwijzing in `parameters` en het bereik van de selectie in `period_fr
 from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any, Literal, TypeIs, get_args
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import Row, text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -33,6 +33,8 @@ from aimm.evidence.contracts import (
     ExtractionStatus,
     FinancialObservation,
     FinancialPeriodKind,
+    FiscalPeriod,
+    FiscalPeriodInput,
     ImportOutcome,
     ImportRecord,
     ImportTarget,
@@ -49,6 +51,18 @@ _IMPORT_COLUMNS = (
     "i.http_status, i.request_count, i.outcome, i.error, i.delivery_id, d.content_hash, "
     "i.fact_count, i.normalization_version"
 )
+# Eerste sleutel van de advisory lock per boekjaarkalender (ASCII "AIMK"); de tweede komt
+# uit het onderneming-ID. Een andere onderneming met dezelfde tweede sleutel wacht onnodig
+# mee; dat is alleen trager.
+_CALENDAR_LOCK_SPACE = 0x41494D4B
+_FISCAL_COLUMNS = "company_id, kind, label, start_date, end_date, source, eodhd_key, recorded_at"
+
+
+def _to_fiscal_period(row: Row[*tuple[Any, ...]]) -> FiscalPeriod:
+    company_id, kind, label, start, end, source, eodhd_key, recorded_at = row
+    if not _is_financial_kind(kind):
+        raise ValueError(f"Onbekende soort in evidence.fiscal_periods: {kind}")
+    return FiscalPeriod(company_id, kind, label, start, end, source, eodhd_key, recorded_at)
 
 
 def _is_dataset(value: object) -> TypeIs[Dataset]:
@@ -849,3 +863,45 @@ class PostgresEvidenceStore:
             {"id": document_id, "security_id": security_id, "position": position},
         ).one_or_none()
         return None if row is None else DocumentPassage(row.document_id, row.position, row.text)
+
+    def lock_calendar(self, company_id: UUID) -> None:
+        self._session.execute(
+            text("SELECT pg_advisory_xact_lock(:space, :key)"),
+            {
+                "space": _CALENDAR_LOCK_SPACE,
+                "key": int.from_bytes(company_id.bytes[:4], signed=True),
+            },
+        )
+
+    def fiscal_periods(self, company_id: UUID) -> list[FiscalPeriod]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_FISCAL_COLUMNS} FROM ("  # noqa: S608 — vaste tekst
+                f"SELECT DISTINCT ON (kind, label) {_FISCAL_COLUMNS} "
+                "FROM evidence.fiscal_periods WHERE company_id = :company_id "
+                "ORDER BY kind, label, recorded_at DESC) current "
+                "ORDER BY start_date, kind"
+            ),
+            {"company_id": company_id},
+        ).all()
+        return [_to_fiscal_period(row) for row in rows]
+
+    def add_fiscal_period(self, company_id: UUID, period: FiscalPeriodInput) -> FiscalPeriod:
+        row = self._session.execute(
+            text(
+                "INSERT INTO evidence.fiscal_periods (id, company_id, kind, label, start_date, "  # noqa: S608 — vaste tekst
+                "end_date, source, eodhd_key) VALUES (:id, :company_id, :kind, :label, :start, "
+                f":end, :source, :eodhd_key) RETURNING {_FISCAL_COLUMNS}"
+            ),
+            {
+                "id": uuid4(),
+                "company_id": company_id,
+                "kind": period.kind,
+                "label": period.label,
+                "start": period.start,
+                "end": period.end,
+                "source": period.source,
+                "eodhd_key": period.eodhd_key,
+            },
+        ).one()
+        return _to_fiscal_period(row)

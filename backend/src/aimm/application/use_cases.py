@@ -23,13 +23,16 @@ from aimm.evidence.api import (
     find_reporting_identity,
     find_reports,
     prepare_document,
+    propose_fiscal_years,
     report_refusal,
     report_window,
     search_instruments,
     select_reports,
 )
+from aimm.evidence.completeness import confirm
 from aimm.evidence.contracts import (
     PROVIDER,
+    ConfirmationResult,
     Dataset,
     DatasetContent,
     DatasetStatus,
@@ -40,18 +43,22 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentUpload,
     ExtractedText,
+    FiscalPeriod,
+    FiscalPeriodInput,
     IdentitySearch,
     ImportResult,
     ImportTarget,
     InstrumentMatch,
     InvalidDeliveryError,
     MissingProviderIdentifierError,
+    PeriodProposal,
     ReportDataset,
     ReportDelivery,
     ReportingIdentifier,
     ReportingSourceUnavailableError,
     ReportOutcome,
     ReportsContent,
+    SourceValue,
 )
 from aimm.securities.api import Securities
 from aimm.securities.contracts import (
@@ -238,9 +245,8 @@ def confirm_reporting_identity(  # noqa: PLR0913 — de afhankelijkheden blijven
         )
 
 
-def import_target(security: Security, today: datetime, provider: str = PROVIDER) -> ImportTarget:
-    """De notering met een op `today` geldige identifier van `provider`; precies één."""
-    targets = [
+def _valid_targets(security: Security, today: datetime, provider: str) -> list[ImportTarget]:
+    return [
         ImportTarget(listing.id, identifier.code, listing.currency)
         for listing in security.listings
         for identifier in listing.provider_identifiers
@@ -248,6 +254,11 @@ def import_target(security: Security, today: datetime, provider: str = PROVIDER)
         and identifier.valid_from <= today.date()
         and (identifier.valid_until is None or today.date() <= identifier.valid_until)
     ]
+
+
+def import_target(security: Security, today: datetime, provider: str = PROVIDER) -> ImportTarget:
+    """De notering met een op `today` geldige identifier van `provider`; precies één."""
+    targets = _valid_targets(security, today, provider)
     if len(targets) != 1:
         raise MissingProviderIdentifierError(
             f"Effect {security.id} heeft {len(targets)} geldige {provider}-identifiers; "
@@ -585,3 +596,105 @@ def document_passage(
     """De tekst van één pagina of passage; ook een ander aandeel geeft niet-gevonden."""
     with open_evidence() as evidence:
         return evidence.passage(security_id, document_id, position)
+
+
+# --- Boekjaarkalender en bevestiging (F2.9): alleen lokaal ------------------------------
+
+
+def _source_target(security: Security, now: datetime, provider: str) -> ImportTarget | None:
+    """De notering van deze bron zoals bij de import; None als het effect er geen heeft.
+
+    Meer dan één geldige identifier geeft MissingProviderIdentifierError: geen willekeurige
+    keuze.
+    """
+    if not _valid_targets(security, now, provider):
+        return None
+    return import_target(security, now, provider)
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarView:
+    """De actuele kalender van de onderneming van het effect, met voorstellen uit ESEF.
+
+    `missing` noemt de bronnen waarvoor het effect geen geldige identifier heeft.
+    """
+
+    security: Security
+    calendar: tuple[FiscalPeriod, ...]
+    proposals: tuple[PeriodProposal, ...]
+    missing: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmationView:
+    security: Security
+    calendar: tuple[FiscalPeriod, ...]
+    result: ConfirmationResult
+    missing: tuple[str, ...]
+
+
+def fiscal_calendar(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID, now: datetime
+) -> CalendarView:
+    """De kalender en de jaarperioden uit de actuele ESEF-selectie die er nog niet in staan."""
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    esef = _source_target(security, now, _REPORT_DATASET)
+    with open_evidence() as evidence:
+        calendar = evidence.fiscal_calendar(security.company_id)
+        financials = (
+            evidence.reports(esef.listing_id, _REPORT_DATASET).financials
+            if esef is not None
+            else ()
+        )
+    missing = () if esef is not None else (_REPORT_DATASET,)
+    return CalendarView(security, calendar, propose_fiscal_years(calendar, financials), missing)
+
+
+def record_fiscal_period(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    period: FiscalPeriodInput,
+) -> FiscalPeriod:
+    """Leg een periode vast in de kalender van de onderneming van het effect.
+
+    Eén transactie; een ongeldige periode geeft InvalidFiscalPeriodError en legt niets vast.
+    """
+    with open_securities() as securities:
+        company_id = securities.get_security(security_id).company_id
+    with open_evidence() as evidence:
+        return evidence.record_fiscal_period(company_id, period)
+
+
+def confirmation(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID, now: datetime
+) -> ConfirmationView:
+    """Per begrip en periode of ESEF en EODHD dezelfde waarde geven; alleen lokaal lezen.
+
+    De uitkomst wordt elke keer opnieuw berekend; niets wordt gekozen of opgeslagen.
+    """
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    targets = {
+        source: _source_target(security, now, source) for source in (_REPORT_DATASET, PROVIDER)
+    }
+    values: list[SourceValue] = []
+    with open_evidence() as evidence:
+        calendar = evidence.fiscal_calendar(security.company_id)
+        esef = targets[_REPORT_DATASET]
+        if esef is not None:
+            values += [
+                SourceValue("esef", financial.report_id or "?", financial)
+                for financial in evidence.reports(esef.listing_id, _REPORT_DATASET).financials
+            ]
+        eodhd = targets[PROVIDER]
+        if eodhd is not None:
+            content = evidence.dataset(eodhd.listing_id, "fundamentals", now)
+            success = content.status.last_success
+            origin = str(success.delivery_id) if success is not None else "?"
+            values += [
+                SourceValue("eodhd", origin, financial) for financial in content.facts.financials
+            ]
+    missing = tuple(source for source, target in targets.items() if target is None)
+    return ConfirmationView(security, calendar, confirm(calendar, values), missing)

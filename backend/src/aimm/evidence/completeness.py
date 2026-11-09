@@ -7,6 +7,9 @@ combinatie zonder status beschikbaar heeft geen waarde.
 
 `couple_financials` maakt van genormaliseerde leverancierswaarden invoer voor de controle,
 met een expliciete periodekoppeling; er is geen afleiding uit datums.
+
+`confirm` (F2.9) geeft per begrip en periode of ESEF en EODHD dezelfde waarde geven, via de
+opgeslagen boekjaarkalender; ook dat is rekenkern en kiest niets.
 """
 
 from collections.abc import Iterable
@@ -22,13 +25,19 @@ from aimm.evidence.contracts import (
     CompletenessStatus,
     Concept,
     ConceptSummary,
+    Confirmation,
+    ConfirmationResult,
+    ConfirmationStatus,
     FinancialObservation,
     FinancialPeriodKind,
+    FiscalPeriod,
     IncompleteCalendarError,
     Observation,
     PeriodKind,
     PeriodLink,
     ReportingPeriod,
+    SourceKind,
+    SourceValue,
 )
 
 # Eén vereiste combinatie: een verslagperiode (ook een reeks) óf een datum.
@@ -296,30 +305,13 @@ def couple_financials(
     jaarwaarneming. Kiezen en bevestigen horen hier niet: `chosen` en
     `document_confirmed` blijven onwaar.
     """
-    periods: dict[tuple[FinancialPeriodKind, date], ReportingPeriod] = {}
-    targets: set[tuple[PeriodKind, str]] = set()
-    for link in links:
-        source = (link.period_kind, link.provider_key)
-        target = (link.period.kind, link.period.label)
-        where = f"periodekoppeling {link.period_kind} {link.provider_key}"
-        if link.period.kind != link.period_kind:
-            raise ValueError(f"{where}: soort past niet bij {link.period.kind} {link.period.label}")
-        if source in periods:
-            raise ValueError(f"{where}: dubbele koppeling")
-        if target in targets:
-            raise ValueError(f"{where}: {link.period.kind} {link.period.label} is al gekoppeld")
-        periods[source] = link.period
-        targets.add(target)
-    concepts = {c.key: c for c in CATALOG}
+    periods = _link_periods(links)
     coupled: list[Observation] = []
     for financial in financials:
         period = periods.get((financial.period_kind, financial.provider_key))
         if period is None:
             continue
-        concept = concepts.get(financial.concept)
-        if concept is None:
-            raise ValueError(f"onbekend begrip {financial.concept}")
-        stock = bool(concept.periods.year_ends or concept.periods.quarter_ends)
+        stock = _is_stock(financial.concept)
         coupled.append(
             Observation(
                 financial.concept,
@@ -347,3 +339,148 @@ def couple_financials(
             and (o.concept, o.on_date, o.value, o.unit, o.currency) in annual_stocks
         )
     )
+
+
+def _link_periods(
+    links: Iterable[PeriodLink],
+) -> dict[tuple[FinancialPeriodKind, date], ReportingPeriod]:
+    """Leveranciersperiode naar verslagperiode; weiger een dubbele of ongelijksoortige link."""
+    periods: dict[tuple[FinancialPeriodKind, date], ReportingPeriod] = {}
+    targets: set[tuple[PeriodKind, str]] = set()
+    for link in links:
+        source = (link.period_kind, link.provider_key)
+        target = (link.period.kind, link.period.label)
+        where = f"periodekoppeling {link.period_kind} {link.provider_key}"
+        if link.period.kind != link.period_kind:
+            raise ValueError(f"{where}: soort past niet bij {link.period.kind} {link.period.label}")
+        if source in periods:
+            raise ValueError(f"{where}: dubbele koppeling")
+        if target in targets:
+            raise ValueError(f"{where}: {link.period.kind} {link.period.label} is al gekoppeld")
+        periods[source] = link.period
+        targets.add(target)
+    return periods
+
+
+_CONCEPTS = {c.key: c for c in CATALOG}
+
+
+def _is_stock(key: str) -> bool:
+    """Een stand (balanspost of aantal) telt op een datum, een stroom over een periode."""
+    concept = _CONCEPTS.get(key)
+    if concept is None:
+        raise ValueError(f"onbekend begrip {key}")
+    return bool(concept.periods.year_ends or concept.periods.quarter_ends)
+
+
+# --- Bevestiging met twee bronnen (F2.9, besluit 9) -------------------------------------
+
+type _Target = ReportingPeriod | date
+_SOURCE_ORDER: dict[SourceKind, int] = {"esef": 0, "eodhd": 1}
+_CATALOG_ORDER = {c.key: index for index, c in enumerate(CATALOG)}
+
+
+def confirm(calendar: Iterable[FiscalPeriod], values: Iterable[SourceValue]) -> ConfirmationResult:
+    """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
+
+    EODHD koppelt via de EODHD-sleutel van de kalender (dezelfde regels als
+    `couple_financials`), ESEF op de echte datums: een stroom aan het boekjaar met precies
+    dezelfde begin- en einddatum, een stand aan het einde van een vastgelegde periode. Een
+    waarde zonder passende periode telt niet mee en staat in `uncoupled`. Gelijk is
+    numeriek gelijk met dezelfde eenheid en valuta, zonder afrondingsmarge.
+    """
+    calendar = tuple(calendar)
+    links = _link_periods(
+        PeriodLink(p.kind, p.eodhd_key, p.period) for p in calendar if p.eodhd_key is not None
+    )
+    years = {(p.start, p.end): p.period for p in calendar if p.kind == "boekjaar"}
+    ends = {p.end for p in calendar}
+    groups: dict[tuple[str, _Target], list[SourceValue]] = {}
+    uncoupled: list[SourceValue] = []
+    for value in values:
+        observation = value.observation
+        stock = _is_stock(observation.concept)  # een onbekend begrip is een fout
+        target: _Target | None
+        if value.source == "eodhd":
+            period = links.get((observation.period_kind, observation.provider_key))
+            target = period.end if period is not None and stock else period
+        elif observation.period_start is None:
+            target = observation.provider_key if observation.provider_key in ends else None
+        else:
+            target = years.get((observation.period_start, observation.provider_key))
+        if target is None:
+            uncoupled.append(value)
+        else:
+            groups.setdefault((observation.concept, target), []).append(value)
+    order = sorted(groups, key=_combination_order)
+    confirmations = [
+        _confirmation(concept, target, groups[concept, target]) for concept, target in order
+    ]
+    return ConfirmationResult(tuple(confirmations), tuple(sorted(uncoupled, key=_value_order)))
+
+
+def _value_order(value: SourceValue) -> tuple[int, int, date, str, str]:
+    observation = value.observation
+    return (
+        _CATALOG_ORDER[observation.concept],
+        _SOURCE_ORDER[value.source],
+        observation.provider_key,
+        value.origin,
+        observation.source_path,
+    )
+
+
+def _combination_order(combination: tuple[str, _Target]) -> tuple[int, date, str]:
+    """Catalogusvolgorde, dan chronologisch; bij gelijk einde het boekjaar vóór het kwartaal."""
+    concept, target = combination
+    if isinstance(target, ReportingPeriod):
+        return _CATALOG_ORDER[concept], target.end, target.kind
+    return _CATALOG_ORDER[concept], target, ""
+
+
+def _key(value: SourceValue) -> tuple[Decimal, str, str | None]:
+    observation = value.observation
+    return observation.value, observation.unit, observation.currency
+
+
+def _confirmation(concept: str, target: _Target, values: list[SourceValue]) -> Confirmation:
+    values = sorted(
+        values, key=lambda v: (_SOURCE_ORDER[v.source], v.origin, v.observation.source_path)
+    )
+    period = target if isinstance(target, ReportingPeriod) else None
+    on_date = None if isinstance(target, ReportingPeriod) else target
+    if len({_key(v) for v in values}) > 1:
+        return Confirmation(
+            concept, period, on_date, "conflict", tuple(values), _conflict_reason(values)
+        )
+    status: ConfirmationStatus = (
+        "bevestigd" if len({v.source for v in values}) == len(_SOURCE_ORDER) else "één bron"
+    )
+    return Confirmation(concept, period, on_date, status, tuple(values))
+
+
+def _conflict_reason(values: list[SourceValue]) -> str:
+    """De verschillende waarden met hun vindplaats: tussen bronnen of binnen één bron."""
+    mixed = len({(v.observation.unit, v.observation.currency) for v in values}) > 1
+
+    def show(value: SourceValue) -> str:
+        observation = value.observation
+        if not mixed:
+            return str(observation.value)
+        return f"{observation.value} {observation.currency or observation.unit}"
+
+    esef = [v for v in values if v.source == "esef"]
+    eodhd = [v for v in values if v.source == "eodhd"]
+    reasons = ["eenheid of valuta verschilt"] if mixed else []
+    within = False
+    if len({_key(v) for v in esef}) > 1:
+        within = True
+        reasons.append("herpresentatie: " + ", ".join(f"filing {v.origin} {show(v)}" for v in esef))
+    if len({_key(v) for v in eodhd}) > 1:
+        within = True
+        reasons.append(
+            "eodhd verschilt: " + ", ".join(f"{v.observation.period_kind} {show(v)}" for v in eodhd)
+        )
+    if esef and eodhd and not within:
+        reasons.append(f"esef {show(esef[0])}, eodhd {show(eodhd[0])}")
+    return "; ".join(reasons)

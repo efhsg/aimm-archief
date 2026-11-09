@@ -449,11 +449,49 @@ begin- en einddatum inclusief, valuta uit het feit en als bronpad filing-ID, con
 periode. Vergelijkende cijfers tellen als eigen waarnemingen van die filing. Het leespad
 (`use_cases.company_reports`) toont per boekjaar de nieuwste geslaagd geïmporteerde filing
 binnen het bereik van de laatste import, zonder netwerk; oudere en vervangen filings
-blijven als historie bewaard. ESEF-waarnemingen tellen nog niet als bevestigd (F2.9).
+blijven als historie bewaard. Of ESEF en EODHD dezelfde waarde geven, toont
+[`aimm bevestiging`](#boekjaarkalender-en-bevestiging-f29); een keuze volgt later in F2.9.
 
 | Controle | Commando |
 |---|---|
 | Aansluitproef met filing 23719 van Ahold uit het echte register, alleen op aanvraag | `sh scripts/verify-esef-live.sh` (log `artifacts/verify-esef-live-<UTC>.log`) |
+
+## Boekjaarkalender en bevestiging (F2.9)
+
+Elke onderneming heeft een eigen boekjaarkalender met de echte begin- en einddatum van elk
+boekjaar en kwartaal, met bron. Effecten van dezelfde onderneming delen die kalender. De
+kalender wordt nooit uit datums afgeleid: de eigenaar legt elke periode vast. Alle drie
+commando's lezen alleen lokaal, zonder leverancier of register:
+
+```sh
+docker compose run --rm api aimm kalender toon <effect-id>
+docker compose run --rm api aimm kalender vastleggen <effect-id> --soort boekjaar --label 2025 \
+  --begin 2024-12-30 --einde 2025-12-28 --bron "ESEF filing 23719" --eodhd 2025-12-31
+docker compose run --rm api aimm bevestiging <effect-id>
+```
+
+- `kalender toon` toont de actuele kalender. Daarna volgen als voorstel de jaarperioden uit
+  de actuele ESEF-selectie die nog niet in de kalender staan, met het filing-ID; ook
+  vergelijkende cijfers leveren een voorstel.
+- `kalender vastleggen` legt één periode vast. Het label is `2025` bij een boekjaar en
+  `2025-Q1` bij een kwartaal. `--bron` is verplicht; `--eodhd` is de EODHD-sleutel
+  (kalenderlabel) van deze periode. Een boekjaar duurt 364 tot en met 371 dagen, een kwartaal
+  77 tot en met 119. Perioden van dezelfde soort overlappen niet, een kwartaal ligt binnen
+  het boekjaar met hetzelfde jaartal en een EODHD-sleutel komt per soort één keer voor.
+  Hetzelfde label opnieuw vastleggen vervangt de actuele periode; de vorige blijft bewaard.
+  Ongeldige invoer geeft exit 1 met de reden en legt niets vast.
+- `bevestiging` geeft per begrip (catalogusvolgorde) en periode (chronologisch) één status,
+  met de waarde en vindplaats per bron: **conflict** (twee gekoppelde waarden verschillen,
+  ook binnen ESEF of binnen EODHD), **bevestigd** (ESEF en EODHD gelijk) of **één bron**.
+  Gelijk is numeriek gelijk met dezelfde eenheid en valuta, zonder afrondingsmarge. EODHD
+  koppelt via de EODHD-sleutel van de kalender. ESEF koppelt op de echte datums: een
+  stroom aan het boekjaar met dezelfde begin- en einddatum, een stand aan het einde van een
+  vastgelegde periode. Daarna volgen de niet-gekoppelde waarden en het aantal per status.
+  Niets wordt gekozen of opgeslagen.
+
+De notering per bron volgt dezelfde regel als de import: precies één geldige identifier.
+Zonder identifier meldt de uitvoer dat die bron ontbreekt (exit 0). Met meer dan één
+geldige identifier volgt exit 1 met de reden. Een onbekend effect geeft ook exit 1.
 
 ## Bedrijfsdata: EODHD-import (F2.6)
 

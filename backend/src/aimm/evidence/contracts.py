@@ -749,3 +749,100 @@ class ReportsContent:
 
     imports: tuple[ReportImport, ...]
     financials: tuple[FinancialObservation, ...]
+
+
+# --- Boekjaarkalender en bevestiging (F2.9) ---------------------------------------------
+# De kalender staat per onderneming in Evidence, met bron per periode; nooit afgeleid uit
+# datums (canonical-validatie §3). De bevestiging zelf is rekenkern (`completeness.py`).
+
+FISCAL_YEAR_DAYS = range(364, 372)  # 52 of 53 weken, of een kalenderjaar
+FISCAL_QUARTER_DAYS = range(77, 120)  # Ahold Q1 is 16 weken
+
+
+@dataclass(frozen=True, slots=True)
+class FiscalPeriodInput:
+    """Een vast te leggen periode; nog ongecontroleerd.
+
+    `eodhd_key` is de leverancierssleutel (een kalenderlabel) die bij deze periode hoort:
+    de expliciete periodekoppeling voor EODHD.
+    """
+
+    kind: FinancialPeriodKind
+    label: str
+    start: date
+    end: date
+    source: str
+    eodhd_key: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FiscalPeriod:
+    """Een actuele periode uit de boekjaarkalender van één onderneming; begin en einde
+    inclusief, `source` is de vindplaats."""
+
+    company_id: UUID
+    kind: FinancialPeriodKind
+    label: str
+    start: date
+    end: date
+    source: str
+    eodhd_key: date | None
+    recorded_at: datetime
+
+    @property
+    def period(self) -> ReportingPeriod:
+        return ReportingPeriod(self.kind, self.label, self.start, self.end)
+
+
+class InvalidFiscalPeriodError(ValueError):
+    """De periode past niet in de kalender; de melding zegt waarom. Er is niets vastgelegd."""
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodProposal:
+    """Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat."""
+
+    start: date
+    end: date
+    report_ids: tuple[str, ...]
+
+
+# Onafhankelijke bronsoorten (besluit 9); twee ESEF-filings zijn één bronsoort.
+SourceKind = Literal["esef", "eodhd"]
+ConfirmationStatus = Literal["conflict", "bevestigd", "één bron"]
+
+
+@dataclass(frozen=True, slots=True)
+class SourceValue:
+    """Eén waarde van een bronsoort met haar vindplaats.
+
+    `origin` is bij ESEF het filing-ID, bij EODHD het ID van de levering; het bronpad staat
+    in `observation.source_path`.
+    """
+
+    source: SourceKind
+    origin: str
+    observation: FinancialObservation
+
+
+@dataclass(frozen=True, slots=True)
+class Confirmation:
+    """Bevestigingsstatus van één begrip over een periode (stroom) of op een datum (stand).
+
+    `reason` staat er alleen bij een conflict.
+    """
+
+    concept: str
+    period: ReportingPeriod | None
+    on_date: date | None
+    status: ConfirmationStatus
+    values: tuple[SourceValue, ...]
+    reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmationResult:
+    """Per begrip en periode één status; `uncoupled` zijn waarden zonder kalenderperiode."""
+
+    confirmations: tuple[Confirmation, ...]
+    uncoupled: tuple[SourceValue, ...]
