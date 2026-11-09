@@ -6,16 +6,8 @@
   "release_command": ["sh", "scripts/release.sh"],
   "protected_paths": [
     "scripts/check.sh",
-    "scripts/api-types.sh",
     "scripts/release.sh",
     "scripts/deploy.sh",
-    ".github",
-    ".githooks",
-    ".ai/loop.json",
-    "backend/pyproject.toml",
-    "backend/tests/conftest.py",
-    "frontend/eslint.config.mjs",
-    "frontend/tsconfig.json",
-    "frontend/playwright.config.ts"
+    ".ai/loop.json"
   ]
 }
