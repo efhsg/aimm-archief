@@ -115,8 +115,7 @@ beschikbaar, ontbrekend, conflicterend of ongeldig is.
   ontbrekende invoer.
 - Geen echte leveranciersdata in Git; de testsnapshots zijn synthetisch.
 - Geen netwerkaanroep naar een leverancier vanuit de catalogus of de controle.
-- De beschermde paden uit `.ai/loop.json` (controles, verify-scripts, release- en
-  deployscript, CI, hooks en de test- en lintconfiguratie) blijven ongewijzigd.
+- De beschermde paden uit `.ai/loop.json` blijven ongewijzigd.
 
 ## Acceptatietest eigenaar
 
