@@ -20,17 +20,14 @@ controles; draai niet standaard alle verify-scripts.
 
 - Een feature-verify draait niet de hele integratiesuite; die staat als eigen regel in
   de uitvoer.
-- `verify-f2.6-live.sh` kost EODHD-calls en draait alleen als de opdracht erom vraagt;
-  `--dry-run` draait alleen de gratis droge run tegen de nepleverancier.
-- `verify-esef-live.sh` haalt een echte filing uit het openbare ESEF-register en draait
-  alleen als de opdracht erom vraagt (acceptatietest eigenaar van de ESEF-import).
+- Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht
+  erom vraagt; `verify-select.sh` selecteert zo'n script nooit.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
-  `check.sh` faalt anders (`verify-select.sh --check`). Uitgezonderd, omdat ze geen
-  productcode controleren: `verify-lib.sh` (een wijziging selecteert alle
-  verify-scripts), `verify-f2.6-live.sh` (betaald), `verify-esef-live.sh` (echt
-  register, op aanvraag), `verify-select.sh` (draait als
-  `--check` in `check.sh`) en `verify-cleanup.sh` (beheer; een wijziging aan dit script
-  of `verify-lib.sh` selecteert de tonende run zonder `--apply`).
+  `check.sh` faalt anders (`verify-select.sh --check`). Uitgezonderd, naast de
+  live-proeven: `verify-lib.sh` (een wijziging selecteert alle niet-live
+  verify-scripts), `verify-select.sh` (draait als `--check` in `check.sh`) en
+  `verify-cleanup.sh` (beheer; een wijziging aan dit script of `verify-lib.sh`
+  selecteert de tonende run zonder `--apply`).
 - Na een hard gestopte run: `sh scripts/verify-cleanup.sh` toont verlaten
   wegwerpprojecten, `--apply` ruimt ze op.
 - Een eenmalig proefscript hoort in `artifacts/`, een herhaalbare controle in een

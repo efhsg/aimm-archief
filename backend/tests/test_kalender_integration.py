@@ -7,12 +7,15 @@ aanroept of willekeurig een notering kiest.
 """
 
 import json
+import socket
 import threading
 import time
+import urllib.request
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import NoReturn
 from uuid import UUID, uuid4
 
 import pytest
@@ -325,7 +328,7 @@ def _import_both(
 
 
 def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
-    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+    runtime: Runtime, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     eodhd = FakeEodhd()
     payload = fundamentals_payload(["2025-12-31"], ["2025-03-31"])
@@ -335,6 +338,16 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
     ahold = _security(runtime, AHOLD, (("eodhd", _EODHD_CODE), ("esef", LEI)))
     asml = _security(runtime, ASML, (("eodhd", "ASML.AS"),))
     _import_both(runtime, eodhd, register, ahold)
+    # Vanaf hier geblokkeerd en geteld: het transport dat de CLI werkelijk kan gebruiken
+    # (zoals read_code in scripts/verify-esef-live.sh); PostgreSQL loopt via libpq.
+    calls: list[object] = []
+
+    def blocked(*args: object, **kwargs: object) -> NoReturn:
+        calls.append(args)
+        raise OSError("netwerk geblokkeerd")
+
+    monkeypatch.setattr(socket, "create_connection", blocked)
+    monkeypatch.setattr(urllib.request, "urlopen", blocked)
 
     _, proposal, _ = _cli(runtime, capsys, "kalender", "toon", str(ahold))
     key = date(2025, 12, 31)
@@ -350,9 +363,6 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
     )
     _record(runtime, asml, "boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31), key, "ASML")
     status, report, _ = _cli(runtime, capsys, "bevestiging", str(ahold))
-    requests = (len(eodhd.urls), len(register.urls))
-    register.error = AssertionError("het leespad mag het register niet aanroepen")
-    blocked = _cli(runtime, capsys, "bevestiging", str(ahold))
     asml_status, asml_report, _ = _cli(runtime, capsys, "bevestiging", str(asml))
 
     assert "boekjaar 2024-01-01 t/m 2024-12-29 (364 dagen), filing 25" in proposal
@@ -373,8 +383,8 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
         "  netto_omzet boekjaar 2024-01-01 t/m 2024-12-29: esef 900 EUR — filing 25"
     )
     assert lines[-1].endswith("niet gekoppeld 1")
-    assert blocked == (0, report, "")
-    assert (len(eodhd.urls), len(register.urls)) == requests == (1, 2)
+    assert calls == []
+    assert (len(eodhd.urls), len(register.urls)) == (1, 2)
     assert asml_status == 0
     assert "ESEF ontbreekt: het effect heeft geen geldige esef-identifier" in asml_report
     assert asml_report.splitlines()[-1] == (
