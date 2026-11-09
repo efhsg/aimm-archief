@@ -44,19 +44,25 @@ frontend/src/components/company-data.tsx  verify-f2.6
 '
 
 # Buiten --check (geen controle van productcode; vastgelegd in .claude/rules/testing.md):
-# de gedeelde bibliotheek, de live-proef met betaalde EODHD-calls (alleen op
-# uitdrukkelijke aanvraag), dit script zelf (check.sh draait --check bij elke commit)
-# en de opruimer van verlaten wegwerpprojecten. Die laatste wordt wel geselecteerd,
-# zonder --apply (alleen tonen), als hij zelf of verify-lib.sh wijzigt.
-excluded=' verify-lib verify-f2.6-live verify-esef-live verify-cleanup verify-select '
+# de gedeelde bibliotheek, dit script zelf (check.sh draait --check bij elke commit) en
+# de opruimer van verlaten wegwerpprojecten. Die laatste wordt wel geselecteerd, zonder
+# --apply (alleen tonen), als hij zelf of verify-lib.sh wijzigt. Naamregel: een
+# verify-*-live.sh spreekt een echte bron aan, draait alleen op aanvraag en wordt nooit
+# geselecteerd (zie excluded_name).
+excluded=' verify-lib verify-cleanup verify-select '
+
+excluded_name() {
+    case $1 in verify-*-live) return 0 ;; esac
+    case $excluded in *" $1 "*) return 0 ;; esac
+    return 1
+}
 
 # Verify-scripts die in de koppeling horen, zonder pad en .sh.
 verify_scripts() {
     for file in scripts/verify-*.sh; do
         name=${file#scripts/}
         name=${name%.sh}
-        case $excluded in *" $name "*) continue ;; esac
-        printf '%s\n' "$name"
+        excluded_name "$name" || printf '%s\n' "$name"
     done
 }
 
@@ -96,7 +102,7 @@ select_path() {
         scripts/verify-*.sh)
             name=${1#scripts/}
             name=${name%.sh}
-            case $excluded in *" $name "*) ;; *) [ ! -f "$1" ] || add "$name" ;; esac
+            excluded_name "$name" || [ ! -f "$1" ] || add "$name"
             ;;
         scripts/*)
             for name in $(verify_scripts); do
