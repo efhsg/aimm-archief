@@ -83,7 +83,8 @@ De tweede route. De lus bouwt een spec in `.ai/features/<feature>/spec.md` af op
 eigen branch `delivery/run-<n>-<feature>`, in deze volgorde:
 
 1. Bouwer; daarna de `check_commands` uit [`.ai/loop.json`](../../.ai/loop.json).
-   Een gewijzigd beschermd pad legt de lus eerst aan Erwin voor.
+   Een gewijzigd beschermd pad legt de lus eerst aan Erwin voor, met de diff; een spec
+   noemt zo'n bestand alleen bij Resultaat, zonder aparte uitzonderingssectie.
 2. Onafhankelijke review door een andere provider. Bij FAIL volgen triage en herstel;
    bij PASS gaat de lus door, ook met open bevindingen van ernst middel of laag. Die
    blijven bij de run staan en komen, als ze geldig zijn, in een volgende spec.

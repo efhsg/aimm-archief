@@ -1,8 +1,8 @@
 # F2.9 — Herhaalbare live-proef voor kalender en bevestiging
 
 **Status:** opgesteld op 9 november 2026 na de evaluatie van loop 110; op 9 november door
-Erwin akkoord bevonden, inclusief de
-[uitzondering op de beschermde paden](#uitzondering-op-de-beschermde-paden).
+Erwin akkoord bevonden en daarna vereenvoudigd (naamregel voor live-proeven, geen aparte
+uitzonderingssectie).
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** loop 110 ([verslag](../.archive/f2-9-bevestiging/implementation/report.md)).
 De eigenaartest van [F2.9 bevestiging](../.archive/f2-9-bevestiging/spec.md) lag op aimm-dev na
@@ -61,18 +61,28 @@ gebruiken. Voorbeeld: `read_code` in `verify-esef-live.sh`, dat `socket.create_c
 en `urllib.request.urlopen` vervangt. Tijdens `kalender toon` en `bevestiging` is het aantal
 netwerkaanroepen 0. De bestaande inhoudelijke asserties blijven.
 
-### 3. Documentatie
+### 3. Naamregel voor live-proeven
 
-- [testing.md](../../../.claude/rules/testing.md): `verify-f2.9-live.sh` kost één EODHD-request
-  en draait alleen op aanvraag; in de lijst met uitzonderingen in `verify-select.sh`, naast
-  `verify-f2.6-live.sh` en `verify-esef-live.sh`.
-- README: één regel in de tabel met scripts.
+- `scripts/verify-select.sh` herkent een live-proef aan de naam `verify-*-live.sh`: zo'n
+  script wordt nooit geselecteerd en hoeft niet in de lijst. De vaste lijst houdt alleen
+  `verify-lib`, `verify-cleanup` en `verify-select`. `verify-f2.6-live.sh` en
+  `verify-esef-live.sh` vallen daarna onder de naamregel.
+- [testing.md](../../../.claude/rules/testing.md): één regel voor de naamregel ("een
+  `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht erom
+  vraagt") in plaats van de losse regels per live-script; de lijst met uitzonderingen
+  volgt de nieuwe vaste lijst.
+- README: één regel voor `verify-f2.9-live.sh` in de tabel met scripts.
+
+`scripts/verify-f2.9-live.sh` en `scripts/verify-select.sh` zijn beschermde paden; de lus legt
+die wijziging met de diff aan Erwin voor.
 
 ## Meetbare acceptatie
 
 1. Zonder `EODHD_API_KEY` geeft `sh scripts/verify-f2.9-live.sh` exit 2. Er is geen project,
    container of logbestand van een wegwerpproject aangemaakt.
-2. `sh scripts/check.sh` is groen, inclusief `verify-select.sh --check`.
+2. `sh scripts/check.sh` is groen, inclusief `verify-select.sh --check`. Een wijziging aan
+   een `verify-*-live.sh` selecteert geen verify-script; een wijziging aan `verify-lib.sh`
+   selecteert nog steeds alle niet-live verify-scripts.
 3. De aangepaste test faalt als het leespad een netwerkaanroep doet. Toon dat éénmalig met
    een tijdelijke aanroep van `urllib.request.urlopen` in `use_cases.confirmation`, en zet
    de uitkomst in het verslag; daarna verwijderen.
@@ -80,7 +90,8 @@ netwerkaanroepen 0. De bestaande inhoudelijke asserties blijven.
 
 ## Beschermde invarianten
 
-- Geen wijziging aan productcode of gedrag van F2.9; alleen het script, de test en de documentatie.
+- Geen wijziging aan productcode of gedrag van F2.9; alleen de twee scripts, de test en de
+  documentatie. Andere beschermde paden blijven ongewijzigd.
 - Geen sleutel in Git, logs, `artifacts/` of de opdrachtregel.
 
 ## Acceptatietest eigenaar
@@ -101,16 +112,6 @@ aanroepen niet.
 Akkoord als de stap exit 0 geeft. Ontbreekt de sleutel in de omgeving van de
 acceptatieproef, dan blijft de stap open en draait Erwin dit ene commando zelf in de
 werkboom van de branch.
-
-## Uitzondering op de beschermde paden
-
-`scripts/verify-*` is beschermd in `.ai/loop.json`. Erwin staat voor deze opdracht
-(9 november 2026) precies twee wijzigingen toe:
-- `scripts/verify-f2.9-live.sh` (nieuw, gebouwd op `verify-lib.sh`);
-- één uitzonderingsregel in `scripts/verify-select.sh`, zodat het script net als
-  `verify-f2.6-live.sh` alleen op aanvraag draait.
-
-Alle andere beschermde paden blijven ongewijzigd.
 
 ## Buiten deze opdracht
 
