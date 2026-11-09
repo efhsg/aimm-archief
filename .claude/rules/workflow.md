@@ -84,11 +84,14 @@ eigen branch `delivery/run-<n>-<feature>`, in deze volgorde:
 
 1. Bouwer; daarna de `check_commands` uit [`.ai/loop.json`](../../.ai/loop.json).
    Een gewijzigd beschermd pad legt de lus eerst aan Erwin voor.
-2. Onafhankelijke review door een andere provider; triage en herstel alleen bij
-   bevindingen.
-3. Acceptatie door Erwin in de eigen omgeving van de loop op de branch
-   (`.promptmanager/acceptance-start.sh`, testdata uit de seed). Een afkeuring gaat
-   terug naar herstel; de versie bereikt `main` dan niet.
+2. Onafhankelijke review door een andere provider. Bij FAIL volgen triage en herstel;
+   bij PASS gaat de lus door, ook met open bevindingen van ernst middel of laag. Die
+   blijven bij de run staan en komen, als ze geldig zijn, in een volgende spec.
+3. Acceptatie op de branch. PromptManager start de eigen omgeving van de loop
+   (`.promptmanager/acceptance-start.sh`, testdata uit de seed) en voert de
+   Acceptatietest eigenaar uit, inclusief een live verify-script dat de test noemt; het
+   advies is AKKOORD, ONVOLLEDIG of AFKEUREN. Erwin beslist. Een afkeuring gaat terug naar
+   herstel; de versie bereikt `main` dan niet.
 4. Eén loop tegelijk per project: de branch wordt bijgewerkt met `main`, daarna
    `release_command` (`scripts/release.sh`: merge, `check.sh`, push, deploy); zie de
    [README](../../README.md#release-voor-de-lus-van-promptmanager). Na de bewezen deploy
