@@ -88,9 +88,9 @@ sed -n '/^resultaat_voor_belasting boekjaar 2025: één bron$/{n;p;}' "$out" |
     fail "verwacht onder resultaat_voor_belasting boekjaar 2025: esef 2895000000.0 EUR — filing $filing"
 
 begin "Sleutel nergens in log of containerlogs"
-dc logs --no-color api db >"$out" 2>&1
-grep -qF -- "$EODHD_API_KEY" "$out" && fail "de sleutel staat in een containerlog"
-grep -qF -- "$EODHD_API_KEY" "$log" && fail "de sleutel staat in het verify-log"
+dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
+grep -qF -- "$EODHD_API_KEY" "$out" && fail_without_logs "de sleutel staat in een containerlog"
+grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in het verify-log"
 say "Sleutel niet gevonden"
 
 source_commit end
