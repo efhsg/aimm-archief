@@ -3,17 +3,17 @@
 **Status:** opgesteld op 9 november 2026 na de evaluatie van loop 110; op 9 november door
 Erwin akkoord bevonden en daarna vereenvoudigd (naamregel voor live-proeven, geen aparte
 uitzonderingssectie, verify-scripts niet meer beschermd).
-**Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** loop 110 ([verslag](../.archive/f2-9-bevestiging/implementation/report.md)).
-De eigenaartest van [F2.9 bevestiging](../.archive/f2-9-bevestiging/spec.md) lag op aimm-dev na
+**Plan:** [plan van aanpak §5, F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** loop 110 ([verslag](../f2-9-bevestiging/implementation/report.md)).
+De eigenaartest van [F2.9 bevestiging](../f2-9-bevestiging/spec.md) lag op aimm-dev na
 de release, en kon daardoor niet in de lus draaien. Een eenmalig proefscript in `artifacts/`
 bewees het gedrag met echte gegevens, maar verdween met de worktree. De review van loop 110
 vond ook R1-F1: de netwerkproef in `backend/tests/test_kalender_integration.py` blokkeert
 alleen nepbronnen die de CLI niet gebruikt.
-**Bronnen:** [workflow → Acceptatietest eigenaar](../../../.claude/rules/workflow.md#ontwikkelcyclus);
-[testing](../../../.claude/rules/testing.md); `scripts/verify-esef-live.sh` en
+**Bronnen:** [workflow → Acceptatietest eigenaar](../../../../.claude/rules/workflow.md#ontwikkelcyclus);
+[testing](../../../../.claude/rules/testing.md); `scripts/verify-esef-live.sh` en
 `scripts/verify-f2.6-live.sh` als voorbeeld.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Resultaat
@@ -67,7 +67,7 @@ netwerkaanroepen 0. De bestaande inhoudelijke asserties blijven.
   script wordt nooit geselecteerd en hoeft niet in de lijst. De vaste lijst houdt alleen
   `verify-lib`, `verify-cleanup` en `verify-select`. `verify-f2.6-live.sh` en
   `verify-esef-live.sh` vallen daarna onder de naamregel.
-- [testing.md](../../../.claude/rules/testing.md): één regel voor de naamregel ("een
+- [testing.md](../../../../.claude/rules/testing.md): één regel voor de naamregel ("een
   `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht erom
   vraagt") in plaats van de losse regels per live-script; de lijst met uitzonderingen
   volgt de nieuwe vaste lijst.

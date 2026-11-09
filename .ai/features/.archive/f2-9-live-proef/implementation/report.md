@@ -52,3 +52,45 @@ Beschermde paden in deze diff: `.ai/loop.json`, `scripts/verify-f2.9-live.sh`,
 
 Zelfcontrole: 1 punt hersteld (YAGNI: twee extra controles op `kalender toon` na het
 vastleggen verwijderd, omdat ze niet in §1 staan).
+
+<!-- promptmanager-loop-run-trace run=111 -->
+## Runspoor looprun #111
+
+Dit runspoor vat het opgeslagen bewijs van looprun #111 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 111
+- Keten: `Implementation loop`
+- Branch: `delivery/run-111-f2-9-live-proef` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `7b12e0740814`, wijzigingen `7eff81dcbd5b`, spec `3d2a69dd99e2`
+
+### Release
+
+- Releasecommit: `f2fe6fa26c82`
+- Mergecommit: `ffbfb80901a2`
+- Gedeployde commit: `ffbfb80901a2`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `7b12e0740814`, wijzigingen `7eff81dcbd5b`, spec `3d2a69dd99e2`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `7b12e0740814`, wijzigingen `7eff81dcbd5b`, spec `3d2a69dd99e2`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie basiscommit `7b12e0740814`, wijzigingen `7eff81dcbd5b`, spec `3d2a69dd99e2`, bevindingen: 1
+  - middel: Een mislukte 'dc logs' wordt genegeerd, waardoor de proef zonder gecontroleerde containerlogs toch 'Sleutel niet gevonden' meldt en kan slagen; dit is gereproduceerd met een gesimuleerde exitstatus 1.
+
+### Acceptatieproeven
+
+- Versie `f2fe6fa26c82`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-09 17:41:02: beschermde paden geaccepteerd: `.ai/loop.json`, `scripts/verify-select.sh`
+- 2026-11-09 17:52:23: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
