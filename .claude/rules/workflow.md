@@ -80,7 +80,11 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 ### Lus van PromptManager
 
 De tweede route. De lus bouwt een spec in `.ai/features/<feature>/spec.md` af op een
-eigen branch `delivery/run-<n>-<feature>`, in deze volgorde:
+eigen branch `delivery/run-<n>-<feature>`. PromptManager start de lus alleen als de spec
+deze koppen met inhoud heeft: Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie,
+Beschermde invarianten en Acceptatietest eigenaar. Een kop Budget is optioneel en bevat
+dan `Herstelrondes: N`. Eigenaar is `REQUIRED_HEADINGS` in `LoopRegistrationService` van
+PromptManager. De lus werkt in deze volgorde:
 
 1. Bouwer; daarna de `check_commands` uit [`.ai/loop.json`](../../.ai/loop.json).
    Een gewijzigd beschermd pad legt de lus eerst aan Erwin voor, met de diff; een spec
