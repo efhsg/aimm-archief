@@ -1,7 +1,7 @@
 # Sleutelcontrole van de live-proeven
 
-**Status:** concept van 9 november 2026, na de evaluatie van loop 111; wacht op akkoord van
-Erwin.
+**Status:** opgesteld op 9 november 2026, na de evaluatie van loop 111; dezelfde dag door
+Erwin akkoord bevonden.
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** loop 111 ([verslag](../.archive/f2-9-live-proef/implementation/report.md)).
 De review vond R1-F1: `scripts/verify-f2.9-live.sh` negeert een mislukte `dc logs` en meldt

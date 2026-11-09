@@ -1,6 +1,7 @@
 # F2.9 waarneming — Handmatige waarneming met documentvindplaats
 
-**Status:** concept van 9 november 2026; wacht op akkoord van Erwin. Tweede van drie specs
+**Status:** opgesteld op 9 november 2026 en dezelfde dag door Erwin akkoord bevonden, met de
+vier keuzes hieronder. Tweede van drie specs
 voor F2.9 (zie [Route F2.9](../.archive/f2-9-bevestiging/spec.md#route-f29)).
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** [MVP → Minimale datadekking](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen)
