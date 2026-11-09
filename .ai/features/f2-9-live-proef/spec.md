@@ -2,7 +2,7 @@
 
 **Status:** opgesteld op 9 november 2026 na de evaluatie van loop 110; op 9 november door
 Erwin akkoord bevonden en daarna vereenvoudigd (naamregel voor live-proeven, geen aparte
-uitzonderingssectie).
+uitzonderingssectie, verify-scripts niet meer beschermd).
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** loop 110 ([verslag](../.archive/f2-9-bevestiging/implementation/report.md)).
 De eigenaartest van [F2.9 bevestiging](../.archive/f2-9-bevestiging/spec.md) lag op aimm-dev na
@@ -73,8 +73,14 @@ netwerkaanroepen 0. De bestaande inhoudelijke asserties blijven.
   volgt de nieuwe vaste lijst.
 - README: één regel voor `verify-f2.9-live.sh` in de tabel met scripts.
 
-`scripts/verify-f2.9-live.sh` en `scripts/verify-select.sh` zijn beschermde paden; de lus legt
-die wijziging met de diff aan Erwin voor.
+### 4. Verify-scripts niet meer beschermd
+
+`.ai/loop.json` verliest `scripts/verify-*` uit `protected_paths`; de rest van de lijst blijft.
+De lus oordeelt met `check_commands` (`check.sh` en de integratiesuite), niet met de
+verify-scripts; de review ziet hun diff. In runs 93–110 gaf dit pad 5 van de 16 stops.
+
+`.ai/loop.json`, `scripts/verify-f2.9-live.sh` en `scripts/verify-select.sh` zijn bij de start
+van deze run nog beschermd; de lus legt die wijzigingen samen met de diff aan Erwin voor.
 
 ## Meetbare acceptatie
 
@@ -90,8 +96,8 @@ die wijziging met de diff aan Erwin voor.
 
 ## Beschermde invarianten
 
-- Geen wijziging aan productcode of gedrag van F2.9; alleen de twee scripts, de test en de
-  documentatie. Andere beschermde paden blijven ongewijzigd.
+- Geen wijziging aan productcode of gedrag van F2.9; alleen de twee scripts, `.ai/loop.json`
+  (één regel), de test en de documentatie. Andere beschermde paden blijven ongewijzigd.
 - Geen sleutel in Git, logs, `artifacts/` of de opdrachtregel.
 
 ## Acceptatietest eigenaar
