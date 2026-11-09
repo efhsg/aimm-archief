@@ -2,20 +2,20 @@
 
 **Status:** ontwerp door Erwin akkoord bevonden (9 november 2026), inclusief de eigenaartest
 op aimm-dev na de release; specreview 1 verwerkt (FB-001 t/m FB-006). Eerste van drie specs voor F2.9 (zie [Route F2.9](#route-f29)).
-**Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** [besluit 8](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+**Plan:** [plan van aanpak §5, F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** [besluit 8](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
 (een leveranciersbedrag telt pas na bevestiging per begrip en periode) en besluit 9 (bevestigd
 is een waarde als twee onafhankelijke bronnen gelijk zijn; alleen een verschil vraagt de
-eigenaar). Sinds de [ESEF-import](../.archive/esef-import/spec.md) zijn er twee bronnen voor
+eigenaar). Sinds de [ESEF-import](../esef-import/spec.md) zijn er twee bronnen voor
 jaarcijfers: ESEF en EODHD. Een opgeslagen boekjaarkalender ontbreekt nog; zonder kalender
 is geen waarneming aan een verslagperiode te koppelen.
-**Bronnen:** [canonical-validatie](../../../project/aimm_canonical_validatie.md) §3
+**Bronnen:** [canonical-validatie](../../../../project/aimm_canonical_validatie.md) §3
 (boekjaren en verslagperioden) en §4 (punt 5, besluiten 8 en 9);
-[MVP → Minimale datadekking](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen);
-[F2.7-normalisatie](../.archive/f2-7-normalisatie/spec.md) §4 (koppeling aan
-verslagperioden); [codestandaard](../../../.claude/rules/coding-standards.md);
-[testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+[MVP → Minimale datadekking](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen);
+[F2.7-normalisatie](../f2-7-normalisatie/spec.md) §4 (koppeling aan
+verslagperioden); [codestandaard](../../../../.claude/rules/coding-standards.md);
+[testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Route F2.9
@@ -236,7 +236,7 @@ geslaagde ESEF-import (gratis, geen sleutel). Alle commando's draaien in de hoof
    docker compose run --rm api aimm bevestiging "$AHOLD"
    ```
 
-   Verwacht, in miljoenen en volgens de [ESEF-proef van 8 november](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur):
+   Verwacht, in miljoenen en volgens de [ESEF-proef van 8 november](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur):
    - 2025: `netto_omzet` 92.352 en `liquide_middelen` 3.547 bevestigd;
    - 2024: conflict bij `netto_omzet` (ESEF 89.356, EODHD 89.357), `liquide_middelen`
      (6.157, 6.169), `kortlopende_beleggingen` (323, 40) en `handelsvorderingen`

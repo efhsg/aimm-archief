@@ -77,3 +77,44 @@ Zelfcontrole: 1 punt hersteld (KISS: een overbodige voorcontrole in de use-case
   (spec → Acceptatietest eigenaar); die vraagt echte EODHD- en ESEF-gegevens van Ahold.
 - De uitvoer van `bevestiging` toont bedragen zoals opgeslagen (volle euro's, EODHD vaak
   met `.00`); de eigenaartest noemt miljoenen. Dat is alleen notatie.
+
+<!-- promptmanager-loop-run-trace run=110 -->
+## Runspoor looprun #110
+
+Dit runspoor vat het opgeslagen bewijs van looprun #110 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 110
+- Keten: `Implementation loop`
+- Branch: `delivery/run-110-f2-9-bevestiging` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `ba6ac5998f41`, wijzigingen `4f53cda18c2b`, spec `f8a225d981a7`
+
+### Release
+
+- Releasecommit: `ba6ac5998f41`
+- Mergecommit: `b2639070fe48`
+- Gedeployde commit: `b2639070fe48`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `ba6ac5998f41`, wijzigingen `4f53cda18c2b`, spec `f8a225d981a7`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `ba6ac5998f41`, wijzigingen `4f53cda18c2b`, spec `f8a225d981a7`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd ‘Niet vastgelegd’, oordeel PASS, score 8, gecontroleerde versie basiscommit `ba6ac5998f41`, wijzigingen `4f53cda18c2b`, spec `f8a225d981a7`, bevindingen: 1
+  - middel: De netwerkproef blokkeert en telt uitsluitend nepbronnen die aan de imports zijn meegegeven, terwijl de CLI-leesacties deze instanties niet gebruiken, waardoor deze test eventuele netwerkrequests vanuit het leespad niet detecteert; blokkeer en tel het daadwerkelijk bereikbare transport.
+
+### Acceptatieproeven
+
+- Versie `ba6ac5998f41`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-09 15:32:34: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
