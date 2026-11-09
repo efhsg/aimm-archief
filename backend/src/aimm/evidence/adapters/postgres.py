@@ -824,15 +824,27 @@ class PostgresEvidenceStore:
     ) -> Document | None:
         # Gedeeld bij vastleggen van een waarneming, exclusief bij verwijderen: wie als
         # tweede komt, wacht en ziet daarna de verwijzing of het verwijderde document.
+        # Eerst vergrendelen, dan in een nieuwe opdracht lezen: na het wachten herleest
+        # PostgreSQL alleen de vergrendelde rij, niet de intrekking uit de join.
         mode = "UPDATE" if exclusive else "SHARE"
+        params = {"id": document_id, "security_id": security_id}
+        locked = self._session.execute(
+            text(
+                "SELECT 1 FROM evidence.documents "  # noqa: S608 — vaste tekst
+                f"WHERE id = :id AND security_id = :security_id FOR {mode}"
+            ),
+            params,
+        ).one_or_none()
+        if locked is None:
+            return None
         row = self._session.execute(
             text(
                 f"SELECT {_DOCUMENT_COLUMNS} FROM {_DOCUMENTS} "  # noqa: S608 — vaste tekst
-                f"WHERE d.id = :id AND d.security_id = :security_id FOR {mode} OF d"
+                "WHERE d.id = :id AND d.security_id = :security_id"
             ),
-            {"id": document_id, "security_id": security_id},
-        ).one_or_none()
-        return None if row is None else _to_document(row)
+            params,
+        ).one()
+        return _to_document(row)
 
     def document_referenced(self, document_id: UUID) -> bool:
         return bool(

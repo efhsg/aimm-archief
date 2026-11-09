@@ -610,3 +610,47 @@ def test_gelijktijdig_vastleggen_en_verwijderen_laat_nooit_een_waarneming_zonder
         "LEFT JOIN evidence.documents d ON d.id = o.document_id WHERE d.id IS NULL",
     )
     assert orphans == 0
+
+
+def test_gelijktijdig_intrekken_weigert_daarna_een_nieuwe_waarneming(
+    runtime: Runtime, client: TestClient, monkeypatch: pytest.MonkeyPatch, test_database_url: str
+) -> None:
+    """Met een bestaande verwijzing trekt verwijderen het document in; wie daarop wachtte
+    om vast te leggen, ziet na de lock de intrekking en legt niets vast."""
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    document_id = UUID(_upload(client, security_id))
+    observation = ObservationInput("netto_omzet", "2025", "1000", "EUR", document_id, 1, "p. 1")
+    use_cases.record_observation(
+        runtime.securities, runtime.evidence, security_id, observation, _NOW
+    )
+    outcomes: dict[str, object] = {}
+
+    def record() -> None:
+        try:
+            outcomes["record"] = use_cases.record_observation(
+                runtime.securities, runtime.evidence, security_id, observation, _NOW
+            )
+        except InvalidObservationError as error:
+            outcomes["record"] = str(error)
+
+    def delete() -> None:
+        outcomes["delete"] = use_cases.delete_document(
+            runtime.evidence,
+            runtime.document_storage,
+            runtime.document_file_lock,
+            security_id,
+            document_id,
+        )
+
+    _race(
+        runtime,
+        monkeypatch,
+        True,  # verwijderen vergrendelt eerst
+        threading.Thread(target=record),
+        threading.Thread(target=delete),
+    )
+
+    assert isinstance(outcomes["delete"], Document)
+    assert outcomes["record"] == "Document bron.txt is ingetrokken"
+    assert _counts(test_database_url) == [1, 0, 1, 1]
