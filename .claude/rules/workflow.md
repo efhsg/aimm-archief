@@ -11,7 +11,8 @@
 ## Branches en worktrees
 
 - Code via een branch, alleen in een eigen worktree; de hoofdmap blijft op `main`.
-  Eén schrijvende run per map.
+  Eén schrijvende run per map. Een agent in een worktree wijzigt, verplaatst of
+  verwijdert niets in de hoofdmap; blokkeert die een release, dan beslist Erwin.
 - Maak, bekijk en verwijder worktrees met de PromptManager-tool (`worktree/create`,
   `worktree/list`, `worktree/remove`), nooit met `git worktree`; dan ziet Erwin ze in
   het Worktrees-paneel. Verwijderen lukt pas na de merge en bewaart `artifacts/` zelf.
@@ -69,6 +70,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   de automatische controles niet bewijzen. Hij draait vóór de merge op de branchcode in
   een wegwerpproject, nooit op aimm-dev; een echte bron loopt via een live verify-script
   (voorbeeld `verify-esef-live.sh`), een betaalde sleutel komt uit de omgeving.
+- Verwerkt een spec invoer van buiten (een webpagina, een bestand van derden), dan legt
+  Meetbare acceptatie vast hoe misvormde of vijandige invoer eindigt (een fout met reden,
+  nooit HTTP 500) en welke norm een parser volgt (bijvoorbeeld de HTML-prescan voor de charset).
 - Wijzigt een regel op `main` terwijl een branch loopt, dan geldt de versie op `main`.
 - Een wissel van plek eindigt de beurt. Na `worktree/create` (naar de worktree) en
   `worktree/return` (terug naar main) start PromptManager zelf één vervolgrun met
