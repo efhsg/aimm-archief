@@ -1,8 +1,10 @@
 # F2.9 bevestiging: contract — Evidence leest zijn eigen bronwaarden
 
 **Status:** opgesteld op 10 november 2026; de drie keuzes hieronder zijn op 10 november door
-Erwin geaccepteerd. Keuze 1 is dezelfde dag herzien: deze spec start na de release van run 116
-([bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)). Herstelt de twee
+Erwin geaccepteerd. De kern is gebouwd in run 116 (`382729f`, herstelronde R4-F1; zie het
+[verslag](../.archive/f2-9-dossier-bevestiging/implementation/report.md#herstelronde-r4-f1)).
+Open zijn alleen Meetbare acceptatie 5 en 7: de integratietests voor twee noteringen met elk één
+bron en voor een waarneming bij een ambigue EODHD-bron. Herstelt de twee
 bevindingen met prioriteit Hoog uit de architectuurbeoordeling van 10 november 2026. Geen
 nieuw gedrag: CLI, opslag en uitkomsten blijven gelijk.
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
