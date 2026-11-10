@@ -128,6 +128,8 @@ van het [contractherstel](../../f2-9-bevestiging-contract/spec.md) hier door:
 | Importproef (eenmalig, teruggezet) | directe `import aimm.evidence.completeness` in `use_cases.py`, `lint-imports` | 1 | `aimm.application.use_cases -> aimm.evidence.completeness (l.19)` |
 | Gerichte integratie | `docker compose run --build --rm test pytest -m integration tests/test_bevestiging_http_integration.py tests/test_keuze_snapshot_integration.py tests/test_waarneming_integration.py tests/test_kalender_integration.py tests/test_bevestiging.py tests/test_snapshot.py -q` | 0 | `28 passed, 23 deselected` |
 | OpenAPI | `sh scripts/api-types.sh --check` | 0 | `API-typen actueel` |
+| Selectie | `sh scripts/verify-select.sh a1b5055` op `382729f` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| `verify-f2.6.sh` | `sh scripts/verify-f2.6.sh` op `382729f` | 0 | `F2.6 VERIFICATIE GESLAAGD` |
 
 Bestaande tests zijn niet gewijzigd: de use-cases houden hun signatuur. HTTP, OpenAPI,
 frontend en migraties veranderen niet.
