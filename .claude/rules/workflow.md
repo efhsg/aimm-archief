@@ -11,8 +11,9 @@
 ## Branches en worktrees
 
 - Code via een branch, alleen in een eigen worktree; de hoofdmap blijft op `main`.
-  Eén schrijvende run per map. Een agent in een worktree wijzigt, verplaatst of
-  verwijdert niets in de hoofdmap; blokkeert die een release, dan beslist Erwin.
+  Eén schrijvende run per map. Blokkeert de hoofdmap een release, dan mag een agent
+  daar omkeerbaar opruimen: verplaatsen met herstelinstructie, nooit verwijderen of
+  committen, en hij meldt het in zijn verslag.
 - Maak, bekijk en verwijder worktrees met de PromptManager-tool (`worktree/create`,
   `worktree/list`, `worktree/remove`), nooit met `git worktree`; dan ziet Erwin ze in
   het Worktrees-paneel. Verwijderen lukt pas na de merge en bewaart `artifacts/` zelf.
