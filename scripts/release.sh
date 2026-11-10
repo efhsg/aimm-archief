@@ -5,6 +5,7 @@
 # zonder het wachten op CI (CI draait alleen check.sh, dat dit script zelf op het
 # mergeresultaat draait):
 #   1. de hoofdmap staat op main, is schoon en gelijk aan origin/main (na git fetch);
+#      ongecommitte *.md die de merge niet raakt mag blijven staan (niet bij --revert);
 #   2. main heeft sinds de merge-base alleen *.md gewijzigd en `git merge-tree` meldt
 #      geen conflict;
 #   3. git merge --no-ff;
@@ -119,8 +120,12 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "$root is geen Git-we
 current=$(git symbolic-ref -q --short HEAD)
 [ "$current" = main ] || refuse "de hoofdmap staat op ${current:-een losse HEAD}, niet op main"
 changes=$(git status --porcelain --untracked-files=all)
-if [ -n "$changes" ]; then
-    printf '%s\n' "$changes" | head -n 20 | stamp
+# Ongecommitte Markdown hindert een branchmerge niet, tenzij de merge hetzelfde bestand raakt.
+dirty_md=$(printf '%s\n' "$changes" | sed -n 's/^.. \(.*\.md\)$/\1/p')
+blocking=$(printf '%s\n' "$changes" | grep -v '^.. .*\.md$' || true)
+[ "$mode" = branch ] || blocking=$changes
+if [ -n "$blocking" ]; then
+    printf '%s\n' "$blocking" | head -n 20 | stamp
     refuse "niet-gecommitte of niet-gevolgde bestanden (hierboven); commit of verwijder ze eerst"
 fi
 project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env 2>/dev/null | tail -n 1)
@@ -139,6 +144,9 @@ if [ "$mode" = branch ]; then
     if git log --format=%B "$head..$target" | grep -qiE '^[[:space:]]*co-authored-by:'; then
         refuse "een commit op $arg heeft een regel Co-Authored-By: (.claude/rules/commits.md)"
     fi
+    overlap=$(git diff --name-only "$head" "$target" | grep -Fx -e "$dirty_md" || true)
+    [ -z "$dirty_md" ] || [ -z "$overlap" ] ||
+        refuse "de merge raakt ongecommitte bestanden: $(echo $overlap); commit of verplaats ze eerst"
 else
     merge=$(git rev-parse --verify -q "$arg^{commit}") || refuse "onbekende commit $arg"
     git rev-parse --verify -q "$merge^2" >/dev/null || refuse "$(short "$merge") is geen merge"

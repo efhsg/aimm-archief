@@ -69,7 +69,8 @@ Zie [`.claude/skills/index.md`](.claude/skills/index.md).
 - Een nieuwe test alleen als die een relevante fout vangt die bestaande controles
   missen ([testing.md](.claude/rules/testing.md)).
 - Todo bijgewerkt na aantoonbare uitvoering: status en een verwijzing, geen
-  bewijsdetails. In het verslag per taak kort: commando, exitstatus, logpad en open
+  bewijsdetails. In de lus van PromptManager niet door de bouwer
+  ([workflow](.claude/rules/workflow.md#lus-van-promptmanager)). In het verslag per taak kort: commando, exitstatus, logpad en open
   punten; geen kopie van logs of todo.
 
 ## Antwoordvorm

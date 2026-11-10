@@ -109,11 +109,14 @@ PromptManager. De lus werkt in deze volgorde:
 4. Eén loop tegelijk in de merge- en deployfase van het project; bouwen gebeurt parallel
    in eigen worktrees. De branch wordt bijgewerkt met `main`, daarna `release_command`
    (`scripts/release.sh`: merge, `check.sh`, push, deploy); zie de
-   [README](../../README.md#release-voor-de-lus-van-promptmanager). Een conflictvrije
-   update houdt het akkoord en vraagt geen nieuwe checks of review, want `release.sh`
-   checkt het mergeresultaat zelf. Na de bewezen deploy
+   [README](../../README.md#release-voor-de-lus-van-promptmanager). Een update zonder
+   conflict, of met een conflict in alleen Markdown, houdt het akkoord en vraagt geen
+   nieuwe checks of review, want `release.sh` checkt het mergeresultaat zelf. Na de bewezen deploy
    archiveert de lus de spec naar `.ai/features/.archive/` als Erwin dat bij het akkoord koos.
 
+- In de lus raakt de bouwer `project/aimm_todo.md` niet aan; het verslag legt de
+  voortgang vast en de todo volgt na de release op `main`. Zo geeft de todo geen
+  mergeconflict met `main`.
 - Het reviewoordeel (PASS/FAIL en bevindingen) staat bij de run in PromptManager, niet
   in het verslag. Een verslag zonder herstelsectie bewijst dus niet dat er geen review
   was; controleer de run.
