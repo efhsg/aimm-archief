@@ -42,9 +42,9 @@ export function SecurityDossier({ id, open = null }: {
       onLocked={() => setState({ status: "locked" })} />
     <SecurityDocuments key={`documents-${state.security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
       securityId={state.security.id} open={open} onLocked={() => setState({ status: "locked" })} />
-    <SecurityConfirmation key={`confirmation-${state.security.id}`} securityId={state.security.id}
-      onLocked={() => setState({ status: "locked" })} />
     <CompanyData key={`data-${state.security.id}`} security={state.security}
+      onLocked={() => setState({ status: "locked" })} />
+    <SecurityConfirmation key={`confirmation-${state.security.id}`} securityId={state.security.id}
       onLocked={() => setState({ status: "locked" })} />
   </>;
 }
