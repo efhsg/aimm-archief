@@ -82,11 +82,15 @@ def test_charset_comes_from_the_document_then_the_meta_tag_then_utf8() -> None:
     assert html_details(utf7, "utf-7").title == "\ufffd"
 
 
-def test_a_meta_charset_inside_a_comment_or_script_does_not_count() -> None:
+def test_only_a_real_meta_charset_declaration_counts() -> None:
     page = "<title>Café</title><p>Omzet € 100</p>"
     hidden = '<!-- <meta charset="windows-1252"> -->'
     script = "<script>var s = \"<meta charset='windows-1252'>\";</script>"
-    for before in (hidden, "<!--->" + hidden, "<!-->" + hidden, script):
+    description = '<meta name="description" content="Uitleg over charset=windows-1252">'
+    skipped = [f'<{tag}><meta charset="windows-1252"></{tag}>' for tag in ("template", "svg")]
+    unknown = '<meta charset="onbekend">'
+    befores = (hidden, "<!--->" + hidden, "<!-->" + hidden, script, description, unknown)
+    for before in (*befores, *skipped):
         content = f'{before}<meta charset="utf-8">{page}'.encode()
         assert html_details(content, None).title == "Café"
         assert html_passages(content, None) == ("Omzet € 100",)

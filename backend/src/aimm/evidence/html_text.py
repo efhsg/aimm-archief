@@ -61,19 +61,45 @@ def charset_label(raw: str | None) -> str | None:
 
 
 class _MetaCharset(HTMLParser):
-    """De charset uit de eerste echte `meta`-tag; `HTMLParser` slaat commentaar en de
-    inhoud van `script`, `style`, `title` en dergelijke over, zodat tekst daarin niet telt."""
+    """De charset uit de eerste `meta`-tag die een bekende encoding declareert: `charset`,
+    of `content` bij `http-equiv="Content-Type"`. Een `meta` binnen een overgeslagen element
+    (`template`, `svg`, `noscript`) telt niet; `HTMLParser` slaat commentaar en de inhoud
+    van `script` en `style` zelf al over."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.charset: str | None = None
+        self._skip_tag: str | None = None
+        self._skip_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._skip_tag is not None:
+            self._skip_depth += tag == self._skip_tag
+            return
+        if tag in _SKIPPED:
+            self._skip_tag, self._skip_depth = tag, 1
+            return
         if tag != "meta" or self.charset is not None:
             return
         values = dict(attrs)
-        found = _CONTENT_CHARSET.search(values.get("content") or "")
-        self.charset = values.get("charset") or (found[1] if found else None)
+        declared = values.get("charset")
+        if declared is None and (values.get("http-equiv") or "").strip().lower() == (
+            "content-type"
+        ):
+            found = _CONTENT_CHARSET.search(values.get("content") or "")
+            declared = found[1] if found else None
+        self.charset = charset_label(declared)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # Een leeg element (`<meta/>`, `<template/>`) opent niets.
+        if tag not in _SKIPPED:
+            self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == self._skip_tag:
+            self._skip_depth -= 1
+            if self._skip_depth == 0:
+                self._skip_tag = None
 
 
 def _numeric_charref(match: re.Match[str]) -> str:
@@ -97,7 +123,7 @@ def _decode(content: bytes, charset: str | None) -> str:
         # Latin-1 leest elke byte; de tags zelf zijn ASCII.
         meta = _MetaCharset()
         _feed(meta, content[:_META_SCAN_BYTES].decode("latin-1"))
-        label = charset_label(meta.charset)
+        label = meta.charset
     try:
         text = content.decode(label or "utf-8", errors="replace")
     except UnicodeError:

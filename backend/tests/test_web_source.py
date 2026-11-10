@@ -222,6 +222,9 @@ def test_limits_and_errors_give_a_reason_without_page_content(server: str) -> No
         "/stap6": (200, {"Content-Type": "text/plain"}, b"te ver"),
         "/stap1": (302, {"Location": "/stap2"}, b""),
         "/plaatje": (200, {"Content-Type": "image/png"}, b"\x89PNG geheime inhoud"),
+        "/zonder": (200, {}, b"tekst"),
+        "/leeg": (200, {"Content-Type": " "}, b"tekst"),
+        "/onzin": (200, {"Content-Type": "garbage"}, b"tekst"),
         "/groot": (200, {"Content-Type": "text/plain"}, b"x" * 2048),
         "/traag": (200, {"Content-Type": "text/plain"}, b"laat"),
         "/fout": (500, {"Content-Type": "text/plain"}, b"geheime foutpagina"),
@@ -230,6 +233,12 @@ def test_limits_and_errors_give_a_reason_without_page_content(server: str) -> No
 
     with pytest.raises(WebSourceRefusedError, match="image/png") as other:
         source.fetch(f"{server}/plaatje")
+    # Zonder bruikbaar mediatype geen gok op platte tekst.
+    for path in ("/zonder", "/leeg"):
+        with pytest.raises(WebSourceRefusedError, match="geen mediatype"):
+            source.fetch(f"{server}{path}")
+    with pytest.raises(WebSourceRefusedError, match="mediatype garbage"):
+        source.fetch(f"{server}/onzin")
     with pytest.raises(WebSourceRefusedError, match="groter dan") as large:
         source.fetch(f"{server}/groot")
     with pytest.raises(WebSourceUnavailableError, match="meer dan 5 omleidingen"):
