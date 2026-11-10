@@ -76,6 +76,10 @@ def test_charset_comes_from_the_document_then_the_meta_tag_then_utf8() -> None:
     for label in ("base64_codec", "idna", "undefined"):
         assert html_passages(b"<p>caf\xc3\xa9</p>", label) == ("café",)
         assert html_passages(f'<meta charset="{label}"><p>café</p>'.encode(), None) == ("café",)
+    # Een losse surrogaat (UTF-7) wordt vervangen, in passages en titel.
+    utf7 = b"<title>+2AA-</title><p>+2AA-</p>"
+    assert html_passages(utf7, "utf-7") == ("\ufffd",)
+    assert html_details(utf7, "utf-7").title == "\ufffd"
 
 
 def test_title_and_publication_date_only_from_one_valid_article_published_time() -> None:

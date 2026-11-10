@@ -251,14 +251,21 @@ def test_a_faulty_answer_is_a_source_error_never_content(server: str) -> None:
         "/afgebroken": (200, {"Content-Type": "text/html", "Content-Length": "500"}, _PDF[:18]),
         "/superscript": (200, {"Content-Type": "text/plain", "Content-Length": "²"}, b"x"),
         "/lang": (200, {"Content-Type": "text/plain", "Content-Length": "9" * 5000}, b"x"),
+        # Te veel cijfers voor `int` in `http.client`: de lengte blijft toch gelden.
+        "/nullen": (
+            200,
+            {"Content-Type": "text/html", "Content-Length": "0" * 5000 + "500"},
+            _PDF[:12],
+        ),
         "/onderstreept": (200, {"Content-Type": "text/plain", "Content-Length": "1_0"}, b"x"),
         "/past": (200, {"Content-Type": "text/plain", "Content-Length": "0001024"}, b"x" * 1024),
         "/slechte-omleiding": (302, {"Location": "http://[bad]/"}, b""),
     }
     source = HttpWebSource(allowed=_only_local, max_bytes=1024)
 
-    with pytest.raises(WebSourceUnavailableError, match="onvolledig"):
-        source.fetch(f"{server}/afgebroken")
+    for path in ("/afgebroken", "/nullen"):
+        with pytest.raises(WebSourceUnavailableError, match="onvolledig"):
+            source.fetch(f"{server}{path}")
     for path in ("/superscript", "/onderstreept"):
         with pytest.raises(WebSourceUnavailableError, match="ongeldige Content-Length"):
             source.fetch(f"{server}{path}")

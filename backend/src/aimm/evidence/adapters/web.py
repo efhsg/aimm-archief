@@ -332,32 +332,35 @@ class HttpWebSource:
             if response.status != _HTTP_OK:
                 raise WebSourceUnavailableError(f"HTTP {response.status}")
             media_type, charset = _media_type(response.msg)
-            self._check_length(response.getheader("Content-Length"))
-            return media_type, charset, self._read(response, deadline)
+            declared = self._check_length(response.getheader("Content-Length"))
+            return media_type, charset, self._read(response, deadline, declared)
         finally:
             # Het antwoord kan de socket bezitten (HTTP/1.0, `Connection: close`).
             if response is not None:
                 response.close()
 
-    def _read(self, response: http.client.HTTPResponse, deadline: float) -> bytes:
+    def _read(
+        self, response: http.client.HTTPResponse, deadline: float, declared: int | None
+    ) -> bytes:
         body = bytearray()
         while True:
             self._remaining(deadline)
             chunk = response.read1(_CHUNK_BYTES)
             if not chunk:
-                # `http.client` telt de opgegeven lengte af en meldt een te vroeg einde
-                # niet zelf: een rest betekent een afgebroken antwoord.
-                if response.length:
+                # Een opgegeven lengte geldt zelf, niet via `http.client`: dat meldt een te
+                # vroeg einde niet en vergeet een lengte die `int` niet leest (veel
+                # voorloopnullen). Bij chunked codering telt de lengte niet (RFC 9112).
+                if declared is not None and not response.chunked and len(body) != declared:
                     raise WebSourceUnavailableError("het antwoord is onvolledig")
                 return bytes(body)
             body += chunk
             if len(body) > self._max_bytes:
                 raise WebSourceRefusedError(self._too_large())
 
-    def _check_length(self, length: str | None) -> None:
+    def _check_length(self, length: str | None) -> int | None:
         """Een opgegeven lengte is één getal in ASCII-cijfers en binnen de grens."""
         if length is None:
-            return
+            return None
         digits = length.strip()
         if not (digits.isascii() and digits.isdigit()):
             raise WebSourceUnavailableError("de bron geeft een ongeldige Content-Length")
@@ -366,6 +369,7 @@ class HttpWebSource:
         digits = digits.lstrip("0") or "0"
         if len(digits) > len(str(self._max_bytes)) or int(digits) > self._max_bytes:
             raise WebSourceRefusedError(self._too_large())
+        return int(digits)
 
     def _remaining(self, deadline: float) -> float:
         remaining = deadline - time.monotonic()

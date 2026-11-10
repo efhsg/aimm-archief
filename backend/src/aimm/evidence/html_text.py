@@ -37,6 +37,8 @@ _CHARSET_TOKEN = re.compile(r"[a-z0-9._:-]{1,40}")
 _META_CHARSET = re.compile(rb"<meta[^>]+?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", re.IGNORECASE)
 _META_SCAN_BYTES = 4096
 _PROBE = bytes(range(256))
+# Een losse surrogaat (UTF-7 `+2AA-`) is geen geldig teken voor opslag of JSON.
+_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def charset_label(raw: str | None) -> str | None:
@@ -66,6 +68,7 @@ def _decode(content: bytes, charset: str | None) -> str:
     except UnicodeError:
         # Een tekstencoding die ook met vervanging op deze inhoud faalt: UTF-8.
         text = content.decode("utf-8", errors="replace")
+    text = _SURROGATE.sub("\ufffd", text)
     return text.removeprefix("﻿").replace("\x00", "")
 
 
