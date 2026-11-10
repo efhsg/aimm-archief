@@ -118,7 +118,40 @@ niet toegestaan." en geen nieuwe regel (1 regel). Exit 0, `BROWSERCONTROLE GESLA
 Zelfcontrole: 2 punten hersteld (Correct: een omleiding naar een niet-ASCII-pad of -host
 gaf een onverwachte fout; Compleet: de e2e-fixture miste `origins`).
 
+## Herstelronde 1
+
+Herstel van de bevindingen R1-F1 tot en met R1-F6, in commit `c3e9a57`.
+
+| Bevinding | Geschonden regel | Herstel |
+|---|---|---|
+| R1-F1 | Geen gereserveerd adres | `address_allowed` eist ook `not is_reserved`; `is_global` gaf True voor 4000::/3 en NAT64 (64:ff9b::/96) |
+| R1-F2 | Eén tijdlimiet van 30 s voor het geheel | DNS draait in een thread met de resterende tijd; een wachter breekt de verbinding op de deadline af (ook TLS-handdruk en een antwoord dat de socket al bezit); een afgebroken antwoord is een time-out, nooit gedeeltelijke inhoud |
+| R1-F3 | Een tabelrij is één passage met gescheiden cellen | Binnen een cel geeft alleen een blok- of tabelelement een spatie, een inline-element niets |
+| R1-F4 | Idem: de cellen van de rij | Lege cellen houden hun plaats (`Omzet \| 10 \|  \| 30`); alleen een rij met alleen lege cellen vervalt |
+| R1-F5 | Charset uit document, `meta` of UTF-8 met vervanging | `charset_label` accepteert alleen een codec die bytes met vervanging decodeert (dus niet `base64_codec`, `idna`, `undefined`); `_decode` valt bij een fout terug op UTF-8 |
+| R1-F6 | Live-proef: exact 111 pagina's, afwijkende titel faalt | Controles op een hele regel (`grep -qxF`) |
+
+Nieuwe dekking: drie adressen in de adrestest (`4000::1`, `64:ff9b::a00:1`, `240.0.0.1`);
+een test voor tijdlimiet bij trage DNS en een druppelend HTTP/1.0-antwoord (fout binnen 1 s
+bij limiet 0,3 s); een tabel met lege cel en inline-tags; drie niet-tekstcodecs als charset
+en in `meta`. Vijf van deze gevallen faalden op de vorige code.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD` |
+| Integratie | `docker compose run --build --rm test` | 0 | `86 passed, 206 deselected` |
+| Verify | `sh scripts/verify-1b.sh` | — | `ALLE CONTROLES GESLAAGD` |
+| Verify | `sh scripts/verify-f2.1.sh` | — | `F2.1 VERIFICATIE GESLAAGD` |
+| Verify | `sh scripts/verify-f2.6.sh` | — | `F2.6 VERIFICATIE GESLAAGD` |
+
+De verify-scripts draaiden tegelijk op `c3e9a57`; hun exitstatus is niet apart vastgelegd,
+de slotregel verschijnt alleen na alle controles. HTTPS met de nieuwe TLS-verbinding:
+`rfc9110.html` opgehaald (1187554 bytes), `expired.badssl.com` geweigerd met
+`SSLCertVerificationError`.
+
+Zelfcontrole: 1 punt hersteld (Correct: een afgebroken TLS-handdruk sloot de TLS-socket niet).
+
 ## Open punten
 
-- Het oplossen van de hostnaam (`getaddrinfo`) valt buiten de tijdlimiet van 30 seconden;
-  Python biedt daar geen time-out voor. Het ophalen zelf (verbinden en lezen) is begrensd.
+- De live-proef is na het herstel van R1-F6 niet opnieuw gedraaid; alleen `sh -n` op het
+  script.
