@@ -1,0 +1,152 @@
+# F2.9 dossier: snapshot — Snapshots maken en lezen in de browser
+
+**Status:** opgesteld op 10 november 2026, ter beoordeling door Erwin. Tweede van twee specs
+voor de bediening van F2.9 in het dossier. Start na de release van
+[bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md): beide wijzigen dezelfde
+HTTP-module, het dossier en de live-proef.
+**Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** [keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md) leverde
+onveranderlijke snapshots via de CLI. De use-cases `make_snapshot`, `snapshots` en `snapshot`
+bestaan in `application/use_cases.py`. Met deze spec is de F2.9-acceptatie uit het plan van
+aanpak volledig in de browser te doen.
+**Bronnen:** [canonical-validatie §4](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+punt 10 (Snapshot); [§5 Volledigheidscontrole](../../../project/aimm_canonical_validatie.md#5-volledigheidscontrole-f27);
+[codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+de voortgang staat alleen in de todo.
+
+## Keuzes ter beoordeling
+
+1. **Vindplaats als tekst.** Het detail van een snapshot toont de vindplaats zoals die bij het
+   vastleggen werd bewaard (bronpad), zonder link naar de lezer. Een document kan sindsdien
+   zijn gewist; het snapshot blijft dan toch leesbaar.
+2. **Nieuwste eerst** gebeurt in de route; de use-case blijft oudste eerst leveren.
+3. **Acceptatie via de bestaande live-proef**, aangevuld met de snapshotroutes; een korte
+   browsercontrole staat bij de meetbare acceptatie.
+
+## Resultaat
+
+In het dossier staat een onderdeel **Snapshots**. De eigenaar maakt daar een snapshot met een
+peildatum, ziet de lijst en opent een snapshot met zijn waarden, herkomst en
+volledigheidscontrole. Alles is lokaal en een snapshot verandert nooit.
+
+### 1. HTTP
+
+Nieuwe routes onder `/api/v1/securities/{security_id}/snapshots`, met dezelfde toegang als de
+bestaande routes. Ze delegeren aan de bestaande use-cases.
+
+- `POST` met optioneel `reference_date` (standaard vandaag): `201` met het snapshot als het
+  nieuw is, `200` met het bestaande snapshot bij dezelfde inhoud. Een peildatum in de toekomst
+  geeft `422` met de melding van de use-case; er is niets opgeslagen.
+- `GET`: de snapshots van het aandeel, nieuwste eerst, met ID, peildatum, catalogusversie,
+  uitkomst (`volledig` of `onvolledig`), aantal afwijkingen en vastlegmoment.
+- `GET /{snapshot_id}`: het snapshot met:
+  - per opgenomen waarde: begrip, periode of datum, waarde, eenheid, valuta, herkomst
+    (`bevestigd` met alle bronwaarden en hun vindplaats, of `keuze` met keuze-ID en reden) en
+    of een documentwaarde de waarde draagt;
+  - de volledigheidscontrole: uitkomst en per vereiste combinatie begrip, verplichting,
+    status, periode of datum, waarde en redenen.
+- **Fouten.** Onbekend effect of onbekend snapshot (ook een van een ander aandeel): `404`.
+
+### 2. Onderdeel Snapshots
+
+- **Maken:** een datumveld (standaard vandaag) en de knop **Snapshot maken**. Het resultaat
+  zegt "nieuw" of "bestond al", met de uitkomst en het aantal afwijkingen. Een weigering staat
+  als melding bij het formulier.
+- **Lijst:** peildatum, catalogusversie, uitkomst, aantal afwijkingen en vastlegmoment;
+  nieuwste eerst. Een klik opent het detail.
+- **Detail:**
+  - de opgenomen waarden, exact met cijfergroepering, met herkomst: bij `bevestigd` de
+    bronwaarden met hun vindplaats, bij `keuze` de reden;
+  - een gekozen waarde zonder gelijke documentwaarde is als zodanig gemarkeerd;
+  - de volledigheidscontrole, gegroepeerd per status (`beschikbaar`, `ontbrekend`,
+    `conflicterend`, `ongeldig`), ingeklapt behalve de afwijkingen, met de redenen.
+- Een snapshot heeft geen bewerk- of verwijderknop.
+
+### 3. Live-proef
+
+`scripts/verify-f2.9-live.sh` doet na de bestaande stappen, in hetzelfde wegwerpproject en
+via de API:
+
+- `POST` met peildatum 2026-03-31 geeft `200` en het ID van het laatste snapshot dat de CLI
+  maakte (dezelfde inhoud);
+- `GET` geeft beide snapshots van de proef, nieuwste eerst;
+- `GET /{id}` van het eerste snapshot geeft `netto_omzet` boekjaar 2024 met 89356000000 EUR,
+  herkomst `keuze` en reden "jaarverslag p. 3", en `netto_omzet` boekjaar 2025 met herkomst
+  `bevestigd` en de bronwaarden van ESEF en EODHD; de uitkomst is `onvolledig` met ten minste
+  één afwijking met reden;
+- `POST` met een peildatum in de toekomst geeft `422`; `GET` geeft daarna nog twee
+  snapshots;
+- `GET /{id}` met een onbekend ID geeft `404`.
+
+### 4. Documentatie
+
+- De README beschrijft het onderdeel Snapshots in het dossier, naast de CLI.
+- ARCHITECTURE.md noemt de snapshotroutes bij Evidence.
+
+## Meetbare acceptatie
+
+1. `sh scripts/check.sh` eindigt met exit 0 (`LAAG 1 GESLAAGD`), inclusief de
+   OpenAPI-driftcontrole; `docker compose run --build --rm test` eindigt met exit 0; de
+   controles uit `sh scripts/verify-select.sh` eindigen met exit 0.
+2. **HTTP** (integratie, fixtures zonder netwerk): maken geeft `201`, opnieuw maken zonder
+   wijziging `200` met hetzelfde ID; een peildatum in de toekomst geeft `422` zonder nieuw
+   snapshot; de lijst staat nieuwste eerst; het detail bevat waarden, herkomst en
+   volledigheidscontrole; een snapshot van een ander aandeel of een onbekend ID geeft `404`.
+   Toegang zoals in [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md#1-http):
+   zonder geldige toegang `401` op elke route; `POST` met sessiecookie en verkeerde of
+   ontbrekende Origin `403`, zonder `application/json` `415`, telkens zonder snapshot; een
+   GET met sessiecookie en een Bearer-request zonder Origin slagen.
+3. **Leespad:** de drie routes met geblokkeerd netwerk geven nul requests.
+4. Keuze en snapshot via de CLI en de routes van de bevestiging blijven ongewijzigd groen.
+5. **Korte browsercontrole** ([testing](../../../.claude/rules/testing.md#proportioneel-testen))
+   in een wegwerpproject met een ESEF-import, een kalender, een document en een keuze.
+   Controleer:
+   - een snapshot maken toont "nieuw" met de uitkomst, en nogmaals maken toont "bestond al";
+   - het detail toont de keuze met reden en een bevestigde waarde met haar bronwaarden;
+   - de volledigheidscontrole is gegroepeerd en inklapbaar;
+   - een peildatum in de toekomst toont een melding en geen nieuw snapshot in de lijst.
+
+   Het verslag noemt de uitkomst.
+
+## Beoordeelbare acceptatie
+
+- De routes vertalen alleen; snapshotinhoud, ontdubbeling en uitkomst komen uit Evidence.
+- Het scherm berekent geen uitkomst of status zelf.
+- Transporttypen in de frontend zijn gegenereerd uit OpenAPI.
+- Tests toetsen de vertaling en de weigering zonder opslag, geen regels die de integratietests
+  van run 115 al dekken.
+
+## Beschermde invarianten
+
+- Een snapshot verandert nooit; er komt geen bewerk- of wisroute. Schema `evidence` krijgt
+  geen migratie.
+- Geen route of scherm doet een request naar een leverancier of register.
+- Onbekend blijft onbekend: geen nul, standaardvaluta of afgeleide periode.
+- De beschermde paden uit `.ai/loop.json` blijven ongewijzigd.
+
+## Acceptatietest eigenaar
+
+1. Draai in de werkboom van de deliverybranch, met `EODHD_API_KEY` in de omgeving:
+
+   ```bash
+   sh scripts/verify-f2.9-live.sh
+   ```
+
+   Verwacht: exit 0 en `VERIFICATIE GESLAAGD`. Het log bevat de bronversie (begin en einde
+   gelijk, werkboom schoon), de stappen uit Resultaat §3 met hun status, en "Sleutel niet
+   gevonden".
+
+Deze stap doet dezelfde ene betaalde EODHD-request als de bestaande proef; andere betaalde
+aanroepen niet.
+
+Akkoord als de stap exit 0 geeft. Ontbreekt de sleutel in de omgeving van de
+acceptatieproef, dan blijft de stap open en draait Erwin dit ene commando zelf in de
+werkboom van de branch.
+
+## Buiten deze opdracht
+
+- Een snapshot gebruiken in een analyse (fase 3).
+- Twee snapshots vergelijken.
+- Een link van een vindplaats in een snapshot naar de lezer.
+- Invoer voor tekst, reeksen, per-aandeelwaarden en verhoudingen in het snapshot.
