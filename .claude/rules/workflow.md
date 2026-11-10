@@ -105,9 +105,12 @@ PromptManager. De lus werkt in deze volgorde:
    Acceptatietest eigenaar uit, inclusief een live verify-script dat de test noemt; het
    advies is AKKOORD, ONVOLLEDIG of AFKEUREN. Erwin beslist. Een afkeuring gaat terug naar
    herstel; de versie bereikt `main` dan niet.
-4. Eén loop tegelijk per project: de branch wordt bijgewerkt met `main`, daarna
-   `release_command` (`scripts/release.sh`: merge, `check.sh`, push, deploy); zie de
-   [README](../../README.md#release-voor-de-lus-van-promptmanager). Na de bewezen deploy
+4. Eén loop tegelijk in de merge- en deployfase van het project; bouwen gebeurt parallel
+   in eigen worktrees. De branch wordt bijgewerkt met `main`, daarna `release_command`
+   (`scripts/release.sh`: merge, `check.sh`, push, deploy); zie de
+   [README](../../README.md#release-voor-de-lus-van-promptmanager). Een conflictvrije
+   update houdt het akkoord en vraagt geen nieuwe checks of review, want `release.sh`
+   checkt het mergeresultaat zelf. Na de bewezen deploy
    archiveert de lus de spec naar `.ai/features/.archive/` als Erwin dat bij het akkoord koos.
 
 - Het reviewoordeel (PASS/FAIL en bevindingen) staat bij de run in PromptManager, niet
