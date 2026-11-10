@@ -16,8 +16,8 @@ niets op. Elke rapportage publiceert met `Evidence.record_report` in een eigen t
 
 Tekstextractie (F2.8): `DocumentReader` leest de tekst van een opgeslagen bestand zonder
 database; PDF's via de poort `_DocumentText` (pdftotext), tekstbestanden met
-`text_passages`. Application roept dat buiten een open transactie aan, tussen
-`start_extraction` en `record_extraction`.
+`text_passages` en HTML met `html_passages` (module `html_text`). Application roept dat
+buiten een open transactie aan, tussen `start_extraction` en `record_extraction`.
 
 Boekjaarkalender (F2.9): `Evidence.record_fiscal_period` toetst een periode met
 `check_fiscal_period` tegen de kalender ná het vastleggen, onder een lock per onderneming;
@@ -28,6 +28,12 @@ in de transactie van de aanroeper; `DocumentStorage.remove` verwijdert daarna, b
 transactie, het bestand als `Evidence.file_in_use` zegt dat geen document het nog gebruikt.
 Verwijst een handmatige waarneming naar het document (`Evidence.document_referenced`), dan
 trekt `Evidence.withdraw_document` het in en blijft alles staan; de keuze maakt Application.
+
+Webbron (document-url): de poort `WebSource` haalt één URL veilig op; alleen de expliciete
+handeling "document toevoegen vanaf URL" roept die aan, buiten een open transactie.
+`prepare_web_document` maakt van het antwoord een document met herkomst; daarna volgt het
+pad van een upload. Bekende inhoud via een nieuwe URL krijgt met `Evidence.add_origin` die
+herkomst erbij; bestaande herkomst blijft ongewijzigd.
 
 Handmatige waarneming (F2.9): `Evidence.record_observation` toetst een waarneming met
 documentvindplaats en legt haar vast onder een gedeelde lock op het document;
@@ -79,6 +85,7 @@ from aimm.evidence.contracts import (
     DocumentFileUnavailableError,
     DocumentMediaType,
     DocumentNotFoundError,
+    DocumentOrigin,
     DocumentPassage,
     DocumentSourceType,
     DocumentUpload,
@@ -119,6 +126,14 @@ from aimm.evidence.contracts import (
     SearchFailedError,
     SourceValue,
     TextExtractionError,
+    WebPage,
+)
+from aimm.evidence.html_text import (
+    HTML_EXTRACTOR,
+    HTML_EXTRACTOR_VERSION,
+    charset_label,
+    html_details,
+    html_passages,
 )
 from aimm.evidence.normalization import normalize, parse_payload
 
@@ -169,6 +184,16 @@ class ReportingSource(Protocol):
     def fetch_report(self, reference: ReportReference) -> ReportDelivery:
         """De ruwe levering van één rapportage; ReportingSourceUnavailableError als de
         download mislukt, InvalidDeliveryError als de inhoud onleesbaar is."""
+        ...
+
+
+class WebSource(Protocol):
+    """Haalt één URL veilig op; kent geen aandeel, document of database."""
+
+    def fetch(self, url: str) -> WebPage:
+        """Het antwoord; WebSourceRefusedError bij een geweigerde URL, geweigerd adres,
+        niet-ondersteund mediatype of te groot antwoord, WebSourceUnavailableError als de
+        bron niet bereikbaar is of een fout geeft."""
         ...
 
 
@@ -237,6 +262,10 @@ class _EvidenceStore(Protocol):
         toegevoegd), dan het bestaande document."""
         ...
 
+    def add_origin(self, document_id: UUID, origin: DocumentOrigin) -> None:
+        """Voeg de herkomst toe; een bekende gevraagde URL blijft ongewijzigd."""
+        ...
+
     def documents(self, security_id: UUID) -> list[Document]:
         """Nieuwste eerst."""
         ...
@@ -257,7 +286,7 @@ class _EvidenceStore(Protocol):
         ...
 
     def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str] | None:
-        """Verwijder passages, extractie en document; None (en niets gewijzigd) als het
+        """Verwijder passages, extractie, herkomst en document; None (en niets gewijzigd) als het
         document niet bij dit aandeel hoort. Geeft het document met zijn opslagverwijzing."""
         ...
 
@@ -785,7 +814,10 @@ def document_filename(raw: str) -> str:
 
 
 def document_media_type(upload: DocumentUpload) -> DocumentMediaType:
-    """Het type als de inhoud erbij past; anders InvalidDocumentError met de reden."""
+    """Het type als de inhoud erbij past; anders InvalidDocumentError met de reden.
+
+    HTML wordt niet inhoudelijk gecontroleerd: `html_passages` leest elke bytereeks.
+    """
     size = len(upload.content)
     if size == 0:
         raise InvalidDocumentError("Het bestand is leeg.")
@@ -804,7 +836,20 @@ def document_media_type(upload: DocumentUpload) -> DocumentMediaType:
                 "Geen platte tekst: het bestand is geen geldige UTF-8."
             ) from None
         return "text/plain"
-    raise InvalidDocumentError("Alleen een PDF of platte tekst (UTF-8) kan worden toegevoegd.")
+    if media_type == "text/html":
+        return "text/html"
+    raise InvalidDocumentError(
+        "Alleen HTML, een PDF of platte tekst (UTF-8) kan worden toegevoegd."
+    )
+
+
+def _charset_parameter(content_type: str) -> str | None:
+    """De `charset` uit een Content-Type, als Python die kent."""
+    for parameter in content_type.split(";")[1:]:
+        name, _, value = parameter.partition("=")
+        if name.strip().lower() == "charset":
+            return charset_label(value)
+    return None
 
 
 def document_source(
@@ -844,7 +889,68 @@ def prepare_document(upload: DocumentUpload) -> PreparedDocument:
         content=upload.content,
         source_type=source_type,
         source_description=source_description,
+        # Alleen HTML leest de charset; bewaard, zodat herextractie zonder netwerk gelijk is.
+        charset=_charset_parameter(upload.media_type) if media_type == "text/html" else None,
     )
+
+
+_EXTENSIONS: dict[DocumentMediaType, str] = {
+    "application/pdf": ".pdf",
+    "text/html": ".html",
+    "text/plain": ".txt",
+}
+_PERCENT = re.compile(rb"%([0-9A-Fa-f]{2})")
+
+
+def _url_path_name(url: str) -> str:
+    """Het laatste deel van het URL-pad, procentgedecodeerd; leeg zonder pad."""
+    rest = url.partition("://")[2]
+    path = rest.split("?", 1)[0].split("#", 1)[0]
+    _, slash, path = path.partition("/")
+    segment = path.rstrip("/").rsplit("/", 1)[-1] if slash else ""
+    raw = _PERCENT.sub(lambda m: bytes.fromhex(m.group(1).decode()), segment.encode())
+    return raw.decode("utf-8", errors="replace")
+
+
+def web_filename(page: WebPage, title: str | None) -> str:
+    """De titel, anders het laatste deel van het URL-pad, met de extensie bij het mediatype
+    en de regels van `document_filename`."""
+    extension = _EXTENSIONS[page.media_type]
+    base = (title or "").replace("/", "-").replace("\\", "-").strip()
+    if not base:
+        base = document_filename(_url_path_name(page.final_url))
+        base = "" if base == "document" else base
+    if base.lower().endswith(extension):
+        base = base[: -len(extension)]
+    base = base[: DOCUMENT_FILENAME_MAX_LENGTH - len(extension)].strip() or "document"
+    return document_filename(base + extension)
+
+
+def prepare_web_document(
+    page: WebPage, source_type: str, source_description: str | None
+) -> tuple[PreparedDocument, DocumentOrigin]:
+    """Een opgehaalde pagina als gecontroleerd document, met zijn herkomst; raakt geen
+    opslag. Titel en publicatiedatum komen alleen uit HTML."""
+    content_type = page.media_type + (f"; charset={page.charset}" if page.charset else "")
+    details = (
+        html_details(page.content, charset_label(page.charset))
+        if page.media_type == "text/html"
+        else None
+    )
+    title = None if details is None else details.title
+    document = prepare_document(
+        DocumentUpload(
+            web_filename(page, title), content_type, page.content, source_type, source_description
+        )
+    )
+    origin = DocumentOrigin(
+        requested_url=page.requested_url,
+        final_url=page.final_url,
+        fetched_at=page.fetched_at,
+        title=title,
+        published_on=None if details is None else details.published_on,
+    )
+    return document, origin
 
 
 class DocumentStorage:
@@ -922,12 +1028,19 @@ class DocumentReader:
             except DocumentFileUnavailableError:
                 return ExtractedText(PDF_EXTRACTOR, version, (), _FILE_UNAVAILABLE)
             return ExtractedText(PDF_EXTRACTOR, version, pages)
+        html = document.media_type == "text/html"
+        extractor, extractor_version = (
+            (HTML_EXTRACTOR, HTML_EXTRACTOR_VERSION)
+            if html
+            else (TEXT_EXTRACTOR, TEXT_EXTRACTOR_VERSION)
+        )
         try:
             with self._files.open(storage_ref) as file:
                 content = file.read()
         except DocumentFileUnavailableError:
-            return ExtractedText(TEXT_EXTRACTOR, TEXT_EXTRACTOR_VERSION, (), _FILE_UNAVAILABLE)
-        return ExtractedText(TEXT_EXTRACTOR, TEXT_EXTRACTOR_VERSION, text_passages(content))
+            return ExtractedText(extractor, extractor_version, (), _FILE_UNAVAILABLE)
+        items = html_passages(content, document.charset) if html else text_passages(content)
+        return ExtractedText(extractor, extractor_version, items)
 
 
 class Evidence:
@@ -940,11 +1053,17 @@ class Evidence:
         return self._store.find_document(security_id, sha256)
 
     def record_document(
-        self, security_id: UUID, document: PreparedDocument, storage_ref: str, now: datetime
+        self,
+        security_id: UUID,
+        document: PreparedDocument,
+        storage_ref: str,
+        now: datetime,
+        origin: DocumentOrigin | None = None,
     ) -> DocumentAdded:
-        """Leg de metadata vast van een al opgeslagen bestand.
+        """Leg de metadata vast van een al opgeslagen bestand, met de herkomst als die er is.
 
-        Is hetzelfde bestand intussen bij dit aandeel toegevoegd, dan het bestaande document.
+        Is hetzelfde bestand intussen bij dit aandeel toegevoegd, dan het bestaande document;
+        de herkomst komt er dan bij.
         """
         candidate = Document(
             id=uuid4(),
@@ -956,13 +1075,27 @@ class Evidence:
             added_at=now,
             source_type=document.source_type,
             source_description=document.source_description,
+            charset=document.charset,
         )
         stored = self._store.add_document(candidate, storage_ref)
+        if origin is not None:
+            self._store.add_origin(stored.id, origin)
         if stored.id != candidate.id:
-            return DocumentAdded(stored, created=False)
+            return DocumentAdded(self.extraction_source(security_id, stored.id)[0], created=False)
         # Een nieuw document begint direct als `bezig`; Application start de extractie.
         self.start_extraction(security_id, stored.id, now)
         return DocumentAdded(self.extraction_source(security_id, stored.id)[0], created=True)
+
+    def add_origin(
+        self, security_id: UUID, document_id: UUID, origin: DocumentOrigin
+    ) -> Document | None:
+        """Voeg de herkomst toe aan een bestaand document van dit aandeel, ook een ingetrokken;
+        een bekende gevraagde URL voegt niets toe. Het document blijft gedeeld vergrendeld
+        tot de commit; None als het intussen is verwijderd."""
+        if self._store.lock_document(security_id, document_id, exclusive=False) is None:
+            return None
+        self._store.add_origin(document_id, origin)
+        return self.extraction_source(security_id, document_id)[0]
 
     def set_document_source(
         self,
@@ -987,7 +1120,7 @@ class Evidence:
         return self._store.documents(security_id)
 
     def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str]:
-        """Verwijder het document met zijn extractie en passages, in de transactie van de
+        """Verwijder het document met zijn extractie, passages en herkomst, in de transactie van de
         aanroeper; het bestand blijft staan. Geeft het document met zijn opslagverwijzing.
 
         Een document van een ander aandeel, of een al verwijderd document, geeft

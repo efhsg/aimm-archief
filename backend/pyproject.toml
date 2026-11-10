@@ -101,6 +101,7 @@ source_modules = [
     "aimm.evidence.normalization",
     "aimm.evidence.catalog",
     "aimm.evidence.completeness",
+    "aimm.evidence.html_text",
 ]
 forbidden_modules = [
     "alembic",

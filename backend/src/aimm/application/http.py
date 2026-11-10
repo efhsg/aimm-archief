@@ -58,6 +58,7 @@ from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
     DOCUMENT_MEDIA_TYPES,
     DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH,
+    WEB_URL_MAX_LENGTH,
     CapitalAction,
     Dataset,
     DatasetStatus,
@@ -77,6 +78,8 @@ from aimm.evidence.contracts import (
     ReportingIdentifier,
     ReportingSourceUnavailableError,
     SearchFailedError,
+    WebSourceRefusedError,
+    WebSourceUnavailableError,
 )
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
@@ -285,10 +288,22 @@ class ExtractionResponse(BaseModel):
     finished_at: datetime | None
 
 
+class DocumentOriginResponse(BaseModel):
+    """Herkomst van een document vanaf een URL. `title` is de `title` van een HTML-pagina;
+    `published_on` komt alleen uit één geldige `article:published_time`."""
+
+    requested_url: str
+    final_url: str
+    fetched_at: datetime
+    title: str | None
+    published_on: date | None
+
+
 class DocumentResponse(BaseModel):
     """Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`
     is leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief
-    document en anders het intrekmoment."""
+    document en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,
+    oudste eerst; leeg bij een upload."""
 
     id: UUID
     security_id: UUID
@@ -301,6 +316,7 @@ class DocumentResponse(BaseModel):
     source_description: str | None
     extraction: ExtractionResponse | None
     withdrawn_at: datetime | None
+    origins: list[DocumentOriginResponse]
 
     @classmethod
     def from_contract(cls, document: Document) -> DocumentResponse:
@@ -313,6 +329,19 @@ class PassageResponse(BaseModel):
     document_id: UUID
     position: int
     text: str
+
+
+class DocumentUrlRequest(BaseModel):
+    """Eén URL met brontype en omschrijving; de omschrijving alleen bij `overig`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: Annotated[StrictStr, StringConstraints(min_length=1, max_length=2 * WEB_URL_MAX_LENGTH)]
+    source_type: DocumentSourceType
+    source_description: (
+        Annotated[StrictStr, StringConstraints(max_length=DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH)]
+        | None
+    ) = None
 
 
 class DocumentSourceRequest(BaseModel):
@@ -403,7 +432,7 @@ class _Access:
                 request,
                 json_body=request.method not in {"POST", "DELETE"}
                 or path == f"{_API_PREFIX}/securities"
-                or path.endswith("/reporting-identity"),
+                or path.endswith(("/reporting-identity", "/documents/url")),
             )
 
     def require_from_headers(self, request: Request) -> None:
@@ -485,6 +514,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_reporting_identity_router(runtime, access))
     app.include_router(_company_data_router(runtime, access))
     app.include_router(_documents_router(runtime, access))
+    app.include_router(_document_url_router(runtime, access))
     app.include_router(_document_text_router(runtime, access))
     app.include_router(_health_router(runtime))
     return app
@@ -884,6 +914,15 @@ async def _read_document(request: Request) -> bytes:
             return bytes(content)
 
 
+def _sentence(reason: str) -> str:
+    """Een korte reden als zin: hoofdletter en punt."""
+    reason = reason.strip()
+    if not reason:
+        return reason
+    reason = reason[0].upper() + reason[1:]
+    return reason if reason.endswith(".") else f"{reason}."
+
+
 def _content_disposition(filename: str) -> str:
     """Altijd als download; een ASCII-terugvalnaam en de volledige naam als UTF-8."""
     fallback = "".join(ch if " " <= ch <= "~" and ch not in '"\\;%' else "_" for ch in filename)
@@ -1097,8 +1136,81 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
                 "Content-Disposition": _content_disposition(document.filename),
                 "Content-Length": str(document.size_bytes),
                 "X-Content-Type-Options": "nosniff",
+                # Ook rechtstreeks geopend nooit als pagina met scripts in AIMM.
+                "Content-Security-Policy": "sandbox",
             },
         )
+
+    return router
+
+
+def _document_url_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Document toevoegen vanaf een URL: de enige route die iets van het web ophaalt."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/documents",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend"},
+        },
+    )
+
+    @router.post(
+        "/url",
+        status_code=201,
+        responses={
+            200: {"model": DocumentResponse, "description": "Dezelfde inhoud bestond al"},
+            415: {"description": "Geen JSON"},
+            422: {
+                "description": "Ongeldige of geweigerde URL, niet-ondersteund mediatype, te "
+                "groot antwoord of ongeldig brontype"
+            },
+            502: {"description": "De bron is niet bereikbaar of gaf een fout, met de reden"},
+        },
+    )
+    def add_document_from_url(
+        security_id: UUID,
+        body: DocumentUrlRequest,
+        response: Response,
+        background_tasks: BackgroundTasks,
+    ) -> DocumentResponse:
+        """Haalt één URL op (PDF, HTML of platte tekst) en voegt die toe zoals een upload,
+        met de herkomst. Dezelfde inhoud geeft het bestaande document, ook als het is
+        ingetrokken; een nieuwe URL komt er dan bij als herkomst. Een nieuw document
+        antwoordt met extractie `bezig`; de extractie loopt daarna op de achtergrond."""
+        try:
+            added = use_cases.add_document_from_url(
+                runtime.securities,
+                runtime.evidence,
+                runtime.document_storage,
+                runtime.document_file_lock,
+                runtime.web_source,
+                security_id,
+                body.url,
+                body.source_type,
+                body.source_description,
+                datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except (InvalidDocumentError, WebSourceRefusedError) as error:
+            raise HTTPException(status_code=422, detail=_sentence(str(error))) from None
+        except WebSourceUnavailableError as error:
+            raise HTTPException(
+                status_code=502, detail=f"De bron gaf geen document: {error}."
+            ) from None
+        if not added.created:
+            response.status_code = 200
+        elif added.document.extraction is not None:
+            background_tasks.add_task(
+                _extract_in_background,
+                runtime,
+                security_id,
+                added.document.id,
+                added.document.extraction.run_id,
+            )
+        return DocumentResponse.from_contract(added.document)
 
     return router
 

@@ -1,0 +1,76 @@
+"""HTML uitlezen zonder netwerk of database: passages, charset, titel en publicatiedatum.
+
+Risico's: tekst uit een script als passage, een tabelrij die in losse getallen uiteenvalt,
+verkeerd gelezen tekens bij een andere charset, en een publicatiedatum die geen
+publicatiedatum is.
+"""
+
+from datetime import date
+
+from aimm.evidence.html_text import html_details, html_passages
+
+_PAGE = b"""<!doctype html><html><head><title> Jaarverslag &amp; cijfers </title>
+<style>p { color: red }</style><script>var tekst = "<p>geheim</p>";</script></head>
+<body><h1>Kop</h1><p>Eerste   alinea
+loopt door</p><ul><li>een</li><li>twee &euro; 5</li></ul>
+<table><tr><th>Jaar</th><td>2025</td></tr><tr><td>Omzet</td><td>100</td></tr></table>
+<noscript><p>zet JavaScript aan</p></noscript><template><p>sjabloon</p></template>
+<svg><text>grafiek</text></svg><iframe>kader</iframe><div>   </div><p>Slot</p></body></html>"""
+
+
+def test_blocks_and_table_rows_become_passages_in_order_without_script_or_style() -> None:
+    passages = html_passages(_PAGE, None)
+
+    assert passages == (
+        "Kop",
+        "Eerste alinea loopt door",
+        "een",
+        "twee € 5",
+        "Jaar | 2025",
+        "Omzet | 100",
+        "Slot",
+    )
+    joined = " ".join(passages)
+    for hidden in ("color", "geheim", "JavaScript", "sjabloon", "grafiek", "kader", "cijfers"):
+        assert hidden not in joined
+
+
+def test_blocks_inside_a_cell_stay_in_one_row_passage() -> None:
+    row = b"<table><tr><td><p>Omzet</p></td><td><div>100</div></td></tr></table>"
+
+    assert html_passages(row, None) == ("Omzet | 100",)
+
+
+def test_a_page_with_only_a_script_has_no_passages() -> None:
+    assert html_passages(b"<html><body><script>render()</script></body></html>", None) == ()
+
+
+def test_charset_comes_from_the_document_then_the_meta_tag_then_utf8() -> None:
+    windows = "<p>café €</p>".encode("windows-1252")
+    meta = '<meta charset="utf-8"><p>café €</p>'.encode()
+    http_equiv = (
+        '<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>café €</p>'
+    ).encode("windows-1252")
+
+    assert html_passages(windows, "windows-1252") == ("café €",)
+    assert html_passages(meta, None) == ("café €",)
+    assert html_passages(http_equiv, None) == ("café €",)
+    # Zonder charset: UTF-8 met vervanging, nooit een fout.
+    assert html_passages(windows, None) == ("caf� �",)
+
+
+def test_title_and_publication_date_only_from_one_valid_article_published_time() -> None:
+    one = (
+        b'<title>RFC</title><meta property="article:published_time" '
+        b'content="2026-03-05T08:00:00+01:00"><time datetime="2020-01-01">x</time>'
+    )
+    two = one + b'<meta property="article:published_time" content="2026-04-01">'
+    invalid = b'<meta property="article:published_time" content="gisteren">'
+
+    assert html_details(one, None).title == "RFC"
+    assert html_details(one, None).published_on == date(2026, 3, 5)
+    assert html_details(two, None).published_on is None
+    assert html_details(invalid, None).published_on is None
+    only_time = b'<title>x</title><time datetime="2020-01-01">1 januari</time>'
+    assert html_details(only_time, None).published_on is None
+    assert html_details(b"<p>geen titel</p>", None).title is None

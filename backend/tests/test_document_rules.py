@@ -13,7 +13,7 @@ from aimm.evidence.contracts import DOCUMENT_MAX_BYTES, DocumentUpload, InvalidD
         ("application/pdf", b"%PDF-" + b"0" * DOCUMENT_MAX_BYTES, "50 MB"),
         ("application/pdf", b"<html>%PDF-", "%PDF-"),
         ("text/plain", b"caf\xe9", "UTF-8"),
-        ("text/html", b"<script>", "PDF of platte tekst"),
+        ("image/png", b"<script>", "PDF of platte tekst"),
         ("", b"tekst", "PDF of platte tekst"),
     ],
 )

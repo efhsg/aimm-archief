@@ -15,7 +15,7 @@ export async function verifyDocumentReader(page: Page) {
     filename: `${name}.${name === "tekst" ? "txt" : "pdf"}`,
     media_type: name === "tekst" ? "text/plain" : "application/pdf",
     size_bytes: 123, sha256: "a".repeat(64), added_at: "2026-11-07T10:00:00Z",
-    source_type: "jaarverslag", source_description: null, withdrawn_at: null,
+    source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [],
     extraction: name === "zonder" ? null : extraction(
       name === "tekst" || name === "gereed" ? "gereed" : name === "bezig" ? "bezig" :
         name === "geen_tekst" ? "geen_tekst" : "mislukt"),
@@ -175,9 +175,10 @@ export async function verifyDocumentReader(page: Page) {
   });
 
   await test.step("bladeren en wisselen breken een lopende upload niet af", async () => {
-    await docs.getByLabel("PDF of tekstbestand, tot 50 MB").setInputFiles({ name: "upload.txt", mimeType: "text/plain", buffer: Buffer.from("synthetisch") });
-    await docs.getByLabel("Brontype", { exact: true }).selectOption("jaarverslag");
-    await docs.getByRole("button", { name: "Toevoegen", exact: true }).click();
+    const upload = docs.getByRole("form", { name: "Bestand toevoegen", exact: true });
+    await upload.getByLabel("PDF, HTML of tekstbestand, tot 50 MB").setInputFiles({ name: "upload.txt", mimeType: "text/plain", buffer: Buffer.from("synthetisch") });
+    await upload.getByLabel("Brontype", { exact: true }).selectOption("jaarverslag");
+    await upload.getByRole("button", { name: "Toevoegen", exact: true }).click();
     await expect.poll(() => uploadStarted).toBe(true);
     await previous.click();
     await expect(reader.locator("pre")).toHaveText(layout);

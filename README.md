@@ -29,6 +29,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
 | `scripts/verify-f2.9-live.sh` | Kalender en bevestiging (F2.9) met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
 | `.promptmanager/acceptance-start.sh` | Acceptatieomgeving van een loop van PromptManager: stack met seeddata en de URL als laatste regel |
@@ -590,8 +591,8 @@ Git; ruwe antwoorden van de live-proef staan alleen in `artifacts/`.
 
 ## Documenten per aandeel (F2.4)
 
-In het dossier van een aandeel voegt **Documenten** een PDF of tekstbestand (UTF-8) tot
-50 MB toe; de lijst toont naam, brontype, type, grootte en datum, nieuwste bovenaan, en
+In het dossier van een aandeel voegt **Documenten** een PDF, HTML-bestand of tekstbestand
+(UTF-8) tot 50 MB toe, of haalt het op vanaf een URL ([hieronder](#document-toevoegen-vanaf-een-url)); de lijst toont naam, brontype, type, grootte en datum, nieuwste bovenaan, en
 een klik op de naam downloadt het oorspronkelijke bestand. Hetzelfde bestand opnieuw bij
 hetzelfde aandeel geeft het bestaande document, met zijn bewaarde brontype. Evidence
 bewaart het bestand ongewijzigd in het named volume `documents` (in `api` op
@@ -619,7 +620,13 @@ Deel ze daarna elk via **Brontype wijzigen** in. De migratie is alleen vooruit, 
 **Tekst van documenten (F2.8).** Na het toevoegen leest de API de tekst van een nieuw
 document op de achtergrond uit; het toevoegen wacht daar niet op en slaagt ook als het
 uitlezen mislukt. Een PDF levert de tekst per fysieke pagina (`pdftotext -layout` uit
-`poppler-utils`), een tekstbestand passages, gesplitst op lege regels. De tekst staat in
+`poppler-utils`), een tekstbestand passages, gesplitst op lege regels. HTML levert een
+passage per blokelement en per tabelrij (cellen gescheiden door ` | `), zonder script,
+stijl, `noscript`, `template`, `svg` en `iframe` (extractor `aimm-html`); een pagina met
+alleen JavaScript wordt `geen_tekst`. De charset komt uit de response of het Content-Type
+van de upload en staat vast bij het document, anders uit de `meta`-tag, anders UTF-8.
+Een HTML-document opent nooit als pagina: de download is altijd een bijlage met
+`X-Content-Type-Options: nosniff`. De tekst staat in
 `evidence.document_passages`, genummerd vanaf 1; het oorspronkelijke bestand en de hash
 blijven ongewijzigd. Geen OCR, geen tabelinterpretatie en geen AI. De lijst in het
 dossier toont per document de status en ververst zichzelf zolang een document bezig is:
@@ -689,6 +696,48 @@ staan. Voor main (`aimm-dev`):
 `docker compose run --rm --no-deps -v /srv/aimm-backups/documents:/herstel:ro api cp -Rn /herstel/. /data/documents/`.
 In een worktree is de bron het volume `<project>_backups`, met de map `documents`
 erin.
+
+## Document toevoegen vanaf een URL
+
+Naast de upload haalt **Toevoegen vanaf URL** bij de documenten in het dossier één URL op,
+met dezelfde keuze van brontype (`POST /api/v1/securities/{id}/documents/url` met `url`,
+`source_type` en `source_description`). Daarna volgt het pad van een upload: controleren,
+hashen, wegschrijven, vastleggen en de tekst uitlezen. Een nieuw document geeft 201,
+dezelfde inhoud bij dit aandeel 200 met het bestaande document, ook als het is
+ingetrokken; brontype, bestandsnaam en charset blijven dan gelijk. De bestandsnaam is de
+`title` van een HTML-pagina, anders het laatste deel van het URL-pad, met de extensie bij
+het mediatype.
+
+**Herkomst.** Per gevraagde URL bewaart AIMM de uiteindelijke URL, het ophaalmoment, de
+titel en de publicatiedatum (alleen uit één geldige `article:published_time`, anders
+onbekend; `Last-Modified` telt niet). Het dossier toont per herkomst de bron-URL als
+externe link en het ophaalmoment. Dezelfde inhoud via een nieuwe URL voegt die herkomst
+toe; dezelfde URL opnieuw voegt niets toe, en gewijzigde inhoud op dezelfde URL is een
+nieuw document. Herkomst is niet te wijzigen; wissen van het document wist haar mee,
+intrekken laat haar staan (`evidence.document_origins`, migratie `0014`).
+
+**Grenzen van het ophalen.** Alleen deze expliciete handeling haalt iets van het web; de
+lijst, de leesweergave, de extractie en `aimm bevestiging` doen nooit een webrequest.
+
+| Grens | Waarde |
+|---|---|
+| URL | `http` of `https`, zonder gebruikersnaam of wachtwoord, hooguit 2048 tekens |
+| Adres | Alleen openbare adressen: geen loopback, privé, link-local, multicast, gereserveerd of niet-gespecificeerd (IPv4 en IPv6), bij elke omleiding opnieuw; de verbinding gaat naar het gecontroleerde adres |
+| Omleidingen | Hooguit vijf |
+| Tijd | 30 seconden voor het geheel |
+| Grootte | Hooguit 50 MB; daarboven stopt het lezen |
+| Mediatype | `application/pdf`, `text/html` of `text/plain` |
+| Verder | Geen cookies, geen inloggegevens, geen JavaScript; User-Agent `AIMM/<versie>` |
+
+Een geweigerde URL, een geweigerd adres, een ander mediatype of een te groot antwoord geeft
+422; een onbereikbare bron of een HTTP-fout geeft 502 met de reden (bijvoorbeeld
+`HTTP 404`). Geen van beide slaat iets op, en de melding bevat nooit inhoud van de pagina.
+Zonder toegang volgt 401, met een sessiecookie en een andere Origin 403, en zonder
+`application/json` 415; dan wordt niets opgehaald.
+
+Live-proef op aanvraag, in een eigen wegwerpproject en zonder sleutel:
+`sh scripts/verify-document-url-live.sh` (een officiële PDF van Ahold Delhaize, RFC 9110
+als HTML-pagina, en twee geweigerde interne adressen).
 
 ## Back-up en herstel
 

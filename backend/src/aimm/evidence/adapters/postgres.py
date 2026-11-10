@@ -1,10 +1,10 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0013).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0014).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
 een document met zijn omschrijving, de afgeleide tekst (extractie en passages), die een
-nieuwe extractie vervangt, en het verwijderen van een document met zijn tekst zonder
-verwijzende waarneming. Intrekken (van een waarneming of document) is een nieuwe rij. De
+nieuwe extractie vervangt, en het verwijderen van een document met zijn tekst en herkomst
+zonder verwijzende waarneming. Intrekken (van een waarneming of document) is een nieuwe rij. De
 actuele dataset is de levering van de laatste geslaagde import. De adapter commit nooit.
 
 Een import van een rapportage staat in dezelfde tabel `evidence.imports`, met de
@@ -13,7 +13,7 @@ rapportageverwijzing in `parameters` en het bereik van de selectie in `period_fr
 """
 
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Literal, TypeIs, get_args
 from uuid import UUID, uuid4
 
@@ -30,6 +30,7 @@ from aimm.evidence.contracts import (
     Document,
     DocumentExtraction,
     DocumentMediaType,
+    DocumentOrigin,
     DocumentPassage,
     DocumentSourceType,
     ExtractionStatus,
@@ -108,11 +109,19 @@ _EXTRACTION_COLUMNS = (
     "x.document_id, x.run_id, x.status, x.extractor, x.extractor_version, x.item_count, "
     "x.empty_count, x.reason, x.started_at, x.finished_at"
 )
-# Een document met zijn laatste extractie (of zonder, als het nooit is uitgelezen) en zijn
-# intrekmoment (leeg bij een actief document).
+# De herkomst per URL als JSON-lijst, oudste eerst.
+_ORIGINS = (
+    "(SELECT coalesce(json_agg(json_build_object('requested_url', o.requested_url, "
+    "'final_url', o.final_url, 'fetched_at', o.fetched_at, 'title', o.title, "
+    "'published_on', o.published_on) ORDER BY o.fetched_at, o.requested_url), '[]'::json) "
+    "FROM evidence.document_origins o WHERE o.document_id = d.id)"
+)
+# Een document met zijn laatste extractie (of zonder, als het nooit is uitgelezen), zijn
+# intrekmoment (leeg bij een actief document), charset en herkomst.
 _DOCUMENT_COLUMNS = (
     "d.id, d.security_id, d.filename, d.media_type, d.size_bytes, d.sha256, d.added_at, "
-    f"d.source_type, d.source_description, {_EXTRACTION_COLUMNS}, w.withdrawn_at"
+    f"d.source_type, d.source_description, {_EXTRACTION_COLUMNS}, w.withdrawn_at, "
+    f"d.charset, {_ORIGINS} AS origins"
 )
 _DOCUMENTS = (
     "evidence.documents d LEFT JOIN evidence.document_extractions x ON x.document_id = d.id "
@@ -151,6 +160,17 @@ def _to_extraction(values: tuple[Any, ...]) -> DocumentExtraction | None:
     )
 
 
+def _to_origin(value: Mapping[str, Any]) -> DocumentOrigin:
+    published = value["published_on"]
+    return DocumentOrigin(
+        requested_url=value["requested_url"],
+        final_url=value["final_url"],
+        fetched_at=datetime.fromisoformat(value["fetched_at"]).astimezone(UTC),
+        title=value["title"],
+        published_on=None if published is None else date.fromisoformat(published),
+    )
+
+
 def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
     (
         document_id,
@@ -179,6 +199,8 @@ def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
         source_description=source_description,
         extraction=_to_extraction(tuple(row[9:19])),
         withdrawn_at=row[19],
+        charset=row[20],
+        origins=tuple(_to_origin(origin) for origin in row[21]),
     )
 
 
@@ -720,9 +742,9 @@ class PostgresEvidenceStore:
         row = self._session.execute(
             text(
                 "INSERT INTO evidence.documents (id, security_id, filename, media_type, "
-                "size_bytes, sha256, storage_ref, added_at, source_type, source_description) "
-                "VALUES (:id, :security_id, :filename, :media_type, :size_bytes, :sha256, "
-                ":storage_ref, :added_at, :source_type, :source_description) "
+                "size_bytes, sha256, storage_ref, added_at, source_type, source_description, "
+                "charset) VALUES (:id, :security_id, :filename, :media_type, :size_bytes, "
+                ":sha256, :storage_ref, :added_at, :source_type, :source_description, :charset) "
                 "ON CONFLICT (security_id, sha256) DO NOTHING RETURNING id"
             ),
             {
@@ -736,6 +758,7 @@ class PostgresEvidenceStore:
                 "added_at": document.added_at,
                 "source_type": document.source_type,
                 "source_description": document.source_description,
+                "charset": document.charset,
             },
         ).one_or_none()
         if row is not None:
@@ -744,6 +767,25 @@ class PostgresEvidenceStore:
         if existing is None:
             raise RuntimeError("evidence.documents: conflict zonder bestaand document")
         return existing
+
+    def add_origin(self, document_id: UUID, origin: DocumentOrigin) -> None:
+        # Dezelfde gevraagde URL opnieuw (ook gelijktijdig) laat de eerste herkomst staan.
+        self._session.execute(
+            text(
+                "INSERT INTO evidence.document_origins (document_id, requested_url, final_url, "
+                "fetched_at, title, published_on) VALUES (:document_id, :requested_url, "
+                ":final_url, :fetched_at, :title, :published_on) "
+                "ON CONFLICT (document_id, requested_url) DO NOTHING"
+            ),
+            {
+                "document_id": document_id,
+                "requested_url": origin.requested_url,
+                "final_url": origin.final_url,
+                "fetched_at": origin.fetched_at,
+                "title": origin.title,
+                "published_on": origin.published_on,
+            },
+        )
 
     def documents(self, security_id: UUID) -> list[Document]:
         rows = self._session.execute(
@@ -812,6 +854,9 @@ class PostgresEvidenceStore:
         )
         self._session.execute(
             text("DELETE FROM evidence.document_extractions WHERE document_id = :id"), params
+        )
+        self._session.execute(
+            text("DELETE FROM evidence.document_origins WHERE document_id = :id"), params
         )
         self._session.execute(
             text("DELETE FROM evidence.documents WHERE id = :id AND security_id = :security_id"),

@@ -252,6 +252,17 @@ serialiseert gelijktijdige runs. Er is geen worker of jobtabel: de HTTP-laag sta
 `BackgroundTasks` binnen het API-proces, na de upload of op verzoek. Zie
 [gebruik](README.md#documenten-per-aandeel-f24).
 
+Webbron (document-url): twee herbruikbare onderdelen zonder aandeel, document of database.
+De poort `WebSource` (`api.py`, adapter `adapters/web.py`) haalt één URL op; de
+adresbeveiliging zit alleen in die adapter en geldt voor elke omleiding: de host wordt
+opgelost, elk adres moet openbaar zijn, en de verbinding gaat naar het gecontroleerde adres.
+De pure functie `html_passages` (`html_text.py`, extractor `aimm-html`) maakt passages van
+HTML met de bij het document bewaarde charset. Alleen de use-case
+`add_document_from_url` roept `WebSource` aan, buiten elke transactie; daarna volgt het pad
+van een upload (`_store_document`). De herkomst per gevraagde URL staat in
+`evidence.document_origins`, alleen toevoegen; wissen van het document (F2.4) wist haar in
+dezelfde transactie. Zie [gebruik](README.md#document-toevoegen-vanaf-een-url).
+
 De [codestandaard](.claude/rules/coding-standards.md#referentiepatroon-securities)
 beheert de publieke grens, de transactie- en de importregels van deze modules.
 Er zijn geen aparte architectuurbestanden per module nodig zolang deze centrale

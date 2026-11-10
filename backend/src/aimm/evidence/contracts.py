@@ -431,8 +431,8 @@ class IncompleteCalendarError(ValueError):
 # Het oorspronkelijke bestand staat ongewijzigd in de documentopslag van Evidence; de
 # metadata in PostgreSQL. Geen verwijderen; alleen brontype en omschrijving zijn te wijzigen.
 
-DocumentMediaType = Literal["application/pdf", "text/plain"]
-DOCUMENT_MEDIA_TYPES: tuple[DocumentMediaType, ...] = ("application/pdf", "text/plain")
+DocumentMediaType = Literal["application/pdf", "text/html", "text/plain"]
+DOCUMENT_MEDIA_TYPES: tuple[DocumentMediaType, ...] = get_args(DocumentMediaType)
 DOCUMENT_MAX_BYTES = 50 * 1024 * 1024
 DOCUMENT_FILENAME_MAX_LENGTH = 255
 
@@ -504,12 +504,29 @@ class TextExtractionError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class DocumentOrigin:
+    """Herkomst van een document vanaf een URL: per gevraagde URL één, onveranderlijk.
+
+    `title` is de `title` van een HTML-pagina; `published_on` komt alleen uit één geldige
+    `article:published_time` en is anders onbekend.
+    """
+
+    requested_url: str
+    final_url: str
+    fetched_at: datetime
+    title: str | None
+    published_on: date | None
+
+
+@dataclass(frozen=True, slots=True)
 class Document:
     """Een document van één aandeel; `sha256` is de bronrevisie van de inhoud.
 
     `extraction` is None als het document nog nooit is uitgelezen. `withdrawn_at` staat er
     alleen bij een ingetrokken document: verwijderen met een verwijzende waarneming (F2.9)
-    trekt het in en wist niets.
+    trekt het in en wist niets. `charset` staat er alleen bij HTML waarvan de response of
+    upload er een noemde; `origins` is de herkomst per URL, oudste eerst (leeg bij een
+    upload).
     """
 
     id: UUID
@@ -523,6 +540,8 @@ class Document:
     source_description: str | None
     extraction: DocumentExtraction | None = None
     withdrawn_at: datetime | None = None
+    charset: str | None = None
+    origins: tuple[DocumentOrigin, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -546,6 +565,7 @@ class PreparedDocument:
     content: bytes
     source_type: DocumentSourceType
     source_description: str | None
+    charset: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -565,7 +585,7 @@ class DocumentDownload:
 
 
 class InvalidDocumentError(ValueError):
-    """Het bestand is leeg, te groot of geen PDF of UTF-8-tekst, of het brontype of de
+    """Het bestand is leeg, te groot of geen PDF, HTML of UTF-8-tekst, of het brontype of de
     omschrijving is ongeldig; de melding zegt welke."""
 
 
@@ -579,6 +599,34 @@ class DocumentFileUnavailableError(Exception):
 
 class PassageNotFoundError(Exception):
     """Geen pagina of passage met dit nummer bij dit document."""
+
+
+# --- Webbron (document-url) -------------------------------------------------------------
+# Eén URL veilig ophalen; de poort kent geen aandeel, document of database.
+WEB_URL_MAX_LENGTH = 2048
+
+
+@dataclass(frozen=True, slots=True)
+class WebPage:
+    """Het antwoord op één URL: `final_url` na omleidingen, `charset` alleen als de
+    response er een noemde."""
+
+    requested_url: str
+    final_url: str
+    media_type: DocumentMediaType
+    charset: str | None
+    content: bytes
+    fetched_at: datetime
+
+
+class WebSourceRefusedError(ValueError):
+    """De URL, het adres of het antwoord is niet toegestaan (schema, inloggegevens, lengte,
+    geweigerd adres, mediatype of grootte); de melding zegt welke, zonder pagina-inhoud."""
+
+
+class WebSourceUnavailableError(Exception):
+    """De bron is niet bereikbaar of gaf een fout (bijvoorbeeld `HTTP 404`); de melding
+    is de korte reden, zonder pagina-inhoud."""
 
 
 # Zoeken bij de leverancier (F2.1): een voorstel voor het aanmaakformulier, niets opgeslagen.

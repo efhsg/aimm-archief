@@ -5,6 +5,7 @@ import { DocumentReader } from "@/components/document-reader";
 
 import {
   addDocument,
+  addDocumentFromUrl,
   deleteDocument,
   downloadDocument,
   errorMessage,
@@ -29,6 +30,7 @@ type Action = { status: "idle" } | { status: "busy"; label: string } |
 const MAX_BYTES = 50 * 1024 * 1024;
 const TYPE_LABEL: Record<DocumentInfo["media_type"], string> = {
   "application/pdf": "PDF",
+  "text/html": "HTML",
   "text/plain": "Tekst",
 };
 
@@ -126,7 +128,12 @@ function extractionLabel(document: DocumentInfo): string {
   }
 }
 
-// Documenten in het dossier: toevoegen met brontype, lijst (nieuwste eerst), brontype
+// Alleen een http(s)-adres wordt een link; de API weigert andere al bij het toevoegen.
+function isWebUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value);
+}
+
+// Documenten in het dossier: toevoegen met brontype (bestand of URL), lijst (nieuwste eerst), brontype
 // corrigeren, ophalen als download, de tekstextractie met status en opnieuw starten, en
 // verwijderen na bevestiging. Verwijst een waarneming naar het document, dan trekt de API
 // het in: het blijft staan en te lezen, met de status ingetrokken en zonder Verwijderen.
@@ -136,6 +143,8 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
   const [action, setAction] = useState<Action>({ status: "idle" });
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState<SourceDraft>(EMPTY_SOURCE);
+  const [url, setUrl] = useState("");
+  const [urlSource, setUrlSource] = useState<SourceDraft>(EMPTY_SOURCE);
   const [editing, setEditing] = useState<{ id: string; draft: SourceDraft } | null>(null);
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<string | null>(null);
@@ -207,6 +216,22 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
     });
   }
 
+  function submitUrl(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const chosen = completeSource(urlSource);
+    const address = url.trim();
+    if (!address || !chosen || action.status === "busy") return;
+    const known = list.status === "ready" ? new Set(list.documents.map((item) => item.id)) : new Set<string>();
+    run(`${address} ophalen…`, (signal) => addDocumentFromUrl(securityId, address, chosen, signal), (added) => {
+      setUrl("");
+      setUrlSource(EMPTY_SOURCE);
+      setReload((value) => value + 1);
+      return known.has(added.id)
+        ? `${added.filename} stond al in dit dossier, met brontype ${sourceLabel(added)}.`
+        : `${added.filename} is opgehaald en toegevoegd als ${sourceLabel(added)}.`;
+    });
+  }
+
   function saveSource(event: FormEvent<HTMLFormElement>, document: DocumentInfo, draft: SourceDraft) {
     event.preventDefault();
     const chosen = completeSource(draft);
@@ -263,12 +288,20 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
   return (
     <section aria-label="Documenten">
       <h3>Documenten</h3>
-      <form onSubmit={submit} className="document-add">
-        <label htmlFor="document-file">PDF of tekstbestand, tot 50 MB</label>
-        <input id="document-file" ref={input} type="file" accept="application/pdf,text/plain,.pdf,.txt"
+      <form onSubmit={submit} className="document-add" aria-label="Bestand toevoegen">
+        <label htmlFor="document-file">PDF, HTML of tekstbestand, tot 50 MB</label>
+        <input id="document-file" ref={input} type="file"
+          accept="application/pdf,text/html,text/plain,.pdf,.html,.htm,.txt"
           disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAction({ status: "idle" }); }} />
         <SourceFields id="document-source" draft={source} disabled={busy} onChange={setSource} />
         <button type="submit" disabled={!file || !completeSource(source) || busy}>Toevoegen</button>
+      </form>
+      <form onSubmit={submitUrl} className="document-add" aria-label="Toevoegen vanaf URL">
+        <label htmlFor="document-url">Toevoegen vanaf URL (PDF, HTML of tekst)</label>
+        <input id="document-url" type="url" required maxLength={2048} value={url} disabled={busy}
+          placeholder="https://…" onChange={(event) => { setUrl(event.target.value); setAction({ status: "idle" }); }} />
+        <SourceFields id="document-url-source" draft={urlSource} disabled={busy} onChange={setUrlSource} />
+        <button type="submit" disabled={!url.trim() || !completeSource(urlSource) || busy}>Ophalen</button>
       </form>
       {action.status === "busy" && <p role="status">{action.label}</p>}
       {action.status === "done" && <p role="status">{action.message}</p>}
@@ -292,6 +325,17 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
               {document.withdrawn_at && (
                 <span>Ingetrokken op {formatDate(document.withdrawn_at)}</span>
               )}
+              {document.origins.map((origin) => (
+                <span key={origin.requested_url} className="muted">
+                  Bron:{" "}
+                  {isWebUrl(origin.requested_url) ? (
+                    <a href={origin.requested_url} target="_blank" rel="noopener noreferrer">
+                      {origin.requested_url}
+                    </a>
+                  ) : origin.requested_url}
+                  {" "}· opgehaald {formatDate(origin.fetched_at)}
+                </span>
+              ))}
               {document.extraction?.status === "gereed" && (
                 <button type="button" className="link" aria-expanded={reading === document.id}
                   aria-controls={reading === document.id ? `reader-${document.id}` : undefined}

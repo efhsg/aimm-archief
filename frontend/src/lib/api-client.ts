@@ -17,6 +17,8 @@ export type DocumentInfo = components["schemas"]["DocumentResponse"];
 export type DocumentSource = components["schemas"]["DocumentSourceRequest"];
 export type DocumentSourceType = DocumentInfo["source_type"];
 export type DocumentExtraction = components["schemas"]["ExtractionResponse"];
+export type DocumentOrigin = components["schemas"]["DocumentOriginResponse"];
+type DocumentUrlRequest = components["schemas"]["DocumentUrlRequest"];
 export type InstrumentMatch = components["schemas"]["InstrumentMatch"];
 export type ListingProposal = components["schemas"]["ListingProposal"];
 export type ReportingIdentitySearch = components["schemas"]["ReportingIdentitySearchResponse"];
@@ -459,7 +461,7 @@ export async function getCompanyData(securityId: string, signal: AbortSignal): P
   return body.datasets.map(parseDatasetStatus);
 }
 
-const MEDIA_TYPES: readonly DocumentInfo["media_type"][] = ["application/pdf", "text/plain"];
+const MEDIA_TYPES: readonly DocumentInfo["media_type"][] = ["application/pdf", "text/html", "text/plain"];
 // De vaste lijst brontypen, in de volgorde van de API (F2.8).
 export const SOURCE_TYPES: readonly DocumentSourceType[] = [
   "jaarverslag", "kwartaalbericht", "transcript", "presentatie", "toezichthouder", "statistiek", "overig",
@@ -484,8 +486,18 @@ function parseExtraction(value: unknown): DocumentExtraction {
   throw unexpected();
 }
 
-function parseDocument(value: unknown): DocumentInfo {
+function parseOrigin(value: unknown): DocumentOrigin {
   if (!isRecord(value)) throw unexpected();
+  const { requested_url, final_url, fetched_at, title, published_on } = value;
+  if (typeof requested_url === "string" && typeof final_url === "string" &&
+      typeof fetched_at === "string" && isNullableString(title) && isNullableString(published_on)) {
+    return { requested_url, final_url, fetched_at, title, published_on };
+  }
+  throw unexpected();
+}
+
+function parseDocument(value: unknown): DocumentInfo {
+  if (!isRecord(value) || !Array.isArray(value.origins)) throw unexpected();
   const media_type = MEDIA_TYPES.find((item) => item === value.media_type);
   const source_type = SOURCE_TYPES.find((item) => item === value.source_type);
   const { id, security_id, filename, size_bytes, sha256, added_at, source_description,
@@ -495,8 +507,9 @@ function parseDocument(value: unknown): DocumentInfo {
       typeof sha256 === "string" && typeof added_at === "string" &&
       isNullableString(source_description) && isNullableString(withdrawn_at)) {
     const extraction = value.extraction === null ? null : parseExtraction(value.extraction);
+    const origins = value.origins.map(parseOrigin);
     return { id, security_id, filename, media_type, size_bytes, sha256, added_at,
-      source_type, source_description, extraction, withdrawn_at };
+      source_type, source_description, extraction, withdrawn_at, origins };
   }
   throw unexpected();
 }
@@ -521,6 +534,16 @@ export async function addDocument(
   if (source.source_description) query.set("source_description", source.source_description);
   return parseDocument(await requestJson(`${documentsPath(securityId)}?${query.toString()}`, signal,
     { method: "POST", file, timeoutMs: DOCUMENT_TIMEOUT_MS }));
+}
+
+// De API haalt de URL op (PDF, HTML of platte tekst) en voegt die toe zoals een upload, met
+// de herkomst. Dezelfde inhoud geeft het bestaande document terug. Eén poging, geen retry.
+export async function addDocumentFromUrl(
+  securityId: string, url: string, source: DocumentSource, signal: AbortSignal,
+): Promise<DocumentInfo> {
+  const body: DocumentUrlRequest = { url, ...source };
+  return parseDocument(await requestJson(`${documentsPath(securityId)}/url`, signal,
+    { method: "POST", body, timeoutMs: DOCUMENT_TIMEOUT_MS }));
 }
 
 // Corrigeert alleen brontype en omschrijving; bestand en hash blijven gelijk.

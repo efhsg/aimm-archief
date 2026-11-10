@@ -202,7 +202,6 @@ def test_refusals_leave_no_metadata_and_no_file(
     refused = [
         (ahold, b"", "application/pdf", 422, "leeg"),
         (ahold, b"%PDF-" + b"0" * DOCUMENT_MAX_BYTES, "application/pdf", 413, "50 MB"),
-        (ahold, b"<html>", "text/html", 422, "PDF of platte tekst"),
         (ahold, b"<html>%PDF-", "application/pdf", 422, "%PDF-"),
         (ahold, b"caf\xe9", "text/plain", 422, "UTF-8"),
         (uuid4(), _PDF, "application/pdf", 404, "Effect niet gevonden"),
