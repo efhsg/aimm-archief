@@ -33,13 +33,11 @@ _BLOCKS = frozenset(
 _CELLS = frozenset({"td", "th"})
 _TABLE_PARTS = _CELLS | {"tr", "table"}
 _CHARSET_TOKEN = re.compile(r"[a-z0-9._:-]{1,40}")
-# De charset uit een `meta`-tag, in beide vormen (`charset=` en `http-equiv` met `content`).
-# Een commentaar (ook `<!-->`, `<!--->` en een niet afgesloten) wordt in dezelfde scan
-# overgeslagen, zodat een `meta`-tag daarbinnen niet meetelt.
-_META_CHARSET = re.compile(
-    rb"<!--(?:-?>|.*?-->|.*\Z)|<meta[^>]+?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)",
-    re.IGNORECASE | re.DOTALL,
-)
+# De charset in het `content` van een `meta http-equiv`.
+_CONTENT_CHARSET = re.compile(r"charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", re.IGNORECASE)
+# Een numerieke entiteit; meer dan acht cijfers (zonder voorloopnullen) ligt boven U+10FFFF.
+_NUMERIC_CHARREF = re.compile(r"&#(?:([xX])0*([0-9a-fA-F]+)|0*([0-9]+))")
+_CHARREF_MAX_DIGITS = 8
 _META_SCAN_BYTES = 4096
 _PROBE = bytes(range(256))
 # Een losse surrogaat (UTF-7 `+2AA-`) is geen geldig teken voor opslag of JSON.
@@ -62,21 +60,51 @@ def charset_label(raw: str | None) -> str | None:
     return label
 
 
+class _MetaCharset(HTMLParser):
+    """De charset uit de eerste echte `meta`-tag; `HTMLParser` slaat commentaar en de
+    inhoud van `script`, `style`, `title` en dergelijke over, zodat tekst daarin niet telt."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.charset: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "meta" or self.charset is not None:
+            return
+        values = dict(attrs)
+        found = _CONTENT_CHARSET.search(values.get("content") or "")
+        self.charset = values.get("charset") or (found[1] if found else None)
+
+
+def _numeric_charref(match: re.Match[str]) -> str:
+    """Zonder voorloopnullen; een te groot getal wordt U+FFFD, zoals HTML voorschrijft, in
+    plaats van een `ValueError` uit Pythons limiet op lange getallen."""
+    hex_mark, digits = match[1] or "", match[2] or match[3]
+    if len(digits) > _CHARREF_MAX_DIGITS:
+        return "&#xfffd" if hex_mark else "&#65533"
+    return f"&#{hex_mark}{digits}"
+
+
+def _feed(parser: HTMLParser, text: str) -> None:
+    parser.feed(_NUMERIC_CHARREF.sub(_numeric_charref, text))
+    parser.close()
+
+
 def _decode(content: bytes, charset: str | None) -> str:
     """De bewaarde charset, anders die uit de `meta`-tag, anders UTF-8 met vervanging."""
     label = charset_label(charset)
     if label is None:
-        found = next(
-            (m[1] for m in _META_CHARSET.finditer(content[:_META_SCAN_BYTES]) if m[1]), None
-        )
-        label = charset_label(found.decode("ascii")) if found else None
+        # Latin-1 leest elke byte; de tags zelf zijn ASCII.
+        meta = _MetaCharset()
+        _feed(meta, content[:_META_SCAN_BYTES].decode("latin-1"))
+        label = charset_label(meta.charset)
     try:
         text = content.decode(label or "utf-8", errors="replace")
     except UnicodeError:
         # Een tekstencoding die ook met vervanging op deze inhoud faalt: UTF-8.
         text = content.decode("utf-8", errors="replace")
     text = _SURROGATE.sub("\ufffd", text)
-    return text.removeprefix("﻿").replace("\x00", "")
+    return text.removeprefix("\ufeff").replace("\x00", "")
 
 
 def _collapse(text: str) -> str:
@@ -217,8 +245,7 @@ class HtmlDetails:
 
 def _parse(content: bytes, charset: str | None) -> _Parser:
     parser = _Parser()
-    parser.feed(_decode(content, charset))
-    parser.close()
+    _feed(parser, _decode(content, charset))
     return parser
 
 

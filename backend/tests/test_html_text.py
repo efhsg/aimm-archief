@@ -82,10 +82,11 @@ def test_charset_comes_from_the_document_then_the_meta_tag_then_utf8() -> None:
     assert html_details(utf7, "utf-7").title == "\ufffd"
 
 
-def test_a_meta_charset_inside_a_comment_does_not_count() -> None:
+def test_a_meta_charset_inside_a_comment_or_script_does_not_count() -> None:
     page = "<title>Café</title><p>Omzet € 100</p>"
     hidden = '<!-- <meta charset="windows-1252"> -->'
-    for before in (hidden, "<!--->" + hidden, "<!-->" + hidden):
+    script = "<script>var s = \"<meta charset='windows-1252'>\";</script>"
+    for before in (hidden, "<!--->" + hidden, "<!-->" + hidden, script):
         content = f'{before}<meta charset="utf-8">{page}'.encode()
         assert html_details(content, None).title == "Café"
         assert html_passages(content, None) == ("Omzet € 100",)
@@ -108,3 +109,13 @@ def test_title_and_publication_date_only_from_one_valid_article_published_time()
     only_time = b'<title>x</title><time datetime="2020-01-01">1 januari</time>'
     assert html_details(only_time, None).published_on is None
     assert html_details(b"<p>geen titel</p>", None).title is None
+
+
+def test_an_oversized_numeric_entity_becomes_a_replacement_character() -> None:
+    # Python weigert int() boven 4300 cijfers; HTML maakt van een te groot getal U+FFFD.
+    for entity in ("&#" + "9" * 5000 + ";", "&#x" + "f" * 5000 + ";", "&#99999999999;"):
+        assert html_passages(f"<p>a{entity}b</p>".encode(), None) == ("a\ufffdb",)
+        content = f'<meta content="{entity}"><title>{entity}</title>'.encode()
+        assert html_details(content, None).title == "\ufffd"
+    # Voorloopnullen veranderen het teken niet.
+    assert html_passages(("<p>&#" + "0" * 5000 + "65;</p>").encode(), None) == ("A",)
