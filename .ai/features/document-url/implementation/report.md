@@ -151,6 +151,30 @@ de slotregel verschijnt alleen na alle controles. HTTPS met de nieuwe TLS-verbin
 
 Zelfcontrole: 1 punt hersteld (Correct: een afgebroken TLS-handdruk sloot de TLS-socket niet).
 
+## Herstelronde 2
+
+Herstel van de bevindingen R2-F1 tot en met R2-F3 in `backend/src/aimm/evidence/adapters/web.py`.
+
+| Bevinding | Geschonden regel | Herstel |
+|---|---|---|
+| R2-F1 | Een afgebroken of afgekapt antwoord is nooit inhoud | `http.client` meldt een te vroeg einde bij een opgegeven lengte niet; `_read` weigert met "het antwoord is onvolledig" als er nog bytes resten (chunked gaf al `IncompleteRead`) |
+| R2-F2 | Een fout heeft een eigen reden | Een omleidingsadres dat `urljoin` niet kan verwerken, wordt geweigerd met "ongeldig omleidingsadres" |
+| R2-F3 | Idem | `_check_length`: alleen ASCII-cijfers; anders "de bron geeft een ongeldige Content-Length". Een getal met meer cijfers dan de grens is te groot zonder `int` aan te roepen |
+
+Nieuwe dekking: één test met een afgebroken antwoord (Content-Length 500, 18 bytes), de
+lengtes `²`, 5000 negens en `1_0`, `Location: http://[bad]/`, en precies de grens met
+voorloopnullen. De test faalde op de vorige code.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD` |
+| Integratie | `docker compose run --build --rm test` | 0 | `86 passed, 207 deselected` |
+
+De verify-scripts zijn in deze ronde niet opnieuw gedraaid: de wijziging zit alleen in de
+webadapter en zijn unittest, buiten database, migraties en frontend.
+
+Zelfcontrole: geen.
+
 ## Open punten
 
 - De live-proef is na het herstel van R1-F6 niet opnieuw gedraaid; alleen `sh -n` op het

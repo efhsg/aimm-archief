@@ -28,7 +28,8 @@ def _only_local(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    # (status, headers, body) per pad; een omleiding verwijst met Location.
+    # (status, headers, body) per pad; een omleiding verwijst met Location. Een eigen
+    # Content-Length vervangt de echte lengte, zodat een afwijkend antwoord kan.
     routes: dict[str, tuple[int, dict[str, str], bytes]] = {}  # noqa: RUF012 — per test gezet
     seen: list[str] = []  # noqa: RUF012 — per test gezet
 
@@ -54,7 +55,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         for name, value in headers.items():
             self.send_header(name, value)
-        self.send_header("Content-Length", str(len(body)))
+        if "Content-Length" not in headers:
+            self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
@@ -242,6 +244,30 @@ def test_limits_and_errors_give_a_reason_without_page_content(server: str) -> No
     assert "geheim" not in str(other.value) + str(large.value) + str(failed.value)
     # Vijf omleidingen mogen: stap1 tot en met stap6.
     assert source.fetch(f"{server}/stap1").content == b"te ver"
+
+
+def test_a_faulty_answer_is_a_source_error_never_content(server: str) -> None:
+    _Handler.routes = {
+        "/afgebroken": (200, {"Content-Type": "text/html", "Content-Length": "500"}, _PDF[:18]),
+        "/superscript": (200, {"Content-Type": "text/plain", "Content-Length": "²"}, b"x"),
+        "/lang": (200, {"Content-Type": "text/plain", "Content-Length": "9" * 5000}, b"x"),
+        "/onderstreept": (200, {"Content-Type": "text/plain", "Content-Length": "1_0"}, b"x"),
+        "/past": (200, {"Content-Type": "text/plain", "Content-Length": "0001024"}, b"x" * 1024),
+        "/slechte-omleiding": (302, {"Location": "http://[bad]/"}, b""),
+    }
+    source = HttpWebSource(allowed=_only_local, max_bytes=1024)
+
+    with pytest.raises(WebSourceUnavailableError, match="onvolledig"):
+        source.fetch(f"{server}/afgebroken")
+    for path in ("/superscript", "/onderstreept"):
+        with pytest.raises(WebSourceUnavailableError, match="ongeldige Content-Length"):
+            source.fetch(f"{server}{path}")
+    with pytest.raises(WebSourceRefusedError, match="groter dan"):
+        source.fetch(f"{server}/lang")
+    with pytest.raises(WebSourceRefusedError, match="ongeldig omleidingsadres"):
+        source.fetch(f"{server}/slechte-omleiding")
+    # De grens zelf mag, ook met voorloopnullen.
+    assert source.fetch(f"{server}/past").content == b"x" * 1024
 
 
 def test_the_time_limit_covers_dns_and_a_trickling_answer(server: str) -> None:
