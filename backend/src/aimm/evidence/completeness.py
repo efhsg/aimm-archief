@@ -584,6 +584,38 @@ def current_choices(
     }
 
 
+def with_choices(
+    result: ConfirmationResult, current: Mapping[CombinationKey, CurrentChoice]
+) -> ConfirmationResult:
+    """De bevestiging naast de actuele keuzes: wijkt een bronwaarde nu af van de gekozen
+    waarde, dan is de combinatie een conflict. Een import verandert de keuze niet; een
+    vervallen keuze telt niet."""
+
+    def show(value: Decimal, currency: str | None, unit: str) -> str:
+        return f"{value} {currency or unit}"
+
+    confirmations: list[Confirmation] = []
+    for item in result.confirmations:
+        found = current.get((item.concept, item.period or _on_date(item)))
+        if found is None or found.expired or item.status == "conflict":
+            confirmations.append(item)
+            continue
+        choice = found.choice
+        chosen = (choice.value, choice.unit, choice.currency)
+        if all(_key(v) == chosen for v in item.values):
+            confirmations.append(item)
+            continue
+        now = ", ".join(
+            f"{v.source} {show(v.observation.value, v.observation.currency, v.observation.unit)}"
+            for v in item.values
+        )
+        reason = (
+            f"gekozen {choice.source} {show(choice.value, choice.currency, choice.unit)}; nu {now}"
+        )
+        confirmations.append(replace(item, status="conflict", reason=reason))
+    return replace(result, confirmations=tuple(confirmations))
+
+
 def snapshot_values(
     confirmations: Iterable[Confirmation], current: Mapping[CombinationKey, CurrentChoice]
 ) -> tuple[SnapshotValue, ...]:

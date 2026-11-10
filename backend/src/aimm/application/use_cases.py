@@ -32,7 +32,7 @@ from aimm.evidence.api import (
     search_instruments,
     select_reports,
 )
-from aimm.evidence.completeness import CombinationKey, confirm, current_choices
+from aimm.evidence.completeness import CombinationKey, confirm, current_choices, with_choices
 from aimm.evidence.contracts import (
     PROVIDER,
     Choice,
@@ -770,7 +770,8 @@ def confirmation(
 
     De documentwaarden zijn de niet-ingetrokken handmatige waarnemingen van de onderneming
     van het effect. De uitkomst wordt elke keer opnieuw berekend; niets wordt gekozen of
-    opgeslagen. De keuzes staan ernaast: een import verandert ze niet.
+    opgeslagen. De keuzes staan ernaast: een import verandert ze niet, en een bronwaarde die
+    afwijkt van de gekozen waarde maakt de combinatie een conflict.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
@@ -781,12 +782,13 @@ def confirmation(
         manual = evidence.manual_observations(security.company_id)
         choices = evidence.choices(security.company_id)
     missing = tuple(source for source, target in targets.items() if target is None)
+    current = current_choices(choices, manual)
     return ConfirmationView(
         security,
         calendar,
-        confirm(calendar, values, manual),
+        with_choices(confirm(calendar, values, manual), current),
         missing,
-        current_choices(choices, manual),
+        current,
     )
 
 

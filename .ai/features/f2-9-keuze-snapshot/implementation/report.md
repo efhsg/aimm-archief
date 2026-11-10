@@ -73,3 +73,38 @@ Zelfcontrole: geen punten.
   syntaxis is gecontroleerd (`sh -n`).
 - Een herimport met `--force` van filing 23719 geeft naar verwachting dezelfde levering en
   dus hetzelfde snapshot-ID; dat bewijst pas de live-proef.
+
+## Herstelronde 1 (start `58779fd`)
+
+Hersteld:
+
+- **R1-F1**: de bevestiging zette de actuele bronwaarden niet naast de bewaarde keuze. Nieuw
+  is de pure functie `with_choices` (`completeness.py`). Wijkt een bronwaarde af van een
+  actuele, niet-vervallen keuze, dan wordt de combinatie `conflict`, met de reden
+  `gekozen <bron> <waarde>; nu <bronwaarden>`. `use_cases.confirmation` en
+  `Evidence.record_choice` gebruiken haar allebei. Zo is zo'n conflict ook te kiezen.
+- **R1-F2**: een keuze waarvan geen bronwaarde meer bestaat, verdween uit `aimm bevestiging`.
+  De CLI toont zo'n combinatie nu als `<begrip> <periode>: geen bronwaarde`. Daaronder
+  staat `keuze <id> vervallen` of de regel `gekozen: …`.
+- **R1-F3**: een jaar- en een kwartaalstand uit één EODHD-levering hebben hetzelfde
+  leverings-ID. `--oorsprong` accepteert nu ook het bronpad. De weigering bij meer waarden
+  noemt per waarde het ID en het bronpad. De keuze bewaart als oorsprong nog steeds het
+  leverings-ID.
+- README: `--oorsprong` mag een bronpad zijn; conflict naast de keuze; `geen bronwaarde`.
+
+Tests: in `test_snapshot.py` toetst één pure test `with_choices`: afwijkend geeft conflict,
+gelijk verandert niets en een vervallen keuze telt niet. `test_keuze_snapshot_integration.py`
+heeft twee nieuwe integratietests: een herimport gelijk aan het document, en een
+jaar- en kwartaalstand die op bronpad te kiezen is. De bestaande keuzetest kreeg het geval
+"enige bron ingetrokken".
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Statisch | `uv run --locked ruff check .`, `ruff format --check .`, `mypy src tests`, `lint-imports` | 0 | geen fouten; 6 contracten behouden |
+| Puur | `uv run --locked pytest -m "not integration"` op snapshot, volledigheid, bevestiging | 0 | `76 passed` |
+| Gerichte integratie | `docker compose run --rm test pytest -m integration` op keuze/snapshot en waarneming | 0 | `14 passed` |
+| Zonder herstel (bron teruggezet) | idem op keuze/snapshot | 1 | de 3 aangepaste/nieuwe tests falen; daarna bron hersteld |
+
+Logs: `artifacts/repair-r1-integration.log`, `artifacts/repair-r1-zonder-fix.log`.
+
+Zelfcontrole: geen punten.

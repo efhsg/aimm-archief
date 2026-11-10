@@ -68,6 +68,7 @@ from aimm.evidence.completeness import (
     is_stock,
     snapshot_observations,
     snapshot_values,
+    with_choices,
 )
 from aimm.evidence.contracts import (
     DATASETS,
@@ -88,6 +89,7 @@ from aimm.evidence.contracts import (
     Choice,
     ChoiceInput,
     CompletenessInput,
+    Confirmation,
     Dataset,
     DatasetContent,
     DatasetStatus,
@@ -788,20 +790,21 @@ _SOURCE_NAMES: dict[SourceKind, str] = {"esef": "ESEF", "eodhd": "EODHD", "docum
 
 
 def _chosen(
-    calendar: tuple[FiscalPeriod, ...],
-    values: Iterable[SourceValue],
-    manual: Iterable[ManualObservation],
-    choice: ChoiceInput,
-    period: FiscalPeriod,
+    confirmations: Iterable[Confirmation], choice: ChoiceInput, period: FiscalPeriod
 ) -> SourceValue:
-    """De te kiezen waarde uit de actuele bevestiging; anders InvalidChoiceError."""
+    """De te kiezen waarde uit de actuele bevestiging (naast de actuele keuzes); anders
+    InvalidChoiceError.
+
+    De oorsprong is het filing-, leverings- of waarneming-ID, of het bronpad van de waarde:
+    één EODHD-levering kan op dezelfde datum een jaar- en een kwartaalstand geven.
+    """
     target = period.end if is_stock(choice.concept) else period.period
     where = f"{choice.concept} {period.kind} {period.label}"
     name = _SOURCE_NAMES[choice.source]
     confirmation = next(
         (
             item
-            for item in confirm(calendar, values, manual).confirmations
+            for item in confirmations
             if item.concept == choice.concept and (item.on_date or item.period) == target
         ),
         None,
@@ -823,17 +826,19 @@ def _chosen(
             "een waarneming met documentvindplaats vast"
         )
     if choice.origin is not None:
-        found = [v for v in found if v.origin == choice.origin]
+        found = [v for v in found if choice.origin in (v.origin, v.observation.source_path)]
         if not found:
             raise InvalidChoiceError(
                 f"Geen {name}-waarde met oorsprong {choice.origin} voor {where}"
             )
     keys = {(v.observation.value, v.observation.unit, v.observation.currency) for v in found}
     if len(keys) > 1:
-        shown = ", ".join(f"{v.origin} {v.observation.value}" for v in found)
+        shown = ", ".join(
+            f"{v.origin} {v.observation.source_path} {v.observation.value}" for v in found
+        )
         raise InvalidChoiceError(
             f"{name} heeft meer dan één waarde voor {where} ({shown}); noem de oorsprong "
-            "(filing-, leverings- of waarneming-ID)"
+            "(filing-, leverings- of waarneming-ID, of het bronpad)"
         )
     return found[0]
 
@@ -1351,10 +1356,11 @@ class Evidence:
         """Leg een keuze vast in de transactie van de aanroeper; de enige plek van kiezen.
 
         Te kiezen is een waarde die de actuele bevestiging voor deze combinatie toont, bij
-        een conflict, of bij één bron alleen een documentwaarde. `provider_values` is de ESEF-
-        en EODHD-invoer van de bevestiging; de documentwaarden komen uit de opslag. De keuze
-        bewaart waarde, eenheid, valuta en vindplaats zelf, en de periode zoals in de
-        kalender. Ongeldig geeft InvalidChoiceError en legt niets vast.
+        een conflict, of bij één bron alleen een documentwaarde. Een bronwaarde die afwijkt
+        van de actuele keuze maakt de combinatie een conflict, zoals in de bevestiging.
+        `provider_values` is de ESEF- en EODHD-invoer van de bevestiging; de documentwaarden
+        komen uit de opslag. De keuze bewaart waarde, eenheid, valuta en vindplaats zelf, en
+        de periode zoals in de kalender. Ongeldig geeft InvalidChoiceError en legt niets vast.
         """
         reason = choice.reason.strip()
         if not reason:
@@ -1366,7 +1372,9 @@ class Evidence:
         if period is None:
             raise InvalidChoiceError(f"Periode {choice.period!r} staat niet in de actuele kalender")
         manual = self._store.manual_observations(company_id)
-        chosen = _chosen(calendar, provider_values, manual, choice, period)
+        current = current_choices(self._store.choices(company_id), manual)
+        confirmations = with_choices(confirm(calendar, provider_values, manual), current)
+        chosen = _chosen(confirmations.confirmations, choice, period)
         observation = chosen.observation
         return self._store.add_choice(
             Choice(

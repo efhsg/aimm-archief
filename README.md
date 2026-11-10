@@ -553,7 +553,8 @@ docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
   datum is. Bij één bron is alleen een documentwaarde te kiezen: leg voor een waarde van
   alleen ESEF of EODHD eerst een [waarneming](#handmatige-waarneming-met-documentvindplaats-f29)
   vast. Heeft de bron meer dan één verschillende waarde, dan noemt `--oorsprong` het
-  filing-, leverings- of waarneming-ID. De keuze bewaart de gekozen waarde zelf, met
+  filing-, leverings- of waarneming-ID, of het bronpad: één EODHD-levering kan op dezelfde
+  datum een jaar- en een kwartaalstand geven. De keuze bewaart de gekozen waarde zelf, met
   vindplaats en de periode zoals in de kalender. Geweigerd, met de reden en exit 1: een
   onbekend effect of begrip, een label buiten de kalender, geen waarde van die bron, een
   bron met meer waarden zonder (passende) oorsprong, een bevestigde waarde ("bevestigd;
@@ -561,10 +562,13 @@ docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
 - Per begrip en periode geldt de laatste niet-ingetrokken keuze; een nieuwe keuze vervangt
   de vorige, die bewaard blijft. `keuze intrekken` legt reden en moment vast; daarna geldt
   weer de vorige keuze, of geen. Een import verandert geen keuze: geeft de bron daarna een
-  andere waarde, dan toont de bevestiging het conflict naast de keuze. Een keuze voor een
-  ingetrokken waarneming is vervallen en telt niet.
+  andere waarde dan de gekozen, dan toont de bevestiging het conflict naast de keuze, ook als
+  de bronnen onderling gelijk zijn. Een keuze voor een ingetrokken waarneming is vervallen en
+  telt niet.
 - `bevestiging` toont onder elke combinatie met een keuze
-  `gekozen: <bron> <waarde> <eenheid> — keuze <id>: <reden>`, of `keuze <id> vervallen`.
+  `gekozen: <bron> <waarde> <eenheid> — keuze <id>: <reden>`, of `keuze <id> vervallen`. Is
+  er geen bronwaarde meer, dan staat de combinatie er als `<begrip> <periode>: geen
+  bronwaarde`, met de keuze eronder.
 - `snapshot maken` neemt per combinatie de actuele keuze, anders een bevestigde waarde; een
   conflict of één bron zonder keuze komt er niet in. Daarna volgt de
   [volledigheidscontrole](project/aimm_canonical_validatie.md#5-volledigheidscontrole-f27)

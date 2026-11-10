@@ -1,9 +1,10 @@
 """Keuze en snapshot (F2.9) tegen PostgreSQL, met de EODHD-fixture en zonder netwerk.
 
 Risico's: een ongeldige keuze die toch wordt opgeslagen, een keuze die door een herimport
-verandert, een vervallen of vervangen keuze die meetelt, een snapshot dat verandert of
-dubbel ontstaat, een leespad dat een leverancier aanroept, en wijzig- of wisrechten voor
-`aimm_app`.
+verandert of daarna zonder zichtbaar conflict blijft staan, een conflict dat niet te kiezen
+is, een vervallen keuze die uit de bevestiging verdwijnt of meetelt, een vervangen keuze die
+meetelt, een snapshot dat verandert of dubbel ontstaat, een leespad dat een leverancier
+aanroept, en wijzig- of wisrechten voor `aimm_app`.
 """
 
 import json
@@ -39,7 +40,7 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.contracts import Choice
+from aimm.evidence.contracts import Choice, FiscalPeriodInput
 
 pytestmark = pytest.mark.integration
 
@@ -61,17 +62,24 @@ def client(runtime: Runtime) -> TestClient:
     return _client(runtime)
 
 
-def _fundamentals(cash_flow: str = "1000.00") -> bytes:
-    """Alle gemapte velden 1000.00 voor boekjaar 2025; de operationele kasstroom apart."""
-    payload: dict[str, Any] = fundamentals_payload([_KEY], [])
-    payload["Financials"]["Cash_Flow"]["yearly"][_KEY]["totalCashFromOperatingActivities"] = (
-        cash_flow
-    )
+def _fundamentals(
+    cash_flow: str = "1000.00", revenue: str = "1000.00", quarter_cash: str | None = None
+) -> bytes:
+    """Alle gemapte velden 1000.00 voor boekjaar 2025; kasstroom en omzet apart. Met
+    `quarter_cash` ook een kwartaalrij op dezelfde datum, met die liquide middelen."""
+    payload: dict[str, Any] = fundamentals_payload([_KEY], [] if quarter_cash is None else [_KEY])
+    financials = payload["Financials"]
+    financials["Cash_Flow"]["yearly"][_KEY]["totalCashFromOperatingActivities"] = cash_flow
+    financials["Income_Statement"]["yearly"][_KEY]["totalRevenue"] = revenue
+    if quarter_cash is not None:
+        financials["Balance_Sheet"]["quarterly"][_KEY]["cash"] = quarter_cash
     return json.dumps(payload).encode()
 
 
-def _import(runtime: Runtime, eodhd: FakeEodhd, security_id: UUID, cash_flow: str) -> None:
-    eodhd.answers["fundamentals"] = (200, _fundamentals(cash_flow))
+def _import(
+    runtime: Runtime, eodhd: FakeEodhd, security_id: UUID, cash_flow: str, **fields: str
+) -> None:
+    eodhd.answers["fundamentals"] = (200, _fundamentals(cash_flow, **fields))
     imported = use_cases.import_eodhd(
         runtime.securities,
         runtime.evidence,
@@ -211,8 +219,10 @@ def test_keuze_vastleggen_weigeren_vervangen_intrekken_en_vervallen(
     withdrawn = _cli(runtime, capsys, "keuze", "intrekken", *withdraw_second)
     again = _cli(runtime, capsys, "keuze", "intrekken", *withdraw_second)
     _, restored, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
-    observation = (str(security_id), str(observations["omzet"]), "--reden", "tikfout")
-    assert _cli(runtime, capsys, "waarneming", "intrekken", *observation)[0] == 0
+    only = _choose(runtime, capsys, security_id, concept="resultaat_voor_belasting")
+    for name in ("omzet", "voor_belasting"):
+        observation = (str(security_id), str(observations[name]), "--reden", "tikfout")
+        assert _cli(runtime, capsys, "waarneming", "intrekken", *observation)[0] == 0
     _, expired, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
 
     for reason, (status, out, err) in results.items():
@@ -255,7 +265,70 @@ def test_keuze_vastleggen_weigeren_vervangen_intrekken_en_vervallen(
     assert _below(expired, "netto_omzet boekjaar 2025: één bron")[-1] == (
         f"  keuze {first_id} vervallen"
     )
-    assert _counts(test_database_url) == [3, 1, 0]
+    # De ingetrokken waarneming was de enige bron: de keuze staat er toch, als vervallen.
+    assert only[0] == 0, only[2]
+    assert _below(expired, "resultaat_voor_belasting boekjaar 2025: geen bronwaarde") == [
+        f"  keuze {_choice_id(only[1])} vervallen"
+    ]
+    assert _counts(test_database_url) == [4, 1, 0]
+
+
+def test_herimport_gelijk_aan_het_document_toont_een_conflict_naast_de_keuze(
+    runtime: Runtime, client: TestClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    security_id, eodhd, _ = _setup(runtime, client, capsys)
+    chosen = _choose(runtime, capsys, security_id, source="eodhd", reason="leverancier")
+    _import(runtime, eodhd, security_id, "1000.00", revenue="999.00")  # nu gelijk aan document
+    _, report, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
+    document = _choose(runtime, capsys, security_id, reason="toch het document")
+
+    assert chosen[0] == 0, chosen[2]
+    revenue = (
+        "netto_omzet boekjaar 2025: conflict — gekozen eodhd 1000.00 EUR; "
+        "nu eodhd 999.00 EUR, document 999 EUR"
+    )
+    assert _below(report, revenue)[-1] == (
+        f"  gekozen: eodhd 1000.00 EUR — keuze {_choice_id(chosen[1])}: leverancier"
+    )
+    assert document[0] == 0, document[2]  # het conflict is te kiezen
+
+
+def test_jaar_en_kwartaalstand_uit_een_levering_zijn_te_kiezen_op_bronpad(
+    runtime: Runtime, client: TestClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    security_id, eodhd, _ = _setup(runtime, client, capsys)
+    use_cases.record_fiscal_period(
+        runtime.securities, runtime.evidence, security_id,
+        FiscalPeriodInput("kwartaal", "2025-Q4", date(2025, 10, 6), date(2025, 12, 28),
+                          "kwartaalbericht", date(2025, 12, 31)),
+    )  # fmt: skip
+    _import(runtime, eodhd, security_id, "1000.00", quarter_cash="999.00")
+    _, report, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
+    cash = next(line for line in report.splitlines() if line.startswith("liquide_middelen op"))
+    delivery = _below(report, cash)[0].split("levering ", 1)[1].split(",", 1)[0]
+    quarterly = f"Financials.Balance_Sheet.quarterly.{_KEY}.cash"
+
+    def choose(*origin: str) -> tuple[int, str, str]:
+        return _choose(
+            runtime, capsys, security_id, *origin, concept="liquide_middelen", source="eodhd"
+        )
+
+    without, by_delivery, by_path = (
+        choose(),
+        choose("--oorsprong", delivery),
+        choose("--oorsprong", quarterly),
+    )
+
+    assert cash.startswith("liquide_middelen op 2025-12-28: conflict")
+    for status, _, err in (without, by_delivery):
+        assert status == 1
+        assert "EODHD heeft meer dan één waarde voor liquide_middelen boekjaar 2025" in err
+        assert quarterly in err
+    assert by_path[0] == 0, by_path[2]
+    [stored] = _choices(runtime, security_id)
+    assert (stored.value, stored.origin, stored.source_path) == (
+        Decimal("999.00"), delivery, quarterly,
+    )  # fmt: skip
 
 
 def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimport(  # noqa: PLR0915 — één keten

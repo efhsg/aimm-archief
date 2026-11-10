@@ -28,11 +28,13 @@ from aimm.application.config import (
 )
 from aimm.application.http import openapi_document
 from aimm.evidence.api import EodhdPort, ReportingSource, find_reporting_identity
+from aimm.evidence.completeness import CombinationKey
 from aimm.evidence.contracts import (
     DATASETS,
     Choice,
     ChoiceInput,
     Confirmation,
+    CurrentChoice,
     Dataset,
     DisputableSource,
     DisputedValue,
@@ -196,7 +198,10 @@ def _choice_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]
     record.add_argument(
         "--oorsprong",
         metavar="id",
-        help="filing-, leverings- of waarneming-ID; nodig als de bron meer waarden heeft",
+        help=(
+            "filing-, leverings- of waarneming-ID, of het bronpad; nodig als de bron meer "
+            "waarden heeft"
+        ),
     )
     record.add_argument("--reden", required=True, metavar="tekst")
     withdraw = actions.add_parser("intrekken", help="trek een keuze in, met reden")
@@ -545,6 +550,16 @@ def _confirmation_line(item: Confirmation) -> str:
     return f"{line} — {item.reason}" if item.reason is not None else line
 
 
+def _current_choice_line(current: CurrentChoice) -> str:
+    chosen = current.choice
+    if current.expired:
+        return f"  keuze {chosen.id} vervallen"
+    return (
+        f"  gekozen: {chosen.source} {chosen.value} {chosen.currency or chosen.unit} — "
+        f"keuze {chosen.id}: {chosen.reason}"
+    )
+
+
 def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) -> str:
     view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, now)
     security = view.security
@@ -553,18 +568,23 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     lines += _missing(view.missing)
     if not view.calendar:
         lines.append("Geen boekjaarkalender vastgelegd: niets is gekoppeld")
+    shown: set[CombinationKey] = set()
     for item in result.confirmations:
         lines.append(_confirmation_line(item))
         lines += [f"  {_source_line(value)}" for value in item.values]
-        current = view.choices.get((item.concept, item.period or _on_date(item)))
-        if current is not None and current.expired:
-            lines.append(f"  keuze {current.choice.id} vervallen")
-        elif current is not None:
+        key = (item.concept, item.period or _on_date(item))
+        shown.add(key)
+        if key in view.choices:
+            lines.append(_current_choice_line(view.choices[key]))
+    for key, current in view.choices.items():
+        if key not in shown:  # de bron van de keuze is weg, bijvoorbeeld ingetrokken
             chosen = current.choice
-            lines.append(
-                f"  gekozen: {chosen.source} {chosen.value} {chosen.currency or chosen.unit} — "
-                f"keuze {chosen.id}: {chosen.reason}"
+            where = (
+                f"{chosen.period_kind} {chosen.period_label}"
+                if chosen.period_start is not None
+                else f"op {chosen.period_end}"
             )
+            lines += [f"{chosen.concept} {where}: geen bronwaarde", _current_choice_line(current)]
     if result.uncoupled:
         lines.append(f"Niet gekoppeld ({len(result.uncoupled)}):")
         for value in result.uncoupled:

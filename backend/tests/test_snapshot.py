@@ -1,6 +1,7 @@
 """Keuze en snapshot (F2.9) in de rekenkern: pure functies, synthetische waarden.
 
-Risico's: een gekozen leverancierswaarde die zonder gelijke documentwaarde toch telt, een
+Risico's: een bronwaarde die na een herimport afwijkt van de keuze maar niet als conflict
+verschijnt, een gekozen leverancierswaarde die zonder gelijke documentwaarde toch telt, een
 conflict of één bron zonder keuze die in het snapshot belandt, een vervallen keuze die
 (of waarvan de voorganger) toch telt, en een te korte kalender die het snapshot blokkeert
 in plaats van het onvolledig te maken.
@@ -20,12 +21,14 @@ from aimm.evidence.completeness import (
     current_choices,
     snapshot_observations,
     snapshot_values,
+    with_choices,
 )
 from aimm.evidence.contracts import (
     Choice,
     CompletenessInput,
     CompletenessResult,
     Confirmation,
+    ConfirmationResult,
     ConfirmationStatus,
     FinancialObservation,
     ManualObservation,
@@ -202,6 +205,29 @@ def test_snapshot_vervallen_keuze_telt_niet_en_de_vorige_keuze_ook_niet() -> Non
     assert snapshot_values([conflict], current) == ()
     [item] = withdrawn.values()
     assert (item.choice.id, item.expired) == (choices[0].id, False)
+
+
+def test_bevestiging_toont_een_bronwaarde_die_afwijkt_van_de_keuze_als_conflict() -> None:
+    # Gekozen EODHD 100 tegenover document 99; na een herimport geeft EODHD ook 99.
+    agreed = _confirmation("netto_omzet", "bevestigd", ("eodhd", 99), ("document", 99))
+    single = _confirmation("belastinglast", "één bron", ("eodhd", 4))
+    choices = [_choice("netto_omzet", "eodhd", 100), _choice("belastinglast", "eodhd", 4)]
+
+    [revenue, tax] = with_choices(
+        ConfirmationResult((agreed, single), ()), current_choices(choices, ())
+    ).confirmations
+    expired = with_choices(
+        ConfirmationResult((agreed,), ()),
+        current_choices([_choice("netto_omzet", "document", 100, str(UUID(int=3)))],
+                        (_withdrawn_observation(UUID(int=3)),)),
+    ).confirmations  # fmt: skip
+
+    assert (revenue.status, revenue.reason) == (
+        "conflict",
+        "gekozen eodhd 100 EUR; nu eodhd 99 EUR, document 99 EUR",
+    )
+    assert tax == single  # de keuze is gelijk aan de bronwaarde
+    assert expired == (agreed,)  # een vervallen keuze telt niet
 
 
 def test_snapshot_kalender_met_te_weinig_perioden_is_onvolledig_met_reden() -> None:
