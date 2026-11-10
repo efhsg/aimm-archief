@@ -83,6 +83,19 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Application gebruikt alleen de voordeur van Evidence"
+type = "forbidden"
+source_modules = ["aimm.application"]
+forbidden_modules = [
+    "aimm.evidence.completeness",
+    "aimm.evidence.catalog",
+    "aimm.evidence.normalization",
+    "aimm.evidence.html_text",
+]
+# Alleen directe imports: evidence/api.py gebruikt deze bestanden zelf.
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "Domeinmodules importeren Application niet"
 type = "forbidden"
 source_modules = ["aimm.securities", "aimm.backups", "aimm.evidence"]

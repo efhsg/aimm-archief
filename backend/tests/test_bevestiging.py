@@ -210,6 +210,7 @@ def document(  # noqa: PLR0913 — de waarnemingsvelden blijven expliciet
         unit="bedrag",
         currency="EUR",
         document_id=uuid4(),
+        document_security_id=uuid4(),
         filename="jaarverslag.pdf",
         media_type="application/pdf",
         position=3,

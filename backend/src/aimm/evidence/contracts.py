@@ -297,6 +297,10 @@ class ReportingPeriod:
         return ((self.end - self.start).days + 1) // 7
 
 
+# Eén combinatie van begrip en periode (stroom) of datum (stand).
+type CombinationKey = tuple[str, ReportingPeriod | date]
+
+
 @dataclass(frozen=True, slots=True)
 class Observation:
     """Eén waarneming voor een begrip: over een periode óf op een datum.
@@ -954,8 +958,9 @@ class ManualObservation:
     """Een vastgelegde handmatige waarneming van een onderneming.
 
     De periode staat vast zoals bij het vastleggen: label, soort, begin (alleen bij een
-    stroom) en einde. Een latere kalendercorrectie verschuift haar niet. `withdrawn_at` en
-    `withdrawal_reason` staan er alleen bij een ingetrokken waarneming.
+    stroom) en einde. Een latere kalendercorrectie verschuift haar niet. `document_security_id`
+    is het effect van het document; een ander effect van de onderneming ziet de waarneming ook.
+    `withdrawn_at` en `withdrawal_reason` staan er alleen bij een ingetrokken waarneming.
     """
 
     id: UUID
@@ -969,6 +974,7 @@ class ManualObservation:
     unit: Literal["bedrag", "aantal"]
     currency: str | None
     document_id: UUID
+    document_security_id: UUID
     filename: str
     media_type: DocumentMediaType
     position: int
@@ -1002,6 +1008,10 @@ class ChoiceInput:
     `period` is het label van een actuele kalenderperiode; bij een stand is de combinatie het
     einde van die periode. `origin` (filing-, leverings- of waarneming-ID) is nodig als de
     bronsoort meer dan één verschillende waarde heeft.
+
+    Met `source_path` en `value` (de getoonde waarde als tekst) naast `origin` bindt de keuze
+    aan precies die bronwaarde: is die er niet meer of heeft zij een andere waarde, dan
+    volgt een weigering.
     """
 
     concept: str
@@ -1009,6 +1019,8 @@ class ChoiceInput:
     source: SourceKind
     reason: str
     origin: str | None = None
+    source_path: str | None = None
+    value: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1058,6 +1070,84 @@ class CurrentChoice:
 
 class InvalidChoiceError(ValueError):
     """De keuze of intrekking is ongeldig; de melding zegt waarom. Er is niets vastgelegd."""
+
+
+# Het overzicht in het dossier: de bevestiging, plus `ontbrekend` voor een vereiste combinatie
+# in de kalender zonder bronwaarde en voor een combinatie met alleen historie.
+OverviewStatus = Literal["bevestigd", "conflict", "één bron", "ontbrekend"]
+
+
+@dataclass(frozen=True, slots=True)
+class OverviewValue:
+    """Eén actieve bronwaarde; `observation` alleen bij een documentwaarde. `choosable` zegt
+    of de eigenaar haar kan kiezen: elke waarde bij een conflict, bij één bron alleen een
+    documentwaarde."""
+
+    value: SourceValue
+    observation: ManualObservation | None
+    choosable: bool
+
+
+@dataclass(frozen=True, slots=True)
+class OverviewRow:
+    """Eén combinatie van begrip en periode (stroom) of datum (stand).
+
+    `calendar_label` is het label van de actuele kalenderperiode (bij een datum de periode
+    die daar eindigt, het boekjaar vóór het kwartaal); None als de combinatie niet in de
+    kalender staat; dan is vastleggen niet mogelijk. `withdrawn` zijn de ingetrokken
+    waarnemingen, `current` de actuele keuze (ook als die is vervallen) en `history` de
+    overige keuzes, ook ingetrokken, nieuwste eerst. `choice_needed`: conflict of één bron
+    met een documentwaarde, zonder actuele keuze of met een vervallen keuze.
+    """
+
+    concept: str
+    unit: Literal["bedrag", "aantal"]
+    period: ReportingPeriod | None
+    on_date: date | None
+    calendar_label: str | None
+    status: OverviewStatus
+    reason: str | None
+    values: tuple[OverviewValue, ...]
+    withdrawn: tuple[ManualObservation, ...]
+    current: CurrentChoice | None
+    history: tuple[Choice, ...]
+    choice_needed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarGap:
+    """Een vereiste periode die de kalender nog mist, met de begrippen die haar nodig hebben."""
+
+    reason: str
+    concepts: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmationOverview:
+    rows: tuple[OverviewRow, ...]
+    gaps: tuple[CalendarGap, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SourceListings:
+    """Per bronsoort de notering waarvan Evidence de actuele waarden leest; None als het
+    effect voor die bron geen geldige identifier heeft. Welke notering bij een bron hoort,
+    bepaalt de aanroeper."""
+
+    esef: UUID | None
+    eodhd: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmationState:
+    """De bevestiging zoals Evidence haar afleidt: de actuele kalender, de bevestiging naast
+    de actuele keuzes, per combinatie de actuele keuze (ook vervallen) en het overzicht voor
+    het dossier. Niets is gekozen of opgeslagen."""
+
+    calendar: tuple[FiscalPeriod, ...]
+    result: ConfirmationResult
+    choices: dict[CombinationKey, CurrentChoice]
+    overview: ConfirmationOverview
 
 
 SnapshotOrigin = Literal["bevestigd", "keuze"]

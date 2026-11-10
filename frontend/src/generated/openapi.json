@@ -1353,6 +1353,340 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/confirmation": {
+      "get": {
+        "summary": "Confirmation",
+        "description": "Per begrip en periode wat de bronnen zeggen, met ontbrekende combinaties,\ningetrokken waarnemingen en keuzes; alleen lokaal lezen.",
+        "operationId": "confirmation_api_v1_securities__security_id__confirmation_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/observations": {
+      "post": {
+        "summary": "Record Observation",
+        "description": "Legt een documentwaarde vast voor de onderneming van het effect.",
+        "operationId": "record_observation_api_v1_securities__security_id__observations_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObservationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect"
+          },
+          "415": {
+            "description": "Geen JSON"
+          },
+          "422": {
+            "description": "Ongeldige invoer of geweigerd, met de reden"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/observations/{observation_id}/withdrawal": {
+      "post": {
+        "summary": "Withdraw Observation",
+        "description": "Trekt een waarneming in, met reden; zij blijft zichtbaar als ingetrokken.",
+        "operationId": "withdraw_observation_api_v1_securities__security_id__observations__observation_id__withdrawal_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "observation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Observation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect"
+          },
+          "415": {
+            "description": "Geen JSON"
+          },
+          "422": {
+            "description": "Ongeldige invoer of geweigerd, met de reden"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/choices": {
+      "post": {
+        "summary": "Record Choice",
+        "description": "Kiest een bronwaarde, met reden; met oorsprong, bronpad en waarde alleen precies\ndie getoonde waarde.",
+        "operationId": "record_choice_api_v1_securities__security_id__choices_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoiceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoiceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect"
+          },
+          "415": {
+            "description": "Geen JSON"
+          },
+          "422": {
+            "description": "Ongeldige invoer of geweigerd, met de reden"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/choices/{choice_id}/withdrawal": {
+      "post": {
+        "summary": "Withdraw Choice",
+        "description": "Trekt een keuze in, met reden; daarna geldt weer de vorige keuze, of geen.",
+        "operationId": "withdraw_choice_api_v1_securities__security_id__choices__choice_id__withdrawal_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "choice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Choice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoiceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect"
+          },
+          "415": {
+            "description": "Geen JSON"
+          },
+          "422": {
+            "description": "Ongeldige invoer of geweigerd, met de reden"
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "summary": "Live",
@@ -1525,6 +1859,28 @@
         ],
         "title": "BackupOverviewResponse"
       },
+      "CalendarGap": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "concepts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Concepts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "concepts"
+        ],
+        "title": "CalendarGap",
+        "description": "Een vereiste periode die de kalender nog mist, met de begrippen die haar nodig hebben."
+      },
       "CapitalAction": {
         "properties": {
           "kind": {
@@ -1640,6 +1996,214 @@
         "title": "CapitalAction",
         "description": "Dividend (onaangepast bedrag) of splitsing (teller/noemer); `ex_date` is de EODHD-`date`."
       },
+      "ChoiceRequest": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "esef",
+              "eodhd",
+              "document"
+            ],
+            "title": "Source"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "source_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Path"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "concept",
+          "period",
+          "source",
+          "reason"
+        ],
+        "title": "ChoiceRequest",
+        "description": "Een keuze met reden. Met `origin`, `source_path` en `value` (de getoonde waarde) kiest\nEvidence alleen precies die bronwaarde."
+      },
+      "ChoiceResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "period_kind": {
+            "type": "string",
+            "enum": [
+              "boekjaar",
+              "kwartaal"
+            ],
+            "title": "Period Kind"
+          },
+          "period_label": {
+            "type": "string",
+            "title": "Period Label"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Period End"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "bedrag",
+              "aantal"
+            ],
+            "title": "Unit"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "esef",
+              "eodhd",
+              "document"
+            ],
+            "title": "Source"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "source_path": {
+            "type": "string",
+            "title": "Source Path"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "withdrawal_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawal Reason"
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "concept",
+          "period_kind",
+          "period_label",
+          "period_start",
+          "period_end",
+          "value",
+          "unit",
+          "currency",
+          "source",
+          "origin",
+          "source_path",
+          "reason",
+          "recorded_at",
+          "withdrawn_at",
+          "withdrawal_reason"
+        ],
+        "title": "ChoiceResponse",
+        "description": "Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken\nwaarneming kiest (alleen zinvol bij de actuele keuze)."
+      },
       "CompanyDataResponse": {
         "properties": {
           "datasets": {
@@ -1682,6 +2246,169 @@
         ],
         "title": "ConfirmReportingIdentityRequest",
         "description": "De bevestigde kandidaat en de doelnotering; onbekende velden geven 422."
+      },
+      "ConfirmationResponse": {
+        "properties": {
+          "calendar": {
+            "items": {
+              "$ref": "#/components/schemas/FiscalPeriodResponse"
+            },
+            "type": "array",
+            "title": "Calendar"
+          },
+          "missing_sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Sources"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarGap"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmationRowResponse"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calendar",
+          "missing_sources",
+          "gaps",
+          "rows"
+        ],
+        "title": "ConfirmationResponse",
+        "description": "De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de\nbronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist."
+      },
+      "ConfirmationRowResponse": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "bedrag",
+              "aantal"
+            ],
+            "title": "Unit"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportingPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Date"
+          },
+          "period_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Label"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "bevestigd",
+              "conflict",
+              "één bron",
+              "ontbrekend"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "choice_needed": {
+            "type": "boolean",
+            "title": "Choice Needed"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/SourceValueResponse"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "withdrawn": {
+            "items": {
+              "$ref": "#/components/schemas/ObservationResponse"
+            },
+            "type": "array",
+            "title": "Withdrawn"
+          },
+          "current_choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChoiceResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ChoiceResponse"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept",
+          "unit",
+          "period",
+          "on_date",
+          "period_label",
+          "status",
+          "reason",
+          "choice_needed",
+          "values",
+          "withdrawn",
+          "current_choice",
+          "history"
+        ],
+        "title": "ConfirmationRowResponse",
+        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk."
       },
       "CreateSecurityRequest": {
         "properties": {
@@ -1819,6 +2546,39 @@
         ],
         "title": "DatasetStatus",
         "description": "Actualiteit van één dataset van één notering.\n\n`last_success` is de import waarvan de levering de actuele dataset is; `last_failure`\nstaat er alleen als die later kwam."
+      },
+      "DisputedValue": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "esef",
+              "eodhd"
+            ],
+            "title": "Source"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "source_path": {
+            "type": "string",
+            "title": "Source Path"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "origin",
+          "source_path",
+          "value"
+        ],
+        "title": "DisputedValue",
+        "description": "De waarde die een correctie betwist, met haar vindplaats: bronsoort, filing- of\nleverings-ID, bronpad en waarde. De bronwaarde zelf verandert niet."
       },
       "DocumentOriginResponse": {
         "properties": {
@@ -2157,6 +2917,45 @@
         ],
         "title": "ExtractionResponse",
         "description": "De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of\ntekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en\nbij `mislukt`."
+      },
+      "FiscalPeriodResponse": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "boekjaar",
+              "kwartaal"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "start",
+          "end",
+          "source"
+        ],
+        "title": "FiscalPeriodResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2589,6 +3388,237 @@
         ],
         "title": "ListingRequest"
       },
+      "ObservationRequest": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "position": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "title": "Position"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "corrects": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "esef",
+                  "eodhd"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrects"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "concept",
+          "period",
+          "value",
+          "document_id",
+          "position",
+          "reason"
+        ],
+        "title": "ObservationRequest",
+        "description": "Een documentwaarde: begrip, label van een kalenderperiode, waarde als tekst, valuta\n(niet bij een aantal), document, fysieke pagina of passage vanaf 1, en reden."
+      },
+      "ObservationResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "period_kind": {
+            "type": "string",
+            "enum": [
+              "boekjaar",
+              "kwartaal"
+            ],
+            "title": "Period Kind"
+          },
+          "period_label": {
+            "type": "string",
+            "title": "Period Label"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Period End"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "bedrag",
+              "aantal"
+            ],
+            "title": "Unit"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "document_security_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Security Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "text/html",
+              "text/plain"
+            ],
+            "title": "Media Type"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          },
+          "disputed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DisputedValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "withdrawal_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawal Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "concept",
+          "period_kind",
+          "period_label",
+          "period_start",
+          "period_end",
+          "value",
+          "unit",
+          "currency",
+          "document_id",
+          "document_security_id",
+          "filename",
+          "media_type",
+          "position",
+          "location",
+          "reason",
+          "recorded_at",
+          "disputed",
+          "withdrawn_at",
+          "withdrawal_reason"
+        ],
+        "title": "ObservationResponse",
+        "description": "Een handmatige waarneming met haar vindplaats; `document_security_id` is het effect\nvan het document. `withdrawn_at` en `withdrawal_reason` alleen na intrekken."
+      },
       "PassageResponse": {
         "properties": {
           "document_id": {
@@ -2916,6 +3946,42 @@
         "title": "ReportingListing",
         "description": "Een notering als doel voor de rapportage-identiteit.\n\n`existing_code` is een identifier van de rapportagebron die vandaag of later geldt;\nbevestigen vervangt die niet."
       },
+      "ReportingPeriod": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "boekjaar",
+              "kwartaal",
+              "reeks"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "start",
+          "end"
+        ],
+        "title": "ReportingPeriod",
+        "description": "Verslagperiode uit de boekjaarkalender, of een reeks (`kind` \"reeks\")."
+      },
       "SecurityResponse": {
         "properties": {
           "id": {
@@ -3015,6 +4081,88 @@
         "title": "SecuritySearchResponse",
         "description": "Voorstellen voor het aanmaakformulier: gewone aandelen per ISIN, primaire notering eerst."
       },
+      "SourceValueResponse": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "esef",
+              "eodhd",
+              "document"
+            ],
+            "title": "Source"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "bedrag",
+              "aantal"
+            ],
+            "title": "Unit"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "source_path": {
+            "type": "string",
+            "title": "Source Path"
+          },
+          "disputed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DisputedValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObservationResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "choosable": {
+            "type": "boolean",
+            "title": "Choosable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "value",
+          "unit",
+          "currency",
+          "origin",
+          "source_path",
+          "disputed",
+          "observation",
+          "choosable"
+        ],
+        "title": "SourceValueResponse",
+        "description": "Eén bronwaarde met vindplaats: `origin` is het filing-, leverings- of waarneming-ID.\n`observation` alleen bij een documentwaarde. `choosable` zegt of zij te kiezen is."
+      },
       "UnlockRequest": {
         "properties": {
           "key": {
@@ -3068,6 +4216,20 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WithdrawalRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "WithdrawalRequest"
       }
     },
     "securitySchemes": {

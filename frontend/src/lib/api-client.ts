@@ -31,6 +31,17 @@ type Listing = components["schemas"]["Listing"];
 type ProviderIdentifier = components["schemas"]["ProviderIdentifier"];
 type RenameSecurityRequest = components["schemas"]["RenameSecurityRequest"];
 type UnlockRequest = components["schemas"]["UnlockRequest"];
+export type Confirmation = components["schemas"]["ConfirmationResponse"];
+export type ConfirmationRow = components["schemas"]["ConfirmationRowResponse"];
+export type SourceValueInfo = components["schemas"]["SourceValueResponse"];
+export type ObservationInfo = components["schemas"]["ObservationResponse"];
+export type ChoiceInfo = components["schemas"]["ChoiceResponse"];
+export type ObservationRequest = components["schemas"]["ObservationRequest"];
+export type ChoiceRequest = components["schemas"]["ChoiceRequest"];
+type DisputedValue = components["schemas"]["DisputedValue"];
+type ReportingPeriod = components["schemas"]["ReportingPeriod"];
+type FiscalPeriodInfo = components["schemas"]["FiscalPeriodResponse"];
+type CalendarGap = components["schemas"]["CalendarGap"];
 
 export type ApiErrorKind =
   | "unauthorized"
@@ -605,6 +616,166 @@ export async function downloadDocument(
     if (signal.aborted) throw error;
     throw new ApiError("network", "Het document kon niet volledig worden opgehaald.");
   }
+}
+
+// --- Bevestiging (F2.9) ------------------------------------------------------------------
+// Status, ontbrekend, vervallen en wat te kiezen is komen van de API; waarden blijven
+// decimale tekst. Alleen lokale gegevens: geen leverancier of register.
+
+const SOURCES: readonly SourceValueInfo["source"][] = ["esef", "eodhd", "document"];
+const UNITS: readonly SourceValueInfo["unit"][] = ["bedrag", "aantal"];
+const PERIOD_KINDS: readonly ReportingPeriod["kind"][] = ["boekjaar", "kwartaal", "reeks"];
+const OVERVIEW_STATUSES: readonly ConfirmationRow["status"][] = [
+  "bevestigd", "conflict", "één bron", "ontbrekend",
+];
+
+function pick<T>(options: readonly T[], value: unknown): T {
+  const found = options.find((item) => item === value);
+  if (found === undefined) throw unexpected();
+  return found;
+}
+
+function text(value: unknown): string {
+  if (typeof value !== "string") throw unexpected();
+  return value;
+}
+
+function nullableText(value: unknown): string | null {
+  if (!isNullableString(value)) throw unexpected();
+  return value;
+}
+
+function list<T>(value: unknown, parse: (item: unknown) => T): T[] {
+  if (!Array.isArray(value)) throw unexpected();
+  return value.map(parse);
+}
+
+function record(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw unexpected();
+  return value;
+}
+
+function parseDisputed(value: unknown): DisputedValue | null {
+  if (value === null) return null;
+  const item = record(value);
+  return { source: pick(["esef", "eodhd"] as const, item.source), origin: text(item.origin),
+    source_path: text(item.source_path), value: text(item.value) };
+}
+
+function parseObservation(value: unknown): ObservationInfo {
+  const item = record(value);
+  if (typeof item.position !== "number") throw unexpected();
+  return {
+    id: text(item.id), concept: text(item.concept),
+    period_kind: pick(["boekjaar", "kwartaal"] as const, item.period_kind),
+    period_label: text(item.period_label), period_start: nullableText(item.period_start),
+    period_end: text(item.period_end), value: text(item.value), unit: pick(UNITS, item.unit),
+    currency: nullableText(item.currency), document_id: text(item.document_id),
+    document_security_id: text(item.document_security_id), filename: text(item.filename),
+    media_type: pick(MEDIA_TYPES, item.media_type), position: item.position,
+    location: text(item.location), reason: text(item.reason), recorded_at: text(item.recorded_at),
+    disputed: parseDisputed(item.disputed), withdrawn_at: nullableText(item.withdrawn_at),
+    withdrawal_reason: nullableText(item.withdrawal_reason),
+  };
+}
+
+function parseChoice(value: unknown): ChoiceInfo {
+  const item = record(value);
+  if (typeof item.expired !== "boolean") throw unexpected();
+  return {
+    id: text(item.id), concept: text(item.concept),
+    period_kind: pick(["boekjaar", "kwartaal"] as const, item.period_kind),
+    period_label: text(item.period_label), period_start: nullableText(item.period_start),
+    period_end: text(item.period_end), value: text(item.value), unit: pick(UNITS, item.unit),
+    currency: nullableText(item.currency), source: pick(SOURCES, item.source),
+    origin: text(item.origin), source_path: text(item.source_path), reason: text(item.reason),
+    recorded_at: text(item.recorded_at), withdrawn_at: nullableText(item.withdrawn_at),
+    withdrawal_reason: nullableText(item.withdrawal_reason), expired: item.expired,
+  };
+}
+
+function parseSourceValue(value: unknown): SourceValueInfo {
+  const item = record(value);
+  if (typeof item.choosable !== "boolean") throw unexpected();
+  return {
+    source: pick(SOURCES, item.source), value: text(item.value), unit: pick(UNITS, item.unit),
+    currency: nullableText(item.currency), origin: text(item.origin),
+    source_path: text(item.source_path), disputed: parseDisputed(item.disputed),
+    observation: item.observation === null ? null : parseObservation(item.observation),
+    choosable: item.choosable,
+  };
+}
+
+function parsePeriod(value: unknown): ReportingPeriod | null {
+  if (value === null) return null;
+  const item = record(value);
+  return { kind: pick(PERIOD_KINDS, item.kind), label: text(item.label), start: text(item.start),
+    end: text(item.end) };
+}
+
+function parseRow(value: unknown): ConfirmationRow {
+  const item = record(value);
+  if (typeof item.choice_needed !== "boolean") throw unexpected();
+  return {
+    concept: text(item.concept), unit: pick(UNITS, item.unit), period: parsePeriod(item.period),
+    on_date: nullableText(item.on_date), period_label: nullableText(item.period_label),
+    status: pick(OVERVIEW_STATUSES, item.status), reason: nullableText(item.reason),
+    choice_needed: item.choice_needed, values: list(item.values, parseSourceValue),
+    withdrawn: list(item.withdrawn, parseObservation),
+    current_choice: item.current_choice === null ? null : parseChoice(item.current_choice),
+    history: list(item.history, parseChoice),
+  };
+}
+
+function parseFiscalPeriod(value: unknown): FiscalPeriodInfo {
+  const item = record(value);
+  return { kind: pick(["boekjaar", "kwartaal"] as const, item.kind), label: text(item.label),
+    start: text(item.start), end: text(item.end), source: text(item.source) };
+}
+
+function parseGap(value: unknown): CalendarGap {
+  const item = record(value);
+  return { reason: text(item.reason), concepts: list(item.concepts, text) };
+}
+
+function securityPath(securityId: string): string {
+  return `/api/v1/securities/${encodeURIComponent(securityId)}`;
+}
+
+export async function getConfirmation(securityId: string, signal: AbortSignal): Promise<Confirmation> {
+  const body = record(await requestJson(`${securityPath(securityId)}/confirmation`, signal));
+  return { calendar: list(body.calendar, parseFiscalPeriod), missing_sources: list(body.missing_sources, text),
+    gaps: list(body.gaps, parseGap), rows: list(body.rows, parseRow) };
+}
+
+// Eén poging, geen retry; een weigering (422) geeft de melding van de API.
+export async function recordObservation(
+  securityId: string, body: ObservationRequest, signal: AbortSignal,
+): Promise<ObservationInfo> {
+  return parseObservation(await requestJson(`${securityPath(securityId)}/observations`, signal,
+    { method: "POST", body }));
+}
+
+export async function withdrawObservation(
+  securityId: string, observationId: string, reason: string, signal: AbortSignal,
+): Promise<ObservationInfo> {
+  const path = `${securityPath(securityId)}/observations/${encodeURIComponent(observationId)}/withdrawal`;
+  return parseObservation(await requestJson(path, signal, { method: "POST", body: { reason } }));
+}
+
+// Met oorsprong, bronpad en de getoonde waarde: de API kiest alleen precies die bronwaarde.
+export async function recordChoice(
+  securityId: string, body: ChoiceRequest, signal: AbortSignal,
+): Promise<ChoiceInfo> {
+  return parseChoice(await requestJson(`${securityPath(securityId)}/choices`, signal,
+    { method: "POST", body }));
+}
+
+export async function withdrawChoice(
+  securityId: string, choiceId: string, reason: string, signal: AbortSignal,
+): Promise<ChoiceInfo> {
+  const path = `${securityPath(securityId)}/choices/${encodeURIComponent(choiceId)}/withdrawal`;
+  return parseChoice(await requestJson(path, signal, { method: "POST", body: { reason } }));
 }
 
 export async function unlock(key: string, signal: AbortSignal): Promise<void> {

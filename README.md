@@ -28,7 +28,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
-| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging, waarneming, keuze en snapshot (F2.9) met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging, waarneming, keuze en snapshot (F2.9), ook via de API van het dossier, met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
@@ -585,6 +585,34 @@ docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
   of import verandert geen bestaand snapshot.
 - `snapshot toon` geeft zonder ID de lijst (ID, peildatum, catalogusversie, uitkomst en
   vastlegmoment), met ID de opgenomen waarden en de afwijkingen.
+
+### Bevestiging in het dossier
+
+Het dossier van een aandeel heeft een onderdeel **Bevestiging**, naast de CLI. Het toont per
+begrip en periode of datum de status, de waarden per bron (exact, met cijfergroepering) en
+de vindplaats van elke waarde. Daarnaast staan de vereiste combinaties van bedragen en
+aantallen volgens de catalogus en de kalender op de datum van vandaag: zonder bronwaarde
+zijn ze `ontbrekend`. Een vereiste periode die de kalender mist, staat er als tekort met de
+reden; vul de kalender aan met `aimm kalender`. Zonder kalender vraagt het overzicht eerst
+om `aimm kalender`. Kalender en import blijven CLI.
+
+- **Filters:** alles, **Keuze nodig** (conflict, of één bron met een documentwaarde, zonder
+  geldige keuze) en per periode.
+- **Waarneming vastleggen** staat bij één bron zonder document en bij ontbrekend, als de
+  periode in de kalender staat: document, pagina of passage, waarde, valuta, reden en
+  eventueel wat de waarde corrigeert. **Waarneming intrekken** vraagt een reden; de
+  waarneming blijft zichtbaar als ingetrokken.
+- **Kies deze waarde** staat bij elke waarde van een conflict en bij de documentwaarde van
+  één bron, met verplichte reden. De keuze bindt aan de getoonde waarde: heeft een import
+  die intussen veranderd, dan weigert de API ("gewijzigd sinds het laden") en laad je
+  opnieuw. Onder de regel staat de actuele keuze, of `keuze vervallen`, en de geschiedenis.
+- Een klik op de vindplaats van een documentwaarde opent de leesweergave op die pagina of
+  passage, in het dossier van het effect van het document.
+
+De routes staan onder `/api/v1/securities/{security_id}`: `GET /confirmation`,
+`POST /observations`, `POST /observations/{id}/withdrawal`, `POST /choices` en
+`POST /choices/{id}/withdrawal`. Een weigering wordt `422` met de melding; er is dan niets
+opgeslagen. Alles is lokaal: geen request naar een leverancier of register.
 
 ## Bedrijfsdata: EODHD-import (F2.6)
 

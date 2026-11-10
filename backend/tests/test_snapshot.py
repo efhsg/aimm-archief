@@ -98,6 +98,7 @@ def _withdrawn_observation(observation_id: UUID) -> ManualObservation:
         unit="bedrag",
         currency="EUR",
         document_id=uuid4(),
+        document_security_id=uuid4(),
         filename="bron.txt",
         media_type="text/plain",
         position=1,
