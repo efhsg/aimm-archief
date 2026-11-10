@@ -36,7 +36,8 @@ de voortgang staat alleen in de todo.
    dossier toont geen knop voor een leverancier of register. Zonder kalender verwijst het
    overzicht naar `aimm kalender`.
 5. **Acceptatie via de bestaande live-proef.** `verify-f2.9-live.sh` doet de waarneming en de
-   keuze voortaan deels via de API. Een korte browsercontrole staat bij de meetbare acceptatie.
+   keuze voortaan deels via de API. De browsercontrole is stap 2 van de Acceptatietest
+   eigenaar, in de acceptatieomgeving met gratis bronnen.
 6. **Een keuze bindt aan de getoonde waarde.** Tussen laden en klikken kan een import de
    bronwaarde veranderen. De browser stuurt daarom oorsprong, bronpad en de getoonde waarde
    mee; Evidence kiest alleen precies die waarde en weigert anders. Dit is een kleine
@@ -190,21 +191,9 @@ wegwerpproject:
      `GET /confirmation` van effect B van dezelfde onderneming, met het effect-ID van A.
 3. **Leespad:** `GET /confirmation` met geblokkeerd netwerk geeft nul requests.
 4. Bevestiging, waarneming, keuze en snapshot via de CLI blijven ongewijzigd groen.
-5. **Korte browsercontrole** ([testing](../../../.claude/rules/testing.md#proportioneel-testen))
-   in een wegwerpproject met een ESEF-import, een kalender en een document. Controleer:
-   - het overzicht toont `bevestigd`, `conflict`, `één bron` en `ontbrekend`, en het filter
-     "Keuze nodig" laat alleen conflicten en één bron met een document zonder geldige keuze
-     zien; na kiezen verdwijnt de combinatie uit dat filter;
-   - een klik op een vindplaats opent de lezer op die pagina;
-   - een waarneming vastleggen maakt van één bron een conflict;
-   - kiezen bij dat conflict toont `gekozen: …`, intrekken laat de keuze in de geschiedenis
-     staan;
-   - opnieuw kiezen en daarna de gekozen waarneming intrekken toont de waarneming als
-     ingetrokken en de keuze als vervallen;
-   - een kalendertekort staat als uitleg met `aimm kalender`, zonder invoerknop;
-   - een keuze zonder reden toont een melding en verandert het overzicht niet.
-
-   Het verslag noemt de uitkomst.
+5. **Korte browsercontrole** ([testing](../../../.claude/rules/testing.md#proportioneel-testen)):
+   de bouwer voert stap 2 van de Acceptatietest eigenaar uit in een wegwerpproject van de
+   branch. Het verslag noemt per handeling de uitkomst.
 
 ## Beoordeelbare acceptatie
 
@@ -213,6 +202,8 @@ wegwerpproject:
   en de pure functies. De controle op de getoonde waarde zit in `Evidence.record_choice`,
   binnen dezelfde transactie als het opslaan.
 - Het overzicht berekent niets zelf: status, ontbrekend en vervallen komen uit de API.
+- Waarden gaan als decimale tekst door API en browser; de weergave groepeert cijfers zonder
+  omzetting naar een JavaScript-getal, zodat geen cijfer of decimaal wegvalt.
 - Transporttypen in de frontend zijn gegenereerd uit OpenAPI.
 - Tests toetsen de vertaling en de weigering zonder opslag, geen regels die de integratietests
   van run 113 en 115 al dekken.
@@ -240,12 +231,47 @@ wegwerpproject:
    gelijk, werkboom schoon), de API-stappen uit Resultaat §5 met hun status en meldingen, en
    "Sleutel niet gevonden".
 
-Deze stap doet dezelfde ene betaalde EODHD-request als de bestaande proef; andere betaalde
-aanroepen niet.
+   Deze stap doet dezelfde ene betaalde EODHD-request als de bestaande proef; andere betaalde
+   aanroepen niet.
 
-Akkoord als de stap exit 0 geeft. Ontbreekt de sleutel in de omgeving van de
-acceptatieproef, dan blijft de stap open en draait Erwin dit ene commando zelf in de
-werkboom van de branch.
+2. **Browsercontrole** in de acceptatieomgeving van de branch (`ACCEPTANCE_URL`, het
+   Compose-project van de werkboom). Geen sleutel en geen betaalde request; ESEF, GLEIF en
+   het jaarverslag zijn gratis. Voer de commando's uit in de werkboom van de branch.
+   1. Maak in de browser het aandeel aan, handmatig: Koninklijke Ahold Delhaize N.V.,
+      naam Ahold Delhaize, ISIN NL0011794037, aandelenklasse Gewoon, notering XAMS AD in EUR.
+      Bevestig in het dossier de rapportage-identiteit met LEI 724500C9GNBV20UYRX36. Het
+      effect-ID staat in de adresbalk (`/aandelen/<effect-id>`).
+   2. `docker compose exec -T api aimm import esef <effect-id> --filing 23719`: de uitvoer
+      bevat `gepubliceerd`.
+   3. Leg de boekjaren vast:
+
+      ```bash
+      docker compose exec -T api aimm kalender vastleggen <effect-id> --soort boekjaar --label 2025 --begin 2024-12-30 --einde 2025-12-28 --bron "ESEF filing 23719"
+      docker compose exec -T api aimm kalender vastleggen <effect-id> --soort boekjaar --label 2024 --begin 2024-01-01 --einde 2024-12-29 --bron "ESEF filing 23719"
+      ```
+
+   4. Voeg in het dossier het jaarverslag toe vanaf
+      `https://media.aholddelhaize.com/media/xiknotj4/financial-statements-and-sustainability-notes.pdf`,
+      brontype jaarverslag; wacht tot de extractie gereed is.
+   5. Open Bevestiging. Verwacht: ESEF-waarden als `één bron`, `ontbrekend` voor combinaties
+      zonder waarde, een kalendertekort met `aimm kalender` en zonder invoerknop, en een leeg
+      filter "Keuze nodig".
+   6. Leg bij `netto_omzet` 2024 een waarneming vast: 89356000000 EUR, pagina 3, reden
+      "Resultatenrekening". Verwacht: `bevestigd`, waarde `89.356.000.000 EUR`. Een klik op de
+      vindplaats opent de lezer op pagina 3.
+   7. Leg bij `resultaat_voor_belasting` 2025 een waarneming vast: 2895000001 EUR, pagina 3,
+      reden "Proef: afwijking". Verwacht: `conflict`, zichtbaar onder "Keuze nodig".
+   8. Kies de documentwaarde zonder reden. Verwacht: een melding; het overzicht blijft gelijk.
+   9. Kies de documentwaarde met reden "Proef". Verwacht: `gekozen: document
+      2.895.000.001 EUR — Proef`; de combinatie verdwijnt uit "Keuze nodig".
+   10. Trek de keuze in en kies opnieuw. Verwacht: de eerste keuze staat ingetrokken in de
+       geschiedenis.
+   11. Trek de waarneming van stap 7 in, met reden. Verwacht: de waarneming staat als
+       ingetrokken, de keuze als vervallen, en de combinatie is weer `één bron`.
+
+Akkoord als stap 1 exit 0 geeft en elke handeling van stap 2 de verwachte uitkomst heeft.
+Ontbreekt de sleutel in de omgeving van de acceptatieproef, dan blijft stap 1 open en draait
+Erwin dit ene commando zelf in de werkboom van de branch.
 
 ## Buiten deze opdracht
 
