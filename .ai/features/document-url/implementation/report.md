@@ -1,0 +1,124 @@
+# Document toevoegen vanaf een URL — Uitvoering (run 114)
+
+**Spec:** [spec.md](../spec.md), SHA-256 `46a8264a…5a295da`, broncommit `d44f5fb`.
+**Branch:** `delivery/run-114-document-url`, codecommit `0af1913`. Dit verslag beschrijft
+alleen de bouwstap.
+
+## Resultaat
+
+- **Poort `WebSource`** (`evidence/api.py`) met contract `WebPage` en de fouten
+  `WebSourceRefusedError` (HTTP 422) en `WebSourceUnavailableError` (HTTP 502) in
+  `contracts.py`. De adapter `evidence/adapters/web.py` (`HttpWebSource`) controleert de URL
+  (`http`/`https`, geen inloggegevens, hooguit 2048 tekens, geen spaties of
+  besturingstekens), lost de host op en weigert als één adres niet openbaar is
+  (`address_allowed`: `is_global` en geen multicast, ook IPv4 binnen IPv6). De verbinding
+  gaat naar het gecontroleerde adres (`_PinnedHTTP(S)Connection`; TLS controleert op de
+  hostnaam). Bij elke omleiding opnieuw; hooguit vijf; 30 seconden voor het geheel; hooguit
+  `DOCUMENT_MAX_BYTES`; alleen PDF, HTML en tekst; User-Agent `AIMM/0.1.0`; geen cookies of
+  proxy. Alleen `bootstrap.py` importeert de adapter (`Runtime.web_source`).
+- **`html_passages`** in de nieuwe pure module `evidence/html_text.py` (extractor
+  `aimm-html`, versie 1), met `html_details` voor titel en publicatiedatum (alleen precies
+  één geldige `article:published_time`). Opgenomen in het importcontract "geen
+  infrastructuur".
+- **HTML als documenttype**: `DocumentMediaType` krijgt `text/html`; ook een upload van
+  `.html` wordt zo uitgelezen. `DocumentReader` kiest `html_passages` met de bewaarde charset.
+- **Migratie 0014**: `ck_documents_media_type` met `text/html`, kolom `charset` (zonder
+  wijzigrecht voor `aimm_app`) en tabel `evidence.document_origins` (primaire sleutel
+  document + gevraagde URL, sleutel naar `documents` zonder cascade; `aimm_app`: `SELECT,
+  INSERT, DELETE`). Alleen vooruit.
+- **Use-case `add_document_from_url`**: aandeel en brontype eerst (ongeldig haalt niets op),
+  ophalen buiten elke transactie, daarna `prepare_web_document` en het gedeelde pad
+  `_store_document` (ook gebruikt door `add_document`). Bekende inhoud krijgt de herkomst
+  erbij via `Evidence.add_origin` onder een gedeelde rijvergrendeling; een intussen
+  verwijderd document wordt dan nieuw. Wissen (F2.4) verwijdert de herkomst in dezelfde
+  transactie.
+- **HTTP**: `POST /api/v1/securities/{id}/documents/url` (eigen router), 201/200/404/422/502;
+  de toegangscontrole eist hier JSON (415). `DocumentResponse.origins`, oudste eerst.
+  OpenAPI en gegenereerde typen bijgewerkt.
+- **Frontend**: formulier "Toevoegen vanaf URL" met brontype naast de upload; per herkomst
+  de bron-URL als externe link (`rel="noopener noreferrer"`) met het ophaalmoment. De upload
+  accepteert ook HTML.
+- **Live-proef** `scripts/verify-document-url-live.sh` (geen regel in `verify-select.sh`).
+- **Documentatie**: README (sectie Document toevoegen vanaf een URL, HTML bij Tekst van
+  documenten, scripttabel), ARCHITECTURE.md (Evidence), codestandaard (Leespad).
+
+### Keuzes binnen de spec
+
+- De charset wordt alleen bij HTML bewaard; PDF en tekst lezen geen charset.
+- `title` telt niet als passage: het is metadata, geen paginatekst.
+- Een te groot antwoord geeft 422 (zoals een te groot bestand), een time-out, te veel
+  omleidingen of een HTTP-fout 502.
+- De download krijgt naast `attachment` en `nosniff` ook `Content-Security-Policy: sandbox`,
+  voor de invariant dat AIMM geen opgehaalde HTML als pagina toont.
+- Bestaande tests: naast de weggehaalde `text/html`-regel in
+  `test_refusals_leave_no_metadata_and_no_file` is in `test_document_rules.py` dezelfde
+  weigering van `text/html` vervangen door `image/png`. De e2e-fixture kreeg `origins: []`
+  en de upload wordt binnen het formulier "Bestand toevoegen" gezocht (er zijn nu twee
+  brontypevelden).
+
+## Tests
+
+- `tests/test_web_source.py` (zonder database, 18 gevallen): de zes interne adressen, een
+  naam naar een privé-adres en een naam met een openbaar én een privé-adres worden zonder
+  verbinding geweigerd; `ftp:`, inloggegevens, te lang, geen host en een spatie ook. Met
+  een lokale testserver en een regel die alleen `127.0.0.1` toestaat: PDF, HTML
+  (`windows-1252`) en tekst met mediatype en charset; omleiding gevolgd en een omleiding
+  naar een privé-adres geweigerd zonder request; een nepresolver met eerst `127.0.0.1` en
+  daarna `10.0.0.1` geeft precies één verbinding, naar `127.0.0.1`; `image/png`, te groot,
+  zes omleidingen, time-out, `HTTP 404` en `HTTP 500` geven een fout zonder pagina-inhoud.
+- `tests/test_html_text.py` (puur, 5): volgorde van koppen, alinea's, lijstitems en
+  tabelrijen zonder script-, stijl- en andere overgeslagen tekst; `Omzet | 100`; alleen
+  script geeft geen passages; charset uit document, `meta charset`, `http-equiv` en UTF-8
+  met vervanging; titel en publicatiedatum.
+- `tests/test_document_url_integration.py` (PostgreSQL, 7): HTML-URL 201 met herkomst en
+  `bezig`, daarna `gereed`, opnieuw 200 met één herkomst, download `attachment`/`nosniff`;
+  upload + URL A + URL B één document met herkomst A en B, gewijzigde inhoud op A 201 en het
+  oude document ongewijzigd; ingetrokken document 200 met intrekmoment; `windows-1252` alleen
+  in de header gelijk bij herextractie; 401/403/415 en drie ongeldige verzoeken zonder
+  request, 422/502 en onbekend aandeel zonder document of bestand; lijst, passages,
+  herextractie en `aimm bevestiging` met geblokkeerd netwerk nul requests, en wissen wist de
+  herkomst; dezelfde keten met de rechten van `aimm_app`.
+
+## Uitvoering
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD` (201 unit-tests) |
+| Integratie | `docker compose run --build --rm test` | 0 | `86 passed, 201 deselected` |
+| Verify | `sh scripts/verify-1b.sh` | 0 | `ALLE CONTROLES GESLAAGD` |
+| Verify | `sh scripts/verify-f2.1.sh` | 0 | `F2.1 VERIFICATIE GESLAAGD` |
+| Verify | `sh scripts/verify-f2.6.sh` | 0 | `F2.6 VERIFICATIE GESLAAGD` |
+| Live-proef | `sh scripts/verify-document-url-live.sh` | 0 | `VERIFICATIE GESLAAGD`, bronversie `0af1913` begin en einde, werkboom schoon |
+
+Een eerste poging om de vier verify-scripts tegelijk te draaien faalde vóór de controles
+met `no space left on device` bij het uitpakken van de Playwright-image op de gedeelde
+Docker-engine; na elkaar slaagden ze alle vier. Laag 1 en de integratiesuite draaiden op
+de werkboom met dezelfde inhoud als `0af1913`, vóór de commit.
+
+Beslissende uitvoer van de live-proef:
+
+```
+STATUS 201 / MEDIATYPE application/pdf / SHA256 b4f2e280…fdae91 / EXTRACTIE gereed 111
+STATUS 200 (dezelfde URL, hetzelfde document-ID)
+STATUS 201 / MEDIATYPE text/html / HERKOMST https://www.rfc-editor.org/rfc/rfc9110.html titel: RFC 9110: HTTP Semantics
+EXTRACTIE gereed 3460 / PASSAGE HTTP Semantics ja / PASSAGE <script nee
+http://127.0.0.1:8000/health/live: STATUS 422, MELDING Het adres van de host is niet toegestaan., DOCUMENTEN 2
+http://169.254.169.254/: STATUS 422, MELDING Het adres van de host is niet toegestaan., DOCUMENTEN 2
+```
+
+**Browsercontrole** (eenmalig Playwright-script in `artifacts/browser-doc-url/`, in het
+Compose-project van deze worktree, daarna met `down --volumes` opgeruimd): vanuit het dossier
+`https://www.rfc-editor.org/rfc/rfc2606.html` met brontype Toezichthouder toegevoegd gaf de
+melding "rfc2606.html is opgehaald en toegevoegd als Toezichthouder." en de regel "Bron:
+https://www.rfc-editor.org/rfc/rfc2606.html · opgehaald 10 nov 2026, 00:20" met een link
+`rel="noopener noreferrer"`, `target="_blank"`. Die pagina heeft geen `<title>`, dus de naam
+komt uit het URL-pad. `http://127.0.0.1:8000/health/live` toonde "Het adres van de host is
+niet toegestaan." en geen nieuwe regel (1 regel). Exit 0, `BROWSERCONTROLE GESLAAGD`.
+
+Zelfcontrole: 2 punten hersteld (Correct: een omleiding naar een niet-ASCII-pad of -host
+gaf een onverwachte fout; Compleet: de e2e-fixture miste `origins`).
+
+## Open punten
+
+- Het oplossen van de hostnaam (`getaddrinfo`) valt buiten de tijdlimiet van 30 seconden;
+  Python biedt daar geen time-out voor. Het ophalen zelf (verbinden en lezen) is begrensd.
