@@ -6,9 +6,11 @@ document of database, en geven bij herextractie dezelfde uitkomst. Elke HTML-bro
 
 Passages: een nieuwe passage begint bij elk blokelement; een tabelrij is één passage met
 de cellen gescheiden door ` | `, en blokelementen binnen een cel beginnen geen nieuwe
-passage. `script`, `style`, `noscript`, `template`, `svg` en `iframe` tellen niet mee,
-net als `title` (metadata, geen paginatekst). Witruimte wordt samengevoegd, entiteiten
-gedecodeerd en lege passages weggelaten.
+passage. Een lege cel houdt haar plaats, zodat een waarde onder haar eigen kolom blijft;
+inline-elementen (`strong`, `span`) voegen nergens witruimte toe. `script`, `style`,
+`noscript`, `template`, `svg` en `iframe` tellen niet mee, net als `title` (metadata,
+geen paginatekst). Witruimte wordt samengevoegd, entiteiten gedecodeerd en lege passages
+weggelaten.
 """
 
 import codecs
@@ -29,14 +31,17 @@ _BLOCKS = frozenset(
     | {"section", "article", "br"}
 )
 _CELLS = frozenset({"td", "th"})
+_TABLE_PARTS = _CELLS | {"tr", "table"}
 _CHARSET_TOKEN = re.compile(r"[a-z0-9._:-]{1,40}")
 # De charset uit een `meta`-tag, in beide vormen (`charset=` en `http-equiv` met `content`).
 _META_CHARSET = re.compile(rb"<meta[^>]+?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", re.IGNORECASE)
 _META_SCAN_BYTES = 4096
+_PROBE = bytes(range(256))
 
 
 def charset_label(raw: str | None) -> str | None:
-    """Een charset die Python kent, als klein label; anders None."""
+    """Een tekstencoding die Python kent, als klein label; anders None. Een codec die
+    geen tekstencoding is (`base64_codec`) of geen vervanging kent (`idna`), telt niet."""
     if raw is None:
         return None
     label = raw.strip().strip("\"'").lower()
@@ -44,7 +49,8 @@ def charset_label(raw: str | None) -> str | None:
         return None
     try:
         codecs.lookup(label)
-    except LookupError:
+        _PROBE.decode(label, errors="replace")
+    except LookupError, UnicodeError, ValueError:
         return None
     return label
 
@@ -55,7 +61,11 @@ def _decode(content: bytes, charset: str | None) -> str:
     if label is None:
         found = _META_CHARSET.search(content[:_META_SCAN_BYTES])
         label = charset_label(found.group(1).decode("ascii")) if found else None
-    text = content.decode(label or "utf-8", errors="replace")
+    try:
+        text = content.decode(label or "utf-8", errors="replace")
+    except UnicodeError:
+        # Een tekstencoding die ook met vervanging op deze inhoud faalt: UTF-8.
+        text = content.decode("utf-8", errors="replace")
     return text.removeprefix("﻿").replace("\x00", "")
 
 
@@ -91,10 +101,9 @@ class _Parser(HTMLParser):
 
     def _close_row(self) -> None:
         self._close_cell()
-        if self._row is not None:
-            row = " | ".join(cell for cell in self._row if cell)
-            if row:
-                self.passages.append(row)
+        # Lege cellen houden hun plaats; een rij met alleen lege cellen vervalt.
+        if self._row is not None and any(self._row):
+            self.passages.append(" | ".join(self._row).strip())
         self._row = None
 
     def _skip(self, tag: str, *, start: bool) -> bool:
@@ -153,7 +162,8 @@ class _Parser(HTMLParser):
             self._break()
 
     def _in_cell(self, tag: str, *, start: bool) -> None:
-        """Binnen een cel: een geneste tabel en blokelementen zijn alleen een spatie."""
+        """Binnen een cel: een geneste tabel en blokelementen zijn alleen een spatie;
+        een inline-element voegt niets toe, zodat `1<strong>00</strong>` 100 blijft."""
         if tag == "table" and start:
             self._nested += 1
         elif tag == "table" and self._nested:
@@ -168,7 +178,7 @@ class _Parser(HTMLParser):
             if tag == "tr" and start:
                 self._row = []
             return
-        if self._cell is not None:
+        if self._cell is not None and (tag in _BLOCKS or tag in _TABLE_PARTS):
             self._cell.append(" ")
 
     def handle_data(self, data: str) -> None:

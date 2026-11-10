@@ -41,6 +41,21 @@ def test_blocks_inside_a_cell_stay_in_one_row_passage() -> None:
     assert html_passages(row, None) == ("Omzet | 100",)
 
 
+def test_a_cell_keeps_its_column_and_inline_tags_do_not_split_a_number() -> None:
+    table = (
+        b"<table><tr><th></th><th>2024</th><th>2025</th><th>2026</th></tr>"
+        b"<tr><td>Omzet</td><td>10</td><td></td><td>30</td></tr>"
+        b"<tr><td>Winst</td><td>1<strong>00</strong></td><td><span>2</span>5</td><td>"
+        b"<b>-</b>3</td></tr><tr><td> </td><td></td></tr></table>"
+    )
+
+    assert html_passages(table, None) == (
+        "| 2024 | 2025 | 2026",
+        "Omzet | 10 |  | 30",
+        "Winst | 100 | 25 | -3",
+    )
+
+
 def test_a_page_with_only_a_script_has_no_passages() -> None:
     assert html_passages(b"<html><body><script>render()</script></body></html>", None) == ()
 
@@ -57,6 +72,10 @@ def test_charset_comes_from_the_document_then_the_meta_tag_then_utf8() -> None:
     assert html_passages(http_equiv, None) == ("café €",)
     # Zonder charset: UTF-8 met vervanging, nooit een fout.
     assert html_passages(windows, None) == ("caf� �",)
+    # Een codec die geen tekstencoding is, telt als onbekend: UTF-8, nooit een fout.
+    for label in ("base64_codec", "idna", "undefined"):
+        assert html_passages(b"<p>caf\xc3\xa9</p>", label) == ("café",)
+        assert html_passages(f'<meta charset="{label}"><p>café</p>'.encode(), None) == ("café",)
 
 
 def test_title_and_publication_date_only_from_one_valid_article_published_time() -> None:

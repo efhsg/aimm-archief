@@ -6,17 +6,20 @@ dat gecontroleerde adres, zodat een tweede DNS-antwoord de controle niet omzeilt
 controleert het certificaat op de hostnaam. Een geweigerd adres doet geen request.
 
 Grenzen: `http` en `https` zonder inloggegevens, hooguit 2048 tekens; hooguit vijf
-omleidingen; één tijdlimiet voor het geheel; hooguit `DOCUMENT_MAX_BYTES`, waarna het
-lezen stopt. Geen cookies, geen inloggegevens, geen JavaScript, geen proxy uit de
-omgeving. De User-Agent is `AIMM/<versie>`. Een fout heeft een korte eigen reden, nooit
-inhoud van de pagina.
+omleidingen; één tijdlimiet voor het geheel, ook voor DNS en een antwoord dat traag
+bytes blijft sturen (een wachter sluit de verbinding op de deadline); hooguit
+`DOCUMENT_MAX_BYTES`, waarna het lezen stopt. Geen cookies, geen inloggegevens, geen
+JavaScript, geen proxy uit de omgeving. De User-Agent is `AIMM/<versie>`. Een fout heeft
+een korte eigen reden, nooit inhoud van de pagina.
 """
 
+import contextlib
 import http.client
 import ipaddress
 import socket
 import ssl
 import string
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -62,7 +65,9 @@ def address_allowed(address: IpAddress) -> bool:
     gereserveerd of niet-gespecificeerd adres, ook niet als IPv4 binnen IPv6."""
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
         address = address.ipv4_mapped
-    return address.is_global and not address.is_multicast
+    # `is_global` geeft True voor gereserveerde IPv6-blokken zoals 4000::/3 en NAT64
+    # (64:ff9b::/96, dat naar elk IPv4-adres kan leiden); `is_reserved` sluit die uit.
+    return address.is_global and not address.is_multicast and not address.is_reserved
 
 
 def resolve(host: str, port: int) -> list[str]:
@@ -101,33 +106,65 @@ def _host(parts: SplitResult) -> str:
 
 
 class _PinnedHTTPConnection(http.client.HTTPConnection):
-    """Verbindt met het gecontroleerde adres; de hostnaam blijft in de Host-header."""
+    """Verbindt met het gecontroleerde adres; de hostnaam blijft in de Host-header.
+
+    `abort` breekt de verbinding af vanuit een andere thread, ook als `http.client` de
+    socket al aan het antwoord heeft overgedragen (`self.sock` is dan None)."""
 
     def __init__(self, host: str, port: int, address: str, timeout: float) -> None:
         super().__init__(host, port, timeout=timeout)
         self._address = address
+        self._aborted = False
+        self._socket: socket.socket | None = None
+
+    def abort(self) -> None:
+        self._aborted = True
+        if self._socket is not None:
+            # De basismethode: werkt ook op een TLS-socket zonder diens toestand te wijzigen.
+            with contextlib.suppress(OSError):
+                socket.socket.shutdown(self._socket, socket.SHUT_RDWR)
+
+    def _hold(self, sock: socket.socket) -> None:
+        """Bewaar de socket voor `abort`; was die al aangeroepen, dan stopt de verbinding."""
+        self._socket = sock
+        if self._aborted:
+            sock.close()
+            raise TimeoutError
 
     def connect(self) -> None:
-        self.sock = socket.create_connection((self._address, self.port), self.timeout)
+        sock = socket.create_connection((self._address, self.port), self.timeout)
+        self._hold(sock)
+        self.sock = sock
 
 
-class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+class _PinnedHTTPSConnection(_PinnedHTTPConnection):
     """Zoals `_PinnedHTTPConnection`, met TLS en certificaatcontrole op de hostnaam."""
+
+    default_port = http.client.HTTPS_PORT
 
     def __init__(
         self, host: str, port: int, address: str, timeout: float, context: ssl.SSLContext
     ) -> None:
-        super().__init__(host, port, timeout=timeout, context=context)
-        self._address = address
+        super().__init__(host, port, address, timeout)
         self._tls = context
 
     def connect(self) -> None:
         sock = socket.create_connection((self._address, self.port), self.timeout)
+        tls: ssl.SSLSocket | None = None
         try:
-            self.sock = self._tls.wrap_socket(sock, server_hostname=self.host)
+            self._hold(sock)
+            # Eerst inpakken, dan de handdruk: zo kan `abort` ook de handdruk afbreken.
+            tls = self._tls.wrap_socket(
+                sock, server_hostname=self.host, do_handshake_on_connect=False
+            )
+            self._hold(tls)
+            tls.do_handshake()
         except BaseException:
+            if tls is not None:
+                tls.close()
             sock.close()
             raise
+        self.sock = tls
 
 
 def _media_type(headers: Message) -> tuple[DocumentMediaType, str | None]:
@@ -170,8 +207,8 @@ class HttpWebSource:
         current = url
         for _ in range(MAX_REDIRECTS + 1):
             parts = check_url(current)
-            address = self._checked_address(parts)
             try:
+                address = self._checked_address(parts, deadline)
                 result = self._get(parts, address, deadline)
             except TimeoutError:
                 raise WebSourceUnavailableError(
@@ -192,12 +229,14 @@ class HttpWebSource:
             return WebPage(url, current, media_type, charset, content, fetched_at)
         raise WebSourceUnavailableError(f"meer dan {MAX_REDIRECTS} omleidingen")
 
-    def _checked_address(self, parts: SplitResult) -> str:
+    def _checked_address(self, parts: SplitResult, deadline: float) -> str:
         """Het eerste adres van de host, als elk adres is toegestaan."""
         host = _host(parts)
         port = parts.port or _DEFAULT_PORTS[parts.scheme]
         try:
-            found = self._resolve(host, port)
+            found = self._resolve_within(host, port, deadline)
+        except TimeoutError:
+            raise
         except OSError, UnicodeError:
             raise WebSourceUnavailableError("host niet gevonden") from None
         addresses = [ipaddress.ip_address(item.split("%", 1)[0]) for item in found]
@@ -207,18 +246,69 @@ class HttpWebSource:
             raise WebSourceRefusedError("het adres van de host is niet toegestaan")
         return str(addresses[0])
 
+    def _resolve_within(self, host: str, port: int, deadline: float) -> list[str]:
+        """De resolver binnen de tijdlimiet: `getaddrinfo` kent zelf geen tijdlimiet. Een
+        resolver die te lang duurt, loopt in de achtergrond af; het antwoord vervalt."""
+        found: list[list[str]] = []
+        failed: list[BaseException] = []
+
+        def work() -> None:
+            try:
+                found.append(self._resolve(host, port))
+            except BaseException as error:  # wordt in de aanroepende thread opgeworpen
+                failed.append(error)
+
+        thread = threading.Thread(target=work, name="aimm-web-dns", daemon=True)
+        thread.start()
+        thread.join(self._remaining(deadline))
+        if thread.is_alive():
+            raise TimeoutError
+        if failed:
+            raise failed[0]
+        return found[0]
+
     def _get(
         self, parts: SplitResult, address: str, deadline: float
     ) -> str | tuple[DocumentMediaType, str | None, bytes]:
-        """Eén GET: de Location bij een omleiding, anders mediatype, charset en inhoud."""
+        """Eén GET met een wachter die de verbinding op de deadline afbreekt; een daardoor
+        afgebroken of afgekapt antwoord is een time-out, nooit een gedeeltelijke inhoud."""
         host = _host(parts)
         port = parts.port or _DEFAULT_PORTS[parts.scheme]
         remaining = self._remaining(deadline)
-        connection: http.client.HTTPConnection = (
+        connection = (
             _PinnedHTTPSConnection(host, port, address, remaining, self._tls)
             if parts.scheme == "https"
             else _PinnedHTTPConnection(host, port, address, remaining)
         )
+        expired = threading.Event()
+
+        def expire() -> None:
+            expired.set()
+            connection.abort()
+
+        watchdog = threading.Timer(remaining, expire)
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            result = self._exchange(connection, parts, deadline)
+        except OSError, http.client.HTTPException, ValueError:
+            if expired.is_set():
+                raise TimeoutError from None
+            raise
+        finally:
+            watchdog.cancel()
+            # Na `join` loopt `expire` niet meer: de socket wordt pas daarna gesloten.
+            watchdog.join()
+            connection.close()
+        if expired.is_set():
+            raise TimeoutError
+        return result
+
+    def _exchange(
+        self, connection: _PinnedHTTPConnection, parts: SplitResult, deadline: float
+    ) -> str | tuple[DocumentMediaType, str | None, bytes]:
+        """De GET zelf: de Location bij een omleiding, anders mediatype, charset en inhoud."""
+        response: http.client.HTTPResponse | None = None
         try:
             target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
             # Alleen niet-ASCII wordt procentgecodeerd; bestaande codering blijft staan.
@@ -242,20 +332,16 @@ class HttpWebSource:
             length = response.getheader("Content-Length", "")
             if length.isdigit() and int(length) > self._max_bytes:
                 raise WebSourceRefusedError(self._too_large())
-            return media_type, charset, self._read(connection, response, deadline)
+            return media_type, charset, self._read(response, deadline)
         finally:
-            connection.close()
+            # Het antwoord kan de socket bezitten (HTTP/1.0, `Connection: close`).
+            if response is not None:
+                response.close()
 
-    def _read(
-        self,
-        connection: http.client.HTTPConnection,
-        response: http.client.HTTPResponse,
-        deadline: float,
-    ) -> bytes:
+    def _read(self, response: http.client.HTTPResponse, deadline: float) -> bytes:
         body = bytearray()
         while True:
-            if connection.sock is not None:
-                connection.sock.settimeout(self._remaining(deadline))
+            self._remaining(deadline)
             chunk = response.read1(_CHUNK_BYTES)
             if not chunk:
                 return bytes(body)

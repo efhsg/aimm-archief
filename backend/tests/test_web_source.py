@@ -36,6 +36,20 @@ class _Handler(BaseHTTPRequestHandler):
         self.seen.append(self.path)
         if self.path == "/traag":
             time.sleep(2)
+        if self.path == "/druppel":
+            # HTTP/1.0 zonder lengte, en dan regelmatig een byte: geen enkele leespoging
+            # wacht lang, maar het geheel duurt seconden.
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            try:
+                for _ in range(60):
+                    self.wfile.write(b"x")
+                    self.wfile.flush()
+                    time.sleep(0.05)
+            except OSError:
+                pass
+            return
         status, headers, body = self.routes.get(self.path, (404, {}, b"niet gevonden"))
         self.send_response(status)
         for name, value in headers.items():
@@ -101,6 +115,9 @@ def _resolver(names: dict[str, list[list[str]]]) -> Callable[[str, int], list[st
         "http://192.168.1.1/",
         "http://169.254.169.254/latest/meta-data/",
         "http://[fd00::1]/",
+        "http://[4000::1]/",
+        "http://[64:ff9b::a00:1]/",
+        "http://240.0.0.1/",
         "http://intern.test/",
         "https://gemengd.test/",
     ],
@@ -225,3 +242,18 @@ def test_limits_and_errors_give_a_reason_without_page_content(server: str) -> No
     assert "geheim" not in str(other.value) + str(large.value) + str(failed.value)
     # Vijf omleidingen mogen: stap1 tot en met stap6.
     assert source.fetch(f"{server}/stap1").content == b"te ver"
+
+
+def test_the_time_limit_covers_dns_and_a_trickling_answer(server: str) -> None:
+    def slow_resolver(host: str, port: int) -> list[str]:
+        time.sleep(2)
+        return ["127.0.0.1"]
+
+    trickling = HttpWebSource(allowed=_only_local, timeout_seconds=0.3)
+    slow_dns = HttpWebSource(allowed=_only_local, resolver=slow_resolver, timeout_seconds=0.3)
+
+    for source, url in ((trickling, f"{server}/druppel"), (slow_dns, "http://traag.test/")):
+        started = time.monotonic()
+        with pytest.raises(WebSourceUnavailableError, match="tijdlimiet"):
+            source.fetch(url)
+        assert time.monotonic() - started < 1.0

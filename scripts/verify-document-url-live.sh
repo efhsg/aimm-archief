@@ -19,6 +19,10 @@ pdf_sha=b4f2e280c883925ef8f6650f40832d53bb51363a495fcc40198ffe5d90fdae91
 rfc_url=https://www.rfc-editor.org/rfc/rfc9110.html
 rfc_title='RFC 9110: HTTP Semantics'
 
+# Een hele regel van de uitvoer, exact: `EXTRACTIE gereed 1110` of een titel met een
+# toevoeging telt niet als `EXTRACTIE gereed 111` of de verwachte titel.
+expect_line() { grep -qxF -- "$1" "$out" || fail "verwacht als regel in uitvoer: $1"; }
+
 # Maakt het effect uit de JSON in argv[1] aan.
 create_code='
 import json, os, sys, urllib.request
@@ -87,32 +91,32 @@ security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 
 begin "Ahold-PDF vanaf de URL"
 run dc exec -T api python -c "$add_code" "$security_id" "$pdf_url" || fail "toevoegen exit $rc"
-expect "STATUS 201"
-expect "MEDIATYPE application/pdf"
-expect "SHA256 $pdf_sha"
-expect "EXTRACTIE gereed 111"
+expect_line "STATUS 201"
+expect_line "MEDIATYPE application/pdf"
+expect_line "SHA256 $pdf_sha"
+expect_line "EXTRACTIE gereed 111"
 pdf_id=$(sed -n 's/^DOCUMENT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$pdf_id" ] || fail "geen document-ID"
 
 begin "Dezelfde PDF-URL opnieuw"
 run dc exec -T api python -c "$add_code" "$security_id" "$pdf_url" || fail "opnieuw exit $rc"
-expect "STATUS 200"
-expect "DOCUMENT $pdf_id"
+expect_line "STATUS 200"
+expect_line "DOCUMENT $pdf_id"
 
 begin "RFC 9110 als HTML-pagina"
 run dc exec -T api python -c "$add_code" "$security_id" "$rfc_url" || fail "toevoegen exit $rc"
-expect "STATUS 201"
-expect "MEDIATYPE text/html"
-expect "HERKOMST $rfc_url titel: $rfc_title"
-expect "EXTRACTIE gereed"
-expect "PASSAGE HTTP Semantics ja"
-expect "PASSAGE <script nee"
+expect_line "STATUS 201"
+expect_line "MEDIATYPE text/html"
+expect_line "HERKOMST $rfc_url titel: $rfc_title"
+expect_regex "^EXTRACTIE gereed [1-9][0-9]*$"
+expect_line "PASSAGE HTTP Semantics ja"
+expect_line "PASSAGE <script nee"
 
 begin "Interne adressen worden geweigerd, zonder document"
 for internal in http://127.0.0.1:8000/health/live http://169.254.169.254/; do
     run dc exec -T api python -c "$add_code" "$security_id" "$internal" || fail "weigering exit $rc"
-    expect "STATUS 422"
-    expect "DOCUMENTEN 2"
+    expect_line "STATUS 422"
+    expect_line "DOCUMENTEN 2"
 done
 
 source_commit end
