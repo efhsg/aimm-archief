@@ -14,8 +14,8 @@
 ## Welke controles bij welke wijziging
 
 `sh scripts/verify-select.sh [<base>]` leidt uit `git diff --name-only <base>...HEAD`
-(standaard `main`) af welke controles nodig zijn en drukt ze af als commando's, te
-beginnen met `sh scripts/check.sh`. Dat script is de enige koppeling tussen paden en
+(standaard `main`) en de ongecommitte en nieuwe bestanden af welke controles nodig zijn
+en drukt ze af als commando's, te beginnen met `sh scripts/check.sh`. Dat script is de enige koppeling tussen paden en
 controles; draai niet standaard alle verify-scripts.
 
 - Een feature-verify draait niet de hele integratiesuite; die staat als eigen regel in

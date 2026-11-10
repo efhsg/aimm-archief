@@ -6,7 +6,8 @@
 #
 # Gebruik vanuit de repository-root of een worktree:
 #   sh scripts/verify-select.sh [<base>]   paden uit `git diff --name-only <base>...HEAD`
-#                                          (standaard main)
+#                                          (standaard main), plus ongecommitte en nieuwe
+#                                          bestanden in de werkboom
 #   sh scripts/verify-select.sh --check    faalt als een scripts/verify-*.sh niet in de
 #                                          koppeling staat; scripts/check.sh draait dit
 set -eu
@@ -141,6 +142,11 @@ esac
 [ $# -le 1 ] || { echo 'Gebruik: sh scripts/verify-select.sh [<base>] | --check' >&2; exit 2; }
 base=${1:-main}
 paths=$(git diff --name-only "$base"...HEAD) || { echo "git diff $base...HEAD mislukt" >&2; exit 1; }
+# Ook wat nog niet gecommit is, zodat de selectie vóór en na een commit gelijk is.
+local_paths=$(git diff --name-only HEAD && git ls-files --others --exclude-standard) \
+    || { echo "git diff HEAD mislukt" >&2; exit 1; }
+paths="$paths
+$local_paths"
 
 while IFS= read -r path; do
     [ -z "$path" ] || select_path "$path"
