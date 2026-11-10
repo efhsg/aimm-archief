@@ -132,6 +132,7 @@ from aimm.evidence.html_text import (
     HTML_EXTRACTOR,
     HTML_EXTRACTOR_VERSION,
     charset_label,
+    charset_parameter,
     html_details,
     html_passages,
 )
@@ -843,15 +844,6 @@ def document_media_type(upload: DocumentUpload) -> DocumentMediaType:
     )
 
 
-def _charset_parameter(content_type: str) -> str | None:
-    """De `charset` uit een Content-Type, als Python die kent."""
-    for parameter in content_type.split(";")[1:]:
-        name, _, value = parameter.partition("=")
-        if name.strip().lower() == "charset":
-            return charset_label(value)
-    return None
-
-
 def document_source(
     source_type: str, source_description: str | None
 ) -> tuple[DocumentSourceType, str | None]:
@@ -890,7 +882,7 @@ def prepare_document(upload: DocumentUpload) -> PreparedDocument:
         source_type=source_type,
         source_description=source_description,
         # Alleen HTML leest de charset; bewaard, zodat herextractie zonder netwerk gelijk is.
-        charset=_charset_parameter(upload.media_type) if media_type == "text/html" else None,
+        charset=charset_parameter(upload.media_type) if media_type == "text/html" else None,
     )
 
 

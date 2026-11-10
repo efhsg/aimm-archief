@@ -195,6 +195,51 @@ rest weg en geldt UTF-8. `HTML_EXTRACTOR_VERSION` blijft `1`: de extractor staat
 
 Zelfcontrole: geen.
 
+## Herstelronde 8
+
+Herstel van R8-F1 in `backend/src/aimm/evidence/html_text.py`.
+
+| Bevinding | Geschonden regel | Herstel |
+|---|---|---|
+| R8-F1 | Zonder bewaarde charset geldt de charset uit de `meta`-tag | De regex `_CONTENT_CHARSET` vond `charset=` ook binnen `x-charset=`. `charset_parameter` splitst het `content` van `meta http-equiv` nu in parameters; alleen een parameter met precies de naam `charset` telt. De upload gebruikt dezelfde functie (voorheen `_charset_parameter` in `api.py`) |
+
+Nieuwe dekking: `test_only_a_real_meta_charset_declaration_counts` controleert titel `Café`
+en passage `Omzet € 100` bij `content="text/html; x-charset=windows-1252; charset=utf-8"`.
+De test faalde vóór het herstel. De bewaarde charset houdt voorrang; de eerdere gevallen
+(commentaar, script, `template`, `svg`, onbekende charset) blijven in dezelfde test.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` (`artifacts/r8-check.log`) | 0 | `209 passed, 86 deselected`, `LAAG 1 GESLAAGD` |
+| Integratie | `docker compose run --build --rm test` (`artifacts/r8-integration.log`) | 0 | `86 passed, 209 deselected` |
+
+De verify-scripts zijn niet opnieuw gedraaid: de wijziging zit in de HTML-extractie en het
+uitlezen van de uploadcharset, buiten database, migraties en frontend.
+
+Zelfcontrole: geen.
+
+## Herstelronde 9
+
+Herstel van R9-F1 in `backend/src/aimm/evidence/html_text.py`.
+
+| Bevinding | Geschonden regel | Herstel |
+|---|---|---|
+| R9-F1 | De charset komt uit de parameter `charset` van het Content-Type (upload) of van `meta http-equiv` | `charset_parameter` splitste op elke `;`, ook binnen een aangehaalde waarde. De functie leest de parameter nu met `email.message.Message.get_param`, dezelfde parser als de web-adapter (`_media_type`). Een `;` binnen aanhalingstekens scheidt dan geen parameters, en `x-charset` telt nog steeds niet. Upload en `meta http-equiv` gebruiken dezelfde functie |
+
+Nieuwe dekking in `test_only_a_real_meta_charset_declaration_counts`: `charset_parameter`
+geeft `utf-8` voor `text/html; note="a;charset=windows-1252"; charset=utf-8`. Dat is het
+uploadpad. Dezelfde waarde in `meta http-equiv` levert titel `Café` en passage
+`Omzet € 100`. De oude splitsing gaf voor deze waarde `windows-1252`.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` (`artifacts/r9-check.log`) | 0 | `209 passed, 86 deselected`, `LAAG 1 GESLAAGD` |
+
+De integratietests en verify-scripts zijn niet opnieuw gedraaid. De wijziging zit in het
+uitlezen van de charset, buiten database, migraties en frontend.
+
+Zelfcontrole: geen.
+
 ## Open punten
 
 - De live-proef is na het herstel van R1-F6 niet opnieuw gedraaid; alleen `sh -n` op het

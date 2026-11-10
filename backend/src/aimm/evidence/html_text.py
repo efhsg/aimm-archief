@@ -17,6 +17,7 @@ import codecs
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
+from email.message import Message
 from html.parser import HTMLParser
 
 HTML_EXTRACTOR = "aimm-html"
@@ -33,8 +34,6 @@ _BLOCKS = frozenset(
 _CELLS = frozenset({"td", "th"})
 _TABLE_PARTS = _CELLS | {"tr", "table"}
 _CHARSET_TOKEN = re.compile(r"[a-z0-9._:-]{1,40}")
-# De charset in het `content` van een `meta http-equiv`.
-_CONTENT_CHARSET = re.compile(r"charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", re.IGNORECASE)
 # Een numerieke entiteit; meer dan acht cijfers (zonder voorloopnullen) ligt boven U+10FFFF.
 _NUMERIC_CHARREF = re.compile(r"&#(?:([xX])0*([0-9a-fA-F]+)|0*([0-9]+))")
 _CHARREF_MAX_DIGITS = 8
@@ -60,6 +59,16 @@ def charset_label(raw: str | None) -> str | None:
     return label
 
 
+def charset_parameter(content_type: str) -> str | None:
+    """De parameter `charset` uit een Content-Type, als Python die kent. Alleen een
+    parameter met precies die naam telt, dus niet `x-charset`, en een `;` binnen een
+    aangehaalde waarde scheidt geen parameters; zoals de web-adapter de header leest."""
+    header = Message()
+    header["Content-Type"] = content_type
+    value = header.get_param("charset")
+    return charset_label(value) if isinstance(value, str) else None
+
+
 class _MetaCharset(HTMLParser):
     """De charset uit de eerste `meta`-tag die een bekende encoding declareert: `charset`,
     of `content` bij `http-equiv="Content-Type"`. Een `meta` binnen een overgeslagen element
@@ -82,13 +91,10 @@ class _MetaCharset(HTMLParser):
         if tag != "meta" or self.charset is not None:
             return
         values = dict(attrs)
-        declared = values.get("charset")
-        if declared is None and (values.get("http-equiv") or "").strip().lower() == (
-            "content-type"
-        ):
-            found = _CONTENT_CHARSET.search(values.get("content") or "")
-            declared = found[1] if found else None
-        self.charset = charset_label(declared)
+        if values.get("charset") is not None:
+            self.charset = charset_label(values["charset"])
+        elif (values.get("http-equiv") or "").strip().lower() == "content-type":
+            self.charset = charset_parameter(values.get("content") or "")
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         # Een leeg element (`<meta/>`, `<template/>`) opent niets.

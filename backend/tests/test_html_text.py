@@ -7,7 +7,7 @@ publicatiedatum is.
 
 from datetime import date
 
-from aimm.evidence.html_text import html_details, html_passages
+from aimm.evidence.html_text import charset_parameter, html_details, html_passages
 
 _PAGE = b"""<!doctype html><html><head><title> Jaarverslag &amp; cijfers </title>
 <style>p { color: red }</style><script>var tekst = "<p>geheim</p>";</script></head>
@@ -94,6 +94,18 @@ def test_only_a_real_meta_charset_declaration_counts() -> None:
         content = f'{before}<meta charset="utf-8">{page}'.encode()
         assert html_details(content, None).title == "Café"
         assert html_passages(content, None) == ("Omzet € 100",)
+    # Alleen de parameter `charset` telt, niet een naam die erop eindigt (`x-charset`).
+    equiv = 'content="text/html; x-charset=windows-1252; charset=utf-8"'
+    content = f'<meta http-equiv="Content-Type" {equiv}>{page}'.encode()
+    assert html_details(content, None).title == "Café"
+    assert html_passages(content, None) == ("Omzet € 100",)
+    # Een `;` binnen een aangehaalde parameterwaarde scheidt geen parameters.
+    quoted = 'text/html; note="a;charset=windows-1252"; charset=utf-8'
+    assert charset_parameter(quoted) == "utf-8"  # de upload bewaart deze charset
+    equiv = f"content='{quoted}'"
+    content = f'<meta http-equiv="Content-Type" {equiv}>{page}'.encode()
+    assert html_details(content, None).title == "Café"
+    assert html_passages(content, None) == ("Omzet € 100",)
     # Een niet afgesloten commentaar verbergt de rest: UTF-8.
     assert html_passages('<!-- <meta charset="windows-1252"><p>€</p>'.encode(), None) == ()
 
