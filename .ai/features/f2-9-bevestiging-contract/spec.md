@@ -1,7 +1,8 @@
 # F2.9 bevestiging: contract — Evidence leest zijn eigen bronwaarden
 
 **Status:** opgesteld op 10 november 2026; de drie keuzes hieronder zijn op 10 november door
-Erwin geaccepteerd. Herstelt de twee
+Erwin geaccepteerd. Keuze 1 is dezelfde dag herzien: deze spec start na de release van run 116
+([bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md)). Herstelt de twee
 bevindingen met prioriteit Hoog uit de architectuurbeoordeling van 10 november 2026. Geen
 nieuw gedrag: CLI, opslag en uitkomsten blijven gelijk.
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
@@ -22,7 +23,10 @@ Application en Evidence klopt daar niet met de centrale moduleregel (definitie �
    (`application/use_cases.py:35`, `application/cli.py:31`). De getoonde bevestiging en de
    bevestiging waartegen een keuze wordt getoetst, kunnen zo uiteenlopen.
 
-De regelnummers gelden voor `main` op commit `c18c6a7`.
+De regelnummers gelden voor `main` op commit `c18c6a7`. Na de release van run 116 verschuiven
+ze; zoek dan op de genoemde namen. Run 116 voegt aan dezelfde keten `overview` toe (ook uit
+de rekenkern aangeroepen in `use_cases.confirmation`) en de binding van een keuze aan de
+getoonde bronwaarde in `Evidence.record_choice`.
 **Bronnen:** [definitie §27](../../../project/aimm_definition.md#27-modulaire-architectuur);
 [techstack §5](../../../project/aimm_techstack.md#5-publieke-contracten-en-afhankelijkheden);
 [codestandaard](../../../.claude/rules/coding-standards.md); [ARCHITECTURE.md](../../../ARCHITECTURE.md);
@@ -32,13 +36,13 @@ de voortgang staat alleen in de todo.
 
 ## Keuzes ter beoordeling
 
-1. **Deze spec gaat vóór [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md).**
-   Die spec bouwt `GET /confirmation` op deze keten en breidt `Evidence.record_choice` uit
-   met de binding aan de getoonde waarde. Komt zij eerst, dan landen de nieuwe regels
-   (ontbrekend, historie) in de use-case en toetst de binding waarden die de aanroeper
-   aanlevert. De namen en parameters van de use-cases blijven hier gelijk, dus de tekst van
-   beide dossierspecs blijft kloppen. Bij akkoord krijgen de statusregel van die spec en de
-   todo deze volgorde.
+1. **Deze spec komt na [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md)**
+   (besluit Erwin, 10 november, herzien). Run 116 was gebouwd, gereviewd en geaccepteerd toen
+   deze spec ontstond; eerst het contractherstel zou dat werk opnieuw laten bouwen en
+   accepteren. Deze spec neemt daarom de regels van run 116 mee: het overzicht met
+   ontbrekend en historie komt in `Evidence.confirmation`, en de binding van een keuze toetst
+   tegen de bronwaarden die Evidence zelf leest. De namen en parameters van de use-cases
+   blijven gelijk, dus de tekst van beide dossierspecs blijft kloppen.
 2. **De importgrens komt erbij.** Eén import-linter-contract verbiedt Application een directe
    import van de rekenkern van Evidence. Dat maakt het herstel van punt 2 controleerbaar in
    `check.sh`. Het contract dat de domeinmodules onderling onafhankelijk houdt, valt buiten
@@ -75,9 +79,10 @@ naast de keuzes wordt op één plek afgeleid, in Evidence.
     oorsprong;
   - een bronsoort zonder notering levert geen waarden.
 - **Bevestiging lezen.** Een nieuwe operatie `Evidence.confirmation(company_id, listings, now)`
-  geeft in één resultaat (`ConfirmationOverview` in `contracts.py`): de actuele kalender, de
-  bevestiging naast de actuele keuzes (`ConfirmationResult`) en per combinatie de actuele
-  keuze, ook een vervallen keuze. Niets wordt gekozen of opgeslagen.
+  geeft in één resultaat (`ConfirmationState` in `contracts.py`): de actuele kalender, de
+  bevestiging naast de actuele keuzes (`ConfirmationResult`), per combinatie de actuele
+  keuze, ook een vervallen keuze, en het overzicht voor het dossier (`ConfirmationOverview`
+  uit run 116). Niets wordt gekozen of opgeslagen.
 - **`CombinationKey`** staat in `evidence/contracts.py`; `completeness.py` gebruikt het vanaf
   daar.
 
@@ -85,7 +90,8 @@ naast de keuzes wordt op één plek afgeleid, in Evidence.
 
 - Kalender, bronwaarden, handmatige waarnemingen en keuzes worden op één plek in `Evidence`
   gelezen. `confirmation` en `record_choice` gebruiken dezelfde afleiding van de bevestiging
-  naast de keuzes.
+  naast de keuzes. De binding van een keuze aan oorsprong, bronpad en getoonde waarde toetst
+  tegen die gelezen bronwaarden.
 - `make_snapshot` en de betwiste waarde van een correctie gebruiken dezelfde gelezen invoer.
   Hun eigen regels blijven zoals nu: het snapshot neemt de bevestiging zonder `with_choices`,
   de betwiste waarde komt uit de bevestiging van alleen ESEF en EODHD.
@@ -98,7 +104,7 @@ naast de keuzes wordt op één plek afgeleid, in Evidence.
   resultaat. `ConfirmationView` houdt zijn velden; `missing` volgt uit de noteringen.
 - Application bepaalt per bronsoort de notering via Securities, zoals bij de import, en geeft
   die als `SourceListings` door. Het bouwt geen `SourceValue` en roept `confirm`,
-  `current_choices` en `with_choices` niet aan. `_provider_values` verdwijnt.
+  `current_choices`, `with_choices` en `overview` niet aan. `_provider_values` verdwijnt.
 - Een waarneming zonder `corrects` bepaalt geen noteringen, zoals nu: een effect met twee
   geldige identifiers van één bron kan dan nog steeds een waarneming vastleggen.
 - Meer dan één geldige identifier van een bron geeft waar noteringen nodig zijn nog steeds
@@ -170,7 +176,7 @@ alleen directe imports, want `evidence/api.py` gebruikt die bestanden zelf.
   ondernemingen alleen als ID. Welke notering bij een bron hoort, blijft een besluit van
   Application met Securities.
 - Er komt geen nieuwe abstractie: geen poort, register of strategie voor bronsoorten.
-  `SourceListings` en `ConfirmationOverview` zijn de enige nieuwe contracttypen.
+  `SourceListings` en `ConfirmationState` zijn de enige nieuwe contracttypen.
 - De use-cases bevatten na de wijziging geen afleiding van status, keuze of herkomst.
 - Tests toetsen onderscheidend gedrag; geen test schrijft de implementatie na of toetst
   alleen de vorm van het contract.
