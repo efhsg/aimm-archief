@@ -2,21 +2,21 @@
 
 **Status:** opgesteld op 10 november 2026, ter beoordeling door Erwin. Eerste van twee specs
 voor de bediening van F2.9 in het dossier; de tweede is
-[snapshots in het dossier](../f2-9-dossier-snapshot/spec.md) en start na de release van deze.
-Gebouwd in run 116, vóór het [contractherstel](../f2-9-bevestiging-contract/spec.md); dat
+[snapshots in het dossier](../../f2-9-dossier-snapshot/spec.md) en start na de release van deze.
+Gebouwd in run 116, vóór het [contractherstel](../../f2-9-bevestiging-contract/spec.md); dat
 herstel neemt de nieuwe regels van deze spec daarna mee (besluit Erwin, 10 november).
-**Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** de drie specs van F2.9 ([bevestiging](../.archive/f2-9-bevestiging/spec.md),
-[waarneming](../.archive/f2-9-waarneming/spec.md) en [keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md))
+**Plan:** [plan van aanpak §5, F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** de drie specs van F2.9 ([bevestiging](../f2-9-bevestiging/spec.md),
+[waarneming](../f2-9-waarneming/spec.md) en [keuze en snapshot](../f2-9-keuze-snapshot/spec.md))
 leverden de regels en de CLI. De eigenaar ziet de bronnen nog niet in het dossier en kan
 daar niets vastleggen of kiezen. De use-cases bestaan al in `application/use_cases.py`:
 `confirmation`, `record_observation`, `withdraw_observation`, `record_choice` en
 `withdraw_choice`.
-**Bronnen:** [MVP → Minimale datadekking](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen);
-[canonical-validatie §4](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
-(besluiten 8 en 9); [codestandaard](../../../.claude/rules/coding-standards.md);
-[testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+**Bronnen:** [MVP → Minimale datadekking](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen);
+[canonical-validatie §4](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+(besluiten 8 en 9); [codestandaard](../../../../.claude/rules/coding-standards.md);
+[testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Keuzes ter beoordeling
@@ -57,7 +57,7 @@ naar een leverancier of register.
 Nieuwe routes onder `/api/v1/securities/{security_id}`. Ze delegeren aan de bestaande
 use-cases; het effect uit het routepad gaat mee naar de use-case.
 
-- **Toegang** zoals de bestaande routes ([implementatieplan §6](../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b),
+- **Toegang** zoals de bestaande routes ([implementatieplan §6](../../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b),
   `_Access.require`): een geldige Bearer-sleutel of sessiecookie, anders `401`. Bij een
   schrijvend request met sessiecookie geeft een verkeerde of ontbrekende Origin `403` en een
   body zonder `application/json` `415`. Een GET heeft geen body; een Bearer-client heeft geen
@@ -193,7 +193,7 @@ wegwerpproject:
      `GET /confirmation` van effect B van dezelfde onderneming, met het effect-ID van A.
 3. **Leespad:** `GET /confirmation` met geblokkeerd netwerk geeft nul requests.
 4. Bevestiging, waarneming, keuze en snapshot via de CLI blijven ongewijzigd groen.
-5. **Korte browsercontrole** ([testing](../../../.claude/rules/testing.md#proportioneel-testen)):
+5. **Korte browsercontrole** ([testing](../../../../.claude/rules/testing.md#proportioneel-testen)):
    de bouwer voert stap 2 van de Acceptatietest eigenaar uit in een wegwerpproject van de
    branch. Het verslag noemt per handeling de uitkomst.
 
@@ -277,7 +277,7 @@ Erwin dit ene commando zelf in de werkboom van de branch.
 
 ## Buiten deze opdracht
 
-- Snapshots in het dossier en via HTTP: de [volgende spec](../f2-9-dossier-snapshot/spec.md).
+- Snapshots in het dossier en via HTTP: de [volgende spec](../../f2-9-dossier-snapshot/spec.md).
 - Kalender vastleggen en importeren vanuit de browser.
 - Waarden zonder kalenderperiode (`uncoupled`) in het overzicht.
 - Een waarneming zonder document (bron H).

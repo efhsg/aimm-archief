@@ -91,7 +91,7 @@ zodat stap 2.1 van de acceptatie niet op een bestaand aandeel stuit.
 
 ## Herstelronde: R3-F1
 
-R3-F1 vraagt het contractherstel uit [f2-9-bevestiging-contract](../../f2-9-bevestiging-contract/spec.md)
+R3-F1 vraagt het contractherstel uit [f2-9-bevestiging-contract](../../../f2-9-bevestiging-contract/spec.md)
 in deze run. Dat is niet hersteld. Erwin heeft de volgorde op `main` herzien (`581e2de`): run 116
 komt vóór het contractherstel, en dat herstel neemt `overview` en de binding van een keuze
 daarna mee. Volgens `workflow.md` geldt bij een gewijzigde regel op `main` de versie op `main`.
@@ -105,7 +105,7 @@ R4-F1: de geaccepteerde spec (SHA-256 `26f900a0…eff36`) start na het contracth
 dat de binding van een keuze in `Evidence.record_choice` zit, in dezelfde transactie. Evidence
 vertrouwde echter `provider_values` van de aanroeper, en Application stelde de bevestiging
 samen met de rekenkern. Het uitstel uit R3-F1 is daarom vervallen. Deze ronde voert de kern
-van het [contractherstel](../../f2-9-bevestiging-contract/spec.md) hier door:
+van het [contractherstel](../../../f2-9-bevestiging-contract/spec.md) hier door:
 
 - `evidence/contracts.py`: `SourceListings` (per bronsoort het ID van de notering of `None`),
   `ConfirmationState`, en `CombinationKey` (verhuisd uit `completeness.py`).
@@ -144,3 +144,54 @@ frontend en migraties veranderen niet.
 - Uit het contractherstel valt hier buiten R4-F1: een nieuwe integratietest voor twee
   noteringen met elk één bron (acceptatie 5 van die spec) en voor een ambigue EODHD-bron
   bij een waarneming (acceptatie 7).
+
+<!-- promptmanager-loop-run-trace run=116 -->
+## Runspoor looprun #116
+
+Dit runspoor vat het opgeslagen bewijs van looprun #116 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 116
+- Keten: `Implementation loop`
+- Branch: `delivery/run-116-f2-9-dossier-bevestiging` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `76e333fe0540`, niet-gecommitte wijzigingen: geen, spec `26f900a0ebd2`
+
+### Release
+
+- Releasecommit: `adbf1b64b73a`
+- Mergecommit: `4a310e60690a`
+- Gedeployde commit: `4a310e60690a`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run:
+  - 2026-11-10 18:18:47: eigenaar accepteerde de release
+  - Release (item #993), 2026-11-10 18:18:48, uitkomst: refused: The release command refused; nothing changed.
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `76e333fe0540`, niet-gecommitte wijzigingen: geen, spec `26f900a0ebd2`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `76e333fe0540`, niet-gecommitte wijzigingen: geen, spec `26f900a0ebd2`
+- Eerdere controlerondes: 4
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie basiscommit `6349b1fef80d`, niet-gecommitte wijzigingen: geen, spec `a5e465e4ef07`, bevindingen: 1
+  - hoog: Na een kalendercorrectie kunnen de actuele periode en behouden historie hetzelfde jaarlabel met verschillende datums hebben, maar rowKey geeft ze dezelfde sleutel, waardoor één klik aantoonbaar twee formulieren met dubbele veld-ID's opent en het historische formulier een leeg period naar de API stu…
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie basiscommit `4e32f0510504`, niet-gecommitte wijzigingen: geen, spec `a5e465e4ef07`, bevindingen: geen bevindingen
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie basiscommit `6cd4bea1606c`, niet-gecommitte wijzigingen: geen, spec `26f900a0ebd2`, bevindingen: 1
+  - hoog: Het verplichte contractherstel uit specregels 6–7 ontbreekt: Application leest nog zelf de bronwaarden en stelt de bevestigingsketen samen, terwijl Evidence.record\_choice nog provider\_values van de aanroeper vertrouwt; deze dossierimplementatie moet aansluiten op het vooraf gereleasete contracthers…
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie basiscommit `a1b50553d6b6`, niet-gecommitte wijzigingen: geen, spec `26f900a0ebd2`, bevindingen: 1
+  - hoog: Het vooraf vereiste contractherstel ontbreekt nog: Application leest bronwaarden en stelt de bevestiging samen, terwijl Evidence.record\_choice provider\_values van de aanroeper vertrouwt; het uitstel in het implementatieverslag voldoet niet aan de expliciet geaccepteerde spec.
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie basiscommit `76e333fe0540`, niet-gecommitte wijzigingen: geen, spec `26f900a0ebd2`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `4e32f0510504`: ONVOLLEDIG
+- Versie `76e333fe0540`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-10 18:18:47: release geaccepteerd, archiveren gekozen
+- 2026-11-10 18:55:09: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

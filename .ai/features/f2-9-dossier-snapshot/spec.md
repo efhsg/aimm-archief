@@ -2,7 +2,7 @@
 
 **Status:** opgesteld op 10 november 2026, ter beoordeling door Erwin. Tweede van twee specs
 voor de bediening van F2.9 in het dossier. Start na de release van
-[bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md): beide wijzigen dezelfde
+[bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md): beide wijzigen dezelfde
 HTTP-module, het dossier en de live-proef.
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** [keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md) leverde
@@ -101,7 +101,7 @@ via de API:
    volledigheidscontrole. Een snapshot gemaakt via effect A is via effect B van dezelfde
    onderneming te lezen, met hetzelfde ID en detail; via effect C van een andere onderneming
    geeft het `404`, net als een onbekend ID. Een gekozen documentwaarde 9007199254740993.25 EUR
-   staat in het detail met alle cijfers, ook als bronwaarde. Toegang zoals in [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md#1-http):
+   staat in het detail met alle cijfers, ook als bronwaarde. Toegang zoals in [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#1-http):
    zonder geldige toegang `401` op elke route; `POST` met sessiecookie en verkeerde of
    ontbrekende Origin `403`, zonder `application/json` `415`, telkens zonder snapshot; een
    GET met sessiecookie en een Bearer-request zonder Origin slagen.
@@ -147,7 +147,7 @@ via de API:
 2. **Browsercontrole** in de acceptatieomgeving van de branch (`ACCEPTANCE_URL`, het
    Compose-project van de werkboom). Geen sleutel en geen betaalde request.
    1. Richt het dossier in zoals stap 2.1 tot en met 2.4 van
-      [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar):
+      [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar):
       Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024, en het jaarverslag.
    2. Leg in Bevestiging de waarneming `netto_omzet` 2024 vast (89356000000 EUR, pagina 3) en
       de waarneming `resultaat_voor_belasting` 2025 (2895000001 EUR, pagina 3); kies bij die

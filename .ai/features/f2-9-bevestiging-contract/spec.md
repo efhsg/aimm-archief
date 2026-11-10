@@ -2,7 +2,7 @@
 
 **Status:** opgesteld op 10 november 2026; de drie keuzes hieronder zijn op 10 november door
 Erwin geaccepteerd. Keuze 1 is dezelfde dag herzien: deze spec start na de release van run 116
-([bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md)). Herstelt de twee
+([bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)). Herstelt de twee
 bevindingen met prioriteit Hoog uit de architectuurbeoordeling van 10 november 2026. Geen
 nieuw gedrag: CLI, opslag en uitkomsten blijven gelijk.
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
@@ -36,7 +36,7 @@ de voortgang staat alleen in de todo.
 
 ## Keuzes ter beoordeling
 
-1. **Deze spec komt na [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md)**
+1. **Deze spec komt na [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)**
    (besluit Erwin, 10 november, herzien). Run 116 was gebouwd, gereviewd en geaccepteerd toen
    deze spec ontstond; eerst het contractherstel zou dat werk opnieuw laten bouwen en
    accepteren. Deze spec neemt daarom de regels van run 116 mee: het overzicht met
@@ -224,7 +224,7 @@ werkboom van de branch.
 
 ## Buiten deze opdracht
 
-- De HTTP-routes en schermen van F2.9: [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md)
+- De HTTP-routes en schermen van F2.9: [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)
   en [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md).
 - De overige bevindingen van de architectuurbeoordeling:
   - een contract dat Securities, Backups en Evidence onderling onafhankelijk houdt;

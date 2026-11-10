@@ -3,7 +3,7 @@
 **Status:** voorstel van 10 november 2026, ter beoordeling door Erwin. Na akkoord wijzigt
 besluit 8 en scherpt het besluit 9 aan in de
 [canonical-validatie](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur).
-**Aanleiding:** de acceptatieproef van run 116 ([bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md))
+**Aanleiding:** de acceptatieproef van run 116 ([bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md))
 en twee uitspraken van Erwin op 10 november: handmatig vullen door de gebruiker is niet
 zinvol, en ESEF is altijd leidend boven EODHD.
 
