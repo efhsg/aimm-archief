@@ -2,16 +2,15 @@
 
 **Datum:** 10 november 2026
 
-**Status:** Fase 1 geaccepteerd; fase 2 loopt. F2.4, F2.5 en F2.6 zijn gerealiseerd en geverifieerd; F2.4 is op 6 november door Erwin geaccepteerd (run 96), verwijderen op 7 november (run 105). F2.1 is gedeeltelijk gebouwd, F2.2–F2.3 ontbreken, F2.7 heeft een rekenkern (catalogusversie 4) en genormaliseerde leverancierswaarnemingen uit `fundamentals` (normalisatieversie 2, op 8 november geaccepteerd, run 106); bevestiging, keuze en snapshots volgen met F2.9. De rapportage-identiteit (run 107) en de import van ESEF-jaarverslagen (run 109) zijn gebouwd en geaccepteerd: het gedeponeerde jaarverslag is een tweede bron naast EODHD. F2.8 is gebouwd tot en met de leesweergave. Van F2.9 zijn twee van de drie specs gebouwd en op 9 november geaccepteerd: boekjaarkalender en bevestiging met twee bronnen (run 110, met live-proef in run 111) en handmatige waarneming met een document als derde bron (run 113). Keuze en snapshots ontbreken. Het [brononderzoek voor de jaarverslagaansluiting](../.ai/features/f2-7-jaarverslagaansluiting/implementation/report.md) is voor 2025/2024 uitgevoerd en op 7 november door Erwin geaccepteerd; catalogusversie 3 is dezelfde dag geaccepteerd. Fasen 3–6 zijn nog niet opgeleverd.
+**Status:** Fase 1 geaccepteerd; fase 2 loopt. F2.4, F2.5 en F2.6 zijn gerealiseerd en geverifieerd; F2.4 is op 6 november door Erwin geaccepteerd (run 96), verwijderen op 7 november (run 105). F2.1 is gedeeltelijk gebouwd, F2.2–F2.3 ontbreken, F2.7 heeft een rekenkern (catalogusversie 4) en genormaliseerde leverancierswaarnemingen uit `fundamentals` (normalisatieversie 2, op 8 november geaccepteerd, run 106); bevestiging, keuze en snapshots volgen met F2.9. De rapportage-identiteit (run 107) en de import van ESEF-jaarverslagen (run 109) zijn gebouwd en geaccepteerd: het gedeponeerde jaarverslag is een tweede bron naast EODHD. F2.8 is gebouwd tot en met de leesweergave. Van F2.9 zijn twee van de drie specs gebouwd en op 9 november geaccepteerd: boekjaarkalender en bevestiging met twee bronnen (run 110, met live-proef in run 111) en handmatige waarneming met een document als derde bron (run 113). Keuze en snapshots ontbreken. Document toevoegen vanaf een URL is gebouwd en op 10 november geaccepteerd (run 114). Het [brononderzoek voor de jaarverslagaansluiting](../.ai/features/f2-7-jaarverslagaansluiting/implementation/report.md) is voor 2025/2024 uitgevoerd en op 7 november door Erwin geaccepteerd; catalogusversie 3 is dezelfde dag geaccepteerd. Fasen 3–6 zijn nog niet opgeleverd.
 
-Status gecontroleerd op 10 november tegen `main` (`e1ee887`, gelijk aan `origin/main`),
+Status gecontroleerd op 10 november tegen `main` (`13da95a`, gelijk aan `origin/main`),
 het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis en uitvoeringsverslagen.
 Afgevinkte bouwtaken betekenen niet automatisch volledige fase- of eigenaaracceptatie.
-De laatste codemerge (`867273f`, F2.9 waarneming) staat live op aimm-dev volgens
-`artifacts/release-20261109T220642Z.log`; de laatste migratie is 0013. Daarna is alleen
+De laatste codemerge (`234e597`, document vanaf een URL) staat live op aimm-dev volgens
+`artifacts/release-20261110T022749Z.log`; de laatste migratie is 0014. Daarna is alleen
 Markdown gewijzigd. CI op `main` is groen. De code bevat nog geen notities (F2.2–F2.3),
-geen zoeken in passages, geen spreker per passage, geen document vanaf een URL en geen
-keuze of snapshots (F2.9). Bij de lussen van PromptManager staat de eigenaaracceptatie per
+geen zoeken in passages, geen spreker per passage en geen keuze of snapshots (F2.9). Bij de lussen van PromptManager staat de eigenaaracceptatie per
 afgevinkte taak; voor zoeken en aandelenklasse (F2.1) en voor F2.8 ontbreken review en
 eigenaaracceptatie nog. Open acceptatie blijft hieronder zichtbaar.
 Alleen documentatie bijgewerkt; bestaande testuitkomsten en logs geraadpleegd, geen
@@ -80,7 +79,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] F2.8: tekstextractie per fysieke PDF-pagina of tekstpassage met zichtbare foutstatussen bouwen en technisch verifiëren, inclusief reviewherstel. Staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-tekstextractie/implementation/report.md).
 - [x] F2.8: leesweergave met navigatie, foutafhandeling en toetsenbordbediening bouwen en technisch verifiëren. Herstel R1 en R2 staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-leesweergave/implementation/report.md).
 - [ ] F2.8 afronden: zoeken in passages (stap 3), met treffers onder de juiste bronrevisie en pagina/passage; daarna de aansluiting voor F2.7 (stap 4). Bladeren door tekst is nog geen zoekfunctie. Definitieve review- en eigenaaracceptatie van brontype, extractie en lezer zijn niet vastgelegd in de beschikbare verslagen; de proef met een echt jaarverslag blijft open.
-- [ ] Document toevoegen vanaf een URL volgens de [spec](../.ai/features/.archive/document-url/spec.md): herbruikbare poort `WebSource` met adresbeveiliging en grenzen, `html_passages` voor HTML-documenten, herkomst per document, HTTP-route en veld in het dossier. Op 9 november door Erwin akkoord bevonden en gebouwd in run 114 (migratie 0014, `verify-document-url-live.sh`); zie het [verslag](../.ai/features/.archive/document-url/implementation/report.md).
+- [x] Document toevoegen vanaf een URL volgens de [spec](../.ai/features/.archive/document-url/spec.md): herbruikbare poort `WebSource` met adresbeveiliging en grenzen, `html_passages` voor HTML-documenten, herkomst per document, HTTP-route en veld in het dossier. Gebouwd in run 114 (migratie 0014, `verify-document-url-live.sh`), gereviewd (acht keer FAIL met herstel, daarna PASS), op de branch beproefd (AKKOORD) en op 10 november door Erwin geaccepteerd, gemerged en gereleased (`234e597`); zie het [verslag](../.ai/features/.archive/document-url/implementation/report.md).
 - [ ] Spreker per transcriptpassage vastleggen volgens [canonical-validatie §6](aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker). Passages bestaan inmiddels, maar naam, functie en organisatie van de spreker ontbreken nog.
 
 ## Fase 3 — Eerste financiële analyse
