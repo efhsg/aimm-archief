@@ -1,0 +1,4 @@
+interface:
+  display_name: "Overdrachtproef"
+  short_description: "Vergelijk herstel na twee Loop-overdrachten"
+  default_prompt: "Gebruik $overdrachtproef om een Loop-geval voor te bereiden."
