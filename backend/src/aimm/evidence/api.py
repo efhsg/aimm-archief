@@ -39,6 +39,11 @@ Handmatige waarneming (F2.9): `Evidence.record_observation` toetst een waarnemin
 documentvindplaats en legt haar vast onder een gedeelde lock op het document;
 `Evidence.withdraw_observation` trekt haar in met reden. Niets wordt gewist.
 
+Bevestiging (F2.9): Application geeft per bronsoort de notering (`SourceListings`); Evidence
+leest zelf de ESEF- en EODHD-waarden, handmatige waarnemingen en keuzes, en leidt de
+bevestiging op één plek af (`Evidence.confirmation`). Keuze en snapshot gebruiken dezelfde
+gelezen invoer.
+
 Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen wordt; de
 keuze bewaart de gekozen waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging,
 draait de volledigheidscontrole en schrijft alleen het snapshot; dezelfde inhoud geeft het
@@ -66,6 +71,7 @@ from aimm.evidence.completeness import (
     confirm,
     current_choices,
     is_stock,
+    overview,
     snapshot_observations,
     snapshot_values,
     with_choices,
@@ -88,8 +94,12 @@ from aimm.evidence.contracts import (
     SEARCH_QUERY_MIN_LENGTH,
     Choice,
     ChoiceInput,
+    CombinationKey,
     CompletenessInput,
     Confirmation,
+    ConfirmationResult,
+    ConfirmationState,
+    CurrentChoice,
     Dataset,
     DatasetContent,
     DatasetStatus,
@@ -146,6 +156,7 @@ from aimm.evidence.contracts import (
     Snapshot,
     SnapshotMade,
     SourceKind,
+    SourceListings,
     SourceValue,
     TextExtractionError,
     WebPage,
@@ -1164,6 +1175,19 @@ class DocumentReader:
         return ExtractedText(extractor, extractor_version, items)
 
 
+@dataclass(frozen=True, slots=True)
+class _Inputs:
+    calendar: tuple[FiscalPeriod, ...]
+    values: tuple[SourceValue, ...]
+    manual: tuple[ManualObservation, ...]
+    choices: tuple[Choice, ...]
+    current: dict[CombinationKey, CurrentChoice]
+
+    def confirmed(self) -> ConfirmationResult:
+        """De bevestiging naast de actuele keuzes."""
+        return with_choices(confirm(self.calendar, self.values, self.manual), self.current)
+
+
 class Evidence:
     def __init__(self, store: _EvidenceStore, files: _DocumentFiles) -> None:
         self._store = store
@@ -1282,17 +1306,19 @@ class Evidence:
         security_id: UUID,
         observation: ObservationInput,
         now: datetime,
-        provider_values: Iterable[SourceValue] = (),
+        listings: SourceListings | None,
     ) -> ManualObservation:
         """Leg een handmatige waarneming vast in de transactie van de aanroeper.
 
         Het label moet in de actuele kalender van de onderneming staan; de waarneming krijgt
         soort, begin (alleen bij een stroom) en einde van die periode. Het document hoort
         bij het effect en is niet ingetrokken; het blijft gedeeld vergrendeld tot de commit,
-        zodat een gelijktijdige verwijdering de verwijzing ziet. Bij een correctie is
-        `provider_values` de ESEF- en EODHD-invoer van de bevestiging; de betwiste waarde
-        komt daaruit. Ongeldig geeft InvalidObservationError en legt niets vast.
+        zodat een gelijktijdige verwijdering de verwijzing ziet. Bij een correctie komt de
+        betwiste waarde uit de ESEF- en EODHD-waarden die Evidence van `listings` leest;
+        `listings` is dan verplicht. Ongeldig geeft InvalidObservationError en legt niets vast.
         """
+        if observation.corrects is not None and listings is None:
+            raise ValueError("Een correctie vraagt de noteringen per bronsoort")
         checked = _check_observation(observation)
         calendar = tuple(self._store.fiscal_periods(company_id))
         period = next((p for p in calendar if p.label == observation.period), None)
@@ -1317,8 +1343,14 @@ class Evidence:
             )
         disputed = (
             None
-            if observation.corrects is None
-            else _disputed(calendar, provider_values, checked.concept, period, observation.corrects)
+            if observation.corrects is None or listings is None
+            else _disputed(
+                calendar,
+                self._source_values(listings, now),
+                checked.concept,
+                period,
+                observation.corrects,
+            )
         )
         return self._store.add_observation(
             ManualObservation(
@@ -1377,17 +1409,18 @@ class Evidence:
         company_id: UUID,
         choice: ChoiceInput,
         now: datetime,
-        provider_values: Iterable[SourceValue] = (),
+        listings: SourceListings,
     ) -> Choice:
         """Leg een keuze vast in de transactie van de aanroeper; de enige plek van kiezen.
 
         Te kiezen is een waarde die de actuele bevestiging voor deze combinatie toont, bij
         een conflict, of bij één bron alleen een documentwaarde. Een bronwaarde die afwijkt
         van de actuele keuze maakt de combinatie een conflict, zoals in de bevestiging.
-        `provider_values` is de ESEF- en EODHD-invoer van de bevestiging; de documentwaarden
-        komen uit de opslag. De keuze bewaart waarde, eenheid, valuta en vindplaats zelf, en
-        de periode zoals in de kalender. Met bronpad en waarde kiest zij alleen precies die
-        getoonde bronwaarde. Ongeldig geeft InvalidChoiceError en legt niets vast.
+        Evidence leest de ESEF- en EODHD-waarden van `listings` en de documentwaarden zelf,
+        met dezelfde afleiding als `confirmation`. De keuze bewaart waarde, eenheid, valuta
+        en vindplaats zelf, en de periode zoals in de kalender. Met bronpad en waarde kiest
+        zij alleen precies die getoonde bronwaarde, uit diezelfde gelezen waarden. Ongeldig
+        geeft InvalidChoiceError en legt niets vast.
         """
         reason = choice.reason.strip()
         if not reason:
@@ -1398,10 +1431,8 @@ class Evidence:
         period = next((p for p in calendar if p.label == choice.period), None)
         if period is None:
             raise InvalidChoiceError(f"Periode {choice.period!r} staat niet in de actuele kalender")
-        manual = self._store.manual_observations(company_id)
-        current = current_choices(self._store.choices(company_id), manual)
-        confirmations = with_choices(confirm(calendar, provider_values, manual), current)
-        chosen = _chosen(confirmations.confirmations, choice, period)
+        state = self._read(company_id, listings, now)
+        chosen = _chosen(state.confirmed().confirmations, choice, period)
         observation = chosen.observation
         return self._store.add_choice(
             Choice(
@@ -1422,6 +1453,64 @@ class Evidence:
                 recorded_at=now,
             )
         )
+
+    def confirmation(
+        self, company_id: UUID, listings: SourceListings, now: datetime
+    ) -> ConfirmationState:
+        """De bevestiging van de onderneming, alleen lokaal lezen; niets wordt gekozen of
+        opgeslagen.
+
+        Evidence leest de ESEF- en EODHD-waarden van `listings`, de niet-ingetrokken
+        handmatige waarnemingen en de keuzes zelf; `record_choice` toetst tegen dezelfde
+        afleiding. Het overzicht toont de vereiste combinaties op de datum van `now`.
+        """
+        state = self._read(company_id, listings, now)
+        result = state.confirmed()
+        return ConfirmationState(
+            state.calendar,
+            result,
+            state.current,
+            overview(
+                state.calendar,
+                result,
+                state.manual,
+                state.choices,
+                state.current,
+                reference_date=now.date(),
+            ),
+        )
+
+    def _read(self, company_id: UUID, listings: SourceListings, now: datetime) -> _Inputs:
+        """Kalender, bronwaarden, handmatige waarnemingen en keuzes: de ene gelezen invoer
+        van bevestiging, keuze en snapshot."""
+        manual = tuple(self._store.manual_observations(company_id))
+        choices = tuple(self._store.choices(company_id))
+        return _Inputs(
+            tuple(self._store.fiscal_periods(company_id)),
+            tuple(self._source_values(listings, now)),
+            manual,
+            choices,
+            current_choices(choices, manual),
+        )
+
+    def _source_values(self, listings: SourceListings, now: datetime) -> list[SourceValue]:
+        """De ESEF-waarden van de actuele selectie (oorsprong: filing-ID) en de EODHD-waarden
+        van de actuele fundamentals (oorsprong: leverings-ID); een bronsoort zonder notering
+        levert niets."""
+        values: list[SourceValue] = []
+        if listings.esef is not None:
+            values += [
+                SourceValue("esef", financial.report_id or "?", financial)
+                for financial in self.reports(listings.esef, "esef").financials
+            ]
+        if listings.eodhd is not None:
+            content = self.dataset(listings.eodhd, "fundamentals", now)
+            success = content.status.last_success
+            origin = str(success.delivery_id) if success is not None else "?"
+            values += [
+                SourceValue("eodhd", origin, financial) for financial in content.facts.financials
+            ]
+        return values
 
     def choices(self, company_id: UUID) -> tuple[Choice, ...]:
         """Alle keuzes van de onderneming, ook ingetrokken, oudste eerst."""
@@ -1455,7 +1544,7 @@ class Evidence:
         company_id: UUID,
         reference_date: date,
         now: datetime,
-        provider_values: Iterable[SourceValue] = (),
+        listings: SourceListings,
     ) -> SnapshotMade:
         """Maak in de transactie van de aanroeper een snapshot op de peildatum.
 
@@ -1466,15 +1555,15 @@ class Evidence:
         """
         if reference_date > now.date():
             raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
-        calendar = tuple(self._store.fiscal_periods(company_id))
-        manual = self._store.manual_observations(company_id)
-        current = current_choices(self._store.choices(company_id), manual)
-        values = snapshot_values(confirm(calendar, provider_values, manual).confirmations, current)
+        state = self._read(company_id, listings, now)
+        values = snapshot_values(
+            confirm(state.calendar, state.values, state.manual).confirmations, state.current
+        )
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
                 reference_date,
-                tuple(p.period for p in calendar),
+                tuple(p.period for p in state.calendar),
                 snapshot_observations(values),
             )
         )

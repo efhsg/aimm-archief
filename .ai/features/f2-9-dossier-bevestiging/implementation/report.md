@@ -99,9 +99,46 @@ De regel van deze spec blijft gehouden: de controle op de getoonde waarde zit in
 `Evidence.record_choice`, en de bronwaarden worden in dezelfde transactie gelezen
 (`application/use_cases.py`, `record_choice`). Geen codewijziging in deze ronde.
 
+## Herstelronde: R4-F1
+
+R4-F1: de geaccepteerde spec (SHA-256 `26f900a0…eff36`) start na het contractherstel en eist
+dat de binding van een keuze in `Evidence.record_choice` zit, in dezelfde transactie. Evidence
+vertrouwde echter `provider_values` van de aanroeper, en Application stelde de bevestiging
+samen met de rekenkern. Het uitstel uit R3-F1 is daarom vervallen. Deze ronde voert de kern
+van het [contractherstel](../../f2-9-bevestiging-contract/spec.md) hier door:
+
+- `evidence/contracts.py`: `SourceListings` (per bronsoort het ID van de notering of `None`),
+  `ConfirmationState`, en `CombinationKey` (verhuisd uit `completeness.py`).
+- `Evidence` leest zelf kalender, ESEF- en EODHD-waarden, handmatige waarnemingen en keuzes
+  (`_read`, `_source_values`). `Evidence.confirmation` leidt bevestiging, actuele keuzes en
+  overzicht op één plek af. `record_choice` en `make_snapshot` krijgen `SourceListings`
+  verplicht; `record_observation` krijgt `SourceListings | None`, en een correctie zonder
+  noteringen is een `ValueError`. `provider_values` is weg.
+- `application/use_cases.py`: `_provider_values` en `_provider_targets` zijn vervangen door
+  `_source_listings`. De use-cases houden naam, parameters en resultaat; Application
+  importeert `completeness` niet meer (ook `cli.py` niet).
+- `backend/pyproject.toml`: import-linter-contract "Application gebruikt alleen de voordeur
+  van Evidence" (alleen directe imports).
+- ARCHITECTURE.md en de moduledocstrings volgen de nieuwe verdeling.
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Laag 1, backend | `ruff format`, `ruff check`, `mypy`, `pytest -m "not integration" -q`, `lint-imports` | 0 | `220 passed, 98 deselected`; `Contracts: 7 kept, 0 broken` |
+| Grens | `grep -rnE "provider_values\|SourceValue\(\|aimm\.evidence\.(completeness\|catalog\|normalization\|html_text)" backend/src/aimm/application` | 1 | geen uitvoer |
+| Importproef (eenmalig, teruggezet) | directe `import aimm.evidence.completeness` in `use_cases.py`, `lint-imports` | 1 | `aimm.application.use_cases -> aimm.evidence.completeness (l.19)` |
+| Gerichte integratie | `docker compose run --build --rm test pytest -m integration tests/test_bevestiging_http_integration.py tests/test_keuze_snapshot_integration.py tests/test_waarneming_integration.py tests/test_kalender_integration.py tests/test_bevestiging.py tests/test_snapshot.py -q` | 0 | `28 passed, 23 deselected` |
+| OpenAPI | `sh scripts/api-types.sh --check` | 0 | `API-typen actueel` |
+
+Bestaande tests zijn niet gewijzigd: de use-cases houden hun signatuur. HTTP, OpenAPI,
+frontend en migraties veranderen niet.
+
 ## Open punten
 
 - Stap 1 van de Acceptatietest eigenaar (`verify-f2.9-live.sh`) is niet gedraaid: die vraagt
   `EODHD_API_KEY` en een betaalde request. De gewijzigde API-stappen zijn dus nog niet live
   beproefd.
-- Zelfcontrole: 1 punt hersteld (Correct: tabvolgorde, zie hierboven).
+- Zelfcontrole: 1 punt hersteld (Correct: tabvolgorde, zie hierboven). Herstelronde R4:
+  geen.
+- Uit het contractherstel valt hier buiten R4-F1: een nieuwe integratietest voor twee
+  noteringen met elk één bron (acceptatie 5 van die spec) en voor een ambigue EODHD-bron
+  bij een waarneming (acceptatie 7).

@@ -28,6 +28,7 @@ from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.contracts import (
     CalendarGap,
     Choice,
+    CombinationKey,
     CombinationResult,
     CompletenessInput,
     CompletenessResult,
@@ -569,8 +570,6 @@ def _conflict_reason(values: list[SourceValue]) -> str:
 
 
 # --- Keuze en snapshot (F2.9) ------------------------------------------------------------
-
-type CombinationKey = tuple[str, ReportingPeriod | date]
 
 
 def current_choices(

@@ -2,6 +2,9 @@
 
 Ze kennen geen HTTP, CLI of sessie; ze krijgen een contextfactory die bij openen een
 publieke module-API (`Securities`, `Backups`, `Evidence`) levert binnen één transactie.
+
+Bij bevestiging, keuze en snapshot (F2.9) bepaalt Application via Securities per bronsoort
+de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de bevestiging af.
 """
 
 import logging
@@ -32,17 +35,11 @@ from aimm.evidence.api import (
     search_instruments,
     select_reports,
 )
-from aimm.evidence.completeness import (
-    CombinationKey,
-    confirm,
-    current_choices,
-    overview,
-    with_choices,
-)
 from aimm.evidence.contracts import (
     PROVIDER,
     Choice,
     ChoiceInput,
+    CombinationKey,
     ConfirmationOverview,
     ConfirmationResult,
     CurrentChoice,
@@ -77,7 +74,7 @@ from aimm.evidence.contracts import (
     ReportsContent,
     Snapshot,
     SnapshotMade,
-    SourceValue,
+    SourceListings,
 )
 from aimm.securities.api import Securities
 from aimm.securities.contracts import (
@@ -745,30 +742,13 @@ def record_fiscal_period(
         return evidence.record_fiscal_period(company_id, period)
 
 
-def _provider_values(
-    evidence: Evidence, targets: dict[str, ImportTarget | None], now: datetime
-) -> list[SourceValue]:
-    """De actuele ESEF-selectie en EODHD-fundamentals als invoer voor de bevestiging."""
-    values: list[SourceValue] = []
-    esef = targets[_REPORT_DATASET]
-    if esef is not None:
-        values += [
-            SourceValue("esef", financial.report_id or "?", financial)
-            for financial in evidence.reports(esef.listing_id, _REPORT_DATASET).financials
-        ]
-    eodhd = targets[PROVIDER]
-    if eodhd is not None:
-        content = evidence.dataset(eodhd.listing_id, "fundamentals", now)
-        success = content.status.last_success
-        origin = str(success.delivery_id) if success is not None else "?"
-        values += [
-            SourceValue("eodhd", origin, financial) for financial in content.facts.financials
-        ]
-    return values
-
-
-def _provider_targets(security: Security, now: datetime) -> dict[str, ImportTarget | None]:
-    return {source: _source_target(security, now, source) for source in (_REPORT_DATASET, PROVIDER)}
+def _source_listings(security: Security, now: datetime) -> SourceListings:
+    """Per bronsoort de notering zoals bij de import; Evidence leest daar zelf de waarden."""
+    esef = _source_target(security, now, _REPORT_DATASET)
+    eodhd = _source_target(security, now, PROVIDER)
+    return SourceListings(
+        None if esef is None else esef.listing_id, None if eodhd is None else eodhd.listing_id
+    )
 
 
 def confirmation(
@@ -777,29 +757,21 @@ def confirmation(
     """Per begrip en periode of ESEF, EODHD en documenten dezelfde waarde geven; alleen
     lokaal lezen.
 
-    De documentwaarden zijn de niet-ingetrokken handmatige waarnemingen van de onderneming
-    van het effect. De uitkomst wordt elke keer opnieuw berekend; niets wordt gekozen of
-    opgeslagen. De keuzes staan ernaast: een import verandert ze niet, en een bronwaarde die
-    afwijkt van de gekozen waarde maakt de combinatie een conflict.
+    Evidence leidt de bevestiging af uit de noteringen per bronsoort; niets wordt gekozen of
+    opgeslagen. `missing` noemt de bronnen zonder geldige identifier.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
-    targets = _provider_targets(security, now)
+    listings = _source_listings(security, now)
     with open_evidence() as evidence:
-        calendar = evidence.fiscal_calendar(security.company_id)
-        values = _provider_values(evidence, targets, now)
-        manual = evidence.manual_observations(security.company_id)
-        choices = evidence.choices(security.company_id)
-    missing = tuple(source for source, target in targets.items() if target is None)
-    current = current_choices(choices, manual)
-    result = with_choices(confirm(calendar, values, manual), current)
+        state = evidence.confirmation(security.company_id, listings, now)
+    missing = tuple(
+        source
+        for source, listing in ((_REPORT_DATASET, listings.esef), (PROVIDER, listings.eodhd))
+        if listing is None
+    )
     return ConfirmationView(
-        security,
-        calendar,
-        result,
-        missing,
-        current,
-        overview(calendar, result, manual, choices, current, reference_date=now.date()),
+        security, state.calendar, state.result, missing, state.choices, state.overview
     )
 
 
@@ -815,17 +787,17 @@ def record_observation(
 ) -> ManualObservation:
     """Leg een handmatige waarneming vast voor de onderneming van het effect.
 
-    Eén transactie, onder een gedeelde lock op het document. Bij een correctie leest de
-    transactie de actuele ESEF- en EODHD-waarden voor de betwiste waarde; geen leverancier
-    of register. Ongeldig geeft InvalidObservationError en legt niets vast.
+    Eén transactie, onder een gedeelde lock op het document. Bij een correctie leest
+    Evidence in die transactie de actuele ESEF- en EODHD-waarden van de noteringen voor de
+    betwiste waarde; geen leverancier of register. Zonder correctie bepaalt dit geen
+    noteringen. Ongeldig geeft InvalidObservationError en legt niets vast.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
-    targets = None if observation.corrects is None else _provider_targets(security, now)
+    listings = None if observation.corrects is None else _source_listings(security, now)
     with open_evidence() as evidence:
-        values = () if targets is None else _provider_values(evidence, targets, now)
         return evidence.record_observation(
-            security.company_id, security.id, observation, now, values
+            security.company_id, security.id, observation, now, listings
         )
 
 
@@ -856,15 +828,15 @@ def record_choice(
 ) -> Choice:
     """Leg een keuze vast voor de onderneming van het effect.
 
-    Eén transactie, die de actuele ESEF- en EODHD-waarden en de handmatige waarnemingen
-    leest; geen leverancier of register. Ongeldig geeft InvalidChoiceError en legt niets vast.
+    Eén transactie, waarin Evidence de actuele ESEF- en EODHD-waarden van de noteringen en
+    de handmatige waarnemingen leest; geen leverancier of register. Ongeldig geeft
+    InvalidChoiceError en legt niets vast.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
-    targets = _provider_targets(security, now)
+    listings = _source_listings(security, now)
     with open_evidence() as evidence:
-        values = _provider_values(evidence, targets, now)
-        return evidence.record_choice(security.company_id, choice, now, values)
+        return evidence.record_choice(security.company_id, choice, now, listings)
 
 
 def withdraw_choice(
@@ -896,11 +868,10 @@ def make_snapshot(
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
-    targets = _provider_targets(security, now)
+    listings = _source_listings(security, now)
     with open_evidence() as evidence:
-        values = _provider_values(evidence, targets, now)
         return evidence.make_snapshot(
-            security.company_id, reference_date or now.date(), now, values
+            security.company_id, reference_date or now.date(), now, listings
         )
 
 

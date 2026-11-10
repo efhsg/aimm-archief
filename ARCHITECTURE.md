@@ -219,7 +219,11 @@ laatst vastgelegde. `Evidence.record_fiscal_period` toetst de kalender ná het v
 (`check_fiscal_period`) onder een advisory lock per onderneming in dezelfde transactie.
 `completeness.confirm` (rekenkern) koppelt de actuele EODHD- en ESEF-waarnemingen aan die
 kalender en geeft per begrip en periode conflict, bevestigd of één bron; niets wordt
-gekozen of opgeslagen. Application kiest de notering per bron zoals bij de import.
+gekozen of opgeslagen. Application kiest de notering per bron zoals bij de import en geeft
+die als `SourceListings` (alleen ID's) door; Evidence leest zelf de ESEF- en EODHD-waarden en
+leidt de bevestiging naast de keuzes op één plek af (`Evidence.confirmation`). Keuze,
+correctie en snapshot gebruiken dezelfde gelezen invoer; Application importeert de rekenkern
+niet (import-linter-contract "Application gebruikt alleen de voordeur van Evidence").
 Handmatige waarnemingen met documentvindplaats (`evidence.manual_observations`, met
 intrekkingen in eigen tabellen, alleen toevoegen) zijn de derde bronsoort `document`.
 `Evidence.record_observation` toetst en legt vast onder een gedeelde rijvergrendeling op het
@@ -237,8 +241,9 @@ Bevestiging in het dossier (F2.9): de HTTP-routes `GET /confirmation`, `POST /ob
 onder `/api/v1/securities/{security_id}` roepen dezelfde use-cases aan als de CLI en
 vertalen een weigering naar `422`. `completeness.overview` (rekenkern) zet de bevestiging naast
 de vereiste combinaties van de catalogus, de ingetrokken waarnemingen en de keuzes; status,
-ontbrekend, vervallen en wat te kiezen is komen daaruit. Een keuze met oorsprong, bronpad
-en getoonde waarde bindt in `Evidence.record_choice` aan precies die bronwaarde.
+ontbrekend, vervallen en wat te kiezen is komen daaruit; `Evidence.confirmation` roept het aan.
+Een keuze met oorsprong, bronpad en getoonde waarde bindt in `Evidence.record_choice` aan
+precies die bronwaarde, uit de waarden die Evidence in dezelfde transactie zelf leest.
 
 Documenten per aandeel (F2.4): `api.py` controleert type, grootte en bestandsnaam en
 legt het document vast (`evidence.documents`, uniek per aandeel en SHA-256). Alleen

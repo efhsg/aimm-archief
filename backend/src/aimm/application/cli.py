@@ -28,11 +28,11 @@ from aimm.application.config import (
 )
 from aimm.application.http import openapi_document
 from aimm.evidence.api import EodhdPort, ReportingSource, find_reporting_identity
-from aimm.evidence.completeness import CombinationKey
 from aimm.evidence.contracts import (
     DATASETS,
     Choice,
     ChoiceInput,
+    CombinationKey,
     Confirmation,
     CurrentChoice,
     Dataset,

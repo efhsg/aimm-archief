@@ -297,6 +297,10 @@ class ReportingPeriod:
         return ((self.end - self.start).days + 1) // 7
 
 
+# Eén combinatie van begrip en periode (stroom) of datum (stand).
+type CombinationKey = tuple[str, ReportingPeriod | date]
+
+
 @dataclass(frozen=True, slots=True)
 class Observation:
     """Eén waarneming voor een begrip: over een periode óf op een datum.
@@ -1122,6 +1126,28 @@ class CalendarGap:
 class ConfirmationOverview:
     rows: tuple[OverviewRow, ...]
     gaps: tuple[CalendarGap, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SourceListings:
+    """Per bronsoort de notering waarvan Evidence de actuele waarden leest; None als het
+    effect voor die bron geen geldige identifier heeft. Welke notering bij een bron hoort,
+    bepaalt de aanroeper."""
+
+    esef: UUID | None
+    eodhd: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmationState:
+    """De bevestiging zoals Evidence haar afleidt: de actuele kalender, de bevestiging naast
+    de actuele keuzes, per combinatie de actuele keuze (ook vervallen) en het overzicht voor
+    het dossier. Niets is gekozen of opgeslagen."""
+
+    calendar: tuple[FiscalPeriod, ...]
+    result: ConfirmationResult
+    choices: dict[CombinationKey, CurrentChoice]
+    overview: ConfirmationOverview
 
 
 SnapshotOrigin = Literal["bevestigd", "keuze"]
