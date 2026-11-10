@@ -224,9 +224,10 @@ def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
 
 _OBSERVATION_COLUMNS = (
     "o.id, o.company_id, o.concept, o.period_kind, o.period_label, o.period_start, "
-    "o.period_end, o.value, o.unit, o.currency, o.document_id, d.filename, d.media_type, "
-    "o.position, o.reason, o.recorded_at, o.disputed_source, o.disputed_origin, "
-    "o.disputed_path, o.disputed_value, w.withdrawn_at, w.reason AS withdrawal_reason"
+    "o.period_end, o.value, o.unit, o.currency, o.document_id, "
+    "d.security_id AS document_security_id, d.filename, d.media_type, o.position, o.reason, "
+    "o.recorded_at, o.disputed_source, o.disputed_origin, o.disputed_path, o.disputed_value, "
+    "w.withdrawn_at, w.reason AS withdrawal_reason"
 )
 _OBSERVATIONS = (
     "evidence.manual_observations o JOIN evidence.documents d ON d.id = o.document_id "
@@ -265,6 +266,7 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
         unit=row.unit,
         currency=row.currency,
         document_id=row.document_id,
+        document_security_id=row.document_security_id,
         filename=row.filename,
         media_type=row.media_type,
         position=row.position,

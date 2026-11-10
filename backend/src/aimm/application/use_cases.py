@@ -32,11 +32,18 @@ from aimm.evidence.api import (
     search_instruments,
     select_reports,
 )
-from aimm.evidence.completeness import CombinationKey, confirm, current_choices, with_choices
+from aimm.evidence.completeness import (
+    CombinationKey,
+    confirm,
+    current_choices,
+    overview,
+    with_choices,
+)
 from aimm.evidence.contracts import (
     PROVIDER,
     Choice,
     ChoiceInput,
+    ConfirmationOverview,
     ConfirmationResult,
     CurrentChoice,
     Dataset,
@@ -693,13 +700,15 @@ class CalendarView:
 
 @dataclass(frozen=True, slots=True)
 class ConfirmationView:
-    """`choices` is per combinatie de actuele keuze, ook als die is vervallen."""
+    """`choices` is per combinatie de actuele keuze, ook als die is vervallen. `overview` is
+    het overzicht voor het dossier, met de vereiste combinaties op de datum van vandaag."""
 
     security: Security
     calendar: tuple[FiscalPeriod, ...]
     result: ConfirmationResult
     missing: tuple[str, ...]
     choices: dict[CombinationKey, CurrentChoice]
+    overview: ConfirmationOverview
 
 
 def fiscal_calendar(
@@ -783,12 +792,14 @@ def confirmation(
         choices = evidence.choices(security.company_id)
     missing = tuple(source for source, target in targets.items() if target is None)
     current = current_choices(choices, manual)
+    result = with_choices(confirm(calendar, values, manual), current)
     return ConfirmationView(
         security,
         calendar,
-        with_choices(confirm(calendar, values, manual), current),
+        result,
         missing,
         current,
+        overview(calendar, result, manual, choices, current, reference_date=now.date()),
     )
 
 

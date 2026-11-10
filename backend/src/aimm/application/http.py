@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, BinaryIO
+from typing import Annotated, Any, BinaryIO, Literal
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
@@ -29,7 +29,15 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, SecretStr, StrictStr, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    StrictInt,
+    StrictStr,
+    StringConstraints,
+)
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
@@ -59,9 +67,14 @@ from aimm.evidence.contracts import (
     DOCUMENT_MEDIA_TYPES,
     DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH,
     WEB_URL_MAX_LENGTH,
+    CalendarGap,
     CapitalAction,
+    Choice,
+    ChoiceInput,
     Dataset,
     DatasetStatus,
+    DisputableSource,
+    DisputedValue,
     Document,
     DocumentFileUnavailableError,
     DocumentMediaType,
@@ -69,15 +82,26 @@ from aimm.evidence.contracts import (
     DocumentSourceType,
     DocumentUpload,
     ExtractionStatus,
+    FinancialPeriodKind,
+    FiscalPeriod,
     IdentityCandidate,
     InstrumentMatch,
+    InvalidChoiceError,
     InvalidDocumentError,
+    InvalidObservationError,
     InvalidSearchQueryError,
+    ManualObservation,
+    MissingProviderIdentifierError,
+    ObservationInput,
+    OverviewRow,
+    OverviewStatus,
     PassageNotFoundError,
     PriceObservation,
     ReportingIdentifier,
+    ReportingPeriod,
     ReportingSourceUnavailableError,
     SearchFailedError,
+    SourceKind,
     WebSourceRefusedError,
     WebSourceUnavailableError,
 )
@@ -356,6 +380,202 @@ class DocumentSourceRequest(BaseModel):
     ) = None
 
 
+# --- Bevestiging in het dossier (F2.9) ---------------------------------------------------
+# Waarden gaan als decimale tekst over de grens; status, ontbrekend, vervallen en wat te
+# kiezen is komen uit Evidence. Deze modellen vertalen alleen.
+
+
+class ObservationResponse(BaseModel):
+    """Een handmatige waarneming met haar vindplaats; `document_security_id` is het effect
+    van het document. `withdrawn_at` en `withdrawal_reason` alleen na intrekken."""
+
+    id: UUID
+    concept: str
+    period_kind: FinancialPeriodKind
+    period_label: str
+    period_start: date | None
+    period_end: date
+    value: Decimal
+    unit: Literal["bedrag", "aantal"]
+    currency: str | None
+    document_id: UUID
+    document_security_id: UUID
+    filename: str
+    media_type: DocumentMediaType
+    position: int
+    location: str
+    reason: str
+    recorded_at: datetime
+    disputed: DisputedValue | None
+    withdrawn_at: datetime | None
+    withdrawal_reason: str | None
+
+    @classmethod
+    def from_contract(cls, observation: ManualObservation) -> ObservationResponse:
+        return cls.model_validate(asdict(observation) | {"location": observation.location})
+
+
+class ChoiceResponse(BaseModel):
+    """Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken
+    waarneming kiest (alleen zinvol bij de actuele keuze)."""
+
+    id: UUID
+    concept: str
+    period_kind: FinancialPeriodKind
+    period_label: str
+    period_start: date | None
+    period_end: date
+    value: Decimal
+    unit: Literal["bedrag", "aantal"]
+    currency: str | None
+    source: SourceKind
+    origin: str
+    source_path: str
+    reason: str
+    recorded_at: datetime
+    withdrawn_at: datetime | None
+    withdrawal_reason: str | None
+    expired: bool = False
+
+    @classmethod
+    def from_contract(cls, choice: Choice, *, expired: bool = False) -> ChoiceResponse:
+        return cls.model_validate(asdict(choice) | {"expired": expired})
+
+
+class SourceValueResponse(BaseModel):
+    """Eén bronwaarde met vindplaats: `origin` is het filing-, leverings- of waarneming-ID.
+    `observation` alleen bij een documentwaarde. `choosable` zegt of zij te kiezen is."""
+
+    source: SourceKind
+    value: Decimal
+    unit: Literal["bedrag", "aantal"]
+    currency: str | None
+    origin: str
+    source_path: str
+    disputed: DisputedValue | None
+    observation: ObservationResponse | None
+    choosable: bool
+
+
+class ConfirmationRowResponse(BaseModel):
+    """Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het
+    label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
+    als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk."""
+
+    concept: str
+    unit: Literal["bedrag", "aantal"]
+    period: ReportingPeriod | None
+    on_date: date | None
+    period_label: str | None
+    status: OverviewStatus
+    reason: str | None
+    choice_needed: bool
+    values: list[SourceValueResponse]
+    withdrawn: list[ObservationResponse]
+    current_choice: ChoiceResponse | None
+    history: list[ChoiceResponse]
+
+    @classmethod
+    def from_contract(cls, row: OverviewRow) -> ConfirmationRowResponse:
+        current = row.current
+        return cls(
+            concept=row.concept,
+            unit=row.unit,
+            period=row.period,
+            on_date=row.on_date,
+            period_label=row.calendar_label,
+            status=row.status,
+            reason=row.reason,
+            choice_needed=row.choice_needed,
+            values=[
+                SourceValueResponse(
+                    source=item.value.source,
+                    value=item.value.observation.value,
+                    unit=item.value.observation.unit,
+                    currency=item.value.observation.currency,
+                    origin=item.value.origin,
+                    source_path=item.value.observation.source_path,
+                    disputed=item.value.disputed,
+                    observation=None
+                    if item.observation is None
+                    else ObservationResponse.from_contract(item.observation),
+                    choosable=item.choosable,
+                )
+                for item in row.values
+            ],
+            withdrawn=[ObservationResponse.from_contract(o) for o in row.withdrawn],
+            current_choice=None
+            if current is None
+            else ChoiceResponse.from_contract(current.choice, expired=current.expired),
+            history=[ChoiceResponse.from_contract(choice) for choice in row.history],
+        )
+
+
+class FiscalPeriodResponse(BaseModel):
+    kind: FinancialPeriodKind
+    label: str
+    start: date
+    end: date
+    source: str
+
+    @classmethod
+    def from_contract(cls, period: FiscalPeriod) -> FiscalPeriodResponse:
+        return cls(
+            kind=period.kind,
+            label=period.label,
+            start=period.start,
+            end=period.end,
+            source=period.source,
+        )
+
+
+class ConfirmationResponse(BaseModel):
+    """De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de
+    bronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist."""
+
+    calendar: list[FiscalPeriodResponse]
+    missing_sources: list[str]
+    gaps: list[CalendarGap]
+    rows: list[ConfirmationRowResponse]
+
+
+class ObservationRequest(BaseModel):
+    """Een documentwaarde: begrip, label van een kalenderperiode, waarde als tekst, valuta
+    (niet bij een aantal), document, fysieke pagina of passage vanaf 1, en reden."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    concept: StrictStr
+    period: StrictStr
+    value: StrictStr
+    currency: StrictStr | None = None
+    document_id: UUID
+    position: Annotated[StrictInt, Field(le=2_147_483_647)]
+    reason: StrictStr
+    corrects: DisputableSource | None = None
+
+
+class ChoiceRequest(BaseModel):
+    """Een keuze met reden. Met `origin`, `source_path` en `value` (de getoonde waarde) kiest
+    Evidence alleen precies die bronwaarde."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    concept: StrictStr
+    period: StrictStr
+    source: SourceKind
+    reason: StrictStr
+    origin: StrictStr | None = None
+    source_path: StrictStr | None = None
+    value: StrictStr | None = None
+
+
+class WithdrawalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: StrictStr
+
+
 class HealthResponse(BaseModel):
     status: str
 
@@ -432,7 +652,15 @@ class _Access:
                 request,
                 json_body=request.method not in {"POST", "DELETE"}
                 or path == f"{_API_PREFIX}/securities"
-                or path.endswith(("/reporting-identity", "/documents/url")),
+                or path.endswith(
+                    (
+                        "/reporting-identity",
+                        "/documents/url",
+                        "/observations",
+                        "/choices",
+                        "/withdrawal",
+                    )
+                ),
             )
 
     def require_from_headers(self, request: Request) -> None:
@@ -516,6 +744,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_documents_router(runtime, access))
     app.include_router(_document_url_router(runtime, access))
     app.include_router(_document_text_router(runtime, access))
+    app.include_router(_confirmation_router(runtime, access))
     app.include_router(_health_router(runtime))
     return app
 
@@ -1261,6 +1490,121 @@ def _document_text_router(runtime: Runtime, access: _Access) -> APIRouter:
         except PassageNotFoundError:
             raise HTTPException(status_code=404, detail="Pagina of passage niet gevonden") from None
         return PassageResponse.model_validate(asdict(passage))
+
+    return router
+
+
+def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Bevestiging, waarnemingen en keuzes (F2.9): alleen lokaal, geen leverancier of register.
+    Een weigering van Evidence wordt 422 met de melding; er is dan niets opgeslagen."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend effect"},
+        },
+    )
+    refused: dict[int | str, dict[str, Any]] = {
+        415: {"description": "Geen JSON"},
+        422: {"description": "Ongeldige invoer of geweigerd, met de reden"},
+    }
+
+    @router.get("/confirmation")
+    def confirmation(security_id: UUID) -> ConfirmationResponse:
+        """Per begrip en periode wat de bronnen zeggen, met ontbrekende combinaties,
+        ingetrokken waarnemingen en keuzes; alleen lokaal lezen."""
+        try:
+            view = use_cases.confirmation(
+                runtime.securities, runtime.evidence, security_id, datetime.now(UTC)
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except MissingProviderIdentifierError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return ConfirmationResponse(
+            calendar=[FiscalPeriodResponse.from_contract(p) for p in view.calendar],
+            missing_sources=list(view.missing),
+            gaps=list(view.overview.gaps),
+            rows=[ConfirmationRowResponse.from_contract(row) for row in view.overview.rows],
+        )
+
+    @router.post("/observations", status_code=201, responses=refused)
+    def record_observation(security_id: UUID, body: ObservationRequest) -> ObservationResponse:
+        """Legt een documentwaarde vast voor de onderneming van het effect."""
+        observation = ObservationInput(
+            body.concept,
+            body.period,
+            body.value,
+            body.currency,
+            body.document_id,
+            body.position,
+            body.reason,
+            body.corrects,
+        )
+        try:
+            recorded = use_cases.record_observation(
+                runtime.securities, runtime.evidence, security_id, observation, datetime.now(UTC)
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except (InvalidObservationError, MissingProviderIdentifierError) as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return ObservationResponse.from_contract(recorded)
+
+    @router.post("/observations/{observation_id}/withdrawal", responses=refused)
+    def withdraw_observation(
+        security_id: UUID, observation_id: UUID, body: WithdrawalRequest
+    ) -> ObservationResponse:
+        """Trekt een waarneming in, met reden; zij blijft zichtbaar als ingetrokken."""
+        try:
+            withdrawn = use_cases.withdraw_observation(
+                runtime.securities, runtime.evidence, security_id, observation_id, body.reason
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except InvalidObservationError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return ObservationResponse.from_contract(withdrawn)
+
+    @router.post("/choices", status_code=201, responses=refused)
+    def record_choice(security_id: UUID, body: ChoiceRequest) -> ChoiceResponse:
+        """Kiest een bronwaarde, met reden; met oorsprong, bronpad en waarde alleen precies
+        die getoonde waarde."""
+        choice = ChoiceInput(
+            body.concept,
+            body.period,
+            body.source,
+            body.reason,
+            body.origin,
+            body.source_path,
+            body.value,
+        )
+        try:
+            recorded = use_cases.record_choice(
+                runtime.securities, runtime.evidence, security_id, choice, datetime.now(UTC)
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except (InvalidChoiceError, MissingProviderIdentifierError) as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return ChoiceResponse.from_contract(recorded)
+
+    @router.post("/choices/{choice_id}/withdrawal", responses=refused)
+    def withdraw_choice(
+        security_id: UUID, choice_id: UUID, body: WithdrawalRequest
+    ) -> ChoiceResponse:
+        """Trekt een keuze in, met reden; daarna geldt weer de vorige keuze, of geen."""
+        try:
+            withdrawn = use_cases.withdraw_choice(
+                runtime.securities, runtime.evidence, security_id, choice_id, body.reason
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except InvalidChoiceError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return ChoiceResponse.from_contract(withdrawn)
 
     return router
 

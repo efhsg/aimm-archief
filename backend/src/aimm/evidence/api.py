@@ -825,6 +825,8 @@ def _chosen(
             f"Een waarde van alleen {name} is niet te kiezen ({where}: één bron); leg eerst "
             "een waarneming met documentvindplaats vast"
         )
+    if choice.source_path is not None or choice.value is not None:
+        return _bound(found, choice, f"De {name}-waarde voor {where}")
     if choice.origin is not None:
         found = [v for v in found if choice.origin in (v.origin, v.observation.source_path)]
         if not found:
@@ -841,6 +843,29 @@ def _chosen(
             "(filing-, leverings- of waarneming-ID, of het bronpad)"
         )
     return found[0]
+
+
+def _bound(found: list[SourceValue], choice: ChoiceInput, what: str) -> SourceValue:
+    """Precies de getoonde bronwaarde: dezelfde oorsprong, hetzelfde bronpad en dezelfde
+    waarde; anders InvalidChoiceError, omdat een import haar intussen kan hebben veranderd."""
+    if choice.origin is None or choice.source_path is None or choice.value is None:
+        raise InvalidChoiceError("Oorsprong, bronpad en waarde horen samen; noem alle drie")
+    try:
+        shown = Decimal(choice.value.strip())
+    except InvalidOperation:
+        shown = Decimal("NaN")
+    if not shown.is_finite():
+        raise InvalidChoiceError(f"Waarde {choice.value!r} is geen getal")
+    same = [
+        v
+        for v in found
+        if v.origin == choice.origin and v.observation.source_path == choice.source_path
+    ]
+    if not same or any(v.observation.value != shown for v in same):
+        raise InvalidChoiceError(
+            f"{what} is gewijzigd sinds het laden; laad het overzicht opnieuw en kies dan"
+        )
+    return same[0]
 
 
 def _in_report(observation: FinancialObservation, source_id: str) -> FinancialObservation:
@@ -1308,6 +1333,7 @@ class Evidence:
                 unit=checked.unit,
                 currency=checked.currency,
                 document_id=document.id,
+                document_security_id=document.security_id,
                 filename=document.filename,
                 media_type=document.media_type,
                 position=observation.position,
@@ -1360,7 +1386,8 @@ class Evidence:
         van de actuele keuze maakt de combinatie een conflict, zoals in de bevestiging.
         `provider_values` is de ESEF- en EODHD-invoer van de bevestiging; de documentwaarden
         komen uit de opslag. De keuze bewaart waarde, eenheid, valuta en vindplaats zelf, en
-        de periode zoals in de kalender. Ongeldig geeft InvalidChoiceError en legt niets vast.
+        de periode zoals in de kalender. Met bronpad en waarde kiest zij alleen precies die
+        getoonde bronwaarde. Ongeldig geeft InvalidChoiceError en legt niets vast.
         """
         reason = choice.reason.strip()
         if not reason:

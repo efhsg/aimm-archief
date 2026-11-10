@@ -232,6 +232,13 @@ waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging, bepaalt met d
 (`current_choices`, `snapshot_values`, `check_completeness`) wat het opneemt en schrijft
 alleen het snapshot (`evidence.snapshots`, als JSON met een vingerafdruk van de inhoud).
 Alle drie zijn alleen toevoegen.
+Bevestiging in het dossier (F2.9): de HTTP-routes `GET /confirmation`, `POST /observations`,
+`POST /observations/{id}/withdrawal`, `POST /choices` en `POST /choices/{id}/withdrawal`
+onder `/api/v1/securities/{security_id}` roepen dezelfde use-cases aan als de CLI en
+vertalen een weigering naar `422`. `completeness.overview` (rekenkern) zet de bevestiging naast
+de vereiste combinaties van de catalogus, de ingetrokken waarnemingen en de keuzes; status,
+ontbrekend, vervallen en wat te kiezen is komen daaruit. Een keuze met oorsprong, bronpad
+en getoonde waarde bindt in `Evidence.record_choice` aan precies die bronwaarde.
 
 Documenten per aandeel (F2.4): `api.py` controleert type, grootte en bestandsnaam en
 legt het document vast (`evidence.documents`, uniek per aandeel en SHA-256). Alleen

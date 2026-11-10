@@ -8,12 +8,15 @@
 # 2024 vast en controleert `kalender toon` en `bevestiging` met letterlijke regels. Daarna
 # downloadt het het officiële Ahold-jaarverslag (gratis, SHA-256 gecontroleerd), voegt het
 # via de API toe, legt twee waarnemingen met pagina 3 als vindplaats vast (één als correctie
-# op EODHD), controleert de bevestiging met het document als derde bron, verwijdert het
-# document (ingetrokken, niet gewist) en trekt één waarneming in. Tot slot: een keuze met
-# alleen ESEF wordt geweigerd, de documentwaarde van netto_omzet 2024 wordt gekozen, een
-# snapshot op 2026-03-31 bevat die keuze, na een gratis herimport van de ESEF-filing geeft
-# hetzelfde snapshot-ID, en na intrekken van de keuze ontstaat een nieuw snapshot zonder
-# die waarde terwijl het eerste ongewijzigd blijft.
+# op EODHD via de CLI, één via de API), controleert de bevestiging met het document als derde
+# bron, verwijdert het document (ingetrokken, niet gewist) en trekt de API-waarneming via de
+# API in. Daarna: een keuze met alleen ESEF wordt geweigerd, de documentwaarde van
+# netto_omzet 2024 wordt gekozen, een snapshot op 2026-03-31 bevat die keuze, na een gratis
+# herimport van de ESEF-filing geeft hetzelfde snapshot-ID, en na intrekken van de keuze
+# ontstaat een nieuw snapshot zonder die waarde terwijl het eerste ongewijzigd blijft. Tot
+# slot de bevestiging en keuzes via de API van het dossier: het overzicht, vier weigeringen
+# zonder opslag (ook een keuze met een andere dan de getoonde waarde), een gebonden keuze
+# en haar intrekking.
 # Weigert zonder EODHD_API_KEY in de omgeving. De sleutel gaat alleen via de omgeving naar
 # de importcontainer (`-e EODHD_API_KEY`), nooit op een opdrachtregel, in het log of in
 # artifacts/. Heeft EODHD zijn waarden gewijzigd, dan faalt de proef met de afwijkende
@@ -40,6 +43,65 @@ body='{"company_name":"Koninklijke Ahold Delhaize N.V.","name":"Ahold Delhaize",
 pdf_url=https://media.aholddelhaize.com/media/xiknotj4/financial-statements-and-sustainability-notes.pdf
 pdf_sha=b4f2e280c883925ef8f6650f40832d53bb51363a495fcc40198ffe5d90fdae91
 pdf_name=financial-statements-and-sustainability-notes.pdf
+
+# De API van het dossier, met de sleutel van de API-container. argv[1] is het effect-ID.
+#   post <pad> <json>                     POST onder het effect; drukt "HTTP <status>" en het antwoord af
+#   overzicht                             GET /confirmation, samengevat per regel (zie beneden)
+#   kies <begrip> <periode> <waarde> <reden>
+#                                         POST /choices met oorsprong en bronpad van de documentwaarde
+#                                         uit GET /confirmation en de gegeven waarde
+api_code='
+import json, os, sys, urllib.error, urllib.request
+security_id, command, args = sys.argv[1], sys.argv[2], sys.argv[3:]
+base = "http://127.0.0.1:8000/api/v1/securities/" + security_id
+headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+def call(method, path, body=None):
+    request = urllib.request.Request(base + path, method=method, headers=headers
+        | ({} if body is None else {"Content-Type": "application/json"}),
+        data=None if body is None else json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return answer.status, json.load(answer)
+    except urllib.error.HTTPError as error:
+        return error.code, json.load(error)
+def show(status, body):
+    print("HTTP", status)
+    print(json.dumps(body, ensure_ascii=False))
+def where(row):
+    return row["period"]["label"] if row["period"] else row["on_date"]
+if command == "post":
+    show(*call("POST", args[0], json.loads(args[1])))
+elif command == "overzicht":
+    status, body = call("GET", "/confirmation")
+    print("HTTP", status)
+    choices = 0
+    for row in body["rows"]:
+        name = row["concept"] + " " + where(row)
+        print("REGEL", name, row["status"])
+        for value in row["values"]:
+            extra = ""
+            if value["observation"]:
+                extra = " positie %s document %s" % (value["observation"]["position"], value["observation"]["document_id"])
+            print("WAARDE", name, value["source"], value["value"] + extra)
+        for observation in row["withdrawn"]:
+            print("INGETROKKEN WAARNEMING", name, observation["id"] + ":", observation["withdrawal_reason"])
+        current = row["current_choice"]
+        print("ACTUELE KEUZE", name, "geen" if current is None else current["id"] + " " + current["value"] + ": " + current["reason"])
+        for choice in row["history"]:
+            state = "ingetrokken: " + choice["withdrawal_reason"] if choice["withdrawn_at"] else "actief"
+            print("GESCHIEDENIS", name, choice["id"], choice["reason"] + ";", state)
+        choices += (current is not None) + len(row["history"])
+    print("KEUZES", choices)
+elif command == "kies":
+    concept, period, value, reason = args
+    status, body = call("GET", "/confirmation")
+    row = next(r for r in body["rows"] if r["concept"] == concept and r["period_label"] == period)
+    document = next(v for v in row["values"] if v["source"] == "document")
+    show(*call("POST", "/choices", {"concept": concept, "period": period, "source": "document",
+        "reason": reason, "origin": document["origin"], "source_path": document["source_path"],
+        "value": value}))
+'
+api() { run dc exec -T api python -c "$api_code" "$security_id" "$@"; }
 
 # Maakt het effect uit de JSON in argv[1] aan.
 create_code='
@@ -136,7 +198,7 @@ expect "EXTRACTIE gereed"
 document_id=$(sed -n 's/^DOCUMENT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$document_id" ] || fail "geen document-ID"
 
-begin "Waarnemingen vastleggen met fysieke pagina 3 (resultatenrekening) als vindplaats"
+begin "Waarnemingen vastleggen met fysieke pagina 3 (resultatenrekening) als vindplaats, via de CLI en de API"
 run dc exec -T api aimm waarneming vastleggen "$security_id" --begrip netto_omzet --periode 2024 \
     --waarde 89356000000 --valuta EUR --document "$document_id" --positie 3 \
     --reden "Resultatenrekening jaarverslag 2025, vergelijkende cijfers 2024" --corrigeert eodhd ||
@@ -145,11 +207,11 @@ expect "netto_omzet boekjaar 2024 (2024-01-01 t/m 2024-12-29) 89356000000 EUR �
 expect "; corrigeert eodhd 89357000000.00 — levering "
 revenue_id=$(sed -n 's/^Vastgelegd: waarneming \([0-9a-f-]\{36\}\): .*/\1/p' "$out")
 [ -n "$revenue_id" ] || fail "geen waarneming-ID voor netto_omzet"
-run dc exec -T api aimm waarneming vastleggen "$security_id" --begrip resultaat_voor_belasting \
-    --periode 2025 --waarde 2895000000 --valuta EUR --document "$document_id" --positie 3 \
-    --reden "Resultatenrekening jaarverslag 2025" || fail "vastleggen resultaat_voor_belasting exit $rc"
-expect "resultaat_voor_belasting boekjaar 2025 (2024-12-30 t/m 2025-12-28) 2895000000 EUR — $pdf_name p. 3"
-pretax_id=$(sed -n 's/^Vastgelegd: waarneming \([0-9a-f-]\{36\}\): .*/\1/p' "$out")
+api post /observations '{"concept":"resultaat_voor_belasting","period":"2025","value":"2895000000","currency":"EUR","document_id":"'"$document_id"'","position":3,"reason":"Resultatenrekening jaarverslag 2025"}' ||
+    fail "vastleggen resultaat_voor_belasting via de API exit $rc"
+expect "HTTP 201"
+expect "\"location\": \"$pdf_name p. 3\""
+pretax_id=$(sed -n 's/^{"id": "\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
 [ -n "$pretax_id" ] || fail "geen waarneming-ID voor resultaat_voor_belasting"
 
 begin "Bevestiging met het document als derde bron"
@@ -183,10 +245,11 @@ run dc exec -T api python -c "$delete_code" "$security_id" "$document_id" ||
 expect_regex "^DELETE 200 [0-9]{4}-"
 expect_regex "^LIJST $document_id $pdf_name ingetrokken [0-9]{4}-"
 
-begin "Waarneming van resultaat_voor_belasting intrekken"
-run dc exec -T api aimm waarneming intrekken "$security_id" "$pretax_id" \
-    --reden "Proef: intrekken na een tikfout" || fail "intrekken exit $rc"
-expect "Ingetrokken: waarneming $pretax_id: resultaat_voor_belasting boekjaar 2025"
+begin "Waarneming van resultaat_voor_belasting intrekken via de API"
+api post "/observations/$pretax_id/withdrawal" '{"reason":"Proef: intrekken na een tikfout"}' ||
+    fail "intrekken via de API exit $rc"
+expect "HTTP 200"
+expect "\"withdrawal_reason\": \"Proef: intrekken na een tikfout\""
 run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
 expect "resultaat_voor_belasting boekjaar 2025: één bron"
 expect "netto_omzet boekjaar 2024: conflict — esef 89356000000.0, eodhd 89357000000.00, document 89356000000"
@@ -244,6 +307,53 @@ expect_not "netto_omzet boekjaar 2024:"
 run dc exec -T api aimm snapshot toon "$security_id" "$snapshot_id" || fail "snapshot toon exit $rc"
 expect "$revenue_line"
 
+begin "API van het dossier: het overzicht na de stappen hierboven"
+api overzicht || fail "overzicht exit $rc"
+expect "HTTP 200"
+expect "REGEL netto_omzet 2024 conflict"
+expect "WAARDE netto_omzet 2024 document 89356000000 positie 3 document $document_id"
+expect "GESCHIEDENIS netto_omzet 2024 $choice_id jaarverslag p. 3; ingetrokken: Proef: keuze intrekken"
+expect "ACTUELE KEUZE netto_omzet 2024 geen"
+expect "REGEL resultaat_voor_belasting 2025 één bron"
+expect "INGETROKKEN WAARNEMING resultaat_voor_belasting 2025 $pretax_id: Proef: intrekken na een tikfout"
+choices_before=$(sed -n 's/^KEUZES \([0-9]*\)$/\1/p' "$out")
+[ -n "$choices_before" ] || fail "geen aantal keuzes"
+
+begin "API van het dossier: vier weigeringen zonder opslag"
+api post /choices '{"concept":"resultaat_voor_belasting","period":"2025","source":"esef","reason":"Proef: alleen ESEF"}' ||
+    fail "keuze exit $rc"
+expect "HTTP 422"
+expect "Een waarde van alleen ESEF is niet te kiezen"
+api post /choices '{"concept":"netto_omzet","period":"2025","source":"esef","reason":"Proef: bevestigd"}' ||
+    fail "keuze exit $rc"
+expect "HTTP 422"
+expect "bevestigd; geen keuze nodig"
+api post /choices '{"concept":"netto_omzet","period":"2024","source":"document","reason":""}' ||
+    fail "keuze exit $rc"
+expect "HTTP 422"
+expect "Reden is verplicht"
+api kies netto_omzet 2024 89357000000 "Proef: andere waarde" || fail "keuze exit $rc"
+expect "HTTP 422"
+expect "gewijzigd sinds het laden"
+api overzicht || fail "overzicht exit $rc"
+expect "KEUZES $choices_before"
+
+begin "API van het dossier: een gebonden keuze en haar intrekking"
+api kies netto_omzet 2024 89356000000 "API-proef" || fail "keuze exit $rc"
+expect "HTTP 201"
+expect "\"value\": \"89356000000\""
+api_choice_id=$(sed -n 's/^{"id": "\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
+[ -n "$api_choice_id" ] || fail "geen keuze-ID van de API"
+api overzicht || fail "overzicht exit $rc"
+expect "ACTUELE KEUZE netto_omzet 2024 $api_choice_id 89356000000: API-proef"
+expect "GESCHIEDENIS netto_omzet 2024 $choice_id jaarverslag p. 3; ingetrokken: Proef: keuze intrekken"
+api post "/choices/$api_choice_id/withdrawal" '{"reason":"Proef: API-keuze intrekken"}' ||
+    fail "keuze intrekken exit $rc"
+expect "HTTP 200"
+api overzicht || fail "overzicht exit $rc"
+expect "ACTUELE KEUZE netto_omzet 2024 geen"
+expect "GESCHIEDENIS netto_omzet 2024 $api_choice_id API-proef; ingetrokken: Proef: API-keuze intrekken"
+
 begin "Sleutel nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
 grep -qF -- "$EODHD_API_KEY" "$out" && fail_without_logs "de sleutel staat in een containerlog"
@@ -251,4 +361,4 @@ grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in he
 say "Sleutel niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: kalender, bevestiging, waarnemingen, keuze en snapshots met filing $filing, EODHD-fundamentals $code en het jaarverslag (SHA-256 $pdf_sha)"
+say "VERIFICATIE GESLAAGD: kalender, bevestiging, waarnemingen, keuze, snapshots en de API van het dossier met filing $filing, EODHD-fundamentals $code en het jaarverslag (SHA-256 $pdf_sha)"

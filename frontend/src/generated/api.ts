@@ -335,6 +335,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Confirmation
+         * @description Per begrip en periode wat de bronnen zeggen, met ontbrekende combinaties,
+         *     ingetrokken waarnemingen en keuzes; alleen lokaal lezen.
+         */
+        get: operations["confirmation_api_v1_securities__security_id__confirmation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Observation
+         * @description Legt een documentwaarde vast voor de onderneming van het effect.
+         */
+        post: operations["record_observation_api_v1_securities__security_id__observations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/observations/{observation_id}/withdrawal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Observation
+         * @description Trekt een waarneming in, met reden; zij blijft zichtbaar als ingetrokken.
+         */
+        post: operations["withdraw_observation_api_v1_securities__security_id__observations__observation_id__withdrawal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Choice
+         * @description Kiest een bronwaarde, met reden; met oorsprong, bronpad en waarde alleen precies
+         *     die getoonde waarde.
+         */
+        post: operations["record_choice_api_v1_securities__security_id__choices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/choices/{choice_id}/withdrawal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Choice
+         * @description Trekt een keuze in, met reden; daarna geldt weer de vorige keuze, of geen.
+         */
+        post: operations["withdraw_choice_api_v1_securities__security_id__choices__choice_id__withdrawal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -419,6 +521,16 @@ export interface components {
             jobs: components["schemas"]["BackupJobResponse"][];
         };
         /**
+         * CalendarGap
+         * @description Een vereiste periode die de kalender nog mist, met de begrippen die haar nodig hebben.
+         */
+        CalendarGap: {
+            /** Reason */
+            reason: string;
+            /** Concepts */
+            concepts: string[];
+        };
+        /**
          * CapitalAction
          * @description Dividend (onaangepast bedrag) of splitsing (teller/noemer); `ex_date` is de EODHD-`date`.
          */
@@ -451,6 +563,92 @@ export interface components {
             denominator?: string | null;
         };
         /**
+         * ChoiceRequest
+         * @description Een keuze met reden. Met `origin`, `source_path` en `value` (de getoonde waarde) kiest
+         *     Evidence alleen precies die bronwaarde.
+         */
+        ChoiceRequest: {
+            /** Concept */
+            concept: string;
+            /** Period */
+            period: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "esef" | "eodhd" | "document";
+            /** Reason */
+            reason: string;
+            /** Origin */
+            origin?: string | null;
+            /** Source Path */
+            source_path?: string | null;
+            /** Value */
+            value?: string | null;
+        };
+        /**
+         * ChoiceResponse
+         * @description Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken
+         *     waarneming kiest (alleen zinvol bij de actuele keuze).
+         */
+        ChoiceResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Concept */
+            concept: string;
+            /**
+             * Period Kind
+             * @enum {string}
+             */
+            period_kind: "boekjaar" | "kwartaal";
+            /** Period Label */
+            period_label: string;
+            /** Period Start */
+            period_start: string | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Value */
+            value: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "bedrag" | "aantal";
+            /** Currency */
+            currency: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "esef" | "eodhd" | "document";
+            /** Origin */
+            origin: string;
+            /** Source Path */
+            source_path: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+            /** Withdrawal Reason */
+            withdrawal_reason: string | null;
+            /**
+             * Expired
+             * @default false
+             */
+            expired: boolean;
+        };
+        /**
          * CompanyDataResponse
          * @description Per notering en dataset de actualiteit en de laatste geslaagde en mislukte import.
          */
@@ -472,6 +670,57 @@ export interface components {
             provider: string;
             /** Code */
             code: string;
+        };
+        /**
+         * ConfirmationResponse
+         * @description De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de
+         *     bronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist.
+         */
+        ConfirmationResponse: {
+            /** Calendar */
+            calendar: components["schemas"]["FiscalPeriodResponse"][];
+            /** Missing Sources */
+            missing_sources: string[];
+            /** Gaps */
+            gaps: components["schemas"]["CalendarGap"][];
+            /** Rows */
+            rows: components["schemas"]["ConfirmationRowResponse"][];
+        };
+        /**
+         * ConfirmationRowResponse
+         * @description Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het
+         *     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
+         *     als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.
+         */
+        ConfirmationRowResponse: {
+            /** Concept */
+            concept: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "bedrag" | "aantal";
+            period: components["schemas"]["ReportingPeriod"] | null;
+            /** On Date */
+            on_date: string | null;
+            /** Period Label */
+            period_label: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "bevestigd" | "conflict" | "één bron" | "ontbrekend";
+            /** Reason */
+            reason: string | null;
+            /** Choice Needed */
+            choice_needed: boolean;
+            /** Values */
+            values: components["schemas"]["SourceValueResponse"][];
+            /** Withdrawn */
+            withdrawn: components["schemas"]["ObservationResponse"][];
+            current_choice: components["schemas"]["ChoiceResponse"] | null;
+            /** History */
+            history: components["schemas"]["ChoiceResponse"][];
         };
         /** CreateSecurityRequest */
         CreateSecurityRequest: {
@@ -524,6 +773,24 @@ export interface components {
             current_until: string | null;
             last_success: components["schemas"]["ImportRecord"] | null;
             last_failure: components["schemas"]["ImportRecord"] | null;
+        };
+        /**
+         * DisputedValue
+         * @description De waarde die een correctie betwist, met haar vindplaats: bronsoort, filing- of
+         *     leverings-ID, bronpad en waarde. De bronwaarde zelf verandert niet.
+         */
+        DisputedValue: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "esef" | "eodhd";
+            /** Origin */
+            origin: string;
+            /** Source Path */
+            source_path: string;
+            /** Value */
+            value: string;
         };
         /**
          * DocumentOriginResponse
@@ -649,6 +916,28 @@ export interface components {
             started_at: string;
             /** Finished At */
             finished_at: string | null;
+        };
+        /** FiscalPeriodResponse */
+        FiscalPeriodResponse: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "boekjaar" | "kwartaal";
+            /** Label */
+            label: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Source */
+            source: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -812,6 +1101,102 @@ export interface components {
             provider_identifiers: components["schemas"]["ProviderIdentifierRequest"][];
         };
         /**
+         * ObservationRequest
+         * @description Een documentwaarde: begrip, label van een kalenderperiode, waarde als tekst, valuta
+         *     (niet bij een aantal), document, fysieke pagina of passage vanaf 1, en reden.
+         */
+        ObservationRequest: {
+            /** Concept */
+            concept: string;
+            /** Period */
+            period: string;
+            /** Value */
+            value: string;
+            /** Currency */
+            currency?: string | null;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Position */
+            position: number;
+            /** Reason */
+            reason: string;
+            /** Corrects */
+            corrects?: ("esef" | "eodhd") | null;
+        };
+        /**
+         * ObservationResponse
+         * @description Een handmatige waarneming met haar vindplaats; `document_security_id` is het effect
+         *     van het document. `withdrawn_at` en `withdrawal_reason` alleen na intrekken.
+         */
+        ObservationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Concept */
+            concept: string;
+            /**
+             * Period Kind
+             * @enum {string}
+             */
+            period_kind: "boekjaar" | "kwartaal";
+            /** Period Label */
+            period_label: string;
+            /** Period Start */
+            period_start: string | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Value */
+            value: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "bedrag" | "aantal";
+            /** Currency */
+            currency: string | null;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Document Security Id
+             * Format: uuid
+             */
+            document_security_id: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Media Type
+             * @enum {string}
+             */
+            media_type: "application/pdf" | "text/html" | "text/plain";
+            /** Position */
+            position: number;
+            /** Location */
+            location: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            disputed: components["schemas"]["DisputedValue"] | null;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+            /** Withdrawal Reason */
+            withdrawal_reason: string | null;
+        };
+        /**
          * PassageResponse
          * @description Tekst van één fysieke PDF-pagina of tekstpassage; `position` begint bij 1.
          */
@@ -937,6 +1322,29 @@ export interface components {
             /** Existing Code */
             existing_code: string | null;
         };
+        /**
+         * ReportingPeriod
+         * @description Verslagperiode uit de boekjaarkalender, of een reeks (`kind` "reeks").
+         */
+        ReportingPeriod: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "boekjaar" | "kwartaal" | "reeks";
+            /** Label */
+            label: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+        };
         /** SecurityResponse */
         SecurityResponse: {
             /**
@@ -976,6 +1384,35 @@ export interface components {
             /** Matches */
             matches: components["schemas"]["InstrumentMatch"][];
         };
+        /**
+         * SourceValueResponse
+         * @description Eén bronwaarde met vindplaats: `origin` is het filing-, leverings- of waarneming-ID.
+         *     `observation` alleen bij een documentwaarde. `choosable` zegt of zij te kiezen is.
+         */
+        SourceValueResponse: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "esef" | "eodhd" | "document";
+            /** Value */
+            value: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "bedrag" | "aantal";
+            /** Currency */
+            currency: string | null;
+            /** Origin */
+            origin: string;
+            /** Source Path */
+            source_path: string;
+            disputed: components["schemas"]["DisputedValue"] | null;
+            observation: components["schemas"]["ObservationResponse"] | null;
+            /** Choosable */
+            choosable: boolean;
+        };
         /** UnlockRequest */
         UnlockRequest: {
             /** Key */
@@ -993,6 +1430,11 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WithdrawalRequest */
+        WithdrawalRequest: {
+            /** Reason */
+            reason: string;
         };
     };
     responses: never;
@@ -2198,6 +2640,304 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    confirmation_api_v1_securities__security_id__confirmation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmationResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_observation_api_v1_securities__security_id__observations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ObservationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldige invoer of geweigerd, met de reden */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    withdraw_observation_api_v1_securities__security_id__observations__observation_id__withdrawal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                observation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldige invoer of geweigerd, met de reden */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    record_choice_api_v1_securities__security_id__choices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoiceResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldige invoer of geweigerd, met de reden */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    withdraw_choice_api_v1_securities__security_id__choices__choice_id__withdrawal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                choice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoiceResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldige invoer of geweigerd, met de reden */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -138,7 +138,11 @@ function isWebUrl(value: string): boolean {
 // verwijderen na bevestiging. Verwijst een waarneming naar het document, dan trekt de API
 // het in: het blijft staan en te lezen, met de status ingetrokken en zonder Verwijderen.
 // Een document opent nooit in de pagina; de browser bewaart het als bestand.
-export function SecurityDocuments({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
+// `open` opent bij het laden de leesweergave van één document op een beginpositie, zoals
+// de vindplaats van een waarneming in de bevestiging.
+export function SecurityDocuments({ securityId, open = null, onLocked }: {
+  securityId: string; open?: { documentId: string; position: number } | null; onLocked: () => void;
+}) {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [action, setAction] = useState<Action>({ status: "idle" });
   const [file, setFile] = useState<File | null>(null);
@@ -147,7 +151,9 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
   const [urlSource, setUrlSource] = useState<SourceDraft>(EMPTY_SOURCE);
   const [editing, setEditing] = useState<{ id: string; draft: SourceDraft } | null>(null);
   const [reload, setReload] = useState(0);
-  const [reading, setReading] = useState<string | null>(null);
+  const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
+  const [start, setStart] = useState(open);
+  const scrolled = useRef(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -171,6 +177,13 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
     );
     return () => controller.abort();
   }, [securityId, reload]);
+
+  // Na het eerste laden: de geopende leesweergave in beeld.
+  useEffect(() => {
+    if (list.status !== "ready" || !start || scrolled.current) return;
+    scrolled.current = true;
+    window.document.getElementById(`reader-${start.documentId}`)?.scrollIntoView({ block: "start" });
+  }, [list, start]);
 
   // Elke nieuwe lijst met een document `bezig` plant de volgende verversing.
   useEffect(() => {
@@ -340,6 +353,7 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
                 <button type="button" className="link" aria-expanded={reading === document.id}
                   aria-controls={reading === document.id ? `reader-${document.id}` : undefined}
                   onClick={() => {
+                    setStart(null);
                     setReading(reading === document.id ? null : document.id);
                     if (reading !== document.id) setReload((value) => value + 1);
                   }}>
@@ -390,7 +404,8 @@ export function SecurityDocuments({ securityId, onLocked }: { securityId: string
               {reading === document.id && document.extraction?.status === "gereed" && (
                 <DocumentReader key={document.id} securityId={securityId} documentId={document.id}
                   filename={document.filename} pdf={document.media_type === "application/pdf"}
-                  total={document.extraction.item_count ?? 1} onLocked={onLocked} />
+                  total={document.extraction.item_count ?? 1}
+                  start={start?.documentId === document.id ? start.position : 1} onLocked={onLocked} />
               )}
             </li>
           ))}

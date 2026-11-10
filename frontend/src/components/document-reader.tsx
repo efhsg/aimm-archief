@@ -9,12 +9,13 @@ type State = { status: "loading" } | { status: "ready"; text: string } |
 
 // Een eigen request per selectie: bladeren annuleert uitsluitend de vorige passage.
 // De ouder houdt deze component met dezelfde key in leven bij lijstverversingen.
-export function DocumentReader({ securityId, documentId, filename, pdf, total, onLocked }: {
+// `start` is de beginpositie, bijvoorbeeld de vindplaats van een waarneming.
+export function DocumentReader({ securityId, documentId, filename, pdf, total, start = 1, onLocked }: {
   securityId: string; documentId: string; filename: string; pdf: boolean; total: number;
-  onLocked: () => void;
+  start?: number; onLocked: () => void;
 }) {
-  const [position, setPosition] = useState(1);
-  const [draft, setDraft] = useState("1");
+  const [position, setPosition] = useState(() => Math.max(1, Math.min(total, start)));
+  const [draft, setDraft] = useState(() => String(Math.max(1, Math.min(total, start))));
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<State>({ status: "loading" });
   const input = useRef<HTMLInputElement>(null);

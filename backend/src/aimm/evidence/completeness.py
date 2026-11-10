@@ -14,6 +14,9 @@ is rekenkern en kiest niets.
 
 `current_choices` en `snapshot_values` (F2.9) bepalen uit keuzes en bevestiging wat een
 snapshot opneemt; `snapshot_observations` maakt daar de invoer voor de controle van.
+
+`overview` (F2.9) zet de bevestiging naast de vereiste combinaties, de ingetrokken
+waarnemingen en de keuzes, voor het overzicht in het dossier.
 """
 
 from collections.abc import Iterable, Mapping
@@ -23,6 +26,7 @@ from decimal import Decimal
 
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.contracts import (
+    CalendarGap,
     Choice,
     CombinationResult,
     CompletenessInput,
@@ -31,6 +35,7 @@ from aimm.evidence.contracts import (
     Concept,
     ConceptSummary,
     Confirmation,
+    ConfirmationOverview,
     ConfirmationResult,
     ConfirmationStatus,
     CurrentChoice,
@@ -40,6 +45,9 @@ from aimm.evidence.contracts import (
     IncompleteCalendarError,
     ManualObservation,
     Observation,
+    OverviewRow,
+    OverviewStatus,
+    OverviewValue,
     PeriodKind,
     PeriodLink,
     ReportingPeriod,
@@ -708,4 +716,130 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
             for v in confirmation.values
         ),
         document_confirmed=True,
+    )
+
+
+# --- Overzicht in het dossier (F2.9) -----------------------------------------------------
+
+
+def overview(  # noqa: PLR0913 — de invoer blijft expliciet
+    calendar: Iterable[FiscalPeriod],
+    result: ConfirmationResult,
+    manual: Iterable[ManualObservation],
+    choices: Iterable[Choice],
+    current: Mapping[CombinationKey, CurrentChoice],
+    *,
+    reference_date: date,
+) -> ConfirmationOverview:
+    """De bevestiging (`result`, naast de keuzes) als overzicht; niets wordt gekozen.
+
+    Daarnaast de vereiste combinaties van bedragen en aantallen volgens de catalogus en de
+    kalender op `reference_date`, zoals de volledigheidscontrole ze afleidt: een vereiste
+    combinatie in de kalender zonder bronwaarde is `ontbrekend`. Een vereiste periode die de
+    kalender mist, is geen combinatie maar een tekort, met reden. Een combinatie met een
+    ingetrokken waarneming of een keuze blijft staan, ook zonder actieve bronwaarde
+    (`ontbrekend`). `choices` staat oudste eerst.
+    """
+    calendar = tuple(calendar)
+    manual, choices = tuple(manual), tuple(choices)
+    found: dict[CombinationKey, Confirmation] = {
+        (c.concept, c.period if c.period is not None else _on_date(c)): c
+        for c in result.confirmations
+    }
+    keys: dict[CombinationKey, None] = dict.fromkeys(found)
+    gaps: dict[str, list[str]] = {}
+    periods = tuple(p.period for p in calendar)
+    for concept in CATALOG:
+        if concept.unit not in ("bedrag", "aantal"):
+            continue
+        requirements, missing = _expand(concept, periods, reference_date)
+        for requirement in requirements:
+            if _calendar_label(calendar, requirement) is not None:
+                keys.setdefault((concept.key, requirement))
+        for gap in missing:
+            gaps.setdefault(gap, []).append(concept.key)
+    for observation in manual:
+        if observation.withdrawn_at is not None:
+            keys.setdefault((observation.concept, _observation_target(observation)))
+    for choice in choices:
+        keys.setdefault((choice.concept, choice.target))
+    observations = {str(o.id): o for o in manual}
+    rows = [
+        _row(key, found.get(key), calendar, manual, choices, current.get(key), observations)
+        for key in sorted(keys, key=_combination_order)
+    ]
+    return ConfirmationOverview(
+        tuple(rows), tuple(CalendarGap(reason, tuple(keys)) for reason, keys in gaps.items())
+    )
+
+
+def _observation_target(observation: ManualObservation) -> ReportingPeriod | date:
+    if observation.period_start is None:
+        return observation.period_end
+    return ReportingPeriod(
+        observation.period_kind,
+        observation.period_label,
+        observation.period_start,
+        observation.period_end,
+    )
+
+
+def _calendar_label(
+    calendar: tuple[FiscalPeriod, ...], target: ReportingPeriod | date
+) -> str | None:
+    """Het label van de actuele kalenderperiode; bij een datum de periode die daar eindigt,
+    het boekjaar vóór het kwartaal."""
+    if isinstance(target, ReportingPeriod):
+        return target.label if any(p.period == target for p in calendar) else None
+    ending = sorted((p for p in calendar if p.end == target), key=lambda p: p.kind != "boekjaar")
+    return ending[0].label if ending else None
+
+
+def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+    key: CombinationKey,
+    confirmation: Confirmation | None,
+    calendar: tuple[FiscalPeriod, ...],
+    manual: tuple[ManualObservation, ...],
+    choices: tuple[Choice, ...],
+    current: CurrentChoice | None,
+    observations: Mapping[str, ManualObservation],
+) -> OverviewRow:
+    concept, target = key
+    unit = _CONCEPTS[concept].unit
+    if unit not in ("bedrag", "aantal"):
+        raise ValueError(f"{concept}: het overzicht kent alleen bedragen en aantallen")
+    status: OverviewStatus = "ontbrekend" if confirmation is None else confirmation.status
+    values = () if confirmation is None else confirmation.values
+    with_document = any(v.source == "document" for v in values)
+    choice_needed = (status == "conflict" or (status == "één bron" and with_document)) and (
+        current is None or current.expired
+    )
+    return OverviewRow(
+        concept=concept,
+        unit=unit,
+        period=target if isinstance(target, ReportingPeriod) else None,
+        on_date=None if isinstance(target, ReportingPeriod) else target,
+        calendar_label=_calendar_label(calendar, target),
+        status=status,
+        reason=None if confirmation is None else confirmation.reason,
+        values=tuple(
+            OverviewValue(
+                v,
+                observations.get(v.origin) if v.source == "document" else None,
+                status == "conflict" or (status == "één bron" and v.source == "document"),
+            )
+            for v in values
+        ),
+        withdrawn=tuple(
+            o
+            for o in manual
+            if o.withdrawn_at is not None and (o.concept, _observation_target(o)) == key
+        ),
+        current=current,
+        history=tuple(
+            c
+            for c in reversed(choices)
+            if (c.concept, c.target) == key and (current is None or c.id != current.choice.id)
+        ),
+        choice_needed=choice_needed,
     )
