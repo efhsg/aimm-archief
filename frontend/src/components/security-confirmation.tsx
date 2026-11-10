@@ -53,8 +53,11 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
 }
 
+// Na een kalendercorrectie kunnen de actuele periode en behouden historie hetzelfde label
+// met andere datums hebben; begin en einde houden hun sleutels en veld-ID's apart.
 function rowKey(row: ConfirmationRow): string {
-  return `${row.concept}|${row.period ? `${row.period.kind}|${row.period.label}` : row.on_date ?? ""}`;
+  const { period } = row;
+  return `${row.concept}|${period ? `${period.kind}|${period.label}|${period.start}|${period.end}` : row.on_date ?? ""}`;
 }
 
 function where(row: ConfirmationRow): string {
