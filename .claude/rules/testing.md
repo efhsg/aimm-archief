@@ -22,6 +22,13 @@ controles; draai niet standaard alle verify-scripts.
   de uitvoer.
 - Draai de geselecteerde verify-scripts tegelijk: elk script reserveert een eigen
   wegwerpproject en poortpaar (`verify-lib.sh`).
+- In de lus van PromptManager draait de server na elke bouwstap zelf de `check_commands`
+  uit [`.ai/loop.json`](../../.ai/loop.json): `check.sh` en de integratiesuite. Sla als
+  bouwer de regels `sh scripts/check.sh` en `test` uit `verify-select.sh` daar over; draai
+  alleen gerichte tests van wat je wijzigt en de geselecteerde verify-scripts.
+- In een herstelronde selecteer je op de herstel-diff: noteer `git rev-parse HEAD` bij de
+  start van de ronde en draai `sh scripts/verify-select.sh <die commit>`. Ongewijzigde
+  delen zijn in een eerdere ronde al gecontroleerd.
 - Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht
   erom vraagt; `verify-select.sh` selecteert zo'n script nooit.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
