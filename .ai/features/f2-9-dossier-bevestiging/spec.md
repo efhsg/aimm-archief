@@ -3,6 +3,8 @@
 **Status:** opgesteld op 10 november 2026, ter beoordeling door Erwin. Eerste van twee specs
 voor de bediening van F2.9 in het dossier; de tweede is
 [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md) en start na de release van deze.
+Start zelf na de release van het [contractherstel](../f2-9-bevestiging-contract/spec.md), dat
+Evidence zijn eigen bronwaarden laat lezen.
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** de drie specs van F2.9 ([bevestiging](../.archive/f2-9-bevestiging/spec.md),
 [waarneming](../.archive/f2-9-waarneming/spec.md) en [keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md))
