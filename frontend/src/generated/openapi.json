@@ -904,6 +904,12 @@
                 "format": "binary"
               }
             },
+            "text/html": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
             "text/plain": {
               "schema": {
                 "type": "string",
@@ -1094,6 +1100,7 @@
             "description": "Het oorspronkelijke bestand, als download",
             "content": {
               "application/pdf": {},
+              "text/html": {},
               "text/plain": {}
             }
           },
@@ -1118,6 +1125,83 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/documents/url": {
+      "post": {
+        "summary": "Add Document From Url",
+        "description": "Haalt één URL op (PDF, HTML of platte tekst) en voegt die toe zoals een upload,\nmet de herkomst. Dezelfde inhoud geeft het bestaande document, ook als het is\ningetrokken; een nieuwe URL komt er dan bij als herkomst. Een nieuw document\nantwoordt met extractie `bezig`; de extractie loopt daarna op de achtergrond.",
+        "operationId": "add_document_from_url_api_v1_securities__security_id__documents_url_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUrlRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "200": {
+            "description": "Dezelfde inhoud bestond al",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Geen JSON"
+          },
+          "422": {
+            "description": "Ongeldige of geweigerde URL, niet-ondersteund mediatype, te groot antwoord of ongeldig brontype"
+          },
+          "502": {
+            "description": "De bron is niet bereikbaar of gaf een fout, met de reden"
           }
         }
       }
@@ -1736,6 +1820,56 @@
         "title": "DatasetStatus",
         "description": "Actualiteit van één dataset van één notering.\n\n`last_success` is de import waarvan de levering de actuele dataset is; `last_failure`\nstaat er alleen als die later kwam."
       },
+      "DocumentOriginResponse": {
+        "properties": {
+          "requested_url": {
+            "type": "string",
+            "title": "Requested Url"
+          },
+          "final_url": {
+            "type": "string",
+            "title": "Final Url"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "published_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requested_url",
+          "final_url",
+          "fetched_at",
+          "title",
+          "published_on"
+        ],
+        "title": "DocumentOriginResponse",
+        "description": "Herkomst van een document vanaf een URL. `title` is de `title` van een HTML-pagina;\n`published_on` komt alleen uit één geldige `article:published_time`."
+      },
       "DocumentResponse": {
         "properties": {
           "id": {
@@ -1756,6 +1890,7 @@
             "type": "string",
             "enum": [
               "application/pdf",
+              "text/html",
               "text/plain"
             ],
             "title": "Media Type"
@@ -1818,6 +1953,13 @@
               }
             ],
             "title": "Withdrawn At"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentOriginResponse"
+            },
+            "type": "array",
+            "title": "Origins"
           }
         },
         "type": "object",
@@ -1832,10 +1974,11 @@
           "source_type",
           "source_description",
           "extraction",
-          "withdrawn_at"
+          "withdrawn_at",
+          "origins"
         ],
         "title": "DocumentResponse",
-        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`\nis leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief\ndocument en anders het intrekmoment."
+        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`\nis leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief\ndocument en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,\noudste eerst; leeg bij een upload."
       },
       "DocumentSourceRequest": {
         "properties": {
@@ -1872,6 +2015,49 @@
         ],
         "title": "DocumentSourceRequest",
         "description": "Brontype en omschrijving; de omschrijving alleen bij `overig`."
+      },
+      "DocumentUrlRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Url"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "jaarverslag",
+              "kwartaalbericht",
+              "transcript",
+              "presentatie",
+              "toezichthouder",
+              "statistiek",
+              "overig"
+            ],
+            "title": "Source Type"
+          },
+          "source_description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url",
+          "source_type"
+        ],
+        "title": "DocumentUrlRequest",
+        "description": "Eén URL met brontype en omschrijving; de omschrijving alleen bij `overig`."
       },
       "ExtractionResponse": {
         "properties": {

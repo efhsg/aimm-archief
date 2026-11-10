@@ -271,6 +271,29 @@ export interface paths {
         patch: operations["set_document_source_api_v1_securities__security_id__documents__document_id__patch"];
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/documents/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Document From Url
+         * @description Haalt één URL op (PDF, HTML of platte tekst) en voegt die toe zoals een upload,
+         *     met de herkomst. Dezelfde inhoud geeft het bestaande document, ook als het is
+         *     ingetrokken; een nieuwe URL komt er dan bij als herkomst. Een nieuw document
+         *     antwoordt met extractie `bezig`; de extractie loopt daarna op de achtergrond.
+         */
+        post: operations["add_document_from_url_api_v1_securities__security_id__documents_url_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/documents/{document_id}/extraction": {
         parameters: {
             query?: never;
@@ -503,10 +526,31 @@ export interface components {
             last_failure: components["schemas"]["ImportRecord"] | null;
         };
         /**
+         * DocumentOriginResponse
+         * @description Herkomst van een document vanaf een URL. `title` is de `title` van een HTML-pagina;
+         *     `published_on` komt alleen uit één geldige `article:published_time`.
+         */
+        DocumentOriginResponse: {
+            /** Requested Url */
+            requested_url: string;
+            /** Final Url */
+            final_url: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Title */
+            title: string | null;
+            /** Published On */
+            published_on: string | null;
+        };
+        /**
          * DocumentResponse
          * @description Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`
          *     is leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief
-         *     document en anders het intrekmoment.
+         *     document en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,
+         *     oudste eerst; leeg bij een upload.
          */
         DocumentResponse: {
             /**
@@ -525,7 +569,7 @@ export interface components {
              * Media Type
              * @enum {string}
              */
-            media_type: "application/pdf" | "text/plain";
+            media_type: "application/pdf" | "text/html" | "text/plain";
             /** Size Bytes */
             size_bytes: number;
             /** Sha256 */
@@ -545,12 +589,29 @@ export interface components {
             extraction: components["schemas"]["ExtractionResponse"] | null;
             /** Withdrawn At */
             withdrawn_at: string | null;
+            /** Origins */
+            origins: components["schemas"]["DocumentOriginResponse"][];
         };
         /**
          * DocumentSourceRequest
          * @description Brontype en omschrijving; de omschrijving alleen bij `overig`.
          */
         DocumentSourceRequest: {
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
+            /** Source Description */
+            source_description?: string | null;
+        };
+        /**
+         * DocumentUrlRequest
+         * @description Eén URL met brontype en omschrijving; de omschrijving alleen bij `overig`.
+         */
+        DocumentUrlRequest: {
+            /** Url */
+            url: string;
             /**
              * Source Type
              * @enum {string}
@@ -1712,6 +1773,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/pdf": string;
+                "text/html": string;
                 "text/plain": string;
             };
         };
@@ -1790,6 +1852,7 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": unknown;
+                    "text/html": unknown;
                     "text/plain": unknown;
                 };
             };
@@ -1947,6 +2010,83 @@ export interface operations {
             };
             /** @description Ongeldig brontype of omschrijving */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_document_from_url_api_v1_securities__security_id__documents_url_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description Dezelfde inhoud bestond al */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldige of geweigerde URL, niet-ondersteund mediatype, te groot antwoord of ongeldig brontype */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description De bron is niet bereikbaar of gaf een fout, met de reden */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

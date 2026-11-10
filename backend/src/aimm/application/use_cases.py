@@ -20,9 +20,12 @@ from aimm.evidence.api import (
     Evidence,
     ReportingSource,
     SearchPort,
+    WebSource,
+    document_source,
     find_reporting_identity,
     find_reports,
     prepare_document,
+    prepare_web_document,
     propose_fiscal_years,
     report_refusal,
     report_window,
@@ -40,6 +43,7 @@ from aimm.evidence.contracts import (
     DocumentAdded,
     DocumentDownload,
     DocumentExtraction,
+    DocumentOrigin,
     DocumentPassage,
     DocumentUpload,
     ExtractedText,
@@ -54,6 +58,7 @@ from aimm.evidence.contracts import (
     MissingProviderIdentifierError,
     ObservationInput,
     PeriodProposal,
+    PreparedDocument,
     ReportDataset,
     ReportDelivery,
     ReportingIdentifier,
@@ -457,15 +462,60 @@ def add_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag bl
     """
     with open_securities() as securities:
         securities.get_security(security_id)
-    document = prepare_document(upload)
+    return _store_document(
+        open_evidence, storage, file_lock, security_id, prepare_document(upload), now, None
+    )
+
+
+def add_document_from_url(  # noqa: PLR0913, PLR0917 — transacties, bron en opslag blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    storage: DocumentStorage,
+    file_lock: DocumentFileLock,
+    web: WebSource,
+    security_id: UUID,
+    url: str,
+    source_type: str,
+    source_description: str | None,
+    now: datetime,
+) -> DocumentAdded:
+    """Een document vanaf één URL bij een bestaand aandeel, met brontype en omschrijving.
+
+    Aandeel en brontype worden eerst gecontroleerd, zodat een ongeldig verzoek niets
+    ophaalt. Het ophalen gebeurt buiten elke transactie; daarna volgt het pad van
+    `add_document`. Dezelfde inhoud bij dit aandeel geeft het bestaande document, ook als
+    het is ingetrokken; brontype, bestandsnaam, charset en intrekking blijven dan gelijk,
+    en een nog onbekende gevraagde URL komt erbij als herkomst.
+    """
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    document_source(source_type, source_description)
+    page = web.fetch(url)
+    document, origin = prepare_web_document(page, source_type, source_description)
+    return _store_document(open_evidence, storage, file_lock, security_id, document, now, origin)
+
+
+def _store_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag blijven expliciet
+    open_evidence: OpenEvidence,
+    storage: DocumentStorage,
+    file_lock: DocumentFileLock,
+    security_id: UUID,
+    document: PreparedDocument,
+    now: datetime,
+    origin: DocumentOrigin | None,
+) -> DocumentAdded:
+    """Het gedeelde pad van upload en URL: opzoeken, wegschrijven en vastleggen."""
     with file_lock(document.sha256):
         with open_evidence() as evidence:
             existing = evidence.find_document(security_id, document.sha256)
+            if existing is not None and origin is not None:
+                # None als het document intussen is verwijderd: dan wordt het nieuw.
+                existing = evidence.add_origin(security_id, existing.id, origin)
         if existing is not None:
             return DocumentAdded(existing, created=False)
         storage_ref = storage.store(document)
         with open_evidence() as evidence:
-            return evidence.record_document(security_id, document, storage_ref, now)
+            return evidence.record_document(security_id, document, storage_ref, now, origin)
 
 
 def delete_document(

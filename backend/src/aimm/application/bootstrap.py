@@ -20,6 +20,7 @@ from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.pdf_text import PdfText
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.adapters.web import HttpWebSource
 from aimm.evidence.api import (
     DocumentReader,
     DocumentStorage,
@@ -27,6 +28,7 @@ from aimm.evidence.api import (
     Evidence,
     ReportingSource,
     SearchPort,
+    WebSource,
 )
 from aimm.evidence.contracts import ImportBusyError
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
@@ -60,13 +62,15 @@ def instrument_search(settings: EodhdSettings | None) -> SearchPort | None:
 
 
 class Runtime:
-    def __init__(
+    def __init__(  # noqa: PLR0913 — elke externe adapter is in tests vervangbaar
         self,
         settings: Settings,
+        *,
         alembic_ini: Path = Path("alembic.ini"),
         search: SearchPort | None = None,
         pdf_text: PdfText | None = None,
         reporting: ReportingSource | None = None,
+        web: WebSource | None = None,
     ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
         self._engine = create_engine(
@@ -97,6 +101,9 @@ class Runtime:
         # De rapportagebron (ESEF, openbaar en zonder sleutel); alleen zoeken naar de
         # rapportage-identiteit roept die aan, buiten een transactie.
         self.reporting = reporting or EsefSource()
+        # De webbron; alleen "document toevoegen vanaf URL" roept die aan, buiten een
+        # transactie.
+        self.web_source = web or HttpWebSource()
 
     @contextmanager
     def securities(self) -> Iterator[Securities]:
