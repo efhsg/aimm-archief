@@ -11,15 +11,19 @@ met een expliciete periodekoppeling; er is geen afleiding uit datums.
 `confirm` (F2.9) geeft per begrip en periode of ESEF, EODHD en handmatige waarnemingen met
 een documentvindplaats dezelfde waarde geven, via de opgeslagen boekjaarkalender; ook dat
 is rekenkern en kiest niets.
+
+`current_choices` en `snapshot_values` (F2.9) bepalen uit keuzes en bevestiging wat een
+snapshot opneemt; `snapshot_observations` maakt daar de invoer voor de controle van.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.contracts import (
+    Choice,
     CombinationResult,
     CompletenessInput,
     CompletenessResult,
@@ -29,6 +33,7 @@ from aimm.evidence.contracts import (
     Confirmation,
     ConfirmationResult,
     ConfirmationStatus,
+    CurrentChoice,
     FinancialObservation,
     FinancialPeriodKind,
     FiscalPeriod,
@@ -38,6 +43,8 @@ from aimm.evidence.contracts import (
     PeriodKind,
     PeriodLink,
     ReportingPeriod,
+    SnapshotSource,
+    SnapshotValue,
     SourceKind,
     SourceValue,
 )
@@ -51,12 +58,17 @@ def check_completeness(snapshot: CompletenessInput) -> CompletenessResult:
     summaries: list[ConceptSummary] = []
     for concept in CATALOG:
         observations = [o for o in snapshot.observations if o.concept == concept.key]
-        results = [
-            _assess(concept, requirement, observations)
-            for requirement in expand(concept, snapshot.calendar, snapshot.reference_date)
-        ]
+        requirements, gaps = _expand(concept, snapshot.calendar, snapshot.reference_date)
+        results = [_assess(concept, requirement, observations) for requirement in requirements]
         if concept.unit == "bedrag" and concept.periods.fiscal_years and concept.periods.quarters:
             results = _reconcile_quarters(concept, results, snapshot.calendar, observations)
+        # Perioden die de kalender nog mist, zijn ontbrekend; de reden noemt het tekort.
+        results += [
+            CombinationResult(
+                concept.key, concept.obligation, "ontbrekend", None, None, None, (gap,)
+            )
+            for gap in gaps
+        ]
         available = sum(r.status == "beschikbaar" for r in results)
         blocked = concept.calculation if available < len(results) else None
         summaries.append(
@@ -77,13 +89,34 @@ def check_completeness(snapshot: CompletenessInput) -> CompletenessResult:
 def expand(
     concept: Concept, calendar: Iterable[ReportingPeriod], reference_date: date
 ) -> tuple[Requirement, ...]:
-    """Stap 1: de vereiste perioden en datums van één begrip, in vaste volgorde."""
+    """Stap 1: de vereiste perioden en datums van één begrip, in vaste volgorde.
+
+    IncompleteCalendarError als de kalender te weinig afgesloten perioden heeft.
+    """
+    requirements, gaps = _expand(concept, calendar, reference_date)
+    if gaps:
+        raise IncompleteCalendarError(gaps[0])
+    return requirements
+
+
+def _expand(
+    concept: Concept, calendar: Iterable[ReportingPeriod], reference_date: date
+) -> tuple[tuple[Requirement, ...], tuple[str, ...]]:
+    """De vereiste perioden en datums die de kalender kent, en per tekort een reden."""
     need = concept.periods
     calendar = tuple(calendar)
-    years = _closed(calendar, "boekjaar", reference_date, need.fiscal_years)
-    quarters = _closed(calendar, "kwartaal", reference_date, need.quarters)
-    ends = {p.end for p in _closed(calendar, "boekjaar", reference_date, need.year_ends)}
-    ends |= {p.end for p in _closed(calendar, "kwartaal", reference_date, need.quarter_ends)}
+    gaps: list[str] = []
+
+    def closed(kind: PeriodKind, count: int) -> tuple[ReportingPeriod, ...]:
+        periods, gap = _closed(calendar, kind, reference_date, count)
+        if gap is not None:
+            gaps.append(gap)
+        return periods
+
+    years = closed("boekjaar", need.fiscal_years)
+    quarters = closed("kwartaal", need.quarters)
+    ends = {p.end for p in closed("boekjaar", need.year_ends)}
+    ends |= {p.end for p in closed("kwartaal", need.quarter_ends)}
     if need.reference_date:
         ends.add(reference_date)
     series: list[ReportingPeriod] = []
@@ -91,15 +124,16 @@ def expand(
         series.append(_series(need.series_from, reference_date))
     if need.series_years:
         series.append(_series(_years_before(reference_date, need.series_years), reference_date))
-    return (*years, *quarters, *sorted(ends), *series)
+    return (*years, *quarters, *sorted(ends), *series), tuple(dict.fromkeys(gaps))
 
 
 def _closed(
     calendar: tuple[ReportingPeriod, ...], kind: PeriodKind, reference_date: date, count: int
-) -> tuple[ReportingPeriod, ...]:
-    """Laatste afgesloten perioden; weiger omgekeerde, dubbele of overlappende invoer."""
+) -> tuple[tuple[ReportingPeriod, ...], str | None]:
+    """Laatste afgesloten perioden, met een reden als het er te weinig zijn; weiger
+    omgekeerde, dubbele of overlappende invoer."""
     if count == 0:
-        return ()
+        return (), None
     closed = sorted(
         (p for p in calendar if p.kind == kind and p.end < reference_date), key=lambda p: p.end
     )
@@ -114,12 +148,13 @@ def _closed(
             raise ValueError(f"boekjaarkalender: ongeldige of dubbele {kind}periode {period.label}")
         labels.add(period.label)
         previous = period
-    if len(closed) < count:
-        raise IncompleteCalendarError(
-            f"boekjaarkalender: {len(closed)} afgesloten {kind}perioden vóór "
-            f"{reference_date}, nodig {count}"
-        )
-    return tuple(closed[-count:])
+    gap = (
+        f"boekjaarkalender: {len(closed)} afgesloten {kind}perioden vóór "
+        f"{reference_date}, nodig {count}"
+        if len(closed) < count
+        else None
+    )
+    return tuple(closed[-count:]), gap
 
 
 def _series(start: date, end: date) -> ReportingPeriod:
@@ -180,11 +215,14 @@ _QUARTERS = 4  # kwartalen in een boekjaar
 
 def _unconfirmed(concept: Concept, observation: Observation) -> bool:
     """Een E→D-waarde telt pas na bevestiging tegen het document, net als een kwartaalwaarde
-    van de leverancier (R4: EODHD-kwartalen zijn E→D), ook bij een begrip met bron E."""
+    van de leverancier (R4: EODHD-kwartalen zijn E→D), ook bij een begrip met bron E, en
+    een bij een conflict gekozen leverancierswaarde (F2.9)."""
     if observation.source == "document" or observation.document_confirmed:
         return False
-    return concept.expected_source == "E→D" or (
-        observation.source == "leverancier" and observation.quarterly
+    return (
+        observation.conflicting
+        or concept.expected_source == "E→D"
+        or (observation.source == "leverancier" and observation.quarterly)
     )
 
 
@@ -520,3 +558,154 @@ def _conflict_reason(values: list[SourceValue]) -> str:
     if len(present) > 1 and not within:
         reasons.append(", ".join(f"{found[0].source} {show(found[0])}" for found in present))
     return "; ".join(reasons)
+
+
+# --- Keuze en snapshot (F2.9) ------------------------------------------------------------
+
+type CombinationKey = tuple[str, ReportingPeriod | date]
+
+
+def current_choices(
+    choices: Iterable[Choice], manual: Iterable[ManualObservation]
+) -> dict[CombinationKey, CurrentChoice]:
+    """Per combinatie de laatste niet-ingetrokken keuze; `choices` staat oudste eerst.
+
+    Kiest de actuele keuze een handmatige waarneming die inmiddels is ingetrokken, dan is zij
+    vervallen en telt zij niet; een eerdere keuze neemt haar plaats niet in.
+    """
+    withdrawn = {str(o.id) for o in manual if o.withdrawn_at is not None}
+    current: dict[CombinationKey, Choice] = {}
+    for choice in choices:
+        if choice.withdrawn_at is None:
+            current[choice.concept, choice.target] = choice
+    return {
+        key: CurrentChoice(choice, choice.source == "document" and choice.origin in withdrawn)
+        for key, choice in current.items()
+    }
+
+
+def with_choices(
+    result: ConfirmationResult, current: Mapping[CombinationKey, CurrentChoice]
+) -> ConfirmationResult:
+    """De bevestiging naast de actuele keuzes: wijkt een bronwaarde nu af van de gekozen
+    waarde, dan is de combinatie een conflict. Een import verandert de keuze niet; een
+    vervallen keuze telt niet."""
+
+    def show(value: Decimal, currency: str | None, unit: str) -> str:
+        return f"{value} {currency or unit}"
+
+    confirmations: list[Confirmation] = []
+    for item in result.confirmations:
+        found = current.get((item.concept, item.period or _on_date(item)))
+        if found is None or found.expired or item.status == "conflict":
+            confirmations.append(item)
+            continue
+        choice = found.choice
+        chosen = (choice.value, choice.unit, choice.currency)
+        if all(_key(v) == chosen for v in item.values):
+            confirmations.append(item)
+            continue
+        now = ", ".join(
+            f"{v.source} {show(v.observation.value, v.observation.currency, v.observation.unit)}"
+            for v in item.values
+        )
+        reason = (
+            f"gekozen {choice.source} {show(choice.value, choice.currency, choice.unit)}; nu {now}"
+        )
+        confirmations.append(replace(item, status="conflict", reason=reason))
+    return replace(result, confirmations=tuple(confirmations))
+
+
+def snapshot_values(
+    confirmations: Iterable[Confirmation], current: Mapping[CombinationKey, CurrentChoice]
+) -> tuple[SnapshotValue, ...]:
+    """Wat een snapshot opneemt: per combinatie de actuele keuze, anders een bevestigde
+    waarde. Een conflict of één bron zonder keuze komt er niet in."""
+    found: dict[CombinationKey, Confirmation] = {
+        (c.concept, c.period if c.period is not None else _on_date(c)): c for c in confirmations
+    }
+    values = [
+        _chosen_value(item.choice, found.get(key))
+        for key, item in current.items()
+        if not item.expired
+    ]
+    values += [
+        _confirmed_value(confirmation)
+        for key, confirmation in found.items()
+        if confirmation.status == "bevestigd" and (key not in current or current[key].expired)
+    ]
+    return tuple(
+        sorted(values, key=lambda v: _combination_order((v.concept, v.period or _on_date(v))))
+    )
+
+
+def snapshot_observations(values: Iterable[SnapshotValue]) -> tuple[Observation, ...]:
+    """De opgenomen waarden als gekozen waarnemingen voor `check_completeness`.
+
+    Een bevestigde waarde en een gekozen documentwaarde zijn bevestigd tegen het document;
+    een gekozen ESEF- of EODHD-waarde alleen als een documentwaarde dezelfde waarde had.
+    """
+    observations: list[Observation] = []
+    for value in values:
+        document = any(s.source == "document" for s in value.sources)
+        observations.append(
+            Observation(
+                value.concept,
+                value.value,
+                value.unit,
+                value.currency,
+                "document" if document else "leverancier",
+                chosen=True,
+                period=value.period,
+                on_date=value.on_date,
+                document_confirmed=value.document_confirmed,
+                conflicting=value.origin == "keuze" and not document,
+            )
+        )
+    return tuple(observations)
+
+
+def _on_date(item: Confirmation | SnapshotValue) -> date:
+    if item.on_date is None:
+        raise ValueError(f"{item.concept}: een combinatie heeft een periode óf een datum")
+    return item.on_date
+
+
+def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> SnapshotValue:
+    target = choice.target
+    documents = () if confirmation is None else confirmation.values
+    confirmed = choice.source == "document" or any(
+        v.source == "document" and _key(v) == (choice.value, choice.unit, choice.currency)
+        for v in documents
+    )
+    return SnapshotValue(
+        concept=choice.concept,
+        period=target if isinstance(target, ReportingPeriod) else None,
+        on_date=None if isinstance(target, ReportingPeriod) else target,
+        value=choice.value,
+        unit=choice.unit,
+        currency=choice.currency,
+        origin="keuze",
+        sources=(SnapshotSource(choice.source, choice.origin, choice.source_path, choice.value),),
+        document_confirmed=confirmed,
+        choice_id=choice.id,
+        choice_reason=choice.reason,
+    )
+
+
+def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
+    first = confirmation.values[0].observation
+    return SnapshotValue(
+        concept=confirmation.concept,
+        period=confirmation.period,
+        on_date=confirmation.on_date,
+        value=first.value,
+        unit=first.unit,
+        currency=first.currency,
+        origin="bevestigd",
+        sources=tuple(
+            SnapshotSource(v.source, v.origin, v.observation.source_path, v.observation.value)
+            for v in confirmation.values
+        ),
+        document_confirmed=True,
+    )

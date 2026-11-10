@@ -303,7 +303,9 @@ class Observation:
 
     `document_confirmed` zegt dat een waarde tegen het document is bevestigd;
     een waarneming uit een document is dat vanzelf. `quarterly` zegt dat de waarde uit een
-    kwartaalrij komt, ook als het een stand op een boekjaareinde is.
+    kwartaalrij komt, ook als het een stand op een boekjaareinde is. `conflicting` zegt dat
+    de bronnen verschilden en een leverancierswaarde is gekozen (F2.9): die telt, ongeacht de
+    verwachte bron, alleen met `document_confirmed`.
     Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
     verwijst dan naar die reeks.
     """
@@ -318,6 +320,7 @@ class Observation:
     on_date: date | None = None
     document_confirmed: bool = False
     quarterly: bool = False
+    conflicting: bool = False
 
     def __post_init__(self) -> None:
         if (self.period is None) == (self.on_date is None):
@@ -339,7 +342,8 @@ class CombinationResult:
     """Status van één begrip in één periode of op één datum.
 
     `value` staat er alleen bij de status beschikbaar; anders is hij None, nooit een nul,
-    benadering of waarde van een andere periode. `reasons` licht een afwijking toe.
+    benadering of waarde van een andere periode. `reasons` licht een afwijking toe. Zonder
+    periode en datum staat de combinatie voor perioden die de kalender nog mist (ontbrekend).
     """
 
     concept: str
@@ -351,7 +355,12 @@ class CombinationResult:
     reasons: tuple[str, ...] = ()
 
     def describe(self) -> str:
-        where = f"{self.period.kind} {self.period.label}" if self.period else f"op {self.on_date}"
+        if self.period is not None:
+            where = f"{self.period.kind} {self.period.label}"
+        elif self.on_date is not None:
+            where = f"op {self.on_date}"
+        else:  # de kalender mist perioden; de reden noemt welke
+            where = "kalender"
         text = f"{self.concept} ({self.obligation}) {where}: {self.status}"
         return f"{text} — {'; '.join(self.reasons)}" if self.reasons else text
 
@@ -979,3 +988,137 @@ class ManualObservation:
 class InvalidObservationError(ValueError):
     """De waarneming of intrekking is ongeldig; de melding zegt waarom. Er is niets
     vastgelegd."""
+
+
+# --- Keuze en snapshot (F2.9) -----------------------------------------------------------
+# De eigenaar kiest bij een conflict of één documentwaarde welke waarde een snapshot
+# gebruikt; een keuze bewaart de gekozen waarde zelf. Een snapshot is onveranderlijk.
+
+
+@dataclass(frozen=True, slots=True)
+class ChoiceInput:
+    """Een vast te leggen keuze; nog ongecontroleerd.
+
+    `period` is het label van een actuele kalenderperiode; bij een stand is de combinatie het
+    einde van die periode. `origin` (filing-, leverings- of waarneming-ID) is nodig als de
+    bronsoort meer dan één verschillende waarde heeft.
+    """
+
+    concept: str
+    period: str
+    source: SourceKind
+    reason: str
+    origin: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Choice:
+    """Een vastgelegde keuze met de gekozen waarde en haar vindplaats.
+
+    De periode staat vast zoals in de kalender bij het kiezen: label, soort, begin (alleen bij
+    een stroom) en einde. `withdrawn_at` en `withdrawal_reason` alleen na intrekken.
+    """
+
+    id: UUID
+    company_id: UUID
+    concept: str
+    period_kind: FinancialPeriodKind
+    period_label: str
+    period_start: date | None
+    period_end: date
+    value: Decimal
+    unit: Literal["bedrag", "aantal"]
+    currency: str | None
+    source: SourceKind
+    origin: str
+    source_path: str
+    reason: str
+    recorded_at: datetime
+    withdrawn_at: datetime | None = None
+    withdrawal_reason: str | None = None
+
+    @property
+    def target(self) -> ReportingPeriod | date:
+        """De combinatie: de periode bij een stroom, het periode-einde bij een stand."""
+        if self.period_start is None:
+            return self.period_end
+        return ReportingPeriod(
+            self.period_kind, self.period_label, self.period_start, self.period_end
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CurrentChoice:
+    """De actuele keuze van één combinatie: de laatste niet-ingetrokken. `expired` als zij een
+    inmiddels ingetrokken handmatige waarneming kiest; dan telt zij niet."""
+
+    choice: Choice
+    expired: bool
+
+
+class InvalidChoiceError(ValueError):
+    """De keuze of intrekking is ongeldig; de melding zegt waarom. Er is niets vastgelegd."""
+
+
+SnapshotOrigin = Literal["bevestigd", "keuze"]
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotSource:
+    """Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen."""
+
+    source: SourceKind
+    origin: str
+    source_path: str
+    value: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotValue:
+    """Eén opgenomen combinatie: de waarde zelf, met herkomst.
+
+    Bij `bevestigd` staan alle bronwaarden in `sources`; bij `keuze` de gekozen waarde met
+    keuze-ID en reden. `document_confirmed` zegt of een documentwaarde (of de bevestiging)
+    de waarde draagt; een gekozen ESEF- of EODHD-waarde zonder gelijke documentwaarde niet.
+    """
+
+    concept: str
+    period: ReportingPeriod | None
+    on_date: date | None
+    value: Decimal
+    unit: Literal["bedrag", "aantal"]
+    currency: str | None
+    origin: SnapshotOrigin
+    sources: tuple[SnapshotSource, ...]
+    document_confirmed: bool
+    choice_id: UUID | None = None
+    choice_reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    """Een onveranderlijk snapshot met de opgenomen waarden en de volledigheidscontrole."""
+
+    id: UUID
+    company_id: UUID
+    reference_date: date
+    catalog_version: int
+    recorded_at: datetime
+    values: tuple[SnapshotValue, ...]
+    completeness: CompletenessResult
+
+    @property
+    def outcome(self) -> CompletenessOutcome:
+        return self.completeness.outcome
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotMade:
+    """`created` is False als een snapshot met dezelfde inhoud al bestond."""
+
+    snapshot: Snapshot
+    created: bool
+
+
+class InvalidSnapshotError(ValueError):
+    """Het snapshot kan niet worden gemaakt of getoond; de melding zegt waarom."""

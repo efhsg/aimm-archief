@@ -416,7 +416,12 @@ Securities-model mag na deze validatie worden vervangen
 10. **Snapshot.** Onderneming, peildatum, de gekozen waarneming per begrip en
     periode, de reden van de keuze bij een conflict, de uitkomst van de
     volledigheidscontrole en het moment van publicatie. Vast na publicatie; een
-    nieuwe keuze geeft een nieuw snapshot (MVP).
+    nieuwe keuze geeft een nieuw snapshot (MVP). Sinds F2.9 slaat Evidence keuzes en
+    snapshots op. Een keuze (`evidence.choices`, intrekken in `evidence.choice_withdrawals`)
+    bewaart per onderneming begrip, periode uit de kalender, de gekozen waarde met eenheid,
+    valuta, bronsoort, oorsprong en bronpad, en de reden; een import verandert haar niet.
+    Een snapshot (`evidence.snapshots`) bewaart de opgenomen waarden zelf met herkomst
+    (bevestigd met alle bronwaarden, of de keuze met reden) en is alleen toevoegen.
 
 **Besluiten**
 
@@ -486,7 +491,10 @@ eigen lijst. Per snapshot:
 3. Vat samen per begrip en per verplichting. Een ontbrekend V-begrip maakt het
    snapshot onvolledig. Een ontbrekend V*-begrip blokkeert alleen de berekeningen die
    het nodig hebben. Een ontbrekend O-begrip wordt alleen getoond.
-4. Bewaar de uitkomst bij het snapshot, met de catalogusversie.
+4. Bewaar de uitkomst bij het snapshot, met de catalogusversie. Sinds F2.9 staat die in
+   `evidence.snapshots` (kolom `completeness`, met `catalog_version` en `outcome`); de
+   opgenomen waarden gaan als gekozen waarnemingen de controle in. Perioden die de
+   kalender voor de peildatum nog mist, zijn ontbrekend.
 
 Toets voor F2.7 ([plan van aanpak](aimm_plan_van_aanpak.md)): een volledig
 Ahold-testsnapshot geeft alleen "beschikbaar" voor V. Een bewust onvolledig snapshot

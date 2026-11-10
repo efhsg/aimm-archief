@@ -32,10 +32,13 @@ from aimm.evidence.api import (
     search_instruments,
     select_reports,
 )
-from aimm.evidence.completeness import confirm
+from aimm.evidence.completeness import CombinationKey, confirm, current_choices, with_choices
 from aimm.evidence.contracts import (
     PROVIDER,
+    Choice,
+    ChoiceInput,
     ConfirmationResult,
+    CurrentChoice,
     Dataset,
     DatasetContent,
     DatasetStatus,
@@ -65,6 +68,8 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportOutcome,
     ReportsContent,
+    Snapshot,
+    SnapshotMade,
     SourceValue,
 )
 from aimm.securities.api import Securities
@@ -688,10 +693,13 @@ class CalendarView:
 
 @dataclass(frozen=True, slots=True)
 class ConfirmationView:
+    """`choices` is per combinatie de actuele keuze, ook als die is vervallen."""
+
     security: Security
     calendar: tuple[FiscalPeriod, ...]
     result: ConfirmationResult
     missing: tuple[str, ...]
+    choices: dict[CombinationKey, CurrentChoice]
 
 
 def fiscal_calendar(
@@ -762,7 +770,8 @@ def confirmation(
 
     De documentwaarden zijn de niet-ingetrokken handmatige waarnemingen van de onderneming
     van het effect. De uitkomst wordt elke keer opnieuw berekend; niets wordt gekozen of
-    opgeslagen.
+    opgeslagen. De keuzes staan ernaast: een import verandert ze niet, en een bronwaarde die
+    afwijkt van de gekozen waarde maakt de combinatie een conflict.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
@@ -771,8 +780,16 @@ def confirmation(
         calendar = evidence.fiscal_calendar(security.company_id)
         values = _provider_values(evidence, targets, now)
         manual = evidence.manual_observations(security.company_id)
+        choices = evidence.choices(security.company_id)
     missing = tuple(source for source, target in targets.items() if target is None)
-    return ConfirmationView(security, calendar, confirm(calendar, values, manual), missing)
+    current = current_choices(choices, manual)
+    return ConfirmationView(
+        security,
+        calendar,
+        with_choices(confirm(calendar, values, manual), current),
+        missing,
+        current,
+    )
 
 
 # --- Handmatige waarneming met documentvindplaats (F2.9): alleen lokaal -----------------
@@ -814,3 +831,86 @@ def withdraw_observation(
         company_id = securities.get_security(security_id).company_id
     with open_evidence() as evidence:
         return evidence.withdraw_observation(company_id, observation_id, reason)
+
+
+# --- Keuze en snapshot (F2.9): alleen lokaal ---------------------------------------------
+
+
+def record_choice(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    choice: ChoiceInput,
+    now: datetime,
+) -> Choice:
+    """Leg een keuze vast voor de onderneming van het effect.
+
+    Eén transactie, die de actuele ESEF- en EODHD-waarden en de handmatige waarnemingen
+    leest; geen leverancier of register. Ongeldig geeft InvalidChoiceError en legt niets vast.
+    """
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    targets = _provider_targets(security, now)
+    with open_evidence() as evidence:
+        values = _provider_values(evidence, targets, now)
+        return evidence.record_choice(security.company_id, choice, now, values)
+
+
+def withdraw_choice(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    choice_id: UUID,
+    reason: str,
+) -> Choice:
+    """Trek een keuze van de onderneming van het effect in, met reden; niets wordt gewist.
+    Eén transactie; ongeldig geeft InvalidChoiceError."""
+    with open_securities() as securities:
+        company_id = securities.get_security(security_id).company_id
+    with open_evidence() as evidence:
+        return evidence.withdraw_choice(company_id, choice_id, reason)
+
+
+def make_snapshot(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    reference_date: date | None,
+    now: datetime,
+) -> SnapshotMade:
+    """Maak een snapshot voor de onderneming van het effect; zonder peildatum vandaag.
+
+    Eén transactie die keuzes en bevestiging leest en alleen het snapshot schrijft; geen
+    leverancier of register. Dezelfde inhoud geeft het bestaande snapshot.
+    """
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    targets = _provider_targets(security, now)
+    with open_evidence() as evidence:
+        values = _provider_values(evidence, targets, now)
+        return evidence.make_snapshot(
+            security.company_id, reference_date or now.date(), now, values
+        )
+
+
+def snapshots(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID
+) -> tuple[Snapshot, ...]:
+    """De snapshots van de onderneming van het effect, oudste eerst."""
+    with open_securities() as securities:
+        company_id = securities.get_security(security_id).company_id
+    with open_evidence() as evidence:
+        return evidence.snapshots(company_id)
+
+
+def snapshot(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    snapshot_id: UUID,
+) -> Snapshot:
+    """Eén snapshot van de onderneming van het effect; anders InvalidSnapshotError."""
+    with open_securities() as securities:
+        company_id = securities.get_security(security_id).company_id
+    with open_evidence() as evidence:
+        return evidence.snapshot(company_id, snapshot_id)

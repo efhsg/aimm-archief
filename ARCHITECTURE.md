@@ -144,7 +144,8 @@ de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
 transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`,
 `aimm identiteit zoek`, `aimm kalender toon|vastleggen`, `aimm bevestiging`,
-`aimm waarneming vastleggen|intrekken`) zijn de
+`aimm waarneming vastleggen|intrekken`, `aimm keuze vastleggen|intrekken`,
+`aimm snapshot maken|toon`) zijn de
 transportlagen. Het importcommando laadt de leverancierssleutel en maakt via
 `bootstrap.py` de EODHD-adapter aan. De API-dienst krijgt de sleutel als enige
 uitzondering voor zoeken bij het aanmaken (`GET /api/v1/securities/search`); zonder sleutel
@@ -225,6 +226,12 @@ intrekkingen in eigen tabellen, alleen toevoegen) zijn de derde bronsoort `docum
 document; de verwijzende sleutel naar `evidence.documents` heeft geen cascade.
 `use_cases.delete_document` is de enige plek die kiest tussen wissen en intrekken: met een
 verwijzende waarneming krijgt het document een rij in `evidence.document_withdrawals`.
+Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen wordt; de
+keuze (`evidence.choices`, intrekken in `evidence.choice_withdrawals`) bewaart de gekozen
+waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging, bepaalt met de rekenkern
+(`current_choices`, `snapshot_values`, `check_completeness`) wat het opneemt en schrijft
+alleen het snapshot (`evidence.snapshots`, als JSON met een vingerafdruk van de inhoud).
+Alle drie zijn alleen toevoegen.
 
 Documenten per aandeel (F2.4): `api.py` controleert type, grootte en bestandsnaam en
 legt het document vast (`evidence.documents`, uniek per aandeel en SHA-256). Alleen

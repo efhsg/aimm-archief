@@ -527,10 +527,10 @@ def test_volledigheid_r1_leveranciersnul_telt_pas_na_bevestiging(confirmed: bool
 
     if confirmed:
         assert (combination.status, combination.value) == ("beschikbaar", Decimal(0))
-    else:
+    else:  # sinds versie 5 is eigen_vermogen E→D: ook onbevestigd
         assert (combination.status, combination.reasons) == (
             "ongeldig",
-            ("leveranciersnul zonder bevestiging",),
+            ("leveranciersnul zonder bevestiging", "waarde niet bevestigd tegen het document"),
         )
 
 
@@ -581,7 +581,7 @@ def test_volledigheid_r3_toetst_niet_zonder_vier_bruikbare_gekozen_kwartalen(fou
         if fourth == "ontbreekt":
             return None
         if fourth == "leveranciersnul":
-            return replace(o, value=Decimal(0), quarterly=True)
+            return replace(o, value=Decimal(0), quarterly=True, document_confirmed=False)
         return replace(o, value=Decimal(40), quarterly=True, document_confirmed=True, chosen=False)
 
     result = check_completeness(_changed(complete_snapshot(), base))
@@ -616,17 +616,21 @@ def test_volledigheid_r4_kwartaalwaarde_leverancier_telt_pas_na_bevestiging(
     quarter = _at(result, "netto_omzet", "2025-Q1")
     assert quarter.status == ("beschikbaar" if confirmed else "ongeldig")
     assert quarter.reasons == (() if confirmed else ("waarde niet bevestigd tegen het document",))
-    year = _at(result, "netto_omzet", "2024")  # jaarrij, bron E, niet bevestigd
+    year = _at(result, "netto_omzet", "2024")  # jaarrij, bevestigd (E→D sinds versie 5)
     assert year.status == "beschikbaar"
 
 
+@pytest.mark.parametrize("confirmed", [True, False])
 @pytest.mark.parametrize("quarterly", [True, False])
-def test_volledigheid_r4_q4_stand_op_boekjaareinde_houdt_de_kwartaalbron(quarterly: bool) -> None:
+def test_volledigheid_r4_q4_stand_op_boekjaareinde_houdt_de_kwartaalbron(
+    quarterly: bool, confirmed: bool
+) -> None:
+    """Sinds versie 5 is voorraden E→D: alleen bevestiging telt, uit jaar- of kwartaalrij."""
     year_end = _period("2024").end
     snapshot = _changed(
         complete_snapshot(),
         lambda o: (
-            replace(o, quarterly=quarterly)
+            replace(o, quarterly=quarterly, document_confirmed=confirmed)
             if o.concept == "voorraden" and o.on_date == year_end
             else o
         ),
@@ -634,7 +638,7 @@ def test_volledigheid_r4_q4_stand_op_boekjaareinde_houdt_de_kwartaalbron(quarter
 
     stock = _at(check_completeness(snapshot), "voorraden", year_end)
 
-    assert stock.status == ("ongeldig" if quarterly else "beschikbaar")
+    assert stock.status == ("beschikbaar" if confirmed else "ongeldig")
 
 
 # --- Koppeling aan verslagperioden --------------------------------------------------------
@@ -746,14 +750,13 @@ def test_volledigheid_keten_normalisatie_koppeling_en_controle(
         }
 
     unconfirmed = ("ongeldig", ("waarde niet bevestigd tegen het document",))
-    for concept in ("netto_omzet", "operationele_kasstroom", "belastinglast"):  # E, stroom
-        assert statuses(concept, quarterly=False) == {("beschikbaar", ())}
+    # Sinds versie 5 (besluit 8) telt geen leveranciersbedrag zonder documentbevestiging,
+    # ook niet uit een jaarrij van een vroeger E-begrip.
+    for concept in ("netto_omzet", "operationele_kasstroom", "belastinglast"):  # was E
+        assert statuses(concept, quarterly=False) == {unconfirmed}
         assert statuses(concept, quarterly=True) == {unconfirmed}
     voorraden = {c.on_date: c.status for c in result.combinations if c.concept == "voorraden"}
-    assert {voorraden[p.end] for p in years} == {"beschikbaar"}  # jaarrij, ook bij Q4-ultimo
-    assert {voorraden[p.end] for p in quarters if p.end not in {y.end for y in years}} == {
-        "ongeldig"
-    }
+    assert set(voorraden.values()) == {"ongeldig"}
     for concept in ("capex_totaal", "liquide_middelen", "inkoop_eigen_aandelen"):  # E→D
         assert {(c.status, c.reasons) for c in result.combinations if c.concept == concept} == {
             unconfirmed

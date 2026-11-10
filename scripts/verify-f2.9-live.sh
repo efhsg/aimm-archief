@@ -1,6 +1,6 @@
 #!/bin/sh
-# Live-proef F2.9 kalender, bevestiging en handmatige waarneming (eigenaartests van F2.9
-# bevestiging en F2.9 waarneming), alleen op aanvraag, in een eigen wegwerpproject met de
+# Live-proef F2.9 kalender, bevestiging, handmatige waarneming, keuze en snapshot
+# (eigenaartests van de drie F2.9-specs), alleen op aanvraag, in een eigen wegwerpproject met de
 # code van deze werkboom; nooit aimm-dev.
 # Maakt Ahold Delhaize aan met de esef-identifier 724500C9GNBV20UYRX36 en de
 # eodhd-identifier AD.AS op één notering, importeert ESEF-filing 23719 (openbaar register,
@@ -9,7 +9,11 @@
 # downloadt het het officiële Ahold-jaarverslag (gratis, SHA-256 gecontroleerd), voegt het
 # via de API toe, legt twee waarnemingen met pagina 3 als vindplaats vast (één als correctie
 # op EODHD), controleert de bevestiging met het document als derde bron, verwijdert het
-# document (ingetrokken, niet gewist) en trekt één waarneming in.
+# document (ingetrokken, niet gewist) en trekt één waarneming in. Tot slot: een keuze met
+# alleen ESEF wordt geweigerd, de documentwaarde van netto_omzet 2024 wordt gekozen, een
+# snapshot op 2026-03-31 bevat die keuze, na een gratis herimport van de ESEF-filing geeft
+# hetzelfde snapshot-ID, en na intrekken van de keuze ontstaat een nieuw snapshot zonder
+# die waarde terwijl het eerste ongewijzigd blijft.
 # Weigert zonder EODHD_API_KEY in de omgeving. De sleutel gaat alleen via de omgeving naar
 # de importcontainer (`-e EODHD_API_KEY`), nooit op een opdrachtregel, in het log of in
 # artifacts/. Heeft EODHD zijn waarden gewijzigd, dan faalt de proef met de afwijkende
@@ -187,6 +191,59 @@ run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc
 expect "resultaat_voor_belasting boekjaar 2025: één bron"
 expect "netto_omzet boekjaar 2024: conflict — esef 89356000000.0, eodhd 89357000000.00, document 89356000000"
 
+begin "Keuze: een waarde van alleen ESEF is niet te kiezen"
+if run dc exec -T api aimm keuze vastleggen "$security_id" --begrip resultaat_voor_belasting \
+    --periode 2025 --bron esef --reden "Proef: alleen ESEF"; then
+    fail "keuze met alleen ESEF had moeten falen"
+fi
+expect "Een waarde van alleen ESEF is niet te kiezen"
+
+begin "Keuze: de documentwaarde van netto_omzet 2024"
+run dc exec -T api aimm keuze vastleggen "$security_id" --begrip netto_omzet --periode 2024 \
+    --bron document --reden "jaarverslag p. 3" || fail "keuze vastleggen exit $rc"
+expect "netto_omzet boekjaar 2024 (2024-01-01 t/m 2024-12-29) document 89356000000 EUR — waarneming $revenue_id"
+choice_id=$(sed -n 's/^Vastgelegd: keuze \([0-9a-f-]\{36\}\): .*/\1/p' "$out")
+[ -n "$choice_id" ] || fail "geen keuze-ID"
+run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
+expect "netto_omzet boekjaar 2024: conflict"
+# De keuzeregel staat onder de regel van het begrip, vóór het volgende begrip.
+awk '/^netto_omzet boekjaar 2024: conflict/ { found = 1; next } found && !/^  / { found = 0 } found' "$out" |
+    grep -qF -- "  gekozen: document 89356000000 EUR — keuze $choice_id: jaarverslag p. 3" ||
+    fail "verwacht onder netto_omzet boekjaar 2024: gekozen: document 89356000000 EUR — keuze $choice_id"
+
+begin "Snapshot met peildatum 2026-03-31"
+run dc exec -T api aimm snapshot maken "$security_id" --peildatum 2026-03-31 ||
+    fail "snapshot maken exit $rc"
+expect_regex "^Snapshot [0-9a-f-]{36} \(nieuw\): peildatum 2026-03-31, catalogusversie 5, "
+snapshot_id=$(sed -n 's/^Snapshot \([0-9a-f-]\{36\}\) (nieuw): .*/\1/p' "$out")
+[ -n "$snapshot_id" ] || fail "geen snapshot-ID"
+run dc exec -T api aimm snapshot toon "$security_id" "$snapshot_id" || fail "snapshot toon exit $rc"
+expect "  netto_omzet boekjaar 2024: 89356000000 EUR — keuze $choice_id: jaarverslag p. 3"
+revenue_line=$(grep -F -- "  netto_omzet boekjaar 2024: " "$out")
+
+begin "Herimport van ESEF-filing $filing (gratis) en hetzelfde snapshot"
+run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" --force ||
+    fail "herimport esef exit $rc"
+expect "Import esef filing $filing (boekjaar tot 2025-12-28): "
+run dc exec -T api aimm snapshot maken "$security_id" --peildatum 2026-03-31 ||
+    fail "snapshot maken exit $rc"
+expect "Snapshot $snapshot_id (bestaand): peildatum 2026-03-31"
+
+begin "Keuze intrekken: een nieuw snapshot zonder netto_omzet 2024, het eerste ongewijzigd"
+run dc exec -T api aimm keuze intrekken "$security_id" "$choice_id" \
+    --reden "Proef: keuze intrekken" || fail "keuze intrekken exit $rc"
+expect "Ingetrokken: keuze $choice_id: netto_omzet boekjaar 2024"
+run dc exec -T api aimm snapshot maken "$security_id" --peildatum 2026-03-31 ||
+    fail "snapshot maken exit $rc"
+new_snapshot_id=$(sed -n 's/^Snapshot \([0-9a-f-]\{36\}\) (nieuw): .*/\1/p' "$out")
+[ -n "$new_snapshot_id" ] && [ "$new_snapshot_id" != "$snapshot_id" ] ||
+    fail "verwacht een nieuw snapshot-ID na het intrekken"
+run dc exec -T api aimm snapshot toon "$security_id" "$new_snapshot_id" ||
+    fail "snapshot toon exit $rc"
+expect_not "netto_omzet boekjaar 2024:"
+run dc exec -T api aimm snapshot toon "$security_id" "$snapshot_id" || fail "snapshot toon exit $rc"
+expect "$revenue_line"
+
 begin "Sleutel nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
 grep -qF -- "$EODHD_API_KEY" "$out" && fail_without_logs "de sleutel staat in een containerlog"
@@ -194,4 +251,4 @@ grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in he
 say "Sleutel niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: kalender, bevestiging en waarnemingen met filing $filing, EODHD-fundamentals $code en het jaarverslag (SHA-256 $pdf_sha)"
+say "VERIFICATIE GESLAAGD: kalender, bevestiging, waarnemingen, keuze en snapshots met filing $filing, EODHD-fundamentals $code en het jaarverslag (SHA-256 $pdf_sha)"

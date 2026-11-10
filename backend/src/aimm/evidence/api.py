@@ -38,6 +38,11 @@ herkomst erbij; bestaande herkomst blijft ongewijzigd.
 Handmatige waarneming (F2.9): `Evidence.record_observation` toetst een waarneming met
 documentvindplaats en legt haar vast onder een gedeelde lock op het document;
 `Evidence.withdraw_observation` trekt haar in met reden. Niets wordt gewist.
+
+Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen wordt; de
+keuze bewaart de gekozen waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging,
+draait de volledigheidscontrole en schrijft alleen het snapshot; dezelfde inhoud geeft het
+bestaande snapshot terug.
 """
 
 import hashlib
@@ -56,7 +61,15 @@ from uuid import UUID, uuid4
 from iso4217 import Currency
 
 from aimm.evidence.catalog import CATALOG
-from aimm.evidence.completeness import confirm, is_stock
+from aimm.evidence.completeness import (
+    check_completeness,
+    confirm,
+    current_choices,
+    is_stock,
+    snapshot_observations,
+    snapshot_values,
+    with_choices,
+)
 from aimm.evidence.contracts import (
     DATASETS,
     DOCUMENT_FILENAME_MAX_LENGTH,
@@ -73,6 +86,10 @@ from aimm.evidence.contracts import (
     REPORT_NORMALIZATION_VERSION,
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
+    Choice,
+    ChoiceInput,
+    CompletenessInput,
+    Confirmation,
     Dataset,
     DatasetContent,
     DatasetStatus,
@@ -102,11 +119,13 @@ from aimm.evidence.contracts import (
     ImportRecord,
     ImportTarget,
     InstrumentMatch,
+    InvalidChoiceError,
     InvalidDeliveryError,
     InvalidDocumentError,
     InvalidFiscalPeriodError,
     InvalidObservationError,
     InvalidSearchQueryError,
+    InvalidSnapshotError,
     ListingProposal,
     ManualObservation,
     NormalizedFacts,
@@ -124,6 +143,9 @@ from aimm.evidence.contracts import (
     ReportReference,
     ReportsContent,
     SearchFailedError,
+    Snapshot,
+    SnapshotMade,
+    SourceKind,
     SourceValue,
     TextExtractionError,
     WebPage,
@@ -323,6 +345,31 @@ class _EvidenceStore(Protocol):
     def withdraw_observation(self, observation_id: UUID, reason: str) -> bool:
         """Leg de intrekking vast; False (en niets gewijzigd) als die er al is."""
         ...
+
+    def add_choice(self, choice: Choice) -> Choice:
+        """Voeg toe; geeft de keuze zoals opgeslagen."""
+        ...
+
+    def choice(self, choice_id: UUID) -> Choice | None: ...
+
+    def choices(self, company_id: UUID) -> list[Choice]:
+        """Alle keuzes van de onderneming, ook ingetrokken, oudste eerst."""
+        ...
+
+    def withdraw_choice(self, choice_id: UUID, reason: str) -> bool:
+        """Leg de intrekking vast; False (en niets gewijzigd) als die er al is."""
+        ...
+
+    def add_snapshot(self, snapshot: Snapshot) -> SnapshotMade:
+        """Voeg toe; heeft de onderneming al een snapshot met dezelfde opgenomen waarden
+        (met herkomst), peildatum en catalogusversie, ook gelijktijdig gemaakt, dan dat."""
+        ...
+
+    def snapshots(self, company_id: UUID) -> list[Snapshot]:
+        """Alle snapshots van de onderneming, oudste eerst."""
+        ...
+
+    def snapshot(self, snapshot_id: UUID) -> Snapshot | None: ...
 
     def start_extraction(
         self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime
@@ -737,6 +784,63 @@ def _disputed(
     return DisputedValue(
         source, first.origin, first.observation.source_path, first.observation.value
     )
+
+
+_SOURCE_NAMES: dict[SourceKind, str] = {"esef": "ESEF", "eodhd": "EODHD", "document": "document"}
+
+
+def _chosen(
+    confirmations: Iterable[Confirmation], choice: ChoiceInput, period: FiscalPeriod
+) -> SourceValue:
+    """De te kiezen waarde uit de actuele bevestiging (naast de actuele keuzes); anders
+    InvalidChoiceError.
+
+    De oorsprong is het filing-, leverings- of waarneming-ID, of het bronpad van de waarde:
+    één EODHD-levering kan op dezelfde datum een jaar- en een kwartaalstand geven.
+    """
+    target = period.end if is_stock(choice.concept) else period.period
+    where = f"{choice.concept} {period.kind} {period.label}"
+    name = _SOURCE_NAMES[choice.source]
+    confirmation = next(
+        (
+            item
+            for item in confirmations
+            if item.concept == choice.concept and (item.on_date or item.period) == target
+        ),
+        None,
+    )
+    found = (
+        []
+        if confirmation is None
+        else [v for v in confirmation.values if v.source == choice.source]
+    )
+    if confirmation is None or not found:
+        raise InvalidChoiceError(
+            f"Geen {name}-waarde voor {where} in de bevestiging; er is niets te kiezen"
+        )
+    if confirmation.status == "bevestigd":
+        raise InvalidChoiceError(f"{where} is bevestigd; geen keuze nodig")
+    if confirmation.status == "één bron" and choice.source != "document":
+        raise InvalidChoiceError(
+            f"Een waarde van alleen {name} is niet te kiezen ({where}: één bron); leg eerst "
+            "een waarneming met documentvindplaats vast"
+        )
+    if choice.origin is not None:
+        found = [v for v in found if choice.origin in (v.origin, v.observation.source_path)]
+        if not found:
+            raise InvalidChoiceError(
+                f"Geen {name}-waarde met oorsprong {choice.origin} voor {where}"
+            )
+    keys = {(v.observation.value, v.observation.unit, v.observation.currency) for v in found}
+    if len(keys) > 1:
+        shown = ", ".join(
+            f"{v.origin} {v.observation.source_path} {v.observation.value}" for v in found
+        )
+        raise InvalidChoiceError(
+            f"{name} heeft meer dan één waarde voor {where} ({shown}); noem de oorsprong "
+            "(filing-, leverings- of waarneming-ID, of het bronpad)"
+        )
+    return found[0]
 
 
 def _in_report(observation: FinancialObservation, source_id: str) -> FinancialObservation:
@@ -1241,6 +1345,138 @@ class Evidence:
         if withdrawn is None:
             raise InvalidObservationError(f"Waarneming {observation_id} bestaat niet")
         return withdrawn
+
+    def record_choice(
+        self,
+        company_id: UUID,
+        choice: ChoiceInput,
+        now: datetime,
+        provider_values: Iterable[SourceValue] = (),
+    ) -> Choice:
+        """Leg een keuze vast in de transactie van de aanroeper; de enige plek van kiezen.
+
+        Te kiezen is een waarde die de actuele bevestiging voor deze combinatie toont, bij
+        een conflict, of bij één bron alleen een documentwaarde. Een bronwaarde die afwijkt
+        van de actuele keuze maakt de combinatie een conflict, zoals in de bevestiging.
+        `provider_values` is de ESEF- en EODHD-invoer van de bevestiging; de documentwaarden
+        komen uit de opslag. De keuze bewaart waarde, eenheid, valuta en vindplaats zelf, en
+        de periode zoals in de kalender. Ongeldig geeft InvalidChoiceError en legt niets vast.
+        """
+        reason = choice.reason.strip()
+        if not reason:
+            raise InvalidChoiceError("Reden is verplicht: zeg waarom je deze waarde kiest")
+        if choice.concept not in _CONCEPTS:
+            raise InvalidChoiceError(f"Onbekend begrip {choice.concept!r}")
+        calendar = tuple(self._store.fiscal_periods(company_id))
+        period = next((p for p in calendar if p.label == choice.period), None)
+        if period is None:
+            raise InvalidChoiceError(f"Periode {choice.period!r} staat niet in de actuele kalender")
+        manual = self._store.manual_observations(company_id)
+        current = current_choices(self._store.choices(company_id), manual)
+        confirmations = with_choices(confirm(calendar, provider_values, manual), current)
+        chosen = _chosen(confirmations.confirmations, choice, period)
+        observation = chosen.observation
+        return self._store.add_choice(
+            Choice(
+                id=uuid4(),
+                company_id=company_id,
+                concept=choice.concept,
+                period_kind=period.kind,
+                period_label=period.label,
+                period_start=None if is_stock(choice.concept) else period.start,
+                period_end=period.end,
+                value=observation.value,
+                unit=observation.unit,
+                currency=observation.currency,
+                source=choice.source,
+                origin=chosen.origin,
+                source_path=observation.source_path,
+                reason=reason,
+                recorded_at=now,
+            )
+        )
+
+    def choices(self, company_id: UUID) -> tuple[Choice, ...]:
+        """Alle keuzes van de onderneming, ook ingetrokken, oudste eerst."""
+        return tuple(self._store.choices(company_id))
+
+    def withdraw_choice(self, company_id: UUID, choice_id: UUID, reason: str) -> Choice:
+        """Trek een keuze van deze onderneming in, met reden; de keuze blijft bewaard.
+
+        Een onbekende keuze, een van een andere onderneming of een al ingetrokken keuze geeft
+        InvalidChoiceError en wijzigt niets.
+        """
+        reason = reason.strip()
+        if not reason:
+            raise InvalidChoiceError("Reden is verplicht: zeg waarom je intrekt")
+        found = self._store.choice(choice_id)
+        if found is None:
+            raise InvalidChoiceError(f"Keuze {choice_id} bestaat niet")
+        if found.company_id != company_id:
+            raise InvalidChoiceError(
+                f"Keuze {choice_id} hoort bij een andere onderneming dan dit effect"
+            )
+        if not self._store.withdraw_choice(choice_id, reason):
+            raise InvalidChoiceError(f"Keuze {choice_id} is al ingetrokken")
+        withdrawn = self._store.choice(choice_id)
+        if withdrawn is None:
+            raise InvalidChoiceError(f"Keuze {choice_id} bestaat niet")
+        return withdrawn
+
+    def make_snapshot(
+        self,
+        company_id: UUID,
+        reference_date: date,
+        now: datetime,
+        provider_values: Iterable[SourceValue] = (),
+    ) -> SnapshotMade:
+        """Maak in de transactie van de aanroeper een snapshot op de peildatum.
+
+        Per combinatie de actuele keuze, anders een bevestigde waarde; daarna de
+        volledigheidscontrole met de actuele kalender. Leest alleen keuzes en bevestiging en
+        schrijft alleen het snapshot. Dezelfde inhoud geeft het bestaande snapshot. Een
+        peildatum na vandaag geeft InvalidSnapshotError.
+        """
+        if reference_date > now.date():
+            raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
+        calendar = tuple(self._store.fiscal_periods(company_id))
+        manual = self._store.manual_observations(company_id)
+        current = current_choices(self._store.choices(company_id), manual)
+        values = snapshot_values(confirm(calendar, provider_values, manual).confirmations, current)
+        completeness = check_completeness(
+            CompletenessInput(
+                company_id,
+                reference_date,
+                tuple(p.period for p in calendar),
+                snapshot_observations(values),
+            )
+        )
+        return self._store.add_snapshot(
+            Snapshot(
+                id=uuid4(),
+                company_id=company_id,
+                reference_date=reference_date,
+                catalog_version=completeness.catalog_version,
+                recorded_at=now,
+                values=values,
+                completeness=completeness,
+            )
+        )
+
+    def snapshots(self, company_id: UUID) -> tuple[Snapshot, ...]:
+        """Alle snapshots van de onderneming, oudste eerst."""
+        return tuple(self._store.snapshots(company_id))
+
+    def snapshot(self, company_id: UUID, snapshot_id: UUID) -> Snapshot:
+        """Eén snapshot van deze onderneming; anders InvalidSnapshotError."""
+        found = self._store.snapshot(snapshot_id)
+        if found is None:
+            raise InvalidSnapshotError(f"Snapshot {snapshot_id} bestaat niet")
+        if found.company_id != company_id:
+            raise InvalidSnapshotError(
+                f"Snapshot {snapshot_id} hoort bij een andere onderneming dan dit effect"
+            )
+        return found
 
     def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:
         """Het document van dit aandeel met zijn bytes; een ander aandeel geeft niet-gevonden."""
