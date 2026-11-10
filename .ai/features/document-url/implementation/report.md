@@ -175,6 +175,26 @@ webadapter en zijn unittest, buiten database, migraties en frontend.
 
 Zelfcontrole: geen.
 
+## Herstelronde 4
+
+Herstel van R4-F1 in `backend/src/aimm/evidence/html_text.py`.
+
+| Bevinding | Geschonden regel | Herstel |
+|---|---|---|
+| R4-F1 | Zonder bewaarde charset telt alleen een echte `meta`-tag | `_META_CHARSET` herkent in dezelfde scan ook een commentaar (`<!-- … -->`, `<!-->`, `<!--->` en een niet afgesloten commentaar); alleen een `meta`-tag buiten een commentaar levert de charset |
+
+Nieuwe dekking: `test_a_meta_charset_inside_a_comment_does_not_count` controleert titel
+`Café` en passage `Omzet € 100` met een `windows-1252`-meta in een commentaar vóór de echte
+`utf-8`-meta, ook na een leeg commentaar. Bij een niet afgesloten commentaar valt de
+rest weg en geldt UTF-8. `HTML_EXTRACTOR_VERSION` blijft `1`: de extractor staat nog niet op `main`.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `208 passed, 86 deselected` |
+| Integratie | `docker compose run --build --rm test` | 0 | `86 passed, 208 deselected` |
+
+Zelfcontrole: geen.
+
 ## Open punten
 
 - De live-proef is na het herstel van R1-F6 niet opnieuw gedraaid; alleen `sh -n` op het

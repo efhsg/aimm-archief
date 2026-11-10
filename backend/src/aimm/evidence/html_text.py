@@ -34,7 +34,12 @@ _CELLS = frozenset({"td", "th"})
 _TABLE_PARTS = _CELLS | {"tr", "table"}
 _CHARSET_TOKEN = re.compile(r"[a-z0-9._:-]{1,40}")
 # De charset uit een `meta`-tag, in beide vormen (`charset=` en `http-equiv` met `content`).
-_META_CHARSET = re.compile(rb"<meta[^>]+?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", re.IGNORECASE)
+# Een commentaar (ook `<!-->`, `<!--->` en een niet afgesloten) wordt in dezelfde scan
+# overgeslagen, zodat een `meta`-tag daarbinnen niet meetelt.
+_META_CHARSET = re.compile(
+    rb"<!--(?:-?>|.*?-->|.*\Z)|<meta[^>]+?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)",
+    re.IGNORECASE | re.DOTALL,
+)
 _META_SCAN_BYTES = 4096
 _PROBE = bytes(range(256))
 # Een losse surrogaat (UTF-7 `+2AA-`) is geen geldig teken voor opslag of JSON.
@@ -61,8 +66,10 @@ def _decode(content: bytes, charset: str | None) -> str:
     """De bewaarde charset, anders die uit de `meta`-tag, anders UTF-8 met vervanging."""
     label = charset_label(charset)
     if label is None:
-        found = _META_CHARSET.search(content[:_META_SCAN_BYTES])
-        label = charset_label(found.group(1).decode("ascii")) if found else None
+        found = next(
+            (m[1] for m in _META_CHARSET.finditer(content[:_META_SCAN_BYTES]) if m[1]), None
+        )
+        label = charset_label(found.decode("ascii")) if found else None
     try:
         text = content.decode(label or "utf-8", errors="replace")
     except UnicodeError:
