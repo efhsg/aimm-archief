@@ -1,19 +1,23 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0014).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0015).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
 een document met zijn omschrijving, de afgeleide tekst (extractie en passages), die een
 nieuwe extractie vervangt, en het verwijderen van een document met zijn tekst en herkomst
-zonder verwijzende waarneming. Intrekken (van een waarneming of document) is een nieuwe rij. De
-actuele dataset is de levering van de laatste geslaagde import. De adapter commit nooit.
+zonder verwijzende waarneming. Intrekken (van een waarneming, document of keuze) is een nieuwe
+rij. De actuele dataset is de levering van de laatste geslaagde import. Een snapshot staat als
+JSON met een vingerafdruk van zijn inhoud. De adapter commit nooit.
 
 Een import van een rapportage staat in dezelfde tabel `evidence.imports`, met de
 rapportageverwijzing in `parameters` en het bereik van de selectie in `period_from` en
 `period_to`.
 """
 
+import hashlib
+import json
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Any, Literal, TypeIs, get_args
 from uuid import UUID, uuid4
 
@@ -25,6 +29,11 @@ from sqlalchemy.sql.expression import bindparam
 from aimm.evidence.contracts import (
     CapitalAction,
     CapitalActionKind,
+    Choice,
+    CombinationResult,
+    CompletenessResult,
+    CompletenessStatus,
+    ConceptSummary,
     Dataset,
     DisputedValue,
     Document,
@@ -43,10 +52,19 @@ from aimm.evidence.contracts import (
     ImportTarget,
     ManualObservation,
     NormalizedFacts,
+    Obligation,
+    PeriodKind,
     PriceObservation,
     ReportDataset,
     ReportImport,
+    ReportingPeriod,
     ReportReference,
+    Snapshot,
+    SnapshotMade,
+    SnapshotOrigin,
+    SnapshotSource,
+    SnapshotValue,
+    SourceKind,
 )
 
 _IMPORT_COLUMNS = (
@@ -255,6 +273,223 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
         disputed=disputed,
         withdrawn_at=row.withdrawn_at,
         withdrawal_reason=row.withdrawal_reason,
+    )
+
+
+_CHOICE_COLUMNS = (
+    "c.id, c.company_id, c.concept, c.period_kind, c.period_label, c.period_start, "
+    "c.period_end, c.value, c.unit, c.currency, c.source, c.origin, c.source_path, c.reason, "
+    "c.recorded_at, w.withdrawn_at, w.reason AS withdrawal_reason"
+)
+_CHOICES = "evidence.choices c LEFT JOIN evidence.choice_withdrawals w ON w.choice_id = c.id"
+_SNAPSHOT_COLUMNS = (
+    "id, company_id, reference_date, catalog_version, recorded_at, "
+    "snapshot_values::text AS snapshot_values, completeness::text AS completeness"
+)
+
+
+def _is_source(value: object) -> TypeIs[SourceKind]:
+    return value in get_args(SourceKind)
+
+
+def _to_choice(row: Row[*tuple[Any, ...]]) -> Choice:
+    # De CHECK-constraints garanderen dit; een afwijking is een fout, geen stille cast.
+    if not (
+        _is_financial_kind(row.period_kind)
+        and _is_financial_unit(row.unit)
+        and _is_source(row.source)
+    ):
+        raise ValueError(f"Onbekende soort, eenheid of bron in evidence.choices {row.id}")
+    return Choice(
+        id=row.id,
+        company_id=row.company_id,
+        concept=row.concept,
+        period_kind=row.period_kind,
+        period_label=row.period_label,
+        period_start=row.period_start,
+        period_end=row.period_end,
+        value=row.value,
+        unit=row.unit,
+        currency=row.currency,
+        source=row.source,
+        origin=row.origin,
+        source_path=row.source_path,
+        reason=row.reason,
+        recorded_at=row.recorded_at,
+        withdrawn_at=row.withdrawn_at,
+        withdrawal_reason=row.withdrawal_reason,
+    )
+
+
+# --- Snapshot als JSON: getallen als tekst, zodat de decimale schrijfwijze behouden blijft ---
+
+
+def _period_json(period: ReportingPeriod | None) -> dict[str, str] | None:
+    if period is None:
+        return None
+    return {
+        "kind": period.kind,
+        "label": period.label,
+        "start": period.start.isoformat(),
+        "end": period.end.isoformat(),
+    }
+
+
+def _value_json(value: SnapshotValue) -> dict[str, object]:
+    return {
+        "concept": value.concept,
+        "period": _period_json(value.period),
+        "on_date": None if value.on_date is None else value.on_date.isoformat(),
+        "value": str(value.value),
+        "unit": value.unit,
+        "currency": value.currency,
+        "origin": value.origin,
+        "sources": [
+            {
+                "source": source.source,
+                "origin": source.origin,
+                "source_path": source.source_path,
+                "value": str(source.value),
+            }
+            for source in value.sources
+        ],
+        "document_confirmed": value.document_confirmed,
+        "choice_id": None if value.choice_id is None else str(value.choice_id),
+        "choice_reason": value.choice_reason,
+    }
+
+
+def _completeness_json(result: CompletenessResult) -> dict[str, object]:
+    return {
+        "outcome": result.outcome,
+        "combinations": [
+            {
+                "concept": c.concept,
+                "obligation": c.obligation,
+                "status": c.status,
+                "period": _period_json(c.period),
+                "on_date": None if c.on_date is None else c.on_date.isoformat(),
+                "value": None if c.value is None else str(c.value),
+                "reasons": list(c.reasons),
+            }
+            for c in result.combinations
+        ],
+        "concepts": [
+            {
+                "concept": c.concept,
+                "obligation": c.obligation,
+                "required": c.required,
+                "available": c.available,
+                "blocked_calculation": c.blocked_calculation,
+            }
+            for c in result.concepts
+        ],
+    }
+
+
+def _fingerprint(snapshot: Snapshot, values: list[dict[str, object]]) -> str:
+    """SHA-256 van opgenomen waarden met herkomst, peildatum en catalogusversie."""
+    content = {
+        "reference_date": snapshot.reference_date.isoformat(),
+        "catalog_version": snapshot.catalog_version,
+        "values": values,
+    }
+    canonical = json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _literal[T: str](value: object, allowed: tuple[T, ...], field: str) -> T:
+    for item in allowed:
+        if item == value:
+            return item
+    raise ValueError(f"Onbekende waarde {value!r} voor {field} in evidence.snapshots")
+
+
+def _date_or_none(value: object) -> date | None:
+    return None if value is None else date.fromisoformat(str(value))
+
+
+def _period_from(value: Any) -> ReportingPeriod | None:
+    if value is None:
+        return None
+    kind = _literal(value["kind"], get_args(PeriodKind), "period.kind")
+    return ReportingPeriod(
+        kind, value["label"], date.fromisoformat(value["start"]), date.fromisoformat(value["end"])
+    )
+
+
+def _snapshot_value_from(value: Any) -> SnapshotValue:
+    unit: Literal["bedrag", "aantal"] = _literal(value["unit"], ("bedrag", "aantal"), "unit")
+    origin: SnapshotOrigin = _literal(value["origin"], ("bevestigd", "keuze"), "origin")
+    return SnapshotValue(
+        concept=value["concept"],
+        period=_period_from(value["period"]),
+        on_date=_date_or_none(value["on_date"]),
+        value=Decimal(value["value"]),
+        unit=unit,
+        currency=value["currency"],
+        origin=origin,
+        sources=tuple(
+            SnapshotSource(
+                _literal(source["source"], get_args(SourceKind), "source"),
+                source["origin"],
+                source["source_path"],
+                Decimal(source["value"]),
+            )
+            for source in value["sources"]
+        ),
+        document_confirmed=bool(value["document_confirmed"]),
+        choice_id=None if value["choice_id"] is None else UUID(value["choice_id"]),
+        choice_reason=value["choice_reason"],
+    )
+
+
+def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
+    values = json.loads(row.snapshot_values)
+    completeness = json.loads(row.completeness)
+    statuses: tuple[CompletenessStatus, ...] = (
+        "beschikbaar",
+        "ontbrekend",
+        "conflicterend",
+        "ongeldig",
+    )
+    obligations: tuple[Obligation, ...] = ("V", "V*", "O")
+    result = CompletenessResult(
+        company_id=row.company_id,
+        reference_date=row.reference_date,
+        catalog_version=row.catalog_version,
+        outcome=_literal(completeness["outcome"], ("volledig", "onvolledig"), "outcome"),
+        combinations=tuple(
+            CombinationResult(
+                c["concept"],
+                _literal(c["obligation"], obligations, "obligation"),
+                _literal(c["status"], statuses, "status"),
+                _period_from(c["period"]),
+                _date_or_none(c["on_date"]),
+                None if c["value"] is None else Decimal(c["value"]),
+                tuple(c["reasons"]),
+            )
+            for c in completeness["combinations"]
+        ),
+        concepts=tuple(
+            ConceptSummary(
+                c["concept"],
+                _literal(c["obligation"], obligations, "obligation"),
+                c["required"],
+                c["available"],
+                c["blocked_calculation"],
+            )
+            for c in completeness["concepts"]
+        ),
+    )
+    return Snapshot(
+        id=row.id,
+        company_id=row.company_id,
+        reference_date=row.reference_date,
+        catalog_version=row.catalog_version,
+        recorded_at=row.recorded_at,
+        values=tuple(_snapshot_value_from(v) for v in values),
+        completeness=result,
     )
 
 
@@ -1128,3 +1363,116 @@ class PostgresEvidenceStore:
             {"id": observation_id, "reason": reason},
         ).one_or_none()
         return row is not None
+
+    def add_choice(self, choice: Choice) -> Choice:
+        self._session.execute(
+            text(
+                "INSERT INTO evidence.choices (id, company_id, concept, period_kind, "
+                "period_label, period_start, period_end, value, unit, currency, source, origin, "
+                "source_path, reason, recorded_at) VALUES (:id, :company_id, :concept, "
+                ":period_kind, :period_label, :period_start, :period_end, :value, :unit, "
+                ":currency, :source, :origin, :source_path, :reason, :recorded_at)"
+            ),
+            {
+                "id": choice.id,
+                "company_id": choice.company_id,
+                "concept": choice.concept,
+                "period_kind": choice.period_kind,
+                "period_label": choice.period_label,
+                "period_start": choice.period_start,
+                "period_end": choice.period_end,
+                "value": choice.value,
+                "unit": choice.unit,
+                "currency": choice.currency,
+                "source": choice.source,
+                "origin": choice.origin,
+                "source_path": choice.source_path,
+                "reason": choice.reason,
+                "recorded_at": choice.recorded_at,
+            },
+        )
+        stored = self.choice(choice.id)
+        if stored is None:
+            raise RuntimeError("evidence.choices: toegevoegde rij niet gevonden")
+        return stored
+
+    def choice(self, choice_id: UUID) -> Choice | None:
+        row = self._session.execute(
+            text(f"SELECT {_CHOICE_COLUMNS} FROM {_CHOICES} WHERE c.id = :id"),  # noqa: S608 — vaste tekst
+            {"id": choice_id},
+        ).one_or_none()
+        return None if row is None else _to_choice(row)
+
+    def choices(self, company_id: UUID) -> list[Choice]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_CHOICE_COLUMNS} FROM {_CHOICES} "  # noqa: S608 — vaste tekst
+                "WHERE c.company_id = :company_id ORDER BY c.recorded_at, c.id"
+            ),
+            {"company_id": company_id},
+        )
+        return [_to_choice(row) for row in rows]
+
+    def withdraw_choice(self, choice_id: UUID, reason: str) -> bool:
+        # De primaire sleutel laat één intrekking per keuze toe, ook gelijktijdig.
+        row = self._session.execute(
+            text(
+                "INSERT INTO evidence.choice_withdrawals (choice_id, reason) VALUES (:id, "
+                ":reason) ON CONFLICT (choice_id) DO NOTHING RETURNING choice_id"
+            ),
+            {"id": choice_id, "reason": reason},
+        ).one_or_none()
+        return row is not None
+
+    def add_snapshot(self, snapshot: Snapshot) -> SnapshotMade:
+        values = [_value_json(value) for value in snapshot.values]
+        fingerprint = _fingerprint(snapshot, values)
+        # De unieke sleutel op (onderneming, vingerafdruk) maakt ook gelijktijdig één snapshot.
+        inserted = self._session.execute(
+            text(
+                "INSERT INTO evidence.snapshots (id, company_id, reference_date, "
+                "catalog_version, outcome, fingerprint, snapshot_values, completeness, "
+                "recorded_at) VALUES (:id, :company_id, :reference_date, :catalog_version, "
+                ":outcome, :fingerprint, CAST(:snapshot_values AS jsonb), "
+                "CAST(:completeness AS jsonb), :recorded_at) "
+                "ON CONFLICT (company_id, fingerprint) DO NOTHING RETURNING id"
+            ),
+            {
+                "id": snapshot.id,
+                "company_id": snapshot.company_id,
+                "reference_date": snapshot.reference_date,
+                "catalog_version": snapshot.catalog_version,
+                "outcome": snapshot.outcome,
+                "fingerprint": fingerprint,
+                "snapshot_values": json.dumps(values, ensure_ascii=False),
+                "completeness": json.dumps(
+                    _completeness_json(snapshot.completeness), ensure_ascii=False
+                ),
+                "recorded_at": snapshot.recorded_at,
+            },
+        ).one_or_none()
+        row = self._session.execute(
+            text(
+                f"SELECT {_SNAPSHOT_COLUMNS} FROM evidence.snapshots "  # noqa: S608 — vaste tekst
+                "WHERE company_id = :company_id AND fingerprint = :fingerprint"
+            ),
+            {"company_id": snapshot.company_id, "fingerprint": fingerprint},
+        ).one()
+        return SnapshotMade(_to_snapshot(row), created=inserted is not None)
+
+    def snapshots(self, company_id: UUID) -> list[Snapshot]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_SNAPSHOT_COLUMNS} FROM evidence.snapshots "  # noqa: S608 — vaste tekst
+                "WHERE company_id = :company_id ORDER BY recorded_at, id"
+            ),
+            {"company_id": company_id},
+        )
+        return [_to_snapshot(row) for row in rows]
+
+    def snapshot(self, snapshot_id: UUID) -> Snapshot | None:
+        row = self._session.execute(
+            text(f"SELECT {_SNAPSHOT_COLUMNS} FROM evidence.snapshots WHERE id = :id"),  # noqa: S608 — vaste tekst
+            {"id": snapshot_id},
+        ).one_or_none()
+        return None if row is None else _to_snapshot(row)

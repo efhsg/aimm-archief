@@ -28,7 +28,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
-| `scripts/verify-f2.9-live.sh` | Kalender en bevestiging (F2.9) met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging, waarneming, keuze en snapshot (F2.9) met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
@@ -452,7 +452,8 @@ periode. Vergelijkende cijfers tellen als eigen waarnemingen van die filing. Het
 (`use_cases.company_reports`) toont per boekjaar de nieuwste geslaagd geïmporteerde filing
 binnen het bereik van de laatste import, zonder netwerk; oudere en vervangen filings
 blijven als historie bewaard. Of ESEF en EODHD dezelfde waarde geven, toont
-[`aimm bevestiging`](#boekjaarkalender-en-bevestiging-f29); een keuze volgt later in F2.9.
+[`aimm bevestiging`](#boekjaarkalender-en-bevestiging-f29); welke waarde telt, bepaalt een
+[keuze](#keuze-en-snapshot-f29).
 
 | Controle | Commando |
 |---|---|
@@ -532,6 +533,54 @@ docker compose run --rm api aimm waarneming intrekken <effect-id> <waarneming-id
 waarneming-ID, en bij een correctie de betwiste waarde met haar vindplaats. Een document
 waarnaar een waarneming verwijst, wordt bij verwijderen ingetrokken (zie
 [Documenten](#documenten-per-aandeel-f24)).
+
+## Keuze en snapshot (F2.9)
+
+Een snapshot legt per begrip en periode vast welke waarde een analyse gebruikt. Een waarde
+met status **bevestigd** telt vanzelf. Bij een **conflict** en bij **één bron** kiest de
+eigenaar, met reden. Ook deze commando's gebruiken alleen lokale gegevens:
+
+```sh
+docker compose run --rm api aimm keuze vastleggen <effect-id> --begrip netto_omzet --periode 2024 \
+  --bron esef|eodhd|document [--oorsprong <id>] --reden "jaarverslag p. 3"
+docker compose run --rm api aimm keuze intrekken <effect-id> <keuze-id> --reden "toch ESEF"
+docker compose run --rm api aimm snapshot maken <effect-id> [--peildatum 2026-03-31]
+docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
+```
+
+- `keuze vastleggen` kiest een waarde die de actuele bevestiging voor dit begrip en deze
+  periode toont. Bij een stand is de periode het label van de periode waarvan het einde de
+  datum is. Bij één bron is alleen een documentwaarde te kiezen: leg voor een waarde van
+  alleen ESEF of EODHD eerst een [waarneming](#handmatige-waarneming-met-documentvindplaats-f29)
+  vast. Heeft de bron meer dan één verschillende waarde, dan noemt `--oorsprong` het
+  filing-, leverings- of waarneming-ID. De keuze bewaart de gekozen waarde zelf, met
+  vindplaats en de periode zoals in de kalender. Geweigerd, met de reden en exit 1: een
+  onbekend effect of begrip, een label buiten de kalender, geen waarde van die bron, een
+  bron met meer waarden zonder (passende) oorsprong, een bevestigde waarde ("bevestigd;
+  geen keuze nodig"), één bron ESEF of EODHD, en een lege reden.
+- Per begrip en periode geldt de laatste niet-ingetrokken keuze; een nieuwe keuze vervangt
+  de vorige, die bewaard blijft. `keuze intrekken` legt reden en moment vast; daarna geldt
+  weer de vorige keuze, of geen. Een import verandert geen keuze: geeft de bron daarna een
+  andere waarde, dan toont de bevestiging het conflict naast de keuze. Een keuze voor een
+  ingetrokken waarneming is vervallen en telt niet.
+- `bevestiging` toont onder elke combinatie met een keuze
+  `gekozen: <bron> <waarde> <eenheid> — keuze <id>: <reden>`, of `keuze <id> vervallen`.
+- `snapshot maken` neemt per combinatie de actuele keuze, anders een bevestigde waarde; een
+  conflict of één bron zonder keuze komt er niet in. Daarna volgt de
+  [volledigheidscontrole](project/aimm_canonical_validatie.md#5-volledigheidscontrole-f27)
+  op de peildatum (standaard vandaag, niet later), met de actuele kalender. Een
+  bevestigde waarde en een gekozen documentwaarde tellen als bevestigd tegen het document;
+  een gekozen ESEF- of EODHD-waarde alleen als een documentwaarde gelijk is. Perioden die
+  de kalender nog mist, staan als ontbrekend in de uitkomst. Alleen bedragen en aantallen
+  hebben invoer; tekst, reeksen, per-aandeelwaarden en verhoudingen blijven ontbrekend. De
+  uitvoer noemt het snapshot-ID, nieuw of bestaand, de uitkomst en de afwijkingen.
+- Een snapshot is onveranderlijk en bewaart de waarden zelf, met herkomst (`bevestigd` met
+  alle bronwaarden en hun vindplaats, of `keuze` met keuze-ID en reden), en de uitkomst
+  met de catalogusversie. Dezelfde opgenomen waarden, peildatum en catalogusversie geven
+  het bestaande snapshot terug; anders ontstaat een nieuw. Een latere keuze, intrekking
+  of import verandert geen bestaand snapshot.
+- `snapshot toon` geeft zonder ID de lijst (ID, peildatum, catalogusversie, uitkomst en
+  vastlegmoment), met ID de opgenomen waarden en de afwijkingen.
 
 ## Bedrijfsdata: EODHD-import (F2.6)
 

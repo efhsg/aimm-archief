@@ -1,0 +1,229 @@
+"""Keuze en snapshot (F2.9) in de rekenkern: pure functies, synthetische waarden.
+
+Risico's: een gekozen leverancierswaarde die zonder gelijke documentwaarde toch telt, een
+conflict of één bron zonder keuze die in het snapshot belandt, een vervallen keuze die
+(of waarvan de voorganger) toch telt, en een te korte kalender die het snapshot blokkeert
+in plaats van het onvolledig te maken.
+"""
+
+from dataclasses import replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import pytest
+from test_evidence_volledigheid import CALENDAR, COMPANY, PEILDATUM, _observations
+
+from aimm.evidence.catalog import CATALOG
+from aimm.evidence.completeness import (
+    check_completeness,
+    current_choices,
+    snapshot_observations,
+    snapshot_values,
+)
+from aimm.evidence.contracts import (
+    Choice,
+    CompletenessInput,
+    CompletenessResult,
+    Confirmation,
+    ConfirmationStatus,
+    FinancialObservation,
+    ManualObservation,
+    SourceKind,
+    SourceValue,
+)
+
+_NOW = datetime(2026, 11, 10, tzinfo=UTC)
+YEAR = next(p for p in CALENDAR if p.label == "2024")
+
+
+def _value(concept: str, source: SourceKind, value: Decimal, unit: str = "bedrag") -> SourceValue:
+    currency = "EUR" if unit == "bedrag" else None
+    return SourceValue(
+        source,
+        f"{source}-1",
+        FinancialObservation(
+            concept,
+            "boekjaar",
+            YEAR.end,
+            value,
+            "aantal" if unit == "aantal" else "bedrag",
+            currency,
+            f"synthetisch.{source}",
+        ),
+    )
+
+
+def _confirmation(
+    concept: str, status: ConfirmationStatus, *values: tuple[SourceKind, int]
+) -> Confirmation:
+    return Confirmation(
+        concept, YEAR, None, status, tuple(_value(concept, s, Decimal(v)) for s, v in values)
+    )
+
+
+def _choice(concept: str, source: SourceKind, value: int, origin: str | None = None) -> Choice:
+    return Choice(
+        id=uuid4(),
+        company_id=COMPANY,
+        concept=concept,
+        period_kind="boekjaar",
+        period_label=YEAR.label,
+        period_start=YEAR.start,
+        period_end=YEAR.end,
+        value=Decimal(value),
+        unit="bedrag",
+        currency="EUR",
+        source=source,
+        origin=origin or f"{source}-1",
+        source_path=f"synthetisch.{source}",
+        reason="synthetisch",
+        recorded_at=_NOW,
+    )
+
+
+def _withdrawn_observation(observation_id: UUID) -> ManualObservation:
+    return ManualObservation(
+        id=observation_id,
+        company_id=COMPANY,
+        concept="netto_omzet",
+        period_kind="boekjaar",
+        period_label=YEAR.label,
+        period_start=YEAR.start,
+        period_end=YEAR.end,
+        value=Decimal(1),
+        unit="bedrag",
+        currency="EUR",
+        document_id=uuid4(),
+        filename="bron.txt",
+        media_type="text/plain",
+        position=1,
+        reason="synthetisch",
+        recorded_at=_NOW,
+        withdrawn_at=_NOW,
+        withdrawal_reason="tikfout",
+    )
+
+
+def _check(confirmations: list[Confirmation], choices: list[Choice]) -> CompletenessResult:
+    values = snapshot_values(confirmations, current_choices(choices, ()))
+    return check_completeness(
+        CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values))
+    )
+
+
+def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> None:
+    concepts = [c for c in CATALOG if c.obligation == "V" and c.unit in ("bedrag", "aantal")]
+    confirmations = [
+        Confirmation(
+            o.concept,
+            o.period,
+            o.on_date,
+            "bevestigd",
+            tuple(_value(o.concept, s, Decimal(o.value), c.unit) for s in ("esef", "eodhd")),
+        )
+        for n, c in enumerate(concepts, 1)
+        for o in _observations(c, n)
+    ]
+
+    values = snapshot_values(confirmations, {})
+    result = check_completeness(
+        CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values))
+    )
+
+    keys = {c.key for c in concepts}
+    statuses = {(c.concept, c.status) for c in result.combinations if c.concept in keys}
+    assert statuses == {(key, "beschikbaar") for key in keys}
+    assert {v.origin for v in values} == {"bevestigd"}
+    assert all(len(v.sources) == 2 for v in values)
+
+
+@pytest.mark.parametrize("concept", ["netto_omzet", "resultaat_voor_belasting"])
+@pytest.mark.parametrize("document", [100, 95])
+def test_snapshot_gekozen_eodhd_waarde_telt_alleen_met_gelijke_documentwaarde(
+    concept: str, document: int
+) -> None:
+    """Ook bij een D-begrip: een gekozen leverancierswaarde bij een conflict heeft het
+    document nodig."""
+    conflict = _confirmation(
+        concept, "conflict", ("esef", 90), ("eodhd", 100), ("document", document)
+    )
+
+    result = _check([conflict], [_choice(concept, "eodhd", 100)])
+
+    [combination] = [c for c in result.combinations if c.concept == concept and c.period == YEAR]
+    if document == 100:
+        assert (combination.status, combination.value) == ("beschikbaar", Decimal(100))
+    else:
+        assert (combination.status, combination.reasons) == (
+            "ongeldig",
+            ("waarde niet bevestigd tegen het document",),
+        )
+
+
+def test_snapshot_neemt_keuze_en_bevestigd_op_en_laat_conflict_en_een_bron_zonder_keuze_weg() -> (
+    None
+):
+    confirmations = [
+        _confirmation("netto_omzet", "conflict", ("eodhd", 100), ("document", 99)),
+        _confirmation("bedrijfsresultaat_ifrs", "bevestigd", ("esef", 7), ("eodhd", 7)),
+        _confirmation("operationele_kasstroom", "conflict", ("eodhd", 5), ("document", 6)),
+        _confirmation("resultaat_voor_belasting", "één bron", ("document", 3)),
+        _confirmation("belastinglast", "één bron", ("document", 4)),
+    ]
+    choices = [
+        _choice("netto_omzet", "document", 99, "document-1"),
+        _choice("belastinglast", "document", 4, "document-1"),
+    ]
+
+    values = snapshot_values(confirmations, current_choices(choices, ()))
+
+    assert [(v.concept, v.value, v.origin, v.document_confirmed) for v in values] == [
+        ("netto_omzet", Decimal(99), "keuze", True),
+        ("bedrijfsresultaat_ifrs", Decimal(7), "bevestigd", True),
+        ("belastinglast", Decimal(4), "keuze", True),
+    ]
+    assert values[0].choice_id == choices[0].id
+
+
+def test_snapshot_vervallen_keuze_telt_niet_en_de_vorige_keuze_ook_niet() -> None:
+    first, second = UUID(int=1), UUID(int=2)
+    choices = [
+        _choice("netto_omzet", "document", 99, str(first)),
+        _choice("netto_omzet", "document", 98, str(second)),
+    ]
+    conflict = _confirmation("netto_omzet", "conflict", ("eodhd", 100), ("document", 99))
+
+    current = current_choices(choices, (_withdrawn_observation(second),))
+    withdrawn = current_choices([choices[0], replace(choices[1], withdrawn_at=_NOW)], ())
+
+    [item] = current.values()
+    assert (item.choice.id, item.expired) == (choices[1].id, True)
+    assert snapshot_values([conflict], current) == ()
+    [item] = withdrawn.values()
+    assert (item.choice.id, item.expired) == (choices[0].id, False)
+
+
+def test_snapshot_kalender_met_te_weinig_perioden_is_onvolledig_met_reden() -> None:
+    years = tuple(p for p in CALENDAR if p.kind == "boekjaar" and p.label in ("2023", "2024"))
+    confirmed = _confirmation("netto_omzet", "bevestigd", ("esef", 1), ("eodhd", 1))
+
+    result = check_completeness(
+        CompletenessInput(
+            COMPANY,
+            PEILDATUM,
+            years,
+            snapshot_observations(snapshot_values([confirmed], {})),
+        )
+    )
+
+    revenue = [c.describe() for c in result.combinations if c.concept == "netto_omzet"]
+    assert result.outcome == "onvolledig"
+    assert revenue == [
+        "netto_omzet (V) boekjaar 2023: ontbrekend — geen waarneming",
+        "netto_omzet (V) boekjaar 2024: beschikbaar",
+        "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: 2 afgesloten "
+        f"boekjaarperioden vóór {PEILDATUM}, nodig 5",
+        "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: 0 afgesloten "
+        f"kwartaalperioden vóór {PEILDATUM}, nodig 8",
+    ]
