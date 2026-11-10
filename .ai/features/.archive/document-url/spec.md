@@ -4,21 +4,21 @@
 november herzien na de specreview (`artifacts/spec-review/document-url/review_1/`), met het
 besluit van Erwin over herkomst bij gelijke inhoud (DU-02: herkomst per URL bewaren), en
 dezelfde dag opnieuw door Erwin akkoord bevonden.
-**Plan:** [plan van aanpak §5](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import)
+**Plan:** [plan van aanpak §5](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import)
 (F2.4 documenten, F2.8 tekstextractie).
 **Aanleiding:** een bron van buiten, zoals een webpagina of een jaarverslag op de site van de
 onderneming, moet nu met de hand worden gedownload of als tekst worden geplakt. Voor
-[F2.9 waarneming](../.archive/f2-9-waarneming/spec.md) moet elke waarneming een vindplaats in een
-document hebben. [MVP → Documentinhoud](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)
+[F2.9 waarneming](../f2-9-waarneming/spec.md) moet elke waarneming een vindplaats in een
+document hebben. [MVP → Documentinhoud](../../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)
 vraagt per bron URL, ophaalmoment en, als die bekend is, de publicatiedatum. Docuchat
 (`WebTextExtractor`) haalt alle tekst uit een pagina als één blok. Dat geeft geen passages,
 geen herkomst en geen grenzen aan het ophalen.
-**Bronnen:** [chatontwerp](../../../project/aimm_chat_architecture.md) (webonderzoek legt
-opgehaalde passages eerst in Evidence vast); [F2.4](../.archive/f2-4/spec.md);
-[F2.8 tekstextractie](../.archive/f2-8-tekstextractie/spec.md);
-[security](../../../.claude/rules/security.md); [codestandaard](../../../.claude/rules/coding-standards.md);
-[testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+**Bronnen:** [chatontwerp](../../../../project/aimm_chat_architecture.md) (webonderzoek legt
+opgehaalde passages eerst in Evidence vast); [F2.4](../f2-4/spec.md);
+[F2.8 tekstextractie](../f2-8-tekstextractie/spec.md);
+[security](../../../../.claude/rules/security.md); [codestandaard](../../../../.claude/rules/coding-standards.md);
+[testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Herbruikbaar, niet generiek
@@ -94,7 +94,7 @@ geen pluginstructuur.
 - **Publicatiedatum:** alleen uit één geldige `article:published_time` in de pagina; anders
   onbekend. Een `<time>`-element telt niet: dat kan elke datum zijn. `Last-Modified` is geen
   publicatiedatum: de Ahold-PDF's melden 5 maart 2026, na publicatie
-  ([bronregister](../f2-7-jaarverslagaansluiting/implementation/report.md#pdf-bronpakket--7-november-2026)).
+  ([bronregister](../../f2-7-jaarverslagaansluiting/implementation/report.md#pdf-bronpakket--7-november-2026)).
 - **Bestandsnaam:** de titel, anders het laatste deel van het URL-pad, met de extensie bij
   het mediatype en de bestaande regels voor bestandsnamen.
 - **HTTP:** `POST /api/v1/securities/{security_id}/documents/url` met `url`, `source_type`
@@ -103,7 +103,7 @@ geen pluginstructuur.
   mediatype; `502` als de bron niet bereikbaar is of een fout geeft, met de reden.
   `DocumentResponse` krijgt de herkomst als lijst, oudste eerst. OpenAPI en de gegenereerde
   typen volgen.
-- **Toegang:** de route valt onder de bestaande toegang ([implementatieplan §6](../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b)):
+- **Toegang:** de route valt onder de bestaande toegang ([implementatieplan §6](../../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b)):
   zonder geldige toegang `401`, met een sessiecookie en een andere Origin `403`, en als
   JSON-POST zonder `application/json` `415`. In die gevallen wordt niets opgehaald.
 - **Frontend:** bij de documenten van het dossier een veld "Toevoegen vanaf URL" naast de
@@ -157,7 +157,7 @@ geen pluginstructuur.
 7. Bestaande tests voor uploaden, corrigeren van het brontype, verwijderen, intrekken en
    extractie blijven groen. Alleen de weigering van `text/html` in
    `test_refusals_leave_no_metadata_and_no_file` vervalt, omdat HTML nu wordt geaccepteerd.
-8. **Korte browsercontrole** ([testing](../../../.claude/rules/testing.md#proportioneel-testen))
+8. **Korte browsercontrole** ([testing](../../../../.claude/rules/testing.md#proportioneel-testen))
    in een wegwerpproject: vanuit het dossier een URL met brontype toevoegen toont het document
    met bron-URL (externe link) en ophaalmoment; een geweigerde URL toont een begrijpelijke
    melding en geen nieuwe documentregel. Het verslag noemt de uitkomst.

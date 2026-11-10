@@ -244,3 +244,74 @@ Zelfcontrole: geen.
 
 - De live-proef is na het herstel van R1-F6 niet opnieuw gedraaid; alleen `sh -n` op het
   script.
+
+<!-- promptmanager-loop-run-trace run=114 -->
+## Runspoor looprun #114
+
+Dit runspoor vat het opgeslagen bewijs van looprun #114 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 114
+- Keten: `Implementation loop`
+- Branch: `delivery/run-114-document-url` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `86a91acbee11`, wijzigingen `392fbcfe1716`, spec `46a8264a06b7`
+
+### Release
+
+- Releasecommit: `188f1f6ae8ef`
+- Mergecommit: `234e5972a1aa`
+- Gedeployde commit: `234e5972a1aa`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run:
+  - 2026-11-10 03:02:34: eigenaar accepteerde de release
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `86a91acbee11`, wijzigingen `392fbcfe1716`, spec `46a8264a06b7`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `86a91acbee11`, wijzigingen `392fbcfe1716`, spec `46a8264a06b7`
+- Eerdere controlerondes: 9
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie basiscommit `661953b988bb`, wijzigingen `4f53cda18c2b`, spec `46a8264a06b7`, bevindingen: 6
+  - hoog: De adrescontrole accepteert gereserveerde IPv6-adressen zoals 4000::1 en 64:ff9b::a00:1 doordat is\_global hiervoor True geeft, terwijl de spec gereserveerde adressen expliciet verbiedt.
+  - hoog: De totale tijdlimiet wordt niet afgedwongen tijdens DNS-resolutie en bij antwoorden waarbij connection.sock None wordt: een lokale HTTP/1.0-probe met limiet 0,15 seconde slaagde na 0,485 seconde en kan door regelmatig bytes te sturen blijven doorlopen.
+  - hoog: Binnen tabelcellen voegen ook inline-tags spaties toe, waardoor \<td\>1\<strong\>00\<\[pad weggelaten\]\>\<\[pad weggelaten\]\> wordt uitgelezen als '1 00' en financiële getallen veranderen.
+  - hoog: Het wegfilteren van lege tabelcellen verliest de kolompositie: een rij met 10, een lege cel en 30 onder jaarkoppen 2024, 2025 en 2026 wordt '10 | 30', waardoor de passage waarden onder het verkeerde jaar kan suggereren.
+  - hoog: charset\_label accepteert Python-codecs die geen bruikbare tekstencoding zijn, waardoor een HTML-response met charset=base64\_codec aantoonbaar HTTP 500 oplevert en dezelfde waarde in een meta-tag eveneens de verwerking laat crashen.
+  - hoog: De eigenaarstest gebruikt deeltekstcontroles die zowel 'EXTRACTIE gereed 1110' als de afwijkende titel 'RFC 9110: HTTP Semantics (changed)' accepteren, terwijl de spec exact 111 pagina's vereist en een afwijkende titel moet laten falen.
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie basiscommit `36fbb2e93917`, wijzigingen `4f53cda18c2b`, spec `46a8264a06b7`, bevindingen: 3
+  - hoog: Een lokale response met Content-Length 500 die na 18 bytes sluit wordt succesvol teruggegeven, waardoor onvolledige HTML als document kan worden opgeslagen zonder bronfout.
+  - hoog: Een omleiding met Location http://\[bad\] veroorzaakt aantoonbaar een ongehanteerde ValueError in urljoin, waardoor de API HTTP 500 geeft in plaats van een gecontroleerde weigering met reden.
+  - hoog: Content-Length met de waarde ² of 5000 cijfers veroorzaakt aantoonbaar een ongehanteerde ValueError bij int(length), waardoor een foutief bronantwoord HTTP 500 oplevert in plaats van een bronfout met reden.
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie basiscommit `9d46a66a45aa`, wijzigingen `4f53cda18c2b`, spec `46a8264a06b7`, bevindingen: 2
+  - hoog: Content-Length met 5000 voorloopnullen gevolgd door 500 passeert de lengtecontrole maar maakt response.length None, waardoor een lokale response die na 12 bytes sluit aantoonbaar succesvol wordt teruggegeven als volledige inhoud.
+  - hoog: De geaccepteerde charset utf-7 decodeert \<title\>+2AA-\<\[pad weggelaten\]\>\<p\>+2AA-\<\[pad weggelaten\]\> naar losse surrogaten in titel en passages, waarop de PostgreSQL-encoder en API-serializer aantoonbaar falen in plaats van gecontroleerd te vervangen of weigeren.
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie basiscommit `798d2daee44e`, wijzigingen `4f53cda18c2b`, spec `46a8264a06b7`, bevindingen: 1
+  - hoog: Zonder headercharset kiest de regex ook een charset uit HTML-commentaar: een UTF-8-document met \<!-- \<meta charset="windows-1252"\> --\> vóór de echte \<meta charset="utf-8"\> levert aantoonbaar titel 'CafÃ©' en passage 'Omzet â‚¬ 100' op, waardoor titel en documenttekst verkeerd worden vastgelegd.
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie basiscommit `01f7487b1eb2`, wijzigingen `4f53cda18c2b`, spec `46a8264a06b7`, bevindingen: 2
+  - hoog: Zonder headercharset telt een \<meta charset="windows-1252"\> in een JavaScript-string vóór de echte UTF-8-meta ten onrechte mee, waardoor een reproduceerbare UTF-8-pagina titel 'CafÃ©' en passage 'Omzet â‚¬ 100' oplevert.
+  - hoog: Een HTML-antwoord met een numerieke entiteit bestaande uit '&#', 5000 negens en ';' veroorzaakt aantoonbaar een ongehanteerde ValueError in parser.feed, waardoor de URL-route HTTP 500 geeft in plaats van gecontroleerde verwerking of weigering.
+- Reviewronde 6: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie basiscommit `1fcfb2cd4c55`, wijzigingen `4f53cda18c2b`, spec `46a8264a06b7`, bevindingen: 3
+  - hoog: De charsetzoeker behandelt ook gewone meta-inhoud als encodingdeclaratie: een UTF-8-pagina met \<meta name="description" content="Uitleg over charset=windows-1252"\> vóór de echte UTF-8-meta levert aantoonbaar titel 'CafÃ©' en passage 'Omzet â‚¬ 100' op.
+  - hoog: De charsetzoeker slaat template-inhoud niet over: \<template\>\<meta charset="windows-1252"\>\<\[pad weggelaten\]\> vóór de echte UTF-8-meta verandert aantoonbaar titel 'Café' en passage 'Omzet € 100' in verkeerd gedecodeerde tekst, hoewel template volgens de spec wordt overgeslagen.
+  - hoog: Een lege of ongeldige Content-Type zoals 'garbage' wordt door get\_content\_type() omgezet naar text/plain en aantoonbaar door fetch en prepare\_web\_document geaccepteerd, terwijl een antwoord zonder toegestaan mediatype moet worden geweigerd.
+- Reviewronde 7: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie basiscommit `5e8b2fdea166`, wijzigingen `4f53cda18c2b`, spec `46a8264a06b7`, bevindingen: geen bevindingen
+- Reviewronde 8: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie basiscommit `86a91acbee11`, wijzigingen `4f53cda18c2b`, spec `46a8264a06b7`, bevindingen: 1
+  - hoog: Zonder headercharset leest de charsetzoeker bij \<meta http-equiv="Content-Type" content="text/html; x-charset=windows-1252; charset=utf-8"\> ten onrechte x-charset als encoding, waardoor een reproduceerbare UTF-8-pagina ondanks haar geldige charsetdeclaratie titel 'CafÃ©' en passage 'Omzet â‚¬ 100' …
+- Reviewronde 9: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie basiscommit `86a91acbee11`, wijzigingen `db34564bf234`, spec `46a8264a06b7`, bevindingen: 1
+  - hoog: Splitsen op iedere puntkomma leest bij de geldige waarde 'text/html; note="a;charset=windows-1252"; charset=utf-8' ten onrechte windows-1252 uit de aangehaalde parameterinhoud, waardoor een reproduceerbare UTF-8-pagina via meta http-equiv titel 'CafÃ©' en passage 'Omzet â‚¬ 100' oplevert en een upl…
+- Reviewronde 10: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie basiscommit `86a91acbee11`, wijzigingen `392fbcfe1716`, spec `46a8264a06b7`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `5e8b2fdea166`: AKKOORD
+- Versie `188f1f6ae8ef`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-10 03:02:34: release geaccepteerd, archiveren gekozen
+- 2026-11-10 03:26:03: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
