@@ -89,6 +89,16 @@ De browsercontrole liep op `c5129f0`, vóór de verplaatsing van het onderdeel; 
 handelingen zelf veranderden daardoor niet. Daarna is de data van het project opgeruimd (`docker compose --profile tools down --volumes`),
 zodat stap 2.1 van de acceptatie niet op een bestaand aandeel stuit.
 
+## Herstelronde: R3-F1
+
+R3-F1 vraagt het contractherstel uit [f2-9-bevestiging-contract](../../f2-9-bevestiging-contract/spec.md)
+in deze run. Dat is niet hersteld. Erwin heeft de volgorde op `main` herzien (`581e2de`): run 116
+komt vóór het contractherstel, en dat herstel neemt `overview` en de binding van een keuze
+daarna mee. Volgens `workflow.md` geldt bij een gewijzigde regel op `main` de versie op `main`.
+De regel van deze spec blijft gehouden: de controle op de getoonde waarde zit in
+`Evidence.record_choice`, en de bronwaarden worden in dezelfde transactie gelezen
+(`application/use_cases.py`, `record_choice`). Geen codewijziging in deze ronde.
+
 ## Open punten
 
 - Stap 1 van de Acceptatietest eigenaar (`verify-f2.9-live.sh`) is niet gedraaid: die vraagt
