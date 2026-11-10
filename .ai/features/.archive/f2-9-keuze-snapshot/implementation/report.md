@@ -108,3 +108,47 @@ jaar- en kwartaalstand die op bronpad te kiezen is. De bestaande keuzetest kreeg
 Logs: `artifacts/repair-r1-integration.log`, `artifacts/repair-r1-zonder-fix.log`.
 
 Zelfcontrole: geen punten.
+
+<!-- promptmanager-loop-run-trace run=115 -->
+## Runspoor looprun #115
+
+Dit runspoor vat het opgeslagen bewijs van looprun #115 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 115
+- Keten: `Implementation loop`
+- Branch: `delivery/run-115-f2-9-keuze-snapshot` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: basiscommit `d133129cd72e`, wijzigingen `4f53cda18c2b`, spec `b66b0b603683`
+
+### Release
+
+- Releasecommit: `d133129cd72e`
+- Mergecommit: `8ad927040464`
+- Gedeployde commit: `8ad927040464`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `d133129cd72e`, wijzigingen `4f53cda18c2b`, spec `b66b0b603683`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie basiscommit `d133129cd72e`, wijzigingen `4f53cda18c2b`, spec `b66b0b603683`
+- Eerdere controlerondes: 1
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie basiscommit `58779fddcb9a`, wijzigingen `4f53cda18c2b`, spec `b66b0b603683`, bevindingen: 3
+  - hoog: De bevestiging vergelijkt actuele bronwaarden niet met de bewaarde keuze: na kiezen van EODHD 100 tegenover document 99 en herimport van EODHD 99 toont de CLI reproduceerbaar 'bevestigd' en nul conflicten naast de gekozen 100, terwijl §1 hier een zichtbaar conflict vereist.
+  - hoog: Na intrekken van een gekozen documentwaarneming die de enige bron was, verdwijnt de combinatie uit result.confirmations en toont de CLI daardoor geen 'keuze \<id\> vervallen', hoewel current\_choices de keuze correct als vervallen markeert en §1 deze melding vereist.
+  - hoog: Verschillende EODHD-jaar- en kwartaalstanden op dezelfde datum delen hetzelfde leverings-ID, waardoor bijvoorbeeld liquide\_middelen 100 en 99 beide onkiesbaar blijven met én zonder --oorsprong, terwijl §1 waarden met status conflict kiesbaar voorschrijft.
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie basiscommit `d133129cd72e`, wijzigingen `4f53cda18c2b`, spec `b66b0b603683`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `d133129cd72e`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-10 11:22:10: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

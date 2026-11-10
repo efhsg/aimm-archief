@@ -2,19 +2,19 @@
 
 **Status:** opgesteld op 10 november 2026 en dezelfde dag door Erwin akkoord bevonden, met de
 vijf keuzes hieronder. Derde van drie specs
-voor F2.9 (zie [Route F2.9](../.archive/f2-9-bevestiging/spec.md#route-f29)).
-**Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** [MVP → Minimale datadekking](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen):
+voor F2.9 (zie [Route F2.9](../f2-9-bevestiging/spec.md#route-f29)).
+**Plan:** [plan van aanpak §5, F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** [MVP → Minimale datadekking](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen):
 de gebruiker kiest expliciet welke waarneming een nieuw snapshot gebruikt; een import
 overschrijft geen keuze; nieuw tegenbewijs wordt een zichtbaar conflict; opnieuw kiezen
-maakt een nieuw snapshot; intrekken verwijdert geen historie. [Spec 1](../.archive/f2-9-bevestiging/spec.md)
-bouwde kalender en bevestiging, [spec 2](../.archive/f2-9-waarneming/spec.md) de handmatige
+maakt een nieuw snapshot; intrekken verwijdert geen historie. [Spec 1](../f2-9-bevestiging/spec.md)
+bouwde kalender en bevestiging, [spec 2](../f2-9-waarneming/spec.md) de handmatige
 waarneming met documentvindplaats. Er wordt nog niets gekozen en er bestaat geen snapshot,
 dus de volledigheidscontrole van F2.7 draait nog nergens op echte gegevens.
-**Bronnen:** [canonical-validatie §4](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
-punt 10 (Snapshot) en besluiten 8 en 9; [§5 Volledigheidscontrole](../../../project/aimm_canonical_validatie.md#5-volledigheidscontrole-f27);
-[codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+**Bronnen:** [canonical-validatie §4](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+punt 10 (Snapshot) en besluiten 8 en 9; [§5 Volledigheidscontrole](../../../../project/aimm_canonical_validatie.md#5-volledigheidscontrole-f27);
+[codestandaard](../../../../.claude/rules/coding-standards.md); [testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Keuzes ter beoordeling
