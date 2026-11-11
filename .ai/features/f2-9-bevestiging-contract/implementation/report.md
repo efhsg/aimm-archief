@@ -161,3 +161,26 @@ P1-F1), of de proef als bewust gewijzigd toestaan in stap 1. Een volgende herste
 bouwer verandert hier niets aan.
 
 Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
+
+## Herstelronde P5-F1
+
+Start van de ronde: `480d8a9`. Geen code- of scriptwijziging. P5-F1 (en review R5-F1) is
+voor de vijfde keer de tegenstrijdigheid uit Herstelronde P1-F1. Stap 2 verwacht regels van de
+proef vóór `616686f`. Stap 1 en Keuze 3 eisen een ongewijzigde proef.
+
+Controle in deze ronde:
+
+- `git show c4660a5:scripts/verify-f2.9-live.sh | diff -q - scripts/verify-f2.9-live.sh` →
+  exit 0, geen verschil.
+- `grep -c "corrigeert eodhd\|gekozen: document\|alleen ESEF" scripts/verify-f2.9-live.sh` → `0`.
+- `git log --oneline HEAD..main` → leeg; `main` heeft spec en proef niet herzien.
+- `sha256sum spec.md` → `71ed8634…`, gelijk aan de geaccepteerde spec.
+- Waargenomen run (`artifacts/verify-f2.9-live-20261111T044031Z.log`, exit 0): na het intrekken
+  `db34dc1d-… (bestaand)`, het snapshot van vóór de correctie, en anders dan het keuzesnapshot
+  `b7968a08-…`. Dat volgt de beschermde invariant voor ongewijzigde gegevens.
+
+Het besluit ligt bij Erwin: stap 2 herzien naar de huidige proef (voorstel onder Herstelronde
+P1-F1), of de proef als bewust gewijzigd toestaan in stap 1. Zonder dat besluit levert een
+volgende herstelronde hetzelfde resultaat.
+
+Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
