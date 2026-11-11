@@ -1885,3 +1885,49 @@ Open: review (`/review-changes` in een andere sessie), daarna `/finalize-changes
 ### Afronding (`/finalize-changes`, 12 november 2026)
 
 Eindcommit `9659c55`; sinds de controles is alleen Markdown gewijzigd. `sh scripts/verify-select.sh` selecteert `check.sh`, `verify-backup`, `verify-f2.6` en `verify-browser`. Bewijs, alle exit 0 met schone werkboom: `check-2d3af6f.log` (laag 1, `2d3af6f`) en `verify-f2.6-20261111T231905Z.log` (`2d3af6f`); daarna wijzigde alleen Markdown. `verify-browser-20261111T233420Z.log` en `verify-backup-20261111T233422Z.log` zijn opnieuw gedraaid op `9659c55`, omdat na hun eerdere run op `3b00b3d` ook `verify-f2.6.sh` wijzigde. Open: review en merge.
+
+
+### Review feature/lichtere-verify (OpenAI/Codex)
+
+**PASS** t/m `57c8b48`. Geen bevindingen.
+
+Scope: `36761004e7e42e7a2397a7e5a6827bd89da9b63f..57c8b48e577415acb91cb4173ebd25cef13ca71d`.
+
+**Gecontroleerd**
+
+Alle elf gewijzigde bestanden en aanroepers beoordeeld: selectie en browseronderdrukking, faalpaden, projectisolatie, opruimen, EODHD-herstel en geheimen. De verwijderde importcontroles zijn vergeleken met de bestaande pytest-dekking. Hergebruik gecontroleerd tegen `verify-1b.sh`, `verify-f2.1.sh`, `verify-lib.sh` en de bestaande browserhelpers.
+
+**Bewijs**
+
+Het [verslag](/projects/aim/aimm-feature-lichtere-verify/project/aimm_implementation_report.md:1887) registreert exit 0 voor `check.sh`, `verify-f2.6.sh`, `verify-browser.sh` en `verify-backup.sh`. De bijbehorende logs bevestigen geslaagde controles en opruiming. De selectieproef toont 26 gevallen zonder fouten. Sinds de bewezen versies wijzigden alleen verslag en todo; het bewijs blijft geldig voor deze eindcommit.
+
+De worktree is schoon. Geen bestanden gewijzigd en zelf geen tests of verify-scripts uitgevoerd.
+
+### Afronding na review (Codex, 12 november 2026)
+
+`/finalize-changes` op `57c8b48`, branch `feature/lichtere-verify`. De onafhankelijke
+review hierboven gaf PASS zonder bevindingen; herstel of triage van bevindingen is niet nodig.
+Resultaat 1–5 en Meetbare acceptatie 1–5 van de spec zijn gerealiseerd: de bestaande
+browserproef met API-faal-/herstelpad, de gerichte selectie (26 gevallen zonder fouten),
+EODHD-herstel binnen dezelfde back-up- en herstelactie, de herstelregel en de ingekorte
+CLI-proef. De beperkingen van de tijdvergelijking blijven beschreven onder Twee hefbomen.
+De beschermde scripts en `.ai/loop.json` zijn ongewijzigd.
+
+`sh scripts/verify-select.sh` eindigde met exit 0 en selecteerde onderstaande vier
+controles. Bestaand bewijs hergebruikt; sinds de genoemde broncommits wijzigden alleen
+verslag en todo. Geen nieuwe testruns.
+
+| Commando | Broncommit | Exit | Log in `artifacts/` |
+|---|---|---|---|
+| `sh scripts/check.sh` | `2d3af6f` | 0 | [check-2d3af6f.log](../artifacts/check-2d3af6f.log) |
+| `sh scripts/verify-backup.sh` | `9659c55` | 0 | [verify-backup-20261111T233422Z.log](../artifacts/verify-backup-20261111T233422Z.log) |
+| `sh scripts/verify-f2.6.sh` | `2d3af6f` | 0 | [verify-f2.6-20261111T231905Z.log](../artifacts/verify-f2.6-20261111T231905Z.log) |
+| `sh scripts/verify-browser.sh` | `9659c55` | 0 | [verify-browser-20261111T233420Z.log](../artifacts/verify-browser-20261111T233420Z.log) |
+
+Documentcontrole: `git diff --check` en controle van de zeven toegevoegde/veranderde
+Markdown-links eindigden met exit 0, zonder fouten. Log:
+`artifacts/finalize-lichtere-verify-57c8b48.log`.
+
+Verslag en todo bijgewerkt voor staging; commitbericht in `artifacts/commit-message.txt`.
+Open: de documentatiecommit en daarna merge via `/merge-deploy`; eigenaaracceptatie
+volgens de spec blijft aan Erwin. Er is niet gemerged of gedeployd.
