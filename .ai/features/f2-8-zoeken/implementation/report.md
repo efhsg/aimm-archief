@@ -76,3 +76,47 @@ het zoeken").
   stap. De Acceptatietest eigenaar (stap 3 t/m 6) dekt die.
 - De tekengrens 100.000 staat in de migratie en ook in de fragmentexpressie van de adapter.
   Wijzigt de grens, dan moeten beide mee.
+
+## Herstelronde 1 (R1-F1, R1-F2)
+
+Startcommit van de ronde: `0fb4e00`; herstelcommit `2a5f42f`.
+
+- **R1-F1** (Resultaat 3: een klik opent de lezer op die positie). De `key` van
+  `DocumentReader` hing alleen af van document en positie; bij een tweede klik op dezelfde
+  treffer bleef de lezer staan waar de gebruiker had gebladerd. Nu telt `openHit` de klikken
+  (`opened`) en zit die teller in de `key`, zodat elke klik de lezer opnieuw opent op de
+  positie van de treffer (`frontend/src/components/security-documents.tsx`).
+- **R1-F2** (Resultaat 2: `-woord` sluit uit). Een OF van de twee volledige taalqueries liet
+  een uitsluiting door via de andere taalvorm: `tax -belastingen` vond in het Engels nog
+  "belasting" (Engels `belastingen`, Nederlands `belast`). Nu wordt in beide taalqueries elke
+  woordvorm de OF van de twee vormen van hetzelfde woord (via `ts_debug` per taal), en moeten
+  beide taalqueries treffen (`&&`). Zo telt een treffer en een uitsluiting voor beide vormen,
+  en houdt elke taal haar eigen stopwoorden en woordafstanden. Het fragment markeert met de
+  OF van beide queries, omdat `ts_headline` per taal een tekstdeel zoekt dat de hele query
+  dekt (`backend/src/aimm/evidence/adapters/postgres.py`).
+- Nieuwe integratietest `test_uitsluiten_geldt_voor_beide_taalvormen_van_het_woord`:
+  `belastingen`, `-belastingen`, `tax -belastingen`, `tax -before -belastingen` ("before" is
+  alleen in het Engels een stopwoord) en `tax -taxes`.
+
+| Commando | Exit | Resultaat | Log |
+|---|---|---|---|
+| `docker compose run --build --rm test pytest -m integration tests/test_passage_search_integration.py -q` | 0 | `16 passed` | `artifacts/run119-r1-search.log` |
+| `ruff format --check`, `ruff check`, `mypy` (backend) | 0 | `All checks passed!`; `no issues found in 83 source files` | `artifacts/run119-r1-backend-lint.log` |
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint .` | 0 | geen meldingen | `artifacts/run119-r1-frontend-lint.log` |
+| `sh scripts/verify-f2.1.sh` (op `2a5f42f`) | 0 | geslaagd; wegwerpproject opgeruimd | `artifacts/verify-f2.1-20261111T150108Z.log` |
+| `sh scripts/verify-f2.6.sh` (op `2a5f42f`) | 0 | geslaagd; wegwerpproject opgeruimd | `artifacts/verify-f2.6-20261111T150108Z.log` |
+
+De selectie kwam uit `sh scripts/verify-select.sh 0fb4e00`. `check.sh` en de volledige
+integratiesuite draait de server zelf. Een eerste start van beide verifies stopte in stap 0,
+omdat de herstel nog niet gecommit was.
+
+Zelfcontrole: 1 punt hersteld (Correct: het fragment bleef bij `&&` beperkt tot de
+woordgroep; nu markeert het met de OF van beide queries).
+
+Open in deze ronde:
+
+- R1-F1 is niet in een browser nagelopen; de wijziging is alleen statisch gecontroleerd.
+  Stap 4 van de Acceptatietest eigenaar dekt de klik naar de lezer.
+- Een OR-term met een woord dat alleen in één taal een stopwoord is (`before or tax`) vindt
+  nu alleen passages met `tax`, omdat de Engelse query `before` laat vallen en beide queries
+  moeten treffen. Dat is strenger dan voorheen, maar sluit niets ten onrechte in.
