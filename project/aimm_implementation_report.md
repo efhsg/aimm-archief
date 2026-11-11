@@ -1749,3 +1749,21 @@ die Markdown filteren zijn er niet.
 - **Triage:** het geldige punt is hersteld; geen todo-punt nodig.
 - **Open:** het oudere verslag "Deploy van aimm-dev" noemt nog vijf weigeringen; dat is
   geschiedenis en blijft staan.
+
+## Merge, CI en deploy releasebeveiliging (Claude, 11 november 2026)
+
+`/merge-deploy` van `feature/release-beveiliging` (t/m `51efa08`), vanuit de hoofdmap.
+
+| Stap | Resultaat | Bewijs |
+|---|---|---|
+| Merge | `c94054aa732557230e01296c9001b54a1d1175b4` | `git merge --no-ff`; `main` had sinds de merge-base niets gewijzigd |
+| Laag 1 | `sh scripts/check.sh`, exit 0, `LAAG 1 GESLAAGD` | `artifacts/check-merge-c94054a.log` |
+| Push | `main` = `origin/main` = `c94054a` | `git fetch origin main` |
+| CI | workflow `Controle`, run `43090089334`: `success` | <https://github.com/efhsg/aimm/actions/runs/43090089334> |
+| Deploy | `sh scripts/deploy.sh`, exit 0; readiness `200`; `DEPLOY GESLAAGD: aimm-dev op c94054a` | `artifacts/deploy-20261111T194600Z.log` |
+| Back-up | `/srv/aimm-backups/aimm-20261111T194607Z-manual.dump` | deploylog |
+| Schema | `0016`, gelijk aan de nieuwste revisie; de merge bevat geen migratie | `SELECT version_num FROM public.alembic_version` |
+
+Het spec-archief volgt niet uit deze route; `.ai/features/release-beveiliging/` blijft staan
+tot Erwin over archiveren beslist.
+
