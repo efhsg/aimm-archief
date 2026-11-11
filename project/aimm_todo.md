@@ -20,7 +20,7 @@
   met twee aandelen wacht op notities, en review en eigenaaracceptatie van zoeken en
   aandelenklasse ontbreken. F2.8 is gebouwd tot en met de leesweergave; zoeken in passages (spec ter beoordeling),
   spreker per passage en eigenaaracceptatie ontbreken.
-- **Niet gestart:** F2.2 notities en F2.3 zoeken in notities.
+- **Niet gestart:** F2.2 notities (spec ter beoordeling) en F2.3 zoeken in notities.
 
 Status gecontroleerd op 11 november tegen `main` (`226e91f`, gelijk aan `origin/main`),
 het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis en uitvoeringsverslagen.
@@ -95,7 +95,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] Eerste leveranciersadapter (EODHD) binnen Evidence bouwen: gerichte import, blijvende ruwe leveringen, genormaliseerde koersen/dividenden/splitsingen en herkomst. `fundamentals` wordt alleen ruw bewaard; financiële normalisatie staat hierboven open. Opdracht: [F2.6 EODHD-import](opdrachten/f2.6-eodhd-import.md). Gebouwd, geverifieerd, ook live; gereviewd (PASS), herstel verwerkt, gemerged en op aimm-dev gedeployd. Zie het [verslag](aimm_implementation_report.md#merge-ci-en-deploy-f26-claude-3-november-2026).
 - [x] Fixture en echte import toetsen; lokale dataset met geblokkeerde leverancierstoegang lezen en herstellen. Geverifieerd met F2.6, gemerged en gedeployd.
 - [x] F2.4: documentopslag per aandeel met back-up en herstel bouwen en verifiëren. Op 6 november geaccepteerd door Erwin (run 96); zie [bouw](../.ai/features/.archive/f2-4/implementation/report.md) en [herstel met herhaalbare back-upcontrole](../.ai/features/.archive/f2-4-herstel/implementation/report.md). Staat op `main`.
-- [ ] F2.2: Tiptap-notities met opmaak, ondersteunde verwijzingen en consistente revisies bouwen; opslaan, heropenen en wijzigen aantonen volgens de techstack.
+- [ ] F2.2: Tiptap-notities met opmaak, ondersteunde verwijzingen en consistente revisies bouwen; opslaan, heropenen en wijzigen aantonen volgens de techstack. De [spec voor notities](../.ai/features/f2-2-notities/spec.md) is op 11 november opgesteld en wacht op beoordeling door Erwin, met vier keuzes.
 - [ ] F2.3: zoeken in notities met afgeleide zoektekst en herbouw realiseren; gewijzigde/verwijderde tekst mag niet als actuele treffer blijven bestaan.
 - [x] F2.8: verplicht, corrigeerbaar brontype per document bouwen en technisch verifiëren, inclusief reviewherstel. Staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-brontype/implementation/report.md).
 - [x] F2.8: tekstextractie per fysieke PDF-pagina of tekstpassage met zichtbare foutstatussen bouwen en technisch verifiëren, inclusief reviewherstel. Staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-tekstextractie/implementation/report.md).

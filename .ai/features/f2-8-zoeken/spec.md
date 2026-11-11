@@ -15,7 +15,7 @@ fysieke PDF-pagina of passage. Stap 3 uit [tekstextractie](../.archive/f2-8-teks
 De eigenaar zoekt in het dossier van een aandeel in de tekst van al zijn documenten en opent
 een treffer in de lezer op de juiste pagina of passage.
 
-1. **Zoekrepresentatie.** Migratie 0016 geeft `evidence.document_passages` een gegenereerde
+1. **Zoekrepresentatie.** De volgende migratie (nu 0016) geeft `evidence.document_passages` een gegenereerde
    kolom `search_vector` (`tsvector`, `STORED`) met een GIN-index: de Engelse en de
    Nederlandse configuratie samen, over de eerste tekens van de passage tot een vaste grens
    van ten hoogste 100.000. De grens staat in de migratie en de README. Een nieuwe extractie
