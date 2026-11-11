@@ -26,9 +26,12 @@ controles; draai niet standaard alle verify-scripts.
   uit [`.ai/loop.json`](../../.ai/loop.json): `check.sh` en de integratiesuite. Sla als
   bouwer de regels `sh scripts/check.sh` en `test` uit `verify-select.sh` daar over; draai
   alleen gerichte tests van wat je wijzigt en de geselecteerde verify-scripts.
-- In een herstelronde selecteer je op de herstel-diff: noteer `git rev-parse HEAD` bij de
-  start van de ronde en draai `sh scripts/verify-select.sh <die commit>`. Ongewijzigde
-  delen zijn in een eerdere ronde al gecontroleerd.
+- Draai de geselecteerde verify-scripts eenmaal per bouw- of herstelronde, na de laatste
+  commit van die ronde. In een herstelronde noteer je bij de start `git rev-parse HEAD` en
+  selecteer je op de herstel-diff met `sh scripts/verify-select.sh <die commit>`. Na herstel
+  draaien het gefaalde script plus die selectie; eerder geslaagd bewijs blijft geldig voor
+  ongewijzigde delen. De broncontrole van elk verify-script (`source_commit`) bewaakt een
+  schone, stabiele bron; laag 1 per commit en de servercontroles blijven gelden.
 - Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht
   erom vraagt; `verify-select.sh` selecteert zo'n script nooit.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;

@@ -3,8 +3,9 @@
 # (scripts/eodhd-fake.mjs) in een eigen wegwerpproject, nooit aimm-dev of de echte
 # leverancier. Import van de vier datasets via de CLI; ruwe payload, feiten en herkomst;
 # herhaalde import zonder dubbele feiten; een ongeldige levering laat de dataset staan;
-# lezen via API en dossier met een geblokkeerde leverancier, ook na herstel van een
-# back-up, met nul leveranciersrequests (teller van de nepleverancier).
+# lezen via API en dossier met een geblokkeerde leverancier, met nul leveranciersrequests
+# (teller van de nepleverancier). Herstel van een back-up met dezelfde controle zit in
+# scripts/verify-backup.sh.
 # Log: artifacts/verify-f2.6-<UTC>.log. Gebruik: sh scripts/verify-f2.6.sh
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-f2.6.sh' >&2; exit 2; }
@@ -64,28 +65,16 @@ read_data() {
     reading=$(grep -E '^(API|DATASET|DOSSIER) ' "$out")
 }
 
-wait_job() {
-    deadline=$(($(date +%s) + 90))
-    while :; do
-        job=$(dc exec -T db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT kind, status, coalesce(file, '"''"') FROM backup.jobs ORDER BY id DESC LIMIT 1"')
-        case $job in *"|succeeded|"* | *"|failed|"*) break ;; esac
-        [ "$(date +%s)" -lt "$deadline" ] || fail "back-upaanvraag niet afgerond binnen 90 s: $job"
-        sleep 2
-    done
-    say "Laatste back-upaanvraag: $job"
-}
-
 source_commit start
 
 begin "Wegwerpproject, images, migratie en stack"
 create_project
 fake_container="$project-eodhd"
-must dc --profile tools build db api web e2e backup
+must dc --profile tools build db api web e2e
 must dc up -d --wait db
 must dc run --rm -T migrate
 expect "Running upgrade 0004 -> 0005"
-must dc up -d --wait api web backup
-wait_job
+must dc up -d --wait api web
 
 begin "Effect met een eodhd-identifier en de nepleverancier"
 api /api/v1/securities --method POST --json '{"company_name":"Verzonnen Voorbeeld N.V.","name":"Verzonnen Voorbeeld","isin":"NL000VRZN004","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"VRZN","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"VRZN.AS","valid_from":"2026-01-01"}]}]}'
@@ -175,34 +164,10 @@ expect "HTTP 403"
 expect_requests $((blocked_from + 1))
 read_data
 [ "$reading" != "$reference" ] || fail "de mislukte import van splits ontbreekt in de status"
-reference=$reading
 say "Na de geblokkeerde import leest het dossier de mislukte poging, met dezelfde feiten"
 
-begin "4. Back-up, nieuwe revisie, herstel via de back-updienst en opnieuw lezen"
-api /api/v1/backups --method POST
-expect "HTTP 202"
-wait_job
-case $job in "manual|succeeded|aimm-"*"-manual.dump") ;; *) fail "geen geslaagde back-up: $job" ;; esac
-chosen=$(printf '%s' "$job" | cut -d'|' -f3)
-fake /__mode/changed POST
-import --dataset eod --force || fail "import van de nieuwe revisie exit $rc"
-expect "Import eod VRZN.AS: gepubliceerd, 4 feiten"
-fake /__mode/blocked POST
-before_restore=$(requests)
-read_data
-[ "$reading" != "$reference" ] || fail "de nieuwe revisie is niet zichtbaar"
-expect "DATASET eod current prijzen 4"
-api "/api/v1/backups/$chosen/restore" --method POST
-expect "HTTP 202"
-wait_job
-case $job in "restore|succeeded|$chosen") ;; *) fail "herstel niet geslaagd: $job" ;; esac
-read_data
-[ "$reading" = "$reference" ] || fail "na herstel andere data dan in de back-up"
-expect_requests "$before_restore"
-sql_is "SELECT count(*) FROM evidence.price_observations" 3
-
 begin "Sleutel nergens in logs of webimage"
-dc logs --no-color api web backup >"$out" 2>&1
+dc logs --no-color api web >"$out" 2>&1
 docker logs "$fake_container" >>"$out" 2>&1
 grep -qF -- "$fake_key" "$out" && fail "de sleutel staat in een containerlog"
 grep -qF -- "$fake_key" "$log" && fail "de sleutel staat in het verify-log"

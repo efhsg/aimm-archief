@@ -1,6 +1,7 @@
-// Nepleverancier in EODHD-vorm voor scripts/verify-f2.6.sh, de droge run van
-// scripts/verify-f2.6-live.sh en de webproef van zoeken (F2.1), met eigen verzonnen waarden
-// (geen kopie van een echte levering). Draait als losse container in het stacknetwerk:
+// Nepleverancier in EODHD-vorm voor scripts/verify-f2.6.sh, scripts/verify-backup.sh, de
+// droge run van scripts/verify-f2.6-live.sh en de webproef van zoeken (F2.1), met eigen
+// verzonnen waarden (geen kopie van een echte levering). Draait als losse container in
+// het stacknetwerk:
 //   node --input-type=module -e "<dit script>"   (poort 8080, sleutel uit FAKE_EODHD_KEY)
 // Elke data-request telt mee, ook een geweigerde. Bediening, niet geteld:
 //   GET /__count                 -> {"requests": n}
