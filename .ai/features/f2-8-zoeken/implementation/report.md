@@ -312,3 +312,51 @@ Open in deze ronde:
 - Een database met een eerdere `0016` krijgt de functie niet vanzelf. Alleen deze branch had
   `0016`; de database van de worktree is leeg en de testdatabase wordt per run opnieuw opgebouwd.
 - Het eenmalige proefscript staat in `artifacts/f28-r4-proef.py`.
+
+## Herstelronde 5 (R5-F1)
+
+Startcommit van de ronde: `64bda09`; herstelcommit `77f07ec`.
+
+- **R5-F1** (Resultaat 2: de zoekterm volgt `websearch_to_tsquery` met beide configuraties).
+  Oorzaak: de querybouwer haalde de taalvormen uit `ts_debug` op de ruwe term en koppelde die
+  aan de woorden van `websearch_to_tsquery('simple')`. De zoekterm deelt tekst soms anders op
+  dan de tekstparser: `https://example.com/report.pdf` wordt `https` en
+  `/example.com/report.pdf`, terwijl `ts_debug` `example.com/report.pdf`, `example.com` en
+  `/report.pdf` geeft. Zonder gekoppelde vorm werden beide woorden als stopwoord weggelaten,
+  zodat `tax https://example.com/report.pdf` "Income taxes." vond.
+- **Herstel** in `evidence/adapters/postgres.py`: de vormen komen nu van de woorden in de
+  structuur zelf. Elk woord gaat opnieuw door `ts_debug` in de drie configuraties. Een woord
+  is alleen een stopwoord als het daar als één geheel terugkomt en beide talen het weglaten.
+  Komt het niet als geheel terug, dan houdt het zijn eigen vorm en is het nooit een
+  stopwoord. Migratie, route, contract en de rest van de querybouwer zijn ongewijzigd.
+- **Regressietest**: in `test_een_stopwoord_van_een_taal_blijft_een_zoekwoord` geeft
+  `tax https://example.com/report.pdf` nul treffers.
+
+| Commando | Exit | Resultaat | Log |
+|---|---|---|---|
+| alleen-lezen proef in de worktree-database: `websearch_to_tsquery` simple/english/dutch op de term | 0 | alle drie `'tax' & 'https' & '/example.com/report.pdf'` | console |
+| `docker compose run --build --rm test pytest -q tests/test_passage_search_integration.py -k stopwoord_van_een_taal` met de oude adapter | 1 | `1 failed`: `assert [(…, 2)] == []` | `artifacts/r5-test-old.log` |
+| `docker compose run --build --rm test pytest -q tests/test_passage_search_integration.py` (nieuwe adapter) | 0 | `18 passed in 33.05s` | `artifacts/r5-passage-search.log` |
+| `uv run ruff format --check src tests`, `ruff check src tests`, `mypy` op de twee gewijzigde bestanden (backend) | 0 | `All checks passed!`; `no issues found in 2 source files` | console |
+| `sh scripts/verify-select.sh 64bda09` | 0 | `check.sh`, `test`, `verify-f2.6` | console |
+| `sh scripts/verify-f2.6.sh` (op `77f07ec`) | 0 | `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261111T162622Z.log` |
+
+Beslissende uitvoer van de vormenquery in de proef (woord, vormen):
+
+```
+/example.com/report.pdf|{/example.com/report.pdf,…}
+https|{https,https}
+before|{befor}
+die|{die}
+belastingen|{belastingen,belast}
+is|{}
+```
+
+De bestaande tests voor `before OR tax`, `-belastingen`, `"income before income taxes"` en
+`is`/`"`/`-` blijven groen. `check.sh` en `test` draait de server zelf.
+
+Zelfcontrole: geen.
+
+Open in deze ronde:
+
+- Het acceptatiepad (live-script en browsercontrole) is in deze ronde niet opnieuw gedraaid.
