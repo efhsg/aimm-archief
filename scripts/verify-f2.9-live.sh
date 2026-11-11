@@ -334,7 +334,9 @@ snapshot_id=$(sed -n 's/^Snapshot \([0-9a-f-]\{36\}\) (nieuw): .*/\1/p' "$out")
 run dc exec -T api aimm snapshot toon "$security_id" "$snapshot_id" || fail "snapshot toon exit $rc"
 expect "  resultaat_voor_belasting boekjaar 2025: 2895000001 EUR — keuze $choice_id: Proef: documentcorrectie (document 2895000001 (waarneming $pretax_id, $pdf_name p. 3))"
 expect "  netto_omzet boekjaar 2024: 89356000000.0 EUR — bevestigd: esef 89356000000.0 (filing $filing, "
-expect "resultaat_voor_belasting (V) boekjaar 2025: beschikbaar"
+# De CLI noemt alleen afwijkingen; een beschikbare combinatie staat er niet tussen.
+expect_not "resultaat_voor_belasting (V) boekjaar 2025: "
+expect_not "netto_omzet (V) boekjaar 2024: "
 chosen_line=$(grep -F -- "  resultaat_voor_belasting boekjaar 2025: " "$out")
 say "KEUZE resultaat_voor_belasting 2025: 2895000001 EUR; document; Proef: documentcorrectie"
 
