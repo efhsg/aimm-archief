@@ -182,3 +182,32 @@ Controles:
 gedraaid; de server draait ze. De live-proef `verify-f2.9-live.sh` is niet opnieuw gedraaid.
 
 Zelfcontrole: 1 punt hersteld (KISS: `_attention` versmald tot vijf argumenten).
+
+## Herstelronde 2 (R2-F1)
+
+Start van de ronde: `477134c`; herstelcommit `dc88e66`.
+
+- **R2-F1** — geschonden regel: het overzicht volgt dezelfde afleiding als het snapshot (§1);
+  R3 maakt de vier kwartalen van een jaar conflicterend als ze niet optellen tot het jaar. De
+  bruikbaarheid per regel toetste alleen de eigen waarde en sloeg die kwartaalaansluiting over.
+  Nu levert `_quarter_conflicts` de R3-redenen voor zowel `check_completeness` als `overview`.
+  Het overzicht toetst ze op alles wat een nieuw snapshot opneemt (`snapshot_values` en
+  `snapshot_observations`). Zo'n kwartaal krijgt `usable=false` en
+  `onopgelost conflict: kwartalen tellen op tot …` onder **Aandacht nodig**. Het jaar blijft
+  bruikbaar, zoals in het snapshot. CLI en dossier lezen dezelfde regels.
+- R2-F2 (middel, niet blokkerend) valt buiten deze opdracht en is niet hersteld.
+
+Controles:
+
+| Commando | Exit | Uitkomst |
+|---|---|---|
+| `uv run pytest -q tests/test_esef_leidend.py` vóór de fix | 1 | nieuw geval `[101-False]` faalt: kwartaal `usable=True` |
+| `uv run ruff format --check src tests`, `ruff check src tests`, `mypy src tests/test_esef_leidend.py`, `pytest -q -m "not integration"` | 0 | schoon; 252 passed |
+| `sh scripts/verify-f2.6.sh` (geselecteerd met `verify-select.sh 477134c`) | 0 | `F2.6 VERIFICATIE GESLAAGD` op `dc88e66` |
+| `docker compose run --build --rm test pytest -q -m integration tests/test_esef_leidend_integration.py tests/test_bevestiging_http_integration.py` | 0 | 10 passed |
+
+`sh scripts/check.sh` en de volledige integratiesuite zijn in deze ronde niet door de bouwer
+gedraaid; de server draait ze.
+
+Zelfcontrole: 1 punt hersteld (KISS: `_attention` krijgt de conflictreden in plaats van status
+en kwartaalconflict, en houdt vijf argumenten).
