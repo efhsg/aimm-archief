@@ -32,8 +32,15 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+// Exact, met cijfergroepering: alleen nullen aan het eind van de fractie vallen weg
+// (`89356000000.0` wordt `89.356.000.000`), op de tekst zelf, zonder JavaScript-getal.
+function exact(value: string): string {
+  return groupDigits(value.replace(/^(-?\d+)\.(\d*?)0+$/, (_, whole: string, fraction: string) =>
+    fraction ? `${whole}.${fraction}` : whole));
+}
+
 function amount(value: string, currency: string | null): string {
-  return currency ? `${groupDigits(value)} ${currency}` : groupDigits(value);
+  return currency ? `${exact(value)} ${currency}` : exact(value);
 }
 
 function formatMoment(value: string): string {
@@ -198,8 +205,8 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
           <ul aria-label="Controles">{rule.checks.map((check) => (
             <li key={`${check.report_id}|${check.start}|${check.end}|${check.currency}`}>
               filing {check.report_id} {check.start} t/m {check.end} ({check.currency}): <strong>{check.outcome}</strong>
-              {check.difference != null && <> · verschil {groupDigits(check.difference)}</>}
-              {check.tolerance != null && <> · tolerantie {groupDigits(check.tolerance)}</>}
+              {check.difference != null && <> · verschil {exact(check.difference)}</>}
+              {check.tolerance != null && <> · tolerantie {exact(check.tolerance)}</>}
               {" "}— {check.reason}
             </li>
           ))}</ul>
@@ -215,7 +222,7 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
             <ul>{items.map((item) => (
               <li key={`${item.concept}|${where(item)}`}>
                 {item.concept} ({item.obligation}) {where(item)}
-                {item.value !== null && <>: {groupDigits(item.value)}</>}
+                {item.value !== null && <>: {exact(item.value)}</>}
                 {item.reasons.length > 0 && <span className="muted"> — {item.reasons.join("; ")}</span>}
               </li>
             ))}</ul>
