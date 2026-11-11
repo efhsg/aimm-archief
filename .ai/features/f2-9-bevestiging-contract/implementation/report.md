@@ -49,3 +49,40 @@ wijzigen hier niet. De verhuizing van `CombinationKey` zat in run 116.
   request en is niet gedraaid.
 - Zelfcontrole: 1 punt hersteld (Correct: de controle op een ontbrekende bron matchte eerst
   ook de filingcontrole "kostprijs ontbreekt"; nu op "geen geldige").
+
+## Herstelronde P1-F1
+
+Start van de ronde: `5e34f7d`. Geen code- of scriptwijziging; P1-F1 is in deze branch niet
+op te lossen zonder de spec te schenden. Het herstel ligt bij de eigenaar van `spec.md`.
+
+**Oorzaak.** De verwachte regels in Acceptatietest eigenaar stap 2 (`; corrigeert eodhd
+89357000000.00 — levering `, de geweigerde keuze met alleen ESEF en `gekozen: document
+89356000000 EUR`) komen uit de live-proef vóór `616686f` (esef-leidend-1, op `main` vóór de
+broncommit `c4660a5`). Controle:
+
+- `git show 616686f^:scripts/verify-f2.9-live.sh | grep -n "corrigeert eodhd\|gekozen: document\|alleen ESEF"`
+  → treffers op regel 13, 204, 207, 220, 257-262 en 274-275.
+- Dezelfde `grep` op de huidige `scripts/verify-f2.9-live.sh` → geen treffers. Sinds ESEF
+  leidend doorloopt de proef een documentcorrectie op ESEF met 2895000001 EUR (regel 292-341)
+  en weigert een keuze bij `leidend` (regel 380-384).
+- `git diff --stat main...HEAD -- scripts/verify-f2.9-live.sh` → leeg. Stap 1 en Keuze 3
+  eisen dat de proef ongewijzigd blijft.
+
+Het script aanpassen zou stap 1 doen falen. De oude EODHD-correctie terugbrengen zou het op
+`main` vrijgegeven gedrag van ESEF leidend terugdraaien. Beide vallen buiten deze spec.
+
+**Snapshot na het intrekken.** De proef verwacht een *ander* ID dan het keuzesnapshot
+(regel 365-367: `nieuw` of `bestaand`, en `!= $snapshot_id`). Het waargenomen
+`4e65aeb5 (bestaand)` is het eerste snapshot: na het intrekken zijn de gegevens weer gelijk
+aan die van het eerste snapshot. Dat volgt de beschermde invariant "voor ongewijzigde
+gegevens geeft `snapshot maken` het bestaande snapshot terug". Het is geen fout in de code.
+
+**Gevolg.** De waargenomen run (exit 0, `VERIFICATIE GESLAAGD`, bronversie gelijk, werkboom
+schoon, zelfde snapshot-ID na de herimport) voldoet aan het akkoordcriterium "stap 1 geen
+uitvoer en stap 2 exit 0". Alleen de opsomming van verwachte logregels in stap 2 is
+verouderd. Voorstel voor de eigenaar: vervang in stap 2 die opsomming door de huidige regels,
+bijvoorbeeld `; corrigeert esef 2895000000.0 — filing `, de geweigerde keuze bij `leidend`,
+`keuze $choice_id: Proef: documentcorrectie`, hetzelfde snapshot-ID na de herimport en na
+het intrekken een ander ID dan het keuzesnapshot.
+
+Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
