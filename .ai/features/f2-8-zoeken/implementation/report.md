@@ -160,3 +160,85 @@ Open in deze ronde:
 - R2-F2 (niet blokkerend) betreft de Acceptatietest eigenaar in `spec.md`: stap 2 vraagt een
   echte externe PDF die de seed niet bevat. Alleen de eigenaar wijzigt de spec; deze ronde
   laat hem ongewijzigd.
+
+## Herstelronde 3 (R3-F1, R3-F2)
+
+Startcommit van de ronde: `a3b81b7`; herstelcommits `1064632` (zoekherstel) en `7a69161`
+(acceptatiepad).
+
+- **R3-F1** (Resultaat 2: woordgroep). Oorzaak: `english || dutch` verschuift de Nederlandse
+  posities tot direct achter de laatste Engelse positie. Daardoor sloot een woordgroep aan op
+  de grens tussen de talen. Oorspronkelijke reproductie (`artifacts/r3-repro-old.log`):
+  `to_tsvector('english','Income taxes.') || to_tsvector('dutch','Income taxes.')` geeft
+  `'incom':1,3 'tax':2 'taxes':4`, en `tax <-> (incom | income)` treft (`t`). Herstel in
+  migratie `0016`: tussen de talen staat een tijdelijke woordvorm `'aimm gap':1000` (met een
+  spatie, die de parser nooit maakt), en `ts_delete` haalt die weer weg. De Nederlandse
+  posities beginnen zo 1.000 posities later; een zoekterm van hoogstens 200 tekens heeft een
+  kleinere woordafstand. Na herstel geeft dezelfde proef `'incom':1,1003 'tax':2
+  'taxes':1004` en geen treffer (`f`). De grens van 100.000 tekens, beide taalconfiguraties
+  en de querybouwer zijn ongewijzigd. Migratie en README noemen de tussenruimte; bij posities
+  boven 16.383 vervalt ook die, en dat staat bij de bestaande PostgreSQL-beperking.
+- Nieuwe integratietest `test_een_woordgroep_loopt_niet_over_de_grens_tussen_de_talen`:
+  "Income taxes." en "Tax income rose."; `"tax income"` vindt alleen passage 2 en
+  `"income taxes"` alleen passage 1. Op de oude migratie faalt hij: `"tax income"` gaf ook
+  passage 1 (`artifacts/r3-test-old.log`). De eerdere reproducties `before OR tax` en
+  `tax -belastingen` staan in de bestaande tests `test_een_stopwoord_van_een_taal_blijft_een_zoekwoord`
+  en `test_uitsluiten_geldt_voor_beide_taalvormen_van_het_woord`; beide blijven groen.
+- **R3-F2** (Acceptatietest eigenaar, stap 2). Op aanwijzing van de regisseur, met
+  toestemming van de eigenaar, is alleen stap 2 van de spec gewijzigd. Die stap draait nu
+  `sh scripts/verify-f2.8-live.sh` tegen dezelfde acceptatieomgeving, en de browser toont
+  daarna het jaarverslag met extractie `gereed`. Stap 1 en 3 t/m 6, met de pagina-3-
+  verwachting, zijn ongewijzigd. Het script gebruikt het Compose-project uit de `.env` van de
+  worktree, dus geen wegwerpproject, en weigert in de hoofdmap (aimm-dev). Het zoekt het
+  aandeel met ISIN NL0011794037 uit stap 1 (ontbreekt het, dan faalt het met "doe eerst
+  stap 1"). Het voegt de Ahold-PDF toe via de API (201, of 200 als hij er al staat) en wacht
+  op `gereed 111`. Daarna controleert het de SHA-256 en zoekt het `"income before income
+  taxes"` met een gemarkeerde treffer op pagina 3. `verify-select.sh` selecteert het niet
+  (naamregel `verify-*-live`).
+
+| Commando | Exit | Resultaat | Log |
+|---|---|---|---|
+| Alleen-lezen SQL-proef oude en nieuwe vector (`psql` in de db-container) | 0 | oud `t`, nieuw `f` | `artifacts/r3-repro-old.log` |
+| `docker compose run --build --rm test pytest -m integration tests/test_passage_search_integration.py -q -k grens_tussen` (oude migratie) | 1 | `1 failed`; `"tax income"` gaf ook passage 1 | `artifacts/r3-test-old.log` |
+| `docker compose run --build --rm test pytest -m integration tests/test_passage_search_integration.py -q` (nieuwe migratie) | 0 | `18 passed in 27.33s` | `artifacts/r3-passage-search.log` |
+| `uv run ruff format --check .`, `ruff check .`, `mypy src tests` (backend) | 0 | `All checks passed!`; `no issues found in 66 source files` | `artifacts/r3-backend-lint.log` |
+| `sh scripts/verify-select.sh --check` | 0 | `Koppeling volledig: 7 verify-scripts` | console |
+| `sh .promptmanager/acceptance-start.sh pm36-wt163-2f1f19` | 0 | `ACCEPTANCE_URL=http://pm36-wt163-2f1f19.localhost:8507` | `artifacts/r3-acceptance-start.log` |
+| `sh scripts/verify-f2.8-live.sh` zonder aandeel | niet vastgelegd (uitvoer via `grep`) | `EFFECTEN MET ISIN 0`, `AFWIJKING in stap 2`, `VERIFICATIE MISLUKT` | `artifacts/verify-f2.8-live-20261111T155436Z.log` |
+| Aandeel van stap 1 via `POST /api/v1/securities`, daarna `sh scripts/verify-f2.8-live.sh` (op `7a69161`) | 0 | `STATUS 201`, SHA-256 `b4f2e2…ae91`, `EXTRACTIE gereed 111`, treffers p. 19, p. 3 en p. 52, `PAGINA 3 gemarkeerd`, `VERIFICATIE GESLAAGD` | `artifacts/verify-f2.8-live-20261111T155452Z.log` |
+| Tekst van p. 3, 19 en 52 via de passage-API | 0 | elk bevat letterlijk "income before income taxes" | `artifacts/r3-live-pages.log` |
+| `docker compose down --volumes` (eigen project van de worktree) | 0 | acceptatieomgeving weer leeg, zodat stap 1 het aandeel zelf aanmaakt | console |
+
+De run zonder aandeel was vóór een kleine aanpassing van de foutmelding; die meldt nu "doe
+eerst stap 1". De selectie `sh scripts/verify-select.sh a3b81b7` gaf alleen `check.sh` en
+`test`; die draait de server zelf.
+
+Beslissende uitvoer van de live-proef:
+
+```
+EFFECTEN MET ISIN 1
+STATUS 201
+MEDIATYPE application/pdf
+SHA256 b4f2e280c883925ef8f6650f40832d53bb51363a495fcc40198ffe5d90fdae91
+EXTRACTIE gereed 111
+ZOEKEN 200
+TREFFER p. 19 gemarkeerd: Income | taxes | Tax | Income
+TREFFER p. 3 gemarkeerd: income | Income | before | income | taxes | Income | taxes
+PAGINA 3 gemarkeerd
+TREFFER p. 52 gemarkeerd: income | before | income | taxes
+VERIFICATIE GESLAAGD: jaarverslag in de acceptatieomgeving, gereed, treffer op pagina 3
+```
+
+Zelfcontrole: 1 punt hersteld (Correct: `:1000` in de migratie las SQLAlchemy als
+bindparameter; nu `\:` met een toelichting).
+
+Open in deze ronde:
+
+- De browsercontrole (stap 1 en 3 t/m 6) is niet door mij gedaan; die hoort bij de
+  Acceptatietest eigenaar. Stap 2 is met het script bewezen in de acceptatieomgeving van
+  deze worktree, daarna is die omgeving teruggezet.
+- In een passage met meer dan 16.383 woordposities vervalt ook de tussenruimte; daar kan een
+  woordgroep missen of ten onrechte treffen. Dat staat als PostgreSQL-beperking in migratie
+  en README.
+- Een bestaande database met de oude `0016` krijgt de nieuwe kolom niet vanzelf. Alleen
+  deze branch had `0016`; de worktree-database is daarom met `down --volumes` geleegd.
