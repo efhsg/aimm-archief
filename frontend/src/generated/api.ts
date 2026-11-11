@@ -698,10 +698,12 @@ export interface components {
          *     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
          *     als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.
          *
-         *     Bronregel esef-leidend-1, zoals Evidence haar afleidt: `leidend` telt automatisch,
-         *     `notice` is een informatief EODHD-verschil, `checks` de ESEF-controles over deze
-         *     periode, `blocked` een controleblokkade, `usable` of een nieuw snapshot hier een
-         *     bruikbare waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft.
+         *     Bronregel esef-leidend-1, zoals Evidence haar afleidt: `automatic` of ESEF hier
+         *     automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een informatief
+         *     EODHD-verschil, `checks` de ESEF-controles over deze periode, `blocked` een open
+         *     controleblokkade, `block_lifted` een blokkade die een documentwaarde opheft, `usable` of
+         *     een nieuw snapshot hier een bruikbare waarde opneemt en `attention` waarom de combinatie
+         *     aandacht nodig heeft.
          */
         ConfirmationRowResponse: {
             /** Concept */
@@ -738,6 +740,10 @@ export interface components {
             checks: components["schemas"]["FilingCheck"][];
             /** Blocked */
             blocked: string | null;
+            /** Block Lifted */
+            block_lifted: string | null;
+            /** Automatic */
+            automatic: boolean;
             /** Usable */
             usable: boolean;
             /** Attention */

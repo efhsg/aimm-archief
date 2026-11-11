@@ -56,6 +56,7 @@ from aimm.evidence.contracts import (
     MissingProviderIdentifierError,
     ObservationInput,
     OverviewRow,
+    ReportingPeriod,
     ReportingSourceUnavailableError,
     ReportOutcome,
     Snapshot,
@@ -547,13 +548,15 @@ def _disputed(disputed: DisputedValue | None) -> str:
     )
 
 
-def _confirmation_line(item: Confirmation) -> str:
-    period = item.period
-    where = f"{period.kind} {period.label}" if period is not None else f"op {item.on_date}"
-    line = f"{item.concept} {where}: {item.status}"
+def _where(period: ReportingPeriod | None, on_date: date | None) -> str:
+    return f"{period.kind} {period.label}" if period is not None else f"op {on_date}"
+
+
+def _confirmation_line(item: Confirmation, row: OverviewRow | None) -> str:
+    line = f"{item.concept} {_where(item.period, item.on_date)}: {item.status}"
     if item.reason is not None:
         return f"{line} — {item.reason}"
-    if item.status == "leidend":
+    if row is not None and row.automatic:
         return f"{line} — ESEF telt automatisch, zonder keuze"
     return line
 
@@ -567,13 +570,17 @@ def _rule_lines(item: Confirmation, row: OverviewRow | None) -> list[str]:
     """Bronregel per combinatie: informatief verschil, controles, blokkade en toepassing."""
     lines = [] if item.notice is None else [f"  {item.notice}"]
     lines += [f"  {_check_line(check)}" for check in item.checks]
-    if item.blocked is not None:
-        lines.append(f"  blokkade: {item.blocked}")
-    if row is not None:
-        applied = "telt in een nieuw snapshot" if row.usable else "telt niet"
-        attention = "" if row.attention is None else f"; aandacht nodig: {row.attention}"
-        lines.append(f"  toepassing: {applied}{attention}")
-    return lines
+    return lines + ([] if row is None else _row_lines(row))
+
+
+def _row_lines(row: OverviewRow) -> list[str]:
+    """Blokkade, opgeheven blokkade en toepassing, zoals Evidence ze voor de regel afleidt."""
+    lines = [] if row.blocked is None else [f"  blokkade: {row.blocked}"]
+    if row.block_lifted is not None:
+        lines.append(f"  blokkade opgeheven door een documentwaarde: {row.block_lifted}")
+    applied = "telt in een nieuw snapshot" if row.usable else "telt niet"
+    attention = "" if row.attention is None else f"; aandacht nodig: {row.attention}"
+    return [*lines, f"  toepassing: {applied}{attention}"]
 
 
 def _current_choice_line(current: CurrentChoice) -> str:
@@ -594,28 +601,33 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     lines += _missing(view.missing)
     if not view.calendar:
         lines.append("Geen boekjaarkalender vastgelegd: niets is gekoppeld")
+    gaps = view.overview.gaps
+    if gaps:
+        lines.append(f"Kalendertekorten ({len(gaps)}):")
+        lines += [f"  {gap.reason} ({', '.join(gap.concepts)})" for gap in gaps]
     checks = view.overview.checks
     lines.append(f"Bronregel {SOURCE_RULE}; controles ({len(checks)}):")
     lines += [f"  {_check_line(check)}" for check in checks]
-    rows = {(row.concept, row.period or row.on_date): row for row in view.overview.rows}
+    rows: dict[CombinationKey, OverviewRow] = {
+        (row.concept, row.period or _on_date(row)): row for row in view.overview.rows
+    }
     shown: set[CombinationKey] = set()
     for item in result.confirmations:
-        lines.append(_confirmation_line(item))
-        lines += [f"  {_source_line(value)}" for value in item.values]
         key = (item.concept, item.period or _on_date(item))
+        lines.append(_confirmation_line(item, rows.get(key)))
+        lines += [f"  {_source_line(value)}" for value in item.values]
         shown.add(key)
         lines += _rule_lines(item, rows.get(key))
         if key in view.choices:
             lines.append(_current_choice_line(view.choices[key]))
-    for key, current in view.choices.items():
-        if key not in shown:  # de bron van de keuze is weg, bijvoorbeeld ingetrokken
-            chosen = current.choice
-            where = (
-                f"{chosen.period_kind} {chosen.period_label}"
-                if chosen.period_start is not None
-                else f"op {chosen.period_end}"
-            )
-            lines += [f"{chosen.concept} {where}: geen bronwaarde", _current_choice_line(current)]
+    # Zonder bronwaarde: ontbrekend, ook als de bron van een keuze weg is (ingetrokken).
+    for row_key, row in rows.items():
+        if row_key not in shown:
+            lines.append(f"{row.concept} {_where(row.period, row.on_date)}: {row.status}")
+            current = view.choices.get(row_key)
+            if current is not None:
+                lines.append(_current_choice_line(current))
+            lines += _row_lines(row)
     if result.uncoupled:
         lines.append(f"Niet gekoppeld ({len(result.uncoupled)}):")
         for value in result.uncoupled:
@@ -702,7 +714,7 @@ def _observation_line(observation: ManualObservation) -> str:
     ) + _disputed(observation.disputed)
 
 
-def _on_date(item: Confirmation | SnapshotValue) -> date:
+def _on_date(item: Confirmation | OverviewRow | SnapshotValue) -> date:
     if item.on_date is None:
         raise ValueError(f"{item.concept}: zonder periode en datum")
     return item.on_date

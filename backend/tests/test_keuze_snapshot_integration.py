@@ -267,8 +267,9 @@ def test_keuze_vastleggen_weigeren_vervangen_intrekken_en_vervallen(
     )
     # De ingetrokken waarneming was de enige bron: de keuze staat er toch, als vervallen.
     assert only[0] == 0, only[2]
-    assert _below(expired, "resultaat_voor_belasting boekjaar 2025: geen bronwaarde") == [
-        f"  keuze {_choice_id(only[1])} vervallen"
+    assert _below(expired, "resultaat_voor_belasting boekjaar 2025: ontbrekend") == [
+        f"  keuze {_choice_id(only[1])} vervallen",
+        "  toepassing: telt niet; aandacht nodig: vervallen keuze",
     ]
     assert _counts(test_database_url) == [4, 1, 0]
 

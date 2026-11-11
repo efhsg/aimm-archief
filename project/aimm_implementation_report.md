@@ -1390,3 +1390,98 @@ acceptatie-URL in de browser van Erwin.
 - Open: de acceptatie-URL in de browser van Erwin (opdracht, Eindtoestand); opruimen van de
   spike-stacks en -worktrees `aimm-pl-spike-1/2`. Het script wordt pas gebruikt met PromptManager
   `feature/parallelle-loops`.
+
+## ESEF leidend herstel (Claude, 11 november 2026)
+
+Opdracht: [esef-leidend-herstel](../.ai/features/esef-leidend-herstel/spec.md), B1–B7 uit de
+review van loop 117. Worktree `bugfix/esef-leidend-herstel` (PromptManager-worktree 161,
+Compose-project `pm36-wt161-11e200`), gemaakt met `worktree/create`.
+
+- `434735c`: rekencontrole vangt onleesbare perioden en rekenfouten af per groep (B1, B2);
+  Evidence levert `choosable`, `automatic` en `block_lifted` per regel (B3, B4, B7); een
+  keuzesnapshot bewaart alle dragende bronnen (B5); `aimm bevestiging` toont ontbrekende
+  regels en kalendertekorten (B6).
+- Een periodetekst die geen datum is (`"gisteren"`) blijft genegeerd, zoals de bestaande test
+  vastlegt; alleen een leesbare maar niet te berekenen periode geeft `fout`.
+
+Zelfcontrole bij de bouw: 3 punten hersteld (KISS: `choosable` privé; Compleet: README noemde
+"geen bronwaarde"; mypy-cache).
+
+### Verwerking review esef-leidend-herstel (Claude, 11 november 2026)
+
+Letterlijke review (OpenAI/Codex, andere sessie, via `/review-changes`):
+
+> **FAIL** (t/m `434735c`; scope `d7cff5e5988d31a72ca88e41525fc520d4fe5366..434735cba2b7d67bb5d432546b5f900632fd2bca`).
+>
+> **Bevindingen**
+>
+> - completeness.py:828 — **hoog** — De extra snapshotbronnen verruimen onbedoeld de eisen
+>   aan een EODHD-keuze. Voor dezelfde combinatie: ESEF 100, EODHD 100, document 99,
+>   controles geslaagd en een keuze voor EODHD 100. Nu krijgt het snapshot ook de ESEF-bron.
+>   Daardoor zet `snapshot_observations` `esef=True` en slaat `_unconfirmed` de verplichte
+>   documentbevestiging over. De combinatie wordt `beschikbaar` en verliest haar
+>   aandachtspunt; vóór deze wijziging bleef zij `ongeldig`. Herstel: bewaar alle dragende
+>   bronnen, maar behoud bij validatie de gekozen bronsoort en de documenteis voor EODHD;
+>   voeg dit geval als regressietest toe. `[ZEKER]`
+> - completeness.py:1064 — **middel** — `_choosable` kopieert de status- en blokkaderegels
+>   uit api.py:844. Daarmee blijven weergave en keuzevalidatie afzonderlijke implementaties
+>   van dezelfde regel. Herstel: laat beide één gedeelde Evidence-regel gebruiken. `[ZEKER]`
+>
+> **Open vóór merge**
+>
+> - Het implementatieverslag bevat geen bewijs voor eindcommit `434735c` met commando,
+>   exitstatus en logpad. De aanwezige check- en integratielogs tonen geslaagde uitvoer,
+>   maar zonder commitkoppeling.
+> - De logs voor `verify-1b`, `verify-f2.1` en `verify-f2.6` stoppen vóór uitvoering wegens
+>   een ongecommitte werkboom. Geslaagd bewijs op de branchcode ontbreekt nog.
+>
+> **Gecontroleerd** Alle 14 gewijzigde bestanden volledig gelezen; aanroepers,
+> foutafhandeling, bronregels, snapshotopslag, transport, typen, toegang en tests statisch
+> beoordeeld. Bij hergebruik zijn onder meer `_xbrl_period`, `_confirmed_value` en `_chosen`
+> vergeleken. Werkmap schoon; geen bestanden gewijzigd en geen controles uitgevoerd.
+
+Triage (t/m `434735c`, gelijk aan HEAD bij de triage): 2 betwiste punten, beide geldig (hoog 1,
+middel 1), 2 bekende open punten; status HERSTEL VÓÓR MERGE.
+
+1. **EODHD-keuze verruimd (hoog, defect, S):** bevestigd met een proef
+   (`artifacts/proef_eodhd_keuze.py`): op `434735c` `beschikbaar`, na herstel `ongeldig`.
+   Herstel: `snapshot_observations` krijgt de actuele keuzes; bij een keuze beslist alleen de
+   gekozen bronsoort (`_deciding_sources`), de andere dragende bronnen blijven herkomst.
+   Regressietest `test_een_gekozen_eodhd_waarde_gelijk_aan_esef_vraagt_nog_steeds_het_document`.
+2. **Dubbele kiesregel (middel, defect, S):** `choosable` in `completeness.py` is nu de enige
+   regel; `api._chosen` weigert met `not choosable(...)` en `_refusal` kiest alleen de melding.
+3. **Bewijs op de eindcommit en de verify-scripts:** open; `/finalize-changes` draait
+   `verify-1b`, `verify-f2.1` en `verify-f2.6` op de eindcommit.
+
+| Controle | Commando | Bron | Exit | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | herstel op `434735c`, werkboom gelijk aan de herstelcommit | 0, `LAAG 1 GESLAAGD` | `esef-herstel-check-r1.log` |
+| Integratiesuite | `docker compose --profile tools run --build --rm test` | idem | 0, `102 passed` | `esef-herstel-integratiesuite-r1.log` |
+| Selectie herstel-diff | `sh scripts/verify-select.sh 434735c` | idem | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+
+Zelfcontrole na herstel: geen punten (Correct: een keuze staat altijd bij `current`, anders
+`ValueError`; Compleet: `grep _choosable` leeg; DRY: meldingen verplaatst, niet gekopieerd).
+
+### Afronding esef-leidend-herstel (Claude, 11 november 2026)
+
+Codebasis `7925618` (HEAD `792561898189131eda0a0246bdb12c120b2fae9f`, werkboom schoon; scope
+`d7cff5e..7925618`, commits `434735c` en `7925618`; deze afronding voegt alleen documentatie toe). Selectie met
+`sh scripts/verify-select.sh main`: `check.sh`, de integratiesuite, `verify-1b`, `verify-f2.1`
+en `verify-f2.6`.
+
+| Controle | Commando | Exit | Uitkomst | Log (in `artifacts/`) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD` | `finalize-check.log` |
+| Integratiesuite | `docker compose --profile tools run --build --rm test` | 0 | `102 passed` | `finalize-test.log` |
+| Verify 1b | `sh scripts/verify-1b.sh` | 0 | `ALLE CONTROLES GESLAAGD` | `verify-1b-20261111T035502Z.log` |
+| Verify F2.1 | `sh scripts/verify-f2.1.sh` | 0 | `F2.1 VERIFICATIE GESLAAGD` | `verify-f2.1-20261111T035502Z.log` |
+| Verify F2.6 | `sh scripts/verify-f2.6.sh` | 0 | `F2.6 VERIFICATIE GESLAAGD` | `verify-f2.6-20261111T035007Z.log` (op `792561898`, schone werkboom; hergebruikt) |
+
+Open:
+- De regressietest voor de EODHD-keuze (`test_een_gekozen_eodhd_waarde_gelijk_aan_esef_vraagt_nog_steeds_het_document`)
+  gebruikt de nieuwe signatuur van `snapshot_observations`. Op `fb2ec32` faalt hij daarom
+  met een `TypeError`, niet op het gedrag. Het gedrag zelf is op `434735c` vastgesteld met
+  `artifacts/proef_eodhd_keuze.py` (`beschikbaar` vóór het herstel, `ongeldig` erna).
+- De spec-status "akkoord van Erwin staat open" blijft staan tot Erwin de acceptatie geeft.
+- De Acceptatietest eigenaar draait in de integratiesuite; een aparte uitvoering met het
+  commando uit de spec is niet gedaan.

@@ -730,7 +730,8 @@ function parseCheck(value: unknown): FilingCheck {
 
 function parseRow(value: unknown): ConfirmationRow {
   const item = record(value);
-  if (typeof item.choice_needed !== "boolean" || typeof item.usable !== "boolean") throw unexpected();
+  if (typeof item.choice_needed !== "boolean" || typeof item.usable !== "boolean" ||
+    typeof item.automatic !== "boolean") throw unexpected();
   return {
     concept: text(item.concept), unit: pick(UNITS, item.unit), period: parsePeriod(item.period),
     on_date: nullableText(item.on_date), period_label: nullableText(item.period_label),
@@ -740,7 +741,8 @@ function parseRow(value: unknown): ConfirmationRow {
     current_choice: item.current_choice === null ? null : parseChoice(item.current_choice),
     history: list(item.history, parseChoice),
     notice: nullableText(item.notice), checks: list(item.checks, parseCheck),
-    blocked: nullableText(item.blocked), usable: item.usable, attention: nullableText(item.attention),
+    blocked: nullableText(item.blocked), block_lifted: nullableText(item.block_lifted),
+    automatic: item.automatic, usable: item.usable, attention: nullableText(item.attention),
   };
 }
 

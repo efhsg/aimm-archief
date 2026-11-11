@@ -2434,6 +2434,21 @@
             ],
             "title": "Blocked"
           },
+          "block_lifted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Lifted"
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic"
+          },
           "usable": {
             "type": "boolean",
             "title": "Usable"
@@ -2467,11 +2482,13 @@
           "notice",
           "checks",
           "blocked",
+          "block_lifted",
+          "automatic",
           "usable",
           "attention"
         ],
         "title": "ConfirmationRowResponse",
-        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-1, zoals Evidence haar afleidt: `leidend` telt automatisch,\n`notice` is een informatief EODHD-verschil, `checks` de ESEF-controles over deze\nperiode, `blocked` een controleblokkade, `usable` of een nieuw snapshot hier een\nbruikbare waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
+        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-1, zoals Evidence haar afleidt: `automatic` of ESEF hier\nautomatisch telt, zonder keuze (leidend zonder blokkade), `notice` een informatief\nEODHD-verschil, `checks` de ESEF-controles over deze periode, `blocked` een open\ncontroleblokkade, `block_lifted` een blokkade die een documentwaarde opheft, `usable` of\neen nieuw snapshot hier een bruikbare waarde opneemt en `attention` waarom de combinatie\naandacht nodig heeft."
       },
       "CreateSecurityRequest": {
         "properties": {

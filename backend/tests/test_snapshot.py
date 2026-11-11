@@ -110,9 +110,10 @@ def _withdrawn_observation(observation_id: UUID) -> ManualObservation:
 
 
 def _check(confirmations: list[Confirmation], choices: list[Choice]) -> CompletenessResult:
-    values = snapshot_values(confirmations, current_choices(choices, ()))
+    current = current_choices(choices, ())
+    values = snapshot_values(confirmations, current)
     return check_completeness(
-        CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values))
+        CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, current))
     )
 
 
@@ -132,7 +133,7 @@ def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> N
 
     values = snapshot_values(confirmations, {})
     result = check_completeness(
-        CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values))
+        CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, {}))
     )
 
     keys = {c.key for c in concepts}
@@ -241,7 +242,7 @@ def test_snapshot_kalender_met_te_weinig_perioden_is_onvolledig_met_reden() -> N
             COMPANY,
             PEILDATUM,
             years,
-            snapshot_observations(snapshot_values([confirmed], {})),
+            snapshot_observations(snapshot_values([confirmed], {}), {}),
         )
     )
 

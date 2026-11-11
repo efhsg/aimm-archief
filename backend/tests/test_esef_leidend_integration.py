@@ -53,9 +53,9 @@ def client(runtime: Runtime) -> TestClient:
     return _client(runtime)
 
 
-def _filing(cost_2024: str) -> bytes:
+def _filing(cost_2024: str, cost_period: str = _Y2024, *extra: dict[str, Any]) -> bytes:
     """Filing 25 over 2025 met 2024 als vergelijkende cijfers. 2025 sluit aan (100 - 60 =
-    40); de kostprijs van 2024 is `cost_2024`, als tekst opgeslagen."""
+    40); de kostprijs van 2024 is `cost_2024` over `cost_period`, als tekst opgeslagen."""
     return xbrl(
         fact("Revenue", "100", _Y2025),
         fact("CostOfSales", "60", _Y2025),
@@ -63,8 +63,9 @@ def _filing(cost_2024: str) -> bytes:
         fact("ProfitLossBeforeTax", "300", _Y2025),
         fact("CashFlowsFromUsedInOperatingActivities", "7", _Y2024),
         fact("Revenue", "90", _Y2024),
-        fact("CostOfSales", cost_2024, _Y2024),
+        fact("CostOfSales", cost_2024, cost_period),
         fact("GrossProfit", "30", _Y2024),
+        *extra,
     ).encode()
 
 
@@ -178,6 +179,22 @@ def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
     lines = report.splitlines()
     automatic = "leidend — ESEF telt automatisch, zonder keuze"
     assert f"resultaat_voor_belasting boekjaar 2025: {automatic}" in lines
+    assert "netto_omzet boekjaar 2024: leidend" in lines  # geblokkeerd: telt niet automatisch
+    assert (_row(body, "netto_omzet", "2024")["automatic"], pretax["automatic"]) == (False, True)
+    # De CLI toont dezelfde regels als HTTP: ook ontbrekend en de kalendertekorten.
+    missing = [r for r in body["rows"] if r["status"] == "ontbrekend"]
+    assert missing
+    assert all(any(line.endswith(": ontbrekend") and r["concept"] in line for line in lines)
+               for r in missing)  # fmt: skip
+    assert body["gaps"]
+    assert f"Kalendertekorten ({len(body['gaps'])}):" in lines
+    assert all(f"  {gap['reason']} ({', '.join(gap['concepts'])})" in lines for gap in body["gaps"])
+    shown_attention = sum(
+        line.startswith("  toepassing: ") and "; aandacht nodig: " in line for line in lines
+    )
+    attention = sum(r["attention"] is not None for r in body["rows"])
+    assert shown_attention == attention > 0
+    assert any(line.endswith(f"aandacht nodig: {attention}") for line in lines)
     check = "  controle omzet_kostprijs_brutomarge filing 25 2024-01-01 t/m 2024-12-29: fout — "
     assert any(line.startswith(check) for line in lines)
     assert calls == []
@@ -213,10 +230,41 @@ def test_een_documentcorrectie_maakt_een_geblokkeerde_combinatie_bruikbaar_via_e
         "conflict", False, "onopgelost conflict",
     )  # fmt: skip
     assert row["blocked"] is not None
+    assert [(v["source"], v["choosable"]) for v in row["values"]] == [
+        ("esef", False),
+        ("document", True),
+    ]
     assert chosen.status_code == 201, chosen.text
-    assert (after["usable"], after["attention"]) == (True, None)
+    assert (after["usable"], after["attention"], after["blocked"]) == (True, None, None)
+    assert after["block_lifted"] == row["blocked"]
     assert [c["outcome"] for c in after["checks"]] == ["fout"]  # de bevinding blijft zichtbaar
     assert (gross["usable"], gross["attention"]) == (False, "controleblokkade")
+
+
+def test_een_onleesbare_periode_in_een_opgeslagen_levering_geeft_een_uitkomst(
+    runtime: Runtime, client: TestClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    security_id, register = _setup(runtime)
+    mixed = "2024-01-01T00:00:00/2024-12-30T00:00:00Z"  # met en zonder tijdzone
+    year_one = fact("CostOfSales", "60", "0001-01-01T00:00:00/0001-01-01T00:00:00")
+    register.add(register_filing("25", "2025-12-28"), _filing("60", mixed, year_one))
+    _import_esef(runtime, register, security_id)
+
+    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
+    made = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, date(2026, 3, 31), _NOW
+    )
+    shown, _, err = _cli(runtime, capsys, "bevestiging", str(security_id))
+
+    assert response.status_code == 200, response.text
+    outcomes = {(c["start"], c["outcome"]) for c in response.json()["checks"]}
+    assert outcomes == {
+        ("0001-01-01", "fout"),
+        ("2024-01-01", "fout"),  # de kostprijs met gemengde tijdzone hoort bij 2024
+        ("2024-12-30", "geslaagd"),
+    }
+    assert made.snapshot.id is not None
+    assert (shown, err) == (0, "")
 
 
 def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(

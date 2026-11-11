@@ -196,11 +196,14 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
   return (
     <li aria-label={`${row.concept} ${where(row)}`}>
       <p><strong>{row.concept}</strong> {where(row)}: <span>{row.status}</span>
-        {row.status === "leidend" && <span className="muted"> — ESEF telt automatisch, zonder keuze</span>}
+        {row.automatic && <span className="muted"> — ESEF telt automatisch, zonder keuze</span>}
         {row.reason && <span className="muted"> — {row.reason}</span>}
         <span className="muted"> · {row.usable ? "telt in een nieuw snapshot" : "telt niet"}</span></p>
       {row.attention && <p role="note"><strong>Aandacht nodig:</strong> {row.attention}</p>}
       {row.blocked && <p className="muted">Controleblokkade: {row.blocked}</p>}
+      {row.block_lifted && (
+        <p className="muted">Controleblokkade opgeheven door een documentwaarde: {row.block_lifted}</p>
+      )}
       {row.notice && <p className="muted">{row.notice}</p>}
       {row.checks.length > 0 && (
         <ul className="muted">{row.checks.map((check) => (
