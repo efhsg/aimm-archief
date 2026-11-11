@@ -26,11 +26,18 @@ deze spec is leidend.
 3. **Lettertypen lokaal**: Inter (400, 500, 600, 700) en IBM Plex Mono (400, 500) via
    `@fontsource`-pakketten met exacte versies in pnpm. Geen request naar Google of een andere host.
 4. **Donker volgt het systeem**, zoals nu (`prefers-color-scheme`), met de donkere tokens van aim_old.
-5. **Het dossier blijft één pagina**, met eerst wat aandacht vraagt en daarna het werk:
-   Aandacht, Bevestiging, Documenten, Notities, Bedrijfsdata, Snapshots, Gegevens. Een
-   sectienavigatie met ankers, geen tabbladen: elk onderdeel blijft geladen en houdt zijn toestand.
-6. **Badges alleen voor status.** Aantallen, brontype, valuta en notering zijn gewone tekst; zo
-   valt "aandacht nodig" op. Geen voettekst.
+5. **Het dossier begint met een overzicht voor de belegger**: kerncijfers, wat er te doen is en
+   de laatste notitie. Daarna het werk: Bevestiging, Documenten, Notities, Bedrijfsdata,
+   Snapshots, Gegevens. Eén pagina met een sectienavigatie met ankers, geen tabbladen: elk
+   onderdeel blijft geladen en houdt zijn toestand.
+6. **Badges alleen voor status**, in kleine letters zoals Evidence ze levert ("leidend",
+   "ontbrekend"). Aantallen, brontype, valuta en notering zijn gewone tekst; "actueel" en
+   "gepubliceerd" ook, zodat alleen afwijkingen opvallen. Geen voettekst.
+7. **Kerncijfers komen uit het laatste snapshot.** Dat bevat de gekozen en bevestigde waarden
+   onveranderlijk; het scherm kiest of rekent niets. Dit vraagt de snapshotroutes uit
+   [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md); bouw die spec daarom eerst.
+   Groei, marges en waardering volgen met de rekenkern (fase 3). De slotkoers vraagt een eigen
+   leesroute op de lokale koersen en valt buiten deze spec.
 
 ## Resultaat
 
@@ -67,17 +74,18 @@ schakelt overgangen uit. Kleuren staan alleen in de tokens.
 scrollen), `rows` (een lijst als tabelregels), `alert`, `mono`, `muted` en `visually-hidden`.
 De huidige klasse `label` (een kader rond "Fictief") wordt `badge badge-neutral`.
 
-Statussen krijgen een badge; de tekst blijft gelijk en draagt de betekenis:
+Statussen krijgen een badge in kleine letters; de tekst draagt de betekenis:
 
 | Badge | Teksten |
 |---|---|
 | `badge-ok` | bevestigd, extractie gereed, rapportage-identiteit bevestigd |
 | `badge-info` | leidend, extractie bezig |
 | `badge-neutral` | één bron, Fictief |
-| `badge-warn` | keuze nodig, conflict, geen tekst, Verouderd, ingetrokken, onvolledig |
-| `badge-err` | ontbrekend, ongeldig, mislukt, Ontbreekt |
+| `badge-warn` | keuze nodig, conflict, geen tekst, verouderd, ingetrokken, onvolledig |
+| `badge-err` | ontbrekend, ongeldig, mislukt, ontbreekt |
 
-"Actueel" en "Gepubliceerd" blijven gewone tekst: alleen afwijkingen springen eruit.
+De labels van Bedrijfsdata (`OUTCOME_LABEL`, `FRESHNESS_LABEL`) gaan naar kleine letters; geen
+test of script leunt op hun schrijfwijze. "actueel" en "gepubliceerd" blijven gewone tekst.
 
 ### 3. Schermen
 
@@ -97,28 +105,46 @@ Statussen krijgen een badge; de tekst blijft gelijk en draagt de betekenis:
   en veld; de sleutel in Plex Mono.
 - **Aandelen**: paginakop met **Nieuw aandeel** en **Vergrendelen**; daarnaast twee kaarten:
   de lijst en Details. In de lijst heeft elke regel de keuzeknop (naam vet, notering en ISIN in
-  mono, gekozen regel met `--info-bg`) en rechts een link "Dossier" (toegankelijke naam
-  "Dossier <naam>") die het dossier direct opent. Details: kop niveau 3, `detail`, naamveld met
-  **Opslaan**, knop "Dossier openen". Onder 1024 px staan de kaarten onder elkaar.
+  mono, gekozen regel met `--info-bg`) en rechts een kleine primaire link "Dossier"
+  (toegankelijke naam "Dossier <naam>") die het dossier direct opent. Details: kop niveau 3,
+  `detail`, naamveld met **Opslaan**; geen tweede dossierknop. Onder 1024 px staan de kaarten
+  onder elkaar.
 - **Aandeel aanmaken**: smalle kolom (960 px) met twee genummerde kaarten, "1 Zoeken" (veld,
   resultaten als `table` in een `table-box`) en "2 Gegevens" (fieldsets Effect en Notering als
   raster van velden; acties rechts onder).
 - **Dossier**: kruimelpad, eyebrow "Aandelendossier", de naam van het aandeel als `h1`, daaronder
-  één regel gewone tekst: onderneming · ISIN · notering in valuta · klasse. Dan een
-  sectienavigatie (`nav` "Onderdelen van het dossier", ankers met een onderstreepte actieve
-  sectie; op een telefoon terugloop als pillen) en de onderdelen als kaarten in deze volgorde:
-  Aandacht, Bevestiging, Documenten, Notities, Bedrijfsdata, Snapshots, Gegevens. Gegevens bevat
+  één regel gewone tekst: onderneming · ISIN · notering in valuta · klasse. Daaronder tegels
+  "In één oogopslag", dan een sectienavigatie (`nav` "Onderdelen van het dossier", ankers met een
+  onderstreepte actieve sectie, bij een onderdeel met openstaande punten hun aantal in
+  waarschuwingskleur; op een telefoon terugloop als pillen) en de onderdelen als kaarten:
+  Overzicht, Bevestiging, Documenten, Notities, Bedrijfsdata, Snapshots, Gegevens. Gegevens bevat
   Aandeel (met naamveld) en Rapportage-identiteit naast elkaar vanaf 1024 px; beide blijven een
   `section` met hun huidige toegankelijke naam. Ontbreken Notities of Snapshots nog op `main`,
   dan vervalt hun plek; landen ze eerder, dan krijgen ze deze vorm (canvas).
-- **Aandacht** (nieuw): een kaart "Aandacht nodig (n)" met warme kop. Per punt: het onderdeel,
-  wat het is (begrip en periode in mono, of de dataset), een statusbadge, één zin waarom, en
-  één actie die naar dat onderdeel springt. Bronnen, zonder extra request: de combinaties van
-  Bevestiging met `attention`, datasets van Bedrijfsdata met actualiteit verouderd of
-  ontbrekend, documenten met extractie `mislukt`, en een ontbrekende rapportage-identiteit. De
-  onderdelen geven hun punten door aan het dossier; het blok rekent of beslist niets zelf. Geen
-  punten: "Niets vraagt nu een handeling." met de bestaande zin over volledigheid. De
-  sectienavigatie toont het aantal bij Aandacht. Op een telefoon drie punten en "alles tonen".
+- **Tegels** (nieuw, een `group` "In één oogopslag"): netto-omzet en nettowinst van het laatste
+  boekjaar in het snapshot, met het jaar ervoor als tweede regel; Gegevens ("bruikbaar x / y" uit
+  Bevestiging, met de uitkomst van het laatste snapshot); Te doen (aantal, met de soorten). Op een
+  telefoon twee per rij.
+- **Overzicht** (nieuw): links **Kerncijfers**, rechts **Te doen** en **Laatste notitie**.
+  - *Kerncijfers*: een `table` met de twee laatste boekjaren uit het laatste snapshot voor
+    `netto_omzet`, `bedrijfsresultaat_ifrs`, `resultaat_voor_belasting`,
+    `nettowinst_gewone_aandeelhouders` en `leasebetalingen`, met herkomst (ESEF, document,
+    keuze). Zonder bruikbare waarde: "—" en de status uit de volledigheidscontrole. Bedragen in
+    miljoenen alleen als de decimale tekst exact op hele miljoenen eindigt (tekstbewerking, geen
+    afronding); anders volledig met cijfergroepering. Geen groei, marges of verhoudingen. Zonder
+    snapshot: "Nog geen snapshot" met een link naar Snapshots.
+  - *Te doen*: een kaart met warme kop, per punt het onderdeel, wat het is (begrip en periode in
+    mono, of de dataset), een statusbadge, de reden en hoogstens één actie die naar het onderdeel
+    springt. Punten, zonder extra request: combinaties waarvoor Evidence `attention` zet
+    (conflict, controleblokkade, vervallen keuze, ontbrekende waarde die een berekening
+    blokkeert; de reden is die tekst), datasets met actualiteit verouderd of ontbrekend,
+    documenten met extractie `mislukt`, en een ontbrekende rapportage-identiteit. Een
+    informatief verschil, zoals een afwijkende EODHD-waarde naast een tellende ESEF-waarde, is
+    geen punt. De onderdelen geven hun punten door; het blok beslist niets zelf. Geen punten:
+    "Niets vraagt nu een handeling." met de bestaande zin over volledigheid. Op een telefoon
+    drie punten en "alles tonen".
+  - *Laatste notitie*: titel en wijzigingsmoment van de laatst gewijzigde notitie, met
+    **Openen** (alleen als F2.2 op `main` staat).
 - **Documenten**: bovenaan het zoekveld (zodra F2.8 zoeken op `main` staat); daaronder twee
   kolommen vanaf 1024 px: links treffers en de lijst ("Alle documenten"), rechts de lezer op
   `--elevated`. De lijst blijft een `ul` met per document de bestandsnaam als knop, brontype als
@@ -136,8 +162,9 @@ Statussen krijgen een badge; de tekst blijft gelijk en draagt de betekenis:
   fout als `alert` binnen alleen dat onderdeel, met **Opnieuw proberen**; lege lijsten als
   gecentreerd blok met kop, één zin en zo nodig één knop. Teksten voor lege toestanden: zie het
   canvas; bestaande meldingen blijven letterlijk.
-- **Telefoon** (375–480 px): het menu loopt terug onder het logo; kaarten onder elkaar; acties in
-  het aandachtsblok over de volle breedte; tabellen scrollen in hun eigen vak met een hint.
+- **Telefoon** (375–480 px): het menu loopt terug onder het logo; tegels twee per rij; Te doen
+  vóór Kerncijfers; kaarten onder elkaar; acties over de volle breedte; tabellen scrollen in hun
+  eigen vak met een hint.
 - **Notitie-editor** (als F2.2 op `main` staat): titel als groot veld, een werkbalk met
   `aria-pressed`, "Bron invoegen" als klein paneel, bronverwijzing als lichtblauw label,
   "Niet opgeslagen" in waarschuwingskleur naast **Opslaan**, en het conflict als melding boven de
@@ -149,8 +176,10 @@ README: een korte alinea over de huisstijl en dat kleuren alleen in de tokens st
 
 ## Volgorde
 
-Bouw na of naast de functionele specs. Raakt een functionele branch dezelfde componenten,
-dan neemt de tweede die landt de vorm of de functie van de eerste over bij het bijwerken met `main`.
+Bouw na [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md): de kerncijfers lezen het
+laatste snapshot via die routes. Naast andere functionele specs mag deze spec lopen. Raakt een
+functionele branch dezelfde componenten, dan neemt de tweede die landt de vorm of de functie van
+de eerste over bij het bijwerken met `main`.
 
 ## Budget
 
@@ -175,17 +204,20 @@ Herstelrondes: 2
 - Elk scherm volgt het canvas; afwijkingen staan met reden in het verslag.
 - De CSS blijft klein en leesbaar; geen inline `style` behalve voor dynamische waarden.
 - Rollen, toegankelijke namen, kopniveaus en zichtbare teksten waarop tests en scripts steunen,
-  zijn ongewijzigd. Nieuw zijn alleen het kader, de `h1` van het dossier, de sectienavigatie,
-  het aandachtsblok, de links "Dossier" en de knop "Dossier openen".
-- Het aandachtsblok bevat alleen punten die de onderdelen al als aandacht, verouderd,
-  ontbrekend of mislukt tonen; het voegt geen eigen regel toe.
+  zijn ongewijzigd. Nieuw zijn alleen het kader, de `h1` van het dossier, de tegels, de
+  sectienavigatie, het overzicht (Kerncijfers, Te doen, Laatste notitie) en de links "Dossier".
+- Te doen bevat alleen punten die Evidence of de onderdelen al als aandacht, verouderd,
+  ontbrekend of mislukt aanmerken; het voegt geen eigen regel toe.
+- Kerncijfers en tegels tonen waarden uit het snapshot zonder ze te kiezen, af te ronden of
+  ermee te rekenen; de waarden blijven decimale tekst.
 - Focus is zichtbaar op elk bedienbaar element; geen informatie alleen in kleur.
 
 ## Beschermde invarianten
 
 - Geen wijziging aan backend, API, OpenAPI-typen, tests of scripts.
-- Geen nieuw gedrag buiten het aandachtsblok en de links naar het dossier: geen extra
-  requests, geen gewijzigde formulieren of foutafhandeling.
+- Geen nieuw gedrag buiten het overzicht en de links naar het dossier: geen gewijzigde
+  formulieren of foutafhandeling. Het enige nieuwe request is het lezen van het laatste
+  snapshot voor de kerncijfers, lokaal en zonder leverancier.
 - De beschermde paden uit `.ai/loop.json` blijven ongewijzigd.
 
 ## Acceptatietest eigenaar
@@ -200,23 +232,33 @@ geen betaalde request.
    elkaar en zonder horizontaal scrollen van de pagina. De link "Dossier" in de lijst opent het
    dossier van het fictieve aandeel direct.
 3. Maak het aandeel Ahold Delhaize handmatig aan (ISIN NL0011794037, Gewoon, XAMS AD in EUR).
-   Verwacht: twee genummerde kaarten; na aanmaken het dossier met de naam als kop en bovenaan
-   Aandacht met het punt dat de rapportage-identiteit ontbreekt.
+   Verwacht: twee genummerde kaarten; na aanmaken het dossier met de naam als kop, Kerncijfers
+   met "Nog geen snapshot" en in Te doen het punt dat de rapportage-identiteit ontbreekt.
 4. Voeg het jaarverslag toe vanaf
    `https://media.aholddelhaize.com/media/xiknotj4/financial-statements-and-sustainability-notes.pdf`,
    brontype jaarverslag; open na `gereed` de lezer op pagina 3. Verwacht: brontype als tekst, een
    badge voor de extractie, de lezer rechts naast de lijst (1280 px) of eronder (375 px) met mono
    tekst; de toevoegformulieren staan onder de lijst.
-5. Gebruik de sectienavigatie naar Gegevens en terug, en de actie bij het aandachtspunt. Verwacht:
-   de pagina springt naar het onderdeel; de actieve sectie is gemarkeerd.
-6. Open Beheer en klik Herstellen bij een back-up, daarna Annuleren. Verwacht: het omkaderde
+5. Richt het dossier verder in zoals stap 2.1 tot en met 2.3 van
+   [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar)
+   (rapportage-identiteit, `aimm import esef --filing 23719`, boekjaren 2025 en 2024) en maak in
+   Snapshots een snapshot. Verwacht: Kerncijfers met netto-omzet `92.352` (2025) en `89.356`
+   (2024) mln EUR, nettowinst `2.264` en `1.764`, herkomst ESEF; een begrip zonder bruikbare
+   waarde staat als "—" met zijn status; geen groei of marges; de tegels tonen dezelfde waarden
+   als de tabel.
+6. Gebruik de sectienavigatie naar Gegevens en terug, en de actie bij een punt in Te doen.
+   Verwacht: de pagina springt naar het onderdeel; de actieve sectie is gemarkeerd. Een
+   afwijkende EODHD-waarde naast een tellende ESEF-waarde staat niet in Te doen.
+7. Open Beheer en klik Herstellen bij een back-up, daarna Annuleren. Verwacht: het omkaderde
    herstelblok met de rode knop; na Annuleren is het weg.
-7. Tab door één scherm. Verwacht: een zichtbare focusring op elk element.
+8. Tab door één scherm. Verwacht: een zichtbare focusring op elk element.
 
 Akkoord als elke stap de verwachte uitkomst heeft, in beide breedtes en beide kleurmodi.
 
 ## Buiten deze opdracht
 
 - Een eigen thema-schakelaar, animaties, grafieken of een dashboard.
+- Slotkoers, dividend en waardering in het overzicht: die vragen een leesroute op de lokale
+  koersen en de rekenkern (fase 3).
 - Nieuwe functies, zoals een filter in de aandelenlijst of tabbladen in het dossier.
 - De pdf-rapportstijl van aim_old.
