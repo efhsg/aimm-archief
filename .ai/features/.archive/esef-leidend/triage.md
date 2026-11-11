@@ -1,7 +1,7 @@
 # Triage en herstel — ESEF leidend
 
 **Datum:** 11 november 2026.
-**Review:** [review_1](../../../artifacts/spec-review/esef-leidend/review_1/reviews.md),
+**Review:** [review_1](../../../../artifacts/spec-review/esef-leidend/review_1/reviews.md),
 strategisch feature architect; oordeel niet bouwgereed, zonder letterlijk PASS/FAIL.
 **Gereviewde spec:** SHA-256 `c94c2ebddedadf77a636f15d64e9d5f989b0b16be32dd954209b173a3687c654`.
 **Context:** `main`, HEAD `c7f434154c2b18420d5419dbd60559e3c770151d`; de spec was ongevolgd.
@@ -62,15 +62,15 @@ van herhaling en verplaatsen van opleveringen opgelost; de verplichte koppen bli
   ESEF-keuzes en een criterium voor lezen met de oude decoder. Geen nieuwe opgeslagen enumwaarden.
 - **F-12:** de eigenaartest heeft letterlijke logregels na inhoudelijke asserties.
 
-**Documentcontrole:** `validate-spec` op `.ai/features/esef-leidend/spec.md` gaf exit 0,
+**Documentcontrole:** `validate-spec` op `.ai/features/.archive/esef-leidend/spec.md` gaf exit 0,
 zonder bevindingen. De validator waarschuwt dat `.ai/config/prd-linter.yaml` ontbreekt;
 projectspecifieke verbodspatronen zijn niet gecontroleerd. Zie
-[validatorlog](../../../artifacts/spec-review/esef-leidend/triage/validate-spec.log).
+[validatorlog](../../../../artifacts/spec-review/esef-leidend/triage/validate-spec.log).
 De lokale documentcontrole gaf exit 0: 7 documenten, 160 lokale verwijzingen en de vijf
 verplichte loopkoppen in beide specs, zonder bevindingen. Zie
-[documentcontrole](../../../artifacts/spec-review/esef-leidend/triage/document-check.log).
+[documentcontrole](../../../../artifacts/spec-review/esef-leidend/triage/document-check.log).
 `git diff --check` voor de gewijzigde gevolgde documenten gaf exit 0; zie het
-[log](../../../artifacts/spec-review/esef-leidend/triage/diff-check.log).
+[log](../../../../artifacts/spec-review/esef-leidend/triage/diff-check.log).
 
 **Zelfcontrole:** bronregel, documentcorrectie, twee filings, parsefout, intrekking en
 oude snapshotlezer doorgelopen op de tekst; verwijzingen en afhankelijkheden samen gelezen.

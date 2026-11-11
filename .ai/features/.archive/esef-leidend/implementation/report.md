@@ -211,3 +211,51 @@ gedraaid; de server draait ze.
 
 Zelfcontrole: 1 punt hersteld (KISS: `_attention` krijgt de conflictreden in plaats van status
 en kwartaalconflict, en houdt vijf argumenten).
+
+<!-- promptmanager-loop-run-trace run=117 -->
+## Runspoor looprun #117
+
+Dit runspoor vat het opgeslagen bewijs van looprun #117 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 117
+- Keten: `Implementation loop`
+- Branch: `delivery/run-117-esef-leidend` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `224aab334876`, spec `19e0815ad64e`
+
+### Release
+
+- Releasecommit: `fb2ec323c63d`
+- Mergecommit: `0ce7b9456a8d`
+- Gedeployde commit: `0ce7b9456a8d`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `224aab334876`, spec `19e0815ad64e`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `224aab334876`, spec `19e0815ad64e`
+- Eerdere controlerondes: 2
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `b1188716dce0`, spec `19e0815ad64e`, bevindingen: 3
+  - hoog: Bestaande ESEF-keuzes omzeilen controleblokkades zodra hun begrip geen actuele ESEF-waarde meer heeft: een geaccepteerde herimport met Revenue=nil, CostOfSales='zestig' en GrossProfit=40 geeft controle-uitkomst fout, maar een bestaande omzetkeuze van 100 blijft zonder documentonderbouwing beschikba…
+  - hoog: De bruikbaarheidsafleiding hergebruikt de snapshotvalidatie niet: gereproduceerde ESEF-omzet van 300 USD of −1 EUR krijgt usable=true en attention=null, terwijl hetzelfde snapshot ongeldig meldt wegens valuta respectievelijk teken, waardoor CLI en dossier onbruikbare waarden meetellen en buiten Aan…
+  - middel: Een opgeslagen CostOfSales-feit met decimals=-1000001 passeert de bestaande importnormalisatie maar veroorzaakt bij de nieuwe rekencontrole een niet-afgevangen decimal.Overflow, waardoor bevestiging HTTP 500 geeft en snapshotacties afbreken in plaats van de begrensde controlebevinding die AC3 voor …
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `b889cc2b88a4`, spec `19e0815ad64e`, bevindingen: 2
+  - hoog: De bruikbaarheidsafleiding slaat de kwartaalaansluiting van check\_completeness over: bij ESEF-jaaromzet 101 en vier gekozen documentkwartalen van 25 toont het overzicht voor alle kwartalen usable=true en attention=null, terwijl hetzelfde snapshot ze conflicterend verklaart, waardoor CLI en dossier …
+  - middel: Een opgeslagen CostOfSales-feit met decimals=-1000001 passeert de importnormalisatie maar veroorzaakt nog steeds een niet-afgevangen decimal.Overflow tijdens de rekencontrole, waardoor bevestiging en snapshotacties afbreken in plaats van de begrensde controlebevinding die AC3 vereist.
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `224aab334876`, spec `19e0815ad64e`, bevindingen: 1
+  - middel: Een CostOfSales-feit met decimals=-1000001 passeert aantoonbaar de importnormalisatie maar veroorzaakt nog steeds een niet-afgevangen decimal.Overflow tijdens de rekencontrole, waardoor bevestiging en snapshotacties afbreken in plaats van de begrensde controlebevinding die AC3 vereist.
+
+### Acceptatieproeven
+
+- Versie `fb2ec323c63d`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-11 03:51:51: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

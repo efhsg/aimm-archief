@@ -478,7 +478,7 @@ Securities-model mag na deze validatie worden vervangen
    controles bewijzen op zichzelf geen fout. Een bronconflict wordt niet door een
    informatief EODHD-verschil opgeheven. Gelijke bronwaarden behouden de status
    `bevestigd`; bruikbaar ESEF zonder gelijke tweede bron krijgt `leidend`.
-   De beperkte uitwerking staat in de [spec ESEF leidend](../.ai/features/esef-leidend/spec.md).
+   De beperkte uitwerking staat in de [spec ESEF leidend](../.ai/features/.archive/esef-leidend/spec.md).
    Bestaande snapshots worden niet herberekend. Documentextractie en kalenderautomatisering
    zijn hiermee niet opgedragen; de bronregel voor automatische documentextractie blijft open.
 

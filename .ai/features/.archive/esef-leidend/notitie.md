@@ -3,9 +3,9 @@
 **Status:** voorstel van 10 november 2026; richting voor punten 1, 2, 5 en 6 vastgesteld
 in de strategische intake van 11 november. De onderstaande oorspronkelijke voorstellen
 zijn historisch; de afbakening en besluiten hieronder gaan voor. De
-[canonical-validatie](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+[canonical-validatie](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
 bevat de aangepaste besluiten 8 en 9.
-**Aanleiding:** de acceptatieproef van run 116 ([bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md))
+**Aanleiding:** de acceptatieproef van run 116 ([bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md))
 en twee uitspraken van Erwin op 10 november: handmatig vullen door de gebruiker is niet
 zinvol, en ESEF is altijd leidend boven EODHD.
 
@@ -27,7 +27,7 @@ zinvol, en ESEF is altijd leidend boven EODHD.
   document, pagina of passage, en waarde.
 - **Besluit 9:** ESEF is de primaire bron voor jaarcijfers. Een waarde is bevestigd als
   twee onafhankelijke bronsoorten gelijk zijn; een verschil is een conflict voor de eigenaar.
-- **Snapshot** ([keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md), keuzes 1 en 2):
+- **Snapshot** ([keuze en snapshot](../f2-9-keuze-snapshot/spec.md), keuzes 1 en 2):
   `bevestigd` telt vanzelf. Bij `één bron` is alleen een documentwaarde te kiezen; een
   waarde van alleen ESEF telt pas na een handmatige waarneming.
 
@@ -99,9 +99,9 @@ waarde.
 
 ## Vervolg
 
-Eerst [ESEF leidend](spec.md), daarna [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md).
-De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde. De kern van
-[bevestiging: contract](../f2-9-bevestiging-contract/spec.md) is al gebouwd in run 116;
+Eerst [ESEF leidend](spec.md), daarna [snapshots in het dossier](../../f2-9-dossier-snapshot/spec.md).
+De [todo](../../../../project/aimm_todo.md) beheert de bouwvolgorde. De kern van
+[bevestiging: contract](../../f2-9-bevestiging-contract/spec.md) is al gebouwd in run 116;
 de daar genoemde open controles blijven zichtbaar.
 
 Punt 7 kan later een kleine kalender-spec krijgen. Punten 3/4 vragen een afzonderlijke

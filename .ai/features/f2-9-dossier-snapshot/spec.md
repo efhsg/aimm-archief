@@ -2,7 +2,7 @@
 
 **Status:** opgesteld op 10 november 2026, door de auteur herzien op 11 november na triage
 van ESEF leidend; ter beoordeling door Erwin. Start na de release van
-[ESEF leidend](../esef-leidend/spec.md). [Bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)
+[ESEF leidend](../.archive/esef-leidend/spec.md). [Bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)
 is al gereleased. De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde.
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** [keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md) leverde

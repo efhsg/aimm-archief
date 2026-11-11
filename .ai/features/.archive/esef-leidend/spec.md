@@ -2,9 +2,9 @@
 
 **Status:** herzien op 11 november 2026 na triage; implementatie en acceptatie staan open.
 **Feature-slug:** esef-leidend
-**Plan:** [fase 2, F2.7/F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Grondslag:** [besluiten 8/9](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur),
-[MVP](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen) en
+**Plan:** [fase 2, F2.7/F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Grondslag:** [besluiten 8/9](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur),
+[MVP](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen) en
 [besluitnotitie](notitie.md); de richting is vóór implementatie vastgelegd.
 **Triage:** [afhandeling F-01 t/m F-14](triage.md).
 
@@ -63,7 +63,7 @@ Vergelijk steeds dezelfde combinatie van begrip, kalenderperiode of datum, eenhe
 
 Bevestiging, overzicht, keuze en snapshot volgen dezelfde lokaal gelezen invoer. Application
 levert de bronnoteringen; frontend en transport kopiëren de regel niet. Het
-[Evidence-contract](../f2-9-bevestiging-contract/spec.md) is het bestaande vertrekpunt.
+[Evidence-contract](../../f2-9-bevestiging-contract/spec.md) is het bestaande vertrekpunt.
 Kalenderkoppeling, definities en rapportageselectie veranderen niet. Vergelijk bronwaarden
 exact, zonder afrondingsmarge; maak verschillende perioden, eenheden of valuta niet stil gelijk.
 
@@ -212,7 +212,7 @@ Alle bedragen in AC1–AC9 zijn synthetisch; gebruik geen echte leveranciersdata
 
 ## Meetbare acceptatie
 
-Voer AC1–AC10 uit met de controles volgens [testing.md](../../../.claude/rules/testing.md).
+Voer AC1–AC10 uit met de controles volgens [testing.md](../../../../.claude/rules/testing.md).
 De korte browsercontrole behoeft geen nieuwe componenttests; de live-acceptatie volgt hieronder.
 
 ## Beoordeelbare acceptatie
@@ -271,4 +271,4 @@ reden. Het schrijven van de spec voert deze proef niet uit.
 
 **Raakt:** Evidence, bestaande snapshot-JSON en vingerafdruk, CLI/HTTP-bevestiging, dossier en live-proef.
 Geen nieuwe tabellen of opgeslagen enumwaarden; oude inhoud blijft gelijk.
-De [todo](../../../project/aimm_todo.md) bepaalt de volgorde met dossier-snapshot.
+De [todo](../../../../project/aimm_todo.md) bepaalt de volgorde met dossier-snapshot.
