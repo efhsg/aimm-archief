@@ -6,9 +6,12 @@
 # env-bestand van het wegwerpproject als .env en de hooks van .githooks actief.
 # Doorloop: --require-backup zonder databasevolume weigert; eerste deploy; een
 # geslaagde release (merge, check.sh, push, deploy met back-up in de succesregel), ook
-# met een gelijknamige tag op een andere commit; een
+# met een gelijknamige tag op een andere commit en met gewijzigde en niet-gevolgde
+# Markdown buiten de buildcontext; een
 # herhaalde aanroep daarna (geen merge, geen deploy); een herhaalde aanroep na een
-# merge zonder push (alleen check.sh, push en deploy); check.sh rood (lokale merge
+# merge zonder push (voorcontrole, check.sh, push en deploy); een andere niet-gepushte
+# commit naast die merge (exit 2); niet-gevolgde Markdown in de buildcontext (de
+# voorcontrole van de deploy weigert vóór de merge, exit 2); check.sh rood (lokale merge
 # ongedaan, exit 1); een verschoven basis (exit 3, niets gewijzigd); een revert en een
 # herhaalde revert; de weigering van een revert van een merge met een migratie (exit 2);
 # geen geheimen in de logs.
@@ -115,14 +118,27 @@ tip1=$(g rev-parse feature/proef-1)
 # Een gelijknamige tag op een andere commit: release.sh merget de gecontroleerde branch.
 branch_commit tag-bron backend/src/aimm/__init__.py "# verify-release: commit van de tag"
 must g tag feature/proef-1 tag-bron
+# Markdown buiten de buildcontext houdt de release niet tegen en blijft staan.
+printf '\nverify-release: lokale wijziging\n' >>"$repo/README.md"
+must mkdir -p "$repo/.ai/features/proef"
+printf '# verify-release: niet-gevolgde spec\n' >"$repo/.ai/features/proef/spec.md"
+# Met een spatie in de naam: Git zet zo'n pad in de gewone status tussen aanhalingstekens.
+printf '# verify-release: notities\n' >"$repo/.ai/features/proef/losse notities.md"
+markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" "$repo/.ai/features/proef/losse notities.md" | cksum; }
+markdown_before=$(markdown)
 release feature/proef-1
 [ "$release_rc" -eq 0 ] || fail "release faalde (exit $release_rc)"
+expect "Voorcontrole geslaagd"
 merge1=$(g rev-parse HEAD)
 [ "$(g rev-parse HEAD^2)" = "$tip1" ] || fail "HEAD is geen merge van feature/proef-1"
 [ "$(git -C "$origin_repo" rev-parse main)" = "$merge1" ] || fail "origin/main is niet de merge"
 expect "LAAG 1 GESLAAGD"
 expect_success_line "$(g rev-parse --short "$merge1")"
 expect "RELEASE GESLAAGD: merge $merge1"
+[ "$(markdown)" = "$markdown_before" ] ||
+    fail "de release wijzigde README.md of de niet-gevolgde spec"
+must g checkout --quiet -- README.md
+must rm -r "$repo/.ai/features/proef"
 must g show HEAD:backend/src/aimm/__init__.py
 expect_not "commit van de tag"
 say "Merge $merge1 gepusht en gedeployd met back-up"
@@ -147,11 +163,38 @@ release feature/proef-2
 [ "$release_rc" -eq 0 ] || fail "release na een merge zonder push faalde (exit $release_rc)"
 expect "Al gemerged"
 expect "De merge is nog niet gepusht"
+expect "Voorcontrole geslaagd"
 expect "LAAG 1 GESLAAGD"
 expect_success_line "$(g rev-parse --short "$merge2")"
 [ "$(g rev-parse HEAD)" = "$merge2" ] || fail "release maakte een tweede merge"
 [ "$(git -C "$origin_repo" rev-parse main)" = "$merge2" ] || fail "origin/main is niet de merge"
 [ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"
+
+begin "Andere niet-gepushte commit naast een merge zonder push: exit 2"
+branch_commit feature/proef-3 backend/src/aimm/securities/__init__.py "# verify-release: wijziging 3"
+must g merge --no-ff --no-edit feature/proef-3
+printf '\nverify-release: niet-gepushte commit\n' >>"$repo/README.md"
+must g commit --quiet -am "verify-release: andere niet-gepushte commit"
+before=$(state)
+release feature/proef-3
+[ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij een andere niet-gepushte commit; kreeg $release_rc"
+expect "andere niet-gepushte commits"
+expect "Er is niets gewijzigd."
+[ "$(state)" = "$before" ] || fail "weigering wijzigde de toestand"
+must g reset --quiet --hard origin/main
+
+begin "Niet-gevolgde Markdown in de buildcontext: de voorcontrole weigert vóór de merge"
+branch_commit feature/notities backend/src/aimm/securities/__init__.py "# verify-release: notities"
+: >"$repo/backend/notes.md"
+before=$(state)
+release feature/notities
+[ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij backend/notes.md; kreeg $release_rc"
+expect "Geweigerd: de deploy zou weigeren: niet-gecommitte of niet-gevolgde bestanden"
+expect "backend/notes.md"
+expect "Er is niets gewijzigd."
+expect_not "=== Merge"
+[ "$(state)" = "$before" ] || fail "weigering wijzigde de toestand"
+must rm "$repo/backend/notes.md"
 
 begin "check.sh rood: lokale merge ongedaan, exit 1, geen push of deploy"
 must g switch --quiet -c feature/rood main

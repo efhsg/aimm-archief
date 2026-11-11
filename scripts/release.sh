@@ -6,6 +6,8 @@
 # mergeresultaat draait):
 #   1. de hoofdmap staat op main, is schoon en gelijk aan origin/main (na git fetch);
 #      ongecommitte *.md die de merge niet raakt mag blijven staan (niet bij --revert);
+#      `deploy.sh --check --require-backup` slaagt, zodat een release die niet kan
+#      deployen weigert vóór de merge en de push;
 #   2. main heeft sinds de merge-base alleen *.md gewijzigd en `git merge-tree` meldt
 #      geen conflict;
 #   3. git merge --no-ff;
@@ -119,7 +121,8 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "$root is geen Git-we
     refuse "$root is een gekoppelde worktree, niet de hoofdmap; draai het script in de hoofdmap"
 current=$(git symbolic-ref -q --short HEAD)
 [ "$current" = main ] || refuse "de hoofdmap staat op ${current:-een losse HEAD}, niet op main"
-changes=$(git status --porcelain --untracked-files=all)
+# -z: paden letterlijk (ook met een spatie), één per regel; zie scripts/deploy.sh.
+changes=$(git status --porcelain -z --untracked-files=all --no-renames | tr '\n\0' '\001\n')
 # Ongecommitte Markdown hindert een branchmerge niet, tenzij de merge hetzelfde bestand raakt.
 dirty_md=$(printf '%s\n' "$changes" | sed -n 's/^.. \(.*\.md\)$/\1/p')
 blocking=$(printf '%s\n' "$changes" | grep -v '^.. .*\.md$' || true)
@@ -135,6 +138,9 @@ remote=$(git rev-parse --verify -q refs/remotes/origin/main) || refuse "geen ori
 head=$(git rev-parse HEAD)
 git merge-base --is-ancestor "$remote" "$head" ||
     refuse "main ($(short "$head")) loopt achter op of wijkt af van origin/main ($(short "$remote")); pull eerst"
+# Dezelfde voorwaarden als de deploy na de push, behalve main = origin/main.
+run sh scripts/deploy.sh --check --require-backup ||
+    refuse "de deploy zou weigeren: $(sed -n 's/^Geweigerd: //p' "$out" | head -n 1)"
 
 # Doel: de commit die in main moet zitten en live moet staan.
 target=
@@ -144,7 +150,8 @@ if [ "$mode" = branch ]; then
     if git log --format=%B "$head..$target" | grep -qiE '^[[:space:]]*co-authored-by:'; then
         refuse "een commit op $arg heeft een regel Co-Authored-By: (.claude/rules/commits.md)"
     fi
-    overlap=$(git diff --name-only "$head" "$target" | grep -Fx -e "$dirty_md" || true)
+    overlap=$(git diff --name-only -z "$head" "$target" | tr '\n\0' '\001\n' |
+        grep -Fx -e "$dirty_md" || true)
     [ -z "$dirty_md" ] || [ -z "$overlap" ] ||
         refuse "de merge raakt ongecommitte bestanden: $(echo $overlap); commit of verplaats ze eerst"
 else

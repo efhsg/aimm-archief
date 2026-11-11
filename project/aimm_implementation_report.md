@@ -1654,3 +1654,98 @@ Documentcontrole: `git diff --check` en controle van lokale verwijzingen eindigd
 beide met exit 0; vier verwijzingen, nul fouten. Log:
 `artifacts/f2-8-bouwvolgorde-20261111-checks.log`. Geen testruns voor
 deze wijziging aan uitsluitend Markdown.
+
+## Releasebeveiliging (Claude, 11 november 2026)
+
+Branch `feature/release-beveiliging`, worktree via de PromptManager-tool; opdracht
+[.ai/features/release-beveiliging/spec.md](../.ai/features/release-beveiliging/spec.md).
+Niet gemerged; aimm-dev is niet gebruikt of gewijzigd.
+
+`deploy.sh` staat ongecommitte Markdown buiten de buildcontext toe; de context volgt uit de
+`!`-regels van `.dockerignore`. `deploy.sh --check` controleert dezelfde voorwaarden zonder
+build, start, migratie, back-up of log, en zonder de eis `main` = `origin/main`; `release.sh`
+draait die voorcontrole in stap 1, vóór de merge. `backend/tests/test_migrations.py` eist
+één Alembic-head en unieke revisie-ID's. De lusregel voor migratienummers staat in
+`.claude/rules/workflow.md`, de hoofdmapregel bij de release in de README.
+
+### Bouw
+
+| Controle | Commando | Exit | Bron | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | werkboom vóór `d94029d` | `check-20261111T190833Z.log` |
+| Integratie | `docker compose run --build --rm test` | 0, 125 geslaagd | `d94029d` | `run-integration.out` |
+| Deploy | `sh scripts/verify-deploy.sh` | 0 | `d94029d` | `verify-deploy-20261111T190927Z.log` |
+| Release | `sh scripts/verify-release.sh` | 0 | `2ffb405` | `verify-release-20261111T191317Z.log` |
+
+De eerste `verify-release` op `d94029d` faalde in de proef zelf: een `must` overschreef de
+uitvoer van de release vóór de `expect`-regels. Hersteld in `2ffb405` (amend); de release
+zelf slaagde ook in die run. Zelfcontrole: 1 punt hersteld (Correct).
+
+### Ontvangen review
+
+Beoordelaar: OpenAI/Codex, `/review-changes` in een andere sessie, door Erwin geplakt.
+Letterlijke bevindingen:
+
+```text
+### Review feature/release-beveiliging (OpenAI/Codex)
+
+**FAIL** (t/m `2ffb405`; scope `65617651e155e9e806d9f9c7ef1a59a69043a341..2ffb405186baedd728f5c848cd2e90f4900bef9a`).
+
+**Bevindingen**
+
+- [scripts/deploy.sh:92](/projects/aim/aimm-feature-release-beveiliging/scripts/deploy.sh:92) — **hoog** — Toegestane Markdown met spaties in de bestandsnaam blokkeert de deploy en `--check`. Git geeft bijvoorbeeld `project/losse notities.md` weer als `"project/losse notities.md"`. Na `sed` blijven de aanhalingstekens staan, waardoor `*.md` niet matcht en exit 2 volgt. Dit schendt Resultaat 1 van de opdracht. Het quoteergedrag staat in de [Git-documentatie](https://git-scm.com/docs/git-status#_short_format). Herstel: verwerk NUL-gescheiden status met een geschikte parser; controleer ook de overeenkomstige parser in `release.sh`. `[ZEKER]` **Open vóór merge**
+- Het implementatieverslag bevat geen uitvoeringsbewijs voor deze wijziging. Er zijn wel logs: `verify-release-20261111T191317Z.log` toont succes op de eindcommit; `verify-deploy-20261111T190927Z.log` toont succes op `d94029d`, met dezelfde deploycode. Het losse `check-20261111T190833Z.log` eindigt met `LAAG 1 GESLAAGD`, maar noemt geen bron-SHA. Leg commando, exitstatus, versie en logpad vast. **Gecontroleerd** Alle zeven gewijzigde bestanden volledig gelezen, plus opdracht en aanroepers; normale en falende releasepaden, hervatting, rollback, buildcontext, back-upvoorwaarden en migratieketen beoordeeld. Hergebruik gecontroleerd tegenover `release.sh`, `verify-lib.sh` en Alembic. De werkboom is schoon; geen bestanden gewijzigd en geen controles uitgevoerd.
+```
+
+### Triage
+
+**Review:** OpenAI/Codex, FAIL t/m `2ffb405`; actuele HEAD bij aanvang `2ffb405`.
+**Punten:** 2 | **Afgewezen:** 0 | **Geldig:** 1 (hoog 1) | **Informatie:** 1
+**Status:** HERSTEL VÓÓR MERGE
+
+1. **Geldig, hoog, S — Markdown met een spatie blokkeert deploy en release.** Bevestigd in
+   een wegwerprepository: `git status --porcelain` geeft `?? "project/losse notities.md"`,
+   ook met `core.quotePath=false`. In `release.sh` faalde hetzelfde eerder: de eigen filter
+   telde zo'n pad als blokkerend. Het faalde dicht; er kwam nooit iets extra in een image.
+2. **Informatie — bewijs in het verslag.** Het verslag volgt in de triage en bij
+   `/finalize-changes`; dit hoofdstuk legt het vast, nu met de bron-SHA per log.
+
+### Herstel
+
+`50916be`: `deploy.sh` en `release.sh` lezen `git status --porcelain -z --no-renames`,
+met `tr '\n\0' '\001\n'`; `release.sh` leest de mergepaden met `git diff --name-only -z`.
+Zo is elk pad letterlijk één regel; een regelovergang in een naam wordt `\001` en houdt
+begin en extensie van het pad. Beide verify-proeven met Markdown buiten de buildcontext
+hebben er `.ai/features/proef/losse notities.md` bij. Een proef in een wegwerprepository
+liet README, `docs/losse notities.md`, `é.md` en een naam met een regelovergang door, en
+blokkeerde `backend/notes x.md` en `x y.py`.
+
+`sh scripts/verify-select.sh 2ffb405` selecteerde `check.sh`, `verify-deploy` en
+`verify-release`.
+
+| Controle | Commando | Exit | Bron | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | `50916be` | `check-20261111T192755Z.log` |
+| Deploy | `sh scripts/verify-deploy.sh` | 0, `ALLE CONTROLES GESLAAGD` | `50916be` | `verify-deploy-20261111T192757Z.log` |
+| Release | `sh scripts/verify-release.sh` | 0, `ALLE CONTROLES GESLAAGD` | `50916be` | `verify-release-20261111T192758Z.log` |
+
+Zelfcontrole op de herstel-diff: geen punten. Andere parsers van `git status` in `scripts/`
+die Markdown filteren zijn er niet.
+
+### Afronding
+
+`/finalize-changes` volgens `.claude/skills/finalize-changes.md`, op de branch na `67d757f`.
+
+- **Opdracht:** Resultaat 1–6 en Meetbare acceptatie 1–4 zijn gehaald; het bewijs staat in
+  de tabellen hierboven. Beoordeelbare acceptatie: de toegestane paden volgen uit
+  `.dockerignore`, `--check` loopt door dezelfde voorwaarden als de deploy, de lusregel
+  staat alleen in `.claude/rules/workflow.md`. Invariant: `.ai/loop.json` is ongewijzigd
+  (`git diff --name-only main...HEAD -- .ai/loop.json` leeg).
+- **Acceptatietest eigenaar:** `grep -n "nieuwe migratie" .claude/rules/workflow.md` geeft
+  één regel onder Lus van PromptManager; `grep -n -i "markdown" README.md` toont bij de
+  release de uitleg over ongecommitte Markdown buiten `backend/` en `frontend/`.
+- **Bewijs op de eindcommit:** sinds `50916be` wijzigt alleen Markdown
+  (`git diff --name-only 50916be..HEAD`), dus de logs van `50916be` gelden; geen nieuwe runs.
+- **Triage:** het geldige punt is hersteld; geen todo-punt nodig.
+- **Open:** het oudere verslag "Deploy van aimm-dev" noemt nog vijf weigeringen; dat is
+  geschiedenis en blijft staan.
