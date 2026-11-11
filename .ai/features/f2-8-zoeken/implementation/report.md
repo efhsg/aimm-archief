@@ -242,3 +242,72 @@ Open in deze ronde:
   en README.
 - Een bestaande database met de oude `0016` krijgt de nieuwe kolom niet vanzelf. Alleen
   deze branch had `0016`; de worktree-database is daarom met `down --volumes` geleegd.
+
+## Herstelronde 4 (R4-F1)
+
+Startcommit van de ronde: `2cefcb9`; herstelcommit `d531849`.
+
+- **R4-F1** (Resultaat 2: woordgroep). Oorzaak: de vector voegde de talen samen met `||`.
+  Dat verschuift de Nederlandse posities tot achter de Engelse; de tussenruimte van ronde 3
+  verdwijnt zodra posities boven 16.383 samenvallen. Zo trof `"tax income"` het Engelse `tax`
+  op 16.382 gevolgd door het Nederlandse `incom` op 16.383. Ook met één taal trof een
+  woordgroep ten onrechte: een woord op 16.382 en elk later woord (afgekapt op 16.383) staan
+  dan "naast elkaar".
+- **Herstel** in migratie `0016`: geen `||` en geen tussenruimte meer. De IMMUTABLE functie
+  `evidence.passage_search_vector(text)` zet de Engelse en de Nederlandse vorm van elk woord op
+  de echte woordpositie. Dat kan, omdat beide configuraties dezelfde parser en dus dezelfde
+  posities hebben (gecontroleerd met een gemengde zin met stopwoorden, getallen, e-mail en URL).
+  Elke positie boven 15.383 wordt 16.383. Woorden in die zone hebben onderling afstand 0, en
+  tot een woord ervoor minstens 1.000; een term van 200 tekens vraagt nooit zo'n afstand. Een
+  woordgroep voorbij positie 15.383 wordt zo gemist, nooit ten onrechte gevonden; losse woorden
+  blijven vindbaar. De grens van 100.000 tekens, beide taalconfiguraties, de querybouwer en
+  de route zijn ongewijzigd. README en ARCHITECTURE.md beschrijven dit.
+- **Regressietest** `test_een_woordgroep_loopt_niet_over_de_grens_tussen_de_talen`, uitgebreid:
+  één document met "Income taxes.", `"Income " + 8190 × "net loss " + "tax."` (73.721 tekens),
+  een passage met `tax` op positie 16.382 en `other income` daarna, en "Tax income rose.".
+  `"tax income"` vindt alleen passage 4; `"income taxes"` alleen passage 1; `"net loss"`
+  passage 2 en 3.
+
+| Commando | Exit | Resultaat | Log |
+|---|---|---|---|
+| `docker compose run --rm -T test python - < artifacts/f28-r4-proef.py` (querybouwer van de adapter; oude expressie tegenover `evidence.passage_search_vector`) | 0 | zie hieronder | `artifacts/f28-r4-proef.log` |
+| `docker compose run --build --rm test pytest -q tests/test_passage_search_integration.py -k grens_tussen` met de oude `0016` | 1 | `1 failed`: `"tax income"` gaf passage 3 | `artifacts/r4-test-old.log` |
+| `docker compose run --build --rm test pytest -q tests/test_passage_search_integration.py` (nieuwe `0016`) | 0 | `18 passed in 30.98s` | `artifacts/r4-passage-search.log` |
+| `uv run ruff format --check .`, `ruff check .`, `mypy src tests` (backend) | 0 | `All checks passed!`; `no issues found in 66 source files` | `artifacts/r4-backend-lint.log` |
+| `sh scripts/verify-select.sh 2cefcb9` | 0 | `check.sh`, `test`, `verify-f2.6` | console |
+| `sh scripts/verify-f2.6.sh` (op `d531849`) | 0 | `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261111T161121Z.log` |
+
+Beslissende uitvoer van de proef (passages: `kort` "Income taxes.", `lang` de reproductie
+van 73.721 tekens, `grens` met `tax` op 16.382, `echt` "Tax income rose.", plus drie korte):
+
+```
+lengte lang: 73721
+"tax income"                     oud   ['lang', 'grens', 'echt']
+"tax income"                     nieuw ['echt']
+"income taxes"                   oud   ['kort', 'belasting', 'zonder']
+"income taxes"                   nieuw ['kort', 'belasting', 'zonder']
+before OR tax                    oud   ['kort', 'lang', 'grens', 'echt', 'voor', 'belasting', 'zonder']
+before OR tax                    nieuw ['kort', 'lang', 'grens', 'echt', 'voor', 'belasting', 'zonder']
+tax -belastingen                 oud   ['kort', 'lang', 'grens', 'echt', 'zonder']
+tax -belastingen                 nieuw ['kort', 'lang', 'grens', 'echt', 'zonder']
+"net loss"                       oud   ['lang', 'grens']
+"net loss"                       nieuw ['lang', 'grens']
+```
+
+Via de zoekroute dekken de integratietests dezelfde gevallen: de nieuwe regressietest, en
+`before OR tax` en `tax -belastingen` in de bestaande stopwoord- en uitsluitingstests. Ook
+`"income before income taxes"`, de 2-MiB-grens (`grensvoor`/`grensna`) en `is`/`"`/`-`
+blijven groen. De selectie gaf `check.sh` en `test`; die draait de server zelf.
+
+Zelfcontrole: 2 punten hersteld (Correct: een proefbewering `"net loss tax"` viel in de
+afgekapte zone en is geschrapt; Consistent: commentaar in de adapter en ARCHITECTURE.md
+noemen de echte woordpositie).
+
+Open in deze ronde:
+
+- Het acceptatiepad (live-script en browsercontrole op pagina 3) is ongewijzigd en in deze
+  ronde niet opnieuw gedraaid. Pagina 3 van het jaarverslag heeft ruim minder dan 15.383
+  woordposities, dus de afgekapte zone raakt die treffer niet.
+- Een database met een eerdere `0016` krijgt de functie niet vanzelf. Alleen deze branch had
+  `0016`; de database van de worktree is leeg en de testdatabase wordt per run opnieuw opgebouwd.
+- Het eenmalige proefscript staat in `artifacts/f28-r4-proef.py`.
