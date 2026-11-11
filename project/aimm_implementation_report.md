@@ -1731,3 +1731,21 @@ blokkeerde `backend/notes x.md` en `x y.py`.
 
 Zelfcontrole op de herstel-diff: geen punten. Andere parsers van `git status` in `scripts/`
 die Markdown filteren zijn er niet.
+
+### Afronding
+
+`/finalize-changes` volgens `.claude/skills/finalize-changes.md`, op de branch na `67d757f`.
+
+- **Opdracht:** Resultaat 1–6 en Meetbare acceptatie 1–4 zijn gehaald; het bewijs staat in
+  de tabellen hierboven. Beoordeelbare acceptatie: de toegestane paden volgen uit
+  `.dockerignore`, `--check` loopt door dezelfde voorwaarden als de deploy, de lusregel
+  staat alleen in `.claude/rules/workflow.md`. Invariant: `.ai/loop.json` is ongewijzigd
+  (`git diff --name-only main...HEAD -- .ai/loop.json` leeg).
+- **Acceptatietest eigenaar:** `grep -n "nieuwe migratie" .claude/rules/workflow.md` geeft
+  één regel onder Lus van PromptManager; `grep -n -i "markdown" README.md` toont bij de
+  release de uitleg over ongecommitte Markdown buiten `backend/` en `frontend/`.
+- **Bewijs op de eindcommit:** sinds `50916be` wijzigt alleen Markdown
+  (`git diff --name-only 50916be..HEAD`), dus de logs van `50916be` gelden; geen nieuwe runs.
+- **Triage:** het geldige punt is hersteld; geen todo-punt nodig.
+- **Open:** het oudere verslag "Deploy van aimm-dev" noemt nog vijf weigeringen; dat is
+  geschiedenis en blijft staan.
