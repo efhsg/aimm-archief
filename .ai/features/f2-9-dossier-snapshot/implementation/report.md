@@ -99,3 +99,32 @@ e2e-image verwijderd.
 - Het weglaten van nullen aan het eind van de fractie geldt alleen in het snapshotscherm;
   Bevestiging toont `89.356.000.000,0` voor dezelfde ESEF-waarde.
 - Zelfcontrole: 1 punt hersteld (Correct: weergave `89.356.000.000,0` week af van stap 2.5).
+
+## Herstelronde: R1-F1
+
+Start van de ronde: `753f348`. Geen code- of scriptwijziging; alleen dit verslag.
+
+- **R1-F1** (inrichting van stap 2.1 buiten de seed): niet door de bouwer te herstellen.
+  De oorzaak zit in de tekst van `spec.md`, niet in `.promptmanager/acceptance-start.sh`.
+  Stap 2.1 schrijft voor dat de eigenaar het dossier inricht zoals stap 2.1 tot en met 2.4
+  van [bevestiging in het dossier](../../.archive/f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar):
+  het aandeel in de browser, `aimm import esef … --filing 23719` uit het openbare register,
+  twee boekjaren via `aimm kalender` en het jaarverslag vanaf de URL. Die inrichting hoort bij
+  de test; een seed die het aandeel al maakt, laat stap 2.1 op een bestaand aandeel stuiten.
+  Een fictieve seed kan de vereiste waarden niet leveren: `89.356.000.000 EUR`, filing 23719
+  en het jaarverslag zijn echte brondata. Een echte filing of het jaarverslag hoort niet in
+  Git (zie [ESEF-import, R7-F2](../../.archive/esef-import/implementation/report.md#eigenaarsakkoord-r7-f1-r7-f2)).
+  Alleen Erwin kan `spec.md` wijzigen.
+- **Uitvoerbaarheid.** De inrichting gebruikt geen sleutel en geen betaalde request. De
+  acceptatie van bevestiging in het dossier liep met dezelfde inrichting in de eigen omgeving.
+  Deze run voerde stap 2.1 tot en met 2.8 al uit in het Compose-project van de werkboom (zie
+  Browsercontrole); sinds `36f8041` is geen code gewijzigd. Beide bronnen zijn op 11 november
+  2026 bereikbaar: `curl -I` op `https://filings.xbrl.org/api/filings/23719` en op de URL van
+  het jaarverslag gaf `200`.
+- **Besluit van Erwin nodig**, een van beide:
+  1. stap 2.1 houden zoals de spec hem beschrijft, met de inrichting uit gratis openbare
+     bronnen in de acceptatieomgeving, zoals bij bevestiging in het dossier;
+  2. de spec laten wijzigen, bijvoorbeeld de inrichting via een live verify-script of
+     stap 2 op fictieve data met andere verwachte waarden.
+
+Zelfcontrole herstel: geen.
