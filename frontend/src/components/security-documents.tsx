@@ -234,6 +234,9 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
   const [start, setStart] = useState(open);
+  // Telt de klikken op een treffer: elke klik maakt de lezer opnieuw aan op de beginpositie,
+  // ook als het dezelfde treffer is en de lezer intussen elders staat.
+  const [opened, setOpened] = useState(0);
   const scrolled = useRef(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -383,6 +386,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
     scrolled.current = false;
     setEditing(null);
     setStart({ documentId, position });
+    setOpened((value) => value + 1);
     setReading(documentId);
   }
 
@@ -492,7 +496,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
                 </div>
               )}
               {reading === document.id && document.extraction?.status === "gereed" && (
-                <DocumentReader key={`${document.id}-${start?.documentId === document.id ? start.position : 1}`}
+                <DocumentReader key={`${document.id}-${opened}`}
                   securityId={securityId} documentId={document.id}
                   filename={document.filename} pdf={document.media_type === "application/pdf"}
                   total={document.extraction.item_count ?? 1}

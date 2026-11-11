@@ -110,6 +110,23 @@ def test_woorden_stammen_en_woordgroepen_vinden_de_juiste_passage(
     assert len(hit["sha256"]) == 64
 
 
+def test_uitsluiten_geldt_voor_beide_taalvormen_van_het_woord(
+    runtime: Runtime, client: TestClient
+) -> None:
+    # "belastingen" is Engels `belastingen` en Nederlands `belast`; "before" is alleen in het
+    # Engels een stopwoord. Een uitsluiting telt in elke taal waarin het woord iets betekent.
+    ahold = _security(runtime)
+    document = _add(
+        client, ahold, b"Income taxes en belasting.\n\nIncome taxes before.\n\nIncome taxes.\n"
+    )
+
+    assert _found(client, ahold, "belastingen") == [(document, 1)]
+    assert sorted(_found(client, ahold, "-belastingen")) == [(document, 2), (document, 3)]
+    assert sorted(_found(client, ahold, "tax -belastingen")) == [(document, 2), (document, 3)]
+    assert _found(client, ahold, "tax -before -belastingen") == [(document, 3)]
+    assert _found(client, ahold, "tax -taxes") == []
+
+
 def test_documenttekst_met_tags_blijft_tekst(runtime: Runtime, client: TestClient) -> None:
     ahold = _security(runtime)
     _add(client, ahold, _REPORT)

@@ -15,6 +15,7 @@ rapportageverwijzing in `parameters` en het bereik van de selectie in `period_fr
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -195,12 +196,52 @@ def _to_origin(value: Mapping[str, Any]) -> DocumentOrigin:
     )
 
 
-# Zoeken in passages (F2.8 zoeken). De zoekterm geldt in beide taalconfiguraties van
-# `search_vector` (migratie 0016); een term die in beide leeg is, vindt niets.
-_PASSAGE_QUERY = (
-    "websearch_to_tsquery('english'::regconfig, :term) "
-    "|| websearch_to_tsquery('dutch'::regconfig, :term)"
+# Zoeken in passages (F2.8 zoeken). `search_vector` (migratie 0016) bevat elk woord in beide
+# taalvormen. Een zoekwoord treft daarom als een van zijn twee vormen voorkomt, en `-woord`
+# sluit uit als een van beide voorkomt. Een OF van de twee volledige taalqueries zou dat
+# omzeilen: `tax -belastingen` vond via de Engelse vorm alsnog een passage met "belasting".
+# Daarom wordt elke woordvorm in beide taalqueries de OF van de twee vormen van dat woord, en
+# moeten beide taalqueries treffen; elke taal houdt zo haar eigen stopwoorden en afstanden.
+# Een term die in beide talen leeg is, vindt niets.
+_PASSAGE_TERM_FORMS = (
+    "SELECT websearch_to_tsquery('english'::regconfig, :term)::text AS english, "
+    "websearch_to_tsquery('dutch'::regconfig, :term)::text AS dutch, "
+    "coalesce((SELECT json_agg(json_build_array(e.lexemes, n.lexemes) ORDER BY ordinality) "
+    "FROM ts_debug('english'::regconfig, :term) WITH ORDINALITY e "
+    "JOIN ts_debug('dutch'::regconfig, :term) WITH ORDINALITY n USING (ordinality) "
+    "WHERE e.lexemes <> '{}' OR n.lexemes <> '{}'), '[]'::json) AS words"
 )
+# Het fragment markeert de treffers van een van beide taalqueries; `ts_headline` zoekt per
+# taal een stuk tekst dat de hele query dekt, en de andere taalquery dekt daar niet altijd.
+_PASSAGE_QUERY = (
+    "CAST(:english AS tsquery) && CAST(:dutch AS tsquery) AS query, "
+    "CAST(:english AS tsquery) || CAST(:dutch AS tsquery) AS marked"
+)
+# Een woordvorm in de tekstvorm van een `tsquery`: tussen enkele aanhalingstekens, met een
+# aanhalingsteken verdubbeld en een backslash verdubbeld.
+_QUERY_LEXEME = re.compile(r"'(?:[^']|'')*'")
+
+
+def _quoted(lexeme: str) -> str:
+    return "'" + lexeme.replace("\\", "\\\\").replace("'", "''") + "'"
+
+
+def _with_both_forms(query: str, words: list[list[list[str] | None]], language: int) -> str:
+    """`query` met elke woordvorm van taal `language` (0 Engels, 1 Nederlands) als de OF van
+    de vormen van hetzelfde woord in beide talen."""
+    forms: dict[str, set[str]] = {}
+    for word in words:
+        both = {_quoted(lexeme) for lexemes in word for lexeme in lexemes or ()}
+        for lexeme in word[language] or ():
+            forms.setdefault(_quoted(lexeme), set()).update(both)
+
+    def alternatives(match: re.Match[str]) -> str:
+        options = sorted(forms.get(match[0], {match[0]}))
+        return options[0] if len(options) == 1 else f"({' | '.join(options)})"
+
+    return _QUERY_LEXEME.sub(alternatives, query)
+
+
 # `ts_headline` laat HTML-tags weg en kent geen escaping. Daarom: de stuurtekens van de
 # markering worden spaties en `<` tijdelijk `\x03`, over hetzelfde deel als de zoekvector.
 # Zo blijft letterlijke tekst als `<b>x</b>` tekst en zijn alleen eigen markeringen treffers.
@@ -1342,12 +1383,13 @@ class PostgresEvidenceStore:
         return None if row is None else DocumentPassage(row.document_id, row.position, row.text)
 
     def search_passages(self, security_id: UUID, term: str, limit: int) -> PassageSearch:
+        forms = self._session.execute(text(_PASSAGE_TERM_FORMS), {"term": term}).one()
         # Eerst de best passende `limit + 1` passages via de GIN-index; het fragment alleen
         # voor de getoonde `limit`, in de Engelse configuratie en anders de Nederlandse.
         rows = self._session.execute(
             text(
                 "WITH q AS MATERIALIZED (SELECT "  # noqa: S608 — vaste tekst
-                f"{_PASSAGE_QUERY} AS query), "
+                f"{_PASSAGE_QUERY}), "
                 "found AS MATERIALIZED (SELECT p.document_id, p.position, d.added_at, "
                 "ts_rank(p.search_vector, q.query) AS rank "
                 "FROM evidence.document_passages p CROSS JOIN q "
@@ -1362,7 +1404,7 @@ class PostgresEvidenceStore:
                 "SELECT s.document_id, d.filename, d.media_type, d.sha256, d.added_at, "
                 "w.withdrawn_at, s.position, CASE WHEN strpos(h.english, E'\\x01') > 0 "
                 "THEN h.english ELSE ts_headline('dutch'::regconfig, "
-                f"{_HEADLINE_TEXT}, q.query, :options) END AS headline, "
+                f"{_HEADLINE_TEXT}, q.marked, :options) END AS headline, "
                 "(SELECT count(*) FROM found) > :limit AS truncated "
                 "FROM shown s CROSS JOIN q "
                 "JOIN evidence.document_passages p "
@@ -1370,12 +1412,13 @@ class PostgresEvidenceStore:
                 "JOIN evidence.documents d ON d.id = s.document_id "
                 "LEFT JOIN evidence.document_withdrawals w ON w.document_id = s.document_id "
                 "CROSS JOIN LATERAL (SELECT ts_headline('english'::regconfig, "
-                f"{_HEADLINE_TEXT}, q.query, :options) AS english) h "
+                f"{_HEADLINE_TEXT}, q.marked, :options) AS english) h "
                 "ORDER BY s.rank DESC, s.added_at DESC, s.position, s.document_id"
             ),
             {
                 "security_id": security_id,
-                "term": term,
+                "english": _with_both_forms(forms.english, forms.words, 0),
+                "dutch": _with_both_forms(forms.dutch, forms.words, 1),
                 "limit": limit,
                 "options": _HEADLINE_OPTIONS,
             },
