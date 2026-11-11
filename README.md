@@ -29,6 +29,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
 | `scripts/verify-f2.9-live.sh` | Kalender, bevestiging met bronregel esef-leidend-1 (telling vóór en na, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-f2.9-acceptance-live.sh` | Richt de acceptatieomgeving van de werkboom in voor de browsercontrole van F2.9 snapshot: Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024 en het jaarverslag; alleen op aanvraag, zonder sleutel, nooit in de hoofdmap of op aimm-dev |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
