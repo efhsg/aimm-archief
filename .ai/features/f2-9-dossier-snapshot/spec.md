@@ -162,9 +162,20 @@ Na de bestaande CLI-stappen, via de API:
 
 2. **Browsercontrole** in de acceptatieomgeving van de branch (`ACCEPTANCE_URL`, het
    Compose-project van de werkboom). Geen sleutel en geen betaalde request.
-   1. Richt het dossier in zoals stap 2.1 tot en met 2.4 van
-      [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar):
-      Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024, en het jaarverslag.
+   1. Bereid het dossier voor met het live verify-script, in de werkboom van de branch en
+      in een schone acceptatieomgeving (na `.promptmanager/acceptance-start.sh`):
+
+      ```bash
+      sh scripts/verify-f2.9-acceptance-live.sh
+      ```
+
+      Verwacht: exit 0, `INRICHTING GESLAAGD` en `DOSSIER=<ACCEPTANCE_URL>/aandelen/<effect-id>`.
+      Het script richt in het Compose-project van de werkboom, uit gratis openbare bronnen,
+      Ahold Delhaize in met LEI 724500C9GNBV20UYRX36 (bevestigd via de rapportage-identiteit),
+      ESEF-filing 23719, boekjaren 2025 en 2024, en het jaarverslag vanaf de URL van
+      [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar)
+      stap 2.4 (extractie gereed). Het weigert in de hoofdmap en voor aimm-dev, en maakt
+      geen waarneming, keuze of snapshot. Open daarna de `DOSSIER`-URL in de browser.
    2. Leg in Bevestiging de waarneming `resultaat_voor_belasting` 2025 vast
       (2895000001 EUR, pagina 3) en kies de documentwaarde met reden "Proef".
       Leg voor `netto_omzet` geen waarneming of keuze vast; ESEF telt automatisch.
