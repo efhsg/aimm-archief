@@ -1609,7 +1609,7 @@ class Evidence:
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
-                snapshot_observations(values, confirmations),
+                snapshot_observations(values, state.checks),
                 snapshot_rulings(confirmations, state.current),
             )
         )

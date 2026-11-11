@@ -576,13 +576,7 @@ def _confirmation(
             "bevestigd" if len({v.source for v in values}) > 1 else "één bron"
         )
         return Confirmation(concept, period, on_date, status, tuple(values))
-    relevant = tuple(
-        c
-        for c in checks
-        if concept in CHECKED_CONCEPTS
-        and period is not None
-        and (c.start, c.end) == (period.start, period.end)
-    )
+    relevant = _period_checks(concept, target, checks)
     decisive = [v for v in values if v.source != "eodhd"]
     esef = next(v for v in values if v.source == "esef")
     blocking = [c for c in relevant if c.blocks]
@@ -618,6 +612,15 @@ def _confirmation(
         checks=relevant,
         blocked=blocked,
     )
+
+
+def _period_checks(
+    concept: str, target: _Target, checks: Iterable[FilingCheck]
+) -> tuple[FilingCheck, ...]:
+    """De controles over deze combinatie: alleen omzet en brutomarge, op begin en einde."""
+    if concept not in CHECKED_CONCEPTS or not isinstance(target, ReportingPeriod):
+        return ()
+    return tuple(c for c in checks if (c.start, c.end) == (target.start, target.end))
 
 
 def _show(value: SourceValue) -> str:
@@ -746,21 +749,23 @@ def snapshot_values(
 
 
 def snapshot_observations(
-    values: Iterable[SnapshotValue], confirmations: Iterable[Confirmation] = ()
+    values: Iterable[SnapshotValue], checks: Iterable[FilingCheck] = ()
 ) -> tuple[Observation, ...]:
     """De opgenomen waarden als gekozen waarnemingen voor `check_completeness`.
 
     `document_confirmed` komt van de opgenomen waarde: alleen een gelijke actieve
     documentwaarde draagt haar. Een ESEF-waarde telt via haar eigen bronregel; een
-    mislukte of foute controle uit `confirmations` maakt haar zonder documentwaarde
-    ongeldig. Een gekozen EODHD-waarde telt alleen als een documentwaarde gelijk was.
+    mislukte of foute controle uit `checks` over haar periode maakt haar zonder
+    documentwaarde ongeldig, ook als een keuze haar draagt en de actuele bevestiging
+    geen ESEF-waarde meer heeft. Een gekozen EODHD-waarde telt alleen als een
+    documentwaarde gelijk was.
     """
-    checks = {(c.concept, _target(c)): c.checks for c in confirmations}
+    checks = tuple(checks)
     observations: list[Observation] = []
     for value in values:
         document = any(s.source == "document" for s in value.sources)
         esef = any(s.source == "esef" for s in value.sources)
-        blocking = [c for c in checks.get((value.concept, _target(value)), ()) if c.blocks]
+        blocking = [c for c in _period_checks(value.concept, _target(value), checks) if c.blocks]
         observations.append(
             Observation(
                 value.concept,
@@ -894,14 +899,15 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     for choice in choices:
         keys.setdefault((choice.concept, choice.target))
     observations = {str(o.id): o for o in manual}
+    checks = tuple(checks)
     rows = [
-        _row(key, found.get(key), calendar, manual, choices, current.get(key), observations)
+        _row(key, found.get(key), calendar, manual, choices, current.get(key), observations, checks)
         for key in sorted(keys, key=_combination_order)
     ]
     return ConfirmationOverview(
         tuple(rows),
         tuple(CalendarGap(reason, tuple(keys)) for reason, keys in gaps.items()),
-        tuple(checks),
+        checks,
     )
 
 
@@ -935,6 +941,7 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     choices: tuple[Choice, ...],
     current: CurrentChoice | None,
     observations: Mapping[str, ManualObservation],
+    checks: tuple[FilingCheck, ...],
 ) -> OverviewRow:
     concept, target = key
     unit = _CONCEPTS[concept].unit
@@ -948,9 +955,17 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         not valid
     )
     if current is not None and valid:
-        usable = _choice_counts(current.choice, confirmation)
+        taken: SnapshotValue | None = _chosen_value(current.choice, confirmation)
+    elif confirmation is not None and confirmation.automatic:
+        taken = _confirmed_value(confirmation)
     else:
-        usable = confirmation is not None and confirmation.automatic
+        taken = None
+    problems, blocked = _taken_problems(taken, calendar, checks)
+    if confirmation is not None and confirmation.blocked is not None:
+        blocked = confirmation.blocked
+    with_esef = any(v.source == "esef" for v in values) or (
+        taken is not None and any(s.source == "esef" for s in taken.sources)
+    )
     return OverviewRow(
         concept=concept,
         unit=unit,
@@ -980,44 +995,62 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         ),
         choice_needed=choice_needed,
         notice=None if confirmation is None else confirmation.notice,
-        checks=() if confirmation is None else confirmation.checks,
-        blocked=None if confirmation is None else confirmation.blocked,
-        usable=usable,
-        attention=_attention(concept, confirmation, current, usable=usable),
+        checks=_period_checks(concept, target, checks) if with_esef else (),
+        blocked=blocked,
+        usable=problems == [],
+        attention=_attention(concept, status, current, problems, blocked),
     )
 
 
-def _choice_counts(choice: Choice, confirmation: Confirmation | None) -> bool:
-    """Telt deze keuze in een nieuw snapshot: een documentwaarde, of een waarde die een
-    gelijke actieve documentwaarde draagt; een ESEF-keuze ook zonder document als geen
-    controle in haar periode mislukt of fout is. Een EODHD-keuze vraagt het document."""
-    chosen = (choice.value, choice.unit, choice.currency)
-    values = () if confirmation is None else confirmation.values
-    if choice.source == "document" or any(
-        v.source == "document" and _key(v) == chosen for v in values
-    ):
-        return True
-    checks = () if confirmation is None else confirmation.checks
-    return choice.source == "esef" and not any(c.blocks for c in checks)
+def _taken_problems(
+    taken: SnapshotValue | None,
+    calendar: tuple[FiscalPeriod, ...],
+    checks: tuple[FilingCheck, ...],
+) -> tuple[list[str] | None, str | None]:
+    """Waarom een nieuw snapshot de opgenomen waarde `taken` niet als beschikbaar telt, met
+    dezelfde validatie als `check_completeness` tegen de actuele kalender (leeg: bruikbaar;
+    None: geen waarde); daarnaast de controleblokkade die haar zonder documentonderbouwing
+    tegenhoudt."""
+    if taken is None:
+        return None, None
+    (observation,) = snapshot_observations([taken], checks)
+    concept = _CONCEPTS[taken.concept]
+    target = _target(taken)
+    requirement = target
+    if isinstance(target, ReportingPeriod):
+        requirement = next(
+            (p.period for p in calendar if (p.kind, p.label) == (target.kind, target.label)),
+            target,
+        )
+    problems = _problems(concept, requirement, observation)
+    if _unconfirmed(concept, observation):
+        problems.append(_UNCONFIRMED)
+    blocked = (
+        "; ".join(observation.blocked)
+        if observation.blocked and not observation.document_confirmed
+        else None
+    )
+    return problems, blocked
 
 
 def _attention(
     concept: str,
-    confirmation: Confirmation | None,
+    status: OverviewStatus,
     current: CurrentChoice | None,
-    *,
-    usable: bool,
+    problems: list[str] | None,
+    blocked: str | None,
 ) -> str | None:
-    """Waarom de combinatie aandacht nodig heeft; None als dat niet zo is."""
+    """Waarom de combinatie aandacht nodig heeft; None als dat niet zo is. `problems` gaat
+    over de waarde die een nieuw snapshot zou opnemen; None als er geen is."""
     if current is not None and current.expired:
         return "vervallen keuze"
-    if usable:
+    if problems == []:
         return None
-    if confirmation is not None and confirmation.status == "conflict":
+    if status == "conflict":
         return "onopgelost conflict"
-    if confirmation is not None and confirmation.blocked is not None:
+    if blocked is not None:
         return "controleblokkade"
+    if problems:
+        return "ongeldige waarde: " + "; ".join(dict.fromkeys(problems))
     calculation = _CONCEPTS[concept].calculation
-    if calculation is not None:
-        return f"geen bruikbare waarde; blokkeert {calculation}"
-    return None
+    return None if calculation is None else f"geen bruikbare waarde; blokkeert {calculation}"

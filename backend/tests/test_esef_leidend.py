@@ -19,6 +19,7 @@ from aimm.evidence.completeness import (
     check_completeness,
     confirm,
     current_choices,
+    overview,
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
@@ -32,6 +33,7 @@ from aimm.evidence.contracts import (
     FinancialObservation,
     FiscalPeriod,
     ManualObservation,
+    OverviewRow,
     SnapshotValue,
     SourceKind,
     SourceValue,
@@ -301,13 +303,30 @@ def snapshot(
             _COMPANY,
             PEILDATUM,
             tuple(p.period for p in CALENDAR),
-            snapshot_observations(taken, confirmations),
+            snapshot_observations(taken, found or []),
             snapshot_rulings(confirmations, current),
         )
     )
     return taken, {
         (c.concept, c.period.label): c for c in result.combinations if c.period is not None
     }
+
+
+def rows(
+    values: list[SourceValue],
+    manual: list[ManualObservation] | None = None,
+    found: list[FilingCheck] | None = None,
+    choices: list[Choice] | None = None,
+) -> dict[tuple[str, str], OverviewRow]:
+    """Het overzicht in het dossier per (begrip, periode), uit dezelfde invoer als `snapshot`."""
+    manual = manual or []
+    current = current_choices(choices or [], manual)
+    result = confirm(CALENDAR, values, manual, found or [])
+    shown = overview(
+        CALENDAR, result, manual, choices or [], current, reference_date=PEILDATUM,
+        checks=found or [],
+    )  # fmt: skip
+    return {(r.concept, r.period.label): r for r in shown.rows if r.period is not None}
 
 
 def test_ac1_alleen_esef_telt_zonder_waarneming_of_keuze() -> None:
@@ -450,6 +469,46 @@ def test_ac5_en_ac6_een_esef_keuze_telt_alleen_zonder_blokkade_of_met_document()
     assert passing["netto_omzet", "2024"].status == "beschikbaar"
     assert failing["netto_omzet", "2024"].status == "ongeldig"
     assert carried["netto_omzet", "2024"].status == "beschikbaar"
+
+
+@pytest.mark.parametrize("sources", [[], [value("netto_omzet", "101", "eodhd", origin="L1")]])
+def test_een_esef_keuze_zonder_actuele_esef_waarde_blijft_geblokkeerd(
+    sources: list[SourceValue],
+) -> None:
+    """Na een herimport zonder omzetfeit (nil) koppelt de controle nog aan de periode."""
+    sources = [value("brutomarge", "40"), *sources]
+    old = [choice("netto_omzet", "esef", "100")]
+    failing = [check("fout")]
+    manual = [document("netto_omzet", "100")]
+
+    _, blocked = snapshot(sources, found=failing, choices=old)
+    _, carried = snapshot(sources, manual, failing, choices=old)
+    shown = rows(sources, found=failing, choices=old)["netto_omzet", "2024"]
+    supported = rows(sources, manual, failing, choices=old)["netto_omzet", "2024"]
+
+    assert blocked["netto_omzet", "2024"].status == "ongeldig"
+    assert "fout" in blocked["netto_omzet", "2024"].reasons[0]
+    assert (shown.usable, shown.attention) == (False, "controleblokkade")
+    assert [c.outcome for c in shown.checks] == ["fout"]
+    assert carried["netto_omzet", "2024"].status == "beschikbaar"
+    assert (supported.usable, supported.attention) == (True, None)
+
+
+@pytest.mark.parametrize(
+    ("amount", "currency", "problem"),
+    [("300", "USD", "valuta USD, verwacht EUR"), ("-1", "EUR", "teken past niet bij het begrip")],
+)
+def test_overzicht_telt_alleen_wat_het_snapshot_als_geldig_opneemt(
+    amount: str, currency: str, problem: str
+) -> None:
+    sources = [value("netto_omzet", amount, currency=currency)]
+
+    _, result = snapshot(sources)
+    row = rows(sources)["netto_omzet", "2024"]
+
+    assert (result["netto_omzet", "2024"].status, row.status) == ("ongeldig", "leidend")
+    assert problem in result["netto_omzet", "2024"].reasons
+    assert (row.usable, row.attention) == (False, f"ongeldige waarde: {problem}")
 
 
 def test_een_gekozen_eodhd_waarde_vraagt_nog_steeds_het_document() -> None:
