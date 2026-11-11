@@ -360,3 +360,75 @@ Zelfcontrole: geen.
 Open in deze ronde:
 
 - Het acceptatiepad (live-script en browsercontrole) is in deze ronde niet opnieuw gedraaid.
+
+## Release hervatten en browsercontrole acceptatie (11 november 2026)
+
+### Blokkade van de deploy
+
+Release #1178 mergede en pushte `main` (`origin/main = 7d2e17b`), maar `deploy.sh` weigerde
+door het ongevolgde bestand `.ai/features/lichtere-verify/spec.md` in de hoofdmap
+(`artifacts/release-20261111T164137Z.log` in de hoofdmap).
+
+Bij controle om 16:43Z stond dat bestand er al niet meer. Ik heb het niet verplaatst of
+verwijderd. Waarneming:
+
+- `git status --porcelain=v1` in `/projects/aim/aimm`: leeg; `## main...origin/main` op `7d2e17b`.
+- De map `.ai/features/` is gewijzigd om 16:42:52Z, 18 seconden na de weigering; de map
+  `lichtere-verify/` bestaat niet meer en staat nergens anders op het bestandssysteem.
+- Een andere sessie schreef om 16:42:16Z een kopie naar
+  `/projects/aim/aimm/artifacts/triage-lichtere-verify-20261111/spec-before.md`
+  (6372 bytes, SHA-256 `b05720b9949cfe22c3b9ef2694f89b6633b74d29e79c80b5ffb297bf455908ad`).
+  Of die kopie gelijk is aan het weggehaalde bestand, is onbekend.
+
+Bewaarkopie buiten de repository, zodat het werk niet verloren gaat als `artifacts/` wordt
+opgeruimd:
+
+| Oorspronkelijke locatie | Bewaarlocatie | SHA-256 |
+|---|---|---|
+| `/projects/aim/aimm/.ai/features/lichtere-verify/spec.md` (via de kopie `artifacts/triage-lichtere-verify-20261111/spec-before.md`) | `/home/appuser/aimm-parked/lichtere-verify-20261111/spec.md` | `b05720b9949cfe22c3b9ef2694f89b6633b74d29e79c80b5ffb297bf455908ad` |
+
+Herstel, pas nadat de server de release heeft afgerond:
+
+```sh
+mkdir -p /projects/aim/aimm/.ai/features/lichtere-verify
+cp -p /home/appuser/aimm-parked/lichtere-verify-20261111/spec.md /projects/aim/aimm/.ai/features/lichtere-verify/spec.md
+sha256sum /projects/aim/aimm/.ai/features/lichtere-verify/spec.md   # b05720b9…908ad
+```
+
+Controleer eerst of de sessie die de spec weghaalde, hem niet al elders heeft teruggezet.
+Zet de spec anders niet terug in de hoofdmap zolang een deploy kan lopen.
+
+### Browsercontrole, stappen 2–6
+
+Uitgevoerd in Chromium 156.0.8078.80 (image `mcr.microsoft.com/playwright:v1.64.1-noble`,
+`playwright-core` 1.64.1 uit `frontend/node_modules`). De container draaide in het netwerk
+`pm36-wt163-2f1f19_default`. De browser opende de echte origin
+`http://pm36-wt163-2f1f19.localhost:8507`; `--host-resolver-rules` verbond die met `web:3000`,
+zoals `frontend/playwright.config.ts`. Ontgrendeld via het formulier met de sleutel uit `.env`.
+Het aandeel `ed0fddd9-91fc-4198-9393-c214e25290f9` en document
+`494ed152-139d-45bb-92d9-1e3564fd7859` uit de eerdere acceptatierun zijn gebruikt.
+
+Commando (proefscript buiten de repository, `/tmp/f28-browser-script/acc.cjs`):
+`docker create … node /script/acc.cjs; docker start -a …` — exit 0,
+`BROWSERCONTROLE GESLAAGD`. Log en schermafbeeldingen in
+`artifacts/acceptatie-browser-20261111/` van deze worktree.
+
+| Stap | Uitkomst | Waarneming in de browser |
+|---|---|---|
+| 2 | zoals verwacht | Na herladen van `/aandelen/ed0fddd9-…`: "financial-statements-and-sustainability-notes.pdf Jaarverslag PDF · 1,5 MB · 11 nov 2026, 16:39 Tekst uitgelezen: 111 pagina's". De UI toont extractie `gereed` als "Tekst uitgelezen: N pagina's" (`security-documents.tsx:121-123`). |
+| 3 | zoals verwacht | Zoeken op `"income before income taxes"` gaf drie treffers: "· p. 19", "· p. 3", "· p. 52". Bij p. 3: "11 nov 2026, 16:39 · b4f2e280c883"; `<mark>`-delen `income, Income, before, income, taxes, Income, taxes`, in het fragment "Income before income taxes 2,895 2,222". |
+| 4 | zoals verwacht | Na een klik op "p. 3": de lezer staat op "Pagina 3 van 111" en begint met "Consolidated … income statement € million, except per share data". |
+| 5 | zoals verwacht | Zoeken op `zzqxvw`: "Geen treffers in uitgelezen documenten"; geen resultatenlijst. |
+| 6 | zoals verwacht | Zoeken op 201 keer `a`: onder het veld "Gebruik een zoekterm van hoogstens 200 tekens." Het veld krijgt `aria-invalid="true"` en `aria-describedby="document-search-error"`. Er is geen resultatenlijst en geen melding over treffers. |
+
+De browser deed geen requests naar andere hosts dan de acceptatie-origin.
+
+Beperkingen:
+
+- De handelingen zijn geautomatiseerd met Playwright, niet met de hand uitgevoerd. De
+  schermafbeeldingen `stap2`–`stap6` zijn nagekeken.
+- Na de klik in stap 4 blijft de adresbalk `/aandelen/ed0fddd9-…` zonder
+  `?document=…&positie=…`. De link heeft dat `href`, maar de klik opent de lezer in de pagina.
+  De acceptatietest vraagt alleen de lezer op pagina 3; ik meld het als waarneming.
+- Stap 1 en het live-script van stap 2 zijn niet opnieuw gedraaid; die komen uit de eerdere
+  acceptatierun (`artifacts/verify-f2.8-live-20261111T163958Z.log`, exit 0).
