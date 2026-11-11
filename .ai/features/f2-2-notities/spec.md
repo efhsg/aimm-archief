@@ -3,6 +3,8 @@
 **Status:** opgesteld op 11 november 2026; ter beoordeling door Erwin, met de keuzes
 hieronder. Staat los van [F2.8 zoeken](../f2-8-zoeken/spec.md); F2.3 (zoeken in notities)
 bouwt hierop voort. De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde.
+Erwin heeft op 11 november 2026 gekozen: eerst F2.8 zoeken. Deze spec start pas na
+die merge, vanaf de bijgewerkte `main`, met de dan volgende migratie.
 **Plan:** [plan van aanpak §5, F2.2](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 een Tiptap-document met opmaak en ondersteunde verwijzing opslaan, heropenen en wijzigen.
 **Bronnen:** [techstack, teksteditor](../../../project/aimm_techstack.md#teksteditor--tiptap-vastgesteld)
@@ -29,7 +31,8 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
 
 ### 1. Opslag en contract
 
-- De volgende migratie (nu 0016) maakt `equity_intelligence.notes`: `id`, `security_id`,
+- De bij start volgende migratie, met de actuele Alembic-head als voorganger, maakt
+  `equity_intelligence.notes`: `id`, `security_id`,
   `title`, `content` (`jsonb`), `schema_version` (1), `revision`, `created_at`, `updated_at`.
   Geen verwijzende sleutel naar een tabel van een andere module. `aimm_app` mag lezen,
   toevoegen en wijzigen.

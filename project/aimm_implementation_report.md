@@ -1637,3 +1637,20 @@ de spec en de toegevoegde tekst van verslag/todo. Log:
 `artifacts/triage-f2-8-zoeken-20261111-checks.log`. Geen `check.sh`, verify-script,
 PostgreSQL-proef, browseracceptatie of `validate-spec` gedraaid: uitsluitend documentatie.
 De implementatie en al haar uitvoeringsbewijs blijven werk voor de latere bouwlus.
+
+### Besluit bouwvolgorde F2.8 en F2.2 (Erwin, 11 november 2026)
+
+Erwin koos na de triage: "Eerst F2.8". R-02 is daarmee afgehandeld als
+planningsbesluit: eerst F2.8 zoeken bouwen en mergen; daarna F2.2 starten vanaf de
+bijgewerkte `main`. Beide statusregels en de todo leggen dit vast. F2.2 reserveert
+geen migratie 0016 meer, maar gebruikt bij start het volgende nummer met de actuele
+Alembic-head als voorganger. De eerdere open status van R-02 hierboven beschrijft
+de toestand vóór dit besluit.
+
+Alleen de bouwvolgorde is vastgesteld; de bestaande beoordeling van de specs en
+de uitvoering van de features blijven open. Geen bouwtaak afgevinkt.
+Zelfcontrole: statusregels, migratiebeschrijving en beide todo-items zijn consistent.
+Documentcontrole: `git diff --check` en controle van lokale verwijzingen eindigden
+beide met exit 0; vier verwijzingen, nul fouten. Log:
+`artifacts/f2-8-bouwvolgorde-20261111-checks.log`. Geen testruns voor
+deze wijziging aan uitsluitend Markdown.

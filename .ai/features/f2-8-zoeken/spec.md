@@ -2,9 +2,9 @@
 
 **Status:** opgesteld op 11 november 2026; ter beoordeling door Erwin. Staat los van
 [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md) en kan daarnaast worden gebouwd.
-De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde. Start deze spec pas nadat
-Erwin de volgorde met F2.2 heeft gekozen; beide specs voegen een migratie toe. De tweede
-start na de merge van de eerste, vanaf de bijgewerkte `main` met de dan volgende migratie.
+De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde. Erwin heeft op 11 november
+2026 gekozen: eerst F2.8 zoeken; F2.2 start na die merge, vanaf de bijgewerkte `main`
+met de dan volgende migratie.
 **Plan:** [plan van aanpak §5, F2.8](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 "zoek een bekende passage"; de tekst is terug te vinden onder de juiste bronrevisie en
 fysieke PDF-pagina of passage. Stap 3 uit [tekstextractie](../.archive/f2-8-tekstextractie/spec.md).
