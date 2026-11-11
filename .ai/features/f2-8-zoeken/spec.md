@@ -98,9 +98,14 @@ geen betaalde request; het jaarverslag is gratis.
 
 1. Maak het aandeel handmatig aan: Koninklijke Ahold Delhaize N.V., naam Ahold Delhaize,
    ISIN NL0011794037, aandelenklasse Gewoon, notering XAMS AD in EUR.
-2. Voeg in Documenten het jaarverslag toe vanaf
+2. Draai in de worktree van de branch, tegen dezelfde acceptatieomgeving,
+   `sh scripts/verify-f2.8-live.sh`. Het script voegt via de API van die omgeving het
+   jaarverslag toe vanaf
    `https://media.aholddelhaize.com/media/xiknotj4/financial-statements-and-sustainability-notes.pdf`,
-   brontype jaarverslag. Verwacht: na enige tijd extractie `gereed`.
+   brontype jaarverslag, bij het aandeel uit stap 1. Verwacht: exit 0 en
+   `VERIFICATIE GESLAAGD` (extractie `gereed` met 111 pagina's, de bekende SHA-256 en een
+   treffer op pagina 3). Herlaad daarna het dossier in de browser. Verwacht: het jaarverslag
+   staat in Documenten met extractie `gereed`.
 3. Zoek `"income before income taxes"`. Verwacht: treffers, waaronder "p. 3", met de
    woordgroep gemarkeerd in het fragment.
 4. Klik op de treffer "p. 3". Verwacht: de lezer opent op pagina 3 met de geconsolideerde
