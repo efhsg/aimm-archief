@@ -1,10 +1,12 @@
 #!/bin/sh
 # EODHD-import en lokaal leespad (F2.6) met een synthetische nepleverancier
 # (scripts/eodhd-fake.mjs) in een eigen wegwerpproject, nooit aimm-dev of de echte
-# leverancier. Import van de vier datasets via de CLI; ruwe payload, feiten en herkomst;
-# herhaalde import zonder dubbele feiten; een ongeldige levering laat de dataset staan;
-# lezen via API en dossier met een geblokkeerde leverancier, met nul leveranciersrequests
-# (teller van de nepleverancier). Herstel van een back-up met dezelfde controle zit in
+# leverancier. Alleen wat de integratiesuite niet dekt: de vier datasets via de CLI in de
+# echte image over het netwerk (endpoint, parameters, ruwe payload, feiten en herkomst),
+# lezen via API en dossier met een geblokkeerde leverancier en nul leveranciersrequests
+# (teller van de nepleverancier), en geen sleutel in logs, webbuild, database of de
+# omgeving van de API. Herhaalde import, een ongeldige levering en lezen zonder requests op
+# use-caseniveau dekt backend/tests/test_evidence_integration.py; herstel van een back-up
 # scripts/verify-backup.sh.
 # Log: artifacts/verify-f2.6-<UTC>.log. Gebruik: sh scripts/verify-f2.6.sh
 set -u
@@ -51,18 +53,13 @@ expect_requests() {
     say "Leveranciersrequests: $count"
 }
 
-import() {
-    run dc run --rm -T -e EODHD_API_KEY -e EODHD_BASE_URL api aimm import eodhd "$security_id" "$@"
-}
-
-# Leest API en dossier; zet $reading op de uitvoer zonder tijdstempels.
+# Leest API en dossier.
 read_data() {
     say "\$ dc run --rm -T --no-deps e2e node --input-type=module - $security_id < scripts/company-data-read.mjs"
     { dc run --rm -T --no-deps e2e node --input-type=module - "$security_id" \
         <"$root/scripts/company-data-read.mjs" 2>&1; echo $? >"$rc_file"; } | tee "$out" | stamp
     rc=$(cat "$rc_file")
     [ "$rc" -eq 0 ] || fail "lezen via API en dossier mislukt (exit $rc)"
-    reading=$(grep -E '^(API|DATASET|DOSSIER) ' "$out")
 }
 
 source_commit start
@@ -95,15 +92,14 @@ done
 expect_requests 0
 
 begin "1. Import van de vier datasets: ruwe payload, feiten en herkomst"
-run dc run --rm -T api aimm import eodhd "$security_id" --dataset eod
-[ "$rc" -eq 2 ] || fail "import zonder EODHD_API_KEY moet weigeren met exit 2"
-expect "EODHD_API_KEY"
-expect_requests 0
 EODHD_API_KEY=$fake_key
 EODHD_BASE_URL="http://$fake_container:8080/api"
 export EODHD_API_KEY EODHD_BASE_URL
+# Eén container voor de vier imports: elke `dc run` kost een containerstart.
+must dc run --rm -T -e EODHD_API_KEY -e EODHD_BASE_URL api sh -c \
+    'for dataset in eod div splits fundamentals; do aimm import eodhd "$1" --dataset "$dataset" || exit; done' \
+    sh "$security_id"
 for dataset in eod div splits fundamentals; do
-    import --dataset "$dataset" || fail "import $dataset exit $rc"
     expect "Import $dataset VRZN.AS: gepubliceerd"
 done
 expect_requests 4
@@ -122,49 +118,16 @@ sql_is "SELECT string_agg(kind || ' ' || ex_date || ' ' || coalesce(amount::text
     "dividend 2025-04-22 0.58 EUR -, dividend 2025-08-11 0.31000 EUR -, split 2019-06-03 - - 3.000000/2.000000"
 # Herkomst: elk feit hoort bij een levering met een geslaagde import van die dataset.
 sql_is "SELECT count(*) FROM evidence.price_observations p JOIN evidence.imports i ON i.delivery_id = p.delivery_id AND i.dataset = 'eod' AND i.outcome = 'published'" 3
-found=$(key_in_database)
-[ "$found" = 0 ] || fail "sleutel $found keer in importgegevens of ruwe leveringen"
-say "Sleutel niet in importgegevens of ruwe leveringen"
 
-begin "2. Herhaalde import: actueel overslaan; geforceerd geen dubbele feiten, wel een controle"
-import --dataset eod || fail "import zonder --force exit $rc"
-expect "overgeslagen, lokale dataset is actueel; 0 requests"
-expect_requests 4
-for dataset in eod div splits fundamentals; do
-    import --dataset "$dataset" --force || fail "geforceerde import $dataset exit $rc"
-    expect "Import $dataset VRZN.AS: ongewijzigd"
-done
-expect_requests 8
-sql_is "SELECT (SELECT count(*) FROM evidence.imports WHERE outcome = 'unchanged') || ' ' || (SELECT count(*) FROM evidence.deliveries) || ' ' || (SELECT count(*) FROM evidence.price_observations) || ' ' || (SELECT count(*) FROM evidence.capital_actions)" "4 4 3 3"
-
-begin "Ongeldige levering: mislukt, de laatste geldige dataset blijft actueel"
-fake /__mode/invalid POST
-import --dataset eod --force && fail "een ongeldige levering mag niet slagen"
-expect "Import eod VRZN.AS: mislukt, 0 feiten, HTTP 200"
-expect "ongeldige levering: eod[0].close: geen getal"
-expect "status actueel"
-expect_requests 9
-sql_is "SELECT (SELECT count(*) FROM evidence.deliveries) || ' ' || (SELECT count(*) FROM evidence.price_observations)" "5 3"
-fake /__mode/normal POST
-
-begin "3. Leverancier geblokkeerd: lezen via API en dossier geeft dezelfde data en nul requests"
+begin "2. Leverancier geblokkeerd: lezen via API en dossier zonder requests"
+fake /__mode/blocked POST
+blocked_from=$(requests)
+say "Leveranciersrequests: $blocked_from"
 read_data
 expect "DATASET eod current prijzen 3 handelingen 0 laatste-slot 17.18"
 expect "DATASET div current prijzen 0 handelingen 2 laatste-slot - eerste-bedrag 0.58"
 expect "DOSSIER Bedrijfsdata"
-expect "laatste poging mislukt"
-reference=$reading
-fake /__mode/blocked POST
-blocked_from=$(requests)
-read_data
-[ "$reading" = "$reference" ] || fail "andere data bij geblokkeerde leverancier"
 expect_requests "$blocked_from"
-import --dataset splits --force && fail "een import moet falen bij een geblokkeerde leverancier"
-expect "HTTP 403"
-expect_requests $((blocked_from + 1))
-read_data
-[ "$reading" != "$reference" ] || fail "de mislukte import van splits ontbreekt in de status"
-say "Na de geblokkeerde import leest het dossier de mislukte poging, met dezelfde feiten"
 
 begin "Sleutel nergens in logs of webimage"
 dc logs --no-color api web >"$out" 2>&1

@@ -94,6 +94,18 @@ Risico's zijn gemiste controles en extra onderhoud; Resultaat en Buiten deze opd
    Voeg in de README de tabelregel voor `verify-browser.sh` toe en verplaats daar
    de EODHD-herstelvermelding van `verify-f2.6` naar `verify-backup`. Beschrijf in de
    kop van `verify-select.sh` de onderdrukking en uitzondering bij beide browserproeven.
+5. **`verify-f2.6` alleen wat pytest niet dekt.** Toegevoegd op 12 november 2026 op
+   verzoek van Erwin, in dezelfde branch. Verwijder uit `verify-f2.6` de stappen die
+   `backend/tests/test_evidence_integration.py` al dekt: de herhaalde import
+   (`test_equal_payload_registers_a_check_without_new_facts`), de ongeldige levering
+   (`test_failed_import_keeps_the_last_valid_dataset_current`), en de geblokkeerde
+   import met herhaald lezen (`test_reading_company_data_makes_no_provider_requests`).
+   Ook de weigering zonder sleutel gaat eruit; `test_security_search.py` dekt die bij
+   het laden van de instellingen. Behoud de import van de vier datasets via de CLI in
+   de echte image, met de controles op endpoint, parameters, ruwe payload, feiten en
+   herkomst; die dekt pytest niet. Voer de vier imports uit in één `api`-container.
+   Behoud één keer lezen via API en dossier met geblokkeerde leverancier en gelijke
+   requestteller, en de slotcontrole op de sleutel.
 
 ## Budget
 
@@ -140,6 +152,9 @@ Herstelrondes: 2
    en na het lezen met geblokkeerde leverancier na herstel. Na geslaagde vergelijkingen
    meldt het log `EODHD-herstel: dezelfde data en geen extra leveranciersrequests`.
    Na de sleutelcontrole meldt het `Geen EODHD-sleutel in back-uplogs`.
+5. Het log van `sh scripts/verify-f2.6.sh` bevat één `aimm import eodhd`-container met
+   vier geslaagde imports, `Leveranciersrequests: 4` na de import, één leesactie met
+   geblokkeerde leverancier met gelijke teller, en geen herhaalde of ongeldige import.
 
 ## Beoordeelbare acceptatie
 
@@ -174,6 +189,7 @@ Herstelrondes: 2
 - Wegwerpprojecten blijven geïsoleerd; `aimm-dev` en echte leveranciers worden niet gebruikt.
 - Geen bestaande controle verdwijnt: de volledige fase-1-proef blijft beschikbaar,
   de browserproef blijft bij route-/clientwijzigingen en de herstelcontrole verhuist.
+  Een stap die Resultaat 5 uit `verify-f2.6` haalt, blijft gedekt door de daar genoemde test.
 - De selector kiest nooit live-scripts. Het bestaande testbeleid blijft leidend.
 
 ## Acceptatietest eigenaar

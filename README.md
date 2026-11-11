@@ -743,7 +743,7 @@ actualiteit en een latere mislukte poging. Er is bewust geen importknop.
 
 | Controle | Commando |
 |---|---|
-| Fixture, herhaalde import en geblokkeerde leverancier, in een wegwerpproject | `sh scripts/verify-f2.6.sh` (log `artifacts/verify-f2.6-<UTC>.log`) |
+| Import van de vier datasets via de CLI en lezen met geblokkeerde leverancier, in een wegwerpproject | `sh scripts/verify-f2.6.sh` (log `artifacts/verify-f2.6-<UTC>.log`) |
 | Herstel van een back-up: de dataset van de back-up, nul leveranciersrequests | `sh scripts/verify-backup.sh` (log `artifacts/verify-backup-<UTC>.log`) |
 | Echte levering voor `AD.AS`, alleen op aanvraag (4 data-requests, ±13 API-calls), na een droge run tegen de nepleverancier in dezelfde aanroep | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` (log en ruwe antwoorden in `artifacts/`) |
 | Alleen de droge run van de live-proef: dezelfde stappen tegen de nepleverancier, 0 EODHD-calls | `sh scripts/verify-f2.6-live.sh --dry-run` |
