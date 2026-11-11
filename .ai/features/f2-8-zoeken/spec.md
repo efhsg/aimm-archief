@@ -1,7 +1,7 @@
 # F2.8 zoeken — Zoeken in de uitgelezen tekst van documenten
 
 **Status:** opgesteld op 11 november 2026; ter beoordeling door Erwin. Staat los van
-[snapshots in het dossier](../f2-9-dossier-snapshot/spec.md) en kan daarnaast worden gebouwd.
+[snapshots in het dossier](../.archive/f2-9-dossier-snapshot/spec.md) en kan daarnaast worden gebouwd.
 De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde. Erwin heeft op 11 november
 2026 gekozen: eerst F2.8 zoeken; F2.2 start na die merge, vanaf de bijgewerkte `main`
 met de dan volgende migratie.

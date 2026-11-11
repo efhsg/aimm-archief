@@ -107,13 +107,13 @@ Start van de ronde: `753f348`. Geen code- of scriptwijziging; alleen dit verslag
 - **R1-F1** (inrichting van stap 2.1 buiten de seed): niet door de bouwer te herstellen.
   De oorzaak zit in de tekst van `spec.md`, niet in `.promptmanager/acceptance-start.sh`.
   Stap 2.1 schrijft voor dat de eigenaar het dossier inricht zoals stap 2.1 tot en met 2.4
-  van [bevestiging in het dossier](../../.archive/f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar):
+  van [bevestiging in het dossier](../../f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar):
   het aandeel in de browser, `aimm import esef … --filing 23719` uit het openbare register,
   twee boekjaren via `aimm kalender` en het jaarverslag vanaf de URL. Die inrichting hoort bij
   de test; een seed die het aandeel al maakt, laat stap 2.1 op een bestaand aandeel stuiten.
   Een fictieve seed kan de vereiste waarden niet leveren: `89.356.000.000 EUR`, filing 23719
   en het jaarverslag zijn echte brondata. Een echte filing of het jaarverslag hoort niet in
-  Git (zie [ESEF-import, R7-F2](../../.archive/esef-import/implementation/report.md#eigenaarsakkoord-r7-f1-r7-f2)).
+  Git (zie [ESEF-import, R7-F2](../../esef-import/implementation/report.md#eigenaarsakkoord-r7-f1-r7-f2)).
   Alleen Erwin kan `spec.md` wijzigen.
 - **Uitvoerbaarheid.** De inrichting gebruikt geen sleutel en geen betaalde request. De
   acceptatie van bevestiging in het dossier liep met dezelfde inrichting in de eigen omgeving.
@@ -208,3 +208,47 @@ en de data van het project opgeruimd (`docker compose --profile tools down --vol
 
 Zelfcontrole herstel: 1 punt hersteld (Correct: kopcommentaar beloofde `DOSSIER=` als
 laatste regel, maar verify-lib drukt daarna nog het logpad af).
+
+<!-- promptmanager-loop-run-trace run=121 -->
+## Runspoor looprun #121
+
+Dit runspoor vat het opgeslagen bewijs van looprun #121 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 121
+- Keten: `Implementation loop`
+- Branch: `delivery/run-121-f2-9-dossier-snapshot` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `d7bc2314b9d8`, spec `65ef5a6947c3`
+
+### Release
+
+- Releasecommit: `1cdafb808059`
+- Mergecommit: `37849ac8e772`
+- Gedeployde commit: `37849ac8e772`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d7bc2314b9d8`, spec `65ef5a6947c3`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d7bc2314b9d8`, spec `65ef5a6947c3`
+- Eerdere controlerondes: 2
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `8a4992f2c8d7`, spec `85824b35b111`, bevindingen: 1
+  - hoog: De acceptatieomgeving roept uitsluitend 'aimm seed' aan, dat alleen het demo-effect maakt ('application/use\_cases.py:127'), terwijl eigenaarstest 2 ESEF-filingdata, boekjaren en een jaarverslag vereist; deze testdata ontbreken in de seed en worden volgens het uitvoeringsverslag via externe bronnen …
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `572ad869eba6`, spec `85824b35b111`, bevindingen: 1
+  - hoog: De acceptatieomgeving seedt nog steeds uitsluitend het demo-effect via seed\_demo\_security, terwijl eigenaarstest 2 ESEF-filingdata, boekjaren en een jaarverslag vereist; de herstelronde wijzigt alleen het verslag en blijft afhankelijk van echte openbare bronnen buiten een live verify-script, zodat …
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `d7bc2314b9d8`, spec `65ef5a6947c3`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `1cdafb808059`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-11 17:06:50: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

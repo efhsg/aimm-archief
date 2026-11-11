@@ -239,7 +239,7 @@ werkboom van de branch.
 ## Buiten deze opdracht
 
 - De HTTP-routes en schermen van F2.9: [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md)
-  en [snapshots in het dossier](../../f2-9-dossier-snapshot/spec.md).
+  en [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md).
 - De overige bevindingen van de architectuurbeoordeling:
   - een contract dat Securities, Backups en Evidence onderling onafhankelijk houdt;
   - het beschikbaarheidsmoment per feit en per snapshotwaarde (definitie §23);
