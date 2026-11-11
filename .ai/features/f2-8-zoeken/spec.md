@@ -2,7 +2,9 @@
 
 **Status:** opgesteld op 11 november 2026; ter beoordeling door Erwin. Staat los van
 [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md) en kan daarnaast worden gebouwd.
-De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde.
+De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde. Start deze spec pas nadat
+Erwin de volgorde met F2.2 heeft gekozen; beide specs voegen een migratie toe. De tweede
+start na de merge van de eerste, vanaf de bijgewerkte `main` met de dan volgende migratie.
 **Plan:** [plan van aanpak §5, F2.8](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 "zoek een bekende passage"; de tekst is terug te vinden onder de juiste bronrevisie en
 fysieke PDF-pagina of passage. Stap 3 uit [tekstextractie](../.archive/f2-8-tekstextractie/spec.md).
@@ -17,26 +19,31 @@ een treffer in de lezer op de juiste pagina of passage.
 
 1. **Zoekrepresentatie.** De volgende migratie (nu 0016) geeft `evidence.document_passages` een gegenereerde
    kolom `search_vector` (`tsvector`, `STORED`) met een GIN-index: de Engelse en de
-   Nederlandse configuratie samen, over de eerste tekens van de passage tot een vaste grens
-   van ten hoogste 100.000. De grens staat in de migratie en de README. Een nieuwe extractie
-   werkt de kolom in dezelfde transactie bij; er is geen aparte herbouw.
+   Nederlandse configuratie samen, over precies de eerste 100.000 tekens van de passage
+   (of de hele passage als die korter is; tekens, geen bytes). De grens staat in de migratie
+   en de README. Tekst na de grens blijft leesbaar, maar is niet doorzoekbaar. Een nieuwe
+   extractie werkt de kolom in dezelfde transactie bij; er is geen aparte herbouw.
 2. **HTTP.** `GET /api/v1/securities/{security_id}/passages?q=…`, met dezelfde toegang als de
    documentroutes. De zoekterm volgt `websearch_to_tsquery` (woorden, `"woordgroep"`, `-woord`),
    met beide configuraties. Alleen passages van documenten van dit effect met extractie
    `gereed` tellen; een ingetrokken document telt mee. Antwoord: hoogstens 50 treffers, best
    passend eerst, dan nieuwste document, dan laagste positie, plus `truncated`. Per treffer:
-   document-ID, bestandsnaam, brontype, mediatype, `sha256`, `withdrawn_at`, positie en een
+   document-ID, bestandsnaam, mediatype, `sha256`, `added_at`, `withdrawn_at`, positie en een
    fragment rond de treffer als lijst van tekstdelen met per deel of het een treffer is.
-   Een lege, te lange (meer dan 200 tekens) of NUL bevattende zoekterm geeft `422`; een term
-   die na normalisatie leeg is (alleen stopwoorden) geeft nul treffers.
+   Een lege of na trimmen lege, te lange (meer dan 200 tekens) of NUL bevattende zoekterm
+   geeft `422`. Een term die in beide taalconfiguraties een lege query oplevert (zoals `is`,
+   `"` of `-` afzonderlijk) geeft nul treffers. Een onbekend effect geeft `404`.
 3. **Dossier.** In het onderdeel Documenten staat boven de lijst een zoekveld met de knop
-   **Zoeken**. De resultaten tonen bestandsnaam, "p. 3" bij een PDF of "passage 3" bij tekst,
+   **Zoeken**. De resultaten tonen bestandsnaam, toevoegdatum en -tijd (`added_at`), de eerste
+   12 tekens van `sha256`, "p. 3" bij een PDF of "passage 3" bij tekst en HTML,
    "ingetrokken" waar dat geldt, en het fragment met de treffers gemarkeerd. Een klik opent
    de lezer op die positie, zoals de vindplaats in Bevestiging (`?document=…&positie=…`).
-   Geen treffers: "Geen treffers". Bij `truncated`: "Meer dan 50 treffers; verfijn de
-   zoekterm." Een `422` staat als melding bij het veld.
-4. **Documentatie.** README (zoeken in documenten, de tekengrens) en ARCHITECTURE.md (de
-   zoekroute bij Evidence).
+   Geen treffers: "Geen treffers in uitgelezen documenten". Bij `truncated`: "Meer dan
+   50 treffers; verfijn de zoekterm." Een `422` staat als melding bij het veld.
+4. **Documentatie.** README (zoeken in documenten, de tekengrens en de PostgreSQL-beperking
+   voor woordgroepen: posities boven 16.383 vallen samen; samenvoegen van taalvectoren
+   verschuift de tweede taal, zodat woordgroepen ook binnen de tekengrens kunnen missen)
+   en ARCHITECTURE.md (de zoekroute bij Evidence).
 
 ## Budget
 
@@ -49,15 +56,24 @@ Herstelrondes: 2
 2. **Integratie** (PostgreSQL, tekstbestanden als fixture, geen netwerk):
    - "tax" vindt een passage met "Income taxes"; "belastingen" vindt een passage met
      "belasting"; `"income before income taxes"` vindt alleen de passage met die woordgroep;
+     elk fragment van deze voorbeeldtreffers bevat minstens één als treffer gemarkeerd deel;
+   - twee documenten van hetzelfde effect met dezelfde bestandsnaam en zoekzin, maar
+     verschillende verdere inhoud, geven twee treffers met eigen `document_id`, `sha256`
+     en hun `added_at`; de inhoud verschilt zodat bestaande ontdubbeling ze niet samenvoegt;
    - een treffer bij effect A is niet te vinden via effect B; een document met extractie
      `bezig` of `mislukt` geeft geen treffer; een ingetrokken document wel, met `withdrawn_at`;
    - na een nieuwe extractie met andere tekst vindt de oude term niets meer en de nieuwe wel;
-   - een passage van 2 MB zonder lege regels laat de extractie `gereed` eindigen en is te lezen;
+   - een ASCII-passage van 2 MiB zonder lege regels, met minstens 100.000 verschillende
+     woorden van hoogstens 16 letters, gescheiden door spaties, laat de extractie `gereed`
+     eindigen en is volledig te lezen; het unieke losse woord `grensvoor` eindigt op teken
+     100.000, gevolgd door één spatie en het unieke losse woord `grensna` vanaf teken
+     100.002: zoeken op `grensvoor` geeft een treffer, op `grensna` nul treffers;
    - een passage met letterlijk `<b>x</b>` geeft die tekens terug als tekst, niet als markering;
    - meer dan 50 treffers geeft er 50 met `truncated` waar;
-   - `q` leeg, van 201 tekens of met NUL geeft `422`; alleen stopwoorden geeft nul treffers;
-     `"` of `-` alleen geeft geen `500`.
-3. Zonder geldige toegang geeft de route `401`; met netwerk geblokkeerd doet ze nul requests.
+   - `q` leeg, met alleen spaties, van 201 tekens of met NUL geeft `422`;
+     `is` (stopwoord in beide talen), `"` en `-` afzonderlijk geven `200` met nul treffers.
+3. Zonder geldige toegang geeft de route `401`; een onbekend effect met geldige toegang
+   geeft `404`; met netwerk geblokkeerd doet de zoekroute nul requests.
 
 ## Beoordeelbare acceptatie
 
@@ -72,7 +88,7 @@ Herstelrondes: 2
 
 - Documenten, passages en extracties wijzigen niet door zoeken; de migratie verandert geen
   bestaande tekst.
-- Geen route of scherm doet een request naar een leverancier of het web.
+- De zoekroute en het zoekscherm doen geen request naar een leverancier of het web.
 - De beschermde paden uit `.ai/loop.json` blijven ongewijzigd.
 
 ## Acceptatietest eigenaar
@@ -89,9 +105,9 @@ geen betaalde request; het jaarverslag is gratis.
    woordgroep gemarkeerd in het fragment.
 4. Klik op de treffer "p. 3". Verwacht: de lezer opent op pagina 3 met de geconsolideerde
    resultatenrekening ("Consolidated income statement").
-5. Zoek `zzqxvw`. Verwacht: "Geen treffers".
-6. Zoek een term van 201 tekens. Verwacht: een melding bij het veld; er verschijnen geen
-   resultaten.
+5. Zoek `zzqxvw`. Verwacht: "Geen treffers in uitgelezen documenten".
+6. Zoek de letter `a` precies 201 keer achter elkaar. Verwacht: een melding bij het veld;
+   er verschijnen geen resultaten.
 
 Akkoord als elke stap de verwachte uitkomst heeft.
 

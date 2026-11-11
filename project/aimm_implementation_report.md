@@ -1485,3 +1485,155 @@ Open:
 - De spec-status "akkoord van Erwin staat open" blijft staan tot Erwin de acceptatie geeft.
 - De Acceptatietest eigenaar draait in de integratiesuite; een aparte uitvoering met het
   commando uit de spec is niet gedaan.
+
+## Triage spec F2.8 zoeken (Codex, 11 november 2026)
+
+### Ontvangen review
+
+Beoordelaar: strategisch feature architect, één onafhankelijke sessie; provider/model
+niet vermeld. Bron: door Erwin geplakt rapport en het register in
+`artifacts/spec-review/f2-8-zoeken/review_1/reviews.md`. De review geeft geen formeel
+PASS/FAIL, maar noemt de spec nog niet bouwrijp. Letterlijke reviewtekst:
+
+```text
+De review is klaar en het rapport kan naar triage. De spec is goed opgebouwd en past bij fase 2, maar is nog niet gereed om te bouwen. Vier punten met ernst Midden staan open, geen met ernst Hoog. De spec is niet gewijzigd: de hash `7f5d5180…feaf1` is voor en na de review gelijk, en `git status` is leeg.
+
+## Strategisch oordeel
+
+Zoeken helpt de eigenaar feiten controleren. Een treffer levert de vindplaats voor bevestiging (F2.9) en voor de aansluiting op het jaarverslag (F2.7). Daar zit de blijvende waarde: bewijs met de juiste bronrevisie en pagina. Zoeken zelf is geen moat. Daarom weegt R-01 het zwaarst.
+
+## Open bevindingen
+
+| ID | Ernst | Punt | Voorstel |
+
+|---|---|---|---|
+
+| R-01 | Midden | Bestandsnamen zijn niet uniek. Twee revisies van één jaarverslag zien er in de resultaten gelijk uit, dus de eigenaar kan een verouderde vindplaats kiezen. | Toon per treffer de toevoegdatum. Voeg een test toe: twee documenten met dezelfde zin geven twee treffers, elk met een eigen `document_id` en `sha256`. |
+
+| R-02 | Midden | F2.2 en F2.8 claimen allebei "de volgende migratie (nu 0016)". Bouw je ze tegelijk, dan heeft Alembic na de tweede merge twee heads. `release.sh` draait alleen `check.sh`, dus de fout verschijnt pas bij de deploy, na de push naar main. | **Productbesluit:** leg de bouwvolgorde vast in de todo of de statusregel. |
+
+| R-03 | Midden | Lange passages geven stille misses. Tekst na de tekengrens is onvindbaar. Woordgroepen achter in een lange passage vinden niets, vooral in het Nederlandse deel. De test met 2 MB vangt de limiet niet als de inhoud eenvoudig is. "Ten hoogste 100.000" is bovendien geen vaste, toetsbare waarde. | Leg de grens exact vast. Laat de testpassage uit veel verschillende woorden bestaan. Toets dat een term vóór de grens wel en ná de grens niet vindbaar is. |
+
+| R-04 | Midden | De spec zoekt in beide talen tegelijk. Daardoor klopt "alleen stopwoorden geeft nul treffers" niet: `the` en `de` geven wél treffers via de andere taal. "Geen 500" bij `"` of `-` noemt geen verwachte uitkomst. Een zoekterm met alleen spaties is niet bepaald. | Schrijf: een stopwoord in beide talen (zoals `is`), `"` of `-` alleen geeft nul treffers. Een term die na het weghalen van spaties leeg is, geeft `422`. |
+
+| R-05 | Laag | Het fragment wordt waarschijnlijk met één taalinstelling gemaakt. Een treffer via de andere taal kan dan zonder markering verschijnen. Dit is onzeker. | Toets dat elk fragment minstens één gemarkeerd deel heeft. |
+
+| R-06 | Laag | Een onbekend effect geeft vermoedelijk `404`, maar de spec zegt dat niet. | Voeg één zin toe. |
+
+| R-07 | Laag | Bij "Geen treffers" ziet de eigenaar niet dat documenten die bezig zijn, mislukten of nog niet zijn uitgelezen niet zijn doorzocht. | **Productbesluit:** pas de tekst aan of laat hem zo. |
+
+| R-08 | Laag | De invariant "geen route doet een webrequest" is te ruim. De bestaande URL-route doet dat wel, en de acceptatietest gebruikt haar. Meetbare acceptatie 3 dekt de eis al. | Beperk de invariant tot de zoekroute, of schrap hem. |
+
+| R-09 | Laag | Het antwoord bevat het brontype, maar geen scherm gebruikt het. | Schrap het, of toon het per treffer. |
+
+| R-10 | Laag | HTML-documenten krijgen het label "passage n", maar de spec noemt alleen PDF en tekst. Stap 6 van de acceptatietest noemt geen concrete zoekterm. | Vul beide aan. |
+
+## Kwaliteitscriteria
+
+- **Voldoet:** criterium 2 (doel en scope), 4 (toegangsgrenzen) en 7 (alleen noodzakelijke eisen, geen beschermd pad).
+
+- **Deels:** criterium 1 (contradicties: R-04, R-08), 3 (gebruikerssituaties: R-01, R-06, R-07), 5 (meetbaarheid: R-03, R-04, R-10) en 6 (testdekking: R-01, R-03, R-05).
+
+## Bewijs en beperkingen
+
+- Alle verplichte koppen staan in de spec en het budget is geldig.
+
+- Eén frisse sessie heeft de review uitgevoerd. Die sessie heeft de spec niet geschreven. Er zijn geen extra agents gebruikt.
+
+- Correcties zijn er niet, want de modus is Rapport. De spec telt nog 103 regels en 10 meetbare acceptatiepunten.
+
+- Het PostgreSQL-gedrag achter R-03, R-04 en R-05 komt uit de documentatie. Ik heb het niet met queries geprobeerd, want Rapport staat geen tests of mechanische validatie toe. Om dezelfde reden is `validate-spec` niet gedraaid.
+
+Memory staat in `artifacts/spec-review/f2-8-zoeken/review_1/`:
+
+- `reviews.md` (register en criteria)
+
+- `insights.md`
+
+- `todos.md`
+```
+
+### Triage
+
+**Review:** spec-hash `7f5d5180946d3c45926ca78ea303074b402b9350d87e8fd66b3a8f77ce4feaf1`,
+reviewcontext op `cc41050`; actuele HEAD bij aanvang
+`ced8763ba329477ca67195e03eaf054cab171755`, branch `main`, merge-base gelijk aan HEAD.
+Geen branchcommits. De nieuwere commit raakt alleen de UI-spec; de gereviewde
+zoekspec heeft nog exact dezelfde hash. Geen formeel PASS/FAIL overgenomen of bedacht.
+
+**Punten:** 10 | **Afgewezen:** 0 | **Geldig:** 8 (kritiek 0, hoog 0, middel 3, laag 5) |
+**Informatie en besluiten:** 2 (R-02, R-07).
+**Status vóór herstel:** HERSTEL NODIG; daarnaast bouwvolgorde te besluiten.
+
+Classificatie afgerond vóór wijziging van de spec. Alleen Markdown wordt gewijzigd,
+dus rechtstreeks op `main` volgens workflow → Branches en worktrees. Dit is
+specvoorbereiding buiten een bouwlus; er wordt geen feature gebouwd of afgevinkt.
+
+#### Geldig
+
+| ID | Bestand vóór herstel | Soort / Ernst / Moeite | Toets en herstel |
+|---|---|---|---|
+| R-01 | [spec:27](../.ai/features/f2-8-zoeken/spec.md:27), Resultaat 3 | defect / middel / S | Migratie 0006 maakt inhoud per effect uniek, niet bestandsnamen. `Document` heeft al `added_at` en `sha256`; de techstack eist herkenbare revisies. Voeg `added_at` toe aan het antwoord en toon toevoegmoment plus korte hash, zodat dezelfde dag ook onderscheidbaar blijft. Eis twee inhoudelijk verschillende documenten met dezelfde naam en zoekzin, eigen ID en hash. |
+| R-03 | [spec:20](../.ai/features/f2-8-zoeken/spec.md:20), MA 2 | defect / middel / S | De grens is niet vastgelegd en de 2 MB-fixture begrenst haar woordvariatie niet. PostgreSQL beperkt vectoromvang en posities; concatenatie verschuift de tweede vector. Leg exact 100.000 tekens vast, met een grensproef in een gevarieerde passage en documentatie van de beperking voor woordgroepen. Dit maakt de beperking expliciet; het verwijdert haar niet. |
+| R-04 | [spec:30](../.ai/features/f2-8-zoeken/spec.md:30), MA 2 | defect / middel / S | Stopwoorden hangen van de configuratie af. De officiële Engelse en Nederlandse stoplijsten bevatten beide `is`. Eis lege zoekquery in beide configuraties → nul treffers; trimlege invoer → `422`; `"` en `-` afzonderlijk → nul treffers. |
+| R-05 | [spec:51](../.ai/features/f2-8-zoeken/spec.md:51), MA 2 | ontbrekend bewijs / laag / S | Er is nog geen zoekimplementatie: een defect in fragmentgeneratie is niet bewezen. Wel ontbreekt een concrete acceptatie-eis voor de Engelse en Nederlandse voorbeeldtreffers. Eis minstens één gemarkeerd deel per voorbeeldtreffer; een query met uitsluitend uitsluitingen hoeft geen positief woord te markeren. |
+| R-06 | [spec:23](../.ai/features/f2-8-zoeken/spec.md:23), MA 3 | defect / laag / S | De codestandaard en `application/http.py:list_documents` hanteren `404` voor een onbekend effect. Neem dit op in routecontract en acceptatie. |
+| R-08 | [spec:75](../.ai/features/f2-8-zoeken/spec.md:75) | defect / laag / S | Het URL-importpad is expliciet toegestaan in de codestandaard en wordt in de eigenaaracceptatie gebruikt. Beperk de invariant tot zoekroute en zoekscherm. |
+| R-09 | [spec:28](../.ai/features/f2-8-zoeken/spec.md:28) | defect / laag / S | Er is geen gebruik van het brontype in de gespecificeerde zoekweergave; het mediatype bepaalt het positielabel. Schrap brontype uit het zoekantwoord. Documentmetadata en bronfilters wijzigen niet. |
+| R-10 | [spec:33](../.ai/features/f2-8-zoeken/spec.md:33), acceptatiestap 6 | defect / laag / S | `DocumentMediaType` kent HTML en het bestaande positielabel gebruikt `passage` voor niet-PDF. Neem tekst én HTML op; leg de te lange invoer vast als 201 keer `a`. |
+
+#### Informatie en bekende open punten
+
+- **R-02 (review: middel):** beide specs noemen 0016, en `release.sh:check_and_push`
+  draait alleen laag 1 vóór de push. Het migratierisico is reëel, maar twee heads zijn
+  niet onvermijdelijk: hetzelfde revisienummer kan ook een dubbele revisie opleveren;
+  twee unieke opvolgers van 0015 kunnen twee heads geven. De integratiefixture voert
+  `upgrade head` uit, maar laag 1 sluit integratietests uit. De todo bepaalt nog geen
+  volgorde. **Volgende eigenaar: Erwin**, keuze bouwvolgorde; advies eerst F2.8, daarna
+  F2.2 vanaf de bijgewerkte `main`. Tot het besluit start F2.8 niet. Daarna bij beide
+  specs het migratienummer aan de actuele voorganger aanpassen. Geen release- of
+  migratiecode wijzigen voor deze specopdracht.
+- **R-07 (review: laag):** redactionele keuze binnen het bestaande bereik, geen
+  uitbreiding van welke documenten worden doorzocht. Neem de voorgestelde tekst
+  "Geen treffers in uitgelezen documenten" over en pas ook acceptatiestap 5 aan.
+  Geen extra scherm, statusmechanisme of telling toevoegen. Eigenaar uitvoering: Codex.
+
+#### Volgorde van herstel
+
+1. R-01, R-03 en R-04: revisies, grens en invoercontract.
+2. R-05, R-06, R-08, R-09 en R-10: acceptatie en consistentie.
+3. R-07: tekst en bijbehorende eigenaaracceptatie gelijkzetten.
+4. R-02: open besluit zichtbaar maken in spec en todo; na Erwins keuze de volgorde vastleggen.
+
+#### Technische bronnen en beperking
+
+De officiële PostgreSQL 18-documentatie is gelezen met `web-fetch` (HTTP 200,
+exit 0): [limieten](https://www.postgresql.org/docs/18/textsearch-limitations.html),
+[vectorconcatenatie](https://www.postgresql.org/docs/18/textsearch-features.html#TEXTSEARCH-MANIPULATE-TSVECTOR)
+en [query's en fragmenten](https://www.postgresql.org/docs/18/textsearch-controls.html).
+Ook de officiële [Nederlandse](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/snowball/stopwords/dutch.stop)
+en [Engelse stoplijst](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/snowball/stopwords/english.stop)
+zijn gelezen. Geen proefqueries uitgevoerd. Het effect op deze toekomstige implementatie
+blijft te toetsen tijdens de bouw; R-05 is geen bewezen runtimefout.
+
+#### Herstel en zelfcontrole
+
+Alle acht geldige punten zijn verwerkt in de spec; R-07 is redactioneel overgenomen.
+Er zijn acceptatie-eisen toegevoegd, geen tests geïmplementeerd of uitgevoerd.
+De documentstatus en de todo houden R-02 open tot Erwin de volgorde kiest; geen
+bestaande taak is afgevinkt en de spec is nog niet vrijgegeven om te bouwen.
+
+Zelfcontrole: 2 verfijningen (Correct: de twee documenten moeten verschillende inhoud
+hebben wegens bestaande SHA-256-ontdubbeling; Meetbaarheid: `grensvoor` eindigt exact
+op teken 100.000, `grensna` begint op 100.002). De lege-tekstmelding staat gelijk in
+Resultaat en eigenaaracceptatie. Fragmentmarkering geldt voor de positieve
+voorbeeldqueries, zonder een onmogelijke markering bij uitsluitend uitsluitingen te eisen.
+De oude te ruime invariant en de onbepaalde stopwoorduitkomst zijn uit de actuele
+spec verwijderd. Geen nieuwe abstracties, productcode of migraties toegevoegd.
+
+Documentcontrole: `git diff --check` eindigde met exit 0. De controle van lokale
+links en ankers met `python3` eindigde met exit 0: 18 verwijzingen, nul fouten, in
+de spec en de toegevoegde tekst van verslag/todo. Log:
+`artifacts/triage-f2-8-zoeken-20261111-checks.log`. Geen `check.sh`, verify-script,
+PostgreSQL-proef, browseracceptatie of `validate-spec` gedraaid: uitsluitend documentatie.
+De implementatie en al haar uitvoeringsbewijs blijven werk voor de latere bouwlus.
