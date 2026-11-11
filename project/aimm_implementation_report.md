@@ -1393,7 +1393,7 @@ acceptatie-URL in de browser van Erwin.
 
 ## ESEF leidend herstel (Claude, 11 november 2026)
 
-Opdracht: [esef-leidend-herstel](../.ai/features/esef-leidend-herstel/spec.md), B1–B7 uit de
+Opdracht: [esef-leidend-herstel](../.ai/features/.archive/esef-leidend-herstel/spec.md), B1–B7 uit de
 review van loop 117. Worktree `bugfix/esef-leidend-herstel` (PromptManager-worktree 161,
 Compose-project `pm36-wt161-11e200`), gemaakt met `worktree/create`.
 

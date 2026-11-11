@@ -1,17 +1,18 @@
 # Herstel ESEF leidend na de review van loop 117
 
-**Status:** opgesteld op 11 november 2026 na een onafhankelijke review van loop 117; akkoord
-van Erwin staat open.
+**Status:** opgesteld op 11 november 2026 na een onafhankelijke review van loop 117; gebouwd,
+gemerged (`56a4707`) en gedeployd met `main` (`ad097d7`); op 11 november door Erwin
+geaccepteerd en gearchiveerd.
 **Feature-slug:** esef-leidend-herstel
-**Aanleiding:** loop 117 bouwde [ESEF leidend](../.archive/esef-leidend/spec.md) en is op
+**Aanleiding:** loop 117 bouwde [ESEF leidend](../esef-leidend/spec.md) en is op
 11 november 2026 gemerged (`0ce7b94`). Een review van de geaccepteerde commit `fb2ec32` vond
 de afwijkingen hieronder. De regelnummers gelden voor `fb2ec32`; `main` is daar gelijk aan.
 De lusreview zag alleen de overflow bij `decimals=-1000001` (R1-F3, R2-F2, R3) en woog die als
 middel, terwijl AC3 en Resultaat §2 van de spec HTTP 500 uitsluiten.
-**Bronnen:** [spec ESEF leidend](../.archive/esef-leidend/spec.md) Resultaat §1–§4 en AC3, AC5,
-AC8, AC9; [verslag loop 117](../.archive/esef-leidend/implementation/report.md);
-[testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Bronnen:** [spec ESEF leidend](../esef-leidend/spec.md) Resultaat §1–§4 en AC3, AC5,
+AC8, AC9; [verslag loop 117](../esef-leidend/implementation/report.md);
+[testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## 1. Doel en context
 
@@ -176,7 +177,7 @@ misvormde opgeslagen levering.
 - **Raakt:** de rekencontrole en bevestiging in Evidence, `GET /confirmation`,
   `aimm bevestiging`, de keuzeroute, de bevestigingsweergave in de browser en nieuwe snapshots.
 - **Blokkeert:** n.v.t.; ESEF leidend is gemerged.
-- **Blokkeert-door:** n.v.t.; de [todo](../../../project/aimm_todo.md) bepaalt de volgorde.
+- **Blokkeert-door:** n.v.t.; de [todo](../../../../project/aimm_todo.md) bepaalt de volgorde.
 - **Effect op bestaande data:** geen; oude snapshots, leveringen, waarnemingen en keuzes blijven
   gelijk, geen migratie.
 - **Effect op bestaande gebruikers:** de eigenaar ziet geen fout meer bij een misvormd feit en
