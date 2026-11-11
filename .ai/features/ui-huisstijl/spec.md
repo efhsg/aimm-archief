@@ -8,7 +8,8 @@ gedrag, API en teksten blijven gelijk, behalve waar Resultaat iets noemt.
 **Bron:** de admin-UI van aim_old: `yii/web/css/tokens.css` (v1.2.0), `yii/web/css/admin.css`,
 `yii/src/views/layouts/main.php` en `docs/design/frontend/frontend_redesign.md`. Wat nodig is,
 staat hieronder; de bouwer heeft aim_old niet nodig.
-**Ontwerp:** canvas "AIMM schermen" van de eigenaar, met zeven schermen
+**Ontwerp:** canvas "AIMM schermen" van de eigenaar, met elf artboards: zeven schermen,
+toestanden, de notitie-editor en twee telefoonweergaven
 (<https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr>). Het canvas staat niet in de repository;
 deze spec is leidend.
 **Bronnen:** [implementatieplan §4, frontend](../../../project/aimm_implementation_plan.md#frontend-en-api);
@@ -25,8 +26,11 @@ deze spec is leidend.
 3. **Lettertypen lokaal**: Inter (400, 500, 600, 700) en IBM Plex Mono (400, 500) via
    `@fontsource`-pakketten met exacte versies in pnpm. Geen request naar Google of een andere host.
 4. **Donker volgt het systeem**, zoals nu (`prefers-color-scheme`), met de donkere tokens van aim_old.
-5. **Het dossier blijft één pagina.** Een sectienavigatie met ankers, geen tabbladen: elk
-   onderdeel blijft geladen en houdt zijn toestand.
+5. **Het dossier blijft één pagina**, met eerst wat aandacht vraagt en daarna het werk:
+   Aandacht, Bevestiging, Documenten, Notities, Bedrijfsdata, Snapshots, Gegevens. Een
+   sectienavigatie met ankers, geen tabbladen: elk onderdeel blijft geladen en houdt zijn toestand.
+6. **Badges alleen voor status.** Aantallen, brontype, valuta en notering zijn gewone tekst; zo
+   valt "aandacht nodig" op. Geen voettekst.
 
 ## Resultaat
 
@@ -37,7 +41,7 @@ In `frontend/src/app/globals.css`, op `:root` (licht) en onder `prefers-color-sc
 | Token | Licht | Donker | Gebruik |
 |---|---|---|---|
 | `--brand` / `--brand-hover` | `#1a4a55` / `#153d47` | gelijk | primaire knop, links, actief |
-| `--brand-dark` | `#0d2a32` | gelijk | voettekst |
+| `--brand-dark` | `#0d2a32` | gelijk | hover op links |
 | `--text` / `--text-2` | `#1a3540` / `#4d6c79` | `#e8eef0` / `#a0b4bc` | tekst / secundair |
 | `--page` / `--surface` / `--elevated` / `--muted` | `#f0f4f5` / `#fff` / `#f8fafa` / `#e6eef0` | `#0d1a1f` / `#152328` / `#1a3038` / `#1a3540` | vlakken |
 | `--border` / `--border-subtle` | `#d0dce0` / `#e6eef0` | `#2a4a55` / `#1a3540` | lijnen |
@@ -67,18 +71,20 @@ Statussen krijgen een badge; de tekst blijft gelijk en draagt de betekenis:
 
 | Badge | Teksten |
 |---|---|
-| `badge-ok` | bevestigd, extractie gereed, Actueel, Gepubliceerd |
-| `badge-info` | leidend, bezig, valuta en notering |
-| `badge-neutral` | één bron, brontype, Fictief, aantal |
-| `badge-warn` | keuze nodig, conflict, geen tekst, Verouderd, ingetrokken |
+| `badge-ok` | bevestigd, extractie gereed, rapportage-identiteit bevestigd |
+| `badge-info` | leidend, extractie bezig |
+| `badge-neutral` | één bron, Fictief |
+| `badge-warn` | keuze nodig, conflict, geen tekst, Verouderd, ingetrokken, onvolledig |
 | `badge-err` | ontbrekend, ongeldig, mislukt, Ontbreekt |
+
+"Actueel" en "Gepubliceerd" blijven gewone tekst: alleen afwijkingen springen eruit.
 
 ### 3. Schermen
 
 - **Kader** (`app/layout.tsx`): kop met het logo hieronder, "AIMM" en de regel
   "Aandelendossier en analyse", en hoofdmenu Aandelen, Nieuw aandeel, Beheer (`aria-current`
-  op de actieve pagina); voettekst op `--brand-dark` met "AIMM — lokaal, één gebruiker".
-  `<main>` blijft per pagina; **Vergrendelen** blijft binnen `<main>`. Het logo is ook `app/icon.svg`:
+  op de actieve pagina). Geen voettekst. `<main>` blijft per pagina; **Vergrendelen** blijft
+  binnen `<main>`, als lichte knop. Het logo is ook `app/icon.svg`:
 
   ```svg
   <svg viewBox="0 0 32 32" width="32" height="32" xmlns="http://www.w3.org/2000/svg">
@@ -90,29 +96,52 @@ Statussen krijgen een badge; de tekst blijft gelijk en draagt de betekenis:
 - **Ontgrendelen**: een gecentreerde kaart van hoogstens 420 px met logo, kop, uitleg, melding
   en veld; de sleutel in Plex Mono.
 - **Aandelen**: paginakop met **Nieuw aandeel** en **Vergrendelen**; daarnaast twee kaarten:
-  de lijst (naam vet, notering en ISIN in mono, de gekozen regel met `--info-bg`) en Details
-  (kop niveau 3, `detail`, notering als blok, naamveld met **Opslaan**, knop "Dossier openen").
-  Onder 1024 px staan ze onder elkaar.
+  de lijst en Details. In de lijst heeft elke regel de keuzeknop (naam vet, notering en ISIN in
+  mono, gekozen regel met `--info-bg`) en rechts een link "Dossier" (toegankelijke naam
+  "Dossier <naam>") die het dossier direct opent. Details: kop niveau 3, `detail`, naamveld met
+  **Opslaan**, knop "Dossier openen". Onder 1024 px staan de kaarten onder elkaar.
 - **Aandeel aanmaken**: smalle kolom (960 px) met twee genummerde kaarten, "1 Zoeken" (veld,
   resultaten als `table` in een `table-box`) en "2 Gegevens" (fieldsets Effect en Notering als
   raster van velden; acties rechts onder).
 - **Dossier**: kruimelpad, eyebrow "Aandelendossier", de naam van het aandeel als `h1`, daaronder
-  onderneming, ISIN en badges voor notering, klasse en rapportage-identiteit. Dan een
-  sectienavigatie (`nav` "Onderdelen van het dossier", ankers, actieve sectie gemarkeerd,
-  terugloop naar meerdere regels op een telefoon) en per onderdeel een kaart: Aandeel en
-  Rapportage-identiteit naast elkaar vanaf 1024 px, dan Documenten, Bedrijfsdata en Bevestiging.
-  Staan bij het bouwen al Notities, Snapshots of het zoekveld op `main`, dan krijgen die
-  dezelfde vorm (canvas).
-- **Documenten**: twee toevoegformulieren naast elkaar op `--elevated`; de lijst blijft een
-  `ul` met per document de bestandsnaam als knop, badges (brontype, extractie, ingetrokken),
-  herkomst en acties rechts; de lezer als omkaderd blok met een balk (Vorige, paginaveld, totaal,
-  Volgende, "Fysieke pagina in de PDF") en de tekst in Plex Mono.
-- **Bedrijfsdata**: `table` per notering met caption, actualiteit als badge.
+  één regel gewone tekst: onderneming · ISIN · notering in valuta · klasse. Dan een
+  sectienavigatie (`nav` "Onderdelen van het dossier", ankers met een onderstreepte actieve
+  sectie; op een telefoon terugloop als pillen) en de onderdelen als kaarten in deze volgorde:
+  Aandacht, Bevestiging, Documenten, Notities, Bedrijfsdata, Snapshots, Gegevens. Gegevens bevat
+  Aandeel (met naamveld) en Rapportage-identiteit naast elkaar vanaf 1024 px; beide blijven een
+  `section` met hun huidige toegankelijke naam. Ontbreken Notities of Snapshots nog op `main`,
+  dan vervalt hun plek; landen ze eerder, dan krijgen ze deze vorm (canvas).
+- **Aandacht** (nieuw): een kaart "Aandacht nodig (n)" met warme kop. Per punt: het onderdeel,
+  wat het is (begrip en periode in mono, of de dataset), een statusbadge, één zin waarom, en
+  één actie die naar dat onderdeel springt. Bronnen, zonder extra request: de combinaties van
+  Bevestiging met `attention`, datasets van Bedrijfsdata met actualiteit verouderd of
+  ontbrekend, documenten met extractie `mislukt`, en een ontbrekende rapportage-identiteit. De
+  onderdelen geven hun punten door aan het dossier; het blok rekent of beslist niets zelf. Geen
+  punten: "Niets vraagt nu een handeling." met de bestaande zin over volledigheid. De
+  sectienavigatie toont het aantal bij Aandacht. Op een telefoon drie punten en "alles tonen".
+- **Documenten**: bovenaan het zoekveld (zodra F2.8 zoeken op `main` staat); daaronder twee
+  kolommen vanaf 1024 px: links treffers en de lijst ("Alle documenten"), rechts de lezer op
+  `--elevated`. De lijst blijft een `ul` met per document de bestandsnaam als knop, brontype als
+  tekst, badges voor extractie en ingetrokken, herkomst en acties. De lezer heeft een kop met de
+  bestandsnaam, een balk (Vorige, paginaveld, totaal, Volgende, "Fysieke pagina in de PDF") en
+  de tekst in Plex Mono. Er is één lezer tegelijk. De formulieren "Bestand toevoegen" en
+  "Toevoegen vanaf URL" staan als smalle balk onder de kolommen en blijven zichtbaar.
+- **Bedrijfsdata**: `table` per notering met caption; alleen afwijkende actualiteit als badge.
 - **Bevestiging**: een werkbalk met filter en ESEF-controles; per combinatie een regel met begrip
   in mono, periode, statusbadge en per bron de waarde in mono met vindplaats; het formulier voor
   waarneming of keuze als omkaderd blok op `--elevated` in die regel.
 - **Beheer**: kaart Back-ups met **Back-up maken** in de kop, uitleg, taakstatus, `table`; de
   herstelvraag als omkaderd blok in foutkleur met **Bevestig herstel** als `btn-danger`.
+- **Toestanden**: laden als `role="status"` met de bestaande tekst en drie grijze regels; een
+  fout als `alert` binnen alleen dat onderdeel, met **Opnieuw proberen**; lege lijsten als
+  gecentreerd blok met kop, één zin en zo nodig één knop. Teksten voor lege toestanden: zie het
+  canvas; bestaande meldingen blijven letterlijk.
+- **Telefoon** (375–480 px): het menu loopt terug onder het logo; kaarten onder elkaar; acties in
+  het aandachtsblok over de volle breedte; tabellen scrollen in hun eigen vak met een hint.
+- **Notitie-editor** (als F2.2 op `main` staat): titel als groot veld, een werkbalk met
+  `aria-pressed`, "Bron invoegen" als klein paneel, bronverwijzing als lichtblauw label,
+  "Niet opgeslagen" in waarschuwingskleur naast **Opslaan**, en het conflict als melding boven de
+  editor.
 
 ### 4. Documentatie
 
@@ -146,14 +175,17 @@ Herstelrondes: 2
 - Elk scherm volgt het canvas; afwijkingen staan met reden in het verslag.
 - De CSS blijft klein en leesbaar; geen inline `style` behalve voor dynamische waarden.
 - Rollen, toegankelijke namen, kopniveaus en zichtbare teksten waarop tests en scripts steunen,
-  zijn ongewijzigd. Nieuw zijn alleen het kader, de `h1` van het dossier, de sectienavigatie en
-  de knop "Dossier openen".
+  zijn ongewijzigd. Nieuw zijn alleen het kader, de `h1` van het dossier, de sectienavigatie,
+  het aandachtsblok, de links "Dossier" en de knop "Dossier openen".
+- Het aandachtsblok bevat alleen punten die de onderdelen al als aandacht, verouderd,
+  ontbrekend of mislukt tonen; het voegt geen eigen regel toe.
 - Focus is zichtbaar op elk bedienbaar element; geen informatie alleen in kleur.
 
 ## Beschermde invarianten
 
 - Geen wijziging aan backend, API, OpenAPI-typen, tests of scripts.
-- Geen nieuw gedrag: geen extra requests, geen gewijzigde formulieren of foutafhandeling.
+- Geen nieuw gedrag buiten het aandachtsblok en de links naar het dossier: geen extra
+  requests, geen gewijzigde formulieren of foutafhandeling.
 - De beschermde paden uit `.ai/loop.json` blijven ongewijzigd.
 
 ## Acceptatietest eigenaar
@@ -165,15 +197,18 @@ geen betaalde request.
 1. Open de app vergrendeld. Verwacht: de kaart Ontgrendelen; een foute sleutel toont de melding
    in foutkleur.
 2. Ontgrendel. Verwacht: kop met logo en menu, Aandelen met lijst en Details; op 375 px onder
-   elkaar en zonder horizontaal scrollen van de pagina.
+   elkaar en zonder horizontaal scrollen van de pagina. De link "Dossier" in de lijst opent het
+   dossier van het fictieve aandeel direct.
 3. Maak het aandeel Ahold Delhaize handmatig aan (ISIN NL0011794037, Gewoon, XAMS AD in EUR).
-   Verwacht: twee genummerde kaarten; na aanmaken het dossier met de naam als kop.
+   Verwacht: twee genummerde kaarten; na aanmaken het dossier met de naam als kop en bovenaan
+   Aandacht met het punt dat de rapportage-identiteit ontbreekt.
 4. Voeg het jaarverslag toe vanaf
    `https://media.aholddelhaize.com/media/xiknotj4/financial-statements-and-sustainability-notes.pdf`,
-   brontype jaarverslag; open na `gereed` de lezer op pagina 3. Verwacht: badges voor brontype en
-   extractie, de lezer als omkaderd blok met mono tekst.
-5. Gebruik de sectienavigatie naar Bevestiging en terug. Verwacht: de pagina springt naar het
-   onderdeel; de actieve sectie is gemarkeerd.
+   brontype jaarverslag; open na `gereed` de lezer op pagina 3. Verwacht: brontype als tekst, een
+   badge voor de extractie, de lezer rechts naast de lijst (1280 px) of eronder (375 px) met mono
+   tekst; de toevoegformulieren staan onder de lijst.
+5. Gebruik de sectienavigatie naar Gegevens en terug, en de actie bij het aandachtspunt. Verwacht:
+   de pagina springt naar het onderdeel; de actieve sectie is gemarkeerd.
 6. Open Beheer en klik Herstellen bij een back-up, daarna Annuleren. Verwacht: het omkaderde
    herstelblok met de rode knop; na Annuleren is het weg.
 7. Tab door één scherm. Verwacht: een zichtbare focusring op elk element.
