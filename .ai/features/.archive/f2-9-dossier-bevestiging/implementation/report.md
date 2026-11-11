@@ -91,7 +91,7 @@ zodat stap 2.1 van de acceptatie niet op een bestaand aandeel stuit.
 
 ## Herstelronde: R3-F1
 
-R3-F1 vraagt het contractherstel uit [f2-9-bevestiging-contract](../../../f2-9-bevestiging-contract/spec.md)
+R3-F1 vraagt het contractherstel uit [f2-9-bevestiging-contract](../../f2-9-bevestiging-contract/spec.md)
 in deze run. Dat is niet hersteld. Erwin heeft de volgorde op `main` herzien (`581e2de`): run 116
 komt vóór het contractherstel, en dat herstel neemt `overview` en de binding van een keuze
 daarna mee. Volgens `workflow.md` geldt bij een gewijzigde regel op `main` de versie op `main`.
@@ -105,7 +105,7 @@ R4-F1: de geaccepteerde spec (SHA-256 `26f900a0…eff36`) start na het contracth
 dat de binding van een keuze in `Evidence.record_choice` zit, in dezelfde transactie. Evidence
 vertrouwde echter `provider_values` van de aanroeper, en Application stelde de bevestiging
 samen met de rekenkern. Het uitstel uit R3-F1 is daarom vervallen. Deze ronde voert de kern
-van het [contractherstel](../../../f2-9-bevestiging-contract/spec.md) hier door:
+van het [contractherstel](../../f2-9-bevestiging-contract/spec.md) hier door:
 
 - `evidence/contracts.py`: `SourceListings` (per bronsoort het ID van de notering of `None`),
   `ConfirmationState`, en `CombinationKey` (verhuisd uit `completeness.py`).

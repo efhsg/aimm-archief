@@ -3,7 +3,7 @@
 **Status:** opgesteld op 10 november 2026, ter beoordeling door Erwin. Eerste van twee specs
 voor de bediening van F2.9 in het dossier; de tweede is
 [snapshots in het dossier](../../f2-9-dossier-snapshot/spec.md) en start na de release van deze.
-Gebouwd in run 116, vóór het [contractherstel](../../f2-9-bevestiging-contract/spec.md); dat
+Gebouwd in run 116, vóór het [contractherstel](../f2-9-bevestiging-contract/spec.md); dat
 herstel neemt de nieuwe regels van deze spec daarna mee (besluit Erwin, 10 november).
 **Plan:** [plan van aanpak §5, F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** de drie specs van F2.9 ([bevestiging](../f2-9-bevestiging/spec.md),

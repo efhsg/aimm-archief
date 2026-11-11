@@ -63,7 +63,7 @@ Vergelijk steeds dezelfde combinatie van begrip, kalenderperiode of datum, eenhe
 
 Bevestiging, overzicht, keuze en snapshot volgen dezelfde lokaal gelezen invoer. Application
 levert de bronnoteringen; frontend en transport kopiëren de regel niet. Het
-[Evidence-contract](../../f2-9-bevestiging-contract/spec.md) is het bestaande vertrekpunt.
+[Evidence-contract](../f2-9-bevestiging-contract/spec.md) is het bestaande vertrekpunt.
 Kalenderkoppeling, definities en rapportageselectie veranderen niet. Vergelijk bronwaarden
 exact, zonder afrondingsmarge; maak verschillende perioden, eenheden of valuta niet stil gelijk.
 

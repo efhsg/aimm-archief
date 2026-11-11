@@ -101,7 +101,7 @@ waarde.
 
 Eerst [ESEF leidend](spec.md), daarna [snapshots in het dossier](../../f2-9-dossier-snapshot/spec.md).
 De [todo](../../../../project/aimm_todo.md) beheert de bouwvolgorde. De kern van
-[bevestiging: contract](../../f2-9-bevestiging-contract/spec.md) is al gebouwd in run 116;
+[bevestiging: contract](../f2-9-bevestiging-contract/spec.md) is al gebouwd in run 116;
 de daar genoemde open controles blijven zichtbaar.
 
 Punt 7 kan later een kleine kalender-spec krijgen. Punten 3/4 vragen een afzonderlijke

@@ -2,15 +2,15 @@
 
 **Status:** opgesteld op 10 november 2026; de drie keuzes hieronder zijn op 10 november door
 Erwin geaccepteerd. De kern is gebouwd in run 116 (`382729f`, herstelronde R4-F1; zie het
-[verslag](../.archive/f2-9-dossier-bevestiging/implementation/report.md#herstelronde-r4-f1)).
+[verslag](../f2-9-dossier-bevestiging/implementation/report.md#herstelronde-r4-f1)).
 Open zijn alleen Meetbare acceptatie 5 en 7: de integratietests voor twee noteringen met elk één
 bron en voor een waarneming bij een ambigue EODHD-bron. Herstelt de twee
 bevindingen met prioriteit Hoog uit de architectuurbeoordeling van 10 november 2026. Geen
 nieuw gedrag: CLI, opslag en uitkomsten blijven gelijk.
-**Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Plan:** [plan van aanpak §5, F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** de keten bevestiging, waarneming, keuze en snapshot
-([bevestiging](../.archive/f2-9-bevestiging/spec.md), [waarneming](../.archive/f2-9-waarneming/spec.md),
-[keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md)) werkt, maar de grens tussen
+([bevestiging](../f2-9-bevestiging/spec.md), [waarneming](../f2-9-waarneming/spec.md),
+[keuze en snapshot](../f2-9-keuze-snapshot/spec.md)) werkt, maar de grens tussen
 Application en Evidence klopt daar niet met de centrale moduleregel (definitie §27):
 
 1. **Evidence laat zijn eigen feiten door de aanroeper aanleveren.** `Evidence.record_observation`,
@@ -29,16 +29,16 @@ De regelnummers gelden voor `main` op commit `c18c6a7`. Na de release van run 11
 ze; zoek dan op de genoemde namen. Run 116 voegt aan dezelfde keten `overview` toe (ook uit
 de rekenkern aangeroepen in `use_cases.confirmation`) en de binding van een keuze aan de
 getoonde bronwaarde in `Evidence.record_choice`.
-**Bronnen:** [definitie §27](../../../project/aimm_definition.md#27-modulaire-architectuur);
-[techstack §5](../../../project/aimm_techstack.md#5-publieke-contracten-en-afhankelijkheden);
-[codestandaard](../../../.claude/rules/coding-standards.md); [ARCHITECTURE.md](../../../ARCHITECTURE.md);
-[testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+**Bronnen:** [definitie §27](../../../../project/aimm_definition.md#27-modulaire-architectuur);
+[techstack §5](../../../../project/aimm_techstack.md#5-publieke-contracten-en-afhankelijkheden);
+[codestandaard](../../../../.claude/rules/coding-standards.md); [ARCHITECTURE.md](../../../../ARCHITECTURE.md);
+[testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Keuzes ter beoordeling
 
-1. **Deze spec komt na [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)**
+1. **Deze spec komt na [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md)**
    (besluit Erwin, 10 november, herzien). Run 116 was gebouwd, gereviewd en geaccepteerd toen
    deze spec ontstond; eerst het contractherstel zou dat werk opnieuw laten bouwen en
    accepteren. Deze spec neemt daarom de regels van run 116 mee: het overzicht met
@@ -238,8 +238,8 @@ werkboom van de branch.
 
 ## Buiten deze opdracht
 
-- De HTTP-routes en schermen van F2.9: [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)
-  en [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md).
+- De HTTP-routes en schermen van F2.9: [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md)
+  en [snapshots in het dossier](../../f2-9-dossier-snapshot/spec.md).
 - De overige bevindingen van de architectuurbeoordeling:
   - een contract dat Securities, Backups en Evidence onderling onafhankelijk houdt;
   - het beschikbaarheidsmoment per feit en per snapshotwaarde (definitie §23);

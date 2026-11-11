@@ -255,3 +255,71 @@ Open: de eigenaar draait stap 2 opnieuw ter acceptatie; de bouwer heeft geen nie
 request gedaan. Zelfcontrole: 1 punt hersteld (Correct: de documentregel staat in stap 2 nu
 als tekstfragment, want in het log volgt na `filing 23719` nog de bronverwijzing). Geen
 testruns: alleen Markdown gewijzigd.
+
+<!-- promptmanager-loop-run-trace run=118 -->
+## Runspoor looprun #118
+
+Dit runspoor vat het opgeslagen bewijs van looprun #118 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 118
+- Keten: `Implementation loop`
+- Branch: `delivery/run-118-f2-9-bevestiging-contract` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `2dd717bcd559`, spec `5161c6476fd5`
+
+### Release
+
+- Releasecommit: `864e755e6369`
+- Mergecommit: `2bdeceb72fee`
+- Gedeployde commit: `2bdeceb72fee`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `2dd717bcd559`, spec `5161c6476fd5`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `2dd717bcd559`, spec `5161c6476fd5`
+- Eerdere controlerondes: 7
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `bb9a038a4b0a`, spec `71ed8634e977`, bevindingen: 1
+  - middel: De genoemde live-proef dekt de voorgeschreven EODHD-correctie, geweigerde keuze met alleen ESEF en documentkeuze van 89356000000 EUR niet: scripts/verify-f2.9-live.sh:291-335 doorloopt een ESEF-correctie en documentkeuze van 2895000001 EUR, waardoor ook een geslaagde uitvoering deze onderdelen van …
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `ba02b538cbb2`, spec `71ed8634e977`, bevindingen: 1
+  - middel: De voorgeschreven EODHD-correctie, geweigerde keuze met alleen ESEF en documentkeuze van 89356000000 EUR blijven ontoetsbaar via de genoemde live-proef, omdat scripts/verify-f2.9-live.sh:292-335 een ESEF-correctie en documentkeuze van 2895000001 EUR doorloopt; het herstelverslag verklaart deze disc…
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `dd97cc3d7274`, spec `71ed8634e977`, bevindingen: 1
+  - middel: De voorgeschreven EODHD-correctie, geweigerde keuze met alleen ESEF en documentkeuze van 89356000000 EUR blijven ontoetsbaar via de genoemde live-proef, omdat scripts/verify-f2.9-live.sh:292-335 een ESEF-correctie en documentkeuze van 2895000001 EUR uitvoert; het herstelverslag verklaart deze tegen…
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `6f42d37ae21c`, spec `71ed8634e977`, bevindingen: 1
+  - middel: De eigenaaracceptatie blijft gedeeltelijk ontoetsbaar: scripts/verify-f2.9-live.sh:292-367 doorloopt een ESEF-correctie met documentwaarde 2895000001 EUR en accepteert een bestaand snapshot na intrekken, waardoor de voorgeschreven EODHD-correctie, documentkeuze van 89356000000 EUR en het nieuwe sna…
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `5a6ed650ee89`, spec `71ed8634e977`, bevindingen: 1
+  - middel: De eigenaaracceptatie blijft gedeeltelijk ontoetsbaar: scripts/verify-f2.9-live.sh:292-399 toetst een ESEF-correctie met documentwaarde 2895000001 EUR, weigering bij leidend en eventueel hergebruik van een snapshot, waardoor de voorgeschreven EODHD-correctie, documentkeuze van 89356000000 EUR, weig…
+- Reviewronde 6: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `aba703f93a8a`, spec `71ed8634e977`, bevindingen: 1
+  - middel: De eigenaaracceptatie blijft gedeeltelijk ontoetsbaar: scripts/verify-f2.9-live.sh:292-399 toetst een ESEF-correctie met documentwaarde 2895000001 EUR, weigering bij leidend en eventueel hergebruik van een snapshot, waardoor de voorgeschreven EODHD-correctie, documentkeuze van 89356000000 EUR, weig…
+- Reviewronde 7: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `bc54470056c3`, spec `71ed8634e977`, bevindingen: 1
+  - middel: De voorgeschreven EODHD-correctie en documentkeuze van 89356000000 EUR blijven ontoetsbaar via de genoemde live-proef, omdat scripts/verify-f2.9-live.sh:292-335 een ESEF-correctie en documentkeuze van 2895000001 EUR uitvoert; het herstelverslag verklaart deze tegenstrijdigheid maar lost haar niet o…
+- Reviewronde 8: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `2dd717bcd559`, spec `5161c6476fd5`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `5e34f7dad941`: AFKEUREN
+  - P1-F1: Expected: Exit 0 en VERIFICATIE GESLAAGD. Het log bevat de bronversie, begin en einde gelijk en de werkboom schoon. Het log bevat ook '; corrigeert eodhd 89357000000.00 — levering ', de geweigerde keuze met alleen ESEF en 'gekozen: document 89356000000 EUR'. Na de herimport volgt hetzelfde snapshot…
+- Versie `144654601b1b`: AFKEUREN
+  - P2-F1: Expected: Exit 0 en 'VERIFICATIE GESLAAGD'. Het log bevat de bronversie (begin en einde gelijk, werkboom schoon). Het log bevat ook de bestaande regels: '; corrigeert eodhd 89357000000.00 — levering ', de geweigerde keuze met alleen ESEF, 'gekozen: document 89356000000 EUR', hetzelfde snapshot-ID n…
+- Versie `47f4f3264b31`: AFKEUREN
+  - P3-F1: Expected: Exit 0 en VERIFICATIE GESLAAGD. Het log bevat de bronversie aan begin en einde, gelijk en met schone werkboom. Het log bevat ook '; corrigeert eodhd 89357000000.00 — levering ', de geweigerde keuze met alleen ESEF, 'gekozen: document 89356000000 EUR', hetzelfde snapshot-ID na de herimport…
+- Versie `02df49dd8c6b`: AFKEUREN
+  - P4-F1: Expected: Exit 0 en VERIFICATIE GESLAAGD. Het log bevat de bronversie (begin en einde gelijk, werkboom schoon). Het log bevat ook '; corrigeert eodhd 89357000000.00 — levering ', de geweigerde keuze met alleen ESEF en 'gekozen: document 89356000000 EUR'. Na de herimport volgt hetzelfde snapshot-ID,…
+- Versie `480d8a918d3c`: AFKEUREN
+  - P5-F1: Expected: Exit 0 en 'VERIFICATIE GESLAAGD'. Het log bevat de bronversie: begin en einde gelijk, werkboom schoon. Het log bevat ook '; corrigeert eodhd 89357000000.00 — levering ', de geweigerde keuze met alleen ESEF, 'gekozen: document 89356000000 EUR', hetzelfde snapshot-ID na de herimport en een …
+- Versie `b52bcf987ba9`: AFKEUREN
+  - P6-F1: Expected: Exit 0 en 'VERIFICATIE GESLAAGD'. Het log bevat de bronversie (begin en einde gelijk, werkboom schoon) en de regels '; corrigeert eodhd 89357000000.00 — levering ', de geweigerde keuze met alleen ESEF en 'gekozen: document 89356000000 EUR'. Na de herimport volgt hetzelfde snapshot-ID. Na …
+- Versie `b5fcfefc243c`: AFKEUREN
+  - P7-F1: Expected: Exit 0 en 'VERIFICATIE GESLAAGD'. Het log moet bevatten: de bronversie (begin en einde gelijk, werkboom schoon), '; corrigeert eodhd 89357000000.00 — levering ', de geweigerde keuze met alleen ESEF, 'gekozen: document 89356000000 EUR', hetzelfde snapshot-ID na de herimport en een nieuw sn…
+- Versie `864e755e6369`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-11 11:34:17: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
