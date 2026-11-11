@@ -5,9 +5,11 @@
 # bare repository als origin en het env-bestand van het wegwerpproject als .env.
 # Doorloop: weigering bij AIMM_BACKUP_DIR zonder databasevolume (verkeerde Engine);
 # eerste deploy op een leeg project; testdata; tweede deploy zonder nieuwe
-# commits (data intact, één back-up erbij, schema op head, containers en images
-# ongewijzigd); weigeringen (vuile werkboom, niet-gevolgd bestand, andere branch,
-# afwijking van origin/main, gekoppelde worktree) zonder enige wijziging; een deploy
+# commits, met gewijzigde en niet-gevolgde Markdown buiten de buildcontext (de
+# voorcontrole --check wijzigt niets; data intact, één back-up erbij, schema op head,
+# containers en images ongewijzigd, de Markdown onaangeroerd); weigeringen (vuile
+# werkboom, niet-gevolgd bestand, Markdown in de buildcontext, ook met --check,
+# andere branch, afwijking van origin/main, gekoppelde worktree) zonder enige wijziging; een deploy
 # na een nieuwe commit (oude image weg, geen resten); een mislukte migratie (stopt
 # met het pad van de back-up, geen herstel, de draaiende stack blijft); geen geheimen
 # in de deploylogs.
@@ -33,8 +35,10 @@ scratch="$origin_repo $repo $linked"
 deploys=0
 
 # Een deploy in de wegwerp-hoofdmap; het log van de deploy komt naast dat van verify.
-deploy() {
-    run sh "$1/scripts/deploy.sh"
+deploy() { # map [optie...]
+    dir=$1
+    shift
+    run sh "$dir/scripts/deploy.sh" "$@"
     deploy_rc=$rc
     newest=$(ls -t "$repo"/artifacts/deploy-*.log 2>/dev/null | head -n 1)
     if [ -n "$newest" ] && [ "$newest" != "${last_deploy_log:-}" ]; then
@@ -72,20 +76,28 @@ state() {
 }
 
 # Weigering: exit 2, de melding, en geen enkele wijziging.
-refused() { # omschrijving verwachte-melding deploy-map
+refused() { # omschrijving verwachte-melding deploy-map [optie...]
+    what=$1
+    message=$2
+    shift 2
     before=$(state)
-    deploy "$3"
-    [ "$deploy_rc" -eq 2 ] || fail "verwacht exit 2 (geweigerd) bij: $1; kreeg $deploy_rc"
+    deploy "$@"
+    [ "$deploy_rc" -eq 2 ] || fail "verwacht exit 2 (geweigerd) bij: $what; kreeg $deploy_rc"
     expect "Geweigerd:"
-    expect "$2"
+    expect "$message"
     expect "Er is niets gewijzigd."
+    unchanged "weigering ($what)"
+    say "Geweigerd zonder wijziging: $what"
+}
+
+# Vergelijkt de toestand met $before.
+unchanged() { # omschrijving
     after=$(state)
     if [ "$before" != "$after" ]; then
         say "Toestand vóór en na:"
         printf '%s\n--- na\n%s\n' "$before" "$after" | stamp
-        fail "weigering ($1) wijzigde de toestand"
+        fail "$1 wijzigde de toestand"
     fi
-    say "Geweigerd zonder wijziging: $1"
 }
 
 say "AIMM verificatie deploy; log: $log"
@@ -159,7 +171,20 @@ for image in db backend web backup; do
     before_images="$before_images $image=$(image_id "$image")"
 done
 
-begin "Tweede deploy zonder nieuwe commits: data intact, één back-up erbij, schema op head"
+begin "Tweede deploy zonder nieuwe commits, met Markdown buiten de buildcontext"
+# Gewijzigde en niet-gevolgde Markdown die nooit in een image komt (.dockerignore).
+printf '\nverify-deploy: lokale wijziging\n' >>"$repo/README.md"
+must mkdir -p "$repo/.ai/features/proef"
+printf '# verify-deploy: niet-gevolgde spec\n' >"$repo/.ai/features/proef/spec.md"
+markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" | cksum; }
+markdown_before=$(markdown)
+before=$(state)
+deploy "$repo" --check
+[ "$deploy_rc" -eq 0 ] || fail "voorcontrole met Markdown buiten de buildcontext faalde (exit $deploy_rc)"
+expect "Voorcontrole geslaagd"
+expect_not "Back-up"
+unchanged "de voorcontrole"
+say "Voorcontrole geslaagd zonder build, start, migratie, back-up of log"
 deploy "$repo"
 [ "$deploy_rc" -eq 0 ] || fail "tweede deploy faalde (exit $deploy_rc)"
 expect "DEPLOY GESLAAGD"
@@ -185,15 +210,25 @@ say "Containers:$after_ids"
 say "Images:$after_images"
 [ "$before_ids" = "$after_ids" ] || fail "containers vervangen zonder nieuwe commit; vóór:$before_ids"
 [ "$before_images" = "$after_images" ] || fail "images gewijzigd zonder nieuwe commit; vóór:$before_images"
-say "Zonder nieuwe commit: zelfde containers en images; alleen back-up $made erbij"
+[ "$(markdown)" = "$markdown_before" ] || fail "de deploy wijzigde README.md of de niet-gevolgde spec"
+must git -C "$repo" status --porcelain --untracked-files=all
+expect " M README.md"
+expect "?? .ai/features/proef/spec.md"
+must git -C "$repo" checkout --quiet -- README.md
+must rm -r "$repo/.ai/features/proef"
+say "Zonder nieuwe commit: zelfde containers en images; alleen back-up $made erbij; Markdown onaangeroerd"
 
 begin "Weigeringen wijzigen niets"
-printf '\n' >>"$repo/README.md"
+printf '\n' >>"$repo/backend/src/aimm/__init__.py"
 refused "gewijzigd bestand" "niet-gecommitte of niet-gevolgde bestanden" "$repo"
-must git -C "$repo" checkout --quiet -- README.md
+must git -C "$repo" checkout --quiet -- backend/src/aimm/__init__.py
 : >"$repo/backend/niet-gevolgd.py"
 refused "niet-gevolgd bestand" "niet-gecommitte of niet-gevolgde bestanden" "$repo"
 must rm "$repo/backend/niet-gevolgd.py"
+: >"$repo/backend/notes.md"
+refused "Markdown in de buildcontext" "backend/notes.md" "$repo"
+refused "voorcontrole, Markdown in de buildcontext" "backend/notes.md" "$repo" --check
+must rm "$repo/backend/notes.md"
 must git -C "$repo" switch --quiet -c andere-branch
 refused "andere branch" "de hoofdmap staat op andere-branch, niet op main" "$repo"
 must git -C "$repo" switch --quiet main

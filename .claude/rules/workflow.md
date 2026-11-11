@@ -117,6 +117,10 @@ PromptManager. De lus werkt in deze volgorde:
 - In de lus raakt de bouwer `project/aimm_todo.md` niet aan; het verslag legt de
   voortgang vast en de todo volgt na de release op `main`. Zo geeft de todo geen
   mergeconflict met `main`.
+- Een spec zegt "een nieuwe migratie" en noemt geen migratienummer. De bouwer kiest bij
+  de bouw het volgende vrije nummer. Geeft een merge met `main` een botsing, dan past hij
+  nummer en `down_revision` aan; hij wijzigt alleen zijn eigen, nog niet uitgeleverde
+  migratie. De migratietest in `check.sh` vangt een dubbele ID of een tweede head.
 - Het reviewoordeel (PASS/FAIL en bevindingen) staat bij de run in PromptManager, niet
   in het verslag. Een verslag zonder herstelsectie bewijst dus niet dat er geen review
   was; controleer de run.

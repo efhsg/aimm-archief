@@ -6,6 +6,8 @@
 # mergeresultaat draait):
 #   1. de hoofdmap staat op main, is schoon en gelijk aan origin/main (na git fetch);
 #      ongecommitte *.md die de merge niet raakt mag blijven staan (niet bij --revert);
+#      `deploy.sh --check --require-backup` slaagt, zodat een release die niet kan
+#      deployen weigert vóór de merge en de push;
 #   2. main heeft sinds de merge-base alleen *.md gewijzigd en `git merge-tree` meldt
 #      geen conflict;
 #   3. git merge --no-ff;
@@ -135,6 +137,9 @@ remote=$(git rev-parse --verify -q refs/remotes/origin/main) || refuse "geen ori
 head=$(git rev-parse HEAD)
 git merge-base --is-ancestor "$remote" "$head" ||
     refuse "main ($(short "$head")) loopt achter op of wijkt af van origin/main ($(short "$remote")); pull eerst"
+# Dezelfde voorwaarden als de deploy na de push, behalve main = origin/main.
+run sh scripts/deploy.sh --check --require-backup ||
+    refuse "de deploy zou weigeren: $(sed -n 's/^Geweigerd: //p' "$out" | head -n 1)"
 
 # Doel: de commit die in main moet zitten en live moet staan.
 target=

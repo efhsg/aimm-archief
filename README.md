@@ -167,7 +167,11 @@ PromptManager-runner (daar wijst `DOCKER_HOST` naar de agent-Engine), of op de h
 Het script weigert zonder iets te wijzigen (exit 2) buiten de hoofdmap (in een
 gekoppelde worktree), buiten branch `main`, met niet-gecommitte of niet-gevolgde
 bestanden (die zouden in de buildcontext komen), of als `main` afwijkt van
-`origin/main`; daarvoor haalt het eerst `origin/main` op. Het weigert ook als `.env`
+`origin/main`; daarvoor haalt het eerst `origin/main` op. Gewijzigde of niet-gevolgde
+Markdown buiten de buildcontext mag blijven staan, bijvoorbeeld een nieuwe spec onder
+`.ai/features/`. De `!`-regels van [.dockerignore](.dockerignore) bepalen die context
+(`backend/`, `frontend/` en twee scripts in `docker/`); zo'n bestand komt dus nooit in
+een image. Markdown binnen `backend/` of `frontend/` blokkeert wel. Het weigert ook als `.env`
 `AIMM_BACKUP_DIR` zet (alleen de echte instantie) en het volume
 `<COMPOSE_PROJECT_NAME>_db-data` niet bestaat op de bereikte Engine: dan is het de
 verkeerde Engine, en zonder die weigering zou het een lege aimm-dev starten. De melding
@@ -195,7 +199,8 @@ commits verandert niets behalve een nieuwe back-up. Log: `artifacts/deploy-<UTC>
 repository als `origin`: de weigering bij `AIMM_BACKUP_DIR` zonder databasevolume
 (geen container, volume of image), eerste deploy op een leeg project, testdata, een tweede
 deploy (data intact, één back-up erbij, schema op head, containers en images gelijk),
-de vijf weigeringen zonder enige wijziging, een deploy na een nieuwe commit (oude image
+met gewijzigde en niet-gevolgde Markdown buiten de buildcontext, de weigeringen zonder
+enige wijziging, ook met `--check`, een deploy na een nieuwe commit (oude image
 weg) en een mislukte migratie (stopt met het pad van de back-up; schema, `api` en data
 ongewijzigd).
 
@@ -204,6 +209,11 @@ zonder back-up een fout: zonder databasevolume weigert het script (exit 2, niets
 gewijzigd), bij een database zonder schema stopt het vóór het bouwen (exit 1). Zonder
 de vlag blijft het gedrag hierboven. De succesregel is
 `DEPLOY GESLAAGD: <project> op <korte-sha>; back-up: <notitie>`.
+
+**`--check`.** `sh scripts/deploy.sh --check [--require-backup]` controleert alleen
+dezelfde voorwaarden en eindigt met exit 0 of de weigering (exit 2). Het bouwt, start,
+migreert en back-upt niets en schrijft geen log. Het eist niet dat `main` gelijk is
+aan `origin/main`; dat controleert de echte deploy na de push.
 
 ### Release voor de lus van PromptManager
 
@@ -216,13 +226,20 @@ sh scripts/release.sh --revert <merge-sha>    # zet een merge terug, zelfde weg
 ```
 
 Het [script](scripts/release.sh) volgt `/merge-deploy` zonder het wachten op CI:
-`main` is schoon en gelijk aan `origin/main`, sinds de merge-base heeft `main` alleen
-`*.md` gewijzigd en `git merge-tree` meldt geen conflict. Daarna volgen
+`main` is schoon en gelijk aan `origin/main`, `sh scripts/deploy.sh --check
+--require-backup` slaagt, sinds de merge-base heeft `main` alleen `*.md` gewijzigd en
+`git merge-tree` meldt geen conflict. Daarna volgen
 `git merge --no-ff`, `sh scripts/check.sh` op het mergeresultaat, `git push origin main`
 en `sh scripts/deploy.sh --require-backup`. Zijn `check.sh` of de push rood, dan maakt
 het de lokale merge ongedaan. `--revert` maakt zonder checkout een revert-commit van
 de merge en merget die langs dezelfde weg; een merge met een migratie
 (`backend/migrations/versions/`) weigert het, want databaseherstel blijft handmatig.
+
+**Wat de hoofdmap mag bevatten.**
+Ongecommitte Markdown buiten `backend/` en `frontend/` houdt release en deploy niet tegen,
+bijvoorbeeld een nieuwe spec onder `.ai/features/`. De release weigert wel als de merge zo'n bestand raakt; commit of verplaats het dan eerst.
+Elke andere ongecommitte wijziging laat de voorcontrole weigeren, vóór de merge en de
+push. Bij `--revert` moet de hoofdmap helemaal schoon zijn.
 
 Een herhaalde aanroep is veilig. Zit de branch of een revert van de merge al in `main`,
 dan volgt geen nieuwe merge of revert; een nog niet gepushte merge krijgt alleen
