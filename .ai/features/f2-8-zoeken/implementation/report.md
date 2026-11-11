@@ -306,8 +306,9 @@ noemen de echte woordpositie).
 Open in deze ronde:
 
 - Het acceptatiepad (live-script en browsercontrole op pagina 3) is ongewijzigd en in deze
-  ronde niet opnieuw gedraaid. Pagina 3 van het jaarverslag heeft ruim minder dan 15.383
-  woordposities, dus de afgekapte zone raakt die treffer niet.
+  ronde niet opnieuw gedraaid. Een PDF-pagina heeft naar verwachting veel minder dan 15.383
+  woordposities, zodat de afgekapte zone de treffer op pagina 3 niet raakt; dat heb ik niet
+  gemeten.
 - Een database met een eerdere `0016` krijgt de functie niet vanzelf. Alleen deze branch had
   `0016`; de database van de worktree is leeg en de testdatabase wordt per run opnieuw opgebouwd.
 - Het eenmalige proefscript staat in `artifacts/f28-r4-proef.py`.
