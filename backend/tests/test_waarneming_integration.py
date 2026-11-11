@@ -26,6 +26,7 @@ from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import IntegrityError
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
+from test_kalender_integration import _security as _with_listings
 from test_security_identity import AHOLD, ASML
 
 from aimm.application import cli, use_cases
@@ -654,3 +655,38 @@ def test_gelijktijdig_intrekken_weigert_daarna_een_nieuwe_waarneming(
     assert isinstance(outcomes["delete"], Document)
     assert outcomes["record"] == "Document bron.txt is ingetrokken"
     assert _counts(test_database_url) == [1, 0, 1, 1]
+
+
+def test_ambigue_eodhd_bron_weigert_alleen_een_correctie_zonder_request(
+    runtime: Runtime,
+    client: TestClient,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    test_database_url: str,
+) -> None:
+    """Twee geldige EODHD-identifiers: zonder correctie bepaalt de waarneming geen notering
+    en lukt; een correctie op EODHD vraagt er precies één en wordt geweigerd."""
+    security_id = _with_listings(runtime, AHOLD, (("eodhd", "AD.AS"),), (("eodhd", "AD.BR"),))
+    _calendar(runtime, security_id, date(2025, 12, 31))
+    document_id = _upload(client, security_id)
+    calls: list[object] = []
+
+    def blocked(*args: object, **kwargs: object) -> NoReturn:
+        calls.append(args)
+        raise OSError("netwerk geblokkeerd")
+
+    monkeypatch.setattr(socket, "create_connection", blocked)
+    monkeypatch.setattr(urllib.request, "urlopen", blocked)
+
+    status, out, err = _record(runtime, capsys, security_id, document_id)
+    before = _counts(test_database_url)
+    refused = _record(runtime, capsys, security_id, document_id, "--corrigeert", "eodhd")
+
+    assert status == 0, err
+    (stored,) = _observations(runtime, security_id)
+    assert stored.id == _observation_id(out)
+    assert stored.value == Decimal(1000)
+    assert refused[0] == 1
+    assert "heeft 2 geldige eodhd-identifiers; verwacht precies één" in refused[2]
+    assert _counts(test_database_url) == before
+    assert calls == []
