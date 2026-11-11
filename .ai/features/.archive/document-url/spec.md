@@ -94,7 +94,7 @@ geen pluginstructuur.
 - **Publicatiedatum:** alleen uit één geldige `article:published_time` in de pagina; anders
   onbekend. Een `<time>`-element telt niet: dat kan elke datum zijn. `Last-Modified` is geen
   publicatiedatum: de Ahold-PDF's melden 5 maart 2026, na publicatie
-  ([bronregister](../../f2-7-jaarverslagaansluiting/implementation/report.md#pdf-bronpakket--7-november-2026)).
+  ([bronregister](../f2-7-jaarverslagaansluiting/implementation/report.md#pdf-bronpakket--7-november-2026)).
 - **Bestandsnaam:** de titel, anders het laatste deel van het URL-pad, met de extensie bij
   het mediatype en de bestaande regels voor bestandsnamen.
 - **HTTP:** `POST /api/v1/securities/{security_id}/documents/url` met `url`, `source_type`

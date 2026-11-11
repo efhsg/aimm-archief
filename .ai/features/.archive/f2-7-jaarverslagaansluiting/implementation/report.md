@@ -9,7 +9,7 @@ akkoord bevonden; de jaarverslagvoorwaarde is daarmee vervuld voor 2025/2024.
 Open: volledige F2.7-acceptatie. De afzonderlijke leasehoofdsom (V*) blijft onopgelost.
 
 De inhoudelijke eigenaar is de
-[canonical-validatie](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
+[canonical-validatie](../../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
 De [specificatie](../spec.md) is gevolgd. Geen financiële
 normalisatie, cataloguscode, database of andere productcode gewijzigd.
 
@@ -20,10 +20,10 @@ buiten Git. Geen afzonderlijke tijdelijke worktree of wegwerpcontainer gebruikt.
 De bestanden blijven daar beschikbaar voor Erwins inhoudelijke beoordeling;
 externe back-up of andere duurzame kopie is in deze run niet aangetoond.
 
-- [Bronregister](../../../../artifacts/f2-7-jaarverslagaansluiting/source-register.md): officiële URL's, titels, publicatiedata, fysieke/gedrukte pagina's, beschikbaarheid en lacunes.
-- [Leveranciersmanifest](../../../../artifacts/f2-7-jaarverslagaansluiting/sources/manifest.json): bytehashes van de hergebruikte antwoorden en metadata.
-- [Numerieke tabel](../../../../artifacts/f2-7-jaarverslagaansluiting/reconciliation.md) en [JSON-bewijsregels](../../../../artifacts/f2-7-jaarverslagaansluiting/reconciliation.json): 26 vergelijkingen (24 bij de eerste uitvoering, plus de leasebetalingen per jaar), volledige ruwe JSON-paden en waarden, documentcomponenten, Decimal-uitkomsten en verschillen.
-- [Bestandshashes](../../../../artifacts/f2-7-jaarverslagaansluiting/hashes.json): SHA-256 van de lokaal aanwezige bewijsbestanden; geen gefingeerde PDF-hashes.
+- [Bronregister](../../../../../artifacts/f2-7-jaarverslagaansluiting/source-register.md): officiële URL's, titels, publicatiedata, fysieke/gedrukte pagina's, beschikbaarheid en lacunes.
+- [Leveranciersmanifest](../../../../../artifacts/f2-7-jaarverslagaansluiting/sources/manifest.json): bytehashes van de hergebruikte antwoorden en metadata.
+- [Numerieke tabel](../../../../../artifacts/f2-7-jaarverslagaansluiting/reconciliation.md) en [JSON-bewijsregels](../../../../../artifacts/f2-7-jaarverslagaansluiting/reconciliation.json): 26 vergelijkingen (24 bij de eerste uitvoering, plus de leasebetalingen per jaar), volledige ruwe JSON-paden en waarden, documentcomponenten, Decimal-uitkomsten en verschillen.
+- [Bestandshashes](../../../../../artifacts/f2-7-jaarverslagaansluiting/hashes.json): SHA-256 van de lokaal aanwezige bewijsbestanden; geen gefingeerde PDF-hashes.
 
 Leverancier: oorspronkelijke AD.AS-fundamentals, ontvangen
 `2026-11-02T21:17:32Z`, `UpdatedAt=2026-11-01`, SHA-256
@@ -125,7 +125,7 @@ Zelfcontrole: drie punten expliciet gemaakt vóór afronding — de directe
 documentpost voor leasebetalingen bevat rente; afronding van schuldcomponenten mag
 geen sluitpost opleveren; een hash van een extractie bewijst geen PDF-revisie.
 Bij deze oorspronkelijke uitvoering was geen onafhankelijke review of eigenaaracceptatie vastgelegd. De
-[todo](../../../../project/aimm_todo.md) blijft open op de inhoudelijke lacunes,
+[todo](../../../../../project/aimm_todo.md) blijft open op de inhoudelijke lacunes,
 bronvoorwaarden en de overige F2.7-criteria.
 
 ## Triage Claude-review — 7 november 2026
@@ -136,7 +136,7 @@ bronvoorwaarden en de overige F2.7-criteria.
 Review en HEAD zijn gelijk. `git merge-base main HEAD` gaf dezelfde SHA; geen
 branchcommits boven main. De eerdere uitvoeringsgegevens hierboven blijven historie.
 
-De [letterlijke review](../../../../artifacts/f2-7-jaarverslagaansluiting/claude-review-6f5c8a2.md)
+De [letterlijke review](../../../../../artifacts/f2-7-jaarverslagaansluiting/claude-review-6f5c8a2.md)
 staat bij het onderzoeksdossier. Omdat zij numerieke leveranciersvergelijkingen
 bevat, blijft zij buiten Git conform de beschermde invarianten van de specificatie.
 De triage en afhandeling staan hieronder wel in Git.
@@ -149,7 +149,7 @@ productbesluit en bekende bronlacunes blijven open.
 ### Geldig en hersteld
 
 1. **D&A 2024: ongelijke behandeling van afronding.** Bestand:
-   [canonical-validatie, jaarverslagaansluiting](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
+   [canonical-validatie, jaarverslagaansluiting](../../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
    Soort / ernst / moeite: documentatiedefect / laag / S.
    De definitie is onderbouwd via Note 8 en Notes 11–14; het verschil van 1 mln
    past binnen de envelop van 2,5 mln. Herstel: uitsluitend
@@ -197,13 +197,13 @@ verwijderen; links, gegevensbehoud en herstel-diff controleren.
    afzonderlijke hoofdsom verplicht en onopgelost. Volgende eigenaar: Erwin.
 
    **Besluit Erwin, 7 november 2026:** het aanbevolen besluit is genomen en vastgelegd
-   in de [canonical-validatie](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
+   in de [canonical-validatie](../../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
    Betalingen inclusief rente zijn V, afzonderlijke hoofdsom is V*. De bovenstaande
    zin over de huidige afspraak is daarmee historie. De catalogus volgt in een
    aparte bouwopdracht.
 2. **Committaal: feitelijke procesnotitie.** `git log` bevestigt de Engelse
    onderwerpen van `6f5c8a2` en `8d8ea60`, in strijd met
-   [commits.md](../../../../.claude/rules/commits.md). Geen geschiedenis herschreven.
+   [commits.md](../../../../../.claude/rules/commits.md). Geen geschiedenis herschreven.
    De push is door de reviewer gemeld; deze triage heeft geen remotecontrole
    uitgevoerd. Volgende uitvoerder gebruikt Nederlandse commitberichten.
    Geen commit, push of deploy in deze triage, conform de gebruikersopdracht.
@@ -245,7 +245,7 @@ triage; het besluit is daarna genomen en hieronder verwerkt.
 
 ## Verwerking leasebesluit — 7 november 2026
 
-Het [besluit](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026)
+Het [besluit](../../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026)
 is doorgevoerd in de aansluitingstabel van de [specificatie](../spec.md), in dit
 verslag en in het bewijsdossier. Het dossier heeft per jaar een zelfstandige
 aansluiting `leasebetalingen` (catalogussleutel voorlopig
@@ -273,7 +273,7 @@ Na akkoord van Erwin zijn de vier officiële hoofdstuk-PDF's gedownload van deze
 URL's (FS25, PR25, FS24, PR24; samen 10,8 MB). Ze staan buiten Git in
 `artifacts/f2-7-jaarverslagaansluiting/sources/pdf/`, met responseheaders. SHA-256,
 serverwijzigingsdatum en paginatal staan in het
-[bronregister](../../../../artifacts/f2-7-jaarverslagaansluiting/source-register.md#pdf-originelen-7-november-2026-aanvulling)
+[bronregister](../../../../../artifacts/f2-7-jaarverslagaansluiting/source-register.md#pdf-originelen-7-november-2026-aanvulling)
 en in de documenten van `reconciliation.json`.
 
 | Handeling / commando | Exit / uitkomst | Log |
@@ -314,7 +314,7 @@ op de lokale PDF-originelen uitgevoerd en akkoord bevonden:
    de hoofdsom blijft onbekend (V*), zonder nulwaarde.
 
 Daarmee is de jaarverslagvoorwaarde uit de
-[canonical-validatie](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+[canonical-validatie](../../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
 vervuld, uitsluitend voor boekjaren 2025 en 2024. Niet afgevinkt: andere jaren en
 kwartalen, de catalogusaanpassing, normalisatie, snapshots en volledige F2.7-acceptatie.
 `E→D` en `document_confirmed` worden niet algemeen opgeheven.

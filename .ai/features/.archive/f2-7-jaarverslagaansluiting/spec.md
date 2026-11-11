@@ -5,11 +5,11 @@ en op 7 november aangevuld met het lokale PDF-bronpakket en de visuele controle.
 Eigenaarcontroles op 7 november akkoord; de voorwaarde is vervuld voor 2025/2024.
 Zie het [verslag](implementation/report.md). Besluit 7 november: voor
 leases is de betaling inclusief rente verplicht en de afzonderlijke hoofdsom V*; zie de
-[canonical-validatie](../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
+[canonical-validatie](../../../../project/aimm_canonical_validatie.md#jaarverslagaansluiting-7-november-2026).
 Volledige F2.7-acceptatie is niet geclaimd.
-**Plan:** [plan van aanpak §5, F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Bronnen:** [canonical-validatie §2–§4](../../../project/aimm_canonical_validatie.md),
-[MVP: lokale bedrijfsdata](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)
+**Plan:** [plan van aanpak §5, F2.7](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Bronnen:** [canonical-validatie §2–§4](../../../../project/aimm_canonical_validatie.md),
+[MVP: lokale bedrijfsdata](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)
 en [F2.7-proef](../f2-7/spec.md).
 
 ## Resultaat
@@ -94,7 +94,7 @@ alle componenten; bepaal geen onbekende post als onverklaarde sluitpost.
 Een kort `implementation/report.md` in deze feature-map verwijst naar de inhoudelijke
 uitkomst en registreert bronversies, uitgevoerde controles, commando's, exitstatussen,
 logpaden en open punten. Maak dat verslag bij uitvoering, niet als vooraf ingevuld bewijs.
-De [todo](../../../project/aimm_todo.md) blijft de enige afvinkbare voortgangslijst.
+De [todo](../../../../project/aimm_todo.md) blijft de enige afvinkbare voortgangslijst.
 
 ## Meetbare acceptatie
 
@@ -103,7 +103,7 @@ De [todo](../../../project/aimm_todo.md) blijft de enige afvinkbare voortgangsli
 2. Een andere lezer kan vanuit de aangewezen PDF-pagina's en lokale JSON-paden de
    vergelijking narekenen. Bronrevisies en afrondingsverschillen zijn expliciet.
 3. Links en verwijzingen zijn gecontroleerd. Alleen Markdown gewijzigd betekent volgens
-   de [testafspraak](../../../.claude/rules/testing.md) geen producttestruns. Geslaagde
+   de [testafspraak](../../../../.claude/rules/testing.md) geen producttestruns. Geslaagde
    tests van de bestaande volledigheidscontrole vervangen deze broncontrole niet.
 
 ## Beoordeelbare acceptatie

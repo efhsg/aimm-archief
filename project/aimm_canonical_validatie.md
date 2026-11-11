@@ -190,7 +190,7 @@ persbericht van Ahold over Q4 2025; [doc] = EODHD-documentatie; [old] = code van
 **Status:** inhoudelijk onderzocht, met open bron- en acceptatievoorwaarden. De
 oorspronkelijke EODHD-levering van 2 november is daadwerkelijk gelezen en ongewijzigd
 gekopieerd; geen nieuwe leverancieraanroep, import of kosten. Het
-[uitvoeringsverslag](../.ai/features/f2-7-jaarverslagaansluiting/implementation/report.md)
+[uitvoeringsverslag](../.ai/features/.archive/f2-7-jaarverslagaansluiting/implementation/report.md)
 beschrijft de controles en beperkingen. De
 [numerieke aansluiting](../artifacts/f2-7-jaarverslagaansluiting/reconciliation.md)
 en [gestructureerde bewijsregels](../artifacts/f2-7-jaarverslagaansluiting/reconciliation.json)
@@ -432,7 +432,8 @@ Securities-model mag na deze validatie worden vervangen
 5. De catalogus staat in code: [`backend/src/aimm/evidence/catalog.py`](../backend/src/aimm/evidence/catalog.py).
 6. De variabele heet `EODHD_API_KEY`.
 7. Guidance wordt per publicatie een nieuwe Waarneming.
-8. **Bevestiging per waarde** (besluit Erwin, 8 november 2026). Een leveranciersbedrag
+8. **Bevestiging per EODHD-waarde** (besluit Erwin, 8 november 2026; afgebakend op
+   11 november na de strategische intake). Een EODHD-bedrag
    telt pas als voor dat begrip en die periode een aansluiting is vastgelegd:
    document, pagina of passage, en waarde. Bron E voor bedragen vervalt; zo'n begrip
    wordt E→D. Een aansluiting van één jaar ("E ✓") bewijst geen andere perioden.
@@ -441,16 +442,39 @@ Securities-model mag na deze validatie worden vervangen
    (definitie wisselt, 2024) en `totalRevenue` 2024 (89.357 tegenover 89.356 mln; de
    leveranciersbrutomarge 23.805 volgt uit 89.356). F2.9 bouwt de bevestiging met
    vindplaats; de catalogus volgt dan. Tot die tijd kiest niets een waarneming, dus
-   telt geen onbevestigde leverancierswaarde mee.
-9. **ESEF als primaire bron voor jaarcijfers** (besluit Erwin, 8 november 2026). Voor
+   telt geen onbevestigde leverancierswaarde mee. Voor ESEF geldt de uitzondering
+   van besluit 9; deze aanscherping is nog te implementeren.
+9. **ESEF als primaire bron voor jaarcijfers** (besluit Erwin, 8 november 2026;
+   aangescherpt na de strategische intake van 11 november 2026). Voor
    jaarcijfers uit de primaire overzichten is het gedeponeerde ESEF-jaarverslag
    (inline XBRL, IFRS-taxonomie) de primaire bron; voor een Amerikaans effect de
    XBRL-gegevens van de SEC. EODHD blijft de bron voor koersen, dividenden en
    splitsingen, en dient met bevestiging (besluit 8) voor kwartalen en voor historie
    zonder ESEF (vóór boekjaar 2021). Wat ESEF niet tagt (toelichtingen, underlying,
-   segmenten), komt uit de documentpassages (F2.8). Een waarde is bevestigd als twee
-   onafhankelijke bronnen gelijk zijn, met vindplaats per bron; een verschil is een
-   conflict voor de eigenaar. De betekenis van een tag is per begrip een mappingbesluit:
+   segmenten), komt uit de documentpassages (F2.8).
+
+   **Bronregel voor nieuwe snapshots, nog te implementeren:** een geldige ESEF-jaarwaarde
+   telt zonder handmatige waarneming of keuze. ESEF krijgt voorrang boven EODHD; hun
+   onderlinge verschil is informatief. Een onverklaard verschil met een actieve
+   documentwaarde blijft een conflict. Zonder afhandeling blokkeert dat alleen de
+   betreffende combinatie, niet het maken van het hele snapshot. Een bestaande keuze
+   blijft gelden boven automatische selectie; de waarde, reden en herkomst veranderen niet.
+
+   Inhoudelijke controles toetsen de opgeslagen brongegevens. Een mislukte controle
+   blokkeert alleen betrokken combinaties en daarvan afhankelijke berekeningen. Een
+   actieve, geldige documentwaarde gelijk aan eenduidig ESEF, of een expliciet gekozen
+   documentcorrectie, maakt die combinatie bruikbaar, ook als de controle op ESEF faalt;
+   de bevinding blijft bewaard. Ontbrekende
+   controles bewijzen op zichzelf geen fout. Een bronconflict wordt niet door een
+   informatief EODHD-verschil opgeheven. Gelijke bronwaarden behouden de status
+   `bevestigd`; bruikbaar ESEF zonder gelijke tweede bron krijgt `leidend`.
+   De beperkte uitwerking staat in de [spec ESEF leidend](../.ai/features/esef-leidend/spec.md).
+   Bestaande snapshots worden niet herberekend. Documentextractie en kalenderautomatisering
+   zijn hiermee niet opgedragen; de bronregel voor automatische documentextractie blijft open.
+
+   **Historische grondslag:** vóór deze aanscherping telde ESEF pas bij twee gelijke
+   bronsoorten en was ieder bronverschil een conflict. De betekenis van een tag blijft
+   per begrip een mappingbesluit:
    Ahold zet capex inclusief immateriële activa onder een tag voor materiële vaste activa.
    Grondslag: de [ESEF-proef van 8 november](../artifacts/esef-proef/verslag.md). Ahold
    heeft vijf foutvrije ESEF-filings op `filings.xbrl.org` (boekjaar 2021–2025), met de
@@ -471,8 +495,8 @@ en Erwin heeft op 7 november beide eigenaarcontroles akkoord bevonden. Alle vier
 algemene vrijgave. Voor leases is dat de gecombineerde betaling inclusief rente,
 volgens het besluit van 7 november. Afzonderlijke hoofdsom is V* en blijft
 onopgelost; zij blokkeert deze voorwaarde niet. Zie de
-[specificatie](../.ai/features/f2-7-jaarverslagaansluiting/spec.md) en het
-[uitvoeringsverslag](../.ai/features/f2-7-jaarverslagaansluiting/implementation/report.md).
+[specificatie](../.ai/features/.archive/f2-7-jaarverslagaansluiting/spec.md) en het
+[uitvoeringsverslag](../.ai/features/.archive/f2-7-jaarverslagaansluiting/implementation/report.md).
 De vijfjaars- en achtkwartaaldekking en volledige F2.7-acceptatie blijven open.
 
 ## 5. Volledigheidscontrole (F2.7)

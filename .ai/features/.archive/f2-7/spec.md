@@ -3,13 +3,13 @@
 **Status (7 november 2026):** de afgebakende proef is gebouwd, technisch
 geverifieerd en gemerged op `main`. De volledige F2.7-acceptatie blijft open wegens
 de jaarverslagaansluiting. Zie de [actuele statuscontrole](implementation/report.md#statuscontrole-7-november-2026)
-voor bewijs en beperkingen; de [todo](../../../project/aimm_todo.md) blijft de enige
+voor bewijs en beperkingen; de [todo](../../../../project/aimm_todo.md) blijft de enige
 afvinkbare voortgangslijst.
-**Plan:** [plan van aanpak §5, F2.7](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Bronnen:** [canonical-validatie](../../../project/aimm_canonical_validatie.md) §2 (minimale
+**Plan:** [plan van aanpak §5, F2.7](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Bronnen:** [canonical-validatie](../../../../project/aimm_canonical_validatie.md) §2 (minimale
 Ahold-gegevenslijst), §4 punten 5–7 en 10 met de besluiten, §5 (volledigheidscontrole);
-[MVP → Minimale datadekking](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen);
-[codestandaard](../../../.claude/rules/coding-standards.md). Lees ze; deze spec neemt over
+[MVP → Minimale datadekking](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen);
+[codestandaard](../../../../.claude/rules/coding-standards.md). Lees ze; deze spec neemt over
 wat voor de proef nodig is.
 
 ## Resultaat
@@ -149,6 +149,6 @@ dus niet beschikbaar zonder documentbevestiging. De aparte opdracht staat in
 - Bronregels uit canonical-validatie §3 en §4 punt 6 — de optelling van kwartalen tot het
   jaar, de afkeuring van een onbevestigde leveranciersnul, en de soort, het toegestane
   teken en de tekenconventie per begrip. Deze regels vragen genormaliseerde
-  leverancierswaarden en horen bij de normalisatie ([to-do](../../../project/aimm_todo.md)).
+  leverancierswaarden en horen bij de normalisatie ([to-do](../../../../project/aimm_todo.md)).
   Tot die tijd bereiken geen echte leverancierswaarden de controle.
 - De inhoud van reeksen en de onderdelen van bundels — zie **Wat "volledig" hier betekent**.

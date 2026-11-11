@@ -7,7 +7,7 @@ PromptManager.
 **Plan:** [plan van aanpak §5, F2.6/F2.7](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** de [todo](../../../../project/aimm_todo.md): de import bewaart `fundamentals`
 alleen ruw ([`normalization.py`](../../../../backend/src/aimm/evidence/normalization.py)), en
-de bronregels uit [F2.7, Buiten deze proef](../../f2-7/spec.md#buiten-deze-proef) wachten op
+de bronregels uit [F2.7, Buiten deze proef](../f2-7/spec.md#buiten-deze-proef) wachten op
 genormaliseerde leverancierswaarden. F2.9 (bronselectie en snapshots) en fase 3 bouwen hierop.
 **Bronnen:** [canonical-validatie](../../../../project/aimm_canonical_validatie.md) §2
 (gegevenslijst), §3 (mapping, tekens, nullen, kwartalen, kalender) en §4 punten 6–7;

@@ -4,7 +4,7 @@
 
 De afgebakende lusproef is gebouwd, technisch geverifieerd en gemerged. De
 status "klaar voor de eerste proef" in de spec was verouderd en is gecorrigeerd.
-De taakstatus blijft uitsluitend in [aimm_todo.md](../../../../project/aimm_todo.md).
+De taakstatus blijft uitsluitend in [aimm_todo.md](../../../../../project/aimm_todo.md).
 Dit is een controle van de actuele implementatie en het bestaande bewijs, geen
 nieuwe onafhankelijke review of eigenaaracceptatie.
 
