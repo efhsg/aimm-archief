@@ -1461,3 +1461,27 @@ middel 1), 2 bekende open punten; status HERSTEL VÓÓR MERGE.
 
 Zelfcontrole na herstel: geen punten (Correct: een keuze staat altijd bij `current`, anders
 `ValueError`; Compleet: `grep _choosable` leeg; DRY: meldingen verplaatst, niet gekopieerd).
+
+### Afronding esef-leidend-herstel (Claude, 11 november 2026)
+
+Codebasis `7925618` (HEAD `792561898189131eda0a0246bdb12c120b2fae9f`, werkboom schoon; scope
+`d7cff5e..7925618`, commits `434735c` en `7925618`; deze afronding voegt alleen documentatie toe). Selectie met
+`sh scripts/verify-select.sh main`: `check.sh`, de integratiesuite, `verify-1b`, `verify-f2.1`
+en `verify-f2.6`.
+
+| Controle | Commando | Exit | Uitkomst | Log (in `artifacts/`) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD` | `finalize-check.log` |
+| Integratiesuite | `docker compose --profile tools run --build --rm test` | 0 | `102 passed` | `finalize-test.log` |
+| Verify 1b | `sh scripts/verify-1b.sh` | 0 | `ALLE CONTROLES GESLAAGD` | `verify-1b-20261111T035502Z.log` |
+| Verify F2.1 | `sh scripts/verify-f2.1.sh` | 0 | `F2.1 VERIFICATIE GESLAAGD` | `verify-f2.1-20261111T035502Z.log` |
+| Verify F2.6 | `sh scripts/verify-f2.6.sh` | 0 | `F2.6 VERIFICATIE GESLAAGD` | `verify-f2.6-20261111T035007Z.log` (op `792561898`, schone werkboom; hergebruikt) |
+
+Open:
+- De regressietest voor de EODHD-keuze (`test_een_gekozen_eodhd_waarde_gelijk_aan_esef_vraagt_nog_steeds_het_document`)
+  gebruikt de nieuwe signatuur van `snapshot_observations`. Op `fb2ec32` faalt hij daarom
+  met een `TypeError`, niet op het gedrag. Het gedrag zelf is op `434735c` vastgesteld met
+  `artifacts/proef_eodhd_keuze.py` (`beschikbaar` vóór het herstel, `ongeldig` erna).
+- De spec-status "akkoord van Erwin staat open" blijft staan tot Erwin de acceptatie geeft.
+- De Acceptatietest eigenaar draait in de integratiesuite; een aparte uitvoering met het
+  commando uit de spec is niet gedaan.
