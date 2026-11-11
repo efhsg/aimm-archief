@@ -11,10 +11,13 @@ import {
   errorMessage,
   isUnauthorized,
   listDocuments,
+  searchPassages,
   setDocumentSource,
   SOURCE_TYPES,
   startExtraction,
   type DocumentInfo,
+  type PassageHit,
+  type PassageSearch,
   type DocumentSource,
   type DocumentSourceType,
 } from "@/lib/api-client";
@@ -133,6 +136,84 @@ function isWebUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
 }
 
+type SearchState = { status: "idle" } | { status: "busy" } | { status: "error"; message: string } |
+  { status: "ready"; result: PassageSearch };
+
+// De vindplaats als link, zoals in de bevestiging; een klik opent de lezer hier op die positie.
+function hitHref(securityId: string, hit: PassageHit): string {
+  const query = new URLSearchParams({ document: hit.document_id, positie: String(hit.position) });
+  return `/aandelen/${encodeURIComponent(securityId)}?${query.toString()}`;
+}
+
+// Zoeken in de uitgelezen tekst (F2.8 zoeken). De API valideert de zoekterm; een weigering
+// staat bij het veld. Het fragment is platte tekst; treffers krijgen <mark>.
+function DocumentSearch({ securityId, onOpen, onLocked }: {
+  securityId: string; onOpen: (documentId: string, position: number) => void; onLocked: () => void;
+}) {
+  const [term, setTerm] = useState("");
+  const [state, setState] = useState<SearchState>({ status: "idle" });
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setState({ status: "busy" });
+    searchPassages(securityId, term, controller.signal).then(
+      (result) => { if (!controller.signal.aborted) setState({ status: "ready", result }); },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) onLocked();
+        else setState({ status: "error", message: errorMessage(error) });
+      },
+    );
+  }
+
+  return (
+    <div className="document-search">
+      <form onSubmit={submit} className="document-add" role="search" aria-label="Zoeken in documenten">
+        <label htmlFor="document-search">Zoeken in documenten</label>
+        <input id="document-search" type="search" value={term}
+          aria-invalid={state.status === "error"}
+          aria-describedby={state.status === "error" ? "document-search-error" : undefined}
+          onChange={(event) => setTerm(event.target.value)} />
+        <button type="submit" disabled={state.status === "busy"}>Zoeken</button>
+      </form>
+      {state.status === "busy" && <p role="status">Zoeken…</p>}
+      {state.status === "error" && <p id="document-search-error" role="alert">{state.message}</p>}
+      {state.status === "ready" && state.result.hits.length === 0 && (
+        <p role="status">Geen treffers in uitgelezen documenten</p>
+      )}
+      {state.status === "ready" && state.result.hits.length > 0 && (
+        <ul className="search-hits" aria-label="Zoekresultaten">
+          {state.result.hits.map((hit) => (
+            <li key={`${hit.document_id}-${hit.position}`}>
+              <a href={hitHref(securityId, hit)}
+                onClick={(event) => { event.preventDefault(); onOpen(hit.document_id, hit.position); }}>
+                {hit.filename} · {hit.media_type === "application/pdf" ? "p." : "passage"} {hit.position}
+              </a>
+              <span className="muted">
+                {formatDate(hit.added_at)} · <span title={hit.sha256}>{hit.sha256.slice(0, 12)}</span>
+                {hit.withdrawn_at && " · ingetrokken"}
+              </span>
+              <p className="fragment">
+                {hit.fragment.map((part, index) => part.hit
+                  ? <mark key={index}>{part.text}</mark>
+                  : <span key={index}>{part.text}</span>)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {state.status === "ready" && state.result.truncated && (
+        <p className="muted">Meer dan 50 treffers; verfijn de zoekterm.</p>
+      )}
+    </div>
+  );
+}
+
 // Documenten in het dossier: toevoegen met brontype (bestand of URL), lijst (nieuwste eerst), brontype
 // corrigeren, ophalen als download, de tekstextractie met status en opnieuw starten, en
 // verwijderen na bevestiging. Verwijst een waarneming naar het document, dan trekt de API
@@ -153,6 +234,9 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
   const [start, setStart] = useState(open);
+  // Telt de klikken op een treffer: elke klik maakt de lezer opnieuw aan op de beginpositie,
+  // ook als het dezelfde treffer is en de lezer intussen elders staat.
+  const [opened, setOpened] = useState(0);
   const scrolled = useRef(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -297,6 +381,15 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
     });
   }
 
+  // Een zoektreffer: de lezer van dat document opent op die positie en komt in beeld.
+  function openHit(documentId: string, position: number) {
+    scrolled.current = false;
+    setEditing(null);
+    setStart({ documentId, position });
+    setOpened((value) => value + 1);
+    setReading(documentId);
+  }
+
   const busy = action.status === "busy";
   return (
     <section aria-label="Documenten">
@@ -319,6 +412,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
       {action.status === "busy" && <p role="status">{action.label}</p>}
       {action.status === "done" && <p role="status">{action.message}</p>}
       {action.status === "error" && <p role="alert">{action.message}</p>}
+      <DocumentSearch securityId={securityId} onOpen={openHit} onLocked={() => locked.current()} />
       {list.status === "loading" && <p role="status">Documenten laden…</p>}
       {list.status === "error" && <p role="alert">{list.message}</p>}
       {list.status === "ready" && list.documents.length === 0 && <p className="muted">Nog geen documenten.</p>}
@@ -402,7 +496,8 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
                 </div>
               )}
               {reading === document.id && document.extraction?.status === "gereed" && (
-                <DocumentReader key={document.id} securityId={securityId} documentId={document.id}
+                <DocumentReader key={`${document.id}-${opened}`}
+                  securityId={securityId} documentId={document.id}
                   filename={document.filename} pdf={document.media_type === "application/pdf"}
                   total={document.extraction.item_count ?? 1}
                   start={start?.documentId === document.id ? start.position : 1} onLocked={onLocked} />

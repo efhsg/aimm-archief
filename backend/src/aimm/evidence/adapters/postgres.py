@@ -1,4 +1,4 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0015).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0016).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
@@ -15,7 +15,8 @@ rapportageverwijzing in `parameters` en het bereik van de selectie in `period_fr
 
 import hashlib
 import json
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal, TypeIs, get_args
@@ -49,12 +50,15 @@ from aimm.evidence.contracts import (
     FinancialPeriodKind,
     FiscalPeriod,
     FiscalPeriodInput,
+    FragmentPart,
     ImportOutcome,
     ImportRecord,
     ImportTarget,
     ManualObservation,
     NormalizedFacts,
     Obligation,
+    PassageHit,
+    PassageSearch,
     PeriodKind,
     PriceObservation,
     ReportDataset,
@@ -190,6 +194,93 @@ def _to_origin(value: Mapping[str, Any]) -> DocumentOrigin:
         title=value["title"],
         published_on=None if published is None else date.fromisoformat(published),
     )
+
+
+# Zoeken in passages (F2.8 zoeken). `search_vector` (migratie 0016) bevat elk woord in beide
+# taalvormen, op de echte positie van het woord. Een woord telt als het in minstens één taal
+# iets betekent: een stopwoord van alleen het Engels ("before") blijft dus een zoekwoord, ook
+# in `before OR tax` of `-before`.
+# Twee aparte taalqueries kunnen dat niet: elke taal laat haar eigen stopwoorden weg en
+# verandert zo de betekenis van de hele query. Daarom één query in drie stappen:
+# 1. `websearch_to_tsquery('simple')` geeft de structuur met elk woord, zonder stopwoorden;
+# 2. een woord met een vorm in een van beide talen wordt een plaatshouder, een stopwoord van
+#    beide talen blijft staan en `to_tsquery('english')` laat alleen dat weg, met de juiste
+#    afstand in een woordgroep;
+# 3. elke plaatshouder wordt de OF van de vormen van dat woord in beide talen.
+# Een term zonder woord met een vorm vindt niets.
+# De vormen komen van de woorden in de structuur zelf, niet van de ruwe term: de zoekterm
+# deelt de tekst anders op dan de tekstparser (`https://example.com/x.pdf` wordt `https` en
+# `/example.com/x.pdf`). Elk woord gaat opnieuw door de parser; een woord dat daar niet als
+# één geheel terugkomt, houdt zijn eigen vorm en is dus nooit een stopwoord.
+_PASSAGE_TERM_STRUCTURE = "SELECT websearch_to_tsquery('simple'::regconfig, :term)::text"
+_PASSAGE_TERM_FORMS = (
+    "SELECT w.word, CASE WHEN bool_or(s.lexemes = ARRAY[w.word]) "
+    "THEN coalesce(array_agg(f.form) FILTER (WHERE s.lexemes = ARRAY[w.word] "
+    "AND f.form IS NOT NULL), '{}') ELSE ARRAY[w.word] END AS forms "
+    "FROM unnest(tsvector_to_array(CAST(:words AS tsvector))) w(word) "
+    "LEFT JOIN LATERAL (SELECT s.lexemes, e.lexemes || n.lexemes AS forms "
+    "FROM ts_debug('simple'::regconfig, w.word) WITH ORDINALITY s "
+    "JOIN ts_debug('english'::regconfig, w.word) WITH ORDINALITY e USING (ordinality) "
+    "JOIN ts_debug('dutch'::regconfig, w.word) WITH ORDINALITY n USING (ordinality)) s "
+    "ON true LEFT JOIN LATERAL unnest(s.forms) f(form) ON true GROUP BY w.word"
+)
+# Een woordvorm in de tekstvorm van een `tsquery`: tussen enkele aanhalingstekens, met een
+# aanhalingsteken verdubbeld en een backslash verdubbeld. `tsvector` leest dezelfde vorm.
+_QUERY_LEXEME = re.compile(r"'(?:[^']|'')*'")
+# Een plaatshouder is een woord met een cijfer; beide talen laten dat ongewijzigd.
+_PLACEHOLDER = "'aimm{}'"
+# Een woord zonder vorm in beide talen wordt een vast Engels stopwoord, dat stap 2 weglaat.
+_STOPWORD = "'the'"
+
+
+def _quoted(lexeme: str) -> str:
+    return "'" + lexeme.replace("\\", "\\\\").replace("'", "''") + "'"
+
+
+def _with_placeholders(
+    structure: str, words: Sequence[tuple[str, list[str]]]
+) -> tuple[str, dict[str, str]]:
+    """`structure` met elk woord dat in een van beide talen een vorm heeft als plaatshouder,
+    en per plaatshouder de OF van die vormen."""
+    forms = {_quoted(word): {_quoted(form) for form in options} for word, options in words}
+    placeholders: dict[str, str] = {}
+    names: dict[str, str] = {}
+
+    def placeholder(match: re.Match[str]) -> str:
+        options = sorted(forms[match[0]])
+        if not options:
+            return _STOPWORD
+        if match[0] not in names:
+            names[match[0]] = _PLACEHOLDER.format(len(names))
+            placeholders[names[match[0]]] = (
+                options[0] if len(options) == 1 else f"({' | '.join(options)})"
+            )
+        return names[match[0]]
+
+    return _QUERY_LEXEME.sub(placeholder, structure), placeholders
+
+
+# `ts_headline` laat HTML-tags weg en kent geen escaping. Daarom: de stuurtekens van de
+# markering worden spaties en `<` tijdelijk `\x03`, over hetzelfde deel als de zoekvector.
+# Zo blijft letterlijke tekst als `<b>x</b>` tekst en zijn alleen eigen markeringen treffers.
+_HIT_START, _HIT_STOP, _LESS_THAN = "\x01", "\x02", "\x03"
+_HEADLINE_TEXT = (
+    "replace(translate(left(p.text, 100000), E'\\x01\\x02\\x03', '   '), '<', E'\\x03')"
+)
+_HEADLINE_OPTIONS = (
+    "StartSel=\x01, StopSel=\x02, HighlightAll=false, MaxFragments=1, MaxWords=30, MinWords=10"
+)
+
+
+def _fragment(headline: str) -> tuple[FragmentPart, ...]:
+    """De delen van een `ts_headline` met de markeringen van `_HEADLINE_OPTIONS`."""
+    parts: list[FragmentPart] = []
+    for index, piece in enumerate(headline.split(_HIT_START)):
+        hit, _, rest = piece.partition(_HIT_STOP) if index else ("", "", piece)
+        for value, is_hit in ((hit, True), (rest, False)):
+            if value:
+                parts.append(FragmentPart(value.replace(_LESS_THAN, "<"), is_hit))
+    return tuple(parts)
 
 
 def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
@@ -1308,6 +1399,77 @@ class PostgresEvidenceStore:
             {"id": document_id, "security_id": security_id, "position": position},
         ).one_or_none()
         return None if row is None else DocumentPassage(row.document_id, row.position, row.text)
+
+    def search_passages(self, security_id: UUID, term: str, limit: int) -> PassageSearch:
+        structure = self._session.execute(
+            text(_PASSAGE_TERM_STRUCTURE), {"term": term}
+        ).scalar_one()
+        words = self._session.execute(
+            text(_PASSAGE_TERM_FORMS), {"words": " ".join(_QUERY_LEXEME.findall(structure))}
+        ).all()
+        structure, placeholders = _with_placeholders(
+            structure, [(row.word, row.forms) for row in words]
+        )
+        reduced = self._session.execute(
+            text("SELECT to_tsquery('english'::regconfig, :structure)::text"),
+            {"structure": structure},
+        ).scalar_one()
+        query = _QUERY_LEXEME.sub(lambda match: placeholders[match[0]], reduced)
+        # Eerst de best passende `limit + 1` passages via de GIN-index; het fragment alleen
+        # voor de getoonde `limit`, in de Engelse configuratie en anders de Nederlandse.
+        rows = self._session.execute(
+            text(
+                "WITH q AS MATERIALIZED (SELECT "  # noqa: S608 — vaste tekst
+                "CAST(:query AS tsquery) AS query), "
+                "found AS MATERIALIZED (SELECT p.document_id, p.position, d.added_at, "
+                "ts_rank(p.search_vector, q.query) AS rank "
+                "FROM evidence.document_passages p CROSS JOIN q "
+                "JOIN evidence.documents d ON d.id = p.document_id "
+                "JOIN evidence.document_extractions x ON x.document_id = p.document_id "
+                "WHERE d.security_id = :security_id AND x.status = 'gereed' "
+                "AND p.search_vector @@ q.query "
+                "ORDER BY rank DESC, d.added_at DESC, p.position, p.document_id "
+                "LIMIT :limit + 1), "
+                "shown AS (SELECT * FROM found "
+                "ORDER BY rank DESC, added_at DESC, position, document_id LIMIT :limit) "
+                "SELECT s.document_id, d.filename, d.media_type, d.sha256, d.added_at, "
+                "w.withdrawn_at, s.position, CASE WHEN strpos(h.english, E'\\x01') > 0 "
+                "THEN h.english ELSE ts_headline('dutch'::regconfig, "
+                f"{_HEADLINE_TEXT}, q.query, :options) END AS headline, "
+                "(SELECT count(*) FROM found) > :limit AS truncated "
+                "FROM shown s CROSS JOIN q "
+                "JOIN evidence.document_passages p "
+                "ON p.document_id = s.document_id AND p.position = s.position "
+                "JOIN evidence.documents d ON d.id = s.document_id "
+                "LEFT JOIN evidence.document_withdrawals w ON w.document_id = s.document_id "
+                "CROSS JOIN LATERAL (SELECT ts_headline('english'::regconfig, "
+                f"{_HEADLINE_TEXT}, q.query, :options) AS english) h "
+                "ORDER BY s.rank DESC, s.added_at DESC, s.position, s.document_id"
+            ),
+            {
+                "security_id": security_id,
+                "query": query,
+                "limit": limit,
+                "options": _HEADLINE_OPTIONS,
+            },
+        ).all()
+        hits = []
+        for row in rows:
+            if not _is_media_type(row.media_type):
+                raise ValueError(f"Onbekend mediatype in evidence.documents: {row.media_type}")
+            hits.append(
+                PassageHit(
+                    row.document_id,
+                    row.filename,
+                    row.media_type,
+                    row.sha256,
+                    row.added_at,
+                    row.withdrawn_at,
+                    row.position,
+                    _fragment(row.headline),
+                )
+            )
+        return PassageSearch(tuple(hits), bool(rows) and rows[0].truncated)
 
     def lock_calendar(self, company_id: UUID) -> None:
         self._session.execute(

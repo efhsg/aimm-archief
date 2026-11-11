@@ -167,6 +167,25 @@ section[aria-label="Bedrijfsdata"] :is(th, td) {
   cursor: pointer;
 }
 
+.search-hits {
+  list-style: none;
+  padding: 0;
+}
+
+.search-hits li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  padding: 0.25rem 0;
+}
+
+.search-hits .fragment {
+  flex-basis: 100%;
+  margin: 0.125rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .document-add select {
   font: inherit;
 }

@@ -64,6 +64,7 @@ from aimm.evidence.contracts import (
     ManualObservation,
     MissingProviderIdentifierError,
     ObservationInput,
+    PassageSearch,
     PeriodProposal,
     PreparedDocument,
     ReportDataset,
@@ -666,6 +667,16 @@ def document_passage(
     """De tekst van één pagina of passage; ook een ander aandeel geeft niet-gevonden."""
     with open_evidence() as evidence:
         return evidence.passage(security_id, document_id, position)
+
+
+def search_passages(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID, term: str
+) -> PassageSearch:
+    """Zoek in de uitgelezen tekst van de documenten van dit aandeel; alleen lokaal."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.search_passages(security_id, term)
 
 
 # --- Boekjaarkalender en bevestiging (F2.9): alleen lokaal ------------------------------

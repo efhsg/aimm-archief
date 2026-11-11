@@ -93,6 +93,7 @@ from aimm.evidence.contracts import (
     InvalidChoiceError,
     InvalidDocumentError,
     InvalidObservationError,
+    InvalidPassageTermError,
     InvalidSearchQueryError,
     InvalidSnapshotError,
     ManualObservation,
@@ -362,6 +363,35 @@ class PassageResponse(BaseModel):
     document_id: UUID
     position: int
     text: str
+
+
+class FragmentPartResponse(BaseModel):
+    """Een stuk tekst uit het fragment; `hit` als het een treffer is. Altijd platte tekst."""
+
+    text: str
+    hit: bool
+
+
+class PassageHitResponse(BaseModel):
+    """Een treffer: het document met bronrevisie `sha256` en intrekmoment, de fysieke
+    PDF-pagina of passage vanaf 1, en het fragment rond de treffer."""
+
+    document_id: UUID
+    filename: str
+    media_type: DocumentMediaType
+    sha256: str
+    added_at: datetime
+    withdrawn_at: datetime | None
+    position: int
+    fragment: list[FragmentPartResponse]
+
+
+class PassageSearchResponse(BaseModel):
+    """Hoogstens 50 treffers, best passend eerst, dan nieuwste document, dan laagste positie;
+    `truncated` als er meer waren."""
+
+    hits: list[PassageHitResponse]
+    truncated: bool
 
 
 class DocumentUrlRequest(BaseModel):
@@ -853,6 +883,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_documents_router(runtime, access))
     app.include_router(_document_url_router(runtime, access))
     app.include_router(_document_text_router(runtime, access))
+    app.include_router(_passage_search_router(runtime, access))
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))
     app.include_router(_health_router(runtime))
@@ -1600,6 +1631,37 @@ def _document_text_router(runtime: Runtime, access: _Access) -> APIRouter:
         except PassageNotFoundError:
             raise HTTPException(status_code=404, detail="Pagina of passage niet gevonden") from None
         return PassageResponse.model_validate(asdict(passage))
+
+    return router
+
+
+def _passage_search_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Zoeken in de uitgelezen tekst van de documenten van een aandeel (F2.8 zoeken); alleen
+    lokaal, zonder leverancier of web. Geen zoekterm of tekst in het logboek."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend effect"},
+        },
+    )
+
+    @router.get(
+        "/passages",
+        responses={422: {"description": "Lege, te lange of ongeldige zoekterm"}},
+    )
+    def search_passages(security_id: UUID, q: str) -> PassageSearchResponse:
+        """Zoek met `websearch_to_tsquery` (woorden, `"woordgroep"`, `-woord`) in het Engels
+        en het Nederlands, in documenten met extractie `gereed`; ook ingetrokken documenten."""
+        try:
+            found = use_cases.search_passages(runtime.securities, runtime.evidence, security_id, q)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except InvalidPassageTermError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return PassageSearchResponse.model_validate(asdict(found))
 
     return router
 
