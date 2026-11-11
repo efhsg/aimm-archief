@@ -1,0 +1,14 @@
+{
+  "workbench.colorCustomizations": {
+    // === AIMM BRANDING ===
+    // Activity Bar only - PromptManager green (#2e8b57)
+    "activityBar.background": "#2e8b57",
+    "activityBar.foreground": "#FFFFFF",
+    "activityBar.inactiveForeground": "#FFFFFF66",
+    "activityBarBadge.background": "#267347",
+    "activityBarBadge.foreground": "#FFFFFF",
+    "activityBar.activeBackground": "#267347",
+    "activityBar.activeBorder": "#FFFFFF",
+    "activityBar.activeFocusBorder": "#FFFFFF"
+  }
+}

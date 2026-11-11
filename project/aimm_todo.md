@@ -18,7 +18,7 @@
   acceptatietest).
 - **Gedeeltelijk:** F2.1 is gebouwd (identiteit, aanmaken, zoeken, aandelenklasse); het bewijs
   met twee aandelen wacht op notities, en review en eigenaaracceptatie van zoeken en
-  aandelenklasse ontbreken. F2.8 is gebouwd tot en met de leesweergave; zoeken in passages,
+  aandelenklasse ontbreken. F2.8 is gebouwd tot en met de leesweergave; zoeken in passages (spec ter beoordeling),
   spreker per passage en eigenaaracceptatie ontbreken.
 - **Niet gestart:** F2.2 notities en F2.3 zoeken in notities.
 
@@ -100,7 +100,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] F2.8: verplicht, corrigeerbaar brontype per document bouwen en technisch verifiëren, inclusief reviewherstel. Staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-brontype/implementation/report.md).
 - [x] F2.8: tekstextractie per fysieke PDF-pagina of tekstpassage met zichtbare foutstatussen bouwen en technisch verifiëren, inclusief reviewherstel. Staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-tekstextractie/implementation/report.md).
 - [x] F2.8: leesweergave met navigatie, foutafhandeling en toetsenbordbediening bouwen en technisch verifiëren. Herstel R1 en R2 staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-leesweergave/implementation/report.md).
-- [ ] F2.8 afronden: zoeken in passages (stap 3), met treffers onder de juiste bronrevisie en pagina/passage; daarna de aansluiting voor F2.7 (stap 4). Bladeren door tekst is nog geen zoekfunctie. Definitieve review- en eigenaaracceptatie van brontype, extractie en lezer zijn niet vastgelegd in de beschikbare verslagen; de proef met een echt jaarverslag blijft open.
+- [ ] F2.8 afronden: zoeken in passages (stap 3), met treffers onder de juiste bronrevisie en pagina/passage; daarna de aansluiting voor F2.7 (stap 4). De [spec voor zoeken in passages](../.ai/features/f2-8-zoeken/spec.md) is op 11 november opgesteld en wacht op beoordeling door Erwin; hij staat los van snapshots in het dossier. Bladeren door tekst is nog geen zoekfunctie. Definitieve review- en eigenaaracceptatie van brontype, extractie en lezer zijn niet vastgelegd in de beschikbare verslagen; de proef met een echt jaarverslag blijft open.
 - [x] Document toevoegen vanaf een URL volgens de [spec](../.ai/features/.archive/document-url/spec.md): herbruikbare poort `WebSource` met adresbeveiliging en grenzen, `html_passages` voor HTML-documenten, herkomst per document, HTTP-route en veld in het dossier. Gebouwd in run 114 (migratie 0014, `verify-document-url-live.sh`), gereviewd (acht keer FAIL met herstel, daarna PASS), op de branch beproefd (AKKOORD) en op 10 november door Erwin geaccepteerd, gemerged en gereleased (`234e597`); zie het [verslag](../.ai/features/.archive/document-url/implementation/report.md).
 - [ ] Spreker per transcriptpassage vastleggen volgens [canonical-validatie §6](aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker). Passages bestaan inmiddels, maar naam, functie en organisatie van de spreker ontbreken nog.
 
