@@ -120,3 +120,43 @@ Open in deze ronde:
 - Een OR-term met een woord dat alleen in één taal een stopwoord is (`before or tax`) vindt
   nu alleen passages met `tax`, omdat de Engelse query `before` laat vallen en beide queries
   moeten treffen. Dat is strenger dan voorheen, maar sluit niets ten onrechte in.
+
+## Herstelronde 2 (R2-F1)
+
+Startcommit van de ronde: `f0283b4`; herstelcommits `d7cad76` (adapter en test) en
+`876bfb8` (extra controle op de markering).
+
+- **R2-F1** (Resultaat 2: de zoekterm volgt `websearch_to_tsquery` met beide configuraties).
+  Geschonden regel: een woord dat in één taal iets betekent, telt als zoekwoord. De EN van
+  twee taalqueries liet elke taal haar eigen stopwoorden weglaten; zo werd `before OR tax`
+  in het Engels `tax` en verloor de OF zijn treffer met alleen "before". Nu is er één query:
+  `websearch_to_tsquery('simple')` levert de structuur met elk woord; een woord met een vorm
+  in een van beide talen wordt een plaatshouder; `to_tsquery('english')` laat alleen de
+  stopwoorden van beide talen weg, met de juiste afstand in een woordgroep; daarna wordt elke
+  plaatshouder de OF van de vormen van dat woord in beide talen. Zo gelden OF, EN,
+  uitsluiting en woordgroep voor beide taalvormen. Het fragment gebruikt dezelfde query
+  (`backend/src/aimm/evidence/adapters/postgres.py`).
+- Nieuwe integratietest `test_een_stopwoord_van_een_taal_blijft_een_zoekwoord`: `before`,
+  `before OR tax`, `de OR before`, `before tax`, `income -before` en `before die` (een
+  Engels-only en een Nederlands-only stopwoord samen, met een gemarkeerd deel). Op de code
+  van `f0283b4` faalt deze test op `before OR tax` (`artifacts/r2-old-code.log`).
+
+| Commando | Exit | Resultaat | Log |
+|---|---|---|---|
+| `docker compose run --build --rm test pytest -m integration tests/test_passage_search_integration.py` (op de code van `876bfb8`) | 0 | `17 passed` | `artifacts/r2-passage-search.log` |
+| Dezelfde test `-k stopwoord` met de adapter van `f0283b4` | 1 | `before OR tax` mist passage 1 | `artifacts/r2-old-code.log` |
+| `uv run ruff format --check`, `ruff check`, `mypy src tests` (backend) | 0 | `All checks passed!`; `no issues found in 66 source files` | console |
+| `sh scripts/verify-f2.6.sh` (op `876bfb8`) | 0 | geslaagd; wegwerpproject opgeruimd | `artifacts/verify-f2.6-20261111T152343Z.log` |
+
+De selectie kwam uit `sh scripts/verify-select.sh f0283b4`. `check.sh` en de volledige
+integratiesuite draait de server zelf.
+
+Zelfcontrole: 1 punt hersteld (YAGNI: een aparte markeerquery bleek bij proef niet nodig,
+`artifacts/r2-marked-probe.log`, en is teruggedraaid). Het open punt over `before or tax`
+uit herstelronde 1 is hiermee opgelost.
+
+Open in deze ronde:
+
+- R2-F2 (niet blokkerend) betreft de Acceptatietest eigenaar in `spec.md`: stap 2 vraagt een
+  echte externe PDF die de seed niet bevat. Alleen de eigenaar wijzigt de spec; deze ronde
+  laat hem ongewijzigd.
