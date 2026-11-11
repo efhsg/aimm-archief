@@ -1847,4 +1847,37 @@ Zelfcontrole: 2 punten hersteld (KISS: één regel voor de browseruitzondering i
 `verify-select.sh` in plaats van een aparte tak; Correct: een ongebruikte toewijzing van
 `reference` in `verify-f2.6` verwijderd).
 
+### Inkorting `verify-f2.6` (Resultaat 5)
+
+Op 12 november op verzoek van Erwin in dezelfde branch toegevoegd. `verify-f2.6` doet nu
+alleen wat de integratiesuite niet dekt. Weg zijn de herhaalde import, de ongeldige
+levering, de geblokkeerde import met herhaald lezen en de weigering zonder sleutel; de
+dekkende tests staan in Resultaat 5 van de spec. Behouden: de vier imports via de CLI,
+nu in één `api`-container, met de controles op endpoint, parameters, ruwe payload, feiten
+en herkomst; één leesactie via API en dossier met geblokkeerde leverancier; de slotcontrole
+op de sleutel. De dubbele databasecontrole op de sleutel in de importstap is vervallen.
+
+Start van de ronde `a1c599c`; `sh scripts/verify-select.sh a1c599c` selecteerde
+`check.sh` en `verify-f2.6`.
+
+| Controle | Commando | Exit | Begin–einde (UTC, incl. opruimen) | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | — | `check-2d3af6f.log` |
+| F2.6 | `sh scripts/verify-f2.6.sh` | 0, `F2.6 VERIFICATIE GESLAAGD` | 23:19:05–23:20:32 (87 s) | `verify-f2.6-20261111T231905Z.log` |
+
+Beslissende uitvoer: één `dc run … api sh -c 'for dataset in …'` met vier regels
+`Import <dataset> VRZN.AS: gepubliceerd`; `Leveranciersrequests: 4` na de import en
+vóór en na het lezen met geblokkeerde leverancier; `DATASET eod current prijzen 3 …`
+en `DATASET div current prijzen 0 handelingen 2 … eerste-bedrag 0.58`. Bronversie `2d3af6f`.
+
+Duur: 87 s tegenover 182 s in de bouwronde, op dezelfde machine en met buildcache. De
+bouwronde liep met vier controles tegelijk, deze run alleen. De opbouw is vrijwel gelijk
+(53 s tegenover 58 s); het verschil zit in de stappen erna (±30 s tegenover ±120 s).
+
+De mechanische spec-validator van PromptManager (`validate-spec`) toetst het PRD-sjabloon
+met andere koppen dan de lusspecs van AIMM; zijn uitkomst zegt niets over deze spec.
+
+Zelfcontrole op de herstel-diff: 1 punt hersteld (DRY: dubbele sleutelcontrole op de
+database).
+
 Open: review (`/review-changes` in een andere sessie), daarna `/finalize-changes`.
