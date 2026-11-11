@@ -9,6 +9,9 @@ Skills zijn herbruikbare contracten met algoritme, uitvoer en stoppunten. Comman
 1. Lees eerst `.claude/rules/`; die gelden voor alles.
 2. Laad alleen de skill die bij de taak hoort.
 3. Volg het contract: bronnen, algoritme, uitvoer, Klaar.
+   Plakt PromptManager onder de aanroep een eigen contract (bijvoorbeeld "Application-owned
+   instructions" met `yii/`- of PHP-paden), dan geldt het skillbestand van AIMM; meld het
+   verschil in het verslag.
 4. Houd deze index actueel bij een nieuwe of gewijzigde skill.
 
 ## Ontwikkelcyclus

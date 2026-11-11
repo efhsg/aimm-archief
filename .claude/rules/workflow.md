@@ -51,6 +51,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 | 6–7 | Merge, push, CI, deploy en opruimen, in één run | de chat van de ia, gestart door Erwin; de skill wisselt zelf naar main | `/merge-deploy <worktree>` |
 
 - Laag 1 groen per commit. De review is een controle, geen zoektocht en geen poort.
+- Commits op de branch tijdens bouw en herstel zijn normaal: de verify-scripts toetsen de
+  gecommitte HEAD. `/finalize-changes` toetst dan de eindcommit en staget alleen wat nog
+  open staat (verslag en todo); is er niets gestaged, dan volgt geen `/commit-push`.
 - **Zelfcontrole** vóór de review (op `git diff main...HEAD`) en na het herstel in
   de triage (op de herstel-diff). Herstel wat je vindt en noteer in het verslag één
   regel, bijvoorbeeld "Zelfcontrole: 2 punten hersteld (DRY, Compleet)" of "geen":

@@ -35,7 +35,7 @@ Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zon
 | `git fetch origin main`; de merge zit in `origin/main` | 4 (push) |
 | CI-run op die commit met conclusie `success` | 5 (CI) |
 | `artifacts/deploy-*.log` met `DEPLOY GESLAAGD: aimm-dev op <sha>` voor deze of een latere commit | 6 (deploy) |
-| Sectie in het verslag met deze merge-commit | 7 (verslag) |
+| Sectie in het verslag met deze merge-commit, en de spec (indien van toepassing) onder `.ai/features/.archive/` | 7 (verslag) |
 | Worktree ontbreekt in `worktree/list` en `git branch --list <branch>` is leeg | 8 (opruimen) |
 
 ### 1. Vooraf controleren
@@ -99,7 +99,10 @@ herstel blijft handmatig.
 
 Voeg aan `project/aimm_implementation_report.md` een korte sectie toe: merge-commit,
 CI-run en conclusie, deploylog, back-up en schemaversie. Werk `project/aimm_todo.md`
-bij. Commit als `DOC:` op `main`, push, en controleer `main` gelijk aan `origin/main`.
+bij. Was de opdracht een spec in `.ai/features/<feature>/`, verplaats die map dan met
+`git mv` naar `.ai/features/.archive/<feature>/`: relatieve links in de spec krijgen één
+`../` extra, en verwijzingen in todo en verslag wijzen naar het archiefpad. Controleer
+de links. Commit als `DOC:` op `main`, push, en controleer `main` gelijk aan `origin/main`.
 
 ### 8. Opruimen
 
@@ -155,4 +158,5 @@ Een stop vraagt geen keuze; eindig met de melding.
 
 - Elke stap is precies eenmaal uitgevoerd, in volgorde, met bewijs.
 - `main` is gelijk aan `origin/main`, CI is groen, aimm-dev draait op de merge.
-- Verslag en todo zijn bijgewerkt en gepusht; worktree en branch zijn weg.
+- Verslag en todo zijn bijgewerkt en gepusht, een spec in `.ai/features/` is
+  gearchiveerd; worktree en branch zijn weg.
