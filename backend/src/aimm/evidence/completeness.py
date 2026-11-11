@@ -759,7 +759,9 @@ def snapshot_values(
 
 
 def snapshot_observations(
-    values: Iterable[SnapshotValue], checks: Iterable[FilingCheck] = ()
+    values: Iterable[SnapshotValue],
+    current: Mapping[CombinationKey, CurrentChoice],
+    checks: Iterable[FilingCheck] = (),
 ) -> tuple[Observation, ...]:
     """De opgenomen waarden als gekozen waarnemingen voor `check_completeness`.
 
@@ -768,13 +770,14 @@ def snapshot_observations(
     mislukte of foute controle uit `checks` over haar periode maakt haar zonder
     documentwaarde ongeldig, ook als een keuze haar draagt en de actuele bevestiging
     geen ESEF-waarde meer heeft. Een gekozen EODHD-waarde telt alleen als een
-    documentwaarde gelijk was.
+    documentwaarde gelijk was. Bij een keuze beslist alleen de gekozen bron uit `current`;
+    de andere dragende bronnen staan er voor de herkomst.
     """
     checks = tuple(checks)
     observations: list[Observation] = []
     for value in values:
-        document = any(s.source == "document" for s in value.sources)
-        esef = any(s.source == "esef" for s in value.sources)
+        kinds = _deciding_sources(value, current)
+        document, esef = "document" in kinds, "esef" in kinds
         blocking = [c for c in _period_checks(value.concept, _target(value), checks) if c.blocks]
         observations.append(
             Observation(
@@ -793,6 +796,19 @@ def snapshot_observations(
             )
         )
     return tuple(observations)
+
+
+def _deciding_sources(
+    value: SnapshotValue, current: Mapping[CombinationKey, CurrentChoice]
+) -> set[SourceKind]:
+    """De bronsoorten waarlangs de waarde telt: bij een keuze alleen de gekozen bron,
+    anders alle dragende bronnen."""
+    if value.origin != "keuze":
+        return {s.source for s in value.sources}
+    found = current.get((value.concept, _target(value)))
+    if found is None or found.choice.id != value.choice_id:
+        raise ValueError(f"{value.concept}: keuze {value.choice_id} staat niet bij de keuzes")
+    return {found.choice.source}
 
 
 def snapshot_rulings(
@@ -920,7 +936,7 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     observations = {str(o.id): o for o in manual}
     checks = tuple(checks)
     # R3 over alles wat een nieuw snapshot opneemt, zoals `check_completeness` het toetst.
-    taken = snapshot_observations(snapshot_values(result.confirmations, current), checks)
+    taken = snapshot_observations(snapshot_values(result.confirmations, current), current, checks)
     quarters = {
         (concept.key, label): reason
         for concept in CATALOG
@@ -1007,7 +1023,8 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         taken = _confirmed_value(confirmation)
     else:
         taken = None
-    problems, blocked, lifted = _taken_problems(taken, calendar, checks)
+    chosen: dict[CombinationKey, CurrentChoice] = {key: current} if valid and current else {}
+    problems, blocked, lifted = _taken_problems(taken, chosen, calendar, checks)
     conflict = "onopgelost conflict" if status == "conflict" else None
     if problems is not None and quarter_conflict is not None:
         problems.append(quarter_conflict)
@@ -1033,7 +1050,7 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
             OverviewValue(
                 v,
                 observations.get(v.origin) if v.source == "document" else None,
-                confirmation is not None and _choosable(confirmation, v.source),
+                confirmation is not None and choosable(confirmation, v.source),
             )
             for v in values
         ),
@@ -1061,10 +1078,11 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     )
 
 
-def _choosable(confirmation: Confirmation, source: SourceKind) -> bool:
+def choosable(confirmation: Confirmation, source: SourceKind) -> bool:
     """Accepteert Evidence een keuze van een waarde van `source` in deze bevestiging: bij
     een conflict elke waarde, bij één bron alleen een documentwaarde; bij een
-    controleblokkade alleen een documentwaarde. Gelijk aan de weigeringen in `api._chosen`.
+    controleblokkade alleen een documentwaarde. Het overzicht en de keuzeroute gebruiken
+    allebei deze regel.
     """
     if confirmation.blocked is not None and source != "document":
         return False
@@ -1075,6 +1093,7 @@ def _choosable(confirmation: Confirmation, source: SourceKind) -> bool:
 
 def _taken_problems(
     taken: SnapshotValue | None,
+    current: Mapping[CombinationKey, CurrentChoice],
     calendar: tuple[FiscalPeriod, ...],
     checks: tuple[FilingCheck, ...],
 ) -> tuple[list[str] | None, str | None, str | None]:
@@ -1084,7 +1103,7 @@ def _taken_problems(
     tegenhoudt, en de blokkade die een documentwaarde opheft."""
     if taken is None:
         return None, None, None
-    (observation,) = snapshot_observations([taken], checks)
+    (observation,) = snapshot_observations([taken], current, checks)
     concept = _CONCEPTS[taken.concept]
     target = _target(taken)
     requirement = target

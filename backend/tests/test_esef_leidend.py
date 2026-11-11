@@ -343,7 +343,7 @@ def snapshot(
             _COMPANY,
             PEILDATUM,
             tuple(p.period for p in calendar),
-            snapshot_observations(taken, found or []),
+            snapshot_observations(taken, current, found or []),
             snapshot_rulings(confirmations, current),
         )
     )
@@ -657,3 +657,18 @@ def test_een_gekozen_eodhd_waarde_vraagt_nog_steeds_het_document() -> None:
     _, result = snapshot(sources, choices=[choice("netto_omzet", "eodhd", "101", "L1")])
 
     assert result["netto_omzet", "2024"].status == "ongeldig"
+
+
+def test_een_gekozen_eodhd_waarde_gelijk_aan_esef_vraagt_nog_steeds_het_document() -> None:
+    """De gelijke ESEF-waarde staat bij de bronnen, maar de keuze telt als EODHD-keuze."""
+    sources = [value("netto_omzet", "100"), value("netto_omzet", "100", "eodhd", origin="L1")]
+    manual = [document("netto_omzet", "99")]
+    chosen = [choice("netto_omzet", "eodhd", "100", "L1")]
+
+    taken, result = snapshot(sources, manual, [check("geslaagd")], chosen)
+    row = rows(sources, manual, [check("geslaagd")], chosen)["netto_omzet", "2024"]
+
+    (kept,) = taken
+    assert [s.source for s in kept.sources] == ["esef", "eodhd"]
+    assert result["netto_omzet", "2024"].status == "ongeldig"
+    assert (row.usable, row.attention is not None) == (False, True)

@@ -73,6 +73,7 @@ from iso4217 import Currency
 from aimm.evidence.catalog import CATALOG
 from aimm.evidence.completeness import (
     check_completeness,
+    choosable,
     confirm,
     current_choices,
     is_stock,
@@ -838,22 +839,8 @@ def _chosen(
         raise InvalidChoiceError(
             f"Geen {name}-waarde voor {where} in de bevestiging; er is niets te kiezen"
         )
-    if confirmation.blocked is not None and choice.source != "document":
-        raise InvalidChoiceError(
-            f"{where} is geblokkeerd door een ESEF-controle ({confirmation.blocked}); opnieuw "
-            "kiezen omzeilt dat niet. Leg een waarneming met documentvindplaats vast"
-        )
-    if confirmation.status == "bevestigd":
-        raise InvalidChoiceError(f"{where} is bevestigd; geen keuze nodig")
-    if confirmation.status == "leidend":
-        raise InvalidChoiceError(
-            f"{where} is leidend: de ESEF-waarde telt automatisch; geen keuze nodig"
-        )
-    if confirmation.status == "één bron" and choice.source != "document":
-        raise InvalidChoiceError(
-            f"Een waarde van alleen {name} is niet te kiezen ({where}: één bron); leg eerst "
-            "een waarneming met documentvindplaats vast"
-        )
+    if not choosable(confirmation, choice.source):
+        raise InvalidChoiceError(_refusal(confirmation, choice.source, where))
     if choice.source_path is not None or choice.value is not None:
         return _bound(found, choice, f"De {name}-waarde voor {where}")
     if choice.origin is not None:
@@ -872,6 +859,23 @@ def _chosen(
             "(filing-, leverings- of waarneming-ID, of het bronpad)"
         )
     return found[0]
+
+
+def _refusal(confirmation: Confirmation, source: SourceKind, where: str) -> str:
+    """Waarom `choosable` een keuze van `source` weigert."""
+    if confirmation.blocked is not None and source != "document":
+        return (
+            f"{where} is geblokkeerd door een ESEF-controle ({confirmation.blocked}); opnieuw "
+            "kiezen omzeilt dat niet. Leg een waarneming met documentvindplaats vast"
+        )
+    if confirmation.status == "bevestigd":
+        return f"{where} is bevestigd; geen keuze nodig"
+    if confirmation.status == "leidend":
+        return f"{where} is leidend: de ESEF-waarde telt automatisch; geen keuze nodig"
+    return (
+        f"Een waarde van alleen {_SOURCE_NAMES[source]} is niet te kiezen ({where}: één bron); "
+        "leg eerst een waarneming met documentvindplaats vast"
+    )
 
 
 def _bound(found: list[SourceValue], choice: ChoiceInput, what: str) -> SourceValue:
@@ -1609,7 +1613,7 @@ class Evidence:
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
-                snapshot_observations(values, state.checks),
+                snapshot_observations(values, state.current, state.checks),
                 snapshot_rulings(confirmations, state.current),
             )
         )
