@@ -1881,3 +1881,7 @@ Zelfcontrole op de herstel-diff: 1 punt hersteld (DRY: dubbele sleutelcontrole o
 database).
 
 Open: review (`/review-changes` in een andere sessie), daarna `/finalize-changes`.
+
+### Afronding (`/finalize-changes`, 12 november 2026)
+
+Eindcommit `9659c55`; sinds de controles is alleen Markdown gewijzigd. `sh scripts/verify-select.sh` selecteert `check.sh`, `verify-backup`, `verify-f2.6` en `verify-browser`. Bewijs, alle exit 0 met schone werkboom: `check-2d3af6f.log` (laag 1, `2d3af6f`) en `verify-f2.6-20261111T231905Z.log` (`2d3af6f`); daarna wijzigde alleen Markdown. `verify-browser-20261111T233420Z.log` en `verify-backup-20261111T233422Z.log` zijn opnieuw gedraaid op `9659c55`, omdat na hun eerdere run op `3b00b3d` ook `verify-f2.6.sh` wijzigde. Open: review en merge.
