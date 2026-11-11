@@ -309,7 +309,10 @@ class Observation:
     een waarneming uit een document is dat vanzelf. `quarterly` zegt dat de waarde uit een
     kwartaalrij komt, ook als het een stand op een boekjaareinde is. `conflicting` zegt dat
     de bronnen verschilden en een leverancierswaarde is gekozen (F2.9): die telt, ongeacht de
-    verwachte bron, alleen met `document_confirmed`.
+    verwachte bron, alleen met `document_confirmed`. `esef` zegt dat een ESEF-waarde de
+    waarde draagt (esef-leidend-1): die telt via haar eigen bronregel, ook bij verwachte bron
+    D of E→D, en een ESEF-nul is geen leveranciersnul. `blocked` noemt een mislukte of foute
+    controle; zonder `document_confirmed` maakt die de waarde ongeldig.
     Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
     verwijst dan naar die reeks.
     """
@@ -325,10 +328,24 @@ class Observation:
     document_confirmed: bool = False
     quarterly: bool = False
     conflicting: bool = False
+    esef: bool = False
+    blocked: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if (self.period is None) == (self.on_date is None):
             raise ValueError(f"{self.concept}: een waarneming heeft een periode óf een datum")
+
+
+@dataclass(frozen=True, slots=True)
+class Ruling:
+    """Een combinatie zonder opgenomen waarde die toch niet ontbreekt (esef-leidend-1): een
+    onopgelost conflict (`conflicterend`) of een door een controle afgekeurde ESEF-waarde
+    (`ongeldig`), met reden."""
+
+    concept: str
+    target: ReportingPeriod | date
+    status: Literal["conflicterend", "ongeldig"]
+    reason: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -339,6 +356,7 @@ class CompletenessInput:
     reference_date: date
     calendar: tuple[ReportingPeriod, ...]
     observations: tuple[Observation, ...]
+    rulings: tuple[Ruling, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -876,7 +894,46 @@ class PeriodProposal:
 SourceKind = Literal["esef", "eodhd", "document"]
 # De bronsoorten waarvan een handmatige waarneming een waarde kan betwisten.
 DisputableSource = Literal["esef", "eodhd"]
-ConfirmationStatus = Literal["conflict", "bevestigd", "één bron"]
+# `leidend` (bronregel esef-leidend-1): een eenduidige ESEF-waarde zonder gelijke tweede bron;
+# zij telt automatisch. Niet opgeslagen: de status wordt bij elk lezen afgeleid.
+ConfirmationStatus = Literal["conflict", "bevestigd", "leidend", "één bron"]
+# De versie van de bronregel; staat bij elk nieuw snapshot in de volledigheids-JSON.
+SOURCE_RULE = "esef-leidend-1"
+# De ene rekenrelatie op opgeslagen ESEF-filings, en de begrippen die zij blokkeert.
+CHECK_RELATION = "omzet_kostprijs_brutomarge"
+CHECKED_CONCEPTS = ("netto_omzet", "brutomarge")
+CheckOutcome = Literal["geslaagd", "mislukt", "fout", "niet uitvoerbaar"]
+
+
+@dataclass(frozen=True, slots=True)
+class FilingCheck:
+    """De controle `Revenue - CostOfSales = GrossProfit` in één opgeslagen ESEF-filing over
+    één jaarperiode (`start` en `end` inclusief) en valuta.
+
+    `mislukt` en `fout` blokkeren de automatische opname van `CHECKED_CONCEPTS` in die
+    periode; `niet uitvoerbaar` blokkeert niet. `paths` wijst de feiten aan, `difference`
+    (omzet - kostprijs - brutomarge) en `tolerance` staan er alleen bij geslaagd of mislukt.
+    """
+
+    report_id: str
+    start: date
+    end: date
+    currency: str
+    outcome: CheckOutcome
+    reason: str
+    paths: tuple[str, ...] = ()
+    difference: Decimal | None = None
+    tolerance: Decimal | None = None
+
+    @property
+    def blocks(self) -> bool:
+        return self.outcome in ("mislukt", "fout")
+
+    def describe(self) -> str:
+        return (
+            f"controle {CHECK_RELATION} filing {self.report_id} {self.start} t/m {self.end}: "
+            f"{self.outcome} — {self.reason}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -910,7 +967,11 @@ class SourceValue:
 class Confirmation:
     """Bevestigingsstatus van één begrip over een periode (stroom) of op een datum (stand).
 
-    `reason` staat er alleen bij een conflict.
+    `reason` staat er alleen bij een conflict. Met een ESEF-waarde (esef-leidend-1) is een
+    afwijkende EODHD-waarde informatief: `notice` noemt haar, zonder conflict. `checks` zijn
+    de controles van de geselecteerde filings over deze periode; `blocked` noemt een
+    mislukte of foute controle die de automatische opname tegenhoudt, omdat geen actieve
+    documentwaarde gelijk is aan de ESEF-waarde.
     """
 
     concept: str
@@ -919,6 +980,14 @@ class Confirmation:
     status: ConfirmationStatus
     values: tuple[SourceValue, ...]
     reason: str | None = None
+    notice: str | None = None
+    checks: tuple[FilingCheck, ...] = ()
+    blocked: str | None = None
+
+    @property
+    def automatic(self) -> bool:
+        """Zonder keuze bruikbaar: leidend of bevestigd, zonder controleblokkade."""
+        return self.status in ("leidend", "bevestigd") and self.blocked is None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1074,7 +1143,7 @@ class InvalidChoiceError(ValueError):
 
 # Het overzicht in het dossier: de bevestiging, plus `ontbrekend` voor een vereiste combinatie
 # in de kalender zonder bronwaarde en voor een combinatie met alleen historie.
-OverviewStatus = Literal["bevestigd", "conflict", "één bron", "ontbrekend"]
+OverviewStatus = Literal["bevestigd", "conflict", "leidend", "één bron", "ontbrekend"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1098,6 +1167,12 @@ class OverviewRow:
     waarnemingen, `current` de actuele keuze (ook als die is vervallen) en `history` de
     overige keuzes, ook ingetrokken, nieuwste eerst. `choice_needed`: conflict of één bron
     met een documentwaarde, zonder actuele keuze of met een vervallen keuze.
+
+    `notice`, `checks` en `blocked` komen uit de bevestiging. `usable`: een nieuw snapshot
+    neemt hier een bruikbare waarde op (automatisch of door de actuele keuze). `attention`
+    noemt waarom de combinatie aandacht nodig heeft: een onopgelost conflict, een
+    controleblokkade, een vervallen keuze of een ontbrekende waarde die een berekening
+    blokkeert; None als dat niet zo is.
     """
 
     concept: str
@@ -1112,6 +1187,11 @@ class OverviewRow:
     current: CurrentChoice | None
     history: tuple[Choice, ...]
     choice_needed: bool
+    notice: str | None = None
+    checks: tuple[FilingCheck, ...] = ()
+    blocked: str | None = None
+    usable: bool = False
+    attention: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1124,8 +1204,11 @@ class CalendarGap:
 
 @dataclass(frozen=True, slots=True)
 class ConfirmationOverview:
+    """`checks` zijn alle controles van de geselecteerde ESEF-filings."""
+
     rows: tuple[OverviewRow, ...]
     gaps: tuple[CalendarGap, ...]
+    checks: tuple[FilingCheck, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1186,6 +1269,15 @@ class SnapshotValue:
 
 
 @dataclass(frozen=True, slots=True)
+class SourceRule:
+    """De bronregel waarmee een snapshot is gemaakt, met de controle-uitkomsten van de
+    geselecteerde filings. Een snapshot van vóór esef-leidend-1 heeft er geen."""
+
+    version: str
+    checks: tuple[FilingCheck, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Snapshot:
     """Een onveranderlijk snapshot met de opgenomen waarden en de volledigheidscontrole."""
 
@@ -1196,6 +1288,7 @@ class Snapshot:
     recorded_at: datetime
     values: tuple[SnapshotValue, ...]
     completeness: CompletenessResult
+    rule: SourceRule | None = None
 
     @property
     def outcome(self) -> CompletenessOutcome:

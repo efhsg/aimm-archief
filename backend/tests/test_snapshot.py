@@ -182,9 +182,10 @@ def test_snapshot_neemt_keuze_en_bevestigd_op_en_laat_conflict_en_een_bron_zonde
 
     values = snapshot_values(confirmations, current_choices(choices, ()))
 
+    # ESEF en EODHD gelijk: automatisch opgenomen, maar geen document draagt de waarde.
     assert [(v.concept, v.value, v.origin, v.document_confirmed) for v in values] == [
         ("netto_omzet", Decimal(99), "keuze", True),
-        ("bedrijfsresultaat_ifrs", Decimal(7), "bevestigd", True),
+        ("bedrijfsresultaat_ifrs", Decimal(7), "bevestigd", False),
         ("belastinglast", Decimal(4), "keuze", True),
     ]
     assert values[0].choice_id == choices[0].id

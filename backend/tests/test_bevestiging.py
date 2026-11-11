@@ -3,6 +3,7 @@
 Risico's: een waarde die als bevestigd telt terwijl de bronnen verschillen (ook binnen één
 bron, of in valuta), een koppeling die een periode uit datums afleidt in plaats van uit de
 vastgelegde kalender, een ingetrokken waarneming die toch meetelt, en een stille nul.
+Naast ESEF is EODHD informatief (esef-leidend-1): geen conflict, wel een melding.
 """
 
 from datetime import UTC, date, datetime
@@ -110,13 +111,15 @@ def test_gelijke_bronnen_zijn_bevestigd_met_beide_vindplaatsen() -> None:
     assert result.uncoupled == ()
 
 
-def test_verschil_tussen_bronnen_is_een_conflict_met_beide_waarden() -> None:
+def test_eodhd_verschil_naast_esef_is_informatief_en_esef_leidt() -> None:
     (item,) = confirm(
         CALENDAR, [esef("netto_omzet", "100"), eodhd("netto_omzet", "101")]
     ).confirmations
+    (alone,) = confirm(CALENDAR, [eodhd("netto_omzet", "101")]).confirmations
 
-    assert item.status == "conflict"
-    assert item.reason == "esef 100, eodhd 101"
+    assert (item.status, item.reason, item.automatic) == ("leidend", None, True)
+    assert item.notice == "EODHD wijkt af, informatief: boekjaar 101 EUR; ESEF 100 EUR telt"
+    assert (alone.status, alone.automatic) == ("één bron", False)  # alleen EODHD telt niet
 
 
 def test_herpresentatie_binnen_esef() -> None:
@@ -132,7 +135,7 @@ def test_herpresentatie_binnen_esef() -> None:
     assert [(c.status, c.reason) for c in with_eodhd] == [
         ("conflict", "herpresentatie: filing A 100, filing B 99")
     ]
-    assert [c.status for c in same.confirmations] == ["één bron"]
+    assert [c.status for c in same.confirmations] == ["leidend"]
 
 
 def test_jaar_en_kwartaalstand_van_eodhd_op_dezelfde_datum_die_verschillen() -> None:
@@ -155,8 +158,18 @@ def test_een_bron_nul_en_valuta() -> None:
     (item,) = confirm(
         CALENDAR, [esef("netto_omzet", "100"), eodhd("netto_omzet", "100", currency="USD")]
     ).confirmations
-    assert item.status == "conflict"
-    assert item.reason == "eenheid of valuta verschilt; esef 100 EUR, eodhd 100 USD"
+    assert (item.status, item.notice) == (
+        "leidend",
+        "EODHD wijkt af, informatief: boekjaar 100 USD; ESEF 100 EUR telt",
+    )
+    (mixed,) = confirm(
+        CALENDAR, [eodhd("netto_omzet", "100"), eodhd("netto_omzet", "100", currency="USD")]
+    ).confirmations
+    assert mixed.status == "conflict"
+    assert (
+        mixed.reason
+        == "eenheid of valuta verschilt; eodhd verschilt: boekjaar 100 EUR, boekjaar 100 USD"
+    )
 
 
 def test_koppeling_alleen_via_de_vastgelegde_kalender() -> None:
@@ -169,7 +182,7 @@ def test_koppeling_alleen_via_de_vastgelegde_kalender() -> None:
 
     assert [(c.concept, c.period, c.on_date, c.status) for c in result.confirmations] == [
         ("netto_omzet", YEAR.period, None, "één bron"),
-        ("liquide_middelen", None, date(2025, 12, 28), "één bron"),
+        ("liquide_middelen", None, date(2025, 12, 28), "leidend"),
     ]
     assert result.uncoupled == (other_start, stand_elsewhere)
 
@@ -238,13 +251,19 @@ def test_alleen_een_documentwaarde_is_een_bron() -> None:
     assert (item.period, item.status, item.reason) == (YEAR.period, "één bron", None)
 
 
-def test_conflict_tussen_drie_bronnen_noemt_de_drie_waarden() -> None:
+def test_document_bij_esef_bevestigt_of_is_een_conflict_en_eodhd_blijft_informatief() -> None:
     values = [esef("netto_omzet", "100"), eodhd("netto_omzet", "101")]
 
-    (item,) = confirm(CALENDAR, values, [document("netto_omzet", "100")]).confirmations
+    (same,) = confirm(CALENDAR, values, [document("netto_omzet", "100")]).confirmations
+    (other,) = confirm(CALENDAR, values, [document("netto_omzet", "99")]).confirmations
 
-    assert item.status == "conflict"
-    assert item.reason == "esef 100, eodhd 101, document 100"
+    assert (same.status, same.reason, same.automatic) == ("bevestigd", None, True)
+    assert same.notice == "EODHD wijkt af, informatief: boekjaar 101 EUR; ESEF 100 EUR telt"
+    assert (other.status, other.reason, other.automatic) == (
+        "conflict",
+        "esef 100, document 99",
+        False,
+    )
 
 
 def test_twee_verschillende_documentwaarden_zijn_een_conflict_binnen_de_bron() -> None:
@@ -263,7 +282,7 @@ def test_een_ingetrokken_waarneming_telt_niet_mee() -> None:
 
     result = confirm(CALENDAR, [esef("netto_omzet", "100")], manual)
 
-    assert [(c.status, len(c.values)) for c in result.confirmations] == [("één bron", 1)]
+    assert [(c.status, len(c.values)) for c in result.confirmations] == [("leidend", 1)]
     assert result.uncoupled == ()
 
 

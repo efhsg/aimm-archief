@@ -374,8 +374,15 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
         "  esef 1000 EUR — filing 25, 25 ifrs-full:Revenue 2024-12-30T00:00:00/2025-12-29T00:00:00"
         in lines
     )
-    assert "liquide_middelen op 2025-12-28: conflict — esef 999, eodhd 1000.00" in lines
-    assert "resultaat_voor_belasting boekjaar 2025: één bron" in lines
+    # ESEF leidend: EODHD wijkt af en is informatief; alleen ESEF telt ook.
+    cash = lines.index(
+        "liquide_middelen op 2025-12-28: leidend — ESEF telt automatisch, zonder keuze"
+    )
+    assert "  EODHD wijkt af, informatief: boekjaar 1000.00 EUR; ESEF 999 EUR telt" in lines[cash:]
+    assert (
+        "resultaat_voor_belasting boekjaar 2025: leidend — ESEF telt automatisch, zonder keuze"
+        in lines
+    )
     assert "netto_omzet kwartaal 2025-Q1: één bron" in lines
     assert "liquide_middelen op 2025-04-20: één bron" in lines
     uncoupled = lines.index("Niet gekoppeld (1):")
@@ -388,7 +395,7 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
     assert asml_status == 0
     assert "ESEF ontbreekt: het effect heeft geen geldige esef-identifier" in asml_report
     assert asml_report.splitlines()[-1] == (
-        "Totaal: bevestigd 0, conflict 0, één bron 0, niet gekoppeld 0"
+        "Totaal: leidend 0, bevestigd 0, conflict 0, één bron 0, niet gekoppeld 0"
     )
 
 

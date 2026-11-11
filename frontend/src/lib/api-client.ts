@@ -42,6 +42,7 @@ type DisputedValue = components["schemas"]["DisputedValue"];
 type ReportingPeriod = components["schemas"]["ReportingPeriod"];
 type FiscalPeriodInfo = components["schemas"]["FiscalPeriodResponse"];
 type CalendarGap = components["schemas"]["CalendarGap"];
+export type FilingCheck = components["schemas"]["FilingCheck"];
 
 export type ApiErrorKind =
   | "unauthorized"
@@ -618,15 +619,19 @@ export async function downloadDocument(
   }
 }
 
-// --- Bevestiging (F2.9) ------------------------------------------------------------------
-// Status, ontbrekend, vervallen en wat te kiezen is komen van de API; waarden blijven
-// decimale tekst. Alleen lokale gegevens: geen leverancier of register.
+// --- Bevestiging (F2.9, esef-leidend-1) --------------------------------------------------
+// Status, ontbrekend, vervallen, wat te kiezen is, wat bruikbaar is, controles en aandacht
+// komen van de API; waarden blijven decimale tekst. Alleen lokale gegevens: geen
+// leverancier of register.
 
 const SOURCES: readonly SourceValueInfo["source"][] = ["esef", "eodhd", "document"];
 const UNITS: readonly SourceValueInfo["unit"][] = ["bedrag", "aantal"];
 const PERIOD_KINDS: readonly ReportingPeriod["kind"][] = ["boekjaar", "kwartaal", "reeks"];
 const OVERVIEW_STATUSES: readonly ConfirmationRow["status"][] = [
-  "bevestigd", "conflict", "één bron", "ontbrekend",
+  "bevestigd", "conflict", "leidend", "één bron", "ontbrekend",
+];
+const CHECK_OUTCOMES: readonly FilingCheck["outcome"][] = [
+  "geslaagd", "mislukt", "fout", "niet uitvoerbaar",
 ];
 
 function pick<T>(options: readonly T[], value: unknown): T {
@@ -713,9 +718,19 @@ function parsePeriod(value: unknown): ReportingPeriod | null {
     end: text(item.end) };
 }
 
+function parseCheck(value: unknown): FilingCheck {
+  const item = record(value);
+  return {
+    report_id: text(item.report_id), start: text(item.start), end: text(item.end),
+    currency: text(item.currency), outcome: pick(CHECK_OUTCOMES, item.outcome),
+    reason: text(item.reason), paths: list(item.paths, text),
+    difference: nullableText(item.difference ?? null), tolerance: nullableText(item.tolerance ?? null),
+  };
+}
+
 function parseRow(value: unknown): ConfirmationRow {
   const item = record(value);
-  if (typeof item.choice_needed !== "boolean") throw unexpected();
+  if (typeof item.choice_needed !== "boolean" || typeof item.usable !== "boolean") throw unexpected();
   return {
     concept: text(item.concept), unit: pick(UNITS, item.unit), period: parsePeriod(item.period),
     on_date: nullableText(item.on_date), period_label: nullableText(item.period_label),
@@ -724,6 +739,8 @@ function parseRow(value: unknown): ConfirmationRow {
     withdrawn: list(item.withdrawn, parseObservation),
     current_choice: item.current_choice === null ? null : parseChoice(item.current_choice),
     history: list(item.history, parseChoice),
+    notice: nullableText(item.notice), checks: list(item.checks, parseCheck),
+    blocked: nullableText(item.blocked), usable: item.usable, attention: nullableText(item.attention),
   };
 }
 
@@ -745,7 +762,8 @@ function securityPath(securityId: string): string {
 export async function getConfirmation(securityId: string, signal: AbortSignal): Promise<Confirmation> {
   const body = record(await requestJson(`${securityPath(securityId)}/confirmation`, signal));
   return { calendar: list(body.calendar, parseFiscalPeriod), missing_sources: list(body.missing_sources, text),
-    gaps: list(body.gaps, parseGap), rows: list(body.rows, parseRow) };
+    gaps: list(body.gaps, parseGap), rows: list(body.rows, parseRow),
+    source_rule: text(body.source_rule), checks: list(body.checks, parseCheck) };
 }
 
 // Eén poging, geen retry; een weigering (422) geeft de melding van de API.

@@ -48,6 +48,11 @@ Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen
 keuze bewaart de gekozen waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging,
 draait de volledigheidscontrole en schrijft alleen het snapshot; dezelfde inhoud geeft het
 bestaande snapshot terug.
+
+ESEF leidend (bronregel esef-leidend-1): bij het lezen draait Evidence op de opgeslagen
+leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks`, zonder
+netwerk en zonder de normalisatie te veranderen. Bevestiging, keuze, overzicht en snapshot
+gebruiken dezelfde controles; automatische selectie schrijft geen keuze.
 """
 
 import hashlib
@@ -73,6 +78,7 @@ from aimm.evidence.completeness import (
     is_stock,
     overview,
     snapshot_observations,
+    snapshot_rulings,
     snapshot_values,
     with_choices,
 )
@@ -92,6 +98,7 @@ from aimm.evidence.contracts import (
     REPORT_NORMALIZATION_VERSION,
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
+    SOURCE_RULE,
     Choice,
     ChoiceInput,
     CombinationKey,
@@ -118,6 +125,7 @@ from aimm.evidence.contracts import (
     DocumentUpload,
     ExtractedText,
     ExtractionStatus,
+    FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
     FiscalPeriod,
@@ -157,6 +165,7 @@ from aimm.evidence.contracts import (
     SnapshotMade,
     SourceKind,
     SourceListings,
+    SourceRule,
     SourceValue,
     TextExtractionError,
     WebPage,
@@ -169,7 +178,7 @@ from aimm.evidence.html_text import (
     html_details,
     html_passages,
 )
-from aimm.evidence.normalization import normalize, parse_payload
+from aimm.evidence.normalization import gross_profit_checks, normalize, parse_payload
 
 _DIVIDENDS_FROM = date(2016, 1, 1)
 _PRICE_YEARS = 5
@@ -829,8 +838,17 @@ def _chosen(
         raise InvalidChoiceError(
             f"Geen {name}-waarde voor {where} in de bevestiging; er is niets te kiezen"
         )
+    if confirmation.blocked is not None and choice.source != "document":
+        raise InvalidChoiceError(
+            f"{where} is geblokkeerd door een ESEF-controle ({confirmation.blocked}); opnieuw "
+            "kiezen omzeilt dat niet. Leg een waarneming met documentvindplaats vast"
+        )
     if confirmation.status == "bevestigd":
         raise InvalidChoiceError(f"{where} is bevestigd; geen keuze nodig")
+    if confirmation.status == "leidend":
+        raise InvalidChoiceError(
+            f"{where} is leidend: de ESEF-waarde telt automatisch; geen keuze nodig"
+        )
     if confirmation.status == "één bron" and choice.source != "document":
         raise InvalidChoiceError(
             f"Een waarde van alleen {name} is niet te kiezen ({where}: één bron); leg eerst "
@@ -1179,13 +1197,18 @@ class DocumentReader:
 class _Inputs:
     calendar: tuple[FiscalPeriod, ...]
     values: tuple[SourceValue, ...]
+    checks: tuple[FilingCheck, ...]
     manual: tuple[ManualObservation, ...]
     choices: tuple[Choice, ...]
     current: dict[CombinationKey, CurrentChoice]
 
+    def sources(self) -> ConfirmationResult:
+        """De bevestiging uit de bronnen alleen, zonder keuzes."""
+        return confirm(self.calendar, self.values, self.manual, self.checks)
+
     def confirmed(self) -> ConfirmationResult:
         """De bevestiging naast de actuele keuzes."""
-        return with_choices(confirm(self.calendar, self.values, self.manual), self.current)
+        return with_choices(self.sources(), self.current)
 
 
 class Evidence:
@@ -1477,6 +1500,7 @@ class Evidence:
                 state.choices,
                 state.current,
                 reference_date=now.date(),
+                checks=state.checks,
             ),
         )
 
@@ -1485,23 +1509,43 @@ class Evidence:
         van bevestiging, keuze en snapshot."""
         manual = tuple(self._store.manual_observations(company_id))
         choices = tuple(self._store.choices(company_id))
+        esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         return _Inputs(
             tuple(self._store.fiscal_periods(company_id)),
-            tuple(self._source_values(listings, now)),
+            tuple(self._source_values(listings, now, esef)),
+            self._checks(esef),
             manual,
             choices,
             current_choices(choices, manual),
         )
 
-    def _source_values(self, listings: SourceListings, now: datetime) -> list[SourceValue]:
+    def _checks(self, esef: ReportsContent | None) -> tuple[FilingCheck, ...]:
+        """De rekencontrole op de opgeslagen levering van elke geselecteerde filing; alleen
+        lokaal lezen."""
+        if esef is None:
+            return ()
+        checks: list[FilingCheck] = []
+        seen: set[UUID] = set()
+        for record in esef.imports:
+            if record.delivery_id is None or record.delivery_id in seen:
+                continue
+            seen.add(record.delivery_id)
+            payload = self._store.delivery_payload(record.delivery_id)
+            checks += gross_profit_checks(payload, record.report.source_id)
+        return tuple(checks)
+
+    def _source_values(
+        self, listings: SourceListings, now: datetime, esef: ReportsContent | None = None
+    ) -> list[SourceValue]:
         """De ESEF-waarden van de actuele selectie (oorsprong: filing-ID) en de EODHD-waarden
         van de actuele fundamentals (oorsprong: leverings-ID); een bronsoort zonder notering
-        levert niets."""
+        levert niets. `esef` is de al gelezen selectie, als die er is."""
         values: list[SourceValue] = []
         if listings.esef is not None:
+            selection = esef if esef is not None else self.reports(listings.esef, "esef")
             values += [
                 SourceValue("esef", financial.report_id or "?", financial)
-                for financial in self.reports(listings.esef, "esef").financials
+                for financial in selection.financials
             ]
         if listings.eodhd is not None:
             content = self.dataset(listings.eodhd, "fundamentals", now)
@@ -1548,23 +1592,25 @@ class Evidence:
     ) -> SnapshotMade:
         """Maak in de transactie van de aanroeper een snapshot op de peildatum.
 
-        Per combinatie de actuele keuze, anders een bevestigde waarde; daarna de
-        volledigheidscontrole met de actuele kalender. Leest alleen keuzes en bevestiging en
-        schrijft alleen het snapshot. Dezelfde inhoud geeft het bestaande snapshot. Een
-        peildatum na vandaag geeft InvalidSnapshotError.
+        Per combinatie de actuele keuze, anders de automatisch bruikbare waarde
+        (esef-leidend-1); daarna de volledigheidscontrole met de actuele kalender, waarin een
+        onopgelost conflict conflicterend en een controleblokkade ongeldig is. Leest alleen
+        keuzes, bevestiging en controles en schrijft alleen het snapshot, met de bronregel en
+        de controle-uitkomsten. Dezelfde inhoud geeft het bestaande snapshot. Een peildatum
+        na vandaag geeft InvalidSnapshotError.
         """
         if reference_date > now.date():
             raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
         state = self._read(company_id, listings, now)
-        values = snapshot_values(
-            confirm(state.calendar, state.values, state.manual).confirmations, state.current
-        )
+        confirmations = state.sources().confirmations
+        values = snapshot_values(confirmations, state.current)
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
-                snapshot_observations(values),
+                snapshot_observations(values, confirmations),
+                snapshot_rulings(confirmations, state.current),
             )
         )
         return self._store.add_snapshot(
@@ -1576,6 +1622,7 @@ class Evidence:
                 recorded_at=now,
                 values=values,
                 completeness=completeness,
+                rule=SourceRule(SOURCE_RULE, state.checks),
             )
         )
 

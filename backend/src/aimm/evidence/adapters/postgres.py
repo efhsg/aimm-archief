@@ -29,6 +29,7 @@ from sqlalchemy.sql.expression import bindparam
 from aimm.evidence.contracts import (
     CapitalAction,
     CapitalActionKind,
+    CheckOutcome,
     Choice,
     CombinationResult,
     CompletenessResult,
@@ -43,6 +44,7 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentSourceType,
     ExtractionStatus,
+    FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
     FiscalPeriod,
@@ -65,6 +67,7 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SnapshotValue,
     SourceKind,
+    SourceRule,
 )
 
 _IMPORT_COLUMNS = (
@@ -325,6 +328,9 @@ def _to_choice(row: Row[*tuple[Any, ...]]) -> Choice:
 
 # --- Snapshot als JSON: getallen als tekst, zodat de decimale schrijfwijze behouden blijft ---
 
+# De bronregel staat als extra sleutel in de volledigheids-JSON (esef-leidend-1).
+_RULE_KEY = "source_rule"
+
 
 def _period_json(period: ReportingPeriod | None) -> dict[str, str] | None:
     if period is None:
@@ -361,8 +367,30 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
     }
 
 
-def _completeness_json(result: CompletenessResult) -> dict[str, object]:
+def _check_json(check: FilingCheck) -> dict[str, object]:
     return {
+        "report_id": check.report_id,
+        "start": check.start.isoformat(),
+        "end": check.end.isoformat(),
+        "currency": check.currency,
+        "outcome": check.outcome,
+        "reason": check.reason,
+        "paths": list(check.paths),
+        "difference": None if check.difference is None else str(check.difference),
+        "tolerance": None if check.tolerance is None else str(check.tolerance),
+    }
+
+
+def _rule_json(rule: SourceRule) -> dict[str, object]:
+    """De bronregel als extra sleutel in de volledigheids-JSON; een lezer van vóór
+    esef-leidend-1 negeert die sleutel."""
+    order = sorted(rule.checks, key=lambda c: (c.report_id, c.start, c.end, c.currency))
+    return {"version": rule.version, "checks": [_check_json(check) for check in order]}
+
+
+def _completeness_json(result: CompletenessResult, rule: SourceRule | None) -> dict[str, object]:
+    extra = {} if rule is None else {_RULE_KEY: _rule_json(rule)}
+    return extra | {
         "outcome": result.outcome,
         "combinations": [
             {
@@ -389,12 +417,17 @@ def _completeness_json(result: CompletenessResult) -> dict[str, object]:
     }
 
 
-def _fingerprint(snapshot: Snapshot, values: list[dict[str, object]]) -> str:
-    """SHA-256 van opgenomen waarden met herkomst, peildatum en catalogusversie."""
+def _fingerprint(
+    snapshot: Snapshot, values: list[dict[str, object]], completeness: dict[str, object]
+) -> str:
+    """SHA-256 van opgenomen waarden met herkomst, peildatum, catalogusversie, bronregel,
+    controle-uitkomsten en volledigheidsuitkomst; volgorde en vastlegmoment tellen niet."""
+    canonical_values = sorted(values, key=lambda v: json.dumps(v, sort_keys=True))
     content = {
         "reference_date": snapshot.reference_date.isoformat(),
         "catalog_version": snapshot.catalog_version,
-        "values": values,
+        "values": canonical_values,
+        "completeness": completeness,
     }
     canonical = json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
@@ -446,6 +479,27 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
     )
 
 
+def _check_from(value: Any) -> FilingCheck:
+    return FilingCheck(
+        report_id=value["report_id"],
+        start=date.fromisoformat(value["start"]),
+        end=date.fromisoformat(value["end"]),
+        currency=value["currency"],
+        outcome=_literal(value["outcome"], get_args(CheckOutcome), "check.outcome"),
+        reason=value["reason"],
+        paths=tuple(value["paths"]),
+        difference=None if value["difference"] is None else Decimal(value["difference"]),
+        tolerance=None if value["tolerance"] is None else Decimal(value["tolerance"]),
+    )
+
+
+def _rule_from(value: Any) -> SourceRule | None:
+    """Een snapshot van vóór esef-leidend-1 heeft geen bronregel; het blijft zoals het was."""
+    if value is None:
+        return None
+    return SourceRule(value["version"], tuple(_check_from(c) for c in value["checks"]))
+
+
 def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
     values = json.loads(row.snapshot_values)
     completeness = json.loads(row.completeness)
@@ -492,6 +546,7 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         recorded_at=row.recorded_at,
         values=tuple(_snapshot_value_from(v) for v in values),
         completeness=result,
+        rule=_rule_from(completeness.get(_RULE_KEY)),
     )
 
 
@@ -1428,7 +1483,8 @@ class PostgresEvidenceStore:
 
     def add_snapshot(self, snapshot: Snapshot) -> SnapshotMade:
         values = [_value_json(value) for value in snapshot.values]
-        fingerprint = _fingerprint(snapshot, values)
+        completeness = _completeness_json(snapshot.completeness, snapshot.rule)
+        fingerprint = _fingerprint(snapshot, values, completeness)
         # De unieke sleutel op (onderneming, vingerafdruk) maakt ook gelijktijdig één snapshot.
         inserted = self._session.execute(
             text(
@@ -1447,9 +1503,7 @@ class PostgresEvidenceStore:
                 "outcome": snapshot.outcome,
                 "fingerprint": fingerprint,
                 "snapshot_values": json.dumps(values, ensure_ascii=False),
-                "completeness": json.dumps(
-                    _completeness_json(snapshot.completeness), ensure_ascii=False
-                ),
+                "completeness": json.dumps(completeness, ensure_ascii=False),
                 "recorded_at": snapshot.recorded_at,
             },
         ).one_or_none()

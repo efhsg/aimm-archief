@@ -17,7 +17,9 @@ from iso4217 import Currency
 
 from aimm.evidence.contracts import (
     CapitalAction,
+    CheckOutcome,
     Dataset,
+    FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
     InvalidDeliveryError,
@@ -638,3 +640,154 @@ def _xbrl_currency(namespaces: Mapping[str, object], unit: object, where: str) -
         else:
             return code
     raise InvalidDeliveryError(f"{where}: geen geldige ISO 4217-eenheid ({unit})")
+
+
+# --- Rekencontrole op een opgeslagen filing (esef-leidend-1) -----------------------------
+# Leest de opgeslagen ruwe levering opnieuw, los van de normalisatie: een fout in een
+# controlefeit is een controle-uitkomst, nooit een ongeldige levering of een exception.
+
+_CHECK_FACTS = {
+    "ifrs-full:Revenue": "omzet",
+    "ifrs-full:CostOfSales": "kostprijs",
+    "ifrs-full:GrossProfit": "brutomarge",
+}
+_HALF = Decimal("0.5")
+
+
+@dataclass(frozen=True, slots=True)
+class _CheckFact:
+    role: str
+    path: str
+    value: Decimal | None  # None: nil
+    decimals: int | None  # None: oneindige precisie (xBRL-JSON zonder `decimals`)
+    error: str | None
+
+
+# Entiteit, begin, einde (beide inclusief) en valuta.
+type _CheckKey = tuple[str, date, date, str]
+
+
+def gross_profit_checks(payload_text: str, report_id: str) -> tuple[FilingCheck, ...]:
+    """Per jaarperiode en valuta van deze filing: `Revenue - CostOfSales = GrossProfit`.
+
+    Alleen niet-dimensionale feiten uit de IFRS-namespace, met een jaarperiode en een
+    ISO 4217-eenheid, tellen als vergelijkbaar; ze worden gegroepeerd per entiteit, periode
+    en valuta. Elke groep met omzet of brutomarge geeft één uitkomst. De afrondingsafstand
+    van een feit met `decimals = d` is 0,5 x 10^(-d), zonder `decimals` nul (xBRL-JSON
+    2021); het verschil mag hoogstens de som van de drie afstanden zijn. Een ontbrekend of
+    nil-feit geeft `niet uitvoerbaar`, een onleesbare waarde of precisie `fout` met
+    vindplaats. Een onleesbare levering geeft geen uitkomsten.
+    """
+    try:
+        payload = parse_payload(payload_text)
+    except InvalidDeliveryError:
+        return ()
+    info = payload.get("documentInfo") if isinstance(payload, dict) else None
+    namespaces = info.get("namespaces") if isinstance(info, dict) else None
+    facts = payload.get("facts") if isinstance(payload, dict) else None
+    if not isinstance(namespaces, dict) or not isinstance(facts, dict):
+        return ()
+    groups: dict[_CheckKey, list[_CheckFact]] = {}
+    for fact_id, raw in facts.items():
+        found = _check_fact(namespaces, report_id, f"facts.{fact_id}", raw)
+        if found is not None:
+            key, fact = found
+            groups.setdefault(key, []).append(fact)
+    return tuple(
+        _gross_profit(report_id, key, groups[key])
+        for key in sorted(groups)
+        if any(fact.role != "kostprijs" for fact in groups[key])
+    )
+
+
+def _check_fact(
+    namespaces: Mapping[str, object], report_id: str, where: str, raw: object
+) -> tuple[_CheckKey, _CheckFact] | None:
+    """Het feit met zijn groep als het vergelijkbaar is; anders None."""
+    dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
+    if not isinstance(raw, dict) or not isinstance(dimensions, dict):
+        return None
+    concept, period = dimensions.get("concept"), dimensions.get("period")
+    entity, unit = dimensions.get("entity"), dimensions.get("unit")
+    if not (
+        _CORE_ASPECTS.issuperset(dimensions)
+        and isinstance(concept, str)
+        and isinstance(period, str)
+        and isinstance(entity, str)
+    ):
+        return None
+    prefix, _, local = concept.partition(":")
+    namespace = namespaces.get(prefix)
+    role = _CHECK_FACTS.get(f"ifrs-full:{local}")
+    if role is None or not isinstance(namespace, str) or not _IFRS_NAMESPACE.fullmatch(namespace):
+        return None
+    try:
+        start, end = _xbrl_period(period, where)
+        currency = _xbrl_currency(namespaces, unit, where)
+    except InvalidDeliveryError:
+        return None
+    if start is None or (end - start).days + 1 not in _YEAR_DAYS:
+        return None
+    path = f"{report_id} {concept} {period}"
+    error: str | None = None
+    value: Decimal | None = None
+    if raw.get("value") is not None:
+        try:
+            value = _decimal(raw, "value", where)
+        except InvalidDeliveryError as failure:
+            error = str(failure)
+        else:
+            if value is None:
+                error = f"{where}.value: geen getal"
+    decimals = raw.get("decimals")
+    if decimals is not None and (isinstance(decimals, bool) or not isinstance(decimals, int)):
+        error = error or f"{where}.decimals: ongeldige precisie {decimals!r}"
+        decimals = None
+    fact = _CheckFact(_CHECK_FACTS[f"ifrs-full:{local}"], path, value, decimals, error)
+    return (entity, start, end, currency), fact
+
+
+def _gross_profit(report_id: str, key: _CheckKey, facts: list[_CheckFact]) -> FilingCheck:
+    _, start, end, currency = key
+
+    def check(outcome: CheckOutcome, reason: str, paths: Iterable[str]) -> FilingCheck:
+        return FilingCheck(report_id, start, end, currency, outcome, reason, tuple(paths))
+
+    errors = [fact for fact in facts if fact.error is not None]
+    if errors:
+        return check("fout", "; ".join(str(f.error) for f in errors), (f.path for f in errors))
+    chosen: dict[str, tuple[Decimal, Decimal, str]] = {}  # waarde, afstand, bronpad
+    for role in ("omzet", "kostprijs", "brutomarge"):
+        same = [fact for fact in facts if fact.role == role]
+        present = [(fact.value, fact) for fact in same if fact.value is not None]
+        values = {value for value, _ in present}
+        if len(values) > 1:
+            shown = ", ".join(str(value) for value in sorted(values))
+            return check("fout", f"{role} heeft twee waarden ({shown})", (f.path for f in same))
+        if not present:
+            missing = "is nil" if same else "ontbreekt"
+            return check("niet uitvoerbaar", f"{role} {missing}", (f.path for f in facts))
+        # Dezelfde waarde met verschillende precisie: de nauwkeurigste telt.
+        value, fact = min(present, key=lambda item: _distance(item[1].decimals))
+        chosen[role] = (value, _distance(fact.decimals), fact.path)
+    (revenue, *_), (cost, *_), (gross, *_) = chosen.values()
+    difference = revenue - cost - gross
+    tolerance = sum((distance for _, distance, _ in chosen.values()), Decimal(0))
+    outcome: CheckOutcome = "geslaagd" if abs(difference) <= tolerance else "mislukt"
+    return FilingCheck(
+        report_id,
+        start,
+        end,
+        currency,
+        outcome,
+        f"omzet {revenue} - kostprijs {cost} - brutomarge {gross} = {difference}, "
+        f"tolerantie {tolerance}",
+        tuple(path for _, _, path in chosen.values()),
+        difference,
+        tolerance,
+    )
+
+
+def _distance(decimals: int | None) -> Decimal:
+    """De afrondingsafstand van één feit: 0,5 x 10^(-decimals), zonder decimals nul."""
+    return Decimal(0) if decimals is None else _HALF.scaleb(-decimals)

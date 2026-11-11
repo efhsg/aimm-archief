@@ -5,7 +5,8 @@ rapportages (de importpaden; de API gebruikt de leverancierssleutel alleen voor 
 het aanmaken); `aimm identiteit zoek` zoekt de rapportage-identiteit zonder database en
 slaat niets op. `aimm kalender toon|vastleggen` beheert de boekjaarkalender en
 `aimm bevestiging` toont per begrip en periode of ESEF, EODHD en documenten dezelfde waarde
-geven; `aimm waarneming vastleggen|intrekken` beheert handmatige waarnemingen met een
+geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-1);
+`aimm waarneming vastleggen|intrekken` beheert handmatige waarnemingen met een
 documentvindplaats, `aimm keuze vastleggen|intrekken` de keuze per begrip en periode en
 `aimm snapshot maken|toon` de onveranderlijke snapshots. Ze gebruiken alleen lokale gegevens."""
 
@@ -30,6 +31,7 @@ from aimm.application.http import openapi_document
 from aimm.evidence.api import EodhdPort, ReportingSource, find_reporting_identity
 from aimm.evidence.contracts import (
     DATASETS,
+    SOURCE_RULE,
     Choice,
     ChoiceInput,
     CombinationKey,
@@ -38,6 +40,7 @@ from aimm.evidence.contracts import (
     Dataset,
     DisputableSource,
     DisputedValue,
+    FilingCheck,
     FinancialPeriodKind,
     FiscalPeriod,
     FiscalPeriodInput,
@@ -52,6 +55,7 @@ from aimm.evidence.contracts import (
     ManualObservation,
     MissingProviderIdentifierError,
     ObservationInput,
+    OverviewRow,
     ReportingSourceUnavailableError,
     ReportOutcome,
     Snapshot,
@@ -547,7 +551,29 @@ def _confirmation_line(item: Confirmation) -> str:
     period = item.period
     where = f"{period.kind} {period.label}" if period is not None else f"op {item.on_date}"
     line = f"{item.concept} {where}: {item.status}"
-    return f"{line} — {item.reason}" if item.reason is not None else line
+    if item.reason is not None:
+        return f"{line} — {item.reason}"
+    if item.status == "leidend":
+        return f"{line} — ESEF telt automatisch, zonder keuze"
+    return line
+
+
+def _check_line(check: FilingCheck) -> str:
+    line = check.describe()
+    return f"{line}; bronpaden: {', '.join(check.paths)}" if check.paths else line
+
+
+def _rule_lines(item: Confirmation, row: OverviewRow | None) -> list[str]:
+    """Bronregel per combinatie: informatief verschil, controles, blokkade en toepassing."""
+    lines = [] if item.notice is None else [f"  {item.notice}"]
+    lines += [f"  {_check_line(check)}" for check in item.checks]
+    if item.blocked is not None:
+        lines.append(f"  blokkade: {item.blocked}")
+    if row is not None:
+        applied = "telt in een nieuw snapshot" if row.usable else "telt niet"
+        attention = "" if row.attention is None else f"; aandacht nodig: {row.attention}"
+        lines.append(f"  toepassing: {applied}{attention}")
+    return lines
 
 
 def _current_choice_line(current: CurrentChoice) -> str:
@@ -568,12 +594,17 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     lines += _missing(view.missing)
     if not view.calendar:
         lines.append("Geen boekjaarkalender vastgelegd: niets is gekoppeld")
+    checks = view.overview.checks
+    lines.append(f"Bronregel {SOURCE_RULE}; controles ({len(checks)}):")
+    lines += [f"  {_check_line(check)}" for check in checks]
+    rows = {(row.concept, row.period or row.on_date): row for row in view.overview.rows}
     shown: set[CombinationKey] = set()
     for item in result.confirmations:
         lines.append(_confirmation_line(item))
         lines += [f"  {_source_line(value)}" for value in item.values]
         key = (item.concept, item.period or _on_date(item))
         shown.add(key)
+        lines += _rule_lines(item, rows.get(key))
         if key in view.choices:
             lines.append(_current_choice_line(view.choices[key]))
     for key, current in view.choices.items():
@@ -601,8 +632,14 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
             )
     counts = [
         f"{status} {sum(item.status == status for item in result.confirmations)}"
-        for status in ("bevestigd", "conflict", "één bron")
+        for status in ("leidend", "bevestigd", "conflict", "één bron")
     ]
+    overview = view.overview.rows
+    lines.append(
+        f"Bruikbaar in een nieuw snapshot: {sum(row.usable for row in overview)} van "
+        f"{len(overview)} combinaties; aandacht nodig: "
+        f"{sum(row.attention is not None for row in overview)}"
+    )
     lines.append(f"Totaal: {', '.join(counts)}, niet gekoppeld {len(result.uncoupled)}")
     return "\n".join(lines)
 
@@ -747,6 +784,9 @@ def _snapshot_command(runtime: Runtime, args: argparse.Namespace, now: datetime)
     lines += [f"  {_snapshot_value_line(value)}" for value in snapshot.values]
     lines.append(f"Volledigheid: {snapshot.outcome}; afwijkingen ({len(deviations)}):")
     lines += [f"  {c.describe()}" for c in deviations]
+    if snapshot.rule is not None:
+        lines.append(f"Bronregel {snapshot.rule.version}; controles ({len(snapshot.rule.checks)}):")
+        lines += [f"  {_check_line(check)}" for check in snapshot.rule.checks]
     return "\n".join(lines)
 
 

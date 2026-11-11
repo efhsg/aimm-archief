@@ -422,6 +422,16 @@ Securities-model mag na deze validatie worden vervangen
     valuta, bronsoort, oorsprong en bronpad, en de reden; een import verandert haar niet.
     Een snapshot (`evidence.snapshots`) bewaart de opgenomen waarden zelf met herkomst
     (bevestigd met alle bronwaarden, of de keuze met reden) en is alleen toevoegen.
+    Sinds ESEF leidend (bronregel `esef-leidend-1`) neemt een nieuw snapshot zonder keuze
+    elke automatisch bruikbare waarde op: een eenduidige ESEF-waarde (`leidend`, of
+    `bevestigd` met een gelijke tweede bron) zonder controleblokkade, of zonder ESEF twee
+    gelijke bronsoorten. De herkomst is dan steeds `bevestigd`, met alleen de bronwaarden
+    die de opgenomen waarde dragen; een afwijkende EODHD-waarde niet. `document_confirmed`
+    is alleen waar als een actieve documentwaarde de waarde draagt. Het snapshot bewaart
+    de bronregel en de uitkomst van de rekencontrole per filing en jaarperiode
+    (`Revenue − CostOfSales = GrossProfit`, met bronpaden, verschil, tolerantie en reden)
+    als extra sleutel in de volledigheids-JSON; de vingerafdruk telt die en de
+    volledigheidsuitkomst mee. Oude snapshots worden niet herberekend of gemigreerd.
 
 **Besluiten**
 
@@ -519,6 +529,14 @@ eigen lijst. Per snapshot:
    `evidence.snapshots` (kolom `completeness`, met `catalog_version` en `outcome`); de
    opgenomen waarden gaan als gekozen waarnemingen de controle in. Perioden die de
    kalender voor de peildatum nog mist, zijn ontbrekend.
+5. Sinds ESEF leidend (`esef-leidend-1`) telt een opgenomen ESEF-waarde via haar eigen
+   bronregel, ook bij verwachte bron D of E→D; een gerapporteerde ESEF-nul is geen
+   leveranciersnul. Een combinatie zonder opgenomen waarde met een onopgelost conflict is
+   **conflicterend**; een ESEF-waarde die een mislukte of foute rekencontrole blokkeert,
+   zonder gelijke documentwaarde, is **ongeldig** met de controle als reden. Een gekozen
+   ESEF-waarde telt zonder document als geen controle in haar periode faalt; een gekozen
+   EODHD-waarde vraagt nog steeds een gelijke documentwaarde. Het snapshot mag onvolledig
+   blijven; een blokkade houdt nooit het hele snapshot tegen.
 
 Toets voor F2.7 ([plan van aanpak](aimm_plan_van_aanpak.md)): een volledig
 Ahold-testsnapshot geeft alleen "beschikbaar" voor V. Een bewust onvolledig snapshot

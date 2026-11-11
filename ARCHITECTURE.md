@@ -218,8 +218,8 @@ kalender in `evidence.fiscal_periods`, alleen toevoegen; actueel is per soort en
 laatst vastgelegde. `Evidence.record_fiscal_period` toetst de kalender ná het vastleggen
 (`check_fiscal_period`) onder een advisory lock per onderneming in dezelfde transactie.
 `completeness.confirm` (rekenkern) koppelt de actuele EODHD- en ESEF-waarnemingen aan die
-kalender en geeft per begrip en periode conflict, bevestigd of één bron; niets wordt
-gekozen of opgeslagen. Application kiest de notering per bron zoals bij de import en geeft
+kalender en geeft per begrip en periode conflict, leidend, bevestigd of één bron; niets
+wordt gekozen of opgeslagen. Application kiest de notering per bron zoals bij de import en geeft
 die als `SourceListings` (alleen ID's) door; Evidence leest zelf de ESEF- en EODHD-waarden en
 leidt de bevestiging naast de keuzes op één plek af (`Evidence.confirmation`). Keuze,
 correctie en snapshot gebruiken dezelfde gelezen invoer; Application importeert de rekenkern
@@ -244,6 +244,20 @@ de vereiste combinaties van de catalogus, de ingetrokken waarnemingen en de keuz
 ontbrekend, vervallen en wat te kiezen is komen daaruit; `Evidence.confirmation` roept het aan.
 Een keuze met oorsprong, bronpad en getoonde waarde bindt in `Evidence.record_choice` aan
 precies die bronwaarde, uit de waarden die Evidence in dezelfde transactie zelf leest.
+ESEF leidend (bronregel `esef-leidend-1`): `normalization.gross_profit_checks` (puur) leest
+bij elk lezen de opgeslagen levering van elke geselecteerde filing opnieuw en geeft per
+jaarperiode en valuta de uitkomst van `Revenue − CostOfSales = GrossProfit` (`FilingCheck`);
+een fout in een controlefeit is een uitkomst, geen exception, en de importnormalisatie
+verandert niet. `Evidence._read` levert die controles naast de bronwaarden, zodat
+bevestiging, keuze, overzicht en snapshot dezelfde invoer gebruiken. `completeness.confirm`
+geeft met een ESEF-waarde `leidend` of `bevestigd`, met EODHD als informatieve melding,
+en een controleblokkade voor omzet en brutomarge; `overview` deelt de regels in
+(`usable`, `attention`). `make_snapshot` neemt de automatisch bruikbare waarden op met
+herkomst `bevestigd`, geeft `check_completeness` uitspraken (`Ruling`) voor een onopgelost
+conflict of een blokkade, en bewaart de bronregel met de controles als extra sleutel
+`source_rule` in de bestaande volledigheids-JSON; de vingerafdruk telt die en de
+volledigheidsuitkomst mee. Er zijn geen nieuwe tabellen of opgeslagen enumwaarden; een
+oud snapshot wordt gelezen zoals het is opgeslagen.
 
 Documenten per aandeel (F2.4): `api.py` controleert type, grootte en bestandsnaam en
 legt het document vast (`evidence.documents`, uniek per aandeel en SHA-256). Alleen

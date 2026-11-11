@@ -1,0 +1,460 @@
+"""ESEF leidend (bronregel esef-leidend-1): pure functies, synthetische bedragen.
+
+Risico's: een ESEF-waarde die zonder handwerk niet telt, een EODHD-waarde die een conflict
+of een opname veroorzaakt, een onopgelost documentconflict of een mislukte rekencontrole
+die toch in een snapshot telt (ook via een tweede filing of opnieuw kiezen), een blokkade
+die te veel blokkeert, een fictieve aansluiting over periode, valuta, dimensie of
+namespace, en misvormde controle-invoer die een exception geeft in plaats van een uitkomst.
+"""
+
+import json
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+
+from aimm.evidence.completeness import (
+    check_completeness,
+    confirm,
+    current_choices,
+    snapshot_observations,
+    snapshot_rulings,
+    snapshot_values,
+)
+from aimm.evidence.contracts import (
+    CheckOutcome,
+    Choice,
+    CombinationResult,
+    CompletenessInput,
+    FilingCheck,
+    FinancialObservation,
+    FiscalPeriod,
+    ManualObservation,
+    SnapshotValue,
+    SourceKind,
+    SourceValue,
+)
+from aimm.evidence.normalization import gross_profit_checks
+
+_COMPANY = uuid4()
+_NOW = datetime(2026, 11, 11, tzinfo=UTC)
+Y2024 = FiscalPeriod(
+    _COMPANY, "boekjaar", "2024", date(2024, 1, 1), date(2024, 12, 29), "ESEF", None, _NOW
+)
+Y2025 = FiscalPeriod(
+    _COMPANY, "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), "ESEF", None, _NOW
+)
+CALENDAR = (Y2024, Y2025)
+PEILDATUM = date(2026, 3, 31)
+
+# --- De rekencontrole op een opgeslagen filing -------------------------------------------
+
+IFRS = "https://xbrl.ifrs.org/taxonomy/2024-03-27/ifrs-full"
+NAMESPACES = {
+    "ifrs-full": IFRS,
+    "iso4217": "http://www.xbrl.org/2003/iso4217",
+    "scheme": "http://standards.iso.org/iso/17442",
+    "ext": "http://ext.example/2025",
+}
+P2024 = "2024-01-01T00:00:00/2024-12-30T00:00:00"
+P2025 = "2024-12-30T00:00:00/2025-12-29T00:00:00"
+
+
+def fact(concept: str, value: object, decimals: object = 0, **dimensions: str) -> dict[str, Any]:
+    """Een xBRL-JSON-feit; `decimals=None` laat het veld weg."""
+    item: dict[str, Any] = {
+        "value": value,
+        "dimensions": {
+            "concept": concept if ":" in concept else f"ifrs-full:{concept}",
+            "entity": "scheme:LEI1",
+            "period": P2024,
+            "unit": "iso4217:EUR",
+        }
+        | dimensions,
+    }
+    if decimals is not None:
+        item["decimals"] = decimals
+    return item
+
+
+def checks(*facts: dict[str, Any]) -> tuple[FilingCheck, ...]:
+    facts_by_id = {f"f{number}": item for number, item in enumerate(facts)}
+    payload = {"documentInfo": {"namespaces": NAMESPACES}, "facts": facts_by_id}
+    return gross_profit_checks(json.dumps(payload), "F1")
+
+
+def outcome(*facts: dict[str, Any]) -> list[tuple[str, str]]:
+    return [(c.outcome, c.reason) for c in checks(*facts)]
+
+
+def test_controle_slaagt_bij_omzet_min_kostprijs_is_brutomarge() -> None:
+    (check,) = checks(fact("Revenue", "100"), fact("CostOfSales", "60"), fact("GrossProfit", "40"))
+
+    assert (check.outcome, check.difference, check.tolerance) == (
+        "geslaagd",
+        Decimal(0),
+        Decimal("1.5"),
+    )
+    assert (check.report_id, check.start, check.end, check.currency) == (
+        "F1",
+        Y2024.start,
+        Y2024.end,
+        "EUR",
+    )
+    assert check.paths == tuple(
+        f"F1 ifrs-full:{c} {P2024}" for c in ("Revenue", "CostOfSales", "GrossProfit")
+    )
+
+
+@pytest.mark.parametrize(
+    ("gross", "decimals", "expected"),
+    [
+        ("41", None, "geslaagd"),  # tolerantie 0,5 + 0,5 + 0 = 1
+        ("42", None, "mislukt"),
+        ("39", None, "geslaagd"),
+    ],
+)
+def test_tolerantie_is_de_som_van_de_afrondingsafstanden(
+    gross: str, decimals: object, expected: str
+) -> None:
+    (check,) = checks(
+        fact("Revenue", "100"), fact("CostOfSales", "60"), fact("GrossProfit", gross, decimals)
+    )
+
+    assert (check.outcome, check.tolerance) == (expected, Decimal(1))
+
+
+def test_zonder_decimals_is_de_tolerantie_nul() -> None:
+    def gross(value: str) -> str:
+        facts = (fact("Revenue", "100", None), fact("CostOfSales", "60", None))
+        (check,) = checks(*facts, fact("GrossProfit", value, None))
+        assert check.tolerance == 0
+        return check.outcome
+
+    assert (gross("40"), gross("40.01")) == ("geslaagd", "mislukt")
+
+
+def test_ontbrekende_of_nil_kostprijs_is_niet_uitvoerbaar() -> None:
+    revenue, gross = fact("Revenue", "100"), fact("GrossProfit", "40")
+
+    assert outcome(revenue, gross) == [("niet uitvoerbaar", "kostprijs ontbreekt")]
+    assert outcome(revenue, fact("CostOfSales", None), gross) == [
+        ("niet uitvoerbaar", "kostprijs is nil")
+    ]
+
+
+@pytest.mark.parametrize(
+    "cost",
+    [
+        fact("CostOfSales", "60", period=P2025),  # andere periode
+        fact("CostOfSales", "60", unit="iso4217:USD"),  # andere valuta
+        fact("CostOfSales", "60", **{"ifrs-full:SegmentsAxis": "ifrs-full:X"}),  # dimensie
+        fact("ext:CostOfSales", "60"),  # andere namespace
+        fact("CostOfSales", "60", entity="scheme:ANDER"),  # andere entiteit
+    ],
+)
+def test_geen_fictieve_aansluiting_over_periode_valuta_dimensie_of_namespace(
+    cost: dict[str, Any],
+) -> None:
+    found = checks(fact("Revenue", "100"), cost, fact("GrossProfit", "40"))
+
+    assert [c.outcome for c in found if c.start == Y2024.start and c.currency == "EUR"] == [
+        "niet uitvoerbaar"
+    ]
+    assert all(c.outcome == "niet uitvoerbaar" for c in found)
+
+
+@pytest.mark.parametrize(
+    ("cost", "reason"),
+    [
+        (fact("CostOfSales", "zestig"), "facts.f1.value: geen getal"),
+        (fact("CostOfSales", True), "facts.f1.value: geen getal"),
+        (fact("CostOfSales", "NaN"), "facts.f1.value: geen eindig getal"),
+        (fact("CostOfSales", "60", 0.5), "facts.f1.decimals: ongeldige precisie Decimal('0.5')"),
+        (fact("CostOfSales", "60", "INF"), "facts.f1.decimals: ongeldige precisie 'INF'"),
+        (fact("CostOfSales", "60", True), "facts.f1.decimals: ongeldige precisie True"),
+    ],
+)
+def test_misvormde_kostprijs_geeft_fout_met_vindplaats(cost: dict[str, Any], reason: str) -> None:
+    (check,) = checks(fact("Revenue", "100"), cost, fact("GrossProfit", "40"))
+
+    assert (check.outcome, check.reason, check.blocks) == ("fout", reason, True)
+    assert check.paths == (f"F1 ifrs-full:CostOfSales {P2024}",)
+
+
+def test_vijandige_invoer_geeft_geen_exception() -> None:
+    hostile: list[str] = [
+        "geen json",
+        "[]",
+        json.dumps({"documentInfo": [], "facts": {}}),
+        json.dumps({"documentInfo": {"namespaces": NAMESPACES}, "facts": []}),
+        json.dumps(
+            {
+                "documentInfo": {"namespaces": NAMESPACES},
+                "facts": {
+                    "a": "tekst",
+                    "b": {"dimensions": "x"},
+                    "c": {"value": "1", "dimensions": {"concept": 3, "period": P2024}},
+                    "d": fact("Revenue", "100", period="gisteren"),
+                    "e": fact("Revenue", {"x": 1}),
+                },
+            }
+        ),
+    ]
+
+    results = [gross_profit_checks(text, "F1") for text in hostile]
+
+    assert results[:4] == [(), (), (), ()]
+    assert [c.outcome for c in results[4]] == ["fout"]
+
+
+# --- De bronregel in bevestiging en snapshot ---------------------------------------------
+
+
+def value(  # noqa: PLR0913 — de waarnemingsvelden blijven expliciet
+    concept: str,
+    amount: str,
+    source: SourceKind = "esef",
+    *,
+    period: FiscalPeriod = Y2024,
+    origin: str = "F1",
+    currency: str = "EUR",
+) -> SourceValue:
+    return SourceValue(
+        source,
+        origin,
+        FinancialObservation(
+            concept,
+            "boekjaar",
+            period.end,
+            Decimal(amount),
+            "bedrag",
+            currency,
+            f"{origin} {concept}",
+            period_start=period.start,
+            report_id=origin if source == "esef" else None,
+        ),
+    )
+
+
+def document(concept: str, amount: str, period: FiscalPeriod = Y2024) -> ManualObservation:
+    return ManualObservation(
+        id=uuid4(),
+        company_id=_COMPANY,
+        concept=concept,
+        period_kind="boekjaar",
+        period_label=period.label,
+        period_start=period.start,
+        period_end=period.end,
+        value=Decimal(amount),
+        unit="bedrag",
+        currency="EUR",
+        document_id=uuid4(),
+        document_security_id=uuid4(),
+        filename="jaarverslag.pdf",
+        media_type="application/pdf",
+        position=3,
+        reason="resultatenrekening",
+        recorded_at=_NOW,
+    )
+
+
+def check(outcome: CheckOutcome, period: FiscalPeriod = Y2024, filing: str = "F1") -> FilingCheck:
+    return FilingCheck(filing, period.start, period.end, "EUR", outcome, "synthetisch")
+
+
+def choice(concept: str, source: SourceKind, amount: str, origin: str = "F1") -> Choice:
+    return Choice(
+        id=UUID(int=7),
+        company_id=_COMPANY,
+        concept=concept,
+        period_kind="boekjaar",
+        period_label=Y2024.label,
+        period_start=Y2024.start,
+        period_end=Y2024.end,
+        value=Decimal(amount),
+        unit="bedrag",
+        currency="EUR",
+        source=source,
+        origin=origin,
+        source_path=f"{origin} {concept}",
+        reason="eerder gekozen",
+        recorded_at=_NOW,
+    )
+
+
+def snapshot(
+    values: list[SourceValue],
+    manual: list[ManualObservation] | None = None,
+    found: list[FilingCheck] | None = None,
+    choices: list[Choice] | None = None,
+) -> tuple[tuple[SnapshotValue, ...], dict[tuple[str, str], CombinationResult]]:
+    """Wat een nieuw snapshot opneemt, en de volledigheid per (begrip, periode)."""
+    manual = manual or []
+    current = current_choices(choices or [], manual)
+    confirmations = confirm(CALENDAR, values, manual, found or []).confirmations
+    taken = snapshot_values(confirmations, current)
+    result = check_completeness(
+        CompletenessInput(
+            _COMPANY,
+            PEILDATUM,
+            tuple(p.period for p in CALENDAR),
+            snapshot_observations(taken, confirmations),
+            snapshot_rulings(confirmations, current),
+        )
+    )
+    return taken, {
+        (c.concept, c.period.label): c for c in result.combinations if c.period is not None
+    }
+
+
+def test_ac1_alleen_esef_telt_zonder_waarneming_of_keuze() -> None:
+    (item,) = confirm(CALENDAR, [value("resultaat_voor_belasting", "300")]).confirmations
+    taken, result = snapshot([value("resultaat_voor_belasting", "300")])
+
+    assert (item.status, item.automatic) == ("leidend", True)
+    (taken_value,) = taken
+    assert (taken_value.value, taken_value.origin, taken_value.document_confirmed) == (
+        Decimal(300),
+        "bevestigd",
+        False,
+    )
+    assert [s.source for s in taken_value.sources] == ["esef"]
+    assert result["resultaat_voor_belasting", "2024"].status == "beschikbaar"
+
+
+def test_ac2_eodhd_informatief_document_bevestigt_of_conflicteert() -> None:
+    sources = [value("netto_omzet", "100"), value("netto_omzet", "101", "eodhd", origin="L1")]
+
+    taken, result = snapshot(sources)
+    _, same = snapshot(sources, [document("netto_omzet", "100")])
+    _, other = snapshot(sources, [document("netto_omzet", "99")])
+    other_doc = document("netto_omzet", "99")
+    chosen = choice("netto_omzet", "document", "99", str(other_doc.id))
+    _, resolved = snapshot(sources, [other_doc], choices=[chosen])
+
+    (revenue,) = taken
+    assert [(s.source, s.value) for s in revenue.sources] == [("esef", Decimal(100))]
+    assert result["netto_omzet", "2024"].status == "beschikbaar"
+    assert same["netto_omzet", "2024"].status == "beschikbaar"
+    assert (other["netto_omzet", "2024"].status, other["netto_omzet", "2024"].reasons) == (
+        "conflicterend",
+        ("esef 100, document 99",),
+    )
+    assert (resolved["netto_omzet", "2024"].status, resolved["netto_omzet", "2024"].value) == (
+        "beschikbaar",
+        Decimal(99),
+    )
+
+
+def test_ac3_alleen_eodhd_telt_niet_en_esef_nul_telt_wel() -> None:
+    _, eodhd_only = snapshot([value("resultaat_voor_belasting", "5", "eodhd", origin="L1")])
+    _, zero = snapshot([value("resultaat_voor_belasting", "0")])
+    _, usd = snapshot([value("resultaat_voor_belasting", "5", currency="USD")])
+
+    assert eodhd_only["resultaat_voor_belasting", "2024"].status == "ontbrekend"
+    zero_result = zero["resultaat_voor_belasting", "2024"]
+    assert (zero_result.status, zero_result.value) == ("beschikbaar", Decimal(0))
+    assert usd["resultaat_voor_belasting", "2024"].status == "ongeldig"  # geen stille conversie
+
+
+def test_ac3_herpresentatie_is_conflicterend_zonder_automatische_keuze() -> None:
+    _, result = snapshot(
+        [value("netto_omzet", "100", origin="F1"), value("netto_omzet", "99", origin="F2")]
+    )
+
+    assert (result["netto_omzet", "2024"].status, result["netto_omzet", "2024"].reasons) == (
+        "conflicterend",
+        ("herpresentatie: filing F1 100, filing F2 99",),
+    )
+
+
+def _ac5_values() -> list[SourceValue]:
+    """Omzet, brutomarge en kasstroom 2024 in twee filings met gelijke waarden, plus omzet
+    2025; alleen de controle van filing F2 over 2024 mislukt."""
+    return [
+        *(
+            value(concept, amount, origin=filing)
+            for filing in ("F1", "F2")
+            for concept, amount in (
+                ("netto_omzet", "100"),
+                ("brutomarge", "40"),
+                ("operationele_kasstroom", "7"),
+            )
+        ),
+        value("netto_omzet", "120", period=Y2025),
+    ]
+
+
+_AC5_KEYS = [
+    ("netto_omzet", "2024"),
+    ("brutomarge", "2024"),
+    ("operationele_kasstroom", "2024"),
+    ("netto_omzet", "2025"),
+]
+_AC5_CHECKS = [check("geslaagd"), check("mislukt", filing="F2"), check("geslaagd", Y2025)]
+
+
+def test_ac5_mislukte_controle_blokkeert_alleen_omzet_en_brutomarge_van_die_periode() -> None:
+    confirmations = confirm(CALENDAR, _ac5_values(), [], _AC5_CHECKS).confirmations
+    _, result = snapshot(_ac5_values(), found=_AC5_CHECKS)
+
+    blocked = {(c.concept, c.period.label if c.period else "") for c in confirmations if c.blocked}
+    assert blocked == {("netto_omzet", "2024"), ("brutomarge", "2024")}
+    assert {key: result[key].status for key in _AC5_KEYS} == {
+        ("netto_omzet", "2024"): "ongeldig",  # ook met een gelijke tweede filing
+        ("brutomarge", "2024"): "ongeldig",
+        ("operationele_kasstroom", "2024"): "beschikbaar",
+        ("netto_omzet", "2025"): "beschikbaar",
+    }
+    assert "mislukt" in result["netto_omzet", "2024"].reasons[0]
+
+
+def test_ac5_gelijke_documentwaarde_draagt_alleen_omzet_en_de_bevinding_blijft() -> None:
+    manual = [document("netto_omzet", "100")]
+
+    (revenue,) = [
+        c
+        for c in confirm(CALENDAR, _ac5_values(), manual, _AC5_CHECKS).confirmations
+        if c.concept == "netto_omzet" and c.period == Y2024.period
+    ]
+    taken, result = snapshot(_ac5_values(), manual, _AC5_CHECKS)
+
+    assert (revenue.status, revenue.blocked, revenue.automatic) == ("bevestigd", None, True)
+    assert [c.outcome for c in revenue.checks] == ["geslaagd", "mislukt"]
+    assert result["netto_omzet", "2024"].status == "beschikbaar"
+    assert result["brutomarge", "2024"].status == "ongeldig"
+    (taken_revenue,) = [v for v in taken if v.concept == "netto_omzet" and v.period == Y2024.period]
+    assert taken_revenue.document_confirmed
+    assert [s.source for s in taken_revenue.sources] == ["esef", "esef", "document"]
+
+
+def test_ac5_en_ac6_een_esef_keuze_telt_alleen_zonder_blokkade_of_met_document() -> None:
+    sources = [value("netto_omzet", "100"), value("netto_omzet", "101", "eodhd", origin="L1")]
+    old = [choice("netto_omzet", "esef", "100")]  # uit een eerder ESEF/EODHD-conflict
+
+    taken, passing = snapshot(sources, choices=old, found=[check("geslaagd")])
+    _, failing = snapshot(sources, choices=old, found=[check("mislukt")])
+    _, carried = snapshot(
+        sources, [document("netto_omzet", "100")], [check("mislukt")], choices=old
+    )
+
+    (kept,) = taken
+    assert (kept.origin, kept.choice_id, kept.choice_reason) == (
+        "keuze",
+        UUID(int=7),
+        "eerder gekozen",
+    )
+    assert passing["netto_omzet", "2024"].status == "beschikbaar"
+    assert failing["netto_omzet", "2024"].status == "ongeldig"
+    assert carried["netto_omzet", "2024"].status == "beschikbaar"
+
+
+def test_een_gekozen_eodhd_waarde_vraagt_nog_steeds_het_document() -> None:
+    sources = [value("netto_omzet", "100"), value("netto_omzet", "101", "eodhd", origin="L1")]
+
+    _, result = snapshot(sources, choices=[choice("netto_omzet", "eodhd", "101", "L1")])
+
+    assert result["netto_omzet", "2024"].status == "ongeldig"
