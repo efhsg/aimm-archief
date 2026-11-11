@@ -149,6 +149,17 @@ def test_een_stopwoord_van_een_taal_blijft_een_zoekwoord(
     assert _marked(hit)
 
 
+def test_een_woordgroep_loopt_niet_over_de_grens_tussen_de_talen(
+    runtime: Runtime, client: TestClient
+) -> None:
+    # De Nederlandse vorm van "Income" volgt in de vector op de laatste Engelse vorm "tax".
+    ahold = _security(runtime)
+    document = _add(client, ahold, b"Income taxes.\n\nTax income rose.\n")
+
+    assert _found(client, ahold, '"tax income"') == [(document, 2)]
+    assert _found(client, ahold, '"income taxes"') == [(document, 1)]
+
+
 def test_documenttekst_met_tags_blijft_tekst(runtime: Runtime, client: TestClient) -> None:
     ahold = _security(runtime)
     _add(client, ahold, _REPORT)

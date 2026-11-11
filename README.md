@@ -795,7 +795,10 @@ bytes; migratie `0016`). Tekst daarna blijft leesbaar maar wordt niet gevonden. 
 extractie werkt de zoekrepresentatie in dezelfde transactie bij. Beperking van PostgreSQL
 bij woordgroepen: woordposities boven 16.383 vallen samen, en het samenvoegen van de
 Engelse en Nederlandse vector verschuift de posities van de tweede taal. Een woordgroep kan
-daardoor ook binnen de tekengrens gemist worden; losse woorden worden wel gevonden.
+daardoor ook binnen de tekengrens gemist worden; losse woorden worden wel gevonden. Tussen
+de twee talen laat de vector 1.000 posities vrij, zodat een woordgroep niet over de grens
+tussen de talen loopt (`"tax income"` vindt "Income taxes." niet); in een lange passage
+vallen ook die posities samen.
 
 | Handeling | API |
 |---|---|
