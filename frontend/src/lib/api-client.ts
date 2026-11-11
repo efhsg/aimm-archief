@@ -46,6 +46,11 @@ type ReportingPeriod = components["schemas"]["ReportingPeriod"];
 type FiscalPeriodInfo = components["schemas"]["FiscalPeriodResponse"];
 type CalendarGap = components["schemas"]["CalendarGap"];
 export type FilingCheck = components["schemas"]["FilingCheck"];
+export type SnapshotSummary = components["schemas"]["SnapshotSummaryResponse"];
+export type SnapshotInfo = components["schemas"]["SnapshotResponse"];
+export type SnapshotValueInfo = components["schemas"]["SnapshotValueResponse"];
+export type CombinationInfo = components["schemas"]["CombinationResult"];
+type SnapshotSource = components["schemas"]["SnapshotSource"];
 
 export type ApiErrorKind =
   | "unauthorized"
@@ -833,6 +838,89 @@ export async function withdrawChoice(
 ): Promise<ChoiceInfo> {
   const path = `${securityPath(securityId)}/choices/${encodeURIComponent(choiceId)}/withdrawal`;
   return parseChoice(await requestJson(path, signal, { method: "POST", body: { reason } }));
+}
+
+// --- Snapshots (F2.9) --------------------------------------------------------------------
+// Inhoud, herkomst, controles en volledigheid komen zoals opgeslagen van de API; waarden
+// blijven decimale tekst. Een snapshot verandert nooit: geen wijzig- of wisroute.
+
+const SNAPSHOT_OUTCOMES: readonly SnapshotSummary["outcome"][] = ["volledig", "onvolledig"];
+const COMPLETENESS_STATUSES: readonly CombinationInfo["status"][] = [
+  "beschikbaar", "ontbrekend", "conflicterend", "ongeldig",
+];
+
+function parseSnapshotSummary(value: unknown): SnapshotSummary {
+  const item = record(value);
+  if (typeof item.catalog_version !== "number" || typeof item.deviations !== "number") throw unexpected();
+  return { id: text(item.id), reference_date: text(item.reference_date), catalog_version: item.catalog_version,
+    outcome: pick(SNAPSHOT_OUTCOMES, item.outcome), deviations: item.deviations, recorded_at: text(item.recorded_at) };
+}
+
+function parseSnapshotSource(value: unknown): SnapshotSource {
+  const item = record(value);
+  return { source: pick(SOURCES, item.source), origin: text(item.origin), source_path: text(item.source_path),
+    value: text(item.value) };
+}
+
+function parseSnapshotValue(value: unknown): SnapshotValueInfo {
+  const item = record(value);
+  if (typeof item.document_confirmed !== "boolean") throw unexpected();
+  return {
+    concept: text(item.concept), period: parsePeriod(item.period), on_date: nullableText(item.on_date),
+    value: text(item.value), unit: pick(UNITS, item.unit), currency: nullableText(item.currency),
+    origin: pick(["bevestigd", "keuze"] as const, item.origin), sources: list(item.sources, parseSnapshotSource),
+    document_confirmed: item.document_confirmed, choice_id: nullableText(item.choice_id),
+    choice_reason: nullableText(item.choice_reason),
+  };
+}
+
+function parseCombination(value: unknown): CombinationInfo {
+  const item = record(value);
+  return {
+    concept: text(item.concept), obligation: pick(["V", "V*", "O"] as const, item.obligation),
+    status: pick(COMPLETENESS_STATUSES, item.status), period: parsePeriod(item.period),
+    on_date: nullableText(item.on_date), value: nullableText(item.value), reasons: list(item.reasons, text),
+  };
+}
+
+function parseSnapshot(value: unknown): SnapshotInfo {
+  const item = record(value);
+  const rule = item.source_rule === null ? null : record(item.source_rule);
+  return {
+    ...parseSnapshotSummary(item), values: list(item.values, parseSnapshotValue),
+    source_rule: rule === null ? null : { version: text(rule.version), checks: list(rule.checks, parseCheck) },
+    completeness: list(item.completeness, parseCombination),
+  };
+}
+
+function snapshotsPath(securityId: string): string {
+  return `${securityPath(securityId)}/snapshots`;
+}
+
+// Eén poging, geen retry. `created` is false als een snapshot met dezelfde inhoud al
+// bestond (HTTP 200 in plaats van 201); een weigering (422) geeft de melding van de API.
+export async function makeSnapshot(
+  securityId: string, referenceDate: string, signal: AbortSignal,
+): Promise<{ snapshot: SnapshotInfo; created: boolean }> {
+  const response = await request(snapshotsPath(securityId), signal,
+    { method: "POST", body: { reference_date: referenceDate } });
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.");
+  }
+  return { snapshot: parseSnapshot(body), created: response.status === 201 };
+}
+
+// Nieuwste eerst, zoals de API ze levert.
+export async function listSnapshots(securityId: string, signal: AbortSignal): Promise<SnapshotSummary[]> {
+  return list(await requestJson(snapshotsPath(securityId), signal), parseSnapshotSummary);
+}
+
+export async function getSnapshot(securityId: string, snapshotId: string, signal: AbortSignal): Promise<SnapshotInfo> {
+  return parseSnapshot(await requestJson(`${snapshotsPath(securityId)}/${encodeURIComponent(snapshotId)}`, signal));
 }
 
 export async function unlock(key: string, signal: AbortSignal): Promise<void> {

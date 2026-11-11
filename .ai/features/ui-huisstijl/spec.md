@@ -35,7 +35,7 @@ deze spec is leidend.
    "gepubliceerd" ook, zodat alleen afwijkingen opvallen. Geen voettekst.
 7. **Kerncijfers komen uit het laatste snapshot.** Dat bevat de gekozen en bevestigde waarden
    onveranderlijk; het scherm kiest of rekent niets. Dit vraagt de snapshotroutes uit
-   [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md); bouw die spec daarom eerst.
+   [snapshots in het dossier](../.archive/f2-9-dossier-snapshot/spec.md); bouw die spec daarom eerst.
    Groei, marges en waardering volgen met de rekenkern (fase 3). De slotkoers vraagt een eigen
    leesroute op de lokale koersen en valt buiten deze spec.
 
@@ -176,7 +176,7 @@ README: een korte alinea over de huisstijl en dat kleuren alleen in de tokens st
 
 ## Volgorde
 
-Bouw na [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md): de kerncijfers lezen het
+Bouw na [snapshots in het dossier](../.archive/f2-9-dossier-snapshot/spec.md): de kerncijfers lezen het
 laatste snapshot via die routes. Naast andere functionele specs mag deze spec lopen. Raakt een
 functionele branch dezelfde componenten, dan neemt de tweede die landt de vorm of de functie van
 de eerste over bij het bijwerken met `main`.

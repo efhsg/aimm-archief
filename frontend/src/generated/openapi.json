@@ -1747,6 +1747,208 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/snapshots": {
+      "post": {
+        "summary": "Make Snapshot",
+        "description": "Maakt een snapshot op de peildatum (standaard vandaag): 201 als het nieuw is, 200\nmet het bestaande snapshot bij dezelfde inhoud.",
+        "operationId": "make_snapshot_api_v1_securities__security_id__snapshots_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of snapshot"
+          },
+          "200": {
+            "description": "Bestond al met dezelfde inhoud",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Geen JSON"
+          },
+          "422": {
+            "description": "Ongeldige invoer of geweigerd, met de reden"
+          }
+        }
+      },
+      "get": {
+        "summary": "List Snapshots",
+        "description": "De snapshots van de onderneming van het effect, nieuwste eerst.",
+        "operationId": "list_snapshots_api_v1_securities__security_id__snapshots_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SnapshotSummaryResponse"
+                  },
+                  "title": "Response List Snapshots Api V1 Securities  Security Id  Snapshots Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of snapshot"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/snapshots/{snapshot_id}": {
+      "get": {
+        "summary": "Get Snapshot",
+        "description": "Eén snapshot; onbekend of van een andere onderneming geeft 404.",
+        "operationId": "get_snapshot_api_v1_securities__security_id__snapshots__snapshot_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Snapshot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of snapshot"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "summary": "Live",
@@ -2263,6 +2465,85 @@
         ],
         "title": "ChoiceResponse",
         "description": "Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken\nwaarneming kiest (alleen zinvol bij de actuele keuze)."
+      },
+      "CombinationResult": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "obligation": {
+            "type": "string",
+            "enum": [
+              "V",
+              "V*",
+              "O"
+            ],
+            "title": "Obligation"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "beschikbaar",
+              "ontbrekend",
+              "conflicterend",
+              "ongeldig"
+            ],
+            "title": "Status"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportingPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Date"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept",
+          "obligation",
+          "status",
+          "period",
+          "on_date",
+          "value"
+        ],
+        "title": "CombinationResult",
+        "description": "Status van één begrip in één periode of op één datum.\n\n`value` staat er alleen bij de status beschikbaar; anders is hij None, nooit een nul,\nbenadering of waarde van een andere periode. `reasons` licht een afwijking toe. Zonder\nperiode en datum staat de combinatie voor perioden die de kalender nog mist (ontbrekend)."
       },
       "CompanyDataResponse": {
         "properties": {
@@ -4405,6 +4686,312 @@
         ],
         "title": "SecuritySearchResponse",
         "description": "Voorstellen voor het aanmaakformulier: gewone aandelen per ISIN, primaire notering eerst."
+      },
+      "SnapshotRequest": {
+        "properties": {
+          "reference_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SnapshotRequest",
+        "description": "Een snapshot op de peildatum; zonder peildatum vandaag."
+      },
+      "SnapshotResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "reference_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Reference Date"
+          },
+          "catalog_version": {
+            "type": "integer",
+            "title": "Catalog Version"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "volledig",
+              "onvolledig"
+            ],
+            "title": "Outcome"
+          },
+          "deviations": {
+            "type": "integer",
+            "title": "Deviations"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/SnapshotValueResponse"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "source_rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completeness": {
+            "items": {
+              "$ref": "#/components/schemas/CombinationResult"
+            },
+            "type": "array",
+            "title": "Completeness"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "reference_date",
+          "catalog_version",
+          "outcome",
+          "deviations",
+          "recorded_at",
+          "values",
+          "source_rule",
+          "completeness"
+        ],
+        "title": "SnapshotResponse",
+        "description": "Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None\nbij een snapshot van vóór esef-leidend-1) en de volledigheidscontrole per vereiste\ncombinatie."
+      },
+      "SnapshotSource": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "esef",
+              "eodhd",
+              "document"
+            ],
+            "title": "Source"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "source_path": {
+            "type": "string",
+            "title": "Source Path"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "origin",
+          "source_path",
+          "value"
+        ],
+        "title": "SnapshotSource",
+        "description": "Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen."
+      },
+      "SnapshotSummaryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "reference_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Reference Date"
+          },
+          "catalog_version": {
+            "type": "integer",
+            "title": "Catalog Version"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "volledig",
+              "onvolledig"
+            ],
+            "title": "Outcome"
+          },
+          "deviations": {
+            "type": "integer",
+            "title": "Deviations"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "reference_date",
+          "catalog_version",
+          "outcome",
+          "deviations",
+          "recorded_at"
+        ],
+        "title": "SnapshotSummaryResponse",
+        "description": "Een snapshot in de lijst: `deviations` is het aantal vereiste combinaties dat niet\nbeschikbaar is."
+      },
+      "SnapshotValueResponse": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportingPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Date"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "bedrag",
+              "aantal"
+            ],
+            "title": "Unit"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "bevestigd",
+              "keuze"
+            ],
+            "title": "Origin"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SnapshotSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "document_confirmed": {
+            "type": "boolean",
+            "title": "Document Confirmed"
+          },
+          "choice_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice Id"
+          },
+          "choice_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept",
+          "period",
+          "on_date",
+          "value",
+          "unit",
+          "currency",
+          "origin",
+          "sources",
+          "document_confirmed",
+          "choice_id",
+          "choice_reason"
+        ],
+        "title": "SnapshotValueResponse",
+        "description": "Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende\nbronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. `document_confirmed` zegt\nof een documentwaarde de waarde draagt."
+      },
+      "SourceRule": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/FilingCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "checks"
+        ],
+        "title": "SourceRule",
+        "description": "De bronregel waarmee een snapshot is gemaakt, met de controle-uitkomsten van de\ngeselecteerde filings. Een snapshot van vóór esef-leidend-1 heeft er geen."
       },
       "SourceValueResponse": {
         "properties": {

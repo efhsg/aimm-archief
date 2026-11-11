@@ -72,6 +72,8 @@ from aimm.evidence.contracts import (
     CapitalAction,
     Choice,
     ChoiceInput,
+    CombinationResult,
+    CompletenessOutcome,
     Dataset,
     DatasetStatus,
     DisputableSource,
@@ -93,6 +95,7 @@ from aimm.evidence.contracts import (
     InvalidObservationError,
     InvalidPassageTermError,
     InvalidSearchQueryError,
+    InvalidSnapshotError,
     ManualObservation,
     MissingProviderIdentifierError,
     ObservationInput,
@@ -104,7 +107,11 @@ from aimm.evidence.contracts import (
     ReportingPeriod,
     ReportingSourceUnavailableError,
     SearchFailedError,
+    Snapshot,
+    SnapshotOrigin,
+    SnapshotSource,
     SourceKind,
+    SourceRule,
     WebSourceRefusedError,
     WebSourceUnavailableError,
 )
@@ -633,6 +640,80 @@ class WithdrawalRequest(BaseModel):
     reason: StrictStr
 
 
+# --- Snapshots in het dossier (F2.9) -----------------------------------------------------
+# Inhoud, ontdubbeling en uitkomst komen uit Evidence; een snapshot verandert nooit. Waarden
+# gaan als decimale tekst over de grens.
+
+
+class SnapshotRequest(BaseModel):
+    """Een snapshot op de peildatum; zonder peildatum vandaag."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reference_date: date | None = None
+
+
+class SnapshotSummaryResponse(BaseModel):
+    """Een snapshot in de lijst: `deviations` is het aantal vereiste combinaties dat niet
+    beschikbaar is."""
+
+    id: UUID
+    reference_date: date
+    catalog_version: int
+    outcome: CompletenessOutcome
+    deviations: int
+    recorded_at: datetime
+
+    @classmethod
+    def from_contract(cls, snapshot: Snapshot) -> SnapshotSummaryResponse:
+        return cls(
+            id=snapshot.id,
+            reference_date=snapshot.reference_date,
+            catalog_version=snapshot.catalog_version,
+            outcome=snapshot.outcome,
+            deviations=len(snapshot.completeness.deviations),
+            recorded_at=snapshot.recorded_at,
+        )
+
+
+class SnapshotValueResponse(BaseModel):
+    """Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende
+    bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. `document_confirmed` zegt
+    of een documentwaarde de waarde draagt."""
+
+    concept: str
+    period: ReportingPeriod | None
+    on_date: date | None
+    value: Decimal
+    unit: Literal["bedrag", "aantal"]
+    currency: str | None
+    origin: SnapshotOrigin
+    sources: list[SnapshotSource]
+    document_confirmed: bool
+    choice_id: UUID | None
+    choice_reason: str | None
+
+
+class SnapshotResponse(SnapshotSummaryResponse):
+    """Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None
+    bij een snapshot van vóór esef-leidend-1) en de volledigheidscontrole per vereiste
+    combinatie."""
+
+    values: list[SnapshotValueResponse]
+    source_rule: SourceRule | None
+    completeness: list[CombinationResult]
+
+    @classmethod
+    def from_contract(cls, snapshot: Snapshot) -> SnapshotResponse:
+        summary = SnapshotSummaryResponse.from_contract(snapshot)
+        return cls(
+            **summary.model_dump(),
+            values=[SnapshotValueResponse.model_validate(asdict(v)) for v in snapshot.values],
+            source_rule=snapshot.rule,
+            completeness=list(snapshot.completeness.combinations),
+        )
+
+
 class HealthResponse(BaseModel):
     status: str
 
@@ -716,6 +797,7 @@ class _Access:
                         "/observations",
                         "/choices",
                         "/withdrawal",
+                        "/snapshots",
                     )
                 ),
             )
@@ -803,6 +885,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_document_text_router(runtime, access))
     app.include_router(_passage_search_router(runtime, access))
     app.include_router(_confirmation_router(runtime, access))
+    app.include_router(_snapshot_router(runtime, access))
     app.include_router(_health_router(runtime))
     return app
 
@@ -1696,6 +1779,74 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
         except InvalidChoiceError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
         return ChoiceResponse.from_contract(withdrawn)
+
+    return router
+
+
+def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Snapshots van de onderneming van het effect (F2.9): maken, lijst en detail; alleen
+    lokaal. Geen wijzig- of wisroute: een snapshot verandert nooit."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/snapshots",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend effect of snapshot"},
+        },
+    )
+
+    @router.post(
+        "",
+        status_code=201,
+        responses={
+            200: {"model": SnapshotResponse, "description": "Bestond al met dezelfde inhoud"},
+            415: {"description": "Geen JSON"},
+            422: {"description": "Ongeldige invoer of geweigerd, met de reden"},
+        },
+    )
+    def make_snapshot(
+        security_id: UUID, body: SnapshotRequest, response: Response
+    ) -> SnapshotResponse:
+        """Maakt een snapshot op de peildatum (standaard vandaag): 201 als het nieuw is, 200
+        met het bestaande snapshot bij dezelfde inhoud."""
+        try:
+            made = use_cases.make_snapshot(
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                body.reference_date,
+                datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except (InvalidSnapshotError, MissingProviderIdentifierError) as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        if not made.created:
+            response.status_code = 200
+        return SnapshotResponse.from_contract(made.snapshot)
+
+    @router.get("")
+    def list_snapshots(security_id: UUID) -> list[SnapshotSummaryResponse]:
+        """De snapshots van de onderneming van het effect, nieuwste eerst."""
+        try:
+            found = use_cases.snapshots(runtime.securities, runtime.evidence, security_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        return [SnapshotSummaryResponse.from_contract(s) for s in reversed(found)]
+
+    @router.get("/{snapshot_id}")
+    def get_snapshot(security_id: UUID, snapshot_id: UUID) -> SnapshotResponse:
+        """Eén snapshot; onbekend of van een andere onderneming geeft 404."""
+        try:
+            found = use_cases.snapshot(
+                runtime.securities, runtime.evidence, security_id, snapshot_id
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except InvalidSnapshotError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from None
+        return SnapshotResponse.from_contract(found)
 
     return router
 

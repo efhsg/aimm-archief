@@ -6,6 +6,7 @@ import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
 import { SecurityDetail } from "@/components/security-detail";
 import { SecurityDocuments } from "@/components/security-documents";
+import { SecuritySnapshots } from "@/components/security-snapshots";
 import { UnlockForm } from "@/components/unlock-form";
 import { errorMessage, getSecurity, isUnauthorized, type Security } from "@/lib/api-client";
 
@@ -45,6 +46,8 @@ export function SecurityDossier({ id, open = null }: {
     <CompanyData key={`data-${state.security.id}`} security={state.security}
       onLocked={() => setState({ status: "locked" })} />
     <SecurityConfirmation key={`confirmation-${state.security.id}`} securityId={state.security.id}
+      onLocked={() => setState({ status: "locked" })} />
+    <SecuritySnapshots key={`snapshots-${state.security.id}`} securityId={state.security.id}
       onLocked={() => setState({ status: "locked" })} />
   </>;
 }

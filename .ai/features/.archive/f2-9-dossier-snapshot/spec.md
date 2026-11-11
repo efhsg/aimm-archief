@@ -2,17 +2,17 @@
 
 **Status:** opgesteld op 10 november 2026, door de auteur herzien op 11 november na triage
 van ESEF leidend; ter beoordeling door Erwin. Start na de release van
-[ESEF leidend](../.archive/esef-leidend/spec.md). [Bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)
-is al gereleased. De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde.
-**Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
-**Aanleiding:** [keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md) leverde
+[ESEF leidend](../esef-leidend/spec.md). [Bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md)
+is al gereleased. De [todo](../../../../project/aimm_todo.md) beheert de bouwvolgorde.
+**Plan:** [plan van aanpak §5, F2.9](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
+**Aanleiding:** [keuze en snapshot](../f2-9-keuze-snapshot/spec.md) leverde
 onveranderlijke snapshots via de CLI. De use-cases `make_snapshot`, `snapshots` en `snapshot`
 bestaan in `application/use_cases.py`. Met deze spec zijn waarneming, keuze en snapshot in het
 dossier te bedienen; import en kalender blijven via de CLI lopen.
-**Bronnen:** [canonical-validatie §4](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
-punt 10 (Snapshot); [§5 Volledigheidscontrole](../../../project/aimm_canonical_validatie.md#5-volledigheidscontrole-f27);
-[codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager);
+**Bronnen:** [canonical-validatie §4](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+punt 10 (Snapshot); [§5 Volledigheidscontrole](../../../../project/aimm_canonical_validatie.md#5-volledigheidscontrole-f27);
+[codestandaard](../../../../.claude/rules/coding-standards.md); [testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager);
 de voortgang staat alleen in de todo.
 
 ## Keuzes ter beoordeling
@@ -115,14 +115,14 @@ Na de bestaande CLI-stappen, via de API:
    Een snapshot gemaakt via effect A is via effect B van dezelfde
    onderneming te lezen, met hetzelfde ID en detail; via effect C van een andere onderneming
    geeft het `404`, net als een onbekend ID. Een gekozen documentwaarde 9007199254740993.25 EUR
-   staat in het detail met alle cijfers, ook als bronwaarde. Toegang zoals in [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#1-http):
+   staat in het detail met alle cijfers, ook als bronwaarde. Toegang zoals in [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md#1-http):
    zonder geldige toegang `401` op elke route; `POST` met sessiecookie en verkeerde of
    ontbrekende Origin `403`, zonder `application/json` `415`, telkens zonder snapshot; een
    GET met sessiecookie en een Bearer-request zonder Origin slagen.
 3. **Leespad:** de drie routes met geblokkeerd netwerk geven nul requests.
 4. Keuze en snapshot via de CLI en de bevestigingsroutes behouden het in ESEF leidend
    vastgelegde gedrag; deze spec voegt alleen bediening en uitlezing toe.
-5. **Korte browsercontrole** ([testing](../../../.claude/rules/testing.md#proportioneel-testen)):
+5. **Korte browsercontrole** ([testing](../../../../.claude/rules/testing.md#proportioneel-testen)):
    de bouwer voert stap 2 van de Acceptatietest eigenaar uit in een wegwerpproject van de
    branch. Het verslag noemt per handeling de uitkomst.
 
@@ -162,9 +162,20 @@ Na de bestaande CLI-stappen, via de API:
 
 2. **Browsercontrole** in de acceptatieomgeving van de branch (`ACCEPTANCE_URL`, het
    Compose-project van de werkboom). Geen sleutel en geen betaalde request.
-   1. Richt het dossier in zoals stap 2.1 tot en met 2.4 van
-      [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar):
-      Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024, en het jaarverslag.
+   1. Bereid het dossier voor met het live verify-script, in de werkboom van de branch en
+      in een schone acceptatieomgeving (na `.promptmanager/acceptance-start.sh`):
+
+      ```bash
+      sh scripts/verify-f2.9-acceptance-live.sh
+      ```
+
+      Verwacht: exit 0, `INRICHTING GESLAAGD` en `DOSSIER=<ACCEPTANCE_URL>/aandelen/<effect-id>`.
+      Het script richt in het Compose-project van de werkboom, uit gratis openbare bronnen,
+      Ahold Delhaize in met LEI 724500C9GNBV20UYRX36 (bevestigd via de rapportage-identiteit),
+      ESEF-filing 23719, boekjaren 2025 en 2024, en het jaarverslag vanaf de URL van
+      [bevestiging in het dossier](../f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar)
+      stap 2.4 (extractie gereed). Het weigert in de hoofdmap en voor aimm-dev, en maakt
+      geen waarneming, keuze of snapshot. Open daarna de `DOSSIER`-URL in de browser.
    2. Leg in Bevestiging de waarneming `resultaat_voor_belasting` 2025 vast
       (2895000001 EUR, pagina 3) en kies de documentwaarde met reden "Proef".
       Leg voor `netto_omzet` geen waarneming of keuze vast; ESEF telt automatisch.
@@ -185,7 +196,7 @@ Na de bestaande CLI-stappen, via de API:
       Verwacht: de melding "… is ingetrokken: een waarneming verwijst ernaar. Het blijft in
       het dossier en te lezen."; het document staat nog in de lijst met "Ingetrokken op …",
       zonder knop **Verwijderen**, en de leesweergave opent nog. Dit is de open browsercontrole
-      uit [handmatige waarneming](../.archive/f2-9-waarneming/implementation/report.md#open).
+      uit [handmatige waarneming](../f2-9-waarneming/implementation/report.md#open).
    8. Open opnieuw het detail van het snapshot uit 2.3. Verwacht: dezelfde inhoud als in 2.5,
       met de vindplaats van `resultaat_voor_belasting` 2025 als tekst (keuze 1).
 
@@ -198,6 +209,6 @@ Erwin dit ene commando zelf in de werkboom van de branch.
 - Een snapshot gebruiken in een analyse (fase 3).
 - Twee snapshots vergelijken.
 - Beschikbaarheid op de peildatum: een waarde die na de peildatum is gepubliceerd of
-  vastgelegd, telt nog mee (zie [keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md#buiten-deze-opdracht)).
+  vastgelegd, telt nog mee (zie [keuze en snapshot](../f2-9-keuze-snapshot/spec.md#buiten-deze-opdracht)).
 - Een link van een vindplaats in een snapshot naar de lezer.
 - Invoer voor tekst, reeksen, per-aandeelwaarden en verhoudingen in het snapshot.

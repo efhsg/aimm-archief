@@ -244,6 +244,12 @@ de vereiste combinaties van de catalogus, de ingetrokken waarnemingen en de keuz
 ontbrekend, vervallen en wat te kiezen is komen daaruit; `Evidence.confirmation` roept het aan.
 Een keuze met oorsprong, bronpad en getoonde waarde bindt in `Evidence.record_choice` aan
 precies die bronwaarde, uit de waarden die Evidence in dezelfde transactie zelf leest.
+Snapshots in het dossier (F2.9): `POST /snapshots`, `GET /snapshots` en
+`GET /snapshots/{snapshot_id}` onder `/api/v1/securities/{security_id}` roepen de use-cases
+`make_snapshot`, `snapshots` en `snapshot` aan. HTTP vertaalt alleen: `201` of `200` naar
+`SnapshotMade.created`, een peildatum in de toekomst naar `422`, een onbekend snapshot of een
+snapshot van een andere onderneming naar `404`, en de lijst nieuwste eerst. Er is geen wijzig-
+of wisroute.
 ESEF leidend (bronregel `esef-leidend-1`): `normalization.gross_profit_checks` (puur) leest
 bij elk lezen de opgeslagen levering van elke geselecteerde filing opnieuw en geeft per
 jaarperiode en valuta de uitkomst van `Revenue − CostOfSales = GrossProfit` (`FilingCheck`);

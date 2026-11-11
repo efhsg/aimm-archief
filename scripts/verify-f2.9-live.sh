@@ -14,7 +14,9 @@
 # van een andere dan de getoonde waarde), een snapshot met die keuze, een gratis herimport
 # met hetzelfde snapshot-ID, en het intrekken van keuze en waarneming: ESEF telt weer
 # automatisch en het eerdere snapshot behoudt zijn gekozen waarde. Tot slot weigeringen
-# zonder opslag (leidend, bevestigd, zonder reden) via CLI en API.
+# zonder opslag (leidend, bevestigd, zonder reden) via CLI en API, en de snapshotroutes van
+# het dossier: maken, lijst en detail gelijk aan de CLI, een peildatum in de toekomst en een
+# onbekend ID.
 # Weigert zonder EODHD_API_KEY in de omgeving. De sleutel gaat alleen via de omgeving naar
 # de importcontainer (`-e EODHD_API_KEY`), nooit op een opdrachtregel, in het log of in
 # artifacts/. Hebben ESEF of EODHD hun waarden gewijzigd, dan faalt de proef met de
@@ -49,9 +51,14 @@ pdf_name=financial-statements-and-sustainability-notes.pdf
 #                                         POST /choices met oorsprong en bronpad van de documentwaarde
 #                                         uit GET /confirmation en de gegeven waarde
 #   telling                               AC10: oude regel (herleid), nieuwe regel en ESEF-only 2024
+#   get <pad>                             GET onder het effect; drukt alleen "HTTP <status>" af
+#   lijst                                 GET /snapshots: per snapshot "SNAPSHOT <id> <samenvatting>"
+#   detail <snapshot-id>                  GET /snapshots/<id>: samenvatting, bronregel en waarden,
+#                                         in de vorm van `aimm snapshot toon`
 api_code='
 import json, os, sys, urllib.error, urllib.request
 from collections import Counter
+from datetime import datetime
 from decimal import Decimal
 security_id, command, args = sys.argv[1], sys.argv[2], sys.argv[3:]
 base = "http://127.0.0.1:8000/api/v1/securities/" + security_id
@@ -79,8 +86,37 @@ def old_status(row):
     if len({(Decimal(v["value"]), v["unit"], v["currency"]) for v in values}) > 1:
         return "conflict"
     return "bevestigd" if len({v["source"] for v in values}) > 1 else "één bron"
+def summary(snapshot):
+    # Zoals `_snapshot_summary` van de CLI, zodat de regels letterlijk te vergelijken zijn.
+    return "peildatum %s, catalogusversie %s, %s, vastgelegd %s" % (snapshot["reference_date"],
+        snapshot["catalog_version"], snapshot["outcome"],
+        datetime.fromisoformat(snapshot["recorded_at"]).isoformat())
+def plain(value):
+    return format(Decimal(value).normalize(), "f")
 if command == "post":
     show(*call("POST", args[0], json.loads(args[1])))
+elif command == "get":
+    print("HTTP", call("GET", args[0])[0])
+elif command == "lijst":
+    status, body = call("GET", "/snapshots")
+    print("HTTP", status)
+    for snapshot in body:
+        print("SNAPSHOT", snapshot["id"] + ":", summary(snapshot))
+elif command == "detail":
+    status, body = call("GET", "/snapshots/" + args[0])
+    print("HTTP", status)
+    print("Snapshot %s: %s" % (body["id"], summary(body)))
+    print("Volledigheid: %s; afwijkingen (%s):" % (body["outcome"], body["deviations"]))
+    rule = body["source_rule"]
+    if rule is not None:
+        print("Bronregel %s; controles (%s):" % (rule["version"], len(rule["checks"])))
+    for value in body["values"]:
+        where = value["period"]["label"] if value["period"] else value["on_date"]
+        print("WAARDE", value["concept"], where, plain(value["value"]), value["currency"] or value["unit"],
+            "herkomst=" + value["origin"],
+            "bronnen=" + ",".join(s["source"] for s in value["sources"]),
+            "document=" + ("ja" if value["document_confirmed"] else "nee"),
+            "reden=" + (value["choice_reason"] or "-"))
 elif command == "overzicht":
     status, body = call("GET", "/confirmation")
     print("HTTP", status)
@@ -398,6 +434,50 @@ api overzicht || fail "overzicht exit $rc"
 expect "KEUZES $choices_before"
 say "WEIGERING leidend: geen keuze nodig; niets opgeslagen"
 
+begin "Snapshots via de API: maken, lijst en detail gelijk aan de CLI"
+api post /snapshots '{"reference_date":"2026-03-31"}' || fail "snapshot via de API exit $rc"
+expect "HTTP 200"
+api_snapshot_id=$(sed -n 's/^{"id": "\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
+[ "$api_snapshot_id" = "$restored_id" ] ||
+    fail "verwacht het ID van het laatste CLI-snapshot $restored_id, kreeg: $api_snapshot_id"
+run dc exec -T api aimm snapshot toon "$security_id" || fail "snapshot toon exit $rc"
+# De CLI geeft oudste eerst; de API nieuwste eerst.
+cli_list=$(sed -n 's/^  \([0-9a-f-]\{36\}: .*\)/\1/p' "$out" | awk '{ line[NR] = $0 } END { for (i = NR; i > 0; i--) print line[i] }')
+[ -n "$cli_list" ] || fail "geen snapshots in de CLI-lijst"
+api lijst || fail "lijst exit $rc"
+expect "HTTP 200"
+api_list=$(sed -n 's/^SNAPSHOT //p' "$out")
+[ "$api_list" = "$cli_list" ] || fail "de API-lijst wijkt af van de CLI-lijst (nieuwste eerst)"
+say "LIJST: $(printf '%s\n' "$api_list" | wc -l | tr -d ' ') snapshots, nieuwste eerst, gelijk aan de CLI"
+for id in "$restored_id" "$snapshot_id"; do
+    run dc exec -T api aimm snapshot toon "$security_id" "$id" || fail "snapshot toon exit $rc"
+    cli_head=$(grep -E '^(Snapshot |Volledigheid: |Bronregel )' "$out")
+    api detail "$id" || fail "detail exit $rc"
+    expect "HTTP 200"
+    api_head=$(grep -E '^(Snapshot |Volledigheid: |Bronregel )' "$out")
+    [ "$api_head" = "$cli_head" ] || fail "uitkomst of metadata van $id wijkt af van de CLI"
+    expect "Volledigheid: onvolledig; afwijkingen ("
+    case $id in
+        "$restored_id")
+            expect "WAARDE netto_omzet 2024 89356000000 EUR herkomst=bevestigd bronnen=esef document=nee reden=-"
+            expect "WAARDE resultaat_voor_belasting 2025 2895000000 EUR herkomst=bevestigd bronnen=esef document=nee reden=-"
+            ;;
+        *)
+            expect "WAARDE resultaat_voor_belasting 2025 2895000001 EUR herkomst=keuze bronnen=document document=ja reden=Proef: documentcorrectie"
+            ;;
+    esac
+done
+say "API-DETAIL netto_omzet 2024: 89356000000 EUR, bevestigd, ESEF dragend, geen documentkeuze"
+say "API-DETAIL correctiesnapshot: resultaat_voor_belasting 2025 2895000001 EUR, keuze, Proef: documentcorrectie"
+api post /snapshots '{"reference_date":"2999-12-31"}' || fail "snapshot via de API exit $rc"
+expect "HTTP 422"
+expect "ligt in de toekomst"
+api lijst || fail "lijst exit $rc"
+[ "$(sed -n 's/^SNAPSHOT //p' "$out")" = "$api_list" ] || fail "de lijst veranderde na een weigering"
+api get "/snapshots/00000000-0000-0000-0000-000000000009" || fail "detail exit $rc"
+expect "HTTP 404"
+say "WEIGERING peildatum in de toekomst: 422, lijst ongewijzigd; onbekend ID: 404"
+
 begin "Sleutel nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
 grep -qF -- "$EODHD_API_KEY" "$out" && fail_without_logs "de sleutel staat in een containerlog"
@@ -405,4 +485,4 @@ grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in he
 say "Sleutel niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: ESEF leidend met filing $filing, EODHD-fundamentals $code, telling, controles, documentconflict, keuze, herstel en onveranderlijke snapshots (jaarverslag SHA-256 $pdf_sha)"
+say "VERIFICATIE GESLAAGD: ESEF leidend met filing $filing, EODHD-fundamentals $code, telling, controles, documentconflict, keuze, herstel en onveranderlijke snapshots via CLI en API (jaarverslag SHA-256 $pdf_sha)"
