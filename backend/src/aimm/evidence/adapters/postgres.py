@@ -1,4 +1,4 @@
-"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0015).
+"""PostgreSQL-opslag voor Evidence (schema `evidence`, zie migraties 0005 tot en met 0016).
 
 Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewijzigd of
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
@@ -49,12 +49,15 @@ from aimm.evidence.contracts import (
     FinancialPeriodKind,
     FiscalPeriod,
     FiscalPeriodInput,
+    FragmentPart,
     ImportOutcome,
     ImportRecord,
     ImportTarget,
     ManualObservation,
     NormalizedFacts,
     Obligation,
+    PassageHit,
+    PassageSearch,
     PeriodKind,
     PriceObservation,
     ReportDataset,
@@ -190,6 +193,35 @@ def _to_origin(value: Mapping[str, Any]) -> DocumentOrigin:
         title=value["title"],
         published_on=None if published is None else date.fromisoformat(published),
     )
+
+
+# Zoeken in passages (F2.8 zoeken). De zoekterm geldt in beide taalconfiguraties van
+# `search_vector` (migratie 0016); een term die in beide leeg is, vindt niets.
+_PASSAGE_QUERY = (
+    "websearch_to_tsquery('english'::regconfig, :term) "
+    "|| websearch_to_tsquery('dutch'::regconfig, :term)"
+)
+# `ts_headline` laat HTML-tags weg en kent geen escaping. Daarom: de stuurtekens van de
+# markering worden spaties en `<` tijdelijk `\x03`, over hetzelfde deel als de zoekvector.
+# Zo blijft letterlijke tekst als `<b>x</b>` tekst en zijn alleen eigen markeringen treffers.
+_HIT_START, _HIT_STOP, _LESS_THAN = "\x01", "\x02", "\x03"
+_HEADLINE_TEXT = (
+    "replace(translate(left(p.text, 100000), E'\\x01\\x02\\x03', '   '), '<', E'\\x03')"
+)
+_HEADLINE_OPTIONS = (
+    "StartSel=\x01, StopSel=\x02, HighlightAll=false, MaxFragments=1, MaxWords=30, MinWords=10"
+)
+
+
+def _fragment(headline: str) -> tuple[FragmentPart, ...]:
+    """De delen van een `ts_headline` met de markeringen van `_HEADLINE_OPTIONS`."""
+    parts: list[FragmentPart] = []
+    for index, piece in enumerate(headline.split(_HIT_START)):
+        hit, _, rest = piece.partition(_HIT_STOP) if index else ("", "", piece)
+        for value, is_hit in ((hit, True), (rest, False)):
+            if value:
+                parts.append(FragmentPart(value.replace(_LESS_THAN, "<"), is_hit))
+    return tuple(parts)
 
 
 def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
@@ -1308,6 +1340,63 @@ class PostgresEvidenceStore:
             {"id": document_id, "security_id": security_id, "position": position},
         ).one_or_none()
         return None if row is None else DocumentPassage(row.document_id, row.position, row.text)
+
+    def search_passages(self, security_id: UUID, term: str, limit: int) -> PassageSearch:
+        # Eerst de best passende `limit + 1` passages via de GIN-index; het fragment alleen
+        # voor de getoonde `limit`, in de Engelse configuratie en anders de Nederlandse.
+        rows = self._session.execute(
+            text(
+                "WITH q AS MATERIALIZED (SELECT "  # noqa: S608 — vaste tekst
+                f"{_PASSAGE_QUERY} AS query), "
+                "found AS MATERIALIZED (SELECT p.document_id, p.position, d.added_at, "
+                "ts_rank(p.search_vector, q.query) AS rank "
+                "FROM evidence.document_passages p CROSS JOIN q "
+                "JOIN evidence.documents d ON d.id = p.document_id "
+                "JOIN evidence.document_extractions x ON x.document_id = p.document_id "
+                "WHERE d.security_id = :security_id AND x.status = 'gereed' "
+                "AND p.search_vector @@ q.query "
+                "ORDER BY rank DESC, d.added_at DESC, p.position, p.document_id "
+                "LIMIT :limit + 1), "
+                "shown AS (SELECT * FROM found "
+                "ORDER BY rank DESC, added_at DESC, position, document_id LIMIT :limit) "
+                "SELECT s.document_id, d.filename, d.media_type, d.sha256, d.added_at, "
+                "w.withdrawn_at, s.position, CASE WHEN strpos(h.english, E'\\x01') > 0 "
+                "THEN h.english ELSE ts_headline('dutch'::regconfig, "
+                f"{_HEADLINE_TEXT}, q.query, :options) END AS headline, "
+                "(SELECT count(*) FROM found) > :limit AS truncated "
+                "FROM shown s CROSS JOIN q "
+                "JOIN evidence.document_passages p "
+                "ON p.document_id = s.document_id AND p.position = s.position "
+                "JOIN evidence.documents d ON d.id = s.document_id "
+                "LEFT JOIN evidence.document_withdrawals w ON w.document_id = s.document_id "
+                "CROSS JOIN LATERAL (SELECT ts_headline('english'::regconfig, "
+                f"{_HEADLINE_TEXT}, q.query, :options) AS english) h "
+                "ORDER BY s.rank DESC, s.added_at DESC, s.position, s.document_id"
+            ),
+            {
+                "security_id": security_id,
+                "term": term,
+                "limit": limit,
+                "options": _HEADLINE_OPTIONS,
+            },
+        ).all()
+        hits = []
+        for row in rows:
+            if not _is_media_type(row.media_type):
+                raise ValueError(f"Onbekend mediatype in evidence.documents: {row.media_type}")
+            hits.append(
+                PassageHit(
+                    row.document_id,
+                    row.filename,
+                    row.media_type,
+                    row.sha256,
+                    row.added_at,
+                    row.withdrawn_at,
+                    row.position,
+                    _fragment(row.headline),
+                )
+            )
+        return PassageSearch(tuple(hits), bool(rows) and rows[0].truncated)
 
     def lock_calendar(self, company_id: UUID) -> None:
         self._session.execute(

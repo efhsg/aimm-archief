@@ -1353,6 +1353,66 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/passages": {
+      "get": {
+        "summary": "Search Passages",
+        "description": "Zoek met `websearch_to_tsquery` (woorden, `\"woordgroep\"`, `-woord`) in het Engels\nen het Nederlands, in documenten met extractie `gereed`; ook ingetrokken documenten.",
+        "operationId": "search_passages_api_v1_securities__security_id__passages_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassageSearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect"
+          },
+          "422": {
+            "description": "Lege, te lange of ongeldige zoekterm"
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/confirmation": {
       "get": {
         "summary": "Confirmation",
@@ -3114,6 +3174,25 @@
         ],
         "title": "FiscalPeriodResponse"
       },
+      "FragmentPartResponse": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "hit": {
+            "type": "boolean",
+            "title": "Hit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "hit"
+        ],
+        "title": "FragmentPartResponse",
+        "description": "Een stuk tekst uit het fragment; `hit` als het een treffer is. Altijd platte tekst."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3776,6 +3855,73 @@
         "title": "ObservationResponse",
         "description": "Een handmatige waarneming met haar vindplaats; `document_security_id` is het effect\nvan het document. `withdrawn_at` en `withdrawal_reason` alleen na intrekken."
       },
+      "PassageHitResponse": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "text/html",
+              "text/plain"
+            ],
+            "title": "Media Type"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Added At"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "fragment": {
+            "items": {
+              "$ref": "#/components/schemas/FragmentPartResponse"
+            },
+            "type": "array",
+            "title": "Fragment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "filename",
+          "media_type",
+          "sha256",
+          "added_at",
+          "withdrawn_at",
+          "position",
+          "fragment"
+        ],
+        "title": "PassageHitResponse",
+        "description": "Een treffer: het document met bronrevisie `sha256` en intrekmoment, de fysieke\nPDF-pagina of passage vanaf 1, en het fragment rond de treffer."
+      },
       "PassageResponse": {
         "properties": {
           "document_id": {
@@ -3800,6 +3946,28 @@
         ],
         "title": "PassageResponse",
         "description": "Tekst van één fysieke PDF-pagina of tekstpassage; `position` begint bij 1."
+      },
+      "PassageSearchResponse": {
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/PassageHitResponse"
+            },
+            "type": "array",
+            "title": "Hits"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hits",
+          "truncated"
+        ],
+        "title": "PassageSearchResponse",
+        "description": "Hoogstens 50 treffers, best passend eerst, dan nieuwste document, dan laagste positie;\n`truncated` als er meer waren."
       },
       "PriceObservation": {
         "properties": {

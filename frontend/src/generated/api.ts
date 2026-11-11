@@ -335,6 +335,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/passages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Passages
+         * @description Zoek met `websearch_to_tsquery` (woorden, `"woordgroep"`, `-woord`) in het Engels
+         *     en het Nederlands, in documenten met extractie `gereed`; ook ingetrokken documenten.
+         */
+        get: operations["search_passages_api_v1_securities__security_id__passages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/confirmation": {
         parameters: {
             query?: never;
@@ -1007,6 +1028,16 @@ export interface components {
             /** Source */
             source: string;
         };
+        /**
+         * FragmentPartResponse
+         * @description Een stuk tekst uit het fragment; `hit` als het een treffer is. Altijd platte tekst.
+         */
+        FragmentPartResponse: {
+            /** Text */
+            text: string;
+            /** Hit */
+            hit: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1265,6 +1296,38 @@ export interface components {
             withdrawal_reason: string | null;
         };
         /**
+         * PassageHitResponse
+         * @description Een treffer: het document met bronrevisie `sha256` en intrekmoment, de fysieke
+         *     PDF-pagina of passage vanaf 1, en het fragment rond de treffer.
+         */
+        PassageHitResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Media Type
+             * @enum {string}
+             */
+            media_type: "application/pdf" | "text/html" | "text/plain";
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+            /** Position */
+            position: number;
+            /** Fragment */
+            fragment: components["schemas"]["FragmentPartResponse"][];
+        };
+        /**
          * PassageResponse
          * @description Tekst van één fysieke PDF-pagina of tekstpassage; `position` begint bij 1.
          */
@@ -1278,6 +1341,17 @@ export interface components {
             position: number;
             /** Text */
             text: string;
+        };
+        /**
+         * PassageSearchResponse
+         * @description Hoogstens 50 treffers, best passend eerst, dan nieuwste document, dan laagste positie;
+         *     `truncated` als er meer waren.
+         */
+        PassageSearchResponse: {
+            /** Hits */
+            hits: components["schemas"]["PassageHitResponse"][];
+            /** Truncated */
+            truncated: boolean;
         };
         /**
          * PriceObservation
@@ -2708,6 +2782,58 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    search_passages_api_v1_securities__security_id__passages_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageSearchResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lege, te lange of ongeldige zoekterm */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

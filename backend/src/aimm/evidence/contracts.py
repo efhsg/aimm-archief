@@ -632,6 +632,48 @@ class PassageNotFoundError(Exception):
     """Geen pagina of passage met dit nummer bij dit document."""
 
 
+# --- Zoeken in uitgelezen tekst (F2.8 zoeken) -------------------------------------------
+# De tekengrens per passage staat in migratie 0016 (eerste 100.000 tekens doorzoekbaar).
+PASSAGE_TERM_MAX_LENGTH = 200
+PASSAGE_HIT_LIMIT = 50
+
+
+@dataclass(frozen=True, slots=True)
+class FragmentPart:
+    """Een stuk tekst uit het fragment rond een treffer; `hit` als het een treffer is."""
+
+    text: str
+    hit: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PassageHit:
+    """Een passage die de zoekterm bevat, met het document (bronrevisie `sha256`) en een
+    fragment rond de treffer. `position` is de fysieke PDF-pagina of de passage vanaf 1."""
+
+    document_id: UUID
+    filename: str
+    media_type: DocumentMediaType
+    sha256: str
+    added_at: datetime
+    withdrawn_at: datetime | None
+    position: int
+    fragment: tuple[FragmentPart, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PassageSearch:
+    """Hoogstens `PASSAGE_HIT_LIMIT` treffers, best passend eerst; `truncated` als er meer
+    waren."""
+
+    hits: tuple[PassageHit, ...]
+    truncated: bool
+
+
+class InvalidPassageTermError(ValueError):
+    """De zoekterm is leeg, te lang of bevat een NUL-teken; de melding zegt welke."""
+
+
 # --- Webbron (document-url) -------------------------------------------------------------
 # Eén URL veilig ophalen; de poort kent geen aandeel, document of database.
 WEB_URL_MAX_LENGTH = 2048

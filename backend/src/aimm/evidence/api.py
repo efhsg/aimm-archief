@@ -18,6 +18,8 @@ Tekstextractie (F2.8): `DocumentReader` leest de tekst van een opgeslagen bestan
 database; PDF's via de poort `_DocumentText` (pdftotext), tekstbestanden met
 `text_passages` en HTML met `html_passages` (module `html_text`). Application roept dat
 buiten een open transactie aan, tussen `start_extraction` en `record_extraction`.
+`Evidence.search_passages` zoekt in die tekst met de zoekvector van PostgreSQL (migratie
+0016), zonder netwerk en zonder iets te wijzigen.
 
 Boekjaarkalender (F2.9): `Evidence.record_fiscal_period` toetst een periode met
 `check_fiscal_period` tegen de kalender ná het vastleggen, onder een lock per onderneming;
@@ -94,6 +96,8 @@ from aimm.evidence.contracts import (
     FISCAL_YEAR_DAYS,
     MAX_AGE,
     NORMALIZATION_VERSION,
+    PASSAGE_HIT_LIMIT,
+    PASSAGE_TERM_MAX_LENGTH,
     PROVIDER,
     REPORT_MAX_AGE,
     REPORT_NORMALIZATION_VERSION,
@@ -143,6 +147,7 @@ from aimm.evidence.contracts import (
     InvalidDocumentError,
     InvalidFiscalPeriodError,
     InvalidObservationError,
+    InvalidPassageTermError,
     InvalidSearchQueryError,
     InvalidSnapshotError,
     ListingProposal,
@@ -150,6 +155,7 @@ from aimm.evidence.contracts import (
     NormalizedFacts,
     ObservationInput,
     PassageNotFoundError,
+    PassageSearch,
     PeriodProposal,
     PreparedDocument,
     ProviderRequest,
@@ -421,6 +427,11 @@ class _EvidenceStore(Protocol):
         self, security_id: UUID, document_id: UUID, position: int
     ) -> DocumentPassage | None: ...
 
+    def search_passages(self, security_id: UUID, term: str, limit: int) -> PassageSearch:
+        """Hoogstens `limit` passages met extractie `gereed` van documenten van dit effect,
+        best passend eerst, met het fragment alleen voor die treffers; leest alleen."""
+        ...
+
     def lock_calendar(self, company_id: UUID) -> None:
         """Wacht op en houd tot het einde van de transactie het alleenrecht op de kalender."""
         ...
@@ -516,6 +527,21 @@ def search_query(raw: str) -> str:
             f"{SEARCH_QUERY_MAX_LENGTH} tekens."
         )
     return query
+
+
+def passage_term(raw: str) -> str:
+    """De getrimde zoekterm voor passages; InvalidPassageTermError als die leeg of te lang is
+    of een NUL-teken bevat."""
+    if "\x00" in raw:
+        raise InvalidPassageTermError("De zoekterm bevat een ongeldig teken (NUL).")
+    term = raw.strip()
+    if not term:
+        raise InvalidPassageTermError("Vul een zoekterm in.")
+    if len(term) > PASSAGE_TERM_MAX_LENGTH:
+        raise InvalidPassageTermError(
+            f"Gebruik een zoekterm van hoogstens {PASSAGE_TERM_MAX_LENGTH} tekens."
+        )
+    return term
 
 
 def search_instruments(provider: SearchPort, raw_query: str) -> list[InstrumentMatch]:
@@ -1700,6 +1726,11 @@ class Evidence:
         if passage is None:
             raise PassageNotFoundError
         return passage
+
+    def search_passages(self, security_id: UUID, raw_term: str) -> PassageSearch:
+        """Zoek in de uitgelezen tekst van de documenten van dit aandeel (F2.8 zoeken); een
+        ingetrokken document telt mee. Alleen lokaal en alleen lezen."""
+        return self._store.search_passages(security_id, passage_term(raw_term), PASSAGE_HIT_LIMIT)
 
     def fiscal_calendar(self, company_id: UUID) -> tuple[FiscalPeriod, ...]:
         """De actuele boekjaarkalender van de onderneming, chronologisch."""

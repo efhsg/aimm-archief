@@ -18,6 +18,9 @@ export type DocumentSource = components["schemas"]["DocumentSourceRequest"];
 export type DocumentSourceType = DocumentInfo["source_type"];
 export type DocumentExtraction = components["schemas"]["ExtractionResponse"];
 export type DocumentOrigin = components["schemas"]["DocumentOriginResponse"];
+export type PassageSearch = components["schemas"]["PassageSearchResponse"];
+export type PassageHit = components["schemas"]["PassageHitResponse"];
+type FragmentPart = components["schemas"]["FragmentPartResponse"];
 type DocumentUrlRequest = components["schemas"]["DocumentUrlRequest"];
 export type InstrumentMatch = components["schemas"]["InstrumentMatch"];
 export type ListingProposal = components["schemas"]["ListingProposal"];
@@ -603,6 +606,40 @@ export async function getDocumentPassage(
     return { document_id: documentId, position, text: value.text };
   }
   throw unexpected();
+}
+
+function parseFragmentPart(value: unknown): FragmentPart {
+  if (isRecord(value) && typeof value.text === "string" && typeof value.hit === "boolean") {
+    return { text: value.text, hit: value.hit };
+  }
+  throw unexpected();
+}
+
+function parsePassageHit(value: unknown): PassageHit {
+  if (!isRecord(value) || !Array.isArray(value.fragment)) throw unexpected();
+  const media_type = MEDIA_TYPES.find((item) => item === value.media_type);
+  const { document_id, filename, sha256, added_at, withdrawn_at, position } = value;
+  if (media_type && typeof document_id === "string" && typeof filename === "string" &&
+      typeof sha256 === "string" && typeof added_at === "string" && isNullableString(withdrawn_at) &&
+      typeof position === "number" && Number.isInteger(position) && position >= 1) {
+    return { document_id, filename, media_type, sha256, added_at, withdrawn_at, position,
+      fragment: value.fragment.map(parseFragmentPart) };
+  }
+  throw unexpected();
+}
+
+// Zoeken in de uitgelezen tekst van de documenten van dit aandeel; alleen lokaal. Een
+// ongeldige zoekterm geeft een ApiError met de melding van de API (422).
+export async function searchPassages(
+  securityId: string, term: string, signal: AbortSignal,
+): Promise<PassageSearch> {
+  const query = new URLSearchParams({ q: term });
+  const body = await requestJson(
+    `/api/v1/securities/${encodeURIComponent(securityId)}/passages?${query.toString()}`, signal);
+  if (!isRecord(body) || !Array.isArray(body.hits) || typeof body.truncated !== "boolean") {
+    throw unexpected();
+  }
+  return { hits: body.hits.map(parsePassageHit), truncated: body.truncated };
 }
 
 // De oorspronkelijke bytes; de aanroeper biedt ze als download aan.

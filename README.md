@@ -765,8 +765,7 @@ shell en zonder geheimen in de omgeving; bij overschrijding stopt het proces en 
 status `mislukt`. **Opnieuw uitlezen** (of **Tekst uitlezen** bij een document zonder
 extractie) start een nieuwe extractie, ook als er nog een loopt. De uitkomst vervangt
 status en tekst van dat document in één transactie; alleen de laatst gestarte run legt
-vast. De API geeft de tekst van één pagina of passage; een leesscherm volgt pas met het
-zoeken.
+vast. De API geeft de tekst van één pagina of passage; **Tekst lezen** opent de leesweergave.
 
 | Handeling | API |
 |---|---|
@@ -777,6 +776,30 @@ zoeken.
 |---|---|
 | Bestanden in de documentmap | `docker compose exec api ls -lR /data/documents` |
 | Kopie in de back-up | `docker compose exec backup ls -lR /backups/documents` |
+
+**Zoeken in documenten (F2.8 zoeken).** Boven de documentenlijst zoekt **Zoeken** in de
+uitgelezen tekst van alle documenten van het aandeel met extractie `gereed`, ook ingetrokken
+documenten. De zoekterm volgt `websearch_to_tsquery` in het Engels en het Nederlands samen:
+woorden (ook verbogen vormen, zoals `belastingen` voor "belasting"), `"woordgroep"` en
+`-woord`. Een term die in beide talen alleen stopwoorden bevat (zoals `is`) vindt niets.
+Het antwoord geeft hoogstens 50 treffers, best passend eerst, dan het nieuwste document, dan
+de laagste positie; bij meer staat er "Meer dan 50 treffers; verfijn de zoekterm." Elke
+treffer toont bestandsnaam, toevoegmoment, de eerste 12 tekens van de SHA-256, `p. <n>` (PDF)
+of `passage <n>`, "ingetrokken" waar dat geldt, en een fragment met de treffers gemarkeerd.
+Een klik opent de lezer op die pagina of passage. Een lege, te lange (meer dan 200 tekens)
+of NUL bevattende zoekterm geeft 422 met een melding bij het veld. Zoeken doet geen request
+naar een leverancier of het web en wijzigt niets.
+
+Doorzoekbaar zijn alleen de eerste 100.000 tekens van elke pagina of passage (tekens, geen
+bytes; migratie `0016`). Tekst daarna blijft leesbaar maar wordt niet gevonden. Een nieuwe
+extractie werkt de zoekrepresentatie in dezelfde transactie bij. Beperking van PostgreSQL
+bij woordgroepen: woordposities boven 16.383 vallen samen, en het samenvoegen van de
+Engelse en Nederlandse vector verschuift de posities van de tweede taal. Een woordgroep kan
+daardoor ook binnen de tekengrens gemist worden; losse woorden worden wel gevonden.
+
+| Handeling | API |
+|---|---|
+| Zoeken in de uitgelezen tekst van de documenten van het aandeel | `GET /api/v1/securities/{id}/passages?q=<zoekterm>` |
 
 **Verwijderen.** **Verwijderen** bij een document vraagt eerst om bevestiging; die noemt
 de bestandsnaam en zegt dat verwijderen niet ongedaan te maken is. Na **Definitief
