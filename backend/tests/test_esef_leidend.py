@@ -186,6 +186,37 @@ def test_misvormde_kostprijs_geeft_fout_met_vindplaats(cost: dict[str, Any], rea
     assert check.paths == (f"F1 ifrs-full:CostOfSales {P2024}",)
 
 
+_MIXED = "2024-01-01T00:00:00/2024-12-30T00:00:00Z"  # begin zonder, einde met tijdzone
+_YEAR_ONE = "0001-01-01T00:00:00/0001-01-01T00:00:00"  # einde - 1 µs valt buiten het bereik
+
+
+def _year_2024(cost: dict[str, Any], revenue: object = 0) -> list[dict[str, Any]]:
+    return [fact("Revenue", "100", revenue), cost, fact("GrossProfit", "40")]
+
+
+@pytest.mark.parametrize(
+    ("facts", "start"),
+    [
+        (_year_2024(fact("CostOfSales", "60", period=_MIXED)), Y2024.start),
+        (_year_2024(fact("CostOfSales", "60", period=_YEAR_ONE)), date(1, 1, 1)),
+        (_year_2024(fact("CostOfSales", "60", -1000001)), Y2024.start),
+        (_year_2024(fact("CostOfSales", "60", 10**7)), Y2024.start),
+        (_year_2024(fact("CostOfSales", "1E+1000000")), Y2024.start),
+        (_year_2024(fact("CostOfSales", "60", -1000000), -1000000), Y2024.start),
+    ],
+)
+def test_onleesbare_periode_of_onberekenbare_waarde_geeft_fout_voor_alleen_die_groep(
+    facts: list[dict[str, Any]], start: date
+) -> None:
+    valid = (fact(c, v, period=P2025) for c, v in (("Revenue", "100"), ("CostOfSales", "60")))
+    found = checks(*valid, fact("GrossProfit", "40", period=P2025), *facts)
+
+    (failed,) = [c for c in found if c.outcome == "fout"]
+    assert failed.start == start
+    assert any(path.startswith("F1 ifrs-full:CostOfSales ") for path in failed.paths)
+    assert [c.outcome for c in found if c.start == Y2025.start] == ["geslaagd"]
+
+
 def test_vijandige_invoer_geeft_geen_exception() -> None:
     hostile: list[str] = [
         "geen json",
@@ -479,6 +510,60 @@ def test_ac5_en_ac6_een_esef_keuze_telt_alleen_zonder_blokkade_of_met_document()
     assert passing["netto_omzet", "2024"].status == "beschikbaar"
     assert failing["netto_omzet", "2024"].status == "ongeldig"
     assert carried["netto_omzet", "2024"].status == "beschikbaar"
+
+
+def test_een_keuzesnapshot_bewaart_alle_dragende_bronnen() -> None:
+    sources = [value("netto_omzet", "100"), value("netto_omzet", "100", origin="F2")]
+    old = [choice("netto_omzet", "esef", "100")]
+
+    taken, _ = snapshot(sources, [document("netto_omzet", "100")], [check("mislukt")], old)
+
+    (kept,) = taken
+    assert (kept.origin, kept.choice_id, kept.choice_reason) == (
+        "keuze",
+        UUID(int=7),
+        "eerder gekozen",
+    )
+    assert [(s.source, s.origin) for s in kept.sources][:2] == [("esef", "F1"), ("esef", "F2")]
+    assert [s.source for s in kept.sources] == ["esef", "esef", "document"]
+    assert kept.document_confirmed
+
+
+def test_bij_een_blokkade_is_alleen_de_documentwaarde_kiesbaar() -> None:
+    manual = [document("netto_omzet", "99")]
+
+    row = rows([value("netto_omzet", "100")], manual, [check("mislukt")])["netto_omzet", "2024"]
+
+    assert row.status == "conflict"
+    assert [(v.value.source, v.choosable) for v in row.values] == [
+        ("esef", False),
+        ("document", True),
+    ]
+
+
+def test_alleen_leidend_zonder_blokkade_telt_automatisch() -> None:
+    sources = [value("netto_omzet", "100")]
+
+    free = rows(sources)["netto_omzet", "2024"]
+    held = rows(sources, found=[check("mislukt")])["netto_omzet", "2024"]
+
+    assert (free.status, free.automatic, free.blocked) == ("leidend", True, None)
+    assert (held.status, held.automatic, held.usable) == ("leidend", False, False)
+    assert held.blocked is not None
+
+
+def test_een_door_een_document_opgeheven_blokkade_staat_niet_open() -> None:
+    sources = [value("netto_omzet", "100")]
+    other = document("netto_omzet", "99")
+    chosen = choice("netto_omzet", "document", "99", str(other.id))
+
+    equal = rows(sources, [document("netto_omzet", "100")], [check("mislukt")])
+    by_choice = rows(sources, [other], [check("mislukt")], [chosen])
+
+    for row in (equal["netto_omzet", "2024"], by_choice["netto_omzet", "2024"]):
+        assert (row.blocked, row.usable, row.attention) == (None, True, None)
+        assert row.block_lifted is not None
+        assert [c.outcome for c in row.checks] == ["mislukt"]  # zichtbaar onder Alles
 
 
 @pytest.mark.parametrize("sources", [[], [value("netto_omzet", "101", "eodhd", origin="L1")]])

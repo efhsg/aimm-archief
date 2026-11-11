@@ -661,6 +661,7 @@ class _CheckFact:
     value: Decimal | None  # None: nil
     decimals: int | None  # None: oneindige precisie (xBRL-JSON zonder `decimals`)
     error: str | None
+    period_error: bool = False  # de periode is onleesbaar; de groep geeft altijd een uitkomst
 
 
 # Entiteit, begin, einde (beide inclusief) en valuta.
@@ -675,8 +676,9 @@ def gross_profit_checks(payload_text: str, report_id: str) -> tuple[FilingCheck,
     en valuta. Elke groep met omzet of brutomarge geeft één uitkomst. De afrondingsafstand
     van een feit met `decimals = d` is 0,5 x 10^(-d), zonder `decimals` nul (xBRL-JSON
     2021); het verschil mag hoogstens de som van de drie afstanden zijn. Een ontbrekend of
-    nil-feit geeft `niet uitvoerbaar`, een onleesbare waarde of precisie `fout` met
-    vindplaats. Een onleesbare levering geeft geen uitkomsten.
+    nil-feit geeft `niet uitvoerbaar`; een onleesbare waarde, precisie of periode, of een
+    berekening die de waarden niet aankan, geeft `fout` met vindplaats, alleen voor die groep.
+    Een onleesbare levering geeft geen uitkomsten.
     """
     try:
         payload = parse_payload(payload_text)
@@ -696,7 +698,7 @@ def gross_profit_checks(payload_text: str, report_id: str) -> tuple[FilingCheck,
     return tuple(
         _gross_profit(report_id, key, groups[key])
         for key in sorted(groups)
-        if any(fact.role != "kostprijs" for fact in groups[key])
+        if any(fact.role != "kostprijs" or fact.period_error for fact in groups[key])
     )
 
 
@@ -722,29 +724,63 @@ def _check_fact(
     if role is None or not isinstance(namespace, str) or not _IFRS_NAMESPACE.fullmatch(namespace):
         return None
     try:
-        start, end = _xbrl_period(period, where)
         currency = _xbrl_currency(namespaces, unit, where)
     except InvalidDeliveryError:
         return None
-    if start is None or (end - start).days + 1 not in _YEAR_DAYS:
+    dates = _check_period(period, where)
+    if dates is None:
         return None
+    start, end, error = dates
     path = f"{report_id} {concept} {period}"
-    error: str | None = None
+    period_error = error is not None
     value: Decimal | None = None
     if raw.get("value") is not None:
         try:
             value = _decimal(raw, "value", where)
         except InvalidDeliveryError as failure:
-            error = str(failure)
+            error = error or str(failure)
         else:
             if value is None:
-                error = f"{where}.value: geen getal"
+                error = error or f"{where}.value: geen getal"
     decimals = raw.get("decimals")
     if decimals is not None and (isinstance(decimals, bool) or not isinstance(decimals, int)):
         error = error or f"{where}.decimals: ongeldige precisie {decimals!r}"
         decimals = None
-    fact = _CheckFact(_CHECK_FACTS[f"ifrs-full:{local}"], path, value, decimals, error)
+    fact = _CheckFact(
+        _CHECK_FACTS[f"ifrs-full:{local}"], path, value, decimals, error, period_error
+    )
     return (entity, start, end, currency), fact
+
+
+def _check_period(period: str, where: str) -> tuple[date, date, str | None] | None:
+    """Begin en einde (inclusief) van een jaarperiode voor de controle, of van een periode
+    die de controle niet kan lezen, met foutreden; None voor een stand, een andere periode of
+    tekst die geen periode is.
+
+    Een periode met en zonder tijdzone of buiten het datumbereik (TypeError, OverflowError in
+    `_xbrl_period`) hoort zonder tijdzone bij haar jaar; lukt ook dat niet, dan gelden de
+    datums zoals geschreven. Zo maakt zo'n feit alleen zijn eigen groep `fout`.
+    """
+    try:
+        start, end = _xbrl_period(period, where)
+    except InvalidDeliveryError:
+        return None
+    except TypeError, OverflowError:
+        pass
+    else:
+        if start is None or (end - start).days + 1 not in _YEAR_DAYS:
+            return None
+        return start, end, None
+    begin, _, finish = period.rpartition("/")
+    if not begin:
+        return None
+    error = f"{where}.dimensions.period: onleesbare periode {period}"
+    begin_at, end_at = (datetime.fromisoformat(p).replace(tzinfo=None) for p in (begin, finish))
+    try:
+        start, end = _xbrl_period(f"{begin_at.isoformat()}/{end_at.isoformat()}", where)
+    except InvalidDeliveryError, OverflowError:
+        return begin_at.date(), end_at.date(), error
+    return (begin_at.date() if start is None else start), end, error
 
 
 def _gross_profit(report_id: str, key: _CheckKey, facts: list[_CheckFact]) -> FilingCheck:
@@ -757,22 +793,29 @@ def _gross_profit(report_id: str, key: _CheckKey, facts: list[_CheckFact]) -> Fi
     if errors:
         return check("fout", "; ".join(str(f.error) for f in errors), (f.path for f in errors))
     chosen: dict[str, tuple[Decimal, Decimal, str]] = {}  # waarde, afstand, bronpad
-    for role in ("omzet", "kostprijs", "brutomarge"):
-        same = [fact for fact in facts if fact.role == role]
-        present = [(fact.value, fact) for fact in same if fact.value is not None]
-        values = {value for value, _ in present}
-        if len(values) > 1:
-            shown = ", ".join(str(value) for value in sorted(values))
-            return check("fout", f"{role} heeft twee waarden ({shown})", (f.path for f in same))
-        if not present:
-            missing = "is nil" if same else "ontbreekt"
-            return check("niet uitvoerbaar", f"{role} {missing}", (f.path for f in facts))
-        # Dezelfde waarde met verschillende precisie: de nauwkeurigste telt.
-        value, fact = min(present, key=lambda item: _distance(item[1].decimals))
-        chosen[role] = (value, _distance(fact.decimals), fact.path)
-    (revenue, *_), (cost, *_), (gross, *_) = chosen.values()
-    difference = revenue - cost - gross
-    tolerance = sum((distance for _, distance, _ in chosen.values()), Decimal(0))
+    try:
+        for role in ("omzet", "kostprijs", "brutomarge"):
+            same = [fact for fact in facts if fact.role == role]
+            present = [(fact.value, fact) for fact in same if fact.value is not None]
+            values = {value for value, _ in present}
+            if len(values) > 1:
+                shown = ", ".join(str(value) for value in sorted(values))
+                return check("fout", f"{role} heeft twee waarden ({shown})", (f.path for f in same))
+            if not present:
+                missing = "is nil" if same else "ontbreekt"
+                return check("niet uitvoerbaar", f"{role} {missing}", (f.path for f in facts))
+            # Dezelfde waarde met verschillende precisie: de nauwkeurigste telt.
+            value, fact = min(present, key=lambda item: _distance(item[1].decimals))
+            chosen[role] = (value, _distance(fact.decimals), fact.path)
+        (revenue, *_), (cost, *_), (gross, *_) = chosen.values()
+        difference = revenue - cost - gross
+        tolerance = sum((distance for _, distance, _ in chosen.values()), Decimal(0))
+    except ArithmeticError as failure:  # decimal: Overflow of InvalidOperation
+        return check(
+            "fout",
+            f"berekening niet uitvoerbaar met deze waarden en precisie ({type(failure).__name__})",
+            (f.path for f in facts),
+        )
     outcome: CheckOutcome = "geslaagd" if abs(difference) <= tolerance else "mislukt"
     return FilingCheck(
         report_id,

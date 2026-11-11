@@ -590,9 +590,11 @@ docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
   de bronnen onderling gelijk zijn; naast ESEF telt een EODHD-verschil daarvoor niet. Een
   keuze voor een ingetrokken waarneming is vervallen en telt niet.
 - `bevestiging` toont onder elke combinatie met een keuze
-  `gekozen: <bron> <waarde> <eenheid> — keuze <id>: <reden>`, of `keuze <id> vervallen`. Is
-  er geen bronwaarde meer, dan staat de combinatie er als `<begrip> <periode>: geen
-  bronwaarde`, met de keuze eronder.
+  `gekozen: <bron> <waarde> <eenheid> — keuze <id>: <reden>`, of `keuze <id> vervallen`. Een
+  combinatie zonder bronwaarde, ook als de bron van een keuze is ingetrokken, staat er als
+  `<begrip> <periode>: ontbrekend`, met de keuze en de aandachtstekst eronder. Daarnaast
+  staan de kalendertekorten bovenaan, zoals in `GET /confirmation`; "aandacht nodig: N"
+  telt de getoonde aandachtspunten.
 - `snapshot maken` neemt per combinatie de actuele keuze, anders de automatisch bruikbare
   waarde (leidend of bevestigd, zonder blokkade); een conflict, blokkade of één bron zonder
   keuze komt er niet in. Daarna volgt de
@@ -607,8 +609,8 @@ docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
   hebben invoer; tekst, reeksen, per-aandeelwaarden en verhoudingen blijven ontbrekend. De
   uitvoer noemt het snapshot-ID, nieuw of bestaand, de uitkomst en de afwijkingen.
 - Een snapshot is onveranderlijk en bewaart de waarden zelf, met herkomst (`bevestigd` voor
-  elke automatische opname, met de dragende bronwaarden en hun vindplaats, of `keuze` met
-  keuze-ID en reden), de uitkomst met de catalogusversie, en de bronregel met de
+  elke automatische opname, of `keuze` met keuze-ID en reden; beide met alle dragende
+  bronwaarden en hun vindplaats), de uitkomst met de catalogusversie, en de bronregel met de
   controle-uitkomsten. Dezelfde opgenomen waarden, peildatum, catalogusversie, bronregel,
   controles en volledigheidsuitkomst geven het bestaande snapshot terug; anders ontstaat
   een nieuw. Een latere keuze, intrekking of import verandert geen bestaand snapshot; een
@@ -638,7 +640,9 @@ om `aimm kalender`. Kalender en import blijven CLI.
   eventueel wat de waarde corrigeert. **Waarneming intrekken** vraagt een reden; de
   waarneming blijft zichtbaar als ingetrokken.
 - **Kies deze waarde** staat bij elke waarde van een conflict en bij de documentwaarde van
-  één bron, met verplichte reden; bij leidend en bevestigd is kiezen niet nodig. De keuze bindt aan de getoonde waarde: heeft een import
+  één bron, met verplichte reden; bij een controleblokkade alleen bij de documentwaarde, en
+  bij leidend en bevestigd is kiezen niet nodig. Een blokkade die een documentwaarde of
+  documentkeuze opheft, staat er als opgeheven en is geen aandachtspunt. De keuze bindt aan de getoonde waarde: heeft een import
   die intussen veranderd, dan weigert de API ("gewijzigd sinds het laden") en laad je
   opnieuw. Onder de regel staat de actuele keuze, of `keuze vervallen`, en de geschiedenis.
 - Een klik op de vindplaats van een documentwaarde opent de leesweergave op die pagina of

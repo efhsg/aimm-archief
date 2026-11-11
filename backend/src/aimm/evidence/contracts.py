@@ -1149,8 +1149,8 @@ OverviewStatus = Literal["bevestigd", "conflict", "leidend", "één bron", "ontb
 @dataclass(frozen=True, slots=True)
 class OverviewValue:
     """Eén actieve bronwaarde; `observation` alleen bij een documentwaarde. `choosable` zegt
-    of de eigenaar haar kan kiezen: elke waarde bij een conflict, bij één bron alleen een
-    documentwaarde."""
+    of Evidence een keuze van haar accepteert: elke waarde bij een conflict, bij één bron
+    alleen een documentwaarde, bij een controleblokkade alleen een documentwaarde."""
 
     value: SourceValue
     observation: ManualObservation | None
@@ -1168,11 +1168,13 @@ class OverviewRow:
     overige keuzes, ook ingetrokken, nieuwste eerst. `choice_needed`: conflict of één bron
     met een documentwaarde, zonder actuele keuze of met een vervallen keuze.
 
-    `notice`, `checks` en `blocked` komen uit de bevestiging. `usable`: een nieuw snapshot
-    neemt hier een bruikbare waarde op (automatisch of door de actuele keuze). `attention`
-    noemt waarom de combinatie aandacht nodig heeft: een onopgelost conflict, een
-    controleblokkade, een vervallen keuze of een ontbrekende waarde die een berekening
-    blokkeert; None als dat niet zo is.
+    `notice` en `checks` komen uit de bevestiging; `blocked` is een open controleblokkade,
+    `block_lifted` een blokkade die een documentwaarde in de opgenomen waarde opheft (geen
+    aandachtspunt). `automatic`: leidend zonder blokkade, dus ESEF telt automatisch, zonder
+    keuze. `usable`: een nieuw snapshot neemt hier een bruikbare waarde op (automatisch of
+    door de actuele keuze). `attention` noemt waarom de combinatie aandacht nodig heeft: een
+    onopgelost conflict, een controleblokkade, een vervallen keuze of een ontbrekende waarde
+    die een berekening blokkeert; None als dat niet zo is.
     """
 
     concept: str
@@ -1192,6 +1194,8 @@ class OverviewRow:
     blocked: str | None = None
     usable: bool = False
     attention: str | None = None
+    automatic: bool = False
+    block_lifted: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
