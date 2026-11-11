@@ -144,6 +144,8 @@ def test_een_stopwoord_van_een_taal_blijft_een_zoekwoord(
     assert sorted(_found(client, ahold, "de OR before")) == [(document, i) for i in (1, 3, 4)]
     assert _found(client, ahold, "before tax") == []
     assert _found(client, ahold, "income -before") == [(document, 2)]
+    # De zoekterm deelt een URL anders op dan de tekstparser; die delen zijn geen stopwoord.
+    assert _found(client, ahold, "tax https://example.com/report.pdf") == []
     (hit,) = _search(client, ahold, "before die")["hits"]
     assert hit["position"] == 4
     assert _marked(hit)

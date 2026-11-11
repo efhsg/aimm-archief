@@ -16,7 +16,7 @@ rapportageverwijzing in `parameters` en het bereik van de selectie in `period_fr
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal, TypeIs, get_args
@@ -208,16 +208,24 @@ def _to_origin(value: Mapping[str, Any]) -> DocumentOrigin:
 #    afstand in een woordgroep;
 # 3. elke plaatshouder wordt de OF van de vormen van dat woord in beide talen.
 # Een term zonder woord met een vorm vindt niets.
-_PASSAGE_TERM_WORDS = (
-    "SELECT websearch_to_tsquery('simple'::regconfig, :term)::text AS structure, "
-    "coalesce((SELECT json_agg(json_build_array(s.lexemes, e.lexemes, n.lexemes)) "
-    "FROM ts_debug('simple'::regconfig, :term) WITH ORDINALITY s "
-    "JOIN ts_debug('english'::regconfig, :term) WITH ORDINALITY e USING (ordinality) "
-    "JOIN ts_debug('dutch'::regconfig, :term) WITH ORDINALITY n USING (ordinality) "
-    "WHERE s.lexemes <> '{}'), '[]'::json) AS words"
+# De vormen komen van de woorden in de structuur zelf, niet van de ruwe term: de zoekterm
+# deelt de tekst anders op dan de tekstparser (`https://example.com/x.pdf` wordt `https` en
+# `/example.com/x.pdf`). Elk woord gaat opnieuw door de parser; een woord dat daar niet als
+# één geheel terugkomt, houdt zijn eigen vorm en is dus nooit een stopwoord.
+_PASSAGE_TERM_STRUCTURE = "SELECT websearch_to_tsquery('simple'::regconfig, :term)::text"
+_PASSAGE_TERM_FORMS = (
+    "SELECT w.word, CASE WHEN bool_or(s.lexemes = ARRAY[w.word]) "
+    "THEN coalesce(array_agg(f.form) FILTER (WHERE s.lexemes = ARRAY[w.word] "
+    "AND f.form IS NOT NULL), '{}') ELSE ARRAY[w.word] END AS forms "
+    "FROM unnest(tsvector_to_array(CAST(:words AS tsvector))) w(word) "
+    "LEFT JOIN LATERAL (SELECT s.lexemes, e.lexemes || n.lexemes AS forms "
+    "FROM ts_debug('simple'::regconfig, w.word) WITH ORDINALITY s "
+    "JOIN ts_debug('english'::regconfig, w.word) WITH ORDINALITY e USING (ordinality) "
+    "JOIN ts_debug('dutch'::regconfig, w.word) WITH ORDINALITY n USING (ordinality)) s "
+    "ON true LEFT JOIN LATERAL unnest(s.forms) f(form) ON true GROUP BY w.word"
 )
 # Een woordvorm in de tekstvorm van een `tsquery`: tussen enkele aanhalingstekens, met een
-# aanhalingsteken verdubbeld en een backslash verdubbeld.
+# aanhalingsteken verdubbeld en een backslash verdubbeld. `tsvector` leest dezelfde vorm.
 _QUERY_LEXEME = re.compile(r"'(?:[^']|'')*'")
 # Een plaatshouder is een woord met een cijfer; beide talen laten dat ongewijzigd.
 _PLACEHOLDER = "'aimm{}'"
@@ -230,20 +238,16 @@ def _quoted(lexeme: str) -> str:
 
 
 def _with_placeholders(
-    structure: str, words: list[list[list[str] | None]]
+    structure: str, words: Sequence[tuple[str, list[str]]]
 ) -> tuple[str, dict[str, str]]:
     """`structure` met elk woord dat in een van beide talen een vorm heeft als plaatshouder,
     en per plaatshouder de OF van die vormen."""
-    forms: dict[str, set[str]] = {}
-    for simple, english, dutch in words:
-        both = {_quoted(lexeme) for lexeme in (*(english or ()), *(dutch or ()))}
-        for lexeme in simple or ():
-            forms.setdefault(_quoted(lexeme), set()).update(both)
+    forms = {_quoted(word): {_quoted(form) for form in options} for word, options in words}
     placeholders: dict[str, str] = {}
     names: dict[str, str] = {}
 
     def placeholder(match: re.Match[str]) -> str:
-        options = sorted(forms.get(match[0], ()))
+        options = sorted(forms[match[0]])
         if not options:
             return _STOPWORD
         if match[0] not in names:
@@ -1397,8 +1401,15 @@ class PostgresEvidenceStore:
         return None if row is None else DocumentPassage(row.document_id, row.position, row.text)
 
     def search_passages(self, security_id: UUID, term: str, limit: int) -> PassageSearch:
-        term_words = self._session.execute(text(_PASSAGE_TERM_WORDS), {"term": term}).one()
-        structure, placeholders = _with_placeholders(term_words.structure, term_words.words)
+        structure = self._session.execute(
+            text(_PASSAGE_TERM_STRUCTURE), {"term": term}
+        ).scalar_one()
+        words = self._session.execute(
+            text(_PASSAGE_TERM_FORMS), {"words": " ".join(_QUERY_LEXEME.findall(structure))}
+        ).all()
+        structure, placeholders = _with_placeholders(
+            structure, [(row.word, row.forms) for row in words]
+        )
         reduced = self._session.execute(
             text("SELECT to_tsquery('english'::regconfig, :structure)::text"),
             {"structure": structure},
