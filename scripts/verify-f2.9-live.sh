@@ -1,26 +1,24 @@
 #!/bin/sh
-# Live-proef F2.9 kalender, bevestiging, handmatige waarneming, keuze en snapshot
-# (eigenaartests van de drie F2.9-specs), alleen op aanvraag, in een eigen wegwerpproject met de
-# code van deze werkboom; nooit aimm-dev.
+# Live-proef F2.9 met bronregel esef-leidend-1 (eigenaartest van .ai/features/esef-leidend),
+# alleen op aanvraag, in een eigen wegwerpproject met de code van deze werkboom; nooit aimm-dev.
 # Maakt Ahold Delhaize aan met de esef-identifier 724500C9GNBV20UYRX36 en de
 # eodhd-identifier AD.AS op één notering, importeert ESEF-filing 23719 (openbaar register,
-# gratis) en de EODHD-fundamentals (één betaalde data-request), legt de boekjaren 2025 en
-# 2024 vast en controleert `kalender toon` en `bevestiging` met letterlijke regels. Daarna
-# downloadt het het officiële Ahold-jaarverslag (gratis, SHA-256 gecontroleerd), voegt het
-# via de API toe, legt twee waarnemingen met pagina 3 als vindplaats vast (één als correctie
-# op EODHD via de CLI, één via de API), controleert de bevestiging met het document als derde
-# bron, verwijdert het document (ingetrokken, niet gewist) en trekt de API-waarneming via de
-# API in. Daarna: een keuze met alleen ESEF wordt geweigerd, de documentwaarde van
-# netto_omzet 2024 wordt gekozen, een snapshot op 2026-03-31 bevat die keuze, na een gratis
-# herimport van de ESEF-filing geeft hetzelfde snapshot-ID, en na intrekken van de keuze
-# ontstaat een nieuw snapshot zonder die waarde terwijl het eerste ongewijzigd blijft. Tot
-# slot de bevestiging en keuzes via de API van het dossier: het overzicht, vier weigeringen
-# zonder opslag (ook een keuze met een andere dan de getoonde waarde), een gebonden keuze
-# en haar intrekking.
+# gratis) en de EODHD-fundamentals (één betaalde data-request) en legt de boekjaren 2025 en
+# 2024 vast. Daarna, vóór elke correctie, de telling (AC10): per status volgens de oude
+# regel (herleid uit dezelfde lokale waarden, zonder oude code) en volgens de nieuwe regel,
+# het aantal bruikbare combinaties en de ESEF-only combinaties over 2024. Dan de
+# automatische opname zonder waarneming of keuze, de rekencontrole per boekjaar en een
+# eerste snapshot. Daarna een documentafwijking: het officiële jaarverslag (gratis, SHA-256
+# gecontroleerd) via de API, een waarneming van 2895000001 EUR voor resultaat vóór belasting
+# 2025 als correctie op ESEF, het conflict, een gebonden keuze met reden (na een weigering
+# van een andere dan de getoonde waarde), een snapshot met die keuze, een gratis herimport
+# met hetzelfde snapshot-ID, en het intrekken van keuze en waarneming: ESEF telt weer
+# automatisch en het eerdere snapshot behoudt zijn gekozen waarde. Tot slot weigeringen
+# zonder opslag (leidend, bevestigd, zonder reden) via CLI en API.
 # Weigert zonder EODHD_API_KEY in de omgeving. De sleutel gaat alleen via de omgeving naar
 # de importcontainer (`-e EODHD_API_KEY`), nooit op een opdrachtregel, in het log of in
-# artifacts/. Heeft EODHD zijn waarden gewijzigd, dan faalt de proef met de afwijkende
-# regel in het log.
+# artifacts/. Hebben ESEF of EODHD hun waarden gewijzigd, dan faalt de proef met de
+# afwijkende regel in het log.
 # Log: artifacts/verify-f2.9-live-<UTC>.log. Gebruik: EODHD_API_KEY=… sh scripts/verify-f2.9-live.sh
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: EODHD_API_KEY=… sh scripts/verify-f2.9-live.sh' >&2; exit 2; }
@@ -50,8 +48,11 @@ pdf_name=financial-statements-and-sustainability-notes.pdf
 #   kies <begrip> <periode> <waarde> <reden>
 #                                         POST /choices met oorsprong en bronpad van de documentwaarde
 #                                         uit GET /confirmation en de gegeven waarde
+#   telling                               AC10: oude regel (herleid), nieuwe regel en ESEF-only 2024
 api_code='
 import json, os, sys, urllib.error, urllib.request
+from collections import Counter
+from decimal import Decimal
 security_id, command, args = sys.argv[1], sys.argv[2], sys.argv[3:]
 base = "http://127.0.0.1:8000/api/v1/securities/" + security_id
 headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
@@ -69,6 +70,15 @@ def show(status, body):
     print(json.dumps(body, ensure_ascii=False))
 def where(row):
     return row["period"]["label"] if row["period"] else row["on_date"]
+def old_status(row):
+    # De regel van vóór esef-leidend-1, alleen binnen deze proef: elk verschil is een conflict,
+    # twee gelijke bronsoorten bevestigd, anders één bron; zonder waarde ontbrekend.
+    values = row["values"]
+    if not values:
+        return "ontbrekend"
+    if len({(Decimal(v["value"]), v["unit"], v["currency"]) for v in values}) > 1:
+        return "conflict"
+    return "bevestigd" if len({v["source"] for v in values}) > 1 else "één bron"
 if command == "post":
     show(*call("POST", args[0], json.loads(args[1])))
 elif command == "overzicht":
@@ -77,7 +87,8 @@ elif command == "overzicht":
     choices = 0
     for row in body["rows"]:
         name = row["concept"] + " " + where(row)
-        print("REGEL", name, row["status"])
+        print("REGEL", name, row["status"], "bruikbaar" if row["usable"] else "niet-bruikbaar",
+            "aandacht=" + (row["attention"] or "geen"))
         for value in row["values"]:
             extra = ""
             if value["observation"]:
@@ -92,6 +103,7 @@ elif command == "overzicht":
             print("GESCHIEDENIS", name, choice["id"], choice["reason"] + ";", state)
         choices += (current is not None) + len(row["history"])
     print("KEUZES", choices)
+    print("WAARNEMINGEN", sum(len(r["withdrawn"]) + sum(v["observation"] is not None for v in r["values"]) for r in body["rows"]))
 elif command == "kies":
     concept, period, value, reason = args
     status, body = call("GET", "/confirmation")
@@ -100,6 +112,36 @@ elif command == "kies":
     show(*call("POST", "/choices", {"concept": concept, "period": period, "source": "document",
         "reason": reason, "origin": document["origin"], "source_path": document["source_path"],
         "value": value}))
+elif command == "telling":
+    status, body = call("GET", "/confirmation")
+    print("HTTP", status)
+    rows = body["rows"]
+    before = Counter(old_status(r) for r in rows)
+    print("TELLING VOOR (oude regel, herleid)")
+    for name in ("bevestigd", "conflict", "één bron", "ontbrekend"):
+        print("  VOOR", name, before[name])
+    print("  VOOR bruikbaar", before["bevestigd"], "van", len(rows))
+    after = Counter(r["status"] for r in rows)
+    usable = sum(r["usable"] for r in rows)
+    print("TELLING NA")
+    for name in ("leidend", "bevestigd", "conflict", "één bron", "ontbrekend"):
+        print("  NA", name, after[name])
+    print("  NA bruikbaar", usable, "van", len(rows))
+    print("  NA aandacht nodig", sum(r["attention"] is not None for r in rows))
+    only = [r for r in rows if r["period_label"] == "2024" and r["values"]
+        and all(v["source"] == "esef" for v in r["values"])]
+    print("WAARDEWINST ESEF-only 2024")
+    for row in only:
+        print("  ESEF-ONLY", row["concept"], where(row), row["values"][0]["value"], row["status"],
+            "bruikbaar" if row["usable"] else "NIET-BRUIKBAAR " + (row["attention"] or ""))
+    print("  ESEF-ONLY aantal", len(only), "(referentie historische notitie: 18)")
+    gain = usable - before["bevestigd"]
+    print("  NETTO WINST", gain, "bruikbare combinaties zonder overtypen")
+    missing = [r["concept"] + " " + where(r) for r in rows if not r["values"]]
+    print("  RESTEREND ontbrekend", len(missing) , ":", ", ".join(missing))
+    print("  RESTEREND kalendertekorten:", "; ".join(g["reason"] for g in body["gaps"]) or "geen")
+    print("TELLING-UITKOMST", "alle-esef-only-bruikbaar" if only and all(r["usable"] for r in only)
+        else "niet-alle-esef-only-bruikbaar", "winst-positief" if gain > 0 else "winst-niet-positief")
 '
 api() { run dc exec -T api python -c "$api_code" "$security_id" "$@"; }
 
@@ -112,6 +154,9 @@ request = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities",
 with urllib.request.urlopen(request, timeout=10) as answer:
     print("EFFECT", json.load(answer)["id"])
 '
+
+# De ingesprongen regels direct onder de regel die begint met $1, in $out.
+below() { awk -v head="$1" 'index($0, head) == 1 { found = 1; next } found && !/^  / { found = 0 } found' "$out"; }
 
 source_commit start
 
@@ -148,19 +193,65 @@ run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --la
     fail "vastleggen 2024 exit $rc"
 run dc exec -T api aimm kalender toon "$security_id" || fail "kalender toon exit $rc"
 
-begin "Bevestiging"
+begin "AC10: telling vóór en na op dezelfde lokale waarden, zonder correcties of keuzes"
+api telling || fail "telling exit $rc"
+expect "HTTP 200"
+expect "TELLING VOOR (oude regel, herleid)"
+expect "TELLING NA"
+expect "WAARDEWINST ESEF-only 2024"
+expect "TELLING-UITKOMST alle-esef-only-bruikbaar winst-positief"
+
+begin "Bevestiging: ESEF leidend, EODHD informatief, controles per boekjaar"
 run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
+expect "Bronregel esef-leidend-1; controles ("
 expect "netto_omzet boekjaar 2025: bevestigd"
-expect "liquide_middelen op 2025-12-28: bevestigd"
-expect "netto_omzet boekjaar 2024: conflict — esef 89356000000.0, eodhd 89357000000.00"
-expect "liquide_middelen op 2024-12-29: conflict — esef 6157000000.0, eodhd 6169000000.00"
-expect "kortlopende_beleggingen op 2024-12-29: conflict — esef 323000000.0, eodhd 40000000.00"
-expect "handelsvorderingen op 2024-12-29: conflict — esef 2721000000.0, eodhd 2946000000.00"
-expect "resultaat_voor_belasting boekjaar 2025: één bron"
-# De bronregel staat direct onder de regel van het begrip.
-sed -n '/^resultaat_voor_belasting boekjaar 2025: één bron$/{n;p;}' "$out" |
-    grep -qF -- "  esef 2895000000.0 EUR — filing $filing" ||
+expect "netto_omzet boekjaar 2024: leidend — ESEF telt automatisch, zonder keuze"
+below "netto_omzet boekjaar 2024: leidend" | grep -qF -- "  EODHD wijkt af, informatief: boekjaar 89357000000.00 EUR; ESEF 89356000000.0 EUR telt" ||
+    fail "verwacht onder netto_omzet boekjaar 2024: het EODHD-verschil als informatief"
+below "netto_omzet boekjaar 2024: leidend" | grep -qF -- "  toepassing: telt in een nieuw snapshot" ||
+    fail "verwacht onder netto_omzet boekjaar 2024: telt in een nieuw snapshot"
+expect "resultaat_voor_belasting boekjaar 2025: leidend — ESEF telt automatisch, zonder keuze"
+below "resultaat_voor_belasting boekjaar 2025: leidend" | grep -qF -- "  esef 2895000000.0 EUR — filing $filing" ||
     fail "verwacht onder resultaat_voor_belasting boekjaar 2025: esef 2895000000.0 EUR — filing $filing"
+below "resultaat_voor_belasting boekjaar 2025: leidend" | grep -qF -- "  toepassing: telt in een nieuw snapshot" ||
+    fail "verwacht onder resultaat_voor_belasting boekjaar 2025: telt in een nieuw snapshot"
+for year in 2024 2025; do
+    case $year in
+        2024) span="2024-01-01 t/m 2024-12-29" ;;
+        2025) span="2024-12-30 t/m 2025-12-28" ;;
+    esac
+    check_line=$(grep -F -- "  controle omzet_kostprijs_brutomarge filing $filing $span: " "$out" | head -n 1)
+    [ -n "$check_line" ] || fail "geen controle voor boekjaar $year in filing $filing"
+    say "Controle $year (filing, verschil, tolerantie):$check_line"
+    case $check_line in
+        *": geslaagd — "*) ;;
+        *) fail "controle boekjaar $year niet geslaagd:$check_line" ;;
+    esac
+done
+api overzicht || fail "overzicht exit $rc"
+expect "REGEL resultaat_voor_belasting 2025 leidend bruikbaar aandacht=geen"
+expect "ACTUELE KEUZE resultaat_voor_belasting 2025 geen"
+expect "REGEL netto_omzet 2024 leidend bruikbaar aandacht=geen"
+expect "KEUZES 0"
+expect "WAARNEMINGEN 0"
+say "AUTO resultaat_voor_belasting 2025: 2895000000 EUR; geen waarneming of keuze"
+say "AUTO netto_omzet 2024: 89356000000 EUR; EODHD-verschil informatief"
+say "CONTROLE omzet_kostprijs_brutomarge 2024: geslaagd"
+say "CONTROLE omzet_kostprijs_brutomarge 2025: geslaagd"
+
+begin "Snapshot met peildatum 2026-03-31, vóór de correctie"
+run dc exec -T api aimm snapshot maken "$security_id" --peildatum 2026-03-31 ||
+    fail "snapshot maken exit $rc"
+first_snapshot_id=$(sed -n 's/^Snapshot \([0-9a-f-]\{36\}\) (nieuw): .*/\1/p' "$out")
+[ -n "$first_snapshot_id" ] || fail "geen snapshot-ID"
+run dc exec -T api aimm snapshot toon "$security_id" "$first_snapshot_id" || fail "snapshot toon exit $rc"
+expect "  resultaat_voor_belasting boekjaar 2025: 2895000000.0 EUR — bevestigd: esef 2895000000.0 (filing $filing, "
+expect "  netto_omzet boekjaar 2024: 89356000000.0 EUR — bevestigd: esef 89356000000.0 (filing $filing, "
+# De afwijkende EODHD-waarde draagt de opgenomen omzet niet.
+case $(grep -F -- "  netto_omzet boekjaar 2024: " "$out") in
+    *eodhd*) fail "netto_omzet boekjaar 2024 noemt een EODHD-bron in het snapshot" ;;
+esac
+expect "Bronregel esef-leidend-1; controles ("
 
 begin "Jaarverslag 2025 downloaden (gratis), hash controleren en via de API toevoegen"
 # argv: URL, verwachte SHA-256, effect-ID, bestandsnaam. Wacht tot de extractie klaar is.
@@ -198,91 +289,56 @@ expect "EXTRACTIE gereed"
 document_id=$(sed -n 's/^DOCUMENT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$document_id" ] || fail "geen document-ID"
 
-begin "Waarnemingen vastleggen met fysieke pagina 3 (resultatenrekening) als vindplaats, via de CLI en de API"
-run dc exec -T api aimm waarneming vastleggen "$security_id" --begrip netto_omzet --periode 2024 \
-    --waarde 89356000000 --valuta EUR --document "$document_id" --positie 3 \
-    --reden "Resultatenrekening jaarverslag 2025, vergelijkende cijfers 2024" --corrigeert eodhd ||
-    fail "vastleggen netto_omzet exit $rc"
-expect "netto_omzet boekjaar 2024 (2024-01-01 t/m 2024-12-29) 89356000000 EUR — $pdf_name p. 3"
-expect "; corrigeert eodhd 89357000000.00 — levering "
-revenue_id=$(sed -n 's/^Vastgelegd: waarneming \([0-9a-f-]\{36\}\): .*/\1/p' "$out")
-[ -n "$revenue_id" ] || fail "geen waarneming-ID voor netto_omzet"
-api post /observations '{"concept":"resultaat_voor_belasting","period":"2025","value":"2895000000","currency":"EUR","document_id":"'"$document_id"'","position":3,"reason":"Resultatenrekening jaarverslag 2025"}' ||
+begin "Documentafwijking: waarneming van 2895000001 EUR als correctie op ESEF, via de API"
+api post /observations '{"concept":"resultaat_voor_belasting","period":"2025","value":"2895000001","currency":"EUR","document_id":"'"$document_id"'","position":3,"reason":"Proef: afwijkende documentwaarde","corrects":"esef"}' ||
     fail "vastleggen resultaat_voor_belasting via de API exit $rc"
 expect "HTTP 201"
 expect "\"location\": \"$pdf_name p. 3\""
 pretax_id=$(sed -n 's/^{"id": "\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
 [ -n "$pretax_id" ] || fail "geen waarneming-ID voor resultaat_voor_belasting"
-
-begin "Bevestiging met het document als derde bron"
 run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
-expect "netto_omzet boekjaar 2024: conflict — esef 89356000000.0, eodhd 89357000000.00, document 89356000000"
-expect "  document 89356000000 EUR — waarneming $revenue_id, $pdf_name p. 3; corrigeert eodhd 89357000000.00 — levering "
-expect "resultaat_voor_belasting boekjaar 2025: bevestigd"
-expect "  document 2895000000 EUR — waarneming $pretax_id, $pdf_name p. 3"
-expect "netto_omzet boekjaar 2025: bevestigd"
-expect "liquide_middelen op 2025-12-28: bevestigd"
-expect "liquide_middelen op 2024-12-29: conflict — esef 6157000000.0, eodhd 6169000000.00"
-expect "kortlopende_beleggingen op 2024-12-29: conflict — esef 323000000.0, eodhd 40000000.00"
-expect "handelsvorderingen op 2024-12-29: conflict — esef 2721000000.0, eodhd 2946000000.00"
+expect "resultaat_voor_belasting boekjaar 2025: conflict — esef 2895000000.0, document 2895000001"
+expect "  document 2895000001 EUR — waarneming $pretax_id, $pdf_name p. 3; corrigeert esef 2895000000.0 — filing $filing"
+expect "netto_omzet boekjaar 2024: leidend — ESEF telt automatisch, zonder keuze"
+api overzicht || fail "overzicht exit $rc"
+expect "REGEL resultaat_voor_belasting 2025 conflict niet-bruikbaar aandacht=onopgelost conflict"
+expect "REGEL netto_omzet 2024 leidend bruikbaar aandacht=geen"
+expect "REGEL netto_omzet 2025 bevestigd bruikbaar aandacht=geen"
+say "BLOKKADE resultaat_voor_belasting 2025: documentconflict"
 
-begin "Document verwijderen via de API: ingetrokken, niet gewist"
-# argv: effect-ID, document-ID. Verwijdert en toont daarna de documentlijst.
-delete_code='
-import json, os, sys, urllib.request
-base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] + "/documents"
-headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
-request = urllib.request.Request(base + "/" + sys.argv[2], method="DELETE", headers=headers)
-with urllib.request.urlopen(request, timeout=30) as answer:
-    body = answer.read()
-    print("DELETE", answer.status, json.loads(body)["withdrawn_at"] if body else "-")
-with urllib.request.urlopen(urllib.request.Request(base, headers=headers), timeout=30) as answer:
-    for document in json.load(answer):
-        print("LIJST", document["id"], document["filename"], "ingetrokken", document["withdrawn_at"])
-'
-run dc exec -T api python -c "$delete_code" "$security_id" "$document_id" ||
-    fail "verwijderen exit $rc"
-expect_regex "^DELETE 200 [0-9]{4}-"
-expect_regex "^LIJST $document_id $pdf_name ingetrokken [0-9]{4}-"
+begin "Gebonden keuze via de API: een andere dan de getoonde waarde wordt geweigerd, de getoonde gekozen"
+api overzicht || fail "overzicht exit $rc"
+choices_before=$(sed -n 's/^KEUZES \([0-9]*\)$/\1/p' "$out")
+[ "$choices_before" = 0 ] || fail "verwacht nog geen keuzes, gevonden: $choices_before"
+api kies resultaat_voor_belasting 2025 2895000002 "Proef: andere waarde" || fail "keuze exit $rc"
+expect "HTTP 422"
+expect "gewijzigd sinds het laden"
+api overzicht || fail "overzicht exit $rc"
+expect "KEUZES 0"
+api kies resultaat_voor_belasting 2025 2895000001 "Proef: documentcorrectie" || fail "keuze exit $rc"
+expect "HTTP 201"
+expect "\"value\": \"2895000001\""
+expect "\"source\": \"document\""
+choice_id=$(sed -n 's/^{"id": "\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
+[ -n "$choice_id" ] || fail "geen keuze-ID van de API"
+api overzicht || fail "overzicht exit $rc"
+expect "ACTUELE KEUZE resultaat_voor_belasting 2025 $choice_id 2895000001: Proef: documentcorrectie"
+expect "REGEL resultaat_voor_belasting 2025 conflict bruikbaar aandacht=geen"
 
-begin "Waarneming van resultaat_voor_belasting intrekken via de API"
-api post "/observations/$pretax_id/withdrawal" '{"reason":"Proef: intrekken na een tikfout"}' ||
-    fail "intrekken via de API exit $rc"
-expect "HTTP 200"
-expect "\"withdrawal_reason\": \"Proef: intrekken na een tikfout\""
-run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
-expect "resultaat_voor_belasting boekjaar 2025: één bron"
-expect "netto_omzet boekjaar 2024: conflict — esef 89356000000.0, eodhd 89357000000.00, document 89356000000"
-
-begin "Keuze: een waarde van alleen ESEF is niet te kiezen"
-if run dc exec -T api aimm keuze vastleggen "$security_id" --begrip resultaat_voor_belasting \
-    --periode 2025 --bron esef --reden "Proef: alleen ESEF"; then
-    fail "keuze met alleen ESEF had moeten falen"
-fi
-expect "Een waarde van alleen ESEF is niet te kiezen"
-
-begin "Keuze: de documentwaarde van netto_omzet 2024"
-run dc exec -T api aimm keuze vastleggen "$security_id" --begrip netto_omzet --periode 2024 \
-    --bron document --reden "jaarverslag p. 3" || fail "keuze vastleggen exit $rc"
-expect "netto_omzet boekjaar 2024 (2024-01-01 t/m 2024-12-29) document 89356000000 EUR — waarneming $revenue_id"
-choice_id=$(sed -n 's/^Vastgelegd: keuze \([0-9a-f-]\{36\}\): .*/\1/p' "$out")
-[ -n "$choice_id" ] || fail "geen keuze-ID"
-run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
-expect "netto_omzet boekjaar 2024: conflict"
-# De keuzeregel staat onder de regel van het begrip, vóór het volgende begrip.
-awk '/^netto_omzet boekjaar 2024: conflict/ { found = 1; next } found && !/^  / { found = 0 } found' "$out" |
-    grep -qF -- "  gekozen: document 89356000000 EUR — keuze $choice_id: jaarverslag p. 3" ||
-    fail "verwacht onder netto_omzet boekjaar 2024: gekozen: document 89356000000 EUR — keuze $choice_id"
-
-begin "Snapshot met peildatum 2026-03-31"
+begin "Snapshot met de keuze; andere waarden blijven beschikbaar"
 run dc exec -T api aimm snapshot maken "$security_id" --peildatum 2026-03-31 ||
     fail "snapshot maken exit $rc"
-expect_regex "^Snapshot [0-9a-f-]{36} \(nieuw\): peildatum 2026-03-31, catalogusversie 5, "
 snapshot_id=$(sed -n 's/^Snapshot \([0-9a-f-]\{36\}\) (nieuw): .*/\1/p' "$out")
-[ -n "$snapshot_id" ] || fail "geen snapshot-ID"
+[ -n "$snapshot_id" ] && [ "$snapshot_id" != "$first_snapshot_id" ] ||
+    fail "verwacht een nieuw snapshot-ID met de keuze"
 run dc exec -T api aimm snapshot toon "$security_id" "$snapshot_id" || fail "snapshot toon exit $rc"
-expect "  netto_omzet boekjaar 2024: 89356000000 EUR — keuze $choice_id: jaarverslag p. 3"
-revenue_line=$(grep -F -- "  netto_omzet boekjaar 2024: " "$out")
+expect "  resultaat_voor_belasting boekjaar 2025: 2895000001 EUR — keuze $choice_id: Proef: documentcorrectie (document 2895000001 (waarneming $pretax_id, $pdf_name p. 3))"
+expect "  netto_omzet boekjaar 2024: 89356000000.0 EUR — bevestigd: esef 89356000000.0 (filing $filing, "
+# De CLI noemt alleen afwijkingen; een beschikbare combinatie staat er niet tussen.
+expect_not "resultaat_voor_belasting (V) boekjaar 2025: "
+expect_not "netto_omzet (V) boekjaar 2024: "
+chosen_line=$(grep -F -- "  resultaat_voor_belasting boekjaar 2025: " "$out")
+say "KEUZE resultaat_voor_belasting 2025: 2895000001 EUR; document; Proef: documentcorrectie"
 
 begin "Herimport van ESEF-filing $filing (gratis) en hetzelfde snapshot"
 run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" --force ||
@@ -291,68 +347,56 @@ expect "Import esef filing $filing (boekjaar tot 2025-12-28): "
 run dc exec -T api aimm snapshot maken "$security_id" --peildatum 2026-03-31 ||
     fail "snapshot maken exit $rc"
 expect "Snapshot $snapshot_id (bestaand): peildatum 2026-03-31"
+api overzicht || fail "overzicht exit $rc"
+expect "ACTUELE KEUZE resultaat_voor_belasting 2025 $choice_id 2895000001: Proef: documentcorrectie"
+say "HERIMPORT: zelfde snapshot-ID"
 
-begin "Keuze intrekken: een nieuw snapshot zonder netto_omzet 2024, het eerste ongewijzigd"
+begin "Keuze en afwijkende waarneming intrekken: ESEF telt weer automatisch"
 run dc exec -T api aimm keuze intrekken "$security_id" "$choice_id" \
     --reden "Proef: keuze intrekken" || fail "keuze intrekken exit $rc"
-expect "Ingetrokken: keuze $choice_id: netto_omzet boekjaar 2024"
+expect "Ingetrokken: keuze $choice_id: resultaat_voor_belasting boekjaar 2025"
+api post "/observations/$pretax_id/withdrawal" '{"reason":"Proef: afwijkende waarneming intrekken"}' ||
+    fail "intrekken via de API exit $rc"
+expect "HTTP 200"
+run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
+expect "resultaat_voor_belasting boekjaar 2025: leidend — ESEF telt automatisch, zonder keuze"
 run dc exec -T api aimm snapshot maken "$security_id" --peildatum 2026-03-31 ||
     fail "snapshot maken exit $rc"
-new_snapshot_id=$(sed -n 's/^Snapshot \([0-9a-f-]\{36\}\) (nieuw): .*/\1/p' "$out")
-[ -n "$new_snapshot_id" ] && [ "$new_snapshot_id" != "$snapshot_id" ] ||
-    fail "verwacht een nieuw snapshot-ID na het intrekken"
-run dc exec -T api aimm snapshot toon "$security_id" "$new_snapshot_id" ||
-    fail "snapshot toon exit $rc"
-expect_not "netto_omzet boekjaar 2024:"
+restored_id=$(sed -n 's/^Snapshot \([0-9a-f-]\{36\}\) (\(nieuw\|bestaand\)): .*/\1/p' "$out")
+[ -n "$restored_id" ] && [ "$restored_id" != "$snapshot_id" ] ||
+    fail "verwacht een ander snapshot-ID na het intrekken"
+run dc exec -T api aimm snapshot toon "$security_id" "$restored_id" || fail "snapshot toon exit $rc"
+expect "  resultaat_voor_belasting boekjaar 2025: 2895000000.0 EUR — bevestigd: esef 2895000000.0 (filing $filing, "
+expect "  netto_omzet boekjaar 2024: 89356000000.0 EUR — bevestigd: esef 89356000000.0 (filing $filing, "
+say "HERSTEL resultaat_voor_belasting 2025: 2895000000 EUR; ESEF automatisch"
 run dc exec -T api aimm snapshot toon "$security_id" "$snapshot_id" || fail "snapshot toon exit $rc"
-expect "$revenue_line"
+expect "$chosen_line"
+say "HISTORIE: eerder snapshot ongewijzigd"
 
-begin "API van het dossier: het overzicht na de stappen hierboven"
+begin "Weigeringen zonder opslag: leidend, bevestigd en zonder reden, via CLI en API"
 api overzicht || fail "overzicht exit $rc"
-expect "HTTP 200"
-expect "REGEL netto_omzet 2024 conflict"
-expect "WAARDE netto_omzet 2024 document 89356000000 positie 3 document $document_id"
-expect "GESCHIEDENIS netto_omzet 2024 $choice_id jaarverslag p. 3; ingetrokken: Proef: keuze intrekken"
-expect "ACTUELE KEUZE netto_omzet 2024 geen"
-expect "REGEL resultaat_voor_belasting 2025 één bron"
-expect "INGETROKKEN WAARNEMING resultaat_voor_belasting 2025 $pretax_id: Proef: intrekken na een tikfout"
 choices_before=$(sed -n 's/^KEUZES \([0-9]*\)$/\1/p' "$out")
 [ -n "$choices_before" ] || fail "geen aantal keuzes"
-
-begin "API van het dossier: vier weigeringen zonder opslag"
-api post /choices '{"concept":"resultaat_voor_belasting","period":"2025","source":"esef","reason":"Proef: alleen ESEF"}' ||
+if run dc exec -T api aimm keuze vastleggen "$security_id" --begrip resultaat_voor_belasting \
+    --periode 2025 --bron esef --reden "Proef: leidend"; then
+    fail "keuze bij leidend had moeten falen"
+fi
+expect "is leidend: de ESEF-waarde telt automatisch; geen keuze nodig"
+api post /choices '{"concept":"resultaat_voor_belasting","period":"2025","source":"esef","reason":"Proef: leidend"}' ||
     fail "keuze exit $rc"
 expect "HTTP 422"
-expect "Een waarde van alleen ESEF is niet te kiezen"
+expect "geen keuze nodig"
 api post /choices '{"concept":"netto_omzet","period":"2025","source":"esef","reason":"Proef: bevestigd"}' ||
     fail "keuze exit $rc"
 expect "HTTP 422"
 expect "bevestigd; geen keuze nodig"
-api post /choices '{"concept":"netto_omzet","period":"2024","source":"document","reason":""}' ||
+api post /choices '{"concept":"netto_omzet","period":"2024","source":"esef","reason":""}' ||
     fail "keuze exit $rc"
 expect "HTTP 422"
 expect "Reden is verplicht"
-api kies netto_omzet 2024 89357000000 "Proef: andere waarde" || fail "keuze exit $rc"
-expect "HTTP 422"
-expect "gewijzigd sinds het laden"
 api overzicht || fail "overzicht exit $rc"
 expect "KEUZES $choices_before"
-
-begin "API van het dossier: een gebonden keuze en haar intrekking"
-api kies netto_omzet 2024 89356000000 "API-proef" || fail "keuze exit $rc"
-expect "HTTP 201"
-expect "\"value\": \"89356000000\""
-api_choice_id=$(sed -n 's/^{"id": "\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
-[ -n "$api_choice_id" ] || fail "geen keuze-ID van de API"
-api overzicht || fail "overzicht exit $rc"
-expect "ACTUELE KEUZE netto_omzet 2024 $api_choice_id 89356000000: API-proef"
-expect "GESCHIEDENIS netto_omzet 2024 $choice_id jaarverslag p. 3; ingetrokken: Proef: keuze intrekken"
-api post "/choices/$api_choice_id/withdrawal" '{"reason":"Proef: API-keuze intrekken"}' ||
-    fail "keuze intrekken exit $rc"
-expect "HTTP 200"
-api overzicht || fail "overzicht exit $rc"
-expect "ACTUELE KEUZE netto_omzet 2024 geen"
-expect "GESCHIEDENIS netto_omzet 2024 $api_choice_id API-proef; ingetrokken: Proef: API-keuze intrekken"
+say "WEIGERING leidend: geen keuze nodig; niets opgeslagen"
 
 begin "Sleutel nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
@@ -361,4 +405,4 @@ grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in he
 say "Sleutel niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: kalender, bevestiging, waarnemingen, keuze, snapshots en de API van het dossier met filing $filing, EODHD-fundamentals $code en het jaarverslag (SHA-256 $pdf_sha)"
+say "VERIFICATIE GESLAAGD: ESEF leidend met filing $filing, EODHD-fundamentals $code, telling, controles, documentconflict, keuze, herstel en onveranderlijke snapshots (jaarverslag SHA-256 $pdf_sha)"

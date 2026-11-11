@@ -2276,6 +2276,17 @@
             },
             "type": "array",
             "title": "Rows"
+          },
+          "source_rule": {
+            "type": "string",
+            "title": "Source Rule"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/FilingCheck"
+            },
+            "type": "array",
+            "title": "Checks"
           }
         },
         "type": "object",
@@ -2283,10 +2294,12 @@
           "calendar",
           "missing_sources",
           "gaps",
-          "rows"
+          "rows",
+          "source_rule",
+          "checks"
         ],
         "title": "ConfirmationResponse",
-        "description": "De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de\nbronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist."
+        "description": "De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de\nbronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;\n`source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde\nESEF-filings."
       },
       "ConfirmationRowResponse": {
         "properties": {
@@ -2340,6 +2353,7 @@
             "enum": [
               "bevestigd",
               "conflict",
+              "leidend",
               "één bron",
               "ontbrekend"
             ],
@@ -2390,6 +2404,50 @@
             },
             "type": "array",
             "title": "History"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/FilingCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked"
+          },
+          "usable": {
+            "type": "boolean",
+            "title": "Usable"
+          },
+          "attention": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attention"
           }
         },
         "type": "object",
@@ -2405,10 +2463,15 @@
           "values",
           "withdrawn",
           "current_choice",
-          "history"
+          "history",
+          "notice",
+          "checks",
+          "blocked",
+          "usable",
+          "attention"
         ],
         "title": "ConfirmationRowResponse",
-        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk."
+        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-1, zoals Evidence haar afleidt: `leidend` telt automatisch,\n`notice` is een informatief EODHD-verschil, `checks` de ESEF-controles over deze\nperiode, `blocked` een controleblokkade, `usable` of een nieuw snapshot hier een\nbruikbare waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
       },
       "CreateSecurityRequest": {
         "properties": {
@@ -2917,6 +2980,83 @@
         ],
         "title": "ExtractionResponse",
         "description": "De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of\ntekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en\nbij `mislukt`."
+      },
+      "FilingCheck": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "title": "Report Id"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "geslaagd",
+              "mislukt",
+              "fout",
+              "niet uitvoerbaar"
+            ],
+            "title": "Outcome"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paths",
+            "default": []
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tolerance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_id",
+          "start",
+          "end",
+          "currency",
+          "outcome",
+          "reason"
+        ],
+        "title": "FilingCheck",
+        "description": "De controle `Revenue - CostOfSales = GrossProfit` in één opgeslagen ESEF-filing over\néén jaarperiode (`start` en `end` inclusief) en valuta.\n\n`mislukt` en `fout` blokkeren de automatische opname van `CHECKED_CONCEPTS` in die\nperiode; `niet uitvoerbaar` blokkeert niet. `paths` wijst de feiten aan, `difference`\n(omzet - kostprijs - brutomarge) en `tolerance` staan er alleen bij geslaagd of mislukt."
       },
       "FiscalPeriodResponse": {
         "properties": {

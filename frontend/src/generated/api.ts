@@ -674,7 +674,9 @@ export interface components {
         /**
          * ConfirmationResponse
          * @description De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de
-         *     bronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist.
+         *     bronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;
+         *     `source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde
+         *     ESEF-filings.
          */
         ConfirmationResponse: {
             /** Calendar */
@@ -685,12 +687,21 @@ export interface components {
             gaps: components["schemas"]["CalendarGap"][];
             /** Rows */
             rows: components["schemas"]["ConfirmationRowResponse"][];
+            /** Source Rule */
+            source_rule: string;
+            /** Checks */
+            checks: components["schemas"]["FilingCheck"][];
         };
         /**
          * ConfirmationRowResponse
          * @description Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het
          *     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
          *     als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.
+         *
+         *     Bronregel esef-leidend-1, zoals Evidence haar afleidt: `leidend` telt automatisch,
+         *     `notice` is een informatief EODHD-verschil, `checks` de ESEF-controles over deze
+         *     periode, `blocked` een controleblokkade, `usable` of een nieuw snapshot hier een
+         *     bruikbare waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft.
          */
         ConfirmationRowResponse: {
             /** Concept */
@@ -709,7 +720,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "bevestigd" | "conflict" | "één bron" | "ontbrekend";
+            status: "bevestigd" | "conflict" | "leidend" | "één bron" | "ontbrekend";
             /** Reason */
             reason: string | null;
             /** Choice Needed */
@@ -721,6 +732,16 @@ export interface components {
             current_choice: components["schemas"]["ChoiceResponse"] | null;
             /** History */
             history: components["schemas"]["ChoiceResponse"][];
+            /** Notice */
+            notice: string | null;
+            /** Checks */
+            checks: components["schemas"]["FilingCheck"][];
+            /** Blocked */
+            blocked: string | null;
+            /** Usable */
+            usable: boolean;
+            /** Attention */
+            attention: string | null;
         };
         /** CreateSecurityRequest */
         CreateSecurityRequest: {
@@ -916,6 +937,47 @@ export interface components {
             started_at: string;
             /** Finished At */
             finished_at: string | null;
+        };
+        /**
+         * FilingCheck
+         * @description De controle `Revenue - CostOfSales = GrossProfit` in één opgeslagen ESEF-filing over
+         *     één jaarperiode (`start` en `end` inclusief) en valuta.
+         *
+         *     `mislukt` en `fout` blokkeren de automatische opname van `CHECKED_CONCEPTS` in die
+         *     periode; `niet uitvoerbaar` blokkeert niet. `paths` wijst de feiten aan, `difference`
+         *     (omzet - kostprijs - brutomarge) en `tolerance` staan er alleen bij geslaagd of mislukt.
+         */
+        FilingCheck: {
+            /** Report Id */
+            report_id: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "geslaagd" | "mislukt" | "fout" | "niet uitvoerbaar";
+            /** Reason */
+            reason: string;
+            /**
+             * Paths
+             * @default []
+             */
+            paths: string[];
+            /** Difference */
+            difference?: string | null;
+            /** Tolerance */
+            tolerance?: string | null;
         };
         /** FiscalPeriodResponse */
         FiscalPeriodResponse: {

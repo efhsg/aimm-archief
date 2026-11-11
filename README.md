@@ -28,7 +28,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
-| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging, waarneming, keuze en snapshot (F2.9), ook via de API van het dossier, met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging met bronregel esef-leidend-1 (telling vóór en na, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier, met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
@@ -485,16 +485,37 @@ docker compose run --rm api aimm bevestiging <effect-id>
   Hetzelfde label opnieuw vastleggen vervangt de actuele periode; de vorige blijft bewaard.
   Ongeldige invoer geeft exit 1 met de reden en legt niets vast.
 - `bevestiging` geeft per begrip (catalogusvolgorde) en periode (chronologisch) één status,
-  met de waarde en vindplaats per bron: **conflict** (twee gekoppelde waarden verschillen,
-  ook binnen ESEF, EODHD of de documenten), **bevestigd** (minstens twee bronsoorten en
-  alle waarden gelijk) of **één bron**. De bronsoorten zijn `esef`, `eodhd` en `document`
+  met de waarde en vindplaats per bron. De bronsoorten zijn `esef`, `eodhd` en `document`
   (de niet-ingetrokken handmatige waarnemingen). Gelijk is numeriek gelijk met dezelfde
   eenheid en valuta, zonder afrondingsmarge. EODHD koppelt via de EODHD-sleutel van de
   kalender. ESEF en documenten koppelen op de echte datums: een stroom aan de periode met
   dezelfde begin- en einddatum (bij ESEF alleen een boekjaar), een stand aan het einde van
-  een vastgelegde periode. Bij een conflict tussen bronnen noemt de reden de waarde per
-  bronsoort in de volgorde esef, eodhd, document. Daarna volgen de niet-gekoppelde waarden
-  en het aantal per status. Niets wordt gekozen of opgeslagen.
+  een vastgelegde periode. Niets wordt gekozen of opgeslagen.
+- Met een ESEF-waarde geldt bronregel **esef-leidend-1**: een eenduidige ESEF-waarde is
+  **leidend** en telt automatisch, of **bevestigd** als EODHD of een document dezelfde
+  waarde geeft. Een afwijkende EODHD-waarde is een informatieve melding, geen conflict. Een
+  afwijkende actieve documentwaarde of een herpresentatie tussen filings is een
+  **conflict**. Zonder ESEF gelden de regels van F2.9: **conflict** (twee waarden
+  verschillen, ook binnen EODHD of de documenten), **bevestigd** (minstens twee
+  bronsoorten, alle waarden gelijk) of **één bron**; een waarde van alleen EODHD telt niet
+  vanzelf. Bij een conflict noemt de reden de waarde per bronsoort.
+- De uitvoer begint met de ESEF-controles (zie hieronder). Per combinatie volgen de
+  bronwaarden, een informatief EODHD-verschil, de controles over die periode, een
+  eventuele blokkade en de toepassing: telt de combinatie in een nieuw snapshot, en heeft
+  ze aandacht nodig. Daarna de niet-gekoppelde waarden, het aantal bruikbare combinaties
+  en het aantal per status.
+
+**Rekencontrole op ESEF-filings.** Bij elk lezen controleert Evidence in de opgeslagen
+levering van elke geselecteerde filing per jaarperiode en valuta
+`Revenue − CostOfSales = GrossProfit`, met alleen niet-dimensionale IFRS-feiten. De
+tolerantie is de som van de afrondingsafstanden (`0,5 × 10^(-decimals)` per feit, nul
+zonder `decimals`). Uitkomst: `geslaagd`, `mislukt`, `fout` (een onleesbare waarde of
+precisie, met vindplaats) of `niet uitvoerbaar` (een feit ontbreekt of is nil). `mislukt`
+of `fout` in één filing blokkeert de automatische opname van `netto_omzet` en `brutomarge`
+voor die periode, ook als een andere filing dezelfde waarde geeft. Een gelijke actieve
+documentwaarde draagt één combinatie alsnog; de bevinding blijft zichtbaar. Andere
+perioden en begrippen blijven bruikbaar. De controle verandert de import niet en doet geen
+request; EODHD telt er niet in mee. Een geslaagde controle bewijst geen juiste tagbetekenis.
 
 De notering per bron volgt dezelfde regel als de import: precies één geldige identifier.
 Zonder identifier meldt de uitvoer dat die bron ontbreekt (exit 0). Met meer dan één
@@ -537,8 +558,10 @@ waarnaar een waarneming verwijst, wordt bij verwijderen ingetrokken (zie
 ## Keuze en snapshot (F2.9)
 
 Een snapshot legt per begrip en periode vast welke waarde een analyse gebruikt. Een waarde
-met status **bevestigd** telt vanzelf. Bij een **conflict** en bij **één bron** kiest de
-eigenaar, met reden. Ook deze commando's gebruiken alleen lokale gegevens:
+met status **leidend** of **bevestigd** telt vanzelf, tenzij een ESEF-controle haar
+blokkeert. Bij een **conflict** en bij **één bron** met een documentwaarde kiest de
+eigenaar, met reden. Automatische selectie schrijft geen keuze. Ook deze commando's
+gebruiken alleen lokale gegevens:
 
 ```sh
 docker compose run --rm api aimm keuze vastleggen <effect-id> --begrip netto_omzet --periode 2024 \
@@ -551,40 +574,48 @@ docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
 - `keuze vastleggen` kiest een waarde die de actuele bevestiging voor dit begrip en deze
   periode toont. Bij een stand is de periode het label van de periode waarvan het einde de
   datum is. Bij één bron is alleen een documentwaarde te kiezen: leg voor een waarde van
-  alleen ESEF of EODHD eerst een [waarneming](#handmatige-waarneming-met-documentvindplaats-f29)
-  vast. Heeft de bron meer dan één verschillende waarde, dan noemt `--oorsprong` het
+  alleen EODHD eerst een [waarneming](#handmatige-waarneming-met-documentvindplaats-f29)
+  vast. Bij een controleblokkade omzeilt opnieuw kiezen de blokkade niet; leg dan een
+  documentwaarde vast. Heeft de bron meer dan één verschillende waarde, dan noemt `--oorsprong` het
   filing-, leverings- of waarneming-ID, of het bronpad: één EODHD-levering kan op dezelfde
   datum een jaar- en een kwartaalstand geven. De keuze bewaart de gekozen waarde zelf, met
   vindplaats en de periode zoals in de kalender. Geweigerd, met de reden en exit 1: een
   onbekend effect of begrip, een label buiten de kalender, geen waarde van die bron, een
-  bron met meer waarden zonder (passende) oorsprong, een bevestigde waarde ("bevestigd;
-  geen keuze nodig"), één bron ESEF of EODHD, en een lege reden.
+  bron met meer waarden zonder (passende) oorsprong, een bevestigde of leidende waarde
+  ("geen keuze nodig"), een controleblokkade, één bron EODHD, en een lege reden.
 - Per begrip en periode geldt de laatste niet-ingetrokken keuze; een nieuwe keuze vervangt
   de vorige, die bewaard blijft. `keuze intrekken` legt reden en moment vast; daarna geldt
   weer de vorige keuze, of geen. Een import verandert geen keuze: geeft de bron daarna een
   andere waarde dan de gekozen, dan toont de bevestiging het conflict naast de keuze, ook als
-  de bronnen onderling gelijk zijn. Een keuze voor een ingetrokken waarneming is vervallen en
-  telt niet.
+  de bronnen onderling gelijk zijn; naast ESEF telt een EODHD-verschil daarvoor niet. Een
+  keuze voor een ingetrokken waarneming is vervallen en telt niet.
 - `bevestiging` toont onder elke combinatie met een keuze
   `gekozen: <bron> <waarde> <eenheid> — keuze <id>: <reden>`, of `keuze <id> vervallen`. Is
   er geen bronwaarde meer, dan staat de combinatie er als `<begrip> <periode>: geen
   bronwaarde`, met de keuze eronder.
-- `snapshot maken` neemt per combinatie de actuele keuze, anders een bevestigde waarde; een
-  conflict of één bron zonder keuze komt er niet in. Daarna volgt de
+- `snapshot maken` neemt per combinatie de actuele keuze, anders de automatisch bruikbare
+  waarde (leidend of bevestigd, zonder blokkade); een conflict, blokkade of één bron zonder
+  keuze komt er niet in. Daarna volgt de
   [volledigheidscontrole](project/aimm_canonical_validatie.md#5-volledigheidscontrole-f27)
-  op de peildatum (standaard vandaag, niet later), met de actuele kalender. Een
-  bevestigde waarde en een gekozen documentwaarde tellen als bevestigd tegen het document;
-  een gekozen ESEF- of EODHD-waarde alleen als een documentwaarde gelijk is. Perioden die
+  op de peildatum (standaard vandaag, niet later), met de actuele kalender. Een onopgelost
+  conflict is daar `conflicterend`, een controleblokkade `ongeldig`, met reden. Een
+  ESEF-waarde telt via de bronregel, ook bij verwachte bron D of E→D; een gekozen
+  ESEF-waarde telt zonder document als geen controle in haar periode faalt. Een gekozen
+  EODHD-waarde telt alleen als een documentwaarde gelijk is. `document_confirmed` is alleen
+  waar als een actieve documentwaarde de opgenomen waarde draagt. Perioden die
   de kalender nog mist, staan als ontbrekend in de uitkomst. Alleen bedragen en aantallen
   hebben invoer; tekst, reeksen, per-aandeelwaarden en verhoudingen blijven ontbrekend. De
   uitvoer noemt het snapshot-ID, nieuw of bestaand, de uitkomst en de afwijkingen.
-- Een snapshot is onveranderlijk en bewaart de waarden zelf, met herkomst (`bevestigd` met
-  alle bronwaarden en hun vindplaats, of `keuze` met keuze-ID en reden), en de uitkomst
-  met de catalogusversie. Dezelfde opgenomen waarden, peildatum en catalogusversie geven
-  het bestaande snapshot terug; anders ontstaat een nieuw. Een latere keuze, intrekking
-  of import verandert geen bestaand snapshot.
+- Een snapshot is onveranderlijk en bewaart de waarden zelf, met herkomst (`bevestigd` voor
+  elke automatische opname, met de dragende bronwaarden en hun vindplaats, of `keuze` met
+  keuze-ID en reden), de uitkomst met de catalogusversie, en de bronregel met de
+  controle-uitkomsten. Dezelfde opgenomen waarden, peildatum, catalogusversie, bronregel,
+  controles en volledigheidsuitkomst geven het bestaande snapshot terug; anders ontstaat
+  een nieuw. Een latere keuze, intrekking of import verandert geen bestaand snapshot; een
+  snapshot van vóór de bronregel blijft zoals het is.
 - `snapshot toon` geeft zonder ID de lijst (ID, peildatum, catalogusversie, uitkomst en
-  vastlegmoment), met ID de opgenomen waarden en de afwijkingen.
+  vastlegmoment), met ID de opgenomen waarden, de afwijkingen en de bronregel met de
+  controles.
 
 ### Bevestiging in het dossier
 
@@ -596,14 +627,18 @@ zijn ze `ontbrekend`. Een vereiste periode die de kalender mist, staat er als te
 reden; vul de kalender aan met `aimm kalender`. Zonder kalender vraagt het overzicht eerst
 om `aimm kalender`. Kalender en import blijven CLI.
 
-- **Filters:** alles, **Keuze nodig** (conflict, of één bron met een documentwaarde, zonder
-  geldige keuze) en per periode.
-- **Waarneming vastleggen** staat bij één bron zonder document en bij ontbrekend, als de
-  periode in de kalender staat: document, pagina of passage, waarde, valuta, reden en
+- **Filters:** standaard **Aandacht nodig** (onopgeloste conflicten en controleblokkades,
+  vervallen keuzes en ontbrekende waarden die een berekening blokkeren; Evidence deelt in),
+  daarnaast **Alles** (ook informatieve EODHD-verschillen, overige ontbrekende waarden en
+  opgeloste controlebevindingen), **Keuze nodig** en per periode. Boven de lijst staan de
+  bronregel, de ESEF-controles en het aantal bruikbare combinaties; **Geen aandachtspunten**
+  is geen volledigheidsclaim.
+- **Waarneming vastleggen** staat bij elke combinatie in de kalender, behalve bij één bron
+  met al een documentwaarde: document, pagina of passage, waarde, valuta, reden en
   eventueel wat de waarde corrigeert. **Waarneming intrekken** vraagt een reden; de
   waarneming blijft zichtbaar als ingetrokken.
 - **Kies deze waarde** staat bij elke waarde van een conflict en bij de documentwaarde van
-  één bron, met verplichte reden. De keuze bindt aan de getoonde waarde: heeft een import
+  één bron, met verplichte reden; bij leidend en bevestigd is kiezen niet nodig. De keuze bindt aan de getoonde waarde: heeft een import
   die intussen veranderd, dan weigert de API ("gewijzigd sinds het laden") en laad je
   opnieuw. Onder de regel staat de actuele keuze, of `keuze vervallen`, en de geschiedenis.
 - Een klik op de vindplaats van een documentwaarde opent de leesweergave op die pagina of

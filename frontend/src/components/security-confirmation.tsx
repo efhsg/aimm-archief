@@ -16,6 +16,7 @@ import {
   type Confirmation,
   type ConfirmationRow,
   type DocumentInfo,
+  type FilingCheck,
   type ObservationInfo,
   type SourceValueInfo,
 } from "@/lib/api-client";
@@ -72,13 +73,18 @@ function readerHref(observation: ObservationInfo): string {
   return `/aandelen/${encodeURIComponent(observation.document_security_id)}?${query.toString()}`;
 }
 
+function checkLine(check: FilingCheck): string {
+  return `filing ${check.report_id} ${check.start} t/m ${check.end}: ${check.outcome} — ${check.reason}`;
+}
+
 // Het onderdeel Bevestiging: per begrip en periode wat de bronnen zeggen, waarneming
-// vastleggen of intrekken, en kiezen met reden. Status, ontbrekend, vervallen en wat te
-// kiezen is komen van de API; dit scherm rekent niets zelf.
+// vastleggen of intrekken, en kiezen met reden. Standaard alleen wat aandacht nodig heeft.
+// Status, wat automatisch telt, controles, aandacht, ontbrekend, vervallen en wat te kiezen
+// is komen van de API (bronregel esef-leidend-1); dit scherm rekent niets zelf.
 export function SecurityConfirmation({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [reload, setReload] = useState(0);
-  const [filter, setFilter] = useState("alles");
+  const [filter, setFilter] = useState("aandacht");
   const [form, setForm] = useState<Form | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const locked = useRef(onLocked);
@@ -113,8 +119,12 @@ export function SecurityConfirmation({ securityId, onLocked }: { securityId: str
   }
   const { confirmation } = state;
   const labels = confirmation.calendar.map((period) => period.label);
-  const rows = confirmation.rows.filter((row) =>
-    filter === "alles" || (filter === "keuze" ? row.choice_needed : row.period_label === filter));
+  const rows = confirmation.rows.filter((row) => {
+    if (filter === "alles") return true;
+    if (filter === "aandacht") return row.attention !== null;
+    return filter === "keuze" ? row.choice_needed : row.period_label === filter;
+  });
+  const unusable = confirmation.rows.filter((row) => !row.usable).length;
   return (
     <section aria-label="Bevestiging">
       <h3>Bevestiging</h3>
@@ -134,14 +144,32 @@ export function SecurityConfirmation({ securityId, onLocked }: { securityId: str
             ))}</ul>
           </div>
         )}
+        <p className="muted">
+          Bronregel {confirmation.source_rule}: een eenduidige ESEF-waarde telt automatisch; EODHD is daarnaast
+          informatief. Bruikbaar in een nieuw snapshot: {confirmation.rows.length - unusable} van{" "}
+          {confirmation.rows.length} combinaties ({unusable} zonder bruikbare waarde).
+        </p>
+        {confirmation.checks.length > 0 && (
+          <details>
+            <summary>ESEF-controles ({confirmation.checks.length})</summary>
+            <ul>{confirmation.checks.map((check) => (
+              <li key={`${check.report_id}|${check.start}|${check.end}|${check.currency}`}>{checkLine(check)}</li>
+            ))}</ul>
+          </details>
+        )}
         <label htmlFor={`confirmation-filter-${securityId}`}>Toon</label>
         <select id={`confirmation-filter-${securityId}`} value={filter} onChange={(event) => setFilter(event.target.value)}>
+          <option value="aandacht">Aandacht nodig</option>
           <option value="alles">Alles</option>
           <option value="keuze">Keuze nodig</option>
           {labels.map((label) => <option key={label} value={label}>Periode {label}</option>)}
         </select>
         {notice && <p role="status">{notice}</p>}
-        {rows.length === 0 ? <p className="muted">Geen combinaties bij dit filter.</p> : (
+        {rows.length === 0 ? (
+          <p className="muted">{filter === "aandacht"
+            ? `Geen aandachtspunten. Dat zegt niets over volledigheid: ${unusable} van ${confirmation.rows.length} combinaties hebben nog geen bruikbare waarde.`
+            : "Geen combinaties bij dit filter."}</p>
+        ) : (
           <ul className="confirmation" aria-label="Combinaties">
             {rows.map((row) => (
               <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form}
@@ -162,13 +190,23 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
   const key = rowKey(row);
   const open = form?.key === key ? form : null;
   const documentValue = row.values.some((value) => value.source === "document");
-  const canObserve = row.period_label !== null &&
-    (row.status === "ontbrekend" || (row.status === "één bron" && !documentValue));
+  // De waarnemings- en correctieroute blijft ook bij leidend, bevestigd en conflict bereikbaar.
+  const canObserve = row.period_label !== null && !(row.status === "één bron" && documentValue);
   const choice = row.current_choice;
   return (
     <li aria-label={`${row.concept} ${where(row)}`}>
       <p><strong>{row.concept}</strong> {where(row)}: <span>{row.status}</span>
-        {row.reason && <span className="muted"> — {row.reason}</span>}</p>
+        {row.status === "leidend" && <span className="muted"> — ESEF telt automatisch, zonder keuze</span>}
+        {row.reason && <span className="muted"> — {row.reason}</span>}
+        <span className="muted"> · {row.usable ? "telt in een nieuw snapshot" : "telt niet"}</span></p>
+      {row.attention && <p role="note"><strong>Aandacht nodig:</strong> {row.attention}</p>}
+      {row.blocked && <p className="muted">Controleblokkade: {row.blocked}</p>}
+      {row.notice && <p className="muted">{row.notice}</p>}
+      {row.checks.length > 0 && (
+        <ul className="muted">{row.checks.map((check) => (
+          <li key={`${check.report_id}|${check.currency}`}>Controle {checkLine(check)}</li>
+        ))}</ul>
+      )}
       <ul>
         {row.values.map((value) => (
           <li key={`${value.source}|${value.origin}|${value.source_path}`}>
@@ -185,8 +223,11 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
               <button type="button" className="link" onClick={() => onForm({ kind: "choice", key, target: value })}>
                 Kies deze waarde</button>
             )}
-            {value.choosable && value.source !== "document" && (
+            {value.choosable && value.source === "eodhd" && (
               <span className="muted"> (telt in een snapshot alleen met een gelijke documentwaarde)</span>
+            )}
+            {value.choosable && value.source === "esef" && (
+              <span className="muted"> (telt zonder document alleen als geen ESEF-controle faalt)</span>
             )}
             {value.observation && (
               <button type="button" className="link"
@@ -226,7 +267,7 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
         <p>
           <button type="button" onClick={() => onForm({ kind: "observation", key })}>Waarneming vastleggen</button>
           {row.status === "één bron" && (
-            <span className="muted"> Een waarde van alleen ESEF of EODHD is niet te kiezen; leg een documentwaarde vast.</span>
+            <span className="muted"> Een waarde van alleen EODHD telt niet en is niet te kiezen; leg een documentwaarde vast.</span>
           )}
         </p>
       )}
@@ -326,9 +367,12 @@ function RowForm({ form, row, securityId, onCancel, onSaved, onLocked }: {
   return (
     <form className="document-add" aria-label={title} onSubmit={submit} noValidate>
       <strong>{title}</strong>
-      {form.kind === "choice" && form.target.source !== "document" && (
-        <p className="muted">Een gekozen {SOURCE_LABEL[form.target.source]}-waarde telt in een snapshot alleen
-          als een documentwaarde gelijk is.</p>
+      {form.kind === "choice" && form.target.source === "eodhd" && (
+        <p className="muted">Een gekozen EODHD-waarde telt in een snapshot alleen als een documentwaarde gelijk is.</p>
+      )}
+      {form.kind === "choice" && form.target.source === "esef" && (
+        <p className="muted">Een gekozen ESEF-waarde telt zonder document alleen als geen ESEF-controle in die
+          periode faalt.</p>
       )}
       {form.kind === "observation" && <>
         <label htmlFor={`${id}-document`}>Document</label>
