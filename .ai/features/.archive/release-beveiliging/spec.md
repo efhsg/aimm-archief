@@ -11,8 +11,8 @@ komen daar twee risico's bij: twee features die elk migratie `0016` maken, en sp
 nummer vooraf vastleggen.
 **Bronnen:** `scripts/release.sh`, `scripts/deploy.sh`, `.dockerignore`,
 `scripts/verify-release.sh`, `scripts/verify-deploy.sh`;
-[testing](../../../.claude/rules/testing.md); [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+[testing](../../../../.claude/rules/testing.md); [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Resultaat
 
@@ -35,7 +35,7 @@ nummer vooraf vastleggen.
 3. **Migraties.** Een test in de pytest-suite zonder database faalt tenzij er precies één
    Alembic-head is en alle revisie-ID's uniek zijn. De melding noemt de botsende ID's of de
    heads met hun bestanden. Er komt geen eigen migratieframework.
-4. **Lusregel.** [Lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager)
+4. **Lusregel.** [Lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager)
    krijgt één regel: een spec zegt "een nieuwe migratie" en noemt geen nummer; de bouwer kiest
    het volgende vrije nummer bij de bouw en past nummer en `down_revision` aan als een merge met
    `main` een botsing geeft. Hij wijzigt alleen zijn eigen, nog niet uitgeleverde migratie.

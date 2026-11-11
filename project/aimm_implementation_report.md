@@ -1658,7 +1658,7 @@ deze wijziging aan uitsluitend Markdown.
 ## Releasebeveiliging (Claude, 11 november 2026)
 
 Branch `feature/release-beveiliging`, worktree via de PromptManager-tool; opdracht
-[.ai/features/release-beveiliging/spec.md](../.ai/features/release-beveiliging/spec.md).
+[.ai/features/.archive/release-beveiliging/spec.md](../.ai/features/.archive/release-beveiliging/spec.md).
 Niet gemerged; aimm-dev is niet gebruikt of gewijzigd.
 
 `deploy.sh` staat ongecommitte Markdown buiten de buildcontext toe; de context volgt uit de
@@ -1764,6 +1764,6 @@ die Markdown filteren zijn er niet.
 | Back-up | `/srv/aimm-backups/aimm-20261111T194607Z-manual.dump` | deploylog |
 | Schema | `0016`, gelijk aan de nieuwste revisie; de merge bevat geen migratie | `SELECT version_num FROM public.alembic_version` |
 
-Het spec-archief volgt niet uit deze route; `.ai/features/release-beveiliging/` blijft staan
-tot Erwin over archiveren beslist.
+Het spec-archief volgt niet uit deze route; op verzoek van Erwin daarna gearchiveerd naar
+`.ai/features/.archive/release-beveiliging/`.
 
