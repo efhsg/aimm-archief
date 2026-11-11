@@ -1,7 +1,7 @@
 # F2.2 notities — Rijke notities met bronverwijzing in het dossier
 
 **Status:** opgesteld op 11 november 2026; ter beoordeling door Erwin, met de keuzes
-hieronder. Staat los van [F2.8 zoeken](../f2-8-zoeken/spec.md); F2.3 (zoeken in notities)
+hieronder. Staat los van [F2.8 zoeken](../.archive/f2-8-zoeken/spec.md); F2.3 (zoeken in notities)
 bouwt hierop voort. De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde.
 Erwin heeft op 11 november 2026 gekozen: eerst F2.8 zoeken. Deze spec start pas na
 die merge, vanaf de bijgewerkte `main`, met de dan volgende migratie.

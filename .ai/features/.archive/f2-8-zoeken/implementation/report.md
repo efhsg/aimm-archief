@@ -432,3 +432,61 @@ Beperkingen:
   De acceptatietest vraagt alleen de lezer op pagina 3; ik meld het als waarneming.
 - Stap 1 en het live-script van stap 2 zijn niet opnieuw gedraaid; die komen uit de eerdere
   acceptatierun (`artifacts/verify-f2.8-live-20261111T163958Z.log`, exit 0).
+
+<!-- promptmanager-loop-run-trace run=119 -->
+## Runspoor looprun #119
+
+Dit runspoor vat het opgeslagen bewijs van looprun #119 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 119
+- Keten: `Implementation loop`
+- Branch: `delivery/run-119-f2-8-zoeken` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `58a2dc26389d`, spec `34d78f7584ff`
+
+### Release
+
+- Releasecommit: `efcc6177671b`
+- Mergecommit: `ce305181f14c`
+- Gedeployde commit: `ce305181f14c`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run:
+  - 2026-11-11 17:41:34: eigenaar accepteerde de release
+  - Release (item #1178), 2026-11-11 17:42:34, uitkomst: failed, merge `7d2e17bda39e`: The release command failed (exit 1).
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `58a2dc26389d`, spec `34d78f7584ff`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `58a2dc26389d`, spec `34d78f7584ff`
+- Eerdere controlerondes: 6
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `9f41024249fb`, spec `e6802a4a84ae`, bevindingen: 2
+  - hoog: Browserproef: klik op een treffer op pagina 3, blader naar pagina 4 en klik dezelfde treffer opnieuw; de lezer blijft op pagina 4 doordat de key gelijk blijft en DocumentReader zijn positie alleen bij initialisatie overneemt, in strijd met Resultaat 3.
+  - hoog: De OR-combinatie van volledige taalqueries omzeilt uitsluitingen bij woordverbuiging: een alleen-lezen PostgreSQL-proef vindt 'Income taxes en belasting.' zowel met 'belastingen' als met '-belastingen' en 'tax -belastingen', waardoor het beloofde uitsluiten met '-woord' niet correct werkt.
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `6680bb87cd9e`, spec `e6802a4a84ae`, bevindingen: 2
+  - hoog: De AND-combinatie verliest geldige OR-treffers: een alleen-lezen PostgreSQL-proef met de actuele querybouwer vindt 'Income before depreciation.' met 'before', maar niet met 'before OR tax', omdat de Engelse stopwoordverwerking 'tax' verplicht maakt, in strijd met Resultaat 2.
+  - middel: Acceptatiestap 2 vereist een echte externe PDF, maar de fictieve seed bevat die niet en de test noemt geen live verify-script, waardoor de bronophaling en de daarvan afhankelijke pagina-3-controles niet via het voorgeschreven acceptatiepad uitvoerbaar zijn.
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `b05e9a9c3966`, spec `e6802a4a84ae`, bevindingen: 2
+  - hoog: Een alleen-lezen PostgreSQL-proef met de actuele querybouwer vindt de woordgroep "tax income" in 'Income taxes.' doordat de Engelse eindpositie aansluit op de Nederlandse beginpositie, terwijl beide afzonderlijke taalqueries niets vinden, waardoor Resultaat 2 onjuiste woordgroeptreffers oplevert.
+  - middel: Acceptatiestap 2 vereist een echte externe PDF die de fictieve seed niet bevat en noemt geen live verify-script, waardoor de bronophaling en de daarvan afhankelijke pagina-3-controles niet via het voorgeschreven acceptatiepad uitvoerbaar zijn.
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `1f03ad7dad3d`, spec `821ea3528dc3`, bevindingen: 1
+  - hoog: R3-F1 blijft bestaan bij langere passages: een alleen-lezen PostgreSQL-proef met de actuele querybouwer en migratie-expressie vindt "tax income" in 'Income ' + 8190 maal 'net loss ' + 'tax.' (73.721 tekens), terwijl beide afzonderlijke taalqueries niets vinden, doordat de tussenruimte verzadigt en …
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `a7b13be20c9e`, spec `821ea3528dc3`, bevindingen: 1
+  - hoog: Een alleen-lezen PostgreSQL-proef met de actuele querybouwer reduceert 'tax https://example.com/report.pdf' tot alleen 'tax' en vindt daardoor 'Income taxes.', terwijl beide oorspronkelijke websearch\_to\_tsquery-taalqueries die passage afwijzen: onbekende querylexemen worden ten onrechte als stopwoo…
+- Reviewronde 6: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `07643ac0f5d4`, spec `821ea3528dc3`, bevindingen: geen bevindingen
+- Reviewronde 7: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `58a2dc26389d`, spec `34d78f7584ff`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `b5d7d140496e`: ONVOLLEDIG
+- Versie `31c41741b87b`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-11 17:41:34: release geaccepteerd, archiveren gekozen
+- 2026-11-11 18:12:19: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

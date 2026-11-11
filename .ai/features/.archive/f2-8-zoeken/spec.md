@@ -1,16 +1,16 @@
 # F2.8 zoeken — Zoeken in de uitgelezen tekst van documenten
 
 **Status:** opgesteld op 11 november 2026; ter beoordeling door Erwin. Staat los van
-[snapshots in het dossier](../.archive/f2-9-dossier-snapshot/spec.md) en kan daarnaast worden gebouwd.
-De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde. Erwin heeft op 11 november
+[snapshots in het dossier](../f2-9-dossier-snapshot/spec.md) en kan daarnaast worden gebouwd.
+De [todo](../../../../project/aimm_todo.md) beheert de bouwvolgorde. Erwin heeft op 11 november
 2026 gekozen: eerst F2.8 zoeken; F2.2 start na die merge, vanaf de bijgewerkte `main`
 met de dan volgende migratie.
-**Plan:** [plan van aanpak §5, F2.8](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
+**Plan:** [plan van aanpak §5, F2.8](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 "zoek een bekende passage"; de tekst is terug te vinden onder de juiste bronrevisie en
-fysieke PDF-pagina of passage. Stap 3 uit [tekstextractie](../.archive/f2-8-tekstextractie/spec.md).
-**Bronnen:** [techstack, documentopslag en zoeken](../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld);
-[codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+fysieke PDF-pagina of passage. Stap 3 uit [tekstextractie](../f2-8-tekstextractie/spec.md).
+**Bronnen:** [techstack, documentopslag en zoeken](../../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld);
+[codestandaard](../../../../.claude/rules/coding-standards.md); [testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Resultaat
 
