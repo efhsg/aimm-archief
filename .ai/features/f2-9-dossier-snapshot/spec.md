@@ -1,9 +1,9 @@
 # F2.9 dossier: snapshot — Snapshots maken en lezen in de browser
 
-**Status:** opgesteld op 10 november 2026, ter beoordeling door Erwin. Tweede van twee specs
-voor de bediening van F2.9 in het dossier. Start na de release van
-[bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md): beide wijzigen dezelfde
-HTTP-module, het dossier en de live-proef.
+**Status:** opgesteld op 10 november 2026, door de auteur herzien op 11 november na triage
+van ESEF leidend; ter beoordeling door Erwin. Start na de release van
+[ESEF leidend](../esef-leidend/spec.md). [Bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md)
+is al gereleased. De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde.
 **Plan:** [plan van aanpak §5, F2.9](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import).
 **Aanleiding:** [keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md) leverde
 onveranderlijke snapshots via de CLI. De use-cases `make_snapshot`, `snapshots` en `snapshot`
@@ -26,6 +26,8 @@ de voortgang staat alleen in de todo.
 4. **Snapshots horen bij de onderneming**, zoals de opslag en `Evidence.snapshot` nu al
    doen. Elk effect van dezelfde onderneming toont dezelfde snapshots; isolatie per effect
    vraagt een eigen productbesluit.
+5. **De bronregel staat vast.** Gebruik de door ESEF leidend gebouwde inhoud, inclusief
+   controles en bronregelversie. Deze spec wijzigt bronselectie of opslagbetekenis niet.
 
 ## Resultaat
 
@@ -45,8 +47,11 @@ bestaande routes. Ze delegeren aan de bestaande use-cases.
   uitkomst (`volledig` of `onvolledig`), aantal afwijkingen en vastlegmoment.
 - `GET /{snapshot_id}`: het snapshot met:
   - per opgenomen waarde: begrip, periode of datum, waarde, eenheid, valuta, herkomst
-    (`bevestigd` met alle bronwaarden en hun vindplaats, of `keuze` met keuze-ID en reden) en
+    (`bevestigd` voor automatische opname met de dragende bronwaarden en hun vindplaats,
+    of `keuze` met keuze-ID en reden) en
     of een documentwaarde de waarde draagt;
+  - de opgeslagen bronregelversie en controle-uitkomsten, indien aanwezig; oude snapshots
+    zonder deze metadata blijven leesbaar zonder herberekening;
   - de volledigheidscontrole: uitkomst en per vereiste combinatie begrip, verplichting,
     status, periode of datum, waarde en redenen.
 - **Fouten.** Onbekend effect, onbekend snapshot of een snapshot van een andere onderneming:
@@ -63,26 +68,33 @@ bestaande routes. Ze delegeren aan de bestaande use-cases.
   nieuwste eerst. Een klik opent het detail.
 - **Detail:**
   - de opgenomen waarden, exact met cijfergroepering, met herkomst: bij `bevestigd` de
-    bronwaarden met hun vindplaats, bij `keuze` de reden;
-  - een gekozen waarde zonder gelijke documentwaarde is als zodanig gemarkeerd;
+    dragende bronwaarden met vindplaats, bij `keuze` de reden. Toon bij bronregelversie
+    `esef-leidend-1` en automatische ESEF-opname **ESEF automatisch**. De opslagcode
+    `bevestigd` beweert geen onafhankelijke tweede bron;
+  - documentonderbouwing zoals opgeslagen; ESEF zonder document is daarmee niet ongeldig;
+  - bronregelversie en controles met uitkomst, verschil, tolerantie en reden. Een mislukte
+    broncontrole met een bruikbare documentgedragen waarde blijft herkenbaar;
   - de volledigheidscontrole, gegroepeerd per status (`beschikbaar`, `ontbrekend`,
     `conflicterend`, `ongeldig`), ingeklapt behalve de afwijkingen, met de redenen.
 - Een snapshot heeft geen bewerk- of verwijderknop.
 
 ### 3. Live-proef
 
-`scripts/verify-f2.9-live.sh` doet na de bestaande stappen, in hetzelfde wegwerpproject en
-via de API:
+`scripts/verify-f2.9-live.sh` bouwt voort op de gereleasete ESEF-proef. Gebruik dezelfde
+peildatum 2026-03-31 en hetzelfde wegwerpproject, zonder extra leveranciersrequest.
+Na de bestaande CLI-stappen, via de API:
 
-- `POST` met peildatum 2026-03-31 geeft `200` en het ID van het laatste snapshot dat de CLI
-  maakte (dezelfde inhoud);
-- `GET` geeft beide snapshots van de proef, nieuwste eerst;
-- `GET /{id}` van het eerste snapshot geeft `netto_omzet` boekjaar 2024 met 89356000000 EUR,
-  herkomst `keuze` en reden "jaarverslag p. 3", en `netto_omzet` boekjaar 2025 met herkomst
-  `bevestigd` en de bronwaarden van ESEF en EODHD; de uitkomst is `onvolledig` met ten minste
-  één afwijking met reden;
-- `POST` met een peildatum in de toekomst geeft `422`; `GET` geeft daarna nog twee
-  snapshots;
+- `POST` geeft `200` en het ID van het laatste CLI-snapshot met dezelfde inhoud;
+- `GET` geeft dezelfde snapshots als de CLI, nieuwste eerst; gebruik geen vast aantal dat
+  van de eerdere correctiestappen afhangt;
+- het detail van het laatste snapshot bevat automatische `netto_omzet` 2024 van
+  89356000000 EUR, opslagherkomst `bevestigd` en ESEF als dragende bron. Het EODHD-verschil
+  maakt geen documentkeuze nodig. Resultaat vóór belasting 2025 is na intrekken van de
+  afwijkende waarneming weer 2895000000 EUR uit ESEF, zonder documentonderbouwing;
+- het eerdere correctiesnapshot houdt `resultaat_voor_belasting` 2025 = 2895000001 EUR,
+  herkomst `keuze` en reden "Proef: documentcorrectie". De uitkomst en metadata komen exact
+  overeen met de CLI-uitlezing; de snapshots blijven `onvolledig` door resterende lacunes;
+- `POST` met een peildatum in de toekomst geeft `422`; de lijst verandert niet;
 - `GET /{id}` met een onbekend ID geeft `404`.
 
 ### 4. Documentatie
@@ -98,7 +110,9 @@ via de API:
 2. **HTTP** (integratie, fixtures zonder netwerk): maken geeft `201`, opnieuw maken zonder
    wijziging `200` met hetzelfde ID; een peildatum in de toekomst geeft `422` zonder nieuw
    snapshot; de lijst staat nieuwste eerst; het detail bevat waarden, herkomst en
-   volledigheidscontrole. Een snapshot gemaakt via effect A is via effect B van dezelfde
+   volledigheidscontrole, bronregelversie en controles. Een oud snapshot zonder nieuwe metadata
+   blijft leesbaar; een automatisch ESEF-snapshot krijgt geen extra documenteis.
+   Een snapshot gemaakt via effect A is via effect B van dezelfde
    onderneming te lezen, met hetzelfde ID en detail; via effect C van een andere onderneming
    geeft het `404`, net als een onbekend ID. Een gekozen documentwaarde 9007199254740993.25 EUR
    staat in het detail met alle cijfers, ook als bronwaarde. Toegang zoals in [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#1-http):
@@ -106,7 +120,8 @@ via de API:
    ontbrekende Origin `403`, zonder `application/json` `415`, telkens zonder snapshot; een
    GET met sessiecookie en een Bearer-request zonder Origin slagen.
 3. **Leespad:** de drie routes met geblokkeerd netwerk geven nul requests.
-4. Keuze en snapshot via de CLI en de routes van de bevestiging blijven ongewijzigd groen.
+4. Keuze en snapshot via de CLI en de bevestigingsroutes behouden het in ESEF leidend
+   vastgelegde gedrag; deze spec voegt alleen bediening en uitlezing toe.
 5. **Korte browsercontrole** ([testing](../../../.claude/rules/testing.md#proportioneel-testen)):
    de bouwer voert stap 2 van de Acceptatietest eigenaar uit in een wegwerpproject van de
    branch. Het verslag noemt per handeling de uitkomst.
@@ -114,7 +129,8 @@ via de API:
 ## Beoordeelbare acceptatie
 
 - De routes vertalen alleen; snapshotinhoud, ontdubbeling en uitkomst komen uit Evidence.
-- Het scherm berekent geen uitkomst of status zelf.
+- Het scherm berekent geen uitkomst, controle of bronselectie zelf. Het presenteert de
+  opgeslagen gegevens en maakt `bevestigd` niet gelijk aan documentonderbouwing.
 - Waarden gaan als decimale tekst door API en browser; de weergave groepeert cijfers zonder
   omzetting naar een JavaScript-getal, zodat geen cijfer of decimaal wegvalt.
 - Transporttypen in de frontend zijn gegenereerd uit OpenAPI.
@@ -149,17 +165,19 @@ via de API:
    1. Richt het dossier in zoals stap 2.1 tot en met 2.4 van
       [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar):
       Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024, en het jaarverslag.
-   2. Leg in Bevestiging de waarneming `netto_omzet` 2024 vast (89356000000 EUR, pagina 3) en
-      de waarneming `resultaat_voor_belasting` 2025 (2895000001 EUR, pagina 3); kies bij die
-      laatste de documentwaarde met reden "Proef".
+   2. Leg in Bevestiging de waarneming `resultaat_voor_belasting` 2025 vast
+      (2895000001 EUR, pagina 3) en kies de documentwaarde met reden "Proef".
+      Leg voor `netto_omzet` geen waarneming of keuze vast; ESEF telt automatisch.
    3. Open Snapshots en maak een snapshot met de peildatum van vandaag. Verwacht: "nieuw",
       uitkomst `onvolledig` met het aantal afwijkingen, en de uitleg bij het datumveld.
    4. Maak opnieuw een snapshot met dezelfde peildatum. Verwacht: "bestond al", hetzelfde
       snapshot; de lijst heeft één regel.
    5. Open het detail. Verwacht: `netto_omzet` 2024 `89.356.000.000 EUR` met herkomst
-      `bevestigd` en de bronwaarden van ESEF en document; `resultaat_voor_belasting` 2025
+      `bevestigd`, de aanduiding **ESEF automatisch**, ESEF als dragende bron en geen
+      documentonderbouwing; `resultaat_voor_belasting` 2025
       `2.895.000.001 EUR` met herkomst `keuze` en reden "Proef"; de volledigheidscontrole
-      gegroepeerd per status, met alleen de afwijkingen open.
+      gegroepeerd per status, met alleen de afwijkingen open. Bronregelversie en
+      controle-uitkomsten zijn terug te lezen.
    6. Maak een snapshot met een peildatum in de toekomst. Verwacht: een melding; de lijst
       heeft nog één regel.
 

@@ -1,7 +1,9 @@
 # AIMM MVP
 
-**Versie:** 1.20  
-**Datum:** 30 oktober 2026  
+**Versie:** 1.21
+
+**Datum:** 11 november 2026
+
 **Status:** MVP-afbakening en bouwbasis  
 **Uitgangspunt:** de AIMM-definitie, de vastgelegde techstack en de ontwerpbespreking over `$aandeel`, `$waarde`, modulegrenzen en geheugen.
 
@@ -120,12 +122,22 @@ De gebruiker kan een financieel gegeven aanvullen of corrigeren met waarde,
 eenheid, valuta waar van toepassing, verslagperiode, bron en reden. Evidence
 bewaart dit als een afzonderlijke handmatige waarneming. Een correctie verwijst
 naar de betwiste bronwaarneming; de leverancierswaarde blijft ongewijzigd bestaan.
-De gebruiker kiest expliciet welke waarneming een nieuw snapshot gebruikt.
+Geldige ESEF-jaarwaarden tellen automatisch in nieuwe snapshots; een verschil met EODHD
+is daarbij informatief. De gebruiker kiest expliciet bij een inhoudelijk conflict of
+correctie. Een afwijkende documentwaarde blijft een conflict totdat die is afgehandeld.
+Een mislukte inhoudelijke controle blokkeert alleen afhankelijke berekeningen; een geldige
+documentwaarde gelijk aan eenduidig ESEF, of een expliciete documentcorrectie, houdt die
+combinatie bruikbaar. Een bestaande keuze
+blijft boven automatische selectie gelden. De bronregels staan in de
+[canonical-validatie, besluiten 8 en 9](aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+(aanscherping na de strategische intake van 11 november 2026; implementatie volgt).
 Ongeldige perioden, eenheden of waarden worden vóór opslag afgewezen volgens het
 getypeerde gegevenscontract. Deze functie is geen spreadsheet- of formulierplatform.
 
-Een nieuwe import overschrijft geen handmatige waarneming of selectie. Nieuw
-tegenbewijs wordt als conflict zichtbaar; opnieuw kiezen maakt een nieuw snapshot.
+Een nieuwe import overschrijft geen handmatige waarneming of selectie. Een afwijking
+met een expliciete keuze en inhoudelijk tegenbewijs worden als conflict zichtbaar;
+een EODHD-verschil tegenover automatisch gebruikte ESEF blijft informatief.
+Opnieuw kiezen maakt een nieuw snapshot.
 Intrekken van een keuze verwijdert geen historie. Eerdere analyses behouden hun
 opgeslagen selectie; een aanvulling verandert nooit stilzwijgend een oude uitkomst.
 

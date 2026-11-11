@@ -1,13 +1,27 @@
 # Besluitnotitie: ESEF leidend, bevestiging zonder handwerk
 
-**Status:** voorstel van 10 november 2026, ter beoordeling door Erwin. Na akkoord wijzigt
-besluit 8 en scherpt het besluit 9 aan in de
-[canonical-validatie](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur).
+**Status:** voorstel van 10 november 2026; richting voor punten 1, 2, 5 en 6 vastgesteld
+in de strategische intake van 11 november. De onderstaande oorspronkelijke voorstellen
+zijn historisch; de afbakening en besluiten hieronder gaan voor. De
+[canonical-validatie](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+bevat de aangepaste besluiten 8 en 9.
 **Aanleiding:** de acceptatieproef van run 116 ([bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md))
 en twee uitspraken van Erwin op 10 november: handmatig vullen door de gebruiker is niet
 zinvol, en ESEF is altijd leidend boven EODHD.
 
-## Huidige regel
+## Vastgesteld op 11 november 2026
+
+- ESEF telt automatisch en krijgt voorrang boven EODHD in nieuwe snapshots.
+- Mislukte inhoudelijke controles blokkeren alleen afhankelijke berekeningen.
+- Een onverklaard documentverschil blijft een conflict; de eigenaar gebruikt de bestaande correctieroute.
+- Een geldige documentwaarde gelijk aan eenduidig ESEF, of een expliciete documentcorrectie,
+  maakt die combinatie bruikbaar als een ESEF-controle faalt. De controle-uitkomst blijft bewaard.
+- Bestaande keuzes en snapshots blijven behouden. De [spec](spec.md) werkt de beperkte stap uit.
+- Besluiten 8/9 en het MVP leggen deze richting vóór implementatie vast. De software volgt later.
+- Kalenderautomatisering en documentextractie vallen buiten deze stap. De bronregel voor
+  automatische documentextractie zonder EODHD blijft onbeslist.
+
+## Regel vóór dit besluit
 
 - **Besluit 8:** een leveranciersbedrag telt pas na een aansluiting per begrip en periode:
   document, pagina of passage, en waarde.
@@ -43,7 +57,7 @@ Het resterende risico is een tagfout: verkeerde schaal, verkeerd teken of een ta
 andere betekenis dan het begrip. Dat risico vraagt controles op de tag, geen overtypen per
 waarde.
 
-## Voorstel
+## Oorspronkelijk voorstel van 10 november
 
 1. **Een ESEF-waarde telt zonder keuze.** De vindplaats is de filing, de tag en de periode,
    zoals de bronwaarde die nu al bewaart. Een ESEF-waarde gaat zonder handeling van de
@@ -78,22 +92,18 @@ waarde.
   snapshots.
 - EODHD blijft de bron voor koersen, dividenden en splitsingen.
 
-## Open vragen voor Erwin
+## Oorspronkelijke vragen en hun afhandeling
 
-1. **Verschil tussen ESEF en een documentwaarde.** Aanbevolen: een conflict voor de eigenaar,
-   want dan is de tag of de extractie fout. Alternatief: ESEF wint ook dan, en het verschil
-   is een melding.
-2. **Documentextractie zonder EODHD.** Telt een gecontroleerde extractiewaarde zonder tweede
-   bron? Aanbevolen: nee, dan blijft de combinatie een uitzondering met de gevonden waarde
-   als voorstel.
+1. **Verschil tussen ESEF en een documentwaarde:** besloten als conflict onderzoeken.
+2. **Documentextractie zonder EODHD:** niet besloten; buiten de beperkte spec gehouden.
 
-## Vervolg na akkoord
+## Vervolg
 
-1. Besluit 8 en 9 bijwerken in de canonical-validatie.
-2. Spec **ESEF leidend**: punten 1, 2, 5 en 6. Dit raakt de bevestiging en het snapshot in
-   Evidence; [bevestiging: contract](../f2-9-bevestiging-contract/spec.md) brengt die regels
-   eerst op één plek. [Snapshots in het dossier](../f2-9-dossier-snapshot/spec.md) volgt de
-   nieuwe regel.
-3. Spec **kalender uit ESEF**: punt 7.
-4. Spec met plan **extractie naar waarneming**: punten 3 en 4. Dit is het grootste stuk:
-   de koppeling van passagetekst aan begrip en periode bestaat nog niet.
+Eerst [ESEF leidend](spec.md), daarna [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md).
+De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde. De kern van
+[bevestiging: contract](../f2-9-bevestiging-contract/spec.md) is al gebouwd in run 116;
+de daar genoemde open controles blijven zichtbaar.
+
+Punt 7 kan later een kleine kalender-spec krijgen. Punten 3/4 vragen een afzonderlijke
+extractiespec; de koppeling van passagetekst aan begrip en periode bestaat nog niet.
+Deze mogelijke vervolgstappen zijn geen nieuwe bouwopdracht.
