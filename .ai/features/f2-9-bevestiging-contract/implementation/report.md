@@ -139,3 +139,25 @@ Herstelronde P1-F1), of de proef als bewust gewijzigd toestaan in stap 1. De run
 (`artifacts/verify-f2.9-live-20261111T043012Z.log`, exit 0) voldoet al aan de huidige proef.
 
 Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
+
+## Herstelronde P4-F1
+
+Start van de ronde: `02df49d`. Geen code- of scriptwijziging. P4-F1 (en review R4-F1) is
+voor de vierde keer de tegenstrijdigheid uit Herstelronde P1-F1. Stap 2 verwacht regels van de
+proef vóór `616686f`. Stap 1 en Keuze 3 eisen een ongewijzigde proef.
+
+Controle in deze ronde:
+
+- `git show c4660a5:scripts/verify-f2.9-live.sh | diff -q - scripts/verify-f2.9-live.sh` →
+  exit 0, geen verschil.
+- `grep -c "corrigeert eodhd\|gekozen: document\|alleen ESEF" scripts/verify-f2.9-live.sh` → `0`.
+- `git diff --stat HEAD...main` → leeg; `main` heeft spec en proef niet herzien.
+- Waargenomen run (`artifacts/verify-f2.9-live-20261111T043524Z.log`, exit 0): na het intrekken
+  `3e97d191-… (bestaand)`, het snapshot van vóór de correctie. Dat volgt de beschermde
+  invariant voor ongewijzigde gegevens en voldoet aan regel 365-367 van de proef.
+
+Het besluit ligt bij Erwin: stap 2 herzien naar de huidige proef (voorstel onder Herstelronde
+P1-F1), of de proef als bewust gewijzigd toestaan in stap 1. Een volgende herstelronde van de
+bouwer verandert hier niets aan.
+
+Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
