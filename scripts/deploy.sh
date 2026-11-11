@@ -89,7 +89,10 @@ $context
 EOF
     return 1
 }
-changes=$(git status --porcelain --untracked-files=all --no-renames | sed 's/^...//' |
+# -z: paden letterlijk, zonder de aanhalingstekens die Git bij een spatie zet; een
+# regelovergang in een naam wordt \001, zodat elk pad één regel blijft.
+changes=$(git status --porcelain -z --untracked-files=all --no-renames | tr '\n\0' '\001\n' |
+    sed 's/^...//' |
     while IFS= read -r path; do
         case $path in *.md) in_context "$path" || continue ;; esac
         printf '%s\n' "$path"

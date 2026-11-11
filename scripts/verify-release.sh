@@ -122,7 +122,10 @@ must g tag feature/proef-1 tag-bron
 printf '\nverify-release: lokale wijziging\n' >>"$repo/README.md"
 must mkdir -p "$repo/.ai/features/proef"
 printf '# verify-release: niet-gevolgde spec\n' >"$repo/.ai/features/proef/spec.md"
-markdown_before=$(cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" | cksum)
+# Met een spatie in de naam: Git zet zo'n pad in de gewone status tussen aanhalingstekens.
+printf '# verify-release: notities\n' >"$repo/.ai/features/proef/losse notities.md"
+markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" "$repo/.ai/features/proef/losse notities.md" | cksum; }
+markdown_before=$(markdown)
 release feature/proef-1
 [ "$release_rc" -eq 0 ] || fail "release faalde (exit $release_rc)"
 expect "Voorcontrole geslaagd"
@@ -132,7 +135,7 @@ merge1=$(g rev-parse HEAD)
 expect "LAAG 1 GESLAAGD"
 expect_success_line "$(g rev-parse --short "$merge1")"
 expect "RELEASE GESLAAGD: merge $merge1"
-[ "$(cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" | cksum)" = "$markdown_before" ] ||
+[ "$(markdown)" = "$markdown_before" ] ||
     fail "de release wijzigde README.md of de niet-gevolgde spec"
 must g checkout --quiet -- README.md
 must rm -r "$repo/.ai/features/proef"

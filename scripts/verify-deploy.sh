@@ -176,7 +176,9 @@ begin "Tweede deploy zonder nieuwe commits, met Markdown buiten de buildcontext"
 printf '\nverify-deploy: lokale wijziging\n' >>"$repo/README.md"
 must mkdir -p "$repo/.ai/features/proef"
 printf '# verify-deploy: niet-gevolgde spec\n' >"$repo/.ai/features/proef/spec.md"
-markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" | cksum; }
+# Met een spatie in de naam: Git zet zo'n pad in de gewone status tussen aanhalingstekens.
+printf '# verify-deploy: notities\n' >"$repo/.ai/features/proef/losse notities.md"
+markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" "$repo/.ai/features/proef/losse notities.md" | cksum; }
 markdown_before=$(markdown)
 before=$(state)
 deploy "$repo" --check
