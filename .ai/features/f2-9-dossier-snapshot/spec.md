@@ -180,6 +180,14 @@ Na de bestaande CLI-stappen, via de API:
       controle-uitkomsten zijn terug te lezen.
    6. Maak een snapshot met een peildatum in de toekomst. Verwacht: een melding; de lijst
       heeft nog één regel.
+   7. Verwijder in Documenten het jaarverslag met **Verwijderen** en daarna **Definitief
+      verwijderen**. De waarneming uit 2.2 verwijst ernaar, dus de API trekt het document in.
+      Verwacht: de melding "… is ingetrokken: een waarneming verwijst ernaar. Het blijft in
+      het dossier en te lezen."; het document staat nog in de lijst met "Ingetrokken op …",
+      zonder knop **Verwijderen**, en de leesweergave opent nog. Dit is de open browsercontrole
+      uit [handmatige waarneming](../.archive/f2-9-waarneming/implementation/report.md#open).
+   8. Open opnieuw het detail van het snapshot uit 2.3. Verwacht: dezelfde inhoud als in 2.5,
+      met de vindplaats van `resultaat_voor_belasting` 2025 als tekst (keuze 1).
 
 Akkoord als stap 1 exit 0 geeft en elke handeling van stap 2 de verwachte uitkomst heeft.
 Ontbreekt de sleutel in de omgeving van de acceptatieproef, dan blijft stap 1 open en draait
