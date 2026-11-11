@@ -265,10 +265,25 @@ def _reconcile_quarters(
     calendar: Iterable[ReportingPeriod],
     observations: list[Observation],
 ) -> list[CombinationResult]:
+    """R3: de vereiste kwartalen uit `_quarter_conflicts` zijn conflicterend."""
+    conflicts = _quarter_conflicts(concept, calendar, observations)
+    return [
+        replace(r, status="conflicterend", value=None, reasons=(conflicts[r.period.label],))
+        if r.period is not None and r.period.kind == "kwartaal" and r.period.label in conflicts
+        else r
+        for r in results
+    ]
+
+
+def _quarter_conflicts(
+    concept: Concept, calendar: Iterable[ReportingPeriod], observations: Iterable[Observation]
+) -> dict[str, str]:
     """R3: tellen vier bruikbare gekozen kwartalen niet op tot het bruikbare gekozen jaar,
-    dan zijn de vereiste kwartalen van dat jaar conflicterend. Het jaar blijft staan; geen
-    afrondingsmarge en geen correctie. Zonder vier bruikbare kwartalen geen toets."""
+    dan zijn de kwartalen van dat jaar conflicterend: per kwartaallabel de reden. Het jaar
+    blijft staan; geen afrondingsmarge en geen correctie. Zonder vier bruikbare kwartalen
+    geen toets."""
     calendar = tuple(calendar)
+    observations = [o for o in observations if o.concept == concept.key]
     usable = {
         (p.kind, p.label): result.value
         for p in calendar
@@ -298,12 +313,7 @@ def _reconcile_quarters(
             f"verschil {total - annual}"
         )
         conflicts |= {q.label: reason for q in quarters}
-    return [
-        replace(r, status="conflicterend", value=None, reasons=(conflicts[r.period.label],))
-        if r.period is not None and r.period.kind == "kwartaal" and r.period.label in conflicts
-        else r
-        for r in results
-    ]
+    return conflicts
 
 
 def _matches(observation: Observation, requirement: Requirement) -> bool:
@@ -900,8 +910,26 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
         keys.setdefault((choice.concept, choice.target))
     observations = {str(o.id): o for o in manual}
     checks = tuple(checks)
+    # R3 over alles wat een nieuw snapshot opneemt, zoals `check_completeness` het toetst.
+    taken = snapshot_observations(snapshot_values(result.confirmations, current), checks)
+    quarters = {
+        (concept.key, label): reason
+        for concept in CATALOG
+        if concept.unit == "bedrag" and concept.periods.fiscal_years and concept.periods.quarters
+        for label, reason in _quarter_conflicts(concept, periods, taken).items()
+    }
     rows = [
-        _row(key, found.get(key), calendar, manual, choices, current.get(key), observations, checks)
+        _row(
+            key,
+            found.get(key),
+            calendar,
+            manual,
+            choices,
+            current.get(key),
+            observations,
+            checks,
+            _quarter_conflict(quarters, key),
+        )
         for key in sorted(keys, key=_combination_order)
     ]
     return ConfirmationOverview(
@@ -909,6 +937,13 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
         tuple(CalendarGap(reason, tuple(keys)) for reason, keys in gaps.items()),
         checks,
     )
+
+
+def _quarter_conflict(quarters: Mapping[tuple[str, str], str], key: CombinationKey) -> str | None:
+    concept, target = key
+    if isinstance(target, ReportingPeriod) and target.kind == "kwartaal":
+        return quarters.get((concept, target.label))
+    return None
 
 
 def _observation_target(observation: ManualObservation) -> ReportingPeriod | date:
@@ -942,7 +977,10 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     current: CurrentChoice | None,
     observations: Mapping[str, ManualObservation],
     checks: tuple[FilingCheck, ...],
+    quarter_conflict: str | None,
 ) -> OverviewRow:
+    """Eén regel; `quarter_conflict` is de R3-reden waarom het snapshot dit kwartaal
+    conflicterend verklaart, anders None."""
     concept, target = key
     unit = _CONCEPTS[concept].unit
     if unit not in ("bedrag", "aantal"):
@@ -961,6 +999,10 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     else:
         taken = None
     problems, blocked = _taken_problems(taken, calendar, checks)
+    conflict = "onopgelost conflict" if status == "conflict" else None
+    if problems is not None and quarter_conflict is not None:
+        problems.append(quarter_conflict)
+        conflict = conflict or f"onopgelost conflict: {quarter_conflict}"
     if confirmation is not None and confirmation.blocked is not None:
         blocked = confirmation.blocked
     with_esef = any(v.source == "esef" for v in values) or (
@@ -998,7 +1040,7 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         checks=_period_checks(concept, target, checks) if with_esef else (),
         blocked=blocked,
         usable=problems == [],
-        attention=_attention(concept, status, current, problems, blocked),
+        attention=_attention(concept, current, problems, blocked, conflict),
     )
 
 
@@ -1035,19 +1077,20 @@ def _taken_problems(
 
 def _attention(
     concept: str,
-    status: OverviewStatus,
     current: CurrentChoice | None,
     problems: list[str] | None,
     blocked: str | None,
+    conflict: str | None,
 ) -> str | None:
     """Waarom de combinatie aandacht nodig heeft; None als dat niet zo is. `problems` gaat
-    over de waarde die een nieuw snapshot zou opnemen; None als er geen is."""
+    over de waarde die een nieuw snapshot zou opnemen; None als er geen is. `conflict`:
+    een bronconflict of een kwartaalaansluiting (R3) die niet klopt."""
     if current is not None and current.expired:
         return "vervallen keuze"
     if problems == []:
         return None
-    if status == "conflict":
-        return "onopgelost conflict"
+    if conflict is not None:
+        return conflict
     if blocked is not None:
         return "controleblokkade"
     if problems:

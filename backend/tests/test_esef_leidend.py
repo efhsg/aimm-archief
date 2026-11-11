@@ -246,7 +246,7 @@ def document(concept: str, amount: str, period: FiscalPeriod = Y2024) -> ManualO
         id=uuid4(),
         company_id=_COMPANY,
         concept=concept,
-        period_kind="boekjaar",
+        period_kind=period.kind,
         period_label=period.label,
         period_start=period.start,
         period_end=period.end,
@@ -267,15 +267,23 @@ def check(outcome: CheckOutcome, period: FiscalPeriod = Y2024, filing: str = "F1
     return FilingCheck(filing, period.start, period.end, "EUR", outcome, "synthetisch")
 
 
-def choice(concept: str, source: SourceKind, amount: str, origin: str = "F1") -> Choice:
+def choice(  # noqa: PLR0913 — de keuzevelden blijven expliciet
+    concept: str,
+    source: SourceKind,
+    amount: str,
+    origin: str = "F1",
+    *,
+    period: FiscalPeriod = Y2024,
+    number: int = 7,
+) -> Choice:
     return Choice(
-        id=UUID(int=7),
+        id=UUID(int=number),
         company_id=_COMPANY,
         concept=concept,
-        period_kind="boekjaar",
-        period_label=Y2024.label,
-        period_start=Y2024.start,
-        period_end=Y2024.end,
+        period_kind=period.kind,
+        period_label=period.label,
+        period_start=period.start,
+        period_end=period.end,
         value=Decimal(amount),
         unit="bedrag",
         currency="EUR",
@@ -292,17 +300,18 @@ def snapshot(
     manual: list[ManualObservation] | None = None,
     found: list[FilingCheck] | None = None,
     choices: list[Choice] | None = None,
+    calendar: tuple[FiscalPeriod, ...] = CALENDAR,
 ) -> tuple[tuple[SnapshotValue, ...], dict[tuple[str, str], CombinationResult]]:
     """Wat een nieuw snapshot opneemt, en de volledigheid per (begrip, periode)."""
     manual = manual or []
     current = current_choices(choices or [], manual)
-    confirmations = confirm(CALENDAR, values, manual, found or []).confirmations
+    confirmations = confirm(calendar, values, manual, found or []).confirmations
     taken = snapshot_values(confirmations, current)
     result = check_completeness(
         CompletenessInput(
             _COMPANY,
             PEILDATUM,
-            tuple(p.period for p in CALENDAR),
+            tuple(p.period for p in calendar),
             snapshot_observations(taken, found or []),
             snapshot_rulings(confirmations, current),
         )
@@ -317,13 +326,14 @@ def rows(
     manual: list[ManualObservation] | None = None,
     found: list[FilingCheck] | None = None,
     choices: list[Choice] | None = None,
+    calendar: tuple[FiscalPeriod, ...] = CALENDAR,
 ) -> dict[tuple[str, str], OverviewRow]:
     """Het overzicht in het dossier per (begrip, periode), uit dezelfde invoer als `snapshot`."""
     manual = manual or []
     current = current_choices(choices or [], manual)
-    result = confirm(CALENDAR, values, manual, found or [])
+    result = confirm(calendar, values, manual, found or [])
     shown = overview(
-        CALENDAR, result, manual, choices or [], current, reference_date=PEILDATUM,
+        calendar, result, manual, choices or [], current, reference_date=PEILDATUM,
         checks=found or [],
     )  # fmt: skip
     return {(r.concept, r.period.label): r for r in shown.rows if r.period is not None}
@@ -509,6 +519,51 @@ def test_overzicht_telt_alleen_wat_het_snapshot_als_geldig_opneemt(
     assert (result["netto_omzet", "2024"].status, row.status) == ("ongeldig", "leidend")
     assert problem in result["netto_omzet", "2024"].reasons
     assert (row.usable, row.attention) == (False, f"ongeldige waarde: {problem}")
+
+
+_QUARTERS_2024 = tuple(
+    FiscalPeriod(_COMPANY, "kwartaal", f"2024-Q{n}", start, end, "ESEF", None, _NOW)
+    for n, (start, end) in enumerate(
+        [
+            (date(2024, 1, 1), date(2024, 3, 31)),
+            (date(2024, 4, 1), date(2024, 6, 30)),
+            (date(2024, 7, 1), date(2024, 9, 29)),
+            (date(2024, 9, 30), date(2024, 12, 29)),
+        ],
+        start=1,
+    )
+)
+
+
+@pytest.mark.parametrize(("annual", "adds_up"), [("101", False), ("100", True)])
+def test_overzicht_volgt_de_kwartaalaansluiting_van_het_snapshot(
+    annual: str, adds_up: bool
+) -> None:
+    """R3: vier gekozen documentkwartalen die niet optellen tot het ESEF-jaar tellen in het
+    overzicht niet mee en vragen aandacht, net als in het snapshot."""
+    calendar = (*CALENDAR, *_QUARTERS_2024)
+    manual = [document("netto_omzet", "25", q) for q in _QUARTERS_2024]
+    chosen = [
+        choice("netto_omzet", "document", "25", str(d.id), period=q, number=n)
+        for n, (d, q) in enumerate(zip(manual, _QUARTERS_2024, strict=True), start=10)
+    ]
+    sources = [value("netto_omzet", annual)]
+
+    _, result = snapshot(sources, manual, choices=chosen, calendar=calendar)
+    shown = rows(sources, manual, choices=chosen, calendar=calendar)
+
+    for q in _QUARTERS_2024:
+        key = ("netto_omzet", q.label)
+        assert (result[key].status == "beschikbaar") is adds_up
+        assert (shown[key].usable, shown[key].attention is None) == (adds_up, adds_up)
+        if not adds_up:
+            assert shown[key].attention == f"onopgelost conflict: {result[key].reasons[0]}"
+    year = ("netto_omzet", "2024")
+    assert (result[year].status, shown[year].usable, shown[year].attention) == (
+        "beschikbaar",
+        True,
+        None,
+    )
 
 
 def test_een_gekozen_eodhd_waarde_vraagt_nog_steeds_het_document() -> None:
