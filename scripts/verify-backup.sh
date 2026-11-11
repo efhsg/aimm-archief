@@ -10,7 +10,10 @@
 # terug via de web-ingang (Next.js) en 50 MB + 1 byte geweigerd, de kopie naar
 # /backups/documents met dezelfde SHA-256, een mislukte kopie die de back-up laat slagen
 # en bij de volgende back-up alsnog volgt, en te openen documenten na herstel van een
-# oudere back-up; alleen synthetische bestanden. Stopt bij de eerste afwijking (exit 1); log en
+# oudere back-up; alleen synthetische bestanden. EODHD (F2.6): hetzelfde herstel zet een
+# nieuwere revisie terug naar de dataset van de back-up, met gelijke gelezen data en nul
+# leveranciersrequests (nepleverancier scripts/eodhd-fake.mjs, geblokkeerd), en de
+# synthetische sleutel staat niet in de back-uplogs. Stopt bij de eerste afwijking (exit 1); log en
 # screenshots: artifacts/verify-backup-<UTC>.log en …-<label>.png. De werkinstantie
 # (aimm-dev of een worktree) en de back-upmap van main blijven onaangeroerd; geen
 # enkele stap mount een hostpad.
@@ -30,6 +33,12 @@ verify_name=verify-backup
 # Hostpad van main (README: Back-up en herstel); alleen voor `config` en als waarde in
 # de omgeving van een container, nooit gemount.
 main_backup_dir=/srv/aimm-backups
+
+# Synthetische EODHD-sleutel: alleen voor de nepleverancier, nooit een echte waarde. Hij
+# gaat via de omgeving (`-e NAAM` zonder waarde), zodat hij niet in het log komt.
+fake_key=synthetisch-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+FAKE_EODHD_SCRIPT=$(cat "$root/scripts/eodhd-fake.mjs")
+export FAKE_EODHD_SCRIPT
 
 # Mounts uit `docker compose config`, als "dienst type bron doel" in het log; zet
 # $binds op de bind-mounts ("bron doel"). De configuratie zelf bevat de geheimen en
@@ -113,6 +122,57 @@ copied_documents() {
         done'
     copies=$(tr -d '\r' <"$out" | LC_ALL=C sort)
     [ -z "$(printf '%s\n' "$copies" | awk 'NF && $1 != $2')" ] || fail "kopie met een andere SHA-256 dan haar naam"
+}
+
+# Nepleverancier in EODHD-vorm als losse container in het stacknetwerk; cleanup in
+# verify-lib.sh ruimt deze `run -d`-container op via het projectlabel.
+start_fake() {
+    fake_container="$project-eodhd"
+    FAKE_EODHD_KEY=$fake_key
+    export FAKE_EODHD_KEY
+    must dc run -d --no-deps --name "$fake_container" \
+        -e FAKE_EODHD_KEY -e FAKE_EODHD_SCRIPT e2e \
+        sh -c 'exec node --input-type=module -e "$FAKE_EODHD_SCRIPT"'
+    deadline=$(($(date +%s) + 30))
+    until docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__count').then(() => process.exit(0), () => process.exit(1))" 2>/dev/null; do
+        [ "$(date +%s)" -lt "$deadline" ] || fail "nepleverancier start niet"
+        sleep 1
+    done
+}
+
+fake() { must docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080$1', { method: '${2:-GET}' }).then((r) => r.text()).then(console.log)"; }
+
+# Teller van de nepleverancier; stil, zodat de functie in $(…) bruikbaar is.
+requests() {
+    docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__count').then((r) => r.text()).then(console.log)" 2>&1 |
+        sed -n 's/.*"requests":\([0-9]*\).*/\1/p'
+}
+
+expect_requests() {
+    count=$(requests)
+    [ "$count" = "$1" ] || fail "verwacht $1 leveranciersrequests, geteld: $count"
+    say "Leveranciersrequests: $count"
+}
+
+# Import van dataset eod via de CLI; sleutel en adres van de nepleverancier staan alleen
+# tijdens deze aanroep in de omgeving.
+eodhd_import() {
+    EODHD_API_KEY=$fake_key
+    EODHD_BASE_URL="http://$fake_container:8080/api"
+    export EODHD_API_KEY EODHD_BASE_URL
+    run dc run --rm -T -e EODHD_API_KEY -e EODHD_BASE_URL api aimm import eodhd "$eodhd_id" --dataset eod "$@"
+    unset EODHD_API_KEY EODHD_BASE_URL
+    [ "$rc" -eq 0 ] || fail "EODHD-import exit $rc"
+}
+
+# Leest bedrijfsdata via API en dossier; zet $reading op de uitvoer zonder tijdstempels.
+read_data() {
+    say "\$ dc run --rm -T --no-deps e2e node --input-type=module - $eodhd_id < scripts/company-data-read.mjs"
+    { dc run --rm -T --no-deps e2e node --input-type=module - "$eodhd_id" \
+        <"$root/scripts/company-data-read.mjs" 2>&1; echo $? >"$rc_file"; } | tee "$out" | stamp
+    rc=$(cat "$rc_file")
+    [ "$rc" -eq 0 ] || fail "lezen via API en dossier mislukt (exit $rc)"
+    reading=$(grep -E '^(API|DATASET|DOSSIER) ' "$out")
 }
 
 say "AIMM verificatie back-up; log: $log"
@@ -220,10 +280,29 @@ db_sql "SELECT count(*) FROM backup.files"
 [ "$(tr -d '\r\n' <"$out")" = 30 ] || fail "het menu toont niet de 30 eigen bestanden"
 
 begin "Herstel via het beheermenu, met eerst een back-up van de huidige stand"
+# EODHD: vóór de back-up de dataset met drie prijswaarnemingen en de gelezen referentie.
+start_fake
+api /api/v1/securities --method POST --json '{"company_name":"Verzonnen Voorbeeld N.V.","name":"Verzonnen Voorbeeld","isin":"NL000VRZN004","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"VRZN","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"VRZN.AS","valid_from":"2026-01-01"}]}]}'
+expect "HTTP 201"
+eodhd_id=$(sed -n 's/^{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
+[ -n "$eodhd_id" ] || fail "geen effect-ID voor EODHD"
+eodhd_import
+expect "Import eod VRZN.AS: gepubliceerd"
+read_data
+expect "DATASET eod current prijzen 3"
+eodhd_reference=$reading
 db_sql "UPDATE securities.securities SET name = 'Stand van de back-up' WHERE id = '$security_id'"
 api /api/v1/backups --method POST
 wait_job
 chosen=$(printf '%s' "$job" | cut -d'|' -f3)
+# Na de back-up: een nieuwe EODHD-revisie met vier prijswaarnemingen en een andere naam.
+fake /__mode/changed POST
+eodhd_import --force
+expect "Import eod VRZN.AS: gepubliceerd, 4 feiten"
+fake /__mode/blocked POST
+read_data
+expect "DATASET eod current prijzen 4"
+[ "$reading" != "$eodhd_reference" ] || fail "de nieuwe EODHD-revisie is niet zichtbaar"
 db_sql "UPDATE securities.securities SET name = 'Stand vóór herstel' WHERE id = '$security_id'"
 menu herstel restore "$chosen"
 wait_job
@@ -239,6 +318,17 @@ expect "$chosen"
 must dc exec -T backup sh -c "pg_restore --data-only --table=securities -f - /backups/$pre | grep -c 'Stand vóór herstel'"
 must dc run --rm -T migrate alembic current
 expect "(head)"
+# EODHD na hetzelfde herstel: de dataset van de back-up, lokaal gelezen met geblokkeerde
+# leverancier.
+blocked_from=$(requests)
+say "Leveranciersrequests: $blocked_from"
+read_data
+expect "DATASET eod current prijzen 3"
+[ "$reading" = "$eodhd_reference" ] || fail "na herstel andere EODHD-data dan in de back-up"
+expect_requests "$blocked_from"
+db_sql "SELECT count(*) FROM evidence.price_observations"
+[ "$(tr -d '\r\n' <"$out")" = 3 ] || fail "na herstel niet de drie oorspronkelijke prijswaarnemingen"
+say "EODHD-herstel: dezelfde data en geen extra leveranciersrequests"
 
 begin "Herstel van een back-up met een andere schemaversie: geweigerd in het menu"
 db_sql "SELECT version_num FROM public.alembic_version"
@@ -396,6 +486,10 @@ for name in POSTGRES_PASSWORD AIMM_API_KEY AIMM_DB_APP_PASSWORD; do
         fail "de waarde van $name staat in de logs"
     fi
 done
+if grep -qF -- "$fake_key" "$out" || grep -qF -- "$fake_key" "$log"; then
+    fail_without_logs "de EODHD-sleutel staat in de logs van de back-updienst of in dit log"
+fi
+say "Geen EODHD-sleutel in back-uplogs"
 
 source_commit end
 say "ALLE CONTROLES GESLAAGD"

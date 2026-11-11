@@ -19,7 +19,8 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/check.sh` | Laag 1 in één commando, ook in CI; controleert ook dat elk verify-script in `verify-select.sh` staat |
 | `scripts/api-types.sh` | OpenAPI-export en TypeScript-typen; `--check` is de driftcontrole |
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
-| `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up |
+| `scripts/verify-browser.sh` | Kleine browserproef: de Playwright-smoketest en een onbereikbare API met herstel, zonder de overige fase-1-proeven (log `artifacts/verify-browser-<UTC>.log`) |
+| `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up, inclusief herstel van een EODHD-dataset |
 | `scripts/verify-lib.sh` | Gedeelde logica van de verify-scripts: wegwerpproject, opruimen op projectlabel en de gecommitte bronversie (`source_commit`) |
 | `scripts/verify-select.sh` | Drukt af welke controles een branch nodig heeft (uit `git diff main...HEAD`); de enige koppeling tussen paden en controles |
 | `scripts/verify-cleanup.sh` | Toont verlaten wegwerpprojecten van hard gestopte verify-runs (geen lock op het log, ouder dan `--max-age`, standaard twee uur); `--apply` ruimt ze op |
@@ -742,11 +743,12 @@ actualiteit en een latere mislukte poging. Er is bewust geen importknop.
 
 | Controle | Commando |
 |---|---|
-| Fixture, herhaalde import, geblokkeerde leverancier en herstel, in een wegwerpproject | `sh scripts/verify-f2.6.sh` (log `artifacts/verify-f2.6-<UTC>.log`) |
+| Import van de vier datasets via de CLI en lezen met geblokkeerde leverancier, in een wegwerpproject | `sh scripts/verify-f2.6.sh` (log `artifacts/verify-f2.6-<UTC>.log`) |
+| Herstel van een back-up: de dataset van de back-up, nul leveranciersrequests | `sh scripts/verify-backup.sh` (log `artifacts/verify-backup-<UTC>.log`) |
 | Echte levering voor `AD.AS`, alleen op aanvraag (4 data-requests, ±13 API-calls), na een droge run tegen de nepleverancier in dezelfde aanroep | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` (log en ruwe antwoorden in `artifacts/`) |
 | Alleen de droge run van de live-proef: dezelfde stappen tegen de nepleverancier, 0 EODHD-calls | `sh scripts/verify-f2.6-live.sh --dry-run` |
 
-`verify-f2.6.sh` en de droge run van `verify-f2.6-live.sh` gebruiken een synthetische nepleverancier ([eodhd-fake.mjs](scripts/eodhd-fake.mjs))
+`verify-f2.6.sh`, `verify-backup.sh` en de droge run van `verify-f2.6-live.sh` gebruiken een synthetische nepleverancier ([eodhd-fake.mjs](scripts/eodhd-fake.mjs))
 die elke request telt, nooit de echte leverancier. Echte leveranciersdata komt niet in
 Git; ruwe antwoorden van de live-proef staan alleen in `artifacts/`.
 

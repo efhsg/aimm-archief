@@ -1767,3 +1767,167 @@ die Markdown filteren zijn er niet.
 Het spec-archief volgt niet uit deze route; op verzoek van Erwin daarna gearchiveerd naar
 `.ai/features/.archive/release-beveiliging/`.
 
+
+## Lichtere verify (Claude, 12 november 2026)
+
+Branch `feature/lichtere-verify`, worktree via de PromptManager-tool; opdracht
+[.ai/features/lichtere-verify/spec.md](../.ai/features/lichtere-verify/spec.md).
+Niet gemerged; aimm-dev en echte leveranciers zijn niet gebruikt.
+
+`scripts/verify-browser.sh` draait de bestaande smoketest en de API-faal-/herstelproef met
+`scripts/browser-state.mjs` in een eigen wegwerpproject. `verify-select.sh` koppelt
+`application/http.py`, `api-client.ts` en `frontend/tests/*` aan die proef, en
+`verify-f2.6` aan vijf Evidence-paden. Zijn `verify-1b` en `verify-browser` beide
+geselecteerd, dan vervalt `verify-browser`, behalve bij een wijziging aan dat script of
+`verify-lib.sh`. De EODHD-herstelcontrole zit nu in de herstelstap van `verify-backup`,
+met dezelfde back-up en hetzelfde herstel via het beheermenu. `verify-f2.6` bouwt en start
+de back-updienst niet meer. De herstelregel staat in `.claude/rules/testing.md`.
+
+### Bouw
+
+Eén doorloop per script op broncommit `3b00b3d`, tegelijk gestart.
+`sh scripts/verify-select.sh` selecteerde `check.sh`, `verify-backup`, `verify-f2.6` en
+`verify-browser`.
+
+| Controle | Commando | Exit | Begin–einde (UTC, incl. opruimen) | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | 23:09 | `check-3b00b3d-20261111T2309Z.log` |
+| Selectie (MA 2) | `sh artifacts/lichtere-verify-select/select-proef.sh` | 0, 26 gevallen, 0 fouten | — | `lichtere-verify-select/select-proef.log` |
+| Browser | `sh scripts/verify-browser.sh` | 0, `BROWSER VERIFICATIE GESLAAGD` | 23:09:12–23:11:21 (129 s) | `verify-browser-20261111T230912Z.log` |
+| F2.6 | `sh scripts/verify-f2.6.sh` | 0, `F2.6 VERIFICATIE GESLAAGD` | 23:09:15–23:12:17 (182 s) | `verify-f2.6-20261111T230915Z.log` |
+| Back-up | `sh scripts/verify-backup.sh` | 0, `ALLE CONTROLES GESLAAGD` | 23:09:18–23:12:47 (209 s) | `verify-backup-20261111T230918Z.log` |
+
+Beslissende uitvoer, omdat de logs met de worktree verdwijnen:
+
+- Selectie: alle rijen van de tabel in Meetbare acceptatie 2, in exact die volgorde, op een
+  tijdelijke kloon met één commit per geval en `verify-select.sh base`.
+- Browser: `HERNOEMD: AIMM Demo-aandeel (hernoemd in de browser)`, `1 passed (26.1s)`;
+  met gestopte API `GEVONDEN: De API is niet bereikbaar`, de melding "Aandelen laden
+  mislukt: De API is niet bereikbaar." met "Opnieuw proberen" en zonder `HTTP 500`; na de
+  herstart `GEVONDEN: AIMM Demo-aandeel (hernoemd in de browser)`. Opgeruimd.
+- F2.6: het log noemt back-up alleen in de migratienaam `0002 -> 0003`; build
+  `db api web e2e`, start `api web`, geen back-upstap of wachten op back-upjobs.
+- Back-up, stap 11 (herstel via het beheermenu): `DATASET eod current prijzen 3` vóór de
+  back-up; `Import eod VRZN.AS: gepubliceerd, 4 feiten`; `DATASET eod current prijzen 4`;
+  `restore|succeeded|aimm-20261111T231102Z-manual.dump|Hersteld; …`; naam
+  `Stand van de back-up`; `Leveranciersrequests: 2` vóór en na het lezen;
+  `DATASET eod current prijzen 3`; `EODHD-herstel: dezelfde data en geen extra
+  leveranciersrequests`. Stap 20: `Geen EODHD-sleutel in back-uplogs`.
+
+### Twee hefbomen
+
+- **Doorlopen per ronde.** Elk geselecteerd script draaide één keer, na de laatste commit
+  van de bouwronde. Een route- of clientwijziging selecteert voortaan `verify-browser` in
+  plaats van `verify-1b`; een wijziging aan een overig Evidence-bestand selecteert geen
+  `verify-f2.6` meer.
+- **Duur per proef.** `verify-browser` duurde 129 s. De referentie
+  `verify-1b-20261101T213955Z.log` (main) duurde 254 s, 21:39:55–21:44:09. Verschillen: de
+  bronversie (1 november tegenover `3b00b3d`), de inhoud (`verify-1b` bouwt ook de
+  tooling-images en doet rollen, rotatie, persistentie en readiness), en de omgeving: hier
+  draaiden vier controles tegelijk, beide runs met buildcache. Het historische verschil
+  bewijst geen totale tijdwinst per bouwlus. Voor `verify-f2.6` is geen volledig
+  vergelijkbaar oud log op main; de logs van 11 november in de worktree van run 120 (249 en
+  290 s) komen van een andere branch en bronversie. Die besparing blijft onbekend.
+
+### Codelezing
+
+- Herstelregel: slaagt A en faalt B, en raakt het herstel alleen B, dan selecteert
+  `verify-select.sh <startcommit>` alleen B; A blijft geldig. Raakt het herstel
+  `verify-lib.sh`, dan selecteert die regel alle niet-live scripts (gevalideerd in de
+  selectieproef).
+- `verify-backup`: de EODHD-controle gebruikt `$chosen` en dezelfde `menu herstel restore`;
+  het aantal back-up- en herstelaanvragen is gelijk gebleven (`count_own` blijft 30).
+- Faalpaden van `verify-browser`: een falende smoketest (`must`), browsercontrole
+  (`browser_state`, rc ≠ 0) of `expect`/`expect_not` roept `fail` uit `verify-lib.sh` aan.
+  Dat eindigt met exit 1; de EXIT-trap ruimt het wegwerpproject op.
+- Beschermde paden: `git diff --name-only main...HEAD` noemt `check.sh`, `release.sh`,
+  `deploy.sh`, `.ai/loop.json` en `verify-1b.sh` niet.
+
+Zelfcontrole: 2 punten hersteld (KISS: één regel voor de browseruitzondering in
+`verify-select.sh` in plaats van een aparte tak; Correct: een ongebruikte toewijzing van
+`reference` in `verify-f2.6` verwijderd).
+
+### Inkorting `verify-f2.6` (Resultaat 5)
+
+Op 12 november op verzoek van Erwin in dezelfde branch toegevoegd. `verify-f2.6` doet nu
+alleen wat de integratiesuite niet dekt. Weg zijn de herhaalde import, de ongeldige
+levering, de geblokkeerde import met herhaald lezen en de weigering zonder sleutel; de
+dekkende tests staan in Resultaat 5 van de spec. Behouden: de vier imports via de CLI,
+nu in één `api`-container, met de controles op endpoint, parameters, ruwe payload, feiten
+en herkomst; één leesactie via API en dossier met geblokkeerde leverancier; de slotcontrole
+op de sleutel. De dubbele databasecontrole op de sleutel in de importstap is vervallen.
+
+Start van de ronde `a1c599c`; `sh scripts/verify-select.sh a1c599c` selecteerde
+`check.sh` en `verify-f2.6`.
+
+| Controle | Commando | Exit | Begin–einde (UTC, incl. opruimen) | Log (in `artifacts/` van de worktree) |
+|---|---|---|---|---|
+| Laag 1 | `sh scripts/check.sh` | 0, `LAAG 1 GESLAAGD` | — | `check-2d3af6f.log` |
+| F2.6 | `sh scripts/verify-f2.6.sh` | 0, `F2.6 VERIFICATIE GESLAAGD` | 23:19:05–23:20:32 (87 s) | `verify-f2.6-20261111T231905Z.log` |
+
+Beslissende uitvoer: één `dc run … api sh -c 'for dataset in …'` met vier regels
+`Import <dataset> VRZN.AS: gepubliceerd`; `Leveranciersrequests: 4` na de import en
+vóór en na het lezen met geblokkeerde leverancier; `DATASET eod current prijzen 3 …`
+en `DATASET div current prijzen 0 handelingen 2 … eerste-bedrag 0.58`. Bronversie `2d3af6f`.
+
+Duur: 87 s tegenover 182 s in de bouwronde, op dezelfde machine en met buildcache. De
+bouwronde liep met vier controles tegelijk, deze run alleen. De opbouw is vrijwel gelijk
+(53 s tegenover 58 s); het verschil zit in de stappen erna (±30 s tegenover ±120 s).
+
+De mechanische spec-validator van PromptManager (`validate-spec`) toetst het PRD-sjabloon
+met andere koppen dan de lusspecs van AIMM; zijn uitkomst zegt niets over deze spec.
+
+Zelfcontrole op de herstel-diff: 1 punt hersteld (DRY: dubbele sleutelcontrole op de
+database).
+
+Open: review (`/review-changes` in een andere sessie), daarna `/finalize-changes`.
+
+### Afronding (`/finalize-changes`, 12 november 2026)
+
+Eindcommit `9659c55`; sinds de controles is alleen Markdown gewijzigd. `sh scripts/verify-select.sh` selecteert `check.sh`, `verify-backup`, `verify-f2.6` en `verify-browser`. Bewijs, alle exit 0 met schone werkboom: `check-2d3af6f.log` (laag 1, `2d3af6f`) en `verify-f2.6-20261111T231905Z.log` (`2d3af6f`); daarna wijzigde alleen Markdown. `verify-browser-20261111T233420Z.log` en `verify-backup-20261111T233422Z.log` zijn opnieuw gedraaid op `9659c55`, omdat na hun eerdere run op `3b00b3d` ook `verify-f2.6.sh` wijzigde. Open: review en merge.
+
+
+### Review feature/lichtere-verify (OpenAI/Codex)
+
+**PASS** t/m `57c8b48`. Geen bevindingen.
+
+Scope: `36761004e7e42e7a2397a7e5a6827bd89da9b63f..57c8b48e577415acb91cb4173ebd25cef13ca71d`.
+
+**Gecontroleerd**
+
+Alle elf gewijzigde bestanden en aanroepers beoordeeld: selectie en browseronderdrukking, faalpaden, projectisolatie, opruimen, EODHD-herstel en geheimen. De verwijderde importcontroles zijn vergeleken met de bestaande pytest-dekking. Hergebruik gecontroleerd tegen `verify-1b.sh`, `verify-f2.1.sh`, `verify-lib.sh` en de bestaande browserhelpers.
+
+**Bewijs**
+
+Het [verslag](/projects/aim/aimm-feature-lichtere-verify/project/aimm_implementation_report.md:1887) registreert exit 0 voor `check.sh`, `verify-f2.6.sh`, `verify-browser.sh` en `verify-backup.sh`. De bijbehorende logs bevestigen geslaagde controles en opruiming. De selectieproef toont 26 gevallen zonder fouten. Sinds de bewezen versies wijzigden alleen verslag en todo; het bewijs blijft geldig voor deze eindcommit.
+
+De worktree is schoon. Geen bestanden gewijzigd en zelf geen tests of verify-scripts uitgevoerd.
+
+### Afronding na review (Codex, 12 november 2026)
+
+`/finalize-changes` op `57c8b48`, branch `feature/lichtere-verify`. De onafhankelijke
+review hierboven gaf PASS zonder bevindingen; herstel of triage van bevindingen is niet nodig.
+Resultaat 1–5 en Meetbare acceptatie 1–5 van de spec zijn gerealiseerd: de bestaande
+browserproef met API-faal-/herstelpad, de gerichte selectie (26 gevallen zonder fouten),
+EODHD-herstel binnen dezelfde back-up- en herstelactie, de herstelregel en de ingekorte
+CLI-proef. De beperkingen van de tijdvergelijking blijven beschreven onder Twee hefbomen.
+De beschermde scripts en `.ai/loop.json` zijn ongewijzigd.
+
+`sh scripts/verify-select.sh` eindigde met exit 0 en selecteerde onderstaande vier
+controles. Bestaand bewijs hergebruikt; sinds de genoemde broncommits wijzigden alleen
+verslag en todo. Geen nieuwe testruns.
+
+| Commando | Broncommit | Exit | Log in `artifacts/` |
+|---|---|---|---|
+| `sh scripts/check.sh` | `2d3af6f` | 0 | [check-2d3af6f.log](../artifacts/check-2d3af6f.log) |
+| `sh scripts/verify-backup.sh` | `9659c55` | 0 | [verify-backup-20261111T233422Z.log](../artifacts/verify-backup-20261111T233422Z.log) |
+| `sh scripts/verify-f2.6.sh` | `2d3af6f` | 0 | [verify-f2.6-20261111T231905Z.log](../artifacts/verify-f2.6-20261111T231905Z.log) |
+| `sh scripts/verify-browser.sh` | `9659c55` | 0 | [verify-browser-20261111T233420Z.log](../artifacts/verify-browser-20261111T233420Z.log) |
+
+Documentcontrole: `git diff --check` en controle van de zeven toegevoegde/veranderde
+Markdown-links eindigden met exit 0, zonder fouten. Log:
+`artifacts/finalize-lichtere-verify-57c8b48.log`.
+
+Verslag en todo bijgewerkt voor staging; commitbericht in `artifacts/commit-message.txt`.
+Open: de documentatiecommit en daarna merge via `/merge-deploy`; eigenaaracceptatie
+volgens de spec blijft aan Erwin. Er is niet gemerged of gedeployd.

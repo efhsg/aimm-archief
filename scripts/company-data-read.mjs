@@ -1,5 +1,6 @@
 // Leest de bedrijfsdata van één effect via API en dossier, zoals de gebruiker; alleen
-// lokaal, de API roept de leverancier hiervoor niet aan. Voor scripts/verify-f2.6.sh:
+// lokaal, de API roept de leverancier hiervoor niet aan. Voor scripts/verify-f2.6.sh en
+// scripts/verify-backup.sh:
 //   node --input-type=module - <effect-id>   (in de e2e-container, via stdin)
 // Uitvoer: "API <sha256>" over alle API-antwoorden, per dataset het aantal feiten, en
 // de tekst van de dossiersectie Bedrijfsdata ("DOSSIER …"). Gelijke uitvoer = gelijke data.
