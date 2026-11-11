@@ -197,8 +197,9 @@ def _to_origin(value: Mapping[str, Any]) -> DocumentOrigin:
 
 
 # Zoeken in passages (F2.8 zoeken). `search_vector` (migratie 0016) bevat elk woord in beide
-# taalvormen. Een woord telt als het in minstens één taal iets betekent: een stopwoord van
-# alleen het Engels ("before") blijft dus een zoekwoord, ook in `before OR tax` of `-before`.
+# taalvormen, op de echte positie van het woord. Een woord telt als het in minstens één taal
+# iets betekent: een stopwoord van alleen het Engels ("before") blijft dus een zoekwoord, ook
+# in `before OR tax` of `-before`.
 # Twee aparte taalqueries kunnen dat niet: elke taal laat haar eigen stopwoorden weg en
 # verandert zo de betekenis van de hele query. Daarom één query in drie stappen:
 # 1. `websearch_to_tsquery('simple')` geeft de structuur met elk woord, zonder stopwoorden;

@@ -7,19 +7,21 @@ niet doorzoekbaar; zo blijft de vector ruim onder de grens van PostgreSQL voor Ã
 `tsvector`. Een nieuwe extractie schrijft passages, en daarmee de kolom, in dezelfde
 transactie; er is geen aparte herbouw. De GIN-index maakt zoeken per effect snel.
 
-Het samenvoegen verschuift de posities van de tweede taal tot achter de laatste positie van
-de eerste. Een tussenruimte van 1.000 posities (een tijdelijke woordvorm met een spatie, die
-de tekstparser nooit maakt, en die `ts_delete` weer weghaalt) voorkomt dat een woordgroep over
-die grens loopt: zonder tussenruimte vond `"tax income"` het Engelse `tax` aan het eind van
-"Income taxes." direct gevolgd door het Nederlandse `incom` aan het begin. Een zoekterm van
-hoogstens 200 tekens geeft een kleinere woordafstand dan 1.000.
+Beide talen gebruiken dezelfde tekstparser en dus dezelfde woordposities. De vector zet de
+Engelse en de Nederlandse vorm van elk woord op de echte positie van dat woord, zodat een
+woordgroep alleen treft waar de woorden in de tekst echt naast elkaar staan. Samenvoegen met
+`||` verschuift de tweede taal tot achter de eerste: dan vond `"tax income"` het Engelse `tax`
+aan het eind van "Income taxes." direct gevolgd door het Nederlandse `incom` van het begin, en
+in een lange passage ook na een tussenruimte, omdat posities boven 16.383 samenvallen.
 
-PostgreSQL-beperking: posities boven 16.383 vallen samen; bij een lange passage vervalt zo
-ook de tussenruimte, en een woordgroep kan daardoor ook binnen de grens missen of ten
-onrechte treffen.
+PostgreSQL-beperking: posities boven 16.383 vallen samen. Daarom staat elke positie boven
+15.383 op 16.383. Twee woorden in die zone hebben afstand 0 en vormen nooit een woordgroep;
+de afstand tot een woord ervoor is minstens 1.000, meer dan een zoekterm van hoogstens 200
+tekens kan vragen. Een woordgroep voorbij positie 15.383 wordt zo gemist, maar nooit ten
+onrechte gevonden; losse woorden blijven vindbaar.
 
-De migratie verandert geen bestaande tekst; de rechten van aimm_app blijven die van 0008.
-Uitsluitend vooruit migreren.
+De migratie verandert geen bestaande tekst; de rechten van aimm_app blijven die van 0008
+(uitvoeren van een functie mag iedereen). Uitsluitend vooruit migreren.
 
 Revision ID: 0016
 Revises: 0015
@@ -37,19 +39,34 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # `\\:` is een letterlijke dubbele punt; anders leest SQLAlchemy `:1000` als parameter.
+    # De vector in tekstvorm: per woordvorm, tussen aanhalingstekens met `\` en `'`
+    # verdubbeld, de posities van die vorm in beide talen samen.
     op.execute(
+        r"""
+        CREATE FUNCTION evidence.passage_search_vector(passage text) RETURNS tsvector
+            LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+        RETURN (
+            SELECT coalesce(string_agg(entry, ' '), '')::tsvector
+            FROM (
+                SELECT '''' || replace(replace(v.lexeme, '\', '\\'), '''', '''''') || ''''
+                    || ':' || string_agg(
+                        DISTINCT (CASE WHEN p > 15383 THEN 16383 ELSE p END)::text, ','
+                    ) AS entry
+                FROM (
+                    SELECT lexeme, positions
+                    FROM unnest(to_tsvector('english'::regconfig, left(passage, 100000)))
+                    UNION ALL
+                    SELECT lexeme, positions
+                    FROM unnest(to_tsvector('dutch'::regconfig, left(passage, 100000)))
+                ) v CROSS JOIN unnest(v.positions) p
+                GROUP BY v.lexeme
+            ) entries
+        )
         """
-        ALTER TABLE evidence.document_passages ADD COLUMN search_vector tsvector
-            GENERATED ALWAYS AS (
-                ts_delete(
-                    to_tsvector('english'::regconfig, left(text, 100000))
-                    || '''aimm gap''\\:1000'::tsvector
-                    || to_tsvector('dutch'::regconfig, left(text, 100000)),
-                    'aimm gap'
-                )
-            ) STORED
-        """
+    )
+    op.execute(
+        "ALTER TABLE evidence.document_passages ADD COLUMN search_vector tsvector "
+        "GENERATED ALWAYS AS (evidence.passage_search_vector(text)) STORED"
     )
     op.execute(
         "CREATE INDEX ix_document_passages_search "

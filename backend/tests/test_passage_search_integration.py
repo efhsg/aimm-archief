@@ -152,12 +152,19 @@ def test_een_stopwoord_van_een_taal_blijft_een_zoekwoord(
 def test_een_woordgroep_loopt_niet_over_de_grens_tussen_de_talen(
     runtime: Runtime, client: TestClient
 ) -> None:
-    # De Nederlandse vorm van "Income" volgt in de vector op de laatste Engelse vorm "tax".
+    # Samengevoegd met `||` volgt de Nederlandse vorm van "Income" op de laatste Engelse vorm
+    # "tax", in een lange passage ook na een tussenruimte (posities boven 16.383 vallen samen).
+    # In passage 3 staat "tax" op positie 16.382 en vallen "other" en "income" samen op 16.383.
     ahold = _security(runtime)
-    document = _add(client, ahold, b"Income taxes.\n\nTax income rose.\n")
+    long = "Income " + "net loss " * 8190 + "tax."
+    assert len(long) == 73_721
+    capped = "net loss " * 8190 + "net tax other income."
+    content = "\n\n".join(("Income taxes.", long, capped, "Tax income rose."))
+    document = _add(client, ahold, content.encode("ascii"))
 
-    assert _found(client, ahold, '"tax income"') == [(document, 2)]
+    assert _found(client, ahold, '"tax income"') == [(document, 4)]
     assert _found(client, ahold, '"income taxes"') == [(document, 1)]
+    assert sorted(_found(client, ahold, '"net loss"')) == [(document, 2), (document, 3)]
 
 
 def test_documenttekst_met_tags_blijft_tekst(runtime: Runtime, client: TestClient) -> None:

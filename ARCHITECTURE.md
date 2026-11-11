@@ -288,6 +288,8 @@ serialiseert gelijktijdige runs. Er is geen worker of jobtabel: de HTTP-laag sta
 Zoeken (F2.8 zoeken): `evidence.document_passages` heeft een gegenereerde kolom
 `search_vector` (Engels en Nederlands, de eerste 100.000 tekens; migratie `0016`) met een
 GIN-index, zodat een nieuwe extractie de zoekrepresentatie in dezelfde transactie bijwerkt.
+De functie `evidence.passage_search_vector` zet beide taalvormen van een woord op dezelfde
+positie, zodat een woordgroep niet over de grens tussen de talen loopt.
 De route `GET /api/v1/securities/{id}/passages` vertaalt alleen; `Evidence.search_passages`
 toetst de zoekterm, en de PostgreSQL-adapter zoekt in de passages van documenten met
 extractie `gereed` en maakt alleen voor de getoonde treffers een fragment (`ts_headline`),

@@ -794,11 +794,12 @@ Doorzoekbaar zijn alleen de eerste 100.000 tekens van elke pagina of passage (te
 bytes; migratie `0016`). Tekst daarna blijft leesbaar maar wordt niet gevonden. Een nieuwe
 extractie werkt de zoekrepresentatie in dezelfde transactie bij. Beperking van PostgreSQL
 bij woordgroepen: woordposities boven 16.383 vallen samen, en het samenvoegen van de
-Engelse en Nederlandse vector verschuift de posities van de tweede taal. Een woordgroep kan
-daardoor ook binnen de tekengrens gemist worden; losse woorden worden wel gevonden. Tussen
-de twee talen laat de vector 1.000 posities vrij, zodat een woordgroep niet over de grens
-tussen de talen loopt (`"tax income"` vindt "Income taxes." niet); in een lange passage
-vallen ook die posities samen.
+Engelse en Nederlandse vector met `||` verschuift de posities van de tweede taal, zodat een
+woordgroep over de grens tussen de talen kan lopen. Daarom zet de vector beide taalvormen van
+een woord op de echte positie van dat woord, en elke positie boven 15.383 op 16.383. Een
+woordgroep treft zo alleen woorden die in de tekst naast elkaar staan (`"tax income"` vindt
+"Income taxes." niet, ook niet in een lange passage). Een woordgroep voorbij woordpositie
+15.383 kan daardoor ook binnen de tekengrens gemist worden; losse woorden worden wel gevonden.
 
 | Handeling | API |
 |---|---|
