@@ -130,16 +130,23 @@ def test_uitsluiten_geldt_voor_beide_taalvormen_van_het_woord(
 def test_een_stopwoord_van_een_taal_blijft_een_zoekwoord(
     runtime: Runtime, client: TestClient
 ) -> None:
-    # "before" is alleen in het Engels een stopwoord, "de" alleen in het Nederlands. Zo'n
-    # woord telt als zoekwoord, ook in een OF, een EN en een uitsluiting.
+    # "before" is alleen in het Engels een stopwoord, "die" en "de" alleen in het Nederlands.
+    # Zo'n woord telt als zoekwoord, ook in een OF, een EN en een uitsluiting.
     ahold = _security(runtime)
-    document = _add(client, ahold, b"Income before depreciation.\n\nIncome taxes.\n\nDe winst.\n")
+    document = _add(
+        client,
+        ahold,
+        b"Income before depreciation.\n\nIncome taxes.\n\nDe winst.\n\nBefore the die.\n",
+    )
 
-    assert _found(client, ahold, "before") == [(document, 1)]
-    assert sorted(_found(client, ahold, "before OR tax")) == [(document, 1), (document, 2)]
-    assert sorted(_found(client, ahold, "de OR before")) == [(document, 1), (document, 3)]
+    assert _found(client, ahold, "before") == [(document, 1), (document, 4)]
+    assert sorted(_found(client, ahold, "before OR tax")) == [(document, i) for i in (1, 2, 4)]
+    assert sorted(_found(client, ahold, "de OR before")) == [(document, i) for i in (1, 3, 4)]
     assert _found(client, ahold, "before tax") == []
     assert _found(client, ahold, "income -before") == [(document, 2)]
+    (hit,) = _search(client, ahold, "before die")["hits"]
+    assert hit["position"] == 4
+    assert _marked(hit)
 
 
 def test_documenttekst_met_tags_blijft_tekst(runtime: Runtime, client: TestClient) -> None:
