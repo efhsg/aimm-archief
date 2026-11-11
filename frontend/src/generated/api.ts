@@ -437,6 +437,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Snapshots
+         * @description De snapshots van de onderneming van het effect, nieuwste eerst.
+         */
+        get: operations["list_snapshots_api_v1_securities__security_id__snapshots_get"];
+        put?: never;
+        /**
+         * Make Snapshot
+         * @description Maakt een snapshot op de peildatum (standaard vandaag): 201 als het nieuw is, 200
+         *     met het bestaande snapshot bij dezelfde inhoud.
+         */
+        post: operations["make_snapshot_api_v1_securities__security_id__snapshots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/snapshots/{snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Snapshot
+         * @description Eén snapshot; onbekend of van een andere onderneming geeft 404.
+         */
+        get: operations["get_snapshot_api_v1_securities__security_id__snapshots__snapshot_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -647,6 +692,38 @@ export interface components {
              * @default false
              */
             expired: boolean;
+        };
+        /**
+         * CombinationResult
+         * @description Status van één begrip in één periode of op één datum.
+         *
+         *     `value` staat er alleen bij de status beschikbaar; anders is hij None, nooit een nul,
+         *     benadering of waarde van een andere periode. `reasons` licht een afwijking toe. Zonder
+         *     periode en datum staat de combinatie voor perioden die de kalender nog mist (ontbrekend).
+         */
+        CombinationResult: {
+            /** Concept */
+            concept: string;
+            /**
+             * Obligation
+             * @enum {string}
+             */
+            obligation: "V" | "V*" | "O";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "beschikbaar" | "ontbrekend" | "conflicterend" | "ongeldig";
+            period: components["schemas"]["ReportingPeriod"] | null;
+            /** On Date */
+            on_date: string | null;
+            /** Value */
+            value: string | null;
+            /**
+             * Reasons
+             * @default []
+             */
+            reasons: string[];
         };
         /**
          * CompanyDataResponse
@@ -1451,6 +1528,145 @@ export interface components {
         SecuritySearchResponse: {
             /** Matches */
             matches: components["schemas"]["InstrumentMatch"][];
+        };
+        /**
+         * SnapshotRequest
+         * @description Een snapshot op de peildatum; zonder peildatum vandaag.
+         */
+        SnapshotRequest: {
+            /** Reference Date */
+            reference_date?: string | null;
+        };
+        /**
+         * SnapshotResponse
+         * @description Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None
+         *     bij een snapshot van vóór esef-leidend-1) en de volledigheidscontrole per vereiste
+         *     combinatie.
+         */
+        SnapshotResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reference Date
+             * Format: date
+             */
+            reference_date: string;
+            /** Catalog Version */
+            catalog_version: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "volledig" | "onvolledig";
+            /** Deviations */
+            deviations: number;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Values */
+            values: components["schemas"]["SnapshotValueResponse"][];
+            source_rule: components["schemas"]["SourceRule"] | null;
+            /** Completeness */
+            completeness: components["schemas"]["CombinationResult"][];
+        };
+        /**
+         * SnapshotSource
+         * @description Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen.
+         */
+        SnapshotSource: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "esef" | "eodhd" | "document";
+            /** Origin */
+            origin: string;
+            /** Source Path */
+            source_path: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * SnapshotSummaryResponse
+         * @description Een snapshot in de lijst: `deviations` is het aantal vereiste combinaties dat niet
+         *     beschikbaar is.
+         */
+        SnapshotSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reference Date
+             * Format: date
+             */
+            reference_date: string;
+            /** Catalog Version */
+            catalog_version: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "volledig" | "onvolledig";
+            /** Deviations */
+            deviations: number;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
+        /**
+         * SnapshotValueResponse
+         * @description Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende
+         *     bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. `document_confirmed` zegt
+         *     of een documentwaarde de waarde draagt.
+         */
+        SnapshotValueResponse: {
+            /** Concept */
+            concept: string;
+            period: components["schemas"]["ReportingPeriod"] | null;
+            /** On Date */
+            on_date: string | null;
+            /** Value */
+            value: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "bedrag" | "aantal";
+            /** Currency */
+            currency: string | null;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "bevestigd" | "keuze";
+            /** Sources */
+            sources: components["schemas"]["SnapshotSource"][];
+            /** Document Confirmed */
+            document_confirmed: boolean;
+            /** Choice Id */
+            choice_id: string | null;
+            /** Choice Reason */
+            choice_reason: string | null;
+        };
+        /**
+         * SourceRule
+         * @description De bronregel waarmee een snapshot is gemaakt, met de controle-uitkomsten van de
+         *     geselecteerde filings. Een snapshot van vóór esef-leidend-1 heeft er geen.
+         */
+        SourceRule: {
+            /** Version */
+            version: string;
+            /** Checks */
+            checks: components["schemas"]["FilingCheck"][];
         };
         /**
          * SourceValueResponse
@@ -3006,6 +3222,181 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_snapshots_api_v1_securities__security_id__snapshots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotSummaryResponse"][];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of snapshot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_snapshot_api_v1_securities__security_id__snapshots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description Bestond al met dezelfde inhoud */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotResponse"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of snapshot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldige invoer of geweigerd, met de reden */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_snapshot_api_v1_securities__security_id__snapshots__snapshot_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of snapshot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -28,7 +28,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
-| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging met bronregel esef-leidend-1 (telling vóór en na, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier, met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging met bronregel esef-leidend-1 (telling vóór en na, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
@@ -652,6 +652,29 @@ De routes staan onder `/api/v1/securities/{security_id}`: `GET /confirmation`,
 `POST /observations`, `POST /observations/{id}/withdrawal`, `POST /choices` en
 `POST /choices/{id}/withdrawal`. Een weigering wordt `422` met de melding; er is dan niets
 opgeslagen. Alles is lokaal: geen request naar een leverancier of register.
+
+### Snapshots in het dossier
+
+Het dossier heeft ook een onderdeel **Snapshots**, naast `aimm snapshot`. Snapshots horen bij
+de onderneming: elk effect van dezelfde onderneming toont dezelfde snapshots.
+
+- **Snapshot maken** met een peildatum (standaard vandaag). De peildatum bepaalt welke
+  perioden de volledigheidscontrole vraagt; het snapshot gebruikt de huidige bevestiging en
+  keuzes, ook bij een eerdere peildatum. Het resultaat zegt "nieuw" of "bestond al", met de
+  uitkomst en het aantal afwijkingen. Een peildatum in de toekomst wordt geweigerd.
+- De **lijst** toont peildatum, catalogusversie, uitkomst, aantal afwijkingen en
+  vastlegmoment, nieuwste eerst. Een klik op de peildatum opent het detail.
+- Het **detail** toont de opgenomen waarden exact, met herkomst: bij `bevestigd` de dragende
+  bronwaarden met vindplaats (als tekst), bij `keuze` de reden. Onder bronregel
+  `esef-leidend-1` staat een automatische ESEF-opname als **ESEF automatisch**; `bevestigd`
+  beweert geen onafhankelijke tweede bron, en documentonderbouwing staat er apart bij.
+  Daaronder de bronregel met de controles (uitkomst, verschil, tolerantie en reden) en de
+  volledigheidscontrole per status; alleen de afwijkingen staan open.
+- Een snapshot heeft geen bewerk- of verwijderknop; het verandert nooit.
+
+De routes staan onder `/api/v1/securities/{security_id}/snapshots`: `POST` (`201` nieuw,
+`200` bij dezelfde inhoud, `422` bij een peildatum in de toekomst), `GET` (nieuwste eerst) en
+`GET /{snapshot_id}` (`404` als het onbekend is of bij een andere onderneming hoort).
 
 ## Bedrijfsdata: EODHD-import (F2.6)
 

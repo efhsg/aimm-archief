@@ -1,0 +1,248 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+import { groupDigits } from "@/components/security-confirmation";
+import {
+  errorMessage,
+  getSnapshot,
+  isUnauthorized,
+  listSnapshots,
+  makeSnapshot,
+  type CombinationInfo,
+  type SnapshotInfo,
+  type SnapshotSummary,
+  type SnapshotValueInfo,
+} from "@/lib/api-client";
+
+type ListState = { status: "loading" } | { status: "error"; message: string } |
+  { status: "ready"; snapshots: SnapshotSummary[] };
+type DetailState = { status: "loading"; id: string } | { status: "error"; id: string; message: string } |
+  { status: "ready"; snapshot: SnapshotInfo };
+
+const SOURCE_LABEL: Record<SnapshotValueInfo["sources"][number]["source"], string> = {
+  esef: "ESEF", eodhd: "EODHD", document: "document",
+};
+const STATUSES: readonly CombinationInfo["status"][] = ["ontbrekend", "conflicterend", "ongeldig", "beschikbaar"];
+// De bronregel waaronder een bevestigde opname met ESEF automatisch is (geen keuze).
+const ESEF_RULE = "esef-leidend-1";
+
+// Vandaag zoals de API het rekent (UTC), zodat de standaardpeildatum nooit in de toekomst ligt.
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function amount(value: string, currency: string | null): string {
+  return currency ? `${groupDigits(value)} ${currency}` : groupDigits(value);
+}
+
+function formatMoment(value: string): string {
+  return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function where(item: { period: SnapshotValueInfo["period"]; on_date: string | null }): string {
+  if (item.period) return `${item.period.kind} ${item.period.label} (${item.period.start} t/m ${item.period.end})`;
+  return item.on_date ? `op ${item.on_date}` : "kalender";
+}
+
+function deviations(count: number): string {
+  return count === 1 ? "1 afwijking" : `${count} afwijkingen`;
+}
+
+// Het onderdeel Snapshots: maken op een peildatum, de lijst (nieuwste eerst) en het detail.
+// Inhoud, herkomst, controles en volledigheid komen zoals opgeslagen van de API; dit scherm
+// rekent niets zelf. Een snapshot verandert nooit: er is geen bewerk- of verwijderknop.
+export function SecuritySnapshots({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
+  const [list, setList] = useState<ListState>({ status: "loading" });
+  const [reload, setReload] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [referenceDate, setReferenceDate] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  const locked = useRef(onLocked);
+  useEffect(() => { locked.current = onLocked; }, [onLocked]);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listSnapshots(securityId, controller.signal).then(
+      (snapshots) => { if (!controller.signal.aborted) setList({ status: "ready", snapshots }); },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(failure)) locked.current();
+        else setList({ status: "error", message: errorMessage(failure) });
+      },
+    );
+    return () => controller.abort();
+  }, [securityId, reload]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    makeSnapshot(securityId, referenceDate, controller.signal).then(
+      ({ snapshot, created }) => {
+        if (controller.signal.aborted) return;
+        setBusy(false);
+        setResult(`Snapshot ${created ? "nieuw" : "bestond al"}: peildatum ${snapshot.reference_date}, ` +
+          `${snapshot.outcome}, ${deviations(snapshot.deviations)}.`);
+        setReload((value) => value + 1);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        setBusy(false);
+        if (isUnauthorized(failure)) locked.current();
+        else setError(errorMessage(failure));
+      },
+    );
+  }
+
+  const dateId = `snapshot-date-${securityId}`;
+  return (
+    <section aria-label="Snapshots">
+      <h3>Snapshots</h3>
+      <form className="document-add" aria-label="Snapshot maken" onSubmit={submit} noValidate>
+        <label htmlFor={dateId}>Peildatum</label>
+        <input id={dateId} type="date" value={referenceDate} disabled={busy}
+          onChange={(event) => setReferenceDate(event.target.value)} aria-describedby={`${dateId}-hint`} />
+        <button type="submit" disabled={busy || !referenceDate}>{busy ? "Bezig…" : "Snapshot maken"}</button>
+        <p id={`${dateId}-hint`} className="muted">
+          De peildatum bepaalt welke perioden de volledigheidscontrole vraagt. Het snapshot gebruikt de huidige
+          bevestiging en keuzes, ook bij een eerdere peildatum.
+        </p>
+        {result && <p role="status">{result}</p>}
+        {error && <p role="alert">{error}</p>}
+      </form>
+      {list.status === "loading" && <p role="status">Snapshots laden…</p>}
+      {list.status === "error" && (
+        <div role="alert"><p>{list.message}</p>
+          <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
+            Opnieuw proberen</button></div>
+      )}
+      {list.status === "ready" && (list.snapshots.length === 0 ? (
+        <p className="muted">Nog geen snapshots.</p>
+      ) : (
+        <table aria-label="Snapshotlijst">
+          <thead><tr>
+            <th scope="col">Peildatum</th><th scope="col">Catalogusversie</th><th scope="col">Uitkomst</th>
+            <th scope="col">Afwijkingen</th><th scope="col">Vastgelegd</th>
+          </tr></thead>
+          <tbody>{list.snapshots.map((snapshot) => (
+            <tr key={snapshot.id} aria-current={snapshot.id === selected ? "true" : undefined}>
+              <td><button type="button" className="link" onClick={() => setSelected(snapshot.id)}
+                title={`Snapshot ${snapshot.id} openen`}>{snapshot.reference_date}</button></td>
+              <td>{snapshot.catalog_version}</td>
+              <td>{snapshot.outcome}</td>
+              <td>{snapshot.deviations}</td>
+              <td>{formatMoment(snapshot.recorded_at)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      ))}
+      {selected && <SnapshotDetail key={selected} securityId={securityId} snapshotId={selected}
+        onClose={() => setSelected(null)} onLocked={() => locked.current()} />}
+    </section>
+  );
+}
+
+function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
+  securityId: string; snapshotId: string; onClose: () => void; onLocked: () => void;
+}) {
+  const [state, setState] = useState<DetailState>({ status: "loading", id: snapshotId });
+  const locked = useRef(onLocked);
+  useEffect(() => { locked.current = onLocked; }, [onLocked]);
+  useEffect(() => {
+    const controller = new AbortController();
+    getSnapshot(securityId, snapshotId, controller.signal).then(
+      (snapshot) => { if (!controller.signal.aborted) setState({ status: "ready", snapshot }); },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(failure)) locked.current();
+        else setState({ status: "error", id: snapshotId, message: errorMessage(failure) });
+      },
+    );
+    return () => controller.abort();
+  }, [securityId, snapshotId]);
+
+  if (state.status === "loading") return <p role="status">Snapshot laden…</p>;
+  if (state.status === "error") return <p role="alert">{state.message}</p>;
+  const { snapshot } = state;
+  const rule = snapshot.source_rule;
+  return (
+    <article aria-label={`Snapshot ${snapshot.reference_date}`}>
+      <h4>Snapshot peildatum {snapshot.reference_date}</h4>
+      <p className="muted">
+        {snapshot.id} · catalogusversie {snapshot.catalog_version} · {snapshot.outcome},{" "}
+        {deviations(snapshot.deviations)} · vastgelegd {formatMoment(snapshot.recorded_at)}{" "}
+        <button type="button" className="link" onClick={onClose}>Sluiten</button>
+      </p>
+      <h5>Opgenomen waarden ({snapshot.values.length})</h5>
+      {snapshot.values.length === 0 ? <p className="muted">Geen opgenomen waarden.</p> : (
+        <ul aria-label="Opgenomen waarden">{snapshot.values.map((value) => (
+          <SnapshotValueItem key={`${value.concept}|${where(value)}`} value={value} rule={rule?.version ?? null} />
+        ))}</ul>
+      )}
+      <h5>Bronregel en controles</h5>
+      {rule === null ? (
+        <p className="muted">Geen bronregel opgeslagen: dit snapshot is van vóór {ESEF_RULE}.</p>
+      ) : <>
+        <p>Bronregel {rule.version}</p>
+        {rule.checks.length === 0 ? <p className="muted">Geen controles.</p> : (
+          <ul aria-label="Controles">{rule.checks.map((check) => (
+            <li key={`${check.report_id}|${check.start}|${check.end}|${check.currency}`}>
+              filing {check.report_id} {check.start} t/m {check.end} ({check.currency}): <strong>{check.outcome}</strong>
+              {check.difference != null && <> · verschil {groupDigits(check.difference)}</>}
+              {check.tolerance != null && <> · tolerantie {groupDigits(check.tolerance)}</>}
+              {" "}— {check.reason}
+            </li>
+          ))}</ul>
+        )}
+      </>}
+      <h5>Volledigheidscontrole: {snapshot.outcome}</h5>
+      {STATUSES.map((status) => {
+        const items = snapshot.completeness.filter((item) => item.status === status);
+        if (items.length === 0) return null;
+        return (
+          <details key={status} open={status !== "beschikbaar"}>
+            <summary>{status} ({items.length})</summary>
+            <ul>{items.map((item) => (
+              <li key={`${item.concept}|${where(item)}`}>
+                {item.concept} ({item.obligation}) {where(item)}
+                {item.value !== null && <>: {groupDigits(item.value)}</>}
+                {item.reasons.length > 0 && <span className="muted"> — {item.reasons.join("; ")}</span>}
+              </li>
+            ))}</ul>
+          </details>
+        );
+      })}
+    </article>
+  );
+}
+
+// Herkomst zoals opgeslagen. `bevestigd` is de opslagcode voor een automatische opname en
+// beweert geen onafhankelijke tweede bron; documentonderbouwing staat er apart bij.
+function SnapshotValueItem({ value, rule }: { value: SnapshotValueInfo; rule: string | null }) {
+  const automatic = rule === ESEF_RULE && value.origin === "bevestigd" && value.sources[0]?.source === "esef";
+  return (
+    <li aria-label={`${value.concept} ${where(value)}`}>
+      <p><strong>{value.concept}</strong> {where(value)}: {amount(value.value, value.currency)} — herkomst{" "}
+        <span>{value.origin}</span>
+        {automatic && <strong> · ESEF automatisch</strong>}
+        {value.origin === "keuze" && <> · keuze {value.choice_id}: {value.choice_reason}</>}
+        <span className="muted"> · {value.document_confirmed ? "met documentonderbouwing" : "geen documentonderbouwing"}</span>
+      </p>
+      <ul className="muted">{value.sources.map((source) => (
+        <li key={`${source.source}|${source.origin}|${source.source_path}`}>
+          {SOURCE_LABEL[source.source]} {amount(source.value, value.currency)} — {source.origin}, {source.source_path}
+        </li>
+      ))}</ul>
+    </li>
+  );
+}
