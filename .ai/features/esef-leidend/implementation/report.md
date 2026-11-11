@@ -151,3 +151,34 @@ bereikt (10 aandachtspunten). Die staat volgt uit de componentcode en is niet in
   Playwright-images. Een volgende run moet die verifies na elkaar draaien of de eigenaar moet de
   schijf vergroten. De gedeelde buildcache (±11,9 GB) is bewust niet opgeruimd.
 - De eigen stack `pm36-wt159-b18c86` draait nog met de proefdata; `worktree/remove` ruimt die op.
+
+## Herstelronde 1 (R1-F1, R1-F2)
+
+Start van de ronde: `9d49560`; herstelcommit `f7abf12`.
+
+- **R1-F1** — geschonden regel: een ESEF-keuze telt alleen als de controles over haar periode
+  niet mislukken of een gelijke actieve documentwaarde haar draagt (§1, AC5/AC6). De controles
+  hingen alleen aan een bevestiging mét actuele ESEF-waarde. Nu koppelt `_period_checks` ze op
+  begrip en periode, ook in `snapshot_observations` (krijgt de filingcontroles in plaats van de
+  bevestigingen) en in het overzicht. Een ESEF-keuze zonder actuele ESEF-omzet blijft daardoor
+  `ongeldig` in het snapshot en `controleblokkade` in het dossier, tenzij een document haar draagt.
+- **R1-F2** — geschonden regel: bevestiging, overzicht, keuze en snapshot volgen één afleiding
+  (§1). `usable` en `attention` komen nu uit dezelfde validatie als `check_completeness`
+  (`_problems`, `_unconfirmed`, tegen de actuele kalender) op de waarde die een nieuw snapshot
+  zou opnemen. Een ESEF-waarde in USD of met een negatief teken telt niet en krijgt
+  `ongeldige waarde: <reden>` onder **Aandacht nodig**. `_choice_counts` is vervallen.
+- R1-F3 (middel, niet blokkerend) valt buiten deze opdracht en is niet hersteld.
+
+Controles:
+
+| Commando | Exit | Uitkomst |
+|---|---|---|
+| `uv run pytest -q tests/test_esef_leidend.py tests/test_snapshot.py tests/test_bevestiging.py tests/test_evidence_volledigheid.py` | 0 | 106 passed; de 4 nieuwe gevallen falen op de oude code |
+| `uv run ruff format --check`, `ruff check`, `mypy src tests` | 0 | schoon |
+| `sh scripts/verify-f2.6.sh` (geselecteerd met `verify-select.sh 9d49560`) | 0 | `F2.6 VERIFICATIE GESLAAGD` |
+| `docker compose run --build --rm test pytest -m integration … test_esef_leidend_integration.py test_keuze_snapshot_integration.py test_bevestiging_http_integration.py` | 0 | 15 passed |
+
+`sh scripts/check.sh` en de volledige integratiesuite zijn in deze ronde niet door de bouwer
+gedraaid; de server draait ze. De live-proef `verify-f2.9-live.sh` is niet opnieuw gedraaid.
+
+Zelfcontrole: 1 punt hersteld (KISS: `_attention` versmald tot vijf argumenten).
