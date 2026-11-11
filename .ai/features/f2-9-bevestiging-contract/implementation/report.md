@@ -116,3 +116,26 @@ Mogelijke routes, alle buiten het mandaat van de bouwer:
 3. De oude EODHD-correctie terugbrengen: draait het vrijgegeven ESEF leidend terug.
 
 Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
+
+## Herstelronde P3-F1
+
+Start van de ronde: `47f4f32`. Geen code- of scriptwijziging. P3-F1 (en review R3-F1) is
+voor de derde keer dezelfde tegenstrijdigheid als P1-F1 en P2-F1. Stap 2 van Acceptatietest
+eigenaar verwacht regels van de proef vóór `616686f`. Stap 1 en Keuze 3 eisen dat de proef
+ongewijzigd blijft. Een herhaalde herstelronde van de bouwer lost dit niet op; alleen de
+eigenaar van `spec.md` kan dat.
+
+Controle in deze ronde:
+
+- `git show c4660a5:scripts/verify-f2.9-live.sh | diff -q - scripts/verify-f2.9-live.sh` →
+  geen verschil.
+- `grep -c "corrigeert eodhd\|gekozen: document" scripts/verify-f2.9-live.sh` → `0`.
+- `git show 616686f^:scripts/verify-f2.9-live.sh` regel 295-303: de oude proef eiste na het
+  intrekken `(nieuw)`. De huidige proef (regel 363-367) accepteert `nieuw` of `bestaand`, mits
+  anders dan het keuzesnapshot. Het waargenomen `5b5ed0c2 (bestaand)` voldoet daaraan.
+
+Het besluit ligt bij Erwin: stap 2 van de spec herzien naar de huidige proef (voorstel onder
+Herstelronde P1-F1), of de proef als bewust gewijzigd toestaan in stap 1. De run van 04:30
+(`artifacts/verify-f2.9-live-20261111T043012Z.log`, exit 0) voldoet al aan de huidige proef.
+
+Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
