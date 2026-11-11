@@ -408,3 +408,79 @@ def test_twee_geldige_eodhd_identifiers_is_een_fout_zonder_request(
 
     assert (status, out) == (1, "")
     assert "heeft 2 geldige eodhd-identifiers; verwacht precies één" in err
+
+
+def test_twee_noteringen_elk_met_een_bron_geven_beide_bronwaarden_in_het_snapshot(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ESEF op de ene notering en EODHD op de andere: Evidence leest elke bron van haar
+    eigen notering, en het snapshot bewaart beide bronwaarden met hun eigen oorsprong."""
+    eodhd = FakeEodhd()
+    eodhd.answers["fundamentals"] = (
+        200,
+        json.dumps(fundamentals_payload(["2025-12-31"], [])).encode(),
+    )
+    register = FakeRegister()
+    register.add(register_filing("25", "2025-12-28"), _filing())
+    security = _security(runtime, AHOLD, (("esef", LEI),), (("eodhd", _EODHD_CODE),))
+    imported = use_cases.import_eodhd(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EodhdClient("synthetische-sleutel", "http://eodhd.test/api", eodhd),
+        security_id=security,
+        dataset="fundamentals",
+        force=True,
+        now=_NOW,
+    )
+    assert imported.record is not None
+    delivery = str(imported.record.delivery_id)
+    outcomes = use_cases.import_reports(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
+        security_id=security,
+        force=True,
+        report_id=None,
+        now=_NOW,
+    )
+    assert [o.failed for o in outcomes] == [False]
+    _record(
+        runtime,
+        security,
+        "boekjaar",
+        "2025",
+        date(2024, 12, 30),
+        date(2025, 12, 28),
+        date(2025, 12, 31),
+    )
+    calls: list[object] = []
+
+    def blocked(*args: object, **kwargs: object) -> NoReturn:
+        calls.append(args)
+        raise OSError("netwerk geblokkeerd")
+
+    monkeypatch.setattr(socket, "create_connection", blocked)
+    monkeypatch.setattr(urllib.request, "urlopen", blocked)
+
+    status, report, _ = _cli(runtime, capsys, "bevestiging", str(security))
+    made = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security, date(2026, 3, 31), _NOW
+    )
+
+    assert status == 0
+    lines = report.splitlines()
+    revenue = lines.index("netto_omzet boekjaar 2025: bevestigd")
+    assert lines[revenue + 1].startswith("  esef 1000 EUR — filing 25")
+    assert lines[revenue + 2].startswith(f"  eodhd 1000.00 EUR — levering {delivery}")
+    assert "geen geldige" not in report  # geen bron ontbreekt
+    (value,) = (v for v in made.snapshot.values if v.concept == "netto_omzet")
+    assert value.origin == "bevestigd"
+    assert value.value == Decimal(1000)
+    assert [(s.source, s.origin, s.source_path) for s in value.sources] == [
+        ("esef", "25", "25 ifrs-full:Revenue 2024-12-30T00:00:00/2025-12-29T00:00:00"),
+        ("eodhd", delivery, "Financials.Income_Statement.yearly.2025-12-31.totalRevenue"),
+    ]
+    assert calls == []
+    assert (len(eodhd.urls), len(register.urls)) == (1, 2)
