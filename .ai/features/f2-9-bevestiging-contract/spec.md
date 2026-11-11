@@ -49,12 +49,14 @@ de voortgang staat alleen in de todo.
    import van de rekenkern van Evidence. Dat maakt het herstel van punt 2 controleerbaar in
    `check.sh`. Het contract dat de domeinmodules onderling onafhankelijk houdt, valt buiten
    deze opdracht.
-3. **Acceptatie via de bestaande live-proef, ongewijzigd.** `verify-f2.9-live.sh` doorloopt de
-   hele keten met echte bronnen, inclusief een correctie op EODHD, een keuze en drie
-   snapshots. Slaagt het ongewijzigde script, dan werkt de keten met echte bronnen. Het
-   vergelijkt snapshots alleen binnen één codeversie; dat een bestaand snapshot na de release
-   gelijk blijft, bewijzen Meetbare acceptatie 5 en 6. Dit kost dezelfde ene betaalde
-   EODHD-request als eerder.
+3. **Acceptatie via de bestaande live-proef, ongewijzigd** (herzien door Erwin, 11 november).
+   `verify-f2.9-live.sh` doorloopt sinds ESEF leidend (`616686f`) de hele keten met echte
+   bronnen: een documentcorrectie op ESEF, een geweigerde en een gebonden keuze, een herimport
+   en het intrekken van keuze en waarneming, met snapshots ertussen. Stap 2 van Acceptatietest
+   eigenaar volgt de regels van die proef. Slaagt het ongewijzigde script, dan werkt de keten
+   met echte bronnen. Het vergelijkt snapshots alleen binnen één codeversie; dat een bestaand
+   snapshot na de release gelijk blijft, bewijzen Meetbare acceptatie 5 en 6. Dit kost dezelfde
+   ene betaalde EODHD-request als eerder.
 
 ## Resultaat
 
@@ -211,11 +213,21 @@ alleen directe imports, want `evidence/api.py` gebruikt die bestanden zelf.
    sh scripts/verify-f2.9-live.sh
    ```
 
-   Verwacht: exit 0 en `VERIFICATIE GESLAAGD`. Het log bevat de bronversie (begin en einde
-   gelijk, werkboom schoon) en de bestaande regels van de proef, waaronder
-   `; corrigeert eodhd 89357000000.00 — levering `, de geweigerde keuze met alleen ESEF,
-   `gekozen: document 89356000000 EUR`, hetzelfde snapshot-ID na de herimport en een nieuw
-   snapshot-ID na het intrekken van de keuze.
+   Verwacht: exit 0 en als slotregel `VERIFICATIE GESLAAGD: ESEF leidend met filing 23719, `.
+   Het log bevat onder meer regels met deze tekst; `<sha>` en `<id>` verschillen per run:
+   - de bronversie aan begin en einde: tweemaal `Bronversie <sha>, werkboom schoon`, met
+     dezelfde `<sha>`;
+   - de documentcorrectie op ESEF:
+     `document 2895000001 EUR — waarneming <id>, financial-statements-and-sustainability-notes.pdf p. 3; corrigeert esef 2895000000.0 — filing 23719`;
+   - de gebonden keuze: na `HTTP 201` de regel
+     `KEUZE resultaat_voor_belasting 2025: 2895000001 EUR; document; Proef: documentcorrectie`;
+   - na de herimport hetzelfde snapshot-ID: `HERIMPORT: zelfde snapshot-ID`;
+   - na het intrekken van keuze en waarneming
+     `HERSTEL resultaat_voor_belasting 2025: 2895000000 EUR; ESEF automatisch` en
+     `HISTORIE: eerder snapshot ongewijzigd`. Het snapshot-ID na het intrekken verschilt van
+     dat van het keuzesnapshot. Het mag het eerste snapshot zijn (`(bestaand)`): voor
+     ongewijzigde gegevens geeft `snapshot maken` het bestaande snapshot terug;
+   - de geweigerde keuze bij leidend: `WEIGERING leidend: geen keuze nodig; niets opgeslagen`.
 
    Deze stap doet dezelfde ene betaalde EODHD-request als de bestaande proef; andere betaalde
    aanroepen niet.

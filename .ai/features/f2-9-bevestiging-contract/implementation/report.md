@@ -208,3 +208,50 @@ P1-F1), of de proef als bewust gewijzigd toestaan in stap 1. Zonder dat besluit 
 volgende herstelronde hetzelfde resultaat.
 
 Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
+
+## Herstelronde R7-F1 en P7-F1: eigenaarsbesluit
+
+Start van de ronde: `b5fcfef`. Erwin heeft besloten: Keuze 3 en stap 2 van Acceptatietest
+eigenaar sluiten aan op de bestaande ESEF-proef (route 1 uit Herstelronde P2-F1). Op zijn
+opdracht is in deze ronde `spec.md` zelf gewijzigd. Productiecode, tests, beschermde paden en
+`scripts/verify-f2.9-live.sh` zijn niet gewijzigd.
+
+**Wijziging in `spec.md`.**
+
+- Keuze 3 beschrijft de proef sinds ESEF leidend (`616686f`): een documentcorrectie op ESEF,
+  een geweigerde en een gebonden keuze, een herimport en het intrekken, met snapshots.
+- Stap 2 noemt nu de regels van de huidige proef: tweemaal `Bronversie <sha>, werkboom schoon`
+  met dezelfde `<sha>`, de correctie `document 2895000001 EUR — … corrigeert esef
+  2895000000.0 — filing 23719`, de regel `KEUZE resultaat_voor_belasting 2025: 2895000001 EUR;
+  document; …`, `HERIMPORT: zelfde snapshot-ID`, `HERSTEL …`, `HISTORIE …` en `WEIGERING
+  leidend: …`. Na het intrekken verschilt het snapshot-ID van het keuzesnapshot; het eerste
+  snapshot terugkrijgen (`(bestaand)`) is toegestaan. Exit 0, `VERIFICATIE GESLAAGD` en het
+  akkoordcriterium blijven gelijk.
+
+**Aansluiting op de bevindingen.** R7-F1 en P7-F1 eisten `corrigeert eodhd 89357000000.00`
+en `gekozen: document 89356000000 EUR`; die regels bestaan niet meer in de proef. De nieuwe
+stap 2 noemt alleen regels die de ongewijzigde proef afdrukt. Stap 1 blijft dus geldig.
+
+**Controle zonder nieuwe betaalde aanroep.** Elke nieuwe regel uit stap 2 is met `grep -cF`
+gezocht in het log van de acceptatierun van P7-F1
+(`artifacts/verify-f2.9-live-20261111T045113Z.log`, exit 0 op `b5fcfef`):
+
+| Tekst | Treffers |
+|---|---|
+| `, werkboom schoon` (beide `b5fcfefc…`) | 2 |
+| `; corrigeert esef 2895000000.0 — filing 23719` (regel 3714, met `document 2895000001 EUR — waarneming …`) | 1 |
+| `KEUZE resultaat_voor_belasting 2025: 2895000001 EUR; document; Proef: documentcorrectie` | 1 |
+| `HERIMPORT: zelfde snapshot-ID` | 1 |
+| `HERSTEL resultaat_voor_belasting 2025: 2895000000 EUR; ESEF automatisch` | 1 |
+| `HISTORIE: eerder snapshot ongewijzigd` | 1 |
+| `WEIGERING leidend: geen keuze nodig; niets opgeslagen` | 1 |
+| `VERIFICATIE GESLAAGD: ESEF leidend met filing 23719, ` | 1 |
+
+Snapshots in dat log: `5a3aefe2 (nieuw)`, met keuze `5342ba1c (nieuw)`, na de herimport
+`5342ba1c (bestaand)` en na het intrekken `5a3aefe2 (bestaand)`. Dat voldoet aan de herziene
+stap 2.
+
+Open: de eigenaar draait stap 2 opnieuw ter acceptatie; de bouwer heeft geen nieuwe betaalde
+request gedaan. Zelfcontrole: 1 punt hersteld (Correct: de documentregel staat in stap 2 nu
+als tekstfragment, want in het log volgt na `filing 23719` nog de bronverwijzing). Geen
+testruns: alleen Markdown gewijzigd.
