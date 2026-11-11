@@ -86,3 +86,33 @@ bijvoorbeeld `; corrigeert esef 2895000000.0 — filing `, de geweigerde keuze b
 het intrekken een ander ID dan het keuzesnapshot.
 
 Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
+
+## Herstelronde P2-F1
+
+Start van de ronde: `1446546`. Geen code- of scriptwijziging. P2-F1 (en review R2-F1) is
+dezelfde tegenstrijdigheid als P1-F1: stap 2 van Acceptatietest eigenaar noemt regels van de
+proef vóór `616686f`, terwijl stap 1 en Keuze 3 eisen dat de proef ongewijzigd blijft. Alleen
+de eigenaar van `spec.md` kan dit oplossen.
+
+Controle in deze ronde:
+
+- `git show c4660a5:scripts/verify-f2.9-live.sh | diff -q - scripts/verify-f2.9-live.sh` →
+  geen verschil; de proef is gelijk aan de broncommit van de spec.
+- `git log --oneline -- scripts/verify-f2.9-live.sh` → laatste wijzigingen `a373011` en
+  `616686f` (ESEF leidend), beide op `main` vóór `c4660a5`.
+- Log `artifacts/verify-f2.9-live-20261111T042500Z.log`: regel 3156
+  `Snapshot 9b1c340e-… (nieuw)` (eerste snapshot, vóór de correctie), regel 7639 `eb9f88db-…
+  (nieuw)` (met keuze), regel 8003 `eb9f88db-… (bestaand)` (na herimport), regel 11039
+  `9b1c340e-… (bestaand)` (na intrekken). Na het intrekken zijn de gegevens gelijk aan die
+  van het eerste snapshot, dus geeft `snapshot maken` dat snapshot terug: de beschermde
+  invariant "voor ongewijzigde gegevens het bestaande snapshot". Het ID verschilt van het
+  keuzesnapshot, zoals de proef toetst.
+
+Mogelijke routes, alle buiten het mandaat van de bouwer:
+
+1. De eigenaar vervangt in stap 2 de opsomming door de regels van de huidige proef (voorstel
+   onder Herstelronde P1-F1). De run van 04:25 voldoet daar al aan.
+2. De proef aanpassen: stap 1 faalt dan.
+3. De oude EODHD-correctie terugbrengen: draait het vrijgegeven ESEF leidend terug.
+
+Zelfcontrole: geen (alleen dit verslag gewijzigd). Geen testruns: alleen Markdown gewijzigd.
