@@ -1,14 +1,14 @@
 # F2.2 notities, ontwerp — Leesbare lijst, duidelijke knoppen en een werkbalk die meeloopt
 
 **Sluit:** geen acceptatie-ID; verfijning van F2.2 (Nice-to-have in de
-[todo](../../../project/aimm_todo.md)).
-**Status:** opgesteld op 12 november 2026 na een ontwerpbeoordeling van het notitiescherm;
-ter beoordeling door Erwin, met de keuzes hieronder. Start vanaf de actuele `main`.
-**Bronnen:** [F2.2 notities](../.archive/f2-2-notities/spec.md) (Resultaat §3 beschrijft het
+[todo](../../../../project/aimm_todo.md)).
+**Status:** gebouwd in looprun 125, op 12 november 2026 geaccepteerd en gereleased (merge
+`60c553e`); gearchiveerd. Zie het [verslag](implementation/report.md).
+**Bronnen:** [F2.2 notities](../f2-2-notities/spec.md) (Resultaat §3 beschrijft het
 gedrag dat blijft); `frontend/src/components/security-notes.tsx`,
 `frontend/src/components/note-editor.tsx` en de notitiestijlen in
-`frontend/src/app/globals.css`; [testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+`frontend/src/app/globals.css`; [testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes ter beoordeling
 
@@ -72,7 +72,7 @@ Herstelrondes: 2
 ## Meetbare acceptatie
 
 1. Laag 1 en de integratiesuite eindigen met exit 0; de geselecteerde verify-scripts volgens
-   [testing](../../../.claude/rules/testing.md#welke-controles-bij-welke-wijziging) zijn groen.
+   [testing](../../../../.claude/rules/testing.md#welke-controles-bij-welke-wijziging) zijn groen.
 2. Bij een venster van 1280 × 800 px, met twee opgeslagen notities en één geopend:
    - per lijstregel ligt de bovenkant van de datum onder de onderkant van de titel;
    - alleen de regel van de geopende notitie heeft een andere achtergrondkleur dan de lijst;
@@ -136,4 +136,4 @@ Akkoord als elke stap de verwachte uitkomst heeft.
   smallere lijstkolom en een grotere onderzoeksvraag.
 - Iconen in de werkbalk, een sneltoets voor opslaan en automatisch opslaan.
 - Nieuwe tests; de wijziging is zichtbaar en eenvoudig herstelbaar
-  ([testing](../../../.claude/rules/testing.md#proportioneel-testen)).
+  ([testing](../../../../.claude/rules/testing.md#proportioneel-testen)).

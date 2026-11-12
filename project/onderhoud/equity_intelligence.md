@@ -62,7 +62,7 @@
 | [MVP](../aimm_mvp.md) v1.22, r68-72 (modules), r273 (notities: alleen actuele inhoud), r153-161 (notitieverwijzing beschermt geen document), r284-303 (notities en analysegebruik) | MVP-scope | Besluit 12 november 2026 (r286-291) |
 | [techstack](../aimm_techstack.md) r308-342 (Tiptap), r366-370 (bronverwijzing volgt actuele extractie), r377-416 (documentopslag en zoeken, uitzondering r404-410) | Vastgestelde technologie; zoekvector en herbouw horen bij F2.3 | Uitzondering `sourceReference` zonder zoektekst (12 november) |
 | [F2.2 notities](../../.ai/features/.archive/f2-2-notities/spec.md) | Gebouwd in looprun 123, vervolg 124 (lege start), gearchiveerd | Besluiten 1-8 (12 november); lege start (r8-9) |
-| [F2.2 notities, ontwerp](../../.ai/features/f2-2-notities-ontwerp/spec.md) | Alleen weergave in de frontend; "Geen wijziging aan backend, API" (r102). Gemerged in run 125 (`60c553e`) | — |
+| [F2.2 notities, ontwerp](../../.ai/features/.archive/f2-2-notities-ontwerp/spec.md) | Alleen weergave in de frontend; "Geen wijziging aan backend, API" (r102). Gemerged in run 125 (`60c553e`) | — |
 | [F2.3 zoeken in notities](../../.ai/features/f2-3-zoeken-notities/spec.md) | Open spec, ter beoordeling; nog geen gedrag op `main` | — |
 | [README](../../README.md#notities-in-het-dossier-f22) r953-1000 | Gebruikersdocumentatie van notities en API | Geen |
 
@@ -413,8 +413,8 @@ Op 12 november 2026 opgenomen in de [todo](../aimm_todo.md), beide onder Nice-to
 - Buiten de bronnenlijst, wel opgemerkt: [project/aimm_todo.md](../aimm_todo.md) r22-27, r39,
   r79 en r167 melden F2.2 en het notitieontwerp nog als niet gestart of ter beoordeling, en
   "laatste migratie is 0016", terwijl looprun 123–125 op `main` staan. De spec
-  [f2-2-notities-ontwerp](../../.ai/features/f2-2-notities-ontwerp/spec.md) staat nog niet in
-  het archief en heeft status "ter beoordeling". Niet beoordeeld als bevinding; de todo valt
+  [f2-2-notities-ontwerp](../../.ai/features/.archive/f2-2-notities-ontwerp/spec.md) stond toen
+  nog niet in het archief; dat is op 12 november met de hand hersteld. Niet beoordeeld als bevinding; de todo valt
   buiten deze ronde.
 - Scan 1: branches buiten `main`. Werk aan notities (F2.2-vervolg) of zoeken in notities (F2.3)
   op een eigen branch is niet beoordeeld; de lokale branchlijst toont geen F2.3-branch.
