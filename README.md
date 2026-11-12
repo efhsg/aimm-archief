@@ -999,6 +999,34 @@ bestandsnaam, mediatype, `withdrawn_at` en `available`), `PUT /{note_id}` (met d
 (204, of 409). Bij elke opslag legt AIMM ook de leesbare tekst vast (`search_text`), voor
 het zoeken in notities (F2.3); die is niet via de API te wijzigen.
 
+### Zoeken in notities (F2.3)
+
+Boven de notitielijst zoekt **Zoeken** in de titel en de tekst van de notities van dit
+aandeel. De zoekterm werkt zoals bij documenten: woorden, `"woordgroep"`, `-woord` en `OR`,
+in het Engels en het Nederlands; tekst die door opmaak is gesplitst ("**be**lasting") telt
+als één woord. Een treffer toont titel, laatst gewijzigd en een fragment met de treffers
+gemarkeerd; een klik opent de notitie in de editor. Zonder treffers staat er "Geen treffers
+in notities"; bij meer dan 50 "Meer dan 50 treffers; verfijn de zoekterm." Een lege, te
+lange (meer dan 200 tekens) of ongeldige zoekterm geeft een melding bij het veld. Gezocht
+wordt in de actuele tekst: na een wijziging of verwijdering verdwijnt oude tekst direct uit
+de treffers. Bronverwijzingen leveren geen zoektekst.
+
+| Handeling | API |
+|---|---|
+| Zoeken in de notities van het aandeel; hoogstens 50 treffers met `truncated` | `GET /api/v1/securities/{id}/notes/search?q=<zoekterm>` |
+
+**Herbouw.** Na een wijziging van de extractor (`equity_intelligence/content.py`) past de
+opgeslagen zoektekst niet meer bij de nieuwe regels. Leid die dan opnieuw af:
+
+```sh
+docker compose run --rm api aimm notities herbouw
+```
+
+De herbouw werkt in één transactie en wijzigt alleen de zoektekst; inhoud, titel, revisie
+en laatst gewijzigd blijven gelijk. Uitvoer: `Herbouwd: N notities, M gewijzigd`. Een
+tweede run meldt `0 gewijzigd`. Weigert de huidige controle een opgeslagen notitie, dan
+meldt de herbouw welke en wijzigt hij niets (exit 1).
+
 ## Back-up en herstel
 
 De database en de documenten, volgens het [back-upbeleid](project/aimm_techstack.md#back-up--vastgesteld).

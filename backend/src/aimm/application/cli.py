@@ -8,7 +8,9 @@ slaat niets op. `aimm kalender toon|vastleggen` beheert de boekjaarkalender en
 geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-1);
 `aimm waarneming vastleggen|intrekken` beheert handmatige waarnemingen met een
 documentvindplaats, `aimm keuze vastleggen|intrekken` de keuze per begrip en periode en
-`aimm snapshot maken|toon` de onveranderlijke snapshots. Ze gebruiken alleen lokale gegevens."""
+`aimm snapshot maken|toon` de onveranderlijke snapshots. `aimm notities herbouw` leidt de
+zoektekst van alle notities opnieuw af, nodig na een wijziging van de extractor. Ze gebruiken
+alleen lokale gegevens."""
 
 import argparse
 import json
@@ -28,6 +30,7 @@ from aimm.application.config import (
     load_settings,
 )
 from aimm.application.http import openapi_document
+from aimm.equity_intelligence.contracts import InvalidNoteError
 from aimm.evidence.api import EodhdPort, ReportingSource, find_reporting_identity
 from aimm.evidence.contracts import (
     DATASETS,
@@ -143,6 +146,13 @@ def _parser() -> argparse.ArgumentParser:
     _observation_parser(commands)
     _choice_parser(commands)
     _snapshot_parser(commands)
+    notes = commands.add_parser("notities", help="onderzoeksnotities (alleen lokaal)")
+    notes_commands = notes.add_subparsers(dest="action", required=True)
+    notes_commands.add_parser(
+        "herbouw",
+        help="leid de zoektekst van alle notities opnieuw af, na een wijziging van de "
+        "extractor; inhoud, revisie en laatst gewijzigd blijven gelijk",
+    )
     return parser
 
 
@@ -298,10 +308,23 @@ def _run(runtime: Runtime, args: argparse.Namespace, eodhd: EodhdSettings | None
         return _run_observation(runtime, args)
     if args.command in {"keuze", "snapshot"}:
         return _run_choice(runtime, args)
+    if args.command == "notities":
+        return rebuild_notes(runtime)
     if args.command != "seed":
         return _run_calendar(runtime, args)
     security = use_cases.seed_demo_security(runtime.securities)
     print(f"Seed gereed: {security.symbol} '{security.name}' (id {security.id})")
+    return 0
+
+
+def rebuild_notes(runtime: Runtime) -> int:
+    """`aimm notities herbouw`: één transactie; een geweigerde inhoud wijzigt niets."""
+    try:
+        rebuilt = use_cases.rebuild_note_search(runtime.equity_intelligence)
+    except InvalidNoteError as error:
+        print(f"Herbouw mislukt, niets gewijzigd: {error}", file=sys.stderr)
+        return 1
+    print(f"Herbouwd: {rebuilt.notes} notities, {rebuilt.changed} gewijzigd")
     return 0
 
 

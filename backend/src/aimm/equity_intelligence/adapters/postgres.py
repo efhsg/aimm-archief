@@ -1,4 +1,5 @@
-"""PostgreSQL-opslag voor Equity Intelligence (schema `equity_intelligence`, migratie 0017).
+"""PostgreSQL-opslag voor Equity Intelligence (schema `equity_intelligence`, migraties 0017
+en 0018).
 
 Alleen de actuele inhoud: wijzigen vervangt de rij en verhoogt de revisie, verwijderen is
 definitief. Elke wijziging en verwijdering vergelijkt de revisie in dezelfde opdracht. De
@@ -13,9 +14,19 @@ from uuid import UUID
 from sqlalchemy import Row, text
 from sqlalchemy.orm import Session
 
-from aimm.equity_intelligence.contracts import Note, NoteSummary, PreparedNote
+from aimm import text_search
+from aimm.equity_intelligence.contracts import (
+    FragmentPart,
+    Note,
+    NoteHit,
+    NoteSearch,
+    NoteSummary,
+    PreparedNote,
+)
 
 _COLUMNS = "id, security_id, title, content, schema_version, revision, created_at, updated_at"
+# Dezelfde tekst als de zoekvector (migratie 0018): titel, regeleinde, zoektekst.
+_HEADLINE_TEXT = text_search.headline_text("(n.title || E'\\n' || n.search_text)")
 
 
 def _to_note(row: Row[*tuple[Any, ...]]) -> Note:
@@ -112,3 +123,81 @@ class PostgresNotesStore:
             {"id": note_id, "security_id": security_id, "revision": expected_revision},
         ).one_or_none()
         return deleted is not None
+
+    def search_notes(self, security_id: UUID, term: str, limit: int) -> NoteSearch:
+        structure = self._session.execute(
+            text(text_search.TERM_STRUCTURE), {"term": term}
+        ).scalar_one()
+        words = self._session.execute(
+            text(text_search.TERM_FORMS),
+            {"words": " ".join(text_search.QUERY_LEXEME.findall(structure))},
+        ).all()
+        structure, placeholders = text_search.with_placeholders(
+            structure, [(row.word, row.forms) for row in words]
+        )
+        reduced = self._session.execute(
+            text(text_search.TERM_REDUCED), {"structure": structure}
+        ).scalar_one()
+        query = text_search.QUERY_LEXEME.sub(lambda match: placeholders[match[0]], reduced)
+        # De best passende `limit + 1` notities; het fragment alleen voor de getoonde `limit`,
+        # in de Engelse configuratie en anders de Nederlandse, zoals bij passages.
+        rows = self._session.execute(
+            text(
+                "WITH q AS MATERIALIZED (SELECT "  # noqa: S608 — vaste tekst
+                "CAST(:query AS tsquery) AS query), "
+                "found AS MATERIALIZED (SELECT n.id, n.updated_at, "
+                "ts_rank(n.search_vector, q.query) AS rank "
+                "FROM equity_intelligence.notes n CROSS JOIN q "
+                "WHERE n.security_id = :security_id AND n.search_vector @@ q.query "
+                "ORDER BY rank DESC, n.updated_at DESC, n.id LIMIT :limit + 1), "
+                "shown AS (SELECT * FROM found ORDER BY rank DESC, updated_at DESC, id "
+                "LIMIT :limit) "
+                "SELECT n.id, n.title, n.revision, n.updated_at, "
+                "CASE WHEN strpos(h.english, E'\\x01') > 0 THEN h.english "
+                "ELSE ts_headline('dutch'::regconfig, "
+                f"{_HEADLINE_TEXT}, q.query, :options) END AS headline, "
+                "(SELECT count(*) FROM found) > :limit AS truncated "
+                "FROM shown s CROSS JOIN q "
+                "JOIN equity_intelligence.notes n ON n.id = s.id "
+                "CROSS JOIN LATERAL (SELECT ts_headline('english'::regconfig, "
+                f"{_HEADLINE_TEXT}, q.query, :options) AS english) h "
+                "ORDER BY s.rank DESC, s.updated_at DESC, s.id"
+            ),
+            {
+                "security_id": security_id,
+                "query": query,
+                "limit": limit,
+                "options": text_search.HEADLINE_OPTIONS,
+            },
+        ).all()
+        hits = tuple(
+            NoteHit(
+                row.id,
+                row.title,
+                row.revision,
+                row.updated_at,
+                tuple(FragmentPart(*part) for part in text_search.fragment(row.headline)),
+            )
+            for row in rows
+        )
+        return NoteSearch(hits, bool(rows) and rows[0].truncated)
+
+    def lock_contents(self) -> list[tuple[UUID, dict[str, object], str]]:
+        rows = self._session.execute(
+            text(
+                "SELECT id, content, search_text FROM equity_intelligence.notes "
+                "ORDER BY id FOR UPDATE"
+            )
+        ).all()
+        contents: list[tuple[UUID, dict[str, object], str]] = []
+        for note_id, content, search_text in rows:
+            if not isinstance(content, dict):  # ck_notes_content garandeert een object
+                raise ValueError(f"Inhoud van notitie {note_id} is geen object")
+            contents.append((note_id, content, search_text))
+        return contents
+
+    def set_search_text(self, note_id: UUID, search_text: str) -> None:
+        self._session.execute(
+            text("UPDATE equity_intelligence.notes SET search_text = :search_text WHERE id = :id"),
+            {"id": note_id, "search_text": search_text},
+        )

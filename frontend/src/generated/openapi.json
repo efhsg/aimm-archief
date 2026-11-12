@@ -1949,6 +1949,66 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/notes/search": {
+      "get": {
+        "summary": "Search Notes",
+        "description": "Zoek in titel en tekst van de notities van dit effect, met dezelfde zoekterm als\nbij passages (woorden, `\"woordgroep\"`, `-woord`, `OR`) in het Engels en het\nNederlands. Geen zoekterm in het logboek.",
+        "operationId": "search_notes_api_v1_securities__security_id__notes_search_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteSearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect"
+          },
+          "422": {
+            "description": "Lege, te lange of ongeldige zoekterm"
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/notes": {
       "get": {
         "summary": "List Notes",
@@ -4340,6 +4400,45 @@
         ],
         "title": "NoteDetailResponse"
       },
+      "NoteHitResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "fragment": {
+            "items": {
+              "$ref": "#/components/schemas/FragmentPartResponse"
+            },
+            "type": "array",
+            "title": "Fragment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "updated_at",
+          "fragment"
+        ],
+        "title": "NoteHitResponse",
+        "description": "Een notitie met de zoekterm in titel of tekst, en het fragment rond de treffer."
+      },
       "NoteRequest": {
         "properties": {
           "title": {
@@ -4417,6 +4516,28 @@
           "updated_at"
         ],
         "title": "NoteResponse"
+      },
+      "NoteSearchResponse": {
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/NoteHitResponse"
+            },
+            "type": "array",
+            "title": "Hits"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hits",
+          "truncated"
+        ],
+        "title": "NoteSearchResponse",
+        "description": "Hoogstens 50 treffers, best passend eerst, dan laatst gewijzigd; `truncated` als er\nmeer waren."
       },
       "NoteSourceResponse": {
         "properties": {

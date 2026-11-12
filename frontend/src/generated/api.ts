@@ -503,6 +503,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/notes/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Notes
+         * @description Zoek in titel en tekst van de notities van dit effect, met dezelfde zoekterm als
+         *     bij passages (woorden, `"woordgroep"`, `-woord`, `OR`) in het Engels en het
+         *     Nederlands. Geen zoekterm in het logboek.
+         */
+        get: operations["search_notes_api_v1_securities__security_id__notes_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/notes": {
         parameters: {
             query?: never;
@@ -1374,6 +1396,28 @@ export interface components {
             sources: components["schemas"]["NoteSourceResponse"][];
         };
         /**
+         * NoteHitResponse
+         * @description Een notitie met de zoekterm in titel of tekst, en het fragment rond de treffer.
+         */
+        NoteHitResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Fragment */
+            fragment: components["schemas"]["FragmentPartResponse"][];
+        };
+        /**
          * NoteRequest
          * @description Titel en Tiptap-document; de module controleert beide. Geen zoektekst: die is afgeleid.
          */
@@ -1417,6 +1461,17 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * NoteSearchResponse
+         * @description Hoogstens 50 treffers, best passend eerst, dan laatst gewijzigd; `truncated` als er
+         *     meer waren.
+         */
+        NoteSearchResponse: {
+            /** Hits */
+            hits: components["schemas"]["NoteHitResponse"][];
+            /** Truncated */
+            truncated: boolean;
         };
         /**
          * NoteSourceResponse
@@ -3718,6 +3773,58 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    search_notes_api_v1_securities__security_id__notes_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteSearchResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Lege, te lange of ongeldige zoekterm */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
