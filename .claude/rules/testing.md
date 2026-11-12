@@ -32,8 +32,14 @@ controles; draai niet standaard alle verify-scripts.
   draaien het gefaalde script plus die selectie; eerder geslaagd bewijs blijft geldig voor
   ongewijzigde delen. De broncontrole van elk verify-script (`source_commit`) bewaakt een
   schone, stabiele bron; laag 1 per commit en de servercontroles blijven gelden.
+- Draai geen verify-script buiten de selectie, behalve een script dat in deze ronde faalde.
+  Een opsomming in een spec of een eigen inschatting van geraakte schermen breidt de
+  selectie niet uit. Hoort een pad bij een script dat niet wordt geselecteerd, voeg dan een
+  regel toe aan `verify-select.sh`.
 - Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht
   erom vraagt; `verify-select.sh` selecteert zo'n script nooit.
+- In de lus start de bouwer geen acceptatieomgeving en draait hij geen stap of live-script
+  van de Acceptatietest eigenaar; dat doet de acceptatiefase van PromptManager.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
   `check.sh` faalt anders (`verify-select.sh --check`). Uitgezonderd, naast de
   live-proeven: `verify-lib.sh` (een wijziging selecteert alle niet-live
