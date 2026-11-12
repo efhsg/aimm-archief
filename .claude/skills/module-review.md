@@ -139,6 +139,9 @@ Alleen bij bevindingen; één samenhangend pakket, uitgevoerd als spec in de gew
   of **bugfix**; en een acceptatiecriterium met bewijs. Groene controles alleen zijn geen bewijs.
 - **VERPLICHT** — Dek elk pad uit de bevinding af, vooral het pad dat via de UI bereikbaar is,
   of splits het uitdrukkelijk af.
+- **VERPLICHT** — Wijzigt het herstel een regel, zoek dan met `grep` alle plekken die die regel
+  beschrijven, ook buiten de module: `ARCHITECTURE.md`, `README.md`, `project/*.md` en de
+  OpenAPI-beschrijvingen in `application/http.py`. Neem ze op in Resultaat van de spec.
 - Een controle op echte gegevens (`aimm-dev`) is geen acceptatie van de bouw. Zet haar met
   criterium, toets en beslisregel in het moduleverslag en als eigen todo-regel, nooit in de spec.
 - Noem in een acceptatietest alleen live leveranciersgegevens die je hebt gecontroleerd, of
@@ -150,12 +153,19 @@ Alleen bij bevindingen; één samenhangend pakket, uitgevoerd als spec in de gew
 Een ronde eindigt zodra elk punt is opgelost, uitgesteld met een trigger of afgewezen. Na
 Erwins beoordeling en de release van het herstel: leg per opgelost punt herstel en bewijs
 vast (commits, review, acceptatie, releaselog uit het runspoor), werk de open punten bij en
-noteer de afsluiting onder Ronde.
+noteer de afsluiting onder Ronde. Houd dat bewijs kort; het volledige runspoor staat in het
+verslag van de spec.
 
 ## Uitvoer
 
-`project/onderhoud/<module>.md`, één compact bestand; een scan werkt het bij en voegt onder
-Ronde één regel toe.
+`project/onderhoud/<module>.md`, één compact bestand van **hooguit 350 regels**. Het beschrijft
+de actuele stand, geen geschiedenis; die staat in Git.
+
+- Een scan **vervangt** wat verouderd is: bronversie, opnieuw beoordeelde contractzinnen,
+  hergebruikt bewijs en open punten. Onder Ronde blijft per eerdere ronde of scan één regel.
+- Een opgeloste of afgewezen bevinding wordt één tabelregel: ID, klasse, uitkomst en de
+  verwijzing naar spec of merge.
+- Is het verslag langer dan de grens, dan brengt de volgende ronde of scan het eerst terug.
 
 | Kop | Inhoud |
 |---|---|
@@ -183,6 +193,7 @@ Ronde één regel toe.
 - Elke bevinding heeft ID, klasse, locatie, bron en last of risico.
 - **VERPLICHT** — Elke `pad:regel` in het verslag is op de bronversie gecontroleerd: het
   bestand bestaat, de regels vallen binnen het bestand en tonen wat de tekst beweert.
+- Het moduleverslag telt hooguit 350 regels.
 - `git status --short` toont ten opzichte van de start hooguit het moduleverslag.
 - Het slotbericht noemt het aantal bevindingen per klasse en de open punten, en onderscheidt
   **ronde afgerond** van **module zonder open bevindingen**.
