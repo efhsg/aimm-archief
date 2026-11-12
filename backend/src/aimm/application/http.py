@@ -33,6 +33,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     SecretStr,
     StrictInt,
     StrictStr,
@@ -61,6 +62,13 @@ from aimm.backups.contracts import (
     BackupJobKind,
     BackupJobStatus,
     BackupNotFoundError,
+)
+from aimm.equity_intelligence.contracts import (
+    InvalidNoteError,
+    Note,
+    NoteInput,
+    NoteNotFoundError,
+    NoteRevisionConflictError,
 )
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
@@ -714,6 +722,64 @@ class SnapshotResponse(SnapshotSummaryResponse):
         )
 
 
+class NoteRequest(BaseModel):
+    """Titel en Tiptap-document; de module controleert beide. Geen zoektekst: die is afgeleid."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: StrictStr
+    content: dict[str, JsonValue]
+
+
+class NoteUpdateRequest(NoteRequest):
+    """Met de revisie die de editor laadde; een andere opgeslagen revisie geeft 409."""
+
+    revision: Annotated[StrictInt, Field(ge=1)]
+
+
+class NoteSummaryResponse(BaseModel):
+    id: UUID
+    title: str
+    revision: int
+    updated_at: datetime
+
+
+class NoteResponse(BaseModel):
+    id: UUID
+    security_id: UUID
+    title: str
+    content: dict[str, JsonValue]
+    schema_version: int
+    revision: int
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_contract(cls, note: Note) -> NoteResponse:
+        return cls.model_validate(asdict(note))
+
+
+class NoteSourceResponse(BaseModel):
+    """Een bronverwijzing met de actuele stand; `available` is false als het document of de
+    positie niet meer bestaat."""
+
+    document_id: UUID
+    position: int
+    filename: str | None
+    media_type: DocumentMediaType | None
+    withdrawn_at: datetime | None
+    available: bool
+
+
+class NoteDetailResponse(NoteResponse):
+    sources: list[NoteSourceResponse]
+
+
+class NoteConflictResponse(BaseModel):
+    detail: str
+    revision: int
+
+
 class HealthResponse(BaseModel):
     status: str
 
@@ -798,6 +864,7 @@ class _Access:
                         "/choices",
                         "/withdrawal",
                         "/snapshots",
+                        "/notes",
                     )
                 ),
             )
@@ -886,6 +953,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_passage_search_router(runtime, access))
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))
+    app.include_router(_notes_router(runtime, access))
     app.include_router(_health_router(runtime))
     return app
 
@@ -1847,6 +1915,123 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
         except InvalidSnapshotError as error:
             raise HTTPException(status_code=404, detail=str(error)) from None
         return SnapshotResponse.from_contract(found)
+
+    return router
+
+
+_NOTE_NOT_FOUND = "Notitie niet gevonden"
+
+
+def _note_conflict(error: NoteRevisionConflictError) -> JSONResponse:
+    body = NoteConflictResponse(
+        detail="Deze notitie is intussen gewijzigd", revision=error.current_revision
+    )
+    return JSONResponse(body.model_dump(), status_code=409)
+
+
+def _notes_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Onderzoeksnotities per effect (F2.2): lijst, maken, lezen, wijzigen en definitief
+    verwijderen; alleen lokaal. Geen notitietekst in logboek of foutmelding."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/notes",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend effect of onbekende notitie"},
+        },
+    )
+    invalid: dict[int | str, dict[str, Any]] = {
+        415: {"description": "Geen JSON"},
+        422: {"description": "Ongeldige titel, inhoud of bronverwijzing, met de reden"},
+    }
+    conflict: dict[int | str, dict[str, Any]] = {
+        409: {"model": NoteConflictResponse, "description": "Andere revisie"}
+    }
+
+    @router.get("")
+    def list_notes(security_id: UUID) -> list[NoteSummaryResponse]:
+        """De notities van dit effect, laatst gewijzigd eerst."""
+        try:
+            found = use_cases.list_notes(
+                runtime.securities, runtime.equity_intelligence, security_id
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        return [NoteSummaryResponse.model_validate(asdict(n)) for n in found]
+
+    @router.post("", status_code=201, responses=invalid)
+    def create_note(security_id: UUID, body: NoteRequest) -> NoteResponse:
+        """Maakt een notitie met revisie 1."""
+        try:
+            created = use_cases.create_note(
+                runtime.securities,
+                runtime.equity_intelligence,
+                runtime.evidence,
+                security_id,
+                NoteInput(body.title, body.content),
+                datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except InvalidNoteError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return NoteResponse.from_contract(created)
+
+    @router.get("/{note_id}")
+    def get_note(security_id: UUID, note_id: UUID) -> NoteDetailResponse:
+        """De notitie met per bronverwijzing bestandsnaam, mediatype, intrekking en of de
+        pagina of passage nog bestaat."""
+        try:
+            view = use_cases.get_note(
+                runtime.equity_intelligence, runtime.evidence, security_id, note_id
+            )
+        except NoteNotFoundError:
+            raise HTTPException(status_code=404, detail=_NOTE_NOT_FOUND) from None
+        return NoteDetailResponse(
+            **NoteResponse.from_contract(view.note).model_dump(),
+            sources=[NoteSourceResponse.model_validate(asdict(s)) for s in view.sources],
+        )
+
+    @router.put(
+        "/{note_id}",
+        response_model=NoteResponse,
+        responses=invalid | conflict,
+    )
+    def update_note(
+        security_id: UUID, note_id: UUID, body: NoteUpdateRequest
+    ) -> NoteResponse | JSONResponse:
+        """Vervangt titel en inhoud en verhoogt de revisie met 1, ook zonder wijziging."""
+        try:
+            updated = use_cases.update_note(
+                runtime.equity_intelligence,
+                runtime.evidence,
+                security_id,
+                note_id,
+                NoteInput(body.title, body.content),
+                body.revision,
+                datetime.now(UTC),
+            )
+        except NoteNotFoundError:
+            raise HTTPException(status_code=404, detail=_NOTE_NOT_FOUND) from None
+        except InvalidNoteError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except NoteRevisionConflictError as error:
+            return _note_conflict(error)
+        return NoteResponse.from_contract(updated)
+
+    @router.delete("/{note_id}", status_code=204, response_model=None, responses=conflict)
+    def delete_note(
+        security_id: UUID, note_id: UUID, revision: Annotated[int, Query(ge=1)]
+    ) -> Response:
+        """Verwijdert de notitie definitief, alleen bij deze revisie."""
+        try:
+            use_cases.delete_note(runtime.equity_intelligence, security_id, note_id, revision)
+        except NoteNotFoundError:
+            raise HTTPException(status_code=404, detail=_NOTE_NOT_FOUND) from None
+        except NoteRevisionConflictError as error:
+            return _note_conflict(error)
+        return Response(status_code=204)
 
     return router
 

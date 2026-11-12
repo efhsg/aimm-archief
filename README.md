@@ -13,7 +13,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 
 | Pad | Inhoud |
 |---|---|
-| `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities` en `aimm.backups` (modules) en `aimm.application` (HTTP, toegang, CLI, samenstelling) |
+| `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities`, `aimm.backups`, `aimm.evidence` en `aimm.equity_intelligence` (modules) en `aimm.application` (HTTP, toegang, CLI, samenstelling) |
 | `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client, `src/generated/` komt uit OpenAPI, `tests/` bevat de Playwright-smoketest |
 | `docker/` | Dockerfiles (`tooling`-, `lockcheck`-, `app`-, `test`- en `e2e`-stage; `db.Dockerfile` met de stages `db` en `backup`), `setup-env.sh`, `db-init.sh` (databaserollen), `backup.sh` (back-updienst) en `eodhd-search.env` (leverancierssleutel naar `api`, alleen als `.env` er een heeft) |
 | `scripts/check.sh` | Laag 1 in één commando, ook in CI; controleert ook dat elk verify-script in `verify-select.sh` staat |
@@ -938,6 +938,57 @@ Zonder toegang volgt 401, met een sessiecookie en een andere Origin 403, en zond
 Live-proef op aanvraag, in een eigen wegwerpproject en zonder sleutel:
 `sh scripts/verify-document-url-live.sh` (een officiële PDF van Ahold Delhaize, RFC 9110
 als HTML-pagina, en twee geweigerde interne adressen).
+
+## Notities in het dossier (F2.2)
+
+Het onderdeel **Notities** staat in het dossier na Documenten: de lijst met titel en laatst
+gewijzigd, en **Nieuwe notitie**. Een notitie is eigen onderzoek (module Equity
+Intelligence, schema `equity_intelligence`, migratie `0017`), los van de documenten.
+
+**Onderzoeksvraag en startkoppen.** Werk met één notitie per onderzoeksvraag; de vraag is
+de titel (hooguit 200 tekens). Een nieuwe notitie begint met vier koppen, elk met een lege
+alinea: Voorlopig antwoord, Onderbouwing en bronnen, Tegenbewijs en Nog uitzoeken. Het zijn
+gewone koppen: wijzig of verwijder ze vrij; een verwijderde kop komt niet terug. **Nieuwe
+notitie** slaat nog niets op.
+
+**Toegestane opmaak.** Kop en subkop, vet, cursief, opsomming, genummerde lijst, citaat en
+een harde regelovergang (Shift+Enter). Ongedaan maken en opnieuw met Ctrl+Z en Ctrl+Y.
+Plakken houdt alleen deze opmaak over; links, tabellen en afbeeldingen worden gewone tekst
+of vallen weg. De backend controleert de inhoud zelf: een andere node, mark of attribuut,
+een NUL-teken, nesting dieper dan 20 niveaus of meer dan 1 MB JSON geeft 422 met de reden.
+
+**Bron invoegen.** Kies een document met extractie `gereed` en een pagina- of
+passagenummer. De bron toont "bestandsnaam p. 3" (PDF) of "bestandsnaam passage 3" en
+opent de lezer van het dossier op die positie in een **nieuw tabblad**; de editor behoudt
+zijn onopgeslagen tekst. De notitie bewaart alleen document-ID en positie; de bestandsnaam
+komt bij het openen van Evidence en volgt de actuele extractie.
+
+**Handmatig opslaan.** **Opslaan** bewaart titel en inhoud; "Niet opgeslagen" staat er
+zolang er wijzigingen zijn, ook na een opslagfout. Bij wisselen van notitie of naar een
+andere pagina vraagt AIMM **Blijven** of **Verwerpen**; sluiten of herladen van het tabblad
+geeft de waarschuwing van de browser. Er is geen automatisch opslaan of lokaal concept: een
+browsercrash verliest de wijzigingen sinds de laatste opslag.
+
+**Revisieconflict.** Elke opslag verhoogt de revisie. Is de notitie intussen elders
+opgeslagen, dan meldt AIMM "Deze notitie is intussen gewijzigd" (HTTP 409) en blijft je
+tekst in de editor om te kopiëren. **Nieuwe versie laden** vraagt eerst bevestiging, want
+de niet opgeslagen tekst verdwijnt dan.
+
+**Definitief verwijderen.** **Verwijderen** vraagt bevestiging met de titel; daarna is de
+notitie weg, zonder prullenbak of versiegeschiedenis. Opslaan van een notitie die intussen
+elders is verwijderd, meldt "Deze notitie is verwijderd"; de tekst blijft in de editor.
+
+**Verwijderd brondocument.** Een notitie houdt een document niet vast: verwijder je het
+document, dan blijft de verwijzing staan en toont de notitie "bron niet meer beschikbaar";
+opslaan lukt nog. Een ingetrokken document blijft een gewone bron. Een nieuwe bron moet
+naar een bestaande pagina of passage van een document van hetzelfde aandeel wijzen.
+
+API onder `/api/v1/securities/{id}/notes`, met dezelfde toegang als de documenten: `GET`
+(lijst), `POST` (titel en inhoud; 201 met revisie 1), `GET /{note_id}` (met per bron
+bestandsnaam, mediatype, `withdrawn_at` en `available`), `PUT /{note_id}` (met de verwachte
+`revision`; 409 met de actuele revisie bij een andere) en `DELETE /{note_id}?revision=N`
+(204, of 409). Bij elke opslag legt AIMM ook de leesbare tekst vast (`search_text`), voor
+het zoeken in notities (F2.3); die is niet via de API te wijzigen.
 
 ## Back-up en herstel
 

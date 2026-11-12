@@ -131,8 +131,8 @@ in Evidence vastgelegd. Deze route wijzigt het lokale financiële leespad niet.
 
 ## Modules in de eerste implementatie
 
-Securities en Application bestaan sinds stap 1a, Backups en Evidence sinds fase 2
-(`backend/src/aimm/`). Voeg toekomstige modules pas toe wanneer ze daadwerkelijk
+Securities en Application bestaan sinds stap 1a, Backups, Evidence en Equity Intelligence
+sinds fase 2 (`backend/src/aimm/`). Voeg toekomstige modules pas toe wanneer ze daadwerkelijk
 worden gebouwd. De grotere modulekaart staat in het MVP. De importgrenzen worden
 gecontroleerd met import-linter (`[tool.importlinter]` in `backend/pyproject.toml`).
 
@@ -312,6 +312,27 @@ HTML met de bij het document bewaarde charset. Alleen de use-case
 van een upload (`_store_document`). De herkomst per gevraagde URL staat in
 `evidence.document_origins`, alleen toevoegen; wissen van het document (F2.4) wist haar in
 dezelfde transactie. Zie [gebruik](README.md#document-toevoegen-vanaf-een-url).
+
+### Equity Intelligence
+
+Bezit het eigen onderzoek per effect (schema `equity_intelligence`); nu de notities (F2.2,
+`equity_intelligence.notes`, migratie `0017`). Een notitie is een titel en een
+Tiptap-document als JSON, met alleen de actuele inhoud, een revisie en de afgeleide
+`search_text`. Het effect staat er alleen als ID; er is geen verwijzende sleutel naar een
+andere module. `content.py` is puur: het controleert het document tegen precies de nodes,
+marks en attributen van de editor (`frontend/src/components/note-editor.tsx`), en leidt de
+zoektekst en de bronverwijzingen af. `api.py` (`prepare_note`, `EquityIntelligence`)
+controleert de revisie: wijzigen en verwijderen vergelijken haar in dezelfde
+SQL-opdracht, zodat van twee gelijktijdige wijzigingen precies één slaagt.
+
+Een bronverwijzing is een document-ID met een pagina of passage. Equity Intelligence kent
+documenten alleen als ID en Evidence kent Equity Intelligence niet (import-linter). De
+use-cases in Application controleren een nieuwe verwijzing via het publieke contract van
+Evidence (`Evidence.passage`), in een eigen korte transactie vóór het opslaan; een
+verwijzing die al in de opgeslagen revisie stond, blijft geldig, ook als het document weg
+is. Lezen voegt per verwijzing bestandsnaam, mediatype, intrekking en beschikbaarheid uit
+Evidence toe. Een notitie houdt een document dus niet vast, anders dan een waarneming.
+Zie [gebruik](README.md#notities-in-het-dossier-f22).
 
 De [codestandaard](.claude/rules/coding-standards.md#referentiepatroon-securities)
 beheert de publieke grens, de transactie- en de importregels van deze modules.

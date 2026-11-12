@@ -62,6 +62,7 @@ protected_modules = [
     "aimm.securities.adapters",
     "aimm.backups.adapters",
     "aimm.evidence.adapters",
+    "aimm.equity_intelligence.adapters",
 ]
 allowed_importers = ["aimm.application.bootstrap"]
 
@@ -80,6 +81,7 @@ forbidden_modules = [
     "aimm.securities.adapters",
     "aimm.backups.adapters",
     "aimm.evidence.adapters",
+    "aimm.equity_intelligence.adapters",
 ]
 
 [[tool.importlinter.contracts]]
@@ -96,9 +98,23 @@ forbidden_modules = [
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "Application gebruikt alleen de voordeur van Equity Intelligence"
+type = "forbidden"
+source_modules = ["aimm.application"]
+forbidden_modules = ["aimm.equity_intelligence.content"]
+# Alleen directe imports: equity_intelligence/api.py gebruikt dit bestand zelf.
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Evidence kent Equity Intelligence niet"
+type = "forbidden"
+source_modules = ["aimm.evidence", "aimm.securities", "aimm.backups"]
+forbidden_modules = ["aimm.equity_intelligence"]
+
+[[tool.importlinter.contracts]]
 name = "Domeinmodules importeren Application niet"
 type = "forbidden"
-source_modules = ["aimm.securities", "aimm.backups", "aimm.evidence"]
+source_modules = ["aimm.securities", "aimm.backups", "aimm.evidence", "aimm.equity_intelligence"]
 forbidden_modules = ["aimm.application"]
 
 [[tool.importlinter.contracts]]
@@ -115,6 +131,9 @@ source_modules = [
     "aimm.evidence.catalog",
     "aimm.evidence.completeness",
     "aimm.evidence.html_text",
+    "aimm.equity_intelligence.api",
+    "aimm.equity_intelligence.contracts",
+    "aimm.equity_intelligence.content",
 ]
 forbidden_modules = [
     "alembic",

@@ -54,6 +54,7 @@ export async function verifyDocumentReader(page: Page) {
         quote_unit: "eenheid", provider_identifiers: [] }],
     } });
     if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [] } });
+    if (path === `${base}/notes`) return route.fulfill({ json: [] });
     if (path === `${base}/documents` && method === "GET") {
       listReads++;
       return route.fulfill({ json: documents });
@@ -213,7 +214,10 @@ export async function verifyDocumentReader(page: Page) {
       await expect(table.getByRole("columnheader")).toHaveCount(5);
       const scroll = page.getByRole("region", { name: "Tabel LEES XAMS verschuiven", exact: true });
       await expect(scroll).toHaveAttribute("tabindex", "0");
-      await docs.getByRole("button", { name: "Brontype wijzigen", exact: true }).last().focus();
+      // Notities staat tussen Documenten en Bedrijfsdata; met een lege lijst is Nieuwe notitie
+      // de laatste tabstop daarvoor.
+      await page.getByRole("region", { name: "Notities", exact: true })
+        .getByRole("button", { name: "Nieuwe notitie", exact: true }).focus();
       await page.keyboard.press("Tab");
       await expect(scroll).toBeFocused();
       expect(await scroll.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");

@@ -3,6 +3,9 @@
 Ze kennen geen HTTP, CLI of sessie; ze krijgen een contextfactory die bij openen een
 publieke module-API (`Securities`, `Backups`, `Evidence`) levert binnen één transactie.
 
+Bij notities (F2.2) controleert Application een nieuwe bronverwijzing via Evidence, in een
+eigen korte transactie vóór het opslaan; de revisiecontrole bij het opslaan bewaakt de rest.
+
 Bij bevestiging, keuze en snapshot (F2.9) bepaalt Application via Securities per bronsoort
 de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de bevestiging af.
 """
@@ -16,6 +19,14 @@ from uuid import UUID
 
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
+from aimm.equity_intelligence.api import EquityIntelligence, note_references, prepare_note
+from aimm.equity_intelligence.contracts import (
+    InvalidNoteError,
+    Note,
+    NoteInput,
+    NoteSummary,
+    SourceReference,
+)
 from aimm.evidence.api import (
     DocumentReader,
     DocumentStorage,
@@ -50,6 +61,8 @@ from aimm.evidence.contracts import (
     DocumentAdded,
     DocumentDownload,
     DocumentExtraction,
+    DocumentMediaType,
+    DocumentNotFoundError,
     DocumentOrigin,
     DocumentPassage,
     DocumentUpload,
@@ -64,6 +77,7 @@ from aimm.evidence.contracts import (
     ManualObservation,
     MissingProviderIdentifierError,
     ObservationInput,
+    PassageNotFoundError,
     PassageSearch,
     PeriodProposal,
     PreparedDocument,
@@ -90,6 +104,7 @@ from aimm.securities.contracts import (
 type OpenSecurities = Callable[[], AbstractContextManager[Securities]]
 type OpenBackups = Callable[[], AbstractContextManager[Backups]]
 type OpenEvidence = Callable[[], AbstractContextManager[Evidence]]
+type OpenEquityIntelligence = Callable[[], AbstractContextManager[EquityIntelligence]]
 # Hoogstens één import tegelijk; geeft ImportBusyError als er al een loopt.
 type ImportLock = Callable[[], AbstractContextManager[None]]
 type Clock = Callable[[], datetime]
@@ -907,3 +922,140 @@ def snapshot(
         company_id = securities.get_security(security_id).company_id
     with open_evidence() as evidence:
         return evidence.snapshot(company_id, snapshot_id)
+
+
+# --- Notities (F2.2): alleen lokaal -------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class NoteSource:
+    """Een bronverwijzing met wat Evidence er nu van weet.
+
+    `available` is False als het document of de positie niet meer bestaat; dan zijn
+    bestandsnaam en mediatype alleen bekend als het document nog bestaat.
+    """
+
+    document_id: UUID
+    position: int
+    filename: str | None
+    media_type: DocumentMediaType | None
+    withdrawn_at: datetime | None
+    available: bool
+
+
+@dataclass(frozen=True, slots=True)
+class NoteView:
+    note: Note
+    sources: tuple[NoteSource, ...]
+
+
+def _check_new_references(
+    open_evidence: OpenEvidence, security_id: UUID, references: tuple[SourceReference, ...]
+) -> None:
+    """Elke nieuwe verwijzing wijst naar een bestaande pagina of passage van een document van
+    dit effect (ook een ingetrokken document); anders InvalidNoteError."""
+    if not references:
+        return
+    with open_evidence() as evidence:
+        for reference in references:
+            try:
+                evidence.passage(security_id, reference.document_id, reference.position)
+            except DocumentNotFoundError, PassageNotFoundError:
+                raise InvalidNoteError(
+                    f"Bron {reference.document_id} positie {reference.position} bestaat niet "
+                    "bij dit aandeel"
+                ) from None
+
+
+def list_notes(
+    open_securities: OpenSecurities, open_notes: OpenEquityIntelligence, security_id: UUID
+) -> list[NoteSummary]:
+    """De notities van dit effect, laatst gewijzigd eerst."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_notes() as notes:
+        return notes.notes(security_id)
+
+
+def create_note(  # noqa: PLR0913, PLR0917 — transacties en invoer blijven expliciet
+    open_securities: OpenSecurities,
+    open_notes: OpenEquityIntelligence,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    note: NoteInput,
+    now: datetime,
+) -> Note:
+    """Leg een nieuwe notitie vast met revisie 1; elke bronverwijzing is nieuw."""
+    prepared = prepare_note(note)
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    _check_new_references(open_evidence, security_id, prepared.references)
+    with open_notes() as notes:
+        return notes.create_note(security_id, prepared, now)
+
+
+def get_note(
+    open_notes: OpenEquityIntelligence,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    note_id: UUID,
+) -> NoteView:
+    """De notitie met per bronverwijzing de actuele stand van het document; alleen lezen."""
+    with open_notes() as notes:
+        note = notes.note(security_id, note_id)
+    references = note_references(note)
+    if not references:
+        return NoteView(note, ())
+    sources: list[NoteSource] = []
+    with open_evidence() as evidence:
+        documents = {d.id: d for d in evidence.documents(security_id)}
+        for reference in references:
+            document = documents.get(reference.document_id)
+            available = document is not None
+            if available:
+                try:
+                    evidence.passage(security_id, reference.document_id, reference.position)
+                except DocumentNotFoundError, PassageNotFoundError:
+                    available = False
+            sources.append(
+                NoteSource(
+                    reference.document_id,
+                    reference.position,
+                    None if document is None else document.filename,
+                    None if document is None else document.media_type,
+                    None if document is None else document.withdrawn_at,
+                    available,
+                )
+            )
+    return NoteView(note, tuple(sources))
+
+
+def update_note(  # noqa: PLR0913, PLR0917 — transacties, revisie en invoer blijven expliciet
+    open_notes: OpenEquityIntelligence,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    note_id: UUID,
+    note: NoteInput,
+    expected_revision: int,
+    now: datetime,
+) -> Note:
+    """Vervang titel en inhoud en verhoog de revisie met 1.
+
+    Een andere opgeslagen revisie geeft NoteRevisionConflictError; alleen een verwijzing die
+    niet in de opgeslagen revisie stond, moet naar een bestaande pagina of passage wijzen.
+    Wijzigt de notitie tussen controle en opslaan, dan weigert het opslaan op de revisie.
+    """
+    prepared = prepare_note(note)
+    with open_notes() as notes:
+        new = notes.new_references(security_id, note_id, expected_revision, prepared)
+    _check_new_references(open_evidence, security_id, new)
+    with open_notes() as notes:
+        return notes.update_note(security_id, note_id, expected_revision, prepared, now)
+
+
+def delete_note(
+    open_notes: OpenEquityIntelligence, security_id: UUID, note_id: UUID, expected_revision: int
+) -> None:
+    """Verwijder definitief bij de verwachte revisie; documenten blijven ongemoeid."""
+    with open_notes() as notes:
+        notes.delete_note(security_id, note_id, expected_revision)
