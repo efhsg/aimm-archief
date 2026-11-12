@@ -203,7 +203,10 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
       if (isUnauthorized(error)) { setSave({ status: "idle" }); locked.current(); return; }
       const status = error instanceof ApiError ? error.status : undefined;
       if (status === 409) setSave({ status: "conflict" });
-      else if (status === 404 && opened.id !== null) setSave({ status: "deleted" });
+      else if (status === 404 && opened.id !== null) {
+        setSave({ status: "deleted" });
+        setReload((value) => value + 1);
+      }
       else setSave({ status: "error", message: errorMessage(error) });
     }
   }
