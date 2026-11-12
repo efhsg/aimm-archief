@@ -257,7 +257,6 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   // Telt de klikken op een treffer: elke klik maakt de lezer opnieuw aan op de beginpositie,
   // ook als het dezelfde treffer is en de lezer intussen elders staat.
   const [opened, setOpened] = useState(0);
-  const scrolled = useRef(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -287,13 +286,6 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
     );
     return () => controller.abort();
   }, [securityId, reload]);
-
-  // Na het eerste laden: de geopende leesweergave in beeld.
-  useEffect(() => {
-    if (list.status !== "ready" || !start || scrolled.current) return;
-    scrolled.current = true;
-    window.document.getElementById(`reader-${start.documentId}`)?.scrollIntoView({ block: "start" });
-  }, [list, start]);
 
   // Elke nieuwe lijst met een document `bezig` plant de volgende verversing.
   useEffect(() => {
@@ -409,7 +401,6 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
 
   // Een zoektreffer: de lezer van dat document opent op die positie en komt in beeld.
   function openHit(documentId: string, position: number) {
-    scrolled.current = false;
     setEditing(null);
     setStart({ documentId, position });
     setOpened((value) => value + 1);
@@ -452,7 +443,8 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
             securityId={securityId} documentId={reader.id}
             filename={reader.filename} pdf={reader.media_type === "application/pdf"}
             total={reader.extraction.item_count ?? 1}
-            start={start?.documentId === reader.id ? start.position : 1} onLocked={onLocked} />
+            start={start?.documentId === reader.id ? start.position : 1}
+            reveal={start?.documentId === reader.id} onLocked={onLocked} />
         </div>
       )}
       <div className="area-list">

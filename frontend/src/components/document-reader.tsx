@@ -9,16 +9,20 @@ type State = { status: "loading" } | { status: "ready"; text: string } |
 
 // Een eigen request per selectie: bladeren annuleert uitsluitend de vorige passage.
 // De ouder houdt deze component met dezelfde key in leven bij lijstverversingen.
-// `start` is de beginpositie, bijvoorbeeld de vindplaats van een waarneming.
-export function DocumentReader({ securityId, documentId, filename, pdf, total, start = 1, onLocked }: {
+// `start` is de beginpositie, bijvoorbeeld de vindplaats van een waarneming. Met `reveal`
+// komt de lezer in beeld zodra de eerste passage geladen of mislukt is: pas dan ligt de
+// indeling vast. De scrollmarge houdt kop en bediening onder de vaste sectienavigatie.
+export function DocumentReader({ securityId, documentId, filename, pdf, total, start = 1, reveal = false, onLocked }: {
   securityId: string; documentId: string; filename: string; pdf: boolean; total: number;
-  start?: number; onLocked: () => void;
+  start?: number; reveal?: boolean; onLocked: () => void;
 }) {
   const [position, setPosition] = useState(() => Math.max(1, Math.min(total, start)));
   const [draft, setDraft] = useState(() => String(Math.max(1, Math.min(total, start))));
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<State>({ status: "loading" });
   const input = useRef<HTMLInputElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const revealed = useRef(!reveal);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   useEffect(() => {
@@ -37,6 +41,13 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, s
     );
     return () => controller.abort();
   }, [securityId, documentId, position, retry]);
+
+  // Eenmalig, direct (niet vloeiend): een latere verschuiving van de pagina breekt het niet af.
+  useEffect(() => {
+    if (state.status === "loading" || revealed.current) return;
+    revealed.current = true;
+    section.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [state.status]);
 
   function go(value: number, button?: HTMLButtonElement, allowRetry = false) {
     const next = Math.max(1, Math.min(total, Math.trunc(value)));
@@ -62,7 +73,7 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, s
   const label = pdf ? "Pagina" : "Passage";
   const fieldId = `reader-position-${documentId}`;
   return (
-    <section id={`reader-${documentId}`} className="document-reader" aria-label={`Tekst van ${filename}`}>
+    <section ref={section} id={`reader-${documentId}`} className="document-reader" aria-label={`Tekst van ${filename}`}>
       <h4>{filename}</h4>
       <form className="reader-controls" onSubmit={submit} noValidate>
         <button type="button" className="btn-sm" disabled={position === 1}
