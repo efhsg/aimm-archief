@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { Empty, Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import {
   errorMessage,
@@ -117,75 +118,82 @@ export function BackupsView() {
   }
 
   return (
-    <section aria-labelledby="backups-heading">
-      <h2 id="backups-heading">Back-ups</h2>
-      <p className="muted">
-        Alleen de database. Dagelijks automatisch; de 30 nieuwste blijven bewaard.
-      </p>
-      <div className="toolbar">
-        <button type="button" disabled={busy} onClick={() => send(requestBackup)}>
+    <section aria-labelledby="backups-heading" className="card">
+      <div className="card-h">
+        <h2 id="backups-heading">Back-ups</h2>
+        <button type="button" className="btn-primary" disabled={busy} onClick={() => send(requestBackup)}>
           Back-up maken
         </button>
       </div>
-      {action.status === "error" && <p role="alert">Aanvraag mislukt: {action.message}</p>}
-      {latest && <JobStatus job={latest} />}
+      <div className="card-b">
+        <p className="muted">
+          Alleen de database. Dagelijks automatisch; de 30 nieuwste blijven bewaard.
+        </p>
+        {action.status === "error" && <p role="alert">Aanvraag mislukt: {action.message}</p>}
+        {latest && <JobStatus job={latest} />}
 
-      {view.status === "loading" && <p role="status">Back-ups laden…</p>}
-      {view.status === "error" && (
-        <div role="alert">
-          <p>Back-ups laden mislukt: {view.message}</p>
-          <button type="button" onClick={reload}>
-            Opnieuw proberen
-          </button>
-        </div>
-      )}
-      {view.status === "ready" && view.overview.files.length === 0 && <p>Nog geen back-ups.</p>}
-      {view.status === "ready" && view.overview.files.length > 0 && (
-        <table className="backups">
-          <thead>
-            <tr>
-              <th scope="col">Bestand</th>
-              <th scope="col">Gemaakt</th>
-              <th scope="col">Grootte</th>
-              <th scope="col">
-                <span className="visually-hidden">Actie</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.overview.files.map((file) => (
-              <tr key={file.name}>
-                <td>
-                  <code>{file.name}</code>
-                </td>
-                <td>{new Date(file.created_at).toLocaleString("nl-NL")}</td>
-                <td>{Math.ceil(file.size_bytes / 1024)} kB</td>
-                <td>
-                  <button type="button" disabled={busy} onClick={() => setConfirming(file.name)}>
-                    Herstellen
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+        {view.status === "loading" && <Loading>Back-ups laden…</Loading>}
+        {view.status === "error" && (
+          <div role="alert">
+            <p>Back-ups laden mislukt: {view.message}</p>
+            <button type="button" onClick={reload}>
+              Opnieuw proberen
+            </button>
+          </div>
+        )}
+        {view.status === "ready" && view.overview.files.length === 0 && (
+          <Empty title="Geen back-ups">Nog geen back-ups.</Empty>
+        )}
+        {view.status === "ready" && view.overview.files.length > 0 && <>
+          <div className="table-box">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Bestand</th>
+                  <th scope="col">Gemaakt</th>
+                  <th scope="col" className="num">Grootte</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Actie</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.overview.files.map((file) => (
+                  <tr key={file.name}>
+                    <td>
+                      <code>{file.name}</code>
+                    </td>
+                    <td>{new Date(file.created_at).toLocaleString("nl-NL")}</td>
+                    <td className="num">{Math.ceil(file.size_bytes / 1024)} kB</td>
+                    <td>
+                      <button type="button" className="btn-sm" disabled={busy} onClick={() => setConfirming(file.name)}>
+                        Herstellen
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="table-hint">Veeg opzij voor de hele tabel.</p>
+        </>}
 
-      {confirming && !busy && (
-        <div role="dialog" aria-labelledby="restore-heading" className="confirm">
-          <h3 id="restore-heading">Database herstellen</h3>
-          <p>
-            De database gaat terug naar <code>{confirming}</code>. Eerst wordt een back-up van
-            de huidige stand gemaakt.
-          </p>
-          <button type="button" onClick={() => send((signal) => requestRestore(confirming, signal))}>
-            Bevestig herstel
-          </button>
-          <button type="button" onClick={() => setConfirming(null)}>
-            Annuleren
-          </button>
-        </div>
-      )}
+        {confirming && !busy && (
+          <div role="dialog" aria-labelledby="restore-heading" className="confirm">
+            <h3 id="restore-heading">Database herstellen</h3>
+            <p>
+              De database gaat terug naar <code>{confirming}</code>. Eerst wordt een back-up van
+              de huidige stand gemaakt.
+            </p>
+            <button type="button" className="btn-danger" onClick={() => send((signal) => requestRestore(confirming, signal))}>
+              Bevestig herstel
+            </button>
+            <button type="button" onClick={() => setConfirming(null)}>
+              Annuleren
+            </button>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

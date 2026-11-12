@@ -63,17 +63,18 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, s
   const fieldId = `reader-position-${documentId}`;
   return (
     <section id={`reader-${documentId}`} className="document-reader" aria-label={`Tekst van ${filename}`}>
+      <h4>{filename}</h4>
       <form className="reader-controls" onSubmit={submit} noValidate>
-        <button type="button" disabled={position === 1}
+        <button type="button" className="btn-sm" disabled={position === 1}
           onClick={(event) => go(position - 1, event.currentTarget)}>Vorige</button>
         <label htmlFor={fieldId}>{label}</label>
         <input id={fieldId} ref={input} type="number" min={1} max={total} step={1} value={draft}
           aria-describedby={`${fieldId}-total`}
           onChange={(event) => setDraft(event.target.value)} onBlur={() => commitDraft()} />
         <span id={`${fieldId}-total`}>van {total}</span>
-        <button type="button" disabled={position === total}
+        <button type="button" className="btn-sm" disabled={position === total}
           onClick={(event) => go(position + 1, event.currentTarget)}>Volgende</button>
-        {pdf && <span>Fysieke pagina in de PDF</span>}
+        {pdf && <span className="muted">Fysieke pagina in de PDF</span>}
       </form>
       {state.status === "loading" && <p role="status">{label} laden…</p>}
       {state.status === "error" && <p role="alert">{state.message}</p>}

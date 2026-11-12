@@ -1,17 +1,44 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CompanyData } from "@/components/company-data";
+import {
+  DossierOverview, DossierTiles, SectionNav, useLatestSnapshot,
+  type LatestSnapshot, type Part, type PartReport, type Reports,
+} from "@/components/dossier-overview";
 import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
-import { SecurityDetail } from "@/components/security-detail";
+import { FictitiousLabel, SecurityDetail } from "@/components/security-detail";
 import { SecurityDocuments } from "@/components/security-documents";
 import { SecuritySnapshots } from "@/components/security-snapshots";
+import { Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import { errorMessage, getSecurity, isUnauthorized, type Security } from "@/lib/api-client";
 
 type State = { status: "loading" } | { status: "locked" } |
   { status: "error"; message: string } | { status: "ready"; security: Security };
+
+function Head({ name, children }: { name?: string; children?: ReactNode }) {
+  return <>
+    <nav aria-label="Kruimelpad" className="breadcrumb"><ol>
+      <li><Link href="/">Aandelen</Link></li>
+      {name && <li aria-current="page">{name}</li>}
+    </ol></nav>
+    {children ?? <h1>Aandelendossier</h1>}
+  </>;
+}
+
+// Eén regel gewone tekst: onderneming · ISIN · notering in valuta · klasse.
+function Meta({ security }: { security: Security }) {
+  const listings = security.listings.map((listing) => `${listing.exchange} ${listing.symbol} in ${listing.currency}`);
+  return <p className="dossier-meta">
+    {security.company_name}
+    {security.isin && <> · <span className="mono">{security.isin}</span></>}
+    {listings.length > 0 && <> · {listings.join(", ")}</>}
+    {security.share_class && <> · {security.share_class}</>}
+  </p>;
+}
 
 // `open` komt uit de vindplaatslink van de bevestiging: document en pagina of passage.
 export function SecurityDossier({ id, open = null }: {
@@ -19,6 +46,8 @@ export function SecurityDossier({ id, open = null }: {
 }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [reports, setReports] = useState<Reports>({});
+  const [latest, setLatest] = useState<LatestSnapshot>({ status: "loading" });
   useEffect(() => {
     const controller = new AbortController();
     getSecurity(id, controller.signal).then(
@@ -30,24 +59,53 @@ export function SecurityDossier({ id, open = null }: {
     );
     return () => controller.abort();
   }, [id, attempt]);
+  const lock = useCallback(() => setState({ status: "locked" }), []);
+  // De onderdelen geven hun punten door; het overzicht toont ze alleen.
+  const report = useMemo(() => {
+    const to = (part: Part) => (value: PartReport) => setReports((current) => ({ ...current, [part]: value }));
+    return { bevestiging: to("bevestiging"), documenten: to("documenten"), bedrijfsdata: to("bedrijfsdata") };
+  }, []);
+  const snapshot = useLatestSnapshot(id, latest, lock);
   function retry() { setState({ status: "loading" }); setAttempt((value) => value + 1); }
-  if (state.status === "locked") return <UnlockForm onUnlocked={retry} />;
-  if (state.status === "loading") return <p role="status">Dossier laden…</p>;
-  if (state.status === "error") return <div role="alert"><p>{state.message}</p><button onClick={retry}>Opnieuw proberen</button></div>;
+  if (state.status === "locked") return <><Head /><UnlockForm onUnlocked={retry} /></>;
+  if (state.status === "loading") return <><Head /><Loading>Dossier laden…</Loading></>;
+  if (state.status === "error") {
+    return <><Head /><div role="alert"><p>{state.message}</p><button onClick={retry}>Opnieuw proberen</button></div></>;
+  }
+  const { security } = state;
   return <>
-    <SecurityDetail key={state.security.id} security={state.security}
-      onSaved={(security) => setState({ status: "ready", security })}
-      onLocked={() => setState({ status: "locked" })} />
-    <ReportingIdentity key={`reporting-${state.security.id}`} security={state.security}
-      onSaved={(security) => setState({ status: "ready", security })}
-      onLocked={() => setState({ status: "locked" })} />
-    <SecurityDocuments key={`documents-${state.security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
-      securityId={state.security.id} open={open} onLocked={() => setState({ status: "locked" })} />
-    <CompanyData key={`data-${state.security.id}`} security={state.security}
-      onLocked={() => setState({ status: "locked" })} />
-    <SecurityConfirmation key={`confirmation-${state.security.id}`} securityId={state.security.id}
-      onLocked={() => setState({ status: "locked" })} />
-    <SecuritySnapshots key={`snapshots-${state.security.id}`} securityId={state.security.id}
-      onLocked={() => setState({ status: "locked" })} />
+    <Head name={security.name}>
+      <p className="eyebrow">Aandelendossier</p>
+      <div className="title-line"><h1>{security.name}</h1>{security.is_fictitious && <FictitiousLabel />}</div>
+      <Meta security={security} />
+    </Head>
+    <DossierTiles snapshot={snapshot.state} reports={reports} />
+    <SectionNav reports={reports} />
+    <div id="overzicht" className="dossier-part">
+      <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports} />
+    </div>
+    <div id="bevestiging" className="dossier-part">
+      <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
+        onLocked={lock} onReport={report.bevestiging} />
+    </div>
+    <div id="documenten" className="dossier-part">
+      <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
+        securityId={security.id} open={open} onLocked={lock} onReport={report.documenten} />
+    </div>
+    <div id="bedrijfsdata" className="dossier-part">
+      <CompanyData key={`data-${security.id}`} security={security} onLocked={lock} onReport={report.bedrijfsdata} />
+    </div>
+    <div id="snapshots" className="dossier-part">
+      <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
+        onLocked={lock} onLatest={setLatest} />
+    </div>
+    <div id="gegevens" className="dossier-part split">
+      <div className="card"><div className="card-b">
+        <SecurityDetail key={security.id} security={security} title="Aandeel"
+          onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
+      </div></div>
+      <ReportingIdentity key={`reporting-${security.id}`} security={security}
+        onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
+    </div>
   </>;
 }

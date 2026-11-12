@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { Logo } from "@/components/ui";
 import { errorMessage, unlock } from "@/lib/api-client";
 
 type Status = { state: "idle" } | { state: "busy" } | { state: "error"; message: string };
@@ -35,18 +36,21 @@ export function UnlockForm({ onUnlocked }: { onUnlocked: () => void }) {
   }
 
   return (
-    <section aria-labelledby="unlock-heading">
-      <h2 id="unlock-heading">Ontgrendelen</h2>
-      <form onSubmit={submit} className="unlock">
-        <label htmlFor="api-key">API-sleutel</label>
-        <input id="api-key" name="key" type="password" autoComplete="off" required />
-        <button type="submit" disabled={status.state === "busy"}>
-          Ontgrendelen
-        </button>
-      </form>
-      {status.state === "busy" && <p role="status">Ontgrendelen…</p>}
-      {status.state === "error" && <p role="alert">Ontgrendelen mislukt: {status.message}</p>}
-      <p className="muted">De sleutel staat als AIMM_API_KEY in de .env van deze worktree.</p>
+    <section aria-labelledby="unlock-heading" className="card unlock-card">
+      <div className="card-b">
+        <Logo size={40} />
+        <h2 id="unlock-heading">Ontgrendelen</h2>
+        <p className="muted">De sleutel staat als AIMM_API_KEY in de .env van deze worktree.</p>
+        {status.state === "busy" && <p role="status">Ontgrendelen…</p>}
+        {status.state === "error" && <p role="alert">Ontgrendelen mislukt: {status.message}</p>}
+        <form onSubmit={submit} className="form-row">
+          <label htmlFor="api-key" className="field-label">API-sleutel</label>
+          <input id="api-key" name="key" type="password" autoComplete="off" required />
+          <button type="submit" className="btn-primary" disabled={status.state === "busy"}>
+            Ontgrendelen
+          </button>
+        </form>
+      </div>
     </section>
   );
 }

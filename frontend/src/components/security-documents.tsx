@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DocumentReader } from "@/components/document-reader";
+import type { PartReport } from "@/components/dossier-overview";
+import { Badge, Empty, Loading } from "@/components/ui";
 
 import {
   addDocument,
@@ -15,6 +17,7 @@ import {
   setDocumentSource,
   SOURCE_TYPES,
   startExtraction,
+  type DocumentExtraction,
   type DocumentInfo,
   type PassageHit,
   type PassageSearch,
@@ -131,6 +134,19 @@ function extractionLabel(document: DocumentInfo): string {
   }
 }
 
+// Badge voor de extractiestatus; de tekst ernaast blijft de uitleg.
+const EXTRACTION_BADGE: Record<DocumentExtraction["status"], string> = {
+  gereed: "extractie gereed", bezig: "extractie bezig", geen_tekst: "geen tekst", mislukt: "mislukt",
+};
+
+// Wat dit onderdeel aan Te doen doorgeeft: documenten waarvan de extractie mislukt is.
+function report(documents: DocumentInfo[]): PartReport {
+  return { points: documents.filter((item) => item.extraction?.status === "mislukt").map((item) => ({
+    key: `documenten|${item.id}`, part: "documenten", what: item.filename, mono: true, status: "mislukt",
+    reason: `Uitlezen mislukt: ${item.extraction?.reason ?? "onbekende reden"}`,
+  })) };
+}
+
 // Alleen een http(s)-adres wordt een link; de API weigert andere al bij het toevoegen.
 function isWebUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
@@ -171,16 +187,18 @@ function DocumentSearch({ securityId, onOpen, onLocked }: {
     );
   }
 
+  const results = state.status !== "idle";
   return (
-    <div className="document-search">
-      <form onSubmit={submit} className="document-add" role="search" aria-label="Zoeken in documenten">
+    <>
+      <form onSubmit={submit} className="form-row area-search" role="search" aria-label="Zoeken in documenten">
         <label htmlFor="document-search">Zoeken in documenten</label>
-        <input id="document-search" type="search" value={term}
+        <input id="document-search" type="search" className="input" value={term}
           aria-invalid={state.status === "error"}
           aria-describedby={state.status === "error" ? "document-search-error" : undefined}
           onChange={(event) => setTerm(event.target.value)} />
         <button type="submit" disabled={state.status === "busy"}>Zoeken</button>
       </form>
+      {results && <div className="area-hits">
       {state.status === "busy" && <p role="status">Zoeken…</p>}
       {state.status === "error" && <p id="document-search-error" role="alert">{state.message}</p>}
       {state.status === "ready" && state.result.hits.length === 0 && (
@@ -210,7 +228,8 @@ function DocumentSearch({ securityId, onOpen, onLocked }: {
       {state.status === "ready" && state.result.truncated && (
         <p className="muted">Meer dan 50 treffers; verfijn de zoekterm.</p>
       )}
-    </div>
+      </div>}
+    </>
   );
 }
 
@@ -221,8 +240,9 @@ function DocumentSearch({ securityId, onOpen, onLocked }: {
 // Een document opent nooit in de pagina; de browser bewaart het als bestand.
 // `open` opent bij het laden de leesweergave van één document op een beginpositie, zoals
 // de vindplaats van een waarneming in de bevestiging.
-export function SecurityDocuments({ securityId, open = null, onLocked }: {
+export function SecurityDocuments({ securityId, open = null, onLocked, onReport }: {
   securityId: string; open?: { documentId: string; position: number } | null; onLocked: () => void;
+  onReport?: (report: PartReport) => void;
 }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [action, setAction] = useState<Action>({ status: "idle" });
@@ -244,6 +264,12 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   useEffect(() => () => pending.current?.abort(), []);
+  const reported = useRef(onReport);
+  useEffect(() => { reported.current = onReport; }, [onReport]);
+  useEffect(() => {
+    if (list.status === "error") reported.current?.({ points: [], failed: true });
+    if (list.status === "ready") reported.current?.(report(list.documents));
+  }, [list]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -391,10 +417,17 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
   }
 
   const busy = action.status === "busy";
+  const reader = list.status === "ready"
+    ? list.documents.find((item) => item.id === reading && item.extraction?.status === "gereed") : undefined;
+  // Volgorde in de DOM: zoeken, toevoegen, lezer, lijst. Het raster zet de lijst links, de
+  // lezer rechts en toevoegen onder; de lijst blijft zo het laatste bedienbare deel.
   return (
-    <section aria-label="Documenten">
-      <h3>Documenten</h3>
-      <form onSubmit={submit} className="document-add" aria-label="Bestand toevoegen">
+    <section aria-label="Documenten" className="card">
+      <div className="card-h"><h3>Documenten</h3></div>
+      <div className={reader ? "card-b documents-layout has-reader" : "card-b documents-layout"}>
+      <DocumentSearch securityId={securityId} onOpen={openHit} onLocked={() => locked.current()} />
+      <div className="area-add">
+      <form onSubmit={submit} className="form-row" aria-label="Bestand toevoegen">
         <label htmlFor="document-file">PDF, HTML of tekstbestand, tot 50 MB</label>
         <input id="document-file" ref={input} type="file"
           accept="application/pdf,text/html,text/plain,.pdf,.html,.htm,.txt"
@@ -402,7 +435,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
         <SourceFields id="document-source" draft={source} disabled={busy} onChange={setSource} />
         <button type="submit" disabled={!file || !completeSource(source) || busy}>Toevoegen</button>
       </form>
-      <form onSubmit={submitUrl} className="document-add" aria-label="Toevoegen vanaf URL">
+      <form onSubmit={submitUrl} className="form-row" aria-label="Toevoegen vanaf URL">
         <label htmlFor="document-url">Toevoegen vanaf URL (PDF, HTML of tekst)</label>
         <input id="document-url" type="url" required maxLength={2048} value={url} disabled={busy}
           placeholder="https://…" onChange={(event) => { setUrl(event.target.value); setAction({ status: "idle" }); }} />
@@ -412,15 +445,28 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
       {action.status === "busy" && <p role="status">{action.label}</p>}
       {action.status === "done" && <p role="status">{action.message}</p>}
       {action.status === "error" && <p role="alert">{action.message}</p>}
-      <DocumentSearch securityId={securityId} onOpen={openHit} onLocked={() => locked.current()} />
-      {list.status === "loading" && <p role="status">Documenten laden…</p>}
+      </div>
+      {reader?.extraction && (
+        <div className="area-reader">
+          <DocumentReader key={`${reader.id}-${opened}`}
+            securityId={securityId} documentId={reader.id}
+            filename={reader.filename} pdf={reader.media_type === "application/pdf"}
+            total={reader.extraction.item_count ?? 1}
+            start={start?.documentId === reader.id ? start.position : 1} onLocked={onLocked} />
+        </div>
+      )}
+      <div className="area-list">
+      <h4>Alle documenten</h4>
+      {list.status === "loading" && <Loading>Documenten laden…</Loading>}
       {list.status === "error" && <p role="alert">{list.message}</p>}
-      {list.status === "ready" && list.documents.length === 0 && <p className="muted">Nog geen documenten.</p>}
+      {list.status === "ready" && list.documents.length === 0 && (
+        <Empty title="Geen documenten">Nog geen documenten.</Empty>
+      )}
       {list.status === "ready" && list.documents.length > 0 && (
-        <ul className="documents" aria-label="Documentenlijst">
+        <ul className="rows documents" aria-label="Documentenlijst">
           {list.documents.map((document) => (
             <li key={document.id}>
-              <button type="button" className="link" disabled={busy} onClick={() => download(document)}
+              <button type="button" className="link filename" disabled={busy} onClick={() => download(document)}
                 title={`Downloaden: ${document.filename}`}>
                 {document.filename}
               </button>
@@ -428,9 +474,12 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
               <span className="muted">
                 {TYPE_LABEL[document.media_type]} · {formatSize(document.size_bytes)} · {formatDate(document.added_at)}
               </span>
-              <span>{extractionLabel(document)}</span>
+              <span>
+                {document.extraction && <Badge>{EXTRACTION_BADGE[document.extraction.status]}</Badge>}
+                {extractionLabel(document)}
+              </span>
               {document.withdrawn_at && (
-                <span>Ingetrokken op {formatDate(document.withdrawn_at)}</span>
+                <span><Badge>ingetrokken</Badge>Ingetrokken op {formatDate(document.withdrawn_at)}</span>
               )}
               {document.origins.map((origin) => (
                 <span key={origin.requested_url} className="muted">
@@ -466,7 +515,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
                 </button>
               )}
               {editing?.id === document.id ? (
-                <form className="document-add" aria-label={`Brontype van ${document.filename}`}
+                <form className="form-row box" aria-label={`Brontype van ${document.filename}`}
                   onSubmit={(event) => saveSource(event, document, editing.draft)}>
                   <SourceFields id={`source-${document.id}`} draft={editing.draft} disabled={busy}
                     onChange={(draft) => setEditing({ id: document.id, draft })} />
@@ -495,17 +544,12 @@ export function SecurityDocuments({ securityId, open = null, onLocked }: {
                   <button type="button" onClick={() => setConfirming(null)}>Annuleren</button>
                 </div>
               )}
-              {reading === document.id && document.extraction?.status === "gereed" && (
-                <DocumentReader key={`${document.id}-${opened}`}
-                  securityId={securityId} documentId={document.id}
-                  filename={document.filename} pdf={document.media_type === "application/pdf"}
-                  total={document.extraction.item_count ?? 1}
-                  start={start?.documentId === document.id ? start.position : 1} onLocked={onLocked} />
-              )}
             </li>
           ))}
         </ul>
       )}
+      </div>
+      </div>
     </section>
   );
 }

@@ -4,11 +4,13 @@ import { BackupsView } from "@/components/backups-view";
 
 export default function AdminPage() {
   return (
-    <main>
-      <h1>Beheer</h1>
-      <p>
-        <Link href="/">Naar de aandelen</Link>
-      </p>
+    <main className="container narrow">
+      <div className="page-head">
+        <h1>Beheer</h1>
+        <p>
+          <Link href="/">Naar de aandelen</Link>
+        </p>
+      </div>
       <BackupsView />
     </main>
   );

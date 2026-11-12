@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import type { PartReport } from "@/components/dossier-overview";
+import { Badge, Loading } from "@/components/ui";
+
 import {
   errorMessage,
   getCompanyData,
@@ -21,11 +24,11 @@ const DATASET_LABEL: Record<DatasetStatus["dataset"], string> = {
   splits: "Splitsingen",
   fundamentals: "Fundamentals (alleen ruwe levering)",
 };
-const OUTCOME_LABEL = { published: "Gepubliceerd", unchanged: "Ongewijzigd (controle)", failed: "Mislukt" };
+const OUTCOME_LABEL = { published: "gepubliceerd", unchanged: "ongewijzigd (controle)", failed: "mislukt" };
 const FRESHNESS_LABEL: Record<DatasetStatus["freshness"], string> = {
-  current: "Actueel",
-  stale: "Verouderd",
-  missing: "Ontbreekt",
+  current: "actueel",
+  stale: "verouderd",
+  missing: "ontbreekt",
 };
 
 // Dezelfde keuze als de import (`import_target`): de EODHD-identifier die vandaag (UTC)
@@ -36,22 +39,45 @@ function currentEodhdCode(listing: Security["listings"][number]): string | undef
     && item.valid_from <= today && (item.valid_until === null || today <= item.valid_until))?.code;
 }
 
+// Alleen afwijkende actualiteit krijgt een badge; actueel is gewone tekst.
 function Freshness({ dataset }: { dataset: DatasetStatus }) {
   const label = FRESHNESS_LABEL[dataset.freshness];
-  return dataset.current_until && dataset.freshness === "current"
-    ? <>{label} tot {dataset.current_until}</> : <>{label}</>;
+  if (dataset.freshness !== "current") return <Badge>{label}</Badge>;
+  return dataset.current_until ? <>{label} tot {dataset.current_until}</> : <>{label}</>;
+}
+
+// Wat dit onderdeel aan Te doen doorgeeft: datasets met actualiteit verouderd of ontbrekend.
+function report(security: Security, datasets: DatasetStatus[]): PartReport {
+  return { points: datasets.filter((item) => item.freshness !== "current").flatMap((item) => {
+    const listing = security.listings.find((candidate) => candidate.id === item.listing_id);
+    return listing ? [{
+      key: `bedrijfsdata|${item.listing_id}|${item.dataset}`, part: "bedrijfsdata" as const, mono: false,
+      what: `${DATASET_LABEL[item.dataset]} · ${listing.symbol} ${listing.exchange}`,
+      status: FRESHNESS_LABEL[item.freshness],
+      reason: item.last_failure ? `laatste poging mislukt: ${item.last_failure.error}`
+        : "Lokaal opgeslagen; bijwerken alleen met aimm import eodhd.",
+    }] : [];
+  }) };
 }
 
 // Bedrijfsdata in het dossier: alleen lokaal opgeslagen gegevens. Laden of actualiseren
 // gebeurt expliciet met de CLI (`aimm import eodhd`); deze sectie roept de leverancier
 // nooit aan en heeft bewust geen importknop. De API kent de leverancierssleutel alleen
 // voor zoeken bij het aanmaken (security-create.tsx), nooit voor dit leespad.
-export function CompanyData({ security, onLocked }: { security: Security; onLocked: () => void }) {
+export function CompanyData({ security, onLocked, onReport }: {
+  security: Security; onLocked: () => void; onReport?: (report: PartReport) => void;
+}) {
   const [state, setState] = useState<State>({ status: "loading" });
   // Laatste callback zonder hem als effectafhankelijkheid: een nieuwe functie van de
   // ouder mag geen nieuwe leesactie starten.
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
+  const reported = useRef(onReport);
+  useEffect(() => { reported.current = onReport; }, [onReport]);
+  useEffect(() => {
+    if (state.status === "error") reported.current?.({ points: [], failed: true });
+    if (state.status === "ready") reported.current?.(report(security, state.datasets));
+  }, [state, security]);
   useEffect(() => {
     const controller = new AbortController();
     getCompanyData(security.id, controller.signal).then(
@@ -66,18 +92,19 @@ export function CompanyData({ security, onLocked }: { security: Security; onLock
   }, [security.id]);
 
   return (
-    <section aria-label="Bedrijfsdata">
-      <h3>Bedrijfsdata</h3>
+    <section aria-label="Bedrijfsdata" className="card">
+      <div className="card-h"><h3>Bedrijfsdata</h3></div>
+      <div className="card-b">
       <p className="muted">Lokaal opgeslagen; bijwerken alleen met <code>aimm import eodhd</code>.</p>
-      {state.status === "loading" && <p role="status">Bedrijfsdata laden…</p>}
+      {state.status === "loading" && <Loading>Bedrijfsdata laden…</Loading>}
       {state.status === "error" && <p role="alert">{state.message}</p>}
       {state.status === "ready" && security.listings.map((listing) => {
         const code = currentEodhdCode(listing);
         const rows = state.datasets.filter((item) => item.listing_id === listing.id);
-        return (
-          <div key={listing.id} className="company-data-scroll" tabIndex={0} role="region"
+        return (<div key={listing.id}>
+          <div className="table-box" tabIndex={0} role="region"
             aria-label={`Tabel ${listing.symbol} ${listing.exchange} verschuiven`}>
-            <table aria-label={`Bedrijfsdata ${listing.symbol} ${listing.exchange}`}>
+            <table className="table" aria-label={`Bedrijfsdata ${listing.symbol} ${listing.exchange}`}>
               <caption>{listing.symbol} · {listing.exchange} · EODHD {code ?? "geen geldige identifier"}</caption>
               <thead>
                 <tr><th>Dataset</th><th>Laatste geslaagde import</th><th>Uitkomst</th><th>Feiten</th><th>Actualiteit</th></tr>
@@ -87,7 +114,7 @@ export function CompanyData({ security, onLocked }: { security: Security; onLock
                   <th scope="row">{DATASET_LABEL[dataset.dataset]}</th>
                   <td>{dataset.last_success?.fetched_at ?? "Nog niet geïmporteerd"}</td>
                   <td>{dataset.last_success ? OUTCOME_LABEL[dataset.last_success.outcome] : "—"}</td>
-                  <td>{dataset.last_success?.fact_count ?? "—"}</td>
+                  <td className="num">{dataset.last_success?.fact_count ?? "—"}</td>
                   <td>
                     <Freshness dataset={dataset} />
                     {dataset.last_failure && <span role="note">
@@ -98,8 +125,10 @@ export function CompanyData({ security, onLocked }: { security: Security; onLock
               </tbody>
             </table>
           </div>
-        );
+          <p className="table-hint">Veeg opzij voor de hele tabel.</p>
+        </div>);
       })}
+      </div>
     </section>
   );
 }

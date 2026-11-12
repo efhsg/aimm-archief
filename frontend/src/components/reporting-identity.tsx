@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { Badge } from "@/components/ui";
 import {
   confirmReportingIdentity, errorMessage, isUnauthorized, searchReportingIdentity,
   type ReportingIdentitySearch, type Security,
@@ -46,15 +47,19 @@ export function ReportingIdentity({ security, onSaved, onLocked }: {
     }
   }
 
-  return <section aria-label="Rapportage-identiteit">
-    <h3>Rapportage-identiteit</h3>
+  const confirmed = security.listings.some((listing) =>
+    listing.provider_identifiers.some((identifier) => identifier.provider === "esef"));
+  return <section aria-label="Rapportage-identiteit" className="card">
+    <div className="card-h"><h3>Rapportage-identiteit</h3>
+      {confirmed && <Badge>rapportage-identiteit bevestigd</Badge>}</div>
+    <div className="card-b">
     {security.isin === null
       ? <p>Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.</p>
       : <details>
         <summary>Rapportage-identiteit zoeken</summary>
-        <form role="search" onSubmit={submit}>
-          <label>Naam van de onderneming
-            <input name="q" type="search" maxLength={100} defaultValue={security.company_name} /></label>{" "}
+        <form role="search" onSubmit={submit} className="form-row">
+          <label className="stack">Naam van de onderneming
+            <input name="q" type="search" maxLength={100} defaultValue={security.company_name} /></label>
           <button type="submit" disabled={search.status === "searching"}>Zoeken</button>
         </form>
         {search.status === "searching" && <p role="status">Zoeken bij de rapportagebron…</p>}
@@ -64,6 +69,7 @@ export function ReportingIdentity({ security, onSaved, onLocked }: {
           result={search.result} onLocked={onLocked}
           onSaved={(updated, message) => { setSearch({ status: "idle" }); setSaved(message); onSaved(updated); }} />}
       </details>}
+    </div>
   </section>;
 }
 
@@ -111,7 +117,8 @@ function Confirmation({ security, result, onSaved, onLocked }: {
     {result.notices.map((notice) => <p key={notice} role="alert">{notice}</p>)}
     {result.candidates.length > 0 && <fieldset disabled={saving}>
       <legend>Kandidaten</legend>
-      <table>
+      <div className="table-box">
+      <table className="table">
         <thead><tr><th>Kies</th><th>Identifier</th><th>Juridische naam</th><th>Land</th><th>Status</th>
           <th>ISIN-koppeling</th><th>Rapportages aanwezig</th></tr></thead>
         <tbody>
@@ -128,6 +135,8 @@ function Confirmation({ security, result, onSaved, onLocked }: {
           </tr>)}
         </tbody>
       </table>
+      </div>
+      <p className="table-hint">Veeg opzij voor de hele tabel.</p>
       {result.listings.length > 1
         ? <label>Doelnotering<select value={listingId} onChange={(event) => setListingId(event.target.value)}>
           <option value="" disabled>Kies een notering</option>
@@ -138,7 +147,7 @@ function Confirmation({ security, result, onSaved, onLocked }: {
       {target?.existing_code && <p role="status">
         Deze notering heeft al een identifier van deze bron: <code>{target.existing_code}</code>.
         Bevestigen vervangt niets.</p>}
-      <button type="submit" disabled={Boolean(target?.existing_code)}>Bevestigen</button>
+      <button type="submit" className="btn-primary" disabled={Boolean(target?.existing_code)}>Bevestigen</button>
       {saving && <p role="status">Opslaan…</p>}
       {problem && <p role="alert">{problem}</p>}
     </fieldset>}

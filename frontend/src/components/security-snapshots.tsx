@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import type { LatestSnapshot } from "@/components/dossier-overview";
 import { groupDigits } from "@/components/security-confirmation";
+import { Badge, Empty, Loading } from "@/components/ui";
 import {
   errorMessage,
   getSnapshot,
@@ -59,7 +61,10 @@ function deviations(count: number): string {
 // Het onderdeel Snapshots: maken op een peildatum, de lijst (nieuwste eerst) en het detail.
 // Inhoud, herkomst, controles en volledigheid komen zoals opgeslagen van de API; dit scherm
 // rekent niets zelf. Een snapshot verandert nooit: er is geen bewerk- of verwijderknop.
-export function SecuritySnapshots({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
+// `onLatest` geeft het nieuwste snapshot uit de lijst door aan het overzicht.
+export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
+  securityId: string; onLocked: () => void; onLatest?: (latest: LatestSnapshot) => void;
+}) {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -71,6 +76,12 @@ export function SecuritySnapshots({ securityId, onLocked }: { securityId: string
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   useEffect(() => () => pending.current?.abort(), []);
+  const latest = useRef(onLatest);
+  useEffect(() => { latest.current = onLatest; }, [onLatest]);
+  useEffect(() => {
+    if (list.status === "error") latest.current?.({ status: "error" });
+    if (list.status === "ready") latest.current?.({ status: "ready", id: list.snapshots[0]?.id ?? null });
+  }, [list]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -113,13 +124,14 @@ export function SecuritySnapshots({ securityId, onLocked }: { securityId: string
 
   const dateId = `snapshot-date-${securityId}`;
   return (
-    <section aria-label="Snapshots">
-      <h3>Snapshots</h3>
-      <form className="document-add" aria-label="Snapshot maken" onSubmit={submit} noValidate>
+    <section aria-label="Snapshots" className="card">
+      <div className="card-h"><h3>Snapshots</h3></div>
+      <div className="card-b">
+      <form className="form-row" aria-label="Snapshot maken" onSubmit={submit} noValidate>
         <label htmlFor={dateId}>Peildatum</label>
         <input id={dateId} type="date" value={referenceDate} disabled={busy}
           onChange={(event) => setReferenceDate(event.target.value)} aria-describedby={`${dateId}-hint`} />
-        <button type="submit" disabled={busy || !referenceDate}>{busy ? "Bezig…" : "Snapshot maken"}</button>
+        <button type="submit" className="btn-primary" disabled={busy || !referenceDate}>{busy ? "Bezig…" : "Snapshot maken"}</button>
         <p id={`${dateId}-hint`} className="muted">
           De peildatum bepaalt welke perioden de volledigheidscontrole vraagt. Het snapshot gebruikt de huidige
           bevestiging en keuzes, ook bij een eerdere peildatum.
@@ -127,34 +139,38 @@ export function SecuritySnapshots({ securityId, onLocked }: { securityId: string
         {result && <p role="status">{result}</p>}
         {error && <p role="alert">{error}</p>}
       </form>
-      {list.status === "loading" && <p role="status">Snapshots laden…</p>}
+      {list.status === "loading" && <Loading>Snapshots laden…</Loading>}
       {list.status === "error" && (
         <div role="alert"><p>{list.message}</p>
           <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
             Opnieuw proberen</button></div>
       )}
       {list.status === "ready" && (list.snapshots.length === 0 ? (
-        <p className="muted">Nog geen snapshots.</p>
-      ) : (
-        <table aria-label="Snapshotlijst">
+        <Empty title="Geen snapshots">Nog geen snapshots.</Empty>
+      ) : (<>
+        <div className="table-box">
+        <table className="table" aria-label="Snapshotlijst">
           <thead><tr>
             <th scope="col">Peildatum</th><th scope="col">Catalogusversie</th><th scope="col">Uitkomst</th>
-            <th scope="col">Afwijkingen</th><th scope="col">Vastgelegd</th>
+            <th scope="col" className="num">Afwijkingen</th><th scope="col">Vastgelegd</th>
           </tr></thead>
           <tbody>{list.snapshots.map((snapshot) => (
             <tr key={snapshot.id} aria-current={snapshot.id === selected ? "true" : undefined}>
               <td><button type="button" className="link" onClick={() => setSelected(snapshot.id)}
                 title={`Snapshot ${snapshot.id} openen`}>{snapshot.reference_date}</button></td>
               <td>{snapshot.catalog_version}</td>
-              <td>{snapshot.outcome}</td>
-              <td>{snapshot.deviations}</td>
+              <td>{snapshot.outcome === "onvolledig" ? <Badge>{snapshot.outcome}</Badge> : snapshot.outcome}</td>
+              <td className="num">{snapshot.deviations}</td>
               <td>{formatMoment(snapshot.recorded_at)}</td>
             </tr>
           ))}</tbody>
         </table>
-      ))}
+        </div>
+        <p className="table-hint">Veeg opzij voor de hele tabel.</p>
+      </>))}
       {selected && <SnapshotDetail key={selected} securityId={securityId} snapshotId={selected}
         onClose={() => setSelected(null)} onLocked={() => locked.current()} />}
+      </div>
     </section>
   );
 }
@@ -178,12 +194,12 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
     return () => controller.abort();
   }, [securityId, snapshotId]);
 
-  if (state.status === "loading") return <p role="status">Snapshot laden…</p>;
+  if (state.status === "loading") return <Loading>Snapshot laden…</Loading>;
   if (state.status === "error") return <p role="alert">{state.message}</p>;
   const { snapshot } = state;
   const rule = snapshot.source_rule;
   return (
-    <article aria-label={`Snapshot ${snapshot.reference_date}`}>
+    <article aria-label={`Snapshot ${snapshot.reference_date}`} className="box">
       <h4>Snapshot peildatum {snapshot.reference_date}</h4>
       <p className="muted">
         {snapshot.id} · catalogusversie {snapshot.catalog_version} · {snapshot.outcome},{" "}
@@ -239,7 +255,7 @@ function SnapshotValueItem({ value, rule }: { value: SnapshotValueInfo; rule: st
   const automatic = rule === ESEF_RULE && value.origin === "bevestigd" && value.sources[0]?.source === "esef";
   return (
     <li aria-label={`${value.concept} ${where(value)}`}>
-      <p><strong>{value.concept}</strong> {where(value)}: {amount(value.value, value.currency)} — herkomst{" "}
+      <p><strong className="mono">{value.concept}</strong> {where(value)}: <span className="mono">{amount(value.value, value.currency)}</span> — herkomst{" "}
         <span>{value.origin}</span>
         {automatic && <strong> · ESEF automatisch</strong>}
         {value.origin === "keuze" && <> · keuze {value.choice_id}: {value.choice_reason}</>}

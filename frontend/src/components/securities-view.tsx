@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { FictitiousLabel, SecurityDetail } from "@/components/security-detail";
+import { Empty, Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import {
   errorMessage,
@@ -118,73 +119,99 @@ export function SecuritiesView() {
     });
   }
 
-  if (locked) return <UnlockForm onUnlocked={unlocked} />;
+  const head = (
+    <div className="page-head">
+      <div>
+        <h1>AIMM</h1>
+        <p className="muted">Aandelen en hun identiteit.</p>
+      </div>
+      {!locked && (
+        <div className="actions">
+          <Link href="/aandelen/nieuw" className="btn btn-primary">Nieuw aandeel</Link>
+          <Link href="/beheer" className="btn btn-secondary">Beheer</Link>
+          <button type="button" className="btn btn-secondary" onClick={lockNow}>
+            Vergrendelen
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  if (locked) return <>{head}<UnlockForm onUnlocked={unlocked} /></>;
 
   return (
     <>
-      <div className="toolbar">
-        <Link href="/aandelen/nieuw">Aandeel aanmaken</Link>
-        <Link href="/beheer">Beheer</Link>
-        <button type="button" onClick={lockNow}>
-          Vergrendelen
-        </button>
-        {lockError && <p role="alert">Vergrendelen mislukt: {lockError}</p>}
-      </div>
-      <div className="columns">
-        <section aria-labelledby="securities-heading">
-          <h2 id="securities-heading">Aandelen</h2>
-          {list.status === "loading" && <p role="status">Aandelen laden…</p>}
-          {list.status === "error" && (
-            <div role="alert">
-              <p>Aandelen laden mislukt: {list.message}</p>
-              <button type="button" onClick={retryList}>
-                Opnieuw proberen
-              </button>
-            </div>
-          )}
-          {list.status === "ready" && list.securities.length === 0 && (
-            <p>Er zijn nog geen aandelen. Maak een aandeel aan.</p>
-          )}
-          {list.status === "ready" && list.securities.length > 0 && (
-            <ul className="securities">
-              {list.securities.map((security) => (
-                <li key={security.id}>
-                  <button
-                    type="button"
-                    aria-pressed={security.id === selectedId}
-                    onClick={() => openSecurity(security.id)}
-                  >
-                    {security.name} <span className="muted">{security.symbol}</span>
-                    {security.is_fictitious && <FictitiousLabel />}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section aria-labelledby="detail-heading" aria-live="polite">
-          <h2 id="detail-heading">Details</h2>
-          {detail.status === "idle" && <p className="muted">Kies een aandeel.</p>}
-          {detail.status === "loading" && <p role="status">Details laden…</p>}
-          {detail.status === "error" && (
-            <div role="alert">
-              <p>Details laden mislukt: {detail.message}</p>
-              {selectedId && (
-                <button type="button" onClick={() => openSecurity(selectedId)}>
+      {head}
+      {lockError && <p role="alert">Vergrendelen mislukt: {lockError}</p>}
+      <div className="split split-wide">
+        <section aria-labelledby="securities-heading" className="card">
+          <div className="card-h"><h2 id="securities-heading">Aandelen</h2></div>
+          <div className="card-b">
+            {list.status === "loading" && <Loading>Aandelen laden…</Loading>}
+            {list.status === "error" && (
+              <div role="alert">
+                <p>Aandelen laden mislukt: {list.message}</p>
+                <button type="button" onClick={retryList}>
                   Opnieuw proberen
                 </button>
-              )}
-            </div>
-          )}
-          {detail.status === "ready" && (
-            <SecurityDetail
-              key={detail.security.id}
-              security={detail.security}
-              onSaved={saved}
-              onLocked={showLocked}
-            />
-          )}
+              </div>
+            )}
+            {list.status === "ready" && list.securities.length === 0 && (
+              <Empty title="Nog geen aandelen"
+                action={<Link href="/aandelen/nieuw" className="btn btn-primary">Nieuw aandeel</Link>}>
+                Er zijn nog geen aandelen. Maak een aandeel aan.
+              </Empty>
+            )}
+            {list.status === "ready" && list.securities.length > 0 && (
+              <ul className="rows securities">
+                {list.securities.map((security) => (
+                  <li key={security.id}>
+                    <button
+                      type="button"
+                      className="pick"
+                      aria-pressed={security.id === selectedId}
+                      onClick={() => openSecurity(security.id)}
+                    >
+                      <strong>{security.name}</strong>
+                      {security.is_fictitious && <FictitiousLabel />}
+                      <span className="mono">
+                        {security.symbol} · {security.exchange}{security.isin && <> · {security.isin}</>}
+                      </span>
+                    </button>
+                    <Link href={`/aandelen/${security.id}`} className="btn btn-primary btn-sm">
+                      Dossier<span className="visually-hidden"> {security.name}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        <section aria-labelledby="detail-heading" aria-live="polite" className="card">
+          <div className="card-h"><h2 id="detail-heading">Details</h2></div>
+          <div className="card-b">
+            {detail.status === "idle" && <p className="muted">Kies een aandeel.</p>}
+            {detail.status === "loading" && <Loading>Details laden…</Loading>}
+            {detail.status === "error" && (
+              <div role="alert">
+                <p>Details laden mislukt: {detail.message}</p>
+                {selectedId && (
+                  <button type="button" onClick={() => openSecurity(selectedId)}>
+                    Opnieuw proberen
+                  </button>
+                )}
+              </div>
+            )}
+            {detail.status === "ready" && (
+              <SecurityDetail
+                key={detail.security.id}
+                security={detail.security}
+                onSaved={saved}
+                onLocked={showLocked}
+              />
+            )}
+          </div>
         </section>
       </div>
     </>

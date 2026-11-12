@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import type { PartReport, TodoPoint } from "@/components/dossier-overview";
+import { Badge, Loading } from "@/components/ui";
+
 import {
   errorMessage,
   getConfirmation,
@@ -73,6 +76,28 @@ function readerHref(observation: ObservationInfo): string {
   return `/aandelen/${encodeURIComponent(observation.document_security_id)}?${query.toString()}`;
 }
 
+// De bestaande zin over volledigheid; ook Te doen in het overzicht gebruikt hem.
+function completenessNote(unusable: number, total: number): string {
+  return `Dat zegt niets over volledigheid: ${unusable} van ${total} combinaties hebben nog geen bruikbare waarde.`;
+}
+
+// Wat dit onderdeel aan Te doen doorgeeft: combinaties waarvoor Evidence `attention` zet,
+// en een ontbrekende ESEF-identifier (de rapportage-identiteit) volgens de API.
+function report(confirmation: Confirmation): PartReport {
+  const points: TodoPoint[] = confirmation.rows.filter((row) => row.attention !== null).map((row) => ({
+    key: `bevestiging|${rowKey(row)}`, part: "bevestiging", mono: true,
+    what: `${row.concept} ${row.period_label ?? row.on_date ?? ""}`.trim(),
+    status: row.status, reason: row.attention ?? "",
+  }));
+  if (confirmation.missing_sources.includes("esef")) {
+    points.push({ key: "gegevens|esef", part: "gegevens", mono: false, what: "Rapportage-identiteit",
+      status: "ontbreekt", reason: "Geen ESEF-identifier: deze bron ontbreekt in de bevestiging." });
+  }
+  const total = confirmation.rows.length;
+  const unusable = confirmation.rows.filter((row) => !row.usable).length;
+  return { points, usable: { count: total - unusable, total, note: completenessNote(unusable, total) } };
+}
+
 function checkLine(check: FilingCheck): string {
   return `filing ${check.report_id} ${check.start} t/m ${check.end}: ${check.outcome} — ${check.reason}`;
 }
@@ -81,7 +106,9 @@ function checkLine(check: FilingCheck): string {
 // vastleggen of intrekken, en kiezen met reden. Standaard alleen wat aandacht nodig heeft.
 // Status, wat automatisch telt, controles, aandacht, ontbrekend, vervallen en wat te kiezen
 // is komen van de API (bronregel esef-leidend-1); dit scherm rekent niets zelf.
-export function SecurityConfirmation({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
+export function SecurityConfirmation({ securityId, onLocked, onReport }: {
+  securityId: string; onLocked: () => void; onReport?: (report: PartReport) => void;
+}) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [reload, setReload] = useState(0);
   const [filter, setFilter] = useState("aandacht");
@@ -89,6 +116,12 @@ export function SecurityConfirmation({ securityId, onLocked }: { securityId: str
   const [notice, setNotice] = useState<string | null>(null);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
+  const reported = useRef(onReport);
+  useEffect(() => { reported.current = onReport; }, [onReport]);
+  useEffect(() => {
+    if (state.status === "error") reported.current?.({ points: [], failed: true });
+    if (state.status === "ready") reported.current?.(report(state.confirmation));
+  }, [state]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -109,13 +142,15 @@ export function SecurityConfirmation({ securityId, onLocked }: { securityId: str
     setReload((value) => value + 1);
   }
 
+  const head = <div className="card-h"><h3>Bevestiging</h3></div>;
   if (state.status === "loading") {
-    return <section aria-label="Bevestiging"><h3>Bevestiging</h3><p role="status">Bevestiging laden…</p></section>;
+    return <section aria-label="Bevestiging" className="card">{head}
+      <div className="card-b"><Loading>Bevestiging laden…</Loading></div></section>;
   }
   if (state.status === "error") {
-    return <section aria-label="Bevestiging"><h3>Bevestiging</h3><div role="alert"><p>{state.message}</p>
+    return <section aria-label="Bevestiging" className="card">{head}<div className="card-b"><div role="alert"><p>{state.message}</p>
       <button type="button" onClick={() => { setState({ status: "loading" }); setReload((value) => value + 1); }}>
-        Opnieuw proberen</button></div></section>;
+        Opnieuw proberen</button></div></div></section>;
   }
   const { confirmation } = state;
   const labels = confirmation.calendar.map((period) => period.label);
@@ -126,8 +161,9 @@ export function SecurityConfirmation({ securityId, onLocked }: { securityId: str
   });
   const unusable = confirmation.rows.filter((row) => !row.usable).length;
   return (
-    <section aria-label="Bevestiging">
-      <h3>Bevestiging</h3>
+    <section aria-label="Bevestiging" className="card">
+      {head}
+      <div className="card-b">
       {confirmation.missing_sources.map((source) => (
         <p key={source} className="muted">
           Geen {source === "esef" ? "ESEF" : "EODHD"}-identifier: deze bron ontbreekt in de bevestiging.
@@ -149,28 +185,30 @@ export function SecurityConfirmation({ securityId, onLocked }: { securityId: str
           informatief. Bruikbaar in een nieuw snapshot: {confirmation.rows.length - unusable} van{" "}
           {confirmation.rows.length} combinaties ({unusable} zonder bruikbare waarde).
         </p>
-        {confirmation.checks.length > 0 && (
-          <details>
-            <summary>ESEF-controles ({confirmation.checks.length})</summary>
-            <ul>{confirmation.checks.map((check) => (
-              <li key={`${check.report_id}|${check.start}|${check.end}|${check.currency}`}>{checkLine(check)}</li>
-            ))}</ul>
-          </details>
-        )}
-        <label htmlFor={`confirmation-filter-${securityId}`}>Toon</label>
-        <select id={`confirmation-filter-${securityId}`} value={filter} onChange={(event) => setFilter(event.target.value)}>
-          <option value="aandacht">Aandacht nodig</option>
-          <option value="alles">Alles</option>
-          <option value="keuze">Keuze nodig</option>
-          {labels.map((label) => <option key={label} value={label}>Periode {label}</option>)}
-        </select>
+        <div className="toolbar">
+          <label htmlFor={`confirmation-filter-${securityId}`}>Toon</label>
+          <select id={`confirmation-filter-${securityId}`} value={filter} onChange={(event) => setFilter(event.target.value)}>
+            <option value="aandacht">Aandacht nodig</option>
+            <option value="alles">Alles</option>
+            <option value="keuze">Keuze nodig</option>
+            {labels.map((label) => <option key={label} value={label}>Periode {label}</option>)}
+          </select>
+          {confirmation.checks.length > 0 && (
+            <details>
+              <summary>ESEF-controles ({confirmation.checks.length})</summary>
+              <ul>{confirmation.checks.map((check) => (
+                <li key={`${check.report_id}|${check.start}|${check.end}|${check.currency}`}>{checkLine(check)}</li>
+              ))}</ul>
+            </details>
+          )}
+        </div>
         {notice && <p role="status">{notice}</p>}
         {rows.length === 0 ? (
-          <p className="muted">{filter === "aandacht"
-            ? `Geen aandachtspunten. Dat zegt niets over volledigheid: ${unusable} van ${confirmation.rows.length} combinaties hebben nog geen bruikbare waarde.`
+          <p className="empty">{filter === "aandacht"
+            ? `Geen aandachtspunten. ${completenessNote(unusable, confirmation.rows.length)}`
             : "Geen combinaties bij dit filter."}</p>
         ) : (
-          <ul className="confirmation" aria-label="Combinaties">
+          <ul className="rows confirmation" aria-label="Combinaties">
             {rows.map((row) => (
               <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form}
                 onForm={(next) => { setForm(next); setNotice(null); }} onSaved={saved}
@@ -179,6 +217,7 @@ export function SecurityConfirmation({ securityId, onLocked }: { securityId: str
           </ul>
         )}
       </>}
+      </div>
     </section>
   );
 }
@@ -195,7 +234,8 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
   const choice = row.current_choice;
   return (
     <li aria-label={`${row.concept} ${where(row)}`}>
-      <p><strong>{row.concept}</strong> {where(row)}: <span>{row.status}</span>
+      <p><strong className="mono">{row.concept}</strong> {where(row)}: <Badge>{row.status}</Badge>
+        {row.choice_needed && <Badge>keuze nodig</Badge>}
         {row.automatic && <span className="muted"> — ESEF telt automatisch, zonder keuze</span>}
         {row.reason && <span className="muted"> — {row.reason}</span>}
         <span className="muted"> · {row.usable ? "telt in een nieuw snapshot" : "telt niet"}</span></p>
@@ -210,10 +250,10 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
           <li key={`${check.report_id}|${check.currency}`}>Controle {checkLine(check)}</li>
         ))}</ul>
       )}
-      <ul>
+      <ul className="sources">
         {row.values.map((value) => (
           <li key={`${value.source}|${value.origin}|${value.source_path}`}>
-            {SOURCE_LABEL[value.source]} {amount(value.value, value.currency)} —{" "}
+            {SOURCE_LABEL[value.source]} <span className="mono">{amount(value.value, value.currency)}</span> —{" "}
             {value.observation ? (
               <Link href={readerHref(value.observation)} title="Openen in de leesweergave">
                 {value.observation.location}</Link>
@@ -368,7 +408,7 @@ function RowForm({ form, row, securityId, onCancel, onSaved, onLocked }: {
     "withdraw-choice": "Keuze intrekken",
   }[form.kind];
   return (
-    <form className="document-add" aria-label={title} onSubmit={submit} noValidate>
+    <form className="box form-row" aria-label={title} onSubmit={submit} noValidate>
       <strong>{title}</strong>
       {form.kind === "choice" && form.target.source === "eodhd" && (
         <p className="muted">Een gekozen EODHD-waarde telt in een snapshot alleen als een documentwaarde gelijk is.</p>
