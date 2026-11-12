@@ -1259,6 +1259,23 @@ dd {
   margin-bottom: var(--s3);
 }
 
+/* Een lijstregel: titel met daaronder de datum; de geopende notitie krijgt achtergrond en
+   een balk links. */
+.note-rows > li {
+  padding: var(--s2) var(--s3);
+  border-left: 3px solid transparent;
+}
+
+.note-rows > li > .muted {
+  display: block;
+  font-size: 13px;
+}
+
+.note-rows > li:has(button[aria-current="true"]) {
+  border-left-color: var(--link);
+  background: var(--info-bg);
+}
+
 .notes-list button[aria-current="true"] {
   font-weight: 600;
 }
@@ -1266,6 +1283,36 @@ dd {
 .notes-editor > input {
   width: 100%;
   margin-bottom: var(--s3);
+}
+
+/* De werkbalk plakt onder de vaste sectienavigatie (hoogte in --section-nav-h) zolang de
+   editor in beeld is. */
+.note-toolbar {
+  position: sticky;
+  top: var(--section-nav-h, 0px);
+  z-index: 1;
+  gap: var(--s2);
+  padding: var(--s2);
+}
+
+.note-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.note-toolbar-group + .note-toolbar-group {
+  padding-left: var(--s2);
+  border-left: 1px solid var(--border);
+}
+
+.note-toolbar-source {
+  margin-left: auto;
+}
+
+.note-toolbar-source button {
+  border-color: var(--link);
+  color: var(--link);
 }
 
 .note-toolbar button[aria-pressed="true"] {
@@ -1279,7 +1326,7 @@ dd {
 }
 
 .note-content {
-  min-height: 12rem;
+  min-height: 24rem;
   padding: var(--s3) var(--s4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1306,6 +1353,12 @@ dd {
 .source-reference.unavailable {
   color: var(--text-2);
   font-style: italic;
+}
+
+.note-delete,
+.note-delete:hover {
+  margin-left: auto;
+  color: var(--err);
 }
 
 .unsaved {

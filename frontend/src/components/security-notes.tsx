@@ -28,7 +28,10 @@ type SaveState =
   | { status: "idle" } | { status: "saving" } | { status: "saved" }
   | { status: "error"; message: string } | { status: "conflict" } | { status: "deleted" };
 
-type Ask = { label: string; text: ReactNode; confirm: string; cancel: string; onConfirm: () => void };
+// `danger`: de bevestiging is onomkeerbaar en krijgt een rode knop.
+type Ask = {
+  label: string; text: ReactNode; confirm: string; cancel: string; onConfirm: () => void; danger?: boolean;
+};
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
@@ -46,7 +49,8 @@ function Question({ ask, onClose }: { ask: Ask; onClose: () => void }) {
     <dialog ref={dialog} aria-label={ask.label} className="confirm note-question"
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <p>{ask.text}</p>
-      <button type="button" onClick={() => { onClose(); ask.onConfirm(); }}>{ask.confirm}</button>
+      <button type="button" className={ask.danger ? "btn-danger" : undefined}
+        onClick={() => { onClose(); ask.onConfirm(); }}>{ask.confirm}</button>
       <button type="button" autoFocus onClick={onClose}>{ask.cancel}</button>
     </dialog>
   );
@@ -278,7 +282,7 @@ export function SecurityNotes({ securityId, locked, onLocked }: {
     setAsk({
       label: "Notitie verwijderen",
       text: <><strong>{savedTitle}</strong> wordt definitief verwijderd; dit kan niet ongedaan worden gemaakt.</>,
-      confirm: "Definitief verwijderen", cancel: "Annuleren",
+      confirm: "Definitief verwijderen", cancel: "Annuleren", danger: true,
       onConfirm: () => {
         // Is intussen een andere notitie geopend, dan blijft die editor staan.
         const close = (text: string) => {
@@ -324,7 +328,7 @@ export function SecurityNotes({ securityId, locked, onLocked }: {
             <Empty title="Geen notities">Nog geen notities bij dit aandeel.</Empty>
           )}
           {list.status === "ready" && list.notes.length > 0 && (
-            <ul className="rows" aria-label="Notitielijst">
+            <ul className="rows note-rows" aria-label="Notitielijst">
               {list.notes.map((note) => (
                 <li key={note.id}>
                   <button type="button" className="link" aria-current={opened?.id === note.id ? "true" : undefined}
@@ -345,11 +349,12 @@ export function SecurityNotes({ securityId, locked, onLocked }: {
             <NoteEditor key={opened.key} securityId={securityId} content={opened.content}
               labels={opened.labels} documents={documents} onChange={onChange} />
             <div className="form-row">
-              <button type="button" disabled={locked || save.status === "saving"} onClick={() => void store()}>Opslaan</button>
-              {opened.id !== null && <button type="button" onClick={remove}>Verwijderen</button>}
+              <button type="button" className="btn-primary" disabled={locked || save.status === "saving"}
+                onClick={() => void store()}>Opslaan</button>
               {dirty && <span className="unsaved">Niet opgeslagen</span>}
               {!dirty && save.status === "saved" && <span role="status">Opgeslagen</span>}
               {save.status === "saving" && <span role="status">Opslaan…</span>}
+              {opened.id !== null && <button type="button" className="note-delete" onClick={remove}>Verwijderen</button>}
             </div>
             {save.status === "error" && <p role="alert">{save.message}</p>}
             {locked && dirty && (
