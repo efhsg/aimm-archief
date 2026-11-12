@@ -79,8 +79,37 @@ R1-F2 (middel, niet blokkerend) is niet in deze ronde opgepakt.
 
 **Zelfcontrole:** geen punten.
 
+## Herstelronde 3: besluit van Erwin over de acceptatiegrens
+
+**Besluit (Erwin, 12 november 2026).** De reviewer toetst uitsluitend de code vóór de
+merge. De gegevenscontrole op `aimm-dev` is een afzonderlijke taak van Erwin na de
+release; ze staat niet meer in de spec maar in het
+[moduleverslag Securities](../../../../project/onderhoud/securities.md) en de todo (main,
+`f333969`). Daarmee vervalt R2-F1. R2-F2 blokkeert volgens hetzelfde besluit niet; de
+EODHD-zoekstap blijft een handmatige acceptatiestap met `EODHD_API_KEY` in de omgeving.
+
+**Wijziging.**
+
+- Branch bijgewerkt met `main`, inclusief `f333969` (merge zonder conflict; alleen
+  Markdown).
+- `backend/tests/test_kalender_integration.py`: helper `_violations` en de twee asserties
+  op de gegevenscontrole verwijderd. De opzet met `_legacy_identifier` (bestaande dubbele
+  identifiers) en de controles op het importgedrag blijven; het bestand is gelijk aan de
+  stand na herstelronde 1.
+
+**Bewijs.**
+
+| Controle | Exit | Uitkomst |
+|---|---|---|
+| `uv run ruff format --check` en `uv run ruff check` op de test, `uv run mypy` (backend) | 0 | geen bevindingen |
+| `docker compose run --build --rm test pytest -m integration tests/test_kalender_integration.py tests/test_waarneming_integration.py` | 0 | 18 passed (`artifacts/repair3-integration.log`) |
+| `sh scripts/verify-select.sh abd819d` | 0 | alleen `check.sh` en `test`; geen verify-script geselecteerd |
+
+**Zelfcontrole:** geen punten. Compleet: `grep` op `_violations` en `gegevenscontrole` in
+`backend/tests` vindt niets meer.
+
 ## Open punten
 
 - `sh scripts/check.sh` volledig en de integratiesuite meet de server opnieuw na deze stap.
 - Herstel van bestaande gegevens op `aimm-dev` blijft buiten deze opdracht.
-- De gegevenscontrole op `aimm-dev` zelf kan pas na de release; of die volgorde volstaat, is een besluit van Erwin over de spec.
+- De gegevenscontrole op `aimm-dev` doet Erwin na de release (moduleverslag Securities).

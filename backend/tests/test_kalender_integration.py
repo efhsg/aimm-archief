@@ -95,28 +95,6 @@ def _legacy_identifier(url: str, security_id: UUID, exchange: str, code: str) ->
         engine.dispose()
 
 
-def _violations(url: str, security_id: UUID) -> list[tuple[str, int]]:
-    """De alleen-lezen query van de gegevenscontrole uit de spec
-    (sec-identifier-per-effect), beperkt tot één effect."""
-    engine = create_engine(url, hide_parameters=True)
-    try:
-        with engine.connect() as connection:
-            rows = connection.execute(
-                text(
-                    "SELECT l.security_id, p.provider, count(*) AS geldig"
-                    " FROM securities.provider_identifiers p"
-                    " JOIN securities.listings l ON l.id = p.listing_id"
-                    " WHERE p.valid_from <= current_date"
-                    " AND (p.valid_until IS NULL OR p.valid_until >= current_date)"
-                    " GROUP BY l.security_id, p.provider"
-                    " HAVING count(*) > 1"
-                )
-            ).all()
-    finally:
-        engine.dispose()
-    return [(row.provider, row.geldig) for row in rows if row.security_id == security_id]
-
-
 def _record(  # noqa: PLR0913, PLR0917 — de periodevelden blijven expliciet
     runtime: Runtime,
     security_id: UUID,
@@ -450,10 +428,7 @@ def test_twee_geldige_eodhd_identifiers_is_een_fout_zonder_request(
     runtime: Runtime, capsys: pytest.CaptureFixture[str], test_database_url: str
 ) -> None:
     security_id = _security(runtime, AHOLD, (("eodhd", "AD.AS"),), ())
-    assert _violations(test_database_url, security_id) == []
     _legacy_identifier(test_database_url, security_id, "XBRU", "AD.BR")
-    # De gegevenscontrole uit de spec vindt precies deze schending.
-    assert _violations(test_database_url, security_id) == [("eodhd", 2)]
 
     status, out, err = _cli(runtime, capsys, "bevestiging", str(security_id))
 
