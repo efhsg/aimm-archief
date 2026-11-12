@@ -55,7 +55,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 - Stap 1, 3, 4 en 5–6 draaien in de chat van de ia: de chat die de worktree maakte
   (`created_by_this_chat` in `worktree/list`). Een reviewsessie stopt na haar oordeel;
   Erwin geeft de review door aan de ia.
-- Laag 1 groen per commit. De review is een controle, geen zoektocht en geen poort.
+- Laag 1 groen per commit. De review is een controle, geen zoektocht en geen poort. Een
+  randgeval buiten Meetbare acceptatie en Beschermde invarianten is hoogstens middel,
+  tenzij het dataverlies, een stille rekenfout of een fout in de toegangsgrens geeft.
 - Commits op de branch tijdens bouw en herstel zijn normaal: de verify-scripts toetsen de
   gecommitte HEAD. `/finalize-changes` toetst dan de eindcommit en commit zelf wat nog
   open staat (verslag en todo); een losse `/commit-push` is in de cyclus niet nodig.
@@ -70,6 +72,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   - YAGNI: wijs per toevoeging de aanleiding aan; zonder aanleiding eruit.
   - KISS: wat kan eruit zonder verlies?
 - Een bouwer reviewt niet zijn eigen werk. Na het herstel volgt geen tweede review.
+- Een opdracht vraagt niet meer dan de acceptatie van haar F-item in het
+  [plan van aanpak](../../project/aimm_plan_van_aanpak.md); een verfijning komt onder
+  Nice-to-have in de [todo](../../project/aimm_todo.md).
 - Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is. Bij
   Verificatie noemt ze alleen bewijs dat specifiek is voor de opdracht (een live-proef,
   voorbeelden); welke verify-scripts nodig zijn, volgt uit `testing.md` → Welke
@@ -99,9 +104,10 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 De tweede route. De lus bouwt een spec in `.ai/features/<feature>/spec.md` af op een
 eigen branch `delivery/run-<n>-<feature>`. PromptManager start de lus alleen als de spec
 deze koppen met inhoud heeft: Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie,
-Beschermde invarianten en Acceptatietest eigenaar. Een kop Budget is optioneel en bevat
-dan `Herstelrondes: N`. Eigenaar is `REQUIRED_HEADINGS` in `LoopRegistrationService` van
-PromptManager. De lus werkt in deze volgorde:
+Beschermde invarianten en Acceptatietest eigenaar. Eigenaar is `REQUIRED_HEADINGS` in
+`LoopRegistrationService` van PromptManager. Een spec zet onder de kop Budget
+`Herstelrondes: 2`; zonder die kop geldt de standaard van PromptManager (6). Is het
+budget op, dan kiest Erwin: verhogen of stoppen. De lus werkt in deze volgorde:
 
 1. Bouwer; daarna de `check_commands` uit [`.ai/loop.json`](../../.ai/loop.json).
    Een gewijzigd beschermd pad legt de lus eerst aan Erwin voor, met de diff; een spec

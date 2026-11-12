@@ -120,8 +120,8 @@ resultaat. Geef elke bevinding een ernst en een zekerheid:
 | Ernst | Criterium | Gevolg |
 |---|---|---|
 | **kritiek** | Dataverlies, stille rekenfout, gedeeltelijke write, lek van geheimen, fout in de toegangsgrens | FAIL |
-| **hoog** | Bug, onjuiste logica, ontbrekende foutafhandeling, geschonden modulegrens of transactie-eigenaar | FAIL |
-| **middel** | Suboptimaal patroon, ontbrekende test bij concreet risico, onnodige complexiteit | Geen FAIL; herstel aanbevolen |
+| **hoog** | Bug in het gevraagde gedrag, onjuiste logica, ontbrekende foutafhandeling, geschonden modulegrens of transactie-eigenaar | FAIL |
+| **middel** | Randgeval buiten de acceptatie (`workflow.md` → Ontwikkelcyclus), suboptimaal patroon, ontbrekende test bij concreet risico, onnodige complexiteit | Geen FAIL; herstel aanbevolen |
 | **laag** | Naamgeving, documentatie, kleine verbetering | Geen FAIL |
 
 - `[ZEKER]`: bevestigd in de volledige bron. `[TE VERIFIËREN]`: alleen uit diff of
