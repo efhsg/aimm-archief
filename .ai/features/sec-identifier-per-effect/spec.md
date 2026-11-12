@@ -2,8 +2,8 @@
 
 **Sluit:** geen acceptatie-ID. Herstel van bevinding SEC-2026-01 uit het
 [moduleverslag Securities](../../../project/onderhoud/securities.md).
-**Status:** keuzes akkoord door Erwin (12 november 2026). Klaar voor de lus van PromptManager
-na de controle onder [Vóór de bouw](#vóór-de-bouw-erwin).
+**Status:** keuzes akkoord door Erwin (12 november 2026). Klaar voor de lus van PromptManager;
+na de release volgt de [gegevenscontrole](#na-de-release-gegevenscontrole-erwin).
 **Besluit:** Erwin, 12 november 2026: een effect heeft per leverancier hooguit één geldige
 identifier, en Securities dwingt dat af. Dit vervangt de regel "één per notering" uit de
 [rapportage-identiteit](../.archive/rapportage-identiteit/spec.md) (Eén per notering).
@@ -95,9 +95,17 @@ Herstelrondes: 2
 - Zoeken doet geen extra request en slaat niets op.
 - De beschermde paden uit `.ai/loop.json` blijven ongewijzigd. Niet testen tegen `aimm-dev`.
 
-## Vóór de bouw (Erwin)
+## Na de release: gegevenscontrole (Erwin)
 
-Controleer alleen-lezen of `aimm-dev` al effecten heeft die de regel schenden:
+Deze controle toetst de gegevens op `aimm-dev`, niet de code; ze houdt de bouw niet tegen.
+Vanaf de release voorkomt de code nieuwe schendingen.
+
+- **Criterium:** op `aimm-dev` heeft geen effect per leverancier meer dan één op vandaag
+  geldige identifier.
+- **Toets:** deze alleen-lezen query, direct na de release, door Erwin.
+- **Beslisregel:** geen rijen: voldaan. Wel rijen: elke rij noemt het effect, de leverancier
+  en het aantal. Die effecten blijven leesbaar maar niet te importeren; hun herstel wordt een
+  aparte todo-regel, buiten deze opdracht.
 
 ```sql
 SELECT l.security_id, p.provider, count(*) AS geldig
@@ -108,9 +116,6 @@ WHERE p.valid_from <= current_date
 GROUP BY l.security_id, p.provider
 HAVING count(*) > 1;
 ```
-
-Geen rijen: niets te doen. Wel rijen: die effecten blijven leesbaar maar niet te importeren;
-herstel ervan is een apart besluit, buiten deze opdracht.
 
 ## Acceptatietest eigenaar
 
