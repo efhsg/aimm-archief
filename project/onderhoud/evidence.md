@@ -40,6 +40,9 @@
 - **Beoordeling:** 12 november 2026, getoetst tegen code en bronnen door een aparte Claude
   Code-toetsing en op verzoek van Erwin verwerkt; zie [Beoordeling](#beoordeling). Het risico
   van EVI-2026-01 is lager dan gemeld; het CLI-pad van EVI-2026-02 is onbereikbaar.
+- **Afsluiting:** 12 november 2026. EVI-2026-01 is opgelost en gereleased (zie
+  [Herstelpakket](#herstelpakket)); EVI-2026-02 tot en met 04 zijn uitgesteld met een trigger.
+  Daarmee is de ronde afgerond. De module heeft drie open bevindingen.
 
 ## Bronnen
 
@@ -400,6 +403,26 @@ WHERE w.choice_id IS NULL
 GROUP BY c.company_id, c.concept, c.period_kind, c.period_label;
 ```
 
+**Uitkomst, 12 november 2026: voldaan.** Op verzoek van Erwin door Claude Code uitgevoerd in
+`aimm-dev-db-1`, na de deploy van `4849737`, in een alleen-lezen transactie
+(`default_transaction_read_only = on`). De query gaf 0 rijen. Ter context: `aimm-dev` had op
+die datum nog geen keuzes en geen kalenderregels; de controle is dus voldaan zonder dat er iets
+te vervallen viel.
+
+**Uitvoering en bewijs EVI-2026-01.** Gebouwd in looprun 127; zie het
+[verslag met runspoor](../../.ai/features/.archive/evi-keuze-vervalt/implementation/report.md).
+
+- **Code:** `f21364f` (`current_choices` krijgt de kalender en laat een keuze op een
+  gecorrigeerde periode vervallen). Release `633b367` na bijwerken met de release van run 128;
+  merge `4849737`.
+- **Controles:** `sh scripts/check.sh` en `docker compose run --build --rm test` groen (exit 0)
+  op inhoud `c8ab4028ac7c`, en opnieuw groen op het mergeresultaat met `main`.
+- **Review:** Codex (`gpt-6.1-sol`), ronde 1 PASS met score 10, geen bevindingen.
+- **Acceptatie:** AKKOORD, alle zeven stappen zoals verwacht. Erwin accepteerde de release op
+  12 november 2026, 19:20.
+- **Release:** `artifacts/release-20261112T182311Z.log`: `aimm-dev` draait op `4849737`, met
+  back-up vooraf.
+
 **1. Besluit over EVI-2026-01 (Erwin).** Het gaat om de domeinbetekenis van een keuze na een
 kalendercorrectie. Aanbeveling: A.
 
@@ -479,7 +502,7 @@ nummering en vóór opdracht 4; de andere punten onder Nice-to-have.
 
 | ID | Trigger voor heroverweging | Voorgestelde todo-regel |
 |---|---|---|
-| EVI-2026-01 | Besloten op 12 november 2026 (optie A); bouwen vóór opdracht 4 (afsluiting fase 2), daarna de gegevenscontrole op `aimm-dev` | `- [ ] Herstel EVI-2026-01 volgens de spec in .ai/features/.archive/evi-keuze-vervalt/.` en `- [ ] Gegevenscontrole EVI-2026-01 op aimm-dev.` |
+| EVI-2026-01 | Opgelost op 12 november 2026 in looprun 127 (merge `4849737`); gegevenscontrole op `aimm-dev` voldaan | Afgevinkt. |
 | EVI-2026-02 | Bij de volgende wijziging aan de validatie in `evidence/api.py` | `- [ ] Weiger een NUL-teken in alle vrije tekst van Evidence met 422 (EVI-2026-02).` (Nice-to-have) |
 | EVI-2026-03 | Bij de specificatie van fase 5 (broncitaten), of bij een nieuwe versie van extractor `aimm-html` of de tekstsplitsing | `- [ ] Bepaal of een vindplaats van een handmatige waarneming een broncitaat is en pas techstack of waarneming daarop aan (EVI-2026-03).` (Nice-to-have) |
 | EVI-2026-04 | Bij de volgende wijziging aan `ARCHITECTURE.md` | `- [ ] Werk de identifierregel in ARCHITECTURE.md (Evidence, rapportagebron) bij naar één per effect (EVI-2026-04).` (Nice-to-have) |

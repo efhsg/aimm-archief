@@ -35,7 +35,8 @@
   Code-toetsing en op verzoek van Erwin verwerkt; zie [Beoordeling](#beoordeling). Op zeven
   plekken wezen regelverwijzingen naar `api.py` en `adapters/postgres.py` buiten die bestanden;
   die zijn gecorrigeerd. EI-2026-01 neigt na beoordeling naar Functionele fout.
-- **Afsluiting:** open.
+- **Afsluiting:** 12 november 2026. EI-2026-01 en -02 zijn uitgesteld met een trigger in de
+  [todo](../aimm_todo.md); daarmee is de ronde afgerond. De module heeft twee open bevindingen.
 
 ## Bronnen
 
