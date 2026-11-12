@@ -297,6 +297,11 @@ Eén klein pakket; geen refactor nodig. Beide onderdelen wachten op de beoordeli
 
 ### Onderdeel 2 — BAK-2026-01: menutekst
 
+**Besluit Erwin, 12 november 2026:** de tekst "De database en de documenten. Dagelijks
+automatisch; van de database blijven de 30 nieuwste back-ups bewaard. Herstellen zet alleen de
+database terug." De rotatie op 30 geldt alleen voor de databasedumps; daarom niet "de 30
+nieuwste back-ups". Uitwerking: [spec](../../.ai/features/bak-menutekst/spec.md).
+
 - **Probleem en ingreep:** de toelichting in het beheermenu verschilt van het beleid; er is
   geen betekenis te kiezen, alleen een formulering. `backups-view.tsx:130` krijgt bijvoorbeeld: "Database en
   documenten. Dagelijks automatisch; de 30 nieuwste back-ups blijven bewaard. Herstellen zet
@@ -321,7 +326,7 @@ nummering en vóór opdracht 4; de andere punten onder Nice-to-have.
 
 | ID | Trigger voor heroverweging | Voorgestelde todo-regel |
 |---|---|---|
-| BAK-2026-01 | Bij de volgende wijziging aan `frontend/src/components/backups-view.tsx`, uiterlijk vóór de afsluiting van fase 2 (todo, opdracht 4) | `- [ ] Pas de toelichting in het beheermenu aan: een back-up omvat database en documenten, herstel zet alleen de database terug (backups-view.tsx, BAK-2026-01).` |
+| BAK-2026-01 | Besloten op 12 november 2026; bouwen vóór opdracht 4 (afsluiting fase 2) | `- [ ] Herstel BAK-2026-01 volgens de spec in .ai/features/bak-menutekst/.` |
 | BAK-2026-02 | Bij de volgende wijziging aan `project/aimm_techstack.md` of `project/aimm_chat_architecture.md`, of direct als `DOC:` op `main` | `- [ ] Laat techstack → PDF-tekstextractie en het chatontwerp naar de back-upsectie verwijzen: documenten gaan sinds F2.4 als kopie mee (BAK-2026-02, -03).` |
 | BAK-2026-03 | Als BAK-2026-02 | Valt onder de todo-regel van BAK-2026-02. |
 | Notities K4, K5, K7 | Bij een wijziging aan `claim`, `claim_daily` of de opstartstap in `docker/backup.sh`, of aan de foutvertaling van de backups-router in `http.py` | Geen todo-regel; herbeoordelen in de scan. |
