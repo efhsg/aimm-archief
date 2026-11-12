@@ -212,12 +212,10 @@ class PostgresSecuritiesStore:
             is not None
         )
 
-    def lock_listing(self, security_id: UUID, listing_id: UUID) -> bool:
+    def lock_security(self, security_id: UUID) -> bool:
         return (
             self._session.scalar(
-                select(ListingRecord.id)
-                .where(ListingRecord.id == listing_id, ListingRecord.security_id == security_id)
-                .with_for_update()
+                select(SecurityRecord.id).where(SecurityRecord.id == security_id).with_for_update()
             )
             is not None
         )

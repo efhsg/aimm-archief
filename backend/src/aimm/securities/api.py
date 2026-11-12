@@ -18,6 +18,8 @@ from aimm.securities.contracts import (
     DUPLICATE_LISTING_MESSAGE,
     DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
     LISTING_HAS_PROVIDER_MESSAGE,
+    OVERLAPPING_PROVIDER_IN_REQUEST_MESSAGE,
+    SECURITY_HAS_PROVIDER_MESSAGE,
     SECURITY_NAME_MAX_LENGTH,
     SHARE_CLASSES,
     CreateSecurity,
@@ -27,6 +29,7 @@ from aimm.securities.contracts import (
     InvalidSecurityNameError,
     ListingInput,
     ListingNotFoundError,
+    ProviderIdentifier,
     ProviderIdentifierInput,
     Security,
     SecurityNotFoundError,
@@ -50,8 +53,8 @@ class _SecuritiesStore(Protocol):
 
     def provider_identifier_exists(self, provider: str, code: str) -> bool: ...
 
-    def lock_listing(self, security_id: UUID, listing_id: UUID) -> bool:
-        """Vergrendel de notering tot het einde van de transactie; False als die niet bestaat."""
+    def lock_security(self, security_id: UUID) -> bool:
+        """Vergrendel het effect tot het einde van de transactie; False als het niet bestaat."""
         ...
 
     def add_provider_identifier(
@@ -106,6 +109,10 @@ class Securities:
     def create_security(self, request: CreateSecurity) -> Security:
         """Valideer alles vóór de eerste write; onderneming/effect/noteringen zijn atomair."""
         request = _validate_identity(request)
+        identifiers = [i for listing in request.listings for i in listing.provider_identifiers]
+        for index, identifier in enumerate(identifiers):
+            if any(_overlaps(identifier, other) for other in identifiers[index + 1 :]):
+                raise DuplicateIdentityError(OVERLAPPING_PROVIDER_IN_REQUEST_MESSAGE)
         if self._store.identity_exists(request.isin):
             raise DuplicateIdentityError(DUPLICATE_ISIN_MESSAGE)
         for listing in request.listings:
@@ -140,30 +147,39 @@ class Securities:
     ) -> Security:
         """Voeg een leveranciersidentifier toe aan een bestaande notering.
 
-        Dezelfde validatie en uniciteit als bij het aanmaken. Een notering heeft hooguit één
-        identifier per leverancier die vanaf `valid_from` geldig is: dezelfde, nog geldige code
-        opnieuw voegt niets toe, een andere code geeft DuplicateIdentityError. Een gelijke code
-        die op `valid_from` verlopen of nog niet geldig is, geeft ook DuplicateIdentityError,
-        want (leverancier, code) is uniek en een nieuwe rij is dus niet mogelijk. De
-        vergrendeling van de notering laat een gelijktijdige toevoeging wachten tot deze
-        transactie klaar is.
-        Effect, onderneming en andere noteringen blijven ongewijzigd.
+        Dezelfde validatie en uniciteit als bij het aanmaken. Een effect heeft per leverancier
+        nooit twee identifiers met overlappende geldigheid, ook niet op verschillende
+        noteringen. Dezelfde, al geldige code op dezelfde notering voegt niets toe; een andere
+        code op die notering, of een overlappende identifier op een andere notering, geeft
+        DuplicateIdentityError. Een gelijke code die op `valid_from` nog niet geldig is, geeft
+        ook DuplicateIdentityError, want (leverancier, code) is uniek. De vergrendeling van het
+        effect laat een gelijktijdige toevoeging op elke notering ervan wachten tot deze
+        transactie klaar is. Effect, onderneming en andere noteringen blijven ongewijzigd.
         """
         identifier = _validate_identifier(identifier)
-        if not self._store.lock_listing(security_id, listing_id):
-            self.get_security(security_id)
-            raise ListingNotFoundError
+        if not self._store.lock_security(security_id):
+            raise SecurityNotFoundError(security_id)
         security = self.get_security(security_id)
-        listing = next(listing for listing in security.listings if listing.id == listing_id)
-        for existing in listing.provider_identifiers:
-            if existing.provider != identifier.provider:
-                continue
-            if existing.valid_until is not None and existing.valid_until < identifier.valid_from:
-                continue
+        if all(listing.id != listing_id for listing in security.listings):
+            raise ListingNotFoundError
+        conflicts = [
+            (listing.id, existing)
+            for listing in security.listings
+            for existing in listing.provider_identifiers
+            if _overlaps(existing, identifier)
+        ]
+        for on_listing, existing in conflicts:
+            if (
+                on_listing == listing_id
+                and existing.code == identifier.code
+                and existing.valid_from <= identifier.valid_from
+            ):
+                return security
+        for on_listing, existing in conflicts:
+            if on_listing != listing_id:
+                raise DuplicateIdentityError(SECURITY_HAS_PROVIDER_MESSAGE)
             if existing.code != identifier.code:
                 raise DuplicateIdentityError(LISTING_HAS_PROVIDER_MESSAGE)
-            if existing.valid_from <= identifier.valid_from:
-                return security
             raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
         if self._store.provider_identifier_exists(identifier.provider, identifier.code):
             raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
@@ -189,6 +205,20 @@ class Securities:
             ListingInput(seed.exchange, seed.symbol, seed.currency, Decimal(1)),
         )
         return self.get_security(security_id)
+
+
+def _overlaps(
+    a: ProviderIdentifier | ProviderIdentifierInput, b: ProviderIdentifier | ProviderIdentifierInput
+) -> bool:
+    """Dezelfde leverancier en overlappende geldigheid; zonder einddatum loopt een periode door.
+
+    De enige plek van de regel "per effect hooguit één geldige identifier per leverancier".
+    """
+    return (
+        a.provider == b.provider
+        and (a.valid_until is None or b.valid_from <= a.valid_until)
+        and (b.valid_until is None or a.valid_from <= b.valid_until)
+    )
 
 
 def _text(value: str, field: str) -> str:

@@ -373,12 +373,16 @@ of leveranciersaanroep. De valutacodes komen uit het gelockte pakket `iso4217`.
 Een optionele leveranciersidentifier hoort bij één notering en heeft leverancier,
 code, begindatum en eventueel een einddatum (inclusief). De leverancier wordt naar
 kleine letters omgezet; de code behoudt hoofdletters. Leverancier plus code is uniek,
-ook bij een beëindigde geldigheid. De API ondersteunt meerdere identifiers per
-notering; het aanmaakformulier biedt er één per notering aan.
+ook bij een beëindigde geldigheid. Een effect heeft per leverancier hooguit één geldige
+identifier: binnen één effect overlappen de geldigheidsperioden van twee identifiers van
+dezelfde leverancier nooit, ook niet op verschillende noteringen. Een periode zonder
+einddatum loopt door; aansluitende perioden mogen. Het aanmaakformulier biedt één
+identifier per notering aan.
 
 `POST /api/v1/securities` maakt het geheel atomair aan en bevestigt na commit (`201`).
-Ongeldige identiteit geeft `422`; bestaande ISIN, beurs/ticker of leverancier/code geeft
-`409`, zonder gedeeltelijk dossier. OpenAPI beschrijft de velden. Het dossier op
+Ongeldige identiteit geeft `422`; bestaande ISIN, beurs/ticker of leverancier/code, en
+overlappende identifiers van één leverancier in de aanvraag, geven `409`, zonder
+gedeeltelijk dossier. OpenAPI beschrijft de velden. Het dossier op
 `/aandelen/<effect-UUID>` toont de opgeslagen identiteit en alle noteringen. Elke
 onderneming, elk effect en elke notering heeft een eigen stabiele UUID; de ISIN is
 bovendien uniek. De oude platte noteringsvelden in het API-antwoord vertegenwoordigen
@@ -403,8 +407,10 @@ en met 100 tekens; anders volgt 422 zonder request.
 De uitkomst toont alleen gewone aandelen, per ISIN gegroepeerd, met per notering ticker,
 beurs en valuta; de primaire notering staat bovenaan en is voorgeselecteerd. Een ADR heeft
 een eigen ISIN en dus een eigen groep. **Formulier invullen** vult onderneming, naam, ISIN en
-per gekozen notering MIC, ticker, valuta, koerseenheid en leveranciersidentifier (`eodhd`,
-code zoals `AD.AS`, geldig vanaf vandaag in UTC) in. Alles blijft wijzigbaar; pas
+per gekozen notering MIC, ticker, valuta en koerseenheid in. Alleen de eerste gekozen
+notering in de volgorde van het zoekresultaat krijgt de leveranciersidentifier (`eodhd`,
+code zoals `AD.AS`, geldig vanaf vandaag in UTC): een effect heeft per leverancier één
+geldige identifier. Is de primaire notering gekozen, dan krijgt zij hem. Alles blijft wijzigbaar; pas
 **Aandeel aanmaken** slaat op, via de gewone validatie. Zoeken slaat niets op.
 
 De aandelenklasse blijft na zoeken leeg en kies je altijd zelf: het type bij de leverancier
@@ -434,9 +440,10 @@ niet zoeken. Een onbereikbare dienst geeft 503.
 
 Heeft het effect meer noteringen, dan kies je de doelnotering; voorgeselecteerd is die met de
 geldige `eodhd`-identifier. **Bevestigen** (`POST /api/v1/securities/<id>/reporting-identity`)
-zet de identifier op die notering, geldig vanaf vandaag (UTC) zonder einddatum. Een notering
-heeft hooguit één geldige identifier per bron: een andere code geeft 409, dezelfde opnieuw
-voegt niets toe. Een bestaande identifier toont de actie en vervangt niets.
+zet de identifier op die notering, geldig vanaf vandaag (UTC) zonder einddatum. Een effect
+heeft hooguit één geldige identifier per bron: een andere code op dezelfde notering of een
+geldige identifier van de bron op een andere notering geeft 409, dezelfde opnieuw voegt
+niets toe. Een bestaande identifier toont de actie en vervangt niets.
 
 Zonder database, voor een controle in de runner:
 

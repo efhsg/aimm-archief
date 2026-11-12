@@ -61,6 +61,32 @@ try {
   assert.notEqual(asmlId, ahold.id);
   const asml = (await api('GET', `${path}/${asmlId}`)).body;
   assert.notEqual(asml.company_id, ahold.company_id);
+
+  // Zoeken met twee gekozen noteringen: alleen de eerste krijgt de leveranciersidentifier,
+  // want een effect heeft per leverancier één geldige identifier. Het zoekantwoord is
+  // nagemaakt in de browser; er gaat geen request naar de leverancier.
+  const listing = (symbol, exchange_code, mic, primary) => ({ symbol, exchange_code, mic,
+    currency: 'EUR', quote_unit: '1', provider: 'eodhd', provider_code: `${symbol}.${exchange_code}`, primary });
+  await page.route('**/api/v1/securities/search?*', (route) => route.fulfill({ json: { matches: [{
+    isin: 'NL0011794037', name: 'Koninklijke Ahold Delhaize N.V.',
+    listings: [listing('AD', 'AS', 'XAMS', true), listing('AD', 'BR', 'XBRU', false)],
+  }] } }));
+  await page.goto(`${origin}/aandelen/nieuw`);
+  await page.getByLabel('Zoek op naam, ticker of ISIN').fill('Ahold');
+  await page.getByRole('button', { name: 'Zoeken', exact: true }).click();
+  await page.getByLabel('AD.BR kiezen').check();
+  assert(await page.getByLabel('AD.AS kiezen').isChecked());
+  await page.getByRole('button', { name: 'Formulier invullen', exact: true }).click();
+  await page.locator('input[name="1-exchange"]').waitFor();
+  const value = (name) => page.locator(`input[name="${name}"]`).inputValue();
+  assert.deepEqual(
+    [await value('0-exchange'), await value('0-provider'), await value('0-code'), await value('0-valid_from') !== ''],
+    ['XAMS', 'eodhd', 'AD.AS', true]);
+  assert.deepEqual(
+    [await value('1-exchange'), await value('1-provider'), await value('1-code'), await value('1-valid_from')],
+    ['XBRU', '', '', '']);
+  await page.unroute('**/api/v1/securities/search?*');
+  console.log('ZOEKEN: twee gekozen noteringen, identifier alleen op de eerste');
   for (const security of [ahold, asml]) {
     await page.goto(`${origin}/aandelen/${security.id}`);
     await page.getByRole('heading', { name: security.name, exact: true }).waitFor();

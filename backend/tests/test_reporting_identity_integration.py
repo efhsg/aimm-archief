@@ -30,6 +30,7 @@ from aimm.securities.adapters.postgres import PostgresSecuritiesStore
 from aimm.securities.contracts import (
     DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
     LISTING_HAS_PROVIDER_MESSAGE,
+    SECURITY_HAS_PROVIDER_MESSAGE,
     DuplicateIdentityError,
     ProviderIdentifierInput,
     Security,
@@ -140,14 +141,16 @@ def test_confirm_sets_the_identifier_on_the_chosen_listing_only(test_database_ur
 
     # Dezelfde bevestiging opnieuw voegt niets toe.
     assert _confirm(client, security, "XBRU", AHOLD_LEI).status_code == 200
-    # Een tweede LEI op dezelfde notering en dezelfde LEI op een andere notering: 409.
+    # Een tweede LEI op dezelfde notering: 409.
     second = _confirm(client, security, "XBRU", _OTHER_LEI)
     assert (second.status_code, second.json()["detail"]) == (409, LISTING_HAS_PROVIDER_MESSAGE)
-    elsewhere = _confirm(client, security, "XAMS", AHOLD_LEI)
-    assert (elsewhere.status_code, elsewhere.json()["detail"]) == (
-        409,
-        DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
-    )
+    # Elke LEI op een andere notering: het effect heeft er al een, dus 409.
+    for code in (AHOLD_LEI, _OTHER_LEI):
+        elsewhere = _confirm(client, security, "XAMS", code)
+        assert (elsewhere.status_code, elsewhere.json()["detail"]) == (
+            409,
+            SECURITY_HAS_PROVIDER_MESSAGE,
+        )
     assert sorted(_identifiers(test_database_url)) == sorted([*before, added])
     runtime.dispose()
 
@@ -182,14 +185,20 @@ def test_reconfirming_a_code_not_valid_today_is_refused(
     runtime.dispose()
 
 
+@pytest.mark.parametrize(
+    ("other_listing", "refusal"),
+    [(0, LISTING_HAS_PROVIDER_MESSAGE), (1, SECURITY_HAS_PROVIDER_MESSAGE)],
+    ids=["same-listing", "other-listing"],
+)
 def test_concurrent_confirmations_leave_one(
-    test_database_url: str, monkeypatch: pytest.MonkeyPatch
+    test_database_url: str, monkeypatch: pytest.MonkeyPatch, other_listing: int, refusal: str
 ) -> None:
     runtime, _ = _setup(test_database_url)
     security = use_cases.create_security(runtime.securities, AHOLD)
-    # Wacht na de controle op de notering, vóór de write, op de andere bevestiging. Zonder
+    # Wacht na de controle op het effect, vóór de write, op de andere bevestiging. Zonder
     # vergrendeling passeren zo beide de controle en schrijven beide. Met vergrendeling
     # wacht de tweede op de lock: de barrière verloopt en de eerste gaat alleen verder.
+    # Dat geldt op dezelfde notering en op twee noteringen van één effect.
     both_checked = Barrier(2)
     exists = PostgresSecuritiesStore.provider_identifier_exists
 
@@ -200,13 +209,13 @@ def test_concurrent_confirmations_leave_one(
 
     monkeypatch.setattr(PostgresSecuritiesStore, "provider_identifier_exists", synchronized)
 
-    def confirm(code: str) -> str:
+    def confirm(code: str, listing: int) -> str:
         try:
             use_cases.confirm_reporting_identity(
                 runtime.securities,
                 runtime.reporting,
                 security.id,
-                listing_id=security.listings[0].id,
+                listing_id=security.listings[listing].id,
                 identifier=ReportingIdentifier("esef", code),
                 today=date(2026, 11, 8),
             )
@@ -216,8 +225,8 @@ def test_concurrent_confirmations_leave_one(
 
     try:
         with ThreadPoolExecutor(max_workers=2) as executor:
-            results = sorted(executor.map(confirm, [AHOLD_LEI, _OTHER_LEI]))
-        assert results == sorted(["ok", LISTING_HAS_PROVIDER_MESSAGE])
+            results = sorted(executor.map(confirm, [AHOLD_LEI, _OTHER_LEI], [0, other_listing]))
+        assert results == sorted(["ok", refusal])
         esef = [row for row in _identifiers(test_database_url) if row[1] == "esef"]
         assert len(esef) == 1
     finally:

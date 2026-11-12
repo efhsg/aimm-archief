@@ -72,6 +72,9 @@ export function SecurityCreate() {
   }
 
   const proposed = (index: number) => prefill?.listings[index];
+  // Securities staat per effect één geldige identifier per leverancier toe: alleen de eerste
+  // gekozen notering (de primaire, als die gekozen is) krijgt hem.
+  const proposedIdentifier = (index: number) => index === 0 ? proposed(index) : undefined;
   return <>
     {locked && <UnlockForm onUnlocked={() => setLocked(false)} />}
     <div hidden={locked}>
@@ -101,10 +104,10 @@ export function SecurityCreate() {
           <label>Koerseenheid<input name={`${index}-quote_unit`} required type="number" min="0.00000001" step="any"
             defaultValue={proposed(index) ? proposed(index)?.quote_unit ?? undefined : "1"} /></label>
           <p className="muted">Valuta-eenheden per koerspunt: 1 voor hele valuta, 0,01 voor pence in GBP.</p>
-          <details open={Boolean(proposed(index))}><summary>Leveranciersidentifier (optioneel)</summary>
-            <label>Leverancier<input name={`${index}-provider`} maxLength={200} defaultValue={proposed(index)?.provider} /></label>
-            <label>Leverancierscode<input name={`${index}-code`} maxLength={200} defaultValue={proposed(index)?.provider_code} /></label>
-            <label>Geldig vanaf<input name={`${index}-valid_from`} type="date" defaultValue={proposed(index) && prefill?.validFrom} /></label>
+          <details open={Boolean(proposedIdentifier(index))}><summary>Leveranciersidentifier (optioneel)</summary>
+            <label>Leverancier<input name={`${index}-provider`} maxLength={200} defaultValue={proposedIdentifier(index)?.provider} /></label>
+            <label>Leverancierscode<input name={`${index}-code`} maxLength={200} defaultValue={proposedIdentifier(index)?.provider_code} /></label>
+            <label>Geldig vanaf<input name={`${index}-valid_from`} type="date" defaultValue={proposedIdentifier(index) && prefill?.validFrom} /></label>
             <label>Geldig tot en met<input name={`${index}-valid_until`} type="date" /></label>
           </details>
         </fieldset>)}

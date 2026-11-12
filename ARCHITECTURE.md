@@ -159,8 +159,11 @@ Bezit onderneming, effect, noteringen en leveranciersidentifiers (schema
 `securities`). Biedt lezen, hernoemen, het idempotent aanmaken van een fictief effect
 en het atomair handmatig aanmaken van een echt effect met ISIN, aandelenklasse en
 minstens één notering, en het toevoegen van een leveranciersidentifier aan een bestaande
-notering (dezelfde validatie en uniciteit). Identiteitsvalidatie en uniciteitscontroles vóór schrijven
-staan in `api.py`; databaseconstraints beschermen daarnaast tegen gelijktijdige
+notering (dezelfde validatie en uniciteit). Een effect heeft per leverancier hooguit één
+geldige identifier: de geldigheidsperioden van twee identifiers van dezelfde leverancier
+overlappen binnen één effect nooit, ook niet over noteringen heen. Aanmaken en toevoegen
+gebruiken die regel; toevoegen vergrendelt daarvoor het effect. Identiteitsvalidatie en
+uniciteitscontroles vóór schrijven staan in `api.py`; databaseconstraints beschermen daarnaast tegen gelijktijdige
 duplicaten. Application vertaalt die pas na rollback naar modulefouten.
 Het dossier leest deze lokale identiteit via het publieke contract; er is geen
 leveranciersaanroep. Zie [gebruik en verificatie](README.md#echte-aandelen-en-identiteit-basis-f21).
