@@ -153,8 +153,8 @@ is leeg).
   **Opnieuw proberen**, dat dezelfde leesactie opnieuw start. Alle zes onderdelen hebben dat nu.
   Formulier- en actiefouten zijn niet veranderd. De lezer en het snapshotdetail houden hun
   bestaande herstel (paginaveld, opnieuw openen).
-- **R1-F3**: niet hersteld; vraagt een besluit van de eigenaar, zie Open punten.
-- **R1-F5** (middel, niet blokkerend): buiten deze ronde gelaten.
+- **R1-F3**: niet hersteld in deze ronde; opgelost met het eigenaarsbesluit in herstelronde 2 (R2-F2).
+- **R1-F5** (middel, niet blokkerend): buiten deze ronde gelaten; hersteld in herstelronde 2 (R2-F4).
 
 Zelfcontrole: geen nieuwe punten. Correct: normaal- en faalgeval in de browserproef hieronder.
 Compleet: `grep` op `valueFor` vindt niets meer.
@@ -190,17 +190,117 @@ NAV Gegevens zonder aantal: "Gegevens"
 PROEF GESLAAGD
 ```
 
+## Herstelronde 2
+
+Start op `eb8189a`; herstelcommits `e4c855e` en `4664d48`. Geen wijziging aan tests,
+scripts, backend of `.ai/loop.json`: `git diff --stat main...HEAD -- frontend/tests scripts
+backend .ai/loop.json` is leeg.
+
+- **R2-F1** (`dossier-overview.tsx`). Oorzaak: `cellFor` en `lastYears` koppelden op het
+  jaarlabel. Na een kalendercorrectie heeft een historische keuze hetzelfde label, maar
+  andere begin- en einddatum. Nu koppelen tabel en tegels op de hele periode (soort, label,
+  begin, einde) van de volledigheidscontrole van hetzelfde snapshot. De kolommen komen uit de
+  perioden van die controle; een opgenomen waarde met een label dat de controle al heeft,
+  geeft geen eigen kolom. De correctie voor onbruikbare waarden uit R1-F1 blijft: alleen
+  `beschikbaar` (of geen regel) toont een bedrag.
+- **R2-F2** (`spec.md`, eigenaarsbesluit). Stap 3 maakt niets meer aan: het live-script
+  weigert een bestaand effect. Stap 4 richt Ahold Delhaize in met het bestaande
+  `scripts/verify-f2.9-acceptance-live.sh`, na een controle van het doelproject. Stap 5
+  maakt het snapshot via Snapshots. Uitgevoerd in deze branchacceptatieomgeving; zie
+  hieronder.
+- **R2-F3** (`spec.md`, eigenaarsbesluit). Bij de invariant over foutafhandeling staat nu
+  dat **Opnieuw proberen** uitsluitend het mislukte onderdeel opnieuw laadt, met zijn
+  bestaande leesrequest. De knoppen in Documenten en Bedrijfsdata doen precies dat
+  (`setReload` van alleen dat onderdeel); code is in deze ronde niet gewijzigd.
+- **R2-F4** (`globals.css`, `dossier-overview.tsx`). Oorzaak: een vaste `scroll-margin-top`
+  van 72 px, terwijl de pillennavigatie op een telefoon over meer regels terugloopt.
+  `SectionNav` meet nu haar hoogte met een `ResizeObserver` in `--section-nav-h`; de
+  ankers gebruiken die hoogte plus 12 px. Dezelfde vaste 60 px zat in de
+  IntersectionObserver voor de actieve sectie. Die is vervangen door een scrollmeting tegen
+  de onderkant van de navigatie; onderaan de pagina geldt het aangeklikte onderdeel.
+- **Nieuw gevonden en hersteld**: op 375 px gaf de bron-URL van het jaarverslag in de
+  documentenlijst 76 px horizontale overloop van de pagina. De regels in de lijst breken
+  nu af (`overflow-wrap: anywhere`).
+
+Zelfcontrole: 2 punten hersteld (Correct: actieve sectie met dezelfde vaste marge; Compleet:
+overloop door een lange URL). DRY: één `cellFor` voor tabel en tegels. Compleet: `grep` op
+`IntersectionObserver` en `scroll-margin-top: 72px` vindt niets meer.
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Typen en lint | `pnpm exec tsc --noEmit`, `pnpm exec eslint src` | 0 | geen meldingen |
+| Kleuren | `grep -rnE '#[0-9a-fA-F]{3,8}\b\|rgba?\(' frontend/src` buiten `globals.css`/`icon.svg` | 1 | geen treffers |
+| Selectie | `sh scripts/verify-select.sh eb8189a` | 0 | alleen `sh scripts/check.sh` (draait de server) |
+| `verify-1b.sh` | op `4664d48` | 0 | `1 passed (24.1s)`, `ALLE CONTROLES GESLAAGD` |
+| `verify-f2.1.sh` | op `4664d48` | 0 | `F2.1 VERIFICATIE GESLAAGD` |
+| `verify-f2.6.sh` | op `4664d48` | 0 | `F2.6 VERIFICATIE GESLAAGD` |
+| Acceptatieomgeving | `sh .promptmanager/acceptance-start.sh pm36-wt168-ded9fd` | 0 | `ACCEPTANCE_URL=http://pm36-wt168-ded9fd.localhost:8507` |
+| Live-inrichting | `sh scripts/verify-f2.9-acceptance-live.sh` op `e4c855e` | 0 | zie hieronder |
+| Browserproef | `docker compose run --rm -T e2e node --input-type=module - < artifacts/ui-huisstijl-r2.mjs` op de build van `4664d48` | 0 | zie hieronder |
+
+`verify-1b.sh`, `verify-f2.1.sh` en `verify-f2.6.sh` draaien buiten de selectie, omdat de
+herstel-diff het dossier en de documentenlijst raakt; zo ook in de eerdere rondes.
+
+**Live-inrichting (R2-F2).** Vóór het draaien: `.env` van de worktree heeft
+`COMPOSE_PROJECT_NAME=pm36-wt168-ded9fd`, het project van `ACCEPTANCE_URL`; de hoofdmap heeft
+`aimm-dev`. Het script controleerde dat zelf als eerste stap, vóór elke wijziging:
+
+```
+Doelproject pm36-wt168-ded9fd; project van de hoofdmap: aimm-dev
+Acceptatieomgeving http://pm36-wt168-ded9fd.localhost:8507
+KANDIDAAT 724500C9GNBV20UYRX36 gevonden Koninklijke Ahold Delhaize N.V. ACTIVE/ISSUED
+IDENTIFIER XAMS AD esef 724500C9GNBV20UYRX36
+Import esef filing 23719 (boekjaar tot 2025-12-28): gepubliceerd, 39 waarnemingen, 1 request(s), …
+STATUS 201
+SHA256 b4f2e280c883925ef8f6650f40832d53bb51363a495fcc40198ffe5d90fdae91
+EXTRACTIE gereed 111
+SNAPSHOTS 200 0
+DOCUMENTEN 200 1
+INRICHTING GESLAAGD: effect 33a0a7b5-d8f0-4644-a1df-d6512122d5f2 in pm36-wt168-ded9fd
+```
+
+**Browserproef.** Deel 1 maakt via Snapshots het snapshot (de enige schrijfactie in de
+browser) en leest Kerncijfers en tegels. Deel 2 onderschept alleen het snapshot met de
+reproductie van R2-F1: een historische keuze `netto_omzet` 2025 (2025-01-01 t/m 2025-12-31,
+100 mln) vóór de actuele waarde (2024-12-30 t/m 2025-12-28, 200 mln, `beschikbaar`), plus
+een opgenomen nettowinst die de controle `ongeldig` noemt. Deel 3 klikt elk anker op 375,
+480 en 1280 px en meet kop en navigatie.
+
+```
+ECHT KERNCIJFERS Netto-omzet | 92.352 mln EUR · ESEF | 89.356 mln EUR · ESEF
+ECHT KERNCIJFERS Bedrijfsresultaat (IFRS) | 3.542 mln EUR · ESEF | 2.784 mln EUR · ESEF
+ECHT KERNCIJFERS Resultaat voor belasting | 2.895 mln EUR · ESEF | 2.222 mln EUR · ESEF
+ECHT KERNCIJFERS Nettowinst gewone aandeelhouders | 2.264 mln EUR · ESEF | 1.764 mln EUR · ESEF
+ECHT KERNCIJFERS Leasebetalingen | 1.944 mln EUR · ESEF | 1.743 mln EUR · ESEF
+ECHT TEGEL Netto-omzet 2025 92.352 mln EUR 2024: 89.356 mln EUR
+ECHT TEGEL Nettowinst 2025 2.264 mln EUR 2024: 1.764 mln EUR
+REPRO KERNCIJFERS Netto-omzet | 200 mln EUR · ESEF | 89.356 mln EUR · ESEF
+REPRO KERNCIJFERS Nettowinst gewone aandeelhouders | — ongeldig | — ontbrekend
+REPRO TEGEL Netto-omzet 2025 200 mln EUR 2024: 89.356 mln EUR
+REPRO TEGEL Nettowinst 2025 — ongeldig 2024: — ontbrekend
+ANKER 375px Bevestiging: navigatie tot 165px, kop op 190px, actief true
+ANKER 375px Gegevens: navigatie tot 165px, kop op 198px, actief true
+ANKER 375px horizontale overloop 0px
+ANKER 480px Bevestiging: navigatie tot 113px, kop op 138px, actief true
+ANKER 480px Gegevens: navigatie tot 113px, kop op 146px, actief true
+ANKER 480px horizontale overloop 0px
+ANKER 1280px Bevestiging: navigatie tot 45px, kop op 70px, actief true
+ANKER 1280px Gegevens: navigatie tot 45px, kop op 294px (einde pagina), actief true
+PROEF GESLAAGD
+```
+
+De overige ankers (Documenten, Bedrijfsdata, Snapshots, Overzicht) geven per breedte dezelfde
+waarden als Bevestiging; de volledige uitvoer stond in `artifacts/ui-huisstijl-r2.log`.
+Op 1280 px kan Gegevens als laatste onderdeel niet hoger komen; de kop staat wel onder de
+navigatie en is actief.
+
 ## Open punten
 
-- **R1-F3, besluit van de eigenaar nodig.** Stap 4–5 van de Acceptatietest eigenaar vragen het
-  echte jaarverslag (URL) en `aimm import esef --filing 23719`. De acceptatieseed maakt alleen
-  het fictieve aandeel, en de test noemt geen live verify-script, terwijl
-  `workflow.md` een echte bron via zo'n script laat lopen. De bouwer kan dit niet oplossen: de
-  spec wijzigt alleen de eigenaar, en `scripts/` en `backend` zijn volgens de spec beschermd.
-  Aanbeveling: laat stap 4–5 in de spec verwijzen naar een live verify-script (een eigen
-  `scripts/verify-ui-huisstijl-live.sh`, of het bestaande `verify-esef-live.sh` aangevuld met
-  het document), of vervang ze door een snapshot met fictieve cijfers uit de seed.
-
-- Kerncijfers met een echt snapshot (Ahold 2025/2024) zijn niet in de browser bekeken; dat
-  vraagt de ESEF-import van stap 5 van de Acceptatietest eigenaar.
+- De reproductie van R2-F1 en R2-F4 is niet opnieuw gedraaid op de code vóór het herstel;
+  de bevindingen van de review beschrijven die toestand.
+- Stap 4 van de Acceptatietest eigenaar (lezer op pagina 3 naast of onder de lijst) en de
+  donkere modus zijn in deze ronde niet opnieuw in de browser bekeken; dat doet de
+  acceptatiestap. De omgeving `pm36-wt168-ded9fd` bevat nu Ahold Delhaize met één snapshot,
+  zodat het live-script daar opnieuw zal weigeren; een nieuwe acceptatie begint met een
+  schone omgeving.
 - Vergelijking met het canvas: niet uitgevoerd, het canvas staat buiten de repository.
