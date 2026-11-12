@@ -49,7 +49,9 @@ Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zon
    PromptManager start dezelfde opdracht daarna op main. Ontbreekt die tool, stop dan met:
    kies "terug naar hoofdmap" in deze chat en stuur `/merge-deploy` opnieuw.
    Schrijf nooit via expliciete paden in de hoofdmap.
-2. `git status --porcelain` is leeg; `git fetch origin main`; `main` is gelijk aan `origin/main`.
+2. Geen ongecommit of ongevolgd bestand botst met de merge of de deploy
+   ([workflow → Branches en worktrees](../rules/workflow.md#branches-en-worktrees)); `git fetch origin main`;
+   `main` is gelijk aan `origin/main`.
 3. Resolveer de worktree en zijn branch met `worktree/list`. Zijn werkboom is schoon
    en de branch heeft commits die niet in `main` zitten. `created_by_this_chat` is
    `true`; anders kan stap 8 de worktree niet verwijderen. Stop dan hier, vóór enige
@@ -146,7 +148,7 @@ Stop zonder volgende mutatie en meld de toestand, het bewijs en de volgende eige
 | Situatie | Toestand na stop | Volgende stap |
 |---|---|---|
 | Chat staat nog in de worktree en controle 3–6 slaagt | ongewijzigd; `worktree/return` | PromptManager start de vervolgrun op main; zonder die tool Erwin |
-| Hoofdmap vuil of niet gelijk aan `origin/main` | ongewijzigd | Erwin |
+| Hoofdmap met een botsend bestand, of niet gelijk aan `origin/main` | ongewijzigd | Erwin |
 | Deze chat heeft de worktree niet gemaakt (`created_by_this_chat` is niet `true`) | ongewijzigd | Erwin start `/merge-deploy` in de chat van de ia |
 | Geen review-, finalize- of (bij bevindingen) triagebewijs op de branch | ongewijzigd | ia rondt de cyclus af |
 | Commitbericht op de branch met `Co-Authored-By:` | ongewijzigd | ia herschrijft het bericht op de branch |

@@ -11,9 +11,13 @@
 ## Branches en worktrees
 
 - Code via een branch, alleen in een eigen worktree; de hoofdmap blijft op `main`.
-  Eén schrijvende run per map. Blokkeert de hoofdmap een release, dan mag een agent
-  daar omkeerbaar opruimen: verplaatsen met herstelinstructie, nooit verwijderen of
-  committen, en hij meldt het in zijn verslag.
+  Eén schrijvende run per map.
+- **Alleen een conflict blokkeert.** Ongecommitte of ongevolgde bestanden in de hoofdmap
+  houden een merge, release, deploy of archivering alleen tegen als de handeling hetzelfde
+  pad schrijft, of als het pad meegaat in wat gebouwd of gedeployd wordt: de buildcontext
+  uit `.dockerignore`, `compose.yaml` en `docker/`. Al het andere laat de handeling staan
+  en raakt ze niet aan. Bij een conflict mag een agent omkeerbaar opruimen: verplaatsen met
+  herstelinstructie, nooit verwijderen of committen, en hij meldt het in zijn verslag.
 - Maak, bekijk en verwijder worktrees met de PromptManager-tool (`worktree/create`,
   `worktree/list`, `worktree/remove`), nooit met `git worktree`; dan ziet Erwin ze in
   het Worktrees-paneel. Verwijderen lukt pas na de merge en bewaart `artifacts/` zelf.
