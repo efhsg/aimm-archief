@@ -1,10 +1,9 @@
 # F2.2 notities — Rijke notities met bronverwijzing in het dossier
 
-**Status:** opgesteld op 11 november 2026; ter beoordeling door Erwin, met de keuzes
-hieronder. Staat los van [F2.8 zoeken](../.archive/f2-8-zoeken/spec.md); F2.3 (zoeken in notities)
-bouwt hierop voort. De [todo](../../../project/aimm_todo.md) beheert de bouwvolgorde.
-Erwin heeft op 11 november 2026 gekozen: eerst F2.8 zoeken. Deze spec start pas na
-die merge, vanaf de bijgewerkte `main`, met de dan volgende migratie.
+**Sluit:** F2.2. Opdracht 1 in de [todo](../../../project/aimm_todo.md).
+**Status:** opgesteld op 11 november 2026, bijgewerkt op 12 november; ter beoordeling door
+Erwin, met de keuzes hieronder. [F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md)
+bouwt hierop voort. F2.8 zoeken staat op `main`; de bouw start vanaf de actuele `main`.
 **Plan:** [plan van aanpak §5, F2.2](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 een Tiptap-document met opmaak en ondersteunde verwijzing opslaan, heropenen en wijzigen.
 **Bronnen:** [techstack, teksteditor](../../../project/aimm_techstack.md#teksteditor--tiptap-vastgesteld)
@@ -14,6 +13,8 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes ter beoordeling
+
+Aanbeveling: alle vijf zoals hieronder beschreven.
 
 1. **Module Equity Intelligence.** Notities zijn eigen onderzoek, geen brongegeven; het MVP
    plaatst Research en these bij Equity Intelligence. Nieuw: `backend/src/aimm/equity_intelligence/`
@@ -26,6 +27,13 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
    transactie over twee modules nodig. Alternatief: intrekken zoals bij een waarneming.
 4. **Alleen de actuele inhoud** met een revisienummer tegen ongemerkt overschrijven; geen
    versiegeschiedenis en geen verwijderen van notities in deze stap.
+5. **De zoektekst ontstaat al bij opslaan.** Elke notitie krijgt vanaf het begin de afgeleide
+   `search_text`, zodat F2.3 geen bestaande notities hoeft te vullen. Een bronverwijzing
+   levert geen zoektekst: haar label komt van Evidence, en een herbouw kan een verwijderd
+   document niet meer lezen. Dat wijkt af van de
+   [techstack](../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld),
+   die zichtbare labels van eigen nodes vindbaar wil maken. Alternatief: de bestandsnaam bij
+   opslaan meenemen.
 
 ## Resultaat
 
@@ -33,8 +41,8 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
 
 - De bij start volgende migratie, met de actuele Alembic-head als voorganger, maakt
   `equity_intelligence.notes`: `id`, `security_id`,
-  `title`, `content` (`jsonb`), `schema_version` (1), `revision`, `created_at`, `updated_at`.
-  Geen verwijzende sleutel naar een tabel van een andere module. `aimm_app` mag lezen,
+  `title`, `content` (`jsonb`), `schema_version` (1), `revision`, `search_text`, `created_at`,
+  `updated_at`. Geen verwijzende sleutel naar een tabel van een andere module. `aimm_app` mag lezen,
   toevoegen en wijzigen.
 - De backend valideert de inhoud zelf, onafhankelijk van React. Toegestaan zijn precies de
   nodes `doc`, `paragraph`, `text`, `hardBreak`, `heading` (niveau 2 en 3), `bulletList`,
@@ -47,6 +55,12 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
   bestaande pagina of passage van een document van hetzelfde effect (via het publieke
   contract van Evidence). Een verwijzing die al in de opgeslagen revisie stond, blijft
   toegestaan, ook als het document intussen weg is.
+- `search_text` is de leesbare tekst van de inhoud, gemaakt door een pure extractor zonder
+  React of database. De extractor volgt de leesvolgorde, voegt tekst die door opmaak is
+  gesplitst zonder spatie samen, scheidt blokken (alinea, kop, lijstitem, citaat) met een
+  regeleinde en maakt van `hardBreak` een regeleinde. Nodenamen, attributen en
+  bronverwijzingen leveren geen tekst. Inhoud en `search_text` worden in dezelfde transactie
+  opgeslagen; `search_text` is niet via de API te wijzigen.
 
 ### 2. HTTP
 
@@ -89,9 +103,12 @@ Herstelrondes: 2
    `docker compose run --build --rm test` eindigt met exit 0.
 2. **Validatie** (zonder database): een vaste fixture die de geconfigureerde editor oplevert,
    met alle toegestane nodes, marks en een bronverwijzing, is geldig; elk ongeldig geval uit
-   Resultaat §1 geeft een fout met reden.
+   Resultaat §1 geeft een fout met reden. De extractor maakt van een alinea met "be" vet en
+   "lasting" normaal het woord `belasting`, van een kop en een lijst met twee items drie
+   regels, en neemt van een bronverwijzing geen document-ID of nodenaam op.
 3. **Integratie** (PostgreSQL):
-   - opslaan en teruglezen geeft dezelfde JSON-waarde, titel en revisie 1;
+   - opslaan en teruglezen geeft dezelfde JSON-waarde, titel en revisie 1, en `search_text`
+     volgens de extractor; een `409` laat ook `search_text` ongewijzigd;
    - wijzigen met de juiste revisie geeft revisie 2; met revisie 1 daarna `409` en geen wijziging;
      twee gelijktijdige wijzigingen op dezelfde revisie: precies één slaagt;
    - een notitie van effect A staat niet in de lijst van B en geeft via B `404`;
@@ -126,10 +143,10 @@ Browsercontrole in de acceptatieomgeving van de branch (`ACCEPTANCE_URL`). Geen 
 geen betaalde request.
 
 1. Maak het aandeel handmatig aan: Koninklijke Ahold Delhaize N.V., naam Ahold Delhaize,
-   ISIN NL0011794037, aandelenklasse Gewoon, notering XAMS AD in EUR. Voeg in Documenten het
-   jaarverslag toe vanaf
-   `https://media.aholddelhaize.com/media/xiknotj4/financial-statements-and-sustainability-notes.pdf`,
-   brontype jaarverslag. Verwacht: extractie `gereed`.
+   ISIN NL0011794037, aandelenklasse Gewoon, notering XAMS AD in EUR. Draai daarna in de
+   worktree van de branch `sh scripts/verify-f2.8-live.sh`; dat voegt het gratis jaarverslag
+   via de API aan dit aandeel toe. Verwacht: exit 0 en `VERIFICATIE GESLAAGD`. Herlaad het
+   dossier. Verwacht: het jaarverslag staat in Documenten met extractie `gereed`.
 2. Maak de notitie "These Ahold" met een kop, een vetgedrukt woord, een opsomming van twee
    punten en via **Bron invoegen** het jaarverslag pagina 3. **Opslaan**. Verwacht: opgeslagen.
 3. Herlaad de pagina en open de notitie. Verwacht: dezelfde opmaak en de bron
@@ -148,7 +165,7 @@ Akkoord als elke stap de verwachte uitkomst heeft.
 
 ## Buiten deze opdracht
 
-- Zoeken in notities (F2.3), met zoektekst en zoekvector.
+- Zoeken in notities (F2.3): zoekvector, zoekroute, zoekveld en herbouw.
 - Versiegeschiedenis, verwijderen, delen of exporteren van notities.
 - Andere verwijzingen (naar analyses, snapshots of het web) en tabellen of afbeeldingen.
 - Een CLI voor notities.
