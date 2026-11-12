@@ -18,13 +18,14 @@
   transcriptpassage.
 - **UI in de huisstijl** van aim_old met dossieroverzicht is geaccepteerd en gereleased
   (run 122); de acceptatieproef was ONVOLLEDIG en één reviewbevinding (middel) staat open.
+- **F2.2 notities** zijn gebouwd, geaccepteerd en gereleased (run 124, merge `1fdfb1a`); het
+  ontwerp van het notitiescherm volgde in run 125 (merge `60c553e`).
 - **Gedeeltelijk:** F2.1 is gebouwd (identiteit, aanmaken, zoeken, aandelenklasse); het bewijs
-  met twee aandelen wacht op notities, en review en eigenaaracceptatie van zoeken en
+  met twee aandelen wacht op F2.3 en opdracht 3, en review en eigenaaracceptatie van zoeken en
   aandelenklasse ontbreken.
-- **Niet gestart:** F2.2 notities (spec ter beoordeling; de afgesproken bouwvolgorde laat de
-  start nu toe) en F2.3 zoeken in notities.
+- **Niet gestart:** F2.3 zoeken in notities (spec wacht op drie keuzes van Erwin).
 
-**Volgende opdracht:** 1 (F2.2 notities); de keuzes in de spec zijn op 12 november genomen. Opdracht 5
+**Volgende opdracht:** 2 (F2.3 zoeken in notities); de spec wacht op drie keuzes. Opdracht 5
 mag als documentwerk parallel lopen.
 
 Status gecontroleerd op 12 november tegen `main` (`b785856`, gelijk aan `origin/main`),
@@ -76,7 +77,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 
 ### Opdrachten
 
-- [ ] **1. F2.2 notities** — sluit F2.2. Tiptap-notities met opmaak, ondersteunde verwijzingen en consistente revisies bouwen; opslaan, heropenen en wijzigen aantonen volgens de techstack. De [spec voor notities](../.ai/features/.archive/f2-2-notities/spec.md) is op 11 november opgesteld; Erwin heeft op 12 november de vijf keuzes genomen, met verwijderen van notities als aanvulling op de spec. Bouwvolgorde op 11 november door Erwin vastgesteld: na de merge van F2.8 zoeken starten vanaf de bijgewerkte `main`, met de dan volgende migratie. F2.8 zoeken staat sinds 11 november op `main` (`ce30518`, migratie 0016); de bouw is niet gestart.
+- [x] **1. F2.2 notities** — sluit F2.2. Tiptap-notities met opmaak, ondersteunde verwijzingen en consistente revisies; opslaan, heropenen en wijzigen. [Spec](../.ai/features/.archive/f2-2-notities/spec.md). Gebouwd in run 123 en 124; acceptatie AKKOORD op `33bfa42`, op 12 november door Erwin geaccepteerd en gereleased (merge `1fdfb1a`, `artifacts/release-20261112T125749Z.log`). Zie het [verslag](../.ai/features/.archive/f2-2-notities/implementation/report.md).
 - [ ] **2. F2.3 zoeken in notities** — sluit F2.3. [Spec](../.ai/features/f2-3-zoeken-notities/spec.md) op 12 november opgesteld; wacht op beoordeling door Erwin, met drie keuzes. zoeken in notities met afgeleide zoektekst en herbouw realiseren; gewijzigde/verwijderde tekst mag niet als actuele treffer blijven bestaan.
 - [ ] **3. F2.1 met twee echte aandelen** — sluit F2.1. [Spec](../.ai/features/f2-1-twee-aandelen/spec.md) op 12 november opgesteld; wacht op beoordeling door Erwin, met vier keuzes. F2.1 volledig aantonen met twee echte aandelen, ieder met een eigen notitie en document. Documenten bestaan; notities (F2.2) ontbreken. Definitieve review- en eigenaaracceptatie van zoeken/aandelenklasse zijn in de beschikbare verslagen nog niet vastgelegd. Neem de open acceptatiepunten mee: de snapshotstap van `verify-f2.9-live.sh` (run 121) en de open reviewbevinding en browserstappen van de UI (run 122).
 - [x] **Herstel SEC-2026-01: één geldige identifier per leverancier per effect** — buiten de nummering, vóór opdracht 4. [Spec](../.ai/features/.archive/sec-identifier-per-effect/spec.md). Gebouwd in run 126, op 12 november door Erwin geaccepteerd en gereleased (merge `b0d1274`, `artifacts/release-20261112T163201Z.log`); acceptatie ONVOLLEDIG door een ontbrekende notering op Euronext Brussel. Zie het [verslag](../.ai/features/.archive/sec-identifier-per-effect/implementation/report.md) en het [moduleverslag Securities](onderhoud/securities.md#herstelpakket).
@@ -164,7 +165,7 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 - [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
 - [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
 - [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): leveranciersdata alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
-- [ ] Ontwerp van het notitiescherm verbeteren: lijst, actieve notitie, knoppen, lange notities en werkbalk. [Spec](../.ai/features/f2-2-notities-ontwerp/spec.md) op 12 november opgesteld; wacht op beoordeling door Erwin, met twee keuzes.
+- [x] Ontwerp van het notitiescherm verbeteren: lijst, actieve notitie, knoppen, lange notities en werkbalk. [Spec](../.ai/features/f2-2-notities-ontwerp/spec.md). Gebouwd in run 125; acceptatie AKKOORD, op 12 november gereleased (merge `60c553e`, `artifacts/release-20261112T151050Z.log`). De lus sloeg het archiveren en het runspoor over, omdat de hoofdmap toen ongecommitte wijzigingen had; de spec staat daardoor nog niet in het archief.
 - [ ] SEC-2026-02: wijs de eigenaar van het actuele Securities-contract aan en werk de verwijzing in de [codestandaard](../.claude/rules/coding-standards.md#referentiepatroon-securities) bij. Trigger: de volgende wijziging aan de codestandaard of het implementatieplan, uiterlijk vóór opdracht 4. Zie het [moduleverslag Securities](onderhoud/securities.md).
 - [ ] SEC-2026-03: bepaal welke "relevante wijzigingen" Securities volgens het [MVP](aimm_mvp.md) moet bewaren, en in welke fase. Trigger: de specificatie van fase 6 of het eerste echte aandeel met een naam- of tickerwijziging.
 - [ ] SEC-2026-04, -05 en -06: leg de tekstregels voor effectidentiteit vast in de README of verwerp ze: 1–200 tekens, stuurtekens ook bij hernoemen, hoofdletters voor ISIN, MIC en ticker. Trigger: de volgende wijziging aan de tekst- of normalisatieregels in `securities/api.py` (`_text`, `rename_security`, de normalisatie van ISIN, MIC en ticker); voor -06 uiterlijk vóór het eerste aandeel dat handmatig met een ticker in kleine letters wordt ingevoerd.
