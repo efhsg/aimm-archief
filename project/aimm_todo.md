@@ -24,6 +24,9 @@
 - **Niet gestart:** F2.2 notities (spec ter beoordeling; de afgesproken bouwvolgorde laat de
   start nu toe) en F2.3 zoeken in notities.
 
+**Volgende opdracht:** 1 (F2.2 notities); de spec wacht op de keuzes van Erwin. Opdracht 5
+mag als documentwerk parallel lopen.
+
 Status gecontroleerd op 12 november tegen `main` (`b785856`, gelijk aan `origin/main`),
 het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis, uitvoeringsverslagen en
 release-/deploylogs. Afgevinkte bouwtaken betekenen niet automatisch volledige fase- of
@@ -47,6 +50,8 @@ Vink een taak pas af wanneer het resultaat is gerealiseerd en de bijbehorende
 controle is uitgevoerd. Verwijs bij afgeronde taken naar het uitvoeringsbewijs;
 houd niet-uitgevoerde controles open. Het implementatieverslag bevat bewijs en
 beperkingen, geen tweede taakstatus. Configuratiewaarden staan bij de documenteigenaar.
+De genummerde opdrachten per fase zijn de vaste uitvoeringsvolgorde; zie
+[workflow → Ontwikkelcyclus](../.claude/rules/workflow.md#ontwikkelcyclus).
 
 Agents draaien de snelle controles (laag 1) en Docker/Compose (laag 2) zelf in de
 PromptManager-runner, laag 2 via de agent-Engine; Erwin richt die eenmalig in. Zie het
@@ -69,6 +74,15 @@ AIMM blijft zelfstandig zonder PromptManager draaien.
 
 Acceptatie: F2.1–F2.9 in het plan van aanpak.
 
+### Opdrachten
+
+- [ ] **1. F2.2 notities** — sluit F2.2. Tiptap-notities met opmaak, ondersteunde verwijzingen en consistente revisies bouwen; opslaan, heropenen en wijzigen aantonen volgens de techstack. De [spec voor notities](../.ai/features/f2-2-notities/spec.md) is op 11 november opgesteld en wacht op beoordeling door Erwin, met vier keuzes. Bouwvolgorde op 11 november door Erwin vastgesteld: na de merge van F2.8 zoeken starten vanaf de bijgewerkte `main`, met de dan volgende migratie. F2.8 zoeken staat sinds 11 november op `main` (`ce30518`, migratie 0016); de bouw is niet gestart.
+- [ ] **2. F2.3 zoeken in notities** — sluit F2.3. zoeken in notities met afgeleide zoektekst en herbouw realiseren; gewijzigde/verwijderde tekst mag niet als actuele treffer blijven bestaan.
+- [ ] **3. F2.1 met twee echte aandelen** — sluit F2.1. F2.1 volledig aantonen met twee echte aandelen, ieder met een eigen notitie en document. Documenten bestaan; notities (F2.2) ontbreken. Definitieve review- en eigenaaracceptatie van zoeken/aandelenklasse zijn in de beschikbare verslagen nog niet vastgelegd. Neem de open acceptatiepunten mee: de snapshotstap van `verify-f2.9-live.sh` (run 121) en de open reviewbevinding en browserstappen van de UI (run 122).
+- [ ] **4. Afsluiting fase 2** — sluit F2.1–F2.9. Eén doorloop met per criterium voldaan, niet voldaan of niet geverifieerd, volgens het [plan van aanpak](aimm_plan_van_aanpak.md#10-opleveren-en-verdergaan).
+
+### Afgerond
+
 - [x] F2.5 — Vóór de eerste echte import: databaseback-up volgens het [back-upbeleid](aimm_techstack.md#back-up--vastgesteld) (dagelijks, maximaal 30, maken en herstellen via het beheermenu). Gebouwd, geverifieerd, gereviewd (PASS) en gemerged; zie het [verslag](aimm_implementation_report.md#databaseback-up-claude-1-november) en de [review](aimm_implementation_report.md#review-db-backup-claude-claudeai).
 - [x] Na de merge: `/srv/aimm-backups` op de host aanmaken met eigenaar `pma-docker` (de containerroot van de rootless agent-Engine), `AIMM_BACKUP_DIR=/srv/aimm-backups` in de `.env` van main zetten, aimm-dev bijwerken (ook `db` op de image `aimm-dev-db`) en de eerste back-up van main in die map controleren. Zie het [verslag](aimm_implementation_report.md#main-schrijft-naar-srvaimm-backups-claude-1-november).
 - [x] Schijfgebruik van de agent-Engine: dependencylagen gedeeld, e2e-images alleen tijdens een run, geen anoniem volume van `backup`. Gebouwd, geverifieerd, gereviewd (PASS) en gemerged; aimm-dev bijgewerkt en de Engine opgeruimd. Zie het [verslag](aimm_implementation_report.md#schijfgebruik-van-de-agent-engine-claude-1-november).
@@ -80,11 +94,8 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] Acceptatieomgeving voor loops van PromptManager (`.promptmanager/acceptance-start.sh`): elke loop biedt zijn resultaat vóór de merge aan in een eigen stack met seeddata. Opdracht: [acceptance-start](opdrachten/acceptance-start.md). Gebouwd, geverifieerd, gereviewd (PASS), gemerged en op aimm-dev gedeployd. Open: de acceptatie-URL in de browser van Erwin. Zie het [verslag](aimm_implementation_report.md#merge-ci-en-deploy-acceptance-start-claude-8-november-2026).
 - [x] Releasebeveiliging volgens de [spec](../.ai/features/.archive/release-beveiliging/spec.md): ongecommitte Markdown buiten de buildcontext houdt de deploy niet tegen, `deploy.sh --check` als voorcontrole van `release.sh` vóór de merge, een migratietest in laag 1 (één head, unieke ID's) en de lusregel voor migratienummers. Gebouwd, geverifieerd, gereviewd (FAIL, hersteld in `50916be`), gemerged (`c94054a`, CI groen) en op aimm-dev gedeployd. Zie het [verslag](aimm_implementation_report.md#merge-ci-en-deploy-releasebeveiliging-claude-11-november-2026).
 - [x] Lichtere verify volgens de [spec](../.ai/features/.archive/lichtere-verify/spec.md): `verify-browser.sh` voor route- en clientwijzigingen, gerichtere selectie in `verify-select.sh`, EODHD-herstelcontrole in `verify-backup`, één doorloop per ronde en een kortere `verify-f2.6`. Gebouwd en geverifieerd op de branch, gereviewd (PASS t/m `57c8b48`, geen bevindingen) en afgerond, op 12 november gemerged (`4d8ec1d`, CI groen) en naar aimm-dev gedeployd; eigenaaracceptatie open. Zie het [verslag](aimm_implementation_report.md#lichtere-verify-claude-12-november-2026) en de [merge](aimm_implementation_report.md#merge-ci-en-deploy-lichtere-verify-claude-12-november-2026).
-- [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
-- [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): leveranciersdata alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
 - [x] Identiteit, handmatig aanmaken en dossierbasis voor echte aandelen bouwen. Gereviewd, gemerged en gedeployd; zie het [verslag](aimm_implementation_report.md#merge-ci-en-deploy-f21-claude-3-november-2026).
 - [x] Zoeken bij het aanmaken en aandelenklasse als vaste keuze bouwen en technisch verifiëren. Beide staan op `main`; zie de verslagen van [zoeken](../.ai/features/.archive/f2-1-zoeken/implementation/report.md) en [aandelenklasse](../.ai/features/.archive/f2-1-aandelenklasse/implementation/report.md).
-- [ ] F2.1 volledig aantonen met twee echte aandelen, ieder met een eigen notitie en document. Documenten bestaan; notities (F2.2) ontbreken. Definitieve review- en eigenaaracceptatie van zoeken/aandelenklasse zijn in de beschikbare verslagen nog niet vastgelegd.
 - [x] Vóór implementatie van de canonical datamodellen en opslag een validatieronde van de **eigen getypeerde AIMM-structuur** uitvoeren. Toets met concrete EODHD-fixtures en bruikbare voorbeelden uit `aim_old`: veldbetekenis en mapping, datatypes/precisie, eenheden/valuta, boekjaren en verslagperioden, ontbrekende waarden, bronherkomst en revisies. Leg bevindingen en de gevalideerde structuur vast; neem oude aannames niet ongecontroleerd over. Uitgevoerd en beoordeeld (PASS met voorwaarden); zie de [canonical-validatie](aimm_canonical_validatie.md). Voorwaarde vóór de acceptatie van F2.7: de [aansluiting op het jaarverslag](aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur) van D&A, schuld met of zonder leases, capex en leasebetalingen; vervuld voor 2025/2024 op 7 november.
 - [x] Minimale Ahold-gegevenslijst, begrippencatalogus en pure volledigheidscontrole bouwen en met volledige/onvolledige synthetische snapshots verifiëren. Catalogusversie 2 kwam met [run 94](../.ai/features/.archive/f2-7/implementation/report.md#run-94-validatie-op-main); versie 3 staat hieronder. Dit bewijst nog geen volledige echte dataset.
 - [x] F2.7 jaarverslagaansluiting 2025/2024 volgens de [spec](../.ai/features/.archive/f2-7-jaarverslagaansluiting/spec.md): alle vier groepen hebben een bronroute; voor leases zijn betalingen inclusief rente verplicht en is de afzonderlijke hoofdsom V*. PDF-bronpakket met hashes en visuele controle afgerond; op 7 november door Erwin geaccepteerd (twee eigenaarcontroles akkoord). Zie het [verslag](../.ai/features/.archive/f2-7-jaarverslagaansluiting/implementation/report.md#eigenaaracceptatie--7-november-2026). Andere jaren en kwartalen blijven onbevestigd.
@@ -99,63 +110,56 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] Eerste leveranciersadapter (EODHD) binnen Evidence bouwen: gerichte import, blijvende ruwe leveringen, genormaliseerde koersen/dividenden/splitsingen en herkomst. `fundamentals` wordt alleen ruw bewaard; financiële normalisatie staat hierboven open. Opdracht: [F2.6 EODHD-import](opdrachten/f2.6-eodhd-import.md). Gebouwd, geverifieerd, ook live; gereviewd (PASS), herstel verwerkt, gemerged en op aimm-dev gedeployd. Zie het [verslag](aimm_implementation_report.md#merge-ci-en-deploy-f26-claude-3-november-2026).
 - [x] Fixture en echte import toetsen; lokale dataset met geblokkeerde leverancierstoegang lezen en herstellen. Geverifieerd met F2.6, gemerged en gedeployd.
 - [x] F2.4: documentopslag per aandeel met back-up en herstel bouwen en verifiëren. Op 6 november geaccepteerd door Erwin (run 96); zie [bouw](../.ai/features/.archive/f2-4/implementation/report.md) en [herstel met herhaalbare back-upcontrole](../.ai/features/.archive/f2-4-herstel/implementation/report.md). Staat op `main`.
-- [ ] F2.2: Tiptap-notities met opmaak, ondersteunde verwijzingen en consistente revisies bouwen; opslaan, heropenen en wijzigen aantonen volgens de techstack. De [spec voor notities](../.ai/features/f2-2-notities/spec.md) is op 11 november opgesteld en wacht op beoordeling door Erwin, met vier keuzes. Bouwvolgorde op 11 november door Erwin vastgesteld: na de merge van F2.8 zoeken starten vanaf de bijgewerkte `main`, met de dan volgende migratie. F2.8 zoeken staat sinds 11 november op `main` (`ce30518`, migratie 0016); de bouw is niet gestart.
-- [ ] F2.3: zoeken in notities met afgeleide zoektekst en herbouw realiseren; gewijzigde/verwijderde tekst mag niet als actuele treffer blijven bestaan.
 - [x] F2.8: verplicht, corrigeerbaar brontype per document bouwen en technisch verifiëren, inclusief reviewherstel. Staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-brontype/implementation/report.md).
 - [x] F2.8: tekstextractie per fysieke PDF-pagina of tekstpassage met zichtbare foutstatussen bouwen en technisch verifiëren, inclusief reviewherstel. Staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-tekstextractie/implementation/report.md).
 - [x] F2.8: leesweergave met navigatie, foutafhandeling en toetsenbordbediening bouwen en technisch verifiëren. Herstel R1 en R2 staat op `main`; zie het [verslag](../.ai/features/.archive/f2-8-leesweergave/implementation/report.md).
 - [x] F2.8 afronden: zoeken in passages (stap 3), met treffers onder de juiste bronrevisie en pagina/passage; daarna de aansluiting voor F2.7 (stap 4). Zoeken volgens de [spec](../.ai/features/.archive/f2-8-zoeken/spec.md) (na de [triage](aimm_implementation_report.md#triage-spec-f28-zoeken-codex-11-november-2026)) is gebouwd in run 119 (migratie 0016, HTTP `/passages?q=…`, zoekveld en klik naar de lezer, `verify-f2.8-live.sh`), gereviewd (vijf keer FAIL met herstel, daarna PASS), op de branch met een echt Ahold-jaarverslag beproefd (111 pagina's, treffer op p. 3; AKKOORD), op 11 november door Erwin geaccepteerd, gemerged en gereleased (`ce30518`); zie het [verslag](../.ai/features/.archive/f2-8-zoeken/implementation/report.md). Daarmee is ook de open proef met een echt jaarverslag uitgevoerd. De aansluiting voor F2.7 loopt via het document als bron van een waarneming in F2.9 (run 113). Afzonderlijke review- en eigenaaracceptatie van brontype, extractie en lezer zijn in de oudere verslagen niet vastgelegd; run 119 heeft extractie en lezer wel in de acceptatie gebruikt.
 - [x] Document toevoegen vanaf een URL volgens de [spec](../.ai/features/.archive/document-url/spec.md): herbruikbare poort `WebSource` met adresbeveiliging en grenzen, `html_passages` voor HTML-documenten, herkomst per document, HTTP-route en veld in het dossier. Gebouwd in run 114 (migratie 0014, `verify-document-url-live.sh`), gereviewd (acht keer FAIL met herstel, daarna PASS), op de branch beproefd (AKKOORD) en op 10 november door Erwin geaccepteerd, gemerged en gereleased (`234e597`); zie het [verslag](../.ai/features/.archive/document-url/implementation/report.md).
 - [x] UI in de huisstijl van aim_old volgens de [spec](../.ai/features/.archive/ui-huisstijl/spec.md), met het ontwerpcanvas "AIMM schermen" van 11 november en een dossieroverzicht voor de belegger. Gebouwd in run 122, gereviewd (drie keer FAIL met herstel, daarna PASS met één open bevinding middel), acceptatieproef ONVOLLEDIG, op 12 november door Erwin geaccepteerd, gemerged en gereleased (`ffe8c68`); zie het [verslag](../.ai/features/.archive/ui-huisstijl/implementation/report.md). Open: een vindplaatslink scrolt op 375 px vóór het laden van de documenttekst, waardoor de kop van de lezer buiten beeld valt; stap 4 van de acceptatietest en de donkere modus zijn na herstelronde 3 niet opnieuw in de browser bekeken; vergelijking met het canvas niet uitgevoerd.
-- [ ] Spreker per transcriptpassage vastleggen volgens [canonical-validatie §6](aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker). Passages bestaan inmiddels, maar naam, functie en organisatie van de spreker ontbreken nog.
 
 ## Fase 3 — Eerste financiële analyse
 
 Acceptatie: F3.1–F3.6 in het plan van aanpak.
 
-- [ ] Het financiële contract harmoniseren met de dan actuele methode vóór financiële code en de minimale gegevenslijst daartegen bevestigen.
-- [ ] De kleine Ahold-methodeset vastleggen met vakbronnen, toepassingsgrenzen en onafhankelijke controlevoorbeelden volgens [kennisborging](aimm_kennisborging.md).
-- [ ] Erwin de eenmalige inhoudelijke beoordeling van methodeset en Ahold-dossier laten organiseren; bevindingen en afhandeling vastleggen. Tot uitvoering blijft deze validatie open.
-- [ ] Analytics en versieopslag bouwen met onafhankelijk controleerbare rekengevallen.
-- [ ] Ahold doorrekenen met opgeslagen invoer; reproduceerbaarheid en nul leveranciersaanroepen bij herhaalde analyses aantonen.
-- [ ] Bewijzen dat een handmatige correctie alleen een nieuwe analysevariant beïnvloedt en de eerdere analyse intact laat.
+- [ ] **5. Financieel contract en methodeset** — sluit F3.1 deels. Documentwerk; mag parallel aan opdracht 1–3 lopen. Het financiële contract harmoniseren met de dan actuele methode vóór financiële code en de minimale gegevenslijst daartegen bevestigen. De kleine Ahold-methodeset vastleggen met vakbronnen, toepassingsgrenzen en onafhankelijke controlevoorbeelden volgens [kennisborging](aimm_kennisborging.md). Erwin de eenmalige inhoudelijke beoordeling van methodeset en Ahold-dossier laten organiseren; bevindingen en afhandeling vastleggen. Tot uitvoering blijft deze validatie open. Plan die beoordeling nu: ze ligt op het kritieke pad van fase 3.
+- [ ] **6. Rekenkern met kleine gevallen** — sluit F3.2. Analytics en versieopslag bouwen met onafhankelijk controleerbare rekengevallen.
+- [ ] **7. Runopslag, herhalen en varianten** — sluit F3.3 en F3.6. Een opgeslagen run herhalen en één aanname in een nieuwe variant wijzigen. Bewijzen dat een handmatige correctie alleen een nieuwe analysevariant beïnvloedt en de eerdere analyse intact laat.
+- [ ] **8. Ahold door de hele keten** — sluit F3.4 en F3.5. Ahold doorrekenen met opgeslagen invoer; reproduceerbaarheid en nul leveranciersaanroepen bij herhaalde analyses aantonen.
+- [ ] **9. Afsluiting fase 3** — sluit F3.1–F3.6. Bevindingen van de inhoudelijke beoordeling verwerken; daarna één doorloop met een oordeel per criterium.
 
 ## Fase 4 — Efficiënte actualisatie en uitbreiding
 
 Acceptatie: F4.1–F4.6 in het plan van aanpak.
 
-- [ ] Bestaande EODHD-import uitbreiden voor de databehoeften uit fase 3. F2.6 bevat al actualiteitsregels, expliciete force-refresh en hergebruik van identieke leveringen; zie het [verslag](aimm_implementation_report.md#f26-eodhd-import-en-lokaal-leespad-claude-3-november-2026). Aanvullende financiële datasets en de volledige F4-acceptatie blijven open.
-- [ ] SEC-XBRL als tweede implementatie van de [rapportagebron](../.ai/features/.archive/esef-import/spec.md) bouwen bij de start van het Micron-dossier, volgens [besluit 9](aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur): de XBRL-gegevens van de SEC (`companyfacts` per CIK) als primaire bron voor jaar- én kwartaalcijfers van een Amerikaans effect. Contract, opslag, koppeling, bevestiging en het identiteitsscherm bestaan dan al; nieuw zijn de adapter (CIK zoeken via de SEC, User-Agent met contactgegevens), een US GAAP-tabel per begrip en de afleiding van losse kwartalen uit cumulatieve perioden. Andere landen (VK, Japan, overig) pas bij een concreet aandeel; tot dan geldt de terugval met jaarverslag-PDF en EODHD, met bevestiging per waarde.
-- [ ] Hergebruik, requesttellingen, leverancierscorrecties en behoud van historische snapshots controleren; ook conflicten met geselecteerde handmatige correcties toetsen.
-- [ ] PostgreSQL-worker toevoegen bij de eerste taak die duurzame achtergrondverwerking nodig heeft; herhaling en onderbreking controleren. Tekstextractie gebruikt nu `BackgroundTasks` in het API-proces; na procesuitval kan `bezig` blijven staan en is handmatig herstarten nodig. Zie [extractieverslag](../.ai/features/.archive/f2-8-tekstextractie/implementation/report.md#open-punten).
-- [ ] Fixturecontroles en een beperkte echte leveranciersimport uitvoeren.
+- [ ] **10. Import aanvullen voor fase 3** — sluit F4.1, F4.2, F4.4 en F4.5. Bestaande EODHD-import uitbreiden voor de databehoeften uit fase 3. F2.6 bevat al actualiteitsregels, expliciete force-refresh en hergebruik van identieke leveringen; zie het [verslag](aimm_implementation_report.md#f26-eodhd-import-en-lokaal-leespad-claude-3-november-2026). Aanvullende financiële datasets en de volledige F4-acceptatie blijven open. Fixturecontroles en een beperkte echte leveranciersimport uitvoeren.
+- [ ] **11. Worker en onderbroken import** — sluit F4.3. PostgreSQL-worker toevoegen bij de eerste taak die duurzame achtergrondverwerking nodig heeft; herhaling en onderbreking controleren. Tekstextractie gebruikt nu `BackgroundTasks` in het API-proces; na procesuitval kan `bezig` blijven staan en is handmatig herstarten nodig. Zie [extractieverslag](../.ai/features/.archive/f2-8-tekstextractie/implementation/report.md#open-punten).
+- [ ] **12. Conflict met een gekozen correctie en afsluiting fase 4** — sluit F4.6. Hergebruik, requesttellingen, leverancierscorrecties en behoud van historische snapshots controleren; ook conflicten met geselecteerde handmatige correcties toetsen. Daarna één doorloop met een oordeel per criterium.
+- [ ] **13. SEC-XBRL voor Micron**. Nodig voor F6.4. SEC-XBRL als tweede implementatie van de [rapportagebron](../.ai/features/.archive/esef-import/spec.md) bouwen bij de start van het Micron-dossier, volgens [besluit 9](aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur): de XBRL-gegevens van de SEC (`companyfacts` per CIK) als primaire bron voor jaar- én kwartaalcijfers van een Amerikaans effect. Contract, opslag, koppeling, bevestiging en het identiteitsscherm bestaan dan al; nieuw zijn de adapter (CIK zoeken via de SEC, User-Agent met contactgegevens), een US GAAP-tabel per begrip en de afleiding van losse kwartalen uit cumulatieve perioden. Andere landen (VK, Japan, overig) pas bij een concreet aandeel; tot dan geldt de terugval met jaarverslag-PDF en EODHD, met bevestiging per waarde.
 
 ## Fase 5 — AI-dialogen en opdrachten
 
 Acceptatie: F5.1–F5.7 in het plan van aanpak.
 
-- [ ] Eerst de [CLI-proef](aimm_chat_architecture.md#cli-proef-vóór-de-volledige-ai-integratie) uitvoeren.
-- [ ] Codex aansluiten volgens de [minimale eerste uitvoering](aimm_chat_architecture.md#minimale-eerste-uitvoering).
-- [ ] Dialogen en headless opdrachten op dezelfde interne AIMM-uitvoering aansluiten.
-- [ ] Passagegebonden brongebruik en inhoudelijk juiste verwijzingen naar PDF-pagina's of tekstpassages verifiëren.
-- [ ] Kwalitatieve conclusies toetsen op onderscheid tussen feiten, aannames en gevolgtrekkingen, onzekerheden en relevant tegenbewijs volgens kennisborging.
-- [ ] Kwalitatief onderzoek met geselecteerde bronnen realiseren; CLI-ondersteuning voor gericht webonderzoek aantonen vóór aanbieden, anders de aangeleverde-bronnenroute gebruiken.
-- [ ] Streaming, annulering, toolrechten en fout-/herstelgedrag controleren volgens het chatontwerp.
-- [ ] Persistente CLI-opslag verifiëren; CLI-sessies vallen buiten de [back-up](aimm_techstack.md#back-up--vastgesteld).
-- [ ] Claude aansluiten en diens abonnementslogin en sessiehervatting afzonderlijk bewijzen.
+- [ ] **14. CLI-proef met Codex** — sluit F5.1 voor Codex. Eerst de [CLI-proef](aimm_chat_architecture.md#cli-proef-vóór-de-volledige-ai-integratie) uitvoeren.
+- [ ] **15. Codex: chat en headless** — sluit F5.2–F5.4. Codex aansluiten volgens de [minimale eerste uitvoering](aimm_chat_architecture.md#minimale-eerste-uitvoering). Dialogen en headless opdrachten op dezelfde interne AIMM-uitvoering aansluiten. Streaming, annulering, toolrechten en fout-/herstelgedrag controleren volgens het chatontwerp.
+- [ ] **16. Passage als bron en kwalitatief onderzoek** — sluit F5.6 en F5.7. Passagegebonden brongebruik en inhoudelijk juiste verwijzingen naar PDF-pagina's of tekstpassages verifiëren. Kwalitatieve conclusies toetsen op onderscheid tussen feiten, aannames en gevolgtrekkingen, onzekerheden en relevant tegenbewijs volgens kennisborging. Kwalitatief onderzoek met geselecteerde bronnen realiseren; CLI-ondersteuning voor gericht webonderzoek aantonen vóór aanbieden, anders de aangeleverde-bronnenroute gebruiken.
+- [ ] **17. Claude, sessies en afsluiting fase 5** — sluit F5.1 voor Claude en F5.5. Claude aansluiten en diens abonnementslogin en sessiehervatting afzonderlijk bewijzen. Persistente CLI-opslag verifiëren; CLI-sessies vallen buiten de [back-up](aimm_techstack.md#back-up--vastgesteld). Daarna één doorloop F5.1–F5.7 met een oordeel per criterium.
 
 ## Fase 6 — Beslissingsondersteuning en leren
 
 Acceptatie: F6.1–F6.5 in het plan van aanpak.
 
-- [ ] Scenario's, analyseworkflows, dashboards en export op dezelfde rekenkern aansluiten.
-- [ ] Beslissingen, revisievergelijking en forecastevaluatie realiseren; afwijkingen waar onderbouwbaar verklaren volgens kennisborging, met behoud van oorspronkelijke verwachtingen.
-- [ ] De geharmoniseerde MVP-criteria en volledig herstel toetsen met Ahold, Micron en gerichte fictieve gevallen.
+- [ ] **18. Scenario's, dashboard en export** — sluit F6.1. Scenario's, analyseworkflows, dashboards en export op dezelfde rekenkern aansluiten.
+- [ ] **19. Beslissingen, revisies en forecasts** — sluit F6.2 en F6.3. Beslissingen, revisievergelijking en forecastevaluatie realiseren; afwijkingen waar onderbouwbaar verklaren volgens kennisborging, met behoud van oorspronkelijke verwachtingen.
+- [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. De geharmoniseerde MVP-criteria en volledig herstel toetsen met Ahold, Micron en gerichte fictieve gevallen. Daarna één doorloop F6.1–F6.5 met een oordeel per criterium.
 
 ## Nice-to-have — geen oplevervoorwaarde
 
 - [x] Laag 2 in de PromptManager-runner beschikbaar; zie het [archief fase 1](aimm_implementation_report_phase1.md#gebruiksketen-31-oktober).
 - [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
+- [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
+- [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): leveranciersdata alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
+- [ ] Spreker per transcriptpassage vastleggen volgens [canonical-validatie §6](aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker). Passages bestaan inmiddels, maar naam, functie en organisatie van de spreker ontbreken nog.
 
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt
 pas toegevoegd wanneer een concrete behoefte dat rechtvaardigt.

@@ -72,9 +72,15 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   - YAGNI: wijs per toevoeging de aanleiding aan; zonder aanleiding eruit.
   - KISS: wat kan eruit zonder verlies?
 - Een bouwer reviewt niet zijn eigen werk. Na het herstel volgt geen tweede review.
-- Een opdracht vraagt niet meer dan de acceptatie van haar F-item in het
-  [plan van aanpak](../../project/aimm_plan_van_aanpak.md); een verfijning komt onder
-  Nice-to-have in de [todo](../../project/aimm_todo.md).
+- De genummerde opdrachten in de [todo](../../project/aimm_todo.md) zijn de vaste
+  volgorde. Alleen de eerstvolgende wordt gebouwd, één tegelijk; intussen mag de spec
+  van de volgende worden geschreven.
+- Een spec noemt bovenaan de acceptatie-ID's uit het
+  [plan van aanpak](../../project/aimm_plan_van_aanpak.md) die ze sluit, en vraagt niet
+  meer. Een verfijning komt onder Nice-to-have in de todo. Open keuzes staan genummerd
+  bovenaan, met een aanbeveling; Erwin beoordeelt een spec dezelfde dag.
+- Een fase eindigt met één afsluitende doorloop met een oordeel per criterium, vóór de
+  volgende fase start.
 - Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is. Bij
   Verificatie noemt ze alleen bewijs dat specifiek is voor de opdracht (een live-proef,
   voorbeelden); welke verify-scripts nodig zijn, volgt uit `testing.md` → Welke
@@ -120,8 +126,8 @@ budget op, dan kiest Erwin: verhogen of stoppen. De lus werkt in deze volgorde:
    Acceptatietest eigenaar uit, inclusief een live verify-script dat de test noemt; het
    advies is AKKOORD, ONVOLLEDIG of AFKEUREN. Erwin beslist. Een afkeuring gaat terug naar
    herstel; de versie bereikt `main` dan niet.
-4. Eén loop tegelijk in de merge- en deployfase van het project; bouwen gebeurt parallel
-   in eigen worktrees. De branch wordt bijgewerkt met `main`, daarna `release_command`
+4. Eén loop tegelijk in de merge- en deployfase van het project; bouwen gebeurt in een
+   eigen worktree. De branch wordt bijgewerkt met `main`, daarna `release_command`
    (`scripts/release.sh`: merge, `check.sh`, push, deploy); zie de
    [README](../../README.md#release-voor-de-lus-van-promptmanager). Een update zonder
    conflict, of met een conflict in alleen Markdown, houdt het akkoord en vraagt geen
