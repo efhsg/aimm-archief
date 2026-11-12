@@ -51,6 +51,14 @@ export type SnapshotInfo = components["schemas"]["SnapshotResponse"];
 export type SnapshotValueInfo = components["schemas"]["SnapshotValueResponse"];
 export type CombinationInfo = components["schemas"]["CombinationResult"];
 type SnapshotSource = components["schemas"]["SnapshotSource"];
+export type NoteSummary = components["schemas"]["NoteSummaryResponse"];
+export type NoteInfo = components["schemas"]["NoteDetailResponse"];
+export type NoteSource = components["schemas"]["NoteSourceResponse"];
+export type NoteContent = NoteInfo["content"];
+type JsonValue = components["schemas"]["JsonValue"];
+type NoteSaved = components["schemas"]["NoteResponse"];
+type NoteRequest = components["schemas"]["NoteRequest"];
+type NoteUpdateRequest = components["schemas"]["NoteUpdateRequest"];
 
 export type ApiErrorKind =
   | "unauthorized"
@@ -109,7 +117,7 @@ async function httpError(response: Response): Promise<ApiError> {
 async function request(
   path: string,
   signal: AbortSignal,
-  init: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; file?: File; timeoutMs?: number } = {},
+  init: { method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; body?: unknown; file?: File; timeoutMs?: number } = {},
 ): Promise<Response> {
   const timeout = AbortSignal.timeout(init.timeoutMs ?? TIMEOUT_MS);
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -921,6 +929,91 @@ export async function listSnapshots(securityId: string, signal: AbortSignal): Pr
 
 export async function getSnapshot(securityId: string, snapshotId: string, signal: AbortSignal): Promise<SnapshotInfo> {
   return parseSnapshot(await requestJson(`${snapshotsPath(securityId)}/${encodeURIComponent(snapshotId)}`, signal));
+}
+
+// --- Notities (F2.2) ---------------------------------------------------------------------
+// De backend controleert de inhoud; hier alleen of het antwoord JSON van de verwachte vorm is.
+
+function isJson(value: unknown, depth = 0): value is JsonValue {
+  if (depth > 64) return false;
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every((item) => isJson(item, depth + 1));
+  return isRecord(value) && Object.values(value).every((item) => isJson(item, depth + 1));
+}
+
+function parseContent(value: unknown): NoteContent {
+  if (isRecord(value) && value.type === "doc" && isJson(value)) return value;
+  throw unexpected();
+}
+
+function parseNoteSummary(value: unknown): NoteSummary {
+  if (!isRecord(value)) throw unexpected();
+  const { id, title, revision, updated_at } = value;
+  if (typeof id === "string" && typeof title === "string" && typeof revision === "number" &&
+      typeof updated_at === "string") {
+    return { id, title, revision, updated_at };
+  }
+  throw unexpected();
+}
+
+function parseNoteSaved(value: unknown): NoteSaved {
+  if (!isRecord(value)) throw unexpected();
+  const { id, security_id, schema_version, created_at } = value;
+  const { title, revision, updated_at } = parseNoteSummary(value);
+  if (typeof security_id === "string" && typeof schema_version === "number" &&
+      typeof created_at === "string" && typeof id === "string") {
+    return { id, security_id, title, content: parseContent(value.content), schema_version,
+      revision, created_at, updated_at };
+  }
+  throw unexpected();
+}
+
+function parseNoteSource(value: unknown): NoteSource {
+  if (!isRecord(value)) throw unexpected();
+  const { document_id, position, filename, withdrawn_at, available } = value;
+  const media_type = value.media_type === null ? null : MEDIA_TYPES.find((item) => item === value.media_type);
+  if (typeof document_id === "string" && typeof position === "number" && isNullableString(filename) &&
+      media_type !== undefined && isNullableString(withdrawn_at) && typeof available === "boolean") {
+    return { document_id, position, filename, media_type, withdrawn_at, available };
+  }
+  throw unexpected();
+}
+
+function notesPath(securityId: string, noteId?: string): string {
+  const base = `${securityPath(securityId)}/notes`;
+  return noteId === undefined ? base : `${base}/${encodeURIComponent(noteId)}`;
+}
+
+export async function listNotes(securityId: string, signal: AbortSignal): Promise<NoteSummary[]> {
+  const body = await requestJson(notesPath(securityId), signal);
+  if (!Array.isArray(body)) throw unexpected();
+  return body.map(parseNoteSummary);
+}
+
+export async function getNote(securityId: string, noteId: string, signal: AbortSignal): Promise<NoteInfo> {
+  const body = await requestJson(notesPath(securityId, noteId), signal);
+  if (!isRecord(body) || !Array.isArray(body.sources)) throw unexpected();
+  return { ...parseNoteSaved(body), sources: body.sources.map(parseNoteSource) };
+}
+
+// Eén poging, geen retry; een ongeldige titel of inhoud geeft 422 met de reden.
+export async function createNote(securityId: string, body: NoteRequest, signal: AbortSignal): Promise<NoteSaved> {
+  return parseNoteSaved(await requestJson(notesPath(securityId), signal, { method: "POST", body }));
+}
+
+// Een andere opgeslagen revisie geeft 409, een verwijderde notitie 404; er is dan niets gewijzigd.
+export async function updateNote(
+  securityId: string, noteId: string, body: NoteUpdateRequest, signal: AbortSignal,
+): Promise<NoteSaved> {
+  return parseNoteSaved(await requestJson(notesPath(securityId, noteId), signal, { method: "PUT", body }));
+}
+
+// Definitief, alleen bij deze revisie; een andere geeft 409 en wist niets.
+export async function deleteNote(
+  securityId: string, noteId: string, revision: number, signal: AbortSignal,
+): Promise<void> {
+  await request(`${notesPath(securityId, noteId)}?revision=${revision}`, signal, { method: "DELETE" });
 }
 
 export async function unlock(key: string, signal: AbortSignal): Promise<void> {

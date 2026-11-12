@@ -17,6 +17,7 @@ export const PARTS = [
   { id: "overzicht", label: "Overzicht" },
   { id: "bevestiging", label: "Bevestiging" },
   { id: "documenten", label: "Documenten" },
+  { id: "notities", label: "Notities" },
   { id: "bedrijfsdata", label: "Bedrijfsdata" },
   { id: "snapshots", label: "Snapshots" },
   { id: "gegevens", label: "Gegevens" },

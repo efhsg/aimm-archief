@@ -1,0 +1,308 @@
+"use client";
+
+import type { JSONContent } from "@tiptap/react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  NEW_NOTE, NoteEditor, sourceKey, type SourceDocument, type SourceLabels,
+} from "@/components/note-editor";
+import { Empty, Loading } from "@/components/ui";
+import {
+  ApiError, createNote, deleteNote, errorMessage, getNote, isUnauthorized, listDocuments, listNotes,
+  updateNote, type NoteSummary,
+} from "@/lib/api-client";
+
+type ListState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; notes: NoteSummary[] };
+
+// De geopende notitie. `id` is null zolang een nieuwe notitie niet is opgeslagen; `key` wisselt
+// bij elke (her)geladen inhoud, zodat de editor opnieuw begint.
+type Opened = {
+  key: number; id: string | null; revision: number; savedTitle: string;
+  content: JSONContent; labels: SourceLabels;
+};
+
+type SaveState =
+  | { status: "idle" } | { status: "saving" } | { status: "saved" }
+  | { status: "error"; message: string } | { status: "conflict" } | { status: "deleted" };
+
+type Ask = { label: string; text: ReactNode; confirm: string; cancel: string; onConfirm: () => void };
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
+}
+
+// Een modale vraag; Escape of de tweede knop annuleert.
+function Question({ ask, onClose }: { ask: Ask; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+    return () => element?.close();
+  }, []);
+  return (
+    <dialog ref={dialog} aria-label={ask.label} className="confirm note-question"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}>
+      <p>{ask.text}</p>
+      <button type="button" onClick={() => { onClose(); ask.onConfirm(); }}>{ask.confirm}</button>
+      <button type="button" autoFocus onClick={onClose}>{ask.cancel}</button>
+    </dialog>
+  );
+}
+
+// Een link binnen de app die naar een andere pagina gaat (niet een nieuw tabblad of een anker
+// op deze pagina): die navigatie wacht op Blijven of Verwerpen.
+function leavingLink(event: MouseEvent): URL | null {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+  const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) {
+    return null;
+  }
+  const url = new URL(link.href);
+  if (url.origin !== window.location.origin) return null;
+  if (url.pathname === window.location.pathname && url.search === window.location.search) return null;
+  return url;
+}
+
+export function SecurityNotes({ securityId, onLocked }: { securityId: string; onLocked: () => void }) {
+  const router = useRouter();
+  const [list, setList] = useState<ListState>({ status: "loading" });
+  const [reload, setReload] = useState(0);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const [loading, setLoading] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [documents, setDocuments] = useState<SourceDocument[]>([]);
+  // Wijzigingen tellen: wat na het begin van een opslag verandert, blijft niet opgeslagen.
+  const [edits, setEdits] = useState(0);
+  const [savedEdits, setSavedEdits] = useState(0);
+  const [save, setSave] = useState<SaveState>({ status: "idle" });
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const content = useRef<JSONContent>(NEW_NOTE);
+  const keys = useRef(0);
+  const locked = useRef(onLocked);
+  useEffect(() => { locked.current = onLocked; }, [onLocked]);
+  const dirty = opened !== null && edits !== savedEdits;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listNotes(securityId, controller.signal).then(
+      (notes) => { if (!controller.signal.aborted) setList({ status: "ready", notes }); },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) locked.current();
+        else setList({ status: "error", message: errorMessage(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [securityId, reload]);
+
+  // Documenten met uitgelezen tekst voor Bron invoegen; opnieuw bij elke geopende notitie.
+  const openedKey = opened?.key;
+  useEffect(() => {
+    if (openedKey === undefined) return;
+    const controller = new AbortController();
+    listDocuments(securityId, controller.signal).then((found) => {
+      if (controller.signal.aborted) return;
+      setDocuments(found.flatMap((item) => item.extraction?.status === "gereed" ? [{
+        id: item.id, filename: item.filename, pdf: item.media_type === "application/pdf",
+        count: item.extraction.item_count ?? 1,
+      }] : []));
+    }, (error: unknown) => {
+      if (!controller.signal.aborted && isUnauthorized(error)) locked.current();
+    });
+    return () => controller.abort();
+  }, [securityId, openedKey]);
+
+  // Sluiten of herladen van het tabblad: de waarschuwing van de browser.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const leave = useCallback((action: () => void) => {
+    if (!dirty) { action(); return; }
+    setAsk({
+      label: "Niet opgeslagen wijzigingen",
+      text: "Deze notitie heeft wijzigingen die niet zijn opgeslagen. Blijven behoudt de tekst; " +
+        "verwerpen gooit de wijzigingen weg.",
+      confirm: "Verwerpen", cancel: "Blijven", onConfirm: action,
+    });
+  }, [dirty]);
+
+  // Naar een ander dossier of een andere pagina binnen de app.
+  useEffect(() => {
+    if (!dirty) return;
+    const intercept = (event: MouseEvent) => {
+      const url = leavingLink(event);
+      if (!url) return;
+      event.preventDefault();
+      event.stopPropagation();
+      leave(() => { setSavedEdits(edits); router.push(`${url.pathname}${url.search}${url.hash}`); });
+    };
+    document.addEventListener("click", intercept, true);
+    return () => document.removeEventListener("click", intercept, true);
+  }, [dirty, leave, router, edits]);
+
+  function start(next: Omit<Opened, "key">, nextTitle: string) {
+    keys.current += 1;
+    content.current = next.content;
+    setOpened({ ...next, key: keys.current });
+    setTitle(nextTitle);
+    setEdits(0);
+    setSavedEdits(0);
+    setSave({ status: "idle" });
+    setMessage(null);
+  }
+
+  function openNew() {
+    start({ id: null, revision: 0, savedTitle: "", content: NEW_NOTE, labels: new Map() }, "");
+  }
+
+  function openNote(noteId: string) {
+    setLoading(noteId);
+    setMessage(null);
+    getNote(securityId, noteId, new AbortController().signal).then((note) => {
+      setLoading(null);
+      const labels: SourceLabels = new Map(note.sources.map((source) => [
+        sourceKey(source.document_id, source.position),
+        { filename: source.filename, pdf: source.media_type === "application/pdf", available: source.available },
+      ]));
+      start({ id: note.id, revision: note.revision, savedTitle: note.title, content: note.content, labels },
+        note.title);
+    }, (error: unknown) => {
+      setLoading(null);
+      if (isUnauthorized(error)) locked.current();
+      else setMessage(error instanceof ApiError && error.status === 404
+        ? "Deze notitie is verwijderd." : errorMessage(error));
+      setReload((value) => value + 1);
+    });
+  }
+
+  async function store() {
+    if (!opened || save.status === "saving") return;
+    const at = edits;
+    const key = opened.key;
+    const body = { title, content: content.current };
+    setSave({ status: "saving" });
+    try {
+      const signal = new AbortController().signal;
+      const saved = opened.id === null
+        ? await createNote(securityId, body, signal)
+        : await updateNote(securityId, opened.id, { ...body, revision: opened.revision }, signal);
+      setOpened((current) => current?.key === key
+        ? { ...current, id: saved.id, revision: saved.revision, savedTitle: saved.title } : current);
+      setSavedEdits(at);
+      setSave({ status: "saved" });
+      setReload((value) => value + 1);
+    } catch (error) {
+      if (isUnauthorized(error)) { setSave({ status: "idle" }); locked.current(); return; }
+      const status = error instanceof ApiError ? error.status : undefined;
+      if (status === 409) setSave({ status: "conflict" });
+      else if (status === 404 && opened.id !== null) setSave({ status: "deleted" });
+      else setSave({ status: "error", message: errorMessage(error) });
+    }
+  }
+
+  function loadLatest() {
+    if (!opened?.id) return;
+    const noteId = opened.id;
+    setAsk({
+      label: "Nieuwe versie laden",
+      text: "De opgeslagen versie vervangt de tekst in de editor; niet opgeslagen tekst verdwijnt.",
+      confirm: "Laden", cancel: "Annuleren", onConfirm: () => openNote(noteId),
+    });
+  }
+
+  function remove() {
+    if (!opened?.id) return;
+    const { id: noteId, revision, savedTitle } = opened;
+    setAsk({
+      label: "Notitie verwijderen",
+      text: <><strong>{savedTitle}</strong> wordt definitief verwijderd; dit kan niet ongedaan worden gemaakt.</>,
+      confirm: "Definitief verwijderen", cancel: "Annuleren",
+      onConfirm: () => {
+        deleteNote(securityId, noteId, revision, new AbortController().signal).then(() => {
+          setOpened(null);
+          setMessage(`${savedTitle} is verwijderd.`);
+          setReload((value) => value + 1);
+        }, (error: unknown) => {
+          if (isUnauthorized(error)) locked.current();
+          else if (error instanceof ApiError && error.status === 409) setSave({ status: "conflict" });
+          else if (error instanceof ApiError && error.status === 404) {
+            setOpened(null);
+            setMessage(`${savedTitle} was al verwijderd.`);
+            setReload((value) => value + 1);
+          } else setSave({ status: "error", message: errorMessage(error) });
+        });
+      },
+    });
+  }
+
+  const onChange = useCallback((value: JSONContent) => {
+    content.current = value;
+    setEdits((count) => count + 1);
+  }, []);
+
+  return (
+    <section aria-label="Notities" className="card">
+      <div className="card-h"><h3>Notities</h3></div>
+      <div className="card-b notes-layout">
+        <div className="notes-list">
+          <button type="button" onClick={() => leave(openNew)}>Nieuwe notitie</button>
+          {list.status === "loading" && <Loading>Notities laden…</Loading>}
+          {list.status === "error" && <div role="alert"><p>{list.message}</p>
+            <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
+              Opnieuw proberen</button></div>}
+          {list.status === "ready" && list.notes.length === 0 && (
+            <Empty title="Geen notities">Nog geen notities bij dit aandeel.</Empty>
+          )}
+          {list.status === "ready" && list.notes.length > 0 && (
+            <ul className="rows" aria-label="Notitielijst">
+              {list.notes.map((note) => (
+                <li key={note.id}>
+                  <button type="button" className="link" aria-current={opened?.id === note.id ? "true" : undefined}
+                    onClick={() => leave(() => openNote(note.id))}>{note.title}</button>
+                  <span className="muted">Laatst gewijzigd {formatDate(note.updated_at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {message && <p role="status">{message}</p>}
+          {loading && <p role="status">Notitie laden…</p>}
+        </div>
+        {opened && (
+          <div className="notes-editor">
+            <label htmlFor="note-title">Onderzoeksvraag</label>
+            <input id="note-title" maxLength={200} value={title} placeholder="Welke vraag onderzoek je?"
+              onChange={(event) => { setTitle(event.target.value); setEdits((count) => count + 1); }} />
+            <NoteEditor key={opened.key} securityId={securityId} content={opened.content}
+              labels={opened.labels} documents={documents} onChange={onChange} />
+            <div className="form-row">
+              <button type="button" disabled={save.status === "saving"} onClick={() => void store()}>Opslaan</button>
+              {opened.id !== null && <button type="button" onClick={remove}>Verwijderen</button>}
+              {dirty && <span className="unsaved">Niet opgeslagen</span>}
+              {!dirty && save.status === "saved" && <span role="status">Opgeslagen</span>}
+              {save.status === "saving" && <span role="status">Opslaan…</span>}
+            </div>
+            {save.status === "error" && <p role="alert">{save.message}</p>}
+            {save.status === "deleted" && (
+              <p role="alert">Deze notitie is verwijderd. Je tekst staat nog in de editor om te kopiëren.</p>
+            )}
+            {save.status === "conflict" && (
+              <div role="alert" className="box">
+                <p>Deze notitie is intussen gewijzigd. Je tekst staat nog in de editor om te kopiëren.</p>
+                <button type="button" onClick={loadLatest}>Nieuwe versie laden</button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
+    </section>
+  );
+}

@@ -1241,3 +1241,83 @@ dd {
     flex: 1 1 100%;
   }
 }
+
+/* Notities (F2.2) */
+.notes-layout {
+  display: grid;
+  gap: var(--s4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1024px) {
+  .notes-layout:has(.notes-editor) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+
+.notes-list > button {
+  margin-bottom: var(--s3);
+}
+
+.notes-list button[aria-current="true"] {
+  font-weight: 600;
+}
+
+.notes-editor > input {
+  width: 100%;
+  margin-bottom: var(--s3);
+}
+
+.note-toolbar button[aria-pressed="true"] {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.note-toolbar .box {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.note-content {
+  min-height: 12rem;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.note-content:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.note-content blockquote {
+  margin: var(--s3) 0;
+  padding-left: var(--s3);
+  border-left: 3px solid var(--border);
+  color: var(--text-2);
+}
+
+.source-reference a {
+  white-space: nowrap;
+}
+
+.source-reference.unavailable {
+  color: var(--text-2);
+  font-style: italic;
+}
+
+.unsaved {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.note-question {
+  max-width: 32rem;
+  color: var(--text);
+}
+
+.note-question::backdrop {
+  background: rgba(13, 42, 50, 0.4);
+}

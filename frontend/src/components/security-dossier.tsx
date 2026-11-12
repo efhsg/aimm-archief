@@ -11,6 +11,7 @@ import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
 import { FictitiousLabel, SecurityDetail } from "@/components/security-detail";
 import { SecurityDocuments } from "@/components/security-documents";
+import { SecurityNotes } from "@/components/security-notes";
 import { SecuritySnapshots } from "@/components/security-snapshots";
 import { Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
@@ -97,6 +98,9 @@ export function SecurityDossier({ id, open = null }: {
     <div id="documenten" className="dossier-part">
       <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
         securityId={security.id} open={open} onLocked={lock} onReport={report.documenten} />
+    </div>
+    <div id="notities" className="dossier-part">
+      <SecurityNotes key={`notes-${security.id}`} securityId={security.id} onLocked={lock} />
     </div>
     <div id="bedrijfsdata" className="dossier-part">
       <CompanyData key={`data-${security.id}`} security={security} onLocked={lock} onReport={report.bedrijfsdata} />
