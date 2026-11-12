@@ -914,10 +914,12 @@ dd {
   }
 }
 
+/* z-index 2: boven de plakkende notitiewerkbalk (z-index 1), ook als die aan het einde van
+   de editor onder de navigatie wegschuift. */
 .section-nav {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   margin: 0 0 var(--s5);
   background: var(--page);
   border-bottom: 1px solid var(--border);
@@ -1249,7 +1251,9 @@ dd {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 1024px) {
+/* Twee kolommen pas vanaf 1280 px: smaller past de werkbalk niet op één regel in de
+   editorkolom; daaronder staat de lijst boven de editor over de volle breedte. */
+@media (min-width: 1280px) {
   .notes-layout:has(.notes-editor) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
@@ -1292,8 +1296,12 @@ dd {
   position: sticky;
   top: var(--section-nav-h, 0px);
   z-index: 1;
-  gap: var(--s2);
-  padding: var(--s2);
+  gap: var(--s1);
+  padding: var(--s1);
+}
+
+.note-toolbar .btn-sm {
+  padding: 0 var(--s2);
 }
 
 .note-toolbar-group {
@@ -1303,7 +1311,7 @@ dd {
 }
 
 .note-toolbar-group + .note-toolbar-group {
-  padding-left: var(--s2);
+  padding-left: var(--s1);
   border-left: 1px solid var(--border);
 }
 
