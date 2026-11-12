@@ -134,7 +134,7 @@ te hergebruiken. Dat is een opmerking over de werkwijze, geen bevinding over de 
 - **Bron:** ARCHITECTURE r161-164; README r372-382.
 - **Code:** `securities/api.py:109-116`, `213`, `250-260`;
   `securities/adapters/postgres.py:39-50`, `82`, `90`, `104`; `0001_securities.py:67`;
-  `0004_security_identity.py:97`, `117`; `application/bootstrap.py:116-121`.
+  `0004_security_identity.py:17`, `37`; `application/bootstrap.py:116-121`.
 - **Bescherming:** `test_identity_integration.py:35` (409 voor ISIN, notering en
   leverancierscode, ook `VOORBEELD` tegen `voorbeeld`) en `:91`; `test_seed_integration.py:38`
   (conflict uit de database).
@@ -261,7 +261,7 @@ te hergebruiken. Dat is een opmerking over de werkwijze, geen bevinding over de 
 - **Zin:** schema `securities` ontstaat alleen via Alembic. Migratie 0004 gaat uitsluitend
   vooruit en behoudt bestaande fictieve gegevens en hun UUID's, zonder verzonnen ISIN.
 - **Bron:** README r386-388; implementatieplan r219-222.
-- **Code:** `0001_securities.py`, `0002_app_role_grants.py`, `0004_security_identity.py:94-133`;
+- **Code:** `0001_securities.py`, `0002_app_role_grants.py`, `0004_security_identity.py:14-50`;
   `backend/migrations/env.py:20`.
 - **Bescherming:** `test_identity_integration.py:124`; `test_migrations.py:72`.
 - **Waargenomen:** klopt. Modelnamen en migratienamen van constraints en indexen komen overeen.

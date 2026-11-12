@@ -123,6 +123,13 @@ Elke bevinding krijgt een vast ID (`<MOD>-<jaar>-<nn>`, doorlopend per module), 
 locatie, bron, last of risico, en `[ZEKER]` of `[TE VERIFIËREN]`. Een verschil is niet
 automatisch een refactoropdracht.
 
+**VERPLICHT** — Zoek vóór de klasse Gedrag zonder bron, Tegenstrijdige betekenis of
+Verouderde documentatie actief naar bronnen die het gedrag wél regelen: `grep` op de
+kernbegrippen in `ARCHITECTURE.md`, `README.md`, `project/*.md` en de specs onder
+`.ai/features/` en `.ai/features/.archive/`. Noem in de bevinding wat je vond, of waar je
+zocht. Zeggen alle bronnen hetzelfde en wijkt alleen de code af, dan is het een Functionele
+fout, geen Tegenstrijdige betekenis.
+
 ### 7. Herstelpakket
 
 Alleen bij bevindingen; één samenhangend pakket, uitgevoerd als spec in de gewone cyclus.
@@ -174,6 +181,8 @@ Ronde één regel toe.
 - Elke contractzin heeft een bron met toepassingsbereik en beide oordelen; bij een scan elke
   zin met een gewijzigd herbeoordelingspad en de twee steekproefzinnen.
 - Elke bevinding heeft ID, klasse, locatie, bron en last of risico.
+- **VERPLICHT** — Elke `pad:regel` in het verslag is op de bronversie gecontroleerd: het
+  bestand bestaat, de regels vallen binnen het bestand en tonen wat de tekst beweert.
 - `git status --short` toont ten opzichte van de start hooguit het moduleverslag.
 - Het slotbericht noemt het aantal bevindingen per klasse en de open punten, en onderscheidt
   **ronde afgerond** van **module zonder open bevindingen**.
