@@ -1,8 +1,9 @@
 # Opdracht — Proef moduleonderhoud met Securities
 
 **Sluit:** geen acceptatie-ID. Dit is een proef van een werkwijze, geen productwerk.
-**Status:** opgesteld op 12 november 2026; ter beoordeling door Erwin. De proef mag naast de
-genummerde opdrachten in de [todo](../aimm_todo.md) lopen: ze wijzigt geen code.
+**Status:** uitgevoerd op 12 november 2026. Uitkomst in het
+[moduleverslag Securities](../onderhoud/securities.md); de werkwijze is vastgelegd in de skill
+[module-review](../../.claude/skills/module-review.md), die voor volgende rondes geldt.
 **Cyclus:** alleen lezen, op `main`, zonder worktree
 ([workflow](../../.claude/rules/workflow.md#branches-en-worktrees)). Elk deel schrijft precies
 één bestand (zie [Uitvoer](#uitvoer)).

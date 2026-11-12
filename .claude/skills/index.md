@@ -24,6 +24,12 @@ Skills zijn herbruikbare contracten met algoritme, uitvoer en stoppunten. Comman
 | 5–6 | Merge Deploy | Merge, push, CI, deploy, verslag en opruimen in één run | `skills/merge-deploy.md` |
 | — | Commit and Push | Commit `*.md` op `main` en push; buiten de cyclus ook een losse branchcommit | `skills/commit-push.md` |
 
+## Onderhoud
+
+| Skill | Beschrijving | Contract |
+|-------|--------------|----------|
+| Module Review | Eén module tegen haar contract en bewijs, als volledige ronde of korte scan; schrijft het moduleverslag | `skills/module-review.md` |
+
 ## Commands
 
 | Command | Skill | Wie |
@@ -33,3 +39,4 @@ Skills zijn herbruikbare contracten met algoritme, uitvoer en stoppunten. Comman
 | `/finalize-changes` | `skills/finalize-changes.md` | ia |
 | `/commit-push` | `skills/commit-push.md` | Wie `*.md` op `main` vastlegt |
 | `/merge-deploy` | `skills/merge-deploy.md` | Chat van de ia, gestart door Erwin |
+| `/module-review` | `skills/module-review.md` | Een eigen sessie op `main`, niet de bouwer van het herstel |
