@@ -68,7 +68,7 @@
 | [F2.1 aandelenklasse](../../.ai/features/.archive/f2-1-aandelenklasse/spec.md) | Vaste aandelenklasse bij aanmaken (6 nov) | Geen |
 | [Rapportage-identiteit](../../.ai/features/.archive/rapportage-identiteit/spec.md) | Identifier toevoegen aan een bestaande notering (8 nov) | Besluit Erwin 8 nov (RI-01): doelnotering kiezen. De regel "één per notering" (r68) is op 12 nov vervangen door de regel per effect |
 | [sec-identifier-per-effect](../../.ai/features/.archive/sec-identifier-per-effect/spec.md) | Herstel SEC-2026-01 (12 nov), gebouwd in run 126 en gearchiveerd: Resultaat r46-61, Beschermde invarianten r89-95 | Besluit Erwin 12 nov (r6-8): per effect hooguit één geldige identifier per leverancier, afgedwongen door Securities |
-| [F2.1 twee aandelen](../../.ai/features/f2-1-twee-aandelen/spec.md) | Open spec, ter beoordeling; wijzigt geen Securities-gedrag (r59, r64) | — |
+| [F2.1 twee aandelen](../../.ai/features/.archive/f2-1-twee-aandelen/spec.md) | Open spec, ter beoordeling; wijzigt geen Securities-gedrag (r59, r64) | — |
 | [README](../../README.md) r362-397 (basis F2.1), r399-422 (zoeken), r424-454 (rapportage-identiteit), r728 (import) | Gebruikersdocumentatie; enige bron voor de detailregels van de basisidentiteit (ISIN, MIC, ISO 4217, koerseenheid) | Run 126: regel per effect (r373-380, r382-385, r410-413, r443-446) |
 | OpenAPI (`frontend/src/generated/openapi.json`) | Velden, routes en antwoordcodes | Zie SEC-2026-07 |
 

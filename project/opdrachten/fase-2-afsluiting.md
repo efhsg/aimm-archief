@@ -2,7 +2,7 @@
 
 **Sluit:** F2.1–F2.9. Opdracht 4 in de [todo](../aimm_todo.md).
 **Status:** opgesteld op 12 november 2026; start na de merge van
-[F2.1 twee echte aandelen](../../.ai/features/f2-1-twee-aandelen/spec.md) (opdracht 3).
+[F2.1 twee echte aandelen](../../.ai/features/.archive/f2-1-twee-aandelen/spec.md) (opdracht 3).
 **Cyclus:** documentatie op `main`, zonder worktree, zolang de afsluiting geen code wijzigt
 ([workflow](../../.claude/rules/workflow.md#branches-en-worktrees)). Een gerichte controle die
 alleen een bestaand verify-script of een bestaande test draait, is geen codewijziging.

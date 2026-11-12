@@ -85,3 +85,44 @@ en Micron, horen bij de acceptatiefase van de lus en worden daar vastgelegd.
 
 Zelfcontrole: geen punten (Compleet: `grep` op `scrolled` en `scrollIntoView` vindt in
 `security-documents.tsx` niets meer).
+
+<!-- promptmanager-loop-run-trace run=131 -->
+## Runspoor looprun #131
+
+Dit runspoor vat het opgeslagen bewijs van looprun #131 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 131
+- Keten: `Implementation loop`
+- Branch: `delivery/run-131-f2-1-twee-aandelen` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `31508a073b7a`, spec `7b3b69c88196`
+
+### Release
+
+- Releasecommit: `85ab0d1361ed`
+- Mergecommit: `bbf16b761904`
+- Gedeployde commit: `bbf16b761904`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `31508a073b7a`, spec `7b3b69c88196`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `31508a073b7a`, spec `7b3b69c88196`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `31508a073b7a`, spec `7b3b69c88196`, bevindingen: 1
+  - middel: De echte EODHD-zoekcontrole voor Ahold en Micron vereist een betaalde sleutel, maar heeft geen genoemd live verify-script voor uitvoering in een eigen wegwerpproject; de standaardacceptatieomgeving krijgt geen leverancierssleutel en verify-f2.1.sh gebruikt nagemaakte zoekresultaten, waardoor stappe…
+
+### Acceptatieproeven
+
+- Versie `85ab0d1361ed`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-12 23:50:07: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

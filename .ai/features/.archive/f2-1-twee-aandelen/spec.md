@@ -1,17 +1,17 @@
 # F2.1 twee echte aandelen — Bewijs met eigen notitie en document per dossier
 
-**Sluit:** F2.1. Opdracht 3 in de [todo](../../../project/aimm_todo.md).
+**Sluit:** F2.1. Opdracht 3 in de [todo](../../../../project/aimm_todo.md).
 **Status:** keuzes akkoord door Erwin (12 november 2026); klaar voor de lus van PromptManager.
-Start na de merge van [F2.3 zoeken in notities](../.archive/f2-3-zoeken-notities/spec.md), vanaf de
+Start na de merge van [F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md), vanaf de
 actuele `main`.
-**Plan:** [plan van aanpak §5, F2.1](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
+**Plan:** [plan van aanpak §5, F2.1](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 maak twee verschillende echte aandelen aan en voeg per aandeel een notitie en document toe.
 Stabiele, verschillende identiteiten; ieder dossier toont uitsluitend de juiste koppelingen.
-**Bronnen:** verslagen van [zoeken bij aanmaken](../.archive/f2-1-zoeken/implementation/report.md),
-[aandelenklasse](../.archive/f2-1-aandelenklasse/implementation/report.md),
-[snapshots in het dossier](../.archive/f2-9-dossier-snapshot/implementation/report.md#open-punten-1)
-en [UI in de huisstijl](../.archive/ui-huisstijl/implementation/report.md#open-punten).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Bronnen:** verslagen van [zoeken bij aanmaken](../f2-1-zoeken/implementation/report.md),
+[aandelenklasse](../f2-1-aandelenklasse/implementation/report.md),
+[snapshots in het dossier](../f2-9-dossier-snapshot/implementation/report.md#open-punten-1)
+en [UI in de huisstijl](../ui-huisstijl/implementation/report.md#open-punten).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes
 
