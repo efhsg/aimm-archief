@@ -370,6 +370,36 @@ Notities zonder bevinding (geen bron, of een risico buiten Proportioneel testen)
 Eén pakket, in te voeren als spec in de gewone cyclus. Er is geen refactor: geen bevinding is
 een structurele afwijking.
 
+**Besluit Erwin, 12 november 2026:** optie A. Een keuze waarvan de periode niet meer gelijk
+is aan de actuele kalenderperiode met dezelfde soort en hetzelfde label, is vervallen.
+Uitwerking: [spec](../../.ai/features/evi-keuze-vervalt/spec.md); die vervangt punt 2 hieronder.
+
+**Gegevenscontrole na de release (Erwin).** Geen acceptatie van de bouw, maar een aparte taak
+in de todo. Ze toont welke keuzes op `aimm-dev` na de release vervallen zijn.
+
+- **Criterium:** op `aimm-dev` is geen niet-ingetrokken keuze gebonden aan een periode die niet
+  meer in de actuele kalender staat.
+- **Toets:** deze alleen-lezen query, direct na de release.
+- **Beslisregel:** geen rijen: voldaan. Wel rijen: kies voor die combinaties opnieuw; de
+  bevestiging toont ze als vervallen.
+
+```sql
+WITH huidig AS (
+  SELECT DISTINCT ON (company_id, kind, label) company_id, kind, label, start_date, end_date
+  FROM evidence.fiscal_periods
+  ORDER BY company_id, kind, label, recorded_at DESC
+)
+SELECT c.company_id, c.concept, c.period_kind, c.period_label, count(*) AS keuzes
+FROM evidence.choices c
+LEFT JOIN evidence.choice_withdrawals w ON w.choice_id = c.id
+LEFT JOIN huidig p ON p.company_id = c.company_id AND p.kind = c.period_kind
+  AND p.label = c.period_label
+WHERE w.choice_id IS NULL
+  AND (p.label IS NULL OR p.end_date <> c.period_end
+       OR (c.period_start IS NOT NULL AND p.start_date <> c.period_start))
+GROUP BY c.company_id, c.concept, c.period_kind, c.period_label;
+```
+
 **1. Besluit over EVI-2026-01 (Erwin).** Het gaat om de domeinbetekenis van een keuze na een
 kalendercorrectie. Aanbeveling: A.
 
@@ -449,7 +479,7 @@ nummering en vóór opdracht 4; de andere punten onder Nice-to-have.
 
 | ID | Trigger voor heroverweging | Voorgestelde todo-regel |
 |---|---|---|
-| EVI-2026-01 | Vóór de afsluiting van fase 2 (todo, opdracht 4), en bij de eerste kalendercorrectie op `aimm-dev` | `- [ ] Besluit en herstel: een keuze voor een vervangen kalenderperiode telt niet in een snapshot (EVI-2026-01).` en, na de release: `- [ ] Gegevenscontrole EVI-2026-01 op aimm-dev volgens project/onderhoud/evidence.md.` |
+| EVI-2026-01 | Besloten op 12 november 2026 (optie A); bouwen vóór opdracht 4 (afsluiting fase 2), daarna de gegevenscontrole op `aimm-dev` | `- [ ] Herstel EVI-2026-01 volgens de spec in .ai/features/evi-keuze-vervalt/.` en `- [ ] Gegevenscontrole EVI-2026-01 op aimm-dev.` |
 | EVI-2026-02 | Bij de volgende wijziging aan de validatie in `evidence/api.py` | `- [ ] Weiger een NUL-teken in alle vrije tekst van Evidence met 422 (EVI-2026-02).` (Nice-to-have) |
 | EVI-2026-03 | Bij de specificatie van fase 5 (broncitaten), of bij een nieuwe versie van extractor `aimm-html` of de tekstsplitsing | `- [ ] Bepaal of een vindplaats van een handmatige waarneming een broncitaat is en pas techstack of waarneming daarop aan (EVI-2026-03).` (Nice-to-have) |
 | EVI-2026-04 | Bij de volgende wijziging aan `ARCHITECTURE.md` | `- [ ] Werk de identifierregel in ARCHITECTURE.md (Evidence, rapportagebron) bij naar één per effect (EVI-2026-04).` (Nice-to-have) |
