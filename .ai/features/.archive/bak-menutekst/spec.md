@@ -1,12 +1,12 @@
 # Juiste toelichting in het back-upmenu
 
 **Sluit:** geen acceptatie-ID. Herstel van bevinding BAK-2026-01 uit het
-[moduleverslag Backups](../../../project/onderhoud/backups.md).
+[moduleverslag Backups](../../../../project/onderhoud/backups.md).
 **Status:** opgesteld op 12 november 2026; tekst door Erwin goedgekeurd, klaar voor de lus van
 PromptManager.
-**Bronnen:** [techstack → Back-up — vastgesteld](../../../project/aimm_techstack.md#back-up--vastgesteld),
-[README → Back-up en herstel](../../../README.md#back-up-en-herstel).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Bronnen:** [techstack → Back-up — vastgesteld](../../../../project/aimm_techstack.md#back-up--vastgesteld),
+[README → Back-up en herstel](../../../../README.md#back-up-en-herstel).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Aanleiding
 
