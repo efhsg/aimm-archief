@@ -7,6 +7,7 @@ import {
   NEW_NOTE, NoteEditor, sourceKey, type SourceDocument, type SourceLabels,
 } from "@/components/note-editor";
 import { Empty, Loading } from "@/components/ui";
+import { UnlockForm } from "@/components/unlock-form";
 import {
   ApiError, createNote, deleteNote, errorMessage, getNote, isUnauthorized, listDocuments, listNotes,
   updateNote, type NoteSummary,
@@ -26,7 +27,7 @@ type Opened = {
 
 type SaveState =
   | { status: "idle" } | { status: "saving" } | { status: "saved" }
-  | { status: "error"; message: string } | { status: "conflict" } | { status: "deleted" };
+  | { status: "error"; message: string } | { status: "conflict" } | { status: "deleted" } | { status: "locked" };
 
 type Ask = { label: string; text: ReactNode; confirm: string; cancel: string; onConfirm: () => void };
 
@@ -88,6 +89,14 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
   const loader = useRef<AbortController | null>(null);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
+  const unsaved = useRef(false);
+  useEffect(() => { unsaved.current = dirty; }, [dirty]);
+  // Zonder geldige toegang vergrendelt het dossier en verdwijnt de editor. Staat er onopgeslagen
+  // tekst, dan blijft de editor staan met een ontgrendelformulier, zodat die tekst niet verloren gaat.
+  const unauthorized = useCallback(() => {
+    if (unsaved.current) setSave({ status: "locked" });
+    else locked.current();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,12 +104,12 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
       (notes) => { if (!controller.signal.aborted) setList({ status: "ready", notes }); },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        if (isUnauthorized(error)) locked.current();
+        if (isUnauthorized(error)) unauthorized();
         else setList({ status: "error", message: errorMessage(error) });
       },
     );
     return () => controller.abort();
-  }, [securityId, reload]);
+  }, [securityId, reload, unauthorized]);
 
   // Documenten met uitgelezen tekst voor Bron invoegen; opnieuw bij elke geopende notitie.
   const openedKey = opened?.key;
@@ -114,10 +123,10 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
         count: item.extraction.item_count ?? 1,
       }] : []));
     }, (error: unknown) => {
-      if (!controller.signal.aborted && isUnauthorized(error)) locked.current();
+      if (!controller.signal.aborted && isUnauthorized(error)) unauthorized();
     });
     return () => controller.abort();
-  }, [securityId, openedKey]);
+  }, [securityId, openedKey, unauthorized]);
 
   // Sluiten of herladen van het tabblad: de waarschuwing van de browser.
   useEffect(() => () => loader.current?.abort(), []);
@@ -158,13 +167,16 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
 
   // Terug of Vooruit in de browser. De URL is dan al gewisseld; deze listener gaat in de
   // capture-fase vóór die van Next.js, zodat de pagina blijft. AIMM zet de URL van het dossier
-  // terug en vraagt Blijven of Verwerpen; Verwerpen navigeert naar het gekozen adres.
+  // terug en vraagt Blijven of Verwerpen; Verwerpen navigeert naar het gekozen adres. Een anker
+  // op deze pagina (een sectielink, of Terug daarnaartoe) verlaat de editor niet en gaat door.
   useEffect(() => {
     if (!dirty) return;
     const here = window.location.href;
     const state: unknown = window.history.state;
     const intercept = (event: PopStateEvent) => {
       const target = new URL(window.location.href);
+      const page = new URL(here);
+      if (target.pathname === page.pathname && target.search === page.search) return;
       event.stopImmediatePropagation();
       window.history.pushState(state, "", here);
       leave(() => { setDirty(false); router.push(`${target.pathname}${target.search}${target.hash}`); });
@@ -218,7 +230,7 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
       if (controller.signal.aborted) return;
       loader.current = null;
       setLoading(null);
-      if (isUnauthorized(error)) locked.current();
+      if (isUnauthorized(error)) unauthorized();
       else setMessage(error instanceof ApiError && error.status === 404
         ? "Deze notitie is verwijderd." : errorMessage(error));
       setReload((value) => value + 1);
@@ -242,7 +254,7 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
       setDirty(edits.current !== at);
       setSave({ status: "saved" });
     } catch (error) {
-      if (isUnauthorized(error)) { setSave({ status: "idle" }); locked.current(); return; }
+      if (isUnauthorized(error)) { setSave({ status: "idle" }); unauthorized(); return; }
       if (keys.current !== key) return;
       const status = error instanceof ApiError ? error.status : undefined;
       if (status === 409) setSave({ status: "conflict" });
@@ -283,7 +295,7 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
         deleteNote(securityId, noteId, revision, new AbortController().signal).then(() => {
           close(`${savedTitle} is verwijderd.`);
         }, (error: unknown) => {
-          if (isUnauthorized(error)) locked.current();
+          if (isUnauthorized(error)) unauthorized();
           else if (error instanceof ApiError && error.status === 404) close(`${savedTitle} was al verwijderd.`);
           else if (keys.current !== key) return;
           else if (error instanceof ApiError && error.status === 409) setSave({ status: "conflict" });
@@ -344,6 +356,12 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
               {save.status === "saving" && <span role="status">Opslaan…</span>}
             </div>
             {save.status === "error" && <p role="alert">{save.message}</p>}
+            {save.status === "locked" && (
+              <div role="alert" className="box">
+                <p>De sessie is verlopen of vergrendeld. Je tekst staat nog in de editor; ontgrendel en sla opnieuw op.</p>
+                <UnlockForm onUnlocked={() => { setSave({ status: "idle" }); setReload((value) => value + 1); }} />
+              </div>
+            )}
             {save.status === "deleted" && (
               <p role="alert">Deze notitie is verwijderd. Je tekst staat nog in de editor om te kopiëren.</p>
             )}
