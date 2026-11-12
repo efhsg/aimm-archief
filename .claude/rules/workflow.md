@@ -85,6 +85,8 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   bovenaan, met een aanbeveling; Erwin beoordeelt een spec dezelfde dag.
 - Een fase eindigt met één afsluitende doorloop met een oordeel per criterium, vóór de
   volgende fase start.
+  Die doorloop toetst ook het doel van de fase in gebruik: kan Erwin op `aimm-dev` zelf doen
+  wat de fase belooft? Lukt dat niet, dan is de fase niet af, ook als elk criterium voldaan is.
 - Een opdracht beschrijft de eindtoestand, zodat "klaar" te controleren is. Bij
   Verificatie noemt ze alleen bewijs dat specifiek is voor de opdracht (een live-proef,
   voorbeelden); welke verify-scripts nodig zijn, volgt uit `testing.md` → Welke

@@ -25,6 +25,9 @@ een benoemde versie. Daarna besluit Erwin of fase 2 is geaccepteerd. Pas dan sta
    het oordeel over dat criterium; een ander signaal wordt een todo-regel. Een module zonder
    verslag krijgt hier geen ronde: noem haar bij de beperkingen, met een voorgestelde
    volledige ronde.
+   Toets daarnaast het doel van de fase in gebruik ([workflow](../../.claude/rules/workflow.md#ontwikkelcyclus)):
+   kan Erwin op `aimm-dev` echte aandelen met notities, documenten, zoeken én lokale bedrijfsdata
+   van de leverancier gebruiken, inclusief het ophalen van die data?
 3. Zoek per criterium F2.1–F2.9 het bestaande bewijs in de verslagen: commando of
    browserstappen, versie, exitstatus en waarneming. Hergebruik bewijs dat de huidige code nog
    dekt; herhaal niets zonder reden ([plan §2](../aimm_plan_van_aanpak.md#bewijs-en-beoordelingsregel)).

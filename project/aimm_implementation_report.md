@@ -1948,3 +1948,75 @@ volgens de spec blijft aan Erwin. Er is niet gemerged of gedeployd.
 
 De spec staat nu in `.ai/features/.archive/lichtere-verify/`. Open: eigenaaracceptatie
 volgens de spec.
+
+## Afsluiting fase 2
+
+13 november 2026, Claude Code (Anthropic, Claude Opus 5.5), volgens de
+[opdracht](opdrachten/fase-2-afsluiting.md). Documentcontrole: in deze doorloop zijn geen
+tests, verify-scripts, live-proeven of controles tegen `aimm-dev` gedraaid, en er waren geen
+betaalde aanroepen. Alleen `sh scripts/verify-select.sh <commit>` is gedraaid om hergebruik te
+toetsen; dat voert geen controle uit.
+
+**Getoetste versie:** `main` op `733acf18670e621d08a2d5723c12c268968b78b0`, gelijk aan
+`origin/main`. Bij de start toonde `git status --short` alleen de vier ongecommitte
+moduleverslagen uit stap 2. `733acf1` is de releasecommit van looprun 131 (`85ab0d1`,
+boom `31508a07`) plus drie commits met alleen `*.md` (`git diff --name-only 85ab0d1 733acf1`).
+Bewijs op `85ab0d1`, of op een voorouder waarvoor `verify-select.sh` het script niet meer
+selecteert, geldt daarom voor de getoetste versie.
+
+Gemeenschappelijk bewijs op die boom: `sh scripts/check.sh` en de integratiesuite
+`docker compose run --build --rm test`, beide exit 0 op inhoud `31508a073b7a`
+(runspoor looprun 131, [f2-1-twee-aandelen](../.ai/features/.archive/f2-1-twee-aandelen/implementation/report.md),
+Controles; `check.sh` ook in `artifacts/release-20261112T225009Z.log` r20-99, `LAAG 1 GESLAAGD`).
+
+| ID | Verificatie | Bewijs (link en versie) | Oordeel |
+|---|---|---|---|
+| F2.1 | Acceptatietest eigenaar van run 131: Ahold Delhaize en Micron aangemaakt (EODHD-zoeken live), per aandeel een notitie en een document; ieder dossier toont alleen de eigen koppelingen, ook na het herstarten van `api` en `web` (stap 1–8) | Acceptatie AKKOORD 11/11 op `85ab0d1` ([runspoor run 131](../.ai/features/.archive/f2-1-twee-aandelen/implementation/report.md), Acceptatieproeven; [spec](../.ai/features/.archive/f2-1-twee-aandelen/spec.md#acceptatietest-eigenaar)); `sh scripts/verify-f2.1.sh` exit 0 op `64613c5` (zelfde verslag, Bewijs; `verify-select.sh 64613c5` selecteert alleen `check.sh`); `test_each_dossier_shows_and_returns_only_its_own_unchanged_document` in de integratiesuite op `85ab0d1` | **Voldaan** |
+| F2.2 | Notitie met kop, vet, opsomming en bronverwijzing opslaan, herladen, wijzigen; conflict tussen twee tabbladen | Acceptatie AKKOORD op `33bfa42` ([runspoor run 124](../.ai/features/.archive/f2-2-notities/implementation/report.md)); latere wijzigingen aan de editor ook in de browser geaccepteerd: ontwerp op `71e1f99` ([run 125](../.ai/features/.archive/f2-2-notities-ontwerp/implementation/report.md)) en F2.3 op `7613214` ([run 129](../.ai/features/.archive/f2-3-zoeken-notities/implementation/report.md)), met vet, opslaan en wijzigen; `note-editor.tsx` en `security-notes.tsx` zijn sinds `7613214` ongewijzigd. Run 131 stap 6 en 8 slaan notities met bron op en heropenen ze op `85ab0d1`. Revisies, verwijzingen en het editorschema: `test_notes_integration.py` en `test_note_content.py` op `85ab0d1` | **Voldaan** |
+| F2.3 | Unieke term zoeken, vervangen, opnieuw zoeken, herbouwen; isolatie per aandeel | Acceptatie AKKOORD 6/6 op `7613214` ([runspoor run 129](../.ai/features/.archive/f2-3-zoeken-notities/implementation/report.md)); daarna wijzigde run 131 alleen lezer en scrollen. `test_note_search_integration.py` (zoeken, verwijderde tekst weg, herbouw `0 gewijzigd`) op `85ab0d1`. Run 131 stap 7: zoeken op de term van het andere aandeel geeft geen treffers | **Voldaan** |
+| F2.4 | Ontbrekend bestand, referentie buiten de documentmap (`../`, absoluut pad, symlink) en een document van een ander dossier opvragen | `test_missing_file_or_reference_outside_the_map_gives_an_explained_error` (verklaarde melding, geen traceback, geen inhoud van buiten de map) en `test_each_dossier_shows_and_returns_only_its_own_unchanged_document` in de integratiesuite op `85ab0d1`; `test_unknown_deleted_or_foreign_document_gives_404_and_changes_nothing` idem; `test_reference_outside_the_document_directory_gives_an_error_even_if_it_exists` via `check.sh` op `85ab0d1`. Oorspronkelijke acceptatie: run 96 ([F2.4](../.ai/features/.archive/f2-4/implementation/report.md)) | **Voldaan** |
+| F2.5 | Back-up automatisch en via het menu, herstel via het menu in een wegwerpproject met een back-up van de huidige stand vooraf, rotatie op 30 met een vreemd bestand, weigering buiten main; bestemming van main | `sh scripts/verify-backup.sh` exit 0, `ALLE CONTROLES GESLAAGD`, op `ae5b98d` ([ui-huisstijl](../.ai/features/.archive/ui-huisstijl/implementation/report.md) r102) en op `9659c55` ([lichtere verify](#afronding-na-review-codex-12-november-2026)); `verify-select.sh` selecteert `verify-backup` voor geen van beide commits. Bestemming: [main schrijft naar `/srv/aimm-backups`](#main-schrijft-naar-srvaimm-backups-claude-1-november); de deploy van run 131 maakte `/srv/aimm-backups/aimm-20261112T225058Z-manual.dump` (`artifacts/release-20261112T225009Z.log` r120-121) | **Voldaan** |
+| F2.6 | Fixture importeren, lezen met geblokkeerde leverancier, ook na herstel; beperkte echte levering | Fixture en geblokkeerd lezen met 0 requests: `sh scripts/verify-f2.6.sh` exit 0 op `a3beee9` ([run 129](../.ai/features/.archive/f2-3-zoeken-notities/implementation/report.md) r47; niet geselecteerd voor `a3beee9`). Na herstel 0 requests: `verify-backup.sh` op `ae5b98d` en `9659c55` (EODHD-stap). Lezen zonder requests op use-caseniveau: `test_reading_company_data_makes_no_provider_requests` op `85ab0d1`. Live: `verify-f2.6-live.sh` exit 0 op `636226f` (vier datasets `AD.AS`, 4 data-requests; [F2.6](#f26-eodhd-import-en-lokaal-leespad-claude-3-november-2026)); op `85ab0d1` een echte EODHD-zoekopdracht (run 131 stap 2–3) en een echte fundamentals-import via `verify-f2.9-live.sh` (stap 11) | **Voldaan** |
+| F2.7 | Minimale gegevenslijst tegen een volledig en een bewust onvolledig synthetisch Ahold-snapshot | `test_volledigheid_volledig_snapshot_is_volledig_met_alleen_beschikbaar` en `test_volledigheid_onvolledig_snapshot_mist_capex_en_conflicteert_aandelenstand` (lacune capex 2022 en conflict aandelenstand, waarde `None`: geen nul), plus `test_volledigheid_r1_leveranciersnul_telt_pas_na_bevestiging`, via `check.sh` op `85ab0d1`. Catalogusversie 5 bij het snapshot: [run 115](../.ai/features/.archive/f2-9-keuze-snapshot/implementation/report.md) | **Voldaan** |
+| F2.8 | Tekst-PDF, aangeleverde tekst en een PDF zonder tekst extraheren; bekende passage zoeken | Echt Ahold-jaarverslag (111 pagina's, treffer op p. 3): `verify-f2.8-live.sh` in run 131 stap 4 op `85ab0d1`; aangeleverde tekst `micron-notitie.txt` passage 1 gevonden in stap 5 en 7. Scan zonder tekst `geen_tekst`, kapotte en beveiligde PDF `mislukt`: `test_scan_broken_and_password_pdf_are_never_read_and_stay_downloadable`; pagina en passage-ID: `test_each_sentence_is_on_its_physical_page_also_after_an_empty_page`, `test_text_file_passages_are_numbered_in_order` en `test_passage_search_integration.py`, alle op `85ab0d1`. Eerdere eigenaarproef: [run 119](../.ai/features/.archive/f2-8-zoeken/implementation/report.md) | **Voldaan** |
+| F2.9 | Ontbrekend gegeven toevoegen, leverancierswaarde corrigeren, kiezen, snapshot, herimport, ongeldige invoer, snapshotroutes van het dossier | `verify-f2.9-live.sh` inclusief de snapshotstap in run 131 stap 11 op `85ab0d1` (AKKOORD); daarmee is het open punt uit run 121 gesloten. `test_keuze_snapshot_integration.py`, `test_waarneming_integration.py` en `test_snapshot_http_integration.py` op `85ab0d1`. Bouw en eerdere proeven: [keuze en snapshot](../.ai/features/.archive/f2-9-keuze-snapshot/implementation/report.md), [snapshots in het dossier](../.ai/features/.archive/f2-9-dossier-snapshot/implementation/report.md) | **Voldaan** |
+
+### Moduleverslagen (stap 2)
+
+Vier scans op `733acf1`, elk in een eigen sessie; de verslagen zijn nog niet gecommit. De
+nieuwe bronversie van elk moduleverslag is `733acf1`.
+
+| Module | Uitkomst scan 2 | Verslag |
+|---|---|---|
+| Securities | Geen nieuwe bevinding, geen nieuw signaal; de trigger van SEC-2026-07 ging deels af zonder gedragswijziging | [securities.md](onderhoud/securities.md) |
+| Evidence | Geen nieuwe bevinding, geen nieuw signaal; de trigger van EVI-2026-04 ging af op een ongerelateerde wijziging van `ARCHITECTURE.md` | [evidence.md](onderhoud/evidence.md) |
+| Backups | Geen nieuwe bevinding, geen afgegane trigger met gedragswijziging, geen signaal | [backups.md](onderhoud/backups.md) |
+| Equity Intelligence | Geen nieuwe bevinding; formeel een concreet signaal: de trigger van EI-2026-02 ging af door de herbouw uit F2.3. Geen contractzin wijkt af. Het raakt geen criterium van fase 2: F2.3 vraagt dat herbouw dezelfde actuele treffers geeft, en dat normale pad is geverifieerd; het faalpad (een opgeslagen notitie die een strengere validator weigert) is nu onbereikbaar. Daarom een todo-regel, geen herstel binnen fase 2 | [equity_intelligence.md](onderhoud/equity_intelligence.md) |
+
+Alle modules met een verslag zijn gescand.
+
+### Beperkingen
+
+- De acceptatielogs van run 131 stonden in de worktree van die run en zijn verdwenen. Het
+  oordeel AKKOORD op `85ab0d1` staat in het runspoor; de details staan bij run 131 in
+  PromptManager. Hetzelfde geldt voor de logs van `verify-backup.sh` en `verify-f2.6.sh`.
+- F2.6 live: alle vier datasets zijn alleen op `636226f` live geïmporteerd. Sindsdien kreeg
+  `eodhd.py` zoeken en een gedeelde request-methode `_get`; op `85ab0d1` liepen zoeken en
+  fundamentals live, koersen, dividenden en splitsingen alleen tegen de nepleverancier.
+- De mergecommit `c019178` uit `release-20261112T225009Z.log` staat niet op `main`; `main`
+  kreeg `85ab0d1` met dezelfde boom. Het bewijs geldt via die gelijke boom.
+- Reviewbevinding run 131 (middel): de echte EODHD-zoekcontrole heeft geen eigen
+  live verify-script; ze is in de acceptatie met de hand gedaan.
+- Buiten de criteria blijven open: spreker per transcriptpassage, de open punten van
+  [UI in de huisstijl](../.ai/features/.archive/ui-huisstijl/implementation/report.md), de
+  eigenaaracceptatie van lichtere verify en de uitgestelde moduleverslagpunten in de todo.
+
+### Volgende stap
+
+Besluit Erwin, 13 november 2026: **niet geaccepteerd**. Alle criteria zijn voldaan, maar het doel
+van fase 2 is in gebruik niet bereikt: op `aimm-dev` heeft het Ahold-dossier geen bedrijfsdata
+en importeren kan alleen via de CLI. Eerst volgt een importknop
+([spec](../.ai/features/f2-6-importknop/spec.md)) en de import van Ahold; daarna wordt deze
+afsluiting opnieuw afgerond. Bij acceptatie start fase 3 met opdracht 5. Voorgestelde todo-regel
+(niet toegevoegd): een volledige ronde voor Equity Intelligence na het afgaan van de trigger
+van EI-2026-02.
