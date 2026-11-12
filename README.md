@@ -86,6 +86,16 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "GRA
 
 Zonder dat lidmaatschap faalt de integratietest die het verwijderen als `aimm_app` draait.
 
+
+### Huisstijl
+
+De schermen volgen de huisstijl van aim_old in gewone CSS: één `frontend/src/app/globals.css`
+met de tokens als custom properties (licht en, via `prefers-color-scheme`, donker) en een
+kleine set klassen (`card`, `btn`, `badge`, `table` en dergelijke). Kleuren staan alleen in
+die tokenblokken (en in het logo `frontend/src/app/icon.svg`); de rest gebruikt de tokens.
+Inter en IBM Plex Mono komen lokaal uit de `@fontsource`-pakketten; de browser vraagt geen
+lettertype bij een andere host op.
+
 ## Installatie en start
 
 Alle commando's vanuit de worktree-root, op de host of in de PromptManager-runner

@@ -218,6 +218,10 @@ Herstelrondes: 2
 - Geen nieuw gedrag buiten het overzicht en de links naar het dossier: geen gewijzigde
   formulieren of foutafhandeling. Het enige nieuwe request is het lezen van het laatste
   snapshot voor de kerncijfers, lokaal en zonder leverancier.
+  Besluit van de eigenaar (herstelronde 2): **Opnieuw proberen** bij een laadfout uit
+  Resultaat → Toestanden valt hierbinnen. Zo'n knop laadt uitsluitend het mislukte onderdeel
+  opnieuw met zijn bestaande leesrequest; meldingen, formulieren, actiefouten en andere
+  onderdelen veranderen niet.
 - De beschermde paden uit `.ai/loop.json` blijven ongewijzigd.
 
 ## Acceptatietest eigenaar
@@ -231,21 +235,27 @@ geen betaalde request.
 2. Ontgrendel. Verwacht: kop met logo en menu, Aandelen met lijst en Details; op 375 px onder
    elkaar en zonder horizontaal scrollen van de pagina. De link "Dossier" in de lijst opent het
    dossier van het fictieve aandeel direct.
-3. Maak het aandeel Ahold Delhaize handmatig aan (ISIN NL0011794037, Gewoon, XAMS AD in EUR).
-   Verwacht: twee genummerde kaarten; na aanmaken het dossier met de naam als kop, Kerncijfers
-   met "Nog geen snapshot" en in Te doen het punt dat de rapportage-identiteit ontbreekt.
-4. Voeg het jaarverslag toe vanaf
-   `https://media.aholddelhaize.com/media/xiknotj4/financial-statements-and-sustainability-notes.pdf`,
-   brontype jaarverslag; open na `gereed` de lezer op pagina 3. Verwacht: brontype als tekst, een
-   badge voor de extractie, de lezer rechts naast de lijst (1280 px) of eronder (375 px) met mono
-   tekst; de toevoegformulieren staan onder de lijst.
-5. Richt het dossier verder in zoals stap 2.1 tot en met 2.3 van
-   [bevestiging in het dossier](../.archive/f2-9-dossier-bevestiging/spec.md#acceptatietest-eigenaar)
-   (rapportage-identiteit, `aimm import esef --filing 23719`, boekjaren 2025 en 2024) en maak in
-   Snapshots een snapshot. Verwacht: Kerncijfers met netto-omzet `92.352` (2025) en `89.356`
-   (2024) mln EUR, nettowinst `2.264` en `1.764`, herkomst ESEF; een begrip zonder bruikbare
-   waarde staat als "—" met zijn status; geen groei of marges; de tegels tonen dezelfde waarden
-   als de tabel.
+3. Open **Nieuw aandeel** en maak niets aan (het live-script van stap 4 weigert een bestaand
+   effect). Verwacht: twee genummerde kaarten. Open daarna het dossier van het fictieve
+   aandeel. Verwacht: Kerncijfers met "Nog geen snapshot" en in Te doen het punt dat de
+   rapportage-identiteit ontbreekt.
+4. Richt het dossier van Ahold Delhaize in met `sh scripts/verify-f2.9-acceptance-live.sh` in
+   de worktree van de branch. Controleer vóór het draaien dat `COMPOSE_PROJECT_NAME` in de
+   `.env` van die worktree het project van `ACCEPTANCE_URL` is en niet `aimm-dev`; het script
+   weigert zelf de hoofdmap, `aimm-dev` en het project van de hoofdmap vóór de eerste
+   wijziging. Het script maakt het effect (ISIN NL0011794037, Gewoon, XAMS AD in EUR),
+   bevestigt de rapportage-identiteit, importeert ESEF-filing 23719, legt de boekjaren 2025 en
+   2024 vast en voegt het jaarverslag toe vanaf
+   `https://media.aholddelhaize.com/media/xiknotj4/financial-statements-and-sustainability-notes.pdf`
+   (brontype jaarverslag). Verwacht: exit 0 met `INRICHTING GESLAAGD` en een regel
+   `DOSSIER=<ACCEPTANCE_URL>/aandelen/<id>`. Open dat dossier en de lezer van het jaarverslag
+   op pagina 3. Verwacht: brontype als tekst, een badge voor de extractie, de lezer rechts naast
+   de lijst (1280 px) of eronder (375 px) met mono tekst; de toevoegformulieren staan onder de
+   lijst.
+5. Maak in Snapshots een snapshot. Verwacht: Kerncijfers met netto-omzet `92.352` (2025) en
+   `89.356` (2024) mln EUR, nettowinst `2.264` en `1.764`, herkomst ESEF; een begrip zonder
+   bruikbare waarde staat als "—" met zijn status; geen groei of marges; de tegels tonen
+   dezelfde waarden als de tabel.
 6. Gebruik de sectienavigatie naar Gegevens en terug, en de actie bij een punt in Te doen.
    Verwacht: de pagina springt naar het onderdeel; de actieve sectie is gemarkeerd.
 7. Open Beheer. Verwacht: de kaart Back-ups met **Back-up maken** in de kop. De

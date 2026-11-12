@@ -76,8 +76,10 @@ export function SecurityCreate() {
     {locked && <UnlockForm onUnlocked={() => setLocked(false)} />}
     <div hidden={locked}>
       <SecuritySearch disabled={saving} onChoose={choose} onLocked={() => setLocked(true)} />
-      <form key={formKey} onSubmit={submit} className="create-security">
-        <fieldset disabled={saving}>
+      <section aria-labelledby="create-data-heading" className="card">
+      <div className="card-h"><h2 id="create-data-heading"><span className="step" aria-hidden="true">2</span>Gegevens</h2></div>
+      <form key={formKey} onSubmit={submit} className="card-b create-security">
+        <fieldset disabled={saving} className="field-grid">
           <legend>Effect</legend>
           <label>Onderneming<input name="company_name" required maxLength={200} defaultValue={prefill?.match.name} /></label>
           <label>Naam aandeel<input name="name" required maxLength={200} defaultValue={prefill?.match.name} /></label>
@@ -91,7 +93,7 @@ export function SecurityCreate() {
           </select></label>
           {prefill && <p className="muted">Kies de aandelenklasse zelf: de leverancier levert die niet betrouwbaar.</p>}
         </fieldset>
-        {Array.from({ length: listingCount }, (_, index) => <fieldset key={index} disabled={saving}>
+        {Array.from({ length: listingCount }, (_, index) => <fieldset key={index} disabled={saving} className="field-grid">
           <legend>Notering {index + 1}</legend>
           <label>Beurs (MIC)<input name={`${index}-exchange`} required maxLength={4} defaultValue={proposed(index)?.mic ?? undefined} /></label>
           <label>Ticker<input name={`${index}-symbol`} required maxLength={200} defaultValue={proposed(index)?.symbol} /></label>
@@ -106,12 +108,15 @@ export function SecurityCreate() {
             <label>Geldig tot en met<input name={`${index}-valid_until`} type="date" /></label>
           </details>
         </fieldset>)}
-        <button type="button" disabled={saving} onClick={() => setListingCount((count) => count + 1)}>Notering toevoegen</button>{" "}
-        {listingCount > 1 && <button type="button" disabled={saving} onClick={() => setListingCount((count) => count - 1)}>Laatste notering verwijderen</button>}{" "}
-        <button type="submit" disabled={saving}>Aandeel aanmaken</button>
         {saving && <p role="status">Aandeel opslaan…</p>}
         {message && <p role="alert">Aanmaken mislukt: {message}</p>}
+        <div className="actions actions-end">
+          <button type="button" disabled={saving} onClick={() => setListingCount((count) => count + 1)}>Notering toevoegen</button>
+          {listingCount > 1 && <button type="button" disabled={saving} onClick={() => setListingCount((count) => count - 1)}>Laatste notering verwijderen</button>}
+          <button type="submit" className="btn-primary" disabled={saving}>Aandeel aanmaken</button>
+        </div>
       </form>
+      </section>
     </div>
   </>;
 }
@@ -145,9 +150,11 @@ function SecuritySearch({ disabled, onChoose, onLocked }: {
     }
   }
 
-  return <section aria-label="Aandeel zoeken">
-    <form role="search" onSubmit={submit}>
-      <label>Zoek op naam, ticker of ISIN<input name="q" type="search" required minLength={2} maxLength={100} /></label>{" "}
+  return <section aria-label="Aandeel zoeken" className="card">
+    <div className="card-h"><h2><span className="step" aria-hidden="true">1</span>Zoeken</h2></div>
+    <div className="card-b">
+    <form role="search" onSubmit={submit} className="form-row">
+      <label className="stack">Zoek op naam, ticker of ISIN<input name="q" type="search" required minLength={2} maxLength={100} /></label>
       <button type="submit" disabled={disabled || search.status === "searching"}>Zoeken</button>
     </form>
     {search.status === "searching" && <p role="status">Zoeken…</p>}
@@ -155,6 +162,7 @@ function SecuritySearch({ disabled, onChoose, onLocked }: {
     {search.status === "results" && (search.matches.length === 0
       ? <p role="status">Geen gewone aandelen gevonden.</p>
       : search.matches.map((match) => <SearchResult key={match.isin} match={match} disabled={disabled} onChoose={onChoose} />))}
+    </div>
   </section>;
 }
 
@@ -179,19 +187,22 @@ function SearchResult({ match, disabled, onChoose }: {
 
   return <form onSubmit={submit} className="search-result">
     <fieldset disabled={disabled}>
-      <legend>{match.name || "Naam onbekend"} · {match.isin}</legend>
-      <table>
+      <legend>{match.name || "Naam onbekend"} · <span className="mono">{match.isin}</span></legend>
+      <div className="table-box">
+      <table className="table">
         <thead><tr><th>Kies</th><th>Ticker</th><th>Beurs</th><th>Valuta</th></tr></thead>
         <tbody>
           {match.listings.map((listing) => <tr key={listing.provider_code}>
             <td><input type="checkbox" name="listing" value={listing.provider_code} defaultChecked={listing.primary}
               aria-label={`${listing.provider_code} kiezen`} /></td>
-            <td>{listing.symbol}{listing.primary && <> <strong>(primair)</strong></>}</td>
+            <td className="mono">{listing.symbol}{listing.primary && <> <strong>(primair)</strong></>}</td>
             <td>{listing.exchange_code} · {listing.mic ?? "MIC onbekend"}</td>
             <td>{listing.currency ?? "onbekend"}</td>
           </tr>)}
         </tbody>
       </table>
+      </div>
+      <p className="table-hint">Veeg opzij voor de hele tabel.</p>
       <button type="submit">Formulier invullen</button>
       {problem && <p role="alert">{problem}</p>}
     </fieldset>
