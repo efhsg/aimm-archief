@@ -294,8 +294,40 @@ waarden als Bevestiging; de volledige uitvoer stond in `artifacts/ui-huisstijl-r
 Op 1280 px kan Gegevens als laatste onderdeel niet hoger komen; de kop staat wel onder de
 navigatie en is actief.
 
+## Herstelronde 3
+
+Start op `97e4d38`; herstelcommit `2a6b6e8`.
+
+- **R3-F1** (regel: Resultaat → Documenten, lijst direct onder de treffers, lezer rechts).
+  Oorzaak: de lezer overspant de rijen `hits` en `list`; met twee `auto`-rijen verdeelde het
+  raster de hoogte van de lezer ook over de lege treffersrij. Herstel in `globals.css`:
+  `grid-template-rows: auto auto 1fr auto` bij `.documents-layout.has-reader`. Een rij met een
+  `fr`-maat vangt de extra hoogte van een overspannend element op; de treffersrij houdt de
+  hoogte van haar inhoud (0 zonder treffers). Dat geldt ook met treffers: de lijst volgt dan
+  direct op de treffers. Een lege rij houdt één rastertussenruimte van 16 px.
+- **R3-F2** (regel: Resultaat → Toestanden, een laadfout met **Opnieuw proberen** binnen
+  alleen dat onderdeel). Getroffen leesfouten zonder knop: het snapshotdetail en de lezer;
+  de andere `role="alert"`-meldingen zonder knop horen bij acties of zoekopdrachten die de
+  gebruiker zelf opnieuw indient. Snapshotdetail: een teller `retry` in de effectafhankelijkheden;
+  de knop zet laden en hoogt de teller op, zodat `getSnapshot` opnieuw loopt. Lezer: de knop
+  roept het bestaande `go(position, undefined, true)` aan, dat bij een fout dezelfde passage
+  opnieuw opvraagt. Geen ander request, formulier of melding gewijzigd.
+- **R3-F3** (middel, niet blokkerend) is niet in deze ronde meegenomen.
+
+Zelfcontrole: geen. Normaal geval: zonder fout ongewijzigd pad. Faalgeval: fout → knop →
+laden → zelfde leesrequest; bij een nieuwe fout weer de knop.
+
+| Commando | Exit | Log |
+|---|---|---|
+| `pnpm typecheck && pnpm lint` (frontend) | 0 | `artifacts/r3-frontend-static.log` |
+| `sh scripts/verify-select.sh 97e4d38` | 0 | selecteert `check.sh` (server) en `verify-f2.1.sh` |
+| `sh scripts/verify-f2.1.sh` | 0 | `artifacts/r3-verify-f2.1.log`: `F2.1 VERIFICATIE GESLAAGD`, bron `2a6b6e8`, werkboom schoon |
+
 ## Open punten
 
+- Herstelronde 3: geen browserproef van het raster of de knoppen gedraaid; lokaal is geen
+  Chromium beschikbaar. De rasterwerking volgt uit de CSS-specificatie; de acceptatiestap
+  bekijkt stap 4 op 1280 px.
 - De reproductie van R2-F1 en R2-F4 is niet opnieuw gedraaid op de code vóór het herstel;
   de bevindingen van de review beschrijven die toestand.
 - Stap 4 van de Acceptatietest eigenaar (lezer op pagina 3 naast of onder de lijst) en de
