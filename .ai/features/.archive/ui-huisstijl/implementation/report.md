@@ -336,3 +336,64 @@ laden → zelfde leesrequest; bij een nieuwe fout weer de knop.
   zodat het live-script daar opnieuw zal weigeren; een nieuwe acceptatie begint met een
   schone omgeving.
 - Vergelijking met het canvas: niet uitgevoerd, het canvas staat buiten de repository.
+
+<!-- promptmanager-loop-run-trace run=122 -->
+## Runspoor looprun #122
+
+Dit runspoor vat het opgeslagen bewijs van looprun #122 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 122
+- Keten: `Implementation loop`
+- Branch: `delivery/run-122-ui-huisstijl` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `22e6aa3526d7`, spec `67fef7a6a9ef`
+
+### Release
+
+- Releasecommit: `0d614faadc0d`
+- Mergecommit: `ffe8c689255b`
+- Gedeployde commit: `ffe8c689255b`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `bba2602781b6`, spec `67fef7a6a9ef`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `bba2602781b6`, spec `67fef7a6a9ef`
+- Eerdere controlerondes: 4
+
+### Hoofdbranch
+
+- Hoofdbranch `b73af29ef927` samengevoegd vóór de review: merge `0d614faadc0d`
+- Controles op het samengevoegde resultaat (item #1216): overgenomen van item #1213, de hoofdbranch bracht alleen Markdown
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `058b25c0e002`, spec `acd0c9915457`, bevindingen: 5
+  - hoog: Kerncijfers en tegels tonen iedere opgenomen snapshotwaarde zonder de volledigheidsstatus te controleren, waardoor een gekozen EODHD-waarde zonder documentbevestiging als normaal bedrag verschijnt terwijl het snapshot deze als ongeldig markeert; dit is gereproduceerd met dezelfde uitvoer voor besch…
+  - hoog: Na het bevestigen van de rapportage-identiteit blijft Te doen ten onrechte melden dat deze ontbreekt, omdat onSaved alleen security bijwerkt terwijl de bevestigingscomponent dezelfde sleutel en securityId behoudt en zijn eerder gerapporteerde missing\_sources niet actualiseert.
+  - hoog: Acceptatiestappen 4–5 vereisen het echte jaarverslag en ESEF-filing 23719 met vaste Ahold-cijfers, maar de acceptatieseed maakt uitsluitend het fictieve aandeel en de test noemt geen live verify-script voor deze externe gegevens, waardoor de vereiste testdata voor de centrale snapshotacceptatie ont…
+  - hoog: Resultaat vereist bij fouten een knop ‘Opnieuw proberen’, terwijl de beschermde invariant gewijzigde foutafhandeling verbiedt en Documenten en Bedrijfsdata oorspronkelijk geen herstelknop hebben, zodat beide eisen zonder eigenaarsbesluit niet tegelijk uitvoerbaar zijn en de implementatie de vereist…
+  - middel: De vaste scrollmarge van 72 px houdt geen rekening met de teruglopende sticky sectienavigatie op telefoons, waardoor ankerlinks de sectiekop eronder verbergen; een Chromium-proef met de huidige CSS op 375 px plaatste de kop op 85 px terwijl de navigatie tot 113 px doorliep.
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `bafb23e8bc71`, spec `acd0c9915457`, bevindingen: 4
+  - hoog: Na een kalendercorrectie koppelt cellFor uitsluitend op het jaarlabel en kan daardoor een historische keuze tonen: een proef met de backendfuncties leverde voor twee perioden met label 2025 waarden van 100 en 200 miljoen, waarbij de volledigheidscontrole 200 miljoen beschikbaar noemt maar Kerncijfe…
+  - hoog: Acceptatiestappen 4–5 vereisen het echte jaarverslag en ESEF-filing 23719 met vaste Ahold-cijfers, maar de seed levert uitsluitend het fictieve aandeel en de test noemt geen live verify-script voor deze externe gegevens, waardoor de vereiste acceptatiedata nog ontbreken.
+  - hoog: De tegenstrijdigheid blijft bestaan tussen Resultaat, dat herstelknoppen vereist, en de beschermde invariant, die gewijzigde foutafhandeling verbiedt: de toegevoegde herstelknoppen veranderen die afhandeling en de interpretatie in het verslag vervangt geen eigenaarsbesluit over deze onverenigbare e…
+  - middel: De scrollmarge houdt nog geen rekening met de teruglopende vaste sectienavigatie: een Chromium-proef met de huidige CSS plaatste op 375 px de sectiekop op 85 px terwijl de navigatie tot 113 px doorliep, waardoor ankerlinks de kop verbergen.
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `c652d2394055`, spec `67fef7a6a9ef`, bevindingen: 3
+  - hoog: Zonder zoektreffers krijgt de lege hits-rij hoogte van de documentlezer, waardoor bij acceptatiestap 4 op 1280 px de documentenlijst 1.059 px onder de bovenkant van de lezer begint; een browserproef bevestigde dat deze afstand verdwijnt wanneer de lege rasterrij vervalt.
+  - hoog: Bij een gereproduceerde HTTP 503 tonen het snapshotdetail en de documentlezer geen vereiste knop ‘Opnieuw proberen’, waarbij opnieuw klikken op hetzelfde snapshot evenmin een leesrequest start en herstel bij één snapshot daardoor een paginaverversing vereist.
+  - middel: Een vindplaatslink scrollt voordat de documenttekst geladen is en houdt onvoldoende rekening met de nieuwe indeling en vaste navigatie, waardoor na het laden van jaarverslagpagina 3 op 375 px de lezerkop op −1.066 px eindigt en de paginabediening buiten beeld staat.
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `22e6aa3526d7`, spec `67fef7a6a9ef`, bevindingen: 1
+  - middel: Een vindplaatslink scrolt nog vóór het laden van de documenttekst en zonder ruimte voor de vaste navigatie, waardoor de lezerkop en paginabediening op 375 px buiten beeld verdwijnen; een geïsoleerde Chromium-proef met de huidige CSS reproduceerde een lezerkop op −1.942 px na het laden.
+
+### Acceptatieproeven
+
+- Versie `0d614faadc0d`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-12 02:56:26: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

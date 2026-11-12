@@ -1,9 +1,9 @@
 # UI huisstijl — De schermen van AIMM in de stijl van aim_old
 
 **Status:** opgesteld op 11 november 2026; ter beoordeling door Erwin, met de keuzes hieronder.
-Staat los van de functionele specs; zie Volgorde. De [todo](../../../project/aimm_todo.md)
+Staat los van de functionele specs; zie Volgorde. De [todo](../../../../project/aimm_todo.md)
 beheert de bouwvolgorde.
-**Plan:** [MVP §2](../../../project/aimm_mvp.md): een sobere webinterface. Alleen vormgeving;
+**Plan:** [MVP §2](../../../../project/aimm_mvp.md): een sobere webinterface. Alleen vormgeving;
 gedrag, API en teksten blijven gelijk, behalve waar Resultaat iets noemt.
 **Bron:** de admin-UI van aim_old: `yii/web/css/tokens.css` (v1.2.0), `yii/web/css/admin.css`,
 `yii/src/views/layouts/main.php` en `docs/design/frontend/frontend_redesign.md`. Wat nodig is,
@@ -12,9 +12,9 @@ staat hieronder; de bouwer heeft aim_old niet nodig.
 toestanden, de notitie-editor en twee telefoonweergaven
 (<https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr>). Het canvas staat niet in de repository;
 deze spec is leidend.
-**Bronnen:** [implementatieplan §4, frontend](../../../project/aimm_implementation_plan.md#frontend-en-api);
-[testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Bronnen:** [implementatieplan §4, frontend](../../../../project/aimm_implementation_plan.md#frontend-en-api);
+[testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes ter beoordeling
 
@@ -35,7 +35,7 @@ deze spec is leidend.
    "gepubliceerd" ook, zodat alleen afwijkingen opvallen. Geen voettekst.
 7. **Kerncijfers komen uit het laatste snapshot.** Dat bevat de gekozen en bevestigde waarden
    onveranderlijk; het scherm kiest of rekent niets. Dit vraagt de snapshotroutes uit
-   [snapshots in het dossier](../.archive/f2-9-dossier-snapshot/spec.md); bouw die spec daarom eerst.
+   [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md); bouw die spec daarom eerst.
    Groei, marges en waardering volgen met de rekenkern (fase 3). De slotkoers vraagt een eigen
    leesroute op de lokale koersen en valt buiten deze spec.
 
@@ -176,7 +176,7 @@ README: een korte alinea over de huisstijl en dat kleuren alleen in de tokens st
 
 ## Volgorde
 
-Bouw na [snapshots in het dossier](../.archive/f2-9-dossier-snapshot/spec.md): de kerncijfers lezen het
+Bouw na [snapshots in het dossier](../f2-9-dossier-snapshot/spec.md): de kerncijfers lezen het
 laatste snapshot via die routes. Naast andere functionele specs mag deze spec lopen. Raakt een
 functionele branch dezelfde componenten, dan neemt de tweede die landt de vorm of de functie van
 de eerste over bij het bijwerken met `main`.
