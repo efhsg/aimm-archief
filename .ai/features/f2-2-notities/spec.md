@@ -5,6 +5,8 @@
 intake en het ontwerpinterview met Erwin. De besluiten hieronder zijn genomen.
 [F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md)
 bouwt hierop voort. F2.8 zoeken staat op `main`; de bouw start vanaf de actuele `main`.
+Loop 123 leverde F2.2 op 12 november op `main`. Daarna besloot Erwin: een nieuwe notitie
+begint leeg, zonder startkoppen. De vervolgbouw wijzigt alleen dat; de rest staat op `main`.
 **Plan:** [plan van aanpak §5, F2.2](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 een Tiptap-document met opmaak en ondersteunde verwijzing opslaan, heropenen en wijzigen.
 **Bronnen:** [techstack, teksteditor](../../../project/aimm_techstack.md#teksteditor--tiptap-vastgesteld)
@@ -34,9 +36,9 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
    document niet meer lezen. De uitzondering staat in de
    [techstack](../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld).
    De bestandsnaam wordt niet bij opslaan als label in de node vastgelegd.
-6. **Onderzoek per vraag.** De primaire werkwijze is een notitie per onderzoeksvraag,
-   met vier bewerkbare startkoppen. Geen verplichte categorieën, aparte statusvelden
-   of beheer van sjablonen. De concrete bediening staat onder Resultaat §3.
+6. **Onderzoek per vraag.** De primaire werkwijze is een notitie per onderzoeksvraag.
+   Een nieuwe notitie begint leeg: geen voorgevulde koppen, verplichte categorieën, aparte
+   statusvelden of sjablonen. De concrete bediening staat onder Resultaat §3.
 7. **Eenvoudige bediening.** Bronverwijzingen openen in een nieuw tabblad. Opslaan is
    handmatig, met een waarschuwing bij verlaten. Bij een revisieconflict blijft de eigen
    tekst staan totdat Erwin het laden van de actuele versie bevestigt; hij kan eerst tekst
@@ -97,11 +99,9 @@ Onder `/api/v1/securities/{security_id}/notes`, met dezelfde toegang als de docu
 ### 3. Dossier
 
 - Onderdeel **Notities** na Documenten: de lijst (titel, laatst gewijzigd) en **Nieuwe notitie**.
-- De onderzoeksvraag dient als titel. Een nieuwe notitie begint met vier koppen op niveau 2,
-  elk gevolgd door een lege alinea: **Voorlopig antwoord**, **Onderbouwing en bronnen**,
-  **Tegenbewijs**, **Nog uitzoeken**. Het zijn gewone bewerkbare nodes, geen aparte velden.
-  Erwin mag ze wijzigen of verwijderen; bij heropenen komen verwijderde koppen niet terug.
-  De backend verplicht deze indeling niet. **Nieuwe notitie** slaat nog niets op.
+- De onderzoeksvraag dient als titel. Een nieuwe notitie begint met een lege editor: één
+  lege alinea, zonder voorgevulde koppen. De backend verplicht geen indeling.
+  **Nieuwe notitie** slaat nog niets op.
 - De editor: titelveld, knoppen voor kop, vet, cursief, opsomming, genummerde lijst en citaat,
   en **Bron invoegen** (document met extractie `gereed` en pagina- of passagenummer). Ongedaan maken en
   opnieuw met het toetsenbord. Plakken houdt alleen de toegestane opmaak over.
@@ -125,7 +125,7 @@ Onder `/api/v1/securities/{security_id}/notes`, met dezelfde toegang als de docu
 
 ### 4. Documentatie
 
-README (onderzoeksvraag en startkoppen, toegestane opmaak, bron openen in een nieuw
+README (onderzoeksvraag en lege start, toegestane opmaak, bron openen in een nieuw
 tabblad, handmatig opslaan en verlies bij een browsercrash, revisieconflict,
 definitief verwijderen, gedrag bij een verwijderd brondocument) en
 ARCHITECTURE.md (module Equity Intelligence en haar grens).
@@ -188,20 +188,19 @@ geen betaalde request.
    worktree van de branch `sh scripts/verify-f2.8-live.sh`; dat voegt het gratis jaarverslag
    via de API aan dit aandeel toe. Verwacht: exit 0 en `VERIFICATIE GESLAAGD`. Herlaad het
    dossier. Verwacht: het jaarverslag staat in Documenten met extractie `gereed`.
-2. Kies bij Ahold **Nieuwe notitie**. Verwacht: de vier startkoppen uit Resultaat §3,
-   elk met een lege alinea; de notitie is nog niet opgeslagen.
-3. Maak de titel "Kan Ahold zijn marge behouden?". Vul onder **Voorlopig antwoord** de
-   zin "Ik onderzoek of Ahold zijn marge kan behouden." in, met "marge" vetgedrukt.
-   Voeg onder **Onderbouwing en bronnen** een opsomming toe met "Prijsdruk" en "Kosten",
-   en via **Bron invoegen** het jaarverslag pagina 3. **Opslaan**. Verwacht: opgeslagen.
-4. Herlaad en open de notitie. Verwacht: dezelfde tekst, startkoppen, opmaak en de bron
+2. Kies bij Ahold **Nieuwe notitie**. Verwacht: een lege editor met één lege alinea en
+   geen koppen; de notitie is nog niet opgeslagen.
+3. Maak de titel "Kan Ahold zijn marge behouden?". Maak met **Kop** de kop "Antwoord" en
+   typ daaronder "Ik onderzoek of Ahold zijn marge kan behouden.", met "marge" vetgedrukt.
+   Voeg een opsomming toe met "Prijsdruk" en "Kosten", en via **Bron invoegen** het
+   jaarverslag pagina 3. **Opslaan**. Verwacht: opgeslagen.
+4. Herlaad en open de notitie. Verwacht: dezelfde tekst, kop, opmaak en de bron
    "financial-statements-and-sustainability-notes.pdf p. 3".
-5. Typ onder **Tegenbewijs** "Prijsdruk kan de marge verlagen." zonder op te slaan en klik
+5. Typ in een nieuwe alinea "Prijsdruk kan de marge verlagen." zonder op te slaan en klik
    op de bronverwijzing. Verwacht: de lezer opent op pagina 3 in een nieuw tabblad;
    het oorspronkelijke tabblad behoudt de nieuwe zin en toont "Niet opgeslagen".
-6. Ga terug naar het oorspronkelijke tabblad. Sla de notitie op en verwijder daarna de kop
-   **Nog uitzoeken**. Sla opnieuw op en herlaad.
-   Verwacht: de nieuwe zin blijft bewaard en de verwijderde kop komt niet terug.
+6. Ga terug naar het oorspronkelijke tabblad. Sla de notitie op en herlaad.
+   Verwacht: de nieuwe zin blijft bewaard.
 7. Typ "Navigatieproef" en kies **Nieuwe notitie**. Verwacht: alleen **Blijven** en
    **Verwerpen**. Kies **Blijven**. Verwacht: de eigen tekst staat nog in de editor.
 8. Sla op met **Opslaan** en kies daarna **Nieuwe notitie**. Verwacht: de nieuwe editor
