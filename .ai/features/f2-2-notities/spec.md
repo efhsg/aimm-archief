@@ -1,8 +1,9 @@
 # F2.2 notities — Rijke notities met bronverwijzing in het dossier
 
 **Sluit:** F2.2. Opdracht 1 in de [todo](../../../project/aimm_todo.md).
-**Status:** opgesteld op 11 november 2026; de besluiten hieronder heeft Erwin op 12 november
-genomen. [F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md)
+**Status:** opgesteld op 11 november 2026; op 12 november aangescherpt na de strategische
+intake en het ontwerpinterview met Erwin. De besluiten hieronder zijn genomen.
+[F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md)
 bouwt hierop voort. F2.8 zoeken staat op `main`; de bouw start vanaf de actuele `main`.
 **Plan:** [plan van aanpak §5, F2.2](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 een Tiptap-document met opmaak en ondersteunde verwijzing opslaan, heropenen en wijzigen.
@@ -20,19 +21,30 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
    met schema `equity_intelligence`.
 2. **Eén soort verwijzing:** een bronverwijzing naar een pagina of passage van een document
    van hetzelfde effect (document-ID en positie, getypeerd). Geen links naar het web.
-3. **Een verwijzing houdt een document niet vast.** Verwijderen van een document blijft zoals
-   het is; de notitie houdt de verwijzing en toont "bron niet meer beschikbaar". Zo is geen
-   transactie over twee modules nodig. Niet gekozen: intrekken zoals bij een waarneming.
+3. **Een notitieverwijzing houdt een document niet vast.** De notitie houdt na verwijderen
+   van het document de verwijzing en toont "bron niet meer beschikbaar". Een verwijzing
+   vanuit een waarneming of andere blijvende vastlegging blijft het document wel beschermen,
+   volgens het [MVP](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek).
 4. **Alleen de actuele inhoud, plus verwijderen.** Een revisienummer voorkomt ongemerkt
    overschrijven; een notitie is te verwijderen, definitief en zonder prullenbak. Geen
    versiegeschiedenis.
 5. **De zoektekst ontstaat al bij opslaan.** Elke notitie krijgt vanaf het begin de afgeleide
    `search_text`, zodat F2.3 geen bestaande notities hoeft te vullen. Een bronverwijzing
    levert geen zoektekst: haar label komt van Evidence, en een herbouw kan een verwijderd
-   document niet meer lezen. Dat wijkt af van de
-   [techstack](../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld),
-   die zichtbare labels van eigen nodes vindbaar wil maken. Niet gekozen: de bestandsnaam bij
-   opslaan als label in de node vastleggen.
+   document niet meer lezen. De uitzondering staat in de
+   [techstack](../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld).
+   De bestandsnaam wordt niet bij opslaan als label in de node vastgelegd.
+6. **Onderzoek per vraag.** De primaire werkwijze is een notitie per onderzoeksvraag,
+   met vier bewerkbare startkoppen. Geen verplichte categorieën, aparte statusvelden
+   of beheer van sjablonen. De concrete bediening staat onder Resultaat §3.
+7. **Eenvoudige bediening.** Bronverwijzingen openen in een nieuw tabblad. Opslaan is
+   handmatig, met een waarschuwing bij verlaten. Bij een revisieconflict blijft de eigen
+   tekst staan totdat Erwin het laden van de actuele versie bevestigt; hij kan eerst tekst
+   kopiëren. Geen automatische samenvoeging, herstelkopie of lokaal conceptherstel.
+8. **Blijvend geheugen bij later analysegebruik.** Het
+   [MVP](../../../project/aimm_mvp.md#onderzoeksnotities-en-analysegebruik) bepaalt het
+   onveranderlijk bewaren van gebruikte tekst en bronnen bij een analyseversie.
+   Dat is een voorwaarde voor die latere functie, geen bouwopdracht in F2.2.
 
 ## Resultaat
 
@@ -54,6 +66,10 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
   bestaande pagina of passage van een document van hetzelfde effect (via het publieke
   contract van Evidence). Een verwijzing die al in de opgeslagen revisie stond, blijft
   toegestaan, ook als het document intussen weg is.
+- Bronverwijzingen volgen de actuele extractie op het opgeslagen document-ID en de
+  positie, volgens de [techstack](../../../project/aimm_techstack.md#tekst-uit-bronbestanden).
+  Herextractie kan de getoonde tekst veranderen; een verdwenen positie geeft
+  `available: false`. De notitie legt geen extractierevisie vast.
 - `search_text` is de leesbare tekst van de inhoud, gemaakt door een pure extractor zonder
   React of database. De extractor volgt de leesvolgorde, voegt tekst die door opmaak is
   gesplitst zonder spatie samen, scheidt blokken (alinea, kop, lijstitem, citaat) met een
@@ -71,7 +87,7 @@ Onder `/api/v1/securities/{security_id}/notes`, met dezelfde toegang als de docu
   `withdrawn_at` en `available` (false als het document of de positie niet meer bestaat).
 - `PUT /{note_id}` met titel, inhoud en de verwachte `revision`: `200` met revisie + 1. Een
   andere opgeslagen revisie geeft `409` met de actuele revisie; er is niets gewijzigd.
-  Ongewijzigde titel en inhoud geven `200` zonder nieuwe revisie.
+  Iedere geslaagde opslag verhoogt de revisie, ook bij ongewijzigde titel en inhoud.
 - `DELETE /{note_id}?revision=N`: `204`; de notitie is definitief weg. Een andere opgeslagen
   revisie geeft `409` met de actuele revisie; er is niets verwijderd. Daarna geeft elke route
   voor die notitie `404`.
@@ -81,22 +97,37 @@ Onder `/api/v1/securities/{security_id}/notes`, met dezelfde toegang als de docu
 ### 3. Dossier
 
 - Onderdeel **Notities** na Documenten: de lijst (titel, laatst gewijzigd) en **Nieuwe notitie**.
+- De onderzoeksvraag dient als titel. Een nieuwe notitie begint met vier koppen op niveau 2,
+  elk gevolgd door een lege alinea: **Voorlopig antwoord**, **Onderbouwing en bronnen**,
+  **Tegenbewijs**, **Nog uitzoeken**. Het zijn gewone bewerkbare nodes, geen aparte velden.
+  Erwin mag ze wijzigen of verwijderen; bij heropenen komen verwijderde koppen niet terug.
+  De backend verplicht deze indeling niet. **Nieuwe notitie** slaat nog niets op.
 - De editor: titelveld, knoppen voor kop, vet, cursief, opsomming, genummerde lijst en citaat,
-  en **Bron invoegen** (document met extractie `gereed` en paginanummer). Ongedaan maken en
+  en **Bron invoegen** (document met extractie `gereed` en pagina- of passagenummer). Ongedaan maken en
   opnieuw met het toetsenbord. Plakken houdt alleen de toegestane opmaak over.
 - Een bronverwijzing toont "bestandsnaam p. 3" of "bestandsnaam passage 3" en opent de lezer
-  op die positie (`?document=…&positie=…`); niet beschikbaar: "bron niet meer beschikbaar".
-- **Opslaan**; "Niet opgeslagen" zolang er wijzigingen zijn, en de browser waarschuwt bij
-  verlaten. Een `409` toont "Deze notitie is intussen gewijzigd" met **Nieuwe versie laden**;
-  de eigen tekst blijft in de editor tot die keuze.
+  in een nieuw tabblad op die positie (`?document=…&positie=…`). De oorspronkelijke editor
+  behoudt zijn onopgeslagen inhoud. Niet beschikbaar: "bron niet meer beschikbaar".
+- Handmatig **Opslaan**; "Niet opgeslagen" zolang er wijzigingen zijn. Bij wisselen van
+  notitie of dossier met onopgeslagen wijzigingen biedt AIMM **Blijven** en **Verwerpen**.
+  **Blijven** behoudt de tekst en annuleert de navigatie; **Verwerpen** voert de navigatie uit.
+  Erwin slaat vooraf op met de bestaande knop; de waarschuwing slaat niets op.
+  Bij sluiten of herladen van het tabblad gebruikt AIMM de browserwaarschuwing.
+  Een opslagfout laat de eigen tekst en de melding "Niet opgeslagen" staan.
+  Een browsercrash kan wijzigingen sinds de laatste opslag verliezen; er is geen lokaal
+  conceptherstel.
+- Een `409` toont "Deze notitie is intussen gewijzigd" met **Nieuwe versie laden**.
+  De eigen tekst blijft beschikbaar om te kopiëren. Vóór het laden waarschuwt AIMM dat
+  onopgeslagen tekst verdwijnt en vraagt bevestiging; annuleren behoudt de editorinhoud.
 - **Verwijderen** vraagt eerst een bevestiging met de titel en de melding dat het definitief
   is; daarna verdwijnt de notitie uit de lijst. Opslaan van een notitie die intussen is
   verwijderd, toont "Deze notitie is verwijderd"; de eigen tekst blijft in de editor.
 
 ### 4. Documentatie
 
-README (notities, toegestane opmaak, definitief verwijderen, gedrag bij een verwijderd
-brondocument) en
+README (onderzoeksvraag en startkoppen, toegestane opmaak, bron openen in een nieuw
+tabblad, handmatig opslaan en verlies bij een browsercrash, revisieconflict,
+definitief verwijderen, gedrag bij een verwijderd brondocument) en
 ARCHITECTURE.md (module Equity Intelligence en haar grens).
 
 ## Budget
@@ -111,12 +142,13 @@ Herstelrondes: 2
    met alle toegestane nodes, marks en een bronverwijzing, is geldig; elk ongeldig geval uit
    Resultaat §1 geeft een fout met reden. De extractor maakt van een alinea met "be" vet en
    "lasting" normaal het woord `belasting`, van een kop en een lijst met twee items drie
-   regels, en neemt van een bronverwijzing geen document-ID of nodenaam op.
+   regels, en neemt van een bronverwijzing geen document-ID, nodenaam of label op.
 3. **Integratie** (PostgreSQL):
    - opslaan en teruglezen geeft dezelfde JSON-waarde, titel en revisie 1, en `search_text`
      volgens de extractor; een `409` laat ook `search_text` ongewijzigd;
    - wijzigen met de juiste revisie geeft revisie 2; met revisie 1 daarna `409` en geen wijziging;
      twee gelijktijdige wijzigingen op dezelfde revisie: precies één slaagt;
+     een geldige `PUT` met ongewijzigde titel en inhoud verhoogt de revisie ook met 1;
    - verwijderen met de juiste revisie geeft `204`; daarna staat de notitie niet in de lijst
      en geven `GET` en `PUT` `404`; verwijderen met een verouderde revisie geeft `409` en
      laat de notitie staan; verwijderen via een ander effect geeft `404`;
@@ -156,22 +188,43 @@ geen betaalde request.
    worktree van de branch `sh scripts/verify-f2.8-live.sh`; dat voegt het gratis jaarverslag
    via de API aan dit aandeel toe. Verwacht: exit 0 en `VERIFICATIE GESLAAGD`. Herlaad het
    dossier. Verwacht: het jaarverslag staat in Documenten met extractie `gereed`.
-2. Maak de notitie "These Ahold" met een kop, een vetgedrukt woord, een opsomming van twee
-   punten en via **Bron invoegen** het jaarverslag pagina 3. **Opslaan**. Verwacht: opgeslagen.
-3. Herlaad de pagina en open de notitie. Verwacht: dezelfde opmaak en de bron
-   "financial-statements-and-sustainability-notes.pdf p. 3"; een klik opent de lezer op pagina 3.
-4. Wijzig een zin, sla op, herlaad. Verwacht: de wijziging staat er.
-5. Open de notitie in een tweede tabblad; sla in het eerste een wijziging op, daarna in het
-   tweede. Verwacht in het tweede: "Deze notitie is intussen gewijzigd"; de eigen tekst staat
-   nog in de editor.
-6. Typ, maak ongedaan met Ctrl+Z en opnieuw met Ctrl+Y. Plak een stuk opgemaakte tekst van een
-   webpagina. Verwacht: alleen kop, vet, cursief, lijsten en citaat blijven.
-7. Open het fictieve aandeel uit de seed. Verwacht: Notities is leeg.
-8. Verwijder het jaarverslag bij Ahold en open de notitie. Verwacht: "bron niet meer
-   beschikbaar"; opslaan lukt nog.
-9. Open de notitie in een tweede tabblad. Kies in het eerste **Verwijderen** en bevestig.
-   Verwacht: de notitie staat niet meer in de lijst. Wijzig in het tweede tabblad een zin en
-   sla op. Verwacht: "Deze notitie is verwijderd"; de eigen tekst staat nog in de editor.
+2. Kies bij Ahold **Nieuwe notitie**. Verwacht: de vier startkoppen uit Resultaat §3,
+   elk met een lege alinea; de notitie is nog niet opgeslagen.
+3. Maak de titel "Kan Ahold zijn marge behouden?". Vul onder **Voorlopig antwoord** de
+   zin "Ik onderzoek of Ahold zijn marge kan behouden." in, met "marge" vetgedrukt.
+   Voeg onder **Onderbouwing en bronnen** een opsomming toe met "Prijsdruk" en "Kosten",
+   en via **Bron invoegen** het jaarverslag pagina 3. **Opslaan**. Verwacht: opgeslagen.
+4. Herlaad en open de notitie. Verwacht: dezelfde tekst, startkoppen, opmaak en de bron
+   "financial-statements-and-sustainability-notes.pdf p. 3".
+5. Typ onder **Tegenbewijs** "Prijsdruk kan de marge verlagen." zonder op te slaan en klik
+   op de bronverwijzing. Verwacht: de lezer opent op pagina 3 in een nieuw tabblad;
+   het oorspronkelijke tabblad behoudt de nieuwe zin en toont "Niet opgeslagen".
+6. Ga terug naar het oorspronkelijke tabblad. Sla de notitie op en verwijder daarna de kop
+   **Nog uitzoeken**. Sla opnieuw op en herlaad.
+   Verwacht: de nieuwe zin blijft bewaard en de verwijderde kop komt niet terug.
+7. Typ "Navigatieproef" en kies **Nieuwe notitie**. Verwacht: alleen **Blijven** en
+   **Verwerpen**. Kies **Blijven**. Verwacht: de eigen tekst staat nog in de editor.
+8. Sla op met **Opslaan** en kies daarna **Nieuwe notitie**. Verwacht: de nieuwe editor
+   opent zonder waarschuwing. Open de oorspronkelijke notitie; "Navigatieproef" staat erin.
+9. Typ "Verwerpproef" en navigeer naar het fictieve aandeel uit de seed. Kies **Verwerpen**.
+   Verwacht: navigatie gaat door; Notities is daar leeg. Open de Ahold-notitie opnieuw;
+   "Verwerpproef" staat er niet in.
+10. Typ "Herlaadproef" en herlaad het tabblad. Annuleer de browserwaarschuwing.
+    Verwacht: de eigen tekst blijft staan. Sla daarna op.
+11. Open de notitie in een tweede tabblad; sla in het eerste de toevoeging "Eerste tabblad"
+    op. Typ in het tweede "Tweede tabblad" en kies **Opslaan**.
+    Verwacht: "Deze notitie is intussen gewijzigd"; de editor behoudt "Tweede tabblad"
+    als kopieerbare tekst en toont "Niet opgeslagen".
+12. Kies in het tweede tabblad **Nieuwe versie laden** en annuleer de bevestiging.
+    Verwacht: "Tweede tabblad" blijft staan. Kies opnieuw **Nieuwe versie laden** en bevestig.
+    Verwacht: de opgeslagen versie bevat "Eerste tabblad" en niet "Tweede tabblad".
+13. Typ, maak ongedaan met Ctrl+Z en opnieuw met Ctrl+Y. Plak een stuk opgemaakte tekst van een
+    webpagina. Verwacht: alleen kop, vet, cursief, lijsten en citaat blijven. Sla daarna op.
+14. Verwijder het jaarverslag bij Ahold en open de notitie. Verwacht: "bron niet meer
+    beschikbaar"; opslaan lukt nog.
+15. Open de notitie in een tweede tabblad. Kies in het eerste **Verwijderen** en bevestig.
+    Verwacht: de notitie staat niet meer in de lijst. Wijzig in het tweede tabblad een zin en
+    sla op. Verwacht: "Deze notitie is verwijderd"; de eigen tekst staat nog in de editor.
 
 Akkoord als elke stap de verwachte uitkomst heeft.
 
@@ -179,5 +232,10 @@ Akkoord als elke stap de verwachte uitkomst heeft.
 
 - Zoeken in notities (F2.3): zoekvector, zoekroute, zoekveld en herbouw.
 - Versiegeschiedenis, een prullenbak, delen of exporteren van notities.
+- Automatisch opslaan, lokaal conceptherstel, automatisch samenvoegen en een knop om
+  een conflict als nieuwe notitie op te slaan.
+- Verplichte onderzoeksvelden, categorieën, statusbeheer en beheer van sjablonen.
+- Vastleggen van gebruikte notitietekst en bronpassages bij een analyseversie; dit volgt
+  bij later analysegebruik volgens het MVP.
 - Andere verwijzingen (naar analyses, snapshots of het web) en tabellen of afbeeldingen.
 - Een CLI voor notities.

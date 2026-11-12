@@ -1,8 +1,8 @@
 # AIMM MVP
 
-**Versie:** 1.21
+**Versie:** 1.22
 
-**Datum:** 11 november 2026
+**Datum:** 12 november 2026
 
 **Status:** MVP-afbakening en bouwbasis  
 **Uitgangspunt:** de AIMM-definitie, de vastgelegde techstack en de ontwerpbespreking over `$aandeel`, `$waarde`, modulegrenzen en geheugen.
@@ -150,7 +150,15 @@ mislukte tekstextractie krijgt een zichtbare status. Een scan zonder tekst wordt
 niet als gelezen gepresenteerd. OCR en automatische interpretatie van tabellen
 zijn geen MVP-vereiste; gecontroleerde handmatige invoer blijft daarvoor beschikbaar.
 
-Een document waarnaar nog geen analyse, snapshot of andere vastlegging verwijst, mag de eigenaar echt verwijderen. Zodra er een verwijzing bestaat, wordt het document ingetrokken en niet gewist. De bouwstap die de eerste verwijzing naar een document invoert, bouwt die blokkade mee.
+Een document waarnaar nog geen analyse, snapshot, waarneming of andere blijvende
+vastlegging verwijst, mag de eigenaar echt verwijderen. Zodra zo'n verwijzing bestaat,
+wordt het document ingetrokken en niet gewist. De bouwstap die de eerste blijvende
+verwijzing naar een document invoert, bouwt die blokkade mee.
+Een verwijzing vanuit een bewerkbare onderzoeksnotitie is hierop de uitzondering:
+die beschermt het document niet tegen verwijderen. De notitie behoudt de verwijzing
+en toont "bron niet meer beschikbaar". Verwijzingen vanuit blijvende vastleggingen
+blijven het document beschermen, ook als een notitie ernaar verwijst. Zie
+[onderzoeksnotities en analysegebruik](#onderzoeksnotities-en-analysegebruik).
 
 Fase 5 gebruikt geselecteerde bronpassages voor kwalitatief onderzoek: onder meer
 jaarverslagen, managementtoelichting, concurrentie en recente ontwikkelingen.
@@ -262,6 +270,7 @@ De eerste modelvorm ondersteunt gewone niet-financiële ondernemingen met explic
 | Externe analistenramingen en managementverwachtingen | Evidence, met type, bron en moment; herkenbaar als verwachting |
 | Rekeninvoer, modelversie, uitkomsten en gevoeligheden | Analytics |
 | Analyses, aannames, theses, forecasts, risico’s en katalysatoren | Equity Intelligence |
+| Bewerkbare onderzoeksnotities per aandeel | Equity Intelligence; alleen actuele inhoud, geen versiegeschiedenis |
 | AI-beoordelingen en eventueel aangeleverde vergelijkingen | Equity Intelligence, met model- en contextverwijzingen |
 | Gesprekshistorie | Conversations, met verwijzingen naar bron-, reken- en analyseversies en relevante runs |
 | Technische AI-uitvoering | Application: runs, pogingen, tooluitvoering, contextsnapshots en events; optionele gesprekverwijzing |
@@ -271,6 +280,27 @@ De eerste modelvorm ondersteunt gewone niet-financiële ondernemingen met explic
 Een analyseversie verwijst minimaal naar het effect, de peildatum, gebruikte evidenceversies, aannames, beslisprofiel, geselecteerde analyseprofielen met configuratieversie en motivatie, rekenrun, workflowversie, AI-uitkomst en eventuele vorige analyseversie. Bewaar ook de toegepaste profielcontroles en hun uitkomsten. Leg bij een herziening vast wat veranderde en waarom, inclusief een gewijzigde profielkeuze. Dossier en tijdlijn zijn samengestelde weergaven via publieke modulecontracten.
 
 Een toetsbare forecast heeft een maatstaf, definitie, eenheid, doelperiode, verwachte waarde of bandbreedte en een evaluatiecriterium. Een waarschijnlijkheid is optioneel en hoort bij een afgebakende gebeurtenis; onderzoekszekerheid is niet automatisch een kanspercentage.
+
+### Onderzoeksnotities en analysegebruik
+
+Besluit van 12 november 2026: onderzoeksnotities in fase 2 zijn bewerkbaar en
+definitief verwijderbaar. De primaire werkwijze is een notitie per onderzoeksvraag,
+met verwijzingen naar pagina's of passages van documenten van hetzelfde effect.
+Een revisienummer beschermt tegen ongemerkt overschrijven; het bewaart geen eerdere
+inhoud. Deze notities bereiden analyse voor en vormen op zichzelf geen blijvende
+geschiedenis van redeneringen en beslissingen.
+
+Zodra een latere analyse een notitie gebruikt, bewaart AIMM de daadwerkelijk gebruikte
+notitietekst en bronpassages onveranderlijk bij de analyseversie, met hun herkomst
+(notitie-ID/revisie en bron-ID/revisie/positie). Equity Intelligence bezit de
+vastgelegde notitietekst; Evidence bezit de blijvend beschikbare bronpassages.
+Alleen verwijzen naar de actuele notitie of alleen de analyseconclusie bewaren
+volstaat niet. Wijzigen of verwijderen van de oorspronkelijke notitie verandert
+de vastgelegde onderbouwing niet. De bouwstap die notities als analyse-invoer gebruikt,
+bouwt dit behoud mee; F2.2 bouwt deze analysefunctie niet.
+
+Vóór analysegebruik kunnen kladtekst en aangehaalde bronnen verloren gaan.
+Een verdwenen bron blijft zichtbaar als ontbrekend en geldt niet als gelezen bewijs.
 
 ### Historie en beschikbaarheid
 

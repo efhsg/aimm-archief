@@ -1,6 +1,7 @@
 # AIMM — Tech stack en architectuuronderbouwing
 
-**Datum:** 30 oktober 2026  
+**Datum:** 12 november 2026
+
 **Status:** Architectuurrichting, bijgewerkt met de besluiten voor het ontwikkelfundament  
 **Kernkeuze:** Python/FastAPI + TypeScript/Next.js + PostgreSQL/SQLAlchemy; Python verwerkt de gegevens, een eigen Docker-volume bewaart bronbestanden en bijlagen.
 
@@ -360,8 +361,14 @@ Aangeleverde tekst krijgt stabiele passageverwijzingen binnen de bronrevisie.
 
 Indexeer de afgeleide tekst met dezelfde PostgreSQL full-textvoorziening en
 bron-/aandeelfilters. Maak een nieuwe extractie pas als geheel beschikbaar voor
-zoekopdrachten en AI-invoer. Bij herextractie veranderen bestaande broncitaten niet
-stilzwijgend: behoud de gebruikte extractierevisie. Bewaar geen lege tekst als
+zoekopdrachten en AI-invoer. Bij herextractie veranderen broncitaten in blijvende
+vastleggingen niet stilzwijgend: behoud de gebruikte tekst en extractierevisie.
+Bronverwijzingen in bewerkbare onderzoeksnotities volgen de actuele extractie op
+het opgeslagen document-ID en de positie. De getoonde tekst kan na herextractie
+veranderen; een verdwenen positie wordt als niet beschikbaar getoond. F2.2 bewaart
+hiervoor geen extractiehistorie. Bij later analysegebruik geldt het
+[blijvende behoud uit het MVP](aimm_mvp.md#onderzoeksnotities-en-analysegebruik).
+Bewaar geen lege tekst als
 succes; toon onleesbare, gedeeltelijke of niet-ondersteunde inhoud expliciet.
 Bron-/extractierelaties staan in PostgreSQL en vallen onder de
 [back-up](#back-up--vastgesteld); de oorspronkelijke bestanden niet. Geen afzonderlijk
@@ -394,6 +401,14 @@ en interne identifiers worden niet als gewone documenttekst geïndexeerd. Exacte
 identifiers worden via filters gezocht. Gebruik geen blinde cast van JSON naar tekst
 of indexering van alle JSON-strings als vervanging van deze extractie.
 
+Uitzondering voor onderzoeksnotities (besluit van 12 november 2026): een
+`sourceReference` levert geen zoektekst, ook geen bestandsnaam of paginalabel.
+Evidence levert dit label bij het lezen; de node bewaart alleen document-ID en
+positie. Daardoor blijft de zoektekst uit de notitie zelf te herbouwen, ook na
+verwijdering van een brondocument. Een door de gebruiker in gewone tekst geschreven
+bronnaam telt wel mee. F2.2 slaat `search_text` al met de inhoud op; F2.3 voegt de
+zoekvector, zoekbediening en herbouw toe.
+
 Document, zoektekst, zoekvector en eventuele afgeleide zoekrelaties worden in dezelfde
 databasetransactie bijgewerkt. Afgeleiden zijn niet afzonderlijk bewerkbaar. Een
 wijziging van extractor of taalconfiguratie krijgt een herbouwprocedure zonder
@@ -411,7 +426,8 @@ onvoldoende. Verwerk verwijzingen via de publieke contracten van hun eigenaar en
 validatie en tekstextractie onafhankelijk van React. Een wijziging controleert de
 verwachte revisie; een verouderde versie geeft een zichtbaar conflict. Gerichte
 controles tegen PostgreSQL bewijzen: opmaak onderbreekt woorden en woordgroepen niet;
-relevante labels van eigen nodes zijn vindbaar; technische metadata vervuilt de index
+relevante labels van eigen nodes zijn vindbaar, behalve de hierboven uitgezonderde
+`sourceReference` in onderzoeksnotities; technische metadata vervuilt de index
 niet; taalconfiguraties en exacte filters werken; opslaan en zoeken blijven consistent
 bij rollback en revisieconflict. Een GIN-index bewijst op zichzelf geen goede relevantie.
 
