@@ -26,6 +26,7 @@ from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import IntegrityError
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
+from test_kalender_integration import _legacy_identifier
 from test_kalender_integration import _security as _with_listings
 from test_security_identity import AHOLD, ASML
 
@@ -664,9 +665,11 @@ def test_ambigue_eodhd_bron_weigert_alleen_een_correctie_zonder_request(
     monkeypatch: pytest.MonkeyPatch,
     test_database_url: str,
 ) -> None:
-    """Twee geldige EODHD-identifiers: zonder correctie bepaalt de waarneming geen notering
-    en lukt; een correctie op EODHD vraagt er precies één en wordt geweigerd."""
-    security_id = _with_listings(runtime, AHOLD, (("eodhd", "AD.AS"),), (("eodhd", "AD.BR"),))
+    """Twee geldige EODHD-identifiers uit bestaande gegevens: zonder correctie bepaalt de
+    waarneming geen notering en lukt; een correctie op EODHD vraagt er precies één en wordt
+    geweigerd."""
+    security_id = _with_listings(runtime, AHOLD, (("eodhd", "AD.AS"),), ())
+    _legacy_identifier(test_database_url, security_id, "XBRU", "AD.BR")
     _calendar(runtime, security_id, date(2025, 12, 31))
     document_id = _upload(client, security_id)
     calls: list[object] = []
