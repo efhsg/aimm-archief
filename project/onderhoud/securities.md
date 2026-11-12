@@ -307,6 +307,26 @@ leverancier, afgedwongen door Securities. Dat is geen van de opties A en B hiero
 regel geldt bij aanmaken en toevoegen, over alle noteringen van het effect. Uitwerking:
 [spec](../../.ai/features/sec-identifier-per-effect/spec.md). Punt 2 hieronder vervalt.
 
+**Gegevenscontrole na de release (Erwin).** Geen acceptatie van de bouw, maar een aparte taak
+in de todo; ze toetst bestaande gegevens op `aimm-dev`, niet de code.
+
+- **Criterium:** op `aimm-dev` heeft geen effect per leverancier meer dan één op vandaag
+  geldige identifier.
+- **Toets:** deze alleen-lezen query, direct na de release.
+- **Beslisregel:** geen rijen: voldaan. Wel rijen: elke rij noemt het effect, de leverancier en
+  het aantal. Die effecten blijven leesbaar maar niet te importeren; hun herstel wordt een
+  aparte todo-regel.
+
+```sql
+SELECT l.security_id, p.provider, count(*) AS geldig
+FROM securities.provider_identifiers p
+JOIN securities.listings l ON l.id = p.listing_id
+WHERE p.valid_from <= current_date
+  AND (p.valid_until IS NULL OR p.valid_until >= current_date)
+GROUP BY l.security_id, p.provider
+HAVING count(*) > 1;
+```
+
 **1. Besluit over SEC-2026-01 (Erwin).** Het gaat om de domeinbetekenis van een
 leveranciersidentifier. Aanbeveling: A voor de notering, en de effectregel apart bij de import.
 
