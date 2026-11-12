@@ -247,10 +247,9 @@ geen betaalde request.
    waarde staat als "—" met zijn status; geen groei of marges; de tegels tonen dezelfde waarden
    als de tabel.
 6. Gebruik de sectienavigatie naar Gegevens en terug, en de actie bij een punt in Te doen.
-   Verwacht: de pagina springt naar het onderdeel; de actieve sectie is gemarkeerd. Een
-   afwijkende EODHD-waarde naast een tellende ESEF-waarde staat niet in Te doen.
-7. Open Beheer en klik Herstellen bij een back-up, daarna Annuleren. Verwacht: het omkaderde
-   herstelblok met de rode knop; na Annuleren is het weg.
+   Verwacht: de pagina springt naar het onderdeel; de actieve sectie is gemarkeerd.
+7. Open Beheer. Verwacht: de kaart Back-ups met **Back-up maken** in de kop. De
+   acceptatieomgeving start de back-updienst niet: maak geen back-up en herstel niets.
 8. Tab door één scherm. Verwacht: een zichtbare focusring op elk element.
 
 Akkoord als elke stap de verwachte uitkomst heeft, in beide breedtes en beide kleurmodi.
