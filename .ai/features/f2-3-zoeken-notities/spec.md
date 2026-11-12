@@ -78,6 +78,7 @@ Herstelrondes: 2
    - na een wijziging die `zqxalpha` vervangt door `zqxbeta` (revisie 2) geeft `zqxalpha` nul
      treffers en `zqxbeta` de notitie met revisie 2;
    - een `PUT` met verouderde revisie (`409`) laat de treffers ongewijzigd;
+   - na het verwijderen van de notitie geeft `zqxbeta` nul treffers;
    - een term in de titel wordt gevonden; een woord dat opmaak splitst ("be" vet, "lasting"
      normaal) wordt gevonden als `belasting`; het document-ID van een bronverwijzing en het
      woord `sourceReference` geven nul treffers;
@@ -104,7 +105,8 @@ Herstelrondes: 2
 
 ## Beschermde invarianten
 
-- Inhoud, titel, revisie en `updated_at` van notities veranderen niet door zoeken of herbouw.
+- Inhoud, titel, revisie en `updated_at` van notities veranderen niet door zoeken of herbouw;
+  geen van beide maakt een verwijderde notitie opnieuw aan.
 - Zoeken in passages geeft dezelfde treffers als vóór de verhuizing.
 - De beschermde paden uit `.ai/loop.json` blijven ongewijzigd.
 

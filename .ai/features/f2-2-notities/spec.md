@@ -1,8 +1,8 @@
 # F2.2 notities — Rijke notities met bronverwijzing in het dossier
 
 **Sluit:** F2.2. Opdracht 1 in de [todo](../../../project/aimm_todo.md).
-**Status:** opgesteld op 11 november 2026, bijgewerkt op 12 november; ter beoordeling door
-Erwin, met de keuzes hieronder. [F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md)
+**Status:** opgesteld op 11 november 2026; de besluiten hieronder heeft Erwin op 12 november
+genomen. [F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md)
 bouwt hierop voort. F2.8 zoeken staat op `main`; de bouw start vanaf de actuele `main`.
 **Plan:** [plan van aanpak §5, F2.2](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 een Tiptap-document met opmaak en ondersteunde verwijzing opslaan, heropenen en wijzigen.
@@ -12,9 +12,7 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
 [codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
-## Keuzes ter beoordeling
-
-Aanbeveling: alle vijf zoals hieronder beschreven.
+## Besluiten (Erwin, 12 november 2026)
 
 1. **Module Equity Intelligence.** Notities zijn eigen onderzoek, geen brongegeven; het MVP
    plaatst Research en these bij Equity Intelligence. Nieuw: `backend/src/aimm/equity_intelligence/`
@@ -24,16 +22,17 @@ Aanbeveling: alle vijf zoals hieronder beschreven.
    van hetzelfde effect (document-ID en positie, getypeerd). Geen links naar het web.
 3. **Een verwijzing houdt een document niet vast.** Verwijderen van een document blijft zoals
    het is; de notitie houdt de verwijzing en toont "bron niet meer beschikbaar". Zo is geen
-   transactie over twee modules nodig. Alternatief: intrekken zoals bij een waarneming.
-4. **Alleen de actuele inhoud** met een revisienummer tegen ongemerkt overschrijven; geen
-   versiegeschiedenis en geen verwijderen van notities in deze stap.
+   transactie over twee modules nodig. Niet gekozen: intrekken zoals bij een waarneming.
+4. **Alleen de actuele inhoud, plus verwijderen.** Een revisienummer voorkomt ongemerkt
+   overschrijven; een notitie is te verwijderen, definitief en zonder prullenbak. Geen
+   versiegeschiedenis.
 5. **De zoektekst ontstaat al bij opslaan.** Elke notitie krijgt vanaf het begin de afgeleide
    `search_text`, zodat F2.3 geen bestaande notities hoeft te vullen. Een bronverwijzing
    levert geen zoektekst: haar label komt van Evidence, en een herbouw kan een verwijderd
    document niet meer lezen. Dat wijkt af van de
    [techstack](../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld),
-   die zichtbare labels van eigen nodes vindbaar wil maken. Alternatief: de bestandsnaam bij
-   opslaan meenemen.
+   die zichtbare labels van eigen nodes vindbaar wil maken. Niet gekozen: de bestandsnaam bij
+   opslaan als label in de node vastleggen.
 
 ## Resultaat
 
@@ -43,7 +42,7 @@ Aanbeveling: alle vijf zoals hieronder beschreven.
   `equity_intelligence.notes`: `id`, `security_id`,
   `title`, `content` (`jsonb`), `schema_version` (1), `revision`, `search_text`, `created_at`,
   `updated_at`. Geen verwijzende sleutel naar een tabel van een andere module. `aimm_app` mag lezen,
-  toevoegen en wijzigen.
+  toevoegen, wijzigen en verwijderen.
 - De backend valideert de inhoud zelf, onafhankelijk van React. Toegestaan zijn precies de
   nodes `doc`, `paragraph`, `text`, `hardBreak`, `heading` (niveau 2 en 3), `bulletList`,
   `orderedList`, `listItem`, `blockquote` en `sourceReference`, en de marks `bold` en `italic`,
@@ -73,6 +72,9 @@ Onder `/api/v1/securities/{security_id}/notes`, met dezelfde toegang als de docu
 - `PUT /{note_id}` met titel, inhoud en de verwachte `revision`: `200` met revisie + 1. Een
   andere opgeslagen revisie geeft `409` met de actuele revisie; er is niets gewijzigd.
   Ongewijzigde titel en inhoud geven `200` zonder nieuwe revisie.
+- `DELETE /{note_id}?revision=N`: `204`; de notitie is definitief weg. Een andere opgeslagen
+  revisie geeft `409` met de actuele revisie; er is niets verwijderd. Daarna geeft elke route
+  voor die notitie `404`.
 - Ongeldige invoer `422` met de reden; onbekend effect, onbekende notitie of een notitie van
   een ander effect `404`.
 
@@ -87,10 +89,14 @@ Onder `/api/v1/securities/{security_id}/notes`, met dezelfde toegang als de docu
 - **Opslaan**; "Niet opgeslagen" zolang er wijzigingen zijn, en de browser waarschuwt bij
   verlaten. Een `409` toont "Deze notitie is intussen gewijzigd" met **Nieuwe versie laden**;
   de eigen tekst blijft in de editor tot die keuze.
+- **Verwijderen** vraagt eerst een bevestiging met de titel en de melding dat het definitief
+  is; daarna verdwijnt de notitie uit de lijst. Opslaan van een notitie die intussen is
+  verwijderd, toont "Deze notitie is verwijderd"; de eigen tekst blijft in de editor.
 
 ### 4. Documentatie
 
-README (notities, toegestane opmaak, gedrag bij een verwijderd brondocument) en
+README (notities, toegestane opmaak, definitief verwijderen, gedrag bij een verwijderd
+brondocument) en
 ARCHITECTURE.md (module Equity Intelligence en haar grens).
 
 ## Budget
@@ -111,14 +117,17 @@ Herstelrondes: 2
      volgens de extractor; een `409` laat ook `search_text` ongewijzigd;
    - wijzigen met de juiste revisie geeft revisie 2; met revisie 1 daarna `409` en geen wijziging;
      twee gelijktijdige wijzigingen op dezelfde revisie: precies één slaagt;
+   - verwijderen met de juiste revisie geeft `204`; daarna staat de notitie niet in de lijst
+     en geven `GET` en `PUT` `404`; verwijderen met een verouderde revisie geeft `409` en
+     laat de notitie staan; verwijderen via een ander effect geeft `404`;
    - een notitie van effect A staat niet in de lijst van B en geeft via B `404`;
    - een nieuwe verwijzing naar een document van een ander effect of een niet-bestaande
      positie geeft `422`; na het verwijderen van het document blijft de notitie op te slaan en
      geeft `GET` `available: false`; bij een ingetrokken document `available: true` met
      `withdrawn_at`;
    - een NUL-teken in tekst of titel geeft `422`, geen `500`.
-4. Zonder geldige toegang `401` op elke route; `POST`/`PUT` met sessiecookie en verkeerde
-   Origin `403`, zonder JSON `415`, telkens zonder wijziging. Nul requests naar een
+4. Zonder geldige toegang `401` op elke route; `POST`, `PUT` en `DELETE` met sessiecookie en
+   verkeerde Origin `403`; `POST` en `PUT` zonder JSON `415`; telkens zonder wijziging. Nul requests naar een
    leverancier of het web.
 
 ## Beoordeelbare acceptatie
@@ -134,7 +143,7 @@ Herstelrondes: 2
 ## Beschermde invarianten
 
 - Documenten, passages, waarnemingen en snapshots wijzigen niet door notities.
-- Een `409` of `422` laat de opgeslagen notitie ongewijzigd.
+- Een `409`, `404` of `422` laat de opgeslagen notitie ongewijzigd, ook bij verwijderen.
 - De beschermde paden uit `.ai/loop.json` blijven ongewijzigd.
 
 ## Acceptatietest eigenaar
@@ -160,12 +169,15 @@ geen betaalde request.
 7. Open het fictieve aandeel uit de seed. Verwacht: Notities is leeg.
 8. Verwijder het jaarverslag bij Ahold en open de notitie. Verwacht: "bron niet meer
    beschikbaar"; opslaan lukt nog.
+9. Open de notitie in een tweede tabblad. Kies in het eerste **Verwijderen** en bevestig.
+   Verwacht: de notitie staat niet meer in de lijst. Wijzig in het tweede tabblad een zin en
+   sla op. Verwacht: "Deze notitie is verwijderd"; de eigen tekst staat nog in de editor.
 
 Akkoord als elke stap de verwachte uitkomst heeft.
 
 ## Buiten deze opdracht
 
 - Zoeken in notities (F2.3): zoekvector, zoekroute, zoekveld en herbouw.
-- Versiegeschiedenis, verwijderen, delen of exporteren van notities.
+- Versiegeschiedenis, een prullenbak, delen of exporteren van notities.
 - Andere verwijzingen (naar analyses, snapshots of het web) en tabellen of afbeeldingen.
 - Een CLI voor notities.
