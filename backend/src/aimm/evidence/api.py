@@ -1540,13 +1540,14 @@ class Evidence:
         manual = tuple(self._store.manual_observations(company_id))
         choices = tuple(self._store.choices(company_id))
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
+        calendar = tuple(self._store.fiscal_periods(company_id))
         return _Inputs(
-            tuple(self._store.fiscal_periods(company_id)),
+            calendar,
             tuple(self._source_values(listings, now, esef)),
             self._checks(esef),
             manual,
             choices,
-            current_choices(choices, manual),
+            current_choices(choices, manual, calendar),
         )
 
     def _checks(self, esef: ReportsContent | None) -> tuple[FilingCheck, ...]:

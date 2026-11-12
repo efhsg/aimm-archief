@@ -3,12 +3,12 @@
 Risico's: een bronwaarde die na een herimport afwijkt van de keuze maar niet als conflict
 verschijnt, een gekozen leverancierswaarde die zonder gelijke documentwaarde toch telt, een
 conflict of één bron zonder keuze die in het snapshot belandt, een vervallen keuze die
-(of waarvan de voorganger) toch telt, en een te korte kalender die het snapshot blokkeert
-in plaats van het onvolledig te maken.
+(of waarvan de voorganger) toch telt, ook na een gecorrigeerde kalenderperiode, en een te
+korte kalender die het snapshot blokkeert in plaats van het onvolledig te maken.
 """
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -31,6 +31,7 @@ from aimm.evidence.contracts import (
     ConfirmationResult,
     ConfirmationStatus,
     FinancialObservation,
+    FiscalPeriod,
     ManualObservation,
     SourceKind,
     SourceValue,
@@ -38,6 +39,9 @@ from aimm.evidence.contracts import (
 
 _NOW = datetime(2026, 11, 10, tzinfo=UTC)
 YEAR = next(p for p in CALENDAR if p.label == "2024")
+FISCAL = (
+    FiscalPeriod(COMPANY, "boekjaar", YEAR.label, YEAR.start, YEAR.end, "synthetisch", None, _NOW),
+)
 
 
 def _value(concept: str, source: SourceKind, value: Decimal, unit: str = "bedrag") -> SourceValue:
@@ -110,7 +114,7 @@ def _withdrawn_observation(observation_id: UUID) -> ManualObservation:
 
 
 def _check(confirmations: list[Confirmation], choices: list[Choice]) -> CompletenessResult:
-    current = current_choices(choices, ())
+    current = current_choices(choices, (), FISCAL)
     values = snapshot_values(confirmations, current)
     return check_completeness(
         CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, current))
@@ -181,7 +185,7 @@ def test_snapshot_neemt_keuze_en_bevestigd_op_en_laat_conflict_en_een_bron_zonde
         _choice("belastinglast", "document", 4, "document-1"),
     ]
 
-    values = snapshot_values(confirmations, current_choices(choices, ()))
+    values = snapshot_values(confirmations, current_choices(choices, (), FISCAL))
 
     # ESEF en EODHD gelijk: automatisch opgenomen, maar geen document draagt de waarde.
     assert [(v.concept, v.value, v.origin, v.document_confirmed) for v in values] == [
@@ -200,14 +204,27 @@ def test_snapshot_vervallen_keuze_telt_niet_en_de_vorige_keuze_ook_niet() -> Non
     ]
     conflict = _confirmation("netto_omzet", "conflict", ("eodhd", 100), ("document", 99))
 
-    current = current_choices(choices, (_withdrawn_observation(second),))
-    withdrawn = current_choices([choices[0], replace(choices[1], withdrawn_at=_NOW)], ())
+    current = current_choices(choices, (_withdrawn_observation(second),), FISCAL)
+    withdrawn = current_choices([choices[0], replace(choices[1], withdrawn_at=_NOW)], (), FISCAL)
 
     [item] = current.values()
     assert (item.choice.id, item.expired) == (choices[1].id, True)
     assert snapshot_values([conflict], current) == ()
     [item] = withdrawn.values()
     assert (item.choice.id, item.expired) == (choices[0].id, False)
+
+
+def test_keuze_vervalt_bij_een_ander_begin_of_zonder_periode_in_de_kalender() -> None:
+    flow = _choice("netto_omzet", "document", 99)
+    stock = replace(_choice("liquide_middelen", "document", 99), period_start=None)
+    shifted = tuple(replace(p, start=p.start + timedelta(days=1)) for p in FISCAL)
+
+    def expired(calendar: tuple[FiscalPeriod, ...]) -> list[bool]:
+        return [c.expired for c in current_choices([flow, stock], (), calendar).values()]
+
+    assert expired(FISCAL) == [False, False]
+    assert expired(shifted) == [True, False]  # een stand kent alleen haar einde
+    assert expired(()) == [True, True]
 
 
 def test_bevestiging_toont_een_bronwaarde_die_afwijkt_van_de_keuze_als_conflict() -> None:
@@ -217,12 +234,12 @@ def test_bevestiging_toont_een_bronwaarde_die_afwijkt_van_de_keuze_als_conflict(
     choices = [_choice("netto_omzet", "eodhd", 100), _choice("belastinglast", "eodhd", 4)]
 
     [revenue, tax] = with_choices(
-        ConfirmationResult((agreed, single), ()), current_choices(choices, ())
+        ConfirmationResult((agreed, single), ()), current_choices(choices, (), FISCAL)
     ).confirmations
     expired = with_choices(
         ConfirmationResult((agreed,), ()),
         current_choices([_choice("netto_omzet", "document", 100, str(UUID(int=3)))],
-                        (_withdrawn_observation(UUID(int=3)),)),
+                        (_withdrawn_observation(UUID(int=3)),), FISCAL),
     ).confirmations  # fmt: skip
 
     assert (revenue.status, revenue.reason) == (

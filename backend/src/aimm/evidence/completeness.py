@@ -676,22 +676,35 @@ def _conflict_reason(values: list[SourceValue]) -> str:
 
 
 def current_choices(
-    choices: Iterable[Choice], manual: Iterable[ManualObservation]
+    choices: Iterable[Choice],
+    manual: Iterable[ManualObservation],
+    calendar: Iterable[FiscalPeriod],
 ) -> dict[CombinationKey, CurrentChoice]:
     """Per combinatie de laatste niet-ingetrokken keuze; `choices` staat oudste eerst.
 
-    Kiest de actuele keuze een handmatige waarneming die inmiddels is ingetrokken, dan is zij
-    vervallen en telt zij niet; een eerdere keuze neemt haar plaats niet in.
+    De actuele keuze is vervallen en telt niet als zij een inmiddels ingetrokken handmatige
+    waarneming kiest, of als de actuele kalender geen periode met haar soort en label heeft
+    met hetzelfde einde en, bij een stroom, hetzelfde begin. Een eerdere keuze neemt haar
+    plaats niet in.
     """
     withdrawn = {str(o.id) for o in manual if o.withdrawn_at is not None}
+    periods = {(p.kind, p.label): p for p in calendar}
     current: dict[CombinationKey, Choice] = {}
     for choice in choices:
         if choice.withdrawn_at is None:
             current[choice.concept, choice.target] = choice
-    return {
-        key: CurrentChoice(choice, choice.source == "document" and choice.origin in withdrawn)
-        for key, choice in current.items()
-    }
+
+    def expired(choice: Choice) -> bool:
+        if choice.source == "document" and choice.origin in withdrawn:
+            return True
+        period = periods.get((choice.period_kind, choice.period_label))
+        return (
+            period is None
+            or period.end != choice.period_end
+            or (choice.period_start is not None and period.start != choice.period_start)
+        )
+
+    return {key: CurrentChoice(choice, expired(choice)) for key, choice in current.items()}
 
 
 def with_choices(

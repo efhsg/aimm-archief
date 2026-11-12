@@ -2817,7 +2817,7 @@
           "withdrawal_reason"
         ],
         "title": "ChoiceResponse",
-        "description": "Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken\nwaarneming kiest (alleen zinvol bij de actuele keuze)."
+        "description": "Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken\nwaarneming kiest of haar periode in de kalender is gecorrigeerd (alleen zinvol bij de\nactuele keuze)."
       },
       "CombinationResult": {
         "properties": {
