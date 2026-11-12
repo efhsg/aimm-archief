@@ -31,6 +31,10 @@
   en overgenomen door Erwin; zie [Beoordeling](#beoordeling). Daarbij zijn SEC-2026-05 en
   SEC-2026-06 toegevoegd. Over SEC-2026-01 is besloten. De module heeft zes open
   bevindingen.
+- **Afsluiting:** 12 november 2026. SEC-2026-01 is opgelost en gereleased (zie
+  [Herstelpakket](#herstelpakket)); SEC-2026-02 tot en met 06 zijn uitgesteld met een trigger.
+  Daarmee is de ronde afgerond. De module heeft vijf open bevindingen; de gegevenscontrole op
+  `aimm-dev` staat nog open.
 
 ## Bronnen
 
@@ -327,6 +331,26 @@ GROUP BY l.security_id, p.provider
 HAVING count(*) > 1;
 ```
 
+**Uitvoering en bewijs SEC-2026-01.** Gebouwd in looprun 126; zie het
+[verslag met runspoor](../../.ai/features/.archive/sec-identifier-per-effect/implementation/report.md).
+
+- **Code:** `7995919` (regel en zoeken), `b88ccbe` (tests met bestaande gegevens die de regel
+  schenden, nu via SQL opgebouwd) en `7e54867` (vervallen toets verwijderd). Release `7e54867`,
+  merge `b0d1274`.
+- **Controles:** `sh scripts/check.sh` en `docker compose run --build --rm test` groen (exit 0)
+  op inhoud `9b05417cc82e`.
+- **Review:** Codex (`gpt-6.1-sol`), ronde 3 PASS met score 9. Ronde 1 en 2 gaven FAIL op de
+  gegevenscontrole in de spec; die is daarna uit de spec gehaald (`f333969`).
+- **Acceptatie:** ONVOLLEDIG. Stap 1, 3 en 4 zoals verwacht. Stap 2 open: de zoekopdracht naar
+  Ahold gaf geen notering op Euronext Brussel; met XLON als tweede notering kreeg alleen de
+  eerste gekozen notering de `eodhd`-identifier. Erwin accepteerde de release op
+  12 november 2026, 17:31.
+- **Release:** `artifacts/release-20261112T163201Z.log` en
+  `artifacts/deploy-20261112T163239Z.log`: `aimm-dev` draait op `b0d1274`, met back-up vooraf.
+- **Open reviewbevinding R3-F1** (middel, geen live verify-script voor de zoekstap):
+  afgewezen. Een live script kost bij elke run betaalde requests, en de acceptatie toonde het
+  gedrag al met echte zoekresultaten.
+
 **1. Besluit over SEC-2026-01 (Erwin).** Het gaat om de domeinbetekenis van een
 leveranciersidentifier. Aanbeveling: A voor de notering, en de effectregel apart bij de import.
 
@@ -372,7 +396,7 @@ nummering en vóór opdracht 4; de andere punten onder Nice-to-have.
 
 | ID | Trigger voor heroverweging | Voorgestelde todo-regel |
 |---|---|---|
-| SEC-2026-01 | Besloten op 12 november 2026; bouwen vóór opdracht 4 (afsluiting fase 2) | `- [ ] Bouw de regel "één geldige identifier per leverancier per effect" volgens de spec in .ai/features/.archive/sec-identifier-per-effect/ (SEC-2026-01, besluit 12 november).` |
+| SEC-2026-01 | Opgelost op 12 november 2026 in looprun 126 (merge `b0d1274`). Open blijft alleen de gegevenscontrole op `aimm-dev` | Afgevinkt; de gegevenscontrole heeft een eigen todo-regel. |
 | SEC-2026-02 | Bij de volgende wijziging aan `.claude/rules/coding-standards.md` of `project/aimm_implementation_plan.md`, en vóór de afsluiting van fase 2 (todo, opdracht 4) | `- [ ] Wijs de eigenaar van het actuele Securities-contract aan en werk de verwijzing in coding-standards.md (Referentiepatroon) bij (SEC-2026-02).` |
 | SEC-2026-03 | Bij de specificatie van fase 6 (evaluatie) of bij het eerste echte aandeel met een ticker- of naamwijziging | `- [ ] Bepaal welke "relevante wijzigingen" Securities volgens het MVP moet bewaren en in welke fase (SEC-2026-03).` |
 | SEC-2026-04 | Bij de volgende wijziging aan de validatie in `securities/api.py` | `- [ ] Leg de tekstregels voor effectidentiteit vast in de README of verwerp ze: 1–200 tekens, stuurtekens ook bij hernoemen, hoofdletters voor ISIN, MIC en ticker (SEC-2026-04, -05, -06).` |
