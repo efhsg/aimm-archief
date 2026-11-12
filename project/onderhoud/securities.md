@@ -347,9 +347,12 @@ implementatieplan (r5-7) tot fase 1. Erwin kiest welk document die eigenaar is.
 
 ## Open punten
 
+Op 12 november 2026 opgenomen in de [todo](../aimm_todo.md): SEC-2026-01 in fase 2, buiten de
+nummering en vóór opdracht 4; de andere punten onder Nice-to-have.
+
 | ID | Trigger voor heroverweging | Voorgestelde todo-regel |
 |---|---|---|
-| SEC-2026-01 | Bij de volgende wijziging aan `securities/api.py` of aan `import_target` in `application/use_cases.py`, en uiterlijk bij het tweede echte aandeel met meer noteringen (todo, opdracht 3) | `- [ ] Bouw de regel "één geldige identifier per leverancier per effect" volgens de spec in .ai/features/sec-identifier-per-effect/ (SEC-2026-01, besluit 12 november).` |
+| SEC-2026-01 | Besloten op 12 november 2026; bouwen vóór opdracht 4 (afsluiting fase 2) | `- [ ] Bouw de regel "één geldige identifier per leverancier per effect" volgens de spec in .ai/features/sec-identifier-per-effect/ (SEC-2026-01, besluit 12 november).` |
 | SEC-2026-02 | Bij de volgende wijziging aan `.claude/rules/coding-standards.md` of `project/aimm_implementation_plan.md`, en vóór de afsluiting van fase 2 (todo, opdracht 4) | `- [ ] Wijs de eigenaar van het actuele Securities-contract aan en werk de verwijzing in coding-standards.md (Referentiepatroon) bij (SEC-2026-02).` |
 | SEC-2026-03 | Bij de specificatie van fase 6 (evaluatie) of bij het eerste echte aandeel met een ticker- of naamwijziging | `- [ ] Bepaal welke "relevante wijzigingen" Securities volgens het MVP moet bewaren en in welke fase (SEC-2026-03).` |
 | SEC-2026-04 | Bij de volgende wijziging aan de validatie in `securities/api.py` | `- [ ] Leg de tekstregels voor effectidentiteit vast in de README of verwerp ze: 1–200 tekens, stuurtekens ook bij hernoemen, hoofdletters voor ISIN, MIC en ticker (SEC-2026-04, -05, -06).` |
