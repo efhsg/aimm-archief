@@ -66,20 +66,34 @@ export function SecurityDossier({ id, open = null }: {
     );
     return () => controller.abort();
   }, [id, attempt]);
-  const lock = useCallback(() => setState({ status: "locked" }), []);
+  // Een 401 uit een onderdeel vergrendelt het geladen dossier. Notities blijft dan gekoppeld:
+  // onopgeslagen tekst in de editor overleeft vergrendelen en opnieuw ontgrendelen.
+  const [locked, setLocked] = useState(false);
+  const lock = useCallback(() => setLocked(true), []);
   // De onderdelen geven hun punten door; het overzicht toont ze alleen.
   const report = useMemo(() => {
     const to = (part: Part) => (value: PartReport) => setReports((current) => ({ ...current, [part]: value }));
     return { bevestiging: to("bevestiging"), documenten: to("documenten"), bedrijfsdata: to("bedrijfsdata") };
   }, []);
   const snapshot = useLatestSnapshot(id, latest, lock);
-  function retry() { setState({ status: "loading" }); setAttempt((value) => value + 1); }
+  function retry() { setLocked(false); setState({ status: "loading" }); setAttempt((value) => value + 1); }
   if (state.status === "locked") return <><Head /><UnlockForm onUnlocked={retry} /></>;
   if (state.status === "loading") return <><Head /><Loading>Dossier laden…</Loading></>;
   if (state.status === "error") {
     return <><Head /><div role="alert"><p>{state.message}</p><button onClick={retry}>Opnieuw proberen</button></div></>;
   }
   const { security } = state;
+  // Vaste key: bij vergrendelen en ontgrendelen blijft dezelfde Notities-instantie staan.
+  const notes = <div key="notities" id="notities" className="dossier-part">
+    <SecurityNotes key={`notes-${security.id}`} securityId={security.id} locked={locked} onLocked={lock} />
+  </div>;
+  if (locked) {
+    return <>
+      <Head name={security.name} />
+      <UnlockForm onUnlocked={() => setLocked(false)} />
+      {notes}
+    </>;
+  }
   return <>
     <Head name={security.name}>
       <p className="eyebrow">Aandelendossier</p>
@@ -99,9 +113,7 @@ export function SecurityDossier({ id, open = null }: {
       <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
         securityId={security.id} open={open} onLocked={lock} onReport={report.documenten} />
     </div>
-    <div id="notities" className="dossier-part">
-      <SecurityNotes key={`notes-${security.id}`} securityId={security.id} onLocked={lock} />
-    </div>
+    {notes}
     <div id="bedrijfsdata" className="dossier-part">
       <CompanyData key={`data-${security.id}`} security={security} onLocked={lock} onReport={report.bedrijfsdata} />
     </div>
