@@ -15,6 +15,8 @@ from sqlalchemy.pool import NullPool
 from aimm.application.config import EodhdSettings, Settings
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
+from aimm.equity_intelligence.adapters.postgres import PostgresNotesStore
+from aimm.equity_intelligence.api import EquityIntelligence
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
@@ -129,6 +131,12 @@ class Runtime:
         """Eén sessie en één transactie, zoals `securities`."""
         with self._sessions.begin() as session:
             yield Evidence(PostgresEvidenceStore(session), self._documents)
+
+    @contextmanager
+    def equity_intelligence(self) -> Iterator[EquityIntelligence]:
+        """Eén sessie en één transactie, zoals `securities`."""
+        with self._sessions.begin() as session:
+            yield EquityIntelligence(PostgresNotesStore(session))
 
     @contextmanager
     def import_lock(self) -> Iterator[None]:

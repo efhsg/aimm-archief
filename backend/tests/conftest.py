@@ -29,6 +29,7 @@ def test_database_url(
             connection.execute(text("DROP SCHEMA IF EXISTS securities CASCADE"))
             connection.execute(text("DROP SCHEMA IF EXISTS backup CASCADE"))
             connection.execute(text("DROP SCHEMA IF EXISTS evidence CASCADE"))
+            connection.execute(text("DROP SCHEMA IF EXISTS equity_intelligence CASCADE"))
             connection.execute(text("DROP TABLE IF EXISTS public.alembic_version"))
     finally:
         engine.dispose()
