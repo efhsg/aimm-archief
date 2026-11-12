@@ -1,32 +1,32 @@
 # F2.2 notities — Rijke notities met bronverwijzing in het dossier
 
-**Sluit:** F2.2. Opdracht 1 in de [todo](../../../project/aimm_todo.md).
+**Sluit:** F2.2. Opdracht 1 in de [todo](../../../../project/aimm_todo.md).
 **Status:** opgesteld op 11 november 2026; op 12 november aangescherpt na de strategische
 intake en het ontwerpinterview met Erwin. De besluiten hieronder zijn genomen.
-[F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md)
+[F2.3 zoeken in notities](../../f2-3-zoeken-notities/spec.md)
 bouwt hierop voort. F2.8 zoeken staat op `main`; de bouw start vanaf de actuele `main`.
 Loop 123 leverde F2.2 op 12 november op `main`. Daarna besloot Erwin: een nieuwe notitie
 begint leeg, zonder startkoppen. De vervolgbouw wijzigt alleen dat; de rest staat op `main`.
-**Plan:** [plan van aanpak §5, F2.2](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
+**Plan:** [plan van aanpak §5, F2.2](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 een Tiptap-document met opmaak en ondersteunde verwijzing opslaan, heropenen en wijzigen.
-**Bronnen:** [techstack, teksteditor](../../../project/aimm_techstack.md#teksteditor--tiptap-vastgesteld)
-en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld);
-[MVP, modules](../../../project/aimm_mvp.md#3-modules-en-eigenaarschap);
-[codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Bronnen:** [techstack, teksteditor](../../../../project/aimm_techstack.md#teksteditor--tiptap-vastgesteld)
+en [documentopslag](../../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld);
+[MVP, modules](../../../../project/aimm_mvp.md#3-modules-en-eigenaarschap);
+[codestandaard](../../../../.claude/rules/coding-standards.md); [testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Besluiten (Erwin, 12 november 2026)
 
 1. **Module Equity Intelligence.** Notities zijn eigen onderzoek, geen brongegeven; het MVP
    plaatst Research en these bij Equity Intelligence. Nieuw: `backend/src/aimm/equity_intelligence/`
-   volgens het [Securities-patroon](../../../.claude/rules/coding-standards.md#referentiepatroon-securities),
+   volgens het [Securities-patroon](../../../../.claude/rules/coding-standards.md#referentiepatroon-securities),
    met schema `equity_intelligence`.
 2. **Eén soort verwijzing:** een bronverwijzing naar een pagina of passage van een document
    van hetzelfde effect (document-ID en positie, getypeerd). Geen links naar het web.
 3. **Een notitieverwijzing houdt een document niet vast.** De notitie houdt na verwijderen
    van het document de verwijzing en toont "bron niet meer beschikbaar". Een verwijzing
    vanuit een waarneming of andere blijvende vastlegging blijft het document wel beschermen,
-   volgens het [MVP](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek).
+   volgens het [MVP](../../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek).
 4. **Alleen de actuele inhoud, plus verwijderen.** Een revisienummer voorkomt ongemerkt
    overschrijven; een notitie is te verwijderen, definitief en zonder prullenbak. Geen
    versiegeschiedenis.
@@ -34,7 +34,7 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
    `search_text`, zodat F2.3 geen bestaande notities hoeft te vullen. Een bronverwijzing
    levert geen zoektekst: haar label komt van Evidence, en een herbouw kan een verwijderd
    document niet meer lezen. De uitzondering staat in de
-   [techstack](../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld).
+   [techstack](../../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld).
    De bestandsnaam wordt niet bij opslaan als label in de node vastgelegd.
 6. **Onderzoek per vraag.** De primaire werkwijze is een notitie per onderzoeksvraag.
    Een nieuwe notitie begint leeg: geen voorgevulde koppen, verplichte categorieën, aparte
@@ -44,7 +44,7 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
    tekst staan totdat Erwin het laden van de actuele versie bevestigt; hij kan eerst tekst
    kopiëren. Geen automatische samenvoeging, herstelkopie of lokaal conceptherstel.
 8. **Blijvend geheugen bij later analysegebruik.** Het
-   [MVP](../../../project/aimm_mvp.md#onderzoeksnotities-en-analysegebruik) bepaalt het
+   [MVP](../../../../project/aimm_mvp.md#onderzoeksnotities-en-analysegebruik) bepaalt het
    onveranderlijk bewaren van gebruikte tekst en bronnen bij een analyseversie.
    Dat is een voorwaarde voor die latere functie, geen bouwopdracht in F2.2.
 
@@ -69,7 +69,7 @@ en [documentopslag](../../../project/aimm_techstack.md#documentopslag-en-zoeken-
   contract van Evidence). Een verwijzing die al in de opgeslagen revisie stond, blijft
   toegestaan, ook als het document intussen weg is.
 - Bronverwijzingen volgen de actuele extractie op het opgeslagen document-ID en de
-  positie, volgens de [techstack](../../../project/aimm_techstack.md#tekst-uit-bronbestanden).
+  positie, volgens de [techstack](../../../../project/aimm_techstack.md#tekst-uit-bronbestanden).
   Herextractie kan de getoonde tekst veranderen; een verdwenen positie geeft
   `available: false`. De notitie legt geen extractierevisie vast.
 - `search_text` is de leesbare tekst van de inhoud, gemaakt door een pure extractor zonder

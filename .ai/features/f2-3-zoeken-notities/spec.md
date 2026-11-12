@@ -2,7 +2,7 @@
 
 **Sluit:** F2.3. Opdracht 2 in de [todo](../../../project/aimm_todo.md).
 **Status:** opgesteld op 12 november 2026; ter beoordeling door Erwin, met de keuzes
-hieronder. Start na de merge van [F2.2 notities](../f2-2-notities/spec.md), vanaf de actuele
+hieronder. Start na de merge van [F2.2 notities](../.archive/f2-2-notities/spec.md), vanaf de actuele
 `main`, met de dan volgende migratie.
 **Plan:** [plan van aanpak §5, F2.3](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 zoek een unieke testterm, wijzig die term en herbouw de zoekrepresentatie. De juiste notitie

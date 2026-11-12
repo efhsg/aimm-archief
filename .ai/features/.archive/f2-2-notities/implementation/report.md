@@ -89,3 +89,43 @@ de notitielijst onder het formulier.
   gegevens komen pas na ontgrendelen.
 - De browsercontrole bootst de API na. Een echte verlopen sessie is niet getoond; het
   401-antwoord en het ontgrendelpad zijn dezelfde als in de app.
+
+<!-- promptmanager-loop-run-trace run=124 -->
+## Runspoor looprun #124
+
+Dit runspoor vat het opgeslagen bewijs van looprun #124 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 124
+- Keten: `Implementation loop`
+- Branch: `delivery/run-124-f2-2-notities` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `8fb696edf63e`, spec `28f1da9fd55d`
+
+### Release
+
+- Releasecommit: `33bfa42b389c`
+- Mergecommit: `1fdfb1a9dd0d`
+- Gedeployde commit: `1fdfb1a9dd0d`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `8fb696edf63e`, spec `28f1da9fd55d`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `8fb696edf63e`, spec `28f1da9fd55d`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `8fb696edf63e`, spec `28f1da9fd55d`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `33bfa42b389c`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-12 13:56:39: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
