@@ -159,6 +159,7 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 - [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
 - [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
 - [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): leveranciersdata alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
+- [ ] Ontwerp van het notitiescherm verbeteren: lijst, actieve notitie, knoppen, lange notities en werkbalk. [Spec](../.ai/features/f2-2-notities-ontwerp/spec.md) op 12 november opgesteld; wacht op beoordeling door Erwin, met twee keuzes.
 - [ ] Spreker per transcriptpassage vastleggen volgens [canonical-validatie §6](aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker). Passages bestaan inmiddels, maar naam, functie en organisatie van de spreker ontbreken nog.
 
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt
