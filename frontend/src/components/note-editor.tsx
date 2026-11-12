@@ -134,19 +134,29 @@ function Toolbar({ editor, documents }: { editor: Editor; documents: SourceDocum
   }
 
   const button = (label: string, pressed: boolean, run: () => void) => (
-    <button type="button" aria-pressed={pressed} onMouseDown={(event) => event.preventDefault()}
+    <button type="button" className="btn-sm" aria-pressed={pressed} onMouseDown={(event) => event.preventDefault()}
       onClick={run}>{label}</button>
   );
+  // Vier groepen: koppen, nadruk, blokken en bronnen.
   return (
     <div className="toolbar note-toolbar" role="toolbar" aria-label="Opmaak">
-      {button("Kop", active.h2, () => editor.chain().focus().toggleHeading({ level: 2 }).run())}
-      {button("Subkop", active.h3, () => editor.chain().focus().toggleHeading({ level: 3 }).run())}
-      {button("Vet", active.bold, () => editor.chain().focus().toggleBold().run())}
-      {button("Cursief", active.italic, () => editor.chain().focus().toggleItalic().run())}
-      {button("Opsomming", active.bullet, () => editor.chain().focus().toggleBulletList().run())}
-      {button("Genummerde lijst", active.ordered, () => editor.chain().focus().toggleOrderedList().run())}
-      {button("Citaat", active.quote, () => editor.chain().focus().toggleBlockquote().run())}
-      <button type="button" aria-expanded={picking} onClick={() => setPicking(!picking)}>Bron invoegen</button>
+      <span className="note-toolbar-group">
+        {button("Kop", active.h2, () => editor.chain().focus().toggleHeading({ level: 2 }).run())}
+        {button("Subkop", active.h3, () => editor.chain().focus().toggleHeading({ level: 3 }).run())}
+      </span>
+      <span className="note-toolbar-group">
+        {button("Vet", active.bold, () => editor.chain().focus().toggleBold().run())}
+        {button("Cursief", active.italic, () => editor.chain().focus().toggleItalic().run())}
+      </span>
+      <span className="note-toolbar-group">
+        {button("Opsomming", active.bullet, () => editor.chain().focus().toggleBulletList().run())}
+        {button("Genummerde lijst", active.ordered, () => editor.chain().focus().toggleOrderedList().run())}
+        {button("Citaat", active.quote, () => editor.chain().focus().toggleBlockquote().run())}
+      </span>
+      <span className="note-toolbar-group note-toolbar-source">
+        <button type="button" className="btn-sm" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+          Bron invoegen</button>
+      </span>
       {picking && (
         <div className="form-row box" role="group" aria-label="Bron invoegen">
           {documents.length === 0 ? <p>Geen document met uitgelezen tekst.</p> : <>
