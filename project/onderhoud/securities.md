@@ -305,7 +305,7 @@ bugfix volgt alleen bij keuze A.
 **Besluit Erwin, 12 november 2026:** per effect hooguit één geldige identifier per
 leverancier, afgedwongen door Securities. Dat is geen van de opties A en B hieronder: de
 regel geldt bij aanmaken en toevoegen, over alle noteringen van het effect. Uitwerking:
-[spec](../../.ai/features/sec-identifier-per-effect/spec.md). Punt 2 hieronder vervalt.
+[spec](../../.ai/features/.archive/sec-identifier-per-effect/spec.md). Punt 2 hieronder vervalt.
 
 **Gegevenscontrole na de release (Erwin).** Geen acceptatie van de bouw, maar een aparte taak
 in de todo; ze toetst bestaande gegevens op `aimm-dev`, niet de code.
@@ -372,7 +372,7 @@ nummering en vóór opdracht 4; de andere punten onder Nice-to-have.
 
 | ID | Trigger voor heroverweging | Voorgestelde todo-regel |
 |---|---|---|
-| SEC-2026-01 | Besloten op 12 november 2026; bouwen vóór opdracht 4 (afsluiting fase 2) | `- [ ] Bouw de regel "één geldige identifier per leverancier per effect" volgens de spec in .ai/features/sec-identifier-per-effect/ (SEC-2026-01, besluit 12 november).` |
+| SEC-2026-01 | Besloten op 12 november 2026; bouwen vóór opdracht 4 (afsluiting fase 2) | `- [ ] Bouw de regel "één geldige identifier per leverancier per effect" volgens de spec in .ai/features/.archive/sec-identifier-per-effect/ (SEC-2026-01, besluit 12 november).` |
 | SEC-2026-02 | Bij de volgende wijziging aan `.claude/rules/coding-standards.md` of `project/aimm_implementation_plan.md`, en vóór de afsluiting van fase 2 (todo, opdracht 4) | `- [ ] Wijs de eigenaar van het actuele Securities-contract aan en werk de verwijzing in coding-standards.md (Referentiepatroon) bij (SEC-2026-02).` |
 | SEC-2026-03 | Bij de specificatie van fase 6 (evaluatie) of bij het eerste echte aandeel met een ticker- of naamwijziging | `- [ ] Bepaal welke "relevante wijzigingen" Securities volgens het MVP moet bewaren en in welke fase (SEC-2026-03).` |
 | SEC-2026-04 | Bij de volgende wijziging aan de validatie in `securities/api.py` | `- [ ] Leg de tekstregels voor effectidentiteit vast in de README of verwerp ze: 1–200 tekens, stuurtekens ook bij hernoemen, hoofdletters voor ISIN, MIC en ticker (SEC-2026-04, -05, -06).` |

@@ -27,7 +27,7 @@ Gewijzigde bestanden:
 
 - `backend/tests/test_kalender_integration.py`
 - `backend/tests/test_waarneming_integration.py`
-- `.ai/features/sec-identifier-per-effect/implementation/report.md`
+- `.ai/features/.archive/sec-identifier-per-effect/implementation/report.md`
 
 Productiecode, spec en beschermde paden zijn niet gewijzigd.
 
@@ -66,7 +66,7 @@ spec is door Erwin geaccepteerd; de bouwer wijzigt `spec.md` niet.
 Gewijzigde bestanden:
 
 - `backend/tests/test_kalender_integration.py` (helper `_violations` en twee asserties)
-- `.ai/features/sec-identifier-per-effect/implementation/report.md`
+- `.ai/features/.archive/sec-identifier-per-effect/implementation/report.md`
 
 **Bewijs.**
 
@@ -84,7 +84,7 @@ R1-F2 (middel, niet blokkerend) is niet in deze ronde opgepakt.
 **Besluit (Erwin, 12 november 2026).** De reviewer toetst uitsluitend de code vóór de
 merge. De gegevenscontrole op `aimm-dev` is een afzonderlijke taak van Erwin na de
 release; ze staat niet meer in de spec maar in het
-[moduleverslag Securities](../../../../project/onderhoud/securities.md) en de todo (main,
+[moduleverslag Securities](../../../../../project/onderhoud/securities.md) en de todo (main,
 `f333969`). Daarmee vervalt R2-F1. R2-F2 blokkeert volgens hetzelfde besluit niet; de
 EODHD-zoekstap blijft een handmatige acceptatiestap met `EODHD_API_KEY` in de omgeving.
 
@@ -113,3 +113,55 @@ EODHD-zoekstap blijft een handmatige acceptatiestap met `EODHD_API_KEY` in de om
 - `sh scripts/check.sh` volledig en de integratiesuite meet de server opnieuw na deze stap.
 - Herstel van bestaande gegevens op `aimm-dev` blijft buiten deze opdracht.
 - De gegevenscontrole op `aimm-dev` doet Erwin na de release (moduleverslag Securities).
+
+<!-- promptmanager-loop-run-trace run=126 -->
+## Runspoor looprun #126
+
+Dit runspoor vat het opgeslagen bewijs van looprun #126 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 126
+- Keten: `Implementation loop`
+- Branch: `delivery/run-126-sec-identifier-per-effect` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `9b05417cc82e`, spec `f8d258c5dc5b`
+
+### Release
+
+- Releasecommit: `7e54867ef531`
+- Mergecommit: `b0d127424d9a`
+- Gedeployde commit: `b0d127424d9a`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `9b05417cc82e`, spec `f8d258c5dc5b`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `9b05417cc82e`, spec `f8d258c5dc5b`
+- Eerdere controlerondes: 4
+
+### Hoofdbranch
+
+- Hoofdbranch `7eccbd0c1cd2` samengevoegd vóór de review: merge `dc0a877f9160`
+- Controles op het samengevoegde resultaat (item #1286): overgenomen van item #1283, de hoofdbranch bracht alleen Markdown
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `f2e9d4503c9f`, spec `518ed5c8d3cf`, bevindingen: 2
+  - hoog: Het gegevenscriterium wordt uitsluitend na de release op aimm-dev getoetst, terwijl de reviewopdracht verificatie vóór de merge buiten de werkinstantie vereist, waardoor dit onderdeel niet aan het voorgeschreven acceptatieproces voldoet.
+  - middel: De eigenaarstest vereist een echte EODHD-zoekopdracht met een betaalde sleutel, maar noemt geen live-verify-script dat daarvoor een eigen wegwerpproject gebruikt; de browserproef in scripts/identity-dossier.mjs:70 onderschept het zoekantwoord en bewijst deze live stap niet.
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `c34d64fd3eac`, spec `518ed5c8d3cf`, bevindingen: 2
+  - hoog: Het criterium vereist nog steeds gegevenscontrole na de release op aimm-dev, in strijd met de revieweis van verificatie vóór de merge buiten de werkinstantie; de nieuwe test in test\_kalender\_integration.py:449-456 bewijst uitsluitend de detectiequery op testgegevens en verhelpt dit procesconflict n…
+  - middel: De eigenaarstest vereist een echte EODHD-zoekopdracht met een betaalde sleutel, maar noemt nog steeds geen live-verify-script met een eigen wegwerpproject; scripts/identity-dossier.mjs onderschept het zoekantwoord en bewijst deze live stap niet.
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `9b05417cc82e`, spec `f8d258c5dc5b`, bevindingen: 1
+  - middel: De eigenaarstest vereist een echte EODHD-zoekopdracht met een betaalde sleutel, maar noemt geen live-verify-script met een eigen wegwerpproject; scripts/identity-dossier.mjs:70 onderschept het zoekantwoord en bewijst deze live stap niet.
+
+### Acceptatieproeven
+
+- Versie `7e54867ef531`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-12 17:31:59: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

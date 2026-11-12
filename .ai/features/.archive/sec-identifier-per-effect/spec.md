@@ -1,15 +1,15 @@
 # Eén geldige identifier per leverancier per effect
 
 **Sluit:** geen acceptatie-ID. Herstel van bevinding SEC-2026-01 uit het
-[moduleverslag Securities](../../../project/onderhoud/securities.md).
+[moduleverslag Securities](../../../../project/onderhoud/securities.md).
 **Status:** keuzes akkoord door Erwin (12 november 2026). Klaar voor de lus van PromptManager.
 **Besluit:** Erwin, 12 november 2026: een effect heeft per leverancier hooguit één geldige
 identifier, en Securities dwingt dat af. Dit vervangt de regel "één per notering" uit de
-[rapportage-identiteit](../.archive/rapportage-identiteit/spec.md) (Eén per notering).
-**Bronnen:** [README → Echte aandelen en identiteit](../../../README.md#echte-aandelen-en-identiteit-basis-f21),
-[F2.1 zoeken](../.archive/f2-1-zoeken/spec.md) (Kiezen),
-[codestandaard → Referentiepatroon](../../../.claude/rules/coding-standards.md#referentiepatroon-securities).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+[rapportage-identiteit](../rapportage-identiteit/spec.md) (Eén per notering).
+**Bronnen:** [README → Echte aandelen en identiteit](../../../../README.md#echte-aandelen-en-identiteit-basis-f21),
+[F2.1 zoeken](../f2-1-zoeken/spec.md) (Kiezen),
+[codestandaard → Referentiepatroon](../../../../.claude/rules/coding-standards.md#referentiepatroon-securities).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Aanleiding
 
@@ -116,7 +116,7 @@ Akkoord als elke stap de verwachte uitkomst heeft.
 
 - Een operatie om een identifier te beëindigen of te verwijderen.
 - De gegevenscontrole op `aimm-dev` na de release: een aparte taak van Erwin in de
-  [todo](../../../project/aimm_todo.md), geen acceptatie van deze opdracht.
+  [todo](../../../../project/aimm_todo.md), geen acceptatie van deze opdracht.
 - Herstel van bestaande gegevens op `aimm-dev` die de regel schenden.
 - Een hoofdnotering of een keuze van de notering bij het importeren.
 - Dubbele invoer binnen één aanvraag als `422` in plaats van `409`.
