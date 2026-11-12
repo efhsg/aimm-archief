@@ -1,14 +1,14 @@
 # Een keuze vervalt bij een gecorrigeerde kalenderperiode
 
 **Sluit:** geen acceptatie-ID. Herstel van bevinding EVI-2026-01 uit het
-[moduleverslag Evidence](../../../project/onderhoud/evidence.md).
+[moduleverslag Evidence](../../../../project/onderhoud/evidence.md).
 **Status:** opgesteld op 12 november 2026; besluit genomen, klaar voor de lus van PromptManager.
 **Besluit:** Erwin, 12 november 2026: een keuze waarvan de periode niet meer gelijk is aan de
 actuele kalenderperiode met dezelfde soort en hetzelfde label, is vervallen.
-**Bronnen:** [F2.9 keuze en snapshot](../.archive/f2-9-keuze-snapshot/spec.md) (Keuze),
-[F2.9 waarneming](../.archive/f2-9-waarneming/spec.md) r51-53 (een waarneming verschuift niet
-mee met een kalendercorrectie), [README → Keuze en snapshot](../../../README.md#keuze-en-snapshot-f29).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Bronnen:** [F2.9 keuze en snapshot](../f2-9-keuze-snapshot/spec.md) (Keuze),
+[F2.9 waarneming](../f2-9-waarneming/spec.md) r51-53 (een waarneming verschuift niet
+mee met een kalendercorrectie), [README → Keuze en snapshot](../../../../README.md#keuze-en-snapshot-f29).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Aanleiding
 
@@ -96,7 +96,7 @@ Akkoord als elke stap de verwachte uitkomst heeft.
 ## Buiten deze opdracht
 
 - Een gegevenscontrole op `aimm-dev` na de release: een aparte taak van Erwin in de
-  [todo](../../../project/aimm_todo.md), geen acceptatie van deze opdracht.
+  [todo](../../../../project/aimm_todo.md), geen acceptatie van deze opdracht.
 - Het weigeren van een kalendercorrectie, of het automatisch overzetten van een keuze naar de
   nieuwe datums.
 - Waarnemingen op oude periodedatums; die verschuiven bewust niet mee.

@@ -372,7 +372,7 @@ een structurele afwijking.
 
 **Besluit Erwin, 12 november 2026:** optie A. Een keuze waarvan de periode niet meer gelijk
 is aan de actuele kalenderperiode met dezelfde soort en hetzelfde label, is vervallen.
-Uitwerking: [spec](../../.ai/features/evi-keuze-vervalt/spec.md); die vervangt punt 2 hieronder.
+Uitwerking: [spec](../../.ai/features/.archive/evi-keuze-vervalt/spec.md); die vervangt punt 2 hieronder.
 
 **Gegevenscontrole na de release (Erwin).** Geen acceptatie van de bouw, maar een aparte taak
 in de todo. Ze toont welke keuzes op `aimm-dev` na de release vervallen zijn.
@@ -479,7 +479,7 @@ nummering en vóór opdracht 4; de andere punten onder Nice-to-have.
 
 | ID | Trigger voor heroverweging | Voorgestelde todo-regel |
 |---|---|---|
-| EVI-2026-01 | Besloten op 12 november 2026 (optie A); bouwen vóór opdracht 4 (afsluiting fase 2), daarna de gegevenscontrole op `aimm-dev` | `- [ ] Herstel EVI-2026-01 volgens de spec in .ai/features/evi-keuze-vervalt/.` en `- [ ] Gegevenscontrole EVI-2026-01 op aimm-dev.` |
+| EVI-2026-01 | Besloten op 12 november 2026 (optie A); bouwen vóór opdracht 4 (afsluiting fase 2), daarna de gegevenscontrole op `aimm-dev` | `- [ ] Herstel EVI-2026-01 volgens de spec in .ai/features/.archive/evi-keuze-vervalt/.` en `- [ ] Gegevenscontrole EVI-2026-01 op aimm-dev.` |
 | EVI-2026-02 | Bij de volgende wijziging aan de validatie in `evidence/api.py` | `- [ ] Weiger een NUL-teken in alle vrije tekst van Evidence met 422 (EVI-2026-02).` (Nice-to-have) |
 | EVI-2026-03 | Bij de specificatie van fase 5 (broncitaten), of bij een nieuwe versie van extractor `aimm-html` of de tekstsplitsing | `- [ ] Bepaal of een vindplaats van een handmatige waarneming een broncitaat is en pas techstack of waarneming daarop aan (EVI-2026-03).` (Nice-to-have) |
 | EVI-2026-04 | Bij de volgende wijziging aan `ARCHITECTURE.md` | `- [ ] Werk de identifierregel in ARCHITECTURE.md (Evidence, rapportagebron) bij naar één per effect (EVI-2026-04).` (Nice-to-have) |
