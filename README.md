@@ -945,11 +945,9 @@ Het onderdeel **Notities** staat in het dossier na Documenten: de lijst met tite
 gewijzigd, en **Nieuwe notitie**. Een notitie is eigen onderzoek (module Equity
 Intelligence, schema `equity_intelligence`, migratie `0017`), los van de documenten.
 
-**Onderzoeksvraag en startkoppen.** Werk met één notitie per onderzoeksvraag; de vraag is
-de titel (hooguit 200 tekens). Een nieuwe notitie begint met vier koppen, elk met een lege
-alinea: Voorlopig antwoord, Onderbouwing en bronnen, Tegenbewijs en Nog uitzoeken. Het zijn
-gewone koppen: wijzig of verwijder ze vrij; een verwijderde kop komt niet terug. **Nieuwe
-notitie** slaat nog niets op.
+**Onderzoeksvraag en lege start.** Werk met één notitie per onderzoeksvraag; de vraag is
+de titel (hooguit 200 tekens). Een nieuwe notitie begint leeg, met één lege alinea en zonder
+voorgevulde koppen; de indeling is vrij. **Nieuwe notitie** slaat nog niets op.
 
 **Toegestane opmaak.** Kop en subkop, vet, cursief, opsomming, genummerde lijst, citaat en
 een harde regelovergang (Shift+Enter). Ongedaan maken en opnieuw met Ctrl+Z en Ctrl+Y.

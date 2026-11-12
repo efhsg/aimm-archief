@@ -27,15 +27,8 @@ function labelText(label: SourceLabel | undefined, position: number): string {
   return label?.pdf ? `${name} p. ${position}` : `${name} passage ${position}`;
 }
 
-// Een nieuwe notitie: vier startkoppen, elk met een lege alinea; gewone bewerkbare nodes.
-export const START_HEADINGS = ["Voorlopig antwoord", "Onderbouwing en bronnen", "Tegenbewijs", "Nog uitzoeken"];
-export const NEW_NOTE: JSONContent = {
-  type: "doc",
-  content: START_HEADINGS.flatMap((heading) => [
-    { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: heading }] },
-    { type: "paragraph" },
-  ]),
-};
+// Een nieuwe notitie begint leeg: één lege alinea, zonder voorgevulde koppen.
+export const NEW_NOTE: JSONContent = { type: "doc", content: [{ type: "paragraph" }] };
 
 // Een bronverwijzing: alleen document-ID en positie; het label komt bij het lezen van Evidence.
 // De link opent de lezer van het dossier in een nieuw tabblad; deze editor blijft staan.
