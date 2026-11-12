@@ -2,8 +2,7 @@
 
 **Sluit:** geen acceptatie-ID. Herstel van bevinding SEC-2026-01 uit het
 [moduleverslag Securities](../../../project/onderhoud/securities.md).
-**Status:** keuzes akkoord door Erwin (12 november 2026). Klaar voor de lus van PromptManager;
-na de release volgt de [gegevenscontrole](#na-de-release-gegevenscontrole-erwin).
+**Status:** keuzes akkoord door Erwin (12 november 2026). Klaar voor de lus van PromptManager.
 **Besluit:** Erwin, 12 november 2026: een effect heeft per leverancier hooguit één geldige
 identifier, en Securities dwingt dat af. Dit vervangt de regel "één per notering" uit de
 [rapportage-identiteit](../.archive/rapportage-identiteit/spec.md) (Eén per notering).
@@ -95,28 +94,6 @@ Herstelrondes: 2
 - Zoeken doet geen extra request en slaat niets op.
 - De beschermde paden uit `.ai/loop.json` blijven ongewijzigd. Niet testen tegen `aimm-dev`.
 
-## Na de release: gegevenscontrole (Erwin)
-
-Deze controle toetst de gegevens op `aimm-dev`, niet de code; ze houdt de bouw niet tegen.
-Vanaf de release voorkomt de code nieuwe schendingen.
-
-- **Criterium:** op `aimm-dev` heeft geen effect per leverancier meer dan één op vandaag
-  geldige identifier.
-- **Toets:** deze alleen-lezen query, direct na de release, door Erwin.
-- **Beslisregel:** geen rijen: voldaan. Wel rijen: elke rij noemt het effect, de leverancier
-  en het aantal. Die effecten blijven leesbaar maar niet te importeren; hun herstel wordt een
-  aparte todo-regel, buiten deze opdracht.
-
-```sql
-SELECT l.security_id, p.provider, count(*) AS geldig
-FROM securities.provider_identifiers p
-JOIN securities.listings l ON l.id = p.listing_id
-WHERE p.valid_from <= current_date
-  AND (p.valid_until IS NULL OR p.valid_until >= current_date)
-GROUP BY l.security_id, p.provider
-HAVING count(*) > 1;
-```
-
 ## Acceptatietest eigenaar
 
 Browsercontrole in de acceptatieomgeving van de branch (`ACCEPTANCE_URL`), op 1280 px breed.
@@ -138,6 +115,8 @@ Akkoord als elke stap de verwachte uitkomst heeft.
 ## Buiten deze opdracht
 
 - Een operatie om een identifier te beëindigen of te verwijderen.
+- De gegevenscontrole op `aimm-dev` na de release: een aparte taak van Erwin in de
+  [todo](../../../project/aimm_todo.md), geen acceptatie van deze opdracht.
 - Herstel van bestaande gegevens op `aimm-dev` die de regel schenden.
 - Een hoofdnotering of een keuze van de notering bij het importeren.
 - Dubbele invoer binnen één aanvraag als `422` in plaats van `409`.
