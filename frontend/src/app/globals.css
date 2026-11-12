@@ -1058,6 +1058,8 @@ dd {
   .documents-layout.has-reader {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas: "search search" "hits reader" "list reader" "add add";
+    /* De lijstrij vangt de hoogte van de lezer op; een lege treffersrij blijft zo 0 hoog. */
+    grid-template-rows: auto auto 1fr auto;
   }
 }
 

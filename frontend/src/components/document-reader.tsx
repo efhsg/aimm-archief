@@ -77,7 +77,8 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, s
         {pdf && <span className="muted">Fysieke pagina in de PDF</span>}
       </form>
       {state.status === "loading" && <p role="status">{label} laden…</p>}
-      {state.status === "error" && <p role="alert">{state.message}</p>}
+      {state.status === "error" && <div role="alert"><p>{state.message}</p>
+        <button type="button" onClick={() => go(position, undefined, true)}>Opnieuw proberen</button></div>}
       {state.status === "ready" && (state.text.trim() ? <>
         <p role="status" className="visually-hidden">{label} {position} geladen.</p>
         <pre className={pdf ? "reader-pdf" : "reader-text"} tabIndex={0} role="region"

@@ -179,6 +179,7 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
   securityId: string; snapshotId: string; onClose: () => void; onLocked: () => void;
 }) {
   const [state, setState] = useState<DetailState>({ status: "loading", id: snapshotId });
+  const [retry, setRetry] = useState(0);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   useEffect(() => {
@@ -192,10 +193,12 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
       },
     );
     return () => controller.abort();
-  }, [securityId, snapshotId]);
+  }, [securityId, snapshotId, retry]);
 
   if (state.status === "loading") return <Loading>Snapshot laden…</Loading>;
-  if (state.status === "error") return <p role="alert">{state.message}</p>;
+  if (state.status === "error") return <div role="alert"><p>{state.message}</p>
+    <button type="button" onClick={() => { setState({ status: "loading", id: snapshotId }); setRetry((value) => value + 1); }}>
+      Opnieuw proberen</button></div>;
   const { snapshot } = state;
   const rule = snapshot.source_rule;
   return (
