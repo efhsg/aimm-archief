@@ -298,32 +298,41 @@ export function DossierTiles({ snapshot, reports }: { snapshot: SnapshotState; r
 export function SectionNav({ reports }: { reports: Reports }) {
   const [active, setActive] = useState<Part>("overzicht");
   const points = allPoints(reports);
-  useEffect(() => {
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries.filter((entry) => entry.isIntersecting)
-        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      const part = PARTS.find((item) => item.id === visible?.target.id);
-      if (part) setActive(part.id);
-    }, { rootMargin: "-60px 0px -65% 0px" });
-    for (const part of PARTS) {
-      const element = document.getElementById(part.id);
-      if (element) observer.observe(element);
-    }
-    return () => observer.disconnect();
-  }, []);
-  // De hoogte van de vaste navigatie verschilt met de breedte (terugloop als pillen); de
-  // ankers houden er via --section-nav-h rekening mee.
   const nav = useRef<HTMLElement>(null);
+  const clicked = useRef<Part | null>(null);
   useEffect(() => {
     const element = nav.current;
     if (!element) return;
     const root = document.documentElement;
+    // Actief is het laatste onderdeel waarvan de bovenkant onder de vaste navigatie is
+    // aangekomen; onderaan de pagina het aangeklikte onderdeel, of anders het laatste.
+    const update = () => {
+      const limit = element.getBoundingClientRect().bottom + 24;
+      let current: Part = PARTS[0].id;
+      for (const part of PARTS) {
+        const top = document.getElementById(part.id)?.getBoundingClientRect().top;
+        if (top !== undefined && top <= limit) current = part.id;
+      }
+      if (window.innerHeight + window.scrollY >= root.scrollHeight - 2) {
+        current = clicked.current ?? PARTS.at(-1)?.id ?? current;
+      }
+      setActive(current);
+    };
+    // De hoogte van de vaste navigatie verschilt met de breedte (terugloop als pillen); de
+    // ankers houden er via --section-nav-h rekening mee.
     const resize = new ResizeObserver(() => {
       root.style.setProperty("--section-nav-h", `${Math.ceil(element.getBoundingClientRect().height)}px`);
+      update();
     });
     resize.observe(element);
+    const scrolled = () => {
+      if (window.innerHeight + window.scrollY < root.scrollHeight - 2) clicked.current = null;
+      update();
+    };
+    window.addEventListener("scroll", scrolled, { passive: true });
     return () => {
       resize.disconnect();
+      window.removeEventListener("scroll", scrolled);
       root.style.removeProperty("--section-nav-h");
     };
   }, []);
@@ -334,7 +343,7 @@ export function SectionNav({ reports }: { reports: Reports }) {
         return (
           <li key={part.id}>
             <a href={`#${part.id}`} aria-current={active === part.id ? "true" : undefined}
-              onClick={() => setActive(part.id)}>
+              onClick={() => { clicked.current = part.id; setActive(part.id); }}>
               {part.label}
               {count > 0 && <span className="nav-count">{count}<span className="visually-hidden"> openstaand</span></span>}
             </a>

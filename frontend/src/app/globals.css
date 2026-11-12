@@ -1098,6 +1098,12 @@ dd {
   gap: var(--s1) var(--s3);
 }
 
+/* Een lange bron-URL breekt binnen de regel af in plaats van de pagina te verbreden. */
+.documents > li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .documents > li > :is(form, [role="dialog"]) {
   flex-basis: 100%;
 }
