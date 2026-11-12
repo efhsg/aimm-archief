@@ -211,7 +211,7 @@ backend .ai/loop.json` is leeg.
 - **R2-F3** (`spec.md`, eigenaarsbesluit). Bij de invariant over foutafhandeling staat nu
   dat **Opnieuw proberen** uitsluitend het mislukte onderdeel opnieuw laadt, met zijn
   bestaande leesrequest. De knoppen in Documenten en Bedrijfsdata doen precies dat
-  (`setReload` van alleen dat onderdeel); code is in deze ronde niet gewijzigd.
+  (`setReload` in Documenten, `setAttempt` in Bedrijfsdata; alleen de eigen leesactie van dat onderdeel); code is in deze ronde niet gewijzigd.
 - **R2-F4** (`globals.css`, `dossier-overview.tsx`). Oorzaak: een vaste `scroll-margin-top`
   van 72 px, terwijl de pillennavigatie op een telefoon over meer regels terugloopt.
   `SectionNav` meet nu haar hoogte met een `ResizeObserver` in `--section-nav-h`; de
