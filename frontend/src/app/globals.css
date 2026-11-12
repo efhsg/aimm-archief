@@ -1268,6 +1268,7 @@ dd {
 
 .note-rows > li > .muted {
   display: block;
+  margin-top: var(--s1);
   font-size: 13px;
 }
 
