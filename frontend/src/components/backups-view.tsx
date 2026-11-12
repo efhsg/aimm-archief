@@ -127,7 +127,8 @@ export function BackupsView() {
       </div>
       <div className="card-b">
         <p className="muted">
-          Alleen de database. Dagelijks automatisch; de 30 nieuwste blijven bewaard.
+          De database en de documenten. Dagelijks automatisch; van de database blijven de 30
+          nieuwste back-ups bewaard. Herstellen zet alleen de database terug.
         </p>
         {action.status === "error" && <p role="alert">Aanvraag mislukt: {action.message}</p>}
         {latest && <JobStatus job={latest} />}
