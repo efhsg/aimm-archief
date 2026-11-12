@@ -1,9 +1,9 @@
 # F2.3 zoeken in notities — Notities vinden op hun actuele tekst
 
 **Sluit:** F2.3. Opdracht 2 in de [todo](../../../project/aimm_todo.md).
-**Status:** opgesteld op 12 november 2026; ter beoordeling door Erwin, met de keuzes
-hieronder. Start na de merge van [F2.2 notities](../.archive/f2-2-notities/spec.md), vanaf de actuele
-`main`, met de dan volgende migratie.
+**Status:** keuzes akkoord door Erwin (12 november 2026); klaar voor de lus van PromptManager.
+[F2.2 notities](../.archive/f2-2-notities/spec.md) is gemerged; start vanaf de actuele `main`, met de
+dan volgende migratie.
 **Plan:** [plan van aanpak §5, F2.3](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 zoek een unieke testterm, wijzig die term en herbouw de zoekrepresentatie. De juiste notitie
 wordt gevonden; verwijderde tekst verdwijnt uit de actuele treffers; herbouw levert dezelfde
@@ -14,9 +14,9 @@ actuele treffers.
 [codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
-## Keuzes ter beoordeling
+## Keuzes
 
-Aanbeveling: alle drie zoals hieronder beschreven.
+Akkoord Erwin, 12 november 2026: alle drie zoals hieronder beschreven.
 
 1. **Dezelfde zoeksemantiek als passages, met gedeelde querybouw.** Zoeken in passages kreeg
    in run 119 na vijf herstelrondes een querybouw die stopwoorden, woordgroepen en beide
