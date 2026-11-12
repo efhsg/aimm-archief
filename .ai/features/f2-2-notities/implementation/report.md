@@ -1,5 +1,29 @@
 # Verslag F2.2 Notities
 
+## Vervolgbouw loop 124 — nieuwe notitie begint leeg
+
+Startcommit: `56ce5ca`. Commit: `aea783e`.
+
+Erwin besloot na loop 123 dat een nieuwe notitie leeg begint (spec, besluit 6 en Resultaat §3).
+
+- `frontend/src/components/note-editor.tsx`: `NEW_NOTE` is één lege alinea; de vier
+  startkoppen en `START_HEADINGS` zijn vervallen.
+- `README.md`: de alinea over de start van een notitie beschrijft de lege start.
+- Backend, API en browsertests hingen niet af van de startkoppen; de testfixture in
+  `backend/tests/test_note_content.py` gebruikt "Voorlopig antwoord" alleen als koptekst.
+
+| Commando | HEAD | Exit | Uitkomst |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint .` (frontend) | werkboom | 0 | geen meldingen |
+| `sh scripts/verify-select.sh main` | `aea783e` | 0 | alleen `sh scripts/check.sh`, die de server draait |
+
+Geen verify-script geselecteerd; `check.sh` en de integratiesuite draaien als
+`check_commands` van de server. De lege start is niet in een browser getoond; dat dekt
+stap 2 van de Acceptatietest eigenaar.
+
+Zelfcontrole: geen punten (Compleet: `grep` op `START_HEADINGS` en "startkoppen" geeft
+geen treffers meer in code, README en ARCHITECTURE.md).
+
 ## Herstelronde R3-F1 — onopgeslagen tekst bij vergrendeling vanuit elk dossieronderdeel
 
 Startcommit van de ronde: `9872cc2`. Commits: `2cb385f0`, `2ffeca7`.
