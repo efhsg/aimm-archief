@@ -55,3 +55,43 @@ Startcommit: `f438cb4`. Codecommit: `a3beee9`.
 
 Zelfcontrole: 2 punten hersteld (Compleet: ongebruikte imports `re` en `Sequence` in de
 Evidence-adapter; KISS: de zoekroute in een eigen router, zodat `_notes_router` niet groeit).
+
+<!-- promptmanager-loop-run-trace run=129 -->
+## Runspoor looprun #129
+
+Dit runspoor vat het opgeslagen bewijs van looprun #129 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 129
+- Keten: `Implementation loop`
+- Branch: `delivery/run-129-f2-3-zoeken-notities` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `9ea2455c47ed`, spec `3c7bb029c6c8`
+
+### Release
+
+- Releasecommit: `7613214821d8`
+- Mergecommit: `28edb59db9b3`
+- Gedeployde commit: `28edb59db9b3`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `9ea2455c47ed`, spec `3c7bb029c6c8`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `9ea2455c47ed`, spec `3c7bb029c6c8`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `9ea2455c47ed`, spec `3c7bb029c6c8`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `7613214821d8`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-12 21:28:02: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

@@ -2,7 +2,7 @@
 
 **Sluit:** F2.1. Opdracht 3 in de [todo](../../../project/aimm_todo.md).
 **Status:** keuzes akkoord door Erwin (12 november 2026); klaar voor de lus van PromptManager.
-Start na de merge van [F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md), vanaf de
+Start na de merge van [F2.3 zoeken in notities](../.archive/f2-3-zoeken-notities/spec.md), vanaf de
 actuele `main`.
 **Plan:** [plan van aanpak §5, F2.1](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 maak twee verschillende echte aandelen aan en voeg per aandeel een notitie en document toe.

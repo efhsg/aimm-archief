@@ -1,18 +1,18 @@
 # F2.3 zoeken in notities — Notities vinden op hun actuele tekst
 
-**Sluit:** F2.3. Opdracht 2 in de [todo](../../../project/aimm_todo.md).
+**Sluit:** F2.3. Opdracht 2 in de [todo](../../../../project/aimm_todo.md).
 **Status:** keuzes akkoord door Erwin (12 november 2026); klaar voor de lus van PromptManager.
-[F2.2 notities](../.archive/f2-2-notities/spec.md) is gemerged; start vanaf de actuele `main`, met de
+[F2.2 notities](../f2-2-notities/spec.md) is gemerged; start vanaf de actuele `main`, met de
 dan volgende migratie.
-**Plan:** [plan van aanpak §5, F2.3](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
+**Plan:** [plan van aanpak §5, F2.3](../../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 zoek een unieke testterm, wijzig die term en herbouw de zoekrepresentatie. De juiste notitie
 wordt gevonden; verwijderde tekst verdwijnt uit de actuele treffers; herbouw levert dezelfde
 actuele treffers.
-**Bronnen:** [techstack, documentopslag en zoeken](../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld);
-[F2.8 zoeken](../.archive/f2-8-zoeken/spec.md) en het
-[verslag](../.archive/f2-8-zoeken/implementation/report.md) daarvan;
-[codestandaard](../../../.claude/rules/coding-standards.md); [testing](../../../.claude/rules/testing.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Bronnen:** [techstack, documentopslag en zoeken](../../../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld);
+[F2.8 zoeken](../f2-8-zoeken/spec.md) en het
+[verslag](../f2-8-zoeken/implementation/report.md) daarvan;
+[codestandaard](../../../../.claude/rules/coding-standards.md); [testing](../../../../.claude/rules/testing.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes
 

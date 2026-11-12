@@ -3,7 +3,7 @@
 **Sluit:** F2.2. Opdracht 1 in de [todo](../../../../project/aimm_todo.md).
 **Status:** opgesteld op 11 november 2026; op 12 november aangescherpt na de strategische
 intake en het ontwerpinterview met Erwin. De besluiten hieronder zijn genomen.
-[F2.3 zoeken in notities](../../f2-3-zoeken-notities/spec.md)
+[F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md)
 bouwt hierop voort. F2.8 zoeken staat op `main`; de bouw start vanaf de actuele `main`.
 Loop 123 leverde F2.2 op 12 november op `main`. Daarna besloot Erwin: een nieuwe notitie
 begint leeg, zonder startkoppen. De vervolgbouw wijzigt alleen dat; de rest staat op `main`.

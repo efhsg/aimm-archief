@@ -63,7 +63,7 @@
 | [techstack](../aimm_techstack.md) r308-342 (Tiptap), r366-370 (bronverwijzing volgt actuele extractie), r377-416 (documentopslag en zoeken, uitzondering r404-410) | Vastgestelde technologie; zoekvector en herbouw horen bij F2.3 | Uitzondering `sourceReference` zonder zoektekst (12 november) |
 | [F2.2 notities](../../.ai/features/.archive/f2-2-notities/spec.md) | Gebouwd in looprun 123, vervolg 124 (lege start), gearchiveerd | Besluiten 1-8 (12 november); lege start (r8-9) |
 | [F2.2 notities, ontwerp](../../.ai/features/.archive/f2-2-notities-ontwerp/spec.md) | Alleen weergave in de frontend; "Geen wijziging aan backend, API" (r102). Gemerged in run 125 (`60c553e`) | — |
-| [F2.3 zoeken in notities](../../.ai/features/f2-3-zoeken-notities/spec.md) | Open spec, ter beoordeling; nog geen gedrag op `main` | — |
+| [F2.3 zoeken in notities](../../.ai/features/.archive/f2-3-zoeken-notities/spec.md) | Open spec, ter beoordeling; nog geen gedrag op `main` | — |
 | [README](../../README.md#notities-in-het-dossier-f22) r953-1000 | Gebruikersdocumentatie van notities en API | Geen |
 
 Het implementatieplan noemt notities alleen als fasescope (r78, r118) en is geen bron voor
@@ -396,7 +396,7 @@ Op 12 november 2026 opgenomen in de [todo](../aimm_todo.md), beide onder Nice-to
   (`backend/src/aimm/equity_intelligence/contracts.py:14`); er is geen notitiemigratie na
   `0017_notes.py`. Van de F2.3-herbouw staat niets op `main`: `search_vector` komt in
   `backend/src/` alleen bij Evidence voor (`evidence/adapters/postgres.py:199`), en de
-  [F2.3-spec](../../.ai/features/f2-3-zoeken-notities/spec.md) is ongewijzigd en niet
+  [F2.3-spec](../../.ai/features/.archive/f2-3-zoeken-notities/spec.md) is ongewijzigd en niet
   gearchiveerd.
 
 ## Niet onderzocht
