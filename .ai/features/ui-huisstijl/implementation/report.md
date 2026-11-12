@@ -75,9 +75,8 @@ Het canvas is voor de bouwer niet bereikbaar; de vorm volgt de tekst van de spec
    vanaf de laatste "Brontype wijzigen" direct naar de tabel van Bedrijfsdata gaat.
 5. **Laatste notitie en Notities ontbreken**: F2.2 staat niet op `main`. Zoeken (F2.8) staat
    er wel en heeft de nieuwe plek.
-6. **Fouttoestanden krijgen geen nieuwe knop Opnieuw proberen** waar die nog niet bestond
-   (Documenten, Bedrijfsdata): de invariant verbiedt gewijzigde foutafhandeling. Kerncijfers
-   (nieuw) heeft er wel een.
+6. *(Vervallen in herstelronde 1: Documenten en Bedrijfsdata hebben nu ook **Opnieuw
+   proberen**; zie Herstelronde 1.)*
 7. **Lege toestanden** hebben een kop als vette tekst, geen heading: zo blijven kopniveaus en
    de `heading level 3`-telling op Aandelen ongewijzigd.
 8. **Te doen bij een fictief aandeel** toont ook "Rapportage-identiteit ontbreekt", omdat de
@@ -130,7 +129,77 @@ Alle paren halen 4,5:1.
 Los nagerekend met dezelfde regex: `92352000000.0` → `92.352 mln`, `2264000000.00` →
 `2.264 mln`, `92352400000` → `92.352.400.000`, `1000000.5` → `1.000.000,5`.
 
+## Herstelronde 1
+
+Start op `42ea17f`; herstelcommit `5a8c690`. Geen wijziging aan tests, scripts, backend of
+`.ai/loop.json` (`git diff --stat main...HEAD -- frontend/tests scripts backend .ai/loop.json`
+is leeg).
+
+- **R1-F1** (`dossier-overview.tsx`). Regel: zonder bruikbare waarde "—" met de status uit de
+  volledigheidscontrole. Een opgenomen waarde telt nu alleen als de volledigheidscontrole van
+  het snapshot die combinatie niet anders aanmerkt (status `beschikbaar`, of geen regel voor die
+  combinatie). Anders tonen de tabel én beide regels van de tegels "—" met de status als badge.
+  Eén functie (`cellFor`) bedient tabel en tegels, zodat ze niet uiteen kunnen lopen.
+- **R1-F2** (`security-dossier.tsx`, `security-confirmation.tsx`). Regel: Te doen toont wat de
+  onderdelen actueel aanmerken. Bevestiging krijgt de bronidentifiers van het effect
+  (`identity`, uit `id` en `valid_until` per identifier) en laadt opnieuw als die wijzigen.
+  Zo verdwijnen na het bevestigen van de rapportage-identiteit zowel de zin "Geen
+  ESEF-identifier" als het punt in Te doen en het aantal bij Gegevens. Filter en open formulier
+  blijven staan.
+- **R1-F4** (`security-documents.tsx`, `company-data.tsx`). De kop van de spec zegt "gedrag …
+  blijven gelijk, behalve waar Resultaat iets noemt", en Resultaat → Toestanden noemt
+  **Opnieuw proberen** bij een fout in een onderdeel. Die uitzondering gaat dus voor op de
+  algemene invariant. Documenten en Bedrijfsdata tonen bij een laadfout nu een `alert` met
+  **Opnieuw proberen**, dat dezelfde leesactie opnieuw start. Alle zes onderdelen hebben dat nu.
+  Formulier- en actiefouten zijn niet veranderd. De lezer en het snapshotdetail houden hun
+  bestaande herstel (paginaveld, opnieuw openen).
+- **R1-F3**: niet hersteld; vraagt een besluit van de eigenaar, zie Open punten.
+- **R1-F5** (middel, niet blokkerend): buiten deze ronde gelaten.
+
+Zelfcontrole: geen nieuwe punten. Correct: normaal- en faalgeval in de browserproef hieronder.
+Compleet: `grep` op `valueFor` vindt niets meer.
+
+| Controle | Commando | Exit | Relevante uitvoer |
+|---|---|---|---|
+| Typen en lint | `pnpm exec tsc --noEmit`, `pnpm exec eslint .` | 0 | geen meldingen |
+| Kleuren | `grep -rnE '#[0-9a-fA-F]{3,8}\b\|rgba?\(' frontend/src` buiten `globals.css`/`icon.svg` | 1 | geen treffers |
+| Selectie | `sh scripts/verify-select.sh 42ea17f` | 0 | `check.sh`, `verify-f2.1.sh`, `verify-f2.6.sh` |
+| `verify-f2.1.sh` | op `5a8c690` | 0 | `F2.1 VERIFICATIE GESLAAGD` |
+| `verify-f2.6.sh` | op `5a8c690` | 0 | `F2.6 VERIFICATIE GESLAAGD` |
+| `verify-1b.sh` | op `5a8c690` (Playwright-smoketest met `document-reader.ts`) | 0 | `1 passed (23.2s)`, `ALLE CONTROLES GESLAAGD` |
+| Browserproef | `docker compose run --rm -T e2e node --input-type=module - < artifacts/ui-huisstijl-repair.mjs` | 0 | zie hieronder |
+
+`verify-1b.sh` draait buiten de selectie, omdat de Playwright-test van de documentlezer de
+gewijzigde Documenten raakt.
+
+Uitvoer van de browserproef (onderschepte API-antwoorden: snapshot met een gekozen EODHD-waarde
+die de controle `ongeldig` noemt, een 503 bij het eerste laden van Bedrijfsdata en Documenten,
+en een gesimuleerde bevestiging van de rapportage-identiteit):
+
+```
+KERNCIJFERS netto-omzet ["—\nongeldig","89.356\nmln EUR · ESEF"]
+KERNCIJFERS nettowinst ["2.264\nmln EUR · ESEF","—\nontbrekend"]
+TEGELS ["Netto-omzet 2025\n\n— ongeldig\n\n2024: 89.356 mln EUR","Nettowinst 2025\n\n2.264 mln EUR\n\n2024: — ontbrekend"]
+FOUT Bedrijfsdata: De API is niet bereikbaar. Opnieuw proberen
+HERSTEL Bedrijfsdata: melding weg na Opnieuw proberen
+FOUT Documenten: De API is niet bereikbaar. Opnieuw proberen
+HERSTEL Documenten: melding weg na Opnieuw proberen
+TE DOEN vóór bevestigen: Rapportage-identiteit staat erin
+TE DOEN na bevestigen: Rapportage-identiteit is weg (bevestiging 2 keer geladen)
+NAV Gegevens zonder aantal: "Gegevens"
+PROEF GESLAAGD
+```
+
 ## Open punten
+
+- **R1-F3, besluit van de eigenaar nodig.** Stap 4–5 van de Acceptatietest eigenaar vragen het
+  echte jaarverslag (URL) en `aimm import esef --filing 23719`. De acceptatieseed maakt alleen
+  het fictieve aandeel, en de test noemt geen live verify-script, terwijl
+  `workflow.md` een echte bron via zo'n script laat lopen. De bouwer kan dit niet oplossen: de
+  spec wijzigt alleen de eigenaar, en `scripts/` en `backend` zijn volgens de spec beschermd.
+  Aanbeveling: laat stap 4–5 in de spec verwijzen naar een live verify-script (een eigen
+  `scripts/verify-ui-huisstijl-live.sh`, of het bestaande `verify-esef-live.sh` aangevuld met
+  het document), of vervang ze door een snapshot met fictieve cijfers uit de seed.
 
 - Kerncijfers met een echt snapshot (Ahold 2025/2024) zijn niet in de browser bekeken; dat
   vraagt de ESEF-import van stap 5 van de Acceptatietest eigenaar.
