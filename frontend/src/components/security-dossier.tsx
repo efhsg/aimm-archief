@@ -40,6 +40,12 @@ function Meta({ security }: { security: Security }) {
   </p>;
 }
 
+// De bronidentifiers van het effect als tekst: wijzigt deze, dan laadt Bevestiging opnieuw.
+function identityOf(security: Security): string {
+  return security.listings.flatMap((listing) => listing.provider_identifiers
+    .map((identifier) => `${identifier.id}|${identifier.valid_until ?? ""}`)).sort().join(",");
+}
+
 // `open` komt uit de vindplaatslink van de bevestiging: document en pagina of passage.
 export function SecurityDossier({ id, open = null }: {
   id: string; open?: { documentId: string; position: number } | null;
@@ -86,7 +92,7 @@ export function SecurityDossier({ id, open = null }: {
     </div>
     <div id="bevestiging" className="dossier-part">
       <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
-        onLocked={lock} onReport={report.bevestiging} />
+        identity={identityOf(security)} onLocked={lock} onReport={report.bevestiging} />
     </div>
     <div id="documenten" className="dossier-part">
       <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}

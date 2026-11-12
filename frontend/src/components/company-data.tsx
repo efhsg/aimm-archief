@@ -68,6 +68,7 @@ export function CompanyData({ security, onLocked, onReport }: {
   security: Security; onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
   const [state, setState] = useState<State>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
   // Laatste callback zonder hem als effectafhankelijkheid: een nieuwe functie van de
   // ouder mag geen nieuwe leesactie starten.
   const locked = useRef(onLocked);
@@ -89,7 +90,7 @@ export function CompanyData({ security, onLocked, onReport }: {
       },
     );
     return () => controller.abort();
-  }, [security.id]);
+  }, [security.id, attempt]);
 
   return (
     <section aria-label="Bedrijfsdata" className="card">
@@ -97,7 +98,9 @@ export function CompanyData({ security, onLocked, onReport }: {
       <div className="card-b">
       <p className="muted">Lokaal opgeslagen; bijwerken alleen met <code>aimm import eodhd</code>.</p>
       {state.status === "loading" && <Loading>Bedrijfsdata laden…</Loading>}
-      {state.status === "error" && <p role="alert">{state.message}</p>}
+      {state.status === "error" && <div role="alert"><p>{state.message}</p>
+        <button type="button" onClick={() => { setState({ status: "loading" }); setAttempt((value) => value + 1); }}>
+          Opnieuw proberen</button></div>}
       {state.status === "ready" && security.listings.map((listing) => {
         const code = currentEodhdCode(listing);
         const rows = state.datasets.filter((item) => item.listing_id === listing.id);

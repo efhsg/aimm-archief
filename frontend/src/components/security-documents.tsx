@@ -458,7 +458,9 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
       <div className="area-list">
       <h4>Alle documenten</h4>
       {list.status === "loading" && <Loading>Documenten laden…</Loading>}
-      {list.status === "error" && <p role="alert">{list.message}</p>}
+      {list.status === "error" && <div role="alert"><p>{list.message}</p>
+        <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
+          Opnieuw proberen</button></div>}
       {list.status === "ready" && list.documents.length === 0 && (
         <Empty title="Geen documenten">Nog geen documenten.</Empty>
       )}

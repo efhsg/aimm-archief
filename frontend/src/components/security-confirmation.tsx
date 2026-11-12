@@ -106,8 +106,10 @@ function checkLine(check: FilingCheck): string {
 // vastleggen of intrekken, en kiezen met reden. Standaard alleen wat aandacht nodig heeft.
 // Status, wat automatisch telt, controles, aandacht, ontbrekend, vervallen en wat te kiezen
 // is komen van de API (bronregel esef-leidend-1); dit scherm rekent niets zelf.
-export function SecurityConfirmation({ securityId, onLocked, onReport }: {
-  securityId: string; onLocked: () => void; onReport?: (report: PartReport) => void;
+// `identity` beschrijft de bronidentifiers van het effect; wijzigt die (rapportage-identiteit
+// bevestigd), dan laadt de bevestiging opnieuw, zodat ontbrekende bronnen actueel blijven.
+export function SecurityConfirmation({ securityId, identity = "", onLocked, onReport }: {
+  securityId: string; identity?: string; onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [reload, setReload] = useState(0);
@@ -134,7 +136,7 @@ export function SecurityConfirmation({ securityId, onLocked, onReport }: {
       },
     );
     return () => controller.abort();
-  }, [securityId, reload]);
+  }, [securityId, identity, reload]);
 
   function saved(message: string) {
     setForm(null);

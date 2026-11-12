@@ -95,9 +95,18 @@ function lastYears(snapshot: SnapshotInfo): string[] {
   return [...years].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 2).map(([year]) => year);
 }
 
-function valueFor(snapshot: SnapshotInfo, concept: string, year: string) {
-  return snapshot.values.find((item) => item.concept === concept
+// De waarde van een begrip in een boekjaar zoals de volledigheidscontrole van het snapshot
+// hem aanmerkt: een opgenomen waarde is alleen bruikbaar als die controle de combinatie niet
+// anders markeert (ontbrekend, conflicterend, ongeldig); anders "—" met die status.
+type Cell = { value: SnapshotValueInfo } | { value: null; status: string | null };
+
+function cellFor(snapshot: SnapshotInfo, concept: string, year: string): Cell {
+  const status = snapshot.completeness.find((item) => item.concept === concept
+    && item.period?.kind === "boekjaar" && item.period.label === year)?.status ?? null;
+  const value = snapshot.values.find((item) => item.concept === concept
     && item.period?.kind === "boekjaar" && item.period.label === year);
+  if (value && (status === null || status === "beschikbaar")) return { value };
+  return { value: null, status };
 }
 
 // Een bedrag als tekst: in miljoenen alleen als de decimale tekst exact op hele miljoenen
@@ -118,14 +127,12 @@ function origin(value: SnapshotValueInfo): string {
 }
 
 function FigureCell({ snapshot, concept, year }: { snapshot: SnapshotInfo; concept: string; year: string }) {
-  const value = valueFor(snapshot, concept, year);
-  if (value) {
-    const { text, unit } = figure(value);
-    return <td className="num">{text}<span className="cell-sub">{unit} · {origin(value)}</span></td>;
+  const cell = cellFor(snapshot, concept, year);
+  if (cell.value) {
+    const { text, unit } = figure(cell.value);
+    return <td className="num">{text}<span className="cell-sub">{unit} · {origin(cell.value)}</span></td>;
   }
-  const status = snapshot.completeness.find((item) => item.concept === concept
-    && item.period?.kind === "boekjaar" && item.period.label === year)?.status;
-  return <td className="num">—{status && <span className="cell-sub"><Badge>{status}</Badge></span>}</td>;
+  return <td className="num">—{cell.status && <span className="cell-sub"><Badge>{cell.status}</Badge></span>}</td>;
 }
 
 function NoSnapshot() {
@@ -230,18 +237,21 @@ function FigureTile({ snapshot, concept, name }: { snapshot: SnapshotState; conc
       <p className="tile-sub">{snapshot.status === "none" ? "Nog geen snapshot" : " "}</p></div>;
   }
   const [year, previous] = lastYears(snapshot.snapshot);
-  const shown = (label: string | undefined) => {
-    const value = label === undefined ? undefined : valueFor(snapshot.snapshot, concept, label);
-    return value ? figure(value) : null;
-  };
+  const shown = (label: string | undefined): Cell =>
+    label === undefined ? { value: null, status: null } : cellFor(snapshot.snapshot, concept, label);
   const now = shown(year);
   const before = shown(previous);
+  const nowFigure = now.value ? figure(now.value) : null;
+  const beforeFigure = before.value ? figure(before.value) : null;
   return (
     <div className="tile">
       <p className="tile-label">{name}{year && ` ${year}`}</p>
-      <p className="tile-value mono">{now ? now.text : "—"}{now && <span className="tile-sub"> {now.unit}</span>}</p>
-      <p className="tile-sub">{previous ? <>{previous}: <span className="mono">{before ? before.text : "—"}</span>
-        {before && ` ${before.unit}`}</> : " "}</p>
+      <p className="tile-value mono">{nowFigure ? nowFigure.text : "—"}
+        {nowFigure && <span className="tile-sub"> {nowFigure.unit}</span>}
+        {!now.value && now.status && <> <Badge>{now.status}</Badge></>}</p>
+      <p className="tile-sub">{previous ? <>{previous}: <span className="mono">{beforeFigure ? beforeFigure.text : "—"}</span>
+        {beforeFigure && ` ${beforeFigure.unit}`}
+        {!before.value && before.status && <> <Badge>{before.status}</Badge></>}</> : " "}</p>
     </div>
   );
 }
