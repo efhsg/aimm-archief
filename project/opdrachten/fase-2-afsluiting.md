@@ -19,16 +19,22 @@ een benoemde versie. Daarna besluit Erwin of fase 2 is geaccepteerd. Pas dan sta
 
 1. Leg vooraf de getoetste versie vast: `git rev-parse HEAD` op `main`, gelijk aan
    `origin/main`.
-2. Zoek per criterium F2.1–F2.9 het bestaande bewijs in de verslagen: commando of
+2. Scan elke module met een moduleverslag onder [`project/onderhoud/`](../onderhoud/) met
+   [`/module-review <module> scan`](../../.claude/skills/module-review.md), in een eigen sessie
+   op dezelfde versie. Een concreet signaal dat een criterium van fase 2 raakt, weegt mee in
+   het oordeel over dat criterium; een ander signaal wordt een todo-regel. Een module zonder
+   verslag krijgt hier geen ronde: noem haar bij de beperkingen, met een voorgestelde
+   volledige ronde.
+3. Zoek per criterium F2.1–F2.9 het bestaande bewijs in de verslagen: commando of
    browserstappen, versie, exitstatus en waarneming. Hergebruik bewijs dat de huidige code nog
    dekt; herhaal niets zonder reden ([plan §2](../aimm_plan_van_aanpak.md#bewijs-en-beoordelingsregel)).
-3. Ontbreekt bewijs voor een deel van een criterium, of is het verouderd door een latere
+4. Ontbreekt bewijs voor een deel van een criterium, of is het verouderd door een latere
    wijziging, voer dan één gerichte controle uit met een bestaande test of een bestaand
    verify-script. Draai niets tegen `aimm-dev`. Een live-script draait alleen als het
    criterium een echte bron vraagt en het bestaande bewijs ontbreekt.
-4. Geef per criterium één oordeel: **voldaan**, **niet voldaan** of **niet geverifieerd**,
+5. Geef per criterium één oordeel: **voldaan**, **niet voldaan** of **niet geverifieerd**,
    met de reden. Een oordeel zonder uitgevoerde controle is **niet geverifieerd**.
-5. Is een criterium niet voldaan of niet geverifieerd, beschrijf dan de kleinste opdracht die
+6. Is een criterium niet voldaan of niet geverifieerd, beschrijf dan de kleinste opdracht die
    het sluit en zet die als opdracht vóór opdracht 5 in de todo. Fase 2 blijft dan open.
 
 Let in elk geval op deze delen, waarvan het bewijs verspreid of ouder is:
@@ -50,6 +56,8 @@ Let in elk geval op deze delen, waarvan het bewijs verspreid of ouder is:
   "Afsluiting fase 2" met de getoetste versie en een tabel met één rij per criterium:
   verificatie, bewijs (link en versie) en oordeel. Daaronder de resterende beperkingen en de
   volgende stap.
+- Dezelfde sectie noemt per gescande module de uitkomst van de scan en de nieuwe bronversie
+  van het moduleverslag.
 - Erwin heeft fase 2 geaccepteerd of de open criteria benoemd; zijn besluit en de datum staan
   in de sectie.
 - De todo heeft opdracht 4 afgevinkt met een verwijzing naar de sectie, en de statusregel
