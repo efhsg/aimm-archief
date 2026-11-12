@@ -861,8 +861,10 @@ dd {
   color: var(--text-2);
 }
 
+/* De vaste sectienavigatie loopt op een telefoon over meer regels terug; SectionNav meet
+   haar hoogte in --section-nav-h, zodat een anker de kop onder de navigatie plaatst. */
 .dossier-part {
-  scroll-margin-top: 72px;
+  scroll-margin-top: calc(var(--section-nav-h, 60px) + var(--s3));
 }
 
 .tiles {

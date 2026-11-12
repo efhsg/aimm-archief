@@ -86,25 +86,35 @@ const SOURCE_LABEL: Record<SnapshotValueInfo["sources"][number]["source"], strin
   esef: "ESEF", eodhd: "EODHD", document: "document",
 };
 
-// De boekjaren in het snapshot, nieuwste eerst (op de einddatum als tekst).
-function lastYears(snapshot: SnapshotInfo): string[] {
-  const years = new Map<string, string>();
-  for (const item of [...snapshot.values, ...snapshot.completeness]) {
-    if (item.period?.kind === "boekjaar") years.set(item.period.label, item.period.end);
-  }
-  return [...years].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 2).map(([year]) => year);
+type Period = NonNullable<SnapshotValueInfo["period"]>;
+
+function samePeriod(a: Period | null, b: Period): boolean {
+  return a !== null && a.kind === b.kind && a.label === b.label && a.start === b.start && a.end === b.end;
+}
+
+// De twee laatste boekjaren van het snapshot, nieuwste eerst. De volledigheidscontrole
+// volgt de actuele kalender; een opgenomen waarde voor een boekjaar met hetzelfde label maar
+// andere data (een historische keuze na een kalendercorrectie) geeft geen eigen kolom.
+function lastYears(snapshot: SnapshotInfo): Period[] {
+  const checked = snapshot.completeness.flatMap((item) => item.period?.kind === "boekjaar" ? [item.period] : []);
+  const labels = new Set(checked.map((period) => period.label));
+  const others = snapshot.values.flatMap((item) =>
+    item.period?.kind === "boekjaar" && !labels.has(item.period.label) ? [item.period] : []);
+  const years = new Map<string, Period>();
+  for (const period of [...checked, ...others]) years.set(period.label, period);
+  return [...years.values()].sort((a, b) => b.end.localeCompare(a.end)).slice(0, 2);
 }
 
 // De waarde van een begrip in een boekjaar zoals de volledigheidscontrole van het snapshot
-// hem aanmerkt: een opgenomen waarde is alleen bruikbaar als die controle de combinatie niet
-// anders markeert (ontbrekend, conflicterend, ongeldig); anders "—" met die status.
+// hem aanmerkt, op de hele periode (label, begin en einde): een opgenomen waarde is alleen
+// bruikbaar als die controle de combinatie niet anders markeert (ontbrekend, conflicterend,
+// ongeldig); anders "—" met die status.
 type Cell = { value: SnapshotValueInfo } | { value: null; status: string | null };
 
-function cellFor(snapshot: SnapshotInfo, concept: string, year: string): Cell {
+function cellFor(snapshot: SnapshotInfo, concept: string, period: Period): Cell {
   const status = snapshot.completeness.find((item) => item.concept === concept
-    && item.period?.kind === "boekjaar" && item.period.label === year)?.status ?? null;
-  const value = snapshot.values.find((item) => item.concept === concept
-    && item.period?.kind === "boekjaar" && item.period.label === year);
+    && samePeriod(item.period, period))?.status ?? null;
+  const value = snapshot.values.find((item) => item.concept === concept && samePeriod(item.period, period));
   if (value && (status === null || status === "beschikbaar")) return { value };
   return { value: null, status };
 }
@@ -126,7 +136,7 @@ function origin(value: SnapshotValueInfo): string {
   return source ? SOURCE_LABEL[source] : value.origin;
 }
 
-function FigureCell({ snapshot, concept, year }: { snapshot: SnapshotInfo; concept: string; year: string }) {
+function FigureCell({ snapshot, concept, year }: { snapshot: SnapshotInfo; concept: string; year: Period }) {
   const cell = cellFor(snapshot, concept, year);
   if (cell.value) {
     const { text, unit } = figure(cell.value);
@@ -155,12 +165,12 @@ function KeyFigures({ state, onRetry }: { state: SnapshotState; onRetry: () => v
         <caption className="muted">Snapshot peildatum {snapshot.reference_date}</caption>
         <thead><tr>
           <th scope="col">Begrip</th>
-          {years.map((year) => <th key={year} scope="col" className="num">{year}</th>)}
+          {years.map((year) => <th key={year.label} scope="col" className="num">{year.label}</th>)}
         </tr></thead>
         <tbody>{FIGURES.map(([concept, name]) => (
           <tr key={concept}>
             <th scope="row">{name}</th>
-            {years.map((year) => <FigureCell key={year} snapshot={snapshot} concept={concept} year={year} />)}
+            {years.map((year) => <FigureCell key={year.label} snapshot={snapshot} concept={concept} year={year} />)}
           </tr>
         ))}</tbody>
       </table>
@@ -237,19 +247,19 @@ function FigureTile({ snapshot, concept, name }: { snapshot: SnapshotState; conc
       <p className="tile-sub">{snapshot.status === "none" ? "Nog geen snapshot" : " "}</p></div>;
   }
   const [year, previous] = lastYears(snapshot.snapshot);
-  const shown = (label: string | undefined): Cell =>
-    label === undefined ? { value: null, status: null } : cellFor(snapshot.snapshot, concept, label);
+  const shown = (period: Period | undefined): Cell =>
+    period === undefined ? { value: null, status: null } : cellFor(snapshot.snapshot, concept, period);
   const now = shown(year);
   const before = shown(previous);
   const nowFigure = now.value ? figure(now.value) : null;
   const beforeFigure = before.value ? figure(before.value) : null;
   return (
     <div className="tile">
-      <p className="tile-label">{name}{year && ` ${year}`}</p>
+      <p className="tile-label">{name}{year && ` ${year.label}`}</p>
       <p className="tile-value mono">{nowFigure ? nowFigure.text : "—"}
         {nowFigure && <span className="tile-sub"> {nowFigure.unit}</span>}
         {!now.value && now.status && <> <Badge>{now.status}</Badge></>}</p>
-      <p className="tile-sub">{previous ? <>{previous}: <span className="mono">{beforeFigure ? beforeFigure.text : "—"}</span>
+      <p className="tile-sub">{previous ? <>{previous.label}: <span className="mono">{beforeFigure ? beforeFigure.text : "—"}</span>
         {beforeFigure && ` ${beforeFigure.unit}`}
         {!before.value && before.status && <> <Badge>{before.status}</Badge></>}</> : " "}</p>
     </div>
@@ -301,8 +311,24 @@ export function SectionNav({ reports }: { reports: Reports }) {
     }
     return () => observer.disconnect();
   }, []);
+  // De hoogte van de vaste navigatie verschilt met de breedte (terugloop als pillen); de
+  // ankers houden er via --section-nav-h rekening mee.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = nav.current;
+    if (!element) return;
+    const root = document.documentElement;
+    const resize = new ResizeObserver(() => {
+      root.style.setProperty("--section-nav-h", `${Math.ceil(element.getBoundingClientRect().height)}px`);
+    });
+    resize.observe(element);
+    return () => {
+      resize.disconnect();
+      root.style.removeProperty("--section-nav-h");
+    };
+  }, []);
   return (
-    <nav aria-label="Onderdelen van het dossier" className="section-nav">
+    <nav ref={nav} aria-label="Onderdelen van het dossier" className="section-nav">
       <ul>{PARTS.map((part) => {
         const count = points.filter((point) => point.part === part.id).length;
         return (
