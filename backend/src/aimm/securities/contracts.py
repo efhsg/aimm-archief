@@ -12,6 +12,13 @@ DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE = "Deze leverancier en code zijn al gekopp
 LISTING_HAS_PROVIDER_MESSAGE = (
     "Deze notering heeft al een geldige identifier van deze leverancier; er is niets vervangen"
 )
+SECURITY_HAS_PROVIDER_MESSAGE = (
+    "Dit effect heeft op een andere notering al een geldige identifier van deze leverancier;"
+    " er is niets toegevoegd"
+)
+OVERLAPPING_PROVIDER_IN_REQUEST_MESSAGE = (
+    "De invoer bevat twee identifiers van dezelfde leverancier met overlappende geldigheid"
+)
 # Vaste keuzes bij het aanmaken; opgeslagen afwijkende of lege waarden blijven leesbaar.
 # De frontend (`security-create.tsx`) houdt dezelfde lijst aan.
 SHARE_CLASSES = ("Gewoon", "Preferent", "Klasse A", "Klasse B", "Certificaat")

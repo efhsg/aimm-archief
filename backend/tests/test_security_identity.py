@@ -116,3 +116,43 @@ def test_each_share_class_choice_is_stored(share_class: str) -> None:
     store.provider_identifier_exists.return_value = False
     Securities(store).create_security(replace(ASML, share_class=f" {share_class} "))
     assert store.add_security.call_args.kwargs["share_class"] == share_class
+
+
+def _with_identifiers(
+    first: tuple[ProviderIdentifierInput, ...], second: tuple[ProviderIdentifierInput, ...]
+) -> CreateSecurity:
+    return replace(
+        AHOLD,
+        listings=(
+            replace(AHOLD.listings[0], provider_identifiers=first),
+            replace(AHOLD.listings[1], provider_identifiers=second),
+        ),
+    )
+
+
+_AS = ProviderIdentifierInput("eodhd", "AD.AS", date(2026, 1, 1))
+_BR = ProviderIdentifierInput("eodhd", "AD.BR", date(2026, 1, 1))
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [_with_identifiers((_AS,), (_BR,)), _with_identifiers((_AS, _BR), ())],
+    ids=["two-listings", "one-listing"],
+)
+def test_overlapping_provider_in_request_never_reaches_store(request_: CreateSecurity) -> None:
+    store = Mock(spec=PostgresSecuritiesStore)
+    with pytest.raises(DuplicateIdentityError, match="invoer"):
+        Securities(store).create_security(request_)
+    assert store.mock_calls == []
+
+
+def test_adjacent_periods_of_one_provider_are_stored() -> None:
+    store = Mock(spec=PostgresSecuritiesStore)
+    store.identity_exists.return_value = False
+    store.listing_exists.return_value = False
+    store.provider_identifier_exists.return_value = False
+    ended = replace(_AS, valid_until=date(2026, 6, 30))
+    following = replace(_BR, valid_from=date(2026, 7, 1))
+    Securities(store).create_security(_with_identifiers((ended,), (following,)))
+    stored = [call.args[2] for call in store.add_provider_identifier.call_args_list]
+    assert stored == [ended, following]

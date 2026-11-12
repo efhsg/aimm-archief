@@ -70,6 +70,31 @@ def _security(
     return use_cases.create_security(runtime.securities, replace(request, listings=inputs)).id
 
 
+def _legacy_identifier(url: str, security_id: UUID, exchange: str, code: str) -> None:
+    """Bestaande gegevens van vóór de regel per effect: een tweede geldige
+    `eodhd`-identifier, rechtstreeks opgeslagen omdat Securities hem nu weigert."""
+    engine = create_engine(url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO securities.provider_identifiers"
+                    " (id, listing_id, provider, code, valid_from)"
+                    " SELECT gen_random_uuid(), id, 'eodhd', :code, :valid_from"
+                    " FROM securities.listings"
+                    " WHERE security_id = :security_id AND exchange = :exchange"
+                ),
+                {
+                    "code": code,
+                    "valid_from": _FROM,
+                    "security_id": security_id,
+                    "exchange": exchange,
+                },
+            )
+    finally:
+        engine.dispose()
+
+
 def _record(  # noqa: PLR0913, PLR0917 — de periodevelden blijven expliciet
     runtime: Runtime,
     security_id: UUID,
@@ -400,9 +425,10 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
 
 
 def test_twee_geldige_eodhd_identifiers_is_een_fout_zonder_request(
-    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+    runtime: Runtime, capsys: pytest.CaptureFixture[str], test_database_url: str
 ) -> None:
-    security_id = _security(runtime, AHOLD, (("eodhd", "AD.AS"),), (("eodhd", "AD.BR"),))
+    security_id = _security(runtime, AHOLD, (("eodhd", "AD.AS"),), ())
+    _legacy_identifier(test_database_url, security_id, "XBRU", "AD.BR")
 
     status, out, err = _cli(runtime, capsys, "bevestiging", str(security_id))
 
