@@ -74,9 +74,10 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
   const [loading, setLoading] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [documents, setDocuments] = useState<SourceDocument[]>([]);
-  // Wijzigingen tellen: wat na het begin van een opslag verandert, blijft niet opgeslagen.
-  const [edits, setEdits] = useState(0);
-  const [savedEdits, setSavedEdits] = useState(0);
+  // Wijzigingen tellen: wat na het begin van een opslag verandert, blijft niet opgeslagen. De
+  // teller is een ref: een render per toetsaanslag laat bij snel typen aanslagen verloren gaan.
+  const edits = useRef(0);
+  const [dirty, setDirty] = useState(false);
   const [save, setSave] = useState<SaveState>({ status: "idle" });
   const [ask, setAsk] = useState<Ask | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -84,7 +85,6 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
   const keys = useRef(0);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
-  const dirty = opened !== null && edits !== savedEdits;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -142,19 +142,19 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
       if (!url) return;
       event.preventDefault();
       event.stopPropagation();
-      leave(() => { setSavedEdits(edits); router.push(`${url.pathname}${url.search}${url.hash}`); });
+      leave(() => { setDirty(false); router.push(`${url.pathname}${url.search}${url.hash}`); });
     };
     document.addEventListener("click", intercept, true);
     return () => document.removeEventListener("click", intercept, true);
-  }, [dirty, leave, router, edits]);
+  }, [dirty, leave, router]);
 
   function start(next: Omit<Opened, "key">, nextTitle: string) {
     keys.current += 1;
     content.current = next.content;
     setOpened({ ...next, key: keys.current });
     setTitle(nextTitle);
-    setEdits(0);
-    setSavedEdits(0);
+    edits.current = 0;
+    setDirty(false);
     setSave({ status: "idle" });
     setMessage(null);
   }
@@ -185,7 +185,7 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
 
   async function store() {
     if (!opened || save.status === "saving") return;
-    const at = edits;
+    const at = edits.current;
     const key = opened.key;
     const body = { title, content: content.current };
     setSave({ status: "saving" });
@@ -196,7 +196,7 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
         : await updateNote(securityId, opened.id, { ...body, revision: opened.revision }, signal);
       setOpened((current) => current?.key === key
         ? { ...current, id: saved.id, revision: saved.revision, savedTitle: saved.title } : current);
-      setSavedEdits(at);
+      setDirty(edits.current !== at);
       setSave({ status: "saved" });
       setReload((value) => value + 1);
     } catch (error) {
@@ -228,6 +228,7 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
       onConfirm: () => {
         deleteNote(securityId, noteId, revision, new AbortController().signal).then(() => {
           setOpened(null);
+          setDirty(false);
           setMessage(`${savedTitle} is verwijderd.`);
           setReload((value) => value + 1);
         }, (error: unknown) => {
@@ -235,6 +236,7 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
           else if (error instanceof ApiError && error.status === 409) setSave({ status: "conflict" });
           else if (error instanceof ApiError && error.status === 404) {
             setOpened(null);
+            setDirty(false);
             setMessage(`${savedTitle} was al verwijderd.`);
             setReload((value) => value + 1);
           } else setSave({ status: "error", message: errorMessage(error) });
@@ -243,10 +245,14 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
     });
   }
 
+  const edited = useCallback(() => {
+    edits.current += 1;
+    setDirty(true);
+  }, []);
   const onChange = useCallback((value: JSONContent) => {
     content.current = value;
-    setEdits((count) => count + 1);
-  }, []);
+    edited();
+  }, [edited]);
 
   return (
     <section aria-label="Notities" className="card">
@@ -279,7 +285,7 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
           <div className="notes-editor">
             <label htmlFor="note-title">Onderzoeksvraag</label>
             <input id="note-title" maxLength={200} value={title} placeholder="Welke vraag onderzoek je?"
-              onChange={(event) => { setTitle(event.target.value); setEdits((count) => count + 1); }} />
+              onChange={(event) => { setTitle(event.target.value); edited(); }} />
             <NoteEditor key={opened.key} securityId={securityId} content={opened.content}
               labels={opened.labels} documents={documents} onChange={onChange} />
             <div className="form-row">

@@ -174,6 +174,8 @@ function Toolbar({ editor, documents }: { editor: Editor; documents: SourceDocum
   );
 }
 
+const EDITOR_PROPS = { attributes: { "aria-label": "Notitie", class: "note-content" } };
+
 // Eén editor per geopende notitie: de ouder geeft een nieuwe `key` bij een andere notitie of
 // een geladen nieuwe versie. `onChange` krijgt bij elke wijziging de actuele inhoud.
 export function NoteEditor({ securityId, content, labels, documents, onChange }: {
@@ -184,23 +186,26 @@ export function NoteEditor({ securityId, content, labels, documents, onChange }:
   const changed = useRef(onChange);
   useEffect(() => { changed.current = onChange; }, [onChange]);
   useEffect(() => { registry.update(documents); }, [registry, documents]);
+  // Stabiele opties: een nieuwe extensielijst bij een rerender laat Tiptap de editor
+  // opnieuw instellen, en dan gaan tijdens snel typen toetsaanslagen verloren.
+  const [extensions] = useState(() => [
+    StarterKit.configure({
+      heading: { levels: [2, 3] },
+      code: false,
+      codeBlock: false,
+      horizontalRule: false,
+      strike: false,
+      underline: false,
+      link: false,
+    }),
+    sourceReference(securityId, registry),
+  ]);
   const editor = useEditor({
     // Niet renderen op de server: voorkomt hydratatiefouten in Next.js.
     immediatelyRender: false,
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [2, 3] },
-        code: false,
-        codeBlock: false,
-        horizontalRule: false,
-        strike: false,
-        underline: false,
-        link: false,
-      }),
-      sourceReference(securityId, registry),
-    ],
+    extensions,
     content,
-    editorProps: { attributes: { "aria-label": "Notitie", class: "note-content" } },
+    editorProps: EDITOR_PROPS,
     onUpdate: ({ editor: current }) => changed.current(current.getJSON()),
   });
   if (!editor) return null;
