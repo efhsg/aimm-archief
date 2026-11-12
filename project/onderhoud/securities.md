@@ -33,8 +33,8 @@
   bevindingen.
 - **Afsluiting:** 12 november 2026. SEC-2026-01 is opgelost en gereleased (zie
   [Herstelpakket](#herstelpakket)); SEC-2026-02 tot en met 06 zijn uitgesteld met een trigger.
-  Daarmee is de ronde afgerond. De module heeft vijf open bevindingen; de gegevenscontrole op
-  `aimm-dev` staat nog open.
+  Daarmee is de ronde afgerond. De module heeft vijf open bevindingen. De gegevenscontrole op
+  `aimm-dev` is voldaan (zie [Herstelpakket](#herstelpakket)).
 
 ## Bronnen
 
@@ -331,6 +331,11 @@ GROUP BY l.security_id, p.provider
 HAVING count(*) > 1;
 ```
 
+**Uitkomst, 12 november 2026: voldaan.** Op verzoek van Erwin door Claude Code uitgevoerd in
+`aimm-dev-db-1`, na de deploy van `b0d1274`, in een alleen-lezen transactie
+(`default_transaction_read_only = on`). De query gaf 0 rijen. Ter context: op die datum hadden
+3 effecten samen 4 geldige identifiers.
+
 **Uitvoering en bewijs SEC-2026-01.** Gebouwd in looprun 126; zie het
 [verslag met runspoor](../../.ai/features/.archive/sec-identifier-per-effect/implementation/report.md).
 
@@ -396,7 +401,7 @@ nummering en vóór opdracht 4; de andere punten onder Nice-to-have.
 
 | ID | Trigger voor heroverweging | Voorgestelde todo-regel |
 |---|---|---|
-| SEC-2026-01 | Opgelost op 12 november 2026 in looprun 126 (merge `b0d1274`). Open blijft alleen de gegevenscontrole op `aimm-dev` | Afgevinkt; de gegevenscontrole heeft een eigen todo-regel. |
+| SEC-2026-01 | Opgelost op 12 november 2026 in looprun 126 (merge `b0d1274`); gegevenscontrole op `aimm-dev` voldaan | Afgevinkt. |
 | SEC-2026-02 | Bij de volgende wijziging aan `.claude/rules/coding-standards.md` of `project/aimm_implementation_plan.md`, en vóór de afsluiting van fase 2 (todo, opdracht 4) | `- [ ] Wijs de eigenaar van het actuele Securities-contract aan en werk de verwijzing in coding-standards.md (Referentiepatroon) bij (SEC-2026-02).` |
 | SEC-2026-03 | Bij de specificatie van fase 6 (evaluatie) of bij het eerste echte aandeel met een ticker- of naamwijziging | `- [ ] Bepaal welke "relevante wijzigingen" Securities volgens het MVP moet bewaren en in welke fase (SEC-2026-03).` |
 | SEC-2026-04 | Bij de volgende wijziging aan de validatie in `securities/api.py` | `- [ ] Leg de tekstregels voor effectidentiteit vast in de README of verwerp ze: 1–200 tekens, stuurtekens ook bij hernoemen, hoofdletters voor ISIN, MIC en ticker (SEC-2026-04, -05, -06).` |
