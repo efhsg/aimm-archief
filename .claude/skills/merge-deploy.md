@@ -5,10 +5,11 @@ description: Merge een afgeronde AIMM-worktree naar main en voer push, CI, deplo
 
 # Merge Deploy
 
-Stap 6–7 van `.claude/rules/workflow.md` → Ontwikkelcyclus, in één run vanuit de
+Stap 5–6 van `.claude/rules/workflow.md` → Ontwikkelcyclus, in één run vanuit de
 hoofdmap. Erwin start `/merge-deploy <worktree>` in de chat van de ia die de worktree
 maakte; alleen die chat mag de worktree verwijderen. Staat die chat nog in de worktree,
-dan wisselt de skill eerst zelf naar main (stap 1.1). De aanroep autoriseert merge, push, deploy van aimm-dev, de
+dan doet de skill daar eerst de read-only controles en wisselt pas daarna zelf naar main
+(stap 1.1). De aanroep autoriseert merge, push, deploy van aimm-dev, de
 DOC-commit op `main` en het verwijderen van de worktree.
 
 Elke stap begint pas als de vorige bewezen geslaagd is. Zo komt er geen andere
@@ -42,9 +43,11 @@ Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zon
 
 1. Dit is de hoofdmap op `main`: `git rev-parse --git-dir` is gelijk aan
    `git rev-parse --git-common-dir`, en `git branch --show-current` is `main`. Staat de chat
-   nog in de worktree, roep dan `worktree/return` aan en eindig de beurt zonder
-   keuzeregel; PromptManager start dezelfde opdracht daarna op main. Ontbreekt die tool,
-   stop dan met: kies "terug naar hoofdmap" in deze chat en stuur `/merge-deploy` opnieuw.
+   nog in de worktree, doe dan eerst controle 3 tot en met 6 hieronder vanuit de worktree;
+   ze lezen alleen. Faalt er een, stop dan volgens Stoppunten en blijf in de worktree.
+   Slagen ze, roep dan `worktree/return` aan en eindig de beurt zonder keuzeregel;
+   PromptManager start dezelfde opdracht daarna op main. Ontbreekt die tool, stop dan met:
+   kies "terug naar hoofdmap" in deze chat en stuur `/merge-deploy` opnieuw.
    Schrijf nooit via expliciete paden in de hoofdmap.
 2. `git status --porcelain` is leeg; `git fetch origin main`; `main` is gelijk aan `origin/main`.
 3. Resolveer de worktree en zijn branch met `worktree/list`. Zijn werkboom is schoon
@@ -55,8 +58,8 @@ Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zon
    bericht een regel `Co-Authored-By:`: `git log --format=%B main..<branch> |
    grep -iE '^[[:space:]]*co-authored-by:'` vindt niets (`.claude/rules/commits.md`;
    vangnet voor commits buiten de `commit-msg`-hook).
-4. Het verslag op de branch noemt een review uit een andere sessie en de verwerking
-   daarvan (`/triage-code-review`), en `/finalize-changes`-bewijs op de eindcommit.
+4. Het verslag op de branch noemt een review uit een andere sessie, bij bevindingen de
+   verwerking daarvan (`/triage-code-review`), en `/finalize-changes`-bewijs op de eindcommit.
 5. Sinds de merge-base heeft `main` alleen `*.md` gewijzigd:
    `git diff --name-only <branch>...main`. Anders dekt het bewijs van de branch de
    merge niet: stop (zie Stoppunten).
@@ -142,10 +145,10 @@ Stop zonder volgende mutatie en meld de toestand, het bewijs en de volgende eige
 
 | Situatie | Toestand na stop | Volgende stap |
 |---|---|---|
-| Chat staat nog in de worktree | ongewijzigd; `worktree/return` | PromptManager start de vervolgrun op main; zonder die tool Erwin |
+| Chat staat nog in de worktree en controle 3–6 slaagt | ongewijzigd; `worktree/return` | PromptManager start de vervolgrun op main; zonder die tool Erwin |
 | Hoofdmap vuil of niet gelijk aan `origin/main` | ongewijzigd | Erwin |
 | Deze chat heeft de worktree niet gemaakt (`created_by_this_chat` is niet `true`) | ongewijzigd | Erwin start `/merge-deploy` in de chat van de ia |
-| Geen review, triage of finalize-bewijs op de branch | ongewijzigd | ia rondt de cyclus af |
+| Geen review-, finalize- of (bij bevindingen) triagebewijs op de branch | ongewijzigd | ia rondt de cyclus af |
 | Commitbericht op de branch met `Co-Authored-By:` | ongewijzigd | ia herschrijft het bericht op de branch |
 | `main` heeft code gewijzigd sinds de merge-base, of merge-conflict | ongewijzigd | ia werkt de worktree bij en draait de controles opnieuw |
 | `check.sh` rood of push geweigerd | lokale merge ongedaan | ia of opnieuw `/merge-deploy` |

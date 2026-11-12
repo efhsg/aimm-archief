@@ -20,9 +20,9 @@ Skills zijn herbruikbare contracten met algoritme, uitvoer en stoppunten. Comman
 |------|-------|--------------|----------|
 | 2 | Review Changes | Onafhankelijke review van een branch met eindoordeel PASS of FAIL | `skills/review-changes.md` |
 | 3 | Triage Code Review | Review toetsen tegen code en afspraken; alle geldige punten herstellen | `skills/triage-code-review.md` |
-| 4 | Finalize Changes | Regels, bewijs op de eindcommit, verslag en todo, staging | `skills/finalize-changes.md` |
-| 5 | Commit and Push | Commit; push alleen `main` vanuit de hoofdmap | `skills/commit-push.md` |
-| 6–7 | Merge Deploy | Merge, push, CI, deploy, verslag en opruimen in één run | `skills/merge-deploy.md` |
+| 4 | Finalize Changes | Regels, bewijs op de eindcommit, verslag, todo en commit op de branch | `skills/finalize-changes.md` |
+| 5–6 | Merge Deploy | Merge, push, CI, deploy, verslag en opruimen in één run | `skills/merge-deploy.md` |
+| — | Commit and Push | Commit `*.md` op `main` en push; buiten de cyclus ook een losse branchcommit | `skills/commit-push.md` |
 
 ## Commands
 
@@ -31,5 +31,5 @@ Skills zijn herbruikbare contracten met algoritme, uitvoer en stoppunten. Comman
 | `/review-changes` | `skills/review-changes.md` | Reviewer, niet de bouwer |
 | `/triage-code-review` | `skills/triage-code-review.md` | ia |
 | `/finalize-changes` | `skills/finalize-changes.md` | ia |
-| `/commit-push` | `skills/commit-push.md` | ia, of wie `*.md` op `main` vastlegt |
-| `/merge-deploy` | `skills/merge-deploy.md` | Sessie op de hoofdmap, gestart door Erwin |
+| `/commit-push` | `skills/commit-push.md` | Wie `*.md` op `main` vastlegt |
+| `/merge-deploy` | `skills/merge-deploy.md` | Chat van de ia, gestart door Erwin |

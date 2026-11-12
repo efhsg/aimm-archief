@@ -1,5 +1,5 @@
 ---
-description: Rond een AIMM-wijzigingsset af: regels, bewijs op de eindcommit, verslag en todo, staging
+description: Rond een AIMM-wijzigingsset af: regels, bewijs op de eindcommit, verslag, todo en commit
 label: Finalize Changes
 ai-level: standard
 argument-hint: '[notitie]'

@@ -1,20 +1,20 @@
 ---
 name: finalize-changes
-description: Rond een AIMM-wijzigingsset af: regels, bewijs op de eindcommit, verslag en todo, staging en commitbericht
+description: Rond een AIMM-wijzigingsset af: regels, bewijs op de eindcommit, verslag, todo en commit
 ---
 
 # Finalize Changes
 
 Stap 4 van `.claude/rules/workflow.md` → Ontwikkelcyclus. Maak een wijzigingsset klaar
-voor `/commit-push`: toets de opdracht en de regels, zorg dat het bewijs bij de
-eindstand hoort, werk verslag en todo bij en stage het resultaat. Een gevonden
-probleem los je op en daarna toets je opnieuw.
+voor `/merge-deploy`: toets de opdracht en de regels, zorg dat het bewijs bij de
+eindstand hoort, werk verslag en todo bij en commit het resultaat op de branch.
 
 Afgeleid van PromptManager `.claude/skills/finalize-changes.md`. Weggelaten:
 spec-archivering, Jev-testselectie en het applicatiejournaal; AIMM kent die niet.
 
 Dit commando draait in PromptManager bewust op een licht model (effort low). Het
-controleert, draait ontbrekende controles en staget; het bouwt en herstelt niet.
+controleert, draait ontbrekende controles en commit verslag en todo; het bouwt en
+herstelt niet.
 Ontbreekt iets of faalt iets, dan stopt het met een lijst. De ia herstelt dat in een
 gewone beurt en roept `/finalize-changes` daarna opnieuw aan.
 
@@ -35,6 +35,9 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 
 1. Bepaal werkboom en branch: `git rev-parse --show-toplevel`, `git branch --show-current`.
    Code hoort in een feature-worktree; op `main` alleen `*.md` (`workflow.md` → Branches en worktrees).
+   In een feature-worktree: `worktree/list` toont voor deze worktree `created_by_this_chat`
+   `true`. Anders stop je vóór enige wijziging: afronden hoort bij de chat van de ia
+   (`workflow.md` → Ontwikkelcyclus), niet bij een reviewsessie.
 2. Bepaal de wijzigingsset: `git merge-base main HEAD`, `git log --oneline <base>..HEAD`,
    `git status --porcelain` en `git diff --stat <base>`.
 3. Bij hervatting: lees de actuele Git-toestand en het verslag; ga verder bij de
@@ -57,8 +60,10 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 2. Bepaal welke controles nodig zijn met `sh scripts/verify-select.sh` (paden uit
    `git diff --name-only main...HEAD`) en draai de commando's die het afdrukt. Draai
    niet standaard alle verify-scripts.
-3. Hergebruik een log alleen als het de huidige commit en een schone werkboom noemt,
-   of als sindsdien uitsluitend `*.md` is gewijzigd. Draai anders opnieuw.
+3. Een log met exit 0 en een schone werkboom op commit `<c>` blijft geldig als
+   `sh scripts/verify-select.sh <c>` die controle niet selecteert: de wijzigingen sinds
+   `<c>` raken haar niet (`testing.md` → Welke controles bij welke wijziging). Draai
+   anders opnieuw.
 4. Ontbreekt een geldig log, draai die controle dan in de voorgrond. Faalt ze, dan gaat
    ze met logpad op de stoplijst; zoek of herstel de oorzaak niet zelf.
 5. Is de stoplijst niet leeg, stop dan hier (zie Stoppunten).
@@ -70,12 +75,14 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 2. Werk `project/aimm_todo.md` bij met status en een verwijzing, geen bewijsdetails.
 3. Controleer de links in de gewijzigde Markdown.
 
-### 5. Stagen en bericht
+### 5. Stagen en commit
 
 1. Stage alleen wat bij deze taak hoort. Laat andere wijzigingen ongemoeid; gebruik
    geen `git add -A` als oplossing.
-2. Schrijf het commitbericht volgens `.claude/rules/commits.md` naar
-   `artifacts/commit-message.txt`; `/commit-push` gebruikt dat bestand letterlijk.
+2. Feature-worktree: commit met een bericht volgens `.claude/rules/commits.md`, met de
+   normale hooks; geen push. Is er niets gestaged, dan volgt geen commit.
+3. Op `main` (alleen `*.md`): schrijf het commitbericht naar
+   `artifacts/commit-message.txt`; `/commit-push` commit en pusht daarna.
 
 ## Uitvoer
 
@@ -84,14 +91,15 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 | Werkboom en branch | Pad en branch |
 | Opdracht | Eindtoestand gehaald, of wat ontbreekt |
 | Bewijs | Per controle: commando, commit, exit, logpad |
-| Gestaged | Bestanden |
-| Commitbericht | Voorstel |
+| Commit | Hash en bericht op de branch, of geen commit met reden |
 | Open | Wat niet is opgelost, met reden en eigenaar |
 
-Binnen de ontwikkelcyclus ga je daarna direct door met `/commit-push`.
+Binnen de ontwikkelcyclus is de volgende stap `/merge-deploy`, door Erwin in deze chat.
 
 ## Stoppunten
 
+- Deze chat heeft de worktree niet gemaakt: meld dat `/finalize-changes` in de chat
+  van de ia moet draaien en stop zonder keuze.
 - De stoplijst is niet leeg: meld per punt wat ontbreekt of faalt, met logpad, en
   eindig met:
 
@@ -105,5 +113,6 @@ Binnen de ontwikkelcyclus ga je daarna direct door met `/commit-push`.
 
 - De eindtoestand uit de opdracht is gehaald of het verschil staat onder Open.
 - `check.sh` en de benodigde `verify-*.sh` zijn groen op de eindcommit, met logpad.
-- Verslag en todo zijn bijgewerkt en gestaged; er is een commitbericht.
+- Verslag en todo zijn bijgewerkt en gecommit op de branch (op `main`: gestaged, met
+  een commitbericht voor `/commit-push`).
 - Geen controle overgeslagen of als geslaagd gemeld zonder log.

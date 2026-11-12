@@ -43,17 +43,22 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 
 | # | Stap | Wie | Hoe |
 |---|---|---|---|
-| 1 | Worktree maken en de specificatie bouwen | ia; na `worktree/create` start PromptManager zelf de vervolgrun in de nieuwe worktree | Het item uit het [plan van aanpak](../../project/aimm_plan_van_aanpak.md) met de opdracht in `project/opdrachten/<feature>.md` |
+| 1 | Worktree maken en de specificatie bouwen | ia; na `worktree/create` start PromptManager zelf de vervolgrun in de nieuwe worktree | Het item uit het [plan van aanpak](../../project/aimm_plan_van_aanpak.md) met de opdracht in `project/opdrachten/<feature>.md` of `.ai/features/<feature>/spec.md` |
 | 2 | Review | andere sessie, bij voorkeur een andere provider | `/review-changes` |
-| 3 | Triage en herstel van alle geldige punten | ia | `/triage-code-review <review>` |
-| 4 | Afronden | ia | `/finalize-changes` |
-| 5 | Commit op de branch | ia | `/commit-push` |
-| 6–7 | Merge, push, CI, deploy en opruimen, in één run | de chat van de ia, gestart door Erwin; de skill wisselt zelf naar main | `/merge-deploy <worktree>` |
+| 3 | Triage en herstel van alle geldige punten; alleen bij bevindingen | ia | `/triage-code-review <review>` |
+| 4 | Afronden en de rest committen op de branch | ia | `/finalize-changes` |
+| 5–6 | Merge, push, CI, deploy en opruimen, in één run | de chat van de ia, gestart door Erwin; de skill wisselt na zijn read-only controles zelf naar main | `/merge-deploy <worktree>` |
 
+- De opdracht staat gecommit op `main` vóór stap 1. Is ze nog niet gecommit, dan commit
+  de ia haar eerst als `DOC:` op `main` (alleen `*.md`) en maakt pas daarna de worktree;
+  een worktree bevat alleen wat in `main` gecommit is.
+- Stap 1, 3, 4 en 5–6 draaien in de chat van de ia: de chat die de worktree maakte
+  (`created_by_this_chat` in `worktree/list`). Een reviewsessie stopt na haar oordeel;
+  Erwin geeft de review door aan de ia.
 - Laag 1 groen per commit. De review is een controle, geen zoektocht en geen poort.
 - Commits op de branch tijdens bouw en herstel zijn normaal: de verify-scripts toetsen de
-  gecommitte HEAD. `/finalize-changes` toetst dan de eindcommit en staget alleen wat nog
-  open staat (verslag en todo); is er niets gestaged, dan volgt geen `/commit-push`.
+  gecommitte HEAD. `/finalize-changes` toetst dan de eindcommit en commit zelf wat nog
+  open staat (verslag en todo); een losse `/commit-push` is in de cyclus niet nodig.
 - **Zelfcontrole** vóór de review (op `git diff main...HEAD`) en na het herstel in
   de triage (op de herstel-diff). Herstel wat je vindt en noteer in het verslag één
   regel, bijvoorbeeld "Zelfcontrole: 2 punten hersteld (DRY, Compleet)" of "geen":

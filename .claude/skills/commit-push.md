@@ -5,8 +5,9 @@ description: Commit de gestagede AIMM-wijzigingen; push alleen main vanuit de ho
 
 # Commit and Push
 
-Stap 5 van `.claude/rules/workflow.md` → Ontwikkelcyclus, en de afsluiting van werk
-dat direct op `main` mag (`*.md`). Een aanroep van `/commit-push` autoriseert de
+De afsluiting van werk dat direct op `main` mag (`*.md`), en een losse commit op een
+branch buiten de stappen van `.claude/rules/workflow.md` → Ontwikkelcyclus; daarin
+commit `/finalize-changes` zelf. Een aanroep van `/commit-push` autoriseert de
 commit en, vanuit de hoofdmap op `main`, de push.
 
 Afgeleid van PromptManager `.claude/skills/commit-push.md`. Weggelaten: de
@@ -61,8 +62,7 @@ shellcode.
 ### 4. Commit en push, eenmaal
 
 1. Commit met de normale hooks, nooit `--no-verify`.
-2. Feature-worktree: geen push; branches blijven lokaal (`workflow.md`). Volgende stap
-   in de cyclus: Erwin start `/merge-deploy`.
+2. Feature-worktree: geen push; branches blijven lokaal (`workflow.md`).
 3. Hoofdmap op `main`: `git push origin main`, daarna `git fetch origin main` en
    controleer dat `main` gelijk is aan `origin/main`.
 4. Bij een fout: onderzoek de toestand, ook op de remote. Geen herhaling, rebase,
