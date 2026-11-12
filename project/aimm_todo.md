@@ -20,12 +20,11 @@
   (run 122); de acceptatieproef was ONVOLLEDIG en één reviewbevinding (middel) staat open.
 - **F2.2 notities** zijn gebouwd, geaccepteerd en gereleased (run 124, merge `1fdfb1a`); het
   ontwerp van het notitiescherm volgde in run 125 (merge `60c553e`).
-- **Gedeeltelijk:** F2.1 is gebouwd (identiteit, aanmaken, zoeken, aandelenklasse); het bewijs
-  met twee aandelen wacht op F2.3 en opdracht 3, en review en eigenaaracceptatie van zoeken en
-  aandelenklasse ontbreken.
-- **Niet gestart:** F2.3 zoeken in notities (spec klaar voor de lus).
+- **F2.3 zoeken in notities** is gebouwd, geaccepteerd en gereleased (run 129). **F2.1** is
+  aangetoond met Ahold en Micron, inclusief de eigenaaracceptatie van zoeken en aandelenklasse
+  (run 131).
 
-**Volgende opdracht:** 2 (F2.3 zoeken in notities); de spec is klaar voor de lus. Opdracht 5
+**Volgende opdracht:** 4 (afsluiting fase 2). Opdracht 5
 mag als documentwerk parallel lopen.
 
 Status gecontroleerd op 12 november tegen `main` (`b785856`, gelijk aan `origin/main`),
@@ -78,8 +77,8 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 ### Opdrachten
 
 - [x] **1. F2.2 notities** — sluit F2.2. Tiptap-notities met opmaak, ondersteunde verwijzingen en consistente revisies; opslaan, heropenen en wijzigen. [Spec](../.ai/features/.archive/f2-2-notities/spec.md). Gebouwd in run 123 en 124; acceptatie AKKOORD op `33bfa42`, op 12 november door Erwin geaccepteerd en gereleased (merge `1fdfb1a`, `artifacts/release-20261112T125749Z.log`). Zie het [verslag](../.ai/features/.archive/f2-2-notities/implementation/report.md).
-- [ ] **2. F2.3 zoeken in notities** — sluit F2.3. [Spec](../.ai/features/.archive/f2-3-zoeken-notities/spec.md) op 12 november opgesteld; de drie keuzes zijn dezelfde dag door Erwin geaccepteerd, klaar voor de lus. Zoeken in notities met afgeleide zoektekst en herbouw realiseren; gewijzigde/verwijderde tekst mag niet als actuele treffer blijven bestaan.
-- [ ] **3. F2.1 met twee echte aandelen** — sluit F2.1. [Spec](../.ai/features/.archive/f2-1-twee-aandelen/spec.md) op 12 november opgesteld; de vier keuzes zijn dezelfde dag door Erwin geaccepteerd, klaar voor de lus na de merge van F2.3. F2.1 volledig aantonen met twee echte aandelen, ieder met een eigen notitie en document. Documenten bestaan; notities (F2.2) ontbreken. Definitieve review- en eigenaaracceptatie van zoeken/aandelenklasse zijn in de beschikbare verslagen nog niet vastgelegd. Neem de open acceptatiepunten mee: de snapshotstap van `verify-f2.9-live.sh` (run 121) en de open reviewbevinding en browserstappen van de UI (run 122).
+- [x] **2. F2.3 zoeken in notities** — sluit F2.3. [Spec](../.ai/features/.archive/f2-3-zoeken-notities/spec.md). Gebouwd in run 129 (review PASS, acceptatie AKKOORD 6/6), op 12 november door Erwin geaccepteerd en gereleased (merge `28edb59`, `artifacts/release-20261112T202804Z.log`). Zie het [verslag](../.ai/features/.archive/f2-3-zoeken-notities/implementation/report.md).
+- [x] **3. F2.1 met twee echte aandelen** — sluit F2.1. [Spec](../.ai/features/.archive/f2-1-twee-aandelen/spec.md). Gebouwd in run 131: vindplaatslink scrolt pas na het laden (fix uit run 122). Acceptatie AKKOORD 11/11, met Ahold en Micron, eigenaaracceptatie van zoeken en aandelenklasse en de snapshotstap van `verify-f2.9-live.sh`. Op 12 november door Erwin geaccepteerd en gereleased (merge `c019178`, `artifacts/release-20261112T225009Z.log`). Zie het [verslag](../.ai/features/.archive/f2-1-twee-aandelen/implementation/report.md).
 - [x] **Herstel SEC-2026-01: één geldige identifier per leverancier per effect** — buiten de nummering, vóór opdracht 4. [Spec](../.ai/features/.archive/sec-identifier-per-effect/spec.md). Gebouwd in run 126, op 12 november door Erwin geaccepteerd en gereleased (merge `b0d1274`, `artifacts/release-20261112T163201Z.log`); acceptatie ONVOLLEDIG door een ontbrekende notering op Euronext Brussel. Zie het [verslag](../.ai/features/.archive/sec-identifier-per-effect/implementation/report.md) en het [moduleverslag Securities](onderhoud/securities.md#herstelpakket).
 - [x] **Gegevenscontrole SEC-2026-01 op aimm-dev** — na de release van run 126. Op 12 november op verzoek van Erwin uitgevoerd in een alleen-lezen transactie op `aimm-dev` (`b0d1274`): 0 rijen, dus voldaan. Zie het [moduleverslag Securities](onderhoud/securities.md#herstelpakket).
 - [x] **Herstel EVI-2026-01: een keuze vervalt bij een gecorrigeerde kalenderperiode** — buiten de nummering, vóór opdracht 4. [Spec](../.ai/features/.archive/evi-keuze-vervalt/spec.md). Gebouwd in run 127, op 12 november door Erwin geaccepteerd en gereleased (merge `4849737`, `artifacts/release-20261112T182311Z.log`). Zie het [verslag](../.ai/features/.archive/evi-keuze-vervalt/implementation/report.md) en het [moduleverslag Evidence](onderhoud/evidence.md#herstelpakket).
