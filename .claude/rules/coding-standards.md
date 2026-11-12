@@ -78,8 +78,10 @@ met de importcontroles als vangnet; maak geen tests die alleen deze tekst toetse
 
 ## Referentiepatroon: Securities
 
-Het [eerste gebruikscontract](../../project/aimm_implementation_plan.md#eerste-gebruikscontract)
-beheert het gedrag; velden en routes staan in OpenAPI. Deze keten is het voorbeeld
+[ARCHITECTURE → Securities](../../ARCHITECTURE.md#securities) beheert het actuele gedrag,
+met de details in de specs van de module; velden en routes staan in OpenAPI. Het
+[eerste gebruikscontract](../../project/aimm_implementation_plan.md#eerste-gebruikscontract)
+beschrijft alleen de doorsnede van fase 1. Deze keten is het voorbeeld
 voor volgende modules. Gebruik deze verdeling; maak geen generiek repository- of Unit of Work-framework.
 
 | Locatie onder `backend/src/aimm/` | Verantwoordelijkheid |

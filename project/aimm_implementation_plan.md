@@ -3,8 +3,10 @@
 **Datum:** 30 oktober 2026  
 **Versie:** 1.40  
 **Status:** Plan voor fase 1 (ontwikkelfundament); fase 1 is uitgevoerd en geaccepteerd, zie
-[Afsluiting fase 1](aimm_implementation_report_phase1.md#afsluiting-fase-1). De contracten in
-dit plan blijven leidend voor latere fasen; de voortgang staat in de [todo](aimm_todo.md).  
+[Afsluiting fase 1](aimm_implementation_report_phase1.md#afsluiting-fase-1). De technische
+afspraken in dit plan blijven gelden voor latere fasen. Het eerste gebruikscontract (§7) beschrijft
+alleen de doorsnede van fase 1; het actuele gedrag van Securities staat in
+[ARCHITECTURE → Securities](../ARCHITECTURE.md#securities). De voortgang staat in de [todo](aimm_todo.md).  
 **Doelproject:** `/opt/dev/aim/aimm`
 
 ## 1. Doel en oplevergrens

@@ -33,7 +33,8 @@
   bevindingen.
 - **Afsluiting:** 12 november 2026. SEC-2026-01 is opgelost en gereleased (zie
   [Herstelpakket](#herstelpakket)); SEC-2026-02 tot en met 06 zijn uitgesteld met een trigger.
-  Daarmee is de ronde afgerond. De module heeft vijf open bevindingen. De gegevenscontrole op
+  Daarmee is de ronde afgerond. SEC-2026-02 is daarna opgelost; de module heeft vijf open
+  bevindingen (SEC-2026-03 tot en met 07). De gegevenscontrole op
   `aimm-dev` is voldaan (zie [Herstelpakket](#herstelpakket)).
 - **Scan, 12 november 2026:** modus `scan` (skill `module-review`, stap 1, 4, 5 en 6), door
   Claude Code (desktop-app), Anthropic, Claude Opus 5.5 (`claude-opus-5-5`). **Nieuwe
@@ -508,6 +509,12 @@ eigenaar van het Securities-gedrag. Herstel daarbij SEC-2026-02: laat de codesta
 (r81-82) verwijzen naar de eigenaar van het actuele contract, of beperk de statusregel van het
 implementatieplan (r5-7) tot fase 1. Erwin kiest welk document die eigenaar is.
 
+**Besluit en uitvoering SEC-2026-02, 12 november 2026:** Erwin koos
+[ARCHITECTURE → Securities](../../ARCHITECTURE.md#securities) als eigenaar van het actuele
+gedrag, met de details in de specs. De codestandaard (Referentiepatroon) verwijst daarnaar; het
+implementatieplan (status) en de statusregel van ARCHITECTURE noemen het eerste
+gebruikscontract alleen nog als doorsnede van fase 1.
+
 ## Open punten
 
 Op 12 november 2026 opgenomen in de [todo](../aimm_todo.md): SEC-2026-01 in fase 2, buiten de
@@ -517,7 +524,7 @@ ook SEC-2026-07 onder Nice-to-have en de scherpere trigger voor SEC-2026-04 tot 
 | ID | Trigger voor heroverweging | Voorgestelde todo-regel |
 |---|---|---|
 | SEC-2026-01 | Opgelost op 12 november 2026 in looprun 126 (merge `b0d1274`); gegevenscontrole op `aimm-dev` voldaan | Afgevinkt. |
-| SEC-2026-02 | Bij de volgende wijziging aan `.claude/rules/coding-standards.md` of `project/aimm_implementation_plan.md`, en vóór de afsluiting van fase 2 (todo, opdracht 4). Scan 12 november: de uiterste termijn is bereikt zodra opdracht 4 loopt | `- [ ] Wijs de eigenaar van het actuele Securities-contract aan en werk de verwijzing in coding-standards.md (Referentiepatroon) bij (SEC-2026-02).` |
+| SEC-2026-02 | Opgelost op 12 november 2026: eigenaar is ARCHITECTURE → Securities (zie Herstelpakket) | Afgevinkt. |
 | SEC-2026-03 | Bij de specificatie van fase 6 (evaluatie) of bij het eerste echte aandeel met een ticker- of naamwijziging | `- [ ] Bepaal welke "relevante wijzigingen" Securities volgens het MVP moet bewaren en in welke fase (SEC-2026-03).` |
 | SEC-2026-04 | Bij de volgende wijziging aan de tekst- of normalisatieregels in `securities/api.py` (`_text`, `rename_security`, de normalisatie van ISIN, MIC en ticker); aangescherpt na de scan van 12 november 2026 | `- [ ] Leg de tekstregels voor effectidentiteit vast in de README of verwerp ze: 1–200 tekens, stuurtekens ook bij hernoemen, hoofdletters voor ISIN, MIC en ticker (SEC-2026-04, -05, -06).` |
 | SEC-2026-05 | Als SEC-2026-04 | Valt onder de todo-regel van SEC-2026-04. |
