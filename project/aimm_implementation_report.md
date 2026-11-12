@@ -1771,7 +1771,7 @@ Het spec-archief volgt niet uit deze route; op verzoek van Erwin daarna gearchiv
 ## Lichtere verify (Claude, 12 november 2026)
 
 Branch `feature/lichtere-verify`, worktree via de PromptManager-tool; opdracht
-[.ai/features/lichtere-verify/spec.md](../.ai/features/lichtere-verify/spec.md).
+[.ai/features/.archive/lichtere-verify/spec.md](../.ai/features/.archive/lichtere-verify/spec.md).
 Niet gemerged; aimm-dev en echte leveranciers zijn niet gebruikt.
 
 `scripts/verify-browser.sh` draait de bestaande smoketest en de API-faal-/herstelproef met
@@ -1931,3 +1931,20 @@ Markdown-links eindigden met exit 0, zonder fouten. Log:
 Verslag en todo bijgewerkt voor staging; commitbericht in `artifacts/commit-message.txt`.
 Open: de documentatiecommit en daarna merge via `/merge-deploy`; eigenaaracceptatie
 volgens de spec blijft aan Erwin. Er is niet gemerged of gedeployd.
+
+## Merge, CI en deploy lichtere verify (Claude, 12 november 2026)
+
+`/merge-deploy` voor worktree 167 (`feature/lichtere-verify`), vanuit de hoofdmap op `main`.
+
+| Stap | Resultaat | Bewijs |
+|---|---|---|
+| Hoofdmap | Een ongecommitte kopie van de spec, gelijk aan `3d2932e`, omkeerbaar verplaatst | `artifacts/hoofdmap-opruim-20261112/` (`spec.md`, `spec.diff`); herstel: `git apply artifacts/hoofdmap-opruim-20261112/spec.diff` |
+| Merge | `4d8ec1d`, zonder conflict; `main` had sinds de merge-base niets gewijzigd | `git log -1` |
+| Laag 1 | exit 0, `LAAG 1 GESLAAGD` | `artifacts/check-merge-4d8ec1d.log` |
+| Push | `main` = `origin/main` = `4d8ec1d` | `git rev-parse main origin/main` |
+| CI | `Controle`, run `43123865905`: `success` | `gh run view 43123865905` |
+| Deploy | exit 0, `DEPLOY GESLAAGD: aimm-dev op 4d8ec1d`, readiness `200 {"status":"ready"}` | `artifacts/deploy-20261112T000000Z.log`; back-up `/srv/aimm-backups/aimm-20261112T000008Z-manual.dump` |
+| Schema | De merge bevat geen migratie | `git diff --name-only 3676100 4d8ec1d -- backend/migrations` leeg |
+
+De spec staat nu in `.ai/features/.archive/lichtere-verify/`. Open: eigenaaracceptatie
+volgens de spec.

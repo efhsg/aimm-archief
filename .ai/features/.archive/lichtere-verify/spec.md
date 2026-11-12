@@ -13,10 +13,10 @@ Backendtests voeren de browserclient niet uit; de volledige installatieproef is
 voor een clientwijziging evenmin nodig. Behoud de bestaande smoketest en de korte
 controle op een onbereikbare API en herstel.
 
-Bronnen: [testbeleid](../../../.claude/rules/testing.md),
-[werkwijze](../../../.claude/rules/workflow.md#lus-van-promptmanager) en
-[review en triage](../../../artifacts/triage-lichtere-verify-20261111/triage.md) en
-[triage van review 2](../../../artifacts/triage-lichtere-verify-review2-20261111/triage.md).
+Bronnen: [testbeleid](../../../../.claude/rules/testing.md),
+[werkwijze](../../../../.claude/rules/workflow.md#lus-van-promptmanager) en
+[review en triage](../../../../artifacts/triage-lichtere-verify-20261111/triage.md) en
+[triage van review 2](../../../../artifacts/triage-lichtere-verify-review2-20261111/triage.md).
 
 ## Strategische richting
 
@@ -84,7 +84,7 @@ Risico's zijn gemiste controles en extra onderhoud; Resultaat en Buiten deze opd
    `verify-f2.6`. De gebruikte helpers blijven in beide scripts genoemd, zodat een
    wijziging aan `scripts/eodhd-fake.mjs` beide proeven selecteert.
 4. **Eén doorloop per ronde.** Vervang de bestaande bullet over de herstel-diff in
-   [testing](../../../.claude/rules/testing.md#welke-controles-bij-welke-wijziging);
+   [testing](../../../../.claude/rules/testing.md#welke-controles-bij-welke-wijziging);
    voeg geen tweede herstelregel toe. Behoud daarin het vastleggen van de startcommit
    en de selectie op de herstel-diff. Voeg toe: geselecteerde verify-scripts draaien
    eenmaal na de laatste commit van de ronde; na herstel draaien het gefaalde script
@@ -163,7 +163,7 @@ Herstelrondes: 2
   per proef. Noteer geselecteerde scripts, broncommit, begin/einde en logpaden;
   elk geselecteerd script draait eenmaal per ronde volgens Resultaat 4.
   Vergelijk `verify-browser` met het volledige cached referentielog
-  [verify-1b-20261101T213955Z.log](../../../artifacts/verify-1b-20261101T213955Z.log):
+  [verify-1b-20261101T213955Z.log](../../../../artifacts/verify-1b-20261101T213955Z.log):
   21:39:55–21:44:09 UTC, inclusief opruimen, 254 seconden. Een later beschikbaar
   volledig geslaagd log op main vervangt dit als referentie. Het log
   `verify-1b-20261111T171805Z.log` is onvolledig en is geen volledige voormeting.
