@@ -65,6 +65,7 @@ from aimm.backups.contracts import (
 )
 from aimm.equity_intelligence.contracts import (
     InvalidNoteError,
+    InvalidNoteTermError,
     Note,
     NoteInput,
     NoteNotFoundError,
@@ -776,6 +777,24 @@ class NoteDetailResponse(NoteResponse):
     sources: list[NoteSourceResponse]
 
 
+class NoteHitResponse(BaseModel):
+    """Een notitie met de zoekterm in titel of tekst, en het fragment rond de treffer."""
+
+    id: UUID
+    title: str
+    revision: int
+    updated_at: datetime
+    fragment: list[FragmentPartResponse]
+
+
+class NoteSearchResponse(BaseModel):
+    """Hoogstens 50 treffers, best passend eerst, dan laatst gewijzigd; `truncated` als er
+    meer waren."""
+
+    hits: list[NoteHitResponse]
+    truncated: bool
+
+
 class NoteConflictResponse(BaseModel):
     detail: str
     revision: int
@@ -954,6 +973,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_passage_search_router(runtime, access))
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))
+    app.include_router(_note_search_router(runtime, access))
     app.include_router(_notes_router(runtime, access))
     app.include_router(_health_router(runtime))
     return app
@@ -1928,6 +1948,40 @@ def _note_conflict(error: NoteRevisionConflictError) -> JSONResponse:
         detail="Deze notitie is intussen gewijzigd", revision=error.current_revision
     )
     return JSONResponse(body.model_dump(), status_code=409)
+
+
+def _note_search_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Zoeken in de notities van een effect (F2.3); alleen lokaal en alleen lezen. Opgenomen
+    vóór `_notes_router`, zodat `search` geen notitie-ID is."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/notes",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend effect"},
+        },
+    )
+
+    @router.get(
+        "/search",
+        responses={422: {"description": "Lege, te lange of ongeldige zoekterm"}},
+    )
+    def search_notes(security_id: UUID, q: str) -> NoteSearchResponse:
+        """Zoek in titel en tekst van de notities van dit effect, met dezelfde zoekterm als
+        bij passages (woorden, `"woordgroep"`, `-woord`, `OR`) in het Engels en het
+        Nederlands. Geen zoekterm in het logboek."""
+        try:
+            found = use_cases.search_notes(
+                runtime.securities, runtime.equity_intelligence, security_id, q
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except InvalidNoteTermError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        return NoteSearchResponse.model_validate(asdict(found))
+
+    return router
 
 
 def _notes_router(runtime: Runtime, access: _Access) -> APIRouter:

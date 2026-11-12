@@ -24,7 +24,9 @@ from aimm.equity_intelligence.contracts import (
     InvalidNoteError,
     Note,
     NoteInput,
+    NoteSearch,
     NoteSummary,
+    SearchRebuild,
     SourceReference,
 )
 from aimm.evidence.api import (
@@ -1059,3 +1061,23 @@ def delete_note(
     """Verwijder definitief bij de verwachte revisie; documenten blijven ongemoeid."""
     with open_notes() as notes:
         notes.delete_note(security_id, note_id, expected_revision)
+
+
+def search_notes(
+    open_securities: OpenSecurities,
+    open_notes: OpenEquityIntelligence,
+    security_id: UUID,
+    term: str,
+) -> NoteSearch:
+    """Zoek in titel en tekst van de notities van dit effect; alleen lokaal en alleen lezen."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_notes() as notes:
+        return notes.search_notes(security_id, term)
+
+
+def rebuild_note_search(open_notes: OpenEquityIntelligence) -> SearchRebuild:
+    """Leid de zoektekst van alle notities opnieuw af, in één transactie; inhoud, titel,
+    revisie en `updated_at` blijven gelijk."""
+    with open_notes() as notes:
+        return notes.rebuild_search_text()

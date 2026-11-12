@@ -1263,6 +1263,10 @@ dd {
   margin-bottom: var(--s3);
 }
 
+.note-search {
+  margin-bottom: var(--s3);
+}
+
 /* Een lijstregel: titel met daaronder de datum; de geopende notitie krijgt achtergrond en
    een balk links. */
 .note-rows > li {

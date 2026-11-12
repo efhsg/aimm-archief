@@ -2,14 +2,14 @@
 
 import type { JSONContent } from "@tiptap/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   NEW_NOTE, NoteEditor, sourceKey, type SourceDocument, type SourceLabels,
 } from "@/components/note-editor";
 import { Empty, Loading } from "@/components/ui";
 import {
   ApiError, createNote, deleteNote, errorMessage, getNote, isUnauthorized, listDocuments, listNotes,
-  updateNote, type NoteSummary,
+  searchNotes, updateNote, type NoteSearch as NoteSearchResult, type NoteSummary,
 } from "@/lib/api-client";
 
 type ListState =
@@ -53,6 +53,72 @@ function Question({ ask, onClose }: { ask: Ask; onClose: () => void }) {
         onClick={() => { onClose(); ask.onConfirm(); }}>{ask.confirm}</button>
       <button type="button" autoFocus onClick={onClose}>{ask.cancel}</button>
     </dialog>
+  );
+}
+
+type SearchState = { status: "idle" } | { status: "busy" } | { status: "error"; message: string } |
+  { status: "ready"; result: NoteSearchResult };
+
+// Zoeken in titel en tekst van de notities (F2.3). De API valideert de zoekterm; een weigering
+// staat bij het veld. Het fragment is platte tekst; treffers krijgen <mark>.
+function NoteSearch({ securityId, onOpen, onLocked }: {
+  securityId: string; onOpen: (noteId: string) => void; onLocked: () => void;
+}) {
+  const [term, setTerm] = useState("");
+  const [state, setState] = useState<SearchState>({ status: "idle" });
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setState({ status: "busy" });
+    searchNotes(securityId, term, controller.signal).then(
+      (result) => { if (!controller.signal.aborted) setState({ status: "ready", result }); },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) { setState({ status: "idle" }); onLocked(); }
+        else setState({ status: "error", message: errorMessage(error) });
+      },
+    );
+  }
+
+  return (
+    <div className="note-search">
+      <form onSubmit={submit} className="form-row" role="search" aria-label="Zoeken in notities">
+        <label htmlFor="note-search">Zoeken in notities</label>
+        <input id="note-search" type="search" className="input" value={term}
+          aria-invalid={state.status === "error"}
+          aria-describedby={state.status === "error" ? "note-search-error" : undefined}
+          onChange={(event) => setTerm(event.target.value)} />
+        <button type="submit" disabled={state.status === "busy"}>Zoeken</button>
+      </form>
+      {state.status === "busy" && <p role="status">Zoeken…</p>}
+      {state.status === "error" && <p id="note-search-error" role="alert">{state.message}</p>}
+      {state.status === "ready" && state.result.hits.length === 0 && (
+        <p role="status">Geen treffers in notities</p>
+      )}
+      {state.status === "ready" && state.result.hits.length > 0 && (
+        <ul className="search-hits" aria-label="Zoekresultaten in notities">
+          {state.result.hits.map((hit) => (
+            <li key={hit.id}>
+              <button type="button" className="link" onClick={() => onOpen(hit.id)}>{hit.title}</button>
+              <span className="muted">Laatst gewijzigd {formatDate(hit.updated_at)}</span>
+              <p className="fragment">
+                {hit.fragment.map((part, index) => part.hit
+                  ? <mark key={index}>{part.text}</mark>
+                  : <span key={index}>{part.text}</span>)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {state.status === "ready" && state.result.truncated && (
+        <p className="muted">Meer dan 50 treffers; verfijn de zoekterm.</p>
+      )}
+    </div>
   );
 }
 
@@ -319,6 +385,8 @@ export function SecurityNotes({ securityId, locked, onLocked }: {
       <div className="card-h"><h3>Notities</h3></div>
       <div className="card-b notes-layout">
         <div className="notes-list">
+          <NoteSearch securityId={securityId} onOpen={(noteId) => leave(() => openNote(noteId))}
+            onLocked={() => lock.current()} />
           <button type="button" onClick={() => leave(openNew)}>Nieuwe notitie</button>
           {list.status === "loading" && <Loading>Notities laden…</Loading>}
           {list.status === "error" && <div role="alert"><p>{list.message}</p>

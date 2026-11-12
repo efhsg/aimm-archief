@@ -54,6 +54,8 @@ type SnapshotSource = components["schemas"]["SnapshotSource"];
 export type NoteSummary = components["schemas"]["NoteSummaryResponse"];
 export type NoteInfo = components["schemas"]["NoteDetailResponse"];
 export type NoteSource = components["schemas"]["NoteSourceResponse"];
+export type NoteSearch = components["schemas"]["NoteSearchResponse"];
+export type NoteHit = components["schemas"]["NoteHitResponse"];
 export type NoteContent = NoteInfo["content"];
 type JsonValue = components["schemas"]["JsonValue"];
 type NoteSaved = components["schemas"]["NoteResponse"];
@@ -989,6 +991,22 @@ export async function listNotes(securityId: string, signal: AbortSignal): Promis
   const body = await requestJson(notesPath(securityId), signal);
   if (!Array.isArray(body)) throw unexpected();
   return body.map(parseNoteSummary);
+}
+
+function parseNoteHit(value: unknown): NoteHit {
+  if (!isRecord(value) || !Array.isArray(value.fragment)) throw unexpected();
+  return { ...parseNoteSummary(value), fragment: value.fragment.map(parseFragmentPart) };
+}
+
+// Zoeken in titel en tekst van de notities van dit aandeel; alleen lokaal. Een ongeldige
+// zoekterm geeft een ApiError met de melding van de API (422).
+export async function searchNotes(securityId: string, term: string, signal: AbortSignal): Promise<NoteSearch> {
+  const query = new URLSearchParams({ q: term });
+  const body = await requestJson(`${notesPath(securityId)}/search?${query.toString()}`, signal);
+  if (!isRecord(body) || !Array.isArray(body.hits) || typeof body.truncated !== "boolean") {
+    throw unexpected();
+  }
+  return { hits: body.hits.map(parseNoteHit), truncated: body.truncated };
 }
 
 export async function getNote(securityId: string, noteId: string, signal: AbortSignal): Promise<NoteInfo> {

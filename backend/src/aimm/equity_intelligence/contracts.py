@@ -17,6 +17,8 @@ NOTE_TITLE_MAX_LENGTH = 200
 NOTE_CONTENT_MAX_BYTES = 1_000_000
 # `doc` telt als niveau 1.
 NOTE_MAX_DEPTH = 20
+NOTE_TERM_MAX_LENGTH = 200
+NOTE_HIT_LIMIT = 50
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +67,46 @@ class Note:
     revision: int
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class FragmentPart:
+    """Een stuk tekst uit het fragment rond een treffer; `hit` als het een treffer is."""
+
+    text: str
+    hit: bool
+
+
+@dataclass(frozen=True, slots=True)
+class NoteHit:
+    """Een notitie die de zoekterm bevat in titel of tekst, met een fragment rond de treffer."""
+
+    id: UUID
+    title: str
+    revision: int
+    updated_at: datetime
+    fragment: tuple[FragmentPart, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class NoteSearch:
+    """Hoogstens `NOTE_HIT_LIMIT` treffers, best passend eerst, dan laatst gewijzigd;
+    `truncated` als er meer waren."""
+
+    hits: tuple[NoteHit, ...]
+    truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SearchRebuild:
+    """Uitkomst van de herbouw: alle notities, en hoeveel daarvan een andere zoektekst kregen."""
+
+    notes: int
+    changed: int
+
+
+class InvalidNoteTermError(ValueError):
+    """De zoekterm is leeg, te lang of bevat een NUL-teken; de melding zegt welke."""
 
 
 class InvalidNoteError(ValueError):

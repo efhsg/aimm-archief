@@ -134,6 +134,7 @@ source_modules = [
     "aimm.equity_intelligence.api",
     "aimm.equity_intelligence.contracts",
     "aimm.equity_intelligence.content",
+    "aimm.text_search",
 ]
 forbidden_modules = [
     "alembic",
@@ -144,6 +145,18 @@ forbidden_modules = [
     "uvicorn",
     "urllib",
     "http",
+]
+
+[[tool.importlinter.contracts]]
+name = "De gedeelde zoekcode kent geen module van AIMM"
+type = "forbidden"
+source_modules = ["aimm.text_search"]
+forbidden_modules = [
+    "aimm.application",
+    "aimm.securities",
+    "aimm.backups",
+    "aimm.evidence",
+    "aimm.equity_intelligence",
 ]
 
 [[tool.importlinter.contracts]]

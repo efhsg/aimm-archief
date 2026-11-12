@@ -302,8 +302,8 @@ positie, zodat een woordgroep niet over de grens tussen de talen loopt.
 De route `GET /api/v1/securities/{id}/passages` vertaalt alleen; `Evidence.search_passages`
 toetst de zoekterm, en de PostgreSQL-adapter zoekt in de passages van documenten met
 extractie `gereed` en maakt alleen voor de getoonde treffers een fragment (`ts_headline`),
-als lijst van tekstdelen. Zoeken leest alleen, zonder netwerk. Zie
-[gebruik](README.md#documenten-per-aandeel-f24).
+als lijst van tekstdelen, met de [gedeelde zoekcode](#gedeelde-zoekcode). Zoeken leest
+alleen, zonder netwerk. Zie [gebruik](README.md#documenten-per-aandeel-f24).
 
 Webbron (document-url): twee herbruikbare onderdelen zonder aandeel, document of database.
 De poort `WebSource` (`api.py`, adapter `adapters/web.py`) haalt één URL op; de
@@ -336,6 +336,23 @@ verwijzing die al in de opgeslagen revisie stond, blijft geldig, ook als het doc
 is. Lezen voegt per verwijzing bestandsnaam, mediatype, intrekking en beschikbaarheid uit
 Evidence toe. Een notitie houdt een document dus niet vast, anders dan een waarneming.
 Zie [gebruik](README.md#notities-in-het-dossier-f22).
+
+Zoeken (F2.3): `equity_intelligence.notes` heeft een gegenereerde kolom `search_vector`
+over titel, regeleinde en `search_text` (migratie `0018`), met een GIN-index; opslaan werkt
+haar in dezelfde transactie bij. De functie `equity_intelligence.note_search_vector` is gelijk
+aan die van Evidence, maar eigen aan dit schema. De route
+`GET /api/v1/securities/{id}/notes/search` vertaalt alleen; `EquityIntelligence.search_notes`
+toetst de zoekterm en de PostgreSQL-adapter zoekt in de notities van het effect. De
+CLI-opdracht `aimm notities herbouw` (`rebuild_search_text`) leidt `search_text` in één
+transactie opnieuw af na een wijziging van de extractor. Zie
+[gebruik](README.md#zoeken-in-notities-f23).
+
+### Gedeelde zoekcode
+
+`aimm/text_search.py` bevat de querybouw (stopwoorden, woordgroepen en beide talen) en het
+fragment van `ts_headline`, gedeeld door de PostgreSQL-adapters van Evidence en Equity
+Intelligence. Het bestand is puur: SQL-tekst en tekstbewerking, zonder SQLAlchemy, FastAPI of
+module van AIMM (import-linter). Elke adapter voert de SQL in zijn eigen sessie uit.
 
 De [codestandaard](.claude/rules/coding-standards.md#referentiepatroon-securities)
 beheert de publieke grens, de transactie- en de importregels van deze modules.
