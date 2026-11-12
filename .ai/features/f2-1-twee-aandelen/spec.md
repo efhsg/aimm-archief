@@ -1,9 +1,9 @@
 # F2.1 twee echte aandelen — Bewijs met eigen notitie en document per dossier
 
 **Sluit:** F2.1. Opdracht 3 in de [todo](../../../project/aimm_todo.md).
-**Status:** opgesteld op 12 november 2026; ter beoordeling door Erwin, met de keuzes
-hieronder. Start na de merge van [F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md),
-vanaf de actuele `main`.
+**Status:** keuzes akkoord door Erwin (12 november 2026); klaar voor de lus van PromptManager.
+Start na de merge van [F2.3 zoeken in notities](../f2-3-zoeken-notities/spec.md), vanaf de
+actuele `main`.
 **Plan:** [plan van aanpak §5, F2.1](../../../project/aimm_plan_van_aanpak.md#5-fase-2--aandelendossier-en-eerste-data-import):
 maak twee verschillende echte aandelen aan en voeg per aandeel een notitie en document toe.
 Stabiele, verschillende identiteiten; ieder dossier toont uitsluitend de juiste koppelingen.
@@ -13,9 +13,9 @@ Stabiele, verschillende identiteiten; ieder dossier toont uitsluitend de juiste 
 en [UI in de huisstijl](../.archive/ui-huisstijl/implementation/report.md#open-punten).
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
-## Keuzes ter beoordeling
+## Keuzes
 
-Aanbeveling: alle vier zoals hieronder beschreven.
+Akkoord Erwin, 12 november 2026: alle vier zoals hieronder beschreven.
 
 1. **Micron als tweede aandeel.** Micron Technology (NASDAQ MU, USD) is het tweede
    praktijkdossier van het MVP en nodig voor F6.4. Alternatief: een tweede Nederlands aandeel.
@@ -77,8 +77,9 @@ twee requests en de live-proef één begrensde import.
    het formulier is ingevuld en de aandelenklasse is leeg; zonder keuze kan het niet worden
    verzonden. Kies Gewoon en maak het aandeel aan. Verwacht: het dossier van Ahold Delhaize
    met ISIN NL0011794037 en identifier `AD.AS`. Noteer de URL.
-3. Doe hetzelfde met `Micron` en de notering op NASDAQ in USD. Verwacht: het dossier van
-   Micron Technology met ISIN US5951121038. Noteer de URL.
+3. Doe hetzelfde met `Micron` en de notering op NASDAQ in USD. Zoeken laat het MIC-veld leeg,
+   omdat de EODHD-beurscode `US` meerdere beurzen omvat; vul `XNAS` in. Verwacht: het dossier
+   van Micron Technology met ISIN US5951121038. Noteer de URL.
 4. Draai in de worktree `sh scripts/verify-f2.8-live.sh`. Verwacht: exit 0 en
    `VERIFICATIE GESLAAGD`; het jaarverslag staat bij Ahold Delhaize met extractie `gereed`.
 5. Draai in de worktree
