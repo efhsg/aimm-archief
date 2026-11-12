@@ -82,7 +82,10 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
   const [ask, setAsk] = useState<Ask | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const content = useRef<JSONContent>(NEW_NOTE);
+  // De key van de editor die nu open is. Een antwoord op een request voor een eerdere editor
+  // (laden, opslaan, verwijderen) mag die editor niet meer wijzigen.
   const keys = useRef(0);
+  const loader = useRef<AbortController | null>(null);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
 
@@ -117,6 +120,8 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
   }, [securityId, openedKey]);
 
   // Sluiten of herladen van het tabblad: de waarschuwing van de browser.
+  useEffect(() => () => loader.current?.abort(), []);
+
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -124,15 +129,18 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const leave = useCallback((action: () => void) => {
-    if (!dirty) { action(); return; }
+  const discard = useCallback((action: () => void) => {
     setAsk({
       label: "Niet opgeslagen wijzigingen",
       text: "Deze notitie heeft wijzigingen die niet zijn opgeslagen. Blijven behoudt de tekst; " +
         "verwerpen gooit de wijzigingen weg.",
       confirm: "Verwerpen", cancel: "Blijven", onConfirm: action,
     });
-  }, [dirty]);
+  }, []);
+  const leave = useCallback((action: () => void) => {
+    if (dirty) discard(action);
+    else action();
+  }, [dirty, discard]);
 
   // Naar een ander dossier of een andere pagina binnen de app.
   useEffect(() => {
@@ -148,7 +156,31 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
     return () => document.removeEventListener("click", intercept, true);
   }, [dirty, leave, router]);
 
+  // Terug of Vooruit in de browser. De URL is dan al gewisseld; deze listener gaat in de
+  // capture-fase vóór die van Next.js, zodat de pagina blijft. AIMM zet de URL van het dossier
+  // terug en vraagt Blijven of Verwerpen; Verwerpen navigeert naar het gekozen adres.
+  useEffect(() => {
+    if (!dirty) return;
+    const here = window.location.href;
+    const state: unknown = window.history.state;
+    const intercept = (event: PopStateEvent) => {
+      const target = new URL(window.location.href);
+      event.stopImmediatePropagation();
+      window.history.pushState(state, "", here);
+      leave(() => { setDirty(false); router.push(`${target.pathname}${target.search}${target.hash}`); });
+    };
+    window.addEventListener("popstate", intercept, true);
+    return () => window.removeEventListener("popstate", intercept, true);
+  }, [dirty, leave, router]);
+
+  function cancelLoad() {
+    loader.current?.abort();
+    loader.current = null;
+    setLoading(null);
+  }
+
   function start(next: Omit<Opened, "key">, nextTitle: string) {
+    cancelLoad();
     keys.current += 1;
     content.current = next.content;
     setOpened({ ...next, key: keys.current });
@@ -164,17 +196,27 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
   }
 
   function openNote(noteId: string) {
+    cancelLoad();
+    const controller = new AbortController();
+    loader.current = controller;
+    const at = edits.current;
     setLoading(noteId);
     setMessage(null);
-    getNote(securityId, noteId, new AbortController().signal).then((note) => {
-      setLoading(null);
+    getNote(securityId, noteId, controller.signal).then((note) => {
+      if (controller.signal.aborted) return;
       const labels: SourceLabels = new Map(note.sources.map((source) => [
         sourceKey(source.document_id, source.position),
         { filename: source.filename, pdf: source.media_type === "application/pdf", available: source.available },
       ]));
-      start({ id: note.id, revision: note.revision, savedTitle: note.title, content: note.content, labels },
-        note.title);
+      const show = () => start(
+        { id: note.id, revision: note.revision, savedTitle: note.title, content: note.content, labels }, note.title);
+      // Is er tijdens het laden in de open editor getypt, dan vervangt de notitie die tekst
+      // pas na Verwerpen.
+      if (edits.current === at) show();
+      else { cancelLoad(); discard(show); }
     }, (error: unknown) => {
+      if (controller.signal.aborted) return;
+      loader.current = null;
       setLoading(null);
       if (isUnauthorized(error)) locked.current();
       else setMessage(error instanceof ApiError && error.status === 404
@@ -194,13 +236,14 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
       const saved = opened.id === null
         ? await createNote(securityId, body, signal)
         : await updateNote(securityId, opened.id, { ...body, revision: opened.revision }, signal);
-      setOpened((current) => current?.key === key
-        ? { ...current, id: saved.id, revision: saved.revision, savedTitle: saved.title } : current);
+      setReload((value) => value + 1);
+      if (keys.current !== key) return;
+      setOpened((current) => current && { ...current, id: saved.id, revision: saved.revision, savedTitle: saved.title });
       setDirty(edits.current !== at);
       setSave({ status: "saved" });
-      setReload((value) => value + 1);
     } catch (error) {
       if (isUnauthorized(error)) { setSave({ status: "idle" }); locked.current(); return; }
+      if (keys.current !== key) return;
       const status = error instanceof ApiError ? error.status : undefined;
       if (status === 409) setSave({ status: "conflict" });
       else if (status === 404 && opened.id !== null) {
@@ -223,26 +266,28 @@ export function SecurityNotes({ securityId, onLocked }: { securityId: string; on
 
   function remove() {
     if (!opened?.id) return;
-    const { id: noteId, revision, savedTitle } = opened;
+    const { id: noteId, revision, savedTitle, key } = opened;
     setAsk({
       label: "Notitie verwijderen",
       text: <><strong>{savedTitle}</strong> wordt definitief verwijderd; dit kan niet ongedaan worden gemaakt.</>,
       confirm: "Definitief verwijderen", cancel: "Annuleren",
       onConfirm: () => {
-        deleteNote(securityId, noteId, revision, new AbortController().signal).then(() => {
+        // Is intussen een andere notitie geopend, dan blijft die editor staan.
+        const close = (text: string) => {
+          setMessage(text);
+          setReload((value) => value + 1);
+          if (keys.current !== key) return;
           setOpened(null);
           setDirty(false);
-          setMessage(`${savedTitle} is verwijderd.`);
-          setReload((value) => value + 1);
+        };
+        deleteNote(securityId, noteId, revision, new AbortController().signal).then(() => {
+          close(`${savedTitle} is verwijderd.`);
         }, (error: unknown) => {
           if (isUnauthorized(error)) locked.current();
+          else if (error instanceof ApiError && error.status === 404) close(`${savedTitle} was al verwijderd.`);
+          else if (keys.current !== key) return;
           else if (error instanceof ApiError && error.status === 409) setSave({ status: "conflict" });
-          else if (error instanceof ApiError && error.status === 404) {
-            setOpened(null);
-            setDirty(false);
-            setMessage(`${savedTitle} was al verwijderd.`);
-            setReload((value) => value + 1);
-          } else setSave({ status: "error", message: errorMessage(error) });
+          else setSave({ status: "error", message: errorMessage(error) });
         });
       },
     });

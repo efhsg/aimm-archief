@@ -3,7 +3,8 @@
 Risico's: inhoud die de editor niet kan laden of PostgreSQL niet kan opslaan (een 500), een
 bronverwijzing die tekst in de zoektekst lekt, en woorden die door opmaak worden gesplitst.
 De fixture is de JSON die de geconfigureerde editor oplevert (`getJSON` met het schema van
-`frontend/src/components/note-editor.tsx`), met alle toegestane nodes en marks.
+`frontend/src/components/note-editor.tsx`), met alle toegestane nodes en marks, ook marks op
+een bronverwijzing en een harde regelovergang (Vet over een selectie die ze bevat).
 """
 
 import copy
@@ -55,6 +56,7 @@ EDITOR_FIXTURE: dict[str, Any] = {
                             {
                                 "type": "sourceReference",
                                 "attrs": {"documentId": _DOCUMENT, "position": 3},
+                                "marks": [{"type": "bold"}],
                             },
                         )
                     ],
@@ -63,7 +65,13 @@ EDITOR_FIXTURE: dict[str, Any] = {
         },
         {
             "type": "blockquote",
-            "content": [_paragraph(_text("eerste"), {"type": "hardBreak"}, _text("tweede"))],
+            "content": [
+                _paragraph(
+                    _text("eerste"),
+                    {"type": "hardBreak", "marks": [{"type": "italic"}]},
+                    _text("tweede"),
+                )
+            ],
         },
     ],
 }
@@ -143,6 +151,10 @@ _REFERENCE: list[int | str] = ["content", 5, "content", 0, "content", 0, "conten
         (_with(["content", 2, "type"], "image"), "niet toegestaan"),
         (_with([*_BOLD, "marks"], [{"type": "underline"}]), "niet toegestaan"),
         (_with([*_BOLD, "marks"], [{"type": "bold", "attrs": {"x": 1}}]), "ongeldig"),
+        (_with([*_BOLD, "marks"], [{"type": ["bold"]}]), "niet toegestaan"),
+        (_with([*_BOLD, "marks"], [{"type": {"bold": 1}}]), "niet toegestaan"),
+        (_with([*_REFERENCE, "marks"], [{"type": "link"}]), "niet toegestaan"),
+        (_with([*_REFERENCE, "content"], []), "onbekende velden"),
         (_with([*_HEADING, "attrs"], {"level": 1}), "niveau 2 of 3"),
         (_with([*_HEADING, "attrs"], {"level": 2, "textAlign": "left"}), "niveau 2 of 3"),
         (_with([*_HEADING, "id"], "x"), "onbekende velden"),

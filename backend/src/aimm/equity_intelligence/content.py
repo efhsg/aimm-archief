@@ -6,7 +6,8 @@ precies wat de geconfigureerde editor oplevert (`frontend/src/components/note-ed
 - nodes `doc`, `paragraph`, `text`, `hardBreak`, `heading` (niveau 2 en 3), `bulletList`,
   `orderedList`, `listItem`, `blockquote` en `sourceReference`, met de inhoud die het
   editorschema toelaat (bijvoorbeeld een lijst bevat alleen lijstitems);
-- marks `bold` en `italic`, zonder attributen;
+- marks `bold` en `italic`, zonder attributen, op elke inline node (`text`, `hardBreak` en
+  `sourceReference`): de editor zet een mark op alles in de selectie;
 - attributen: `level` bij een kop, `start` en `type` bij een genummerde lijst, en
   `documentId` (UUID) en `position` (geheel getal vanaf 1) bij een bronverwijzing.
 
@@ -134,11 +135,25 @@ def _check_marks(node: dict[Any, Any]) -> None:
         if not isinstance(mark, dict) or not set(mark) <= {"type", "attrs"}:
             raise InvalidNoteError("Een mark is ongeldig")
         kind = mark.get("type")
-        if kind not in _MARKS:
+        if not isinstance(kind, str) or kind not in _MARKS:
             raise InvalidNoteError(f"Mark {kind!r} is niet toegestaan")
         if mark.get("attrs", {}) != {} or kind in seen:
             raise InvalidNoteError(f"Mark {kind} is ongeldig")
         seen.add(kind)
+
+
+def _check_fields(kind: str, node: dict[Any, Any]) -> None:
+    """Alleen bekende velden; een inline node mag marks hebben, een blok inhoud."""
+    if kind == "text":
+        extra = {"text", "marks"}
+    elif kind in _INLINE:
+        extra = {"attrs", "marks"}
+    else:
+        extra = {"attrs", "content"}
+    if not set(node) <= {"type"} | extra:
+        raise InvalidNoteError(f"Node {kind} heeft onbekende velden")
+    if kind in _INLINE:
+        _check_marks(node)
 
 
 def _inline_text(node: dict[Any, Any], kind: str) -> str:
@@ -147,7 +162,6 @@ def _inline_text(node: dict[Any, Any], kind: str) -> str:
         if not isinstance(value, str) or not value:
             raise InvalidNoteError("Een tekstnode heeft lege of geen tekst")
         check_text(value, "De tekst")
-        _check_marks(node)
         return value
     return "\n" if kind == "hardBreak" else ""
 
@@ -163,16 +177,12 @@ def _read_node(node: object, depth: int, allowed: frozenset[str], reading: _Read
         raise InvalidNoteError(f"Node {kind!r} is niet toegestaan")
     if kind not in allowed:
         raise InvalidNoteError(f"Node {kind} staat op een plek waar dat niet mag")
-    extra = {"text", "marks"} if kind == "text" else {"attrs", "content"}
-    if not set(node) <= {"type"} | extra:
-        raise InvalidNoteError(f"Node {kind} heeft onbekende velden")
+    _check_fields(kind, node)
     reference = _check_attrs(kind, node)
     if reference is not None:
         reading.references[reference] = None
     children_allowed = _CHILDREN[kind]
-    if children_allowed is None:
-        if "content" in node:
-            raise InvalidNoteError(f"Node {kind} heeft geen inhoud")
+    if children_allowed is None:  # een inline blad; `content` is hierboven al geweigerd
         return _inline_text(node, kind)
     children = node.get("content", [])
     if not isinstance(children, list):
