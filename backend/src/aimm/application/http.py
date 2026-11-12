@@ -464,7 +464,8 @@ class ObservationResponse(BaseModel):
 
 class ChoiceResponse(BaseModel):
     """Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken
-    waarneming kiest (alleen zinvol bij de actuele keuze)."""
+    waarneming kiest of haar periode in de kalender is gecorrigeerd (alleen zinvol bij de
+    actuele keuze)."""
 
     id: UUID
     concept: str

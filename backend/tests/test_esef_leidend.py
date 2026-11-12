@@ -335,7 +335,7 @@ def snapshot(
 ) -> tuple[tuple[SnapshotValue, ...], dict[tuple[str, str], CombinationResult]]:
     """Wat een nieuw snapshot opneemt, en de volledigheid per (begrip, periode)."""
     manual = manual or []
-    current = current_choices(choices or [], manual)
+    current = current_choices(choices or [], manual, calendar)
     confirmations = confirm(calendar, values, manual, found or []).confirmations
     taken = snapshot_values(confirmations, current)
     result = check_completeness(
@@ -361,7 +361,7 @@ def rows(
 ) -> dict[tuple[str, str], OverviewRow]:
     """Het overzicht in het dossier per (begrip, periode), uit dezelfde invoer als `snapshot`."""
     manual = manual or []
-    current = current_choices(choices or [], manual)
+    current = current_choices(choices or [], manual, calendar)
     result = confirm(calendar, values, manual, found or [])
     shown = overview(
         calendar, result, manual, choices or [], current, reference_date=PEILDATUM,

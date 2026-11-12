@@ -519,7 +519,8 @@ docker compose run --rm api aimm bevestiging <effect-id>
   77 tot en met 119. Perioden van dezelfde soort overlappen niet, een kwartaal ligt binnen
   het boekjaar met hetzelfde jaartal en een EODHD-sleutel komt per soort één keer voor.
   Hetzelfde label opnieuw vastleggen vervangt de actuele periode; de vorige blijft bewaard.
-  Ongeldige invoer geeft exit 1 met de reden en legt niets vast.
+  Andere datums laten een [keuze](#keuze-en-snapshot-f29) op die periode vervallen; kies dan
+  opnieuw. Een waarneming verschuift niet mee. Ongeldige invoer geeft exit 1 met de reden en legt niets vast.
 - `bevestiging` geeft per begrip (catalogusvolgorde) en periode (chronologisch) één status,
   met de waarde en vindplaats per bron. De bronsoorten zijn `esef`, `eodhd` en `document`
   (de niet-ingetrokken handmatige waarnemingen). Gelijk is numeriek gelijk met dezelfde
@@ -624,7 +625,10 @@ docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
   weer de vorige keuze, of geen. Een import verandert geen keuze: geeft de bron daarna een
   andere waarde dan de gekozen, dan toont de bevestiging het conflict naast de keuze, ook als
   de bronnen onderling gelijk zijn; naast ESEF telt een EODHD-verschil daarvoor niet. Een
-  keuze voor een ingetrokken waarneming is vervallen en telt niet.
+  keuze voor een ingetrokken waarneming is vervallen en telt niet. Een keuze vervalt ook
+  als haar periode in de kalender wordt gecorrigeerd: de actuele periode met dezelfde soort
+  en hetzelfde label heeft een ander einde, bij een stroom een ander begin, of ontbreekt.
+  Kies dan opnieuw; een eerdere keuze neemt de plaats van een vervallen keuze niet in.
 - `bevestiging` toont onder elke combinatie met een keuze
   `gekozen: <bron> <waarde> <eenheid> — keuze <id>: <reden>`, of `keuze <id> vervallen`. Een
   combinatie zonder bronwaarde, ook als de bron van een keuze is ingetrokken, staat er als

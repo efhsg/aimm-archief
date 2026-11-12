@@ -3,8 +3,9 @@
 Risico's: een ongeldige keuze die toch wordt opgeslagen, een keuze die door een herimport
 verandert of daarna zonder zichtbaar conflict blijft staan, een conflict dat niet te kiezen
 is, een vervallen keuze die uit de bevestiging verdwijnt of meetelt, een vervangen keuze die
-meetelt, een snapshot dat verandert of dubbel ontstaat, een leespad dat een leverancier
-aanroept, en wijzig- of wisrechten voor `aimm_app`.
+meetelt, een keuze op een gecorrigeerde kalenderperiode die meetelt, een snapshot dat
+verandert of dubbel ontstaat, een leespad dat een leverancier aanroept, en wijzig- of
+wisrechten voor `aimm_app`.
 """
 
 import json
@@ -25,6 +26,7 @@ from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
 from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import (
+    _YEAR,
     _app_url,
     _calendar,
     _cli,
@@ -424,6 +426,60 @@ def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimpor
     assert _counts(test_database_url) == [2, 0, 3]
     assert calls == []
     assert len(eodhd.urls) == 2  # alleen de twee expliciete imports
+
+
+def test_keuze_vervalt_als_de_kalender_haar_periode_corrigeert(
+    runtime: Runtime,
+    client: TestClient,
+    capsys: pytest.CaptureFixture[str],
+    test_database_url: str,
+) -> None:
+    security_id, _, observations = _setup(runtime, client, capsys)
+    effect = str(security_id)
+    # Een tweede documentwaarde maakt de stand liquide_middelen een conflict, dus te kiezen.
+    assert _record(
+        runtime, capsys, security_id, str(_upload(client, security_id)),
+        concept="liquide_middelen", value="1001",
+    )[0] == 0  # fmt: skip
+    flow = _choose(runtime, capsys, security_id)
+    stock = _choose(
+        runtime, capsys, security_id, "--oorsprong", str(observations["liquide"]),
+        concept="liquide_middelen",
+    )  # fmt: skip
+    flow_id, stock_id = _choice_id(flow[1]), _choice_id(stock[1])
+
+    def record(end: date, source: str) -> None:
+        period = FiscalPeriodInput("boekjaar", "2025", _YEAR[2], end, source, date(2025, 12, 31))
+        use_cases.record_fiscal_period(runtime.securities, runtime.evidence, security_id, period)
+
+    record(_YEAR[3], "jaarverslag 2025, p. 2, opnieuw")
+    _, same, _ = _cli(runtime, capsys, "bevestiging", effect)
+    record(date(2026, 1, 3), "correctie: 53 weken")
+    _, corrected, _ = _cli(runtime, capsys, "bevestiging", effect)
+    made = _cli(runtime, capsys, "snapshot", "maken", effect, "--peildatum", _PEILDATUM)
+
+    assert (flow[0], stock[0], made[0]) == (0, 0, 0), (flow[2], stock[2], made[2])
+    # Dezelfde datums opnieuw vastgelegd: beide keuzes gelden.
+    assert f"  gekozen: document 999 EUR — keuze {flow_id}: jaarverslag p. 3" in same
+    assert f"  gekozen: document 1000 EUR — keuze {stock_id}: jaarverslag p. 3" in same
+    assert "vervallen" not in same
+    # Andere datums: beide keuzes vervallen; het snapshot neemt niets op de oude datums op.
+    for line, choice_id in (
+        ("netto_omzet boekjaar 2025: ontbrekend", flow_id),
+        ("liquide_middelen op 2025-12-28: ontbrekend", stock_id),
+    ):
+        assert _below(corrected, line) == [
+            f"  keuze {choice_id} vervallen",
+            "  toepassing: telt niet; aandacht nodig: vervallen keuze",
+        ]
+    [snapshot] = use_cases.snapshots(runtime.securities, runtime.evidence, security_id)
+    old = (_YEAR[2], _YEAR[3])
+    assert [
+        v for v in snapshot.values
+        if v.on_date == _YEAR[3] or (v.period is not None and (v.period.start, v.period.end) == old)
+    ] == []  # fmt: skip
+    assert [v.choice_id for v in snapshot.values if v.choice_id is not None] == []
+    assert _counts(test_database_url) == [2, 0, 1]
 
 
 def test_als_aimm_app_kiezen_en_snapshot_maken_nooit_wijzigen_of_wissen(
