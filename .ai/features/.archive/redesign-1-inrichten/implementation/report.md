@@ -415,3 +415,65 @@ PROEF R8 GESLAAGD
 
 Zelfcontrole herstel-diff: geen. De lege punten tijdens het laden laten Te doen tijdelijk
 "Niets vraagt nu een handeling" tonen. Dat is gelijk aan de eerste lezing van het dossier.
+
+<!-- promptmanager-loop-run-trace run=136 -->
+## Runspoor looprun #136
+
+Dit runspoor vat het opgeslagen bewijs van looprun #136 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 136
+- Keten: `Implementation loop`
+- Branch: `delivery/run-136-redesign-1-inrichten` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `c945b855d0fc`, spec `6be4f617cf5e`
+
+### Release
+
+- Releasecommit: `a30947501584`
+- Mergecommit: `e23883533796`
+- Gedeployde commit: `e23883533796`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run:
+  - 2026-11-13 22:31:25: eigenaar wees af de release: - We zouden tabs implementeren. Ik zie nog steeds 1 lange pagina - Alles ziet er nog uit als de vorige versie. Hoe kan dat?
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `c945b855d0fc`, spec `6be4f617cf5e`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `c945b855d0fc`, spec `6be4f617cf5e`
+- Eerdere controlerondes: 7
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `69c8eb6baf15`, spec `6be4f617cf5e`, bevindingen: 3
+  - hoog: De droge acceptatierun roept conflictInRow op regel 172 aan voordat de const-hulpfuncties button en field zijn geïnitialiseerd, wat in een leesproef met de ongewijzigde hulpfuncties aantoonbaar ReferenceError: Cannot access 'button' before initialization geeft en daarmee acceptatiestap 1 en de drie…
+  - hoog: Na een eerdere geslaagde kalenderlezing wordt een volgende leesfout niet aan Inrichten doorgegeven, waardoor bijvoorbeeld na bevestigen met een mislukte kalenderverversing oude stappen en acties zichtbaar blijven terwijl meetbare acceptatie 3 na een laadfout uitsluitend de onbekende stand zonder st…
+  - hoog: Als het opnieuw lezen van Bevestiging na een bevestigingsreeks faalt, ontkoppelt de foutweergave FiscalCalendarStep en verdwijnen diens lokale veldwaarden en regelmeldingen, waardoor Opnieuw proberen leeggelaten of aangepaste labels opnieuw met API-voorstellen vult en een volgende klik eerder overg…
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `9b3add6ea332`, spec `6be4f617cf5e`, bevindingen: 2
+  - hoog: Na een geslaagde eerste lezing geeft een mislukte statusherlezing alleen setError door en geen failed-rapport aan het overzicht, waardoor Inrichten oude stappen en acties blijft tonen in strijd met meetbare acceptatie 3; hetzelfde ontbreekt bij de leesfout na import op regels 196-200.
+  - hoog: Bij een aandeel met meerdere noteringen blijft imported onterecht false doordat every ook de ontbrekende datasets van noteringen zonder EODHD-identifier meetelt, terwijl company\_data alle noteringen retourneert en import\_eodhd uitsluitend de unieke bronnotering vult, zodat Inrichten permanent op st…
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `7d2ec432653f`, spec `6be4f617cf5e`, bevindingen: geen bevindingen
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `7d2ec432653f`, spec `6be4f617cf5e`, bevindingen: 2
+  - middel: De voorgeschreven ontwerpvergelijking blijft onbeoordeelbaar doordat artifacts/redesign-ui/ ontbreekt in de gebonden worktree, de canvaslink https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr via web-fetch alleen een omhulselpagina zonder artboards oplevert en geen verbonden documentsessie beschikba…
+  - hoog: Het visuele bewijs voor commit cc3a98d5cc7c dekt slechts 1280 px licht en 375 px donker en mist de vereiste beoordeling op 1280 px donker en 375 px licht plus een vergelijking per scherm met afwijkingen en redenen; Inrichten toont in inrichten-voor-identiteit.png en inrichten-na-import.png overeenk…
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `a8be95c0ef26`, spec `6be4f617cf5e`, bevindingen: 1
+  - hoog: De beelddekking is hersteld, maar de verplichte ontwerpvergelijking blijft expliciet open in het verslag: tegenover de inmiddels beschikbare artboards ontbreekt de achtergrondmarkering van de huidige stap, staat de primaire actie op desktop onder de tekst in plaats van rechts en vult zij op telefoo…
+- Reviewronde 6: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `58bc970b65e0`, spec `6be4f617cf5e`, bevindingen: 1
+  - hoog: Na kalenderbevestiging behouden de herlezingen hun oude rapporten zonder laadstatus door te geven, waardoor Inrichten stappen en acties blijft tonen en bij een snellere kalenderrespons zelfs tijdelijk naar stap 5 kan springen op basis van de oude lege bevestigingsregels, terwijl Resultaat §2 en mee…
+- Reviewronde 7: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `8a93df2321f3`, spec `6be4f617cf5e`, bevindingen: 1
+  - hoog: Bij herlezen van Bedrijfsdata wordt geen laadstatus doorgegeven en blijft Inrichten de oude stappen en acties tonen zolang de GET loopt, zoals bevestigd met een uitgestelde leesrespons, terwijl Resultaat §2 en meetbare acceptatie 3 uitsluitend de laadmelding zonder stappen vereisen.
+- Reviewronde 8: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `ae2a7ffca93a`, spec `6be4f617cf5e`, bevindingen: 1
+  - hoog: Na een 401 en opnieuw ontgrendelen blijven de oude rapporten in SecurityDossier staan terwijl Bedrijfsdata en Bevestiging opnieuw worden gemonteerd, maar beide componenten melden hun initiële laadstand niet aan het overzicht, waardoor Inrichten oude stappen en de primaire actie toont zolang de nieu…
+- Reviewronde 9: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `c945b855d0fc`, spec `6be4f617cf5e`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `cc3a98d5cc7c`: ONVOLLEDIG
+- Versie `a30947501584`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-13 22:31:25: release afgewezen
+- 2026-11-14 00:54:35: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

@@ -1,15 +1,15 @@
 # Redesign 1 — Inrichten: de weg naar het eerste snapshot
 
 **Sluit:** geen acceptatie-ID; opdracht 1 uit de
-[bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
-Bevindingen B5, B6 en B11a uit de [UX-evaluatie](../../../project/evaluaties/fase-2/ux-ui.md)
-en F2 uit de [functionele evaluatie](../../../project/evaluaties/fase-2/functionaliteit.md).
+[bouwvolgorde van het redesign](../../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
+Bevindingen B5, B6 en B11a uit de [UX-evaluatie](../../../../project/evaluaties/fase-2/ux-ui.md)
+en F2 uit de [functionele evaluatie](../../../../project/evaluaties/fase-2/functionaliteit.md).
 **Status:** opgesteld op 13 november 2026 en dezelfde dag door Erwin goedgekeurd; daarna
 bijgewerkt na de specreview (SR-01 tot en met SR-06).
 **Ontwerp:** canvas "AIMM schermen", artboards Dossier-inrichten-nieuw,
 Telefoon-Dossier-inrichten-nieuw, Inrichtingsstroom-nieuw en Toestanden-nieuw (blok
-"Bevestiging · nog geen boekjaarkalender"). UI-regels: [ui.md](../../../.claude/rules/ui.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+"Bevestiging · nog geen boekjaarkalender"). UI-regels: [ui.md](../../../../.claude/rules/ui.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Besluiten
 
@@ -130,7 +130,7 @@ naam "Boekjaarkalender":
 
 ### 5. ui.md
 
-Toevoegen in [ui.md](../../../.claude/rules/ui.md), uit de voorstellen van redesign-ui.md:
+Toevoegen in [ui.md](../../../../.claude/rules/ui.md), uit de voorstellen van redesign-ui.md:
 de badges "klaar" (`badge-ok`), "nu" (`badge-info`) en "geblokkeerd" (`badge-warn`), en de term
 **inrichten** (een dossier brengen tot het eerste snapshot). De overige voorstellen horen bij
 latere opdrachten.
