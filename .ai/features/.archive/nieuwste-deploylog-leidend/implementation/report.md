@@ -1,7 +1,7 @@
 # Bouwverslag: nieuwste deploylog leidend
 
 Datum: 13 november 2026. Scope: uitsluitend
-`.ai/features/nieuwste-deploylog-leidend/spec.md` met SHA-256
+`.ai/features/.archive/nieuwste-deploylog-leidend/spec.md` met SHA-256
 `56e6c183021e0f18ad50cce7cc1b108b8a77e845ed35a32f8022c0a2f37cb570`.
 
 ## Wijzigingen
@@ -77,3 +77,44 @@ in README en merge-deploy. De gewijzigde lokale links en het README-anker bestaa
 
 De afzonderlijke servercontroles `sh scripts/check.sh` en
 `docker compose run --build --rm test` zijn in deze bouwstap niet uitgevoerd.
+
+<!-- promptmanager-loop-run-trace run=133 -->
+## Runspoor looprun #133
+
+Dit runspoor vat het opgeslagen bewijs van looprun #133 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 133
+- Keten: `Implementation loop`
+- Branch: `delivery/run-133-nieuwste-deploylog-leidend` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `aaf49a98dab0`, spec `56e6c183021e`
+
+### Release
+
+- Releasecommit: `4eef519b645b`
+- Mergecommit: `ad95d48d056e`
+- Gedeployde commit: `ad95d48d056e`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `aaf49a98dab0`, spec `56e6c183021e`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `aaf49a98dab0`, spec `56e6c183021e`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `aaf49a98dab0`, spec `56e6c183021e`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `4eef519b645b`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-13 03:06:50: beschermde paden geaccepteerd: `scripts/release.sh`
+- 2026-11-13 03:14:58: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
