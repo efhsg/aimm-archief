@@ -252,7 +252,11 @@ Alleen een conflict blokkeert, volgens de
 ongevolgd pad blokkeert als de merge of revert het schrijft, of als het in de
 deploy-invoer valt: de buildcontext uit `.dockerignore` (ook Markdown), `compose.yaml`
 en alles onder `docker/`. `deploy.sh --check` beheert deze gedeelde definitie;
-`release.sh` gebruikt dezelfde voorcontrole vóór de merge of revert.
+`release.sh` gebruikt dezelfde voorcontrole vóór de merge of revert. Ook door Git
+genegeerde bestanden tellen mee als ze in deze invoer vallen. Compose gebruikt
+uitsluitend `compose.yaml`; lokale overridebestanden blijven buiten de deploy.
+De release voert `check.sh` en zijn hulpscripts uit vanuit een tijdelijke kopie van
+de mergecommit. Lokale controlescripts blijven daardoor buiten die controle.
 De melding noemt maximaal twintig conflicterende paden en de oorzaak: merge
 (inclusief revert) of deploy-invoer. Andere bestanden, bijvoorbeeld `scripts/proef.sh`
 of een spec onder `.ai/features/`, blijven byte voor byte gelijk staan, ook bij

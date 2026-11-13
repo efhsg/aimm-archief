@@ -101,7 +101,7 @@ fail() {
 # Een aparte index houdt lokale staged wijzigingen buiten de mergecommit. Bij
 # afloop schuift alleen de oorspronkelijke index mee met de uiteindelijke HEAD;
 # read-tree -i raakt de werkbestanden niet en bewaart ongerelateerde staged inhoud.
-merge_index= original_index=
+merge_index= original_index= check_tree=
 cleanup() {
     result=$?
     if [ -n "$merge_index" ]; then
@@ -111,6 +111,7 @@ cleanup() {
         fi
         rm -f "$merge_index" "$merge_index.lock"
     fi
+    [ -z "$check_tree" ] || rm -rf -- "$check_tree"
     rm -f "$out" "$rc_file"
     exit "$result"
 }
@@ -167,7 +168,7 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "$root is geen Git-we
 current=$(git symbolic-ref -q --short HEAD)
 [ "$current" = main ] || refuse "de hoofdmap staat op ${current:-een losse HEAD}, niet op main"
 # -z: dezelfde letterlijke padrepresentatie als in deploy.sh.
-dirty_paths=$(git status --porcelain -z --untracked-files=all --no-renames |
+dirty_paths=$(git status --porcelain -z --untracked-files=all --ignored=traditional --no-renames |
     tr '\n\0' '\001\n' | sed 's/^...//')
 
 # Controleer het berekende resultaat, niet het verschil met de branchtip: main
@@ -238,7 +239,15 @@ undo() {
 
 check_and_push() {
     say "=== Laag 1 op het mergeresultaat $(short HEAD)"
-    run sh scripts/check.sh || undo "check.sh rood (exit $rc) op het mergeresultaat."
+    # Controleer uitsluitend gecommitte invoer, inclusief de scripts die check.sh
+    # aanroept. Lokale scripts en genegeerde bestanden blijven buiten deze kopie.
+    check_tree=$(mktemp -d "$root/artifacts/.release-check.XXXXXX") || undo "kan de controlemap niet maken."
+    run git archive --format=tar --output="$check_tree/source.tar" HEAD || undo "kan het mergeresultaat niet exporteren."
+    run tar -xf "$check_tree/source.tar" -C "$check_tree" || undo "kan het mergeresultaat niet uitpakken."
+    rm -f "$check_tree/source.tar"
+    run sh "$check_tree/scripts/check.sh" || undo "check.sh rood (exit $rc) op het mergeresultaat."
+    rm -rf -- "$check_tree"
+    check_tree=
     say "=== Push"
     run git push origin main || undo "push geweigerd (exit $rc)."
     git fetch --quiet origin main || fail "origin/main is na de push niet op te halen"

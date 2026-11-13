@@ -105,9 +105,10 @@ in_deploy_input() { # pad
     done <.dockerignore
     [ "$included" -eq 1 ]
 }
+# Ook genegeerde bestanden tellen mee: Git-ignore begrenst de Dockercontext niet.
 # -z: paden letterlijk, zonder de aanhalingstekens die Git bij een spatie zet; een
 # regelovergang in een naam wordt \001, zodat elk pad één regel blijft.
-changes=$(git status --porcelain -z --untracked-files=all --no-renames | tr '\n\0' '\001\n' |
+changes=$(git status --porcelain -z --untracked-files=all --ignored=traditional --no-renames | tr '\n\0' '\001\n' |
     sed 's/^...//' |
     while IFS= read -r path; do
         in_deploy_input "$path" && printf '%s\n' "$path"
@@ -162,7 +163,7 @@ stamp() {
     done | tee -a "$log"
 }
 
-dc() { docker compose --project-directory "$root" -p "$project" --env-file "$root/.env" "$@"; }
+dc() { docker compose -f "$root/compose.yaml" --project-directory "$root" -p "$project" --env-file "$root/.env" "$@"; }
 
 fail() {
     say "DEPLOY MISLUKT in stap $step: $*"

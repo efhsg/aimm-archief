@@ -140,7 +140,12 @@ probe_before=$(cksum <"$repo/scripts/proef.sh")
 printf '\n# verify-release: lokale staged wijziging\n' >>"$repo/.gitignore"
 must g add .gitignore
 staged_before=$(g diff --cached --binary -- .gitignore)
+# Lokale scripts mogen de gecommitte controleketen niet vervangen.
+printf 'exit 87\n' >"$repo/scripts/check.sh"
+printf 'exit 88\n' >"$repo/scripts/api-types.sh"
+local_checks_before=$(cat "$repo/scripts/check.sh" "$repo/scripts/api-types.sh" | cksum)
 release feature/proef-1
+[ "$(cat "$repo/scripts/check.sh" "$repo/scripts/api-types.sh" | cksum)" = "$local_checks_before" ] || fail "release wijzigde lokale controlescripts"
 [ "$release_rc" -eq 0 ] || fail "release faalde (exit $release_rc)"
 expect "Voorcontrole geslaagd"
 merge1=$(g rev-parse HEAD)
@@ -149,6 +154,7 @@ merge1=$(g rev-parse HEAD)
 expect "LAAG 1 GESLAAGD"
 expect_success_line "$(g rev-parse --short "$merge1")"
 expect "RELEASE GESLAAGD: merge $merge1"
+must g checkout --quiet -- scripts/check.sh scripts/api-types.sh
 [ "$(markdown)" = "$markdown_before" ] ||
     fail "de release wijzigde README.md of de niet-gevolgde spec"
 [ "$(cksum <"$repo/scripts/proef.sh")" = "$probe_before" ] || fail "release wijzigde scripts/proef.sh"
@@ -320,6 +326,8 @@ must g switch --quiet main
 printf '\n# verify-release: lokale staged wijziging\n' >>"$repo/.gitignore"
 must g add .gitignore
 staged_before=$(g diff --cached --binary -- .gitignore)
+printf 'exit 0\n' >"$repo/scripts/check.sh"
+local_check_before=$(cksum <"$repo/scripts/check.sh")
 before=$(state)
 release feature/rood
 [ "$release_rc" -eq 1 ] || fail "verwacht exit 1 bij rode check.sh; kreeg $release_rc"
@@ -329,6 +337,9 @@ expect "Lokale merge ongedaan; main is gelijk aan origin/main"
 [ "$(g diff --cached --binary -- .gitignore)" = "$staged_before" ] || fail "rollback wijzigde staged inhoud"
 must g reset --quiet HEAD -- .gitignore
 must g checkout --quiet -- .gitignore
+
+[ "$(cksum <"$repo/scripts/check.sh")" = "$local_check_before" ] || fail "rollback wijzigde lokale check.sh"
+must g checkout --quiet -- scripts/check.sh
 
 begin "Verschoven basis: exit 3, niets gewijzigd"
 branch_commit feature/verschoven backend/src/aimm/securities/__init__.py "# verify-release: wijziging 3"
@@ -347,6 +358,50 @@ expect "BASIS VERSCHOVEN"
 expect "backend/src/aimm/evidence/__init__.py"
 expect "Er is niets gewijzigd."
 [ "$(state)" = "$before" ] || fail "verschoven basis wijzigde de toestand"
+
+begin "Genegeerde deploy-invoer weigert voor branch en revert"
+for path in backend/src/aimm/local.py frontend/lokaal/map/notes.md; do
+    printf '%s\n' "$path" >>"$repo/.gitignore"
+    must mkdir -p "$(dirname "$repo/$path")"
+    printf 'lokale inhoud\n' >"$repo/$path"
+    content_before=$(cksum <"$repo/$path")
+    for mode in branch revert; do
+        before=$(state)
+        case $mode in
+            branch) release feature/notities ;;
+            revert) release --revert "$merge1" ;;
+        esac
+        [ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij genegeerd $path ($mode)"
+        expect "$path"
+        expect "deploy-invoer"
+        expect_not "=== Merge"
+        [ "$(state)" = "$before" ] || fail "weigering wijzigde toestand"
+        [ "$(cksum <"$repo/$path")" = "$content_before" ] || fail "weigering wijzigde $path"
+    done
+    must rm "$repo/$path"
+done
+must g checkout --quiet -- .gitignore
+
+begin "Merge schrijft een genegeerd pad buiten deploy-invoer: geweigerd"
+must g switch --quiet -c feature/genegeerd main
+must mkdir -p "$repo/scripts/lokaal"
+printf 'branchinhoud\n' >"$repo/scripts/lokaal/proef.sh"
+must g add scripts/lokaal/proef.sh
+must g commit --quiet -m "verify-release: genegeerd pad"
+must g switch --quiet main
+printf 'scripts/lokaal/\n' >>"$repo/.git/info/exclude"
+must mkdir -p "$repo/scripts/lokaal"
+printf 'lokale inhoud\n' >"$repo/scripts/lokaal/proef.sh"
+content_before=$(cksum <"$repo/scripts/lokaal/proef.sh")
+before=$(state)
+release feature/genegeerd
+[ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij genegeerde merge-overlap"
+expect "scripts/lokaal/proef.sh"
+expect "de merge raakt ongecommitte bestanden"
+expect_not "=== Merge"
+[ "$(state)" = "$before" ] || fail "weigering wijzigde toestand"
+[ "$(cksum <"$repo/scripts/lokaal/proef.sh")" = "$content_before" ] || fail "weigering wijzigde genegeerde inhoud"
+must rm "$repo/scripts/lokaal/proef.sh"
 
 begin "Revert van de eerste merge, langs dezelfde weg"
 printf '# lokale proef bij revert\n' >"$repo/scripts/proef.sh"
