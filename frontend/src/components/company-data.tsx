@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PartReport } from "@/components/dossier-overview";
+import type { PartReport, TodoPoint } from "@/components/dossier-overview";
+import type { CompanyFacts } from "@/components/dossier-setup";
 import { Loading } from "@/components/ui";
 import {
   ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, importDataset,
@@ -21,12 +22,56 @@ type Outcome = "geslaagd" | "actueel" | "deels mislukt" | "mislukt" | "geblokkee
 type Result = { outcome: Outcome; reason?: string; needsRead?: boolean };
 type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null };
 
-function target(security: Security, provider: string): string | null {
+// De unieke geldige bronidentifier van vandaag en de notering waaronder die staat; de
+// import van de API kiest dezelfde notering.
+function source(security: Security, provider: string): { code: string; listingId: string } | null {
   const today = new Date().toISOString().slice(0, 10);
-  const identifiers = security.listings.flatMap((listing) => listing.provider_identifiers)
+  const identifiers = security.listings.flatMap((listing) => listing.provider_identifiers
     .filter((item) => item.provider === provider && item.valid_from <= today &&
-      (item.valid_until === null || today <= item.valid_until));
-  return identifiers.length === 1 ? identifiers[0]?.code ?? null : null;
+      (item.valid_until === null || today <= item.valid_until))
+    .map((item) => ({ code: item.code, listingId: listing.id })));
+  return identifiers.length === 1 ? identifiers[0] ?? null : null;
+}
+
+const NAME: Record<DatasetStatus["dataset"], string> = {
+  eod: "Koersen", div: "Dividenden", splits: "Splitsingen", fundamentals: "Fundamentals",
+};
+
+// Te doen per oorzaak: zonder EODHD-identifier alleen dat punt; anders één punt voor alle
+// datasets die niet actueel zijn, met hun namen en de laatste leveranciersfout.
+function points(local: Local, eodhd: string | null, sourceListing: string | null): TodoPoint[] {
+  if (eodhd === null) {
+    return [{ key: "gegevens|eodhd", part: "gegevens", mono: false, what: "EODHD-identifier",
+      status: "ontbreekt", reason: "Alleen vast te leggen bij het aanmaken van een aandeel.", link: false }];
+  }
+  const open = local.datasets.filter((d) => d.listing_id === sourceListing && d.freshness !== "current");
+  if (open.length === 0) return [];
+  const names = (freshness: DatasetStatus["freshness"]) =>
+    [...new Set(open.filter((d) => d.freshness === freshness).map((d) => NAME[d.dataset]))];
+  const missing = names("missing");
+  const stale = names("stale");
+  const failure = open.flatMap((d) => d.last_failure ? [d.last_failure] : [])
+    .sort((a, b) => b.fetched_at.localeCompare(a.fetched_at))[0];
+  const reason = !local.available ? "De EODHD-sleutel ontbreekt in de API." : [
+    missing.length > 0 ? `Ontbreekt: ${missing.join(", ")}.` : "",
+    stale.length > 0 ? `Verouderd: ${stale.join(", ")}.` : "",
+    failure?.error ? `Laatste fout: ${failure.error}` : "",
+  ].filter(Boolean).join(" ");
+  return [{ key: "bedrijfsdata|datasets", part: "bedrijfsdata", mono: false, what: "Bedrijfsdata",
+    status: missing.length > 0 ? "ontbreekt" : "verouderd", reason }];
+}
+
+// De stand voor Inrichten: elke dataset met een geslaagde import en een geldige ESEF-import.
+// Alleen de notering met de EODHD-identifier telt; de import vult geen andere notering.
+function facts(local: Local, eodhd: string | null, esef: string | null, sourceListing: string | null): CompanyFacts {
+  const esefImports = (local.reports?.imports ?? []).filter((r) => r.outcome !== "failed");
+  const datasets = local.datasets.filter((d) => d.listing_id === sourceListing);
+  const times = [...datasets.flatMap((d) => d.last_success ? [d.last_success.fetched_at] : []),
+    ...esefImports.map((r) => r.fetched_at)].sort();
+  return {
+    eodhd, esef: esef !== null, keyMissing: !local.available, lastImport: times.at(-1) ?? null,
+    imported: datasets.length > 0 && datasets.every((d) => d.last_success !== null) && esefImports.length > 0,
+  };
 }
 
 export function CompanyData({ security, onLocked, onReport, onChanged, onIdentity }: {
@@ -38,13 +83,22 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const [results, setResults] = useState<Partial<Record<Part, Result>>>({});
   const [busy, setBusy] = useState(false);
   const [handled, setHandled] = useState<number | null>(null);
+  // De stand voor Inrichten, bij de lezing (`request`) waaruit ze komt: tijdens een (her)lezing
+  // geldt de vorige stand niet ("reading"), na een leesfout is ze onbekend ("failed") tot een
+  // volgende geslaagde lezing. Een andere identiteit start een nieuwe lezing.
+  const [readState, setReadState] = useState<{ request: string; value: "reading" | "read" | "failed" } | null>(null);
   const pending = useRef(false);
   const callbacks = useRef({ onLocked, onReport, onChanged });
   useEffect(() => { callbacks.current = { onLocked, onReport, onChanged }; }, [onLocked, onReport, onChanged]);
   const listing = security.listings[0];
   const listingLabel = listing ? `${listing.symbol} ${listing.exchange}` : security.name;
-  const esef = target(security, "esef");
-  const eodhd = target(security, "eodhd");
+  const esef = source(security, "esef")?.code ?? null;
+  const eodhdSource = source(security, "eodhd");
+  const eodhd = eodhdSource?.code ?? null;
+  const eodhdListing = eodhdSource?.listingId ?? null;
+  const request = `${security.id}|${esef ?? ""}|${eodhd ?? ""}`;
+  const reading = readState?.request === request ? readState.value : "reading";
+  const setReading = (value: "reading" | "read" | "failed") => setReadState({ request, value });
 
   async function read(signal: AbortSignal): Promise<Local> {
     const [datasets, available, reports] = await Promise.all([
@@ -58,11 +112,11 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     async function load() {
       try {
         const value = await read(controller.signal);
-        if (!controller.signal.aborted) { setLocal(value); setError(null); }
+        if (!controller.signal.aborted) { setLocal(value); setError(null); setReading("read"); }
       } catch (failure) {
         if (controller.signal.aborted) return;
         if (isUnauthorized(failure)) callbacks.current.onLocked();
-        else { setError(errorMessage(failure)); callbacks.current.onReport?.({ points: [], failed: true }); }
+        else unread(failure);
       }
     }
     void load();
@@ -72,13 +126,12 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   }, [security.id, esef, eodhd]);
 
   useEffect(() => {
-    if (!local) return;
-    callbacks.current.onReport?.({ points: local.datasets.filter((d) => d.freshness !== "current").map((d) => ({
-      key: `bedrijfsdata|${d.listing_id}|${d.dataset}`, part: "bedrijfsdata", mono: false,
-      what: LABEL[d.dataset], status: d.freshness === "missing" ? "ontbreekt" : "verouderd",
-      reason: d.last_failure?.error ?? "Importeer de bedrijfsdata vanuit dit dossier.",
-    })) });
-  }, [local]);
+    if (reading === "failed") callbacks.current.onReport?.({ points: [], failed: true });
+    else if (local) callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing),
+      data: facts(local, eodhd, esef, eodhdListing), loading: reading === "reading" });
+    // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
+    else callbacks.current.onReport?.({ points: [], loading: true });
+  }, [local, reading, eodhd, esef, eodhdListing]);
 
   function blocked(part: Part): string | undefined {
     if (part === "esef") return esef ? undefined : "Geen geldige ESEF-identifier";
@@ -86,11 +139,19 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     if (!local?.available) return "EODHD-sleutel ontbreekt in de API";
   }
 
+  // Na een leesfout is de stand onbekend: het overzicht toont dan geen oude stappen of punten.
+  function unread(failure: unknown) {
+    setError(errorMessage(failure));
+    setReading("failed");
+  }
+
   async function reread(part?: Part) {
     setError(null);
+    setReading("reading");
     try {
       const value = await read(new AbortController().signal);
       setLocal(value);
+      setReading("read");
       // Een oud succes bewijst de afloop van een nieuwe poging niet. Houd onbekend
       // zichtbaar; alleen de blokkade voor een expliciete volgende poging wordt opgeheven.
       setResults((old) => Object.fromEntries(Object.entries(old).map(([key, result]) =>
@@ -98,7 +159,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
       callbacks.current.onChanged?.();
     } catch (failure) {
       if (isUnauthorized(failure)) callbacks.current.onLocked();
-      else setError(errorMessage(failure));
+      else unread(failure);
     }
   }
 
@@ -153,14 +214,16 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           // Onafhankelijke leveranciersfouten houden andere onderdelen niet tegen.
         }
         // De POST-uitkomst staat vast. Een leesfout verandert die niet en telt niet opnieuw.
+        setReading("reading");
         try {
           current = await read(new AbortController().signal);
           setLocal(current);
+          setReading("read");
           callbacks.current.onChanged?.();
         } catch (failure) {
           setResults((old) => ({ ...old, [part]: { ...old[part]!, needsRead: true } }));
           if (isUnauthorized(failure)) callbacks.current.onLocked();
-          else setError(errorMessage(failure));
+          else unread(failure);
           break;
         }
       }

@@ -1862,6 +1862,8 @@ export interface components {
         /**
          * PeriodProposal
          * @description Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat.
+         *
+         *     `label` is het voorgestelde boekjaarlabel; bevestigd wordt de waarde die de gebruiker kiest.
          */
         PeriodProposal: {
             /**
@@ -1876,6 +1878,8 @@ export interface components {
             end: string;
             /** Report Ids */
             report_ids: string[];
+            /** Label */
+            label: string;
         };
         /**
          * PriceObservation

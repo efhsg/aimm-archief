@@ -105,7 +105,8 @@ export function SecurityDossier({ id, open = null }: {
     <DossierTiles snapshot={snapshot.state} reports={reports} />
     <SectionNav reports={reports} />
     <div id="overzicht" className="dossier-part">
-      <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports} />
+      <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports}
+        onIdentity={() => setIdentityOpen(true)} />
     </div>
     <div id="bevestiging" className="dossier-part">
       <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}

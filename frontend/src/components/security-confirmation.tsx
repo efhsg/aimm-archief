@@ -5,6 +5,7 @@ import { FiscalCalendarStep } from "@/components/fiscal-calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { PartReport, TodoPoint } from "@/components/dossier-overview";
+import { calendarPoint, type YearFacts } from "@/components/dossier-setup";
 import { Badge, Loading } from "@/components/ui";
 
 import {
@@ -25,8 +26,10 @@ import {
   type SourceValueInfo,
 } from "@/lib/api-client";
 
+// `request` is de lezing waaruit een bevestiging komt; wijkt die af van de lopende lezing,
+// dan is de getoonde bevestiging oud en laadt het onderdeel opnieuw.
 type State = { status: "loading" } | { status: "error"; message: string } |
-  { status: "ready"; confirmation: Confirmation };
+  { status: "ready"; confirmation: Confirmation; request: string };
 
 // Eén open formulier tegelijk; `key` is de regel, `target` de bronwaarde, waarneming of keuze.
 type Form =
@@ -82,21 +85,26 @@ function completenessNote(unusable: number, total: number): string {
   return `Dat zegt niets over volledigheid: ${unusable} van ${total} combinaties hebben nog geen bruikbare waarde.`;
 }
 
-// Wat dit onderdeel aan Te doen doorgeeft: combinaties waarvoor Evidence `attention` zet,
-// en een ontbrekende ESEF-identifier (de rapportage-identiteit) volgens de API.
-function report(confirmation: Confirmation): PartReport {
-  const points: TodoPoint[] = confirmation.rows.filter((row) => row.attention !== null).map((row) => ({
+// Wat dit onderdeel aan Te doen doorgeeft: een onvolledige boekjaarkalender, combinaties
+// waarvoor Evidence `attention` zet, en een ontbrekende ESEF-identifier (de
+// rapportage-identiteit) volgens de API. `years` is de boekjaarkalender voor Inrichten.
+function report(confirmation: Confirmation, years: YearFacts | "failed" | undefined): PartReport {
+  const calendar = years && years !== "failed" ? calendarPoint(years) : null;
+  const points: TodoPoint[] = calendar ? [calendar] : [];
+  points.push(...confirmation.rows.filter((row) => row.attention !== null).map((row): TodoPoint => ({
     key: `bevestiging|${rowKey(row)}`, part: "bevestiging", mono: true,
     what: `${row.concept} ${row.period_label ?? row.on_date ?? ""}`.trim(),
     status: row.status, reason: row.attention ?? "",
-  }));
+  })));
   if (confirmation.missing_sources.includes("esef")) {
     points.push({ key: "gegevens|esef", part: "gegevens", mono: false, what: "Rapportage-identiteit",
       status: "ontbreekt", reason: "Geen ESEF-identifier: deze bron ontbreekt in de bevestiging." });
   }
   const total = confirmation.rows.length;
   const unusable = confirmation.rows.filter((row) => !row.usable).length;
-  return { points, usable: { count: total - unusable, total, note: completenessNote(unusable, total) } };
+  const attention = confirmation.rows.filter((row) => row.attention !== null).length;
+  return { points, years, usable: { count: total - unusable, total, attention,
+    note: total > 0 ? completenessNote(unusable, total) : null } };
 }
 
 function checkLine(check: FilingCheck): string {
@@ -117,19 +125,26 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   const [filter, setFilter] = useState("aandacht");
   const [form, setForm] = useState<Form | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [years, setYears] = useState<YearFacts | "failed">();
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
+  const request = `${securityId}|${identity}|${reload}`;
+  const stale = state.status === "ready" && state.request !== request;
   useEffect(() => {
     if (state.status === "error") reported.current?.({ points: [], failed: true });
-    if (state.status === "ready") reported.current?.(report(state.confirmation));
-  }, [state]);
+    if (state.status === "ready") reported.current?.({ ...report(state.confirmation, years), loading: stale });
+    // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
+    if (state.status === "loading") reported.current?.({ points: [], loading: true });
+  }, [state, years, stale]);
 
   useEffect(() => {
     const controller = new AbortController();
     getConfirmation(securityId, controller.signal).then(
-      (confirmation) => { if (!controller.signal.aborted) setState({ status: "ready", confirmation }); },
+      (confirmation) => {
+        if (!controller.signal.aborted) setState({ status: "ready", confirmation, request: `${securityId}|${identity}|${reload}` });
+      },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(error)) locked.current();
@@ -145,15 +160,19 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
     setReload((value) => value + 1);
   }
 
+  // De boekjaarkalender blijft in elke toestand op dezelfde plek gemonteerd, zodat een
+  // mislukte herlezing van Bevestiging haar veldwaarden en regelmeldingen niet wist; zelfde
+  // positie en `key` in beide takken.
+  const calendarStep = <div key="boekjaarkalender" hidden={state.status !== "ready"}>
+    <FiscalCalendarStep securityId={securityId} revision={identity} onLocked={onLocked}
+      onSaved={() => setReload((value) => value + 1)} onYears={setYears} /></div>;
   const head = <div className="card-h"><h3>Bevestiging</h3></div>;
-  if (state.status === "loading") {
-    return <section aria-label="Bevestiging" className="card">{head}
-      <div className="card-b"><Loading>Bevestiging laden…</Loading></div></section>;
-  }
-  if (state.status === "error") {
-    return <section aria-label="Bevestiging" className="card">{head}<div className="card-b"><div role="alert"><p>{state.message}</p>
-      <button type="button" onClick={() => { setState({ status: "loading" }); setReload((value) => value + 1); }}>
-        Opnieuw proberen</button></div></div></section>;
+  if (state.status !== "ready") {
+    return <section aria-label="Bevestiging" className="card">{head}<div className="card-b">
+      {state.status === "loading" ? <Loading>Bevestiging laden…</Loading> : <div role="alert"><p>{state.message}</p>
+        <button type="button" onClick={() => { setState({ status: "loading" }); setReload((value) => value + 1); }}>
+          Opnieuw proberen</button></div>}
+      {calendarStep}</div></section>;
   }
   const { confirmation } = state;
   const labels = confirmation.calendar.map((period) => period.label);
@@ -172,8 +191,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
           Geen {source === "esef" ? "ESEF" : "EODHD"}-identifier: deze bron ontbreekt in de bevestiging.
         </p>
       ))}
-      <FiscalCalendarStep securityId={securityId} revision={identity} onLocked={onLocked}
-        onSaved={() => setReload((value) => value + 1)} />
+      {calendarStep}
       {confirmation.calendar.length === 0 ? null : <>
         {confirmation.gaps.length > 0 && (
           <div aria-label="Kalendertekorten">
@@ -185,8 +203,9 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
         )}
         <p className="muted">
           Bronregel {confirmation.source_rule}: een eenduidige ESEF-waarde telt automatisch; EODHD is daarnaast
-          informatief. Bruikbaar in een nieuw snapshot: {confirmation.rows.length - unusable} van{" "}
-          {confirmation.rows.length} combinaties ({unusable} zonder bruikbare waarde).
+          informatief.{confirmation.rows.length > 0 && <> Bruikbaar in een nieuw snapshot:{" "}
+          {confirmation.rows.length - unusable} van {confirmation.rows.length} combinaties ({unusable} zonder
+          bruikbare waarde).</>}
         </p>
         <div className="toolbar">
           <label htmlFor={`confirmation-filter-${securityId}`}>Toon</label>
@@ -208,7 +227,8 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
         {notice && <p role="status">{notice}</p>}
         {rows.length === 0 ? (
           <p className="empty">{filter === "aandacht"
-            ? `Geen aandachtspunten. ${completenessNote(unusable, confirmation.rows.length)}`
+            ? `Geen aandachtspunten.${confirmation.rows.length > 0
+              ? ` ${completenessNote(unusable, confirmation.rows.length)}` : ""}`
             : "Geen combinaties bij dit filter."}</p>
         ) : (
           <ul className="rows confirmation" aria-label="Combinaties">

@@ -940,11 +940,15 @@ class InvalidFiscalPeriodError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class PeriodProposal:
-    """Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat."""
+    """Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat.
+
+    `label` is het voorgestelde boekjaarlabel; bevestigd wordt de waarde die de gebruiker kiest.
+    """
 
     start: date
     end: date
     report_ids: tuple[str, ...]
+    label: str
 
 
 # Onafhankelijke bronsoorten (besluit 9); twee ESEF-filings zijn één bronsoort, net als

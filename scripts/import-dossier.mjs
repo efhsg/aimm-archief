@@ -36,6 +36,70 @@ export default async function importDossier(page, flags, expect) {
     return JSON.parse(response.body);
   };
   const screenshot = async (label) => console.log(`SCREENSHOT ${label} ${(await page.screenshot({ fullPage: true })).toString("base64")}`);
+  // De plakkende sectienavigatie viel anders over de kop van het onderdeel.
+  const shoot = async (label, target) => console.log(`SCREENSHOT ${label} ${(await target.screenshot({
+    style: ".section-nav { visibility: hidden; }" })).toString("base64")}`);
+  // Beeld van één onderdeel op 1280 en 375 px, licht en donker, voor de vergelijking met de
+  // artboards. Op 375 px: geen horizontale overloop van de pagina, en met `box` ook een beeld
+  // na scrollen van die tabel naar rechts. Daarna weer 1280 px licht.
+  const views = async (label, target, box) => {
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const scheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme: scheme });
+        const name = `${label}-${width}-${scheme === "light" ? "licht" : "donker"}`;
+        if (width === 375) {
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `horizontale overloop: ${name}`);
+        }
+        await target.scrollIntoViewIfNeeded();
+        await shoot(name, target);
+        if (width === 375 && box) {
+          await box.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+          assert(await box.evaluate((element) => element.scrollLeft > 0), `tabel scrolt niet: ${name}`);
+          await shoot(`${name}-rechts`, target);
+          await box.evaluate((element) => { element.scrollLeft = 0; });
+        }
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.emulateMedia({ colorScheme: "light" });
+    console.log(`BEELD ${label}: 1280 en 375 px, licht en donker${box ? ", tabel op 375 px ook naar rechts" : ""}; geen horizontale overloop`);
+  };
+  // Het blok Inrichten: de huidige stap als "stap <n> <badge>", of null zonder blok.
+  const overview = page.getByRole("region", { name: "Overzicht", exact: true });
+  const steps = overview.getByRole("list", { name: "Inrichten", exact: true });
+  const stand = async () => {
+    if (await steps.count() === 0) return null;
+    const items = await steps.getByRole("listitem").all();
+    const current = [];
+    for (const [index, item] of items.entries()) {
+      if (await item.getAttribute("aria-current") === "step") current.push(`stap ${index + 1} ${await item.locator(".badge").innerText()}`);
+    }
+    return current.join(", ");
+  };
+  // Controleert de stand (null: geen blok, wel Kerncijfers), print één regel en maakt een
+  // screenshot op 1280 px licht. Bij "nu" heeft alleen de huidige stap de primaire knop;
+  // bij "geblokkeerd" heeft het blok geen knop.
+  const inrichten = async (label, expected) => {
+    if (expected === null) {
+      await expect(steps).toHaveCount(0, { timeout: 30_000 });
+      await expect(overview.getByRole("table", { name: "Kerncijfers", exact: true })).toBeVisible({ timeout: 30_000 });
+      console.log(`INRICHTEN ${label} geen blok`);
+    } else {
+      await expect.poll(stand, { timeout: 30_000 }).toMatch(expected);
+      const value = await stand();
+      const number = Number(/^stap (\d)/.exec(value)[1]);
+      await expect(overview).toContainText(`stap ${number} van 5`);
+      const primary = steps.locator(".btn-primary");
+      if (value.endsWith(" nu")) {
+        await expect(primary).toHaveCount(1);
+        await expect(steps.locator('li[aria-current="step"] .btn-primary')).toHaveCount(1);
+      } else await expect(primary).toHaveCount(0);
+      console.log(`INRICHTEN ${label} ${value}`);
+    }
+    await screenshot(`inrichten-${label}`);
+    if (expected !== null) await views(`blok-${label}`, steps.locator(".."));
+  };
   const state = async (label) => {
     const value = { calendar: await get(base + "/fiscal-calendar"), snapshots: await get(base + "/snapshots"),
       confirmation: await get(base + "/confirmation") };
@@ -47,7 +111,7 @@ export default async function importDossier(page, flags, expect) {
   const section = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
   const confirmation = page.getByRole("region", { name: "Bevestiging", exact: true });
   await section.getByRole("table").waitFor();
-  await confirmation.getByLabel("Boekjaarkalender").waitFor();
+  await confirmation.getByLabel("Boekjaarkalender").first().waitFor();
   if (reloadOnly) {
     await expect(confirmation.getByRole("option", { name: "Periode 2025", exact: true })).toBeAttached();
     await screenshot("herstart");
@@ -61,6 +125,12 @@ export default async function importDossier(page, flags, expect) {
   assert.equal(before.calendar.calendar.length, 0);
   assert.equal(before.calendar.proposals.length, 0);
   await expect(confirmation).toContainText("nog geen bruikbare ESEF-jaarperioden");
+  await inrichten("voor-identiteit", /^stap 1 nu$/);
+  // Zonder combinaties nergens "0 van 0".
+  assert.equal(before.confirmation.rows.length, 0);
+  const main = page.getByRole("main");
+  await expect(main).not.toContainText("0 van 0");
+  await expect(main).not.toContainText("bruikbaar 0 / 0");
   await screenshot("leeg-voorbereiding");
 
   const all = section.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true });
@@ -89,8 +159,10 @@ export default async function importDossier(page, flags, expect) {
     await screenshot("div-hersteld");
   }
 
-  // De link opent alleen de bestaande zoekactie; eerst Zoeken, dan expliciet Bevestigen.
-  await section.getByRole("link", { name: "Rapportage-identiteit zoeken", exact: true }).click();
+  // Naar Gegevens in Inrichten opent alleen de bestaande zoekactie, zoals de link
+  // "Rapportage-identiteit zoeken"; eerst Zoeken, dan expliciet Bevestigen.
+  await expect(section.getByRole("link", { name: "Rapportage-identiteit zoeken", exact: true })).toBeVisible();
+  await steps.getByRole("link", { name: "Naar Gegevens", exact: true }).click();
   const identity = page.getByRole("region", { name: "Rapportage-identiteit", exact: true });
   await expect(identity.getByRole("button", { name: "Zoeken", exact: true })).toBeVisible();
   const preSearch = await get(base);
@@ -109,14 +181,28 @@ export default async function importDossier(page, flags, expect) {
   assert.deepEqual((await get(base + "/fiscal-calendar")).calendar, []);
   assert.deepEqual(await get(base + "/snapshots"), before.snapshots);
   await screenshot("vijf-uitkomsten");
+  await inrichten("na-import", /^stap 3 nu$/);
+  // Op 375 px donker: geen horizontale overloop van de pagina.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(overview).toContainText("stap 3 van 5");
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "horizontale overloop op 375 px");
+  await screenshot("inrichten-na-import-375-donker");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.emulateMedia({ colorScheme: "light" });
+  console.log("INRICHTEN na-import 375 px donker: geen horizontale overloop");
   await section.getByRole("link", { name: "Gegevens controleren", exact: true }).click();
-  const calendar = confirmation.getByLabel("Boekjaarkalender");
-  const proposal = calendar.locator("form").filter({ hasText: "2024-12-30 tot en met 2025-12-28" });
-  await expect(proposal).toBeVisible({ timeout: 30_000 });
+  const table = confirmation.getByRole("table", { name: "Boekjaarkalender", exact: true });
+  // Het voorgestelde label komt van de API en staat al in het veld.
+  await expect(table.getByRole("textbox", { name: "Boekjaarlabel 2024-12-30 t/m 2025-12-28", exact: true }))
+    .toHaveValue("2025", { timeout: 30_000 });
+  await views("kalendertabel", table.locator("xpath=ancestor::div[@aria-label='Boekjaarkalender'][1]"),
+    table.locator("xpath=.."));
   const preConfirm = await state("voor-kalenderbevestiging");
   assert.equal(preConfirm.calendar.calendar.length, 0);
-  await proposal.getByLabel("Boekjaarlabel").fill("2025");
-  await proposal.getByRole("button", { name: "Periode bevestigen", exact: true }).click();
+  const confirmYears = confirmation.getByRole("button", { name: /^\d+ boekja(ar|ren) bevestigen$/ });
+  if (dry) await conflictInRow(preConfirm.calendar.proposals, base, confirmation);
+  else await confirmYears.click();
   await expect(confirmation.getByRole("option", { name: "Periode 2025", exact: true })).toBeAttached({ timeout: 30_000 });
   const after = await state("na-kalenderbevestiging");
   const period = after.calendar.calendar.find((p) => p.label === "2025");
@@ -127,6 +213,7 @@ export default async function importDossier(page, flags, expect) {
   assert.deepEqual(after.snapshots, before.snapshots);
   const revenue = after.confirmation.rows.find((r) => r.concept === "netto_omzet" && r.period_label === "2025");
   assert(revenue.values.some((v) => v.source === "esef" && Number(v.value) === 92352000000));
+  await inrichten("na-kalender", /^stap [45] nu$/);
   await confirmation.getByLabel("Toon").selectOption("2025");
   // Ook de kalenderlacunes noemen netto_omzet; selecteer de benoemde combinatie.
   const row = confirmation.getByRole("listitem", {
@@ -149,6 +236,12 @@ export default async function importDossier(page, flags, expect) {
   assert.deepEqual((await get(base + "/company-data")).datasets.map((d) => d.last_success?.fetched_at),
     prior.datasets.map((d) => d.last_success?.fetched_at));
   await screenshot("herhaling-actueel");
+
+  // Het eerste snapshot: daarna geen blok Inrichten meer, wel Kerncijfers.
+  const snapshots = page.getByRole("region", { name: "Snapshots", exact: true });
+  await snapshots.getByRole("button", { name: "Snapshot maken", exact: true }).click();
+  await expect(snapshots.getByRole("status")).toContainText("Snapshot nieuw", { timeout: 60_000 });
+  await inrichten("na-snapshot", null);
 
   if (dry) {
     const count = requests.length;
@@ -224,6 +317,122 @@ export default async function importDossier(page, flags, expect) {
       .toContainText("nog geen bruikbare ESEF-jaarperioden");
     console.log("LEEG REGISTER: kalender en voorstellen leeg; geen geslaagde import");
     await screenshot("leeg-register");
+    await rejectedAndEdited();
   }
   console.log("IMPORT BROWSER GESLAAGD");
+
+  // Volgt elke POST naar de boekjaarkalender; `answer(n)` geeft voor de n-de POST een
+  // geïnjecteerde status, of undefined om door te laten.
+  async function watchPosts(answer) {
+    const posts = [];
+    await page.route("**/fiscal-calendar", async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST") return route.continue();
+      posts.push(request.postDataJSON());
+      const status = answer(posts.length);
+      if (status === undefined) return route.continue();
+      return route.fulfill({ status, headers: { "X-Request-ID": "fixture" },
+        json: { detail: `Gecontroleerde weigering ${status}` } });
+    });
+    return posts;
+  }
+  // Functiedeclaraties, geen const: ze worden al vóór deze regels aangeroepen (hoisting).
+  function field(scope, proposal) {
+    return scope.getByRole("textbox", { name: `Boekjaarlabel ${proposal.start} t/m ${proposal.end}`, exact: true });
+  }
+  function button(scope, count) {
+    return scope.getByRole("button", { name: count === 1 ? "1 boekjaar bevestigen" : `${count} boekjaren bevestigen`, exact: true });
+  }
+
+  // Geval 1: alle perioden gekozen, de middelste (of bij minder dan drie de laatste) krijgt
+  // 409. De andere staan daarna in de kalender; de geweigerde blijft met melding en label,
+  // en een tweede klik verstuurt alleen die periode.
+  async function conflictInRow(proposals, path, scope) {
+    const count = proposals.length;
+    const target = count >= 3 ? 2 : count;
+    const rejected = proposals[target - 1];
+    const posts = await watchPosts((n) => (n === target ? 409 : undefined));
+    await button(scope, count).click();
+    const table = scope.getByRole("table", { name: "Boekjaarkalender", exact: true });
+    await expect(table.getByRole("alert")).toContainText("Gecontroleerde weigering 409", { timeout: 30_000 });
+    await expect(table.getByRole("textbox")).toHaveCount(1, { timeout: 30_000 });
+    assert.deepEqual(posts, proposals.map((p) => ({ label: p.label, start: p.start, end: p.end })));
+    const view = await get(path + "/fiscal-calendar");
+    assert.deepEqual(view.proposals.map((p) => p.start), [rejected.start]);
+    assert.deepEqual(view.calendar.map((p) => p.start).sort(),
+      proposals.filter((p) => p !== rejected).map((p) => p.start).sort());
+    await expect(field(scope, rejected)).toHaveValue(rejected.label);
+    await screenshot("kalender-409");
+    await page.unroute("**/fiscal-calendar");
+    const again = await watchPosts(() => undefined);
+    await button(scope, 1).click();
+    await expect(table).toHaveCount(0, { timeout: 30_000 });
+    assert.deepEqual(again, [{ label: rejected.label, start: rejected.start, end: rejected.end }]);
+    await page.unroute("**/fiscal-calendar");
+    console.log(`BEVESTIGINGSREEKS 1 GESLAAGD: ${count} perioden, 409 op POST ${target}; tweede klik alleen ${rejected.start}`);
+  }
+
+  // Geval 3 en 2, op een eigen fixture-onderneming met drie ESEF-jaarperioden: een 401 op de
+  // tweede POST stopt de reeks; daarna een leeg en een aangepast label.
+  async function rejectedAndEdited() {
+    const created = await page.evaluate(async (data) => {
+      const answer = await fetch("/api/v1/securities", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+      });
+      return { status: answer.status, body: await answer.text() };
+    }, {
+      company_name: "Kalender fixture", name: "Kalender fixture", isin: "NL000KLDR008", share_class: "Gewoon",
+      listings: [{ exchange: "XAMS", symbol: "KLDR", currency: "EUR", quote_unit: "1",
+        provider_identifiers: [{ provider: "esef", code: "724500KLDR00000000X1", valid_from: "2026-01-01" }] }],
+    });
+    assert.equal(created.status, 201, created.body);
+    const id = JSON.parse(created.body).id;
+    const path = `/api/v1/securities/${id}`;
+    const open = async () => {
+      await page.goto(`${origin}/aandelen/${id}`);
+      await page.getByRole("region", { name: "Bedrijfsdata", exact: true }).getByRole("table").waitFor();
+      return page.getByRole("region", { name: "Bevestiging", exact: true });
+    };
+    let scope = await open();
+    const data = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
+    await data.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true }).click();
+    await expect(data).toContainText("Afgehandeld: 5 van 5", { timeout: 120_000 });
+    const table = () => scope.getByRole("table", { name: "Boekjaarkalender", exact: true });
+    await expect(table().getByRole("textbox")).toHaveCount(3, { timeout: 30_000 });
+    const proposals = (await get(path + "/fiscal-calendar")).proposals;
+    assert.equal(proposals.length, 3);
+
+    // Geval 3: 401 op de tweede POST; geen derde POST, het ontgrendelscherm verschijnt.
+    const posts = await watchPosts((n) => (n === 2 ? 401 : undefined));
+    await button(scope, 3).click();
+    await page.getByRole("button", { name: "Ontgrendelen", exact: true }).waitFor();
+    await page.waitForTimeout(1_000);
+    assert.equal(posts.length, 2);
+    await screenshot("kalender-401");
+    await page.unroute("**/fiscal-calendar");
+    const locked = await get(path + "/fiscal-calendar");
+    assert.deepEqual(locked.calendar.map((p) => p.start), [proposals[0].start]);
+    console.log("BEVESTIGINGSREEKS 3 GESLAAGD: 401 op POST 2, geen derde POST, ontgrendelscherm");
+
+    // Geval 2: een leeg en een aangepast label. Alleen de aangepaste gaat uit, met precies
+    // die waarde; de lege blijft een voorstel met een leeg veld, ook na het herlezen.
+    scope = await open();
+    const [empty, edited] = proposals.slice(1);
+    const custom = String(Number(edited.label) + 1);
+    await expect(field(scope, empty)).toHaveValue(empty.label, { timeout: 30_000 });
+    await field(scope, empty).fill("");
+    await field(scope, edited).fill(custom);
+    const sent = await watchPosts(() => undefined);
+    await button(scope, 1).click();
+    await expect(table().getByRole("textbox")).toHaveCount(1, { timeout: 30_000 });
+    assert.deepEqual(sent, [{ label: custom, start: edited.start, end: edited.end }]);
+    await page.unroute("**/fiscal-calendar");
+    const view = await get(path + "/fiscal-calendar");
+    assert.deepEqual(view.proposals.map((p) => p.start), [empty.start]);
+    assert.equal(view.calendar.find((p) => p.start === edited.start)?.label, custom);
+    await expect(field(scope, empty)).toHaveValue("");
+    await expect(button(scope, 0)).toBeDisabled();
+    await screenshot("kalender-leeg-en-aangepast");
+    console.log(`BEVESTIGINGSREEKS 2 GESLAAGD: leeg label blijft voorstel; aangepast label ${custom} in de kalender`);
+  }
 }

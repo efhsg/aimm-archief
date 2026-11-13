@@ -1043,6 +1043,102 @@ dd {
   }
 }
 
+/* Inrichten: de stappen tot het eerste snapshot; de status staat in tekst (badge). */
+.setup-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.setup-h h4 {
+  margin: 0;
+}
+
+.setup-steps {
+  margin: var(--s3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Nummer, tekst en rechts de primaire knop; die valt onder de tekst als de regel te smal is. */
+.setup-steps > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.setup-steps > li:last-child {
+  border-bottom: none;
+}
+
+.setup-steps > li[aria-current="step"] {
+  background: var(--elevated);
+}
+
+.setup-text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.setup-steps > li > .btn {
+  flex: none;
+  margin-left: auto;
+}
+
+/* Telefoon: de knop vult de tekstkolom, onder de tekst (nummer 28 px + tussenruimte). */
+@media (max-width: 480px) {
+  .setup-text {
+    flex-basis: 0;
+  }
+
+  .setup-steps > li > .btn {
+    flex: 1 1 100%;
+    margin-left: calc(28px + var(--s3));
+  }
+}
+
+.setup-steps .step {
+  flex: none;
+  margin: 0;
+}
+
+.setup-steps p {
+  margin: 0 0 var(--s1);
+}
+
+.setup-title strong {
+  margin-right: var(--s1);
+}
+
+.setup-done .step,
+.setup-later .step {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+}
+
+.setup-later .setup-title {
+  color: var(--text-2);
+}
+
+.setup-later .setup-title strong {
+  font-weight: 400;
+}
+
+.setup-steps [role="alert"] {
+  margin-top: var(--s2);
+}
+
+/* Het boekjaarlabel in de kalendertabel: vier cijfers. */
+.year-label {
+  width: 9ch;
+}
+
 .cell-sub {
   display: block;
   color: var(--text-2);

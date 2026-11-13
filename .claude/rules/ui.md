@@ -25,10 +25,10 @@ oorspronkelijke uitwerking staat in de gearchiveerde
 
   | Badge | Teksten |
   |---|---|
-  | `badge-ok` | bevestigd, extractie gereed, rapportage-identiteit bevestigd |
-  | `badge-info` | leidend, extractie bezig |
+  | `badge-ok` | bevestigd, extractie gereed, rapportage-identiteit bevestigd, klaar |
+  | `badge-info` | leidend, extractie bezig, nu |
   | `badge-neutral` | één bron, Fictief |
-  | `badge-warn` | keuze nodig, conflict, geen tekst, verouderd, ingetrokken, onvolledig |
+  | `badge-warn` | keuze nodig, conflict, geen tekst, verouderd, ingetrokken, onvolledig, geblokkeerd |
   | `badge-err` | ontbrekend, ongeldig, mislukt, ontbreekt |
 
 - **Mono** (IBM Plex Mono, `tabular-nums`) alleen voor getallen, identifiers (ISIN, LEI,
@@ -49,6 +49,7 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   | aandeel | het effect dat Erwin volgt | effect (behalve het veld in Nieuw aandeel) |
   | notering | aandeel op één beurs, met ticker en valuta | listing |
   | dossier | alles over één aandeel op één pagina | aandeelpagina |
+  | inrichten | een dossier brengen tot het eerste snapshot | — |
   | rapportage-identiteit | de ESEF-identifier (LEI) van de onderneming | ESEF-identiteit; ESEF-identifier in nieuwe tekst |
   | boekjaarkalender | de bevestigde boekjaren met hun label | kalender, losstaand |
   | bevestiging, bevestigen | vaststellen welke waarde telt | goedkeuren, accepteren |

@@ -748,8 +748,19 @@ def propose_fiscal_years(
         if period not in known:
             found.setdefault(period, set()).add(financial.report_id)
     return tuple(
-        PeriodProposal(start, end, tuple(sorted(found[start, end]))) for start, end in sorted(found)
+        PeriodProposal(start, end, tuple(sorted(found[start, end])), _year_label(start, end))
+        for start, end in sorted(found)
     )
+
+
+def _year_label(start: date, end: date) -> str:
+    """Het kalenderjaar met de meeste dagen in de periode (begin en einde inclusief); bij
+    gelijkspel het jaar van de einddatum."""
+    days = {
+        year: (min(end, date(year, 12, 31)) - max(start, date(year, 1, 1))).days + 1
+        for year in range(start.year, end.year + 1)
+    }
+    return str(max(reversed(days), key=lambda year: days[year]))
 
 
 _CONCEPTS = {concept.key: concept for concept in CATALOG}
