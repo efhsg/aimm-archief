@@ -100,3 +100,36 @@
   acceptatieomgeving) staan open voor de acceptatiefase.
 
 Zelfcontrole: 1 punt hersteld (Correct: de primaire knop in het blok had `btn-sm`, 32 px, en is nu 44 px).
+
+## Herstelronde 1 (R1-F1, R1-F2, R1-F3)
+
+Start: `6ca65b7`; herstelcommit `b4ceabf`.
+
+- **R1-F1** (regel: een hulpfunctie bestaat vóór haar eerste aanroep). `field` en `button` in
+  `scripts/import-dossier.mjs` zijn nu functiedeclaraties in plaats van `const`. Ze worden
+  daardoor gehoist en zijn beschikbaar voor `conflictInRow` (regel 172) en
+  `rejectedAndEdited`. Andere `const`/`let` ná regel 300 zijn er niet.
+- **R1-F2** (regel MA-3: na een laadfout toont Inrichten alleen de onbekende stand).
+  `fiscal-calendar.tsx` meldt nu bij elke leesfout `onYears("failed")`, niet alleen bij de
+  eerste. Een volgende geslaagde lezing meldt de jaren weer. De `loaded`-ref is weg.
+- **R1-F3** (regel Resultaat §4: overige regels houden veldwaarde en melding).
+  `security-confirmation.tsx` houdt `FiscalCalendarStep` in elke toestand (laden, fout,
+  gereed) op dezelfde plek gemonteerd, met een vaste `key`. Buiten gereed is de wrapper
+  `hidden`. Een mislukte herlezing van Bevestiging wist dus geen velden of meldingen meer;
+  Opnieuw proberen leest alleen Bevestiging opnieuw.
+
+| Commando | Uitkomst | Log |
+|---|---|---|
+| `node --check scripts/import-dossier.mjs` | ok | — |
+| `pnpm exec tsc --noEmit -p .`, `pnpm exec eslint` op beide componenten | exit 0 | — |
+| `sh scripts/verify-select.sh 6ca65b7` | `check.sh`, `verify-f2.1`, `verify-f2.6` | — |
+| `sh scripts/verify-f2.1.sh` op `b4ceabf` | exit 0, `F2.1 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.1-20261113T210400Z.log` |
+| `sh scripts/verify-f2.6.sh` op `b4ceabf` | exit 0, `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261113T210400Z.log` |
+
+- De droge run `verify-f2.6-live.sh --dry-run` is ook in deze ronde niet door de bouwer
+  gedraaid (live-script uit de acceptatietest). R1-F1 is daarom alleen syntactisch en door
+  lezing gecontroleerd.
+- Gevolg van R1-F3: de kalender leest nu parallel met Bevestiging bij het eerste laden, verborgen
+  tot Bevestiging gereed is. Het aantal requests verandert niet.
+
+Zelfcontrole herstel-diff: geen.
