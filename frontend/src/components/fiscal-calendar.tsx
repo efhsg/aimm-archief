@@ -109,6 +109,7 @@ export function FiscalCalendarStep({ securityId, revision, onLocked, onSaved, on
           })}</tbody>
         </table>
       </div>
+      <p className="table-hint">Veeg opzij voor de hele tabel.</p>
       <p className="muted">Het label is het jaar waarin de meeste dagen van de periode vallen. De kerncijfers
         gebruiken de twee laatste boekjaren.</p>
       <p><button type="button" className="btn-primary" disabled={busy || count === 0} onClick={() => void confirmAll()}>

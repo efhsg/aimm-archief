@@ -36,7 +36,9 @@ export default async function importDossier(page, flags, expect) {
     return JSON.parse(response.body);
   };
   const screenshot = async (label) => console.log(`SCREENSHOT ${label} ${(await page.screenshot({ fullPage: true })).toString("base64")}`);
-  const shoot = async (label, target) => console.log(`SCREENSHOT ${label} ${(await target.screenshot()).toString("base64")}`);
+  // De plakkende sectienavigatie viel anders over de kop van het onderdeel.
+  const shoot = async (label, target) => console.log(`SCREENSHOT ${label} ${(await target.screenshot({
+    style: ".section-nav { visibility: hidden; }" })).toString("base64")}`);
   // Beeld van één onderdeel op 1280 en 375 px, licht en donker, voor de vergelijking met de
   // artboards. Op 375 px: geen horizontale overloop van de pagina, en met `box` ook een beeld
   // na scrollen van die tabel naar rechts. Daarna weer 1280 px licht.
