@@ -152,15 +152,19 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
     setReload((value) => value + 1);
   }
 
+  // De boekjaarkalender blijft in elke toestand op dezelfde plek gemonteerd, zodat een
+  // mislukte herlezing van Bevestiging haar veldwaarden en regelmeldingen niet wist; zelfde
+  // positie en `key` in beide takken.
+  const calendarStep = <div key="boekjaarkalender" hidden={state.status !== "ready"}>
+    <FiscalCalendarStep securityId={securityId} revision={identity} onLocked={onLocked}
+      onSaved={() => setReload((value) => value + 1)} onYears={setYears} /></div>;
   const head = <div className="card-h"><h3>Bevestiging</h3></div>;
-  if (state.status === "loading") {
-    return <section aria-label="Bevestiging" className="card">{head}
-      <div className="card-b"><Loading>Bevestiging laden…</Loading></div></section>;
-  }
-  if (state.status === "error") {
-    return <section aria-label="Bevestiging" className="card">{head}<div className="card-b"><div role="alert"><p>{state.message}</p>
-      <button type="button" onClick={() => { setState({ status: "loading" }); setReload((value) => value + 1); }}>
-        Opnieuw proberen</button></div></div></section>;
+  if (state.status !== "ready") {
+    return <section aria-label="Bevestiging" className="card">{head}<div className="card-b">
+      {state.status === "loading" ? <Loading>Bevestiging laden…</Loading> : <div role="alert"><p>{state.message}</p>
+        <button type="button" onClick={() => { setState({ status: "loading" }); setReload((value) => value + 1); }}>
+          Opnieuw proberen</button></div>}
+      {calendarStep}</div></section>;
   }
   const { confirmation } = state;
   const labels = confirmation.calendar.map((period) => period.label);
@@ -179,8 +183,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
           Geen {source === "esef" ? "ESEF" : "EODHD"}-identifier: deze bron ontbreekt in de bevestiging.
         </p>
       ))}
-      <FiscalCalendarStep securityId={securityId} revision={identity} onLocked={onLocked}
-        onSaved={() => setReload((value) => value + 1)} onYears={setYears} />
+      {calendarStep}
       {confirmation.calendar.length === 0 ? null : <>
         {confirmation.gaps.length > 0 && (
           <div aria-label="Kalendertekorten">

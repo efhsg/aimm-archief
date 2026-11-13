@@ -34,14 +34,12 @@ export function FiscalCalendarStep({ securityId, revision, onLocked, onSaved, on
   const [fields, setFields] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [progress, setProgress] = useState<{ handled: number; total: number } | null>(null);
-  const loaded = useRef(false);
   const callbacks = useRef({ onLocked, onSaved, onYears });
   useEffect(() => { callbacks.current = { onLocked, onSaved, onYears }; }, [onLocked, onSaved, onYears]);
   useEffect(() => {
     const controller = new AbortController();
     getFiscalCalendar(securityId, controller.signal).then((value) => {
       if (controller.signal.aborted) return;
-      loaded.current = true;
       setCalendar(value); setError(null);
       // Alleen een nieuw voorstel krijgt het voorgestelde label; de rest houdt zijn waarde.
       setFields((old) => Object.fromEntries(value.proposals.map((proposal) =>
@@ -52,8 +50,8 @@ export function FiscalCalendarStep({ securityId, revision, onLocked, onSaved, on
       if (isUnauthorized(failure)) callbacks.current.onLocked();
       else {
         setError(errorMessage(failure));
-        // Alleen een eerste leesfout maakt de stand onbekend; daarna blijft de vorige stand.
-        if (!loaded.current) callbacks.current.onYears?.("failed");
+        // Elke leesfout maakt de stand onbekend, ook na een eerdere geslaagde lezing.
+        callbacks.current.onYears?.("failed");
       }
     });
     return () => controller.abort();

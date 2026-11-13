@@ -304,10 +304,13 @@ export default async function importDossier(page, flags, expect) {
     });
     return posts;
   }
-  const field = (scope, proposal) =>
-    scope.getByRole("textbox", { name: `Boekjaarlabel ${proposal.start} t/m ${proposal.end}`, exact: true });
-  const button = (scope, count) =>
-    scope.getByRole("button", { name: count === 1 ? "1 boekjaar bevestigen" : `${count} boekjaren bevestigen`, exact: true });
+  // Functiedeclaraties, geen const: ze worden al vóór deze regels aangeroepen (hoisting).
+  function field(scope, proposal) {
+    return scope.getByRole("textbox", { name: `Boekjaarlabel ${proposal.start} t/m ${proposal.end}`, exact: true });
+  }
+  function button(scope, count) {
+    return scope.getByRole("button", { name: count === 1 ? "1 boekjaar bevestigen" : `${count} boekjaren bevestigen`, exact: true });
+  }
 
   // Geval 1: alle perioden gekozen, de middelste (of bij minder dan drie de laatste) krijgt
   // 409. De andere staan daarna in de kalender; de geweigerde blijft met melding en label,
