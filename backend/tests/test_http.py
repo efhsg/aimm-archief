@@ -210,3 +210,28 @@ def test_documents_need_access_and_the_web_origin_like_other_routes() -> None:
     )
     assert client.delete(document).status_code == 403
     assert client.delete(document, headers={"Origin": _ORIGIN}).status_code == 503
+
+
+def test_import_and_calendar_access_before_use_cases() -> None:
+    client = _client()
+    base = f"{_SECURITIES}/{uuid4()}"
+    for path in ("/imports/eodhd/eod", "/imports/esef", "/fiscal-calendar"):
+        assert client.post(base + path).status_code == 401
+        assert client.post(base + path, headers={"Authorization": "Bearer fout"}).status_code == 401
+    assert client.get(base + "/reports").status_code == 401
+    assert client.get(base + "/fiscal-calendar").status_code == 401
+    assert _unlock(client) == 204
+    for path in ("/imports/eodhd/eod", "/imports/esef", "/fiscal-calendar"):
+        assert client.post(base + path).status_code == 403
+        assert client.post(base + path, headers={"Origin": "http://evil.test"}).status_code == 403
+    assert (
+        client.post(
+            base + "/fiscal-calendar",
+            content="{}",
+            headers={"Origin": _ORIGIN, "Content-Type": "text/plain"},
+        ).status_code
+        == 415
+    )
+    # Zonder body en mediatype gaan importrequests met geldige Origin door naar de use-case.
+    for path in ("/imports/eodhd/eod", "/imports/esef"):
+        assert client.post(base + path, headers={"Origin": _ORIGIN}).status_code == 503

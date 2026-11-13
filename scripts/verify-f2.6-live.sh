@@ -1,23 +1,8 @@
 #!/bin/sh
-# Live-aansluiting EODHD (F2.6), alleen op aanvraag: importeert de vier datasets voor
-# AD.AS (Ahold Delhaize, Amsterdam) in een eigen wegwerpproject, met vier data-requests
-# (hoogstens vijf). Het gebruik in API-calls komt vóór en na uit /api/user (kost geen
-# call). Weigert zonder EODHD_API_KEY in de omgeving. De sleutel gaat alleen via de
-# omgeving naar de importcontainer (`-e EODHD_API_KEY`), nooit op een opdrachtregel, in
-# het log of in artifacts/.
-#
-# Eerst gratis, dan betaald: dezelfde stappen draaien eerst droog tegen de
-# nepleverancier (scripts/eodhd-fake.mjs, EODHD_BASE_URL naar die container, een
-# synthetische sleutel, het verzonnen effect VRZN.AS) en raken zo alle SQL en controles
-# van het script, met 0 EODHD-calls. Pas na een geslaagde droge run, in dezelfde
-# aanroep, start de echte run op een lege database. Een fout in de droge run stopt dus
-# vóór de eerste betaalde call.
-#
-# Ruwe antwoorden: artifacts/verify-f2.6-live-<UTC>/{droog,live}/.
-# Log: artifacts/verify-f2.6-live-<UTC>.log.
-# Gebruik:
-#   EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh   droge run, daarna de echte run
-#   sh scripts/verify-f2.6-live.sh --dry-run          alleen de droge run; geen sleutel nodig
+# Browserimport en kalenderbevestiging: droog tegen nepleveranciers, daarna live.
+# Hoogstens vijf EODHD-datarequests; quotum via /api/user afzonderlijk. Alleen de
+# API krijgt de leverancierssleutel. Logs, lokale toestanden en screenshots onder artifacts/.
+# Gebruik: sh scripts/verify-f2.6-live.sh [--dry-run] (live vereist EODHD_API_KEY).
 set -u
 usage='Gebruik: EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh [--dry-run]'
 case ${1:-} in
@@ -39,6 +24,9 @@ raw_base="$root/artifacts/verify-f2.6-live-$started"
 fake_key=synthetisch-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 FAKE_EODHD_SCRIPT=$(cat "$root/scripts/eodhd-fake.mjs")
 export FAKE_EODHD_SCRIPT
+IMPORT_BROWSER_SCRIPT=$(cat "$root/scripts/import-dossier.mjs")
+FIXTURE_API_SCRIPT=$(cat "$root/scripts/import-fixture-api.py")
+export IMPORT_BROWSER_SCRIPT FIXTURE_API_SCRIPT
 
 # Gebruiksteller zonder naam, e-mail of sleutel; een fout toont alleen de soort.
 usage_code='
@@ -62,6 +50,40 @@ request = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities",
 with urllib.request.urlopen(request, timeout=10) as answer:
     print("EFFECT", json.load(answer)["id"])
 '
+
+browser_import() {
+    IMPORT_SECURITY_ID=$security_id
+    export IMPORT_SECURITY_ID
+    browser_flags="--imports --unlock"
+    [ "$mode" != droog ] || browser_flags="$browser_flags --dry"
+    [ -z "$1" ] || browser_flags="$browser_flags --reload"
+    browser_output="$raw_dir/browser-output${1:+-reload}.txt"
+    # shellcheck disable=SC2086 # vaste flags, geen gebruikersinvoer
+    dc run --rm -T --no-deps -e IMPORT_SECURITY_ID -e IMPORT_BROWSER_SCRIPT e2e \
+        node --input-type=module - "Aandelendossier" $browser_flags \
+        <"$root/scripts/browser-state.mjs" >"$browser_output" 2>&1
+    browser_rc=$?
+    # PNG-data alleen naar bestanden; leesbare status en lokale toestanden in het log.
+    python3 - "$raw_dir" "$browser_output" >"$raw_dir/browser-summary.txt" <<'PYBROWSER'
+import base64, pathlib, sys
+directory = pathlib.Path(sys.argv[1])
+for line in pathlib.Path(sys.argv[2]).read_text().splitlines():
+    if line.startswith("SCREENSHOT "):
+        _, label, data = line.split(" ", 2)
+        (directory / (label + ".png")).write_bytes(base64.b64decode(data))
+        print("SCREENSHOT", directory / (label + ".png"))
+    elif line.startswith("PNG "):
+        (directory / "laatste.png").write_bytes(base64.b64decode(line[4:]))
+    else:
+        print(line)
+        if line.startswith("LOCAL "):
+            _, label, data = line.split(" ", 2)
+            (directory / (label + ".json")).write_text(data + "\n")
+PYBROWSER
+    [ "$?" -eq 0 ] || fail "browserbewijzen niet leesbaar"
+    stamp <"$raw_dir/browser-summary.txt"
+    [ "$browser_rc" -eq 0 ] || fail "browserimport exit $browser_rc"
+}
 
 calls() {
     # shellcheck disable=SC2086 # $base_env is leeg of één `-e`-optie
@@ -120,27 +142,44 @@ pass() {
     begin "$label: database, migratie, API en effect $code"
     must dc up -d --wait db
     must dc run --rm -T migrate
-    must dc up -d --wait api
-    run dc exec -T api python -c "$create_code" "$body" || fail "effect $code niet aangemaakt"
-    security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
-    [ -n "$security_id" ] || fail "geen effect-ID"
+    mkdir -p "$raw_dir" || fail "kan $raw_dir niet maken"
     if [ "$mode" = droog ]; then
         start_fake
-        say "Droog: EODHD_BASE_URL=$EODHD_BASE_URL, synthetische sleutel; geen request naar EODHD"
+        must docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__mode/browser',{method:'POST'}).then(r=>r.text()).then(console.log)"
+        # Alleen dit geïsoleerde proces krijgt de fixtures, via Runtime-injectie.
+        DATABASE_URL="postgresql+psycopg://aimm_app:$(env_value AIMM_DB_APP_PASSWORD)@db:5432/$(env_value POSTGRES_DB)"
+        AIMM_API_KEY=$(env_value AIMM_API_KEY)
+        AIMM_WEB_ORIGIN="http://$host:$port"
+        export DATABASE_URL AIMM_API_KEY AIMM_WEB_ORIGIN
+        api_container="$project-fixture-api"
+        must dc run -d --no-deps --name "$api_container" -e DATABASE_URL -e AIMM_API_KEY -e AIMM_WEB_ORIGIN \
+            -e EODHD_API_KEY -e EODHD_BASE_URL -e FIXTURE_API_SCRIPT test \
+            sh -c 'exec python -c "$FIXTURE_API_SCRIPT"'
+        must docker network disconnect "${project}_default" "$api_container"
+        must docker network connect --alias api "${project}_default" "$api_container"
+        unset DATABASE_URL AIMM_API_KEY AIMM_WEB_ORIGIN
+        say "Droog: alleen nepleveranciers; geen echte EODHD- of ESEF-request"
+    else
+        must dc up -d --wait api
+        api_container=$(dc ps -q api)
     fi
+    must dc up -d --no-deps --wait web
+    deadline=$(($(date +%s) + 60))
+    until docker exec "$api_container" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')" >/dev/null 2>&1; do
+        [ "$(date +%s)" -lt "$deadline" ] || fail "API start niet"
+        sleep 1
+    done
+    run docker exec "$api_container" python -c "$create_code" "$body" || fail "effect $code niet aangemaakt"
+    security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
+    [ -n "$security_id" ] || fail "geen effect-ID"
 
     begin "$label: gebruik vóór de import (/api/user, 0 calls)"
     calls
     calls_before=$calls_now
     date_before=$calls_date
 
-    begin "$label: import van de vier datasets voor $code"
-    for dataset in eod div splits fundamentals; do
-        # shellcheck disable=SC2086 # $base_env is leeg of één `-e`-optie
-        run dc run --rm -T -e EODHD_API_KEY $base_env api aimm import eodhd "$security_id" --dataset "$dataset" ||
-            fail "import $dataset exit $rc"
-        expect "Import $dataset $code: gepubliceerd"
-    done
+    begin "$label: voorbereiding, vijfdelige browserimport, kalender en herstel"
+    browser_import ""
     db_sql "SELECT sum(request_count) FROM evidence.imports"
     data_requests=$(tr -d '\r\n' <"$out")
     [ "$data_requests" -le 5 ] || fail "$data_requests data-requests; hoogstens 5 toegestaan"
@@ -178,6 +217,26 @@ pass() {
     db_sql "SELECT payload #>> '{General,ISIN}', payload #>> '{General,PrimaryTicker}', payload #>> '{General,CurrencyCode}' FROM evidence.deliveries WHERE dataset = 'fundamentals'"
     expect "$isin|$code|EUR"
 
+    begin "$label: herstart leest lokaal zonder nieuwe import"
+    db_sql "SELECT count(*) FROM evidence.imports"
+    imports_before=$(tr -d '\r\n' <"$out")
+    must docker restart "$api_container"
+    must dc restart web
+    must dc up -d --no-deps --wait web
+    deadline=$(($(date +%s) + 60))
+    until docker exec "$api_container" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready')" >/dev/null 2>&1; do
+        [ "$(date +%s)" -lt "$deadline" ] || fail "API herstart niet"
+        sleep 1
+    done
+    browser_import "reload"
+    db_sql "SELECT count(*) FROM evidence.imports"
+    [ "$(tr -d '\r\n' <"$out")" = "$imports_before" ] || fail "herstart importeerde opnieuw"
+    if [ "$mode" = droog ]; then
+        docker logs "$api_container" >"$raw_dir/esef-fixture.log" 2>&1 || fail_without_logs "fixturelog niet leesbaar"
+        say "ESEF-fixturetellers:"
+        sed -n '/ESEF fixture requests=/p' "$raw_dir/esef-fixture.log" | stamp
+    fi
+
     begin "$label: sleutel nergens in log, containerlogs of ruwe antwoorden"
     dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
     if [ "$mode" = droog ]; then
@@ -194,7 +253,7 @@ source_commit start
 begin "Wegwerpproject en images"
 create_project
 fake_container="$project-eodhd"
-must dc --profile tools build db api e2e
+must dc --profile tools build db api web e2e test
 
 pass droog
 dry_result="$data_requests data-requests, $used"

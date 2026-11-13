@@ -50,6 +50,7 @@ from aimm.evidence.api import (
 )
 from aimm.evidence.contracts import (
     PROVIDER,
+    REPORT_MAX_AGE,
     Choice,
     ChoiceInput,
     CombinationKey,
@@ -89,6 +90,7 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportOutcome,
     ReportsContent,
+    ReportsStatus,
     Snapshot,
     SnapshotMade,
     SourceListings,
@@ -305,7 +307,7 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
     lock: ImportLock,
-    provider: EodhdPort,
+    provider: EodhdPort | None,
     *,
     security_id: UUID,
     dataset: Dataset,
@@ -319,6 +321,8 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     """
     with open_securities() as securities:
         target = import_target(securities.get_security(security_id), now)
+    if provider is None:
+        raise MissingProviderIdentifierError("EODHD-sleutel ontbreekt")
     with lock():
         with open_evidence() as evidence:
             request = evidence.plan_import(target, dataset, force=force, now=now)
@@ -1081,3 +1085,42 @@ def rebuild_note_search(open_notes: OpenEquityIntelligence) -> SearchRebuild:
     revisie en `updated_at` blijven gelijk."""
     with open_notes() as notes:
         return notes.rebuild_search_text()
+
+
+def local_reports(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID, now: datetime
+) -> ReportsStatus:
+    """Geldige selectie via company_reports, met de lokaal bewaarde laatste pogingen."""
+    with open_securities() as securities:
+        target = import_target(securities.get_security(security_id), now, "esef")
+    content = company_reports(
+        open_securities, open_evidence, security_id, listing_id=target.listing_id
+    )
+    with open_evidence() as evidence:
+        attempts = evidence.report_attempts(target.listing_id)
+    return ReportsStatus(
+        content.imports,
+        content.financials,
+        attempts,
+        {r.report.source_id: r.fetched_at + REPORT_MAX_AGE for r in content.imports},
+    )
+
+
+def confirm_fiscal_year(  # noqa: PLR0913 — expliciete bevestiging en afhankelijkheden
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    *,
+    label: str,
+    start: date,
+    end: date,
+    now: datetime,
+) -> FiscalPeriod:
+    """Eén transactie met voorstelcontrole en vastlegging onder de Evidence-kalenderlock."""
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    target = _source_target(security, now, "esef")
+    with open_evidence() as evidence:
+        return evidence.confirm_fiscal_year(
+            security.company_id, None if target is None else target.listing_id, label, start, end
+        )

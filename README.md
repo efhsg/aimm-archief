@@ -455,7 +455,7 @@ Dit drukt de kandidaten met hun controles af (`*` = voorgeselecteerd) en slaat n
 
 ## Gedeponeerde rapportages: ESEF-import
 
-Met de `esef`-identifier importeert de CLI de gedeponeerde jaarverslagen uit het openbare
+Met de `esef`-identifier importeren de dossierknop en de CLI de gedeponeerde jaarverslagen uit het openbare
 register `filings.xbrl.org` (geen sleutel), voor de notering met precies één op vandaag
 geldige `esef`-identifier:
 
@@ -499,7 +499,12 @@ blijven als historie bewaard. Of ESEF en EODHD dezelfde waarde geven, toont
 
 Elke onderneming heeft een eigen boekjaarkalender met de echte begin- en einddatum van elk
 boekjaar en kwartaal, met bron. Effecten van dezelfde onderneming delen die kalender. De
-kalender wordt nooit uit datums afgeleid: de eigenaar legt elke periode vast. Deze
+kalender wordt nooit uit datums afgeleid: de eigenaar legt elke periode vast.
+In **Bevestiging** toont het dossier lokale ESEF-jaarvoorstellen met datums en rapportage-ID's.
+Alleen **Periode bevestigen**, met een expliciet boekjaarlabel, voegt een periode toe;
+de EODHD-koppelsleutel blijft leeg. Importeren schrijft geen kalender.
+`GET /api/v1/securities/<id>/fiscal-calendar` leest kalender en voorstellen;
+`POST` bevestigt één actueel voorstel en vervangt geen bestaand label. Deze
 commando's en die van [handmatige waarnemingen](#handmatige-waarneming-met-documentvindplaats-f29)
 gebruiken alleen lokale gegevens, zonder leverancier of register:
 
@@ -724,6 +729,13 @@ nooit aan, ook niet als een dataset ontbreekt of verouderd is
 ([MVP-contract](project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)). Zo blijft
 alles leesbaar zonder leverancierstoegang en na herstel van een back-up.
 
+De hoofdactie **Alle bedrijfsdata importeren** in het dossier verwerkt achtereenvolgens
+`eod`, `div`, `splits`, `fundamentals` en ESEF. Losse importknoppen blijven beschikbaar.
+De browser wacht op elk antwoord; de server gebruikt dezelfde use-cases als de CLI.
+Ontbrekende sleutel of identifier blokkeert alleen de betreffende bron. Herstel probeert
+alleen mislukte onderdelen opnieuw, zonder `force`. Na een onzekere afloop volgt eerst
+een lokale statuslezing; herladen hervat nooit automatisch een importreeks.
+
 Importeren gaat per dataset, voor de notering met een op vandaag geldige
 leveranciersidentifier `eodhd` (bijvoorbeeld `AD.AS`; precies één per effect):
 
@@ -732,8 +744,7 @@ docker compose run --rm -e EODHD_API_KEY api aimm import eodhd <effect-id> --dat
 docker compose run --rm -e EODHD_API_KEY api aimm import eodhd <effect-id> --dataset div --force
 ```
 
-`-e EODHD_API_KEY` zonder waarde neemt de sleutel uit `.env`. Importeren gebeurt alleen
-zo, met de CLI. De draaiende `api` krijgt de sleutel ook, maar uitsluitend voor
+`-e EODHD_API_KEY` zonder waarde neemt de sleutel uit `.env`. De draaiende `api` gebruikt dezelfde sleutel voor de importknoppen en
 [zoeken bij het aanmaken](#aandeel-zoeken-bij-het-aanmaken-f21); `web`, `db`, `backup` en de
 browser krijgen hem nooit. Zonder sleutel weigert de import met exit 2. Er loopt hoogstens één import tegelijk. Exit 0 bij een
 gepubliceerde, ongewijzigde of overgeslagen import, 1 bij een mislukte.
@@ -743,7 +754,7 @@ gepubliceerde, ongewijzigde of overgeslagen import, 1 bij een mislukte.
 | `eod` | `eod/<code>`, vijf jaar tot vandaag | Koerswaarnemingen: handelsdag, open/hoog/laag, slot zoals verhandeld, aangepaste slot, volume; valuta van de notering | 1 dag |
 | `div` | `div/<code>`, vanaf 2016-01-01 | Dividenden: ex-, aankondigings-, registratie- en betaaldatum, soort, onaangepast bedrag (`unadjustedValue`), valuta uit de levering, anders van de notering | 7 dagen |
 | `splits` | `splits/<code>` | Splitsingen: datum, teller en noemer | 30 dagen |
-| `fundamentals` | `v1.1/fundamentals/<code>` | Alleen de ruwe levering; normalisatie volgt in F2.7 | 30 dagen |
+| `fundamentals` | `v1.1/fundamentals/<code>` | Ruwe levering, genormaliseerde financiële waarnemingen en aandelenstanden | 30 dagen |
 
 De actualiteitsregel staat in code (`MAX_AGE` in `backend/src/aimm/evidence/contracts.py`).
 Zonder `--force` slaat een import een actuele dataset over, zonder request; `--force`
@@ -760,13 +771,18 @@ Lezen: `GET /api/v1/securities/<id>/company-data` (actualiteit per notering en d
 en `GET /api/v1/securities/<id>/listings/<notering-id>/company-data/<dataset>` (de
 feiten van de actuele levering). Het dossier toont de sectie **Bedrijfsdata**: per
 dataset de laatste geslaagde import (ophaaltijd, uitkomst, aantal feiten), de
-actualiteit en een latere mislukte poging. Er is bewust geen importknop.
+actualiteit en een latere mislukte poging. De importknoppen gebruiken
+`POST /api/v1/securities/<id>/imports/eodhd/<dataset>` en `POST .../imports/esef`, zonder body.
+`GET .../reports` toont de lokale ESEF-selectie en laatste pogingen afzonderlijk.
+De browser wacht 120 seconden op EODHD en 600 seconden op ESEF; dit garandeert geen
+maximumlooptijd van de server. **Gegevens controleren** opent Bevestiging met opnieuw gelezen
+lokale gegevens. Een geslaagde import bewijst opslag, geen volledige analyse-invoer.
 
 | Controle | Commando |
 |---|---|
 | Import van de vier datasets via de CLI en lezen met geblokkeerde leverancier, in een wegwerpproject | `sh scripts/verify-f2.6.sh` (log `artifacts/verify-f2.6-<UTC>.log`) |
 | Herstel van een back-up: de dataset van de back-up, nul leveranciersrequests | `sh scripts/verify-backup.sh` (log `artifacts/verify-backup-<UTC>.log`) |
-| Echte levering voor `AD.AS`, alleen op aanvraag (4 data-requests, ±13 API-calls), na een droge run tegen de nepleverancier in dezelfde aanroep | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` (log en ruwe antwoorden in `artifacts/`) |
+| Browserimport en kalenderbevestiging voor `AD.AS`, alleen op aanvraag (hoogstens 5 EODHD-data-requests; quotum apart), na een droge run tegen de nepleverancier in dezelfde aanroep | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` (log en ruwe antwoorden in `artifacts/`) |
 | Alleen de droge run van de live-proef: dezelfde stappen tegen de nepleverancier, 0 EODHD-calls | `sh scripts/verify-f2.6-live.sh --dry-run` |
 
 `verify-f2.6.sh`, `verify-backup.sh` en de droge run van `verify-f2.6-live.sh` gebruiken een synthetische nepleverancier ([eodhd-fake.mjs](scripts/eodhd-fake.mjs))
@@ -1131,7 +1147,7 @@ beschrijft elke variabele.
 | `AIMM_SESSION_DAYS` | Optioneel: geldigheid van de sessiecookie in dagen (standaard 30) |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |
 | `AIMM_API_URL` | Interne API-URL voor de rewrite; build-argument van `web` (wijzigen vraagt een nieuwe `web`-build) |
-| `EODHD_API_KEY` | Leverancierssleutel voor `aimm import eodhd` via `docker compose run --rm -e EODHD_API_KEY api …`, en als enige uitzondering voor zoeken bij het aanmaken in de dienst `api`; nooit voor `web`, `db`, `backup` of de browser. Leeg mag; dan weigert de import en werkt aanmaken alleen handmatig. Wijzigen vraagt `docker compose up -d api`. Zie [Bedrijfsdata](#bedrijfsdata-eodhd-import-f26) en [Aandeel zoeken](#aandeel-zoeken-bij-het-aanmaken-f21) |
+| `EODHD_API_KEY` | Leverancierssleutel voor `aimm import eodhd` via `docker compose run --rm -e EODHD_API_KEY api …`, en voor de importknoppen en zoeken bij het aanmaken in de dienst `api`; nooit voor `web`, `db`, `backup` of de browser. Leeg mag; dan weigert de import en werkt aanmaken alleen handmatig. Wijzigen vraagt `docker compose up -d api`. Zie [Bedrijfsdata](#bedrijfsdata-eodhd-import-f26) en [Aandeel zoeken](#aandeel-zoeken-bij-het-aanmaken-f21) |
 | `EODHD_BASE_URL` | Optioneel, alleen voor een nepleverancier (`verify-f2.6.sh`, de droge run van `verify-f2.6-live.sh`); leeg of afwezig is `https://eodhd.com/api` |
 | `AIMM_BACKUP_DIR` | Alleen main: `/srv/aimm-backups`, hostpad van de Engine voor de back-ups; zonder deze variabele het volume `backups`. Zie [Back-up en herstel](#back-up-en-herstel) |
 

@@ -1,137 +1,212 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-
 import type { PartReport } from "@/components/dossier-overview";
-import { Badge, Loading } from "@/components/ui";
-
+import { Loading } from "@/components/ui";
 import {
-  errorMessage,
-  getCompanyData,
-  isUnauthorized,
-  type DatasetStatus,
-  type Security,
+  ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, importDataset,
+  importReports, isUnauthorized, type DatasetStatus, type ReportsStatus, type Security,
 } from "@/lib/api-client";
 
-type State =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; datasets: DatasetStatus[] };
-
-const DATASET_LABEL: Record<DatasetStatus["dataset"], string> = {
-  eod: "Koersen (eod, 5 jaar)",
-  div: "Dividenden (vanaf 2016)",
-  splits: "Splitsingen",
-  fundamentals: "Fundamentals (alleen ruwe levering)",
+const PARTS = ["eod", "div", "splits", "fundamentals", "esef"] as const;
+type Part = typeof PARTS[number];
+const LABEL: Record<Part, string> = {
+  eod: "Koersen (eod, 5 jaar tot importdatum)", div: "Dividenden (vanaf 2016)",
+  splits: "Splitsingen (geleverde historie, zonder periodefilter)",
+  fundamentals: "Fundamentals (financiële waarnemingen en aandelenstanden; geleverde jaar- en kwartaalperioden)",
+  esef: "ESEF (laatste vijf beschikbare afgesloten boekjaren; geselecteerde xBRL-JSON)",
 };
-const OUTCOME_LABEL = { published: "gepubliceerd", unchanged: "ongewijzigd (controle)", failed: "mislukt" };
-const FRESHNESS_LABEL: Record<DatasetStatus["freshness"], string> = {
-  current: "actueel",
-  stale: "verouderd",
-  missing: "ontbreekt",
-};
+type Outcome = "geslaagd" | "actueel" | "deels mislukt" | "mislukt" | "geblokkeerd" |
+  "niet uitgevoerd" | "Importeren…" | "Uitkomst onbekend";
+type Result = { outcome: Outcome; reason?: string; needsRead?: boolean };
+type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null };
 
-// Dezelfde keuze als de import (`import_target`): de EODHD-identifier die vandaag (UTC)
-// geldt, niet de eerste in de lijst.
-function currentEodhdCode(listing: Security["listings"][number]): string | undefined {
+function target(security: Security, provider: string): string | null {
   const today = new Date().toISOString().slice(0, 10);
-  return listing.provider_identifiers.find((item) => item.provider === "eodhd"
-    && item.valid_from <= today && (item.valid_until === null || today <= item.valid_until))?.code;
+  const identifiers = security.listings.flatMap((listing) => listing.provider_identifiers)
+    .filter((item) => item.provider === provider && item.valid_from <= today &&
+      (item.valid_until === null || today <= item.valid_until));
+  return identifiers.length === 1 ? identifiers[0]?.code ?? null : null;
 }
 
-// Alleen afwijkende actualiteit krijgt een badge; actueel is gewone tekst.
-function Freshness({ dataset }: { dataset: DatasetStatus }) {
-  const label = FRESHNESS_LABEL[dataset.freshness];
-  if (dataset.freshness !== "current") return <Badge>{label}</Badge>;
-  return dataset.current_until ? <>{label} tot {dataset.current_until}</> : <>{label}</>;
-}
-
-// Wat dit onderdeel aan Te doen doorgeeft: datasets met actualiteit verouderd of ontbrekend.
-function report(security: Security, datasets: DatasetStatus[]): PartReport {
-  return { points: datasets.filter((item) => item.freshness !== "current").flatMap((item) => {
-    const listing = security.listings.find((candidate) => candidate.id === item.listing_id);
-    return listing ? [{
-      key: `bedrijfsdata|${item.listing_id}|${item.dataset}`, part: "bedrijfsdata" as const, mono: false,
-      what: `${DATASET_LABEL[item.dataset]} · ${listing.symbol} ${listing.exchange}`,
-      status: FRESHNESS_LABEL[item.freshness],
-      reason: item.last_failure ? `laatste poging mislukt: ${item.last_failure.error}`
-        : "Lokaal opgeslagen; bijwerken alleen met aimm import eodhd.",
-    }] : [];
-  }) };
-}
-
-// Bedrijfsdata in het dossier: alleen lokaal opgeslagen gegevens. Laden of actualiseren
-// gebeurt expliciet met de CLI (`aimm import eodhd`); deze sectie roept de leverancier
-// nooit aan en heeft bewust geen importknop. De API kent de leverancierssleutel alleen
-// voor zoeken bij het aanmaken (security-create.tsx), nooit voor dit leespad.
-export function CompanyData({ security, onLocked, onReport }: {
+export function CompanyData({ security, onLocked, onReport, onChanged, onIdentity }: {
   security: Security; onLocked: () => void; onReport?: (report: PartReport) => void;
+  onChanged?: () => void; onIdentity?: () => void;
 }) {
-  const [state, setState] = useState<State>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  // Laatste callback zonder hem als effectafhankelijkheid: een nieuwe functie van de
-  // ouder mag geen nieuwe leesactie starten.
-  const locked = useRef(onLocked);
-  useEffect(() => { locked.current = onLocked; }, [onLocked]);
-  const reported = useRef(onReport);
-  useEffect(() => { reported.current = onReport; }, [onReport]);
-  useEffect(() => {
-    if (state.status === "error") reported.current?.({ points: [], failed: true });
-    if (state.status === "ready") reported.current?.(report(security, state.datasets));
-  }, [state, security]);
+  const [local, setLocal] = useState<Local | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [results, setResults] = useState<Partial<Record<Part, Result>>>({});
+  const [busy, setBusy] = useState(false);
+  const [handled, setHandled] = useState<number | null>(null);
+  const pending = useRef(false);
+  const callbacks = useRef({ onLocked, onReport, onChanged });
+  useEffect(() => { callbacks.current = { onLocked, onReport, onChanged }; }, [onLocked, onReport, onChanged]);
+  const esef = target(security, "esef");
+  const eodhd = target(security, "eodhd");
+
+  async function read(signal: AbortSignal): Promise<Local> {
+    const [datasets, available, reports] = await Promise.all([
+      getCompanyData(security.id, signal), getImportAvailability(security.id, signal),
+      esef ? getReports(security.id, signal) : Promise.resolve(null),
+    ]);
+    return { datasets, available, reports };
+  }
   useEffect(() => {
     const controller = new AbortController();
-    getCompanyData(security.id, controller.signal).then(
-      (datasets) => { if (!controller.signal.aborted) setState({ status: "ready", datasets }); },
-      (error: unknown) => {
+    async function load() {
+      try {
+        const value = await read(controller.signal);
+        if (!controller.signal.aborted) { setLocal(value); setError(null); }
+      } catch (failure) {
         if (controller.signal.aborted) return;
-        if (isUnauthorized(error)) locked.current();
-        else setState({ status: "error", message: errorMessage(error) });
-      },
-    );
+        if (isUnauthorized(failure)) callbacks.current.onLocked();
+        else { setError(errorMessage(failure)); callbacks.current.onReport?.({ points: [], failed: true }); }
+      }
+    }
+    void load();
     return () => controller.abort();
-  }, [security.id, attempt]);
+    // Identiteitsbevestiging herberekent de mogelijkheden, zonder import.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [security.id, esef, eodhd]);
 
-  return (
-    <section aria-label="Bedrijfsdata" className="card">
-      <div className="card-h"><h3>Bedrijfsdata</h3></div>
-      <div className="card-b">
-      <p className="muted">Lokaal opgeslagen; bijwerken alleen met <code>aimm import eodhd</code>.</p>
-      {state.status === "loading" && <Loading>Bedrijfsdata laden…</Loading>}
-      {state.status === "error" && <div role="alert"><p>{state.message}</p>
-        <button type="button" onClick={() => { setState({ status: "loading" }); setAttempt((value) => value + 1); }}>
-          Opnieuw proberen</button></div>}
-      {state.status === "ready" && security.listings.map((listing) => {
-        const code = currentEodhdCode(listing);
-        const rows = state.datasets.filter((item) => item.listing_id === listing.id);
-        return (<div key={listing.id}>
-          <div className="table-box" tabIndex={0} role="region"
-            aria-label={`Tabel ${listing.symbol} ${listing.exchange} verschuiven`}>
-            <table className="table" aria-label={`Bedrijfsdata ${listing.symbol} ${listing.exchange}`}>
-              <caption>{listing.symbol} · {listing.exchange} · EODHD {code ?? "geen geldige identifier"}</caption>
-              <thead>
-                <tr><th>Dataset</th><th>Laatste geslaagde import</th><th>Uitkomst</th><th>Feiten</th><th>Actualiteit</th></tr>
-              </thead>
-              <tbody>
-                {rows.map((dataset) => <tr key={dataset.dataset}>
-                  <th scope="row">{DATASET_LABEL[dataset.dataset]}</th>
-                  <td>{dataset.last_success?.fetched_at ?? "Nog niet geïmporteerd"}</td>
-                  <td>{dataset.last_success ? OUTCOME_LABEL[dataset.last_success.outcome] : "—"}</td>
-                  <td className="num">{dataset.last_success?.fact_count ?? "—"}</td>
-                  <td>
-                    <Freshness dataset={dataset} />
-                    {dataset.last_failure && <span role="note">
-                      {" "}· laatste poging mislukt ({dataset.last_failure.fetched_at}): {dataset.last_failure.error}
-                    </span>}
-                  </td>
-                </tr>)}
-              </tbody>
-            </table>
-          </div>
-          <p className="table-hint">Veeg opzij voor de hele tabel.</p>
-        </div>);
-      })}
-      </div>
-    </section>
-  );
+  useEffect(() => {
+    if (!local) return;
+    callbacks.current.onReport?.({ points: local.datasets.filter((d) => d.freshness !== "current").map((d) => ({
+      key: `bedrijfsdata|${d.listing_id}|${d.dataset}`, part: "bedrijfsdata", mono: false,
+      what: LABEL[d.dataset], status: d.freshness === "missing" ? "ontbreekt" : "verouderd",
+      reason: d.last_failure?.error ?? "Importeer de bedrijfsdata vanuit dit dossier.",
+    })) });
+  }, [local]);
+
+  function blocked(part: Part): string | undefined {
+    if (part === "esef") return esef ? undefined : "Geen geldige ESEF-identifier";
+    if (!eodhd) return "Geen geldige EODHD-identifier";
+    if (!local?.available) return "EODHD-sleutel ontbreekt in de API";
+  }
+
+  async function reread(part?: Part) {
+    setError(null);
+    try {
+      const value = await read(new AbortController().signal);
+      setLocal(value);
+      // Een oud succes bewijst de afloop van een nieuwe poging niet. Houd onbekend
+      // zichtbaar; alleen de blokkade voor een expliciete volgende poging wordt opgeheven.
+      setResults((old) => Object.fromEntries(Object.entries(old).map(([key, result]) =>
+        [key, !part || key === part ? { ...result, needsRead: false } : result])));
+      callbacks.current.onChanged?.();
+    } catch (failure) {
+      if (isUnauthorized(failure)) callbacks.current.onLocked();
+      else setError(errorMessage(failure));
+    }
+  }
+
+  async function run(parts: readonly Part[]) {
+    if (pending.current || !local) return;
+    pending.current = true;
+    setBusy(true); setError(null); setHandled(0);
+    const initial = Object.fromEntries(PARTS.map((p) => [p, parts.includes(p)
+      ? { outcome: "niet uitgevoerd" as const } : results[p]]));
+    setResults(initial);
+    let count = 0;
+    try {
+      for (const part of parts) {
+        const reason = blocked(part);
+        if (reason) {
+          setResults((old) => ({ ...old, [part]: { outcome: "geblokkeerd", reason } }));
+          setHandled(++count); continue;
+        }
+        setResults((old) => ({ ...old, [part]: { outcome: "Importeren…" } }));
+        try {
+          let result: Result;
+          if (part === "esef") {
+            const response = await importReports(security.id, new AbortController().signal);
+            const failures = response.outcomes.filter((o) => o.error || o.record?.outcome === "failed");
+            result = { outcome: response.outcomes.length === 0 ? "mislukt" : failures.length
+              ? failures.length === response.outcomes.length ? "mislukt" : "deels mislukt"
+              : response.outcomes.every((o) => o.record === null) ? "actueel" : "geslaagd",
+              reason: response.message ?? failures.map((o) => o.error ?? o.record?.error).join("; ") };
+          } else {
+            const before = local.datasets.find((d) => d.dataset === part)?.last_failure?.id;
+            const status = await importDataset(security.id, part, new AbortController().signal);
+            const failed = status.last_failure && status.last_failure.id !== before;
+            result = { outcome: failed ? "mislukt" :
+              status.last_success?.id === local.datasets.find((d) => d.dataset === part)?.last_success?.id
+                ? "actueel" : "geslaagd", reason: failed ? status.last_failure?.error ?? undefined : undefined };
+          }
+          setResults((old) => ({ ...old, [part]: result }));
+          setHandled(++count);
+          const value = await read(new AbortController().signal);
+          setLocal(value);
+          callbacks.current.onChanged?.();
+        } catch (failure) {
+          if (isUnauthorized(failure)) { callbacks.current.onLocked(); break; }
+          const known = failure instanceof ApiError && failure.kind === "http" &&
+            failure.status !== undefined && failure.status < 500;
+          const supplier = failure instanceof ApiError && failure.status === 503 && failure.kind === "http";
+          const uncertain = !known && !supplier;
+          setResults((old) => ({ ...old, [part]: { outcome: uncertain ? "Uitkomst onbekend" : "mislukt",
+            reason: errorMessage(failure), needsRead: uncertain || (failure instanceof ApiError && failure.status === 409) } }));
+          setHandled(++count);
+          if (uncertain) { await reread(part); break; }
+          if (failure instanceof ApiError && [404, 409].includes(failure.status ?? 0)) break;
+          // Onafhankelijke leveranciersfouten houden andere onderdelen niet tegen.
+          try { setLocal(await read(new AbortController().signal)); } catch { /* Expliciet lokaal herlezen blijft beschikbaar. */ }
+        }
+      }
+    } finally { pending.current = false; setBusy(false); }
+  }
+
+  const retry = PARTS.filter((p) => results[p] &&
+    ["mislukt", "deels mislukt", "geblokkeerd"].includes(results[p]!.outcome) &&
+    !results[p]?.needsRead && !blocked(p));
+  const complete = PARTS.every((p) => ["geslaagd", "actueel"].includes(results[p]?.outcome ?? ""));
+  return <section aria-label="Bedrijfsdata" className="card">
+    <div className="card-h"><h3>Bedrijfsdata</h3></div><div className="card-b">
+      <p>Een geslaagde import betekent dat AIMM gegevens heeft opgeslagen. Controleer in Bevestiging
+        welke gegevens bruikbaar zijn of aandacht vragen.</p>
+      <a href="#bevestiging" onClick={() => callbacks.current.onChanged?.()}>Gegevens controleren</a>
+      {!local && !error && <Loading>Bedrijfsdata laden…</Loading>}
+      {error && <p role="alert">{error}</p>}
+      <button disabled={busy} onClick={() => void reread()}>Status opnieuw lezen</button>
+      {local && <>
+        <p><button disabled={busy || PARTS.every((p) => !!blocked(p)) ||
+          PARTS.some((p) => results[p]?.needsRead)} onClick={() => void run(PARTS)}>Alle bedrijfsdata importeren</button></p>
+        {PARTS.every((p) => !!blocked(p)) && <p>Bevestig eerst een bronidentifier; voor EODHD is ook de API-sleutel nodig.</p>}
+        {handled !== null && <p role="status">Afgehandeld: {handled} van 5</p>}
+        {!busy && handled !== null && <p>{complete ? "De afgesproken import is afgerond." :
+          "De import is niet volledig afgerond; bekijk de uitkomsten per onderdeel."}</p>}
+        {retry.length > 0 && <button disabled={busy} onClick={() => void run(retry)}>
+          Mislukte onderdelen opnieuw proberen: {retry.join(", ")}</button>}
+        <div className="table-box"><table className="table" aria-label="Bedrijfsdata importeren">
+          <thead><tr><th>Dataset en bereik</th><th>Ophaaltijd, uitkomst en feiten</th><th>Handeling</th></tr></thead>
+          <tbody>{PARTS.map((part) => <tr key={part}><th scope="row">{LABEL[part]}</th>
+            <td>
+              {part !== "esef" ? local.datasets.filter((d) => d.dataset === part).map((d) => <div key={d.listing_id}>
+                {d.last_success ? <>{d.last_success.fetched_at} · {d.last_success.outcome} · {d.last_success.fact_count} feiten
+                  · {d.freshness === "current" ? "actueel" : "verouderd"} {d.current_until ?? ""}
+                  · opgeslagen bereik {d.stored_from ?? "geen waarnemingen"} – {d.stored_until ?? "geen waarnemingen"}</>
+                  : "Nog niet geïmporteerd"}
+                {d.last_failure && <p>Laatste fout ({d.last_failure.fetched_at}): {d.last_failure.error}</p>}
+              </div>) : <>
+                {local.reports?.imports.length === 0 && <p>Nog geen rapportages geïmporteerd</p>}
+                {local.reports?.imports.map((r) => <p key={r.id}>Rapportage {r.report.source_id} · boekjaar tot {r.report.period_end}
+                  · {r.fetched_at} · {r.outcome} · {r.fact_count} feiten
+                  · {(local.reports?.current_until[r.report.source_id] ?? "") > new Date().toISOString()
+                    ? "actueel" : "verouderd"} tot {local.reports?.current_until[r.report.source_id]}</p>)}
+                {local.reports?.attempts.filter((r) => r.outcome === "failed").map((r) =>
+                  <p key={r.id}>Rapportage {r.report.source_id} · laatste fout ({r.fetched_at}): {r.error}</p>)}
+              </>}
+              <p role="status">{results[part]?.outcome ?? (blocked(part) ? "geblokkeerd" : "niet uitgevoerd")}
+                {results[part]?.reason && <> · {results[part]?.reason}</>}</p>
+              {blocked(part) && <p>{blocked(part)}</p>}
+            </td><td>
+              <button disabled={busy || !!blocked(part) || results[part]?.needsRead}
+                onClick={() => void run([part])}>{results[part] ? "Opnieuw proberen" : "Importeren"}</button>
+              {part === "esef" && !esef && <a href="#gegevens" onClick={onIdentity}>Rapportage-identiteit zoeken</a>}
+              {results[part]?.needsRead && <button disabled={busy} onClick={() => void reread(part)}>Status opnieuw lezen</button>}
+            </td></tr>)}</tbody>
+        </table></div>
+      </>}
+    </div>
+  </section>;
 }

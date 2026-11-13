@@ -648,6 +648,299 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/imports/eodhd/{dataset}": {
+      "post": {
+        "summary": "Import Eodhd",
+        "operationId": "import_eodhd_api_v1_securities__security_id__imports_eodhd__dataset__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "eod",
+                "div",
+                "splits",
+                "fundamentals"
+              ],
+              "type": "string",
+              "title": "Dataset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/imports/esef": {
+      "post": {
+        "summary": "Import Esef",
+        "operationId": "import_esef_api_v1_securities__security_id__imports_esef_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportsImportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/reports": {
+      "get": {
+        "summary": "Reports",
+        "operationId": "reports_api_v1_securities__security_id__reports_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportsStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/fiscal-calendar": {
+      "get": {
+        "summary": "Fiscal Calendar",
+        "operationId": "fiscal_calendar_api_v1_securities__security_id__fiscal_calendar_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalCalendarResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Confirm Period",
+        "operationId": "confirm_period_api_v1_securities__security_id__fiscal_calendar_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalYearRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalPeriod"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/listings/{listing_id}/company-data/{dataset}": {
       "get": {
         "summary": "Company Dataset",
@@ -2966,11 +3259,16 @@
             },
             "type": "array",
             "title": "Datasets"
+          },
+          "import_available": {
+            "type": "boolean",
+            "title": "Import Available"
           }
         },
         "type": "object",
         "required": [
-          "datasets"
+          "datasets",
+          "import_available"
         ],
         "title": "CompanyDataResponse",
         "description": "Per notering en dataset de actualiteit en de laatste geslaagde en mislukte import."
@@ -3367,6 +3665,30 @@
                 "type": "null"
               }
             ]
+          },
+          "stored_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored From"
+          },
+          "stored_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored Until"
           }
         },
         "type": "object",
@@ -3829,6 +4151,186 @@
         "title": "FilingCheck",
         "description": "De controle `Revenue - CostOfSales = GrossProfit` in één opgeslagen ESEF-filing over\néén jaarperiode (`start` en `end` inclusief) en valuta.\n\n`mislukt` en `fout` blokkeren de automatische opname van `CHECKED_CONCEPTS` in die\nperiode; `niet uitvoerbaar` blokkeert niet. `paths` wijst de feiten aan, `difference`\n(omzet - kostprijs - brutomarge) en `tolerance` staan er alleen bij geslaagd of mislukt."
       },
+      "FinancialObservation": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "period_kind": {
+            "type": "string",
+            "enum": [
+              "boekjaar",
+              "kwartaal"
+            ],
+            "title": "Period Kind"
+          },
+          "provider_key": {
+            "type": "string",
+            "format": "date",
+            "title": "Provider Key"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "bedrag",
+              "aantal"
+            ],
+            "title": "Unit"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "source_path": {
+            "type": "string",
+            "title": "Source Path"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept",
+          "period_kind",
+          "provider_key",
+          "value",
+          "unit",
+          "currency",
+          "source_path"
+        ],
+        "title": "FinancialObservation",
+        "description": "Eén leverancierswaarde voor een begrip uit de catalogus, per leveranciersperiode.\n\n`provider_key` is de datum waaronder de leverancier de rij levert (canonical-validatie\n§3: een kalenderlabel); pas een expliciete periodekoppeling maakt er een verslagperiode\nvan. `currency` is None alleen bij de eenheid `aantal`. `source_path` wijst de waarde aan\nin de ruwe levering.\n\nUit een gedeponeerde rapportage: `provider_key` is de inclusieve einddatum,\n`period_start` de inclusieve begindatum van een stroom (None bij een stand) en\n`report_id` het bron-ID van de rapportage. Bij EODHD zijn beide None."
+      },
+      "FiscalCalendarResponse": {
+        "properties": {
+          "calendar": {
+            "items": {
+              "$ref": "#/components/schemas/FiscalPeriod"
+            },
+            "type": "array",
+            "title": "Calendar"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodProposal"
+            },
+            "type": "array",
+            "title": "Proposals"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calendar",
+          "proposals",
+          "missing"
+        ],
+        "title": "FiscalCalendarResponse"
+      },
+      "FiscalPeriod": {
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Company Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "boekjaar",
+              "kwartaal"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "eodhd_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eodhd Key"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "company_id",
+          "kind",
+          "label",
+          "start",
+          "end",
+          "source",
+          "eodhd_key",
+          "recorded_at"
+        ],
+        "title": "FiscalPeriod",
+        "description": "Een actuele periode uit de boekjaarkalender van één onderneming; begin en einde\ninclusief, `source` is de vindplaats."
+      },
       "FiscalPeriodResponse": {
         "properties": {
           "kind": {
@@ -3867,6 +4369,32 @@
           "source"
         ],
         "title": "FiscalPeriodResponse"
+      },
+      "FiscalYearRequest": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "start",
+          "end"
+        ],
+        "title": "FiscalYearRequest"
       },
       "FragmentPartResponse": {
         "properties": {
@@ -5010,6 +5538,35 @@
         "title": "PassageSearchResponse",
         "description": "Hoogstens 50 treffers, best passend eerst, dan nieuwste document, dan laagste positie;\n`truncated` als er meer waren."
       },
+      "PeriodProposal": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "report_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Report Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "report_ids"
+        ],
+        "title": "PeriodProposal",
+        "description": "Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat."
+      },
       "PriceObservation": {
         "properties": {
           "trade_date": {
@@ -5199,6 +5756,234 @@
         "title": "RenameSecurityRequest",
         "description": "Uitsluitend `name`: een string, zonder conversie; onbekende velden geven 422."
       },
+      "ReportImport": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "dataset": {
+            "type": "string",
+            "const": "esef",
+            "title": "Dataset"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "provider_code": {
+            "type": "string",
+            "title": "Provider Code"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ReportReference"
+          },
+          "period_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Period From"
+          },
+          "period_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Period To"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "request_count": {
+            "type": "integer",
+            "title": "Request Count"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "published",
+              "unchanged",
+              "failed"
+            ],
+            "title": "Outcome"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "delivery_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Id"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "download_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Hash"
+          },
+          "fact_count": {
+            "type": "integer",
+            "title": "Fact Count"
+          },
+          "normalization_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalization Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "dataset",
+          "listing_id",
+          "provider_code",
+          "report",
+          "period_from",
+          "period_to",
+          "fetched_at",
+          "request_count",
+          "outcome",
+          "error",
+          "delivery_id",
+          "content_hash",
+          "download_hash",
+          "fact_count",
+          "normalization_version"
+        ],
+        "title": "ReportImport",
+        "description": "De import van één rapportage, met de vindplaats van het origineel.\n\n`period_from` en `period_to` zijn de oudste en nieuwste periode-einden van de selectie\nvan deze import: het leespad toont alleen rapportages binnen het bereik van de laatste.\n`content_hash` hoort bij de bewaarde payload, `download_hash` bij de volledige download."
+      },
+      "ReportOutcome": {
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/ReportReference"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportImport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report",
+          "record"
+        ],
+        "title": "ReportOutcome",
+        "description": "Uitkomst per rapportage van één import.\n\n`record` is None als de rapportage actueel was (geen request) of als het vastleggen\nmislukte; dan staat de reden in `error`."
+      },
+      "ReportReference": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Period End"
+          },
+          "registered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Registered At"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "data_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Location"
+          },
+          "error_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "period_end",
+          "registered_at",
+          "location"
+        ],
+        "title": "ReportReference",
+        "description": "Een gedeponeerde rapportage: bron-ID, periode-einde, registratie en vindplaats.\n\n`location` is het originele rapportpakket; `data_location` de gegevens die \"rapportage\nophalen\" downloadt (None als het register ze niet heeft). `error_count` is het aantal\nfouten volgens het register, None als het register dat niet noemt."
+      },
       "ReportingIdentifier": {
         "properties": {
           "provider": {
@@ -5347,6 +6132,76 @@
         ],
         "title": "ReportingPeriod",
         "description": "Verslagperiode uit de boekjaarkalender, of een reeks (`kind` \"reeks\")."
+      },
+      "ReportsImportResponse": {
+        "properties": {
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/ReportOutcome"
+            },
+            "type": "array",
+            "title": "Outcomes"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcomes",
+          "message"
+        ],
+        "title": "ReportsImportResponse"
+      },
+      "ReportsStatus": {
+        "properties": {
+          "imports": {
+            "items": {
+              "$ref": "#/components/schemas/ReportImport"
+            },
+            "type": "array",
+            "title": "Imports"
+          },
+          "financials": {
+            "items": {
+              "$ref": "#/components/schemas/FinancialObservation"
+            },
+            "type": "array",
+            "title": "Financials"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/ReportImport"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "current_until": {
+            "additionalProperties": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "object",
+            "title": "Current Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "imports",
+          "financials",
+          "attempts",
+          "current_until"
+        ],
+        "title": "ReportsStatus",
+        "description": "Lokale geldige selectie met de laatste poging per rapportage, afzonderlijk."
       },
       "SecurityResponse": {
         "properties": {

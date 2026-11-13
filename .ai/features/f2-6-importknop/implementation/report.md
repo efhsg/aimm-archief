@@ -1,0 +1,50 @@
+# Bouwverslag F2.6 importknop
+
+Deze stap bouwde de dossierimport en expliciete kalenderbevestiging uit de vastgelegde
+spec (SHA-256 `03e384fa0787effb1bfce91a3c7160fc0be4f37eb08a590a38a681e050e232b2`).
+
+## Wijzigingen
+
+- Application: geïnjecteerde EODHD-importadapter, twee bodyloze importroutes, lokaal
+  rapportageoverzicht en GET/POST voor de boekjaarkalender. De importregels en
+  transacties blijven de bestaande use-cases van de CLI gebruiken.
+- Evidence: laatste rapportagepogingen naast de geldige selectie; werkelijk opgeslagen
+  waarnemingsbereik; voorstelbevestiging en idempotentie onder de bestaande kalenderlock.
+  Geen migratie of nieuwe statusopslag.
+- Frontend: vijfdelige importreeks, afzonderlijke imports, blokkades, voortgang, gericht
+  herstel, stoppen bij 401/404/409 en onzekere afloop, eerst lokaal herlezen.
+  Time-outs 120/600 seconden en rewrite-time-out 660 seconden. Bevestiging krijgt lokale
+  jaarvoorstellen, een expliciet label en herladen na import of bevestiging.
+- Verificatie: HTTP-integratietests en uitbreiding van bestaande toegangscontroles.
+  Het live-script gebruikt browser-state en de e2e-image voor identiteit, import,
+  kalender en foutscenario's. Alleen zijn geïsoleerde droge API-proces injecteert
+  bestaande ESEF-fixtures via Runtime. Quotum, requesttellingen, toestanden en screenshots
+  worden afzonderlijk bewaard.
+- README, ARCHITECTURE, compose-toelichting en verifieerselectie bijgewerkt. Spec,
+  beschermde scripts en todo niet gewijzigd. Het genoemde bestand
+  `project/aimm_development_standards.md` bestaat niet; de actuele coderegels uit
+  `.claude/rules/coding-standards.md` zijn gevolgd.
+
+## Uitvoering
+
+| Commando | Exit | Beslissend resultaat | Log |
+|---|---:|---|---|
+| `cd backend && uv run --locked pytest tests/test_http.py tests/test_evidence_normalization.py tests/test_esef_normalization.py -q` | 0 | 44 passed | `artifacts/import-unit.log` |
+| `docker compose run --build --rm test uv run --locked pytest tests/test_import_http_integration.py tests/test_evidence_integration.py tests/test_esef_import_integration.py tests/test_kalender_integration.py -q` | 0 | 26 passed | `artifacts/import-integration.log` |
+| `cd backend && uv run --locked mypy` | 0 | Success: no issues found in 98 source files | `artifacts/import-mypy.log` |
+| `cd backend && uv run --locked ruff check src tests/test_import_http_integration.py tests/test_http.py` | 0 | All checks passed | `artifacts/import-ruff.log` |
+| `cd backend && uv run --locked lint-imports` | 0 | Contracts: 10 kept, 0 broken | `artifacts/import-boundaries.log` |
+| `cd frontend && pnpm exec tsc --noEmit` | 0 | Geen typefouten | `artifacts/import-tsc.log` |
+| `cd frontend && pnpm exec eslint .` | 0 | Geen meldingen | `artifacts/import-eslint.log` |
+| `sh scripts/api-types.sh --check` | 0 | API-typen actueel | `artifacts/import-type-drift.log` |
+
+De regressieproef vond dat bereikbepaling via volledige feiten oude schema's niet kon
+lezen. Dit is opgelost met een gerichte opslagquery voor bestaande datumkolommen;
+de bestaande migratieproef slaagt nu zonder aanpassing van haar verwachtingen.
+
+## Open uitvoering
+
+De server draait `sh scripts/check.sh` en de volledige integratiesuite volgens
+`.claude/rules/testing.md`. Deze bouwstap draait die twee algemene opdrachten daarom
+niet zelf. Het live-script en de eigenaardoorloop worden in deze bouwstap niet gestart.
+Hun browser-, duur-, bron- en quotumuitkomsten zijn hier nog niet bewezen.

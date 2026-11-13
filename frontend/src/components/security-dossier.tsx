@@ -53,6 +53,8 @@ export function SecurityDossier({ id, open = null }: {
 }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [dataRevision, setDataRevision] = useState(0);
+  const [identityOpen, setIdentityOpen] = useState(false);
   const [reports, setReports] = useState<Reports>({});
   const [latest, setLatest] = useState<LatestSnapshot>({ status: "loading" });
   useEffect(() => {
@@ -107,7 +109,7 @@ export function SecurityDossier({ id, open = null }: {
     </div>
     <div id="bevestiging" className="dossier-part">
       <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
-        identity={identityOf(security)} onLocked={lock} onReport={report.bevestiging} />
+        identity={identityOf(security) + dataRevision} onLocked={lock} onReport={report.bevestiging} />
     </div>
     <div id="documenten" className="dossier-part">
       <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
@@ -115,7 +117,8 @@ export function SecurityDossier({ id, open = null }: {
     </div>
     {notes}
     <div id="bedrijfsdata" className="dossier-part">
-      <CompanyData key={`data-${security.id}`} security={security} onLocked={lock} onReport={report.bedrijfsdata} />
+      <CompanyData key={`data-${security.id}`} security={security} onLocked={lock} onReport={report.bedrijfsdata}
+        onChanged={() => setDataRevision((value) => value + 1)} onIdentity={() => setIdentityOpen(true)} />
     </div>
     <div id="snapshots" className="dossier-part">
       <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
@@ -126,7 +129,7 @@ export function SecurityDossier({ id, open = null }: {
         <SecurityDetail key={security.id} security={security} title="Aandeel"
           onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
       </div></div>
-      <ReportingIdentity key={`reporting-${security.id}`} security={security}
+      <ReportingIdentity open={identityOpen} key={`reporting-${security.id}`} security={security}
         onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
     </div>
   </>;

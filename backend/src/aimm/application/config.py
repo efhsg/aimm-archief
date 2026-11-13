@@ -67,7 +67,7 @@ class AuthSettings(BaseModel):
 
 class EodhdSettings(BaseModel):
     """Leverancierssleutel. Het importpad (`aimm import eodhd`) vereist hem; de API laadt hem
-    alleen voor zoeken bij het aanmaken (`load_search_settings`), de enige uitzondering.
+    voor zoeken bij het aanmaken en expliciete dossierimports (`load_search_settings`).
     Lezen en analyseren gebruiken hem nooit."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")

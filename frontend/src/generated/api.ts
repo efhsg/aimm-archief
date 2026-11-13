@@ -198,6 +198,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/imports/eodhd/{dataset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Eodhd */
+        post: operations["import_eodhd_api_v1_securities__security_id__imports_eodhd__dataset__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/imports/esef": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Esef */
+        post: operations["import_esef_api_v1_securities__security_id__imports_esef_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reports */
+        get: operations["reports_api_v1_securities__security_id__reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/fiscal-calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fiscal Calendar */
+        get: operations["fiscal_calendar_api_v1_securities__security_id__fiscal_calendar_get"];
+        put?: never;
+        /** Confirm Period */
+        post: operations["confirm_period_api_v1_securities__security_id__fiscal_calendar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/listings/{listing_id}/company-data/{dataset}": {
         parameters: {
             query?: never;
@@ -829,6 +898,8 @@ export interface components {
         CompanyDataResponse: {
             /** Datasets */
             datasets: components["schemas"]["DatasetStatus"][];
+            /** Import Available */
+            import_available: boolean;
         };
         /**
          * ConfirmReportingIdentityRequest
@@ -974,6 +1045,10 @@ export interface components {
             current_until: string | null;
             last_success: components["schemas"]["ImportRecord"] | null;
             last_failure: components["schemas"]["ImportRecord"] | null;
+            /** Stored From */
+            stored_from?: string | null;
+            /** Stored Until */
+            stored_until?: string | null;
         };
         /**
          * DisputedValue
@@ -1159,6 +1234,95 @@ export interface components {
             /** Tolerance */
             tolerance?: string | null;
         };
+        /**
+         * FinancialObservation
+         * @description Eén leverancierswaarde voor een begrip uit de catalogus, per leveranciersperiode.
+         *
+         *     `provider_key` is de datum waaronder de leverancier de rij levert (canonical-validatie
+         *     §3: een kalenderlabel); pas een expliciete periodekoppeling maakt er een verslagperiode
+         *     van. `currency` is None alleen bij de eenheid `aantal`. `source_path` wijst de waarde aan
+         *     in de ruwe levering.
+         *
+         *     Uit een gedeponeerde rapportage: `provider_key` is de inclusieve einddatum,
+         *     `period_start` de inclusieve begindatum van een stroom (None bij een stand) en
+         *     `report_id` het bron-ID van de rapportage. Bij EODHD zijn beide None.
+         */
+        FinancialObservation: {
+            /** Concept */
+            concept: string;
+            /**
+             * Period Kind
+             * @enum {string}
+             */
+            period_kind: "boekjaar" | "kwartaal";
+            /**
+             * Provider Key
+             * Format: date
+             */
+            provider_key: string;
+            /** Value */
+            value: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "bedrag" | "aantal";
+            /** Currency */
+            currency: string | null;
+            /** Source Path */
+            source_path: string;
+            /** Period Start */
+            period_start?: string | null;
+            /** Report Id */
+            report_id?: string | null;
+        };
+        /** FiscalCalendarResponse */
+        FiscalCalendarResponse: {
+            /** Calendar */
+            calendar: components["schemas"]["FiscalPeriod"][];
+            /** Proposals */
+            proposals: components["schemas"]["PeriodProposal"][];
+            /** Missing */
+            missing: string[];
+        };
+        /**
+         * FiscalPeriod
+         * @description Een actuele periode uit de boekjaarkalender van één onderneming; begin en einde
+         *     inclusief, `source` is de vindplaats.
+         */
+        FiscalPeriod: {
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "boekjaar" | "kwartaal";
+            /** Label */
+            label: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Source */
+            source: string;
+            /** Eodhd Key */
+            eodhd_key: string | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
         /** FiscalPeriodResponse */
         FiscalPeriodResponse: {
             /**
@@ -1180,6 +1344,21 @@ export interface components {
             end: string;
             /** Source */
             source: string;
+        };
+        /** FiscalYearRequest */
+        FiscalYearRequest: {
+            /** Label */
+            label: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
         };
         /**
          * FragmentPartResponse
@@ -1681,6 +1860,24 @@ export interface components {
             truncated: boolean;
         };
         /**
+         * PeriodProposal
+         * @description Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat.
+         */
+        PeriodProposal: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Report Ids */
+            report_ids: string[];
+        };
+        /**
          * PriceObservation
          * @description Koers zoals verhandeld (`close`) en door de leverancier aangepast; valuta van de notering.
          */
@@ -1745,6 +1942,111 @@ export interface components {
         RenameSecurityRequest: {
             /** Name */
             name: string;
+        };
+        /**
+         * ReportImport
+         * @description De import van één rapportage, met de vindplaats van het origineel.
+         *
+         *     `period_from` en `period_to` zijn de oudste en nieuwste periode-einden van de selectie
+         *     van deze import: het leespad toont alleen rapportages binnen het bereik van de laatste.
+         *     `content_hash` hoort bij de bewaarde payload, `download_hash` bij de volledige download.
+         */
+        ReportImport: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider */
+            provider: string;
+            /**
+             * Dataset
+             * @constant
+             */
+            dataset: "esef";
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Provider Code */
+            provider_code: string;
+            report: components["schemas"]["ReportReference"];
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Request Count */
+            request_count: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "published" | "unchanged" | "failed";
+            /** Error */
+            error: string | null;
+            /** Delivery Id */
+            delivery_id: string | null;
+            /** Content Hash */
+            content_hash: string | null;
+            /** Download Hash */
+            download_hash: string | null;
+            /** Fact Count */
+            fact_count: number;
+            /** Normalization Version */
+            normalization_version: number | null;
+        };
+        /**
+         * ReportOutcome
+         * @description Uitkomst per rapportage van één import.
+         *
+         *     `record` is None als de rapportage actueel was (geen request) of als het vastleggen
+         *     mislukte; dan staat de reden in `error`.
+         */
+        ReportOutcome: {
+            report: components["schemas"]["ReportReference"];
+            record: components["schemas"]["ReportImport"] | null;
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * ReportReference
+         * @description Een gedeponeerde rapportage: bron-ID, periode-einde, registratie en vindplaats.
+         *
+         *     `location` is het originele rapportpakket; `data_location` de gegevens die "rapportage
+         *     ophalen" downloadt (None als het register ze niet heeft). `error_count` is het aantal
+         *     fouten volgens het register, None als het register dat niet noemt.
+         */
+        ReportReference: {
+            /** Source Id */
+            source_id: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Registered At
+             * Format: date-time
+             */
+            registered_at: string;
+            /** Location */
+            location: string;
+            /** Data Location */
+            data_location?: string | null;
+            /** Error Count */
+            error_count?: number | null;
         };
         /**
          * ReportingIdentifier
@@ -1813,6 +2115,29 @@ export interface components {
              * Format: date
              */
             end: string;
+        };
+        /** ReportsImportResponse */
+        ReportsImportResponse: {
+            /** Outcomes */
+            outcomes: components["schemas"]["ReportOutcome"][];
+            /** Message */
+            message: string | null;
+        };
+        /**
+         * ReportsStatus
+         * @description Lokale geldige selectie met de laatste poging per rapportage, afzonderlijk.
+         */
+        ReportsStatus: {
+            /** Imports */
+            imports: components["schemas"]["ReportImport"][];
+            /** Financials */
+            financials: components["schemas"]["FinancialObservation"][];
+            /** Attempts */
+            attempts: components["schemas"]["ReportImport"][];
+            /** Current Until */
+            current_until: {
+                [key: string]: string;
+            };
         };
         /** SecurityResponse */
         SecurityResponse: {
@@ -2681,6 +3006,236 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyDataResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_eodhd_api_v1_securities__security_id__imports_eodhd__dataset__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                dataset: "eod" | "div" | "splits" | "fundamentals";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetStatus"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_esef_api_v1_securities__security_id__imports_esef_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportsImportResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reports_api_v1_securities__security_id__reports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportsStatus"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fiscal_calendar_api_v1_securities__security_id__fiscal_calendar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalCalendarResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_period_api_v1_securities__security_id__fiscal_calendar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FiscalYearRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalPeriod"];
                 };
             };
             /** @description Niet ontgrendeld */

@@ -14,7 +14,8 @@ type Search = { status: "idle" } | { status: "searching" } | { status: "error"; 
 // Rapportage-identiteit op de dossierpagina: zoeken bij de rapportagebron slaat niets op;
 // pas bevestigen zet de identifier op de doelnotering. Rangschikking, voorselectie en
 // meldingen komen van de API.
-export function ReportingIdentity({ security, onSaved, onLocked }: {
+export function ReportingIdentity({ security, onSaved, onLocked, open = false }: {
+  open?: boolean;
   security: Security;
   onSaved: (security: Security) => void;
   onLocked: () => void;
@@ -55,7 +56,7 @@ export function ReportingIdentity({ security, onSaved, onLocked }: {
     <div className="card-b">
     {security.isin === null
       ? <p>Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.</p>
-      : <details>
+      : <details open={open || undefined}>
         <summary>Rapportage-identiteit zoeken</summary>
         <form role="search" onSubmit={submit} className="form-row">
           <label className="stack">Naam van de onderneming

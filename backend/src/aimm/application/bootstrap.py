@@ -70,6 +70,7 @@ class Runtime:
         *,
         alembic_ini: Path = Path("alembic.ini"),
         search: SearchPort | None = None,
+        importer: EodhdPort | None = None,
         pdf_text: PdfText | None = None,
         reporting: ReportingSource | None = None,
         web: WebSource | None = None,
@@ -100,6 +101,7 @@ class Runtime:
         self.document_reader = DocumentReader(self._documents, pdf_text or PdfText())
         # Zoeken bij de leverancier (alleen de API); None zonder sleutel.
         self.search = search
+        self.importer = importer
         # De rapportagebron (ESEF, openbaar en zonder sleutel); alleen zoeken naar de
         # rapportage-identiteit roept die aan, buiten een transactie.
         self.reporting = reporting or EsefSource()

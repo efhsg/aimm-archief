@@ -59,6 +59,9 @@ answers.changed = { ...answers.normal, eod: [...eod,
 answers.invalid = { ...answers.normal, eod: [{ date: "2026-11-02", close: "zeventien" }],
   search: "<html>storing</html>" };
 
+answers.browser = { ...answers.normal, splits: [] };
+let delayed = false;
+let dividendFailed = false;
 let mode = "normal";
 let requests = 0;
 
@@ -67,14 +70,14 @@ function send(response, status, body) {
   response.end(typeof body === "string" ? body : JSON.stringify(body));
 }
 
-createServer((request, response) => {
+createServer(async (request, response) => {
   const url = new URL(request.url, "http://fake");
   let status;
   if (url.pathname === "/__count") {
     send(response, 200, { requests });
     return;
   }
-  const control = url.pathname.match(/^\/__mode\/(normal|changed|invalid|blocked)$/);
+  const control = url.pathname.match(/^\/__mode\/(normal|changed|invalid|blocked|browser)$/);
   if (control && request.method === "POST") {
     mode = control[1];
     send(response, 200, { mode });
@@ -105,8 +108,18 @@ createServer((request, response) => {
     status = 404;
     send(response, status, "Ticker Not Found.");
   } else {
-    status = 200;
-    send(response, status, answers[mode][data[1]]);
+    if (mode === "browser" && data[1] === "eod" && !delayed) {
+      delayed = true;
+      await new Promise((resolve) => setTimeout(resolve, 35_000));
+    }
+    if (mode === "browser" && data[1] === "div" && !dividendFailed) {
+      dividendFailed = true;
+      status = 503;
+      send(response, status, { error: "Gecontroleerde dividendstoring" });
+    } else {
+      status = 200;
+      send(response, status, answers[mode][data[1]]);
+    }
   }
   console.log(`${request.method} ${url.pathname} ${status} (request ${requests})`);
 }).listen(8080, () => console.log("nepleverancier op poort 8080"));
