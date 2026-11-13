@@ -133,3 +133,32 @@ Start: `6ca65b7`; herstelcommit `b4ceabf`.
   tot Bevestiging gereed is. Het aantal requests verandert niet.
 
 Zelfcontrole herstel-diff: geen.
+
+## Herstelronde 2
+
+Start: `cfc9087`; herstelcommit `4ed4684`.
+
+- **R2-F1** (regel MA-3: na een laadfout toont Inrichten geen stappen). `company-data.tsx`
+  meldt nu bij elke leesfout van Bedrijfsdata `{ points: [], failed: true }` aan het
+  overzicht, via één functie `unread`. Dat geldt voor de eerste lezing, voor "Status opnieuw
+  lezen" en voor de herlezing na een import. Een volgende geslaagde lezing zet een nieuwe
+  `local` en meldt de stand weer. Een 401 blijft vergrendelen.
+- **R2-F2** (regel Resultaat §2 stap 2 en §3 Bedrijfsdata: tel de datasets die de import
+  vult). `target` is `source` geworden en geeft naast de code ook de notering van de unieke
+  geldige identifier. `facts` (klaar en laatste import) en `points` (Te doen) tellen alleen
+  datasets van de EODHD-bronnotering, zoals `import_target` in de backend die kiest. Andere
+  noteringen houden stap 2 niet meer open en geven geen blijvend punt "Ontbreekt".
+
+| Commando | Uitkomst | Log |
+|---|---|---|
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint src/components/company-data.tsx` | exit 0 | `artifacts/r2-frontend-static.log` |
+| `sh scripts/verify-select.sh cfc9087` | `check.sh`, `verify-f2.6` | — |
+| `sh scripts/verify-f2.6.sh` op `4ed4684` | exit 0, `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261113T211646Z.log` |
+
+- Geen nieuwe test: beide regels zitten in de browserketen; de droge run
+  `verify-f2.6-live.sh --dry-run` hoort bij de acceptatietest en is niet door de bouwer gedraaid.
+  Een dossier met meerdere noteringen staat niet in de fixture; R2-F2 is door lezing gecontroleerd.
+- De tabel in Bedrijfsdata toont nog steeds alle noteringen; alleen de telling voor Inrichten
+  en Te doen is beperkt.
+
+Zelfcontrole herstel-diff: geen.
