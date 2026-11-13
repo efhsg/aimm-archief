@@ -147,6 +147,10 @@ rest=$(compose_resources)
 must cp "$env_file" "$repo/.env"
 say "Geweigerd: geen container, volume, netwerk of image van $project en geen log"
 
+# Een ongeldige override bewijst dat deploy alleen compose.yaml inleest.
+printf 'ongeldige lokale Compose override\n' >"$repo/compose.override.yaml"
+override_before=$(cksum <"$repo/compose.override.yaml")
+
 begin "Eerste deploy op een leeg project"
 deploy "$repo"
 [ "$deploy_rc" -eq 0 ] || fail "eerste deploy faalde (exit $deploy_rc)"
@@ -154,6 +158,10 @@ expect "nieuw project, geen back-up nodig"
 expect "DEPLOY GESLAAGD"
 must dc run --rm -T migrate alembic current
 expect "(head)"
+
+[ "$(cksum <"$repo/compose.override.yaml")" = "$override_before" ] || fail "deploy wijzigde compose.override.yaml"
+must rm "$repo/compose.override.yaml"
+say "Lokale compose.override.yaml niet ingelezen en ongewijzigd"
 
 begin "Testdata toevoegen"
 must dc run --rm -T api aimm seed
@@ -180,6 +188,9 @@ printf '# verify-deploy: niet-gevolgde spec\n' >"$repo/.ai/features/proef/spec.m
 printf '# verify-deploy: notities\n' >"$repo/.ai/features/proef/losse notities.md"
 markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" "$repo/.ai/features/proef/losse notities.md" | cksum; }
 markdown_before=$(markdown)
+# Ook niet-Markdown buiten de deploy-invoer mag blijven staan.
+printf '# lokale proef\n' >"$repo/scripts/proef.sh"
+probe_before=$(cksum <"$repo/scripts/proef.sh")
 before=$(state)
 deploy "$repo" --check
 [ "$deploy_rc" -eq 0 ] || fail "voorcontrole met Markdown buiten de buildcontext faalde (exit $deploy_rc)"
@@ -216,11 +227,18 @@ say "Images:$after_images"
 must git -C "$repo" status --porcelain --untracked-files=all
 expect " M README.md"
 expect "?? .ai/features/proef/spec.md"
+[ "$(cksum <"$repo/scripts/proef.sh")" = "$probe_before" ] || fail "deploy wijzigde scripts/proef.sh"
+must rm "$repo/scripts/proef.sh"
 must git -C "$repo" checkout --quiet -- README.md
 must rm -r "$repo/.ai/features/proef"
 say "Zonder nieuwe commit: zelfde containers en images; alleen back-up $made erbij; Markdown onaangeroerd"
 
 begin "Weigeringen wijzigen niets"
+for path in compose.yaml docker/frontend.Dockerfile; do
+    printf '\n# lokale deploy-invoer\n' >>"$repo/$path"
+    refused "deploy-invoer $path" "$path" "$repo" --check
+    must git -C "$repo" checkout --quiet -- "$path"
+done
 printf '\n' >>"$repo/backend/src/aimm/__init__.py"
 refused "gewijzigd bestand" "niet-gecommitte of niet-gevolgde bestanden" "$repo"
 must git -C "$repo" checkout --quiet -- backend/src/aimm/__init__.py
@@ -231,6 +249,20 @@ must rm "$repo/backend/niet-gevolgd.py"
 refused "Markdown in de buildcontext" "backend/notes.md" "$repo"
 refused "voorcontrole, Markdown in de buildcontext" "backend/notes.md" "$repo" --check
 must rm "$repo/backend/notes.md"
+begin "Genegeerde bestanden: alleen deploy-invoer weigert"
+for path in backend/src/aimm/local.py frontend/lokaal/map/notes.md; do
+    printf '%s\n' "$path" >>"$repo/.gitignore"
+    must mkdir -p "$(dirname "$repo/$path")"
+    printf 'lokale inhoud\n' >"$repo/$path"
+    content_before=$(cksum <"$repo/$path")
+    for option in --check ''; do
+        refused "genegeerd $path $option" "$path" "$repo" $option
+        [ "$(cksum <"$repo/$path")" = "$content_before" ] || fail "weigering wijzigde $path"
+    done
+    must rm "$repo/$path"
+done
+must git -C "$repo" checkout --quiet -- .gitignore
+
 must git -C "$repo" switch --quiet -c andere-branch
 refused "andere branch" "de hoofdmap staat op andere-branch, niet op main" "$repo"
 must git -C "$repo" switch --quiet main

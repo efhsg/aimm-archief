@@ -430,7 +430,8 @@ uit te breiden.
   geen externe CI-success geclaimd. Na PASS: merge, push, CI controleren en
   `sh scripts/deploy.sh` in de hoofdmap.
 - De hoofdmap had bij aanvang een reeds gestagede wijziging in `.env.example`.
-  Die is ongemoeid gelaten; voor deploy moet de hoofdmap schoon zijn.
+  Die is ongemoeid gelaten; destijds moest de hoofdmap schoon zijn voor deploy.
+  De huidige regel staat in [workflow → Branches en worktrees](../.claude/rules/workflow.md#branches-en-worktrees): alleen een conflict blokkeert.
 - De volledige F2.1-acceptatie met notitie en document volgt in een latere opdracht.
 
 ## Verwerking review F2.1 (Codex, 3 november 2026)
@@ -2020,3 +2021,185 @@ en importeren kan alleen via de CLI. Eerst volgt een importknop
 afsluiting opnieuw afgerond. Bij acceptatie start fase 3 met opdracht 5. Voorgestelde todo-regel
 (niet toegevoegd): een volledige ronde voor Equity Intelligence na het afgaan van de trigger
 van EI-2026-02.
+
+## Alleen een conflict in de hoofdmap — bouwstap 13 november 2026
+
+Gebouwd volgens `.ai/features/hoofdmap-alleen-conflict/spec.md`, SHA-256
+`b0db9c4fffa0566e9048cb2301cfcd354d875ecbb751a45f1c45000eb6115ec6`.
+De spec is ongewijzigd.
+
+- `scripts/deploy.sh`: één definitie van deploy-invoer uit de geordende regels in
+  `.dockerignore`, plus `compose.yaml` en `docker/`. Alle lokale paden daarin
+  blokkeren, inclusief Markdown; andere bestanden blijven staan.
+- `scripts/release.sh`: gebruikt die definitie via de bestaande deployvoorcontrole.
+  Controleert daarnaast de geschreven paden van het berekende merge- of revertresultaat,
+  inclusief bestand/map-botsingen. Toont maximaal twintig conflicterende paden.
+  Een tijdelijke index houdt ongerelateerde staged inhoud buiten de gemaakte commits;
+  de oorspronkelijke index behoudt die inhoud, ook na het terugdraaien bij een rode controle.
+- `scripts/verify-release.sh` en `scripts/verify-deploy.sh`: uitgebreid met de vier
+  gevraagde gevallen, Compose- en Dockerpaden, staged inhoud en botsingen bij merge en revert.
+- `README.md`: hoofdmapregel en verwijzing naar de workflow bijgewerkt. Met `grep`
+  ook `ARCHITECTURE.md`, `project/*.md` en `.claude/` doorzocht. Eén oude algemene
+  eis in dit verslag als historische regel verduidelijkt. De bestaande workflow
+  beschreef de nieuwe regel al. Geen dependencies of migraties toegevoegd; todo ongemoeid.
+
+Uitvoering op codeversie `f3bb686b3dc3a75a86ce1196ce765b2b8b7e4543`, met schone,
+constante bron tijdens beide verify-scripts. Alleen eigen wegwerpprojecten gebruikt.
+
+| Commando / controle | Exit | Log onder `artifacts/` |
+|---|---|---|
+| `sh scripts/verify-release.sh` | 0 | `verify-release-20261113T022334Z.log` |
+| `sh scripts/verify-deploy.sh` | 0 | `verify-deploy-20261113T022334Z.log` |
+| Gerichte padclassificatie: 13 gevallen, inclusief uitgesloten caches en `.env` | 0 | `hoofdmap-conflict-gerichte-controles.log` |
+| Gewijzigde documentatielinks en ankers | 0 | `hoofdmap-documentatie-links.log` |
+| `sh -n` op de vier gewijzigde scripts; `git diff --check` | 0 | `hoofdmap-conflict-eindcontrole.log` |
+
+Beslissende uitvoer van de uiteindelijke releaseproef:
+
+```text
+Ongevolgd scripts/proef.sh en staged .gitignore: branchrelease geslaagd, inhoud ongewijzigd
+Ongecommitte backend-wijziging geweigerd, inhoud ongewijzigd
+Ongecommitte Markdown in frontend-buildcontext geweigerd
+Ongevolgd scripts/proef.sh en staged .gitignore: revert geslaagd, inhoud ongewijzigd
+ALLE CONTROLES GESLAAGD
+```
+
+Ook de deployproef eindigde met `ALLE CONTROLES GESLAAGD`. Beide proeven bevestigden
+na opruimen: geen containers, volumes, netwerken of images van hun wegwerpproject meer.
+De eerdere deployproef op `88a35e9` eindigde met exit 1 door een fout in het nieuwe
+te controleren testpad (`docker/web.Dockerfile`); dit is hersteld naar
+`docker/frontend.Dockerfile`. Eerder log: `verify-deploy-20261113T021920Z.log`.
+
+Zelfcontrole: twee punten hersteld: Git weigert standaard ongerelateerde staged
+wijzigingen (opgelost met de tijdelijke index), en het verkeerde Dockerfilepad in
+het nieuwe testgeval. Shellsyntax en verwijzingen gecontroleerd.
+
+Open voor de server: de afzonderlijke `check_commands` (`sh scripts/check.sh` en
+`docker compose run --build --rm test`) zijn conform de lusregel niet apart gestart.
+De geselecteerde releaseproef draaide intern wel `check.sh` op haar wegwerpresultaten.
+Na de proeven is uitsluitend deze documentatie aangevuld.
+
+## Alleen een conflict in de hoofdmap — herstelstap 13 november 2026
+
+Uitgangscommit: `64c06b3652c224ae2010d0ab0d91e20e347cd488`. Spec ongewijzigd,
+SHA-256 `b0db9c4fffa0566e9048cb2301cfcd354d875ecbb751a45f1c45000eb6115ec6`.
+Deze stap wijzigde uitsluitend de twee uitvoeringsscripts, hun bestaande verificaties,
+README en dit verslag. Geen dependencies of migraties toegevoegd; todo ongemoeid.
+
+- **R1-F1 — Resultaat 1, vastgelegde deploy-invoer.** `scripts/deploy.sh` geeft
+  iedere Compose-aanroep expliciet `-f "$root/compose.yaml"` mee. Een lokale
+  override hoort daardoor niet bij de gebruikte configuratie. De bestaande
+  deployverificatie draait met een ongeldige ongevolgde `compose.override.yaml`
+  en controleert dat het bestand byte voor byte gelijk blijft.
+- **R1-F2 — beschermde invariant, `check.sh` op het mergeresultaat.**
+  `scripts/release.sh` exporteert HEAD naar een tijdelijke map onder `artifacts/`
+  en draait daar de gecommitte controleketen. Dit omvat ook hulpscripts en
+  controle-invoer; lokale versies blijven staan. De map wordt ook bij fouten
+  opgeruimd. De bestaande releaseverificatie gebruikt lokaal falende versies van
+  `check.sh` en `api-types.sh` bij een correct resultaat. Het bestaande foutgeval
+  gebruikt juist een lokale `check.sh` met `exit 0`: de gecommitte fout wordt
+  alsnog gevonden en het bestaande herstelpad slaagt. Beide gevallen bewaken
+  behoud van de lokale inhoud. Hervatten en revert gebruiken dezelfde controleketen.
+- **R1-F3 — Resultaat 1 en 3, ongevolgde invoer en geschreven paden.** Beide
+  padcontroles inventariseren nu ook genegeerde bestanden met
+  `--ignored=traditional --untracked-files=all`. Dat levert losse bestanden op,
+  ook in genegeerde mappen. De gedeelde deploydefinitie blijft beslissen welke
+  daarvan blokkeren. De bestaande verificaties dekken een lokaal genegeerd
+  `backend/src/aimm/local.py` en geneste frontend-Markdown, bij deploy met en
+  zonder `--check`, en bij branch en revert. Daarnaast wordt een door
+  `.git/info/exclude` genegeerde map buiten de deploy-invoer beschermd wanneer
+  de merge daarin schrijft. Weigeringen bewaken inhoud en toestand.
+- **README:** expliciete Compose-invoer, genegeerde bestanden en de tijdelijke
+  controlekopie beschreven.
+
+Selectie: `sh scripts/verify-select.sh 64c06b3652c224ae2010d0ab0d91e20e347cd488`
+(exit 0; `artifacts/herstel-r1-selectie.log`) selecteerde uitsluitend `check.sh`,
+`verify-deploy.sh` en `verify-release.sh`. Beide verify-scripts draaiden gelijktijdig
+op codecommit `09936411770579adec28735c52ec3ec58365e46d`, met schone, constante bron.
+
+| Uitgevoerd commando | Exit | Log onder `artifacts/` |
+|---|---|---|
+| `sh scripts/verify-deploy.sh` | 0 | `verify-deploy-20261113T023801Z.log` |
+| `sh scripts/verify-release.sh` | 0 | `verify-release-20261113T023801Z.log` |
+| `sh -n scripts/deploy.sh scripts/release.sh scripts/verify-deploy.sh scripts/verify-release.sh` | 0 | `herstel-r1-syntax.log` |
+| `git diff 64c06b3652c224ae2010d0ab0d91e20e347cd488 HEAD --check` | 0 | `herstel-r1-diffcheck.log` |
+
+Beslissende uitvoer:
+
+```text
+Lokale compose.override.yaml niet ingelezen en ongewijzigd
+Geweigerd zonder wijziging: genegeerd backend/src/aimm/local.py --check
+Geweigerd zonder wijziging: genegeerd frontend/lokaal/map/notes.md --check
+RELEASE MISLUKT: check.sh rood (exit 1) op het mergeresultaat. Lokale merge ongedaan; main is gelijk aan origin/main (9d8c624).
+```
+
+Beide scripts eindigden met `ALLE CONTROLES GESLAAGD`. Beide bevestigden na
+opruimen dat hun eigen wegwerpproject geen containers, volumes, netwerken of
+images meer had. Alleen wegwerpprojecten gebruikt.
+
+Zelfcontrole: normaal pad, weigering, rollback, tijdelijke map en bestaande staged
+inhoud nagelopen. Eén punt in de nieuwe test hersteld: lokale scripts pas herstellen
+nadat de release-uitvoer is gecontroleerd, omdat `must` die uitvoer vervangt.
+
+Open voor de server: de afzonderlijke `check_commands` (`sh scripts/check.sh` en
+`docker compose run --build --rm test`) zijn conform de lusregel niet apart gestart.
+De geselecteerde releaseverificatie draaide intern wel de gecommitte `check.sh`.
+Na de verificaties is alleen dit verslag aangevuld.
+
+## Herstel R2-F1 — gecommitte deployscript (13 november 2026)
+
+Uitgangscommit: `c0ebc707b07ceba79f468a7ae1a2c09478b48d86`.
+Deze stap wijzigt `scripts/release.sh`, `scripts/verify-release.sh`, README en dit
+verslag. De spec bleef ongewijzigd, met SHA-256
+`b0db9c4fffa0566e9048cb2301cfcd354d875ecbb751a45f1c45000eb6115ec6`.
+
+**Geschonden regel:** de beschermde invariant dat de deployvoorcontrole vóór merge
+ en push blijft gelden. Een toegestaan lokaal gewijzigd `scripts/deploy.sh` mocht
+niet de uitvoering van die controle of de deploy bepalen.
+
+`release.sh` leest nu voor beide aanroepen `scripts/deploy.sh` uit HEAD. Vóór de
+merge is dat de huidige maincommit; daarna het gepushte mergeresultaat. Het script
+wordt uitgevoerd met het oorspronkelijke scriptpad als `$0`, zodat de hoofdmap,
+`.env`, deploy-invoer en loglocatie gelijk blijven. De gedeelde definitie van
+deploy-invoer blijft in `deploy.sh`. Branch, hervatten en revert gebruiken dezelfde
+aanroepen. README beschrijft deze uitvoering.
+
+De bestaande releaseverificatie is gericht uitgebreid:
+
+- Een lokale `exit 0` omzeilt de back-upvoorwaarde zonder databasevolume niet.
+- De bestaande branchrelease en revert slagen met lokaal `exit 89` in deploy.sh;
+  de lokale inhoud blijft gelijk.
+- Een gevolgde backendwijziging wordt vóór de merge geweigerd, ook met lokale
+  `exit 0`. De bestaande gevallen voor genegeerde backend- en frontendinvoer
+  weigeren daarmee zowel branch als revert. Toestand en inhoud blijven gelijk.
+
+Selectie: `sh scripts/verify-select.sh c0ebc707b07ceba79f468a7ae1a2c09478b48d86`
+(exit 0; `artifacts/r2-f1-selection.log`) selecteerde `check.sh` en
+`verify-release.sh`. Conform de lusregel is alleen de geselecteerde verify gedraaid.
+De bron was codecommit `babbcaca41d871115e2a119486b1680a4d2487f3`, schoon en constant.
+
+| Uitgevoerd commando | Exit | Log onder `artifacts/` |
+|---|---|---|
+| `sh scripts/verify-release.sh` | 0 | `verify-release-20261113T025040Z.log` |
+| `sh -n scripts/release.sh` en `sh -n scripts/verify-release.sh` | 0 | `r2-f1-syntax.log` |
+| `git diff c0ebc707b07ceba79f468a7ae1a2c09478b48d86 HEAD --check` | 0 | `r2-f1-diffcheck.log` |
+
+Beslissende uitvoer:
+
+```text
+Geweigerd: de deploy zou weigeren: --require-backup, maar het volume aimm-verify-20261113t025040z-472b23_db-data bestaat niet op de bereikte Docker Engine
+Ongecommitte backend-wijziging geweigerd, inhoud ongewijzigd
+Bronversie babbcaca41d871115e2a119486b1680a4d2487f3, werkboom schoon
+ALLE CONTROLES GESLAAGD
+Geen containers, volumes, netwerken of images van aimm-verify-20261113t025040z-472b23 meer
+```
+
+Zelfcontrole: normaal pad, weigering, hervatten, revert en behoud van lokale inhoud
+nagelopen op de herstel-diff; geen extra punten. Alleen het eigen wegwerpproject
+gebruikt. Na verificatie is uitsluitend dit verslag aangevuld; todo bleef ongemoeid.
+
+Open: de afzonderlijke servercontroles `sh scripts/check.sh` en
+`docker compose run --build --rm test` zijn conform de lusregel niet apart gestart.
+De releaseverificatie draaide intern wel de gecommitte `check.sh`.
+R2-F2 (de bestaande formulering over een schone main in README) valt buiten de
+opgedragen reparatie van uitsluitend R2-F1 en is niet aangepast.
