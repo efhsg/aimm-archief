@@ -356,3 +356,62 @@ PROEF R7 GESLAAGD
 
 Zelfcontrole herstel-diff: 1 punt hersteld (Correct: de leesstand hoort bij de lezing, zodat
 een nieuwe identiteit zonder setState in de effect als `reading` telt).
+
+## Herstelronde 7 (R8-F1)
+
+Start: `d9efe11`. Geschonden regel: Resultaat §2 en Meetbare acceptatie 3. Inrichten toont
+geen stap en geen primaire actie zolang de stand van Bedrijfsdata of Bevestiging nog niet
+gelezen is. Na een 401 en ontgrendelen worden beide onderdelen opnieuw gemonteerd. Ze meldden
+hun eerste lezing niet aan het overzicht, waardoor de oude rapporten in `SecurityDossier`
+bleven gelden.
+
+- `company-data.tsx`: zolang er nog geen lezing is, meldt het onderdeel
+  `{ points: [], loading: true }`.
+- `security-confirmation.tsx`: in de stand `loading` meldt het onderdeel hetzelfde. Dat geldt
+  bij monteren en bij "Opnieuw proberen" na een leesfout.
+
+De regel geldt zo bij elk (opnieuw) monteren van beide onderdelen, niet alleen na een 401.
+
+### Reproductie: 401 uit Aandeel opslaan, daarna ontgrendelen met openstaande GET's
+
+Eenmalige proef `artifacts/probe-r8.sh` met `artifacts/probe-r8/probe.mjs`. Een PATCH van het
+aandeel geeft 401; daarna blijven de GET's van `company-data` en `confirmation` openstaan tot
+de proef ze vrijgeeft.
+
+Zonder herstel (revert van `f561058`, daarna teruggezet):
+
+```
+STAND start: 5 stappen, "stap 1 van 5"
+VERGRENDELD na 401: ontgrendelscherm, geen Inrichten
+NIET GEVONDEN: Proef (expect(locator).toContainText(expected) failed)
+```
+
+Op `f561058`:
+
+```
+STAND start: 5 stappen, "stap 1 van 5"
+VERGRENDELD na 401: ontgrendelscherm, geen Inrichten
+LADEN na ontgrendelen, beide lezingen open: alleen "Inrichten laden…", 0 stappen, 0 links, 0 knoppen
+STAND na lezingen: 5 stappen, "stap 1 van 5"
+PROEF R8 GESLAAGD
+```
+
+| Commando | Uitkomst | Log |
+|---|---|---|
+| `pnpm exec tsc --noEmit && pnpm exec eslint <twee bestanden>` (frontend) | exit 0 | `artifacts/r8-static.log` |
+| `sh scripts/verify-select.sh d9efe11` | `check.sh`, `verify-f2.1.sh`, `verify-f2.6.sh` | — |
+| `sh scripts/verify-f2.1.sh` op `f561058` | exit 0, `F2.1 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.1-20261113T225240Z.log` |
+| `sh scripts/verify-f2.6.sh` op `f561058` | exit 0, `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261113T225240Z.log` |
+| `sh artifacts/probe-r8.sh` zonder herstel | exit 1 bij de laadstand na ontgrendelen | `artifacts/probe-r8-20261113T225843Z.log` |
+| `sh artifacts/probe-r8.sh` op `f561058` | exit 0, `PROEF R8 GESLAAGD` | `artifacts/probe-r8-20261113T225952Z.log`, beelden `artifacts/probe-r8/20261113T225952Z/*.png` |
+
+- Geen vaste test: dit is een zichtbare, eenvoudig herstelbare laadstand (testing.md). De
+  proef is eenmalig bewijs in `artifacts/`, buiten de selectie, zonder sleutel van een
+  leverancier.
+- Een eerste versie van de proef liet de 401 uit Bedrijfsdata zelf komen. Die slaagde ook
+  zonder herstel, omdat Bedrijfsdata vóór het vergrendelen al een laadstand meldde. De
+  definitieve proef laat de 401 daarom uit een ander onderdeel komen.
+- Open: Acceptatietest stap 3 (Demo-aandeel in de acceptatieomgeving) voor de acceptatiefase.
+
+Zelfcontrole herstel-diff: geen. De lege punten tijdens het laden laten Te doen tijdelijk
+"Niets vraagt nu een handeling" tonen. Dat is gelijk aan de eerste lezing van het dossier.
