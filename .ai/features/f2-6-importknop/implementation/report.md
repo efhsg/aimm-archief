@@ -87,3 +87,54 @@ De browserproef op `31f5123` eindigde met exit 0:
 **BROWSER VERIFICATIE GESLAAGD**. Dit omvat de herstelde browserketen en de controles
 op een onbereikbare API en database. De eerdere mislukte runs blijven hierboven vermeld.
 De importsamenvatting noemt daarnaast expliciet de uitkomst van elk van de vijf onderdelen.
+
+
+## Laatste uitvoering en resterende punten
+
+- `sh scripts/verify-f2.6.sh` op `bceb5f3`: exit 0, **F2.6 VERIFICATIE GESLAAGD**;
+  log `artifacts/verify-f2.6-20261113T010439Z.log`. Het wegwerpproject is opgeruimd.
+- TypeScript en ESLint zijn na de laatste frontendwijziging opnieuw uitgevoerd met
+  exit 0; logs `artifacts/import-tsc.log` en `artifacts/import-eslint.log`.
+- Shell-/Node-syntaxcontrole en Python-compilatie van de proefscripts: exit 0;
+  `artifacts/import-script-syntax.log` (geen foutuitvoer).
+- De oorspronkelijke volledige `verify-1b.sh` is na herstel niet integraal herhaald;
+  de betreffende browserketen is wel opnieuw volledig uitgevoerd met exit 0 via
+  `verify-browser.sh`. De twee rode tussenresultaten zijn hierboven verklaard.
+- De volledige servercontroles en de live-proef blijven open voor deze bouwstap.
+  Er zijn geen echte leveranciersrequests gedaan. Looptijd, quotum en de volledige
+  nieuwe import-/kalenderbrowserflow tegen echte bronnen zijn daarom nog niet bewezen.
+- De geaccepteerde spec heeft nog dezelfde SHA-256. Beschermde paden en todo zijn
+  ongewijzigd. Geen schemawijziging of nieuwe dependency.
+
+## Gewijzigde bestanden
+
+- `.ai/features/f2-6-importknop/implementation/report.md`
+- `ARCHITECTURE.md`
+- `README.md`
+- `backend/src/aimm/application/bootstrap.py`
+- `backend/src/aimm/application/config.py`
+- `backend/src/aimm/application/http.py`
+- `backend/src/aimm/application/use_cases.py`
+- `backend/src/aimm/evidence/adapters/postgres.py`
+- `backend/src/aimm/evidence/api.py`
+- `backend/src/aimm/evidence/contracts.py`
+- `backend/tests/test_http.py`
+- `backend/tests/test_import_http_integration.py`
+- `compose.yaml`
+- `frontend/next.config.ts`
+- `frontend/src/components/company-data.tsx`
+- `frontend/src/components/fiscal-calendar.tsx`
+- `frontend/src/components/reporting-identity.tsx`
+- `frontend/src/components/security-confirmation.tsx`
+- `frontend/src/components/security-dossier.tsx`
+- `frontend/src/generated/api.ts`
+- `frontend/src/generated/openapi.json`
+- `frontend/src/lib/api-client.ts`
+- `frontend/tests/document-reader.ts`
+- `frontend/tests/notes-lock.ts`
+- `scripts/browser-state.mjs`
+- `scripts/eodhd-fake.mjs`
+- `scripts/import-dossier.mjs`
+- `scripts/import-fixture-api.py`
+- `scripts/verify-f2.6-live.sh`
+- `scripts/verify-select.sh`
