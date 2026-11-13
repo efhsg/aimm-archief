@@ -162,3 +162,53 @@ Start: `cfc9087`; herstelcommit `4ed4684`.
   en Te doen is beperkt.
 
 Zelfcontrole herstel-diff: geen.
+
+## Herstelronde 3 (R4-F2)
+
+Start: `cc3a98d`; herstelcommits `4ecc939` en `b6987f5`.
+
+- **R4-F2** (regel Beoordeelbare acceptatie: blok en kalendertabel op 1280 en 375 px, licht en
+  donker; per scherm wat afwijkt en waarom).
+  - `scripts/import-dossier.mjs` heeft een functie `views`. Die maakt van het blok Inrichten
+    (bij elke stand met een blok) en van de kalendertabel (vóór bevestigen) een elementbeeld op
+    1280 en 375 px, licht en donker. Op 375 px controleert ze de horizontale overloop van de
+    pagina. Van de tabel maakt ze daar ook een beeld na scrollen naar rechts, met de controle
+    dat de tabel echt scrolt. Per onderdeel print ze één regel `BEELD <onderdeel>`.
+  - De plakkende sectienavigatie viel op 375 px over de kop "Inrichten · stap *n* van 5". Bij
+    elementbeelden is die navigatie daarom verborgen.
+  - De vergelijking liet een afwijking van het bestaande patroon zien. Elke andere scrollende
+    tabel heeft op telefoon "Veeg opzij voor de hele tabel." (`.table-hint`). De kalendertabel
+    had die hint niet, terwijl het label daar buiten beeld staat. `fiscal-calendar.tsx` heeft
+    de hint nu ook.
+
+### Vergelijking per scherm
+
+Beelden: `artifacts/verify-f2.6-live-20261113T213938Z/droog/`. Er zijn 18 bestanden
+`blok-<stand>-<breedte>-<licht|donker>.png` en `kalendertabel-…`. De artboards zijn niet
+bereikbaar voor de bouwer (R4-F1). De vergelijking volgt daarom de tekst van de spec;
+de vergelijking met de artboards zelf blijft open.
+
+| Scherm | Gezien | Afwijking en reden |
+|---|---|---|
+| Blok, 1280 licht en donker (voor-identiteit, na-import, na-kalender) | Kop met "stap *n* van 5". Vijf stappen, badges klaar/nu in tekst. Eén primaire knop bij de huidige stap; latere stappen gedempt met "Wacht op stap *n−1*." In de stand na-kalender (stap 4) staat bij stap 5 "Kan al: een snapshot mag onvolledig zijn." met een gewone link. | Geen nieuwe tokens of kleuren; het blok gebruikt `.step`, `badge-*` en `btn-primary`. Volgens de spec horen nieuwe basistokens en de vervanging van de tegels bij latere opdrachten. |
+| Blok, 375 licht en donker | Zelfde inhoud; tekst loopt door over meerdere regels; geen overloop. Op 375 px valt de badge "klaar" bij stap 3 op een eigen regel. | De titel "Boekjaarkalender bevestigen" is breder dan de kolom. De badge breekt af zonder dat er tekst wegvalt; ingekort is er niets. |
+| Kalendertabel, 1280 licht en donker | Eén tabel met drie kolommen (periode, rapportages in mono, voorgevuld veld 2023/2024/2025). Boven de tabel staat de zin, eronder de uitleg en één knop "3 boekjaren bevestigen". | Geen. |
+| Kalendertabel, 375 licht en donker | Eerst alleen de kolom ESEF-jaarperiode, met de hint "Veeg opzij voor de hele tabel."; na scrollen (`…-rechts.png`) Rapportages en de velden met labels. Geen overloop van de pagina. | De tabel scrolt horizontaal, zoals alle tabellen (`.table-box`, min. 36rem). Een kaartweergave per regel is geen onderdeel van deze opdracht. De hint was er eerst niet; die is nu toegevoegd (zie boven). |
+| Melding in de regel (409) | `kalender-409.png`, 1280 licht: de melding staat onder het veld van de eigen regel. | Alleen op 1280 licht; de melding gebruikt dezelfde `role="alert"`-opmaak als elders. |
+
+| Commando | Uitkomst | Log |
+|---|---|---|
+| `node --check scripts/import-dossier.mjs`; `pnpm exec tsc --noEmit -p .`; `pnpm exec eslint src/components/fiscal-calendar.tsx` | exit 0 | — |
+| `sh scripts/verify-select.sh cc3a98d` (na `b6987f5`) | `check.sh`, `verify-f2.6` | — |
+| `sh scripts/verify-f2.6.sh` op `b6987f5` | exit 0, `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261113T213938Z.log` |
+| `sh scripts/verify-f2.6-live.sh --dry-run` op `b6987f5` | exit 0, `F2.6 LIVE DROGE RUN GESLAAGD`; INRICHTEN stap 1 nu, stap 3 nu, stap 4 nu, geen blok; vier keer `BEELD`; BEVESTIGINGSREEKS 1–3 GESLAAGD | `artifacts/verify-f2.6-live-20261113T213938Z.log` |
+
+- Ik heb de droge run wel gedraaid, anders dan in eerdere rondes. Er gaat geen request naar
+  een echte bron (alleen de nepleverancier, geen sleutel). R4-F2 vraagt beelden en een
+  vergelijking die alleen deze run levert. Een eerdere droge run op `4ecc939`
+  (`artifacts/verify-f2.6-live-20261113T213633Z.log`, exit 0) liet de navigatie over de kop
+  zien en de ontbrekende hint; die is vervangen door de run op `b6987f5`.
+- Acceptatietest stap 2 (vergelijking met de artboards) blijft open zolang het canvas niet
+  bereikbaar is (R4-F1).
+
+Zelfcontrole herstel-diff: 1 punt hersteld (Consistent: veeghint ontbrak bij de kalendertabel).
