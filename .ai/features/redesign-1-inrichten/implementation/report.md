@@ -287,3 +287,72 @@ zo met oude bevestigingsregels tijdelijk stap 5 tonen.
   bootsen zonder een vertraagde nepserver; typen en de bestaande verify-scripts dekken de rest.
 
 Zelfcontrole herstel-diff: geen.
+
+## Herstelronde 6 (R7-F1)
+
+Regel: tijdens elke benodigde lezing van Bedrijfsdata toont Inrichten alleen "Inrichten laden…"
+(Resultaat, Laden en fout; Meetbare acceptatie 3). Bij "Status opnieuw lezen" en bij de
+herlezing na een import gaf Bedrijfsdata geen laadstatus door. Inrichten hield zolang de oude
+stappen en de knop "Naar …".
+
+- `company-data.tsx`: een leesstand (`reading`, `read`, `failed`) hoort bij de lezing
+  `security.id|esef|eodhd`. Elke leesroute zet die stand: de eerste lezing en de lezing na een
+  bevestigde identiteit (een nieuwe sleutel, dus vanzelf `reading`), "Status opnieuw lezen" (ook
+  per onderdeel en na een onzekere POST) en de herlezing na elke import. De stand gaat met
+  `loading` naar het overzicht. Na een leesfout blijft de stand onbekend (`failed`) tot een
+  volgende geslaagde lezing. Een start van een nieuwe import heft die stand niet op.
+- `dossier-setup.tsx`: bij `loading` van Bedrijfsdata alleen de laadmelding, net als bij Bevestiging.
+- Ongewijzigd: veldwaarden, regelmeldingen, de POST-uitkomst bij een mislukte statuslezing,
+  vergrendeling bij 401 (het dossier vergrendelt en Bedrijfsdata laadt opnieuw na ontgrendelen) en
+  het herstel voor kalender en Bevestiging uit ronde 5.
+
+### Reproductie met een uitgestelde GET
+
+Eenmalige proef (`artifacts/probe-r7.sh` met `artifacts/probe-r7/probe.mjs`), in een
+wegwerpproject zoals `verify-browser.sh`. Een nieuw aandeel met EODHD-identifier. Alleen de GET
+van `company-data` (uitgesteld, geslaagd of 503) en de POST van `imports/eodhd/eod` lopen via
+`page.route`. De rest komt van de echte API.
+
+Op `e97665a` (vóór dit herstel) faalt de proef bij de eerste uitgestelde GET:
+
+```
+STAND start: 5 stappen, "stap 1 van 5"
+NIET GEVONDEN: Proef (expect(locator).toContainText(expected) failed)
+```
+
+Op `432ea9c`:
+
+```
+STAND start: 5 stappen, "stap 1 van 5"
+LADEN herlezen-laden: alleen "Inrichten laden…", 0 stappen, 0 links
+STAND herlezen-geslaagd: 5 stappen, "stap 1 van 5"
+ONBEKEND herlezen-fout: melding onbekende stand, 0 stappen, alert in Bedrijfsdata
+LADEN herlezen-na-fout-laden: alleen "Inrichten laden…", 0 stappen, 0 links
+STAND herlezen-na-fout-geslaagd: 5 stappen, "stap 1 van 5"
+LADEN import-laden: alleen "Inrichten laden…", 0 stappen, 0 links
+STAND import-geslaagd: 5 stappen, "stap 1 van 5"
+IMPORT eod: POST 1, uitkomst actueel, daarna stand
+ONBEKEND import-fout: melding onbekende stand, 0 stappen, alert in Bedrijfsdata
+IMPORT eod na leesfout: POST-uitkomst blijft actueel, geen extra POST
+LADEN import-herstel-laden: alleen "Inrichten laden…", 0 stappen, 0 links
+STAND import-herstel-geslaagd: 5 stappen, "stap 1 van 5"
+PROEF R7 GESLAAGD
+```
+
+| Commando | Uitkomst | Log |
+|---|---|---|
+| `pnpm -s typecheck && pnpm -s lint` (frontend) | exit 0 | — |
+| `sh scripts/verify-select.sh e97665a` | `check.sh` en `verify-f2.6.sh` | — |
+| `sh scripts/verify-f2.6.sh` op `432ea9c` | exit 0, `F2.6 VERIFICATIE GESLAAGD` | `artifacts/verify-f2.6-20261113T223419Z.log` |
+| `sh artifacts/probe-r7.sh` op `e97665a` | exit 1 bij `herlezen-laden` (zie boven) | `artifacts/probe-r7-20261113T224054Z.log`, beeld `artifacts/probe-r7/20261113T224054Z/laatste.png` |
+| `sh artifacts/probe-r7.sh` op `432ea9c` | exit 0, `PROEF R7 GESLAAGD` | `artifacts/probe-r7-20261113T223924Z.log`, beelden `artifacts/probe-r7/20261113T223924Z/*.png` |
+
+- Geen vaste test: de proef is eenmalig bewijs voor deze bevinding (testing.md: een
+  eenmalig proefscript hoort in `artifacts/`). De laadstanden zijn zichtbaar en eenvoudig
+  herstelbaar.
+- De proef valt buiten de selectie van `verify-select.sh`. De regisseur vroeg om dit gerichte
+  bewijs; de proef gebruikt geen sleutel en geen echte leverancier.
+- Open: Acceptatietest stap 3 (Demo-aandeel in de acceptatieomgeving) voor de acceptatiefase.
+
+Zelfcontrole herstel-diff: 1 punt hersteld (Correct: de leesstand hoort bij de lezing, zodat
+een nieuwe identiteit zonder setState in de effect als `reading` telt).
