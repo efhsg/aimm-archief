@@ -109,6 +109,15 @@ rest=$(docker volume ls -q --filter "name=^${project}_")
 [ ! -e "$repo/artifacts" ] || fail "weigering schreef in artifacts/"
 say "Geweigerd zonder volume of log"
 
+begin "Lokale deploy.sh met exit 0 omzeilt de back-upvoorwaarde niet"
+printf 'exit 0\n' >"$repo/scripts/deploy.sh"
+before=$(state)
+release main
+[ "$release_rc" -eq 2 ] || fail "verwacht exit 2 zonder databasevolume; kreeg $release_rc"
+expect "Geweigerd: --require-backup, maar het volume ${project}_db-data bestaat niet"
+[ "$(state)" = "$before" ] || fail "weigering wijzigde de toestand"
+must g checkout --quiet -- scripts/deploy.sh
+
 begin "Eerste deploy (zonder vlag): database met schema"
 must sh "$repo/scripts/deploy.sh"
 expect "nieuw project, geen back-up nodig"
@@ -143,9 +152,10 @@ staged_before=$(g diff --cached --binary -- .gitignore)
 # Lokale scripts mogen de gecommitte controleketen niet vervangen.
 printf 'exit 87\n' >"$repo/scripts/check.sh"
 printf 'exit 88\n' >"$repo/scripts/api-types.sh"
-local_checks_before=$(cat "$repo/scripts/check.sh" "$repo/scripts/api-types.sh" | cksum)
+printf 'exit 89\n' >"$repo/scripts/deploy.sh"
+local_checks_before=$(cat "$repo/scripts/check.sh" "$repo/scripts/api-types.sh" "$repo/scripts/deploy.sh" | cksum)
 release feature/proef-1
-[ "$(cat "$repo/scripts/check.sh" "$repo/scripts/api-types.sh" | cksum)" = "$local_checks_before" ] || fail "release wijzigde lokale controlescripts"
+[ "$(cat "$repo/scripts/check.sh" "$repo/scripts/api-types.sh" "$repo/scripts/deploy.sh" | cksum)" = "$local_checks_before" ] || fail "release wijzigde lokale controlescripts"
 [ "$release_rc" -eq 0 ] || fail "release faalde (exit $release_rc)"
 expect "Voorcontrole geslaagd"
 merge1=$(g rev-parse HEAD)
@@ -154,7 +164,7 @@ merge1=$(g rev-parse HEAD)
 expect "LAAG 1 GESLAAGD"
 expect_success_line "$(g rev-parse --short "$merge1")"
 expect "RELEASE GESLAAGD: merge $merge1"
-must g checkout --quiet -- scripts/check.sh scripts/api-types.sh
+must g checkout --quiet -- scripts/check.sh scripts/api-types.sh scripts/deploy.sh
 [ "$(markdown)" = "$markdown_before" ] ||
     fail "de release wijzigde README.md of de niet-gevolgde spec"
 [ "$(cksum <"$repo/scripts/proef.sh")" = "$probe_before" ] || fail "release wijzigde scripts/proef.sh"
@@ -269,7 +279,8 @@ expect_not "=== Merge"
 [ "$(state)" = "$before" ] || fail "weigering wijzigde de toestand"
 must rm "$repo/backend/notes.md"
 
-begin "Ongecommitte backend-wijziging: geweigerd vóór de merge"
+begin "Ongecommitte backend-wijziging: geweigerd vóór de merge, ook met lokale exit 0"
+printf 'exit 0\n' >"$repo/scripts/deploy.sh"
 printf '# lokale backend-wijziging\n' >>"$repo/backend/src/aimm/__init__.py"
 before=$(state)
 content_before=$(cksum <"$repo/backend/src/aimm/__init__.py")
@@ -280,7 +291,7 @@ expect "deploy-invoer"
 expect_not "=== Merge"
 [ "$(state)" = "$before" ] || fail "weigering wijzigde de toestand"
 [ "$(cksum <"$repo/backend/src/aimm/__init__.py")" = "$content_before" ] || fail "weigering wijzigde lokale inhoud"
-must g checkout --quiet -- backend/src/aimm/__init__.py
+must g checkout --quiet -- backend/src/aimm/__init__.py scripts/deploy.sh
 say "Ongecommitte backend-wijziging geweigerd, inhoud ongewijzigd"
 
 begin "Ongecommitte Markdown in frontend-buildcontext: geweigerd"
@@ -359,7 +370,8 @@ expect "backend/src/aimm/evidence/__init__.py"
 expect "Er is niets gewijzigd."
 [ "$(state)" = "$before" ] || fail "verschoven basis wijzigde de toestand"
 
-begin "Genegeerde deploy-invoer weigert voor branch en revert"
+begin "Genegeerde deploy-invoer weigert voor branch en revert, ook met lokale exit 0"
+printf 'exit 0\n' >"$repo/scripts/deploy.sh"
 for path in backend/src/aimm/local.py frontend/lokaal/map/notes.md; do
     printf '%s\n' "$path" >>"$repo/.gitignore"
     must mkdir -p "$(dirname "$repo/$path")"
@@ -380,7 +392,7 @@ for path in backend/src/aimm/local.py frontend/lokaal/map/notes.md; do
     done
     must rm "$repo/$path"
 done
-must g checkout --quiet -- .gitignore
+must g checkout --quiet -- .gitignore scripts/deploy.sh
 
 begin "Merge schrijft een genegeerd pad buiten deploy-invoer: geweigerd"
 must g switch --quiet -c feature/genegeerd main
@@ -410,8 +422,12 @@ printf '\n# verify-release: lokale staged wijziging\n' >>"$repo/.gitignore"
 must g add .gitignore
 staged_before=$(g diff --cached --binary -- .gitignore)
 main_before=$(g rev-parse HEAD)
+printf 'exit 89\n' >"$repo/scripts/deploy.sh"
+local_deploy_before=$(cksum <"$repo/scripts/deploy.sh")
 release --revert "$merge1"
 [ "$release_rc" -eq 0 ] || fail "revert faalde (exit $release_rc)"
+[ "$(cksum <"$repo/scripts/deploy.sh")" = "$local_deploy_before" ] || fail "revert wijzigde lokale deploy.sh"
+must g checkout --quiet -- scripts/deploy.sh
 revert_merge=$(g rev-parse HEAD)
 revert=$(g rev-parse HEAD^2)
 [ "$(g rev-parse HEAD^1)" = "$main_before" ] || fail "HEAD is geen merge bovenop de vorige main"

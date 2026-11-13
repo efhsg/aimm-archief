@@ -256,7 +256,9 @@ en alles onder `docker/`. `deploy.sh --check` beheert deze gedeelde definitie;
 genegeerde bestanden tellen mee als ze in deze invoer vallen. Compose gebruikt
 uitsluitend `compose.yaml`; lokale overridebestanden blijven buiten de deploy.
 De release voert `check.sh` en zijn hulpscripts uit vanuit een tijdelijke kopie van
-de mergecommit. Lokale controlescripts blijven daardoor buiten die controle.
+de mergecommit. De deployvoorcontrole gebruikt `deploy.sh` uit de huidige maincommit;
+de deploy gebruikt `deploy.sh` uit het gepushte mergeresultaat. Lokale controle- en
+deployscripts blijven daardoor buiten de uitvoering en behouden hun inhoud.
 De melding noemt maximaal twintig conflicterende paden en de oorzaak: merge
 (inclusief revert) of deploy-invoer. Andere bestanden, bijvoorbeeld `scripts/proef.sh`
 of een spec onder `.ai/features/`, blijven byte voor byte gelijk staan, ook bij

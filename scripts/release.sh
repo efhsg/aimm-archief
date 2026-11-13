@@ -129,6 +129,14 @@ run() {
 
 short() { git rev-parse --short "$1"; }
 
+# De voorcontrole gebruikt main vóór de merge; de deploy gebruikt het gepushte
+# mergeresultaat. Lokale deploy.sh mag afwijken, maar bepaalt nooit de uitvoering.
+# $0 blijft het scriptpad in de hoofdmap, zodat deploy.sh daar .env en invoer leest.
+committed_deploy() {
+    deploy_source=$(git show HEAD:scripts/deploy.sh) || return 2
+    sh -c "$deploy_source" "$root/scripts/deploy.sh" "$@"
+}
+
 # Eén leespunt voor voorcontrole en deploycontrole. De UTC-lognamen bepalen de
 # volgorde; kijk nooit terug naar ouder bewijs, ook niet bij een onleesbaar log.
 # Geen log is toegestaan; een bestaand log moet een leesbare commit bewijzen.
@@ -205,7 +213,7 @@ head=$(git rev-parse HEAD)
 git merge-base --is-ancestor "$remote" "$head" ||
     refuse "main ($(short "$head")) loopt achter op of wijkt af van origin/main ($(short "$remote")); pull eerst"
 # Dezelfde voorwaarden als de deploy na de push, behalve main = origin/main.
-run sh scripts/deploy.sh --check --require-backup ||
+run committed_deploy --check --require-backup ||
     refuse "de deploy zou weigeren: $(sed -n 's/^Geweigerd: //p' "$out" | head -n 1)"
 
 # Doel: de commit die in main moet zitten en live moet staan.
@@ -339,7 +347,7 @@ if deployed; then
     say "$deploy_line"
 else
     say "=== Deploy"
-    run sh scripts/deploy.sh --require-backup || fail "deploy mislukt (exit $rc); zie het deploylog hierboven"
+    run committed_deploy --require-backup || fail "deploy mislukt (exit $rc); zie het deploylog hierboven"
     deployed || fail "geen succesregel met back-up in het deploylog voor een commit met $(short "$target")"
 fi
 say "RELEASE GESLAAGD: merge ${merge_sha:-onbekend} staat live op $project"
