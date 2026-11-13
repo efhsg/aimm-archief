@@ -21,9 +21,10 @@ export async function verifyCompanyImports(page: Page) {
     fact_count: failed ? 0 : 3, normalization_version: 1,
   });
   let datasets: DatasetStatus[] = parts.flatMap((dataset) => [
-    { listing_id: securityId, dataset, freshness: "missing", current_until: null, last_success: null, last_failure: null },
+    { listing_id: securityId, dataset, freshness: "missing", current_until: null, last_success: null, last_failure: null, stored_from: null, stored_until: null },
     { listing_id: listingId, dataset, freshness: "current", current_until: "2099-01-01T00:00:00Z",
-      last_success: record(dataset, `old-${dataset}`), last_failure: record(dataset, `historical-${dataset}`, true) },
+      last_success: record(dataset, `old-${dataset}`), last_failure: record(dataset, `historical-${dataset}`, true),
+      stored_from: null, stored_until: null },
   ]);
   const security: Security = {
     id: securityId, name: "Importtest", symbol: "EEN", exchange: "XAMS", currency: "EUR",
@@ -64,6 +65,7 @@ export async function verifyCompanyImports(page: Page) {
   const all = section.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true });
   const summary = section.getByLabel("Samenvatting import");
   const read = section.getByRole("button", { name: "Status opnieuw lezen", exact: true }).first();
+  await expect(section.getByRole("alert")).toHaveCount(0);
   await expect(all).toBeEnabled();
 
   await test.step("tweede notering: actueel, nieuwe levering en nieuwe fout voor alle datasets", async () => {
@@ -75,6 +77,7 @@ export async function verifyCompanyImports(page: Page) {
       await expect(all).toBeEnabled();
       for (const part of parts) await expect(summary).toContainText(`${part}: ${outcome}`);
       expect(posts.slice(count)).toEqual(parts);
+      console.log(`IMPORT TWEEDE NOTERING: ${outcome}, vier datasets, vier POSTs`);
     }
   });
   await test.step("geslaagde POST blijft geslaagd bij falende statuslezing; herstel doet geen POST", async () => {
@@ -99,6 +102,7 @@ export async function verifyCompanyImports(page: Page) {
       await expect(section.getByRole("alert")).toHaveCount(0);
       await expect(summary).toContainText("eod: geslaagd");
       expect(posts.length).toBe(count + completed);
+      console.log(`IMPORT STATUSHERSTEL: ${part}, ${failure}, ${completed} van 5, geen POST bij herlezen`);
     }
   });
   await page.unrouteAll({ behavior: "ignoreErrors" });
