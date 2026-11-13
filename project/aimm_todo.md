@@ -1,8 +1,10 @@
 # AIMM — Todo
 
-**Datum:** 12 november 2026
+**Datum:** 13 november 2026
 
-**Status:** Fase 1 geaccepteerd; fase 2 loopt; fasen 3–6 zijn niet gestart. Stand van fase 2:
+**Status:** Fase 1 geaccepteerd; fase 2 op 13 november door Erwin geaccepteerd (zie
+[Afsluiting fase 2](aimm_implementation_report.md#afsluiting-fase-2)); fasen 3–6 zijn niet
+gestart. Stand van fase 2 bij de afsluiting:
 
 - **Afgerond en geaccepteerd:** F2.4 documentopslag, verwijderen en document vanaf een URL
   (runs 96, 105 en 114); F2.5 back-up; F2.6 EODHD-import; F2.7 catalogus (versie 5),
@@ -11,8 +13,8 @@
   ESEF als tweede bron (rapportage-identiteit en import, runs 107 en 109).
 - **F2.9:** kalender, bevestiging, waarneming, keuze en snapshot werken via de CLI
   (runs 110–115), in het dossier en via HTTP (runs 116–118 en 121), met ESEF als leidende
-  bron (run 117 en herstel). Alles is geaccepteerd en gereleased. Open: de snapshotstap van
-  `verify-f2.9-live.sh` is niet live gedraaid (betaalde EODHD-request).
+  bron (run 117 en herstel). Alles is geaccepteerd en gereleased. De snapshotstap van
+  `verify-f2.9-live.sh` is live gedraaid in de acceptatie van run 131.
 - **F2.8:** brontype, extractie, leesweergave en zoeken in passages staan op `main`; zoeken is
   met een echt Ahold-jaarverslag beproefd en geaccepteerd (run 119). Open: spreker per
   transcriptpassage.
@@ -24,8 +26,9 @@
   aangetoond met Ahold en Micron, inclusief de eigenaaracceptatie van zoeken en aandelenklasse
   (run 131).
 
-**Volgende opdracht:** 4 (afsluiting fase 2). Opdracht 5
-mag als documentwerk parallel lopen.
+**Volgende opdracht:** 5. Eerst volgt een evaluatieronde van fase 2: gebouwde functionaliteit
+en gerealiseerde gebruikersbehoeften, UX/UI van de schermen, en codekwaliteit en refactoring
+(besluit Erwin, 13 november).
 
 Status gecontroleerd op 12 november tegen `main` (`b785856`, gelijk aan `origin/main`),
 het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis, uitvoeringsverslagen en
@@ -84,9 +87,9 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] **Herstel EVI-2026-01: een keuze vervalt bij een gecorrigeerde kalenderperiode** — buiten de nummering, vóór opdracht 4. [Spec](../.ai/features/.archive/evi-keuze-vervalt/spec.md). Gebouwd in run 127, op 12 november door Erwin geaccepteerd en gereleased (merge `4849737`, `artifacts/release-20261112T182311Z.log`). Zie het [verslag](../.ai/features/.archive/evi-keuze-vervalt/implementation/report.md) en het [moduleverslag Evidence](onderhoud/evidence.md#herstelpakket).
 - [x] **Gegevenscontrole EVI-2026-01 op aimm-dev** — na de release van run 127. Op 12 november op verzoek van Erwin uitgevoerd in een alleen-lezen transactie op `aimm-dev` (`4849737`): 0 rijen, dus voldaan; er waren nog geen keuzes of kalenderregels. Zie het [moduleverslag Evidence](onderhoud/evidence.md#herstelpakket).
 - [x] **Herstel BAK-2026-01: menutekst back-ups** — buiten de nummering, vóór opdracht 4. [Spec](../.ai/features/.archive/bak-menutekst/spec.md). Gebouwd in run 128, op 12 november door Erwin geaccepteerd en gereleased (merge `ba8252b`, `artifacts/release-20261112T181929Z.log`). Zie het [verslag](../.ai/features/.archive/bak-menutekst/implementation/report.md) en het [moduleverslag Backups](onderhoud/backups.md#herstelpakket).
-- [ ] **Importknop voor bedrijfsdata (F2.6)** — buiten de nummering, vóór opdracht 4. De afsluiting van 13 november vond alle criteria voldaan, maar het doel van fase 2 niet bereikt: op `aimm-dev` heeft Ahold geen bedrijfsdata en importeren kan alleen via de CLI. Besluit Erwin 13 november: eerst een importknop. [Spec](../.ai/features/.archive/f2-6-importknop/spec.md); keuzes dezelfde dag geaccepteerd, klaar voor de lus.
-- [ ] **Ahold-bedrijfsdata op aimm-dev importeren (Erwin)** — na de release van de importknop, via het dossier: de vier EODHD-datasets en ESEF. Daarna opdracht 4 opnieuw afronden.
-- [ ] **4. Afsluiting fase 2** — sluit F2.1–F2.9. [Opdracht](opdrachten/fase-2-afsluiting.md) op 12 november opgesteld. Eén doorloop met per criterium voldaan, niet voldaan of niet geverifieerd, volgens het [plan van aanpak](aimm_plan_van_aanpak.md#10-opleveren-en-verdergaan).
+- [x] **Importknop voor bedrijfsdata (F2.6)** — buiten de nummering, vóór opdracht 4. De afsluiting van 13 november vond alle criteria voldaan, maar het doel van fase 2 niet bereikt: op `aimm-dev` heeft Ahold geen bedrijfsdata en importeren kan alleen via de CLI. Besluit Erwin 13 november: eerst een importknop. [Spec](../.ai/features/.archive/f2-6-importknop/spec.md). Gebouwd in run 132 (acceptatie AKKOORD op `d1c7d31`), op 13 november door Erwin geaccepteerd en gereleased (merge `b6b5cc3`). Zie het [verslag](../.ai/features/.archive/f2-6-importknop/implementation/report.md).
+- [x] **Ahold-bedrijfsdata op aimm-dev importeren (Erwin)** — na de release van de importknop, via het dossier: de vier EODHD-datasets en ESEF. Op 13 november door Erwin uitgevoerd; vastgelegd in de [tweede doorloop](aimm_implementation_report.md#tweede-doorloop-na-de-importknop).
+- [x] **4. Afsluiting fase 2** — sluit F2.1–F2.9. [Opdracht](opdrachten/fase-2-afsluiting.md) op 12 november opgesteld. Alle criteria voldaan en het doel in gebruik bereikt op `5aa74a0`; op 13 november door Erwin geaccepteerd. Zie [Afsluiting fase 2](aimm_implementation_report.md#afsluiting-fase-2).
 
 ### Afgerond
 

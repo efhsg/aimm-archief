@@ -1953,7 +1953,9 @@ volgens de spec.
 ## Afsluiting fase 2
 
 13 november 2026, Claude Code (Anthropic, Claude Opus 5.5), volgens de
-[opdracht](opdrachten/fase-2-afsluiting.md). Documentcontrole: in deze doorloop zijn geen
+[opdracht](opdrachten/fase-2-afsluiting.md). Twee doorlopen: de eerste op `733acf1`
+(hieronder), de tweede na de importknop op `5aa74a0` ([tweede doorloop](#tweede-doorloop-na-de-importknop)).
+Documentcontrole: in de eerste doorloop zijn geen
 tests, verify-scripts, live-proeven of controles tegen `aimm-dev` gedraaid, en er waren geen
 betaalde aanroepen. Alleen `sh scripts/verify-select.sh <commit>` is gedraaid om hergebruik te
 toetsen; dat voert geen controle uit.
@@ -1982,10 +1984,39 @@ Controles; `check.sh` ook in `artifacts/release-20261112T225009Z.log` r20-99, `L
 | F2.8 | Tekst-PDF, aangeleverde tekst en een PDF zonder tekst extraheren; bekende passage zoeken | Echt Ahold-jaarverslag (111 pagina's, treffer op p. 3): `verify-f2.8-live.sh` in run 131 stap 4 op `85ab0d1`; aangeleverde tekst `micron-notitie.txt` passage 1 gevonden in stap 5 en 7. Scan zonder tekst `geen_tekst`, kapotte en beveiligde PDF `mislukt`: `test_scan_broken_and_password_pdf_are_never_read_and_stay_downloadable`; pagina en passage-ID: `test_each_sentence_is_on_its_physical_page_also_after_an_empty_page`, `test_text_file_passages_are_numbered_in_order` en `test_passage_search_integration.py`, alle op `85ab0d1`. Eerdere eigenaarproef: [run 119](../.ai/features/.archive/f2-8-zoeken/implementation/report.md) | **Voldaan** |
 | F2.9 | Ontbrekend gegeven toevoegen, leverancierswaarde corrigeren, kiezen, snapshot, herimport, ongeldige invoer, snapshotroutes van het dossier | `verify-f2.9-live.sh` inclusief de snapshotstap in run 131 stap 11 op `85ab0d1` (AKKOORD); daarmee is het open punt uit run 121 gesloten. `test_keuze_snapshot_integration.py`, `test_waarneming_integration.py` en `test_snapshot_http_integration.py` op `85ab0d1`. Bouw en eerdere proeven: [keuze en snapshot](../.ai/features/.archive/f2-9-keuze-snapshot/implementation/report.md), [snapshots in het dossier](../.ai/features/.archive/f2-9-dossier-snapshot/implementation/report.md) | **Voldaan** |
 
+### Tweede doorloop: na de importknop
+
+13 november 2026, Claude Code (Anthropic, Claude Opus 5.5), na het besluit van Erwin onder
+[Volgende stap](#volgende-stap) en de release van de importknop.
+
+**Getoetste versie:** `main` op `5aa74a02e2c9da1c774021f937e7ba55e88e49a8`, gelijk aan
+`origin/main`; `git status --short` leeg bij de start. Sinds `733acf1` kwamen run 132
+(importknop, merge `b6b5cc3`), run 133 (merge `ad95d48`) en run 134 (merge `bfa31ff`); daarna
+alleen `*.md` (`git diff --name-only bfa31ff 5aa74a0`). `aimm-dev` draait op `bfa31ff`
+(`artifacts/deploy-20261113T030538Z.log`, `DEPLOY GESLAAGD`).
+
+Bewijs dat de eerste doorloop vervangt of aanvult:
+
+| Controle | Versie | Uitkomst | Raakt |
+|---|---|---|---|
+| `sh scripts/check.sh` en `docker compose run --build --rm test` | inhoud `6049daef07fb` = boom van `bfa31ff` | Beide exit 0 ([runspoor run 134](../.ai/features/.archive/hoofdmap-alleen-conflict/implementation/report.md), Controles). Alle tests die de tabel hierboven noemt, gelden daarmee voor `5aa74a0` | F2.1–F2.9 |
+| `sh scripts/verify-f2.1.sh`, `sh scripts/verify-backup.sh` | `8ee6951` (run 132) | Beide exit 0 (bouwverslag van run 132 in `git show 970831d:.ai/features/f2-6-importknop/implementation/report.md`). `verify-select.sh 8ee6951` selecteert geen van beide meer | F2.1, F2.5, F2.6 (herstel) |
+| `sh scripts/verify-f2.6.sh` (gerichte controle van deze doorloop) | `5aa74a0` | Exit 0, `F2.6 VERIFICATIE GESLAAGD`: vier imports tegen de nepleverancier (teller 4), daarna lezen via API en dossier met geblokkeerde leverancier, teller blijft 4; geen sleutel in logs, webbuild, database of API-omgeving. Log `artifacts/verify-f2.6-20261113T142554Z.log`. Nodig omdat `verify-select.sh bceb5f3` het script na latere wijzigingen aan `company-data.tsx` weer selecteerde | F2.6 |
+| `verify-f2.6-live.sh` (Acceptatietest eigenaar van run 132) | `d1c7d31` | Acceptatie AKKOORD ([runspoor run 132](../.ai/features/.archive/f2-6-importknop/implementation/report.md)): droog en echt, via de knop in het dossier de vier EODHD-datasets en ESEF, kalenderstap in Bevestiging, herhaling zonder EODHD-requests en herstart zonder nieuwe import. `verify-select.sh d1c7d31` selecteert geen feature-script | F2.6 live, F2.9 (kalender) |
+| Doel in gebruik op `aimm-dev`: Ahold-import door Erwin via de knop | `bfa31ff` | Alleen-lezen transactie (`BEGIN READ ONLY` … `ROLLBACK`) op 13 november door Claude, na de melding van Erwin: bij Ahold Delhaize (XAMS AD) op 13 november 14:01 de imports `eod` (1280 feiten), `div` (20), `splits` (15), `fundamentals` (2218) en vijf keer `esef` (39), alle `published` met één request per import; 2413 financiële waarnemingen; migratie `0018`. Ahold heeft ook een notitie en een document | Doel van de fase |
+
+Oordeel per criterium: ongewijzigd **voldaan** voor F2.1–F2.9. De browser- en live-proeven op
+`85ab0d1` (runs 129 en 131) blijven geldig: de importknop voegde importroutes, de
+kalenderstap en `company-data.tsx` toe, en liet notities, documenten, zoeken, waarneming,
+keuze en snapshot ongemoeid; hun integratietests zijn groen op `6049daef`. Het doel in gebruik
+is nu bereikt: Erwin heeft op `aimm-dev` een echt aandeel met notitie, document, zoeken en
+lokale bedrijfsdata, en heeft die data zelf via het dossier opgehaald.
+
 ### Moduleverslagen (stap 2)
 
-Vier scans op `733acf1`, elk in een eigen sessie; de verslagen zijn nog niet gecommit. De
-nieuwe bronversie van elk moduleverslag is `733acf1`.
+Vier scans op `733acf1`, elk in een eigen sessie; gecommit in `194bc77`. De nieuwe
+bronversie van elk moduleverslag is `733acf1`. Voor de tweede doorloop zijn de modules niet
+opnieuw gescand; zie [Beperkingen](#beperkingen).
 
 | Module | Uitkomst scan 2 | Verslag |
 |---|---|---|
@@ -2001,9 +2032,11 @@ Alle modules met een verslag zijn gescand.
 - De acceptatielogs van run 131 stonden in de worktree van die run en zijn verdwenen. Het
   oordeel AKKOORD op `85ab0d1` staat in het runspoor; de details staan bij run 131 in
   PromptManager. Hetzelfde geldt voor de logs van `verify-backup.sh` en `verify-f2.6.sh`.
-- F2.6 live: alle vier datasets zijn alleen op `636226f` live geïmporteerd. Sindsdien kreeg
-  `eodhd.py` zoeken en een gedeelde request-methode `_get`; op `85ab0d1` liepen zoeken en
-  fundamentals live, koersen, dividenden en splitsingen alleen tegen de nepleverancier.
+- De moduleverslagen hebben bronversie `733acf1`. De importknop wijzigde daarna Evidence en de
+  applicatielaag; een nieuwe scan op `5aa74a0` is niet gedaan. De volgende scan of ronde van
+  Evidence moet `b6b5cc3` meenemen.
+- Opgelost in de tweede doorloop: alle vier EODHD-datasets zijn sinds run 132 weer live
+  geïmporteerd op de actuele code (eerder alleen op `636226f`).
 - De mergecommit `c019178` uit `release-20261112T225009Z.log` staat niet op `main`; `main`
   kreeg `85ab0d1` met dezelfde boom. Het bewijs geldt via die gelijke boom.
 - Reviewbevinding run 131 (middel): de echte EODHD-zoekcontrole heeft geen eigen
@@ -2018,9 +2051,14 @@ Besluit Erwin, 13 november 2026: **niet geaccepteerd**. Alle criteria zijn volda
 van fase 2 is in gebruik niet bereikt: op `aimm-dev` heeft het Ahold-dossier geen bedrijfsdata
 en importeren kan alleen via de CLI. Eerst volgt een importknop
 ([spec](../.ai/features/.archive/f2-6-importknop/spec.md)) en de import van Ahold; daarna wordt deze
-afsluiting opnieuw afgerond. Bij acceptatie start fase 3 met opdracht 5. Voorgestelde todo-regel
-(niet toegevoegd): een volledige ronde voor Equity Intelligence na het afgaan van de trigger
-van EI-2026-02.
+afsluiting opnieuw afgerond.
+
+Tweede doorloop op `5aa74a0`: alle criteria voldaan en het doel in gebruik bereikt (zie
+[Tweede doorloop](#tweede-doorloop-na-de-importknop)).
+
+Besluit Erwin, 13 november 2026: **fase 2 geaccepteerd**. Daarna volgt een evaluatieronde van
+fase 2, vóór fase 3 met opdracht 5. Voorgestelde todo-regel (niet toegevoegd): een volledige
+ronde voor Equity Intelligence na het afgaan van de trigger van EI-2026-02.
 
 ## Alleen een conflict in de hoofdmap — bouwstap 13 november 2026
 
