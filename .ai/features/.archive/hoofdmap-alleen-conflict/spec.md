@@ -4,10 +4,10 @@
 **Status:** opgesteld op 12 november 2026; besluit Erwin dezelfde dag, klaar voor de lus van
 PromptManager.
 **Besluit:** Erwin, 12 november 2026: ongecommitte wijzigingen blokkeren alleen bij een
-conflict. De regel staat in [workflow → Branches en worktrees](../../../.claude/rules/workflow.md#branches-en-worktrees).
-**Bronnen:** [README → release](../../../README.md#release-voor-de-lus-van-promptmanager),
+conflict. De regel staat in [workflow → Branches en worktrees](../../../../.claude/rules/workflow.md#branches-en-worktrees).
+**Bronnen:** [README → release](../../../../README.md#release-voor-de-lus-van-promptmanager),
 `.dockerignore` (de buildcontext).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Aanleiding
 

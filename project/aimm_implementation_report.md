@@ -2024,7 +2024,7 @@ van EI-2026-02.
 
 ## Alleen een conflict in de hoofdmap — bouwstap 13 november 2026
 
-Gebouwd volgens `.ai/features/hoofdmap-alleen-conflict/spec.md`, SHA-256
+Gebouwd volgens `.ai/features/.archive/hoofdmap-alleen-conflict/spec.md`, SHA-256
 `b0db9c4fffa0566e9048cb2301cfcd354d875ecbb751a45f1c45000eb6115ec6`.
 De spec is ongewijzigd.
 

@@ -7,7 +7,7 @@ door Erwin.
 **Bronnen:** [README → release](../../../../README.md#release-voor-de-lus-van-promptmanager),
 [merge-deploy → hervatten](../../../../.claude/skills/merge-deploy.md).
 **Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
-Niet tegelijk met [hoofdmap-alleen-conflict](../../hoofdmap-alleen-conflict/spec.md) bouwen: beide
+Niet tegelijk met [hoofdmap-alleen-conflict](../hoofdmap-alleen-conflict/spec.md) bouwen: beide
 wijzigen `scripts/release.sh`; de tweede start vanaf de `main` met de eerste.
 
 ## Aanleiding
@@ -85,4 +85,4 @@ Akkoord als de stap de verwachte uitkomst heeft.
 
 - Automatisch herstel van een instantie na een mislukte deploy.
 - Ongecommitte bestanden in de hoofdmap; die regelt
-  [hoofdmap-alleen-conflict](../../hoofdmap-alleen-conflict/spec.md).
+  [hoofdmap-alleen-conflict](../hoofdmap-alleen-conflict/spec.md).
