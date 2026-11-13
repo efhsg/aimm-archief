@@ -83,6 +83,10 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const [results, setResults] = useState<Partial<Record<Part, Result>>>({});
   const [busy, setBusy] = useState(false);
   const [handled, setHandled] = useState<number | null>(null);
+  // De stand voor Inrichten, bij de lezing (`request`) waaruit ze komt: tijdens een (her)lezing
+  // geldt de vorige stand niet ("reading"), na een leesfout is ze onbekend ("failed") tot een
+  // volgende geslaagde lezing. Een andere identiteit start een nieuwe lezing.
+  const [readState, setReadState] = useState<{ request: string; value: "reading" | "read" | "failed" } | null>(null);
   const pending = useRef(false);
   const callbacks = useRef({ onLocked, onReport, onChanged });
   useEffect(() => { callbacks.current = { onLocked, onReport, onChanged }; }, [onLocked, onReport, onChanged]);
@@ -92,6 +96,9 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const eodhdSource = source(security, "eodhd");
   const eodhd = eodhdSource?.code ?? null;
   const eodhdListing = eodhdSource?.listingId ?? null;
+  const request = `${security.id}|${esef ?? ""}|${eodhd ?? ""}`;
+  const reading = readState?.request === request ? readState.value : "reading";
+  const setReading = (value: "reading" | "read" | "failed") => setReadState({ request, value });
 
   async function read(signal: AbortSignal): Promise<Local> {
     const [datasets, available, reports] = await Promise.all([
@@ -105,7 +112,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     async function load() {
       try {
         const value = await read(controller.signal);
-        if (!controller.signal.aborted) { setLocal(value); setError(null); }
+        if (!controller.signal.aborted) { setLocal(value); setError(null); setReading("read"); }
       } catch (failure) {
         if (controller.signal.aborted) return;
         if (isUnauthorized(failure)) callbacks.current.onLocked();
@@ -119,10 +126,10 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   }, [security.id, esef, eodhd]);
 
   useEffect(() => {
-    if (!local) return;
-    callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing),
-      data: facts(local, eodhd, esef, eodhdListing) });
-  }, [local, eodhd, esef, eodhdListing]);
+    if (reading === "failed") callbacks.current.onReport?.({ points: [], failed: true });
+    else if (local) callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing),
+      data: facts(local, eodhd, esef, eodhdListing), loading: reading === "reading" });
+  }, [local, reading, eodhd, esef, eodhdListing]);
 
   function blocked(part: Part): string | undefined {
     if (part === "esef") return esef ? undefined : "Geen geldige ESEF-identifier";
@@ -133,14 +140,16 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   // Na een leesfout is de stand onbekend: het overzicht toont dan geen oude stappen of punten.
   function unread(failure: unknown) {
     setError(errorMessage(failure));
-    callbacks.current.onReport?.({ points: [], failed: true });
+    setReading("failed");
   }
 
   async function reread(part?: Part) {
     setError(null);
+    setReading("reading");
     try {
       const value = await read(new AbortController().signal);
       setLocal(value);
+      setReading("read");
       // Een oud succes bewijst de afloop van een nieuwe poging niet. Houd onbekend
       // zichtbaar; alleen de blokkade voor een expliciete volgende poging wordt opgeheven.
       setResults((old) => Object.fromEntries(Object.entries(old).map(([key, result]) =>
@@ -203,9 +212,11 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           // Onafhankelijke leveranciersfouten houden andere onderdelen niet tegen.
         }
         // De POST-uitkomst staat vast. Een leesfout verandert die niet en telt niet opnieuw.
+        setReading("reading");
         try {
           current = await read(new AbortController().signal);
           setLocal(current);
+          setReading("read");
           callbacks.current.onChanged?.();
         } catch (failure) {
           setResults((old) => ({ ...old, [part]: { ...old[part]!, needsRead: true } }));

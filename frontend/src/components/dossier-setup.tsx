@@ -105,7 +105,7 @@ export function DossierSetup({ reports, onIdentity }: { reports: Reports; onIden
     </div>;
   }
   const years = confirmation?.years;
-  if (!data?.data || !confirmation?.usable || confirmation.loading || years === undefined || years === "failed") {
+  if (!data?.data || data.loading || !confirmation?.usable || confirmation.loading || years === undefined || years === "failed") {
     return <div className="setup">{head(null)}<Loading>Inrichten laden…</Loading></div>;
   }
   const all = steps(data.data, years, confirmation.usable);
