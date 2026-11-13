@@ -35,9 +35,15 @@ Bepaal vóór elke mutatie wat al gebeurd is en ga verder bij de eerste stap zon
 | `git merge-base --is-ancestor <branch> main` | 2 (merge) |
 | `git fetch origin main`; de merge zit in `origin/main` | 4 (push) |
 | CI-run op die commit met conclusie `success` | 5 (CI) |
-| `artifacts/deploy-*.log` met `DEPLOY GESLAAGD: aimm-dev op <sha>` voor deze of een latere commit | 6 (deploy) |
+| Het nieuwste `artifacts/deploy-*.log`, een gewoon leesbaar bestand met `DEPLOY GESLAAGD: aimm-dev op <sha>; back-up: …`, een geldige back-up en een leesbare commit die het doel bevat | 6 (deploy) |
 | Sectie in het verslag met deze merge-commit, en de spec (indien van toepassing) onder `.ai/features/.archive/` | 7 (verslag) |
 | Worktree ontbreekt in `worktree/list` en `git branch --list <branch>` is leeg | 8 (opruimen) |
+
+Een ouder succes telt nooit als er een nieuwer log is. Is de actuele deploytoestand
+onbekend, controleer en herstel dan eerst de instantie. Deploy buiten de lus met
+`sh scripts/deploy.sh --require-backup`; hervat pas met succes en back-up voor het
+doel in het nieuwste log. Databaseherstel via het beheermenu levert dat bewijs niet.
+Zie [README → release](../../README.md#release-voor-de-lus-van-promptmanager).
 
 ### 1. Vooraf controleren
 

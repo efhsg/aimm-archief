@@ -25,9 +25,9 @@
 #
 # Herhaalbaar, ook na een crash. Zit de branch (of een revert van de merge) al in
 # main, dan volgt geen nieuwe merge of revert; is main dan nog niet gepusht, dan eerst
-# stap 4 en 5. Daarna de deploycontrole: staat in artifacts/deploy-*.log een
-# succesregel met een back-up voor een commit die de wijziging bevat, dan volgt geen
-# nieuwe deploy en herhaalt het script die regel; anders stap 6.
+# stap 4 en 5. Alleen het nieuwste artifacts/deploy-*.log bewijst de deploytoestand.
+# Zonder geldige succesregel weigert de voorcontrole. Met een back-up voor een commit
+# die de wijziging bevat volgt geen nieuwe deploy; anders stap 6.
 #
 # Exitcodes:
 #   0  geslaagd; de uitvoer bevat de succesregel van deploy.sh:
@@ -112,6 +112,35 @@ run() {
 
 short() { git rev-parse --short "$1"; }
 
+# Eén leespunt voor voorcontrole en deploycontrole. De UTC-lognamen bepalen de
+# volgorde; kijk nooit terug naar ouder bewijs, ook niet bij een onleesbaar log.
+# Geen log is toegestaan; een bestaand log moet een leesbare commit bewijzen.
+read_latest_deploy() {
+    deploy_log=$(printf '%s\n' artifacts/deploy-*.log | LC_ALL=C sort -r | head -n 1)
+    deploy_line= deploy_full= deploy_note=
+    if [ "$deploy_log" = 'artifacts/deploy-*.log' ] &&
+        [ ! -e "$deploy_log" ] && [ ! -L "$deploy_log" ]; then
+        deploy_log=
+        return 0
+    fi
+    [ -f "$deploy_log" ] && [ -r "$deploy_log" ] && [ ! -L "$deploy_log" ] || return 1
+    lines=$(grep -F " DEPLOY GESLAAGD: $project op " "$deploy_log") || return 1
+    line=$(printf '%s\n' "$lines" | tail -n 1)
+    deploy_line="DEPLOY GESLAAGD: ${line#* DEPLOY GESLAAGD: }"
+    sha=$(printf '%s\n' "$deploy_line" | sed -n 's/^DEPLOY GESLAAGD: [^ ]* op \([0-9a-f][0-9a-f]*\); back-up: .*$/\1/p')
+    [ -n "$sha" ] || return 1
+    deploy_full=$(git rev-parse --verify -q "$sha^{commit}") || return 1
+    deploy_note=${deploy_line#*; back-up: }
+}
+
+# Alleen actueel bewijs met back-up voor een commit die het doel bevat volstaat.
+deployed() {
+    read_latest_deploy || return 1
+    [ -n "$deploy_log" ] || return 1
+    case $deploy_note in "" | geen* | "niet gemaakt"*) return 1 ;; esac
+    git merge-base --is-ancestor "$target" "$deploy_full"
+}
+
 say "AIMM release ($mode $arg); log: $log"
 
 # --- 1. Voorwaarden: alleen lezen (en git fetch).
@@ -133,6 +162,8 @@ if [ -n "$blocking" ]; then
 fi
 project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env 2>/dev/null | tail -n 1)
 [ -n "$project" ] || refuse "geen COMPOSE_PROJECT_NAME in $root/.env"
+read_latest_deploy ||
+    refuse "actuele deploytoestand onbekend; controleer de instantie vóór hervatting ($deploy_log)"
 git fetch --quiet origin main || refuse "origin/main is niet op te halen (git fetch origin main)"
 remote=$(git rev-parse --verify -q refs/remotes/origin/main) || refuse "geen origin/main na git fetch"
 head=$(git rev-parse HEAD)
@@ -252,24 +283,7 @@ else
     check_and_push
 fi
 
-# --- Deploycontrole: een geslaagde deploy met back-up van een commit die het doel bevat.
-deployed() {
-    for file in $(ls -1r artifacts/deploy-*.log 2>/dev/null); do
-        line=$(grep -F " DEPLOY GESLAAGD: $project op " "$file" | tail -n 1)
-        [ -n "$line" ] || continue
-        line="DEPLOY GESLAAGD: ${line#* DEPLOY GESLAAGD: }"
-        sha=$(printf '%s\n' "$line" | sed -n 's/^DEPLOY GESLAAGD: [^ ]* op \([0-9a-f]*\); back-up: .*$/\1/p')
-        note=${line#*; back-up: }
-        case $note in "" | geen* | "niet gemaakt"*) continue ;; esac
-        full=$(git rev-parse --verify -q "$sha^{commit}") || continue
-        git merge-base --is-ancestor "$target" "$full" || continue
-        deploy_line=$line
-        deploy_log=$file
-        return 0
-    done
-    return 1
-}
-
+# --- Deploycontrole na merge en push: alleen het nieuwste log telt.
 if deployed; then
     say "Al gedeployd; succesregel uit $deploy_log:"
     say "$deploy_line"

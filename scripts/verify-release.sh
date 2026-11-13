@@ -8,7 +8,9 @@
 # geslaagde release (merge, check.sh, push, deploy met back-up in de succesregel), ook
 # met een gelijknamige tag op een andere commit en met gewijzigde en niet-gevolgde
 # Markdown buiten de buildcontext; een
-# herhaalde aanroep daarna (geen merge, geen deploy); een herhaalde aanroep na een
+# herhaalde aanroep daarna (geen merge, geen deploy); een nieuwer ongeldig deploylog
+# weigert vóór wijzigingen, waarna verwijderen van alleen dat log hervatten toelaat;
+# een herhaalde aanroep na een
 # merge zonder push (voorcontrole, check.sh, push en deploy); een andere niet-gepushte
 # commit naast die merge (exit 2); niet-gevolgde Markdown in de buildcontext (de
 # voorcontrole van de deploy weigert vóór de merge, exit 2); check.sh rood (lokale merge
@@ -154,8 +156,53 @@ expect_not "LAAG 1 GESLAAGD"
 [ "$(state)" = "$before" ] || fail "herhaalde release wijzigde de toestand"
 say "Geen nieuwe merge, push of deploy"
 
-begin "Herhaalde aanroep na een merge zonder push: check.sh, push en deploy"
+# Ook met een nog niet gemergede branch mag onbekend deploybewijs niets wijzigen.
 branch_commit feature/proef-2 backend/src/aimm/securities/__init__.py "# verify-release: wijziging 2"
+synthetic="$repo/artifacts/deploy-99991231T235959Z.log"
+for invalid in leeg mislukt symlink map onbekende-commit; do
+    begin "Nieuwste deploylog $invalid: exit 2 vóór merge, push of deploy"
+    case $invalid in
+        leeg) : >"$synthetic" ;;
+        mislukt) printf 'DEPLOY MISLUKT: onderbroken proef\n' >"$synthetic" ;;
+        symlink)
+            valid_log=$(ls -1r "$repo"/artifacts/deploy-*.log | head -n 1)
+            must ln -s "$valid_log" "$synthetic"
+            ;;
+        map) must mkdir "$synthetic" ;;
+        onbekende-commit)
+            printf '2026-11-13T00:00:00Z DEPLOY GESLAAGD: %s op 0000000000000000000000000000000000000000; back-up: proef.dump\n' "$project" >"$synthetic"
+            ;;
+    esac
+    for branch in feature/proef-1 feature/proef-2; do
+        before=$(state)
+        release "$branch"
+        [ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij nieuwste deploylog $invalid; kreeg $release_rc"
+        expect "actuele deploytoestand onbekend; controleer de instantie vóór hervatting"
+        expect_not "RELEASE GESLAAGD"
+        expect_not "=== Merge"
+        expect_not "=== Push"
+        expect_not "=== Deploy"
+        [ "$(state)" = "$before" ] || fail "weigering bij $invalid wijzigde de toestand"
+    done
+    case $invalid in
+        map) must rmdir "$synthetic" ;;
+        *) must rm "$synthetic" ;;
+    esac
+
+    begin "Na verwijderen van alleen het synthetische log $invalid: Al gedeployd"
+    before=$(state)
+    release feature/proef-1
+    [ "$release_rc" -eq 0 ] || fail "hervatting na $invalid faalde (exit $release_rc)"
+    expect "Al gedeployd"
+    expect_success_line "$(g rev-parse --short "$merge1")"
+    expect_not "=== Merge"
+    expect_not "=== Push"
+    expect_not "=== Deploy"
+    [ "$(state)" = "$before" ] || fail "hervatting na $invalid wijzigde de toestand"
+    say "Nieuwste log $invalid geweigerd; ouder bewijs pas na verwijderen weer bruikbaar"
+done
+
+begin "Herhaalde aanroep na een merge zonder push: check.sh, push en deploy"
 must g merge --no-ff --no-edit feature/proef-2
 merge2=$(g rev-parse HEAD)
 logs=$(deploy_logs)

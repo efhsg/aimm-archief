@@ -254,9 +254,21 @@ push. Bij `--revert` moet de hoofdmap helemaal schoon zijn.
 
 Een herhaalde aanroep is veilig. Zit de branch of een revert van de merge al in `main`,
 dan volgt geen nieuwe merge of revert; een nog niet gepushte merge krijgt alleen
-`check.sh` en de push. Staat in `artifacts/deploy-*.log` al een succesregel met
-back-up voor een commit die de wijziging bevat, dan volgt geen nieuwe deploy en
-herhaalt het script die regel.
+`check.sh` en de push. Alleen het nieuwste `artifacts/deploy-*.log` telt als
+bewijs. Heeft dat log een succesregel voor dit project met back-up voor een commit
+die de wijziging bevat, dan volgt geen nieuwe deploy en herhaalt het script die regel.
+
+Bestaat er een deploylog, dan controleert de voorcontrole het nieuwste vóór merge,
+push of deploy. Een leeg, onderbroken of mislukt log, een symlink of ander bestand
+dat niet gewoon en leesbaar is, of een onbekende of onleesbare commit geeft exit 2:
+"actuele deploytoestand onbekend; controleer de instantie vóór hervatting".
+Een weigering schrijft geen deploylog; een ouder succes heft de weigering niet op.
+Zonder deploylog blijft het bestaande gedrag gelden.
+
+Controleer en herstel bij een onbekende toestand eerst de instantie. Deploy daarna
+buiten de lus met `sh scripts/deploy.sh --require-backup`. Hervat pas als het nieuwste
+log succes met back-up voor een commit die het doel bevat toont. Een databaseherstel
+via het beheermenu levert dat deploybewijs niet.
 
 | Exit | Betekenis |
 |---|---|
