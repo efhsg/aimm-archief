@@ -31,9 +31,10 @@ export type TodoPoint = {
   key: string; part: Part; what: string; mono: boolean; status: string; reason: string; link?: false;
 };
 // Wat een onderdeel doorgeeft. `failed`: het onderdeel kon niet laden, de punten zijn onbekend.
+// `loading`: het onderdeel leest opnieuw; de doorgegeven stand is van de vorige lezing.
 // `data` (Bedrijfsdata) en `years` (boekjaarkalender in Bevestiging) voeden Inrichten.
 export type PartReport = {
-  points: TodoPoint[]; failed?: boolean;
+  points: TodoPoint[]; failed?: boolean; loading?: boolean;
   usable?: { count: number; total: number; attention: number; note: string | null };
   data?: CompanyFacts; years?: YearFacts | "failed";
 };

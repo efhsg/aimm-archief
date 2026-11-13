@@ -24,7 +24,7 @@ function yearFacts(calendar: FiscalCalendar): YearFacts {
 // bevestigt, oudste eerst. Het label komt van de API; dit scherm rekent het niet.
 export function FiscalCalendarStep({ securityId, revision, onLocked, onSaved, onYears }: {
   securityId: string; revision: string; onLocked: () => void; onSaved: () => void;
-  onYears?: (years: YearFacts | "failed") => void;
+  onYears?: (years: YearFacts | "failed" | undefined) => void;
 }) {
   const [calendar, setCalendar] = useState<FiscalCalendar | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +38,8 @@ export function FiscalCalendarStep({ securityId, revision, onLocked, onSaved, on
   useEffect(() => { callbacks.current = { onLocked, onSaved, onYears }; }, [onLocked, onSaved, onYears]);
   useEffect(() => {
     const controller = new AbortController();
+    // Tijdens elke (her)lezing is de stand onbekend: geen oude jaren doorgeven (`undefined`).
+    callbacks.current.onYears?.(undefined);
     getFiscalCalendar(securityId, controller.signal).then((value) => {
       if (controller.signal.aborted) return;
       setCalendar(value); setError(null);

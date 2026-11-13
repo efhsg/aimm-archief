@@ -26,8 +26,10 @@ import {
   type SourceValueInfo,
 } from "@/lib/api-client";
 
+// `request` is de lezing waaruit een bevestiging komt; wijkt die af van de lopende lezing,
+// dan is de getoonde bevestiging oud en laadt het onderdeel opnieuw.
 type State = { status: "loading" } | { status: "error"; message: string } |
-  { status: "ready"; confirmation: Confirmation };
+  { status: "ready"; confirmation: Confirmation; request: string };
 
 // Eén open formulier tegelijk; `key` is de regel, `target` de bronwaarde, waarneming of keuze.
 type Form =
@@ -128,15 +130,19 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
+  const request = `${securityId}|${identity}|${reload}`;
+  const stale = state.status === "ready" && state.request !== request;
   useEffect(() => {
     if (state.status === "error") reported.current?.({ points: [], failed: true });
-    if (state.status === "ready") reported.current?.(report(state.confirmation, years));
-  }, [state, years]);
+    if (state.status === "ready") reported.current?.({ ...report(state.confirmation, years), loading: stale });
+  }, [state, years, stale]);
 
   useEffect(() => {
     const controller = new AbortController();
     getConfirmation(securityId, controller.signal).then(
-      (confirmation) => { if (!controller.signal.aborted) setState({ status: "ready", confirmation }); },
+      (confirmation) => {
+        if (!controller.signal.aborted) setState({ status: "ready", confirmation, request: `${securityId}|${identity}|${reload}` });
+      },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(error)) locked.current();
