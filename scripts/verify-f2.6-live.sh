@@ -29,9 +29,10 @@ FIXTURE_API_SCRIPT=$(cat "$root/scripts/import-fixture-api.py")
 export IMPORT_BROWSER_SCRIPT FIXTURE_API_SCRIPT
 
 # Gebruiksteller zonder naam, e-mail of sleutel; een fout toont alleen de soort.
+# Live zet docker/eodhd-search.env een lege EODHD_BASE_URL; leeg betekent de standaard.
 usage_code='
 import json, os, urllib.parse, urllib.request
-base = os.environ.get("EODHD_BASE_URL", "https://eodhd.com/api")
+base = os.environ.get("EODHD_BASE_URL") or "https://eodhd.com/api"
 query = urllib.parse.urlencode({"api_token": os.environ["EODHD_API_KEY"], "fmt": "json"})
 try:
     with urllib.request.urlopen(base + "/user?" + query, timeout=30) as answer:
