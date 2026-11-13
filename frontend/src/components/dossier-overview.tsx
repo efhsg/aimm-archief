@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { DossierSetup, type CompanyFacts, type YearFacts } from "@/components/dossier-setup";
 import { groupDigits } from "@/components/security-confirmation";
 import { Badge, Loading } from "@/components/ui";
 import {
@@ -25,14 +26,16 @@ export const PARTS = [
 export type Part = (typeof PARTS)[number]["id"];
 
 // Een punt voor Te doen, zoals het onderdeel het aanmerkt: Evidence of het onderdeel
-// beslist; het overzicht toont alleen.
+// beslist; het overzicht toont alleen. `link: false`: er is in het dossier geen handeling.
 export type TodoPoint = {
-  key: string; part: Part; what: string; mono: boolean; status: string; reason: string;
+  key: string; part: Part; what: string; mono: boolean; status: string; reason: string; link?: false;
 };
 // Wat een onderdeel doorgeeft. `failed`: het onderdeel kon niet laden, de punten zijn onbekend.
+// `data` (Bedrijfsdata) en `years` (boekjaarkalender in Bevestiging) voeden Inrichten.
 export type PartReport = {
   points: TodoPoint[]; failed?: boolean;
-  usable?: { count: number; total: number; note: string };
+  usable?: { count: number; total: number; attention: number; note: string | null };
+  data?: CompanyFacts; years?: YearFacts | "failed";
 };
 export type Reports = Partial<Record<Part, PartReport>>;
 // Het laatste snapshot volgens de lijst van Snapshots (nieuwste eerst).
@@ -146,13 +149,9 @@ function FigureCell({ snapshot, concept, year }: { snapshot: SnapshotInfo; conce
   return <td className="num">—{cell.status && <span className="cell-sub"><Badge>{cell.status}</Badge></span>}</td>;
 }
 
-function NoSnapshot() {
-  return <p>Nog geen snapshot. <a href="#snapshots">Naar Snapshots</a></p>;
-}
-
 function KeyFigures({ state, onRetry }: { state: SnapshotState; onRetry: () => void }) {
   if (state.status === "loading") return <Loading>Kerncijfers laden…</Loading>;
-  if (state.status === "none") return <NoSnapshot />;
+  if (state.status === "none") return null; // dan staat Inrichten er
   if (state.status === "unknown") return <p className="muted">De snapshots zijn niet geladen; zie Snapshots.</p>;
   if (state.status === "error") {
     return <div role="alert"><p>{state.message}</p>
@@ -207,7 +206,7 @@ function Todo({ reports }: { reports: Reports }) {
                 <Badge>{point.status}</Badge>
               </p>
               <p className="muted">{point.reason}</p>
-              <a href={`#${point.part}`} className="btn btn-sm">Naar {label(point.part)}</a>
+              {point.link !== false && <a href={`#${point.part}`} className="btn btn-sm">Naar {label(point.part)}</a>}
             </li>
           ))}
         </ul>
@@ -222,18 +221,19 @@ function Todo({ reports }: { reports: Reports }) {
   );
 }
 
-// Het overzicht voor de belegger: kerncijfers uit het laatste snapshot en wat er te doen is.
-export function DossierOverview({ snapshot, onRetry, reports }: {
-  snapshot: SnapshotState; onRetry: () => void; reports: Reports;
+// Het overzicht voor de belegger: kerncijfers uit het laatste snapshot, of zolang er geen
+// snapshot is het blok Inrichten, en wat er te doen is.
+export function DossierOverview({ snapshot, onRetry, reports, onIdentity }: {
+  snapshot: SnapshotState; onRetry: () => void; reports: Reports; onIdentity: () => void;
 }) {
   return (
     <section aria-labelledby="overview-heading" className="card">
       <div className="card-h"><h3 id="overview-heading">Overzicht</h3></div>
       <div className="card-b overview">
-        <div>
+        {snapshot.status === "none" ? <DossierSetup reports={reports} onIdentity={onIdentity} /> : <div>
           <h4>Kerncijfers</h4>
           <KeyFigures state={snapshot} onRetry={onRetry} />
-        </div>
+        </div>}
         <div className="todo-col">
           <Todo reports={reports} />
         </div>
@@ -281,8 +281,8 @@ export function DossierTiles({ snapshot, reports }: { snapshot: SnapshotState; r
       <FigureTile snapshot={snapshot} concept="nettowinst_gewone_aandeelhouders" name="Nettowinst" />
       <div className="tile">
         <p className="tile-label">Gegevens</p>
-        <p className="tile-value mono">{usable ? `bruikbaar ${usable.count} / ${usable.total}` : "—"}</p>
-        <p className="tile-sub">{outcome === null
+        <p className="tile-value mono">{usable && usable.total > 0 ? `bruikbaar ${usable.count} / ${usable.total}` : "—"}</p>
+        <p className="tile-sub">{usable?.total === 0 ? "Nog geen boekjaarkalender" : outcome === null
           ? (snapshot.status === "none" ? "Nog geen snapshot" : " ")
           : <>Laatste snapshot: {outcome === "volledig" ? outcome : <Badge>{outcome}</Badge>}</>}</p>
       </div>

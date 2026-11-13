@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PartReport } from "@/components/dossier-overview";
+import type { PartReport, TodoPoint } from "@/components/dossier-overview";
+import type { CompanyFacts } from "@/components/dossier-setup";
 import { Loading } from "@/components/ui";
 import {
   ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, importDataset,
@@ -27,6 +28,45 @@ function target(security: Security, provider: string): string | null {
     .filter((item) => item.provider === provider && item.valid_from <= today &&
       (item.valid_until === null || today <= item.valid_until));
   return identifiers.length === 1 ? identifiers[0]?.code ?? null : null;
+}
+
+const NAME: Record<DatasetStatus["dataset"], string> = {
+  eod: "Koersen", div: "Dividenden", splits: "Splitsingen", fundamentals: "Fundamentals",
+};
+
+// Te doen per oorzaak: zonder EODHD-identifier alleen dat punt; anders één punt voor alle
+// datasets die niet actueel zijn, met hun namen en de laatste leveranciersfout.
+function points(local: Local, eodhd: string | null): TodoPoint[] {
+  if (eodhd === null) {
+    return [{ key: "gegevens|eodhd", part: "gegevens", mono: false, what: "EODHD-identifier",
+      status: "ontbreekt", reason: "Alleen vast te leggen bij het aanmaken van een aandeel.", link: false }];
+  }
+  const open = local.datasets.filter((d) => d.freshness !== "current");
+  if (open.length === 0) return [];
+  const names = (freshness: DatasetStatus["freshness"]) =>
+    [...new Set(open.filter((d) => d.freshness === freshness).map((d) => NAME[d.dataset]))];
+  const missing = names("missing");
+  const stale = names("stale");
+  const failure = open.flatMap((d) => d.last_failure ? [d.last_failure] : [])
+    .sort((a, b) => b.fetched_at.localeCompare(a.fetched_at))[0];
+  const reason = !local.available ? "De EODHD-sleutel ontbreekt in de API." : [
+    missing.length > 0 ? `Ontbreekt: ${missing.join(", ")}.` : "",
+    stale.length > 0 ? `Verouderd: ${stale.join(", ")}.` : "",
+    failure?.error ? `Laatste fout: ${failure.error}` : "",
+  ].filter(Boolean).join(" ");
+  return [{ key: "bedrijfsdata|datasets", part: "bedrijfsdata", mono: false, what: "Bedrijfsdata",
+    status: missing.length > 0 ? "ontbreekt" : "verouderd", reason }];
+}
+
+// De stand voor Inrichten: elke dataset met een geslaagde import en een geldige ESEF-import.
+function facts(local: Local, eodhd: string | null, esef: string | null): CompanyFacts {
+  const esefImports = (local.reports?.imports ?? []).filter((r) => r.outcome !== "failed");
+  const times = [...local.datasets.flatMap((d) => d.last_success ? [d.last_success.fetched_at] : []),
+    ...esefImports.map((r) => r.fetched_at)].sort();
+  return {
+    eodhd, esef: esef !== null, keyMissing: !local.available, lastImport: times.at(-1) ?? null,
+    imported: local.datasets.length > 0 && local.datasets.every((d) => d.last_success !== null) && esefImports.length > 0,
+  };
 }
 
 export function CompanyData({ security, onLocked, onReport, onChanged, onIdentity }: {
@@ -73,12 +113,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
 
   useEffect(() => {
     if (!local) return;
-    callbacks.current.onReport?.({ points: local.datasets.filter((d) => d.freshness !== "current").map((d) => ({
-      key: `bedrijfsdata|${d.listing_id}|${d.dataset}`, part: "bedrijfsdata", mono: false,
-      what: LABEL[d.dataset], status: d.freshness === "missing" ? "ontbreekt" : "verouderd",
-      reason: d.last_failure?.error ?? "Importeer de bedrijfsdata vanuit dit dossier.",
-    })) });
-  }, [local]);
+    callbacks.current.onReport?.({ points: points(local, eodhd), data: facts(local, eodhd, esef) });
+  }, [local, eodhd, esef]);
 
   function blocked(part: Part): string | undefined {
     if (part === "esef") return esef ? undefined : "Geen geldige ESEF-identifier";

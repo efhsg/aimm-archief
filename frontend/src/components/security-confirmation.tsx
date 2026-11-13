@@ -5,6 +5,7 @@ import { FiscalCalendarStep } from "@/components/fiscal-calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { PartReport, TodoPoint } from "@/components/dossier-overview";
+import { calendarPoint, type YearFacts } from "@/components/dossier-setup";
 import { Badge, Loading } from "@/components/ui";
 
 import {
@@ -82,21 +83,26 @@ function completenessNote(unusable: number, total: number): string {
   return `Dat zegt niets over volledigheid: ${unusable} van ${total} combinaties hebben nog geen bruikbare waarde.`;
 }
 
-// Wat dit onderdeel aan Te doen doorgeeft: combinaties waarvoor Evidence `attention` zet,
-// en een ontbrekende ESEF-identifier (de rapportage-identiteit) volgens de API.
-function report(confirmation: Confirmation): PartReport {
-  const points: TodoPoint[] = confirmation.rows.filter((row) => row.attention !== null).map((row) => ({
+// Wat dit onderdeel aan Te doen doorgeeft: een onvolledige boekjaarkalender, combinaties
+// waarvoor Evidence `attention` zet, en een ontbrekende ESEF-identifier (de
+// rapportage-identiteit) volgens de API. `years` is de boekjaarkalender voor Inrichten.
+function report(confirmation: Confirmation, years: YearFacts | "failed" | undefined): PartReport {
+  const calendar = years && years !== "failed" ? calendarPoint(years) : null;
+  const points: TodoPoint[] = calendar ? [calendar] : [];
+  points.push(...confirmation.rows.filter((row) => row.attention !== null).map((row): TodoPoint => ({
     key: `bevestiging|${rowKey(row)}`, part: "bevestiging", mono: true,
     what: `${row.concept} ${row.period_label ?? row.on_date ?? ""}`.trim(),
     status: row.status, reason: row.attention ?? "",
-  }));
+  })));
   if (confirmation.missing_sources.includes("esef")) {
     points.push({ key: "gegevens|esef", part: "gegevens", mono: false, what: "Rapportage-identiteit",
       status: "ontbreekt", reason: "Geen ESEF-identifier: deze bron ontbreekt in de bevestiging." });
   }
   const total = confirmation.rows.length;
   const unusable = confirmation.rows.filter((row) => !row.usable).length;
-  return { points, usable: { count: total - unusable, total, note: completenessNote(unusable, total) } };
+  const attention = confirmation.rows.filter((row) => row.attention !== null).length;
+  return { points, years, usable: { count: total - unusable, total, attention,
+    note: total > 0 ? completenessNote(unusable, total) : null } };
 }
 
 function checkLine(check: FilingCheck): string {
@@ -117,14 +123,15 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   const [filter, setFilter] = useState("aandacht");
   const [form, setForm] = useState<Form | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [years, setYears] = useState<YearFacts | "failed">();
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
   useEffect(() => {
     if (state.status === "error") reported.current?.({ points: [], failed: true });
-    if (state.status === "ready") reported.current?.(report(state.confirmation));
-  }, [state]);
+    if (state.status === "ready") reported.current?.(report(state.confirmation, years));
+  }, [state, years]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -173,7 +180,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
         </p>
       ))}
       <FiscalCalendarStep securityId={securityId} revision={identity} onLocked={onLocked}
-        onSaved={() => setReload((value) => value + 1)} />
+        onSaved={() => setReload((value) => value + 1)} onYears={setYears} />
       {confirmation.calendar.length === 0 ? null : <>
         {confirmation.gaps.length > 0 && (
           <div aria-label="Kalendertekorten">
@@ -185,8 +192,9 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
         )}
         <p className="muted">
           Bronregel {confirmation.source_rule}: een eenduidige ESEF-waarde telt automatisch; EODHD is daarnaast
-          informatief. Bruikbaar in een nieuw snapshot: {confirmation.rows.length - unusable} van{" "}
-          {confirmation.rows.length} combinaties ({unusable} zonder bruikbare waarde).
+          informatief.{confirmation.rows.length > 0 && <> Bruikbaar in een nieuw snapshot:{" "}
+          {confirmation.rows.length - unusable} van {confirmation.rows.length} combinaties ({unusable} zonder
+          bruikbare waarde).</>}
         </p>
         <div className="toolbar">
           <label htmlFor={`confirmation-filter-${securityId}`}>Toon</label>
@@ -208,7 +216,8 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
         {notice && <p role="status">{notice}</p>}
         {rows.length === 0 ? (
           <p className="empty">{filter === "aandacht"
-            ? `Geen aandachtspunten. ${completenessNote(unusable, confirmation.rows.length)}`
+            ? `Geen aandachtspunten.${confirmation.rows.length > 0
+              ? ` ${completenessNote(unusable, confirmation.rows.length)}` : ""}`
             : "Geen combinaties bij dit filter."}</p>
         ) : (
           <ul className="rows confirmation" aria-label="Combinaties">

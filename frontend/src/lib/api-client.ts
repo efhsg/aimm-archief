@@ -1129,7 +1129,8 @@ export async function getFiscalCalendar(securityId: string, signal: AbortSignal)
   const body = record(await requestJson(`${securityPath(securityId)}/fiscal-calendar`, signal));
   return { missing: list(body.missing, text), proposals: list(body.proposals, (value) => {
     const item = record(value);
-    return { start: text(item.start), end: text(item.end), report_ids: list(item.report_ids, text) };
+    return { start: text(item.start), end: text(item.end), report_ids: list(item.report_ids, text),
+      label: text(item.label) };
   }), calendar: list(body.calendar, (value) => {
     const item = record(value);
     return { ...parseFiscalPeriod(item), company_id: text(item.company_id),

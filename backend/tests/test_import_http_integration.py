@@ -132,7 +132,12 @@ def test_esef_reports_and_explicit_calendar_confirmation(test_database_url: str)
         view = http.get(base + "/fiscal-calendar").json()
         proposal = view["proposals"][0]
         assert view["calendar"] == []
-        assert proposal == {"start": "2024-12-30", "end": "2025-12-28", "report_ids": ["23719"]}
+        assert proposal == {
+            "start": "2024-12-30",
+            "end": "2025-12-28",
+            "report_ids": ["23719"],
+            "label": "2025",
+        }
         assert len(fake.urls) == calls
         path = base + "/fiscal-calendar"
         body = {"label": "2025", "start": proposal["start"], "end": proposal["end"]}

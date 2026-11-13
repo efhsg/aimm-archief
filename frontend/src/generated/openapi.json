@@ -5556,16 +5556,21 @@
             },
             "type": "array",
             "title": "Report Ids"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
           }
         },
         "type": "object",
         "required": [
           "start",
           "end",
-          "report_ids"
+          "report_ids",
+          "label"
         ],
         "title": "PeriodProposal",
-        "description": "Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat."
+        "description": "Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat.\n\n`label` is het voorgestelde boekjaarlabel; bevestigd wordt de waarde die de gebruiker kiest."
       },
       "PriceObservation": {
         "properties": {
