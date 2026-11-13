@@ -1092,6 +1092,10 @@ dd {
 
 /* Telefoon: de knop vult de tekstkolom, onder de tekst (nummer 28 px + tussenruimte). */
 @media (max-width: 480px) {
+  .setup-text {
+    flex-basis: 0;
+  }
+
   .setup-steps > li > .btn {
     flex: 1 1 100%;
     margin-left: calc(28px + var(--s3));
