@@ -135,6 +135,8 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   useEffect(() => {
     if (state.status === "error") reported.current?.({ points: [], failed: true });
     if (state.status === "ready") reported.current?.({ ...report(state.confirmation, years), loading: stale });
+    // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
+    if (state.status === "loading") reported.current?.({ points: [], loading: true });
   }, [state, years, stale]);
 
   useEffect(() => {

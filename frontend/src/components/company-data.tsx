@@ -129,6 +129,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     if (reading === "failed") callbacks.current.onReport?.({ points: [], failed: true });
     else if (local) callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing),
       data: facts(local, eodhd, esef, eodhdListing), loading: reading === "reading" });
+    // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
+    else callbacks.current.onReport?.({ points: [], loading: true });
   }, [local, reading, eodhd, esef, eodhdListing]);
 
   function blocked(part: Part): string | undefined {
