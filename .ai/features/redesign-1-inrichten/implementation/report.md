@@ -67,10 +67,9 @@
 4. **De wrapper `div aria-label="Boekjaarkalender"` blijft** als bestaande naam. Het script
    gebruikt daarom `getByRole("table", { name: "Boekjaarkalender" })` en voor de wrapper
    `.first()`.
-5. **Het canvas is voor de bouwer niet bereikbaar.** De vorm volgt de tekst van de spec en de
-   bestaande tokens en klassen (`.step`, `badge-*`, `btn-primary`). Nieuwe klassen zijn alleen
-   `setup-*` en `year-label`, zonder nieuwe kleuren. Vergelijk de screenshots met de artboards
-   tijdens de acceptatie.
+5. **Vorm.** Het blok gebruikt de bestaande tokens en klassen (`.step`, `badge-*`,
+   `btn-primary`, `--elevated`). Nieuwe klassen zijn alleen `setup-*` en `year-label`, zonder
+   nieuwe kleuren. De vergelijking met de artboards staat in herstelronde 4.
 
 ## Controles
 
@@ -96,8 +95,9 @@
   gedraaid. Het is een live-script uit de acceptatietest en hoort volgens `testing.md` bij de
   acceptatiefase. De wijzigingen in `import-dossier.mjs` en de fixture zijn daarom alleen
   syntactisch gecontroleerd (`node --check`). Die proef is hun eerste uitvoering.
-- Acceptatietest stap 2 (screenshots tegen de artboards) en stap 3 (Demo-aandeel in de
-  acceptatieomgeving) staan open voor de acceptatiefase.
+- Acceptatietest stap 3 (Demo-aandeel in de acceptatieomgeving) staat open voor de
+  acceptatiefase. De droge run (stap 1) is in herstelronde 3 en 4 gedraaid; de vergelijking met
+  de artboards (stap 2) staat in herstelronde 4.
 
 Zelfcontrole: 1 punt hersteld (Correct: de primaire knop in het blok had `btn-sm`, 32 px, en is nu 44 px).
 
@@ -184,9 +184,9 @@ Start: `cc3a98d`; herstelcommits `4ecc939` en `b6987f5`.
 ### Vergelijking per scherm
 
 Beelden: `artifacts/verify-f2.6-live-20261113T213938Z/droog/`. Er zijn 18 bestanden
-`blok-<stand>-<breedte>-<licht|donker>.png` en `kalendertabel-…`. De artboards zijn niet
-bereikbaar voor de bouwer (R4-F1). De vergelijking volgt daarom de tekst van de spec;
-de vergelijking met de artboards zelf blijft open.
+`blok-<stand>-<breedte>-<licht|donker>.png` en `kalendertabel-…`. Deze tabel toetst de tekst
+van de spec; de vergelijking met de artboards en de beelden van de huidige versie staan in
+herstelronde 4.
 
 | Scherm | Gezien | Afwijking en reden |
 |---|---|---|
@@ -208,7 +208,52 @@ de vergelijking met de artboards zelf blijft open.
   vergelijking die alleen deze run levert. Een eerdere droge run op `4ecc939`
   (`artifacts/verify-f2.6-live-20261113T213633Z.log`, exit 0) liet de navigatie over de kop
   zien en de ontbrekende hint; die is vervangen door de run op `b6987f5`.
-- Acceptatietest stap 2 (vergelijking met de artboards) blijft open zolang het canvas niet
-  bereikbaar is (R4-F1).
+- De vergelijking met de artboards volgt in herstelronde 4.
 
 Zelfcontrole herstel-diff: 1 punt hersteld (Consistent: veeghint ontbrak bij de kalendertabel).
+
+## Herstelronde 4 (R5-F1)
+
+Start: `f5955f6`; herstelcommits `31f860a` en `d59a11f`.
+
+- **R5-F1** (regel Beoordeelbare acceptatie: blok en kalendertabel lijken op de artboards; per
+  scherm wat afwijkt en waarom). Ontwerpbeelden: `artifacts/redesign-ui/`
+  (Dossier-inrichten-nieuw, Telefoon-Dossier-inrichten-nieuw, Toestanden-nieuw blok "Bevestiging ·
+  nog geen boekjaarkalender", Dossier-nieuw-donker voor de donkere kleuren).
+  - `dossier-setup.tsx`: de primaire knop staat nu naast de tekstkolom (`.setup-text`), niet
+    erin. Een gewone link ("Naar Snapshots", "Naar Bedrijfsdata") blijft onder de tekst.
+  - `globals.css`: de huidige stap (`aria-current="step"`) krijgt `--elevated` als achtergrond.
+    De regel is een flexrij: nummer, tekst en rechts de knop, verticaal gecentreerd. Op telefoon
+    (≤ 480 px) valt de knop onder de tekst en vult hij de tekstkolom (inspringing 28 px + `--s3`).
+    Afgeronde en latere stappen hebben, zoals de artboards, een omlijnd nummer (`--border`,
+    `--surface`); latere titels staan in gewone dikte.
+  - `31f860a` gaf op 375 px een fout: de tekstkolom (basis 16rem) paste niet naast het nummer,
+    zodat het nummer een eigen regel kreeg. `d59a11f` zet op telefoon de basis op 0.
+- Werking ongewijzigd: één primaire knop, `aria-current`, teksten, ankers en `onIdentity`. De
+  droge run bevestigt de standen en de drie foutgevallen opnieuw.
+
+### Vergelijking per scherm
+
+Beelden van de huidige versie (`d59a11f`): `artifacts/verify-f2.6-live-20261113T220600Z/droog/`.
+
+| Scherm | Bewijs | Gelijk aan het artboard | Afwijking en reden |
+|---|---|---|---|
+| Blok, 1280 licht | `blok-voor-identiteit-1280-licht.png`, `blok-na-import-1280-licht.png`, `blok-na-kalender-1280-licht.png` | Kop met "stap *n* van 5"; vijf regels met scheidingslijn; huidige stap met lichte achtergrond, donker nummer, badge "nu" en rechts de knop "Naar …"; omlijnde nummers; latere stappen gedempt in gewone dikte met "Wacht op stap *n−1*." | (1) Het blok staat in de overzichtskaart naast Te doen, niet als eigen kaart naast Laatste notitie en Dekking: die kolom en de tegels horen bij opdracht 6. Daardoor loopt de markering niet tot de kaartrand en staat de kop niet in een eigen kaartkop. (2) Afgeronde stappen hebben een omlijnd grijs nummer, zoals het artboard. |
+| Blok, 1280 donker | `blok-*-1280-donker.png` | Zelfde opbouw; markering met `--elevated` (donker), badges met donkere tokens. | Er is geen donker artboard van Inrichten. Tegen Dossier-nieuw-donker: daar is een primaire knop licht (infokleur) met donkere tekst; hier blijft `btn-primary` in donker `--brand`. Dat is de globale knopstijl van alle schermen; een nieuwe knopkleur is een basistoken en hoort volgens de bouwvolgorde niet bij opdracht 1. Contrast van de knoptekst blijft voldoende (wit op `#1a4a55`). |
+| Blok, 375 licht en donker | `blok-*-375-licht.png`, `blok-*-375-donker.png` | Nummer naast de tekst; de knop staat onder de tekst en vult de tekstkolom; markering op de huidige regel; gewone link "Naar Snapshots" onder de tekst bij stap 5 in de stand na-kalender. Geen horizontale overloop (`BEELD … geen horizontale overloop`). | Lange titels ("Boekjaarkalender bevestigen") laten de badge op een eigen regel vallen; het elementbeeld is smaller dan het artboard omdat het blok in de overzichtskaart staat (zie 1280). Er valt geen tekst weg. |
+| Kalendertabel, 1280 licht en donker | `kalendertabel-1280-licht.png`, `kalendertabel-1280-donker.png` | Zin boven de tabel; kolommen ESEF-jaarperiode, Rapportages (mono) en Boekjaarlabel met voorgevuld veld; uitleg onder de tabel; één primaire knop "*k* boekjaren bevestigen". | (1) De periode staat in ISO ("2024-12-30 t/m 2025-12-28"), het artboard in gewone notatie: die hoort bij opdracht 2 (spec, Buiten deze opdracht). (2) De knop staat onder de uitleg, het artboard zet hem rechts in de kaartkop van Bevestiging. Die kaartkop hoort bij het hele onderdeel Bevestiging (ook combinaties en keuzes); de knop blijft bij de velden en de voortgangsmelding van de tabel. (3) De cellen staan bovenaan uitgelijnd (`.table`, alle tabellen), het artboard in het midden; bovenaan houdt de periode op één lijn met het veld als er een melding onder het veld staat (`kalender-409.png`). (4) De uitleg staat als gedempte zin onder de tabel, niet in een kaartvoet met achtergrond; de kaartvoet is geen bestaande klasse. (5) De fixture heeft drie perioden, het artboard zes. |
+| Kalendertabel, 375 licht en donker, ook naar rechts gescrold | `kalendertabel-375-licht.png`, `kalendertabel-375-donker.png`, `kalendertabel-375-licht-rechts.png`, `kalendertabel-375-donker-rechts.png` | Eerst de kolom ESEF-jaarperiode met de hint "Veeg opzij voor de hele tabel."; naar rechts Rapportages en de velden met voorgevuld label. Geen overloop van de pagina; de tabel scrolt in haar `table-box`. | Er is geen telefoonartboard van dit blok. De tabel scrolt zoals alle tabellen (ui.md: tabellen scrollen in hun eigen `table-box`); een kaartweergave per regel is geen onderdeel van deze opdracht. |
+
+| Commando | Uitkomst | Log |
+|---|---|---|
+| `pnpm exec tsc --noEmit -p .`; `pnpm exec eslint src/components/dossier-setup.tsx` (frontend) | exit 0 | — |
+| `sh scripts/verify-select.sh f5955f6` | alleen `sh scripts/check.sh` (draait de server) | — |
+| `sh scripts/verify-f2.6-live.sh --dry-run` op `31f860a` | exit 0; beeld toonde de telefoonfout hierboven | `artifacts/verify-f2.6-live-20261113T220326Z.log` |
+| `sh scripts/verify-f2.6-live.sh --dry-run` op `d59a11f` | exit 0, `F2.6 LIVE DROGE RUN GESLAAGD`; INRICHTEN stap 1 nu, stap 3 nu, stap 4 nu, na-snapshot geen blok; vier keer `BEELD … geen horizontale overloop`; BEVESTIGINGSREEKS 1–3 GESLAAGD | `artifacts/verify-f2.6-live-20261113T220600Z.log` |
+
+- De droge run valt buiten de selectie van `verify-select.sh`. Ik heb hem gedraaid omdat alleen
+  deze run de beelden levert die R5-F1 vraagt; hij gebruikt alleen de nepleverancier en geen
+  sleutel.
+- Open: Acceptatietest stap 3 (Demo-aandeel in de acceptatieomgeving) voor de acceptatiefase.
+
+Zelfcontrole herstel-diff: 1 punt hersteld (Correct: nummer op een eigen regel op 375 px).
