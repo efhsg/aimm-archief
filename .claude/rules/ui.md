@@ -40,7 +40,28 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   (`published`) of UUID's in de gewone weergave. Vertaal ze naar Nederlandse tekst; een
   technisch ID hoort alleen bij Gegevens.
 - **Nederlandse termen, één woord per begrip**: menunaam en paginatitel gelijk; bestaande
-  meldingen blijven letterlijk, omdat tests en scripts erop steunen.
+  meldingen blijven letterlijk, omdat tests en scripts erop steunen. Nieuwe teksten volgen de
+  woordenlijst hieronder; een bestaande afwijking verandert alleen binnen een opdracht die dat
+  scherm raakt.
+
+  | Term op het scherm | Betekenis | Niet |
+  |---|---|---|
+  | aandeel | het effect dat Erwin volgt | effect (behalve het veld in Nieuw aandeel) |
+  | notering | aandeel op één beurs, met ticker en valuta | listing |
+  | dossier | alles over één aandeel op één pagina | aandeelpagina |
+  | rapportage-identiteit | de ESEF-identifier (LEI) van de onderneming | ESEF-identiteit; ESEF-identifier in nieuwe tekst |
+  | boekjaarkalender | de bevestigde boekjaren met hun label | kalender, losstaand |
+  | bevestiging, bevestigen | vaststellen welke waarde telt | goedkeuren, accepteren |
+  | waarneming | een handmatig vastgelegde waarde met vindplaats | invoer, observatie |
+  | keuze | de gekozen bron voor één combinatie | selectie |
+  | snapshot | een onveranderlijke vastlegging van gekozen waarden | momentopname, versie |
+  | peildatum | de datum waarop een snapshot betrekking heeft | referentiedatum |
+  | bedrijfsdata | geïmporteerde koersen, dividenden, splitsingen, fundamentals en ESEF | marktdata, brondata |
+  | importeren | bedrijfsdata bij een leverancier ophalen en opslaan | synchroniseren, verversen |
+  | toevoegen, ophalen | een document uploaden, of van een URL halen | importeren (voor documenten) |
+  | intrekken | een waarneming of keuze buiten werking zetten; blijft zichtbaar | verwijderen |
+  | verwijderen | definitief weghalen, na bevestiging | wissen |
+  | Gegevens | alleen het dossieronderdeel met aandeel en rapportage-identiteit | voor bruikbaarheid of controle (zeg "bruikbaar" of "Bevestiging") |
 - **Toestanden**: laden als `role="status"` met grijze regels; een fout als `alert` binnen
   alleen het onderdeel, met **Opnieuw proberen**; een lege lijst als blok met kop, één zin en
   zo nodig één knop. Een uitkomst of melding hoort bij een handeling van nu; toon een oudere
