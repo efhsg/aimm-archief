@@ -134,6 +134,7 @@ from aimm.evidence.contracts import (
     FinancialObservation,
     FinancialPeriodKind,
     FiscalPeriod,
+    FiscalPeriodConflictError,
     FiscalPeriodInput,
     Freshness,
     IdentityCandidate,
@@ -248,6 +249,12 @@ class WebSource(Protocol):
 
 
 class _EvidenceStore(Protocol):
+    def observed_range(
+        self, delivery_id: UUID, dataset: Dataset, normalization_version: int
+    ) -> tuple[date | None, date | None]:
+        """Eerste en laatste werkelijk opgeslagen waarnemingsdatum van de levering."""
+        ...
+
     def last_import(
         self, listing_id: UUID, dataset: Dataset, *, successful: bool
     ) -> ImportRecord | None:
@@ -1745,6 +1752,32 @@ class Evidence:
         checked = check_fiscal_period(self._store.fiscal_periods(company_id), period)
         return self._store.add_fiscal_period(company_id, checked)
 
+    def confirm_fiscal_year(
+        self, company_id: UUID, listing_id: UUID | None, label: str, start: date, end: date
+    ) -> FiscalPeriod:
+        """Bevestig onder de kalenderlock; nooit een bestaand label vervangen."""
+        self._store.lock_calendar(company_id)
+        calendar = self.fiscal_calendar(company_id)
+        for period in calendar:
+            if period.kind == "boekjaar" and period.label == label:
+                if (period.start, period.end, period.eodhd_key) == (start, end, None):
+                    return period
+                raise FiscalPeriodConflictError(
+                    "Boekjaarlabel bestaat al met andere datums of koppeling"
+                )
+        facts = () if listing_id is None else self.reports(listing_id, "esef").financials
+        proposal = next(
+            (p for p in propose_fiscal_years(calendar, facts) if (p.start, p.end) == (start, end)),
+            None,
+        )
+        if proposal is None:
+            raise FiscalPeriodConflictError("Het periodevoorstel is niet meer beschikbaar")
+        period_input = FiscalPeriodInput(
+            "boekjaar", label, start, end, "ESEF rapportages: " + ", ".join(proposal.report_ids)
+        )
+        checked = check_fiscal_period(calendar, period_input)
+        return self._store.add_fiscal_period(company_id, checked)
+
     def status(self, listing_id: UUID, dataset: Dataset, now: datetime) -> DatasetStatus:
         success = self._store.last_import(listing_id, dataset, successful=True)
         latest = self._store.last_import(listing_id, dataset, successful=False)
@@ -1753,7 +1786,14 @@ class Evidence:
             return DatasetStatus(listing_id, dataset, "missing", None, None, failure)
         until = success.fetched_at + MAX_AGE[dataset]
         freshness: Freshness = "current" if now < until else "stale"
-        return DatasetStatus(listing_id, dataset, freshness, until, success, failure)
+        start, end = (
+            (None, None)
+            if success.delivery_id is None
+            else self._store.observed_range(
+                success.delivery_id, dataset, success.normalization_version or NORMALIZATION_VERSION
+            )
+        )
+        return DatasetStatus(listing_id, dataset, freshness, until, success, failure, start, end)
 
     def statuses(self, listing_ids: Iterable[UUID], now: datetime) -> list[DatasetStatus]:
         return [
@@ -1974,6 +2014,11 @@ class Evidence:
         if current is not None and current.delivery_id == delivery_id:
             return "unchanged", None, facts.count
         return "published", None, facts.count
+
+    def report_attempts(self, listing_id: UUID) -> tuple[ReportImport, ...]:
+        """Laatste poging per rapportage; naast, niet in plaats van de geldige selectie."""
+        records = self._store.report_imports(listing_id, "esef")
+        return tuple({r.report.source_id: r for r in records}.values())
 
     def reports(self, listing_id: UUID, dataset: ReportDataset) -> ReportsContent:
         """De actuele selectie, alleen lokaal: per periode-einde binnen het bereik van de

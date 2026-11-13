@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FiscalCalendarStep } from "@/components/fiscal-calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { PartReport, TodoPoint } from "@/components/dossier-overview";
@@ -171,12 +172,12 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
           Geen {source === "esef" ? "ESEF" : "EODHD"}-identifier: deze bron ontbreekt in de bevestiging.
         </p>
       ))}
-      {confirmation.calendar.length === 0 ? (
-        <p>Er is nog geen boekjaarkalender. Leg eerst de perioden vast met <code>aimm kalender</code>.</p>
-      ) : <>
+      <FiscalCalendarStep securityId={securityId} revision={identity} onLocked={onLocked}
+        onSaved={() => setReload((value) => value + 1)} />
+      {confirmation.calendar.length === 0 ? null : <>
         {confirmation.gaps.length > 0 && (
           <div aria-label="Kalendertekorten">
-            <p>De kalender mist perioden; vul hem aan met <code>aimm kalender</code>:</p>
+            <p>De kalender mist perioden; bevestig beschikbare jaarvoorstellen. Overige ontbrekende invoer blijft hieronder zichtbaar:</p>
             <ul>{confirmation.gaps.map((gap) => (
               <li key={gap.reason}>{gap.reason} ({gap.concepts.join(", ")})</li>
             ))}</ul>

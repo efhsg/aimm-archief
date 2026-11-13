@@ -44,7 +44,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from aimm.application import use_cases
 from aimm.application.auth import issue_session_token, key_matches, session_token_valid
-from aimm.application.bootstrap import Runtime, instrument_search
+from aimm.application.bootstrap import Runtime, eodhd_client, instrument_search
 from aimm.application.config import (
     API_KEY_MIN_LENGTH,
     AuthSettings,
@@ -97,10 +97,13 @@ from aimm.evidence.contracts import (
     FilingCheck,
     FinancialPeriodKind,
     FiscalPeriod,
+    FiscalPeriodConflictError,
     IdentityCandidate,
+    ImportBusyError,
     InstrumentMatch,
     InvalidChoiceError,
     InvalidDocumentError,
+    InvalidFiscalPeriodError,
     InvalidObservationError,
     InvalidPassageTermError,
     InvalidSearchQueryError,
@@ -111,10 +114,13 @@ from aimm.evidence.contracts import (
     OverviewRow,
     OverviewStatus,
     PassageNotFoundError,
+    PeriodProposal,
     PriceObservation,
     ReportingIdentifier,
     ReportingPeriod,
     ReportingSourceUnavailableError,
+    ReportOutcome,
+    ReportsStatus,
     SearchFailedError,
     Snapshot,
     SnapshotOrigin,
@@ -306,6 +312,25 @@ class CompanyDataResponse(BaseModel):
     """Per notering en dataset de actualiteit en de laatste geslaagde en mislukte import."""
 
     datasets: list[DatasetStatus]
+    import_available: bool
+
+
+class ReportsImportResponse(BaseModel):
+    outcomes: list[ReportOutcome]
+    message: str | None
+
+
+class FiscalCalendarResponse(BaseModel):
+    calendar: list[FiscalPeriod]
+    proposals: list[PeriodProposal]
+    missing: list[str]
+
+
+class FiscalYearRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: StrictStr
+    start: date
+    end: date
 
 
 class DatasetContentResponse(BaseModel):
@@ -885,6 +910,7 @@ class _Access:
                         "/withdrawal",
                         "/snapshots",
                         "/notes",
+                        "/fiscal-calendar",
                     )
                 ),
             )
@@ -929,11 +955,19 @@ def create_app() -> FastAPI:
     try:
         settings = load_settings()
         auth = load_auth_settings()
-        search = instrument_search(load_search_settings())
+        provider_settings = load_search_settings()
+        search = instrument_search(provider_settings)
     except ConfigurationError as error:
         raise SystemExit(str(error)) from None
     _configure_logging(settings.log_level)
-    return build_app(Runtime(settings, search=search), auth)
+    return build_app(
+        Runtime(
+            settings,
+            search=search,
+            importer=None if provider_settings is None else eodhd_client(provider_settings),
+        ),
+        auth,
+    )
 
 
 def openapi_document() -> dict[str, Any]:
@@ -1308,8 +1342,8 @@ def _reporting_identity_router(runtime: Runtime, access: _Access) -> APIRouter:
     return router
 
 
-def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:
-    """Lokaal opgeslagen bedrijfsdata; deze routes roepen de leverancier nooit aan."""
+def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: PLR0915 — routes delen toegang en effectpad
+    """Lokale bedrijfsdata en expliciete import- en kalenderhandelingen."""
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}",
         dependencies=[Depends(access.require)],
@@ -1324,7 +1358,103 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        return CompanyDataResponse(datasets=statuses)
+        return CompanyDataResponse(datasets=statuses, import_available=runtime.importer is not None)
+
+    @router.post("/imports/eodhd/{dataset}")
+    def import_eodhd(security_id: UUID, dataset: Dataset) -> DatasetStatus:
+        try:
+            result = use_cases.import_eodhd(
+                runtime.securities,
+                runtime.evidence,
+                runtime.import_lock,
+                runtime.importer,
+                security_id=security_id,
+                dataset=dataset,
+                force=False,
+                now=datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except MissingProviderIdentifierError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except ImportBusyError:
+            raise HTTPException(status_code=409, detail="Er loopt al een import") from None
+        if result.record is not None and result.record.http_status != 200:
+            raise HTTPException(
+                status_code=503,
+                detail="Leveranciersfout: " + (result.record.error or "geen bruikbaar antwoord"),
+            )
+        return result.status
+
+    @router.post("/imports/esef")
+    def import_esef(security_id: UUID) -> ReportsImportResponse:
+        try:
+            outcomes = use_cases.import_reports(
+                runtime.securities,
+                runtime.evidence,
+                runtime.import_lock,
+                runtime.reporting,
+                security_id=security_id,
+                force=False,
+                report_id=None,
+                now=datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except MissingProviderIdentifierError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except ImportBusyError:
+            raise HTTPException(status_code=409, detail="Er loopt al een import") from None
+        except ReportingSourceUnavailableError:
+            raise HTTPException(
+                status_code=503, detail="Leveranciersfout: rapportageregister niet bereikbaar"
+            ) from None
+        return ReportsImportResponse(
+            outcomes=list(outcomes),
+            message=None if outcomes else "Het register gaf geen rapportages",
+        )
+
+    @router.get("/reports")
+    def reports(security_id: UUID) -> ReportsStatus:
+        try:
+            return use_cases.local_reports(
+                runtime.securities, runtime.evidence, security_id, datetime.now(UTC)
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except MissingProviderIdentifierError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+
+    @router.get("/fiscal-calendar")
+    def fiscal_calendar(security_id: UUID) -> FiscalCalendarResponse:
+        try:
+            view = use_cases.fiscal_calendar(
+                runtime.securities, runtime.evidence, security_id, datetime.now(UTC)
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        return FiscalCalendarResponse(
+            calendar=list(view.calendar), proposals=list(view.proposals), missing=list(view.missing)
+        )
+
+    @router.post("/fiscal-calendar")
+    def confirm_period(security_id: UUID, body: FiscalYearRequest) -> FiscalPeriod:
+        try:
+            return use_cases.confirm_fiscal_year(
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                label=body.label,
+                start=body.start,
+                end=body.end,
+                now=datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except FiscalPeriodConflictError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from None
+        except InvalidFiscalPeriodError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
 
     @router.get("/listings/{listing_id}/company-data/{dataset}")
     def company_dataset(

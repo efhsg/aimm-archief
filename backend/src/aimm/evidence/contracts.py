@@ -114,6 +114,8 @@ class DatasetStatus:
     current_until: datetime | None
     last_success: ImportRecord | None
     last_failure: ImportRecord | None
+    stored_from: date | None = None
+    stored_until: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -875,6 +877,16 @@ class ReportsContent:
     financials: tuple[FinancialObservation, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class ReportsStatus:
+    """Lokale geldige selectie met de laatste poging per rapportage, afzonderlijk."""
+
+    imports: tuple[ReportImport, ...]
+    financials: tuple[FinancialObservation, ...]
+    attempts: tuple[ReportImport, ...]
+    current_until: dict[str, datetime]
+
+
 # --- Boekjaarkalender en bevestiging (F2.9) ---------------------------------------------
 # De kalender staat per onderneming in Evidence, met bron per periode; nooit afgeleid uit
 # datums (canonical-validatie §3). De bevestiging zelf is rekenkern (`completeness.py`).
@@ -916,6 +928,10 @@ class FiscalPeriod:
     @property
     def period(self) -> ReportingPeriod:
         return ReportingPeriod(self.kind, self.label, self.start, self.end)
+
+
+class FiscalPeriodConflictError(ValueError):
+    """Een bevestiging vervangt geen periode en gebruikt alleen een actueel voorstel."""
 
 
 class InvalidFiscalPeriodError(ValueError):

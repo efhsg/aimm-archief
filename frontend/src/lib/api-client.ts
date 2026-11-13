@@ -83,7 +83,7 @@ export class ApiError extends Error {
 
 const TIMEOUT_MS = 10_000;
 
-async function httpError(response: Response): Promise<ApiError> {
+async function httpError(response: Response, supplierRequest: boolean): Promise<ApiError> {
   const { status } = response;
   // Elk antwoord van de API zelf heeft een request-ID. Zonder die header komt de fout
   // van de Next.js-rewrite: die geeft 500 als de API niet bereikbaar is.
@@ -94,7 +94,14 @@ async function httpError(response: Response): Promise<ApiError> {
   if (status === 401) return new ApiError("unauthorized", "Niet ontgrendeld.", status);
   if (status === 404) return new ApiError("http", "Niet gevonden.", status);
   if (status === 503) {
-    return new ApiError("http", "De database is tijdelijk niet beschikbaar.", status);
+    if (!supplierRequest) return new ApiError("http", "De database is tijdelijk niet beschikbaar.", status);
+    // Import-503 beschrijft een leveranciersfout. Een afgebroken/onleesbaar antwoord
+    // blijft onzeker; de importflow moet eerst lokaal herlezen en de reeks stoppen.
+    let body: unknown;
+    try { body = await response.json(); }
+    catch { return new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.", status); }
+    return new ApiError("http", isRecord(body) && typeof body.detail === "string"
+      ? body.detail : "Leveranciersfout: geen bruikbaar antwoord.", status);
   }
   if (status === 413) return new ApiError("http", "Het bestand is groter dan 50 MB.", status);
   if (status === 409 || status === 422) {
@@ -134,7 +141,7 @@ async function request(
       credentials: "same-origin",
       signal: AbortSignal.any([signal, timeout]),
     });
-    if (!response.ok) throw await httpError(response);
+    if (!response.ok) throw await httpError(response, path.includes("/imports/"));
     return response;
   } catch (error) {
     if (error instanceof ApiError || signal.aborted) throw error;
@@ -478,7 +485,8 @@ function parseDatasetStatus(value: unknown): DatasetStatus {
   if (dataset && freshness && typeof listing_id === "string" && isNullableString(current_until)) {
     return { listing_id, dataset, freshness, current_until,
       last_success: parseImportRecord(value.last_success),
-      last_failure: parseImportRecord(value.last_failure) };
+      last_failure: parseImportRecord(value.last_failure),
+      stored_from: nullableText(value.stored_from), stored_until: nullableText(value.stored_until) };
   }
   throw unexpected();
 }
@@ -1056,4 +1064,82 @@ export function isUnauthorized(error: unknown): boolean {
 
 export function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : "Er ging iets onverwachts mis.";
+}
+
+
+// Imports zijn expliciete POSTs, elk precies één poging; het leespad blijft lokaal.
+export type FiscalCalendar = components["schemas"]["FiscalCalendarResponse"];
+export type ReportImport = components["schemas"]["ReportImport"];
+export type ReportOutcome = components["schemas"]["ReportOutcome"];
+export type ReportsImport = components["schemas"]["ReportsImportResponse"];
+export type ReportsStatus = Pick<components["schemas"]["ReportsStatus"], "imports" | "attempts" | "current_until">;
+
+export async function getImportAvailability(securityId: string, signal: AbortSignal): Promise<boolean> {
+  const body = record(await requestJson(`${securityPath(securityId)}/company-data`, signal));
+  if (typeof body.import_available !== "boolean") throw unexpected();
+  return body.import_available;
+}
+
+function parseReportReference(value: unknown): ReportImport["report"] {
+  const item = record(value);
+  if (item.error_count !== null && typeof item.error_count !== "number") throw unexpected();
+  return { source_id: text(item.source_id), period_end: text(item.period_end),
+    registered_at: text(item.registered_at), location: text(item.location),
+    data_location: nullableText(item.data_location), error_count: item.error_count };
+}
+
+function parseReportImport(value: unknown): ReportImport {
+  const item = record(value);
+  if (typeof item.request_count !== "number" || typeof item.fact_count !== "number" ||
+    (item.normalization_version !== null && typeof item.normalization_version !== "number")) throw unexpected();
+  return { id: text(item.id), provider: text(item.provider), dataset: pick(["esef"] as const, item.dataset),
+    listing_id: text(item.listing_id), provider_code: text(item.provider_code),
+    report: parseReportReference(item.report), period_from: text(item.period_from), period_to: text(item.period_to),
+    fetched_at: text(item.fetched_at), request_count: item.request_count,
+    outcome: pick(["published", "unchanged", "failed"] as const, item.outcome),
+    error: nullableText(item.error), delivery_id: nullableText(item.delivery_id),
+    content_hash: nullableText(item.content_hash), download_hash: nullableText(item.download_hash),
+    fact_count: item.fact_count, normalization_version: item.normalization_version };
+}
+
+export async function getReports(securityId: string, signal: AbortSignal): Promise<ReportsStatus> {
+  const body = record(await requestJson(`${securityPath(securityId)}/reports`, signal));
+  return { imports: list(body.imports, parseReportImport), attempts: list(body.attempts, parseReportImport),
+    current_until: Object.fromEntries(Object.entries(record(body.current_until)).map(([id, value]) => [id, text(value)])) };
+}
+
+export async function importDataset(
+  securityId: string, dataset: DatasetStatus["dataset"], signal: AbortSignal,
+): Promise<DatasetStatus> {
+  return parseDatasetStatus(await requestJson(`${securityPath(securityId)}/imports/eodhd/${dataset}`,
+    signal, { method: "POST", timeoutMs: 120_000 }));
+}
+
+export async function importReports(securityId: string, signal: AbortSignal): Promise<ReportsImport> {
+  const body = record(await requestJson(`${securityPath(securityId)}/imports/esef`,
+    signal, { method: "POST", timeoutMs: 600_000 }));
+  return { message: nullableText(body.message), outcomes: list(body.outcomes, (value) => {
+    const item = record(value);
+    return { report: parseReportReference(item.report),
+      record: item.record === null ? null : parseReportImport(item.record), error: nullableText(item.error) };
+  }) };
+}
+
+export async function getFiscalCalendar(securityId: string, signal: AbortSignal): Promise<FiscalCalendar> {
+  const body = record(await requestJson(`${securityPath(securityId)}/fiscal-calendar`, signal));
+  return { missing: list(body.missing, text), proposals: list(body.proposals, (value) => {
+    const item = record(value);
+    return { start: text(item.start), end: text(item.end), report_ids: list(item.report_ids, text) };
+  }), calendar: list(body.calendar, (value) => {
+    const item = record(value);
+    return { ...parseFiscalPeriod(item), company_id: text(item.company_id),
+      eodhd_key: nullableText(item.eodhd_key), recorded_at: text(item.recorded_at) };
+  }) };
+}
+
+export async function confirmFiscalYear(
+  securityId: string, label: string, start: string, end: string, signal: AbortSignal,
+): Promise<void> {
+  await requestJson(`${securityPath(securityId)}/fiscal-calendar`, signal,
+    { method: "POST", body: { label, start, end } });
 }

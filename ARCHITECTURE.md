@@ -67,7 +67,9 @@ daadwerkelijke opslag te verifiëren.
 
 Vanaf fase 2 laadt de leveranciersadapter (EODHD) binnen Evidence de benodigde bedrijfsdata in
 PostgreSQL. Fase 3 gebruikt die lokale gegevens voor analyses; fase 4 breidt de
-actualisatie uit. Ruwe payloads, genormaliseerde feiten en revisies blijven bewaard.
+actualisatie uit. De dossierknop importeert vier EODHD-datasets en ESEF achtereenvolgens
+via afzonderlijke HTTP-requests naar de bestaande CLI-use-cases. Elke import heeft de
+bestaande lock; er is geen serverjob of transactie over de reeks. Ruwe payloads, genormaliseerde feiten en revisies blijven bewaard.
 Een externe API is nodig om nieuwe data te laden, niet om opgeslagen data opnieuw
 te analyseren. Dit geldt ook voor financiële tools die de AI aanroept.
 
@@ -147,9 +149,9 @@ transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt
 `aimm waarneming vastleggen|intrekken`, `aimm keuze vastleggen|intrekken`,
 `aimm snapshot maken|toon`) zijn de
 transportlagen. Het importcommando laadt de leverancierssleutel en maakt via
-`bootstrap.py` de EODHD-adapter aan. De API-dienst krijgt de sleutel als enige
-uitzondering voor zoeken bij het aanmaken (`GET /api/v1/securities/search`); zonder sleutel
-maakt `bootstrap.py` geen zoekadapter. `http.py`
+`bootstrap.py` de EODHD-adapter aan. De API-dienst gebruikt dezelfde sleutel voor
+zoeken bij het aanmaken (`GET /api/v1/securities/search`) en expliciete importknoppen; zonder sleutel
+maakt `bootstrap.py` geen zoek- of importadapter. `http.py`
 controleert toegang, Origin en mediatype vóór elke use-case.
 Financiële logica hoort hier niet.
 
@@ -315,6 +317,13 @@ HTML met de bij het document bewaarde charset. Alleen de use-case
 van een upload (`_store_document`). De herkomst per gevraagde URL staat in
 `evidence.document_origins`, alleen toevoegen; wissen van het document (F2.4) wist haar in
 dezelfde transactie. Zie [gebruik](README.md#document-toevoegen-vanaf-een-url).
+
+De importknoppen delen `import_eodhd` en `import_reports` met de CLI. Het lokale
+rapportagecontract toont de geldige selectie en laatste importpogingen apart, zodat
+een latere fout geen oude geldige levering vervangt. Alleen expliciete kalenderbevestiging
+schrijft een voorgesteld ESEF-boekjaar: Evidence controleert label en actueel voorstel
+onder de bestaande kalenderlock, binnen één transactie. Het dossier koppelt daarbij
+geen EODHD-periode. Leesacties en navigeren naar Bevestiging schrijven niets.
 
 ### Equity Intelligence
 

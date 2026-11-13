@@ -948,6 +948,25 @@ class PostgresEvidenceStore:
             }
         )
 
+    def observed_range(
+        self, delivery_id: UUID, dataset: Dataset, normalization_version: int
+    ) -> tuple[date | None, date | None]:
+        # Alleen vaste tabel- en kolomnamen; nooit externe invoer in SQL.
+        table, column = {
+            "eod": ("price_observations", "trade_date"),
+            "div": ("capital_actions", "ex_date"),
+            "splits": ("capital_actions", "ex_date"),
+            "fundamentals": ("financial_observations", "provider_key"),
+        }[dataset]
+        row = self._session.execute(
+            text(
+                f"SELECT min({column}), max({column}) FROM evidence.{table} "  # noqa: S608 — vaste namen uit de tabel hierboven
+                "WHERE delivery_id = :delivery_id AND normalization_version = :version"
+            ),
+            {"delivery_id": delivery_id, "version": normalization_version},
+        ).one()
+        return row[0], row[1]
+
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts:
         params = {"delivery_id": delivery_id, "version": normalization_version}
         prices = tuple(

@@ -13,6 +13,7 @@ function apiUrl(): string {
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
+    proxyTimeout: 660_000,
     // De rewrite buffert een requestbody standaard tot 10 MB. Documenten mogen 50 MB
     // zijn (F2.4); net daarboven, zodat de API zelf een te groot bestand weigert (413).
     proxyClientMaxBodySize: "51mb",
