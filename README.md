@@ -176,13 +176,13 @@ PromptManager-runner (daar wijst `DOCKER_HOST` naar de agent-Engine), of op de h
 `DOCKER_HOST` naar die Engine. De standaard-Docker van de host is een andere Engine.
 
 Het script weigert zonder iets te wijzigen (exit 2) buiten de hoofdmap (in een
-gekoppelde worktree), buiten branch `main`, met niet-gecommitte of niet-gevolgde
-bestanden (die zouden in de buildcontext komen), of als `main` afwijkt van
-`origin/main`; daarvoor haalt het eerst `origin/main` op. Gewijzigde of niet-gevolgde
-Markdown buiten de buildcontext mag blijven staan, bijvoorbeeld een nieuwe spec onder
-`.ai/features/`. De `!`-regels van [.dockerignore](.dockerignore) bepalen die context
-(`backend/`, `frontend/` en twee scripts in `docker/`); zo'n bestand komt dus nooit in
-een image. Markdown binnen `backend/` of `frontend/` blokkeert wel. Het weigert ook als `.env`
+gekoppelde worktree), buiten branch `main`, met lokale wijzigingen in de deploy-invoer,
+of als `main` afwijkt van `origin/main`; daarvoor haalt het eerst `origin/main` op.
+De deploy-invoer bestaat uit de buildcontext uit [.dockerignore](.dockerignore),
+`compose.yaml` en alles onder `docker/`. Elk ongecommit of ongevolgd pad daarin
+blokkeert, ook Markdown. Andere lokale bestanden blijven onaangeroerd; zie
+[Wat de hoofdmap mag bevatten](#release-voor-de-lus-van-promptmanager).
+Het weigert ook als `.env`
 `AIMM_BACKUP_DIR` zet (alleen de echte instantie) en het volume
 `<COMPOSE_PROJECT_NAME>_db-data` niet bestaat op de bereikte Engine: dan is het de
 verkeerde Engine, en zonder die weigering zou het een lege aimm-dev starten. De melding
@@ -247,10 +247,16 @@ de merge en merget die langs dezelfde weg; een merge met een migratie
 (`backend/migrations/versions/`) weigert het, want databaseherstel blijft handmatig.
 
 **Wat de hoofdmap mag bevatten.**
-Ongecommitte Markdown buiten `backend/` en `frontend/` houdt release en deploy niet tegen,
-bijvoorbeeld een nieuwe spec onder `.ai/features/`. De release weigert wel als de merge zo'n bestand raakt; commit of verplaats het dan eerst.
-Elke andere ongecommitte wijziging laat de voorcontrole weigeren, vóór de merge en de
-push. Bij `--revert` moet de hoofdmap helemaal schoon zijn.
+Alleen een conflict blokkeert, volgens de
+[workflow](.claude/rules/workflow.md#branches-en-worktrees). Een ongecommit of
+ongevolgd pad blokkeert als de merge of revert het schrijft, of als het in de
+deploy-invoer valt: de buildcontext uit `.dockerignore` (ook Markdown), `compose.yaml`
+en alles onder `docker/`. `deploy.sh --check` beheert deze gedeelde definitie;
+`release.sh` gebruikt dezelfde voorcontrole vóór de merge of revert.
+De melding noemt maximaal twintig conflicterende paden en de oorzaak: merge
+(inclusief revert) of deploy-invoer. Andere bestanden, bijvoorbeeld `scripts/proef.sh`
+of een spec onder `.ai/features/`, blijven byte voor byte gelijk staan, ook bij
+`--revert`. Commit of verplaats een conflicterend bestand vóór een nieuwe poging.
 
 Een herhaalde aanroep is veilig. Zit de branch of een revert van de merge al in `main`,
 dan volgt geen nieuwe merge of revert; een nog niet gepushte merge krijgt alleen

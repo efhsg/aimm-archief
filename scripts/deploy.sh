@@ -7,10 +7,9 @@
 #
 # Weigert zonder iets te wijzigen (exit 2, geen log) buiten de hoofdmap (een
 # gekoppelde worktree), buiten branch main, met niet-gecommitte of niet-gevolgde
-# bestanden (die komen anders in de buildcontext), of als main afwijkt van origin/main
-# na `git fetch origin main` (dat werkt alleen de remote-tracking-ref bij). Gewijzigde
-# of niet-gevolgde *.md buiten de buildcontext mogen blijven staan: de !-regels van
-# .dockerignore bepalen die context, dus zo'n bestand komt nooit in een image. Weigert ook
+# bestanden in de deploy-invoer, of als main afwijkt van origin/main na git fetch.
+# Deploy-invoer: de buildcontext uit .dockerignore (ook Markdown), compose.yaml en
+# alles onder docker/. Andere lokale bestanden blijven onaangeroerd. Weigert ook
 # als .env AIMM_BACKUP_DIR zet (alleen de echte instantie, main) en het databasevolume
 # niet bestaat op de bereikte Docker Engine: dan is het de verkeerde Engine (bijvoorbeeld
 # de host-Docker) en zou het script een lege aimm-dev starten. aimm-dev draait op de
@@ -75,31 +74,47 @@ common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
     refuse "$root is een gekoppelde worktree, niet de hoofdmap; draai het script in de hoofdmap"
 branch=$(git symbolic-ref -q --short HEAD)
 [ "$branch" = main ] || refuse "de hoofdmap staat op ${branch:-een losse HEAD}, niet op main"
-# De buildcontext: .dockerignore sluit eerst alles uit (*) en laat alleen de !-paden
-# toe. Markdown daarbuiten komt nooit in een image; elke andere wijziging blokkeert.
+# Gedeelde definitie van deploy-invoer, ook voor release.sh via --check:
+# compose.yaml en docker/ plus de buildcontext. Verwerk de regels van de huidige
+# .dockerignore op volgorde, inclusief uitsluitingen binnen backend/ en frontend/.
 [ "$(grep -v -e '^#' -e '^[[:space:]]*$' .dockerignore 2>/dev/null | head -n 1)" = '*' ] ||
     refuse ".dockerignore begint niet met *; de buildcontext is niet te bepalen"
-context=$(sed -n 's|^!\(.*[^/]\)/*$|\1|p' .dockerignore)
-in_context() { # pad
-    while IFS= read -r entry; do
-        # shellcheck disable=SC2254 # $entry is een patroon uit .dockerignore
-        case $1 in $entry | $entry/*) return 0 ;; esac
-    done <<EOF
-$context
-EOF
-    return 1
+in_deploy_input() { # pad
+    case $1 in compose.yaml | compose.yaml/* | docker | docker/*) return 0 ;; esac
+    included=1
+    while IFS= read -r entry || [ -n "$entry" ]; do
+        case $entry in '' | \#*) continue ;; esac
+        take=0
+        case $entry in !*) take=1; entry=${entry#!} ;; esac
+        entry=${entry%/}
+        entry=${entry#/}
+        # Een regel geldt ook voor de kinderen van een gematchte map. **/ mag
+        # nul mappen matchen (bijvoorbeeld .env direct onder de contextroot).
+        candidate=$1
+        while :; do
+            # shellcheck disable=SC2254 # patroon uit .dockerignore
+            case $candidate in $entry) included=$take; break ;; esac
+            case $entry in
+                \*\*/*)
+                    # shellcheck disable=SC2254
+                    case $candidate in ${entry#**/}) included=$take; break ;; esac
+                    ;;
+            esac
+            case $candidate in */*) candidate=${candidate%/*} ;; *) break ;; esac
+        done
+    done <.dockerignore
+    [ "$included" -eq 1 ]
 }
 # -z: paden letterlijk, zonder de aanhalingstekens die Git bij een spatie zet; een
 # regelovergang in een naam wordt \001, zodat elk pad één regel blijft.
 changes=$(git status --porcelain -z --untracked-files=all --no-renames | tr '\n\0' '\001\n' |
     sed 's/^...//' |
     while IFS= read -r path; do
-        case $path in *.md) in_context "$path" || continue ;; esac
-        printf '%s\n' "$path"
+        in_deploy_input "$path" && printf '%s\n' "$path"
     done)
 if [ -n "$changes" ]; then
     printf '%s\n' "$changes" | head -n 20 >&2
-    refuse "niet-gecommitte of niet-gevolgde bestanden (hierboven); commit of verwijder ze eerst"
+    refuse "niet-gecommitte of niet-gevolgde bestanden in de deploy-invoer (hierboven); commit of verplaats ze eerst"
 fi
 git fetch --quiet origin main || refuse "origin/main is niet op te halen (git fetch origin main)"
 head=$(git rev-parse HEAD)

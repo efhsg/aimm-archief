@@ -180,6 +180,9 @@ printf '# verify-deploy: niet-gevolgde spec\n' >"$repo/.ai/features/proef/spec.m
 printf '# verify-deploy: notities\n' >"$repo/.ai/features/proef/losse notities.md"
 markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" "$repo/.ai/features/proef/losse notities.md" | cksum; }
 markdown_before=$(markdown)
+# Ook niet-Markdown buiten de deploy-invoer mag blijven staan.
+printf '# lokale proef\n' >"$repo/scripts/proef.sh"
+probe_before=$(cksum <"$repo/scripts/proef.sh")
 before=$(state)
 deploy "$repo" --check
 [ "$deploy_rc" -eq 0 ] || fail "voorcontrole met Markdown buiten de buildcontext faalde (exit $deploy_rc)"
@@ -216,11 +219,18 @@ say "Images:$after_images"
 must git -C "$repo" status --porcelain --untracked-files=all
 expect " M README.md"
 expect "?? .ai/features/proef/spec.md"
+[ "$(cksum <"$repo/scripts/proef.sh")" = "$probe_before" ] || fail "deploy wijzigde scripts/proef.sh"
+must rm "$repo/scripts/proef.sh"
 must git -C "$repo" checkout --quiet -- README.md
 must rm -r "$repo/.ai/features/proef"
 say "Zonder nieuwe commit: zelfde containers en images; alleen back-up $made erbij; Markdown onaangeroerd"
 
 begin "Weigeringen wijzigen niets"
+for path in compose.yaml docker/web.Dockerfile; do
+    printf '\n# lokale deploy-invoer\n' >>"$repo/$path"
+    refused "deploy-invoer $path" "$path" "$repo" --check
+    must git -C "$repo" checkout --quiet -- "$path"
+done
 printf '\n' >>"$repo/backend/src/aimm/__init__.py"
 refused "gewijzigd bestand" "niet-gecommitte of niet-gevolgde bestanden" "$repo"
 must git -C "$repo" checkout --quiet -- backend/src/aimm/__init__.py

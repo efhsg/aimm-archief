@@ -128,6 +128,9 @@ printf '# verify-release: niet-gevolgde spec\n' >"$repo/.ai/features/proef/spec.
 printf '# verify-release: notities\n' >"$repo/.ai/features/proef/losse notities.md"
 markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" "$repo/.ai/features/proef/losse notities.md" | cksum; }
 markdown_before=$(markdown)
+begin "Ongevolgd scripts/proef.sh buiten deploy-invoer laat branchrelease toe"
+printf '# lokale proef zonder Markdown-extensie\n' >"$repo/scripts/proef.sh"
+probe_before=$(cksum <"$repo/scripts/proef.sh")
 release feature/proef-1
 [ "$release_rc" -eq 0 ] || fail "release faalde (exit $release_rc)"
 expect "Voorcontrole geslaagd"
@@ -139,6 +142,9 @@ expect_success_line "$(g rev-parse --short "$merge1")"
 expect "RELEASE GESLAAGD: merge $merge1"
 [ "$(markdown)" = "$markdown_before" ] ||
     fail "de release wijzigde README.md of de niet-gevolgde spec"
+[ "$(cksum <"$repo/scripts/proef.sh")" = "$probe_before" ] || fail "release wijzigde scripts/proef.sh"
+must rm "$repo/scripts/proef.sh"
+say "Ongevolgd scripts/proef.sh: branchrelease geslaagd, inhoud ongewijzigd"
 must g checkout --quiet -- README.md
 must rm -r "$repo/.ai/features/proef"
 must g show HEAD:backend/src/aimm/__init__.py
@@ -243,6 +249,54 @@ expect_not "=== Merge"
 [ "$(state)" = "$before" ] || fail "weigering wijzigde de toestand"
 must rm "$repo/backend/notes.md"
 
+begin "Ongecommitte backend-wijziging: geweigerd vóór de merge"
+printf '# lokale backend-wijziging\n' >>"$repo/backend/src/aimm/__init__.py"
+before=$(state)
+content_before=$(cksum <"$repo/backend/src/aimm/__init__.py")
+release feature/notities
+[ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij backend-wijziging; kreeg $release_rc"
+expect "backend/src/aimm/__init__.py"
+expect "deploy-invoer"
+expect_not "=== Merge"
+[ "$(state)" = "$before" ] || fail "weigering wijzigde de toestand"
+[ "$(cksum <"$repo/backend/src/aimm/__init__.py")" = "$content_before" ] || fail "weigering wijzigde lokale inhoud"
+must g checkout --quiet -- backend/src/aimm/__init__.py
+say "Ongecommitte backend-wijziging geweigerd, inhoud ongewijzigd"
+
+begin "Ongecommitte Markdown in frontend-buildcontext: geweigerd"
+# Eerst gevolgd maken, zodat dit een ongecommitte wijziging is.
+must g switch --quiet -c feature/lees-mij main
+printf '# frontend\n' >"$repo/frontend/LEESMIJ.md"
+must g add frontend/LEESMIJ.md
+must g commit --quiet -m "verify-release: frontend Markdown"
+must g switch --quiet main
+must g merge --no-ff --no-edit feature/lees-mij
+must g push --quiet origin main
+printf '# lokale wijziging\n' >>"$repo/frontend/LEESMIJ.md"
+before=$(state)
+release feature/notities
+[ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij frontend/LEESMIJ.md; kreeg $release_rc"
+expect "frontend/LEESMIJ.md"
+expect "deploy-invoer"
+expect_not "=== Merge"
+[ "$(state)" = "$before" ] || fail "weigering wijzigde de toestand"
+must g checkout --quiet -- frontend/LEESMIJ.md
+say "Ongecommitte Markdown in frontend-buildcontext geweigerd"
+
+begin "Merge schrijft een lokaal pad buiten deploy-invoer: geweigerd"
+branch_commit feature/lokale-readme README.md "verify-release: branchwijziging"
+printf 'verify-release: lokaal\n' >>"$repo/README.md"
+before=$(state)
+readme_before=$(cksum <"$repo/README.md")
+release feature/lokale-readme
+[ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij merge-overlap; kreeg $release_rc"
+expect "README.md"
+expect "de merge raakt ongecommitte bestanden"
+expect_not "=== Merge"
+[ "$(state)" = "$before" ] || fail "merge-overlap wijzigde de toestand"
+[ "$(cksum <"$repo/README.md")" = "$readme_before" ] || fail "merge-overlap wijzigde README.md"
+must g checkout --quiet -- README.md
+
 begin "check.sh rood: lokale merge ongedaan, exit 1, geen push of deploy"
 must g switch --quiet -c feature/rood main
 printf 'x  =  1\n' >"$repo/backend/src/aimm/verify_release_rood.py"
@@ -275,6 +329,8 @@ expect "Er is niets gewijzigd."
 [ "$(state)" = "$before" ] || fail "verschoven basis wijzigde de toestand"
 
 begin "Revert van de eerste merge, langs dezelfde weg"
+printf '# lokale proef bij revert\n' >"$repo/scripts/proef.sh"
+probe_before=$(cksum <"$repo/scripts/proef.sh")
 main_before=$(g rev-parse HEAD)
 release --revert "$merge1"
 [ "$release_rc" -eq 0 ] || fail "revert faalde (exit $release_rc)"
@@ -292,6 +348,9 @@ expect "wijziging 2"
 must cat "$root/artifacts/verify-release-$started-release-$releases.log"
 expect "LAAG 1 GESLAAGD"
 expect_success_line "$(g rev-parse --short "$revert_merge")"
+[ "$(cksum <"$repo/scripts/proef.sh")" = "$probe_before" ] || fail "revert wijzigde scripts/proef.sh"
+must rm "$repo/scripts/proef.sh"
+say "Ongevolgd scripts/proef.sh: revert geslaagd, inhoud ongewijzigd"
 say "Revert $revert via merge $revert_merge gepusht en gedeployd"
 
 begin "Herhaalde revert: geen nieuwe revert, geen deploy"

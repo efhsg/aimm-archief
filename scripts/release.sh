@@ -4,8 +4,8 @@
 # die stand, of zet een eerdere merge terug. Volgt .claude/skills/merge-deploy.md
 # zonder het wachten op CI (CI draait alleen check.sh, dat dit script zelf op het
 # mergeresultaat draait):
-#   1. de hoofdmap staat op main, is schoon en gelijk aan origin/main (na git fetch);
-#      ongecommitte *.md die de merge niet raakt mag blijven staan (niet bij --revert);
+#   1. de hoofdmap staat op main en is gelijk aan of voor op origin/main (na fetch);
+#      lokale bestanden buiten deploy-invoer die de merge/revert niet schrijft blijven;
 #      `deploy.sh --check --require-backup` slaagt, zodat een release die niet kan
 #      deployen weigert vóór de merge en de push;
 #   2. main heeft sinds de merge-base alleen *.md gewijzigd en `git merge-tree` meldt
@@ -150,16 +150,34 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "$root is geen Git-we
     refuse "$root is een gekoppelde worktree, niet de hoofdmap; draai het script in de hoofdmap"
 current=$(git symbolic-ref -q --short HEAD)
 [ "$current" = main ] || refuse "de hoofdmap staat op ${current:-een losse HEAD}, niet op main"
-# -z: paden letterlijk (ook met een spatie), één per regel; zie scripts/deploy.sh.
-changes=$(git status --porcelain -z --untracked-files=all --no-renames | tr '\n\0' '\001\n')
-# Ongecommitte Markdown hindert een branchmerge niet, tenzij de merge hetzelfde bestand raakt.
-dirty_md=$(printf '%s\n' "$changes" | sed -n 's/^.. \(.*\.md\)$/\1/p')
-blocking=$(printf '%s\n' "$changes" | grep -v '^.. .*\.md$' || true)
-[ "$mode" = branch ] || blocking=$changes
-if [ -n "$blocking" ]; then
-    printf '%s\n' "$blocking" | head -n 20 | stamp
-    refuse "niet-gecommitte of niet-gevolgde bestanden (hierboven); commit of verwijder ze eerst"
-fi
+# -z: dezelfde letterlijke padrepresentatie als in deploy.sh.
+dirty_paths=$(git status --porcelain -z --untracked-files=all --no-renames |
+    tr '\n\0' '\001\n' | sed 's/^...//')
+
+# Controleer het berekende resultaat, niet het verschil met de branchtip: main
+# kan eigen Markdown hebben die de merge niet schrijft. Ook bestand/map-botsingen
+# tellen mee; een weigering vindt plaats vóór merge of revert-commit.
+check_written_paths() { # boom van het merge- of revertresultaat
+    written=$(git diff --name-only --no-renames -z "$head" "$1" | tr '\n\0' '\001\n') ||
+        refuse "geschreven paden zijn niet te bepalen"
+    overlap=$(while IFS= read -r dirty; do
+        [ -n "$dirty" ] || continue
+        while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            case $dirty in "$path" | "$path"/*) printf '%s\n' "$dirty"; break ;; esac
+            case $path in "$dirty"/*) printf '%s\n' "$dirty"; break ;; esac
+        done <<EOF
+$written
+EOF
+    done <<EOF
+$dirty_paths
+EOF
+    )
+    if [ -n "$overlap" ]; then
+        printf '%s\n' "$overlap" | head -n 20 | stamp
+        refuse "de merge raakt ongecommitte bestanden (ook bij --revert, hierboven); commit of verplaats ze eerst"
+    fi
+}
 project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env 2>/dev/null | tail -n 1)
 [ -n "$project" ] || refuse "geen COMPOSE_PROJECT_NAME in $root/.env"
 read_latest_deploy ||
@@ -181,10 +199,6 @@ if [ "$mode" = branch ]; then
     if git log --format=%B "$head..$target" | grep -qiE '^[[:space:]]*co-authored-by:'; then
         refuse "een commit op $arg heeft een regel Co-Authored-By: (.claude/rules/commits.md)"
     fi
-    overlap=$(git diff --name-only -z "$head" "$target" | tr '\n\0' '\001\n' |
-        grep -Fx -e "$dirty_md" || true)
-    [ -z "$dirty_md" ] || [ -z "$overlap" ] ||
-        refuse "de merge raakt ongecommitte bestanden: $(echo $overlap); commit of verplaats ze eerst"
 else
     merge=$(git rev-parse --verify -q "$arg^{commit}") || refuse "onbekende commit $arg"
     git rev-parse --verify -q "$merge^2" >/dev/null || refuse "$(short "$merge") is geen merge"
@@ -250,6 +264,7 @@ else
             1) moved "de merge van $arg in main geeft een conflict (hierboven)" ;;
             *) refuse "git merge-tree faalde (exit $rc)" ;;
         esac
+        check_written_paths "$(head -n 1 "$out")"
     else
         # --- Revert-commit zonder checkout: de wijzigingen van de merge terug, bovenop main.
         say "=== Revert-commit van merge $(short "$merge")"
@@ -260,6 +275,7 @@ else
             *) refuse "git merge-tree faalde (exit $rc)" ;;
         esac
         tree=$(head -n 1 "$out")
+        check_written_paths "$tree"
         target=$(printf 'Revert "%s"\n\nThis reverts commit %s, reversing\nchanges made to %s.\n' \
             "$(git log -1 --format=%s "$merge")" "$merge" "$(git rev-parse "$merge^1")" |
             git commit-tree "$tree" -p "$head") || refuse "kan de revert-commit niet maken"
