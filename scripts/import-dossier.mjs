@@ -36,6 +36,33 @@ export default async function importDossier(page, flags, expect) {
     return JSON.parse(response.body);
   };
   const screenshot = async (label) => console.log(`SCREENSHOT ${label} ${(await page.screenshot({ fullPage: true })).toString("base64")}`);
+  const shoot = async (label, target) => console.log(`SCREENSHOT ${label} ${(await target.screenshot()).toString("base64")}`);
+  // Beeld van één onderdeel op 1280 en 375 px, licht en donker, voor de vergelijking met de
+  // artboards. Op 375 px: geen horizontale overloop van de pagina, en met `box` ook een beeld
+  // na scrollen van die tabel naar rechts. Daarna weer 1280 px licht.
+  const views = async (label, target, box) => {
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const scheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme: scheme });
+        const name = `${label}-${width}-${scheme === "light" ? "licht" : "donker"}`;
+        if (width === 375) {
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `horizontale overloop: ${name}`);
+        }
+        await target.scrollIntoViewIfNeeded();
+        await shoot(name, target);
+        if (width === 375 && box) {
+          await box.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+          assert(await box.evaluate((element) => element.scrollLeft > 0), `tabel scrolt niet: ${name}`);
+          await shoot(`${name}-rechts`, target);
+          await box.evaluate((element) => { element.scrollLeft = 0; });
+        }
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.emulateMedia({ colorScheme: "light" });
+    console.log(`BEELD ${label}: 1280 en 375 px, licht en donker${box ? ", tabel op 375 px ook naar rechts" : ""}; geen horizontale overloop`);
+  };
   // Het blok Inrichten: de huidige stap als "stap <n> <badge>", of null zonder blok.
   const overview = page.getByRole("region", { name: "Overzicht", exact: true });
   const steps = overview.getByRole("list", { name: "Inrichten", exact: true });
@@ -69,6 +96,7 @@ export default async function importDossier(page, flags, expect) {
       console.log(`INRICHTEN ${label} ${value}`);
     }
     await screenshot(`inrichten-${label}`);
+    if (expected !== null) await views(`blok-${label}`, steps.locator(".."));
   };
   const state = async (label) => {
     const value = { calendar: await get(base + "/fiscal-calendar"), snapshots: await get(base + "/snapshots"),
@@ -166,6 +194,8 @@ export default async function importDossier(page, flags, expect) {
   // Het voorgestelde label komt van de API en staat al in het veld.
   await expect(table.getByRole("textbox", { name: "Boekjaarlabel 2024-12-30 t/m 2025-12-28", exact: true }))
     .toHaveValue("2025", { timeout: 30_000 });
+  await views("kalendertabel", table.locator("xpath=ancestor::div[@aria-label='Boekjaarkalender'][1]"),
+    table.locator("xpath=.."));
   const preConfirm = await state("voor-kalenderbevestiging");
   assert.equal(preConfirm.calendar.calendar.length, 0);
   const confirmYears = confirmation.getByRole("button", { name: /^\d+ boekja(ar|ren) bevestigen$/ });
