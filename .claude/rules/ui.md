@@ -15,6 +15,11 @@ oorspronkelijke uitwerking staat in de gearchiveerde
 - **Tokens en klassen.** Gebruik de tokens en klassen uit `frontend/src/app/globals.css`; voeg
   alleen een token of klasse toe als geen bestaande past. Geen inline `style`, behalve voor
   dynamische waarden.
+- **Componenten.** Gebruik de componenten uit `frontend/src/components/ui.tsx` (zoals `Badge`,
+  `Loading` en `Empty`); maak een nieuwe pas als geen bestaande past, en zet die daar zodra
+  een tweede scherm hem nodig heeft. Een element dat een regel uit dit bestand uitvoert
+  (status, bedrag, datum, foutmelding, destructieve bevestiging), staat al bij het eerste
+  gebruik in `ui.tsx`. Geen externe componentbibliotheek.
 - **Badges alleen voor status**, in kleine letters; de tekst draagt de betekenis, niet alleen
   de kleur. Aantallen, brontype, valuta, notering, "actueel" en "gepubliceerd" zijn gewone tekst.
 
