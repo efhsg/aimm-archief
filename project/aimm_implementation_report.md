@@ -2016,7 +2016,7 @@ Alle modules met een verslag zijn gescand.
 Besluit Erwin, 13 november 2026: **niet geaccepteerd**. Alle criteria zijn voldaan, maar het doel
 van fase 2 is in gebruik niet bereikt: op `aimm-dev` heeft het Ahold-dossier geen bedrijfsdata
 en importeren kan alleen via de CLI. Eerst volgt een importknop
-([spec](../.ai/features/f2-6-importknop/spec.md)) en de import van Ahold; daarna wordt deze
+([spec](../.ai/features/.archive/f2-6-importknop/spec.md)) en de import van Ahold; daarna wordt deze
 afsluiting opnieuw afgerond. Bij acceptatie start fase 3 met opdracht 5. Voorgestelde todo-regel
 (niet toegevoegd): een volledige ronde voor Equity Intelligence na het afgaan van de trigger
 van EI-2026-02.

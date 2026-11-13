@@ -109,3 +109,55 @@ Zelfcontrole: geen nieuwe punten. Andere lezers van `EODHD_BASE_URL` in `scripts
 Open uitvoering: de volledige `sh scripts/verify-f2.6-live.sh` (droog en echt) is niet
 gedraaid; die hoort bij de acceptatiefase van de server. Of de echte Ahold-stappen
 daarna slagen, is nog niet bewezen.
+
+<!-- promptmanager-loop-run-trace run=132 -->
+## Runspoor looprun #132
+
+Dit runspoor vat het opgeslagen bewijs van looprun #132 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 132
+- Keten: `Implementation loop`
+- Branch: `delivery/run-132-f2-6-importknop` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `a5f5bc7fff3d`, spec `03e384fa0787`
+
+### Release
+
+- Releasecommit: `d1c7d31eac5f`
+- Mergecommit: `b6b5cc327dc3`
+- Gedeployde commit: `b6b5cc327dc3`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `a5f5bc7fff3d`, spec `03e384fa0787`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `a5f5bc7fff3d`, spec `03e384fa0787`
+- Eerdere controlerondes: 3
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `1f1b06f0acb4`, spec `03e384fa0787`, bevindingen: 4
+  - hoog: De API-lezingen gebruiken page.request buiten Chromiums hostomleiding naar web:3000, waardoor de eerste get(base) binnen de e2e-container loopback benadert en de verplichte acceptatiedoorloop afbreekt met ECONNREFUSED.
+  - hoog: De overgang naar de echte run verwijdert alleen de nepleverancier en laat de met compose run gestarte fixture-API met netwerkalias api bestaan, omdat \[Compose down standaard one-offcontainers overslaat\](https://github.com/docker/compose/blob/main/pkg/compose/down.go), waardoor de echte API dezelfde…
+  - hoog: Een mislukte statuslezing na een geslaagde POST belandt in dezelfde foutafhandeling en telt het onderdeel opnieuw, waardoor een gereproduceerde GET-503 de geslaagde eod-import als mislukt toont en de reeks eindigt met Afgehandeld: 6 van 5.
+  - hoog: De resultaatvergelijking selecteert uitsluitend op dataset en gebruikt daardoor bij meerdere noteringen de eerste notering als referentie, zodat een actuele dataset op de tweede doelnotering bij herhaling ten onrechte geslaagd meldt in plaats van actueel.
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `ee28e2258ca8`, spec `03e384fa0787`, bevindingen: geen bevindingen
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `488fe26f9e63`, spec `03e384fa0787`, bevindingen: geen bevindingen
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `a5f5bc7fff3d`, spec `03e384fa0787`, bevindingen: 1
+  - middel: Na een mislukte kalenderlezing blijft de foutmelding ook na een geslaagde klik op ‘Status opnieuw lezen’ zichtbaar, omdat het succesp​​ad alleen de kalender bijwerkt en de eerdere fout niet wist.
+
+### Acceptatieproeven
+
+- Versie `195cfd3b1e12`: AFKEUREN
+  - P1-F1: Expected: sh scripts/verify-f2.6-live.sh eindigt met exit 0. Observed: Het script eindigde met exit 1 tijdens de droge browserrun, bij de controle van de getoonde omzet. De echte run begon niet. HEAD was de aangeboden commit 195cfd3b1e124906d3cf4365c54d5a33cbd73b91. De worktree bleef schoon. Het sc…
+- Versie `db04b8800cf9`: AFKEUREN
+  - P2-F1: Expected: sh scripts/verify-f2.6-live.sh eindigt met exitstatus 0. Observed: Het script eindigde met exitstatus 1. De droge run slaagde. De echte run stopte vóór de browserrun bij het lezen van \[pad weggelaten\] Evidence: Commando: sh scripts/verify-f2.6-live.sh; exitstatus 1. Log: artifacts/verify-…
+- Versie `d1c7d31eac5f`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-13 02:53:07: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

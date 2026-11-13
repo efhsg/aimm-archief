@@ -1,18 +1,18 @@
 # F2.6 importknop — Bedrijfsdata importeren vanuit het dossier
 
 **Sluit:** het doel van fase 2 ("lokale bedrijfsdata van de leverancier") in gebruik; voorwaarde
-voor opdracht 4 (afsluiting fase 2) in de [todo](../../../project/aimm_todo.md).
+voor opdracht 4 (afsluiting fase 2) in de [todo](../../../../project/aimm_todo.md).
 **Status:** keuzes en uitbreiding na triage akkoord door de eigenaar; klaar voor de lus van PromptManager.
 **Besluit:** Erwin, 13 november 2026: eerst een importknop, dan de afsluiting van fase 2. Dit
 herziet het besluit "Geen importknop in de UI" uit de
-[F2.6-opdracht](../../../project/opdrachten/f2.6-eodhd-import.md) (Scope 7).
+[F2.6-opdracht](../../../../project/opdrachten/f2.6-eodhd-import.md) (Scope 7).
 **Aanvullend besluit:** na de triage koos de eigenaar voor één hoofdactie met voortgang en
 herstel, plus het bevestigen van bestaande ESEF-periodevoorstellen vanuit het dossier.
-**Bronnen:** [README → Bedrijfsdata](../../../README.md), [techstack → Leveranciersimport en lokale
-opslag](../../../project/aimm_techstack.md#leveranciersimport-en-lokale-opslag),
-[ARCHITECTURE → Bedrijfsdata](../../../ARCHITECTURE.md#bedrijfsdata-importeren-en-lokaal-analyseren),
-[MVP → Lokale bedrijfsdata](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Bronnen:** [README → Bedrijfsdata](../../../../README.md), [techstack → Leveranciersimport en lokale
+opslag](../../../../project/aimm_techstack.md#leveranciersimport-en-lokale-opslag),
+[ARCHITECTURE → Bedrijfsdata](../../../../ARCHITECTURE.md#bedrijfsdata-importeren-en-lokaal-analyseren),
+[MVP → Lokale bedrijfsdata](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Aanleiding
 
