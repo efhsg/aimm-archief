@@ -2021,3 +2021,60 @@ en importeren kan alleen via de CLI. Eerst volgt een importknop
 afsluiting opnieuw afgerond. Bij acceptatie start fase 3 met opdracht 5. Voorgestelde todo-regel
 (niet toegevoegd): een volledige ronde voor Equity Intelligence na het afgaan van de trigger
 van EI-2026-02.
+
+## Alleen een conflict in de hoofdmap — bouwstap 13 november 2026
+
+Gebouwd volgens `.ai/features/hoofdmap-alleen-conflict/spec.md`, SHA-256
+`b0db9c4fffa0566e9048cb2301cfcd354d875ecbb751a45f1c45000eb6115ec6`.
+De spec is ongewijzigd.
+
+- `scripts/deploy.sh`: één definitie van deploy-invoer uit de geordende regels in
+  `.dockerignore`, plus `compose.yaml` en `docker/`. Alle lokale paden daarin
+  blokkeren, inclusief Markdown; andere bestanden blijven staan.
+- `scripts/release.sh`: gebruikt die definitie via de bestaande deployvoorcontrole.
+  Controleert daarnaast de geschreven paden van het berekende merge- of revertresultaat,
+  inclusief bestand/map-botsingen. Toont maximaal twintig conflicterende paden.
+  Een tijdelijke index houdt ongerelateerde staged inhoud buiten de gemaakte commits;
+  de oorspronkelijke index behoudt die inhoud, ook na het terugdraaien bij een rode controle.
+- `scripts/verify-release.sh` en `scripts/verify-deploy.sh`: uitgebreid met de vier
+  gevraagde gevallen, Compose- en Dockerpaden, staged inhoud en botsingen bij merge en revert.
+- `README.md`: hoofdmapregel en verwijzing naar de workflow bijgewerkt. Met `grep`
+  ook `ARCHITECTURE.md`, `project/*.md` en `.claude/` doorzocht. Eén oude algemene
+  eis in dit verslag als historische regel verduidelijkt. De bestaande workflow
+  beschreef de nieuwe regel al. Geen dependencies of migraties toegevoegd; todo ongemoeid.
+
+Uitvoering op codeversie `f3bb686b3dc3a75a86ce1196ce765b2b8b7e4543`, met schone,
+constante bron tijdens beide verify-scripts. Alleen eigen wegwerpprojecten gebruikt.
+
+| Commando / controle | Exit | Log onder `artifacts/` |
+|---|---|---|
+| `sh scripts/verify-release.sh` | 0 | `verify-release-20261113T022334Z.log` |
+| `sh scripts/verify-deploy.sh` | 0 | `verify-deploy-20261113T022334Z.log` |
+| Gerichte padclassificatie: 13 gevallen, inclusief uitgesloten caches en `.env` | 0 | `hoofdmap-conflict-gerichte-controles.log` |
+| Gewijzigde documentatielinks en ankers | 0 | `hoofdmap-documentatie-links.log` |
+| `sh -n` op de vier gewijzigde scripts; `git diff --check` | 0 | `hoofdmap-conflict-eindcontrole.log` |
+
+Beslissende uitvoer van de uiteindelijke releaseproef:
+
+```text
+Ongevolgd scripts/proef.sh en staged .gitignore: branchrelease geslaagd, inhoud ongewijzigd
+Ongecommitte backend-wijziging geweigerd, inhoud ongewijzigd
+Ongecommitte Markdown in frontend-buildcontext geweigerd
+Ongevolgd scripts/proef.sh en staged .gitignore: revert geslaagd, inhoud ongewijzigd
+ALLE CONTROLES GESLAAGD
+```
+
+Ook de deployproef eindigde met `ALLE CONTROLES GESLAAGD`. Beide proeven bevestigden
+na opruimen: geen containers, volumes, netwerken of images van hun wegwerpproject meer.
+De eerdere deployproef op `88a35e9` eindigde met exit 1 door een fout in het nieuwe
+te controleren testpad (`docker/web.Dockerfile`); dit is hersteld naar
+`docker/frontend.Dockerfile`. Eerder log: `verify-deploy-20261113T021920Z.log`.
+
+Zelfcontrole: twee punten hersteld: Git weigert standaard ongerelateerde staged
+wijzigingen (opgelost met de tijdelijke index), en het verkeerde Dockerfilepad in
+het nieuwe testgeval. Shellsyntax en verwijzingen gecontroleerd.
+
+Open voor de server: de afzonderlijke `check_commands` (`sh scripts/check.sh` en
+`docker compose run --build --rm test`) zijn conform de lusregel niet apart gestart.
+De geselecteerde releaseproef draaide intern wel `check.sh` op haar wegwerpresultaten.
+Na de proeven is uitsluitend deze documentatie aangevuld.
