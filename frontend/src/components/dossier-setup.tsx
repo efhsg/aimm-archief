@@ -117,32 +117,35 @@ export function DossierSetup({ reports, onIdentity }: { reports: Reports; onIden
         {all.map((step, index) => {
           const now = index === current;
           const blocked = now ? step.blocked ?? null : null;
+          // Een gewone link staat onder de tekst; de primaire knop staat rechts (op telefoon eronder).
           let text: ReactNode;
-          let action: ReactNode = null;
+          let link: ReactNode = null;
+          let primary: ReactNode = null;
           if (index < current) text = step.doneText;
           else if (blocked) {
             text = blocked;
-            if (step.blockedLink) action = <a href={`#${step.blockedLink}`}>Naar {NAMES[step.blockedLink]}</a>;
+            if (step.blockedLink) link = <a href={`#${step.blockedLink}`}>Naar {NAMES[step.blockedLink]}</a>;
           } else if (now) {
             text = step.nowText;
-            action = <a href={`#${step.target}`} className="btn btn-primary"
+            primary = <a href={`#${step.target}`} className="btn btn-primary"
               onClick={step.target === "gegevens" ? onIdentity : undefined}>Naar {NAMES[step.target]}</a>;
           } else if (index === 4 && current === 3) {
             // Een snapshot mag onvolledig zijn: stap 4 blokkeert stap 5 niet.
             text = "Kan al: een snapshot mag onvolledig zijn.";
-            action = <a href={`#${step.target}`}>Naar {NAMES[step.target]}</a>;
+            link = <a href={`#${step.target}`}>Naar {NAMES[step.target]}</a>;
           } else text = `Wacht op stap ${index}.`;
           const state = index < current ? "done" : now ? "now" : "later";
           return (
             <li key={step.title} className={`setup-${state}`} aria-current={now ? "step" : undefined}>
               <span className="step" aria-hidden="true">{index + 1}</span>
-              <div>
+              <div className="setup-text">
                 <p className="setup-title"><strong>{step.title}</strong>
                   {index < current && <Badge>klaar</Badge>}
                   {now && <Badge>{blocked ? "geblokkeerd" : "nu"}</Badge>}</p>
                 <p className="muted">{text}</p>
-                {action}
+                {link}
               </div>
+              {primary}
             </li>
           );
         })}

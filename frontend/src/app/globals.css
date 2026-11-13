@@ -1062,10 +1062,13 @@ dd {
   list-style: none;
 }
 
+/* Nummer, tekst en rechts de primaire knop; die valt onder de tekst als de regel te smal is. */
 .setup-steps > li {
   display: flex;
-  gap: var(--s3);
-  padding: var(--s3) 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -1073,8 +1076,26 @@ dd {
   border-bottom: none;
 }
 
-.setup-steps > li > div {
+.setup-steps > li[aria-current="step"] {
+  background: var(--elevated);
+}
+
+.setup-text {
+  flex: 1 1 16rem;
   min-width: 0;
+}
+
+.setup-steps > li > .btn {
+  flex: none;
+  margin-left: auto;
+}
+
+/* Telefoon: de knop vult de tekstkolom, onder de tekst (nummer 28 px + tussenruimte). */
+@media (max-width: 480px) {
+  .setup-steps > li > .btn {
+    flex: 1 1 100%;
+    margin-left: calc(28px + var(--s3));
+  }
 }
 
 .setup-steps .step {
@@ -1090,18 +1111,19 @@ dd {
   margin-right: var(--s1);
 }
 
-.setup-done .step {
-  background: var(--ok-bg);
-  color: var(--ok);
-}
-
+.setup-done .step,
 .setup-later .step {
-  background: var(--muted);
+  border: 1px solid var(--border);
+  background: var(--surface);
   color: var(--text-2);
 }
 
 .setup-later .setup-title {
   color: var(--text-2);
+}
+
+.setup-later .setup-title strong {
+  font-weight: 400;
 }
 
 .setup-steps [role="alert"] {
