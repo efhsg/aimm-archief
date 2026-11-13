@@ -44,6 +44,7 @@ Lees en volg deze bestanden. Projectafspraken staan bij hun eigenaar onder
 - [`.claude/rules/testing.md`](.claude/rules/testing.md) — laag 1, laag 2 en testwaarde
 - [`.claude/rules/coding-standards.md`](.claude/rules/coding-standards.md) — code, database en modulegrenzen
 - [`.claude/rules/architecture.md`](.claude/rules/architecture.md) — modules en AI-uitvoering
+- [`.claude/rules/ui.md`](.claude/rules/ui.md) — schermen, huisstijl en teksten
 - [`.claude/rules/security.md`](.claude/rules/security.md) — toegang en geheimen
 - [`.claude/rules/commits.md`](.claude/rules/commits.md) — commitberichten
 

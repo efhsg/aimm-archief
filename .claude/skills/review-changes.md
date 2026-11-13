@@ -24,7 +24,7 @@ Lees alleen wat de gewijzigde paden raken; kopieer geen regels in de review.
 | Altijd | `CLAUDE.md` en `.claude/rules/workflow.md`; modulesectie van `ARCHITECTURE.md` |
 | `backend/src/**`, `backend/migrations/**` | `.claude/rules/coding-standards.md`; importcontracten in `backend/pyproject.toml` |
 | `backend/tests/**`, `frontend/tests/**` | `.claude/rules/testing.md` |
-| `frontend/**` | `.claude/rules/coding-standards.md` → Typen en gegenereerde code; `project/aimm_implementation_plan.md` §4 (Frontend en API) |
+| `frontend/**` | `.claude/rules/coding-standards.md` → Typen en gegenereerde code; `.claude/rules/ui.md`; `project/aimm_implementation_plan.md` §4 (Frontend en API) |
 | `docker/**`, `compose.yaml`, `scripts/**`, `.env.example` | Implementatieplan §3 (Uitvoeringscontract) en §5 |
 | Toegang, sleutel, cookies | Implementatieplan §6 |
 | Bedrijfsdata, leveranciersimport | `project/aimm_mvp.md` → Lokale bedrijfsdata als analysebron |

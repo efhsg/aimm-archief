@@ -21,7 +21,7 @@ onder `project/`; dit bestand verwijst ernaar.
 | Docker, configuratie, installatie, uitvoering | Implementatieplan, hoofdstukken 3, 5 en 8 |
 | Eerste aandelenpagina en API | Implementatieplan, hoofdstukken 6 en 7 |
 | Backendcode, database en modulegrenzen | [Codestandaard](../rules/coding-standards.md) |
-| Frontendcode en tests | Codestandaard → Typen en gegenereerde code; [testing.md](../rules/testing.md); implementatieplan, hoofdstuk 4 |
+| Frontendcode en tests | Codestandaard → Typen en gegenereerde code; [ui.md](../rules/ui.md); [testing.md](../rules/testing.md); implementatieplan, hoofdstuk 4 |
 | Versies en toolkeuzes | Implementatieplan, hoofdstuk 2 |
 | AI-uitvoering en chat | [Chatontwerp](../../project/aimm_chat_architecture.md): begin bij CLI-proef en Minimale eerste uitvoering |
 | Editor, zoeken, back-up of technologiekeuze | [Techstack](../../project/aimm_techstack.md), alleen het betrokken onderwerp |

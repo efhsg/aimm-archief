@@ -96,6 +96,8 @@ die tokenblokken (en in het logo `frontend/src/app/icon.svg`); de rest gebruikt 
 Inter en IBM Plex Mono komen lokaal uit de `@fontsource`-pakketten; de browser vraagt geen
 lettertype bij een andere host op.
 
+De regels voor schermen en teksten staan in [`.claude/rules/ui.md`](.claude/rules/ui.md).
+
 ## Installatie en start
 
 Alle commando's vanuit de worktree-root, op de host of in de PromptManager-runner

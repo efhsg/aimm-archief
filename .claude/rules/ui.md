@@ -1,0 +1,48 @@
+---
+paths:
+  - "frontend/**"
+---
+
+# Schermen en huisstijl
+
+Eigenaar van de UI-regels. Een spec die een scherm wijzigt, verwijst hiernaar en kopieert
+niets; een nieuwe regel komt hier. De techniek (gewone CSS, tokens, lettertypen) staat in de
+[README → Huisstijl](../../README.md#huisstijl). Het ontwerp staat in het canvas "AIMM schermen"
+(<https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr>); bij verschil gelden deze regels. De
+oorspronkelijke uitwerking staat in de gearchiveerde
+[UI-spec](../../.ai/features/.archive/ui-huisstijl/spec.md).
+
+- **Tokens en klassen.** Gebruik de tokens en klassen uit `frontend/src/app/globals.css`; voeg
+  alleen een token of klasse toe als geen bestaande past. Geen inline `style`, behalve voor
+  dynamische waarden.
+- **Badges alleen voor status**, in kleine letters; de tekst draagt de betekenis, niet alleen
+  de kleur. Aantallen, brontype, valuta, notering, "actueel" en "gepubliceerd" zijn gewone tekst.
+
+  | Badge | Teksten |
+  |---|---|
+  | `badge-ok` | bevestigd, extractie gereed, rapportage-identiteit bevestigd |
+  | `badge-info` | leidend, extractie bezig |
+  | `badge-neutral` | één bron, Fictief |
+  | `badge-warn` | keuze nodig, conflict, geen tekst, verouderd, ingetrokken, onvolledig |
+  | `badge-err` | ontbrekend, ongeldig, mislukt, ontbreekt |
+
+- **Mono** (IBM Plex Mono, `tabular-nums`) alleen voor getallen, identifiers (ISIN, LEI,
+  ticker, bestandsnaam van een back-up) en uitgelezen tekst; niet voor labels of zinnen.
+- **Datum en tijd** in lokale tijd met `toLocaleString("nl-NL", { dateStyle: "medium",
+  timeStyle: "short" })`, bijvoorbeeld "13 nov 2026, 15:01"; een losse datum als
+  "13 nov 2026". Een periode of peildatum mag ISO blijven (`2025-12-28`).
+- **Geen ruwe API-waarden op het scherm**: geen ISO-tijdstempels, Engelse statuswaarden
+  (`published`) of UUID's in de gewone weergave. Vertaal ze naar Nederlandse tekst; een
+  technisch ID hoort alleen bij Gegevens.
+- **Nederlandse termen, één woord per begrip**: menunaam en paginatitel gelijk; bestaande
+  meldingen blijven letterlijk, omdat tests en scripts erop steunen.
+- **Toestanden**: laden als `role="status"` met grijze regels; een fout als `alert` binnen
+  alleen het onderdeel, met **Opnieuw proberen**; een lege lijst als blok met kop, één zin en
+  zo nodig één knop. Een uitkomst of melding hoort bij een handeling van nu; toon een oudere
+  met haar tijdstip.
+- **Breedte en bediening**: elk scherm werkt op 375 en 1280 px, licht en donker, zonder
+  horizontaal scrollen van de pagina; tabellen scrollen in hun eigen `table-box`. Klikdoelen
+  minstens 44 px (kleine knoppen in een rij 32 px), een zichtbare focusring op elk bedienbaar
+  element, en tekst haalt 4,5:1 contrast.
+- **Taakgericht**: een onderdeel dat een volgende stap blokkeert, zegt welke stap dat is en
+  waar die begint; een melding noemt de oorzaak, niet alleen het gevolg.
