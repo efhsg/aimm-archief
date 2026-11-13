@@ -25,7 +25,33 @@ selecteert alleen `sh scripts/check.sh` (exit 0). Die algemene controle en de
 integratiesuite blijven volgens de lusregels bij de server.
 
 `node --check scripts/import-dossier.mjs` en `git diff --check`: exit 0.
-De uitvoering van de gerichte browsercontrole wordt hieronder vastgelegd.
+Log: `artifacts/p1-f1-static.log`.
 
 Zelfcontrole: kalenderlacune, omzetrij en geneste bronregels nagelopen;
 de locator gebruikt het bestaande aria-label en onderscheidt ESEF van EODHD.
+
+
+## Gerichte Chromium-regressie
+
+Commando: `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright node artifacts/p1-f1-browser-regression.mjs`.
+Exit 0; log: `artifacts/p1-f1-browser-regression.log`.
+De controle voert het omzetblok uit de oude en gewijzigde scripts uit op een
+klein HTML-geval met de bestaande lijststructuur en toegankelijke naam.
+Dit is een gerichte browsercontrole, geen volledige importdoorloop.
+
+Beslissende uitvoer:
+
+```text
+OUD: omzetcontrole faalt op eerdere kalenderlacune ondanks aanwezige juiste omzet
+NIEUW: juiste ESEF-omzet slaagt: 92.352.000.000 EUR
+NIEUW: juiste ESEF-omzet slaagt: 92.352.000.000,00 EUR
+NIEUW: verkeerde ESEF-omzet afgewezen ondanks juiste EODHD-waarde: 92.352.000.001 EUR
+NIEUW: verkeerde ESEF-omzet afgewezen ondanks juiste EODHD-waarde: 92.352.000.000,01 EUR
+NIEUW: verkeerde ESEF-omzet afgewezen ondanks juiste EODHD-waarde: 92.352 EUR
+```
+
+Open uitvoering: `sh scripts/verify-f2.6-live.sh` is in deze bouwstap niet gedraaid.
+`.claude/rules/testing.md` laat in de lus de stappen en live-scripts uit de
+Acceptatietest eigenaar bij de server. Exit 0 van de volledige droge én echte
+importdoorloop is hiermee nog niet bewezen. De algemene servercontroles zijn
+in deze stap evenmin uitgevoerd.
