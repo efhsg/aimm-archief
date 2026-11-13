@@ -2145,3 +2145,61 @@ Open voor de server: de afzonderlijke `check_commands` (`sh scripts/check.sh` en
 `docker compose run --build --rm test`) zijn conform de lusregel niet apart gestart.
 De geselecteerde releaseverificatie draaide intern wel de gecommitte `check.sh`.
 Na de verificaties is alleen dit verslag aangevuld.
+
+## Herstel R2-F1 — gecommitte deployscript (13 november 2026)
+
+Uitgangscommit: `c0ebc707b07ceba79f468a7ae1a2c09478b48d86`.
+Deze stap wijzigt `scripts/release.sh`, `scripts/verify-release.sh`, README en dit
+verslag. De spec bleef ongewijzigd, met SHA-256
+`b0db9c4fffa0566e9048cb2301cfcd354d875ecbb751a45f1c45000eb6115ec6`.
+
+**Geschonden regel:** de beschermde invariant dat de deployvoorcontrole vóór merge
+ en push blijft gelden. Een toegestaan lokaal gewijzigd `scripts/deploy.sh` mocht
+niet de uitvoering van die controle of de deploy bepalen.
+
+`release.sh` leest nu voor beide aanroepen `scripts/deploy.sh` uit HEAD. Vóór de
+merge is dat de huidige maincommit; daarna het gepushte mergeresultaat. Het script
+wordt uitgevoerd met het oorspronkelijke scriptpad als `$0`, zodat de hoofdmap,
+`.env`, deploy-invoer en loglocatie gelijk blijven. De gedeelde definitie van
+deploy-invoer blijft in `deploy.sh`. Branch, hervatten en revert gebruiken dezelfde
+aanroepen. README beschrijft deze uitvoering.
+
+De bestaande releaseverificatie is gericht uitgebreid:
+
+- Een lokale `exit 0` omzeilt de back-upvoorwaarde zonder databasevolume niet.
+- De bestaande branchrelease en revert slagen met lokaal `exit 89` in deploy.sh;
+  de lokale inhoud blijft gelijk.
+- Een gevolgde backendwijziging wordt vóór de merge geweigerd, ook met lokale
+  `exit 0`. De bestaande gevallen voor genegeerde backend- en frontendinvoer
+  weigeren daarmee zowel branch als revert. Toestand en inhoud blijven gelijk.
+
+Selectie: `sh scripts/verify-select.sh c0ebc707b07ceba79f468a7ae1a2c09478b48d86`
+(exit 0; `artifacts/r2-f1-selection.log`) selecteerde `check.sh` en
+`verify-release.sh`. Conform de lusregel is alleen de geselecteerde verify gedraaid.
+De bron was codecommit `babbcaca41d871115e2a119486b1680a4d2487f3`, schoon en constant.
+
+| Uitgevoerd commando | Exit | Log onder `artifacts/` |
+|---|---|---|
+| `sh scripts/verify-release.sh` | 0 | `verify-release-20261113T025040Z.log` |
+| `sh -n scripts/release.sh` en `sh -n scripts/verify-release.sh` | 0 | `r2-f1-syntax.log` |
+| `git diff c0ebc707b07ceba79f468a7ae1a2c09478b48d86 HEAD --check` | 0 | `r2-f1-diffcheck.log` |
+
+Beslissende uitvoer:
+
+```text
+Geweigerd: de deploy zou weigeren: --require-backup, maar het volume aimm-verify-20261113t025040z-472b23_db-data bestaat niet op de bereikte Docker Engine
+Ongecommitte backend-wijziging geweigerd, inhoud ongewijzigd
+Bronversie babbcaca41d871115e2a119486b1680a4d2487f3, werkboom schoon
+ALLE CONTROLES GESLAAGD
+Geen containers, volumes, netwerken of images van aimm-verify-20261113t025040z-472b23 meer
+```
+
+Zelfcontrole: normaal pad, weigering, hervatten, revert en behoud van lokale inhoud
+nagelopen op de herstel-diff; geen extra punten. Alleen het eigen wegwerpproject
+gebruikt. Na verificatie is uitsluitend dit verslag aangevuld; todo bleef ongemoeid.
+
+Open: de afzonderlijke servercontroles `sh scripts/check.sh` en
+`docker compose run --build --rm test` zijn conform de lusregel niet apart gestart.
+De releaseverificatie draaide intern wel de gecommitte `check.sh`.
+R2-F2 (de bestaande formulering over een schone main in README) valt buiten de
+opgedragen reparatie van uitsluitend R2-F1 en is niet aangepast.
