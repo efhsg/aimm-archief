@@ -266,7 +266,9 @@ if [ -n "$dry_only" ]; then
 fi
 
 begin "Lege database voor de echte run"
-docker rm -f "$fake_container" >/dev/null 2>&1
+# Compose down slaat one-offcontainers over. Verwijder ook de fixture-API met
+# alias api vóórdat de echte API hetzelfde netwerk gebruikt; bij falen stopt de proef.
+must docker rm -f "$api_container" "$fake_container"
 must dc down --volumes
 pass live
 

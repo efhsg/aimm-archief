@@ -110,6 +110,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
       ? { outcome: "niet uitgevoerd" as const } : results[p]]));
     setResults(initial);
     let count = 0;
+    let current = local;
     try {
       for (const part of parts) {
         const reason = blocked(part);
@@ -128,18 +129,16 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
               : response.outcomes.every((o) => o.record === null) ? "actueel" : "geslaagd",
               reason: response.message ?? failures.map((o) => o.error ?? o.record?.error).join("; ") };
           } else {
-            const before = local.datasets.find((d) => d.dataset === part)?.last_failure?.id;
             const status = await importDataset(security.id, part, new AbortController().signal);
-            const failed = status.last_failure && status.last_failure.id !== before;
+            const before = current.datasets.find((d) =>
+              d.dataset === status.dataset && d.listing_id === status.listing_id);
+            const failed = status.last_failure && status.last_failure.id !== before?.last_failure?.id;
             result = { outcome: failed ? "mislukt" :
-              status.last_success?.id === local.datasets.find((d) => d.dataset === part)?.last_success?.id
+              status.last_success?.id === before?.last_success?.id
                 ? "actueel" : "geslaagd", reason: failed ? status.last_failure?.error ?? undefined : undefined };
           }
           setResults((old) => ({ ...old, [part]: result }));
           setHandled(++count);
-          const value = await read(new AbortController().signal);
-          setLocal(value);
-          callbacks.current.onChanged?.();
         } catch (failure) {
           if (isUnauthorized(failure)) { callbacks.current.onLocked(); break; }
           const known = failure instanceof ApiError && failure.kind === "http" &&
@@ -152,7 +151,17 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           if (uncertain) { await reread(part); break; }
           if (failure instanceof ApiError && [404, 409].includes(failure.status ?? 0)) break;
           // Onafhankelijke leveranciersfouten houden andere onderdelen niet tegen.
-          try { setLocal(await read(new AbortController().signal)); } catch { /* Expliciet lokaal herlezen blijft beschikbaar. */ }
+        }
+        // De POST-uitkomst staat vast. Een leesfout verandert die niet en telt niet opnieuw.
+        try {
+          current = await read(new AbortController().signal);
+          setLocal(current);
+          callbacks.current.onChanged?.();
+        } catch (failure) {
+          setResults((old) => ({ ...old, [part]: { ...old[part]!, needsRead: true } }));
+          if (isUnauthorized(failure)) callbacks.current.onLocked();
+          else setError(errorMessage(failure));
+          break;
         }
       }
     } finally { pending.current = false; setBusy(false); }

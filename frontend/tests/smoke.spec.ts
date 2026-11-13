@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { verifyDocumentReader } from "./document-reader";
+import { verifyCompanyImports } from "./company-imports";
 import { verifyNotesLock } from "./notes-lock";
 
 // De belangrijkste browserketen: eerst de echte toegang en opslag, daarna de
@@ -79,4 +80,5 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
   console.log(`HERNOEMD: ${newName}`);
   await test.step("documenttekst lezen met nagebootste API", () => verifyDocumentReader(page));
   await test.step("notitietekst overleeft vergrendelen met nagebootste API", () => verifyNotesLock(page));
+  await test.step("importuitkomsten en statusherstel met nagebootste API", () => verifyCompanyImports(page));
 });

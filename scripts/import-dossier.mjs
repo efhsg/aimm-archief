@@ -27,9 +27,13 @@ export default async function importDossier(page, flags, expect) {
     }
   });
   const get = async (path) => {
-    const response = await page.request.get(new URL(path, origin).href);
-    assert.equal(response.status(), 200, await response.text());
-    return response.json();
+    // Alleen Chromium kent E2E_WEB_TARGET; fetch deelt de browser-origin en sessie.
+    const response = await page.evaluate(async (path) => {
+      const answer = await fetch(path);
+      return { status: answer.status, body: await answer.text() };
+    }, path);
+    assert.equal(response.status, 200, response.body);
+    return JSON.parse(response.body);
   };
   const screenshot = async (label) => console.log(`SCREENSHOT ${label} ${(await page.screenshot({ fullPage: true })).toString("base64")}`);
   const state = async (label) => {
@@ -190,15 +194,18 @@ export default async function importDossier(page, flags, expect) {
 
     // Aanvullend leeg register, met een geldige fixture-identiteit maar zonder kalender.
     // Dit extra dossier hoort alleen bij de droge proef; er zijn geen EODHD-datarequests.
-    const created = await page.request.post(new URL("/api/v1/securities", origin).href, {
-      headers: { Origin: origin }, data: {
+    const created = await page.evaluate(async (data) => {
+      const answer = await fetch("/api/v1/securities", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+      });
+      return { status: answer.status, body: await answer.text() };
+    }, {
         company_name: "Lege fixture", name: "Lege fixture", isin: "NL0010273215", share_class: "Gewoon",
         listings: [{ exchange: "XAMS", symbol: "LEEG", currency: "EUR", quote_unit: "1",
           provider_identifiers: [{ provider: "esef", code: "724500LEEG00000000X1", valid_from: "2026-01-01" }] }],
-      },
     });
-    assert.equal(created.status(), 201, await created.text());
-    const emptyId = (await created.json()).id;
+    assert.equal(created.status, 201, created.body);
+    const emptyId = JSON.parse(created.body).id;
     await page.goto(`${origin}/aandelen/${emptyId}`);
     const emptySection = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
     await emptySection.getByRole("table").waitFor();
