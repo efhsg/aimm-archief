@@ -23,7 +23,11 @@ controles; draai niet standaard alle verify-scripts.
 - Draai de geselecteerde verify-scripts tegelijk: elk script reserveert een eigen
   wegwerpproject en poortpaar (`verify-lib.sh`).
 - In de lus van PromptManager draait de server na elke bouwstap zelf de `check_commands`
-  uit [`.ai/loop.json`](../../.ai/loop.json): `check.sh` en de integratiesuite. Sla als
+  uit [`.ai/loop.json`](../../.ai/loop.json): altijd `check.sh`. Nieuwe lussen gebruiken
+  `verify-select.sh` vanaf de bevroren broncommit voor de integratiesuite; oudere
+  snapshots behouden alle controles. Een expliciete integratieopdracht in de spec
+  blijft verplicht. Bij een gewijzigde of onbruikbare selector
+  draait de server alle controles. Sla als
   bouwer de regels `sh scripts/check.sh` en `test` uit `verify-select.sh` daar over; draai
   alleen gerichte tests van wat je wijzigt en de geselecteerde verify-scripts.
 - Draai de geselecteerde verify-scripts eenmaal per bouw- of herstelronde, na de laatste
@@ -38,8 +42,9 @@ controles; draai niet standaard alle verify-scripts.
   regel toe aan `verify-select.sh`.
 - Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht
   erom vraagt; `verify-select.sh` selecteert zo'n script nooit.
-- In de lus start de bouwer geen acceptatieomgeving en draait hij geen stap of live-script
-  van de Acceptatietest eigenaar; dat doet de acceptatiefase van PromptManager.
+- In de lus voert de acceptatiefase de Acceptatietest eigenaar zelfstandig uit.
+  De bouwer start geen acceptatieomgeving en draait geen live-script uit die test.
+  Geselecteerde niet-live verify-scripts draait hij wel, ook als de acceptatietest ze noemt.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
   `check.sh` faalt anders (`verify-select.sh --check`). Uitgezonderd, naast de
   live-proeven: `verify-lib.sh` (een wijziging selecteert alle niet-live

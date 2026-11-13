@@ -237,7 +237,7 @@ sh scripts/release.sh --revert <merge-sha>    # zet een merge terug, zelfde weg
 ```
 
 Het [script](scripts/release.sh) volgt `/merge-deploy` zonder het wachten op CI:
-`main` is schoon en gelijk aan `origin/main`, `sh scripts/deploy.sh --check
+`main` is gelijk aan of voor op `origin/main`, `sh scripts/deploy.sh --check
 --require-backup` slaagt, sinds de merge-base heeft `main` alleen `*.md` gewijzigd en
 `git merge-tree` meldt geen conflict. Daarna volgen
 `git merge --no-ff`, `sh scripts/check.sh` op het mergeresultaat, `git push origin main`
@@ -245,8 +245,9 @@ en `sh scripts/deploy.sh --require-backup`. Zijn `check.sh` of de push rood, dan
 het de lokale merge ongedaan. `--revert` maakt zonder checkout een revert-commit van
 de merge en merget die langs dezelfde weg; een merge met een migratie
 (`backend/migrations/versions/`) weigert het, want databaseherstel blijft handmatig.
+Lokale bestanden mogen blijven staan volgens [Wat de hoofdmap mag bevatten](#wat-de-hoofdmap-mag-bevatten).
 
-**Wat de hoofdmap mag bevatten.**
+#### Wat de hoofdmap mag bevatten
 Alleen een conflict blokkeert, volgens de
 [workflow](.claude/rules/workflow.md#branches-en-worktrees). Een ongecommit of
 ongevolgd pad blokkeert als de merge of revert het schrijft, of als het in de

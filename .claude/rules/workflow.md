@@ -69,7 +69,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   de triage (op de herstel-diff). Herstel wat je vindt en noteer in het verslag één
   regel, bijvoorbeeld "Zelfcontrole: 2 punten hersteld (DRY, Compleet)" of "geen":
   - Correct: loop één normaal en één faalgeval door de gewijzigde code, inclusief
-    randgevallen en opruimen bij falen.
+    randgevallen en opruimen bij falen. Mogen lokale bestanden voortaan afwijken,
+    controleer dan ook de configuratie en hulpscripts die het gewijzigde script direct
+    leest of uitvoert, ook als Git die negeert.
   - Consistent: lees samen wat naar het gewijzigde verwijst (stap, Klaar, sjabloon, wrapper).
   - Compleet: `grep` op verwijderde of hernoemde termen.
   - DRY: staat de regel of code al elders? Verwijs ernaar.
