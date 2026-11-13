@@ -2078,3 +2078,70 @@ Open voor de server: de afzonderlijke `check_commands` (`sh scripts/check.sh` en
 `docker compose run --build --rm test`) zijn conform de lusregel niet apart gestart.
 De geselecteerde releaseproef draaide intern wel `check.sh` op haar wegwerpresultaten.
 Na de proeven is uitsluitend deze documentatie aangevuld.
+
+## Alleen een conflict in de hoofdmap — herstelstap 13 november 2026
+
+Uitgangscommit: `64c06b3652c224ae2010d0ab0d91e20e347cd488`. Spec ongewijzigd,
+SHA-256 `b0db9c4fffa0566e9048cb2301cfcd354d875ecbb751a45f1c45000eb6115ec6`.
+Deze stap wijzigde uitsluitend de twee uitvoeringsscripts, hun bestaande verificaties,
+README en dit verslag. Geen dependencies of migraties toegevoegd; todo ongemoeid.
+
+- **R1-F1 — Resultaat 1, vastgelegde deploy-invoer.** `scripts/deploy.sh` geeft
+  iedere Compose-aanroep expliciet `-f "$root/compose.yaml"` mee. Een lokale
+  override hoort daardoor niet bij de gebruikte configuratie. De bestaande
+  deployverificatie draait met een ongeldige ongevolgde `compose.override.yaml`
+  en controleert dat het bestand byte voor byte gelijk blijft.
+- **R1-F2 — beschermde invariant, `check.sh` op het mergeresultaat.**
+  `scripts/release.sh` exporteert HEAD naar een tijdelijke map onder `artifacts/`
+  en draait daar de gecommitte controleketen. Dit omvat ook hulpscripts en
+  controle-invoer; lokale versies blijven staan. De map wordt ook bij fouten
+  opgeruimd. De bestaande releaseverificatie gebruikt lokaal falende versies van
+  `check.sh` en `api-types.sh` bij een correct resultaat. Het bestaande foutgeval
+  gebruikt juist een lokale `check.sh` met `exit 0`: de gecommitte fout wordt
+  alsnog gevonden en het bestaande herstelpad slaagt. Beide gevallen bewaken
+  behoud van de lokale inhoud. Hervatten en revert gebruiken dezelfde controleketen.
+- **R1-F3 — Resultaat 1 en 3, ongevolgde invoer en geschreven paden.** Beide
+  padcontroles inventariseren nu ook genegeerde bestanden met
+  `--ignored=traditional --untracked-files=all`. Dat levert losse bestanden op,
+  ook in genegeerde mappen. De gedeelde deploydefinitie blijft beslissen welke
+  daarvan blokkeren. De bestaande verificaties dekken een lokaal genegeerd
+  `backend/src/aimm/local.py` en geneste frontend-Markdown, bij deploy met en
+  zonder `--check`, en bij branch en revert. Daarnaast wordt een door
+  `.git/info/exclude` genegeerde map buiten de deploy-invoer beschermd wanneer
+  de merge daarin schrijft. Weigeringen bewaken inhoud en toestand.
+- **README:** expliciete Compose-invoer, genegeerde bestanden en de tijdelijke
+  controlekopie beschreven.
+
+Selectie: `sh scripts/verify-select.sh 64c06b3652c224ae2010d0ab0d91e20e347cd488`
+(exit 0; `artifacts/herstel-r1-selectie.log`) selecteerde uitsluitend `check.sh`,
+`verify-deploy.sh` en `verify-release.sh`. Beide verify-scripts draaiden gelijktijdig
+op codecommit `09936411770579adec28735c52ec3ec58365e46d`, met schone, constante bron.
+
+| Uitgevoerd commando | Exit | Log onder `artifacts/` |
+|---|---|---|
+| `sh scripts/verify-deploy.sh` | 0 | `verify-deploy-20261113T023801Z.log` |
+| `sh scripts/verify-release.sh` | 0 | `verify-release-20261113T023801Z.log` |
+| `sh -n scripts/deploy.sh scripts/release.sh scripts/verify-deploy.sh scripts/verify-release.sh` | 0 | `herstel-r1-syntax.log` |
+| `git diff 64c06b3652c224ae2010d0ab0d91e20e347cd488 HEAD --check` | 0 | `herstel-r1-diffcheck.log` |
+
+Beslissende uitvoer:
+
+```text
+Lokale compose.override.yaml niet ingelezen en ongewijzigd
+Geweigerd zonder wijziging: genegeerd backend/src/aimm/local.py --check
+Geweigerd zonder wijziging: genegeerd frontend/lokaal/map/notes.md --check
+RELEASE MISLUKT: check.sh rood (exit 1) op het mergeresultaat. Lokale merge ongedaan; main is gelijk aan origin/main (9d8c624).
+```
+
+Beide scripts eindigden met `ALLE CONTROLES GESLAAGD`. Beide bevestigden na
+opruimen dat hun eigen wegwerpproject geen containers, volumes, netwerken of
+images meer had. Alleen wegwerpprojecten gebruikt.
+
+Zelfcontrole: normaal pad, weigering, rollback, tijdelijke map en bestaande staged
+inhoud nagelopen. Eén punt in de nieuwe test hersteld: lokale scripts pas herstellen
+nadat de release-uitvoer is gecontroleerd, omdat `must` die uitvoer vervangt.
+
+Open voor de server: de afzonderlijke `check_commands` (`sh scripts/check.sh` en
+`docker compose run --build --rm test`) zijn conform de lusregel niet apart gestart.
+De geselecteerde releaseverificatie draaide intern wel de gecommitte `check.sh`.
+Na de verificaties is alleen dit verslag aangevuld.
