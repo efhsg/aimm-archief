@@ -128,7 +128,14 @@ export default async function importDossier(page, flags, expect) {
   await expect(row).toContainText(/92\.352\.000\.000(?:,0+)? EUR/);
   await screenshot("kalender-omzet");
   const prior = await get(base + "/company-data");
+  const repeatedReports = page.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === base + "/imports/esef");
   await runAll();
+  const repeated = await (await repeatedReports).json();
+  assert(repeated.outcomes.length > 0);
+  assert(repeated.outcomes.every((outcome) => outcome.record === null && outcome.error === null));
+  assert.deepEqual(await get(base + "/fiscal-calendar"), after.calendar);
+  assert.deepEqual(await get(base + "/snapshots"), before.snapshots);
   assert.deepEqual((await get(base + "/company-data")).datasets.map((d) => d.last_success?.fetched_at),
     prior.datasets.map((d) => d.last_success?.fetched_at));
   await screenshot("herhaling-actueel");
@@ -145,7 +152,7 @@ export default async function importDossier(page, flags, expect) {
     await page.route("**/imports/eodhd/eod", (route) => route.abort("connectionreset"));
     await all.click();
     await expect(section).toContainText("Uitkomst onbekend");
-    await expect(section).toContainText("Gecontroleerde statusleesfout");
+    await expect(section).toContainText("De database is tijdelijk niet beschikbaar.");
     assert(statusReads > 0);
     assert.equal(requests.length, count + 1);
     await expect(all).toBeDisabled();

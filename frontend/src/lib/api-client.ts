@@ -83,7 +83,7 @@ export class ApiError extends Error {
 
 const TIMEOUT_MS = 10_000;
 
-async function httpError(response: Response): Promise<ApiError> {
+async function httpError(response: Response, supplierRequest: boolean): Promise<ApiError> {
   const { status } = response;
   // Elk antwoord van de API zelf heeft een request-ID. Zonder die header komt de fout
   // van de Next.js-rewrite: die geeft 500 als de API niet bereikbaar is.
@@ -94,9 +94,14 @@ async function httpError(response: Response): Promise<ApiError> {
   if (status === 401) return new ApiError("unauthorized", "Niet ontgrendeld.", status);
   if (status === 404) return new ApiError("http", "Niet gevonden.", status);
   if (status === 503) {
-    const body: unknown = await response.json().catch(() => null);
+    if (!supplierRequest) return new ApiError("http", "De database is tijdelijk niet beschikbaar.", status);
+    // Import-503 beschrijft een leveranciersfout. Een afgebroken/onleesbaar antwoord
+    // blijft onzeker; de importflow moet eerst lokaal herlezen en de reeks stoppen.
+    let body: unknown;
+    try { body = await response.json(); }
+    catch { return new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.", status); }
     return new ApiError("http", isRecord(body) && typeof body.detail === "string"
-      ? body.detail : "De dienst is tijdelijk niet beschikbaar.", status);
+      ? body.detail : "Leveranciersfout: geen bruikbaar antwoord.", status);
   }
   if (status === 413) return new ApiError("http", "Het bestand is groter dan 50 MB.", status);
   if (status === 409 || status === 422) {
@@ -136,7 +141,7 @@ async function request(
       credentials: "same-origin",
       signal: AbortSignal.any([signal, timeout]),
     });
-    if (!response.ok) throw await httpError(response);
+    if (!response.ok) throw await httpError(response, path.includes("/imports/"));
     return response;
   } catch (error) {
     if (error instanceof ApiError || signal.aborted) throw error;

@@ -72,3 +72,12 @@ hetzelfde contract houden; toegankelijkheid van de tabel hersteld. De live-proef
 alleen imports van leverancier `eodhd` voor het EODHD-budget en bevat een afzonderlijk
 leeg registergeval zonder kalender of voorstellen. Syntaxcontroles van de browser- en
 shellscripts en compilatie van het geïsoleerde fixturescript eindigden met exit 0.
+
+De herhaalde `verify-f2.6.sh` op `7a6126f` eindigde met exit 0
+(`artifacts/verify-f2.6-20261113T005839Z.log`, F2.6 VERIFICATIE GESLAAGD).
+De gerichte browserproef op die versie eindigde met exit 1
+(`artifacts/verify-browser-20261113T005839Z.log`): de gewijzigde algemene 503-vertaling
+veranderde ook de bestaande databasefout in de documentlezer. Die vertaling is nu
+uitsluitend voor importroutes aangepast; andere requests houden de bestaande melding.
+Een onleesbaar import-503-antwoord blijft onzeker. De bestaande browserverwachting voor
+de documentlezer is behouden. De browserproef wordt voor deze correctie opnieuw uitgevoerd.
