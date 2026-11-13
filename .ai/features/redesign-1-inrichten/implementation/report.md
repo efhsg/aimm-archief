@@ -257,3 +257,33 @@ Beelden van de huidige versie (`d59a11f`): `artifacts/verify-f2.6-live-20261113T
 - Open: Acceptatietest stap 3 (Demo-aandeel in de acceptatieomgeving) voor de acceptatiefase.
 
 Zelfcontrole herstel-diff: 1 punt hersteld (Correct: nummer op een eigen regel op 375 px).
+
+## Herstelronde 5 (R6-F1)
+
+Regel: tijdens het laden van een benodigd onderdeel toont Inrichten alleen "Inrichten laden…",
+zonder stappen (Resultaat, Laden en fout; Meetbare acceptatie 3). Na een kalenderbevestiging,
+een opgeslagen waarneming of keuze, of een bevestigde rapportage-identiteit lazen kalender en
+Bevestiging opnieuw, maar gaven intussen hun oude stand door. Een snellere kalenderrespons kon
+zo met oude bevestigingsregels tijdelijk stap 5 tonen.
+
+- `fiscal-calendar.tsx`: elke (her)lezing meldt eerst `onYears(undefined)`; de oude jaren
+  gelden dan niet meer.
+- `security-confirmation.tsx`: de bevestiging onthoudt uit welke lezing ze komt
+  (`securityId|identity|reload`). Wijkt die af van de lopende lezing, dan geeft het onderdeel
+  `loading: true` door. Het scherm van Bevestiging zelf blijft ongewijzigd.
+- `dossier-overview.tsx`: `PartReport` krijgt `loading`.
+- `dossier-setup.tsx`: bij `loading` van Bevestiging alleen de laadmelding.
+- Beide wegen samen dekken elke volgorde van de twee responses: pas als kalender én bevestiging
+  van de nieuwe lezing binnen zijn, verschijnen de stappen weer.
+- Bedrijfsdata viel buiten de bevinding en is niet gewijzigd.
+
+| Commando | Uitkomst | Log |
+|---|---|---|
+| `pnpm -s typecheck && pnpm -s lint` (frontend) | exit 0 | — |
+| `sh scripts/verify-select.sh` | `check.sh`, `test`, `verify-f2.1.sh`, `verify-f2.6.sh`, `verify-browser.sh` | — |
+| `sh scripts/verify-f2.1.sh`, `verify-f2.6.sh`, `verify-browser.sh` tegelijk op `2d6bf2d` | alle drie exit 0 | `artifacts/verify-{f2.1,f2.6,browser}-20261113T221619Z.log` |
+
+- Geen nieuwe test: de race tussen twee responses is in de browserketen niet betrouwbaar na te
+  bootsen zonder een vertraagde nepserver; typen en de bestaande verify-scripts dekken de rest.
+
+Zelfcontrole herstel-diff: geen.
