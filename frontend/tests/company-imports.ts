@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { DatasetStatus } from "../src/lib/api-client";
+import type { DatasetStatus, Security } from "../src/lib/api-client";
 
 // Regressies: een import hoort bij één notering; statuslezen verandert de POST-uitkomst niet.
 export async function verifyCompanyImports(page: Page) {
@@ -10,6 +10,7 @@ export async function verifyCompanyImports(page: Page) {
   let mode: "current" | "published" | "failed" = "current";
   let readFailure = "";
   let failAfterPost = "";
+  let failPart = "eod";
   const posts: string[] = [];
   const record = (dataset: DatasetStatus["dataset"], id: string, failed = false) => ({
     id, dataset, listing_id: listingId, provider: "eodhd", provider_code: "TWEE.AS",
@@ -24,16 +25,18 @@ export async function verifyCompanyImports(page: Page) {
     { listing_id: listingId, dataset, freshness: "current", current_until: "2099-01-01T00:00:00Z",
       last_success: record(dataset, `old-${dataset}`), last_failure: record(dataset, `historical-${dataset}`, true) },
   ]);
+  const security: Security = {
+    id: securityId, name: "Importtest", symbol: "EEN", exchange: "XAMS", currency: "EUR",
+    is_fictitious: false, company_id: securityId, company_name: "Importtest", isin: null, share_class: null,
+    listings: [securityId, listingId].map((id, index) => ({
+      id, symbol: index ? "TWEE" : "EEN", exchange: "XAMS", currency: "EUR", quote_unit: "1",
+      provider_identifiers: index ? [{ id: listingId, provider: "eodhd", code: "TWEE.AS",
+        valid_from: "2020-01-01", valid_until: null }] : [],
+    })),
+  };
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path === base) return route.fulfill({ json: {
-      id: securityId, name: "Importtest", is_fictitious: false, company_id: securityId,
-      company_name: "Importtest", isin: null, share_class: null,
-      listings: [securityId, listingId].map((id, index) => ({
-        id, symbol: index ? "TWEE" : "EEN", exchange: "XAMS", currency: "EUR", quote_unit: "1",
-        provider_identifiers: index ? [{ provider: "eodhd", code: "TWEE.AS", valid_from: "2020-01-01", valid_until: null }] : [],
-      })),
-    } });
+    if (path === base) return route.fulfill({ json: security });
     if (path === `${base}/company-data`) {
       if (readFailure === "connection") return route.abort("connectionreset");
       if (readFailure === "malformed") return route.fulfill({ json: {} });
@@ -50,7 +53,7 @@ export async function verifyCompanyImports(page: Page) {
         last_failure: mode === "failed" ? record(part, `failed-${part}`, true) :
           mode === "published" ? null : previous.last_failure };
       datasets = datasets.map((d) => d === previous ? status : d);
-      readFailure = failAfterPost;
+      if (part === failPart) readFailure = failAfterPost;
       return route.fulfill({ json: status });
     }
     if (path === `${base}/notes` || path === `${base}/documents`) return route.fulfill({ json: [] });
@@ -76,23 +79,26 @@ export async function verifyCompanyImports(page: Page) {
   });
   await test.step("geslaagde POST blijft geslaagd bij falende statuslezing; herstel doet geen POST", async () => {
     mode = "published";
-    for (const failure of ["503", "malformed", "connection"]) {
+    for (const [part, failure] of [["eod", "503"], ["eod", "malformed"], ["eod", "connection"],
+      ["fundamentals", "503"]] as const) {
+      failPart = part;
       failAfterPost = failure;
       const count = posts.length;
       await all.click();
       await expect(summary).toContainText("eod: geslaagd");
       await expect(section.getByRole("alert")).toBeVisible();
-      await expect(section).toContainText("Afgehandeld: 1 van 5");
-      await expect(summary).toContainText("div: niet uitgevoerd");
+      const completed = parts.indexOf(part) + 1;
+      await expect(section).toContainText(`Afgehandeld: ${completed} van 5`);
+      await expect(summary).toContainText(part === "eod" ? "div: niet uitgevoerd" : "ESEF: niet uitgevoerd");
       await expect(all).toBeDisabled();
-      expect(posts.slice(count)).toEqual(["eod"]);
+      expect(posts.slice(count)).toEqual(parts.slice(0, completed));
       readFailure = "";
       failAfterPost = "";
       await read.click();
       await expect(all).toBeEnabled();
       await expect(section.getByRole("alert")).toHaveCount(0);
       await expect(summary).toContainText("eod: geslaagd");
-      expect(posts.length).toBe(count + 1);
+      expect(posts.length).toBe(count + completed);
     }
   });
   await page.unrouteAll({ behavior: "ignoreErrors" });
