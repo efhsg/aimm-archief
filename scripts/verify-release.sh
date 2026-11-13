@@ -120,6 +120,11 @@ tip1=$(g rev-parse feature/proef-1)
 # Een gelijknamige tag op een andere commit: release.sh merget de gecontroleerde branch.
 branch_commit tag-bron backend/src/aimm/__init__.py "# verify-release: commit van de tag"
 must g tag feature/proef-1 tag-bron
+# Main heeft eigen Markdown; de merge schrijft dit pad niet, hoewel de branchtip
+# een andere inhoud heeft. Een lokale wijziging daarop mag dus blijven staan.
+printf '\nverify-release: Markdown alleen op main\n' >>"$repo/README.md"
+must g commit --quiet -am "verify-release: Markdown op main"
+must g push --quiet origin main
 # Markdown buiten de buildcontext houdt de release niet tegen en blijft staan.
 printf '\nverify-release: lokale wijziging\n' >>"$repo/README.md"
 must mkdir -p "$repo/.ai/features/proef"
@@ -131,6 +136,10 @@ markdown_before=$(markdown)
 begin "Ongevolgd scripts/proef.sh buiten deploy-invoer laat branchrelease toe"
 printf '# lokale proef zonder Markdown-extensie\n' >"$repo/scripts/proef.sh"
 probe_before=$(cksum <"$repo/scripts/proef.sh")
+# Een staged wijziging mag niet in de mergecommit belanden en blijft staged.
+printf '\n# verify-release: lokale staged wijziging\n' >>"$repo/.gitignore"
+must g add .gitignore
+staged_before=$(g diff --cached --binary -- .gitignore)
 release feature/proef-1
 [ "$release_rc" -eq 0 ] || fail "release faalde (exit $release_rc)"
 expect "Voorcontrole geslaagd"
@@ -144,7 +153,12 @@ expect "RELEASE GESLAAGD: merge $merge1"
     fail "de release wijzigde README.md of de niet-gevolgde spec"
 [ "$(cksum <"$repo/scripts/proef.sh")" = "$probe_before" ] || fail "release wijzigde scripts/proef.sh"
 must rm "$repo/scripts/proef.sh"
-say "Ongevolgd scripts/proef.sh: branchrelease geslaagd, inhoud ongewijzigd"
+[ "$(g diff --cached --binary -- .gitignore)" = "$staged_before" ] || fail "release wijzigde de staged inhoud"
+run g show HEAD:.gitignore
+expect_not "verify-release: lokale staged wijziging"
+must g reset --quiet HEAD -- .gitignore
+must g checkout --quiet -- .gitignore
+say "Ongevolgd scripts/proef.sh en staged .gitignore: branchrelease geslaagd, inhoud ongewijzigd"
 must g checkout --quiet -- README.md
 must rm -r "$repo/.ai/features/proef"
 must g show HEAD:backend/src/aimm/__init__.py
@@ -303,12 +317,18 @@ printf 'x  =  1\n' >"$repo/backend/src/aimm/verify_release_rood.py"
 must g add backend/src/aimm/verify_release_rood.py
 must g commit --quiet -m "verify-release: opmaakfout"
 must g switch --quiet main
+printf '\n# verify-release: lokale staged wijziging\n' >>"$repo/.gitignore"
+must g add .gitignore
+staged_before=$(g diff --cached --binary -- .gitignore)
 before=$(state)
 release feature/rood
 [ "$release_rc" -eq 1 ] || fail "verwacht exit 1 bij rode check.sh; kreeg $release_rc"
 expect "RELEASE MISLUKT: check.sh rood"
 expect "Lokale merge ongedaan; main is gelijk aan origin/main"
 [ "$(state)" = "$before" ] || fail "rode check.sh liet een wijziging achter"
+[ "$(g diff --cached --binary -- .gitignore)" = "$staged_before" ] || fail "rollback wijzigde staged inhoud"
+must g reset --quiet HEAD -- .gitignore
+must g checkout --quiet -- .gitignore
 
 begin "Verschoven basis: exit 3, niets gewijzigd"
 branch_commit feature/verschoven backend/src/aimm/securities/__init__.py "# verify-release: wijziging 3"
@@ -331,6 +351,9 @@ expect "Er is niets gewijzigd."
 begin "Revert van de eerste merge, langs dezelfde weg"
 printf '# lokale proef bij revert\n' >"$repo/scripts/proef.sh"
 probe_before=$(cksum <"$repo/scripts/proef.sh")
+printf '\n# verify-release: lokale staged wijziging\n' >>"$repo/.gitignore"
+must g add .gitignore
+staged_before=$(g diff --cached --binary -- .gitignore)
 main_before=$(g rev-parse HEAD)
 release --revert "$merge1"
 [ "$release_rc" -eq 0 ] || fail "revert faalde (exit $release_rc)"
@@ -350,7 +373,12 @@ expect "LAAG 1 GESLAAGD"
 expect_success_line "$(g rev-parse --short "$revert_merge")"
 [ "$(cksum <"$repo/scripts/proef.sh")" = "$probe_before" ] || fail "revert wijzigde scripts/proef.sh"
 must rm "$repo/scripts/proef.sh"
-say "Ongevolgd scripts/proef.sh: revert geslaagd, inhoud ongewijzigd"
+[ "$(g diff --cached --binary -- .gitignore)" = "$staged_before" ] || fail "revert wijzigde staged inhoud"
+run g show HEAD:.gitignore
+expect_not "verify-release: lokale staged wijziging"
+must g reset --quiet HEAD -- .gitignore
+must g checkout --quiet -- .gitignore
+say "Ongevolgd scripts/proef.sh en staged .gitignore: revert geslaagd, inhoud ongewijzigd"
 say "Revert $revert via merge $revert_merge gepusht en gedeployd"
 
 begin "Herhaalde revert: geen nieuwe revert, geen deploy"
@@ -361,6 +389,23 @@ expect "main bevat al revert $(g rev-parse --short "$revert")"
 expect "Al gedeployd"
 expect_success_line "$(g rev-parse --short "$revert_merge")"
 [ "$(state)" = "$before" ] || fail "herhaalde revert wijzigde de toestand"
+
+begin "Revert schrijft een lokaal pad buiten deploy-invoer: geweigerd"
+branch_commit feature/revert-overlap README.md "verify-release: terug te zetten tekst"
+must g merge --no-ff --no-edit feature/revert-overlap
+must g push --quiet origin main
+conflict_merge=$(g rev-parse HEAD)
+printf 'verify-release: lokale tekst\n' >>"$repo/README.md"
+before=$(state)
+readme_before=$(cksum <"$repo/README.md")
+release --revert "$conflict_merge"
+[ "$release_rc" -eq 2 ] || fail "verwacht exit 2 bij revert-overlap; kreeg $release_rc"
+expect "README.md"
+expect "de merge raakt ongecommitte bestanden"
+expect_not "=== Merge"
+[ "$(state)" = "$before" ] || fail "revert-overlap wijzigde de toestand"
+[ "$(cksum <"$repo/README.md")" = "$readme_before" ] || fail "revert-overlap wijzigde README.md"
+must g checkout --quiet -- README.md
 
 begin "Revert van een merge met een migratie: geweigerd (exit 2)"
 must g switch --quiet -c feature/migratie main

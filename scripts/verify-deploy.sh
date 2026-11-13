@@ -226,7 +226,7 @@ must rm -r "$repo/.ai/features/proef"
 say "Zonder nieuwe commit: zelfde containers en images; alleen back-up $made erbij; Markdown onaangeroerd"
 
 begin "Weigeringen wijzigen niets"
-for path in compose.yaml docker/web.Dockerfile; do
+for path in compose.yaml docker/frontend.Dockerfile; do
     printf '\n# lokale deploy-invoer\n' >>"$repo/$path"
     refused "deploy-invoer $path" "$path" "$repo" --check
     must git -C "$repo" checkout --quiet -- "$path"

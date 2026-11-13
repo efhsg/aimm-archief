@@ -430,7 +430,8 @@ uit te breiden.
   geen externe CI-success geclaimd. Na PASS: merge, push, CI controleren en
   `sh scripts/deploy.sh` in de hoofdmap.
 - De hoofdmap had bij aanvang een reeds gestagede wijziging in `.env.example`.
-  Die is ongemoeid gelaten; voor deploy moet de hoofdmap schoon zijn.
+  Die is ongemoeid gelaten; destijds moest de hoofdmap schoon zijn voor deploy.
+  De huidige regel staat in [workflow → Branches en worktrees](../.claude/rules/workflow.md#branches-en-worktrees): alleen een conflict blokkeert.
 - De volledige F2.1-acceptatie met notitie en document volgt in een latere opdracht.
 
 ## Verwerking review F2.1 (Codex, 3 november 2026)

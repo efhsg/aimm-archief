@@ -98,7 +98,23 @@ fail() {
     say "Log: $log"
     exit 1
 }
-trap 'rm -f "$out" "$rc_file"' EXIT
+# Een aparte index houdt lokale staged wijzigingen buiten de mergecommit. Bij
+# afloop schuift alleen de oorspronkelijke index mee met de uiteindelijke HEAD;
+# read-tree -i raakt de werkbestanden niet en bewaart ongerelateerde staged inhoud.
+merge_index= original_index=
+cleanup() {
+    result=$?
+    if [ -n "$merge_index" ]; then
+        if ! GIT_INDEX_FILE="$original_index" git read-tree -i -m "$head" HEAD; then
+            say "RELEASE MISLUKT: oorspronkelijke index kon niet worden bijgewerkt; bewaard in $original_index"
+            result=1
+        fi
+        rm -f "$merge_index" "$merge_index.lock"
+    fi
+    rm -f "$out" "$rc_file"
+    exit "$result"
+}
+trap cleanup EXIT
 trap 'fail "afgebroken"' HUP INT TERM
 
 # Voert een commando uit; uitvoer naar terminal en log, en ruw naar $out.
@@ -282,7 +298,16 @@ else
         say "Revert-commit $target (nog niet in main)"
     fi
 
-    # --- 3. Merge.
+    # --- 3. Merge. Git weigert anders ook staged wijzigingen op ongerelateerde
+    # paden. De voorcontrole heeft overlap uitgesloten; deze index bevat alleen HEAD.
+    if ! git diff --cached --quiet; then
+        original_index=$(git rev-parse --path-format=absolute --git-path index)
+        merge_index="$out.index"
+        (set -C && cat "$original_index" >"$merge_index") || refuse "kan de merge-index niet maken"
+        GIT_INDEX_FILE=$merge_index
+        export GIT_INDEX_FILE
+        git read-tree "$head" || refuse "kan de merge-index niet initialiseren"
+    fi
     say "=== Merge"
     if [ "$mode" = branch ]; then
         # De gecontroleerde SHA, niet de naam: een gelijknamige tag gaat voor de branch.
