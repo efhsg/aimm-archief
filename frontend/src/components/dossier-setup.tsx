@@ -125,7 +125,7 @@ export function DossierSetup({ reports, onIdentity }: { reports: Reports; onIden
             if (step.blockedLink) action = <a href={`#${step.blockedLink}`}>Naar {NAMES[step.blockedLink]}</a>;
           } else if (now) {
             text = step.nowText;
-            action = <a href={`#${step.target}`} className="btn btn-primary btn-sm"
+            action = <a href={`#${step.target}`} className="btn btn-primary"
               onClick={step.target === "gegevens" ? onIdentity : undefined}>Naar {NAMES[step.target]}</a>;
           } else if (index === 4 && current === 3) {
             // Een snapshot mag onvolledig zijn: stap 4 blokkeert stap 5 niet.
