@@ -128,8 +128,14 @@ export default async function importDossier(page, flags, expect) {
   const revenue = after.confirmation.rows.find((r) => r.concept === "netto_omzet" && r.period_label === "2025");
   assert(revenue.values.some((v) => v.source === "esef" && Number(v.value) === 92352000000));
   await confirmation.getByLabel("Toon").selectOption("2025");
-  const row = confirmation.getByRole("listitem").filter({ hasText: "netto_omzet" }).first();
-  await expect(row).toContainText(/92\.352\.000\.000(?:,0+)? EUR/);
+  // Ook de kalenderlacunes noemen netto_omzet; selecteer de benoemde combinatie.
+  const row = confirmation.getByRole("listitem", {
+    name: "netto_omzet boekjaar 2025 (2024-12-30 t/m 2025-12-28)", exact: true,
+  });
+  const esefValue = row.getByRole("listitem").filter({ hasText: /^ESEF / }).locator(".mono");
+  await expect(esefValue).toHaveText(/^92\.352\.000\.000(?:,0+)? EUR$/);
+  const shownRevenue = (await esefValue.innerText()).replace(/ EUR$/, "").replaceAll(".", "").replace(",", ".");
+  assert.equal(Number(shownRevenue), 92352000000);
   await screenshot("kalender-omzet");
   const prior = await get(base + "/company-data");
   const repeatedReports = page.waitForResponse((response) =>
