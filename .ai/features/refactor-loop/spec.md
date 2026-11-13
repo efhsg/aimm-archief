@@ -21,8 +21,11 @@ specafwijking. Geen wijziging nodig is een geldige uitkomst.
 
 Besloten in het interview:
 
-- Erwin start zelf één module met `/module-refactor <module>`; daarna loopt de keten
-  automatisch. Geen scheduler of extra pakketbeheer.
+- Erwin start zelf één module met `/module-refactor <module>`; analyse, overdracht,
+  bouw en onafhankelijke review volgen zonder tweede bouwstart. Acceptatie en release
+  houden hun bestaande eigenaarsbesluiten. De startsessie bezit de administratieve
+  afsluiting en hervat die expliciet volgens [Afsluiting en hervatten](#afsluiting-en-hervatten);
+  geen scheduler.
 - `/module-review` blijft alleen analyseren. Het nieuwe commando hergebruikt die analyse.
 - Refactors, aantoonbare bugfixes en concrete vereenvoudigingen zijn toegestaan.
   Nieuwe functionaliteit valt buiten de automatische herstelopdracht.
@@ -66,16 +69,21 @@ Besloten in het interview:
 
 1. Voeg `.claude/commands/module-refactor.md` en `.claude/skills/module-refactor.md`
    toe: een dunne ingang en het contract voor analyse, herstelspec, automatische
-   overdracht en afsluiting. De opdracht autoriseert herstel binnen bovenstaande grenzen.
+   overdracht en afsluiting, inclusief `/module-refactor <module> hervat` voor dezelfde
+   ronde. De opdracht autoriseert herstel binnen bovenstaande grenzen.
 2. Werk de bestaande module-reviewskill gericht bij voor concrete vereenvoudigingen,
-   stabiele bronversies, bewijshergebruik en de architectuurvragen hieronder. Behoud
-   de schrijfgrens van het bestaande command: uitsluitend het moduleverslag.
+   stabiele bronversies, bewijshergebruik en de architectuurvragen hieronder. Scheid
+   vereenvoudigingsvoorstellen van de zeven afwijkingsklassen in classificatie,
+   uitvoertabel en Klaar. Behoud de schrijfgrens van het bestaande command:
+   uitsluitend het moduleverslag.
 3. Verbind de route in `.claude/rules/workflow.md` en `.claude/skills/index.md`.
    Houd de analyse bij module-review en uitvoering bij de bestaande bouwlus.
 4. Maak de automatische overdracht aantoonbaar: de vastgelegde herstelspec en
    broncommit worden aan precies één bouwrun gekoppeld, met maximaal twee herstelrondes.
    Hervatten controleert eerst die koppeling en start geen tweede run. Een knop die
    Erwin alsnog moet indrukken om de bouw te starten voldoet niet aan dit resultaat.
+   Leg de afsluitverantwoordelijkheid en hervatroute vast in de nieuwe skill; de workflow
+   verwijst ernaar. Een ingeplande bouwrun geldt nog niet als afgesloten onderhoudsronde.
 5. Leg uitvoering, beslissende bewijsgegevens en open punten vast in
    `.ai/features/refactor-loop/implementation/report.md`. Een papieren doorloop
    bewijst instructies, maar geen werkende automatische overdracht.
@@ -100,6 +108,9 @@ bij herhaling, ook na afronding. Haar `plan.md` noemt de bestaande hergebruikbas
 Lever eerst die aansluiting en sluit daarna het AIMM-commando erop aan. Gebruik
 uitsluitend de dan actuele toolbinding; de spec introduceert nu geen toolrechten.
 Tot de aansluiting is bewezen blijft Resultaat 4 open. Geen eigen bouwengine in AIMM.
+De startactie keert terug vóór de bouw klaar is. Zij levert geen automatische callback
+naar de startsessie; de afsluiting hieronder gebruikt een expliciete hervatting en de
+bestaande runsporen. Het definitieve toolcontract blijft eigendom van PromptManager.
 
 ## Verloop
 
@@ -136,10 +147,15 @@ herstel blijft context. Benoem bij afwijzing het kleinste alternatief binnen de 
 
 ### Selectie en herstelspec
 
-Behoud de bestaande zeven afwijkingsklassen en vaste bevinding-ID's. Een concrete
-vereenvoudiging kan ook zonder specschending worden voorgesteld: benoem dan de
-onnodige complexiteit, wat verdwijnt en het bewijs van gedragsbehoud. Presenteer dat
-niet als een bewezen contractschending. Stijlvoorkeur of bestandsgrootte volstaat niet.
+Behoud de bestaande zeven afwijkingsklassen voor afwijkingen. Registreer een concrete
+vereenvoudiging zonder specschending afzonderlijk als type **vereenvoudigingsvoorstel**,
+zonder afwijkingsklasse. Beide typen gebruiken dezelfde doorlopende, vaste ID-reeks
+van de module en zijn afzonderlijk telbaar in het moduleverslag en slotbericht.
+Een voorstel benoemt locatie, onnodige complexiteit, wat verdwijnt, behouden gedrag
+en passend bewijs. De bron onderbouwt de behouden garanties; zij hoeft geen schending
+aan te tonen. Stijlvoorkeur of bestandsgrootte volstaat niet. Een aanvaard voorstel
+krijgt in de herstelspec het uitvoeringslabel **refactor**. De classificatie en
+verslagvorm worden uitsluitend bij hun eigenaar, de module-reviewskill, uitgewerkt.
 
 Maak één herstelspec voor de duidelijke, uitvoerbare punten van de modulebeoordeling.
 Per punt: ID, bron, ingreep, verwijderwerk, geraakte consumenten, behouden garanties
@@ -168,16 +184,51 @@ als de code tegen die spec. De bouwer is niet zijn eigen onafhankelijke reviewer
 Testselectie, herstel na FAIL, acceptatie en release volgen de bestaande workflow.
 Budgetuitputting, ontbrekend bewijs en mislukte controles worden nooit als succes gemeld.
 
-Het moduleverslag bewaart bronversie, bevindingen, besluiten, herstelspec en verwijzingen
-naar codecommit, verificatie, review en acceptatie. Onderscheid gebouwd, geverifieerd en
-gereleased. Hergebruik bewijs alleen met passende scope, oorspronkelijke testcommit,
+Het moduleverslag bewaart bronversie, afwijkingen en vereenvoudigingsvoorstellen,
+besluiten, herstelspec en verwijzingen naar codecommit, verificatie, review en acceptatie.
+Onderscheid gebouwd, geverifieerd en gereleased. Hergebruik bewijs alleen met passende
+scope, oorspronkelijke testcommit,
 geslaagde uitkomst en gelijkwaardige relevante omstandigheden. Een gelijke boom alleen
 bewijst dat niet; ook gewijzigde specificaties kunnen eerder bewijs ongeldig maken.
 
-Open punten krijgen hetzelfde vaste ID, reden en concrete opvolgtrigger in de todo.
-De bouwer wijzigt de todo niet in een PromptManager-bouwlus; registratie volgt op main
-na release. Zonder herstelrelease worden geparkeerde punten op main vastgelegd.
-Een onvoltooide overdracht blijft zichtbaar en wordt bij hervatten afgemaakt.
+### Afsluiting en hervatten
+
+De AIMM-sessie die `/module-refactor` start, is de coördinator en eigenaar van de
+administratieve afsluiting. De bouwer bewaart bouwbewijs in het herstelverslag;
+PromptManager bezit runstatus, review, acceptatie en release. Geen van beide vervangt
+de coördinator bij het bijwerken van het moduleverslag en de todo op main.
+
+Vóór de start bewaart de coördinator in het moduleverslag de startsessie, ronde,
+broncommit, herstelspec en nog open overdracht. Na de start voegt hij de duurzame
+overdrachtidentiteit, runverwijzing en laatst waargenomen status toe. Deze verwijzingen
+volstaan als hervatpunt; er komt geen tweede statusadministratie naast PromptManager.
+Bij een verloren startantwoord zoekt hij eerst via de oorspronkelijke opdrachtbinding
+de bestaande koppeling terug. Onbekende status is geen reden voor een nieuwe start.
+
+Na de overdracht eindigt de startsessie met de runverwijzing, de open afsluiting en
+het concrete hervatcommando, bijvoorbeeld `/module-refactor securities hervat`.
+Erwin gebruikt dat in dezelfde chat na een eindstatus of release. Dit hervat alleen
+de administratie en vraagt geen nieuwe bouwtoestemming. De gewone aanroep hervat ook
+eerst een nog open ronde; pas na haar afsluiting kan een nieuwe expliciete opdracht
+een volgende ronde autoriseren. `hervat` zonder bestaande ronde geeft een duidelijke
+fout en start niets. Bij een al afgesloten ronde toont `hervat` de vastgelegde uitkomst.
+
+Bij hervatten leest de coördinator eerst de gekoppelde run via de dan ondersteunde
+toegang en handelt naar werkelijk bewijs:
+
+| Waargenomen toestand | Actie van de coördinator |
+|---|---|
+| Bouw, herstel, review, acceptatie of release nog bezig, of wachtend op een eigenaarsbesluit | Alleen status en open afsluiting melden; geen nieuwe analyse, start, pollinglus of budget. Een afgekeurde acceptatie of uitgeput budget is op zichzelf nog geen terminale run. |
+| Release aantoonbaar geslaagd | Moduleverslag en todo op main bijwerken met commit, verificatie, review, eigenaarsbesluit en releasereferentie; pas dan als gereleased afsluiten. |
+| Run aantoonbaar terminaal gestopt, afgewezen of mislukt, ook na budgetuitputting | Werk en bewijs behouden; niet-uitgeleverde punten uitstellen met reden en trigger, zonder ze als gereleased af te vinken; administratief afsluiten op main. |
+| Status of beslissend bewijs ontbreekt | Afsluiting open laten met ontbrekend gegeven en hervatcommando; geen succesclaim of nieuwe run. |
+
+Open punten houden hetzelfde vaste ID, reden en concrete opvolgtrigger in de todo.
+De bouwer wijzigt de todo niet in een PromptManager-bouwlus. De coördinator verwerkt
+haar na release, of na afsluiting zonder release. Zonder bouwrun doet hij dat direct.
+Hij commit alleen de eigen Markdown-wijzigingen volgens de bestaande workflow op main;
+ander werk blijft staan. Een onderbroken afsluiting hervat bij het eerste ontbrekende
+bewijs of de eerste nog niet vastgelegde wijziging en dupliceert geen ronde of todo-regel.
 
 De ronde eindigt zodra de afgesproken punten opgelost, uitgesteld of afgewezen en
 vastgelegd zijn. Bij geen herstel: geen wijziging nodig, zonder bouwrun. Bij alleen
@@ -209,7 +260,8 @@ of nieuwe bouwrun om de grens te omzeilen. Bewaar bij uitputting werk, bewijs en
 1. `/module-review` behoudt zijn analysegrens; `/module-refactor` accepteert één gebouwde
    module en hergebruikt dezelfde analyse. Een onbekende module geeft een duidelijke fout.
 2. De keten levert één herstelspec met traceerbare punten, concrete verwijderingen,
-   garanties en afzonderlijke bugfixcriteria. Zij vraagt geen tweede bouwtoestemming.
+   garanties en afzonderlijke bugfixcriteria. Vereenvoudigingsvoorstellen hebben een
+   vast ID en type, maar geen verzonnen afwijkingsklasse. Geen tweede bouwtoestemming.
 3. Onzekere punten worden geparkeerd; onafhankelijke punten worden uitgevoerd.
    Nieuwe functionaliteit en brekende HTTP-/CLI-wijzigingen blijven buiten automatisch herstel.
 4. Gewijzigde modulecontracten nemen alle consumenten mee. Migraties behouden gegevens;
@@ -217,8 +269,11 @@ of nieuwe bouwrun om de grens te omzeilen. Bewaar bij uitputting werk, bewijs en
 5. Eén startopdracht bereikt aantoonbaar de bestaande bouwrun en onafhankelijke review
    zonder handmatige bouwstart. Hervatten veroorzaakt geen dubbele run of nieuw budget.
 6. De keten stopt na twee herstelrondes en omzeilt geen bestaande acceptatie-/releasebesluiten.
-7. Geen uitvoerbare bevinding leidt tot geen bouwrun. Open punten houden hun ID en trigger;
-   afsluiting verwijst naar werkelijk bewijs en laat ontbrekend bewijs zichtbaar.
+7. Geen uitvoerbaar herstelpunt leidt tot geen bouwrun. Open punten houden hun ID en trigger;
+   de coördinator verwerkt moduleverslag en todo volgens
+   [Afsluiting en hervatten](#afsluiting-en-hervatten).
+   Hervatten tijdens en na de run start niets opnieuw; ontbrekend bewijs houdt de
+   afsluiting zichtbaar open. Administratief afgesloten en gereleased zijn onderscheiden.
 8. Scan en bewijshergebruik volgen Verloop. Een ongewijzigde module krijgt niet automatisch
    opnieuw een volledige beoordeling. De gewijzigde documentatie heeft geldige verwijzingen.
 
@@ -252,7 +307,7 @@ gevallen, geen claims over bestaande AIMM-bugs.
 |---|---|
 | Geen bruikbaar moduleverslag | Volledige beoordeling vóór herstel. |
 | Geldige basis, geen relevante verandering of signaal | Korte scan en wisselende steekproef; geen bouwrun zonder uitvoerbaar herstel. |
-| Dubbele logica zonder gedragsfout | Concrete vereenvoudiging met behoudsbewijs; oude implementatie verdwijnt. |
+| Dubbele logica zonder gedragsfout | Type vereenvoudigingsvoorstel, vast ID, geen afwijkingsklasse; refactor met behoudsbewijs, oude implementatie verdwijnt. |
 | Code en test wijken af van eensluidende bronnen | Bugfix met juiste verwachting; niet als gedragsbehoud gepresenteerd. |
 | Eén strijdige bedoeling en één onafhankelijke bug | Vraag parkeren; bug zelfstandig herstellen. |
 | Smaller modulecontract met twee consumenten | Beide consumenten gaan mee; HTTP/CLI blijven compatibel. |
@@ -260,17 +315,53 @@ gevallen, geen claims over bestaande AIMM-bugs.
 | Gewijzigde bronbetekenis bij dezelfde codeboom | Bewijs en conclusie opnieuw beoordelen; niet automatisch groen. |
 | Reeds lopende bouwrun bij hervatten | Bestaande run volgen; geen dubbele start. |
 | Twee mislukte herstelrondes | Stop met behouden werk, foutreden en open punten; geen nieuwe run om door te gaan. |
+| Hervatten na bewezen release | Coördinator werkt moduleverslag en todo op main bij; tweede hervatting dupliceert niets. |
+| Hervatten na stop of ontbrekend releasebewijs | Stop sluit administratief af met uitgestelde punten; ontbrekend bewijs laat afsluiting open. Geen onterechte releaseclaim. |
+| Hervatten zonder ronde of na afgesloten ronde | Zonder ronde een fout; na afsluiting dezelfde uitkomst. Geen nieuwe bouwrun. |
 
-Toon daarnaast in een geïsoleerde proef van de uiteindelijke aansluiting één echte
-start van `/module-refactor securities`, met een gecontroleerde eenvoudige afwijking
-in de proefbron. Bewaar broncommit, gegenereerde herstelspec, gekoppelde run en het
-bereiken van de onafhankelijke review zonder tussenliggende bouwstart door Erwin.
-Herhaal de overdracht voor dezelfde ronde: er mag geen tweede bouwrun ontstaan.
-De proef raakt geen echte dossierdata en releaset niets naar `aimm-dev`.
+### Geïsoleerde ketenproef
 
-De precieze inrichting van die proef wordt uitvoerbaar vastgelegd zodra het ondersteunde
-startmechanisme is vastgesteld. Tot dan is deze acceptatiestap open; documentcontrole
-alleen kan de automatische keten niet goedkeuren.
+Deze proef draait bij de latere acceptatie op de gecommitte implementatiebranch,
+volgens het bestaande testbeleid. Voorwaarde: de PromptManager-afhankelijkheid is
+geleverd en de proefchat heeft een actuele binding voor het ondersteunde startcontract.
+Ontbreekt die, stop vóór de proef met de ontbrekende afhankelijkheid. Documentcontrole
+kan de keten dan niet goedkeuren. Onderstaande procedure is geen uitvoeringsclaim.
+
+Voer de shellstappen uit vanuit de root van de implementatieworktree. De vaste
+doelmap moet nieuw zijn; hergebruik of overschrijf nooit een eerdere proef. Gebruik
+bij PromptManager-handelingen uitsluitend de actuele ondersteunde interface en haar
+werkelijke project-, Workflow- en runidentiteiten uit eerdere stappen, geen verzonnen
+ID's of vastgelegde wrapperpaden.
+
+| Stap | Eén commando of handeling | Verwachte uitkomst |
+|---|---|---|
+| 1 | `git status --short` | Schone implementatiebron. |
+| 1a | `git rev-parse HEAD` | Bewaar de volledige SHA als bronversie van de proef. |
+| 2 | `mkdir -p artifacts` | Alleen de genegeerde bewijsmap wordt aangemaakt. |
+| 3 | `git clone --no-hardlinks --no-checkout . artifacts/refactor-loop-proef` | Nieuwe onafhankelijke clone, zonder `.env`, volumes of dossierdata. Bestaande doelmap weigert. |
+| 4 | `git -C artifacts/refactor-loop-proef checkout -B main "$(git rev-parse HEAD)"` | De wegwerpclone bevat exact de gecommitte implementatiebron. |
+| 5 | `git -C artifacts/refactor-loop-proef remote remove origin` | Geen verbinding waarmee de proef naar de werkelijke AIMM-repository kan pushen. |
+| 6 | `rg -n -F 'trimmed = name.strip()' artifacts/refactor-loop-proef/backend/src/aimm/securities/api.py` | Precies één treffer in `rename_security`; anders stoppen en de fixture op de actuele bron herzien. |
+| 7 | `sed -i 's/trimmed = name.strip()/trimmed = name/' artifacts/refactor-loop-proef/backend/src/aimm/securities/api.py` | Alleen de wegwerpbron krijgt de gecontroleerde fout: hernoemen trimt niet meer. |
+| 8 | `git -C artifacts/refactor-loop-proef diff -- backend/src/aimm/securities/api.py` | Precies die ene wijziging. De bedoeling blijft vastgelegd in implementatieplan §7: eerst witruimte trimmen, dan 1–200 tekens. |
+| 9 | `git -C artifacts/refactor-loop-proef add -- backend/src/aimm/securities/api.py` | Alleen de fixturewijziging staat klaar voor de fixturecommit. |
+| 10 | `git -C artifacts/refactor-loop-proef commit -m 'FIX: Leg gecontroleerde trimafwijking vast voor ketenproef'` | Fixturecommit uitsluitend in de wegwerpclone; bewaar haar SHA als analysebron. |
+| 11 | Registreer de clone als tijdelijk Compose-project `AIMM refactorloop proef` in PromptManager, met het absolute pad van `artifacts/refactor-loop-proef`, setup `.promptmanager/compose-setup.sh` en acceptatiestart `.promptmanager/acceptance-start.sh`. | Eigen projectbinding en eigen worktrees. Geen `aimm-dev`, productiegegevens of remote; geef geen releaseopdracht. |
+| 12 | Richt vóór de commandostart in het proefproject een kopie in van de gekozen bestaande AIMM-bouwworkflow, met dezelfde rollen en controles. | Eén geschikte proef-Workflow; de proefinrichting, niet de refactoragent, bezit deze configuratie. |
+| 12a | Kies deze Workflow via de ondersteunde voorbereiding voor het proefproject. | Gereedheid en werkelijk Workflow-ID zijn vastgelegd. Bij ontbrekende gereedheid stoppen. |
+| 13 | Start in een nieuwe chat van het proefproject `/module-refactor securities`, met de opdracht uitsluitend de ingebrachte trimafwijking te herstellen en andere punten te parkeren. | Eén analyse met traceerbare bugfix, één gecommitte herstelspec met budget 2 en één automatische start; geen tweede bouwstart door Erwin. |
+| 14 | Voer in dezelfde chat `/module-refactor securities hervat` uit zodra de startkoppeling bekend is. | Dezelfde overdracht en run, ongewijzigd budget, geen tweede analyse of bouwrun; afsluiting blijft open zolang de run bezig is. |
+| 14a | Herhaal via de actuele startbinding de oorspronkelijke overdracht met dezelfde vastgelegde opdracht-, Workflow- en invoeridentiteit. | Hetzelfde run-ID en budget, precies één effectieve start; dit toetst de overdracht zelf naast het hervatcommando. |
+| 15 | Inspecteer de gekoppelde run zodra die de onafhankelijke review bereikt. | Bewaar analysebron, specpad en -identiteit, overdracht-ID, run-ID, bouwcommit en revieweridentiteit. De onafhankelijke reviewer beoordeelt de trimregel en het herstel; registratie alleen volstaat niet. |
+| 16 | Beëindig de proefrun met de bestaande eigenaarsbediening, zonder acceptatie voor release. | Terminale proefstatus, bewaard bewijs en geen merge of deploy naar `aimm-dev`. |
+| 17 | Voer in de oorspronkelijke proefchat `/module-refactor securities hervat` uit. | Dezelfde terminale run; coördinator legt op main van uitsluitend de clone vast: gebouwd/gecontroleerd volgens bewijs, niet gereleased, open punten met ID en trigger. |
+| 18 | Voer daar nogmaals `/module-refactor securities hervat` uit. | Dezelfde afgesloten ronde, geen dubbele todo-regels, nieuwe run of budgetreset. |
+| 19 | Neem het beslissende proefbewijs op in `.ai/features/refactor-loop/implementation/report.md` van de implementatiebranch. | Bron- en fixturecommit, spec, run, review, terminale status en beide hervattingen blijven buiten de wegwerpclone bewaard. |
+| 20 | Ruim het proefproject met zijn eigen loop-/worktree-opruimroute en projectbediening op. | Alleen proefworktrees en hun eigen Compose-resources verdwijnen; geen echte gegevens of `aimm-dev` geraakt. Bewaar de clone en logs onder `artifacts/` voor inzage. |
+
+Goedkeuring vereist de papieren scenario's én het werkelijke bewijs van deze proef.
+De proef toont geen succesvolle release; die route wordt hier alleen op instructies
+beoordeeld en behoudt de bestaande acceptatie- en releasecontroles.
 
 ## Buiten deze opdracht
 
