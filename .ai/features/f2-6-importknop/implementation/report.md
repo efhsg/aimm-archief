@@ -81,3 +81,9 @@ veranderde ook de bestaande databasefout in de documentlezer. Die vertaling is n
 uitsluitend voor importroutes aangepast; andere requests houden de bestaande melding.
 Een onleesbaar import-503-antwoord blijft onzeker. De bestaande browserverwachting voor
 de documentlezer is behouden. De browserproef wordt voor deze correctie opnieuw uitgevoerd.
+
+De browserproef op `31f5123` eindigde met exit 0:
+`sh scripts/verify-browser.sh`, `artifacts/verify-browser-20261113T010115Z.log`,
+**BROWSER VERIFICATIE GESLAAGD**. Dit omvat de herstelde browserketen en de controles
+op een onbereikbare API en database. De eerdere mislukte runs blijven hierboven vermeld.
+De importsamenvatting noemt daarnaast expliciet de uitkomst van elk van de vijf onderdelen.

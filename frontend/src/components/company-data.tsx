@@ -177,6 +177,9 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
         {handled !== null && <p role="status">Afgehandeld: {handled} van 5</p>}
         {!busy && handled !== null && <p>{complete ? "De afgesproken import is afgerond." :
           "De import is niet volledig afgerond; bekijk de uitkomsten per onderdeel."}</p>}
+        {!busy && handled !== null && <p aria-label="Samenvatting import">
+          {PARTS.map((part) => `${part === "esef" ? "ESEF" : part}: ${results[part]?.outcome ?? "niet uitgevoerd"}`).join(" · ")}
+        </p>}
         {retry.length > 0 && <button disabled={busy} onClick={() => void run(retry)}>
           Mislukte onderdelen opnieuw proberen: {retry.join(", ")}</button>}
         <div className="table-box" tabIndex={0} role="region"
