@@ -41,6 +41,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const pending = useRef(false);
   const callbacks = useRef({ onLocked, onReport, onChanged });
   useEffect(() => { callbacks.current = { onLocked, onReport, onChanged }; }, [onLocked, onReport, onChanged]);
+  const listing = security.listings[0];
+  const listingLabel = listing ? `${listing.symbol} ${listing.exchange}` : security.name;
   const esef = target(security, "esef");
   const eodhd = target(security, "eodhd");
 
@@ -177,8 +179,11 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           "De import is niet volledig afgerond; bekijk de uitkomsten per onderdeel."}</p>}
         {retry.length > 0 && <button disabled={busy} onClick={() => void run(retry)}>
           Mislukte onderdelen opnieuw proberen: {retry.join(", ")}</button>}
-        <div className="table-box"><table className="table" aria-label="Bedrijfsdata importeren">
-          <thead><tr><th>Dataset en bereik</th><th>Ophaaltijd, uitkomst en feiten</th><th>Handeling</th></tr></thead>
+        <div className="table-box" tabIndex={0} role="region"
+          aria-label={`Tabel ${listingLabel} verschuiven`}>
+          <table className="table" aria-label={`Bedrijfsdata ${listingLabel}`}>
+          <thead><tr><th>Dataset en bereik</th><th>Ophaaltijd, feiten en actualiteit</th>
+            <th>Uitkomst</th><th>Voorwaarden</th><th>Handeling</th></tr></thead>
           <tbody>{PARTS.map((part) => <tr key={part}><th scope="row">{LABEL[part]}</th>
             <td>
               {part !== "esef" ? local.datasets.filter((d) => d.dataset === part).map((d) => <div key={d.listing_id}>
@@ -196,8 +201,10 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
                 {local.reports?.attempts.filter((r) => r.outcome === "failed").map((r) =>
                   <p key={r.id}>Rapportage {r.report.source_id} · laatste fout ({r.fetched_at}): {r.error}</p>)}
               </>}
+            </td><td>
               <p role="status">{results[part]?.outcome ?? (blocked(part) ? "geblokkeerd" : "niet uitgevoerd")}
                 {results[part]?.reason && <> · {results[part]?.reason}</>}</p>
+            </td><td>
               {blocked(part) && <p>{blocked(part)}</p>}
             </td><td>
               <button disabled={busy || !!blocked(part) || results[part]?.needsRead}

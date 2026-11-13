@@ -180,7 +180,7 @@ pass() {
 
     begin "$label: voorbereiding, vijfdelige browserimport, kalender en herstel"
     browser_import ""
-    db_sql "SELECT sum(request_count) FROM evidence.imports"
+    db_sql "SELECT sum(request_count) FROM evidence.imports WHERE provider = 'eodhd'"
     data_requests=$(tr -d '\r\n' <"$out")
     [ "$data_requests" -le 5 ] || fail "$data_requests data-requests; hoogstens 5 toegestaan"
 

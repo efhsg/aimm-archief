@@ -99,11 +99,11 @@ class Runtime:
         # Tekstextractie buiten elke transactie (use_cases.run_extraction); één
         # pdftotext-adapter per proces, met de standaardlimieten tenzij een test ze zet.
         self.document_reader = DocumentReader(self._documents, pdf_text or PdfText())
-        # Zoeken bij de leverancier (alleen de API); None zonder sleutel.
+        # Zoeken en expliciet importeren in de API; beide None zonder sleutel.
         self.search = search
         self.importer = importer
         # De rapportagebron (ESEF, openbaar en zonder sleutel); alleen zoeken naar de
-        # rapportage-identiteit roept die aan, buiten een transactie.
+        # rapportage-identiteit en expliciet importeren roepen die aan, buiten een transactie.
         self.reporting = reporting or EsefSource()
         # De webbron; alleen "document toevoegen vanaf URL" roept die aan, buiten een
         # transactie.

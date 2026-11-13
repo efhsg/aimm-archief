@@ -21,6 +21,9 @@ fake.add(register_filing("23719", "2025-12-28"), revenue("92352000000", "2025-12
 
 class CountedRegister:
     def __call__(self, url: str) -> tuple[int, bytes]:
+        if "724500LEEG00000000X1" in url and "/api/filings" in url:
+            print("ESEF fixture leeg register: 1 request, 0 downloads", flush=True)
+            return 200, b'{"data":[],"links":{}}'
         result = fake(url)
         print(f"ESEF fixture requests={len(fake.urls)} downloads={fake.downloaded}", flush=True)
         return result

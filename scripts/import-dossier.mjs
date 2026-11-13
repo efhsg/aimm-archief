@@ -180,6 +180,30 @@ export default async function importDossier(page, flags, expect) {
     await page.getByRole("region", { name: "Bedrijfsdata", exact: true }).getByRole("table").waitFor();
     assert.equal(requests.length, beforeReload);
     await screenshot("herladen-geen-hervatting");
+
+    // Aanvullend leeg register, met een geldige fixture-identiteit maar zonder kalender.
+    // Dit extra dossier hoort alleen bij de droge proef; er zijn geen EODHD-datarequests.
+    const created = await page.request.post(new URL("/api/v1/securities", origin).href, {
+      headers: { Origin: origin }, data: {
+        company_name: "Lege fixture", name: "Lege fixture", isin: "NL0010273215", share_class: "Gewoon",
+        listings: [{ exchange: "XAMS", symbol: "LEEG", currency: "EUR", quote_unit: "1",
+          provider_identifiers: [{ provider: "esef", code: "724500LEEG00000000X1", valid_from: "2026-01-01" }] }],
+      },
+    });
+    assert.equal(created.status(), 201, await created.text());
+    const emptyId = (await created.json()).id;
+    await page.goto(`${origin}/aandelen/${emptyId}`);
+    const emptySection = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
+    await emptySection.getByRole("table").waitFor();
+    await emptySection.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true }).click();
+    await expect(emptySection).toContainText("Het register gaf geen rapportages");
+    const emptyCalendar = await get(`/api/v1/securities/${emptyId}/fiscal-calendar`);
+    assert.deepEqual(emptyCalendar.calendar, []);
+    assert.deepEqual(emptyCalendar.proposals, []);
+    await expect(page.getByRole("region", { name: "Bevestiging", exact: true }))
+      .toContainText("nog geen bruikbare ESEF-jaarperioden");
+    console.log("LEEG REGISTER: kalender en voorstellen leeg; geen geslaagde import");
+    await screenshot("leeg-register");
   }
   console.log("IMPORT BROWSER GESLAAGD");
 }

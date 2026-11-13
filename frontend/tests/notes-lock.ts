@@ -40,7 +40,7 @@ export async function verifyNotesLock(page: Page) {
       } });
     }
     if (path === `${base}/documents`) return route.fulfill({ json: [busy] });
-    if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [] } });
+    if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 

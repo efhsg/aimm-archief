@@ -53,7 +53,7 @@ export async function verifyDocumentReader(page: Page) {
       listings: [{ id: securityId, symbol: "LEES", exchange: "XAMS", currency: "EUR",
         quote_unit: "eenheid", provider_identifiers: [] }],
     } });
-    if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [] } });
+    if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
     if (path === `${base}/notes`) return route.fulfill({ json: [] });
     if (path === `${base}/documents` && method === "GET") {
       listReads++;
@@ -214,10 +214,14 @@ export async function verifyDocumentReader(page: Page) {
       await expect(table.getByRole("columnheader")).toHaveCount(5);
       const scroll = page.getByRole("region", { name: "Tabel LEES XAMS verschuiven", exact: true });
       await expect(scroll).toHaveAttribute("tabindex", "0");
-      // Notities staat tussen Documenten en Bedrijfsdata; met een lege lijst is Nieuwe notitie
-      // de laatste tabstop daarvoor.
+      // Vanaf Notities blijven de lokale controlelink, statuslezing en het
+      // schuifgebied met het toetsenbord bereikbaar. De importknop is hier geblokkeerd.
       await page.getByRole("region", { name: "Notities", exact: true })
         .getByRole("button", { name: "Nieuwe notitie", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("link", { name: "Gegevens controleren", exact: true })).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Status opnieuw lezen", exact: true })).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(scroll).toBeFocused();
       expect(await scroll.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");

@@ -48,3 +48,27 @@ De server draait `sh scripts/check.sh` en de volledige integratiesuite volgens
 `.claude/rules/testing.md`. Deze bouwstap draait die twee algemene opdrachten daarom
 niet zelf. Het live-script en de eigenaardoorloop worden in deze bouwstap niet gestart.
 Hun browser-, duur-, bron- en quotumuitkomsten zijn hier nog niet bewezen.
+
+## Geselecteerde verifieerscripts en herstel tijdens deze stap
+
+Op bronversie `8ee6951` zijn de geselecteerde scripts gelijktijdig uitgevoerd.
+
+| Commando | Exit | Beslissend resultaat | Log |
+|---|---:|---|---|
+| `sh scripts/verify-deploy.sh` | 0 | Verificatie geslaagd, wegwerpproject opgeruimd | `artifacts/verify-deploy-20261113T005210Z.log` |
+| `sh scripts/verify-backup.sh` | 0 | Verificatie geslaagd, wegwerpproject opgeruimd | `artifacts/verify-backup-20261113T005210Z.log` |
+| `sh scripts/verify-f2.1.sh` | 0 | F2.1 VERIFICATIE GESLAAGD | `artifacts/verify-f2.1-20261113T005210Z.log` |
+| `sh scripts/verify-f2.6.sh` | 0 | Verificatie geslaagd, wegwerpproject opgeruimd | `artifacts/verify-f2.6-20261113T005210Z.log` |
+| `sh scripts/verify-1b.sh` | 1 | Browser verwachtte de bestaande benoemde tabel met vijf kolommen en focusbaar schuifgebied | `artifacts/verify-1b-20261113T005210Z.log` |
+
+De tabelstructuur en toegankelijke namen zijn hersteld. De bestaande browserfixtures
+geven nu ook `import_available` terug. De toetsenbordcontrole doorloopt expliciet de
+nieuwe controlelink en lokale statusknop voordat zij het schuifgebied controleert;
+haar controles op vijf kolommen, focus, horizontaal scrollen en schermbreedte blijven staan.
+De herstel-diff wordt geselecteerd vanaf `8ee6951` en gericht opnieuw gecontroleerd.
+
+Zelfcontrole: regressie in oud-schema-lezen hersteld; bestaande rapportage-inhoud blijft
+hetzelfde contract houden; toegankelijkheid van de tabel hersteld. De live-proef telt
+alleen imports van leverancier `eodhd` voor het EODHD-budget en bevat een afzonderlijk
+leeg registergeval zonder kalender of voorstellen. Syntaxcontroles van de browser- en
+shellscripts en compilatie van het geïsoleerde fixturescript eindigden met exit 0.
