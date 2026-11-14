@@ -169,8 +169,9 @@ export async function verifyDocumentReader(page: Page) {
     const block = confirmationPart.getByRole("form", { name: "Welke waarde telt voor Resultaat voor belasting 2025?" });
     const question = page.getByRole("dialog", { name: "Niet opgeslagen invoer", exact: true });
     const toon = confirmationPart.getByLabel("Toon", { exact: true });
+    // Het keuzeblok van de vorige stap staat nog open.
     await tab("Bevestiging").click();
-    await choose.click();
+    await expect(block).toBeVisible();
     await block.getByRole("radio", { name: /^Document / }).check();
     await block.getByLabel("Reden", { exact: true }).fill("Proef");
     // Een herlezing voegt vóór de documentwaarde een EODHD-waarde toe; de keuze blijft het document.
