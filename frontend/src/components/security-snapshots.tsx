@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { LatestSnapshot } from "@/components/dossier-overview";
 import { groupDigits } from "@/components/security-confirmation";
-import { Badge, Empty, Loading } from "@/components/ui";
+import { Badge, Empty, Loading, formatDateTime } from "@/components/ui";
 import {
   errorMessage,
   getSnapshot,
@@ -43,10 +43,6 @@ function exact(value: string): string {
 
 function amount(value: string, currency: string | null): string {
   return currency ? `${exact(value)} ${currency}` : exact(value);
-}
-
-function formatMoment(value: string): string {
-  return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
 }
 
 function where(item: { period: SnapshotValueInfo["period"]; on_date: string | null }): string {
@@ -161,7 +157,7 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
               <td>{snapshot.catalog_version}</td>
               <td>{snapshot.outcome === "onvolledig" ? <Badge>{snapshot.outcome}</Badge> : snapshot.outcome}</td>
               <td className="num">{snapshot.deviations}</td>
-              <td>{formatMoment(snapshot.recorded_at)}</td>
+              <td>{formatDateTime(snapshot.recorded_at)}</td>
             </tr>
           ))}</tbody>
         </table>
@@ -206,7 +202,7 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
       <h4>Snapshot peildatum {snapshot.reference_date}</h4>
       <p className="muted">
         {snapshot.id} · catalogusversie {snapshot.catalog_version} · {snapshot.outcome},{" "}
-        {deviations(snapshot.deviations)} · vastgelegd {formatMoment(snapshot.recorded_at)}{" "}
+        {deviations(snapshot.deviations)} · vastgelegd {formatDateTime(snapshot.recorded_at)}{" "}
         <button type="button" className="link" onClick={onClose}>Sluiten</button>
       </p>
       <h5>Opgenomen waarden ({snapshot.values.length})</h5>

@@ -39,6 +39,9 @@ backend/src/aimm/backups/*                verify-backup
 docker/backup.sh                          verify-backup
 docker/db.Dockerfile                      verify-backup
 frontend/next.config.ts                   verify-backup
+frontend/src/app/beheer/*                 verify-backup
+frontend/src/components/backups-view.tsx  verify-backup
+scripts/backup-menu.mjs                   verify-backup
 .promptmanager/*                          verify-compose-setup
 docker/setup-env.sh                       verify-compose-setup
 backend/src/aimm/securities/*             verify-f2.1
@@ -54,6 +57,14 @@ frontend/src/components/fiscal-calendar.tsx  verify-f2.6
 backend/src/aimm/application/http.py      verify-browser
 frontend/src/lib/api-client.ts            verify-browser
 frontend/tests/*                          verify-browser
+frontend/src/app/layout.tsx               verify-browser
+frontend/src/app/globals.css              verify-browser
+frontend/src/components/ui.tsx            verify-browser
+frontend/src/components/lock-state.tsx    verify-browser
+frontend/src/components/site-header.tsx   verify-browser
+frontend/src/components/unlock-form.tsx   verify-browser
+frontend/src/components/securities-view.tsx  verify-browser
+scripts/browser-state.mjs                 verify-browser
 '
 
 # Buiten --check (geen controle van productcode; vastgelegd in .claude/rules/testing.md):

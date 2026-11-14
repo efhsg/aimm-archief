@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import {
   NEW_NOTE, NoteEditor, sourceKey, type SourceDocument, type SourceLabels,
 } from "@/components/note-editor";
-import { Empty, Loading } from "@/components/ui";
+import { Empty, Loading, formatDateTime } from "@/components/ui";
 import {
   ApiError, createNote, deleteNote, errorMessage, getNote, isUnauthorized, listDocuments, listNotes,
   searchNotes, updateNote, type NoteSearch as NoteSearchResult, type NoteSummary,
@@ -32,10 +32,6 @@ type SaveState =
 type Ask = {
   label: string; text: ReactNode; confirm: string; cancel: string; onConfirm: () => void; danger?: boolean;
 };
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
-}
 
 // Een modale vraag; Escape of de tweede knop annuleert.
 function Question({ ask, onClose }: { ask: Ask; onClose: () => void }) {
@@ -105,7 +101,7 @@ function NoteSearch({ securityId, onOpen, onLocked }: {
           {state.result.hits.map((hit) => (
             <li key={hit.id}>
               <button type="button" className="link" onClick={() => onOpen(hit.id)}>{hit.title}</button>
-              <span className="muted">Laatst gewijzigd {formatDate(hit.updated_at)}</span>
+              <span className="muted">Laatst gewijzigd {formatDateTime(hit.updated_at)}</span>
               <p className="fragment">
                 {hit.fragment.map((part, index) => part.hit
                   ? <mark key={index}>{part.text}</mark>
@@ -401,7 +397,7 @@ export function SecurityNotes({ securityId, locked, onLocked }: {
                 <li key={note.id}>
                   <button type="button" className="link" aria-current={opened?.id === note.id ? "true" : undefined}
                     onClick={() => leave(() => openNote(note.id))}>{note.title}</button>
-                  <span className="muted">Laatst gewijzigd {formatDate(note.updated_at)}</span>
+                  <span className="muted">Laatst gewijzigd {formatDateTime(note.updated_at)}</span>
                 </li>
               ))}
             </ul>

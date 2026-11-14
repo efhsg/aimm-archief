@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DocumentReader } from "@/components/document-reader";
 import type { PartReport } from "@/components/dossier-overview";
-import { Badge, Empty, Loading } from "@/components/ui";
+import { Badge, Empty, Loading, formatDateTime } from "@/components/ui";
 
 import {
   addDocument,
@@ -100,10 +100,6 @@ function formatSize(bytes: number): string {
   return `${(kb / 1024).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} MB`;
 }
 
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
-}
-
 // Zolang een document `bezig` is, ververst de lijst zichzelf.
 const POLL_MS = 3_000;
 
@@ -120,7 +116,7 @@ function extractionLabel(document: DocumentInfo): string {
   const empty = extraction.empty_count ?? 0;
   switch (extraction.status) {
     case "bezig":
-      return `Tekst uitlezen… (gestart ${formatDate(extraction.started_at)})`;
+      return `Tekst uitlezen… (gestart ${formatDateTime(extraction.started_at)})`;
     case "gereed":
       if (!pdf) return `Tekst uitgelezen: ${count(items, "passage", "passages")}`;
       return `Tekst uitgelezen: ${count(items, "pagina", "pagina's")}` +
@@ -213,7 +209,7 @@ function DocumentSearch({ securityId, onOpen, onLocked }: {
                 {hit.filename} · {hit.media_type === "application/pdf" ? "p." : "passage"} {hit.position}
               </a>
               <span className="muted">
-                {formatDate(hit.added_at)} · <span title={hit.sha256}>{hit.sha256.slice(0, 12)}</span>
+                {formatDateTime(hit.added_at)} · <span title={hit.sha256}>{hit.sha256.slice(0, 12)}</span>
                 {hit.withdrawn_at && " · ingetrokken"}
               </span>
               <p className="fragment">
@@ -466,14 +462,14 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
               </button>
               <span>{sourceLabel(document)}</span>
               <span className="muted">
-                {TYPE_LABEL[document.media_type]} · {formatSize(document.size_bytes)} · {formatDate(document.added_at)}
+                {TYPE_LABEL[document.media_type]} · {formatSize(document.size_bytes)} · {formatDateTime(document.added_at)}
               </span>
               <span>
                 {document.extraction && <Badge>{EXTRACTION_BADGE[document.extraction.status]}</Badge>}
                 {extractionLabel(document)}
               </span>
               {document.withdrawn_at && (
-                <span><Badge>ingetrokken</Badge>Ingetrokken op {formatDate(document.withdrawn_at)}</span>
+                <span><Badge>ingetrokken</Badge>Ingetrokken op {formatDateTime(document.withdrawn_at)}</span>
               )}
               {document.origins.map((origin) => (
                 <span key={origin.requested_url} className="muted">
@@ -483,7 +479,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                       {origin.requested_url}
                     </a>
                   ) : origin.requested_url}
-                  {" "}· opgehaald {formatDate(origin.fetched_at)}
+                  {" "}· opgehaald {formatDateTime(origin.fetched_at)}
                 </span>
               ))}
               {document.extraction?.status === "gereed" && (

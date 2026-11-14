@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import type { Reports, TodoPoint } from "@/components/dossier-overview";
-import { Badge, Loading } from "@/components/ui";
+import { Badge, Loading, formatDateTime } from "@/components/ui";
 
 // Inrichten: een dossier brengen tot het eerste snapshot. De stand volgt alleen uit wat
 // de onderdelen al laden en doorgeven; dit blok doet geen eigen request.
@@ -47,7 +47,7 @@ type Step = {
 };
 
 function formatTime(value: string | null): string {
-  return value ? new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" }) : "onbekend";
+  return value ? formatDateTime(value) : "onbekend";
 }
 
 function steps(data: CompanyFacts, years: YearFacts, usable: { count: number; total: number; attention: number }): Step[] {

@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useLock } from "@/components/lock-state";
+import { formatDate, Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import {
-  createSecurity, errorMessage, isUnauthorized, searchSecurities,
+  createSecurity, errorMessage, isUnauthorized, listSecurities, searchSecurities,
   type CreateSecurityRequest, type InstrumentMatch, type ListingProposal,
 } from "@/lib/api-client";
 
@@ -22,12 +25,28 @@ export function SecurityCreate() {
   const [listingCount, setListingCount] = useState(1);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [locked, setLocked] = useState(false);
+  const { locked, lockOut } = useLock();
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   // Een nieuwe sleutel bouwt het formulier opnieuw op met de beginwaarden van de keuze.
   const [formKey, setFormKey] = useState(0);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  // Deze pagina leest zelf niets; een lokale lezing controleert bij het openen de toegang,
+  // zodat een verlopen of ontbrekende sessie direct de kaart Ontgrendelen toont. Bij een
+  // andere fout blijft het formulier bruikbaar; aanmaken meldt die fout dan zelf.
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    listSecurities(controller.signal).then(
+      () => setChecked(true),
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) lockOut();
+        setChecked(true);
+      },
+    );
+    return () => controller.abort();
+  }, [lockOut]);
 
   function choose(match: InstrumentMatch, listings: ListingProposal[]) {
     // Dezelfde datum als de import (`import_target`): vandaag in UTC.
@@ -65,7 +84,7 @@ export function SecurityCreate() {
       if (!controller.signal.aborted) router.push(`/aandelen/${saved.id}`);
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (isUnauthorized(error)) setLocked(true);
+      if (isUnauthorized(error)) lockOut();
       else setMessage(errorMessage(error));
       setSaving(false);
     }
@@ -75,10 +94,15 @@ export function SecurityCreate() {
   // Securities staat per effect één geldige identifier per leverancier toe: alleen de eerste
   // gekozen notering (de primaire, als die gekozen is) krijgt hem.
   const proposedIdentifier = (index: number) => index === 0 ? proposed(index) : undefined;
+  // Vergrendeld blijft het formulier verborgen staan, zodat de invoer het ontgrendelen overleeft.
   return <>
-    {locked && <UnlockForm onUnlocked={() => setLocked(false)} />}
-    <div hidden={locked}>
-      <SecuritySearch disabled={saving} onChoose={choose} onLocked={() => setLocked(true)} />
+    {locked && <UnlockForm />}
+    {!locked && !checked && <Loading>Toegang controleren…</Loading>}
+    <div hidden={locked || !checked}>
+      <nav aria-label="Kruimelpad" className="breadcrumb"><ol><li><Link href="/">Aandelen</Link></li>
+        <li aria-current="page">Nieuw aandeel</li></ol></nav>
+      <div className="page-head"><h1>Nieuw aandeel</h1></div>
+      <SecuritySearch disabled={saving} onChoose={choose} onLocked={lockOut} />
       <section aria-labelledby="create-data-heading" className="card">
       <div className="card-h"><h2 id="create-data-heading"><span className="step" aria-hidden="true">2</span>Gegevens</h2></div>
       <form key={formKey} onSubmit={submit} className="card-b create-security">
@@ -104,24 +128,47 @@ export function SecurityCreate() {
           <label>Koerseenheid<input name={`${index}-quote_unit`} required type="number" min="0.00000001" step="any"
             defaultValue={proposed(index) ? proposed(index)?.quote_unit ?? undefined : "1"} /></label>
           <p className="muted">Valuta-eenheden per koerspunt: 1 voor hele valuta, 0,01 voor pence in GBP.</p>
-          <details open={Boolean(proposedIdentifier(index))}><summary>Leveranciersidentifier (optioneel)</summary>
-            <label>Leverancier<input name={`${index}-provider`} maxLength={200} defaultValue={proposedIdentifier(index)?.provider} /></label>
-            <label>Leverancierscode<input name={`${index}-code`} maxLength={200} defaultValue={proposedIdentifier(index)?.provider_code} /></label>
-            <label>Geldig vanaf<input name={`${index}-valid_from`} type="date" defaultValue={proposedIdentifier(index) && prefill?.validFrom} /></label>
-            <label>Geldig tot en met<input name={`${index}-valid_until`} type="date" /></label>
-          </details>
+          <ProviderIdentifier index={index} proposal={proposedIdentifier(index)} validFrom={prefill?.validFrom} />
         </fieldset>)}
         {saving && <p role="status">Aandeel opslaan…</p>}
         {message && <p role="alert">Aanmaken mislukt: {message}</p>}
-        <div className="actions actions-end">
-          <button type="button" disabled={saving} onClick={() => setListingCount((count) => count + 1)}>Notering toevoegen</button>
-          {listingCount > 1 && <button type="button" disabled={saving} onClick={() => setListingCount((count) => count - 1)}>Laatste notering verwijderen</button>}
+        <div className="actions actions-split">
+          <span className="actions">
+            <button type="button" disabled={saving} onClick={() => setListingCount((count) => count + 1)}>Notering toevoegen</button>
+            {listingCount > 1 && <button type="button" disabled={saving} onClick={() => setListingCount((count) => count - 1)}>Laatste notering verwijderen</button>}
+          </span>
           <button type="submit" className="btn-primary" disabled={saving}>Aandeel aanmaken</button>
         </div>
       </form>
+      <p className="card-note">Na het aanmaken opent het dossier bij Inrichten, stap 1.</p>
       </section>
     </div>
   </>;
+}
+
+// Een voorgestelde identifier staat als één leesbare regel; "Wijzigen" klapt de velden open.
+// De velden blijven altijd in het formulier, zodat het voorstel meegaat bij aanmaken.
+function ProviderIdentifier({ index, proposal, validFrom }: {
+  index: number; proposal: ListingProposal | undefined; validFrom: string | undefined;
+}) {
+  const [editing, setEditing] = useState(false);
+  const fields = <>
+    <label>Leverancier<input name={`${index}-provider`} maxLength={200} defaultValue={proposal?.provider} /></label>
+    <label>Leverancierscode<input name={`${index}-code`} maxLength={200} defaultValue={proposal?.provider_code} /></label>
+    <label>Geldig vanaf<input name={`${index}-valid_from`} type="date" defaultValue={proposal && validFrom} /></label>
+    <label>Geldig tot en met<input name={`${index}-valid_until`} type="date" /></label>
+  </>;
+  if (!proposal || !validFrom) {
+    return <details><summary>Leveranciersidentifier (optioneel)</summary><div className="field-grid">{fields}</div></details>;
+  }
+  return <div className="field-wide">
+    <p className="identifier-line">
+      Leveranciersidentifier: {proposal.provider.toUpperCase()} <span className="mono">{proposal.provider_code}</span>,
+      geldig vanaf {formatDate(validFrom)}
+      {!editing && <> · <button type="button" className="link" onClick={() => setEditing(true)}>Wijzigen</button></>}
+    </p>
+    <div className="field-grid" hidden={!editing}>{fields}</div>
+  </div>;
 }
 
 // Zoeken bij de leverancier: alleen een klik of Enter doet één request; typen doet niets.
@@ -206,7 +253,7 @@ function SearchResult({ match, disabled, onChoose }: {
       </table>
       </div>
       <p className="table-hint">Veeg opzij voor de hele tabel.</p>
-      <button type="submit">Formulier invullen</button>
+      <button type="submit" className="btn-primary">Formulier invullen</button>
       {problem && <p role="alert">{problem}</p>}
     </fieldset>
   </form>;

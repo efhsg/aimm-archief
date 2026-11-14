@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { PartReport, TodoPoint } from "@/components/dossier-overview";
 import { calendarPoint, type YearFacts } from "@/components/dossier-setup";
-import { Badge, Loading } from "@/components/ui";
+import { Badge, Loading, formatDateTime } from "@/components/ui";
 
 import {
   errorMessage,
@@ -55,10 +55,6 @@ export function groupDigits(value: string): string {
 
 function amount(value: string, currency: string | null): string {
   return currency ? `${groupDigits(value)} ${currency}` : groupDigits(value);
-}
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
 }
 
 // Na een kalendercorrectie kunnen de actuele periode en behouden historie hetzelfde label
@@ -305,7 +301,7 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
         {row.withdrawn.map((observation) => (
           <li key={observation.id} className="muted">
             Ingetrokken: document {amount(observation.value, observation.currency)} — {observation.location}
-            {" "}({observation.withdrawn_at ? formatDate(observation.withdrawn_at) : ""}: {observation.withdrawal_reason})
+            {" "}({observation.withdrawn_at ? formatDateTime(observation.withdrawn_at) : ""}: {observation.withdrawal_reason})
           </li>
         ))}
       </ul>
@@ -323,8 +319,8 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
           <ul>{row.history.map((item) => (
             <li key={item.id}>
               {SOURCE_LABEL[item.source]} {amount(item.value, item.currency)} — {item.reason}
-              {" "}(gekozen {formatDate(item.recorded_at)}
-              {item.withdrawn_at && `; ingetrokken ${formatDate(item.withdrawn_at)}: ${item.withdrawal_reason ?? ""}`})
+              {" "}(gekozen {formatDateTime(item.recorded_at)}
+              {item.withdrawn_at && `; ingetrokken ${formatDateTime(item.withdrawn_at)}: ${item.withdrawal_reason ?? ""}`})
             </li>
           ))}</ul>
         </details>

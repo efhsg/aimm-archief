@@ -7,6 +7,7 @@ export async function verifyNotesLock(page: Page) {
   const base = `/api/v1/securities/${securityId}`;
   let expired = false;
   let unlocks = 0;
+  let rereadFails = false;
   const now = "2026-11-12T10:00:00Z";
   const busy = {
     id: "55555555-5555-4555-8555-555555555555", security_id: securityId, filename: "bezig.pdf",
@@ -25,6 +26,7 @@ export async function verifyNotesLock(page: Page) {
       return route.fulfill({ status: 204 });
     }
     if (expired) return route.fulfill({ status: 401, json: { detail: "Niet ontgrendeld" } });
+    if (path === base && rereadFails) return route.fulfill({ status: 503, json: { detail: "Database niet beschikbaar" } });
     if (path === base) return route.fulfill({ json: {
       id: securityId, name: "Notitietest", symbol: "NOTE", exchange: "XAMS", currency: "EUR",
       is_fictitious: true, company_id: securityId, company_name: "Notitietest", isin: null, share_class: null,
@@ -86,9 +88,29 @@ export async function verifyNotesLock(page: Page) {
   await kept("POLLTEKST", "OPSLAGTEKST");
   await unlock();
   await kept("POLLTEKST", "OPSLAGTEKST");
+
+  // Na ontgrendelen mislukt het opnieuw lezen van het dossier: de tekst blijft staan,
+  // ook na Opnieuw proberen.
+  await editor.click();
+  await page.keyboard.type("HERLEESTEKST");
+  expired = true;
+  await notes.getByRole("button", { name: "Opslaan" }).click();
+  await expect(unlockHeading).toBeVisible();
+  rereadFails = true;
+  await unlock();
+  const reread = main.getByRole("alert").filter({ hasText: "Dossier opnieuw lezen mislukt" });
+  await expect(reread).toBeVisible();
+  await kept("POLLTEKST", "OPSLAGTEKST", "HERLEESTEKST");
+  await reread.getByRole("button", { name: "Opnieuw proberen" }).click();
+  await expect(reread).toBeVisible();
+  await kept("POLLTEKST", "OPSLAGTEKST", "HERLEESTEKST");
+  rereadFails = false;
+  await reread.getByRole("button", { name: "Opnieuw proberen" }).click();
+  await expect(reread).toHaveCount(0);
+  await kept("POLLTEKST", "OPSLAGTEKST", "HERLEESTEKST");
   await notes.getByRole("button", { name: "Opslaan" }).click();
   await expect(notes.getByRole("status").filter({ hasText: "Opgeslagen" })).toBeVisible();
   await expect(editor).toContainText("OPSLAGTEKST");
-  expect(unlocks).toBe(2);
+  expect(unlocks).toBe(3);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }

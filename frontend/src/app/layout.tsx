@@ -9,19 +9,23 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./globals.css";
 
+import { LockProvider } from "@/components/lock-state";
 import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
   title: "AIMM",
 };
 
-// Het kader: kop met logo en hoofdmenu; elke pagina levert zelf haar <main>.
+// Het kader: kop met logo, hoofdmenu en Vergrendelen; elke pagina levert zelf haar <main>.
+// De vergrendelstand geldt voor kop en pagina samen.
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="nl">
       <body>
-        <SiteHeader />
-        {children}
+        <LockProvider>
+          <SiteHeader />
+          {children}
+        </LockProvider>
       </body>
     </html>
   );
