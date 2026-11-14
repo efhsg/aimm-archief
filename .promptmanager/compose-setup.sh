@@ -7,7 +7,10 @@
 #
 # Het script zorgt alleen voor een .env met COMPOSE_PROJECT_NAME=<naam>; het start
 # niets en schrijft geen geheimen naar de uitvoer. Opnieuw draaien geeft hetzelfde
-# resultaat. docker/setup-env.sh blijft de enige generator van env-bestanden:
+# resultaat. De worktree krijgt geen geheimen van aimm-dev, behalve de EODHD-sleutel:
+# de laatste niet-lege EODHD_API_KEY uit de .env van de hoofdmap komt als één regel
+# in de .env, tenzij daar al een niet-lege staat. Zonder sleutel in de hoofdmap komt er
+# niets bij. docker/setup-env.sh blijft de enige generator van env-bestanden:
 # - geen .env: een nieuwe met deze naam;
 # - .env met deze naam: alleen ontbrekende waarden aanvullen;
 # - .env met een andere naam (bijvoorbeeld gekopieerd van de hoofdmap): hernoemen naar
@@ -63,5 +66,23 @@ configured=$(env_name)
 if [ "$configured" != "$name" ]; then
     echo ".env heeft na de setup project '${configured:-geen}' in plaats van '$name'." >&2
     exit 1
+fi
+
+# Alleen de EODHD-sleutel uit de .env van de hoofdmap; de waarde komt nooit in de uitvoer.
+eodhd_key() { sed -n 's/^EODHD_API_KEY=\(..*\)$/\1/p' "$1" 2>/dev/null | tail -n 1; }
+main_env="$(dirname "$common_dir")/.env"
+if [ -n "$(eodhd_key .env)" ]; then
+    echo "EODHD-sleutel stond al in .env."
+else
+    key=
+    [ ! -f "$main_env" ] || [ ! -r "$main_env" ] || key=$(eodhd_key "$main_env")
+    if [ -n "$key" ]; then
+        # Een laatste regel zonder regeleinde zou met de nieuwe regel versmelten.
+        [ -z "$(tail -c 1 .env)" ] || echo >>.env
+        printf 'EODHD_API_KEY=%s\n' "$key" >>.env
+        echo "EODHD-sleutel overgenomen uit de hoofdmap."
+    else
+        echo "Geen EODHD-sleutel in de hoofdmap; zoeken en importeren werken hier niet."
+    fi
 fi
 echo "Compose-setup geslaagd: project $name."
