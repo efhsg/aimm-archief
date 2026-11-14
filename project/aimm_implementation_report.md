@@ -3463,3 +3463,75 @@ Zelfcontrole: geen.
 `sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
 is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API of database gewijzigd en
 geen dependency toegevoegd.
+
+## Redesign C3 bevestiging — herstel R6-F1 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van deze ronde
+`2a4c190750401270e2e6bdd8ffbb4711d972dc96`. Regressiecontrole in `6ac5098`, herstel en
+uitgebreide controle in `08497b8`. De geaccepteerde spec blijft ongewijzigd (SHA-256
+`6cc4fe952b1d88e1488f0de00c2d137b2c33eb76ad5901f82405d2ab7e1221b4`).
+
+### Oorzaak en herstel
+
+De tabel monteerde alleen de gefilterde regels. Bij Toon "Aandacht nodig" verwijderde
+`attention: null` na een succesvolle herlezing daardoor ook het open formulier. De opruiming
+van het formulier wiste bovendien de markering voor onopgeslagen invoer. Een lege kalender,
+een verdwenen combinatie of een verdwenen boekjaaroptie kon hetzelfde veroorzaken.
+
+`frontend/src/components/security-confirmation.tsx` houdt het open blok nu onder dezelfde
+componentsleutel gemonteerd. Alleen de actuele filterregels zijn als tabelregel zichtbaar.
+Valt de regel buiten Toon, dan blijft het blok staan met begrip, boekjaar, een uitleg en
+"Sluiten". Dit is een extra toestand zonder apart artboard; het normale scherm verandert niet.
+De lege filteruitkomst blijft zichtbaar en de status, bronwaarden en tellingen volgen de
+nieuwste API-uitkomst. De eenheid in de kop omvat ook de waarden in het behouden open blok.
+
+Verdwijnt de combinatie helemaal uit de API, dan blijft de context van de oorspronkelijke
+regel bewaard. Het formulier behoudt zijn invoer en wijzigingsmarkering, maar toont geen oude
+bronkeuzes of toelichting als actuele gegevens. Opslaan is dan zowel in de knop als in de
+submit-handler geblokkeerd. Zodra dezelfde combinatie terugkomt, gebruikt het blok opnieuw de
+actuele gegevens en kan de gebruiker verder. Opslaan, Annuleren en expliciet Verwerpen sluiten
+het blok zoals voorheen. Sluiten met onopgeslagen invoer loopt door de bestaande bevestiging.
+
+### Regressiecontrole en zelfcontrole
+
+`frontend/tests/document-reader.ts` breidt de bestaande Chromium-keten met fictieve API-data uit:
+
+- Open Waarneming vastleggen onder "Aandacht nodig" en vul alle velden in. Laat hetzelfde
+  herlaadpad als na een import een bruikbare combinatie met `attention: null` teruggeven.
+  Het formulier behoudt alle zes velden; de regel verdwijnt correct uit de filteruitkomst.
+- De browserwaarschuwing blijft actief. Toon naar Alles vraagt bevestiging; Blijven behoudt
+  de invoer. Ook zonder kalender en combinatie blijft de invoer staan en staat Opslaan uit.
+- Na terugkeer van de combinatie verstuurt Opslaan de oorspronkelijke document-ID, pagina,
+  waarde, valuta, correctiebron en reden. Alleen het geslaagde API-antwoord sluit het blok.
+- Een nieuwe opening begint leeg. Annuleren wist de wijzigingsmarkering. Als het gekozen
+  boekjaar als optie verdwijnt, blijft de nieuwe invoer behouden onder de actuele filterstand;
+  expliciet Verwerpen verwijdert haar en sluit het blok.
+
+Zelfcontrole op de herstel-diff: alle verwijder- en vervangpaden nagelopen (lege filteruitkomst,
+gewijzigde boekjaren en periodesleutels, ontbrekende combinatie, lege kalender, succesvolle en
+mislukte herlezing, opslaan, annuleren, sluiten, Verwerpen en opnieuw openen). Twee punten
+meegenomen: de eenheid omvat het behouden blok en Sluiten blijft bereikbaar buiten het filter.
+De bestaande controles voor bronidentiteit, een nieuwer boekjaar, mislukte herlezingen en
+hetzelfde formulier opnieuw openen na Verwerpen blijven onderdeel van de geslaagde browserketen.
+De kalendercomponent en haar bevestigingspad blijven ongewijzigd gemonteerd. Zonder open blok
+blijft bij de eerste lezing het nieuwste boekjaar de standaard.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log / beslissende uitvoer |
+|---|---|---|---|
+| `sh scripts/verify-browser.sh` | `6ac5098`, test vóór herstel | 1, verwacht | `artifacts/verify-browser-20261114T220431Z.log`: `document-reader.ts:304`, Reden "Bewaren na import" niet gevonden na de succesvolle herlezing |
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint src/components/security-confirmation.tsx tests/document-reader.ts` vanuit `frontend/` | `08497b8` | 0 | console, geen fouten |
+| `sh scripts/verify-select.sh 2a4c190750401270e2e6bdd8ffbb4711d972dc96` | `08497b8` | 0 | selecteert `check.sh`, `verify-f2.1.sh` en `verify-browser.sh` |
+| `sh scripts/verify-f2.1.sh` | `08497b8`, schone werkboom bij start en einde | 0 | `artifacts/verify-f2.1-20261114T220817Z.log`: `F2.1 VERIFICATIE GESLAAGD` |
+| `sh scripts/verify-browser.sh` | `08497b8`, schone werkboom bij start en einde | 0 | `artifacts/verify-browser-20261114T220817Z.log`: `1 passed (56.7s)` en `BROWSER VERIFICATIE GESLAAGD` |
+
+Beide wegwerpprojecten zijn door de scripts opgeruimd; hun logs melden geen achtergebleven
+containers, volumes, netwerken of images. Er is geen wijziging aan spec, bronregel, backend,
+API of database en geen nieuwe dependency. `project/aimm_todo.md` blijft in de lus onaangeraakt.
+
+Open voor de server: `sh scripts/check.sh` en de acceptatiefase, inclusief de droge live-proef
+en de eigenaarstest met openbare bronnen. De bouwer heeft conform `testing.md` geen
+acceptatieomgeving of live-script gestart. Deze regressie gebruikt fictieve API-antwoorden;
+de echte ESEF-import zelf is hiermee niet opnieuw bewezen. De onafhankelijke review volgt in
+een andere sessie.
