@@ -1151,6 +1151,10 @@ dd {
     display: block;
   }
 
+  :is(th, td).phone-only {
+    display: table-cell;
+  }
+
   .phone-only .badge {
     margin-left: 0;
   }

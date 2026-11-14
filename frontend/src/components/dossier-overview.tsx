@@ -269,6 +269,15 @@ function Trend({ name, years, cells }: { name: string; years: Period[]; cells: C
   );
 }
 
+// Op een telefoon staat het nieuwste boekjaar na Verloop; de cel staat daarom twee keer in de
+// rij, elk alleen zichtbaar op zijn eigen breedte.
+function FigureCell({ cell, unit, className }: { cell: Cell; unit: string | null; className: string }) {
+  if (!cell.value) return <td className={className}>—</td>;
+  const shown = figure(cell.value);
+  return <td className={className}>{shown.text}
+    {unit === null && <span className="cell-sub">{shown.unit}</span>}</td>;
+}
+
 function KeyFigureTable({ snapshot }: { snapshot: SnapshotInfo }) {
   const all = snapshotYears(snapshot);
   const columns = all.slice(0, 2);
@@ -289,9 +298,9 @@ function KeyFigureTable({ snapshot }: { snapshot: SnapshotInfo }) {
       <table className="table key-figures" aria-label="Kerncijfers">
         <thead><tr>
           <th scope="col">Begrip</th>
-          {columns.map((year, index) =>
-            <th key={year.label} scope="col" className={index === 0 ? "num" : "num phone-hide"}>{year.label}</th>)}
+          {columns.map((year) => <th key={year.label} scope="col" className="num phone-hide">{year.label}</th>)}
           <th scope="col">Verloop {first === last ? first : `${first ?? ""}–${last ?? ""}`}</th>
+          {columns[0] && <th scope="col" className="num phone-only">{columns[0].label}</th>}
           <th scope="col" className="phone-hide">Herkomst</th>
         </tr></thead>
         <tbody>{rows.map((row) => {
@@ -300,15 +309,10 @@ function KeyFigureTable({ snapshot }: { snapshot: SnapshotInfo }) {
           return (
             <tr key={row.concept}>
               <th scope="row">{row.name}{status && <span className="phone-only"><Badge>{status}</Badge></span>}</th>
-              {row.columns.map((cell, index) => {
-                const className = index === 0 ? "num" : "num phone-hide";
-                const key = columns[index]?.label ?? index;
-                if (!cell.value) return <td key={key} className={className}>—</td>;
-                const shown = figure(cell.value);
-                return <td key={key} className={className}>{shown.text}
-                  {unit === null && <span className="cell-sub">{shown.unit}</span>}</td>;
-              })}
+              {row.columns.map((cell, index) =>
+                <FigureCell key={columns[index]?.label ?? index} cell={cell} unit={unit} className="num phone-hide" />)}
               <td><Trend name={row.name} years={trendYears} cells={row.trend} /></td>
+              {newest && <FigureCell cell={newest} unit={unit} className="num phone-only" />}
               <td className="phone-hide">{newest?.value ? origin(newest.value) : status ? <Badge>{status}</Badge> : "—"}</td>
             </tr>
           );

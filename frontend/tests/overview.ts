@@ -272,6 +272,8 @@ export async function verifyOverview(page: Page) {
   await page.setViewportSize({ width: 375, height: 800 });
   await tab("Overzicht").click();
   await expect(figuresTable).toBeVisible();
+  // Op een telefoon: Begrip, Verloop en het nieuwste boekjaar, in die volgorde.
+  await expect(figuresTable.locator("thead th:visible")).toHaveText(["Begrip", /^Verloop /, "2025"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 
