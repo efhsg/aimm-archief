@@ -242,7 +242,7 @@ export async function verifyOverview(page: Page) {
   hold("security");
   await page.getByRole("banner").getByRole("button", { name: "Vergrendelen" }).click();
   await main.getByLabel("API-sleutel").fill("fixture-sleutel");
-  await main.getByRole("button", { name: "Ontgrendelen" }).click();
+  await main.getByRole("button", { name: "Ontgrendelen", exact: true }).click();
   await tab("Overzicht").click();
   const setup = overview.getByRole("region", { name: "Inrichten", exact: true });
   await expect(latest).toContainText("Na ontgrendelen");
