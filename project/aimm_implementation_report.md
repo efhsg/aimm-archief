@@ -2351,3 +2351,138 @@ blijft dus open voor de acceptatiefase.
 
 Zelfcontrole: normaal pad (eerste `open()`, vanaf een ander dossier) en faalgeval (tweede
 `open()`, na de 401 op hetzelfde pad) nagelopen; geen extra punten.
+
+## Redesign B2 overzicht — bouw (14 november 2026)
+
+Opdracht: [redesign-b2-overzicht](../.ai/features/redesign-b2-overzicht/spec.md), SHA-256
+`d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1b2894`. Broncommit `4410db5`.
+Codecommits: `fb48e95` (bouw), `edad744` (test en knopgrootte), `047e778` (dekkingsraster op
+een telefoon).
+
+### Wat is gebouwd
+
+- **Indeling.** De tegels "In één oogopslag" zijn weg. Het Overzicht is een region met links
+  het hoofdblok (Inrichten zonder snapshot, anders Kerncijfers) en rechts Te doen, Laatste
+  notitie en Dekking. Onder 1024 px is het één kolom met Te doen bovenaan.
+- **Eén laadregel.** `SourceGate` in `ui.tsx` is het mechanisme van Inrichten, nu gedeeld: een
+  bron die niet laadde geeft "*kaart* is onbekend: *bron* is niet geladen; zie *onderdeel*.",
+  een bron die (her)laadt geeft `Loading`. Bronnen per kaart: Inrichten (het aandeel,
+  Bedrijfsdata, Bevestiging), Kerncijfers (Snapshots), Te doen (Documenten, Bevestiging,
+  Bedrijfsdata), Laatste notitie (Notities), Dekking (Bevestiging). Snapshots en Notities
+  melden een herlezing nu als laden, zoals Bevestiging en Bedrijfsdata al deden; het dossier
+  meldt het opnieuw lezen van het aandeel na Opnieuw proberen.
+- **Kerncijfers.** Eenheid in de kop als alle getoonde waarden haar delen; kolommen Begrip,
+  twee nieuwste boekjaren, Verloop en Herkomst; op een telefoon Begrip, nieuwste jaar en
+  Verloop, met de statusbadge onder de naam. Verloop is inline SVG vanaf nul, geschaald op de
+  grootste absolute waarde in de rij, negatief onder een nullijn, met een toegankelijke naam
+  die elke waarde noemt. Voetregel met peildatum (`formatDate`), badge "onvolledig" en "Naar
+  Snapshots".
+- **Te doen.** Kaart met aantal; per punt onderdeel, Nederlandse begripsnaam met periode,
+  badge, reden en knop. Punten met hetzelfde begrip, dezelfde status en dezelfde reden worden
+  één punt ("Leasebetalingen 2024–2025"). Het eerste punt krijgt de primaire knop, behalve
+  zolang Inrichten er staat: dat blok heeft dan zelf de primaire knop.
+- **Laatste notitie.** Uit de lijst van Notities; "Openen" stuurt een verzoek aan Notities dat
+  dezelfde route volgt als een klik in de lijst (`leave(() => openNote(id))`).
+- **Dekking.** Raster van de vijf begrippen tegen de vijf nieuwste boekjaren uit Bevestiging,
+  met ✓, ? of – en tekst voor schermlezers, legenda en "Huidige stand; een nieuw snapshot legt
+  deze vast."
+- **Begripsnamen.** Eén tabel `conceptName` in `dossier-overview.tsx`; een onbekende sleutel
+  blijft zichtbaar als sleutel (mono).
+- **ui.md**: Grafiek, Begripsnamen in het Nederlands en de termen verloop, dekking en telt /
+  telt niet.
+- **`scripts/import-dossier.mjs`** controleert na het snapshot: geen tegels, vijf verlopen,
+  Te doen geladen, Dekking met "x van y bruikbaar" gelijk aan het aantal cellen met ✓, en
+  maakt beelden van het Overzicht op 1280 en 375 px, licht en donker (`views`, met de
+  overloopmeting op 375 px).
+- **Nieuwe browsertest** `frontend/tests/overview.ts` (stap in de smoketest, nagebootste API)
+  voor acceptatie 2–7: staafjes en naam van het verloop, het samengevoegde punt, `Loading` in Te
+  doen en Dekking tijdens het herlezen van Bevestiging na het bevestigen van een boekjaar,
+  `Loading` in Laatste notitie na opslaan, Openen met eerst de vraag bij onopgeslagen tekst,
+  het aantal ✓ en geen overloop op 375 px.
+
+### Bewuste keuzes en afwijkingen van de tekst
+
+- **Meldingen.** De spec vraagt voor elke kaart "*kaart* is onbekend: …". Daardoor wijzigen
+  twee bestaande meldingen: "De stand is onbekend: …" (Inrichten) en "De snapshots zijn niet
+  geladen; zie Snapshots." (Kerncijfers). Ook de regel "Niet geladen: …" onder Te doen vervalt:
+  Te doen toont nu niets zolang een bron niet geladen is. Geen test of script steunde op die
+  teksten (`grep`).
+- **Het aandeel als bron** telt alleen bij Inrichten. Een herlezing van het aandeel na
+  ontgrendelen wordt niet als laden gemeld; het overzicht is dan nog verborgen.
+- **Documenten** meldt een herlezing (de poll bij een lopende extractie) niet als laden; de spec
+  noemt Documenten niet bij de bronnen, en anders knippert Te doen elke 3 s.
+- **Samenvoegen** gebeurt ook op status: twee punten met dezelfde reden en een andere status
+  blijven apart, zodat de badge klopt.
+- De tabbladaantallen tellen de samengevoegde punten.
+
+### Vergelijking met de artboards
+
+Beelden met een eenmalige proef in een eigen wegwerpproject: `artifacts/screens-b2.sh` met
+`artifacts/run141/screens.mjs`; bestanden in `artifacts/run141/b2-screens/`. Inrichten op het
+geseede aandeel; het overzicht met snapshot via een nagebootste API met vijf boekjaren en de
+cijfers van het artboard. Gemeten op beide: `scrollWidth` 1280/1280 en 375/375, licht en donker;
+het dekkingsraster op 375 px 341/341 binnen zijn vak.
+
+Wat overeenkomt met Dossier-nieuw, Telefoon-Dossier-nieuw en de donkere varianten: Kerncijfers
+links met "mln EUR" in de kop, de kolommen 2025, 2024, Verloop 2021–2025 en Herkomst, staafjes
+met het nieuwste donker, "—" en de badge bij Leasebetalingen, en de voetregel met peildatum,
+"onvolledig" en "Naar Snapshots". Rechts Te doen met aantal, eerste knop gevuld en tweede licht,
+Laatste notitie met "Openen", en Dekking met "19 van 25 bruikbaar", raster en legenda. Op de
+telefoon de volgorde Te doen, Kerncijfers, Laatste notitie, Dekking. Dossier-inrichten-nieuw:
+Inrichten links met "stap n van 5", rechts Laatste notitie en Dekking met "Verschijnt zodra de
+boekjaarkalender is bevestigd."
+
+Afwijkingen en waarom:
+
+- **Koers en Dividend** ontbreken: bundel D.
+- **Te doen bij Inrichten.** Het artboard van Inrichten toont geen Te doen; de spec vraagt Te
+  doen altijd rechts. Zolang Inrichten er staat, heeft Te doen geen gevulde knop.
+- **Kolomvolgorde op de telefoon**: Begrip, 2025, Verloop in plaats van Begrip, Verloop, 2025.
+  De kolommen verbergen per breedte; een andere volgorde zou een tweede tabel vragen.
+- **Dekking toont "–" als "telt niet" in neutrale kleur**, niet rood "ontbrekend" (keuze 3).
+- **Begripsnamen in Dekking** zijn die van Kerncijfers ("Bedrijfsresultaat (IFRS)",
+  "Nettowinst gewone aandeelhouders"), niet de kortere van het artboard: één naam per begrip.
+- **Jaarkoppen** in Dekking zijn het volledige label (2025), niet "25".
+- **Herkomst "ESEF · keuze nodig"** van het artboard is er niet: Herkomst toont de herkomst van
+  de opgenomen waarde; een keuze die nu nodig is staat in Te doen en Dekking (keuze 1).
+- **Laatste notitie zonder bronverwijzingen** (keuze 4).
+- **"Verschijnt zodra …"** staat links uitgelijnd, niet gecentreerd.
+- **Een derde punt in Te doen** (EODHD-identifier) en het aantal bij Gegevens komen uit de
+  nagebootste data zonder EODHD-identifier, niet uit het ontwerp.
+
+### Controles
+
+Selectie: `sh scripts/verify-select.sh` (op `fb48e95`) gaf `check.sh`, `verify-f2.1.sh` en
+`verify-browser.sh`; na de herstelcommits `sh scripts/verify-select.sh edad744` gaf `check.sh` en
+`verify-browser.sh`. Volgens de lusregel is `check.sh` niet apart gedraaid; de server meet die.
+
+| Commando | Bron | Exit | Log onder `artifacts/` |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint .` (frontend) | elke commit | 0 | — |
+| `sh scripts/verify-f2.1.sh` | `fb48e95` | 0 | `verify-f2.1-20261114T032448Z.log` |
+| `sh scripts/verify-browser.sh` | `fb48e95` | 1 | `verify-browser-20261114T032448Z.log` |
+| `sh scripts/verify-browser.sh` | `edad744` | 0 | `verify-browser-20261114T032653Z.log` |
+| `sh artifacts/screens-b2.sh` (eenmalige proef) | `047e778` | 0 | `screens-b2-20261114T032855Z.log` |
+| `sh scripts/verify-browser.sh` | `047e778` | 0 | `verify-browser-20261114T032953Z.log` |
+| `node --check scripts/import-dossier.mjs` | `047e778` | 0 | — |
+
+De eerste browserproef faalde in de nieuwe overzichtstest: die verwachtte twee punten, de
+nagebootste API gaf er drie (ook "EODHD-identifier" van Gegevens). De test telt nu alleen de
+punten van Bevestiging; de app was niet fout.
+
+Beslissende uitvoer van de laatste browserproef:
+
+```text
+1 passed (37.5s)
+Bronversie 047e77891e1a7d60bfa640de3842fd7d2feea917, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+```
+
+Open: de droge live-proef `verify-f2.6-live.sh --dry-run` met de nieuwe controles in
+`import-dossier.mjs` is niet door de bouwer gedraaid. Ze hoort bij de Acceptatietest eigenaar
+en `verify-select.sh` selecteert haar niet.
+
+Zelfcontrole: 2 punten hersteld (Correct: dekkingsraster liep op 375 px buiten de kaart;
+KISS: ongebruikte klasse `setup` en CSS van de tegels en de oude kop van Inrichten weg).
+Normaal pad (snapshot, herlezen, Openen) en faalgevallen (bron niet geladen, onopgeslagen
+tekst) nagelopen in de browsertest. Todo bleef ongemoeid.
