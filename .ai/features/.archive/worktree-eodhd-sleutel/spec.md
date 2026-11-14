@@ -9,7 +9,7 @@ EODHD-sleutel, dus zoeken en importeren zijn op een featurebranch niet te testen
 Erwin elke keer de sleutel met de hand toevoegt.
 **Besluit van Erwin (14 november 2026):** de sleutel blijft buiten Git, maar staat wel in de
 `.env` van een featurebranch.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Resultaat
 
@@ -51,11 +51,11 @@ Nieuwe gevallen in de bestaande wegwerpclone. De hoofdmap van de clone krijgt da
 
 ### 3. Documentatie
 
-- [README → PromptManager-worktree](../../../README.md#promptmanager-worktree): de setup neemt
+- [README → PromptManager-worktree](../../../../README.md#promptmanager-worktree): de setup neemt
   alleen de EODHD-sleutel over uit de hoofdmap; de zin "geen sleutels van aimm-dev" wordt
   "geen geheimen van aimm-dev, behalve de EODHD-sleutel".
 - Dezelfde aanpassing in de kopcommentaren van `compose-setup.sh` en `acceptance-start.sh`.
-- [security.md](../../../.claude/rules/security.md): één regel dat een PromptManager-worktree
+- [security.md](../../../../.claude/rules/security.md): één regel dat een PromptManager-worktree
   alleen de EODHD-sleutel van de hoofdmap krijgt, en dat zoeken en importeren daar credits
   kosten.
 
