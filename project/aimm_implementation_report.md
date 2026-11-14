@@ -2855,6 +2855,8 @@ geen horizontale overloop (regels "BEELD … geen horizontale overloop").
 | `sh scripts/verify-browser.sh` | `37c4343` | 0 | `artifacts/verify-browser-20261114T125558Z.log` (1 passed) |
 | `sh scripts/verify-f2.6-live.sh --dry-run` | `37c4343` | 1 | `artifacts/verify-f2.6-live-20261114T125558Z.log`: statusregel niet gevonden, tabblad verborgen |
 | `sh scripts/verify-f2.6-live.sh --dry-run` | `440033d` | 0 | `artifacts/verify-f2.6-live-20261114T125823Z.log`: "F2.6 LIVE DROGE RUN GESLAAGD" |
+| `sh scripts/verify-f2.6.sh` | `440033d` | 1 | `artifacts/verify-f2.6-20261114T130023Z.log`: alleen de broncontrole, het verslag was tijdens de run gewijzigd |
+| `sh scripts/verify-f2.6.sh` | `591f787` (alleen dit verslag na `440033d`) | 0 | `artifacts/verify-f2.6-20261114T130128Z.log`: "F2.6 VERIFICATIE GESLAAGD" |
 
 `sh scripts/check.sh` draait de server zelf na deze stap. Zelfcontrole: 1 punt hersteld (Correct:
 de sleutelblokkade kwam tijdens het lezen nog uit de oude lezing).
