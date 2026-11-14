@@ -2912,7 +2912,7 @@ dat de API niet bereikt; nu via de browser-origin).
 
 ## Redesign C2 documenten — bouw (14 november 2026)
 
-Opdracht: [redesign-c2-documenten](../.ai/features/redesign-c2-documenten/spec.md), SHA-256
+Opdracht: [redesign-c2-documenten](../.ai/features/.archive/redesign-c2-documenten/spec.md), SHA-256
 `036327ee66245626164a80b17c80dc26b1a9ea1c5111a5b44c8dbb8187e38b99`. Broncommit `db82245`.
 Bouwcommits `ed4b1d8` en `e9ccb82`.
 

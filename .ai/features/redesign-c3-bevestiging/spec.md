@@ -2,7 +2,7 @@
 
 **Sluit:** geen acceptatie-ID; derde deel van bundel C uit de
 [bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
-**Volgt op:** [C2](../redesign-c2-documenten/spec.md); gebruikt `formatPeriod` uit
+**Volgt op:** [C2](../.archive/redesign-c2-documenten/spec.md); gebruikt `formatPeriod` uit
 [C1](../.archive/redesign-c1-onderdelen/spec.md) en de Nederlandse begripsnamen uit
 [B2](../.archive/redesign-b2-overzicht/spec.md).
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de

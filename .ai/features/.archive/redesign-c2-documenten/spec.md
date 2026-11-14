@@ -1,17 +1,17 @@
 # Redesign C2 — Documenten en lezer
 
 **Sluit:** geen acceptatie-ID; tweede deel van bundel C uit de
-[bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
-Bevindingen B9 en B10 uit de [UX-evaluatie](../../../project/evaluaties/fase-2/ux-ui.md).
-**Volgt op:** [C1](../.archive/redesign-c1-onderdelen/spec.md) (`formatPeriod` en de regels uit A).
+[bouwvolgorde van het redesign](../../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
+Bevindingen B9 en B10 uit de [UX-evaluatie](../../../../project/evaluaties/fase-2/ux-ui.md).
+**Volgt op:** [C1](../redesign-c1-onderdelen/spec.md) (`formatPeriod` en de regels uit A).
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de open vragen en de keuzes.
 **Ontwerp:** artboards Documenten-nieuw, Documenten-nieuw-donker, Telefoon-Documenten-nieuw (en
 -donker), Telefoon-Documentenlijst-nieuw, en de blokken Documenten in Toestanden-nieuw.
 Screenshots buiten Git in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij
 de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
-[ui.md](../../../.claude/rules/ui.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+[ui.md](../../../../.claude/rules/ui.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Open vragen uit redesign-ui.md
 
@@ -117,4 +117,4 @@ Herstelrondes: 3
 ## Buiten deze opdracht
 
 - Zoeken in documenten zelf; alleen de plek van het veld verandert.
-- Bevestiging ([C3](../redesign-c3-bevestiging/spec.md)).
+- Bevestiging ([C3](../../redesign-c3-bevestiging/spec.md)).
