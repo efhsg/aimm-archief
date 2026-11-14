@@ -93,7 +93,9 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [ ] **Redesign van de schermen** — buiten de nummering, na de evaluatie van fase 2. Na opdracht 1 vier bundels (A–D) volgens de [bouwvolgorde](opdrachten/redesign-ui.md#bouwvolgorde), één tegelijk.
   - [x] **1. Inrichten** — [Spec](../.ai/features/.archive/redesign-1-inrichten/spec.md). Gebouwd in run 136 (review PASS na acht herstelrondes, acceptatie AKKOORD), op 14 november door Erwin geaccepteerd en gereleased (merge `e238835`, `artifacts/release-20261113T235438Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-1-inrichten/implementation/report.md).
   - [x] **A. Basis en schermen buiten het dossier** — [Spec](../.ai/features/.archive/redesign-a-basis/spec.md). Gebouwd in run 137 (review PASS na één herstelronde, acceptatie ONVOLLEDIG: geen donkere artboards voor deze schermen), op 14 november door Erwin geaccepteerd en gereleased (merge `3d4e819`, `artifacts/release-20261114T013642Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-a-basis/implementation/report.md).
-  - [ ] **B. Dossier als tabbladen en Overzicht** — eerstvolgende.
+  - [ ] **B. Dossier als tabbladen en Overzicht** — in twee specs.
+    - [x] **B1. Tabbladen** — [Spec](../.ai/features/.archive/redesign-b1-tabbladen/spec.md). Gebouwd in run 140 (review PASS na twee herstelrondes, acceptatie AKKOORD), op 14 november door Erwin geaccepteerd en gereleased (merge `4c8f3d8`, `artifacts/release-20261114T031230Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-b1-tabbladen/implementation/report.md).
+    - [ ] **B2. Overzicht** — [Spec](../.ai/features/redesign-b2-overzicht/spec.md); eerstvolgende.
   - [ ] **C. Dossieronderdelen**
   - [ ] **D. Koers en dividend**
 
