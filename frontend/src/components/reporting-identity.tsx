@@ -22,6 +22,9 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
 }) {
   const [search, setSearch] = useState<Search>({ status: "idle" });
   const [saved, setSaved] = useState<string | null>(null);
+  // De juridische naam per LEI uit de zoekresultaten van deze sessie: de API bewaart die naam
+  // niet bij de bevestigde identifier, dus na bevestigen blijft hij hier zichtbaar.
+  const [names, setNames] = useState<Record<string, string>>({});
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -40,7 +43,10 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
     setSearch({ status: "searching" });
     try {
       const result = await searchReportingIdentity(security.id, query, controller.signal);
-      if (!controller.signal.aborted) setSearch({ status: "results", result, round: Date.now() });
+      if (controller.signal.aborted) return;
+      setSearch({ status: "results", result, round: Date.now() });
+      setNames((old) => ({ ...old, ...Object.fromEntries(result.candidates
+        .filter((candidate) => candidate.legal_name).map((candidate) => [candidate.identifier.code, candidate.legal_name])) }));
     } catch (error) {
       if (controller.signal.aborted) return;
       if (isUnauthorized(error)) onLocked();
@@ -48,7 +54,7 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
     }
   }
 
-  // De bevestigde identifiers met hun notering; de juridische naam bewaart de API niet.
+  // De bevestigde identifiers met hun notering; de juridische naam komt uit een zoekresultaat.
   const identities = security.listings.flatMap((listing) => listing.provider_identifiers
     .filter((identifier) => identifier.provider === "esef").map((identifier) => ({ identifier, listing })));
   const confirmed = identities.length > 0;
@@ -58,6 +64,7 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
     <div className="card-b">
     {identities.map(({ identifier, listing }) => <dl key={identifier.id} className="detail">
       <dt>LEI</dt><dd className="mono">{identifier.code}</dd>
+      <dt>Juridische naam</dt><dd>{names[identifier.code] ?? "Niet opgeslagen; zichtbaar na opnieuw zoeken"}</dd>
       <dt>Geldig vanaf</dt><dd>{formatDate(identifier.valid_from)}
         {identifier.valid_until && ` tot en met ${formatDate(identifier.valid_until)}`}</dd>
       <dt>Gekoppeld aan</dt><dd className="mono">{listing.symbol} {listing.exchange}</dd>

@@ -206,6 +206,9 @@ export default async function importDossier(page, flags, expect) {
   await identity.getByRole("radio", { name: "724500C9GNBV20UYRX36 kiezen", exact: true }).check();
   await identity.getByRole("button", { name: "Bevestigen", exact: true }).click();
   await expect(identity).toContainText("rapportage-identiteit bevestigd", { timeout: 60_000 });
+  // Na bevestigen blijft de juridische naam uit het zoekresultaat zichtbaar (Resultaat §3).
+  await expect(identity.locator("dl.detail")).toContainText("Juridische naam");
+  await expect(identity).not.toContainText("Niet opgeslagen; zichtbaar na opnieuw zoeken");
   await tab("Bedrijfsdata");
   await expect(section.getByRole("table")).toBeVisible();
   await expect(section.getByRole("link", { name: "Rapportage-identiteit zoeken", exact: true })).toHaveCount(0);
@@ -336,6 +339,9 @@ export default async function importDossier(page, flags, expect) {
     await expect(section).toContainText("Uitkomst onbekend");
     await expect(section).toContainText("De database is tijdelijk niet beschikbaar.");
     assert(statusReads > 0);
+    // De laadregel: na een leesfout toont de tabel geen oude stand (bereik, ESEF of tijdstip).
+    await expect(statusLine).toHaveText("Stand van de bedrijfsdata onbekend.");
+    await expect(section.locator("tbody")).not.toContainText(/boekjaren|Nog niet geïmporteerd| – |\d{2}:\d{2}/);
     assert.equal(requests.length, count + 1);
     await expect(all).toBeDisabled();
     await screenshot("onbekend-statusleesfout");

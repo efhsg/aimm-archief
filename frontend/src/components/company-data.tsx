@@ -307,7 +307,9 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     !results[p]?.needsRead && !blocked(p));
   const complete = PARTS.every((p) => ["geslaagd", "actueel"].includes(results[p]?.outcome ?? ""));
   const allBlocked = PARTS.every((p) => !!blocked(p));
-  const rows = local ? rowsOf(local, eodhdListing) : null;
+  // De laadregel: tijdens een (her)lezing en na een leesfout toont de tabel geen opgeslagen stand,
+  // alleen de datasets met hun handelingen en de uitkomsten van deze sessie.
+  const rows = local && reading === "read" ? rowsOf(local, eodhdListing) : null;
   return <section aria-label="Bedrijfsdata" className="card">
     <div className="card-h"><h3>Bedrijfsdata</h3>
       {local && <button disabled={busy || allBlocked || PARTS.some((p) => results[p]?.needsRead)}
@@ -331,28 +333,30 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
       {retry.length > 0 && <button disabled={busy} onClick={() => void run(retry)}>
         Mislukte onderdelen opnieuw proberen: {retry.join(", ")}</button>}
     </div>
-    {rows && <div className="table-box" tabIndex={0} role="region" aria-label={`Tabel ${listingLabel} verschuiven`}>
+    {local && <div className="table-box" tabIndex={0} role="region" aria-label={`Tabel ${listingLabel} verschuiven`}>
       <table className="table table-stack company-data" aria-label={`Bedrijfsdata ${listingLabel}`}>
         <thead><tr><th scope="col">Dataset</th><th scope="col">Opgeslagen bereik</th>
           <th scope="col">Laatste import</th><th scope="col" className="num">Feiten</th>
           <th scope="col">Actueel tot</th><th scope="col"><span className="visually-hidden">Handeling</span></th></tr></thead>
         <tbody>{PARTS.map((part) => {
-          const row = rows[part];
+          const row = rows?.[part];
           const cause = blocked(part);
+          // De ontbrekende sleutel komt uit de lezing en geldt alleen bij een geldige stand.
+          const shownCause = rows || part === "esef" || !eodhd ? cause : undefined;
           const result = results[part];
           return <tr key={part}>
             <td><strong>{NAME[part]}</strong>
-              {cause ? <Badge>geblokkeerd</Badge> : row.freshness !== "current" &&
+              {shownCause ? <Badge>geblokkeerd</Badge> : row && row.freshness !== "current" &&
                 <Badge>{row.freshness === "missing" ? "ontbreekt" : "verouderd"}</Badge>}
-              {cause && <span className="cell-sub">{cause}</span>}
-              {row.failure && <span className="cell-sub">{row.failure}</span>}
+              {shownCause && <span className="cell-sub">{shownCause}</span>}
+              {row?.failure && <span className="cell-sub">{row.failure}</span>}
               {result && <span role="status" className="cell-sub">{result.outcome}
                 {result.reason && <> · {result.reason}</>}</span>}
             </td>
-            <td>{row.range}</td>
-            <td>{row.last ? formatDateTime(row.last) : ""}</td>
-            <td className="num" data-label="Feiten">{row.facts === null ? "" : groupDigits(String(row.facts))}</td>
-            <td>{row.until ? formatDate(row.until) : ""}</td>
+            <td>{row?.range ?? ""}</td>
+            <td>{row?.last ? formatDateTime(row.last) : ""}</td>
+            <td className="num" data-label="Feiten">{row?.facts == null ? "" : groupDigits(String(row.facts))}</td>
+            <td>{row?.until ? formatDate(row.until) : ""}</td>
             <td className="stack-action">
               {part === "esef" && !esef
                 ? <a href="#gegevens" onClick={onIdentity}>Rapportage-identiteit zoeken</a>
