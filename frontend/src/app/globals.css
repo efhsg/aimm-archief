@@ -1077,6 +1077,7 @@ dd {
   border-bottom: 1px solid var(--border);
 }
 
+/* relative: ook de verborgen tekst "openstaand" (absoluut) blijft binnen de scrollende rij. */
 .dossier-tabs ul {
   position: relative;
   display: flex;

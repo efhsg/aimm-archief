@@ -309,14 +309,28 @@ export function DossierTabs({ reports, active, onClick, ref }: {
 }) {
   const points = allPoints(reports);
   const list = useRef<HTMLUListElement>(null);
+  // Bij een wissel en bij een andere breedte (draaien van de telefoon).
   useEffect(() => {
     const row = list.current;
-    const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!row || !tab) return;
-    if (tab.offsetLeft < row.scrollLeft) row.scrollLeft = tab.offsetLeft;
-    else if (tab.offsetLeft + tab.offsetWidth > row.scrollLeft + row.clientWidth) {
-      row.scrollLeft = tab.offsetLeft + tab.offsetWidth - row.clientWidth;
-    }
+    if (!row) return;
+    const align = () => {
+      const tab = row.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!tab) return;
+      const box = row.getBoundingClientRect();
+      const place = tab.getBoundingClientRect();
+      if (place.left < box.left) row.scrollLeft -= box.left - place.left;
+      else if (place.right > box.right) row.scrollLeft += place.right - box.right;
+    };
+    align();
+    const resize = new ResizeObserver(align);
+    resize.observe(row);
+    const tab = row.querySelector('[aria-current="page"]');
+    if (tab) resize.observe(tab);
+    window.addEventListener("resize", align);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", align);
+    };
   }, [active]);
   return (
     <nav ref={ref} aria-label="Onderdelen van het dossier" className="dossier-tabs" onClick={onClick}>
