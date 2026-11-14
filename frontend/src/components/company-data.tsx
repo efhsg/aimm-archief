@@ -23,7 +23,7 @@ type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsSt
 
 // De unieke geldige bronidentifier van vandaag en de notering waaronder die staat; de
 // import van de API kiest dezelfde notering.
-function source(security: Security, provider: string): { code: string; listingId: string } | null {
+export function source(security: Security, provider: string): { code: string; listingId: string } | null {
   const today = new Date().toISOString().slice(0, 10);
   const identifiers = security.listings.flatMap((listing) => listing.provider_identifiers
     .filter((item) => item.provider === provider && item.valid_from <= today &&

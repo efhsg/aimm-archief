@@ -7,6 +7,7 @@ import {
   DossierOverview, DossierTabs, partOf, useLatestSnapshot,
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
+import { MarketCards } from "@/components/dossier-market";
 import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
 import { useLock } from "@/components/lock-state";
@@ -184,6 +185,7 @@ export function SecurityDossier({ id, open = null }: {
     <div key="parts" className="dossier-parts" onClick={(event) => follow(event, true)}>
       {part("overzicht", <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports}
         security={state.refreshError ? "failed" : state.reading ? "loading" : "ready"}
+        market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock} />}
         onIdentity={() => setIdentityOpen(true)}
         onOpenNote={(noteId) => setNoteRequest((current) => ({ id: noteId, seq: (current?.seq ?? 0) + 1 }))} />)}
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}

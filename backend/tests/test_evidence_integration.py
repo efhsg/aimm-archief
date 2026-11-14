@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -194,8 +194,21 @@ def test_reading_company_data_makes_no_provider_requests(runtime: Runtime) -> No
         )
         for status in statuses
     ]
+    summary = use_cases.market_summary(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        listing_id=statuses[0].listing_id,
+        now=later,
+    )
 
     assert len(fake.urls) == 4
+    assert summary.prices.status.freshness == "stale"
+    assert summary.prices.last is not None
+    assert len(summary.prices.closes) == 1
+    assert summary.dividends.years == ()  # 2026 is het lopende jaar
+    assert summary.dividends.latest is not None
+    assert summary.dividends.latest.amount == Decimal("0.52")
     assert [s.freshness for s in statuses] == ["current"] * 4
     assert [s.freshness for s in stale] == ["stale"] * 4
     assert [c.facts.count for c in contents] == [1, 1, 0, 0]
@@ -237,6 +250,10 @@ def test_with_search_configured_only_a_search_reaches_the_provider(
         assert client.get(f"{path}/company-data").status_code == 200
         dataset = client.get(f"{path}/listings/{listing_id}/company-data/eod")
         assert dataset.status_code == 200
+        summary = client.get(f"{path}/listings/{listing_id}/market-summary")
+        assert summary.status_code == 200
+        assert summary.json()["prices"]["last"] is None
+        assert client.get(f"{path}/listings/{uuid4()}/market-summary").status_code == 404
         added = client.post(
             f"{path}/documents",
             params={

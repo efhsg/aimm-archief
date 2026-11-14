@@ -103,6 +103,12 @@ export function formatPeriod(start: string, end: string): string {
   return `${formatDate(start)} – ${formatDate(end)}`;
 }
 
+// Een bedrag of koers in Nederlandse notatie ("1.234,50"), met `min` tot `max` decimalen.
+// De API levert het getal als decimale tekst; alleen de weergave rondt af.
+export function formatAmount(value: string, min = 2, max = min): string {
+  return Number(value).toLocaleString("nl-NL", { minimumFractionDigits: min, maximumFractionDigits: max });
+}
+
 // De uitkomst van een handeling: één regel, met het tijdstip in de tekst.
 export function StatusLine({ children }: { children: ReactNode }) {
   return <p role="status" className="status-line">{children}</p>;

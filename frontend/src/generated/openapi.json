@@ -1020,6 +1020,71 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/listings/{listing_id}/market-summary": {
+      "get": {
+        "summary": "Market Summary",
+        "description": "Koers en dividend voor het overzicht; alleen lokale gegevens, zonder leverancier.",
+        "operationId": "market_summary_api_v1_securities__security_id__listings__listing_id__market_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "listing_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Listing Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/documents": {
       "get": {
         "summary": "List Documents",
@@ -3172,6 +3237,26 @@
         "title": "ChoiceResponse",
         "description": "Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken\nwaarneming kiest of haar periode in de kalender is gecorrigeerd (alleen zinvol bij de\nactuele keuze)."
       },
+      "ClosingPrice": {
+        "properties": {
+          "trade_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Trade Date"
+          },
+          "close": {
+            "type": "string",
+            "title": "Close"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trade_date",
+          "close"
+        ],
+        "title": "ClosingPrice",
+        "description": "Slotkoers zoals verhandeld (`close`) op één handelsdag."
+      },
       "CombinationResult": {
         "properties": {
           "concept": {
@@ -3735,6 +3820,76 @@
         ],
         "title": "DisputedValue",
         "description": "De waarde die een correctie betwist, met haar vindplaats: bronsoort, filing- of\nleverings-ID, bronpad en waarde. De bronwaarde zelf verandert niet."
+      },
+      "DividendSummary": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/DatasetStatus"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/DividendYear"
+            },
+            "type": "array",
+            "title": "Years"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatestDividend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "years",
+          "latest"
+        ],
+        "title": "DividendSummary",
+        "description": "Dividenden voor het overzicht: de laatste vijf volledige kalenderjaren, oplopend."
+      },
+      "DividendYear": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year",
+          "currency",
+          "amount"
+        ],
+        "title": "DividendYear",
+        "description": "Som van de dividenden per aandeel in één kalenderjaar van de ex-datum en één valuta.\n\n`amount` is None als een dividend van dat jaar geen bedrag of geen valuta heeft; dan is\nde som onbekend. `currency` is None alleen als geen enkel dividend van dat jaar een\nvaluta heeft."
       },
       "DocumentOriginResponse": {
         "properties": {
@@ -4691,6 +4846,69 @@
         "description": "Eén gewoon aandeel (één ISIN) met zijn noteringen, de primaire eerst."
       },
       "JsonValue": {},
+      "LastClose": {
+        "properties": {
+          "trade_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Trade Date"
+          },
+          "close": {
+            "type": "string",
+            "title": "Close"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trade_date",
+          "close",
+          "currency"
+        ],
+        "title": "LastClose",
+        "description": "De laatste koers met een slotkoers, in de valuta van de notering."
+      },
+      "LatestDividend": {
+        "properties": {
+          "ex_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Ex Date"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ex_date",
+          "amount",
+          "currency"
+        ],
+        "title": "LatestDividend"
+      },
       "Listing": {
         "properties": {
           "id": {
@@ -4846,6 +5064,23 @@
           "quote_unit"
         ],
         "title": "ListingRequest"
+      },
+      "MarketSummary": {
+        "properties": {
+          "prices": {
+            "$ref": "#/components/schemas/PriceSummary"
+          },
+          "dividends": {
+            "$ref": "#/components/schemas/DividendSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prices",
+          "dividends"
+        ],
+        "title": "MarketSummary",
+        "description": "Koers en dividend van één notering, alleen uit lokale gegevens."
       },
       "NoteConflictResponse": {
         "properties": {
@@ -5663,6 +5898,38 @@
         ],
         "title": "PriceObservation",
         "description": "Koers zoals verhandeld (`close`) en door de leverancier aangepast; valuta van de notering."
+      },
+      "PriceSummary": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/DatasetStatus"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastClose"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closes": {
+            "items": {
+              "$ref": "#/components/schemas/ClosingPrice"
+            },
+            "type": "array",
+            "title": "Closes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "last",
+          "closes"
+        ],
+        "title": "PriceSummary",
+        "description": "Koersen voor het overzicht: `closes` zijn de vijf jaar tot en met `last`, oplopend."
       },
       "ProviderIdentifier": {
         "properties": {

@@ -198,6 +198,70 @@ class DatasetContent:
 
 
 @dataclass(frozen=True, slots=True)
+class ClosingPrice:
+    """Slotkoers zoals verhandeld (`close`) op één handelsdag."""
+
+    trade_date: date
+    close: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class LastClose:
+    """De laatste koers met een slotkoers, in de valuta van de notering."""
+
+    trade_date: date
+    close: Decimal
+    currency: str
+
+
+@dataclass(frozen=True, slots=True)
+class PriceSummary:
+    """Koersen voor het overzicht: `closes` zijn de vijf jaar tot en met `last`, oplopend."""
+
+    status: DatasetStatus
+    last: LastClose | None
+    closes: tuple[ClosingPrice, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DividendYear:
+    """Som van de dividenden per aandeel in één kalenderjaar van de ex-datum en één valuta.
+
+    `amount` is None als een dividend van dat jaar geen bedrag of geen valuta heeft; dan is
+    de som onbekend. `currency` is None alleen als geen enkel dividend van dat jaar een
+    valuta heeft.
+    """
+
+    year: int
+    currency: str | None
+    amount: Decimal | None
+
+
+@dataclass(frozen=True, slots=True)
+class LatestDividend:
+    ex_date: date
+    amount: Decimal | None
+    currency: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class DividendSummary:
+    """Dividenden voor het overzicht: de laatste vijf volledige kalenderjaren, oplopend."""
+
+    status: DatasetStatus
+    years: tuple[DividendYear, ...]
+    latest: LatestDividend | None
+
+
+@dataclass(frozen=True, slots=True)
+class MarketSummary:
+    """Koers en dividend van één notering, alleen uit lokale gegevens."""
+
+    prices: PriceSummary
+    dividends: DividendSummary
+
+
+@dataclass(frozen=True, slots=True)
 class ImportResult:
     """`record` is None als de dataset actueel was en er geen request is gedaan."""
 
