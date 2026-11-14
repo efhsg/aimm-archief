@@ -2486,3 +2486,55 @@ Zelfcontrole: 2 punten hersteld (Correct: dekkingsraster liep op 375 px buiten d
 KISS: ongebruikte klasse `setup` en CSS van de tegels en de oude kop van Inrichten weg).
 Normaal pad (snapshot, herlezen, Openen) en faalgevallen (bron niet geladen, onopgeslagen
 tekst) nagelopen in de browsertest. Todo bleef ongemoeid.
+
+## Redesign B2 overzicht — herstel R1-F1, R1-F2 en R1-F3 (14 november 2026)
+
+Herstelronde vanaf `8d02be9`; de herstelcommit is `6467104`.
+
+### R1-F1 — catalogussleutels in Bevestiging en Snapshots
+
+Regel: Resultaat §8 en ui.md, begripsnamen in het Nederlands via de ene tabel. Nieuw is
+`ConceptLabel` naast `conceptName` in `dossier-overview.tsx`. Bevestiging (combinatie),
+Snapshots (opgenomen waarde en volledigheidscontrole) tonen nu de Nederlandse naam; een
+onbekende sleutel blijft in mono zichtbaar. De toegankelijke namen van de lijstitems houden de
+sleutel (beschermde invariant; `import-dossier.mjs` selecteert erop).
+
+### R1-F2 — oude stand na vergrendelen en ontgrendelen
+
+Regel: Resultaat §2, een kaart toont alleen een volledig geladen bron. Notities verhoogt bij
+vergrendelen de leesidentiteit, zodat de oude lijst na ontgrendelen als laden geldt. Snapshots
+en Documenten melden hun beginstand `loading` ook na opnieuw monteren, zoals Bevestiging al
+deed; zo tonen Kerncijfers en Te doen geen stand van vóór het vergrendelen.
+
+### R1-F3 — Te doen zonder boekjaarkalender
+
+Regel: Resultaat §2 en Te doen per oorzaak. Te doen behandelt Bevestiging als laden zolang de
+boekjaarkalender laadt, en als onbekend als die niet laadde (`todoState`). Dekking steunt alleen
+op Bevestiging en blijft dan staan.
+
+### Controles
+
+De overzichtstest (`frontend/tests/overview.ts`) controleert nu ook de Nederlandse naam in
+Bevestiging, Te doen in `Loading` met Dekking al geladen terwijl de kalender nog leest, en
+Laatste notitie en Kerncijfers in `Loading` na vergrendelen en ontgrendelen, met daarna de nieuwe
+notitie.
+
+| Commando | Commit | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit && pnpm exec eslint src tests` (frontend) | werkboom vóór `6467104` | 0 | — |
+| `sh scripts/verify-select.sh 8d02be9` | `6467104` | 0 | selecteert `verify-f2.1.sh`, `verify-browser.sh` |
+| `sh scripts/verify-f2.1.sh` | `6467104` | 0 | `verify-f2.1-20261114T033713Z.log` |
+| `sh scripts/verify-browser.sh` | `6467104` | 0 | `verify-browser-20261114T033801Z.log` |
+
+```text
+✓  1 tests/smoke.spec.ts:9:5 › ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren (37.4s)
+Bronversie 6467104b41df9834b4a7b08488e01a8aa5a5331d, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+```
+
+De eerste poging van `verify-browser.sh` startte niet: de logmap die ik had opgegeven, bestond
+niet meer. De tweede poging draaide normaal. De nieuwe testgevallen zijn niet eerst tegen de oude
+code gedraaid; dat ze de fout vangen, volgt uit de code en is niet waargenomen.
+
+Zelfcontrole: 1 punt hersteld (Compleet: Documenten had dezelfde ontbrekende laadmelding na
+opnieuw monteren als Snapshots). Todo bleef ongemoeid.
