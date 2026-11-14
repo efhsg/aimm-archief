@@ -23,7 +23,7 @@ type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsSt
 
 // De unieke geldige bronidentifier van vandaag en de notering waaronder die staat; de
 // import van de API kiest dezelfde notering.
-function source(security: Security, provider: string): { code: string; listingId: string } | null {
+export function source(security: Security, provider: string): { code: string; listingId: string } | null {
   const today = new Date().toISOString().slice(0, 10);
   const identifiers = security.listings.flatMap((listing) => listing.provider_identifiers
     .filter((item) => item.provider === provider && item.valid_from <= today &&
@@ -269,6 +269,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           }
           setResults((old) => ({ ...old, [part]: result }));
           setHandled(++count);
+          // De import staat vast; andere kaarten lezen opnieuw, ook als de statuslezing hierna faalt.
+          callbacks.current.onChanged?.();
         } catch (failure) {
           if (isUnauthorized(failure)) { callbacks.current.onLocked(); break; }
           const known = failure instanceof ApiError && failure.kind === "http" &&
@@ -288,7 +290,6 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           current = await read(new AbortController().signal);
           setLocal(current);
           setReading("read");
-          callbacks.current.onChanged?.();
         } catch (failure) {
           setResults((old) => ({ ...old, [part]: { ...old[part]!, needsRead: true } }));
           if (isUnauthorized(failure)) callbacks.current.onLocked();

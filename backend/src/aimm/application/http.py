@@ -109,6 +109,7 @@ from aimm.evidence.contracts import (
     InvalidSearchQueryError,
     InvalidSnapshotError,
     ManualObservation,
+    MarketSummary,
     MissingProviderIdentifierError,
     ObservationInput,
     OverviewRow,
@@ -1478,6 +1479,22 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
             prices=list(content.facts.prices),
             capital_actions=list(content.facts.capital_actions),
         )
+
+    @router.get("/listings/{listing_id}/market-summary")
+    def market_summary(security_id: UUID, listing_id: UUID) -> MarketSummary:
+        """Koers en dividend voor het overzicht; alleen lokale gegevens, zonder leverancier."""
+        try:
+            return use_cases.market_summary(
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                listing_id=listing_id,
+                now=datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except ListingNotFoundError:
+            raise HTTPException(status_code=404, detail="Notering niet gevonden") from None
 
     return router
 

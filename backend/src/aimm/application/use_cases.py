@@ -78,6 +78,7 @@ from aimm.evidence.contracts import (
     InstrumentMatch,
     InvalidDeliveryError,
     ManualObservation,
+    MarketSummary,
     MissingProviderIdentifierError,
     ObservationInput,
     PassageNotFoundError,
@@ -469,6 +470,23 @@ def company_dataset(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
         raise ListingNotFoundError
     with open_evidence() as evidence:
         return evidence.dataset(listing_id, dataset, now)
+
+
+def market_summary(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    *,
+    listing_id: UUID,
+    now: datetime,
+) -> MarketSummary:
+    """Koers en dividend van één notering van het effect; alleen lokale gegevens."""
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    if listing_id not in {listing.id for listing in security.listings}:
+        raise ListingNotFoundError
+    with open_evidence() as evidence:
+        return evidence.market_summary(listing_id, now)
 
 
 def add_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag blijven expliciet

@@ -1169,6 +1169,7 @@ dd {
   margin: 0;
 }
 
+.overview-main,
 .overview-side {
   display: grid;
   gap: var(--s5);
@@ -1248,6 +1249,93 @@ dd {
 
 .trend line {
   stroke: var(--text-2);
+}
+
+/* Koers en Dividend onder het hoofdblok: naast elkaar (2 : 1), smal onder elkaar. */
+.market {
+  display: grid;
+  gap: var(--s5);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 640px) {
+  .market {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.price-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  margin: 0 0 var(--s3);
+}
+
+.price-close {
+  font-size: var(--fs-6);
+  font-weight: 500;
+}
+
+.price-line {
+  min-width: 0;
+}
+
+.price-line svg {
+  display: block;
+}
+
+.price-path {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.price-dot {
+  fill: var(--text);
+}
+
+.price-grid {
+  stroke: var(--border-subtle);
+}
+
+.price-axis {
+  fill: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-1);
+}
+
+/* Dividend: per jaar het jaar, een balk naar verhouding en het bedrag; het laatste jaar donker. */
+.dividend-rows {
+  margin: 0;
+  padding: var(--s4) var(--s5);
+  list-style: none;
+}
+
+.dividend-rows > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 29px;
+}
+
+.dividend-track {
+  display: block;
+  height: 8px;
+}
+
+.dividend-bar {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.dividend-bar.dividend-last {
+  background: var(--text);
 }
 
 /* Te doen: per punt onderdeel, begrip met status, reden en een knop. */

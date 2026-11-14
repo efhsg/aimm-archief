@@ -284,6 +284,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/listings/{listing_id}/market-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Market Summary
+         * @description Koers en dividend voor het overzicht; alleen lokale gegevens, zonder leverancier.
+         */
+        get: operations["market_summary_api_v1_securities__security_id__listings__listing_id__market_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/documents": {
         parameters: {
             query?: never;
@@ -860,6 +880,19 @@ export interface components {
             expired: boolean;
         };
         /**
+         * ClosingPrice
+         * @description Slotkoers zoals verhandeld (`close`) op één handelsdag.
+         */
+        ClosingPrice: {
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+            /** Close */
+            close: string;
+        };
+        /**
          * CombinationResult
          * @description Status van één begrip in één periode of op één datum.
          *
@@ -1067,6 +1100,32 @@ export interface components {
             source_path: string;
             /** Value */
             value: string;
+        };
+        /**
+         * DividendSummary
+         * @description Dividenden voor het overzicht: de laatste vijf volledige kalenderjaren, oplopend.
+         */
+        DividendSummary: {
+            status: components["schemas"]["DatasetStatus"];
+            /** Years */
+            years: components["schemas"]["DividendYear"][];
+            latest: components["schemas"]["LatestDividend"] | null;
+        };
+        /**
+         * DividendYear
+         * @description Som van de dividenden per aandeel in één kalenderjaar van de ex-datum en één valuta.
+         *
+         *     `amount` is None als een dividend van dat jaar geen bedrag of geen valuta heeft; dan is
+         *     de som onbekend. `currency` is None alleen als geen enkel dividend van dat jaar een
+         *     valuta heeft.
+         */
+        DividendYear: {
+            /** Year */
+            year: number;
+            /** Currency */
+            currency: string | null;
+            /** Amount */
+            amount: string | null;
         };
         /**
          * DocumentOriginResponse
@@ -1473,6 +1532,33 @@ export interface components {
             listings: components["schemas"]["ListingProposal"][];
         };
         JsonValue: unknown;
+        /**
+         * LastClose
+         * @description De laatste koers met een slotkoers, in de valuta van de notering.
+         */
+        LastClose: {
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+            /** Close */
+            close: string;
+            /** Currency */
+            currency: string;
+        };
+        /** LatestDividend */
+        LatestDividend: {
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+            /** Amount */
+            amount: string | null;
+            /** Currency */
+            currency: string | null;
+        };
         /** Listing */
         Listing: {
             /**
@@ -1531,6 +1617,14 @@ export interface components {
              * @default []
              */
             provider_identifiers: components["schemas"]["ProviderIdentifierRequest"][];
+        };
+        /**
+         * MarketSummary
+         * @description Koers en dividend van één notering, alleen uit lokale gegevens.
+         */
+        MarketSummary: {
+            prices: components["schemas"]["PriceSummary"];
+            dividends: components["schemas"]["DividendSummary"];
         };
         /** NoteConflictResponse */
         NoteConflictResponse: {
@@ -1905,6 +1999,16 @@ export interface components {
             volume: string | null;
             /** Currency */
             currency: string;
+        };
+        /**
+         * PriceSummary
+         * @description Koersen voor het overzicht: `closes` zijn de vijf jaar tot en met `last`, oplopend.
+         */
+        PriceSummary: {
+            status: components["schemas"]["DatasetStatus"];
+            last: components["schemas"]["LastClose"] | null;
+            /** Closes */
+            closes: components["schemas"]["ClosingPrice"][];
         };
         /** ProviderIdentifier */
         ProviderIdentifier: {
@@ -3287,6 +3391,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatasetContentResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    market_summary_api_v1_securities__security_id__listings__listing_id__market_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                listing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketSummary"];
                 };
             };
             /** @description Niet ontgrendeld */

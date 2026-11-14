@@ -3,7 +3,8 @@ import { expect, type Page } from "@playwright/test";
 // Het overzicht met een snapshot, nagebootste API: verloop per begrip, samengevoegde punten in
 // Te doen, Dekking, `Loading` bij een herlezing van Bevestiging, de boekjaarkalender, Documenten
 // en Notities en na ontgrendelen (ook Inrichten, dat op het aandeel steunt), en Openen bij Laatste
-// notitie met de vraag bij onopgeslagen tekst.
+// notitie met de vraag bij onopgeslagen tekst. Koers en Dividend (redesign D): leesfout,
+// herlezing, de stand na een import in Bedrijfsdata en de lege stand onder Inrichten.
 export async function verifyOverview(page: Page) {
   const securityId = "77777777-7777-4777-8777-777777777777";
   const base = `/api/v1/securities/${securityId}`;
@@ -64,6 +65,34 @@ export async function verifyOverview(page: Page) {
   let snapshots = true;
   let snapshotDetailFails = true;
   let notes = [note("99999999-9999-4999-8999-999999999992", "Oudere vraag", "2026-11-01T09:00:00Z"), newest];
+  // Koers en dividend van de notering; het effect en de notering hebben hier hetzelfde id.
+  const record = (dataset: "eod" | "div") => ({
+    id: `55555555-5555-4555-8555-55555555555${dataset === "eod" ? 1 : 2}`, dataset, listing_id: securityId,
+    provider: "eodhd", provider_code: "OVZ.AS", endpoint: "fixture", endpoint_version: null, parameters: {},
+    period_from: null, period_to: null, fetched_at: "2026-11-13T14:01:00Z", http_status: 200, request_count: 1,
+    outcome: "published", error: null, delivery_id: securityId, content_hash: "a".repeat(64), fact_count: 3,
+    normalization_version: 1,
+  });
+  const status = (dataset: "eod" | "div", freshness: string, imported: boolean) => ({
+    listing_id: securityId, dataset, freshness, current_until: imported ? "2026-11-14T14:01:00Z" : null,
+    last_success: imported ? record(dataset) : null, last_failure: null, stored_from: null, stored_until: null,
+  });
+  let close = "35.91";
+  let companyDataFails = false;
+  let marketFails = true;
+  let marketEmpty = false;
+  const market = () => marketEmpty ? {
+    prices: { status: status("eod", "missing", false), last: null, closes: [] },
+    dividends: { status: status("div", "missing", false), years: [], latest: null },
+  } : {
+    prices: { status: status("eod", "stale", true), last: { trade_date: "2026-11-12", close, currency: "EUR" },
+      closes: [["2021-11-12", "24.10"], ["2023-06-01", "31.00"], ["2025-01-02", "27.50"], ["2026-11-12", close]]
+        .map(([trade_date, value]) => ({ trade_date, close: value })) },
+    dividends: { status: status("div", "current", true),
+      years: ([[2021, "0.95"], [2022, "1.05"], [2023, null], [2024, "1.17"], [2025, "1.24"]] as const)
+        .map(([year, amount]) => ({ year, currency: "EUR", amount })),
+      latest: { ex_date: "2026-08-07", amount: "0.50", currency: "EUR" } },
+  };
   // Een vastgehouden lezing: `hold` zet een poort, `release` laat het antwoord door.
   const gates: Record<string, Promise<void> | undefined> = {};
   const releases: Record<string, () => void> = {};
@@ -79,7 +108,8 @@ export async function verifyOverview(page: Page) {
       id: securityId, name: "Overzichttest", symbol: "OVZ", exchange: "XAMS", currency: "EUR",
       is_fictitious: true, company_id: securityId, company_name: "Overzichttest", isin: null, share_class: null,
       listings: [{ id: securityId, symbol: "OVZ", exchange: "XAMS", currency: "EUR",
-        quote_unit: "eenheid", provider_identifiers: [] }],
+        quote_unit: "eenheid", provider_identifiers: [{ id: securityId, provider: "eodhd", code: "OVZ.AS",
+          valid_from: "2020-01-01", valid_until: null }] }],
     } });
     if (path === `${base}/notes` && method === "GET") {
       await gates.notes;
@@ -127,7 +157,24 @@ export async function verifyOverview(page: Page) {
       await gates.documents;
       return route.fulfill({ json: [failedDocument()] });
     }
-    if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    // De eerste statuslezing na de import faalt; het Overzicht moet toch opnieuw lezen.
+    if (path === `${base}/company-data`) {
+      if (!companyDataFails) return route.fulfill({ json: { datasets: [], import_available: true } });
+      companyDataFails = false;
+      return route.fulfill({ status: 503, json: { detail: "Database tijdelijk niet beschikbaar." } });
+    }
+    if (path === `${base}/imports/eodhd/eod` && method === "POST") {
+      close = "36.20";
+      companyDataFails = true;
+      return route.fulfill({ json: status("eod", "current", true) });
+    }
+    if (path === `${base}/listings/${securityId}/market-summary`) {
+      await gates.market;
+      return marketFails
+        ? route.fulfill({ status: 503, headers: { "X-Request-ID": "market-fixture" },
+          json: { detail: "Database tijdelijk niet beschikbaar." } })
+        : route.fulfill({ json: market() });
+    }
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -154,6 +201,52 @@ export async function verifyOverview(page: Page) {
   release("snapshotDetail");
   await expect(keyFigures.getByRole("table", { name: "Kerncijfers", exact: true })).toBeVisible();
   await expect(keyFigures).not.toContainText("Kerncijfers is onbekend");
+
+  // Koers en Dividend: eerst een leesfout met het foutblok; tijdens de herlezing laden beide
+  // kaarten zonder oude stand, daarna slotkoers, lijn en dividend per jaar uit de API.
+  const price = overview.getByRole("region", { name: "Koers", exact: true });
+  const dividend = overview.getByRole("region", { name: "Dividend", exact: true });
+  await expect(price.getByRole("alert")).toContainText("De database is tijdelijk niet beschikbaar.");
+  await expect(price).toContainText("Koers is onbekend");
+  await expect(dividend.getByRole("button", { name: "Opnieuw proberen", exact: true })).toBeVisible();
+  marketFails = false;
+  hold("market");
+  await price.getByRole("button", { name: "Opnieuw proberen", exact: true }).click();
+  await expect(price.getByRole("status")).toContainText("Koers laden…");
+  await expect(dividend.getByRole("status")).toContainText("Dividend laden…");
+  await expect(price.getByRole("alert")).toHaveCount(0);
+  release("market");
+  await expect(price).toContainText("35,91");
+  await expect(price).toContainText("slotkoers 12 nov 2026");
+  await expect(price).toContainText("OVZ XAMS · EUR");
+  await expect(price.locator(".badge")).toHaveText("verouderd");
+  await expect(price.getByRole("img", { name: /^Koerslijn 12 nov 2021 – 12 nov 2026 in EUR:/ })).toBeVisible();
+  await expect(price.locator("svg path")).toHaveCount(1);
+  const dividendRows = dividend.getByRole("list", { name: "Dividend per jaar", exact: true }).getByRole("listitem");
+  await expect(dividendRows).toHaveCount(5);
+  await expect(dividendRows.nth(2)).toContainText("2023—");
+  await expect(dividendRows.nth(2).locator(".dividend-bar")).toHaveCount(0);
+  await expect(dividendRows.last()).toContainText("1,24");
+  await expect(dividendRows.last().locator(".dividend-last")).toHaveCount(1);
+  await expect(dividend.locator(".dividend-last")).toHaveCount(1);
+  await expect(dividend).toContainText("EUR per aandeel");
+  await expect(dividend).toContainText("Laatste dividend: ex-datum 7 aug 2026 · 0,50 EUR");
+
+  // Na een import van koersen in Bedrijfsdata toont Koers de nieuwe slotkoers, zonder herladen,
+  // ook als de statuslezing van Bedrijfsdata na de import faalt.
+  await page.evaluate(() => { (window as unknown as { overviewMarker?: boolean }).overviewMarker = true; });
+  await tab("Bedrijfsdata").click();
+  const companyData = main.getByRole("region", { name: "Bedrijfsdata", exact: true });
+  await companyData.getByRole("row", { name: /^Koersen/ }).getByRole("button", { name: "Importeren", exact: true }).click();
+  await expect(companyData.getByLabel("Samenvatting import")).toContainText("eod: geslaagd");
+  await tab("Overzicht").click();
+  await expect(price).toContainText("36,20");
+  expect(await page.evaluate(() => (window as unknown as { overviewMarker?: boolean }).overviewMarker)).toBe(true);
+  // Herstel de stand van Bedrijfsdata, zodat Te doen hieronder weer de punten toont.
+  await tab("Bedrijfsdata").click();
+  await companyData.getByRole("button", { name: "Status opnieuw lezen" }).first().click();
+  await expect(companyData.getByText("Stand van de bedrijfsdata onbekend.")).toHaveCount(0);
+  await tab("Overzicht").click();
 
   // Geen tegels; per begrip een verloop met een staafje per boekjaar met een waarde, en een
   // naam die elke waarde noemt.
@@ -279,11 +372,16 @@ export async function verifyOverview(page: Page) {
   // Op een telefoon: Begrip, Verloop en het nieuwste boekjaar, in die volgorde.
   await expect(figuresTable.locator("thead th:visible")).toHaveText(["Begrip", /^Verloop /, "2025"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+  // Telefoon: Te doen, Kerncijfers, Koers, Dividend, Laatste notitie, Dekking.
+  const tops = await Promise.all([todo, keyFigures, price, dividend, latest, coverage]
+    .map(async (card) => (await card.boundingBox())?.y ?? -1));
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
   await page.setViewportSize({ width: 1280, height: 720 });
 
   // Zonder snapshot staat Inrichten in beeld; na ontgrendelen laadt het tot ook het aandeel
   // opnieuw gelezen is, niet alleen de overige bronnen.
   snapshots = false;
+  marketEmpty = true;
   hold("security");
   await page.getByRole("banner").getByRole("button", { name: "Vergrendelen" }).click();
   await main.getByLabel("API-sleutel").fill("fixture-sleutel");
@@ -294,5 +392,9 @@ export async function verifyOverview(page: Page) {
   await expect(setup.getByRole("status")).toContainText("Inrichten laden…");
   release("security");
   await expect(setup.getByText("Inrichten laden…")).toHaveCount(0);
+  // Onder Inrichten staan Koers en Dividend ook, hier in de lege stand.
+  await expect(price).toContainText("Nog geen koersen geïmporteerd.");
+  await expect(dividend).toContainText("Nog geen dividenden geïmporteerd.");
+  await expect(price.getByRole("link", { name: "Naar Bedrijfsdata", exact: true })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }

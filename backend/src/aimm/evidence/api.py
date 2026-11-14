@@ -69,6 +69,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import BinaryIO, Literal, Protocol
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from iso4217 import Currency
 
@@ -104,8 +105,10 @@ from aimm.evidence.contracts import (
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
     SOURCE_RULE,
+    CapitalAction,
     Choice,
     ChoiceInput,
+    ClosingPrice,
     CombinationKey,
     CompletenessInput,
     Confirmation,
@@ -117,6 +120,8 @@ from aimm.evidence.contracts import (
     DatasetStatus,
     DisputableSource,
     DisputedValue,
+    DividendSummary,
+    DividendYear,
     Document,
     DocumentAdded,
     DocumentDownload,
@@ -151,14 +156,19 @@ from aimm.evidence.contracts import (
     InvalidPassageTermError,
     InvalidSearchQueryError,
     InvalidSnapshotError,
+    LastClose,
+    LatestDividend,
     ListingProposal,
     ManualObservation,
+    MarketSummary,
     NormalizedFacts,
     ObservationInput,
     PassageNotFoundError,
     PassageSearch,
     PeriodProposal,
     PreparedDocument,
+    PriceObservation,
+    PriceSummary,
     ProviderRequest,
     ProviderResponse,
     ReportDataset,
@@ -186,10 +196,18 @@ from aimm.evidence.html_text import (
     html_details,
     html_passages,
 )
-from aimm.evidence.normalization import gross_profit_checks, normalize, parse_payload
+from aimm.evidence.normalization import (
+    dividend_rows_currency,
+    gross_profit_checks,
+    normalize,
+    parse_payload,
+)
 
 _DIVIDENDS_FROM = date(2016, 1, 1)
 _PRICE_YEARS = 5
+# Overzicht: de vijf laatste volledige kalenderjaren met dividend; "vandaag" in Nederland.
+_DIVIDEND_YEARS = 5
+_LOCAL_ZONE = ZoneInfo("Europe/Amsterdam")
 # Rapportages: de laatste vijf afgesloten boekjaren vóór de importdatum.
 _REPORT_YEARS = 5
 _HTTP_OK = 200
@@ -990,6 +1008,85 @@ def _iso_currency(raw: str) -> str | None:
     except ValueError:
         return None
     return raw
+
+
+def price_summary(status: DatasetStatus, prices: Iterable[PriceObservation]) -> PriceSummary:
+    """De laatste slotkoers en de slotkoersen van de vijf jaar tot en met die dag, oplopend.
+
+    Alleen koersen met een slotkoers (`close`, zoals verhandeld) tellen.
+    """
+    closes = sorted(
+        (price.trade_date, price.close, price.currency)
+        for price in prices
+        if price.close is not None
+    )
+    if not closes:
+        return PriceSummary(status, None, ())
+    last_date, last_close, currency = closes[-1]
+    start = _years_back(last_date, _PRICE_YEARS)
+    return PriceSummary(
+        status,
+        LastClose(last_date, last_close, currency),
+        tuple(ClosingPrice(day, close) for day, close, _ in closes if day >= start),
+    )
+
+
+def dividend_years(actions: Iterable[CapitalAction], today: date) -> tuple[DividendYear, ...]:
+    """Per kalenderjaar van de ex-datum en per valuta de som van de dividenden per aandeel.
+
+    Alleen de vijf volledige kalenderjaren vóór `today`; splitsingen tellen niet en een jaar
+    zonder dividend ontbreekt. Een dividend zonder bedrag maakt de som van zijn jaar en valuta
+    onbekend (None); een dividend zonder valuta maakt elke som van zijn jaar onbekend.
+    Oplopend op jaar en dan op valuta.
+    """
+    first = today.year - _DIVIDEND_YEARS
+    sums: dict[tuple[int, str | None], Decimal | None] = {}
+    without_currency: set[int] = set()
+    for action in actions:
+        year = action.ex_date.year
+        if action.kind != "dividend" or not first <= year < today.year:
+            continue
+        if action.currency is None:
+            without_currency.add(year)
+            continue
+        key = (year, action.currency)
+        total = sums.get(key, Decimal(0))
+        sums[key] = None if total is None or action.amount is None else total + action.amount
+    for year in without_currency:
+        unknown = [group for group in sums if group[0] == year] or [(year, None)]
+        for group in unknown:
+            sums[group] = None
+    ordered = sorted(sums.items(), key=lambda item: (item[0][0], item[0][1] or ""))
+    return tuple(DividendYear(year, currency, amount) for (year, currency), amount in ordered)
+
+
+def delivered_currency(
+    actions: Iterable[CapitalAction], payload_text: str
+) -> tuple[CapitalAction, ...]:
+    """De dividenden met de valuta zoals geleverd: zonder valuta in de levering wordt die None.
+
+    De opgeslagen feiten dragen dan de valuta van de notering; die telt niet mee in een som.
+    Het n-de dividend hoort bij de n-de dividendrij van de levering (opslag op positie), zodat
+    een geleverde valuta blijft staan naast een rij zonder valuta op dezelfde ex-datum. Past
+    een dividend niet bij zijn rij, dan is de valuta onbekend.
+    """
+    rows = iter(dividend_rows_currency(payload_text))
+    result: list[CapitalAction] = []
+    for action in actions:
+        if action.kind == "dividend" and next(rows, None) != (action.ex_date, True):
+            result.append(replace(action, currency=None))
+        else:
+            result.append(action)
+    return tuple(result)
+
+
+def latest_dividend(actions: Iterable[CapitalAction]) -> LatestDividend | None:
+    """Het dividend met de laatste ex-datum; None zonder dividenden."""
+    dividends = [action for action in actions if action.kind == "dividend"]
+    if not dividends:
+        return None
+    latest = max(dividends, key=lambda action: action.ex_date)
+    return LatestDividend(latest.ex_date, latest.amount, latest.currency)
 
 
 def _years_back(today: date, years: int) -> date:
@@ -1820,6 +1917,24 @@ class Evidence:
             return DatasetContent(status, NormalizedFacts())
         version = success.normalization_version or NORMALIZATION_VERSION
         return DatasetContent(status, self._store.facts(success.delivery_id, version))
+
+    def market_summary(self, listing_id: UUID, now: datetime) -> MarketSummary:
+        """Koers en dividend van één notering voor het overzicht; alleen lokale gegevens."""
+        prices = self.dataset(listing_id, "eod", now)
+        dividends = self.dataset(listing_id, "div", now)
+        actions = dividends.facts.capital_actions
+        delivery = dividends.status.last_success
+        if delivery is not None and delivery.delivery_id is not None:
+            actions = delivered_currency(
+                actions, self._store.delivery_payload(delivery.delivery_id)
+            )
+        today = now.astimezone(_LOCAL_ZONE).date()
+        return MarketSummary(
+            price_summary(prices.status, prices.facts.prices),
+            DividendSummary(
+                dividends.status, dividend_years(actions, today), latest_dividend(actions)
+            ),
+        )
 
     def plan_import(
         self, target: ImportTarget, dataset: Dataset, *, force: bool, now: datetime
