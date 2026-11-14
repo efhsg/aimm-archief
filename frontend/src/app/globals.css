@@ -1810,6 +1810,8 @@ button.link-quiet:hover {
   flex-direction: column;
   gap: var(--s3);
   margin: var(--s2) 0;
+  padding: 0;
+  border: none;
 }
 
 .choice-options > label {
@@ -1853,6 +1855,10 @@ button.link-quiet:hover {
 
   .card > .table-box .confirmation-table .stack-action {
     text-align: left;
+  }
+
+  .card > .table-box .confirmation-table .counts {
+    font-family: var(--font);
   }
 
   .card > .table-box .confirmation-table .row-block {

@@ -406,6 +406,9 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
   const dirty = useRef(onDirty);
   useEffect(() => { dirty.current = onDirty; }, [onDirty]);
   useEffect(() => { dirty.current(changed); }, [changed]);
+  // Verdwijnt het blok (sluiten, opslaan of een regel die na een herlezing ontbreekt), dan
+  // is er geen onopgeslagen invoer meer.
+  useEffect(() => () => dirty.current(false), []);
   useEffect(() => {
     if (form.kind !== "observation") return;
     const controller = new AbortController();
