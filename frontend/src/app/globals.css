@@ -185,6 +185,7 @@ details > summary {
 }
 
 fieldset {
+  min-width: 0;
   margin: 0 0 var(--s4);
   padding: var(--s4);
   border: 1px solid var(--border);
@@ -232,8 +233,9 @@ legend {
   padding: var(--s6) var(--s6) var(--s8);
 }
 
-.narrow {
-  max-width: 848px;
+/* Een smal formulier, links uitgelijnd met de kop */
+.narrow > * {
+  max-width: 800px;
 }
 
 @media (max-width: 480px) {
@@ -886,11 +888,15 @@ dd {
 }
 
 .card > .table-box .table :is(th, td):first-child {
-  padding-left: var(--s4);
+  padding-left: var(--s5);
 }
 
 .card > .table-box .table :is(th, td):last-child {
-  padding-right: var(--s4);
+  padding-right: var(--s5);
+}
+
+.table thead .num {
+  font-family: var(--font);
 }
 
 .table thead th {
@@ -968,7 +974,7 @@ dd {
   }
 
   .table-stack tr {
-    padding: var(--s3) var(--s4);
+    padding: var(--s3) var(--s5);
     border-bottom: 1px solid var(--border-subtle);
   }
 
@@ -984,6 +990,10 @@ dd {
     font-family: var(--font-mono);
     font-size: var(--fs-2);
     text-align: left;
+  }
+
+  .card > .table-box .table-stack td:is(:first-child, :last-child) {
+    padding: 0;
   }
 
   .card > .table-box .table-stack td:first-child {
