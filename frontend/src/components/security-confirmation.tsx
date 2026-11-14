@@ -99,6 +99,12 @@ function when(row: ConfirmationRow): string {
   return row.on_date ? `op ${formatDate(row.on_date)}` : "";
 }
 
+// Een bronwaarde met wat de keuze vastlegt (bron, herkomst, pad en waarde): verandert een
+// daarvan na een herlezing, dan is de getoonde keuze vervallen in plaats van verschoven.
+function valueKey(value: SourceValueInfo): string {
+  return `${value.source}|${value.origin}|${value.source_path}|${value.value}|${value.currency ?? ""}`;
+}
+
 function formKey(form: Form): string {
   return `${form.key}|${form.kind}|${"target" in form ? form.target.id : ""}`;
 }
@@ -213,7 +219,9 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
     setAsk({
       label: "Niet opgeslagen invoer",
       text: "Dit blok heeft invoer die niet is opgeslagen. Blijven behoudt de invoer; verwerpen gooit haar weg.",
-      confirm: "Verwerpen", cancel: "Blijven", onConfirm: () => { setDirty(false); action(); },
+      // Verwerpen sluit het blok, zodat de invoer echt weg is: een blok dat open blijft, houdt
+      // zijn invoer zonder dat die nog als onopgeslagen geldt.
+      confirm: "Verwerpen", cancel: "Blijven", onConfirm: () => { setForm(null); setDirty(false); action(); },
     });
   }
 
@@ -397,7 +405,9 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
   const [error, setError] = useState<string | null>(null);
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
   const [observation, setObservation] = useState({ document: "", position: "", value: "", currency: "", corrects: "" });
-  const [picked, setPicked] = useState<number | null>(null);
+  // De gekozen bronwaarde op haar identiteit, niet op haar plaats: een herlezing kan waarden
+  // toevoegen of weghalen, en dan mag de keuze niet naar een andere waarde verschuiven.
+  const [picked, setPicked] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
@@ -424,7 +434,7 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
   }, [form.kind, securityId]);
 
   const choosable = row.values.filter((value) => value.choosable);
-  const target = picked === null ? undefined : choosable[picked];
+  const target = choosable.find((value) => valueKey(value) === picked);
 
   function run<T>(work: (signal: AbortSignal) => Promise<T>, done: (result: T) => string) {
     pending.current?.abort();
@@ -495,10 +505,10 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
             <fieldset className="choice-options">
               <legend className="visually-hidden">{title}</legend>
               {choosable.length === 0 && <p className="muted">Geen waarde is te kiezen.</p>}
-              {choosable.map((value, index) => (
-                <label key={`${value.source}|${value.origin}|${value.source_path}`}>
-                  <input type="radio" name={`${id}-bron`} checked={picked === index} disabled={busy}
-                    onChange={() => setPicked(index)} />
+              {choosable.map((value) => (
+                <label key={valueKey(value)}>
+                  <input type="radio" name={`${id}-bron`} checked={picked === valueKey(value)} disabled={busy}
+                    onChange={() => setPicked(valueKey(value))} />
                   <span>{COLUMN[value.source]} <span className="mono">{show(value)}</span> ·{" "}
                     {value.observation ? (
                       <Link href={readerHref(value.observation)} title="Openen in de leesweergave">
