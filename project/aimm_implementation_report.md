@@ -2658,3 +2658,66 @@ Spec-SHA-256 blijft `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1
 Backend, API, database, dependencies, beschermde paden en todo bleven ongemoeid.
 Open voor de server: laag 1 en onafhankelijke review; de Acceptatietest eigenaar blijft bij
 de acceptatiefase. Geen resterend technisch punt binnen deze twee reparaties gevonden.
+
+## Redesign B2 overzicht — herstel R4-F1 (14 november 2026)
+
+Startcommit: `cad3cfca91c1df449308867f2cfbe137e873e4a0`. Regressieproef: `1f31ef3`.
+Herstelcommit: `534bb28`.
+
+### R4-F1 — vorig detailresultaat bij hetzelfde snapshot na ontgrendelen
+
+Oorzaak: `useLatestSnapshot` bewaarde het detailresultaat met snapshot-id en poging. Na
+vergrendelen en ontgrendelen gaf de lijst dezelfde id terug, met dezelfde poging. Het oude
+resultaat gold daardoor weer, terwijl de nieuwe detaillezing nog liep.
+
+Herstel in twee regels binnen het bestaande laadmechanisme:
+
+- `dossier-overview.tsx`: zodra de lijst niet gelezen is (`latest.status !== "ready"`), wist
+  de hook het eerdere detailresultaat. Kerncijfers toont daarna alleen het antwoord van de
+  nieuwe lezing; een mislukking geeft de bestaande onbekendmelding met Opnieuw proberen.
+- `security-dossier.tsx`: vergrendelen en ontgrendelen zetten het laatste snapshot op
+  `loading`. Snapshots is tijdens vergrendelen ontkoppeld en kan dat zelf niet melden.
+
+De overzichtstest (`frontend/tests/overview.ts`) houdt na ontgrendelen de detaillezing vast,
+terwijl de lijst hetzelfde snapshot teruggeeft. Ze controleert `Kerncijfers laden…` zonder
+tabel. Daarna laat ze de lezing falen en controleert de onbekendmelding zonder tabel. Opnieuw
+proberen laat de lezing slagen en toont de tabel weer.
+
+### Geselecteerde verificaties en bewijs
+
+`sh scripts/verify-select.sh cad3cfca91c1df449308867f2cfbe137e873e4a0` gaf exit 0 en
+selecteerde `check.sh`, `verify-f2.1.sh` en `verify-browser.sh` (log:
+`artifacts/r4-selection.log`). `check.sh` draait de server. De twee verify-scripts draaiden
+tegelijk in eigen wegwerpprojecten op de schone herstelcommit.
+
+| Commando | Bron | Exit | Log onder `artifacts/` |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint` op de drie gewijzigde bestanden (frontend) | code van `534bb28` vóór commit | 0 | geen uitvoer |
+| `sh scripts/verify-browser.sh` | `1f31ef3`, productiecode zonder herstel | 1 | `verify-browser-20261114T091736Z.log` |
+| `sh scripts/verify-browser.sh` | `534bb28` | 0 | `verify-browser-20261114T091925Z.log` |
+| `sh scripts/verify-f2.1.sh` | `534bb28` | 0 | `verify-f2.1-20261114T091925Z.log` |
+
+De proef op `1f31ef3` faalde precies op de nieuwe regressiecontrole:
+
+```text
+> 262 |   await expect(keyFigures.getByRole("status")).toContainText("Kerncijfers laden…");
+Error: element(s) not found
+1 failed
+```
+
+Beslissende uitvoer op `534bb28`:
+
+```text
+1 passed (40.1s)
+Bronversie 534bb28dd8608c66d061538bb3596b8225fcc6f2, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+F2.1 IDENTITEIT GESLAAGD
+F2.1 VERIFICATIE GESLAAGD
+```
+
+Beide scripts meldden na opruimen geen resterende containers, volumes, netwerken of images
+van hun wegwerpproject. Zelfcontrole op de herstel-diff: geen aanvullende punten.
+Spec-SHA-256 blijft `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1b2894`.
+Backend, API, database, dependencies, beschermde paden en todo bleven ongemoeid.
+Open voor de server: laag 1 en onafhankelijke review; de Acceptatietest eigenaar blijft bij
+de acceptatiefase.
