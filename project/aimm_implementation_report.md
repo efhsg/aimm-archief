@@ -3382,3 +3382,44 @@ Zelfcontrole: geen.
 `sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
 is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API of database gewijzigd en
 geen dependency toegevoegd.
+
+## Redesign C3 bevestiging — herstel R4-F1 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van het herstel `91d49c8`, herstel in
+`611496b`.
+
+### R4-F1 — een nieuwer boekjaar verwijdert het open blok
+
+Geschonden regel: spec, Beschermde invariant "Onopgeslagen invoer gaat niet verloren". Toon
+stond standaard op "het nieuwste boekjaar" zonder vaste waarde. Bracht een herlezing een nieuwer
+boekjaar (na een kalenderbevestiging), dan sprong Toon zonder `guard` naar dat jaar. De regel met
+het open blok viel weg en het formulier verloor zijn invoer.
+
+Herstel in `frontend/src/components/security-confirmation.tsx`: een blok openen legt het getoonde
+boekjaar in Toon vast. Een herlezing met een nieuwer boekjaar laat Toon, het blok, zijn invoer en
+de markering voor onopgeslagen invoer staan. Een wissel van Toon loopt nog steeds via de vraag
+(Blijven of Verwerpen). Bij openen van Bevestiging toont Toon nog steeds het nieuwste boekjaar
+(criterium 1). Na het sluiten van het blok blijft Toon op het boekjaar waarin Erwin werkte.
+De eerdere herstellen (bronidentiteit, Verwerpen, mislukte herlezing) zijn ongewijzigd.
+
+Test: `frontend/tests/document-reader.ts` voegt in de bestaande keuzeblokstap een nieuwer
+boekjaar 2026 toe aan de herlezing, met het blok van 2025 open en Reden "Proef". Daarna staat
+Toon op 2025, heeft Reden nog "Proef" en geldt de invoer als onopgeslagen. De bestaande
+Verwerpen-controles volgen ongewijzigd. De herlezing loopt in de test via "Status opnieuw lezen";
+dat is hetzelfde herlaadpad als `onSaved` van de boekjaarkalender.
+
+Zelfcontrole: geen.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm -s typecheck`, `pnpm -s lint` (in `frontend/`) | werkboom vóór `611496b` | 0 | console |
+| `sh scripts/verify-select.sh 91d49c8` | `611496b` | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `611496b` | 0 | `artifacts/verify-f2.1-20261114T213026Z.log` ("F2.1 VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | `611496b` | 0 | `artifacts/verify-browser-20261114T213026Z.log` ("BROWSER VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | proef met de oude component | 1 | `artifacts/verify-browser-20261114T213313Z.log`: `document-reader.ts:201`, Toon `jaar|2026` in plaats van `jaar|2025` (verwacht); proefcommit weggehaald |
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
+is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API of database gewijzigd en
+geen dependency toegevoegd.
