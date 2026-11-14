@@ -3150,7 +3150,7 @@ artboards zijn niet door de bouwer gemaakt; de overgang is bewezen met de assert
 
 ## Redesign C3 bevestiging — bouw (14 november 2026)
 
-Opdracht: [redesign-c3-bevestiging](../.ai/features/redesign-c3-bevestiging/spec.md), SHA-256
+Opdracht: [redesign-c3-bevestiging](../.ai/features/.archive/redesign-c3-bevestiging/spec.md), SHA-256
 `92c333c53f03f40e82b08be7d934e8ec34ade49922a1e642007cffcdf0c53a29`. Broncommit `664f595`.
 Bouwcommits `d6ccb98` en `395527a`.
 

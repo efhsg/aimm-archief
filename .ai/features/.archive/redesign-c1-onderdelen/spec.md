@@ -186,4 +186,4 @@ Herstelrondes: 3
 ## Buiten deze opdracht
 
 - Documenten en lezer ([C2](../redesign-c2-documenten/spec.md)).
-- Bevestiging en de kalendertabel ([C3](../../redesign-c3-bevestiging/spec.md)).
+- Bevestiging en de kalendertabel ([C3](../redesign-c3-bevestiging/spec.md)).

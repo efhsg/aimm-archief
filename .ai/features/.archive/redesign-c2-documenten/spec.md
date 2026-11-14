@@ -117,4 +117,4 @@ Herstelrondes: 3
 ## Buiten deze opdracht
 
 - Zoeken in documenten zelf; alleen de plek van het veld verandert.
-- Bevestiging ([C3](../../redesign-c3-bevestiging/spec.md)).
+- Bevestiging ([C3](../redesign-c3-bevestiging/spec.md)).
