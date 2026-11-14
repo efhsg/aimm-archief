@@ -6,16 +6,25 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import {
   NEW_NOTE, NoteEditor, sourceKey, type SourceDocument, type SourceLabels,
 } from "@/components/note-editor";
+import type { PartReport } from "@/components/dossier-overview";
 import { Empty, Loading, formatDateTime } from "@/components/ui";
 import {
   ApiError, createNote, deleteNote, errorMessage, getNote, isUnauthorized, listDocuments, listNotes,
   searchNotes, updateNote, type NoteSearch as NoteSearchResult, type NoteSummary,
 } from "@/lib/api-client";
 
+// `read`: de lezing waaruit de lijst komt; wijkt die af van de lopende, dan leest het
+// onderdeel opnieuw en geldt de lijst voor het overzicht niet.
 type ListState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; notes: NoteSummary[] };
+  | { status: "ready"; notes: NoteSummary[]; read: string };
+
+// De laatst gewijzigde notitie uit de lijst, voor Laatste notitie in het overzicht.
+function newest(notes: NoteSummary[]): NoteSummary | null {
+  return notes.reduce<NoteSummary | null>((found, note) =>
+    found === null || Date.parse(note.updated_at) > Date.parse(found.updated_at) ? note : found, null);
+}
 
 // De geopende notitie. `id` is null zolang een nieuwe notitie niet is opgeslagen; `key` wisselt
 // bij elke (her)geladen inhoud, zodat de editor opnieuw begint.
@@ -133,9 +142,12 @@ function leavingLink(event: MouseEvent): URL | null {
 }
 
 // `locked`: het dossier is vergrendeld. Deze component blijft dan gekoppeld, zodat onopgeslagen
-// tekst blijft staan; lijst en documenten laden opnieuw na ontgrendelen.
-export function SecurityNotes({ securityId, locked, onLocked }: {
-  securityId: string; locked: boolean; onLocked: () => void;
+// tekst blijft staan; lijst en documenten laden opnieuw na ontgrendelen. `open`: een verzoek
+// uit het overzicht om een notitie te openen, zoals een klik in de lijst; `seq` maakt een
+// herhaald verzoek nieuw. `onReport` geeft de laatst gewijzigde notitie door.
+export function SecurityNotes({ securityId, locked, onLocked, open = null, onReport }: {
+  securityId: string; locked: boolean; onLocked: () => void; open?: { id: string; seq: number } | null;
+  onReport?: (report: PartReport) => void;
 }) {
   const router = useRouter();
   const [list, setList] = useState<ListState>({ status: "loading" });
@@ -158,12 +170,20 @@ export function SecurityNotes({ securityId, locked, onLocked }: {
   const loader = useRef<AbortController | null>(null);
   const lock = useRef(onLocked);
   useEffect(() => { lock.current = onLocked; }, [onLocked]);
+  const reported = useRef(onReport);
+  useEffect(() => { reported.current = onReport; }, [onReport]);
+  const read = `${securityId}|${reload}`;
+  useEffect(() => {
+    if (list.status === "error") reported.current?.({ points: [], failed: true });
+    else if (list.status === "loading" || list.read !== read) reported.current?.({ points: [], loading: true });
+    else reported.current?.({ points: [], latest: newest(list.notes) });
+  }, [list, read]);
 
   useEffect(() => {
     if (locked) return;
     const controller = new AbortController();
     listNotes(securityId, controller.signal).then(
-      (notes) => { if (!controller.signal.aborted) setList({ status: "ready", notes }); },
+      (notes) => { if (!controller.signal.aborted) setList({ status: "ready", notes, read: `${securityId}|${reload}` }); },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(error)) lock.current();
@@ -246,6 +266,12 @@ export function SecurityNotes({ securityId, locked, onLocked }: {
     window.addEventListener("popstate", intercept, true);
     return () => window.removeEventListener("popstate", intercept, true);
   }, [dirty, leave, router]);
+
+  // Openen vanuit het overzicht: dezelfde route als een klik in de lijst, met de vraag bij
+  // onopgeslagen tekst. De ref houdt de actuele `leave` en `openNote` vast.
+  const opener = useRef<(noteId: string) => void>(() => undefined);
+  useEffect(() => { opener.current = (noteId) => leave(() => openNote(noteId)); });
+  useEffect(() => { if (open) opener.current(open.id); }, [open]);
 
   function cancelLoad() {
     loader.current?.abort();

@@ -17,8 +17,10 @@ import {
   type SnapshotValueInfo,
 } from "@/lib/api-client";
 
+// `read`: de lezing waaruit de lijst komt; wijkt die af van de lopende, dan leest het
+// onderdeel opnieuw en geldt de lijst voor het overzicht niet.
 type ListState = { status: "loading" } | { status: "error"; message: string } |
-  { status: "ready"; snapshots: SnapshotSummary[] };
+  { status: "ready"; snapshots: SnapshotSummary[]; read: number };
 type DetailState = { status: "loading"; id: string } | { status: "error"; id: string; message: string } |
   { status: "ready"; snapshot: SnapshotInfo };
 
@@ -76,13 +78,15 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
   useEffect(() => { latest.current = onLatest; }, [onLatest]);
   useEffect(() => {
     if (list.status === "error") latest.current?.({ status: "error" });
-    if (list.status === "ready") latest.current?.({ status: "ready", id: list.snapshots[0]?.id ?? null });
-  }, [list]);
+    if (list.status === "ready") {
+      latest.current?.(list.read === reload ? { status: "ready", id: list.snapshots[0]?.id ?? null } : { status: "loading" });
+    }
+  }, [list, reload]);
 
   useEffect(() => {
     const controller = new AbortController();
     listSnapshots(securityId, controller.signal).then(
-      (snapshots) => { if (!controller.signal.aborted) setList({ status: "ready", snapshots }); },
+      (snapshots) => { if (!controller.signal.aborted) setList({ status: "ready", snapshots, read: reload }); },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(failure)) locked.current();

@@ -269,6 +269,25 @@ export default async function importDossier(page, flags, expect) {
   await snapshots.getByRole("button", { name: "Snapshot maken", exact: true }).click();
   await expect(snapshots.getByRole("status")).toContainText("Snapshot nieuw", { timeout: 60_000 });
   await inrichten("na-snapshot", null);
+  // Het overzicht na het snapshot: geen tegels, Kerncijfers met een verloop per begrip, Te doen
+  // en Dekking met "x van y bruikbaar" (gelijk aan het aantal cellen met ✓). Beelden op 1280
+  // en 375 px, licht en donker, zonder horizontale overloop.
+  await expect(main.getByRole("group", { name: "In één oogopslag" })).toHaveCount(0);
+  await expect(main.locator(".tile")).toHaveCount(0);
+  const trends = overview.getByRole("table", { name: "Kerncijfers", exact: true }).getByRole("img", { name: /^Verloop / });
+  await expect(trends).toHaveCount(5);
+  assert((await trends.first().locator("rect").count()) > 0, "geen staafjes bij netto-omzet");
+  for (const trend of await trends.all()) console.log(`VERLOOP ${await trend.getAttribute("aria-label")}`);
+  const todoCard = overview.getByRole("region", { name: "Te doen", exact: true });
+  await expect(todoCard.getByRole("status")).toHaveCount(0, { timeout: 30_000 });
+  await expect(todoCard).not.toContainText("is onbekend");
+  console.log("TE DOEN " + (await todoCard.innerText()).replaceAll("\n", " | "));
+  const coverageCard = overview.getByRole("region", { name: "Dekking van de gegevens", exact: true });
+  await expect(coverageCard).toContainText(/\d+ van \d+ bruikbaar/, { timeout: 30_000 });
+  const usable = Number(/(\d+) van \d+ bruikbaar/.exec(await coverageCard.innerText())[1]);
+  assert.equal(await coverageCard.locator("table .mark-ok").count(), usable);
+  console.log(`DEKKING ${usable} bruikbaar; gelijk aan het aantal cellen met ✓`);
+  await views("overzicht", overview);
 
   if (dry) {
     const count = requests.length;

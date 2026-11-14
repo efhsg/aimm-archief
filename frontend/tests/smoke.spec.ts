@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { verifyDocumentReader } from "./document-reader";
 import { verifyCompanyImports } from "./company-imports";
 import { verifyNotesLock } from "./notes-lock";
+import { verifyOverview } from "./overview";
 
 // De belangrijkste browserketen: eerst de echte toegang en opslag (hernoemen in Gegevens in
 // het dossier), daarna de documentlezer met een nagebootste API. Vereist een geseed aandeel.
@@ -183,4 +184,5 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
   await test.step("documenttekst lezen met nagebootste API", () => verifyDocumentReader(page));
   await test.step("notitietekst overleeft vergrendelen met nagebootste API", () => verifyNotesLock(page));
   await test.step("importuitkomsten en statusherstel met nagebootste API", () => verifyCompanyImports(page));
+  await test.step("overzicht met snapshot, herlezen en Laatste notitie met nagebootste API", () => verifyOverview(page));
 });
