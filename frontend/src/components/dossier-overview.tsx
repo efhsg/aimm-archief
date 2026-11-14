@@ -72,6 +72,9 @@ export function useLatestSnapshot(securityId: string, latest: LatestSnapshot, on
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   const id = latest.status === "ready" ? latest.id : null;
+  // Zonder gelezen lijst geldt een eerder detailresultaat niet meer: ook als de lijst
+  // daarna hetzelfde snapshot noemt, toont Kerncijfers pas het antwoord van de nieuwe lezing.
+  if (latest.status !== "ready" && fetched !== null) setFetched(null);
   useEffect(() => {
     if (id === null) return;
     const controller = new AbortController();

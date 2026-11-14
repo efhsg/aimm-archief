@@ -103,6 +103,8 @@ export function SecurityDossier({ id, open = null }: {
   const [wasLocked, setWasLocked] = useState(locked);
   if (wasLocked !== locked) {
     setWasLocked(locked);
+    // Snapshots leest na ontgrendelen opnieuw; tot dan is het laatste snapshot onbekend.
+    setLatest({ status: "loading" });
     if (!locked) {
       setState((current) => current.status === "ready"
         ? { status: "ready", security: current.security, reading: true } : current);
