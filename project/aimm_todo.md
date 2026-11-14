@@ -98,7 +98,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
     - [x] **B2. Overzicht** — [Spec](../.ai/features/.archive/redesign-b2-overzicht/spec.md). Gebouwd in run 141, op 14 november gereleased (merge `b2c2f53`, `artifacts/release-20261114T110045Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-b2-overzicht/implementation/report.md).
   - [ ] **C. Dossieronderdelen** — in drie specs; eerstvolgende.
     - [x] **C1. Bedrijfsdata, Snapshots, Gegevens en Notities** — [Spec](../.ai/features/.archive/redesign-c1-onderdelen/spec.md). Gebouwd in run 143 (na het stoppen van run 142; twee herstelrondes en twee besluiten van Erwin: juridische naam alleen binnen de sessie, ESEF-regel als periode), acceptatie AKKOORD, op 14 november gereleased (merge `6083153`, `artifacts/release-20261114T133744Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-c1-onderdelen/implementation/report.md).
-    - [ ] **C2. Documenten en lezer** — [Spec](../.ai/features/.archive/redesign-c2-documenten/spec.md)
+    - [x] **C2. Documenten en lezer** — [Spec](../.ai/features/.archive/redesign-c2-documenten/spec.md). Gebouwd in run 144 (review PASS na één herstelronde, twee herstelrondes uit de acceptatieproef), acceptatie AKKOORD, op 14 november gereleased (merge `172bac0`, `artifacts/release-20261114T160542Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-c2-documenten/implementation/report.md).
     - [ ] **C3. Bevestiging** — [Spec](../.ai/features/redesign-c3-bevestiging/spec.md)
   - [ ] **D. Koers en dividend**
 
