@@ -4,7 +4,8 @@
 [bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
 Bevindingen B9 en B10 uit de [UX-evaluatie](../../../project/evaluaties/fase-2/ux-ui.md).
 **Volgt op:** [C1](../redesign-c1-onderdelen/spec.md) (`formatPeriod` en de regels uit A).
-**Status:** opgesteld op 14 november 2026; ter beoordeling door Erwin.
+**Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
+aanbevelingen bij de open vragen en de keuzes.
 **Ontwerp:** artboards Documenten-nieuw, Documenten-nieuw-donker, Telefoon-Documenten-nieuw (en
 -donker), Telefoon-Documentenlijst-nieuw, en de blokken Documenten in Toestanden-nieuw.
 Screenshots buiten Git in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij
@@ -16,7 +17,7 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
 
 Geen.
 
-## Keuzes ter beoordeling
+## Keuzes (goedgekeurd)
 
 1. **De bestandsnaam opent de lezer.** De knop "Tekst lezen" per document vervalt; de
    bestandsnaam is een knop met die naam als toegankelijke naam. `document-reader.ts` gebruikt

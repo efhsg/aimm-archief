@@ -5,7 +5,8 @@
 **Volgt op:** [C2](../redesign-c2-documenten/spec.md); gebruikt `formatPeriod` uit
 [C1](../redesign-c1-onderdelen/spec.md) en de Nederlandse begripsnamen uit
 [B2](../.archive/redesign-b2-overzicht/spec.md).
-**Status:** opgesteld op 14 november 2026; ter beoordeling door Erwin.
+**Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
+aanbevelingen bij de open vragen en de keuzes.
 **Ontwerp:** artboards Bevestiging-nieuw, Bevestiging-nieuw-donker, Telefoon-Bevestiging-nieuw
 (en -donker), en het blok "Bevestiging · nog geen boekjaarkalender" in Toestanden-nieuw.
 Screenshots buiten Git in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij
@@ -18,7 +19,7 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
 Geen. Wel de open ontwerpkeuze uit de opdracht: op elke regel de knop "Waarneming vastleggen"
 oogt druk (keuze 2).
 
-## Keuzes ter beoordeling
+## Keuzes (goedgekeurd)
 
 1. **Toon per boekjaar.** De keuzelijst Toon krijgt als standaard het nieuwste boekjaar en
    daarnaast elk ander boekjaar, "Aandacht nodig" en "Alles". "Keuze nodig" vervalt; "Aandacht

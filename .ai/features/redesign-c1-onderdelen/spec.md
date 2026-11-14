@@ -7,7 +7,9 @@ Bevindingen B3 (technische ID's), B8 en B11 uit de
 daar.
 **Volgt op:** [B2 Overzicht](../.archive/redesign-b2-overzicht/spec.md), gereleased in run 141. C2 (Documenten) en C3
 (Bevestiging) volgen hierna.
-**Status:** opgesteld op 14 november 2026; ter beoordeling door Erwin.
+**Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
+aanbevelingen bij de open vragen en de keuzes. Statusregel van Bedrijfsdata vereenvoudigd na run
+142 (keuze 3), besluit van Erwin op 14 november.
 **Ontwerp:** artboards Bedrijfsdata-nieuw, Snapshots-nieuw, Gegevens-nieuw, Notities-nieuw en hun
 telefoonvarianten, plus de blokken Bedrijfsdata, Snapshots en Notities in Toestanden-nieuw.
 Screenshots buiten Git in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij
@@ -19,7 +21,7 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
 
 - **Open vraag 8 — "Onderzoeksvraag" wordt "Titel".** Aanbeveling: wijzigen.
 
-## Keuzes ter beoordeling
+## Keuzes (goedgekeurd)
 
 1. **Meldingen van een import in deze sessie blijven letterlijk.** De samenvatting na een
    import ("Afgehandeld: 5 van 5", "eod: geslaagd", "niet uitgevoerd", "Uitkomst onbekend" en de
@@ -28,15 +30,26 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
 2. **Eén functie voor een periode.** `formatPeriod(start, end)` in `ui.tsx` geeft
    "30 dec 2024 – 28 dec 2025". De regel in `ui.md` dat een periode ISO mag blijven, vervalt.
    C1 past hem toe op zijn eigen schermen; C3 doet dat in Bevestiging en de kalendertabel.
+3. **De statusregel leidt niets af uit eerdere pogingen.** Run 142 probeerde in de frontend te
+   bepalen welke mislukte ESEF-poging nog telt; drie reviews vonden drie randgevallen. Welke
+   fout nog open staat, is domeinkennis van de API. De statusregel volgt daarom alleen de
+   actualiteit die de API levert. Een open fout na heropenen tonen vraagt een veld in de API;
+   dat is een eigen opdracht.
 
 ## Resultaat
 
 ### 1. Bedrijfsdata (`company-data.tsx`)
 
 - Kaart "Bedrijfsdata" met rechts de lichte knop "Alle bedrijfsdata importeren".
-- **Statusregel** onder de kop, uit de opgeslagen stand: "Alle bedrijfsdata is actueel ·
-  laatste import *datum en tijd*", of welke datasets ontbreken of verouderd zijn. Geen
-  "niet uitgevoerd" zonder import in deze sessie (B8).
+- **Statusregel** onder de kop (keuze 3), alleen uit wat de API per dataset levert
+  (`freshness`, `current_until`, `last_success`): "Alle datasets actueel · laatste import
+  *datum en tijd*", of "Ontbreekt: *datasets*. Verouderd: *datasets*.". De regel kijkt
+  niet naar mislukte pogingen (`last_failure`, `attempts`). Geen "niet uitgevoerd" zonder import
+  in deze sessie (B8).
+- **Laatste fout per regel.** Heeft een dataset een `last_failure` die nieuwer is dan zijn
+  `last_success`, dan staat in die regel "Laatste poging mislukt op *datum en tijd*: *reden*".
+  Voor ESEF geldt dit niet per rapportage; mislukte ESEF-pogingen staan alleen in de samenvatting
+  na een import in deze sessie.
 - **Tabel** met kolommen **Dataset** (Koersen, Dividenden, Splitsingen, Fundamentals, ESEF),
   **Opgeslagen bereik** (`formatPeriod`), **Laatste import** (`formatDateTime`), **Feiten**
   (rechts, mono), **Actueel tot** (`formatDate`), en per regel de knop "Importeren". De lange
@@ -105,6 +118,7 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
 
 1. Bedrijfsdata toont bij het openen geen "niet uitgevoerd" en geen ISO-tijd; na "Alle
    bedrijfsdata importeren" verschijnt de bestaande samenvatting met "Afgehandeld: 5 van 5".
+   Na heropenen toont de statusregel geen fout, ook als er een oudere mislukte ESEF-poging is.
 2. De ESEF-regel toont "boekjaren …–… · *n* rapportages" en geen `published`.
 3. Snapshots: het datumveld staat op vandaag; de lijst is een tabel; het detail toont de
    begrippen in het Nederlands en geen UUID buiten "Controles en herkomst".
