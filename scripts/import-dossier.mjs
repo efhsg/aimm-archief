@@ -36,9 +36,21 @@ export default async function importDossier(page, flags, expect) {
     return JSON.parse(response.body);
   };
   const screenshot = async (label) => console.log(`SCREENSHOT ${label} ${(await page.screenshot({ fullPage: true })).toString("base64")}`);
-  // De plakkende sectienavigatie viel anders over de kop van het onderdeel.
-  const shoot = async (label, target) => console.log(`SCREENSHOT ${label} ${(await target.screenshot({
-    style: ".section-nav { visibility: hidden; }" })).toString("base64")}`);
+  const shoot = async (label, target) => console.log(`SCREENSHOT ${label} ${(await target.screenshot()).toString("base64")}`);
+  // Het dossier toont één onderdeel tegelijk: open eerst het tabblad (de naam kan een aantal
+  // openstaande punten bevatten).
+  const tabs = page.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
+  const tab = async (name) => {
+    const link = tabs.getByRole("link", { name: new RegExp(`^${name}`) });
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
+  };
+  // Een link in een onderdeel opent het tabblad en zet de focus aan het begin daarvan.
+  const focused = async (id, label) => {
+    await expect(tabs.getByRole("link", { name: new RegExp(`^${label}`) })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator(`#${id}`)).toBeFocused();
+    console.log(`TABBLAD ${label}: geopend met focus`);
+  };
   // Beeld van één onderdeel op 1280 en 375 px, licht en donker, voor de vergelijking met de
   // artboards. Op 375 px: geen horizontale overloop van de pagina, en met `box` ook een beeld
   // na scrollen van die tabel naar rechts. Daarna weer 1280 px licht.
@@ -81,6 +93,7 @@ export default async function importDossier(page, flags, expect) {
   // screenshot op 1280 px licht. Bij "nu" heeft alleen de huidige stap de primaire knop;
   // bij "geblokkeerd" heeft het blok geen knop.
   const inrichten = async (label, expected) => {
+    await tab("Overzicht");
     if (expected === null) {
       await expect(steps).toHaveCount(0, { timeout: 30_000 });
       await expect(overview.getByRole("table", { name: "Kerncijfers", exact: true })).toBeVisible({ timeout: 30_000 });
@@ -107,10 +120,11 @@ export default async function importDossier(page, flags, expect) {
     return value;
   };
 
-  await page.goto(`${origin}/aandelen/${securityId}`);
+  await page.goto(`${origin}/aandelen/${securityId}#bedrijfsdata`);
   const section = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
   const confirmation = page.getByRole("region", { name: "Bevestiging", exact: true });
   await section.getByRole("table").waitFor();
+  await tab("Bevestiging");
   await confirmation.getByLabel("Boekjaarkalender").first().waitFor();
   if (reloadOnly) {
     await expect(confirmation.getByRole("option", { name: "Periode 2025", exact: true })).toBeAttached();
@@ -135,12 +149,14 @@ export default async function importDossier(page, flags, expect) {
 
   const all = section.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true });
   const runAll = async () => {
+    await tab("Bedrijfsdata");
     await all.click();
     await expect(section).toContainText("Afgehandeld: 5 van 5", { timeout: 900_000 });
     await expect(all).toBeEnabled({ timeout: 900_000 });
     console.log("UITKOMSTEN " + (await section.innerText()).replaceAll("\n", " | "));
   };
   if (dry) {
+    await tab("Bedrijfsdata");
     await all.click();
     await expect(section).toContainText("Importeren…");
     for (const button of await section.getByRole("button").all()) await expect(button).toBeDisabled();
@@ -161,8 +177,11 @@ export default async function importDossier(page, flags, expect) {
 
   // Naar Gegevens in Inrichten opent alleen de bestaande zoekactie, zoals de link
   // "Rapportage-identiteit zoeken"; eerst Zoeken, dan expliciet Bevestigen.
+  await tab("Bedrijfsdata");
   await expect(section.getByRole("link", { name: "Rapportage-identiteit zoeken", exact: true })).toBeVisible();
+  await tab("Overzicht");
   await steps.getByRole("link", { name: "Naar Gegevens", exact: true }).click();
+  await focused("gegevens", "Gegevens");
   const identity = page.getByRole("region", { name: "Rapportage-identiteit", exact: true });
   await expect(identity.getByRole("button", { name: "Zoeken", exact: true })).toBeVisible();
   const preSearch = await get(base);
@@ -173,6 +192,8 @@ export default async function importDossier(page, flags, expect) {
   await identity.getByRole("radio", { name: "724500C9GNBV20UYRX36 kiezen", exact: true }).check();
   await identity.getByRole("button", { name: "Bevestigen", exact: true }).click();
   await expect(identity).toContainText("rapportage-identiteit bevestigd", { timeout: 60_000 });
+  await tab("Bedrijfsdata");
+  await expect(section.getByRole("table")).toBeVisible();
   await expect(section.getByRole("link", { name: "Rapportage-identiteit zoeken", exact: true })).toHaveCount(0);
   await screenshot("identiteit-bevestigd");
 
@@ -191,7 +212,11 @@ export default async function importDossier(page, flags, expect) {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.emulateMedia({ colorScheme: "light" });
   console.log("INRICHTEN na-import 375 px donker: geen horizontale overloop");
+  await steps.getByRole("link", { name: "Naar Bevestiging", exact: true }).click();
+  await focused("bevestiging", "Bevestiging");
+  await tab("Bedrijfsdata");
   await section.getByRole("link", { name: "Gegevens controleren", exact: true }).click();
+  await focused("bevestiging", "Bevestiging");
   const table = confirmation.getByRole("table", { name: "Boekjaarkalender", exact: true });
   // Het voorgestelde label komt van de API en staat al in het veld.
   await expect(table.getByRole("textbox", { name: "Boekjaarlabel 2024-12-30 t/m 2025-12-28", exact: true }))
@@ -214,6 +239,7 @@ export default async function importDossier(page, flags, expect) {
   const revenue = after.confirmation.rows.find((r) => r.concept === "netto_omzet" && r.period_label === "2025");
   assert(revenue.values.some((v) => v.source === "esef" && Number(v.value) === 92352000000));
   await inrichten("na-kalender", /^stap [45] nu$/);
+  await tab("Bevestiging");
   await confirmation.getByLabel("Toon").selectOption("2025");
   // Ook de kalenderlacunes noemen netto_omzet; selecteer de benoemde combinatie.
   const row = confirmation.getByRole("listitem", {
@@ -239,6 +265,7 @@ export default async function importDossier(page, flags, expect) {
 
   // Het eerste snapshot: daarna geen blok Inrichten meer, wel Kerncijfers.
   const snapshots = page.getByRole("region", { name: "Snapshots", exact: true });
+  await tab("Snapshots");
   await snapshots.getByRole("button", { name: "Snapshot maken", exact: true }).click();
   await expect(snapshots.getByRole("status")).toContainText("Snapshot nieuw", { timeout: 60_000 });
   await inrichten("na-snapshot", null);
@@ -253,6 +280,7 @@ export default async function importDossier(page, flags, expect) {
         json: { detail: "Gecontroleerde statusleesfout" } });
     });
     await page.route("**/imports/eodhd/eod", (route) => route.abort("connectionreset"));
+    await tab("Bedrijfsdata");
     await all.click();
     await expect(section).toContainText("Uitkomst onbekend");
     await expect(section).toContainText("De database is tijdelijk niet beschikbaar.");
@@ -287,6 +315,7 @@ export default async function importDossier(page, flags, expect) {
     }
     const beforeReload = requests.length;
     await page.reload();
+    await tab("Bedrijfsdata");
     await page.getByRole("region", { name: "Bedrijfsdata", exact: true }).getByRole("table").waitFor();
     assert.equal(requests.length, beforeReload);
     await screenshot("herladen-geen-hervatting");
@@ -305,7 +334,7 @@ export default async function importDossier(page, flags, expect) {
     });
     assert.equal(created.status, 201, created.body);
     const emptyId = JSON.parse(created.body).id;
-    await page.goto(`${origin}/aandelen/${emptyId}`);
+    await page.goto(`${origin}/aandelen/${emptyId}#bedrijfsdata`);
     const emptySection = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
     await emptySection.getByRole("table").waitFor();
     await emptySection.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true }).click();
@@ -313,6 +342,7 @@ export default async function importDossier(page, flags, expect) {
     const emptyCalendar = await get(`/api/v1/securities/${emptyId}/fiscal-calendar`);
     assert.deepEqual(emptyCalendar.calendar, []);
     assert.deepEqual(emptyCalendar.proposals, []);
+    await tab("Bevestiging");
     await expect(page.getByRole("region", { name: "Bevestiging", exact: true }))
       .toContainText("nog geen bruikbare ESEF-jaarperioden");
     console.log("LEEG REGISTER: kalender en voorstellen leeg; geen geslaagde import");
@@ -388,8 +418,11 @@ export default async function importDossier(page, flags, expect) {
     assert.equal(created.status, 201, created.body);
     const id = JSON.parse(created.body).id;
     const path = `/api/v1/securities/${id}`;
+    // Zonder hash: een goto naar hetzelfde pad met alleen een andere hash laadt de pagina niet
+    // opnieuw, en na de 401 van geval 3 moet het dossier vers laden (ontgrendeld via de cookie).
     const open = async () => {
       await page.goto(`${origin}/aandelen/${id}`);
+      await tab("Bedrijfsdata");
       await page.getByRole("region", { name: "Bedrijfsdata", exact: true }).getByRole("table").waitFor();
       return page.getByRole("region", { name: "Bevestiging", exact: true });
     };
@@ -397,6 +430,7 @@ export default async function importDossier(page, flags, expect) {
     const data = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
     await data.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true }).click();
     await expect(data).toContainText("Afgehandeld: 5 van 5", { timeout: 120_000 });
+    await tab("Bevestiging");
     const table = () => scope.getByRole("table", { name: "Boekjaarkalender", exact: true });
     await expect(table().getByRole("textbox")).toHaveCount(3, { timeout: 30_000 });
     const proposals = (await get(path + "/fiscal-calendar")).proposals;
@@ -417,6 +451,7 @@ export default async function importDossier(page, flags, expect) {
     // Geval 2: een leeg en een aangepast label. Alleen de aangepaste gaat uit, met precies
     // die waarde; de lege blijft een voorstel met een leeg veld, ook na het herlezen.
     scope = await open();
+    await tab("Bevestiging");
     const [empty, edited] = proposals.slice(1);
     const custom = String(Number(edited.label) + 1);
     await expect(field(scope, empty)).toHaveValue(empty.label, { timeout: 30_000 });

@@ -55,7 +55,7 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   |---|---|---|
   | aandeel | het effect dat Erwin volgt | effect (behalve het veld in Nieuw aandeel) |
   | notering | aandeel op één beurs, met ticker en valuta | listing |
-  | dossier | alles over één aandeel op één pagina | aandeelpagina |
+  | dossier | alles over één aandeel, in tabbladen | aandeelpagina |
   | inrichten | een dossier brengen tot het eerste snapshot | — |
   | rapportage-identiteit | de ESEF-identifier (LEI) van de onderneming | ESEF-identiteit; ESEF-identifier in nieuwe tekst |
   | boekjaarkalender | de bevestigde boekjaren met hun label | kalender, losstaand |
@@ -70,6 +70,9 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   | intrekken | een waarneming of keuze buiten werking zetten; blijft zichtbaar | verwijderen |
   | verwijderen | definitief weghalen, na bevestiging | wissen |
   | Gegevens | alleen het dossieronderdeel met aandeel en rapportage-identiteit | voor bruikbaarheid of controle (zeg "bruikbaar" of "Bevestiging") |
+- **Tabbladen in het dossier**: één onderdeel in beeld; alle onderdelen blijven geladen, de
+  andere staan verborgen. Het adres is de hash (`/aandelen/<id>#bevestiging`). Op een telefoon
+  is het één rij die zelf horizontaal schuift.
 - **Toestanden**: laden als `role="status"` met grijze regels; een fout als `alert` binnen
   alleen het onderdeel, met **Opnieuw proberen**; een lege lijst als blok met kop, één zin en
   zo nodig één knop. De uitkomst van een handeling is één statusregel met tijdstip

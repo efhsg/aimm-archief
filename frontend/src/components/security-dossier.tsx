@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CompanyData } from "@/components/company-data";
 import {
-  DossierOverview, DossierTiles, SectionNav, useLatestSnapshot,
+  DossierOverview, DossierTabs, DossierTiles, partOf, useLatestSnapshot,
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
 import { ReportingIdentity } from "@/components/reporting-identity";
@@ -50,6 +50,9 @@ function identityOf(security: Security): string {
 }
 
 // `open` komt uit de vindplaatslink van de bevestiging: document en pagina of passage.
+// Het dossier toont één onderdeel: dat uit de hash, anders Documenten bij een vindplaatslink
+// en anders Overzicht. Alle onderdelen blijven gekoppeld en geladen, verborgen met `hidden`;
+// een wissel doet zo geen verzoek en laat invoer staan.
 export function SecurityDossier({ id, open = null }: {
   id: string; open?: { documentId: string; position: number } | null;
 }) {
@@ -59,6 +62,34 @@ export function SecurityDossier({ id, open = null }: {
   const [identityOpen, setIdentityOpen] = useState(false);
   const [reports, setReports] = useState<Reports>({});
   const [latest, setLatest] = useState<LatestSnapshot>({ status: "loading" });
+  const [hash, setHash] = useState<Part | null>(null);
+  // Een vindplaatslink heeft geen hash: een nieuwe opent Documenten.
+  const openKey = open ? `${open.documentId}|${open.position}` : "";
+  const [shownOpen, setShownOpen] = useState(openKey);
+  if (shownOpen !== openKey) {
+    setShownOpen(openKey);
+    setHash(null);
+  }
+  const active: Part = hash ?? (open ? "documenten" : "overzicht");
+  // Na een wissel via een link in een onderdeel: focus op dat onderdeel, tabbladrij in beeld.
+  const [focus, setFocus] = useState<{ part: Part } | null>(null);
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const read = () => setHash(partOf(window.location.hash));
+    read();
+    // Terug, vooruit en een ingetypte hash.
+    window.addEventListener("hashchange", read);
+    window.addEventListener("popstate", read);
+    return () => {
+      window.removeEventListener("hashchange", read);
+      window.removeEventListener("popstate", read);
+    };
+  }, [openKey]);
+  useEffect(() => {
+    if (!focus) return;
+    tabs.current?.scrollIntoView({ block: "start" });
+    document.getElementById(focus.part)?.focus({ preventScroll: true });
+  }, [focus]);
   // Een 401, uit welk onderdeel ook, of Vergrendelen in de kop vergrendelt het dossier.
   // Notities blijft dan gekoppeld: onopgeslagen tekst in de editor overleeft vergrendelen
   // en opnieuw ontgrendelen. Na ontgrendelen leest het dossier het aandeel opnieuw; de
@@ -89,6 +120,19 @@ export function SecurityDossier({ id, open = null }: {
     return { bevestiging: to("bevestiging"), documenten: to("documenten"), bedrijfsdata: to("bedrijfsdata") };
   }, []);
   const snapshot = useLatestSnapshot(id, latest, lock);
+  // Een link `#<onderdeel>` wisselt van tabblad in plaats van naar een anker te springen.
+  // Na een klik op een tabblad blijft de focus daar; na een link in een onderdeel gaat ze
+  // naar het nieuwe onderdeel.
+  function follow(event: MouseEvent<HTMLElement>, inPart: boolean) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target instanceof Element ? event.target.closest("a") : null;
+    const part = partOf(link?.getAttribute("href") ?? "");
+    if (!part) return;
+    event.preventDefault();
+    if (window.location.hash !== `#${part}`) window.history.pushState(null, "", `#${part}`);
+    setHash(part);
+    if (inPart) setFocus({ part });
+  }
   function retry() {
     setState((current) => current.status === "ready" ? { status: "ready", security: current.security } : { status: "loading" });
     setAttempt((value) => value + 1);
@@ -99,50 +143,49 @@ export function SecurityDossier({ id, open = null }: {
     return <><Head /><div role="alert"><p>{state.message}</p><button onClick={retry}>Opnieuw proberen</button></div></>;
   }
   const { security } = state;
+  const part = (id: Part, children: ReactNode, className = "dossier-part") =>
+    <div key={id} id={id} className={className} tabIndex={-1} hidden={active !== id}>{children}</div>;
   // Vaste key: bij vergrendelen en ontgrendelen blijft dezelfde Notities-instantie staan.
-  const notes = <div key="notities" id="notities" className="dossier-part">
+  // Vergrendeld staat Notities altijd in beeld, op welk tabblad het dossier ook stond.
+  const notes = <div key="notities" id="notities" className="dossier-part" tabIndex={-1}
+    hidden={!locked && active !== "notities"}>
     <SecurityNotes key={`notes-${security.id}`} securityId={security.id} locked={locked} onLocked={lock} />
   </div>;
-  if (locked) return <><UnlockForm />{notes}</>;
+  // Dezelfde keys in beide takken: React houdt zo de Notities-instantie vast.
+  if (locked) return <><UnlockForm /><div key="parts" className="dossier-parts">{notes}</div></>;
   return <>
     <Head name={security.name}>
-      <p className="eyebrow">Aandelendossier</p>
       <div className="title-line"><h1>{security.name}</h1>{security.is_fictitious && <FictitiousLabel />}</div>
       <Meta security={security} />
     </Head>
     {state.refreshError && <div role="alert">
       <p>Dossier opnieuw lezen mislukt: {state.refreshError}</p><button onClick={retry}>Opnieuw proberen</button>
     </div>}
-    <DossierTiles snapshot={snapshot.state} reports={reports} />
-    <SectionNav reports={reports} />
-    <div id="overzicht" className="dossier-part">
-      <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports}
-        onIdentity={() => setIdentityOpen(true)} />
-    </div>
-    <div id="bevestiging" className="dossier-part">
-      <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
-        identity={identityOf(security) + dataRevision} onLocked={lock} onReport={report.bevestiging} />
-    </div>
-    <div id="documenten" className="dossier-part">
-      <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
-        securityId={security.id} open={open} onLocked={lock} onReport={report.documenten} />
-    </div>
-    {notes}
-    <div id="bedrijfsdata" className="dossier-part">
-      <CompanyData key={`data-${security.id}`} security={security} onLocked={lock} onReport={report.bedrijfsdata}
-        onChanged={() => setDataRevision((value) => value + 1)} onIdentity={() => setIdentityOpen(true)} />
-    </div>
-    <div id="snapshots" className="dossier-part">
-      <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
-        onLocked={lock} onLatest={setLatest} />
-    </div>
-    <div id="gegevens" className="dossier-part split">
-      <div className="card"><div className="card-b">
-        <SecurityDetail key={security.id} security={security} title="Aandeel"
+    <DossierTabs ref={tabs} reports={reports} active={active} onClick={(event) => follow(event, false)} />
+    <div key="parts" className="dossier-parts" onClick={(event) => follow(event, true)}>
+      {part("overzicht", <>
+        <DossierTiles snapshot={snapshot.state} reports={reports} />
+        <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports}
+          onIdentity={() => setIdentityOpen(true)} />
+      </>)}
+      {part("documenten", <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
+        securityId={security.id} open={open} onLocked={lock} onReport={report.documenten} />)}
+      {notes}
+      {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
+        identity={identityOf(security) + dataRevision} onLocked={lock} onReport={report.bevestiging} />)}
+      {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
+        onLocked={lock} onLatest={setLatest} />)}
+      {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
+        onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)}
+        onIdentity={() => setIdentityOpen(true)} />)}
+      {part("gegevens", <>
+        <div className="card"><div className="card-b">
+          <SecurityDetail key={security.id} security={security} title="Aandeel"
+            onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
+        </div></div>
+        <ReportingIdentity open={identityOpen} key={`reporting-${security.id}`} security={security}
           onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
-      </div></div>
-      <ReportingIdentity open={identityOpen} key={`reporting-${security.id}`} security={security}
-        onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
+      </>, "dossier-part split")}
     </div>
   </>;
 }

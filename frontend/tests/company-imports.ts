@@ -60,7 +60,7 @@ export async function verifyCompanyImports(page: Page) {
     if (path === `${base}/notes` || path === `${base}/documents`) return route.fulfill({ json: [] });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
-  await page.goto(`/aandelen/${securityId}`);
+  await page.goto(`/aandelen/${securityId}#bedrijfsdata`);
   const section = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
   const all = section.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true });
   const summary = section.getByLabel("Samenvatting import");

@@ -50,6 +50,43 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
   // Alle onderdelen geladen; daarna telt elke GET als extra lezing.
   await page.waitForLoadState("networkidle");
 
+  // Tabbladen: zeven in vaste volgorde, één actief en één onderdeel zichtbaar; zonder hash
+  // Overzicht. Wisselen doet geen verzoek aan de API.
+  const tabs = main.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
+  const order = ["Overzicht", "Documenten", "Notities", "Bevestiging", "Snapshots", "Bedrijfsdata", "Gegevens"];
+  const tab = (name: string) => tabs.getByRole("link", { name: new RegExp(`^${name}`) });
+  const shown = async (name: string) => {
+    await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(tab(name)).toHaveAttribute("aria-current", "page");
+    await expect(main.locator(".dossier-part:not([hidden])")).toHaveCount(1);
+    await expect(main.locator(`#${name.toLowerCase()}`)).toBeVisible();
+  };
+  await expect(tabs.getByRole("link")).toHaveText(order.map((name) => new RegExp(`^${name}`)));
+  await shown("Overzicht");
+  const tabReads: string[] = [];
+  const countRead = (request: { url: () => string }) => {
+    if (request.url().includes("/api/v1/")) tabReads.push(request.url());
+  };
+  page.on("request", countRead);
+  for (const name of order) {
+    await tab(name).click();
+    await shown(name);
+    expect(new URL(page.url()).hash).toBe(`#${name.toLowerCase()}`);
+  }
+  page.off("request", countRead);
+  expect(tabReads).toEqual([]);
+  // Het adres is de hash: herladen houdt Snapshots, terug in de browser opent het weer.
+  await tab("Snapshots").click();
+  await page.reload();
+  await shown("Snapshots");
+  await tab("Bevestiging").click();
+  await shown("Bevestiging");
+  await page.goBack();
+  await shown("Snapshots");
+  await tab("Gegevens").click();
+  await shown("Gegevens");
+  await page.waitForLoadState("networkidle");
+
   // Een ongeldige naam: foutmelding, de invoer blijft staan, geen succes.
   await nameField.fill("   ");
   await detail.getByRole("button", { name: "Opslaan" }).click();
@@ -90,9 +127,32 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
   await expect(nameField).toHaveValue(newName);
 
   // Op een telefoon (375 px) loopt geen scherm horizontaal over; Aandelen blijft actief
-  // onder /aandelen/.
+  // onder /aandelen/. De tabbladrij scrolt zelf, met het actieve tabblad in beeld, en staat
+  // niet vast bij scrollen.
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   await page.setViewportSize({ width: 375, height: 800 });
+  await shown("Gegevens");
+  expect(await overflow(), "dossier").toBe(0);
+  const row = tabs.getByRole("list");
+  expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  // Het actieve tabblad staat helemaal binnen de zichtbare rij, ook als een eerder tabblad
+  // later breder wordt (een later geladen aantal).
+  const inView = () => tab("Gegevens").evaluate((el) => {
+    const box = el.closest("ul")?.getBoundingClientRect();
+    const place = el.getBoundingClientRect();
+    return box !== undefined && place.left >= box.left - 0.5 && place.right <= box.right + 0.5;
+  });
+  await expect.poll(inView).toBe(true);
+  await tab("Overzicht").evaluate((el) => {
+    const wider = document.createElement("span");
+    wider.className = "e2e-wider";
+    wider.style.cssText = "display:inline-block;width:120px";
+    el.append(wider);
+  });
+  await expect.poll(inView).toBe(true);
+  await tabs.locator(".e2e-wider").evaluate((el) => el.remove());
+  await expect(tabs).toHaveCSS("position", "static");
   // De startpagina als laatste: die leest bij het laden, zodat herladen na vergrendelen 401 geeft.
   for (const [path, title] of [["/aandelen/nieuw", "Nieuw aandeel"], ["/beheer", "Beheer"], ["/", "Aandelen"]] as const) {
     await page.goto(path);

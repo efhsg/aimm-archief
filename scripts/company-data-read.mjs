@@ -39,7 +39,7 @@ try {
   }
   console.log(`API ${createHash("sha256").update(JSON.stringify(answers)).digest("hex")}`);
 
-  await page.goto(`${origin}/aandelen/${securityId}`);
+  await page.goto(`${origin}/aandelen/${securityId}#bedrijfsdata`);
   const section = page.getByRole("region", { name: "Bedrijfsdata" });
   await section.getByRole("table").first().waitFor();
   for (const line of (await section.innerText()).split("\n").filter(Boolean)) console.log(`DOSSIER ${line}`);

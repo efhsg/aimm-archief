@@ -64,6 +64,7 @@ frontend/src/components/lock-state.tsx    verify-browser
 frontend/src/components/site-header.tsx   verify-browser
 frontend/src/components/unlock-form.tsx   verify-browser
 frontend/src/components/securities-view.tsx  verify-browser
+frontend/src/components/dossier-*.tsx     verify-browser
 scripts/browser-state.mjs                 verify-browser
 '
 

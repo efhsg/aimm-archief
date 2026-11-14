@@ -2241,3 +2241,113 @@ Open: de afzonderlijke servercontroles `sh scripts/check.sh` en
 De releaseverificatie draaide intern wel de gecommitte `check.sh`.
 R2-F2 (de bestaande formulering over een schone main in README) valt buiten de
 opgedragen reparatie van uitsluitend R2-F1 en is niet aangepast.
+
+## Redesign B1 tabbladen — herstel R1-F1 en R1-F2 (14 november 2026)
+
+Uitgangscommit: `f9c2045e948538140835d45c35f85d62f2346a5a`. Spec ongewijzigd, SHA-256
+`98a37ee57fcd26c1b13fa022e3ba7ceba3dc604f2b1bb1d1186e6965db85256a`.
+Codecommit van deze stap: `59e02deff1b1cb8355600f8a0b622b5f7770a730`.
+
+### R1-F1 — actief tabblad buiten beeld na een later geladen aantal
+
+**Geschonden regel:** Resultaat 1, "het actieve tabblad schuift in beeld" op een telefoon.
+`DossierTabs` lijnde alleen opnieuw uit bij een wissel of een andere maat van de rij of
+het actieve tabblad. Werd een eerder tabblad breder (een later geladen aantal), dan
+schoof het actieve tabblad weg zonder heruitlijning.
+
+Herstel in `frontend/src/components/dossier-overview.tsx`: de `ResizeObserver` volgt
+nu de rij en elk tabblad. Elke maatwijziging in de rij lijnt het actieve tabblad dus
+opnieuw uit. Dat dekt ook een aantal dat verdwijnt of een later geladen lettertype.
+
+De bestaande smoketest (`frontend/tests/smoke.spec.ts`, 375 px, Gegevens actief) maakt
+Overzicht daarna 120 px breder en verwacht Gegevens nog steeds helemaal in de rij. Deze
+controle is niet tegen de oude code gedraaid; de redenering staat hierboven.
+
+### R1-F2 — vergelijking met de artboards
+
+Screenshots van het dossier van "AIMM Demo-aandeel" (seed) op 1280 en 375 px, licht en
+donker, met een eenmalige proef in een eigen wegwerpproject (`artifacts/screens-b1.sh`
+en `artifacts/run140/screens.mjs`). De bestanden staan in `artifacts/run140/b1-screens/`.
+Vergeleken met `Dossier-nieuw`, `Dossier-nieuw-donker`, `Telefoon-Dossier-nieuw` en
+`Telefoon-Dossier-nieuw-donker`.
+
+Gemeten `scrollWidth` tegen `innerWidth`: 1280/1280 en 375/375, in licht en donker.
+Geen overloop.
+
+Wat overeenkomt: het kruimelpad, de naam en de regel eronder; "Aandelendossier" is weg.
+Daaronder één rij tabbladen in de vaste volgorde, met het actieve tabblad vet en
+onderstreept in de tekstkleur. Het aantal staat als gele pil achter het tabblad, en de
+rij heeft een lijn eronder. Op 375 px is het één rij die rechts afloopt ("Beve…") en
+binnen zichzelf scrolt, net als het artboard. Donker volgt dezelfde opbouw met de
+donkere tokens.
+
+Afwijkingen en waarom:
+
+- **Badge "Fictief" achter de naam.** De spec vraagt die ("naam (met "Fictief")"); het
+  artboard toont een echt aandeel.
+- **De regel onder de naam** luidt "AIMM Demo · DEMO AIMM-DEMO in EUR" in plaats van
+  "onderneming · ISIN · notering · EUR · klasse". Het seedaandeel heeft geen ISIN en
+  klasse. De bestaande opbouw van die regel blijft ongewijzigd; die valt buiten B1.
+- **Iets meer ruimte boven de naam en tussen naam en tabbladen** (ongeveer 15 px op
+  1280 px). Dat komt uit de bestaande paginamarges en de badge; niet aangepast, omdat
+  de spec de kop verder ongewijzigd laat.
+- **Het aantal staat bij Gegevens, niet bij Bevestiging.** Dat volgt uit de data: het
+  seedaandeel heeft twee punten in Gegevens.
+- **Inhoud onder de tabbladen** (tegels, Inrichten, Te doen) wijkt af van het artboard.
+  Volgens Keuze 3 blijven de tegels tot B2; de rest van Overzicht valt onder B2.
+- **Op de donkere telefoonscreenshot oogt "Documenten" lichter.** Dat is de
+  hoverstand: de muis stond na de klik op het aandeel op die plek. Het is geen
+  ontwerpafwijking.
+
+### Controles
+
+Selectie: `sh scripts/verify-select.sh 7d3850fdb6c467fa288446580d91b206b489b72b` gaf
+`check.sh` en `verify-browser.sh`. Volgens de lusregel is `check.sh` niet apart gedraaid;
+de server meet die zelf.
+
+| Commando | Exit | Log |
+|---|---|---|
+| `pnpm exec tsc --noEmit && pnpm exec eslint .` (frontend) | 0 | `artifacts/run140/r1-frontend-static.log` |
+| `sh scripts/verify-browser.sh` (bron `59e02de`, schoon) | 0 | `artifacts/verify-browser-20261114T025638Z.log` |
+| `sh artifacts/screens-b1.sh` (eenmalige proef) | 0 | `artifacts/screens-b1-20261114T025659Z.log` |
+
+Beslissende uitvoer van verify-browser:
+
+```text
+1 passed (38.1s)
+Bronversie 59e02deff1b1cb8355600f8a0b622b5f7770a730, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+Geen containers, volumes, netwerken of images van aimm-verify-20261114t025638z-f1d64f meer
+```
+
+Zelfcontrole: normaal pad (wissel en draaien) en faalgeval (breder eerder tabblad)
+nagelopen op de herstel-diff; geen extra punten. Todo bleef ongemoeid.
+
+## Run 140 — herstel P1-F1 (droge live-proef F2.6)
+
+### Oorzaak en herstel
+
+De droge proef faalde na bevestigingsgeval 3 (401, ontgrendelscherm). Daarna laadde
+`open()` in `scripts/import-dossier.mjs` het dossier met `#bedrijfsdata`, terwijl de pagina
+al op hetzelfde pad stond met `#bevestiging`. Een navigatie die alleen de hash wijzigt,
+laadt het document niet opnieuw. Daardoor bleef de vergrendelde toestand staan en vond het
+script de tabel van Bedrijfsdata niet. Op `main` had die URL geen hash en volgde wel een
+volledige laadbeurt.
+
+Herstel: `open()` gaat naar het dossier zonder hash en opent daarna het tabblad Bedrijfsdata.
+De andere `goto`'s gaan naar een ander pad en laden dus wel opnieuw; ze bleven ongewijzigd.
+De app zelf is niet gewijzigd.
+
+### Controles
+
+| Commando | Exit | Log |
+|---|---|---|
+| `sh scripts/verify-select.sh 59900b7` | 0 | alleen `sh scripts/check.sh`; die meet de server |
+| `node --check scripts/import-dossier.mjs` | 0 | — |
+
+De droge live-proef (`verify-f2.6-live.sh --dry-run`) is niet door de bouwer gedraaid. Ze
+hoort bij de Acceptatietest eigenaar, en `verify-select.sh` selecteert haar niet. Die proef
+blijft dus open voor de acceptatiefase.
+
+Zelfcontrole: normaal pad (eerste `open()`, vanaf een ander dossier) en faalgeval (tweede
+`open()`, na de 401 op hetzelfde pad) nagelopen; geen extra punten.

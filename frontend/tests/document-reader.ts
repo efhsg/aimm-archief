@@ -105,7 +105,6 @@ export async function verifyDocumentReader(page: Page) {
     // Onverwachte API-verzoeken mogen nooit de echte API bereiken.
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
-  await page.goto(`/aandelen/${securityId}`);
   const docs = page.getByRole("region", { name: "Documenten", exact: true });
   const row = (filename: string) => docs.getByRole("listitem").filter({ has: page.getByRole("button", { name: filename, exact: true }) });
   const pdfRow = row(pdf.filename);
@@ -113,6 +112,16 @@ export async function verifyDocumentReader(page: Page) {
   const number = reader.getByRole("spinbutton", { name: "Pagina", exact: true });
   const previous = reader.getByRole("button", { name: "Vorige", exact: true });
   const next = reader.getByRole("button", { name: "Volgende", exact: true });
+  const tabs = page.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
+  const tab = (name: string) => tabs.getByRole("link", { name: new RegExp(`^${name}`) });
+
+  await test.step("vindplaatslink opent Documenten met de lezer op die pagina, zonder hash", async () => {
+    await page.goto(`/aandelen/${securityId}?document=${pdf.id}&positie=2`);
+    await expect(tab("Documenten")).toHaveAttribute("aria-current", "page");
+    await expect(number).toHaveValue("2");
+    await expect(reader.locator("pre")).toHaveText("TWEE");
+  });
+  await page.goto(`/aandelen/${securityId}#documenten`);
 
   await test.step("alleen gereed, openen op 1, navigeren, begrenzen en witruimte", async () => {
     await expect(docs.getByRole("button", { name: "Tekst lezen", exact: true })).toHaveCount(2);
@@ -209,17 +218,21 @@ export async function verifyDocumentReader(page: Page) {
       await page.emulateMedia({ colorScheme });
       await page.screenshot({ path: `test-results/dossier-${colorScheme}-phone.png`, fullPage: true });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      // Na een klik op een tabblad blijft de focus op het tabblad.
+      await tab("Bedrijfsdata").click();
+      await expect(tab("Bedrijfsdata")).toBeFocused();
       const table = page.getByRole("table", { name: "Bedrijfsdata LEES XAMS", exact: true });
       expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe("table");
       await expect(table.getByRole("columnheader")).toHaveCount(5);
       const scroll = page.getByRole("region", { name: "Tabel LEES XAMS verschuiven", exact: true });
       await expect(scroll).toHaveAttribute("tabindex", "0");
-      // Vanaf Notities blijven de lokale controlelink, statuslezing en het
-      // schuifgebied met het toetsenbord bereikbaar. De importknop is hier geblokkeerd.
-      await page.getByRole("region", { name: "Notities", exact: true })
-        .getByRole("button", { name: "Nieuwe notitie", exact: true }).focus();
+      // Vanaf het laatste tabblad blijven de lokale controlelink, statuslezing en het
+      // schuifgebied van Bedrijfsdata met het toetsenbord bereikbaar. De importknop is hier
+      // geblokkeerd.
+      await tab("Gegevens").focus();
       await page.keyboard.press("Tab");
-      await expect(page.getByRole("link", { name: "Gegevens controleren", exact: true })).toBeFocused();
+      const check = page.getByRole("link", { name: "Gegevens controleren", exact: true });
+      await expect(check).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name: "Status opnieuw lezen", exact: true })).toBeFocused();
       await page.keyboard.press("Tab");
@@ -229,6 +242,13 @@ export async function verifyDocumentReader(page: Page) {
       await scroll.press("ArrowRight");
       await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
       await scroll.evaluate((el) => { el.scrollLeft = 0; });
+      // "Gegevens controleren" opent Bevestiging en zet de focus aan het begin daarvan.
+      await check.focus();
+      await page.keyboard.press("Enter");
+      await expect(tab("Bevestiging")).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#bevestiging")).toBeFocused();
+      expect(new URL(page.url()).hash).toBe("#bevestiging");
+      await tab("Documenten").click();
       const pre = reader.locator("pre");
       expect(await pre.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
       expect(await pre.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("pre");
@@ -261,7 +281,7 @@ export async function verifyDocumentReader(page: Page) {
     await expect(number).toBeFocused();
     await number.press("Tab");
     await expect(next).toBeFocused();
-    expect(page.url()).toBe(new URL(`/aandelen/${securityId}`, test.info().project.use.baseURL).href);
+    expect(page.url()).toBe(new URL(`/aandelen/${securityId}#documenten`, test.info().project.use.baseURL).href);
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
   });
 
