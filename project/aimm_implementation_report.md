@@ -2909,3 +2909,99 @@ de bevroren invoer was `e1612da5…`). Commits `f1cee73` en `07c078a`.
 `verify-select.sh f1cee73` selecteert voor `07c078a` alleen `check.sh`; die draait de server.
 Zelfcontrole: 1 punt hersteld (Correct: de nagebootste route las de stand via `route.fetch`,
 dat de API niet bereikt; nu via de browser-origin).
+
+## Redesign C2 documenten — bouw (14 november 2026)
+
+Opdracht: [redesign-c2-documenten](../.ai/features/redesign-c2-documenten/spec.md), SHA-256
+`036327ee66245626164a80b17c80dc26b1a9ea1c5111a5b44c8dbb8187e38b99`. Broncommit `db82245`.
+Bouwcommits `ed4b1d8` en `e9ccb82`.
+
+### Gebouwd
+
+- **Indeling** (`security-documents.tsx`, `globals.css`): het zoekveld over de breedte; daaronder
+  de kaart "Alle documenten". Met een geopend document en een lezer staat vanaf 1024 px de lijst
+  links (360 px) en de lezer rechts. Onder 1024 px vervangt de lezer zoeken en lijst; "Tekst
+  sluiten" gaat terug.
+- **Lijst**: de bestandsnaam is de knop die een document opent en sluit (keuze 1, met
+  `aria-expanded`). Per document: "*brontype* · *soort* · *grootte* · *aantal*", dan "Toegevoegd
+  *datum en tijd*" met de extractiebadge. De extractieregel ("Uitlezen mislukt: …", "Geen tekst
+  gevonden …", "Tekst uitlezen… (gestart …)", "Tekst niet uitgelezen", pagina's zonder tekst)
+  staat er alleen als hij meer zegt dan badge en aantal. Ingetrokken en de bron-URL blijven.
+- **Acties** alleen bij het geopende document: Opnieuw uitlezen (of Tekst uitlezen), Brontype
+  wijzigen, Downloaden en Verwijderen (tekstknop in foutkleur, niet gevuld). Elk document kan
+  open, ook zonder uitgelezen tekst; dan zonder lezer, met de acties.
+- **Toevoegen**: "Document toevoegen" (lichte knop in de kaartkop) opent de twee bestaande
+  formulieren met "Annuleren". Het bestandsveld heeft daarnaast het label "Kies een bestand".
+  De uitkomst van een handeling staat als statusregel in de kaart, ook als de formulieren dicht
+  zijn.
+- **Lezer** (`document-reader.tsx`): kop met de bestandsnaam in mono en "Sluiten" (toegankelijke
+  naam "Tekst sluiten", keuze 2); een balk met Vorige, Pagina/Passage, "van *n*", Volgende en
+  rechts "Fysieke pagina in de PDF". De tekst staat in een vlak van `max(480px, 100dvh − 9rem)`
+  hoog met een eigen verticale scroll. PDF-tekst behoudt spaties en regeleinden en breekt een te
+  lange regel af (`pre-wrap`, `overflow-wrap: anywhere`).
+- **Opnieuw uitlezen** zet de nieuwe extractiestatus meteen in de lijst; de lezer met de oude
+  tekst sluit, het document blijft open. Na het uitlezen opent de lezer weer op pagina 1.
+- **Tests**: `document-reader.ts` opent via de bestandsnaam en de formulieren via "Document
+  toevoegen". Nieuw gecontroleerd: geen acties zonder geopend document (MA1); lijst 360 px en de
+  lezer tot de rechterrand op 1280 px (MA2); `scrollWidth` gelijk aan `clientWidth` van het
+  tekstvlak, op 1280 en 375 px (MA3); Vorige en Volgende in beeld na scrollen tot het eind van de
+  tekst (MA4); formulieren pas na "Document toevoegen" (MA5); `scrollWidth ≤ innerWidth` op 375 px,
+  licht en donker, met en zonder geopend document (MA6).
+  `notes-lock.ts` gebruikt "Tekst lezen" en de formulieren niet en is ongewijzigd. `overview.ts`
+  opent `mislukt.pdf` eerst via de naam, omdat "Opnieuw uitlezen" nu alleen bij het geopende
+  document staat (MA1).
+- `verify-select.sh`: `frontend/src/components/document-reader.tsx` → `verify-browser`.
+- Bevestigingsblok Verwijderen: Annuleren staat nu eerst en "Definitief verwijderen" heeft
+  `btn-danger`, zoals ui.md voor een bevestigingsblok vraagt. Namen en rol bleven gelijk.
+
+### Vergelijking met de artboards
+
+Beelden uit de smoketest (`frontend/tests/document-reader.ts`) op `e9ccb82`, met nagebootste
+documenten, in het Compose-project van de worktree: `documents-{light,dark}-desktop.png`,
+`documents-{light,dark}-phone.png`, `dossier-{light,dark}-phone.png` en
+`reader-{light,dark}-phone.png`. Ze stonden onder `artifacts/c2/test-results/` in de runworktree.
+
+- **Desktop met een geopend document.** Dit komt overeen met het artboard: zoekveld over de
+  breedte, lijst van 360 px met de getinte geopende regel, en de lezer met kop, balk en tekstvlak.
+  Afwijkingen:
+  1. Bij het geopende document staat ook **Downloaden**. Die handeling zat onder de
+     bestandsnaam. Keuze 1 geeft de naam een andere taak, en de spec schrapt Downloaden niet.
+  2. Bij een PDF met lege pagina's staat de bestaande regel "Tekst uitgelezen: *n* pagina's,
+     waarvan *m* zonder tekst". Andere extractieregels staan er ook nog. Het artboard toont alleen
+     de badge, maar de bestaande meldingen blijven.
+  3. De actielinks lopen bij 360 px over twee regels.
+- **Telefoon.** Lijst en lezer komen overeen. Afwijkingen:
+  1. In de lezer staat "Sluiten" (keuze 2) en niet "‹ Alle documenten".
+  2. In de lijstkop staat "Document toevoegen" onder de titel, omdat het naast de titel niet past.
+- **Donker.** Op de beelden direct na de wissel naar donker zijn Vorige en Volgende nog licht.
+  Dat komt door de overgang van `background-color` (0,15 s) van alle knoppen. Op het latere beeld
+  `reader-dark-phone.png` zijn ze donker.
+- **Toestanden.** Het blok "extractie mislukt" toont Opnieuw uitlezen zonder dat het document open
+  is. MA1 verbiedt dat; de knop verschijnt na een klik op de naam. Het lege blok houdt de
+  bestaande tekst "Nog geen documenten." zonder tweede knop "Document toevoegen"; de kaartkop heeft
+  die knop al. In het formulier staat Toevoegen vanaf URL als eigen formulier, niet als link;
+  beide bestaande formulieren blijven met hun velden.
+- Op de eerste beelden stond op de telefoon ~48 px loze ruimte boven de lezer: de lege rasterrijen
+  hielden hun tussenruimte. Hersteld in `e9ccb82` (`grid-template-areas: "reader"`).
+
+Zelfcontrole: 2 punten hersteld (Correct: loze ruimte boven de lezer op een telefoon; KISS:
+dubbele extractieregel bij een tekstbestand).
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `sh scripts/verify-select.sh --check`, `pnpm exec tsc --noEmit`, `pnpm exec eslint .` | werkboom vóór `ed4b1d8` en vóór `e9ccb82` | 0 | `artifacts/c2/static.log`, `static3.log` |
+| `sh scripts/verify-select.sh db82245` | `ed4b1d8` | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `ed4b1d8`, `e9ccb82` | 0, 0 | `artifacts/verify-f2.1-20261114T141801Z.log`; tweede run in `artifacts/c2/verify-f2.1-2.log` |
+| `sh scripts/verify-browser.sh` | `ed4b1d8` | 0 | `artifacts/verify-browser-20261114T141801Z.log` ("1 passed") |
+| `sh scripts/verify-browser.sh` | `e9ccb82` | 0 | `artifacts/verify-browser-20261114T142527Z.log` ("1 passed", "BROWSER VERIFICATIE GESLAAGD") |
+
+Een eerdere `verify-browser`-run (`artifacts/verify-browser-20261114T142332Z.log`) faalde in stap 5:
+"HEAD is tijdens de proef gewijzigd (ed4b1d8 -> e9ccb82)". Het script startte door een fout in de
+volgorde van mijn commando vóór de commit; de smoketest zelf slaagde. De herhaling hierboven is
+op `e9ccb82`. `sh scripts/check.sh` draait de server zelf (`.ai/loop.json`); de bouwer draaide de
+frontenddelen ervan.
+
+Open: de acceptatietest van de eigenaar (echte PDF van Ahold Delhaize, pagina 3) is niet door de
+bouwer gedraaid. De artboardvergelijking gebruikt nagebootste documenten.
