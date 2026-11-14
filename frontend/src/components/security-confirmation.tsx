@@ -171,6 +171,9 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   // null: het nieuwste boekjaar (of Aandacht nodig zonder boekjaren).
   const [filter, setFilter] = useState<string | null>(null);
   const [form, setForm] = useState<Form | null>(null);
+  // Alleen de context van een geopend blok bewaren als zijn combinatie uit de API verdwijnt.
+  // Actuele bronwaarden en uitkomsten blijven altijd uit de nieuwste bevestiging komen.
+  const [formRow, setFormRow] = useState<ConfirmationRow | null>(null);
   const [dirty, setDirty] = useState(false);
   // Elke opening van een blok is de sleutel van het blok: ook hetzelfde blok opnieuw openen
   // (na Verwerpen) begint leeg, zodat getoonde invoer nooit als opgeslagen geldt.
@@ -229,7 +232,12 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   }
 
   function show(next: Form | null) {
-    guard(() => { setForm(next); setOpened((value) => value + 1); setNotice(null); });
+    guard(() => {
+      setForm(next);
+      setFormRow(next ? loaded?.confirmation.rows.find((row) => rowKey(row) === next.key) ?? null : null);
+      setOpened((value) => value + 1);
+      setNotice(null);
+    });
   }
 
   function saved(message: string) {
@@ -266,6 +274,13 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
     if (shown === "aandacht") return row.attention !== null;
     return row.period?.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
   });
+  const visibleKeys = new Set(rows.map(rowKey));
+  const currentKeys = new Set(confirmation.rows.map(rowKey));
+  const activeRow = form ? confirmation.rows.find((row) => rowKey(row) === form.key) ?? formRow : null;
+  // Het formulier blijft onder dezelfde React-sleutel gemonteerd, ook buiten het filter,
+  // bij een verdwenen boekjaar of zonder kalender. Alleen de actuele filterregels tonen we
+  // als tabelregels; het behouden blok noemt zelf zijn begrip en periode.
+  const items = activeRow && !visibleKeys.has(rowKey(activeRow)) ? [...rows, activeRow] : rows;
   // Een blok openen legt de standaard van Toon vast: een herlezing met een nieuwer boekjaar
   // (bijvoorbeeld na een kalenderbevestiging) laat de regel met het blok en zijn invoer staan.
   function open(next: Form | null) {
@@ -275,7 +290,8 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   const total = confirmation.rows.length;
   const unusable = confirmation.rows.filter((row) => !row.usable).length;
   // Eén eenheid voor alle getoonde bedragen staat in de kop van de kaart.
-  const units = new Set(rows.flatMap((row) => row.values.map((value) => figure(value).unit)));
+  const units = new Set(items.filter((row) => currentKeys.has(rowKey(row)))
+    .flatMap((row) => row.values.map((value) => figure(value).unit)));
   const unit = units.size === 1 ? [...units][0] ?? null : null;
   const oldest = fiscalYears.at(-1)?.label;
   const newest = fiscalYears[0]?.label;
@@ -302,7 +318,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
         </div>
       )}
       </div>
-      {confirmation.calendar.length === 0 ? null : <>
+      {confirmation.calendar.length === 0 && form === null ? null : <>
         <div className="confirmation-bar">
           <label htmlFor={`confirmation-filter-${securityId}`}>Toon</label>
           <select id={`confirmation-filter-${securityId}`} value={shown}
@@ -324,29 +340,29 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
           )}
         </div>
         {notice && <p role="status" className="card-status">{notice}</p>}
-        {rows.length === 0 ? (
+        {rows.length === 0 && (
           <div className="card-b"><p className="empty">{shown === "aandacht"
             ? `Geen aandachtspunten.${total > 0 ? ` ${completenessNote(unusable, total)}` : ""}`
             : "Geen combinaties bij dit filter."}</p></div>
-        ) : (
-          <div className="table-box">
-            <table className="table table-stack confirmation-table" aria-label="Combinaties per begrip">
-              <thead><tr>
-                <th scope="col">Begrip</th><th scope="col">Status</th>
-                {SOURCES.map((source) => <th key={source} scope="col" className="num">{COLUMN[source]}</th>)}
-                <th scope="col">In snapshot</th><th scope="col"><span className="visually-hidden">Actie</span></th>
-              </tr></thead>
-              <tbody>
-                {rows.map((row) => (
-                  <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
-                    show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={open}
-                    onCancel={() => { setForm(null); setDirty(false); }} onDirty={setDirty}
-                    onSaved={saved} onLocked={() => locked.current()} />
-                ))}
-              </tbody>
-            </table>
-          </div>
         )}
+        <div className="table-box" hidden={items.length === 0}>
+          <table className="table table-stack confirmation-table" aria-label="Combinaties per begrip">
+            <thead><tr>
+              <th scope="col">Begrip</th><th scope="col">Status</th>
+              {SOURCES.map((source) => <th key={source} scope="col" className="num">{COLUMN[source]}</th>)}
+              <th scope="col">In snapshot</th><th scope="col"><span className="visually-hidden">Actie</span></th>
+            </tr></thead>
+            <tbody>
+              {items.map((row) => (
+                <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
+                  visible={visibleKeys.has(rowKey(row))} current={currentKeys.has(rowKey(row))}
+                  show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={open}
+                  onCancel={() => { setForm(null); setDirty(false); }} onDirty={setDirty}
+                  onSaved={saved} onLocked={() => locked.current()} />
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; EODHD is daarnaast informatief.</p>
       </>}
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
@@ -356,13 +372,14 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
 
 type ItemProps = {
   row: ConfirmationRow; securityId: string; form: Form | null; opened: number; show: Show; withYear: boolean;
+  visible: boolean; current: boolean;
   onForm: (form: Form | null) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
   onSaved: (message: string) => void; onLocked: () => void;
 };
 
 // Eén regel van de tabel, met zijn blok eronder als dat open staat. Op een telefoon is de
 // regel een blok: begrip en status, de bronwaarden onder elkaar, telt en de actie.
-function ConfirmationItem({ row, form, opened, show, withYear, onForm, ...rest }: ItemProps) {
+function ConfirmationItem({ row, form, opened, show, withYear, visible, current, onForm, ...rest }: ItemProps) {
   const key = rowKey(row);
   const open = form?.key === key ? form : null;
   const documentValue = row.values.some((value) => value.source === "document");
@@ -376,7 +393,7 @@ function ConfirmationItem({ row, form, opened, show, withYear, onForm, ...rest }
   const values = SOURCES.flatMap((source) => row.values.filter((value) => value.source === source)
     .map((value) => `${COLUMN[source]} ${show(value)}`));
   return <>
-    <tr aria-label={`${row.concept} ${where(row)}`}>
+    <tr hidden={!visible} aria-label={`${row.concept} ${where(row)}`}>
       <td>
         <ConceptLabel concept={row.concept} />{withYear && when(row) && <span> {when(row)}</span>}
         <span className="phone-only phone-badge"> <Badge>{status}</Badge></span>
@@ -400,15 +417,20 @@ function ConfirmationItem({ row, form, opened, show, withYear, onForm, ...rest }
     </tr>
     {open && (
       <tr className="row-block"><td colSpan={7} id={block}>
+        {!visible && <p role="note">Open blok voor <ConceptLabel concept={row.concept} /> {when(row)}.
+          {current ? " Deze regel valt buiten Toon." : " Deze combinatie staat niet meer in de actuele bevestiging. Opslaan kan zodra zij terugkomt."}
+          {" "}De invoer blijft bewaard.{" "}
+          <button type="button" className="link" onClick={() => onForm(null)}>Sluiten</button></p>}
         <RowBlock key={opened} form={open} row={row} show={show} canObserve={canObserve}
-          onForm={onForm} {...rest} />
+          current={current} onForm={onForm} {...rest} />
       </td></tr>
     )}
   </>;
 }
 
-function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, onDirty, onSaved, onLocked }: {
+function RowBlock({ form, row, securityId, show, canObserve, current, onForm, onCancel, onDirty, onSaved, onLocked }: {
   form: Form; row: ConfirmationRow; securityId: string; show: Show; canObserve: boolean;
+  current: boolean;
   onForm: (form: Form | null) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
   onSaved: (message: string) => void; onLocked: () => void;
 }) {
@@ -428,8 +450,7 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
   const dirty = useRef(onDirty);
   useEffect(() => { dirty.current = onDirty; }, [onDirty]);
   useEffect(() => { dirty.current(changed); }, [changed]);
-  // Verdwijnt het blok (sluiten, opslaan of een regel die na een herlezing ontbreekt), dan
-  // is er geen onopgeslagen invoer meer.
+  // Alleen sluiten, opslaan, annuleren of expliciet verwerpen verwijdert het blok.
   useEffect(() => () => dirty.current(false), []);
   useEffect(() => {
     if (form.kind !== "observation") return;
@@ -445,7 +466,7 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
     return () => controller.abort();
   }, [form.kind, securityId]);
 
-  const choosable = row.values.filter((value) => value.choosable);
+  const choosable = current ? row.values.filter((value) => value.choosable) : [];
   const target = choosable.find((value) => valueKey(value) === picked);
 
   function run<T>(work: (signal: AbortSignal) => Promise<T>, done: (result: T) => string) {
@@ -467,7 +488,7 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !current) return;
     const period = row.period_label ?? "";
     switch (form.kind) {
       case "observation": {
@@ -542,7 +563,7 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
             )}
           </>}
           {form.kind === "observation" && <>
-            {row.status === "één bron" && (
+            {current && row.status === "één bron" && (
               <p className="muted">Een waarde van alleen EODHD telt niet en is niet te kiezen; leg een documentwaarde vast.</p>
             )}
             <div className="field-grid">
@@ -574,7 +595,7 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
           <input id={`${id}-reason`} className="row-reason" value={reason} disabled={busy}
             onChange={(event) => setReason(event.target.value)} />
           <div className="actions">
-            <button type="submit" className="btn-primary" disabled={busy || (form.kind === "observation" && !observation.document)
+            <button type="submit" className="btn-primary" disabled={busy || !current || (form.kind === "observation" && !observation.document)
               || (form.kind === "choice" && !target)}>
               {busy ? "Bezig…" : form.kind === "choice" ? "Keuze opslaan" : "Opslaan"}</button>
             <button type="button" disabled={busy} onClick={onCancel}>Annuleren</button>
@@ -582,7 +603,7 @@ function RowBlock({ form, row, securityId, show, canObserve, onForm, onCancel, o
           {error && <p role="alert">{error}</p>}
         </form>
       )}
-      <RowFacts row={row} form={form} show={show} canObserve={canObserve} onForm={onForm} />
+      {current && <RowFacts row={row} form={form} show={show} canObserve={canObserve} onForm={onForm} />}
     </div>
   );
 }

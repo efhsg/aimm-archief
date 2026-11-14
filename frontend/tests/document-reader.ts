@@ -325,10 +325,20 @@ export async function verifyDocumentReader(page: Page) {
     await reread();
     await expect(block.getByRole("button", { name: "Opslaan", exact: true })).toBeEnabled();
     await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Bewaren na import");
-    await toon.selectOption("alles");
-    await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
+    // De behouden velden gaan ongewijzigd naar de API; pas het succes sluit het blok.
+    const observationUrl = `**${base}/observations`;
+    let recorded: unknown;
+    await page.route(observationUrl, async (route) => {
+      recorded = route.request().postDataJSON();
+      await route.fulfill({ json: { ...observation, value: "2895000001", position: 3, reason: "Bewaren na import" } });
+    });
+    await block.getByRole("button", { name: "Opslaan", exact: true }).click();
     await expect(block).toHaveCount(0);
     await expect.poll(unsaved).toBe(false);
+    expect(recorded).toMatchObject({ concept: row.concept, period: "2025", document_id: pdf.id,
+      position: 3, value: "2895000001", currency: "EUR", corrects: "esef", reason: "Bewaren na import" });
+    await page.unroute(observationUrl);
+    await toon.selectOption("jaar|2025");
     const current = part.getByRole("row", { name: /^resultaat_voor_belasting boekjaar 2025/ });
     await expect(current.locator(".counts .phone-hide")).toHaveText("telt");
     await current.getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
@@ -336,6 +346,21 @@ export async function verifyDocumentReader(page: Page) {
     await block.getByLabel("Reden", { exact: true }).fill("Annuleren");
     await expect.poll(unsaved).toBe(true);
     await block.getByRole("button", { name: "Annuleren", exact: true }).click();
+    await expect.poll(unsaved).toBe(false);
+
+    // Het gekozen boekjaar verdwijnt als filteroptie, terwijl de combinatie nog bestaat.
+    await current.getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
+    await block.getByLabel("Reden", { exact: true }).fill("Ook bij een ander boekjaar");
+    await expect.poll(unsaved).toBe(true);
+    confirmation.calendar = [{ ...period, label: "2026", start: "2025-12-29", end: "2026-12-27", source: "esef" }];
+    await reread();
+    await expect(toon).toHaveValue("jaar|2026");
+    await expect(current).toHaveCount(0);
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Ook bij een ander boekjaar");
+    await expect.poll(unsaved).toBe(true);
+    await toon.selectOption("alles");
+    await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
+    await expect(block).toHaveCount(0);
     await expect.poll(unsaved).toBe(false);
     Object.assign(confirmation, original);
   });
