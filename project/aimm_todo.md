@@ -92,8 +92,8 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [ ] **Evaluatie fase 2** — buiten de nummering, vóór opdracht 5. Functionaliteit en gebruikersbehoeften, UX/UI van de schermen, en codekwaliteit en refactoring; uitkomst een geordende lijst voorstellen waarover Erwin besluit. [Opdracht](opdrachten/evaluatie-fase-2.md), op 13 november opgesteld.
 - [ ] **Redesign van de schermen** — buiten de nummering, na de evaluatie van fase 2. Na opdracht 1 vier bundels (A–D) volgens de [bouwvolgorde](opdrachten/redesign-ui.md#bouwvolgorde), één tegelijk.
   - [x] **1. Inrichten** — [Spec](../.ai/features/.archive/redesign-1-inrichten/spec.md). Gebouwd in run 136 (review PASS na acht herstelrondes, acceptatie AKKOORD), op 14 november door Erwin geaccepteerd en gereleased (merge `e238835`, `artifacts/release-20261113T235438Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-1-inrichten/implementation/report.md).
-  - [ ] **A. Basis en schermen buiten het dossier** — eerstvolgende.
-  - [ ] **B. Dossier als tabbladen en Overzicht**
+  - [x] **A. Basis en schermen buiten het dossier** — [Spec](../.ai/features/.archive/redesign-a-basis/spec.md). Gebouwd in run 137 (review PASS na één herstelronde, acceptatie ONVOLLEDIG: geen donkere artboards voor deze schermen), op 14 november door Erwin geaccepteerd en gereleased (merge `3d4e819`, `artifacts/release-20261114T013642Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-a-basis/implementation/report.md).
+  - [ ] **B. Dossier als tabbladen en Overzicht** — eerstvolgende.
   - [ ] **C. Dossieronderdelen**
   - [ ] **D. Koers en dividend**
 
