@@ -418,8 +418,11 @@ export default async function importDossier(page, flags, expect) {
     assert.equal(created.status, 201, created.body);
     const id = JSON.parse(created.body).id;
     const path = `/api/v1/securities/${id}`;
+    // Zonder hash: een goto naar hetzelfde pad met alleen een andere hash laadt de pagina niet
+    // opnieuw, en na de 401 van geval 3 moet het dossier vers laden (ontgrendeld via de cookie).
     const open = async () => {
-      await page.goto(`${origin}/aandelen/${id}#bedrijfsdata`);
+      await page.goto(`${origin}/aandelen/${id}`);
+      await tab("Bedrijfsdata");
       await page.getByRole("region", { name: "Bedrijfsdata", exact: true }).getByRole("table").waitFor();
       return page.getByRole("region", { name: "Bevestiging", exact: true });
     };
