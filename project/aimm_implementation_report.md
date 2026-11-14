@@ -3093,3 +3093,57 @@ Zelfcontrole: geen punten.
 
 `sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). Een nieuwe reeks screenshots tegen
 de artboards is niet door de bouwer gemaakt; de plaatsing is bewezen met de asserties hierboven.
+
+## Redesign C2 documenten — herstel P2-F1 (14 november 2026)
+
+Branch `delivery/run-144-redesign-c2-documenten`, start van het herstel `df645ee`, herstel in
+`00fa613`.
+
+### P2-F1 — acties zichtbaar zonder geopend document
+
+Geschonden regel: spec, Meetbare acceptatie 1. Het herstel van R1-F1 (`c472d01`) liet "Tekst
+sluiten" alleen de lezer verbergen; het document bleef open met Opnieuw uitlezen, Brontype
+wijzigen en Verwijderen in de lijst, op 1280 en 375 px.
+
+Herstel, zodat beide eisen tegelijk gelden:
+
+- `frontend/src/components/security-documents.tsx`: "Tekst sluiten" sluit het document weer
+  (`setReading(null)`). De toestand `closed` en de heropen-uitzondering in `toggle` zijn weg.
+- `frontend/src/app/globals.css`: onder 1024 px met een open lezer verbergt de lijst alleen de
+  kaartkop, de toevoegformulieren en de regels van andere documenten. De regel van het open
+  document blijft boven de lezer staan, met zijn acties, formulier Brontype, bevestiging
+  Verwijderen en de statusregel. Zo blijven de acties op een telefoon bereikbaar zolang het
+  document open is (R1-F1). Zoeken en treffers blijven verborgen, zoals voorheen.
+
+Afwijking van het artboard Telefoon-Documenten-nieuw: daar staat boven de lezer geen
+documentregel. Zonder die regel zijn de acties van een gereed uitgelezen document op een
+telefoon nergens bereikbaar; de lezer houdt de volle breedte.
+
+`frontend/tests/document-reader.ts` bewijst de overgang:
+
+- 375 px, lezer open: de vier acties staan zichtbaar bij het open document, het andere document
+  is verborgen. Na "Tekst sluiten": `aria-expanded="false"`, de lijst is terug en de lijst
+  bevat geen enkele knop Opnieuw uitlezen, Brontype wijzigen, Downloaden of Verwijderen.
+- 1280 px, lezer van de PDF open: na "Tekst sluiten" geen lezer, `aria-expanded="false"` en
+  dezelfde vier knoppen nergens in de lijst.
+- De verwachting uit R1-F1 (acties en `aria-expanded="true"` na sluiten, naam heropent) is
+  vervangen; die botste met criterium 1.
+
+Vindplaatsnavigatie, foutherstel en het sluiten bij een nieuwe extractie zijn ongewijzigd en
+slagen in dezelfde test.
+
+Zelfcontrole: geen punten (grep op `closed`/`setClosed`: geen resten).
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint tests/document-reader.ts src/components/security-documents.tsx` | werkboom vóór `00fa613` | 0 | `artifacts/c2-p2-static.log` |
+| `sh scripts/verify-select.sh df645eed20117482b2c2b2211ba926aae75c5267` | werkboom | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `00fa613` | 0 | `artifacts/verify-f2.1-20261114T145859Z.log` ("F2.1 VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | `00fa613` | 0 | `artifacts/verify-browser-20261114T150051Z.log` ("1 passed", "BROWSER VERIFICATIE GESLAAGD") |
+
+Een eerste browserrun (`verify-browser-20261114T145859Z.log`) faalde zonder testuitkomst: hij
+startte vóór de commit en de broncontrole zag HEAD wijzigen. De herhaling op de commit slaagde.
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). Nieuwe screenshots tegen de
+artboards zijn niet door de bouwer gemaakt; de overgang is bewezen met de asserties hierboven.
