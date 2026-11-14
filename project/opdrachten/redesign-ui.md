@@ -1,7 +1,8 @@
 # Opdracht — Redesign van de schermen
 
 **Sluit:** geen acceptatie-ID; ontwerp na de [evaluatie van fase 2](../evaluaties/fase-2/ux-ui.md).
-**Status:** ontwerp opgesteld op 13 november 2026; ter beoordeling door Erwin. Dit document
+**Status:** ontwerp opgesteld op 13 november 2026 en door Erwin beoordeeld; bouwvolgorde herzien
+op 14 november. Dit document
 is geen bouwopdracht: de bouw volgt in de kleine opdrachten van [Bouwvolgorde](#bouwvolgorde),
 elk met een eigen spec.
 **Ontwerp:** canvas "AIMM schermen" (<https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr>).
@@ -149,30 +150,37 @@ het blok Inrichten, verloopstaafjes en het dekkingsraster.
 
 ## Bouwvolgorde
 
-Kleine opdrachten, elk los te bouwen en te accepteren. De inrichtingsstroom eerst.
+Kleine opdrachten, elk los te bouwen en te accepteren, één tegelijk. Volgorde herzien door
+Erwin op 14 november 2026, na opdracht 1: eerst de zichtbare basis (tokens, kader en
+aandelenlijst), daarna het dossier per onderdeel; de oude opdrachten 3 en 8 zijn gesplitst.
 
-| # | Opdracht | Inhoud | Bevinding |
-|---|---|---|---|
-| 1 | Inrichten | Blok Inrichten in het overzicht; Te doen per oorzaak; geen "0 van 0"; kalender als één tabel met voorgevuld label | B5, B6, B11a, F2 |
-| 2 | Tokens en basis | Schaal, `--border-strong`, lijntokens, donkere primaire knop; één datumfunctie; `position: relative` op `.table-box` | B8a, B12 |
-| 3 | Kader en tabbladen | Menu, Vergrendelen in de kop, dossier als tabbladen met adres per onderdeel, telefoonrij | B2, B3, B4, B7a |
-| 4 | Bedrijfsdata | Nieuwe kolommen, lokale tijd, Nederlandse tekst, statusregel | B8 |
-| 5 | Documenten en lezer | Breedte, afbreken, eigen scroll, toevoegen achter een knop | B9, B10 |
-| 6 | Overzicht | Kerncijfers met verloop, dekking, Laatste notitie; tegels weg | B7 |
-| 7 | Bevestiging | Tabel per boekjaar en het keuzeblok | — |
-| 8 | Kleine schermen | Aandelenlijst, Nieuw aandeel, Ontgrendelen, Gegevens, Notities, Snapshots | B1, B3, B4a, B11 |
-| 9 | Beheer | Statusregel, kolom Soort, bevestigingsblok | B13 |
-| 10 | Koers en dividend | Leesroute op de lokale koersen en dividenden, met het dividend per jaar uit de backend; daarna de twee kaarten in het overzicht | F1 |
+| # | Opdracht | Inhoud | Bevinding | Open vraag |
+|---|---|---|---|---|
+| 1 | Inrichten | Blok Inrichten in het overzicht; Te doen per oorzaak; geen "0 van 0"; kalender als één tabel met voorgevuld label. Gereleased in run 136 ([spec](../../.ai/features/.archive/redesign-1-inrichten/spec.md)) | B5, B6, B11a, F2 | 2–5 |
+| 2 | Tokens en basis | Schaal, `--border-strong`, lijntokens, donkere primaire knop; één datumfunctie; `position: relative` op `.table-box` | B8a, B12 | 10 |
+| 3 | Kader en aandelenlijst | Menu Aandelen en Beheer, Vergrendelen in de kop; aandelenlijst als één tabel met "Nieuw aandeel" als primaire knop, zonder paneel Details | B2, B3 | 9 |
+| 4 | Dossier als tabbladen | Zeven tabbladen met adres per onderdeel, alle onderdelen geladen, telefoonrij | B4, B7a | — |
+| 5 | Overzicht | Kerncijfers met verloop, dekking, Laatste notitie; tegels weg | B7 | 6, 11 |
+| 6 | Bedrijfsdata | Nieuwe kolommen, lokale tijd, Nederlandse tekst, statusregel | B8 | — |
+| 7 | Documenten en lezer | Breedte, afbreken, eigen scroll, toevoegen achter een knop | B9, B10 | — |
+| 8 | Bevestiging | Tabel per boekjaar en het keuzeblok; een rustiger variant voor "Waarneming vastleggen" | — | — |
+| 9 | Kleine schermen | Nieuw aandeel, Ontgrendelen, Gegevens, Notities, Snapshots | B1, B4a, B11 | 8 |
+| 10 | Beheer | Statusregel, kolom Soort, bevestigingsblok | B13 | 7 |
+| 11 | Koers en dividend | Leesroute op de lokale koersen en dividenden, met het dividend per jaar uit de backend; daarna de twee kaarten in het overzicht | F1 | 1 |
 
-Opdracht 1 werkt ook op de huidige lange pagina: de knoppen springen dan naar een anker.
-Opdracht 3 raakt de tests die alle onderdelen tegelijk in beeld verwachten. Opdracht 10 is
-de enige met backendwerk en een nieuwe functie.
+- Opdracht 2 gaat vóór de rest: elk later scherm gebruikt de tokens en de datumfunctie.
+- Opdracht 4 raakt de tests die alle onderdelen tegelijk in beeld verwachten; de spec
+  inventariseert die. De dossieronderdelen (5–8) komen daarna in hun eigen tabblad.
+- Opdracht 11 is de enige met backendwerk en een nieuwe functie. Moet hij eerder klaar zijn
+  (open vraag 1), dan kan hij direct na opdracht 5.
+- Een regel die voor meerdere bronnen of onderdelen geldt, staat in de spec als één regel
+  voor alle bronnen; run 136 had drie herstelrondes nodig voor de laadstand van Inrichten.
 
 ## Open vragen
 
 1. **Koers en dividend zijn een nieuwe functie.** De oorspronkelijke ontwerpgrens was "geen
    nieuwe functies"; Erwin koos op 13 november 2026 voor A en B. Aanbeveling: als eigen
-   opdracht 10 bouwen, vóór opdracht 8 van de todo (Ahold doorrekenen), en het dividend per
+   opdracht 11 bouwen, vóór opdracht 8 van de todo (Ahold doorrekenen), en het dividend per
    jaar in de backend optellen.
 2. **Boekjaarlabel voorvullen.** De evaluatie stelt het jaar van de einddatum voor. Dat is
    fout voor Ahold: 4 jan 2021 – 2 jan 2022 zou "2022" krijgen. Aanbeveling: het jaar waarin
@@ -185,9 +193,9 @@ de enige met backendwerk en een nieuwe functie.
 5. **Een ontbrekende EODHD-identifier is in de app niet te herstellen** (ASML). Aanbeveling:
    stap 1 noemt de oorzaak zonder knop; een formulier daarvoor is een eigen todo-regel.
 6. **Laatste notitie in het overzicht** stond in de UI-spec maar is niet gebouwd.
-   Aanbeveling: opnemen in opdracht 6, uit de lijst die Notities al laadt.
+   Aanbeveling: opnemen in opdracht 5, uit de lijst die Notities al laadt.
 7. **Soort back-up** (dagelijks of handmatig) blijkt nu alleen uit de bestandsnaam.
-   Aanbeveling: in opdracht 9 uit de bestandsnaam afleiden; een eigen veld in de API alleen
+   Aanbeveling: in opdracht 10 uit de bestandsnaam afleiden; een eigen veld in de API alleen
    als de naamgeving wijzigt.
 8. **"Onderzoeksvraag" wordt "Titel".** Aanbeveling: wijzigen; het label stuurt nu naar één
    soort notitie.

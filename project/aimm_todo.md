@@ -90,6 +90,9 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] **Ahold-bedrijfsdata op aimm-dev importeren (Erwin)** — na de release van de importknop, via het dossier: de vier EODHD-datasets en ESEF. Op 13 november door Erwin uitgevoerd; vastgelegd in de [tweede doorloop](aimm_implementation_report.md#tweede-doorloop-na-de-importknop).
 - [x] **4. Afsluiting fase 2** — sluit F2.1–F2.9. [Opdracht](opdrachten/fase-2-afsluiting.md) op 12 november opgesteld. Alle criteria voldaan en het doel in gebruik bereikt op `5aa74a0`; op 13 november door Erwin geaccepteerd. Zie [Afsluiting fase 2](aimm_implementation_report.md#afsluiting-fase-2).
 - [ ] **Evaluatie fase 2** — buiten de nummering, vóór opdracht 5. Functionaliteit en gebruikersbehoeften, UX/UI van de schermen, en codekwaliteit en refactoring; uitkomst een geordende lijst voorstellen waarover Erwin besluit. [Opdracht](opdrachten/evaluatie-fase-2.md), op 13 november opgesteld.
+- [ ] **Redesign van de schermen** — buiten de nummering, na de evaluatie van fase 2. Elf kleine opdrachten volgens de [bouwvolgorde](opdrachten/redesign-ui.md#bouwvolgorde), één tegelijk.
+  - [x] **R1. Inrichten** — [Spec](../.ai/features/.archive/redesign-1-inrichten/spec.md). Gebouwd in run 136 (review PASS na acht herstelrondes, acceptatie AKKOORD), op 14 november door Erwin geaccepteerd en gereleased (merge `e238835`, `artifacts/release-20261113T235438Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-1-inrichten/implementation/report.md).
+  - [ ] **R2. Tokens en basis** — eerstvolgende.
 
 ### Afgerond
 
