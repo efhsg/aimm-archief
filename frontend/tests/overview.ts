@@ -179,7 +179,7 @@ export async function verifyOverview(page: Page) {
   await expect(todo).toContainText("mislukt.pdf");
   await tab("Documenten").click();
   hold("documents");
-  await main.getByRole("button", { name: "Tekst opnieuw uitlezen: mislukt.pdf" }).click();
+  await main.getByRole("button", { name: "Opnieuw uitlezen", exact: true }).click();
   await tab("Overzicht").click();
   await expect(todo.getByRole("status")).toContainText("Te doen laden…");
   await expect(todo).not.toContainText("mislukt.pdf");
