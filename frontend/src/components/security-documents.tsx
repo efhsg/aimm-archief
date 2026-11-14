@@ -139,10 +139,11 @@ function itemCount(document: DocumentInfo): string {
 }
 
 // De extractieregel staat er alleen als hij meer zegt dan badge en aantal: niet uitgelezen,
-// bezig, mislukt, geen tekst, of pagina's zonder tekst.
+// bezig, mislukt, geen tekst, of pagina's zonder tekst in een PDF.
 function showExtractionLabel(document: DocumentInfo): boolean {
   const extraction = document.extraction;
-  return extraction?.status !== "gereed" || (extraction.empty_count ?? 0) > 0;
+  return extraction?.status !== "gereed" ||
+    (document.media_type === "application/pdf" && (extraction.empty_count ?? 0) > 0);
 }
 
 // Badge voor de extractiestatus; de tekst ernaast blijft de uitleg.
