@@ -1461,7 +1461,8 @@ dd {
 }
 
 /* Documenten: zoeken boven over de breedte; met een geopend document op een breed scherm de
-   lijst links (360 px) en de lezer rechts. Op een smal scherm vervangt de lezer de lijst. */
+   lijst links (360 px) en de lezer rechts. Op een smal scherm vervangt de lezer de lijst; alleen
+   de regel van het open document blijft erboven, met zijn acties en meldingen. */
 .documents-layout {
   display: grid;
   gap: var(--s4);
@@ -1471,11 +1472,9 @@ dd {
 }
 
 @media (max-width: 1023px) {
-  .documents-layout.has-reader {
-    grid-template-areas: "reader";
-  }
-
-  .documents-layout.has-reader > :is(.area-search, .area-hits, .area-list) {
+  .documents-layout.has-reader > :is(.area-search, .area-hits),
+  .documents-layout.has-reader .area-list > :is(.card-h, .documents-add),
+  .documents-layout.has-reader .documents > li:not(.is-open) {
     display: none;
   }
 }
