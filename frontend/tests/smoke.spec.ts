@@ -136,12 +136,22 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
   const row = tabs.getByRole("list");
   expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  // Het actieve tabblad staat helemaal binnen de zichtbare rij.
-  await expect.poll(() => tab("Gegevens").evaluate((el) => {
+  // Het actieve tabblad staat helemaal binnen de zichtbare rij, ook als een eerder tabblad
+  // later breder wordt (een later geladen aantal).
+  const inView = () => tab("Gegevens").evaluate((el) => {
     const box = el.closest("ul")?.getBoundingClientRect();
     const place = el.getBoundingClientRect();
     return box !== undefined && place.left >= box.left - 0.5 && place.right <= box.right + 0.5;
-  })).toBe(true);
+  });
+  await expect.poll(inView).toBe(true);
+  await tab("Overzicht").evaluate((el) => {
+    const wider = document.createElement("span");
+    wider.className = "e2e-wider";
+    wider.style.cssText = "display:inline-block;width:120px";
+    el.append(wider);
+  });
+  await expect.poll(inView).toBe(true);
+  await tabs.locator(".e2e-wider").evaluate((el) => el.remove());
   await expect(tabs).toHaveCSS("position", "static");
   // De startpagina als laatste: die leest bij het laden, zodat herladen na vergrendelen 401 geeft.
   for (const [path, title] of [["/aandelen/nieuw", "Nieuw aandeel"], ["/beheer", "Beheer"], ["/", "Aandelen"]] as const) {

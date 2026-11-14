@@ -309,7 +309,8 @@ export function DossierTabs({ reports, active, onClick, ref }: {
 }) {
   const points = allPoints(reports);
   const list = useRef<HTMLUListElement>(null);
-  // Bij een wissel en bij een andere breedte (draaien van de telefoon).
+  // Bij een wissel en bij elke andere maat van de rij of een tabblad: een andere breedte
+  // (draaien van de telefoon) of een later geladen aantal bij een eerder tabblad.
   useEffect(() => {
     const row = list.current;
     if (!row) return;
@@ -324,8 +325,7 @@ export function DossierTabs({ reports, active, onClick, ref }: {
     align();
     const resize = new ResizeObserver(align);
     resize.observe(row);
-    const tab = row.querySelector('[aria-current="page"]');
-    if (tab) resize.observe(tab);
+    for (const tab of row.querySelectorAll("a")) resize.observe(tab);
     window.addEventListener("resize", align);
     return () => {
       resize.disconnect();
