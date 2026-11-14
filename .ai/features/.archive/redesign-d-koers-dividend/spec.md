@@ -1,18 +1,18 @@
 # Redesign D — Koers en dividend
 
 **Sluit:** geen acceptatie-ID; bundel D uit de
-[bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
-Bevinding F1 uit de [functionele evaluatie](../../../project/evaluaties/fase-2/functionaliteit.md).
-**Volgt op:** [B2](../.archive/redesign-b2-overzicht/spec.md) (indeling van het Overzicht) en
-[C1](../.archive/redesign-c1-onderdelen/spec.md) (`formatPeriod`, de laadregel).
+[bouwvolgorde van het redesign](../../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
+Bevinding F1 uit de [functionele evaluatie](../../../../project/evaluaties/fase-2/functionaliteit.md).
+**Volgt op:** [B2](../redesign-b2-overzicht/spec.md) (indeling van het Overzicht) en
+[C1](../redesign-c1-onderdelen/spec.md) (`formatPeriod`, de laadregel).
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes.
 **Ontwerp:** de kaarten Koers en Dividend op de artboards Dossier-nieuw, Dossier-nieuw-donker,
 Telefoon-Dossier-nieuw (en -donker). Koerslijn en dividendbedragen op de artboards zijn
 verzonnen voorbeelddata. Screenshots buiten Git in `/opt/dev/aim/aimm/artifacts/redesign-ui/`;
 de bouwer kopieert ze bij de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
-[ui.md](../../../.claude/rules/ui.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+[ui.md](../../../../.claude/rules/ui.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Open vragen uit redesign-ui.md
 
@@ -136,7 +136,7 @@ per jaar telt de backend op.
 ## Beschermde invarianten
 
 - Geen leveranciersaanroep buiten het importpad
-  ([leespad voor bedrijfsdata](../../../.claude/rules/coding-standards.md#leespad-voor-bedrijfsdata)).
+  ([leespad voor bedrijfsdata](../../../../.claude/rules/coding-standards.md#leespad-voor-bedrijfsdata)).
 - Het scherm rekent niets aan dividenden: de som per jaar en de laatste uitkering komen uit de
   API. Schaal, balklengte en asverdeling zijn weergave.
 - Geen databasewijziging en geen migratie; de bestaande datasetroute blijft gelijk.
