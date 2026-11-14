@@ -2721,3 +2721,47 @@ Spec-SHA-256 blijft `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1
 Backend, API, database, dependencies, beschermde paden en todo bleven ongemoeid.
 Open voor de server: laag 1 en onafhankelijke review; de Acceptatietest eigenaar blijft bij
 de acceptatiefase.
+
+## Redesign B2 overzicht — herstel P1-F1 (14 november 2026)
+
+Herstelronde vanaf `43afa53`; selectie met `sh scripts/verify-select.sh 43afa53`.
+
+### P1-F1 — kolomvolgorde van Kerncijfers op een telefoon
+
+Op 375 px stond het nieuwste boekjaar links van Verloop; spec §3 en het telefoonartboard
+vragen Begrip, Verloop, nieuwste boekjaar. Een tabelcel volgt de DOM-volgorde, en CSS `order`
+werkt niet in een tabel. Daarom staat de cel van het nieuwste boekjaar nu twee keer in de rij:
+vóór Verloop alleen op brede schermen (`phone-hide`), na Verloop alleen op een telefoon
+(`phone-only`, met `display: table-cell` voor `th` en `td`). De gedeelde cel staat in
+`FigureCell`. De overzichtstest controleert op 375 px de zichtbare koppen: Begrip, Verloop,
+2025. Desktop houdt Begrip, twee boekjaren, Verloop en Herkomst.
+
+Gewijzigd: `frontend/src/components/dossier-overview.tsx`, `frontend/src/app/globals.css`,
+`frontend/tests/overview.ts`. Commit `0b32c55`.
+
+De overige verschillen uit P1-F1 (drie boekjaren, vijf taken en geen notitie in de
+proefgegevens; daardoor andere inhoud en kaarthoogten in Dekking en Te doen) komen uit de
+testdata, niet uit de indeling; deze ronde wijzigde ze niet.
+
+### Geselecteerde verificaties en bewijs
+
+| Commando | Bron | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint` op de gewijzigde frontendbestanden | code van `0b32c55` vóór commit | 0 | geen uitvoer |
+| `sh scripts/verify-browser.sh` | `0b32c55` | 0 | `verify-browser-20261114T092932Z.log` |
+
+Beslissende uitvoer:
+
+```text
+✓  1 tests/smoke.spec.ts:9:5 › ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren (38.5s)
+1 passed (39.4s)
+Bronversie 0b32c55cd58c04b3c7ae67be94e8dd697e51afbb, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+```
+
+Het script meldde na opruimen geen resterende containers, volumes, netwerken of images van
+zijn wegwerpproject. Zelfcontrole op de herstel-diff: geen aanvullende punten.
+Spec-SHA-256 blijft `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1b2894`.
+Backend, API, database, dependencies, beschermde paden en todo bleven ongemoeid.
+Nieuwe screenshots en de vergelijking met de artboards horen bij de acceptatiefase; deze
+ronde maakte ze niet.
