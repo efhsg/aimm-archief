@@ -12,7 +12,7 @@ export async function verifyDocumentReader(page: Page) {
   });
   const documents = ["gereed", "bezig", "geen_tekst", "mislukt", "zonder", "tekst"].map((name, index) => ({
     id: `22222222-2222-4222-8222-22222222222${index}`, security_id: securityId,
-    filename: `${name}.${name === "tekst" ? "txt" : "pdf"}`,
+    filename: name === "tekst" ? "financial-statements-and-sustainability-notes.txt" : `${name}.pdf`,
     media_type: name === "tekst" ? "text/plain" : "application/pdf",
     size_bytes: 123, sha256: "a".repeat(64), added_at: "2026-11-07T10:00:00Z",
     source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [],
@@ -117,6 +117,12 @@ export async function verifyDocumentReader(page: Page) {
   const next = reader.getByRole("button", { name: "Volgende", exact: true });
   const tabs = page.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
   const tab = (name: string) => tabs.getByRole("link", { name: new RegExp(`^${name}`) });
+  // Aantal regels waarover de tekst van een element loopt.
+  const lines = (el: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+  };
 
   await test.step("vindplaatslink opent Documenten met de lezer op die pagina, zonder hash", async () => {
     await page.goto(`/aandelen/${securityId}?document=${pdf.id}&positie=2`);
@@ -251,11 +257,17 @@ export async function verifyDocumentReader(page: Page) {
     await expect(open(pdf.filename)).toBeHidden();
     expect(await textReader.locator("pre").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await textReader.screenshot({ path: "test-results/reader-text-phone.png" });
+    // Naast een lange bestandsnaam breekt "Sluiten" niet af.
+    expect(await textReader.getByRole("button", { name: "Tekst sluiten", exact: true }).evaluate(lines)).toBe(1);
     await textReader.getByRole("button", { name: "Volgende", exact: true }).click();
     await expect(textReader.getByRole("spinbutton")).toHaveValue("2");
     await textReader.getByRole("button", { name: "Tekst sluiten", exact: true }).click();
     await expect(textReader).toHaveCount(0);
     await expect(open(text.filename)).toHaveAttribute("aria-expanded", "true");
+    // "Document toevoegen" staat rechts naast de titel, niet eronder.
+    const title = await docs.getByRole("heading", { name: "Alle documenten", exact: true }).boundingBox();
+    const add = await docs.getByRole("button", { name: "Document toevoegen", exact: true }).boundingBox();
+    expect(title && add && add.x > title.x + title.width && add.y < title.y + title.height).toBe(true);
     for (const name of ["Opnieuw uitlezen", "Brontype wijzigen", "Downloaden", "Verwijderen"]) {
       await expect(row(text.filename).getByRole("button", { name, exact: true })).toBeVisible();
     }

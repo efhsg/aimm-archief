@@ -1515,6 +1515,17 @@ dd {
   min-width: 0;
 }
 
+/* De kaartkop houdt "Document toevoegen" rechts naast de titel. Op een telefoon is de
+   binnenruimte van kop en regels 16 px (na .documents > li), zodat titel en knop op 375 px
+   naast elkaar passen. */
+.area-list > .card-h {
+  flex-wrap: nowrap;
+}
+
+.area-list > .card-h > button {
+  flex-shrink: 0;
+}
+
 /* Toevoegen opent in de kaart, na de knop Document toevoegen. */
 .documents-add {
   padding: var(--s4) var(--s5);
@@ -1553,6 +1564,13 @@ dd {
 
 .documents > li.is-open {
   background: var(--muted);
+}
+
+@media (max-width: 480px) {
+  .area-list > .card-h,
+  .documents > li {
+    padding-inline: var(--s4);
+  }
 }
 
 /* Een lange bron-URL breekt binnen de regel af in plaats van de pagina te verbreden. */
@@ -1621,6 +1639,12 @@ button.link-danger:hover {
   gap: var(--s3);
   padding: var(--s3) var(--s5);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+/* "Sluiten" breekt niet af; een lange bestandsnaam ernaast breekt wel af. */
+.reader-head button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .reader-head h4 {
