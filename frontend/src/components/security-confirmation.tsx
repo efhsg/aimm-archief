@@ -104,10 +104,6 @@ function valueKey(value: SourceValueInfo): string {
   return `${value.source}|${value.origin}|${value.source_path}|${value.value}|${value.currency ?? ""}`;
 }
 
-function formKey(form: Form): string {
-  return `${form.key}|${form.kind}|${"target" in form ? form.target.id : ""}`;
-}
-
 // De leesweergave van het document op deze pagina of passage, in het dossier van het effect
 // van het document.
 function readerHref(observation: ObservationInfo): string {
@@ -176,6 +172,9 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   const [filter, setFilter] = useState<string | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [dirty, setDirty] = useState(false);
+  // Elke opening van een blok is de sleutel van het blok: ook hetzelfde blok opnieuw openen
+  // (na Verwerpen) begint leeg, zodat getoonde invoer nooit als opgeslagen geldt.
+  const [opened, setOpened] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [years, setYears] = useState<YearFacts | "failed">();
@@ -230,7 +229,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   }
 
   function show(next: Form | null) {
-    guard(() => { setForm(next); setNotice(null); });
+    guard(() => { setForm(next); setOpened((value) => value + 1); setNotice(null); });
   }
 
   function saved(message: string) {
@@ -339,7 +338,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
               </tr></thead>
               <tbody>
                 {rows.map((row) => (
-                  <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form}
+                  <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
                     show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={open}
                     onCancel={() => { setForm(null); setDirty(false); }} onDirty={setDirty}
                     onSaved={saved} onLocked={() => locked.current()} />
@@ -356,14 +355,14 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
 }
 
 type ItemProps = {
-  row: ConfirmationRow; securityId: string; form: Form | null; show: Show; withYear: boolean;
+  row: ConfirmationRow; securityId: string; form: Form | null; opened: number; show: Show; withYear: boolean;
   onForm: (form: Form | null) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
   onSaved: (message: string) => void; onLocked: () => void;
 };
 
 // Eén regel van de tabel, met zijn blok eronder als dat open staat. Op een telefoon is de
 // regel een blok: begrip en status, de bronwaarden onder elkaar, telt en de actie.
-function ConfirmationItem({ row, form, show, withYear, onForm, ...rest }: ItemProps) {
+function ConfirmationItem({ row, form, opened, show, withYear, onForm, ...rest }: ItemProps) {
   const key = rowKey(row);
   const open = form?.key === key ? form : null;
   const documentValue = row.values.some((value) => value.source === "document");
@@ -401,7 +400,7 @@ function ConfirmationItem({ row, form, show, withYear, onForm, ...rest }: ItemPr
     </tr>
     {open && (
       <tr className="row-block"><td colSpan={7} id={block}>
-        <RowBlock key={formKey(open)} form={open} row={row} show={show} canObserve={canObserve}
+        <RowBlock key={opened} form={open} row={row} show={show} canObserve={canObserve}
           onForm={onForm} {...rest} />
       </td></tr>
     )}
