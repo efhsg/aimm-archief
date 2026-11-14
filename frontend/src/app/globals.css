@@ -1226,6 +1226,27 @@ dd {
   padding-right: var(--s4);
 }
 
+/* Telefoon: vijf jaarkolommen naast de begripsnaam binnen de kaart. */
+@media (max-width: 480px) {
+  .coverage :is(th, td):not(:first-child) {
+    width: auto;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  .coverage thead th {
+    font-size: var(--fs-1);
+  }
+
+  .card > .table-box .coverage :is(th, td):first-child {
+    padding-left: var(--s4);
+  }
+
+  .card > .table-box .coverage :is(th, td):last-child {
+    padding-right: var(--s3);
+  }
+}
+
 .mark {
   display: inline-grid;
   place-items: center;
