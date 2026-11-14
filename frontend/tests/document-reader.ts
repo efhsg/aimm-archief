@@ -169,6 +169,13 @@ export async function verifyDocumentReader(page: Page) {
     const block = confirmationPart.getByRole("form", { name: "Welke waarde telt voor Resultaat voor belasting 2025?" });
     const question = page.getByRole("dialog", { name: "Niet opgeslagen invoer", exact: true });
     const toon = confirmationPart.getByLabel("Toon", { exact: true });
+    // Of het blok als onopgeslagen geldt: dan waarschuwt de browser bij sluiten van het tabblad.
+    // Dat volgt de invoer pas na een render; een wissel van Toon wacht erop.
+    const unsaved = () => page.evaluate(() => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
     // Het keuzeblok van de vorige stap staat nog open.
     await tab("Bevestiging").click();
     await expect(block).toBeVisible();
@@ -196,11 +203,14 @@ export async function verifyDocumentReader(page: Page) {
     // daarna vraagt weer eerst bevestiging.
     await choose.click();
     await block.getByRole("radio", { name: /^ESEF / }).check();
+    await expect.poll(unsaved).toBe(true);
     await toon.selectOption({ label: "Alles" });
     await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
     await expect(confirmationPart.getByRole("form")).toHaveCount(0);
+    expect(await unsaved()).toBe(false);
     await choose.click();
     await block.getByLabel("Reden", { exact: true }).fill("Proef");
+    await expect.poll(unsaved).toBe(true);
     await toon.selectOption({ label: "Boekjaar 2025" });
     await expect(question).toBeVisible();
     await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
