@@ -197,7 +197,7 @@ from aimm.evidence.html_text import (
     html_passages,
 )
 from aimm.evidence.normalization import (
-    dividend_dates_without_currency,
+    dividend_rows_currency,
     gross_profit_checks,
     normalize,
     parse_payload,
@@ -1066,14 +1066,18 @@ def delivered_currency(
     """De dividenden met de valuta zoals geleverd: zonder valuta in de levering wordt die None.
 
     De opgeslagen feiten dragen dan de valuta van de notering; die telt niet mee in een som.
+    Het n-de dividend hoort bij de n-de dividendrij van de levering (opslag op positie), zodat
+    een geleverde valuta blijft staan naast een rij zonder valuta op dezelfde ex-datum. Past
+    een dividend niet bij zijn rij, dan is de valuta onbekend.
     """
-    missing = dividend_dates_without_currency(payload_text)
-    return tuple(
-        replace(action, currency=None)
-        if action.kind == "dividend" and action.ex_date in missing
-        else action
-        for action in actions
-    )
+    rows = iter(dividend_rows_currency(payload_text))
+    result: list[CapitalAction] = []
+    for action in actions:
+        if action.kind == "dividend" and next(rows, None) != (action.ex_date, True):
+            result.append(replace(action, currency=None))
+        else:
+            result.append(action)
+    return tuple(result)
 
 
 def latest_dividend(actions: Iterable[CapitalAction]) -> LatestDividend | None:

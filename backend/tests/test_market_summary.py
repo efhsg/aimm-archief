@@ -81,6 +81,19 @@ def test_a_delivered_dividend_without_currency_makes_its_year_unknown() -> None:
     assert latest.currency is None
 
 
+def test_a_delivered_currency_stays_next_to_a_row_without_currency_on_the_same_date() -> None:
+    payload = (
+        '[{"date": "2024-08-01", "unadjustedValue": 0.40, "currency": "EUR"},'
+        ' {"date": "2024-08-01", "unadjustedValue": 0.30}]'
+    )
+    stored = normalize("div", payload, "EUR").capital_actions
+
+    actions = delivered_currency(stored, payload)
+
+    assert [action.currency for action in actions] == ["EUR", None]
+    assert dividend_years(actions, _TODAY) == (DividendYear(2024, "EUR", None),)
+
+
 def test_splits_do_not_count_and_only_the_five_full_years_before_today() -> None:
     split = CapitalAction("split", date(2024, 5, 1), numerator=Decimal(2), denominator=Decimal(1))
     actions = [
