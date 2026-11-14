@@ -190,9 +190,17 @@ export async function verifyDocumentReader(page: Page) {
     const [esef, documentValue] = row.values;
     if (!esef || !documentValue) throw new Error("Bronwaarden ontbreken");
     row.values = [esef, value("eodhd", "2900000000", "eodhd-1", null), documentValue];
+    // Dezelfde herlezing brengt een nieuwer boekjaar (zoals na een kalenderbevestiging): Toon
+    // blijft op het boekjaar van het open blok, met zijn invoer, en de invoer blijft onopgeslagen.
+    const newer = { kind: "boekjaar", label: "2026", start: "2025-12-29", end: "2026-12-27", source: "esef" };
+    confirmation.calendar.push(newer);
     await tab("Bedrijfsdata").click();
     await page.getByRole("button", { name: "Status opnieuw lezen", exact: true }).first().click();
     await tab("Bevestiging").click();
+    await expect(toon.getByRole("option", { name: "Boekjaar 2026", exact: true })).toHaveCount(1);
+    await expect(toon).toHaveValue("jaar|2025");
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Proef");
+    expect(await unsaved()).toBe(true);
     await expect(block.getByRole("radio")).toHaveCount(3);
     await expect(block.getByRole("radio", { name: /^Document / })).toBeChecked();
     await expect(block.getByRole("radio", { name: /^EODHD / })).not.toBeChecked();
@@ -217,6 +225,7 @@ export async function verifyDocumentReader(page: Page) {
     expect((await posted).postDataJSON()).toMatchObject({ source: "document", origin: observation.id, value: "2889000000" });
     await block.getByRole("button", { name: "Annuleren", exact: true }).click();
     row.values = [esef, documentValue];
+    confirmation.calendar.pop();
 
     // Verwerpen bij een wissel van Toon gooit de invoer weg en sluit het blok; nieuwe invoer
     // daarna vraagt weer eerst bevestiging.

@@ -267,6 +267,12 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
     if (shown === "aandacht") return row.attention !== null;
     return row.period?.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
   });
+  // Een blok openen legt de standaard van Toon vast: een herlezing met een nieuwer boekjaar
+  // (bijvoorbeeld na een kalenderbevestiging) laat de regel met het blok en zijn invoer staan.
+  function open(next: Form | null) {
+    if (next !== null && filter === null) setFilter(shown);
+    show(next);
+  }
   const total = confirmation.rows.length;
   const unusable = confirmation.rows.filter((row) => !row.usable).length;
   // Eén eenheid voor alle getoonde bedragen staat in de kop van de kaart.
@@ -334,7 +340,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
               <tbody>
                 {rows.map((row) => (
                   <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form}
-                    show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={show}
+                    show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={open}
                     onCancel={() => { setForm(null); setDirty(false); }} onDirty={setDirty}
                     onSaved={saved} onLocked={() => locked.current()} />
                 ))}
