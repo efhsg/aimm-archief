@@ -46,7 +46,7 @@ export async function verifyDocumentReader(page: Page) {
       status: "conflict", reason: null, choice_needed: true,
       values: [value("esef", "2895000000", "23719", null), value("document", "2889000000", observation.id, observation)],
       withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,
-      automatic: false, usable: false, attention: "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt.",
+      automatic: false, usable: false, attention: "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt." as string | null,
     }],
   };
   const hostile = '<script>window.readerExecuted = true</script><img src=x onerror="window.readerExecuted=true">';
@@ -261,6 +261,83 @@ export async function verifyDocumentReader(page: Page) {
     await expect.poll(unsaved).toBe(true);
     await withdraw.getByRole("button", { name: "Annuleren", exact: true }).click();
     await expect(confirmationPart.getByRole("form")).toHaveCount(0);
+  });
+  await test.step("waarnemingsblok behoudt invoer als een herlezing de regel buiten Toon plaatst", async () => {
+    const part = page.getByRole("region", { name: "Bevestiging", exact: true });
+    const toon = part.getByLabel("Toon", { exact: true });
+    const row = confirmation.rows[0];
+    if (!row) throw new Error("Bevestigingsfixture ontbreekt");
+    const original = structuredClone(confirmation);
+    const block = part.getByRole("form", { name: "Waarneming vastleggen", exact: true });
+    const question = page.getByRole("dialog", { name: "Niet opgeslagen invoer", exact: true });
+    const unsaved = () => page.evaluate(() => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    const reread = async () => {
+      await tab("Bedrijfsdata").click();
+      const response = page.waitForResponse((response) => response.url().endsWith(`${base}/confirmation`));
+      await page.getByRole("button", { name: "Status opnieuw lezen", exact: true }).first().click();
+      await response;
+      await tab("Bevestiging").click();
+    };
+    await toon.selectOption("aandacht");
+    await part.getByRole("button", { name: "Kiezen", exact: true }).click();
+    await part.getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
+    await block.getByLabel("Document", { exact: true }).selectOption(pdf.id);
+    await block.getByLabel("Pagina", { exact: true }).fill("3");
+    await block.getByLabel("Waarde (bedrag)", { exact: true }).fill("2895000001");
+    await block.getByLabel("Valuta", { exact: true }).fill("EUR");
+    await block.getByLabel("Corrigeert", { exact: true }).selectOption("esef");
+    await block.getByLabel("Reden", { exact: true }).fill("Bewaren na import");
+    await expect.poll(unsaved).toBe(true);
+
+    // Zoals na ESEF-import: de API maakt de combinatie bruikbaar, zonder aandachtspunt.
+    row.attention = null;
+    row.choice_needed = false;
+    row.usable = true;
+    row.status = "leidend";
+    await reread();
+    await expect(toon).toHaveValue("aandacht");
+    await expect(part.getByRole("row", { name: /^resultaat_voor_belasting boekjaar/ })).toHaveCount(0);
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Bewaren na import");
+    await expect(block.getByLabel("Document", { exact: true })).toHaveValue(pdf.id);
+    await expect(block.getByLabel("Pagina", { exact: true })).toHaveValue("3");
+    await expect(block.getByLabel("Waarde (bedrag)", { exact: true })).toHaveValue("2895000001");
+    await expect(block.getByLabel("Valuta", { exact: true })).toHaveValue("EUR");
+    await expect(block.getByLabel("Corrigeert", { exact: true })).toHaveValue("esef");
+    await expect.poll(unsaved).toBe(true);
+    await toon.selectOption("alles");
+    await question.getByRole("button", { name: "Blijven", exact: true }).click();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Bewaren na import");
+
+    // Ook een verdwenen boekjaar, lege kalender en ontbrekende combinatie mogen het blok
+    // niet verwijderen. Een ontbrekende combinatie mag geen oude bronwaarden opslaan.
+    confirmation.calendar = [];
+    confirmation.rows = [];
+    await reread();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Bewaren na import");
+    await expect(block.getByRole("button", { name: "Opslaan", exact: true })).toBeDisabled();
+    await expect.poll(unsaved).toBe(true);
+    confirmation.calendar = original.calendar;
+    confirmation.rows = [row];
+    await reread();
+    await expect(block.getByRole("button", { name: "Opslaan", exact: true })).toBeEnabled();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Bewaren na import");
+    await toon.selectOption("alles");
+    await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
+    await expect(block).toHaveCount(0);
+    await expect.poll(unsaved).toBe(false);
+    const current = part.getByRole("row", { name: /^resultaat_voor_belasting boekjaar 2025/ });
+    await expect(current.locator(".counts .phone-hide")).toHaveText("telt");
+    await current.getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("");
+    await block.getByLabel("Reden", { exact: true }).fill("Annuleren");
+    await expect.poll(unsaved).toBe(true);
+    await block.getByRole("button", { name: "Annuleren", exact: true }).click();
+    await expect.poll(unsaved).toBe(false);
+    Object.assign(confirmation, original);
   });
   await page.goto(`/aandelen/${securityId}#documenten`);
 
