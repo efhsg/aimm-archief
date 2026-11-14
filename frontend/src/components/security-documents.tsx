@@ -267,6 +267,9 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   const [editing, setEditing] = useState<{ id: string; draft: SourceDraft } | null>(null);
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
+  // "Tekst sluiten" verbergt de lezer, maar het document blijft open met zijn acties. Op een
+  // telefoon vervangt de lezer de lijst; zo blijven de acties na terugkeer bereikbaar.
+  const [closed, setClosed] = useState(false);
   const [start, setStart] = useState(open);
   // Telt de klikken op een treffer: elke klik maakt de lezer opnieuw aan op de beginpositie,
   // ook als het dezelfde treffer is en de lezer intussen elders staat.
@@ -428,20 +431,24 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
     setStart({ documentId, position });
     setOpened((value) => value + 1);
     setReading(documentId);
+    setClosed(false);
   }
 
   const busy = action.status === "busy";
-  const reader = list.status === "ready"
+  const extracted = list.status === "ready"
     ? list.documents.find((item) => item.id === reading && item.extraction?.status === "gereed") : undefined;
+  const reader = closed ? undefined : extracted;
 
-  // Een document openen of sluiten. Openen leest de lijst opnieuw, zodat de lezer de
-  // actuele extractie toont.
+  // Een document openen of sluiten. Is de lezer van het open document gesloten, dan opent de
+  // naam hem opnieuw. Openen leest de lijst opnieuw, zodat de lezer de actuele extractie toont.
   function toggle(document: DocumentInfo) {
     setStart(null);
     setEditing(null);
     setConfirming(null);
-    setReading(reading === document.id ? null : document.id);
-    if (reading !== document.id) setReload((value) => value + 1);
+    const close = reading === document.id && !closed;
+    setReading(close ? null : document.id);
+    setClosed(false);
+    if (!close) setReload((value) => value + 1);
   }
 
   function closeAdd() {
@@ -506,7 +513,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
             return (
             <li key={document.id} className={isOpen ? "is-open" : undefined}>
               <button type="button" className="link filename" aria-expanded={isOpen}
-                aria-controls={isOpen && readable ? `reader-${document.id}` : undefined}
+                aria-controls={reader?.id === document.id ? `reader-${document.id}` : undefined}
                 onClick={() => toggle(document)}>
                 {document.filename}
               </button>
@@ -595,7 +602,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
             total={reader.extraction.item_count ?? 1}
             start={start?.documentId === reader.id ? start.position : 1}
             reveal={start?.documentId === reader.id} onLocked={onLocked}
-            onClose={() => { setStart(null); setReading(null); }} />
+            onClose={() => { setStart(null); setClosed(true); }} />
         </div>
       )}
       </div>

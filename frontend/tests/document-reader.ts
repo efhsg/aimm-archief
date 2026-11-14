@@ -245,7 +245,8 @@ export async function verifyDocumentReader(page: Page) {
     await expect(docs.getByText("upload.txt is toegevoegd als Jaarverslag.", { exact: true })).toBeVisible();
     await docs.getByRole("button", { name: "Annuleren", exact: true }).click();
     await expect(fromUrl).toHaveCount(0);
-    // Telefoon: de lezer over de volle breedte; Tekst sluiten gaat terug naar de lijst.
+    // Telefoon: de lezer over de volle breedte; Tekst sluiten gaat terug naar de lijst, met het
+    // document nog open en zijn acties bereikbaar.
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(open(pdf.filename)).toBeHidden();
     expect(await textReader.locator("pre").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -254,7 +255,14 @@ export async function verifyDocumentReader(page: Page) {
     await expect(textReader.getByRole("spinbutton")).toHaveValue("2");
     await textReader.getByRole("button", { name: "Tekst sluiten", exact: true }).click();
     await expect(textReader).toHaveCount(0);
-    await expect(open(text.filename)).toHaveAttribute("aria-expanded", "false");
+    await expect(open(text.filename)).toHaveAttribute("aria-expanded", "true");
+    for (const name of ["Opnieuw uitlezen", "Brontype wijzigen", "Downloaden", "Verwijderen"]) {
+      await expect(row(text.filename).getByRole("button", { name, exact: true })).toBeVisible();
+    }
+    // De naam opent de gesloten lezer opnieuw.
+    await open(text.filename).click();
+    await expect(textReader.getByRole("spinbutton")).toHaveValue("1");
+    await textReader.getByRole("button", { name: "Tekst sluiten", exact: true }).click();
     await open(pdf.filename).click();
     await expect(number).toHaveValue("1");
     await expect(reader.locator("pre")).toHaveText(layout);
