@@ -1,9 +1,9 @@
 # Redesign A — Basis en schermen buiten het dossier
 
 **Sluit:** geen acceptatie-ID; bundel A uit de
-[bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
+[bouwvolgorde van het redesign](../../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
 Bevindingen B1, B2, B3, B4a, B8a, B12 en B13 uit de
-[UX-evaluatie](../../../project/evaluaties/fase-2/ux-ui.md).
+[UX-evaluatie](../../../../project/evaluaties/fase-2/ux-ui.md).
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de open vragen en de keuzes.
 **Ontwerp:** canvas "AIMM schermen", artboards Componenten-nieuw, Aandelen-nieuw,
@@ -11,8 +11,8 @@ Telefoon-Aandelen-nieuw, Nieuw-aandeel-nieuw, Telefoon-Nieuw-aandeel-nieuw,
 Ontgrendelen-nieuw, Telefoon-Ontgrendelen-nieuw, Beheer-nieuw en Telefoon-Beheer-nieuw.
 Screenshots staan buiten Git in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert
 ze bij de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
-[ui.md](../../../.claude/rules/ui.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+[ui.md](../../../../.claude/rules/ui.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Open vragen uit redesign-ui.md
 
@@ -40,7 +40,7 @@ ze bij de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
    letterlijk; `backup-menu.mjs` steunt erop.
 5. **Tekst bij herstellen klopt met de techniek.** Het artboard zegt "Documenten veranderen
    niet". Herstel raakt alleen de database
-   ([techstack → Back-up](../../../project/aimm_techstack.md#back-up--vastgesteld)): de bestanden
+   ([techstack → Back-up](../../../../project/aimm_techstack.md#back-up--vastgesteld)): de bestanden
    blijven staan, maar de gegevens van later toegevoegde documenten verdwijnen met de rest. De
    tekst zegt dat.
 
@@ -142,7 +142,7 @@ knop "Ontgrendelen" over de volle breedte. Geen logo in de kaart. Meldingen en g
 
 ### 8. ui.md en selectie
 
-In [ui.md](../../../.claude/rules/ui.md), uit de voorstellen van redesign-ui.md:
+In [ui.md](../../../../.claude/rules/ui.md), uit de voorstellen van redesign-ui.md:
 
 - **Datum en tijd**: via `formatDateTime` en `formatDate` uit `ui.tsx`. De zin over een periode
   in ISO blijft tot bundel C.
