@@ -401,7 +401,7 @@ function Todo({ reports, primary }: { reports: Reports; primary: boolean }) {
                   <p><strong className={mono ? "mono" : undefined}>{text}</strong><Badge>{point.status}</Badge></p>
                   <p className="muted">{point.reason}</p>
                   {point.link !== false && <a href={`#${point.part}`}
-                    className={primary && index === 0 ? "btn btn-primary" : "btn btn-sm"}>Naar {label(point.part)}</a>}
+                    className={primary && index === 0 ? "btn btn-primary" : "btn"}>Naar {label(point.part)}</a>}
                 </li>
               );
             })}

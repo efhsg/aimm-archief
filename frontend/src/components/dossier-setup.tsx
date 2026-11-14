@@ -110,7 +110,7 @@ export function DossierSetup({ reports, security, onIdentity }: {
   const current = ready ? ready.findIndex((step) => !step.done) : -1;
   const shown = sources.every((source) => source.state === "ready") && ready !== null;
   return (
-    <section aria-labelledby="setup-heading" className="card setup">
+    <section aria-labelledby="setup-heading" className="card">
       <div className="card-h"><h3 id="setup-heading">Inrichten</h3>
         {shown && <span className="muted">stap {current + 1} van 5</span>}</div>
       <SourceGate card="Inrichten" sources={sources} loading="Inrichten laden…">

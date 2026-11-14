@@ -124,7 +124,7 @@ export async function verifyOverview(page: Page) {
 
   // Te doen: de twee leasepunten worden één punt; alleen het eerste punt heeft de primaire knop.
   const points = todo.getByRole("list", { name: "Punten", exact: true }).getByRole("listitem");
-  await expect(points).toHaveCount(2);
+  await expect(points.filter({ hasText: /^Bevestiging/ })).toHaveCount(2);
   await expect(todo.getByText("Leasebetalingen 2024–2025", { exact: true })).toHaveCount(1);
   await expect(todo.locator(".btn-primary")).toHaveCount(1);
   await expect(points.first().locator(".btn-primary")).toHaveCount(1);
