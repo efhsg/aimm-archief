@@ -2322,3 +2322,32 @@ Geen containers, volumes, netwerken of images van aimm-verify-20261114t025638z-f
 
 Zelfcontrole: normaal pad (wissel en draaien) en faalgeval (breder eerder tabblad)
 nagelopen op de herstel-diff; geen extra punten. Todo bleef ongemoeid.
+
+## Run 140 — herstel P1-F1 (droge live-proef F2.6)
+
+### Oorzaak en herstel
+
+De droge proef faalde na bevestigingsgeval 3 (401, ontgrendelscherm). Daarna laadde
+`open()` in `scripts/import-dossier.mjs` het dossier met `#bedrijfsdata`, terwijl de pagina
+al op hetzelfde pad stond met `#bevestiging`. Een navigatie die alleen de hash wijzigt,
+laadt het document niet opnieuw. Daardoor bleef de vergrendelde toestand staan en vond het
+script de tabel van Bedrijfsdata niet. Op `main` had die URL geen hash en volgde wel een
+volledige laadbeurt.
+
+Herstel: `open()` gaat naar het dossier zonder hash en opent daarna het tabblad Bedrijfsdata.
+De andere `goto`'s gaan naar een ander pad en laden dus wel opnieuw; ze bleven ongewijzigd.
+De app zelf is niet gewijzigd.
+
+### Controles
+
+| Commando | Exit | Log |
+|---|---|---|
+| `sh scripts/verify-select.sh 59900b7` | 0 | alleen `sh scripts/check.sh`; die meet de server |
+| `node --check scripts/import-dossier.mjs` | 0 | — |
+
+De droge live-proef (`verify-f2.6-live.sh --dry-run`) is niet door de bouwer gedraaid. Ze
+hoort bij de Acceptatietest eigenaar, en `verify-select.sh` selecteert haar niet. Die proef
+blijft dus open voor de acceptatiefase.
+
+Zelfcontrole: normaal pad (eerste `open()`, vanaf een ander dossier) en faalgeval (tweede
+`open()`, na de 401 op hetzelfde pad) nagelopen; geen extra punten.
