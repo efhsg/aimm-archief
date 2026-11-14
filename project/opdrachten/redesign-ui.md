@@ -169,7 +169,7 @@ hem en noemt de delen.
   vraag 1), dan kan hij direct na B.
 - Een regel die voor meerdere bronnen of onderdelen geldt, staat in de spec als één regel
   voor alle bronnen; run 136 had drie herstelrondes nodig voor de laadstand van Inrichten.
-- Elke spec zet `Herstelrondes: 2`; de artboards staan vanaf de start in de worktree van de lus.
+- Elke spec zet `Herstelrondes: 3`; de artboards staan vanaf de start in de worktree van de lus.
 
 ## Open vragen
 

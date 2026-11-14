@@ -163,7 +163,7 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
 
 ## Budget
 
-Herstelrondes: 2
+Herstelrondes: 3
 
 ## Buiten deze opdracht
 

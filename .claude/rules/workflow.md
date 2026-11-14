@@ -120,7 +120,7 @@ eigen branch `delivery/run-<n>-<feature>`. PromptManager start de lus alleen als
 deze koppen met inhoud heeft: Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie,
 Beschermde invarianten en Acceptatietest eigenaar. Eigenaar is `REQUIRED_HEADINGS` in
 `LoopRegistrationService` van PromptManager. Een spec zet onder de kop Budget
-`Herstelrondes: 2`; zonder die kop geldt de standaard van PromptManager (6). Is het
+`Herstelrondes: 3`; zonder die kop geldt de standaard van PromptManager (6). Is het
 budget op, dan kiest Erwin: verhogen of stoppen. De lus werkt in deze volgorde:
 
 1. Bouwer; daarna de `check_commands` uit [`.ai/loop.json`](../../.ai/loop.json).

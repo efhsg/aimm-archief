@@ -112,7 +112,7 @@ In `scripts/verify-select.sh` komt `frontend/src/components/document-reader.tsx`
 
 ## Budget
 
-Herstelrondes: 2
+Herstelrondes: 3
 
 ## Buiten deze opdracht
 

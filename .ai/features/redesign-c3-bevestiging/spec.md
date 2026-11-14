@@ -143,7 +143,7 @@ De toegankelijke naam van het labelveld wordt "Boekjaarlabel *periode in gewone 
 
 ## Budget
 
-Herstelrondes: 2
+Herstelrondes: 3
 
 ## Buiten deze opdracht
 
