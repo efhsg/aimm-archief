@@ -89,8 +89,9 @@ De toegankelijke naam van het labelveld wordt "Boekjaarlabel *periode in gewone 
    de tabel.
 2. Elke regel heeft één actie; regels die aandacht vragen een lichte knop, de andere een
    tekstlink.
-3. Kiezen in het blok legt de keuze met reden vast en de regel toont daarna "telt"; Annuleren
-   legt niets vast.
+3. Kiezen in het blok legt de keuze met reden vast; de regel toont daarna de uitkomst van de API:
+   ‘telt’ als de API de keuze bruikbaar verklaart (zoals bij een ESEF- of documentwaarde), anders
+   ‘telt niet’. Annuleren legt niets vast.
 4. Er is hooguit één blok open; met onopgeslagen invoer vraagt een tweede blok eerst
    bevestiging.
 5. Een waarneming vastleggen en intrekken werkt via het blok, met de bestaande meldingen.

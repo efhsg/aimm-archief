@@ -125,9 +125,10 @@ export default async function importDossier(page, flags, expect) {
   const confirmation = page.getByRole("region", { name: "Bevestiging", exact: true });
   await section.getByRole("table").waitFor();
   await tab("Bevestiging");
-  await confirmation.getByLabel("Boekjaarkalender").first().waitFor();
+  // Met een volledige kalender is het kalenderblok leeg: aanwezig, niet zichtbaar.
+  await confirmation.getByLabel("Boekjaarkalender").first().waitFor({ state: "attached" });
   if (reloadOnly) {
-    await expect(confirmation.getByRole("option", { name: "Periode 2025", exact: true })).toBeAttached();
+    await expect(confirmation.getByRole("option", { name: "Boekjaar 2025", exact: true })).toBeAttached();
     await screenshot("herstart");
     assert.equal(requests.length, 0);
     console.log("HERSTART: lokale status, kalender en rapportages; nul importrequests");
@@ -286,7 +287,7 @@ export default async function importDossier(page, flags, expect) {
   await focused("bevestiging", "Bevestiging");
   const table = confirmation.getByRole("table", { name: "Boekjaarkalender", exact: true });
   // Het voorgestelde label komt van de API en staat al in het veld.
-  await expect(table.getByRole("textbox", { name: "Boekjaarlabel 2024-12-30 t/m 2025-12-28", exact: true }))
+  await expect(table.getByRole("textbox", { name: "Boekjaarlabel 30 dec 2024 – 28 dec 2025", exact: true }))
     .toHaveValue("2025", { timeout: 30_000 });
   await views("kalendertabel", table.locator("xpath=ancestor::div[@aria-label='Boekjaarkalender'][1]"),
     table.locator("xpath=.."));
@@ -295,7 +296,7 @@ export default async function importDossier(page, flags, expect) {
   const confirmYears = confirmation.getByRole("button", { name: /^\d+ boekja(ar|ren) bevestigen$/ });
   if (dry) await conflictInRow(preConfirm.calendar.proposals, base, confirmation);
   else await confirmYears.click();
-  await expect(confirmation.getByRole("option", { name: "Periode 2025", exact: true })).toBeAttached({ timeout: 30_000 });
+  await expect(confirmation.getByRole("option", { name: "Boekjaar 2025", exact: true })).toBeAttached({ timeout: 30_000 });
   const after = await state("na-kalenderbevestiging");
   const period = after.calendar.calendar.find((p) => p.label === "2025");
   assert.equal(period.eodhd_key, null);
@@ -306,16 +307,25 @@ export default async function importDossier(page, flags, expect) {
   const revenue = after.confirmation.rows.find((r) => r.concept === "netto_omzet" && r.period_label === "2025");
   assert(revenue.values.some((v) => v.source === "esef" && Number(v.value) === 92352000000));
   await inrichten("na-kalender", /^stap [45] nu$/);
+  // Toon staat standaard op het nieuwste boekjaar; de tabel toont alleen dat boekjaar (C3).
   await tab("Bevestiging");
-  await confirmation.getByLabel("Toon").selectOption("2025");
-  // Ook de kalenderlacunes noemen netto_omzet; selecteer de benoemde combinatie.
-  const row = confirmation.getByRole("listitem", {
+  await expect(confirmation.getByLabel("Toon").locator("option:checked")).toHaveText("Boekjaar 2025");
+  const combinations = confirmation.getByRole("table", { name: "Combinaties per begrip", exact: true });
+  const shownRows = await combinations.locator("tbody > tr[aria-label]").evaluateAll((rows) =>
+    rows.map((row) => row.getAttribute("aria-label")));
+  assert(shownRows.length > 0 && shownRows.every((name) => name.includes(" boekjaar 2025 ")), `Toon 2025: ${shownRows}`);
+  const row = combinations.getByRole("row", {
     name: "netto_omzet boekjaar 2025 (2024-12-30 t/m 2025-12-28)", exact: true,
   });
-  const esefValue = row.getByRole("listitem").filter({ hasText: /^ESEF / }).locator(".mono");
-  await expect(esefValue).toHaveText(/^92\.352\.000\.000(?:,0+)? EUR$/);
-  const shownRevenue = (await esefValue.innerText()).replace(/ EUR$/, "").replaceAll(".", "").replace(",", ".");
-  assert.equal(Number(shownRevenue), 92352000000);
+  // De ESEF-waarde uit de cel; de eenheid staat in de kop van de kaart als alle bedragen haar delen.
+  const esefCell = row.locator('td[data-label="ESEF"]');
+  const cellUnit = confirmation.locator(".card-h .card-unit");
+  const shownValue = async () => `${await esefCell.innerText()}${await cellUnit.count() ? ` ${await cellUnit.innerText()}` : ""}`;
+  const esefText = await shownValue();
+  const esefMatch = /^(-?\d{1,3}(?:\.\d{3})*)(?:,0+)? (mln )?EUR$/.exec(esefText);
+  assert(esefMatch, `ESEF-cel netto-omzet: ${esefText}`);
+  assert.equal(Number(esefMatch[1].replaceAll(".", "")) * (esefMatch[2] ? 1_000_000 : 1), 92352000000);
+  console.log(`BEVESTIGING netto-omzet 2025 ESEF ${esefText}; ${shownRows.length} regels, alle boekjaar 2025`);
   await screenshot("kalender-omzet");
   const prior = await get(base + "/company-data");
   const repeatedReports = page.waitForResponse((response) =>
@@ -329,6 +339,7 @@ export default async function importDossier(page, flags, expect) {
   assert.deepEqual((await get(base + "/company-data")).datasets.map((d) => d.last_success?.fetched_at),
     prior.datasets.map((d) => d.last_success?.fetched_at));
   await screenshot("herhaling-actueel");
+  if (dry) await chooseInBlock();
 
   // Het eerste snapshot: daarna geen blok Inrichten meer, wel Kerncijfers.
   const snapshots = page.getByRole("region", { name: "Snapshots", exact: true });
@@ -441,6 +452,99 @@ export default async function importDossier(page, flags, expect) {
   }
   console.log("IMPORT BROWSER GESLAAGD");
 
+  // Bevestiging (C3), droog: een waarneming vastleggen en kiezen via het blok onder de regel,
+  // met Annuleren, de vraag bij onopgeslagen invoer en de beelden met een open keuzeblok;
+  // daarna keuze en waarneming intrekken, zodat ESEF weer automatisch telt.
+  async function chooseInBlock() {
+    const added = await page.evaluate(async (path) => {
+      const answer = await fetch(path, { method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" },
+        body: "Jaarverslag 2025 (proef)\nNetto-omzet 92.000 mln EUR" });
+      return { status: answer.status, body: await answer.text() };
+    }, `${base}/documents?filename=jaarverslag-proef.txt&source_type=jaarverslag`);
+    assert.equal(added.status, 201, added.body);
+    const choices = [];
+    const countChoice = (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === `${base}/choices`) choices.push(request.url());
+    };
+    page.on("request", countChoice);
+    await tab("Bevestiging");
+    const quiet = async (button) => button.evaluate((element) => element.classList.contains("link"));
+    const message = (text) => confirmation.getByRole("status").filter({ hasText: text });
+
+    // Een rustige regel: de tekstlink opent het formulier voor een waarneming in het blok.
+    const observe = row.getByRole("button", { name: "Waarneming vastleggen", exact: true });
+    assert(await quiet(observe), "netto-omzet zonder werk heeft geen tekstlink");
+    await observe.click();
+    const observation = confirmation.getByRole("form", { name: "Waarneming vastleggen", exact: true });
+    await observation.getByLabel("Document", { exact: true }).selectOption({ label: "jaarverslag-proef.txt" });
+    await observation.getByLabel("Passage", { exact: true }).fill("1");
+    await observation.getByLabel("Waarde (bedrag)", { exact: true }).fill("92000000000");
+    await observation.getByLabel("Valuta", { exact: true }).fill("EUR");
+    await observation.getByLabel("Reden", { exact: true }).fill("Proef");
+    await observation.getByRole("button", { name: "Opslaan", exact: true }).click();
+    await expect(message(/^Waarneming vastgelegd: netto_omzet 92\.000\.000\.000/)).toBeVisible({ timeout: 30_000 });
+    await expect(observation).toHaveCount(0);
+
+    // De afwijkende documentwaarde vraagt een keuze: een lichte knop.
+    const choose = row.getByRole("button", { name: "Kiezen", exact: true });
+    await expect(choose).toBeVisible({ timeout: 30_000 });
+    assert(!(await quiet(choose)), "keuze nodig zonder knop");
+    await expect(row.locator(".phone-hide .badge")).toHaveText("keuze nodig");
+    const block = confirmation.getByRole("form", { name: "Welke waarde telt voor Netto-omzet 2025?", exact: true });
+    const documentRadio = block.getByRole("radio", { name: /^Document / });
+    // Annuleren legt niets vast.
+    await choose.click();
+    await documentRadio.check();
+    await block.getByRole("button", { name: "Annuleren", exact: true }).click();
+    await expect(block).toHaveCount(0);
+    // Onopgeslagen invoer: een tweede blok en een tabbladwissel vragen eerst bevestiging of
+    // laten de invoer staan.
+    await choose.click();
+    await documentRadio.check();
+    await block.getByLabel("Reden", { exact: true }).fill("Proef");
+    await combinations.locator('tbody > tr[aria-label]:not([aria-label^="netto_omzet "]) td.stack-action button').first().click();
+    const question = page.getByRole("dialog", { name: "Niet opgeslagen invoer", exact: true });
+    await expect(question).toBeVisible();
+    await question.getByRole("button", { name: "Blijven", exact: true }).click();
+    await expect(question).toHaveCount(0);
+    await expect(confirmation.getByRole("form")).toHaveCount(1);
+    await tab("Overzicht");
+    await tab("Bevestiging");
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Proef");
+    await expect(documentRadio).toBeChecked();
+    assert.equal(choices.length, 0, "Annuleren of Blijven legde een keuze vast");
+    console.log("BLOK: Annuleren legt niets vast; tweede blok vraagt bevestiging; tabbladwissel behoudt de invoer");
+    await views("bevestiging", confirmation);
+
+    await block.getByRole("button", { name: "Keuze opslaan", exact: true }).click();
+    await expect(message(/^Gekozen: document 92\.000\.000\.000/)).toBeVisible({ timeout: 30_000 });
+    assert.equal(choices.length, 1);
+    await expect(row.locator(".counts .phone-hide")).toHaveText("telt", { timeout: 30_000 });
+    // De keuze staat in het blok van de regel, met Keuze intrekken.
+    await row.getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
+    const facts = confirmation.locator(".row-facts");
+    await expect(facts).toContainText("gekozen: document 92.000.000.000 EUR — Proef");
+    console.log("KEUZE via het blok: document telt; de keuze staat in het blok van de regel");
+    await screenshot("bevestiging-gekozen");
+
+    // Intrekken van keuze en waarneming via het blok; daarna telt ESEF weer automatisch.
+    await facts.getByRole("button", { name: "Keuze intrekken", exact: true }).click();
+    const withdrawChoice = confirmation.getByRole("form", { name: "Keuze intrekken", exact: true });
+    await withdrawChoice.getByLabel("Reden", { exact: true }).fill("Proef");
+    await withdrawChoice.getByRole("button", { name: "Opslaan", exact: true }).click();
+    await expect(message("Keuze ingetrokken.")).toBeVisible({ timeout: 30_000 });
+    await row.getByRole("button", { name: "Kiezen", exact: true }).click();
+    await facts.getByRole("button", { name: "Waarneming intrekken", exact: true }).click();
+    const withdrawObservation = confirmation.getByRole("form", { name: "Waarneming intrekken", exact: true });
+    await withdrawObservation.getByLabel("Reden", { exact: true }).fill("Proef");
+    await withdrawObservation.getByRole("button", { name: "Opslaan", exact: true }).click();
+    await expect(message("Waarneming ingetrokken.")).toBeVisible({ timeout: 30_000 });
+    await expect(row.locator(".phone-hide .badge")).not.toHaveText("keuze nodig", { timeout: 30_000 });
+    await expect(row.locator('td[data-label="Document"]')).toHaveText("—");
+    page.off("request", countChoice);
+    console.log("INTREKKEN via het blok: keuze en waarneming; geen documentwaarde meer");
+  }
+
   // Snapshots, Gegevens en Notities (C1): de vaste controles en de beelden op 1280 en 375 px.
   async function parts() {
     await tab("Snapshots");
@@ -497,8 +601,13 @@ export default async function importDossier(page, flags, expect) {
     return posts;
   }
   // Functiedeclaraties, geen const: ze worden al vóór deze regels aangeroepen (hoisting).
-  function field(scope, proposal) {
-    return scope.getByRole("textbox", { name: `Boekjaarlabel ${proposal.start} t/m ${proposal.end}`, exact: true });
+  // Het labelveld op de periode in gewone notatie, zoals de browser `formatPeriod` toont.
+  async function field(scope, proposal) {
+    const period = await page.evaluate(([start, end]) => [start, end].map((value) => {
+      const [year, month, day] = value.split("-").map(Number);
+      return new Date(year, month - 1, day).toLocaleDateString("nl-NL", { dateStyle: "medium" });
+    }).join(" – "), [proposal.start, proposal.end]);
+    return scope.getByRole("textbox", { name: `Boekjaarlabel ${period}`, exact: true });
   }
   function button(scope, count) {
     return scope.getByRole("button", { name: count === 1 ? "1 boekjaar bevestigen" : `${count} boekjaren bevestigen`, exact: true });
@@ -521,7 +630,7 @@ export default async function importDossier(page, flags, expect) {
     assert.deepEqual(view.proposals.map((p) => p.start), [rejected.start]);
     assert.deepEqual(view.calendar.map((p) => p.start).sort(),
       proposals.filter((p) => p !== rejected).map((p) => p.start).sort());
-    await expect(field(scope, rejected)).toHaveValue(rejected.label);
+    await expect(await field(scope, rejected)).toHaveValue(rejected.label);
     await screenshot("kalender-409");
     await page.unroute("**/fiscal-calendar");
     const again = await watchPosts(() => undefined);
@@ -584,9 +693,9 @@ export default async function importDossier(page, flags, expect) {
     await tab("Bevestiging");
     const [empty, edited] = proposals.slice(1);
     const custom = String(Number(edited.label) + 1);
-    await expect(field(scope, empty)).toHaveValue(empty.label, { timeout: 30_000 });
-    await field(scope, empty).fill("");
-    await field(scope, edited).fill(custom);
+    await expect(await field(scope, empty)).toHaveValue(empty.label, { timeout: 30_000 });
+    await (await field(scope, empty)).fill("");
+    await (await field(scope, edited)).fill(custom);
     const sent = await watchPosts(() => undefined);
     await button(scope, 1).click();
     await expect(table().getByRole("textbox")).toHaveCount(1, { timeout: 30_000 });
@@ -595,7 +704,7 @@ export default async function importDossier(page, flags, expect) {
     const view = await get(path + "/fiscal-calendar");
     assert.deepEqual(view.proposals.map((p) => p.start), [empty.start]);
     assert.equal(view.calendar.find((p) => p.start === edited.start)?.label, custom);
-    await expect(field(scope, empty)).toHaveValue("");
+    await expect(await field(scope, empty)).toHaveValue("");
     await expect(button(scope, 0)).toBeDisabled();
     await screenshot("kalender-leeg-en-aangepast");
     console.log(`BEVESTIGINGSREEKS 2 GESLAAGD: leeg label blijft voorstel; aangepast label ${custom} in de kalender`);

@@ -3147,3 +3147,391 @@ Een eerste browserrun (`verify-browser-20261114T145859Z.log`) faalde zonder test
 startte vóór de commit en de broncontrole zag HEAD wijzigen. De herhaling op de commit slaagde.
 `sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). Nieuwe screenshots tegen de
 artboards zijn niet door de bouwer gemaakt; de overgang is bewezen met de asserties hierboven.
+
+## Redesign C3 bevestiging — bouw (14 november 2026)
+
+Opdracht: [redesign-c3-bevestiging](../.ai/features/redesign-c3-bevestiging/spec.md), SHA-256
+`92c333c53f03f40e82b08be7d934e8ec34ade49922a1e642007cffcdf0c53a29`. Broncommit `664f595`.
+Bouwcommits `d6ccb98` en `395527a`.
+
+### Gebouwd
+
+- **Kaart en werkbalk** (`security-confirmation.tsx`, `globals.css`): rechts in de kop de eenheid
+  ("mln EUR") als alle getoonde bedragen die delen, via `figure` uit het overzicht; anders draagt
+  elk bedrag zijn eigen eenheid. Toon heeft standaard het nieuwste boekjaar, daarna de andere
+  boekjaren, "Aandacht nodig" en "Alles" (keuze 1). Daarnaast staat "Boekjaren *eerste*–*laatste*
+  bevestigd · *x* van *y* waarden tellen in een nieuw snapshot", rechts "ESEF-controles (*n*)".
+  De voetregel is "Een eenduidige ESEF-waarde telt automatisch; EODHD is daarnaast informatief."
+  Ontbrekende bronnen en kalendertekorten staan boven de werkbalk.
+- **Tabel**: Begrip, Status, ESEF, EODHD, Document (rechts in mono, "—" zonder waarde),
+  In snapshot ("telt"/"telt niet") en de actie. Bij "Aandacht nodig" en "Alles" staat het boekjaar
+  achter de begripsnaam. De toegankelijke naam van een regel blijft de sleutel met periode
+  (`netto_omzet boekjaar 2025 (…)`). Op een telefoon is elke regel een blok met begrip en badge,
+  de bronwaarden op één regel, "telt (niet) in een nieuw snapshot" en de actie.
+- **Eén actie per regel** (keuze 2): bij keuze nodig "Kiezen", anders "Waarneming vastleggen".
+  Een regel zonder beide krijgt "Toelichting". Werkregels (ontbrekend, keuze nodig of `attention`)
+  krijgen een lichte knop, andere regels een tekstlink in de secundaire kleur (`link-quiet`).
+  Een open blok maakt van de actie "Sluiten".
+- **Blok onder de regel** (keuze 3): kiezen met keuzerondjes, waarde en vindplaats (link naar de
+  lezer) en de bestaande uitleg bij de gekozen bron. Daaronder Reden, "Keuze opslaan" en
+  "Annuleren". Waarneming vastleggen, keuze intrekken en waarneming intrekken gebruiken de
+  bestaande formulieren in het blok. Onder elk formulier staat de toelichting van de regel:
+  reden, aandacht, controles, actieve waarnemingen met "Waarneming intrekken", de keuze met
+  "Keuze intrekken", ingetrokken waarnemingen en de geschiedenis.
+- **Onopgeslagen invoer**: een tweede blok, Sluiten of een andere keuze in Toon vraagt eerst
+  "Blijven" of "Verwerpen". Annuleren sluit zonder vraag. De vraag is de bestaande vraag van
+  Notities (`Question`, `Ask`); die staat nu in `ui.tsx`, omdat een tweede scherm haar gebruikt.
+  Een tabbladwissel laat het blok staan. Sluiten of herladen van de browser geeft de waarschuwing
+  van de browser.
+- **Boekjaarkalender** (`fiscal-calendar.tsx`): de periode via `formatPeriod`; het labelveld heet
+  "Boekjaarlabel 30 dec 2024 – 28 dec 2025". De bestaande zin "Er zijn nog geen bruikbare
+  ESEF-jaarperioden …" staat alleen nog zonder boekjaarkalender. Met een volledige kalender
+  stond hij er ten onrechte altijd.
+- **Tests en scripts**:
+  - `scripts/import-dossier.mjs` controleert dat Toon op "Boekjaar 2025" staat en dat de tabel
+    alleen 2025 toont. Het leest de ESEF-waarde uit de cel van Netto-omzet en zoekt de
+    kalenderregel op de gewone notatie. `field` vormt die notatie in de browser zelf.
+  - In de droge run voegt het script via de API een tekstdocument toe. Daarna gaat via het blok:
+    waarneming vastleggen (tekstlink), Kiezen (knop), Annuleren zonder POST, de vraag bij een
+    tweede blok, en de tabbladwissel met behouden invoer.
+  - Vervolgens maakt het de beelden met een open keuzeblok. Het slaat de keuze op, waarna de regel
+    "telt" en de keuze in het blok toont. Ten slotte trekt het keuze en waarneming in.
+  - De eerste `waitFor` op het kalenderblok wacht op `attached`, omdat het blok met een volledige
+    kalender leeg is.
+  - `frontend/tests/document-reader.ts` volgt de vindplaatslink vanuit het keuzeblok, met een
+    nagebootste bevestiging. `frontend/tests/overview.ts` zoekt de regel als `row` in plaats van
+    `listitem`.
+
+### Vergelijking met de artboards
+
+Beelden uit de droge run op `395527a`: `bevestiging-{1280,375}-{licht,donker}.png` en
+`bevestiging-gekozen.png` in `artifacts/verify-f2.6-live-20261114T162307Z/droog/` van de
+runworktree. Op 375 px geldt in beide kleurmodi `scrollWidth ≤ innerWidth`, met het keuzeblok
+open. Tabel, werkbalk, keuzeblok en voetregel volgen de artboards. Afwijkingen:
+
+1. De vindplaats van een ESEF- of EODHD-waarde is de bestaande `source_path`, bijvoorbeeld
+   `23719 ifrs-full:Revenue 2024-12-30T…`, en niet "rapportage 23719". De API levert geen kortere
+   tekst, en het scherm leidt niets af.
+2. Geen keuzerondje is vooraf gekozen; "Keuze opslaan" is pas actief na een keuze. Het artboard
+   kiest ESEF vooraf. Zo wordt niets per ongeluk gekozen.
+3. Onder het formulier staat de toelichting van de regel. De spec zet reden, controles,
+   intrekken en geschiedenis in het blok. Het artboard toont die niet.
+4. De actie van een regel met keuze nodig heet "Kiezen". Het artboard toont alleen de open
+   toestand ("Sluiten").
+5. Na een keuze toont de badge de status van de API ("conflict"), niet "keuze nodig". De regel
+   toont dan "telt" en een tekstlink.
+6. Op een telefoon heeft elke regel zijn actie, als knop of tekstlink. Het artboard toont alleen
+   de knop bij Leasebetalingen. De spec vraagt de actie in elk blok.
+7. Het versienummer van de bronregel (`esef-leidend-1`) staat niet meer op het scherm. De
+   voetregel volgt de spec letterlijk.
+8. In de droge run staan boven de tabel lange kalendertekorten, met 120 combinaties waarvan 2
+   tellen. Dat komt door de fixture; de melding is de bestaande.
+
+Zelfcontrole: 3 punten hersteld in `395527a`:
+
+- Correct: de markering voor onopgeslagen invoer vervalt nu ook als het blok verdwijnt.
+- Consistent: de keuzerondjes staan zonder kader van `fieldset`.
+- Consistent: "telt (niet) in een nieuw snapshot" staat op de telefoon in gewone letter, niet in
+  mono.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint .` (in `frontend/`) | werkboom vóór `d6ccb98` en vóór `395527a` | 0, 0 | console |
+| `sh scripts/verify-select.sh 664f595` | werkboom | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-f2.6`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `d6ccb98`, `395527a` | 0, 0 | `artifacts/verify-f2.1-20261114T162001Z.log`, `…T162307Z.log` |
+| `sh scripts/verify-f2.6.sh` | `d6ccb98`, `395527a` | 0, 0 | `artifacts/verify-f2.6-20261114T162001Z.log`, `…T162307Z.log` |
+| `sh scripts/verify-browser.sh` | `d6ccb98`, `395527a` | 0, 0 | `artifacts/verify-browser-20261114T162001Z.log`, `…T162307Z.log` ("1 passed", "BROWSER VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-f2.6-live.sh --dry-run` (Meetbare acceptatie 8) | `d6ccb98`, `395527a` | 0, 0 | `artifacts/verify-f2.6-live-20261114T162001Z.log`, `…T162307Z.log` |
+
+Beslissende regels uit de droge run op `395527a`:
+
+```
+BEVESTIGING netto-omzet 2025 ESEF 92.352 mln EUR; 26 regels, alle boekjaar 2025
+BLOK: Annuleren legt niets vast; tweede blok vraagt bevestiging; tabbladwissel behoudt de invoer
+BEELD bevestiging: 1280 en 375 px, licht en donker; geen horizontale overloop
+KEUZE via het blok: document telt; de keuze staat in het blok van de regel
+INTREKKEN via het blok: keuze en waarneming; geen documentwaarde meer
+IMPORT BROWSER GESLAAGD
+F2.6 LIVE DROGE RUN GESLAAGD (--dry-run, geen echte run): 5 data-requests, 5 API-calls
+```
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`); de bouwer draaide alleen de
+frontenddelen ervan. Er is geen backend, API of database gewijzigd en geen dependency toegevoegd.
+
+Open: stap 3 van de acceptatietest van de eigenaar (Ahold via `verify-f2.9-acceptance-live.sh`)
+is niet door de bouwer gedraaid.
+
+## Redesign C3 bevestiging — herstel R1-F1 en R1-F2 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van het herstel `912fa1d`, herstel in
+`fdfad26`, `fa54f25` en `f8a7c19`.
+
+### R1-F1 — bronkeuze verschuift na een herlezing
+
+Geschonden regel: spec, Meetbare acceptatie 3 en Beschermde invariant "de bronregel en wat telt
+komen van de API". Het keuzeblok bewaarde de gekozen bron als plaats in de lijst. Een herlezing
+die een waarde vóór de gekozen waarde invoegt, verschoof de keuze stil naar een andere bron.
+
+Herstel in `frontend/src/components/security-confirmation.tsx`: de keuze bewaart de identiteit
+van de bronwaarde (`valueKey`: bron, herkomst, pad, waarde en valuta). Verdwijnt of wijzigt de
+gekozen waarde na een herlezing, dan is geen rondje meer gekozen en blijft "Keuze opslaan"
+uit. De keuze verschuift dus nooit naar een andere waarde.
+
+### R1-F2 — Verwerpen laat het blok open
+
+Geschonden regel: spec, Meetbare acceptatie 4 en Beschermde invariant "onopgeslagen invoer gaat
+niet verloren door een tweede blok". Verwerpen bij een wissel van Toon wiste alleen de
+markering. Het blok bleef open met zijn invoer, en latere invoer gold niet meer als
+onopgeslagen.
+
+Herstel: Verwerpen (`guard`) sluit het open blok altijd. Daarna volgt de handeling zelf. De
+invoer is dus echt weg, en een nieuw blok meldt zijn invoer opnieuw. Dit geldt voor elke
+handeling achter `guard`: de wissel van Toon en het openen of sluiten van een blok.
+
+### Test
+
+`frontend/tests/document-reader.ts` heeft een nieuwe stap in het bestaande keuzeblok:
+
+- Kies Document en vul een reden in. Na een herlezing staat er een EODHD-waarde vóór het
+  document. Daarna blijft Document gekozen, en "Keuze opslaan" stuurt `source: "document"`
+  met de herkomst en waarde van de waarneming.
+- Een gekozen rondje en daarna Toon naar Alles: na Verwerpen staat er geen blok meer open.
+  Nieuwe invoer daarna vraagt bij een wissel van Toon weer eerst bevestiging.
+
+De stap wacht vóór de wissel van Toon tot de browser waarschuwt voor onopgeslagen invoer. Zonder
+die wachtstap wisselde Playwright Toon voordat het blok zijn invoer had gemeld
+(`fa54f25`/`f8a7c19`).
+
+De stap vangt beide fouten. Tegen de oude component faalde hij op "Document is gekozen" na de
+herlezing. Met alleen de oude Verwerpen-regel faalde hij op "geen blok open" (regel 209).
+Beide proefcommits zijn daarna weggehaald.
+
+Zelfcontrole: 2 punten hersteld (Correct: de browsertest begon bij een al open blok en wisselde
+Toon voordat het blok zijn invoer had gemeld).
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm -s typecheck`, `pnpm -s lint` (in `frontend/`) | `fdfad26`, `fa54f25`, `f8a7c19` | 0 | console |
+| `sh scripts/verify-select.sh 912fa1d` | werkboom | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `fdfad26` | 0 | `artifacts/verify-f2.1-20261114T164753Z.log` ("F2.1 VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | `f8a7c19` | 0 | `artifacts/verify-browser-20261114T165823Z.log` ("1 passed", "BROWSER VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | proef met de oude component | 1 | Document niet gekozen na de herlezing (verwacht) |
+| `sh scripts/verify-browser.sh` | proef met de oude Verwerpen-regel | 1 | `getByRole('form')` 1 in plaats van 0 (verwacht) |
+
+`fa54f25` en `f8a7c19` wijzigen alleen `frontend/tests/document-reader.ts`.
+`sh scripts/verify-select.sh fdfad26` selecteert dan alleen `check.sh` en `verify-browser`.
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
+uit de acceptatietest is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API
+of database gewijzigd en geen dependency toegevoegd.
+
+## Redesign C3 bevestiging — herstel R2-F1 en R2-F2 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van het herstel `a58f568`, herstel in
+`e1a8d62`.
+
+### R2-F1 — mislukte herlezing verliest het open blok
+
+Geschonden regel: spec, Beschermde invariant "Onopgeslagen invoer gaat niet verloren" en
+Resultaat §3 ("Onopgeslagen invoer in een blok vraagt eerst bevestiging"). Een mislukte
+herlezing (bijvoorbeeld na "Status opnieuw lezen" in Bedrijfsdata) verving de hele kaart door de
+foutmelding. Het open blok verdween zonder vraag, met zijn invoer. "Opnieuw proberen" zette het
+onderdeel bovendien terug op laden, met hetzelfde gevolg.
+
+Herstel in `frontend/src/components/security-confirmation.tsx`: de laatst gelezen bevestiging
+blijft staan als een herlezing mislukt. De foutmelding met "Opnieuw proberen" staat dan boven
+de tabel, en het open blok houdt zijn invoer. "Opnieuw proberen" laat de getoonde bevestiging
+staan tot de nieuwe lezing er is. Alleen zonder eerdere lezing toont de kaart de foutmelding
+alleen, zoals voorheen. Te doen krijgt bij een mislukte lezing nog steeds `failed`.
+
+Test: `frontend/tests/document-reader.ts` laat in de bestaande keuzeblokstap de herlezing met
+503 mislukken, ook na een eerste "Opnieuw proberen". Daarna slaagt de herlezing. In elke stand
+blijven Reden "Proef" en het gekozen Document staan. Tegen de oude component faalt de stap op
+regel 206 (Reden niet gevonden).
+
+### R2-F2 — Meetbare acceptatie 3 botst met de beschermde invarianten
+
+Geen herstel in code; dit is een tegenstrijdigheid in de spec, en alleen de eigenaar wijzigt
+`spec.md`. Meetbare acceptatie 3 vraagt na elke keuze "telt". De invarianten verbieden een
+wijziging aan de bronregel en laten "telt" van de API komen. Volgens die bronregel is een
+EODHD-waarde soms te kiezen, maar telt zij pas als een documentwaarde gelijk is. Het scherm toont
+dan terecht "telt niet", met de bestaande uitleg "Een gekozen EODHD-waarde telt in een snapshot
+alleen als een documentwaarde gelijk is." vóór het opslaan.
+
+De bouw volgt de invarianten: "telt" komt altijd uit `usable` van de API. Criterium 3 is bewezen
+voor een keuze die volgens de API telt: de documentkeuze in de droge run ("KEUZE via het blok:
+document telt") en in stap 3 van de acceptatietest. Open voor de eigenaar: criterium 3 beperken
+tot een keuze die volgens de bronregel telt, of de bronregel wijzigen in een eigen opdracht
+(nu Buiten deze opdracht).
+
+Zelfcontrole: geen.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm -s typecheck`, `pnpm -s lint` (in `frontend/`) | werkboom vóór `e1a8d62` | 0 | console |
+| `sh scripts/verify-select.sh a58f568` | `e1a8d62` | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `e1a8d62` | 0 | `artifacts/verify-f2.1-20261114T171200Z.log` |
+| `sh scripts/verify-browser.sh` | `e1a8d62` | 0 | `artifacts/verify-browser-20261114T171200Z.log` ("BROWSER VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | proef met de oude component | 1 | `document-reader.ts:206`, Reden niet gevonden (verwacht); proefcommit weggehaald |
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
+is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API of database gewijzigd en
+geen dependency toegevoegd.
+
+## Redesign C3 bevestiging — herstel R4-F1 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van het herstel `91d49c8`, herstel in
+`611496b`.
+
+### R4-F1 — een nieuwer boekjaar verwijdert het open blok
+
+Geschonden regel: spec, Beschermde invariant "Onopgeslagen invoer gaat niet verloren". Toon
+stond standaard op "het nieuwste boekjaar" zonder vaste waarde. Bracht een herlezing een nieuwer
+boekjaar (na een kalenderbevestiging), dan sprong Toon zonder `guard` naar dat jaar. De regel met
+het open blok viel weg en het formulier verloor zijn invoer.
+
+Herstel in `frontend/src/components/security-confirmation.tsx`: een blok openen legt het getoonde
+boekjaar in Toon vast. Een herlezing met een nieuwer boekjaar laat Toon, het blok, zijn invoer en
+de markering voor onopgeslagen invoer staan. Een wissel van Toon loopt nog steeds via de vraag
+(Blijven of Verwerpen). Bij openen van Bevestiging toont Toon nog steeds het nieuwste boekjaar
+(criterium 1). Na het sluiten van het blok blijft Toon op het boekjaar waarin Erwin werkte.
+De eerdere herstellen (bronidentiteit, Verwerpen, mislukte herlezing) zijn ongewijzigd.
+
+Test: `frontend/tests/document-reader.ts` voegt in de bestaande keuzeblokstap een nieuwer
+boekjaar 2026 toe aan de herlezing, met het blok van 2025 open en Reden "Proef". Daarna staat
+Toon op 2025, heeft Reden nog "Proef" en geldt de invoer als onopgeslagen. De bestaande
+Verwerpen-controles volgen ongewijzigd. De herlezing loopt in de test via "Status opnieuw lezen";
+dat is hetzelfde herlaadpad als `onSaved` van de boekjaarkalender.
+
+Zelfcontrole: geen.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm -s typecheck`, `pnpm -s lint` (in `frontend/`) | werkboom vóór `611496b` | 0 | console |
+| `sh scripts/verify-select.sh 91d49c8` | `611496b` | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `611496b` | 0 | `artifacts/verify-f2.1-20261114T213026Z.log` ("F2.1 VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | `611496b` | 0 | `artifacts/verify-browser-20261114T213026Z.log` ("BROWSER VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | proef met de oude component | 1 | `artifacts/verify-browser-20261114T213313Z.log`: `document-reader.ts:201`, Toon `jaar|2026` in plaats van `jaar|2025` (verwacht); proefcommit weggehaald |
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
+is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API of database gewijzigd en
+geen dependency toegevoegd.
+
+## Redesign C3 bevestiging — herstel R5-F1 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van het herstel `3194628`, test in
+`369f1de`, herstel in `4c2b8ef`.
+
+### R5-F1 — hetzelfde blok opnieuw openen houdt invoer zonder markering
+
+Geschonden regel: spec, Meetbare acceptatie 4 en de Beschermde invariant "Onopgeslagen invoer
+gaat niet verloren". Het blok had als sleutel zijn soort, regel en doel (`formKey`). Klikte Erwin
+in een ingevuld intrekblok opnieuw op "Keuze intrekken" of "Waarneming intrekken" en koos hij
+Verwerpen, dan bleef de sleutel gelijk. De gebundelde updates sloten het blok niet echt. Het blok
+hield zijn invoer, terwijl de markering voor onopgeslagen invoer op onwaar stond. Een volgende
+wissel van blok gooide nieuwe invoer daarna zonder vraag weg.
+
+Herstel in `frontend/src/components/security-confirmation.tsx`: elke opening van een blok telt een
+teller op (`opened`), en die teller is de sleutel van het blok. Ook hetzelfde blok opnieuw openen
+begint dus leeg, en de markering volgt weer de invoer. Dat geldt voor elke route die een blok
+opent (rij-actie, Kiezen, Waarneming vastleggen en beide intrekroutes). Een herlezing opent geen
+blok en laat het open blok met zijn invoer staan. `formKey` is vervallen.
+
+Test: `frontend/tests/document-reader.ts` opent in de bestaande keuzeblokstap het intrekblok van
+de waarneming, vult Reden en klikt opnieuw op "Waarneming intrekken". Na Verwerpen is Reden leeg
+en geldt niets als onopgeslagen. Nieuwe invoer geldt daarna weer als onopgeslagen.
+
+Zelfcontrole: geen.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint` op de twee bestanden (in `frontend/`) | werkboom vóór `369f1de` | 0 | console |
+| `sh scripts/verify-select.sh 3194628` | `3194628` | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-browser.sh` | `369f1de` (test zonder herstel) | 1 | `artifacts/verify-browser-20261114T214200Z.log`: `document-reader.ts:258`, Reden "Proef" in plaats van "" (verwacht) |
+| `sh scripts/verify-f2.1.sh` | `4c2b8ef` | 0 | `artifacts/verify-f2.1-20261114T214349Z.log` ("F2.1 VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | `4c2b8ef` | 0 | `artifacts/verify-browser-20261114T214349Z.log` ("BROWSER VERIFICATIE GESLAAGD", 1 passed) |
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
+is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API of database gewijzigd en
+geen dependency toegevoegd.
+
+## Redesign C3 bevestiging — herstel R6-F1 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van deze ronde
+`2a4c190750401270e2e6bdd8ffbb4711d972dc96`. Regressiecontrole in `6ac5098`, herstel en
+uitgebreide controle in `08497b8`. De geaccepteerde spec blijft ongewijzigd (SHA-256
+`6cc4fe952b1d88e1488f0de00c2d137b2c33eb76ad5901f82405d2ab7e1221b4`).
+
+### Oorzaak en herstel
+
+De tabel monteerde alleen de gefilterde regels. Bij Toon "Aandacht nodig" verwijderde
+`attention: null` na een succesvolle herlezing daardoor ook het open formulier. De opruiming
+van het formulier wiste bovendien de markering voor onopgeslagen invoer. Een lege kalender,
+een verdwenen combinatie of een verdwenen boekjaaroptie kon hetzelfde veroorzaken.
+
+`frontend/src/components/security-confirmation.tsx` houdt het open blok nu onder dezelfde
+componentsleutel gemonteerd. Alleen de actuele filterregels zijn als tabelregel zichtbaar.
+Valt de regel buiten Toon, dan blijft het blok staan met begrip, boekjaar, een uitleg en
+"Sluiten". Dit is een extra toestand zonder apart artboard; het normale scherm verandert niet.
+De lege filteruitkomst blijft zichtbaar en de status, bronwaarden en tellingen volgen de
+nieuwste API-uitkomst. De eenheid in de kop omvat ook de waarden in het behouden open blok.
+
+Verdwijnt de combinatie helemaal uit de API, dan blijft de context van de oorspronkelijke
+regel bewaard. Het formulier behoudt zijn invoer en wijzigingsmarkering, maar toont geen oude
+bronkeuzes of toelichting als actuele gegevens. Opslaan is dan zowel in de knop als in de
+submit-handler geblokkeerd. Zodra dezelfde combinatie terugkomt, gebruikt het blok opnieuw de
+actuele gegevens en kan de gebruiker verder. Opslaan, Annuleren en expliciet Verwerpen sluiten
+het blok zoals voorheen. Sluiten met onopgeslagen invoer loopt door de bestaande bevestiging.
+
+### Regressiecontrole en zelfcontrole
+
+`frontend/tests/document-reader.ts` breidt de bestaande Chromium-keten met fictieve API-data uit:
+
+- Open Waarneming vastleggen onder "Aandacht nodig" en vul alle velden in. Laat hetzelfde
+  herlaadpad als na een import een bruikbare combinatie met `attention: null` teruggeven.
+  Het formulier behoudt alle zes velden; de regel verdwijnt correct uit de filteruitkomst.
+- De browserwaarschuwing blijft actief. Toon naar Alles vraagt bevestiging; Blijven behoudt
+  de invoer. Ook zonder kalender en combinatie blijft de invoer staan en staat Opslaan uit.
+- Na terugkeer van de combinatie verstuurt Opslaan de oorspronkelijke document-ID, pagina,
+  waarde, valuta, correctiebron en reden. Alleen het geslaagde API-antwoord sluit het blok.
+- Een nieuwe opening begint leeg. Annuleren wist de wijzigingsmarkering. Als het gekozen
+  boekjaar als optie verdwijnt, blijft de nieuwe invoer behouden onder de actuele filterstand;
+  expliciet Verwerpen verwijdert haar en sluit het blok.
+
+Zelfcontrole op de herstel-diff: alle verwijder- en vervangpaden nagelopen (lege filteruitkomst,
+gewijzigde boekjaren en periodesleutels, ontbrekende combinatie, lege kalender, succesvolle en
+mislukte herlezing, opslaan, annuleren, sluiten, Verwerpen en opnieuw openen). Twee punten
+meegenomen: de eenheid omvat het behouden blok en Sluiten blijft bereikbaar buiten het filter.
+De bestaande controles voor bronidentiteit, een nieuwer boekjaar, mislukte herlezingen en
+hetzelfde formulier opnieuw openen na Verwerpen blijven onderdeel van de geslaagde browserketen.
+De kalendercomponent en haar bevestigingspad blijven ongewijzigd gemonteerd. Zonder open blok
+blijft bij de eerste lezing het nieuwste boekjaar de standaard.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log / beslissende uitvoer |
+|---|---|---|---|
+| `sh scripts/verify-browser.sh` | `6ac5098`, test vóór herstel | 1, verwacht | `artifacts/verify-browser-20261114T220431Z.log`: `document-reader.ts:304`, Reden "Bewaren na import" niet gevonden na de succesvolle herlezing |
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint src/components/security-confirmation.tsx tests/document-reader.ts` vanuit `frontend/` | `08497b8` | 0 | console, geen fouten |
+| `sh scripts/verify-select.sh 2a4c190750401270e2e6bdd8ffbb4711d972dc96` | `08497b8` | 0 | selecteert `check.sh`, `verify-f2.1.sh` en `verify-browser.sh` |
+| `sh scripts/verify-f2.1.sh` | `08497b8`, schone werkboom bij start en einde | 0 | `artifacts/verify-f2.1-20261114T220817Z.log`: `F2.1 VERIFICATIE GESLAAGD` |
+| `sh scripts/verify-browser.sh` | `08497b8`, schone werkboom bij start en einde | 0 | `artifacts/verify-browser-20261114T220817Z.log`: `1 passed (56.7s)` en `BROWSER VERIFICATIE GESLAAGD` |
+
+Beide wegwerpprojecten zijn door de scripts opgeruimd; hun logs melden geen achtergebleven
+containers, volumes, netwerken of images. Er is geen wijziging aan spec, bronregel, backend,
+API of database en geen nieuwe dependency. `project/aimm_todo.md` blijft in de lus onaangeraakt.
+
+Open voor de server: `sh scripts/check.sh` en de acceptatiefase, inclusief de droge live-proef
+en de eigenaarstest met openbare bronnen. De bouwer heeft conform `testing.md` geen
+acceptatieomgeving of live-script gestart. Deze regressie gebruikt fictieve API-antwoorden;
+de echte ESEF-import zelf is hiermee niet opnieuw bewezen. De onafhankelijke review volgt in
+een andere sessie.

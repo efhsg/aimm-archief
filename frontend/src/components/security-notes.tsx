@@ -2,12 +2,12 @@
 
 import type { JSONContent } from "@tiptap/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   NEW_NOTE, NoteEditor, sourceKey, type SourceDocument, type SourceLabels,
 } from "@/components/note-editor";
 import type { PartReport } from "@/components/dossier-overview";
-import { Empty, Loading, formatDateTime } from "@/components/ui";
+import { Empty, Loading, Question, formatDateTime, type Ask } from "@/components/ui";
 import {
   ApiError, createNote, deleteNote, errorMessage, getNote, isUnauthorized, listDocuments, listNotes,
   searchNotes, updateNote, type NoteSearch as NoteSearchResult, type NoteSummary,
@@ -36,30 +36,6 @@ type Opened = {
 type SaveState =
   | { status: "idle" } | { status: "saving" } | { status: "saved" }
   | { status: "error"; message: string } | { status: "conflict" } | { status: "deleted" };
-
-// `danger`: de bevestiging is onomkeerbaar en krijgt een rode knop.
-type Ask = {
-  label: string; text: ReactNode; confirm: string; cancel: string; onConfirm: () => void; danger?: boolean;
-};
-
-// Een modale vraag; Escape of de tweede knop annuleert.
-function Question({ ask, onClose }: { ask: Ask; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    return () => element?.close();
-  }, []);
-  return (
-    <dialog ref={dialog} aria-label={ask.label} className="confirm note-question"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}>
-      <p>{ask.text}</p>
-      <button type="button" className={ask.danger ? "btn-danger" : undefined}
-        onClick={() => { onClose(); ask.onConfirm(); }}>{ask.confirm}</button>
-      <button type="button" autoFocus onClick={onClose}>{ask.cancel}</button>
-    </dialog>
-  );
-}
 
 type SearchState = { status: "idle" } | { status: "busy" } | { status: "error"; message: string } |
   { status: "ready"; result: NoteSearchResult };

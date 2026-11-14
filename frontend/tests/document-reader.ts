@@ -26,11 +26,35 @@ export async function verifyDocumentReader(page: Page) {
   // Een brede tabelregel en genoeg regels om in het tekstvlak te scrollen.
   const layout = "(x € 1 miljoen)       2025      2024\nNetto-omzet          12.345    11.987\n" + "kolom   ".repeat(50) +
     Array.from({ length: 80 }, (_, index) => `\nregel ${index + 1}`).join("");
+  // Bevestiging: een keuze tussen ESEF en een waarneming op pagina 2 van het PDF-document.
+  const period = { kind: "boekjaar", label: "2025", start: "2024-12-30", end: "2025-12-28" };
+  const observation = {
+    id: "44444444-4444-4444-8444-444444444444", concept: "resultaat_voor_belasting", period_kind: "boekjaar",
+    period_label: "2025", period_start: period.start, period_end: period.end, value: "2889000000", unit: "bedrag",
+    currency: "EUR", document_id: pdf.id, document_security_id: securityId, filename: pdf.filename,
+    media_type: "application/pdf", position: 2, location: `${pdf.filename}, pagina 2`, reason: "Proef",
+    recorded_at: "2026-11-07T10:00:00Z", disputed: null, withdrawn_at: null, withdrawal_reason: null,
+  };
+  const value = (source: string, amount: string, origin: string, found: typeof observation | null) => ({
+    source, value: amount, unit: "bedrag", currency: "EUR", origin, source_path: `${origin} pad`, disputed: null,
+    observation: found, choosable: true,
+  });
+  const confirmation = {
+    calendar: [{ ...period, source: "esef" }], missing_sources: [], gaps: [], source_rule: "esef-leidend-1", checks: [],
+    rows: [{
+      concept: "resultaat_voor_belasting", unit: "bedrag", period, on_date: null, period_label: "2025",
+      status: "conflict", reason: null, choice_needed: true,
+      values: [value("esef", "2895000000", "23719", null), value("document", "2889000000", observation.id, observation)],
+      withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,
+      automatic: false, usable: false, attention: "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt." as string | null,
+    }],
+  };
   const hostile = '<script>window.readerExecuted = true</script><img src=x onerror="window.readerExecuted=true">';
   const passages = [layout, "TWEE", " \n\t\f ", hostile];
   let listReads = 0;
   let passageReads = 0;
   let failStatus = 0;
+  let confirmationStatus = 0;
   let malformed = false;
   let extractionStatus = 0;
   let extractionStarted = false;
@@ -57,6 +81,10 @@ export async function verifyDocumentReader(page: Page) {
     } });
     if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
     if (path === `${base}/notes`) return route.fulfill({ json: [] });
+    if (path === `${base}/fiscal-calendar`) return route.fulfill({ json: { calendar: [], proposals: [], missing: [] } });
+    if (path === `${base}/confirmation`) return confirmationStatus
+      ? route.fulfill({ status: confirmationStatus, headers: { "X-Request-ID": "reader-test" }, json: { detail: "Niet beschikbaar" } })
+      : route.fulfill({ json: confirmation });
     if (path === `${base}/documents` && method === "GET") {
       listReads++;
       return route.fulfill({ json: documents });
@@ -124,11 +152,217 @@ export async function verifyDocumentReader(page: Page) {
     return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
   };
 
-  await test.step("vindplaatslink opent Documenten met de lezer op die pagina, zonder hash", async () => {
-    await page.goto(`/aandelen/${securityId}?document=${pdf.id}&positie=2`);
+  await test.step("vindplaatslink in het keuzeblok opent Documenten met de lezer op die pagina", async () => {
+    await page.goto(`/aandelen/${securityId}#bevestiging`);
+    const confirmationPart = page.getByRole("region", { name: "Bevestiging", exact: true });
+    await confirmationPart.getByRole("row", { name: /^resultaat_voor_belasting boekjaar 2025/ })
+      .getByRole("button", { name: "Kiezen", exact: true }).click();
+    const block = confirmationPart.getByRole("form", { name: "Welke waarde telt voor Resultaat voor belasting 2025?" });
+    await expect(block.getByRole("radio")).toHaveCount(2);
+    await block.getByRole("link", { name: `${pdf.filename}, pagina 2`, exact: true }).click();
     await expect(tab("Documenten")).toHaveAttribute("aria-current", "page");
     await expect(number).toHaveValue("2");
     await expect(reader.locator("pre")).toHaveText("TWEE");
+  });
+
+  await test.step("keuzeblok: de keuze volgt de bronwaarde na een herlezing; Verwerpen sluit het blok", async () => {
+    const confirmationPart = page.getByRole("region", { name: "Bevestiging", exact: true });
+    const choose = confirmationPart.getByRole("row", { name: /^resultaat_voor_belasting boekjaar 2025/ })
+      .getByRole("button", { name: "Kiezen", exact: true });
+    const block = confirmationPart.getByRole("form", { name: "Welke waarde telt voor Resultaat voor belasting 2025?" });
+    const question = page.getByRole("dialog", { name: "Niet opgeslagen invoer", exact: true });
+    const toon = confirmationPart.getByLabel("Toon", { exact: true });
+    // Of het blok als onopgeslagen geldt: dan waarschuwt de browser bij sluiten van het tabblad.
+    // Dat volgt de invoer pas na een render; een wissel van Toon wacht erop.
+    const unsaved = () => page.evaluate(() => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    // Het keuzeblok van de vorige stap staat nog open.
+    await tab("Bevestiging").click();
+    await expect(block).toBeVisible();
+    await block.getByRole("radio", { name: /^Document / }).check();
+    await block.getByLabel("Reden", { exact: true }).fill("Proef");
+    // Een herlezing voegt vóór de documentwaarde een EODHD-waarde toe; de keuze blijft het document.
+    const row = confirmation.rows[0];
+    if (!row) throw new Error("Bevestigingsfixture ontbreekt");
+    const [esef, documentValue] = row.values;
+    if (!esef || !documentValue) throw new Error("Bronwaarden ontbreken");
+    row.values = [esef, value("eodhd", "2900000000", "eodhd-1", null), documentValue];
+    // Dezelfde herlezing brengt een nieuwer boekjaar (zoals na een kalenderbevestiging): Toon
+    // blijft op het boekjaar van het open blok, met zijn invoer, en de invoer blijft onopgeslagen.
+    const newer = { kind: "boekjaar", label: "2026", start: "2025-12-29", end: "2026-12-27", source: "esef" };
+    confirmation.calendar.push(newer);
+    await tab("Bedrijfsdata").click();
+    await page.getByRole("button", { name: "Status opnieuw lezen", exact: true }).first().click();
+    await tab("Bevestiging").click();
+    await expect(toon.getByRole("option", { name: "Boekjaar 2026", exact: true })).toHaveCount(1);
+    await expect(toon).toHaveValue("jaar|2025");
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Proef");
+    expect(await unsaved()).toBe(true);
+    await expect(block.getByRole("radio")).toHaveCount(3);
+    await expect(block.getByRole("radio", { name: /^Document / })).toBeChecked();
+    await expect(block.getByRole("radio", { name: /^EODHD / })).not.toBeChecked();
+    // Een mislukte herlezing en Opnieuw proberen laten het blok met zijn invoer staan.
+    const alert = confirmationPart.getByRole("alert");
+    confirmationStatus = 503;
+    await tab("Bedrijfsdata").click();
+    await page.getByRole("button", { name: "Status opnieuw lezen", exact: true }).first().click();
+    await tab("Bevestiging").click();
+    await expect(alert.getByRole("button", { name: "Opnieuw proberen", exact: true })).toBeVisible();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Proef");
+    await alert.getByRole("button", { name: "Opnieuw proberen", exact: true }).click();
+    await expect(alert.getByRole("button", { name: "Opnieuw proberen", exact: true })).toBeVisible();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Proef");
+    confirmationStatus = 0;
+    await alert.getByRole("button", { name: "Opnieuw proberen", exact: true }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Proef");
+    await expect(block.getByRole("radio", { name: /^Document / })).toBeChecked();
+    const posted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith(`${base}/choices`));
+    await block.getByRole("button", { name: "Keuze opslaan", exact: true }).click();
+    expect((await posted).postDataJSON()).toMatchObject({ source: "document", origin: observation.id, value: "2889000000" });
+    await block.getByRole("button", { name: "Annuleren", exact: true }).click();
+    row.values = [esef, documentValue];
+    confirmation.calendar.pop();
+
+    // Verwerpen bij een wissel van Toon gooit de invoer weg en sluit het blok; nieuwe invoer
+    // daarna vraagt weer eerst bevestiging.
+    await choose.click();
+    await block.getByRole("radio", { name: /^ESEF / }).check();
+    await expect.poll(unsaved).toBe(true);
+    await toon.selectOption({ label: "Alles" });
+    await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
+    await expect(confirmationPart.getByRole("form")).toHaveCount(0);
+    expect(await unsaved()).toBe(false);
+    await choose.click();
+    await block.getByLabel("Reden", { exact: true }).fill("Proef");
+    await expect.poll(unsaved).toBe(true);
+    await toon.selectOption({ label: "Boekjaar 2025" });
+    await expect(question).toBeVisible();
+    await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
+    await expect(confirmationPart.getByRole("form")).toHaveCount(0);
+    await expect(toon).toHaveValue("jaar|2025");
+
+    // Hetzelfde intrekblok opnieuw openen en Verwerpen: het blok begint leeg, en nieuwe invoer
+    // geldt weer als onopgeslagen.
+    const withdraw = confirmationPart.getByRole("form", { name: "Waarneming intrekken", exact: true });
+    const withdrawLink = confirmationPart.getByRole("button", { name: "Waarneming intrekken", exact: true });
+    await choose.click();
+    await withdrawLink.click();
+    await withdraw.getByLabel("Reden", { exact: true }).fill("Proef");
+    await expect.poll(unsaved).toBe(true);
+    await withdrawLink.click();
+    await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
+    await expect(withdraw.getByLabel("Reden", { exact: true })).toHaveValue("");
+    expect(await unsaved()).toBe(false);
+    await withdraw.getByLabel("Reden", { exact: true }).fill("Opnieuw");
+    await expect.poll(unsaved).toBe(true);
+    await withdraw.getByRole("button", { name: "Annuleren", exact: true }).click();
+    await expect(confirmationPart.getByRole("form")).toHaveCount(0);
+  });
+  await test.step("waarnemingsblok behoudt invoer als een herlezing de regel buiten Toon plaatst", async () => {
+    const part = page.getByRole("region", { name: "Bevestiging", exact: true });
+    const toon = part.getByLabel("Toon", { exact: true });
+    const row = confirmation.rows[0];
+    if (!row) throw new Error("Bevestigingsfixture ontbreekt");
+    const original = structuredClone(confirmation);
+    const block = part.getByRole("form", { name: "Waarneming vastleggen", exact: true });
+    const question = page.getByRole("dialog", { name: "Niet opgeslagen invoer", exact: true });
+    const unsaved = () => page.evaluate(() => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    const reread = async () => {
+      await tab("Bedrijfsdata").click();
+      const response = page.waitForResponse((response) => response.url().endsWith(`${base}/confirmation`));
+      await page.getByRole("button", { name: "Status opnieuw lezen", exact: true }).first().click();
+      await response;
+      await tab("Bevestiging").click();
+    };
+    await toon.selectOption("aandacht");
+    await part.getByRole("button", { name: "Kiezen", exact: true }).click();
+    await part.getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
+    await block.getByLabel("Document", { exact: true }).selectOption(pdf.id);
+    await block.getByLabel("Pagina", { exact: true }).fill("3");
+    await block.getByLabel("Waarde (bedrag)", { exact: true }).fill("2895000001");
+    await block.getByLabel("Valuta", { exact: true }).fill("EUR");
+    await block.getByLabel("Corrigeert", { exact: true }).selectOption("esef");
+    await block.getByLabel("Reden", { exact: true }).fill("Bewaren na import");
+    await expect.poll(unsaved).toBe(true);
+
+    // Zoals na ESEF-import: de API maakt de combinatie bruikbaar, zonder aandachtspunt.
+    row.attention = null;
+    row.choice_needed = false;
+    row.usable = true;
+    row.status = "leidend";
+    await reread();
+    await expect(toon).toHaveValue("aandacht");
+    await expect(part.getByRole("row", { name: /^resultaat_voor_belasting boekjaar/ })).toHaveCount(0);
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Bewaren na import");
+    await expect(block.getByLabel("Document", { exact: true })).toHaveValue(pdf.id);
+    await expect(block.getByLabel("Pagina", { exact: true })).toHaveValue("3");
+    await expect(block.getByLabel("Waarde (bedrag)", { exact: true })).toHaveValue("2895000001");
+    await expect(block.getByLabel("Valuta", { exact: true })).toHaveValue("EUR");
+    await expect(block.getByLabel("Corrigeert", { exact: true })).toHaveValue("esef");
+    await expect.poll(unsaved).toBe(true);
+    await toon.selectOption("alles");
+    await question.getByRole("button", { name: "Blijven", exact: true }).click();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Bewaren na import");
+
+    // Ook een verdwenen boekjaar, lege kalender en ontbrekende combinatie mogen het blok
+    // niet verwijderen. Een ontbrekende combinatie mag geen oude bronwaarden opslaan.
+    confirmation.calendar = [];
+    confirmation.rows = [];
+    await reread();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Bewaren na import");
+    await expect(block.getByRole("button", { name: "Opslaan", exact: true })).toBeDisabled();
+    await expect.poll(unsaved).toBe(true);
+    confirmation.calendar = original.calendar;
+    confirmation.rows = [row];
+    await reread();
+    await expect(block.getByRole("button", { name: "Opslaan", exact: true })).toBeEnabled();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Bewaren na import");
+    // De behouden velden gaan ongewijzigd naar de API; pas het succes sluit het blok.
+    const observationUrl = `**${base}/observations`;
+    let recorded: unknown;
+    await page.route(observationUrl, async (route) => {
+      recorded = route.request().postDataJSON();
+      await route.fulfill({ json: { ...observation, value: "2895000001", position: 3, reason: "Bewaren na import" } });
+    });
+    await block.getByRole("button", { name: "Opslaan", exact: true }).click();
+    await expect(block).toHaveCount(0);
+    await expect.poll(unsaved).toBe(false);
+    expect(recorded).toMatchObject({ concept: row.concept, period: "2025", document_id: pdf.id,
+      position: 3, value: "2895000001", currency: "EUR", corrects: "esef", reason: "Bewaren na import" });
+    await page.unroute(observationUrl);
+    await toon.selectOption("jaar|2025");
+    const current = part.getByRole("row", { name: /^resultaat_voor_belasting boekjaar 2025/ });
+    await expect(current.locator(".counts .phone-hide")).toHaveText("telt");
+    await current.getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("");
+    await block.getByLabel("Reden", { exact: true }).fill("Annuleren");
+    await expect.poll(unsaved).toBe(true);
+    await block.getByRole("button", { name: "Annuleren", exact: true }).click();
+    await expect.poll(unsaved).toBe(false);
+
+    // Het gekozen boekjaar verdwijnt als filteroptie, terwijl de combinatie nog bestaat.
+    await current.getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
+    await block.getByLabel("Reden", { exact: true }).fill("Ook bij een ander boekjaar");
+    await expect.poll(unsaved).toBe(true);
+    confirmation.calendar = [{ ...period, label: "2026", start: "2025-12-29", end: "2026-12-27", source: "esef" }];
+    await reread();
+    await expect(toon).toHaveValue("jaar|2026");
+    await expect(current).toHaveCount(0);
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Ook bij een ander boekjaar");
+    await expect.poll(unsaved).toBe(true);
+    await toon.selectOption("alles");
+    await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
+    await expect(block).toHaveCount(0);
+    await expect.poll(unsaved).toBe(false);
+    Object.assign(confirmation, original);
   });
   await page.goto(`/aandelen/${securityId}#documenten`);
 

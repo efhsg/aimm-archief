@@ -1709,13 +1709,171 @@ button.link-danger:hover {
   flex-basis: 100%;
 }
 
-.confirmation .sources {
-  margin: var(--s1) 0;
-  padding-left: var(--s5);
+/* Bevestiging (C3): werkbalk met Toon, een tabel per boekjaar en één blok onder de regel. */
+/* Zonder melding of kalendervoorstel geen lege ruimte boven de werkbalk. */
+.confirmation > .card-b:not(:has(p, table, ul)) {
+  padding: 0;
 }
 
-.confirmation form {
-  margin-top: var(--s2);
+.confirmation-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) var(--s5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.confirmation-bar > p {
+  margin: 0;
+  font-size: var(--fs-2);
+}
+
+.confirmation-bar details {
+  margin-left: auto;
+  font-size: var(--fs-2);
+}
+
+.confirmation-bar details[open] {
+  flex-basis: 100%;
+}
+
+.card-unit {
+  font-size: var(--fs-2);
+}
+
+.confirmation-table td {
+  vertical-align: middle;
+}
+
+.confirmation-table .counts {
+  color: var(--text-2);
+  font-size: var(--fs-2);
+}
+
+.confirmation-table .stack-action {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Een rustige actie: tekstlink in de secundaire kleur. */
+button.link-quiet {
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+button.link-quiet:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.confirmation-table .row-block > td {
+  padding-top: 0;
+}
+
+.row-box {
+  margin: 0 0 var(--s2);
+  overflow-wrap: anywhere;
+}
+
+.row-box p {
+  margin: 0 0 var(--s3);
+}
+
+.row-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+
+.row-form > p {
+  margin: 0;
+}
+
+.row-form .field-grid {
+  width: 100%;
+}
+
+.row-form .field-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.row-reason {
+  width: 100%;
+}
+
+.choice-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: var(--s2) 0;
+  padding: 0;
+  border: none;
+}
+
+.choice-options > label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  min-height: 32px;
+  font-weight: 400;
+}
+
+.row-facts {
+  margin-top: var(--s3);
+  font-size: var(--fs-2);
+}
+
+.row-facts > :last-child {
+  margin-bottom: 0;
+}
+
+.row-facts button.link + button.link {
+  margin-left: var(--s4);
+}
+
+/* Telefoon: elke regel een blok met begrip en status, de bronwaarden, telt en de actie. */
+@media (max-width: 480px) {
+  .card > .table-box .confirmation-table td {
+    display: block;
+  }
+
+  .card > .table-box .confirmation-table td.phone-hide {
+    display: none;
+  }
+
+  .card > .table-box .confirmation-table td::before {
+    content: none;
+  }
+
+  .confirmation-table .phone-badge {
+    display: inline;
+  }
+
+  .card > .table-box .confirmation-table .stack-action {
+    text-align: left;
+  }
+
+  .card > .table-box .confirmation-table .counts {
+    font-family: var(--font);
+  }
+
+  .card > .table-box .confirmation-table .row-block {
+    padding-top: 0;
+    font-family: var(--font);
+  }
+
+  .card > .table-box .confirmation-table .row-block > td {
+    color: var(--text);
+    font-size: var(--fs-3);
+  }
+
+  .confirmation-bar details {
+    margin-left: 0;
+  }
 }
 
 /* Ontgrendelen */
