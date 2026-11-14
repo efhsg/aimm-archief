@@ -18,7 +18,9 @@ import { Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import { errorMessage, getSecurity, isUnauthorized, type Security } from "@/lib/api-client";
 
-type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; security: Security };
+// `refreshError`: een herlezing van een al geladen dossier mislukte; het dossier blijft staan.
+type State = { status: "loading" } | { status: "error"; message: string } |
+  { status: "ready"; security: Security; refreshError?: string };
 
 function Head({ name, children }: { name?: string; children?: ReactNode }) {
   return <>
@@ -60,7 +62,8 @@ export function SecurityDossier({ id, open = null }: {
   // Een 401, uit welk onderdeel ook, of Vergrendelen in de kop vergrendelt het dossier.
   // Notities blijft dan gekoppeld: onopgeslagen tekst in de editor overleeft vergrendelen
   // en opnieuw ontgrendelen. Na ontgrendelen leest het dossier het aandeel opnieuw; de
-  // geladen stand blijft staan tot het antwoord er is.
+  // geladen stand blijft staan tot het antwoord er is, ook als dat een fout is: anders
+  // verdwijnt Notities met zijn onopgeslagen tekst achter het foutscherm.
   const { locked, lockOut: lock } = useLock();
   useEffect(() => {
     if (locked) return;
@@ -70,7 +73,12 @@ export function SecurityDossier({ id, open = null }: {
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(error)) lock();
-        else setState({ status: "error", message: errorMessage(error) });
+        else {
+          const message = errorMessage(error);
+          setState((current) => current.status === "ready"
+            ? { status: "ready", security: current.security, refreshError: message }
+            : { status: "error", message });
+        }
       },
     );
     return () => controller.abort();
@@ -81,7 +89,10 @@ export function SecurityDossier({ id, open = null }: {
     return { bevestiging: to("bevestiging"), documenten: to("documenten"), bedrijfsdata: to("bedrijfsdata") };
   }, []);
   const snapshot = useLatestSnapshot(id, latest, lock);
-  function retry() { setState({ status: "loading" }); setAttempt((value) => value + 1); }
+  function retry() {
+    setState((current) => current.status === "ready" ? { status: "ready", security: current.security } : { status: "loading" });
+    setAttempt((value) => value + 1);
+  }
   if (locked && state.status !== "ready") return <UnlockForm />;
   if (state.status === "loading") return <><Head /><Loading>Dossier laden…</Loading></>;
   if (state.status === "error") {
@@ -99,6 +110,9 @@ export function SecurityDossier({ id, open = null }: {
       <div className="title-line"><h1>{security.name}</h1>{security.is_fictitious && <FictitiousLabel />}</div>
       <Meta security={security} />
     </Head>
+    {state.refreshError && <div role="alert">
+      <p>Dossier opnieuw lezen mislukt: {state.refreshError}</p><button onClick={retry}>Opnieuw proberen</button>
+    </div>}
     <DossierTiles snapshot={snapshot.state} reports={reports} />
     <SectionNav reports={reports} />
     <div id="overzicht" className="dossier-part">

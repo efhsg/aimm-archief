@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useLock } from "@/components/lock-state";
-import { formatDate } from "@/components/ui";
+import { formatDate, Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import {
-  createSecurity, errorMessage, isUnauthorized, searchSecurities,
+  createSecurity, errorMessage, isUnauthorized, listSecurities, searchSecurities,
   type CreateSecurityRequest, type InstrumentMatch, type ListingProposal,
 } from "@/lib/api-client";
 
@@ -31,6 +31,22 @@ export function SecurityCreate() {
   const [formKey, setFormKey] = useState(0);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  // Deze pagina leest zelf niets; een lokale lezing controleert bij het openen de toegang,
+  // zodat een verlopen of ontbrekende sessie direct de kaart Ontgrendelen toont. Bij een
+  // andere fout blijft het formulier bruikbaar; aanmaken meldt die fout dan zelf.
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    listSecurities(controller.signal).then(
+      () => setChecked(true),
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) lockOut();
+        setChecked(true);
+      },
+    );
+    return () => controller.abort();
+  }, [lockOut]);
 
   function choose(match: InstrumentMatch, listings: ListingProposal[]) {
     // Dezelfde datum als de import (`import_target`): vandaag in UTC.
@@ -81,7 +97,8 @@ export function SecurityCreate() {
   // Vergrendeld blijft het formulier verborgen staan, zodat de invoer het ontgrendelen overleeft.
   return <>
     {locked && <UnlockForm />}
-    <div hidden={locked}>
+    {!locked && !checked && <Loading>Toegang controleren…</Loading>}
+    <div hidden={locked || !checked}>
       <nav aria-label="Kruimelpad" className="breadcrumb"><ol><li><Link href="/">Aandelen</Link></li>
         <li aria-current="page">Nieuw aandeel</li></ol></nav>
       <div className="page-head"><h1>Nieuw aandeel</h1></div>

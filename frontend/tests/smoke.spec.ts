@@ -112,6 +112,11 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
   await page.reload();
   await expect(main.getByRole("heading", { name: "Ontgrendelen" })).toBeVisible();
   expect(await overflow(), "Ontgrendelen").toBe(0);
+  // Nieuw aandeel leest zelf niets, maar controleert bij het openen de toegang.
+  await page.goto("/aandelen/nieuw");
+  await expect(main.getByRole("heading", { name: "Ontgrendelen" })).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await expect(main.getByRole("heading", { level: 1 })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 
   console.log(`HERNOEMD: ${newName}`);
