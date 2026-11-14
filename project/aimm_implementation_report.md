@@ -3327,3 +3327,58 @@ Toon voordat het blok zijn invoer had gemeld).
 `sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
 uit de acceptatietest is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API
 of database gewijzigd en geen dependency toegevoegd.
+
+## Redesign C3 bevestiging — herstel R2-F1 en R2-F2 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van het herstel `a58f568`, herstel in
+`e1a8d62`.
+
+### R2-F1 — mislukte herlezing verliest het open blok
+
+Geschonden regel: spec, Beschermde invariant "Onopgeslagen invoer gaat niet verloren" en
+Resultaat §3 ("Onopgeslagen invoer in een blok vraagt eerst bevestiging"). Een mislukte
+herlezing (bijvoorbeeld na "Status opnieuw lezen" in Bedrijfsdata) verving de hele kaart door de
+foutmelding. Het open blok verdween zonder vraag, met zijn invoer. "Opnieuw proberen" zette het
+onderdeel bovendien terug op laden, met hetzelfde gevolg.
+
+Herstel in `frontend/src/components/security-confirmation.tsx`: de laatst gelezen bevestiging
+blijft staan als een herlezing mislukt. De foutmelding met "Opnieuw proberen" staat dan boven
+de tabel, en het open blok houdt zijn invoer. "Opnieuw proberen" laat de getoonde bevestiging
+staan tot de nieuwe lezing er is. Alleen zonder eerdere lezing toont de kaart de foutmelding
+alleen, zoals voorheen. Te doen krijgt bij een mislukte lezing nog steeds `failed`.
+
+Test: `frontend/tests/document-reader.ts` laat in de bestaande keuzeblokstap de herlezing met
+503 mislukken, ook na een eerste "Opnieuw proberen". Daarna slaagt de herlezing. In elke stand
+blijven Reden "Proef" en het gekozen Document staan. Tegen de oude component faalt de stap op
+regel 206 (Reden niet gevonden).
+
+### R2-F2 — Meetbare acceptatie 3 botst met de beschermde invarianten
+
+Geen herstel in code; dit is een tegenstrijdigheid in de spec, en alleen de eigenaar wijzigt
+`spec.md`. Meetbare acceptatie 3 vraagt na elke keuze "telt". De invarianten verbieden een
+wijziging aan de bronregel en laten "telt" van de API komen. Volgens die bronregel is een
+EODHD-waarde soms te kiezen, maar telt zij pas als een documentwaarde gelijk is. Het scherm toont
+dan terecht "telt niet", met de bestaande uitleg "Een gekozen EODHD-waarde telt in een snapshot
+alleen als een documentwaarde gelijk is." vóór het opslaan.
+
+De bouw volgt de invarianten: "telt" komt altijd uit `usable` van de API. Criterium 3 is bewezen
+voor een keuze die volgens de API telt: de documentkeuze in de droge run ("KEUZE via het blok:
+document telt") en in stap 3 van de acceptatietest. Open voor de eigenaar: criterium 3 beperken
+tot een keuze die volgens de bronregel telt, of de bronregel wijzigen in een eigen opdracht
+(nu Buiten deze opdracht).
+
+Zelfcontrole: geen.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm -s typecheck`, `pnpm -s lint` (in `frontend/`) | werkboom vóór `e1a8d62` | 0 | console |
+| `sh scripts/verify-select.sh a58f568` | `e1a8d62` | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `e1a8d62` | 0 | `artifacts/verify-f2.1-20261114T171200Z.log` |
+| `sh scripts/verify-browser.sh` | `e1a8d62` | 0 | `artifacts/verify-browser-20261114T171200Z.log` ("BROWSER VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | proef met de oude component | 1 | `document-reader.ts:206`, Reden niet gevonden (verwacht); proefcommit weggehaald |
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
+is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API of database gewijzigd en
+geen dependency toegevoegd.
