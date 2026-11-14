@@ -30,8 +30,7 @@ import {
 
 // `request` is de lezing waaruit een bevestiging komt; wijkt die af van de lopende lezing,
 // dan is de getoonde bevestiging oud en laadt het onderdeel opnieuw.
-type State = { status: "loading" } | { status: "error"; message: string } |
-  { status: "ready"; confirmation: Confirmation; request: string };
+type Loaded = { confirmation: Confirmation; request: string };
 
 // Hooguit één open blok, direct onder zijn regel; `key` is de regel, `target` de waarneming of
 // keuze die wordt ingetrokken. `details` toont alleen de toelichting van de regel.
@@ -168,7 +167,10 @@ function checkLine(check: FilingCheck): string {
 export function SecurityConfirmation({ securityId, identity = "", onLocked, onReport }: {
   securityId: string; identity?: string; onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
-  const [state, setState] = useState<State>({ status: "loading" });
+  // De laatst gelezen bevestiging blijft staan als een herlezing mislukt (`failure`), zodat
+  // een open blok en zijn onopgeslagen invoer niet verdwijnen.
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   // null: het nieuwste boekjaar (of Aandacht nodig zonder boekjaren).
   const [filter, setFilter] = useState<string | null>(null);
@@ -182,24 +184,26 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
   const request = `${securityId}|${identity}|${reload}`;
-  const stale = state.status === "ready" && state.request !== request;
+  const stale = loaded !== null && loaded.request !== request;
   useEffect(() => {
-    if (state.status === "error") reported.current?.({ points: [], failed: true });
-    if (state.status === "ready") reported.current?.({ ...report(state.confirmation, years), loading: stale });
+    if (failure !== null) reported.current?.({ points: [], failed: true });
+    else if (loaded !== null) reported.current?.({ ...report(loaded.confirmation, years), loading: stale });
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
-    if (state.status === "loading") reported.current?.({ points: [], loading: true });
-  }, [state, years, stale]);
+    else reported.current?.({ points: [], loading: true });
+  }, [loaded, failure, years, stale]);
 
   useEffect(() => {
     const controller = new AbortController();
     getConfirmation(securityId, controller.signal).then(
       (confirmation) => {
-        if (!controller.signal.aborted) setState({ status: "ready", confirmation, request: `${securityId}|${identity}|${reload}` });
+        if (controller.signal.aborted) return;
+        setLoaded({ confirmation, request: `${securityId}|${identity}|${reload}` });
+        setFailure(null);
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(error)) locked.current();
-        else setState({ status: "error", message: errorMessage(error) });
+        else setFailure(errorMessage(error));
       },
     );
     return () => controller.abort();
@@ -237,20 +241,22 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   }
 
   // De boekjaarkalender blijft in elke toestand op dezelfde plek gemonteerd, zodat een
-  // mislukte herlezing van Bevestiging haar veldwaarden en regelmeldingen niet wist; zelfde
-  // positie en `key` in beide takken.
-  const calendarStep = <div key="boekjaarkalender" hidden={state.status !== "ready"}>
+  // mislukte eerste lezing van Bevestiging haar veldwaarden en regelmeldingen niet wist;
+  // zelfde positie en `key` in beide takken.
+  const calendarStep = <div key="boekjaarkalender" hidden={loaded === null}>
     <FiscalCalendarStep securityId={securityId} revision={identity} onLocked={onLocked}
       onSaved={() => setReload((value) => value + 1)} onYears={setYears} /></div>;
-  if (state.status !== "ready") {
+  // Opnieuw proberen laat een getoonde bevestiging staan tot de nieuwe lezing er is.
+  const failed = failure !== null && <div role="alert"><p>{failure}</p>
+    <button type="button" onClick={() => { setFailure(null); setReload((value) => value + 1); }}>
+      Opnieuw proberen</button></div>;
+  if (loaded === null) {
     return <section aria-label="Bevestiging" className="card">
       <div className="card-h"><h3>Bevestiging</h3></div><div className="card-b">
-      {state.status === "loading" ? <Loading>Bevestiging laden…</Loading> : <div role="alert"><p>{state.message}</p>
-        <button type="button" onClick={() => { setState({ status: "loading" }); setReload((value) => value + 1); }}>
-          Opnieuw proberen</button></div>}
+      {failed || <Loading>Bevestiging laden…</Loading>}
       {calendarStep}</div></section>;
   }
-  const { confirmation } = state;
+  const { confirmation } = loaded;
   // De boekjaren, nieuwste eerst; Toon kiest standaard het nieuwste.
   const fiscalYears = confirmation.calendar.filter((period) => period.kind === "boekjaar")
     .sort((a, b) => b.end.localeCompare(a.end));
@@ -275,6 +281,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
     <section aria-label="Bevestiging" className="card confirmation">
       <div className="card-h"><h3>Bevestiging</h3>{unit && <span className="muted card-unit">{unit}</span>}</div>
       <div className="card-b">
+      {failed}
       {confirmation.missing_sources.map((source) => (
         <p key={source} className="muted">
           Geen {source === "esef" ? "ESEF" : "EODHD"}-identifier: deze bron ontbreekt in de bevestiging.

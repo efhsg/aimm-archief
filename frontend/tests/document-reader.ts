@@ -54,6 +54,7 @@ export async function verifyDocumentReader(page: Page) {
   let listReads = 0;
   let passageReads = 0;
   let failStatus = 0;
+  let confirmationStatus = 0;
   let malformed = false;
   let extractionStatus = 0;
   let extractionStarted = false;
@@ -81,7 +82,9 @@ export async function verifyDocumentReader(page: Page) {
     if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
     if (path === `${base}/notes`) return route.fulfill({ json: [] });
     if (path === `${base}/fiscal-calendar`) return route.fulfill({ json: { calendar: [], proposals: [], missing: [] } });
-    if (path === `${base}/confirmation`) return route.fulfill({ json: confirmation });
+    if (path === `${base}/confirmation`) return confirmationStatus
+      ? route.fulfill({ status: confirmationStatus, headers: { "X-Request-ID": "reader-test" }, json: { detail: "Niet beschikbaar" } })
+      : route.fulfill({ json: confirmation });
     if (path === `${base}/documents` && method === "GET") {
       listReads++;
       return route.fulfill({ json: documents });
@@ -193,6 +196,22 @@ export async function verifyDocumentReader(page: Page) {
     await expect(block.getByRole("radio")).toHaveCount(3);
     await expect(block.getByRole("radio", { name: /^Document / })).toBeChecked();
     await expect(block.getByRole("radio", { name: /^EODHD / })).not.toBeChecked();
+    // Een mislukte herlezing en Opnieuw proberen laten het blok met zijn invoer staan.
+    const alert = confirmationPart.getByRole("alert");
+    confirmationStatus = 503;
+    await tab("Bedrijfsdata").click();
+    await page.getByRole("button", { name: "Status opnieuw lezen", exact: true }).first().click();
+    await tab("Bevestiging").click();
+    await expect(alert.getByRole("button", { name: "Opnieuw proberen", exact: true })).toBeVisible();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Proef");
+    await alert.getByRole("button", { name: "Opnieuw proberen", exact: true }).click();
+    await expect(alert.getByRole("button", { name: "Opnieuw proberen", exact: true })).toBeVisible();
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Proef");
+    confirmationStatus = 0;
+    await alert.getByRole("button", { name: "Opnieuw proberen", exact: true }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Proef");
+    await expect(block.getByRole("radio", { name: /^Document / })).toBeChecked();
     const posted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith(`${base}/choices`));
     await block.getByRole("button", { name: "Keuze opslaan", exact: true }).click();
     expect((await posted).postDataJSON()).toMatchObject({ source: "document", origin: observation.id, value: "2889000000" });
