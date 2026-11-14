@@ -2585,3 +2585,76 @@ faalt de test op `overview.ts:184` (Te doen laden…). Zonder alleen de dossierw
 op `overview.ts:249` (Inrichten laden…).
 
 Zelfcontrole: geen. Todo bleef ongemoeid.
+
+## Redesign B2 overzicht — herstel R3-F1 en R3-F2 (14 november 2026)
+
+Startcommit: `fde75217ce6c6be34a2175d001c0030e873f24c6`. Regressieproef: `3743ecf`,
+met correctie van de testinvoer in `422a243`. Herstelcommit: `d66ad98`.
+
+### R3-F1 — Kalendertekorten met alleen boekjaren
+
+`security-confirmation.tsx` vertaalt nu ook `gap.concepts` via de bestaande tabel
+`conceptName`. Een onbekend begrip blijft als sleutel zichtbaar. De bestaande naam
+`Kalendertekorten` en de toegankelijke namen van de combinaties blijven behouden.
+
+De bestaande overzichtstest (`frontend/tests/overview.ts`) geeft Bevestiging uitsluitend
+boekjaren 2024 en 2025, met een kalendertekort voor `resultaat_voor_belasting` en
+`onbekend_begrip`. Ze controleert de zichtbare tekst in Kalendertekorten:
+`Geen tussentijdse perioden in de kalender. (Resultaat voor belasting, onbekend_begrip)`.
+De bestaande controle op de toegankelijke naam `resultaat_voor_belasting boekjaar 2025…`
+blijft slagen. Dit toetst specifiek de eerder gemiste weergave, naast de combinatieregels.
+
+### R3-F2 — snapshotlijst geladen, detaillezing mislukt en leesherstel
+
+`dossier-overview.tsx` behandelt ook een mislukte detaillezing als bronstatus `failed`.
+Het gedeelde `SourceGate` levert daardoor de voorgeschreven melding:
+`Kerncijfers is onbekend: Snapshots is niet geladen; zie Snapshots.`
+De bestaande foutmelding met `role="alert"` en Opnieuw proberen staan naast de gate,
+zodat de onbekendmelding de herstelactie niet verbergt.
+
+De overzichtstest laat de snapshotlijst slagen en de detaillezing met HTTP 503 falen.
+Ze controleert de onbekendmelding, de bestaande databasefout en afwezigheid van de tabel.
+Daarna klikt ze Opnieuw proberen, houdt de detaillezing vast en controleert `Kerncijfers laden…`.
+Na vrijgeven slaagt de lezing: de onbekendmelding verdwijnt en de bestaande controles op
+snapshotwaarden, verloop en toegankelijke namen slagen.
+
+### Geselecteerde verificaties en bewijs
+
+`sh scripts/verify-select.sh fde75217ce6c6be34a2175d001c0030e873f24c6` gaf exit 0 en
+selecteerde `check.sh`, `verify-f2.1.sh` en `verify-browser.sh` (log:
+`artifacts/r3-selection.log`). Volgens de lusregel draait de server `check.sh`; de bouwer
+draaide de gerichte frontendcontroles en beide geselecteerde verify-scripts. De twee
+verify-scripts draaiden tegelijk in eigen wegwerpprojecten op de schone herstelcommit.
+
+| Commando | Bron | Exit | Log onder `artifacts/` |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit` (frontend) | code van `d66ad98` vóór commit | 0 | `r3-static.log` (geen uitvoer) |
+| `pnpm exec eslint src/components/dossier-overview.tsx src/components/security-confirmation.tsx tests/overview.ts` (frontend) | code van `d66ad98` vóór commit | 0 | `r3-static.log` (geen uitvoer) |
+| `sh scripts/verify-browser.sh` | `3743ecf` | 1 | `verify-browser-20261114T090704Z.log` |
+| `sh scripts/verify-browser.sh` | `422a243`, productiecode nog zonder herstel | 1 | `verify-browser-20261114T090845Z.log` |
+| `sh scripts/verify-browser.sh` | `d66ad98` | 0 | `verify-browser-20261114T091048Z.log` |
+| `sh scripts/verify-f2.1.sh` | `d66ad98` | 0 | `verify-f2.1-20261114T091048Z.log` |
+
+De eerste proef faalde op mijn testinvoer: HTTP 503 zonder request-ID wordt volgens het
+API-clientcontract vertaald naar `De API is niet bereikbaar.` De fixture geeft nu een
+request-ID en verwacht de bestaande databasefout. De tweede proef faalde vervolgens precies
+op beide regressiecontroles: de onbekendmelding ontbrak en Kalendertekorten toonde
+`resultaat_voor_belasting` in plaats van `Resultaat voor belasting`. Na het herstel slaagde
+dezelfde proef, inclusief Opnieuw proberen en het daaropvolgende leesherstel.
+
+Beslissende uitvoer op `d66ad98`:
+
+```text
+1 passed (39.2s)
+Bronversie d66ad98ad70e687a1438a4c7356d609c60878eba, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+F2.1 IDENTITEIT GESLAAGD
+F2.1 VERIFICATIE GESLAAGD
+```
+
+Beide scripts meldden na opruimen geen resterende containers, volumes, netwerken of images
+van hun wegwerpproject. Zelfcontrole op de herstel-diff: geen aanvullende punten.
+Spec-SHA-256 blijft `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1b2894`.
+Backend, API, database, dependencies, beschermde paden en todo bleven ongemoeid.
+Open voor de server: laag 1 en onafhankelijke review; de Acceptatietest eigenaar blijft bij
+de acceptatiefase. Geen resterend technisch punt binnen deze twee reparaties gevonden.
