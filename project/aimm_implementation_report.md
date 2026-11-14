@@ -3043,3 +3043,53 @@ Zelfcontrole: geen punten.
 | `sh scripts/verify-browser.sh` | `c472d01` | 0 | `artifacts/verify-browser-20261114T143440Z.log` ("1 passed", "BROWSER VERIFICATIE GESLAAGD") |
 
 `sh scripts/check.sh` draait de server zelf (`.ai/loop.json`).
+
+## Redesign C2 documenten — herstel P1-F1 (14 november 2026)
+
+Branch `delivery/run-144-redesign-c2-documenten`, start van het herstel `1ba8e3f`, herstel in
+`05ce410`.
+
+### P1-F1 — telefoonweergave wijkt af van het artboard
+
+Geschonden regel: spec, Beoordeelbare acceptatie (lijkt op de artboards op 375 px) en Resultaat 2
+("Document toevoegen" rechts in de kaartkop).
+
+Oorzaak, gemeten op het acceptatiebeeld `375-light-list.png`: de kaartkop had op 375 px 299 px
+binnenruimte (kaart 341 px, 2 × 20 px opvulling). Titel, tussenruimte en knop vragen samen
+~303 px; `.card-h` mag terugslaan, dus de knop viel onder de titel. In de lezerkop mocht de knop
+"Sluiten" krimpen naast de lange bestandsnaam en brak af als "Sluit" / "en".
+
+Herstel in `frontend/src/app/globals.css`:
+
+- `.area-list > .card-h` slaat niet terug en de knop krimpt niet. Op een telefoon (≤ 480 px)
+  hebben de kaartkop en de documentregels 16 px opvulling, zoals het artboard
+  Telefoon-Documentenlijst-nieuw. Dan passen titel en knop naast elkaar.
+- `.reader-head button` krimpt niet en breekt niet af; de bestandsnaam ernaast breekt af
+  (`overflow-wrap: anywhere`, al aanwezig).
+
+`frontend/tests/document-reader.ts`: het tekstdocument in de fixture heet nu
+`financial-statements-and-sustainability-notes.txt`, zoals de lange naam uit de acceptatieproef.
+Op 375 px controleert de test dat "Sluiten" op één regel staat en dat "Document toevoegen"
+rechts naast de titel "Alle documenten" staat, op dezelfde hoogte.
+
+### Overige afwijkingen van de artboards, niet gewijzigd
+
+- **Bronlink** onder een document dat vanaf een URL kwam: bestaand gedrag ("Ingetrokken en de
+  bron-URL blijven", bouwverslag). Beschermde invariant: bestaande meldingen blijven.
+- **Downloaden** bij het geopende document: die handeling zat onder de bestandsnaam; keuze 1 gaf
+  de naam een andere taak en de spec schrapt Downloaden niet.
+- **Omlijnde badges**: de gedeelde stijl `.badge` geldt in alle schermen; C2 wijzigt die niet.
+- **Dossiernaam en documentinhoud**: volgen uit de voorgeschreven testgegevens.
+
+Zelfcontrole: geen punten.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint tests/document-reader.ts src/components` | werkboom vóór `05ce410` | 0 | `artifacts/c2/static-p1.log` |
+| `sh scripts/verify-select.sh 1ba8e3f` | `05ce410` | 0 | selecteert `check.sh`, `verify-browser` |
+| `sh scripts/verify-browser.sh` | `05ce410` | 0 | `artifacts/verify-browser-20261114T144705Z.log` ("1 passed", "BROWSER VERIFICATIE GESLAAGD") |
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). Een nieuwe reeks screenshots tegen
+de artboards is niet door de bouwer gemaakt; de plaatsing is bewezen met de asserties hierboven.
