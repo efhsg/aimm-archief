@@ -115,7 +115,8 @@ export async function verifyOverview(page: Page) {
     if (path === `${base}/snapshots/${snapshot.id}`) {
       await gates.snapshotDetail;
       return snapshotDetailFails
-        ? route.fulfill({ status: 503, json: { detail: "Snapshotdetail tijdelijk niet beschikbaar." } })
+        ? route.fulfill({ status: 503, headers: { "X-Request-ID": "snapshot-detail-fixture" },
+          json: { detail: "Database tijdelijk niet beschikbaar." } })
         : route.fulfill({ json: snapshot });
     }
     if (path.endsWith("/extraction") && method === "POST") {
@@ -142,7 +143,7 @@ export async function verifyOverview(page: Page) {
   // De lijst slaagt, maar de detaillezing faalt: dezelfde onbekendmelding als bij een
   // lijstfout, met behoud van de foutmelding en Opnieuw proberen. Daarna leesherstel.
   const keyFigures = overview.getByRole("region", { name: "Kerncijfers", exact: true });
-  await expect(keyFigures.getByRole("alert")).toContainText("Snapshotdetail tijdelijk niet beschikbaar.");
+  await expect(keyFigures.getByRole("alert")).toContainText("De database is tijdelijk niet beschikbaar.");
   await expect.soft(keyFigures).toContainText("Kerncijfers is onbekend: Snapshots is niet geladen; zie Snapshots.");
   await expect(keyFigures.getByRole("table")).toHaveCount(0);
   snapshotDetailFails = false;
