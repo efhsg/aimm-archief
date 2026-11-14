@@ -2777,7 +2777,7 @@ Bouwcommits `3ce652f` en `a4e006a`; herstelcommits `37c4343` en `440033d`.
 - **Bedrijfsdata** (`company-data.tsx`): kaart met "Alle bedrijfsdata importeren", statusregel
   alleen uit `freshness`, `current_until` en `last_success` (keuze 3), tabel Dataset, Opgeslagen
   bereik (`formatPeriod`), Laatste import, Feiten, Actueel tot en Importeren; ESEF als één regel
-  "boekjaren …–… · *n* rapportages"; "Laatste poging mislukt op …" per EODHD-regel; de
+  "*periode* · *n* rapportages" (sinds herstel R2-F2); "Laatste poging mislukt op …" per EODHD-regel; de
   samenvatting na een import alleen in deze sessie; voetregel met de uitleg per dataset; op een
   telefoon een blok per regel.
 - **Snapshots** (`security-snapshots.tsx`): peildatum (vandaag), "Snapshot maken" en de zin in één
@@ -2860,3 +2860,52 @@ geen horizontale overloop (regels "BEELD … geen horizontale overloop").
 
 `sh scripts/check.sh` draait de server zelf na deze stap. Zelfcontrole: 1 punt hersteld (Correct:
 de sleutelblokkade kwam tijdens het lezen nog uit de oude lezing).
+
+## Redesign C1 onderdelen — herstel R2-F1 en R2-F2 (14 november 2026)
+
+Eigenaarsbesluit van Erwin, verwerkt als keuzes 4 en 5 in de
+[spec](../.ai/features/redesign-c1-onderdelen/spec.md) (nieuwe SHA-256 na deze wijziging;
+de bevroren invoer was `e1612da5…`). Commits `f1cee73` en `07c078a`.
+
+### R2-F1 — juridische naam na heropenen
+
+- Het besluit staat de terugvaltekst "Niet opgeslagen; zichtbaar na opnieuw zoeken" toe
+  (keuze 4, Resultaat §3). Blijvende opslag van de naam is een aparte API-opdracht, buiten C1.
+- De code was al zo: de naam komt per LEI uit de zoekresultaten van deze sessie en blijft na
+  bevestigen staan. Geen codewijziging. Meetbare acceptatie 4 vraagt nu ook de naam na zoeken en
+  bevestigen; de droge run controleert dat (`import-dossier.mjs`, na "Bevestigen").
+
+### R2-F2 — ESEF-bereik bij een boekjaar van 53 weken
+
+- `company-data.tsx` rekent geen boekjaarlabel meer uit; `fiscalYear` is verwijderd. De ESEF-regel
+  toont `formatPeriod(vroegste periodebegin, laatste periode-einde)` en het aantal rapportages.
+- Het begin van een rapportage staat niet in `ReportImport`, wel in de `financials` van dezelfde
+  `/reports`-respons (`period_start` met `report_id`). De API-client leest daarvan alleen
+  `report_id`, `provider_key` en `period_start`; API, backend en database zijn ongewijzigd. Als
+  begin telt de stroom van dezelfde rapportage met hetzelfde periode-einde, zodat vergelijkende
+  cijfers het bereik niet verlengen. Ontbreekt dat begin bij een rapportage, dan toont de regel
+  "tot en met *einde*" in plaats van een geraden begin.
+- De droge run controleert drie gevallen, de laatste twee met een nagebootst `/reports`-antwoord:
+
+  | Rapportages | Getoond |
+  |---|---|
+  | fixtures, drie boekjaren tot 31 dec 2023, 29 dec 2024 en 28 dec 2025 | ESEF 2 jan 2023 – 28 dec 2025 · 3 rapportages |
+  | 2025-06-29–2026-07-04 (53 weken), met vergelijkende cijfers 2024-06-30–2025-06-28 | ESEF 29 jun 2025 – 4 jul 2026 · 1 rapportage |
+  | 2023-04-01–2024-03-31 en 2025-06-29–2026-07-04, elk met vergelijkende cijfers | ESEF 1 apr 2023 – 4 jul 2026 · 2 rapportages |
+
+- De laadregelcontrole na een statusleesfout zocht op "boekjaren"; die zoekt nu op
+  "rapportages".
+
+### Bewijs
+
+| Commando | Commit | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit -p .`, `eslint` op `company-data.tsx` en `api-client.ts`, `node --check scripts/import-dossier.mjs` | werkboom vóór `f1cee73` | 0 | — |
+| `sh scripts/verify-f2.6.sh` | `f1cee73` | 0 | `artifacts/verify-f2.6-20261114T131330Z.log` |
+| `sh scripts/verify-browser.sh` | `f1cee73` | 0 | `artifacts/verify-browser-20261114T131330Z.log` |
+| `sh scripts/verify-f2.6-live.sh --dry-run` | `f1cee73` | 1 | `artifacts/verify-f2.6-live-20261114T131330Z.log`: fixturegeval geslaagd; `route.fetch` kreeg ECONNREFUSED op de `.localhost`-host |
+| `sh scripts/verify-f2.6-live.sh --dry-run` | `07c078a` | 0 | `artifacts/verify-f2.6-live-20261114T131609Z.log`: de drie ESEF-REGEL-regels hierboven en "F2.6 LIVE DROGE RUN GESLAAGD" |
+
+`verify-select.sh f1cee73` selecteert voor `07c078a` alleen `check.sh`; die draait de server.
+Zelfcontrole: 1 punt hersteld (Correct: de nagebootste route las de stand via `route.fetch`,
+dat de API niet bereikt; nu via de browser-origin).
