@@ -153,6 +153,8 @@ export default async function importDossier(page, flags, expect) {
   const iso = /\d{4}-\d{2}-\d{2}(T|\b)/;
   const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   const plain = async (label) => {
+    // Een verborgen tabblad valt buiten getByRole; open Bedrijfsdata eerst.
+    await tab("Bedrijfsdata");
     await expect(statusLine).toHaveText(/^(Ontbreekt: |Verouderd: |Alle datasets actueel)/, { timeout: 30_000 });
     await expect(section).not.toContainText("niet uitgevoerd");
     await expect(section).not.toContainText("Afgehandeld");
