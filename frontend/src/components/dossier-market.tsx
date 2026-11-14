@@ -91,7 +91,7 @@ function axisText(value: number): string {
 }
 
 // De koerslijn: slotkoersen van links (oudst) naar rechts, de y-as rechts met drie waarden,
-// de x-as met de jaren op 1 januari. De breedte volgt de kaart.
+// de x-as met elk jaar midden in dat jaar (1 juli), zoals in het ontwerp. De breedte volgt de kaart.
 function PriceLine({ closes, currency }: { closes: Prices["closes"]; currency: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -120,8 +120,8 @@ function PriceLine({ closes, currency }: { closes: Prices["closes"]; currency: s
   const path = closes.map((item, index) =>
     `${index === 0 ? "M" : "L"}${x(Date.parse(item.trade_date)).toFixed(1)} ${y(values[index] ?? 0).toFixed(1)}`).join(" ");
   const years: { year: number; at: number }[] = [];
-  for (let year = Number(first.trade_date.slice(0, 4)) + 1; year <= Number(last.trade_date.slice(0, 4)); year++) {
-    const at = x(Date.parse(`${year}-01-01`));
+  for (let year = Number(first.trade_date.slice(0, 4)); year <= Number(last.trade_date.slice(0, 4)); year++) {
+    const at = x(Date.parse(`${year}-07-01`));
     if (at >= EDGE && at <= plot - EDGE) years.push({ year, at });
   }
   return (
