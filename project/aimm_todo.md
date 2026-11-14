@@ -100,7 +100,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
     - [x] **C1. Bedrijfsdata, Snapshots, Gegevens en Notities** — [Spec](../.ai/features/.archive/redesign-c1-onderdelen/spec.md). Gebouwd in run 143 (na het stoppen van run 142; twee herstelrondes en twee besluiten van Erwin: juridische naam alleen binnen de sessie, ESEF-regel als periode), acceptatie AKKOORD, op 14 november gereleased (merge `6083153`, `artifacts/release-20261114T133744Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-c1-onderdelen/implementation/report.md).
     - [x] **C2. Documenten en lezer** — [Spec](../.ai/features/.archive/redesign-c2-documenten/spec.md). Gebouwd in run 144 (review PASS na één herstelronde, twee herstelrondes uit de acceptatieproef), acceptatie AKKOORD, op 14 november gereleased (merge `172bac0`, `artifacts/release-20261114T160542Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-c2-documenten/implementation/report.md).
     - [x] **C3. Bevestiging** — [Spec](../.ai/features/.archive/redesign-c3-bevestiging/spec.md). Gebouwd in run 145 (criterium 3 op besluit van Erwin aangepast aan de bronregel, budget verhoogd naar 7; het invoerverlies bij gewijzigde filterregels in één ronde structureel hersteld), acceptatie AKKOORD, op 14 november gereleased (merge `7b08c97`, `artifacts/release-20261114T222210Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-c3-bevestiging/implementation/report.md).
-  - [ ] **D. Koers en dividend** — eerstvolgende.
+  - [ ] **D. Koers en dividend** — eerstvolgende. [Spec](../.ai/features/redesign-d-koers-dividend/spec.md)
 
 ### Afgerond
 
