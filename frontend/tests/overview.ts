@@ -253,8 +253,19 @@ export async function verifyOverview(page: Page) {
   await expect(overview.getByRole("region", { name: "Kerncijfers", exact: true }).getByRole("status"))
     .toContainText("Kerncijfers laden…");
   release("notes");
+  // De lijst geeft hetzelfde snapshot terug; de detaillezing loopt nog en faalt daarna.
+  // Het vorige resultaat geldt niet: Kerncijfers laadt tot deze lezing klaar is.
+  hold("snapshotDetail");
+  snapshotDetailFails = true;
   release("snapshots");
   await expect(latest).toContainText("Na ontgrendelen");
+  await expect(keyFigures.getByRole("status")).toContainText("Kerncijfers laden…");
+  await expect(keyFigures.getByRole("table")).toHaveCount(0);
+  release("snapshotDetail");
+  await expect(keyFigures).toContainText("Kerncijfers is onbekend: Snapshots is niet geladen; zie Snapshots.");
+  await expect(keyFigures.getByRole("table")).toHaveCount(0);
+  snapshotDetailFails = false;
+  await keyFigures.getByRole("button", { name: "Opnieuw proberen", exact: true }).click();
   await expect(figuresTable).toBeVisible();
 
   // Op 375 px loopt het overzicht niet over.
