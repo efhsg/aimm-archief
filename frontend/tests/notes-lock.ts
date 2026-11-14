@@ -46,8 +46,10 @@ export async function verifyNotesLock(page: Page) {
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
-  await page.goto(`/aandelen/${securityId}`);
+  await page.goto(`/aandelen/${securityId}#notities`);
   const main = page.getByRole("main");
+  const tabs = main.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
+  const tab = (name: string) => tabs.getByRole("link", { name: new RegExp(`^${name}`) });
   const notes = page.getByRole("region", { name: "Notities", exact: true });
   const title = notes.getByLabel("Onderzoeksvraag");
   const editor = notes.getByLabel("Notitie", { exact: true });
@@ -68,6 +70,11 @@ export async function verifyNotesLock(page: Page) {
   await editor.click();
   await page.keyboard.type("POLLTEKST");
   await kept("POLLTEKST");
+  // Een tabbladwissel laat de onopgeslagen tekst staan.
+  await tab("Bevestiging").click();
+  await expect(notes).toHaveCount(0);
+  await tab("Notities").click();
+  await kept("POLLTEKST");
 
   // Sessie verloopt; de Documenten-poll (elke 3 s bij een lopende extractie) krijgt 401.
   expired = true;
@@ -77,7 +84,11 @@ export async function verifyNotesLock(page: Page) {
   await expect(notes.getByRole("button", { name: "Opslaan" })).toBeDisabled();
   await unlock();
   await kept("POLLTEKST");
+  // Na ontgrendelen staat hetzelfde tabblad open; Documenten is weer bereikbaar.
+  await expect(tab("Notities")).toHaveAttribute("aria-current", "page");
+  await tab("Documenten").click();
   await expect(main.getByRole("region", { name: "Documenten", exact: true })).toBeVisible();
+  await tab("Notities").click();
 
   // Sessie verloopt; de opslag zelf krijgt 401.
   await editor.click();

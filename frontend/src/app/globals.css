@@ -397,15 +397,6 @@ button.lock-button:hover {
   justify-content: space-between;
 }
 
-.eyebrow {
-  margin: 0 0 var(--s1);
-  color: var(--text-2);
-  font-size: var(--fs-2);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .breadcrumb ol {
   display: flex;
   flex-wrap: wrap;
@@ -1032,14 +1023,6 @@ dd {
   color: var(--text-2);
 }
 
-/* De vaste sectienavigatie loopt op een telefoon over meer regels terug; SectionNav meet
-   haar hoogte in --section-nav-h, zodat een anker of een geopende lezer de kop onder de
-   navigatie plaatst. */
-.dossier-part,
-.document-reader {
-  scroll-margin-top: calc(var(--section-nav-h, 60px) + var(--s3));
-}
-
 .tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1087,73 +1070,63 @@ dd {
   }
 }
 
-/* z-index 2: boven de plakkende notitiewerkbalk (z-index 1), ook als die aan het einde van
-   de editor onder de navigatie wegschuift. */
-.section-nav {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+/* De tabbladen van het dossier: één rij, niet vast bij scrollen. Past de rij niet (telefoon),
+   dan scrolt ze zelf horizontaal; de pagina loopt niet over. */
+.dossier-tabs {
   margin: 0 0 var(--s5);
-  background: var(--page);
   border-bottom: 1px solid var(--border);
 }
 
-.section-nav ul {
+.dossier-tabs ul {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--s4);
+  gap: 0 var(--s2);
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.section-nav a {
+.dossier-tabs li {
+  flex: none;
+}
+
+.dossier-tabs a {
   display: inline-flex;
   align-items: center;
-  gap: var(--s1);
+  gap: var(--s2);
   min-height: 44px;
+  padding: 0 var(--s3);
   border-bottom: 3px solid transparent;
   color: var(--text-2);
   font-weight: 500;
   text-decoration: none;
+  white-space: nowrap;
 }
 
-.section-nav a:hover {
+.dossier-tabs a:hover {
   color: var(--text);
 }
 
-.section-nav a[aria-current="true"] {
-  border-bottom-color: var(--link);
+.dossier-tabs a:focus-visible {
+  outline-offset: -3px;
+}
+
+.dossier-tabs a[aria-current="page"] {
+  border-bottom-color: var(--text);
   color: var(--text);
   font-weight: 600;
 }
 
 .nav-count {
+  padding: 0 var(--s2);
+  border-radius: 999px;
+  background: var(--warn-bg);
   color: var(--warn);
-  font-weight: 700;
   font-family: var(--font-mono);
-}
-
-@media (max-width: 480px) {
-  .section-nav {
-    padding: var(--s2) 0;
-  }
-
-  .section-nav ul {
-    gap: var(--s2);
-  }
-
-  .section-nav a {
-    padding: 0 var(--s3);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--surface);
-  }
-
-  .section-nav a[aria-current="true"] {
-    border-color: var(--link);
-    background: var(--info-bg);
-  }
+  font-size: var(--fs-1);
+  font-weight: 600;
 }
 
 .overview {
@@ -1602,11 +1575,10 @@ dd {
   margin-bottom: var(--s3);
 }
 
-/* De werkbalk plakt onder de vaste sectienavigatie (hoogte in --section-nav-h) zolang de
-   editor in beeld is. */
+/* De werkbalk plakt bovenaan zolang de editor in beeld is. */
 .note-toolbar {
   position: sticky;
-  top: var(--section-nav-h, 0px);
+  top: 0;
   z-index: 1;
   gap: var(--s1);
   padding: var(--s1);

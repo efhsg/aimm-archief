@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type Ref } from "react";
 
 import { DossierSetup, type CompanyFacts, type YearFacts } from "@/components/dossier-setup";
 import { groupDigits } from "@/components/security-confirmation";
@@ -13,17 +13,22 @@ import {
   type SnapshotValueInfo,
 } from "@/lib/api-client";
 
-// De onderdelen van het dossier, in volgorde; het id is ook het anker.
+// De onderdelen van het dossier in de volgorde van de tabbladen; het id is ook de hash.
 export const PARTS = [
   { id: "overzicht", label: "Overzicht" },
-  { id: "bevestiging", label: "Bevestiging" },
   { id: "documenten", label: "Documenten" },
   { id: "notities", label: "Notities" },
-  { id: "bedrijfsdata", label: "Bedrijfsdata" },
+  { id: "bevestiging", label: "Bevestiging" },
   { id: "snapshots", label: "Snapshots" },
+  { id: "bedrijfsdata", label: "Bedrijfsdata" },
   { id: "gegevens", label: "Gegevens" },
 ] as const;
 export type Part = (typeof PARTS)[number]["id"];
+
+// Het onderdeel bij een hash als `#bevestiging`, of null bij een lege of onbekende hash.
+export function partOf(hash: string): Part | null {
+  return PARTS.find((part) => `#${part.id}` === hash)?.id ?? null;
+}
 
 // Een punt voor Te doen, zoals het onderdeel het aanmerkt: Evidence of het onderdeel
 // beslist; het overzicht toont alleen. `link: false`: er is in het dossier geen handeling.
@@ -296,56 +301,30 @@ export function DossierTiles({ snapshot, reports }: { snapshot: SnapshotState; r
   );
 }
 
-// Sectienavigatie met ankers; de actieve sectie volgt het scrollen.
-export function SectionNav({ reports }: { reports: Reports }) {
-  const [active, setActive] = useState<Part>("overzicht");
+// De tabbladen van het dossier: links met de hash als adres; het actieve tabblad volgt
+// `active`. Op een telefoon scrolt de rij zelf horizontaal en schuift het actieve tabblad
+// in beeld, zonder de pagina te verschuiven.
+export function DossierTabs({ reports, active, onClick, ref }: {
+  reports: Reports; active: Part; onClick: (event: MouseEvent<HTMLElement>) => void; ref?: Ref<HTMLElement>;
+}) {
   const points = allPoints(reports);
-  const nav = useRef<HTMLElement>(null);
-  const clicked = useRef<Part | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    const element = nav.current;
-    if (!element) return;
-    const root = document.documentElement;
-    // Actief is het laatste onderdeel waarvan de bovenkant onder de vaste navigatie is
-    // aangekomen; onderaan de pagina het aangeklikte onderdeel, of anders het laatste.
-    const update = () => {
-      const limit = element.getBoundingClientRect().bottom + 24;
-      let current: Part = PARTS[0].id;
-      for (const part of PARTS) {
-        const top = document.getElementById(part.id)?.getBoundingClientRect().top;
-        if (top !== undefined && top <= limit) current = part.id;
-      }
-      if (window.innerHeight + window.scrollY >= root.scrollHeight - 2) {
-        current = clicked.current ?? PARTS.at(-1)?.id ?? current;
-      }
-      setActive(current);
-    };
-    // De hoogte van de vaste navigatie verschilt met de breedte (terugloop als pillen); de
-    // ankers houden er via --section-nav-h rekening mee.
-    const resize = new ResizeObserver(() => {
-      root.style.setProperty("--section-nav-h", `${Math.ceil(element.getBoundingClientRect().height)}px`);
-      update();
-    });
-    resize.observe(element);
-    const scrolled = () => {
-      if (window.innerHeight + window.scrollY < root.scrollHeight - 2) clicked.current = null;
-      update();
-    };
-    window.addEventListener("scroll", scrolled, { passive: true });
-    return () => {
-      resize.disconnect();
-      window.removeEventListener("scroll", scrolled);
-      root.style.removeProperty("--section-nav-h");
-    };
-  }, []);
+    const row = list.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !tab) return;
+    if (tab.offsetLeft < row.scrollLeft) row.scrollLeft = tab.offsetLeft;
+    else if (tab.offsetLeft + tab.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollLeft = tab.offsetLeft + tab.offsetWidth - row.clientWidth;
+    }
+  }, [active]);
   return (
-    <nav ref={nav} aria-label="Onderdelen van het dossier" className="section-nav">
-      <ul>{PARTS.map((part) => {
+    <nav ref={ref} aria-label="Onderdelen van het dossier" className="dossier-tabs" onClick={onClick}>
+      <ul ref={list}>{PARTS.map((part) => {
         const count = points.filter((point) => point.part === part.id).length;
         return (
           <li key={part.id}>
-            <a href={`#${part.id}`} aria-current={active === part.id ? "true" : undefined}
-              onClick={() => { clicked.current = part.id; setActive(part.id); }}>
+            <a href={`#${part.id}`} aria-current={active === part.id ? "page" : undefined}>
               {part.label}
               {count > 0 && <span className="nav-count">{count}<span className="visually-hidden"> openstaand</span></span>}
             </a>
