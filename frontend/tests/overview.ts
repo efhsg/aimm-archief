@@ -1,8 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 
 // Het overzicht met een snapshot, nagebootste API: verloop per begrip, samengevoegde punten in
-// Te doen, Dekking, `Loading` bij een herlezing van Bevestiging, de boekjaarkalender en Notities
-// en na ontgrendelen, en Openen bij Laatste notitie met de vraag bij onopgeslagen tekst.
+// Te doen, Dekking, `Loading` bij een herlezing van Bevestiging, de boekjaarkalender, Documenten
+// en Notities en na ontgrendelen (ook Inrichten, dat op het aandeel steunt), en Openen bij Laatste
+// notitie met de vraag bij onopgeslagen tekst.
 export async function verifyOverview(page: Page) {
   const securityId = "77777777-7777-4777-8777-777777777777";
   const base = `/api/v1/securities/${securityId}`;
@@ -52,6 +53,13 @@ export async function verifyOverview(page: Page) {
   let proposals = [{ start: years[0][1], end: years[0][2], report_ids: ["fixture"], label: "2023" }];
   const note = (id: string, title: string, updated_at: string) => ({ id, title, revision: 1, updated_at });
   const newest = note("99999999-9999-4999-8999-999999999991", "Marge en leaseverplichtingen", "2026-11-13T14:06:00Z");
+  // Een document waarvan het uitlezen mislukte: een punt in Te doen tot het opnieuw is uitgelezen.
+  let extraction: Record<string, string | number | null> = { status: "mislukt", extractor: null,
+    extractor_version: null, item_count: null, empty_count: null, reason: "fixture", started_at: at, finished_at: at };
+  const failedDocument = () => ({ id: "66666666-6666-4666-8666-666666666666", security_id: securityId,
+    filename: "mislukt.pdf", media_type: "application/pdf", size_bytes: 1, sha256: "0".repeat(64), added_at: at,
+    source_type: "jaarverslag", source_description: null, extraction, withdrawn_at: null, origins: [] });
+  let snapshots = true;
   let notes = [note("99999999-9999-4999-8999-999999999992", "Oudere vraag", "2026-11-01T09:00:00Z"), newest];
   // Een vastgehouden lezing: `hold` zet een poort, `release` laat het antwoord door.
   const gates: Record<string, Promise<void> | undefined> = {};
@@ -63,6 +71,7 @@ export async function verifyOverview(page: Page) {
     const path = new URL(route.request().url()).pathname;
     const method = route.request().method();
     if (path === "/api/v1/auth/lock" || path === "/api/v1/auth/unlock") return route.fulfill({ status: 204 });
+    if (path === base) await gates.security;
     if (path === base) return route.fulfill({ json: {
       id: securityId, name: "Overzichttest", symbol: "OVZ", exchange: "XAMS", currency: "EUR",
       is_fictitious: true, company_id: securityId, company_name: "Overzichttest", isin: null, share_class: null,
@@ -97,10 +106,18 @@ export async function verifyOverview(page: Page) {
     if (path === `${base}/snapshots`) {
       await gates.snapshots;
       const { id, reference_date, catalog_version, outcome, deviations, recorded_at } = snapshot;
-      return route.fulfill({ json: [{ id, reference_date, catalog_version, outcome, deviations, recorded_at }] });
+      return route.fulfill({ json: snapshots
+        ? [{ id, reference_date, catalog_version, outcome, deviations, recorded_at }] : [] });
     }
     if (path === `${base}/snapshots/${snapshot.id}`) return route.fulfill({ json: snapshot });
-    if (path === `${base}/documents`) return route.fulfill({ json: [] });
+    if (path.endsWith("/extraction") && method === "POST") {
+      extraction = { ...extraction, status: "gereed", item_count: 1, empty_count: 0, reason: null };
+      return route.fulfill({ status: 202, json: extraction });
+    }
+    if (path === `${base}/documents`) {
+      await gates.documents;
+      return route.fulfill({ json: [failedDocument()] });
+    }
     if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
@@ -158,6 +175,18 @@ export async function verifyOverview(page: Page) {
   release("calendar");
   await expect(todo.getByText("Leasebetalingen 2024–2025", { exact: true })).toHaveCount(1);
 
+  // Documenten leest opnieuw na opnieuw uitlezen: Te doen laadt en toont daarna geen oud punt.
+  await expect(todo).toContainText("mislukt.pdf");
+  await tab("Documenten").click();
+  hold("documents");
+  await main.getByRole("button", { name: "Tekst opnieuw uitlezen: mislukt.pdf" }).click();
+  await tab("Overzicht").click();
+  await expect(todo.getByRole("status")).toContainText("Te doen laden…");
+  await expect(todo).not.toContainText("mislukt.pdf");
+  release("documents");
+  await expect(todo.getByText("Leasebetalingen 2024–2025", { exact: true })).toHaveCount(1);
+  await expect(todo).not.toContainText("mislukt.pdf");
+
   // Notities leest opnieuw na opslaan: Laatste notitie laadt.
   const notesPart = main.getByRole("region", { name: "Notities", exact: true });
   const title = notesPart.getByLabel("Onderzoeksvraag");
@@ -206,5 +235,19 @@ export async function verifyOverview(page: Page) {
   await expect(figuresTable).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
   await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Zonder snapshot staat Inrichten in beeld; na ontgrendelen laadt het tot ook het aandeel
+  // opnieuw gelezen is, niet alleen de overige bronnen.
+  snapshots = false;
+  hold("security");
+  await page.getByRole("banner").getByRole("button", { name: "Vergrendelen" }).click();
+  await main.getByLabel("API-sleutel").fill("fixture-sleutel");
+  await main.getByRole("button", { name: "Ontgrendelen" }).click();
+  await tab("Overzicht").click();
+  const setup = overview.getByRole("region", { name: "Inrichten", exact: true });
+  await expect(latest).toContainText("Na ontgrendelen");
+  await expect(setup.getByRole("status")).toContainText("Inrichten laden…");
+  release("security");
+  await expect(setup.getByText("Inrichten laden…")).toHaveCount(0);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }

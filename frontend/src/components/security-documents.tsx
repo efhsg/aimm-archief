@@ -28,7 +28,8 @@ import {
 type ListState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; documents: DocumentInfo[] };
+  // `read`: de verversing waaruit de lijst komt; een nieuwere maakt de lijst oud.
+  | { status: "ready"; documents: DocumentInfo[]; read: number };
 
 type Action = { status: "idle" } | { status: "busy"; label: string } |
   { status: "done"; message: string } | { status: "error"; message: string };
@@ -262,18 +263,19 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
   useEffect(() => {
-    // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
-    if (list.status === "loading") reported.current?.({ points: [], loading: true });
+    // Nog niets gelezen (ook na opnieuw monteren) of een herlezing loopt: een eerder
+    // doorgegeven stand geldt niet.
     if (list.status === "error") reported.current?.({ points: [], failed: true });
-    if (list.status === "ready") reported.current?.(report(list.documents));
-  }, [list]);
+    else if (list.status === "loading" || list.read !== reload) reported.current?.({ points: [], loading: true });
+    else reported.current?.(report(list.documents));
+  }, [list, reload]);
 
   useEffect(() => {
     const controller = new AbortController();
     listDocuments(securityId, controller.signal).then(
       (documents) => {
         if (controller.signal.aborted) return;
-        setList({ status: "ready", documents });
+        setList({ status: "ready", documents, read: reload });
         setReading((id) => documents.some((item) => item.id === id && item.extraction?.status === "gereed") ? id : null);
       },
       (error: unknown) => {

@@ -19,7 +19,7 @@ import { UnlockForm } from "@/components/unlock-form";
 import { errorMessage, getSecurity, isUnauthorized, type Security } from "@/lib/api-client";
 
 // `refreshError`: een herlezing van een al geladen dossier mislukte; het dossier blijft staan.
-// `reading`: na Opnieuw proberen leest het dossier het aandeel opnieuw.
+// `reading`: na Opnieuw proberen of ontgrendelen leest het dossier het aandeel opnieuw.
 type State = { status: "loading" } | { status: "error"; message: string } |
   { status: "ready"; security: Security; refreshError?: string; reading?: boolean };
 
@@ -99,6 +99,15 @@ export function SecurityDossier({ id, open = null }: {
   // geladen stand blijft staan tot het antwoord er is, ook als dat een fout is: anders
   // verdwijnt Notities met zijn onopgeslagen tekst achter het foutscherm.
   const { locked, lockOut: lock } = useLock();
+  // Ontgrendelen start een nieuwe lezing: tot het antwoord er is, laadt het aandeel.
+  const [wasLocked, setWasLocked] = useState(locked);
+  if (wasLocked !== locked) {
+    setWasLocked(locked);
+    if (!locked) {
+      setState((current) => current.status === "ready"
+        ? { status: "ready", security: current.security, reading: true } : current);
+    }
+  }
   useEffect(() => {
     if (locked) return;
     const controller = new AbortController();
