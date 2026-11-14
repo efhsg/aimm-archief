@@ -149,7 +149,7 @@ export default async function importDossier(page, flags, expect) {
 
   // De statusregel van Bedrijfsdata (C1): alleen de opgeslagen stand, nooit een uitkomst van
   // een import die in deze sessie niet liep, en geen ISO-tijd of UUID in de gewone weergave.
-  const statusLine = section.locator(".card-status");
+  const statusLine = section.locator(".card-status .status-line");
   const iso = /\d{4}-\d{2}-\d{2}(T|\b)/;
   const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   const plain = async (label) => {

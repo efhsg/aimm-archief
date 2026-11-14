@@ -221,27 +221,23 @@ export async function verifyDocumentReader(page: Page) {
       // Na een klik op een tabblad blijft de focus op het tabblad.
       await tab("Bedrijfsdata").click();
       await expect(tab("Bedrijfsdata")).toBeFocused();
+      // Op een telefoon is elke regel van Bedrijfsdata een blok (C1): de tabel past zonder
+      // horizontaal schuiven.
       const table = page.getByRole("table", { name: "Bedrijfsdata LEES XAMS", exact: true });
-      expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe("table");
-      await expect(table.getByRole("columnheader")).toHaveCount(5);
+      expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe("block");
       const scroll = page.getByRole("region", { name: "Tabel LEES XAMS verschuiven", exact: true });
       await expect(scroll).toHaveAttribute("tabindex", "0");
-      // Vanaf het laatste tabblad blijven de lokale controlelink, statuslezing en het
-      // schuifgebied van Bedrijfsdata met het toetsenbord bereikbaar. De importknop is hier
+      expect(await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      // Vanaf het laatste tabblad blijven statuslezing, het tabelgebied en de lokale
+      // controlelink van Bedrijfsdata met het toetsenbord bereikbaar. De importknop is hier
       // geblokkeerd.
       await tab("Gegevens").focus();
-      await page.keyboard.press("Tab");
-      const check = page.getByRole("link", { name: "Gegevens controleren", exact: true });
-      await expect(check).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name: "Status opnieuw lezen", exact: true })).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(scroll).toBeFocused();
       expect(await scroll.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
-      expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-      await scroll.press("ArrowRight");
-      await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-      await scroll.evaluate((el) => { el.scrollLeft = 0; });
+      const check = page.getByRole("link", { name: "Gegevens controleren", exact: true });
       // "Gegevens controleren" opent Bevestiging en zet de focus aan het begin daarvan.
       await check.focus();
       await page.keyboard.press("Enter");

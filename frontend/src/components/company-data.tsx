@@ -312,12 +312,14 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     <div className="card-h"><h3>Bedrijfsdata</h3>
       {local && <button disabled={busy || allBlocked || PARTS.some((p) => results[p]?.needsRead)}
         onClick={() => void run(PARTS)}>Alle bedrijfsdata importeren</button>}</div>
-    {rows && reading === "read" && <p className="card-status status-line">{statusText(rows)}</p>}
-    {rows && reading === "reading" && <p className="card-status status-line">Stand van de bedrijfsdata lezen…</p>}
+    {(local || error) && <div className="card-status card-foot">
+      <p className="status-line">{rows && reading === "read" ? statusText(rows)
+        : reading === "reading" ? "Stand van de bedrijfsdata lezen…" : "Stand van de bedrijfsdata onbekend."}</p>
+      <button className="btn-sm" disabled={busy} onClick={() => void reread()}>Status opnieuw lezen</button>
+    </div>}
     <div className="card-b">
       {!local && !error && <Loading>Bedrijfsdata laden…</Loading>}
-      {error && <div role="alert"><p>{error}</p>
-        <button disabled={busy} onClick={() => void reread()}>Status opnieuw lezen</button></div>}
+      {error && <p role="alert">{error}</p>}
       {local && allBlocked && <p>Bevestig eerst een bronidentifier; voor EODHD is ook de API-sleutel nodig.</p>}
       {/* Alleen na een import in deze sessie: de samenvatting, letterlijk zoals voorheen. */}
       {handled !== null && <p role="status">Afgehandeld: {handled} van 5</p>}
@@ -329,7 +331,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
       {retry.length > 0 && <button disabled={busy} onClick={() => void run(retry)}>
         Mislukte onderdelen opnieuw proberen: {retry.join(", ")}</button>}
     </div>
-    {rows && <div className="table-box">
+    {rows && <div className="table-box" tabIndex={0} role="region" aria-label={`Tabel ${listingLabel} verschuiven`}>
       <table className="table table-stack company-data" aria-label={`Bedrijfsdata ${listingLabel}`}>
         <thead><tr><th scope="col">Dataset</th><th scope="col">Opgeslagen bereik</th>
           <th scope="col">Laatste import</th><th scope="col" className="num">Feiten</th>
