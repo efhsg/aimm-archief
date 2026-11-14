@@ -3262,3 +3262,68 @@ frontenddelen ervan. Er is geen backend, API of database gewijzigd en geen depen
 
 Open: stap 3 van de acceptatietest van de eigenaar (Ahold via `verify-f2.9-acceptance-live.sh`)
 is niet door de bouwer gedraaid.
+
+## Redesign C3 bevestiging — herstel R1-F1 en R1-F2 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van het herstel `912fa1d`, herstel in
+`fdfad26`, `fa54f25` en `f8a7c19`.
+
+### R1-F1 — bronkeuze verschuift na een herlezing
+
+Geschonden regel: spec, Meetbare acceptatie 3 en Beschermde invariant "de bronregel en wat telt
+komen van de API". Het keuzeblok bewaarde de gekozen bron als plaats in de lijst. Een herlezing
+die een waarde vóór de gekozen waarde invoegt, verschoof de keuze stil naar een andere bron.
+
+Herstel in `frontend/src/components/security-confirmation.tsx`: de keuze bewaart de identiteit
+van de bronwaarde (`valueKey`: bron, herkomst, pad, waarde en valuta). Verdwijnt of wijzigt de
+gekozen waarde na een herlezing, dan is geen rondje meer gekozen en blijft "Keuze opslaan"
+uit. De keuze verschuift dus nooit naar een andere waarde.
+
+### R1-F2 — Verwerpen laat het blok open
+
+Geschonden regel: spec, Meetbare acceptatie 4 en Beschermde invariant "onopgeslagen invoer gaat
+niet verloren door een tweede blok". Verwerpen bij een wissel van Toon wiste alleen de
+markering. Het blok bleef open met zijn invoer, en latere invoer gold niet meer als
+onopgeslagen.
+
+Herstel: Verwerpen (`guard`) sluit het open blok altijd. Daarna volgt de handeling zelf. De
+invoer is dus echt weg, en een nieuw blok meldt zijn invoer opnieuw. Dit geldt voor elke
+handeling achter `guard`: de wissel van Toon en het openen of sluiten van een blok.
+
+### Test
+
+`frontend/tests/document-reader.ts` heeft een nieuwe stap in het bestaande keuzeblok:
+
+- Kies Document en vul een reden in. Na een herlezing staat er een EODHD-waarde vóór het
+  document. Daarna blijft Document gekozen, en "Keuze opslaan" stuurt `source: "document"`
+  met de herkomst en waarde van de waarneming.
+- Een gekozen rondje en daarna Toon naar Alles: na Verwerpen staat er geen blok meer open.
+  Nieuwe invoer daarna vraagt bij een wissel van Toon weer eerst bevestiging.
+
+De stap wacht vóór de wissel van Toon tot de browser waarschuwt voor onopgeslagen invoer. Zonder
+die wachtstap wisselde Playwright Toon voordat het blok zijn invoer had gemeld
+(`fa54f25`/`f8a7c19`).
+
+De stap vangt beide fouten. Tegen de oude component faalde hij op "Document is gekozen" na de
+herlezing. Met alleen de oude Verwerpen-regel faalde hij op "geen blok open" (regel 209).
+Beide proefcommits zijn daarna weggehaald.
+
+Zelfcontrole: 2 punten hersteld (Correct: de browsertest begon bij een al open blok en wisselde
+Toon voordat het blok zijn invoer had gemeld).
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm -s typecheck`, `pnpm -s lint` (in `frontend/`) | `fdfad26`, `fa54f25`, `f8a7c19` | 0 | console |
+| `sh scripts/verify-select.sh 912fa1d` | werkboom | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `fdfad26` | 0 | `artifacts/verify-f2.1-20261114T164753Z.log` ("F2.1 VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | `f8a7c19` | 0 | `artifacts/verify-browser-20261114T165823Z.log` ("1 passed", "BROWSER VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | proef met de oude component | 1 | Document niet gekozen na de herlezing (verwacht) |
+| `sh scripts/verify-browser.sh` | proef met de oude Verwerpen-regel | 1 | `getByRole('form')` 1 in plaats van 0 (verwacht) |
+
+`fa54f25` en `f8a7c19` wijzigen alleen `frontend/tests/document-reader.ts`.
+`sh scripts/verify-select.sh fdfad26` selecteert dan alleen `check.sh` en `verify-browser`.
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
+uit de acceptatietest is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API
+of database gewijzigd en geen dependency toegevoegd.
