@@ -244,6 +244,23 @@ export async function verifyDocumentReader(page: Page) {
     await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
     await expect(confirmationPart.getByRole("form")).toHaveCount(0);
     await expect(toon).toHaveValue("jaar|2025");
+
+    // Hetzelfde intrekblok opnieuw openen en Verwerpen: het blok begint leeg, en nieuwe invoer
+    // geldt weer als onopgeslagen.
+    const withdraw = confirmationPart.getByRole("form", { name: "Waarneming intrekken", exact: true });
+    const withdrawLink = confirmationPart.getByRole("button", { name: "Waarneming intrekken", exact: true });
+    await choose.click();
+    await withdrawLink.click();
+    await withdraw.getByLabel("Reden", { exact: true }).fill("Proef");
+    await expect.poll(unsaved).toBe(true);
+    await withdrawLink.click();
+    await question.getByRole("button", { name: "Verwerpen", exact: true }).click();
+    await expect(withdraw.getByLabel("Reden", { exact: true })).toHaveValue("");
+    expect(await unsaved()).toBe(false);
+    await withdraw.getByLabel("Reden", { exact: true }).fill("Opnieuw");
+    await expect.poll(unsaved).toBe(true);
+    await withdraw.getByRole("button", { name: "Annuleren", exact: true }).click();
+    await expect(confirmationPart.getByRole("form")).toHaveCount(0);
   });
   await page.goto(`/aandelen/${securityId}#documenten`);
 
