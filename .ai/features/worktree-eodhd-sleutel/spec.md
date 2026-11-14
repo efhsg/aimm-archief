@@ -1,7 +1,8 @@
 # EODHD-sleutel in de .env van een PromptManager-worktree
 
 **Sluit:** geen acceptatie-ID; ondersteuning van de lus.
-**Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd.
+**Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd; acceptatietest
+gecorrigeerd na review 2 van run 138 (R2-F1, R2-F2).
 **Aanleiding:** in de acceptatieomgeving van run 137 meldde Nieuw aandeel "Zoeken is niet
 ingesteld: er is geen leverancierssleutel." De `.env` van een worktree krijgt nu geen
 EODHD-sleutel, dus zoeken en importeren zijn op een featurebranch niet te testen zonder dat
@@ -18,8 +19,8 @@ Na de bestaande stappen (de `.env` via `docker/setup-env.sh` met de juiste proje
 het script de EODHD-sleutel over uit de `.env` van de hoofdmap:
 
 - **Hoofdmap.** De map boven `git rev-parse --path-format=absolute --git-common-dir`.
-- **Alleen deze regel.** De laatste regel `EODHD_API_KEY=<waarde>` uit `<hoofdmap>/.env`, met
-  een niet-lege waarde, wordt als één regel aan de `.env` van de worktree toegevoegd. Geen
+- **Alleen deze regel.** De laatste regel `EODHD_API_KEY=<waarde>` uit `<hoofdmap>/.env` die
+  een niet-lege waarde heeft (een lege regel daarna telt niet), wordt als één regel aan de `.env` van de worktree toegevoegd. Geen
   andere waarde gaat mee: `AIMM_API_KEY`, de databasewachtwoorden en de overige geheimen blijven
   per worktree nieuw.
 - **Bestaande sleutel blijft.** Heeft de `.env` van de worktree al een niet-lege
@@ -91,18 +92,26 @@ en heeft dus nog geen sleutel.
 
    Verwacht: exit 0 en "EODHD-sleutel overgenomen uit de hoofdmap." of "EODHD-sleutel stond al
    in .env."; de uitvoer bevat geen sleutel.
-2. Vergelijk de sleutel zonder hem te tonen:
+2. Vergelijk de sleutel zonder hem te tonen, aan beide kanten de laatste niet-lege waarde:
 
    ```bash
    main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-   [ "$(sed -n 's/^EODHD_API_KEY=//p' .env | tail -n 1 | sha256sum)" = "$(sed -n 's/^EODHD_API_KEY=//p' "$main/.env" | tail -n 1 | sha256sum)" ] && echo GELIJK
+   key() { sed -n 's/^EODHD_API_KEY=\(..*\)$/\1/p' "$1" | tail -n 1 | sha256sum; }
+   [ "$(key .env)" = "$(key "$main/.env")" ] && echo GELIJK
    ```
 
    Verwacht: `GELIJK`, en `grep -c '^EODHD_API_KEY=' .env` geeft `1`.
-3. Start de API van de acceptatieomgeving opnieuw met `docker compose up -d api`. Open
-   `ACCEPTANCE_URL`, ontgrendel met de `AIMM_API_KEY` uit de `.env` van de werkboom, open Nieuw
-   aandeel en zoek "Ahold Delhaize". Verwacht: een resultaat met ISIN `NL0011794037`, en geen
-   melding "Zoeken is niet ingesteld". Dit is één betaalde EODHD-request.
+3. Start de API van de acceptatieomgeving opnieuw en vergelijk wat de container krijgt, zonder
+   betaalde request:
+
+   ```bash
+   docker compose up -d api
+   [ "$(docker compose exec -T api printenv EODHD_API_KEY | sha256sum)" = "$(key "$main/.env")" ] && echo CONTAINER-GELIJK
+   ```
+
+   Verwacht: `CONTAINER-GELIJK`. Open daarna `ACCEPTANCE_URL`, ontgrendel met de `AIMM_API_KEY`
+   uit de `.env` van de werkboom en open Nieuw aandeel. Verwacht: geen melding "Zoeken is niet
+   ingesteld". Zoek niet: een echte zoekopdracht loopt alleen via een live verify-script.
 
 ## Budget
 
