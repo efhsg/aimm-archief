@@ -11,10 +11,11 @@ type State = { status: "loading" } | { status: "ready"; text: string } |
 // De ouder houdt deze component met dezelfde key in leven bij lijstverversingen.
 // `start` is de beginpositie, bijvoorbeeld de vindplaats van een waarneming. Met `reveal`
 // komt de lezer in beeld zodra de eerste passage geladen of mislukt is: pas dan ligt de
-// indeling vast. De scrollmarge houdt kop en bediening onder de vaste sectienavigatie.
-export function DocumentReader({ securityId, documentId, filename, pdf, total, start = 1, reveal = false, onLocked }: {
+// indeling vast. De tekst scrolt in een eigen vlak, zodat de balk met Vorige en Volgende
+// in beeld blijft; een te lange regel breekt af.
+export function DocumentReader({ securityId, documentId, filename, pdf, total, start = 1, reveal = false, onLocked, onClose }: {
   securityId: string; documentId: string; filename: string; pdf: boolean; total: number;
-  start?: number; reveal?: boolean; onLocked: () => void;
+  start?: number; reveal?: boolean; onLocked: () => void; onClose: () => void;
 }) {
   const [position, setPosition] = useState(() => Math.max(1, Math.min(total, start)));
   const [draft, setDraft] = useState(() => String(Math.max(1, Math.min(total, start))));
@@ -74,7 +75,10 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, s
   const fieldId = `reader-position-${documentId}`;
   return (
     <section ref={section} id={`reader-${documentId}`} className="document-reader" aria-label={`Tekst van ${filename}`}>
-      <h4>{filename}</h4>
+      <div className="reader-head">
+        <h4>{filename}</h4>
+        <button type="button" className="link" aria-label="Tekst sluiten" onClick={onClose}>Sluiten</button>
+      </div>
       <form className="reader-controls" onSubmit={submit} noValidate>
         <button type="button" className="btn-sm" disabled={position === 1}
           onClick={(event) => go(position - 1, event.currentTarget)}>Vorige</button>
@@ -85,16 +89,18 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, s
         <span id={`${fieldId}-total`}>van {total}</span>
         <button type="button" className="btn-sm" disabled={position === total}
           onClick={(event) => go(position + 1, event.currentTarget)}>Volgende</button>
-        {pdf && <span className="muted">Fysieke pagina in de PDF</span>}
+        {pdf && <span className="muted reader-hint">Fysieke pagina in de PDF</span>}
       </form>
+      <div className="reader-body">
       {state.status === "loading" && <p role="status">{label} laden…</p>}
       {state.status === "error" && <div role="alert"><p>{state.message}</p>
         <button type="button" onClick={() => go(position, undefined, true)}>Opnieuw proberen</button></div>}
       {state.status === "ready" && (state.text.trim() ? <>
         <p role="status" className="visually-hidden">{label} {position} geladen.</p>
-        <pre className={pdf ? "reader-pdf" : "reader-text"} tabIndex={0} role="region"
+        <pre tabIndex={0} role="region"
           aria-label={`${label} ${position}`}>{state.text}</pre>
       </> : <p role="status">Op deze pagina is geen tekst gevonden. Controleer de PDF: het kan een afbeelding of een lege pagina zijn.</p>)}
+      </div>
     </section>
   );
 }
