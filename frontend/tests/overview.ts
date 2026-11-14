@@ -43,7 +43,9 @@ export async function verifyOverview(page: Page) {
   });
   const missing = "Geen bron levert deze waarde. Leg een waarneming vast uit het jaarverslag.";
   const confirmation = {
-    calendar: [1, 2].map((index) => ({ ...period(index), source: "esef" })), missing_sources: [], gaps: [],
+    calendar: [1, 2].map((index) => ({ ...period(index), source: "esef" })), missing_sources: [],
+    gaps: [{ reason: "Geen tussentijdse perioden in de kalender.",
+      concepts: ["resultaat_voor_belasting", "onbekend_begrip"] }],
     source_rule: "esef-leidend-1", checks: [],
     rows: [row("netto_omzet", 2, "bevestigd", true, false, null),
       row("resultaat_voor_belasting", 2, "conflict", false, true, "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt."),
@@ -60,6 +62,7 @@ export async function verifyOverview(page: Page) {
     filename: "mislukt.pdf", media_type: "application/pdf", size_bytes: 1, sha256: "0".repeat(64), added_at: at,
     source_type: "jaarverslag", source_description: null, extraction, withdrawn_at: null, origins: [] });
   let snapshots = true;
+  let snapshotDetailFails = true;
   let notes = [note("99999999-9999-4999-8999-999999999992", "Oudere vraag", "2026-11-01T09:00:00Z"), newest];
   // Een vastgehouden lezing: `hold` zet een poort, `release` laat het antwoord door.
   const gates: Record<string, Promise<void> | undefined> = {};
@@ -109,7 +112,12 @@ export async function verifyOverview(page: Page) {
       return route.fulfill({ json: snapshots
         ? [{ id, reference_date, catalog_version, outcome, deviations, recorded_at }] : [] });
     }
-    if (path === `${base}/snapshots/${snapshot.id}`) return route.fulfill({ json: snapshot });
+    if (path === `${base}/snapshots/${snapshot.id}`) {
+      await gates.snapshotDetail;
+      return snapshotDetailFails
+        ? route.fulfill({ status: 503, json: { detail: "Snapshotdetail tijdelijk niet beschikbaar." } })
+        : route.fulfill({ json: snapshot });
+    }
     if (path.endsWith("/extraction") && method === "POST") {
       extraction = { ...extraction, status: "gereed", item_count: 1, empty_count: 0, reason: null };
       return route.fulfill({ status: 202, json: extraction });
@@ -130,6 +138,21 @@ export async function verifyOverview(page: Page) {
   const todo = overview.getByRole("region", { name: "Te doen", exact: true });
   const coverage = overview.getByRole("region", { name: "Dekking van de gegevens", exact: true });
   const latest = overview.getByRole("region", { name: "Laatste notitie", exact: true });
+
+  // De lijst slaagt, maar de detaillezing faalt: dezelfde onbekendmelding als bij een
+  // lijstfout, met behoud van de foutmelding en Opnieuw proberen. Daarna leesherstel.
+  const keyFigures = overview.getByRole("region", { name: "Kerncijfers", exact: true });
+  await expect(keyFigures.getByRole("alert")).toContainText("Snapshotdetail tijdelijk niet beschikbaar.");
+  await expect.soft(keyFigures).toContainText("Kerncijfers is onbekend: Snapshots is niet geladen; zie Snapshots.");
+  await expect(keyFigures.getByRole("table")).toHaveCount(0);
+  snapshotDetailFails = false;
+  hold("snapshotDetail");
+  await keyFigures.getByRole("button", { name: "Opnieuw proberen", exact: true }).click();
+  await expect(keyFigures.getByRole("status")).toContainText("Kerncijfers laden…");
+  await expect(keyFigures.getByRole("alert")).toHaveCount(0);
+  release("snapshotDetail");
+  await expect(keyFigures.getByRole("table", { name: "Kerncijfers", exact: true })).toBeVisible();
+  await expect(keyFigures).not.toContainText("Kerncijfers is onbekend");
 
   // Geen tegels; per begrip een verloop met een staafje per boekjaar met een waarde, en een
   // naam die elke waarde noemt.
@@ -156,6 +179,10 @@ export async function verifyOverview(page: Page) {
 
   // Bevestiging toont het begrip met zijn Nederlandse naam; de toegankelijke naam blijft de sleutel.
   await tab("Bevestiging").click();
+  // Precies een kalender met alleen boekjaren: ook Kalendertekorten gebruikt de naamtabel;
+  // een onbekend begrip blijft als sleutel zichtbaar. De bestaande lijstnaam blijft gelijk.
+  await expect.soft(main.getByLabel("Kalendertekorten", { exact: true }).getByRole("listitem"))
+    .toHaveText("Geen tussentijdse perioden in de kalender. (Resultaat voor belasting, onbekend_begrip)");
   await expect(main.getByRole("listitem", { name: /^resultaat_voor_belasting boekjaar 2025/ }).getByText(
     "Resultaat voor belasting", { exact: true })).toBeVisible();
 
