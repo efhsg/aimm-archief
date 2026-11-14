@@ -182,9 +182,10 @@ export async function verifyOverview(page: Page) {
   await tab("Bevestiging").click();
   // Precies een kalender met alleen boekjaren: ook Kalendertekorten gebruikt de naamtabel;
   // een onbekend begrip blijft als sleutel zichtbaar. De bestaande lijstnaam blijft gelijk.
+  // Toon staat op het nieuwste boekjaar (C3).
   await expect.soft(main.getByLabel("Kalendertekorten", { exact: true }).getByRole("listitem"))
     .toHaveText("Geen tussentijdse perioden in de kalender. (Resultaat voor belasting, onbekend_begrip)");
-  await expect(main.getByRole("listitem", { name: /^resultaat_voor_belasting boekjaar 2025/ }).getByText(
+  await expect(main.getByRole("row", { name: /^resultaat_voor_belasting boekjaar 2025/ }).getByText(
     "Resultaat voor belasting", { exact: true })).toBeVisible();
 
   // Bevestiging leest opnieuw na het bevestigen van een boekjaar: Te doen en Dekking laden.

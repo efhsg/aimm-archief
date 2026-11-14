@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { YearFacts } from "@/components/dossier-setup";
+import { formatPeriod } from "@/components/ui";
 import {
   confirmFiscalYear, errorMessage, getFiscalCalendar, isUnauthorized, type FiscalCalendar,
 } from "@/lib/api-client";
@@ -9,7 +10,7 @@ import {
 type Proposal = FiscalCalendar["proposals"][number];
 
 const keyOf = (proposal: Proposal) => `${proposal.start}|${proposal.end}`;
-const periodOf = (proposal: Proposal) => `${proposal.start} t/m ${proposal.end}`;
+const periodOf = (proposal: Proposal) => formatPeriod(proposal.start, proposal.end);
 
 function yearFacts(calendar: FiscalCalendar): YearFacts {
   return {
@@ -118,7 +119,7 @@ export function FiscalCalendarStep({ securityId, revision, onLocked, onSaved, on
         {count === 1 ? "1 boekjaar bevestigen" : `${count} boekjaren bevestigen`}</button></p>
       {busy && progress && <p role="status">Boekjaren bevestigen: {progress.handled} van {progress.total} afgehandeld</p>}
     </>}
-    {calendar?.proposals.length === 0 && <p>Er zijn nog geen bruikbare ESEF-jaarperioden beschikbaar om te bevestigen.
+    {calendar?.proposals.length === 0 && years === 0 && <p>Er zijn nog geen bruikbare ESEF-jaarperioden beschikbaar om te bevestigen.
       {calendar.missing.includes("esef") ? <a href="#gegevens"> Bevestig de rapportage-identiteit.</a> :
         <a href="#bedrijfsdata"> Bekijk Bedrijfsdata.</a>}</p>}
   </div>;

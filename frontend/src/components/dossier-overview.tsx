@@ -217,7 +217,8 @@ function cellFor(snapshot: SnapshotInfo, concept: string, period: Period): Cell 
 
 // Een bedrag als tekst: in miljoenen alleen als de decimale tekst exact op hele miljoenen
 // eindigt (zes nullen, een fractie van alleen nullen); anders volledig. Geen afronding.
-export function figure(value: SnapshotValueInfo): { text: string; unit: string } {
+// Kerncijfers en Bevestiging gebruiken dezelfde weergave.
+export function figure(value: { value: string; currency: string | null }): { text: string; unit: string } {
   const currency = value.currency ?? "";
   const whole = /^(-?\d*[1-9]\d*)000000(?:\.0*)?$/.exec(value.value)?.[1];
   if (whole !== undefined) return { text: groupDigits(whole), unit: `mln ${currency}`.trim() };

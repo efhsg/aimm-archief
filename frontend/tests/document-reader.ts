@@ -26,6 +26,29 @@ export async function verifyDocumentReader(page: Page) {
   // Een brede tabelregel en genoeg regels om in het tekstvlak te scrollen.
   const layout = "(x € 1 miljoen)       2025      2024\nNetto-omzet          12.345    11.987\n" + "kolom   ".repeat(50) +
     Array.from({ length: 80 }, (_, index) => `\nregel ${index + 1}`).join("");
+  // Bevestiging: een keuze tussen ESEF en een waarneming op pagina 2 van het PDF-document.
+  const period = { kind: "boekjaar", label: "2025", start: "2024-12-30", end: "2025-12-28" };
+  const observation = {
+    id: "44444444-4444-4444-8444-444444444444", concept: "resultaat_voor_belasting", period_kind: "boekjaar",
+    period_label: "2025", period_start: period.start, period_end: period.end, value: "2889000000", unit: "bedrag",
+    currency: "EUR", document_id: pdf.id, document_security_id: securityId, filename: pdf.filename,
+    media_type: "application/pdf", position: 2, location: `${pdf.filename}, pagina 2`, reason: "Proef",
+    recorded_at: "2026-11-07T10:00:00Z", disputed: null, withdrawn_at: null, withdrawal_reason: null,
+  };
+  const value = (source: string, amount: string, origin: string, found: typeof observation | null) => ({
+    source, value: amount, unit: "bedrag", currency: "EUR", origin, source_path: `${origin} pad`, disputed: null,
+    observation: found, choosable: true,
+  });
+  const confirmation = {
+    calendar: [{ ...period, source: "esef" }], missing_sources: [], gaps: [], source_rule: "esef-leidend-1", checks: [],
+    rows: [{
+      concept: "resultaat_voor_belasting", unit: "bedrag", period, on_date: null, period_label: "2025",
+      status: "conflict", reason: null, choice_needed: true,
+      values: [value("esef", "2895000000", "23719", null), value("document", "2889000000", observation.id, observation)],
+      withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,
+      automatic: false, usable: false, attention: "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt.",
+    }],
+  };
   const hostile = '<script>window.readerExecuted = true</script><img src=x onerror="window.readerExecuted=true">';
   const passages = [layout, "TWEE", " \n\t\f ", hostile];
   let listReads = 0;
@@ -57,6 +80,8 @@ export async function verifyDocumentReader(page: Page) {
     } });
     if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
     if (path === `${base}/notes`) return route.fulfill({ json: [] });
+    if (path === `${base}/fiscal-calendar`) return route.fulfill({ json: { calendar: [], proposals: [], missing: [] } });
+    if (path === `${base}/confirmation`) return route.fulfill({ json: confirmation });
     if (path === `${base}/documents` && method === "GET") {
       listReads++;
       return route.fulfill({ json: documents });
@@ -124,8 +149,14 @@ export async function verifyDocumentReader(page: Page) {
     return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
   };
 
-  await test.step("vindplaatslink opent Documenten met de lezer op die pagina, zonder hash", async () => {
-    await page.goto(`/aandelen/${securityId}?document=${pdf.id}&positie=2`);
+  await test.step("vindplaatslink in het keuzeblok opent Documenten met de lezer op die pagina", async () => {
+    await page.goto(`/aandelen/${securityId}#bevestiging`);
+    const confirmationPart = page.getByRole("region", { name: "Bevestiging", exact: true });
+    await confirmationPart.getByRole("row", { name: /^resultaat_voor_belasting boekjaar 2025/ })
+      .getByRole("button", { name: "Kiezen", exact: true }).click();
+    const block = confirmationPart.getByRole("form", { name: "Welke waarde telt voor Resultaat voor belasting 2025?" });
+    await expect(block.getByRole("radio")).toHaveCount(2);
+    await block.getByRole("link", { name: `${pdf.filename}, pagina 2`, exact: true }).click();
     await expect(tab("Documenten")).toHaveAttribute("aria-current", "page");
     await expect(number).toHaveValue("2");
     await expect(reader.locator("pre")).toHaveText("TWEE");
