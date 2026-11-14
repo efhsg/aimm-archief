@@ -78,6 +78,7 @@ export async function verifyOverview(page: Page) {
     last_success: imported ? record(dataset) : null, last_failure: null, stored_from: null, stored_until: null,
   });
   let close = "35.91";
+  let companyDataFails = false;
   let marketFails = true;
   let marketEmpty = false;
   const market = () => marketEmpty ? {
@@ -156,12 +157,15 @@ export async function verifyOverview(page: Page) {
       await gates.documents;
       return route.fulfill({ json: [failedDocument()] });
     }
-    // Na de import faalt de statuslezing van Bedrijfsdata; het Overzicht moet toch opnieuw lezen.
-    if (path === `${base}/company-data`) return close === "36.20"
-      ? route.fulfill({ status: 503, json: { detail: "Database tijdelijk niet beschikbaar." } })
-      : route.fulfill({ json: { datasets: [], import_available: true } });
+    // De eerste statuslezing na de import faalt; het Overzicht moet toch opnieuw lezen.
+    if (path === `${base}/company-data`) {
+      if (!companyDataFails) return route.fulfill({ json: { datasets: [], import_available: true } });
+      companyDataFails = false;
+      return route.fulfill({ status: 503, json: { detail: "Database tijdelijk niet beschikbaar." } });
+    }
     if (path === `${base}/imports/eodhd/eod` && method === "POST") {
       close = "36.20";
+      companyDataFails = true;
       return route.fulfill({ json: status("eod", "current", true) });
     }
     if (path === `${base}/listings/${securityId}/market-summary`) {
@@ -238,6 +242,11 @@ export async function verifyOverview(page: Page) {
   await tab("Overzicht").click();
   await expect(price).toContainText("36,20");
   expect(await page.evaluate(() => (window as unknown as { overviewMarker?: boolean }).overviewMarker)).toBe(true);
+  // Herstel de stand van Bedrijfsdata, zodat Te doen hieronder weer de punten toont.
+  await tab("Bedrijfsdata").click();
+  await companyData.getByRole("button", { name: "Status opnieuw lezen" }).click();
+  await expect(companyData.getByText("Stand van de bedrijfsdata onbekend.")).toHaveCount(0);
+  await tab("Overzicht").click();
 
   // Geen tegels; per begrip een verloop met een staafje per boekjaar met een waarde, en een
   // naam die elke waarde noemt.
