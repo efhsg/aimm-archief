@@ -244,7 +244,7 @@ export async function verifyOverview(page: Page) {
   expect(await page.evaluate(() => (window as unknown as { overviewMarker?: boolean }).overviewMarker)).toBe(true);
   // Herstel de stand van Bedrijfsdata, zodat Te doen hieronder weer de punten toont.
   await tab("Bedrijfsdata").click();
-  await companyData.getByRole("button", { name: "Status opnieuw lezen" }).click();
+  await companyData.getByRole("button", { name: "Status opnieuw lezen" }).first().click();
   await expect(companyData.getByText("Stand van de bedrijfsdata onbekend.")).toHaveCount(0);
   await tab("Overzicht").click();
 
