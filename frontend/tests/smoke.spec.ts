@@ -93,14 +93,16 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
   // onder /aandelen/.
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   await page.setViewportSize({ width: 375, height: 800 });
-  for (const [path, title] of [["/", "Aandelen"], ["/aandelen/nieuw", "Nieuw aandeel"], ["/beheer", "Beheer"]] as const) {
+  // De startpagina als laatste: die leest bij het laden, zodat herladen na vergrendelen 401 geeft.
+  for (const [path, title] of [["/aandelen/nieuw", "Nieuw aandeel"], ["/beheer", "Beheer"], ["/", "Aandelen"]] as const) {
     await page.goto(path);
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(main.getByText(/laden…/)).toHaveCount(0);
     expect(await overflow(), path).toBe(0);
+    if (path === "/aandelen/nieuw") {
+      await expect(menu.getByRole("link", { name: "Aandelen" })).toHaveAttribute("aria-current", "page");
+    }
   }
-  await page.goto("/aandelen/nieuw");
-  await expect(menu.getByRole("link", { name: "Aandelen" })).toHaveAttribute("aria-current", "page");
 
   // Vergrendelen in de kop: weer alleen de kaart, zonder menu; ook na herladen.
   await page.getByRole("banner").getByRole("button", { name: "Vergrendelen" }).click();
