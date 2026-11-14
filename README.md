@@ -150,7 +150,10 @@ Bij `worktree/create` draait PromptManager in de nieuwe worktree
 `sh .promptmanager/compose-setup.sh <naam>` en verwijdert het bij `worktree/remove` het
 Compose-project met die naam (containers, netwerk, volumes en gebouwde images). Het
 [script](.promptmanager/compose-setup.sh) start niets: het zorgt via `setup-env.sh`
-alleen voor een `.env` met `COMPOSE_PROJECT_NAME=<naam>`. Een bestaande `.env` met die
+alleen voor een `.env` met `COMPOSE_PROJECT_NAME=<naam>`. Uit de `.env` van de hoofdmap
+neemt het alleen de EODHD-sleutel over (de laatste niet-lege `EODHD_API_KEY`), zodat zoeken
+en importeren in de worktree werken; een niet-lege sleutel in de worktree blijft staan. De
+waarde komt nooit in de uitvoer. Een bestaande `.env` met die
 naam wordt aangevuld; een `.env` met een andere naam (bijvoorbeeld gekopieerd van main)
 wordt eerst `.env.voor-compose-setup`. In de hoofdmap weigert het script. Mislukt de
 setup, herstel dan de oorzaak en kies **Retry Setup** in het Worktrees-paneel. Wanneer
@@ -163,7 +166,7 @@ Het [script](.promptmanager/acceptance-start.sh) weigert in de hoofdmap, bouwt `
 `web`, migreert, draait `aimm seed` en start `api` en `web` met `--wait`; `backup` start
 niet. De laatste regel is `ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`. Opnieuw
 draaien laat bestaande data staan. De omgeving heeft de eigen geheimen van de worktree,
-geen sleutels van aimm-dev.
+geen geheimen van aimm-dev, behalve de EODHD-sleutel.
 
 ## Bijwerken na een merge (aimm-dev)
 

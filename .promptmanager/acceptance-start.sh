@@ -9,8 +9,9 @@
 # en web met --wait. De dienst backup start het niet. De laatste regel van de uitvoer is
 #   ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>
 # PromptManager bewaart alleen die regel. Opnieuw draaien bouwt opnieuw en laat bestaande
-# data staan; de seed is herhaalbaar. De omgeving krijgt geen sleutels van aimm-dev: de
-# .env van de worktree heeft eigen geheimen (docker/setup-env.sh).
+# data staan; de seed is herhaalbaar. De omgeving krijgt geen geheimen van aimm-dev,
+# behalve de EODHD-sleutel (compose-setup.sh): de .env van de worktree heeft verder eigen
+# geheimen (docker/setup-env.sh).
 # Weigert altijd in de hoofdmap: daar draait aimm-dev.
 #
 # Exit: 0 geslaagd, 1 geweigerd of mislukt, 2 ongeldige aanroep.
