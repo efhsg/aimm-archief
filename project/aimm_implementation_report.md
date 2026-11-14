@@ -2765,3 +2765,147 @@ Spec-SHA-256 blijft `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1
 Backend, API, database, dependencies, beschermde paden en todo bleven ongemoeid.
 Nieuwe screenshots en de vergelijking met de artboards horen bij de acceptatiefase; deze
 ronde maakte ze niet.
+
+## Redesign C1 onderdelen — herstel R1-F1, R1-F2 en R1-F3 (14 november 2026)
+
+Opdracht: [redesign-c1-onderdelen](../.ai/features/redesign-c1-onderdelen/spec.md), SHA-256
+`e1612da589928b5b73fd82152c82b15f95afd5448a4bc3e5dbfde2114dd2a123`. Broncommit `925e771`.
+Bouwcommits `3ce652f` en `a4e006a`; herstelcommits `37c4343` en `440033d`.
+
+### Gebouwd in C1
+
+- **Bedrijfsdata** (`company-data.tsx`): kaart met "Alle bedrijfsdata importeren", statusregel
+  alleen uit `freshness`, `current_until` en `last_success` (keuze 3), tabel Dataset, Opgeslagen
+  bereik (`formatPeriod`), Laatste import, Feiten, Actueel tot en Importeren; ESEF als één regel
+  "*periode* · *n* rapportages" (sinds herstel R2-F2); "Laatste poging mislukt op …" per EODHD-regel; de
+  samenvatting na een import alleen in deze sessie; voetregel met de uitleg per dataset; op een
+  telefoon een blok per regel.
+- **Snapshots** (`security-snapshots.tsx`): peildatum (vandaag), "Snapshot maken" en de zin in één
+  regel; lijst als tabel; detail als kaart met Begrip (Nederlands), Boekjaar, Waarde en Herkomst,
+  "Getoond *k* van *n*" en "Alles tonen"; het snapshot-ID alleen onder "Controles en herkomst".
+- **Gegevens** (`security-detail.tsx`, `reporting-identity.tsx`): kaarten Aandeel en
+  Rapportage-identiteit naast elkaar; technische ID's ingeklapt.
+- **Notities** (`security-notes.tsx`): veld Titel; Opslaan, status en Verwijderen (niet gevuld,
+  rechts) in één voetregel; lijst met "Gewijzigd *datum en tijd*".
+- `formatPeriod` in `ui.tsx`, ui.md, `notes-lock.ts`, `verify-select.sh` en de controles en
+  beelden in `scripts/import-dossier.mjs` volgens Resultaat §5.
+
+### Herstel
+
+- **R1-F1 (laadregel).** De tabel van Bedrijfsdata las haar regels uit `local`, ook tijdens een
+  herlezing en na een leesfout. Nu komen de regels alleen uit een geslaagde lezing
+  (`reading === "read"`). Daarbuiten blijft de tabel staan met datasetnamen, de uitkomsten van
+  deze sessie en de knoppen, maar zonder bereik, tijdstip, feiten, actualiteit, badge of
+  foutregel. De blokkade "EODHD-sleutel ontbreekt in de API" komt ook uit de lezing en verschijnt
+  daarom alleen bij een geldige stand; de blokkades uit de identifiers van het aandeel blijven.
+  `import-dossier.mjs` controleert in de droge run na de gecontroleerde statusleesfout dat de
+  statusregel "Stand van de bedrijfsdata onbekend." toont en de tabel geen bereik, ESEF-regel of
+  tijdstip.
+- **R1-F2 (Juridische naam).** De kaart Rapportage-identiteit toont nu LEI, Juridische naam,
+  Geldig vanaf en Gekoppeld aan. De API bewaart de juridische naam niet bij de bevestigde
+  identifier, en de spec verbiedt een API-wijziging. Daarom komt de naam uit de zoekresultaten van
+  deze sessie (per LEI) en blijft hij na bevestigen zichtbaar. Na heropenen staat er "Niet
+  opgeslagen; zichtbaar na opnieuw zoeken" tot een nieuwe zoekactie. De naam altijd tonen vraagt
+  een veld in de API; dat is een eigen opdracht. `import-dossier.mjs` controleert na bevestigen
+  dat de naam er staat en de terugvaltekst niet.
+- **R1-F3 (vergelijking).** Dit verslag; de vergelijking staat hieronder.
+- **Droge run.** De eerste controle van de statusregel ("bij-openen") zocht Bedrijfsdata terwijl
+  het tabblad Bevestiging open stond; `getByRole` vindt een verborgen tabblad niet. De controle
+  opent nu eerst Bedrijfsdata (`440033d`).
+
+### Vergelijking met de artboards
+
+Beelden uit `sh scripts/verify-f2.6-live.sh --dry-run` op `440033d`
+(`artifacts/verify-f2.6-live-20261114T125823Z/droog/`, `bedrijfsdata-`, `snapshots-`,
+`gegevens-` en `notities-` op 1280 en 375 px, licht en donker). Op 375 px is er bij alle vier
+geen horizontale overloop (regels "BEELD … geen horizontale overloop").
+
+- **Bedrijfsdata.** Komt overeen in kop, statusregel, kolommen, ESEF-regel en voetregel.
+  Afwijkingen: (1) de knop "Status opnieuw lezen" staat rechts op de statusregel; die bestaande
+  handeling moet bereikbaar blijven. (2) "Importeren" is een kleine omlijnde knop in plaats van
+  een tekstknop, voor de focusring en het klikdoel uit ui.md. (3) De voetregel bevat ook de korte
+  uitleg per dataset en de bestaande link "Gegevens controleren", zoals Resultaat §1 vraagt. (4)
+  De statustekst luidt "Alle datasets actueel", zoals de spec, waar het artboard "Alle
+  bedrijfsdata is actueel" toont. (5) Op een telefoon staat de importknop onder de kop in plaats
+  van ernaast, omdat hij anders niet past, en de regel onder de datasetnaam is mono, omdat de
+  gedeelde blokstijl `table-stack` (ook bij Back-ups) de waarden zo toont; het artboard toont
+  gewone tekst.
+- **Snapshots.** Komt overeen in de regel met peildatum, de tabel en het detail. Afwijkingen: (1)
+  het datumveld is het systeemveld van de browser ("11/14/2026" in de Chromium van de
+  testcontainer); het artboard toont "13 nov 2026". (2) De uitkomstmelding "Snapshot nieuw: …"
+  staat onder de invoerregel als `StatusLine`, zoals de spec vraagt. (3) "Getoond 3 van 3" zonder
+  "Alles tonen" als er niets verborgen is. (4) "Controles en herkomst" staat ingeklapt onder het
+  detail; het artboard toont die sectie niet.
+- **Gegevens.** Komt overeen in de twee kaarten en de velden. Afwijkingen: (1) de badge luidt
+  "rapportage-identiteit bevestigd", de bestaande tekst die de spec vasthoudt; het artboard toont
+  "bevestigd". (2) Juridische naam na heropenen: zie R1-F2. (3) De ingeklapte "Technische ID's"
+  heeft een open-dichtpijl.
+- **Notities.** Komt overeen in lijst, Titel, voetregel en Verwijderen rechts, niet gevuld.
+  Afwijkingen: (1) de werkbalk van de editor heeft de bestaande knoppen (Kop, Subkop, Vet, Cursief,
+  Opsomming, Genummerde lijst, Citaat, Bron invoegen); het artboard toont er minder. (2)
+  "Nieuwe notitie" is een gewone knop en geen primaire, omdat Opslaan de primaire knop is (één
+  per onderdeel). (3) Verwijderen heeft een rand, zodat de focusring en het klikdoel kloppen.
+
+### Bewijs
+
+| Commando | Commit | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit -p .` en `eslint` op de twee componenten | werkboom vóór `37c4343` | 0 | — |
+| `sh scripts/verify-f2.6.sh` | `37c4343` | 0 | `artifacts/verify-f2.6-20261114T125423Z.log` |
+| `sh scripts/verify-browser.sh` | `37c4343` | 0 | `artifacts/verify-browser-20261114T125558Z.log` (1 passed) |
+| `sh scripts/verify-f2.6-live.sh --dry-run` | `37c4343` | 1 | `artifacts/verify-f2.6-live-20261114T125558Z.log`: statusregel niet gevonden, tabblad verborgen |
+| `sh scripts/verify-f2.6-live.sh --dry-run` | `440033d` | 0 | `artifacts/verify-f2.6-live-20261114T125823Z.log`: "F2.6 LIVE DROGE RUN GESLAAGD" |
+| `sh scripts/verify-f2.6.sh` | `440033d` | 1 | `artifacts/verify-f2.6-20261114T130023Z.log`: alleen de broncontrole, het verslag was tijdens de run gewijzigd |
+| `sh scripts/verify-f2.6.sh` | `591f787` (alleen dit verslag na `440033d`) | 0 | `artifacts/verify-f2.6-20261114T130128Z.log`: "F2.6 VERIFICATIE GESLAAGD" |
+
+`sh scripts/check.sh` draait de server zelf na deze stap. Zelfcontrole: 1 punt hersteld (Correct:
+de sleutelblokkade kwam tijdens het lezen nog uit de oude lezing).
+
+## Redesign C1 onderdelen — herstel R2-F1 en R2-F2 (14 november 2026)
+
+Eigenaarsbesluit van Erwin, verwerkt als keuzes 4 en 5 in de
+[spec](../.ai/features/redesign-c1-onderdelen/spec.md) (nieuwe SHA-256 na deze wijziging;
+de bevroren invoer was `e1612da5…`). Commits `f1cee73` en `07c078a`.
+
+### R2-F1 — juridische naam na heropenen
+
+- Het besluit staat de terugvaltekst "Niet opgeslagen; zichtbaar na opnieuw zoeken" toe
+  (keuze 4, Resultaat §3). Blijvende opslag van de naam is een aparte API-opdracht, buiten C1.
+- De code was al zo: de naam komt per LEI uit de zoekresultaten van deze sessie en blijft na
+  bevestigen staan. Geen codewijziging. Meetbare acceptatie 4 vraagt nu ook de naam na zoeken en
+  bevestigen; de droge run controleert dat (`import-dossier.mjs`, na "Bevestigen").
+
+### R2-F2 — ESEF-bereik bij een boekjaar van 53 weken
+
+- `company-data.tsx` rekent geen boekjaarlabel meer uit; `fiscalYear` is verwijderd. De ESEF-regel
+  toont `formatPeriod(vroegste periodebegin, laatste periode-einde)` en het aantal rapportages.
+- Het begin van een rapportage staat niet in `ReportImport`, wel in de `financials` van dezelfde
+  `/reports`-respons (`period_start` met `report_id`). De API-client leest daarvan alleen
+  `report_id`, `provider_key` en `period_start`; API, backend en database zijn ongewijzigd. Als
+  begin telt de stroom van dezelfde rapportage met hetzelfde periode-einde, zodat vergelijkende
+  cijfers het bereik niet verlengen. Ontbreekt dat begin bij een rapportage, dan toont de regel
+  "tot en met *einde*" in plaats van een geraden begin.
+- De droge run controleert drie gevallen, de laatste twee met een nagebootst `/reports`-antwoord:
+
+  | Rapportages | Getoond |
+  |---|---|
+  | fixtures, drie boekjaren tot 31 dec 2023, 29 dec 2024 en 28 dec 2025 | ESEF 2 jan 2023 – 28 dec 2025 · 3 rapportages |
+  | 2025-06-29–2026-07-04 (53 weken), met vergelijkende cijfers 2024-06-30–2025-06-28 | ESEF 29 jun 2025 – 4 jul 2026 · 1 rapportage |
+  | 2023-04-01–2024-03-31 en 2025-06-29–2026-07-04, elk met vergelijkende cijfers | ESEF 1 apr 2023 – 4 jul 2026 · 2 rapportages |
+
+- De laadregelcontrole na een statusleesfout zocht op "boekjaren"; die zoekt nu op
+  "rapportages".
+
+### Bewijs
+
+| Commando | Commit | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit -p .`, `eslint` op `company-data.tsx` en `api-client.ts`, `node --check scripts/import-dossier.mjs` | werkboom vóór `f1cee73` | 0 | — |
+| `sh scripts/verify-f2.6.sh` | `f1cee73` | 0 | `artifacts/verify-f2.6-20261114T131330Z.log` |
+| `sh scripts/verify-browser.sh` | `f1cee73` | 0 | `artifacts/verify-browser-20261114T131330Z.log` |
+| `sh scripts/verify-f2.6-live.sh --dry-run` | `f1cee73` | 1 | `artifacts/verify-f2.6-live-20261114T131330Z.log`: fixturegeval geslaagd; `route.fetch` kreeg ECONNREFUSED op de `.localhost`-host |
+| `sh scripts/verify-f2.6-live.sh --dry-run` | `07c078a` | 0 | `artifacts/verify-f2.6-live-20261114T131609Z.log`: de drie ESEF-REGEL-regels hierboven en "F2.6 LIVE DROGE RUN GESLAAGD" |
+
+`verify-select.sh f1cee73` selecteert voor `07c078a` alleen `check.sh`; die draait de server.
+Zelfcontrole: 1 punt hersteld (Correct: de nagebootste route las de stand via `route.fetch`,
+dat de API niet bereikt; nu via de browser-origin).

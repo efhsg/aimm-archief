@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ConceptLabel, conceptName, type LatestSnapshot } from "@/components/dossier-overview";
+import { FIGURES, conceptName, figure, type LatestSnapshot } from "@/components/dossier-overview";
 import { groupDigits } from "@/components/security-confirmation";
-import { Badge, Empty, Loading, formatDateTime } from "@/components/ui";
+import { Badge, Empty, Loading, StatusLine, formatDate, formatDateTime, formatPeriod } from "@/components/ui";
 import {
   errorMessage,
   getSnapshot,
@@ -48,8 +48,30 @@ function amount(value: string, currency: string | null): string {
 }
 
 function where(item: { period: SnapshotValueInfo["period"]; on_date: string | null }): string {
-  if (item.period) return `${item.period.kind} ${item.period.label} (${item.period.start} t/m ${item.period.end})`;
-  return item.on_date ? `op ${item.on_date}` : "kalender";
+  if (item.period) return `${item.period.kind} ${item.period.label} (${formatPeriod(item.period.start, item.period.end)})`;
+  return item.on_date ? `op ${formatDate(item.on_date)}` : "kalender";
+}
+
+// De kolom Boekjaar: het label van een boekjaar, anders soort en label, of de datum.
+function year(item: SnapshotValueInfo): string {
+  if (item.period) return item.period.kind === "boekjaar" ? item.period.label : `${item.period.kind} ${item.period.label}`;
+  return item.on_date ? formatDate(item.on_date) : "—";
+}
+
+function name(concept: string) {
+  const known = conceptName(concept);
+  return known ?? <span className="mono">{concept}</span>;
+}
+
+// Herkomst als korte tekst. `bevestigd` is de opslagcode voor een automatische opname en
+// beweert geen onafhankelijke tweede bron; documentonderbouwing staat er apart bij.
+function provenance(value: SnapshotValueInfo, rule: string | null): string {
+  if (value.origin === "keuze") return `keuze: ${value.choice_reason ?? "zonder reden"}`;
+  const source = value.sources[0]?.source;
+  const label = source ? SOURCE_LABEL[source] : value.origin;
+  if (value.document_confirmed) return `${label}, met documentonderbouwing`;
+  if (rule === ESEF_RULE && source === "esef") return "ESEF, automatisch";
+  return label;
 }
 
 function deviations(count: number): string {
@@ -111,8 +133,8 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
       ({ snapshot, created }) => {
         if (controller.signal.aborted) return;
         setBusy(false);
-        setResult(`Snapshot ${created ? "nieuw" : "bestond al"}: peildatum ${snapshot.reference_date}, ` +
-          `${snapshot.outcome}, ${deviations(snapshot.deviations)}.`);
+        setResult(`Snapshot ${created ? "nieuw" : "bestond al"}: peildatum ${formatDate(snapshot.reference_date)}, ` +
+          `${snapshot.outcome}, ${deviations(snapshot.deviations)} · vastgelegd ${formatDateTime(snapshot.recorded_at)}.`);
         setReload((value) => value + 1);
       },
       (failure: unknown) => {
@@ -126,7 +148,8 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
 
   const dateId = `snapshot-date-${securityId}`;
   return (
-    <section aria-label="Snapshots" className="card">
+    <section aria-label="Snapshots">
+      <div className="card">
       <div className="card-h"><h3>Snapshots</h3></div>
       <div className="card-b">
       <form className="form-row" aria-label="Snapshot maken" onSubmit={submit} noValidate>
@@ -134,45 +157,44 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
         <input id={dateId} type="date" value={referenceDate} disabled={busy}
           onChange={(event) => setReferenceDate(event.target.value)} aria-describedby={`${dateId}-hint`} />
         <button type="submit" className="btn-primary" disabled={busy || !referenceDate}>{busy ? "Bezig…" : "Snapshot maken"}</button>
-        <p id={`${dateId}-hint`} className="muted">
-          De peildatum bepaalt welke perioden de volledigheidscontrole vraagt. Het snapshot gebruikt de huidige
-          bevestiging en keuzes, ook bij een eerdere peildatum.
-        </p>
-        {result && <p role="status">{result}</p>}
-        {error && <p role="alert">{error}</p>}
+        <span id={`${dateId}-hint`} className="muted">
+          Een snapshot legt de nu bevestigde waarden vast en verandert daarna nooit.</span>
       </form>
+      {result && <StatusLine>{result}</StatusLine>}
+      {error && <p role="alert">{error}</p>}
       {list.status === "loading" && <Loading>Snapshots laden…</Loading>}
       {list.status === "error" && (
         <div role="alert"><p>{list.message}</p>
           <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
             Opnieuw proberen</button></div>
       )}
-      {list.status === "ready" && (list.snapshots.length === 0 ? (
-        <Empty title="Geen snapshots">Nog geen snapshots.</Empty>
-      ) : (<>
+      {list.status === "ready" && list.snapshots.length === 0 && (
+        <Empty title="Nog geen snapshots">Het eerste snapshot vult de kerncijfers in het overzicht.</Empty>
+      )}
+      </div>
+      {list.status === "ready" && list.snapshots.length > 0 && (
         <div className="table-box">
-        <table className="table" aria-label="Snapshotlijst">
+        <table className="table table-stack" aria-label="Snapshotlijst">
           <thead><tr>
-            <th scope="col">Peildatum</th><th scope="col">Catalogusversie</th><th scope="col">Uitkomst</th>
-            <th scope="col" className="num">Afwijkingen</th><th scope="col">Vastgelegd</th>
+            <th scope="col">Peildatum</th><th scope="col">Uitkomst</th>
+            <th scope="col" className="num">Afwijkingen</th><th scope="col">Vastgelegd</th><th scope="col">Catalogus</th>
           </tr></thead>
           <tbody>{list.snapshots.map((snapshot) => (
             <tr key={snapshot.id} aria-current={snapshot.id === selected ? "true" : undefined}>
-              <td><button type="button" className="link" onClick={() => setSelected(snapshot.id)}
-                title={`Snapshot ${snapshot.id} openen`}>{snapshot.reference_date}</button></td>
-              <td>{snapshot.catalog_version}</td>
+              <td><button type="button" className="link" aria-expanded={snapshot.id === selected}
+                onClick={() => setSelected(snapshot.id)}>{formatDate(snapshot.reference_date)}</button></td>
               <td>{snapshot.outcome === "onvolledig" ? <Badge>{snapshot.outcome}</Badge> : snapshot.outcome}</td>
-              <td className="num">{snapshot.deviations}</td>
+              <td className="num" data-label="Afwijkingen">{snapshot.deviations}</td>
               <td>{formatDateTime(snapshot.recorded_at)}</td>
+              <td>versie {snapshot.catalog_version}</td>
             </tr>
           ))}</tbody>
         </table>
         </div>
-        <p className="table-hint">Veeg opzij voor de hele tabel.</p>
-      </>))}
+      )}
+      </div>
       {selected && <SnapshotDetail key={selected} securityId={securityId} snapshotId={selected}
         onClose={() => setSelected(null)} onLocked={() => locked.current()} />}
-      </div>
     </section>
   );
 }
@@ -182,6 +204,7 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
 }) {
   const [state, setState] = useState<DetailState>({ status: "loading", id: snapshotId });
   const [retry, setRetry] = useState(0);
+  const [all, setAll] = useState(false);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   useEffect(() => {
@@ -197,80 +220,111 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
     return () => controller.abort();
   }, [securityId, snapshotId, retry]);
 
-  if (state.status === "loading") return <Loading>Snapshot laden…</Loading>;
-  if (state.status === "error") return <div role="alert"><p>{state.message}</p>
-    <button type="button" onClick={() => { setState({ status: "loading", id: snapshotId }); setRetry((value) => value + 1); }}>
-      Opnieuw proberen</button></div>;
+  if (state.status !== "ready") {
+    return <div className="card"><div className="card-h"><h3>Snapshot</h3>
+      <button type="button" className="btn-sm" onClick={onClose}>Sluiten</button></div>
+      <div className="card-b">{state.status === "loading" ? <Loading>Snapshot laden…</Loading> : (
+        <div role="alert"><p>{state.message}</p>
+          <button type="button" onClick={() => { setState({ status: "loading", id: snapshotId }); setRetry((value) => value + 1); }}>
+            Opnieuw proberen</button></div>)}</div></div>;
+  }
   const { snapshot } = state;
   const rule = snapshot.source_rule;
+  // Eerst de vijf begrippen van Kerncijfers, in die volgorde en het nieuwste boekjaar eerst;
+  // "Alles tonen" voegt de andere toe in de volgorde van de API.
+  const rank = (concept: string) => (FIGURES as readonly string[]).indexOf(concept);
+  const figures = snapshot.values.filter((value) => rank(value.concept) >= 0).sort((a, b) =>
+    rank(a.concept) - rank(b.concept) || (b.period?.end ?? b.on_date ?? "").localeCompare(a.period?.end ?? a.on_date ?? ""));
+  const shown = all || figures.length === 0
+    ? [...figures, ...snapshot.values.filter((value) => rank(value.concept) < 0)] : figures;
+  // De eenheid één keer in de regel als alle waarden haar hebben; anders per waarde.
+  const units = new Set(snapshot.values.map((value) => figure(value).unit));
+  const unit = units.size === 1 ? [...units][0] || null : null;
+  const counts = STATUSES.filter((status) => status !== "beschikbaar").flatMap((status) => {
+    const count = snapshot.completeness.filter((item) => item.status === status).length;
+    return count > 0 ? [`${status} ${count}`] : [];
+  });
+  const title = `Snapshot ${formatDate(snapshot.reference_date)}`;
   return (
-    <article aria-label={`Snapshot ${snapshot.reference_date}`} className="box">
-      <h4>Snapshot peildatum {snapshot.reference_date}</h4>
-      <p className="muted">
-        {snapshot.id} · catalogusversie {snapshot.catalog_version} · {snapshot.outcome},{" "}
-        {deviations(snapshot.deviations)} · vastgelegd {formatDateTime(snapshot.recorded_at)}{" "}
-        <button type="button" className="link" onClick={onClose}>Sluiten</button>
+    <article aria-label={title} className="card">
+      <div className="card-h"><h3>{title}</h3>
+        <button type="button" className="btn-sm" onClick={onClose}>Sluiten</button></div>
+      <p className="card-status status-line">
+        {[`${snapshot.values.length} opgenomen ${snapshot.values.length === 1 ? "waarde" : "waarden"}`,
+          ...(unit && snapshot.values.length > 0 ? [unit] : []), ...counts].join(" · ")}
       </p>
-      <h5>Opgenomen waarden ({snapshot.values.length})</h5>
-      {snapshot.values.length === 0 ? <p className="muted">Geen opgenomen waarden.</p> : (
-        <ul aria-label="Opgenomen waarden">{snapshot.values.map((value) => (
-          <SnapshotValueItem key={`${value.concept}|${where(value)}`} value={value} rule={rule?.version ?? null} />
-        ))}</ul>
-      )}
-      <h5>Bronregel en controles</h5>
-      {rule === null ? (
-        <p className="muted">Geen bronregel opgeslagen: dit snapshot is van vóór {ESEF_RULE}.</p>
-      ) : <>
-        <p>Bronregel {rule.version}</p>
-        {rule.checks.length === 0 ? <p className="muted">Geen controles.</p> : (
-          <ul aria-label="Controles">{rule.checks.map((check) => (
-            <li key={`${check.report_id}|${check.start}|${check.end}|${check.currency}`}>
-              filing {check.report_id} {check.start} t/m {check.end} ({check.currency}): <strong>{check.outcome}</strong>
-              {check.difference != null && <> · verschil {exact(check.difference)}</>}
-              {check.tolerance != null && <> · tolerantie {exact(check.tolerance)}</>}
-              {" "}— {check.reason}
+      {shown.length > 0 && <div className="table-box">
+        <table className="table table-stack" aria-label="Opgenomen waarden">
+          <thead><tr><th scope="col">Begrip</th><th scope="col">Boekjaar</th>
+            <th scope="col" className="num">Waarde</th><th scope="col">Herkomst</th></tr></thead>
+          <tbody>{shown.map((value) => {
+            const amount = figure(value);
+            return <tr key={`${value.concept}|${where(value)}`}>
+              <td><strong>{name(value.concept)}</strong></td>
+              <td>{year(value)}</td>
+              <td className="num" data-label="Waarde">{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</td>
+              <td>{provenance(value, rule?.version ?? null)}</td>
+            </tr>;
+          })}</tbody>
+        </table></div>}
+      <div className="card-note card-foot">
+        <span>Getoond {shown.length} van {snapshot.values.length}</span>
+        {figures.length > 0 && figures.length < snapshot.values.length && (
+          <button type="button" className="link" onClick={() => setAll(!all)}>{all ? "Alleen kerncijfers" : "Alles tonen"}</button>)}
+      </div>
+      <div className="card-b">
+        <details>
+          <summary>Controles en herkomst</summary>
+          <dl className="detail">
+            <dt>Snapshot-ID</dt><dd><code>{snapshot.id}</code></dd>
+            <dt>Catalogus</dt><dd>versie {snapshot.catalog_version}</dd>
+            <dt>Vastgelegd</dt><dd>{formatDateTime(snapshot.recorded_at)}</dd>
+            <dt>Bronregel</dt><dd>{rule?.version ?? `geen; dit snapshot is van vóór ${ESEF_RULE}`}</dd>
+          </dl>
+          {rule !== null && <>
+            <h4>Controles</h4>
+            {rule.checks.length === 0 ? <p className="muted">Geen controles.</p> : (
+              <ul aria-label="Controles">{rule.checks.map((check) => (
+                <li key={`${check.report_id}|${check.start}|${check.end}|${check.currency}`}>
+                  filing {check.report_id} {formatPeriod(check.start, check.end)} ({check.currency}): <strong>{check.outcome}</strong>
+                  {check.difference != null && <> · verschil {exact(check.difference)}</>}
+                  {check.tolerance != null && <> · tolerantie {exact(check.tolerance)}</>}
+                  {" "}— {check.reason}
+                </li>
+              ))}</ul>
+            )}
+          </>}
+          <h4>Volledigheidscontrole: {snapshot.outcome}</h4>
+          {STATUSES.map((status) => {
+            const items = snapshot.completeness.filter((item) => item.status === status);
+            if (items.length === 0) return null;
+            return (
+              <details key={status} open={status !== "beschikbaar"}>
+                <summary>{status} ({items.length})</summary>
+                <ul>{items.map((item) => (
+                  <li key={`${item.concept}|${where(item)}`}>
+                    {name(item.concept)} ({item.obligation}) {where(item)}
+                    {item.value !== null && <>: {exact(item.value)}</>}
+                    {item.reasons.length > 0 && <span className="muted"> — {item.reasons.join("; ")}</span>}
+                  </li>
+                ))}</ul>
+              </details>
+            );
+          })}
+          <h4>Bronwaarden</h4>
+          <ul aria-label="Bronwaarden">{snapshot.values.map((value) => (
+            <li key={`${value.concept}|${where(value)}`}>
+              {name(value.concept)} {where(value)}: herkomst {value.origin}
+              {value.origin === "keuze" && <> · keuze {value.choice_id}</>}
+              <ul className="muted">{value.sources.map((source) => (
+                <li key={`${source.source}|${source.origin}|${source.source_path}`}>
+                  {SOURCE_LABEL[source.source]} {amount(source.value, value.currency)} — {source.origin}, {source.source_path}
+                </li>
+              ))}</ul>
             </li>
           ))}</ul>
-        )}
-      </>}
-      <h5>Volledigheidscontrole: {snapshot.outcome}</h5>
-      {STATUSES.map((status) => {
-        const items = snapshot.completeness.filter((item) => item.status === status);
-        if (items.length === 0) return null;
-        return (
-          <details key={status} open={status !== "beschikbaar"}>
-            <summary>{status} ({items.length})</summary>
-            <ul>{items.map((item) => (
-              <li key={`${item.concept}|${where(item)}`}>
-                {conceptName(item.concept) ?? <span className="mono">{item.concept}</span>} ({item.obligation}) {where(item)}
-                {item.value !== null && <>: {exact(item.value)}</>}
-                {item.reasons.length > 0 && <span className="muted"> — {item.reasons.join("; ")}</span>}
-              </li>
-            ))}</ul>
-          </details>
-        );
-      })}
+        </details>
+      </div>
     </article>
-  );
-}
-
-// Herkomst zoals opgeslagen. `bevestigd` is de opslagcode voor een automatische opname en
-// beweert geen onafhankelijke tweede bron; documentonderbouwing staat er apart bij.
-function SnapshotValueItem({ value, rule }: { value: SnapshotValueInfo; rule: string | null }) {
-  const automatic = rule === ESEF_RULE && value.origin === "bevestigd" && value.sources[0]?.source === "esef";
-  return (
-    <li aria-label={`${value.concept} ${where(value)}`}>
-      <p><ConceptLabel concept={value.concept} /> {where(value)}: <span className="mono">{amount(value.value, value.currency)}</span> — herkomst{" "}
-        <span>{value.origin}</span>
-        {automatic && <strong> · ESEF automatisch</strong>}
-        {value.origin === "keuze" && <> · keuze {value.choice_id}: {value.choice_reason}</>}
-        <span className="muted"> · {value.document_confirmed ? "met documentonderbouwing" : "geen documentonderbouwing"}</span>
-      </p>
-      <ul className="muted">{value.sources.map((source) => (
-        <li key={`${source.source}|${source.origin}|${source.source_path}`}>
-          {SOURCE_LABEL[source.source]} {amount(source.value, value.currency)} — {source.origin}, {source.source_path}
-        </li>
-      ))}</ul>
-    </li>
   );
 }

@@ -169,7 +169,7 @@ export function ConceptLabel({ concept }: { concept: string }) {
 }
 
 // Kerncijfers en Dekking: deze vijf begrippen.
-const FIGURES = [
+export const FIGURES = [
   "netto_omzet", "bedrijfsresultaat_ifrs", "resultaat_voor_belasting", "nettowinst_gewone_aandeelhouders",
   "leasebetalingen",
 ] as const;

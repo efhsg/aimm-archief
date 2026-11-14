@@ -98,6 +98,11 @@ export function formatDate(value: string): string {
   return date.toLocaleDateString("nl-NL", { dateStyle: "medium" });
 }
 
+// Een periode, "30 dec 2024 – 28 dec 2025": twee datums via formatDate, met een halve kastlijn.
+export function formatPeriod(start: string, end: string): string {
+  return `${formatDate(start)} – ${formatDate(end)}`;
+}
+
 // De uitkomst van een handeling: één regel, met het tijdstip in de tekst.
 export function StatusLine({ children }: { children: ReactNode }) {
   return <p role="status" className="status-line">{children}</p>;

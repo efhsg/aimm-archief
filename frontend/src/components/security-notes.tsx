@@ -409,13 +409,13 @@ export function SecurityNotes({ securityId, locked, onLocked, open = null, onRep
   }, [edited]);
 
   return (
-    <section aria-label="Notities" className="card">
-      <div className="card-h"><h3>Notities</h3></div>
-      <div className="card-b notes-layout">
-        <div className="notes-list">
+    <section aria-label="Notities" className="notes-layout">
+      <div className="card notes-list">
+        <div className="card-h"><h3>Notities</h3>
+          <button type="button" onClick={() => leave(openNew)}>Nieuwe notitie</button></div>
+        <div className="card-b">
           <NoteSearch securityId={securityId} onOpen={(noteId) => leave(() => openNote(noteId))}
             onLocked={() => lock.current()} />
-          <button type="button" onClick={() => leave(openNew)}>Nieuwe notitie</button>
           {list.status === "loading" && <Loading>Notities laden…</Loading>}
           {list.status === "error" && <div role="alert"><p>{list.message}</p>
             <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
@@ -429,7 +429,7 @@ export function SecurityNotes({ securityId, locked, onLocked, open = null, onRep
                 <li key={note.id}>
                   <button type="button" className="link" aria-current={opened?.id === note.id ? "true" : undefined}
                     onClick={() => leave(() => openNote(note.id))}>{note.title}</button>
-                  <span className="muted">Laatst gewijzigd {formatDateTime(note.updated_at)}</span>
+                  <span className="muted">Gewijzigd {formatDateTime(note.updated_at)}</span>
                 </li>
               ))}
             </ul>
@@ -437,21 +437,10 @@ export function SecurityNotes({ securityId, locked, onLocked, open = null, onRep
           {message && <p role="status">{message}</p>}
           {loading && <p role="status">Notitie laden…</p>}
         </div>
-        {opened && (
-          <div className="notes-editor">
-            <label htmlFor="note-title">Onderzoeksvraag</label>
-            <input id="note-title" maxLength={200} value={title} placeholder="Welke vraag onderzoek je?"
-              onChange={(event) => { setTitle(event.target.value); edited(); }} />
-            <NoteEditor key={opened.key} securityId={securityId} content={opened.content}
-              labels={opened.labels} documents={documents} onChange={onChange} />
-            <div className="form-row">
-              <button type="button" className="btn-primary" disabled={locked || save.status === "saving"}
-                onClick={() => void store()}>Opslaan</button>
-              {dirty && <span className="unsaved">Niet opgeslagen</span>}
-              {!dirty && save.status === "saved" && <span role="status">Opgeslagen</span>}
-              {save.status === "saving" && <span role="status">Opslaan…</span>}
-              {opened.id !== null && <button type="button" className="note-delete" onClick={remove}>Verwijderen</button>}
-            </div>
+      </div>
+      {opened && (
+        <div className="card notes-editor">
+          <div className="card-b">
             {save.status === "error" && <p role="alert">{save.message}</p>}
             {locked && dirty && (
               <p role="alert">De sessie is verlopen of vergrendeld. Je tekst staat nog in de editor; ontgrendel en sla opnieuw op.</p>
@@ -465,9 +454,23 @@ export function SecurityNotes({ securityId, locked, onLocked, open = null, onRep
                 <button type="button" onClick={loadLatest}>Nieuwe versie laden</button>
               </div>
             )}
+            <label htmlFor="note-title">Titel</label>
+            <input id="note-title" maxLength={200} value={title}
+              onChange={(event) => { setTitle(event.target.value); edited(); }} />
+            <NoteEditor key={opened.key} securityId={securityId} content={opened.content}
+              labels={opened.labels} documents={documents} onChange={onChange} />
           </div>
-        )}
-      </div>
+          {/* Voetregel: opslaan en de stand links, verwijderen apart rechts en nooit gevuld. */}
+          <div className="card-note note-foot">
+            <button type="button" className="btn-primary" disabled={locked || save.status === "saving"}
+              onClick={() => void store()}>Opslaan</button>
+            {dirty && <span className="unsaved">Niet opgeslagen</span>}
+            {!dirty && save.status === "saved" && <span role="status">Opgeslagen</span>}
+            {save.status === "saving" && <span role="status">Opslaan…</span>}
+            {opened.id !== null && <button type="button" className="note-delete" onClick={remove}>Verwijderen</button>}
+          </div>
+        </div>
+      )}
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
     </section>
   );
