@@ -3005,3 +3005,41 @@ frontenddelen ervan.
 
 Open: de acceptatietest van de eigenaar (echte PDF van Ahold Delhaize, pagina 3) is niet door de
 bouwer gedraaid. De artboardvergelijking gebruikt nagebootste documenten.
+
+## Redesign C2 documenten — herstel R1-F1 (14 november 2026)
+
+Branch `delivery/run-144-redesign-c2-documenten`, start van het herstel `78a345d`, herstel in
+`c472d01`.
+
+### R1-F1 — acties onbereikbaar na Tekst sluiten op een telefoon
+
+Geschonden regel: spec, Resultaat 2 en 1. Bij het geopende document staan de acties, en op een
+telefoon gaat "Tekst sluiten" terug naar de lijst. Op 375 px vervangt de lezer de lijst; "Tekst
+sluiten" wiste de selectie. Daardoor waren Opnieuw uitlezen, Brontype wijzigen, Downloaden en
+Verwijderen voor een gereed uitgelezen document nergens te bereiken.
+
+Herstel in `frontend/src/components/security-documents.tsx`: "Tekst sluiten" verbergt alleen de
+lezer (`closed`); het document blijft open met zijn acties, zoals het artboard
+Telefoon-Documentenlijst-nieuw toont. Een klik op de naam van dat document opent de lezer
+opnieuw, op positie 1, en leest de lijst opnieuw. Een klik op de naam terwijl de lezer open is,
+sluit het document zoals voorheen. Dit geldt op elke breedte: op 1280 px krijgt de lijst na
+"Tekst sluiten" de volle breedte met de acties bij het open document. `aria-controls` verwijst
+alleen naar een lezer die er staat.
+
+`frontend/tests/document-reader.ts` controleert nu op 375 px na "Tekst sluiten" dat het document
+open blijft (`aria-expanded="true"`), dat de vier acties zichtbaar zijn, en dat de naam de lezer
+opnieuw opent op passage 1. De bestaande stappen (sluiten en opnieuw openen, foutherstel,
+acties zonder lezer) blijven ongewijzigd en slagen.
+
+Zelfcontrole: geen punten.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint` op de gewijzigde bestanden | werkboom vóór `c472d01` | 0 | `artifacts/c2/static-herstel.log` |
+| `sh scripts/verify-select.sh 78a345d` | `c472d01` | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `c472d01` | 0 | `artifacts/verify-f2.1-20261114T143440Z.log` ("F2.1 VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | `c472d01` | 0 | `artifacts/verify-browser-20261114T143440Z.log` ("1 passed", "BROWSER VERIFICATIE GESLAAGD") |
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`).
