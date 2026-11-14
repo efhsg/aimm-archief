@@ -159,6 +159,12 @@ export function conceptName(concept: string): string | null {
   return Object.hasOwn(CONCEPT_NAMES, concept) ? CONCEPT_NAMES[concept] ?? null : null;
 }
 
+// Een begrip als vet tekstlabel: de Nederlandse naam, of de sleutel in mono als die onbekend is.
+export function ConceptLabel({ concept }: { concept: string }) {
+  const name = conceptName(concept);
+  return <strong className={name === null ? "mono" : undefined}>{name ?? concept}</strong>;
+}
+
 // Kerncijfers en Dekking: deze vijf begrippen.
 const FIGURES = [
   "netto_omzet", "bedrijfsresultaat_ifrs", "resultaat_voor_belasting", "nettowinst_gewone_aandeelhouders",
@@ -375,6 +381,15 @@ function sourceState(report: PartReport | undefined): Source["state"] {
   return !report || report.loading ? "loading" : "ready";
 }
 
+// Te doen steunt bij Bevestiging ook op de boekjaarkalender (het kalenderpunt): zolang die
+// laadt of niet kon laden, zijn de punten van Bevestiging onbekend.
+function todoState(part: Part, report: PartReport | undefined): Source["state"] {
+  const state = sourceState(report);
+  if (part !== "bevestiging" || state !== "ready") return state;
+  if (report?.years === "failed") return "failed";
+  return report?.years === undefined ? "loading" : "ready";
+}
+
 const PHONE_LIMIT = 3;
 
 // `primary`: het eerste punt krijgt de primaire knop; niet zolang Inrichten er staat, dat
@@ -382,7 +397,7 @@ const PHONE_LIMIT = 3;
 function Todo({ reports, primary }: { reports: Reports; primary: boolean }) {
   const [all, setAll] = useState(false);
   const sources: Source[] = (["documenten", "bevestiging", "bedrijfsdata"] as const).map((part) =>
-    ({ name: label(part), see: label(part), state: sourceState(reports[part]) }));
+    ({ name: label(part), see: label(part), state: todoState(part, reports[part]) }));
   const ready = sources.every((source) => source.state === "ready");
   const points = allPoints(reports);
   const note = reports.bevestiging?.usable?.note;

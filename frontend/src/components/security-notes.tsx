@@ -172,6 +172,12 @@ export function SecurityNotes({ securityId, locked, onLocked, open = null, onRep
   useEffect(() => { lock.current = onLocked; }, [onLocked]);
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
+  // Vergrendelen maakt de lijst oud: na ontgrendelen geldt alleen een nieuwe lezing.
+  const [wasLocked, setWasLocked] = useState(locked);
+  if (wasLocked !== locked) {
+    setWasLocked(locked);
+    if (locked) setReload((value) => value + 1);
+  }
   const read = `${securityId}|${reload}`;
   useEffect(() => {
     if (list.status === "error") reported.current?.({ points: [], failed: true });

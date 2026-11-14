@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import type { LatestSnapshot } from "@/components/dossier-overview";
+import { ConceptLabel, conceptName, type LatestSnapshot } from "@/components/dossier-overview";
 import { groupDigits } from "@/components/security-confirmation";
 import { Badge, Empty, Loading, formatDateTime } from "@/components/ui";
 import {
@@ -77,6 +77,8 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
   const latest = useRef(onLatest);
   useEffect(() => { latest.current = onLatest; }, [onLatest]);
   useEffect(() => {
+    // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
+    if (list.status === "loading") latest.current?.({ status: "loading" });
     if (list.status === "error") latest.current?.({ status: "error" });
     if (list.status === "ready") {
       latest.current?.(list.read === reload ? { status: "ready", id: list.snapshots[0]?.id ?? null } : { status: "loading" });
@@ -240,7 +242,7 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
             <summary>{status} ({items.length})</summary>
             <ul>{items.map((item) => (
               <li key={`${item.concept}|${where(item)}`}>
-                {item.concept} ({item.obligation}) {where(item)}
+                {conceptName(item.concept) ?? <span className="mono">{item.concept}</span>} ({item.obligation}) {where(item)}
                 {item.value !== null && <>: {exact(item.value)}</>}
                 {item.reasons.length > 0 && <span className="muted"> — {item.reasons.join("; ")}</span>}
               </li>
@@ -258,7 +260,7 @@ function SnapshotValueItem({ value, rule }: { value: SnapshotValueInfo; rule: st
   const automatic = rule === ESEF_RULE && value.origin === "bevestigd" && value.sources[0]?.source === "esef";
   return (
     <li aria-label={`${value.concept} ${where(value)}`}>
-      <p><strong className="mono">{value.concept}</strong> {where(value)}: <span className="mono">{amount(value.value, value.currency)}</span> — herkomst{" "}
+      <p><ConceptLabel concept={value.concept} /> {where(value)}: <span className="mono">{amount(value.value, value.currency)}</span> — herkomst{" "}
         <span>{value.origin}</span>
         {automatic && <strong> · ESEF automatisch</strong>}
         {value.origin === "keuze" && <> · keuze {value.choice_id}: {value.choice_reason}</>}

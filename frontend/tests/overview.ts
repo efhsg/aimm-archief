@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
 // Het overzicht met een snapshot, nagebootste API: verloop per begrip, samengevoegde punten in
-// Te doen, Dekking, `Loading` bij een herlezing van Bevestiging en Notities, en Openen bij
-// Laatste notitie met de vraag bij onopgeslagen tekst.
+// Te doen, Dekking, `Loading` bij een herlezing van Bevestiging, de boekjaarkalender en Notities
+// en na ontgrendelen, en Openen bij Laatste notitie met de vraag bij onopgeslagen tekst.
 export async function verifyOverview(page: Page) {
   const securityId = "77777777-7777-4777-8777-777777777777";
   const base = `/api/v1/securities/${securityId}`;
@@ -62,6 +62,7 @@ export async function verifyOverview(page: Page) {
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const method = route.request().method();
+    if (path === "/api/v1/auth/lock" || path === "/api/v1/auth/unlock") return route.fulfill({ status: 204 });
     if (path === base) return route.fulfill({ json: {
       id: securityId, name: "Overzichttest", symbol: "OVZ", exchange: "XAMS", currency: "EUR",
       is_fictitious: true, company_id: securityId, company_name: "Overzichttest", isin: null, share_class: null,
@@ -89,10 +90,12 @@ export async function verifyOverview(page: Page) {
       proposals = [];
       return route.fulfill({ status: 201, json: {} });
     }
+    if (path === `${base}/fiscal-calendar`) await gates.calendar;
     if (path === `${base}/fiscal-calendar`) return route.fulfill({ json: { missing: [], proposals,
       calendar: confirmation.calendar.map((item) => ({ ...item, company_id: securityId, eodhd_key: null,
         recorded_at: at })) } });
     if (path === `${base}/snapshots`) {
+      await gates.snapshots;
       const { id, reference_date, catalog_version, outcome, deviations, recorded_at } = snapshot;
       return route.fulfill({ json: [{ id, reference_date, catalog_version, outcome, deviations, recorded_at }] });
     }
@@ -134,9 +137,16 @@ export async function verifyOverview(page: Page) {
   await expect(coverage.getByRole("table").getByText("bruikbaar", { exact: true })).toHaveCount(1);
   await expect(latest).toContainText("Marge en leaseverplichtingen");
 
-  // Bevestiging leest opnieuw na het bevestigen van een boekjaar: Te doen en Dekking laden.
-  hold("confirmation");
+  // Bevestiging toont het begrip met zijn Nederlandse naam; de toegankelijke naam blijft de sleutel.
   await tab("Bevestiging").click();
+  await expect(main.getByRole("listitem", { name: /^resultaat_voor_belasting boekjaar 2025/ }).getByText(
+    "Resultaat voor belasting", { exact: true })).toBeVisible();
+
+  // Bevestiging leest opnieuw na het bevestigen van een boekjaar: Te doen en Dekking laden.
+  // Is Bevestiging er weer maar de boekjaarkalender nog niet, dan laadt Te doen nog (het
+  // kalenderpunt is onbekend); Dekking steunt alleen op Bevestiging.
+  hold("confirmation");
+  hold("calendar");
   await main.getByRole("button", { name: "1 boekjaar bevestigen", exact: true }).click();
   await tab("Overzicht").click();
   await expect(todo.getByRole("status")).toContainText("Te doen laden…");
@@ -144,6 +154,8 @@ export async function verifyOverview(page: Page) {
   await expect(coverage).not.toContainText("bruikbaar");
   release("confirmation");
   await expect(coverage).toContainText("1 van 10 bruikbaar");
+  await expect(todo.getByRole("status")).toContainText("Te doen laden…");
+  release("calendar");
   await expect(todo.getByText("Leasebetalingen 2024–2025", { exact: true })).toHaveCount(1);
 
   // Notities leest opnieuw na opslaan: Laatste notitie laadt.
@@ -170,6 +182,23 @@ export async function verifyOverview(page: Page) {
   await expect(title).toHaveValue("Proef met wijziging");
   await ask.getByRole("button", { name: "Verwerpen" }).click();
   await expect(title).toHaveValue("Marge en leaseverplichtingen");
+
+  // Na vergrendelen en ontgrendelen lezen Notities en Snapshots opnieuw: Laatste notitie en
+  // Kerncijfers laden en tonen daarna de nieuwe stand, niet de vorige.
+  hold("notes");
+  hold("snapshots");
+  notes = [...notes, note("99999999-9999-4999-8999-999999999994", "Na ontgrendelen", "2026-11-14T08:00:00Z")];
+  await page.getByRole("banner").getByRole("button", { name: "Vergrendelen" }).click();
+  await main.getByLabel("API-sleutel").fill("fixture-sleutel");
+  await main.getByRole("button", { name: "Ontgrendelen" }).click();
+  await tab("Overzicht").click();
+  await expect(latest.getByRole("status")).toContainText("Laatste notitie laden…");
+  await expect(overview.getByRole("region", { name: "Kerncijfers", exact: true }).getByRole("status"))
+    .toContainText("Kerncijfers laden…");
+  release("notes");
+  release("snapshots");
+  await expect(latest).toContainText("Na ontgrendelen");
+  await expect(figuresTable).toBeVisible();
 
   // Op 375 px loopt het overzicht niet over.
   await page.setViewportSize({ width: 375, height: 800 });

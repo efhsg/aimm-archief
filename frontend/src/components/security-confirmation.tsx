@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FiscalCalendarStep } from "@/components/fiscal-calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import type { CoverageFacts, PartReport, TodoPoint } from "@/components/dossier-overview";
+import { ConceptLabel, type CoverageFacts, type PartReport, type TodoPoint } from "@/components/dossier-overview";
 import { calendarPoint, type YearFacts } from "@/components/dossier-setup";
 import { Badge, Loading, formatDateTime } from "@/components/ui";
 
@@ -263,7 +263,7 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
   const choice = row.current_choice;
   return (
     <li aria-label={`${row.concept} ${where(row)}`}>
-      <p><strong className="mono">{row.concept}</strong> {where(row)}: <Badge>{row.status}</Badge>
+      <p><ConceptLabel concept={row.concept} /> {where(row)}: <Badge>{row.status}</Badge>
         {row.choice_needed && <Badge>keuze nodig</Badge>}
         {row.automatic && <span className="muted"> — ESEF telt automatisch, zonder keuze</span>}
         {row.reason && <span className="muted"> — {row.reason}</span>}

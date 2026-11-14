@@ -262,6 +262,8 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
   useEffect(() => {
+    // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
+    if (list.status === "loading") reported.current?.({ points: [], loading: true });
     if (list.status === "error") reported.current?.({ points: [], failed: true });
     if (list.status === "ready") reported.current?.(report(list.documents));
   }, [list]);
