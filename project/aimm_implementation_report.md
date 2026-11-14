@@ -2354,7 +2354,7 @@ Zelfcontrole: normaal pad (eerste `open()`, vanaf een ander dossier) en faalgeva
 
 ## Redesign B2 overzicht — bouw (14 november 2026)
 
-Opdracht: [redesign-b2-overzicht](../.ai/features/redesign-b2-overzicht/spec.md), SHA-256
+Opdracht: [redesign-b2-overzicht](../.ai/features/.archive/redesign-b2-overzicht/spec.md), SHA-256
 `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1b2894`. Broncommit `4410db5`.
 Codecommits: `fb48e95` (bouw), `edad744` (test en knopgrootte), `047e778` (dekkingsraster op
 een telefoon).

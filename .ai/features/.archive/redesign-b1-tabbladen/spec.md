@@ -3,7 +3,7 @@
 **Sluit:** geen acceptatie-ID; eerste deel van bundel B uit de
 [bouwvolgorde van het redesign](../../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
 Bevindingen B4 en B7a uit de [UX-evaluatie](../../../../project/evaluaties/fase-2/ux-ui.md).
-Het tweede deel, het overzicht, staat in [B2](../../redesign-b2-overzicht/spec.md) en volgt hierna.
+Het tweede deel, het overzicht, staat in [B2](../redesign-b2-overzicht/spec.md) en volgt hierna.
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de open vragen en de keuzes.
 **Ontwerp:** artboards Dossier-nieuw, Telefoon-Dossier-nieuw en hun donkere varianten (kop en
@@ -154,5 +154,5 @@ Herstelrondes: 2
 ## Buiten deze opdracht
 
 - De inhoud van Overzicht: kerncijfers met verloop, dekking, Laatste notitie en het weghalen
-  van de tegels ([B2](../../redesign-b2-overzicht/spec.md)).
+  van de tegels ([B2](../redesign-b2-overzicht/spec.md)).
 - De inhoud van de andere onderdelen (bundel C).

@@ -95,7 +95,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
   - [x] **A. Basis en schermen buiten het dossier** — [Spec](../.ai/features/.archive/redesign-a-basis/spec.md). Gebouwd in run 137 (review PASS na één herstelronde, acceptatie ONVOLLEDIG: geen donkere artboards voor deze schermen), op 14 november door Erwin geaccepteerd en gereleased (merge `3d4e819`, `artifacts/release-20261114T013642Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-a-basis/implementation/report.md).
   - [ ] **B. Dossier als tabbladen en Overzicht** — in twee specs.
     - [x] **B1. Tabbladen** — [Spec](../.ai/features/.archive/redesign-b1-tabbladen/spec.md). Gebouwd in run 140 (review PASS na twee herstelrondes, acceptatie AKKOORD), op 14 november door Erwin geaccepteerd en gereleased (merge `4c8f3d8`, `artifacts/release-20261114T031230Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-b1-tabbladen/implementation/report.md).
-    - [ ] **B2. Overzicht** — [Spec](../.ai/features/redesign-b2-overzicht/spec.md); eerstvolgende.
+    - [ ] **B2. Overzicht** — [Spec](../.ai/features/.archive/redesign-b2-overzicht/spec.md); eerstvolgende.
   - [ ] **C. Dossieronderdelen**
   - [ ] **D. Koers en dividend**
 

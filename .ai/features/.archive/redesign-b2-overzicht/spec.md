@@ -1,17 +1,17 @@
 # Redesign B2 — Overzicht
 
 **Sluit:** geen acceptatie-ID; tweede deel van bundel B uit de
-[bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
-Bevinding B7 uit de [UX-evaluatie](../../../project/evaluaties/fase-2/ux-ui.md).
-**Volgt op:** [B1 Tabbladen](../.archive/redesign-b1-tabbladen/spec.md); start pas na de release daarvan.
+[bouwvolgorde van het redesign](../../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
+Bevinding B7 uit de [UX-evaluatie](../../../../project/evaluaties/fase-2/ux-ui.md).
+**Volgt op:** [B1 Tabbladen](../redesign-b1-tabbladen/spec.md); start pas na de release daarvan.
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de open vragen en de keuzes.
 **Ontwerp:** artboards Dossier-nieuw, Dossier-nieuw-donker, Telefoon-Dossier-nieuw (en
 -donker), Dossier-inrichten-nieuw en Telefoon-Dossier-inrichten-nieuw. Koers en Dividend op die
 artboards horen bij bundel D. Screenshots buiten Git in
 `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij de start naar
-`artifacts/redesign-ui/` in de worktree. UI-regels: [ui.md](../../../.claude/rules/ui.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+`artifacts/redesign-ui/` in de worktree. UI-regels: [ui.md](../../../../.claude/rules/ui.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Open vragen uit redesign-ui.md
 
@@ -106,7 +106,7 @@ screenshots van het Overzicht op 1280 en 375 px, licht en donker.
 
 ### 8. ui.md
 
-In [ui.md](../../../.claude/rules/ui.md), uit de voorstellen van redesign-ui.md:
+In [ui.md](../../../../.claude/rules/ui.md), uit de voorstellen van redesign-ui.md:
 
 - **Grafiek**: staven beginnen bij nul; een grafiek heeft een toegankelijke naam met de waarden;
   kleur draagt geen betekenis zonder teken of tekst; het scherm tekent alleen waarden die de API
