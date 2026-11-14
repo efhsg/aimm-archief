@@ -131,6 +131,21 @@ function extractionLabel(document: DocumentInfo): string {
   }
 }
 
+// Het aantal pagina's of passages van een uitgelezen document.
+function itemCount(document: DocumentInfo): string {
+  const items = document.extraction?.item_count ?? 0;
+  return document.media_type === "application/pdf"
+    ? count(items, "pagina", "pagina's") : count(items, "passage", "passages");
+}
+
+// De extractieregel staat er alleen als hij meer zegt dan badge en aantal: niet uitgelezen,
+// bezig, mislukt, geen tekst, of pagina's zonder tekst in een PDF.
+function showExtractionLabel(document: DocumentInfo): boolean {
+  const extraction = document.extraction;
+  return extraction?.status !== "gereed" ||
+    (document.media_type === "application/pdf" && (extraction.empty_count ?? 0) > 0);
+}
+
 // Badge voor de extractiestatus; de tekst ernaast blijft de uitleg.
 const EXTRACTION_BADGE: Record<DocumentExtraction["status"], string> = {
   gereed: "extractie gereed", bezig: "extractie bezig", geen_tekst: "geen tekst", mislukt: "mislukt",
@@ -234,7 +249,8 @@ function DocumentSearch({ securityId, onOpen, onLocked }: {
 // corrigeren, ophalen als download, de tekstextractie met status en opnieuw starten, en
 // verwijderen na bevestiging. Verwijst een waarneming naar het document, dan trekt de API
 // het in: het blijft staan en te lezen, met de status ingetrokken en zonder Verwijderen.
-// Een document opent nooit in de pagina; de browser bewaart het als bestand.
+// De bestandsnaam opent een document: dan staan de acties erbij en, na het uitlezen, de lezer.
+// Downloaden bewaart het document als bestand; het opent nooit als pagina.
 // `open` opent bij het laden de leesweergave van één document op een beginpositie, zoals
 // de vindplaats van een waarneming in de bevestiging.
 export function SecurityDocuments({ securityId, open = null, onLocked, onReport }: {
@@ -247,6 +263,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   const [source, setSource] = useState<SourceDraft>(EMPTY_SOURCE);
   const [url, setUrl] = useState("");
   const [urlSource, setUrlSource] = useState<SourceDraft>(EMPTY_SOURCE);
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<{ id: string; draft: SourceDraft } | null>(null);
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
@@ -276,7 +293,9 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
       (documents) => {
         if (controller.signal.aborted) return;
         setList({ status: "ready", documents, read: reload });
-        setReading((id) => documents.some((item) => item.id === id && item.extraction?.status === "gereed") ? id : null);
+        // Het geopende document blijft open zolang het in de lijst staat; de lezer verschijnt
+        // alleen bij een gereed uitgelezen document.
+        setReading((id) => documents.some((item) => item.id === id) ? id : null);
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -362,14 +381,17 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   function extract(document: DocumentInfo) {
     if (action.status === "busy") return;
     run(`Uitlezen van ${document.filename} starten…`,
-      (signal) => startExtraction(securityId, document.id, signal), () => {
-        setReading((id) => id === document.id ? null : id);
+      (signal) => startExtraction(securityId, document.id, signal), (extraction) => {
+        // De nieuwe extractie geldt meteen: de lezer met de oude tekst sluit, ook vóór de
+        // verversing van de lijst.
+        setList((current) => current.status === "ready" ? { ...current, documents: current.documents.map(
+          (item) => item.id === document.id ? { ...item, extraction } : item) } : current);
         setReload((value) => value + 1);
         return `Uitlezen van ${document.filename} is gestart.`;
       });
   }
 
-  // Na bevestiging: de leesweergave en het brontypeformulier van dit document sluiten,
+  // Na bevestiging: het document en zijn brontypeformulier sluiten,
   // en de lijst ververst.
   function remove(document: DocumentInfo) {
     setConfirming(null);
@@ -402,6 +424,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   // Een zoektreffer: de lezer van dat document opent op die positie en komt in beeld.
   function openHit(documentId: string, position: number) {
     setEditing(null);
+    setConfirming(null);
     setStart({ documentId, position });
     setOpened((value) => value + 1);
     setReading(documentId);
@@ -410,70 +433,95 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   const busy = action.status === "busy";
   const reader = list.status === "ready"
     ? list.documents.find((item) => item.id === reading && item.extraction?.status === "gereed") : undefined;
-  // Volgorde in de DOM: zoeken, toevoegen, lezer, lijst. Het raster zet de lijst links, de
-  // lezer rechts en toevoegen onder; de lijst blijft zo het laatste bedienbare deel.
+
+  // Een document openen of sluiten. Openen leest de lijst opnieuw, zodat de lezer de
+  // actuele extractie toont.
+  function toggle(document: DocumentInfo) {
+    setStart(null);
+    setEditing(null);
+    setConfirming(null);
+    setReading(reading === document.id ? null : document.id);
+    if (reading !== document.id) setReload((value) => value + 1);
+  }
+
+  function closeAdd() {
+    setAdding(false);
+    setFile(null);
+    setSource(EMPTY_SOURCE);
+    setUrl("");
+    setUrlSource(EMPTY_SOURCE);
+  }
+
+  // Volgorde in de DOM: zoeken, lijst, lezer. Op een breed scherm staat de lijst links (360 px)
+  // en de lezer rechts. Op een smal scherm vervangt de lezer de lijst tot "Tekst sluiten"; alleen
+  // de regel van het open document blijft erboven, zodat zijn acties bereikbaar zijn.
   return (
-    <section aria-label="Documenten" className="card">
-      <div className="card-h"><h3>Documenten</h3></div>
-      <div className={reader ? "card-b documents-layout has-reader" : "card-b documents-layout"}>
+    <section aria-label="Documenten">
+      <div className={reader ? "documents-layout has-reader" : "documents-layout"}>
       <DocumentSearch securityId={securityId} onOpen={openHit} onLocked={() => locked.current()} />
-      <div className="area-add">
-      <form onSubmit={submit} className="form-row" aria-label="Bestand toevoegen">
-        <label htmlFor="document-file">PDF, HTML of tekstbestand, tot 50 MB</label>
-        <input id="document-file" ref={input} type="file"
-          accept="application/pdf,text/html,text/plain,.pdf,.html,.htm,.txt"
-          disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAction({ status: "idle" }); }} />
-        <SourceFields id="document-source" draft={source} disabled={busy} onChange={setSource} />
-        <button type="submit" disabled={!file || !completeSource(source) || busy}>Toevoegen</button>
-      </form>
-      <form onSubmit={submitUrl} className="form-row" aria-label="Toevoegen vanaf URL">
-        <label htmlFor="document-url">Toevoegen vanaf URL (PDF, HTML of tekst)</label>
-        <input id="document-url" type="url" required maxLength={2048} value={url} disabled={busy}
-          placeholder="https://…" onChange={(event) => { setUrl(event.target.value); setAction({ status: "idle" }); }} />
-        <SourceFields id="document-url-source" draft={urlSource} disabled={busy} onChange={setUrlSource} />
-        <button type="submit" disabled={!url.trim() || !completeSource(urlSource) || busy}>Ophalen</button>
-      </form>
-      {action.status === "busy" && <p role="status">{action.label}</p>}
-      {action.status === "done" && <p role="status">{action.message}</p>}
-      {action.status === "error" && <p role="alert">{action.message}</p>}
+      <div className="area-list card">
+      <div className="card-h">
+        <h3>Alle documenten</h3>
+        {!adding && <button type="button" className="btn-sm" onClick={() => setAdding(true)}>Document toevoegen</button>}
       </div>
-      {reader?.extraction && (
-        <div className="area-reader">
-          <DocumentReader key={`${reader.id}-${opened}`}
-            securityId={securityId} documentId={reader.id}
-            filename={reader.filename} pdf={reader.media_type === "application/pdf"}
-            total={reader.extraction.item_count ?? 1}
-            start={start?.documentId === reader.id ? start.position : 1}
-            reveal={start?.documentId === reader.id} onLocked={onLocked} />
+      {adding && (
+        <div className="documents-add">
+          <form onSubmit={submit} className="form-row" aria-label="Bestand toevoegen">
+            <label htmlFor="document-file">PDF, HTML of tekstbestand, tot 50 MB</label>
+            <label htmlFor="document-file" className="file-choice">Kies een bestand</label>
+            <input id="document-file" ref={input} type="file"
+              accept="application/pdf,text/html,text/plain,.pdf,.html,.htm,.txt"
+              disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAction({ status: "idle" }); }} />
+            <SourceFields id="document-source" draft={source} disabled={busy} onChange={setSource} />
+            <button type="submit" className="btn-primary" disabled={!file || !completeSource(source) || busy}>Toevoegen</button>
+          </form>
+          <form onSubmit={submitUrl} className="form-row" aria-label="Toevoegen vanaf URL">
+            <label htmlFor="document-url">Toevoegen vanaf URL (PDF, HTML of tekst)</label>
+            <input id="document-url" type="url" required maxLength={2048} value={url} disabled={busy}
+              placeholder="https://…" onChange={(event) => { setUrl(event.target.value); setAction({ status: "idle" }); }} />
+            <SourceFields id="document-url-source" draft={urlSource} disabled={busy} onChange={setUrlSource} />
+            <button type="submit" disabled={!url.trim() || !completeSource(urlSource) || busy}>Ophalen</button>
+          </form>
+          <button type="button" disabled={busy} onClick={closeAdd}>Annuleren</button>
         </div>
       )}
-      <div className="area-list">
-      <h4>Alle documenten</h4>
-      {list.status === "loading" && <Loading>Documenten laden…</Loading>}
-      {list.status === "error" && <div role="alert"><p>{list.message}</p>
+      {action.status !== "idle" && (
+        <div className="card-status">
+          {action.status === "busy" && <p role="status">{action.label}</p>}
+          {action.status === "done" && <p role="status">{action.message}</p>}
+          {action.status === "error" && <p role="alert">{action.message}</p>}
+        </div>
+      )}
+      {list.status === "loading" && <div className="card-b"><Loading>Documenten laden…</Loading></div>}
+      {list.status === "error" && <div className="card-b"><div role="alert"><p>{list.message}</p>
         <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
-          Opnieuw proberen</button></div>}
+          Opnieuw proberen</button></div></div>}
       {list.status === "ready" && list.documents.length === 0 && (
-        <Empty title="Geen documenten">Nog geen documenten.</Empty>
+        <div className="card-b"><Empty title="Geen documenten">Nog geen documenten.</Empty></div>
       )}
       {list.status === "ready" && list.documents.length > 0 && (
-        <ul className="rows documents" aria-label="Documentenlijst">
-          {list.documents.map((document) => (
-            <li key={document.id}>
-              <button type="button" className="link filename" disabled={busy} onClick={() => download(document)}
-                title={`Downloaden: ${document.filename}`}>
+        <ul className="documents" aria-label="Documentenlijst">
+          {list.documents.map((document) => {
+            const isOpen = reading === document.id;
+            const readable = document.extraction?.status === "gereed";
+            return (
+            <li key={document.id} className={isOpen ? "is-open" : undefined}>
+              <button type="button" className="link filename" aria-expanded={isOpen}
+                aria-controls={reader?.id === document.id ? `reader-${document.id}` : undefined}
+                onClick={() => toggle(document)}>
                 {document.filename}
               </button>
-              <span>{sourceLabel(document)}</span>
               <span className="muted">
-                {TYPE_LABEL[document.media_type]} · {formatSize(document.size_bytes)} · {formatDateTime(document.added_at)}
+                {[sourceLabel(document), TYPE_LABEL[document.media_type], formatSize(document.size_bytes),
+                  ...(readable ? [itemCount(document)] : [])].join(" · ")}
               </span>
-              <span>
-                {document.extraction && <Badge>{EXTRACTION_BADGE[document.extraction.status]}</Badge>}
-                {extractionLabel(document)}
+              <span className="muted">
+                Toegevoegd {formatDateTime(document.added_at)}
+                {document.extraction && <> <Badge>{EXTRACTION_BADGE[document.extraction.status]}</Badge></>}
               </span>
+              {showExtractionLabel(document) && <span className="muted">{extractionLabel(document)}</span>}
               {document.withdrawn_at && (
-                <span><Badge>ingetrokken</Badge>Ingetrokken op {formatDateTime(document.withdrawn_at)}</span>
+                <span><Badge>ingetrokken</Badge> Ingetrokken op {formatDateTime(document.withdrawn_at)}</span>
               )}
               {document.origins.map((origin) => (
                 <span key={origin.requested_url} className="muted">
@@ -486,29 +534,32 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                   {" "}· opgehaald {formatDateTime(origin.fetched_at)}
                 </span>
               ))}
-              {document.extraction?.status === "gereed" && (
-                <button type="button" className="link" aria-expanded={reading === document.id}
-                  aria-controls={reading === document.id ? `reader-${document.id}` : undefined}
-                  onClick={() => {
-                    setStart(null);
-                    setReading(reading === document.id ? null : document.id);
-                    if (reading !== document.id) setReload((value) => value + 1);
-                  }}>
-                  {reading === document.id ? "Tekst sluiten" : "Tekst lezen"}
-                </button>
+              {isOpen && (
+                <span className="document-actions">
+                  <button type="button" className="link" disabled={busy} onClick={() => extract(document)}
+                    title={`Tekst opnieuw uitlezen: ${document.filename}`}>
+                    {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
+                  </button>
+                  <button type="button" className="link" disabled={busy || editing?.id === document.id}
+                    title={`Brontype wijzigen: ${document.filename}`}
+                    onClick={() => setEditing({ id: document.id, draft: {
+                      type: document.source_type, description: document.source_description ?? "" } })}>
+                    Brontype wijzigen
+                  </button>
+                  <button type="button" className="link" disabled={busy} onClick={() => download(document)}
+                    title={`Downloaden: ${document.filename}`}>
+                    Downloaden
+                  </button>
+                  {!document.withdrawn_at && (
+                    <button type="button" className="link link-danger" disabled={busy}
+                      aria-expanded={confirming === document.id}
+                      title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
+                      Verwijderen
+                    </button>
+                  )}
+                </span>
               )}
-              <button type="button" className="link" disabled={busy} onClick={() => extract(document)}
-                title={`Tekst opnieuw uitlezen: ${document.filename}`}>
-                {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
-              </button>
-              {!document.withdrawn_at && (
-                <button type="button" className="link" disabled={busy}
-                  aria-expanded={confirming === document.id}
-                  title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
-                  Verwijderen
-                </button>
-              )}
-              {editing?.id === document.id ? (
+              {isOpen && editing?.id === document.id && (
                 <form className="form-row box" aria-label={`Brontype van ${document.filename}`}
                   onSubmit={(event) => saveSource(event, document, editing.draft)}>
                   <SourceFields id={`source-${document.id}`} draft={editing.draft} disabled={busy}
@@ -516,15 +567,8 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                   <button type="submit" disabled={!completeSource(editing.draft) || busy}>Opslaan</button>
                   <button type="button" disabled={busy} onClick={() => setEditing(null)}>Annuleren</button>
                 </form>
-              ) : (
-                <button type="button" className="link" disabled={busy}
-                  title={`Brontype wijzigen: ${document.filename}`}
-                  onClick={() => setEditing({ id: document.id, draft: {
-                    type: document.source_type, description: document.source_description ?? "" } })}>
-                  Brontype wijzigen
-                </button>
               )}
-              {confirming === document.id && !busy && (
+              {isOpen && confirming === document.id && !busy && (
                 <div role="dialog" aria-label={`${document.filename} verwijderen`} className="confirm">
                   <p>
                     <strong>{document.filename}</strong> wordt met zijn uitgelezen tekst uit dit dossier
@@ -534,15 +578,27 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                     Verwijst een waarneming naar dit document, dan wordt het in plaats daarvan
                     ingetrokken: het blijft in het dossier en te lezen.
                   </p>
-                  <button type="button" onClick={() => remove(document)}>Definitief verwijderen</button>
                   <button type="button" onClick={() => setConfirming(null)}>Annuleren</button>
+                  <button type="button" className="btn-danger" onClick={() => remove(document)}>Definitief verwijderen</button>
                 </div>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       </div>
+      {reader?.extraction && (
+        <div className="area-reader">
+          <DocumentReader key={`${reader.id}-${opened}`}
+            securityId={securityId} documentId={reader.id}
+            filename={reader.filename} pdf={reader.media_type === "application/pdf"}
+            total={reader.extraction.item_count ?? 1}
+            start={start?.documentId === reader.id ? start.position : 1}
+            reveal={start?.documentId === reader.id} onLocked={onLocked}
+            onClose={() => { setStart(null); setReading(null); }} />
+        </div>
+      )}
       </div>
     </section>
   );

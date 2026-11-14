@@ -12,7 +12,7 @@ export async function verifyDocumentReader(page: Page) {
   });
   const documents = ["gereed", "bezig", "geen_tekst", "mislukt", "zonder", "tekst"].map((name, index) => ({
     id: `22222222-2222-4222-8222-22222222222${index}`, security_id: securityId,
-    filename: `${name}.${name === "tekst" ? "txt" : "pdf"}`,
+    filename: name === "tekst" ? "financial-statements-and-sustainability-notes.txt" : `${name}.pdf`,
     media_type: name === "tekst" ? "text/plain" : "application/pdf",
     size_bytes: 123, sha256: "a".repeat(64), added_at: "2026-11-07T10:00:00Z",
     source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [],
@@ -23,7 +23,9 @@ export async function verifyDocumentReader(page: Page) {
   const pdf = documents[0];
   const text = documents[5];
   if (!pdf || !text) throw new Error("Lezerfixtures ontbreken");
-  const layout = "(x € 1 miljoen)       2025      2024\nNetto-omzet          12.345    11.987\n" + "kolom   ".repeat(50);
+  // Een brede tabelregel en genoeg regels om in het tekstvlak te scrollen.
+  const layout = "(x € 1 miljoen)       2025      2024\nNetto-omzet          12.345    11.987\n" + "kolom   ".repeat(50) +
+    Array.from({ length: 80 }, (_, index) => `\nregel ${index + 1}`).join("");
   const hostile = '<script>window.readerExecuted = true</script><img src=x onerror="window.readerExecuted=true">';
   const passages = [layout, "TWEE", " \n\t\f ", hostile];
   let listReads = 0;
@@ -108,12 +110,19 @@ export async function verifyDocumentReader(page: Page) {
   const docs = page.getByRole("region", { name: "Documenten", exact: true });
   const row = (filename: string) => docs.getByRole("listitem").filter({ has: page.getByRole("button", { name: filename, exact: true }) });
   const pdfRow = row(pdf.filename);
+  const open = (filename: string) => docs.getByRole("button", { name: filename, exact: true });
   const reader = page.getByRole("region", { name: `Tekst van ${pdf.filename}` });
   const number = reader.getByRole("spinbutton", { name: "Pagina", exact: true });
   const previous = reader.getByRole("button", { name: "Vorige", exact: true });
   const next = reader.getByRole("button", { name: "Volgende", exact: true });
   const tabs = page.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
   const tab = (name: string) => tabs.getByRole("link", { name: new RegExp(`^${name}`) });
+  // Aantal regels waarover de tekst van een element loopt.
+  const lines = (el: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+  };
 
   await test.step("vindplaatslink opent Documenten met de lezer op die pagina, zonder hash", async () => {
     await page.goto(`/aandelen/${securityId}?document=${pdf.id}&positie=2`);
@@ -123,20 +132,52 @@ export async function verifyDocumentReader(page: Page) {
   });
   await page.goto(`/aandelen/${securityId}#documenten`);
 
-  await test.step("alleen gereed, openen op 1, navigeren, begrenzen en witruimte", async () => {
-    await expect(docs.getByRole("button", { name: "Tekst lezen", exact: true })).toHaveCount(2);
-    await expect(docs.getByRole("button", { name: "Tekst uitlezen", exact: true })).toHaveCount(1);
-    await expect(docs.getByRole("button", { name: "Opnieuw uitlezen", exact: true })).toHaveCount(5);
-    for (const item of documents.slice(1, 5)) {
-      await expect(row(item.filename).getByRole("button", { name: "Tekst lezen", exact: true })).toHaveCount(0);
+  await test.step("acties alleen bij het geopende document; de naam opent de lezer", async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    for (const item of documents) await expect(open(item.filename)).toHaveAttribute("aria-expanded", "false");
+    for (const name of ["Opnieuw uitlezen", "Tekst uitlezen", "Brontype wijzigen", "Verwijderen", "Downloaden"]) {
+      await expect(docs.getByRole("button", { name, exact: true })).toHaveCount(0);
     }
-    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await expect(docs.getByRole("button", { name: "Tekst lezen", exact: true })).toHaveCount(0);
+    // Een document zonder uitgelezen tekst opent zonder lezer, met zijn acties.
+    for (const item of documents.slice(1, 5)) {
+      await open(item.filename).click();
+      await expect(open(item.filename)).toHaveAttribute("aria-expanded", "true");
+      await expect(row(item.filename).getByRole("button", {
+        name: item.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen", exact: true })).toBeVisible();
+      await expect(docs.getByRole("button", { name: "Brontype wijzigen", exact: true })).toHaveCount(1);
+      await expect(page.getByRole("region", { name: `Tekst van ${item.filename}` })).toHaveCount(0);
+      await open(item.filename).click();
+      await expect(docs.getByRole("button", { name: "Brontype wijzigen", exact: true })).toHaveCount(0);
+    }
+    await open(pdf.filename).click();
     await expect(reader.locator("pre")).toHaveText(layout);
     await expect(reader.locator("pre")).toHaveJSProperty("textContent", layout);
     await expect(number).toHaveValue("1");
     await expect(reader).toContainText("van 4");
     await expect(reader).toContainText("Fysieke pagina in de PDF");
     await expect(previous).toBeDisabled();
+    // Lijst 360 px links, de lezer vult de rest; geen regel loopt het tekstvlak uit.
+    const list = docs.locator(".area-list");
+    const listBox = await list.boundingBox();
+    const readerBox = await reader.boundingBox();
+    const layoutBox = await docs.locator(".documents-layout").boundingBox();
+    expect(listBox?.width).toBe(360);
+    expect(Math.round((readerBox?.x ?? 0) + (readerBox?.width ?? 0))).toBe(Math.round((layoutBox?.x ?? 0) + (layoutBox?.width ?? 0)));
+    expect((readerBox?.x ?? 0)).toBeGreaterThan((listBox?.x ?? 0) + 360);
+    const pre = reader.locator("pre");
+    expect(await pre.evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true);
+    expect(await pre.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await pre.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect(previous).toBeInViewport();
+    await expect(next).toBeInViewport();
+    await expect(pdfRow.getByRole("button", { name: "Opnieuw uitlezen", exact: true })).toBeVisible();
+    await expect(docs.getByRole("button", { name: "Opnieuw uitlezen", exact: true })).toHaveCount(1);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({ path: `test-results/documents-${colorScheme}-desktop.png`, fullPage: true });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
     await next.click();
     await expect(reader.locator("pre")).toHaveText("TWEE");
     await number.fill("3");
@@ -186,28 +227,55 @@ export async function verifyDocumentReader(page: Page) {
 
   await test.step("bladeren en wisselen breken een lopende upload niet af", async () => {
     const upload = docs.getByRole("form", { name: "Bestand toevoegen", exact: true });
+    const fromUrl = docs.getByRole("form", { name: "Toevoegen vanaf URL", exact: true });
+    await expect(upload).toHaveCount(0);
+    await expect(fromUrl).toHaveCount(0);
+    await docs.getByRole("button", { name: "Document toevoegen", exact: true }).click();
+    await expect(fromUrl).toBeVisible();
+    await expect(upload.getByLabel("Kies een bestand")).toHaveAttribute("type", "file");
     await upload.getByLabel("PDF, HTML of tekstbestand, tot 50 MB").setInputFiles({ name: "upload.txt", mimeType: "text/plain", buffer: Buffer.from("synthetisch") });
     await upload.getByLabel("Brontype", { exact: true }).selectOption("jaarverslag");
     await upload.getByRole("button", { name: "Toevoegen", exact: true }).click();
     await expect.poll(() => uploadStarted).toBe(true);
     await previous.click();
     await expect(reader.locator("pre")).toHaveText(layout);
-    await row(text.filename).getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await open(text.filename).click();
     await expect(reader).toHaveCount(0);
     const textReader = page.getByRole("region", { name: `Tekst van ${text.filename}` });
     await expect(textReader.getByRole("spinbutton", { name: "Passage", exact: true })).toHaveValue("1");
     await expect(textReader.locator("pre")).toContainText("Een lange tekstregel");
     await expect(textReader).not.toContainText("Fysieke pagina");
     expect(await textReader.locator("pre").evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("pre-wrap");
-    await page.setViewportSize({ width: 375, height: 812 });
-    expect(await textReader.locator("pre").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await textReader.screenshot({ path: "test-results/reader-text-phone.png" });
     releaseUpload();
     await expect.poll(() => uploadReturned).toBe(true);
     await expect(docs.getByText("upload.txt is toegevoegd als Jaarverslag.", { exact: true })).toBeVisible();
+    await docs.getByRole("button", { name: "Annuleren", exact: true }).click();
+    await expect(fromUrl).toHaveCount(0);
+    // Telefoon: de lezer over de volle breedte, met alleen de regel van het open document en zijn
+    // acties erboven; Tekst sluiten sluit het document en gaat terug naar de lijst zonder acties.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(open(pdf.filename)).toBeHidden();
+    for (const name of ["Opnieuw uitlezen", "Brontype wijzigen", "Downloaden", "Verwijderen"]) {
+      await expect(row(text.filename).getByRole("button", { name, exact: true })).toBeVisible();
+    }
+    expect(await textReader.locator("pre").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await textReader.screenshot({ path: "test-results/reader-text-phone.png" });
+    // Naast een lange bestandsnaam breekt "Sluiten" niet af.
+    expect(await textReader.getByRole("button", { name: "Tekst sluiten", exact: true }).evaluate(lines)).toBe(1);
     await textReader.getByRole("button", { name: "Volgende", exact: true }).click();
     await expect(textReader.getByRole("spinbutton")).toHaveValue("2");
-    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await textReader.getByRole("button", { name: "Tekst sluiten", exact: true }).click();
+    await expect(textReader).toHaveCount(0);
+    await expect(open(text.filename)).toHaveAttribute("aria-expanded", "false");
+    await expect(open(pdf.filename)).toBeVisible();
+    for (const name of ["Opnieuw uitlezen", "Brontype wijzigen", "Downloaden", "Verwijderen"]) {
+      await expect(docs.getByRole("button", { name, exact: true })).toHaveCount(0);
+    }
+    // "Document toevoegen" staat rechts naast de titel, niet eronder.
+    const title = await docs.getByRole("heading", { name: "Alle documenten", exact: true }).boundingBox();
+    const add = await docs.getByRole("button", { name: "Document toevoegen", exact: true }).boundingBox();
+    expect(title && add && add.x > title.x + title.width && add.y < title.y + title.height).toBe(true);
+    await open(pdf.filename).click();
     await expect(number).toHaveValue("1");
     await expect(reader.locator("pre")).toHaveText(layout);
   });
@@ -246,10 +314,17 @@ export async function verifyDocumentReader(page: Page) {
       expect(new URL(page.url()).hash).toBe("#bevestiging");
       await tab("Documenten").click();
       const pre = reader.locator("pre");
-      expect(await pre.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-      expect(await pre.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("pre");
+      expect(await pre.evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true);
+      expect(await pre.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("pre-wrap");
       expect(await pre.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("monospace");
       await reader.screenshot({ path: `test-results/reader-${colorScheme}-phone.png` });
+      // Ook zonder geopend document past het tabblad Documenten op de telefoon.
+      await reader.getByRole("button", { name: "Tekst sluiten", exact: true }).click();
+      await expect(open(pdf.filename)).toBeVisible();
+      await page.screenshot({ path: `test-results/documents-${colorScheme}-phone.png`, fullPage: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await open(pdf.filename).click();
+      await expect(reader.locator("pre")).toHaveText(layout);
     }
     await number.focus();
     await number.press("Tab");
@@ -285,7 +360,8 @@ export async function verifyDocumentReader(page: Page) {
     const textRow = row(text.filename);
     const textReader = page.getByRole("region", { name: `Tekst van ${text.filename}` });
     const dialog = docs.getByRole("dialog", { name: `${text.filename} verwijderen`, exact: true });
-    await textRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(text.filename).click();
     await expect(textReader.locator("pre")).toContainText("Een lange tekstregel");
     await textRow.getByRole("button", { name: "Verwijderen", exact: true }).click();
     await expect(dialog).toContainText(text.filename);
@@ -302,7 +378,7 @@ export async function verifyDocumentReader(page: Page) {
     await expect(textReader).toHaveCount(0);
     await expect(textRow).toHaveCount(0);
     expect(listReads).toBeGreaterThan(readsBeforeDelete);
-    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    await open(pdf.filename).click();
     await expect(reader.locator("pre")).toHaveText(layout);
   });
 
@@ -352,8 +428,14 @@ export async function verifyDocumentReader(page: Page) {
     await expect(reader.getByRole("alert")).toContainText("opnieuw");
     const readsBeforeOpen = listReads;
     failStatus = 0;
-    await pdfRow.getByRole("button", { name: "Tekst sluiten", exact: true }).click();
-    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
+    // Op 1280 px sluit Tekst sluiten het document: de lijst houdt geen acties over.
+    await reader.getByRole("button", { name: "Tekst sluiten", exact: true }).click();
+    await expect(reader).toHaveCount(0);
+    await expect(open(pdf.filename)).toHaveAttribute("aria-expanded", "false");
+    for (const name of ["Opnieuw uitlezen", "Brontype wijzigen", "Downloaden", "Verwijderen"]) {
+      await expect(docs.getByRole("button", { name, exact: true })).toHaveCount(0);
+    }
+    await open(pdf.filename).click();
     await expect.poll(() => listReads).toBeGreaterThan(readsBeforeOpen);
     await expect(number).toHaveValue("1");
     await expect(reader.locator("pre")).toHaveText(layout);
@@ -368,7 +450,7 @@ export async function verifyDocumentReader(page: Page) {
     await expect(docs.getByRole("alert")).toContainText("De database is tijdelijk niet beschikbaar.");
     await expect(number).toHaveValue("2");
     await expect(reader.locator("pre")).toHaveText("TWEE");
-    await expect(pdfRow.getByRole("button", { name: "Tekst sluiten", exact: true })).toBeVisible();
+    await expect(reader.getByRole("button", { name: "Tekst sluiten", exact: true })).toBeVisible();
     extractionStatus = 0;
     extractionStarted = false;
     extractionHeld = new Promise<void>((resolve) => { releaseExtraction = resolve; });
@@ -379,18 +461,17 @@ export async function verifyDocumentReader(page: Page) {
     await previous.click();
     await expect(reader.locator("pre")).toHaveText(layout);
     releaseExtraction();
+    // De nieuwe extractie sluit de lezer meteen; het document blijft open met zijn acties.
     await expect(reader).toHaveCount(0);
-    await expect(pdfRow.getByRole("button", { name: "Tekst lezen", exact: true })).toHaveCount(0);
+    await expect(open(pdf.filename)).toHaveAttribute("aria-expanded", "true");
+    await expect(pdfRow.getByRole("button", { name: "Opnieuw uitlezen", exact: true })).toBeVisible();
     pdf.extraction = extraction("gereed");
-    await expect(pdfRow.getByRole("button", { name: "Tekst lezen", exact: true })).toBeVisible({ timeout: 6_000 });
-    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
-    await expect(reader.locator("pre")).toHaveText(layout);
+    await expect(reader.locator("pre")).toHaveText(layout, { timeout: 6_000 });
+    await expect(number).toHaveValue("1");
     pdf.extraction = extraction("bezig");
     await expect(reader).toHaveCount(0, { timeout: 6_000 });
     pdf.extraction = extraction("gereed");
-    await expect(pdfRow.getByRole("button", { name: "Tekst lezen", exact: true })).toBeVisible({ timeout: 6_000 });
-    await pdfRow.getByRole("button", { name: "Tekst lezen", exact: true }).click();
-    await expect(reader.locator("pre")).toHaveText(layout);
+    await expect(reader.locator("pre")).toHaveText(layout, { timeout: 6_000 });
     failStatus = 401;
     await next.click();
     await expect(page.getByRole("heading", { name: "Ontgrendelen", exact: true })).toBeVisible();

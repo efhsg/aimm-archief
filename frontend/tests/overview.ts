@@ -206,6 +206,9 @@ export async function verifyOverview(page: Page) {
   // Documenten leest opnieuw na opnieuw uitlezen: Te doen laadt en toont daarna geen oud punt.
   await expect(todo).toContainText("mislukt.pdf");
   await tab("Documenten").click();
+  // De acties staan alleen bij het geopende document (C2): open het via de bestandsnaam.
+  await main.getByRole("button", { name: "mislukt.pdf", exact: true }).click();
+  await expect(main.getByRole("button", { name: "Opnieuw uitlezen", exact: true })).toBeVisible();
   hold("documents");
   await main.getByRole("button", { name: "Opnieuw uitlezen", exact: true }).click();
   await tab("Overzicht").click();

@@ -67,6 +67,7 @@ frontend/src/components/securities-view.tsx  verify-browser
 frontend/src/components/dossier-*.tsx     verify-browser
 frontend/src/components/reporting-identity.tsx  verify-browser
 frontend/src/components/note-editor.tsx   verify-browser
+frontend/src/components/document-reader.tsx  verify-browser
 scripts/browser-state.mjs                 verify-browser
 '
 

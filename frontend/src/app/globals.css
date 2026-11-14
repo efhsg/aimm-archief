@@ -1460,25 +1460,44 @@ dd {
   font-family: var(--font);
 }
 
-/* Documenten: zoeken boven, lijst links, lezer rechts, toevoegen onder */
+/* Documenten: zoeken boven over de breedte; met een geopend document op een breed scherm de
+   lijst links (360 px) en de lezer rechts. Op een smal scherm vervangt de lezer de lijst; alleen
+   de regel van het open document blijft erboven, met zijn acties en meldingen. */
 .documents-layout {
   display: grid;
   gap: var(--s4);
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "search" "hits" "list" "reader" "add";
+  grid-template-areas: "search" "hits" "list" "reader";
+  align-items: start;
+}
+
+@media (max-width: 1023px) {
+  .documents-layout.has-reader > :is(.area-search, .area-hits),
+  .documents-layout.has-reader .area-list > :is(.card-h, .documents-add),
+  .documents-layout.has-reader .documents > li:not(.is-open) {
+    display: none;
+  }
 }
 
 @media (min-width: 1024px) {
   .documents-layout.has-reader {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "search search" "hits reader" "list reader" "add add";
-    /* De lijstrij vangt de hoogte van de lezer op; een lege treffersrij blijft zo 0 hoog. */
-    grid-template-rows: auto auto 1fr auto;
+    grid-template-columns: 360px minmax(0, 1fr);
+    grid-template-areas: "search search" "hits hits" "list reader";
   }
 }
 
 .area-search {
   grid-area: search;
+  margin: 0;
+}
+
+.area-search label {
+  flex-basis: 100%;
+}
+
+.area-search .input {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 
 .area-hits {
@@ -1487,46 +1506,99 @@ dd {
 
 .area-list {
   grid-area: list;
+  margin: 0;
 }
 
 .area-reader {
   grid-area: reader;
-  align-self: start;
   min-width: 0;
 }
 
-.area-add {
-  grid-area: add;
-  padding: var(--s4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
+/* De kaartkop houdt "Document toevoegen" rechts naast de titel. Op een telefoon is de
+   binnenruimte van kop en regels 16 px (na .documents > li), zodat titel en knop op 375 px
+   naast elkaar passen. */
+.area-list > .card-h {
+  flex-wrap: nowrap;
+}
+
+.area-list > .card-h > button {
+  flex-shrink: 0;
+}
+
+/* Toevoegen opent in de kaart, na de knop Document toevoegen. */
+.documents-add {
+  padding: var(--s4) var(--s5);
+  border-bottom: 1px solid var(--border-subtle);
   background: var(--elevated);
 }
 
-.area-add > form {
-  margin-bottom: var(--s3);
+.documents-add input[type="file"] {
+  max-width: 100%;
+}
+
+.file-choice {
+  flex-basis: 100%;
+}
+
+.documents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .documents > li {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s3);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  padding: var(--s3) var(--s5);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-2);
+}
+
+.documents > li:last-child {
+  border-bottom: none;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+.documents > li.is-open {
+  background: var(--muted);
+}
+
+@media (max-width: 480px) {
+  .area-list > .card-h,
+  .documents > li {
+    padding-inline: var(--s4);
+  }
 }
 
 /* Een lange bron-URL breekt binnen de regel af in plaats van de pagina te verbreden. */
 .documents > li > span {
+  max-width: 100%;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .documents > li > :is(form, [role="dialog"]) {
-  flex-basis: 100%;
+  align-self: stretch;
 }
 
 .documents .filename {
+  max-width: 100%;
   font-family: var(--font-mono);
   font-weight: 500;
+  font-size: var(--fs-3);
+}
+
+.document-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s3);
+}
+
+button.link-danger,
+button.link-danger:hover {
+  color: var(--err);
 }
 
 .search-hits {
@@ -1553,13 +1625,30 @@ dd {
   min-width: 0;
   max-width: 100%;
   margin: 0;
-  padding: var(--s4);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--elevated);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
-.document-reader h4 {
+.reader-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s3) var(--s5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* "Sluiten" breekt niet af; een lange bestandsnaam ernaast breekt wel af. */
+.reader-head button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.reader-head h4 {
+  min-width: 0;
+  margin: 0;
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
 }
@@ -1569,31 +1658,39 @@ dd {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
-  margin-bottom: var(--s3);
+  margin: 0;
+  padding: var(--s3) var(--s5);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .reader-controls input {
   width: 5.5rem;
 }
 
-.document-reader pre {
-  margin: 0;
-  padding: var(--s3);
-  max-width: 100%;
-  overflow-x: auto;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
+.reader-hint {
+  margin-left: auto;
   font-size: var(--fs-2);
 }
 
-.reader-pdf {
-  white-space: pre;
+.reader-body {
+  padding: var(--s3) var(--s5);
 }
 
-.reader-text {
+.reader-body > [role="status"],
+.reader-body > [role="alert"] p {
+  margin: 0 0 var(--s2);
+}
+
+/* Het tekstvlak: de rest van het scherm hoog, minstens 480 px, met een eigen verticale scroll.
+   Spaties en regeleinden blijven; een te lange regel breekt af. */
+.document-reader pre {
+  height: max(480px, calc(100dvh - 9rem));
+  margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  font-size: var(--fs-2);
 }
 
 /* Bevestiging */
