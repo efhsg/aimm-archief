@@ -45,13 +45,6 @@ type Row = {
 
 const later = (a: string, b: string) => Date.parse(a) > Date.parse(b);
 
-// Het boekjaar van een rapportage: het jaar waarin het grootste deel van het boekjaar valt,
-// dus het jaar een half jaar vóór het periode-einde (een boekjaar tot 3 jan 2021 is 2020).
-function fiscalYear(periodEnd: string): number {
-  const [year = 0, month = 1, day = 1] = periodEnd.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day - 182)).getUTCFullYear();
-}
-
 function datasetRow(status: DatasetStatus | undefined): Row {
   if (!status) return { freshness: "missing", range: "Nog niet geïmporteerd", last: null, facts: null, until: null, failure: null };
   const { last_success: success, last_failure: failure } = status;
@@ -66,14 +59,18 @@ function datasetRow(status: DatasetStatus | undefined): Row {
 }
 
 // ESEF als één regel: de geldige selectie van rapportages. Actueel zolang elke rapportage dat is.
+// Het bereik loopt van het vroegste periodebegin tot het laatste periode-einde. Het begin van een
+// rapportage is het begin van haar eigen stroom (dezelfde rapportage, hetzelfde periode-einde);
+// vergelijkende cijfers tellen niet. Ontbreekt dat begin bij een rapportage, dan alleen het einde.
 function esefRow(reports: ReportsStatus | null): Row {
   const imports = reports?.imports ?? [];
   if (!reports || imports.length === 0) {
     return { freshness: "missing", range: "Nog niet geïmporteerd", last: null, facts: null, until: null, failure: null };
   }
-  const years = imports.map((r) => fiscalYear(r.report.period_end)).sort((a, b) => a - b);
-  const first = years[0];
-  const lastYear = years.at(-1);
+  const starts = imports.map((r) => reports.financials.filter((f) => f.report_id === r.report.source_id &&
+    f.provider_key === r.report.period_end && f.period_start).map((f) => f.period_start ?? "").sort()[0]);
+  const end = imports.map((r) => r.report.period_end).sort().at(-1) ?? "";
+  const start = starts.every((s) => s !== undefined) ? starts.sort()[0] : undefined;
   const until = imports.flatMap((r) => reports.current_until[r.report.source_id] ?? [])
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
   const stale = imports.some((r) => {
@@ -82,7 +79,7 @@ function esefRow(reports: ReportsStatus | null): Row {
   });
   return {
     freshness: stale ? "stale" : "current",
-    range: `boekjaren ${first === lastYear ? String(first) : `${first}–${lastYear}`} · ${imports.length} ` +
+    range: `${start ? formatPeriod(start, end) : `tot en met ${formatDate(end)}`} · ${imports.length} ` +
       (imports.length === 1 ? "rapportage" : "rapportages"),
     last: imports.map((r) => r.fetched_at).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null,
     facts: imports.reduce((sum, r) => sum + r.fact_count, 0), until, failure: null,

@@ -9,7 +9,8 @@ daar.
 (Bevestiging) volgen hierna.
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de open vragen en de keuzes. Statusregel van Bedrijfsdata vereenvoudigd na run
-142 (keuze 3), besluit van Erwin op 14 november.
+142 (keuze 3), besluit van Erwin op 14 november. Keuzes 4 en 5 na run 143, besluit van Erwin
+op 14 november.
 **Ontwerp:** artboards Bedrijfsdata-nieuw, Snapshots-nieuw, Gegevens-nieuw, Notities-nieuw en hun
 telefoonvarianten, plus de blokken Bedrijfsdata, Snapshots en Notities in Toestanden-nieuw.
 Screenshots buiten Git in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij
@@ -35,6 +36,14 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
    fout nog open staat, is domeinkennis van de API. De statusregel volgt daarom alleen de
    actualiteit die de API levert. Een open fout na heropenen tonen vraagt een veld in de API;
    dat is een eigen opdracht.
+4. **De juridische naam alleen uit een zoekactie in deze sessie.** De API bewaart de juridische
+   naam niet bij de bevestigde identifier. Na zoeken en bevestigen blijft de naam zichtbaar
+   binnen dezelfde sessie; daarbuiten staat er "Niet opgeslagen; zichtbaar na opnieuw zoeken".
+   Blijvende opslag van de naam is een aparte API-opdracht, buiten C1.
+5. **Het ESEF-bereik is een periode, geen boekjaarlabel.** Run 143 leidde boekjaren af uit het
+   periode-einde; bij een boekjaar van 53 weken gaf dat een ander label dan de API. Het scherm
+   rekent daarom geen boekjaarlabel uit: het toont `formatPeriod` met het vroegste periodebegin
+   en het laatste periode-einde van de rapportages, plus hun aantal.
 
 ## Resultaat
 
@@ -54,8 +63,11 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
   **Opgeslagen bereik** (`formatPeriod`), **Laatste import** (`formatDateTime`), **Feiten**
   (rechts, mono), **Actueel tot** (`formatDate`), en per regel de knop "Importeren". De lange
   uitleg tussen haakjes achter de datasetnamen verhuist naar de voetregel.
-- **ESEF** als één regel: "boekjaren *eerste*–*laatste* · *n* rapportages" in Opgeslagen bereik.
-  Geen `published` of andere Engelse statuswaarde, geen ISO-tijd.
+- **ESEF** als één regel (keuze 5): "*periode* · *n* rapportages" in Opgeslagen bereik, met
+  `formatPeriod` van het vroegste periodebegin tot het laatste periode-einde van de rapportages.
+  Het begin van een rapportage is het begin van haar eigen boekjaar, niet van vergelijkende
+  cijfers. Geen afgeleid boekjaarlabel, geen `published` of andere Engelse statuswaarde, geen
+  ISO-tijd.
 - Een geblokkeerde dataset toont de oorzaak in de regel en, waar die bestaat, de link naar de
   oplossing ("Rapportage-identiteit zoeken").
 - Na een import in deze sessie verschijnt de bestaande samenvatting (keuze 1) onder de
@@ -92,7 +104,8 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
   van aandeel, onderneming en notering staan ingeklapt onder "Technische ID's" (B3).
 - Rapportage-identiteit: LEI, Juridische naam, Geldig vanaf, Gekoppeld aan, en de bestaande badge
   "rapportage-identiteit bevestigd"; zoeken en bevestigen werken zoals nu. "Opnieuw zoeken" opent
-  de bestaande zoekactie.
+  de bestaande zoekactie. De juridische naam staat er na zoeken en bevestigen in deze sessie;
+  anders "Niet opgeslagen; zichtbaar na opnieuw zoeken" (keuze 4).
 
 ### 4. Notities (`security-notes.tsx`, `note-editor.tsx`)
 
@@ -110,8 +123,9 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
 - `frontend/tests/notes-lock.ts` gebruikt "Titel" in plaats van "Onderzoeksvraag".
 - In `scripts/verify-select.sh`: `frontend/src/components/reporting-identity.tsx` en
   `note-editor.tsx` → `verify-browser`; die selecteren nu geen controle.
-- `scripts/import-dossier.mjs` controleert in de droge run de statusregel van Bedrijfsdata en
-  het detail van het snapshot (tabel, geen UUID), en maakt screenshots van deze vier onderdelen
+- `scripts/import-dossier.mjs` controleert in de droge run de statusregel van Bedrijfsdata, het
+  ESEF-bereik (ook met nagebootste rapportages, zie Meetbare acceptatie 2), de juridische naam na
+  bevestigen en het detail van het snapshot (tabel, geen UUID), en maakt screenshots van deze vier onderdelen
   op 1280 en 375 px, licht en donker.
 
 ## Meetbare acceptatie
@@ -119,10 +133,14 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
 1. Bedrijfsdata toont bij het openen geen "niet uitgevoerd" en geen ISO-tijd; na "Alle
    bedrijfsdata importeren" verschijnt de bestaande samenvatting met "Afgehandeld: 5 van 5".
    Na heropenen toont de statusregel geen fout, ook als er een oudere mislukte ESEF-poging is.
-2. De ESEF-regel toont "boekjaren …–… · *n* rapportages" en geen `published`.
+2. De ESEF-regel toont `formatPeriod` en het aantal rapportages, en geen `published`. Eén
+   rapportage over 2025-06-29–2026-07-04 (53 weken, met vergelijkende cijfers over het jaar
+   ervoor) geeft "29 jun 2025 – 4 jul 2026 · 1 rapportage". Rapportages over 2023-04-01–2024-03-31
+   en 2025-06-29–2026-07-04 geven "1 apr 2023 – 4 jul 2026 · 2 rapportages".
 3. Snapshots: het datumveld staat op vandaag; de lijst is een tabel; het detail toont de
    begrippen in het Nederlands en geen UUID buiten "Controles en herkomst".
-4. Gegevens toont geen UUID buiten "Technische ID's"; hernoemen in de smoketest slaagt.
+4. Gegevens toont geen UUID buiten "Technische ID's"; hernoemen in de smoketest slaagt. Na
+   zoeken en bevestigen staat de juridische naam in de kaart Rapportage-identiteit.
 5. Notities: het veld heet "Titel"; Verwijderen heeft geen gevulde stijl.
 6. `formatPeriod` geeft voor 2024-12-30 en 2025-12-28 "30 dec 2024 – 28 dec 2025".
 7. Op 375 px is `scrollWidth` gelijk aan `innerWidth` op deze vier onderdelen.

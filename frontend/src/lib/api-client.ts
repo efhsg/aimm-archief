@@ -1072,7 +1072,10 @@ export type FiscalCalendar = components["schemas"]["FiscalCalendarResponse"];
 export type ReportImport = components["schemas"]["ReportImport"];
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
 export type ReportsImport = components["schemas"]["ReportsImportResponse"];
-export type ReportsStatus = Pick<components["schemas"]["ReportsStatus"], "imports" | "attempts" | "current_until">;
+// `financials` alleen met wat het periodebegin van een rapportage aanwijst.
+type ReportPeriod = Pick<components["schemas"]["FinancialObservation"], "provider_key" | "period_start" | "report_id">;
+export type ReportsStatus = Pick<components["schemas"]["ReportsStatus"], "imports" | "attempts" | "current_until"> &
+  { financials: ReportPeriod[] };
 
 export async function getImportAvailability(securityId: string, signal: AbortSignal): Promise<boolean> {
   const body = record(await requestJson(`${securityPath(securityId)}/company-data`, signal));
@@ -1105,6 +1108,11 @@ function parseReportImport(value: unknown): ReportImport {
 export async function getReports(securityId: string, signal: AbortSignal): Promise<ReportsStatus> {
   const body = record(await requestJson(`${securityPath(securityId)}/reports`, signal));
   return { imports: list(body.imports, parseReportImport), attempts: list(body.attempts, parseReportImport),
+    financials: list(body.financials, (value) => {
+      const item = record(value);
+      return { provider_key: text(item.provider_key), period_start: nullableText(item.period_start ?? null),
+        report_id: nullableText(item.report_id ?? null) };
+    }),
     current_until: Object.fromEntries(Object.entries(record(body.current_until)).map(([id, value]) => [id, text(value)])) };
 }
 

@@ -233,9 +233,39 @@ export default async function importDossier(page, flags, expect) {
     await expect(section).not.toContainText("Laatste poging mislukt");
     const esefRow = section.locator("tbody tr").last();
     await expect(esefRow).toContainText(/^ESEF/);
-    await expect(esefRow).toContainText(/boekjaren \d{4}(–\d{4})? · \d+ rapportages?/);
+    // Het bereik loopt van het vroegste periodebegin tot het laatste periode-einde (fixtures:
+    // drie boekjaren van 364 dagen tot 31 dec 2023, 29 dec 2024 en 28 dec 2025).
+    await expect(esefRow).toContainText("2 jan 2023 – 28 dec 2025 · 3 rapportages");
     await expect(esefRow).not.toContainText("published");
     console.log("ESEF-REGEL " + (await esefRow.innerText()).replaceAll(/\s+/g, " "));
+    // Nagebootste rapportages: een boekjaar van 53 weken met vergelijkende cijfers, en twee
+    // rapportages met een ander begin en einde. Vergelijkende cijfers verlengen het bereik niet.
+    const esefRange = async (reports, expected) => {
+      await page.route("**/reports", async (route) => {
+        const body = await (await route.fetch()).json();
+        const imports = reports.map(([end], index) => ({ ...body.imports[index],
+          report: { ...body.imports[index].report, period_end: end } }));
+        const financials = reports.flatMap(([end, start, comparative], index) => [
+          { ...body.financials[0], report_id: imports[index].report.source_id, provider_key: end, period_start: start },
+          { ...body.financials[0], report_id: imports[index].report.source_id, provider_key: comparative[0],
+            period_start: comparative[1] },
+        ]);
+        await route.fulfill({ json: { ...body, imports, financials } });
+      });
+      await page.reload();
+      await tab("Bedrijfsdata");
+      await section.getByRole("table").waitFor();
+      await expect(esefRow).toContainText(expected);
+      console.log("ESEF-REGEL " + (await esefRow.innerText()).replaceAll(/\s+/g, " "));
+      await page.unroute("**/reports");
+    };
+    const week53 = ["2026-07-04", "2025-06-29", ["2025-06-28", "2024-06-30"]];
+    await esefRange([week53], "29 jun 2025 – 4 jul 2026 · 1 rapportage");
+    await esefRange([["2024-03-31", "2023-04-01", ["2023-03-31", "2022-04-01"]], week53],
+      "1 apr 2023 – 4 jul 2026 · 2 rapportages");
+    await page.reload();
+    await tab("Bedrijfsdata");
+    await section.getByRole("table").waitFor();
     await views("bedrijfsdata", section);
   }
   await inrichten("na-import", /^stap 3 nu$/);
@@ -343,7 +373,7 @@ export default async function importDossier(page, flags, expect) {
     assert(statusReads > 0);
     // De laadregel: na een leesfout toont de tabel geen oude stand (bereik, ESEF of tijdstip).
     await expect(statusLine).toHaveText("Stand van de bedrijfsdata onbekend.");
-    await expect(section.locator("tbody")).not.toContainText(/boekjaren|Nog niet geïmporteerd| – |\d{2}:\d{2}/);
+    await expect(section.locator("tbody")).not.toContainText(/rapportages?|Nog niet geïmporteerd| – |\d{2}:\d{2}/);
     assert.equal(requests.length, count + 1);
     await expect(all).toBeDisabled();
     await screenshot("onbekend-statusleesfout");
