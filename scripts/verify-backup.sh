@@ -81,7 +81,11 @@ menu() {
     dc run --rm -T --no-deps e2e node --input-type=module - "$@" <"$root/scripts/backup-menu.mjs" >"$out" 2>&1
     rc=$?
     sed -n 's/^PNG //p' "$out" | base64 -d >"$shot" 2>/dev/null
-    sed -i '/^PNG /d' "$out"
+    if grep -q '^BLOK ' "$out"; then
+        sed -n 's/^BLOK //p' "$out" | base64 -d >"${shot%.png}-blok.png" 2>/dev/null
+        say "  bevestigingsblok ${shot%.png}-blok.png"
+    fi
+    sed -i '/^PNG /d; /^BLOK /d' "$out"
     stamp <"$out"
     say "  exit $rc; screenshot $shot"
     [ "$rc" -eq 0 ] || fail "beheermenu: $* niet gereed"

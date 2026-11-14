@@ -3,18 +3,24 @@ import { verifyDocumentReader } from "./document-reader";
 import { verifyCompanyImports } from "./company-imports";
 import { verifyNotesLock } from "./notes-lock";
 
-// De belangrijkste browserketen: eerst de echte toegang en opslag, daarna de
-// documentlezer met een nagebootste API. Vereist een geseed aandeel.
+// De belangrijkste browserketen: eerst de echte toegang en opslag (hernoemen in Gegevens in
+// het dossier), daarna de documentlezer met een nagebootste API. Vereist een geseed aandeel.
 test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", async ({ page }) => {
   const key = process.env.AIMM_API_KEY;
   if (!key) throw new Error("AIMM_API_KEY ontbreekt");
   const newName = process.env.E2E_NEW_NAME ?? `AIMM Demo-aandeel ${Date.now()}`;
   const main = page.getByRole("main");
+  const menu = page.getByRole("navigation", { name: "Hoofdmenu" });
   const keyField = main.getByLabel("API-sleutel");
-  const nameField = main.getByLabel("Naam");
+  // Gegevens in het dossier: het aandeel met zijn naamveld.
+  const detail = main.locator("#gegevens article");
+  const nameField = detail.getByLabel("Naam", { exact: true });
 
+  // Vergrendeld: alleen de kaart Ontgrendelen, zonder menu en zonder paginakop.
   await page.goto("/");
   await expect(main.getByRole("heading", { name: "Ontgrendelen" })).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await expect(main.getByRole("heading", { level: 1 })).toHaveCount(0);
 
   await keyField.fill("onjuiste-sleutel");
   await main.getByRole("button", { name: "Ontgrendelen" }).click();
@@ -23,21 +29,33 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
 
   await keyField.fill(key);
   await main.getByRole("button", { name: "Ontgrendelen" }).click();
-  await expect(main.getByRole("heading", { name: "Aandelen" })).toBeVisible();
-  await expect(nameField).not.toHaveValue("");
-  await expect(main.getByText("Fictief").first()).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Aandelen", exact: true })).toHaveCount(1);
+  await expect(menu.getByRole("link", { name: "Aandelen" })).toHaveAttribute("aria-current", "page");
+  const columns = main.getByRole("table").getByRole("columnheader");
+  await expect(columns).toHaveText(["Aandeel", "Notering", "ISIN", "Valuta"]);
+  await expect(main.getByText("Details", { exact: true })).toHaveCount(0);
+  const demo = main.getByRole("row").filter({ hasText: "Fictief" }).first();
+  await expect(demo).toBeVisible();
   // De sessiecookie zoals de browser hem bewaart: HttpOnly (niet leesbaar voor
   // JavaScript), Strict en alleen voor /api/v1. document.cookie op / bewijst dat niet,
   // omdat de cookie daar door zijn pad al ontbreekt.
   const session = (await page.context().cookies()).find((c) => c.name === "aimm_session");
   expect(session).toMatchObject({ httpOnly: true, sameSite: "Strict", path: "/api/v1" });
 
+  // Naar het dossier van het fictieve aandeel; daar hernoemen in Gegevens.
+  await demo.getByRole("link").click();
+  await expect(page).toHaveURL(/\/aandelen\/[0-9a-f-]{36}$/);
+  await expect(menu.getByRole("link", { name: "Aandelen" })).toHaveAttribute("aria-current", "page");
+  await expect(nameField).not.toHaveValue("");
+  // Alle onderdelen geladen; daarna telt elke GET als extra lezing.
+  await page.waitForLoadState("networkidle");
+
   // Een ongeldige naam: foutmelding, de invoer blijft staan, geen succes.
   await nameField.fill("   ");
-  await main.getByRole("button", { name: "Opslaan" }).click();
-  await expect(main.getByRole("alert")).toContainText("Ongeldige naam");
+  await detail.getByRole("button", { name: "Opslaan" }).click();
+  await expect(detail.getByRole("alert")).toContainText("Ongeldige naam");
   await expect(nameField).toHaveValue("   ");
-  await expect(main.getByText("Opgeslagen.")).toHaveCount(0);
+  await expect(detail.getByText("Opgeslagen.")).toHaveCount(0);
 
   // Herstel: geldige naam. De UI gebruikt het antwoord van de PATCH, zonder extra GET.
   // De PATCH wordt vastgehouden (in de browser, die web via host-resolver-rules bereikt):
@@ -54,28 +72,45 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
     await route.continue();
   });
   await nameField.fill(`  ${newName}  `);
-  await main.getByRole("button", { name: "Opslaan" }).click();
-  await expect(main.getByText("Opslaan…")).toBeVisible();
+  await detail.getByRole("button", { name: "Opslaan" }).click();
+  await expect(detail.getByText("Opslaan…")).toBeVisible();
   await expect(nameField).not.toBeEditable();
   await nameField.focus();
   await page.keyboard.type(" nieuwe invoer tijdens opslaan");
   await expect(nameField).toHaveValue(`  ${newName}  `);
   release();
-  await expect(main.getByText("Opgeslagen.")).toBeVisible();
+  await expect(detail.getByText("Opgeslagen.")).toBeVisible();
   await page.unroute("**/api/v1/securities/*");
   await expect(nameField).toHaveValue(newName);
-  await expect(main.getByRole("heading", { level: 3 })).toHaveText(`${newName}Fictief`);
-  await expect(main.getByRole("button", { name: newName })).toBeVisible();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(newName);
   expect(reads).toEqual([]);
 
   // Onafhankelijk opnieuw lezen: een nieuwe paginalading haalt alles opnieuw op.
   await page.reload();
   await expect(nameField).toHaveValue(newName);
 
-  await main.getByRole("button", { name: "Vergrendelen" }).click();
+  // Op een telefoon (375 px) loopt geen scherm horizontaal over; Aandelen blijft actief
+  // onder /aandelen/.
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.setViewportSize({ width: 375, height: 800 });
+  for (const [path, title] of [["/", "Aandelen"], ["/aandelen/nieuw", "Nieuw aandeel"], ["/beheer", "Beheer"]] as const) {
+    await page.goto(path);
+    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(main.getByText(/laden…/)).toHaveCount(0);
+    expect(await overflow(), path).toBe(0);
+  }
+  await page.goto("/aandelen/nieuw");
+  await expect(menu.getByRole("link", { name: "Aandelen" })).toHaveAttribute("aria-current", "page");
+
+  // Vergrendelen in de kop: weer alleen de kaart, zonder menu; ook na herladen.
+  await page.getByRole("banner").getByRole("button", { name: "Vergrendelen" }).click();
   await expect(main.getByRole("heading", { name: "Ontgrendelen" })).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await expect(main.getByRole("heading", { level: 1 })).toHaveCount(0);
   await page.reload();
   await expect(main.getByRole("heading", { name: "Ontgrendelen" })).toBeVisible();
+  expect(await overflow(), "Ontgrendelen").toBe(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   console.log(`HERNOEMD: ${newName}`);
   await test.step("documenttekst lezen met nagebootste API", () => verifyDocumentReader(page));

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { CompanyData } from "@/components/company-data";
 import {
   DossierOverview, DossierTiles, SectionNav, useLatestSnapshot,
@@ -9,6 +9,7 @@ import {
 } from "@/components/dossier-overview";
 import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
+import { useLock } from "@/components/lock-state";
 import { FictitiousLabel, SecurityDetail } from "@/components/security-detail";
 import { SecurityDocuments } from "@/components/security-documents";
 import { SecurityNotes } from "@/components/security-notes";
@@ -17,8 +18,7 @@ import { Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import { errorMessage, getSecurity, isUnauthorized, type Security } from "@/lib/api-client";
 
-type State = { status: "loading" } | { status: "locked" } |
-  { status: "error"; message: string } | { status: "ready"; security: Security };
+type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; security: Security };
 
 function Head({ name, children }: { name?: string; children?: ReactNode }) {
   return <>
@@ -57,29 +57,32 @@ export function SecurityDossier({ id, open = null }: {
   const [identityOpen, setIdentityOpen] = useState(false);
   const [reports, setReports] = useState<Reports>({});
   const [latest, setLatest] = useState<LatestSnapshot>({ status: "loading" });
+  // Een 401, uit welk onderdeel ook, of Vergrendelen in de kop vergrendelt het dossier.
+  // Notities blijft dan gekoppeld: onopgeslagen tekst in de editor overleeft vergrendelen
+  // en opnieuw ontgrendelen. Na ontgrendelen leest het dossier het aandeel opnieuw; de
+  // geladen stand blijft staan tot het antwoord er is.
+  const { locked, lockOut: lock } = useLock();
   useEffect(() => {
+    if (locked) return;
     const controller = new AbortController();
     getSecurity(id, controller.signal).then(
       (security) => { if (!controller.signal.aborted) setState({ status: "ready", security }); },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        setState(isUnauthorized(error) ? { status: "locked" } : { status: "error", message: errorMessage(error) });
+        if (isUnauthorized(error)) lock();
+        else setState({ status: "error", message: errorMessage(error) });
       },
     );
     return () => controller.abort();
-  }, [id, attempt]);
-  // Een 401 uit een onderdeel vergrendelt het geladen dossier. Notities blijft dan gekoppeld:
-  // onopgeslagen tekst in de editor overleeft vergrendelen en opnieuw ontgrendelen.
-  const [locked, setLocked] = useState(false);
-  const lock = useCallback(() => setLocked(true), []);
+  }, [id, attempt, locked, lock]);
   // De onderdelen geven hun punten door; het overzicht toont ze alleen.
   const report = useMemo(() => {
     const to = (part: Part) => (value: PartReport) => setReports((current) => ({ ...current, [part]: value }));
     return { bevestiging: to("bevestiging"), documenten: to("documenten"), bedrijfsdata: to("bedrijfsdata") };
   }, []);
   const snapshot = useLatestSnapshot(id, latest, lock);
-  function retry() { setLocked(false); setState({ status: "loading" }); setAttempt((value) => value + 1); }
-  if (state.status === "locked") return <><Head /><UnlockForm onUnlocked={retry} /></>;
+  function retry() { setState({ status: "loading" }); setAttempt((value) => value + 1); }
+  if (locked && state.status !== "ready") return <UnlockForm />;
   if (state.status === "loading") return <><Head /><Loading>Dossier laden…</Loading></>;
   if (state.status === "error") {
     return <><Head /><div role="alert"><p>{state.message}</p><button onClick={retry}>Opnieuw proberen</button></div></>;
@@ -89,13 +92,7 @@ export function SecurityDossier({ id, open = null }: {
   const notes = <div key="notities" id="notities" className="dossier-part">
     <SecurityNotes key={`notes-${security.id}`} securityId={security.id} locked={locked} onLocked={lock} />
   </div>;
-  if (locked) {
-    return <>
-      <Head name={security.name} />
-      <UnlockForm onUnlocked={() => setLocked(false)} />
-      {notes}
-    </>;
-  }
+  if (locked) return <><UnlockForm />{notes}</>;
   return <>
     <Head name={security.name}>
       <p className="eyebrow">Aandelendossier</p>

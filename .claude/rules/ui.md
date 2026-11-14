@@ -14,7 +14,10 @@ oorspronkelijke uitwerking staat in de gearchiveerde
 
 - **Tokens en klassen.** Gebruik de tokens en klassen uit `frontend/src/app/globals.css`; voeg
   alleen een token of klasse toe als geen bestaande past. Geen inline `style`, behalve voor
-  dynamische waarden.
+  dynamische waarden. Kleuren staan alleen in de tokenblokken.
+- **Lettergrootte** alleen via `--fs-1` … `--fs-6` (12, 13, 14, 16, 20 en 26 px).
+- **Kader**: hoofdmenu Aandelen en Beheer; Vergrendelen in de kop. Vóór het ontgrendelen geen
+  menu en geen paginakop: alleen de kaart Ontgrendelen.
 - **Componenten.** Gebruik de componenten uit `frontend/src/components/ui.tsx` (zoals `Badge`,
   `Loading` en `Empty`); maak een nieuwe pas als geen bestaande past, en zet die daar zodra
   een tweede scherm hem nodig heeft. Een element dat een regel uit dit bestand uitvoert
@@ -33,9 +36,13 @@ oorspronkelijke uitwerking staat in de gearchiveerde
 
 - **Mono** (IBM Plex Mono, `tabular-nums`) alleen voor getallen, identifiers (ISIN, LEI,
   ticker, bestandsnaam van een back-up) en uitgelezen tekst; niet voor labels of zinnen.
-- **Datum en tijd** in lokale tijd met `toLocaleString("nl-NL", { dateStyle: "medium",
-  timeStyle: "short" })`, bijvoorbeeld "13 nov 2026, 15:01"; een losse datum als
-  "13 nov 2026". Een periode of peildatum mag ISO blijven (`2025-12-28`).
+- **Datum en tijd** via `formatDateTime` ("13 nov 2026, 15:01") en `formatDate`
+  ("13 nov 2026") uit `ui.tsx`, in lokale tijd. Een periode of peildatum mag ISO blijven
+  (`2025-12-28`).
+- **Knoppen**: één primaire knop per onderdeel. Een destructieve knop is nooit gevuld en staat
+  apart; in een bevestigingsblok (`ConfirmBlock`) staat de veilige knop eerst en noemt de tekst
+  wat verdwijnt.
+- **Tabellen**: regel van ongeveer 38 px; de eenheid één keer in de kop; cijfers rechts in mono.
 - **Geen ruwe API-waarden op het scherm**: geen ISO-tijdstempels, Engelse statuswaarden
   (`published`) of UUID's in de gewone weergave. Vertaal ze naar Nederlandse tekst; een
   technisch ID hoort alleen bij Gegevens.
@@ -65,8 +72,8 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   | Gegevens | alleen het dossieronderdeel met aandeel en rapportage-identiteit | voor bruikbaarheid of controle (zeg "bruikbaar" of "Bevestiging") |
 - **Toestanden**: laden als `role="status"` met grijze regels; een fout als `alert` binnen
   alleen het onderdeel, met **Opnieuw proberen**; een lege lijst als blok met kop, één zin en
-  zo nodig één knop. Een uitkomst of melding hoort bij een handeling van nu; toon een oudere
-  met haar tijdstip.
+  zo nodig één knop. De uitkomst van een handeling is één statusregel met tijdstip
+  (`StatusLine`); een oudere uitkomst alleen met haar tijdstip.
 - **Breedte en bediening**: elk scherm werkt op 375 en 1280 px, licht en donker, zonder
   horizontaal scrollen van de pagina; tabellen scrollen in hun eigen `table-box`. Klikdoelen
   minstens 44 px (kleine knoppen in een rij 32 px), een zichtbare focusring op elk bedienbaar

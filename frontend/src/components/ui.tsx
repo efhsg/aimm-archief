@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 // Kleine bouwstenen van de huisstijl; de kleuren komen uit de tokens in globals.css.
 
@@ -59,6 +59,47 @@ export function Empty({ title, children, action }: { title: string; children: Re
       <p className="empty-title">{title}</p>
       <p>{children}</p>
       {action}
+    </div>
+  );
+}
+
+// Datum en tijd in lokale tijd, "13 nov 2026, 15:01"; de enige plek met toLocaleString
+// voor een tijdstip.
+export function formatDateTime(value: string): string {
+  return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
+}
+
+// Een losse datum, "13 nov 2026". Een kale datum (`2026-11-13`) telt als lokale dag, zodat
+// hij niet door de tijdzone een dag verschuift.
+export function formatDate(value: string): string {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
+  return date.toLocaleDateString("nl-NL", { dateStyle: "medium" });
+}
+
+// De uitkomst van een handeling: één regel, met het tijdstip in de tekst.
+export function StatusLine({ children }: { children: ReactNode }) {
+  return <p role="status" className="status-line">{children}</p>;
+}
+
+// Destructieve bevestiging: de kop als vraag, één zin over wat verdwijnt, eerst de veilige
+// knop en dan de destructieve.
+export function ConfirmBlock({ title, children, confirmLabel, onConfirm, onCancel }: {
+  title: string;
+  children: ReactNode;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const heading = useId();
+  return (
+    <div role="dialog" aria-labelledby={heading} className="confirm">
+      <h3 id={heading}>{title}</h3>
+      <p>{children}</p>
+      <div className="actions">
+        <button type="button" onClick={onCancel}>Annuleren</button>
+        <button type="button" className="btn-danger" onClick={onConfirm}>{confirmLabel}</button>
+      </div>
     </div>
   );
 }
