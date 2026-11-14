@@ -2538,3 +2538,50 @@ code gedraaid; dat ze de fout vangen, volgt uit de code en is niet waargenomen.
 
 Zelfcontrole: 1 punt hersteld (Compleet: Documenten had dezelfde ontbrekende laadmelding na
 opnieuw monteren als Snapshots). Todo bleef ongemoeid.
+
+## Redesign B2 overzicht — herstel R2-F1 en R2-F2 (14 november 2026)
+
+Startcommit van deze ronde: `95ddeff`. Herstelcommits: `b37cf32`, `ab7776e` en `5928c18`
+(de laatste twee corrigeren alleen locators in de test).
+
+### R2-F1 — Inrichten na ontgrendelen
+
+Regel: Resultaat §2. Elke bron van een kaart laadt opnieuw, ook het aandeel. Na ontgrendelen
+startte `getSecurity` opnieuw zonder dat het dossier `reading` zette. `SecurityDossier` zet nu bij
+de overgang naar ontgrendeld `reading: true` op een geladen dossier, met hetzelfde patroon als
+Notities (`wasLocked`). Inrichten toont dan `Loading` tot het aandeel er weer is.
+
+### R2-F2 — Te doen bij herlezen van Documenten
+
+Regel: Resultaat §2. Na opnieuw uitlezen, verwijderen, toevoegen of een nieuw brontype zette
+Documenten alleen `reload` en meldde het de vorige lijst. De lijst onthoudt nu uit welke verversing
+ze komt (`read`). Wijkt die af van `reload`, dan meldt Documenten `loading`. Dat geldt voor elke
+herlezing, ook de automatische verversing terwijl een document `bezig` is: Te doen toont dan om
+de drie seconden kort `Loading`.
+
+### Controles
+
+De overzichtstest voegt een document met een mislukte extractie toe. Ze controleert dat Te doen na
+Opnieuw uitlezen `Loading` toont en daarna geen oud punt. Een tweede ontgrendeling zonder snapshot
+controleert dat Inrichten laadt tot het aandeel opnieuw gelezen is.
+
+| Commando | Commit | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit && pnpm exec eslint` (gewijzigde bestanden, frontend) | werkboom vóór `b37cf32` | 0 | — |
+| `sh scripts/verify-select.sh 95ddeff` | `b37cf32` | 0 | selecteert `verify-f2.1.sh`, `verify-browser.sh` |
+| `sh scripts/verify-f2.1.sh` | `b37cf32` | 0 | `verify-f2.1-20261114T034405Z.log` |
+| `sh scripts/verify-browser.sh` | `b37cf32` | 1 | `verify-browser-20261114T034456Z.log` (locator) |
+| `sh scripts/verify-browser.sh` | `ab7776e` | 1 | `verify-browser-20261114T034641Z.log` (locator) |
+| `sh scripts/verify-browser.sh` | `5928c18` | 0 | `verify-browser-20261114T034809Z.log` |
+
+```text
+1 passed (38.7s)
+Bronversie 5928c18256d5419216b6ba7b004f9f5158d092e0, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+```
+
+Tegenproef op tijdelijke commits, daarna teruggezet naar `5928c18`. Zonder beide herstelwijzigingen
+faalt de test op `overview.ts:184` (Te doen laden…). Zonder alleen de dossierwijziging faalt hij
+op `overview.ts:249` (Inrichten laden…).
+
+Zelfcontrole: geen. Todo bleef ongemoeid.
