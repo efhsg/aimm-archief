@@ -3423,3 +3423,43 @@ Zelfcontrole: geen.
 `sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
 is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API of database gewijzigd en
 geen dependency toegevoegd.
+
+## Redesign C3 bevestiging — herstel R5-F1 (14 november 2026)
+
+Branch `delivery/run-145-redesign-c3-bevestiging`, start van het herstel `3194628`, test in
+`369f1de`, herstel in `4c2b8ef`.
+
+### R5-F1 — hetzelfde blok opnieuw openen houdt invoer zonder markering
+
+Geschonden regel: spec, Meetbare acceptatie 4 en de Beschermde invariant "Onopgeslagen invoer
+gaat niet verloren". Het blok had als sleutel zijn soort, regel en doel (`formKey`). Klikte Erwin
+in een ingevuld intrekblok opnieuw op "Keuze intrekken" of "Waarneming intrekken" en koos hij
+Verwerpen, dan bleef de sleutel gelijk. De gebundelde updates sloten het blok niet echt. Het blok
+hield zijn invoer, terwijl de markering voor onopgeslagen invoer op onwaar stond. Een volgende
+wissel van blok gooide nieuwe invoer daarna zonder vraag weg.
+
+Herstel in `frontend/src/components/security-confirmation.tsx`: elke opening van een blok telt een
+teller op (`opened`), en die teller is de sleutel van het blok. Ook hetzelfde blok opnieuw openen
+begint dus leeg, en de markering volgt weer de invoer. Dat geldt voor elke route die een blok
+opent (rij-actie, Kiezen, Waarneming vastleggen en beide intrekroutes). Een herlezing opent geen
+blok en laat het open blok met zijn invoer staan. `formKey` is vervallen.
+
+Test: `frontend/tests/document-reader.ts` opent in de bestaande keuzeblokstap het intrekblok van
+de waarneming, vult Reden en klikt opnieuw op "Waarneming intrekken". Na Verwerpen is Reden leeg
+en geldt niets als onopgeslagen. Nieuwe invoer geldt daarna weer als onopgeslagen.
+
+Zelfcontrole: geen.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint` op de twee bestanden (in `frontend/`) | werkboom vóór `369f1de` | 0 | console |
+| `sh scripts/verify-select.sh 3194628` | `3194628` | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-browser` |
+| `sh scripts/verify-browser.sh` | `369f1de` (test zonder herstel) | 1 | `artifacts/verify-browser-20261114T214200Z.log`: `document-reader.ts:258`, Reden "Proef" in plaats van "" (verwacht) |
+| `sh scripts/verify-f2.1.sh` | `4c2b8ef` | 0 | `artifacts/verify-f2.1-20261114T214349Z.log` ("F2.1 VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-browser.sh` | `4c2b8ef` | 0 | `artifacts/verify-browser-20261114T214349Z.log` ("BROWSER VERIFICATIE GESLAAGD", 1 passed) |
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). `verify-f2.6-live.sh --dry-run`
+is in deze ronde niet door de bouwer gedraaid. Er is geen backend, API of database gewijzigd en
+geen dependency toegevoegd.
