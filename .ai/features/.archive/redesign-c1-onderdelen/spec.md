@@ -1,11 +1,11 @@
 # Redesign C1 — Bedrijfsdata, Snapshots, Gegevens en Notities
 
 **Sluit:** geen acceptatie-ID; eerste deel van bundel C uit de
-[bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
+[bouwvolgorde van het redesign](../../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
 Bevindingen B3 (technische ID's), B8 en B11 uit de
-[UX-evaluatie](../../../project/evaluaties/fase-2/ux-ui.md), en de bevinding over Snapshots
+[UX-evaluatie](../../../../project/evaluaties/fase-2/ux-ui.md), en de bevinding over Snapshots
 daar.
-**Volgt op:** [B2 Overzicht](../.archive/redesign-b2-overzicht/spec.md), gereleased in run 141. C2 (Documenten) en C3
+**Volgt op:** [B2 Overzicht](../redesign-b2-overzicht/spec.md), gereleased in run 141. C2 (Documenten) en C3
 (Bevestiging) volgen hierna.
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de open vragen en de keuzes. Statusregel van Bedrijfsdata vereenvoudigd na run
@@ -15,8 +15,8 @@ op 14 november.
 telefoonvarianten, plus de blokken Bedrijfsdata, Snapshots en Notities in Toestanden-nieuw.
 Screenshots buiten Git in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij
 de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
-[ui.md](../../../.claude/rules/ui.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+[ui.md](../../../../.claude/rules/ui.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Open vragen uit redesign-ui.md
 
@@ -117,7 +117,7 @@ de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
 
 ### 5. ui.md en browserscripts
 
-- In [ui.md](../../../.claude/rules/ui.md): **Periode** via `formatPeriod` ("30 dec 2024 –
+- In [ui.md](../../../../.claude/rules/ui.md): **Periode** via `formatPeriod` ("30 dec 2024 –
   28 dec 2025"); de zin dat een periode of peildatum ISO mag blijven, vervalt. In de woordenlijst:
   **Titel** — de naam van een notitie; niet "Onderzoeksvraag".
 - `frontend/tests/notes-lock.ts` gebruikt "Titel" in plaats van "Onderzoeksvraag".
@@ -185,5 +185,5 @@ Herstelrondes: 3
 
 ## Buiten deze opdracht
 
-- Documenten en lezer ([C2](../redesign-c2-documenten/spec.md)).
-- Bevestiging en de kalendertabel ([C3](../redesign-c3-bevestiging/spec.md)).
+- Documenten en lezer ([C2](../../redesign-c2-documenten/spec.md)).
+- Bevestiging en de kalendertabel ([C3](../../redesign-c3-bevestiging/spec.md)).

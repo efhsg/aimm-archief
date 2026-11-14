@@ -3,7 +3,7 @@
 **Sluit:** geen acceptatie-ID; tweede deel van bundel C uit de
 [bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
 Bevindingen B9 en B10 uit de [UX-evaluatie](../../../project/evaluaties/fase-2/ux-ui.md).
-**Volgt op:** [C1](../redesign-c1-onderdelen/spec.md) (`formatPeriod` en de regels uit A).
+**Volgt op:** [C1](../.archive/redesign-c1-onderdelen/spec.md) (`formatPeriod` en de regels uit A).
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de open vragen en de keuzes.
 **Ontwerp:** artboards Documenten-nieuw, Documenten-nieuw-donker, Telefoon-Documenten-nieuw (en

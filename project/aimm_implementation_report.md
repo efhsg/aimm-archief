@@ -2768,7 +2768,7 @@ ronde maakte ze niet.
 
 ## Redesign C1 onderdelen — herstel R1-F1, R1-F2 en R1-F3 (14 november 2026)
 
-Opdracht: [redesign-c1-onderdelen](../.ai/features/redesign-c1-onderdelen/spec.md), SHA-256
+Opdracht: [redesign-c1-onderdelen](../.ai/features/.archive/redesign-c1-onderdelen/spec.md), SHA-256
 `e1612da589928b5b73fd82152c82b15f95afd5448a4bc3e5dbfde2114dd2a123`. Broncommit `925e771`.
 Bouwcommits `3ce652f` en `a4e006a`; herstelcommits `37c4343` en `440033d`.
 
@@ -2864,7 +2864,7 @@ de sleutelblokkade kwam tijdens het lezen nog uit de oude lezing).
 ## Redesign C1 onderdelen — herstel R2-F1 en R2-F2 (14 november 2026)
 
 Eigenaarsbesluit van Erwin, verwerkt als keuzes 4 en 5 in de
-[spec](../.ai/features/redesign-c1-onderdelen/spec.md) (nieuwe SHA-256 na deze wijziging;
+[spec](../.ai/features/.archive/redesign-c1-onderdelen/spec.md) (nieuwe SHA-256 na deze wijziging;
 de bevroren invoer was `e1612da5…`). Commits `f1cee73` en `07c078a`.
 
 ### R2-F1 — juridische naam na heropenen

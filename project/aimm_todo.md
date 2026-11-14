@@ -97,7 +97,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
     - [x] **B1. Tabbladen** — [Spec](../.ai/features/.archive/redesign-b1-tabbladen/spec.md). Gebouwd in run 140 (review PASS na twee herstelrondes, acceptatie AKKOORD), op 14 november door Erwin geaccepteerd en gereleased (merge `4c8f3d8`, `artifacts/release-20261114T031230Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-b1-tabbladen/implementation/report.md).
     - [x] **B2. Overzicht** — [Spec](../.ai/features/.archive/redesign-b2-overzicht/spec.md). Gebouwd in run 141, op 14 november gereleased (merge `b2c2f53`, `artifacts/release-20261114T110045Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-b2-overzicht/implementation/report.md).
   - [ ] **C. Dossieronderdelen** — in drie specs; eerstvolgende.
-    - [ ] **C1. Bedrijfsdata, Snapshots, Gegevens en Notities** — [Spec](../.ai/features/redesign-c1-onderdelen/spec.md)
+    - [ ] **C1. Bedrijfsdata, Snapshots, Gegevens en Notities** — [Spec](../.ai/features/.archive/redesign-c1-onderdelen/spec.md)
     - [ ] **C2. Documenten en lezer** — [Spec](../.ai/features/redesign-c2-documenten/spec.md)
     - [ ] **C3. Bevestiging** — [Spec](../.ai/features/redesign-c3-bevestiging/spec.md)
   - [ ] **D. Koers en dividend**
