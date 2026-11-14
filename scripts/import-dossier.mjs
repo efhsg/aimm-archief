@@ -240,9 +240,10 @@ export default async function importDossier(page, flags, expect) {
     console.log("ESEF-REGEL " + (await esefRow.innerText()).replaceAll(/\s+/g, " "));
     // Nagebootste rapportages: een boekjaar van 53 weken met vergelijkende cijfers, en twee
     // rapportages met een ander begin en einde. Vergelijkende cijfers verlengen het bereik niet.
+    // De echte stand via de browser-origin; de route vult alleen een vast antwoord in.
+    const body = await get(base + "/reports");
     const esefRange = async (reports, expected) => {
       await page.route("**/reports", async (route) => {
-        const body = await (await route.fetch()).json();
         const imports = reports.map(([end], index) => ({ ...body.imports[index],
           report: { ...body.imports[index].report, period_end: end } }));
         const financials = reports.flatMap(([end, start, comparative], index) => [
