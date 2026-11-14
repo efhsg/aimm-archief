@@ -29,6 +29,7 @@ from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     Dataset,
     DatasetContent,
+    DividendYear,
     ImportBusyError,
     ImportRecord,
     ImportResult,
@@ -206,7 +207,8 @@ def test_reading_company_data_makes_no_provider_requests(runtime: Runtime) -> No
     assert summary.prices.status.freshness == "stale"
     assert summary.prices.last is not None
     assert len(summary.prices.closes) == 1
-    assert summary.dividends.years == ()  # 2026 is het lopende jaar
+    # `later` valt in 2027: 2026 is dan een volledig kalenderjaar.
+    assert summary.dividends.years == (DividendYear(2026, "EUR", Decimal("0.52")),)
     assert summary.dividends.latest is not None
     assert summary.dividends.latest.amount == Decimal("0.52")
     assert [s.freshness for s in statuses] == ["current"] * 4
