@@ -322,15 +322,16 @@ function KeyFigureTable({ snapshot }: { snapshot: SnapshotInfo }) {
 
 function KeyFigures({ state, onRetry }: { state: SnapshotState; onRetry: () => void }) {
   const source: Source = { name: "Snapshots", see: "Snapshots",
-    state: state.status === "unknown" ? "failed" : state.status === "loading" ? "loading" : "ready" };
+    state: state.status === "unknown" || state.status === "error" ? "failed" : state.status === "loading" ? "loading" : "ready" };
   return (
     <section aria-labelledby="key-figures-heading" className="card">
       {state.status === "ready" ? <KeyFigureTable snapshot={state.snapshot} /> : <>
         <div className="card-h"><h3 id="key-figures-heading">Kerncijfers</h3></div>
         <SourceGate card="Kerncijfers" sources={[source]} loading="Kerncijfers laden…">
-          {() => state.status === "error" && <div className="card-b"><div role="alert"><p>{state.message}</p>
-            <button type="button" onClick={onRetry}>Opnieuw proberen</button></div></div>}
+          {() => null}
         </SourceGate>
+        {state.status === "error" && <div className="card-b"><div role="alert"><p>{state.message}</p>
+          <button type="button" onClick={onRetry}>Opnieuw proberen</button></div></div>}
       </>}
     </section>
   );

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FiscalCalendarStep } from "@/components/fiscal-calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ConceptLabel, type CoverageFacts, type PartReport, type TodoPoint } from "@/components/dossier-overview";
+import { ConceptLabel, conceptName, type CoverageFacts, type PartReport, type TodoPoint } from "@/components/dossier-overview";
 import { calendarPoint, type YearFacts } from "@/components/dossier-setup";
 import { Badge, Loading, formatDateTime } from "@/components/ui";
 
@@ -203,7 +203,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
           <div aria-label="Kalendertekorten">
             <p>De kalender mist perioden; bevestig beschikbare jaarvoorstellen. Overige ontbrekende invoer blijft hieronder zichtbaar:</p>
             <ul>{confirmation.gaps.map((gap) => (
-              <li key={gap.reason}>{gap.reason} ({gap.concepts.join(", ")})</li>
+              <li key={gap.reason}>{gap.reason} ({gap.concepts.map((concept) => conceptName(concept) ?? concept).join(", ")})</li>
             ))}</ul>
           </div>
         )}
