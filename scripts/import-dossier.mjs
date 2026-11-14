@@ -147,6 +147,20 @@ export default async function importDossier(page, flags, expect) {
   await expect(main).not.toContainText("bruikbaar 0 / 0");
   await screenshot("leeg-voorbereiding");
 
+  // De statusregel van Bedrijfsdata (C1): alleen de opgeslagen stand, nooit een uitkomst van
+  // een import die in deze sessie niet liep, en geen ISO-tijd of UUID in de gewone weergave.
+  const statusLine = section.locator(".card-status");
+  const iso = /\d{4}-\d{2}-\d{2}(T|\b)/;
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  const plain = async (label) => {
+    await expect(statusLine).toHaveText(/^(Ontbreekt: |Verouderd: |Alle datasets actueel)/, { timeout: 30_000 });
+    await expect(section).not.toContainText("niet uitgevoerd");
+    await expect(section).not.toContainText("Afgehandeld");
+    const text = await section.textContent();
+    assert(!iso.test(text), `ISO-datum in Bedrijfsdata (${label}): ${text}`);
+    console.log(`BEDRIJFSDATA ${label}: ${await statusLine.textContent()}`);
+  };
+  if (dry) await plain("bij-openen");
   const all = section.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true });
   const runAll = async () => {
     await tab("Bedrijfsdata");
@@ -202,6 +216,23 @@ export default async function importDossier(page, flags, expect) {
   assert.deepEqual((await get(base + "/fiscal-calendar")).calendar, []);
   assert.deepEqual(await get(base + "/snapshots"), before.snapshots);
   await screenshot("vijf-uitkomsten");
+  if (dry) {
+    // Heropenen: geen samenvatting meer, de statusregel spreekt de geslaagde import niet tegen,
+    // en een oudere mislukte poging (div) geeft geen foutregel. ESEF als één regel.
+    await expect(statusLine).toHaveText(/^Alle datasets actueel · laatste import \d{1,2} \S+ \d{4}, \d{2}:\d{2}$/);
+    await page.reload();
+    await tab("Bedrijfsdata");
+    await section.getByRole("table").waitFor();
+    await plain("na-heropenen");
+    await expect(statusLine).toHaveText(/^Alle datasets actueel · laatste import /);
+    await expect(section).not.toContainText("Laatste poging mislukt");
+    const esefRow = section.locator("tbody tr").last();
+    await expect(esefRow).toContainText(/^ESEF/);
+    await expect(esefRow).toContainText(/boekjaren \d{4}(–\d{4})? · \d+ rapportages?/);
+    await expect(esefRow).not.toContainText("published");
+    console.log("ESEF-REGEL " + (await esefRow.innerText()).replaceAll(/\s+/g, " "));
+    await views("bedrijfsdata", section);
+  }
   await inrichten("na-import", /^stap 3 nu$/);
   // Op 375 px donker: geen horizontale overloop van de pagina.
   await page.setViewportSize({ width: 375, height: 800 });
@@ -288,6 +319,7 @@ export default async function importDossier(page, flags, expect) {
   assert.equal(await coverageCard.locator("table .mark-ok").count(), usable);
   console.log(`DEKKING ${usable} bruikbaar; gelijk aan het aantal cellen met ✓`);
   await views("overzicht", overview);
+  if (dry) await parts();
 
   if (dry) {
     const count = requests.length;
@@ -369,6 +401,46 @@ export default async function importDossier(page, flags, expect) {
     await rejectedAndEdited();
   }
   console.log("IMPORT BROWSER GESLAAGD");
+
+  // Snapshots, Gegevens en Notities (C1): de vaste controles en de beelden op 1280 en 375 px.
+  async function parts() {
+    await tab("Snapshots");
+    await expect(snapshots.getByLabel("Peildatum", { exact: true })).toHaveValue(new Date().toISOString().slice(0, 10));
+    const list = snapshots.getByRole("table", { name: "Snapshotlijst", exact: true });
+    await list.getByRole("button").first().click();
+    const detail = snapshots.getByRole("article", { name: /^Snapshot / });
+    const values = detail.getByRole("table", { name: "Opgenomen waarden", exact: true });
+    await expect(values).toBeVisible({ timeout: 30_000 });
+    await expect(values).toContainText("Netto-omzet");
+    await expect(values).not.toContainText("netto_omzet");
+    await expect(detail).toContainText(/Getoond \d+ van \d+/);
+    assert(!uuid.test(await snapshots.innerText()), "UUID in Snapshots buiten Controles en herkomst");
+    const checks = detail.getByText("Controles en herkomst", { exact: true });
+    await checks.click();
+    assert(uuid.test(await detail.innerText()), "snapshot-ID ontbreekt onder Controles en herkomst");
+    await checks.click();
+    console.log("SNAPSHOT DETAIL " + (await detail.locator(".card-status").innerText()) + "; tabel, geen UUID buiten Controles en herkomst");
+    await views("snapshots", snapshots);
+
+    await tab("Gegevens");
+    const data = page.locator("#gegevens");
+    assert(!uuid.test(await data.innerText()), "UUID in Gegevens buiten Technische ID's");
+    console.log("GEGEVENS geen UUID buiten Technische ID's");
+    await views("gegevens", data);
+
+    await tab("Notities");
+    const notes = page.getByRole("region", { name: "Notities", exact: true });
+    await notes.getByRole("button", { name: "Nieuwe notitie", exact: true }).click();
+    await notes.getByLabel("Titel", { exact: true }).fill("Proef");
+    await notes.getByRole("button", { name: "Opslaan", exact: true }).click();
+    await expect(notes.getByRole("list", { name: "Notitielijst" })).toContainText(/Proef\s*Gewijzigd \d{1,2} \S+ \d{4}, \d{2}:\d{2}/);
+    const remove = notes.getByRole("button", { name: "Verwijderen", exact: true });
+    const fill = (locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+    assert.equal(await fill(remove), await fill(notes.getByRole("button", { name: "Nieuwe notitie", exact: true })),
+      "Verwijderen is gevuld");
+    console.log("NOTITIES veld Titel; Proef met Gewijzigd; Verwijderen niet gevuld");
+    await views("notities", notes);
+  }
 
   // Volgt elke POST naar de boekjaarkalender; `answer(n)` geeft voor de n-de POST een
   // geïnjecteerde status, of undefined om door te laten.

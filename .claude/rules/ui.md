@@ -37,8 +37,8 @@ oorspronkelijke uitwerking staat in de gearchiveerde
 - **Mono** (IBM Plex Mono, `tabular-nums`) alleen voor getallen, identifiers (ISIN, LEI,
   ticker, bestandsnaam van een back-up) en uitgelezen tekst; niet voor labels of zinnen.
 - **Datum en tijd** via `formatDateTime` ("13 nov 2026, 15:01") en `formatDate`
-  ("13 nov 2026") uit `ui.tsx`, in lokale tijd. Een periode of peildatum mag ISO blijven
-  (`2025-12-28`).
+  ("13 nov 2026") uit `ui.tsx`, in lokale tijd. Een **periode** via `formatPeriod`
+  ("30 dec 2024 – 28 dec 2025").
 - **Knoppen**: één primaire knop per onderdeel. Een destructieve knop is nooit gevuld en staat
   apart; in een bevestigingsblok (`ConfirmBlock`) staat de veilige knop eerst en noemt de tekst
   wat verdwijnt.
@@ -73,6 +73,7 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   | dekking | per begrip en boekjaar of de waarde bruikbaar is | volledigheid (van de gegevens) |
   | telt, telt niet | of een waarde in een nieuw snapshot komt | — |
   | peildatum | de datum waarop een snapshot betrekking heeft | referentiedatum |
+  | Titel | de naam van een notitie | Onderzoeksvraag |
   | bedrijfsdata | geïmporteerde koersen, dividenden, splitsingen, fundamentals en ESEF | marktdata, brondata |
   | importeren | bedrijfsdata bij een leverancier ophalen en opslaan | synchroniseren, verversen |
   | toevoegen, ophalen | een document uploaden, of van een URL halen | importeren (voor documenten) |

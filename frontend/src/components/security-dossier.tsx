@@ -197,10 +197,8 @@ export function SecurityDossier({ id, open = null }: {
         onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)}
         onIdentity={() => setIdentityOpen(true)} />)}
       {part("gegevens", <>
-        <div className="card"><div className="card-b">
-          <SecurityDetail key={security.id} security={security} title="Aandeel"
-            onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
-        </div></div>
+        <SecurityDetail key={security.id} security={security} title="Aandeel"
+          onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
         <ReportingIdentity open={identityOpen} key={`reporting-${security.id}`} security={security}
           onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
       </>, "dossier-part split")}

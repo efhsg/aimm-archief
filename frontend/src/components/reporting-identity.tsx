@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { Badge } from "@/components/ui";
+import { Badge, formatDate } from "@/components/ui";
 import {
   confirmReportingIdentity, errorMessage, isUnauthorized, searchReportingIdentity,
   type ReportingIdentitySearch, type Security,
@@ -48,16 +48,24 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
     }
   }
 
-  const confirmed = security.listings.some((listing) =>
-    listing.provider_identifiers.some((identifier) => identifier.provider === "esef"));
+  // De bevestigde identifiers met hun notering; de juridische naam bewaart de API niet.
+  const identities = security.listings.flatMap((listing) => listing.provider_identifiers
+    .filter((identifier) => identifier.provider === "esef").map((identifier) => ({ identifier, listing })));
+  const confirmed = identities.length > 0;
   return <section aria-label="Rapportage-identiteit" className="card">
     <div className="card-h"><h3>Rapportage-identiteit</h3>
       {confirmed && <Badge>rapportage-identiteit bevestigd</Badge>}</div>
     <div className="card-b">
+    {identities.map(({ identifier, listing }) => <dl key={identifier.id} className="detail">
+      <dt>LEI</dt><dd className="mono">{identifier.code}</dd>
+      <dt>Geldig vanaf</dt><dd>{formatDate(identifier.valid_from)}
+        {identifier.valid_until && ` tot en met ${formatDate(identifier.valid_until)}`}</dd>
+      <dt>Gekoppeld aan</dt><dd className="mono">{listing.symbol} {listing.exchange}</dd>
+    </dl>)}
     {security.isin === null
       ? <p>Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.</p>
-      : <details open={open || undefined}>
-        <summary>Rapportage-identiteit zoeken</summary>
+      : <details open={open || undefined} className="identity-search">
+        <summary>{confirmed ? "Opnieuw zoeken" : "Rapportage-identiteit zoeken"}</summary>
         <form role="search" onSubmit={submit} className="form-row">
           <label className="stack">Naam van de onderneming
             <input name="q" type="search" maxLength={100} defaultValue={security.company_name} /></label>
@@ -65,11 +73,11 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
         </form>
         {search.status === "searching" && <p role="status">Zoeken bij de rapportagebron…</p>}
         {search.status === "error" && <p role="alert">{search.message}</p>}
-        {saved && <p role="status">{saved}</p>}
         {search.status === "results" && <Confirmation key={search.round} security={security}
           result={search.result} onLocked={onLocked}
           onSaved={(updated, message) => { setSearch({ status: "idle" }); setSaved(message); onSaved(updated); }} />}
       </details>}
+    {saved && <p role="status">{saved}</p>}
     </div>
   </section>;
 }

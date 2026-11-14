@@ -51,7 +51,7 @@ export async function verifyNotesLock(page: Page) {
   const tabs = main.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
   const tab = (name: string) => tabs.getByRole("link", { name: new RegExp(`^${name}`) });
   const notes = page.getByRole("region", { name: "Notities", exact: true });
-  const title = notes.getByLabel("Onderzoeksvraag");
+  const title = notes.getByLabel("Titel", { exact: true });
   const editor = notes.getByLabel("Notitie", { exact: true });
   const unlockHeading = main.getByRole("heading", { name: "Ontgrendelen" });
   const unlock = async () => {

@@ -217,7 +217,7 @@ export async function verifyOverview(page: Page) {
 
   // Notities leest opnieuw na opslaan: Laatste notitie laadt.
   const notesPart = main.getByRole("region", { name: "Notities", exact: true });
-  const title = notesPart.getByLabel("Onderzoeksvraag");
+  const title = notesPart.getByLabel("Titel", { exact: true });
   await tab("Notities").click();
   await notesPart.getByRole("button", { name: "Nieuwe notitie" }).click();
   await title.fill("Proef");

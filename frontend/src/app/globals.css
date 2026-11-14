@@ -1017,6 +1017,79 @@ dd {
   }
 }
 
+/* Telefoon, voor elke gestapelde tabel: een cel met `data-label` krijgt die naam voor de
+   waarde ("Feiten 1.280"); een cel `stack-action` staat als knopregel onder het blok. */
+@media (max-width: 480px) {
+  .table-stack td[data-label]:not(:empty)::before {
+    content: " · " attr(data-label) " ";
+  }
+
+  .card > .table-box .table-stack td.stack-action {
+    display: block;
+    margin-top: var(--s2);
+  }
+
+  .table-stack td.stack-action:not(:empty)::before {
+    content: none;
+  }
+}
+
+/* Bedrijfsdata (C1): knoppen in de laatste kolom, de oorzaak of fout onder de datasetnaam. */
+.company-data td {
+  vertical-align: middle;
+}
+
+.company-data .stack-action {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.company-data .stack-action > * + * {
+  margin-left: var(--s2);
+}
+
+.company-data .cell-sub {
+  font-size: var(--fs-2);
+}
+
+/* Gegevens (C1): het naamveld met Opslaan op één regel, het label erboven. */
+.name-form {
+  margin: var(--s4) 0 var(--s3);
+}
+
+.name-form > label {
+  flex-basis: 100%;
+}
+
+.name-form > input {
+  flex: 1 1 12rem;
+}
+
+/* "Opnieuw zoeken" en "Rapportage-identiteit zoeken" openen de zoekactie als een knop. */
+.identity-search {
+  margin-top: var(--s4);
+}
+
+.identity-search > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: var(--s3);
+  padding: 0 var(--s4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-weight: 500;
+  list-style: none;
+}
+
+.identity-search > summary::-webkit-details-marker {
+  display: none;
+}
+
+.identity-search > summary:hover {
+  background: var(--muted);
+}
+
 /* Dossier */
 .dossier-meta {
   margin: var(--s1) 0 var(--s5);
@@ -1637,10 +1710,6 @@ dd {
   }
 }
 
-.notes-list > button {
-  margin-bottom: var(--s3);
-}
-
 .note-search {
   margin-bottom: var(--s3);
 }
@@ -1667,9 +1736,20 @@ dd {
   font-weight: 600;
 }
 
-.notes-editor > input {
+.notes-editor .card-b > input {
+  display: block;
   width: 100%;
-  margin-bottom: var(--s3);
+  margin: var(--s1) 0 var(--s3);
+  font-size: var(--fs-4);
+  font-weight: 600;
+}
+
+/* De voetregel onder de editor: Opslaan en de stand links, Verwijderen rechts. */
+.note-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
 }
 
 /* De werkbalk plakt bovenaan zolang de editor in beeld is. */
