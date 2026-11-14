@@ -164,6 +164,20 @@ def _dividends(payload: object, listing_currency: str) -> NormalizedFacts:
     return NormalizedFacts(capital_actions=tuple(actions))
 
 
+def dividend_dates_without_currency(payload_text: str) -> frozenset[date]:
+    """Ex-datums van dividendrijen zonder valuta in de levering.
+
+    De normalisatie vult daar de valuta van de notering in; een som per jaar mag die
+    aanname niet gebruiken (redesign D).
+    """
+    rows = _rows(parse_payload(payload_text), "div", allow_empty=True)
+    return frozenset(
+        _required_date(row, "date", f"div[{index}]")
+        for index, row in enumerate(rows)
+        if row.get("currency") in (None, "")
+    )
+
+
 def _splits(payload: object, _: str) -> NormalizedFacts:
     # Een lege splitsingenlijst betekent: geen splitsingen.
     actions: list[CapitalAction] = []

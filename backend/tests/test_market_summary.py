@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
-from aimm.evidence.api import dividend_years, latest_dividend, price_summary
+from aimm.evidence.api import delivered_currency, dividend_years, latest_dividend, price_summary
 from aimm.evidence.contracts import (
     CapitalAction,
     ClosingPrice,
@@ -13,6 +13,7 @@ from aimm.evidence.contracts import (
     LastClose,
     PriceObservation,
 )
+from aimm.evidence.normalization import normalize
 
 _TODAY = date(2026, 11, 14)
 
@@ -58,6 +59,26 @@ def test_a_dividend_without_amount_or_currency_makes_the_sum_unknown() -> None:
         DividendYear(2023, "EUR", None),
         DividendYear(2024, None, None),
     )
+
+
+def test_a_delivered_dividend_without_currency_makes_its_year_unknown() -> None:
+    # De normalisatie vult de valuta van de notering in; de som gebruikt die aanname niet.
+    payload = (
+        '[{"date": "2024-04-01", "unadjustedValue": 0.40, "currency": "EUR"},'
+        ' {"date": "2024-08-01", "unadjustedValue": 0.30},'
+        ' {"date": "2025-08-01", "unadjustedValue": 0.50, "currency": ""}]'
+    )
+    stored = normalize("div", payload, "EUR").capital_actions
+
+    actions = delivered_currency(stored, payload)
+
+    assert dividend_years(actions, _TODAY) == (
+        DividendYear(2024, "EUR", None),
+        DividendYear(2025, None, None),
+    )
+    latest = latest_dividend(actions)
+    assert latest is not None
+    assert latest.currency is None
 
 
 def test_splits_do_not_count_and_only_the_five_full_years_before_today() -> None:

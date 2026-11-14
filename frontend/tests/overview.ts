@@ -156,7 +156,10 @@ export async function verifyOverview(page: Page) {
       await gates.documents;
       return route.fulfill({ json: [failedDocument()] });
     }
-    if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: true } });
+    // Na de import faalt de statuslezing van Bedrijfsdata; het Overzicht moet toch opnieuw lezen.
+    if (path === `${base}/company-data`) return close === "36.20"
+      ? route.fulfill({ status: 503, json: { detail: "Database tijdelijk niet beschikbaar." } })
+      : route.fulfill({ json: { datasets: [], import_available: true } });
     if (path === `${base}/imports/eodhd/eod` && method === "POST") {
       close = "36.20";
       return route.fulfill({ json: status("eod", "current", true) });
@@ -225,7 +228,8 @@ export async function verifyOverview(page: Page) {
   await expect(dividend).toContainText("EUR per aandeel");
   await expect(dividend).toContainText("Laatste dividend: ex-datum 7 aug 2026 · 0,50 EUR");
 
-  // Na een import van koersen in Bedrijfsdata toont Koers de nieuwe slotkoers, zonder herladen.
+  // Na een import van koersen in Bedrijfsdata toont Koers de nieuwe slotkoers, zonder herladen,
+  // ook als de statuslezing van Bedrijfsdata na de import faalt.
   await page.evaluate(() => { (window as unknown as { overviewMarker?: boolean }).overviewMarker = true; });
   await tab("Bedrijfsdata").click();
   const companyData = main.getByRole("region", { name: "Bedrijfsdata", exact: true });

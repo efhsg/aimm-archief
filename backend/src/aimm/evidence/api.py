@@ -196,7 +196,12 @@ from aimm.evidence.html_text import (
     html_details,
     html_passages,
 )
-from aimm.evidence.normalization import gross_profit_checks, normalize, parse_payload
+from aimm.evidence.normalization import (
+    dividend_dates_without_currency,
+    gross_profit_checks,
+    normalize,
+    parse_payload,
+)
 
 _DIVIDENDS_FROM = date(2016, 1, 1)
 _PRICE_YEARS = 5
@@ -1055,6 +1060,22 @@ def dividend_years(actions: Iterable[CapitalAction], today: date) -> tuple[Divid
     return tuple(DividendYear(year, currency, amount) for (year, currency), amount in ordered)
 
 
+def delivered_currency(
+    actions: Iterable[CapitalAction], payload_text: str
+) -> tuple[CapitalAction, ...]:
+    """De dividenden met de valuta zoals geleverd: zonder valuta in de levering wordt die None.
+
+    De opgeslagen feiten dragen dan de valuta van de notering; die telt niet mee in een som.
+    """
+    missing = dividend_dates_without_currency(payload_text)
+    return tuple(
+        replace(action, currency=None)
+        if action.kind == "dividend" and action.ex_date in missing
+        else action
+        for action in actions
+    )
+
+
 def latest_dividend(actions: Iterable[CapitalAction]) -> LatestDividend | None:
     """Het dividend met de laatste ex-datum; None zonder dividenden."""
     dividends = [action for action in actions if action.kind == "dividend"]
@@ -1898,6 +1919,11 @@ class Evidence:
         prices = self.dataset(listing_id, "eod", now)
         dividends = self.dataset(listing_id, "div", now)
         actions = dividends.facts.capital_actions
+        delivery = dividends.status.last_success
+        if delivery is not None and delivery.delivery_id is not None:
+            actions = delivered_currency(
+                actions, self._store.delivery_payload(delivery.delivery_id)
+            )
         today = now.astimezone(_LOCAL_ZONE).date()
         return MarketSummary(
             price_summary(prices.status, prices.facts.prices),
