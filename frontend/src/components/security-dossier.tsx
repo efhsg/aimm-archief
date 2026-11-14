@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CompanyData } from "@/components/company-data";
 import {
-  DossierOverview, DossierTabs, DossierTiles, partOf, useLatestSnapshot,
+  DossierOverview, DossierTabs, partOf, useLatestSnapshot,
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
 import { ReportingIdentity } from "@/components/reporting-identity";
@@ -19,8 +19,9 @@ import { UnlockForm } from "@/components/unlock-form";
 import { errorMessage, getSecurity, isUnauthorized, type Security } from "@/lib/api-client";
 
 // `refreshError`: een herlezing van een al geladen dossier mislukte; het dossier blijft staan.
+// `reading`: na Opnieuw proberen of ontgrendelen leest het dossier het aandeel opnieuw.
 type State = { status: "loading" } | { status: "error"; message: string } |
-  { status: "ready"; security: Security; refreshError?: string };
+  { status: "ready"; security: Security; refreshError?: string; reading?: boolean };
 
 function Head({ name, children }: { name?: string; children?: ReactNode }) {
   return <>
@@ -62,6 +63,8 @@ export function SecurityDossier({ id, open = null }: {
   const [identityOpen, setIdentityOpen] = useState(false);
   const [reports, setReports] = useState<Reports>({});
   const [latest, setLatest] = useState<LatestSnapshot>({ status: "loading" });
+  // Openen in Laatste notitie: een nieuw verzoek aan Notities bij elke klik.
+  const [noteRequest, setNoteRequest] = useState<{ id: string; seq: number } | null>(null);
   const [hash, setHash] = useState<Part | null>(null);
   // Een vindplaatslink heeft geen hash: een nieuwe opent Documenten.
   const openKey = open ? `${open.documentId}|${open.position}` : "";
@@ -96,6 +99,17 @@ export function SecurityDossier({ id, open = null }: {
   // geladen stand blijft staan tot het antwoord er is, ook als dat een fout is: anders
   // verdwijnt Notities met zijn onopgeslagen tekst achter het foutscherm.
   const { locked, lockOut: lock } = useLock();
+  // Ontgrendelen start een nieuwe lezing: tot het antwoord er is, laadt het aandeel.
+  const [wasLocked, setWasLocked] = useState(locked);
+  if (wasLocked !== locked) {
+    setWasLocked(locked);
+    // Snapshots leest na ontgrendelen opnieuw; tot dan is het laatste snapshot onbekend.
+    setLatest({ status: "loading" });
+    if (!locked) {
+      setState((current) => current.status === "ready"
+        ? { status: "ready", security: current.security, reading: true } : current);
+    }
+  }
   useEffect(() => {
     if (locked) return;
     const controller = new AbortController();
@@ -117,7 +131,10 @@ export function SecurityDossier({ id, open = null }: {
   // De onderdelen geven hun punten door; het overzicht toont ze alleen.
   const report = useMemo(() => {
     const to = (part: Part) => (value: PartReport) => setReports((current) => ({ ...current, [part]: value }));
-    return { bevestiging: to("bevestiging"), documenten: to("documenten"), bedrijfsdata: to("bedrijfsdata") };
+    return {
+      bevestiging: to("bevestiging"), documenten: to("documenten"), bedrijfsdata: to("bedrijfsdata"),
+      notities: to("notities"),
+    };
   }, []);
   const snapshot = useLatestSnapshot(id, latest, lock);
   // Een link `#<onderdeel>` wisselt van tabblad in plaats van naar een anker te springen.
@@ -134,7 +151,8 @@ export function SecurityDossier({ id, open = null }: {
     if (inPart) setFocus({ part });
   }
   function retry() {
-    setState((current) => current.status === "ready" ? { status: "ready", security: current.security } : { status: "loading" });
+    setState((current) => current.status === "ready"
+      ? { status: "ready", security: current.security, reading: true } : { status: "loading" });
     setAttempt((value) => value + 1);
   }
   if (locked && state.status !== "ready") return <UnlockForm />;
@@ -149,7 +167,8 @@ export function SecurityDossier({ id, open = null }: {
   // Vergrendeld staat Notities altijd in beeld, op welk tabblad het dossier ook stond.
   const notes = <div key="notities" id="notities" className="dossier-part" tabIndex={-1}
     hidden={!locked && active !== "notities"}>
-    <SecurityNotes key={`notes-${security.id}`} securityId={security.id} locked={locked} onLocked={lock} />
+    <SecurityNotes key={`notes-${security.id}`} securityId={security.id} locked={locked} onLocked={lock}
+      open={noteRequest} onReport={report.notities} />
   </div>;
   // Dezelfde keys in beide takken: React houdt zo de Notities-instantie vast.
   if (locked) return <><UnlockForm /><div key="parts" className="dossier-parts">{notes}</div></>;
@@ -163,11 +182,10 @@ export function SecurityDossier({ id, open = null }: {
     </div>}
     <DossierTabs ref={tabs} reports={reports} active={active} onClick={(event) => follow(event, false)} />
     <div key="parts" className="dossier-parts" onClick={(event) => follow(event, true)}>
-      {part("overzicht", <>
-        <DossierTiles snapshot={snapshot.state} reports={reports} />
-        <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports}
-          onIdentity={() => setIdentityOpen(true)} />
-      </>)}
+      {part("overzicht", <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports}
+        security={state.refreshError ? "failed" : state.reading ? "loading" : "ready"}
+        onIdentity={() => setIdentityOpen(true)}
+        onOpenNote={(noteId) => setNoteRequest((current) => ({ id: noteId, seq: (current?.seq ?? 0) + 1 }))} />)}
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
         securityId={security.id} open={open} onLocked={lock} onReport={report.documenten} />)}
       {notes}

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import type { Reports, TodoPoint } from "@/components/dossier-overview";
-import { Badge, Loading, formatDateTime } from "@/components/ui";
+import { Badge, SourceGate, formatDateTime, type Source } from "@/components/ui";
 
 // Inrichten: een dossier brengen tot het eerste snapshot. De stand volgt alleen uit wat
 // de onderdelen al laden en doorgeven; dit blok doet geen eigen request.
@@ -89,67 +89,75 @@ function steps(data: CompanyFacts, years: YearFacts, usable: { count: number; to
   ];
 }
 
-// Het blok Inrichten in het overzicht, zolang er geen snapshot is.
-export function DossierSetup({ reports, onIdentity }: { reports: Reports; onIdentity: () => void }) {
+// Het blok Inrichten in het overzicht, zolang er geen snapshot is. Bronnen: het aandeel
+// (`security`), Bedrijfsdata en Bevestiging met de boekjaarkalender.
+export function DossierSetup({ reports, security, onIdentity }: {
+  reports: Reports; security: Source["state"]; onIdentity: () => void;
+}) {
   const data = reports.bedrijfsdata;
   const confirmation = reports.bevestiging;
-  const failed = (["bedrijfsdata", "bevestiging"] as const).filter((part) =>
-    reports[part]?.failed || (part === "bevestiging" && confirmation?.years === "failed")).map((part) => NAMES[part]);
-  const head = (step: number | null) => <div className="setup-h">
-    <h4>Inrichten</h4>{step !== null && <span className="muted">stap {step} van 5</span>}
-  </div>;
-  if (failed.length > 0) {
-    const names = failed.join(" en ");
-    return <div className="setup">{head(null)}
-      <p className="muted">De stand is onbekend: {names} {failed.length > 1 ? "zijn" : "is"} niet geladen; zie {names}.</p>
-    </div>;
-  }
   const years = confirmation?.years;
-  if (!data?.data || data.loading || !confirmation?.usable || confirmation.loading || years === undefined || years === "failed") {
-    return <div className="setup">{head(null)}<Loading>Inrichten laden…</Loading></div>;
-  }
-  const all = steps(data.data, years, confirmation.usable);
-  const current = all.findIndex((step) => !step.done);
+  const sources: Source[] = [
+    { name: "het aandeel", see: "Gegevens", state: security },
+    { name: NAMES.bedrijfsdata, see: NAMES.bedrijfsdata,
+      state: data?.failed ? "failed" : !data?.data || data.loading ? "loading" : "ready" },
+    { name: NAMES.bevestiging, see: NAMES.bevestiging,
+      state: confirmation?.failed || years === "failed" ? "failed"
+        : !confirmation?.usable || confirmation.loading || years === undefined ? "loading" : "ready" },
+  ];
+  const ready = data?.data && confirmation?.usable && years !== undefined && years !== "failed"
+    ? steps(data.data, years, confirmation.usable) : null;
+  const current = ready ? ready.findIndex((step) => !step.done) : -1;
+  const shown = sources.every((source) => source.state === "ready") && ready !== null;
   return (
-    <div className="setup">
-      {head(current + 1)}
-      <ol aria-label="Inrichten" className="setup-steps">
-        {all.map((step, index) => {
-          const now = index === current;
-          const blocked = now ? step.blocked ?? null : null;
-          // Een gewone link staat onder de tekst; de primaire knop staat rechts (op telefoon eronder).
-          let text: ReactNode;
-          let link: ReactNode = null;
-          let primary: ReactNode = null;
-          if (index < current) text = step.doneText;
-          else if (blocked) {
-            text = blocked;
-            if (step.blockedLink) link = <a href={`#${step.blockedLink}`}>Naar {NAMES[step.blockedLink]}</a>;
-          } else if (now) {
-            text = step.nowText;
-            primary = <a href={`#${step.target}`} className="btn btn-primary"
-              onClick={step.target === "gegevens" ? onIdentity : undefined}>Naar {NAMES[step.target]}</a>;
-          } else if (index === 4 && current === 3) {
-            // Een snapshot mag onvolledig zijn: stap 4 blokkeert stap 5 niet.
-            text = "Kan al: een snapshot mag onvolledig zijn.";
-            link = <a href={`#${step.target}`}>Naar {NAMES[step.target]}</a>;
-          } else text = `Wacht op stap ${index}.`;
-          const state = index < current ? "done" : now ? "now" : "later";
-          return (
-            <li key={step.title} className={`setup-${state}`} aria-current={now ? "step" : undefined}>
-              <span className="step" aria-hidden="true">{index + 1}</span>
-              <div className="setup-text">
-                <p className="setup-title"><strong>{step.title}</strong>
-                  {index < current && <Badge>klaar</Badge>}
-                  {now && <Badge>{blocked ? "geblokkeerd" : "nu"}</Badge>}</p>
-                <p className="muted">{text}</p>
-                {link}
-              </div>
-              {primary}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+    <section aria-labelledby="setup-heading" className="card">
+      <div className="card-h"><h3 id="setup-heading">Inrichten</h3>
+        {shown && <span className="muted">stap {current + 1} van 5</span>}</div>
+      <SourceGate card="Inrichten" sources={sources} loading="Inrichten laden…">
+        {() => ready && <SetupSteps all={ready} current={current} onIdentity={onIdentity} />}
+      </SourceGate>
+    </section>
+  );
+}
+
+function SetupSteps({ all, current, onIdentity }: { all: Step[]; current: number; onIdentity: () => void }) {
+  return (
+    <ol aria-label="Inrichten" className="setup-steps">
+      {all.map((step, index) => {
+        const now = index === current;
+        const blocked = now ? step.blocked ?? null : null;
+        // Een gewone link staat onder de tekst; de primaire knop staat rechts (op telefoon eronder).
+        let text: ReactNode;
+        let link: ReactNode = null;
+        let primary: ReactNode = null;
+        if (index < current) text = step.doneText;
+        else if (blocked) {
+          text = blocked;
+          if (step.blockedLink) link = <a href={`#${step.blockedLink}`}>Naar {NAMES[step.blockedLink]}</a>;
+        } else if (now) {
+          text = step.nowText;
+          primary = <a href={`#${step.target}`} className="btn btn-primary"
+            onClick={step.target === "gegevens" ? onIdentity : undefined}>Naar {NAMES[step.target]}</a>;
+        } else if (index === 4 && current === 3) {
+          // Een snapshot mag onvolledig zijn: stap 4 blokkeert stap 5 niet.
+          text = "Kan al: een snapshot mag onvolledig zijn.";
+          link = <a href={`#${step.target}`}>Naar {NAMES[step.target]}</a>;
+        } else text = `Wacht op stap ${index}.`;
+        const state = index < current ? "done" : now ? "now" : "later";
+        return (
+          <li key={step.title} className={`setup-${state}`} aria-current={now ? "step" : undefined}>
+            <span className="step" aria-hidden="true">{index + 1}</span>
+            <div className="setup-text">
+              <p className="setup-title"><strong>{step.title}</strong>
+                {index < current && <Badge>klaar</Badge>}
+                {now && <Badge>{blocked ? "geblokkeerd" : "nu"}</Badge>}</p>
+              <p className="muted">{text}</p>
+              {link}
+            </div>
+            {primary}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import type { LatestSnapshot } from "@/components/dossier-overview";
+import { ConceptLabel, conceptName, type LatestSnapshot } from "@/components/dossier-overview";
 import { groupDigits } from "@/components/security-confirmation";
 import { Badge, Empty, Loading, formatDateTime } from "@/components/ui";
 import {
@@ -17,8 +17,10 @@ import {
   type SnapshotValueInfo,
 } from "@/lib/api-client";
 
+// `read`: de lezing waaruit de lijst komt; wijkt die af van de lopende, dan leest het
+// onderdeel opnieuw en geldt de lijst voor het overzicht niet.
 type ListState = { status: "loading" } | { status: "error"; message: string } |
-  { status: "ready"; snapshots: SnapshotSummary[] };
+  { status: "ready"; snapshots: SnapshotSummary[]; read: number };
 type DetailState = { status: "loading"; id: string } | { status: "error"; id: string; message: string } |
   { status: "ready"; snapshot: SnapshotInfo };
 
@@ -75,14 +77,18 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
   const latest = useRef(onLatest);
   useEffect(() => { latest.current = onLatest; }, [onLatest]);
   useEffect(() => {
+    // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
+    if (list.status === "loading") latest.current?.({ status: "loading" });
     if (list.status === "error") latest.current?.({ status: "error" });
-    if (list.status === "ready") latest.current?.({ status: "ready", id: list.snapshots[0]?.id ?? null });
-  }, [list]);
+    if (list.status === "ready") {
+      latest.current?.(list.read === reload ? { status: "ready", id: list.snapshots[0]?.id ?? null } : { status: "loading" });
+    }
+  }, [list, reload]);
 
   useEffect(() => {
     const controller = new AbortController();
     listSnapshots(securityId, controller.signal).then(
-      (snapshots) => { if (!controller.signal.aborted) setList({ status: "ready", snapshots }); },
+      (snapshots) => { if (!controller.signal.aborted) setList({ status: "ready", snapshots, read: reload }); },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(failure)) locked.current();
@@ -236,7 +242,7 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
             <summary>{status} ({items.length})</summary>
             <ul>{items.map((item) => (
               <li key={`${item.concept}|${where(item)}`}>
-                {item.concept} ({item.obligation}) {where(item)}
+                {conceptName(item.concept) ?? <span className="mono">{item.concept}</span>} ({item.obligation}) {where(item)}
                 {item.value !== null && <>: {exact(item.value)}</>}
                 {item.reasons.length > 0 && <span className="muted"> — {item.reasons.join("; ")}</span>}
               </li>
@@ -254,7 +260,7 @@ function SnapshotValueItem({ value, rule }: { value: SnapshotValueInfo; rule: st
   const automatic = rule === ESEF_RULE && value.origin === "bevestigd" && value.sources[0]?.source === "esef";
   return (
     <li aria-label={`${value.concept} ${where(value)}`}>
-      <p><strong className="mono">{value.concept}</strong> {where(value)}: <span className="mono">{amount(value.value, value.currency)}</span> — herkomst{" "}
+      <p><ConceptLabel concept={value.concept} /> {where(value)}: <span className="mono">{amount(value.value, value.currency)}</span> — herkomst{" "}
         <span>{value.origin}</span>
         {automatic && <strong> · ESEF automatisch</strong>}
         {value.origin === "keuze" && <> · keuze {value.choice_id}: {value.choice_reason}</>}

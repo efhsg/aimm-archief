@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FiscalCalendarStep } from "@/components/fiscal-calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import type { PartReport, TodoPoint } from "@/components/dossier-overview";
+import { ConceptLabel, conceptName, type CoverageFacts, type PartReport, type TodoPoint } from "@/components/dossier-overview";
 import { calendarPoint, type YearFacts } from "@/components/dossier-setup";
 import { Badge, Loading, formatDateTime } from "@/components/ui";
 
@@ -83,13 +83,15 @@ function completenessNote(unusable: number, total: number): string {
 
 // Wat dit onderdeel aan Te doen doorgeeft: een onvolledige boekjaarkalender, combinaties
 // waarvoor Evidence `attention` zet, en een ontbrekende ESEF-identifier (de
-// rapportage-identiteit) volgens de API. `years` is de boekjaarkalender voor Inrichten.
+// rapportage-identiteit) volgens de API. `years` is de boekjaarkalender voor Inrichten,
+// `coverage` de combinaties van boekjaren voor Dekking.
 function report(confirmation: Confirmation, years: YearFacts | "failed" | undefined): PartReport {
   const calendar = years && years !== "failed" ? calendarPoint(years) : null;
   const points: TodoPoint[] = calendar ? [calendar] : [];
   points.push(...confirmation.rows.filter((row) => row.attention !== null).map((row): TodoPoint => ({
     key: `bevestiging|${rowKey(row)}`, part: "bevestiging", mono: true,
     what: `${row.concept} ${row.period_label ?? row.on_date ?? ""}`.trim(),
+    concept: row.concept, periods: [row.period_label ?? row.on_date ?? ""].filter(Boolean),
     status: row.status, reason: row.attention ?? "",
   })));
   if (confirmation.missing_sources.includes("esef")) {
@@ -99,7 +101,15 @@ function report(confirmation: Confirmation, years: YearFacts | "failed" | undefi
   const total = confirmation.rows.length;
   const unusable = confirmation.rows.filter((row) => !row.usable).length;
   const attention = confirmation.rows.filter((row) => row.attention !== null).length;
-  return { points, years, usable: { count: total - unusable, total, attention,
+  const coverage: CoverageFacts = {
+    years: confirmation.calendar.filter((period) => period.kind === "boekjaar")
+      .map(({ label, start, end }) => ({ label, start, end })),
+    cells: confirmation.rows.flatMap((row) => row.period?.kind === "boekjaar" ? [{
+      concept: row.concept, label: row.period.label, start: row.period.start, end: row.period.end,
+      usable: row.usable, choiceNeeded: row.choice_needed,
+    }] : []),
+  };
+  return { points, years, coverage, usable: { count: total - unusable, total, attention,
     note: total > 0 ? completenessNote(unusable, total) : null } };
 }
 
@@ -193,7 +203,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
           <div aria-label="Kalendertekorten">
             <p>De kalender mist perioden; bevestig beschikbare jaarvoorstellen. Overige ontbrekende invoer blijft hieronder zichtbaar:</p>
             <ul>{confirmation.gaps.map((gap) => (
-              <li key={gap.reason}>{gap.reason} ({gap.concepts.join(", ")})</li>
+              <li key={gap.reason}>{gap.reason} ({gap.concepts.map((concept) => conceptName(concept) ?? concept).join(", ")})</li>
             ))}</ul>
           </div>
         )}
@@ -253,7 +263,7 @@ function ConfirmationItem({ row, securityId, form, onForm, onSaved, onLocked }: 
   const choice = row.current_choice;
   return (
     <li aria-label={`${row.concept} ${where(row)}`}>
-      <p><strong className="mono">{row.concept}</strong> {where(row)}: <Badge>{row.status}</Badge>
+      <p><ConceptLabel concept={row.concept} /> {where(row)}: <Badge>{row.status}</Badge>
         {row.choice_needed && <Badge>keuze nodig</Badge>}
         {row.automatic && <span className="muted"> — ESEF telt automatisch, zonder keuze</span>}
         {row.reason && <span className="muted"> — {row.reason}</span>}

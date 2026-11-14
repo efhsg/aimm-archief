@@ -2351,3 +2351,417 @@ blijft dus open voor de acceptatiefase.
 
 Zelfcontrole: normaal pad (eerste `open()`, vanaf een ander dossier) en faalgeval (tweede
 `open()`, na de 401 op hetzelfde pad) nagelopen; geen extra punten.
+
+## Redesign B2 overzicht — bouw (14 november 2026)
+
+Opdracht: [redesign-b2-overzicht](../.ai/features/redesign-b2-overzicht/spec.md), SHA-256
+`d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1b2894`. Broncommit `4410db5`.
+Codecommits: `fb48e95` (bouw), `edad744` (test en knopgrootte), `047e778` (dekkingsraster op
+een telefoon).
+
+### Wat is gebouwd
+
+- **Indeling.** De tegels "In één oogopslag" zijn weg. Het Overzicht is een region met links
+  het hoofdblok (Inrichten zonder snapshot, anders Kerncijfers) en rechts Te doen, Laatste
+  notitie en Dekking. Onder 1024 px is het één kolom met Te doen bovenaan.
+- **Eén laadregel.** `SourceGate` in `ui.tsx` is het mechanisme van Inrichten, nu gedeeld: een
+  bron die niet laadde geeft "*kaart* is onbekend: *bron* is niet geladen; zie *onderdeel*.",
+  een bron die (her)laadt geeft `Loading`. Bronnen per kaart: Inrichten (het aandeel,
+  Bedrijfsdata, Bevestiging), Kerncijfers (Snapshots), Te doen (Documenten, Bevestiging,
+  Bedrijfsdata), Laatste notitie (Notities), Dekking (Bevestiging). Snapshots en Notities
+  melden een herlezing nu als laden, zoals Bevestiging en Bedrijfsdata al deden; het dossier
+  meldt het opnieuw lezen van het aandeel na Opnieuw proberen.
+- **Kerncijfers.** Eenheid in de kop als alle getoonde waarden haar delen; kolommen Begrip,
+  twee nieuwste boekjaren, Verloop en Herkomst; op een telefoon Begrip, nieuwste jaar en
+  Verloop, met de statusbadge onder de naam. Verloop is inline SVG vanaf nul, geschaald op de
+  grootste absolute waarde in de rij, negatief onder een nullijn, met een toegankelijke naam
+  die elke waarde noemt. Voetregel met peildatum (`formatDate`), badge "onvolledig" en "Naar
+  Snapshots".
+- **Te doen.** Kaart met aantal; per punt onderdeel, Nederlandse begripsnaam met periode,
+  badge, reden en knop. Punten met hetzelfde begrip, dezelfde status en dezelfde reden worden
+  één punt ("Leasebetalingen 2024–2025"). Het eerste punt krijgt de primaire knop, behalve
+  zolang Inrichten er staat: dat blok heeft dan zelf de primaire knop.
+- **Laatste notitie.** Uit de lijst van Notities; "Openen" stuurt een verzoek aan Notities dat
+  dezelfde route volgt als een klik in de lijst (`leave(() => openNote(id))`).
+- **Dekking.** Raster van de vijf begrippen tegen de vijf nieuwste boekjaren uit Bevestiging,
+  met ✓, ? of – en tekst voor schermlezers, legenda en "Huidige stand; een nieuw snapshot legt
+  deze vast."
+- **Begripsnamen.** Eén tabel `conceptName` in `dossier-overview.tsx`; een onbekende sleutel
+  blijft zichtbaar als sleutel (mono).
+- **ui.md**: Grafiek, Begripsnamen in het Nederlands en de termen verloop, dekking en telt /
+  telt niet.
+- **`scripts/import-dossier.mjs`** controleert na het snapshot: geen tegels, vijf verlopen,
+  Te doen geladen, Dekking met "x van y bruikbaar" gelijk aan het aantal cellen met ✓, en
+  maakt beelden van het Overzicht op 1280 en 375 px, licht en donker (`views`, met de
+  overloopmeting op 375 px).
+- **Nieuwe browsertest** `frontend/tests/overview.ts` (stap in de smoketest, nagebootste API)
+  voor acceptatie 2–7: staafjes en naam van het verloop, het samengevoegde punt, `Loading` in Te
+  doen en Dekking tijdens het herlezen van Bevestiging na het bevestigen van een boekjaar,
+  `Loading` in Laatste notitie na opslaan, Openen met eerst de vraag bij onopgeslagen tekst,
+  het aantal ✓ en geen overloop op 375 px.
+
+### Bewuste keuzes en afwijkingen van de tekst
+
+- **Meldingen.** De spec vraagt voor elke kaart "*kaart* is onbekend: …". Daardoor wijzigen
+  twee bestaande meldingen: "De stand is onbekend: …" (Inrichten) en "De snapshots zijn niet
+  geladen; zie Snapshots." (Kerncijfers). Ook de regel "Niet geladen: …" onder Te doen vervalt:
+  Te doen toont nu niets zolang een bron niet geladen is. Geen test of script steunde op die
+  teksten (`grep`).
+- **Het aandeel als bron** telt alleen bij Inrichten. Een herlezing van het aandeel na
+  ontgrendelen wordt niet als laden gemeld; het overzicht is dan nog verborgen.
+- **Documenten** meldt een herlezing (de poll bij een lopende extractie) niet als laden; de spec
+  noemt Documenten niet bij de bronnen, en anders knippert Te doen elke 3 s.
+- **Samenvoegen** gebeurt ook op status: twee punten met dezelfde reden en een andere status
+  blijven apart, zodat de badge klopt.
+- De tabbladaantallen tellen de samengevoegde punten.
+
+### Vergelijking met de artboards
+
+Beelden met een eenmalige proef in een eigen wegwerpproject: `artifacts/screens-b2.sh` met
+`artifacts/run141/screens.mjs`; bestanden in `artifacts/run141/b2-screens/`. Inrichten op het
+geseede aandeel; het overzicht met snapshot via een nagebootste API met vijf boekjaren en de
+cijfers van het artboard. Gemeten op beide: `scrollWidth` 1280/1280 en 375/375, licht en donker;
+het dekkingsraster op 375 px 341/341 binnen zijn vak.
+
+Wat overeenkomt met Dossier-nieuw, Telefoon-Dossier-nieuw en de donkere varianten: Kerncijfers
+links met "mln EUR" in de kop, de kolommen 2025, 2024, Verloop 2021–2025 en Herkomst, staafjes
+met het nieuwste donker, "—" en de badge bij Leasebetalingen, en de voetregel met peildatum,
+"onvolledig" en "Naar Snapshots". Rechts Te doen met aantal, eerste knop gevuld en tweede licht,
+Laatste notitie met "Openen", en Dekking met "19 van 25 bruikbaar", raster en legenda. Op de
+telefoon de volgorde Te doen, Kerncijfers, Laatste notitie, Dekking. Dossier-inrichten-nieuw:
+Inrichten links met "stap n van 5", rechts Laatste notitie en Dekking met "Verschijnt zodra de
+boekjaarkalender is bevestigd."
+
+Afwijkingen en waarom:
+
+- **Koers en Dividend** ontbreken: bundel D.
+- **Te doen bij Inrichten.** Het artboard van Inrichten toont geen Te doen; de spec vraagt Te
+  doen altijd rechts. Zolang Inrichten er staat, heeft Te doen geen gevulde knop.
+- **Kolomvolgorde op de telefoon**: Begrip, 2025, Verloop in plaats van Begrip, Verloop, 2025.
+  De kolommen verbergen per breedte; een andere volgorde zou een tweede tabel vragen.
+- **Dekking toont "–" als "telt niet" in neutrale kleur**, niet rood "ontbrekend" (keuze 3).
+- **Begripsnamen in Dekking** zijn die van Kerncijfers ("Bedrijfsresultaat (IFRS)",
+  "Nettowinst gewone aandeelhouders"), niet de kortere van het artboard: één naam per begrip.
+- **Jaarkoppen** in Dekking zijn het volledige label (2025), niet "25".
+- **Herkomst "ESEF · keuze nodig"** van het artboard is er niet: Herkomst toont de herkomst van
+  de opgenomen waarde; een keuze die nu nodig is staat in Te doen en Dekking (keuze 1).
+- **Laatste notitie zonder bronverwijzingen** (keuze 4).
+- **"Verschijnt zodra …"** staat links uitgelijnd, niet gecentreerd.
+- **Een derde punt in Te doen** (EODHD-identifier) en het aantal bij Gegevens komen uit de
+  nagebootste data zonder EODHD-identifier, niet uit het ontwerp.
+
+### Controles
+
+Selectie: `sh scripts/verify-select.sh` (op `fb48e95`) gaf `check.sh`, `verify-f2.1.sh` en
+`verify-browser.sh`; na de herstelcommits `sh scripts/verify-select.sh edad744` gaf `check.sh` en
+`verify-browser.sh`. Volgens de lusregel is `check.sh` niet apart gedraaid; de server meet die.
+
+| Commando | Bron | Exit | Log onder `artifacts/` |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint .` (frontend) | elke commit | 0 | — |
+| `sh scripts/verify-f2.1.sh` | `fb48e95` | 0 | `verify-f2.1-20261114T032448Z.log` |
+| `sh scripts/verify-browser.sh` | `fb48e95` | 1 | `verify-browser-20261114T032448Z.log` |
+| `sh scripts/verify-browser.sh` | `edad744` | 0 | `verify-browser-20261114T032653Z.log` |
+| `sh artifacts/screens-b2.sh` (eenmalige proef) | `047e778` | 0 | `screens-b2-20261114T032855Z.log` |
+| `sh scripts/verify-browser.sh` | `047e778` | 0 | `verify-browser-20261114T032953Z.log` |
+| `node --check scripts/import-dossier.mjs` | `047e778` | 0 | — |
+
+De eerste browserproef faalde in de nieuwe overzichtstest: die verwachtte twee punten, de
+nagebootste API gaf er drie (ook "EODHD-identifier" van Gegevens). De test telt nu alleen de
+punten van Bevestiging; de app was niet fout.
+
+Beslissende uitvoer van de laatste browserproef:
+
+```text
+1 passed (37.5s)
+Bronversie 047e77891e1a7d60bfa640de3842fd7d2feea917, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+```
+
+Open: de droge live-proef `verify-f2.6-live.sh --dry-run` met de nieuwe controles in
+`import-dossier.mjs` is niet door de bouwer gedraaid. Ze hoort bij de Acceptatietest eigenaar
+en `verify-select.sh` selecteert haar niet.
+
+Zelfcontrole: 2 punten hersteld (Correct: dekkingsraster liep op 375 px buiten de kaart;
+KISS: ongebruikte klasse `setup` en CSS van de tegels en de oude kop van Inrichten weg).
+Normaal pad (snapshot, herlezen, Openen) en faalgevallen (bron niet geladen, onopgeslagen
+tekst) nagelopen in de browsertest. Todo bleef ongemoeid.
+
+## Redesign B2 overzicht — herstel R1-F1, R1-F2 en R1-F3 (14 november 2026)
+
+Herstelronde vanaf `8d02be9`; de herstelcommit is `6467104`.
+
+### R1-F1 — catalogussleutels in Bevestiging en Snapshots
+
+Regel: Resultaat §8 en ui.md, begripsnamen in het Nederlands via de ene tabel. Nieuw is
+`ConceptLabel` naast `conceptName` in `dossier-overview.tsx`. Bevestiging (combinatie),
+Snapshots (opgenomen waarde en volledigheidscontrole) tonen nu de Nederlandse naam; een
+onbekende sleutel blijft in mono zichtbaar. De toegankelijke namen van de lijstitems houden de
+sleutel (beschermde invariant; `import-dossier.mjs` selecteert erop).
+
+### R1-F2 — oude stand na vergrendelen en ontgrendelen
+
+Regel: Resultaat §2, een kaart toont alleen een volledig geladen bron. Notities verhoogt bij
+vergrendelen de leesidentiteit, zodat de oude lijst na ontgrendelen als laden geldt. Snapshots
+en Documenten melden hun beginstand `loading` ook na opnieuw monteren, zoals Bevestiging al
+deed; zo tonen Kerncijfers en Te doen geen stand van vóór het vergrendelen.
+
+### R1-F3 — Te doen zonder boekjaarkalender
+
+Regel: Resultaat §2 en Te doen per oorzaak. Te doen behandelt Bevestiging als laden zolang de
+boekjaarkalender laadt, en als onbekend als die niet laadde (`todoState`). Dekking steunt alleen
+op Bevestiging en blijft dan staan.
+
+### Controles
+
+De overzichtstest (`frontend/tests/overview.ts`) controleert nu ook de Nederlandse naam in
+Bevestiging, Te doen in `Loading` met Dekking al geladen terwijl de kalender nog leest, en
+Laatste notitie en Kerncijfers in `Loading` na vergrendelen en ontgrendelen, met daarna de nieuwe
+notitie.
+
+| Commando | Commit | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit && pnpm exec eslint src tests` (frontend) | werkboom vóór `6467104` | 0 | — |
+| `sh scripts/verify-select.sh 8d02be9` | `6467104` | 0 | selecteert `verify-f2.1.sh`, `verify-browser.sh` |
+| `sh scripts/verify-f2.1.sh` | `6467104` | 0 | `verify-f2.1-20261114T033713Z.log` |
+| `sh scripts/verify-browser.sh` | `6467104` | 0 | `verify-browser-20261114T033801Z.log` |
+
+```text
+✓  1 tests/smoke.spec.ts:9:5 › ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren (37.4s)
+Bronversie 6467104b41df9834b4a7b08488e01a8aa5a5331d, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+```
+
+De eerste poging van `verify-browser.sh` startte niet: de logmap die ik had opgegeven, bestond
+niet meer. De tweede poging draaide normaal. De nieuwe testgevallen zijn niet eerst tegen de oude
+code gedraaid; dat ze de fout vangen, volgt uit de code en is niet waargenomen.
+
+Zelfcontrole: 1 punt hersteld (Compleet: Documenten had dezelfde ontbrekende laadmelding na
+opnieuw monteren als Snapshots). Todo bleef ongemoeid.
+
+## Redesign B2 overzicht — herstel R2-F1 en R2-F2 (14 november 2026)
+
+Startcommit van deze ronde: `95ddeff`. Herstelcommits: `b37cf32`, `ab7776e` en `5928c18`
+(de laatste twee corrigeren alleen locators in de test).
+
+### R2-F1 — Inrichten na ontgrendelen
+
+Regel: Resultaat §2. Elke bron van een kaart laadt opnieuw, ook het aandeel. Na ontgrendelen
+startte `getSecurity` opnieuw zonder dat het dossier `reading` zette. `SecurityDossier` zet nu bij
+de overgang naar ontgrendeld `reading: true` op een geladen dossier, met hetzelfde patroon als
+Notities (`wasLocked`). Inrichten toont dan `Loading` tot het aandeel er weer is.
+
+### R2-F2 — Te doen bij herlezen van Documenten
+
+Regel: Resultaat §2. Na opnieuw uitlezen, verwijderen, toevoegen of een nieuw brontype zette
+Documenten alleen `reload` en meldde het de vorige lijst. De lijst onthoudt nu uit welke verversing
+ze komt (`read`). Wijkt die af van `reload`, dan meldt Documenten `loading`. Dat geldt voor elke
+herlezing, ook de automatische verversing terwijl een document `bezig` is: Te doen toont dan om
+de drie seconden kort `Loading`.
+
+### Controles
+
+De overzichtstest voegt een document met een mislukte extractie toe. Ze controleert dat Te doen na
+Opnieuw uitlezen `Loading` toont en daarna geen oud punt. Een tweede ontgrendeling zonder snapshot
+controleert dat Inrichten laadt tot het aandeel opnieuw gelezen is.
+
+| Commando | Commit | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit && pnpm exec eslint` (gewijzigde bestanden, frontend) | werkboom vóór `b37cf32` | 0 | — |
+| `sh scripts/verify-select.sh 95ddeff` | `b37cf32` | 0 | selecteert `verify-f2.1.sh`, `verify-browser.sh` |
+| `sh scripts/verify-f2.1.sh` | `b37cf32` | 0 | `verify-f2.1-20261114T034405Z.log` |
+| `sh scripts/verify-browser.sh` | `b37cf32` | 1 | `verify-browser-20261114T034456Z.log` (locator) |
+| `sh scripts/verify-browser.sh` | `ab7776e` | 1 | `verify-browser-20261114T034641Z.log` (locator) |
+| `sh scripts/verify-browser.sh` | `5928c18` | 0 | `verify-browser-20261114T034809Z.log` |
+
+```text
+1 passed (38.7s)
+Bronversie 5928c18256d5419216b6ba7b004f9f5158d092e0, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+```
+
+Tegenproef op tijdelijke commits, daarna teruggezet naar `5928c18`. Zonder beide herstelwijzigingen
+faalt de test op `overview.ts:184` (Te doen laden…). Zonder alleen de dossierwijziging faalt hij
+op `overview.ts:249` (Inrichten laden…).
+
+Zelfcontrole: geen. Todo bleef ongemoeid.
+
+## Redesign B2 overzicht — herstel R3-F1 en R3-F2 (14 november 2026)
+
+Startcommit: `fde75217ce6c6be34a2175d001c0030e873f24c6`. Regressieproef: `3743ecf`,
+met correctie van de testinvoer in `422a243`. Herstelcommit: `d66ad98`.
+
+### R3-F1 — Kalendertekorten met alleen boekjaren
+
+`security-confirmation.tsx` vertaalt nu ook `gap.concepts` via de bestaande tabel
+`conceptName`. Een onbekend begrip blijft als sleutel zichtbaar. De bestaande naam
+`Kalendertekorten` en de toegankelijke namen van de combinaties blijven behouden.
+
+De bestaande overzichtstest (`frontend/tests/overview.ts`) geeft Bevestiging uitsluitend
+boekjaren 2024 en 2025, met een kalendertekort voor `resultaat_voor_belasting` en
+`onbekend_begrip`. Ze controleert de zichtbare tekst in Kalendertekorten:
+`Geen tussentijdse perioden in de kalender. (Resultaat voor belasting, onbekend_begrip)`.
+De bestaande controle op de toegankelijke naam `resultaat_voor_belasting boekjaar 2025…`
+blijft slagen. Dit toetst specifiek de eerder gemiste weergave, naast de combinatieregels.
+
+### R3-F2 — snapshotlijst geladen, detaillezing mislukt en leesherstel
+
+`dossier-overview.tsx` behandelt ook een mislukte detaillezing als bronstatus `failed`.
+Het gedeelde `SourceGate` levert daardoor de voorgeschreven melding:
+`Kerncijfers is onbekend: Snapshots is niet geladen; zie Snapshots.`
+De bestaande foutmelding met `role="alert"` en Opnieuw proberen staan naast de gate,
+zodat de onbekendmelding de herstelactie niet verbergt.
+
+De overzichtstest laat de snapshotlijst slagen en de detaillezing met HTTP 503 falen.
+Ze controleert de onbekendmelding, de bestaande databasefout en afwezigheid van de tabel.
+Daarna klikt ze Opnieuw proberen, houdt de detaillezing vast en controleert `Kerncijfers laden…`.
+Na vrijgeven slaagt de lezing: de onbekendmelding verdwijnt en de bestaande controles op
+snapshotwaarden, verloop en toegankelijke namen slagen.
+
+### Geselecteerde verificaties en bewijs
+
+`sh scripts/verify-select.sh fde75217ce6c6be34a2175d001c0030e873f24c6` gaf exit 0 en
+selecteerde `check.sh`, `verify-f2.1.sh` en `verify-browser.sh` (log:
+`artifacts/r3-selection.log`). Volgens de lusregel draait de server `check.sh`; de bouwer
+draaide de gerichte frontendcontroles en beide geselecteerde verify-scripts. De twee
+verify-scripts draaiden tegelijk in eigen wegwerpprojecten op de schone herstelcommit.
+
+| Commando | Bron | Exit | Log onder `artifacts/` |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit` (frontend) | code van `d66ad98` vóór commit | 0 | `r3-static.log` (geen uitvoer) |
+| `pnpm exec eslint src/components/dossier-overview.tsx src/components/security-confirmation.tsx tests/overview.ts` (frontend) | code van `d66ad98` vóór commit | 0 | `r3-static.log` (geen uitvoer) |
+| `sh scripts/verify-browser.sh` | `3743ecf` | 1 | `verify-browser-20261114T090704Z.log` |
+| `sh scripts/verify-browser.sh` | `422a243`, productiecode nog zonder herstel | 1 | `verify-browser-20261114T090845Z.log` |
+| `sh scripts/verify-browser.sh` | `d66ad98` | 0 | `verify-browser-20261114T091048Z.log` |
+| `sh scripts/verify-f2.1.sh` | `d66ad98` | 0 | `verify-f2.1-20261114T091048Z.log` |
+
+De eerste proef faalde op mijn testinvoer: HTTP 503 zonder request-ID wordt volgens het
+API-clientcontract vertaald naar `De API is niet bereikbaar.` De fixture geeft nu een
+request-ID en verwacht de bestaande databasefout. De tweede proef faalde vervolgens precies
+op beide regressiecontroles: de onbekendmelding ontbrak en Kalendertekorten toonde
+`resultaat_voor_belasting` in plaats van `Resultaat voor belasting`. Na het herstel slaagde
+dezelfde proef, inclusief Opnieuw proberen en het daaropvolgende leesherstel.
+
+Beslissende uitvoer op `d66ad98`:
+
+```text
+1 passed (39.2s)
+Bronversie d66ad98ad70e687a1438a4c7356d609c60878eba, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+F2.1 IDENTITEIT GESLAAGD
+F2.1 VERIFICATIE GESLAAGD
+```
+
+Beide scripts meldden na opruimen geen resterende containers, volumes, netwerken of images
+van hun wegwerpproject. Zelfcontrole op de herstel-diff: geen aanvullende punten.
+Spec-SHA-256 blijft `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1b2894`.
+Backend, API, database, dependencies, beschermde paden en todo bleven ongemoeid.
+Open voor de server: laag 1 en onafhankelijke review; de Acceptatietest eigenaar blijft bij
+de acceptatiefase. Geen resterend technisch punt binnen deze twee reparaties gevonden.
+
+## Redesign B2 overzicht — herstel R4-F1 (14 november 2026)
+
+Startcommit: `cad3cfca91c1df449308867f2cfbe137e873e4a0`. Regressieproef: `1f31ef3`.
+Herstelcommit: `534bb28`.
+
+### R4-F1 — vorig detailresultaat bij hetzelfde snapshot na ontgrendelen
+
+Oorzaak: `useLatestSnapshot` bewaarde het detailresultaat met snapshot-id en poging. Na
+vergrendelen en ontgrendelen gaf de lijst dezelfde id terug, met dezelfde poging. Het oude
+resultaat gold daardoor weer, terwijl de nieuwe detaillezing nog liep.
+
+Herstel in twee regels binnen het bestaande laadmechanisme:
+
+- `dossier-overview.tsx`: zodra de lijst niet gelezen is (`latest.status !== "ready"`), wist
+  de hook het eerdere detailresultaat. Kerncijfers toont daarna alleen het antwoord van de
+  nieuwe lezing; een mislukking geeft de bestaande onbekendmelding met Opnieuw proberen.
+- `security-dossier.tsx`: vergrendelen en ontgrendelen zetten het laatste snapshot op
+  `loading`. Snapshots is tijdens vergrendelen ontkoppeld en kan dat zelf niet melden.
+
+De overzichtstest (`frontend/tests/overview.ts`) houdt na ontgrendelen de detaillezing vast,
+terwijl de lijst hetzelfde snapshot teruggeeft. Ze controleert `Kerncijfers laden…` zonder
+tabel. Daarna laat ze de lezing falen en controleert de onbekendmelding zonder tabel. Opnieuw
+proberen laat de lezing slagen en toont de tabel weer.
+
+### Geselecteerde verificaties en bewijs
+
+`sh scripts/verify-select.sh cad3cfca91c1df449308867f2cfbe137e873e4a0` gaf exit 0 en
+selecteerde `check.sh`, `verify-f2.1.sh` en `verify-browser.sh` (log:
+`artifacts/r4-selection.log`). `check.sh` draait de server. De twee verify-scripts draaiden
+tegelijk in eigen wegwerpprojecten op de schone herstelcommit.
+
+| Commando | Bron | Exit | Log onder `artifacts/` |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint` op de drie gewijzigde bestanden (frontend) | code van `534bb28` vóór commit | 0 | geen uitvoer |
+| `sh scripts/verify-browser.sh` | `1f31ef3`, productiecode zonder herstel | 1 | `verify-browser-20261114T091736Z.log` |
+| `sh scripts/verify-browser.sh` | `534bb28` | 0 | `verify-browser-20261114T091925Z.log` |
+| `sh scripts/verify-f2.1.sh` | `534bb28` | 0 | `verify-f2.1-20261114T091925Z.log` |
+
+De proef op `1f31ef3` faalde precies op de nieuwe regressiecontrole:
+
+```text
+> 262 |   await expect(keyFigures.getByRole("status")).toContainText("Kerncijfers laden…");
+Error: element(s) not found
+1 failed
+```
+
+Beslissende uitvoer op `534bb28`:
+
+```text
+1 passed (40.1s)
+Bronversie 534bb28dd8608c66d061538bb3596b8225fcc6f2, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+F2.1 IDENTITEIT GESLAAGD
+F2.1 VERIFICATIE GESLAAGD
+```
+
+Beide scripts meldden na opruimen geen resterende containers, volumes, netwerken of images
+van hun wegwerpproject. Zelfcontrole op de herstel-diff: geen aanvullende punten.
+Spec-SHA-256 blijft `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1b2894`.
+Backend, API, database, dependencies, beschermde paden en todo bleven ongemoeid.
+Open voor de server: laag 1 en onafhankelijke review; de Acceptatietest eigenaar blijft bij
+de acceptatiefase.
+
+## Redesign B2 overzicht — herstel P1-F1 (14 november 2026)
+
+Herstelronde vanaf `43afa53`; selectie met `sh scripts/verify-select.sh 43afa53`.
+
+### P1-F1 — kolomvolgorde van Kerncijfers op een telefoon
+
+Op 375 px stond het nieuwste boekjaar links van Verloop; spec §3 en het telefoonartboard
+vragen Begrip, Verloop, nieuwste boekjaar. Een tabelcel volgt de DOM-volgorde, en CSS `order`
+werkt niet in een tabel. Daarom staat de cel van het nieuwste boekjaar nu twee keer in de rij:
+vóór Verloop alleen op brede schermen (`phone-hide`), na Verloop alleen op een telefoon
+(`phone-only`, met `display: table-cell` voor `th` en `td`). De gedeelde cel staat in
+`FigureCell`. De overzichtstest controleert op 375 px de zichtbare koppen: Begrip, Verloop,
+2025. Desktop houdt Begrip, twee boekjaren, Verloop en Herkomst.
+
+Gewijzigd: `frontend/src/components/dossier-overview.tsx`, `frontend/src/app/globals.css`,
+`frontend/tests/overview.ts`. Commit `0b32c55`.
+
+De overige verschillen uit P1-F1 (drie boekjaren, vijf taken en geen notitie in de
+proefgegevens; daardoor andere inhoud en kaarthoogten in Dekking en Te doen) komen uit de
+testdata, niet uit de indeling; deze ronde wijzigde ze niet.
+
+### Geselecteerde verificaties en bewijs
+
+| Commando | Bron | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint` op de gewijzigde frontendbestanden | code van `0b32c55` vóór commit | 0 | geen uitvoer |
+| `sh scripts/verify-browser.sh` | `0b32c55` | 0 | `verify-browser-20261114T092932Z.log` |
+
+Beslissende uitvoer:
+
+```text
+✓  1 tests/smoke.spec.ts:9:5 › ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren (38.5s)
+1 passed (39.4s)
+Bronversie 0b32c55cd58c04b3c7ae67be94e8dd697e51afbb, werkboom schoon
+BROWSER VERIFICATIE GESLAAGD
+```
+
+Het script meldde na opruimen geen resterende containers, volumes, netwerken of images van
+zijn wegwerpproject. Zelfcontrole op de herstel-diff: geen aanvullende punten.
+Spec-SHA-256 blijft `d14bced65df7490642cd56ec7e67ed49f75edaa22825158cacbaef5a7b1b2894`.
+Backend, API, database, dependencies, beschermde paden en todo bleven ongemoeid.
+Nieuwe screenshots en de vergelijking met de artboards horen bij de acceptatiefase; deze
+ronde maakte ze niet.

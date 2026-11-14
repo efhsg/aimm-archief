@@ -1,0 +1,294 @@
+import { expect, type Page } from "@playwright/test";
+
+// Het overzicht met een snapshot, nagebootste API: verloop per begrip, samengevoegde punten in
+// Te doen, Dekking, `Loading` bij een herlezing van Bevestiging, de boekjaarkalender, Documenten
+// en Notities en na ontgrendelen (ook Inrichten, dat op het aandeel steunt), en Openen bij Laatste
+// notitie met de vraag bij onopgeslagen tekst.
+export async function verifyOverview(page: Page) {
+  const securityId = "77777777-7777-4777-8777-777777777777";
+  const base = `/api/v1/securities/${securityId}`;
+  const at = "2026-11-12T10:00:00Z";
+  const years = [["2023", "2023-01-02", "2023-12-31"], ["2024", "2024-01-01", "2024-12-29"],
+    ["2025", "2024-12-30", "2025-12-28"]] as const;
+  const period = (index: number) => {
+    const [label, start, end] = years[index] ?? years[0];
+    return { kind: "boekjaar" as const, label, start, end };
+  };
+  // Snapshot over drie boekjaren; leasebetalingen ontbreekt.
+  const figures: Record<string, string[]> = {
+    netto_omzet: ["80000000000", "89356000000", "92352000000"],
+    bedrijfsresultaat_ifrs: ["3000000000", "2784000000", "3542000000"],
+    resultaat_voor_belasting: ["2500000000", "2222000000", "2895000000"],
+    nettowinst_gewone_aandeelhouders: ["-500000000", "1764000000", "2264000000"],
+  };
+  const snapshot = {
+    id: "88888888-8888-4888-8888-888888888888", reference_date: "2026-11-13", catalog_version: 1,
+    outcome: "onvolledig", deviations: 1, recorded_at: at, source_rule: null,
+    values: Object.entries(figures).flatMap(([concept, values]) => values.map((value, index) => ({
+      concept, period: period(index), on_date: null, value, unit: "bedrag", currency: "EUR", origin: "bevestigd",
+      sources: [{ source: "esef", origin: "fixture", source_path: "fixture", value }],
+      document_confirmed: false, choice_id: null, choice_reason: null,
+    }))),
+    completeness: [...Object.keys(figures), "leasebetalingen"].flatMap((concept) => years.map((_, index) => ({
+      concept, obligation: "V", status: concept === "leasebetalingen" ? "ontbrekend" : "beschikbaar",
+      period: period(index), on_date: null, value: null, reasons: [],
+    }))),
+  };
+  // Bevestiging: kalender 2024 en 2025; netto-omzet 2025 bruikbaar, een keuze bij resultaat
+  // voor belasting 2025, leasebetalingen ontbreekt in beide jaren met dezelfde reden.
+  const row = (concept: string, index: number, status: string, usable: boolean, choice: boolean, attention: string | null) => ({
+    concept, unit: "bedrag", period: period(index), on_date: null, period_label: period(index).label, status,
+    reason: null, choice_needed: choice, values: [], withdrawn: [], current_choice: null, history: [], notice: null,
+    checks: [], blocked: null, block_lifted: null, automatic: false, usable, attention,
+  });
+  const missing = "Geen bron levert deze waarde. Leg een waarneming vast uit het jaarverslag.";
+  const confirmation = {
+    calendar: [1, 2].map((index) => ({ ...period(index), source: "esef" })), missing_sources: [],
+    gaps: [{ reason: "Geen tussentijdse perioden in de kalender.",
+      concepts: ["resultaat_voor_belasting", "onbekend_begrip"] }],
+    source_rule: "esef-leidend-1", checks: [],
+    rows: [row("netto_omzet", 2, "bevestigd", true, false, null),
+      row("resultaat_voor_belasting", 2, "conflict", false, true, "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt."),
+      row("leasebetalingen", 1, "ontbrekend", false, false, missing),
+      row("leasebetalingen", 2, "ontbrekend", false, false, missing)],
+  };
+  let proposals = [{ start: years[0][1], end: years[0][2], report_ids: ["fixture"], label: "2023" }];
+  const note = (id: string, title: string, updated_at: string) => ({ id, title, revision: 1, updated_at });
+  const newest = note("99999999-9999-4999-8999-999999999991", "Marge en leaseverplichtingen", "2026-11-13T14:06:00Z");
+  // Een document waarvan het uitlezen mislukte: een punt in Te doen tot het opnieuw is uitgelezen.
+  let extraction: Record<string, string | number | null> = { status: "mislukt", extractor: null,
+    extractor_version: null, item_count: null, empty_count: null, reason: "fixture", started_at: at, finished_at: at };
+  const failedDocument = () => ({ id: "66666666-6666-4666-8666-666666666666", security_id: securityId,
+    filename: "mislukt.pdf", media_type: "application/pdf", size_bytes: 1, sha256: "0".repeat(64), added_at: at,
+    source_type: "jaarverslag", source_description: null, extraction, withdrawn_at: null, origins: [] });
+  let snapshots = true;
+  let snapshotDetailFails = true;
+  let notes = [note("99999999-9999-4999-8999-999999999992", "Oudere vraag", "2026-11-01T09:00:00Z"), newest];
+  // Een vastgehouden lezing: `hold` zet een poort, `release` laat het antwoord door.
+  const gates: Record<string, Promise<void> | undefined> = {};
+  const releases: Record<string, () => void> = {};
+  const hold = (name: string) => { gates[name] = new Promise((resolve) => (releases[name] = resolve)); };
+  const release = (name: string) => { gates[name] = undefined; releases[name]?.(); };
+
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    if (path === "/api/v1/auth/lock" || path === "/api/v1/auth/unlock") return route.fulfill({ status: 204 });
+    if (path === base) await gates.security;
+    if (path === base) return route.fulfill({ json: {
+      id: securityId, name: "Overzichttest", symbol: "OVZ", exchange: "XAMS", currency: "EUR",
+      is_fictitious: true, company_id: securityId, company_name: "Overzichttest", isin: null, share_class: null,
+      listings: [{ id: securityId, symbol: "OVZ", exchange: "XAMS", currency: "EUR",
+        quote_unit: "eenheid", provider_identifiers: [] }],
+    } });
+    if (path === `${base}/notes` && method === "GET") {
+      await gates.notes;
+      return route.fulfill({ json: notes });
+    }
+    if (path === `${base}/notes` && method === "POST") {
+      const body = route.request().postDataJSON() as { title: string; content: unknown };
+      const saved = note("99999999-9999-4999-8999-999999999993", body.title, "2026-11-02T09:00:00Z");
+      notes = [...notes, saved];
+      return route.fulfill({ status: 201, json: { ...saved, security_id: securityId, content: body.content,
+        schema_version: 1, created_at: saved.updated_at } });
+    }
+    if (path === `${base}/notes/${newest.id}`) return route.fulfill({ json: { ...newest, security_id: securityId,
+      content: { type: "doc", content: [] }, schema_version: 1, created_at: newest.updated_at, sources: [] } });
+    if (path === `${base}/confirmation`) {
+      await gates.confirmation;
+      return route.fulfill({ json: confirmation });
+    }
+    if (path === `${base}/fiscal-calendar` && method === "POST") {
+      proposals = [];
+      return route.fulfill({ status: 201, json: {} });
+    }
+    if (path === `${base}/fiscal-calendar`) await gates.calendar;
+    if (path === `${base}/fiscal-calendar`) return route.fulfill({ json: { missing: [], proposals,
+      calendar: confirmation.calendar.map((item) => ({ ...item, company_id: securityId, eodhd_key: null,
+        recorded_at: at })) } });
+    if (path === `${base}/snapshots`) {
+      await gates.snapshots;
+      const { id, reference_date, catalog_version, outcome, deviations, recorded_at } = snapshot;
+      return route.fulfill({ json: snapshots
+        ? [{ id, reference_date, catalog_version, outcome, deviations, recorded_at }] : [] });
+    }
+    if (path === `${base}/snapshots/${snapshot.id}`) {
+      await gates.snapshotDetail;
+      return snapshotDetailFails
+        ? route.fulfill({ status: 503, headers: { "X-Request-ID": "snapshot-detail-fixture" },
+          json: { detail: "Database tijdelijk niet beschikbaar." } })
+        : route.fulfill({ json: snapshot });
+    }
+    if (path.endsWith("/extraction") && method === "POST") {
+      extraction = { ...extraction, status: "gereed", item_count: 1, empty_count: 0, reason: null };
+      return route.fulfill({ status: 202, json: extraction });
+    }
+    if (path === `${base}/documents`) {
+      await gates.documents;
+      return route.fulfill({ json: [failedDocument()] });
+    }
+    if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+
+  await page.goto(`/aandelen/${securityId}`);
+  const main = page.getByRole("main");
+  const tabs = main.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
+  const tab = (name: string) => tabs.getByRole("link", { name: new RegExp(`^${name}`) });
+  const overview = main.getByRole("region", { name: "Overzicht", exact: true });
+  const todo = overview.getByRole("region", { name: "Te doen", exact: true });
+  const coverage = overview.getByRole("region", { name: "Dekking van de gegevens", exact: true });
+  const latest = overview.getByRole("region", { name: "Laatste notitie", exact: true });
+
+  // De lijst slaagt, maar de detaillezing faalt: dezelfde onbekendmelding als bij een
+  // lijstfout, met behoud van de foutmelding en Opnieuw proberen. Daarna leesherstel.
+  const keyFigures = overview.getByRole("region", { name: "Kerncijfers", exact: true });
+  await expect(keyFigures.getByRole("alert")).toContainText("De database is tijdelijk niet beschikbaar.");
+  await expect.soft(keyFigures).toContainText("Kerncijfers is onbekend: Snapshots is niet geladen; zie Snapshots.");
+  await expect(keyFigures.getByRole("table")).toHaveCount(0);
+  snapshotDetailFails = false;
+  hold("snapshotDetail");
+  await keyFigures.getByRole("button", { name: "Opnieuw proberen", exact: true }).click();
+  await expect(keyFigures.getByRole("status")).toContainText("Kerncijfers laden…");
+  await expect(keyFigures.getByRole("alert")).toHaveCount(0);
+  release("snapshotDetail");
+  await expect(keyFigures.getByRole("table", { name: "Kerncijfers", exact: true })).toBeVisible();
+  await expect(keyFigures).not.toContainText("Kerncijfers is onbekend");
+
+  // Geen tegels; per begrip een verloop met een staafje per boekjaar met een waarde, en een
+  // naam die elke waarde noemt.
+  await expect(main.getByRole("group", { name: "In één oogopslag" })).toHaveCount(0);
+  const figuresTable = overview.getByRole("table", { name: "Kerncijfers", exact: true });
+  const revenue = figuresTable.getByRole("img", { name: /^Verloop netto-omzet:/ });
+  await expect(revenue).toHaveAccessibleName("Verloop netto-omzet: 2023 80.000, 2024 89.356, 2025 92.352 mln EUR");
+  await expect(revenue.locator("rect")).toHaveCount(3);
+  await expect(figuresTable.getByRole("img", { name: /^Verloop nettowinst gewone aandeelhouders: 2023 -500,/ })
+    .locator("line")).toHaveCount(1);
+  await expect(figuresTable.getByRole("img", { name: /^Verloop / })).toHaveCount(5);
+
+  // Te doen: de twee leasepunten worden één punt; alleen het eerste punt heeft de primaire knop.
+  const points = todo.getByRole("list", { name: "Punten", exact: true }).getByRole("listitem");
+  await expect(points.filter({ hasText: /^Bevestiging/ })).toHaveCount(2);
+  await expect(todo.getByText("Leasebetalingen 2024–2025", { exact: true })).toHaveCount(1);
+  await expect(todo.locator(".btn-primary")).toHaveCount(1);
+  await expect(points.first().locator(".btn-primary")).toHaveCount(1);
+
+  // Dekking: het aantal bruikbaar is het aantal cellen met ✓.
+  await expect(coverage).toContainText("1 van 10 bruikbaar");
+  await expect(coverage.getByRole("table").getByText("bruikbaar", { exact: true })).toHaveCount(1);
+  await expect(latest).toContainText("Marge en leaseverplichtingen");
+
+  // Bevestiging toont het begrip met zijn Nederlandse naam; de toegankelijke naam blijft de sleutel.
+  await tab("Bevestiging").click();
+  // Precies een kalender met alleen boekjaren: ook Kalendertekorten gebruikt de naamtabel;
+  // een onbekend begrip blijft als sleutel zichtbaar. De bestaande lijstnaam blijft gelijk.
+  await expect.soft(main.getByLabel("Kalendertekorten", { exact: true }).getByRole("listitem"))
+    .toHaveText("Geen tussentijdse perioden in de kalender. (Resultaat voor belasting, onbekend_begrip)");
+  await expect(main.getByRole("listitem", { name: /^resultaat_voor_belasting boekjaar 2025/ }).getByText(
+    "Resultaat voor belasting", { exact: true })).toBeVisible();
+
+  // Bevestiging leest opnieuw na het bevestigen van een boekjaar: Te doen en Dekking laden.
+  // Is Bevestiging er weer maar de boekjaarkalender nog niet, dan laadt Te doen nog (het
+  // kalenderpunt is onbekend); Dekking steunt alleen op Bevestiging.
+  hold("confirmation");
+  hold("calendar");
+  await main.getByRole("button", { name: "1 boekjaar bevestigen", exact: true }).click();
+  await tab("Overzicht").click();
+  await expect(todo.getByRole("status")).toContainText("Te doen laden…");
+  await expect(coverage.getByRole("status")).toContainText("Dekking laden…");
+  await expect(coverage).not.toContainText("bruikbaar");
+  release("confirmation");
+  await expect(coverage).toContainText("1 van 10 bruikbaar");
+  await expect(todo.getByRole("status")).toContainText("Te doen laden…");
+  release("calendar");
+  await expect(todo.getByText("Leasebetalingen 2024–2025", { exact: true })).toHaveCount(1);
+
+  // Documenten leest opnieuw na opnieuw uitlezen: Te doen laadt en toont daarna geen oud punt.
+  await expect(todo).toContainText("mislukt.pdf");
+  await tab("Documenten").click();
+  hold("documents");
+  await main.getByRole("button", { name: "Opnieuw uitlezen", exact: true }).click();
+  await tab("Overzicht").click();
+  await expect(todo.getByRole("status")).toContainText("Te doen laden…");
+  await expect(todo).not.toContainText("mislukt.pdf");
+  release("documents");
+  await expect(todo.getByText("Leasebetalingen 2024–2025", { exact: true })).toHaveCount(1);
+  await expect(todo).not.toContainText("mislukt.pdf");
+
+  // Notities leest opnieuw na opslaan: Laatste notitie laadt.
+  const notesPart = main.getByRole("region", { name: "Notities", exact: true });
+  const title = notesPart.getByLabel("Onderzoeksvraag");
+  await tab("Notities").click();
+  await notesPart.getByRole("button", { name: "Nieuwe notitie" }).click();
+  await title.fill("Proef");
+  hold("notes");
+  await notesPart.getByRole("button", { name: "Opslaan" }).click();
+  await tab("Overzicht").click();
+  await expect(latest.getByRole("status")).toContainText("Laatste notitie laden…");
+  release("notes");
+  await expect(latest).toContainText("Marge en leaseverplichtingen");
+
+  // Onopgeslagen tekst in een andere notitie: Openen opent Notities met eerst de vraag.
+  await tab("Notities").click();
+  await title.fill("Proef met wijziging");
+  await tab("Overzicht").click();
+  await latest.getByRole("link", { name: "Openen", exact: true }).click();
+  await expect(tab("Notities")).toHaveAttribute("aria-current", "page");
+  const ask = page.getByRole("dialog", { name: "Niet opgeslagen wijzigingen" });
+  await expect(ask).toBeVisible();
+  await expect(title).toHaveValue("Proef met wijziging");
+  await ask.getByRole("button", { name: "Verwerpen" }).click();
+  await expect(title).toHaveValue("Marge en leaseverplichtingen");
+
+  // Na vergrendelen en ontgrendelen lezen Notities en Snapshots opnieuw: Laatste notitie en
+  // Kerncijfers laden en tonen daarna de nieuwe stand, niet de vorige.
+  hold("notes");
+  hold("snapshots");
+  notes = [...notes, note("99999999-9999-4999-8999-999999999994", "Na ontgrendelen", "2026-11-14T08:00:00Z")];
+  await page.getByRole("banner").getByRole("button", { name: "Vergrendelen" }).click();
+  await main.getByLabel("API-sleutel").fill("fixture-sleutel");
+  await main.getByRole("button", { name: "Ontgrendelen" }).click();
+  await tab("Overzicht").click();
+  await expect(latest.getByRole("status")).toContainText("Laatste notitie laden…");
+  await expect(overview.getByRole("region", { name: "Kerncijfers", exact: true }).getByRole("status"))
+    .toContainText("Kerncijfers laden…");
+  release("notes");
+  // De lijst geeft hetzelfde snapshot terug; de detaillezing loopt nog en faalt daarna.
+  // Het vorige resultaat geldt niet: Kerncijfers laadt tot deze lezing klaar is.
+  hold("snapshotDetail");
+  snapshotDetailFails = true;
+  release("snapshots");
+  await expect(latest).toContainText("Na ontgrendelen");
+  await expect(keyFigures.getByRole("status")).toContainText("Kerncijfers laden…");
+  await expect(keyFigures.getByRole("table")).toHaveCount(0);
+  release("snapshotDetail");
+  await expect(keyFigures).toContainText("Kerncijfers is onbekend: Snapshots is niet geladen; zie Snapshots.");
+  await expect(keyFigures.getByRole("table")).toHaveCount(0);
+  snapshotDetailFails = false;
+  await keyFigures.getByRole("button", { name: "Opnieuw proberen", exact: true }).click();
+  await expect(figuresTable).toBeVisible();
+
+  // Op 375 px loopt het overzicht niet over.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await tab("Overzicht").click();
+  await expect(figuresTable).toBeVisible();
+  // Op een telefoon: Begrip, Verloop en het nieuwste boekjaar, in die volgorde.
+  await expect(figuresTable.locator("thead th:visible")).toHaveText(["Begrip", /^Verloop /, "2025"]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Zonder snapshot staat Inrichten in beeld; na ontgrendelen laadt het tot ook het aandeel
+  // opnieuw gelezen is, niet alleen de overige bronnen.
+  snapshots = false;
+  hold("security");
+  await page.getByRole("banner").getByRole("button", { name: "Vergrendelen" }).click();
+  await main.getByLabel("API-sleutel").fill("fixture-sleutel");
+  await main.getByRole("button", { name: "Ontgrendelen", exact: true }).click();
+  await tab("Overzicht").click();
+  const setup = overview.getByRole("region", { name: "Inrichten", exact: true });
+  await expect(latest).toContainText("Na ontgrendelen");
+  await expect(setup.getByRole("status")).toContainText("Inrichten laden…");
+  release("security");
+  await expect(setup.getByText("Inrichten laden…")).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}

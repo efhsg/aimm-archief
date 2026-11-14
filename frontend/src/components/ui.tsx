@@ -52,6 +52,27 @@ export function Loading({ children }: { children: string }) {
   );
 }
 
+// Een bron waar een kaart op steunt: `name` in de melding, `see` het onderdeel waar de bron staat.
+export type Source = { name: string; see: string; state: "ready" | "loading" | "failed" };
+
+// De laadregel voor een kaart: alleen gegevens uit bronnen die volledig geladen zijn. Kon een
+// bron niet laden, dan is de kaart onbekend; laadt of herlaadt er een, dan `Loading`. Melding en
+// laden staan in de body van de kaart (`card-b`); de inhoud zelf plaatst de kaart.
+export function SourceGate({ card, sources, loading, children }: {
+  card: string; sources: Source[]; loading: string; children: () => ReactNode;
+}) {
+  const failed = sources.filter((source) => source.state === "failed");
+  if (failed.length > 0) {
+    const names = failed.map((source) => source.name).join(" en ");
+    const see = [...new Set(failed.map((source) => source.see))].join(" en ");
+    return <div className="card-b">
+      <p className="muted">{card} is onbekend: {names} {failed.length > 1 ? "zijn" : "is"} niet geladen; zie {see}.</p>
+    </div>;
+  }
+  if (sources.some((source) => source.state === "loading")) return <div className="card-b"><Loading>{loading}</Loading></div>;
+  return <>{children()}</>;
+}
+
 // Een lege lijst: kop, één zin en zo nodig één actie.
 export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (

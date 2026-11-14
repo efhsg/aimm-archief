@@ -43,9 +43,15 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   apart; in een bevestigingsblok (`ConfirmBlock`) staat de veilige knop eerst en noemt de tekst
   wat verdwijnt.
 - **Tabellen**: regel van ongeveer 38 px; de eenheid één keer in de kop; cijfers rechts in mono.
+- **Grafiek**: staven beginnen bij nul; een grafiek heeft een toegankelijke naam met de waarden;
+  kleur draagt geen betekenis zonder teken of tekst. Het scherm tekent alleen waarden die de API
+  levert en rekent geen nieuwe waarden uit.
 - **Geen ruwe API-waarden op het scherm**: geen ISO-tijdstempels, Engelse statuswaarden
   (`published`) of UUID's in de gewone weergave. Vertaal ze naar Nederlandse tekst; een
   technisch ID hoort alleen bij Gegevens.
+- **Begripsnamen in het Nederlands** in Te doen, Bevestiging en Snapshots ("Resultaat voor
+  belasting", niet `resultaat_voor_belasting`), via de ene tabel `conceptName` in
+  `frontend/src/components/dossier-overview.tsx`. Een onbekende sleutel blijft zichtbaar als sleutel.
 - **Nederlandse termen, één woord per begrip**: menunaam en paginatitel gelijk; bestaande
   meldingen blijven letterlijk, omdat tests en scripts erop steunen. Nieuwe teksten volgen de
   woordenlijst hieronder; een bestaande afwijking verandert alleen binnen een opdracht die dat
@@ -63,6 +69,9 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   | waarneming | een handmatig vastgelegde waarde met vindplaats | invoer, observatie |
   | keuze | de gekozen bron voor één combinatie | selectie |
   | snapshot | een onveranderlijke vastlegging van gekozen waarden | momentopname, versie |
+  | verloop | de waarden van één begrip over de boekjaren | trend, historie |
+  | dekking | per begrip en boekjaar of de waarde bruikbaar is | volledigheid (van de gegevens) |
+  | telt, telt niet | of een waarde in een nieuw snapshot komt | — |
   | peildatum | de datum waarop een snapshot betrekking heeft | referentiedatum |
   | bedrijfsdata | geïmporteerde koersen, dividenden, splitsingen, fundamentals en ESEF | marktdata, brondata |
   | importeren | bedrijfsdata bij een leverancier ophalen en opslaan | synchroniseren, verversen |
