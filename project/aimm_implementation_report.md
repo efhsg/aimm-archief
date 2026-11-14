@@ -3147,3 +3147,118 @@ Een eerste browserrun (`verify-browser-20261114T145859Z.log`) faalde zonder test
 startte vóór de commit en de broncontrole zag HEAD wijzigen. De herhaling op de commit slaagde.
 `sh scripts/check.sh` draait de server zelf (`.ai/loop.json`). Nieuwe screenshots tegen de
 artboards zijn niet door de bouwer gemaakt; de overgang is bewezen met de asserties hierboven.
+
+## Redesign C3 bevestiging — bouw (14 november 2026)
+
+Opdracht: [redesign-c3-bevestiging](../.ai/features/redesign-c3-bevestiging/spec.md), SHA-256
+`92c333c53f03f40e82b08be7d934e8ec34ade49922a1e642007cffcdf0c53a29`. Broncommit `664f595`.
+Bouwcommits `d6ccb98` en `395527a`.
+
+### Gebouwd
+
+- **Kaart en werkbalk** (`security-confirmation.tsx`, `globals.css`): rechts in de kop de eenheid
+  ("mln EUR") als alle getoonde bedragen die delen, via `figure` uit het overzicht; anders draagt
+  elk bedrag zijn eigen eenheid. Toon heeft standaard het nieuwste boekjaar, daarna de andere
+  boekjaren, "Aandacht nodig" en "Alles" (keuze 1). Daarnaast staat "Boekjaren *eerste*–*laatste*
+  bevestigd · *x* van *y* waarden tellen in een nieuw snapshot", rechts "ESEF-controles (*n*)".
+  De voetregel is "Een eenduidige ESEF-waarde telt automatisch; EODHD is daarnaast informatief."
+  Ontbrekende bronnen en kalendertekorten staan boven de werkbalk.
+- **Tabel**: Begrip, Status, ESEF, EODHD, Document (rechts in mono, "—" zonder waarde),
+  In snapshot ("telt"/"telt niet") en de actie. Bij "Aandacht nodig" en "Alles" staat het boekjaar
+  achter de begripsnaam. De toegankelijke naam van een regel blijft de sleutel met periode
+  (`netto_omzet boekjaar 2025 (…)`). Op een telefoon is elke regel een blok met begrip en badge,
+  de bronwaarden op één regel, "telt (niet) in een nieuw snapshot" en de actie.
+- **Eén actie per regel** (keuze 2): bij keuze nodig "Kiezen", anders "Waarneming vastleggen".
+  Een regel zonder beide krijgt "Toelichting". Werkregels (ontbrekend, keuze nodig of `attention`)
+  krijgen een lichte knop, andere regels een tekstlink in de secundaire kleur (`link-quiet`).
+  Een open blok maakt van de actie "Sluiten".
+- **Blok onder de regel** (keuze 3): kiezen met keuzerondjes, waarde en vindplaats (link naar de
+  lezer) en de bestaande uitleg bij de gekozen bron. Daaronder Reden, "Keuze opslaan" en
+  "Annuleren". Waarneming vastleggen, keuze intrekken en waarneming intrekken gebruiken de
+  bestaande formulieren in het blok. Onder elk formulier staat de toelichting van de regel:
+  reden, aandacht, controles, actieve waarnemingen met "Waarneming intrekken", de keuze met
+  "Keuze intrekken", ingetrokken waarnemingen en de geschiedenis.
+- **Onopgeslagen invoer**: een tweede blok, Sluiten of een andere keuze in Toon vraagt eerst
+  "Blijven" of "Verwerpen". Annuleren sluit zonder vraag. De vraag is de bestaande vraag van
+  Notities (`Question`, `Ask`); die staat nu in `ui.tsx`, omdat een tweede scherm haar gebruikt.
+  Een tabbladwissel laat het blok staan. Sluiten of herladen van de browser geeft de waarschuwing
+  van de browser.
+- **Boekjaarkalender** (`fiscal-calendar.tsx`): de periode via `formatPeriod`; het labelveld heet
+  "Boekjaarlabel 30 dec 2024 – 28 dec 2025". De bestaande zin "Er zijn nog geen bruikbare
+  ESEF-jaarperioden …" staat alleen nog zonder boekjaarkalender. Met een volledige kalender
+  stond hij er ten onrechte altijd.
+- **Tests en scripts**:
+  - `scripts/import-dossier.mjs` controleert dat Toon op "Boekjaar 2025" staat en dat de tabel
+    alleen 2025 toont. Het leest de ESEF-waarde uit de cel van Netto-omzet en zoekt de
+    kalenderregel op de gewone notatie. `field` vormt die notatie in de browser zelf.
+  - In de droge run voegt het script via de API een tekstdocument toe. Daarna gaat via het blok:
+    waarneming vastleggen (tekstlink), Kiezen (knop), Annuleren zonder POST, de vraag bij een
+    tweede blok, en de tabbladwissel met behouden invoer.
+  - Vervolgens maakt het de beelden met een open keuzeblok. Het slaat de keuze op, waarna de regel
+    "telt" en de keuze in het blok toont. Ten slotte trekt het keuze en waarneming in.
+  - De eerste `waitFor` op het kalenderblok wacht op `attached`, omdat het blok met een volledige
+    kalender leeg is.
+  - `frontend/tests/document-reader.ts` volgt de vindplaatslink vanuit het keuzeblok, met een
+    nagebootste bevestiging. `frontend/tests/overview.ts` zoekt de regel als `row` in plaats van
+    `listitem`.
+
+### Vergelijking met de artboards
+
+Beelden uit de droge run op `395527a`: `bevestiging-{1280,375}-{licht,donker}.png` en
+`bevestiging-gekozen.png` in `artifacts/verify-f2.6-live-20261114T162307Z/droog/` van de
+runworktree. Op 375 px geldt in beide kleurmodi `scrollWidth ≤ innerWidth`, met het keuzeblok
+open. Tabel, werkbalk, keuzeblok en voetregel volgen de artboards. Afwijkingen:
+
+1. De vindplaats van een ESEF- of EODHD-waarde is de bestaande `source_path`, bijvoorbeeld
+   `23719 ifrs-full:Revenue 2024-12-30T…`, en niet "rapportage 23719". De API levert geen kortere
+   tekst, en het scherm leidt niets af.
+2. Geen keuzerondje is vooraf gekozen; "Keuze opslaan" is pas actief na een keuze. Het artboard
+   kiest ESEF vooraf. Zo wordt niets per ongeluk gekozen.
+3. Onder het formulier staat de toelichting van de regel. De spec zet reden, controles,
+   intrekken en geschiedenis in het blok. Het artboard toont die niet.
+4. De actie van een regel met keuze nodig heet "Kiezen". Het artboard toont alleen de open
+   toestand ("Sluiten").
+5. Na een keuze toont de badge de status van de API ("conflict"), niet "keuze nodig". De regel
+   toont dan "telt" en een tekstlink.
+6. Op een telefoon heeft elke regel zijn actie, als knop of tekstlink. Het artboard toont alleen
+   de knop bij Leasebetalingen. De spec vraagt de actie in elk blok.
+7. Het versienummer van de bronregel (`esef-leidend-1`) staat niet meer op het scherm. De
+   voetregel volgt de spec letterlijk.
+8. In de droge run staan boven de tabel lange kalendertekorten, met 120 combinaties waarvan 2
+   tellen. Dat komt door de fixture; de melding is de bestaande.
+
+Zelfcontrole: 3 punten hersteld in `395527a`:
+
+- Correct: de markering voor onopgeslagen invoer vervalt nu ook als het blok verdwijnt.
+- Consistent: de keuzerondjes staan zonder kader van `fieldset`.
+- Consistent: "telt (niet) in een nieuw snapshot" staat op de telefoon in gewone letter, niet in
+  mono.
+
+### Bewijs
+
+| Commando | Versie | Exit | Log |
+|---|---|---|---|
+| `pnpm exec tsc --noEmit`, `pnpm exec eslint .` (in `frontend/`) | werkboom vóór `d6ccb98` en vóór `395527a` | 0, 0 | console |
+| `sh scripts/verify-select.sh 664f595` | werkboom | 0 | selecteert `check.sh`, `verify-f2.1`, `verify-f2.6`, `verify-browser` |
+| `sh scripts/verify-f2.1.sh` | `d6ccb98`, `395527a` | 0, 0 | `artifacts/verify-f2.1-20261114T162001Z.log`, `…T162307Z.log` |
+| `sh scripts/verify-f2.6.sh` | `d6ccb98`, `395527a` | 0, 0 | `artifacts/verify-f2.6-20261114T162001Z.log`, `…T162307Z.log` |
+| `sh scripts/verify-browser.sh` | `d6ccb98`, `395527a` | 0, 0 | `artifacts/verify-browser-20261114T162001Z.log`, `…T162307Z.log` ("1 passed", "BROWSER VERIFICATIE GESLAAGD") |
+| `sh scripts/verify-f2.6-live.sh --dry-run` (Meetbare acceptatie 8) | `d6ccb98`, `395527a` | 0, 0 | `artifacts/verify-f2.6-live-20261114T162001Z.log`, `…T162307Z.log` |
+
+Beslissende regels uit de droge run op `395527a`:
+
+```
+BEVESTIGING netto-omzet 2025 ESEF 92.352 mln EUR; 26 regels, alle boekjaar 2025
+BLOK: Annuleren legt niets vast; tweede blok vraagt bevestiging; tabbladwissel behoudt de invoer
+BEELD bevestiging: 1280 en 375 px, licht en donker; geen horizontale overloop
+KEUZE via het blok: document telt; de keuze staat in het blok van de regel
+INTREKKEN via het blok: keuze en waarneming; geen documentwaarde meer
+IMPORT BROWSER GESLAAGD
+F2.6 LIVE DROGE RUN GESLAAGD (--dry-run, geen echte run): 5 data-requests, 5 API-calls
+```
+
+`sh scripts/check.sh` draait de server zelf (`.ai/loop.json`); de bouwer draaide alleen de
+frontenddelen ervan. Er is geen backend, API of database gewijzigd en geen dependency toegevoegd.
+
+Open: stap 3 van de acceptatietest van de eigenaar (Ahold via `verify-f2.9-acceptance-live.sh`)
+is niet door de bouwer gedraaid.
