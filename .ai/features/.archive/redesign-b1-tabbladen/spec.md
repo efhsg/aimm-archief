@@ -1,19 +1,19 @@
 # Redesign B1 — Dossier als tabbladen
 
 **Sluit:** geen acceptatie-ID; eerste deel van bundel B uit de
-[bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
-Bevindingen B4 en B7a uit de [UX-evaluatie](../../../project/evaluaties/fase-2/ux-ui.md).
-Het tweede deel, het overzicht, staat in [B2](../redesign-b2-overzicht/spec.md) en volgt hierna.
+[bouwvolgorde van het redesign](../../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
+Bevindingen B4 en B7a uit de [UX-evaluatie](../../../../project/evaluaties/fase-2/ux-ui.md).
+Het tweede deel, het overzicht, staat in [B2](../../redesign-b2-overzicht/spec.md) en volgt hierna.
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de open vragen en de keuzes.
 **Ontwerp:** artboards Dossier-nieuw, Telefoon-Dossier-nieuw en hun donkere varianten (kop en
 tabbladen). Screenshots buiten Git in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer
 kopieert ze bij de start naar `artifacts/redesign-ui/` in de worktree. UI-regels:
-[ui.md](../../../.claude/rules/ui.md).
+[ui.md](../../../../.claude/rules/ui.md).
 **Besluit van Erwin (13 november 2026):** één onderdeel in beeld, een eigen adres per onderdeel,
 alle onderdelen blijven geladen; volgorde Overzicht, Documenten, Notities, Bevestiging,
 Snapshots, Bedrijfsdata, Gegevens.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Open vragen uit redesign-ui.md
 
@@ -88,7 +88,7 @@ genoemd.
 
 ### 5. ui.md en selectie
 
-- In [ui.md](../../../.claude/rules/ui.md): **Tabbladen in het dossier** — één onderdeel in
+- In [ui.md](../../../../.claude/rules/ui.md): **Tabbladen in het dossier** — één onderdeel in
   beeld, alle onderdelen geladen, het adres is de hash; op een telefoon één horizontaal
   schuivende rij. Het woord "dossier" in de woordenlijst wordt "alles over één aandeel, in
   tabbladen".
@@ -154,5 +154,5 @@ Herstelrondes: 2
 ## Buiten deze opdracht
 
 - De inhoud van Overzicht: kerncijfers met verloop, dekking, Laatste notitie en het weghalen
-  van de tegels ([B2](../redesign-b2-overzicht/spec.md)).
+  van de tegels ([B2](../../redesign-b2-overzicht/spec.md)).
 - De inhoud van de andere onderdelen (bundel C).

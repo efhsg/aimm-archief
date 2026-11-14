@@ -3,7 +3,7 @@
 **Sluit:** geen acceptatie-ID; tweede deel van bundel B uit de
 [bouwvolgorde van het redesign](../../../project/opdrachten/redesign-ui.md#bouwvolgorde).
 Bevinding B7 uit de [UX-evaluatie](../../../project/evaluaties/fase-2/ux-ui.md).
-**Volgt op:** [B1 Tabbladen](../redesign-b1-tabbladen/spec.md); start pas na de release daarvan.
+**Volgt op:** [B1 Tabbladen](../.archive/redesign-b1-tabbladen/spec.md); start pas na de release daarvan.
 **Status:** opgesteld op 14 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de open vragen en de keuzes.
 **Ontwerp:** artboards Dossier-nieuw, Dossier-nieuw-donker, Telefoon-Dossier-nieuw (en
