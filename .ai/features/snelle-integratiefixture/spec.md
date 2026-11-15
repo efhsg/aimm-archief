@@ -10,7 +10,9 @@ migraties opnieuw.
 **Sluit:** geen acceptatie-ID.
 **Status:** opgesteld en dezelfde dag door Erwin goedgekeurd, met de aanbeveling bij de keuze.
 Na de specreview (SIF-001 tot en met SIF-006) bijgewerkt: een schemavingerafdruk bepaalt of
-leegmaken volstaat, en de vergrendelingsgrens is geschrapt.
+leegmaken volstaat, en de vergrendelingsgrens is geschrapt. Na R1-F1 tot en met R4-F1 in run 154
+gecorrigeerd: de vingerafdruk vervalt, want als opsomming van schema-onderdelen vond elke review
+een volgend ontbrekend onderdeel; een marker op schemawijzigende tests vervangt haar.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
@@ -29,18 +31,19 @@ leegmaken volstaat, en de vergrendelingsgrens is geschrapt.
 - De fixture `test_database_url` werkt zo:
   - De veiligheidscontrole blijft ongewijzigd en gaat vóór elke wijziging aan de database: is
     de identiteit niet `("aimm_test", "aimm_test")`, dan faalt de test en wordt niets gewist.
-  - Direct na een migratie naar `head` legt de fixture een schemavingerafdruk vast: de namen en
-    definities van tabellen, kolommen, constraints, indexen, functies en triggers in de vier
-    schema's, met hun rechten.
-  - Vraagt de test `head` (de standaard), staat `public.alembic_version` op `head` en is de
-    vingerafdruk gelijk, dan maakt de fixture alle tabellen in de vier schema's leeg in één
-    statement en zet ze de identiteitsreeksen terug. Een nieuwe tabel uit een latere migratie
-    doet zonder aanpassing van de fixture mee.
+  - Een test die het schema wijzigt (DDL of rechten), draagt de geregistreerde pytest-marker
+    `schema_wijziging`. Na zo'n test krijgt de eerstvolgende test een opnieuw opgebouwde database.
+    Er is geen schemavingerafdruk.
+  - Vraagt de test `head` (de standaard), staat `public.alembic_version` op `head` en volgt de
+    test niet op een test met de marker, dan maakt de fixture alle tabellen in de vier schema's
+    leeg in één statement en zet ze de identiteitsreeksen terug. Een nieuwe tabel uit een latere
+    migratie doet zonder aanpassing van de fixture mee.
   - In alle andere gevallen het huidige gedrag: schema's verwijderen en migreren naar de
     gevraagde revisie. Dat geldt voor een test met een oudere revisie (`parametrize` met
-    `indirect=True`, zoals `"0006"`), voor een database die niet op `head` staat, en voor een
-    test die het schema heeft gewijzigd, zoals de functie en trigger `evidence.refuse_commit`
-    die `test_document_text_integration.py` aanmaakt.
+    `indirect=True`, zoals `"0006"`), voor een database die niet op `head` staat, en na een test
+    met de marker.
+- De tests in `test_document_text_integration.py` die `_refuse_commit_of` gebruiken (functie en
+  trigger `evidence.refuse_commit`), krijgen de marker.
 - Eén nieuwe, korte isolatietest (Meetbare acceptatie 3); verder verandert geen test, migratie,
   script of compose-bestand.
 
@@ -56,20 +59,23 @@ leegmaken volstaat, en de vergrendelingsgrens is geschrapt.
    een rij, roept de herstelstap van de fixture aan, en vindt daarna de tabel leeg, de volgende
    identiteitswaarde weer bij het begin en de rechten van `aimm_app` ongewijzigd.
 4. Een test met een oudere revisie krijgt de database op die revisie, en de eerstvolgende
-   test met `head` krijgt weer een volledige database op `head`. Na een test die een functie of
-   trigger toevoegt, krijgt de volgende test een database zonder die functie of trigger; beide
-   tests met `_refuse_commit_of` slagen in één sessie.
+   test met `head` krijgt weer een volledige database op `head`. Na een test met de marker
+   `schema_wijziging` krijgt de volgende test een database zonder de functie en trigger die die
+   test aanmaakte; beide tests met `_refuse_commit_of` slagen in één sessie.
 5. Met een databaseverbinding waarvan de identiteit niet `aimm_test` is, faalt de fixture
    zonder iets te wissen, zoals nu.
 
 ## Beoordeelbare acceptatie
 
-- De fixture blijft kort en leesbaar: één pad voor leegmaken en één voor opnieuw opbouwen.
+- De fixture blijft kort en leesbaar: één pad voor leegmaken en één voor opnieuw opbouwen, en
+  geen catalogusvergelijking.
 
 ## Beschermde invarianten
 
-- Geen test ziet gegevens van een eerdere test; uitgangen per test zijn een lege database op de
-  gevraagde revisie, of een falende test met reden.
+- Geen test ziet rijen van een eerdere test; uitgangen per test zijn een lege database op de
+  gevraagde revisie, of een falende test met reden. Een schemawijziging door een test werkt niet
+  door, mits die test de marker `schema_wijziging` draagt; een test zonder marker wijzigt het
+  schema niet.
 - De fixture wist alleen in de database `aimm_test` met gebruiker `aimm_test`.
 - Geen nieuwe dependency, geen wijziging aan `scripts/check.sh` of `.ai/loop.json`, en geen
   integratietest wordt overgeslagen of gemarkeerd om tijd te winnen.
