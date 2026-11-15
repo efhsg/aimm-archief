@@ -78,6 +78,8 @@ export async function verifyOverview(page: Page) {
     last_success: imported ? record(dataset) : null, last_failure: null, stored_from: null, stored_until: null,
   });
   let close = "35.91";
+  // Slotkoersen tussen 24 en 42; de import levert daarna één slotkoers.
+  let closes: [string, string][] = [["2021-11-12", "24.10"], ["2023-06-01", "41.80"], ["2025-01-02", "27.50"]];
   let companyDataFails = false;
   let marketFails = true;
   let marketEmpty = false;
@@ -86,7 +88,7 @@ export async function verifyOverview(page: Page) {
     dividends: { status: status("div", "missing", false), years: [], latest: null },
   } : {
     prices: { status: status("eod", "stale", true), last: { trade_date: "2026-11-12", close, currency: "EUR" },
-      closes: [["2021-11-12", "24.10"], ["2023-06-01", "31.00"], ["2025-01-02", "27.50"], ["2026-11-12", close]]
+      closes: [...closes, ["2026-11-12", close]]
         .map(([trade_date, value]) => ({ trade_date, close: value })) },
     dividends: { status: status("div", "current", true),
       years: ([[2021, "0.95"], [2022, "1.05"], [2023, null], [2024, "1.17"], [2025, "1.24"]] as const)
@@ -165,6 +167,7 @@ export async function verifyOverview(page: Page) {
     }
     if (path === `${base}/imports/eodhd/eod` && method === "POST") {
       close = "36.20";
+      closes = [];
       companyDataFails = true;
       return route.fulfill({ json: status("eod", "current", true) });
     }
@@ -222,6 +225,19 @@ export async function verifyOverview(page: Page) {
   await expect(price.locator(".badge")).toHaveText("verouderd");
   await expect(price.getByRole("img", { name: /^Koerslijn 12 nov 2021 – 12 nov 2026 in EUR:/ })).toBeVisible();
   await expect(price.locator("svg path")).toHaveCount(1);
+  // De lijn vult de hoogte: het hoogste en het laagste punt liggen binnen 15% van de plothoogte
+  // van de rand (plot van y 8 tot 144 in een SVG van 170 hoog); de aswaarden liggen daartussen.
+  const top = 8;
+  const bottom = 144;
+  const room = 0.15 * (bottom - top);
+  const linePoints = (await price.locator("svg path").getAttribute("d") ?? "").split(/[ML]/).filter(Boolean)
+    .map((point) => Number(point.trim().split(" ")[1]));
+  expect(linePoints).toHaveLength(4);
+  expect(Math.min(...linePoints)).toBeLessThanOrEqual(top + room);
+  expect(Math.max(...linePoints)).toBeGreaterThanOrEqual(bottom - room);
+  const grid = await price.locator(".price-grid").evaluateAll((lines) => lines.map((line) => Number(line.getAttribute("y1"))));
+  expect(grid).toHaveLength(3);
+  for (const at of grid) expect(at >= top && at <= bottom).toBe(true);
   const dividendRows = dividend.getByRole("list", { name: "Dividend per jaar", exact: true }).getByRole("listitem");
   await expect(dividendRows).toHaveCount(5);
   await expect(dividendRows.nth(2)).toContainText("2023—");
@@ -241,6 +257,10 @@ export async function verifyOverview(page: Page) {
   await expect(companyData.getByLabel("Samenvatting import")).toContainText("eod: geslaagd");
   await tab("Overzicht").click();
   await expect(price).toContainText("36,20");
+  // Eén slotkoers: een punt in het midden, zonder NaN in de SVG.
+  await expect(price.locator("svg circle")).toHaveCount(1);
+  await expect(price.locator("svg path")).toHaveCount(0);
+  expect(await price.locator("svg").evaluate((svg) => svg.outerHTML)).not.toContain("NaN");
   expect(await page.evaluate(() => (window as unknown as { overviewMarker?: boolean }).overviewMarker)).toBe(true);
   // Herstel de stand van Bedrijfsdata, zodat Te doen hieronder weer de punten toont.
   await tab("Bedrijfsdata").click();

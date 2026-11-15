@@ -1280,6 +1280,8 @@ dd {
 
 .price-line {
   min-width: 0;
+  /* De SVG houdt na een smaller venster één frame zijn oude breedte; geen overloop. */
+  overflow: hidden;
 }
 
 .price-line svg {

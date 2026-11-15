@@ -3889,7 +3889,7 @@
           "amount"
         ],
         "title": "DividendYear",
-        "description": "Som van de dividenden per aandeel in één kalenderjaar van de ex-datum en één valuta.\n\n`amount` is None als een dividend van dat jaar geen bedrag of geen valuta heeft; dan is\nde som onbekend. `currency` is None alleen als geen enkel dividend van dat jaar een\nvaluta heeft."
+        "description": "Som van de dividenden per aandeel in één kalenderjaar van de ex-datum en één valuta.\n\n`amount` is None als een dividend van dat jaar en die valuta geen bedrag heeft; dan is de\nsom onbekend. De valuta komt uit de normalisatie, die bij een dividend zonder geleverde\nvaluta die van de notering invult."
       },
       "DocumentOriginResponse": {
         "properties": {

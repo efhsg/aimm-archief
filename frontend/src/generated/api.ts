@@ -1115,9 +1115,9 @@ export interface components {
          * DividendYear
          * @description Som van de dividenden per aandeel in één kalenderjaar van de ex-datum en één valuta.
          *
-         *     `amount` is None als een dividend van dat jaar geen bedrag of geen valuta heeft; dan is
-         *     de som onbekend. `currency` is None alleen als geen enkel dividend van dat jaar een
-         *     valuta heeft.
+         *     `amount` is None als een dividend van dat jaar en die valuta geen bedrag heeft; dan is de
+         *     som onbekend. De valuta komt uit de normalisatie, die bij een dividend zonder geleverde
+         *     valuta die van de notering invult.
          */
         DividendYear: {
             /** Year */

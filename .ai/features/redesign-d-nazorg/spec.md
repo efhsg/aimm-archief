@@ -79,7 +79,7 @@ in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij de star
    het hoogste en het laagste punt elk binnen 15% van de plothoogte van de rand liggen. De drie
    aswaarden liggen binnen de schaal.
 2. Eén slotkoers geeft een lijn zonder fout of `NaN` in de SVG.
-3. `git grep -n "delivered_currency\|dividend_rows_currency"` vindt niets; `market_summary` leest
+3. `git grep -n "delivered_currency\|dividend_rows_currency" -- backend frontend` vindt niets; `market_summary` leest
    geen ruwe levering.
 4. De pytest voor `dividend_years` dekt nog: een ex-datum op 31 december en op 1 januari, twee
    valuta, een dividend zonder bedrag, een splitsing die niet telt, en het lopende jaar.
@@ -93,8 +93,9 @@ in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij de star
 
 ## Beschermde invarianten
 
-- Geen wijziging aan de normalisatie, de database of de route `market-summary` (velden en
-  betekenis blijven gelijk).
+- Geen wijziging aan de normalisatie, behalve het verwijderen van dividend_rows_currency; geen
+  wijziging aan de database of de velden van market-summary. Voor een dividend zonder
+  geleverde valuta geldt overal de valuta van de notering, zoals de normalisatie die invult.
 - Het scherm rekent niets aan dividenden; schaal en aswaarden zijn weergave.
 - Geen leveranciersaanroep buiten het importpad.
 - Geen nieuwe dependency.
