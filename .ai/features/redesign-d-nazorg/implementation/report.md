@@ -19,8 +19,8 @@
   ResizeObserver de breedte opnieuw meet. De nieuwe stap in de live proef mat precies op dat
   moment een horizontale overloop op 375 px. In de stabiele stand verandert de kaart niet.
 - **Dividend zonder valuta** (`backend/src/aimm/evidence/api.py`, `normalization.py`):
-  `delivered_currency`, `dividend_rows_currency` en het tweede lezen van de ruwe levering in
-  `market_summary` zijn verwijderd. `dividend_years` telt de dividenden zoals de normalisatie
+  de twee hulpfuncties van run 146 (in `api.py` en `normalization.py`) en het tweede lezen
+  van de ruwe levering in `market_summary` zijn verwijderd. `dividend_years` telt de dividenden zoals de normalisatie
   ze levert; de normalisatie vult bij een dividend zonder geleverde valuta die van de
   notering in. Dat staat in de docstring van `dividend_years`. Een dividend zonder bedrag
   maakt de som van zijn jaar en valuta `null`, zoals voorheen. `_dividends` in de
@@ -29,8 +29,8 @@
   `DividendYear` beschreef nog de vervallen regel. Velden en typen zijn gelijk gebleven.
   OpenAPI neemt de docstring over, daarom zijn `frontend/src/generated/` opnieuw gegenereerd
   (`sh scripts/api-types.sh`; alleen deze beschrijving wijzigt).
-- **Tests** (`backend/tests/test_market_summary.py`): de twee tests van `delivered_currency`
-  zijn verwijderd. De test voor een dividend zonder bedrag of valuta is nu een test voor een
+- **Tests** (`backend/tests/test_market_summary.py`): de twee tests van de verwijderde
+  hulpfunctie in `api.py` zijn verwijderd. De test voor een dividend zonder bedrag of valuta is nu een test voor een
   dividend zonder bedrag, met een tweede valuta in hetzelfde jaar. Gedekt blijven: 31 december
   en 1 januari, twee valuta, zonder bedrag, een splitsing die niet telt, en het lopende jaar.
 - **Playwright** (`frontend/tests/overview.ts`): de fixture heeft slotkoersen tussen 24,10 en
@@ -84,8 +84,27 @@ Voor de herstelcommit `4c0d8ff` selecteerde `verify-select.sh 11538a2` alleen
 
 Logs staan in `artifacts/run147/` en `artifacts/verify-*-20261115T*.log` van de worktree.
 
-Meetbare acceptatie 3: `git grep -n "delivered_currency\|dividend_rows_currency"` vindt
-deze namen alleen nog in de spec en in dit verslag. De code bevat ze niet meer.
+Meetbare acceptatie 3: de zoekopdracht uit de spec vindt de twee namen alleen nog in
+`spec.md` zelf. Code, tests en dit verslag bevatten ze niet meer (zie Herstelronde 1).
+
+## Herstelronde 1 (R1-F1, R1-F2)
+
+Beide bevindingen zijn tegenspraken in de bevroren spec. De bouwer mag `spec.md` niet
+wijzigen; de code is daarom niet aangepast.
+
+- **R1-F1.** Resultaat §2 eist dat een dividend zonder geleverde valuta meetelt in de valuta
+  van de notering. Voorheen maakte zo'n dividend zijn jaar onbekend. Dat verandert de
+  betekenis van `market-summary` voor dit geval, wat de invariant op regel 96 verbiedt. Ook
+  staat de te verwijderen hulpfunctie in `normalization.py`, dat de invariant ongewijzigd
+  wil. Velden, typen en `_dividends` zijn gelijk gebleven. De code volgt Resultaat §2, omdat
+  Aanleiding 2 en Resultaat §2 dit gedrag expliciet vragen. Terugdraaien zou Resultaat §2 en
+  Meetbare acceptatie 3 breken. Besluit nodig van de eigenaar: de invariant beperken tot
+  velden en typen, met dit geval als bewuste uitzondering.
+- **R1-F2.** De spec noemt de twee namen zelf (regels 22–23, 53 en 82), dus de
+  repositorybrede zoekopdracht vindt altijd iets. Deze ronde haalt de namen uit dit verslag.
+  Gecontroleerd met `git grep -n "<namen>" -- ':!.ai/features/redesign-d-nazorg/spec.md'`:
+  geen resultaat, exit 1. Besluit nodig van de eigenaar: de zoekopdracht in de spec beperken
+  tot code, bijvoorbeeld `-- backend frontend scripts`.
 
 ## Open
 
