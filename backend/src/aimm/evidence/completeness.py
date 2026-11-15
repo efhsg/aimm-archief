@@ -713,7 +713,8 @@ def _counted(esef: list[SourceValue], filing_ends: Mapping[str, date]) -> list[S
     bij een herpresentatie alleen die van de filing(s) over de laatste verslagperiode, ook
     als een oudere filing dezelfde waarde geeft. None als dat
     niet eenduidig is: een filing zonder bekend periode-einde, of verschillende waarden bij
-    hetzelfde laatste periode-einde."""
+    het laatste periode-einde. `reports()` houdt per periode-einde één filing over; dat
+    laatste is dus één filing die zichzelf tegenspreekt."""
     if len({_key(v) for v in esef}) == 1:
         return esef
     if any(v.origin not in filing_ends for v in esef):

@@ -1648,7 +1648,7 @@ class Evidence:
         van bevestiging, keuze en snapshot."""
         manual = tuple(self._store.manual_observations(company_id))
         choices = tuple(self._store.choices(company_id))
-        esef = None if listings.esef is None else self._filings(listings.esef)
+        esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         calendar = tuple(self._store.fiscal_periods(company_id))
         return _Inputs(
             calendar,
@@ -1683,7 +1683,7 @@ class Evidence:
         levert niets. `esef` is de al gelezen selectie, als die er is."""
         values: list[SourceValue] = []
         if listings.esef is not None:
-            selection = esef if esef is not None else self._filings(listings.esef)
+            selection = esef if esef is not None else self.reports(listings.esef, "esef")
             values += [
                 SourceValue("esef", financial.report_id or "?", financial)
                 for financial in selection.financials
@@ -2140,46 +2140,26 @@ class Evidence:
         """De actuele selectie, alleen lokaal: per periode-einde binnen het bereik van de
         laatste import de nieuwste rapportage met een geslaagde import, met de waarnemingen
         van haar actuele levering. Oudere en vervangen rapportages blijven als historie."""
+        records = self._store.report_imports(listing_id, dataset)
+        if not records:
+            return ReportsContent((), ())
+        latest = records[-1]
+        current: dict[str, ReportImport] = {}
+        for record in records:
+            if record.outcome != "failed":
+                current[record.report.source_id] = record
         chosen: dict[date, ReportImport] = {}
-        for record in self._current_reports(listing_id, dataset):
+        for record in current.values():
             report = record.report
+            if not latest.period_from <= report.period_end <= latest.period_to:
+                continue
             known = chosen.get(report.period_end)
             if known is None or (report.registered_at, report.source_id) > (
                 known.report.registered_at,
                 known.report.source_id,
             ):
                 chosen[report.period_end] = record
-        return self._content(tuple(chosen[end] for end in sorted(chosen)))
-
-    def _filings(self, listing_id: UUID) -> ReportsContent:
-        """De ESEF-invoer van bevestiging, keuze en snapshot: elke filing met een geslaagde
-        import binnen het bereik van de laatste import, ook bij hetzelfde periode-einde. Zo
-        geven verschillende waarden op het laatste periode-einde een conflict (esef-leidend-2)
-        en kiest geen voorselectie er stil één."""
-        records = self._current_reports(listing_id, "esef")
-        return self._content(
-            tuple(sorted(records, key=lambda r: (r.report.period_end, r.report.source_id)))
-        )
-
-    def _current_reports(self, listing_id: UUID, dataset: ReportDataset) -> list[ReportImport]:
-        """Per rapportage de laatste geslaagde import, met een periode-einde binnen het
-        bereik van de laatste import."""
-        records = self._store.report_imports(listing_id, dataset)
-        if not records:
-            return []
-        latest = records[-1]
-        current: dict[str, ReportImport] = {}
-        for record in records:
-            if record.outcome != "failed":
-                current[record.report.source_id] = record
-        return [
-            r
-            for r in current.values()
-            if latest.period_from <= r.report.period_end <= latest.period_to
-        ]
-
-    def _content(self, imports: tuple[ReportImport, ...]) -> ReportsContent:
-        """De gegeven imports met de waarnemingen van hun actuele levering."""
+        imports = tuple(chosen[end] for end in sorted(chosen))
         financials: list[FinancialObservation] = []
         seen: set[UUID] = set()
         for record in imports:
