@@ -703,12 +703,14 @@ def _confirmation(
         notice=notice,
         checks=relevant,
         blocked=blocked,
+        counted=tuple(sorted(origins)),
     )
 
 
 def _counted(esef: list[SourceValue], filing_ends: Mapping[str, date]) -> list[SourceValue] | None:
     """De ESEF-waarden die tellen, in de volgorde van `_confirmation`: alle bij één waarde;
-    bij een herpresentatie die van de filing(s) over de laatste verslagperiode. None als dat
+    bij een herpresentatie alleen die van de filing(s) over de laatste verslagperiode, ook
+    als een oudere filing dezelfde waarde geeft. None als dat
     niet eenduidig is: een filing zonder bekend periode-einde, of verschillende waarden bij
     hetzelfde laatste periode-einde."""
     if len({_key(v) for v in esef}) == 1:
@@ -719,7 +721,7 @@ def _counted(esef: list[SourceValue], filing_ends: Mapping[str, date]) -> list[S
     newest = [v for v in esef if filing_ends[v.origin] == latest]
     if len({_key(v) for v in newest}) > 1:
         return None
-    return [v for v in esef if _key(v) == _key(newest[0])]
+    return newest
 
 
 def _restatement(
@@ -1006,10 +1008,14 @@ def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> Snapshot
 
 def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
     """De automatisch opgenomen waarde: de getelde ESEF-waarde als die er is, met alle
-    gelijke bronwaarden in vaste volgorde; een afwijkende EODHD-waarde of oudere filing
-    draagt haar niet."""
+    gelijke bronwaarden in vaste volgorde; een afwijkende EODHD-waarde of een filing die niet
+    telt (`Confirmation.counted`), ook met dezelfde waarde, draagt haar niet."""
     selected = _key(confirmation.values[0])  # de getelde ESEF-waarde staat vooraan
-    carrying = [v for v in confirmation.values if _key(v) == selected]
+    carrying = [
+        v
+        for v in confirmation.values
+        if _key(v) == selected and (v.source != "esef" or v.origin in confirmation.counted)
+    ]
     first = carrying[0].observation
     return SnapshotValue(
         concept=confirmation.concept,

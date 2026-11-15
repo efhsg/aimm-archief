@@ -1105,7 +1105,8 @@ class Confirmation:
     herpresentatie met de filing die telt. `checks` zijn
     de controles van de geselecteerde filings over deze periode; `blocked` noemt een
     mislukte of foute controle die de automatische opname tegenhoudt, omdat geen actieve
-    documentwaarde gelijk is aan de ESEF-waarde.
+    documentwaarde gelijk is aan de ESEF-waarde. `counted` zijn de filing-ID's waarvan de
+    ESEF-waarde telt: bij een herpresentatie alleen die over de laatste verslagperiode.
     """
 
     concept: str
@@ -1117,6 +1118,7 @@ class Confirmation:
     notice: str | None = None
     checks: tuple[FilingCheck, ...] = ()
     blocked: str | None = None
+    counted: tuple[str, ...] = ()
 
     @property
     def automatic(self) -> bool:

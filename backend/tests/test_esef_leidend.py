@@ -727,22 +727,27 @@ def test_lev2_ac2_afwijkend_document_of_gelijk_periode_einde_blijft_een_conflict
     assert tie.status == "conflict"
 
 
-@pytest.mark.parametrize(("failing", "status"), [("F1", "beschikbaar"), ("F2", "ongeldig")])
+@pytest.mark.parametrize(
+    ("failing", "status"), [("F0", "beschikbaar"), ("F1", "beschikbaar"), ("F2", "ongeldig")]
+)
 def test_lev2_ac3_alleen_de_controle_van_de_getelde_filing_blokkeert(
     failing: str, status: str
 ) -> None:
-    found = [
-        check("mislukt", filing=failing),
-        check("geslaagd", filing=({"F1", "F2"} - {failing}).pop()),
-    ]
+    """Drie filings: F0 en F2 geven dezelfde waarde, F1 wijkt af; alleen F2 telt."""
+    values = [value("netto_omzet", _NEW, origin="F0"), *_restated()]
+    ends = {"F0": date(2023, 12, 31), **_ENDS}
+    found = [check("mislukt" if f == failing else "geslaagd", filing=f) for f in ends]
 
-    (item,) = confirm(CALENDAR, _restated(), [], found, _ENDS).confirmations
-    _, result = snapshot(_restated(), found=found, ends=_ENDS)
-    row = rows(_restated(), found=found, ends=_ENDS)["netto_omzet", "2024"]
+    (item,) = confirm(CALENDAR, values, [], found, ends).confirmations
+    taken, result = snapshot(values, found=found, ends=ends)
+    row = rows(values, found=found, ends=ends)["netto_omzet", "2024"]
 
     assert (item.blocked is None) is (status == "beschikbaar")
     assert result["netto_omzet", "2024"].status == status
     assert row.usable is (status == "beschikbaar")
+    assert [[(s.source, s.origin) for s in v.sources] for v in taken] == (
+        [[("esef", "F2")]] if status == "beschikbaar" else []
+    )
 
 
 def test_lev2_een_keuze_gaat_voor_op_de_herpresentatie() -> None:

@@ -65,7 +65,12 @@ def _confirmation(
     concept: str, status: ConfirmationStatus, *values: tuple[SourceKind, int]
 ) -> Confirmation:
     return Confirmation(
-        concept, YEAR, None, status, tuple(_value(concept, s, Decimal(v)) for s, v in values)
+        concept,
+        YEAR,
+        None,
+        status,
+        tuple(_value(concept, s, Decimal(v)) for s, v in values),
+        counted=("esef-1",),  # de ESEF-waarde telt, zoals `confirm` haar zet
     )
 
 
@@ -130,6 +135,7 @@ def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> N
             o.on_date,
             "bevestigd",
             tuple(_value(o.concept, s, Decimal(o.value), c.unit) for s in ("esef", "eodhd")),
+            counted=("esef-1",),
         )
         for n, c in enumerate(concepts, 1)
         for o in _observations(c, n)
