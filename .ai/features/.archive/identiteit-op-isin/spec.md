@@ -12,7 +12,7 @@ naam in AIMM afwijkt van de juridische naam bij GLEIF.
 **Status:** opgesteld op 15 november 2026; na de specreview
 (`artifacts/spec-review/identiteit-op-isin/review_1/`, ISIN-01 tot en met ISIN-03) herzien en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 

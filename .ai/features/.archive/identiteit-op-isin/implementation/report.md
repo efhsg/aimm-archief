@@ -45,3 +45,43 @@ valt nog vóór het samenvoegen af) doorgelopen; invarianten getoetst: zoeken sc
 ## Open punten
 
 - Geen.
+
+<!-- promptmanager-loop-run-trace run=149 -->
+## Runspoor looprun #149
+
+Dit runspoor vat het opgeslagen bewijs van looprun #149 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 149
+- Keten: `Implementation loop`
+- Branch: `delivery/run-149-identiteit-op-isin` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `e4b6232819f2`, spec `c4d6a83ea66b`
+
+### Release
+
+- Releasecommit: `750f9130754d`
+- Mergecommit: `3179eba4842a`
+- Gedeployde commit: `3179eba4842a`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e4b6232819f2`, spec `c4d6a83ea66b`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e4b6232819f2`, spec `c4d6a83ea66b`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `e4b6232819f2`, spec `c4d6a83ea66b`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `750f9130754d`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-15 13:45:48: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
