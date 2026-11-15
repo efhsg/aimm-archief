@@ -13,16 +13,21 @@ _STATE = text(
     "WHERE c.oid = 'backup.jobs'::regclass GROUP BY c.oid, c.relacl"
 )
 _INSERT = text("INSERT INTO backup.jobs (kind) VALUES ('manual') RETURNING id")
-# Functie-eigenschappen en inschakelstatus van een trigger, zoals 0019 ze aanmaakt.
+# Functie-eigenschappen en inschakelstatus van een trigger, zoals 0019 ze aanmaakt, en
+# persistentie en kolomcollatie, zoals 0003 ze aanmaakt.
 _CHANGES = [
     "ALTER FUNCTION securities.delete_security(uuid) SECURITY INVOKER RESET search_path",
     "ALTER TABLE securities.dossier_deletions DISABLE TRIGGER whole_dossier",
+    'ALTER TABLE backup.jobs ALTER COLUMN message TYPE text COLLATE "C"',
+    "ALTER TABLE backup.jobs SET UNLOGGED",
 ]
 _MIGRATED = text(
     "SELECT p.prosecdef AND p.proconfig IS NOT NULL AND t.tgenabled = 'O' "
-    "FROM pg_proc p, pg_trigger t "
+    "AND c.relpersistence = 'p' AND a.attcollation = 'default'::regcollation "
+    "FROM pg_proc p, pg_trigger t, pg_class c, pg_attribute a "
     "WHERE p.oid = 'securities.delete_security(uuid)'::regprocedure "
-    "AND t.tgname = 'whole_dossier' AND t.tgrelid = 'securities.dossier_deletions'::regclass"
+    "AND t.tgname = 'whole_dossier' AND t.tgrelid = 'securities.dossier_deletions'::regclass "
+    "AND c.oid = 'backup.jobs'::regclass AND a.attrelid = c.oid AND a.attname = 'message'"
 )
 
 
@@ -41,15 +46,17 @@ def test_reset_at_head_empties_tables_and_keeps_grants(test_database_url: str) -
             assert tuple(connection.execute(_STATE).one()) == before
             assert connection.scalar(text("SELECT count(*) FROM backup.jobs")) == 0
             assert connection.scalar(_INSERT) == first_id
-            for change in _CHANGES:
+
+        # Elke wijziging afzonderlijk: opnieuw opgebouwd, met de eigenschappen uit de migratie.
+        for change in _CHANGES:
+            with engine.begin() as connection:
                 connection.execute(text(change))
-            assert connection.scalar(_MIGRATED) is False
+                assert connection.scalar(_MIGRATED) is False
 
-        # Gewijzigde structuur: opnieuw opgebouwd, met de eigenschappen uit de migratie.
-        reset_test_database(test_database_url, "head")
+            reset_test_database(test_database_url, "head")
 
-        with engine.connect() as connection:
-            assert connection.scalar(_MIGRATED) is True
-            assert connection.scalar(text("SELECT count(*) FROM backup.jobs")) == 0
+            with engine.connect() as connection:
+                assert connection.scalar(_MIGRATED) is True, change
+                assert connection.scalar(text("SELECT count(*) FROM backup.jobs")) == 0
     finally:
         engine.dispose()
