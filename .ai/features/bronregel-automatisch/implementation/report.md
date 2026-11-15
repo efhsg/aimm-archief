@@ -158,3 +158,54 @@ F0; haar falende controle maakte snapshot en overzicht ongeldig.
 
 Zelfcontrole: geen punten. Correct: keuze voor F0 (niet geteld) laat F0 dragen via de
 gekozen bron, F2 via `counted`; een keuze zonder bevestiging (`None`) draagt alleen zelf.
+
+## Herstelronde 4 (R3-F1)
+
+Geschonden regel: Resultaat en Meetbare acceptatie 2, "twee filings met hetzelfde laatste
+periode-einde en verschillende waarden geven `conflict`". `_counted` behandelde dat geval al
+goed. Maar `_read` las ESEF via `reports()`, en die houdt per periode-einde alleen de filing
+met het laatste registratiemoment. Een latere registratie over hetzelfde periode-einde verving
+de oudere dus stil. Bevestiging, keuze en snapshot zagen maar één waarde en telden die
+automatisch (`leidend`; snapshotwaarde 101).
+
+**Herstel** (`ecd14ae`, `backend/src/aimm/evidence/api.py`):
+
+- Nieuwe interne `_filings`: elke filing met een geslaagde import binnen het bereik van de
+  laatste import, ook bij hetzelfde periode-einde. `_read` en `_source_values` (bevestiging,
+  overzicht, keuze, snapshot en de afwijkingscontrole bij een documentcorrectie) lezen
+  daaruit; `filing_ends` en de controles volgen dezelfde filings.
+- `reports()` blijft ongewijzigd voor het rapportagescherm en de kalendervoorstellen; beide
+  delen het filter `_current_reports` en het laden `_content`.
+- Gelijke waarden over beide filings blijven automatisch tellen; R1-F1 en R2-F1 staan
+  (`counted` filtert nog steeds op de getelde filings). Bestaande snapshots worden niet
+  herlezen of herberekend.
+
+Nieuwe integratietest `test_twee_filings_met_hetzelfde_periode_einde_en_verschillende_waarden_geven_conflict`
+in `test_esef_leidend_integration.py`, via het publieke pad. De test importeert filing 25
+(omzet 2025 = 100) en daarna filing 26 met hetzelfde periode-einde en een latere registratie
+(omzet 101). Verwacht: `GET /confirmation` toont beide ESEF-waarden en status `conflict`, niet
+bruikbaar. Een nieuw snapshot zonder keuze neemt netto_omzet 2025 niet op. Resultaat vóór
+belasting (gelijk in beide filings) blijft `leidend`. Een keuze voor filing 26 via
+`POST /choices` slaagt; het volgende snapshot neemt 101 op met herkomst `keuze`. Tegen de
+oude `api.py` faalde de test: alleen `('26', 101)` zichtbaar (`artifacts/r4-red.log`).
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Nieuwe test op oude code | `docker compose run --build --rm test pytest -q -m integration tests/test_esef_leidend_integration.py -k twee_filings` met `api.py` van `0bc642a` | 1 | `1 failed` (`artifacts/r4-red.log`) |
+| Volledige integratiesuite | `docker compose run --build --rm test` op de herstelcode | 0 | `152 passed, 326 deselected` (`artifacts/r4-integration.log`) |
+| Unit-tests backend | `uv run pytest -q -m "not integration"` | 0 | `326 passed, 152 deselected` (`artifacts/r4-pytest.log`) |
+| Lint, format en typen backend | `uv run ruff format --check src tests`, `ruff check src tests`, `mypy src tests` | 0 | geen bevindingen; mypy `82 source files` |
+| Selectie herstel-diff | `sh scripts/verify-select.sh 0bc642a` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `ecd14ae` | 0 | `F2.6 VERIFICATIE GESLAAGD` (`artifacts/verify-f2.6-20261115T151246Z.log`) |
+
+De volledige integratiesuite draaide als eigen test van de herstelcode. `check.sh` draait de
+server. De live-proef draait in de acceptatiefase.
+
+Zelfcontrole: geen punten. Correct: een vervangen filing met gelijke waarden levert geen
+conflict, en haar falende controle blokkeert alleen als ze een getelde waarde draagt.
+Consistent: `_disputed` (documentcorrectie) leest nu dezelfde filings als de bevestiging.
+Compleet: `grep` op `self.reports(` toont alleen het kalendervoorstel; `use_cases` gebruikt
+`reports()` voor het rapportagescherm en de kalender.
+
+Open punt: een gecorrigeerde ESEF-registratie over hetzelfde periode-einde met afwijkende
+waarden vraagt nu een keuze, zoals de spec eist; eerder telde de nieuwste stil.
