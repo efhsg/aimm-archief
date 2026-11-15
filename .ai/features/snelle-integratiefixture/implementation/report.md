@@ -1,6 +1,7 @@
 # Verslag bouw: snellere integratiefixture
 
-Spec `.ai/features/snelle-integratiefixture/spec.md`, SHA-256 `6c0a55cb…`, broncommit `89b65b9`.
+Spec `.ai/features/snelle-integratiefixture/spec.md` zoals gecorrigeerd op `main` in `2781b4c`
+(marker in plaats van vingerafdruk); oorspronkelijke broncommit `89b65b9`.
 
 ## Wijzigingen
 
@@ -8,124 +9,60 @@ Spec `.ai/features/snelle-integratiefixture/spec.md`, SHA-256 `6c0a55cb…`, bro
   de fixture `test_database_url` zet `DATABASE_URL` en roept die aan.
   - De identiteitscontrole `("aimm_test", "aimm_test")` gaat ongewijzigd vóór elke wijziging,
     in dezelfde transactie als het leegmaken of verwijderen.
-  - Direct na een migratie naar `head` legt de fixture een vingerafdruk vast. Die bestaat uit
-    regels per schema, standaardrechten, relatie (met `relacl`), kolom (type, `NOT NULL`,
-    identiteit, standaardwaarde, `attacl`), constraint, index, functie (bron en `proacl`) en
-    niet-interne trigger, in de vier schema's.
   - Leegmaken: alleen als `head` gevraagd is, `public.alembic_version` precies op de head staat
-    en de vingerafdruk gelijk is. Eén `TRUNCATE TABLE … RESTART IDENTITY` over alle tabellen
-    uit `pg_tables` in de vier schema's; een nieuwe tabel doet zonder aanpassing mee.
+    en sinds de laatste opbouw geen test met de marker `schema_wijziging` liep. Eén
+    `TRUNCATE TABLE … RESTART IDENTITY` over alle tabellen uit `pg_tables` in de vier schema's;
+    een nieuwe tabel doet zonder aanpassing mee.
   - Anders het oude pad: de vier schema's en `alembic_version` verwijderen en migreren naar
-    de gevraagde revisie.
-  - Eén engine per sessie en een gecachte head-revisie (`functools.cache`). Een nieuwe
-    verbinding en het inlezen van de migraties per test kostten meer dan het leegmaken zelf.
+    de gevraagde revisie (ook voor oudere revisies zoals `"0006"`).
+  - De marker `schema_wijziging` wordt in `pytest_configure` geregistreerd (`--strict-markers`
+    blijft gelden). De fixture noteert een gemarkeerde test vóór de `yield`, dus ook een
+    falende gemarkeerde test laat de volgende test opbouwen.
+  - Eén engine per sessie en een gecachte head-revisie (`functools.cache`).
+  - Geen schemavingerafdruk en geen catalogusvergelijking.
+- `backend/tests/test_document_text_integration.py`: de twee tests die `_refuse_commit_of`
+  gebruiken, dragen `@pytest.mark.schema_wijziging`. Verder ongewijzigd.
 - Nieuw `backend/tests/test_fixture_integration.py` (Meetbare acceptatie 3): schrijft een rij
-  in `backup.jobs` (identiteitskolom), roept `reset_test_database(url, "head")` aan en vindt
-  een lege tabel, dezelfde eerste identiteitswaarde, dezelfde `relacl` en kolomrechten van
-  `aimm_app`, en dezelfde oid. Die laatste bewijst dat leegmaken is gebruikt, niet opbouwen.
+  in `backup.jobs`, roept `reset_test_database(url, "head")` aan en vindt een lege tabel,
+  dezelfde eerste identiteitswaarde, dezelfde `relacl` en kolomrechten van `aimm_app`, en
+  dezelfde oid (leeggemaakt, niet opgebouwd). De proeven die automatische detectie van
+  ongemarkeerde schemawijzigingen eisten, zijn verwijderd.
 
-Geen wijziging aan migraties, andere tests, scripts, compose-bestanden of `.ai/loop.json`;
+Geen wijziging aan migraties, `pyproject.toml`, scripts, compose-bestanden of `.ai/loop.json`;
 geen nieuwe dependency.
 
-## Bewijs
+## Bewijs (eindcommit `15854f2`)
 
 | Controle | Exit | Uitkomst |
 |---|---|---|
-| `docker compose run --build --rm test` (eindcommit, run 1) | 0 | `157 passed, 364 deselected in 98.94s` |
-| idem, run 2 | 0 | `157 passed, 364 deselected in 97.55s` |
-| `uv run --locked pytest -m integration --collect-only -q --ignore=tests/test_fixture_integration.py` | 0 | `156/520 tests collected` (gelijk aan `main`) |
+| `docker compose run --build --rm test` | 0 | `157 passed, 364 deselected in 97.13s` |
 | `uv run --locked pytest -m "not integration" -q` | 0 | `364 passed` |
-| `uv run --locked ruff format --check tests`, `ruff check tests`, `mypy` | 0 | groen |
+| `uv run --locked ruff format tests`, `ruff check tests`, `mypy` | 0 | groen |
+| `sh scripts/verify-select.sh` | 0 | alleen `check.sh` en de integratiesuite |
 
-Geen overgeslagen tests in de logs. Beide tests met `_refuse_commit_of` en de vier tests met een
-oudere revisie (`0003`, `0006`, `0007`, `0010`) slagen in dezelfde sessie (Meetbare acceptatie 4).
+Geen overgeslagen tests in de log (`grep -ci skip` = 0). De vier runs van de twee tests met
+`_refuse_commit_of` slagen in één sessie; zonder opbouw zou de tweede `CREATE FUNCTION
+evidence.refuse_commit()` falen op een bestaande functie (Meetbare acceptatie 4). De tests met
+een oudere revisie slagen in dezelfde sessie.
 
-Tussenstand: de eerste versie zonder engine-hergebruik haalde 106–120 s; daarom de
-gecachte engine en head. Gemeten in de testcontainer: leegmaken ~0,1 s per test, opbouwen ~2,2 s.
-
-`sh scripts/verify-select.sh` selecteert alleen `check.sh` en de integratiesuite; geen
-verify-script. `check.sh` draait de server.
+Uitgangspunt op `main`: 156 tests in 238 s; nu 157 tests (plus de isolatietest) in 97 s.
 
 ## Zelfcontrole
 
-1 punt hersteld (Correct): `||` met een `"char"`-kolom was dubbelzinnig in PostgreSQL; de
-vingerafdruk gebruikt nu `concat_ws`, dat ook `NULL` overslaat.
+1 punt hersteld (KISS): `global` voor de vlag gaf ruff `PLW0603`; nu een verzameling URL's
+met een gewijzigd schema. Grep op andere DDL of `GRANT`/`REVOKE` in de tests: alleen
+`_refuse_commit_of`; de migratietests die naar `head` migreren, eindigen op de gemigreerde
+structuur.
 
 ## Open punten
 
-- De duur hangt af van de belasting van de machine; in deze worktree ~98 s, de grens is 120 s.
+- De duur hangt af van de belasting van de machine; hier ~97 s, de grens is 120 s.
+- Een nieuwe test die DDL of rechten wijzigt, moet de marker krijgen; de fixture detecteert
+  dat niet zelf (zo bedoeld in de gecorrigeerde spec).
 
-## Herstelronde 1
+## Herstelgeschiedenis
 
-Beginstand `30638f8`. Bevinding R1-F1: de vingerafdruk zag niet alle structuur die Meetbare
-acceptatie 3 vraagt (functie-eigenschappen, inschakelstatus van triggers).
-
-- `backend/tests/conftest.py`: functies via `pg_get_functiondef` (met `SECURITY DEFINER`,
-  `SET search_path`, volatiliteit en taal; voor aggregaten `prosrc`) en eigenaar; triggers met
-  `tgenabled`. Op dezelfde grens: relaties met eigenaar, `relrowsecurity`,
-  `relforcerowsecurity` en `reloptions`, en nieuwe regels voor reeksparameters (`pg_sequence`)
-  en policies (`pg_policy`).
-- `backend/tests/test_fixture_integration.py`: dezelfde ene isolatietest wijzigt na het leegmaken
-  `securities.delete_security(uuid)` (`SECURITY INVOKER RESET search_path`) en schakelt
-  trigger `whole_dossier` uit. Na de herstelstap zijn beide weer zoals na de migratie. Geen
-  extra test, dus het aantal uit Meetbare acceptatie 1 blijft 157.
-
-| Controle | Exit | Uitkomst |
-|---|---|---|
-| `docker compose run --build --rm test` | 0 | `157 passed, 364 deselected in 97.16s`; geen overgeslagen tests |
-| idem, alleen `tests/test_fixture_integration.py` met de oude `conftest.py` van `30638f8` | 1 | faalt op de herstelde eigenschappen: de test vangt R1-F1 |
-| `ruff format --check tests`, `ruff check tests`, `mypy` | 0 | groen |
-
-Zelfcontrole: geen.
-
-## Herstelronde 2
-
-Beginstand `2987d5f`. Bevinding R2-F1: de vingerafdruk zag geen kolomcollatie en
-tabelpersistentie, zodat bijvoorbeeld `SET UNLOGGED` of `COLLATE "C"` na leegmaken bleef staan.
-Geschonden regel: Meetbare acceptatie 3 (structuur gelijk aan die direct na migratie).
-
-- `backend/tests/conftest.py`: de vingerafdruk dekt nu de eigenschappen die `ALTER TABLE` aan
-  een relatie of kolom kan wijzigen. Relaties: `relpersistence`, `relam`, `reltablespace`,
-  `reloftype` en `relreplident`. Kolommen: `attcollation`, `attstorage`, `attcompression`,
-  `attstattarget` en `attoptions`. Nieuw: overerving (`pg_inherits`), en bij indexen
-  `indisclustered` en `indisreplident`.
-- `backend/tests/test_fixture_integration.py`: dezelfde isolatietest voert nu elke wijziging
-  afzonderlijk uit, gevolgd door de herstelstap, met de twee gevallen uit de bevinding erbij.
-  Zo verbergt een eerder gedetecteerde wijziging een gemiste niet meer. Geen extra test.
-
-| Controle | Exit | Uitkomst |
-|---|---|---|
-| `docker compose run --build --rm test` op `a66d7ec` | 0 | `157 passed, 364 deselected, 2 warnings in 95.45s`; geen overgeslagen tests |
-| alleen `tests/test_fixture_integration.py`, met de `conftest.py` van `2987d5f` | 1 | `AssertionError: ALTER TABLE backup.jobs ALTER COLUMN message TYPE text COLLATE "C"` |
-| idem, met alleen `SET UNLOGGED` in de lijst | 1 | `AssertionError: ALTER TABLE backup.jobs SET UNLOGGED` |
-| `ruff format --check tests`, `ruff check tests`, `mypy` | 0 | groen |
-
-`sh scripts/verify-select.sh 2987d5f` selecteert alleen `check.sh` en de integratiesuite.
-De twee warnings (pydantic `UnsupportedFieldAttributeWarning`) komen uit bestaande tests en staan
-los van deze wijziging.
-
-Zelfcontrole: 1 punt hersteld (Correct): de eerste testopzet slaagde ook met de oude
-vingerafdruk, omdat de functiewijziging in dezelfde stap de herbouw al afdwong.
-
-## Herstelronde 3
-
-Beginstand `08ade4b`. Bevinding R3-F1: de kolomregel van de vingerafdruk miste de positie
-(`attnum`), zodat `DROP COLUMN message, ADD COLUMN message text` op `backup.jobs` een andere
-kolomvolgorde gaf met dezelfde vingerafdruk. Geschonden regel: Meetbare acceptatie 3 (structuur
-gelijk aan die direct na migratie).
-
-- `backend/tests/conftest.py`: de kolomregel bevat nu `a.attnum`. Een vers gemigreerde database
-  geeft steeds dezelfde posities, dus de vingerafdruk na migratie blijft stabiel.
-- `backend/tests/test_fixture_integration.py`: dezelfde isolatietest heeft het geval uit de
-  bevinding erbij en controleert na de herstelstap dat `message` weer kolom 5 is, zoals 0003 die
-  aanmaakt. Geen extra test; het aantal blijft 157.
-
-| Controle | Exit | Uitkomst |
-|---|---|---|
-| alleen `tests/test_fixture_integration.py`, met de `conftest.py` van `08ade4b` | 1 | `AssertionError: ALTER TABLE backup.jobs DROP COLUMN message, ADD COLUMN message text` |
-| `docker compose run --build --rm test` op `4d206a3` | 0 | `157 passed, 364 deselected in 94.73s`; geen overgeslagen tests |
-| `ruff format --check tests`, `ruff check tests`, `mypy` | 0 | groen |
-
-`sh scripts/verify-select.sh 08ade4b` selecteert alleen `check.sh` en de integratiesuite.
-
-Zelfcontrole: geen.
+Herstelronde 1 tot en met 3 breidden een schemavingerafdruk uit na R1-F1 tot en met R3-F1;
+R4-F1 vond opnieuw een ontbrekend onderdeel (tabelrules). De eigenaar heeft de spec daarop
+gecorrigeerd (`2781b4c`): de vingerafdruk vervalt en R4-F1 hoort bij die verlaten aanpak. Deze
+ronde verwijdert de vingerafdrukcode en voert de marker in.
