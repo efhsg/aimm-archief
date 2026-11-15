@@ -74,7 +74,8 @@ zelfstandig af; Erwin geeft de review door en start de merge.
     randgevallen en opruimen bij falen. Mogen lokale bestanden voortaan afwijken,
     controleer dan ook de configuratie en hulpscripts die het gewijzigde script direct
     leest of uitvoert, ook als Git die negeert.
-  - Consistent: lees samen wat naar het gewijzigde verwijst (stap, Klaar, sjabloon, wrapper).
+  - Consistent: lees samen wat naar het gewijzigde verwijst (stap, Klaar, sjabloon, wrapper),
+    en toets het tegen de Beschermde invarianten van de spec.
   - Compleet: `grep` op verwijderde of hernoemde termen.
   - DRY: staat de regel of code al elders? Verwijs ernaar.
   - YAGNI: wijs per toevoeging de aanleiding aan; zonder aanleiding eruit.
@@ -98,7 +99,8 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 - Toets bij het schrijven elk geval dat een spec eist aan de code die het nu levert
   (normalisatie, API); een geval dat die code uitsluit, schrap je of leg je voor als open keuze.
 - Schrijf een invariant als één eigenschap met de toegestane uitgangen, niet als opsomming
-  van oorzaken: een review vindt anders steeds een volgende oorzaak.
+  van oorzaken: een review vindt anders steeds een volgende oorzaak. Dwingt de database
+  hem af, noem dan tegen welke aanroeper: alleen de use-case, of ook directe SQL als `aimm_app`.
 - Lees vóór het voorleggen elke Meetbare acceptatie en elke invariant tegen Resultaat en tegen
   de spec zelf: geen criterium mag Resultaat tegenspreken of door de tekst van de spec falen.
   Meld de uitkomst bij het voorleggen in één regel, zoals bij de zelfcontrole.
