@@ -558,9 +558,9 @@ def _eodhd_links(
 
     Een vastgelegde EODHD-sleutel gaat altijd voor. Een periode zonder sleutel krijgt de
     EODHD-sleutel van dezelfde soort uit `values` die hooguit `EODHD_KEY_DAYS` dagen van haar
-    einde ligt, alleen als precies één sleutel zo dichtbij ligt, die sleutel niet al
-    vastgelegd bij een periode hoort en ook bij geen andere periode zonder sleutel past. Er
-    wordt niets opgeslagen.
+    einde ligt, alleen als precies één sleutel zo dichtbij ligt (een vastgelegde sleutel telt
+    daarbij mee), die sleutel niet al vastgelegd bij een periode hoort en ook bij geen andere
+    periode zonder sleutel past. Er wordt niets opgeslagen.
     """
     explicit = [
         PeriodLink(p.kind, p.eodhd_key, p.period) for p in calendar if p.eodhd_key is not None
@@ -570,7 +570,7 @@ def _eodhd_links(
         (v.observation.period_kind, v.observation.provider_key)
         for v in values
         if v.source == "eodhd"
-    } - taken
+    }
     candidates = {
         p.period: [
             (kind, key)
@@ -586,7 +586,7 @@ def _eodhd_links(
         for period, found in candidates.items()
         if len(found) == 1
         for kind, key in found
-        if wanted[kind, key] == 1
+        if (kind, key) not in taken and wanted[kind, key] == 1
     ]
     return [*explicit, *derived]
 

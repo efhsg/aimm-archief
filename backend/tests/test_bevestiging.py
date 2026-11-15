@@ -243,6 +243,12 @@ def test_zonder_sleutel_koppelt_niet_buiten_7_dagen_of_bij_twee_sleutels() -> No
     both = confirm((YEAR_2025,), [edge, other])
     assert both.confirmations == ()
     assert set(both.uncoupled) == {edge, other}
+    # Ook als een van beide nabije sleutels al expliciet bij een andere periode hoort.
+    year_2024 = _year("2024", date(2024, 1, 1), date(2024, 12, 29), _KEY)
+    near = eodhd("netto_omzet", "100")  # sleutel 2025-12-31, vastgelegd bij 2024
+    mixed = confirm((year_2024, YEAR_2025), [near, edge])
+    assert [c.period for c in mixed.confirmations] == [year_2024.period]
+    assert mixed.uncoupled == (edge,)
 
 
 # --- Document als derde bron ------------------------------------------------------------
