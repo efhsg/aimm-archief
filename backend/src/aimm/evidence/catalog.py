@@ -9,6 +9,9 @@ afwijkingen, met reden:
   begrippen (`opname_schuld`, `aflossing_schuld`); de netto mutatie van kortlopende schuld
   valt erbuiten. Sinds versie 6, in plaats van `rentelasten_splitsing` en
   `opname_aflossing_schuld_bruto`.
+- Gewogen gemiddeld aantal aandelen: om dezelfde reden twee begrippen, het gewone
+  (`gewogen_gemiddeld_aantal_aandelen`) en het verwaterde
+  (`gewogen_gemiddeld_aantal_aandelen_verwaterd`). Sinds versie 7.
 - "Resultaat vóór belasting en belastinglast" is gesplitst in `resultaat_voor_belasting`
   en `belastinglast`, en "werkkapitaalposten" in `voorraden`, `handelsvorderingen` en
   `schulden_aan_leveranciers`: één begrip heeft één waarde per periode, en de
@@ -46,7 +49,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 6
+CATALOG_VERSION = 7
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -342,7 +345,16 @@ CATALOG: tuple[Concept, ...] = (
     ),
     Concept(
         "gewogen_gemiddeld_aantal_aandelen",
-        "Gewogen gemiddeld aantal aandelen, gewoon en verwaterd",
+        "Gewogen gemiddeld aantal gewone aandelen",
+        "aantal",
+        None,
+        _PER_FISCAL_YEAR,
+        "D",
+        "V",
+    ),
+    Concept(
+        "gewogen_gemiddeld_aantal_aandelen_verwaterd",
+        "Gewogen gemiddeld aantal aandelen, verwaterd",
         "aantal",
         None,
         _PER_FISCAL_YEAR,

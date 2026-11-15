@@ -152,7 +152,8 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Begrip | Periode/historie | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|---|
 | Uitstaande gewone aandelen exclusief eigen aandelen (S), op balansdatum en actueel | Jaar- en kwartaalultimo; peildatum | Aantal | E→D (`outstandingShares` afgerond op miljoenen; `SharesStats` exact maar zonder datum; basis onbekend) → D voor exacte standen | V |
-| Gewogen gemiddeld aantal aandelen, gewoon en verwaterd | 5 jaar | Aantal | D | V |
+| Gewogen gemiddeld aantal gewone aandelen | 5 jaar | Aantal | D (ESEF: EPS-toelichting, met rekencontrole tegen de getagde NI en gewone EPS) | V |
+| Gewogen gemiddeld aantal aandelen, verwaterd | 5 jaar | Aantal | D (ESEF: EPS-toelichting, met rekencontrole tegen de getagde NI en verwaterde EPS) | V |
 | Eigen aandelen; andere aandelenklassen | Jaarultimo | Aantal | D | O |
 | Splitsingen, aandelensamenvoegingen en kapitaalterugbetalingen | Vanaf 2014 | Verhouding; EUR per aandeel | E (`splits`, verhouding) + D (betekenis, zoals de samenvoegingen van 2014 en 2016) | V |
 | Slotkoers zoals verhandeld (P0) en peildatum | Dagelijks, 5 jaar; peildatum | EUR per aandeel (valuta uit de notering) | E (`close`) | V |

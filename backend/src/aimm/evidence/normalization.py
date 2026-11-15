@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from html.parser import HTMLParser
 from typing import Literal
 
 from iso4217 import Currency
@@ -579,7 +580,8 @@ def _esef(payload: object, _: str) -> NormalizedFacts:
             tagged.append(fact)
         elif fact is not None:
             nil.append(fact)
-    return NormalizedFacts(financials=tagged_financials(tagged, IFRS_ESEF, nil))
+    financials = tagged_financials(tagged, IFRS_ESEF, nil)
+    return NormalizedFacts(financials=financials + weighted_shares(namespaces, facts))
 
 
 def _esef_fact(
@@ -626,14 +628,29 @@ def esef_mapped(namespaces: object, concept: object) -> bool:
     )
 
 
+def esef_eps_block(namespaces: object, concept: object) -> bool:
+    """Het concept is het tekstblok met de EPS-toelichting; de adapter bewaart alleen dit
+    tekstblok, ongewijzigd, zodat `weighted_shares` reproduceerbaar is."""
+    return (
+        isinstance(namespaces, dict)
+        and isinstance(concept, str)
+        and _ifrs_name(namespaces, concept) == _EPS_BLOCK
+    )
+
+
 def _esef_source(namespaces: Mapping[str, object], concept: str) -> str | None:
     """De naam in de tabel IFRS-ESEF; None voor een ander concept of een andere namespace."""
+    name = _ifrs_name(namespaces, concept)
+    return name if name in _ESEF_SOURCES else None
+
+
+def _ifrs_name(namespaces: Mapping[str, object], concept: str) -> str | None:
+    """`ifrs-full:<naam>` voor een concept uit de IFRS-namespace; anders None."""
     prefix, _, local = concept.partition(":")
     namespace = namespaces.get(prefix)
     if not isinstance(namespace, str) or not _IFRS_NAMESPACE.fullmatch(namespace):
         return None
-    name = f"ifrs-full:{local}"
-    return name if name in _ESEF_SOURCES else None
+    return f"ifrs-full:{local}"
 
 
 def _xbrl_period(period: str, where: str) -> tuple[date | None, date]:
@@ -661,6 +678,429 @@ def _xbrl_currency(namespaces: Mapping[str, object], unit: object, where: str) -
         else:
             return code
     raise InvalidDeliveryError(f"{where}: geen geldige ISO 4217-eenheid ({unit})")
+
+
+# --- Gewogen gemiddeld aantal aandelen uit de EPS-toelichting (esef-gewogen-aandelen) -----
+# ESEF tagt het aantal niet los; het staat in de tabel van het tekstblok met de
+# EPS-toelichting. Een getal telt alleen als een rekencontrole tegen getagde feiten het
+# eenduidig aanwijst: in de kolom van de getagde nettowinst (NI) moet NI / aantal de getagde
+# winst per aandeel (EPS) geven, en geen ander paar cellen uit die kolom mag dat ook doen.
+# Een onterechte waarde is erger dan een ontbrekende: elke twijfel geeft geen waarneming.
+
+_EPS_BLOCK = "ifrs-full:DisclosureOfEarningsPerShareExplanatory"
+_EPS_NI = "ifrs-full:ProfitLossAttributableToOwnersOfParent"
+_EPS_FACTS = {
+    "gewogen_gemiddeld_aantal_aandelen": "ifrs-full:BasicEarningsLossPerShare",
+    "gewogen_gemiddeld_aantal_aandelen_verwaterd": "ifrs-full:DilutedEarningsLossPerShare",
+}
+_BASIC, _DILUTED = _EPS_FACTS
+# Een tekstblok heeft naast de kernaspecten een taal, en geen eenheid.
+_TEXT_ASPECTS = _CORE_ASPECTS | {"language"}
+_CELL_SCALES = (0, 3, 6)  # macht van tien: eenheden, duizenden, miljoenen
+# Min, minteken (U+2212) of kastlijn (U+2013); een voetnootteken achter het getal.
+_CELL_NUMBER = re.compile(
+    r"(\()?\s*([-\u2212\u2013+])?\s*([0-9][0-9.,]*)\s*(\))?\s*[*\u2020\u2021\u2070\u00b9\u00b2\u00b3\u2074-\u2079]*"
+)
+_NEGATIVE = frozenset("-\u2212\u2013")
+_TIMES = "\N{MULTIPLICATION SIGN}"
+_PLAIN = re.compile(r"[0-9]+")
+_ENGLISH = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]+\.[0-9]+")
+_DUTCH = re.compile(r"[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]+)?|[0-9]+,[0-9]+")
+_MAX_SPAN = 1000  # colspan en rowspan; rowspan 0 loopt door tot het einde van de tabel
+
+
+@dataclass(frozen=True, slots=True)
+class _Cell:
+    """Een tabelcel met getal: de tekst, of er een teken stond, en de lezingen als
+    (waarde zonder teken, afrondingsafstand zoals geschreven)."""
+
+    where: str  # blok, tabel, rij en kolom
+    text: str
+    negative: bool
+    readings: tuple[tuple[Decimal, Decimal], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Tagged:
+    """Een getagd feit dat de controle gebruikt: waarde en `decimals`."""
+
+    value: Decimal
+    decimals: int
+
+
+def weighted_shares(
+    namespaces: Mapping[str, object], facts: Mapping[str, object]
+) -> tuple[FinancialObservation, ...]:
+    """Gewoon en verwaterd gewogen gemiddeld aantal aandelen per boekjaar van deze filing.
+
+    Per boekjaar Y met een niet-dimensionale NI: een NI-cel is een tabelcel waarvan een
+    lezing, met schaal 1, 10^3 of 10^6, binnen de afronding van de cel gelijk is aan |NI|; haar
+    kolom is een NI-kolom. Een paar (m, n) van twee cellen uit zo'n kolom past bij EPS als
+    |m/n - |EPS|| <= 0,5 x 10^-d + (m/n)(r_m + r_n), met m in de schaal van de NI-cel (de
+    NI-cel zelf als |NI|), n > 0 zonder teken, d de `decimals` van EPS en r de relatieve
+    afronding. Een andere teller m telt alleen mee als 1/2 x |NI| <= m <= 2 x |NI|.
+    Passen alleen paren met de NI-cel als teller en geven die één waarde, dan is
+    dat het aantal; geven ze bij gewone en verwaterde EPS dezelfde twee waarden, dan is de
+    kleinste het gewone (IFRS 33). Anders, of bij een verwaterd aantal kleiner dan het
+    gewone, geen waarneming. Een niet afgesloten table, tr, td of th maakt het blok misvormd:
+    dan geen waarneming.
+
+    Deze afleiding raakt de getagde feiten nooit: elke fout geeft geen waarneming.
+    """
+    try:
+        return _weighted_shares(namespaces, facts)
+    except Exception:  # een fout in het tekstblok raakt de getagde feiten nooit
+        return ()
+
+
+# Getagde feiten per (concept, begin, einde); None is nil, onleesbaar of zonder `decimals`.
+type _EpsFacts = dict[tuple[str, date, date], list[_Tagged | None]]
+
+
+def _weighted_shares(
+    namespaces: Mapping[str, object], facts: Mapping[str, object]
+) -> tuple[FinancialObservation, ...]:
+    tagged, blocks = _eps_inputs(namespaces, facts)
+    if not blocks:
+        return ()
+    columns = [column for where, html in blocks for column in _columns(where, html)]
+    found: list[FinancialObservation] = []
+    for (name, start, end), entries in sorted(tagged.items(), key=lambda item: item[0][2]):
+        if name != _EPS_NI:
+            continue
+        ni = _one(entries)
+        if ni is None or ni.value == 0:
+            continue
+        counts = {
+            key: _eps_fits(columns, ni, eps, eps_concept)
+            for key, eps_concept in _EPS_FACTS.items()
+            if (eps := _one(tagged.get((eps_concept, start, end), []))) is not None
+            and (eps.value > 0) == (ni.value > 0)
+            and eps.value != 0
+        }
+        for key, (value, path) in _decide(counts).items():
+            found.append(
+                FinancialObservation(
+                    concept=key,
+                    period_kind="boekjaar",
+                    provider_key=end,
+                    value=value,
+                    unit="aantal",
+                    currency=None,
+                    source_path=path,
+                    period_start=start,
+                )
+            )
+    return tuple(found)
+
+
+def _eps_inputs(
+    namespaces: Mapping[str, object], facts: Mapping[str, object]
+) -> tuple[_EpsFacts, list[tuple[str, str]]]:
+    """De niet-dimensionale NI- en EPS-feiten over een jaarduur, en de EPS-blokken als
+    (bronpad, html)."""
+    tagged: _EpsFacts = {}
+    blocks: list[tuple[str, str]] = []
+    for raw in facts.values():
+        dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
+        if not isinstance(raw, dict) or not isinstance(dimensions, dict):
+            continue
+        concept, period = dimensions.get("concept"), dimensions.get("period")
+        if not isinstance(concept, str) or not isinstance(period, str):
+            continue
+        name = _ifrs_name(namespaces, concept)
+        if name == _EPS_BLOCK and _TEXT_ASPECTS.issuperset(dimensions):
+            if isinstance(value := raw.get("value"), str):
+                blocks.append((f"{concept} {period}", value))
+        elif name in (_EPS_NI, *_EPS_FACTS.values()) and _CORE_ASPECTS.issuperset(dimensions):
+            try:
+                start, end = _xbrl_period(period, "")
+            except InvalidDeliveryError, TypeError, OverflowError:
+                continue
+            if start is not None and (end - start).days + 1 in _YEAR_DAYS:
+                tagged.setdefault((name, start, end), []).append(_eps_tagged(raw))
+    return tagged, blocks
+
+
+def _eps_tagged(raw: Mapping[str, object]) -> _Tagged | None:
+    """Waarde en `decimals`; None bij nil, een onleesbare waarde of zonder `decimals`."""
+    decimals = raw.get("decimals")
+    if isinstance(decimals, bool) or not isinstance(decimals, int):
+        return None
+    try:
+        value = _decimal(raw, "value", "")
+    except InvalidDeliveryError:
+        return None
+    return None if value is None else _Tagged(value, decimals)
+
+
+def _one(entries: Sequence[_Tagged | None]) -> _Tagged | None:
+    """Het feit als de filing er precies één waarde voor heeft, alle met `decimals`."""
+    if not entries or any(entry is None for entry in entries):
+        return None
+    present = [entry for entry in entries if entry is not None]
+    if len({entry.value for entry in present}) != 1:
+        return None
+    return max(present, key=lambda entry: entry.decimals)
+
+
+# Per uitkomst: de waarden n uit paren met de NI-cel als teller (met bronpad), en of een paar
+# met een andere teller paste.
+type _Fits = tuple[dict[Decimal, str], bool]
+
+
+def _decide(counts: Mapping[str, _Fits]) -> dict[str, tuple[Decimal, str]]:
+    """Gewoon en verwaterd volgens keuze 3; een verwaterd aantal is nooit kleiner."""
+    clean = {key: values for key, (values, other) in counts.items() if not other and values}
+    chosen = {key: next(iter(values.items())) for key, values in clean.items() if len(values) == 1}
+    basic, diluted = clean.get(_BASIC), clean.get(_DILUTED)
+    if (
+        basic is not None
+        and diluted is not None
+        and len(basic) == 2
+        and basic.keys() == diluted.keys()
+    ):
+        low, high = sorted(basic)
+        chosen = {_BASIC: (low, basic[low]), _DILUTED: (high, diluted[high])}
+    if _BASIC in chosen and _DILUTED in chosen and chosen[_DILUTED][0] < chosen[_BASIC][0]:
+        return {}
+    return chosen
+
+
+def _eps_fits(columns: Sequence[list[_Cell]], ni: _Tagged, eps: _Tagged, eps_concept: str) -> _Fits:
+    """De passende paren (m, n) in de NI-kolommen bij één EPS."""
+    ni_abs, eps_abs = abs(ni.value), abs(eps.value)
+    eps_margin = _HALF.scaleb(-eps.decimals)
+    ni_rounding = _HALF.scaleb(-ni.decimals) / ni_abs
+    # Een andere teller telt alleen in dit bereik: anders past bijvoorbeeld "4" (miljoen) /
+    # "2024" (duizend) binnen de ruime afronding van "4" bij de EPS van Ahold over 2024.
+    low, high = ni_abs / 2, ni_abs * 2
+    values: dict[Decimal, str] = {}
+    other = False
+    for cells in columns:
+        ni_cells = {
+            scale: {index for index, cell in enumerate(cells) if _is_ni(cell, ni_abs, scale)}
+            for scale in _CELL_SCALES
+        }
+        for scale, at_scale in ni_cells.items():
+            if not at_scale:
+                continue
+            for i, top in enumerate(cells):
+                numerators = (
+                    [(ni_abs, ni_rounding)]
+                    if i in at_scale
+                    else [
+                        (m, e / a)
+                        for a, e in top.readings
+                        if a > 0 and low <= (m := a.scaleb(scale)) <= high
+                    ]
+                )
+                for j, bottom in enumerate(cells):
+                    if i == j or bottom.negative:
+                        continue
+                    for m, r_m in numerators:
+                        for n, r_n, shift in _denominators(bottom):
+                            ratio = m / n
+                            if abs(ratio - eps_abs) > eps_margin + ratio * (r_m + r_n):
+                                continue
+                            if i not in at_scale:
+                                other = True
+                            else:
+                                values.setdefault(
+                                    _whole(n),
+                                    _shares_path(
+                                        bottom,
+                                        scale=shift,
+                                        ni=ni,
+                                        n=n,
+                                        ratio=ratio,
+                                        eps=eps,
+                                        eps_concept=eps_concept,
+                                    ),
+                                )
+    return values, other
+
+
+def _is_ni(cell: _Cell, ni_abs: Decimal, scale: int) -> bool:
+    return any(abs(a.scaleb(scale) - ni_abs) <= e.scaleb(scale) for a, e in cell.readings)
+
+
+def _denominators(cell: _Cell) -> list[tuple[Decimal, Decimal, int]]:
+    """Kandidaat-aantallen n > 0 met relatieve afronding en schaal."""
+    return [
+        (a.scaleb(scale), e / a, scale) for a, e in cell.readings if a > 0 for scale in _CELL_SCALES
+    ]
+
+
+def _whole(value: Decimal) -> Decimal:
+    """Een geheel aantal zonder exponent of nullen achter de komma."""
+    return value.quantize(Decimal(1)) if value == value.to_integral_value() else value
+
+
+def _shares_path(  # noqa: PLR0913 — elk deel staat in het bronpad
+    cell: _Cell,
+    *,
+    scale: int,
+    ni: _Tagged,
+    n: Decimal,
+    ratio: Decimal,
+    eps: _Tagged,
+    eps_concept: str,
+) -> str:
+    """Blok, cel, schaal en de controle, bijvoorbeeld `... cel "901" x 10^6; 2264000000 /
+    901000000 = 2,513 ≈ BasicEarningsLossPerShare 2,51` (met het teken voor maal)."""
+
+    def shown(value: Decimal) -> str:
+        return f"{value:f}".replace(".", ",")
+
+    signed = ratio if ni.value > 0 else -ratio
+    rounded = signed.quantize(Decimal(1).scaleb(-(max(eps.decimals, 0) + 1)))
+    return (
+        f'{cell.where} cel "{cell.text}" {_TIMES} 10^{scale}; '
+        f"{shown(_whole(ni.value))} / {shown(_whole(n))} = "
+        f"{shown(rounded)} ≈ {eps_concept.partition(':')[2]} {shown(eps.value)}"
+    )
+
+
+def _columns(where: str, html: str) -> list[list[_Cell]]:
+    """De cellen met getal per tabelkolom van het blok."""
+    parser = _TableCells()
+    parser.feed(html)
+    parser.close()
+    columns: dict[tuple[int, int], list[_Cell]] = {}
+    for table, row, column, text in parser.cells:
+        cell = _read_cell(f"{where} tabel {table} rij {row} kolom {column}", text)
+        if cell is not None:
+            columns.setdefault((table, column), []).append(cell)
+    return list(columns.values())
+
+
+def _read_cell(where: str, text: str) -> _Cell | None:
+    """Een getal met punt of komma als decimaalteken, met of zonder teken, haakjes of
+    voetnootteken; beide schrijfwijzen gelden als lezing. Geen getal: None."""
+    match = _CELL_NUMBER.fullmatch(text)
+    if match is None or (match[1] is None) != (match[4] is None):
+        return None
+    number = match[3]
+    written: set[str] = set()
+    if _PLAIN.fullmatch(number):
+        written.add(number)
+    if _ENGLISH.fullmatch(number):
+        written.add(number.replace(",", ""))
+    if _DUTCH.fullmatch(number):
+        written.add(number.replace(".", "").replace(",", "."))
+    if not written:
+        return None
+    readings = tuple(
+        sorted(
+            (value, _HALF.scaleb(int(value.as_tuple().exponent)))
+            for value in (Decimal(item) for item in written)
+        )
+    )
+    negative = match[1] is not None or match[2] in _NEGATIVE
+    return _Cell(where, text, negative, readings)
+
+
+class _TableCells(HTMLParser):
+    """Tekst per tabelcel als (tabel, rij, kolom, tekst), alles vanaf 1; de kolom telt
+    `colspan` mee en slaat kolommen over die een `rowspan` uit een eerdere rij bezet; een
+    `rowspan` eindigt met zijn rijgroep (`thead`, `tbody`, `tfoot`), zoals in het
+    HTML-tabelmodel. Een geneste tabel is een eigen tabel; tekst in `<sup>` (een voetnoot)
+    telt niet. Elke table, tr, td en th moet expliciet en in volgorde afgesloten zijn, met tr
+    direct in een tabel en td of th direct in een rij; anders `ValueError` (misvormd blok)."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.cells: list[tuple[int, int, int, str]] = []
+        self._structure: list[str] = []  # open table, tr, td en th, binnenste laatst
+        self._open: list[list[int]] = []  # per open tabel: nummer, rij, volgende kolom
+        self._text: list[list[str] | None] = []  # per open tabel: tekst van de open cel
+        self._at: list[tuple[int, int, int]] = []  # per open tabel: plek van de open cel
+        self._spanned: list[dict[int, int]] = []  # per open tabel: kolom -> laatste rij bezet
+        self._tables = 0
+        self._sup = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "table":
+            self._tables += 1
+            self._structure.append(tag)
+            self._open.append([self._tables, 0, 1])
+            self._text.append(None)
+            self._at.append((0, 0, 0))
+            self._spanned.append({})
+        elif tag == "tr":
+            self._expect("table")
+            self._structure.append(tag)
+            self._open[-1][1] += 1
+            self._open[-1][2] = 1
+        elif tag in ("td", "th"):
+            self._expect("tr")
+            self._structure.append(tag)
+            table, row, column = self._open[-1]
+            spanned = self._spanned[-1]
+            while spanned.get(column, 0) >= row:
+                column += 1
+            values = dict(attrs)
+            width = _span(values.get("colspan"), zero=1)
+            height = _span(values.get("rowspan"), zero=_MAX_SPAN)
+            if height > 1:
+                for covered in range(column, column + width):
+                    spanned[covered] = row + height - 1
+            self._at[-1] = (table, row, column)
+            self._text[-1] = []
+            self._open[-1][2] = column + width
+        elif tag in _ROW_GROUPS:
+            self._end_row_group()
+        elif tag == "sup":
+            self._sup += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("table", "tr", "td", "th"):
+            self._expect(tag)
+            self._structure.pop()
+        if tag in ("td", "th"):
+            text = self._text[-1]
+            if text is not None:
+                self.cells.append((*self._at[-1], " ".join("".join(text).split())))
+            self._text[-1] = None
+        elif tag == "table":
+            self._open.pop()
+            self._text.pop()
+            self._at.pop()
+            self._spanned.pop()
+        elif tag in _ROW_GROUPS:
+            self._end_row_group()
+        elif tag == "sup":
+            self._sup = max(self._sup - 1, 0)
+
+    def handle_data(self, data: str) -> None:
+        if self._open and (text := self._text[-1]) is not None and not self._sup:
+            text.append(data)
+
+    def close(self) -> None:
+        super().close()
+        if self._structure:
+            raise ValueError(f"niet afgesloten <{self._structure[-1]}>")
+
+    def _end_row_group(self) -> None:
+        """Begin of einde van een rijgroep in de open tabel: geen rowspan reikt erover."""
+        if self._structure and self._structure[-1] == "table":
+            self._spanned[-1].clear()
+
+    def _expect(self, tag: str) -> None:
+        if not self._structure or self._structure[-1] != tag:
+            raise ValueError(f"<{tag}> verwacht")
+
+
+_ROW_GROUPS = frozenset({"thead", "tbody", "tfoot"})
+
+
+def _span(value: str | None, *, zero: int) -> int:
+    """Een colspan of rowspan; onleesbaar telt als 1, 0 als `zero` (HTML: colspan 1, rowspan
+    tot het einde van de rijgroep)."""
+    if value is None or not _PLAIN.fullmatch(value.strip()):
+        return 1
+    return min(int(value) or zero, _MAX_SPAN)
 
 
 # --- Rekencontrole op een opgeslagen filing (esef-leidend-1) -----------------------------

@@ -9,7 +9,8 @@ kandidaten vervalt de registervraag.
 
 Rapportages vinden vraagt het register op LEI en periode. Rapportage ophalen downloadt het
 xBRL-JSON-bestand van de filing (één request) en bewaart daarvan alleen `documentInfo`, de
-feiten met een eenheid en de feiten met een gemapt concept; het rapportpakket zelf niet.
+feiten met een eenheid, de feiten met een gemapt concept en, ongewijzigd, het tekstblok met
+de EPS-toelichting; het rapportpakket zelf niet.
 """
 
 import hashlib
@@ -30,7 +31,7 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportReference,
 )
-from aimm.evidence.normalization import esef_mapped
+from aimm.evidence.normalization import esef_eps_block, esef_mapped
 
 PROVIDER = "esef"
 GLEIF_URL = "https://api.gleif.org/api/v1"
@@ -123,13 +124,19 @@ class EsefSource:
         if not isinstance(document, dict) or not isinstance(document.get("facts"), dict):
             raise InvalidDeliveryError("esef: verwacht een xBRL-JSON-object met facts")
         # Feiten zonder eenheid zijn tekst(blokken); die blijven buiten de ruwe levering. Een
-        # gemapt concept blijft er ook zonder eenheid in: de normalisatie keurt dat af.
+        # gemapt concept blijft er ook zonder eenheid in: de normalisatie keurt dat af. Het
+        # tekstblok met de EPS-toelichting blijft er ongewijzigd in: de normalisatie leidt
+        # daar het gewogen gemiddeld aantal aandelen uit af.
         namespaces = _field(document, "documentInfo", "namespaces")
         facts = {
             fact_id: fact
             for fact_id, fact in document["facts"].items()
             if isinstance(dimensions := _field(fact, "dimensions"), dict)
-            and ("unit" in dimensions or esef_mapped(namespaces, dimensions.get("concept")))
+            and (
+                "unit" in dimensions
+                or esef_mapped(namespaces, concept := dimensions.get("concept"))
+                or esef_eps_block(namespaces, concept)
+            )
         }
         entities = sorted(
             {

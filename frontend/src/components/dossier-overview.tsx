@@ -145,6 +145,7 @@ const CONCEPT_NAMES: Record<string, string> = {
   kredietfaciliteiten: "Kredietfaciliteiten",
   aandelen_uitstaand: "Uitstaande aandelen",
   gewogen_gemiddeld_aantal_aandelen: "Gewogen gemiddeld aantal aandelen",
+  gewogen_gemiddeld_aantal_aandelen_verwaterd: "Gewogen gemiddeld aantal aandelen (verwaterd)",
   eigen_aandelen_andere_klassen: "Eigen aandelen en andere klassen",
   splitsingen_kapitaalhandelingen: "Splitsingen en kapitaalhandelingen",
   slotkoers: "Slotkoers",
