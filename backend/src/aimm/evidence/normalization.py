@@ -1003,10 +1003,11 @@ def _read_cell(where: str, text: str) -> _Cell | None:
 
 class _TableCells(HTMLParser):
     """Tekst per tabelcel als (tabel, rij, kolom, tekst), alles vanaf 1; de kolom telt
-    `colspan` mee en slaat kolommen over die een `rowspan` uit een eerdere rij bezet. Een
-    geneste tabel is een eigen tabel; tekst in `<sup>` (een voetnoot) telt niet. Elke table,
-    tr, td en th moet expliciet en in volgorde afgesloten zijn, met tr direct in een tabel en
-    td of th direct in een rij; anders `ValueError` (misvormd blok)."""
+    `colspan` mee en slaat kolommen over die een `rowspan` uit een eerdere rij bezet; een
+    `rowspan` eindigt met zijn rijgroep (`thead`, `tbody`, `tfoot`), zoals in het
+    HTML-tabelmodel. Een geneste tabel is een eigen tabel; tekst in `<sup>` (een voetnoot)
+    telt niet. Elke table, tr, td en th moet expliciet en in volgorde afgesloten zijn, met tr
+    direct in een tabel en td of th direct in een rij; anders `ValueError` (misvormd blok)."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -1048,6 +1049,8 @@ class _TableCells(HTMLParser):
             self._at[-1] = (table, row, column)
             self._text[-1] = []
             self._open[-1][2] = column + width
+        elif tag in _ROW_GROUPS:
+            self._end_row_group()
         elif tag == "sup":
             self._sup += 1
 
@@ -1065,6 +1068,8 @@ class _TableCells(HTMLParser):
             self._text.pop()
             self._at.pop()
             self._spanned.pop()
+        elif tag in _ROW_GROUPS:
+            self._end_row_group()
         elif tag == "sup":
             self._sup = max(self._sup - 1, 0)
 
@@ -1077,14 +1082,22 @@ class _TableCells(HTMLParser):
         if self._structure:
             raise ValueError(f"niet afgesloten <{self._structure[-1]}>")
 
+    def _end_row_group(self) -> None:
+        """Begin of einde van een rijgroep in de open tabel: geen rowspan reikt erover."""
+        if self._structure and self._structure[-1] == "table":
+            self._spanned[-1].clear()
+
     def _expect(self, tag: str) -> None:
         if not self._structure or self._structure[-1] != tag:
             raise ValueError(f"<{tag}> verwacht")
 
 
+_ROW_GROUPS = frozenset({"thead", "tbody", "tfoot"})
+
+
 def _span(value: str | None, *, zero: int) -> int:
     """Een colspan of rowspan; onleesbaar telt als 1, 0 als `zero` (HTML: colspan 1, rowspan
-    tot het einde)."""
+    tot het einde van de rijgroep)."""
     if value is None or not _PLAIN.fullmatch(value.strip()):
         return 1
     return min(int(value) or zero, _MAX_SPAN)

@@ -167,6 +167,16 @@ def test_aangepaste_verwaterde_teller_geeft_geen_verwaterd_aantal() -> None:
             "<tr><td>902</td><td>Kop</td><td>5</td><td>6</td></tr></table>",
             id="rowspan met colspan tot en met de laatste rij",
         ),
+        pytest.param(
+            "<table><thead><tr><th rowspan='0'>NI</th><th>1,764</th><th>2,264</th></tr>"
+            "</thead><tbody><tr><td>Aantal</td><td>903</td><td>901</td></tr></tbody></table>",
+            id="rowspan 0 eindigt bij de rijgroep",
+        ),
+        pytest.param(
+            "<table><tbody><tr><td rowspan='5'>NI</td><td>1,764</td><td>2,264</td></tr>"
+            "</tbody><tbody><tr><td>Aantal</td><td>903</td><td>901</td></tr></tbody></table>",
+            id="rowspan reikt niet voorbij de rijgroep",
+        ),
     ],
 )
 def test_rowspan_houdt_het_aantal_in_de_kolom_van_ni(html: str) -> None:
