@@ -143,7 +143,7 @@ def test_the_one_candidate_with_both_checks_is_on_top_and_preselected() -> None:
 @pytest.mark.parametrize(
     ("fake", "notice"),
     [
-        (FakeServices(candidates=[]), "Geen treffer"),
+        (FakeServices(candidates=[], linked=()), "Geen treffer bij het register; probeer"),
         (FakeServices(linked=()), "Geen kandidaat is aan de ISIN"),
         (
             FakeServices(
@@ -160,6 +160,38 @@ def test_deviations_give_a_notice_and_no_preselection(fake: FakeServices, notice
     assert search.preselected is None
     assert len(search.notices) == 1
     assert search.notices[0].startswith(notice)
+
+
+def test_an_isin_hit_is_a_candidate_when_the_name_finds_nothing() -> None:
+    fake = FakeServices(candidates=[])
+
+    search = find_reporting_identity(_source(fake), "Koninklijke Ahold Delhaize NV", AHOLD_ISIN)
+
+    assert len(fake.urls) == 3
+    assert [c.identifier.code for c in search.candidates] == [AHOLD_LEI]
+    assert search.candidates[0].isin_linked and search.candidates[0].has_reports
+    assert search.preselected == ReportingIdentifier("esef", AHOLD_LEI)
+    assert search.notices == ()
+
+
+def test_name_and_isin_hits_are_merged_once_per_lei() -> None:
+    a, b, c = (f"724500TEST000000000{n}" for n in range(3))
+    fake = FakeServices(
+        candidates=[gleif_record(a, "A N.V."), gleif_record(b, "B N.V.")],
+        linked=(b, c),
+        registered=(b, c),
+    )
+
+    search = find_reporting_identity(_source(fake), "Ahold Delhaize", AHOLD_ISIN)
+
+    assert sorted(c.identifier.code for c in search.candidates) == [a, b, c]
+    checked = {c.identifier.code for c in search.candidates if c.isin_linked and c.has_reports}
+    assert checked == {b, c}
+    assert not any(
+        c.isin_linked or c.has_reports for c in search.candidates if c.identifier.code == a
+    )
+    assert search.preselected is None
+    assert search.notices == ("Meer dan één kandidaat heeft beide controles; kies zelf.",)
 
 
 def test_a_lapsed_registration_is_marked_as_not_active() -> None:

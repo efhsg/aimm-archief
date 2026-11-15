@@ -460,7 +460,9 @@ notering een identifier van die bron nodig; voor Europa `esef` met de LEI als co
 Op de dossierpagina opent **Rapportage-identiteit zoeken** een zoekveld, voorgevuld met de
 ondernemingsnaam. **Zoeken** doet `GET /api/v1/securities/<id>/reporting-identity/search?q=<naam>`:
 drie requests buiten een transactie (GLEIF op naam, GLEIF op de ISIN van het effect, het
-register voor alle kandidaten), en slaat niets op. Per kandidaat staan identifier,
+register voor alle kandidaten), en slaat niets op. Kandidaat is elke LEI uit beide
+GLEIF-vragen, één keer per LEI; zo vindt de ISIN de onderneming ook als de naam afwijkt van
+de juridische naam bij GLEIF. Per kandidaat staan identifier,
 juridische naam, land, status en de controles **ISIN-koppeling** en **rapportages
 aanwezig**. Kandidaten met beide controles staan bovenaan; precies één is voorgeselecteerd.
 Een status anders dan `ACTIVE/ISSUED` krijgt een waarschuwing. Geen treffer, geen kandidaat

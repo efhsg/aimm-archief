@@ -3,10 +3,13 @@ rapportages. Beide zijn openbaar en zonder sleutel.
 
 Identiteit zoeken doet drie requests: GLEIF op naam, GLEIF op ISIN (de ISIN-koppeling) en
 het register voor alle kandidaten tegelijk (een onderneming staat daar alleen met
-rapportages). Rapportages vinden vraagt het register op LEI en periode. Rapportage ophalen
-downloadt het xBRL-JSON-bestand van de filing (één request) en bewaart daarvan alleen
-`documentInfo`, de feiten met een eenheid en de feiten met een gemapt concept; het
-rapportpakket zelf niet.
+rapportages). De treffers van beide GLEIF-zoekvragen zijn kandidaat, één keer per LEI: zo
+vindt de ISIN de onderneming ook als de naam afwijkt van de juridische naam bij GLEIF. Zonder
+kandidaten vervalt de registervraag.
+
+Rapportages vinden vraagt het register op LEI en periode. Rapportage ophalen downloadt het
+xBRL-JSON-bestand van de filing (één request) en bewaart daarvan alleen `documentInfo`, de
+feiten met een eenheid en de feiten met een gemapt concept; het rapportpakket zelf niet.
 """
 
 import hashlib
@@ -69,8 +72,13 @@ class EsefSource:
         ).get("data")
         if not isinstance(records, list) or not isinstance(linked, list):
             raise ReportingSourceUnavailableError("onleesbaar antwoord van GLEIF")
-        found = [_candidate(record) for record in records]
-        candidates = [c for c in found if c is not None]
+        # Eén keer per LEI, eerst in de volgorde van de naamzoekvraag.
+        found: dict[str, tuple[str, str, str, str]] = {}
+        for record in [*records, *linked]:
+            candidate = _candidate(record)
+            if candidate is not None:
+                found.setdefault(candidate[0], candidate)
+        candidates = list(found.values())
         linked_leis = {_lei(record) for record in linked}
         with_reports = self._registered({lei for lei, *_ in candidates})
         return [

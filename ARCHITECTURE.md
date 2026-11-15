@@ -208,7 +208,7 @@ De **rapportagebron** is de tweede leveranciersgrens in Evidence: de poort `Repo
 (`api.py`) met per regio een adapter. Het identiteitsschema en het register horen in de
 adapter, niet in de poort; de eerste is ESEF (`adapters/esef.py`: GLEIF voor de LEI en de
 ISIN-koppeling, filings.xbrl.org voor de rapportages). De poort zoekt de identiteit op naam
-en vindt rapportages per periode. `find_reporting_identity` rangschikt de kandidaten en
+en ISIN en vindt rapportages per periode. `find_reporting_identity` rangschikt de kandidaten en
 kiest hoogstens één voor; Application roept het aan buiten een transactie en slaat niets op.
 Bevestigen zet de identifier via `Securities.add_provider_identifier` op een notering; een
 rijvergrendeling op die notering houdt het bij één geldige identifier per bron. Zie
