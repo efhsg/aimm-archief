@@ -224,7 +224,7 @@ daardoor `conflict`, en het snapshot nam de waarde niet op.
 - `backend/src/aimm/evidence/api.py`: de wijziging van `ecd14ae` teruggedraaid. Bevestiging,
   overzicht, keuze, snapshot en de afwijkingscontrole bij een documentcorrectie lezen weer
   `reports(listing, "esef")`. `_filings`, `_current_reports` en `_content` zijn verwijderd;
-  `api.py` is gelijk aan `c31df67`.
+  `api.py` is gelijk aan `0bc642a` (vóór ronde 4).
 - `completeness.py`: alleen de docstring van `_counted`. Verschillende waarden op het laatste
   periode-einde komen nu alleen nog voor binnen één filing; die guard blijft.
 - Herpresentatie tussen verschillende periode-einden en het herstel van R1-F1 en R2-F1 zijn
