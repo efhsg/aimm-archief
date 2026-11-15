@@ -94,8 +94,8 @@ in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij de star
 ## Beschermde invarianten
 
 - Geen wijziging aan de normalisatie, behalve het verwijderen van dividend_rows_currency; geen
-  wijziging aan de database of de velden van market-summary. Alleen het jaartotaal bij een
-  dividend zonder geleverde valuta verandert, volgens Resultaat §2.
+  wijziging aan de database of de velden van market-summary. Voor een dividend zonder
+  geleverde valuta geldt overal de valuta van de notering, zoals de normalisatie die invult.
 - Het scherm rekent niets aan dividenden; schaal en aswaarden zijn weergave.
 - Geen leveranciersaanroep buiten het importpad.
 - Geen nieuwe dependency.

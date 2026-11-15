@@ -151,3 +151,14 @@ niet aangepast.
 
 Controles: geen; deze ronde wijzigt alleen dit verslag.
 Zelfcontrole: geen.
+
+## Eigenaarbesluit (R4-F1)
+
+R4-F1 herhaalt R3-F1. Erwin besliste: de laatste zin van de eerste invariant in `spec.md`
+luidt nu "Voor een dividend zonder geleverde valuta geldt overal de valuta van de notering,
+zoals de normalisatie die invult." Daarmee mag ook `latest.currency` die valuta dragen. De
+code blijft ongewijzigd; die voldoet al aan de nieuwe invariant. Het rondebudget is door de
+server verhoogd naar vier.
+
+Controles: geen; deze ronde wijzigt alleen `spec.md` en dit verslag.
+Zelfcontrole: geen.
