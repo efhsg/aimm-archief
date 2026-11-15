@@ -1,0 +1,67 @@
+# Bronregel esef-leidend-2 — Verslag van de bouwstap
+
+**Spec:** [spec.md](../spec.md), SHA-256 `e3d320a7…0a73`, broncommit `fb5c135`.
+**Branch:** `delivery/run-151-bronregel-automatisch`, bouwcommit `8e794c4`. Dit verslag
+beschrijft alleen de bouwstap. Niets draaide tegen `aimm-dev`.
+
+## Wijzigingen
+
+| Bestand | Wijziging |
+|---|---|
+| `backend/src/aimm/evidence/completeness.py` | `confirm` krijgt `filing_ends` (filing-ID → `ReportReference.period_end`). `_confirmation` zet ESEF-waarden op periode-einde, de laatste eerst. `_counted` bepaalt de getelde ESEF-waarden: bij een herpresentatie die van de filing met het laatste periode-einde; `None` (conflict) bij een onbekend periode-einde of verschillende waarden op hetzelfde laatste einde. `_restatement` maakt de melding met elke filing, haar waarde en verslagperiode, en welke telt en waarom. Een afwijkende documentwaarde blijft een conflict. Een controleblokkade komt alleen van filings met de getelde waarde. Zonder ESEF is een eenduidige EODHD-waarde met minstens één jaarrij `leidend`; een kwartaal blijft `één bron`. `_decisive` (keuze tegen bron) en `snapshot_observations` (blokkade per filing; `leading` voor EODHD alleen) volgen dezelfde regel |
+| `backend/src/aimm/evidence/contracts.py` | `SOURCE_RULE = "esef-leidend-2"`; `Observation.leading` (EODHD-jaarwaarde telt via de bronregel, ook bij E→D; een leveranciersnul blijft onbevestigd); docstrings van `leidend`, `Confirmation` en `OverviewRow` |
+| `backend/src/aimm/evidence/api.py` | `_Inputs.filing_ends` uit de ESEF-selectie (`esef.imports`), doorgegeven aan `confirm`; weigertekst bij `leidend` noemt de bron uit de waarde |
+| `backend/src/aimm/application/cli.py` | `aimm bevestiging`: "`<bron>` telt automatisch, zonder keuze" met de bron uit de eerste waarde |
+| `backend/src/aimm/application/http.py`, `frontend/src/generated/*` | Docstring `ConfirmationRowResponse`; typen opnieuw gegenereerd (`sh scripts/api-types.sh`), alleen beschrijvingstekst |
+| `frontend/src/components/security-confirmation.tsx` | Regel "`<bron>` telt automatisch, zonder keuze"; voetnoot noemt herpresentatie en EODHD-jaarwaarde |
+| `frontend/src/components/security-snapshots.tsx` | Herkomst onder een latere bronregel dan `esef-leidend-1`: "`<bron>`, automatisch"; een oud snapshot toont zijn eigen versie zoals voorheen |
+| `backend/tests/test_esef_leidend.py` | Nieuwe tests voor Meetbare acceptatie 1–4 en de keuze-invariant; ac3 toetst nu dat een EODHD-nul ongeldig blijft (R1); de herpresentatietest zonder periode-einde blijft een conflict |
+| `backend/tests/test_bevestiging.py` | Verwachtingen van EODHD-jaarwaarden alleen: `leidend` in plaats van `één bron` |
+| `backend/tests/test_esef_leidend_integration.py`, `test_snapshot_http_integration.py` | Versie `esef-leidend-2`; Meetbare acceptatie 5: een snapshot met `esef-leidend-1` houdt versie en inhoud bij het lezen |
+| `scripts/verify-f2.9-live.sh` | Verwacht `Bronregel esef-leidend-2;`, de CLI-regel voor `afschrijvingen_amortisatie boekjaar 2024: leidend — EODHD telt automatisch` en in het API-detail `WAARDE afschrijvingen_amortisatie 2024 … bronnen=eodhd` |
+| `project/aimm_canonical_validatie.md` (§4 punt 10 en besluit 9, §5 punt 5), `project/aimm_mvp.md`, `README.md`, `ARCHITECTURE.md`, `project/onderhoud/evidence.md` | Beschrijven `esef-leidend-2` |
+
+Geen migratie, geen nieuwe dependency. `project/aimm_todo.md` niet aangeraakt.
+
+## Bewijs
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Gerichte tests | `uv run --locked pytest -q tests/test_esef_leidend.py tests/test_bevestiging.py` (in `backend/`) | 0 | `66 passed` |
+| Unit-tests backend | `uv run --locked pytest -q -m "not integration"` | 0 | `322 passed, 151 deselected` |
+| Lint, format en typen backend | `uv run --locked ruff check src tests`, `ruff format --check`, `mypy src tests` | 0 | geen bevindingen; mypy `82 source files` |
+| Typen en lint frontend | `pnpm exec tsc --noEmit`, `pnpm exec eslint` op de twee componenten | 0 | geen uitvoer |
+| Gerichte integratietests | `docker compose run --build --rm test pytest -q -m integration tests/test_esef_leidend_integration.py tests/test_snapshot_http_integration.py tests/test_kalender_integration.py` (eigen Compose-project van de worktree) | 0 | `15 passed` |
+| Selectie | `sh scripts/verify-select.sh main` | 0 | `check.sh`, `test`, `verify-f2.1.sh`, `verify-f2.6.sh`, `verify-browser.sh` |
+| F2.1 | `sh scripts/verify-f2.1.sh` op `8e794c4` | 0 | `F2.1 VERIFICATIE GESLAAGD`, log `artifacts/verify-f2.1-20261115T141607Z.log` |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `8e794c4` | 0 | `F2.6 VERIFICATIE GESLAAGD`, log `artifacts/verify-f2.6-20261115T141607Z.log` |
+| Browser | `sh scripts/verify-browser.sh` op `8e794c4` | 0 | `BROWSER VERIFICATIE GESLAAGD`, log `artifacts/verify-browser-20261115T141607Z.log` |
+
+Volgens testing.md draaide ik als bouwer niet `check.sh` en niet de hele integratiesuite;
+die draait de server. `verify-f2.9-live.sh` is de Acceptatietest eigenaar en draaide niet:
+geen betaalde request in de bouwstap. De nieuwe unit-tests roepen `confirm` aan met
+`filing_ends`; tegen de oude code draaiden ze niet. Logs onder `artifacts/` verdwijnen met
+de worktree.
+
+## Zelfcontrole
+
+Geen punten. Consistent: de blokkade per filing staat in `_confirmation` én in
+`snapshot_observations`, op dezelfde ESEF-filings die de getelde waarde dragen. Zo zeggen
+bevestiging, overzicht en snapshot hetzelfde bij een falende controle van de oudere filing
+(Meetbare acceptatie 3, getoetst via `confirm`, `snapshot` en `rows`). Compleet: `grep` op
+`esef-leidend-1` laat alleen historische verwijzingen en de oude-snapshotweergave staan.
+
+Lezing van de invarianten: een keuze gaat voor (`snapshot_values` ongewijzigd; test
+`test_lev2_een_keuze_gaat_voor_op_de_herpresentatie`); een afwijkende documentwaarde geeft
+een conflict; een opgeslagen snapshot wordt niet herrekend (integratietest met
+`esef-leidend-1`); geen migratie.
+
+## Open punten
+
+- Gedragswijziging buiten de herpresentatie: een mislukte controle blokkeert nu alleen als
+  de filing van die controle een ESEF-waarde voor de combinatie levert. Komt een controle
+  van een filing zonder waarde voor dat begrip, dan blokkeert ze niet meer. Bij één
+  ESEF-waarde of gelijke waarden levert normaal elke filing met een controle ook de waarde,
+  dus in de praktijk verandert dit weinig.
+- De live-proef (`verify-f2.9-live.sh`) is nog niet gedraaid. Ze verwacht dat filing 23719
+  geen D&A-waarde voor 2024 heeft; canonieke validatie §4 noemt D&A niet getagd.
