@@ -31,7 +31,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
-from aimm.evidence.contracts import FiscalPeriodInput
+from aimm.evidence.contracts import FiscalPeriodInput, SnapshotValue
 
 pytestmark = pytest.mark.integration
 
@@ -239,6 +239,60 @@ def test_een_documentcorrectie_maakt_een_geblokkeerde_combinatie_bruikbaar_via_e
     assert after["block_lifted"] == row["blocked"]
     assert [c["outcome"] for c in after["checks"]] == ["fout"]  # de bevinding blijft zichtbaar
     assert (gross["usable"], gross["attention"]) == (False, "controleblokkade")
+
+
+def test_twee_filings_met_hetzelfde_periode_einde_en_verschillende_waarden_geven_conflict(
+    runtime: Runtime, client: TestClient
+) -> None:
+    """Resultaat en Meetbare acceptatie 2: een latere registratie over hetzelfde periode-einde
+    (omzet 101 naast 100) wordt geen stille vervanging; bevestiging en snapshot zien beide."""
+    security_id, register = _setup(runtime)
+    revised = xbrl(
+        fact("Revenue", "101", _Y2025),
+        fact("CostOfSales", "60", _Y2025),
+        fact("GrossProfit", "41", _Y2025),
+        fact("ProfitLossBeforeTax", "300", _Y2025),
+    ).encode()
+    register.add(register_filing("26", "2025-12-28", added="2026-04-01 10:00:00"), revised)
+    _import_esef(runtime, register, security_id)  # selecteert alleen filing 26
+    base = f"/api/v1/securities/{security_id}"
+    peildatum = date(2026, 3, 31)
+
+    row = _row(client.get(f"{base}/confirmation", headers=_HEADERS).json(), "netto_omzet", "2025")
+    pretax = _row(
+        client.get(f"{base}/confirmation", headers=_HEADERS).json(),
+        "resultaat_voor_belasting",
+        "2025",
+    )
+    before = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, peildatum, _NOW
+    ).snapshot
+    shown = next(v for v in row["values"] if v["origin"] == "26")
+    chosen = client.post(
+        f"{base}/choices",
+        json={"concept": "netto_omzet", "period": "2025", "source": "esef", "origin": "26",
+              "source_path": shown["source_path"], "value": shown["value"],
+              "reason": "latere registratie"},
+        headers=_HEADERS,
+    )  # fmt: skip
+    after = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, peildatum, _NOW
+    ).snapshot
+
+    esef = sorted((v["origin"], v["value"]) for v in row["values"] if v["source"] == "esef")
+    assert [(o, Decimal(v)) for o, v in esef] == [("25", Decimal(100)), ("26", Decimal(101))]
+    assert (row["status"], row["usable"], row["automatic"]) == ("conflict", False, False)
+    assert (pretax["status"], pretax["usable"]) == ("leidend", True)  # gelijke waarde telt
+    assert not [v for v in before.values if _is_revenue_2025(v)]
+    assert chosen.status_code == 201, chosen.text
+    (revenue,) = [v for v in after.values if _is_revenue_2025(v)]
+    assert (revenue.value, revenue.origin) == (Decimal(101), "keuze")
+
+
+def _is_revenue_2025(value: SnapshotValue) -> bool:
+    return (
+        value.concept == "netto_omzet" and value.period is not None and value.period.label == "2025"
+    )
 
 
 def test_een_onleesbare_periode_in_een_opgeslagen_levering_geeft_een_uitkomst(
