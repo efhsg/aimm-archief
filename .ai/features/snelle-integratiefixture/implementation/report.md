@@ -54,3 +54,26 @@ vingerafdruk gebruikt nu `concat_ws`, dat ook `NULL` overslaat.
 ## Open punten
 
 - De duur hangt af van de belasting van de machine; in deze worktree ~98 s, de grens is 120 s.
+
+## Herstelronde 1
+
+Beginstand `30638f8`. Bevinding R1-F1: de vingerafdruk zag niet alle structuur die Meetbare
+acceptatie 3 vraagt (functie-eigenschappen, inschakelstatus van triggers).
+
+- `backend/tests/conftest.py`: functies via `pg_get_functiondef` (met `SECURITY DEFINER`,
+  `SET search_path`, volatiliteit en taal; voor aggregaten `prosrc`) en eigenaar; triggers met
+  `tgenabled`. Op dezelfde grens: relaties met eigenaar, `relrowsecurity`,
+  `relforcerowsecurity` en `reloptions`, en nieuwe regels voor reeksparameters (`pg_sequence`)
+  en policies (`pg_policy`).
+- `backend/tests/test_fixture_integration.py`: dezelfde ene isolatietest wijzigt na het leegmaken
+  `securities.delete_security(uuid)` (`SECURITY INVOKER RESET search_path`) en schakelt
+  trigger `whole_dossier` uit. Na de herstelstap zijn beide weer zoals na de migratie. Geen
+  extra test, dus het aantal uit Meetbare acceptatie 1 blijft 157.
+
+| Controle | Exit | Uitkomst |
+|---|---|---|
+| `docker compose run --build --rm test` | 0 | `157 passed, 364 deselected in 97.16s`; geen overgeslagen tests |
+| idem, alleen `tests/test_fixture_integration.py` met de oude `conftest.py` van `30638f8` | 1 | faalt op de herstelde eigenschappen: de test vangt R1-F1 |
+| `ruff format --check tests`, `ruff check tests`, `mypy` | 0 | groen |
+
+Zelfcontrole: geen.

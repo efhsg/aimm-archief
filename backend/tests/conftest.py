@@ -13,9 +13,9 @@ from sqlalchemy import Connection, Engine, create_engine, text
 _TEST_IDENTITY = ("aimm_test", "aimm_test")  # (database, gebruiker)
 _SCHEMAS = ["securities", "backup", "evidence", "equity_intelligence"]
 
-# Structuur en rechten van de vier schema's: tabellen, kolommen, constraints, indexen,
-# functies en triggers. Gelijk aan de vingerafdruk direct na migratie naar head, dan
-# volstaat leegmaken.
+# Structuur en rechten van de vier schema's: tabellen, reeksen, kolommen, constraints,
+# indexen, policies, functies (met eigenschappen) en triggers (met inschakelstatus), met
+# eigenaars. Gelijk aan de vingerafdruk direct na migratie naar head, dan volstaat leegmaken.
 _FINGERPRINT = text(
     """
     SELECT concat_ws(' ', 'schema', n.nspname, n.nspacl)
@@ -25,8 +25,30 @@ _FINGERPRINT = text(
       FROM pg_default_acl d JOIN pg_namespace n ON n.oid = d.defaclnamespace
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
-    SELECT concat_ws(' ', 'relation', c.oid::regclass, c.relkind, c.relacl)
+    SELECT concat_ws(
+               ' ', 'relation', c.oid::regclass, c.relkind, pg_get_userbyid(c.relowner),
+               c.relrowsecurity, c.relforcerowsecurity, c.reloptions, c.relacl
+           )
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = ANY(:schemas)
+    UNION ALL
+    SELECT concat_ws(
+               ' ', 'sequence', s.seqrelid::regclass, s.seqtypid::regtype, s.seqstart,
+               s.seqincrement, s.seqmin, s.seqmax, s.seqcache, s.seqcycle
+           )
+      FROM pg_sequence s
+      JOIN pg_class c ON c.oid = s.seqrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = ANY(:schemas)
+    UNION ALL
+    SELECT concat_ws(
+               ' ', 'policy', p.polrelid::regclass, p.polname, p.polcmd, p.polpermissive,
+               p.polroles::regrole[], pg_get_expr(p.polqual, p.polrelid),
+               pg_get_expr(p.polwithcheck, p.polrelid)
+           )
+      FROM pg_policy p
+      JOIN pg_class c ON c.oid = p.polrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
     SELECT concat_ws(
@@ -52,11 +74,16 @@ _FINGERPRINT = text(
       JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
-    SELECT concat_ws(' ', 'function', p.oid::regprocedure, p.prokind, p.prosrc, p.proacl)
+    -- pg_get_functiondef: ook SECURITY DEFINER, SET search_path, volatiliteit en taal.
+    SELECT concat_ws(
+               ' ', 'function', p.oid::regprocedure, p.prokind, pg_get_userbyid(p.proowner),
+               CASE WHEN p.prokind = 'a' THEN p.prosrc ELSE pg_get_functiondef(p.oid) END,
+               p.proacl
+           )
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
-    SELECT concat_ws(' ', 'trigger', pg_get_triggerdef(t.oid))
+    SELECT concat_ws(' ', 'trigger', pg_get_triggerdef(t.oid), t.tgenabled)
       FROM pg_trigger t
       JOIN pg_class c ON c.oid = t.tgrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
