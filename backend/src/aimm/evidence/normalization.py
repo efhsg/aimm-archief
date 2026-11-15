@@ -706,7 +706,7 @@ _TIMES = "\N{MULTIPLICATION SIGN}"
 _PLAIN = re.compile(r"[0-9]+")
 _ENGLISH = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]+\.[0-9]+")
 _DUTCH = re.compile(r"[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]+)?|[0-9]+,[0-9]+")
-_MAX_COLSPAN = 1000
+_MAX_SPAN = 1000  # colspan en rowspan; rowspan 0 loopt door tot het einde van de tabel
 
 
 @dataclass(frozen=True, slots=True)
@@ -1003,9 +1003,10 @@ def _read_cell(where: str, text: str) -> _Cell | None:
 
 class _TableCells(HTMLParser):
     """Tekst per tabelcel als (tabel, rij, kolom, tekst), alles vanaf 1; de kolom telt
-    `colspan` mee. Een geneste tabel is een eigen tabel; tekst in `<sup>` (een voetnoot)
-    telt niet. Elke table, tr, td en th moet expliciet en in volgorde afgesloten zijn, met tr
-    direct in een tabel en td of th direct in een rij; anders `ValueError` (misvormd blok)."""
+    `colspan` mee en slaat kolommen over die een `rowspan` uit een eerdere rij bezet. Een
+    geneste tabel is een eigen tabel; tekst in `<sup>` (een voetnoot) telt niet. Elke table,
+    tr, td en th moet expliciet en in volgorde afgesloten zijn, met tr direct in een tabel en
+    td of th direct in een rij; anders `ValueError` (misvormd blok)."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -1014,6 +1015,7 @@ class _TableCells(HTMLParser):
         self._open: list[list[int]] = []  # per open tabel: nummer, rij, volgende kolom
         self._text: list[list[str] | None] = []  # per open tabel: tekst van de open cel
         self._at: list[tuple[int, int, int]] = []  # per open tabel: plek van de open cel
+        self._spanned: list[dict[int, int]] = []  # per open tabel: kolom -> laatste rij bezet
         self._tables = 0
         self._sup = 0
 
@@ -1024,6 +1026,7 @@ class _TableCells(HTMLParser):
             self._open.append([self._tables, 0, 1])
             self._text.append(None)
             self._at.append((0, 0, 0))
+            self._spanned.append({})
         elif tag == "tr":
             self._expect("table")
             self._structure.append(tag)
@@ -1033,9 +1036,18 @@ class _TableCells(HTMLParser):
             self._expect("tr")
             self._structure.append(tag)
             table, row, column = self._open[-1]
+            spanned = self._spanned[-1]
+            while spanned.get(column, 0) >= row:
+                column += 1
+            values = dict(attrs)
+            width = _span(values.get("colspan"), zero=1)
+            height = _span(values.get("rowspan"), zero=_MAX_SPAN)
+            if height > 1:
+                for covered in range(column, column + width):
+                    spanned[covered] = row + height - 1
             self._at[-1] = (table, row, column)
             self._text[-1] = []
-            self._open[-1][2] = column + _colspan(dict(attrs).get("colspan"))
+            self._open[-1][2] = column + width
         elif tag == "sup":
             self._sup += 1
 
@@ -1052,6 +1064,7 @@ class _TableCells(HTMLParser):
             self._open.pop()
             self._text.pop()
             self._at.pop()
+            self._spanned.pop()
         elif tag == "sup":
             self._sup = max(self._sup - 1, 0)
 
@@ -1069,10 +1082,12 @@ class _TableCells(HTMLParser):
             raise ValueError(f"<{tag}> verwacht")
 
 
-def _colspan(value: str | None) -> int:
+def _span(value: str | None, *, zero: int) -> int:
+    """Een colspan of rowspan; onleesbaar telt als 1, 0 als `zero` (HTML: colspan 1, rowspan
+    tot het einde)."""
     if value is None or not _PLAIN.fullmatch(value.strip()):
         return 1
-    return min(max(int(value), 1), _MAX_COLSPAN)
+    return min(int(value) or zero, _MAX_SPAN)
 
 
 # --- Rekencontrole op een opgeslagen filing (esef-leidend-1) -----------------------------

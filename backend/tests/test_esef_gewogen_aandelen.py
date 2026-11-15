@@ -153,6 +153,28 @@ def test_aangepaste_verwaterde_teller_geeft_geen_verwaterd_aantal() -> None:
     assert values(found) == {BASIC: Decimal(100000000)}
 
 
+@pytest.mark.parametrize(
+    "html",
+    [
+        pytest.param(
+            "<table><tr><td rowspan='2'>EPS</td><td>NI</td><td>2,264</td><td>1,764</td></tr>"
+            "<tr><td>Aantal</td><td>901</td><td>903</td></tr></table>",
+            id="rowspan",
+        ),
+        pytest.param(
+            "<table><tr><td rowspan='3' colspan='2'>EPS</td><td>2,264</td><td>1,764</td></tr>"
+            "<tr><td>901</td><td>903</td></tr><tr><td>x</td><td>y</td><td>902</td></tr>"
+            "<tr><td>902</td><td>Kop</td><td>5</td><td>6</td></tr></table>",
+            id="rowspan met colspan tot en met de laatste rij",
+        ),
+    ],
+)
+def test_rowspan_houdt_het_aantal_in_de_kolom_van_ni(html: str) -> None:
+    found = shares(*tagged("2264000000", "2.51", None), block(html))
+
+    assert values(found) == {BASIC: Decimal(901000000)}
+
+
 def _without_decimals(facts: list[dict[str, Any]], index: int) -> list[dict[str, Any]]:
     del facts[index]["decimals"]
     return facts
