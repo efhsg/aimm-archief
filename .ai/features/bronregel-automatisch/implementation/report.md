@@ -88,6 +88,39 @@ Zelfcontrole: geen punten. Compleet: `grep` op "niet te kiezen" laat alleen de k
 staan (weigertekst in `evidence/api.py`, uitleg bij `één bron` in `security-confirmation.tsx`);
 die blijven juist, omdat een EODHD-waarde alleen bij een kwartaal nog `één bron` is.
 
+## Herstelronde 2 (R1-F1)
+
+**Geschonden regel.** Resultaat en Meetbare acceptatie 3: bij een herpresentatie blokkeert
+alleen de controle van de getelde filing. `_counted` telde ook een oudere filing met dezelfde
+waarde als de nieuwste (waarden 100, 101, 100 over drie periode-einden). Haar falende controle
+blokkeerde dan de waarde, en `_confirmed_value` zette haar als bron in het snapshot, zodat
+`snapshot_observations` haar controle opnieuw liet blokkeren.
+
+**Herstel** (`aee5c74`):
+
+- `_counted` geeft bij een herpresentatie alleen de ESEF-waarden van de filing(s) met het
+  laatste periode-einde; zonder herpresentatie blijven alle filings tellen, zoals eerder.
+- `Confirmation.counted` (nieuw intern veld, filing-ID's; niet in OpenAPI) legt de getelde
+  filings vast. `_confirmed_value` neemt een ESEF-waarde alleen als bron op als haar filing
+  telt. Daarmee volgen `snapshot_observations` en het overzicht dezelfde regel.
+- `test_lev2_ac3_alleen_de_controle_van_de_getelde_filing_blokkeert` heeft nu drie filings
+  (F0 en F2 gelijk, F1 afwijkend): een falende controle van F0 of F1 laat de waarde tellen
+  met alleen F2 als bron, een falende controle van F2 blokkeert. Vóór het herstel faalde F0
+  en F1; daarna groen. De fixtures in `test_snapshot.py` die `Confirmation` direct bouwen,
+  zetten `counted` zoals `confirm` dat doet.
+- Niet gewijzigd: een keuze (`_chosen_value`) houdt alle dragende bronwaarden; de regel
+  over de getelde filing geldt voor automatisch tellen.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Unit-tests backend | `uv run pytest -q -m "not integration"` | 0 | `323 passed, 151 deselected` |
+| Lint, format en typen backend | `uv run ruff format --check src tests`, `ruff check`, `mypy src tests` | 0 | geen bevindingen; mypy `82 source files` |
+| Selectie herstel-diff | `sh scripts/verify-select.sh 060ae81` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `aee5c74` | 0 | `F2.6 VERIFICATIE GESLAAGD` (`artifacts/herstel2-verify-f2.6.log`) |
+
+Zelfcontrole: geen punten. Compleet: `grep` op `Confirmation(` toont alleen `confirm` en de
+twee fixtures in `test_snapshot.py`.
+
 ## Open punten
 
 - Gedragswijziging buiten de herpresentatie: een mislukte controle blokkeert nu alleen als
