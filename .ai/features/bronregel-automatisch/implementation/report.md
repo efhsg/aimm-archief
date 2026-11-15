@@ -209,3 +209,50 @@ Compleet: `grep` op `self.reports(` toont alleen het kalendervoorstel; `use_case
 
 Open punt: een gecorrigeerde ESEF-registratie over hetzelfde periode-einde met afwijkende
 waarden vraagt nu een keuze, zoals de spec eist; eerder telde de nieuwste stil.
+
+## Herstelronde 5 (R4-F1)
+
+Gewijzigde eis: de geaccepteerde spec (SHA-256 `28143f47…a35e1f`) zegt nu "per periode-einde
+telt de bestaande selectie van `reports()`: de laatst geregistreerde filing". Twee filings met
+hetzelfde periode-einde geven dus geen conflict meer. Herstelronde 4 bouwde nog op de vorige
+eis. Oorzaak van R4-F1: `_read` en `_source_values` lazen sinds `ecd14ae` uit `_filings`, dat
+alle filings bewaart. Filing 25 (100) en filing 26 (101) op hetzelfde periode-einde gaven
+daardoor `conflict`, en het snapshot nam de waarde niet op.
+
+**Herstel** (`0604b29`):
+
+- `backend/src/aimm/evidence/api.py`: de wijziging van `ecd14ae` teruggedraaid. Bevestiging,
+  overzicht, keuze, snapshot en de afwijkingscontrole bij een documentcorrectie lezen weer
+  `reports(listing, "esef")`. `_filings`, `_current_reports` en `_content` zijn verwijderd;
+  `api.py` is gelijk aan `c31df67`.
+- `completeness.py`: alleen de docstring van `_counted`. Verschillende waarden op het laatste
+  periode-einde komen nu alleen nog voor binnen één filing; die guard blijft.
+- Herpresentatie tussen verschillende periode-einden en het herstel van R1-F1 en R2-F1 zijn
+  ongewijzigd (`_counted`, `counted`, `_chosen_value`, `_confirmed_value`).
+
+De regressietest van ronde 4 is vervangen door
+`test_een_latere_filing_met_hetzelfde_periode_einde_telt_automatisch` in
+`test_esef_leidend_integration.py`. Die gebruikt het publieke pad. Na filing 25 = 100 en
+filing 26 = 101 toont `GET /confirmation` alleen `('26', 101)`. De status is `bevestigd`,
+bruikbaar, want EODHD geeft ook 101. Een nieuw snapshot neemt 101 op met een ESEF-bron. Een
+actieve documentwaarde 99 met `corrects: esef` geeft daarna `conflict`, en het volgende
+snapshot neemt de waarde niet op.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Nieuwe test op code van ronde 4 | `docker compose run --build --rm test pytest -q -m integration tests/test_esef_leidend_integration.py -k latere_filing` met `api.py` van `ecd14ae` | 1 | `[('25', 100), ('26', 101)] != [('26', 101)]` (`artifacts/r5-red.log`) |
+| Testbestand op herstel | idem, heel `test_esef_leidend_integration.py` | 0 | `5 passed` (`artifacts/r5-esef-leidend.log`) |
+| Volledige integratiesuite | `docker compose run --build --rm test` op `0604b29` | 0 | `152 passed, 326 deselected` (`artifacts/r5-integration.log`) |
+| Unit-tests backend | `uv run pytest -q -m "not integration"` | 0 | `326 passed, 152 deselected` (`artifacts/r5-pytest.log`) |
+| Lint, format en typen backend | `uv run ruff format`, `ruff check src tests`, `mypy src tests` | 0 | geen bevindingen; mypy `82 source files` |
+| Selectie herstel-diff | `sh scripts/verify-select.sh 9584492` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `0604b29` | 0 | `F2.6 VERIFICATIE GESLAAGD` (`artifacts/verify-f2.6-20261115T152854Z.log`) |
+
+`check.sh` draait de server. De live-proef draait in de acceptatiefase.
+
+Zelfcontrole: 1 punt hersteld (Correct). De eerste versie van de test verwachtte bij
+`bevestigd` ook `automatic`, maar dat geldt alleen bij `leidend`. Compleet: `grep` op
+`_filings` en `_current_reports` in `backend/src/aimm/evidence/api.py` vindt niets meer.
+
+Vervallen open punt van ronde 4: een gecorrigeerde registratie over hetzelfde periode-einde
+vervangt de oudere weer stil, zoals de spec nu vraagt.
