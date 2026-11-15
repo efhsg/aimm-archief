@@ -13,7 +13,7 @@ Na de specreview (SIF-001 tot en met SIF-006) bijgewerkt: een schemavingerafdruk
 leegmaken volstaat, en de vergrendelingsgrens is geschrapt. Na R1-F1 tot en met R4-F1 in run 154
 gecorrigeerd: de vingerafdruk vervalt, want als opsomming van schema-onderdelen vond elke review
 een volgend ontbrekend onderdeel; een marker op schemawijzigende tests vervangt haar.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
