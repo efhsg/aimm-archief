@@ -81,9 +81,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 - De genummerde opdrachten in de [todo](../../project/aimm_todo.md) zijn de vaste
   volgorde. Alleen de eerstvolgende wordt gebouwd, één tegelijk; intussen mag de spec
   van de volgende worden geschreven.
-- Een spec noemt bovenaan de acceptatie-ID's uit het
-  [plan van aanpak](../../project/aimm_plan_van_aanpak.md) die ze sluit, en vraagt niet
-  meer. Een verfijning komt onder Nice-to-have in de todo. Open keuzes staan genummerd
+- Een spec noemt bovenaan in twee of drie zinnen het doel en de aanleiding, en de
+  acceptatie-ID's uit het [plan van aanpak](../../project/aimm_plan_van_aanpak.md) die ze
+  sluit, en vraagt niet meer. Een verfijning komt onder Nice-to-have in de todo. Open keuzes staan genummerd
   bovenaan, met een aanbeveling; Erwin beoordeelt een spec dezelfde dag.
 - Een fase eindigt met één afsluitende doorloop met een oordeel per criterium, vóór de
   volgende fase start.
@@ -97,6 +97,9 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   (normalisatie, API); een geval dat die code uitsluit, schrap je of leg je voor als open keuze.
 - Schrijf een invariant als één eigenschap met de toegestane uitgangen, niet als opsomming
   van oorzaken: een review vindt anders steeds een volgende oorzaak.
+- Lees vóór het voorleggen elke Meetbare acceptatie en elke invariant tegen Resultaat en tegen
+  de spec zelf: geen criterium mag Resultaat tegenspreken of door de tekst van de spec falen.
+  Meld de uitkomst bij het voorleggen in één regel, zoals bij de zelfcontrole.
 - De **Acceptatietest eigenaar** in een spec is uitvoerbaar door een agent: per stap één
   commando of handeling met de verwachte uitkomst, zonder plaatshouders, en alleen wat
   de automatische controles niet bewijzen. Hij draait vóór de merge op de branchcode in
