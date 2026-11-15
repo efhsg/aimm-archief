@@ -1,0 +1,56 @@
+# Verslag bouw: snellere integratiefixture
+
+Spec `.ai/features/snelle-integratiefixture/spec.md`, SHA-256 `6c0a55cb…`, broncommit `89b65b9`.
+
+## Wijzigingen
+
+- `backend/tests/conftest.py`: de herstelstap staat in `reset_test_database(url, revision)`;
+  de fixture `test_database_url` zet `DATABASE_URL` en roept die aan.
+  - De identiteitscontrole `("aimm_test", "aimm_test")` gaat ongewijzigd vóór elke wijziging,
+    in dezelfde transactie als het leegmaken of verwijderen.
+  - Direct na een migratie naar `head` legt de fixture een vingerafdruk vast. Die bestaat uit
+    regels per schema, standaardrechten, relatie (met `relacl`), kolom (type, `NOT NULL`,
+    identiteit, standaardwaarde, `attacl`), constraint, index, functie (bron en `proacl`) en
+    niet-interne trigger, in de vier schema's.
+  - Leegmaken: alleen als `head` gevraagd is, `public.alembic_version` precies op de head staat
+    en de vingerafdruk gelijk is. Eén `TRUNCATE TABLE … RESTART IDENTITY` over alle tabellen
+    uit `pg_tables` in de vier schema's; een nieuwe tabel doet zonder aanpassing mee.
+  - Anders het oude pad: de vier schema's en `alembic_version` verwijderen en migreren naar
+    de gevraagde revisie.
+  - Eén engine per sessie en een gecachte head-revisie (`functools.cache`). Een nieuwe
+    verbinding en het inlezen van de migraties per test kostten meer dan het leegmaken zelf.
+- Nieuw `backend/tests/test_fixture_integration.py` (Meetbare acceptatie 3): schrijft een rij
+  in `backup.jobs` (identiteitskolom), roept `reset_test_database(url, "head")` aan en vindt
+  een lege tabel, dezelfde eerste identiteitswaarde, dezelfde `relacl` en kolomrechten van
+  `aimm_app`, en dezelfde oid. Die laatste bewijst dat leegmaken is gebruikt, niet opbouwen.
+
+Geen wijziging aan migraties, andere tests, scripts, compose-bestanden of `.ai/loop.json`;
+geen nieuwe dependency.
+
+## Bewijs
+
+| Controle | Exit | Uitkomst |
+|---|---|---|
+| `docker compose run --build --rm test` (eindcommit, run 1) | 0 | `157 passed, 364 deselected in 98.94s` |
+| idem, run 2 | 0 | `157 passed, 364 deselected in 97.55s` |
+| `uv run --locked pytest -m integration --collect-only -q --ignore=tests/test_fixture_integration.py` | 0 | `156/520 tests collected` (gelijk aan `main`) |
+| `uv run --locked pytest -m "not integration" -q` | 0 | `364 passed` |
+| `uv run --locked ruff format --check tests`, `ruff check tests`, `mypy` | 0 | groen |
+
+Geen overgeslagen tests in de logs. Beide tests met `_refuse_commit_of` en de vier tests met een
+oudere revisie (`0003`, `0006`, `0007`, `0010`) slagen in dezelfde sessie (Meetbare acceptatie 4).
+
+Tussenstand: de eerste versie zonder engine-hergebruik haalde 106–120 s; daarom de
+gecachte engine en head. Gemeten in de testcontainer: leegmaken ~0,1 s per test, opbouwen ~2,2 s.
+
+`sh scripts/verify-select.sh` selecteert alleen `check.sh` en de integratiesuite; geen
+verify-script. `check.sh` draait de server.
+
+## Zelfcontrole
+
+1 punt hersteld (Correct): `||` met een `"char"`-kolom was dubbelzinnig in PostgreSQL; de
+vingerafdruk gebruikt nu `concat_ws`, dat ook `NULL` overslaat.
+
+## Open punten
+
+- De duur hangt af van de belasting van de machine; in deze worktree ~98 s, de grens is 120 s.
