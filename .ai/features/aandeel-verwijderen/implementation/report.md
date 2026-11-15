@@ -154,3 +154,35 @@ Bewijs:
 
 Zelfcontrole: 1 punt hersteld (Correct: `aimm_app` kon via de standaardrechten van het schema
 een toestemming invoegen).
+
+## Herstelronde 3 (R3-F1)
+
+Startcommit `50e1b53`; herstelcommit `05eae8f`.
+
+- Geschonden regel: elke module wist alleen haar eigen tabellen (Beschermde invarianten,
+  codestandaard). `evidence.delete_dossier` wiste zelf `securities.dossier_deletions` en las
+  `securities.securities`, `companies` en `listings`.
+- Herstel in migratie 0019 (nog niet uitgeleverd):
+  - Nieuwe functie `securities.consume_dossier_deletion(onderneming, aandeel, noteringen)`,
+    `SECURITY DEFINER`, vaste `search_path`. Ze verbruikt de toestemming alleen bij precies
+    dezelfde scope en geeft `true` als de identiteit niet opnieuw bestaat.
+  - `evidence.delete_dossier` roept alleen die functie aan en weigert bij `false` of `NULL`;
+    ze raakt geen Securities-tabel meer.
+  - `REVOKE ALL … FROM PUBLIC` op de nieuwe functie, zonder grant aan `aimm_app`: alleen de
+    eigenaar, dus de Evidence-functie, voert haar uit. Zo kan `aimm_app` niet na
+    `securities.delete_security` de toestemming zonder Evidence verbruiken.
+- Docstring van 0019 en `ARCHITECTURE.md` (Securities) beschrijven het nieuwe contract.
+- Test `test_the_database_functions_only_delete_a_whole_dossier_together` uitgebreid: als
+  `aimm_app` Securities en daarna direct `securities.consume_dossier_deletion` geeft
+  `permission denied` en wijzigt niets. De bestaande gevallen dekken scope, transactiegrens en
+  dubbel verbruik ongewijzigd.
+
+Bewijs:
+
+- `uv run ruff format --check . && uv run ruff check . && uv run mypy src tests` in `backend/`:
+  exit 0.
+- Op `05eae8f`: `docker compose run --build --rm test pytest -m integration -p no:cacheprovider -q tests/test_security_delete_integration.py tests/test_document_delete_integration.py`:
+  exit 0, `16 passed` (`artifacts/r3-delete-tests.log`).
+- `sh scripts/verify-select.sh 50e1b53`: alleen `check.sh` en `test`; die draait de server.
+
+Zelfcontrole: geen.
