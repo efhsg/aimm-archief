@@ -17,46 +17,45 @@ _SCHEMAS = ["securities", "backup", "evidence", "equity_intelligence"]
 # volstaat leegmaken.
 _FINGERPRINT = text(
     """
-    SELECT 'schema ' || n.nspname || ' ' || coalesce(n.nspacl::text, '')
+    SELECT concat_ws(' ', 'schema', n.nspname, n.nspacl)
       FROM pg_namespace n WHERE n.nspname = ANY(:schemas)
     UNION ALL
-    SELECT 'default ' || d.defaclobjtype || ' ' || n.nspname || ' ' || d.defaclacl::text
+    SELECT concat_ws(' ', 'default', d.defaclobjtype, n.nspname, d.defaclacl)
       FROM pg_default_acl d JOIN pg_namespace n ON n.oid = d.defaclnamespace
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
-    SELECT 'relation ' || c.oid::regclass || ' ' || c.relkind || ' '
-           || coalesce(c.relacl::text, '')
+    SELECT concat_ws(' ', 'relation', c.oid::regclass, c.relkind, c.relacl)
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
-    SELECT 'column ' || a.attrelid::regclass || ' ' || a.attname || ' '
-           || format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull || ' '
-           || a.attidentity || a.attgenerated || ' '
-           || coalesce(pg_get_expr(d.adbin, d.adrelid), '') || ' '
-           || coalesce(a.attacl::text, '')
+    SELECT concat_ws(
+               ' ', 'column', a.attrelid::regclass, a.attname,
+               format_type(a.atttypid, a.atttypmod), a.attnotnull, a.attidentity,
+               a.attgenerated, pg_get_expr(d.adbin, d.adrelid), a.attacl
+           )
       FROM pg_attribute a
       JOIN pg_class c ON c.oid = a.attrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
       LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
      WHERE n.nspname = ANY(:schemas) AND a.attnum > 0 AND NOT a.attisdropped
     UNION ALL
-    SELECT 'constraint ' || c.conrelid::regclass || ' ' || c.conname || ' '
-           || pg_get_constraintdef(c.oid)
+    SELECT concat_ws(
+               ' ', 'constraint', c.conrelid::regclass, c.conname, pg_get_constraintdef(c.oid)
+           )
       FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
-    SELECT 'index ' || pg_get_indexdef(i.indexrelid)
+    SELECT concat_ws(' ', 'index', pg_get_indexdef(i.indexrelid))
       FROM pg_index i
       JOIN pg_class c ON c.oid = i.indexrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
-    SELECT 'function ' || p.oid::regprocedure || ' ' || p.prokind || ' '
-           || p.prosrc || ' ' || coalesce(p.proacl::text, '')
+    SELECT concat_ws(' ', 'function', p.oid::regprocedure, p.prokind, p.prosrc, p.proacl)
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
-    SELECT 'trigger ' || pg_get_triggerdef(t.oid)
+    SELECT concat_ws(' ', 'trigger', pg_get_triggerdef(t.oid))
       FROM pg_trigger t
       JOIN pg_class c ON c.oid = t.tgrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
