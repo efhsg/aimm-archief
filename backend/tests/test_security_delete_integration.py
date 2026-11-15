@@ -434,6 +434,25 @@ def test_the_api_role_still_cannot_delete_a_single_observation_choice_or_snapsho
             with engine.begin() as connection, pytest.raises(ProgrammingError) as refused:
                 connection.execute(text(f"DELETE FROM {table}"))  # noqa: S608 — vaste lijst
             assert "permission denied" in str(refused.value), table
+        # De Evidence-functie wist niets zolang Securities het aandeel nog heeft, ook niet met
+        # een losse onderneming of een andere combinatie van scopes.
+        ahold, asml = two_dossiers
+        for company, security, listings in (
+            (ahold.company_id, None, []),
+            (None, ahold.id, []),
+            (None, None, [listing.id for listing in ahold.listings]),
+            (ahold.company_id, ahold.id, [listing.id for listing in ahold.listings]),
+            (ahold.company_id, asml.id, []),
+        ):
+            with engine.begin() as connection, pytest.raises(ProgrammingError) as refused:
+                connection.execute(
+                    text(
+                        "SELECT * FROM evidence.delete_dossier("
+                        "CAST(:c AS uuid), CAST(:s AS uuid), CAST(:l AS uuid[]))"
+                    ),
+                    {"c": company, "s": security, "l": listings},
+                )
+            assert "Securities het aandeel al wiste" in str(refused.value)
     finally:
         engine.dispose()
     assert _dump(test_database_url) == before

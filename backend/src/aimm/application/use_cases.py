@@ -172,8 +172,8 @@ def delete_security(  # noqa: PLR0913, PLR0917 — transacties, slot en bestands
     """Verwijder het aandeel met zijn hele dossier; daarna de bestanden die niemand meer gebruikt.
 
     Onder het importslot (ImportBusyError als er een import loopt) en in één transactie:
-    Evidence wist de rijen van noteringen, aandeel en onderneming, Equity Intelligence de
-    notities, Securities identifiers, noteringen, aandeel en onderneming. Een onbekend aandeel
+    Securities wist identifiers, noteringen, aandeel en onderneming, daarna Evidence de rijen
+    van noteringen, aandeel en onderneming en Equity Intelligence de notities. Een onbekend aandeel
     (SecurityNotFoundError), een onderneming met nog een ander aandeel
     (CompanyHasOtherSecurityError) of een andere fout draait alles terug. Na de commit volgt
     per document het opruimen van het bestand zoals bij `delete_document`; mislukt dat, dan
@@ -184,11 +184,12 @@ def delete_security(  # noqa: PLR0913, PLR0917 — transacties, slot en bestands
     """
     with lock(), open_dossier() as dossier:
         security = dossier.securities.get_security(security_id)
+        # Securities eerst: de Evidence-functie weigert zolang het aandeel nog bestaat.
+        dossier.securities.delete_security(security.id)
         files = dossier.evidence.delete_dossier(
             security.company_id, security.id, tuple(listing.id for listing in security.listings)
         )
         dossier.equity_intelligence.delete_security_notes(security.id)
-        dossier.securities.delete_security(security.id)
     # Hier is het verwijderen gecommit; niets hierna draait het terug.
     for sha256, storage_ref in files:
         _remove_unused_file(

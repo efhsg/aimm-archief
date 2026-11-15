@@ -172,8 +172,9 @@ Verwijderen (`delete_security`) wist identifiers, noteringen, het effect en zijn
 onderneming via de databasefunctie `securities.delete_security` (migratie 0019), en weigert als
 de onderneming nog een ander effect heeft. Evidence wist het dossier op dezelfde manier
 (`evidence.delete_dossier`); `aimm_app` krijgt op die functies alleen `EXECUTE`, zodat een losse
-waarneming, keuze of snapshot onverwijderbaar blijft. Application voert beide en het wissen van
-de notities uit onder het importslot en in één transactie.
+waarneming, keuze of snapshot onverwijderbaar blijft. `evidence.delete_dossier` weigert zolang
+het effect, de onderneming of een notering nog bestaat; Application wist daarom eerst Securities,
+dan Evidence en de notities, onder het importslot en in één transactie.
 Het dossier leest deze lokale identiteit via het publieke contract; er is geen
 leveranciersaanroep. Zie [gebruik en verificatie](README.md#echte-aandelen-en-identiteit-basis-f21).
 

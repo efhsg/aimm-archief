@@ -6,6 +6,12 @@ dus onverwijderbaar. Elke functie wist alleen alle rijen van één dossier in ha
 en draait als eigenaar (`SECURITY DEFINER`, vaste `search_path`); aimm_app krijgt alleen
 `EXECUTE`. De functies verwijderen expliciet in volgorde, zonder ON DELETE CASCADE.
 
+`securities.delete_security` draait eerst. `evidence.delete_dossier` weigert daarna zolang
+het aandeel, de onderneming of een van de noteringen in Securities nog bestaat: zo verdwijnen
+waarnemingen, keuzes en snapshots alleen samen met het hele dossier in dezelfde transactie,
+ook als aimm_app de functie zelf met een andere combinatie aanroept. Die controle leest alleen
+of de identiteit nog bestaat; ze wijzigt niets in Securities.
+
 `evidence.delete_dossier` wist van de onderneming boekjaren, handmatige waarnemingen, keuzes
 en snapshots met hun intrekkingen, van het aandeel de documenten met extractie, passages,
 herkomst en intrekking, en van de noteringen imports, leveringen en alle feiten. Ze geeft
@@ -41,6 +47,16 @@ def upgrade() -> None:
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
         AS $$
         BEGIN
+            IF EXISTS (SELECT 1 FROM securities.securities s WHERE s.id = p_security_id)
+                OR EXISTS (SELECT 1 FROM securities.companies c WHERE c.id = p_company_id)
+                OR EXISTS (
+                    SELECT 1 FROM securities.listings l WHERE l.id = ANY (p_listing_ids)
+                )
+            THEN
+                RAISE EXCEPTION 'Alleen een dossier waarvan Securities het aandeel al wiste'
+                    USING ERRCODE = 'insufficient_privilege';
+            END IF;
+
             PERFORM 1 FROM evidence.documents d WHERE d.security_id = p_security_id
                 FOR UPDATE;
             PERFORM 1 FROM evidence.document_extractions e
