@@ -31,6 +31,7 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.cli import _import_reports
 from aimm.application.config import Settings
+from aimm.evidence import normalization
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
@@ -362,6 +363,63 @@ def test_gedeeltelijk_succes_per_filing_atomair_en_herhaling_zonder_dubbelen(
         ]
     finally:
         runtime.dispose()
+
+
+def test_force_normaliseert_een_filing_van_versie_1_opnieuw_zonder_dubbelen(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Een filing die onder normalisatieversie 1 (zonder de vier nieuwe begrippen) is
+    gepubliceerd, krijgt die begrippen bij een import met force, ook als de levering
+    gelijk is."""
+    year = "2024-12-30T00:00:00/2025-12-29T00:00:00"
+    new = {
+        "resultaat_beeindigde_activiteiten": ("ProfitLossFromDiscontinuedOperations", "0"),
+        "leaserente": ("InterestExpenseOnLeaseLiabilities", "465000000"),
+        "opname_schuld": ("ProceedsFromBorrowingsClassifiedAsFinancingActivities", "499000000"),
+        "aflossing_schuld": ("RepaymentsOfBorrowingsClassifiedAsFinancingActivities", "623000000"),
+    }
+    body = xbrl(
+        fact("Revenue", "92352000000", year),
+        *(fact(tag, value, year) for tag, value in new.values()),
+    ).encode()
+    fake = FakeRegister()
+    fake.add(register_filing("25", "2025-12-28"), body)
+    ids = _security(runtime)
+    old_table = tuple(m for m in normalization.IFRS_ESEF if m.concept not in new)
+    monkeypatch.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 1)
+    monkeypatch.setattr(normalization, "IFRS_ESEF", old_table)
+    old = _import(runtime, fake, ids[0])
+    monkeypatch.undo()
+
+    def read() -> dict[str, Decimal]:
+        content = use_cases.company_reports(
+            runtime.securities, runtime.evidence, ids[0], listing_id=ids[1]
+        )
+        return {f.concept: f.value for f in content.financials}
+
+    before = read()
+    unforced = _import(runtime, fake, ids[0])
+    forced = _import(runtime, fake, ids[0], force=True)
+    after = read()
+    observations = _rows(test_database_url)[2]
+    again = _import(runtime, fake, ids[0], force=True)
+
+    assert _outcomes(old) == [("25", "published")]
+    assert before == {"netto_omzet": Decimal(92352000000)}
+    assert _outcomes(unforced) == [("25", "overgeslagen")]  # binnen de actualiteitsregel
+    assert _outcomes(forced) == [("25", "unchanged")]
+    assert forced[0].record is not None and forced[0].record.normalization_version == 2
+    assert after == {
+        "netto_omzet": Decimal(92352000000),
+        "resultaat_beeindigde_activiteiten": Decimal(0),
+        "leaserente": Decimal(465000000),
+        "opname_schuld": Decimal(499000000),
+        "aflossing_schuld": Decimal(623000000),
+    }
+    assert observations == 1 + 5  # versie 1 blijft staan naast versie 2
+    assert _outcomes(again) == [("25", "unchanged")]
+    assert _rows(test_database_url)[2] == observations
+    assert read() == after
 
 
 def test_onbereikbaar_register_en_mislukte_download_zijn_geen_geslaagde_import(

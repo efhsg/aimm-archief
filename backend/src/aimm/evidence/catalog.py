@@ -3,9 +3,12 @@
 Elke rij van de tabellen in §2 is hier precies één begrip, in dezelfde volgorde. Bewuste
 afwijkingen, met reden:
 
-- Rentelasten: §2 noemt het totaal V en de splitsing naar leaserente O; dat zijn twee
-  begrippen (`rentelasten_totaal`, `rentelasten_splitsing`), omdat één begrip één
-  verplichting heeft.
+- Rente en schuld: één begrip heeft één waarde per periode. Daarom is `leaserente` de
+  rentelast op leaseverplichtingen; de overige rente is `rentelasten_totaal` min
+  `leaserente` en wordt niet opgeslagen. Opname en aflossing van schuld zijn twee bruto
+  begrippen (`opname_schuld`, `aflossing_schuld`); de netto mutatie van kortlopende schuld
+  valt erbuiten. Sinds versie 6, in plaats van `rentelasten_splitsing` en
+  `opname_aflossing_schuld_bruto`.
 - "Resultaat vóór belasting en belastinglast" is gesplitst in `resultaat_voor_belasting`
   en `belastinglast`, en "werkkapitaalposten" in `voorraden`, `handelsvorderingen` en
   `schulden_aan_leveranciers`: één begrip heeft één waarde per periode, en de
@@ -43,7 +46,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 5
+CATALOG_VERSION = 6
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -142,11 +145,13 @@ CATALOG: tuple[Concept, ...] = (
     ),
     _eur("rentelasten_totaal", "Rentelasten, totaal, positief is last", _P, "E→D", "V", sign=_NN),
     _eur(
-        "rentelasten_splitsing",
-        "Rentelasten gesplitst naar leaserente en overige rente, positief is last",
+        "leaserente",
+        "Leaserente: rentelast op leaseverplichtingen (IFRS 16), deel van de rentelasten; "
+        "geen betaalde rente, positief is last",
         _P,
         "D",
         "O",
+        sign=_NN,
     ),
     _eur("rentebaten", "Rentebaten", _P, "E→D", "O", sign=_NN),
     _eur(
@@ -245,7 +250,24 @@ CATALOG: tuple[Concept, ...] = (
         "E→D",
         "V",
     ),
-    _eur("opname_aflossing_schuld_bruto", "Opname en aflossing van schuld, bruto", _P, "E→D", "O"),
+    _eur(
+        "opname_schuld",
+        "Opname van schuld: bruto kasstroom uit nieuwe leningen, zonder de netto mutatie van "
+        "kortlopende schuld; positief is ontvangen kas",
+        _P,
+        "D",
+        "O",
+        sign=_NN,
+    ),
+    _eur(
+        "aflossing_schuld",
+        "Aflossing van schuld: bruto kasstroom voor afgeloste leningen, zonder de netto "
+        "mutatie van kortlopende schuld; positief is betaalde kas",
+        _P,
+        "D",
+        "O",
+        sign=_NN,
+    ),
     _eur(
         "vrije_kasstroom_ahold",
         "Vrije kasstroom volgens Ahold-definitie (controle tegen eigen berekening)",

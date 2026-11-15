@@ -79,12 +79,12 @@ begin "Import van filing $filing uit het echte register"
 run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" || fail "import exit $rc"
 expect "Import esef filing $filing (boekjaar tot 2025-12-28): gepubliceerd"
 expect_regex "download-hash [0-9a-f]{64}"
-expect "normalisatieversie 1"
+expect "normalisatieversie 2"
 
 begin "Teruglezen met geblokkeerd netwerk"
 run dc exec -T api python -c "$read_code" "$security_id" || fail "lezen exit $rc"
 expect "REQUESTS 0"
-expect_regex "^FILING $filing download-hash [0-9a-f]{64} normalisatieversie 1 "
+expect_regex "^FILING $filing download-hash [0-9a-f]{64} normalisatieversie 2 "
 expect_regex "^WAARDE $filing 2025-12-28 netto_omzet 92352(\\.0*)? $filing ifrs-full:Revenue "
 expect_not "inkoop_eigen_aandelen"
 # Waarden van de eigenaartest, in miljoenen per einddatum.
@@ -96,8 +96,19 @@ value 2024-12-29 netto_omzet 89356
 value 2024-12-29 handelsvorderingen 2721
 value 2024-12-29 kortlopende_beleggingen 323
 value 2024-12-29 liquide_middelen 6157
+# Getagde begrippen voor rente, schuld en beëindigde activiteiten (normalisatieversie 2).
+value 2025-12-28 leaserente 465
+value 2025-12-28 opname_schuld 499
+value 2025-12-28 aflossing_schuld 623
+value 2025-12-28 rentelasten_totaal 815
+value 2024-12-29 leaserente 422
+value 2024-12-29 opname_schuld 1594
+value 2024-12-29 aflossing_schuld 782
+for end in 2025-12-28 2024-12-29; do
+    expect_regex "^WAARDE $filing $end resultaat_beeindigde_activiteiten 0(\\.0*)?(E[-+]?[0-9]+)? "
+done
 concepts=$(grep -c "^WAARDE $filing 2025-12-28 " "$out")
-[ "$concepts" -eq 19 ] || fail "verwacht 19 begrippen voor 2025-12-28, gevonden $concepts"
+[ "$concepts" -eq 23 ] || fail "verwacht 23 begrippen voor 2025-12-28, gevonden $concepts"
 
 begin "Rapportage-identiteit zoeken op naam en ISIN bij GLEIF en het register"
 run dc run --rm -T api aimm identiteit zoek "Koninklijke Ahold Delhaize NV" --isin NL0011794037 \

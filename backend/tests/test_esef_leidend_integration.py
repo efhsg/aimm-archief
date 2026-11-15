@@ -389,6 +389,61 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
     assert calls == []
 
 
+def test_leaserente_alleen_uit_esef_is_leidend_en_een_oud_snapshot_houdt_versie_5(
+    runtime: Runtime, client: TestClient, test_database_url: str
+) -> None:
+    security_id, register = _setup(runtime)
+    lease = fact("InterestExpenseOnLeaseLiabilities", "465", _Y2025)
+    register.add(register_filing("25", "2025-12-28"), _filing("zestig", _Y2024, lease))
+    _import_esef(runtime, register, security_id)
+
+    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
+    made = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, date(2026, 3, 31), _NOW
+    )
+    old_id = _insert_catalog_5_snapshot(test_database_url, made.snapshot.id)
+    old_before = _raw(test_database_url, old_id)
+    old = use_cases.snapshot(runtime.securities, runtime.evidence, security_id, old_id)
+
+    assert response.status_code == 200, response.text
+    row = _row(response.json(), "leaserente", "2025")
+    assert (row["status"], row["usable"]) == ("leidend", True)
+    assert made.snapshot.catalog_version == 6
+    (value,) = [v for v in made.snapshot.values if v.concept == "leaserente"]
+    assert (value.value, [s.source for s in value.sources]) == (Decimal(465), ["esef"])
+    # Een snapshot onder catalogusversie 5 houdt zijn versie en zijn begrippen.
+    assert old.catalog_version == 5
+    assert [v.concept for v in old.values if v.value == Decimal(465)] == ["rentelasten_splitsing"]
+    assert "leaserente" not in {c.concept for c in old.completeness.combinations}
+    assert _raw(test_database_url, old_id) == old_before
+
+
+def _insert_catalog_5_snapshot(url: str, source: UUID) -> UUID:
+    """Een snapshot zoals catalogusversie 5 het schreef: de leaserente onder de vervallen
+    sleutel `rentelasten_splitsing`."""
+    new_id = uuid4()
+    engine = create_engine(url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO evidence.snapshots (id, company_id, reference_date, "
+                    "catalog_version, outcome, fingerprint, snapshot_values, completeness, "
+                    "recorded_at) SELECT :new_id, company_id, reference_date, 5, outcome, "
+                    "'oud-' || CAST(:new_id AS text), "
+                    "CAST(replace(snapshot_values::text, '\"leaserente\"', "
+                    "'\"rentelasten_splitsing\"') AS jsonb), "
+                    "CAST(replace(completeness::text, '\"leaserente\"', "
+                    "'\"rentelasten_splitsing\"') AS jsonb), "
+                    "recorded_at FROM evidence.snapshots WHERE id = :source"
+                ),
+                {"new_id": new_id, "source": source},
+            )
+    finally:
+        engine.dispose()
+    return new_id
+
+
 def _raw(url: str, snapshot_id: UUID) -> object:
     return _scalar(
         url,
