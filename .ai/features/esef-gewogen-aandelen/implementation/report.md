@@ -84,6 +84,33 @@ en 200. Zonder bereik falen de Ahold-test en de gevallen 49 en 201.
 Ahold blijft 901/905 (2025) en 930/933 (2024): de synthetische Ahold-test met jaartallen als
 kolomkop slaagt, en de proef op het echte bestand hieronder is na het herstel herhaald.
 
+## Herstelronde 2 (R2-F1)
+
+Geschonden regel: de kolombinding uit keuze 3 en de Beschermde invariant. Een kandidaat telt
+alleen in de NI-kolom van zijn boekjaar. `_TableCells` negeerde `rowspan`. Een cel in een
+volgende rij kreeg daardoor een te lage kolom, en een aantal uit de vergelijkende kolom kwam in
+de NI-kolom terecht.
+
+Herstel in `backend/src/aimm/evidence/normalization.py`, commit `c7b4cdd`:
+
+- `_TableCells` houdt per open tabel bij welke kolommen een `rowspan` uit een eerdere rij bezet,
+  tot en met de laatste rij van die span. Een nieuwe cel schuift voorbij die kolommen, zoals het
+  HTML-tabelmodel voorschrijft. Een cel met `rowspan` en `colspan` bezet alle kolommen van haar
+  breedte.
+- `_colspan` is `_span` geworden, voor `colspan` en `rowspan`. Een onleesbare waarde telt als 1.
+  `rowspan="0"` loopt door tot het einde van de tabel, `colspan="0"` telt als 1 (HTML). Beide
+  zijn begrensd door `_MAX_SPAN` (1000, de oude `_MAX_COLSPAN`).
+
+Regressiebewijs in `test_rowspan_houdt_het_aantal_in_de_kolom_van_ni`:
+
+| Geval | Op oude code (`5882844`) | Na herstel |
+|---|---|---|
+| De reproductie uit R2-F1: rowspan 2 in kolom 1, NI 2,264 en aantallen 901/903 | faalt (903000000) | 901000000 |
+| Rowspan 3 met colspan 2; de laatste rij van de span heeft een extra cel "902" in kolom 5, de rij daarna weer vier cellen vanaf kolom 1 | faalt | 901000000 |
+
+Het tweede geval faalt ook bij een span die één rij te kort of te lang meetelt: dan komt "902"
+in de NI-kolom en zijn er twee passende waarden.
+
 ## Proef op het echte bestand
 
 De filing 23719 van Ahold (xBRL-JSON, openbaar, met curl opgehaald in `artifacts/esef-data/`)
@@ -116,6 +143,17 @@ Herstelronde 1, start `29c8278`, herstelcommit `a662acd`:
 | Regressie op oude code | `pytest -q tests/test_esef_gewogen_aandelen.py` met `normalization.py` van `29c8278` | 1 | `7 failed, 24 passed`: precies de nieuwe gevallen |
 | F2.6 | `sh scripts/verify-f2.6.sh` op `a662acd` | 0 | `Bronversie a662acd…, werkboom schoon`, `F2.6 VERIFICATIE GESLAAGD`, `artifacts/verify-f2.6-20261115T193217Z.log` |
 
+Herstelronde 2, start `5882844`, herstelcommit `c7b4cdd`:
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Selectie | `sh scripts/verify-select.sh 58828448` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| Lint, format, typen | `uv run ruff format --check src tests`, `ruff check src tests`, `mypy` op de twee gewijzigde bestanden | 0 | `83 files already formatted`, `All checks passed!`, `Success: no issues found in 2 source files` |
+| Unittests | `uv run --locked pytest -q -m "not integration"` | 0 | `362 passed, 156 deselected` |
+| Regressie op oude code | `pytest -q tests/test_esef_gewogen_aandelen.py` met `normalization.py` van `5882844` | 1 | `2 failed, 31 passed`: precies de nieuwe gevallen |
+| Ahold, echt bestand | `artifacts/esef-scripts/ahold.py artifacts/esef-data/ahold-2025.json` | 0 | 901000000/905000000 (2025), 930000000/933000000 (2024), 25 waarnemingen voor 2025-12-28 |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `c7b4cdd` | 0 | `Bronversie c7b4cdd…, werkboom schoon`, `F2.6 VERIFICATIE GESLAAGD`, `artifacts/verify-f2.6-20261115T195442Z.log` |
+
 `check.sh` en de volledige integratiesuite (`test`) heeft de bouwer in de lus niet gedraaid;
 de server draait ze. `verify-esef-live.sh` (acceptatietest eigenaar) is ook niet gedraaid.
 
@@ -123,3 +161,4 @@ Zelfcontrole: 2 punten hersteld (Correct: het bronpad liet het quotiënt als "-1
 van "-1,000"; het testgeval voor een negatief aantal was ontaard, omdat NI en aantal gelijk waren).
 Zelfcontrole herstelronde 1: geen. Consistent: de docstring van `weighted_shares` volgt het
 bereik en de structuureis. Compleet: `grep` op `labels` en `year_columns` vindt niets meer.
+Zelfcontrole herstelronde 2: geen. Compleet: `grep` op `_colspan` en `_MAX_COLSPAN` vindt niets meer.
