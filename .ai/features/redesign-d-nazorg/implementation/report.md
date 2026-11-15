@@ -124,3 +124,30 @@ Erwin besliste over beide tegenspraken; `spec.md` is daarop aangepast, de code n
   dividend zonder geleverde valuta verandert, volgens Resultaat §2.
 - **R2-F2.** De zoekopdracht van Meetbare acceptatie 3 is beperkt tot `-- backend frontend`.
   De eis dat `market_summary` geen ruwe levering leest blijft staan.
+
+## Herstelronde 3 (R3-F1)
+
+R3-F1 is een tegenspraak in de geaccepteerde spec (SHA-256 `825254f7…`). De code is daarom
+niet aangepast.
+
+- **Wat verandert.** Run 146 zette in `market_summary` de valuta van elk dividend zonder
+  geleverde valuta op `None`, vóór `dividend_years` én `latest_dividend`. Daardoor was ook
+  `latest.currency` `None` als het laatste dividend geen valuta had (toenmalige test:
+  `assert latest.currency is None`). Nu dat vervalt, draagt `latest.currency` in dat geval de
+  valuta van de notering (`backend/src/aimm/evidence/api.py:1891-1902`, `latest_dividend`).
+- **Waarom niet te herstellen.** De opgeslagen feiten dragen geen valutaherkomst:
+  `_dividends` in `normalization.py` vult de valuta van de notering in, en `CapitalAction`
+  heeft geen veld dat zegt of de valuta geleverd was. Het onderscheid kan dus alleen uit de
+  ruwe levering komen. Resultaat §2 en Meetbare acceptatie 3 verbieden dat lezen in
+  `market_summary`. Een veld voor de herkomst vraagt een wijziging aan normalisatie of
+  database, die de eerste invariant verbiedt. De invariant staat alleen een gewijzigd
+  jaartotaal toe. Elke code voldoet dus aan hoogstens één van beide eisen.
+- **Besluit nodig van de eigenaar.** Aanbeveling: de eerste invariant ook `latest.currency`
+  laten noemen ("alleen het jaartotaal en de valuta van het laatste dividend bij een dividend
+  zonder geleverde valuta veranderen"). Dat volgt dezelfde reden als Aanleiding 2: de
+  normalisatie vult de valuta van de notering in, en op aimm-dev hebben alle 20
+  dividendrijen van Ahold een valuta. Alternatief: het tweede lezen voor alleen het laatste
+  dividend terugzetten; dan moeten Resultaat §2 en Meetbare acceptatie 3 wijken.
+
+Controles: geen; deze ronde wijzigt alleen dit verslag.
+Zelfcontrole: geen.
