@@ -100,3 +100,57 @@ Bewijs:
   exit 0, 15 passed (`artifacts/r1-delete-tests.log`).
 
 Zelfcontrole: geen.
+
+## Herstelronde 2 (R2-F1)
+
+Startcommit `6404a1d`; herstelcommit `d560234`.
+
+- Oorzaak: de twee functies waren elk los uitvoerbaar en niets verbond ze. De controle uit
+  ronde 1 keek alleen of de identiteit nog bestond. Na een losse `securities.delete_security`
+  accepteerde `evidence.delete_dossier` daarom elke scope, ook `(onderneming, NULL, {})`.
+  Andersom kon Securities ook zonder Evidence committen.
+- Herstel in migratie 0019 (nog niet uitgeleverd):
+  - `securities.delete_security` legt na het wissen de gewiste scope vast in de nieuwe tabel
+    `securities.dossier_deletions` (aandeel, onderneming, alle noteringen).
+  - `evidence.delete_dossier` verbruikt die toestemming alleen bij precies dezelfde
+    onderneming, hetzelfde aandeel en dezelfde set noteringen. Zonder passende toestemming in
+    de eigen transactie weigert ze; de controle op een opnieuw bestaande identiteit blijft.
+  - Een uitgestelde constraint-trigger (`securities.whole_dossier`) laat de commit falen zolang
+    een toestemming er nog staat. Met `SET CONSTRAINTS ALL IMMEDIATE` faalt de Securities-functie
+    direct. De tabel is dus na elke commit leeg.
+  - `aimm_app` krijgt geen recht op de tabel: `REVOKE ALL … FROM PUBLIC, aimm_app`. De
+    standaardrechten uit 0002 gaven anders `INSERT`; de nieuwe test ving dat.
+  - Securities verwijst nergens naar Evidence. Alleen de Evidence-functie leest en verbruikt de
+    Securities-toestemming. De Python-modulegrenzen en de API-keten zijn ongewijzigd.
+- `use_cases.py` (commentaar) en `ARCHITECTURE.md` beschrijven het nieuwe mechanisme.
+- Test `test_the_database_functions_only_delete_a_whole_dossier_together`, als `aimm_app`:
+  - Evidence zonder Securities, met alleen onderneming, alleen aandeel, alleen noteringen of de
+    volledige scope: weigert.
+  - De reproductie uit R2-F1 in één transactie (Securities, dan Evidence met
+    `(onderneming, NULL, {})`): weigert, niets gewijzigd.
+  - Na Securities een onvolledige of gemengde scope (geen noteringen, `NULL`, ander aandeel,
+    andere onderneming, een extra notering van het tweede aandeel): weigert.
+  - Securities in een eigen transactie (de reproductie met losse transacties): de commit faalt.
+    Twee aandelen via Securities en Evidence voor één ervan: de commit faalt.
+  - Zelf een toestemming invoegen: `permission denied`. Evidence twee keer: weigert. Met
+    `SET CONSTRAINTS ALL IMMEDIATE`: weigert.
+  - Na elke weigering is de hele database ongewijzigd. Daarna verwijdert de juiste combinatie
+    het dossier; alleen de notitie blijft (die wist Equity Intelligence), het tweede dossier is
+    ongewijzigd.
+- De volledige verwijdering via `DELETE /api/v1/securities/{id}` blijft groen in
+  `test_delete_removes_the_whole_dossier_and_leaves_the_other_untouched`. Die test vergelijkt
+  elke tabel, nu ook `securities.dossier_deletions`, en controleert dat het tweede dossier
+  ongewijzigd blijft. De vorige test op de identiteitscontrole is opgenomen in de nieuwe.
+
+Bewijs:
+
+- Eerst rood op de oude migratie: `docker compose run --build --rm test pytest -m integration -p no:cacheprovider -q tests/test_security_delete_integration.py`:
+  exit 1, `4 failed, 2 passed` (`artifacts/r2-red.log`).
+- `uv run ruff format --check . && uv run ruff check . && uv run mypy src tests` in `backend/`:
+  exit 0.
+- Op `d560234`: `docker compose run --build --rm test pytest -m integration -p no:cacheprovider -q tests/test_security_delete_integration.py tests/test_document_delete_integration.py`:
+  exit 0, `16 passed` (`artifacts/r2-delete-tests.log`).
+- `sh scripts/verify-select.sh 6404a1d`: alleen `check.sh` en `test`; die draait de server.
+
+Zelfcontrole: 1 punt hersteld (Correct: `aimm_app` kon via de standaardrechten van het schema
+een toestemming invoegen).
