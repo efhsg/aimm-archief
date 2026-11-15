@@ -41,3 +41,29 @@ ongewijzigd (alleen de koppeling verandert).
 
 - De live-proef (`verify-f2.9-live.sh`) is nog niet gedraaid; zij bewijst de afgeleide
   koppeling op echte data.
+
+## Herstelronde 1 (R1-F1)
+
+**Geschonden regel:** keuze 1 en Meetbare acceptatie 4. Een periode zonder sleutel koppelt
+alleen als precies één EODHD-sleutel binnen 7 dagen ligt. `_eodhd_links` haalde de vastgelegde
+sleutels weg vóór het tellen. Een nabije sleutel die expliciet bij een andere periode hoort,
+telde daardoor niet mee. Dan koppelde de tweede nabije sleutel toch.
+
+**Herstel** (`a7f99bd`, start `2b07565`): `_eodhd_links` telt eerst alle nabije sleutels van
+dezelfde soort, ook de vastgelegde. Daarna koppelt de enige nabije sleutel alleen als ze niet
+vastgelegd is en bij geen andere periode zonder sleutel past. De docstring zegt dat de
+vastgelegde sleutel meetelt. `test_zonder_sleutel_koppelt_niet_buiten_7_dagen_of_bij_twee_sleutels`
+dekt nu ook het gereproduceerde geval: 2024 legt `2025-12-31` vast, 2025 zonder sleutel heeft ook
+`2026-01-04` binnen 7 dagen en koppelt aan geen van beide.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Nieuwe assertie vóór herstel | `uv run pytest -q tests/test_bevestiging.py` (in `backend/`) | 1 | `1 failed, 16 passed`: de nieuwe assertie faalde |
+| Gerichte tests na herstel | idem | 0 | `17 passed` |
+| Unit-tests backend | `uv run pytest -q -m "not integration"` | 0 | `316 passed, 151 deselected` |
+| Lint, formattering en typen | `uv run ruff check src tests`, `uv run ruff format --check src tests`, `uv run mypy` op de gewijzigde bestanden | 0 | geen bevindingen |
+| Selectie op de herstel-diff | `sh scripts/verify-select.sh 2b07565` | 0 | alleen `check.sh` en `test`; die draait de server |
+
+Zelfcontrole herstel-diff: geen punten. Doorgelopen: één nabije sleutel die vastgelegd is
+(geen koppeling, zoals in `test_een_vastgelegde_sleutel_gaat_voor`), twee nabije sleutels
+waarvan één vastgelegd (geen koppeling) en een vrije enige sleutel (koppeling).
