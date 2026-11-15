@@ -411,6 +411,7 @@ class _FixedReader(DocumentReader):
         return ExtractedText("test", "1", self._items)
 
 
+@pytest.mark.schema_wijziging
 @_FAILURES
 def test_a_failed_write_or_commit_keeps_the_previous_passages_whole(
     make_client: Callable[[PdfText | None], tuple[Runtime, TestClient]],
@@ -435,6 +436,7 @@ def test_a_failed_write_or_commit_keeps_the_previous_passages_whole(
     assert _stored(test_database_url) == before
 
 
+@pytest.mark.schema_wijziging
 @_FAILURES
 def test_a_failed_write_or_commit_ends_in_mislukt_after_rollback(
     make_client: Callable[[PdfText | None], tuple[Runtime, TestClient]],
