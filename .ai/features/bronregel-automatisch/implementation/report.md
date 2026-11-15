@@ -108,7 +108,7 @@ blokkeerde dan de waarde, en `_confirmed_value` zette haar als bron in het snaps
   met alleen F2 als bron, een falende controle van F2 blokkeert. Vóór het herstel faalde F0
   en F1; daarna groen. De fixtures in `test_snapshot.py` die `Confirmation` direct bouwen,
   zetten `counted` zoals `confirm` dat doet.
-- Niet gewijzigd: een keuze (`_chosen_value`) houdt alle dragende bronwaarden; de regel
+- Niet gewijzigd in deze ronde: een keuze (`_chosen_value`) houdt alle dragende bronwaarden; de regel
   over de getelde filing geldt voor automatisch tellen.
 
 | Controle | Commando | Exit | Uitkomst |
@@ -130,3 +130,31 @@ twee fixtures in `test_snapshot.py`.
   dus in de praktijk verandert dit weinig.
 - De live-proef (`verify-f2.9-live.sh`) is nog niet gedraaid. Ze verwacht dat filing 23719
   geen D&A-waarde voor 2024 heeft; canonieke validatie §4 noemt D&A niet getagd.
+
+## Herstelronde 3 (R2-F1)
+
+Geschonden regel: Resultaat en Meetbare acceptatie 3, "een controleblokkade geldt alleen als
+de controle van de getelde filing faalt". Bij een keuze voor de getelde filing F2 nam
+`_chosen_value` elke gelijke ESEF-waarde als dragende bron op, ook die van de oudere filing
+F0; haar falende controle maakte snapshot en overzicht ongeldig.
+
+- `_chosen_value` neemt een ESEF-waarde alleen als dragende bron op als haar filing telt
+  (`Confirmation.counted`), zoals `_confirmed_value`. De gekozen bron zelf draagt altijd.
+  `snapshot_observations` en het overzicht volgen daarmee.
+- `_confirmation` zet `counted` ook bij een conflict met een afwijkende documentwaarde, als
+  de getelde filings eenduidig zijn. Zo blijven bij een keuze in dat conflict gelijke
+  filings zonder herpresentatie dragende bron, zoals vóór deze ronde. Bij een conflict
+  zonder eenduidige telling (gelijk periode-einde) draagt alleen de gekozen filing.
+- Nieuwe test `test_lev2_ac3_bij_een_keuze_draagt_een_oudere_filing_niet`: dezelfde drie
+  filings als de AC3-test, met een keuze voor F2. Falende controle van F0 of F1: beschikbaar;
+  van F2: ongeldig; bron steeds alleen F2. Vóór het herstel faalden alle drie gevallen.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Unit-tests backend | `uv run pytest -q -m "not integration"` | 0 | `326 passed, 151 deselected` (`artifacts/r3-pytest.log`) |
+| Lint, format en typen backend | `uv run ruff format --check src tests`, `ruff check`, `mypy src tests` | 0 | geen bevindingen; mypy `82 source files` |
+| Selectie herstel-diff | `sh scripts/verify-select.sh 893767b` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `af0dded` | 0 | `F2.6 VERIFICATIE GESLAAGD` (`artifacts/r3-verify-f2.6.log`) |
+
+Zelfcontrole: geen punten. Correct: keuze voor F0 (niet geteld) laat F0 dragen via de
+gekozen bron, F2 via `counted`; een keuze zonder bevestiging (`None`) draagt alleen zelf.
