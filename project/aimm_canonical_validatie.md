@@ -485,10 +485,10 @@ Securities-model mag na deze validatie worden vervangen
    **Bronregel `esef-leidend-2`** (besluit Erwin, 15 november 2026): `leidend` betekent
    één bronsoort die automatisch telt, zonder keuze. Bij een herpresentatie binnen ESEF
    telt de filing over de laatste verslagperiode (het periode-einde van de rapportage); een
-   melding noemt elke filing met haar waarde en welke telt. Twee filings met hetzelfde
-   laatste periode-einde en verschillende waarden blijven een conflict, net als een
-   afwijkende actieve documentwaarde. Een controleblokkade geldt alleen als de controle van
-   een filing met de getelde waarde faalt. Een EODHD-jaarwaarde zonder ESEF- en
+   melding noemt elke filing met haar waarde en welke telt. Per periode-einde telt de
+   laatst geregistreerde filing (de selectie van `reports()`). Een afwijkende actieve
+   documentwaarde blijft een conflict. Een controleblokkade geldt alleen als de controle van
+   de getelde filing faalt. Een EODHD-jaarwaarde zonder ESEF- en
    documentwaarde is `leidend` en telt automatisch, bij een boekjaar (stroom) of op een
    boekjaareinde (stand); een EODHD-kwartaalwaarde blijft `één bron`. Een bestaand
    snapshot behoudt zijn eigen bronregel. Documentextractie en kalenderautomatisering

@@ -569,9 +569,8 @@ docker compose run --rm api aimm bevestiging <effect-id>
   **leidend** en telt automatisch, of **bevestigd** als EODHD of een document dezelfde
   waarde geeft. Een afwijkende EODHD-waarde is een informatieve melding, geen conflict. Bij
   een herpresentatie tussen filings telt de filing over de laatste verslagperiode; een
-  melding noemt elke filing met haar waarde. Een afwijkende actieve documentwaarde, of twee
-  filings met hetzelfde laatste periode-einde en verschillende waarden, is een
-  **conflict**. Zonder ESEF gelden de regels van F2.9: **conflict** (twee waarden
+  melding noemt elke filing met haar waarde. Per periode-einde telt de laatst geregistreerde
+  filing. Een afwijkende actieve documentwaarde is een **conflict**. Zonder ESEF gelden de regels van F2.9: **conflict** (twee waarden
   verschillen, ook binnen EODHD of de documenten), **bevestigd** (minstens twee
   bronsoorten, alle waarden gelijk) of **één bron**. Uitzondering: een EODHD-jaarwaarde
   zonder andere bron is **leidend** en telt automatisch; een EODHD-kwartaalwaarde blijft
