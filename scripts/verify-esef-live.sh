@@ -8,7 +8,8 @@
 # netwerk: elke netwerkaanroep vanuit Python faalt en wordt geteld; de database loopt via
 # libpq en blijft bereikbaar. Het teruglezen controleert alle waarden van de eigenaartest
 # (deze filing en haar vergelijkende cijfers), met de code van deze werkboom en zonder
-# bestand buiten Git.
+# bestand buiten Git. Daarna zoekt `aimm identiteit zoek` (GLEIF en het register, spec
+# identiteit-op-isin) op een naam die GLEIF niet letterlijk kent; de ISIN vindt de LEI.
 # Log: artifacts/verify-esef-live-<UTC>.log. Gebruik: sh scripts/verify-esef-live.sh
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-esef-live.sh' >&2; exit 2; }
@@ -98,5 +99,11 @@ value 2024-12-29 liquide_middelen 6157
 concepts=$(grep -c "^WAARDE $filing 2025-12-28 " "$out")
 [ "$concepts" -eq 19 ] || fail "verwacht 19 begrippen voor 2025-12-28, gevonden $concepts"
 
+begin "Rapportage-identiteit zoeken op naam en ISIN bij GLEIF en het register"
+run dc run --rm -T api aimm identiteit zoek "Koninklijke Ahold Delhaize NV" --isin NL0011794037 \
+    || fail "zoeken exit $rc"
+expect_regex "^\* esef $lei "
+expect "Voorgeselecteerd: esef $lei"
+
 source_commit end
-say "VERIFICATIE GESLAAGD: filing $filing geïmporteerd en met geblokkeerd netwerk teruggelezen"
+say "VERIFICATIE GESLAAGD: filing $filing geïmporteerd, met geblokkeerd netwerk teruggelezen en identiteit op ISIN gevonden"
