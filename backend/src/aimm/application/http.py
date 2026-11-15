@@ -538,12 +538,12 @@ class ConfirmationRowResponse(BaseModel):
     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
     als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.
 
-    Bronregel esef-leidend-1, zoals Evidence haar afleidt: `automatic` of ESEF hier
-    automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een informatief
-    EODHD-verschil, `checks` de ESEF-controles over deze periode, `blocked` een open
-    controleblokkade, `block_lifted` een blokkade die een documentwaarde opheft, `usable` of
-    een nieuw snapshot hier een bruikbare waarde opneemt en `attention` waarom de combinatie
-    aandacht nodig heeft."""
+    Bronregel esef-leidend-2, zoals Evidence haar afleidt: `automatic` of de bronsoort van de
+    eerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een
+    informatief EODHD-verschil of een herpresentatie met de filing die telt, `checks` de
+    ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
+    blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
+    waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."""
 
     concept: str
     unit: Literal["bedrag", "aantal"]

@@ -28,7 +28,8 @@ const SOURCE_LABEL: Record<SnapshotValueInfo["sources"][number]["source"], strin
   esef: "ESEF", eodhd: "EODHD", document: "document",
 };
 const STATUSES: readonly CombinationInfo["status"][] = ["ontbrekend", "conflicterend", "ongeldig", "beschikbaar"];
-// De bronregel waaronder een bevestigde opname met ESEF automatisch is (geen keuze).
+// De eerste bronregel: alleen een bevestigde opname met ESEF is automatisch (geen keuze).
+// Onder een latere bronregel is elke bevestigde opname automatisch.
 const ESEF_RULE = "esef-leidend-1";
 
 // Vandaag zoals de API het rekent (UTC), zodat de standaardpeildatum nooit in de toekomst ligt.
@@ -71,6 +72,7 @@ function provenance(value: SnapshotValueInfo, rule: string | null): string {
   const label = source ? SOURCE_LABEL[source] : value.origin;
   if (value.document_confirmed) return `${label}, met documentonderbouwing`;
   if (rule === ESEF_RULE && source === "esef") return "ESEF, automatisch";
+  if (rule !== null && rule !== ESEF_RULE && value.origin === "bevestigd") return `${label}, automatisch`;
   return label;
 }
 

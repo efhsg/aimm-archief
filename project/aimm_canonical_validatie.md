@@ -425,7 +425,8 @@ Securities-model mag na deze validatie worden vervangen
     Sinds ESEF leidend (bronregel `esef-leidend-1`) neemt een nieuw snapshot zonder keuze
     elke automatisch bruikbare waarde op: een eenduidige ESEF-waarde (`leidend`, of
     `bevestigd` met een gelijke tweede bron) zonder controleblokkade, of zonder ESEF twee
-    gelijke bronsoorten. De herkomst is dan steeds `bevestigd`, met alleen de bronwaarden
+    gelijke bronsoorten; sinds `esef-leidend-2` ook de getelde filing bij een
+    herpresentatie en een EODHD-jaarwaarde zonder andere bron. De herkomst is dan steeds `bevestigd`, met alleen de bronwaarden
     die de opgenomen waarde dragen; een afwijkende EODHD-waarde niet. `document_confirmed`
     is alleen waar als een actieve documentwaarde de waarde draagt. Het snapshot bewaart
     de bronregel en de uitkomst van de rekencontrole per filing en jaarperiode
@@ -479,7 +480,18 @@ Securities-model mag na deze validatie worden vervangen
    informatief EODHD-verschil opgeheven. Gelijke bronwaarden behouden de status
    `bevestigd`; bruikbaar ESEF zonder gelijke tweede bron krijgt `leidend`.
    De beperkte uitwerking staat in de [spec ESEF leidend](../.ai/features/.archive/esef-leidend/spec.md).
-   Bestaande snapshots worden niet herberekend. Documentextractie en kalenderautomatisering
+   Bestaande snapshots worden niet herberekend.
+
+   **Bronregel `esef-leidend-2`** (besluit Erwin, 15 november 2026): `leidend` betekent
+   één bronsoort die automatisch telt, zonder keuze. Bij een herpresentatie binnen ESEF
+   telt de filing over de laatste verslagperiode (het periode-einde van de rapportage); een
+   melding noemt elke filing met haar waarde en welke telt. Twee filings met hetzelfde
+   laatste periode-einde en verschillende waarden blijven een conflict, net als een
+   afwijkende actieve documentwaarde. Een controleblokkade geldt alleen als de controle van
+   een filing met de getelde waarde faalt. Een EODHD-jaarwaarde zonder ESEF- en
+   documentwaarde is `leidend` en telt automatisch, bij een boekjaar (stroom) of op een
+   boekjaareinde (stand); een EODHD-kwartaalwaarde blijft `één bron`. Een bestaand
+   snapshot behoudt zijn eigen bronregel. Documentextractie en kalenderautomatisering
    zijn hiermee niet opgedragen; de bronregel voor automatische documentextractie blijft open.
 
    **Historische grondslag:** vóór deze aanscherping telde ESEF pas bij twee gelijke
@@ -535,7 +547,9 @@ eigen lijst. Per snapshot:
    **conflicterend**; een ESEF-waarde die een mislukte of foute rekencontrole blokkeert,
    zonder gelijke documentwaarde, is **ongeldig** met de controle als reden. Een gekozen
    ESEF-waarde telt zonder document als geen controle in haar periode faalt; een gekozen
-   EODHD-waarde vraagt nog steeds een gelijke documentwaarde. Het snapshot mag onvolledig
+   EODHD-waarde vraagt nog steeds een gelijke documentwaarde. Sinds `esef-leidend-2` telt
+   een automatisch opgenomen EODHD-jaarwaarde zonder andere bron via de bronregel, ook bij
+   verwachte bron E→D; een leveranciersnul blijft onbevestigd. Het snapshot mag onvolledig
    blijven; een blokkade houdt nooit het hele snapshot tegen.
 
 Toets voor F2.7 ([plan van aanpak](aimm_plan_van_aanpak.md)): een volledig

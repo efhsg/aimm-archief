@@ -3,7 +3,7 @@
 Risico's: een waarde die als bevestigd telt terwijl de bronnen verschillen (ook binnen één
 bron, of in valuta), een koppeling die een periode uit datums afleidt in plaats van uit de
 vastgelegde kalender, een ingetrokken waarneming die toch meetelt, en een stille nul.
-Naast ESEF is EODHD informatief (esef-leidend-1): geen conflict, wel een melding.
+Naast ESEF is EODHD informatief (esef-leidend-2): geen conflict, wel een melding.
 """
 
 from datetime import UTC, date, datetime
@@ -119,7 +119,7 @@ def test_eodhd_verschil_naast_esef_is_informatief_en_esef_leidt() -> None:
 
     assert (item.status, item.reason, item.automatic) == ("leidend", None, True)
     assert item.notice == "EODHD wijkt af, informatief: boekjaar 101 EUR; ESEF 100 EUR telt"
-    assert (alone.status, alone.automatic) == ("één bron", False)  # alleen EODHD telt niet
+    assert (alone.status, alone.automatic) == ("leidend", True)  # EODHD-jaarwaarde alleen telt
 
 
 def test_herpresentatie_binnen_esef() -> None:
@@ -181,7 +181,7 @@ def test_koppeling_alleen_via_de_vastgelegde_kalender() -> None:
     result = confirm((YEAR,), [calendar_year, other_start, stand, stand_elsewhere])
 
     assert [(c.concept, c.period, c.on_date, c.status) for c in result.confirmations] == [
-        ("netto_omzet", YEAR.period, None, "één bron"),
+        ("netto_omzet", YEAR.period, None, "leidend"),
         ("liquide_middelen", None, date(2025, 12, 28), "leidend"),
     ]
     assert result.uncoupled == (other_start, stand_elsewhere)
@@ -212,10 +212,8 @@ def test_zonder_sleutel_koppelt_eodhd_op_de_einddatum() -> None:
     stock = confirm((YEAR_2025,), [eodhd("liquide_middelen", "7")])
     pair = confirm((YEAR_2025,), [esef("netto_omzet", "100"), eodhd("netto_omzet", "100.0")])
 
-    assert [(c.period, c.status) for c in flow.confirmations] == [(YEAR_2020.period, "één bron")]
-    assert [(c.on_date, c.status) for c in stock.confirmations] == [
-        (date(2025, 12, 28), "één bron")
-    ]
+    assert [(c.period, c.status) for c in flow.confirmations] == [(YEAR_2020.period, "leidend")]
+    assert [(c.on_date, c.status) for c in stock.confirmations] == [(date(2025, 12, 28), "leidend")]
     assert [c.status for c in pair.confirmations] == ["bevestigd"]
     assert flow.uncoupled == stock.uncoupled == pair.uncoupled == ()
 

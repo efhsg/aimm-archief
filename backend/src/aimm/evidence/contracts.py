@@ -376,8 +376,10 @@ class Observation:
     kwartaalrij komt, ook als het een stand op een boekjaareinde is. `conflicting` zegt dat
     de bronnen verschilden en een leverancierswaarde is gekozen (F2.9): die telt, ongeacht de
     verwachte bron, alleen met `document_confirmed`. `esef` zegt dat een ESEF-waarde de
-    waarde draagt (esef-leidend-1): die telt via haar eigen bronregel, ook bij verwachte bron
-    D of E→D, en een ESEF-nul is geen leveranciersnul. `blocked` noemt een mislukte of foute
+    waarde draagt (esef-leidend-2): die telt via haar eigen bronregel, ook bij verwachte bron
+    D of E→D, en een ESEF-nul is geen leveranciersnul. `leading` zegt dat een EODHD-jaarwaarde
+    zonder andere bron automatisch telt (esef-leidend-2): ook bij verwachte bron E→D, maar een
+    leveranciersnul blijft onbevestigd. `blocked` noemt een mislukte of foute
     controle; zonder `document_confirmed` maakt die de waarde ongeldig.
     Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
     verwijst dan naar die reeks.
@@ -396,6 +398,7 @@ class Observation:
     conflicting: bool = False
     esef: bool = False
     blocked: tuple[str, ...] = ()
+    leading: bool = False
 
     def __post_init__(self) -> None:
         if (self.period is None) == (self.on_date is None):
@@ -404,7 +407,7 @@ class Observation:
 
 @dataclass(frozen=True, slots=True)
 class Ruling:
-    """Een combinatie zonder opgenomen waarde die toch niet ontbreekt (esef-leidend-1): een
+    """Een combinatie zonder opgenomen waarde die toch niet ontbreekt (esef-leidend-2): een
     onopgelost conflict (`conflicterend`) of een door een controle afgekeurde ESEF-waarde
     (`ongeldig`), met reden."""
 
@@ -1022,11 +1025,13 @@ class PeriodProposal:
 SourceKind = Literal["esef", "eodhd", "document"]
 # De bronsoorten waarvan een handmatige waarneming een waarde kan betwisten.
 DisputableSource = Literal["esef", "eodhd"]
-# `leidend` (bronregel esef-leidend-1): een eenduidige ESEF-waarde zonder gelijke tweede bron;
-# zij telt automatisch. Niet opgeslagen: de status wordt bij elk lezen afgeleid.
+# `leidend` (bronregel esef-leidend-2): één bronsoort telt automatisch, zonder keuze: een
+# eenduidige ESEF-waarde (bij een herpresentatie die van de laatste verslagperiode) zonder
+# gelijke tweede bron, of een EODHD-jaarwaarde zonder andere bron. Niet opgeslagen: de
+# status wordt bij elk lezen afgeleid.
 ConfirmationStatus = Literal["conflict", "bevestigd", "leidend", "één bron"]
 # De versie van de bronregel; staat bij elk nieuw snapshot in de volledigheids-JSON.
-SOURCE_RULE = "esef-leidend-1"
+SOURCE_RULE = "esef-leidend-2"
 # De ene rekenrelatie op opgeslagen ESEF-filings, en de begrippen die zij blokkeert.
 CHECK_RELATION = "omzet_kostprijs_brutomarge"
 CHECKED_CONCEPTS = ("netto_omzet", "brutomarge")
@@ -1095,11 +1100,15 @@ class SourceValue:
 class Confirmation:
     """Bevestigingsstatus van één begrip over een periode (stroom) of op een datum (stand).
 
-    `reason` staat er alleen bij een conflict. Met een ESEF-waarde (esef-leidend-1) is een
-    afwijkende EODHD-waarde informatief: `notice` noemt haar, zonder conflict. `checks` zijn
+    `reason` staat er alleen bij een conflict. Met een ESEF-waarde (esef-leidend-2) is een
+    afwijkende EODHD-waarde informatief: `notice` noemt haar, zonder conflict, net als een
+    herpresentatie met de filing die telt. `checks` zijn
     de controles van de geselecteerde filings over deze periode; `blocked` noemt een
     mislukte of foute controle die de automatische opname tegenhoudt, omdat geen actieve
-    documentwaarde gelijk is aan de ESEF-waarde.
+    documentwaarde gelijk is aan de ESEF-waarde. `counted` zijn de filing-ID's waarvan de
+    ESEF-waarde telt: bij een herpresentatie alleen die over de laatste verslagperiode. Bij
+    een conflict met een afwijkende documentwaarde staan ze er ook, voor een latere keuze;
+    zijn ze niet eenduidig, dan is `counted` leeg.
     """
 
     concept: str
@@ -1111,6 +1120,7 @@ class Confirmation:
     notice: str | None = None
     checks: tuple[FilingCheck, ...] = ()
     blocked: str | None = None
+    counted: tuple[str, ...] = ()
 
     @property
     def automatic(self) -> bool:
@@ -1299,7 +1309,7 @@ class OverviewRow:
 
     `notice` en `checks` komen uit de bevestiging; `blocked` is een open controleblokkade,
     `block_lifted` een blokkade die een documentwaarde in de opgenomen waarde opheft (geen
-    aandachtspunt). `automatic`: leidend zonder blokkade, dus ESEF telt automatisch, zonder
+    aandachtspunt). `automatic`: leidend zonder blokkade, dus die bronsoort telt automatisch, zonder
     keuze. `usable`: een nieuw snapshot neemt hier een bruikbare waarde op (automatisch of
     door de actuele keuze). `attention` noemt waarom de combinatie aandacht nodig heeft: een
     onopgelost conflict, een controleblokkade, een vervallen keuze of een ontbrekende waarde

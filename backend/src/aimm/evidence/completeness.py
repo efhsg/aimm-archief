@@ -18,11 +18,16 @@ gaat voor.
 snapshot opneemt; `snapshot_observations` en `snapshot_rulings` maken daar de invoer voor
 de controle van.
 
-Bronregel esef-leidend-1: een eenduidige ESEF-waarde telt zonder keuze (`leidend`, of
-`bevestigd` met een gelijke tweede bron); EODHD is naast ESEF informatief. Een afwijkende
-actieve documentwaarde of herpresentatie is een conflict. Een mislukte of foute
-rekencontrole (`FilingCheck`) blokkeert omzet en brutomarge van die periode, tenzij een
-gelijke actieve documentwaarde de waarde draagt. Zonder ESEF gelden de regels van F2.9.
+Bronregel esef-leidend-2: een eenduidige ESEF-waarde telt zonder keuze (`leidend`, of
+`bevestigd` met een gelijke tweede bron); EODHD is naast ESEF informatief. Bij een
+herpresentatie telt de filing over de laatste verslagperiode (periode-einde van de
+rapportage), met een melding; twee filings met hetzelfde laatste periode-einde en
+verschillende waarden, of een onbekend periode-einde, zijn een conflict. Een afwijkende
+actieve documentwaarde is een conflict. Een mislukte of foute rekencontrole (`FilingCheck`)
+van een filing die de getelde waarde levert, blokkeert omzet en brutomarge van die periode,
+tenzij een gelijke actieve documentwaarde de waarde draagt. Zonder ESEF gelden de regels
+van F2.9, met één uitzondering: een eenduidige EODHD-jaarwaarde zonder andere bron is
+`leidend` en telt zonder keuze; een EODHD-kwartaalwaarde blijft `één bron`.
 
 `overview` (F2.9) zet de bevestiging naast de vereiste combinaties, de ingetrokken
 waarnemingen en de keuzes, voor het overzicht in het dossier.
@@ -251,9 +256,14 @@ _QUARTERS = 4  # kwartalen in een boekjaar
 def _unconfirmed(concept: Concept, observation: Observation) -> bool:
     """Een E→D-waarde telt pas na bevestiging tegen het document, net als een kwartaalwaarde
     van de leverancier (R4: EODHD-kwartalen zijn E→D), ook bij een begrip met bron E, en
-    een bij een conflict gekozen leverancierswaarde (F2.9). Een ESEF-waarde telt via haar
-    eigen bronregel (esef-leidend-1)."""
-    if observation.source == "document" or observation.document_confirmed or observation.esef:
+    een bij een conflict gekozen leverancierswaarde (F2.9). Een ESEF-waarde en een leidende
+    EODHD-jaarwaarde tellen via de bronregel (esef-leidend-2)."""
+    if (
+        observation.source == "document"
+        or observation.document_confirmed
+        or observation.esef
+        or observation.leading
+    ):
         return False
     return (
         observation.conflicting
@@ -334,7 +344,7 @@ def _matches(observation: Observation, requirement: Requirement) -> bool:
 def _source_problems(concept: Concept, observation: Observation) -> list[str]:
     """R1 en R2: een onbevestigde leveranciersnul en een teken dat niet bij het begrip past;
     een gerapporteerde ESEF-nul is geen leveranciersnul. Daarnaast een controleblokkade
-    zonder documentonderbouwing (esef-leidend-1)."""
+    zonder documentonderbouwing (esef-leidend-2)."""
     problems: list[str] = []
     if observation.blocked and not observation.document_confirmed:
         problems += observation.blocked
@@ -499,6 +509,7 @@ def confirm(
     values: Iterable[SourceValue],
     manual: Iterable[ManualObservation] = (),
     checks: Iterable[FilingCheck] = (),
+    filing_ends: Mapping[str, date] | None = None,
 ) -> ConfirmationResult:
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
@@ -512,15 +523,18 @@ def confirm(
     passende periode telt niet mee en staat in `uncoupled`. Gelijk is numeriek gelijk met
     dezelfde eenheid en valuta, zonder afrondingsmarge.
 
-    Met een ESEF-waarde geldt esef-leidend-1 (zie de module); `checks` zijn de
-    rekencontroles van de geselecteerde filings, gekoppeld op begin en einde.
+    Met een ESEF-waarde geldt esef-leidend-2 (zie de module); `checks` zijn de
+    rekencontroles van de geselecteerde filings, gekoppeld op begin en einde, en
+    `filing_ends` het periode-einde per filing-ID (`ReportReference.period_end`), voor een
+    herpresentatie.
     """
     calendar = tuple(calendar)
     checks = tuple(checks)
+    ends = dict(filing_ends or {})
     values = tuple(values)
     links = _link_periods(_eodhd_links(calendar, values))
     periods = {(p.kind, p.start, p.end): p.period for p in calendar}
-    ends = {p.end for p in calendar}
+    period_ends = {p.end for p in calendar}
     groups: dict[tuple[str, _Target], list[SourceValue]] = {}
     uncoupled: list[SourceValue] = []
     documents = [document_value(o) for o in manual if o.withdrawn_at is None]
@@ -532,7 +546,7 @@ def confirm(
             period = links.get((observation.period_kind, observation.provider_key))
             target = period.end if period is not None and stock else period
         elif observation.period_start is None:
-            target = observation.provider_key if observation.provider_key in ends else None
+            target = observation.provider_key if observation.provider_key in period_ends else None
         else:
             # ESEF levert alleen jaarstromen; een documentstroom houdt haar eigen soort.
             kind = observation.period_kind if value.source == "document" else "boekjaar"
@@ -543,7 +557,8 @@ def confirm(
             groups.setdefault((observation.concept, target), []).append(value)
     order = sorted(groups, key=_combination_order)
     confirmations = [
-        _confirmation(concept, target, groups[concept, target], checks) for concept, target in order
+        _confirmation(concept, target, groups[concept, target], checks, ends)
+        for concept, target in order
     ]
     return ConfirmationResult(tuple(confirmations), tuple(sorted(uncoupled, key=_value_order)))
 
@@ -616,11 +631,25 @@ def _key(value: SourceValue) -> tuple[Decimal, str, str | None]:
 
 
 def _confirmation(
-    concept: str, target: _Target, values: list[SourceValue], checks: tuple[FilingCheck, ...]
+    concept: str,
+    target: _Target,
+    values: list[SourceValue],
+    checks: tuple[FilingCheck, ...],
+    filing_ends: Mapping[str, date],
 ) -> Confirmation:
-    values = sorted(
-        values, key=lambda v: (_SOURCE_ORDER[v.source], v.origin, v.observation.source_path)
-    )
+    """Esef-leidend-2 voor één combinatie. De ESEF-waarden staan op periode-einde van hun
+    filing, de laatste eerst: bij `leidend` en `bevestigd` staat de getelde waarde vooraan."""
+
+    def order(value: SourceValue) -> tuple[int, int, str, str]:
+        end = filing_ends.get(value.origin, date.min) if value.source == "esef" else date.min
+        return (
+            _SOURCE_ORDER[value.source],
+            -end.toordinal(),
+            value.origin,
+            value.observation.source_path,
+        )
+
+    values = sorted(values, key=order)
     period = target if isinstance(target, ReportingPeriod) else None
     on_date = None if isinstance(target, ReportingPeriod) else target
     if not any(v.source == "esef" for v in values):  # zonder ESEF: de regels van F2.9
@@ -628,36 +657,44 @@ def _confirmation(
             return Confirmation(
                 concept, period, on_date, "conflict", tuple(values), _conflict_reason(values)
             )
-        status: ConfirmationStatus = (
-            "bevestigd" if len({v.source for v in values}) > 1 else "één bron"
-        )
+        kinds = {v.source for v in values}
+        status: ConfirmationStatus = "bevestigd" if len(kinds) > 1 else "één bron"
+        if kinds == {"eodhd"} and any(v.observation.period_kind == "boekjaar" for v in values):
+            status = "leidend"  # een EODHD-jaarwaarde zonder andere bron telt (esef-leidend-2)
         return Confirmation(concept, period, on_date, status, tuple(values))
+    esef = [v for v in values if v.source == "esef"]
+    documents = [v for v in values if v.source == "document"]
+    counted = _counted(esef, filing_ends)
+    origins = {v.origin for v in (counted or esef)}
     relevant = _period_checks(concept, target, checks)
-    decisive = [v for v in values if v.source != "eodhd"]
-    esef = next(v for v in values if v.source == "esef")
-    blocking = [c for c in relevant if c.blocks]
-    supported = any(v.source == "document" and _key(v) == _key(esef) for v in values)
+    blocking = [c for c in relevant if c.blocks and c.report_id in origins]
+    lead = (counted or esef)[0]
+    supported = any(_key(v) == _key(lead) for v in documents)
     blocked = "; ".join(c.describe() for c in blocking) if blocking and not supported else None
-    if len({_key(v) for v in decisive}) > 1:
+    restated = _restatement(esef, lead, filing_ends) if counted is not None else None
+    if counted is None or any(_key(v) != _key(lead) for v in documents):
         return Confirmation(
             concept,
             period,
             on_date,
             "conflict",
             tuple(values),
-            _conflict_reason(decisive),
+            _conflict_reason([*(counted or esef), *documents]),
+            notice=restated,
             checks=relevant,
             blocked=blocked,
+            counted=tuple(sorted(origins)) if counted is not None else (),
         )
-    others = [v for v in values if v.source == "eodhd" and _key(v) != _key(esef)]
-    notice = (
+    others = [v for v in values if v.source == "eodhd" and _key(v) != _key(lead)]
+    informative = (
         "EODHD wijkt af, informatief: "
         + ", ".join(f"{v.observation.period_kind} {_show(v)}" for v in others)
-        + f"; ESEF {_show(esef)} telt"
+        + f"; ESEF {_show(lead)} telt"
         if others
         else None
     )
-    second = any(v.source != "esef" and _key(v) == _key(esef) for v in values)
+    notice = "; ".join(n for n in (restated, informative) if n is not None) or None
+    second = any(v.source != "esef" and _key(v) == _key(lead) for v in values)
     return Confirmation(
         concept,
         period,
@@ -667,6 +704,40 @@ def _confirmation(
         notice=notice,
         checks=relevant,
         blocked=blocked,
+        counted=tuple(sorted(origins)),
+    )
+
+
+def _counted(esef: list[SourceValue], filing_ends: Mapping[str, date]) -> list[SourceValue] | None:
+    """De ESEF-waarden die tellen, in de volgorde van `_confirmation`: alle bij één waarde;
+    bij een herpresentatie alleen die van de filing(s) over de laatste verslagperiode, ook
+    als een oudere filing dezelfde waarde geeft. None als dat
+    niet eenduidig is: een filing zonder bekend periode-einde, of verschillende waarden bij
+    het laatste periode-einde. `reports()` houdt per periode-einde één filing over; dat
+    laatste is dus één filing die zichzelf tegenspreekt."""
+    if len({_key(v) for v in esef}) == 1:
+        return esef
+    if any(v.origin not in filing_ends for v in esef):
+        return None
+    latest = max(filing_ends[v.origin] for v in esef)
+    newest = [v for v in esef if filing_ends[v.origin] == latest]
+    if len({_key(v) for v in newest}) > 1:
+        return None
+    return newest
+
+
+def _restatement(
+    esef: list[SourceValue], lead: SourceValue, filing_ends: Mapping[str, date]
+) -> str | None:
+    """De melding bij een herpresentatie: elke filing met haar waarde, en welke telt."""
+    if len({_key(v) for v in esef}) == 1:
+        return None
+    shown = ", ".join(
+        f"filing {v.origin} {_show(v)} (verslagperiode tot {filing_ends[v.origin]})" for v in esef
+    )
+    return (
+        f"herpresentatie: {shown}; filing {lead.origin} telt, want die gaat over de laatste "
+        "verslagperiode"
     )
 
 
@@ -787,9 +858,15 @@ def with_choices(
 
 
 def _decisive(item: Confirmation) -> tuple[SourceValue, ...]:
-    """De bronwaarden die tellen: naast een ESEF-waarde is EODHD informatief."""
+    """De bronwaarden die tellen: naast een ESEF-waarde is EODHD informatief, en bij een
+    herpresentatie telt alleen de ESEF-waarde vooraan (de laatste verslagperiode)."""
     if any(v.source == "esef" for v in item.values):
-        return tuple(v for v in item.values if v.source != "eodhd")
+        lead = _key(item.values[0])
+        return tuple(
+            v
+            for v in item.values
+            if v.source == "document" or (v.source == "esef" and _key(v) == lead)
+        )
     return item.values
 
 
@@ -826,18 +903,24 @@ def snapshot_observations(
 
     `document_confirmed` komt van de opgenomen waarde: alleen een gelijke actieve
     documentwaarde draagt haar. Een ESEF-waarde telt via haar eigen bronregel; een
-    mislukte of foute controle uit `checks` over haar periode maakt haar zonder
-    documentwaarde ongeldig, ook als een keuze haar draagt en de actuele bevestiging
-    geen ESEF-waarde meer heeft. Een gekozen EODHD-waarde telt alleen als een
-    documentwaarde gelijk was. Bij een keuze beslist alleen de gekozen bron uit `current`;
-    de andere dragende bronnen staan er voor de herkomst.
+    mislukte of foute controle uit `checks` over haar periode van een filing die de waarde
+    draagt, maakt haar zonder documentwaarde ongeldig, ook als een keuze haar draagt en de
+    actuele bevestiging geen ESEF-waarde meer heeft. Een automatisch opgenomen waarde van
+    alleen EODHD is een leidende jaarwaarde (`leading`). Een gekozen EODHD-waarde telt
+    alleen als een documentwaarde gelijk was. Bij een keuze beslist alleen de gekozen bron
+    uit `current`; de andere dragende bronnen staan er voor de herkomst.
     """
     checks = tuple(checks)
     observations: list[Observation] = []
     for value in values:
         kinds = _deciding_sources(value, current)
         document, esef = "document" in kinds, "esef" in kinds
-        blocking = [c for c in _period_checks(value.concept, _target(value), checks) if c.blocks]
+        filings = {s.origin for s in value.sources if s.source == "esef"}
+        blocking = [
+            c
+            for c in _period_checks(value.concept, _target(value), checks)
+            if c.blocks and c.report_id in filings
+        ]
         observations.append(
             Observation(
                 value.concept,
@@ -852,6 +935,7 @@ def snapshot_observations(
                 conflicting=value.origin == "keuze" and not document and not esef,
                 esef=esef,
                 blocked=tuple(c.describe() for c in blocking) if esef else (),
+                leading=value.origin == "bevestigd" and kinds == {"eodhd"},
             )
         )
     return tuple(observations)
@@ -895,15 +979,19 @@ def _on_date(item: Confirmation | SnapshotValue) -> date:
 
 def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> SnapshotValue:
     """De gekozen waarde met alle bronwaarden die haar dragen: de gekozen bron en de gelijke
-    actieve bronwaarden, in de volgorde van automatische opname. `document_confirmed` alleen
-    als een documentwaarde bij die bronnen staat."""
+    actieve bronwaarden, in de volgorde van automatische opname. Een filing die niet telt
+    (`Confirmation.counted`) draagt haar niet, ook met dezelfde waarde, tenzij ze de gekozen
+    bron is. `document_confirmed` alleen als een documentwaarde bij die bronnen staat."""
     target = choice.target
     chosen = (choice.value, choice.unit, choice.currency)
     own = SnapshotSource(choice.source, choice.origin, choice.source_path, choice.value)
+    values, counted = (
+        ((), ()) if confirmation is None else (confirmation.values, confirmation.counted)
+    )
     carrying = [
         SnapshotSource(v.source, v.origin, v.observation.source_path, v.observation.value)
-        for v in (() if confirmation is None else confirmation.values)
-        if _key(v) == chosen
+        for v in values
+        if _key(v) == chosen and (v.source != "esef" or v.origin in counted)
     ]
     same = [(s.source, s.origin, s.source_path) for s in carrying]
     if (own.source, own.origin, own.source_path) not in same:
@@ -925,10 +1013,15 @@ def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> Snapshot
 
 
 def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
-    """De automatisch opgenomen waarde: de ESEF-waarde als die er is, met alle gelijke
-    bronwaarden in vaste volgorde; een afwijkende EODHD-waarde draagt haar niet."""
-    selected = _key(confirmation.values[0])  # ESEF staat vooraan
-    carrying = [v for v in confirmation.values if _key(v) == selected]
+    """De automatisch opgenomen waarde: de getelde ESEF-waarde als die er is, met alle
+    gelijke bronwaarden in vaste volgorde; een afwijkende EODHD-waarde of een filing die niet
+    telt (`Confirmation.counted`), ook met dezelfde waarde, draagt haar niet."""
+    selected = _key(confirmation.values[0])  # de getelde ESEF-waarde staat vooraan
+    carrying = [
+        v
+        for v in confirmation.values
+        if _key(v) == selected and (v.source != "esef" or v.origin in confirmation.counted)
+    ]
     first = carrying[0].observation
     return SnapshotValue(
         concept=confirmation.concept,

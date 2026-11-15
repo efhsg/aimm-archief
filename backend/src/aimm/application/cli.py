@@ -5,7 +5,7 @@ rapportages (de importpaden; de API gebruikt de leverancierssleutel alleen voor 
 het aanmaken); `aimm identiteit zoek` zoekt de rapportage-identiteit zonder database en
 slaat niets op. `aimm kalender toon|vastleggen` beheert de boekjaarkalender en
 `aimm bevestiging` toont per begrip en periode of ESEF, EODHD en documenten dezelfde waarde
-geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-1);
+geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-2);
 `aimm waarneming vastleggen|intrekken` beheert handmatige waarnemingen met een
 documentvindplaats, `aimm keuze vastleggen|intrekken` de keuze per begrip en periode en
 `aimm snapshot maken|toon` de onveranderlijke snapshots. `aimm notities herbouw` leidt de
@@ -549,6 +549,7 @@ def _calendar_summary(runtime: Runtime, security_id: UUID, now: datetime) -> str
 
 
 _ORIGIN = {"esef": "filing", "eodhd": "levering", "document": "waarneming"}
+_SOURCE_NAME = {"esef": "ESEF", "eodhd": "EODHD", "document": "document"}
 
 
 def _source_line(value: SourceValue) -> str:
@@ -580,7 +581,7 @@ def _confirmation_line(item: Confirmation, row: OverviewRow | None) -> str:
     if item.reason is not None:
         return f"{line} — {item.reason}"
     if row is not None and row.automatic:
-        return f"{line} — ESEF telt automatisch, zonder keuze"
+        return f"{line} — {_SOURCE_NAME[item.values[0].source]} telt automatisch, zonder keuze"
     return line
 
 

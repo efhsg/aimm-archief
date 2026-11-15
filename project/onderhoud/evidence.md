@@ -157,7 +157,7 @@ Per zin: bron, code, bescherming, oordeel (waargenomen; geverifieerd), testcommi
 - Bescherming: `test_keuze_snapshot_integration.py:175`, `:279`, `:299`, `:431`; `test_bevestiging_http_integration.py:257`; `test_snapshot.py` (via `check.sh`).
 - Oordeel: klopt; voldaan. De CLI kiest op oorsprong zonder getoonde waarde; een leverings- of filing-ID is per inhoud vast. Herbeoordeling: `.ai/features/.archive/f2-9-bevestiging-contract/spec.md`, `.ai/features/.archive/evi-keuze-vervalt/spec.md`, `backend/src/aimm/evidence/completeness.py` (`current_choices`). Laatst: scan 1.
 
-**K11 — Snapshot.** Een snapshot neemt per combinatie de actuele keuze, anders de automatisch bruikbare waarde (`esef-leidend-1`), met de volledigheidscontrole en de bronregel. Het verandert nooit; dezelfde inhoud geeft het bestaande snapshot, ook gelijktijdig. Een peildatum in de toekomst wordt geweigerd; een eerdere peildatum gebruikt de huidige bevestiging.
+**K11 — Snapshot.** Een snapshot neemt per combinatie de actuele keuze, anders de automatisch bruikbare waarde (`esef-leidend-2`), met de volledigheidscontrole en de bronregel. Het verandert nooit; dezelfde inhoud geeft het bestaande snapshot, ook gelijktijdig. Een peildatum in de toekomst wordt geweigerd; een eerdere peildatum gebruikt de huidige bevestiging.
 - Bron: ARCHITECTURE r236-241, r250-269; specs `f2-9-keuze-snapshot`, `f2-9-dossier-snapshot` r63-65, `esef-leidend`.
 - Code: `evidence/api.py:1617-1673`; `evidence/completeness.py:754-773`; `evidence/adapters/postgres.py:429-442`, `:1565-1594`; uniek `(company_id, fingerprint)` in `0015_choices_snapshots.py:82`.
 - Bescherming: `test_keuze_snapshot_integration.py:337`, `:431`; `test_esef_leidend_integration.py:270`; `test_snapshot_http_integration.py:121`, `:204`.
