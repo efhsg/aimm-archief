@@ -14,8 +14,8 @@ _TEST_IDENTITY = ("aimm_test", "aimm_test")  # (database, gebruiker)
 _SCHEMAS = ["securities", "backup", "evidence", "equity_intelligence"]
 
 # Structuur en rechten van de vier schema's: tabellen (met persistentie, toegangsmethode,
-# tablespace en overerving), reeksen, kolommen (met collatie en opslag), constraints, indexen,
-# policies, functies (met eigenschappen) en triggers (met inschakelstatus), met eigenaars.
+# tablespace en overerving), reeksen, kolommen (met positie, collatie en opslag), constraints,
+# indexen, policies, functies (met eigenschappen) en triggers (met inschakelstatus), met eigenaars.
 # Gelijk aan de vingerafdruk direct na migratie naar head, dan volstaat leegmaken.
 _FINGERPRINT = text(
     """
@@ -54,7 +54,7 @@ _FINGERPRINT = text(
      WHERE n.nspname = ANY(:schemas)
     UNION ALL
     SELECT concat_ws(
-               ' ', 'column', a.attrelid::regclass, a.attname,
+               ' ', 'column', a.attrelid::regclass, a.attnum, a.attname,
                format_type(a.atttypid, a.atttypmod), a.attcollation::regcollation,
                a.attnotnull, a.attidentity, a.attgenerated, pg_get_expr(d.adbin, d.adrelid),
                a.attstorage, a.attcompression, a.attstattarget, a.attoptions, a.attacl

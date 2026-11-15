@@ -14,16 +14,17 @@ _STATE = text(
 )
 _INSERT = text("INSERT INTO backup.jobs (kind) VALUES ('manual') RETURNING id")
 # Functie-eigenschappen en inschakelstatus van een trigger, zoals 0019 ze aanmaakt, en
-# persistentie en kolomcollatie, zoals 0003 ze aanmaakt.
+# persistentie, kolomcollatie en kolompositie, zoals 0003 ze aanmaakt.
 _CHANGES = [
     "ALTER FUNCTION securities.delete_security(uuid) SECURITY INVOKER RESET search_path",
     "ALTER TABLE securities.dossier_deletions DISABLE TRIGGER whole_dossier",
     'ALTER TABLE backup.jobs ALTER COLUMN message TYPE text COLLATE "C"',
     "ALTER TABLE backup.jobs SET UNLOGGED",
+    "ALTER TABLE backup.jobs DROP COLUMN message, ADD COLUMN message text",
 ]
 _MIGRATED = text(
     "SELECT p.prosecdef AND p.proconfig IS NOT NULL AND t.tgenabled = 'O' "
-    "AND c.relpersistence = 'p' AND a.attcollation = 'default'::regcollation "
+    "AND c.relpersistence = 'p' AND a.attcollation = 'default'::regcollation AND a.attnum = 5 "
     "FROM pg_proc p, pg_trigger t, pg_class c, pg_attribute a "
     "WHERE p.oid = 'securities.delete_security(uuid)'::regprocedure "
     "AND t.tgname = 'whole_dossier' AND t.tgrelid = 'securities.dossier_deletions'::regclass "
