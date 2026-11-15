@@ -106,3 +106,26 @@ los van deze wijziging.
 
 Zelfcontrole: 1 punt hersteld (Correct): de eerste testopzet slaagde ook met de oude
 vingerafdruk, omdat de functiewijziging in dezelfde stap de herbouw al afdwong.
+
+## Herstelronde 3
+
+Beginstand `08ade4b`. Bevinding R3-F1: de kolomregel van de vingerafdruk miste de positie
+(`attnum`), zodat `DROP COLUMN message, ADD COLUMN message text` op `backup.jobs` een andere
+kolomvolgorde gaf met dezelfde vingerafdruk. Geschonden regel: Meetbare acceptatie 3 (structuur
+gelijk aan die direct na migratie).
+
+- `backend/tests/conftest.py`: de kolomregel bevat nu `a.attnum`. Een vers gemigreerde database
+  geeft steeds dezelfde posities, dus de vingerafdruk na migratie blijft stabiel.
+- `backend/tests/test_fixture_integration.py`: dezelfde isolatietest heeft het geval uit de
+  bevinding erbij en controleert na de herstelstap dat `message` weer kolom 5 is, zoals 0003 die
+  aanmaakt. Geen extra test; het aantal blijft 157.
+
+| Controle | Exit | Uitkomst |
+|---|---|---|
+| alleen `tests/test_fixture_integration.py`, met de `conftest.py` van `08ade4b` | 1 | `AssertionError: ALTER TABLE backup.jobs DROP COLUMN message, ADD COLUMN message text` |
+| `docker compose run --build --rm test` op `4d206a3` | 0 | `157 passed, 364 deselected in 94.73s`; geen overgeslagen tests |
+| `ruff format --check tests`, `ruff check tests`, `mypy` | 0 | groen |
+
+`sh scripts/verify-select.sh 08ade4b` selecteert alleen `check.sh` en de integratiesuite.
+
+Zelfcontrole: geen.
