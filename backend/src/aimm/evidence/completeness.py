@@ -10,7 +10,9 @@ met een expliciete periodekoppeling; er is geen afleiding uit datums.
 
 `confirm` (F2.9) geeft per begrip en periode of ESEF, EODHD en handmatige waarnemingen met
 een documentvindplaats dezelfde waarde geven, via de opgeslagen boekjaarkalender; ook dat
-is rekenkern en kiest niets.
+is rekenkern en kiest niets. Een periode zonder EODHD-sleutel koppelt daar aan de enige
+EODHD-sleutel van dezelfde soort binnen 7 dagen van haar einde; een vastgelegde sleutel
+gaat voor.
 
 `current_choices` en `snapshot_values` (F2.9) bepalen uit keuzes en bevestiging wat een
 snapshot opneemt; `snapshot_observations` en `snapshot_rulings` maken daar de invoer voor
@@ -26,6 +28,7 @@ gelijke actieve documentwaarde de waarde draagt. Zonder ESEF gelden de regels va
 waarnemingen en de keuzes, voor het overzicht in het dossier.
 """
 
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from datetime import date
@@ -500,7 +503,8 @@ def confirm(
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
     EODHD koppelt via de EODHD-sleutel van de kalender (dezelfde regels als
-    `couple_financials`), ESEF op de echte datums: een stroom aan het boekjaar met precies
+    `couple_financials`); een periode zonder sleutel koppelt op haar einde (`_eodhd_links`).
+    ESEF koppelt op de echte datums: een stroom aan het boekjaar met precies
     dezelfde begin- en einddatum, een stand aan het einde van een vastgelegde periode. Een
     handmatige waarneming (`manual`, bronsoort document) koppelt ook op de echte datums: een
     stroom aan de periode met dezelfde soort, begin en einde, een stand aan het einde van
@@ -513,9 +517,8 @@ def confirm(
     """
     calendar = tuple(calendar)
     checks = tuple(checks)
-    links = _link_periods(
-        PeriodLink(p.kind, p.eodhd_key, p.period) for p in calendar if p.eodhd_key is not None
-    )
+    values = tuple(values)
+    links = _link_periods(_eodhd_links(calendar, values))
     periods = {(p.kind, p.start, p.end): p.period for p in calendar}
     ends = {p.end for p in calendar}
     groups: dict[tuple[str, _Target], list[SourceValue]] = {}
@@ -543,6 +546,49 @@ def confirm(
         _confirmation(concept, target, groups[concept, target], checks) for concept, target in order
     ]
     return ConfirmationResult(tuple(confirmations), tuple(sorted(uncoupled, key=_value_order)))
+
+
+EODHD_KEY_DAYS = 7  # een boekjaar van 52 of 53 weken eindigt hooguit 7 dagen van 31 december
+
+
+def _eodhd_links(
+    calendar: tuple[FiscalPeriod, ...], values: tuple[SourceValue, ...]
+) -> list[PeriodLink]:
+    """De EODHD-koppelingen van de kalender: de vastgelegde sleutels, aangevuld op de einddatum.
+
+    Een vastgelegde EODHD-sleutel gaat altijd voor. Een periode zonder sleutel krijgt de
+    EODHD-sleutel van dezelfde soort uit `values` die hooguit `EODHD_KEY_DAYS` dagen van haar
+    einde ligt, alleen als precies één sleutel zo dichtbij ligt (een vastgelegde sleutel telt
+    daarbij mee), die sleutel niet al vastgelegd bij een periode hoort en ook bij geen andere
+    periode zonder sleutel past. Er wordt niets opgeslagen.
+    """
+    explicit = [
+        PeriodLink(p.kind, p.eodhd_key, p.period) for p in calendar if p.eodhd_key is not None
+    ]
+    taken = {(link.period_kind, link.provider_key) for link in explicit}
+    keys = {
+        (v.observation.period_kind, v.observation.provider_key)
+        for v in values
+        if v.source == "eodhd"
+    }
+    candidates = {
+        p.period: [
+            (kind, key)
+            for kind, key in keys
+            if kind == p.kind and abs((key - p.end).days) <= EODHD_KEY_DAYS
+        ]
+        for p in calendar
+        if p.eodhd_key is None
+    }
+    wanted = Counter(key for found in candidates.values() for key in found)
+    derived = [
+        PeriodLink(kind, key, period)
+        for period, found in candidates.items()
+        if len(found) == 1
+        for kind, key in found
+        if (kind, key) not in taken and wanted[kind, key] == 1
+    ]
+    return [*explicit, *derived]
 
 
 def _value_order(value: SourceValue) -> tuple[int, int, date, str, str]:
