@@ -7,6 +7,8 @@
 - Zoek bij een fout eerst de oorzaak en herstel die in één keer; stapel geen lagen op
   een symptoom.
 - Wijzig afspraken bij hun eigenaar; kopieer geen regels naar andere documenten.
+- Voeg een controle aan release of deploy alleen toe na een concrete fout op `main`
+  (besluit evaluatie fase 2).
 
 ## Branches en worktrees
 

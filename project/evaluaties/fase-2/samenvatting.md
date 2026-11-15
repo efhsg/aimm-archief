@@ -68,4 +68,19 @@ al in de todo staan (extractie blijft na procesuitval op `bezig`, spreker per pa
 
 ## Besluit Erwin
 
-Open.
+Op 15 november 2026, na het redesign van de schermen, met de aanbevelingen.
+
+| # | Besluit | Vastgelegd in |
+|---|---|---|
+| 1 | Uitgevoerd in het [redesign](../../opdrachten/redesign-ui.md) (opdracht 1, C1, C3). Het restant blijft: Erwin brengt Ahold op `aimm-dev` zelf tot een snapshot met kerncijfers; op 15 november had geen aandeel een snapshot | [todo](../../aimm_todo.md), vóór opdracht 5 |
+| 2 | Uitgevoerd in redesign A | — |
+| 3 | Uitstellen tot vóór de eerste analyse in fase 3 met blijvende waarde; dan ook kiezen voor een kopie buiten de host | todo, Nice-to-have |
+| 4 | Aangenomen | [MVP → Lokale bedrijfsdata](../../aimm_mvp.md#lokale-bedrijfsdata-als-analysebron), [workflow.md → Samenwerking](../../../.claude/rules/workflow.md#samenwerking) |
+| 5 | Uitgevoerd in redesign D en D-nazorg | — |
+| 6 | Opdracht vóór opdracht 6, samen met 7 als blok "Opschonen vóór fase 3" | todo, vóór opdracht 6 |
+| 7 | Refactorloop na opdracht 5, vóór opdracht 6, in hetzelfde blok als 6 | todo, vóór opdracht 6 |
+| 8 | Todo-regel; trigger: EI-2026-02 gaat af | todo, Nice-to-have |
+| 9 | Uitgevoerd in redesign C2 en B1 | — |
+| 10 | Uitgevoerd in redesign A en C1 | — |
+| 11 | Vier todo-regels met de triggers uit het voorstel | todo, Nice-to-have |
+| 12 | Aangenomen: geen formatter. Het deel over een pure functie vervalt; C1 leest de actualiteit uit de API | — |

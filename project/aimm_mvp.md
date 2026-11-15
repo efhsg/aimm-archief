@@ -83,8 +83,8 @@ actualiseren is een afzonderlijke handeling, met een opgeslagen peildatum.
 De pure rekenkern ontvangt een expliciet snapshot via Application.
 
 De gebruiker kan gericht bedrijfsdata laden of actualiseren. Begin met de benodigde
-bedrijfsidentiteit en gerapporteerde financiële historie; voeg datasets alleen toe
-wanneer de analyse ze nodig heeft. Koppel leveranciersidentifiers aan de juiste
+bedrijfsidentiteit en gerapporteerde financiële historie; voeg een dataset of bron alleen
+toe wanneer een berekening uit de methodeset hem nodig heeft (besluit evaluatie fase 2). Koppel leveranciersidentifiers aan de juiste
 onderneming/effect/notering; een ticker alleen is geen universele bedrijfsidentiteit.
 De concrete EODHD-dekking, endpoints en toegang worden bij aansluiting geverifieerd.
 
