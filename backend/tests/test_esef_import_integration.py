@@ -22,7 +22,8 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
-from test_esef_normalization import LEI, fact, xbrl
+from test_esef_gewogen_aandelen import AHOLD_EPS, BASIC, DILUTED, block, tagged
+from test_esef_normalization import LEI, YEAR, fact, xbrl
 from test_evidence_integration import FakeEodhd
 from test_reporting_identity import FakeServices
 from test_security_identity import AHOLD
@@ -408,7 +409,7 @@ def test_force_normaliseert_een_filing_van_versie_1_opnieuw_zonder_dubbelen(
     assert before == {"netto_omzet": Decimal(92352000000)}
     assert _outcomes(unforced) == [("25", "overgeslagen")]  # binnen de actualiteitsregel
     assert _outcomes(forced) == [("25", "unchanged")]
-    assert forced[0].record is not None and forced[0].record.normalization_version == 2
+    assert forced[0].record is not None and forced[0].record.normalization_version == 3
     assert after == {
         "netto_omzet": Decimal(92352000000),
         "resultaat_beeindigde_activiteiten": Decimal(0),
@@ -416,10 +417,62 @@ def test_force_normaliseert_een_filing_van_versie_1_opnieuw_zonder_dubbelen(
         "opname_schuld": Decimal(499000000),
         "aflossing_schuld": Decimal(623000000),
     }
-    assert observations == 1 + 5  # versie 1 blijft staan naast versie 2
+    assert observations == 1 + 5  # versie 1 blijft staan naast de actuele versie
     assert _outcomes(again) == [("25", "unchanged")]
     assert _rows(test_database_url)[2] == observations
     assert read() == after
+
+
+def test_force_levert_het_eps_blok_en_beide_aantallen_onder_versie_3_zonder_dubbelen(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Een filing die onder versie 2 zonder EPS-blok is gepubliceerd, krijgt bij een import
+    met force een nieuwe levering met het blok en beide aantallen onder versie 3."""
+    document = json.loads(
+        xbrl(*tagged("2264000000", "2.51", "2.50"), block(AHOLD_EPS), fact("Revenue", "92352"))
+    )
+    document["facts"]["tekst"] = {
+        "value": "<table><tr><td>2,264</td><td>901</td></tr></table>",
+        "dimensions": {"concept": "ifrs-full:DisclosureOfRevenueExplanatory", "period": YEAR},
+    }
+    fake = FakeRegister()
+    fake.add(register_filing("25", "2025-12-28"), json.dumps(document).encode())
+    ids = _security(runtime)
+    monkeypatch.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 2)
+    monkeypatch.setattr("aimm.evidence.adapters.esef.esef_eps_block", lambda *_: False)
+    old = _import(runtime, fake, ids[0])
+    monkeypatch.undo()
+
+    def counts() -> dict[str, Decimal]:
+        content = use_cases.company_reports(
+            runtime.securities, runtime.evidence, ids[0], listing_id=ids[1]
+        )
+        return {f.concept: f.value for f in content.financials if f.unit == "aantal"}
+
+    before = counts()
+    forced = _import(runtime, fake, ids[0], force=True)
+    after = counts()
+    rows = _rows(test_database_url)
+    again = _import(runtime, fake, ids[0], force=True)
+    blocks = _count(
+        test_database_url,
+        "SELECT count(*) FROM evidence.deliveries d, jsonb_each(d.payload -> 'facts') f "
+        "WHERE NOT (f.value -> 'dimensions') ? 'unit' "
+        "AND f.value -> 'dimensions' ->> 'concept' LIKE '%Explanatory'",
+    )
+
+    assert _outcomes(old) == [("25", "published")]
+    assert old[0].record is not None and old[0].record.normalization_version == 2
+    assert before == {}
+    # Het blok verandert de inhoudshash: een nieuwe levering.
+    assert _outcomes(forced) == [("25", "published")]
+    assert forced[0].record is not None and forced[0].record.normalization_version == 3
+    assert after == {BASIC: Decimal(901000000), DILUTED: Decimal(905000000)}
+    assert rows[1] == 2
+    assert blocks == 1  # alleen het EPS-blok, alleen in de nieuwe levering
+    assert _outcomes(again) == [("25", "unchanged")]
+    assert _rows(test_database_url)[1:] == rows[1:]
+    assert counts() == after
 
 
 def test_onbereikbaar_register_en_mislukte_download_zijn_geen_geslaagde_import(

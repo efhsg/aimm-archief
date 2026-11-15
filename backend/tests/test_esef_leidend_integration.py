@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from test_esef_gewogen_aandelen import AHOLD_EPS, BASIC, DILUTED, block, tagged
 from test_esef_import_integration import FakeRegister, register_filing
 from test_esef_normalization import LEI, fact, xbrl
 from test_evidence_integration import FakeEodhd
@@ -408,7 +409,7 @@ def test_leaserente_alleen_uit_esef_is_leidend_en_een_oud_snapshot_houdt_versie_
     assert response.status_code == 200, response.text
     row = _row(response.json(), "leaserente", "2025")
     assert (row["status"], row["usable"]) == ("leidend", True)
-    assert made.snapshot.catalog_version == 6
+    assert made.snapshot.catalog_version == 7
     (value,) = [v for v in made.snapshot.values if v.concept == "leaserente"]
     assert (value.value, [s.source for s in value.sources]) == (Decimal(465), ["esef"])
     # Een snapshot onder catalogusversie 5 houdt zijn versie en zijn begrippen.
@@ -416,6 +417,68 @@ def test_leaserente_alleen_uit_esef_is_leidend_en_een_oud_snapshot_houdt_versie_
     assert [v.concept for v in old.values if v.value == Decimal(465)] == ["rentelasten_splitsing"]
     assert "leaserente" not in {c.concept for c in old.completeness.combinations}
     assert _raw(test_database_url, old_id) == old_before
+
+
+def test_aantallen_uit_het_eps_blok_zijn_leidend_en_een_oud_snapshot_houdt_versie_6(
+    runtime: Runtime, client: TestClient, test_database_url: str
+) -> None:
+    security_id, register = _setup(runtime)
+    peildatum = date(2026, 3, 31)
+    before = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, peildatum, _NOW
+    )
+    old_id = _insert_catalog_6_snapshot(test_database_url, before.snapshot.id)
+    old_before = _raw(test_database_url, old_id)
+    eps = (*tagged("2264000000", "2.51", "2.50", _Y2025), block(AHOLD_EPS))
+    register.add(register_filing("25", "2025-12-28"), _filing("zestig", _Y2024, *eps))
+    _import_esef(runtime, register, security_id)
+
+    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
+    made = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, peildatum, _NOW
+    )
+    old = use_cases.snapshot(runtime.securities, runtime.evidence, security_id, old_id)
+
+    assert response.status_code == 200, response.text
+    for concept in (BASIC, DILUTED):
+        row = _row(response.json(), concept, "2025")
+        assert (row["status"], row["usable"]) == ("leidend", True), row
+    assert made.created
+    assert made.snapshot.catalog_version == 7
+    shares = {
+        v.concept: (v.value, [s.source for s in v.sources])
+        for v in made.snapshot.values
+        if v.concept in (BASIC, DILUTED)
+    }
+    assert shares == {
+        BASIC: (Decimal(901000000), ["esef"]),
+        DILUTED: (Decimal(905000000), ["esef"]),
+    }
+    # Een snapshot van vóór de wijziging houdt zijn catalogusversie en zijn inhoud.
+    assert old.catalog_version == 6
+    assert not [v for v in old.values if v.concept in (BASIC, DILUTED)]
+    assert _raw(test_database_url, old_id) == old_before
+
+
+def _insert_catalog_6_snapshot(url: str, source: UUID) -> UUID:
+    """Een snapshot zoals catalogusversie 6 het schreef, met dezelfde inhoud."""
+    new_id = uuid4()
+    engine = create_engine(url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO evidence.snapshots (id, company_id, reference_date, "
+                    "catalog_version, outcome, fingerprint, snapshot_values, completeness, "
+                    "recorded_at) SELECT :new_id, company_id, reference_date, 6, outcome, "
+                    "'oud-' || CAST(:new_id AS text), snapshot_values, completeness, "
+                    "recorded_at FROM evidence.snapshots WHERE id = :source"
+                ),
+                {"new_id": new_id, "source": source},
+            )
+    finally:
+        engine.dispose()
+    return new_id
 
 
 def _insert_catalog_5_snapshot(url: str, source: UUID) -> UUID:
