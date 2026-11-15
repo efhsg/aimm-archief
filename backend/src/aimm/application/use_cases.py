@@ -184,7 +184,8 @@ def delete_security(  # noqa: PLR0913, PLR0917 — transacties, slot en bestands
     """
     with lock(), open_dossier() as dossier:
         security = dossier.securities.get_security(security_id)
-        # Securities eerst: de Evidence-functie weigert zolang het aandeel nog bestaat.
+        # Securities eerst: de Evidence-functie wist alleen de scope die Securities in deze
+        # transactie wiste, en de commit faalt als Evidence die niet wiste (migratie 0019).
         dossier.securities.delete_security(security.id)
         files = dossier.evidence.delete_dossier(
             security.company_id, security.id, tuple(listing.id for listing in security.listings)

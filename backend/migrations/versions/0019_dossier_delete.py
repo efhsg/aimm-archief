@@ -6,11 +6,16 @@ dus onverwijderbaar. Elke functie wist alleen alle rijen van één dossier in ha
 en draait als eigenaar (`SECURITY DEFINER`, vaste `search_path`); aimm_app krijgt alleen
 `EXECUTE`. De functies verwijderen expliciet in volgorde, zonder ON DELETE CASCADE.
 
-`securities.delete_security` draait eerst. `evidence.delete_dossier` weigert daarna zolang
-het aandeel, de onderneming of een van de noteringen in Securities nog bestaat: zo verdwijnen
-waarnemingen, keuzes en snapshots alleen samen met het hele dossier in dezelfde transactie,
-ook als aimm_app de functie zelf met een andere combinatie aanroept. Die controle leest alleen
-of de identiteit nog bestaat; ze wijzigt niets in Securities.
+De twee functies slagen alleen samen, in één transactie en voor precies hetzelfde dossier.
+`securities.delete_security` draait eerst en legt de scope die ze wiste (aandeel, onderneming,
+alle noteringen) vast als toestemming in `securities.dossier_deletions`. Een uitgestelde
+constraint-trigger laat de commit falen zolang die toestemming er nog staat. Alleen
+`evidence.delete_dossier` verbruikt haar, en alleen met precies die scope; zonder passende
+toestemming in de eigen transactie weigert ze. Zo verdwijnen waarnemingen, keuzes en snapshots
+alleen met het hele dossier, en verdwijnt het aandeel niet zonder zijn Evidence-rijen. De tabel
+is na elke commit leeg; aimm_app heeft er geen recht op. Evidence leest daarnaast of de
+identiteit niet opnieuw bestaat. Securities verwijst nergens naar Evidence; Evidence kent al de
+identiteiten uit Securities.
 
 `evidence.delete_dossier` wist van de onderneming boekjaren, handmatige waarnemingen, keuzes
 en snapshots met hun intrekkingen, van het aandeel de documenten met extractie, passages,
@@ -41,19 +46,62 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.execute(
         """
+        CREATE TABLE securities.dossier_deletions (
+            security_id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
+            listing_ids uuid[] NOT NULL
+        )
+        """
+    )
+    # Ook de standaardrechten uit 0002 eraf: een zelf ingevoegde toestemming zou de controle
+    # omzeilen.
+    op.execute("REVOKE ALL ON securities.dossier_deletions FROM PUBLIC, aimm_app")
+    op.execute(
+        """
+        CREATE FUNCTION securities.require_whole_dossier() RETURNS trigger
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+        AS $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1 FROM securities.dossier_deletions d
+                WHERE d.security_id = NEW.security_id
+            ) THEN
+                RAISE EXCEPTION 'Alleen een heel dossier: Evidence wiste het niet mee'
+                    USING ERRCODE = 'insufficient_privilege';
+            END IF;
+            RETURN NULL;
+        END
+        $$
+        """
+    )
+    op.execute(
+        """
+        CREATE CONSTRAINT TRIGGER whole_dossier AFTER INSERT ON securities.dossier_deletions
+            DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION securities.require_whole_dossier()
+        """
+    )
+    op.execute(
+        """
         CREATE FUNCTION evidence.delete_dossier(
             p_company_id uuid, p_security_id uuid, p_listing_ids uuid[]
         ) RETURNS TABLE (file_sha256 text, file_storage_ref text)
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
         AS $$
         BEGIN
-            IF EXISTS (SELECT 1 FROM securities.securities s WHERE s.id = p_security_id)
+            DELETE FROM securities.dossier_deletions d
+                WHERE d.security_id = p_security_id
+                    AND d.company_id = p_company_id
+                    AND d.listing_ids @> p_listing_ids
+                    AND d.listing_ids <@ p_listing_ids;
+            IF NOT FOUND
+                OR EXISTS (SELECT 1 FROM securities.securities s WHERE s.id = p_security_id)
                 OR EXISTS (SELECT 1 FROM securities.companies c WHERE c.id = p_company_id)
                 OR EXISTS (
                     SELECT 1 FROM securities.listings l WHERE l.id = ANY (p_listing_ids)
                 )
             THEN
-                RAISE EXCEPTION 'Alleen een dossier waarvan Securities het aandeel al wiste'
+                RAISE EXCEPTION 'Alleen een heel dossier dat Securities in deze transactie wiste'
                     USING ERRCODE = 'insufficient_privilege';
             END IF;
 
@@ -115,22 +163,30 @@ def upgrade() -> None:
         AS $$
         DECLARE
             v_company_id uuid;
+            v_listing_ids uuid[];
         BEGIN
             DELETE FROM securities.provider_identifiers i
                 USING securities.listings l
                 WHERE i.listing_id = l.id AND l.security_id = p_security_id;
-            DELETE FROM securities.listings l WHERE l.security_id = p_security_id;
+            WITH deleted AS (
+                DELETE FROM securities.listings l WHERE l.security_id = p_security_id
+                    RETURNING l.id
+            )
+            SELECT coalesce(array_agg(deleted.id), '{}') INTO v_listing_ids FROM deleted;
             DELETE FROM securities.securities s WHERE s.id = p_security_id
                 RETURNING s.company_id INTO v_company_id;
             IF v_company_id IS NULL THEN
                 RETURN false;
             END IF;
             DELETE FROM securities.companies c WHERE c.id = v_company_id;
+            INSERT INTO securities.dossier_deletions (security_id, company_id, listing_ids)
+                VALUES (p_security_id, v_company_id, v_listing_ids);
             RETURN true;
         END
         $$
         """
     )
+    op.execute("REVOKE ALL ON FUNCTION securities.require_whole_dossier() FROM PUBLIC")
     for function in (
         "evidence.delete_dossier(uuid, uuid, uuid[])",
         "securities.delete_security(uuid)",

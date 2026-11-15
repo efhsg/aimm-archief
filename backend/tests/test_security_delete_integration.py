@@ -7,7 +7,7 @@ verwijderen zelf draait als `aimm_app`; opzet en controles als eigenaar `aimm_te
 """
 
 import hashlib
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -63,6 +63,7 @@ _OF_DOSSIER = {
     ),
     "evidence.snapshots": "company_id = :c",
     "equity_intelligence.notes": "security_id = :s",
+    "securities.dossier_deletions": "security_id = :s",  # na elke commit leeg
 }
 
 
@@ -299,7 +300,8 @@ def test_delete_removes_the_whole_dossier_and_leaves_the_other_untouched(
     before = _dump(test_database_url)
     assert set(before) == set(_OF_DOSSIER), "elke tabel moet in _OF_DOSSIER staan"
     of_ahold = _of_dossier(test_database_url, ahold)
-    assert [table for table, count in of_ahold.items() if count == 0] == []
+    empty = [table for table, count in of_ahold.items() if count == 0]
+    assert empty == ["securities.dossier_deletions"]  # alleen binnen de verwijdertransactie
     assert _files(tmp_path) == sorted(
         _file(tmp_path, content)
         for content in (_SHARED, b"Alleen bij Ahold.\n", b"Alleen bij ASML.\n")
@@ -430,29 +432,95 @@ def test_the_api_role_still_cannot_delete_a_single_observation_choice_or_snapsho
             "evidence.manual_observations",
             "evidence.deliveries",
             "securities.securities",
+            "securities.dossier_deletions",
         ):
             with engine.begin() as connection, pytest.raises(ProgrammingError) as refused:
                 connection.execute(text(f"DELETE FROM {table}"))  # noqa: S608 — vaste lijst
             assert "permission denied" in str(refused.value), table
-        # De Evidence-functie wist niets zolang Securities het aandeel nog heeft, ook niet met
-        # een losse onderneming of een andere combinatie van scopes.
-        ahold, asml = two_dossiers
-        for company, security, listings in (
-            (ahold.company_id, None, []),
-            (None, ahold.id, []),
-            (None, None, [listing.id for listing in ahold.listings]),
-            (ahold.company_id, ahold.id, [listing.id for listing in ahold.listings]),
-            (ahold.company_id, asml.id, []),
-        ):
-            with engine.begin() as connection, pytest.raises(ProgrammingError) as refused:
-                connection.execute(
-                    text(
-                        "SELECT * FROM evidence.delete_dossier("
-                        "CAST(:c AS uuid), CAST(:s AS uuid), CAST(:l AS uuid[]))"
-                    ),
-                    {"c": company, "s": security, "l": listings},
-                )
-            assert "Securities het aandeel al wiste" in str(refused.value)
     finally:
         engine.dispose()
     assert _dump(test_database_url) == before
+
+
+_SECURITIES_FN = "SELECT securities.delete_security(CAST(:s AS uuid))"
+_EVIDENCE_FN = (
+    "SELECT * FROM evidence.delete_dossier(CAST(:c AS uuid), CAST(:s AS uuid), CAST(:l AS uuid[]))"
+)
+
+
+def test_the_database_functions_only_delete_a_whole_dossier_together(
+    two_dossiers: tuple[Security, Security], test_database_url: str
+) -> None:
+    """Beide functies los aangeroepen als aimm_app: alleen samen, in één transactie en met
+    precies de scope die Securities wiste, verdwijnt iets; elke andere volgorde, combinatie of
+    transactiegrens faalt en wijzigt niets (keuze 4)."""
+    ahold, asml = two_dossiers
+    company, listings = ahold.company_id, [listing.id for listing in ahold.listings]
+    whole: Mapping[str, object] = {"c": company, "s": ahold.id, "l": listings}
+    before = _dump(test_database_url)
+    of_asml = _of_dossier(test_database_url, asml)
+    engine = create_engine(_app_url(test_database_url), hide_parameters=True)
+
+    def refused(*steps: tuple[str, Mapping[str, object]], immediate: bool = False) -> None:
+        with pytest.raises(ProgrammingError) as error, engine.begin() as connection:
+            if immediate:
+                connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+            for statement, params in steps:
+                connection.execute(text(statement), params)
+        assert "heel dossier" in str(error.value)
+        assert _dump(test_database_url) == before
+
+    try:
+        # Evidence zonder Securities, met elke scope, ook de volledige.
+        alone: list[Mapping[str, object]] = [
+            {"c": company, "s": None, "l": []},
+            {"c": None, "s": ahold.id, "l": []},
+            {"c": None, "s": None, "l": listings},
+            whole,
+        ]
+        for scope in alone:
+            refused((_EVIDENCE_FN, scope))
+        # De reproductie uit de review: eerst Securities, dan Evidence met alleen de onderneming.
+        securities: tuple[str, Mapping[str, object]] = (_SECURITIES_FN, {"s": ahold.id})
+        refused(securities, (_EVIDENCE_FN, {"c": company, "s": None, "l": []}))
+        # Onvolledige of gemengde scopes na Securities.
+        wrong: list[Mapping[str, object]] = [
+            {"c": company, "s": ahold.id, "l": []},
+            {"c": company, "s": ahold.id, "l": None},
+            {"c": company, "s": asml.id, "l": listings},
+            {"c": asml.company_id, "s": ahold.id, "l": listings},
+            {"c": company, "s": ahold.id, "l": [*listings, asml.listings[0].id]},
+        ]
+        for scope in wrong:
+            refused(securities, (_EVIDENCE_FN, scope))
+        # Securities in een eigen transactie (twee losse transacties; Evidence los weigert
+        # hierboven al), of Evidence voor één van twee gewiste aandelen: de commit faalt.
+        refused(securities)
+        refused(securities, (_SECURITIES_FN, {"s": asml.id}), (_EVIDENCE_FN, whole))
+        # Een zelf ingevoegde toestemming kan aimm_app niet maken.
+        with (
+            pytest.raises(ProgrammingError, match="permission denied"),
+            engine.begin() as connection,
+        ):
+            connection.execute(
+                text(
+                    "INSERT INTO securities.dossier_deletions "
+                    "(security_id, company_id, listing_ids) VALUES (:s, :c, :l)"
+                ),
+                whole,
+            )
+        # Evidence twee keer of de controle direct laten gelden helpt niet.
+        refused(securities, (_EVIDENCE_FN, whole), (_EVIDENCE_FN, whole))
+        refused(securities, (_EVIDENCE_FN, whole), immediate=True)
+
+        # Samen, met precies de scope, in één transactie: het dossier verdwijnt.
+        with engine.begin() as connection:
+            connection.execute(text(_SECURITIES_FN), {"s": ahold.id})
+            connection.execute(text(_EVIDENCE_FN), whole)
+    finally:
+        engine.dispose()
+    left = {table: n for table, n in _of_dossier(test_database_url, ahold).items() if n}
+    assert left == {"equity_intelligence.notes": 1}  # notities wist Equity Intelligence zelf
+    assert _of_dossier(test_database_url, asml) == of_asml
+    after = _dump(test_database_url)
+    assert all(after[table] <= before[table] for table in before)
