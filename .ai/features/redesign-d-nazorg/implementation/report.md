@@ -114,3 +114,13 @@ wijzigen; de code is daarom niet aangepast.
 
 Zelfcontrole: 1 punt hersteld (Compleet: de docstring van `DividendYear` noemde de vervallen
 regel nog).
+
+## Eigenaarbesluit (R2-F1, R2-F2)
+
+Erwin besliste over beide tegenspraken; `spec.md` is daarop aangepast, de code niet.
+
+- **R2-F1.** De eerste invariant staat het verwijderen van de hulpfunctie in de normalisatie
+  toe en houdt database en velden van `market-summary` gelijk. Alleen het jaartotaal bij een
+  dividend zonder geleverde valuta verandert, volgens Resultaat §2.
+- **R2-F2.** De zoekopdracht van Meetbare acceptatie 3 is beperkt tot `-- backend frontend`.
+  De eis dat `market_summary` geen ruwe levering leest blijft staan.
