@@ -14,9 +14,10 @@ generieke aanvulling; stap 1 was [esef-getagde-begrippen](../.archive/esef-getag
 **Sluit:** geen acceptatie-ID.
 **Status:** goedgekeurd door Erwin op 15 november 2026, met de aanbevelingen bij de keuzes. Na de
 specreview (R01–R06) zijn keuze 3 herzien en keuze 4 toegevoegd, en die zijn dezelfde dag
-goedgekeurd. Na herstelronde 1 (R1-F1 tot en met R1-F3) heeft Erwin drie correcties
-goedgekeurd: een bereik voor een andere teller, geen jaartalfilter, en geen aandelenwaarneming
-bij een niet afgesloten tabelstructuur.
+goedgekeurd. Na herstelronde 1 (R1-F1 tot en met R1-F3) in run 153 heeft Erwin drie correcties
+goedgekeurd: een bereik voor een andere teller (alleen binnen een bandbreedte rond de
+nettowinst), geen jaartalfilter (jaartallen zijn gewone cellen), en geen aandelenwaarneming bij
+een niet afgesloten tabelstructuur.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
@@ -65,8 +66,11 @@ bij een niet afgesloten tabelstructuur.
     (verwaterd) over Y, uit dezelfde filing. Ontbreekt een van beide, heeft een ervan geen
     `decimals`, heeft de filing er twee verschillende waarden voor, is NI nul of hebben NI en EPS
     een verschillend teken, dan geen waarneming.
+  - Het blok is XHTML. Sluit een `table`, `tr`, `td` of `th` niet af, dan levert het blok geen
+    waarneming.
   - Een cel leest als getal zonder teken, haakjes of voetnootteken, in beide schrijfwijzen (punt
-    of komma als decimaalteken). Een
+    of komma als decimaalteken). Elke cel telt mee, ook een kolomkop of jaartal; er is geen
+    filter op jaartallen. Een
     NI-cel is een cel waarvan een lezing, met schaal 1, 10³ of 10⁶, gelijk is aan |NI| binnen de
     afronding van de cel. De kolom telt met `colspan` mee; de kolom van een NI-cel in haar tabel
     is een NI-kolom van Y.
@@ -83,6 +87,9 @@ bij een niet afgesloten tabelstructuur.
     wordt n een waarneming. Leveren die paren bij gewone en verwaterde EPS precies dezelfde twee
     waarden, dan is de kleinste het gewone en de grootste het verwaterde aantal. Past een paar
     met een andere teller m, of blijft het anders onbeslist, dan geen waarneming (keuze 3).
+    Een andere teller telt alleen als |NI|/2 ≤ m ≤ 2·|NI|: een aangepaste verwaterde teller
+    wijkt slechts een klein deel van de nettowinst af, en een klein getal heeft door zijn
+    relatieve afronding een te ruime marge om als teller te bewijzen.
 - De bronverwijzing van zo'n waarneming noemt het blok, de celtekst, de schaal en de controle,
   bijvoorbeeld `… cel "901" × 10^6; 2264000000 / 901000000 = 2,513 ≈ BasicEarningsLossPerShare 2,51`.
 - `REPORT_NORMALIZATION_VERSION` is 3. Een bestaande rapportage krijgt de waarden via een import
@@ -110,7 +117,8 @@ bij een niet afgesloten tabelstructuur.
 5. Verlies: NI −100, EPS −1,00 en aantal 100 (miljoen) geven 100000000. NI 0, een nul of
    negatief aantal, ontbrekende `decimals`, of geen of meer passende waarden geven geen
    waarneming.
-6. Een ontbrekend blok, een blok zonder tabel of met misvormde HTML geeft geen waarneming voor
+6. Een ontbrekend blok, een blok zonder tabel, of een blok waarin een `table`, `tr`, `td` of
+   `th` niet wordt afgesloten (zoals een tabel die eindigt op `</table` zonder `>`), geeft geen waarneming voor
    deze twee begrippen; de getagde waarnemingen van dezelfde filing worden gewoon gepubliceerd en
    de import geeft geen HTTP 500.
 7. Overgang: een filing die onder versie 2 is gepubliceerd zonder blok, levert na een import met
