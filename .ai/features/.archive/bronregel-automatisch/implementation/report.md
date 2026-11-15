@@ -256,3 +256,57 @@ Zelfcontrole: 1 punt hersteld (Correct). De eerste versie van de test verwachtte
 
 Vervallen open punt van ronde 4: een gecorrigeerde registratie over hetzelfde periode-einde
 vervangt de oudere weer stil, zoals de spec nu vraagt.
+
+<!-- promptmanager-loop-run-trace run=151 -->
+## Runspoor looprun #151
+
+Dit runspoor vat het opgeslagen bewijs van looprun #151 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 151
+- Keten: `Implementation loop`
+- Branch: `delivery/run-151-bronregel-automatisch` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `45577b00bdc7`, spec `28143f47598f`
+
+### Release
+
+- Releasecommit: `5c53e46d3e2d`
+- Mergecommit: `6c32dbf5034d`
+- Gedeployde commit: `6c32dbf5034d`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `45577b00bdc7`, spec `28143f47598f`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `45577b00bdc7`, spec `28143f47598f`
+- Eerdere controlerondes: 6
+
+### Hoofdbranch
+
+- Hoofdbranch `c31df67f9f00` samengevoegd vóór de review: merge `958449216b54`
+- Controles op het samengevoegde resultaat (item #1844): overgenomen van item #1841, de hoofdbranch bracht alleen Markdown
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `39a6cd52a641`, spec `e3d320a7b81c`, bevindingen: 1
+  - hoog: Bij drie filings met opeenvolgende periode-einden en omzetwaarden 100, 101 en 100 telt \_counted ook de oudste filing mee, waardoor uitsluitend haar falende controle de nieuwste waarde blokkeert en het snapshot omzet als ongeldig behandelt; dit is alleen-lezen gereproduceerd en schendt Resultaat en …
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `7920b0b5ad48`, spec `e3d320a7b81c`, bevindingen: 1
+  - hoog: Bij een bestaande ESEF-keuze voor de nieuwste filing F2 en herpresentatiewaarden 100, 101 en 100 voegt \_chosen\_value ook de oudste filing F0 als dragende bron toe, waardoor uitsluitend haar falende controle het snapshot en overzicht ongeldig maakt; dit is alleen-lezen gereproduceerd en schendt Resu…
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `9ea374113288`, spec `e3d320a7b81c`, bevindingen: 1
+  - hoog: Bij twee geslaagd geïmporteerde filings met hetzelfde laatste periode-einde en verschillende waarden verwijdert reports() vooraf één filing op registratiemoment en bron-ID, waardoor bevestiging en snapshot automatisch één waarde gebruiken in plaats van het vereiste conflict uit Resultaat en Meetbar…
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `1d355ff1fd70`, spec `28143f47598f`, bevindingen: 1
+  - hoog: Bevestiging en snapshots gebruiken nog \_filings() in plaats van de in Resultaat vereiste reports()-selectie per periode-einde: alleen-lezen gereproduceerd met achtereenvolgens geïmporteerde filings 25=100 en 26=101 op hetzelfde periode-einde selecteert reports() uitsluitend filing 26, maar geeft be…
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `45577b00bdc7`, spec `28143f47598f`, bevindingen: 1
+  - laag: De documentatie noemt twee filings met hetzelfde periode-einde nog een conflict, terwijl de geaccepteerde specificatie en de herstelde code via reports() uitsluitend de laatst geregistreerde filing laten tellen.
+
+### Acceptatieproeven
+
+- Versie `5c53e46d3e2d`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-15 16:57:29: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

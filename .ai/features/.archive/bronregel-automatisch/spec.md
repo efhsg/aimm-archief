@@ -13,7 +13,7 @@ en `snapshot_values`). Erwin besloot op 15 november 2026 dat beide automatisch t
 keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de live-proef. Na R3-F1
 in run 151 gecorrigeerd: twee filings met hetzelfde periode-einde komen niet voor, want
 `reports()` houdt er één over.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
@@ -25,7 +25,7 @@ in run 151 gecorrigeerd: twee filings met hetzelfde periode-einde komen niet voo
    Aanbeveling: de laatste filing.
 2. **EODHD alleen telt automatisch, maar alleen voor jaarwaarden.** Een EODHD-waarde zonder
    ESEF- en documentwaarde telt bij een boekjaar (stroom) of op het einde van een boekjaar (stand).
-   Kwartalen niet: de [canonieke validatie](../../../project/aimm_canonical_validatie.md#boekjaren-en-verslagperioden)
+   Kwartalen niet: de [canonieke validatie](../../../../project/aimm_canonical_validatie.md#boekjaren-en-verslagperioden)
    vond daar verschoven en dubbele waarden. Alternatief: ook kwartalen. Aanbeveling: alleen
    jaarwaarden.
 3. **De status blijft `leidend`, met bronneutrale tekst.** "Leidend" betekent voortaan: één
@@ -49,8 +49,8 @@ in run 151 gecorrigeerd: twee filings met hetzelfde periode-einde komen niet voo
 - Teksten in CLI (`aimm bevestiging`) en scherm Bevestiging noemen bij `leidend` de bron uit de
   waarde (keuze 3).
 - De eigenaar van de bronregel beschrijft `esef-leidend-2`: besluit 9 in
-  [canonieke validatie](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
-  en de alinea over automatisch tellen in [MVP](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
+  [canonieke validatie](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+  en de alinea over automatisch tellen in [MVP](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
 - `scripts/verify-f2.9-live.sh` verwacht de uitkomsten van `esef-leidend-2`.
 
 ## Meetbare acceptatie
