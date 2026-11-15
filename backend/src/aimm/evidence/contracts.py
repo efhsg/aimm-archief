@@ -1106,7 +1106,9 @@ class Confirmation:
     de controles van de geselecteerde filings over deze periode; `blocked` noemt een
     mislukte of foute controle die de automatische opname tegenhoudt, omdat geen actieve
     documentwaarde gelijk is aan de ESEF-waarde. `counted` zijn de filing-ID's waarvan de
-    ESEF-waarde telt: bij een herpresentatie alleen die over de laatste verslagperiode.
+    ESEF-waarde telt: bij een herpresentatie alleen die over de laatste verslagperiode. Bij
+    een conflict met een afwijkende documentwaarde staan ze er ook, voor een latere keuze;
+    zijn ze niet eenduidig, dan is `counted` leeg.
     """
 
     concept: str

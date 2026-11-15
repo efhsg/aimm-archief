@@ -683,6 +683,7 @@ def _confirmation(
             notice=restated,
             checks=relevant,
             blocked=blocked,
+            counted=tuple(sorted(origins)) if counted is not None else (),
         )
     others = [v for v in values if v.source == "eodhd" and _key(v) != _key(lead)]
     informative = (
@@ -977,15 +978,19 @@ def _on_date(item: Confirmation | SnapshotValue) -> date:
 
 def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> SnapshotValue:
     """De gekozen waarde met alle bronwaarden die haar dragen: de gekozen bron en de gelijke
-    actieve bronwaarden, in de volgorde van automatische opname. `document_confirmed` alleen
-    als een documentwaarde bij die bronnen staat."""
+    actieve bronwaarden, in de volgorde van automatische opname. Een filing die niet telt
+    (`Confirmation.counted`) draagt haar niet, ook met dezelfde waarde, tenzij ze de gekozen
+    bron is. `document_confirmed` alleen als een documentwaarde bij die bronnen staat."""
     target = choice.target
     chosen = (choice.value, choice.unit, choice.currency)
     own = SnapshotSource(choice.source, choice.origin, choice.source_path, choice.value)
+    values, counted = (
+        ((), ()) if confirmation is None else (confirmation.values, confirmation.counted)
+    )
     carrying = [
         SnapshotSource(v.source, v.origin, v.observation.source_path, v.observation.value)
-        for v in (() if confirmation is None else confirmation.values)
-        if _key(v) == chosen
+        for v in values
+        if _key(v) == chosen and (v.source != "esef" or v.origin in counted)
     ]
     same = [(s.source, s.origin, s.source_path) for s in carrying]
     if (own.source, own.origin, own.source_path) not in same:

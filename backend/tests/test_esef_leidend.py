@@ -750,6 +750,25 @@ def test_lev2_ac3_alleen_de_controle_van_de_getelde_filing_blokkeert(
     )
 
 
+@pytest.mark.parametrize(
+    ("failing", "status"), [("F0", "beschikbaar"), ("F1", "beschikbaar"), ("F2", "ongeldig")]
+)
+def test_lev2_ac3_bij_een_keuze_draagt_een_oudere_filing_niet(failing: str, status: str) -> None:
+    """Zoals hierboven, met een keuze voor de getelde filing F2: F0 geeft dezelfde waarde,
+    maar telt niet, dus draagt ze de keuze niet en blokkeert haar controle niet."""
+    values = [value("netto_omzet", _NEW, origin="F0"), *_restated()]
+    ends = {"F0": date(2023, 12, 31), **_ENDS}
+    found = [check("mislukt" if f == failing else "geslaagd", filing=f) for f in ends]
+    chosen = [choice("netto_omzet", "esef", _NEW, "F2")]
+
+    taken, result = snapshot(values, found=found, choices=chosen, ends=ends)
+    row = rows(values, found=found, choices=chosen, ends=ends)["netto_omzet", "2024"]
+
+    assert result["netto_omzet", "2024"].status == status
+    assert row.usable is (status == "beschikbaar")
+    assert [[(s.source, s.origin) for s in v.sources] for v in taken] == [[("esef", "F2")]]
+
+
 def test_lev2_een_keuze_gaat_voor_op_de_herpresentatie() -> None:
     chosen = [choice("netto_omzet", "esef", _OLD, "F1")]
 
