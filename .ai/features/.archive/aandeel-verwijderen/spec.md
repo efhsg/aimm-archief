@@ -11,15 +11,15 @@ AV-01 tot en met AV-07) herzien en dezelfde dag door Erwin goedgekeurd, met de a
 bij de keuzes.
 **UI:** het bevestigingsblok volgt het bestaande patroon van "Notitie verwijderen"
 (`frontend/src/components/security-notes.tsx`, knoppen uit `ui.tsx`). UI-regels:
-[ui.md](../../../.claude/rules/ui.md).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+[ui.md](../../../../.claude/rules/ui.md).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
 1. **Eén transactie over de drie modules.** Securities, Evidence en Equity Intelligence
    verwijderen elk hun eigen rijen, binnen één sessie en één transactie die
    `application/bootstrap.py` levert. Dit is de eerste use-case die een transactie over modules
-   nodig heeft ([codestandaard](../../../.claude/rules/coding-standards.md#referentiepatroon-securities)).
+   nodig heeft ([codestandaard](../../../../.claude/rules/coding-standards.md#referentiepatroon-securities)).
    Alternatief: per module een eigen transactie; dan kan een half verwijderd aandeel blijven
    staan. Aanbeveling: één transactie.
 2. **Het aandeel neemt zijn onderneming mee.** De app maakt per aandeel één onderneming
@@ -51,7 +51,7 @@ bij de keuzes.
 ### 1. API en use-case
 
 - Nieuwe route `DELETE /api/v1/securities/{security_id}`, achter de bestaande toegangsgrens
-  ([implementatieplan §6](../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b)).
+  ([implementatieplan §6](../../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b)).
   Antwoord `204` na verwijderen; `404` bij een onbekend aandeel; `409` met reden als er een import
   loopt ("Er loopt al een import") of als de onderneming nog een ander aandeel heeft. Elke
   afwijzing, ook `401` en `403`, wijzigt niets.

@@ -186,3 +186,49 @@ Bewijs:
 - `sh scripts/verify-select.sh 50e1b53`: alleen `check.sh` en `test`; die draait de server.
 
 Zelfcontrole: geen.
+
+<!-- promptmanager-loop-run-trace run=148 -->
+## Runspoor looprun #148
+
+Dit runspoor vat het opgeslagen bewijs van looprun #148 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 148
+- Keten: `Implementation loop`
+- Branch: `delivery/run-148-aandeel-verwijderen` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `f41249285474`, spec `dcdbd76e648c`
+
+### Release
+
+- Releasecommit: `0c3f654b2f8e`
+- Mergecommit: `5e8fb9ec6ea7`
+- Gedeployde commit: `5e8fb9ec6ea7`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f41249285474`, spec `dcdbd76e648c`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f41249285474`, spec `dcdbd76e648c`
+- Eerdere controlerondes: 3
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `161fee49b24b`, spec `dcdbd76e648c`, bevindingen: 1
+  - hoog: De SECURITY DEFINER-functie controleert de drie onafhankelijke scopes niet, waardoor aimm\_app met 'SELECT \* FROM evidence.delete\_dossier((SELECT company\_id FROM evidence.snapshots LIMIT 1), NULL, ARRAY\[\]::uuid\[\])' waarnemingen, keuzes en snapshots kan wissen terwijl documenten, imports en het aande…
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `edfdc26e573b`, spec `dcdbd76e648c`, bevindingen: 1
+  - hoog: De controle dwingt nog steeds geen volledig dossier af: met de fixture-ID’s kan aimm\_app eerst securities.delete\_security(:security\_id) aanroepen en vervolgens evidence.delete\_dossier(:company\_id, NULL, ARRAY\[\]::uuid\[\]) uitvoeren en committen, waardoor waarnemingen, keuzes en snapshots verdwijnen t…
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `c7ea86bfbfda`, spec `dcdbd76e648c`, bevindingen: 1
+  - hoog: De Evidence-functie wist rechtstreeks securities.dossier\_deletions en leest drie andere Securities-tabellen buiten het publieke Securities-contract, waardoor het herstel de modulegrens doorbreekt die Resultaat en Beschermde invarianten expliciet behouden; laat Securities zijn eigen toestemming cont…
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `f41249285474`, spec `dcdbd76e648c`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `0c3f654b2f8e`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-15 03:47:46: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
