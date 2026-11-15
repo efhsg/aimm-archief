@@ -1,6 +1,7 @@
 # Verslag bouw: ESEF gewogen gemiddeld aantal aandelen
 
-Spec `.ai/features/esef-gewogen-aandelen/spec.md` (SHA-256 `acd36b5e…`), bouwcommit `28594bf`.
+Spec `.ai/features/esef-gewogen-aandelen/spec.md`: bouw op SHA-256 `acd36b5e…` (bouwcommit
+`28594bf`); herstelronde 1 op SHA-256 `0f601f02…` (herstelcommit `a662acd`), zie Herstelronde 1.
 
 ## Wijzigingen
 
@@ -35,7 +36,7 @@ Geen migratie en geen nieuwe dependency.
 
 ## Interpretaties en afwijking (open punt voor Erwin)
 
-1. **Jaartal als kolomkop.** De letterlijke regel uit Resultaat geeft bij Ahold over 2024 geen
+1. **Jaartal als kolomkop** (vervallen in herstelronde 1, zie daar). De letterlijke regel uit Resultaat geeft bij Ahold over 2024 geen
    waarneming, terwijl Meetbare acceptatie 1 dan 930/933 eist. Oorzaak: in de kolom van 2024
    past een ander paar. De cel "4" (miljoen, relatieve afronding 12,5%) gedeeld door de
    kolomkop "2024" × 10³ geeft 1,976. De tolerantie is 0,005 + 1,976 × (0,125 + 0,00025) ≈ 0,25,
@@ -50,11 +51,45 @@ Geen migratie en geen nieuwe dependency.
    BasicEarningsLossPerShare 2,51`. Het quotiënt staat in `decimals`+1 cijfers, met het teken
    van NI.
 
+## Herstelronde 1 (R1-F1 tot en met R1-F3)
+
+**Eigenaarbesluit** (via de regisseur): een andere teller telt alleen binnen ½ × |NI| tot en met
+2 × |NI|; het jaartalfilter vervalt; een niet afgesloten table, tr, td of th geeft geen
+aandelenwaarneming, de getagde feiten blijven. De gecorrigeerde spec stond niet in de lokale
+`main` of de hoofdmap (beide nog `acd36b5e…`). Daarom zijn alleen deze correcties in de spec van
+de branch vastgelegd (Status en Resultaat); de nieuwe hash is `0f601f02…`.
+
+Herstel in `backend/src/aimm/evidence/normalization.py`, commit `a662acd`:
+
+- R1-F1: `_eps_fits` neemt een andere teller m alleen mee als ½ × |NI| ≤ m ≤ 2 × |NI|.
+  Bij Ahold 2024 valt "4" × 10^6 daarbuiten (NI 1764 miljoen), dus "4" / "2024" telt niet meer.
+- R1-F2: het jaartalfilter is weg; een jaartal is een gewone cel.
+- R1-F3: `_TableCells` eist dat elke table, tr, td en th expliciet en in volgorde sluit, met tr
+  direct in een tabel en td of th direct in een rij. Anders volgt een `ValueError`, en
+  `weighted_shares` geeft dan voor de filing geen aantallen; de getagde feiten blijven.
+
+Regressiebewijs in `backend/tests/test_esef_gewogen_aandelen.py`:
+
+| Bevinding | Test | Op oude code (`29c8278`) | Na herstel |
+|---|---|---|---|
+| R1-F2, oorspronkelijke reproductie: NI 100000000, EPS 0,05, cellen 2000 en 2025 | `test_twijfel_geeft_geen_waarneming[jaartal als aantal]` | faalt (2000000000) | geen waarneming |
+| R1-F3, oorspronkelijke reproductie: NI 100, aantal 100, afgekapt tot `</table` | `test_niet_afgesloten_tabelstructuur_geeft_geen_aantal[table afgekapt]` | faalt (100000000) | alleen de getagde NI |
+| R1-F3, niet afgesloten table, tr of td | idem, drie varianten | falen | alleen de getagde NI |
+| R1-F1, grenzen: andere teller 50 en 200 telt, 49 en 201 niet (NI 100, EPS 1,00) | `test_andere_teller_telt_alleen_van_half_tot_tweemaal_ni` | 49 en 201 falen | volgens bereik |
+
+Elke variant van de structuurtest controleert eerst dat dezelfde tabel, wel afgesloten,
+100000000 geeft. Mutaties, daarna hersteld: met een exclusief bereik (`<`) falen de gevallen 50
+en 200. Zonder bereik falen de Ahold-test en de gevallen 49 en 201.
+
+Ahold blijft 901/905 (2025) en 930/933 (2024): de synthetische Ahold-test met jaartallen als
+kolomkop slaagt, en de proef op het echte bestand hieronder is na het herstel herhaald.
+
 ## Proef op het echte bestand
 
 De filing 23719 van Ahold (xBRL-JSON, openbaar, met curl opgehaald in `artifacts/esef-data/`)
 is via `EsefSource.fetch_report` en `normalize` gelezen (`artifacts/esef-scripts/ahold.py`).
-Uitkomst: 454 feiten, één tekstblok (het EPS-blok), 25 waarnemingen voor 2025-12-28. De
+Uitkomst, ook na herstelronde 1 op `a662acd`: 454 feiten, één tekstblok (het EPS-blok), 25
+waarnemingen voor 2025-12-28. De
 aantallen zijn 901000000/905000000 (2025) en 930000000/933000000 (2024), bijvoorbeeld
 `… tabel 1 rij 6 kolom 2 cel "901" × 10^6; 2264000000 / 901000000 = 2,513 ≈
 BasicEarningsLossPerShare 2,51`. Dit is geen vervanging van `verify-esef-live.sh`.
@@ -71,8 +106,20 @@ BasicEarningsLossPerShare 2,51`. Dit is geen vervanging van `verify-esef-live.sh
 | Browser | `sh scripts/verify-browser.sh` op `28594bf` | 0 | `Bronversie 28594bf…, werkboom schoon`, `BROWSER VERIFICATIE GESLAAGD`, `artifacts/verify-browser-20261115T190934Z.log` |
 | Mutaties | jaartalregel uit, controle op een andere teller uit | — | elk één test rood (Ahold, aangepaste teller); daarna hersteld |
 
+Herstelronde 1, start `29c8278`, herstelcommit `a662acd`:
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Selectie | `sh scripts/verify-select.sh 29c8278` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| Lint, format, typen | `uv run --locked ruff check .`, `ruff format --check .`, `mypy` (backend) | 0 | `All checks passed!`, `103 files already formatted`, `Success: no issues found in 103 source files` |
+| Unittests | `uv run --locked pytest -q -m "not integration"` | 0 | `360 passed, 156 deselected` |
+| Regressie op oude code | `pytest -q tests/test_esef_gewogen_aandelen.py` met `normalization.py` van `29c8278` | 1 | `7 failed, 24 passed`: precies de nieuwe gevallen |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `a662acd` | 0 | `Bronversie a662acd…, werkboom schoon`, `F2.6 VERIFICATIE GESLAAGD`, `artifacts/verify-f2.6-20261115T193217Z.log` |
+
 `check.sh` en de volledige integratiesuite (`test`) heeft de bouwer in de lus niet gedraaid;
 de server draait ze. `verify-esef-live.sh` (acceptatietest eigenaar) is ook niet gedraaid.
 
 Zelfcontrole: 2 punten hersteld (Correct: het bronpad liet het quotiënt als "-1" zien in plaats
 van "-1,000"; het testgeval voor een negatief aantal was ontaard, omdat NI en aantal gelijk waren).
+Zelfcontrole herstelronde 1: geen. Consistent: de docstring van `weighted_shares` volgt het
+bereik en de structuureis. Compleet: `grep` op `labels` en `year_columns` vindt niets meer.
