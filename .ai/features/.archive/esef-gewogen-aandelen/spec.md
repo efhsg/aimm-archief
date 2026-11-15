@@ -79,10 +79,6 @@ een niet afgesloten tabelstructuur.
     | m/n − |EPS| | ≤ 0,5·10^(−d) + (m/n)·(r_m + r_n). Hier is m in de schaal van de NI-cel,
     d de `decimals` van EPS en r de relatieve afronding (niet-negatief) van een getal zoals
     het in de cel staat; voor de NI-cel geldt r_NI volgens de `decimals` van NI.
-  - Een andere teller m (niet de NI-cel) telt alleen mee als ½ × |NI| ≤ m ≤ 2 × |NI|. Een
-    jaartal is een gewone cel, ook als het een mogelijk aantal is.
-  - Is in het blok een table, tr, td of th niet afgesloten, dan geen waarneming van deze twee
-    begrippen; de getagde feiten van de filing worden gewoon gepubliceerd.
   - Passen bij een EPS alleen paren met m = de NI-cel, en levert dat precies één waarde n, dan
     wordt n een waarneming. Leveren die paren bij gewone en verwaterde EPS precies dezelfde twee
     waarden, dan is de kleinste het gewone en de grootste het verwaterde aantal. Past een paar
