@@ -105,7 +105,7 @@ def _setup(
     - operationele_kasstroom: document 10 en 11 (conflict, twee documentwaarden);
     - liquide_middelen: document 1000 (bevestigd);
     - resultaat_voor_belasting: document 2895 (één bron, alleen document);
-    - capex_totaal: alleen EODHD (één bron).
+    - capex_totaal: alleen EODHD (leidend, telt zonder keuze; esef-leidend-2).
     """
     eodhd = FakeEodhd()
     security_id = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
@@ -191,7 +191,8 @@ def test_keuze_vastleggen_weigeren_vervangen_intrekken_en_vervallen(
         "Geen ESEF-waarde voor netto_omzet boekjaar 2025": ("--bron", "esef"),
         "liquide_middelen boekjaar 2025 is bevestigd; geen keuze nodig": (
             "--begrip", "liquide_middelen", "--bron", "eodhd"),
-        "Een waarde van alleen EODHD is niet te kiezen": (
+        "capex_totaal boekjaar 2025 is leidend: de EODHD-waarde telt automatisch; "
+        "geen keuze nodig": (
             "--begrip", "capex_totaal", "--bron", "eodhd"),
         "document heeft meer dan één waarde voor operationele_kasstroom boekjaar 2025": (
             "--begrip", "operationele_kasstroom"),
@@ -264,9 +265,9 @@ def test_keuze_vastleggen_weigeren_vervangen_intrekken_en_vervallen(
     assert _below(restored, revenue)[-1] == (
         f"  gekozen: document 999 EUR — keuze {first_id}: jaarverslag p. 3"
     )
-    assert _below(expired, "netto_omzet boekjaar 2025: één bron")[-1] == (
-        f"  keuze {first_id} vervallen"
-    )
+    # Zonder documentwaarde is netto_omzet een leidende EODHD-jaarwaarde (esef-leidend-2).
+    revenue_now = "netto_omzet boekjaar 2025: leidend — EODHD telt automatisch, zonder keuze"
+    assert _below(expired, revenue_now)[-1] == f"  keuze {first_id} vervallen"
     # De ingetrokken waarneming was de enige bron: de keuze staat er toch, als vervallen.
     assert only[0] == 0, only[2]
     assert _below(expired, "resultaat_voor_belasting boekjaar 2025: ontbrekend") == [
@@ -380,14 +381,20 @@ def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimpor
     assert "catalogusversie 5, onvolledig" in first[1]
     values = first_shown.split("Opgenomen waarden (", 1)[1].split("Volledigheid:", 1)[0]
     lines = values.splitlines()[1:]
-    assert len(lines) == 2  # niet het conflict zonder keuze, niet de één bron zonder keuze
+    # Elke EODHD-jaarwaarde telt (esef-leidend-2); niet het conflict zonder keuze en niet
+    # de documentwaarde als enige bron.
+    assert len(lines) == 22
     choice_id = _choices(runtime, security_id)[0].id
     assert lines[0] == (
         f"  netto_omzet boekjaar 2025: 999 EUR — keuze {choice_id}: jaarverslag p. 3 "
         f"(document 999 (waarneming {observations['omzet']}, bron.txt passage 1))"
     )
-    assert lines[1].startswith("  liquide_middelen op 2025-12-28: 1000.00 EUR — bevestigd: eodhd ")
-    assert f"document 1000 (waarneming {observations['liquide']}, bron.txt passage 1)" in lines[1]
+    [cash] = [line for line in lines if line.startswith("  liquide_middelen ")]
+    assert cash.startswith("  liquide_middelen op 2025-12-28: 1000.00 EUR — bevestigd: eodhd ")
+    assert f"document 1000 (waarneming {observations['liquide']}, bron.txt passage 1)" in cash
+    [capex] = [line for line in lines if line.startswith("  capex_totaal ")]
+    assert capex.startswith("  capex_totaal boekjaar 2025: 1000.00 EUR — bevestigd: eodhd 1000.00 ")
+    assert capex.endswith("Financials.Cash_Flow.yearly.2025-12-31.capitalExpenditures)")
     assert "operationele_kasstroom" not in values
     assert "resultaat_voor_belasting" not in values
     assert "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: 1 afgesloten" in first[1]
