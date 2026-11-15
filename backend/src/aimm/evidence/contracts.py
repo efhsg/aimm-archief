@@ -964,7 +964,9 @@ class FiscalPeriodInput:
     """Een vast te leggen periode; nog ongecontroleerd.
 
     `eodhd_key` is de leverancierssleutel (een kalenderlabel) die bij deze periode hoort:
-    de expliciete periodekoppeling voor EODHD.
+    de expliciete periodekoppeling voor EODHD. Zonder sleutel koppelt de bevestiging de
+    periode aan de enige EODHD-sleutel van dezelfde soort binnen 7 dagen van haar einde,
+    als geen andere periode die sleutel vastlegt; een vastgelegde sleutel gaat altijd voor.
     """
 
     kind: FinancialPeriodKind

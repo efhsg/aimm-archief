@@ -221,11 +221,12 @@ expect "boekjaar 2024-01-01 t/m 2024-12-29 (364 dagen), filing $filing"
 expect "boekjaar 2024-12-30 t/m 2025-12-28 (364 dagen), filing $filing"
 
 begin "Kalender: boekjaren 2025 en 2024 vastleggen"
+# 2024 zonder --eodhd: de bevestiging koppelt EODHD 2024-12-31 op het einde (eodhd-koppeling).
 run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2025 \
     --begin 2024-12-30 --einde 2025-12-28 --eodhd 2025-12-31 --bron "ESEF filing $filing" ||
     fail "vastleggen 2025 exit $rc"
 run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2024 \
-    --begin 2024-01-01 --einde 2024-12-29 --eodhd 2024-12-31 --bron "ESEF filing $filing" ||
+    --begin 2024-01-01 --einde 2024-12-29 --bron "ESEF filing $filing" ||
     fail "vastleggen 2024 exit $rc"
 run dc exec -T api aimm kalender toon "$security_id" || fail "kalender toon exit $rc"
 

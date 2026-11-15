@@ -196,6 +196,55 @@ def test_zonder_kalender_is_alles_niet_gekoppeld() -> None:
     assert set(result.uncoupled) == set(values)
 
 
+# --- Koppeling op de einddatum, zonder EODHD-sleutel -----------------------------------
+
+
+def _year(label: str, start: date, end: date, key: date | None = None) -> FiscalPeriod:
+    return FiscalPeriod(_COMPANY, "boekjaar", label, start, end, "ESEF", key, _NOW)
+
+
+YEAR_2020 = _year("2020", date(2019, 12, 30), date(2021, 1, 3))
+YEAR_2025 = _year("2025", YEAR.start, YEAR.end)
+
+
+def test_zonder_sleutel_koppelt_eodhd_op_de_einddatum() -> None:
+    flow = confirm((YEAR_2020,), [eodhd("netto_omzet", "100", key=date(2020, 12, 31))])
+    stock = confirm((YEAR_2025,), [eodhd("liquide_middelen", "7")])
+    pair = confirm((YEAR_2025,), [esef("netto_omzet", "100"), eodhd("netto_omzet", "100.0")])
+
+    assert [(c.period, c.status) for c in flow.confirmations] == [(YEAR_2020.period, "één bron")]
+    assert [(c.on_date, c.status) for c in stock.confirmations] == [
+        (date(2025, 12, 28), "één bron")
+    ]
+    assert [c.status for c in pair.confirmations] == ["bevestigd"]
+    assert flow.uncoupled == stock.uncoupled == pair.uncoupled == ()
+
+
+def test_een_vastgelegde_sleutel_gaat_voor() -> None:
+    # 2024 legt 2025-12-31 expliciet vast; 2025 zonder sleutel neemt die niet ook.
+    taken = (_year("2024", date(2024, 1, 1), date(2024, 12, 29), _KEY), YEAR_2025)
+    # 2025 met een eigen sleutel krijgt de nabije sleutel 2025-12-31 er niet bij.
+    own = _year("2025", YEAR.start, YEAR.end, date(2026, 1, 2))
+    near, explicit = eodhd("netto_omzet", "100"), eodhd("netto_omzet", "5", key=date(2026, 1, 2))
+
+    assert [c.period for c in confirm(taken, [near]).confirmations] == [taken[0].period]
+    result = confirm((own,), [near, explicit])
+    assert [[v.observation.value for v in c.values] for c in result.confirmations] == [[Decimal(5)]]
+    assert result.uncoupled == (near,)
+
+
+def test_zonder_sleutel_koppelt_niet_buiten_7_dagen_of_bij_twee_sleutels() -> None:
+    far = eodhd("netto_omzet", "100", key=date(2026, 1, 5))  # 8 dagen na 2025-12-28
+    edge = eodhd("netto_omzet", "100", key=date(2026, 1, 4))  # precies 7 dagen
+    other = eodhd("netto_omzet", "101", key=date(2025, 12, 21))  # 7 dagen ervoor
+
+    assert confirm((YEAR_2025,), [far]).uncoupled == (far,)
+    assert [c.period for c in confirm((YEAR_2025,), [edge]).confirmations] == [YEAR_2025.period]
+    both = confirm((YEAR_2025,), [edge, other])
+    assert both.confirmations == ()
+    assert set(both.uncoupled) == {edge, other}
+
+
 # --- Document als derde bron ------------------------------------------------------------
 
 
