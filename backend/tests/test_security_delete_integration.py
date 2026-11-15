@@ -509,6 +509,21 @@ def test_the_database_functions_only_delete_a_whole_dossier_together(
                 ),
                 whole,
             )
+        # De toestemming verbruiken zonder Evidence kan aimm_app ook niet: alleen Evidence
+        # roept die afgeschermde Securities-functie aan.
+        with (
+            pytest.raises(ProgrammingError, match="permission denied"),
+            engine.begin() as connection,
+        ):
+            connection.execute(text(_SECURITIES_FN), {"s": ahold.id})
+            connection.execute(
+                text(
+                    "SELECT securities.consume_dossier_deletion("
+                    "CAST(:c AS uuid), CAST(:s AS uuid), CAST(:l AS uuid[]))"
+                ),
+                whole,
+            )
+        assert _dump(test_database_url) == before
         # Evidence twee keer of de controle direct laten gelden helpt niet.
         refused(securities, (_EVIDENCE_FN, whole), (_EVIDENCE_FN, whole))
         refused(securities, (_EVIDENCE_FN, whole), immediate=True)

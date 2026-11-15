@@ -9,13 +9,14 @@ en draait als eigenaar (`SECURITY DEFINER`, vaste `search_path`); aimm_app krijg
 De twee functies slagen alleen samen, in één transactie en voor precies hetzelfde dossier.
 `securities.delete_security` draait eerst en legt de scope die ze wiste (aandeel, onderneming,
 alle noteringen) vast als toestemming in `securities.dossier_deletions`. Een uitgestelde
-constraint-trigger laat de commit falen zolang die toestemming er nog staat. Alleen
-`evidence.delete_dossier` verbruikt haar, en alleen met precies die scope; zonder passende
-toestemming in de eigen transactie weigert ze. Zo verdwijnen waarnemingen, keuzes en snapshots
-alleen met het hele dossier, en verdwijnt het aandeel niet zonder zijn Evidence-rijen. De tabel
-is na elke commit leeg; aimm_app heeft er geen recht op. Evidence leest daarnaast of de
-identiteit niet opnieuw bestaat. Securities verwijst nergens naar Evidence; Evidence kent al de
-identiteiten uit Securities.
+constraint-trigger laat de commit falen zolang die toestemming er nog staat. Alleen Securities
+controleert en verbruikt die toestemming, met `securities.consume_dossier_deletion`: die slaagt
+alleen bij precies die scope en als de identiteit niet opnieuw bestaat. `evidence.delete_dossier`
+roept die functie aan en weigert zonder passende toestemming in de eigen transactie; Evidence
+raakt zelf geen Securities-tabel. Zo verdwijnen waarnemingen, keuzes en snapshots alleen met het
+hele dossier, en verdwijnt het aandeel niet zonder zijn Evidence-rijen. De tabel is na elke
+commit leeg; aimm_app heeft er geen recht op en mag de verbruiksfunctie niet uitvoeren.
+Securities verwijst nergens naar Evidence; Evidence kent al de identiteiten uit Securities.
 
 `evidence.delete_dossier` wist van de onderneming boekjaren, handmatige waarnemingen, keuzes
 en snapshots met hun intrekkingen, van het aandeel de documenten met extractie, passages,
@@ -83,9 +84,9 @@ def upgrade() -> None:
     )
     op.execute(
         """
-        CREATE FUNCTION evidence.delete_dossier(
+        CREATE FUNCTION securities.consume_dossier_deletion(
             p_company_id uuid, p_security_id uuid, p_listing_ids uuid[]
-        ) RETURNS TABLE (file_sha256 text, file_storage_ref text)
+        ) RETURNS boolean
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
         AS $$
         BEGIN
@@ -94,13 +95,28 @@ def upgrade() -> None:
                     AND d.company_id = p_company_id
                     AND d.listing_ids @> p_listing_ids
                     AND d.listing_ids <@ p_listing_ids;
-            IF NOT FOUND
-                OR EXISTS (SELECT 1 FROM securities.securities s WHERE s.id = p_security_id)
-                OR EXISTS (SELECT 1 FROM securities.companies c WHERE c.id = p_company_id)
-                OR EXISTS (
+            RETURN FOUND
+                AND NOT EXISTS (SELECT 1 FROM securities.securities s WHERE s.id = p_security_id)
+                AND NOT EXISTS (SELECT 1 FROM securities.companies c WHERE c.id = p_company_id)
+                AND NOT EXISTS (
                     SELECT 1 FROM securities.listings l WHERE l.id = ANY (p_listing_ids)
-                )
-            THEN
+                );
+        END
+        $$
+        """
+    )
+    op.execute(
+        """
+        CREATE FUNCTION evidence.delete_dossier(
+            p_company_id uuid, p_security_id uuid, p_listing_ids uuid[]
+        ) RETURNS TABLE (file_sha256 text, file_storage_ref text)
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+        AS $$
+        BEGIN
+            IF NOT coalesce(
+                securities.consume_dossier_deletion(p_company_id, p_security_id, p_listing_ids),
+                false
+            ) THEN
                 RAISE EXCEPTION 'Alleen een heel dossier dat Securities in deze transactie wiste'
                     USING ERRCODE = 'insufficient_privilege';
             END IF;
@@ -186,7 +202,11 @@ def upgrade() -> None:
         $$
         """
     )
+    # Alleen de eigenaar, dus `evidence.delete_dossier`, voert deze twee uit; aimm_app niet.
     op.execute("REVOKE ALL ON FUNCTION securities.require_whole_dossier() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION securities.consume_dossier_deletion(uuid, uuid, uuid[]) FROM PUBLIC"
+    )
     for function in (
         "evidence.delete_dossier(uuid, uuid, uuid[])",
         "securities.delete_security(uuid)",

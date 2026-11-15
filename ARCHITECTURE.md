@@ -174,7 +174,8 @@ de onderneming nog een ander effect heeft. Evidence wist het dossier op dezelfde
 (`evidence.delete_dossier`); `aimm_app` krijgt op die functies alleen `EXECUTE`, zodat een losse
 waarneming, keuze of snapshot onverwijderbaar blijft. De twee functies slagen alleen samen:
 `securities.delete_security` legt de gewiste scope vast in `securities.dossier_deletions`,
-`evidence.delete_dossier` verbruikt die alleen met precies die scope in dezelfde transactie, en
+`evidence.delete_dossier` laat Securities die alleen met precies die scope in dezelfde transactie
+verbruiken (`securities.consume_dossier_deletion`, niet uitvoerbaar voor `aimm_app`), en
 een uitgestelde trigger laat de commit anders falen. Application wist daarom eerst Securities,
 dan Evidence en de notities, onder het importslot en in één transactie.
 Het dossier leest deze lokale identiteit via het publieke contract; er is geen
