@@ -7,7 +7,7 @@ EODHD-waarde koppelt alleen via de EODHD-sleutel van een kalenderperiode
 (`backend/src/aimm/evidence/completeness.py:516-518`), en `confirm_fiscal_year` legt boekjaren
 vast zonder sleutel (`backend/src/aimm/evidence/api.py:1876-1879`). EODHD zet perioden op
 kalenderdatums (`2025-12-31`), het boekjaar van Ahold eindigt op `2025-12-28`
-([canonieke validatie](../../../project/aimm_canonical_validatie.md#boekjaren-en-verslagperioden)).
+([canonieke validatie](../../../../project/aimm_canonical_validatie.md#boekjaren-en-verslagperioden)).
 `scripts/verify-f2.9-live.sh` legt die koppeling nu met de hand vast (`--eodhd 2025-12-31` bij
 einde `2025-12-28`).
 **Sluit:** geen acceptatie-ID.
@@ -15,7 +15,7 @@ einde `2025-12-28`).
 (`artifacts/spec-review/eodhd-koppeling/review_1/`, ER-01 tot en met ER-03) herzien en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van
 de live-proef.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 

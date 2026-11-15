@@ -67,3 +67,45 @@ dekt nu ook het gereproduceerde geval: 2024 legt `2025-12-31` vast, 2025 zonder 
 Zelfcontrole herstel-diff: geen punten. Doorgelopen: één nabije sleutel die vastgelegd is
 (geen koppeling, zoals in `test_een_vastgelegde_sleutel_gaat_voor`), twee nabije sleutels
 waarvan één vastgelegd (geen koppeling) en een vrije enige sleutel (koppeling).
+
+<!-- promptmanager-loop-run-trace run=150 -->
+## Runspoor looprun #150
+
+Dit runspoor vat het opgeslagen bewijs van looprun #150 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 150
+- Keten: `Implementation loop`
+- Branch: `delivery/run-150-eodhd-koppeling` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `cad86b91e683`, spec `0639394fc512`
+
+### Release
+
+- Releasecommit: `b3d7a6ad9ae6`
+- Mergecommit: `a1b1557d016f`
+- Gedeployde commit: `a1b1557d016f`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cad86b91e683`, spec `0639394fc512`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cad86b91e683`, spec `0639394fc512`
+- Eerdere controlerondes: 1
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `75b2b4109dd2`, spec `0639394fc512`, bevindingen: 1
+  - hoog: Door 'taken' vóór de nabijheidstelling af te trekken, koppelt boekjaar 2025 zonder sleutel (einde 2025-12-28) toch aan 2026-01-02 wanneer ook 2025-12-31 aanwezig is en expliciet bij 2024 hoort, zoals reproduceerbaar met een geldige kalender, terwijl keuze 1 en Meetbare acceptatie 4 bij twee nabije …
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `cad86b91e683`, spec `0639394fc512`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `b3d7a6ad9ae6`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-15 14:49:57: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
