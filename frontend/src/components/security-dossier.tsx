@@ -11,6 +11,7 @@ import { MarketCards } from "@/components/dossier-market";
 import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
 import { useLock } from "@/components/lock-state";
+import { SecurityDelete } from "@/components/security-delete";
 import { FictitiousLabel, SecurityDetail } from "@/components/security-detail";
 import { SecurityDocuments } from "@/components/security-documents";
 import { SecurityNotes } from "@/components/security-notes";
@@ -203,6 +204,7 @@ export function SecurityDossier({ id, open = null }: {
           onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
         <ReportingIdentity open={identityOpen} key={`reporting-${security.id}`} security={security}
           onSaved={(saved) => setState({ status: "ready", security: saved })} onLocked={lock} />
+        <SecurityDelete key={`delete-${security.id}`} security={security} onLocked={lock} />
       </>, "dossier-part split")}
     </div>
   </>;

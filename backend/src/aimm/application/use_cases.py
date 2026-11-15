@@ -116,6 +116,22 @@ type Clock = Callable[[], datetime]
 # Alleenrecht op het documentbestand met deze SHA-256; wacht tot het vrij is.
 type DocumentFileLock = Callable[[str], AbstractContextManager[None]]
 
+
+@dataclass(frozen=True, slots=True)
+class Dossier:
+    """De publieke API's van drie modules binnen één sessie en één transactie.
+
+    Alleen voor een use-case die over modules heen samen moet slagen of falen
+    (`delete_security`); elke module wist en schrijft nog steeds alleen haar eigen tabellen.
+    """
+
+    securities: Securities
+    evidence: Evidence
+    equity_intelligence: EquityIntelligence
+
+
+type OpenDossier = Callable[[], AbstractContextManager[Dossier]]
+
 _logger = logging.getLogger(__name__)
 
 
@@ -143,6 +159,41 @@ def rename_security(open_securities: OpenSecurities, security_id: UUID, name: st
     """Eén transactie; het resultaat komt pas terug na de commit bij het sluiten."""
     with open_securities() as securities:
         return securities.rename_security(security_id, name)
+
+
+def delete_security(  # noqa: PLR0913, PLR0917 — transacties, slot en bestandsopslag blijven expliciet
+    open_dossier: OpenDossier,
+    open_evidence: OpenEvidence,
+    lock: ImportLock,
+    storage: DocumentStorage,
+    file_lock: DocumentFileLock,
+    security_id: UUID,
+) -> None:
+    """Verwijder het aandeel met zijn hele dossier; daarna de bestanden die niemand meer gebruikt.
+
+    Onder het importslot (ImportBusyError als er een import loopt) en in één transactie:
+    Evidence wist de rijen van noteringen, aandeel en onderneming, Equity Intelligence de
+    notities, Securities identifiers, noteringen, aandeel en onderneming. Een onbekend aandeel
+    (SecurityNotFoundError), een onderneming met nog een ander aandeel
+    (CompanyHasOtherSecurityError) of een andere fout draait alles terug. Na de commit volgt
+    per document het opruimen van het bestand zoals bij `delete_document`; mislukt dat, dan
+    blijft een wees-bestand achter en blijft het aandeel verwijderd.
+
+    Een schrijfactie die het aandeel al had gelezen en pas na deze commit commit, kan een
+    onzichtbare wees-rij achterlaten (keuze 5 van de spec); een import kan dat niet door het slot.
+    """
+    with lock(), open_dossier() as dossier:
+        security = dossier.securities.get_security(security_id)
+        files = dossier.evidence.delete_dossier(
+            security.company_id, security.id, tuple(listing.id for listing in security.listings)
+        )
+        dossier.equity_intelligence.delete_security_notes(security.id)
+        dossier.securities.delete_security(security.id)
+    # Hier is het verwijderen gecommit; niets hierna draait het terug.
+    for sha256, storage_ref in files:
+        _remove_unused_file(
+            open_evidence, storage, file_lock, sha256, storage_ref, f"aandeel {security_id}"
+        )
 
 
 def seed_demo_security(open_securities: OpenSecurities) -> Security:
@@ -599,19 +650,34 @@ def delete_document(
             return evidence.withdraw_document(security_id, document_id)
         document, storage_ref = evidence.delete_document(security_id, document_id)
     # Hier is het verwijderen gecommit; niets hierna draait het terug.
+    _remove_unused_file(
+        open_evidence, storage, file_lock, document.sha256, storage_ref, f"document {document_id}"
+    )
+    return None
+
+
+def _remove_unused_file(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag blijven expliciet
+    open_evidence: OpenEvidence,
+    storage: DocumentStorage,
+    file_lock: DocumentFileLock,
+    sha256: str,
+    storage_ref: str,
+    owner: str,
+) -> None:
+    """Verwijder na de commit het bestand als geen document het nog gebruikt, onder het
+    alleenrecht op die inhoud. Een fout wordt alleen gelogd: dan blijft een wees-bestand."""
     try:
-        with file_lock(document.sha256):
+        with file_lock(sha256):
             with open_evidence() as evidence:
-                in_use = evidence.file_in_use(document.sha256, storage_ref)
+                in_use = evidence.file_in_use(sha256, storage_ref)
             if not in_use:
                 storage.remove(storage_ref)
     except Exception as error:  # het verwijderde document blijft verwijderd
         _logger.warning(
-            "Documentbestand niet opgeruimd na verwijderen (document %s): %s",
-            document_id,
+            "Documentbestand niet opgeruimd na verwijderen (%s): %s",
+            owner,
             type(error).__name__,
         )
-    return None
 
 
 def list_documents(

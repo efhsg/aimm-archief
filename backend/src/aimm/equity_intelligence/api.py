@@ -84,6 +84,10 @@ class _NotesStore(Protocol):
         """Verwijder definitief, alleen bij de verwachte revisie; anders False."""
         ...
 
+    def delete_security_notes(self, security_id: UUID) -> None:
+        """Verwijder alle notities van dit effect."""
+        ...
+
     def search_notes(self, security_id: UUID, term: str, limit: int) -> NoteSearch: ...
 
     def lock_contents(self) -> list[tuple[UUID, dict[str, object], str]]:
@@ -161,6 +165,11 @@ class EquityIntelligence:
         """Verwijder definitief, alleen bij de verwachte revisie."""
         if not self._store.delete_note(security_id, note_id, expected_revision):
             self._refuse(security_id, note_id)
+
+    def delete_security_notes(self, security_id: UUID) -> None:
+        """Verwijder alle notities van dit effect, in de transactie van de aanroeper; deel van
+        het verwijderen van een heel dossier."""
+        self._store.delete_security_notes(security_id)
 
     def search_notes(self, security_id: UUID, raw_term: str) -> NoteSearch:
         """Zoek in titel en tekst van de notities van dit effect; alleen lezen."""

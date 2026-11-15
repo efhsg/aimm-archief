@@ -133,6 +133,7 @@ from aimm.evidence.contracts import (
 )
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
+    CompanyHasOtherSecurityError,
     CreateSecurity,
     DuplicateIdentityError,
     InvalidIdentityError,
@@ -1208,6 +1209,36 @@ def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
         except InvalidSecurityNameError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
         return SecurityResponse.from_contract(security)
+
+    @router.delete(
+        "/{security_id}",
+        status_code=204,
+        response_class=Response,
+        responses={
+            204: {"description": "Verwijderd met het hele dossier"},
+            404: {"description": "Onbekend"},
+            409: {"description": "Er loopt een import, of de onderneming heeft een ander aandeel"},
+        },
+    )
+    def delete_security(security_id: UUID) -> Response:
+        """Verwijdert het aandeel met onderneming en het hele dossier; niet ongedaan te maken.
+        Een documentbestand verdwijnt alleen als geen ander document dezelfde inhoud heeft."""
+        try:
+            use_cases.delete_security(
+                runtime.dossier,
+                runtime.evidence,
+                runtime.import_lock,
+                runtime.document_storage,
+                runtime.document_file_lock,
+                security_id,
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except ImportBusyError:
+            raise HTTPException(status_code=409, detail="Er loopt al een import") from None
+        except CompanyHasOtherSecurityError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from None
+        return Response(status_code=204)
 
     return router
 

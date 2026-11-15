@@ -368,6 +368,13 @@ class _EvidenceStore(Protocol):
         """Een document, bij welk aandeel ook, gebruikt deze inhoud of dit bestand."""
         ...
 
+    def delete_dossier(
+        self, company_id: UUID, security_id: UUID, listing_ids: tuple[UUID, ...]
+    ) -> list[tuple[str, str]]:
+        """Wis alle rijen van onderneming, aandeel en noteringen; geeft (inhoudshash,
+        opslagverwijzing) van elk verwijderd document."""
+        ...
+
     def lock_document(
         self, security_id: UUID, document_id: UUID, *, exclusive: bool
     ) -> Document | None:
@@ -1414,6 +1421,20 @@ class Evidence:
         if removed is None:
             raise DocumentNotFoundError
         return removed
+
+    def delete_dossier(
+        self, company_id: UUID, security_id: UUID, listing_ids: tuple[UUID, ...]
+    ) -> list[tuple[str, str]]:
+        """Verwijder het hele dossier in de transactie van de aanroeper; de bestanden blijven.
+
+        Van de noteringen: imports, leveringen en alle feiten (ook ESEF). Van het aandeel:
+        documenten met extractie, passages, herkomst en intrekking. Van de onderneming:
+        boekjaren, handmatige waarnemingen, keuzes en snapshots met hun intrekkingen. De enige
+        uitzondering op blijvend bronbehoud; een losse waarneming, keuze of snapshot blijft
+        onverwijderbaar. Geeft (inhoudshash, opslagverwijzing) van elk verwijderd document,
+        zodat de aanroeper na de commit ongebruikte bestanden kan opruimen.
+        """
+        return self._store.delete_dossier(company_id, security_id, listing_ids)
 
     def file_in_use(self, sha256: str, storage_ref: str) -> bool:
         """Gebruikt nog een document, bij welk aandeel ook, deze inhoud of dit bestand?"""

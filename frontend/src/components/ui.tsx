@@ -115,11 +115,14 @@ export function StatusLine({ children }: { children: ReactNode }) {
 }
 
 // Destructieve bevestiging: de kop als vraag, één zin over wat verdwijnt, eerst de veilige
-// knop en dan de destructieve.
-export function ConfirmBlock({ title, children, confirmLabel, onConfirm, onCancel }: {
+// knop en dan de destructieve. `extra` staat tussen de zin en de knoppen (een regel of een
+// veld); `confirmDisabled` houdt de destructieve knop uit tot de bevestiging compleet is.
+export function ConfirmBlock({ title, children, extra, confirmLabel, confirmDisabled, onConfirm, onCancel }: {
   title: string;
   children: ReactNode;
+  extra?: ReactNode;
   confirmLabel: string;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -128,9 +131,10 @@ export function ConfirmBlock({ title, children, confirmLabel, onConfirm, onCance
     <div role="dialog" aria-labelledby={heading} className="confirm">
       <h3 id={heading}>{title}</h3>
       <p>{children}</p>
+      {extra}
       <div className="actions">
         <button type="button" onClick={onCancel}>Annuleren</button>
-        <button type="button" className="btn-danger" onClick={onConfirm}>{confirmLabel}</button>
+        <button type="button" className="btn-danger" disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </div>
   );

@@ -143,7 +143,8 @@ gecontroleerd met import-linter (`[tool.importlinter]` in `backend/pyproject.tom
 Coördineert HTTP/CLI-invoer, toegang, use-cases, transacties en het samenstellen van
 concrete adapters. `config.py` valideert de omgeving, `auth.py` controleert de sleutel en
 de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
-transactiecontext en readiness, `use_cases.py` bepaalt wat samen slaagt of faalt,
+transactiecontext en readiness (`dossier()`: Securities, Evidence en Equity Intelligence in
+één transactie, alleen voor het verwijderen van een aandeel met zijn hele dossier), `use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`,
 `aimm identiteit zoek`, `aimm kalender toon|vastleggen`, `aimm bevestiging`,
 `aimm waarneming vastleggen|intrekken`, `aimm keuze vastleggen|intrekken`,
@@ -167,6 +168,12 @@ overlappen binnen één effect nooit, ook niet over noteringen heen. Aanmaken en
 gebruiken die regel; toevoegen vergrendelt daarvoor het effect. Identiteitsvalidatie en
 uniciteitscontroles vóór schrijven staan in `api.py`; databaseconstraints beschermen daarnaast tegen gelijktijdige
 duplicaten. Application vertaalt die pas na rollback naar modulefouten.
+Verwijderen (`delete_security`) wist identifiers, noteringen, het effect en zijn
+onderneming via de databasefunctie `securities.delete_security` (migratie 0019), en weigert als
+de onderneming nog een ander effect heeft. Evidence wist het dossier op dezelfde manier
+(`evidence.delete_dossier`); `aimm_app` krijgt op die functies alleen `EXECUTE`, zodat een losse
+waarneming, keuze of snapshot onverwijderbaar blijft. Application voert beide en het wissen van
+de notities uit onder het importslot en in één transactie.
 Het dossier leest deze lokale identiteit via het publieke contract; er is geen
 leveranciersaanroep. Zie [gebruik en verificatie](README.md#echte-aandelen-en-identiteit-basis-f21).
 

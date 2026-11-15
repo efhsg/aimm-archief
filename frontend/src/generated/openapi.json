@@ -335,6 +335,58 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Delete Security",
+        "description": "Verwijdert het aandeel met onderneming en het hele dossier; niet ongedaan te maken.\nEen documentbestand verdwijnt alleen als geen ander document dezelfde inhoud heeft.",
+        "operationId": "delete_security_api_v1_securities__security_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Verwijderd met het hele dossier"
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "409": {
+            "description": "Er loopt een import, of de onderneming heeft een ander aandeel"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/backups": {

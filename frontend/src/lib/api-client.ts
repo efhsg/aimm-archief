@@ -1067,6 +1067,12 @@ export async function updateNote(
 }
 
 // Definitief, alleen bij deze revisie; een andere geeft 409 en wist niets.
+// Verwijdert het aandeel met onderneming en het hele dossier; 409 met reden bij een lopende
+// import of een tweede aandeel bij de onderneming.
+export async function deleteSecurity(id: string, signal: AbortSignal): Promise<void> {
+  await request(`/api/v1/securities/${encodeURIComponent(id)}`, signal, { method: "DELETE" });
+}
+
 export async function deleteNote(
   securityId: string, noteId: string, revision: number, signal: AbortSignal,
 ): Promise<void> {

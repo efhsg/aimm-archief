@@ -109,6 +109,13 @@ class SecurityNotFoundError(Exception):
         self.security_id = security_id
 
 
+class CompanyHasOtherSecurityError(Exception):
+    """De onderneming heeft nog een ander aandeel; het aandeel is niet verwijderd."""
+
+    def __init__(self) -> None:
+        super().__init__("De onderneming heeft nog een ander aandeel; er is niets verwijderd")
+
+
 class ListingNotFoundError(Exception):
     """De notering hoort niet bij dit effect."""
 
