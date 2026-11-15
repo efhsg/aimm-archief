@@ -1,6 +1,6 @@
 # Verslag bouw: ESEF-getagde begrippen
 
-Spec `.ai/features/esef-getagde-begrippen/spec.md` (SHA-256 `d46e5e3a…`), bouwcommit `8a66c7d`.
+Spec `.ai/features/.archive/esef-getagde-begrippen/spec.md` (SHA-256 `d46e5e3a…`), bouwcommit `8a66c7d`.
 
 ## Wijzigingen
 
@@ -63,3 +63,43 @@ server draait ze. `verify-esef-live.sh` (acceptatietest eigenaar) is niet gedraa
 
 Zelfcontrole: 1 punt hersteld (Compleet: `catalogusversie 5` in
 `test_keuze_snapshot_integration.py`).
+
+<!-- promptmanager-loop-run-trace run=152 -->
+## Runspoor looprun #152
+
+Dit runspoor vat het opgeslagen bewijs van looprun #152 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 152
+- Keten: `Implementation loop`
+- Branch: `delivery/run-152-esef-getagde-begrippen` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `17b15b81b54e`, spec `d46e5e3aafc2`
+
+### Release
+
+- Releasecommit: `b17fbee0c922`
+- Mergecommit: `14c0328ba61b`
+- Gedeployde commit: `14c0328ba61b`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `17b15b81b54e`, spec `d46e5e3aafc2`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `17b15b81b54e`, spec `d46e5e3aafc2`
+- Eerdere controlerondes: 0
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `17b15b81b54e`, spec `d46e5e3aafc2`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `b17fbee0c922`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-15 19:23:04: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

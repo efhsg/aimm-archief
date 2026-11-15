@@ -12,7 +12,7 @@ toelichtingen en eigen maatstaven van de onderneming volgen later.
 **Sluit:** geen acceptatie-ID.
 **Status:** opgesteld en na de specreview (R01–R05) dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
@@ -53,7 +53,7 @@ aanbevelingen bij de keuzes.
 - Schermteksten noemen de nieuwe begrippen "Leaserente", "Opname van schuld" en "Aflossing van
   schuld" (`frontend/src/components/dossier-overview.tsx`).
 - De eigenaar van de catalogus volgt: de rijen "Rentelasten, gesplitst …" en "Opname en aflossing
-  van schuld, bruto" in [canonieke validatie §2](../../../project/aimm_canonical_validatie.md),
+  van schuld, bruto" in [canonieke validatie §2](../../../../project/aimm_canonical_validatie.md),
   de docstring van `catalog.py` en de toelichtingen bij beide mappingtabellen in
   `normalization.py`.
 - `scripts/verify-esef-live.sh` verwacht normalisatieversie 2, 23 begrippen voor 2025-12-28 en de
