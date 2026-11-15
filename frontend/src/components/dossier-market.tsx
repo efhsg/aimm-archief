@@ -64,20 +64,27 @@ function Gate({ card, name, state, onRetry, empty, children }: {
   </>;
 }
 
-// Drie afgeronde waarden voor de y-as die alle slotkoersen omvatten: een stap van 1, 2, 2,5
-// of 5 maal een macht van tien.
-function axis(min: number, max: number): [number, number, number] {
-  const span = max - min || Math.abs(max) || 1;
-  const power = 10 ** Math.floor(Math.log10(span / 2));
-  for (const factor of [1, 2, 2.5, 5, 10, 20]) {
-    const step = factor * power;
-    const low = Math.floor(min / step) * step;
-    if (low + 2 * step >= max) {
-      const round = (value: number) => Number(value.toPrecision(12));
-      return [round(low), round(low + step), round(low + 2 * step)];
+// De verticale schaal: van de laagste tot de hoogste slotkoers met 5% marge aan beide kanten;
+// bij één of gelijke slotkoersen staat de lijn in het midden. Daarbinnen drie afgeronde
+// aswaarden met een stap van 1, 2, 2,5 of 5 maal een macht van tien, zo ver mogelijk uiteen en
+// zo dicht mogelijk rond het midden.
+function scale(min: number, max: number): { low: number; high: number; ticks: [number, number, number] } {
+  const margin = max > min ? (max - min) * 0.05 : Math.abs(max) * 0.05 || 1;
+  const low = min - margin;
+  const high = max + margin;
+  const round = (value: number) => Number(value.toPrecision(12));
+  const power = 10 ** Math.floor(Math.log10((high - low) / 2));
+  for (const base of [power, power / 10]) {
+    for (const factor of [5, 2.5, 2, 1]) {
+      const step = factor * base;
+      const first = Math.ceil(low / step) + 1;
+      const last = Math.floor(high / step) - 1;
+      if (2 * step > high - low || first > last) continue;
+      const middle = Math.min(last, Math.max(first, Math.round((low + high) / 2 / step)));
+      return { low, high, ticks: [round((middle - 1) * step), round(middle * step), round((middle + 1) * step)] };
     }
   }
-  return [min, (min + max) / 2, max];
+  return { low, high, ticks: [low, (low + high) / 2, high] };
 }
 
 const LINE_HEIGHT = 170;
@@ -111,12 +118,12 @@ function PriceLine({ closes, currency }: { closes: Prices["closes"]; currency: s
   const label = `Koerslijn ${formatPeriod(first.trade_date, last.trade_date)} in ${currency}: eerste ` +
     `${formatAmount(first.close)}, laagste ${formatAmount(lowest.close)}, hoogste ${formatAmount(highest.close)}, ` +
     `laatste ${formatAmount(last.close)}`;
-  const ticks = axis(Math.min(...values), Math.max(...values));
+  const { low, high, ticks } = scale(Math.min(...values), Math.max(...values));
   const plot = Math.max(0, width - AXIS_WIDTH);
   const start = Date.parse(first.trade_date);
   const end = Date.parse(last.trade_date);
   const x = (time: number) => end > start ? (time - start) / (end - start) * plot : plot / 2;
-  const y = (value: number) => TOP + (ticks[2] - value) / (ticks[2] - ticks[0]) * (LINE_HEIGHT - TOP - BOTTOM);
+  const y = (value: number) => TOP + (high - value) / (high - low) * (LINE_HEIGHT - TOP - BOTTOM);
   const path = closes.map((item, index) =>
     `${index === 0 ? "M" : "L"}${x(Date.parse(item.trade_date)).toFixed(1)} ${y(values[index] ?? 0).toFixed(1)}`).join(" ");
   const years: { year: number; at: number }[] = [];

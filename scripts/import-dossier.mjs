@@ -113,6 +113,71 @@ export default async function importDossier(page, flags, expect) {
     await screenshot(`inrichten-${label}`);
     if (expected !== null) await views(`blok-${label}`, steps.locator(".."));
   };
+  // Koers en Dividend in het Overzicht (redesign D). Droog: alleen dat beide kaarten er staan.
+  // Live: Koers toont slotkoers en datum van de laatste koers uit `eod`, Dividend per
+  // kalenderjaar van de ex-datum de som van `amount` uit `div` voor de vijf volledige jaren vóór
+  // dit jaar, en de lijn gebruikt de hoogte van de grafiek.
+  const market = async () => {
+    const price = overview.getByRole("region", { name: "Koers", exact: true });
+    const dividend = overview.getByRole("region", { name: "Dividend", exact: true });
+    await expect(price).toBeVisible();
+    await expect(dividend).toBeVisible();
+    if (dry) {
+      console.log("MARKT droog: kaarten Koers en Dividend staan in het Overzicht");
+      return;
+    }
+    const listing = initial.listings[0].id;
+    const eod = await get(`${base}/listings/${listing}/company-data/eod`);
+    const div = await get(`${base}/listings/${listing}/company-data/div`);
+    const closes = eod.prices.filter((item) => item.close !== null).sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+    const last = closes.at(-1);
+    assert(last, "geen slotkoers in eod");
+    await expect(price.locator(".price-close")).toBeVisible({ timeout: 30_000 });
+    const shown = await page.evaluate(([close, day]) => ({
+      close: Number(close).toLocaleString("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      day: new Date(`${day}T12:00:00`).toLocaleDateString("nl-NL", { dateStyle: "medium" }),
+    }), [last.close, last.trade_date]);
+    await expect(price.locator(".price-close")).toHaveText(shown.close);
+    await expect(price).toContainText(`slotkoers ${shown.day}`);
+    console.log(`KOERS ${shown.close} slotkoers ${shown.day}; eod laatste ${last.trade_date} ${last.close}`);
+
+    // De lijn: hoogste en laagste punt binnen 15% van de plothoogte van de rand
+    // (plot van y 8 tot 144 in de SVG van 170 hoog, zoals in dossier-market.tsx).
+    const points = (await price.locator("svg path").getAttribute("d")).split(/[ML]/).filter(Boolean)
+      .map((point) => Number(point.trim().split(" ")[1]));
+    const room = 0.15 * (144 - 8);
+    assert(points.length > 1 && points.every(Number.isFinite), "koerslijn zonder punten");
+    assert(Math.min(...points) <= 8 + room && Math.max(...points) >= 144 - room,
+      `koerslijn vult de hoogte niet: y ${Math.min(...points)} tot ${Math.max(...points)}`);
+    console.log(`KOERSLIJN ${points.length} punten, y ${Math.min(...points)} tot ${Math.max(...points)} (plot 8 tot 144)`);
+
+    const thisYear = Number(new Intl.DateTimeFormat("en", { timeZone: "Europe/Amsterdam", year: "numeric" }).format(new Date()));
+    const sums = new Map();
+    for (const action of div.capital_actions) {
+      const year = Number(action.ex_date.slice(0, 4));
+      if (action.kind !== "dividend" || year < thisYear - 5 || year >= thisYear) continue;
+      const key = `${year} ${action.currency}`;
+      const total = sums.has(key) ? sums.get(key) : 0;
+      sums.set(key, total === null || action.amount === null ? null : total + Number(action.amount));
+    }
+    const expected = [...sums].sort(([a], [b]) => a.localeCompare(b));
+    const rows = dividend.getByRole("list", { name: "Dividend per jaar", exact: true }).getByRole("listitem");
+    await expect(rows).toHaveCount(expected.length);
+    const currencies = new Set(expected.map(([key]) => key.split(" ")[1]));
+    for (const [index, [key, total]] of expected.entries()) {
+      const [year, currency] = key.split(" ");
+      const row = rows.nth(index);
+      await expect(row.locator(".mono").first()).toHaveText(year);
+      const text = (await row.locator(".num").innerText()).trim();
+      if (total === null) assert(text.startsWith("—"), `${key}: verwacht onbekend, getoond ${text}`);
+      else {
+        const value = Number(text.split(" ")[0].replaceAll(".", "").replace(",", "."));
+        assert(Math.abs(value - total) < 0.00005 + 1e-9, `${key}: verwacht ${total}, getoond ${text}`);
+      }
+      if (currencies.size > 1) assert(text.endsWith(currency), `${key}: valuta ontbreekt in ${text}`);
+      console.log(`DIVIDEND ${key}: div ${total}, getoond ${text}`);
+    }
+  };
   const state = async (label) => {
     const value = { calendar: await get(base + "/fiscal-calendar"), snapshots: await get(base + "/snapshots"),
       confirmation: await get(base + "/confirmation") };
@@ -365,6 +430,7 @@ export default async function importDossier(page, flags, expect) {
   const usable = Number(/(\d+) van \d+ bruikbaar/.exec(await coverageCard.innerText())[1]);
   assert.equal(await coverageCard.locator("table .mark-ok").count(), usable);
   console.log(`DEKKING ${usable} bruikbaar; gelijk aan het aantal cellen met ✓`);
+  await market();
   await views("overzicht", overview);
   if (dry) await parts();
 
