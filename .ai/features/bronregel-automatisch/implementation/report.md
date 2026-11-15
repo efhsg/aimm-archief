@@ -56,6 +56,38 @@ Lezing van de invarianten: een keuze gaat voor (`snapshot_values` ongewijzigd; t
 een conflict; een opgeslagen snapshot wordt niet herrekend (integratietest met
 `esef-leidend-1`); geen migratie.
 
+## Herstelronde 1
+
+**Oorzaak.** De servercontrole `docker compose run --build --rm test` faalde met exit 1 op
+twee tests in `backend/tests/test_keuze_snapshot_integration.py`. Mijn gerichte run omvatte
+alleen drie integratiebestanden; dit bestand zat daar niet bij, dus het verschil kwam uit de
+selectie, niet uit de omgeving. De code volgt de spec. De test legde nog `esef-leidend-1` vast:
+
+- de verwachte weigertekst bij een EODHD-jaarwaarde zonder andere bron was "Een waarde van
+  alleen EODHD is niet te kiezen"; nu is die combinatie `leidend` en weigert de CLI met
+  "capex_totaal boekjaar 2025 is leidend: de EODHD-waarde telt automatisch; geen keuze nodig";
+- het eerste snapshot moest 2 waarden bevatten; nu tellen ook de 20 EODHD-jaarwaarden zonder
+  andere bron, dus 22 (Meetbare acceptatie 4);
+- na het intrekken van de documentwaarde verwachtte de test `netto_omzet boekjaar 2025: één
+  bron`; nu is dat `leidend — EODHD telt automatisch, zonder keuze`, met de keuze vervallen.
+
+**Herstel** (`f7dbdaf`, alleen de test): deze drie verwachtingen volgen `esef-leidend-2`. Het
+snapshot toetst nu de keuze voor netto_omzet, de bevestigde liquide middelen en de automatisch
+getelde `capex_totaal` met herkomst EODHD. Het ontbreken van het conflict zonder keuze en van
+de documentwaarde als enige bron blijft getoetst. Geen productiecode gewijzigd. De herkomst
+`bevestigd` in de snapshotregel is het bestaande contract voor elke automatisch getelde
+waarde; de bron staat ernaast.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Lint, format en typen backend | `uv run ruff check`, `ruff format --check` op de test; `uv run --locked mypy` | 0 | geen bevindingen; mypy `102 source files` |
+| Volledige integratiesuite | `docker compose run --build --rm test` op de herstelcode | 0 | `151 passed, 322 deselected` |
+| Selectie herstel-diff | `sh scripts/verify-select.sh 1a9048a` | 0 | `check.sh` en `test`; geen verify-script |
+
+Zelfcontrole: geen punten. Compleet: `grep` op "niet te kiezen" laat alleen de kwartaalgevallen
+staan (weigertekst in `evidence/api.py`, uitleg bij `één bron` in `security-confirmation.tsx`);
+die blijven juist, omdat een EODHD-waarde alleen bij een kwartaal nog `één bron` is.
+
 ## Open punten
 
 - Gedragswijziging buiten de herpresentatie: een mislukte controle blokkeert nu alleen als
