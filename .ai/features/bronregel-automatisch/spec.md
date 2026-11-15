@@ -10,7 +10,9 @@ het tweede pas na een keuze tellen (`backend/src/aimm/evidence/completeness.py`,
 en `snapshot_values`). Erwin besloot op 15 november 2026 dat beide automatisch tellen.
 **Sluit:** geen acceptatie-ID.
 **Status:** opgesteld en dezelfde dag door Erwin goedgekeurd, met de aanbevelingen bij de
-keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de live-proef.
+keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de live-proef. Na R3-F1
+in run 151 gecorrigeerd: twee filings met hetzelfde periode-einde komen niet voor, want
+`reports()` houdt er één over.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
@@ -40,8 +42,8 @@ keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de live-p
   `bevestigd` als een andere bronsoort dezelfde waarde geeft als de getelde filing. De melding
   noemt elke filing met haar waarde en welke telt. Een controleblokkade geldt alleen als de
   controle van de getelde filing faalt.
-- Blijft een conflict: een documentwaarde die afwijkt van de getelde waarde, en twee filings met
-  hetzelfde laatste periode-einde en verschillende waarden.
+- Blijft een conflict: een documentwaarde die afwijkt van de getelde waarde. Per periode-einde
+  telt de bestaande selectie van `reports()`: de laatst geregistreerde filing.
 - EODHD alleen (keuze 2): bij een boekjaar is de status `leidend` en telt de waarde in een nieuw
   snapshot, met herkomst EODHD. Bij een kwartaal blijft het `één bron`.
 - Teksten in CLI (`aimm bevestiging`) en scherm Bevestiging noemen bij `leidend` de bron uit de
@@ -58,7 +60,7 @@ keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de live-p
    88734000000 telt in een nieuw snapshot, en de melding noemt beide filings. Met een
    EODHD-waarde van 88734000000 erbij is de status `bevestigd`.
 2. Dezelfde herpresentatie met een actieve documentwaarde die afwijkt van 88734000000 geeft
-   `conflict`. Twee filings met hetzelfde periode-einde en verschillende waarden geven `conflict`.
+   `conflict`.
 3. Faalt de omzetcontrole alleen bij de oudere filing, dan telt de waarde; faalt ze bij de
    getelde filing, dan is de combinatie geblokkeerd.
 4. Een EODHD-stroom bij een boekjaar en een EODHD-stand op een boekjaareinde, zonder ESEF en
