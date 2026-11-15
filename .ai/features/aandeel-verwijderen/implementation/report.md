@@ -70,3 +70,33 @@ af; nu via een ref, zoals in `security-notes.tsx`.
   een import; het verwijderen kijkt alleen naar de rijen.
 - De statusregel na verwijderen staat in de URL (`?verwijderd=`); na herladen blijft hij
   zichtbaar tot een andere pagina opent.
+
+## Herstelronde 1 (R1-F1)
+
+Startcommit `285b44f`; herstelcommit `a751aef`.
+
+- Geschonden regel: keuze 4 en de invariant dat een snapshot, keuze of waarneming alleen
+  verdwijnt als deel van een heel dossier. `evidence.delete_dossier` accepteerde elke
+  combinatie van onderneming, aandeel en noteringen, ook als het aandeel bleef bestaan.
+- Herstel in migratie 0019 (nog niet uitgeleverd): de functie weigert met
+  `insufficient_privilege` zolang het aandeel, de onderneming of een van de noteringen in
+  Securities bestaat. Ze leest daarvoor alleen of die identiteit nog bestaat. Een aanroep die
+  niet in dezelfde transactie volgt op `securities.delete_security`, wist dus niets.
+- `delete_security` in `application/use_cases.py` wist nu eerst Securities, daarna Evidence
+  en de notities; nog steeds in één transactie onder het importslot. `ARCHITECTURE.md` noemt
+  de volgorde.
+- Test: `test_the_api_role_still_cannot_delete_a_single_observation_choice_or_snapshot`
+  roept de functie als `aimm_app` aan met alleen de onderneming (het voorbeeld uit de
+  bevinding), alleen het aandeel, alleen de noteringen, het volledige levende dossier en
+  een gemengde combinatie; elke aanroep faalt en geen rij wijzigt.
+
+Bewijs:
+
+- `uv run ruff format --check . && uv run ruff check . && uv run mypy src tests` in
+  `backend/`: exit 0.
+- `sh scripts/verify-select.sh 285b44f`: alleen `check.sh` en `test`; volgens de lusregel
+  draait de server die. Gericht gedraaid:
+  `docker compose run --build --rm test pytest -m integration tests/test_security_delete_integration.py tests/test_document_delete_integration.py`:
+  exit 0, 15 passed (`artifacts/r1-delete-tests.log`).
+
+Zelfcontrole: geen.
