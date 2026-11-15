@@ -13,6 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 from aimm.application.config import EodhdSettings, Settings
+from aimm.application.use_cases import Dossier
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresNotesStore
@@ -139,6 +140,17 @@ class Runtime:
         """Eén sessie en één transactie, zoals `securities`."""
         with self._sessions.begin() as session:
             yield EquityIntelligence(PostgresNotesStore(session))
+
+    @contextmanager
+    def dossier(self) -> Iterator[Dossier]:
+        """Securities, Evidence en Equity Intelligence in één sessie en één transactie, voor
+        een use-case die over modules heen samen slaagt of faalt."""
+        with self._sessions.begin() as session:
+            yield Dossier(
+                Securities(PostgresSecuritiesStore(session)),
+                Evidence(PostgresEvidenceStore(session), self._documents),
+                EquityIntelligence(PostgresNotesStore(session)),
+            )
 
     @contextmanager
     def import_lock(self) -> Iterator[None]:

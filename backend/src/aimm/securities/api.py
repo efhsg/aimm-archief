@@ -22,6 +22,7 @@ from aimm.securities.contracts import (
     SECURITY_HAS_PROVIDER_MESSAGE,
     SECURITY_NAME_MAX_LENGTH,
     SHARE_CLASSES,
+    CompanyHasOtherSecurityError,
     CreateSecurity,
     DuplicateIdentityError,
     FictitiousSecuritySeed,
@@ -60,6 +61,13 @@ class _SecuritiesStore(Protocol):
     def add_provider_identifier(
         self, identifier_id: UUID, listing_id: UUID, identifier: ProviderIdentifierInput
     ) -> None: ...
+
+    def company_has_other_security(self, company_id: UUID, security_id: UUID) -> bool: ...
+
+    def delete_security(self, security_id: UUID) -> bool:
+        """Wis identifiers, noteringen, het effect en zijn onderneming; False als het effect
+        niet bestaat."""
+        ...
 
     def add_company(self, company_id: UUID, name: str, seed_key: str | None) -> None: ...
 
@@ -185,6 +193,23 @@ class Securities:
             raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
         self._store.add_provider_identifier(uuid4(), listing_id, identifier)
         return self.get_security(security_id)
+
+    def delete_security(self, security_id: UUID) -> None:
+        """Verwijder het effect met noteringen, identifiers en zijn onderneming, in de
+        transactie van de aanroeper.
+
+        De app maakt per effect één onderneming. Heeft de onderneming toch een ander effect,
+        dan volgt CompanyHasOtherSecurityError en wist deze operatie niets; een onbekend effect
+        geeft SecurityNotFoundError. Het effect blijft tot het einde van de transactie
+        vergrendeld, zodat een gelijktijdige toevoeging van een identifier wacht.
+        """
+        if not self._store.lock_security(security_id):
+            raise SecurityNotFoundError(security_id)
+        security = self.get_security(security_id)
+        if self._store.company_has_other_security(security.company_id, security_id):
+            raise CompanyHasOtherSecurityError
+        if not self._store.delete_security(security_id):
+            raise SecurityNotFoundError(security_id)
 
     def ensure_fictitious_security(self, seed: FictitiousSecuritySeed) -> Security:
         """Maak onderneming, effect en notering aan, tenzij de seedidentiteit al bestaat.

@@ -134,6 +134,21 @@ test("ontgrendelen, hernoemen, opnieuw lezen en documenttekst controleren", asyn
   await page.setViewportSize({ width: 375, height: 800 });
   await shown("Gegevens");
   expect(await overflow(), "dossier").toBe(0);
+  // Aandeel verwijderen: pas actief bij de exact getypte naam, en ook het open blok loopt niet
+  // over. Annuleren laat het aandeel staan.
+  const removal = main.getByRole("region", { name: "Aandeel verwijderen", exact: true });
+  await removal.getByRole("button", { name: "Aandeel verwijderen" }).click();
+  const confirm = removal.getByRole("button", { name: "Definitief verwijderen" });
+  const typed = removal.getByLabel("Typ de naam om te bevestigen");
+  await expect(confirm).toBeDisabled();
+  await typed.fill(newName.slice(0, -1));
+  await expect(confirm).toBeDisabled();
+  await typed.fill(newName);
+  await expect(confirm).toBeEnabled();
+  await expect(removal.getByText(/back-up/i).first()).toBeVisible();
+  expect(await overflow(), "dossier met verwijderblok").toBe(0);
+  await removal.getByRole("button", { name: "Annuleren" }).click();
+  await expect(confirm).toHaveCount(0);
   const row = tabs.getByRole("list");
   expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);

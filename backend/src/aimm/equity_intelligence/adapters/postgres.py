@@ -124,6 +124,12 @@ class PostgresNotesStore:
         ).one_or_none()
         return deleted is not None
 
+    def delete_security_notes(self, security_id: UUID) -> None:
+        self._session.execute(
+            text("DELETE FROM equity_intelligence.notes WHERE security_id = :security_id"),
+            {"security_id": security_id},
+        )
+
     def search_notes(self, security_id: UUID, term: str, limit: int) -> NoteSearch:
         structure = self._session.execute(
             text(text_search.TERM_STRUCTURE), {"term": term}

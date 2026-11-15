@@ -93,7 +93,12 @@ export interface paths {
         get: operations["get_security_api_v1_securities__security_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Security
+         * @description Verwijdert het aandeel met onderneming en het hele dossier; niet ongedaan te maken.
+         *     Een documentbestand verdwijnt alleen als geen ander document dezelfde inhoud heeft.
+         */
+        delete: operations["delete_security_api_v1_securities__security_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -2756,6 +2761,63 @@ export interface operations {
             };
             /** @description Onbekend */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_security_api_v1_securities__security_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verwijderd met het hele dossier */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Er loopt een import, of de onderneming heeft een ander aandeel */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

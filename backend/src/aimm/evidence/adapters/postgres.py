@@ -1232,6 +1232,24 @@ class PostgresEvidenceStore:
             {"id": document_id},
         )
 
+    def delete_dossier(
+        self, company_id: UUID, security_id: UUID, listing_ids: tuple[UUID, ...]
+    ) -> list[tuple[str, str]]:
+        # Via de databasefunctie uit migratie 0019: aimm_app heeft op de meeste tabellen hier
+        # geen DELETE-recht, zodat een losse rij onverwijderbaar blijft.
+        rows = self._session.execute(
+            text(
+                "SELECT file_sha256, file_storage_ref "
+                "FROM evidence.delete_dossier(:company_id, :security_id, :listing_ids)"
+            ),
+            {
+                "company_id": company_id,
+                "security_id": security_id,
+                "listing_ids": list(listing_ids),
+            },
+        ).all()
+        return [(row.file_sha256, row.file_storage_ref) for row in rows]
+
     def file_in_use(self, sha256: str, storage_ref: str) -> bool:
         return bool(
             self._session.execute(

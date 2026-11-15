@@ -17,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     select,
+    text,
 )
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -219,6 +220,25 @@ class PostgresSecuritiesStore:
             )
             is not None
         )
+
+    def company_has_other_security(self, company_id: UUID, security_id: UUID) -> bool:
+        return (
+            self._session.scalar(
+                select(SecurityRecord.id).where(
+                    SecurityRecord.company_id == company_id, SecurityRecord.id != security_id
+                )
+            )
+            is not None
+        )
+
+    def delete_security(self, security_id: UUID) -> bool:
+        # Via de databasefunctie uit migratie 0019: aimm_app heeft geen DELETE-recht hier.
+        deleted = self._session.execute(
+            text("SELECT securities.delete_security(:id)"), {"id": security_id}
+        ).scalar_one()
+        # Ingelezen objecten van het effect bestaan niet meer.
+        self._session.expire_all()
+        return bool(deleted)
 
     def add_provider_identifier(
         self, identifier_id: UUID, listing_id: UUID, identifier: ProviderIdentifierInput

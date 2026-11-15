@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { useLock } from "@/components/lock-state";
 import { FictitiousLabel } from "@/components/security-detail";
-import { Empty, Loading } from "@/components/ui";
+import { Empty, Loading, StatusLine } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import { errorMessage, isUnauthorized, listSecurities, type Security } from "@/lib/api-client";
 
@@ -15,8 +15,8 @@ type ListState =
   | { status: "ready"; securities: Security[] };
 
 // De startpagina: alle aandelen in één tabel; de naam opent het dossier. Hernoemen gebeurt
-// in Gegevens in het dossier.
-export function SecuritiesView() {
+// in Gegevens in het dossier. `deleted`: de naam van een net verwijderd aandeel.
+export function SecuritiesView({ deleted = null }: { deleted?: string | null }) {
   const { locked, lockOut } = useLock();
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [listAttempt, setListAttempt] = useState(0);
@@ -51,6 +51,7 @@ export function SecuritiesView() {
         <h1 id="securities-heading">Aandelen</h1>
         <Link href="/aandelen/nieuw" className="btn btn-primary">Nieuw aandeel</Link>
       </div>
+      {deleted && <StatusLine>{deleted} is verwijderd.</StatusLine>}
       <section aria-labelledby="securities-heading" className="card">
         {list.status === "loading" && <div className="card-b"><Loading>Aandelen laden…</Loading></div>}
         {list.status === "error" && (
