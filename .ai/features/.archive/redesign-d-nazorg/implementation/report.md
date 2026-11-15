@@ -102,7 +102,7 @@ wijzigen; de code is daarom niet aangepast.
   velden en typen, met dit geval als bewuste uitzondering.
 - **R1-F2.** De spec noemt de twee namen zelf (regels 22–23, 53 en 82), dus de
   repositorybrede zoekopdracht vindt altijd iets. Deze ronde haalt de namen uit dit verslag.
-  Gecontroleerd met `git grep -n "<namen>" -- ':!.ai/features/redesign-d-nazorg/spec.md'`:
+  Gecontroleerd met `git grep -n "<namen>" -- ':!.ai/features/.archive/redesign-d-nazorg/spec.md'`:
   geen resultaat, exit 1. Besluit nodig van de eigenaar: de zoekopdracht in de spec beperken
   tot code, bijvoorbeeld `-- backend frontend scripts`.
 
@@ -162,3 +162,61 @@ server verhoogd naar vier.
 
 Controles: geen; deze ronde wijzigt alleen `spec.md` en dit verslag.
 Zelfcontrole: geen.
+
+<!-- promptmanager-loop-run-trace run=147 -->
+## Runspoor looprun #147
+
+Dit runspoor vat het opgeslagen bewijs van looprun #147 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 147
+- Keten: `Implementation loop`
+- Branch: `delivery/run-147-redesign-d-nazorg` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `ecbfa6c5b523`, spec `b947b4194ea9`
+
+### Release
+
+- Releasecommit: `54469dcf2da3`
+- Mergecommit: `4143be1b0665`
+- Gedeployde commit: `4143be1b0665`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `ecbfa6c5b523`, spec `b947b4194ea9`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `ecbfa6c5b523`, spec `b947b4194ea9`
+- Eerdere controlerondes: 6
+
+### Hoofdbranch
+
+- Hoofdbranch `94636a408323` samengevoegd vóór de review: merge `8013771c40c6`
+- Controles op het samengevoegde resultaat (item #1734): overgenomen van item #1731, de hoofdbranch bracht alleen Markdown
+- Hoofdbranch `9fab38dab6d1` samengevoegd vóór de review: merge `22de39350259`
+- Controles op het samengevoegde resultaat (item #1754): overgenomen van item #1751, de hoofdbranch bracht alleen Markdown
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `56025e4a612a`, spec `68adadb02824`, bevindingen: 2
+  - hoog: De invariant eist dat de betekenis van market-summary gelijk blijft, terwijl Resultaat §2 (regels 53–57) juist ander dividendgedrag eist: een dividend met bedrag 0,40 zonder geleverde valuta verandert van een onbekende jaarsom naar 0,40 in de noteringsvaluta, waardoor beide eisen niet tegelijk kunn…
+  - hoog: Meetbare acceptatie 3 eist geen resultaten van de repositorybrede git grep, maar de vastgezette spec bevat beide zoeknamen zelf op regels 22–23, 53 en 82; het uitgevoerde commando vindt deze regels daadwerkelijk, zodat dit criterium onmogelijk slaagt zonder de bevroren spec te wijzigen of de zoekop…
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `eb8163a60638`, spec `68adadb02824`, bevindingen: 2
+  - hoog: De invariant eist gelijkblijvende betekenis van market-summary, terwijl Resultaat §2 (regels 53–57) gewijzigd dividendgedrag voorschrijft: een dividend van 0,40 zonder geleverde valuta verandert van een onbekende jaarsom naar 0,40 in de noteringsvaluta; deze eisen blijven zonder eigenaarbesluit teg…
+  - hoog: Meetbare acceptatie 3 vereist een repositorybrede git grep zonder resultaten, maar de bevroren spec bevat de zoeknamen zelf op regels 22–23, 53 en 82; de opnieuw uitgevoerde zoekopdracht vindt deze vier regels, waardoor dit criterium niet kan slagen zonder wijziging van de spec of zoekscope.
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `3c36152a3d56`, spec `825254f71689`, bevindingen: 1
+  - hoog: Resultaat §2 (regels 53–57) verwijdert de ruwe valutacorrectie, waardoor bij een laatste dividend zonder geleverde valuta ook latest.currency verandert van null naar de noteringsvaluta (backend/src/aimm/evidence/api.py:1901), terwijl deze invariant uitsluitend een gewijzigd jaartotaal toestaat; bei…
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `6410071f7329`, spec `825254f71689`, bevindingen: 1
+  - hoog: De invariant staat uitsluitend een gewijzigd jaartotaal toe, maar Resultaat §2 (regels 53–57) verwijdert de ruwe valutacorrectie waardoor ook latest.currency verandert: bij een laatste dividend van 0,40 zonder geleverde valuta geeft market\_summary nu EUR in plaats van null (backend/src/aimm/evidenc…
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `ecbfa6c5b523`, spec `b947b4194ea9`, bevindingen: 1
+  - middel: Bij slotkoersen van 24 tot 24,015 kiest scale() aswaarden 24,005/24,01/24,015, maar axisText() rondt die af naar 24,01/24,01/24,02, waardoor twee rasterlijnen hetzelfde label krijgen en het bovenste label buiten de schaal valt; laat de labelprecisie aansluiten op de gekozen stap.
+
+### Acceptatieproeven
+
+- Versie `54469dcf2da3`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-15 02:04:14: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

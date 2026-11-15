@@ -1,13 +1,13 @@
 # Redesign D — Nazorg koers en dividend
 
 **Sluit:** geen acceptatie-ID; twee restpunten uit
-[redesign D](../.archive/redesign-d-koers-dividend/spec.md) (run 146).
+[redesign D](../redesign-d-koers-dividend/spec.md) (run 146).
 **Status:** opgesteld op 15 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes.
 **Ontwerp:** de kaart Koers op Dossier-nieuw en Telefoon-Dossier-nieuw. Screenshots buiten Git
 in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij de start naar
 `artifacts/redesign-ui/` in de worktree.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Aanleiding
 
@@ -34,7 +34,7 @@ in `/opt/dev/aim/aimm/artifacts/redesign-ui/`; de bouwer kopieert ze bij de star
    opent in de live run van `verify-f2.6-live.sh` na de import het Overzicht. Het vergelijkt
    Koers en Dividend met de datasets `eod` en `div` en maakt screenshots. Dat sluit de open
    bevinding R3-F1 van run 146: een echte bron loopt via een live verify-script
-   ([workflow](../../../.claude/rules/workflow.md#ontwikkelcyclus)). Alternatief: geen live
+   ([workflow](../../../../.claude/rules/workflow.md#ontwikkelcyclus)). Alternatief: geen live
    proef, alleen de nagebootste API in `overview.ts`. Aanbeveling: live-script.
 
 ## Resultaat
