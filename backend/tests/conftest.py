@@ -2,12 +2,13 @@
 
 import os
 from collections.abc import Iterator
+from functools import cache
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import Connection, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, text
 
 _TEST_IDENTITY = ("aimm_test", "aimm_test")  # (database, gebruiker)
 _SCHEMAS = ["securities", "backup", "evidence", "equity_intelligence"]
@@ -70,11 +71,22 @@ def _fingerprint(connection: Connection) -> list[str]:
     return list(connection.scalars(_FINGERPRINT, {"schemas": _SCHEMAS}))
 
 
-def _at_head(connection: Connection, config: Config) -> bool:
+@cache
+def _engine(url: str) -> Engine:
+    """Eén engine per sessie: een nieuwe verbinding per test kost meer dan het leegmaken."""
+    return create_engine(url, hide_parameters=True)
+
+
+@cache
+def _head() -> str | None:
+    return ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+
+
+def _at_head(connection: Connection) -> bool:
     if connection.scalar(text("SELECT to_regclass('public.alembic_version')")) is None:
         return False
     current = connection.scalars(text("SELECT version_num FROM public.alembic_version")).all()
-    return current == [ScriptDirectory.from_config(config).get_current_head()]
+    return current == [_head()]
 
 
 def reset_test_database(url: str, revision: str) -> None:
@@ -82,38 +94,32 @@ def reset_test_database(url: str, revision: str) -> None:
 
     Migreren leest `DATABASE_URL`; de fixture zet die op `url`.
     """
-    config = Config("alembic.ini")
-    engine = create_engine(url, hide_parameters=True)
-    try:
-        with engine.begin() as connection:
-            identity = tuple(
-                connection.execute(text("SELECT current_database(), current_user")).one()
-            )
-            if identity != _TEST_IDENTITY:
-                pytest.fail(f"Geen testdatabase ({identity}); er is niets gewist")
-            if (
-                revision == "head"
-                and _at_head(connection, config)
-                and [_fingerprint(connection)] == _head_fingerprint
-            ):
-                tables = connection.scalars(
-                    text(
-                        "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables "
-                        "WHERE schemaname = ANY(:schemas) ORDER BY 1"
-                    ),
-                    {"schemas": _SCHEMAS},
-                ).all()
-                connection.execute(text(f"TRUNCATE TABLE {', '.join(tables)} RESTART IDENTITY"))
-                return
-            for schema in _SCHEMAS:
-                connection.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
-            connection.execute(text("DROP TABLE IF EXISTS public.alembic_version"))
-        command.upgrade(config, revision)
-        if revision == "head":
-            with engine.connect() as connection:
-                _head_fingerprint[:] = [_fingerprint(connection)]
-    finally:
-        engine.dispose()
+    engine = _engine(url)
+    with engine.begin() as connection:
+        identity = tuple(connection.execute(text("SELECT current_database(), current_user")).one())
+        if identity != _TEST_IDENTITY:
+            pytest.fail(f"Geen testdatabase ({identity}); er is niets gewist")
+        if (
+            revision == "head"
+            and _at_head(connection)
+            and [_fingerprint(connection)] == _head_fingerprint
+        ):
+            tables = connection.scalars(
+                text(
+                    "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables "
+                    "WHERE schemaname = ANY(:schemas) ORDER BY 1"
+                ),
+                {"schemas": _SCHEMAS},
+            ).all()
+            connection.execute(text(f"TRUNCATE TABLE {', '.join(tables)} RESTART IDENTITY"))
+            return
+        for schema in _SCHEMAS:
+            connection.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
+        connection.execute(text("DROP TABLE IF EXISTS public.alembic_version"))
+    command.upgrade(Config("alembic.ini"), revision)
+    if revision == "head":
+        with engine.connect() as connection:
+            _head_fingerprint[:] = [_fingerprint(connection)]
 
 
 @pytest.fixture
