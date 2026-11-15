@@ -111,6 +111,22 @@ Regressiebewijs in `test_rowspan_houdt_het_aantal_in_de_kolom_van_ni`:
 Het tweede geval faalt ook bij een span die één rij te kort of te lang meetelt: dan komt "902"
 in de NI-kolom en zijn er twee passende waarden.
 
+## Herstelronde 3 (R3-F1)
+
+Geschonden regel: de kolombinding (Resultaat, "de kolom van een NI-cel in haar tabel is een
+NI-kolom van Y"; Beschermde invariant 1). `_TableCells` liet een `rowspan` over de grens van
+zijn rijgroep doorlopen; `rowspan="0"` in `thead` bezette daardoor ook de kolom in `tbody`,
+zodat de rij met aantallen één kolom opschoof. Volgens het HTML-tabelmodel eindigt elke
+rowspan, ook een te grote of `0`, met zijn rijgroep.
+
+- `backend/src/aimm/evidence/normalization.py`: begin- en eindtag van `thead`, `tbody` en
+  `tfoot` direct in een open tabel wissen de lopende rowspans van die tabel. Rijen direct in
+  de tabel vormen samen één groep tot de eerstvolgende rijgroep. Docstrings van
+  `_TableCells` en `_span` volgen.
+- `backend/tests/test_esef_gewogen_aandelen.py`: twee gevallen bij de bestaande rowspan-test,
+  het reviewvoorbeeld (`rowspan="0"` in `thead`) en een `rowspan="5"` die niet voorbij zijn
+  `tbody` reikt. Beide geven 901000000.
+
 ## Proef op het echte bestand
 
 De filing 23719 van Ahold (xBRL-JSON, openbaar, met curl opgehaald in `artifacts/esef-data/`)
@@ -154,6 +170,17 @@ Herstelronde 2, start `5882844`, herstelcommit `c7b4cdd`:
 | Ahold, echt bestand | `artifacts/esef-scripts/ahold.py artifacts/esef-data/ahold-2025.json` | 0 | 901000000/905000000 (2025), 930000000/933000000 (2024), 25 waarnemingen voor 2025-12-28 |
 | F2.6 | `sh scripts/verify-f2.6.sh` op `c7b4cdd` | 0 | `Bronversie c7b4cdd…, werkboom schoon`, `F2.6 VERIFICATIE GESLAAGD`, `artifacts/verify-f2.6-20261115T195442Z.log` |
 
+Herstelronde 3, start `445447e`, herstelcommit `3c2cb24`:
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Selectie | `sh scripts/verify-select.sh 445447e` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| Lint, format, typen | `uv run ruff format --check src tests`, `ruff check src tests`, `mypy` op `normalization.py` | 0 | `83 files already formatted`, `All checks passed!`, `Success: no issues found in 1 source file` |
+| Unittests | `uv run --locked pytest -q -m "not integration"` | 0 | `364 passed, 156 deselected` |
+| Regressie op oude code | `pytest -q tests/test_esef_gewogen_aandelen.py` met `normalization.py` van `445447e` | 1 | `2 failed, 33 passed`: precies de nieuwe gevallen |
+| Ahold, echt bestand | `artifacts/esef-scripts/ahold.py artifacts/esef-data/ahold-2025.json` | 0 | 901000000/905000000 (2025), 930000000/933000000 (2024), 25 waarnemingen voor 2025-12-28 |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `3c2cb24` | 0 | `Bronversie 3c2cb24…, werkboom schoon`, `F2.6 VERIFICATIE GESLAAGD`, `artifacts/verify-f2.6-20261115T200726Z.log` |
+
 `check.sh` en de volledige integratiesuite (`test`) heeft de bouwer in de lus niet gedraaid;
 de server draait ze. `verify-esef-live.sh` (acceptatietest eigenaar) is ook niet gedraaid.
 
@@ -162,3 +189,5 @@ van "-1,000"; het testgeval voor een negatief aantal was ontaard, omdat NI en aa
 Zelfcontrole herstelronde 1: geen. Consistent: de docstring van `weighted_shares` volgt het
 bereik en de structuureis. Compleet: `grep` op `labels` en `year_columns` vindt niets meer.
 Zelfcontrole herstelronde 2: geen. Compleet: `grep` op `_colspan` en `_MAX_COLSPAN` vindt niets meer.
+Zelfcontrole herstelronde 3: geen. Correct: een rijgroeptag binnen een open cel of rij raakt
+de rowspans niet; rijen direct in de tabel gevolgd door `tbody` beginnen daar een nieuwe groep.
