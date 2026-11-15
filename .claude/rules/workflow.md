@@ -93,6 +93,10 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   Verificatie noemt ze alleen bewijs dat specifiek is voor de opdracht (een live-proef,
   voorbeelden); welke verify-scripts nodig zijn, volgt uit `testing.md` → Welke
   controles bij welke wijziging, niet uit een opsomming in de opdracht.
+- Toets bij het schrijven elk geval dat een spec eist aan de code die het nu levert
+  (normalisatie, API); een geval dat die code uitsluit, schrap je of leg je voor als open keuze.
+- Schrijf een invariant als één eigenschap met de toegestane uitgangen, niet als opsomming
+  van oorzaken: een review vindt anders steeds een volgende oorzaak.
 - De **Acceptatietest eigenaar** in een spec is uitvoerbaar door een agent: per stap één
   commando of handeling met de verwachte uitkomst, zonder plaatshouders, en alleen wat
   de automatische controles niet bewijzen. Hij draait vóór de merge op de branchcode in
