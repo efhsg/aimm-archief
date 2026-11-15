@@ -738,11 +738,12 @@ def weighted_shares(
     kolom is een NI-kolom. Een paar (m, n) van twee cellen uit zo'n kolom past bij EPS als
     |m/n - |EPS|| <= 0,5 x 10^-d + (m/n)(r_m + r_n), met m in de schaal van de NI-cel (de
     NI-cel zelf als |NI|), n > 0 zonder teken, d de `decimals` van EPS en r de relatieve
-    afronding. Een cel met precies het jaartal van Y telt als kolomkop, niet als getal.
+    afronding. Een andere teller m telt alleen mee als 1/2 x |NI| <= m <= 2 x |NI|.
     Passen alleen paren met de NI-cel als teller en geven die één waarde, dan is
     dat het aantal; geven ze bij gewone en verwaterde EPS dezelfde twee waarden, dan is de
     kleinste het gewone (IFRS 33). Anders, of bij een verwaterd aantal kleiner dan het
-    gewone, geen waarneming.
+    gewone, geen waarneming. Een niet afgesloten table, tr, td of th maakt het blok misvormd:
+    dan geen waarneming.
 
     Deze afleiding raakt de getagde feiten nooit: elke fout geeft geen waarneming.
     """
@@ -770,13 +771,8 @@ def _weighted_shares(
         ni = _one(entries)
         if ni is None or ni.value == 0:
             continue
-        # Een cel met precies het jaartal van Y is een kolomkop, geen getal: anders past
-        # bijvoorbeeld "4" (miljoen) / "2024" (duizend) binnen de ruime afronding van "4"
-        # bij de EPS van Ahold over 2024.
-        labels = {str(start.year), str(end.year)}
-        year_columns = [[cell for cell in cells if cell.text not in labels] for cells in columns]
         counts = {
-            key: _eps_fits(year_columns, ni, eps, eps_concept)
+            key: _eps_fits(columns, ni, eps, eps_concept)
             for key, eps_concept in _EPS_FACTS.items()
             if (eps := _one(tagged.get((eps_concept, start, end), []))) is not None
             and (eps.value > 0) == (ni.value > 0)
@@ -876,6 +872,9 @@ def _eps_fits(columns: Sequence[list[_Cell]], ni: _Tagged, eps: _Tagged, eps_con
     ni_abs, eps_abs = abs(ni.value), abs(eps.value)
     eps_margin = _HALF.scaleb(-eps.decimals)
     ni_rounding = _HALF.scaleb(-ni.decimals) / ni_abs
+    # Een andere teller telt alleen in dit bereik: anders past bijvoorbeeld "4" (miljoen) /
+    # "2024" (duizend) binnen de ruime afronding van "4" bij de EPS van Ahold over 2024.
+    low, high = ni_abs / 2, ni_abs * 2
     values: dict[Decimal, str] = {}
     other = False
     for cells in columns:
@@ -890,7 +889,11 @@ def _eps_fits(columns: Sequence[list[_Cell]], ni: _Tagged, eps: _Tagged, eps_con
                 numerators = (
                     [(ni_abs, ni_rounding)]
                     if i in at_scale
-                    else [(a.scaleb(scale), e / a) for a, e in top.readings if a > 0]
+                    else [
+                        (m, e / a)
+                        for a, e in top.readings
+                        if a > 0 and low <= (m := a.scaleb(scale)) <= high
+                    ]
                 )
                 for j, bottom in enumerate(cells):
                     if i == j or bottom.negative:
@@ -1001,11 +1004,13 @@ def _read_cell(where: str, text: str) -> _Cell | None:
 class _TableCells(HTMLParser):
     """Tekst per tabelcel als (tabel, rij, kolom, tekst), alles vanaf 1; de kolom telt
     `colspan` mee. Een geneste tabel is een eigen tabel; tekst in `<sup>` (een voetnoot)
-    telt niet."""
+    telt niet. Elke table, tr, td en th moet expliciet en in volgorde afgesloten zijn, met tr
+    direct in een tabel en td of th direct in een rij; anders `ValueError` (misvormd blok)."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.cells: list[tuple[int, int, int, str]] = []
+        self._structure: list[str] = []  # open table, tr, td en th, binnenste laatst
         self._open: list[list[int]] = []  # per open tabel: nummer, rij, volgende kolom
         self._text: list[list[str] | None] = []  # per open tabel: tekst van de open cel
         self._at: list[tuple[int, int, int]] = []  # per open tabel: plek van de open cel
@@ -1015,17 +1020,18 @@ class _TableCells(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "table":
             self._tables += 1
+            self._structure.append(tag)
             self._open.append([self._tables, 0, 1])
             self._text.append(None)
             self._at.append((0, 0, 0))
-        elif not self._open:
-            return
         elif tag == "tr":
-            self._close_cell()
+            self._expect("table")
+            self._structure.append(tag)
             self._open[-1][1] += 1
             self._open[-1][2] = 1
         elif tag in ("td", "th"):
-            self._close_cell()
+            self._expect("tr")
+            self._structure.append(tag)
             table, row, column = self._open[-1]
             self._at[-1] = (table, row, column)
             self._text[-1] = []
@@ -1034,12 +1040,15 @@ class _TableCells(HTMLParser):
             self._sup += 1
 
     def handle_endtag(self, tag: str) -> None:
-        if not self._open:
-            return
-        if tag in ("td", "th", "tr"):
-            self._close_cell()
+        if tag in ("table", "tr", "td", "th"):
+            self._expect(tag)
+            self._structure.pop()
+        if tag in ("td", "th"):
+            text = self._text[-1]
+            if text is not None:
+                self.cells.append((*self._at[-1], " ".join("".join(text).split())))
+            self._text[-1] = None
         elif tag == "table":
-            self._close_cell()
             self._open.pop()
             self._text.pop()
             self._at.pop()
@@ -1050,11 +1059,14 @@ class _TableCells(HTMLParser):
         if self._open and (text := self._text[-1]) is not None and not self._sup:
             text.append(data)
 
-    def _close_cell(self) -> None:
-        text = self._text[-1]
-        if text is not None:
-            self.cells.append((*self._at[-1], " ".join("".join(text).split())))
-            self._text[-1] = None
+    def close(self) -> None:
+        super().close()
+        if self._structure:
+            raise ValueError(f"niet afgesloten <{self._structure[-1]}>")
+
+    def _expect(self, tag: str) -> None:
+        if not self._structure or self._structure[-1] != tag:
+            raise ValueError(f"<{tag}> verwacht")
 
 
 def _colspan(value: str | None) -> int:

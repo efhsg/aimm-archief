@@ -7,6 +7,7 @@ feiten van dezelfde filing laat vallen.
 """
 
 import json
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -179,6 +180,10 @@ def _without_decimals(facts: list[dict[str, Any]], index: int) -> list[dict[str,
             tagged("100000000", "1.00", None), ("100", "100", "100.4"), id="twee passende waarden"
         ),
         pytest.param(tagged("100000000", "-1.00", None), ("100", "100"), id="ander teken"),
+        # Een jaartal is een gewone cel: 100/2000 en 100/2025 passen allebei bij 0,05.
+        pytest.param(
+            tagged("100000000", "0.05", None), ("100", "2000", "2025"), id="jaartal als aantal"
+        ),
         pytest.param(
             [*tagged("100000000", "1.00", None), *tagged("100000000", "1.01", None)[1:]],
             ("100", "100"),
@@ -190,6 +195,44 @@ def test_twijfel_geeft_geen_waarneming(facts: list[dict[str, Any]], cells: tuple
     rows = [("NI", cells[0], "")] + [("Aantal", cell, "") for cell in cells[1:]]
 
     assert shares(*facts, block(table(*rows))) == {}
+
+
+@pytest.mark.parametrize(
+    ("other", "expected"),
+    [
+        pytest.param("50", {}, id="teller half NI telt"),
+        pytest.param("200", {}, id="teller tweemaal NI telt"),
+        pytest.param("49", {BASIC: Decimal(100000000)}, id="teller onder half NI telt niet"),
+        pytest.param("201", {BASIC: Decimal(100000000)}, id="teller boven tweemaal NI telt niet"),
+    ],
+)
+def test_andere_teller_telt_alleen_van_half_tot_tweemaal_ni(
+    other: str, expected: dict[str, Decimal]
+) -> None:
+    rows = [("NI", "100", ""), ("Aantal", "100", ""), ("Teller", other, ""), ("Ander", other, "")]
+    found = shares(*tagged("100000000", "1.00", None), block(table(*rows)))
+
+    assert values(found) == expected
+
+
+@pytest.mark.parametrize(
+    "cut",
+    [
+        pytest.param(lambda html: html.replace("</table></div>", "</table"), id="table afgekapt"),
+        pytest.param(lambda html: html.replace("</table>", ""), id="table niet afgesloten"),
+        pytest.param(lambda html: html.replace("</tr>", "", 1), id="tr niet afgesloten"),
+        pytest.param(lambda html: html.replace("</td>", "", 1), id="td niet afgesloten"),
+    ],
+)
+def test_niet_afgesloten_tabelstructuur_geeft_geen_aantal(cut: Callable[[str], str]) -> None:
+    html = table(("NI", "100", ""), ("Aantal", "100", ""))
+    facts = tagged("100000000", "1.00", None)
+
+    assert values(shares(*facts, block(html))) == {BASIC: Decimal(100000000)}
+    found = normalize("esef", xbrl(*facts, block(cut(html))), "EUR").financials
+    assert [(o.concept, o.value) for o in found] == [
+        ("nettowinst_gewone_aandeelhouders", Decimal(100000000))
+    ]
 
 
 def test_verlies_telt_met_het_aantal_zonder_teken() -> None:
