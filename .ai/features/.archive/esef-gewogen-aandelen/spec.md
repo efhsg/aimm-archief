@@ -10,7 +10,7 @@ staat voor elke onderneming onder hetzelfde standaardelement,
 rekencontrole tegen getagde feiten wijst het juiste getal aan, ongeacht taal of rijlabel: in de
 kolom waar de getagde nettowinst staat, moet nettowinst gedeeld door het aantal de getagde winst
 per aandeel geven. Dit is stap 3a van de
-generieke aanvulling; stap 1 was [esef-getagde-begrippen](../.archive/esef-getagde-begrippen/spec.md).
+generieke aanvulling; stap 1 was [esef-getagde-begrippen](../esef-getagde-begrippen/spec.md).
 **Sluit:** geen acceptatie-ID.
 **Status:** goedgekeurd door Erwin op 15 november 2026, met de aanbevelingen bij de keuzes. Na de
 specreview (R01–R06) zijn keuze 3 herzien en keuze 4 toegevoegd, en die zijn dezelfde dag
@@ -18,7 +18,7 @@ goedgekeurd. Na herstelronde 1 (R1-F1 tot en met R1-F3) in run 153 heeft Erwin d
 goedgekeurd: een bereik voor een andere teller (alleen binnen een bandbreedte rond de
 nettowinst), geen jaartalfilter (jaartallen zijn gewone cellen), en geen aandelenwaarneming bij
 een niet afgesloten tabelstructuur.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
@@ -43,7 +43,7 @@ een niet afgesloten tabelstructuur.
    het gewone, dus de kleinste is het gewone. Alternatief: zonder kolombinding en tellerbewijs;
    dan kan een verkeerd aantal automatisch tellen. Aanbeveling: kolombinding en tellerbewijs.
 4. **Het EPS-blok wordt deel van de ruwe ESEF-levering.** De adapter laat tekstblokken nu weg
-   (`adapters/esef.py`), en de [techstack](../../../project/aimm_techstack.md) legt vast dat de
+   (`adapters/esef.py`), en de [techstack](../../../../project/aimm_techstack.md) legt vast dat de
    ruwe levering geen tekstblokken bevat. Zonder het blok kan de normalisatie niets afleiden en is
    de afleiding niet reproduceerbaar. Uitzondering: alleen
    `ifrs-full:DisclosureOfEarningsPerShareExplanatory`, ongewijzigd. Bij Ahold is dat 175 kB, vooral
@@ -55,7 +55,7 @@ een niet afgesloten tabelstructuur.
 - `CATALOG_VERSION` is 7. `gewogen_gemiddeld_aantal_aandelen` heet "Gewogen gemiddeld aantal
   gewone aandelen" en `gewogen_gemiddeld_aantal_aandelen_verwaterd` staat er direct na: eenheid
   aantal, per boekjaar, bron D, verplichting V. De rij in
-  [canonieke validatie §2](../../../project/aimm_canonical_validatie.md) en de docstring van
+  [canonieke validatie §2](../../../../project/aimm_canonical_validatie.md) en de docstring van
   `catalog.py` volgen.
 - De ESEF-adapter bewaart het tekstblok `ifrs-full:DisclosureOfEarningsPerShareExplanatory`
   ongewijzigd in de ruwe levering; andere tekstblokken blijven erbuiten (keuze 4). De techstack

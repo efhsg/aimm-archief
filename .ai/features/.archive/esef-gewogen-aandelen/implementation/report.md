@@ -1,6 +1,6 @@
 # Verslag bouw: ESEF gewogen gemiddeld aantal aandelen
 
-Spec `.ai/features/esef-gewogen-aandelen/spec.md`: bouw op SHA-256 `acd36b5e…` (bouwcommit
+Spec `.ai/features/.archive/esef-gewogen-aandelen/spec.md`: bouw op SHA-256 `acd36b5e…` (bouwcommit
 `28594bf`); herstelronde 1 op SHA-256 `0f601f02…` (herstelcommit `a662acd`), zie Herstelronde 1.
 
 ## Wijzigingen
@@ -191,3 +191,57 @@ bereik en de structuureis. Compleet: `grep` op `labels` en `year_columns` vindt 
 Zelfcontrole herstelronde 2: geen. Compleet: `grep` op `_colspan` en `_MAX_COLSPAN` vindt niets meer.
 Zelfcontrole herstelronde 3: geen. Correct: een rijgroeptag binnen een open cel of rij raakt
 de rowspans niet; rijen direct in de tabel gevolgd door `tbody` beginnen daar een nieuwe groep.
+
+<!-- promptmanager-loop-run-trace run=153 -->
+## Runspoor looprun #153
+
+Dit runspoor vat het opgeslagen bewijs van looprun #153 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 153
+- Keten: `Implementation loop`
+- Branch: `delivery/run-153-esef-gewogen-aandelen` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `79725a9328bc`, spec `280d7cf7fea3`
+
+### Release
+
+- Releasecommit: `7a3889c321e0`
+- Mergecommit: `186be2666eb8`
+- Gedeployde commit: `186be2666eb8`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6b6dbeab650a`, spec `280d7cf7fea3`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6b6dbeab650a`, spec `280d7cf7fea3`
+- Eerdere controlerondes: 5
+
+### Hoofdbranch
+
+- Conflict met hoofdbranch `a1bbaeb43b50` vóór de review in `.ai/features/esef-gewogen-aandelen/spec.md`
+- Hoofdbranch `3433c3083024` samengevoegd vóór de review: merge `7a3889c321e0`
+- Controles op het samengevoegde resultaat (item #1895): overgenomen van item #1892, de hoofdbranch bracht alleen Markdown
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `d5e23b682d91`, spec `acd36b5ef300`, bevindingen: 3
+  - hoog: Resultaat verbiedt een waarneming zodra een andere teller past, maar Meetbare acceptatie 1 vereist voor Ahold 2024 toch 930000000 en 933000000: het paar 4×10⁶ / (2024×10³) geeft 1,9763 en past binnen de voorgeschreven tolerantie van circa 0,2525 bij beide EPS-waarden, zodat deze eisen zonder een do…
+  - hoog: Het jaartalfilter verwijdert ook echte gegevenscellen: bij NI 100000000, gewone EPS 0,05 en kandidaatcellen 2000 en 2025 in dezelfde kolom publiceert de uitvoering 2000000000 doordat 2025 wordt geschrapt, terwijl beide aantallen in miljoenen de rekencontrole doorstaan en Resultaat en Meetbare accep…
+  - hoog: De parser publiceert aantallen uit misvormde HTML doordat reeds verzamelde cellen zonder structuurvalidatie worden gebruikt: een tabel met NI 100 en aantal 100 waarvan de afsluiting is afgekapt tot \<\[pad weggelaten\] levert bij getagde NI 100000000 en EPS 1,00 aantoonbaar 100000000 aandelen op, terw…
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `809f2e5d850e`, spec `280d7cf7fea3`, bevindingen: 1
+  - hoog: De parser negeert rowspan en bindt daardoor aantallen aan het verkeerde boekjaar: met NI 2264000000, gewone EPS 2,51 en tabel \<table\>\<tr\>\<td rowspan="2"\>EPS\<\[pad weggelaten\]\>\<td\>NI\<\[pad weggelaten\]\>\<td\>2,264\<\[pad weggelaten\]\>\<td\>1,764\<\[pad weggelaten\]\>\<\[pad weggelaten\]\>\<tr\>\<td\>Aantal\<\[pad weggelate…
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `f5ed7bc74b8e`, spec `280d7cf7fea3`, bevindingen: 1
+  - hoog: De parser laat rowspan="0" doorlopen naar volgende rijgroepen, terwijl die volgens het \[HTML-tabelmodel\](https://html.spec.whatwg.org/multipage/tables.html#attr-tdth-rowspan) binnen de huidige rijgroep eindigt: bij NI 2264000000, gewone EPS 2,51 en \<table\>\<thead\>\<tr\>\<th rowspan="0"\>NI\<\[pad weggelat…
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `79725a9328bc`, spec `280d7cf7fea3`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `7a3889c321e0`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-15 21:19:42: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
