@@ -1,6 +1,6 @@
 """Snapshots via HTTP (F2.9 dossier) tegen PostgreSQL, met nepregister en nepleverancier.
 
-Toetst de vertaling, niet opnieuw de regels van run 115 en esef-leidend-1. Risico's: een
+Toetst de vertaling, niet opnieuw de regels van run 115 en esef-leidend-2. Risico's: een
 route zonder toegangscontrole of die bij een weigering toch een snapshot schrijft, een
 snapshot van een andere onderneming dat leesbaar is, een lijst in de verkeerde volgorde,
 een waarde die cijfers verliest, een oud snapshot dat niet meer leesbaar is, en een leespad
@@ -178,7 +178,7 @@ def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(  # no
     )
     assert chosen["document_confirmed"] is True
     assert [(s["source"], s["value"]) for s in chosen["sources"]] == [("document", _EXACT)]
-    assert body["source_rule"]["version"] == "esef-leidend-1"
+    assert body["source_rule"]["version"] == "esef-leidend-2"
     assert [c["outcome"] for c in body["source_rule"]["checks"]] == ["fout", "geslaagd"]
     statuses = {c["status"] for c in body["completeness"]}
     assert {"beschikbaar", "ontbrekend", "ongeldig"} <= statuses

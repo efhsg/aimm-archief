@@ -29,7 +29,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
-| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging met bronregel esef-leidend-1 (telling vóór en na, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging met bronregel esef-leidend-2 (telling vóór en na, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-f2.9-acceptance-live.sh` | Richt de acceptatieomgeving van de werkboom in voor de browsercontrole van F2.9 snapshot: Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024 en het jaarverslag; alleen op aanvraag, zonder sleutel, nooit in de hoofdmap of op aimm-dev |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
@@ -565,14 +565,17 @@ docker compose run --rm api aimm bevestiging <effect-id>
   kalender. ESEF en documenten koppelen op de echte datums: een stroom aan de periode met
   dezelfde begin- en einddatum (bij ESEF alleen een boekjaar), een stand aan het einde van
   een vastgelegde periode. Niets wordt gekozen of opgeslagen.
-- Met een ESEF-waarde geldt bronregel **esef-leidend-1**: een eenduidige ESEF-waarde is
+- Met een ESEF-waarde geldt bronregel **esef-leidend-2**: een eenduidige ESEF-waarde is
   **leidend** en telt automatisch, of **bevestigd** als EODHD of een document dezelfde
-  waarde geeft. Een afwijkende EODHD-waarde is een informatieve melding, geen conflict. Een
-  afwijkende actieve documentwaarde of een herpresentatie tussen filings is een
+  waarde geeft. Een afwijkende EODHD-waarde is een informatieve melding, geen conflict. Bij
+  een herpresentatie tussen filings telt de filing over de laatste verslagperiode; een
+  melding noemt elke filing met haar waarde. Een afwijkende actieve documentwaarde, of twee
+  filings met hetzelfde laatste periode-einde en verschillende waarden, is een
   **conflict**. Zonder ESEF gelden de regels van F2.9: **conflict** (twee waarden
   verschillen, ook binnen EODHD of de documenten), **bevestigd** (minstens twee
-  bronsoorten, alle waarden gelijk) of **één bron**; een waarde van alleen EODHD telt niet
-  vanzelf. Bij een conflict noemt de reden de waarde per bronsoort.
+  bronsoorten, alle waarden gelijk) of **één bron**. Uitzondering: een EODHD-jaarwaarde
+  zonder andere bron is **leidend** en telt automatisch; een EODHD-kwartaalwaarde blijft
+  **één bron**. Bij een conflict noemt de reden de waarde per bronsoort.
 - De uitvoer begint met de ESEF-controles (zie hieronder). Per combinatie volgen de
   bronwaarden, een informatief EODHD-verschil, de controles over die periode, een
   eventuele blokkade en de toepassing: telt de combinatie in een nieuw snapshot, en heeft
@@ -743,7 +746,9 @@ de onderneming: elk effect van dezelfde onderneming toont dezelfde snapshots.
   vastlegmoment, nieuwste eerst. Een klik op de peildatum opent het detail.
 - Het **detail** toont de opgenomen waarden exact, met herkomst: bij `bevestigd` de dragende
   bronwaarden met vindplaats (als tekst), bij `keuze` de reden. Onder bronregel
-  `esef-leidend-1` staat een automatische ESEF-opname als **ESEF automatisch**; `bevestigd`
+  `esef-leidend-1` staat een automatische ESEF-opname als **ESEF automatisch**, onder een
+  latere bronregel elke automatische opname met haar eerste bron (bijvoorbeeld **EODHD,
+  automatisch**); `bevestigd`
   beweert geen onafhankelijke tweede bron, en documentonderbouwing staat er apart bij.
   Daaronder de bronregel met de controles (uitkomst, verschil, tolerantie en reden) en de
   volledigheidscontrole per status; alleen de afwijkingen staan open.

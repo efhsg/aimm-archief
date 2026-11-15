@@ -1,10 +1,12 @@
-"""ESEF leidend (bronregel esef-leidend-1): pure functies, synthetische bedragen.
+"""ESEF leidend (bronregel esef-leidend-2): pure functies, synthetische bedragen.
 
 Risico's: een ESEF-waarde die zonder handwerk niet telt, een EODHD-waarde die een conflict
 of een opname veroorzaakt, een onopgelost documentconflict of een mislukte rekencontrole
 die toch in een snapshot telt (ook via een tweede filing of opnieuw kiezen), een blokkade
 die te veel blokkeert, een fictieve aansluiting over periode, valuta, dimensie of
 namespace, en misvormde controle-invoer die een exception geeft in plaats van een uitkomst.
+Esef-leidend-2: een herpresentatie die niet de laatste filing laat tellen of een afwijkend
+document negeert, en een EODHD-waarde die zonder keuze telt bij een kwartaal.
 """
 
 import json
@@ -31,6 +33,7 @@ from aimm.evidence.contracts import (
     CompletenessInput,
     FilingCheck,
     FinancialObservation,
+    FinancialPeriodKind,
     FiscalPeriod,
     ManualObservation,
     OverviewRow,
@@ -326,17 +329,19 @@ def choice(  # noqa: PLR0913 — de keuzevelden blijven expliciet
     )
 
 
-def snapshot(
+def snapshot(  # noqa: PLR0913 — de invoer blijft expliciet
     values: list[SourceValue],
     manual: list[ManualObservation] | None = None,
     found: list[FilingCheck] | None = None,
     choices: list[Choice] | None = None,
     calendar: tuple[FiscalPeriod, ...] = CALENDAR,
-) -> tuple[tuple[SnapshotValue, ...], dict[tuple[str, str], CombinationResult]]:
-    """Wat een nieuw snapshot opneemt, en de volledigheid per (begrip, periode)."""
+    *,
+    ends: dict[str, date] | None = None,
+) -> tuple[tuple[SnapshotValue, ...], dict[tuple[str, object], CombinationResult]]:
+    """Wat een nieuw snapshot opneemt, en de volledigheid per (begrip, periodelabel of datum)."""
     manual = manual or []
     current = current_choices(choices or [], manual, calendar)
-    confirmations = confirm(calendar, values, manual, found or []).confirmations
+    confirmations = confirm(calendar, values, manual, found or [], ends).confirmations
     taken = snapshot_values(confirmations, current)
     result = check_completeness(
         CompletenessInput(
@@ -348,21 +353,24 @@ def snapshot(
         )
     )
     return taken, {
-        (c.concept, c.period.label): c for c in result.combinations if c.period is not None
+        (c.concept, c.period.label if c.period is not None else c.on_date): c
+        for c in result.combinations
     }
 
 
-def rows(
+def rows(  # noqa: PLR0913 — de invoer blijft expliciet
     values: list[SourceValue],
     manual: list[ManualObservation] | None = None,
     found: list[FilingCheck] | None = None,
     choices: list[Choice] | None = None,
     calendar: tuple[FiscalPeriod, ...] = CALENDAR,
+    *,
+    ends: dict[str, date] | None = None,
 ) -> dict[tuple[str, str], OverviewRow]:
     """Het overzicht in het dossier per (begrip, periode), uit dezelfde invoer als `snapshot`."""
     manual = manual or []
     current = current_choices(choices or [], manual, calendar)
-    result = confirm(calendar, values, manual, found or [])
+    result = confirm(calendar, values, manual, found or [], ends)
     shown = overview(
         calendar, result, manual, choices or [], current, reference_date=PEILDATUM,
         checks=found or [],
@@ -409,18 +417,18 @@ def test_ac2_eodhd_informatief_document_bevestigt_of_conflicteert() -> None:
     )
 
 
-def test_ac3_alleen_eodhd_telt_niet_en_esef_nul_telt_wel() -> None:
-    _, eodhd_only = snapshot([value("resultaat_voor_belasting", "5", "eodhd", origin="L1")])
+def test_ac3_esef_nul_telt_wel_en_een_eodhd_nul_alleen_niet() -> None:
+    _, eodhd_zero = snapshot([value("resultaat_voor_belasting", "0", "eodhd", origin="L1")])
     _, zero = snapshot([value("resultaat_voor_belasting", "0")])
     _, usd = snapshot([value("resultaat_voor_belasting", "5", currency="USD")])
 
-    assert eodhd_only["resultaat_voor_belasting", "2024"].status == "ontbrekend"
+    assert eodhd_zero["resultaat_voor_belasting", "2024"].status == "ongeldig"  # R1 blijft
     zero_result = zero["resultaat_voor_belasting", "2024"]
     assert (zero_result.status, zero_result.value) == ("beschikbaar", Decimal(0))
     assert usd["resultaat_voor_belasting", "2024"].status == "ongeldig"  # geen stille conversie
 
 
-def test_ac3_herpresentatie_is_conflicterend_zonder_automatische_keuze() -> None:
+def test_herpresentatie_zonder_bekend_periode_einde_blijft_conflicterend() -> None:
     _, result = snapshot(
         [value("netto_omzet", "100", origin="F1"), value("netto_omzet", "99", origin="F2")]
     )
@@ -672,3 +680,123 @@ def test_een_gekozen_eodhd_waarde_gelijk_aan_esef_vraagt_nog_steeds_het_document
     assert [s.source for s in kept.sources] == ["esef", "eodhd"]
     assert result["netto_omzet", "2024"].status == "ongeldig"
     assert (row.usable, row.attention is not None) == (False, True)
+
+
+# --- Esef-leidend-2: herpresentatie en EODHD-jaarwaarden ----------------------------------
+
+_ENDS = {"F1": date(2024, 12, 29), "F2": date(2025, 12, 28)}
+_OLD, _NEW = "88649000000", "88734000000"
+
+
+def _restated(concept: str = "netto_omzet") -> list[SourceValue]:
+    """Boekjaar 2024 in de eigen filing F1 en aangepast als vergelijkend cijfer in F2."""
+    return [value(concept, _OLD, origin="F1"), value(concept, _NEW, origin="F2")]
+
+
+def test_lev2_ac1_bij_een_herpresentatie_telt_de_laatste_filing() -> None:
+    (item,) = confirm(CALENDAR, _restated(), filing_ends=_ENDS).confirmations
+    (confirmed,) = confirm(
+        CALENDAR, [*_restated(), value("netto_omzet", _NEW, "eodhd", origin="L1")],
+        filing_ends=_ENDS,
+    ).confirmations  # fmt: skip
+    taken, result = snapshot(_restated(), ends=_ENDS)
+
+    assert (item.status, item.automatic, item.reason) == ("leidend", True, None)
+    assert item.notice is not None
+    assert f"filing F1 {_OLD} EUR" in item.notice
+    assert f"filing F2 {_NEW} EUR" in item.notice
+    assert "filing F2 telt" in item.notice
+    assert confirmed.status == "bevestigd"
+    (revenue,) = taken
+    assert (revenue.value, [(s.source, s.origin) for s in revenue.sources]) == (
+        Decimal(_NEW),
+        [("esef", "F2")],
+    )
+    assert result["netto_omzet", "2024"].status == "beschikbaar"
+
+
+def test_lev2_ac2_afwijkend_document_of_gelijk_periode_einde_blijft_een_conflict() -> None:
+    _, other = snapshot(_restated(), [document("netto_omzet", _OLD)], ends=_ENDS)
+    _, equal = snapshot(_restated(), [document("netto_omzet", _NEW)], ends=_ENDS)
+    (tie,) = confirm(
+        CALENDAR, _restated(), filing_ends={"F1": _ENDS["F2"], "F2": _ENDS["F2"]}
+    ).confirmations
+
+    assert other["netto_omzet", "2024"].status == "conflicterend"
+    assert equal["netto_omzet", "2024"].status == "beschikbaar"
+    assert tie.status == "conflict"
+
+
+@pytest.mark.parametrize(("failing", "status"), [("F1", "beschikbaar"), ("F2", "ongeldig")])
+def test_lev2_ac3_alleen_de_controle_van_de_getelde_filing_blokkeert(
+    failing: str, status: str
+) -> None:
+    found = [
+        check("mislukt", filing=failing),
+        check("geslaagd", filing=({"F1", "F2"} - {failing}).pop()),
+    ]
+
+    (item,) = confirm(CALENDAR, _restated(), [], found, _ENDS).confirmations
+    _, result = snapshot(_restated(), found=found, ends=_ENDS)
+    row = rows(_restated(), found=found, ends=_ENDS)["netto_omzet", "2024"]
+
+    assert (item.blocked is None) is (status == "beschikbaar")
+    assert result["netto_omzet", "2024"].status == status
+    assert row.usable is (status == "beschikbaar")
+
+
+def test_lev2_een_keuze_gaat_voor_op_de_herpresentatie() -> None:
+    chosen = [choice("netto_omzet", "esef", _OLD, "F1")]
+
+    taken, result = snapshot(_restated(), choices=chosen, ends=_ENDS)
+
+    (kept,) = taken
+    assert (kept.origin, kept.value) == ("keuze", Decimal(_OLD))
+    assert result["netto_omzet", "2024"].status == "beschikbaar"
+
+
+Q4_2024 = FiscalPeriod(
+    _COMPANY, "kwartaal", "2024-Q4", date(2024, 9, 30), date(2024, 12, 29), "ESEF", None, _NOW
+)
+
+
+def _eodhd(
+    concept: str, amount: str, kind: FinancialPeriodKind = "boekjaar", *, stock: bool = False
+) -> SourceValue:
+    period = Q4_2024 if kind == "kwartaal" else Y2024
+    return SourceValue(
+        "eodhd",
+        "L1",
+        FinancialObservation(
+            concept, kind, period.end, Decimal(amount), "bedrag", "EUR", f"L1 {concept}",
+            period_start=None if stock else period.start,
+        ),
+    )  # fmt: skip
+
+
+def test_lev2_ac4_eodhd_alleen_telt_bij_een_boekjaar_niet_bij_een_kwartaal() -> None:
+    calendar = (*CALENDAR, Q4_2024)
+    sources = [
+        _eodhd("afschrijvingen_amortisatie", "50"),  # stroom, verwachte bron E→D
+        _eodhd("voorraden", "70", stock=True),  # stand op het boekjaareinde
+        _eodhd("netto_omzet", "25", "kwartaal"),
+    ]
+
+    statuses = {
+        (c.concept, c.period.kind if c.period else "datum"): c.status
+        for c in confirm(calendar, sources).confirmations
+    }
+    taken, result = snapshot(sources, calendar=calendar)
+
+    assert statuses == {
+        ("afschrijvingen_amortisatie", "boekjaar"): "leidend",
+        ("voorraden", "datum"): "leidend",
+        ("netto_omzet", "kwartaal"): "één bron",
+    }
+    assert {(v.concept, v.origin, tuple(s.source for s in v.sources)) for v in taken} == {
+        ("afschrijvingen_amortisatie", "bevestigd", ("eodhd",)),
+        ("voorraden", "bevestigd", ("eodhd",)),
+    }
+    assert result["afschrijvingen_amortisatie", "2024"].status == "beschikbaar"
+    assert result["voorraden", Y2024.end].status == "beschikbaar"
+    assert result["netto_omzet", "2024-Q4"].status != "beschikbaar"

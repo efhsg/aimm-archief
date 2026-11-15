@@ -1,5 +1,6 @@
 #!/bin/sh
-# Live-proef F2.9 met bronregel esef-leidend-1 (eigenaartest van .ai/features/esef-leidend),
+# Live-proef F2.9 met bronregel esef-leidend-2 (eigenaartest van .ai/features/esef-leidend en
+# .ai/features/bronregel-automatisch),
 # alleen op aanvraag, in een eigen wegwerpproject met de code van deze werkboom; nooit aimm-dev.
 # Maakt Ahold Delhaize aan met de esef-identifier 724500C9GNBV20UYRX36 en de
 # eodhd-identifier AD.AS op één notering, importeert ESEF-filing 23719 (openbaar register,
@@ -13,7 +14,8 @@
 # 2025 als correctie op ESEF, het conflict, een gebonden keuze met reden (na een weigering
 # van een andere dan de getoonde waarde), een snapshot met die keuze, een gratis herimport
 # met hetzelfde snapshot-ID, en het intrekken van keuze en waarneming: ESEF telt weer
-# automatisch en het eerdere snapshot behoudt zijn gekozen waarde. Tot slot weigeringen
+# automatisch en het eerdere snapshot behoudt zijn gekozen waarde. Een EODHD-jaarwaarde zonder
+# ESEF en document (afschrijvingen 2024) telt automatisch (esef-leidend-2). Tot slot weigeringen
 # zonder opslag (leidend, bevestigd, zonder reden) via CLI en API, en de snapshotroutes van
 # het dossier: maken, lijst en detail gelijk aan de CLI, een peildatum in de toekomst en een
 # onbekend ID.
@@ -240,8 +242,9 @@ expect "TELLING-UITKOMST alle-esef-only-bruikbaar winst-positief"
 
 begin "Bevestiging: ESEF leidend, EODHD informatief, controles per boekjaar"
 run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
-expect "Bronregel esef-leidend-1; controles ("
+expect "Bronregel esef-leidend-2; controles ("
 expect "netto_omzet boekjaar 2025: bevestigd"
+expect "afschrijvingen_amortisatie boekjaar 2024: leidend — EODHD telt automatisch, zonder keuze"
 expect "netto_omzet boekjaar 2024: leidend — ESEF telt automatisch, zonder keuze"
 below "netto_omzet boekjaar 2024: leidend" | grep -qF -- "  EODHD wijkt af, informatief: boekjaar 89357000000.00 EUR; ESEF 89356000000.0 EUR telt" ||
     fail "verwacht onder netto_omzet boekjaar 2024: het EODHD-verschil als informatief"
@@ -288,7 +291,7 @@ expect "  netto_omzet boekjaar 2024: 89356000000.0 EUR — bevestigd: esef 89356
 case $(grep -F -- "  netto_omzet boekjaar 2024: " "$out") in
     *eodhd*) fail "netto_omzet boekjaar 2024 noemt een EODHD-bron in het snapshot" ;;
 esac
-expect "Bronregel esef-leidend-1; controles ("
+expect "Bronregel esef-leidend-2; controles ("
 
 begin "Jaarverslag 2025 downloaden (gratis), hash controleren en via de API toevoegen"
 # argv: URL, verwachte SHA-256, effect-ID, bestandsnaam. Wacht tot de extractie klaar is.
@@ -462,6 +465,7 @@ for id in "$restored_id" "$snapshot_id"; do
         "$restored_id")
             expect "WAARDE netto_omzet 2024 89356000000 EUR herkomst=bevestigd bronnen=esef document=nee reden=-"
             expect "WAARDE resultaat_voor_belasting 2025 2895000000 EUR herkomst=bevestigd bronnen=esef document=nee reden=-"
+            expect_regex "^WAARDE afschrijvingen_amortisatie 2024 .* herkomst=bevestigd bronnen=eodhd document=nee reden=-$"
             ;;
         *)
             expect "WAARDE resultaat_voor_belasting 2025 2895000001 EUR herkomst=keuze bronnen=document document=ja reden=Proef: documentcorrectie"
@@ -469,6 +473,7 @@ for id in "$restored_id" "$snapshot_id"; do
     esac
 done
 say "API-DETAIL netto_omzet 2024: 89356000000 EUR, bevestigd, ESEF dragend, geen documentkeuze"
+say "API-DETAIL afschrijvingen_amortisatie 2024: EODHD alleen, automatisch (esef-leidend-2)"
 say "API-DETAIL correctiesnapshot: resultaat_voor_belasting 2025 2895000001 EUR, keuze, Proef: documentcorrectie"
 api post /snapshots '{"reference_date":"2999-12-31"}' || fail "snapshot via de API exit $rc"
 expect "HTTP 422"
@@ -486,4 +491,4 @@ grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in he
 say "Sleutel niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: ESEF leidend met filing $filing, EODHD-fundamentals $code, telling, controles, documentconflict, keuze, herstel en onveranderlijke snapshots via CLI en API (jaarverslag SHA-256 $pdf_sha)"
+say "VERIFICATIE GESLAAGD: bronregel esef-leidend-2 met filing $filing, EODHD-fundamentals $code, telling, controles, documentconflict, keuze, herstel en onveranderlijke snapshots via CLI en API (jaarverslag SHA-256 $pdf_sha)"

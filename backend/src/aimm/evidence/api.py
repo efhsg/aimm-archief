@@ -51,7 +51,7 @@ keuze bewaart de gekozen waarde zelf. `Evidence.make_snapshot` leest keuzes en b
 draait de volledigheidscontrole en schrijft alleen het snapshot; dezelfde inhoud geeft het
 bestaande snapshot terug.
 
-ESEF leidend (bronregel esef-leidend-1): bij het lezen draait Evidence op de opgeslagen
+ESEF leidend (bronregel esef-leidend-2): bij het lezen draait Evidence op de opgeslagen
 leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks`, zonder
 netwerk en zonder de normalisatie te veranderen. Bevestiging, keuze, overzicht en snapshot
 gebruiken dezelfde controles; automatische selectie schrijft geen keuze.
@@ -939,7 +939,8 @@ def _refusal(confirmation: Confirmation, source: SourceKind, where: str) -> str:
     if confirmation.status == "bevestigd":
         return f"{where} is bevestigd; geen keuze nodig"
     if confirmation.status == "leidend":
-        return f"{where} is leidend: de ESEF-waarde telt automatisch; geen keuze nodig"
+        name = _SOURCE_NAMES[confirmation.values[0].source]
+        return f"{where} is leidend: de {name}-waarde telt automatisch; geen keuze nodig"
     return (
         f"Een waarde van alleen {_SOURCE_NAMES[source]} is niet te kiezen ({where}: één bron); "
         "leg eerst een waarneming met documentvindplaats vast"
@@ -1324,10 +1325,11 @@ class _Inputs:
     manual: tuple[ManualObservation, ...]
     choices: tuple[Choice, ...]
     current: dict[CombinationKey, CurrentChoice]
+    filing_ends: dict[str, date]
 
     def sources(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen alleen, zonder keuzes."""
-        return confirm(self.calendar, self.values, self.manual, self.checks)
+        return confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends)
 
     def confirmed(self) -> ConfirmationResult:
         """De bevestiging naast de actuele keuzes."""
@@ -1655,6 +1657,7 @@ class Evidence:
             manual,
             choices,
             current_choices(choices, manual, calendar),
+            {} if esef is None else {r.report.source_id: r.report.period_end for r in esef.imports},
         )
 
     def _checks(self, esef: ReportsContent | None) -> tuple[FilingCheck, ...]:
@@ -1731,7 +1734,7 @@ class Evidence:
         """Maak in de transactie van de aanroeper een snapshot op de peildatum.
 
         Per combinatie de actuele keuze, anders de automatisch bruikbare waarde
-        (esef-leidend-1); daarna de volledigheidscontrole met de actuele kalender, waarin een
+        (esef-leidend-2); daarna de volledigheidscontrole met de actuele kalender, waarin een
         onopgelost conflict conflicterend en een controleblokkade ongeldig is. Leest alleen
         keuzes, bevestiging en controles en schrijft alleen het snapshot, met de bronregel en
         de controle-uitkomsten. Dezelfde inhoud geeft het bestaande snapshot. Een peildatum

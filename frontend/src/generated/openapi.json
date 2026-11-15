@@ -3677,7 +3677,7 @@
           "attention"
         ],
         "title": "ConfirmationRowResponse",
-        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-1, zoals Evidence haar afleidt: `automatic` of ESEF hier\nautomatisch telt, zonder keuze (leidend zonder blokkade), `notice` een informatief\nEODHD-verschil, `checks` de ESEF-controles over deze periode, `blocked` een open\ncontroleblokkade, `block_lifted` een blokkade die een documentwaarde opheft, `usable` of\neen nieuw snapshot hier een bruikbare waarde opneemt en `attention` waarom de combinatie\naandacht nodig heeft."
+        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-2, zoals Evidence haar afleidt: `automatic` of de bronsoort van de\neerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een\ninformatief EODHD-verschil of een herpresentatie met de filing die telt, `checks` de\nESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een\nblokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare\nwaarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
       },
       "CreateSecurityRequest": {
         "properties": {

@@ -1,4 +1,4 @@
-"""ESEF leidend (esef-leidend-1) tegen PostgreSQL, met nepregister en nepleverancier.
+"""ESEF leidend (esef-leidend-2) tegen PostgreSQL, met nepregister en nepleverancier.
 
 Synthetische bedragen. Risico's: misvormde controle-invoer in een opgeslagen filing die de
 bevestiging laat falen (HTTP 500) of een import laat mislukken, een keuze bij `leidend`
@@ -150,7 +150,7 @@ def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["source_rule"] == "esef-leidend-1"
+    assert body["source_rule"] == "esef-leidend-2"
     by_year = {check["end"][:4]: check for check in body["checks"]}
     assert by_year["2024"]["outcome"] == "fout"
     assert "CostOfSales" in by_year["2024"]["paths"][0]
@@ -286,6 +286,7 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
     stored = use_cases.snapshot(runtime.securities, runtime.evidence, security_id, first)
     old_id = _insert_old_snapshot(test_database_url, first)
     old_before = _raw(test_database_url, old_id)
+    legacy_id = _insert_old_snapshot(test_database_url, first, "esef-leidend-1")
     # Kostprijs 70 miljoen: de controle over 2024 mislukt (buiten de tolerantie van
     # decimals -6) in plaats van fout.
     # Dezelfde opgenomen waarden, een andere blokkadereden.
@@ -294,6 +295,7 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
     calls = _block_network(monkeypatch)
     changed = snapshot()
     old = use_cases.snapshot(runtime.securities, runtime.evidence, security_id, old_id)
+    legacy = use_cases.snapshot(runtime.securities, runtime.evidence, security_id, legacy_id)
     newer = use_cases.snapshot(runtime.securities, runtime.evidence, security_id, changed[0])
 
     assert created
@@ -305,7 +307,11 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
     assert newer.rule is not None
     assert [c.outcome for c in newer.rule.checks] == ["mislukt", "geslaagd"]
     assert stored.rule is not None
-    assert stored.rule.version == "esef-leidend-1"
+    assert stored.rule.version == "esef-leidend-2"
+    # Een snapshot onder de vorige bronregel houdt zijn versie en inhoud.
+    assert legacy.rule is not None
+    assert legacy.rule.version == "esef-leidend-1"
+    assert (legacy.values, legacy.completeness) == (stored.values, stored.completeness)
     (pretax,) = [v for v in stored.values if v.concept == "resultaat_voor_belasting"]
     assert (pretax.value, pretax.origin, pretax.document_confirmed) == (
         Decimal(300),
@@ -338,9 +344,10 @@ def _raw(url: str, snapshot_id: UUID) -> object:
     )
 
 
-def _insert_old_snapshot(url: str, source: UUID) -> UUID:
-    """Een snapshot zoals de code van vóór esef-leidend-1 het schreef: dezelfde inhoud,
-    zonder de sleutel `source_rule`, en een eigen vingerafdruk."""
+def _insert_old_snapshot(url: str, source: UUID, rule: str | None = None) -> UUID:
+    """Een snapshot zoals oudere code het schreef: dezelfde inhoud en een eigen vingerafdruk.
+    Zonder `rule` (vóór esef-leidend-1) zonder de sleutel `source_rule`, anders met die
+    versie van de bronregel."""
     new_id = uuid4()
     engine = create_engine(url, hide_parameters=True)
     try:
@@ -350,14 +357,16 @@ def _insert_old_snapshot(url: str, source: UUID) -> UUID:
                     "INSERT INTO evidence.snapshots (id, company_id, reference_date, "
                     "catalog_version, outcome, fingerprint, snapshot_values, completeness, "
                     "recorded_at) SELECT :new_id, company_id, reference_date, catalog_version, "
-                    "outcome, 'oud-' || fingerprint, snapshot_values, "
-                    "completeness - 'source_rule', recorded_at FROM evidence.snapshots "
-                    "WHERE id = :source"
+                    "outcome, 'oud-' || CAST(:new_id AS text), snapshot_values, "
+                    "CASE WHEN CAST(:rule AS text) IS NULL THEN completeness - 'source_rule' "
+                    "ELSE jsonb_set(completeness, '{source_rule,version}', "
+                    "to_jsonb(CAST(:rule AS text))) END, "
+                    "recorded_at FROM evidence.snapshots WHERE id = :source"
                 ),
-                {"new_id": new_id, "source": source},
+                {"new_id": new_id, "source": source, "rule": rule},
             )
     finally:
         engine.dispose()
     has_rule = f"SELECT completeness ? 'source_rule' FROM evidence.snapshots WHERE id = '{new_id}'"  # noqa: S608 — vaste tekst, UUID
-    assert _scalar(url, has_rule) is False
+    assert _scalar(url, has_rule) is (rule is not None)
     return new_id
