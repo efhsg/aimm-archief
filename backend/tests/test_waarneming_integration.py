@@ -273,6 +273,12 @@ def test_elk_weigergeval_geeft_een_reden_en_schrijft_niets(
 
     refused: dict[str, tuple[tuple[str, ...], dict[str, str]]] = {
         "Onbekend begrip 'omzet'": ((), {"concept": "omzet"}),
+        # Vervallen in catalogusversie 6.
+        "Onbekend begrip 'rentelasten_splitsing'": ((), {"concept": "rentelasten_splitsing"}),
+        "Onbekend begrip 'opname_aflossing_schuld_bruto'": (
+            (),
+            {"concept": "opname_aflossing_schuld_bruto"},
+        ),
         "heeft eenheid bedrag_per_aandeel; alleen bedrag of aantal": ((), {"concept": "wpa_ifrs"}),
         "Waarde 'twaalf' is geen getal": ((), {"value": "twaalf"}),
         "netto_omzet is niet-negatief": ((), {"value": "-5"}),

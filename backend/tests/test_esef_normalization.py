@@ -37,6 +37,7 @@ SINGLE = [
     ("resultaat_voor_belasting", "ProfitLossBeforeTax", "stroom"),
     ("belastinglast", "IncomeTaxExpenseContinuingOperations", "stroom"),
     ("nettowinst_gewone_aandeelhouders", "ProfitLossAttributableToOwnersOfParent", "stroom"),
+    ("resultaat_beeindigde_activiteiten", "ProfitLossFromDiscontinuedOperations", "stroom"),
     ("operationele_kasstroom", "CashFlowsFromUsedInOperatingActivities", "stroom"),
     (
         "capex_totaal",
@@ -45,6 +46,8 @@ SINGLE = [
     ),
     ("leasebetalingen", "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", "stroom"),
     ("betaald_dividend", "DividendsPaidClassifiedAsFinancingActivities", "stroom"),
+    ("opname_schuld", "ProceedsFromBorrowingsClassifiedAsFinancingActivities", "stroom"),
+    ("aflossing_schuld", "RepaymentsOfBorrowingsClassifiedAsFinancingActivities", "stroom"),
     (
         "liquide_middelen",
         "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition",
@@ -115,7 +118,7 @@ def esef(*facts: dict[str, Any], currency: str = "EUR") -> dict[str, Any]:
 def test_elk_concept_uit_de_tabel_geeft_een_waarneming_met_inclusieve_periode() -> None:
     found = normalize("esef", xbrl(*full_report()), "EUR").financials
 
-    assert len(found) == 19
+    assert len(found) == 23
     assert {o.period_kind for o in found} == {"boekjaar"}
     assert {(o.unit, o.currency, o.report_id) for o in found} == {("bedrag", "EUR", None)}
     by_concept = {o.concept: o for o in found}
@@ -130,6 +133,10 @@ def test_elk_concept_uit_de_tabel_geeft_een_waarneming_met_inclusieve_periode() 
     assert interest.source_path == (
         f"ifrs-full:InterestExpense {YEAR} + ifrs-full:InterestExpenseOnLeaseLiabilities {YEAR}"
     )
+    # De leaserente telt ook los, uit hetzelfde feit.
+    lease_interest = by_concept["leaserente"]
+    assert lease_interest.value == Decimal(465)
+    assert lease_interest.source_path == f"ifrs-full:InterestExpenseOnLeaseLiabilities {YEAR}"
 
 
 def test_dimensie_niet_gemapt_concept_nil_en_aandeleninkoop_geven_geen_waarneming() -> None:
@@ -138,9 +145,28 @@ def test_dimensie_niet_gemapt_concept_nil_en_aandeleninkoop_geven_geen_waarnemin
         fact("CostOfSales", "60"),
         fact("Inventories", None, END),
         fact("PaymentsToAcquireOrRedeemEntitysShares", "40"),
+        # De netto mutatie van kortlopende schuld is geen opname of aflossing.
+        fact("CashFlowsFromUsedInIncreaseDecreaseInCurrentBorrowings", "-1278000000"),
     )
 
     assert found == {}
+
+
+def test_alleen_een_expliciete_nul_geeft_een_nulwaarneming() -> None:
+    found = esef(
+        fact("ProfitLossFromDiscontinuedOperations", "0"),
+        fact("InterestExpenseOnLeaseLiabilities", None),
+    )
+
+    assert found == {
+        "resultaat_beeindigde_activiteiten": (
+            date(2024, 12, 30),
+            date(2025, 12, 28),
+            Decimal(0),
+            "EUR",
+            f"ifrs-full:ProfitLossFromDiscontinuedOperations {YEAR}",
+        )
+    }
 
 
 def test_som_alleen_compleet_en_kas_valt_alleen_terug_als_kas_zonder_blokkade_ontbreekt() -> None:
@@ -237,6 +263,11 @@ def test_alleen_een_jaarduur_telt_ook_van_53_weken() -> None:
         ([fact("Revenue", "100", unit=None)], "facts.f-1.dimensions.unit: geen geldige ISO 4217"),
         ([fact("Revenue", "100", unit="iso4217:XYZ")], "facts.f-1.dimensions.unit: geen geldige"),
         ([fact("Revenue", "100", unit="vrzn:EUR")], "facts.f-1.dimensions.unit: geen geldige"),
+        ([fact("InterestExpenseOnLeaseLiabilities", "veel")], "facts.f-1.value: geen getal"),
+        (
+            [fact("InterestExpenseOnLeaseLiabilities", "465", unit="iso4217:XYZ")],
+            "facts.f-1.dimensions.unit: geen geldige",
+        ),
     ],
 )
 def test_ongeldige_levering_noemt_de_vindplaats(facts: list[dict[str, Any]], reason: str) -> None:

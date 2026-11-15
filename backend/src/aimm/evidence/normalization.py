@@ -195,7 +195,7 @@ def _splits(payload: object, _: str) -> NormalizedFacts:
 #   mapping van `shortLongTermDebtTotal` of `shortTermDebt`.
 # - `leasebetalingen`, `leaseaflossingen`: geen passende post;
 #   `otherCashflowsFromFinancingActivities` is afgewezen.
-# - `opname_aflossing_schuld_bruto`: `netBorrowings` is netto.
+# - `opname_schuld`, `aflossing_schuld`: `netBorrowings` is netto.
 # - `minderheidsbelangen`: `minorityInterest` staat structureel op nul.
 # - `resultaat_voor_belasting`: `incomeBeforeTax` telt het aandeel in joint ventures en
 #   deelnemingen mee; de gerapporteerde waarde komt uit het document.
@@ -473,6 +473,11 @@ def _combine(
 # - `inkoop_eigen_aandelen`: de catalogus vraagt netto inkoop (inkoop min uitgifte), en
 #   `PaymentsToAcquireOrRedeemEntitysShares` is alleen de bruto betaling. Ahold tagt geen
 #   uitgiftepost; een ontbrekende uitgifte is geen bewezen nul.
+# - De netto mutatie van kortlopende schuld
+#   (`CashFlowsFromUsedInIncreaseDecreaseInCurrentBorrowings`): `opname_schuld` en
+#   `aflossing_schuld` zijn bruto; een netto mutatie is geen opname of aflossing.
+# `InterestExpenseOnLeaseLiabilities` telt twee keer: als `leaserente` en als deel van
+# `rentelasten_totaal`.
 IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     TaxonomyMapping("netto_omzet", ("ifrs-full:Revenue",), "stroom"),
     TaxonomyMapping("brutomarge", ("ifrs-full:GrossProfit",), "stroom"),
@@ -488,12 +493,18 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
         "stroom",
         "som",
     ),
+    TaxonomyMapping("leaserente", ("ifrs-full:InterestExpenseOnLeaseLiabilities",), "stroom"),
     TaxonomyMapping("rentebaten", ("ifrs-full:RevenueFromInterest",), "stroom"),
     TaxonomyMapping("resultaat_voor_belasting", ("ifrs-full:ProfitLossBeforeTax",), "stroom"),
     TaxonomyMapping("belastinglast", ("ifrs-full:IncomeTaxExpenseContinuingOperations",), "stroom"),
     TaxonomyMapping(
         "nettowinst_gewone_aandeelhouders",
         ("ifrs-full:ProfitLossAttributableToOwnersOfParent",),
+        "stroom",
+    ),
+    TaxonomyMapping(
+        "resultaat_beeindigde_activiteiten",
+        ("ifrs-full:ProfitLossFromDiscontinuedOperations",),
         "stroom",
     ),
     TaxonomyMapping(
@@ -513,6 +524,16 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     ),
     TaxonomyMapping(
         "betaald_dividend", ("ifrs-full:DividendsPaidClassifiedAsFinancingActivities",), "stroom"
+    ),
+    TaxonomyMapping(
+        "opname_schuld",
+        ("ifrs-full:ProceedsFromBorrowingsClassifiedAsFinancingActivities",),
+        "stroom",
+    ),
+    TaxonomyMapping(
+        "aflossing_schuld",
+        ("ifrs-full:RepaymentsOfBorrowingsClassifiedAsFinancingActivities",),
+        "stroom",
     ),
     # Kas zonder geblokkeerde kas; rapporteert de onderneming geen verschil, dan de kas.
     TaxonomyMapping(

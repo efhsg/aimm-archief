@@ -106,7 +106,8 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Underlying bedrijfsresultaat (Ahold-definitie) | EUR | D (EODHD heeft geen veld) | V |
 | Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D; `depreciationAndAmortization` inhoudelijk bruikbaar voor 2025/2024, met zichtbaar afrondingsverschil in 2024; gepubliceerd totaal Note 8 leidend. Andere D&A-velden zijn niet consistent tussen jaren. Zie jaarverslagaansluiting §3 | V |
 | Aandelengebaseerde beloning (SBC) | EUR | E→D (`stockBasedCompensation`: 70 mln in 2025) | V |
-| Rentelasten, gesplitst naar leaserente en overige rente | EUR | E (`interestExpense`, totaal) + D (splitsing) | V (totaal), O (splitsing) |
+| Rentelasten, totaal | EUR | E (`interestExpense`) | V |
+| Leaserente: rentelast op leaseverplichtingen (IFRS 16); de overige rente is het totaal min de leaserente en wordt niet opgeslagen | EUR | D (ESEF `InterestExpenseOnLeaseLiabilities`) | O |
 | Rentebaten | EUR | E (`interestIncome`) | O |
 | Resultaat vóór belasting en belastinglast | EUR | Resultaat vóór belasting: D. `incomeBeforeTax` telt het aandeel in joint ventures en deelnemingen mee (2.913/2.245 mln tegenover gerapporteerd 2.895/2.222 mln in 2025/2024; verschil 18/23 mln, jaarverslag 2025 p. 211). Belastinglast: E (`incomeTaxExpense`, gelijk aan `taxProvision`). Specreview F2.7-normalisatie, 7 november 2026 | V |
 | Nettowinst toe te rekenen aan gewone aandeelhouders (NI) | EUR | E→D (`netIncome`; `netIncomeApplicableToCommonShares` is leeg en `minorityInterest` staat structureel op `"0.00"`) | V |
@@ -127,7 +128,8 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Mutatie werkkapitaal | EUR | E (`changeInWorkingCapital`) | V |
 | Betaald dividend | EUR | E→D (`dividendsPaid`: positief teken; jaarwaarde plausibel, kwartalen onbetrouwbaar) | V |
 | Inkoop eigen aandelen | EUR | E→D (`salePurchaseOfStock`: saldo, negatief teken) | V |
-| Opname en aflossing van schuld, bruto | EUR | E (`netBorrowings` alleen netto) → D | O |
+| Opname van schuld, bruto (ontvangen kas uit leningen) | EUR | D (ESEF `ProceedsFromBorrowingsClassifiedAsFinancingActivities`; `netBorrowings` is alleen netto). De netto mutatie van kortlopende schuld valt erbuiten | O |
+| Aflossing van schuld, bruto (betaalde kas voor leningen) | EUR | D (ESEF `RepaymentsOfBorrowingsClassifiedAsFinancingActivities`; `netBorrowings` is alleen netto). De netto mutatie van kortlopende schuld valt erbuiten | O |
 | Vrije kasstroom volgens Ahold-definitie | EUR, met definitie | D (persbericht € 2,6 mld; EODHD `freeCashFlow` is onbruikbaar, zie §3) | O (controle tegen eigen berekening) |
 
 ### Balans (jaar- en kwartaalultimo)
