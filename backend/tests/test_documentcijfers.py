@@ -49,6 +49,8 @@ _PAGE = (
         # Een deel van een gedrukt getal: de duizendtallen of het teken vallen weg.
         (_proposal("Net sales", "234"), "€ million 2025\nNet sales 1 234\n"),
         (_proposal("Net sales", "56"), "€ million 2025\nNet sales \u221256\n"),
+        (_proposal("Net sales", "234"), "€ million 2025\nNet sales 1  234\n"),
+        (_proposal("Net sales", "56"), "€ million 2025\nNet sales \u2212 56\n"),
     ],
 )
 def test_ma1_een_waarde_buiten_haar_regel_of_zonder_kop_schaal_of_valuta_wordt_afgewezen(

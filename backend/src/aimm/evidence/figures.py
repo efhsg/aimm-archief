@@ -190,14 +190,15 @@ def _line_with(page: str, label: str, shown: str) -> str | None:
     """De eerste genormaliseerde regel met het regellabel als los woord (met eventueel een
     voetnootcijfer erachter) en daarna de getoonde tekst als volledig getal.
 
-    Volledig: geen cijfer, scheidingsteken of min-teken direct ervoor of erna, en geen deel
-    van een groter getal over één spatie, zoals `234` in `1 234`. Twee of meer witruimtes in
-    de bronregel gelden als kolomgrens, niet als duizendtalscheiding.
+    Volledig: geen cijfer, scheidingsteken of teken direct ervoor of erna, en ook niet over één
+    spatie (de regel is eerst genormaliseerd): geen deel van een groter getal, zoals `234` in
+    `1 234`, en geen min-teken of haakje ervoor of erna, zoals in `- 56`. Een onzekere
+    binding wordt afgewezen.
     """
     words = r"(?: \| | )".join(re.escape(word) for word in label.split(" "))
     head = re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
     number = re.compile(
-        r"(?<![\w.,\-\u2212"
+        r"(?<![\w.,(\-\u2212"
         + _APOSTROPHES
         + "])"
         + re.escape(shown)
@@ -206,25 +207,30 @@ def _line_with(page: str, label: str, shown: str) -> str | None:
         + r"]\d)"
     )
     for raw in page.splitlines():
-        cells = " | ".join(normalize(cell) for cell in re.split(r"\s{2,}", raw.strip()))
-        label_at = head.search(cells)
+        line = normalize(raw)
+        label_at = head.search(line)
         if label_at is None:
             continue
-        for found in number.finditer(cells, label_at.end()):
-            if not _part_of_larger(cells, found.start(), found.end(), shown):
-                return normalize(raw)
+        for found in number.finditer(line, label_at.end()):
+            if not _uncertain(line, label_at.end(), found.start(), found.end(), shown):
+                return line
     return None
 
 
 _BEFORE = re.compile(r"([0-9][0-9,." + _APOSTROPHES + r"]*) $")
 _AFTER = re.compile(r" ([0-9][0-9,." + _APOSTROPHES + r"]*)")
+_SIGN_BEFORE = re.compile(r"[(\-\u2212] $")
+_SIGN_AFTER = re.compile(r" \)")
 
 
-def _part_of_larger(cells: str, start: int, end: int, shown: str) -> bool:
-    """Vormt de getoonde tekst met een getal over één spatie ervoor of erna samen een geldig
-    getal? Dan kan ze een deel van een groter getal zijn."""
-    before = _BEFORE.search(cells, 0, start)
-    after = _AFTER.match(cells, end)
+def _uncertain(line: str, after_label: int, start: int, end: int, shown: str) -> bool:
+    """Staat over één spatie ervoor of erna een min-teken, een haakje, of een getal dat met
+    de getoonde tekst samen een geldig getal vormt? Dan kunnen teken of duizendtallen ontbreken.
+    Alleen tekst na het regellabel (met zijn voetnootcijfer) telt."""
+    if _SIGN_BEFORE.search(line, after_label, start) or _SIGN_AFTER.match(line, end):
+        return True
+    before = _BEFORE.search(line, after_label, start)
+    after = _AFTER.match(line, end)
     return (before is not None and shown_number(f"{before.group(1)} {shown}") is not None) or (
         after is not None and shown_number(f"{shown} {after.group(1)}") is not None
     )
