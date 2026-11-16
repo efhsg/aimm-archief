@@ -1,6 +1,6 @@
 # Documentcijfers — bouwronde
 
-Bronspec: `.ai/features/documentcijfers/spec.md` (SHA-256 `1da13b2a…4013c`), broncommit
+Bronspec: `.ai/features/.archive/documentcijfers/spec.md` (SHA-256 `1da13b2a…4013c`), broncommit
 `18df862`. Codecommits: `2d229d3` (backend), `48ae38b` (frontend), `38ef5f1` (Docker,
 Compose, live-proef), `c03ebb2` (documentatie), `79e7800` en `aa89212` (herstel van twee
 geselecteerde verify-scripts).
@@ -320,3 +320,65 @@ levert geen getal. Zoekcontrole: de verwijderde `unsigned`-vergelijking komt nie
 **Open:** `check.sh` en de volledige integratiesuite draait de server. Live-proef, login en
 de visuele vindplaatscontrole blijven aan de acceptatiefase. Een model dat het teken van
 de cel weglaat, levert nu een afwijzing met reden in plaats van een waarde.
+
+<!-- promptmanager-loop-run-trace run=164 -->
+## Runspoor looprun #164
+
+Dit runspoor vat het opgeslagen bewijs van looprun #164 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 164
+- Keten: `Implementation loop`
+- Branch: `delivery/run-164-documentcijfers` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `5ee954944e85`, spec `9ff0afd8242e`
+
+### Release
+
+- Releasecommit: `02932af3c07c`
+- Mergecommit: `11dad4e1919c`
+- Gedeployde commit: `11dad4e1919c`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `5ee954944e85`, spec `9ff0afd8242e`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `5ee954944e85`, spec `9ff0afd8242e`
+- Eerdere controlerondes: 5
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `5f9937056144`, spec `1da13b2a7b0e`, bevindingen: 3
+  - hoog: De getalbinding accepteert delen van een gedrukt getal: een read-only Python-proef accepteerde zowel '234' uit '1 234' als '56' uit '−56', waardoor onjuiste bedragen en tekens als gecontroleerde documentwaarden kunnen worden opgeslagen.
+  - hoog: Na een geldige kalendercorrectie blijft herlezen een waarneming met verouderde periodedatums behouden doordat de identiteitscontrole alleen bedrag, valuta en pagina vergelijkt: een proef met boekjaarbegin gewijzigd van 2024-12-29 naar 2024-12-30 eindigde met 'gereed', één geaccepteerde waarde en nu…
+  - hoog: Resultaat vereist uitsluitend vragen naar momenteel onbruikbare combinaties en uitsluitend accepteren van gevraagde combinaties, terwijl Meetbare acceptatie 5 vervanging verlangt van documentjaar X dat run A al bruikbaar maakte; deze eisen verhinderen samen het opnieuw accepteren van X, en de imple…
+  - Tegelijk met de controles (item #2112): controles red in 176 s, review in 342 s
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `f478c68c7d58`, spec `1da13b2a7b0e`, bevindingen: 2
+  - hoog: De getalbinding accepteert nog onvolledige bedragen: een read-only Python-proef accepteert '234' uit 'Profit 1 234' en positief '56' uit 'Profit − 56', waardoor duizendtallen of tekens kunnen verdwijnen ondanks de voorgeschreven witruimtenormalisatie.
+  - hoog: De vastgezette spec vereist uitsluitend momenteel onbruikbare combinaties te vragen en uitsluitend gevraagde combinaties te accepteren, terwijl acceptatie 5 vervanging vereist van documentjaar X dat run A al bruikbaar maakte; deze eisen blijven tegenstrijdig en de uitzondering voor eigen automatisc…
+  - Tegelijk met de controles (item #2118): controles green in 259 s, review in 209 s
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `e8f51946202a`, spec `9ff0afd8242e`, bevindingen: 1
+  - hoog: Een alleen-lezen proef met de PDF met de voorgeschreven SHA-256 toont dat check\_figure de verplichte waarden 994 op pagina 6 en 733 op pagina 13 afwijst doordat \_uncertain de naastliggende kolommen 958 en 468 als mogelijke duizendtallen behandelt, waardoor Meetbare acceptatie 7 en de live-proef ook…
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `e96fae965fbe`, spec `9ff0afd8242e`, bevindingen: 1
+  - hoog: De nieuwe \_groups\_otherwise-uitzondering herintroduceert gedeeltelijk gelezen bedragen: een alleen-lezen proef via \_figure\_values accepteert '234' uit 'Net sales 1 234 5,678' als 234000000 EUR zonder afwijzing, doordat een ander gegroepeerd getal op dezelfde regel de controle op ontbrekende duizend…
+  - Tegelijk met de controles (item #2129): controles green in 237 s, review in 195 s
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `a274582e241b`, spec `9ff0afd8242e`, bevindingen: 3
+  - hoog: De vergelijking zonder teken kiest de verkeerde cel bij gelijke bedragen met tegengestelde tekens: een alleen-lezen proef via \_figure\_values met ‘Profit 56 (56)’ accepteert het voorstel ‘(56)’ voor resultaat\_voor\_belasting als positief 56000000 EUR, zonder afwijzing en met ‘(56)’ als bewaard bewijs.
+  - hoog: De celsplitsing herkent uitsluitend meerdere witruimtetekens en weigert daardoor HTML-tabelwaarden: een alleen-lezen proef met html\_passages levert ‘Net sales (EUR million, 2025) | 1,234 | 1,100’, waarna check\_figure het correcte voorstel ‘1,234’ afwijst hoewel regellabel, kolomkop, schaal en valut…
+  - hoog: De vraagselectie verwijdert ook ingetrokken automatische waarnemingen voordat current\_choices vervallen keuzes bepaalt: een alleen-lezen proef met een gekozen en vervolgens ingetrokken documentkwartaal toont werkelijk usable=false en expired=true, maar voor de figure-selectie usable=true en expired…
+  - Tegelijk met de controles (item #2135): controles green in 205 s, review in 313 s
+- Reviewronde 6: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `5ee954944e85`, spec `9ff0afd8242e`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2141): controles green in 237 s, review in 182 s
+
+### Acceptatieproeven
+
+- Versie `02932af3c07c`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-16 20:17:58: herstelbudget verhoogd naar 4; instructie voor de bouwer: Herstel R4-F1 bij de oorzaak en verwijder '\_uncertain' en '\_groups\_otherwise'. Werk in '\_line\_with' op de ruwe 'pdftotext -layout'-regel, vóór 'normalize': 1. Splits het deel na het regellabel in cellen op twee of meer opeenvolgende witruimtes (ook tabs). Eén witruimteteken (gewone, vaste U+00A0 of…
+- 2026-11-16 20:31:09: herstelbudget verhoogd naar 5; instructie voor de bouwer: Herstel R5-F1 tot en met R5-F3; verder niets. - R5-F1: een voorstel past alleen op een cel waarvan het getal mét teken en haakjes gelijk is aan de getoonde tekst (na vervanging van vaste en smalle spaties door een gewone spatie). '(56)' past dus op '(56)', niet op '56'; '−56' past op '− 56' en '-56…
+- 2026-11-16 20:55:00: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

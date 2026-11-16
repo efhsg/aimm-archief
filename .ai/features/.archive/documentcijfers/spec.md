@@ -21,7 +21,7 @@ live-proef. Na de specreview (DC-01–DC-07) dezelfde dag aangescherpt:
 - getalnotatie, teken, valuta en afrondingsmarge liggen vast;
 - het bewijs per waarde wordt bewaard;
 - de live-proef heeft vaste bedragen.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
