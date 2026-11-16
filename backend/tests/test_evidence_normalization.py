@@ -69,6 +69,7 @@ def test_split_ratio_is_decimal_numerator_and_denominator() -> None:
         ("eod", '[{"date":"2024-01-02"},{"date":"2024-01-02"}]', "handelsdag"),
         ("eod", "[]", "lege"),
         ("eod", '{"errors":"Ticker Not Found."}', "JSON"),
+        ("div", "[]", "lege"),
         ("div", '[{"date":"2024-02-30","unadjustedValue":1}]', "datum"),
         ("splits", '[{"date":"2016-07-18","split":"0/17"}]', "positief"),
         ("fundamentals", "[]", "General"),

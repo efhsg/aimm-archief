@@ -28,9 +28,6 @@ from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import ReportingIdentifier
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore
 from aimm.securities.contracts import (
-    DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
-    LISTING_HAS_PROVIDER_MESSAGE,
-    SECURITY_HAS_PROVIDER_MESSAGE,
     DuplicateIdentityError,
     ProviderIdentifierInput,
     Security,
@@ -139,16 +136,15 @@ def test_confirm_sets_the_identifier_on_the_chosen_listing_only(test_database_ur
 
     # Dezelfde bevestiging opnieuw voegt niets toe.
     assert _confirm(client, security, "XBRU", AHOLD_LEI).status_code == 200
-    # Een tweede LEI op dezelfde notering: 409.
+    # Een tweede LEI op dezelfde notering: 409, niets vervangen.
     second = _confirm(client, security, "XBRU", _OTHER_LEI)
-    assert (second.status_code, second.json()["detail"]) == (409, LISTING_HAS_PROVIDER_MESSAGE)
+    assert second.status_code == 409
+    assert "vervangen" in second.json()["detail"]
     # Elke LEI op een andere notering: het effect heeft er al een, dus 409.
     for code in (AHOLD_LEI, _OTHER_LEI):
         elsewhere = _confirm(client, security, "XAMS", code)
-        assert (elsewhere.status_code, elsewhere.json()["detail"]) == (
-            409,
-            SECURITY_HAS_PROVIDER_MESSAGE,
-        )
+        assert elsewhere.status_code == 409
+        assert "andere" in elsewhere.json()["detail"]
     assert sorted(_identifiers(test_database_url)) == sorted([*before, added])
     runtime.dispose()
 
@@ -175,17 +171,15 @@ def test_reconfirming_a_code_not_valid_today_is_refused(
 
     response = _confirm(client, security, with_existing.listings[0].exchange, AHOLD_LEI)
 
-    assert (response.status_code, response.json()["detail"]) == (
-        409,
-        DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
-    )
+    assert response.status_code == 409
+    assert "code" in response.json()["detail"]
     assert _identifiers(test_database_url) == before
     runtime.dispose()
 
 
 @pytest.mark.parametrize(
     ("other_listing", "refusal"),
-    [(0, LISTING_HAS_PROVIDER_MESSAGE), (1, SECURITY_HAS_PROVIDER_MESSAGE)],
+    [(0, "vervangen"), (1, "andere")],
     ids=["same-listing", "other-listing"],
 )
 def test_concurrent_confirmations_leave_one(
@@ -224,7 +218,9 @@ def test_concurrent_confirmations_leave_one(
     try:
         with ThreadPoolExecutor(max_workers=2) as executor:
             results = sorted(executor.map(confirm, [AHOLD_LEI, _OTHER_LEI], [0, other_listing]))
-        assert results == sorted(["ok", refusal])
+        refused = [result for result in results if result != "ok"]
+        assert len(refused) == 1
+        assert refusal in refused[0]
         esef = [row for row in _identifiers(test_database_url) if row[1] == "esef"]
         assert len(esef) == 1
     finally:

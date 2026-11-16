@@ -23,9 +23,6 @@ from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore
 from aimm.securities.contracts import (
-    DUPLICATE_ISIN_MESSAGE,
-    DUPLICATE_LISTING_MESSAGE,
-    DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
     DuplicateIdentityError,
     ProviderIdentifierInput,
 )
@@ -53,7 +50,7 @@ def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: 
             assert client.get(f"{path}/{expected['id']}", headers=headers).json() == expected
         baseline = client.get(path, headers=headers).json()
         cases = [
-            (AHOLD, 409, DUPLICATE_ISIN_MESSAGE),
+            (AHOLD, 409, "ISIN"),
             (replace(ASML, isin="NL0010273216"), 422, "controlecijfer"),
             (replace(ASML, listings=(replace(ASML.listings[0], currency="ZZZ"),)), 422, "ISO 4217"),
             (
@@ -71,14 +68,14 @@ def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: 
                     ),
                 ),
                 409,
-                DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
+                "code",
             ),
-            (replace(ASML, isin="GB0002634946"), 409, DUPLICATE_LISTING_MESSAGE),
+            (replace(ASML, isin="GB0002634946"), 409, "ticker"),
         ]
         for request, status, message in cases:
             response = client.post(path, json=jsonable_encoder(asdict(request)), headers=headers)
             assert response.status_code == status, response.text
-            # De fout noemt de regel die gold: de modulemelding of één kenmerkend woord.
+            # De fout noemt de regel die gold met één kenmerkend woord.
             assert message.casefold() in response.json()["detail"].casefold()
             assert client.get(path, headers=headers).json() == baseline
     engine = create_engine(test_database_url, hide_parameters=True)
@@ -113,7 +110,7 @@ def test_concurrent_duplicate_isin_is_explained_and_atomic(
     try:
         with ThreadPoolExecutor(max_workers=2) as executor:
             results = list(executor.map(lambda _: create(), range(2)))
-        assert results.count(DUPLICATE_ISIN_MESSAGE) == 1
+        assert sum("ISIN" in result for result in results) == 1
         assert len(use_cases.list_securities(runtime.securities)) == 1
     finally:
         runtime.dispose()

@@ -51,8 +51,11 @@ def test_unavailable_database_gives_503_without_internal_details() -> None:
     assert client.get("/health/live").status_code == 200
 
 
-def _routes() -> list[tuple[str, str, bool]]:
-    """Elke API-route behalve unlock: (methode, pad met ingevulde parameters, JSON-body)."""
+def _routes() -> list[tuple[str, str, list[str]]]:
+    """Elke API-route behalve unlock: (methode, pad met ingevulde parameters, mediatypen).
+
+    Lock staat achteraan: die beëindigt de sessie waarmee de andere routes worden getoetst.
+    """
     routes = []
     for template, operations in _app().openapi()["paths"].items():
         if not template.startswith("/api/v1/") or template == "/api/v1/auth/unlock":
@@ -60,8 +63,8 @@ def _routes() -> list[tuple[str, str, bool]]:
         path = re.sub(r"\{[^}]+\}", lambda _: str(uuid4()), template)
         for method, operation in operations.items():
             content = operation.get("requestBody", {}).get("content", {})
-            routes.append((method.upper(), path, "application/json" in content))
-    return routes
+            routes.append((method.upper(), path, list(content)))
+    return sorted(routes, key=lambda route: route[1] == "/api/v1/auth/lock")
 
 
 def test_every_route_needs_access_and_every_mutation_the_origin_and_media_type() -> None:
@@ -73,7 +76,7 @@ def test_every_route_needs_access_and_every_mutation_the_origin_and_media_type()
     assert _unlock(session) == 204
     evil = "http://evil.localhost:8504"
 
-    for method, path, json_body in routes:
+    for method, path, media_types in routes:
         for headers in ({}, {"Authorization": "Bearer fout"}, {"Origin": _ORIGIN}):
             assert anonymous.request(method, path, headers=headers).status_code == 401, path
         if method not in {"POST", "PUT", "PATCH", "DELETE"}:
@@ -81,14 +84,18 @@ def test_every_route_needs_access_and_every_mutation_the_origin_and_media_type()
         for origin in ({}, {"Origin": evil}):
             response = session.request(method, path, json={}, headers=origin)
             assert response.status_code == 403, (method, path)
-        if json_body:
+        if "application/json" in media_types:
             text = {"Origin": _ORIGIN, "Content-Type": "text/plain"}
             assert session.request(method, path, content="{}", headers=text).status_code == 415
             passed = session.request(method, path, json={}, headers={"Origin": _ORIGIN})
-            assert passed.status_code not in {401, 403, 415}, (method, path)
-        elif method == "DELETE":  # zonder body telt alleen de Origin, geen mediatype
+        elif media_types:  # upload: elk aangeboden mediatype komt door de controle
+            for media_type in media_types:
+                upload = {"Origin": _ORIGIN, "Content-Type": media_type}
+                passed = session.request(method, path, content=b"%PDF-1", headers=upload)
+                assert passed.status_code not in {401, 403, 415}, (method, path, media_type)
+        else:  # zonder body (import, verwijderen) telt alleen de Origin, geen mediatype
             passed = session.request(method, path, headers={"Origin": _ORIGIN})
-            assert passed.status_code not in {401, 403, 415}, (method, path)
+        assert passed.status_code not in {401, 403, 415}, (method, path)
 
 
 def test_an_invalid_or_forged_credential_gives_401() -> None:

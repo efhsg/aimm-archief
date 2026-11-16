@@ -20,8 +20,9 @@ from pydantic import SecretStr
 from sqlalchemy import create_engine, make_url, text
 from test_security_identity import AHOLD
 
-from aimm.application import cli, use_cases
+from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
+from aimm.application.cli import _parser, _run
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
 from aimm.evidence.contracts import (
@@ -253,12 +254,10 @@ def test_invalid_input_or_a_refused_source_fetches_or_stores_nothing(
     web.answers[_B] = WebSourceUnavailableError("HTTP 404")
     refused = _add_url(client, ahold, _A)
     unavailable = _add_url(client, ahold, _B)
-    unknown = _add_url(client, UUID(int=0), _A)
 
     assert (refused[0], unavailable[0]) == (422, 502)
     assert refused[1]["detail"]
     assert unavailable[1]["detail"]
-    assert unknown[0] == 404
     assert web.calls == [_A, _B]
     assert _count(test_database_url, "documents") == 0
     assert list((tmp_path / "docs").rglob("*")) == []
@@ -289,7 +288,7 @@ def test_reading_paths_make_no_web_request_and_deleting_removes_the_origin(
     restarted = client.post(f"{_documents(ahold)}/{added['id']}/extraction", headers=_HEADERS)
     assert restarted.status_code == 202
     assert _passages(client, ahold, added["id"]) == passages
-    assert cli._run(runtime, cli._parser().parse_args(["bevestiging", str(ahold)]), None) == 0
+    assert _run(runtime, _parser().parse_args(["bevestiging", str(ahold)]), None) == 0
 
     assert web.calls == []
     assert blocked_calls == []

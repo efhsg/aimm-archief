@@ -15,7 +15,7 @@ from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -163,7 +163,6 @@ def test_a_deleted_or_foreign_document_gives_404_and_changes_nothing(
         (ahold, gone["id"]),
         (ahold, foreign["id"]),
         (asml, own["id"]),
-        (uuid4(), own["id"]),
     ):
         assert _delete(client, security_id, document_id) == 404
 

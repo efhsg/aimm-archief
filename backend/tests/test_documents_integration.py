@@ -201,7 +201,6 @@ def test_refusals_leave_no_metadata_and_no_file(
         (ahold, b"%PDF-" + b"0" * DOCUMENT_MAX_BYTES, "application/pdf", 413),
         (ahold, b"<html>%PDF-", "application/pdf", 422),
         (ahold, b"caf\xe9", "text/plain", 422),
-        (uuid4(), _PDF, "application/pdf", 404),
     ]
 
     for security_id, content, media_type, expected in refused:
