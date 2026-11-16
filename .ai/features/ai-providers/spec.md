@@ -36,11 +36,31 @@ live-proef.
 3. **De provider is één configuratiewaarde** `AIMM_AI_PROVIDER` (`codex` of `claude`, standaard
    `codex`). Elke figure-run legt vast welke provider hem las. Alternatief: kiezen per run in
    het dossier. Aanbeveling: de configuratiewaarde; een tweede provider als controle komt later.
+4. **In dev altijd de nieuwste CLI's** (besluit Erwin, 16 november 2026). De CLI's krijgen bijna
+   dagelijks updates; een vaste versie in de Dockerfile maakt elke update een codewijziging via
+   de lus. Daarom bepaalt de build de nieuwste versie, tenzij `.env` een versie vastzet. Eén
+   commando werkt beide CLI's op een host bij. Wat dat kost: de lus en de acceptatie bewijzen
+   gedrag op de versie van dat moment. Elke figure-run legt de CLI-versie vast, en een versie in
+   `.env` zet bij een probleem een oudere terug.
 
 ## Resultaat
 
-- **Claude CLI.** De backendimage bevat een gepinde Claude Code CLI, op dezelfde manier als
-  Codex: een vaste versie met een controlesom.
+- **CLI's in de image (keuze 4).** De backendimage bevat de Codex CLI en de Claude Code CLI voor
+  de architectuur van de build.
+  - De versie is een build-argument, met als standaard `latest`. `.env` kan per CLI een versie
+    vastzetten (`AIMM_CODEX_VERSION`, `AIMM_CLAUDE_VERSION`).
+  - Bij `latest` bepaalt de build de nieuwste release uit de officiële bron: de GitHub-release van
+    Codex en het release-manifest van Claude.
+  - De build controleert het binaire bestand op de SHA-256 uit dezelfde officiële bron. Ontbreekt
+    die controlesom of wijkt ze af, dan faalt de build.
+  - De laag met de CLI's blijft in de buildcache tot een nieuw build-argument
+    `AIMM_AI_CLI_REFRESH` haar ververst. Een gewone deploy haalt dus niet ongemerkt een andere
+    versie op.
+- **Bijwerken met één commando.** `sh scripts/update-ai-clis.sh` zet `AIMM_AI_CLI_REFRESH` op het
+  huidige tijdstip en draait `scripts/deploy.sh` (back-up, build, migratie, start), zonder
+  `deploy.sh` te wijzigen. Daarna toont het de versie van beide CLI's in de draaiende api. Het
+  werkt op elke host met een eigen `.env`; voor `aimm-dev` met `DOCKER_HOST` naar de agent-Engine,
+  zoals bij de deploy.
 - **Claude-adapter.** Een tweede implementatie van de poort `FigureReader`, naast de
   Codex-adapter. Ze draait één beurt `claude -p` met de vraag via stdin en deze vlaggen:
   - `--output-format json` en `--json-schema` met hetzelfde schema als Codex;
@@ -76,6 +96,7 @@ live-proef.
   - Het script geeft `CLAUDE_CODE_OAUTH_TOKEN` alleen via de omgeving door, zoals de EODHD-sleutel.
   - Voor `underlying_bedrijfsresultaat` gelden p. 6 en p. 30 allebei (run 164).
   - Het script controleert dat het token in geen enkel log staat.
+  - Het script toont per provider de CLI-versie.
 
 ## Meetbare acceptatie
 
@@ -90,6 +111,9 @@ live-proef.
 4. Live, op de agent-Engine, met `--provider beide`: Codex en Claude leveren elk de vier waarden
    van de documentcijfers-spec (underlying op p. 6 of p. 30). Het script toont per provider de
    regels en eindigt met exit 0. Geen token of sleutel staat in een log.
+5. De live-proef bouwt de image zonder vastgezette versie en toont per CLI de versie. Die is gelijk
+   aan de nieuwste release in de officiële bron op het moment van de build. Met een versie in de
+   omgeving (`AIMM_CODEX_VERSION`) toont ze die versie.
 
 ## Beoordeelbare acceptatie
 
@@ -102,6 +126,8 @@ live-proef.
 - Er is geen API-sleutelroute en geen fallback naar een andere provider. Mislukt de gekozen
   provider, dan mislukt de run.
 - De controle per waarde en de bronregels zijn dezelfde, welke provider ook leest.
+- Een CLI komt alleen in de image na een geslaagde SHA-256-controle tegen de officiële bron;
+  uitgangen: de image met die CLI, of een mislukte build.
 - Een snapshot verandert nooit.
 
 ## Acceptatietest eigenaar
@@ -117,7 +143,8 @@ live-proef.
    worktree (via `compose-setup.sh`). Stap 1 en 2 gaan daarom vooraf aan het maken van de
    worktree; staat het token er nog niet, dan zet Erwin het met dezelfde regel in de `.env` van
    de worktree.
-   Verwacht: exit 0 en de regels van Meetbare acceptatie 4.
+   Verwacht: exit 0 en de regels van Meetbare acceptatie 4 en 5. `scripts/update-ai-clis.sh` draait
+   pas na de release, in de hoofdmap; `deploy.sh` weigert in een worktree.
 
 ## Budget
 
