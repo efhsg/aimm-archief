@@ -14,12 +14,11 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | Pad | Inhoud |
 |---|---|
 | `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities`, `aimm.backups`, `aimm.evidence` en `aimm.equity_intelligence` (modules) en `aimm.application` (HTTP, toegang, CLI, samenstelling) |
-| `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client, `src/generated/` komt uit OpenAPI, `tests/` bevat de Playwright-smoketest |
+| `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client, `src/generated/` komt uit OpenAPI |
 | `docker/` | Dockerfiles (`tooling`-, `lockcheck`-, `app`-, `test`- en `e2e`-stage; `db.Dockerfile` met de stages `db` en `backup`), `setup-env.sh`, `db-init.sh` (databaserollen), `backup.sh` (back-updienst) en `eodhd-search.env` (leverancierssleutel naar `api`, alleen als `.env` er een heeft) |
 | `scripts/check.sh` | Laag 1 in één commando, ook in CI; controleert ook dat elk verify-script in `verify-select.sh` staat |
 | `scripts/api-types.sh` | OpenAPI-export en TypeScript-typen; `--check` is de driftcontrole |
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
-| `scripts/verify-browser.sh` | Kleine browserproef: de Playwright-smoketest en een onbereikbare API met herstel, zonder de overige fase-1-proeven (log `artifacts/verify-browser-<UTC>.log`) |
 | `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up, inclusief herstel van een EODHD-dataset |
 | `scripts/verify-lib.sh` | Gedeelde logica van de verify-scripts: wegwerpproject, opruimen op projectlabel en de gecommitte bronversie (`source_commit`) |
 | `scripts/verify-select.sh` | Drukt af welke controles een branch nodig heeft (uit `git diff main...HEAD`); de enige koppeling tussen paden en controles |
@@ -27,7 +26,8 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/deploy.sh` | Brengt aimm-dev na een merge naar de stand van `main` ([Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)) |
 | `scripts/verify-deploy.sh` | Laag-2-verificatie van `deploy.sh` in een wegwerpproject, nooit op aimm-dev |
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
-| `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
+| `scripts/verify-f2.6.sh` | Laag-2-verificatie van de EODHD-import met een nepleverancier (F2.6) |
+| `scripts/verify-invoerbehoud.sh` | De enige browserproef: onopgeslagen notitietekst overleeft een 401 en ontgrendelen, en een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing; nagebootste API via `scripts/invoerbehoud.mjs` in de `e2e`-container |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
 | `scripts/verify-f2.9-live.sh` | Kalender met kwartaalvoorstellen, bevestiging met bronregel esef-leidend-3 (telling vóór en na, jaarsom van EODHD-kwartalen, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-f2.9-acceptance-live.sh` | Richt de acceptatieomgeving van de werkboom in voor de browsercontrole van F2.9 snapshot: Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024 en het jaarverslag; alleen op aanvraag, zonder sleutel, nooit in de hoofdmap of op aimm-dev |
@@ -35,7 +35,6 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
 | `.promptmanager/acceptance-start.sh` | Acceptatieomgeving van een loop van PromptManager: stack met seeddata en de URL als laatste regel |
-| `scripts/e2e.sh` | Playwright-smoketest van de worktree; de e2e-image bestaat alleen tijdens de run |
 | `compose.yaml` | Diensten `db`, `api`, `web`, `backup` en de eenmalige `migrate`, `test` en `e2e` |
 | `.github/workflows/check.yml` | Lichte CI bij elke push: `scripts/check.sh` |
 
@@ -45,7 +44,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `api` | Alleen intern (`api:8000`); ook `/health/live` en `/health/ready`; documenten in het eigen volume `documents` |
 | `db` | `127.0.0.1:<AIMM_DB_PORT>` voor een databaseclient op de host; eigen volume `db-data` per Compose-project |
 | `backup` | Geen poort; schrijft naar het volume `backups` van het project, alleen bij main naar het hostpad `AIMM_BACKUP_DIR` ([Back-up en herstel](#back-up-en-herstel)); leest `documents` alleen |
-| `migrate`, `test`, `e2e` | Alleen eenmalig (profiel `tools`): `docker compose run --rm <dienst>`, `e2e` via `sh scripts/e2e.sh` |
+| `migrate`, `test`, `e2e` | Alleen eenmalig (profiel `tools`): `docker compose run --rm <dienst>`; `e2e` is de Node- en Chromium-runtime voor de hulpscripts van de verify-scripts en draait geen testsuite |
 
 `api`, `migrate`, `test` en `web` draaien als UID/GID 1000, `e2e` als `pwuser` (1001),
 `db` direct als `postgres` (UID 999). `backup` draait als containerroot: op de rootless
@@ -328,14 +327,9 @@ bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
 | Seeden | `docker compose run --rm api aimm seed` | `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id …)`; herhalen geeft hetzelfde id en laat een gewijzigde naam staan |
 | Applicatie starten | `docker compose up -d web api backup` | `api` en `web` worden `healthy`; `backup` draait en maakt de dagelijkse back-up |
 | Integratietests | `docker compose run --rm test` | `8 passed` (testdatabase `aimm_test`; wist alleen daar) |
-| Playwright-smoketest | `sh scripts/e2e.sh` | `1 passed`; vereist een geseed aandeel; hernoemt het. Bouwt `<project>-e2e` (±3 GB op de Engine) en verwijdert die na de run, ook na een fout |
 | Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads, headers of cookies |
 | Readiness | `docker compose exec web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()))"` | `200 {"status":"ready"}`; zonder database of migratie `503 {"status":"not_ready"}` |
 | Stoppen | `docker compose down` (zonder `--volumes`) | Containers en netwerk weg; de volumes (`db-data`, `documents`, `backups`) blijven |
-
-De smoketest draait Chromium in het stacknetwerk. De browser opent de echte web-origin
-(`http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`) en verbindt daarvoor met `web:3000`
-(`--host-resolver-rules`), zodat Origin-controle en cookie gelijk zijn aan die op de host.
 
 ### Verificatie in één commando
 
@@ -353,7 +347,7 @@ Images van verschillende projecten delen hun lagen alleen via de buildcache: een
 die opnieuw draait, levert een nieuwe laag op, ook bij gelijke inhoud. Daarom kopiëren
 de Dockerfiles manifest en lockfile via de stage `manifests` (vaste modus 644, zodat
 de umask van de checkout de cachesleutel niet verandert), en bestaan de e2e-images
-alleen tijdens een run (`scripts/e2e.sh`, verify-scripts). De Playwright-basis blijft
+alleen tijdens een run van een verify-script. De Playwright-basis blijft
 één keer in de buildcache (±3,6 GB); `docker builder prune` ruimt die met alle andere
 ongebruikte buildcache op, waarna de volgende e2e-run hem opnieuw downloadt.
 
@@ -369,16 +363,16 @@ een worktree) leest of raakt het niet, die blijft gewoon draaien. Het doorloopt 
 database of API draait), lockfiles (build-stap `lockcheck`), migratie twee keer, databaserollen, de integratietest,
 alleen `web` en `db` gepubliceerd en beide uitsluitend op 127.0.0.1, start zonder
 bind-mounts (`db` alleen met zijn volume), toegang (401, cookie-attributen, vreemde origin, mediatype),
-de lege status in de browser, seed twee keer, het databasecontract van `PATCH`, de
-Playwright-smoketest, de opleverdoorloop (onafhankelijk lezen, opnieuw seeden, containers
-vervangen), sleutelrotatie, een onbereikbare API in de browser, persistentie na
+seed twee keer, het databasecontract van `PATCH`, de opleverdoorloop (onafhankelijk
+lezen, opnieuw seeden, containers vervangen), sleutelrotatie, een onbereikbare API via
+`web`, persistentie na
 `down`/`up`, readiness met en zonder database, geen geheimen in logs en ongewijzigde
 lockfiles. HTTP-verzoeken gaan via servicenamen in het stacknetwerk, zodat het script
 ook in de runner werkt. Sleutel en cookie gaan alleen via de omgeving naar de
 controlecontainers en komen niet in het log.
 
 Het stopt bij de eerste afwijking met exitstatus 1 en schrijft alles met tijdstempels
-naar `artifacts/verify-1b-<UTC>.log` (screenshots als `…-<label>.png`), bij een fout
+naar `artifacts/verify-1b-<UTC>.log`, bij een fout
 aangevuld met `docker compose ps -a` en `docker compose logs`. Na afloop, ook na een
 afwijking of afbreken, verwijdert het containers, netwerk, volume en images van het
 wegwerpproject en het env-bestand, en controleert dat er niets van over is (anders
@@ -420,10 +414,8 @@ de eerste notering op UUID-volgorde; `listings` bevat alle noteringen.
 
 Migratie `0004` behoudt fictieve gegevens en hun UUID's; ze krijgen geen verzonnen
 ISIN. Deze migratie is uitsluitend vooruit: herstel vraagt een back-up die past bij
-de applicatieversie. `sh scripts/verify-f2.1.sh` controleert API/UI, twee handmatig
-samengestelde echte aandelen, dossierisolatie en validatiefouten, in een eigen
-wegwerpproject. Log: `artifacts/verify-f2.1-<UTC>.log`. Gelijktijdige duplicaten en
-behoud van bestaande gegevens bij migratie dekken de integratietests
+de applicatieversie. Validatie, unieke identiteit, gelijktijdige duplicaten en behoud
+van bestaande gegevens bij migratie dekken de tests
 (`docker compose run --build --rm test`).
 
 ## Aandeel zoeken bij het aanmaken (F2.1)

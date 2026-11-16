@@ -1,0 +1,239 @@
+// Invoerbehoud in Chromium voor scripts/verify-invoerbehoud.sh, met een nagebootste API
+// (page.route; geen verzoek bereikt een echte API). Overgenomen uit de verwijderde
+// Playwright-tests notes-lock.ts en document-reader.ts, beperkt tot:
+// 1. onopgeslagen notitietekst overleeft een 401 (poll en opslag) en het opnieuw
+//    ontgrendelen, ook als het herlezen daarna mislukt en bij Opnieuw proberen;
+// 2. een open blok in Bevestiging met een documentwaarde houdt zijn invoer bij een mislukte
+//    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer.
+// Draait in de e2e-image in het stacknetwerk, via stdin:
+//   docker compose run --rm -T --no-deps e2e node --input-type=module -
+// Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
+import { chromium, expect } from "@playwright/test";
+
+const base = process.env.E2E_BASE_URL;
+const target = process.env.E2E_WEB_TARGET;
+const args = target ? [`--host-resolver-rules=MAP ${new URL(base).host} ${target}`] : [];
+const timeout = { timeout: 10_000 };
+const now = "2026-11-12T10:00:00Z";
+
+const security = (id, name) => ({
+  id, name, symbol: "TEST", exchange: "XAMS", currency: "EUR", is_fictitious: true, company_id: id,
+  company_name: name, isin: null, share_class: null,
+  listings: [{ id, symbol: "TEST", exchange: "XAMS", currency: "EUR", quote_unit: "eenheid", provider_identifiers: [] }],
+});
+
+// 1. Notitie: 401 in de Documenten-poll, 401 bij opslaan, daarna een mislukte herlezing.
+async function notes(page) {
+  const securityId = "44444444-4444-4444-8444-444444444444";
+  const path0 = `/api/v1/securities/${securityId}`;
+  let expired = false;
+  let rereadFails = false;
+  let unlocks = 0;
+  let saved = null;
+  // Een lopende extractie laat Documenten elke 3 s pollen; die poll krijgt de eerste 401.
+  const busy = {
+    id: "55555555-5555-4555-8555-555555555555", security_id: securityId, filename: "bezig.pdf",
+    media_type: "application/pdf", size_bytes: 1, sha256: "b".repeat(64), added_at: now,
+    source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [],
+    extraction: { status: "bezig", extractor: "fixture", extractor_version: "1", item_count: null,
+      empty_count: null, reason: null, started_at: now, finished_at: null },
+  };
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    if (path === "/api/v1/auth/unlock") {
+      unlocks++;
+      expired = false;
+      return route.fulfill({ status: 204 });
+    }
+    if (expired) return route.fulfill({ status: 401, json: { detail: "Niet ontgrendeld" } });
+    if (path === path0 && rereadFails) return route.fulfill({ status: 503, json: { detail: "Database niet beschikbaar" } });
+    if (path === path0) return route.fulfill({ json: security(securityId, "Notitietest") });
+    if (path === `${path0}/notes` && method === "GET") return route.fulfill({ json: [] });
+    if (path === `${path0}/notes` && method === "POST") {
+      saved = route.request().postDataJSON();
+      return route.fulfill({ status: 201, json: {
+        id: "66666666-6666-4666-8666-666666666666", security_id: securityId, title: saved.title,
+        content: saved.content, schema_version: 1, revision: 1, created_at: now, updated_at: now,
+      } });
+    }
+    if (path === `${path0}/documents`) return route.fulfill({ json: [busy] });
+    if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+
+  await page.goto(`${base}/aandelen/${securityId}#notities`);
+  const main = page.getByRole("main");
+  const region = page.getByRole("region", { name: "Notities", exact: true });
+  const title = region.getByLabel("Titel", { exact: true });
+  const editor = region.getByLabel("Notitie", { exact: true });
+  const save = region.getByRole("button", { name: "Opslaan" });
+  const unlockHeading = main.getByRole("heading", { name: "Ontgrendelen" });
+  const unlock = async () => {
+    await main.getByLabel("API-sleutel").fill("fixture-sleutel");
+    await main.getByRole("button", { name: "Ontgrendelen" }).click();
+    await expect(unlockHeading).toHaveCount(0, timeout);
+  };
+  const kept = async (...texts) => {
+    await expect(title).toHaveValue("Vraag", timeout);
+    for (const text of texts) await expect(editor).toContainText(text, timeout);
+    await expect(region.getByText("Niet opgeslagen", { exact: true })).toBeVisible(timeout);
+  };
+
+  await region.getByRole("button", { name: "Nieuwe notitie" }).click();
+  await title.fill("Vraag");
+  await editor.click();
+  await page.keyboard.type("POLLTEKST");
+  await kept("POLLTEKST");
+
+  // De sessie verloopt; de Documenten-poll krijgt 401.
+  expired = true;
+  await expect(unlockHeading).toBeVisible({ timeout: 15_000 });
+  await kept("POLLTEKST");
+  await unlock();
+  await kept("POLLTEKST");
+
+  // De sessie verloopt; de opslag zelf krijgt 401.
+  await editor.click();
+  await page.keyboard.type(" OPSLAGTEKST");
+  expired = true;
+  await save.click();
+  await expect(unlockHeading).toBeVisible(timeout);
+  await kept("POLLTEKST", "OPSLAGTEKST");
+  await unlock();
+  await kept("POLLTEKST", "OPSLAGTEKST");
+
+  // Na ontgrendelen mislukt het herlezen van het dossier; Opnieuw proberen ook eerst.
+  await editor.click();
+  await page.keyboard.type(" HERLEESTEKST");
+  expired = true;
+  await save.click();
+  await expect(unlockHeading).toBeVisible(timeout);
+  rereadFails = true;
+  await unlock();
+  const reread = main.getByRole("alert").filter({ hasText: "Dossier opnieuw lezen mislukt" });
+  const retry = reread.getByRole("button", { name: "Opnieuw proberen" });
+  await expect(reread).toBeVisible(timeout);
+  await kept("POLLTEKST", "OPSLAGTEKST", "HERLEESTEKST");
+  await retry.click();
+  await expect(reread).toBeVisible(timeout);
+  await kept("POLLTEKST", "OPSLAGTEKST", "HERLEESTEKST");
+  rereadFails = false;
+  await retry.click();
+  await expect(reread).toHaveCount(0, timeout);
+  await kept("POLLTEKST", "OPSLAGTEKST", "HERLEESTEKST");
+
+  // De behouden tekst gaat bij opslaan naar de API.
+  await save.click();
+  await expect.poll(() => saved && JSON.stringify(saved.content), timeout).toContain("HERLEESTEKST");
+  for (const text of ["POLLTEKST", "OPSLAGTEKST"]) expect(JSON.stringify(saved.content)).toContain(text);
+  expect(saved.title).toBe("Vraag");
+  expect(unlocks).toBe(3);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
+// 2. Open blok in Bevestiging: keuze voor de documentwaarde met een reden; de herlezing
+// van de bevestiging mislukt, ook bij Opnieuw proberen, en slaagt daarna.
+async function confirmation(page) {
+  const securityId = "11111111-1111-4111-8111-111111111111";
+  const path0 = `/api/v1/securities/${securityId}`;
+  const documentId = "22222222-2222-4222-8222-222222222220";
+  const period = { kind: "boekjaar", label: "2025", start: "2024-12-30", end: "2025-12-28" };
+  const observation = {
+    id: "44444444-4444-4444-8444-444444444444", concept: "resultaat_voor_belasting", period_kind: "boekjaar",
+    period_label: "2025", period_start: period.start, period_end: period.end, value: "2889000000", unit: "bedrag",
+    currency: "EUR", document_id: documentId, document_security_id: securityId, filename: "gereed.pdf",
+    media_type: "application/pdf", position: 2, location: "gereed.pdf, pagina 2", reason: "Proef",
+    recorded_at: "2026-11-07T10:00:00Z", disputed: null, withdrawn_at: null, withdrawal_reason: null,
+  };
+  const value = (source, amount, origin, found) => ({
+    source, value: amount, unit: "bedrag", currency: "EUR", origin, source_path: `${origin} pad`, disputed: null,
+    observation: found, choosable: true,
+  });
+  const data = {
+    calendar: [{ ...period, source: "esef" }], missing_sources: [], gaps: [], source_rule: "esef-leidend-1", checks: [],
+    rows: [{
+      concept: "resultaat_voor_belasting", unit: "bedrag", period, on_date: null, period_label: "2025",
+      status: "conflict", reason: null, choice_needed: true,
+      values: [value("esef", "2895000000", "23719", null), value("document", "2889000000", observation.id, observation)],
+      withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,
+      automatic: false, usable: false, attention: "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt.",
+    }],
+  };
+  let failing = false;
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === path0) return route.fulfill({ json: security(securityId, "Leestest") });
+    if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    if (path === `${path0}/notes` || path === `${path0}/documents`) return route.fulfill({ json: [] });
+    if (path === `${path0}/fiscal-calendar`) {
+      return route.fulfill({ json: { calendar: [], proposals: [], missing: [], quarter_proposals: [] } });
+    }
+    if (path === `${path0}/confirmation`) return failing
+      ? route.fulfill({ status: 503, json: { detail: "Niet beschikbaar" } })
+      : route.fulfill({ json: data });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+
+  await page.goto(`${base}/aandelen/${securityId}#bevestiging`);
+  const tabs = page.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
+  const tab = (name) => tabs.getByRole("link", { name: new RegExp(`^${name}`) });
+  const part = page.getByRole("region", { name: "Bevestiging", exact: true });
+  const block = part.getByRole("form", { name: "Welke waarde telt voor Resultaat voor belasting 2025?" });
+  const reason = block.getByLabel("Reden", { exact: true });
+  const documentChoice = block.getByRole("radio", { name: /^Document / });
+  const alert = part.getByRole("alert");
+  const retry = alert.getByRole("button", { name: "Opnieuw proberen", exact: true });
+  const reread = async () => {
+    await tab("Bedrijfsdata").click();
+    await page.getByRole("button", { name: "Status opnieuw lezen", exact: true }).first().click();
+    await tab("Bevestiging").click();
+  };
+  const kept = async () => {
+    await expect(block).toBeVisible(timeout);
+    await expect(reason).toHaveValue("Proef", timeout);
+    await expect(documentChoice).toBeChecked(timeout);
+  };
+
+  await part.getByRole("row", { name: /^resultaat_voor_belasting boekjaar 2025/ })
+    .getByRole("button", { name: "Kiezen", exact: true }).click();
+  await documentChoice.check();
+  await reason.fill("Proef");
+
+  failing = true;
+  await reread();
+  await expect(retry).toBeVisible(timeout);
+  await kept();
+  await retry.click();
+  await expect(retry).toBeVisible(timeout);
+  await kept();
+  failing = false;
+  await retry.click();
+  await expect(alert).toHaveCount(0, timeout);
+  await kept();
+
+  // De behouden invoer gaat ongewijzigd naar de API.
+  const posted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith(`${path0}/choices`));
+  await block.getByRole("button", { name: "Keuze opslaan", exact: true }).click();
+  expect((await posted).postDataJSON()).toMatchObject({
+    source: "document", origin: observation.id, value: "2889000000", reason: "Proef",
+  });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
+const browser = await chromium.launch({ args });
+const page = await browser.newPage();
+try {
+  await notes(page);
+  console.log("GESLAAGD notitie: tekst overleeft 401, ontgrendelen en mislukte herlezing");
+  await confirmation(page);
+  console.log("GESLAAGD bevestiging: open blok houdt invoer bij mislukte herlezing en Opnieuw proberen");
+} catch (error) {
+  console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
+  process.exitCode = 1;
+  const main = page.getByRole("main");
+  console.log(`MAIN ${(await main.innerText().catch(() => "")).replace(/\s*\n\s*/g, " | ")}`);
+  console.log(`PNG ${(await page.screenshot({ fullPage: true })).toString("base64")}`);
+} finally {
+  await browser.close();
+}

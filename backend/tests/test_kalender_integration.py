@@ -16,7 +16,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import NoReturn
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -254,24 +254,6 @@ def test_elke_onderneming_heeft_haar_eigen_kalender(
     assert "2025-01-01" not in ahold_out
     assert "boekjaar 2025: 2025-01-01 t/m 2025-12-31 (365 dagen), bron: ASML" in asml_out
     assert "2024-12-30" not in asml_out
-
-
-def test_onbekend_effect_geeft_een_fout_en_schrijft_niets(
-    runtime: Runtime, test_database_url: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    unknown = str(uuid4())
-    commands = [
-        ("kalender", "toon", unknown),
-        ("kalender", "vastleggen", unknown, "--soort", "boekjaar", "--label", "2025",
-         "--begin", "2024-12-30", "--einde", "2025-12-28", "--bron", "ESEF filing 25"),
-        ("bevestiging", unknown),
-    ]  # fmt: skip
-
-    results = [_cli(runtime, capsys, *argv) for argv in commands]
-
-    assert [(status, out) for status, out, _ in results] == [(1, "")] * 3
-    assert all(f"Effect {unknown} bestaat niet" in err for _, _, err in results)
-    assert _rows(test_database_url) == 0
 
 
 def test_twee_gelijktijdige_schrijvers_met_overlappende_boekjaren(

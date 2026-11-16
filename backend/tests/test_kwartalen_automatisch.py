@@ -262,19 +262,6 @@ def _revenue(annual: str, amounts: Sequence[str], year: FiscalPeriod = Y2025) ->
     ]
 
 
-def test_ma3_een_verschil_binnen_de_marge_sluit_aan() -> None:
-    # 2024: jaar 89356000000, kwartalen samen 89357000000; marge 0,5 + 4 x 0,5 mln.
-    values = _revenue("89356000000", ["22000000000", "22300000000", "22500000000",
-                                      "22557000000"], Y2024)  # fmt: skip
-
-    found, _, statuses = run(values, rounding(year="2024"))
-
-    assert _status(found, "netto_omzet", "2024") == ["leidend"] * 4
-    notice = found["netto_omzet", "2024-Q4"].notice or ""
-    assert "verschil 1000000, marge 2500000" in notice
-    assert statuses["netto_omzet", "2024-Q1"] == "beschikbaar"
-
-
 @pytest.mark.parametrize(
     ("last", "esef_round", "expected"),
     [

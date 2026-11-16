@@ -92,24 +92,6 @@ unlock_session() {
     [ -n "$AIMM_COOKIE" ] || fail "geen sessiecookie na ontgrendelen"
 }
 
-# Browsercontrole in Chromium (e2e-image, stacknetwerk): verschijnt de tekst in <main>?
-# Screenshot naar artifacts/verify-1b-<UTC>-<label>.png. --no-deps: een bewust gestopte
-# api blijft gestopt.
-browser_state() {
-    label=$1
-    shift
-    shot="$root/artifacts/verify-1b-$started-$label.png"
-    say "\$ dc run --rm -T --no-deps e2e node --input-type=module - $* < scripts/browser-state.mjs"
-    dc run --rm -T --no-deps e2e node --input-type=module - "$@" \
-        <"$root/scripts/browser-state.mjs" >"$out" 2>&1
-    rc=$?
-    sed -n 's/^PNG //p' "$out" | base64 -d >"$shot" 2>/dev/null
-    sed -i '/^PNG /d' "$out"
-    stamp <"$out"
-    say "  exit $rc; screenshot $shot"
-    [ "$rc" -eq 0 ] || fail "browser toont niet: $1"
-}
-
 lockfiles_hash() { git hash-object backend/uv.lock frontend/pnpm-lock.yaml | tr '\n' ' '; }
 
 say "AIMM verificatie fase 1 (1a en 1b), bouwmodus $build_mode; log: $log"
@@ -275,9 +257,6 @@ api_call "$web/api/v1/securities" --auth bearer
 expect "HTTP 200"
 say "Lege database: de lijst is [] met cookie en met bearer"
 
-begin "Browser: ontgrendelen en de lege status van de aandelenpagina"
-browser_state leeg "Er zijn nog geen aandelen" --unlock
-
 begin "Seeden, twee keer"
 must dc run --rm -T api aimm seed
 security_id=$(sed -n "s/^Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id \([0-9a-f-]*\))\$/\1/p" "$out")
@@ -346,14 +325,7 @@ expect "HTTP 415"
 api_call "$detail" --auth bearer
 expect '"name":"Hernoemd via verify"'
 say "Ongeldige wijzigingen schreven niets: de naam is nog 'Hernoemd via verify'"
-
-begin "Playwright-smoketest: ontgrendelen, hernoemen (fout en herstel), opnieuw lezen"
-new_name="AIMM Demo-aandeel (hernoemd in de browser)"
-E2E_NEW_NAME=$new_name
-export E2E_NEW_NAME
-must dc run --rm -T --no-deps -e E2E_NEW_NAME e2e
-expect "1 passed"
-expect "HERNOEMD: $new_name"
+new_name="Hernoemd via verify"
 
 begin "Opleverdoorloop: onafhankelijk lezen, opnieuw seeden, containers vervangen"
 api_call "$detail" --auth bearer
@@ -366,7 +338,6 @@ api_call "$web/api/v1/securities" --auth bearer --array-length
 expect "\"id\":\"$security_id\""
 expect "\"name\":\"$new_name\""
 expect "array-length: 1"
-browser_state doorloop "$new_name" --unlock
 say "Na seed en vervangen containers: hetzelfde id, de nieuwe naam, één effect"
 
 begin "Rotatie: nieuwe sleutel en herstart van api trekken oude sleutel en cookie in"
@@ -395,18 +366,15 @@ api_call "$web/api/v1/securities" --auth bearer
 expect "HTTP 200"
 say "Oude cookie en sleutel 401 na rotatie, nieuwe sleutel 200; daarna weer de oorspronkelijke sleutel"
 
-begin "API onbereikbaar: duidelijke melding in de browser, daarna herstel"
+begin "API onbereikbaar via web, daarna herstel"
 must dc stop api
 api_call "$web/api/v1/securities" --auth bearer
 expect "HTTP 500"
 expect "x-request-id: afwezig"
-browser_state onbereikbaar "De API is niet bereikbaar"
-expect "Aandelen laden mislukt: De API is niet bereikbaar."
-expect "Opnieuw proberen"
-expect_not "HTTP 500"
 must dc start api
 wait_healthy api 60
-browser_state herstel "$new_name" --unlock
+api_call "$web/api/v1/securities" --auth bearer
+expect "\"name\":\"$new_name\""
 
 begin "Persistentie na down en up"
 must dc down

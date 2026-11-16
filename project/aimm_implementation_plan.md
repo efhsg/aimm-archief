@@ -18,7 +18,7 @@ schrijven en onderhouden de code; zij moeten hun eigen wijzigingen kunnen contro
 | Deel | Inhoud |
 |---|---|
 | **1a Skelet** | Repository, tooling, Compose met `db`/`api`/`web`/`migrate`, Securities-migratie en seed, leesroutes, read-only pagina, snelle controles in de PromptManager-runner, README |
-| **1b Gebruiksketen** | Single-user sleutel, hernoemen, OpenAPI-typen met driftcontrole, importgrenzen, één Playwright-smoketest, lichte CI, gebouwde start en schone installatie |
+| **1b Gebruiksketen** | Single-user sleutel, hernoemen, OpenAPI-typen met driftcontrole, importgrenzen, lichte CI, gebouwde start en schone installatie |
 
 Buiten fase 1: back-up en herstel, private HTTPS-ingang, worker, leveranciersimport, AI-functionaliteit,
 financiële berekeningen en productiedeployment. Back-up en herstel worden ingericht
@@ -45,7 +45,7 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 | Database | PostgreSQL 18 |
 | Dependencybeheer | uv ≥ 0.13 met `uv.lock` (runner 0.13.6); pnpm 12.x met `pnpm-lock.yaml`, vastgelegd via `packageManager`, geen corepack (runner 12.16.1) |
 | Node | 26 LTS, gelijk aan de PromptManager-runner (26.13.0) |
-| Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest voor de kern; geen browsertests ([testing.md](../.claude/rules/testing.md#alleen-de-kern-testen)) |
+| Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest voor de kern; geen browsertests behalve de proef op invoerbehoud (`scripts/verify-invoerbehoud.sh`, [testing.md](../.claude/rules/testing.md#alleen-de-kern-testen)) |
 | API-typen | openapi-typescript, gegenereerd uit een geëxporteerd schema |
 | Compose | Eén Compose-project per worktree; naam volgens het [setupscript](../docker/setup-env.sh), naam en webpoort uit `.env`; nieuwe instanties vanaf poort 8505; `aimm-dev`/8504 alleen via de bestaande `.env` van main; `verify-1b.sh` in een wegwerpproject vanaf 8600 |
 | Toegang | Eén eigenaar, één langlevende API-sleutel; geen gebruikers of rollen |
@@ -129,7 +129,6 @@ de [README](../README.md); op de host en in de runner zijn ze gelijk.
 | `backend/tests/` | Gerichte unit- en integratietests |
 | `frontend/package.json`, `frontend/pnpm-lock.yaml`, `frontend/pnpm-workspace.yaml` | Frontendpackage, lock en pnpm-instellingen (toegestane buildscripts) |
 | `frontend/src/app/`, `frontend/src/components/`, `frontend/src/lib/` | Routes, componenten en API-client |
-| `frontend/tests/` | De Playwright-smoketest |
 | `docker/`, `compose.yaml` | Images en lokale diensten |
 | `artifacts/` | Genegeerde logs en browserdiagnostiek |
 
@@ -283,7 +282,7 @@ een tweede keer wijzigt niets. Gegevens overleven `down`/`up`.
 
 - Sleutel, ontgrendelen/vergrendelen en de authcontroles uit hoofdstuk 6.
 - `PATCH`, naamveld met opslaan, OpenAPI-typen met driftcontrole.
-- Integratietest voor atomiciteit van de seed; één Playwright-smoketest.
+- Integratietest voor atomiciteit van de seed.
 - Lichte GitHub Actions-controle; bewijs van dependencyonderhoud; gebouwde start
   zonder bronmounts; schone installatie met nieuwe volumes.
 

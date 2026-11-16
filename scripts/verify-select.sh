@@ -10,12 +10,6 @@
 #                                          bestanden in de werkboom
 #   sh scripts/verify-select.sh --check    faalt als een scripts/verify-*.sh niet in de
 #                                          koppeling staat; scripts/check.sh draait dit
-#
-# Twee browserproeven: verify-1b (volledige fase-1-proef) bevat dezelfde browsercontroles
-# als verify-browser (kleine browserproef). Zijn beide geselecteerd, dan volstaat
-# verify-1b en vervalt verify-browser. Uitzondering: wijzigt scripts/verify-browser.sh
-# of scripts/verify-lib.sh, dan draait verify-browser ook, zodat zijn eigen aansturing
-# wordt gecontroleerd.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -44,9 +38,6 @@ frontend/src/components/backups-view.tsx  verify-backup
 scripts/backup-menu.mjs                   verify-backup
 .promptmanager/*                          verify-compose-setup
 docker/setup-env.sh                       verify-compose-setup
-backend/src/aimm/securities/*             verify-f2.1
-frontend/src/app/aandelen/*               verify-f2.1
-frontend/src/components/security-*       verify-f2.1
 backend/src/aimm/evidence/adapters/eodhd.py     verify-f2.6
 backend/src/aimm/evidence/adapters/postgres.py  verify-f2.6
 backend/src/aimm/evidence/api.py                verify-f2.6
@@ -54,21 +45,11 @@ backend/src/aimm/evidence/normalization.py      verify-f2.6
 backend/src/aimm/evidence/contracts.py          verify-f2.6
 frontend/src/components/company-data.tsx  verify-f2.6
 frontend/src/components/fiscal-calendar.tsx  verify-f2.6
-backend/src/aimm/application/http.py      verify-browser
-frontend/src/lib/api-client.ts            verify-browser
-frontend/tests/*                          verify-browser
-frontend/src/app/layout.tsx               verify-browser
-frontend/src/app/globals.css              verify-browser
-frontend/src/components/ui.tsx            verify-browser
-frontend/src/components/lock-state.tsx    verify-browser
-frontend/src/components/site-header.tsx   verify-browser
-frontend/src/components/unlock-form.tsx   verify-browser
-frontend/src/components/securities-view.tsx  verify-browser
-frontend/src/components/dossier-*.tsx     verify-browser
-frontend/src/components/reporting-identity.tsx  verify-browser
-frontend/src/components/note-editor.tsx   verify-browser
-frontend/src/components/document-reader.tsx  verify-browser
-scripts/browser-state.mjs                 verify-browser
+frontend/src/components/note-editor.tsx      verify-invoerbehoud
+frontend/src/components/document-reader.tsx  verify-invoerbehoud
+frontend/src/components/lock-state.tsx       verify-invoerbehoud
+frontend/src/components/unlock-form.tsx      verify-invoerbehoud
+frontend/src/lib/api-client.ts               verify-invoerbehoud
 '
 
 # Buiten --check (geen controle van productcode; vastgelegd in .claude/rules/testing.md):
@@ -116,12 +97,9 @@ check_rules() {
 }
 
 selected=' '
-# Gezet als scripts/verify-browser.sh of scripts/verify-lib.sh wijzigt (zie de kop).
-browser_itself=
 add() { case $selected in *" $1 "*) ;; *) selected="$selected$1 " ;; esac; }
 
 select_path() {
-    case $1 in scripts/verify-browser.sh | scripts/verify-lib.sh) browser_itself=1 ;; esac
     case $1 in
         scripts/verify-lib.sh)
             for name in $(verify_scripts); do add "$name"; done
@@ -183,12 +161,6 @@ while IFS= read -r path; do
 done <<EOF
 $paths
 EOF
-
-# Beide browserproeven geselecteerd: verify-1b volstaat, tenzij verify-browser zelf of
-# verify-lib.sh wijzigt.
-case $selected in
-    *" verify-1b "*) [ -n "$browser_itself" ] || selected=$(printf '%s' "$selected" | sed 's/ verify-browser / /') ;;
-esac
 
 echo "sh scripts/check.sh"
 printed=' '

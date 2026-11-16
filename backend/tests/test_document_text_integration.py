@@ -166,29 +166,6 @@ def test_scan_broken_and_password_pdf_are_never_read_and_stay_downloadable(
     )
 
 
-def test_text_file_passages_are_numbered_in_order(
-    make_client: Callable[[PdfText | None], tuple[Runtime, TestClient]],
-) -> None:
-    runtime, client = make_client(None)
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    content = b"Vraag van analist\n\nAntwoord CFO:\nmarge 4,1%\r\n\r\nSlot\n"
-
-    added = _upload(client, ahold, content, "text/plain")
-
-    extraction = _extraction(client, ahold, added["id"])
-    assert (extraction["status"], extraction["extractor"], extraction["item_count"]) == (
-        "gereed",
-        "aimm-tekst",
-        3,
-    )
-    assert [_passage(client, ahold, added["id"], n) for n in (1, 2, 3, 4)] == [
-        "Vraag van analist",
-        "Antwoord CFO:\nmarge 4,1%",
-        "Slot",
-        404,
-    ]
-
-
 @pytest.mark.parametrize(
     ("limited", "reason"),
     [

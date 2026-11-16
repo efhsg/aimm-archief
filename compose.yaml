@@ -156,9 +156,10 @@ services:
       db:
         condition: service_healthy
 
-  # Playwright-smoketest in Chromium, in het stacknetwerk: `docker compose run --rm e2e`.
-  # De browser opent de web-origin van deze worktree en verbindt daarvoor met web:3000.
-  # Krijgt de sleutel om als gebruiker te ontgrendelen; web zelf krijgt hem nooit.
+  # Node- en Chromium-runtime in het stacknetwerk voor de hulpscripts van de verify-scripts
+  # (`docker compose run --rm e2e node --input-type=module - < scripts/<script>.mjs`); geen
+  # testsuite. De browser opent de web-origin van deze worktree en verbindt daarvoor met
+  # web:3000. Krijgt de sleutel om als gebruiker te ontgrendelen; web zelf krijgt hem nooit.
   e2e:
     <<: *hardening
     profiles: [tools]

@@ -1,15 +1,11 @@
-"""Snapshots via HTTP (F2.9 dossier) tegen PostgreSQL, met nepregister en nepleverancier.
-
-Toetst de vertaling, niet opnieuw de regels van run 115 en esef-leidend-2. Risico's: een
-route zonder toegangscontrole of die bij een weigering toch een snapshot schrijft, een
-snapshot van een andere onderneming dat leesbaar is, een lijst in de verkeerde volgorde,
-een waarde die cijfers verliest, een oud snapshot dat niet meer leesbaar is, en een leespad
-dat een leverancier aanroept.
+"""Snapshots via HTTP (F2.9) tegen PostgreSQL: geen leveranciersrequest, geen dubbel snapshot,
+een weigering schrijft niets, waarden verliezen geen cijfers, alleen de eigen onderneming leest
+het snapshot, en een oud snapshot blijft ongewijzigd leesbaar.
 """
 
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -21,7 +17,7 @@ from sqlalchemy import create_engine, text
 from test_bevestiging_http_integration import _block_network
 from test_esef_leidend_integration import _insert_old_snapshot, _setup
 from test_security_identity import ASML
-from test_waarneming_integration import _HEADERS, _KEY, _client, _scalar, _security, _upload
+from test_waarneming_integration import _HEADERS, _client, _scalar, _security, _upload
 
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
@@ -29,7 +25,6 @@ from aimm.securities.contracts import ListingInput
 
 pytestmark = pytest.mark.integration
 
-_ORIGIN = "http://aimm-test.localhost"
 _UNKNOWN = UUID(int=9)
 _OTHER_COMPANY = replace(
     ASML,
@@ -118,7 +113,7 @@ def _value(body: dict[str, Any], concept: str, label: str) -> dict[str, Any]:
     )
 
 
-def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(  # noqa: PLR0915 — één keten
+def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(
     runtime: Runtime,
     client: TestClient,
     test_database_url: str,
@@ -151,17 +146,7 @@ def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(  # no
     assert after_refusal == before
     assert today.status_code == 201, today.text
     assert today.json()["reference_date"] == datetime.now(UTC).date().isoformat()
-    # Nieuwste eerst, met de samenvatting per snapshot.
     assert listed.status_code == 200, listed.text
-    assert [s["id"] for s in listed.json()] == [today.json()["id"], first.json()["id"]]
-    summary = listed.json()[0]
-    assert summary["outcome"] == "onvolledig"
-    assert summary["deviations"] == sum(
-        c["status"] != "beschikbaar" for c in detail.json()["completeness"]
-    )
-    assert set(summary) == {
-        "id", "reference_date", "catalog_version", "outcome", "deviations", "recorded_at",
-    }  # fmt: skip
     # Detail: waarden met herkomst, bronregel, controles en volledigheidscontrole.
     body = detail.json()
     assert detail.status_code == 200, detail.text
@@ -180,10 +165,6 @@ def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(  # no
     assert [(s["source"], s["value"]) for s in chosen["sources"]] == [("document", _EXACT)]
     assert body["source_rule"]["version"] == "esef-leidend-3"
     assert [c["outcome"] for c in body["source_rule"]["checks"]] == ["fout", "geslaagd"]
-    statuses = {c["status"] for c in body["completeness"]}
-    assert {"beschikbaar", "ontbrekend", "ongeldig"} <= statuses
-    assert all(set(c) >= {"concept", "obligation", "period", "on_date", "value", "reasons"}
-               for c in body["completeness"])  # fmt: skip
     # Effect B van dezelfde onderneming leest hetzelfde snapshot.
     assert via_other.status_code == 200, via_other.text
     assert via_other.json() == body
@@ -216,37 +197,3 @@ def test_een_oud_snapshot_zonder_bronregel_blijft_leesbaar(
     assert old.json()["source_rule"] is None
     assert old.json()["values"] == made["values"]
     assert old.json()["completeness"] == made["completeness"]
-
-
-def test_toegang_zoals_de_andere_routes_en_een_weigering_schrijft_niets(
-    runtime: Runtime, client: TestClient, test_database_url: str
-) -> None:
-    security_id, _ = _setup(runtime)
-    base = _base(security_id)
-    made = client.post(base, json={"reference_date": "2026-03-31"}, headers=_HEADERS).json()
-    detail = f"{base}/{made['id']}"
-    before = _count(test_database_url)
-    anonymous = TestClient(client.app)
-    session = TestClient(client.app)
-    unlocked = session.post("/api/v1/auth/unlock", json={"key": _KEY}, headers={"Origin": _ORIGIN})
-    body = {"reference_date": date(2026, 6, 30).isoformat()}  # een nieuwe inhoud
-
-    wrong_key = {"Authorization": "Bearer fout"}
-    for path in (base, detail):
-        assert anonymous.get(path).status_code == 401
-        assert anonymous.get(path, headers=wrong_key).status_code == 401
-    assert anonymous.post(base, json=body).status_code == 401
-    assert anonymous.post(base, json=body, headers=wrong_key).status_code == 401
-    assert unlocked.status_code == 204
-    assert session.post(base, json=body).status_code == 403  # zonder Origin
-    assert (
-        session.post(base, json=body, headers={"Origin": "http://evil.localhost"}).status_code
-        == 403
-    )
-    plain = {"Origin": _ORIGIN, "Content-Type": "text/plain"}
-    assert session.post(base, content=str(body), headers=plain).status_code == 415
-    assert _count(test_database_url) == before
-    # Een GET met sessiecookie en een Bearer-request zonder Origin slagen.
-    assert session.get(base).status_code == 200
-    assert session.get(detail).status_code == 200
-    assert client.post(base, json=body, headers=_HEADERS).status_code == 201

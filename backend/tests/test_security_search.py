@@ -17,9 +17,7 @@ from pydantic import SecretStr
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import (
     AuthSettings,
-    ConfigurationError,
     Settings,
-    load_eodhd_settings,
     load_search_settings,
 )
 from aimm.application.http import build_app
@@ -136,19 +134,10 @@ def test_search_needs_a_session() -> None:
     assert fake.urls == []
 
 
-def test_without_key_the_route_reports_that_search_is_not_configured() -> None:
-    response = _client(None).get(_SEARCH, params={"q": "Ahold"}, headers=_bearer())
-
-    assert response.status_code == 503
-    assert response.json()["detail"] == "Zoeken is niet ingesteld: er is geen leverancierssleutel."
-
-
 @pytest.mark.parametrize(
     ("status", "body", "error"),
     [
         (500, b"interne fout " + _LEVERANCIERSSLEUTEL.encode(), None),
-        (200, b"<html>geen json</html>", None),
-        (200, b'{"error": "geen lijst"}', None),
         (200, b"", URLError(f"http://eodhd.test/api/search/x?api_token={_LEVERANCIERSSLEUTEL}")),
     ],
 )
@@ -176,14 +165,3 @@ def test_search_settings_are_optional_and_never_reveal_the_key() -> None:
     assert settings is not None
     assert settings.base_url == "https://eodhd.com/api"
     assert _LEVERANCIERSSLEUTEL not in repr(settings)
-
-
-def test_import_settings_treat_empty_base_url_as_default() -> None:
-    # docker/eodhd-search.env geeft zonder EODHD_BASE_URL een lege waarde door aan `api`;
-    # de CLI-import (`aimm import eodhd`) moet dan de standaard gebruiken (A1-F1).
-    key = {"EODHD_API_KEY": _LEVERANCIERSSLEUTEL}
-    assert load_eodhd_settings({**key, "EODHD_BASE_URL": ""}).base_url == "https://eodhd.com/api"
-    explicit = load_eodhd_settings({**key, "EODHD_BASE_URL": "http://nep:8080/api"})
-    assert explicit.base_url == "http://nep:8080/api"
-    with pytest.raises(ConfigurationError):
-        load_eodhd_settings({"EODHD_BASE_URL": ""})

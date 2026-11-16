@@ -1,3 +1,5 @@
+"""Geheimen: een configuratiefout noemt de variabele, nooit het wachtwoord of de sleutel."""
+
 import pytest
 
 from aimm.application.config import ConfigurationError, load_auth_settings, load_settings

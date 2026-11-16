@@ -40,10 +40,11 @@ ENV NODE_ENV=production
 EXPOSE 3000
 CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0", "--port", "3000"]
 
-# E2E: de Playwright-smoketest (`docker compose run --rm e2e`, laag 2). De officiële
-# image levert Chromium met systeembibliotheken, in dezelfde versie als @playwright/test
-# in pnpm-lock.yaml; Node en pnpm komen uit de tooling-stage, dependencies uitsluitend
-# uit de lockfile.
+# E2E: Node- en Chromium-runtime voor de hulpscripts van de verify-scripts (via stdin:
+# `docker compose run --rm e2e node --input-type=module - < scripts/<script>.mjs`). Draait
+# geen testsuite. De officiële image levert Chromium met systeembibliotheken, in dezelfde
+# versie als @playwright/test in pnpm-lock.yaml; Node en pnpm komen uit de tooling-stage,
+# dependencies uitsluitend uit de lockfile.
 FROM mcr.microsoft.com/playwright:v1.64.1-noble AS e2e
 COPY --from=tooling /usr/local/bin/node /usr/local/bin/node
 COPY --from=tooling /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/pnpm
@@ -55,6 +56,3 @@ USER pwuser
 WORKDIR /e2e
 COPY --from=manifests --chown=pwuser:pwuser / ./
 RUN pnpm install --frozen-lockfile
-COPY --chown=pwuser:pwuser frontend/playwright.config.ts frontend/tsconfig.json ./
-COPY --chown=pwuser:pwuser frontend/tests ./tests
-CMD ["pnpm", "exec", "playwright", "test"]

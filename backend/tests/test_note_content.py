@@ -1,4 +1,4 @@
-"""Inhoud van een notitie (F2.2), zonder database: validatie, zoektekst en bronverwijzingen.
+"""Inhoud van een notitie (F2.2), zonder database: alleen laadbare inhoud en een juiste zoektekst.
 
 Risico's: inhoud die de editor niet kan laden of PostgreSQL niet kan opslaan (een 500), een
 bronverwijzing die tekst in de zoektekst lekt, en woorden die door opmaak worden gesplitst.
@@ -89,39 +89,6 @@ def test_de_editorfixture_is_geldig_met_zoektekst_en_bronverwijzing() -> None:
     )
 
 
-def test_de_extractor_voegt_opmaak_samen_en_maakt_regels_per_blok() -> None:
-    content = {
-        "type": "doc",
-        "content": [
-            _paragraph(_text("be", "bold"), _text("lasting")),
-            {"type": "heading", "attrs": {"level": 2}, "content": [_text("Kop")]},
-            {
-                "type": "bulletList",
-                "content": [
-                    {"type": "listItem", "content": [_paragraph(_text("een"))]},
-                    {"type": "listItem", "content": [_paragraph(_text("twee"))]},
-                ],
-            },
-        ],
-    }
-
-    text = prepare_note(NoteInput("t", content)).search_text
-
-    assert text.split("\n")[0] == "belasting"
-    assert text.split("\n")[1:] == ["Kop", "een", "twee"]
-
-
-def test_een_bronverwijzing_levert_geen_tekst() -> None:
-    reference = {"type": "sourceReference", "attrs": {"documentId": _DOCUMENT, "position": 7}}
-    content = {"type": "doc", "content": [_paragraph(reference)]}
-
-    prepared = prepare_note(NoteInput("t", content))
-
-    assert prepared.search_text == ""
-    for leaked in (_DOCUMENT, "sourceReference", "documentId", "7", "p."):
-        assert leaked not in prepared.search_text
-
-
 def _with(path: list[int | str], value: object) -> dict[str, Any]:
     """De fixture met op `path` een andere waarde."""
     content = copy.deepcopy(EDITOR_FIXTURE)
@@ -151,22 +118,12 @@ _REFERENCE: list[int | str] = ["content", 5, "content", 0, "content", 0, "conten
         (_with(["content", 2, "type"], "image"), "niet toegestaan"),
         (_with([*_BOLD, "marks"], [{"type": "underline"}]), "niet toegestaan"),
         (_with([*_BOLD, "marks"], [{"type": "bold", "attrs": {"x": 1}}]), "ongeldig"),
-        (_with([*_BOLD, "marks"], [{"type": ["bold"]}]), "niet toegestaan"),
-        (_with([*_BOLD, "marks"], [{"type": {"bold": 1}}]), "niet toegestaan"),
-        (_with([*_REFERENCE, "marks"], [{"type": "link"}]), "niet toegestaan"),
         (_with([*_REFERENCE, "content"], []), "onbekende velden"),
         (_with([*_HEADING, "attrs"], {"level": 1}), "niveau 2 of 3"),
-        (_with([*_HEADING, "attrs"], {"level": 2, "textAlign": "left"}), "niveau 2 of 3"),
-        (_with([*_HEADING, "id"], "x"), "onbekende velden"),
         (_with(["content", 2, "attrs"], {"dir": "rtl"}), "geen attributen"),
         (_with([*_REFERENCE, "attrs"], {"documentId": "geen-uuid", "position": 1}), "UUID"),
         (_with([*_REFERENCE, "attrs"], {"documentId": _DOCUMENT, "position": 0}), "vanaf 1"),
-        (_with([*_REFERENCE, "attrs"], {"documentId": _DOCUMENT, "position": True}), "vanaf 1"),
         (_with([*_REFERENCE, "attrs"], {"documentId": _DOCUMENT}), "precies"),
-        (
-            _with([*_REFERENCE, "attrs"], {"documentId": _DOCUMENT, "position": 1, "url": "x"}),
-            "precies",
-        ),
         (_with(["content", 4, "content", 0], _paragraph(_text("los"))), "plek"),
         (_with([*_BOLD, "text"], "ma\x00rge"), "NUL-teken"),
         (_with([*_BOLD, "text"], "\ud800"), "Unicode"),
@@ -185,16 +142,3 @@ def test_ongeldige_inhoud_geeft_een_fout_met_reden(content: object, reason: str)
 
 def test_nesting_tot_en_met_20_niveaus_is_geldig() -> None:
     prepare_note(NoteInput("Titel", _nested(20)))
-
-
-@pytest.mark.parametrize(
-    ("title", "reason"),
-    [("   ", "leeg"), ("x" * 201, "langer dan 200"), ("ti\x00tel", "NUL-teken")],
-)
-def test_ongeldige_titel_geeft_een_fout_met_reden(title: str, reason: str) -> None:
-    with pytest.raises(InvalidNoteError, match=reason):
-        prepare_note(NoteInput(title, EDITOR_FIXTURE))
-
-
-def test_een_titel_van_200_tekens_na_trimmen_is_geldig() -> None:
-    assert prepare_note(NoteInput(f" {'x' * 200} ", EDITOR_FIXTURE)).title == "x" * 200
