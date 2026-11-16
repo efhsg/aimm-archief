@@ -37,6 +37,7 @@ from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
+    REPORT_NORMALIZATION_VERSION,
     FinancialObservation,
     ImportTarget,
     InvalidDeliveryError,
@@ -406,7 +407,8 @@ def test_force_normaliseert_een_filing_van_versie_1_opnieuw_zonder_dubbelen(
     assert before == {"netto_omzet": Decimal(92352000000)}
     assert _outcomes(unforced) == [("25", "overgeslagen")]  # binnen de actualiteitsregel
     assert _outcomes(forced) == [("25", "unchanged")]
-    assert forced[0].record is not None and forced[0].record.normalization_version == 3
+    assert forced[0].record is not None
+    assert forced[0].record.normalization_version == REPORT_NORMALIZATION_VERSION
     assert after == {
         "netto_omzet": Decimal(92352000000),
         "resultaat_beeindigde_activiteiten": Decimal(0),
@@ -463,7 +465,8 @@ def test_force_levert_het_eps_blok_en_beide_aantallen_onder_versie_3_zonder_dubb
     assert before == {}
     # Het blok verandert de inhoudshash: een nieuwe levering.
     assert _outcomes(forced) == [("25", "published")]
-    assert forced[0].record is not None and forced[0].record.normalization_version == 3
+    assert forced[0].record is not None
+    assert forced[0].record.normalization_version == REPORT_NORMALIZATION_VERSION
     assert after == {BASIC: Decimal(901000000), DILUTED: Decimal(905000000)}
     assert rows[1] == 2
     assert blocks == 1  # alleen het EPS-blok, alleen in de nieuwe levering

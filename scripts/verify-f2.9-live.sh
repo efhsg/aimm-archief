@@ -202,6 +202,11 @@ done
 for quarter in 1 2 3 4; do
     expect "REGEL|operationele_kasstroom|2025-Q$quarter|één bron|"
 done
+# Mutatie werkkapitaal: ESEF geeft het jaaranker als verschil van twee tags (2025: 163 mln,
+# EODHD 164), zodat de EODHD-kwartalen via de jaarsom tellen.
+for quarter in 1 2 3 4; do
+    expect_line "REGEL|mutatie_werkkapitaal|2025-Q$quarter|leidend|ja"
+done
 # Esef-leidend-4: Ahold betaalt dividend in Q2 en Q3; EODHD geeft voor Q1 en Q4 geen
 # waarde. Die zijn een afgeleide nul; alle acht kwartalen van betaald_dividend zijn bruikbaar.
 for year in 2024 2025; do

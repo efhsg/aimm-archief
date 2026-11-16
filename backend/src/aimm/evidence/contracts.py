@@ -36,7 +36,7 @@ MAX_AGE: Mapping[Dataset, timedelta] = {
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
 NORMALIZATION_VERSION = 2
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
-REPORT_NORMALIZATION_VERSION = 3
+REPORT_NORMALIZATION_VERSION = 4
 # Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
 REPORT_MAX_AGE = timedelta(days=30)
 

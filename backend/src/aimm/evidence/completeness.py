@@ -38,6 +38,7 @@ waarde nul. R3 gebruikt dezelfde marge.
 waarnemingen en de keuzes, voor het overzicht in het dossier.
 """
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
@@ -1010,18 +1011,22 @@ def snapshot_observations(
 # (`normalization.esef_rounding`).
 type EsefRounding = Mapping[tuple[str, str], Decimal | None]
 EODHD_ROUNDING = Decimal(500_000)  # EODHD levert bedragen afgerond op miljoenen
+# De feiten in een bronpad van een som (" + ") of een verschil (" - ") van ESEF-feiten.
+_PATH_PARTS = re.compile(r" [+-] ")
 
 
 def source_rounding(source: SnapshotSource, esef: EsefRounding) -> Decimal | None:
     """De halve afrondingseenheid van één bronwaarde: EODHD 0,5·10⁶, een document of
     handmatige waarde nul (geen bekende precisie, dus exact), ESEF volgens `decimals`; bij
-    een som van feiten de som, een onbekend feit nul. None als ze niet te berekenen is."""
+    een som of verschil van feiten de som, een onbekend feit nul. None als ze niet te
+    berekenen is."""
     if source.source == "eodhd":
         return EODHD_ROUNDING
     if source.source == "document":
         return Decimal(0)
     rest = source.source_path.removeprefix(f"{source.origin} ")
-    return _margin(esef.get((source.origin, part), Decimal(0)) for part in rest.split(" + "))
+    parts = _PATH_PARTS.split(rest)
+    return _margin(esef.get((source.origin, part), Decimal(0)) for part in parts)
 
 
 def value_rounding(
