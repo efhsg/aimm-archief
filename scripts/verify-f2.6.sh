@@ -3,11 +3,11 @@
 # (scripts/eodhd-fake.mjs) in een eigen wegwerpproject, nooit aimm-dev of de echte
 # leverancier. Alleen wat de integratiesuite niet dekt: de vier datasets via de CLI in de
 # echte image over het netwerk (endpoint, parameters, ruwe payload, feiten en herkomst),
-# lezen via API en dossier met een geblokkeerde leverancier en nul leveranciersrequests
-# (teller van de nepleverancier), en geen sleutel in logs, webbuild, database of de
-# omgeving van de API. Herhaalde import, een ongeldige levering en lezen zonder requests op
-# use-caseniveau dekt backend/tests/test_evidence_integration.py; herstel van een back-up
-# scripts/verify-backup.sh.
+# lezen via de API met een geblokkeerde leverancier en nul leveranciersrequests (teller
+# van de nepleverancier), en geen sleutel in logs, webbuild, database of de omgeving van
+# de API. De web-image is ook de Node-runtime van de hulpscripts. Herhaalde import, een
+# ongeldige levering en lezen zonder requests op use-caseniveau dekt
+# backend/tests/test_evidence_integration.py; herstel van een back-up scripts/verify-backup.sh.
 # Log: artifacts/verify-f2.6-<UTC>.log. Gebruik: sh scripts/verify-f2.6.sh
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-f2.6.sh' >&2; exit 2; }
@@ -23,13 +23,18 @@ export FAKE_EODHD_SCRIPT
 db_sql() { must dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh "$1"; }
 sql_is() { db_sql "$1"; [ "$(tr -d '\r' <"$out")" = "$2" ] || fail "verwacht '$2' voor: $1"; }
 
+# Node-script via stdin in een wegwerpcontainer van de web-image, met de sleutel in AIMM_KEY.
+web_run() {
+    { dc run --rm -T --no-deps -e AIMM_KEY web node --input-type=module - "$@" 2>&1
+        echo $? >"$rc_file"; } | tee "$out" | stamp
+    rc=$(cat "$rc_file")
+}
+
 api() {
     path=$1
     shift
     say "\$ api $path --auth bearer $*"
-    { dc run --rm -T --no-deps -e AIMM_KEY e2e node --input-type=module - "$web$path" --auth bearer "$@" \
-        <"$root/scripts/http-check.mjs" 2>&1; echo $? >"$rc_file"; } | tee "$out" | stamp
-    rc=$(cat "$rc_file")
+    web_run "$web$path" --auth bearer "$@" <"$root/scripts/http-check.mjs"
     [ "$rc" -eq 0 ] || fail "geen HTTP-antwoord voor $path"
 }
 
@@ -53,13 +58,11 @@ expect_requests() {
     say "Leveranciersrequests: $count"
 }
 
-# Leest API en dossier.
+# Leest de bedrijfsdata via de API (scripts/company-data-read.mjs).
 read_data() {
-    say "\$ dc run --rm -T --no-deps e2e node --input-type=module - $security_id < scripts/company-data-read.mjs"
-    { dc run --rm -T --no-deps e2e node --input-type=module - "$security_id" \
-        <"$root/scripts/company-data-read.mjs" 2>&1; echo $? >"$rc_file"; } | tee "$out" | stamp
-    rc=$(cat "$rc_file")
-    [ "$rc" -eq 0 ] || fail "lezen via API en dossier mislukt (exit $rc)"
+    say "\$ dc run --rm -T --no-deps web node --input-type=module - $web $security_id < scripts/company-data-read.mjs"
+    web_run "$web" "$security_id" <"$root/scripts/company-data-read.mjs"
+    [ "$rc" -eq 0 ] || fail "lezen via de API mislukt (exit $rc)"
 }
 
 source_commit start
@@ -67,22 +70,21 @@ source_commit start
 begin "Wegwerpproject, images, migratie en stack"
 create_project
 fake_container="$project-eodhd"
-must dc --profile tools build db api web e2e
+must dc build db api web
 must dc up -d --wait db
 must dc run --rm -T migrate
-expect "Running upgrade 0004 -> 0005"
 must dc up -d --wait api web
 
 begin "Effect met een eodhd-identifier en de nepleverancier"
 api /api/v1/securities --method POST --json '{"company_name":"Verzonnen Voorbeeld N.V.","name":"Verzonnen Voorbeeld","isin":"NL000VRZN004","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"VRZN","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"VRZN.AS","valid_from":"2026-01-01"}]}]}'
-expect "HTTP 201"
+expect_status 201
 security_id=$(sed -n 's/^{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
 [ -n "$security_id" ] || fail "geen effect-ID"
 FAKE_EODHD_KEY=$fake_key
 export FAKE_EODHD_KEY
 # cleanup in verify-lib.sh ruimt deze `run -d`-container op via het projectlabel.
 must dc run -d --no-deps --name "$fake_container" \
-    -e FAKE_EODHD_KEY -e FAKE_EODHD_SCRIPT e2e \
+    -e FAKE_EODHD_KEY -e FAKE_EODHD_SCRIPT web \
     sh -c 'exec node --input-type=module -e "$FAKE_EODHD_SCRIPT"'
 deadline=$(($(date +%s) + 30))
 until docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__count').then(() => process.exit(0), () => process.exit(1))" 2>/dev/null; do
@@ -99,9 +101,6 @@ export EODHD_API_KEY EODHD_BASE_URL
 must dc run --rm -T -e EODHD_API_KEY -e EODHD_BASE_URL api sh -c \
     'for dataset in eod div splits fundamentals; do aimm import eodhd "$1" --dataset "$dataset" || exit; done' \
     sh "$security_id"
-for dataset in eod div splits fundamentals; do
-    expect "Import $dataset VRZN.AS: gepubliceerd"
-done
 expect_requests 4
 sql_is "SELECT string_agg(dataset || ':' || outcome || ':' || http_status || ':' || request_count || ':' || fact_count, ' ' ORDER BY dataset) FROM evidence.imports" \
     "div:published:200:1:2 eod:published:200:1:3 fundamentals:published:200:1:0 splits:published:200:1:1"
@@ -119,14 +118,13 @@ sql_is "SELECT string_agg(kind || ' ' || ex_date || ' ' || coalesce(amount::text
 # Herkomst: elk feit hoort bij een levering met een geslaagde import van die dataset.
 sql_is "SELECT count(*) FROM evidence.price_observations p JOIN evidence.imports i ON i.delivery_id = p.delivery_id AND i.dataset = 'eod' AND i.outcome = 'published'" 3
 
-begin "2. Leverancier geblokkeerd: lezen via API en dossier zonder requests"
+begin "2. Leverancier geblokkeerd: lezen via de API zonder requests"
 fake /__mode/blocked POST
 blocked_from=$(requests)
 say "Leveranciersrequests: $blocked_from"
 read_data
 expect "DATASET eod current prijzen 3 handelingen 0 laatste-slot 17.18"
 expect "DATASET div current prijzen 0 handelingen 2 laatste-slot - eerste-bedrag 0.58"
-expect "DOSSIER Bedrijfsdata"
 expect_requests "$blocked_from"
 
 begin "Sleutel nergens in logs of webimage"

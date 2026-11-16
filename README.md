@@ -28,9 +28,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.6.sh` | Laag-2-verificatie van de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-invoerbehoud.sh` | De enige browserproef: onopgeslagen notitietekst overleeft een 401 en ontgrendelen, en een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing; nagebootste API via `scripts/invoerbehoud.mjs` in de `e2e`-container |
-| `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
-| `scripts/verify-f2.9-live.sh` | Kalender met kwartaalvoorstellen, bevestiging met bronregel esef-leidend-4 (telling vóór en na, jaarsom van EODHD-kwartalen, nulkwartalen van betaald dividend, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
-| `scripts/verify-f2.9-acceptance-live.sh` | Richt de acceptatieomgeving van de werkboom in voor de browsercontrole van F2.9 snapshot: Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024 en het jaarverslag; alleen op aanvraag, zonder sleutel, nooit in de hoofdmap of op aimm-dev |
+| `scripts/verify-f2.9-live.sh` | Bronregel esef-leidend-4 op echte data via de API van het dossier: kwartaalvoorstellen, jaarsom van EODHD-kwartalen, nulkwartalen van betaald dividend, controles, documentconflict, gebonden keuze, herstel en onveranderlijke snapshots (F2.9), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
@@ -339,8 +337,8 @@ sh scripts/verify-1b.sh --no-cache   # schone proef: alle images zonder buildcac
 ```
 
 De standaardrun hergebruikt de buildcache en laat de Engine daardoor niet groeien.
-Gebruik `--no-cache` alleen als bewijs van een schone installatie: die run vervangt
-de tooling-images en vult de buildcache opnieuw. Builds daarna gebruiken de nieuwe
+Gebruik `--no-cache` alleen als bewijs van een schone installatie: die run bouwt de
+app-images opnieuw en vult de buildcache opnieuw. Builds daarna gebruiken de nieuwe
 dependencylagen; de draaiende images van `aimm-dev` delen die pas na hun volgende build.
 
 Images van verschillende projecten delen hun lagen alleen via de buildcache: een stap
@@ -359,24 +357,24 @@ Dat env-bestand schrijft hetzelfde [setupscript](docker/setup-env.sh) als voor e
 worktree, met `--env-file`, `--project` en `--port` (inclusief de poortprobe), zodat
 verify ook dat pad dekt. Elke Compose-aanroep krijgt expliciet `-p` en
 `--env-file`; de `.env`, containers en het volume van je werkinstantie (`aimm-dev` of
-een worktree) leest of raakt het niet, die blijft gewoon draaien. Het doorloopt fase 1a en 1b: tooling- en app-images (bouwen terwijl er geen
-database of API draait), lockfiles (build-stap `lockcheck`), migratie twee keer, databaserollen, de integratietest,
-alleen `web` en `db` gepubliceerd en beide uitsluitend op 127.0.0.1, start zonder
-bind-mounts (`db` alleen met zijn volume), toegang (401, cookie-attributen, vreemde origin, mediatype),
-seed twee keer, het databasecontract van `PATCH`, de opleverdoorloop (onafhankelijk
-lezen, opnieuw seeden, containers vervangen), sleutelrotatie, een onbereikbare API via
-`web`, persistentie na
-`down`/`up`, readiness met en zonder database, geen geheimen in logs en ongewijzigde
-lockfiles. HTTP-verzoeken gaan via servicenamen in het stacknetwerk, zodat het script
-ook in de runner werkt. Sleutel en cookie gaan alleen via de omgeving naar de
-controlecontainers en komen niet in het log.
+een worktree) leest of raakt het niet, die blijft gewoon draaien. Het toetst de kern van
+fase 1a en 1b: de app-images (bouwen terwijl er geen database of API draait), migratie
+op een lege database tot de head en een tweede migratie zonder wijziging,
+databaserollen, alleen `web` en `db` gepubliceerd en beide uitsluitend op 127.0.0.1,
+`web` zonder sleutel of database-URL, seed twee keer zonder tweede effect of
+overschreven naam, toegang via de proxy van `web` (zonder sleutel 401, vreemde Origin
+403, sleutel en cookie 200), persistentie na `down`/`up` en geen geheimen in logs.
+Lockfiles, de seedtransactie en de toegangsregels zelf toetsen `check.sh` en de
+integratiesuite. HTTP-verzoeken gaan via servicenamen in het stacknetwerk, vanuit een
+wegwerpcontainer van de web-image, zodat het script ook in de runner werkt. Sleutel en
+cookie gaan alleen via de omgeving naar die containers en komen niet in het log.
 
 Het stopt bij de eerste afwijking met exitstatus 1 en schrijft alles met tijdstempels
 naar `artifacts/verify-1b-<UTC>.log`, bij een fout
 aangevuld met `docker compose ps -a` en `docker compose logs`. Na afloop, ook na een
 afwijking of afbreken, verwijdert het containers, netwerk, volume en images van het
 wegwerpproject en het env-bestand, en controleert dat er niets van over is (anders
-exitstatus 1). De gedeelde tooling-images en de buildcache blijven. Het script gebruikt
+exitstatus 1). De buildcache blijft. Het script gebruikt
 naast Docker en Compose alleen `git` (alleen-lezen) en `base64`.
 
 Wijzig je code, bouw dan alleen de betrokken image opnieuw en vervang die container,
@@ -827,12 +825,10 @@ lokale gegevens. Een geslaagde import bewijst opslag, geen volledige analyse-inv
 |---|---|
 | Import van de vier datasets via de CLI en lezen met geblokkeerde leverancier, in een wegwerpproject | `sh scripts/verify-f2.6.sh` (log `artifacts/verify-f2.6-<UTC>.log`) |
 | Herstel van een back-up: de dataset van de back-up, nul leveranciersrequests | `sh scripts/verify-backup.sh` (log `artifacts/verify-backup-<UTC>.log`) |
-| Browserimport en kalenderbevestiging voor `AD.AS`, alleen op aanvraag (hoogstens 5 EODHD-data-requests; quotum apart), na een droge run tegen de nepleverancier in dezelfde aanroep | `EODHD_API_KEY=… sh scripts/verify-f2.6-live.sh` (log en ruwe antwoorden in `artifacts/`) |
-| Alleen de droge run van de live-proef: dezelfde stappen tegen de nepleverancier, 0 EODHD-calls | `sh scripts/verify-f2.6-live.sh --dry-run` |
 
-`verify-f2.6.sh`, `verify-backup.sh` en de droge run van `verify-f2.6-live.sh` gebruiken een synthetische nepleverancier ([eodhd-fake.mjs](scripts/eodhd-fake.mjs))
+`verify-f2.6.sh` en `verify-backup.sh` gebruiken een synthetische nepleverancier ([eodhd-fake.mjs](scripts/eodhd-fake.mjs))
 die elke request telt, nooit de echte leverancier. Echte leveranciersdata komt niet in
-Git; ruwe antwoorden van de live-proef staan alleen in `artifacts/`.
+Git.
 
 ## Documenten per aandeel (F2.4)
 
@@ -1153,8 +1149,8 @@ van de Playwright-image in de `e2e`-stage van `docker/frontend.Dockerfile` mee t
 
 Containers schrijven niet in de worktree en krijgen er ook geen mount van. De
 lockfilecontrole is daarom een build-stap: de stage `lockcheck` kopieert manifest en
-lockfile in de image en faalt als ze niet bij elkaar passen. Zo draait `verify-1b.sh`
-hem ook; `--no-cache-filter lockcheck` dwingt de controle af terwijl de tooling-stage
+lockfile in de image en faalt als ze niet bij elkaar passen; laag 1 (`check.sh`)
+controleert de lockfiles al. Los draaien: `--no-cache-filter lockcheck` dwingt de controle af terwijl de tooling-stage
 uit de buildcache komt, `--output type=cacheonly` laat geen image achter:
 
 ```sh
@@ -1193,7 +1189,7 @@ beschrijft elke variabele.
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |
 | `AIMM_API_URL` | Interne API-URL voor de rewrite; build-argument van `web` (wijzigen vraagt een nieuwe `web`-build) |
 | `EODHD_API_KEY` | Leverancierssleutel voor `aimm import eodhd` via `docker compose run --rm -e EODHD_API_KEY api …`, en voor de importknoppen en zoeken bij het aanmaken in de dienst `api`; nooit voor `web`, `db`, `backup` of de browser. Leeg mag; dan weigert de import en werkt aanmaken alleen handmatig. Wijzigen vraagt `docker compose up -d api`. Zie [Bedrijfsdata](#bedrijfsdata-eodhd-import-f26) en [Aandeel zoeken](#aandeel-zoeken-bij-het-aanmaken-f21) |
-| `EODHD_BASE_URL` | Optioneel, alleen voor een nepleverancier (`verify-f2.6.sh`, de droge run van `verify-f2.6-live.sh`); leeg of afwezig is `https://eodhd.com/api` |
+| `EODHD_BASE_URL` | Optioneel, alleen voor een nepleverancier (`verify-f2.6.sh`, `verify-backup.sh`); leeg of afwezig is `https://eodhd.com/api` |
 | `AIMM_BACKUP_DIR` | Alleen main: `/srv/aimm-backups`, hostpad van de Engine voor de back-ups; zonder deze variabele het volume `backups`. Zie [Back-up en herstel](#back-up-en-herstel) |
 
 De API valideert zijn configuratie bij start en stopt met een melding die de

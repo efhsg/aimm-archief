@@ -19,7 +19,7 @@
 # `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
 # controleren die aan het eind; elk verify-script roept beide aan.
 # Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
-# (run, must, expect, expect_regex, expect_not, fail, fail_without_logs), env_value,
+# (run, must, expect, expect_regex, expect_not, expect_status, fail, fail_without_logs), env_value,
 # container en wait_healthy.
 
 # Alleen het wegwerp-env-bestand bepaalt de Compose-variabelen: een geëxporteerde
@@ -201,6 +201,9 @@ expect() { grep -qF -- "$1" "$out" || fail "verwacht in uitvoer: $1"; }
 expect_regex() { grep -qE -- "$1" "$out" || fail "verwacht in uitvoer (regex): $1"; }
 
 expect_not() { if grep -qF -- "$1" "$out"; then fail "onverwacht in uitvoer: $1"; fi; }
+
+# HTTP-status uit de uitvoer van scripts/http-check.mjs (regel "HTTP <status>").
+expect_status() { grep -qx "HTTP $1" "$out" || fail "verwacht HTTP $1"; }
 
 env_value() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
 

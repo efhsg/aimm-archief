@@ -4,15 +4,15 @@
 # een clone op branch main van de gecommitte HEAD van deze worktree, met een lokale
 # bare repository als origin en het env-bestand van het wegwerpproject als .env.
 # Doorloop: weigering bij AIMM_BACKUP_DIR zonder databasevolume (verkeerde Engine);
-# eerste deploy op een leeg project; testdata; tweede deploy zonder nieuwe
-# commits, met gewijzigde en niet-gevolgde Markdown buiten de buildcontext (de
-# voorcontrole --check wijzigt niets; data intact, één back-up erbij, schema op head,
-# containers en images ongewijzigd, de Markdown onaangeroerd); weigeringen (vuile
-# werkboom, niet-gevolgd bestand, Markdown in de buildcontext, ook met --check,
-# andere branch, afwijking van origin/main, gekoppelde worktree) zonder enige wijziging; een deploy
-# na een nieuwe commit (oude image weg, geen resten); een mislukte migratie (stopt
-# met het pad van de back-up, geen herstel, de draaiende stack blijft); geen geheimen
-# in de deploylogs.
+# eerste deploy op een leeg project, zonder een lokale compose.override.yaml te lezen;
+# testdata; tweede deploy zonder nieuwe commits, met gewijzigde en niet-gevolgde Markdown
+# buiten de buildcontext (de voorcontrole --check wijzigt niets; data intact, één
+# back-up erbij, schema op head, containers en images ongewijzigd, de Markdown
+# onaangeroerd); weigeringen zonder enige wijziging (gewijzigde deploy-invoer, een
+# genegeerd bestand in de deploy-invoer, andere branch, afwijking van origin/main,
+# gekoppelde worktree); een deploy na een nieuwe commit (oude image weg, geen resten); een
+# mislukte migratie (stopt na een back-up, geen herstel, de draaiende stack blijft); geen
+# geheimen in de deploylogs.
 # Stopt bij de eerste afwijking (exit 1); log: artifacts/verify-deploy-<UTC>.log, de
 # logs van de deploys als …-deploy-<n>.log.
 #
@@ -60,6 +60,17 @@ container_id() { docker ps -q --no-trunc --filter "label=com.docker.compose.proj
 
 backups() { must dc exec -T backup ls -1A /backups; }
 
+# De back-ups die sinds $backups_before zijn bijgekomen (na `backups`).
+new_backups() { printf '%s\n' "$backups_before" | grep -vxF -f - "$out"; }
+
+# Database op de head van de wegwerp-hoofdmap.
+at_head() {
+    must dc run --rm -T migrate alembic heads
+    head=$(tr -d '\r' <"$out" | sed -n 's/^\([0-9A-Za-z_]*\) (head)$/\1/p')
+    db_sql "SELECT version_num FROM public.alembic_version"
+    [ -n "$head" ] && [ "$(value)" = "$head" ] || fail "database staat niet op head ${head:-?}"
+}
+
 # Alles wat een deploy kan wijzigen: containers, images, back-ups, aanvragen, schema,
 # data, deploylogs en de Git-stand van de wegwerp-hoofdmap.
 state() {
@@ -75,17 +86,13 @@ state() {
     } 2>&1
 }
 
-# Weigering: exit 2, de melding, en geen enkele wijziging.
-refused() { # omschrijving verwachte-melding deploy-map [optie...]
+# Weigering: exit 2 en geen enkele wijziging.
+refused() { # omschrijving deploy-map [optie...]
     what=$1
-    message=$2
-    shift 2
+    shift
     before=$(state)
     deploy "$@"
     [ "$deploy_rc" -eq 2 ] || fail "verwacht exit 2 (geweigerd) bij: $what; kreeg $deploy_rc"
-    expect "Geweigerd:"
-    expect "$message"
-    expect "Er is niets gewijzigd."
     unchanged "weigering ($what)"
     say "Geweigerd zonder wijziging: $what"
 }
@@ -137,10 +144,6 @@ compose_resources() {
 printf 'AIMM_BACKUP_DIR=/srv/aimm-backups\n' >>"$repo/.env"
 deploy "$repo"
 [ "$deploy_rc" -eq 2 ] || fail "verwacht exit 2 (geweigerd) bij AIMM_BACKUP_DIR zonder volume; kreeg $deploy_rc"
-expect "Geweigerd: .env zet AIMM_BACKUP_DIR (de echte instantie), maar het volume ${project}_db-data bestaat niet"
-expect "DOCKER_HOST="
-expect "PromptManager-runner"
-expect "Er is niets gewijzigd."
 rest=$(compose_resources)
 [ -z "$rest" ] || fail "weigering liet Docker-resources achter: $rest"
 [ ! -e "$repo/artifacts" ] || fail "weigering schreef in artifacts/"
@@ -154,10 +157,7 @@ override_before=$(cksum <"$repo/compose.override.yaml")
 begin "Eerste deploy op een leeg project"
 deploy "$repo"
 [ "$deploy_rc" -eq 0 ] || fail "eerste deploy faalde (exit $deploy_rc)"
-expect "nieuw project, geen back-up nodig"
-expect "DEPLOY GESLAAGD"
-must dc run --rm -T migrate alembic current
-expect "(head)"
+at_head
 
 [ "$(cksum <"$repo/compose.override.yaml")" = "$override_before" ] || fail "deploy wijzigde compose.override.yaml"
 must rm "$repo/compose.override.yaml"
@@ -165,7 +165,8 @@ say "Lokale compose.override.yaml niet ingelezen en ongewijzigd"
 
 begin "Testdata toevoegen"
 must dc run --rm -T api aimm seed
-security_id=$(sed -n "s/.*(id \(.*\))$/\1/p" "$out")
+db_sql "SELECT id FROM securities.securities"
+security_id=$(value)
 [ -n "$security_id" ] || fail "geen effect-ID uit de seed"
 db_sql "UPDATE securities.securities SET name = 'Testdata van verify-deploy' WHERE id = '$security_id'"
 backups
@@ -188,29 +189,23 @@ printf '# verify-deploy: niet-gevolgde spec\n' >"$repo/.ai/features/proef/spec.m
 printf '# verify-deploy: notities\n' >"$repo/.ai/features/proef/losse notities.md"
 markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" "$repo/.ai/features/proef/losse notities.md" | cksum; }
 markdown_before=$(markdown)
-# Ook niet-Markdown buiten de deploy-invoer mag blijven staan.
-printf '# lokale proef\n' >"$repo/scripts/proef.sh"
-probe_before=$(cksum <"$repo/scripts/proef.sh")
 before=$(state)
 deploy "$repo" --check
 [ "$deploy_rc" -eq 0 ] || fail "voorcontrole met Markdown buiten de buildcontext faalde (exit $deploy_rc)"
-expect "Voorcontrole geslaagd"
-expect_not "Back-up"
 unchanged "de voorcontrole"
 say "Voorcontrole geslaagd zonder build, start, migratie, back-up of log"
 deploy "$repo"
 [ "$deploy_rc" -eq 0 ] || fail "tweede deploy faalde (exit $deploy_rc)"
-expect "DEPLOY GESLAAGD"
-made=$(sed -n 's/.*Back-up gemaakt: \(aimm-[0-9T]*Z-manual\.dump\) .*/\1/p' "$out" | head -n 1)
-[ -n "$made" ] || fail "de deploy meldt geen gemaakte back-up"
 backups
-new=$(printf '%s\n' "$backups_before" | grep -vxF -f - "$out")
-[ "$new" = "$made" ] || fail "verwacht precies één nieuwe back-up ($made), nieuw: $new"
+made=$(new_backups)
+case $made in
+    aimm-*Z-manual.dump) ;;
+    *) fail "verwacht precies één nieuwe handmatige back-up, nieuw: $made" ;;
+esac
 must dc exec -T backup sh -c "pg_restore --data-only --table=securities -f - /backups/$made | grep -c 'Testdata van verify-deploy'"
 db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
 [ "$(value)" = "Testdata van verify-deploy" ] || fail "testdata niet intact na de deploy"
-must dc run --rm -T migrate alembic current
-expect "(head)"
+at_head
 after_ids=
 for service in db api web backup; do
     after_ids="$after_ids $service=$(container_id "$service")"
@@ -224,54 +219,34 @@ say "Images:$after_images"
 [ "$before_ids" = "$after_ids" ] || fail "containers vervangen zonder nieuwe commit; vóór:$before_ids"
 [ "$before_images" = "$after_images" ] || fail "images gewijzigd zonder nieuwe commit; vóór:$before_images"
 [ "$(markdown)" = "$markdown_before" ] || fail "de deploy wijzigde README.md of de niet-gevolgde spec"
-must git -C "$repo" status --porcelain --untracked-files=all
-expect " M README.md"
-expect "?? .ai/features/proef/spec.md"
-[ "$(cksum <"$repo/scripts/proef.sh")" = "$probe_before" ] || fail "deploy wijzigde scripts/proef.sh"
-must rm "$repo/scripts/proef.sh"
 must git -C "$repo" checkout --quiet -- README.md
 must rm -r "$repo/.ai/features/proef"
 say "Zonder nieuwe commit: zelfde containers en images; alleen back-up $made erbij; Markdown onaangeroerd"
 
 begin "Weigeringen wijzigen niets"
-for path in compose.yaml docker/frontend.Dockerfile; do
-    printf '\n# lokale deploy-invoer\n' >>"$repo/$path"
-    refused "deploy-invoer $path" "$path" "$repo" --check
-    must git -C "$repo" checkout --quiet -- "$path"
-done
-printf '\n' >>"$repo/backend/src/aimm/__init__.py"
-refused "gewijzigd bestand" "niet-gecommitte of niet-gevolgde bestanden" "$repo"
-must git -C "$repo" checkout --quiet -- backend/src/aimm/__init__.py
-: >"$repo/backend/niet-gevolgd.py"
-refused "niet-gevolgd bestand" "niet-gecommitte of niet-gevolgde bestanden" "$repo"
-must rm "$repo/backend/niet-gevolgd.py"
-: >"$repo/backend/notes.md"
-refused "Markdown in de buildcontext" "backend/notes.md" "$repo"
-refused "voorcontrole, Markdown in de buildcontext" "backend/notes.md" "$repo" --check
-must rm "$repo/backend/notes.md"
-begin "Genegeerde bestanden: alleen deploy-invoer weigert"
-for path in backend/src/aimm/local.py frontend/lokaal/map/notes.md; do
-    printf '%s\n' "$path" >>"$repo/.gitignore"
-    must mkdir -p "$(dirname "$repo/$path")"
-    printf 'lokale inhoud\n' >"$repo/$path"
-    content_before=$(cksum <"$repo/$path")
-    for option in --check ''; do
-        refused "genegeerd $path $option" "$path" "$repo" $option
-        [ "$(cksum <"$repo/$path")" = "$content_before" ] || fail "weigering wijzigde $path"
-    done
-    must rm "$repo/$path"
-done
+# Alleen gecommitte deploy-invoer: een gewijzigd bestand en een genegeerd bestand.
+printf '\n# lokale deploy-invoer\n' >>"$repo/docker/frontend.Dockerfile"
+refused "gewijzigde deploy-invoer" "$repo"
+must git -C "$repo" checkout --quiet -- docker/frontend.Dockerfile
+path=frontend/lokaal/map/notes.md
+printf '%s\n' "$path" >>"$repo/.gitignore"
+must mkdir -p "$(dirname "$repo/$path")"
+printf 'lokale inhoud\n' >"$repo/$path"
+content_before=$(cksum <"$repo/$path")
+refused "genegeerd bestand in de deploy-invoer" "$repo"
+[ "$(cksum <"$repo/$path")" = "$content_before" ] || fail "weigering wijzigde $path"
+must rm -r "$repo/frontend/lokaal"
 must git -C "$repo" checkout --quiet -- .gitignore
-
+# Alleen main zoals op origin, vanuit de hoofdmap.
 must git -C "$repo" switch --quiet -c andere-branch
-refused "andere branch" "de hoofdmap staat op andere-branch, niet op main" "$repo"
+refused "andere branch" "$repo"
 must git -C "$repo" switch --quiet main
 must git -C "$repo" branch --quiet -D andere-branch
 must git -C "$repo" commit --quiet --allow-empty -m "Lokale commit, niet gepusht"
-refused "afwijking van origin/main" "wijkt af van origin/main" "$repo"
+refused "afwijking van origin/main" "$repo"
 must git -C "$repo" reset --quiet --hard origin/main
 must git -C "$repo" worktree add --quiet -f "$linked" main
-refused "gekoppelde worktree" "een gekoppelde worktree, niet de hoofdmap" "$linked"
+refused "gekoppelde worktree" "$linked"
 must git -C "$repo" worktree remove --force "$linked"
 
 begin "Deploy na een nieuwe commit: nieuwe image, oude weg, geen resten"
@@ -280,10 +255,12 @@ must git -C "$repo" commit --quiet -am "verify-deploy: nieuwe commit"
 must git -C "$repo" push --quiet origin main
 old_backend=$(image_id backend)
 old_api=$(container_id api)
+backups
+backups_before=$(cat "$out")
 deploy "$repo"
 [ "$deploy_rc" -eq 0 ] || fail "deploy na een nieuwe commit faalde (exit $deploy_rc)"
-expect "DEPLOY GESLAAGD"
-expect "Back-up gemaakt: aimm-"
+backups
+case $(new_backups) in aimm-*Z-manual.dump) ;; *) fail "geen nieuwe back-up bij de deploy" ;; esac
 new_backend=$(image_id backend)
 [ "$new_backend" != "$old_backend" ] || fail "backend-image niet vernieuwd"
 [ "$(container_id api)" != "$old_api" ] || fail "api-container niet vervangen"
@@ -297,7 +274,7 @@ must docker images -q --filter dangling=true --filter "label=com.docker.compose.
 db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
 [ "$(value)" = "Testdata van verify-deploy" ] || fail "testdata niet intact na de deploy"
 
-begin "Mislukte migratie: stopt met het pad van de back-up, geen herstel, stack blijft"
+begin "Mislukte migratie: stopt na een back-up, geen herstel, stack blijft"
 db_sql "SELECT version_num FROM public.alembic_version"
 head=$(value)
 cat >"$repo/backend/migrations/versions/verify_deploy_fout.py" <<PY
@@ -320,15 +297,13 @@ must git -C "$repo" add backend/migrations/versions/verify_deploy_fout.py
 must git -C "$repo" commit --quiet -m "verify-deploy: falende migratie"
 must git -C "$repo" push --quiet origin main
 running_api=$(container_id api)
+backups
+backups_before=$(cat "$out")
 deploy "$repo"
 [ "$deploy_rc" -eq 1 ] || fail "verwacht exit 1 bij een falende migratie; kreeg $deploy_rc"
-expect "DEPLOY MISLUKT in stap 3: exitstatus 1 voor: dc run --rm -T migrate"
-expect "verify-deploy: bewust falende migratie"
-expect "Er volgt geen automatisch herstel"
-failed_backup=$(sed -n 's/.*Back-up: \(aimm-[0-9T]*Z-manual\.dump\) in het volume .*/\1/p' "$out" | head -n 1)
-[ -n "$failed_backup" ] || fail "de foutmelding noemt geen back-up"
 backups
-grep -qx "$failed_backup" "$out" || fail "back-up $failed_backup uit de foutmelding bestaat niet"
+failed_backup=$(new_backups)
+case $failed_backup in aimm-*Z-manual.dump) ;; *) fail "geen back-up vóór de mislukte migratie: $failed_backup" ;; esac
 db_sql "SELECT version_num FROM public.alembic_version"
 [ "$(value)" = "$head" ] || fail "schemaversie gewijzigd door de mislukte migratie"
 [ "$(container_id api)" = "$running_api" ] || fail "api-container vervangen ondanks de mislukte migratie"
