@@ -69,6 +69,8 @@ _MINUS = ("-", "\u2212", "\u2013")  # koppelteken-min, wiskundige min en en-dash
 _APOSTROPHES = "'\u2019"
 _SHAPE = re.compile(r"[0-9](?:[0-9,. " + _APOSTROPHES + r"]*[0-9])?")
 _GROUP = 3  # cijfers na een duizendtalscheiding
+# Celgrens in een ruwe regel: twee of meer witruimtes, of ` | ` uit `html_passages`.
+_CELL_BOUNDARY = re.compile(r"\s+\|\s+|\s{2,}")
 _FOOTNOTE = r"(?:[0-9¹²³⁴⁵⁶⁷⁸⁹⁰]{1,2}(?![0-9]))?"
 
 
@@ -190,23 +192,35 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
 def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber] | None:
     """Bind aan een hele cel na het label, vóór normalisatie van de ruwe layoutregel.
 
-    Twee of meer witruimtes (ook tabs) scheiden cellen; één witruimteteken kan een
-    duizendtalscheiding zijn. Alleen een volledig geldig getal levert een waarde.
-    Vergelijk de getaltekst zonder teken of haakjes; het teken komt uit de broncel.
+    Twee of meer witruimtes (ook tabs) en de scheiding ` | ` van `html_passages` scheiden
+    cellen; één witruimteteken kan een duizendtalscheiding zijn. Alleen een volledig geldig
+    getal levert een waarde. De getaltekst moet mét teken of haakjes gelijk zijn aan de cel
+    (`(56)` past niet op `56`); het teken van de waarde komt uit die cel.
     """
     words = r"(?:\s+\|\s+|\s+)".join(re.escape(word) for word in label.split(" "))
     head = re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
-    unsigned = shown.strip("() " + "".join(_MINUS))
+    wanted = _signed(shown)
     for raw in page.splitlines():
         label_at = head.search(raw)
         if label_at is None:
             continue
-        for cell in re.split(r"\s{2,}", raw[label_at.end() :].strip()):
-            text = normalize(cell)
-            number = shown_number(text)
-            if number is not None and text.strip("() " + "".join(_MINUS)) == unsigned:
+        for cell in _CELL_BOUNDARY.split(raw[label_at.end() :]):
+            number = shown_number(cell)
+            if number is not None and _signed(cell) == wanted:
                 return normalize(raw), number
     return None
+
+
+def _signed(text: str) -> str:
+    """De getaltekst met teken voor de vergelijking: witruimte genormaliseerd (ook vaste en
+    smalle spaties), elk min-teken als `-` en zonder spatie na het min-teken of binnen de
+    haakjes. `U+2212 56` en `-56` worden `-56`; `( 56)` wordt `(56)`."""
+    text = normalize(text)
+    if text.startswith("(") and text.endswith(")"):
+        return "(" + text[1:-1].strip() + ")"
+    if text[:1] in _MINUS:
+        return "-" + text[1:].lstrip()
+    return text
 
 
 def _word(word: str, text: str, *, ignore_case: bool = False) -> bool:

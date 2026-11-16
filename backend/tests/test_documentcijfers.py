@@ -8,7 +8,8 @@ tools kan gebruiken of een toolaanroep ongemerkt laat passeren.
 
 import json
 import subprocess
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -17,9 +18,20 @@ from uuid import uuid4
 import pytest
 
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
+from aimm.evidence.api import without_active_figures
 from aimm.evidence.catalog import CATALOG
-from aimm.evidence.contracts import FigureProposal, FigureQuestion, FigureRequest
+from aimm.evidence.completeness import current_choices
+from aimm.evidence.contracts import (
+    Choice,
+    FigureEvidence,
+    FigureProposal,
+    FigureQuestion,
+    FigureRequest,
+    FiscalPeriod,
+    ManualObservation,
+)
 from aimm.evidence.figures import check_figure, half_unit, shown_number
+from aimm.evidence.html_text import html_passages
 
 _CONCEPTS = {c.key: c for c in CATALOG}
 _NON_NEGATIVE = _CONCEPTS["netto_omzet"]
@@ -109,20 +121,40 @@ def test_een_ongeldige_cel_levert_geen_getal(cell: str, shown: str) -> None:
     )
 
 
-@pytest.mark.parametrize("cell", ["\u2212 56", "-56", "\u2013 56", "( 56)"])
-def test_het_teken_komt_uit_de_cel_en_de_catalogus(cell: str) -> None:
+# Het eigenaarsbesluit bij R5-F1: de getoonde tekst past mét teken of haakjes op de cel.
+@pytest.mark.parametrize(
+    ("cell", "shown"),
+    [("\u2212 56", "\u221256"), ("-56", "\u221256"), ("\u2013 56", "-56"), ("( 56)", "(56)")],
+)
+def test_het_teken_komt_uit_de_cel_en_de_catalogus(cell: str, shown: str) -> None:
     page = f"€ million 2025\nProfit {cell}"
-    free = check_figure(_proposal("Profit", "56"), page, _FREE)
-    non_negative = check_figure(_proposal("Profit", "56"), page, _NON_NEGATIVE)
+    free = check_figure(_proposal("Profit", shown), page, _FREE)
+    non_negative = check_figure(_proposal("Profit", shown), page, _NON_NEGATIVE)
     assert not isinstance(free, str)
     assert free.value == Decimal(-56_000_000)
     assert not isinstance(non_negative, str)
     assert non_negative.value == Decimal(56_000_000)
 
-    # Ook een door het model toegevoegd minteken kan het bronteken niet veranderen.
-    positive = check_figure(_proposal("Profit", "-56"), "€ million 2025\nProfit 56", _FREE)
+    # Zonder het teken van de cel past de getoonde tekst niet.
+    assert isinstance(check_figure(_proposal("Profit", "56"), page, _FREE), str)
+
+
+def test_gelijke_bedragen_met_tegengesteld_teken_kiezen_de_cel_met_dat_teken() -> None:
+    page = "€ million 2025\nProfit   56   (56)"
+    negative = check_figure(_proposal("Profit", "(56)"), page, _FREE)
+    positive = check_figure(_proposal("Profit", "56"), page, _FREE)
+    assert not isinstance(negative, str)
+    assert negative.value == Decimal(-56_000_000)
     assert not isinstance(positive, str)
     assert positive.value == Decimal(56_000_000)
+
+
+def test_html_cellen_met_verticale_streep() -> None:
+    html = b"<table><tr><td>Net sales (EUR million, 2025)</td><td>1,234</td><td>1,100</td></tr>"
+    (page,) = html_passages(html, "utf-8")  # "Net sales (EUR million, 2025) | 1,234 | 1,100"
+    result = check_figure(_proposal("Net sales", "1,234"), page, _NON_NEGATIVE)
+    assert not isinstance(result, str)
+    assert result.value == Decimal(1_234_000_000)
 
 
 def test_twee_witruimtes_zijn_een_kolomgrens() -> None:
@@ -201,6 +233,35 @@ def test_ma7_hele_cellen_op_de_echte_rapportpaginas(
         assert not isinstance(result, str)
         assert result.value == Decimal(expected)
         assert result.line.startswith(label)
+
+
+# Het eigenaarsbesluit bij R5-F3: de vraag laat alleen actieve eigen automatische waarden weg.
+def test_een_keuze_voor_een_ingetrokken_eigen_waarde_blijft_vervallen_in_de_vraag() -> None:
+    company, document, now = uuid4(), uuid4(), datetime(2026, 11, 16, tzinfo=UTC)
+    quarter = FiscalPeriod(
+        company, "kwartaal", "2025-Q4", date(2025, 9, 29), date(2025, 12, 28), "ESEF", None, now
+    )
+    withdrawn = ManualObservation(
+        id=uuid4(), company_id=company, concept="netto_omzet", period_kind="kwartaal",
+        period_label="2025-Q4", period_start=quarter.start, period_end=quarter.end,
+        value=Decimal(994), unit="bedrag", currency="EUR", document_id=document,
+        document_security_id=uuid4(), filename="q4.pdf", media_type="application/pdf",
+        position=6, reason="Automatisch uit document", recorded_at=now, withdrawn_at=now,
+        figure=FigureEvidence(uuid4(), "Net sales 994", "Q4 2025", "994", 1_000_000),
+    )  # fmt: skip
+    active = replace(withdrawn, id=uuid4(), withdrawn_at=None)
+    choice = Choice(
+        id=uuid4(), company_id=company, concept="netto_omzet", period_kind="kwartaal",
+        period_label="2025-Q4", period_start=quarter.start, period_end=quarter.end,
+        value=Decimal(994), unit="bedrag", currency="EUR", source="document",
+        origin=str(withdrawn.id), source_path="q4.pdf p. 6", reason="proef", recorded_at=now,
+    )  # fmt: skip
+
+    manual = without_active_figures([withdrawn, active], document)
+    current = current_choices([choice], manual, [quarter])
+
+    assert manual == (withdrawn,)
+    assert current[choice.concept, choice.target].expired
 
 
 # --- Getalnotatie, teken en afronding (Meetbare acceptatie 2) ----------------------------

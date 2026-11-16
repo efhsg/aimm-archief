@@ -1453,6 +1453,19 @@ class _Inputs:
         return with_choices(self.sources(reference_date), self.current)
 
 
+def without_active_figures(
+    manual: Iterable[ManualObservation], document_id: UUID
+) -> tuple[ManualObservation, ...]:
+    """De waarnemingen zonder de actieve automatische waarden van `document_id`: de invoer
+    van de vraag van een figure-run. Een ingetrokken waarneming blijft, zodat een keuze
+    ervoor vervallen blijft (`current_choices`)."""
+    return tuple(
+        o
+        for o in manual
+        if o.figure is None or o.document_id != document_id or o.withdrawn_at is not None
+    )
+
+
 class Evidence:
     def __init__(self, store: _EvidenceStore, files: _DocumentFiles) -> None:
         self._store = store
@@ -1771,13 +1784,11 @@ class Evidence:
         without_figures_of: UUID | None = None,
     ) -> _Inputs:
         """Kalender, bronwaarden, handmatige waarnemingen en keuzes: de ene gelezen invoer
-        van bevestiging, keuze en snapshot. `without_figures_of` laat de automatische
+        van bevestiging, keuze en snapshot. `without_figures_of` laat de actieve automatische
         waarden van dat document weg (alleen voor de vraag van een figure-run)."""
-        manual = tuple(
-            o
-            for o in self._store.manual_observations(company_id)
-            if without_figures_of is None or o.figure is None or o.document_id != without_figures_of
-        )
+        manual = tuple(self._store.manual_observations(company_id))
+        if without_figures_of is not None:
+            manual = without_active_figures(manual, without_figures_of)
         choices = tuple(self._store.choices(company_id))
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         calendar = tuple(self._store.fiscal_periods(company_id))
