@@ -31,7 +31,9 @@ controles; draai niet standaard alle verify-scripts.
   draait in de lus alleen de tests die hij zelf schrijft of wijzigt, en de geselecteerde
   verify-scripts behalve `check.sh` en `test`. Geen laag-1-controles (ook niet los: ruff,
   mypy, de hele pytest-suite, `tsc`, ESLint) en geen volledige integratiesuite: die draait
-  de server, en een rode servercontrole gaat naar herstel.
+  de server, en een rode servercontrole gaat naar herstel. Wel draait hij vóór elke commit de
+  formatters op zijn eigen wijzigingen (`ruff format`, `ruff check --fix`, en `eslint --fix`
+  bij frontendcode): die repareren en controleren niets.
 - Draai de geselecteerde verify-scripts eenmaal per bouw- of herstelronde, na de laatste
   commit van die ronde. In een herstelronde noteer je bij de start `git rev-parse HEAD` en
   selecteer je op de herstel-diff met `sh scripts/verify-select.sh <die commit>`. Na herstel
