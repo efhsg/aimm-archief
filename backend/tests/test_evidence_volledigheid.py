@@ -96,7 +96,7 @@ def _observations(concept: Concept, number: int) -> list[Observation]:
 
     result: list[Observation] = []
     kinds = {"boekjaar"} if need.fiscal_years else set()
-    kinds |= {"kwartaal"} if need.quarters else set()
+    kinds |= {"kwartaal"} if need.quarter_years else set()
     periods = [p for p in CALENDAR if p.kind in kinds]
     values = {p: value(i, p) for i, p in enumerate(periods)}
     if concept.unit == "bedrag" and kinds == {"boekjaar", "kwartaal"}:
@@ -112,7 +112,6 @@ def _observations(concept: Concept, number: int) -> list[Observation]:
             )
     result.extend(make(values[p], period=p) for p in periods)
     dates = {p.end for p in CALENDAR if p.kind == "boekjaar"} if need.year_ends else set()
-    dates |= {p.end for p in CALENDAR if p.kind == "kwartaal"} if need.quarter_ends else set()
     dates |= {PEILDATUM} if need.reference_date else set()
     for index, day in enumerate(sorted(dates)):
         result.append(make(value(index), on_date=day))
@@ -313,7 +312,7 @@ def test_volledigheid_ontbrekend_o_verandert_de_samenvatting_niet() -> None:
     assert summary.required - summary.available == 13
 
 
-def test_volledigheid_periodeuitvouwing_vijf_boekjaren_met_53_weken_en_acht_kwartalen() -> None:
+def test_volledigheid_periodeuitvouwing_vijf_boekjaren_en_kwartalen_van_twee_boekjaren() -> None:
     revenue = expand(_concept("netto_omzet"), CALENDAR, PEILDATUM)
     years = [p for p in revenue if isinstance(p, ReportingPeriod) and p.kind == "boekjaar"]
     quarters = [p for p in revenue if isinstance(p, ReportingPeriod) and p.kind == "kwartaal"]
@@ -326,22 +325,25 @@ def test_volledigheid_periodeuitvouwing_vijf_boekjaren_met_53_weken_en_acht_kwar
         ("2024", 52),
     ]
     assert years[0].end == date(2021, 1, 3)  # boekjaar 2020 eindigt in 2021
+    # Alleen de kwartalen van de laatste 2 afgesloten boekjaren; 2025 loopt nog.
     assert [p.label for p in quarters] == [
+        "2023-Q1",
+        "2023-Q2",
+        "2023-Q3",
         "2023-Q4",
         "2024-Q1",
         "2024-Q2",
         "2024-Q3",
         "2024-Q4",
-        "2025-Q1",
-        "2025-Q2",
-        "2025-Q3",
     ]
     assert quarters[0].weeks == 13
 
     shares = expand(_concept("aandelen_uitstaand"), CALENDAR, PEILDATUM)
     assert shares[0] == date(2021, 1, 3)  # jaarultimo uit de kalender, niet 31 december
     assert shares[-1] == PEILDATUM
-    assert len(shares) == len(set(shares)) == 12  # jaar- en Q4-ultimo vallen samen
+    assert len(shares) == len(set(shares)) == 6  # 5 jaarultimo's en de peildatum
+    stocks = expand(_concept("voorraden"), CALENDAR, PEILDATUM)
+    assert stocks == tuple(p.end for p in years)  # geen tussentijdse stand
 
     with pytest.raises(IncompleteCalendarError):
         expand(_concept("netto_omzet"), CALENDAR[:20], PEILDATUM)
@@ -601,19 +603,19 @@ def test_volledigheid_r3_toetst_niet_zonder_vier_bruikbare_gekozen_kwartalen(fou
 def test_volledigheid_r4_kwartaalwaarde_leverancier_telt_pas_na_bevestiging(
     confirmed: bool,
 ) -> None:
-    # 2025-Q1 ligt in een niet afgesloten boekjaar: R3 toetst niet.
+    # Zonder bevestiging is 2024-Q1 niet bruikbaar, dan toetst R3 niet.
     snapshot = _changed(
         complete_snapshot(),
         lambda o: (
             replace(o, quarterly=True, document_confirmed=confirmed)
-            if o.concept == "netto_omzet" and o.period == _period("2025-Q1")
+            if o.concept == "netto_omzet" and o.period == _period("2024-Q1")
             else o
         ),
     )
 
     result = check_completeness(snapshot)
 
-    quarter = _at(result, "netto_omzet", "2025-Q1")
+    quarter = _at(result, "netto_omzet", "2024-Q1")
     assert quarter.status == ("beschikbaar" if confirmed else "ongeldig")
     assert quarter.reasons == (() if confirmed else ("waarde niet bevestigd tegen het document",))
     year = _at(result, "netto_omzet", "2024")  # jaarrij, bevestigd (E→D sinds versie 5)
@@ -722,7 +724,7 @@ def test_volledigheid_keten_normalisatie_koppeling_en_controle(
     monkeypatch.setattr(socket.socket, "connect", no_network)
     monkeypatch.setattr(socket, "create_connection", no_network)
     years = [p for p in CALENDAR if p.kind == "boekjaar" and "2020" <= p.label <= "2024"]
-    quarters = [p for p in CALENDAR if p.kind == "kwartaal" and "2023-Q4" <= p.label <= "2025-Q3"]
+    quarters = [p for p in CALENDAR if p.kind == "kwartaal" and "2023-Q1" <= p.label <= "2024-Q4"]
 
     def key(period: ReportingPeriod) -> date:
         """Kalenderlabel van de leverancier: het kalenderkwartaal- of jaareinde."""

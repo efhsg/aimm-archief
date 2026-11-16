@@ -329,7 +329,7 @@ def test_overzicht_toont_ontbrekend_en_kalendertekorten_zonder_afgeleide_periode
     assert (cash["status"], cash["period_label"]) == ("ontbrekend", "2025")
     reasons = [gap["reason"] for gap in body["gaps"]]
     assert any("2 afgesloten boekjaarperioden" in reason for reason in reasons), reasons
-    assert any("kwartaalperioden" in reason for reason in reasons), reasons
+    assert any("heeft 0 van 4 kwartalen" in reason for reason in reasons), reasons
     assert any("netto_omzet" in gap["concepts"] for gap in body["gaps"])
     # Alleen combinaties in de kalender: geen afgeleide periode of datum.
     ends = {"2024-12-29", "2025-12-28"}

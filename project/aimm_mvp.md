@@ -124,8 +124,10 @@ bewaart dit als een afzonderlijke handmatige waarneming. Een correctie verwijst
 naar de betwiste bronwaarneming; de leverancierswaarde blijft ongewijzigd bestaan.
 Geldige ESEF-jaarwaarden tellen automatisch in nieuwe snapshots; een verschil met EODHD
 is daarbij informatief. Bij een herpresentatie telt de filing over de laatste
-verslagperiode. Een EODHD-jaarwaarde zonder ESEF- of documentwaarde telt ook automatisch;
-een EODHD-kwartaalwaarde niet (bronregel `esef-leidend-2`). De gebruiker kiest expliciet bij een inhoudelijk conflict of
+verslagperiode. Een EODHD-jaarwaarde zonder ESEF- of documentwaarde telt ook automatisch. EODHD-kwartalen
+van een afgesloten boekjaar tellen automatisch als ze binnen de afrondingsmarge optellen tot
+een getelde jaarwaarde van ESEF of een document; die jaarsom bewijst het totaal, niet elk
+kwartaal. Andere EODHD-kwartaalwaarden tellen niet (bronregel `esef-leidend-3`). De gebruiker kiest expliciet bij een inhoudelijk conflict of
 correctie. Een afwijkende documentwaarde blijft een conflict totdat die is afgehandeld.
 Een mislukte inhoudelijke controle blokkeert alleen afhankelijke berekeningen; een geldige
 documentwaarde gelijk aan eenduidig ESEF, of een expliciete documentcorrectie, houdt die

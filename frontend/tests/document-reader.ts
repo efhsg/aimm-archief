@@ -81,7 +81,7 @@ export async function verifyDocumentReader(page: Page) {
     } });
     if (path === `${base}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
     if (path === `${base}/notes`) return route.fulfill({ json: [] });
-    if (path === `${base}/fiscal-calendar`) return route.fulfill({ json: { calendar: [], proposals: [], missing: [] } });
+    if (path === `${base}/fiscal-calendar`) return route.fulfill({ json: { calendar: [], proposals: [], missing: [], quarter_proposals: [] } });
     if (path === `${base}/confirmation`) return confirmationStatus
       ? route.fulfill({ status: confirmationStatus, headers: { "X-Request-ID": "reader-test" }, json: { detail: "Niet beschikbaar" } })
       : route.fulfill({ json: confirmation });

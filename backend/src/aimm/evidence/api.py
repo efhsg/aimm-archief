@@ -51,9 +51,10 @@ keuze bewaart de gekozen waarde zelf. `Evidence.make_snapshot` leest keuzes en b
 draait de volledigheidscontrole en schrijft alleen het snapshot; dezelfde inhoud geeft het
 bestaande snapshot terug.
 
-ESEF leidend (bronregel esef-leidend-2): bij het lezen draait Evidence op de opgeslagen
-leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks`, zonder
-netwerk en zonder de normalisatie te veranderen. Bevestiging, keuze, overzicht en snapshot
+ESEF leidend (bronregel esef-leidend-3): bij het lezen draait Evidence op de opgeslagen
+leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks` en leest de
+afronding van de feiten (`esef_rounding`, voor de jaarsom en R3), zonder netwerk en zonder
+de normalisatie te veranderen. Bevestiging, keuze, overzicht en snapshot
 gebruiken dezelfde controles; automatische selectie schrijft geen keuze.
 """
 
@@ -84,6 +85,7 @@ from aimm.evidence.completeness import (
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
+    with_annual_sum,
     with_choices,
 )
 from aimm.evidence.contracts import (
@@ -171,6 +173,7 @@ from aimm.evidence.contracts import (
     PriceSummary,
     ProviderRequest,
     ProviderResponse,
+    QuarterProposal,
     ReportDataset,
     ReportDelivery,
     ReportImport,
@@ -197,6 +200,7 @@ from aimm.evidence.html_text import (
     html_passages,
 )
 from aimm.evidence.normalization import (
+    esef_rounding,
     gross_profit_checks,
     normalize,
     parse_payload,
@@ -777,6 +781,54 @@ def propose_fiscal_years(
     )
 
 
+QUARTER_RULE_MONTHS = (
+    "kwartalen van drie maanden: het boekjaar loopt van de eerste tot de laatste dag van een maand"
+)
+QUARTER_RULE_WEEKS = (
+    "Q1 tot en met Q3 elk 13 weken vanaf het boekjaarbegin, Q4 de rest "
+    "(boekjaar van 52 of 53 weken)"
+)
+_QUARTER_WEEKS = timedelta(weeks=13)
+
+
+def propose_quarters(calendar: Iterable[FiscalPeriod]) -> tuple[QuarterProposal, ...]:
+    """De kwartalen van elk bevestigd boekjaar die nog niet in de kalender staan, volgens
+    `QuarterProposal`, chronologisch. Een voorstel met een bestaand kwartaallabel of dat
+    overlapt met een bestaand kwartaal, verschijnt niet; de andere kwartalen van dat boekjaar
+    blijven voorgesteld."""
+    calendar = tuple(calendar)
+    known = [p for p in calendar if p.kind == "kwartaal"]
+    proposals: list[QuarterProposal] = []
+    for year in sorted((p for p in calendar if p.kind == "boekjaar"), key=lambda p: p.start):
+        for label, start, end, rule in _quarters(year):
+            if any(q.label == label or (q.start <= end and start <= q.end) for q in known):
+                continue
+            proposals.append(QuarterProposal(label, start, end, year.label, rule))
+    return tuple(proposals)
+
+
+def _quarters(year: FiscalPeriod) -> list[tuple[str, date, date, str]]:
+    """Label, begin, einde en regel van de vier kwartalen van een boekjaar."""
+    monthly = year.start.day == 1 and (year.end + timedelta(days=1)).day == 1
+    starts = (
+        [_add_months(year.start, 3 * index) for index in range(4)]
+        if monthly
+        else [year.start + _QUARTER_WEEKS * index for index in range(4)]
+    )
+    ends = [following - timedelta(days=1) for following in starts[1:]] + [year.end]
+    rule = QUARTER_RULE_MONTHS if monthly else QUARTER_RULE_WEEKS
+    return [
+        (f"{year.label}-Q{index}", start, end, rule)
+        for index, (start, end) in enumerate(zip(starts, ends, strict=True), 1)
+    ]
+
+
+def _add_months(day: date, months: int) -> date:
+    """De eerste van de maand `months` maanden na `day` (de eerste van een maand)."""
+    month = day.month - 1 + months
+    return date(day.year + month // 12, month % 12 + 1, 1)
+
+
 def _year_label(start: date, end: date) -> str:
     """Het kalenderjaar met de meeste dagen in de periode (begin en einde inclusief); bij
     gelijkspel het jaar van de einddatum."""
@@ -1326,14 +1378,23 @@ class _Inputs:
     choices: tuple[Choice, ...]
     current: dict[CombinationKey, CurrentChoice]
     filing_ends: dict[str, date]
+    rounding: dict[tuple[str, str], Decimal]
 
-    def sources(self) -> ConfirmationResult:
-        """De bevestiging uit de bronnen alleen, zonder keuzes."""
-        return confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends)
+    def sources(self, reference_date: date) -> ConfirmationResult:
+        """De bevestiging uit de bronnen, met de jaarsom (esef-leidend-3) over de boekjaren
+        die vóór `reference_date` eindigen; de jaarwaarde volgt de actuele keuzes."""
+        return with_annual_sum(
+            confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends),
+            self.current,
+            self.calendar,
+            reference_date=reference_date,
+            checks=self.checks,
+            rounding=self.rounding,
+        )
 
-    def confirmed(self) -> ConfirmationResult:
+    def confirmed(self, reference_date: date) -> ConfirmationResult:
         """De bevestiging naast de actuele keuzes."""
-        return with_choices(self.sources(), self.current)
+        return with_choices(self.sources(reference_date), self.current)
 
 
 class Evidence:
@@ -1594,7 +1655,7 @@ class Evidence:
         if period is None:
             raise InvalidChoiceError(f"Periode {choice.period!r} staat niet in de actuele kalender")
         state = self._read(company_id, listings, now)
-        chosen = _chosen(state.confirmed().confirmations, choice, period)
+        chosen = _chosen(state.confirmed(now.date()).confirmations, choice, period)
         observation = chosen.observation
         return self._store.add_choice(
             Choice(
@@ -1627,7 +1688,7 @@ class Evidence:
         afleiding. Het overzicht toont de vereiste combinaties op de datum van `now`.
         """
         state = self._read(company_id, listings, now)
-        result = state.confirmed()
+        result = state.confirmed(now.date())
         return ConfirmationState(
             state.calendar,
             result,
@@ -1640,6 +1701,7 @@ class Evidence:
                 state.current,
                 reference_date=now.date(),
                 checks=state.checks,
+                rounding=state.rounding,
             ),
         )
 
@@ -1650,22 +1712,27 @@ class Evidence:
         choices = tuple(self._store.choices(company_id))
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         calendar = tuple(self._store.fiscal_periods(company_id))
+        checks, rounding = self._filing_facts(esef)
         return _Inputs(
             calendar,
             tuple(self._source_values(listings, now, esef)),
-            self._checks(esef),
+            checks,
             manual,
             choices,
             current_choices(choices, manual, calendar),
             {} if esef is None else {r.report.source_id: r.report.period_end for r in esef.imports},
+            rounding,
         )
 
-    def _checks(self, esef: ReportsContent | None) -> tuple[FilingCheck, ...]:
-        """De rekencontrole op de opgeslagen levering van elke geselecteerde filing; alleen
-        lokaal lezen."""
+    def _filing_facts(
+        self, esef: ReportsContent | None
+    ) -> tuple[tuple[FilingCheck, ...], dict[tuple[str, str], Decimal]]:
+        """De rekencontrole en de afronding van de feiten (esef-leidend-3) uit de opgeslagen
+        levering van elke geselecteerde filing; alleen lokaal lezen."""
         if esef is None:
-            return ()
+            return (), {}
         checks: list[FilingCheck] = []
+        rounding: dict[tuple[str, str], Decimal] = {}
         seen: set[UUID] = set()
         for record in esef.imports:
             if record.delivery_id is None or record.delivery_id in seen:
@@ -1673,7 +1740,8 @@ class Evidence:
             seen.add(record.delivery_id)
             payload = self._store.delivery_payload(record.delivery_id)
             checks += gross_profit_checks(payload, record.report.source_id)
-        return tuple(checks)
+            rounding |= esef_rounding(payload, record.report.source_id)
+        return tuple(checks), rounding
 
     def _source_values(
         self, listings: SourceListings, now: datetime, esef: ReportsContent | None = None
@@ -1734,7 +1802,8 @@ class Evidence:
         """Maak in de transactie van de aanroeper een snapshot op de peildatum.
 
         Per combinatie de actuele keuze, anders de automatisch bruikbare waarde
-        (esef-leidend-2); daarna de volledigheidscontrole met de actuele kalender, waarin een
+        (esef-leidend-3, met de jaarsom over boekjaren vóór de peildatum); daarna de
+        volledigheidscontrole met de actuele kalender, waarin een
         onopgelost conflict conflicterend en een controleblokkade ongeldig is. Leest alleen
         keuzes, bevestiging en controles en schrijft alleen het snapshot, met de bronregel en
         de controle-uitkomsten. Dezelfde inhoud geeft het bestaande snapshot. Een peildatum
@@ -1743,14 +1812,14 @@ class Evidence:
         if reference_date > now.date():
             raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
         state = self._read(company_id, listings, now)
-        confirmations = state.sources().confirmations
+        confirmations = state.sources(reference_date).confirmations
         values = snapshot_values(confirmations, state.current)
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
-                snapshot_observations(values, state.current, state.checks),
+                snapshot_observations(values, state.current, state.checks, state.rounding),
                 snapshot_rulings(confirmations, state.current),
             )
         )
@@ -1877,6 +1946,44 @@ class Evidence:
             raise FiscalPeriodConflictError("Het periodevoorstel is niet meer beschikbaar")
         period_input = FiscalPeriodInput(
             "boekjaar", label, start, end, "ESEF rapportages: " + ", ".join(proposal.report_ids)
+        )
+        checked = check_fiscal_period(calendar, period_input)
+        return self._store.add_fiscal_period(company_id, checked)
+
+    def confirm_fiscal_quarter(
+        self, company_id: UUID, label: str, start: date, end: date
+    ) -> FiscalPeriod:
+        """Bevestig een kwartaalvoorstel (`propose_quarters`) onder de kalenderlock; nooit een
+        bestaand label vervangen. Een ongeldige periode (label, volgorde of duur) geeft
+        InvalidFiscalPeriodError; een voorstel dat niet meer bestaat, bijvoorbeeld omdat een
+        overlappend kwartaal intussen is vastgelegd, FiscalPeriodConflictError. Dan wordt
+        niets vastgelegd."""
+        check_fiscal_period((), FiscalPeriodInput("kwartaal", label, start, end, "voorstel"))
+        self._store.lock_calendar(company_id)
+        calendar = self.fiscal_calendar(company_id)
+        for period in calendar:
+            if period.kind == "kwartaal" and period.label == label:
+                if (period.start, period.end, period.eodhd_key) == (start, end, None):
+                    return period
+                raise FiscalPeriodConflictError(
+                    "Kwartaallabel bestaat al met andere datums of koppeling"
+                )
+        proposal = next(
+            (
+                p
+                for p in propose_quarters(calendar)
+                if (p.label, p.start, p.end) == (label, start, end)
+            ),
+            None,
+        )
+        if proposal is None:
+            raise FiscalPeriodConflictError("Het kwartaalvoorstel is niet meer beschikbaar")
+        period_input = FiscalPeriodInput(
+            "kwartaal",
+            label,
+            start,
+            end,
+            f"Kwartaalvoorstel uit boekjaar {proposal.year}: {proposal.rule}",
         )
         checked = check_fiscal_period(calendar, period_input)
         return self._store.add_fiscal_period(company_id, checked)

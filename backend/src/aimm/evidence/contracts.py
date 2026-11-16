@@ -316,15 +316,16 @@ class PeriodRequirement:
     """Welke combinaties van periode of datum een begrip nodig heeft.
 
     Aantallen tellen terug vanaf de peildatum over afgesloten perioden uit de
-    boekjaarkalender. Een reeks (koersen, dividenden) is één combinatie die het bereik
-    tot de peildatum moet dekken: vanaf `series_from`, of `series_years` jaar terug.
+    boekjaarkalender. `quarter_years` vraagt de vier kwartalen van elk van de laatste zoveel
+    afgesloten boekjaren; een kwartaal van het lopende boekjaar is niet vereist. Een reeks
+    (koersen, dividenden) is één combinatie die het bereik tot de peildatum moet dekken:
+    vanaf `series_from`, of `series_years` jaar terug.
     """
 
     description: str
     fiscal_years: int = 0
-    quarters: int = 0
+    quarter_years: int = 0
     year_ends: int = 0
-    quarter_ends: int = 0
     reference_date: bool = False
     series_from: date | None = None
     series_years: int = 0
@@ -378,9 +379,11 @@ class Observation:
     verwachte bron, alleen met `document_confirmed`. `esef` zegt dat een ESEF-waarde de
     waarde draagt (esef-leidend-2): die telt via haar eigen bronregel, ook bij verwachte bron
     D of E→D, en een ESEF-nul is geen leveranciersnul. `leading` zegt dat een EODHD-jaarwaarde
-    zonder andere bron automatisch telt (esef-leidend-2): ook bij verwachte bron E→D, maar een
-    leveranciersnul blijft onbevestigd. `blocked` noemt een mislukte of foute
-    controle; zonder `document_confirmed` maakt die de waarde ongeldig.
+    zonder andere bron, of een EODHD-kwartaalwaarde via de jaarsom (esef-leidend-3),
+    automatisch telt: ook bij verwachte bron E→D, maar een leveranciersnul blijft onbevestigd.
+    `blocked` noemt een mislukte of foute controle; zonder `document_confirmed` maakt die de
+    waarde ongeldig. `rounding` is de halve afrondingseenheid van de waarde (esef-leidend-3):
+    de marge van de kwartaalcontrole R3.
     Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
     verwijst dan naar die reeks.
     """
@@ -399,6 +402,7 @@ class Observation:
     esef: bool = False
     blocked: tuple[str, ...] = ()
     leading: bool = False
+    rounding: Decimal = Decimal(0)
 
     def __post_init__(self) -> None:
         if (self.period is None) == (self.on_date is None):
@@ -1020,18 +1024,35 @@ class PeriodProposal:
     label: str
 
 
+@dataclass(frozen=True, slots=True)
+class QuarterProposal:
+    """Een kwartaal van een bevestigd boekjaar dat nog niet in de kalender staat (keuze 1 van
+    de kwartaalspec): begint het boekjaar op de eerste en eindigt het op de laatste dag van
+    een maand, dan kwartalen van drie maanden; anders Q1-Q3 elk 13 weken vanaf het begin en
+    Q4 de rest. `rule` noemt die regel; bevestigd wordt alleen dit voorstel, zonder
+    EODHD-sleutel."""
+
+    label: str
+    start: date
+    end: date
+    year: str
+    rule: str
+
+
 # Onafhankelijke bronsoorten (besluit 9); twee ESEF-filings zijn één bronsoort, net als
 # waarden uit verschillende documenten.
 SourceKind = Literal["esef", "eodhd", "document"]
 # De bronsoorten waarvan een handmatige waarneming een waarde kan betwisten.
 DisputableSource = Literal["esef", "eodhd"]
-# `leidend` (bronregel esef-leidend-2): één bronsoort telt automatisch, zonder keuze: een
+# `leidend` (bronregel esef-leidend-3): één bronsoort telt automatisch, zonder keuze: een
 # eenduidige ESEF-waarde (bij een herpresentatie die van de laatste verslagperiode) zonder
-# gelijke tweede bron, of een EODHD-jaarwaarde zonder andere bron. Niet opgeslagen: de
+# gelijke tweede bron, een EODHD-jaarwaarde zonder andere bron, of een EODHD-kwartaalwaarde
+# van een afgesloten boekjaar waarvan de vier kwartalen binnen de afrondingsmarge optellen
+# tot een getelde jaarwaarde van ESEF of een document (de jaarsom). Niet opgeslagen: de
 # status wordt bij elk lezen afgeleid.
 ConfirmationStatus = Literal["conflict", "bevestigd", "leidend", "één bron"]
 # De versie van de bronregel; staat bij elk nieuw snapshot in de volledigheids-JSON.
-SOURCE_RULE = "esef-leidend-2"
+SOURCE_RULE = "esef-leidend-3"
 # De ene rekenrelatie op opgeslagen ESEF-filings, en de begrippen die zij blokkeert.
 CHECK_RELATION = "omzet_kostprijs_brutomarge"
 CHECKED_CONCEPTS = ("netto_omzet", "brutomarge")

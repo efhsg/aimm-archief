@@ -36,6 +36,12 @@ afwijkingen, met reden:
   peildatum, omdat de invoer van F2.7 geen publicatiedatum kent om versies per
   publicatie (§4, besluit 7) te onderscheiden. Als O-begrip raakt dit de uitkomst niet.
 
+- Kwartalen (sinds versie 8, besluit Erwin 15 november 2026): een begrip met kwartalen vraagt
+  de vier kwartalen van de laatste 2 afgesloten boekjaren, niet 8 afgesloten kwartalen; een
+  kwartaal van het lopende boekjaar is niet vereist. Een balanspost vraagt alleen het einde
+  van 5 afgesloten boekjaren, dat ook het einde van Q4 is: een tussentijdse stand heeft geen
+  jaarcijfer om tegen te rekenen. Een eis op de peildatum blijft staan.
+
 Verhoog `CATALOG_VERSION` bij elke inhoudelijke wijziging van de catalogus.
 """
 
@@ -49,16 +55,16 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 7
+CATALOG_VERSION = 8
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
 _YEARS_AND_QUARTERS = PeriodRequirement(
-    "5 afgesloten boekjaren en 8 afgesloten kwartalen", fiscal_years=5, quarters=8
+    "5 afgesloten boekjaren en de kwartalen van de laatste 2 afgesloten boekjaren",
+    fiscal_years=5,
+    quarter_years=2,
 )
-_YEAR_AND_QUARTER_ENDS = PeriodRequirement(
-    "jaar- en kwartaalultimo: einde van 5 boekjaren en 8 kwartalen", year_ends=5, quarter_ends=8
-)
+_YEAR_ENDS = PeriodRequirement("jaarultimo: einde van 5 afgesloten boekjaren", year_ends=5)
 _DAILY_FIVE_YEARS = PeriodRequirement("dagelijks over 5 jaar tot de peildatum", series_years=5)
 
 
@@ -79,7 +85,7 @@ _NN: Sign = "niet-negatief"
 
 
 _P = _YEARS_AND_QUARTERS  # resultatenrekening en kasstroom
-_B = _YEAR_AND_QUARTER_ENDS  # balans
+_B = _YEAR_ENDS  # balans
 
 CATALOG: tuple[Concept, ...] = (
     # Identiteit en kalender
@@ -334,9 +340,8 @@ CATALOG: tuple[Concept, ...] = (
         "aantal",
         None,
         PeriodRequirement(
-            "jaar- en kwartaalultimo en de peildatum",
+            "jaarultimo: einde van 5 afgesloten boekjaren, en de peildatum",
             year_ends=5,
-            quarter_ends=8,
             reference_date=True,
         ),
         "E→D",
@@ -445,7 +450,7 @@ CATALOG: tuple[Concept, ...] = (
         "Vergelijkbare omzetgroei per segment",
         "fractie",
         None,
-        PeriodRequirement("8 afgesloten kwartalen", quarters=8),
+        PeriodRequirement("de kwartalen van de laatste 2 afgesloten boekjaren", quarter_years=2),
         "D",
         "O",
     ),

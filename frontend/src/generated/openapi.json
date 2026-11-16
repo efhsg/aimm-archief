@@ -3677,7 +3677,7 @@
           "attention"
         ],
         "title": "ConfirmationRowResponse",
-        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-2, zoals Evidence haar afleidt: `automatic` of de bronsoort van de\neerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een\ninformatief EODHD-verschil of een herpresentatie met de filing die telt, `checks` de\nESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een\nblokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare\nwaarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
+        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-3, zoals Evidence haar afleidt: `automatic` of de bronsoort van de\neerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een\ninformatief EODHD-verschil, een herpresentatie met de filing die telt of de jaarsom van\nEODHD-kwartalen, `checks` de\nESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een\nblokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare\nwaarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
       },
       "CreateSecurityRequest": {
         "properties": {
@@ -4463,15 +4463,24 @@
             },
             "type": "array",
             "title": "Missing"
+          },
+          "quarter_proposals": {
+            "items": {
+              "$ref": "#/components/schemas/QuarterProposal"
+            },
+            "type": "array",
+            "title": "Quarter Proposals"
           }
         },
         "type": "object",
         "required": [
           "calendar",
           "proposals",
-          "missing"
+          "missing",
+          "quarter_proposals"
         ],
-        "title": "FiscalCalendarResponse"
+        "title": "FiscalCalendarResponse",
+        "description": "`proposals` zijn jaarperioden uit ESEF, `quarter_proposals` de voorgestelde kwartalen\nvan de bevestigde boekjaren die nog niet in de kalender staan."
       },
       "FiscalPeriod": {
         "properties": {
@@ -4592,6 +4601,15 @@
             "type": "string",
             "format": "date",
             "title": "End"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "boekjaar",
+              "kwartaal"
+            ],
+            "title": "Kind",
+            "default": "boekjaar"
           }
         },
         "additionalProperties": false,
@@ -4601,7 +4619,8 @@
           "start",
           "end"
         ],
-        "title": "FiscalYearRequest"
+        "title": "FiscalYearRequest",
+        "description": "Bevestig een voorstel: een boekjaar (standaard) of een kwartaal."
       },
       "FragmentPartResponse": {
         "properties": {
@@ -6062,6 +6081,42 @@
           "valid_from"
         ],
         "title": "ProviderIdentifierRequest"
+      },
+      "QuarterProposal": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "year": {
+            "type": "string",
+            "title": "Year"
+          },
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "start",
+          "end",
+          "year",
+          "rule"
+        ],
+        "title": "QuarterProposal",
+        "description": "Een kwartaal van een bevestigd boekjaar dat nog niet in de kalender staat (keuze 1 van\nde kwartaalspec): begint het boekjaar op de eerste en eindigt het op de laatste dag van\neen maand, dan kwartalen van drie maanden; anders Q1-Q3 elk 13 weken vanaf het begin en\nQ4 de rest. `rule` noemt die regel; bevestigd wordt alleen dit voorstel, zonder\nEODHD-sleutel."
       },
       "RenameSecurityRequest": {
         "properties": {

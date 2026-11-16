@@ -276,6 +276,8 @@ def test_snapshot_kalender_met_te_weinig_perioden_is_onvolledig_met_reden() -> N
         "netto_omzet (V) boekjaar 2024: beschikbaar",
         "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: 2 afgesloten "
         f"boekjaarperioden vóór {PEILDATUM}, nodig 5",
-        "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: 0 afgesloten "
-        f"kwartaalperioden vóór {PEILDATUM}, nodig 8",
+        "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: boekjaar 2023 heeft 0 van 4 "
+        "kwartalen",
+        "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: boekjaar 2024 heeft 0 van 4 "
+        "kwartalen",
     ]
