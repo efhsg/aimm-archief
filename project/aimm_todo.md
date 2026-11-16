@@ -206,16 +206,16 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 - [ ] Volledige ronde Equity Intelligence (evaluatie voorstel 8). Trigger: EI-2026-02 gaat af.
 - [ ] Een notering toevoegen na het aanmaken van een aandeel (evaluatie voorstel 11, F6). Trigger: het eerste aandeel dat een notering mist.
 - [ ] Zoeken over alle dossiers (evaluatie voorstel 11, F5). Trigger: het vijfde dossier.
-- [ ] Kwartaalperioden in de browser vastleggen; nu alleen via `aimm kalender vastleggen --soort kwartaal` (evaluatie voorstel 11, F4). Trigger: de eerste opdracht die kwartalen nodig heeft. Wordt gedekt door de [spec kwartalen-automatisch](../.ai/features/kwartalen-automatisch/spec.md) (kwartaalvoorstellen op het scherm Kalender).
+- [ ] Kwartaalperioden in de browser vastleggen; nu alleen via `aimm kalender vastleggen --soort kwartaal` (evaluatie voorstel 11, F4). Trigger: de eerste opdracht die kwartalen nodig heeft. Wordt gedekt door de [spec kwartalen-automatisch](../.ai/features/.archive/kwartalen-automatisch/spec.md) (kwartaalvoorstellen op het scherm Kalender).
 - [ ] Frontend-parsers in `api-client.ts` naar de gedeelde helpers (`pick`, `text`, `list`, `record`) omzetten (evaluatie voorstel 11, CQ-07). Trigger: de volgende wijziging aan een parser.
 - [ ] Spreker per transcriptpassage vastleggen volgens [canonical-validatie §6](aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker). Passages bestaan inmiddels, maar naam, functie en organisatie van de spreker ontbreken nog.
 - [ ] Underlying bedrijfsresultaat (V), eenmalige posten en segmentcijfers (V*) uit de ESEF-toelichtingen halen; de tabelregel herkennen vraagt een LLM. Uitgesteld in de [spec gewogen aantal aandelen](../.ai/features/.archive/esef-gewogen-aandelen/spec.md), keuze 1. Trigger: fase 5, of eerder als Erwin het besluit.
 - [ ] Bruto schuld zonder leases (V) generiek afleiden: ESEF tagt bij Ahold `LongtermBorrowings`, maar het kortlopende deel niet apart. Trigger: de volgende stap naar een volledige bevestiging van Ahold.
 - [ ] Minderheidsbelangen (V) generiek afleiden, bijvoorbeeld eigen vermogen totaal min het deel van de aandeelhouders; Ahold tagt geen balanspost (het resultaat is 0). Trigger: idem.
-- [ ] Kwartaalwaarden voor begrippen zonder EODHD-mapping (resultaat vóór belasting, leasebetalingen; beide V) blijven ontbreken na de [spec kwartalen-automatisch](../.ai/features/kwartalen-automatisch/spec.md). Trigger: na de release van die spec, bij de volgende telling van Ahold.
+- [ ] Kwartaalwaarden voor begrippen zonder EODHD-mapping (resultaat vóór belasting, leasebetalingen; beide V) blijven ontbreken na de [spec kwartalen-automatisch](../.ai/features/.archive/kwartalen-automatisch/spec.md). Trigger: na de release van die spec, bij de volgende telling van Ahold.
 - [ ] Leaseaflossingen (V*, alleen hoofdsom): Ahold splitst rente en hoofdsom niet in een openbare bron ([canonieke validatie §3](aimm_canonical_validatie.md), Leasehoofdsom). Trigger: een methode die de hoofdsom apart nodig heeft.
 - [ ] Capex naar onderhoud en groei (V*) als aanname van de analist vastleggen in plaats van als waarneming; niet openbaar gepubliceerd. Trigger: opdracht 5.
-- [ ] Kwartalen van het lopende boekjaar en tussentijdse balansstanden opnieuw eisen als een methode ze nodig heeft; de [spec kwartalen-automatisch](../.ai/features/kwartalen-automatisch/spec.md) liet die eis vervallen. Trigger: opdracht 5.
+- [ ] Kwartalen van het lopende boekjaar en tussentijdse balansstanden opnieuw eisen als een methode ze nodig heeft; de [spec kwartalen-automatisch](../.ai/features/.archive/kwartalen-automatisch/spec.md) liet die eis vervallen. Trigger: opdracht 5.
 - [ ] Begrippen met "Ahold" in de naam (zoals `vrije_kasstroom_ahold`) generiek benoemen, bijvoorbeeld "volgens de definitie van de onderneming". Trigger: opdracht 5.
 
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt

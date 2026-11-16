@@ -15,7 +15,7 @@ toestemming voor de ene betaalde EODHD-request van de acceptatietest. Na R1-F1 t
 R4-F1 in run 156 gecorrigeerd: de jaarsom geldt alleen als elk kwartaal alleen een
 EODHD-waarde heeft. Zonder die eis vond elke review een volgende combinatie met een keuze of
 documentwaarde. Een marge die niet te berekenen is, geeft geen uitzondering meer (R2-F2).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
@@ -55,7 +55,7 @@ documentwaarde. Een marge die niet te berekenen is, geeft geen uitzondering meer
   Begrippen die nu "jaar- en kwartaalultimo" vragen, vragen alleen het einde van 5 afgesloten
   boekjaren (keuze 2); een eis op de peildatum blijft staan, zoals bij `aandelen_uitstaand`. Een kwartaal van het lopende boekjaar is niet vereist; een waarde ervan
   blijft zichtbaar. De periodekoppen en -kolommen in
-  [canonieke validatie §2](../../../project/aimm_canonical_validatie.md) en de docstring van
+  [canonieke validatie §2](../../../../project/aimm_canonical_validatie.md) en de docstring van
   `catalog.py` volgen.
 - Kalender: voor elk bevestigd boekjaar toont het scherm Kalender
   (`frontend/src/components/fiscal-calendar.tsx`) de voorgestelde kwartalen volgens keuze 1 die
@@ -88,7 +88,7 @@ documentwaarde. Een marge die niet te berekenen is, geeft geen uitzondering meer
   bronregel.
 - De kwartaalcontrole R3 (`_quarter_conflicts`) gebruikt dezelfde marge.
 - De eigenaar van de bronregel beschrijft `esef-leidend-3`: besluit 9 in de canonieke validatie
-  en de alinea over automatisch tellen in [MVP](../../../project/aimm_mvp.md).
+  en de alinea over automatisch tellen in [MVP](../../../../project/aimm_mvp.md).
 - `scripts/verify-f2.9-live.sh` bevestigt de kwartaalvoorstellen en verwacht de uitkomsten van
   Meetbare acceptatie 3 en 4.
 

@@ -221,3 +221,68 @@ waarden", zoals `gross_profit_checks`.
 
 Zelfcontrole: 1 punt hersteld (Correct: een verlopen keuze met andere kwartaaldatums sloot het
 boekjaar eerst niet uit; nu ook op label). Compleet: `grep _quarter_taken` vindt niets meer.
+
+<!-- promptmanager-loop-run-trace run=156 -->
+## Runspoor looprun #156
+
+Dit runspoor vat het opgeslagen bewijs van looprun #156 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 156
+- Keten: `Implementation loop`
+- Branch: `delivery/run-156-kwartalen-automatisch` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `cf17f800c7dd`, spec `764c81dd1166`
+
+### Release
+
+- Releasecommit: `741e68ab78f6`
+- Mergecommit: `828e22b3d98e`
+- Gedeployde commit: `828e22b3d98e`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cf17f800c7dd`, spec `764c81dd1166`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cf17f800c7dd`, spec `764c81dd1166`
+- Eerdere controlerondes: 4
+
+### Hoofdbranch
+
+- Hoofdbranch `0823c1615cb2` samengevoegd vóór de review: merge `16dd8241bfd1`
+- Controles op het samengevoegde resultaat (item #1949): uitkomst green
+- Hoofdbranch `8e59d8a70215` samengevoegd na de acceptatie: merge `741e68ab78f6`
+- Controles op het samengevoegde resultaat (item #1972): overgenomen van item #1965, de hoofdbranch bracht alleen Markdown
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `1f4448761a61`, spec `04f2e68f7e61`, bevindingen: 1
+  - hoog: Na vervanging van filing F1 door F2 blijft een actuele ESEF-keuze voor F1 tellen, maar ontbreekt haar afronding doordat alleen geselecteerde filings worden gelezen, waardoor bij decimals −6 de jaarsommarge ten onrechte van 2,5 naar 2 miljoen daalt en R3 vier gekozen documentkwartalen met slechts 25…
+  - Tegelijk met de controles (item #1943): controles green in 263 s, review in 309 s
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `3353733db5fe`, spec `04f2e68f7e61`, bevindingen: 2
+  - hoog: De tijdelijke kwartaalwaarneming verliest documentbevestiging, waardoor bij een bruikbaar ESEF-jaar van 100 miljoen en kwartalen 0, 20, 30 en 50 miljoen met documentbevestiging van de nul Q1 terecht bruikbaar is maar Q2–Q4 ten onrechte ‘één bron’ blijven, hoewel alle vier bruikbaar zijn en exact aa…
+  - middel: Een opgeslagen ESEF-feit met decimals −1000001 passeert de normalisatie maar veroorzaakt hier een onafgevangen Decimal.Overflow, waardoor bevestiging en snapshots crashen terwijl de bestaande rekencontrole deze ongeldige precisie wel als fout afhandelt.
+  - Tegelijk met de controles (item #1949): controles green in 232 s, review in 315 s
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `24d57550b178`, spec `04f2e68f7e61`, bevindingen: 2
+  - hoog: Bij een bruikbaar ESEF-jaar van 100 miljoen (decimals −6), EODHD-kwartalen van 10/20/30/42 miljoen en gelijke documentbevestigingen voor Q1 en Q2 promoveert de jaarsom Q3 en Q4 met marge 2,5 miljoen, terwijl R3 vervolgens marge 1,5 miljoen gebruikt en alle kwartalen conflicterend en onbruikbaar ver…
+  - middel: Een ESEF-feit met decimals −1000001 passeert de normalisatie maar veroorzaakt hier nog steeds een onafgevangen Decimal.Overflow, waardoor bevestiging en snapshots crashen terwijl gross\_profit\_checks dezelfde precisie als fout afhandelt.
+  - Tegelijk met de controles (item #1954): controles green in 262 s, review in 275 s
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `ef66d1a0a7d1`, spec `04f2e68f7e61`, bevindingen: 2
+  - hoog: Bij een ESEF-jaar van 100 miljoen en actuele EODHD-kwartalen van 15/20/30/40 miljoen vervangt een bewaarde EODHD-keuze voor Q1 van 10 miljoen de actuele kwartaalwaarde in de jaarsom, waardoor Q2–Q4 aantoonbaar leidend en bruikbaar worden hoewel de vier EODHD-waarden buiten de marge optellen, in str…
+  - middel: Een ESEF-feit met decimals −1000001 passeert nog steeds de normalisatie maar veroorzaakt hier een onafgevangen Decimal.Overflow, waardoor bevestiging en snapshots crashen terwijl gross\_profit\_checks dezelfde precisie als fout afhandelt.
+  - Tegelijk met de controles (item #1959): controles green in 198 s, review in 197 s
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `cf17f800c7dd`, spec `764c81dd1166`, bevindingen: 1
+  - middel: esef\_rounding neemt ook nil-feiten mee: bij een genormaliseerde jaarwaarde van 100 miljoen met decimals −6 verlaagt een extra nil-feit voor hetzelfde concept en dezelfde periode zonder decimals de jaarafronding ten onrechte naar nul, waardoor kwartalen van 10/20/30/42,25 miljoen reproduceerbaar ‘éé…
+  - Tegelijk met de controles (item #1965): controles green in 248 s, review in 226 s
+
+### Acceptatieproeven
+
+- Versie `102c7327cb19`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-16 02:39:16: herstelbudget verhoogd naar 5; instructie voor de bouwer: De spec is op main gecorrigeerd (18cea9a); lees Resultaat, Meetbare acceptatie 8 en de invarianten opnieuw. De jaarsom geldt nu alleen als elk van de vier kwartalen alleen een bruikbare EODHD-waarde heeft: geen actuele of bewaarde keuze, geen tweede bron, geen conflict. Anders blijven alle vier zoa…
+- 2026-11-16 02:59:05: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
