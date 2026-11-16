@@ -144,8 +144,7 @@ fake() { must docker exec "$fake_container" node -e "fetch('http://127.0.0.1:808
 
 # Teller van de nepleverancier; stil, zodat de functie in $(…) bruikbaar is.
 requests() {
-    docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__count').then((r) => r.text()).then(console.log)" 2>&1 |
-        sed -n 's/.*"requests":\([0-9]*\).*/\1/p'
+    docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__count').then((r) => r.json()).then((b) => console.log(b.requests))" 2>&1
 }
 
 # Import van dataset eod via de CLI; sleutel en adres van de nepleverancier staan alleen
@@ -244,9 +243,9 @@ grep -qx aimm-20240101T000000Z-daily.dump.bak "$out" || fail "het vreemde bestan
 begin "Herstel via de API, met eerst een back-up van de huidige stand"
 # EODHD: vóór de back-up de dataset met drie prijswaarnemingen en de gelezen referentie.
 start_fake
-api /api/v1/securities --method POST --json '{"company_name":"Verzonnen Voorbeeld N.V.","name":"Verzonnen Voorbeeld","isin":"NL000VRZN004","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"VRZN","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"VRZN.AS","valid_from":"2026-01-01"}]}]}'
+api /api/v1/securities --method POST --json '{"company_name":"Verzonnen Voorbeeld N.V.","name":"Verzonnen Voorbeeld","isin":"NL000VRZN004","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"VRZN","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"VRZN.AS","valid_from":"2026-01-01"}]}]}' --field id
 expect_status 201
-eodhd_id=$(sed -n 's/^{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
+eodhd_id=$(sed -n 's/^FIELD \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$eodhd_id" ] || fail "geen effect-ID voor EODHD"
 eodhd_import
 read_data

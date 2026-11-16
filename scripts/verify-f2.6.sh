@@ -42,8 +42,7 @@ fake() { must docker exec "$fake_container" node -e "fetch('http://127.0.0.1:808
 
 # Teller van de nepleverancier; stil, zodat de functie in $(…) bruikbaar is.
 requests() {
-    docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__count').then((r) => r.text()).then(console.log)" 2>&1 |
-        sed -n 's/.*"requests":\([0-9]*\).*/\1/p'
+    docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__count').then((r) => r.json()).then((b) => console.log(b.requests))" 2>&1
 }
 
 # Telt stil hoe vaak de sleutel in de importgegevens en ruwe leveringen staat.
@@ -76,9 +75,9 @@ must dc run --rm -T migrate
 must dc up -d --wait api web
 
 begin "Effect met een eodhd-identifier en de nepleverancier"
-api /api/v1/securities --method POST --json '{"company_name":"Verzonnen Voorbeeld N.V.","name":"Verzonnen Voorbeeld","isin":"NL000VRZN004","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"VRZN","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"VRZN.AS","valid_from":"2026-01-01"}]}]}'
+api /api/v1/securities --method POST --json '{"company_name":"Verzonnen Voorbeeld N.V.","name":"Verzonnen Voorbeeld","isin":"NL000VRZN004","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"VRZN","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"VRZN.AS","valid_from":"2026-01-01"}]}]}' --field id
 expect_status 201
-security_id=$(sed -n 's/^{"id":"\([0-9a-f-]\{36\}\)".*/\1/p' "$out")
+security_id=$(sed -n 's/^FIELD \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$security_id" ] || fail "geen effect-ID"
 FAKE_EODHD_KEY=$fake_key
 export FAKE_EODHD_KEY

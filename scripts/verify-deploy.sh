@@ -111,10 +111,6 @@ say "AIMM verificatie deploy; log: $log"
 
 source_commit start
 
-begin "Omgeving vastleggen"
-must docker version --format 'Docker Engine {{.Server.Version}}'
-must docker compose version
-
 begin "Wegwerpproject: eigen env-bestand, projectnaam, web- en databasepoort"
 create_project
 
