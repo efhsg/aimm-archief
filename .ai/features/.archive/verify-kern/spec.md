@@ -3,7 +3,7 @@
 **Doel:** de verify-scripts toetsen alleen nog de kern en draaien alleen als een wijziging hun
 kern kan raken, zodat een run minuten korter is en een andere formulering geen run laat falen.
 **Aanleiding:** een inventarisatie op 16 november 2026, na het besluit om alleen de kern te testen
-([testing.md → Alleen de kern testen](../../../.claude/rules/testing.md#alleen-de-kern-testen)),
+([testing.md → Alleen de kern testen](../../../../.claude/rules/testing.md#alleen-de-kern-testen)),
 vond in de verify-scripts ongeveer 45 stappen die presentatie, letterlijke tekst, triviaal gedrag
 of dubbel werk toetsen, drie live-scripts die alleen browseracceptatie van gearchiveerde specs
 dienen, en drie selectieregels die een script laten draaien voor paden die zijn kern niet raken.
@@ -13,8 +13,8 @@ dienen, en drie selectieregels die een script laten draaien voor paden die zijn 
 aanbeveling bij de keuze; daarmee ook toestemming voor de ene betaalde EODHD-request van de
 acceptatietest.
 **Start:** na de release van run 158; los van de spec
-[tests-zonder-tekst](../.archive/tests-zonder-tekst/spec.md), die andere bestanden raakt.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+[tests-zonder-tekst](../tests-zonder-tekst/spec.md), die andere bestanden raakt.
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 

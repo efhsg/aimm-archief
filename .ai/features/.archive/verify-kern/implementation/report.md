@@ -169,3 +169,58 @@ Beslissende uitvoer:
 live-proef `verify-f2.9-live.sh` blijft voor de acceptatiefase.
 
 - Zelfcontrole: geen nieuwe punten.
+
+<!-- promptmanager-loop-run-trace run=161 -->
+## Runspoor looprun #161
+
+Dit runspoor vat het opgeslagen bewijs van looprun #161 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 161
+- Keten: `Implementation loop`
+- Branch: `delivery/run-161-verify-kern` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `5346cba9f7e2`, spec `2e6d1d00daa6`
+
+### Release
+
+- Releasecommit: `061aab84a95e`
+- Mergecommit: `76a228924b8e`
+- Gedeployde commit: `76a228924b8e`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `5346cba9f7e2`, spec `2e6d1d00daa6`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `5346cba9f7e2`, spec `2e6d1d00daa6`
+- Eerdere controlerondes: 2
+
+### Hoofdbranch
+
+- Hoofdbranch `a5487efe132d` samengevoegd vóór de review: merge `9b8514b765d7`
+- Controles op het samengevoegde resultaat (item #2035): uitkomst green
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `963489a01e04`, spec `2e6d1d00daa6`, bevindingen: 4
+  - hoog: De back-upvoorwaarde wordt niet meer onderscheidend getest: 'release main' geeft ook zonder deze voorwaarde exit 2 omdat main niet in zichzelf mag worden gemerged ('scripts/release.sh:222'), terwijl de oorspronkelijke directe controle op 'deploy.sh --require-backup' eveneens is verwijderd.
+  - hoog: De verwijderde controle op een host-only sessiecookie heeft geen vervangende dekking: deze stappen controleren alleen status en cookiewaarde, 'http-check.mjs:38-40' verwijdert alle attributen en 'backend/tests/test\_http.py:165-169' controleert geen afwezigheid van Domain, waardoor een eerder bewaak…
+  - hoog: De oorspronkelijke controles op uitsluitend eigen document- en databasevolumes zijn verdwenen zonder vervanging: 'verify-backup.sh:178-187' controleert alleen bind-mounts en regels 218-221 alleen de back-upcontainer, waardoor koppeling van api of db aan een vreemd named volume niet meer wordt gedet…
+  - hoog: De vereiste verwijdering van uitvoertekstvergelijkingen is onvolledig: 'deployed\_at' blijft de letterlijke deploymelding vergelijken en de persistentiecontrole zoekt een exacte JSON-serialisatie, zodat gewijzigde formulering of JSON-witruimte bij dezelfde toestand nog steeds de verificatie laat fal…
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `93890deee174`, spec `2e6d1d00daa6`, bevindingen: 2
+  - hoog: De verwijdering van opmaakafhankelijke controles blijft onvolledig: beide sed-parsers eisen dat het API-antwoord letterlijk begint met {"id":"; een uitgevoerde proef met dezelfde JSON-velden maar extra witruimte of een andere veldvolgorde levert een leeg ID op en laat de verificatie falen, terwijl …
+  - middel: De afzonderlijke stap met verplichte Docker- en Compose-versiecommando's is blijven staan, hoewel Resultaat toolversiestappen expliciet uitsluit van alle overgebleven verify-scripts.
+  - Tegelijk met de controles (item #2040): controles green in 110 s, review in 233 s
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `5346cba9f7e2`, spec `2e6d1d00daa6`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2045): controles green in 80 s, review in 138 s
+
+### Acceptatieproeven
+
+- Versie `061aab84a95e`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-16 12:54:05: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
