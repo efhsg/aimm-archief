@@ -18,6 +18,7 @@ export type DocumentInfo = components["schemas"]["DocumentResponse"];
 export type DocumentSource = components["schemas"]["DocumentSourceRequest"];
 export type DocumentSourceType = DocumentInfo["source_type"];
 export type DocumentExtraction = components["schemas"]["ExtractionResponse"];
+export type FigureRun = components["schemas"]["FigureRunResponse"];
 export type DocumentOrigin = components["schemas"]["DocumentOriginResponse"];
 export type PassageSearch = components["schemas"]["PassageSearchResponse"];
 export type PassageHit = components["schemas"]["PassageHitResponse"];
@@ -565,6 +566,26 @@ function parseOrigin(value: unknown): DocumentOrigin {
   throw unexpected();
 }
 
+const FIGURE_STATUSES: readonly FigureRun["status"][] = ["bezig", "gereed", "mislukt"];
+
+function parseFigureRun(value: unknown): FigureRun {
+  const item = record(value);
+  const { accepted, rejected } = item;
+  if (!isNullableNumber(accepted) || !isNullableNumber(rejected)) throw unexpected();
+  return {
+    id: text(item.id), status: pick(FIGURE_STATUSES, item.status), started_at: text(item.started_at),
+    finished_at: nullableText(item.finished_at), reason: nullableText(item.reason),
+    cli_version: nullableText(item.cli_version), model: nullableText(item.model), accepted, rejected,
+    rejections: list(item.rejections, (entry) => {
+      const rejection = record(entry);
+      if (!isNullableNumber(rejection.position)) throw unexpected();
+      return { concept: text(rejection.concept), period: text(rejection.period),
+        position: rejection.position, reason: text(rejection.reason) };
+    }),
+    items: list(item.items, text),
+  };
+}
+
 function parseDocument(value: unknown): DocumentInfo {
   if (!isRecord(value) || !Array.isArray(value.origins)) throw unexpected();
   const media_type = MEDIA_TYPES.find((item) => item === value.media_type);
@@ -577,8 +598,9 @@ function parseDocument(value: unknown): DocumentInfo {
       isNullableString(source_description) && isNullableString(withdrawn_at)) {
     const extraction = value.extraction === null ? null : parseExtraction(value.extraction);
     const origins = value.origins.map(parseOrigin);
+    const figures = value.figures === null ? null : parseFigureRun(value.figures);
     return { id, security_id, filename, media_type, size_bytes, sha256, added_at,
-      source_type, source_description, extraction, withdrawn_at, origins };
+      source_type, source_description, extraction, withdrawn_at, origins, figures };
   }
   throw unexpected();
 }
@@ -647,6 +669,14 @@ export async function startExtraction(
 ): Promise<DocumentExtraction> {
   const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}/extraction`;
   return parseExtraction(await requestJson(path, signal, { method: "POST" }));
+}
+
+// Cijfers opnieuw lezen (documentcijfers): een nieuwe figure-run, die meteen `bezig` is.
+export async function startFigures(
+  securityId: string, documentId: string, signal: AbortSignal,
+): Promise<FigureRun> {
+  const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}/figures`;
+  return parseFigureRun(await requestJson(path, signal, { method: "POST" }));
 }
 
 // De bestaande route nummert zowel fysieke PDF-pagina's als tekstpassages vanaf 1.
@@ -772,7 +802,15 @@ function parseObservation(value: unknown): ObservationInfo {
     location: text(item.location), reason: text(item.reason), recorded_at: text(item.recorded_at),
     disputed: parseDisputed(item.disputed), withdrawn_at: nullableText(item.withdrawn_at),
     withdrawal_reason: nullableText(item.withdrawal_reason),
+    figure: item.figure === null ? null : parseFigureEvidence(item.figure),
   };
+}
+
+function parseFigureEvidence(value: unknown): NonNullable<ObservationInfo["figure"]> {
+  const item = record(value);
+  if (typeof item.scale !== "number") throw unexpected();
+  return { run_id: text(item.run_id), line: text(item.line), column: text(item.column),
+    shown: text(item.shown), scale: item.scale };
 }
 
 function parseChoice(value: unknown): ChoiceInfo {
