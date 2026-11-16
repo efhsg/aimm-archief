@@ -17,10 +17,12 @@ bruto schuld zonder leases (5 boekjaareinden) en minderheidsbelangen (5). De vol
 - een volledig getagde financieringskasstroom met inkoop 1.008 (gelijk aan EODHD) en geen
   uitgifte van aandelen.
 **Sluit:** geen acceptatie-ID.
-**Status:** opgesteld op 16 november 2026; keuzes ter beoordeling door Erwin.
+**Status:** opgesteld op 16 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
+aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
+acceptatietest.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
-## Keuzes
+## Keuzes (goedgekeurd)
 
 1. **Netto inkoop = bruto inkoop min getagde uitgifte; een niet-getagde uitgifte is nul.** ESEF
    verplicht het taggen van elk getal in de primaire overzichten, dus een uitgifteregel in de
