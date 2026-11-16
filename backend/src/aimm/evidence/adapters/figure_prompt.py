@@ -91,8 +91,9 @@ def prompt(request: FigureRequest) -> str:
 
 def proposals(data: object) -> tuple[FigureProposal, ...] | None:
     """De voorstellen uit een antwoord volgens het schema (al als JSON gelezen); None bij
-    elke afwijking."""
-    values = data.get("values") if isinstance(data, dict) else None
+    elke afwijking, ook bij één ongeldig voorstel naast geldige of een extra veld op welk
+    niveau ook: de run mislukt dan zonder waarneming."""
+    values = data["values"] if isinstance(data, dict) and set(data) == {"values"} else None
     if not isinstance(values, list):
         return None
     found: list[FigureProposal] = []
@@ -103,7 +104,7 @@ def proposals(data: object) -> tuple[FigureProposal, ...] | None:
         page, scale, currency = value["page"], value["scale"], value["currency"]
         if not all(isinstance(value[name], str) for name in text_fields):
             return None
-        if type(page) is not int or type(scale) is not int:
+        if type(page) is not int or type(scale) is not int or scale not in FIGURE_SCALES:
             return None
         if currency is not None and not isinstance(currency, str):
             return None

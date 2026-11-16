@@ -14,7 +14,11 @@ eigen korte tekst, zonder documenttekst of foutuitvoer van de CLI.
 
 Vóór de eerste beurt van een CLI-versie leest de adapter `codex features list` met zijn eigen
 vlaggen en zet elke aanstaande feature buiten `ALLOWED_FEATURES` uit; staat er daarna nog een
-aan, of is de lijst niet te lezen, dan start geen beurt.
+aan, of is de lijst niet te lezen, dan start geen beurt. `features list` kent
+`--ignore-user-config` en `--ignore-rules` niet (CLI 0.169.0); de lijst draait daarom met een
+lege map als `HOME`, `CODEX_HOME` en werkmap. Zo ziet ze, net als de beurt, geen
+`config.toml` of regels uit de loginmap: een feature die alleen de gebruikersconfiguratie
+uitzet, telt als aan en gaat met `--disable` uit.
 """
 
 import json
@@ -91,9 +95,11 @@ class CodexFigureReader:
         self._features: dict[str, tuple[str, ...] | str] = {}
         self._features_lock = threading.Lock()
 
-    def environment(self) -> dict[str, str]:
-        """De volledige omgeving van het CLI-proces: alleen deze drie variabelen."""
-        return {"PATH": _PATH, "HOME": str(self._login), "CODEX_HOME": str(self._login)}
+    def environment(self, home: Path | None = None) -> dict[str, str]:
+        """De volledige omgeving van het CLI-proces: alleen deze drie variabelen. `home` is
+        standaard de loginmap."""
+        home = self._login if home is None else home
+        return {"PATH": _PATH, "HOME": str(home), "CODEX_HOME": str(home)}
 
     def command(self, schema: Path, work: Path, disabled: tuple[str, ...]) -> list[str]:
         """De vaste argumentenlijst: read-only, zonder tools, gebruikersconfiguratie of
@@ -119,7 +125,8 @@ class CodexFigureReader:
         ]
 
     def features_command(self, disabled: tuple[str, ...]) -> list[str]:
-        """`codex features list` met dezelfde instellingen en uitgezette features als de beurt."""
+        """`codex features list` met dezelfde instellingen en uitgezette features als de beurt;
+        zonder gebruikersconfiguratie via een lege map (`_enabled`)."""
         return [self._executable, "features", "list", *_flags(disabled)]
 
     def read(self, request: FigureRequest) -> FigureReading:
@@ -181,20 +188,24 @@ class CodexFigureReader:
             return outcome
 
     def _enabled(self, disabled: tuple[str, ...]) -> frozenset[str] | None:
-        """De aanstaande features volgens `codex features list`; None als de lijst mislukt
-        of een regel niet te lezen is."""
+        """De aanstaande features volgens `codex features list`, zonder gebruikersconfiguratie
+        of regels: een lege map is `HOME`, `CODEX_HOME` en werkmap, zoals de beurt met
+        `--ignore-user-config` en `--ignore-rules` de loginmap alleen voor de login leest.
+        None als de lijst mislukt of een regel niet te lezen is."""
         try:
-            completed = subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
-                self.features_command(disabled),
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                env=self.environment(),
-                timeout=_VERSION_TIMEOUT_SECONDS,
-                check=False,
-            )
+            with tempfile.TemporaryDirectory(prefix="aimm-codex-features-") as empty:
+                completed = subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
+                    self.features_command(disabled),
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=self.environment(Path(empty)),
+                    cwd=empty,
+                    timeout=_VERSION_TIMEOUT_SECONDS,
+                    check=False,
+                )
         except OSError, subprocess.TimeoutExpired:
             return None
         lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]

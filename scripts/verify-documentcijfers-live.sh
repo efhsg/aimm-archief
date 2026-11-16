@@ -5,6 +5,9 @@
 # omgeving. Bouwt de image met een nieuwe AIMM_AI_CLI_REFRESH en zonder vastgezette versie,
 # en toont per CLI de versie naast de nieuwste release in de officiële bron (GitHub-release
 # van Codex, release-manifest van Claude); een verschil laat de proef falen.
+# Daarna, vóór de betaalde import, controleert het met die image de login van elke gekozen
+# provider: `codex login status` met het volume (verwacht `Logged in using ChatGPT`) en één
+# Claude-beurt `Antwoord alleen: ok`; een mislukte controle stopt de proef met een reden.
 # Maakt Ahold Delhaize aan met de esef-identifier 724500C9GNBV20UYRX36 en de eodhd-identifier
 # AD.AS, importeert ESEF-filing 23719 (gratis) en de EODHD-fundamentals (één betaalde
 # data-request, ook met --provider beide), legt de boekjaren 2025 en 2024 vast en bevestigt
@@ -331,6 +334,24 @@ for cli in codex claude; do
     [ -n "$installed" ] && [ "$installed" = "$latest" ] ||
         fail "$cli in de image (${installed:-onbekend}) is niet de nieuwste release (${latest:-onbekend})"
 done
+
+# Vóór de betaalde EODHD-request: een mislukte login stopt de proef met een reden.
+begin "Logins met de image van deze werkboom, vóór de betaalde import"
+case " $providers " in *" codex "*)
+    run dc run --rm --no-deps -T -e HOME=/data/codex -e CODEX_HOME=/data/codex api \
+        codex login status || fail "Codex-login ongeldig: codex login status exit $rc; maak" \
+        "de login opnieuw met sh scripts/verify-documentcijfers-live.sh --login"
+    grep -qF 'Logged in using ChatGPT' "$out" || fail "Codex-login ongeldig: verwacht" \
+        "'Logged in using ChatGPT'; maak de login opnieuw met --login"
+esac
+case " $providers " in *" claude "*)
+    # Het token komt alleen uit de omgeving van de dienst api (compose.yaml).
+    run dc run --rm --no-deps -T api sh -c \
+        'CLAUDE_CONFIG_DIR=$(mktemp -d) exec claude -p "Antwoord alleen: ok" --tools ""' ||
+        fail "Claude-login ongeldig: claude -p exit $rc; maak een nieuw token met claude setup-token"
+    grep -qixE 'ok\.?' "$out" || fail "Claude-login ongeldig: verwacht 'ok'; maak een nieuw" \
+        "token met claude setup-token"
+esac
 
 begin "Database, migratie, API en effect $code met esef-identifier $lei"
 set -- $providers

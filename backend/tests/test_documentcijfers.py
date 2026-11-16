@@ -22,7 +22,7 @@ import pytest
 
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
-from aimm.evidence.adapters.figure_prompt import SCHEMA
+from aimm.evidence.adapters.figure_prompt import SCHEMA, proposals
 from aimm.evidence.api import without_active_figures
 from aimm.evidence.catalog import CATALOG
 from aimm.evidence.completeness import current_choices
@@ -412,6 +412,36 @@ def test_ma4_een_nieuwe_feature_buiten_de_lijst_gaat_uit_en_de_beurt_start(
     assert [turn[i + 1] for i, part in enumerate(turn) if part == "--disable"] == ["new_tool"]
 
 
+def test_ma4_de_featurecontrole_negeert_de_gebruikersconfiguratie_zoals_de_beurt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review R1-F1: `features.shell_tool=false` in de loginmap verborg `shell_tool` voor de
+    # lijst, terwijl de beurt die configuratie negeert en de tool dan aan had.
+    (tmp_path / "config.toml").write_text("[features]\nshell_tool = false\n", encoding="utf-8")
+    (tmp_path / "auth.json").write_text("{}", encoding="utf-8")
+    turns: list[list[str]] = []
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if command[1:] == ["--version"]:
+            return subprocess.CompletedProcess(command, 0, "codex-cli 0.169.0\n", "")
+        if command[1:3] == ["features", "list"]:
+            # Zoals de CLI: de gebruikersconfiguratie uit CODEX_HOME telt mee.
+            config = Path(kwargs["env"]["CODEX_HOME"], "config.toml")
+            off = {command[i + 1] for i, part in enumerate(command) if part == "--disable"}
+            hidden = config.is_file() and "shell_tool = false" in config.read_text()
+            state = "false" if hidden or "shell_tool" in off else "true"
+            return subprocess.CompletedProcess(command, 0, _features(shell_tool=state), "")
+        turns.append(command)
+        return subprocess.CompletedProcess(command, 0, _events(_message('{"values": []}')), "")
+
+    monkeypatch.setattr("aimm.evidence.adapters.codex.subprocess.run", fake_run)
+
+    assert CodexFigureReader(tmp_path).read(_REQUEST).reason is None
+    (turn,) = turns
+    assert "--ignore-user-config" in turn
+    assert [turn[i + 1] for i, part in enumerate(turn) if part == "--disable"] == ["shell_tool"]
+
+
 @pytest.mark.parametrize(
     ("listing", "reason"),
     [
@@ -549,6 +579,25 @@ def test_ma3_een_mislukt_of_ongeldig_claude_resultaat_geeft_een_vaste_reden(
     assert result.proposals == ()
 
 
+def _schema_value(**fields: Any) -> dict[str, Any]:
+    """Een voorstel volgens het schema; `fields` vervangt of voegt toe."""
+    base = {
+        "concept": "netto_omzet",
+        "period": "2025",
+        "page": 1,
+        "label": "Netto-omzet",
+        "column": "2025",
+        "shown": "1,234",
+        "scale": 1_000_000,
+        "currency": "EUR",
+    }
+    return base | fields
+
+
+def test_een_geldig_voorstel_volgens_het_schema_wordt_gelezen() -> None:
+    assert len(proposals({"values": [_schema_value()]}) or ()) == 1
+
+
 def _events(*events: dict[str, Any]) -> str:
     return "".join(json.dumps(event) + "\n" for event in events)
 
@@ -570,6 +619,11 @@ def _message(text: str) -> dict[str, Any]:
         ),
         (0, _events(_message("geen JSON"))),  # ongeldige JSON van het model
         (0, _events(_message('{"values": [{"concept": "netto_omzet"}]}'))),  # buiten het schema
+        # Review R1-F2: een extra veld, een schaal buiten de lijst, of één ongeldig voorstel
+        # naast een geldig: de hele run mislukt, zonder gedeeltelijke waarnemingen.
+        (0, _events(_message(json.dumps({"values": [], "extra": 1})))),
+        (0, _events(_message(json.dumps({"values": [_schema_value(scale=42)]})))),
+        (0, _events(_message(json.dumps({"values": [_schema_value(), _schema_value(scale=42)]})))),
         (1, _events({"type": "turn.failed", "error": {"message": "fout"}})),  # CLI-fout
     ],
 )

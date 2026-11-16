@@ -124,7 +124,7 @@ live-proef. Daarna aangescherpt na drie specreviews (AP, AP2, AP3) en een eigen 
   EODHD-sleutel ook de laatste niet-lege `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de hoofdmap,
   op dezelfde manier en zonder de waarde te tonen. `.claude/rules/security.md` noemt beide. Dit
   geldt vanaf de volgende worktree; die van deze run krijgt het token met de hand (Acceptatietest
-  eigenaar, stap 3).
+  eigenaar, stap 1).
 - **Live-proef.** `scripts/verify-documentcijfers-live.sh` krijgt `--provider codex|claude|beide`
   (standaard `beide`):
   - Met `beide` draait één import, dus één betaalde EODHD-request. Daarna leest het script het
@@ -134,6 +134,11 @@ live-proef. Daarna aangescherpt na drie specreviews (AP, AP2, AP3) en een eigen 
     document in, via de bestaande intrekroute. Daarna telt het per provider alleen waarnemingen
     met de `run_id` van díe run. Waarden van een eerdere run tellen dus niet als bewijs.
   - Het script geeft `CLAUDE_CODE_OAUTH_TOKEN` alleen via de omgeving door, zoals de EODHD-sleutel.
+  - Vóór de import controleert het script de login van elke gekozen provider, met de image van de
+    branch in het wegwerpproject: `codex login status` met het volume `aimm-codex` (verwacht
+    `Logged in using ChatGPT`) en één Claude-beurt `Antwoord alleen: ok` met
+    `CLAUDE_CODE_OAUTH_TOKEN` (verwacht `ok`). Een mislukte controle stopt het script met een
+    reden, vóór de betaalde EODHD-request.
   - Voor `underlying_bedrijfsresultaat` gelden p. 6 en p. 30 allebei (run 164).
   - Het script controleert dat het token in geen enkel log staat.
   - Het script toont per provider de CLI-versie.
@@ -182,25 +187,19 @@ live-proef. Daarna aangescherpt na drie specreviews (AP, AP2, AP3) en een eigen 
 
 ## Acceptatietest eigenaar
 
-De Codex-login en het Claude-token bestaan al (16 november 2026); stap 1 en 2 controleren ze
-alleen. Faalt een van beide, dan maakt Erwin de login opnieuw met
+De Codex-login en het Claude-token bestaan al (16 november 2026); het live-script controleert ze
+vóór de import (Resultaat → Live-proef). Faalt een van beide, dan maakt Erwin de login opnieuw met
 `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-documentcijfers-live.sh --login`
 of een nieuw token met `claude setup-token`.
 
 1. De agent draait
-   `DOCKER_HOST=unix:///run/pma-docker/docker.sock docker run --rm -v aimm-codex:/data/codex -e CODEX_HOME=/data/codex --entrypoint codex aimm-dev-backend login status`.
-   Verwacht: `Logged in using ChatGPT`.
-2. De agent draait met het token uit de `.env` van de worktree
-   `CLAUDE_CONFIG_DIR=$(mktemp -d) CLAUDE_CODE_OAUTH_TOKEN="$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' .env | tail -n 1)" claude -p "Antwoord alleen: ok" --tools ""`
-   in de worktree. Verwacht: `ok`.
-3. De agent draait
    `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-documentcijfers-live.sh`
    op de branchcode, met `EODHD_API_KEY` en `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de
    worktree. Die worktree is gemaakt met de versie van `compose-setup.sh` op main, die het token
-   nog niet kopieert; Erwin zet het daarom vóór stap 2 met dezelfde regel in de `.env` van de
-   worktree.
-   Verwacht: exit 0 en de regels van Meetbare acceptatie 5 en 6. `scripts/update-ai-clis.sh` draait
-   pas na de release, in de hoofdmap; `deploy.sh` weigert in een worktree.
+   nog niet kopieert; Erwin zet het daarom vóór deze stap in de `.env` van de worktree.
+   Verwacht: geslaagde logincontroles vóór de import, exit 0 en de regels van Meetbare
+   acceptatie 5 en 6. `scripts/update-ai-clis.sh` draait pas na de release, in de hoofdmap;
+   `deploy.sh` weigert in een worktree.
 
 ## Budget
 
