@@ -53,8 +53,8 @@ dienen, en drie selectieregels die een script laten draaien voor paden die zijn 
   `verify-1b` alleen nog via de bestanden die het gebruikt (`docker/*.Dockerfile`,
   `docker/db-init.sh`, `docker/setup-env.sh`). `frontend/next.config.ts` selecteert
   `verify-1b`, omdat de proxy daar staat.
-- README, `testing.md` (het voorbeeld van een live-script) en het implementatieplan noemen de
-  verwijderde scripts niet meer.
+- README en de andere documenten buiten de geschiedenis noemen de verwijderde scripts niet
+  meer (Meetbare acceptatie 1).
 - Het verslag noemt per verify-script de duur vóór en na (uit de logs), en per verwijderde stap
   de reden of de controle die de eigenschap nu dekt.
 
