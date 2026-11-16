@@ -185,3 +185,36 @@ als duizendtal gezien, `income1 994`; de bindingscontrole begint nu na het label
   `AIMM_CODEX_EXTERNAL=true` zetten; zonder die regels mislukt cijfers lezen op aimm-dev met
   de reden "geen Codex-login".
 - Beoordeelbare acceptatie (de vindplaats opent de juiste pagina) is niet bekeken.
+
+## Herstelronde 3
+
+Start op `15935b0`; codecommit `cbb6ba4`.
+
+- **R3-F1** (`figures.py`, `_uncertain`): `pdftotext -layout` scheidt tabelkolommen met brede
+  witruimte. Na normalisatie werd `994   958` daardoor `994 958`, een geldig getal met
+  spatiescheiding, en werd `994` (p. 6) en `733` (p. 13) afgewezen. Geschonden regel: Meetbare
+  acceptatie 7 en de paginabinding uit Resultaat → Controle per waarde. Herstel: groepeert de
+  regel na het label al duizendtallen met `,`, `.` of een apostrof (volgens de getalnotatie,
+  zoals `3,734`), dan is een spatie op die regel een kolomgrens. Zonder zo'n getal blijft de
+  bestaande afwijzing gelden (`1 234`, `1  234`, `1 234 1 100,5`). Teken-onzekerheid
+  (`- 56`, `(` of `)` ernaast) is ongewijzigd.
+- Test: de echte regels van p. 6 en p. 13 staan als geldige gevallen in
+  `test_ma1_regel_kolomkop_…_geven_de_waarde`; `1 234 1 100,5` is een extra afwijsgeval. Eerst
+  rood (1 failed), na de fix groen.
+- Proef op de PDF met SHA-256 `175a4dce…abbd`, tekst via `pdftotext -enc UTF-8 -layout` uit de
+  backendimage, zonder database of CLI: `check_figure` geeft voor MA 7
+  `994` p. 6 → 994000000, `3,734` p. 6 → 3734000000, `733` p. 13 → 733000000 en
+  `2,701` p. 17 → 2701000000.
+
+| Commando | Exit | Beslissende uitvoer |
+|---|---|---|
+| `uv run pytest -q tests/test_documentcijfers.py` | 0 | 28 passed |
+| `sh scripts/verify-select.sh 15935b0` | 0 | alleen `check.sh` en `test`; beide draait de server |
+
+Open punt: op een regel die met `,` of `.` groepeert, wordt een spatie niet meer als
+duizendtalscheiding gezien. Een regel die beide notaties mengt (`1 234   5,678`) kan dus `234`
+binden. De getalnotatie van de spec leest `5,678` zelf als duizendtal; zo'n regel is in één
+document niet te verwachten.
+
+Zelfcontrole: 1 punt hersteld (Correct: een te lange testregel na de eerste commit; commit
+aangepast).
