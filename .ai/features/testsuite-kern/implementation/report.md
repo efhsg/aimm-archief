@@ -47,10 +47,10 @@ faalt (401, geen 500). Die test staat ongewijzigd terug.
 | Test, script of stap | Uitkomst | Reden of dekkende test |
 |---|---|---|
 | `frontend/tests/smoke.spec.ts` (de ene Playwright-test): vergrendelde kaart zonder menu, onjuiste sleutel, ontgrendelen, tabel en tabbladen, hernoemen met fout en herstel, telefoonbreedte, verwijderen met getypte naam, vergrendelen | verwijderd | zichtbaar (keuze 1). De toegangsgrens erin (401 bij foute sleutel, cookie `HttpOnly`/`Strict`/`Path=/api/v1`, vergrendelen) dekken `test_http.py` en de toegangsstap van `verify-1b.sh`; hernoemen en ongeldige namen de stap "Databasecontract" van `verify-1b.sh`; verwijderen van een dossier `test_security_delete_integration.py` |
-| `frontend/tests/document-reader.ts` | verwijderd | zichtbaar (documentlezer met nagebootste API). Tekst en passages: `test_document_text.py`, `test_document_text_integration.py` |
+| `frontend/tests/document-reader.ts` | verwijderd | zichtbaar (documentlezer met nagebootste API). Tekst en passages: `test_document_text.py`, `test_document_text_integration.py`. Het invoerbehoud van een open blok in Bevestiging bij een mislukte herlezing en Opnieuw proberen: `scripts/verify-invoerbehoud.sh` (proef bevestiging) |
 | `frontend/tests/overview.ts` | verwijderd | zichtbaar (overzicht, Te doen, Dekking, laadtoestanden met nagebootste API). De rekenregels erachter: `test_snapshot.py`, `test_market_summary.py`, `test_evidence_volledigheid.py` |
 | `frontend/tests/company-imports.ts` | verwijderd | zichtbaar (welke notering de knop kiest, status na herlezen). Import per notering zonder dubbele feiten: `test_evidence_integration.py`, `test_import_http_integration.py` |
-| `frontend/tests/notes-lock.ts` | verwijderd | zichtbaar (onopgeslagen tekst in de editor na vergrendelen). Opgeslagen notities: `test_notes_integration.py` (geen ongemerkt overschrijven). Zie open punt 1 |
+| `frontend/tests/notes-lock.ts` | vervangen | `scripts/verify-invoerbehoud.sh` (proef notitie): onopgeslagen tekst overleeft de 401 in de poll en bij opslaan, ontgrendelen, een mislukte herlezing en Opnieuw proberen, en gaat daarna mee bij opslaan. De tabbladwissel en Documenten na ontgrendelen: zichtbaar. Opgeslagen notities: `test_notes_integration.py` |
 | `frontend/playwright.config.ts` | verwijderd | hoort bij de suite |
 | `scripts/e2e.sh` | verwijderd | draaide alleen de smoketest |
 | `scripts/verify-browser.sh` | verwijderd | smoketest en browsermelding: zichtbaar; de API-kant van een onbereikbare API blijft in `verify-1b.sh` |
@@ -93,7 +93,7 @@ faalt (401, geen 500). Die test staat ongewijzigd terug.
 | `test_migrations.py::test_empty_chain_fails` | verwijderd | dubbel (test_migrations.py::test_two_successors_of_one_revision_name_both_heads toetst dezelfde headtelling) |
 | `test_security_identity.py::test_each_share_class_choice_is_stored` | verwijderd | triviaal (een keuzewaarde komt door) |
 | `test_security_identity.py::test_repeated_provider_code_in_request_never_reaches_store` | samengevoegd in test_security_identity.py::test_overlapping_provider_in_request_never_reaches_store (geval `same-code`) | dubbel (zelfde regel: één leverancierscode per invoer) |
-| `test_security_identity.py::test_invalid_identity_never_reaches_store,` gevallen GBX, koerseenheid 0, stuurteken \x80, klasse "gewoon" en "" | verwijderd (5 van 14 gevallen) | dubbel (zelfde regel als de gevallen ZZZ, NaN, \x7f en "Gewone aandelen" in dezelfde test) |
+| `test_security_identity.py::test_invalid_identity_never_reaches_store,` gevallen GBX, stuurteken \x80, klasse "gewoon" en "" | verwijderd (4 van 14 gevallen) | dubbel (zelfde regel als de gevallen ZZZ, \x7f en "Gewone aandelen" in dezelfde test). Koerseenheid 0 staat terug naast NaN: 0 toetst positiviteit, NaN eindigheid |
 | `test_identity_integration.py::test_existing_share_class_outside_the_choices_stays_readable` | verwijderd | zichtbaar (een oude aandelenklasse die niet laadt, toont direct een fout op het scherm; geen gegevens weg) |
 | `test_security_search.py::test_without_key_the_route_reports_that_search_is_not_configured` | verwijderd | triviaal (configuratiewaarde en foutmelding) |
 | `test_security_search.py::test_import_settings_treat_empty_base_url_as_default` | verwijderd | triviaal (configuratiewaarde) |
@@ -124,10 +124,7 @@ Elk testbestand noemt zijn kerneigenschap in de module-docstring. Kort:
 
 ## Open punten
 
-1. `notes-lock.ts` toetste dat onopgeslagen notitietekst in de browser vergrendelen overleeft.
-   Dat raakt dataverlies, maar alleen van invoer die nog niet is opgeslagen, en kan zonder
-   browsertest niet automatisch worden getoetst. Keuze 1 van de spec sluit browsertests uit;
-   ik heb de eigenschap daarom als zichtbaar opgenomen. Erwin beslist of dat klopt.
+1. Opgelost in de herstelronde: zie Herstel na review.
 2. De R4-tak van `completeness.py` (een kwartaalwaarde van de leverancier bij een E-begrip) had
    al vóór deze opdracht geen onderscheidende test: de verwijderde R4-tests gebruikten
    E→D-begrippen. Geen dekking verloren, wel een bestaand gat.
@@ -136,3 +133,40 @@ Elk testbestand noemt zijn kerneigenschap in de module-docstring. Kort:
    fout op het scherm en verliest geen gegevens. Dit is een grensgeval.
 4. Testbestanden importeren helpers uit elkaar (`AHOLD`, `_block_network`, `FakeEodhd` en
    andere); die helpers zijn bewust behouden.
+
+## Herstel na review (R1-F1, R1-F2)
+
+Startcommit van de herstelronde: `2d74928` (merge van eigenaarcommit `27c84cf` uit `main`,
+met de aangepaste keuze 1, Resultaat en Meetbare acceptatie 6). Herstelcommits `3e01b0e` en
+`151740f` (alleen het kopcommentaar van `invoerbehoud.mjs`, zodat acceptatie 1 weer leeg is).
+
+| Bevinding | Herstel |
+|---|---|
+| R1-F1: invoerbehoud zonder automatische controle | Nieuw `scripts/verify-invoerbehoud.sh` met `scripts/invoerbehoud.mjs` in de `e2e`-container, zonder Playwright-testrunner, met de API nagebootst in de browser. Proef notitie uit `notes-lock.ts`; proef bevestiging uit de stap "mislukte herlezing en Opnieuw proberen" van `document-reader.ts`, inclusief de verzonden keuze met dezelfde reden. Alleen `web` en `e2e` starten; geen db of api |
+| R1-F2: koerseenheid 0 | Geval terug in `test_security_identity.py::test_invalid_identity_never_reaches_store`, naast NaN |
+
+`verify-select.sh` koppelt het script aan precies de vijf paden uit de spec
+(`note-editor.tsx`, `document-reader.tsx`, `lock-state.tsx`, `unlock-form.tsx`,
+`api-client.ts`); script en hulpscript selecteren zichzelf via de bestaande regels voor
+`scripts/`. `ui.tsx` staat niet in de koppeling en selecteert het script dus niet.
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Acceptatie 1 | `git grep -nE …` uit de spec, op `151740f` | 1 | geen uitvoer |
+| Koppeling | `sh scripts/verify-select.sh --check` | 0 | `Koppeling volledig: 7 verify-scripts` |
+| Gerichte test | `uv run --frozen pytest -q tests/test_security_identity.py` (in `backend/`) | 0 | `14 passed` |
+| Mutatieproef R1-F2 | idem, met in `securities/api.py:303` tijdelijk ` or listing.quote_unit <= 0` weg (daarna teruggezet, niet gecommit) | 1 | alleen het geval koerseenheid 0 faalt: `1 failed, 13 passed` |
+| Selectie herstel-diff | `sh scripts/verify-select.sh 2d74928` | 0 | `check.sh`, `test`, `verify-invoerbehoud.sh` |
+| Acceptatie 6, proef | `sh scripts/verify-invoerbehoud.sh` op `3e01b0e` | 0 | `GESLAAGD notitie`, `GESLAAGD bevestiging`, `INVOERBEHOUD VERIFICATIE GESLAAGD`, 1 min 16 s; log `artifacts/verify-invoerbehoud-20261116T023609Z.log` |
+| Acceptatie 6, selectie | wegwerpclone op `3e01b0e`, per bestand een commit met één regel erbij, dan `sh scripts/verify-select.sh 3e01b0e` | 0 | `note-editor.tsx`: `check.sh`, `verify-invoerbehoud.sh`; `ui.tsx`: alleen `check.sh` |
+
+`check.sh` en de integratiesuite draait de server na deze stap (testing.md, lus van
+PromptManager). Niet gedaan: een mutatieproef die de proef op invoerbehoud laat falen
+door productiecode te wijzigen; de proef is overgenomen uit tests die op `main` slaagden.
+
+**Open punt.** De proef bevestiging raakt `security-confirmation.tsx` en `security-dossier.tsx`,
+de proef notitie ook `security-notes.tsx` en `security-dossier.tsx`. Een wijziging aan die
+bestanden selecteert het script niet, omdat de spec de selectie tot vijf paden beperkt.
+Erwin kan die paden later toevoegen.
+
+**Zelfcontrole:** geen punten.
