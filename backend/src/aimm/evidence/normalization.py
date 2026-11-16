@@ -516,8 +516,6 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     TaxonomyMapping(
         "operationele_kasstroom", ("ifrs-full:CashFlowsFromUsedInOperatingActivities",), "stroom"
     ),
-    # Bij Ahold dekt deze tag ook immateriële activa: de onderneming gebruikt hem ruimer
-    # dan de naam. De mapping blijft; F2.9 bevestigt de waarde tegen een tweede bron.
     TaxonomyMapping(
         "mutatie_werkkapitaal",
         (
@@ -527,6 +525,8 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
         "stroom",
         "verschil",
     ),
+    # Bij Ahold dekt deze tag ook immateriële activa: de onderneming gebruikt hem ruimer
+    # dan de naam. De mapping blijft; F2.9 bevestigt de waarde tegen een tweede bron.
     TaxonomyMapping(
         "capex_totaal",
         ("ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",),

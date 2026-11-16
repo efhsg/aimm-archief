@@ -268,9 +268,7 @@ def test_mutatie_werkkapitaal_uit_esef_is_het_jaaranker_voor_de_eodhd_kwartalen(
     values = [
         annual,
         eodhd_year("mutatie_werkkapitaal", "164000000"),
-        *quarters(
-            "mutatie_werkkapitaal", ["-466000000", "-29000000", "-286000000", "945000000"]
-        ),
+        *quarters("mutatie_werkkapitaal", ["-466000000", "-29000000", "-286000000", "945000000"]),
     ]
     esef_round = {**rounding(_WC[0]), **rounding(_WC[1])}
 
