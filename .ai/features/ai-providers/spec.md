@@ -11,12 +11,14 @@ niet:
   de regels `AIMM_CODEX_VOLUME` en `AIMM_CODEX_EXTERNAL` mist.
 Daarnaast wil Erwin beide providers ondersteunen. Het chatontwerp (§1) voorziet daarin: "Claude
 volgt via dezelfde kleine adaptergrens".
-**Sluit:** geen acceptatie-ID; een deel van F5.1 voor Claude (login en één beurt) en F5.3.
+**Sluit:** geen acceptatie-ID; een deel van F5.1 voor Claude (login en één beurt).
 **Status:** opgesteld op 16 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
 live-proef. Na de specreview (AP-01–AP-07) dezelfde dag aangescherpt: bewijs per provider-run,
 het herstel van de `.env` van main, `latest` bij herbouw, vervangen van een verlopen token, de
 provider van oude runs, een vaste lijst van Codex-features vóór elke beurt en één weigerregel.
+Na de tweede review (AP2-01–AP2-12) dezelfde dag verder aangescherpt; AP2-13 (inkorten van de
+keuzes) is niet overgenomen.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 **Referentie:** PromptManager, `yii/services/ai/providers/ClaudeCliProvider.php`
 (`buildCommand`, `getProcessEnv`) en `ClaudeUsageIdentity.php` (`unsupported`).
@@ -64,17 +66,20 @@ provider van oude runs, een vaste lijst van Codex-features vóór elke beurt en 
     `AIMM_AI_CLI_REFRESH` haar ververst. Zonder verlies van de cache houdt een gewone deploy dus
     de versie; bij cacheverlies bepaalt de build opnieuw de nieuwste (keuze 4).
   - Het chatontwerp (§1 en §5) noemt nog gepinde CLI's; het krijgt keuze 4 als afwijking.
-- **Bijwerken met één commando.** `sh scripts/update-ai-clis.sh` zet `AIMM_AI_CLI_REFRESH` op het
-  huidige tijdstip en draait `scripts/deploy.sh` (back-up, build, migratie, start), zonder
+- **Bijwerken met één commando.** `sh scripts/update-ai-clis.sh` schrijft `AIMM_AI_CLI_REFRESH`
+  met het huidige tijdstip in `.env` (een bestaande regel wordt vervangen), zodat ook een latere
+  deploy dezelfde laag gebruikt, en draait `scripts/deploy.sh` (back-up, build, migratie, start), zonder
   `deploy.sh` te wijzigen. Daarna toont het de versie van beide CLI's in de draaiende api. Het
   werkt op elke host met een eigen `.env`; voor `aimm-dev` met `DOCKER_HOST` naar de agent-Engine,
   zoals bij de deploy.
 - **Vaste lijst van Codex-features.** Vóór de eerste beurt van een CLI-versie leest de
   Codex-adapter `codex features list` met haar eigen vlaggen. Staat er een feature aan die niet in
   een vaste lijst van toegestane features staat (features zonder tool, zoals `fast_mode`), dan
-  start geen beurt: de run mislukt met de reden "onbekende Codex-feature: <naam>". De uitkomst
-  geldt per CLI-versie en per proces. De lijst staat in de adapter en is afgeleid van de versie
-  van de bouw; `unified_exec` mag aan staan zolang `shell_tool` uit staat. Claude heeft deze
+  start geen beurt: de run mislukt met de reden "onbekende Codex-feature: <naam>". Mislukt
+  `codex features list` zelf of is de uitvoer onleesbaar, dan start ook geen beurt en mislukt de
+  run met de reden "Codex-features onbekend". De uitkomst geldt per CLI-versie en per proces. De
+  lijst staat in de adapter en is afgeleid van de versie van de bouw; `unified_exec` staat erin,
+  want het is niet uit te zetten en heeft zonder `shell_tool` geen tool. Claude heeft deze
   controle niet nodig: `--tools ""` is al een lege lijst van toegestane tools.
 - **Claude-adapter.** Een tweede implementatie van de poort `FigureReader`, naast de
   Codex-adapter. Ze draait één beurt `claude -p` met de vraag via stdin en deze vlaggen:
@@ -82,7 +87,7 @@ provider van oude runs, een vaste lijst van Codex-features vóór elke beurt en 
   - `--tools ""`, `--strict-mcp-config` zonder MCP-configuratie en `--no-session-persistence`;
   - `--setting-sources ""` en `--disable-slash-commands`, zodat geen instellingen, hooks,
     skills of commando's worden geladen;
-  - `--model` uit de configuratie.
+  - `--model` uit `AIMM_CLAUDE_MODEL`, standaard `claude-sonnet-5-5`.
   Geen `--bare`: die modus leest geen OAuth-token en sluit het abonnement dus uit.
   Het proces draait in een lege, tijdelijke werkmap en krijgt alleen `PATH`, een tijdelijke
   `HOME`, een lege tijdelijke `CLAUDE_CONFIG_DIR` en `CLAUDE_CODE_OAUTH_TOKEN`. Zonder token
@@ -90,35 +95,41 @@ provider van oude runs, een vaste lijst van Codex-features vóór elke beurt en 
   `ANTHROPIC_AUTH_TOKEN` of `ANTHROPIC_BASE_URL` in de omgeving van de api, dan weigert de
   adapter met een reden; dit is de enige weigerregel voor die omgeving. Het kindproces krijgt
   geen van de drie, want zijn omgeving is een vaste lijst. Er is dus geen API-sleutelroute.
-  Meldt de JSON-uitvoer meer dan één beurt, een toolaanroep of een geweigerde toolaanroep, dan
-  mislukt de run, net als bij Codex. Bij een fout van de CLI bewaart de run haar korte melding,
-  zonder documenttekst.
+  De adapter leest het eindresultaat van `--output-format json`. De run slaagt alleen als
+  `is_error` onwaar is, `permission_denials` leeg is en `structured_output` voldoet aan het schema;
+  anders mislukt de run, zonder waarneming. Het aantal beurten (`num_turns`) is geen criterium,
+  omdat onbekend is of `--json-schema` daar een beurt aan toevoegt.
+  Redenen bij falen zijn vaste eigen teksten, zoals bij Codex; de run bewaart geen tekst van de
+  CLI. Een fout van de CLI met een authenticatiefout (HTTP 401 of 403, of een verlopen of
+  ingetrokken token volgens het resultaat) geeft "Claude-login verlopen of ingetrokken"; elke
+  andere fout "fout van de Claude CLI".
 - **Keuze van de provider.** `bootstrap.py` kiest de adapter uit `AIMM_AI_PROVIDER`. Een andere
   waarde laat de api niet starten, met een reden. Een nieuwe migratie geeft de figure-run de kolom
   `provider` en zet die bij bestaande runs op `codex`. Een nieuwe run krijgt de gekozen provider
   bij de start, ook als hij daarna mislukt zonder modelbeurt; die waarde verandert niet meer.
-  Model en CLI-versie blijven leeg zolang geen beurt is uitgevoerd. Het dossier toont bij de run
+  De CLI-versie (`--version`) wordt bij de start vastgelegd, ook als daarna geen beurt volgt; het
+  model blijft leeg zolang geen beurt is uitgevoerd. Is de versie niet te bepalen, dan mislukt de
+  run met een reden. Het dossier toont bij de run
   de provider en het model.
 - **Codex op de juiste Engine.**
   - `docker/setup-env.sh` zet voor de hoofdmap `AIMM_CODEX_VOLUME=aimm-codex` en
     `AIMM_CODEX_EXTERNAL=true`, zodat `aimm-dev` het loginvolume koppelt.
   - `.env.example` en de README noemen dit, met `AIMM_AI_PROVIDER` en `CLAUDE_CODE_OAUTH_TOKEN`.
   - De README noemt het login-commando voor de agent-Engine.
-  - `setup-env.sh` raakt een bestaande `.env` niet aan. Na de release voegt de agent de twee
-    regels daarom eenmalig toe aan de `.env` van main (ze bevatten geen geheim), draait
-    `scripts/deploy.sh` en toont met `docker inspect` dat de api van `aimm-dev` het volume
-    `aimm-codex` koppelt. Daarna kan het projectvolume `aimm-dev-codex` weg.
+  - `setup-env.sh` raakt een bestaande `.env` niet aan. De `.env` van main krijgt de twee regels
+    daarom na de release, in stap 4 van de Acceptatietest eigenaar.
 - **Token in een worktree.** `.promptmanager/compose-setup.sh` geeft een worktree naast de
   EODHD-sleutel ook de laatste niet-lege `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de hoofdmap,
-  op dezelfde manier en zonder de waarde te tonen. `.claude/rules/security.md` noemt beide.
+  op dezelfde manier en zonder de waarde te tonen. `.claude/rules/security.md` noemt beide. Dit
+  geldt vanaf de volgende worktree; die van deze run krijgt het token met de hand (stap 2).
 - **Live-proef.** `scripts/verify-documentcijfers-live.sh` krijgt `--provider codex|claude|beide`
   (standaard `beide`):
   - Met `beide` draait één import, dus één betaalde EODHD-request. Daarna leest het script het
     document met Codex en daarna met Claude, via de knop "Cijfers opnieuw lezen" en een herstart
     van de api met de andere provider.
-  - Het script controleert per provider de waarden die díe run accepteerde (de uitkomst van de
-    run zelf), niet de stand van het dossier. Waarden die een eerdere run achterliet, tellen dus
-    niet als bewijs voor de volgende provider.
+  - Vóór de run van de tweede provider trekt het script de automatische waarnemingen van het
+    document in, via de bestaande intrekroute. Daarna telt het per provider alleen waarnemingen
+    met de `run_id` van díe run. Waarden van een eerdere run tellen dus niet als bewijs.
   - Het script geeft `CLAUDE_CODE_OAUTH_TOKEN` alleen via de omgeving door, zoals de EODHD-sleutel.
   - Voor `underlying_bedrijfsresultaat` gelden p. 6 en p. 30 allebei (run 164).
   - Het script controleert dat het token in geen enkel log staat.
@@ -132,18 +143,20 @@ provider van oude runs, een vaste lijst van Codex-features vóór elke beurt en 
 2. Zonder token, of met `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` of `ANTHROPIC_BASE_URL` in de
    omgeving van de api, eindigt de run `mislukt` met reden. Er komt geen waarneming bij of af.
 3. Een figure-run legt `provider` vast. Een ongeldig antwoord van Claude (geen JSON volgens het
-   schema) eindigt `mislukt` met reden, net als bij Codex. Een uitvoer met meer dan één beurt of
-   met een toolaanroep eindigt ook `mislukt`, zonder waarneming. Na de migratie hebben bestaande
-   runs `codex`; een run die mislukt vóór de beurt, houdt de gekozen provider.
+   schema), `is_error`, of een niet-lege `permission_denials` eindigt `mislukt` met een vaste
+   reden, zonder waarneming en zonder tekst van de CLI. Een authenticatiefout geeft "Claude-login
+   verlopen of ingetrokken". Na de migratie hebben bestaande runs `codex`; een run die mislukt
+   vóór de beurt, houdt de gekozen provider en de CLI-versie.
 4. Meldt `codex features list` een aanstaande feature buiten de vaste lijst, dan start geen beurt
-   en eindigt de run `mislukt` met de naam van die feature.
+   en eindigt de run `mislukt` met de naam van die feature. Mislukt `codex features list` zelf, dan
+   start ook geen beurt en eindigt de run `mislukt` met een reden.
 5. Live, op de agent-Engine, met `--provider beide`: de run van Codex en de run van Claude
-   accepteren elk zelf de vier waarden van de documentcijfers-spec (underlying op p. 6 of p. 30). Het script toont per provider de
-   regels en eindigt met exit 0. Geen token of sleutel staat in een log.
+   accepteren elk zelf de vier waarden van de documentcijfers-spec (underlying op p. 6 of p. 30):
+   het script telt per provider alleen waarnemingen met de `run_id` van die run, na intrekken van
+   de vorige. Het toont per provider de regels en eindigt met exit 0. Geen token of sleutel staat in een log.
 6. De live-proef bouwt de image zonder vastgezette versie, met een nieuwe waarde voor
    `AIMM_AI_CLI_REFRESH`, en toont per CLI de versie. Die is gelijk aan de nieuwste release in de
-   officiële bron op het moment van de build. Met een versie in de
-   omgeving (`AIMM_CODEX_VERSION`) toont ze die versie.
+   officiële bron op het moment van de build.
 
 ## Beoordeelbare acceptatie
 
@@ -156,8 +169,8 @@ provider van oude runs, een vaste lijst van Codex-features vóór elke beurt en 
 - Er is geen API-sleutelroute en geen fallback naar een andere provider. Mislukt de gekozen
   provider, dan mislukt de run.
 - De controle per waarde en de bronregels zijn dezelfde, welke provider ook leest.
-- Een beurt van Codex start alleen als alle aanstaande features in de vaste lijst staan;
-  uitgangen: de beurt, of een mislukte run met de naam van de feature.
+- Een beurt van Codex start alleen als `codex features list` slaagt en alle aanstaande features in
+  de vaste lijst staan; uitgangen: de beurt, of een mislukte run met een reden.
 - Een CLI komt alleen in de image na een geslaagde SHA-256-controle tegen de officiële bron;
   uitgangen: de image met die CLI, of een mislukte build.
 - Een snapshot verandert nooit.
@@ -172,11 +185,15 @@ provider van oude runs, een vaste lijst van Codex-features vóór elke beurt en 
 3. De agent draait
    `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-documentcijfers-live.sh`
    op de branchcode, met `EODHD_API_KEY` en `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de
-   worktree (via `compose-setup.sh`). Stap 1 en 2 gaan daarom vooraf aan het maken van de
-   worktree; staat het token er nog niet, dan zet Erwin het met dezelfde regel in de `.env` van
-   de worktree.
+   worktree. Die worktree is gemaakt met de versie van `compose-setup.sh` op main, die het token
+   nog niet kopieert; Erwin zet het daarom met dezelfde regel in de `.env` van de worktree.
    Verwacht: exit 0 en de regels van Meetbare acceptatie 5 en 6. `scripts/update-ai-clis.sh` draait
    pas na de release, in de hoofdmap; `deploy.sh` weigert in een worktree.
+4. Na de release voegt de agent `AIMM_CODEX_VOLUME=aimm-codex` en `AIMM_CODEX_EXTERNAL=true`
+   toe aan de `.env` van main (geen geheim), zet `AIMM_AI_PROVIDER` en draait `sh scripts/deploy.sh`
+   met `DOCKER_HOST` naar de agent-Engine. Verwacht: `docker inspect aimm-dev-api-1` toont het volume
+   `aimm-codex` op `/data/codex`, en "Cijfers opnieuw lezen" op het Ahold-rapport in het dossier
+   eindigt `gereed`. Erwin bevestigt dat in het dossier. Daarna kan `aimm-dev-codex` weg.
 
 ## Budget
 
