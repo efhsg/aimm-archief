@@ -438,7 +438,7 @@ def test_force_levert_het_eps_blok_en_beide_aantallen_onder_versie_3_zonder_dubb
     fake.add(register_filing("25", "2025-12-28"), json.dumps(document).encode())
     ids = _security(runtime)
     monkeypatch.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 2)
-    monkeypatch.setattr("aimm.evidence.adapters.esef.esef_eps_block", lambda *_: False)
+    monkeypatch.setattr("aimm.evidence.adapters.esef.esef_text_block", lambda *_: False)
     old = _import(runtime, fake, ids[0])
     monkeypatch.undo()
 

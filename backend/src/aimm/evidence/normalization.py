@@ -330,9 +330,11 @@ def _section_currency(section: Mapping[str, object], where: str) -> str:
 
 ReportPeriodKind = Literal["stroom", "stand"]
 # een: één concept; som: alle onderdelen samen, anders niets; verschil: het eerste concept
-# min het tweede, alleen met beide in dezelfde valuta, anders niets; terugval: het eerste
-# concept dat er voor die periode is, ook als nil (dan geen waarneming).
-Combination = Literal["een", "som", "verschil", "terugval"]
+# min de overige, alleen met alle concepten in dezelfde valuta, anders niets; aftrek: het
+# eerste concept min de overige die er zijn (een ontbrekend concept telt als nul), zonder
+# het eerste niets en alleen in één valuta; terugval: het eerste concept dat er voor die
+# periode is, ook als nil (dan geen waarneming).
+Combination = Literal["een", "som", "verschil", "aftrek", "terugval"]
 # Een stroom telt alleen over een boekjaar: 52 of 53 weken of een kalenderjaar.
 _YEAR_DAYS = range(364, 372)
 
@@ -385,6 +387,9 @@ def tagged_financials(
     binnen een rapportage tellen één keer; een verschil binnen een rapportage, of twee
     jaarduren met dezelfde einddatum en een ander begin, maakt de levering ongeldig.
     Tussen rapportages is een verschil een herpresentatie: twee waarnemingen.
+
+    Meerdere regels voor één begrip zijn alternatieven in tabelvolgorde: een volgende regel
+    telt alleen als de eerdere voor die periode geen waarneming gaf en geen nil-feit raakte.
     """
     kinds = {source: mapping.kind for mapping in table for source in mapping.sources}
     found: dict[FactKey, TaggedFact] = {}
@@ -417,17 +422,36 @@ def tagged_financials(
         {(report_id, start, end) for report_id, _, start, end in found},
         key=lambda period: (period[0] or "", period[2]),
     )
+    return tuple(
+        observation
+        for report_id, start, end in periods
+        for observation in _period_observations(table, found, nils, (report_id, start, end))
+    )
+
+
+def _period_observations(
+    table: Sequence[TaxonomyMapping],
+    found: Mapping[FactKey, TaggedFact],
+    nils: set[FactKey],
+    period: tuple[str | None, date | None, date],
+) -> list[FinancialObservation]:
+    """De waarnemingen van één rapportage en periode; per begrip de eerste regel die een
+    waarneming geeft of een nil-feit raakt."""
+    report_id, start, end = period
     observations: list[FinancialObservation] = []
-    for report_id, start, end in periods:
-        for mapping in table:
-            keys = [(report_id, source, start, end) for source in mapping.sources]
-            if mapping.combination == "terugval":
-                keys = next(([key] for key in keys if key in found or key in nils), [])
-            parts = [found.get(key) for key in keys]
-            observation = _combine(mapping, parts)
-            if observation is not None:
-                observations.append(observation)
-    return tuple(observations)
+    decided: set[str] = set()  # begrippen met een waarneming of een geraakt nil-feit
+    for mapping in table:
+        if mapping.concept in decided:
+            continue
+        keys = [(report_id, source, start, end) for source in mapping.sources]
+        if mapping.combination == "terugval":
+            keys = next(([key] for key in keys if key in found or key in nils), [])
+        observation = _combine(mapping, [found.get(key) for key in keys])
+        if observation is not None:
+            observations.append(observation)
+        if observation is not None or any(key in nils for key in keys):
+            decided.add(mapping.concept)
+    return observations
 
 
 def _combine(
@@ -447,10 +471,12 @@ def _combine(
             )
         value = sum((part.value for part in present), Decimal(0))
         path = " + ".join(part.path for part in present)
-    elif mapping.combination == "verschil":
-        if len(present) != 2 or present[0].currency != present[1].currency:
-            return None  # een verschil telt alleen met beide concepten in één valuta
-        value = present[0].value - present[1].value
+    elif mapping.combination in ("verschil", "aftrek"):
+        if parts[0] is None or len({part.currency for part in present}) != 1:
+            return None  # een verschil telt alleen vanaf het eerste concept, in één valuta
+        if mapping.combination == "verschil" and len(present) != len(parts):
+            return None  # een verschil telt alleen met alle concepten
+        value = present[0].value - sum((part.value for part in present[1:]), Decimal(0))
         path = " - ".join(part.path for part in present)
     else:
         value, path = present[0].value, present[0].path
@@ -473,22 +499,30 @@ def _combine(
 # van een concept is een mappingbesluit per begrip, tot dan vangt F2.9 het op (ESEF telt
 # pas als een tweede bron hetzelfde zegt). Uitgaven en lasten staan positief, net als in
 # de catalogus; er is geen omrekening. Bewust niet gemapt, met reden uit de proef:
-# - `afschrijvingen_amortisatie`: alleen inclusief impairments getagd.
 # - `leaseverplichtingen`: zit in de overige financiële verplichtingen.
 # - `aandelen_uitstaand`: niet getagd.
-# - `inkoop_eigen_aandelen`: de catalogus vraagt netto inkoop (inkoop min uitgifte), en
-#   `PaymentsToAcquireOrRedeemEntitysShares` is alleen de bruto betaling. Ahold tagt geen
-#   uitgiftepost; een ontbrekende uitgifte is geen bewezen nul.
 # - De netto mutatie van kortlopende schuld
 #   (`CashFlowsFromUsedInIncreaseDecreaseInCurrentBorrowings`): `opname_schuld` en
 #   `aflossing_schuld` zijn bruto; een netto mutatie is geen opname of aflossing.
 # `InterestExpenseOnLeaseLiabilities` telt twee keer: als `leaserente` en als deel van
-# `rentelasten_totaal`.
+# `rentelasten_totaal`. `EquityAttributableToOwnersOfParent` telt als `eigen_vermogen` en
+# in de afleiding van `minderheidsbelangen`.
+# `afschrijvingen_amortisatie` zonder tag komt uit het tekstblok met de kosten naar aard
+# (`expense_depreciation`, esef-toelichtingen).
 IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     TaxonomyMapping("netto_omzet", ("ifrs-full:Revenue",), "stroom"),
     TaxonomyMapping("brutomarge", ("ifrs-full:GrossProfit",), "stroom"),
     TaxonomyMapping(
         "bedrijfsresultaat_ifrs", ("ifrs-full:ProfitLossFromOperatingActivities",), "stroom"
+    ),
+    TaxonomyMapping(
+        "afschrijvingen_amortisatie", ("ifrs-full:DepreciationAndAmortisationExpense",), "stroom"
+    ),
+    TaxonomyMapping(
+        "afschrijvingen_amortisatie",
+        ("ifrs-full:DepreciationExpense", "ifrs-full:AmortisationExpense"),
+        "stroom",
+        "som",
     ),
     TaxonomyMapping(
         "aandelengebaseerde_beloning", ("ifrs-full:AdjustmentsForSharebasedPayments",), "stroom"
@@ -540,6 +574,19 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     TaxonomyMapping(
         "betaald_dividend", ("ifrs-full:DividendsPaidClassifiedAsFinancingActivities",), "stroom"
     ),
+    # Netto inkoop: inkoop min de getagde uitgifte. ESEF tagt elk getal van de primaire
+    # overzichten, dus een niet-getagde uitgifte is nul (keuze 1 van esef-toelichtingen);
+    # restrisico is een uitgifte onder de overige financieringsstromen.
+    TaxonomyMapping(
+        "inkoop_eigen_aandelen",
+        (
+            "ifrs-full:PaymentsToAcquireOrRedeemEntitysShares",
+            "ifrs-full:ProceedsFromIssuingShares",
+            "ifrs-full:ProceedsFromSaleOrIssueOfTreasuryShares",
+        ),
+        "stroom",
+        "aftrek",
+    ),
     TaxonomyMapping(
         "opname_schuld",
         ("ifrs-full:ProceedsFromBorrowingsClassifiedAsFinancingActivities",),
@@ -567,6 +614,20 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
         "schulden_aan_leveranciers", ("ifrs-full:TradeAndOtherCurrentPayables",), "stand"
     ),
     TaxonomyMapping("eigen_vermogen", ("ifrs-full:EquityAttributableToOwnersOfParent",), "stand"),
+    # Getagd, anders het restant van de balans: passiva min vreemd vermogen min het eigen
+    # vermogen van de aandeelhouders, alleen met alle vier.
+    TaxonomyMapping("minderheidsbelangen", ("ifrs-full:NoncontrollingInterests",), "stand"),
+    TaxonomyMapping(
+        "minderheidsbelangen",
+        (
+            "ifrs-full:EquityAndLiabilities",
+            "ifrs-full:NoncurrentLiabilities",
+            "ifrs-full:CurrentLiabilities",
+            "ifrs-full:EquityAttributableToOwnersOfParent",
+        ),
+        "stand",
+        "verschil",
+    ),
 )
 
 # Een concept telt alleen uit de IFRS-namespace (welk jaar ook), nooit op het voorvoegsel.
@@ -595,7 +656,10 @@ def _esef(payload: object, _: str) -> NormalizedFacts:
         elif fact is not None:
             nil.append(fact)
     financials = tagged_financials(tagged, IFRS_ESEF, nil)
-    return NormalizedFacts(financials=financials + weighted_shares(namespaces, facts))
+    depreciation = expense_depreciation(namespaces, facts, financials, nil)
+    return NormalizedFacts(
+        financials=financials + depreciation + weighted_shares(namespaces, facts)
+    )
 
 
 def _esef_fact(
@@ -664,6 +728,8 @@ def esef_rounding(payload_text: str, report_id: str) -> dict[tuple[str, str], De
             distance = None
         known = [d for d in (found.get(key, distance), distance) if d is not None]
         found[key] = min(known, default=None)
+    for amount in _expense_amounts(namespaces, facts):  # het bronpad noemt cel en schaal
+        found[(report_id, amount.path)] = amount.rounding
     return found
 
 
@@ -680,13 +746,14 @@ def esef_mapped(namespaces: object, concept: object) -> bool:
     )
 
 
-def esef_eps_block(namespaces: object, concept: object) -> bool:
-    """Het concept is het tekstblok met de EPS-toelichting; de adapter bewaart alleen dit
-    tekstblok, ongewijzigd, zodat `weighted_shares` reproduceerbaar is."""
+def esef_text_block(namespaces: object, concept: object) -> bool:
+    """Het concept is een tekstblok dat de normalisatie leest: de EPS-toelichting of de
+    kosten naar aard. De adapter bewaart alleen deze tekstblokken, ongewijzigd, zodat
+    `weighted_shares` en `expense_depreciation` reproduceerbaar zijn."""
     return (
         isinstance(namespaces, dict)
         and isinstance(concept, str)
-        and _ifrs_name(namespaces, concept) == _EPS_BLOCK
+        and _ifrs_name(namespaces, concept) in (_EPS_BLOCK, _EXPENSES_BLOCK)
     )
 
 
@@ -1064,10 +1131,12 @@ class _TableCells(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.cells: list[tuple[int, int, int, str]] = []
+        self.widths: list[int] = []  # per cel in `cells`: de colspan
         self._structure: list[str] = []  # open table, tr, td en th, binnenste laatst
         self._open: list[list[int]] = []  # per open tabel: nummer, rij, volgende kolom
         self._text: list[list[str] | None] = []  # per open tabel: tekst van de open cel
         self._at: list[tuple[int, int, int]] = []  # per open tabel: plek van de open cel
+        self._width: list[int] = []  # per open tabel: colspan van de open cel
         self._spanned: list[dict[int, int]] = []  # per open tabel: kolom -> laatste rij bezet
         self._tables = 0
         self._sup = 0
@@ -1079,6 +1148,7 @@ class _TableCells(HTMLParser):
             self._open.append([self._tables, 0, 1])
             self._text.append(None)
             self._at.append((0, 0, 0))
+            self._width.append(1)
             self._spanned.append({})
         elif tag == "tr":
             self._expect("table")
@@ -1099,6 +1169,7 @@ class _TableCells(HTMLParser):
                 for covered in range(column, column + width):
                     spanned[covered] = row + height - 1
             self._at[-1] = (table, row, column)
+            self._width[-1] = width
             self._text[-1] = []
             self._open[-1][2] = column + width
         elif tag in _ROW_GROUPS:
@@ -1114,11 +1185,13 @@ class _TableCells(HTMLParser):
             text = self._text[-1]
             if text is not None:
                 self.cells.append((*self._at[-1], " ".join("".join(text).split())))
+                self.widths.append(self._width[-1])
             self._text[-1] = None
         elif tag == "table":
             self._open.pop()
             self._text.pop()
             self._at.pop()
+            self._width.pop()
             self._spanned.pop()
         elif tag in _ROW_GROUPS:
             self._end_row_group()
@@ -1153,6 +1226,264 @@ def _span(value: str | None, *, zero: int) -> int:
     if value is None or not _PLAIN.fullmatch(value.strip()):
         return 1
     return min(int(value) or zero, _MAX_SPAN)
+
+
+# --- Afschrijvingen uit de toelichting kosten naar aard (esef-toelichtingen) -------------
+# Zonder getagde afschrijvingen telt de rij "Depreciation and amortization" uit het tekstblok
+# met de kosten naar aard: het gepubliceerde totaal (canonieke validatie §3). De kolom en het
+# jaar volgen uit de tabelkop, de eenheid ook. Elke twijfel over rij, jaar, eenheid of getal
+# geeft geen waarneming; een fout in het tekstblok raakt de getagde feiten nooit.
+
+_EXPENSES_BLOCK = "ifrs-full:DisclosureOfExpensesByNatureExplanatory"
+_DEPRECIATION = "afschrijvingen_amortisatie"
+_DEPRECIATION_TAGS = frozenset(
+    source
+    for mapping in IFRS_ESEF
+    if mapping.concept == _DEPRECIATION
+    for source in mapping.sources
+)
+_DEPRECIATION_ROW = re.compile(r"depreciation and amorti[sz]ation", re.IGNORECASE)
+_YEAR_LABEL = re.compile(r"[0-9]{4}")
+# De eenheid uit de tabelkop: "€ million", "EUR thousands", "€m" of "in millions of euros".
+_UNIT = re.compile(
+    r"\(?\s*(?:in\s+)?(?:(?P<currency>\S+?)\s*(?P<scale>[a-z']+)|"
+    r"(?P<scale_of>[a-z']+)\s+of\s+(?P<currency_of>\S+?))\s*\)?",
+    re.IGNORECASE,
+)
+_UNIT_SCALES = {
+    "thousand": 3,
+    "thousands": 3,
+    "'000": 3,
+    "k": 3,
+    "million": 6,
+    "millions": 6,
+    "mln": 6,
+    "m": 6,
+    "billion": 9,
+    "billions": 9,
+    "bn": 9,
+}
+_UNIT_CURRENCIES = {"€": "EUR", "euro": "EUR", "euros": "EUR", "£": "GBP"}
+
+
+@dataclass(frozen=True, slots=True)
+class _BlockAmount:
+    """Een bedrag uit een tabel in een tekstblok, met bronpad en halve afrondingseenheid."""
+
+    start: date
+    end: date
+    value: Decimal
+    currency: str
+    path: str
+    rounding: Decimal
+
+
+def expense_depreciation(
+    namespaces: Mapping[str, object],
+    facts: Mapping[str, object],
+    tagged: Sequence[FinancialObservation],
+    nil: Iterable[FactKey],
+) -> tuple[FinancialObservation, ...]:
+    """`afschrijvingen_amortisatie` per boekjaar uit het tekstblok, alleen voor een boekjaar
+    zonder getagde afschrijvingen (`tagged`) en zonder nil-feit van een afschrijvingstag.
+
+    De waarde is het bedrag zonder teken: de catalogus houdt positief als last.
+    """
+    taken = {(o.period_start, o.provider_key) for o in tagged if o.concept == _DEPRECIATION}
+    taken |= {(start, end) for _, name, start, end in nil if name in _DEPRECIATION_TAGS}
+    return tuple(
+        FinancialObservation(
+            concept=_DEPRECIATION,
+            period_kind="boekjaar",
+            provider_key=amount.end,
+            value=amount.value,
+            unit="bedrag",
+            currency=amount.currency,
+            source_path=amount.path,
+            period_start=amount.start,
+        )
+        for amount in _expense_amounts(namespaces, facts)
+        if (amount.start, amount.end) not in taken
+    )
+
+
+def _expense_amounts(
+    namespaces: Mapping[str, object], facts: Mapping[str, object]
+) -> list[_BlockAmount]:
+    """De afschrijvingen per boekjaar uit alle blokken; twee verschillende bedragen voor één
+    boekjaar geven geen bedrag. Een fout in een blok geeft geen bedrag."""
+    try:
+        periods, blocks = _expense_inputs(namespaces, facts)
+        found: dict[tuple[date, date], list[_BlockAmount]] = {}
+        for where, language, start, end, html in blocks:
+            for amount in _block_depreciation(where, language, (start, end), periods, html):
+                found.setdefault((amount.start, amount.end), []).append(amount)
+    except Exception:  # een fout in het tekstblok raakt de getagde feiten nooit
+        return []
+    return [
+        amounts[0]
+        for amounts in found.values()
+        if len({(a.value, a.currency) for a in amounts}) == 1
+    ]
+
+
+type _Period = tuple[date, date]
+
+
+def _expense_inputs(
+    namespaces: Mapping[str, object], facts: Mapping[str, object]
+) -> tuple[set[_Period], list[tuple[str, str | None, date, date, str]]]:
+    """De jaarduren van de niet-dimensionale feiten, en de blokken over een jaarduur als
+    (bronpad, taal, begin, einde, html)."""
+    periods: set[_Period] = set()
+    blocks: list[tuple[str, str | None, date, date, str]] = []
+    for raw in facts.values():
+        dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
+        if not isinstance(raw, dict) or not isinstance(dimensions, dict):
+            continue
+        concept, period = dimensions.get("concept"), dimensions.get("period")
+        if not isinstance(concept, str) or not isinstance(period, str):
+            continue
+        try:
+            start, end = _xbrl_period(period, "")
+        except InvalidDeliveryError, TypeError, OverflowError:
+            continue
+        if start is None or (end - start).days + 1 not in _YEAR_DAYS:
+            continue
+        if _ifrs_name(namespaces, concept) == _EXPENSES_BLOCK:
+            language, html = dimensions.get("language"), raw.get("value")
+            if _TEXT_ASPECTS.issuperset(dimensions) and isinstance(html, str):
+                kind = language if isinstance(language, str) else None
+                blocks.append((f"{concept} {period}", kind, start, end, html))
+        elif _CORE_ASPECTS.issuperset(dimensions):
+            periods.add((start, end))
+    return periods, blocks
+
+
+def _block_depreciation(
+    where: str, language: str | None, period: _Period, periods: set[_Period], html: str
+) -> list[_BlockAmount]:
+    """De bedragen van de ene rij afschrijvingen in het blok, per jaarkolom van de
+    dichtstbijzijnde kop erboven; het jaar van het blok is het jaar van zijn einddatum."""
+    parser = _TableCells()
+    parser.feed(html)
+    parser.close()
+    rows: dict[tuple[int, int], list[tuple[int, int, str]]] = {}
+    for (table, row, column, text), width in zip(parser.cells, parser.widths, strict=True):
+        rows.setdefault((table, row), []).append((column, width, text))
+    matches = [
+        at for at, cells in rows.items() if any(_DEPRECIATION_ROW.fullmatch(c[2]) for c in cells)
+    ]
+    if len(matches) != 1:
+        return []
+    table, row = matches[0]
+    above = sorted(r for t, r in rows if t == table and r < row)
+    headers = [r for r in above if any(_YEAR_LABEL.fullmatch(c[2]) for c in rows[table, r])]
+    if not headers:
+        return []
+    header = headers[-1]
+    units = {
+        unit
+        for r in above
+        if r <= header
+        for cell in rows[table, r]
+        if (unit := _unit(cell[2])) is not None
+    }
+    if len(units) != 1:
+        return []
+    (currency, scale), english = units.pop(), _english(language)
+    labels = [
+        (c, w, int(text)) for c, w, text in rows[table, header] if _YEAR_LABEL.fullmatch(text)
+    ]
+    years = [label for _, _, label in labels]
+    amounts: list[_BlockAmount] = []
+    for column, width, label in labels:
+        at = _earlier_year(period, period[1].year - label, periods)
+        cells = [
+            (c, text)
+            for c, w, text in rows[table, row]
+            if column <= c and c + w <= column + width and text
+        ]
+        if years.count(label) != 1 or at is None or len(cells) != 1:
+            continue
+        (cell_column, text), amount = cells[0], _amount(cells[0][1], english)
+        if amount is None:
+            continue
+        number, half = amount
+        amounts.append(
+            _BlockAmount(
+                start=at[0],
+                end=at[1],
+                value=_whole(abs(number).scaleb(scale)),
+                currency=currency,
+                path=(
+                    f'{where} tabel {table} rij {row} kolom {cell_column} cel "{text}" '
+                    f"{_TIMES} 10^{scale}"
+                ),
+                rounding=half.scaleb(scale),
+            )
+        )
+    return amounts
+
+
+def _earlier_year(period: _Period, steps: int, periods: set[_Period]) -> _Period | None:
+    """Het boekjaar `steps` jaren vóór `period`: elk eerder boekjaar eindigt de dag vóór het
+    begin van het volgende en is het enige zo; anders None."""
+    if steps < 0:
+        return None
+    for _ in range(steps):
+        before = [p for p in periods if p[1] == period[0] - timedelta(days=1)]
+        if len(before) != 1:
+            return None
+        period = before[0]
+    return period
+
+
+def _unit(text: str) -> tuple[str, int] | None:
+    """Valuta en macht van tien uit een kopcel als "€ million"; anders None."""
+    match = _UNIT.fullmatch(text)
+    if match is None:
+        return None
+    code = match["currency"] or match["currency_of"]
+    scale = _UNIT_SCALES.get((match["scale"] or match["scale_of"]).lower())
+    currency = _UNIT_CURRENCIES.get(code.lower(), code.upper())
+    if scale is None or not _CURRENCY.fullmatch(currency):
+        return None
+    try:
+        Currency(currency)
+    except ValueError:
+        return None
+    return currency, scale
+
+
+def _english(language: str | None) -> bool | None:
+    """Engels: komma scheidt duizendtallen; een andere taal: punt; onbekend: None."""
+    if language is None:
+        return None
+    return language.lower().partition("-")[0] == "en"
+
+
+def _amount(text: str, english: bool | None) -> tuple[Decimal, Decimal] | None:
+    """Het getal van een cel met teken (haakjes of min is negatief) en halve
+    afrondingseenheid, in de schrijfwijze van de taal; onbekende taal: alleen een eenduidig
+    getal. Geen getal of twee lezingen: None."""
+    match = _CELL_NUMBER.fullmatch(text)
+    if match is None or (match[1] is None) != (match[4] is None):
+        return None
+    number = match[3]
+    written: set[str] = set()
+    if _PLAIN.fullmatch(number):
+        written.add(number)
+    if english is not False and _ENGLISH.fullmatch(number):
+        written.add(number.replace(",", ""))
+    if english is not True and _DUTCH.fullmatch(number):
+        written.add(number.replace(".", "").replace(",", "."))
+    if len(written) != 1:
+        return None
+    value = Decimal(written.pop())
+    half = _HALF.scaleb(int(value.as_tuple().exponent))
+    negative = match[1] is not None or match[2] in _NEGATIVE
+    return (-value if negative else value), half
 
 
 # --- Rekencontrole op een opgeslagen filing (esef-leidend-1) -----------------------------

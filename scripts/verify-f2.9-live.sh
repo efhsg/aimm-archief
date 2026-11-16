@@ -9,7 +9,9 @@
 #   EODHD-jaarwaarde zonder ESEF telt automatisch (esef-leidend-2); EODHD-kwartalen van
 #   netto-omzet tellen via de jaarsom, die van de operationele kasstroom 2025 niet
 #   (esef-leidend-3); betaald dividend zonder Q1 en Q4 telt met afgeleide nullen
-#   (esef-leidend-4); de rekencontrole per boekjaar slaagt;
+#   (esef-leidend-4); de rekencontrole per boekjaar slaagt; afschrijvingen en netto inkoop
+#   eigen aandelen 2025 uit ESEF zijn het jaaranker voor hun EODHD-kwartalen en
+#   minderheidsbelangen 2025 komt uit ESEF (esef-toelichtingen);
 # - een eerste snapshot met die waarden;
 # - een documentafwijking: het officiële jaarverslag (gratis, SHA-256 gecontroleerd), een
 #   waarneming van 2895000001 EUR voor resultaat vóór belasting 2025 als correctie op ESEF
@@ -190,7 +192,10 @@ expect_line "REGEL|resultaat_voor_belasting|2025|leidend|ja"
 # EODHD wijkt af voor netto-omzet 2024; ESEF telt, EODHD is informatief.
 expect_line "REGEL|netto_omzet|2024|leidend|ja"
 expect_line "REGEL|netto_omzet|2025|bevestigd|ja"
-# Esef-leidend-2: EODHD zonder ESEF en document telt automatisch.
+# Esef-leidend-2: EODHD zonder ESEF en document telt automatisch; ESEF mapt de
+# leaseverplichtingen niet.
+expect_line "REGEL|leaseverplichtingen|2024-12-29|leidend|ja"
+# Afschrijvingen 2024 uit de toelichting kosten naar aard (3.477 mln); EODHD wijkt af (3.478).
 expect_line "REGEL|afschrijvingen_amortisatie|2024|leidend|ja"
 # Esef-leidend-3: de EODHD-kwartalen van netto-omzet tellen via de jaarsom, die van de
 # operationele kasstroom 2025 niet: ze tellen 4 mln te laag op.
@@ -207,6 +212,16 @@ done
 for quarter in 1 2 3 4; do
     expect_line "REGEL|mutatie_werkkapitaal|2025-Q$quarter|leidend|ja"
 done
+# Esef-toelichtingen: afschrijvingen (toelichting kosten naar aard, 3.586 mln) en netto
+# inkoop eigen aandelen (1.008 mln, geen getagde uitgifte) geven het jaaranker 2025, zodat de
+# EODHD-kwartalen via de jaarsom tellen; minderheidsbelangen 2025 is het restant van de
+# balans (0).
+for concept in afschrijvingen_amortisatie inkoop_eigen_aandelen; do
+    for quarter in 1 2 3 4; do
+        expect_line "REGEL|$concept|2025-Q$quarter|leidend|ja"
+    done
+done
+expect_regex "^REGEL\|minderheidsbelangen\|2025-12-28\|[^|]+\|ja$"
 # Esef-leidend-4: Ahold betaalt dividend in Q2 en Q3; EODHD geeft voor Q1 en Q4 geen
 # waarde. Die zijn een afgeleide nul; alle acht kwartalen van betaald_dividend zijn bruikbaar.
 for year in 2024 2025; do
@@ -233,7 +248,8 @@ api snapshot "$first_snapshot_id"
 expect_line "WAARDE|resultaat_voor_belasting|2025|2895000000|bevestigd|esef|-"
 # De afwijkende EODHD-waarde draagt de opgenomen omzet niet.
 expect_line "WAARDE|netto_omzet|2024|89356000000|bevestigd|esef|-"
-expect_regex "^WAARDE\|afschrijvingen_amortisatie\|2024\|[^|]+\|bevestigd\|eodhd\|-$"
+expect_regex "^WAARDE\|leaseverplichtingen\|2024-12-29\|[^|]+\|bevestigd\|eodhd\|-$"
+expect_line "WAARDE|afschrijvingen_amortisatie|2024|3477000000|bevestigd|esef|-"
 
 begin "Jaarverslag 2025 downloaden (gratis), hash controleren en via de API toevoegen"
 # argv: URL, verwachte SHA-256, effect-ID, bestandsnaam. Wacht tot de extractie klaar is;
