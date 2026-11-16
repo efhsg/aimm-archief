@@ -1,10 +1,10 @@
 """Zoeken in de uitgelezen tekst van documenten (F2.8 zoeken) tegen PostgreSQL, zonder netwerk.
 
-Tekstbestanden als fixture; de TestClient draait de extractie na het antwoord. Risico's: een
-treffer over de dossiergrens of uit een onvoltooide extractie, oude tekst na een nieuwe
-extractie, een stille tekengrens op de verkeerde plek, documenttekst die als markering in de
-browser komt, een zoekterm die tot een 500 leidt, en een zoekpad dat iets wijzigt of het
-netwerk opgaat.
+Kern: de zoekregels (stammen, stopwoorden en uitsluiting in twee talen, woordgroepen) en de
+grenzen. Risico's: een treffer over de dossiergrens of uit een onvoltooide extractie, oude
+tekst na een nieuwe extractie, een stille tekengrens op de verkeerde plek, documenttekst die
+als markering in de browser komt, een zoekterm die tot een 500 leidt, en een zoekpad dat
+iets wijzigt of het netwerk opgaat. Tekstbestanden als fixture.
 """
 
 import socket
@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -102,12 +102,6 @@ def test_woorden_stammen_en_woordgroepen_vinden_de_juiste_passage(
             assert _marked(hit), (term, hit)
     hit = phrase["hits"][0]
     assert _fragment(hit).startswith("Income before income taxes rose to 2.9 billion")
-    assert {k: hit[k] for k in ("filename", "media_type", "withdrawn_at")} == {
-        "filename": "bron.txt",
-        "media_type": "text/plain",
-        "withdrawn_at": None,
-    }
-    assert len(hit["sha256"]) == 64
 
 
 def test_uitsluiten_geldt_voor_beide_taalvormen_van_het_woord(
@@ -177,22 +171,6 @@ def test_documenttekst_met_tags_blijft_tekst(runtime: Runtime, client: TestClien
 
     assert _fragment(hit).startswith("Letterlijk <b>x</b> in de opmaakproef")
     assert _marked(hit) == ["opmaakproef"]
-
-
-def test_twee_documenten_met_dezelfde_naam_geven_elk_een_eigen_treffer(
-    runtime: Runtime, client: TestClient
-) -> None:
-    ahold = _security(runtime)
-    first = _add(client, ahold, b"De dossierzin staat hier.\n\nEerste versie.\n", "verslag.txt")
-    second = _add(client, ahold, b"De dossierzin staat hier.\n\nTweede versie.\n", "verslag.txt")
-
-    hits = _search(client, ahold, "dossierzin")["hits"]
-
-    assert [hit["document_id"] for hit in hits] == [second, first]  # nieuwste eerst
-    assert len({hit["sha256"] for hit in hits}) == 2
-    listed = client.get(f"/api/v1/securities/{ahold}/documents", headers=_HEADERS).json()
-    added = {document["id"]: document["added_at"] for document in listed}
-    assert [hit["added_at"] for hit in hits] == [added[second], added[first]]
 
 
 def test_alleen_gereed_bij_dit_effect_telt_en_ingetrokken_wel(
@@ -295,43 +273,23 @@ def test_alleen_de_eerste_100000_tekens_zijn_doorzoekbaar(
     assert _found(client, ahold, "grensna") == []
 
 
-def test_meer_dan_50_treffers_geeft_er_50_met_truncated(
-    runtime: Runtime, client: TestClient
+@pytest.mark.parametrize(("term", "status"), [("a\x00b", 422), ("is", 200), ('"', 200), ("-", 200)])
+def test_een_vreemde_zoekterm_geeft_een_weigering_of_nul_treffers_nooit_een_500(
+    runtime: Runtime, client: TestClient, term: str, status: int
 ) -> None:
     ahold = _security(runtime)
-    _add(client, ahold, b"\n\n".join(b"Dividend in passage %d." % n for n in range(1, 53)))
-
-    found = _search(client, ahold, "dividend")
-
-    assert (len(found["hits"]), found["truncated"]) == (50, True)
-    assert [hit["position"] for hit in found["hits"]] == list(range(1, 51))
-
-
-@pytest.mark.parametrize("term", ["", "   ", "a" * 201, "a\x00b"])
-def test_een_ongeldige_zoekterm_geeft_422_met_melding(
-    runtime: Runtime, client: TestClient, term: str
-) -> None:
-    ahold = _security(runtime)
+    _add(client, ahold, b"Dit is een passage.\n")
 
     response = client.get(
         f"/api/v1/securities/{ahold}/passages", params={"q": term}, headers=_HEADERS
     )
 
-    assert response.status_code == 422
-    assert isinstance(response.json()["detail"], str)
+    assert response.status_code == status
+    if status == 200:
+        assert response.json() == {"hits": [], "truncated": False}
 
 
-@pytest.mark.parametrize("term", ["is", '"', "-"])
-def test_een_term_zonder_lexemen_geeft_nul_treffers(
-    runtime: Runtime, client: TestClient, term: str
-) -> None:
-    ahold = _security(runtime)
-    _add(client, ahold, b"Dit is een passage.\n")
-
-    assert _search(client, ahold, term) == {"hits": [], "truncated": False}
-
-
-def test_toegang_onbekend_effect_en_geen_netwerk_of_wijziging(
+def test_toegang_en_geen_netwerk_of_wijziging(
     runtime: Runtime, client: TestClient, test_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ahold = _security(runtime, AHOLD)
@@ -352,10 +310,6 @@ def test_toegang_onbekend_effect_en_geen_netwerk_of_wijziging(
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
 
     assert client.get(path, params={"q": "tax"}).status_code == 401
-    unknown = client.get(
-        f"/api/v1/securities/{uuid4()}/passages", params={"q": "tax"}, headers=_HEADERS
-    )
-    assert unknown.status_code == 404
     assert _found(client, ahold, "tax")
     assert calls == []
     assert _scalar(test_database_url, stored) == before

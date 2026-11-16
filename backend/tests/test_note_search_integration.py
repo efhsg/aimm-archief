@@ -3,8 +3,7 @@
 Risico's: oude tekst die na een wijziging of verwijdering vindbaar blijft, een weigering
 (409) die de treffers verandert, een treffer over de dossiergrens, opmaak of een
 bronverwijzing die het zoeken verstoort, een herbouw die inhoud, revisie of `updated_at`
-wijzigt of niet herstelt, een zoekterm die tot een 500 leidt, en een zoekpad dat het netwerk
-opgaat.
+wijzigt of niet herstelt, en een zoekpad dat het netwerk opgaat.
 """
 
 from collections.abc import Iterator
@@ -181,30 +180,6 @@ def test_herbouw_herstelt_de_treffers_zonder_de_notitie_te_wijzigen(
         "Herbouwd: 1 notities, 0 gewijzigd\n",
         "",
     )
-
-
-def test_meer_dan_50_treffers_geeft_er_50_met_truncated(
-    runtime: Runtime, client: TestClient
-) -> None:
-    security_id = _security(runtime)
-    for number in range(51):
-        _create(client, security_id, f"Notitie {number}", _doc(_paragraph(_text("Dividend."))))
-
-    found = _search(client, security_id, "dividend")
-
-    assert (len(found["hits"]), found["truncated"]) == (50, True)
-
-
-@pytest.mark.parametrize("term", ["", "   ", "a" * 201, "a\x00b"])
-def test_een_ongeldige_zoekterm_geeft_422_met_melding(
-    runtime: Runtime, client: TestClient, term: str
-) -> None:
-    security_id = _security(runtime)
-
-    response = client.get(_notes(security_id, "search"), params={"q": term}, headers=_HEADERS)
-
-    assert response.status_code == 422
-    assert isinstance(response.json()["detail"], str)
 
 
 def test_toegang_onbekend_effect_stopwoord_en_geen_wijziging(

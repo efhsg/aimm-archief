@@ -35,29 +35,21 @@ def test_blocks_and_table_rows_become_passages_in_order_without_script_or_style(
         assert hidden not in joined
 
 
-def test_blocks_inside_a_cell_stay_in_one_row_passage() -> None:
-    row = b"<table><tr><td><p>Omzet</p></td><td><div>100</div></td></tr></table>"
-
-    assert html_passages(row, None) == ("Omzet | 100",)
-
-
-def test_a_cell_keeps_its_column_and_inline_tags_do_not_split_a_number() -> None:
+def test_a_cell_keeps_its_column_and_blocks_or_inline_tags_do_not_split_it() -> None:
     table = (
         b"<table><tr><th></th><th>2024</th><th>2025</th><th>2026</th></tr>"
         b"<tr><td>Omzet</td><td>10</td><td></td><td>30</td></tr>"
         b"<tr><td>Winst</td><td>1<strong>00</strong></td><td><span>2</span>5</td><td>"
-        b"<b>-</b>3</td></tr><tr><td> </td><td></td></tr></table>"
+        b"<b>-</b>3</td></tr><tr><td> </td><td></td></tr>"
+        b"<tr><td><p>Marge</p></td><td><div>7</div></td></tr></table>"
     )
 
     assert html_passages(table, None) == (
         "| 2024 | 2025 | 2026",
         "Omzet | 10 |  | 30",
         "Winst | 100 | 25 | -3",
+        "Marge | 7",
     )
-
-
-def test_a_page_with_only_a_script_has_no_passages() -> None:
-    assert html_passages(b"<html><body><script>render()</script></body></html>", None) == ()
 
 
 def test_charset_comes_from_the_document_then_the_meta_tag_then_utf8() -> None:

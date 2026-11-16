@@ -1,4 +1,4 @@
-"""De HTTP-grens zonder PostgreSQL: toegang, en fouten bij een onbereikbare database.
+"""Toegangsgrens zonder PostgreSQL: sleutel, cookie en Origin per route; geen geheim in fouten.
 
 Een request dat de toegangscontrole passeert, eindigt hier in 503: de database is
 onbereikbaar. Zo blijkt dat de controle vóór de use-case zit.

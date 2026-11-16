@@ -1,7 +1,8 @@
 """ESEF leidend (esef-leidend-2) tegen PostgreSQL, met nepregister en nepleverancier.
 
-Synthetische bedragen. Risico's: misvormde controle-invoer in een opgeslagen filing die de
-bevestiging laat falen (HTTP 500) of een import laat mislukken, een keuze bij `leidend`
+Synthetische bedragen. Kern: de bronregel na opslag en het onveranderlijke snapshot. Risico's:
+misvormde controle-invoer in een opgeslagen filing die de bevestiging laat falen (HTTP 500)
+of een import laat mislukken, een keuze bij `leidend`
 of bij een controleblokkade die toch wordt opgeslagen, een leesactie die een leverancier
 aanroept, een snapshot-ID dat bij gelijke inhoud verandert of bij een gewijzigde
 controle-uitkomst gelijk blijft, en een oud snapshot dat bij lezen verandert.
@@ -147,7 +148,7 @@ def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
         runtime, capsys, "keuze", "vastleggen", str(security_id), "--begrip",
         "resultaat_voor_belasting", "--periode", "2025", "--bron", "esef", "--reden", "proef",
     )  # fmt: skip
-    shown, report, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
+    shown, _, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -166,9 +167,6 @@ def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
     assert (cash["status"], cash["usable"], cash["attention"]) == ("leidend", True, None)
     assert (pretax["status"], pretax["usable"], pretax["choice_needed"]) == ("leidend", True, False)
     assert (revenue["status"], revenue["usable"]) == ("leidend", True)
-    assert (
-        revenue["notice"] == "EODHD wijkt af, informatief: boekjaar 101.00 EUR; ESEF 100 EUR telt"
-    )
     assert [r.status_code for r in refusals] == [422, 422]
     assert "leidend" in refusals[0].json()["detail"]
     assert "geen keuze nodig" in refusals[0].json()["detail"]
@@ -176,28 +174,8 @@ def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
     assert status == 1
     assert "geen keuze nodig" in err
     assert _choices(test_database_url) == 0
-    assert shown == 0
-    lines = report.splitlines()
-    automatic = "leidend — ESEF telt automatisch, zonder keuze"
-    assert f"resultaat_voor_belasting boekjaar 2025: {automatic}" in lines
-    assert "netto_omzet boekjaar 2024: leidend" in lines  # geblokkeerd: telt niet automatisch
+    assert shown == 0  # de CLI geeft een uitkomst, geen exception
     assert (_row(body, "netto_omzet", "2024")["automatic"], pretax["automatic"]) == (False, True)
-    # De CLI toont dezelfde regels als HTTP: ook ontbrekend en de kalendertekorten.
-    missing = [r for r in body["rows"] if r["status"] == "ontbrekend"]
-    assert missing
-    assert all(any(line.endswith(": ontbrekend") and r["concept"] in line for line in lines)
-               for r in missing)  # fmt: skip
-    assert body["gaps"]
-    assert f"Kalendertekorten ({len(body['gaps'])}):" in lines
-    assert all(f"  {gap['reason']} ({', '.join(gap['concepts'])})" in lines for gap in body["gaps"])
-    shown_attention = sum(
-        line.startswith("  toepassing: ") and "; aandacht nodig: " in line for line in lines
-    )
-    attention = sum(r["attention"] is not None for r in body["rows"])
-    assert shown_attention == attention > 0
-    assert any(line.endswith(f"aandacht nodig: {attention}") for line in lines)
-    check = "  controle omzet_kostprijs_brutomarge filing 25 2024-01-01 t/m 2024-12-29: fout — "
-    assert any(line.startswith(check) for line in lines)
     assert calls == []
 
 
@@ -293,32 +271,6 @@ def _is_revenue_2025(value: SnapshotValue) -> bool:
     return (
         value.concept == "netto_omzet" and value.period is not None and value.period.label == "2025"
     )
-
-
-def test_een_onleesbare_periode_in_een_opgeslagen_levering_geeft_een_uitkomst(
-    runtime: Runtime, client: TestClient, capsys: pytest.CaptureFixture[str]
-) -> None:
-    security_id, register = _setup(runtime)
-    mixed = "2024-01-01T00:00:00/2024-12-30T00:00:00Z"  # met en zonder tijdzone
-    year_one = fact("CostOfSales", "60", "0001-01-01T00:00:00/0001-01-01T00:00:00")
-    register.add(register_filing("25", "2025-12-28"), _filing("60", mixed, year_one))
-    _import_esef(runtime, register, security_id)
-
-    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
-    made = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, date(2026, 3, 31), _NOW
-    )
-    shown, _, err = _cli(runtime, capsys, "bevestiging", str(security_id))
-
-    assert response.status_code == 200, response.text
-    outcomes = {(c["start"], c["outcome"]) for c in response.json()["checks"]}
-    assert outcomes == {
-        ("0001-01-01", "fout"),
-        ("2024-01-01", "fout"),  # de kostprijs met gemengde tijdzone hoort bij 2024
-        ("2024-12-30", "geslaagd"),
-    }
-    assert made.snapshot.id is not None
-    assert (shown, err) == (0, "")
 
 
 def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(

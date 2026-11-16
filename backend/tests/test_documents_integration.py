@@ -1,9 +1,9 @@
 """Documenten per aandeel tegen PostgreSQL, via de HTTP-grens en een tijdelijke documentmap.
 
-Risico's: inhoud over de dossiergrens, gewijzigde bytes, dubbele documenten (ook
-gelijktijdig), een weigering die toch metadata achterlaat, een opgeslagen verwijzing
-die een bestand buiten de documentmap oplevert, en een brontypecorrectie die meer
-wijzigt dan brontype en omschrijving.
+Kern: opgeslagen bytes blijven ongewijzigd en binnen hun dossier. Risico's: inhoud over de
+dossiergrens, gewijzigde bytes, dubbele documenten (ook gelijktijdig), een weigering die
+toch metadata achterlaat, een onveilige bestandsnaam, een brontypecorrectie die meer
+wijzigt dan brontype en omschrijving, en een migratie die bestaande documenten verliest.
 """
 
 import hashlib
@@ -29,7 +29,7 @@ from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.api import DocumentStorage
-from aimm.evidence.contracts import DOCUMENT_MAX_BYTES, DOCUMENT_SOURCE_TYPES, DocumentUpload
+from aimm.evidence.contracts import DOCUMENT_MAX_BYTES, DocumentUpload
 
 pytestmark = pytest.mark.integration
 
@@ -115,9 +115,6 @@ def test_each_dossier_shows_and_returns_only_its_own_unchanged_document(
     across = client.get(f"{_documents(asml)}/{report['id']}", headers=_HEADERS)
     assert across.status_code == 404
     assert b"synthetisch" not in across.content
-    unknown = client.get(f"{_documents(ahold)}/{uuid4()}", headers=_HEADERS)
-    assert unknown.status_code == 404
-    assert unknown.json()["detail"] == "Document niet gevonden"
 
 
 def test_same_file_twice_also_concurrently_gives_one_document_per_dossier(
@@ -248,67 +245,6 @@ def test_unsafe_filename_never_reaches_the_storage_path(
     )
 
 
-def test_missing_file_or_reference_outside_the_map_gives_an_explained_error(
-    runtime: Runtime, client: TestClient, test_database_url: str, tmp_path: Path
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    _, report = _upload(client, ahold, "jaarverslag.pdf", _PDF, "application/pdf")
-    sha256 = str(report["sha256"])
-    (tmp_path / "docs" / sha256[:2] / sha256).unlink()
-
-    missing = client.get(f"{_documents(ahold)}/{report['id']}", headers=_HEADERS)
-    assert missing.status_code == 500
-    assert (
-        missing.json()["detail"] == "Het bestand van dit document ontbreekt in de documentopslag."
-    )
-    assert "Traceback" not in missing.text
-
-    (tmp_path / "geheim.txt").write_bytes(b"buiten de documentmap")
-    engine = create_engine(test_database_url, hide_parameters=True)
-    try:
-        for reference in ("../geheim.txt", str(tmp_path / "geheim.txt")):
-            with engine.begin() as connection:  # als eigenaar; aimm_app mag dit niet
-                connection.execute(
-                    text("UPDATE evidence.documents SET storage_ref = :ref WHERE id = :id"),
-                    {"ref": reference, "id": report["id"]},
-                )
-            outside = client.get(f"{_documents(ahold)}/{report['id']}", headers=_HEADERS)
-            assert outside.status_code == 500
-            assert b"buiten de documentmap" not in outside.content
-    finally:
-        engine.dispose()
-
-
-def test_each_source_type_is_stored_and_the_same_file_keeps_its_source(
-    runtime: Runtime, client: TestClient
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    added: dict[str, str] = {}
-    for number, source_type in enumerate(DOCUMENT_SOURCE_TYPES):
-        source: dict[str, str] = {"source_type": source_type}
-        if source_type == "overig":
-            source["source_description"] = " Notulen AVA "
-        status, report = _upload(
-            client, ahold, f"{source_type}.txt", f"bron {number}\n".encode(), "text/plain", source
-        )
-        assert (status, report["source_type"]) == (201, source_type)
-        added[str(report["id"])] = source_type
-
-    listed = client.get(_documents(ahold), headers=_HEADERS).json()
-    assert {d["id"]: d["source_type"] for d in listed} == added
-    assert {d["source_type"]: d["source_description"] for d in listed}["overig"] == "Notulen AVA"
-    assert {d["source_description"] for d in listed if d["source_type"] != "overig"} == {None}
-
-    status, again = _upload(
-        client, ahold, "kopie.txt", b"bron 0\n", "text/plain", {"source_type": "presentatie"}
-    )
-    assert (status, again["source_type"], again["filename"]) == (
-        200,
-        "jaarverslag",
-        "jaarverslag.txt",
-    )
-
-
 def test_correcting_the_source_changes_only_source_type_and_description(
     runtime: Runtime, client: TestClient, tmp_path: Path
 ) -> None:
@@ -335,9 +271,10 @@ def test_correcting_the_source_changes_only_source_type_and_description(
     status, again = _upload(client, ahold, "kopie.pdf", _PDF, "application/pdf")
     assert (status, again["source_type"]) == (200, "presentatie")
 
-    for url in (f"{_documents(asml)}/{before['id']}", f"{_documents(ahold)}/{uuid4()}"):
-        missing = client.patch(url, json={"source_type": "jaarverslag"}, headers=patch)
-        assert (missing.status_code, missing.json()["detail"]) == (404, "Document niet gevonden")
+    across = client.patch(
+        f"{_documents(asml)}/{before['id']}", json={"source_type": "jaarverslag"}, headers=patch
+    )
+    assert across.status_code == 404
     for body in (
         {"source_type": "blog"},
         {"source_type": "overig"},

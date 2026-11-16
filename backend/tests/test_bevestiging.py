@@ -185,15 +185,9 @@ def test_koppeling_alleen_via_de_vastgelegde_kalender() -> None:
         ("liquide_middelen", None, date(2025, 12, 28), "leidend"),
     ]
     assert result.uncoupled == (other_start, stand_elsewhere)
-
-
-def test_zonder_kalender_is_alles_niet_gekoppeld() -> None:
-    values = (esef("netto_omzet", "100"), eodhd("netto_omzet", "100"))
-
-    result = confirm((), values)
-
-    assert result.confirmations == ()
-    assert set(result.uncoupled) == set(values)
+    # Zonder kalender koppelt niets.
+    empty = confirm((), [calendar_year, stand])
+    assert (empty.confirmations, set(empty.uncoupled)) == ((), {calendar_year, stand})
 
 
 # --- Koppeling op de einddatum, zonder EODHD-sleutel -----------------------------------
@@ -286,22 +280,18 @@ def document(  # noqa: PLR0913 — de waarnemingsvelden blijven expliciet
     )
 
 
-def test_document_bevestigt_ook_een_kwartaal() -> None:
+def test_document_bevestigt_ook_een_kwartaal_en_alleen_is_een_bron() -> None:
     eodhd_q1 = eodhd("netto_omzet", "100", "kwartaal", date(2025, 3, 31))
 
     (item,) = confirm(CALENDAR, [eodhd_q1], [document("netto_omzet", "100", Q1)]).confirmations
+    (alone,) = confirm(CALENDAR, [], [document("netto_omzet", "100")]).confirmations
 
     assert (item.period, item.status) == (Q1.period, "bevestigd")
     assert [(v.source, v.observation.source_path) for v in item.values] == [
         ("eodhd", "Financials.kwartaal.2025-03-31"),
         ("document", "jaarverslag.pdf p. 3"),
     ]
-
-
-def test_alleen_een_documentwaarde_is_een_bron() -> None:
-    (item,) = confirm(CALENDAR, [], [document("netto_omzet", "100")]).confirmations
-
-    assert (item.period, item.status, item.reason) == (YEAR.period, "één bron", None)
+    assert (alone.period, alone.status, alone.reason) == (YEAR.period, "één bron", None)
 
 
 def test_document_bij_esef_bevestigt_of_is_een_conflict_en_eodhd_blijft_informatief() -> None:

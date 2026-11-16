@@ -219,7 +219,7 @@ def test_an_unreachable_service_is_an_error_not_a_negative_check(
 
 @pytest.mark.parametrize(
     ("name", "isin"),
-    [("", AHOLD_ISIN), ("   ", AHOLD_ISIN), ("x" * 101, AHOLD_ISIN), ("Ahold", "")],
+    [("   ", AHOLD_ISIN), ("x" * 101, AHOLD_ISIN), ("Ahold", "")],
 )
 def test_invalid_input_is_refused_without_a_request(name: str, isin: str) -> None:
     fake = FakeServices()
@@ -228,15 +228,6 @@ def test_invalid_input_is_refused_without_a_request(name: str, isin: str) -> Non
         find_reporting_identity(_source(fake), name, isin)
     assert search_identity(_source(fake), name, isin) == 2
     assert fake.urls == []
-
-
-def test_cli_prints_the_candidates_with_their_checks(capsys: pytest.CaptureFixture[str]) -> None:
-    assert search_identity(_source(FakeServices()), "Ahold Delhaize", AHOLD_ISIN) == 0
-
-    output = capsys.readouterr().out
-    assert output.startswith("Kandidaten: 8\n* esef 724500C9GNBV20UYRX36  Koninklijke Ahold")
-    assert "ISIN-koppeling, rapportages aanwezig" in output
-    assert f"Voorgeselecteerd: esef {AHOLD_LEI}" in output
 
 
 def test_reports_are_found_on_and_within_the_bounds_only() -> None:

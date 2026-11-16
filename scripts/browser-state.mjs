@@ -1,9 +1,9 @@
-// Browsercontrole voor scripts/verify-1b.sh: toont de pagina een verwachte tekst in
+// Browsercontrole voor scripts/verify-f2.6-live.sh: toont de pagina een verwachte tekst in
 // <main>? Draait in de e2e-image in het stacknetwerk; het script komt via stdin:
 //   docker compose run --rm -T e2e node --input-type=module - "<tekst>" [--unlock]
 // Met --unlock ontgrendelt het eerst met AIMM_API_KEY (uit de omgeving, nooit geprint).
-// Uitvoer: "MAIN <zichtbare tekst>" en "PNG <base64>" (screenshot; verify-1b.sh
-// schrijft die naar artifacts/). Exit 1 als de tekst niet verschijnt.
+// Uitvoer: "MAIN <zichtbare tekst>" en "PNG <base64>" (screenshot; het aanroepende
+// script schrijft die naar artifacts/). Exit 1 als de tekst niet verschijnt.
 import { chromium, expect } from "@playwright/test";
 
 const [expected, ...flags] = process.argv.slice(2);

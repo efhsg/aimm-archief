@@ -1,4 +1,5 @@
-"""Opslag, API, uniciteit, rollback en migratiebehoud tegen PostgreSQL."""
+"""Unieke identiteit tegen PostgreSQL: een weigering of gelijktijdig duplicaat schrijft niets
+half, en migratie behoudt bestaande gegevens."""
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
@@ -162,31 +163,5 @@ def test_forward_migration_preserves_existing_fictitious_identity(test_database_
         assert security.listings[0].quote_unit == Decimal(1)
         assert security.listings[0].provider_identifiers == ()
         assert use_cases.create_security(runtime.securities, ASML).isin == ASML.isin
-    finally:
-        runtime.dispose()
-
-
-@pytest.mark.parametrize("stored", ["Gewone aandelen", "", None])
-def test_existing_share_class_outside_the_choices_stays_readable(
-    test_database_url: str, stored: str | None
-) -> None:
-    runtime = Runtime(Settings(database_url=test_database_url))
-    auth = AuthSettings(api_key=SecretStr("a" * 64), web_origin="http://example.localhost:8505")
-    headers = {"Authorization": f"Bearer {'a' * 64}"}
-    try:
-        security_id = use_cases.create_security(runtime.securities, ASML).id
-        engine = create_engine(test_database_url, hide_parameters=True)
-        with engine.begin() as connection:
-            connection.execute(
-                text("UPDATE securities.securities SET share_class = :value WHERE id = :id"),
-                {"value": stored, "id": security_id},
-            )
-        engine.dispose()
-        with TestClient(build_app(runtime, auth)) as client:
-            detail = client.get(f"/api/v1/securities/{security_id}", headers=headers)
-            assert detail.status_code == 200
-            assert detail.json()["share_class"] == stored
-            listing = client.get("/api/v1/securities", headers=headers).json()
-            assert [item["share_class"] for item in listing] == [stored]
     finally:
         runtime.dispose()

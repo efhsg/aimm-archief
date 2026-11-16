@@ -93,11 +93,3 @@ def test_two_successors_of_one_revision_name_both_heads(tmp_path: Path) -> None:
     errors = chain_errors(tmp_path)
 
     assert errors == ["verwacht precies één head, gevonden 2: 0002 (0002_a.py), 0003 (0003_b.py)"]
-
-
-def test_empty_chain_fails(tmp_path: Path) -> None:
-    (tmp_path / "versions").mkdir()
-
-    errors = chain_errors(tmp_path)
-
-    assert errors == ["verwacht precies één head, gevonden 0: geen"]

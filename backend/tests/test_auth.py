@@ -1,3 +1,5 @@
+"""Toegangsgrens: een sessietoken verloopt en geldt alleen bij de sleutel die het uitgaf."""
+
 from aimm.application.auth import issue_session_token, session_token_valid
 
 _KEY = "a" * 64

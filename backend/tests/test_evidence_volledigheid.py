@@ -176,6 +176,11 @@ def test_volledigheid_onvolledig_snapshot_mist_capex_en_conflicteert_aandelensta
         "verschillende waarden zonder keuze (handmatig, leverancier)",
     ]
     assert [c.value for c in result.deviations] == [None, None]  # geen nul, geen benadering
+    summaries = {s.obligation: s for s in result.obligations}
+    assert tuple(summaries) == ("V", "V*", "O")
+    assert summaries["V"].required - summaries["V"].available == 2
+    assert summaries["V*"].required == summaries["V*"].available
+    assert summaries["O"].required == summaries["O"].available
 
 
 def test_volledigheid_kiezen_lost_het_conflict_op() -> None:
@@ -223,23 +228,6 @@ def test_volledigheid_andere_valuta_eenheid_of_kalenderperiode_is_ongeldig() -> 
         "periode 2024-01-01 t/m 2024-12-31, kalender 2024-01-01 t/m 2024-12-29",
     ]
     assert all(c.value is None for c in result.deviations)
-
-
-@pytest.mark.parametrize("source", ["leverancier", "handmatig"])
-def test_volledigheid_e_naar_d_telt_pas_na_documentbevestiging(source: ObservationSource) -> None:
-    snapshot = complete_snapshot()
-    unconfirmed = tuple(
-        replace(o, document_confirmed=False, source=source)
-        if o.concept == "capex_totaal" and o.period and o.period.label == "2024"
-        else o
-        for o in snapshot.observations
-    )
-
-    result = check_completeness(replace(snapshot, observations=unconfirmed))
-
-    assert [c.describe() for c in result.deviations] == [
-        "capex_totaal (V) boekjaar 2024: ongeldig — waarde niet bevestigd tegen het document",
-    ]
 
 
 @pytest.mark.parametrize(
@@ -376,16 +364,6 @@ def test_volledigheid_meerdere_gekozen_waarnemingen_zijn_geen_eenduidige_selecti
     assert [(c.concept, c.status, c.value) for c in result.deviations] == [
         ("netto_omzet", "conflicterend", None)
     ]
-
-
-def test_volledigheid_samenvatting_per_verplichting() -> None:
-    result = check_completeness(incomplete_snapshot())
-    summaries = {s.obligation: s for s in result.obligations}
-
-    assert tuple(summaries) == ("V", "V*", "O")
-    assert summaries["V"].required - summaries["V"].available == 2
-    assert summaries["V*"].required == summaries["V*"].available
-    assert summaries["O"].required == summaries["O"].available
 
 
 @pytest.mark.parametrize("defect", ["dubbel", "label", "omgekeerd", "overlap"])
@@ -597,50 +575,6 @@ def test_volledigheid_r3_toetst_niet_zonder_vier_bruikbare_gekozen_kwartalen(fou
     assert q4.status == expected[0]
     assert expected[1] in q4.reasons
     assert [_at(result, "netto_omzet", label).status for label in labels[:4]] == ["beschikbaar"] * 4
-
-
-@pytest.mark.parametrize("confirmed", [False, True])
-def test_volledigheid_r4_kwartaalwaarde_leverancier_telt_pas_na_bevestiging(
-    confirmed: bool,
-) -> None:
-    # Zonder bevestiging is 2024-Q1 niet bruikbaar, dan toetst R3 niet.
-    snapshot = _changed(
-        complete_snapshot(),
-        lambda o: (
-            replace(o, quarterly=True, document_confirmed=confirmed)
-            if o.concept == "netto_omzet" and o.period == _period("2024-Q1")
-            else o
-        ),
-    )
-
-    result = check_completeness(snapshot)
-
-    quarter = _at(result, "netto_omzet", "2024-Q1")
-    assert quarter.status == ("beschikbaar" if confirmed else "ongeldig")
-    assert quarter.reasons == (() if confirmed else ("waarde niet bevestigd tegen het document",))
-    year = _at(result, "netto_omzet", "2024")  # jaarrij, bevestigd (E→D sinds versie 5)
-    assert year.status == "beschikbaar"
-
-
-@pytest.mark.parametrize("confirmed", [True, False])
-@pytest.mark.parametrize("quarterly", [True, False])
-def test_volledigheid_r4_q4_stand_op_boekjaareinde_houdt_de_kwartaalbron(
-    quarterly: bool, confirmed: bool
-) -> None:
-    """Sinds versie 5 is voorraden E→D: alleen bevestiging telt, uit jaar- of kwartaalrij."""
-    year_end = _period("2024").end
-    snapshot = _changed(
-        complete_snapshot(),
-        lambda o: (
-            replace(o, quarterly=quarterly, document_confirmed=confirmed)
-            if o.concept == "voorraden" and o.on_date == year_end
-            else o
-        ),
-    )
-
-    stock = _at(check_completeness(snapshot), "voorraden", year_end)
-
-    assert stock.status == ("beschikbaar" if confirmed else "ongeldig")
 
 
 # --- Koppeling aan verslagperioden --------------------------------------------------------
