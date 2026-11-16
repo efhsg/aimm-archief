@@ -52,10 +52,11 @@ geselecteerde verify-scripts).
 - **Documentatie**: MVP (§3), chatontwerp (eerste AI-opdracht), README (cijfers en
   Codex-login), `.env.example`, ARCHITECTURE.
 
-Eén keuze binnen de spec: de vraag aan het model laat de eigen automatische waarden van het
-document weg bij het bepalen van "niet bruikbaar". Anders wordt een waarde die het document
-zelf bruikbaar maakte nooit opnieuw gevraagd en kan een tweede run haar niet vervangen
-(Meetbare acceptatie 5).
+De vraag aan het model laat de actieve automatische waarden van hetzelfde document weg bij
+het bepalen van "niet bruikbaar"; handmatige waarden, keuzes en andere bronnen tellen mee.
+Anders wordt een waarde die het document zelf bruikbaar maakte nooit opnieuw gevraagd en kan
+een tweede run haar niet vervangen (Meetbare acceptatie 5). Erwin heeft dit in herstelronde 1
+beslist (R1-F3).
 
 ## Tests
 
@@ -93,7 +94,52 @@ Zelfcontrole: 2 punten hersteld (Correct: verify-1b-mounts en de fixture van
 invoerbehoud volgen het nieuwe contract; Consistent: de vraag laat de eigen automatische
 waarden weg, zodat MA 5 haalbaar is).
 
+## Herstelronde 1
+
+Start op `259dccf`; codecommit `21a69a9`.
+
+- **Rode servercontrole** (mypy `comparison-overlap` in
+  `test_documentcijfers_integration.py:141`): de tupelvergelijking van `Decimal` en `int`
+  is gesplitst in twee asserts. Geen controle verzwakt.
+- **R1-F1** (`figures.py`, `_line_with`): de getoonde tekst moet het volledige getal op de
+  regel zijn. Een `−` (U+2212) direct ervoor wijst af, net als `-`. De tekst mag met een
+  getal over één spatie ervoor of erna geen groter geldig getal vormen (`234` in `1 234`).
+  Twee of meer witruimtes in de bronregel gelden als kolomgrens (`pdftotext -layout`), zodat
+  tabelwaarden geldig blijven. Regressie: de twee reproducties staan als afwijsgevallen in
+  `test_ma1_…_wordt_afgewezen`; de oude `_line_with` accepteert beide (nagegaan met de versie
+  uit `259dccf`).
+- **R1-F2** (`api.py`, `_same_figure`): de identiteit van een automatische waarde omvat ook
+  begin en einde van de periode. Na een kalendercorrectie wordt de oude waarneming in
+  dezelfde transactie ingetrokken ("vervangen") en de nieuwe toegevoegd. Regressie in
+  `test_ma5_…`: dezelfde waarde bij ongewijzigde kalender houdt dezelfde waarneming; na het
+  verschuiven van het boekjaareinde naar 2025-12-31 is er één actieve waarneming met de
+  nieuwe datum en is de oude "vervangen". Zonder de fix faalt die assert.
+- **R1-F3**: geen codewijziging nodig; de vraagselectie negeerde al alleen de automatische
+  waarnemingen van hetzelfde document, zoals de docstring van `figure_request` al zegt. Dit
+  verslag noemt het besluit. De opdracht noemt een aangepaste spec op de actuele main. Die is er
+  niet: lokale `main` (`18df862`), de hoofdmap en `origin/main` (`877e67b`, zonder deze spec)
+  bevatten de oude tekst. `spec.md` is daarom niet gewijzigd; alleen Erwin past haar aan.
+
+| Commando | Exit | Beslissende uitvoer |
+|---|---|---|
+| `uv run pytest -q tests/test_documentcijfers.py` | 0 | 25 passed |
+| `docker compose run --build --rm test pytest -q -m integration tests/test_documentcijfers_integration.py` | 0 | 4 passed (`artifacts/herstel1-integratie-documentcijfers.log`) |
+| idem `-k ma5` met de oude identiteit (tijdelijk, teruggezet) | 1 | assert op `period_end` faalt (`artifacts/herstel1-integratie-zonder-fix.log`) |
+| `sh scripts/verify-select.sh 259dccf` | 0 | check.sh, test, verify-f2.6 |
+| `sh scripts/verify-f2.6.sh` op `21a69a9` | 0 | `F2.6 VERIFICATIE GESLAAGD` (`artifacts/verify-f2.6-20261116T183845Z.log`) |
+
+Zelfcontrole: geen punten. Correct: normaal geval (kolommen met meer spaties, `1,234 1,100`
+op één spatie) en faalgeval (`1 234`, `−56`, `-56`, `(56)`) nagelopen.
+
 ## Open punten
+
+- De nieuwe binding wijst een getal van precies drie cijfers af als er op één spatie een
+  ander getal voor staat, zoals `870` in `994 870`; dat is dubbelzinnig met `994 870` als
+  één getal. Bij `pdftotext -layout` staan kolommen op meer spaties. Bij een tekst- of
+  HTML-document met enkele spaties tussen kolommen wordt zo'n waarde afgewezen, nooit fout
+  gelezen.
+- MA 7 op het Ahold-rapport is na deze wijziging niet opnieuw lokaal nagelopen: `web-fetch`
+  weigert een PDF. De live-proef in de acceptatiefase toetst het.
 
 - `check.sh` en de volledige integratiesuite draait de server; niet lokaal gedraaid.
 - De live-proef (MA 7, Acceptatietest stap 1–3) is niet gedraaid: die vraagt Erwins
