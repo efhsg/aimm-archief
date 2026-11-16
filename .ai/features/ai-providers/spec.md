@@ -18,7 +18,8 @@ live-proef. Na de specreview (AP-01–AP-07) dezelfde dag aangescherpt: bewijs p
 het herstel van de `.env` van main, `latest` bij herbouw, vervangen van een verlopen token, de
 provider van oude runs, een vaste lijst van Codex-features vóór elke beurt en één weigerregel.
 Na de tweede review (AP2-01–AP2-12) dezelfde dag verder aangescherpt; AP2-13 (inkorten van de
-keuzes) is niet overgenomen.
+keuzes) is niet overgenomen. Na de derde review (AP3-01–AP3-04): het herstel van Codex op
+`aimm-dev` gebeurt vóór de bouw, buiten deze spec; stap 4 van de acceptatietest is vervallen.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 **Referentie:** PromptManager, `yii/services/ai/providers/ClaudeCliProvider.php`
 (`buildCommand`, `getProcessEnv`) en `ClaudeUsageIdentity.php` (`unsupported`).
@@ -79,7 +80,8 @@ keuzes) is niet overgenomen.
   `codex features list` zelf of is de uitvoer onleesbaar, dan start ook geen beurt en mislukt de
   run met de reden "Codex-features onbekend". De uitkomst geldt per CLI-versie en per proces. De
   lijst staat in de adapter en is afgeleid van de versie van de bouw; `unified_exec` staat erin,
-  want het is niet uit te zetten en heeft zonder `shell_tool` geen tool. Claude heeft deze
+  want het bleef aan ondanks `--disable unified_exec` en `-c features.unified_exec=false`
+  (controle 16 november 2026, CLI 0.169.0) en heeft zonder `shell_tool` geen tool. Claude heeft deze
   controle niet nodig: `--tools ""` is al een lege lijst van toegestane tools.
 - **Claude-adapter.** Een tweede implementatie van de poort `FigureReader`, naast de
   Codex-adapter. Ze draait één beurt `claude -p` met de vraag via stdin en deze vlaggen:
@@ -102,22 +104,24 @@ keuzes) is niet overgenomen.
   Redenen bij falen zijn vaste eigen teksten, zoals bij Codex; de run bewaart geen tekst van de
   CLI. Een fout van de CLI met een authenticatiefout (HTTP 401 of 403, of een verlopen of
   ingetrokken token volgens het resultaat) geeft "Claude-login verlopen of ingetrokken"; elke
-  andere fout "fout van de Claude CLI".
+  andere fout "fout van de Claude CLI". Bij Claude blijft het veld `items` van de run leeg; de
+  live-proef toetst bij Claude `is_error` en `permission_denials` in plaats van `items`.
 - **Keuze van de provider.** `bootstrap.py` kiest de adapter uit `AIMM_AI_PROVIDER`. Een andere
   waarde laat de api niet starten, met een reden. Een nieuwe migratie geeft de figure-run de kolom
   `provider` en zet die bij bestaande runs op `codex`. Een nieuwe run krijgt de gekozen provider
   bij de start, ook als hij daarna mislukt zonder modelbeurt; die waarde verandert niet meer.
-  De CLI-versie (`--version`) wordt bij de start vastgelegd, ook als daarna geen beurt volgt; het
-  model blijft leeg zolang geen beurt is uitgevoerd. Is de versie niet te bepalen, dan mislukt de
-  run met een reden. Het dossier toont bij de run
+  De adapter legt de CLI-versie (`--version`) vast zodra hij haar bepaalt, vóór de beurt; een run
+  die faalt voordat de adapter aan de beurt is, heeft geen versie. Het model blijft leeg zolang
+  geen beurt is uitgevoerd. Kan de adapter de versie niet bepalen, dan mislukt de run met een
+  reden. Het dossier toont bij de run
   de provider en het model.
 - **Codex op de juiste Engine.**
   - `docker/setup-env.sh` zet voor de hoofdmap `AIMM_CODEX_VOLUME=aimm-codex` en
     `AIMM_CODEX_EXTERNAL=true`, zodat `aimm-dev` het loginvolume koppelt.
   - `.env.example` en de README noemen dit, met `AIMM_AI_PROVIDER` en `CLAUDE_CODE_OAUTH_TOKEN`.
   - De README noemt het login-commando voor de agent-Engine.
-  - `setup-env.sh` raakt een bestaande `.env` niet aan. De `.env` van main krijgt de twee regels
-    daarom na de release, in stap 4 van de Acceptatietest eigenaar.
+  - `setup-env.sh` raakt een bestaande `.env` niet aan. De `.env` van main kreeg de twee regels
+    al vóór de bouw (16 november 2026), met een deploy; dat valt buiten deze spec.
 - **Token in een worktree.** `.promptmanager/compose-setup.sh` geeft een worktree naast de
   EODHD-sleutel ook de laatste niet-lege `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de hoofdmap,
   op dezelfde manier en zonder de waarde te tonen. `.claude/rules/security.md` noemt beide. Dit
@@ -146,7 +150,7 @@ keuzes) is niet overgenomen.
    schema), `is_error`, of een niet-lege `permission_denials` eindigt `mislukt` met een vaste
    reden, zonder waarneming en zonder tekst van de CLI. Een authenticatiefout geeft "Claude-login
    verlopen of ingetrokken". Na de migratie hebben bestaande runs `codex`; een run die mislukt
-   vóór de beurt, houdt de gekozen provider en de CLI-versie.
+   vóór de beurt, houdt de gekozen provider, en de CLI-versie als de adapter die al bepaalde.
 4. Meldt `codex features list` een aanstaande feature buiten de vaste lijst, dan start geen beurt
    en eindigt de run `mislukt` met de naam van die feature. Mislukt `codex features list` zelf, dan
    start ook geen beurt en eindigt de run `mislukt` met een reden.
@@ -189,11 +193,6 @@ keuzes) is niet overgenomen.
    nog niet kopieert; Erwin zet het daarom met dezelfde regel in de `.env` van de worktree.
    Verwacht: exit 0 en de regels van Meetbare acceptatie 5 en 6. `scripts/update-ai-clis.sh` draait
    pas na de release, in de hoofdmap; `deploy.sh` weigert in een worktree.
-4. Na de release voegt de agent `AIMM_CODEX_VOLUME=aimm-codex` en `AIMM_CODEX_EXTERNAL=true`
-   toe aan de `.env` van main (geen geheim), zet `AIMM_AI_PROVIDER` en draait `sh scripts/deploy.sh`
-   met `DOCKER_HOST` naar de agent-Engine. Verwacht: `docker inspect aimm-dev-api-1` toont het volume
-   `aimm-codex` op `/data/codex`, en "Cijfers opnieuw lezen" op het Ahold-rapport in het dossier
-   eindigt `gereed`. Erwin bevestigt dat in het dossier. Daarna kan `aimm-dev-codex` weg.
 
 ## Budget
 
