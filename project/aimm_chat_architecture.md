@@ -70,6 +70,18 @@ op en pas zo nodig het betrokken ontwerp aan; bouw niet alvast de volledige chat
 of runinfrastructuur om de onbewezen aanname heen. Herhaal deze beperkte proef voor
 Claude bij diens aansluiting, met de dan gekozen Claude-route.
 
+### Eerste AI-opdracht: headless cijfers uit documenten
+
+De eerste AI-opdracht in AIMM is de kleinste headless aanroep van de spec documentcijfers:
+één beurt van de gepinde Codex CLI in de backendimage, met de abonnementslogin in het externe
+volume `aimm-codex`. De CLI draait read-only, zonder tools en zonder sessiebestanden, met een
+time-out en een minimale omgeving (`PATH`, `HOME` en de loginmap; geen AIMM-geheim). Ze krijgt
+alleen paginatekst en de vraag, en levert JSON volgens een schema; een toolaanroep in de
+uitvoer laat de beurt mislukken. Evidence controleert elke waarde zelf tegen de paginatekst.
+De run draait als achtergrondtaak in het API-proces, niet in een worker. Daarmee zijn de
+stappen login, beurt en rechten van de CLI-proef hierboven (stap 1 en 5, en de beurt van
+stap 2) gedekt. Sessiehervatting, annulering, worker en chat blijven bij opdracht 14 en 15.
+
 ### Minimale eerste uitvoering
 
 Begin met Codex, één worker en maximaal één actieve AI-opdracht. Realiseer eerst

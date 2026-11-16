@@ -1007,6 +1007,46 @@ Live-proef op aanvraag, in een eigen wegwerpproject en zonder sleutel:
 `sh scripts/verify-document-url-live.sh` (een officiële PDF van Ahold Delhaize, RFC 9110
 als HTML-pagina, en twee geweigerde interne adressen).
 
+## Cijfers uit kwartaalberichten en jaarverslagen
+
+Na een geslaagde tekstextractie van een document met brontype `jaarverslag` of
+`kwartaalbericht` start vanzelf een **figure-run**: één headless beurt van de Codex CLI
+herkent tabelregels voor de vereiste combinaties die nog niet bruikbaar zijn (de eigen
+automatische waarden van het document tellen daarbij niet mee). Evidence accepteert een
+waarde alleen als regellabel en getoond getal samen op één regel van de genoemde pagina
+staan, met kolomkop, valuta en (bij duizend, miljoen of miljard) een schaalwoord, en het getal
+een toegestane notatie heeft. Een geaccepteerde waarde wordt een documentwaarneming met de
+pagina als vindplaats, de reden "Automatisch uit document" en haar bewijs (regel, kolomkop,
+getoonde tekst en schaal); ze telt volgens bronregel `esef-leidend-5`. De documentlijst toont
+per document de status van de laatste run en het aantal geaccepteerde en afgewezen waarden,
+met de reden per afgewezen waarde. **Cijfers opnieuw lezen**
+(`POST /api/v1/securities/{id}/documents/{document_id}/figures`, 202) start een nieuwe run;
+alleen de laatst gestarte run schrijft, en een run trekt alleen een automatische waarde in die
+ze door een andere vervangt (reden "vervangen"). Een mislukte run (CLI-fout, geen login,
+time-out van 15 minuten, ongeldige JSON, een toolaanroep, of meer dan 300.000 tekens) wijzigt
+geen waarneming. Tabellen: `evidence.figure_runs` en het bewijs in
+`evidence.manual_observations` (migratie `0020`).
+
+### Codex-login
+
+De backendimage bevat de gepinde Codex CLI (`docker/backend.Dockerfile`). De CLI draait
+read-only, zonder tools en zonder sessiebestanden, met alleen `PATH`, `HOME` en de loginmap
+in haar omgeving; er is geen API-sleutelroute. De login staat in het externe volume
+`aimm-codex`. Eenmalig, vanuit de hoofdmap of een worktree:
+
+```bash
+sh scripts/verify-documentcijfers-live.sh --login   # bouwt de image, draait codex login --device-auth
+```
+
+Zet daarna in de `.env` van main `AIMM_CODEX_VOLUME=aimm-codex` en `AIMM_CODEX_EXTERNAL=true`
+(`.env.example`), zodat de dienst api van aimm-dev het volume koppelt. Zonder die twee regels
+krijgt elk project een eigen leeg volume en mislukt cijfers lezen met de reden "geen
+Codex-login"; `down --volumes` raakt het externe volume nooit.
+
+Live-proef op aanvraag, met één betaalde EODHD-request:
+`EODHD_API_KEY=… sh scripts/verify-documentcijfers-live.sh` (Ahold Delhaize met het Q4
+2025-rapport; `--keep` laat het wegwerpproject draaien en toont de URL van het dossier).
+
 ## Notities in het dossier (F2.2)
 
 Het onderdeel **Notities** staat in het dossier na Documenten: de lijst met titel en laatst
