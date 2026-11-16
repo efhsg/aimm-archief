@@ -76,15 +76,15 @@ boekjaar vast als één regel met een veilige uitgang: zonder elke review een vo
    2025 en 3477000000 voor 2024, uit het tekstblok.
 2. Een filing met een getagde `DepreciationAndAmortisationExpense` levert die waarde, ook als het
    tekstblok een andere waarde noemt.
-6. Een tabel met de koppen "€ million / Notes / 2025 / 2024" levert 2025 en 2024; een tabel waarin
-   een datarij boven de afschrijvingen "2024 / 2023" bevat, of met alleen jaartallen bij een
-   boekjaar dat eind augustus eindigt, levert voor de betrokken jaren geen waarde.
 3. De filing van Ahold levert `minderheidsbelangen` 0 op 2025-12-28 en op 2024-12-29.
 4. De filing van Ahold levert `inkoop_eigen_aandelen` 1008000000 voor 2025; met een getagde
    uitgifte van 8000000 levert ze 1000000000.
 5. Live bij Ahold: `afschrijvingen_amortisatie` en `inkoop_eigen_aandelen` 2025-Q1 tot en met
    2025-Q4 zijn `leidend` en bruikbaar (via de jaarsom), en `minderheidsbelangen` 2025 is
    bruikbaar.
+6. Een tabel met de koppen "€ million / Notes / 2025 / 2024" levert 2025 en 2024; een tabel waarin
+   een datarij boven de afschrijvingen "2024 / 2023" bevat, of met alleen jaartallen bij een
+   boekjaar dat eind augustus eindigt, levert voor de betrokken jaren geen waarde.
 
 ## Beoordeelbare acceptatie
 
