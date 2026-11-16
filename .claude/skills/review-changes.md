@@ -89,10 +89,9 @@ Pas alleen toe wat de gewijzigde paden raken.
    een eigen `scripts/verify-<stap>.sh`, `verify-1b.sh` niet uitgebreid.
 9. **Dependencies** — alleen uv en pnpm, lockfilediff past bij de manifestwijziging,
    pnpm-isolatie en buildscriptbeleid intact.
-10. **Tests** — volgens `.claude/rules/testing.md` → Alleen de kern testen. Een ontbrekende
-    test is alleen een bevinding bij kernfunctionaliteit. Een nieuwe test voor wat in de UI
-    te zien is of triviaal is, is een bevinding (laag). PostgreSQL-tests hebben marker
-    `integration`.
+10. **Tests** — volg [Alleen de kern testen](../rules/testing.md#alleen-de-kern-testen),
+    ook voor ontbrekende tests en de overgang voor bestaande controles. Een nieuwe test
+    buiten dat beleid is een bevinding (laag).
 11. **Omvang** — alleen wat de taak vraagt; geen generiek framework of lege modules.
 12. **Hergebruik** — zoek voor elke nieuwe functie, helper, script of afspraak een
     bestaand equivalent, zoals in stap 2.3. Een dubbeling is een bevinding (middel);

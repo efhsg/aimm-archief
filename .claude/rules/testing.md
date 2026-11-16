@@ -42,7 +42,8 @@ controles; draai niet standaard alle verify-scripts.
   regel toe aan `verify-select.sh`.
 - Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht
   erom vraagt; `verify-select.sh` selecteert zo'n script nooit.
-- In de lus voert de acceptatiefase de Acceptatietest eigenaar zelfstandig uit.
+- In de lus voert de acceptatiefase het agentdeel van de
+  [Acceptatietest eigenaar](workflow.md#ontwikkelcyclus) uit.
   De bouwer start geen acceptatieomgeving en draait geen live-script uit die test.
   Geselecteerde niet-live verify-scripts draait hij wel, ook als de acceptatietest ze noemt.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
@@ -63,7 +64,8 @@ Erwin is de enige gebruiker en ontwikkelaar en wil snel bouwen. Automatische tes
 beperken zich tot de kern (besluit 16 november 2026). ruff, mypy, TypeScript, ESLint en
 de typedriftcontrole geven de rest van de snelle feedback.
 
-**Wel automatisch testen:** gedrag dat in de UI niet of niet eenvoudig te zien is.
+**Wel automatisch testen:** de onderstaande kernregels, ook als hun uitkomst in de UI
+zichtbaar is.
 
 - Rekenregels en bronregels: normalisatie, volledigheid, afleidingen, toleranties.
 - Dataverlies, gedeeltelijke writes en dubbele effecten; een snapshot dat verandert;
@@ -75,17 +77,24 @@ de typedriftcontrole geven de rest van de snelle feedback.
 
 **Niet automatisch testen:**
 
-- Wat Erwin in de UI ziet: schermen, layout, tabbladen, teksten, foutmeldingen,
-  telefoonbreedte. Geen Playwright-tests, browserproeven of componenttests.
+- De presentatie: schermen, layout, tabbladen, teksten, foutmeldingen,
+  telefoonbreedte. Geen nieuwe Playwright-tests, browserproeven of componenttests.
 - Wat triviaal is en snel opvalt: een veld dat doorkomt, de vertaling van een fout naar
   404 of 422, een configuratiewaarde, frameworkgedrag.
 
 Daarbij gelden deze afspraken:
 
-- Eén test per kernregel, met het kenmerkende normale geval en faalgeval; niet één test
-  per voorbeeld of per Meetbare acceptatie.
-- Een zichtbaar criterium in een spec toetst Erwin met het oog in de
-  acceptatieomgeving; de bouwer schrijft er geen test voor.
+- Gebruik per kernregel de kleinste set testgevallen met een kenmerkend normaal geval
+  en faalgeval. Voeg alleen een geval of testlaag toe als die een andere relevante fout
+  vangt; geen test per voorbeeld of per Meetbare acceptatie.
+- Borg een bugfix in kernfunctionaliteit met een regressietest; voeg alleen een test
+  toe als bestaande dekking de fout niet vangt. Voor andere bugs gelden de uitsluitingen
+  hierboven.
+- Pas dit beleid op bestaande tests toe wanneer de bijbehorende code of tests
+  veranderen; beperk het opruimen tot die tests.
+- Tot zo'n aanpassing blijven geselecteerde bestaande verify-scripts volledig
+  verplicht, ook met presentatiecontroles. Sla een gemengd script niet over; behoud
+  bij aanpassing de kerncontroles.
 - Een ontbrekende test is in een review alleen een bevinding bij kernfunctionaliteit.
 - Tests met PostgreSQL krijgen de marker `integration` en draaien tegen de aparte
   testdatabase. Gebruik ze alleen als de eigenschap de database nodig heeft

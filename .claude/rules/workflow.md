@@ -104,11 +104,12 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 - Lees vóór het voorleggen elke Meetbare acceptatie en elke invariant tegen Resultaat en tegen
   de spec zelf: geen criterium mag Resultaat tegenspreken of door de tekst van de spec falen.
   Meld de uitkomst bij het voorleggen in één regel, zoals bij de zelfcontrole.
-- De **Acceptatietest eigenaar** in een spec is uitvoerbaar door een agent: per stap één
-  commando of handeling met de verwachte uitkomst, zonder plaatshouders, en alleen wat
-  de automatische controles niet bewijzen. Hij draait vóór de merge op de branchcode in
-  een wegwerpproject, nooit op aimm-dev; een echte bron loopt via een live verify-script
-  (voorbeeld `verify-esef-live.sh`), een betaalde sleutel komt uit de omgeving.
+- De **Acceptatietest eigenaar** in een spec beschrijft per stap één commando of handeling
+  met de verwachte uitkomst, zonder plaatshouders, en alleen wat de automatische controles
+  niet bewijzen. De agent voert de niet-visuele stappen uit; Erwin controleert het zichtbare
+  gedrag en bevestigt dit met zijn gewone akkoord. De acceptatie vindt vóór de merge plaats
+  op de branchcode in een wegwerpproject, nooit op aimm-dev; een echte bron loopt via een
+  live verify-script (voorbeeld `verify-esef-live.sh`), een betaalde sleutel komt uit de omgeving.
 - Verwerkt een spec invoer van buiten (een webpagina, een bestand van derden), dan legt
   Meetbare acceptatie vast hoe misvormde of vijandige invoer eindigt (een fout met reden,
   nooit HTTP 500) en welke norm een parser volgt (bijvoorbeeld de HTML-prescan voor de charset).
@@ -142,9 +143,9 @@ budget op, dan kiest Erwin: verhogen of stoppen. De lus werkt in deze volgorde:
    blijven bij de run staan en komen, als ze geldig zijn, in een volgende spec.
 3. Acceptatie op de branch. PromptManager start de eigen omgeving van de loop
    (`.promptmanager/acceptance-start.sh`, testdata uit de seed) en voert de
-   Acceptatietest eigenaar uit, inclusief een live verify-script dat de test noemt; het
-   advies is AKKOORD, ONVOLLEDIG of AFKEUREN. Erwin beslist. Een afkeuring gaat terug naar
-   herstel; de versie bereikt `main` dan niet.
+   agentdeel van de Acceptatietest eigenaar uit, inclusief een live verify-script dat de
+   test noemt; het advies is AKKOORD, ONVOLLEDIG of AFKEUREN. Erwin beslist. Een afkeuring
+   gaat terug naar herstel; de versie bereikt `main` dan niet.
 4. Eén loop tegelijk in de merge- en deployfase van het project; bouwen gebeurt in een
    eigen worktree. De branch wordt bijgewerkt met `main`, daarna `release_command`
    (`scripts/release.sh`: merge, `check.sh`, push, deploy); zie de
