@@ -522,6 +522,23 @@ Securities-model mag na deze validatie worden vervangen
    anders Q1–Q3 elk 13 weken en Q4 de rest. Een kwartaal komt pas in de kalender na
    bevestiging. Een bestaand snapshot behoudt zijn bronregel.
 
+   **Bronregel `esef-leidend-4`** (besluit Erwin, 16 november 2026; spec "Nulkwartalen"):
+   breidt de jaarsom uit voor een begrip met teken `niet-negatief`. Heeft in een afgesloten
+   boekjaar met een jaaranker als onder (1) elk kwartaal óf alleen een bruikbare
+   EODHD-waarde, óf helemaal geen waarde (geen keuze, geen tweede bron, geen conflict), en
+   heeft minstens één kwartaal geen waarde, dan geldt: ligt de som van de aanwezige
+   EODHD-waarden binnen de marge van het jaaranker (dezelfde marge, met alleen de aanwezige
+   kwartalen; zonder aanwezige kwartalen is de som nul), dan zijn de aanwezige kwartalen
+   `leidend` en is elk kwartaal zonder waarde **`afgeleid`** met waarde nul. Twee gelijke
+   aanwezige kwartalen blokkeren dan niet. Omdat het begrip niet negatief kan zijn, is een
+   ontbrekend kwartaal hoogstens de marge, dus nul binnen de afronding; bij een vrij teken
+   kan "som nul" ook +x en −x zijn, en daar geldt de afleiding niet. Een nieuw snapshot neemt
+   een afgeleide nul op met herkomst `afgeleid` en als bronnen het jaaranker en de aanwezige
+   EODHD-kwartalen; R3 telt haar als nul. De melding noemt jaaranker, som, verschil en marge,
+   en dat de ontbrekende kwartalen daaruit nul volgen. In alle andere gevallen geldt
+   `esef-leidend-3`; een actuele keuze gaat altijd voor. Een bestaand snapshot behoudt zijn
+   bronregel.
+
    **Historische grondslag:** vóór deze aanscherping telde ESEF pas bij twee gelijke
    bronsoorten en was ieder bronverschil een conflict. De betekenis van een tag blijft
    per begrip een mappingbesluit:
@@ -578,7 +595,8 @@ eigen lijst. Per snapshot:
    EODHD-waarde vraagt nog steeds een gelijke documentwaarde. Sinds `esef-leidend-2` telt
    een automatisch opgenomen EODHD-jaarwaarde zonder andere bron via de bronregel, ook bij
    verwachte bron E→D; een leveranciersnul blijft onbevestigd. Sinds `esef-leidend-3` geldt
-   dat ook voor EODHD-kwartalen die via de jaarsom tellen. R3: tellen vier gekozen kwartalen
+   dat ook voor EODHD-kwartalen die via de jaarsom tellen, en sinds `esef-leidend-4` voor een
+   afgeleide nul, die als nul telt. R3: tellen vier gekozen kwartalen
    niet binnen de marge van `esef-leidend-3` op tot het gekozen jaar, dan zijn ze
    conflicterend. Het snapshot mag onvolledig blijven; een blokkade houdt nooit het hele
    snapshot tegen.

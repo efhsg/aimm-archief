@@ -719,7 +719,7 @@ const SOURCES: readonly SourceValueInfo["source"][] = ["esef", "eodhd", "documen
 const UNITS: readonly SourceValueInfo["unit"][] = ["bedrag", "aantal"];
 const PERIOD_KINDS: readonly ReportingPeriod["kind"][] = ["boekjaar", "kwartaal", "reeks"];
 const OVERVIEW_STATUSES: readonly ConfirmationRow["status"][] = [
-  "bevestigd", "conflict", "leidend", "één bron", "ontbrekend",
+  "bevestigd", "conflict", "leidend", "één bron", "afgeleid", "ontbrekend",
 ];
 const CHECK_OUTCOMES: readonly FilingCheck["outcome"][] = [
   "geslaagd", "mislukt", "fout", "niet uitvoerbaar",
@@ -917,7 +917,7 @@ function parseSnapshotValue(value: unknown): SnapshotValueInfo {
   return {
     concept: text(item.concept), period: parsePeriod(item.period), on_date: nullableText(item.on_date),
     value: text(item.value), unit: pick(UNITS, item.unit), currency: nullableText(item.currency),
-    origin: pick(["bevestigd", "keuze"] as const, item.origin), sources: list(item.sources, parseSnapshotSource),
+    origin: pick(["bevestigd", "keuze", "afgeleid"] as const, item.origin), sources: list(item.sources, parseSnapshotSource),
     document_confirmed: item.document_confirmed, choice_id: nullableText(item.choice_id),
     choice_reason: nullableText(item.choice_reason),
   };

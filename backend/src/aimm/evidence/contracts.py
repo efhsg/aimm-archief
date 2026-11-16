@@ -383,7 +383,8 @@ class Observation:
     automatisch telt: ook bij verwachte bron E→D, maar een leveranciersnul blijft onbevestigd.
     `blocked` noemt een mislukte of foute controle; zonder `document_confirmed` maakt die de
     waarde ongeldig. `rounding` is de halve afrondingseenheid van de waarde (esef-leidend-3):
-    de marge van de kwartaalcontrole R3; None als die niet te berekenen is.
+    de marge van de kwartaalcontrole R3; None als die niet te berekenen is. `derived` zegt
+    dat de waarde een afgeleide nul is (esef-leidend-4): geen leveranciersnul.
     Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
     verwijst dan naar die reeks.
     """
@@ -403,6 +404,7 @@ class Observation:
     blocked: tuple[str, ...] = ()
     leading: bool = False
     rounding: Decimal | None = Decimal(0)
+    derived: bool = False
 
     def __post_init__(self) -> None:
         if (self.period is None) == (self.on_date is None):
@@ -1048,11 +1050,13 @@ DisputableSource = Literal["esef", "eodhd"]
 # eenduidige ESEF-waarde (bij een herpresentatie die van de laatste verslagperiode) zonder
 # gelijke tweede bron, een EODHD-jaarwaarde zonder andere bron, of een EODHD-kwartaalwaarde
 # van een afgesloten boekjaar waarvan de vier kwartalen binnen de afrondingsmarge optellen
-# tot een getelde jaarwaarde van ESEF of een document (de jaarsom). Niet opgeslagen: de
-# status wordt bij elk lezen afgeleid.
-ConfirmationStatus = Literal["conflict", "bevestigd", "leidend", "één bron"]
+# tot een getelde jaarwaarde van ESEF of een document (de jaarsom). `afgeleid` (bronregel
+# esef-leidend-4): een kwartaal zonder waarde van een niet-negatief begrip is nul, omdat de
+# aanwezige EODHD-kwartalen binnen de marge al optellen tot zo'n jaarwaarde. Niet opgeslagen:
+# de status wordt bij elk lezen afgeleid.
+ConfirmationStatus = Literal["conflict", "bevestigd", "leidend", "één bron", "afgeleid"]
 # De versie van de bronregel; staat bij elk nieuw snapshot in de volledigheids-JSON.
-SOURCE_RULE = "esef-leidend-3"
+SOURCE_RULE = "esef-leidend-4"
 # De ene rekenrelatie op opgeslagen ESEF-filings, en de begrippen die zij blokkeert.
 CHECK_RELATION = "omzet_kostprijs_brutomarge"
 CHECKED_CONCEPTS = ("netto_omzet", "brutomarge")
@@ -1130,6 +1134,9 @@ class Confirmation:
     ESEF-waarde telt: bij een herpresentatie alleen die over de laatste verslagperiode. Bij
     een conflict met een afwijkende documentwaarde staan ze er ook, voor een latere keuze;
     zijn ze niet eenduidig, dan is `counted` leeg.
+
+    Bij `afgeleid` (esef-leidend-4) is `values` leeg: de waarde is nul, en `derived` zijn de
+    bronwaarden waaruit die nul volgt: het jaaranker en de aanwezige EODHD-kwartalen.
     """
 
     concept: str
@@ -1142,11 +1149,12 @@ class Confirmation:
     checks: tuple[FilingCheck, ...] = ()
     blocked: str | None = None
     counted: tuple[str, ...] = ()
+    derived: tuple[SnapshotSource, ...] = ()
 
     @property
     def automatic(self) -> bool:
-        """Zonder keuze bruikbaar: leidend of bevestigd, zonder controleblokkade."""
-        return self.status in ("leidend", "bevestigd") and self.blocked is None
+        """Zonder keuze bruikbaar: leidend, bevestigd of afgeleid, zonder controleblokkade."""
+        return self.status in ("leidend", "bevestigd", "afgeleid") and self.blocked is None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1303,7 +1311,7 @@ class InvalidChoiceError(ValueError):
 
 # Het overzicht in het dossier: de bevestiging, plus `ontbrekend` voor een vereiste combinatie
 # in de kalender zonder bronwaarde en voor een combinatie met alleen historie.
-OverviewStatus = Literal["bevestigd", "conflict", "leidend", "één bron", "ontbrekend"]
+OverviewStatus = Literal["bevestigd", "conflict", "leidend", "één bron", "afgeleid", "ontbrekend"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1397,7 +1405,7 @@ class ConfirmationState:
     overview: ConfirmationOverview
 
 
-SnapshotOrigin = Literal["bevestigd", "keuze"]
+SnapshotOrigin = Literal["bevestigd", "keuze", "afgeleid"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1415,8 +1423,10 @@ class SnapshotValue:
     """Eén opgenomen combinatie: de waarde zelf, met herkomst.
 
     Bij `bevestigd` staan alle bronwaarden in `sources`; bij `keuze` de gekozen waarde met
-    keuze-ID en reden. `document_confirmed` zegt of een documentwaarde (of de bevestiging)
-    de waarde draagt; een gekozen ESEF- of EODHD-waarde zonder gelijke documentwaarde niet.
+    keuze-ID en reden; bij `afgeleid` (esef-leidend-4) een nul met als bronnen het jaaranker
+    en de aanwezige EODHD-kwartalen. `document_confirmed` zegt of een documentwaarde (of de
+    bevestiging) de waarde draagt; een gekozen ESEF- of EODHD-waarde zonder gelijke
+    documentwaarde niet.
     """
 
     concept: str

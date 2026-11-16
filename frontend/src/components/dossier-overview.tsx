@@ -230,7 +230,7 @@ export function figure(value: { value: string; currency: string | null }): { tex
 }
 
 function origin(value: SnapshotValueInfo): string {
-  if (value.origin === "keuze") return "keuze";
+  if (value.origin === "keuze" || value.origin === "afgeleid") return value.origin;
   const source = value.sources[0]?.source;
   return source ? SOURCE_LABEL[source] : value.origin;
 }

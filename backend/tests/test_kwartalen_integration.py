@@ -3,7 +3,9 @@
 Risico's: een kwartaalbevestiging buiten de toegangsgrens of die bij een weigering toch
 opslaat, een verouderd voorstel dat een overlappend kwartaal vastlegt, en een jaarsom die
 de afronding van de opgeslagen ESEF-filing niet leest, ook niet van een gekozen, vervangen
-filing (Meetbare acceptatie 2, 3, 6, 7 en 9).
+filing (Meetbare acceptatie 2, 3, 6, 7 en 9). Daarnaast nulkwartalen (esef-leidend-4,
+Meetbare acceptatie 1 en 6 van `.ai/features/nulkwartalen`): een afgeleide nul die het
+opgeslagen snapshot niet met herkomst en bronnen terugleest.
 """
 
 import json
@@ -34,6 +36,8 @@ _YEAR_2025 = "2024-12-30T00:00:00/2025-12-29T00:00:00"
 _KEYS = ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31"]
 # Som 92354500000: 2,5 mln boven het ESEF-jaar, precies de marge met decimals -6.
 _QUARTERS = ["23276000000", "23092000000", "22494000000", "23492500000"]
+# Betaald dividend: alleen in Q2 en Q3, samen het ESEF-jaar (esef-leidend-4).
+_DIVIDENDS = [None, "611000000", "459000000", None]
 
 
 @pytest.fixture
@@ -44,17 +48,24 @@ def runtime(test_database_url: str) -> Iterator[Runtime]:
 
 
 def _setup(runtime: Runtime) -> UUID:
-    """Ahold met ESEF-omzet 2025 (decimals -6) en vier EODHD-kwartaalomzetten."""
+    """Ahold met ESEF-omzet en -dividend 2025 (decimals -6), vier EODHD-kwartaalomzetten en
+    EODHD-dividend in Q2 en Q3."""
     payload = fundamentals_payload(["2025-12-31"], _KEYS)
     quarterly = payload["Financials"]["Income_Statement"]["quarterly"]
     for key, amount in zip(_KEYS, _QUARTERS, strict=True):
         quarterly[key]["totalRevenue"] = amount
+    cash_flow = payload["Financials"]["Cash_Flow"]["quarterly"]
+    for key, dividend in zip(_KEYS, _DIVIDENDS, strict=True):
+        cash_flow[key]["dividendsPaid"] = dividend
     eodhd = FakeEodhd()
     eodhd.answers["fundamentals"] = (200, json.dumps(payload).encode())
     register = FakeRegister()
     register.add(
         register_filing("25", "2025-12-28"),
-        xbrl(fact("Revenue", "92352000000", _YEAR_2025)).encode(),
+        xbrl(
+            fact("Revenue", "92352000000", _YEAR_2025),
+            fact("DividendsPaidClassifiedAsFinancingActivities", "1070000000", _YEAR_2025),
+        ).encode(),
     )
     security_id = _security(runtime, AHOLD, (("eodhd", _EODHD_CODE), ("esef", LEI)))
     _import_both(runtime, eodhd, register, security_id)
@@ -125,7 +136,7 @@ def test_kwartalen_bevestigen_en_tellen_via_de_jaarsom(
     # Vier gelijke EODHD-kwartalen ("1000.00") zonder ESEF-jaar blijven één bron.
     assert _row(shown, "operationele_kasstroom", "2025-Q1")["status"] == "één bron"
     assert not [g for g in shown["gaps"] if "kwartalen" in g["reason"]]
-    assert detail["source_rule"]["version"] == "esef-leidend-3"
+    assert detail["source_rule"]["version"] == "esef-leidend-4"
     assert detail["catalog_version"] == 8
     taken = {
         v["period"]["label"]: v["origin"]
@@ -133,6 +144,41 @@ def test_kwartalen_bevestigen_en_tellen_via_de_jaarsom(
         if v["concept"] == "netto_omzet" and v["period"] is not None
     }
     assert taken == {"2025": "bevestigd"} | {f"2025-Q{n}": "bevestigd" for n in range(1, 5)}
+    # Nulkwartalen: Q1 en Q4 zonder dividend zijn een afgeleide nul, ook na het teruglezen.
+    dividend = {
+        row["period"]["label"]: (row["status"], row["usable"])
+        for row in shown["rows"]
+        if row["concept"] == "betaald_dividend" and row["period"]["kind"] == "kwartaal"
+    }
+    assert dividend == {
+        "2025-Q1": ("afgeleid", True),
+        "2025-Q2": ("leidend", True),
+        "2025-Q3": ("leidend", True),
+        "2025-Q4": ("afgeleid", True),
+    }
+    assert "daaruit volgt nul" in _row(shown, "betaald_dividend", "2025-Q1")["notice"]
+    stored = {
+        v["period"]["label"]: v
+        for v in detail["values"]
+        if v["concept"] == "betaald_dividend" and v["period"]["kind"] == "kwartaal"
+    }
+    assert {label: (v["origin"], v["value"]) for label, v in stored.items()} == {
+        "2025-Q1": ("afgeleid", "0"),
+        "2025-Q2": ("bevestigd", "611000000"),
+        "2025-Q3": ("bevestigd", "459000000"),
+        "2025-Q4": ("afgeleid", "0"),
+    }
+    assert [(s["source"], s["value"]) for s in stored["2025-Q4"]["sources"]] == [
+        ("esef", "1070000000"),
+        ("eodhd", "611000000"),
+        ("eodhd", "459000000"),
+    ]
+    statuses = {
+        c["period"]["label"]: c["status"]
+        for c in detail["completeness"]
+        if c["concept"] == "betaald_dividend" and c["period"] and c["period"]["kind"] == "kwartaal"
+    }
+    assert statuses == {f"2025-Q{n}": "beschikbaar" for n in range(1, 5)}
 
 
 def test_een_verouderd_kwartaalvoorstel_geeft_409_en_slaat_niets_op(

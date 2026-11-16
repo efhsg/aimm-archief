@@ -51,7 +51,7 @@ keuze bewaart de gekozen waarde zelf. `Evidence.make_snapshot` leest keuzes en b
 draait de volledigheidscontrole en schrijft alleen het snapshot; dezelfde inhoud geeft het
 bestaande snapshot terug.
 
-ESEF leidend (bronregel esef-leidend-3): bij het lezen draait Evidence op de opgeslagen
+ESEF leidend (bronregel esef-leidend-4): bij het lezen draait Evidence op de opgeslagen
 leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks` en leest uit
 de actuele levering van elke filing de afronding van de feiten (`esef_rounding`, voor de
 jaarsom en R3; ook een vervangen filing kan een keuze dragen), zonder netwerk en zonder
@@ -1382,8 +1382,9 @@ class _Inputs:
     rounding: dict[tuple[str, str], Decimal | None]
 
     def sources(self, reference_date: date) -> ConfirmationResult:
-        """De bevestiging uit de bronnen, met de jaarsom (esef-leidend-3) over de boekjaren
-        die vóór `reference_date` eindigen; de jaarwaarde volgt de actuele keuzes."""
+        """De bevestiging uit de bronnen, met de jaarsom en nulkwartalen (esef-leidend-4)
+        over de boekjaren die vóór `reference_date` eindigen; de jaarwaarde volgt de actuele
+        keuzes."""
         return with_annual_sum(
             confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends),
             self.current,
@@ -1810,7 +1811,7 @@ class Evidence:
         """Maak in de transactie van de aanroeper een snapshot op de peildatum.
 
         Per combinatie de actuele keuze, anders de automatisch bruikbare waarde
-        (esef-leidend-3, met de jaarsom over boekjaren vóór de peildatum); daarna de
+        (esef-leidend-4, met de jaarsom over boekjaren vóór de peildatum); daarna de
         volledigheidscontrole met de actuele kalender, waarin een
         onopgelost conflict conflicterend en een controleblokkade ongeldig is. Leest alleen
         keuzes, bevestiging en controles en schrijft alleen het snapshot, met de bronregel en
