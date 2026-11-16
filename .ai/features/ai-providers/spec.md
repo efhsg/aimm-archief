@@ -45,12 +45,18 @@ live-proef.
   Codex-adapter. Ze draait één beurt `claude -p` met de vraag via stdin en deze vlaggen:
   - `--output-format json` en `--json-schema` met hetzelfde schema als Codex;
   - `--tools ""`, `--strict-mcp-config` zonder MCP-configuratie en `--no-session-persistence`;
+  - `--setting-sources ""` en `--disable-slash-commands`, zodat geen instellingen, hooks,
+    skills of commando's worden geladen;
   - `--model` uit de configuratie.
-  Het proces krijgt alleen `PATH`, een tijdelijke `HOME`, een lege tijdelijke
-  `CLAUDE_CONFIG_DIR` en `CLAUDE_CODE_OAUTH_TOKEN`. Zonder token mislukt de run met de reden
-  "geen Claude-login". Staat `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` of `ANTHROPIC_BASE_URL`
-  in de omgeving van de api, dan weigert de adapter met een reden. Er is dus geen
-  API-sleutelroute.
+  Geen `--bare`: die modus leest geen OAuth-token en sluit het abonnement dus uit.
+  Het proces draait in een lege, tijdelijke werkmap en krijgt alleen `PATH`, een tijdelijke
+  `HOME`, een lege tijdelijke `CLAUDE_CONFIG_DIR` en `CLAUDE_CODE_OAUTH_TOKEN`. Zonder token
+  mislukt de run met de reden "geen Claude-login". Staat `ANTHROPIC_API_KEY`,
+  `ANTHROPIC_AUTH_TOKEN` of `ANTHROPIC_BASE_URL` in de omgeving van de api, dan weigert de
+  adapter met een reden. Er is dus geen API-sleutelroute.
+  Meldt de JSON-uitvoer meer dan één beurt, een toolaanroep of een geweigerde toolaanroep, dan
+  mislukt de run, net als bij Codex. Bij een fout van de CLI bewaart de run haar korte melding,
+  zonder documenttekst.
 - **Keuze van de provider.** `bootstrap.py` kiest de adapter uit `AIMM_AI_PROVIDER`. Een andere
   waarde laat de api niet starten, met een reden. Een nieuwe migratie geeft de figure-run de kolom
   `provider`. Het dossier toont bij de run de provider en het model.
@@ -79,7 +85,8 @@ live-proef.
 2. Zonder token, of met een `ANTHROPIC_*`-variabele in de omgeving van de api, eindigt de run
    `mislukt` met reden. Er komt geen waarneming bij of af.
 3. Een figure-run legt `provider` vast. Een ongeldig antwoord van Claude (geen JSON volgens het
-   schema) eindigt `mislukt` met reden, net als bij Codex.
+   schema) eindigt `mislukt` met reden, net als bij Codex. Een uitvoer met meer dan één beurt of
+   met een toolaanroep eindigt ook `mislukt`, zonder waarneming.
 4. Live, op de agent-Engine, met `--provider beide`: Codex en Claude leveren elk de vier waarden
    van de documentcijfers-spec (underlying op p. 6 of p. 30). Het script toont per provider de
    regels en eindigt met exit 0. Geen token of sleutel staat in een log.
