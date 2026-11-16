@@ -1,0 +1,74 @@
+# Kwartalen via kalendervoorstel en jaarsom — Verslag van de bouwstap
+
+**Spec:** [spec.md](../spec.md), SHA-256 `04f2e68f…6eb58`, broncommit `7225d75`.
+**Branch:** `delivery/run-156-kwartalen-automatisch`, bouwcommit `3ab6ab9`. Dit verslag
+beschrijft alleen de bouwstap. Niets draaide tegen `aimm-dev`.
+
+## Wijzigingen
+
+| Bestand | Wijziging |
+|---|---|
+| `backend/src/aimm/evidence/contracts.py` | `PeriodRequirement.quarter_years` (de vier kwartalen van de laatste n afgesloten boekjaren) vervangt `quarters` en `quarter_ends`; `Observation.rounding` (halve afrondingseenheid, voor R3); `QuarterProposal`; `SOURCE_RULE = "esef-leidend-3"` en de tekst bij `leidend` |
+| `backend/src/aimm/evidence/catalog.py` | `CATALOG_VERSION = 8`. Stromen vragen 5 boekjaren en de kwartalen van de laatste 2 afgesloten boekjaren; balansposten alleen het einde van 5 afgesloten boekjaren; `aandelen_uitstaand` daarnaast de peildatum; `vergelijkbare_omzetgroei` de kwartalen van 2 boekjaren (anders bleef een kwartaal van het lopende boekjaar vereist, tegen Meetbare acceptatie 5). Docstring volgt |
+| `backend/src/aimm/evidence/completeness.py` | `_expand`: kwartalen per afgesloten boekjaar, tekort "boekjaar X heeft n van 4 kwartalen". R3 (`_quarter_conflicts`) met marge uit `Observation.rounding`. Nieuw: `with_annual_sum` (esef-leidend-3) met `_annual_anchor` (jaarwaarde zoals een nieuw snapshot haar telt, via `_taken_problems`, gedragen door ESEF of document) en `_eodhd_quarter`; `source_rounding`/`value_rounding`; `snapshot_observations` en `overview` krijgen de ESEF-afronding |
+| `backend/src/aimm/evidence/normalization.py` | `esef_rounding`: 0,5·10^(−decimals) per gemapt feit uit de opgeslagen levering, zonder `decimals` nul |
+| `backend/src/aimm/evidence/api.py` | `propose_quarters` (keuze 1) en `Evidence.confirm_fiscal_quarter` (vorm → 422; geen actueel voorstel of overlap → 409; onder de kalenderlock). `_Inputs.sources(reference_date)` past de jaarsom toe over boekjaren vóór de peildatum; `_filing_facts` leest controles en afronding in één keer |
+| `backend/src/aimm/application/use_cases.py`, `http.py` | `CalendarView.quarter_proposals`, use-case `confirm_fiscal_quarter`; `FiscalCalendarResponse.quarter_proposals`, `FiscalYearRequest.kind` (standaard `boekjaar`) op de bestaande beveiligde route |
+| `frontend/src/components/fiscal-calendar.tsx`, `src/lib/api-client.ts` | Tabel "Voorgestelde kwartalen" met kwartaal, periode en "Voorstel: <regel>"; één knop bevestigt elk voorstel als eigen request. `confirmFiscalQuarter` |
+| `frontend/src/components/security-confirmation.tsx` | Voetnoot noemt de jaarsom |
+| `frontend/src/generated/*` | Opnieuw gegenereerd (`sh scripts/api-types.sh`) |
+| `scripts/verify-f2.9-live.sh` | Bevestigt de kwartaalvoorstellen via de API vóór de telling; controleert `RESTEREND kalendertekorten` zonder kwartalen; verwacht `REGEL netto_omzet 2024/2025-Qn leidend bruikbaar`, de jaarsommelding (2024: verschil 1 mln, marge 2,5 mln) en `operationele_kasstroom 2025-Qn één bron`; bronregel `esef-leidend-3` |
+| Tests | Nieuw `test_kwartalen_automatisch.py` (MA1–6, 8, 9 en de randen van de marge) en `test_kwartalen_integration.py` (HTTP: 401/422/409 zonder opslag, MA9, jaarsom met de afronding uit de opgeslagen filing, snapshot met `esef-leidend-3` en versie 8). Bestaande verwachtingen naar versie 8, `esef-leidend-3` en de nieuwe kwartaaleis |
+| `project/aimm_canonical_validatie.md`, `project/aimm_mvp.md`, `README.md`, `ARCHITECTURE.md`, `project/onderhoud/evidence.md` | §2 periodekoppen en -kolommen; besluit 9 beschrijft `esef-leidend-3`; §5 punt 5 de marge van R3; MVP-alinea over automatisch tellen |
+
+Geen migratie, geen nieuwe dependency. `project/aimm_todo.md` niet aangeraakt.
+
+## Bewijs
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Nieuwe unit-tests | `uv run --locked pytest -q tests/test_kwartalen_automatisch.py` (in `backend/`) | 0 | `18 passed` |
+| Unit-tests backend | `uv run --locked pytest -q -m "not integration"` | 0 | `382 passed, 159 deselected` |
+| Lint, format, typen, importgrenzen backend | `ruff format --check .`, `ruff check .`, `mypy`, `lint-imports` | 0 | geen bevindingen; mypy `106 source files`; `10 kept, 0 broken` |
+| Frontend | `pnpm exec tsc --noEmit`, `pnpm exec eslint .` | 0 | geen uitvoer |
+| API-typen | `sh scripts/api-types.sh --check` | 0 | `API-typen actueel` |
+| Gerichte integratietests | `docker compose run --build --rm test pytest -q -m integration tests/test_kwartalen_integration.py tests/test_esef_leidend_integration.py tests/test_snapshot_http_integration.py tests/test_bevestiging_http_integration.py tests/test_kalender_integration.py tests/test_import_http_integration.py` | 0 | `29 passed` |
+| Gerichte integratietests | idem, `tests/test_keuze_snapshot_integration.py tests/test_waarneming_integration.py tests/test_evidence_integration.py` | 0 | `24 passed` (na het bijwerken van "catalogusversie 8") |
+| Selectie | `sh scripts/verify-select.sh main` | 0 | `check.sh`, `test`, `verify-f2.1.sh`, `verify-f2.6.sh`, `verify-browser.sh` |
+| F2.1 | `sh scripts/verify-f2.1.sh` op `3ab6ab9` | 0 | `F2.1 VERIFICATIE GESLAAGD`, log `artifacts/verify-f2.1-20261116T005546Z.log` |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `3ab6ab9` | 0 | `F2.6 VERIFICATIE GESLAAGD`, log `artifacts/verify-f2.6-20261116T005546Z.log` |
+| Browser | `sh scripts/verify-browser.sh` op `3ab6ab9`, tegelijk met F2.1 en F2.6, daarna alleen | 1, 1 | "Test timeout of 60000ms exceeded" in de smoketest (`overview.ts:316`, daarna `:339`); logs `artifacts/verify-browser-20261116T005546Z.log` en `…T005912Z.log` |
+| Browser op de broncommit | `git checkout 7225d75`, `sh scripts/verify-browser.sh`, terug naar de branch | 1 | dezelfde time-out van 60 s (`overview.ts:350`, `title.fill`); log `artifacts/verify-browser-20261116T010205Z.log` |
+
+Volgens `testing.md` draaide ik als bouwer niet `check.sh` en niet de hele integratiesuite;
+die draait de server. `verify-f2.9-live.sh` is de Acceptatietest eigenaar en draaide niet:
+geen betaalde request in de bouwstap. De live-verwachtingen voor de operationele kasstroom
+2025 volgen de cijfers uit de spec (jaar 6989, kwartalen samen 6985 mln); de bouwstap heeft
+ze niet live gezien. Logs onder `artifacts/` verdwijnen met de worktree.
+
+## Zelfcontrole
+
+1 punt hersteld (KISS): `with_annual_sum` toetst eerst de vier kwartalen en leest pas daarna
+het jaaranker. Correct: normaal geval (MA3) en faalgevallen (MA4, MA8, lopend boekjaar,
+één verschil boven de marge) lopen door de tests; een geweigerde kwartaalbevestiging slaat
+niets op (integratietest telt de rijen). Consistent: bevestiging, overzicht en snapshot
+gebruiken dezelfde `_Inputs.sources`, en R3 dezelfde afronding als de jaarsom. Compleet:
+`grep` op `quarter_ends`, `periods.quarters` en `_YEAR_AND_QUARTER_ENDS` vindt niets meer.
+YAGNI: geen kwartaalvoorstellen in de CLI (de spec vraagt het scherm en de API).
+
+Lezing van de invarianten: een kwartaal met één bron telt alleen via de jaarsom (uitgang
+`leidend` of `één bron`); een kwartaal komt alleen na `POST` in de kalender; een snapshot
+wordt niet herrekend (integratietests met snapshots van versie 5, 6 en `esef-leidend-1`);
+een actuele keuze gaat voor (`snapshot_values` ongewijzigd); geen migratie of dependency.
+
+## Open punten
+
+- `verify-browser.sh` is niet groen: de smoketest overschrijdt in deze runner zijn grens van
+  60 s, ook op de ongewijzigde broncommit `7225d75`. De oorzaak ligt dus in de omgeving
+  (traagheid), niet in deze wijziging; de nieuwe kwartaaltabel is in de browser niet
+  gecontroleerd. Statische controles (`tsc`, `eslint`) en de API-integratietest zijn groen.
+
+- Bevestigde kwartalen koppelen ook EODHD-kwartaalstanden op hun einde. Op het einde van Q4
+  valt die samen met de jaarstand; wijkt de kwartaalrij daar af van de jaarrij, dan wordt
+  zo'n stand `conflict`. Dat is bestaand F2.9-gedrag dat nu zichtbaar kan worden; de spec
+  vraagt hier niets over.
