@@ -1246,6 +1246,12 @@ _DEPRECIATION_TAGS = frozenset(
 )
 _DEPRECIATION_ROW = re.compile(r"depreciation and amorti[sz]ation", re.IGNORECASE)
 _YEAR_LABEL = re.compile(r"[0-9]{4}")
+_REFERENCE_HEADER = re.compile(r"notes?|refs?|references?", re.IGNORECASE)
+_TABLE_DATE = re.compile(
+    r"\b(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|"
+    r"[0-9]{1,2}[\s/.-]+[a-zA-Z0-9]+[\s,/.-]+[0-9]{4}|"
+    r"[a-zA-Z]+\s+[0-9]{1,2},?\s+[0-9]{4})\b"
+)
 # De eenheid uit de tabelkop: "€ million", "EUR thousands", "€m" of "in millions of euros".
 _UNIT = re.compile(
     r"\(?\s*(?:in\s+)?(?:(?P<currency>\S+?)\s*(?P<scale>[a-z']+)|"
@@ -1430,7 +1436,7 @@ def _year_header(
 ) -> tuple[int, list[_Label]] | None:
     """De jaarkop boven de rij: (index in `above`, kolommen met hun boekjaar).
 
-    Een rij is een jaarkop als elke gevulde cel een jaarlabel of de eenheid is, met
+    Een rij is een jaarkop als elke gevulde cel een jaarlabel, verwijzing of eenheid is, met
     opeenvolgende jaren zonder dubbele; een rij met een rijlabel, zoals een kostenpost met
     bedragen van vier cijfers, is geen jaarkop. Noemen twee jaarkoppen andere jaren per
     kolom, dan is het jaar niet eenduidig: None, net als zonder kop. De boekjaren volgen
@@ -1440,42 +1446,84 @@ def _year_header(
     for index, cells in enumerate(above):
         filled = [cell for cell in cells if cell[2]]
         years = [cell for cell in filled if _YEAR_LABEL.fullmatch(cell[2])]
-        if not years or any(cell not in years and _unit(cell[2]) is None for cell in filled):
+        if not years or any(
+            cell not in years
+            and _unit(cell[2]) is None
+            and _REFERENCE_HEADER.fullmatch(cell[2]) is None
+            for cell in filled
+        ):
             continue
-        labels = sorted(int(text) for _, _, text in years)
-        if labels == list(range(labels[0], labels[0] + len(labels))):
+        year_numbers = sorted(int(text) for _, _, text in years)
+        if year_numbers == list(range(year_numbers[0], year_numbers[0] + len(year_numbers))):
             headers.append((index, [(c, w, int(text)) for c, w, text in years]))
     if not headers or any(other != headers[-1][1] for _, other in headers):
         return None
     index, labels = headers[-1]
-    found = _label_periods([label for _, _, label in labels], period, periods)
+    dates: dict[int, set[date]] = {label: set() for _, _, label in labels}
+    for cells in above:
+        for column, width, text in cells:
+            for written in _TABLE_DATE.findall(text):
+                explicit = _table_date(written)
+                targets = [label for c, w, label in labels if c < column + width and column < c + w]
+                if not targets:
+                    if len(labels) != 1:
+                        return None
+                    targets = [labels[0][2]]
+                for label in targets:
+                    dates[label].add(explicit)
+    found = _label_periods([label for _, _, label in labels], period, periods, dates)
     if found is None:
         return None
     return index, [(c, w, found[label]) for c, w, label in labels if label in found]
 
 
 def _label_periods(
-    labels: Sequence[int], period: _Period, periods: set[_Period]
+    labels: Sequence[int], period: _Period, periods: set[_Period], dates: Mapping[int, set[date]]
 ) -> dict[int, _Period] | None:
-    """Het boekjaar per jaarlabel, zonder kalenderregel: het hoogste label is het boekjaar
-    van het blok zelf, elk lager label het bekende boekjaar dat direct aansluit vóór het
-    boekjaar van het label erboven. Een label zonder (één) aansluitend boekjaar telt niet.
+    """Koppel de hele kop aan aansluitende bekende boekjaren, consequent gelabeld naar hun
+    begin- of eindjaar. Expliciete kolomdatums moeten bij begin of einde passen.
 
-    Een boekjaar heet naar het jaar van zijn begin of van zijn einde; noemt een label geen
-    van beide voor zijn boekjaar, dan past de kop niet bij het blok: None.
+    Een volledige reeks gaat voor een onvolledige. Alleen bij de blokperiode als anker mag
+    een onbekende oudere jaarduur ontbreken. Twee verschillende passende koppelingen zijn
+    ambigu: geen waarde. Het hoogste label alleen bewijst dus geen koppeling aan het blok.
     """
-    newest = max(labels)
-    found: dict[int, _Period] = {}
-    at: _Period | None = period
-    for label in range(newest, min(labels) - 1, -1):
-        if at is None:
-            break
-        if label not in (at[0].year, at[1].year):
-            return None
-        found[label] = at
-        prior = [p for p in periods if p[1] == at[0] - timedelta(days=1)]
-        at = prior[0] if len(prior) == 1 else None
-    return found
+    known = {p for p in periods | {period} if p[1] <= period[1]}
+    candidates: list[dict[int, _Period]] = []
+    for anchor in known:
+        for boundary in (0, 1):
+            found: dict[int, _Period] = {}
+            at: _Period | None = anchor
+            for label in sorted(labels, reverse=True):
+                if at is None:
+                    break
+                if at[boundary].year != label or not dates[label].issubset(at):
+                    found = {}
+                    break
+                found[label] = at
+                if label == min(labels):
+                    break
+                prior = [p for p in known if p[1] == at[0] - timedelta(days=1)]
+                if len(prior) > 1:
+                    found = {}
+                    break
+                at = prior[0] if prior else None
+            if found and (len(found) == len(labels) or anchor == period):
+                candidates.append(found)
+    complete = [candidate for candidate in candidates if len(candidate) == len(labels)]
+    matches = complete or candidates
+    if not matches or any(candidate != matches[0] for candidate in matches):
+        return None
+    return matches[0]
+
+
+def _table_date(written: str) -> date:
+    """ISO of een Engelse tabeldatum; een onleesbare/ambigue datum verwerpt het blok."""
+    for pattern in ("%Y-%m-%d", "%d %B %Y", "%d %b %Y", "%B %d %Y", "%b %d %Y"):
+        try:
+            return datetime.strptime(written.replace(",", ""), pattern).date()
+        except ValueError:
+            pass
+    raise ValueError(f"onleesbare tabeldatum: {written}")
 
 
 def _unit(text: str) -> tuple[str, int] | None:

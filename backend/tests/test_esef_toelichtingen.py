@@ -195,7 +195,7 @@ def test_een_kostenrij_is_geen_jaarkop(head: tuple[str, str], between: tuple[str
         pytest.param(("2024", "2023"), YEAR, PRIOR, {}, id="kop van vorig jaar"),
     ],
 )
-def test_het_hoogste_jaarlabel_is_het_boekjaar_van_het_blok(
+def test_jaarlabels_volgen_een_aansluitende_reeks_boekjaren(
     labels: tuple[str, str], current: str, prior: str, expected: dict[date, int]
 ) -> None:
     """Het jaar van de einddatum bewijst geen jaarlabel; geen bedrag verschuift naar het
@@ -210,6 +210,79 @@ def test_het_hoogste_jaarlabel_is_het_boekjaar_van_het_blok(
     assert {key: value for key, (value, _) in result.items()} == {
         key: Decimal(value) * 10**6 for key, value in expected.items()
     }
+
+
+def test_verwijzingskolom_verwerpt_geen_jaarkop() -> None:
+    html = (
+        "<table><tr><th>€ million</th><th>Notes</th><th>2025</th><th>2024</th></tr>"
+        "<tr><td>Depreciation and amortization</td><td>12</td><td>3,586</td>"
+        "<td>3,477</td></tr></table>"
+    )
+
+    assert {key: value for key, (value, _) in found(DA, *YEARS, block(html)).items()} == {
+        Y2025: Decimal(3586000000),
+        Y2024: Decimal(3477000000),
+    }
+
+
+@pytest.mark.parametrize(
+    ("label", "end", "expected"),
+    [
+        pytest.param("2024", "29 December 2024", {Y2024: Decimal(300000000)}, id="R3-F1"),
+        pytest.param("2024", "", {}, id="jaarlabel-past-bij-twee-boekjaren"),
+        pytest.param("2024", "28 December 2025", {Y2025: Decimal(300000000)}, id="beginjaar"),
+        pytest.param("2025", "29 December 2024", {}, id="label-en-datum-strijdig"),
+        pytest.param("2024", "31 December 2024", {}, id="geen-bekende-periode"),
+        pytest.param("2024", "12/11/2024", {}, id="ambigue-datumnotatie"),
+    ],
+)
+def test_expliciete_tabeldatum_moet_de_jaarkoppeling_ondersteunen(
+    label: str, end: str, expected: dict[date, Decimal]
+) -> None:
+    html = (
+        f"<table><tr><th>€ million</th><th>{label}</th></tr>"
+        f"<tr><td>Year ended</td><td>{end}</td></tr>"
+        "<tr><td>Depreciation and amortization</td><td>300</td></tr></table>"
+    )
+
+    result = found(DA, *YEARS, block(html))
+
+    assert {key: value for key, (value, _) in result.items()} == expected
+
+
+def test_oude_tabeldatum_zonder_bekende_jaarduur_wordt_niet_het_blokjaar() -> None:
+    html = (
+        "<table><tr><th>€ million</th><th>2024</th></tr>"
+        "<tr><td>Year ended 29 December 2024</td><td></td></tr>"
+        "<tr><td>Depreciation and amortization</td><td>300</td></tr></table>"
+    )
+
+    assert found(DA, block(html)) == {}
+
+
+@pytest.mark.parametrize(
+    ("dates", "expected"),
+    [
+        pytest.param(
+            ("28 December 2025", "29 December 2024"),
+            {Y2025: Decimal(3586000000), Y2024: Decimal(3477000000)},
+            id="data-steunen-beide-kolommen",
+        ),
+        pytest.param(("29 December 2024", "28 December 2025"), {}, id="data-verwisseld"),
+    ],
+)
+def test_tabeldatums_volgen_het_html_kolommodel(
+    dates: tuple[str, str], expected: dict[date, Decimal]
+) -> None:
+    html = (
+        '<table><tr><th rowspan="2">€ million</th><th rowspan="2">Notes</th>'
+        '<th colspan="2">2025</th><th colspan="2">2024</th></tr>'
+        f'<tr><td colspan="2">{dates[0]}</td><td colspan="2">{dates[1]}</td></tr>'
+        "<tr><td>Depreciation and amortization</td><td>12</td><td></td><td>3,586</td>"
+        "<td></td><td>3,477</td></tr></table>"
+    )
+
+    assert {key: value for key, (value, _) in found(DA, *YEARS, block(html)).items()} == expected
 
 
 def test_vorig_jaar_zonder_aansluitende_jaarduur_telt_niet() -> None:
