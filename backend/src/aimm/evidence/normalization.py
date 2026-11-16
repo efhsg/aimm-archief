@@ -1430,45 +1430,52 @@ def _year_header(
 ) -> tuple[int, list[_Label]] | None:
     """De jaarkop boven de rij: (index in `above`, kolommen met hun boekjaar).
 
-    Een rij is een jaarkop als elke cel met een getal een jaarlabel is en de labels
-    opeenvolgende jaren zonder dubbele zijn; een rij met een ander getal, zoals een bedrag
-    van vier cijfers, is geen jaarkop. Noemen twee jaarkoppen andere jaren per kolom, dan is
-    het jaar niet eenduidig: None, net als zonder kop. Een kolom telt alleen als haar label
-    één boekjaar aanwijst (`_labelled_year`).
+    Een rij is een jaarkop als elke gevulde cel een jaarlabel of de eenheid is, met
+    opeenvolgende jaren zonder dubbele; een rij met een rijlabel, zoals een kostenpost met
+    bedragen van vier cijfers, is geen jaarkop. Noemen twee jaarkoppen andere jaren per
+    kolom, dan is het jaar niet eenduidig: None, net als zonder kop. De boekjaren volgen
+    uit `_label_periods`.
     """
     headers: list[tuple[int, list[tuple[int, int, int]]]] = []
     for index, cells in enumerate(above):
-        numbers = [cell for cell in cells if _CELL_NUMBER.fullmatch(cell[2])]
-        if not numbers or not all(_YEAR_LABEL.fullmatch(text) for _, _, text in numbers):
+        filled = [cell for cell in cells if cell[2]]
+        years = [cell for cell in filled if _YEAR_LABEL.fullmatch(cell[2])]
+        if not years or any(cell not in years and _unit(cell[2]) is None for cell in filled):
             continue
-        years = sorted(int(text) for _, _, text in numbers)
-        if years == list(range(years[0], years[0] + len(years))):
-            headers.append((index, [(c, w, int(text)) for c, w, text in numbers]))
+        labels = sorted(int(text) for _, _, text in years)
+        if labels == list(range(labels[0], labels[0] + len(labels))):
+            headers.append((index, [(c, w, int(text)) for c, w, text in years]))
     if not headers or any(other != headers[-1][1] for _, other in headers):
         return None
     index, labels = headers[-1]
-    return index, [
-        (c, w, at)
-        for c, w, label in labels
-        if (at := _labelled_year(label, period, periods)) is not None
-    ]
+    found = _label_periods([label for _, _, label in labels], period, periods)
+    if found is None:
+        return None
+    return index, [(c, w, found[label]) for c, w, label in labels if label in found]
 
 
-def _labelled_year(label: int, period: _Period, periods: set[_Period]) -> _Period | None:
-    """Het boekjaar met jaarlabel `label`: het enige bekende boekjaar tot en met het blok
-    dat in `label` eindigt en er meer dan de helft van zijn dagen heeft; anders None.
+def _label_periods(
+    labels: Sequence[int], period: _Period, periods: set[_Period]
+) -> dict[int, _Period] | None:
+    """Het boekjaar per jaarlabel, zonder kalenderregel: het hoogste label is het boekjaar
+    van het blok zelf, elk lager label het bekende boekjaar dat direct aansluit vóór het
+    boekjaar van het label erboven. Een label zonder (één) aansluitend boekjaar telt niet.
 
-    Ligt een boekjaar grotendeels in het jaar vóór zijn einddatum (februari tot januari),
-    dan noemen ondernemingen het naar het ene of het andere jaar: geen eenduidig label.
+    Een boekjaar heet naar het jaar van zijn begin of van zijn einde; noemt een label geen
+    van beide voor zijn boekjaar, dan past de kop niet bij het blok: None.
     """
-    matches = [
-        (start, end)
-        for start, end in periods | {period}
-        if end <= period[1]
-        and end.year == label
-        and 2 * ((end - max(start, date(label, 1, 1))).days + 1) > (end - start).days + 1
-    ]
-    return matches[0] if len(matches) == 1 else None
+    newest = max(labels)
+    found: dict[int, _Period] = {}
+    at: _Period | None = period
+    for label in range(newest, min(labels) - 1, -1):
+        if at is None:
+            break
+        if label not in (at[0].year, at[1].year):
+            return None
+        found[label] = at
+        prior = [p for p in periods if p[1] == at[0] - timedelta(days=1)]
+        at = prior[0] if len(prior) == 1 else None
+    return found
 
 
 def _unit(text: str) -> tuple[str, int] | None:

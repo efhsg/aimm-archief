@@ -154,31 +154,62 @@ def test_twijfel_in_het_tekstblok_geeft_geen_afschrijvingen(facts: list[dict[str
     assert found(DA, *YEARS, *facts) == {}
 
 
-def test_alleen_de_jaarkop_wijst_het_jaar_aan() -> None:
-    """Een tussenrij met een getal van vier cijfers is geen jaarkop."""
-    html = table(
-        ("Number of stores ", "1000", "2025"),
-        ("Depreciation and amortization ", "3,586", "3,477"),
+@pytest.mark.parametrize(
+    ("head", "between"),
+    [
+        pytest.param(("2025 ", "2024 "), ("Number of stores ", "1000", "2025"), id="tussenrij"),
+        pytest.param(
+            ("Current year", "Prior year"), ("Other expenses ", "2024", "2023"), id="kostenrij"
+        ),
+    ],
+)
+def test_een_kostenrij_is_geen_jaarkop(head: tuple[str, str], between: tuple[str, ...]) -> None:
+    html = table(between, ("Depreciation and amortization ", "3,586", "3,477")).replace(
+        "2025 </td><td>2024 ", f"{head[0]}</td><td>{head[1]}"
     )
 
-    result = found(DA, *YEARS, block(html))
+    result = {key: value for key, (value, _) in found(DA, *YEARS, block(html)).items()}
 
-    assert {key: value for key, (value, _) in result.items()} == {
-        Y2025: Decimal(3586000000),
-        Y2024: Decimal(3477000000),
-    }
+    # Met jaren in de kop telt de kop; zonder jaren in de kop geen jaar, dus geen waarde.
+    expected = {Y2025: Decimal(3586000000), Y2024: Decimal(3477000000)}
+    assert result == (expected if head[0].startswith("2025") else {})
 
 
-def test_boekjaar_van_februari_tot_januari_heeft_geen_eenduidig_jaar() -> None:
-    """Boekjaar 2024 tot 31 januari 2025 heet bij de een 2024, bij de ander 2025."""
-    current = "2024-02-01T00:00:00/2025-02-01T00:00:00"
-    prior = "2023-02-01T00:00:00/2024-02-01T00:00:00"
+@pytest.mark.parametrize(
+    ("labels", "current", "prior", "expected"),
+    [
+        pytest.param(
+            ("2024", "2023"),
+            "2024-02-01T00:00:00/2025-02-01T00:00:00",
+            "2023-02-01T00:00:00/2024-02-01T00:00:00",
+            {date(2025, 1, 31): 400, date(2024, 1, 31): 300},
+            id="boekjaar 2024 tot 31 januari 2025",
+        ),
+        pytest.param(
+            ("2024", "2023"),
+            "2024-09-01T00:00:00/2025-09-01T00:00:00",
+            "2023-09-01T00:00:00/2024-09-01T00:00:00",
+            {date(2025, 8, 31): 400, date(2024, 8, 31): 300},
+            id="boekjaar 2024 tot 31 augustus 2025",
+        ),
+        pytest.param(("2024", "2023"), YEAR, PRIOR, {}, id="kop van vorig jaar"),
+    ],
+)
+def test_het_hoogste_jaarlabel_is_het_boekjaar_van_het_blok(
+    labels: tuple[str, str], current: str, prior: str, expected: dict[date, int]
+) -> None:
+    """Het jaar van de einddatum bewijst geen jaarlabel; geen bedrag verschuift naar het
+    vorige boekjaar."""
     html = table(("Depreciation and amortization ", "400", "300")).replace(
-        "2025 </td><td>2024", "2024 </td><td>2023"
+        "2025 </td><td>2024", f"{labels[0]} </td><td>{labels[1]}"
     )
     years = (fact("Revenue", "1", current), fact("Revenue", "1", prior))
 
-    assert found(DA, *years, block(html, period=current)) == {}
+    result = found(DA, *years, block(html, period=current))
+
+    assert {key: value for key, (value, _) in result.items()} == {
+        key: Decimal(value) * 10**6 for key, value in expected.items()
+    }
 
 
 def test_vorig_jaar_zonder_aansluitende_jaarduur_telt_niet() -> None:
