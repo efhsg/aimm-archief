@@ -1,55 +1,22 @@
 """Afschrijvingen, minderheidsbelangen en netto inkoop uit een ESEF-filing; synthetisch, met
 de getallen van Ahold 2025 (filing 23719).
 
-Risico's: een waarde die telt zonder haar eigen voorwaarde (een getal uit een verkeerde rij,
-kolom of eenheid, een afleiding met een ontbrekende tag), en een tekstblok dat een getagde
-waarde verdringt.
+Risico: een waarde die telt zonder haar eigen voorwaarde, zoals een afleiding met een
+ontbrekende tag.
 """
 
-import json
-from datetime import UTC, date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
-import pytest
-from test_esef_normalization import END, LEI, YEAR, fact, xbrl
+from test_esef_normalization import END, YEAR, fact, xbrl
 
-from aimm.evidence.adapters.esef import EsefSource
-from aimm.evidence.contracts import ReportReference
 from aimm.evidence.normalization import normalize
 
-PRIOR = "2024-01-01T00:00:00/2024-12-30T00:00:00"
 PRIOR_END = "2024-12-30T00:00:00"
 DA = "afschrijvingen_amortisatie"
-BLOCK = "ifrs-full:DisclosureOfExpensesByNatureExplanatory"
 Y2025, Y2024 = date(2025, 12, 28), date(2024, 12, 29)
-# Het bronpad van de afschrijvingen 2025 uit het blok: cel en schaal (met het maalteken).
-CELL_2025 = f'{BLOCK} {YEAR} tabel 1 rij 4 kolom 2 cel "3,586" \N{MULTIPLICATION SIGN} 10^6'
-
-
-def block(html: str, language: str | None = "en", period: str = YEAR) -> dict[str, Any]:
-    """Het tekstblok met de kosten naar aard, zoals xBRL-JSON het levert: geen eenheid."""
-    dimensions = {"concept": BLOCK, "entity": f"scheme:{LEI}", "period": period}
-    if language is not None:
-        dimensions["language"] = language
-    return {"value": html, "dimensions": dimensions}
-
-
-def table(*rows: tuple[str, ...], unit: str = "€ million") -> str:
-    """Een tabel zoals bij Ahold: een lege breedterij, dan eenheid en jaren als kop."""
-    widths = "<tr><td></td><td></td><td></td></tr>"
-    head = f"<tr><td>{unit} </td><td>2025 </td><td>2024 </td></tr>"
-    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows)
-    return f"<p>Expenses by nature</p><table><tbody>{widths}{head}{body}</tbody></table>"
-
-
-AHOLD = table(
-    ("Cost of product ", "63,941", "61,831"),
-    ("Depreciation and amortization ", "3,586", "3,477"),
-    ("Total expenses by nature ", "89,270", "87,003"),
-)
-# Beide boekjaren bestaan in de filing; het vorige jaar volgt alleen uit een getagde jaarduur.
-YEARS = (fact("Revenue", "92352000000"), fact("Revenue", "89356000000", PRIOR))
+TOTAL = f"ifrs-full:DepreciationAndAmortisationExpense {YEAR}"
 
 
 def found(concept: str, *facts: dict[str, Any]) -> dict[date, tuple[Decimal, str]]:
@@ -58,221 +25,31 @@ def found(concept: str, *facts: dict[str, Any]) -> dict[date, tuple[Decimal, str
     return {o.provider_key: (o.value, o.source_path) for o in result if o.concept == concept}
 
 
-def test_ahold_afschrijvingen_komen_via_de_adapter_uit_het_tekstblok() -> None:
-    expenses = block(AHOLD)
-    other = {**block("<p>Omzet</p>"), "dimensions": {**expenses["dimensions"]}}
-    other["dimensions"]["concept"] = "ifrs-full:DisclosureOfRevenueExplanatory"
-    document = xbrl(*YEARS, expenses, other)
-    reference = ReportReference(
-        "1", date(2025, 12, 28), datetime(2026, 3, 1, tzinfo=UTC), "x", "http://test/f.json"
+def test_getagd_totaal_gaat_voor_de_som_en_een_ander_concept_telt_niet() -> None:
+    total = fact("DepreciationAndAmortisationExpense", "3600000000")
+    parts = (fact("DepreciationExpense", "1"), fact("AmortisationExpense", "2"))
+    # Ahold tagt alleen het concept inclusief bijzondere waardeverminderingen.
+    ahold = fact(
+        "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss",
+        "3600000000",
     )
 
-    delivery = EsefSource(lambda _: (200, document.encode())).fetch_report(reference)
-    kept = json.loads(delivery.payload)["facts"]
-    result = normalize("esef", delivery.payload, "EUR").financials
+    assert found(DA, total, *parts) == {Y2025: (Decimal(3600000000), TOTAL)}
+    assert found(DA, ahold) == {}
 
-    assert expenses in kept.values()
-    assert other not in kept.values()
-    values = {(o.period_start, o.provider_key): o for o in result if o.concept == DA}
-    assert {key: o.value for key, o in values.items()} == {
-        (date(2024, 12, 30), Y2025): Decimal(3586000000),
-        (date(2024, 1, 1), Y2024): Decimal(3477000000),
+
+def test_som_van_afschrijvingen_alleen_met_beide_delen() -> None:
+    depreciation = fact("DepreciationExpense", "3000000000")
+
+    both = found(DA, depreciation, fact("AmortisationExpense", "586000000"))
+
+    assert both == {
+        Y2025: (
+            Decimal(3586000000),
+            f"ifrs-full:DepreciationExpense {YEAR} + ifrs-full:AmortisationExpense {YEAR}",
+        )
     }
-    assert {o.currency for o in values.values()} == {"EUR"}
-    assert values[date(2024, 12, 30), Y2025].source_path == CELL_2025
-
-
-@pytest.mark.parametrize(
-    ("tags", "expected"),
-    [
-        pytest.param(
-            [fact("DepreciationAndAmortisationExpense", "3600000000")],
-            (Decimal(3600000000), f"ifrs-full:DepreciationAndAmortisationExpense {YEAR}"),
-            id="getagd totaal",
-        ),
-        pytest.param(
-            [
-                fact("DepreciationAndAmortisationExpense", "3600000000"),
-                fact("DepreciationExpense", "1"),
-                fact("AmortisationExpense", "2"),
-            ],
-            (Decimal(3600000000), f"ifrs-full:DepreciationAndAmortisationExpense {YEAR}"),
-            id="totaal gaat voor de som",
-        ),
-        pytest.param(
-            [fact("DepreciationExpense", "3000000000"), fact("AmortisationExpense", "586000000")],
-            (
-                Decimal(3586000000),
-                f"ifrs-full:DepreciationExpense {YEAR} + ifrs-full:AmortisationExpense {YEAR}",
-            ),
-            id="som van beide",
-        ),
-        pytest.param(
-            [fact("DepreciationExpense", "3000000000")],
-            (Decimal(3586000000), CELL_2025),
-            id="een deel valt terug op het blok",
-        ),
-        pytest.param([fact("DepreciationAndAmortisationExpense", None)], None, id="nil"),
-    ],
-)
-def test_getagde_afschrijvingen_gaan_voor_het_tekstblok(
-    tags: list[dict[str, Any]], expected: tuple[Decimal, str] | None
-) -> None:
-    result = found(DA, *YEARS, block(AHOLD), *tags)
-
-    assert result.get(Y2025) == expected
-    assert result[Y2024][0] == Decimal(3477000000)  # 2024 is niet getagd: het blok
-
-
-@pytest.mark.parametrize(
-    "facts",
-    [
-        pytest.param(
-            [block(table(("Depreciation and amortization", "3,586", "3,477"), unit=""))],
-            id="geen eenheid",
-        ),
-        pytest.param(
-            [
-                block(
-                    table(
-                        ("Depreciation and amortization", "3,586", "3,477"),
-                        ("Depreciation and amortisation", "3,586", "3,477"),
-                    )
-                )
-            ],
-            id="twee rijen",
-        ),
-        pytest.param([block(AHOLD, language=None)], id="schrijfwijze onbekend"),
-        pytest.param(
-            [block(AHOLD), block(AHOLD.replace("3,586", "3,600").replace("3,477", "3,500"))],
-            id="twee blokken met andere bedragen",
-        ),
-        pytest.param([block(AHOLD.replace("2024 ", "2025 "))], id="jaar dubbel"),
-    ],
-)
-def test_twijfel_in_het_tekstblok_geeft_geen_afschrijvingen(facts: list[dict[str, Any]]) -> None:
-    assert found(DA, *YEARS, *facts) == {}
-
-
-def amounts(html: str, *facts: dict[str, Any], period: str = YEAR) -> dict[date, int]:
-    """De afschrijvingen uit het blok per einddatum, in miljoenen."""
-    result = found(DA, *facts, block(html, period=period))
-    return {key: int(value / 10**6) for key, (value, _) in result.items()}
-
-
-def head_table(*heads: tuple[str, ...]) -> str:
-    """Koppen boven de rij afschrijvingen 400 / 300."""
-    rows = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in h) + "</tr>" for h in heads)
-    data = "<tr><td>Depreciation and amortization</td><td>400</td><td>300</td></tr>"
-    return f"<table>{rows}{data}</table>"
-
-
-AUGUST = (
-    fact("Revenue", "1", "2024-09-01T00:00:00/2025-09-01T00:00:00"),
-    fact("Revenue", "1", "2023-09-01T00:00:00/2024-09-01T00:00:00"),
-)
-AUGUST_BLOCK = "2024-09-01T00:00:00/2025-09-01T00:00:00"
-# Boekjaar 2024 eindigt op 5 januari 2025: het label is het jaar met de meeste dagen.
-JANUARY = (
-    fact("Revenue", "1", "2024-01-08T00:00:00/2025-01-06T00:00:00"),
-    fact("Revenue", "1", "2023-01-09T00:00:00/2024-01-08T00:00:00"),
-)
-JANUARY_BLOCK = "2024-01-08T00:00:00/2025-01-06T00:00:00"
-
-
-@pytest.mark.parametrize(
-    ("heads", "facts", "period", "expected"),
-    [
-        pytest.param(
-            [("€ million", "28 December 2025", "29 December 2024")],
-            YEARS,
-            YEAR,
-            {2025: 400, 2024: 300},
-            id="R4-F2-alleen-einddatums",
-        ),
-        pytest.param(
-            [("€ million", "2024", "2023")], AUGUST, AUGUST_BLOCK, {}, id="R4-F1-augustus"
-        ),
-        pytest.param(
-            [("€ million", "2024", "2023"), ("", "31 August 2025", "31 August 2024")],
-            AUGUST,
-            AUGUST_BLOCK,
-            {2025: 400, 2024: 300},
-            id="augustus-met-einddatums",
-        ),
-        pytest.param(
-            [("€ million", "2025", "2024"), ("Other expenses", "2024", "2023")],
-            YEARS,
-            YEAR,
-            {},
-            id="MA6-datarij-2024-2023",
-        ),
-        pytest.param(
-            [("€ million", "2024", "2023")],
-            JANUARY,
-            JANUARY_BLOCK,
-            {2025: 400, 2024: 300},
-            id="label-bij-jaarwisseling",
-        ),
-        pytest.param(
-            [("€ million", "2025", "2024"), ("", "12/11/2024", "")],
-            YEARS,
-            YEAR,
-            {},
-            id="ambigue-datum",
-        ),
-    ],
-)
-def test_een_kolom_hoort_bij_het_boekjaar_dat_een_cel_erboven_noemt(
-    heads: list[tuple[str, ...]],
-    facts: tuple[dict[str, Any], ...],
-    period: str,
-    expected: dict[int, int],
-) -> None:
-    result = amounts(head_table(*heads), *facts, period=period)
-
-    assert {key.year: value for key, value in result.items()} == expected
-
-
-def test_verwijzingskolom_telt_niet_mee() -> None:
-    html = (
-        "<table><tr><th>€ million</th><th>Notes</th><th>2025</th><th>2024</th></tr>"
-        "<tr><td>Depreciation and amortization</td><td>12</td><td>3,586</td>"
-        "<td>3,477</td></tr></table>"
-    )
-
-    assert amounts(html, *YEARS) == {Y2025: 3586, Y2024: 3477}
-
-
-@pytest.mark.parametrize(
-    ("dates", "expected"),
-    [
-        pytest.param(
-            ("28 December 2025", "29 December 2024"),
-            {Y2025: 3586, Y2024: 3477},
-            id="data-steunen-beide-kolommen",
-        ),
-        pytest.param(("29 December 2024", "28 December 2025"), {}, id="data-verwisseld"),
-    ],
-)
-def test_tabeldatums_volgen_het_html_kolommodel(
-    dates: tuple[str, str], expected: dict[date, int]
-) -> None:
-    html = (
-        '<table><tr><th rowspan="2">€ million</th><th rowspan="2">Notes</th>'
-        '<th colspan="2">2025</th><th colspan="2">2024</th></tr>'
-        f'<tr><td colspan="2">{dates[0]}</td><td colspan="2">{dates[1]}</td></tr>'
-        "<tr><td>Depreciation and amortization</td><td>12</td><td></td><td>3,586</td>"
-        "<td></td><td>3,477</td></tr></table>"
-    )
-
-    assert amounts(html, *YEARS) == expected
-
-
-def test_vorig_jaar_zonder_aansluitende_jaarduur_telt_niet() -> None:
-    result = found(DA, fact("Revenue", "92352000000"), block(AHOLD))
-
-    assert set(result) == {Y2025}
+    assert found(DA, depreciation) == {}
 
 
 # Ahold: passiva 49.089 = eigen vermogen aandeelhouders 14.195 + lang 18.100 + kort 16.794.

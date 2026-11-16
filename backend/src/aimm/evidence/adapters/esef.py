@@ -31,7 +31,7 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportReference,
 )
-from aimm.evidence.normalization import esef_mapped, esef_text_block
+from aimm.evidence.normalization import esef_eps_block, esef_mapped
 
 PROVIDER = "esef"
 GLEIF_URL = "https://api.gleif.org/api/v1"
@@ -124,10 +124,9 @@ class EsefSource:
         if not isinstance(document, dict) or not isinstance(document.get("facts"), dict):
             raise InvalidDeliveryError("esef: verwacht een xBRL-JSON-object met facts")
         # Feiten zonder eenheid zijn tekst(blokken); die blijven buiten de ruwe levering. Een
-        # gemapt concept blijft er ook zonder eenheid in: de normalisatie keurt dat af. De
-        # tekstblokken met de EPS-toelichting en de kosten naar aard blijven er ongewijzigd
-        # in: de normalisatie leidt daar het gewogen gemiddeld aantal aandelen en de
-        # afschrijvingen uit af.
+        # gemapt concept blijft er ook zonder eenheid in: de normalisatie keurt dat af. Het
+        # tekstblok met de EPS-toelichting blijft er ongewijzigd in: de normalisatie leidt
+        # daar het gewogen gemiddeld aantal aandelen uit af.
         namespaces = _field(document, "documentInfo", "namespaces")
         facts = {
             fact_id: fact
@@ -136,7 +135,7 @@ class EsefSource:
             and (
                 "unit" in dimensions
                 or esef_mapped(namespaces, concept := dimensions.get("concept"))
-                or esef_text_block(namespaces, concept)
+                or esef_eps_block(namespaces, concept)
             )
         }
         entities = sorted(

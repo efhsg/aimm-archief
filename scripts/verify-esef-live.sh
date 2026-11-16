@@ -120,17 +120,17 @@ value 2024-12-29 gewogen_gemiddeld_aantal_aandelen 930
 value 2024-12-29 gewogen_gemiddeld_aantal_aandelen_verwaterd 933
 # Mutatie werkkapitaal als verschil van twee tags (normalisatieversie 4).
 value 2025-12-28 mutatie_werkkapitaal 163
-# Afschrijvingen uit de toelichting kosten naar aard, netto inkoop eigen aandelen en
-# minderheidsbelangen als restant van de balans (normalisatieversie 5).
-value 2025-12-28 afschrijvingen_amortisatie 3586
-value 2024-12-29 afschrijvingen_amortisatie 3477
+# Netto inkoop eigen aandelen en minderheidsbelangen als restant van de balans
+# (normalisatieversie 5). Ahold tagt geen afschrijvingen zonder bijzondere
+# waardeverminderingen: geen afschrijvingen.
 value 2025-12-28 inkoop_eigen_aandelen 1008
+expect_not "afschrijvingen_amortisatie"
 for end in 2025-12-28 2024-12-29; do
     expect_regex "^WAARDE $filing $end resultaat_beeindigde_activiteiten 0(\\.0*)?(E[-+]?[0-9]+)? "
     expect_regex "^WAARDE $filing $end minderheidsbelangen 0(\\.0*)?(E[-+]?[0-9]+)? "
 done
 concepts=$(grep -c "^WAARDE $filing 2025-12-28 " "$out")
-[ "$concepts" -eq 29 ] || fail "verwacht 29 begrippen voor 2025-12-28, gevonden $concepts"
+[ "$concepts" -eq 28 ] || fail "verwacht 28 begrippen voor 2025-12-28, gevonden $concepts"
 
 begin "Rapportage-identiteit zoeken op naam en ISIN bij GLEIF en het register"
 run dc exec -T api python -c "$search_code" "$security_id" "Koninklijke Ahold Delhaize NV" ||

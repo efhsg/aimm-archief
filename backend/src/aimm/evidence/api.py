@@ -205,7 +205,6 @@ from aimm.evidence.normalization import (
     gross_profit_checks,
     normalize,
     parse_payload,
-    year_label,
 )
 
 _DIVIDENDS_FROM = date(2016, 1, 1)
@@ -778,7 +777,7 @@ def propose_fiscal_years(
         if period not in known:
             found.setdefault(period, set()).add(financial.report_id)
     return tuple(
-        PeriodProposal(start, end, tuple(sorted(found[start, end])), year_label(start, end))
+        PeriodProposal(start, end, tuple(sorted(found[start, end])), _year_label(start, end))
         for start, end in sorted(found)
     )
 
@@ -829,6 +828,16 @@ def _add_months(day: date, months: int) -> date:
     """De eerste van de maand `months` maanden na `day` (de eerste van een maand)."""
     month = day.month - 1 + months
     return date(day.year + month // 12, month % 12 + 1, 1)
+
+
+def _year_label(start: date, end: date) -> str:
+    """Het kalenderjaar met de meeste dagen in de periode (begin en einde inclusief); bij
+    gelijkspel het jaar van de einddatum."""
+    days = {
+        year: (min(end, date(year, 12, 31)) - max(start, date(year, 1, 1))).days + 1
+        for year in range(start.year, end.year + 1)
+    }
+    return str(max(reversed(days), key=lambda year: days[year]))
 
 
 _CONCEPTS = {concept.key: concept for concept in CATALOG}
