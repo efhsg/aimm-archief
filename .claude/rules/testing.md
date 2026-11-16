@@ -74,11 +74,15 @@ zichtbaar is.
 - Geheimen en netwerk: geen sleutel in logs, database of bundel; geen
   netwerkfallback naar een leverancier.
 - Back-up, herstel, release en deploy.
+- Behoud van onopgeslagen invoer (notitie, open documentblok) bij vergrendelen en bij
+  een mislukte herlezing. Dit verlies zie je pas als het gebeurt; het is de enige
+  browserproef (`scripts/verify-invoerbehoud.sh`, besluit 16 november 2026).
 
 **Niet automatisch testen:**
 
 - De presentatie: schermen, layout, tabbladen, teksten, foutmeldingen,
-  telefoonbreedte. Geen nieuwe Playwright-tests, browserproeven of componenttests.
+  telefoonbreedte. Geen nieuwe Playwright-tests, browserproeven of componenttests,
+  behalve de proef op invoerbehoud hierboven.
 - Wat triviaal is en snel opvalt: een veld dat doorkomt, de vertaling van een fout naar
   404 of 422, een configuratiewaarde, frameworkgedrag.
 
