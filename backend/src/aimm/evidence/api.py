@@ -52,8 +52,9 @@ draait de volledigheidscontrole en schrijft alleen het snapshot; dezelfde inhoud
 bestaande snapshot terug.
 
 ESEF leidend (bronregel esef-leidend-3): bij het lezen draait Evidence op de opgeslagen
-leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks` en leest de
-afronding van de feiten (`esef_rounding`, voor de jaarsom en R3), zonder netwerk en zonder
+leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks` en leest uit
+de actuele levering van elke filing de afronding van de feiten (`esef_rounding`, voor de
+jaarsom en R3; ook een vervangen filing kan een keuze dragen), zonder netwerk en zonder
 de normalisatie te veranderen. Bevestiging, keuze, overzicht en snapshot
 gebruiken dezelfde controles; automatische selectie schrijft geen keuze.
 """
@@ -1712,7 +1713,7 @@ class Evidence:
         choices = tuple(self._store.choices(company_id))
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         calendar = tuple(self._store.fiscal_periods(company_id))
-        checks, rounding = self._filing_facts(esef)
+        checks, rounding = self._filing_facts(listings.esef, esef)
         return _Inputs(
             calendar,
             tuple(self._source_values(listings, now, esef)),
@@ -1725,21 +1726,28 @@ class Evidence:
         )
 
     def _filing_facts(
-        self, esef: ReportsContent | None
+        self, listing_id: UUID | None, esef: ReportsContent | None
     ) -> tuple[tuple[FilingCheck, ...], dict[tuple[str, str], Decimal]]:
-        """De rekencontrole en de afronding van de feiten (esef-leidend-3) uit de opgeslagen
-        levering van elke geselecteerde filing; alleen lokaal lezen."""
-        if esef is None:
+        """De rekencontrole uit de opgeslagen levering van elke geselecteerde filing, en de
+        afronding van de feiten (esef-leidend-3) uit de actuele levering van elke filing van
+        de notering: ook een vervangen filing kan een actuele keuze dragen. Alleen lokaal."""
+        if listing_id is None or esef is None:
             return (), {}
+        selected = {r.delivery_id for r in esef.imports if r.delivery_id is not None}
+        latest: dict[str, ReportImport] = {}
+        for record in self._store.report_imports(listing_id, "esef"):
+            if record.outcome != "failed":
+                latest[record.report.source_id] = record
         checks: list[FilingCheck] = []
         rounding: dict[tuple[str, str], Decimal] = {}
         seen: set[UUID] = set()
-        for record in esef.imports:
+        for record in latest.values():
             if record.delivery_id is None or record.delivery_id in seen:
                 continue
             seen.add(record.delivery_id)
             payload = self._store.delivery_payload(record.delivery_id)
-            checks += gross_profit_checks(payload, record.report.source_id)
+            if record.delivery_id in selected:
+                checks += gross_profit_checks(payload, record.report.source_id)
             rounding |= esef_rounding(payload, record.report.source_id)
         return tuple(checks), rounding
 

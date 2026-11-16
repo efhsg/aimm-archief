@@ -2,7 +2,8 @@
 
 Risico's: een kwartaalbevestiging buiten de toegangsgrens of die bij een weigering toch
 opslaat, een verouderd voorstel dat een overlappend kwartaal vastlegt, en een jaarsom die
-de afronding van de opgeslagen ESEF-filing niet leest (Meetbare acceptatie 2, 3, 7 en 9).
+de afronding van de opgeslagen ESEF-filing niet leest, ook niet van een gekozen, vervangen
+filing (Meetbare acceptatie 2, 3, 6, 7 en 9).
 """
 
 import json
@@ -18,12 +19,13 @@ from test_esef_normalization import LEI, fact, xbrl
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
 from test_import_http_integration import client
-from test_kalender_integration import _EODHD_CODE, _import_both, _rows, _security
+from test_kalender_integration import _EODHD_CODE, _NOW, _import_both, _rows, _security
 from test_security_identity import AHOLD
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import FiscalPeriodInput
 
 pytestmark = pytest.mark.integration
@@ -165,3 +167,69 @@ def test_een_verouderd_kwartaalvoorstel_geeft_409_en_slaat_niets_op(
         "2024-Q1",
         "2024-Q4",
     ]
+
+
+def test_de_jaarsom_leest_de_afronding_van_een_gekozen_vervangen_filing(
+    runtime: Runtime,
+) -> None:
+    """Een actuele keuze voor de ESEF-waarde van filing 25 blijft tellen nadat filing 26 haar
+    vervangt; de marge gebruikt dan de afronding van 25 (decimals -6), niet nul (R1-F1)."""
+    security_id = _setup(runtime)
+    http = client(runtime)
+    base = f"/api/v1/securities/{security_id}"
+    path = f"{base}/fiscal-calendar"
+    year = http.get(path).json()["proposals"][0]
+    assert http.post(path, json={k: year[k] for k in ("label", "start", "end")}).status_code == 200
+    for proposal in http.get(path).json()["quarter_proposals"]:
+        answer = http.post(
+            path, json={"kind": "kwartaal"} | {k: proposal[k] for k in ("label", "start", "end")}
+        )
+        assert answer.status_code == 200, answer.text
+    # Een documentwaarde maakt van het jaar een conflict; de eigenaar kiest ESEF-filing 25.
+    document = http.post(
+        f"{base}/documents",
+        params={"filename": "bron.txt", "source_type": "jaarverslag"},
+        content=b"Netto-omzet 92.000.\n",
+        headers={"Content-Type": "text/plain"},
+    )
+    assert document.status_code in {200, 201}, document.text
+    observation = {
+        "concept": "netto_omzet", "period": "2025", "value": "92000000000", "currency": "EUR",
+        "document_id": document.json()["id"], "position": 1, "reason": "jaarverslag",
+        "corrects": "esef",
+    }  # fmt: skip
+    assert http.post(f"{base}/observations", json=observation).status_code == 201
+    chosen = http.post(
+        f"{base}/choices",
+        json={
+            "concept": "netto_omzet",
+            "period": "2025",
+            "source": "esef",
+            "reason": "jaarverslag",
+        },
+    )
+    assert chosen.status_code == 201, chosen.text
+    assert chosen.json()["origin"] == "25"
+    # Filing 26 vervangt 25 met een ander bedrag; de keuze voor 25 blijft actueel.
+    register = FakeRegister()
+    other = fact("Revenue", "92000000000", _YEAR_2025) | {"decimals": -3}
+    register.add(register_filing("26", "2025-12-28", "2026-04-01 10:00:00"), xbrl(other).encode())
+    outcomes = use_cases.import_reports(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
+        security_id=security_id,
+        force=True,
+        report_id=None,
+        now=_NOW,
+    )
+    assert [o.failed for o in outcomes] == [False]
+
+    shown = http.get(f"{base}/confirmation").json()
+
+    assert "26" in {v["origin"] for v in _row(shown, "netto_omzet", "2025")["values"]}
+    for n in range(1, 5):
+        row = _row(shown, "netto_omzet", f"2025-Q{n}")
+        assert (row["status"], row["usable"]) == ("leidend", True), row
+        assert "verschil 2500000, marge 2500000" in row["notice"]
