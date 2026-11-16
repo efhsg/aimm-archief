@@ -10,7 +10,8 @@ ESEF-jaar: 573 + 464 = 1.037 mln (2024) en 611 + 459 = 1.070 mln (2025).
 **Sluit:** geen acceptatie-ID.
 **Status:** opgesteld op 16 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
-acceptatietest.
+acceptatietest. Na de specreview (NK-01 deels, NK-02 afgewezen) is het grensgeval van de marge
+toegevoegd.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
@@ -63,8 +64,9 @@ acceptatietest.
 1. Betaald dividend 2025 met ESEF-jaar 1070000000 (decimals −6), EODHD Q2 611000000 en Q3
    459000000, en geen waarde voor Q1 en Q4: Q2 en Q3 zijn `leidend`, Q1 en Q4 zijn `afgeleid`
    met waarde 0, en alle vier tellen in een nieuw snapshot (marge 1,5 mln, verschil 0).
-2. Hetzelfde met Q3 462000000: verschil 3 mln, buiten de marge. Q2 en Q3 blijven `één bron`,
-   Q1 en Q4 blijven `ontbrekend`.
+2. Hetzelfde met Q3 460500000: verschil 1,5 mln, gelijk aan de marge; dezelfde uitkomst als 1.
+   Met Q3 462000000: verschil 3 mln, buiten de marge. Q2 en Q3 blijven `één bron`, Q1 en Q4
+   blijven `ontbrekend`.
 3. Een begrip met teken `vrij` (zoals `mutatie_werkkapitaal`) met een ontbrekend kwartaal: geen
    afgeleide nul.
 4. Een kwartaal met een keuze of een documentwaarde, of een jaaranker met alleen een
