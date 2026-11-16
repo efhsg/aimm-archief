@@ -752,6 +752,16 @@ def _describe(period: ReportingPeriod) -> str:
     return f"{period.kind} {period.label} ({period.start} t/m {period.end})"
 
 
+def _same_figure(old: ManualObservation, new: ManualObservation) -> bool:
+    """Is een nieuwe automatische waarde gelijk aan de actieve: zelfde waarde, valuta,
+    vindplaats en periodedatums?"""
+
+    def identity(o: ManualObservation) -> tuple[object, ...]:
+        return (o.value, o.currency, o.position, o.period_start, o.period_end)
+
+    return identity(old) == identity(new)
+
+
 def check_fiscal_period(
     current: Iterable[FiscalPeriod], new: FiscalPeriodInput
 ) -> FiscalPeriodInput:
@@ -2041,9 +2051,11 @@ class Evidence:
         Anders toetst Evidence elk voorstel (`check_figure` en het waarnemingscontract) en
         houdt per begrip en periode hooguit één waarde. Een geaccepteerde waarde wordt een
         documentwaarneming met bewijs: een identieke actieve automatische waarneming van
-        dit document blijft staan, een andere wordt ingetrokken met reden "vervangen" en
-        vervangen. Een combinatie zonder geaccepteerde waarde blijft ongewijzigd. Het
-        document blijft exclusief vergrendeld tot de commit, zodat runs na elkaar schrijven.
+        dit document blijft staan (zelfde waarde, valuta, vindplaats en periodedatums), een
+        andere wordt ingetrokken met reden "vervangen" en vervangen; zo ook een waarneming
+        met datums van vóór een kalendercorrectie. Een combinatie zonder geaccepteerde
+        waarde blijft ongewijzigd. Het document blijft exclusief vergrendeld tot de commit,
+        zodat runs na elkaar schrijven.
         """
         document = self._store.lock_document(security_id, document_id, exclusive=True)
         if document is None or not self._store.figure_run_open(document_id, run_id):
@@ -2076,11 +2088,7 @@ class Evidence:
             old = active.get(
                 (observation.concept, observation.period_kind, observation.period_label)
             )
-            if old is not None and (old.value, old.currency, old.position) == (
-                observation.value,
-                observation.currency,
-                observation.position,
-            ):
+            if old is not None and _same_figure(old, observation):
                 continue
             if old is not None:
                 self._store.withdraw_observation(old.id, "vervangen")

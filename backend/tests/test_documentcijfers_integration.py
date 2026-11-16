@@ -8,7 +8,7 @@ en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
 """
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -23,6 +23,7 @@ from aimm.evidence.contracts import (
     FigureProposal,
     FigureReading,
     FigureRequest,
+    FiscalPeriodInput,
     ManualObservation,
 )
 
@@ -138,7 +139,27 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
     (new,) = observations.values()
     assert (old.withdrawn_at is not None, old.withdrawal_reason) == (True, "vervangen")
     assert old.figure == first.figure
-    assert (new.value, new.withdrawn_at) == (1_235_000_000, None)
+    assert new.value == 1_235_000_000
+    assert new.withdrawn_at is None
+
+    # Dezelfde waarde bij ongewijzigde perioden blijft dezelfde waarneming; na een
+    # kalendercorrectie vervangt ze de waarneming met de oude periodedatums.
+    restated = _values(_sales("Net sales restated", "1,235"))
+    reader.script.append(restated)
+    _reread(client, security_id, document_id)
+    assert [o.id for o in _automatic(runtime, security_id) if o.withdrawn_at is None] == [new.id]
+    corrected = FiscalPeriodInput(
+        "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 31), "jaarverslag 2025, p. 3"
+    )
+    use_cases.record_fiscal_period(runtime.securities, runtime.evidence, security_id, corrected)
+    reader.script.append(restated)
+    _reread(client, security_id, document_id)
+    active = [o for o in _automatic(runtime, security_id) if o.withdrawn_at is None]
+    assert [(o.period_end, o.value) for o in active] == [(date(2025, 12, 31), new.value)]
+    assert (
+        next(o.withdrawal_reason for o in _automatic(runtime, security_id) if o.id == new.id)
+        == "vervangen"
+    )
 
     # Een run die is ingehaald door een nieuwere start, wijzigt niets.
     now = datetime.now(UTC)

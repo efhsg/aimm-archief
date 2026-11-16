@@ -188,12 +188,16 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
 
 def _line_with(page: str, label: str, shown: str) -> str | None:
     """De eerste genormaliseerde regel met het regellabel als los woord (met eventueel een
-    voetnootcijfer erachter) en daarna de getoonde tekst als los getal."""
-    pattern = re.compile(
-        r"(?<!\w)"
-        + re.escape(label)
-        + _FOOTNOTE
-        + r"(?![^\W\d_]).*?(?<![\w.,\-"
+    voetnootcijfer erachter) en daarna de getoonde tekst als volledig getal.
+
+    Volledig: geen cijfer, scheidingsteken of min-teken direct ervoor of erna, en geen deel
+    van een groter getal over één spatie, zoals `234` in `1 234`. Twee of meer witruimtes in
+    de bronregel gelden als kolomgrens, niet als duizendtalscheiding.
+    """
+    words = r"(?: \| | )".join(re.escape(word) for word in label.split(" "))
+    head = re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
+    number = re.compile(
+        r"(?<![\w.,\-\u2212"
         + _APOSTROPHES
         + "])"
         + re.escape(shown)
@@ -202,10 +206,28 @@ def _line_with(page: str, label: str, shown: str) -> str | None:
         + r"]\d)"
     )
     for raw in page.splitlines():
-        line = normalize(raw)
-        if pattern.search(line):
-            return line
+        cells = " | ".join(normalize(cell) for cell in re.split(r"\s{2,}", raw.strip()))
+        label_at = head.search(cells)
+        if label_at is None:
+            continue
+        for found in number.finditer(cells, label_at.end()):
+            if not _part_of_larger(cells, found.start(), found.end(), shown):
+                return normalize(raw)
     return None
+
+
+_BEFORE = re.compile(r"([0-9][0-9,." + _APOSTROPHES + r"]*) $")
+_AFTER = re.compile(r" ([0-9][0-9,." + _APOSTROPHES + r"]*)")
+
+
+def _part_of_larger(cells: str, start: int, end: int, shown: str) -> bool:
+    """Vormt de getoonde tekst met een getal over één spatie ervoor of erna samen een geldig
+    getal? Dan kan ze een deel van een groter getal zijn."""
+    before = _BEFORE.search(cells, 0, start)
+    after = _AFTER.match(cells, end)
+    return (before is not None and shown_number(f"{before.group(1)} {shown}") is not None) or (
+        after is not None and shown_number(f"{shown} {after.group(1)}") is not None
+    )
 
 
 def _word(word: str, text: str, *, ignore_case: bool = False) -> bool:

@@ -46,6 +46,9 @@ _PAGE = (
         (_proposal("Net sales", "100", column="Q4 2025"), _PAGE),  # kolomkop ontbreekt
         (_proposal("Net sales", "100"), _PAGE.replace("€ million", "€")),  # schaalwoord ontbreekt
         (_proposal("Net sales", "100", currency="USD"), _PAGE),  # valuta ontbreekt
+        # Een deel van een gedrukt getal: de duizendtallen of het teken vallen weg.
+        (_proposal("Net sales", "234"), "€ million 2025\nNet sales 1 234\n"),
+        (_proposal("Net sales", "56"), "€ million 2025\nNet sales \u221256\n"),
     ],
 )
 def test_ma1_een_waarde_buiten_haar_regel_of_zonder_kop_schaal_of_valuta_wordt_afgewezen(
