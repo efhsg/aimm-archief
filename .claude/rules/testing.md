@@ -80,6 +80,9 @@ zichtbaar is.
   een mislukte herlezing. Dit verlies zie je pas als het gebeurt; het is de enige
   browserproef (`scripts/verify-invoerbehoud.sh`, besluit 16 november 2026).
 
+Voeg alleen een test toe die een van deze kerneigenschappen bewaakt; elke andere test is
+verboden.
+
 **Niet automatisch testen:**
 
 - De presentatie: schermen, layout, tabbladen, teksten, foutmeldingen,
