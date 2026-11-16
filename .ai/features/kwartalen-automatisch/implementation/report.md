@@ -144,3 +144,38 @@ zonder document) in de nieuwe test. Consistent: dezelfde vergelijking (`_key`) a
 
 Open punt: R2-F2 (middel, niet blokkerend; `decimals` −1000001 geeft `Decimal.Overflow` in
 `normalization.py`) valt buiten deze herstelopdracht en is niet aangepakt.
+
+## Herstelronde R3-F1
+
+**Startcommit:** `d5429a5`. **Herstelcommit:** `ee4ae49`.
+
+Geschonden regel: de jaarsom en R3 gebruiken dezelfde marge (Resultaat, keuze 3). R3 telt een
+kwartaal met de afronding van wat het snapshot opneemt (`value_rounding`, de kleinste van de
+beslissende bronnen). Een gelijke documentwaarde maakt een kwartaal daar exact (nul). Een keuze
+telt met de gekozen bron. De jaarsom rekende per kwartaal vast 0,5 mln. Bij een ESEF-jaar van
+100 mln, kwartalen 10/20/30/42 mln en documentbevestigde Q1 en Q2 promoveerde de jaarsom
+daardoor met marge 2,5 mln, waarna R3 met 1,5 mln alle kwartalen conflicterend maakte.
+
+Herstel: de nieuwe `_quarter_taken` bepaalt per kwartaal wat het snapshot opneemt (de actuele
+keuze, anders `_confirmed_value`) en de afronding met `value_rounding`, zoals
+`snapshot_observations`. De jaarsom telt die waarden en marges op. Dit dekt ook een
+kwartaal met een actuele keuze.
+
+| Bestand | Wijziging |
+|---|---|
+| `backend/src/aimm/evidence/completeness.py` | `with_annual_sum` neemt som en marge per kwartaal uit `_quarter_taken`; docstring bijgewerkt |
+| `backend/tests/test_kwartalen_automatisch.py` | nieuwe test: Q1 en Q2 documentbevestigd, Q4 41,5 mln (verschil 1,5 mln = marge) wordt `leidend` en `beschikbaar`; Q4 42 mln blijft `één bron` en geeft geen conflict |
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Nieuwe test vóór het herstel | `uv run pytest -q tests/test_kwartalen_automatisch.py -k exact` (in `backend/`, met de bron van `d5429a5`) | 1 | `[42000000-één bron]` faalt: de bevinding gereproduceerd; de grens 41,5 mln slaagt |
+| Gerichte tests na het herstel | `uv run pytest -q tests/test_kwartalen_automatisch.py` | 0 | `22 passed` |
+| Backend laag 1 | `ruff format --check`, `ruff check`, `mypy` op de twee bestanden; `pytest -q tests -m "not integration"` (in `backend/`) | 0 | geen bevindingen; `386 passed` |
+| Selectie | `sh scripts/verify-select.sh d5429a5` | 0 | alleen `check.sh` en `test`; die draait de server |
+
+Zelfcontrole: geen nieuwe punten. Correct: de grens (verschil gelijk aan de marge) en het
+faalgeval in de nieuwe test. Consistent: dezelfde keuze-of-bevestigde waarde als
+`_annual_anchor` en `snapshot_values`, dezelfde afronding als `snapshot_observations`.
+
+Open punt: R3-F2 (middel, niet blokkerend; `decimals` −1000001 geeft `Decimal.Overflow` in
+`normalization.py`) valt buiten deze herstelopdracht en is niet aangepakt.
