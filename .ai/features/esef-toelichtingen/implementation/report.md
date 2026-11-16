@@ -30,6 +30,7 @@ De geaccepteerde spec is ongewijzigd, SHA-256
 | Zelfde gerichte pytest-opdracht na herstel | 0 | `artifacts/esef-toelichtingen-herstel3-green.log`: 29 passed in 0.19s |
 | `cd backend && uv run --locked ruff format src/aimm/evidence/normalization.py tests/test_esef_toelichtingen.py` en `uv run --locked ruff check --fix` op die bestanden | 0 | console; eigen bestanden geformatteerd, geen resterende meldingen |
 | `sh scripts/verify-select.sh dcbbd8c6e3f4c421be30ba7fc38d7540be9c272b` | 0 | `artifacts/esef-toelichtingen-herstel3-select.log`: check.sh, integratiesuite, verify-f2.6.sh |
+| `sh scripts/verify-f2.6.sh` op codecommit `75f40228169d10a05ae577b1139bc4999c6db223` | 0 | `artifacts/verify-f2.6-20261116T132503Z.log` (ook `artifacts/verify-f2.6-herstel3.log`): `F2.6 VERIFICATIE GESLAAGD`; bronversie en schone werkboom bevestigd bij start en einde |
 
 De reproductie met 2024 / 29 December 2024 / 300 miljoen levert alleen 300 miljoen
 voor 2024-12-29 als die jaarduur bekend is, anders geen waarde; nooit voor 2025-12-28.
@@ -41,7 +42,10 @@ transacties, snapshots, dependencies of migraties. Geen specbesluit nodig.
 
 ## Overdracht
 
-De geselecteerde niet-live controle `verify-f2.6.sh` volgt na de codecommit.
+De geselecteerde niet-live controle `verify-f2.6.sh` is na de codecommit geslaagd.
+De nepleverancier ontving vier importrequests en geen extra request bij lokaal lezen.
+Het script bevestigt dat geen containers, volumes, netwerken of images van zijn
+wegwerpproject overbleven. Daarna is alleen dit verslag aangevuld.
 Conform het bouwbeleid voert de server `check.sh` (inclusief mypy), de volledige
 integratiesuite en live-acceptatie uit. Deze zijn in deze herstelronde niet lokaal
 gedraaid. Daarna is een nieuwe onafhankelijke review in een andere sessie nodig.
