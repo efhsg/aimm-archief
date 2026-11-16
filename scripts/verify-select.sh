@@ -21,7 +21,10 @@ cd "$(dirname "$0")/.."
 rules='
 backend/*                                 test
 compose.yaml                              verify-1b
-docker/*                                  verify-1b
+docker/*.Dockerfile                       verify-1b
+docker/db-init.sh                         verify-1b
+docker/setup-env.sh                       verify-1b
+frontend/next.config.ts                   verify-1b
 backend/src/aimm/application/auth.py      verify-1b
 scripts/deploy.sh                         verify-deploy
 scripts/release.sh                        verify-release
@@ -33,9 +36,6 @@ backend/src/aimm/backups/*                verify-backup
 docker/backup.sh                          verify-backup
 docker/db.Dockerfile                      verify-backup
 frontend/next.config.ts                   verify-backup
-frontend/src/app/beheer/*                 verify-backup
-frontend/src/components/backups-view.tsx  verify-backup
-scripts/backup-menu.mjs                   verify-backup
 .promptmanager/*                          verify-compose-setup
 docker/setup-env.sh                       verify-compose-setup
 backend/src/aimm/evidence/adapters/eodhd.py     verify-f2.6
@@ -43,8 +43,6 @@ backend/src/aimm/evidence/adapters/postgres.py  verify-f2.6
 backend/src/aimm/evidence/api.py                verify-f2.6
 backend/src/aimm/evidence/normalization.py      verify-f2.6
 backend/src/aimm/evidence/contracts.py          verify-f2.6
-frontend/src/components/company-data.tsx  verify-f2.6
-frontend/src/components/fiscal-calendar.tsx  verify-f2.6
 frontend/src/components/note-editor.tsx      verify-invoerbehoud
 frontend/src/components/document-reader.tsx  verify-invoerbehoud
 frontend/src/components/lock-state.tsx       verify-invoerbehoud

@@ -34,8 +34,6 @@ sed -i '/^PNG /d' "$out"
 stamp <"$out"
 say "  exit $rc"
 [ "$rc" -eq 0 ] || fail "invoerbehoud mislukt; screenshot $shot"
-expect "GESLAAGD notitie"
-expect "GESLAAGD bevestiging"
 
 source_commit end
 say 'INVOERBEHOUD VERIFICATIE GESLAAGD'

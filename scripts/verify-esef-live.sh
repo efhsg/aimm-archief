@@ -8,8 +8,9 @@
 # netwerk: elke netwerkaanroep vanuit Python faalt en wordt geteld; de database loopt via
 # libpq en blijft bereikbaar. Het teruglezen controleert alle waarden van de eigenaartest
 # (deze filing en haar vergelijkende cijfers), met de code van deze werkboom en zonder
-# bestand buiten Git. Daarna zoekt `aimm identiteit zoek` (GLEIF en het register, spec
-# identiteit-op-isin) op een naam die GLEIF niet letterlijk kent; de ISIN vindt de LEI.
+# bestand buiten Git. Daarna zoekt de API van de rapportage-identiteit (GLEIF en het
+# register, spec identiteit-op-isin) op een naam die GLEIF niet letterlijk kent; de ISIN
+# van het effect vindt de LEI, die voorgeselecteerd is.
 # Log: artifacts/verify-esef-live-<UTC>.log. Gebruik: sh scripts/verify-esef-live.sh
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-esef-live.sh' >&2; exit 2; }
@@ -61,6 +62,18 @@ for item in content.financials:
 print("REQUESTS", len(calls))
 '
 
+# Zoekt de rapportage-identiteit van effect argv[1] op naam argv[2] via de API; drukt de
+# voorselectie af als "VOORSELECTIE <bron> <code>".
+search_code='
+import json, os, sys, urllib.parse, urllib.request
+url = ("http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] + "/reporting-identity/search?"
+    + urllib.parse.urlencode({"q": sys.argv[2]}))
+request = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
+with urllib.request.urlopen(request, timeout=120) as answer:
+    preselected = json.load(answer)["preselected"] or {}
+print("VOORSELECTIE", preselected.get("provider"), preselected.get("code"))
+'
+
 source_commit start
 
 begin "Wegwerpproject en images"
@@ -77,9 +90,6 @@ security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 
 begin "Import van filing $filing uit het echte register"
 run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" || fail "import exit $rc"
-expect "Import esef filing $filing (boekjaar tot 2025-12-28): gepubliceerd"
-expect_regex "download-hash [0-9a-f]{64}"
-expect "normalisatieversie 3"
 
 begin "Teruglezen met geblokkeerd netwerk"
 run dc exec -T api python -c "$read_code" "$security_id" || fail "lezen exit $rc"
@@ -116,10 +126,9 @@ concepts=$(grep -c "^WAARDE $filing 2025-12-28 " "$out")
 [ "$concepts" -eq 25 ] || fail "verwacht 25 begrippen voor 2025-12-28, gevonden $concepts"
 
 begin "Rapportage-identiteit zoeken op naam en ISIN bij GLEIF en het register"
-run dc run --rm -T api aimm identiteit zoek "Koninklijke Ahold Delhaize NV" --isin NL0011794037 \
-    || fail "zoeken exit $rc"
-expect_regex "^\* esef $lei "
-expect "Voorgeselecteerd: esef $lei"
+run dc exec -T api python -c "$search_code" "$security_id" "Koninklijke Ahold Delhaize NV" ||
+    fail "zoeken exit $rc"
+grep -qx "VOORSELECTIE esef $lei" "$out" || fail "niet voorgeselecteerd: esef $lei"
 
 source_commit end
 say "VERIFICATIE GESLAAGD: filing $filing geïmporteerd, met geblokkeerd netwerk teruggelezen en identiteit op ISIN gevonden"

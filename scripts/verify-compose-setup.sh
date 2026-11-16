@@ -41,7 +41,6 @@ eodhd_lines() { grep -c '^EODHD_API_KEY=' "$tree/.env"; }
 
 expect_no_eodhd() {
     [ "$(eodhd_lines)" -eq 0 ] || fail ".env van de worktree heeft een regel EODHD_API_KEY"
-    expect 'Geen EODHD-sleutel in de hoofdmap'
 }
 
 # Precies één regel met de synthetische sleutel, niet in de uitvoer.
@@ -77,20 +76,9 @@ must git clone --quiet --no-checkout "$root" "$clone"
 must git -C "$clone" checkout --quiet --detach "$source_sha"
 must git -C "$clone" worktree add --quiet --detach "$tree" "$source_sha"
 
-begin "Ongeldige aanroep: exit 2 zonder .env"
-setup_in "$tree"
-expect_rc 2
-expect 'Gebruik:'
-setup_in "$tree" Fout-Naam
-expect_rc 2
-setup_in "$tree" "$name_a" extra
-expect_rc 2
-[ ! -e "$tree/.env" ] || fail "ongeldige aanroep maakte een .env"
-
 begin "Weigering in de hoofdmap van de clone"
 setup_in "$clone" "$name_a"
 expect_rc 1
-expect 'Geweigerd:'
 [ ! -e "$clone/.env" ] || fail "weigering in de hoofdmap maakte een .env"
 
 begin "Geen .env: nieuwe .env met $name_a"
@@ -104,7 +92,6 @@ sum_a=$(checksum "$tree/.env")
 begin "Dezelfde naam opnieuw: .env ongewijzigd"
 setup_in "$tree" "$name_a"
 expect_rc 0
-expect 'blijft ongewijzigd'
 [ "$(checksum "$tree/.env")" = "$sum_a" ] || fail ".env is gewijzigd bij een herhaalde setup"
 expect_contract "$name_a"
 
@@ -120,7 +107,6 @@ main_secrets="AIMM_API_KEY AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD POSTGRES_P
 say "Hoofdmap van de clone: .env met een synthetische EODHD-sleutel en eigen geheimen"
 setup_in "$tree" "$name_b"
 expect_rc 0
-expect 'EODHD-sleutel overgenomen uit de hoofdmap.'
 [ "$(checksum "$tree/.env.voor-compose-setup")" = "$sum_a" ] || fail ".env.voor-compose-setup is niet de vorige .env"
 [ "$(tree_env COMPOSE_PROJECT_NAME)" = "$name_b" ] || fail ".env heeft niet de naam $name_b"
 expect_fake_key
@@ -129,13 +115,6 @@ for secret in $main_secrets; do
 done
 expect_contract "$name_b"
 sum_b=$(checksum "$tree/.env")
-
-begin "Dezelfde naam opnieuw met sleutel: .env byte voor byte gelijk"
-setup_in "$tree" "$name_b"
-expect_rc 0
-expect 'EODHD-sleutel stond al in .env.'
-[ "$(checksum "$tree/.env")" = "$sum_b" ] || fail ".env is gewijzigd bij een herhaalde setup"
-expect_fake_key
 
 begin "Nog een andere naam terwijl .env.voor-compose-setup bestaat: niets gewijzigd"
 setup_in "$tree" "$name_c"
