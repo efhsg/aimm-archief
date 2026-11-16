@@ -2,11 +2,13 @@
 // (de runner bereikt de hostpoort niet); het script komt via stdin:
 //   node --input-type=module - <url> [opties]
 // Opties: --method M, --auth none|bearer|cookie, --origin O, --json BODY,
-// --key-body (body {"key": AIMM_KEY}), --token-out.
-// Uitvoer: de body (hoogstens 2000 tekens) en daarna "HTTP <status>".
+// --key-body (body {"key": AIMM_KEY}), --token-out, --field NAAM.
+// Uitvoer: de body (hoogstens 2000 tekens) en daarna "HTTP <status>". Met --field volgt
+// "FIELD <waarde>": het veld NAAM van het JSON-object in de body.
 // Geheimen komen alleen uit de omgeving (AIMM_KEY, AIMM_COOKIE) en worden nooit
-// geprint. Met --token-out staat de sessiecookie op de laatste regel ("TOKEN …");
-// verify-1b.sh haalt die eruit vóór het loggen.
+// geprint. Met --token-out volgt per attribuut van de sessiecookie een regel
+// "COOKIE-ATTR <naam>[=<waarde>]" (naam in kleine letters) en de cookie zelf op de laatste
+// regel ("TOKEN …"); verify-1b.sh haalt die eruit vóór het loggen.
 // Exit 0 bij elk HTTP-antwoord, 1 zonder antwoord.
 
 const [url, ...rest] = process.argv.slice(2);
@@ -32,12 +34,20 @@ try {
     redirect: "manual",
     signal: AbortSignal.timeout(20_000),
   });
-  console.log((await response.text()).slice(0, 2000));
+  const body = await response.text();
+  console.log(body.slice(0, 2000));
   console.log(`HTTP ${response.status}`);
+  if (options.field !== undefined) console.log(`FIELD ${JSON.parse(body)[options.field]}`);
   if (options["token-out"]) {
     for (const cookie of response.headers.getSetCookie()) {
-      const [name, ...value] = cookie.split(";")[0].split("=");
-      if (name === "aimm_session") console.log(`TOKEN ${value.join("=").replace(/^"(.*)"$/, "$1")}`);
+      const [pair, ...attributes] = cookie.split(";");
+      const [name, ...value] = pair.split("=");
+      if (name.trim() !== "aimm_session") continue;
+      for (const attribute of attributes) {
+        const [key, ...rest] = attribute.trim().split("=");
+        console.log(`COOKIE-ATTR ${[key.toLowerCase(), ...rest].join("=")}`);
+      }
+      console.log(`TOKEN ${value.join("=").replace(/^"(.*)"$/, "$1")}`);
     }
   }
 } catch (error) {

@@ -1,9 +1,10 @@
 #!/bin/sh
 # Laag-2-verificatie van fase 1 (stap 1a en 1b): de kern van de gebouwde stack in één
 # doorloop. Migreren op een lege database, rollen, toegang via de proxy van web (sleutel,
-# cookie en Origin), seeden zonder dubbel effect en zonder overschrijven, persistentie na
-# down en up, alleen web en db op een hostpoort van 127.0.0.1, en geen geheimen in de
-# omgeving van web of in logs. Stopt bij de eerste afwijking (exit 1).
+# host-only cookie en Origin), seeden zonder dubbel effect en zonder overschrijven,
+# persistentie na down en up, alleen web en db op een hostpoort van 127.0.0.1, alleen de
+# eigen volumes, en geen geheimen in de omgeving van web of in logs. Stopt bij de eerste
+# afwijking (exit 1).
 # Werkt op de host en in de PromptManager-runner (DOCKER_HOST naar de agent-Engine).
 # HTTP-controles lopen daarom binnen het stacknetwerk: de runner bereikt 127.0.0.1
 # van de host niet. Alle uitvoer gaat met tijdstempels naar
@@ -118,7 +119,7 @@ role_sql aimm_test app "SELECT 1" && fail "aimm_test kan verbinden met de applic
 begin "web en api starten (lege database)"
 must dc up -d --wait --wait-timeout 180 web api
 
-begin "Alleen web en db op een hostpoort, uitsluitend 127.0.0.1; web zonder sleutel of database-URL"
+begin "Alleen web en db op een hostpoort, uitsluitend 127.0.0.1; alleen eigen volumes; web zonder sleutel of database-URL"
 services=$(dc ps --services)
 for service in db api web; do
     printf '%s\n' "$services" | grep -qx "$service" || fail "$service draait niet"
@@ -132,6 +133,15 @@ for service in $services; do
         *) expected= ;;
     esac
     [ "$bindings" = "$expected" ] || fail "$service: poortbinding '$bindings', verwacht '$expected'"
+done
+# Alleen de eigen volumes: api het documentvolume (schrijfbaar), db het databasevolume;
+# web zonder mounts. docker/db-init.sh zit in de image (geen bind-mount).
+for check in "api:volume:${project}_documents:/data/documents:rw=true " \
+    "db:volume:${project}_db-data:/var/lib/postgresql:rw=true " "web:"; do
+    service=${check%%:*}
+    mounts=$(docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}}:rw={{.RW}} {{end}}' "$(container "$service")")
+    say "Mounts $service: '$mounts'"
+    [ "$mounts" = "${check#*:}" ] || fail "$service: mounts '$mounts', verwacht '${check#*:}'"
 done
 must dc exec -T web sh -c 'env | cut -d= -f1 | sort'
 expect_not "AIMM_API_KEY"
@@ -148,7 +158,7 @@ db_sql "SELECT id FROM securities.securities"
 say "Seed-id $security_id is na herhalen gelijk"
 detail="$web/api/v1/securities/$security_id"
 
-begin "Toegang via web: zonder sleutel 401, vreemde Origin 403, sleutel en cookie 200"
+begin "Toegang via web: zonder sleutel 401, vreemde Origin 403, host-only cookie, sleutel en cookie 200"
 api_call "$web/api/v1/securities"
 expect_status 401
 unlock http://evil.localhost:8504
@@ -157,6 +167,12 @@ expect_status 403
 unlock "$origin"
 expect_status 204
 [ -n "$AIMM_COOKIE" ] || fail "geen sessiecookie na ontgrendelen"
+# Via de proxy: host-only (geen Domain), HttpOnly, SameSite=Strict, alleen voor de API.
+grep -qi '^COOKIE-ATTR domain' "$out" && fail "sessiecookie met Domain-attribuut (niet host-only)"
+grep -qi '^COOKIE-ATTR secure$' "$out" && fail "sessiecookie met Secure op een http-origin"
+for attribute in httponly samesite=strict path=/api/v1; do
+    grep -qix "COOKIE-ATTR $attribute" "$out" || fail "sessiecookie zonder $attribute"
+done
 api_call "$web/api/v1/securities" --auth cookie
 expect_status 200
 api_call "$web/api/v1/securities" --auth bearer
@@ -176,9 +192,9 @@ db_sql "SELECT id || ' ' || name FROM securities.securities"
 begin "Persistentie na down en up"
 must dc down
 must dc up -d --wait --wait-timeout 180 web api
-api_call "$detail" --auth bearer
+api_call "$detail" --auth bearer --field name
 expect_status 200
-expect '"name":"Hernoemd via verify"'
+[ "$(sed -n 's/^FIELD //p' "$out")" = "Hernoemd via verify" ] || fail "de API geeft na down en up een andere naam"
 db_sql "SELECT count(*) FROM securities.securities"
 [ "$(value)" = 1 ] || fail "na down en up niet precies één effect"
 

@@ -4,8 +4,8 @@
 # scripts/verify-deploy.sh in een wegwerp-hoofdmap: een clone op branch main van de
 # gecommitte HEAD van deze worktree, met een lokale bare repository als origin, het
 # env-bestand van het wegwerpproject als .env en de hooks van .githooks actief.
-# Doorloop: zonder databasevolume weigert de release (ook met een lokale deploy.sh met
-# exit 0); eerste deploy; een geslaagde release (merge, check.sh, push, deploy met
+# Doorloop: zonder databasevolume weigeren `deploy.sh --require-backup` en de release van
+# een branch (ook met een lokale deploy.sh met exit 0); eerste deploy; een geslaagde release (merge, check.sh, push, deploy met
 # back-up), ook met een gelijknamige tag op een andere commit, zonder lokaal werk buiten
 # de deploy-invoer te raken; een herhaalde aanroep daarna (geen merge, geen deploy); een
 # mislukt nieuwste deploylog weigert vóór wijzigingen, waarna verwijderen van alleen dat
@@ -15,8 +15,9 @@
 # check.sh rood (lokale merge ongedaan, exit 1, met de gecommitte check.sh); een
 # verschoven basis (exit 3); een revert en een herhaalde revert; de weigering van een
 # revert van een merge met een migratie (exit 2); geen geheimen in de logs. Elke
-# weigering laat Git, origin en de deploylogs ongewijzigd. De weigeringen van deploy.sh
-# zelf toetst scripts/verify-deploy.sh.
+# weigering laat Git, origin en de deploylogs ongewijzigd. Een deploy blijkt uit een nieuwe
+# geslaagde back-up en de code in de draaiende api. De overige weigeringen van deploy.sh
+# toetst scripts/verify-deploy.sh.
 # Stopt bij de eerste afwijking (exit 1); log: artifacts/verify-release-<UTC>.log, de
 # logs van de releases als …-release-<n>.log.
 #
@@ -72,12 +73,23 @@ branch_commit() { # branch bestand regel
     must g switch --quiet main
 }
 
-# Het deploybewijs dat release.sh leest: het nieuwste deploylog heeft een succesregel
-# voor commit $1 (korte SHA) met een back-up.
-deployed_at() { # korte-sha
-    newest_deploy=$(printf '%s\n' "$repo"/artifacts/deploy-*.log | LC_ALL=C sort | tail -n 1)
-    grep -q " DEPLOY GESLAAGD: $project op $1; back-up: aimm-[0-9T]*Z-manual\.dump " "$newest_deploy" ||
-        fail "het nieuwste deploylog bewijst geen deploy met back-up van $1"
+# SQL als migratierol in de db-container van het wegwerpproject; uitvoer zonder opmaak.
+db_sql() { dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh "$1" | tr -d '\r'; }
+
+# Aantal geslaagde handmatige back-ups (de deploy maakt er een vóór het bouwen).
+manual_backups() { db_sql "SELECT count(*) FROM backup.jobs WHERE kind = 'manual' AND status = 'succeeded'"; }
+
+# Deploy met back-up uit de toestand: precies één nieuwe geslaagde back-up ($2: het aantal
+# ervoor) waarvan het bestand bestaat, en de draaiende api bevat de code van commit $1
+# (de bestanden die deze doorloop wijzigt).
+deployed_at() { # commit back-ups-ervoor
+    [ "$(manual_backups)" = $(($2 + 1)) ] || fail "verwacht precies één nieuwe back-up bij de deploy van $1"
+    file=$(db_sql "SELECT file FROM backup.jobs WHERE kind = 'manual' AND status = 'succeeded' ORDER BY id DESC LIMIT 1")
+    dc exec -T backup test -s "/backups/$file" || fail "back-upbestand van de deploy van $1 ontbreekt"
+    for path in aimm/__init__.py aimm/securities/__init__.py aimm/evidence/__init__.py; do
+        [ "$(dc exec -T api cat "/app/src/$path" | cksum)" = "$(g show "$1:backend/src/$path" | cksum)" ] ||
+            fail "de draaiende api heeft niet de code van $1 ($path)"
+    done
 }
 
 # Exit 2 en de toestand van vóór de release ($before) ongewijzigd.
@@ -103,14 +115,23 @@ must g config core.hooksPath .githooks
 [ "$(g rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || fail "de clone staat niet op HEAD van deze worktree"
 must cp "$env_file" "$repo/.env"
 
-begin "Zonder databasevolume weigert de release; een lokale deploy.sh met exit 0 omzeilt dat niet"
+begin "deploy.sh --require-backup zonder databasevolume weigert (exit 2), zonder volume of log"
+run sh "$repo/scripts/deploy.sh" --require-backup
+[ "$rc" -eq 2 ] || fail "verwacht exit 2 (geweigerd); kreeg $rc"
+rest=$(docker volume ls -q --filter "name=^${project}_")
+[ -z "$rest" ] || fail "weigering liet volumes achter: $rest"
+[ ! -e "$repo/artifacts" ] || fail "weigering schreef in artifacts/"
+
+begin "Zonder databasevolume weigert de release van een branch; een lokale deploy.sh met exit 0 omzeilt dat niet"
+branch_commit feature/zonder-volume backend/src/aimm/__init__.py "# verify-release: zonder volume"
 printf 'exit 0\n' >"$repo/scripts/deploy.sh"
 before=$(state)
-release main
+release feature/zonder-volume
 refused "een ontbrekend databasevolume"
 rest=$(docker volume ls -q --filter "name=^${project}_")
 [ -z "$rest" ] || fail "weigering liet volumes achter: $rest"
 must g checkout --quiet -- scripts/deploy.sh
+must g branch --quiet -D feature/zonder-volume
 
 begin "Eerste deploy (zonder vlag): database met schema"
 must sh "$repo/scripts/deploy.sh"
@@ -132,13 +153,14 @@ printf '\n# verify-release: lokale staged wijziging\n' >>"$repo/.gitignore"
 must g add .gitignore
 staged_before=$(g diff --cached --binary -- .gitignore)
 logs=$(deploy_logs)
+backups_before=$(manual_backups)
 release feature/proef-1
 [ "$release_rc" -eq 0 ] || fail "release faalde (exit $release_rc)"
 merge1=$(g rev-parse HEAD)
 [ "$(g rev-parse HEAD^2)" = "$tip1" ] || fail "HEAD is geen merge van feature/proef-1"
 [ "$(git -C "$origin_repo" rev-parse main)" = "$merge1" ] || fail "origin/main is niet de merge"
 [ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"
-deployed_at "$(g rev-parse --short "$merge1")"
+deployed_at "$merge1" "$backups_before"
 [ "$(cat "$repo/README.md" "$repo/.ai/features/proef/losse notities.md" | cksum)" = "$local_before" ] ||
     fail "de release wijzigde README.md of het niet-gevolgde bestand"
 [ "$(g diff --cached --binary -- .gitignore)" = "$staged_before" ] || fail "release wijzigde de staged inhoud"
@@ -174,12 +196,13 @@ begin "Herhaalde aanroep na een merge zonder push: check.sh, push en deploy"
 must g merge --no-ff --no-edit feature/proef-2
 merge2=$(g rev-parse HEAD)
 logs=$(deploy_logs)
+backups_before=$(manual_backups)
 release feature/proef-2
 [ "$release_rc" -eq 0 ] || fail "release na een merge zonder push faalde (exit $release_rc)"
 [ "$(g rev-parse HEAD)" = "$merge2" ] || fail "release maakte een tweede merge"
 [ "$(git -C "$origin_repo" rev-parse main)" = "$merge2" ] || fail "origin/main is niet de merge"
 [ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"
-deployed_at "$(g rev-parse --short "$merge2")"
+deployed_at "$merge2" "$backups_before"
 
 begin "Andere niet-gepushte commit naast een merge zonder push: exit 2"
 branch_commit feature/proef-3 backend/src/aimm/securities/__init__.py "# verify-release: wijziging 3"
@@ -246,6 +269,7 @@ release feature/verschoven
 begin "Revert van de eerste merge, langs dezelfde weg"
 main_before=$(g rev-parse HEAD)
 logs=$(deploy_logs)
+backups_before=$(manual_backups)
 release --revert "$merge1"
 [ "$release_rc" -eq 0 ] || fail "revert faalde (exit $release_rc)"
 revert_merge=$(g rev-parse HEAD)
@@ -258,7 +282,7 @@ must g show HEAD:backend/src/aimm/securities/__init__.py
 expect "wijziging 2"
 [ "$(git -C "$origin_repo" rev-parse main)" = "$revert_merge" ] || fail "origin/main is niet de revert-merge"
 [ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"
-deployed_at "$(g rev-parse --short "$revert_merge")"
+deployed_at "$revert_merge" "$backups_before"
 say "Revert $revert via merge $revert_merge gepusht en gedeployd"
 
 begin "Herhaalde revert: geen nieuwe revert, geen deploy"
