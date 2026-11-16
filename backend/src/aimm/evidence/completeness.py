@@ -1021,7 +1021,8 @@ def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
     - elk van de vier kalenderkwartalen van dat boekjaar zonder conflict precies één
       bruikbare EODHD-waarde heeft, en geen twee van die vier gelijk zijn;
     - hun som binnen de marge ligt: de som van de halve afrondingseenheden van de vijf
-      getallen (`source_rounding`); een verschil gelijk aan de marge sluit aan.
+      getallen zoals R3 ze telt (`value_rounding` van wat het snapshot opneemt, dus nul voor
+      een kwartaal met een gelijke documentwaarde); een verschil gelijk aan de marge sluit aan.
 
     De melding noemt som, jaarwaarde, verschil en marge, en dat de jaarsom het totaal bewijst.
     In alle andere gevallen blijft alles zoals het was; er wordt niets gekozen."""
@@ -1050,8 +1051,13 @@ def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
             if anchor is None:
                 continue
             annual, annual_rounding = anchor
-            total = sum(values, Decimal(0))
-            margin = annual_rounding + _QUARTERS * EODHD_ROUNDING
+            taken = [
+                _quarter_taken((concept.key, q), item, current, esef)
+                for q, item in zip(quarters, items, strict=True)
+                if item is not None
+            ]
+            total = sum((value for value, _ in taken), Decimal(0))
+            margin = annual_rounding + sum((r for _, r in taken), Decimal(0))
             if abs(total - annual) > margin:
                 continue
             notice = (
@@ -1098,6 +1104,24 @@ def _annual_anchor(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     if problems != []:
         return None
     return taken.value, value_rounding(taken, kinds, esef)
+
+
+def _quarter_taken(
+    key: CombinationKey,
+    item: Confirmation,
+    current: Mapping[CombinationKey, CurrentChoice],
+    esef: EsefRounding,
+) -> tuple[Decimal, Decimal]:
+    """Wat een nieuw snapshot voor een kwartaal opneemt en de afronding waarmee R3 het telt
+    (`snapshot_observations`): de actuele keuze, anders de bevestigde waarde. Zo gebruiken
+    de jaarsom en R3 dezelfde waarden en marge; een gelijke documentwaarde maakt een
+    kwartaal exact."""
+    chosen = current.get(key)
+    if chosen is not None and not chosen.expired:
+        taken, choices = _chosen_value(chosen.choice, item), {key: chosen}
+    else:
+        taken, choices = _confirmed_value(item), {}
+    return taken.value, value_rounding(taken, _deciding_sources(taken, choices), esef)
 
 
 def _eodhd_quarter(

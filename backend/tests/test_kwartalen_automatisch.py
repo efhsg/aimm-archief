@@ -319,6 +319,20 @@ def test_een_documentbevestigde_leveranciersnul_telt_mee_in_de_jaarsom(confirmed
     assert usable == ({True} if confirmed else {False})
 
 
+@pytest.mark.parametrize(("q4", "expected"), [("41500000", "leidend"), ("42000000", "één bron")])
+def test_een_documentbevestigd_kwartaal_is_exact_in_jaarsom_en_r3(q4: str, expected: str) -> None:
+    """Q1 en Q2 met een gelijke documentwaarde tellen in R3 zonder afronding; de jaarsom
+    gebruikt dezelfde marge 0,5 + 0 + 0 + 0,5 + 0,5 = 1,5 mln."""
+    values = _revenue("100000000", ["10000000", "20000000", "30000000", q4])
+    manual = [_document_quarter("2025-Q1", "10000000"), _document_quarter("2025-Q2", "20000000")]
+
+    found, _, statuses = run(values, rounding(), manual=manual)
+
+    assert [found["netto_omzet", f"2025-Q{n}"].status for n in (3, 4)] == [expected] * 2
+    assert statuses["netto_omzet", "2025-Q1"] != "conflicterend"
+    assert (statuses["netto_omzet", "2025-Q4"] == "beschikbaar") == (expected == "leidend")
+
+
 def test_ma4_kwartalen_buiten_de_marge_blijven_een_bron() -> None:
     cfo = "CashFlowsFromUsedInOperatingActivities"
     annual = esef("operationele_kasstroom", cfo, "6989000000")
