@@ -1,6 +1,6 @@
 // Invoerbehoud in Chromium voor scripts/verify-invoerbehoud.sh, met een nagebootste API
 // (page.route; geen verzoek bereikt een echte API). Overgenomen uit de verwijderde
-// frontend/tests/notes-lock.ts en frontend/tests/document-reader.ts, beperkt tot:
+// Playwright-tests notes-lock.ts en document-reader.ts, beperkt tot:
 // 1. onopgeslagen notitietekst overleeft een 401 (poll en opslag) en het opnieuw
 //    ontgrendelen, ook als het herlezen daarna mislukt en bij Opnieuw proberen;
 // 2. een open blok in Bevestiging met een documentwaarde houdt zijn invoer bij een mislukte
