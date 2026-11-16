@@ -1322,7 +1322,8 @@ export interface components {
          * FigureRunResponse
          * @description De laatst gestarte figure-run van een document (documentcijfers): status, aantallen
          *     geaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI
-         *     (zonder inhoud). Aantallen leeg tijdens `bezig` en bij `mislukt`.
+         *     (zonder inhoud; bij Claude leeg). Aantallen leeg tijdens `bezig` en bij `mislukt`. De
+         *     provider staat vast vanaf de start; het model alleen na een uitgevoerde beurt.
          */
         FigureRunResponse: {
             /**
@@ -1335,6 +1336,11 @@ export interface components {
              * @enum {string}
              */
             status: "bezig" | "gereed" | "mislukt";
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "codex" | "claude";
             /**
              * Started At
              * Format: date-time

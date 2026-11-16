@@ -4441,6 +4441,14 @@
             ],
             "title": "Status"
           },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "claude"
+            ],
+            "title": "Provider"
+          },
           "started_at": {
             "type": "string",
             "format": "date-time",
@@ -4532,6 +4540,7 @@
         "required": [
           "id",
           "status",
+          "provider",
           "started_at",
           "finished_at",
           "reason",
@@ -4543,7 +4552,7 @@
           "items"
         ],
         "title": "FigureRunResponse",
-        "description": "De laatst gestarte figure-run van een document (documentcijfers): status, aantallen\ngeaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI\n(zonder inhoud). Aantallen leeg tijdens `bezig` en bij `mislukt`."
+        "description": "De laatst gestarte figure-run van een document (documentcijfers): status, aantallen\ngeaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI\n(zonder inhoud; bij Claude leeg). Aantallen leeg tijdens `bezig` en bij `mislukt`. De\nprovider staat vast vanaf de start; het model alleen na een uitgevoerde beurt."
       },
       "FilingCheck": {
         "properties": {
