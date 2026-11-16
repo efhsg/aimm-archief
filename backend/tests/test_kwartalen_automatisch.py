@@ -27,6 +27,7 @@ from aimm.evidence.completeness import (
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
+    source_rounding,
     with_annual_sum,
 )
 from aimm.evidence.contracts import (
@@ -251,6 +252,37 @@ def test_ma3_kwartalen_die_optellen_tot_het_esef_jaar_zijn_leidend_en_tellen() -
         (f"2025-Q{n}", "bevestigd") for n in range(1, 5)
     ]
     assert {statuses["netto_omzet", f"2025-Q{n}"] for n in range(1, 5)} == {"beschikbaar"}
+
+
+_WC = (
+    "CashFlowsFromUsedInOperations",
+    "CashFlowsFromUsedInOperationsBeforeChangesInWorkingCapital",
+)
+
+
+def test_mutatie_werkkapitaal_uit_esef_is_het_jaaranker_voor_de_eodhd_kwartalen() -> None:
+    """Ahold 2025: ESEF 7.488 - 7.325 = 163 mln, EODHD-jaar 164 mln en vier kwartalen."""
+    path = f"F1 ifrs-full:{_WC[0]} {P2025} - ifrs-full:{_WC[1]} {P2025}"
+    annual = esef("mutatie_werkkapitaal", _WC[0], "163000000")
+    annual = replace(annual, observation=replace(annual.observation, source_path=path))
+    values = [
+        annual,
+        eodhd_year("mutatie_werkkapitaal", "164000000"),
+        *quarters("mutatie_werkkapitaal", ["-466000000", "-29000000", "-286000000", "945000000"]),
+    ]
+    esef_round = {**rounding(_WC[0]), **rounding(_WC[1])}
+
+    found, taken, _ = run(values, esef_round)
+
+    year = found["mutatie_werkkapitaal", "2025"]
+    assert year.status == "leidend"
+    assert year.notice is not None and "EODHD" in year.notice
+    assert _status(found, "mutatie_werkkapitaal", "2025") == ["leidend"] * 4
+    (counted,) = [v for v in taken if v.period is not None and v.period.label == "2025"]
+    assert counted.value == Decimal(163000000)
+    # De afronding van het verschil is de som van beide halve afrondingseenheden.
+    (esef_source,) = [s for s in counted.sources if s.source == "esef"]
+    assert source_rounding(esef_source, esef_round) == 2 * _SIX
 
 
 def _revenue(annual: str, amounts: Sequence[str], year: FiscalPeriod = Y2025) -> list[SourceValue]:

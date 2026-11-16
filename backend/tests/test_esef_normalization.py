@@ -183,6 +183,40 @@ def test_som_alleen_compleet_en_kas_valt_alleen_terug_als_kas_zonder_blokkade_on
     assert restricted_nil == {}
 
 
+P2024 = "2024-01-01T00:00:00/2024-12-30T00:00:00"
+_OPERATIONS = "CashFlowsFromUsedInOperations"
+_BEFORE_WC = "CashFlowsFromUsedInOperationsBeforeChangesInWorkingCapital"
+
+
+def test_mutatie_werkkapitaal_is_het_verschil_alleen_met_beide_concepten() -> None:
+    # Ahold 2025 en 2024 (decimals -6). `only_one` heeft per periode maar één concept.
+    both = normalize(
+        "esef",
+        xbrl(
+            fact(_OPERATIONS, "7488000000"),
+            fact(_BEFORE_WC, "7325000000"),
+            fact(_OPERATIONS, "6693000000", P2024),
+            fact(_BEFORE_WC, "6703000000", P2024),
+        ),
+        "EUR",
+    ).financials
+    only_one = esef(fact(_OPERATIONS, "6693000000", P2024), fact(_BEFORE_WC, "7325000000"))
+    other_currency = esef(
+        fact(_OPERATIONS, "7488000000"), fact(_BEFORE_WC, "7325000000", unit="iso4217:USD")
+    )
+
+    assert {(o.provider_key, o.value) for o in both} == {
+        (date(2025, 12, 28), Decimal(163000000)),
+        (date(2024, 12, 29), Decimal(-10000000)),
+    }
+    assert {o.concept for o in both} == {"mutatie_werkkapitaal"}
+    assert next(o for o in both if o.value > 0).source_path == (
+        f"ifrs-full:{_OPERATIONS} {YEAR} - ifrs-full:{_BEFORE_WC} {YEAR}"
+    )
+    assert only_one == {}
+    assert other_currency == {}
+
+
 def test_herhaald_feit_telt_een_keer_en_valuta_komt_alleen_uit_het_feit() -> None:
     found = esef(
         fact("Revenue", "92352000000.0"),

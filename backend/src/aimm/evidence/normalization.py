@@ -329,9 +329,10 @@ def _section_currency(section: Mapping[str, object], where: str) -> str:
 # ESEF) en afleidingen die alleen in één regio voorkomen horen bij die regio.
 
 ReportPeriodKind = Literal["stroom", "stand"]
-# een: één concept; som: alle onderdelen samen, anders niets; terugval: het eerste concept
-# dat er voor die periode is, ook als nil (dan geen waarneming).
-Combination = Literal["een", "som", "terugval"]
+# een: één concept; som: alle onderdelen samen, anders niets; verschil: het eerste concept
+# min het tweede, alleen met beide in dezelfde valuta, anders niets; terugval: het eerste
+# concept dat er voor die periode is, ook als nil (dan geen waarneming).
+Combination = Literal["een", "som", "verschil", "terugval"]
 # Een stroom telt alleen over een boekjaar: 52 of 53 weken of een kalenderjaar.
 _YEAR_DAYS = range(364, 372)
 
@@ -446,6 +447,11 @@ def _combine(
             )
         value = sum((part.value for part in present), Decimal(0))
         path = " + ".join(part.path for part in present)
+    elif mapping.combination == "verschil":
+        if len(present) != 2 or present[0].currency != present[1].currency:
+            return None  # een verschil telt alleen met beide concepten in één valuta
+        value = present[0].value - present[1].value
+        path = " - ".join(part.path for part in present)
     else:
         value, path = present[0].value, present[0].path
     first = present[0]
@@ -468,7 +474,6 @@ def _combine(
 # pas als een tweede bron hetzelfde zegt). Uitgaven en lasten staan positief, net als in
 # de catalogus; er is geen omrekening. Bewust niet gemapt, met reden uit de proef:
 # - `afschrijvingen_amortisatie`: alleen inclusief impairments getagd.
-# - `mutatie_werkkapitaal`: alleen de onderdelen zijn getagd.
 # - `leaseverplichtingen`: zit in de overige financiële verplichtingen.
 # - `aandelen_uitstaand`: niet getagd.
 # - `inkoop_eigen_aandelen`: de catalogus vraagt netto inkoop (inkoop min uitgifte), en
@@ -510,6 +515,15 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     ),
     TaxonomyMapping(
         "operationele_kasstroom", ("ifrs-full:CashFlowsFromUsedInOperatingActivities",), "stroom"
+    ),
+    TaxonomyMapping(
+        "mutatie_werkkapitaal",
+        (
+            "ifrs-full:CashFlowsFromUsedInOperations",
+            "ifrs-full:CashFlowsFromUsedInOperationsBeforeChangesInWorkingCapital",
+        ),
+        "stroom",
+        "verschil",
     ),
     # Bij Ahold dekt deze tag ook immateriële activa: de onderneming gebruikt hem ruimer
     # dan de naam. De mapping blijft; F2.9 bevestigt de waarde tegen een tweede bron.
