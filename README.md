@@ -27,6 +27,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-deploy.sh` | Laag-2-verificatie van `deploy.sh` in een wegwerpproject, nooit op aimm-dev |
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.6.sh` | Laag-2-verificatie van de EODHD-import met een nepleverancier (F2.6) |
+| `scripts/verify-invoerbehoud.sh` | De enige browserproef: onopgeslagen notitietekst overleeft een 401 en ontgrendelen, en een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing; nagebootste API via `scripts/invoerbehoud.mjs` in de `e2e`-container |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
 | `scripts/verify-f2.9-live.sh` | Kalender met kwartaalvoorstellen, bevestiging met bronregel esef-leidend-3 (telling vóór en na, jaarsom van EODHD-kwartalen, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-f2.9-acceptance-live.sh` | Richt de acceptatieomgeving van de werkboom in voor de browsercontrole van F2.9 snapshot: Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024 en het jaarverslag; alleen op aanvraag, zonder sleutel, nooit in de hoofdmap of op aimm-dev |

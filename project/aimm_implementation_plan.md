@@ -45,7 +45,7 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 | Database | PostgreSQL 18 |
 | Dependencybeheer | uv ≥ 0.13 met `uv.lock` (runner 0.13.6); pnpm 12.x met `pnpm-lock.yaml`, vastgelegd via `packageManager`, geen corepack (runner 12.16.1) |
 | Node | 26 LTS, gelijk aan de PromptManager-runner (26.13.0) |
-| Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest voor de kern; geen browsertests ([testing.md](../.claude/rules/testing.md#alleen-de-kern-testen)) |
+| Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest voor de kern; geen browsertests behalve de proef op invoerbehoud (`scripts/verify-invoerbehoud.sh`, [testing.md](../.claude/rules/testing.md#alleen-de-kern-testen)) |
 | API-typen | openapi-typescript, gegenereerd uit een geëxporteerd schema |
 | Compose | Eén Compose-project per worktree; naam volgens het [setupscript](../docker/setup-env.sh), naam en webpoort uit `.env`; nieuwe instanties vanaf poort 8505; `aimm-dev`/8504 alleen via de bestaande `.env` van main; `verify-1b.sh` in een wegwerpproject vanaf 8600 |
 | Toegang | Eén eigenaar, één langlevende API-sleutel; geen gebruikers of rollen |

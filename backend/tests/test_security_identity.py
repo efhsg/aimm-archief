@@ -55,6 +55,11 @@ ASML = CreateSecurity(
             replace(AHOLD, listings=(replace(AHOLD.listings[0], quote_unit=Decimal("NaN")),)),
             "Koerseenheid",
         ),
+        # NaN toetst eindigheid, 0 positiviteit: twee aparte voorwaarden.
+        (
+            replace(AHOLD, listings=(replace(AHOLD.listings[0], quote_unit=Decimal(0)),)),
+            "Koerseenheid",
+        ),
         (
             replace(
                 AHOLD,

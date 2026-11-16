@@ -45,6 +45,11 @@ backend/src/aimm/evidence/normalization.py      verify-f2.6
 backend/src/aimm/evidence/contracts.py          verify-f2.6
 frontend/src/components/company-data.tsx  verify-f2.6
 frontend/src/components/fiscal-calendar.tsx  verify-f2.6
+frontend/src/components/note-editor.tsx      verify-invoerbehoud
+frontend/src/components/document-reader.tsx  verify-invoerbehoud
+frontend/src/components/lock-state.tsx       verify-invoerbehoud
+frontend/src/components/unlock-form.tsx      verify-invoerbehoud
+frontend/src/lib/api-client.ts               verify-invoerbehoud
 '
 
 # Buiten --check (geen controle van productcode; vastgelegd in .claude/rules/testing.md):
