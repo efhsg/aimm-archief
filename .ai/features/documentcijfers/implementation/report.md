@@ -56,7 +56,8 @@ De vraag aan het model laat de actieve automatische waarden van hetzelfde docume
 het bepalen van "niet bruikbaar"; handmatige waarden, keuzes en andere bronnen tellen mee.
 Anders wordt een waarde die het document zelf bruikbaar maakte nooit opnieuw gevraagd en kan
 een tweede run haar niet vervangen (Meetbare acceptatie 5). Erwin heeft dit in herstelronde 1
-beslist (R1-F3).
+beslist (R1-F3). Herstelronde 2 legt deze verduidelijking vast in de spec (Resultaat → Vraag
+aan het model).
 
 ## Tests
 
@@ -131,13 +132,45 @@ Start op `259dccf`; codecommit `21a69a9`.
 Zelfcontrole: geen punten. Correct: normaal geval (kolommen met meer spaties, `1,234 1,100`
 op één spatie) en faalgeval (`1 234`, `−56`, `-56`, `(56)`) nagelopen.
 
+## Herstelronde 2
+
+Start op `71b1164`; codecommit `92ca47a`, speccommit `593fd41`.
+
+- **R2-F1** (`figures.py`, `_line_with`): de kolomgrensuitzondering voor twee of meer
+  witruimtes is weg. De regel wordt eerst genormaliseerd, zoals de spec voorschrijft; daarna
+  moet de getoonde tekst het volledige getal zijn. `_uncertain` wijst af als over één spatie
+  ervoor of erna een min-teken (`-`, `−`), een haakje, of een getal staat dat samen met de
+  getoonde tekst een geldig getal vormt. Alleen tekst na het regellabel en zijn
+  voetnootcijfer telt, zodat `income1 994` geldig blijft. Een `(` direct voor het getal wijst
+  nu ook af. Regressie: `234` uit `Net sales 1  234` en `56` uit `Net sales − 56` staan als
+  afwijsgevallen in `test_ma1_…_wordt_afgewezen`, naast de eerdere `1 234` en `−56`. De
+  vorige versie accepteerde beide (reproductie van de review). Nagelopen: `1 234` uit
+  `Profit 1  234` en `−56` uit `Profit −56` worden geaccepteerd; `1,234` uit
+  `Revenue  1,234  1,100` en `994` uit `Revenue | 994 | 870` blijven geldig.
+- **R2-F2** (`spec.md`, Resultaat → Vraag aan het model): het eigenaarsbesluit uit herstelronde 1
+  staat nu in de spec. Bij de vraagselectie telt alleen een actieve automatische waarneming van
+  hetzelfde document niet mee; handmatige keuzes en andere bronnen tellen wel mee. De code deed
+  dit al (`figure_request`); geen codewijziging. De server verwerkt de specwijziging via zijn poort.
+- Het kalenderherstel uit herstelronde 1 (`_same_figure`) is ongewijzigd.
+
+| Commando | Exit | Beslissende uitvoer |
+|---|---|---|
+| `uv run pytest -q tests/test_documentcijfers.py` | 0 | 27 passed |
+| `sh scripts/verify-select.sh 71b1164` | 0 | alleen `check.sh` en `test`; beide draait de server |
+
+Zelfcontrole: 1 punt hersteld (Correct: een voetnootcijfer direct achter het label werd
+als duizendtal gezien, `income1 994`; de bindingscontrole begint nu na het label).
+
 ## Open punten
 
-- De nieuwe binding wijst een getal van precies drie cijfers af als er op één spatie een
-  ander getal voor staat, zoals `870` in `994 870`; dat is dubbelzinnig met `994 870` als
-  één getal. Bij `pdftotext -layout` staan kolommen op meer spaties. Bij een tekst- of
-  HTML-document met enkele spaties tussen kolommen wordt zo'n waarde afgewezen, nooit fout
-  gelezen.
+- De binding wijst een getal af als er na normalisatie op één spatie een ander getal staat
+  waarmee het samen een geldig getal vormt, zoals `994` en `870` in `Revenue  994  870`; ook
+  als `pdftotext -layout` de kolommen met meer spaties scheidde. Dat is dubbelzinnig met
+  `994 870` als één getal; zo'n waarde wordt afgewezen, nooit fout gelezen. Kolommen met
+  getallen als `1,234` of met ` | ` (HTML-tabellen) blijven geldig. Of dit in Ahold-tabellen
+  waarden kost, toont de live-proef.
+- Ook een min-teken of haakje op één spatie voor het getal wijst af (`− 56`, `( 56 )`), net als
+  een getoonde tekst `−56` als de bron `− 56` toont.
 - MA 7 op het Ahold-rapport is na deze wijziging niet opnieuw lokaal nagelopen: `web-fetch`
   weigert een PDF. De live-proef in de acceptatiefase toetst het.
 
