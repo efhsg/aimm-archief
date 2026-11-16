@@ -42,6 +42,7 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.catalog import CATALOG_VERSION
 from aimm.evidence.contracts import Choice, FiscalPeriodInput, OverviewRow, Snapshot
 
 pytestmark = pytest.mark.integration
@@ -104,7 +105,8 @@ def _setup(
     - netto_omzet: document 999 (conflict);
     - operationele_kasstroom: document 10 en 11 (conflict, twee documentwaarden);
     - liquide_middelen: document 1000 (bevestigd);
-    - resultaat_voor_belasting: document 2895 (één bron, alleen document);
+    - resultaat_voor_belasting: document 2895 voor kwartaal 2025-Q1 (één bron, alleen
+      document; een documentjaar alleen is leidend, esef-leidend-5);
     - capex_totaal: alleen EODHD (leidend, telt zonder keuze; esef-leidend-2).
     """
     eodhd = FakeEodhd()
@@ -121,9 +123,10 @@ def _setup(
     }
     for concept, value in names:
         position = "2" if value in {Decimal(11), Decimal(2895)} else "1"
+        period = "2025-Q1" if concept == "resultaat_voor_belasting" else "2025"
         status, _, err = _record(
             runtime, capsys, security_id, str(document_id), "--positie", position,
-            concept=concept, value=str(value),
+            concept=concept, value=str(value), period=period,
         )  # fmt: skip
         assert status == 0, err
     return (
@@ -235,7 +238,9 @@ def test_keuze_vastleggen_weigeren_vervangen_intrekken_en_vervallen(
     withdrawn = _cli(runtime, capsys, "keuze", "intrekken", *withdraw_second)
     again = _cli(runtime, capsys, "keuze", "intrekken", *withdraw_second)
     restored = _rows(runtime, security_id)["netto_omzet", "2025"]
-    only_id = _chosen(runtime, capsys, security_id, concept="resultaat_voor_belasting")
+    only_id = _chosen(
+        runtime, capsys, security_id, "--periode", "2025-Q1", concept="resultaat_voor_belasting"
+    )
     for name in ("omzet", "voor_belasting"):
         observation = (str(security_id), str(observations[name]), "--reden", "tikfout")
         assert _cli(runtime, capsys, "waarneming", "intrekken", *observation)[0] == 0
@@ -265,7 +270,7 @@ def test_keuze_vastleggen_weigeren_vervangen_intrekken_en_vervallen(
     revenue = expired["netto_omzet", "2025"]
     assert (revenue.status, _current(revenue)) == ("leidend", (first_id, True))
     # De ingetrokken waarneming was de enige bron: de keuze staat er toch, als vervallen.
-    before_tax = expired["resultaat_voor_belasting", "2025"]
+    before_tax = expired["resultaat_voor_belasting", "2025-Q1"]
     assert (before_tax.status, _current(before_tax), before_tax.usable) == (
         "ontbrekend",
         (only_id, True),
@@ -350,7 +355,7 @@ def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimpor
     assert after_same == (first_snapshot,)  # dezelfde inhoud: het bestaande snapshot
     assert (first_snapshot.reference_date, first_snapshot.catalog_version) == (
         date.fromisoformat(_PEILDATUM),
-        8,
+        CATALOG_VERSION,
     )
     assert first_snapshot.outcome == "onvolledig"
     values = {

@@ -1,0 +1,188 @@
+"""Cijfers uit documenten (documentcijfers) tegen PostgreSQL, met een testlezer in plaats van
+de Codex CLI.
+
+Risico's: een herleesrun die een waarde intrekt die ze niet vervangt, een ingehaalde run die
+toch schrijft, twee actieve automatische waarden voor één combinatie, bewijs dat met een
+nieuwe tekstextractie verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft,
+en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
+"""
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
+
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import Settings
+from aimm.evidence.contracts import (
+    FigureProposal,
+    FigureReading,
+    FigureRequest,
+    ManualObservation,
+)
+
+pytestmark = pytest.mark.integration
+
+_TEXT = (
+    "Kwartaalbericht, synthetisch.\n\n€ million            2025\n"
+    "Net sales           1,234\nNet sales restated  1,235\n"
+).encode()
+
+
+class ScriptedReader:
+    """Geeft per beurt de volgende uitkomst; een uitzondering wordt opgeworpen."""
+
+    def __init__(self) -> None:
+        self.script: list[FigureReading | Exception] = []
+        self.requests: list[FigureRequest] = []
+
+    def read(self, request: FigureRequest) -> FigureReading:
+        self.requests.append(request)
+        found = self.script.pop(0)
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+
+def _values(*proposals: FigureProposal) -> FigureReading:
+    return FigureReading("0.169.0", "testmodel", proposals, ("reasoning", "agent_message"))
+
+
+def _sales(label: str = "Net sales", shown: str = "1,234", period: str = "2025") -> FigureProposal:
+    return FigureProposal("netto_omzet", period, 2, label, "2025", shown, 1_000_000, "EUR")
+
+
+@pytest.fixture
+def reader() -> ScriptedReader:
+    return ScriptedReader()
+
+
+@pytest.fixture
+def runtime(test_database_url: str, tmp_path: Path, reader: ScriptedReader) -> Iterator[Runtime]:
+    (tmp_path / "docs").mkdir()
+    settings = Settings(database_url=test_database_url, documents_dir=tmp_path / "docs")
+    runtime = Runtime(settings, figures=reader)
+    yield runtime
+    runtime.dispose()
+
+
+@pytest.fixture
+def client(runtime: Runtime) -> TestClient:
+    return _client(runtime)
+
+
+def _automatic(runtime: Runtime, security_id: UUID) -> list[ManualObservation]:
+    company_id = use_cases.get_security(runtime.securities, security_id).company_id
+    with runtime.evidence() as evidence:
+        return [o for o in evidence.manual_observations(company_id) if o.figure is not None]
+
+
+def _figures(client: TestClient, security_id: UUID, document_id: str) -> dict[str, object]:
+    response = client.get(_documents(security_id), headers=_HEADERS)
+    assert response.status_code == 200, response.text
+    (document,) = [d for d in response.json() if d["id"] == document_id]
+    figures: dict[str, object] = document["figures"]
+    return figures
+
+
+def _reread(client: TestClient, security_id: UUID, document_id: str) -> None:
+    response = client.post(
+        f"{_documents(security_id, document_id)}/figures",
+        headers=_HEADERS | {"Origin": "http://aimm-test.localhost"},
+    )
+    assert response.status_code == 202, response.text
+
+
+def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schrijft_niet(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    # Run A bij het toevoegen: één geldige waarde en één voor een niet-gevraagde periode.
+    reader.script.append(_values(_sales(), _sales(period="2019")))
+    document_id = _upload(client, security_id, _TEXT)
+
+    (first,) = _automatic(runtime, security_id)
+    run_a = _figures(client, security_id, document_id)
+    assert (run_a["status"], run_a["accepted"], run_a["rejected"]) == ("gereed", 1, 1)
+    assert first.value == 1_234_000_000
+    assert first.figure is not None
+    assert first.figure.line == "Net sales 1,234"
+    assert {q.period for q in reader.requests[0].questions} >= {"2025"}
+
+    # Run B levert niets voor 2025: de waarde blijft dezelfde actieve waarneming. De eigen
+    # waarde wordt wel opnieuw gevraagd, zodat een herlezing haar kan vervangen.
+    reader.script.append(_values())
+    _reread(client, security_id, document_id)
+    assert [(o.id, o.withdrawn_at) for o in _automatic(runtime, security_id)] == [(first.id, None)]
+    assert "2025" in {q.period for q in reader.requests[1].questions}
+
+    # Een nieuwe tekstextractie verandert het bewaarde bewijs niet; de run daarna levert niets.
+    reader.script.append(_values())
+    response = client.post(
+        f"{_documents(security_id, document_id)}/extraction",
+        headers=_HEADERS | {"Origin": "http://aimm-test.localhost"},
+    )
+    assert response.status_code == 202, response.text
+
+    # Run C met een andere waarde: de oude wordt ingetrokken als vervangen, de nieuwe telt.
+    reader.script.append(_values(_sales("Net sales restated", "1,235")))
+    _reread(client, security_id, document_id)
+    observations = {o.id: o for o in _automatic(runtime, security_id)}
+    old = observations.pop(first.id)
+    (new,) = observations.values()
+    assert (old.withdrawn_at is not None, old.withdrawal_reason) == (True, "vervangen")
+    assert old.figure == first.figure
+    assert (new.value, new.withdrawn_at) == (1_235_000_000, None)
+
+    # Een run die is ingehaald door een nieuwere start, wijzigt niets.
+    now = datetime.now(UTC)
+    stale = use_cases.start_figure_run(runtime.evidence, security_id, UUID(document_id), now)
+    use_cases.start_figure_run(runtime.evidence, security_id, UUID(document_id), now)
+    reader.script.append(_values(_sales()))
+    before = _automatic(runtime, security_id)
+    result = use_cases.run_figure_run(
+        runtime.securities,
+        runtime.evidence,
+        reader,
+        security_id,
+        UUID(document_id),
+        stale.id,
+        lambda: datetime.now(UTC),
+    )
+    assert result is None
+    assert _automatic(runtime, security_id) == before
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        FigureReading("0.169.0", "testmodel", reason="time-out na 900 seconden"),
+        FigureReading("0.169.0", "testmodel", reason="ongeldige JSON van het model"),
+        RuntimeError("CLI weg"),
+    ],
+)
+def test_ma6_een_mislukte_beurt_wordt_mislukt_met_reden_zonder_waarneming_erbij_of_eraf(
+    runtime: Runtime,
+    client: TestClient,
+    reader: ScriptedReader,
+    outcome: FigureReading | Exception,
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_sales()))
+    document_id = _upload(client, security_id, _TEXT)
+    before = _automatic(runtime, security_id)
+
+    reader.script.append(outcome)
+    _reread(client, security_id, document_id)
+
+    run = _figures(client, security_id, document_id)
+    assert run["status"] == "mislukt"
+    assert run["reason"]
+    assert _automatic(runtime, security_id) == before

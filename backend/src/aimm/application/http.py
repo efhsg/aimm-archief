@@ -94,6 +94,7 @@ from aimm.evidence.contracts import (
     DocumentSourceType,
     DocumentUpload,
     ExtractionStatus,
+    FigureRunStatus,
     FilingCheck,
     FinancialPeriodKind,
     FiscalPeriod,
@@ -366,6 +367,33 @@ class ExtractionResponse(BaseModel):
     finished_at: datetime | None
 
 
+class FigureRejectionResponse(BaseModel):
+    """Een afgewezen voorstel van het model, met de korte reden."""
+
+    concept: str
+    period: str
+    position: int | None
+    reason: str
+
+
+class FigureRunResponse(BaseModel):
+    """De laatst gestarte figure-run van een document (documentcijfers): status, aantallen
+    geaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI
+    (zonder inhoud). Aantallen leeg tijdens `bezig` en bij `mislukt`."""
+
+    id: UUID
+    status: FigureRunStatus
+    started_at: datetime
+    finished_at: datetime | None
+    reason: str | None
+    cli_version: str | None
+    model: str | None
+    accepted: int | None
+    rejected: int | None
+    rejections: list[FigureRejectionResponse]
+    items: list[str]
+
+
 class DocumentOriginResponse(BaseModel):
     """Herkomst van een document vanaf een URL. `title` is de `title` van een HTML-pagina;
     `published_on` komt alleen uit één geldige `article:published_time`."""
@@ -381,7 +409,8 @@ class DocumentResponse(BaseModel):
     """Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`
     is leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief
     document en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,
-    oudste eerst; leeg bij een upload."""
+    oudste eerst; leeg bij een upload. `figures` is de laatst gestarte figure-run; leeg als er
+    nooit cijfers zijn gelezen."""
 
     id: UUID
     security_id: UUID
@@ -395,6 +424,7 @@ class DocumentResponse(BaseModel):
     extraction: ExtractionResponse | None
     withdrawn_at: datetime | None
     origins: list[DocumentOriginResponse]
+    figures: FigureRunResponse | None
 
     @classmethod
     def from_contract(cls, document: Document) -> DocumentResponse:
@@ -468,9 +498,21 @@ class DocumentSourceRequest(BaseModel):
 # kiezen is komen uit Evidence. Deze modellen vertalen alleen.
 
 
+class FigureEvidenceResponse(BaseModel):
+    """Het bewijs van een automatische documentwaarde: de run, de tekstregel met regellabel
+    en getal, de kolomkop, de getoonde tekst en de schaal."""
+
+    run_id: UUID
+    line: str
+    column: str
+    shown: str
+    scale: int
+
+
 class ObservationResponse(BaseModel):
-    """Een handmatige waarneming met haar vindplaats; `document_security_id` is het effect
-    van het document. `withdrawn_at` en `withdrawal_reason` alleen na intrekken."""
+    """Een waarneming met haar vindplaats; `document_security_id` is het effect van het
+    document. `withdrawn_at` en `withdrawal_reason` alleen na intrekken; `figure` alleen bij
+    een automatische waarde uit een figure-run."""
 
     id: UUID
     concept: str
@@ -492,6 +534,7 @@ class ObservationResponse(BaseModel):
     disputed: DisputedValue | None
     withdrawn_at: datetime | None
     withdrawal_reason: str | None
+    figure: FigureEvidenceResponse | None
 
     @classmethod
     def from_contract(cls, observation: ManualObservation) -> ObservationResponse:
@@ -1601,9 +1644,10 @@ def _extract_in_background(
 ) -> None:
     """Achtergrondtaak na het antwoord. Een fout bij vastleggen wordt `mislukt`; alleen als
     ook dat niet lukt, blijft de status `bezig` (opnieuw starten blijft mogelijk). Alleen
-    het fouttype in het logboek."""
+    het fouttype in het logboek. Na een geslaagde extractie van een jaarverslag of
+    kwartaalbericht volgt de figure-run (documentcijfers)."""
     try:
-        use_cases.run_extraction(
+        extraction = use_cases.run_extraction(
             runtime.evidence,
             runtime.document_reader,
             security_id,
@@ -1615,6 +1659,39 @@ def _extract_in_background(
         logger.error(
             "Tekstextractie niet vastgelegd (document %s): %s", document_id, type(error).__name__
         )
+        return
+    try:
+        use_cases.read_figures_after_extraction(
+            runtime.securities,
+            runtime.evidence,
+            runtime.figure_reader,
+            security_id,
+            document_id,
+            extraction,
+            lambda: datetime.now(UTC),
+        )
+    except Exception as error:
+        logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)
+
+
+def _figures_in_background(
+    runtime: Runtime, security_id: UUID, document_id: UUID, run_id: UUID
+) -> None:
+    """Achtergrondtaak na het antwoord, zoals `_extract_in_background`: een fout wordt
+    `mislukt`; alleen als ook dat niet lukt, blijft de status `bezig`. Alleen het fouttype
+    in het logboek, nooit documenttekst of uitvoer van de CLI."""
+    try:
+        use_cases.run_figure_run(
+            runtime.securities,
+            runtime.evidence,
+            runtime.figure_reader,
+            security_id,
+            document_id,
+            run_id,
+            lambda: datetime.now(UTC),
+        )
+    except Exception as error:
+        logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)
 
 
 def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
@@ -1905,6 +1982,30 @@ def _document_text_router(runtime: Runtime, access: _Access) -> APIRouter:
             _extract_in_background, runtime, security_id, document_id, started.run_id
         )
         return ExtractionResponse.model_validate(asdict(started))
+
+    @router.post(
+        "/figures",
+        status_code=202,
+        responses={422: {"description": "Geen jaarverslag of kwartaalbericht"}},
+    )
+    def start_figures(
+        security_id: UUID, document_id: UUID, background_tasks: BackgroundTasks
+    ) -> FigureRunResponse:
+        """Cijfers opnieuw lezen (documentcijfers): start een nieuwe figure-run, ook als er al
+        een loopt; die is daarmee ingehaald. Antwoordt met `bezig`; de modelbeurt loopt op
+        de achtergrond."""
+        try:
+            started = use_cases.start_figure_run(
+                runtime.evidence, security_id, document_id, datetime.now(UTC)
+            )
+        except DocumentNotFoundError:
+            raise HTTPException(status_code=404, detail="Document niet gevonden") from None
+        except InvalidDocumentError as error:
+            raise HTTPException(status_code=422, detail=_sentence(str(error))) from None
+        background_tasks.add_task(
+            _figures_in_background, runtime, security_id, document_id, started.id
+        )
+        return FigureRunResponse.model_validate(asdict(started))
 
     @router.get("/passages/{position}")
     def get_passage(

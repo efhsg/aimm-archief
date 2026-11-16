@@ -42,6 +42,11 @@ afwijkingen, met reden:
   van 5 afgesloten boekjaren, dat ook het einde van Q4 is: een tussentijdse stand heeft geen
   jaarcijfer om tegen te rekenen. Een eis op de peildatum blijft staan.
 
+- Documentwaarden (sinds versie 9, bronregel esef-leidend-5, spec documentcijfers): een
+  documentjaar zonder ESEF- of EODHD-waarde telt, en documentkwartalen tellen via de jaarsom,
+  ook een automatisch uit een kwartaalbericht of jaarverslag gelezen waarde. Dat vervangt
+  voor tabellen de MVP-regel "geen automatische interpretatie van tabellen".
+
 Verhoog `CATALOG_VERSION` bij elke inhoudelijke wijziging van de catalogus.
 """
 
@@ -55,7 +60,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 8
+CATALOG_VERSION = 9
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)

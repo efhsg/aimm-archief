@@ -31,6 +31,9 @@ class Settings(BaseModel):
     # Documentmap van Evidence in de container: het named volume `documents` (compose.yaml);
     # alleen tests geven een andere map.
     documents_dir: Path = Path("/data/documents")
+    # Loginmap van de Codex CLI (documentcijfers): het externe volume `aimm-codex` (README);
+    # zonder koppeling een lege map, dan mislukt een figure-run met die reden.
+    codex_home: Path = Path("/data/codex")
 
     @field_validator("database_url")
     @classmethod

@@ -34,6 +34,7 @@ from aimm.evidence.api import (
     DocumentStorage,
     EodhdPort,
     Evidence,
+    FigureReader,
     ReportingSource,
     SearchPort,
     WebSource,
@@ -50,6 +51,7 @@ from aimm.evidence.api import (
     select_reports,
 )
 from aimm.evidence.contracts import (
+    FIGURE_SOURCE_TYPES,
     PROVIDER,
     REPORT_MAX_AGE,
     Choice,
@@ -71,6 +73,9 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentUpload,
     ExtractedText,
+    FigureReading,
+    FigureRequest,
+    FigureRun,
     FiscalPeriod,
     FiscalPeriodInput,
     IdentitySearch,
@@ -768,6 +773,104 @@ def run_extraction(  # noqa: PLR0913, PLR0917 — transacties en extractor blijv
         )
         with open_evidence() as evidence:
             return evidence.record_extraction(document_id, run_id, failure, clock())
+
+
+# --- Cijfers uit documenten (documentcijfers) --------------------------------------------
+
+
+def start_figure_run(
+    open_evidence: OpenEvidence, security_id: UUID, document_id: UUID, now: datetime
+) -> FigureRun:
+    """Zet een nieuwe figure-run in een korte transactie op `bezig`; een lopende run is
+    daarmee ingehaald. Een onbekend aandeel of een document van een ander aandeel geeft
+    niet-gevonden, een ander brontype dan jaarverslag of kwartaalbericht
+    InvalidDocumentError. De aanroeper start daarna `run_figure_run`."""
+    with open_evidence() as evidence:
+        return evidence.start_figure_run(security_id, document_id, now)
+
+
+def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    reader: FigureReader,
+    security_id: UUID,
+    document_id: UUID,
+    run_id: UUID,
+    clock: Clock,
+) -> FigureRun | None:
+    """Lees de cijfers en leg de uitkomst vast; None als intussen een nieuwere run startte.
+
+    De vraag (open vereiste combinaties en paginatekst) komt uit een korte leestransactie;
+    de modelbeurt loopt buiten elke transactie; daarna schrijft één transactie de run en
+    zijn waarnemingen. Geen leverancier en geen webbron: alleen de lezer spreekt het model
+    aan. Elke fout eindigt in `mislukt` zonder waarneming erbij of eraf, zoals bij
+    `run_extraction`: faalt het vastleggen, dan legt één nieuwe transactie alleen `mislukt`
+    vast; faalt ook die, dan komt de fout naar de aanroeper en blijft de status `bezig`.
+    """
+    request: FigureRequest | None = None
+    try:
+        with open_securities() as securities:
+            security = securities.get_security(security_id)
+        listings = _source_listings(security, clock())
+        with open_evidence() as evidence:
+            found = evidence.figure_request(
+                security.company_id, security_id, document_id, run_id, listings, clock()
+            )
+        if isinstance(found, str):
+            reading = FigureReading(None, None, reason=found)
+        else:
+            request = found
+            reading = _read_figures(reader, request)
+        with open_evidence() as evidence:
+            return evidence.record_figure_run(
+                security.company_id, security_id, document_id, run_id, request, reading, clock()
+            )
+    except Exception as error:
+        failure = FigureReading(
+            None, None, reason=f"uitkomst niet vastgelegd ({type(error).__name__})"
+        )
+        with open_securities() as securities:
+            company_id = securities.get_security(security_id).company_id
+        with open_evidence() as evidence:
+            return evidence.record_figure_run(
+                company_id, security_id, document_id, run_id, None, failure, clock()
+            )
+
+
+def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    reader: FigureReader,
+    security_id: UUID,
+    document_id: UUID,
+    extraction: DocumentExtraction | None,
+    clock: Clock,
+) -> FigureRun | None:
+    """Na een geslaagde tekstextractie van een jaarverslag of kwartaalbericht start en draait
+    een figure-run vanzelf; anders gebeurt niets en komt None terug."""
+    if extraction is None or extraction.status != "gereed":
+        return None
+    with open_evidence() as evidence:
+        document, _ = evidence.extraction_source(security_id, document_id)
+    if document.source_type not in FIGURE_SOURCE_TYPES:
+        return None
+    started = start_figure_run(open_evidence, security_id, document_id, clock())
+    return run_figure_run(
+        open_securities, open_evidence, reader, security_id, document_id, started.id, clock
+    )
+
+
+def _read_figures(reader: FigureReader, request: FigureRequest) -> FigureReading:
+    """De modelbeurt; zonder open combinatie geen beurt. Een onverwachte fout wordt een
+    uitkomst met reden, zonder documenttekst."""
+    if not request.questions:
+        return FigureReading(None, None)
+    try:
+        return reader.read(request)
+    except Exception as error:
+        return FigureReading(
+            None, None, reason=f"onverwachte fout bij het lezen ({type(error).__name__})"
+        )
 
 
 def document_passage(

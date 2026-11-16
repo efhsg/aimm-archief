@@ -161,7 +161,7 @@ def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(
     )
     assert chosen["document_confirmed"] is True
     assert [(s["source"], s["value"]) for s in chosen["sources"]] == [("document", _EXACT)]
-    assert body["source_rule"]["version"] == "esef-leidend-4"
+    assert body["source_rule"]["version"] == "esef-leidend-5"
     assert [c["outcome"] for c in body["source_rule"]["checks"]] == ["fout", "geslaagd"]
     # Effect B van dezelfde onderneming leest hetzelfde snapshot.
     assert via_other.status_code == 200, via_other.text

@@ -609,6 +609,103 @@ class TextExtractionError(Exception):
     pad of documenttekst."""
 
 
+# Cijfers uit documenten (documentcijfers): één headless beurt van een taalmodel herkent
+# tabelregels; Evidence controleert elke voorgestelde waarde tegen de paginatekst. Een run
+# hoort bij één document; alleen de laatst gestarte run schrijft. `bezig` loopt nog (of het
+# proces viel weg), `mislukt` heeft een korte reden en schrijft geen waarnemingen.
+FigureRunStatus = Literal["bezig", "gereed", "mislukt"]
+FIGURE_SOURCE_TYPES: tuple[DocumentSourceType, ...] = ("jaarverslag", "kwartaalbericht")
+FIGURE_TEXT_MAX_CHARS = 300_000
+FIGURE_REASON_MAX_LENGTH = 200
+# De schaal van een getoond getal: 1, duizend, miljoen of miljard.
+FIGURE_SCALES = (1, 1_000, 1_000_000, 1_000_000_000)
+
+
+@dataclass(frozen=True, slots=True)
+class FigureRejection:
+    """Een afgewezen voorstel van het model, met de korte reden; begrip, periode en positie
+    zoals het model ze noemde."""
+
+    concept: str
+    period: str
+    position: int | None
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class FigureRun:
+    """Een figure-run van een document. `accepted` en `rejected` tellen de voorstellen;
+    `rejections` geeft per afgewezen voorstel de reden. `items` zijn de soorten uitvoer die
+    de CLI meldde (bijvoorbeeld `agent_message`), zonder inhoud: een toolaanroep zou er als
+    eigen soort in staan. Leeg tijdens `bezig`."""
+
+    id: UUID
+    document_id: UUID
+    status: FigureRunStatus
+    started_at: datetime
+    finished_at: datetime | None = None
+    reason: str | None = None
+    cli_version: str | None = None
+    model: str | None = None
+    accepted: int | None = None
+    rejected: int | None = None
+    rejections: tuple[FigureRejection, ...] = ()
+    items: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class FigureQuestion:
+    """Eén gevraagde combinatie: het begrip met catalogusomschrijving en teken, en de
+    periode met label, begin (None bij een stand) en einde."""
+
+    concept: str
+    definition: str
+    sign: str
+    period: str
+    start: date | None
+    end: date
+
+
+@dataclass(frozen=True, slots=True)
+class FigureRequest:
+    """De vraag aan het model: de open vereiste combinaties en de tekst per pagina of
+    passage, genummerd vanaf 1 (`pages[0]` is positie 1). `passages` bij een tekst- of
+    HTML-document."""
+
+    run_id: UUID
+    questions: tuple[FigureQuestion, ...]
+    pages: tuple[str, ...]
+    passages: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class FigureProposal:
+    """Een waarde zoals het model haar noemt; nog ongecontroleerd. `shown` is de getoonde
+    tekst van het getal, `scale` 1, 1000, 1000000 of 1000000000 en `currency` een ISO-code
+    (None bij een aantal)."""
+
+    concept: str
+    period: str
+    position: int
+    label: str
+    column: str
+    shown: str
+    scale: int
+    currency: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class FigureReading:
+    """De uitkomst van één modelbeurt: de voorstellen, of de reden van falen (`reason`).
+    `items` zijn de soorten uitvoer van de CLI, zonder inhoud."""
+
+    cli_version: str | None
+    model: str | None
+    proposals: tuple[FigureProposal, ...] = ()
+    items: tuple[str, ...] = ()
+    reason: str | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class DocumentOrigin:
     """Herkomst van een document vanaf een URL: per gevraagde URL één, onveranderlijk.
@@ -632,7 +729,7 @@ class Document:
     alleen bij een ingetrokken document: verwijderen met een verwijzende waarneming (F2.9)
     trekt het in en wist niets. `charset` staat er alleen bij HTML waarvan de response of
     upload er een noemde; `origins` is de herkomst per URL, oudste eerst (leeg bij een
-    upload).
+    upload). `figures` is de laatst gestarte figure-run (documentcijfers), als die er is.
     """
 
     id: UUID
@@ -648,6 +745,7 @@ class Document:
     withdrawn_at: datetime | None = None
     charset: str | None = None
     origins: tuple[DocumentOrigin, ...] = ()
+    figures: FigureRun | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1050,13 +1148,15 @@ DisputableSource = Literal["esef", "eodhd"]
 # eenduidige ESEF-waarde (bij een herpresentatie die van de laatste verslagperiode) zonder
 # gelijke tweede bron, een EODHD-jaarwaarde zonder andere bron, of een EODHD-kwartaalwaarde
 # van een afgesloten boekjaar waarvan de vier kwartalen binnen de afrondingsmarge optellen
-# tot een getelde jaarwaarde van ESEF of een document (de jaarsom). `afgeleid` (bronregel
-# esef-leidend-4): een kwartaal zonder waarde van een niet-negatief begrip is nul, omdat de
-# aanwezige EODHD-kwartalen binnen de marge al optellen tot zo'n jaarwaarde. Niet opgeslagen:
-# de status wordt bij elk lezen afgeleid.
+# tot een getelde jaarwaarde van ESEF of een document (de jaarsom). Bronregel esef-leidend-5:
+# ook een documentjaar zonder ESEF- of EODHD-waarde, en documentkwartalen via dezelfde
+# jaarsom, ook boven afwijkende EODHD-kwartalen. `afgeleid` (bronregel esef-leidend-4): een
+# kwartaal zonder waarde van een niet-negatief begrip is nul, omdat de aanwezige kwartalen
+# binnen de marge al optellen tot zo'n jaarwaarde. Niet opgeslagen: de status wordt bij elk
+# lezen afgeleid.
 ConfirmationStatus = Literal["conflict", "bevestigd", "leidend", "één bron", "afgeleid"]
 # De versie van de bronregel; staat bij elk nieuw snapshot in de volledigheids-JSON.
-SOURCE_RULE = "esef-leidend-4"
+SOURCE_RULE = "esef-leidend-5"
 # De ene rekenrelatie op opgeslagen ESEF-filings, en de begrippen die zij blokkeert.
 CHECK_RELATION = "omzet_kostprijs_brutomarge"
 CHECKED_CONCEPTS = ("netto_omzet", "brutomarge")
@@ -1190,13 +1290,28 @@ class ObservationInput:
 
 
 @dataclass(frozen=True, slots=True)
+class FigureEvidence:
+    """Het bewijs van een automatische documentwaarde (documentcijfers): de figure-run, de
+    tekstregel waarop regellabel en getal staan, de kolomkop en de getoonde tekst zoals het
+    model ze noemde, en de schaal. Blijft staan als de tekst opnieuw wordt geëxtraheerd."""
+
+    run_id: UUID
+    line: str
+    column: str
+    shown: str
+    scale: int
+
+
+@dataclass(frozen=True, slots=True)
 class ManualObservation:
-    """Een vastgelegde handmatige waarneming van een onderneming.
+    """Een vastgelegde waarneming met documentvindplaats van een onderneming.
 
     De periode staat vast zoals bij het vastleggen: label, soort, begin (alleen bij een
     stroom) en einde. Een latere kalendercorrectie verschuift haar niet. `document_security_id`
     is het effect van het document; een ander effect van de onderneming ziet de waarneming ook.
     `withdrawn_at` en `withdrawal_reason` staan er alleen bij een ingetrokken waarneming.
+    `figure` staat er alleen bij een automatische waarde uit een figure-run (documentcijfers);
+    zonder is ze handmatig vastgelegd.
     """
 
     id: UUID
@@ -1219,6 +1334,7 @@ class ManualObservation:
     disputed: DisputedValue | None = None
     withdrawn_at: datetime | None = None
     withdrawal_reason: str | None = None
+    figure: FigureEvidence | None = None
 
     @property
     def location(self) -> str:

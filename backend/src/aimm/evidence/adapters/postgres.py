@@ -4,9 +4,10 @@ Alles is alleen toevoegen: imports, ruwe leveringen en feiten worden nooit gewij
 verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het brontype van
 een document met zijn omschrijving, de afgeleide tekst (extractie en passages), die een
 nieuwe extractie vervangt, en het verwijderen van een document met zijn tekst en herkomst
-zonder verwijzende waarneming. Intrekken (van een waarneming, document of keuze) is een nieuwe
-rij. De actuele dataset is de levering van de laatste geslaagde import. Een snapshot staat als
-JSON met een vingerafdruk van zijn inhoud. De adapter commit nooit.
+zonder verwijzende waarneming, en de status van een figure-run (migratie 0020). Intrekken
+(van een waarneming, document of keuze) is een nieuwe rij. De actuele dataset is de
+levering van de laatste geslaagde import. Een snapshot staat als JSON met een vingerafdruk
+van zijn inhoud. De adapter commit nooit.
 
 Een import van een rapportage staat in dezelfde tabel `evidence.imports`, met de
 rapportageverwijzing in `parameters` en het bereik van de selectie in `period_from` en
@@ -45,6 +46,10 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentSourceType,
     ExtractionStatus,
+    FigureEvidence,
+    FigureRejection,
+    FigureRun,
+    FigureRunStatus,
     FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
@@ -141,12 +146,23 @@ _ORIGINS = (
     "'published_on', o.published_on) ORDER BY o.fetched_at, o.requested_url), '[]'::json) "
     "FROM evidence.document_origins o WHERE o.document_id = d.id)"
 )
+# De laatst gestarte figure-run als JSON (documentcijfers), of NULL.
+_FIGURE_RUN_JSON = (
+    "json_build_object('id', f.id, 'document_id', f.document_id, 'status', f.status, "
+    "'started_at', f.started_at, 'finished_at', f.finished_at, 'reason', f.reason, "
+    "'cli_version', f.cli_version, 'model', f.model, 'accepted', f.accepted, "
+    "'rejected', f.rejected, 'rejections', f.rejections, 'items', f.items)"
+)
+_LATEST_FIGURE_RUN = (
+    f"(SELECT {_FIGURE_RUN_JSON} FROM evidence.figure_runs f WHERE f.document_id = d.id "  # noqa: S608 — vaste tekst
+    "ORDER BY f.started_at DESC, f.id DESC LIMIT 1)"
+)
 # Een document met zijn laatste extractie (of zonder, als het nooit is uitgelezen), zijn
-# intrekmoment (leeg bij een actief document), charset en herkomst.
+# intrekmoment (leeg bij een actief document), charset, herkomst en laatste figure-run.
 _DOCUMENT_COLUMNS = (
     "d.id, d.security_id, d.filename, d.media_type, d.size_bytes, d.sha256, d.added_at, "
     f"d.source_type, d.source_description, {_EXTRACTION_COLUMNS}, w.withdrawn_at, "
-    f"d.charset, {_ORIGINS} AS origins"
+    f"d.charset, {_ORIGINS} AS origins, {_LATEST_FIGURE_RUN} AS figures"
 )
 _DOCUMENTS = (
     "evidence.documents d LEFT JOIN evidence.document_extractions x ON x.document_id = d.id "
@@ -231,6 +247,41 @@ def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
         withdrawn_at=row[19],
         charset=row[20],
         origins=tuple(_to_origin(origin) for origin in row[21]),
+        figures=None if row[22] is None else _to_figure_run(row[22]),
+    )
+
+
+def _is_figure_status(value: object) -> TypeIs[FigureRunStatus]:
+    return value in get_args(FigureRunStatus)
+
+
+def _timestamp(value: str | None) -> datetime | None:
+    return None if value is None else datetime.fromisoformat(value).astimezone(UTC)
+
+
+def _to_figure_run(value: Mapping[str, Any]) -> FigureRun:
+    status = value["status"]
+    if not _is_figure_status(status):
+        raise ValueError(f"Onbekende status in evidence.figure_runs {value['id']}")
+    started = _timestamp(value["started_at"])
+    if started is None:
+        raise ValueError(f"Geen start in evidence.figure_runs {value['id']}")
+    return FigureRun(
+        id=UUID(value["id"]),
+        document_id=UUID(value["document_id"]),
+        status=status,
+        started_at=started,
+        finished_at=_timestamp(value["finished_at"]),
+        reason=value["reason"],
+        cli_version=value["cli_version"],
+        model=value["model"],
+        accepted=value["accepted"],
+        rejected=value["rejected"],
+        rejections=tuple(
+            FigureRejection(r["concept"], r["period"], r["position"], r["reason"])
+            for r in value["rejections"]
+        ),
+        items=tuple(value["items"]),
     )
 
 
@@ -239,7 +290,8 @@ _OBSERVATION_COLUMNS = (
     "o.period_end, o.value, o.unit, o.currency, o.document_id, "
     "d.security_id AS document_security_id, d.filename, d.media_type, o.position, o.reason, "
     "o.recorded_at, o.disputed_source, o.disputed_origin, o.disputed_path, o.disputed_value, "
-    "w.withdrawn_at, w.reason AS withdrawal_reason"
+    "w.withdrawn_at, w.reason AS withdrawal_reason, o.figure_run_id, o.figure_line, "
+    "o.figure_column, o.figure_shown, o.figure_scale"
 )
 _OBSERVATIONS = (
     "evidence.manual_observations o JOIN evidence.documents d ON d.id = o.document_id "
@@ -287,6 +339,15 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
         disputed=disputed,
         withdrawn_at=row.withdrawn_at,
         withdrawal_reason=row.withdrawal_reason,
+        figure=None
+        if row.figure_run_id is None
+        else FigureEvidence(
+            row.figure_run_id,
+            row.figure_line,
+            row.figure_column,
+            row.figure_shown,
+            row.figure_scale,
+        ),
     )
 
 
@@ -1179,6 +1240,9 @@ class PostgresEvidenceStore:
             text("DELETE FROM evidence.document_origins WHERE document_id = :id"), params
         )
         self._session.execute(
+            text("DELETE FROM evidence.figure_runs WHERE document_id = :id"), params
+        )
+        self._session.execute(
             text("DELETE FROM evidence.documents WHERE id = :id AND security_id = :security_id"),
             params,
         )
@@ -1427,6 +1491,82 @@ class PostgresEvidenceStore:
             )
         return PassageSearch(tuple(hits), bool(rows) and rows[0].truncated)
 
+    def passages(self, document_id: UUID) -> tuple[str, ...]:
+        rows = self._session.execute(
+            text(
+                "SELECT text FROM evidence.document_passages WHERE document_id = :id "
+                "ORDER BY position"
+            ),
+            {"id": document_id},
+        ).scalars()
+        return tuple(rows)
+
+    def start_figure_run(
+        self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime
+    ) -> FigureRun | None:
+        # Onder dezelfde exclusieve lock als het vastleggen van een run: een run die daarna
+        # afrondt, ziet dat hij is ingehaald.
+        if self.lock_document(security_id, document_id, exclusive=True) is None:
+            return None
+        self._session.execute(
+            text(
+                "UPDATE evidence.figure_runs SET status = 'mislukt', finished_at = :now, "
+                "reason = 'ingehaald door een nieuwere start' "
+                "WHERE document_id = :id AND status = 'bezig'"
+            ),
+            {"id": document_id, "now": now},
+        )
+        row = self._session.execute(
+            text(
+                "INSERT INTO evidence.figure_runs AS f (id, document_id, status, started_at) "  # noqa: S608 — vaste tekst
+                f"VALUES (:run_id, :id, 'bezig', :now) RETURNING {_FIGURE_RUN_JSON}"
+            ),
+            {"id": document_id, "run_id": run_id, "now": now},
+        ).scalar_one()
+        return _to_figure_run(row)
+
+    def figure_run_open(self, document_id: UUID, run_id: UUID) -> bool:
+        status = self._session.execute(
+            text(
+                "SELECT status FROM evidence.figure_runs "
+                "WHERE id = :run_id AND document_id = :id FOR UPDATE"
+            ),
+            {"id": document_id, "run_id": run_id},
+        ).scalar_one_or_none()
+        return status == "bezig"
+
+    def finish_figure_run(self, run: FigureRun) -> FigureRun:
+        row = self._session.execute(
+            text(
+                "UPDATE evidence.figure_runs AS f SET status = :status, "  # noqa: S608 — vaste tekst
+                "finished_at = :finished_at, reason = :reason, cli_version = :cli_version, "
+                "model = :model, accepted = :accepted, rejected = :rejected, "
+                "rejections = :rejections, items = :items "
+                f"WHERE id = :id RETURNING {_FIGURE_RUN_JSON}"
+            ).bindparams(bindparam("rejections", type_=JSONB)),
+            {
+                "id": run.id,
+                "status": run.status,
+                "finished_at": run.finished_at,
+                "reason": run.reason,
+                "cli_version": run.cli_version,
+                "model": run.model,
+                "accepted": run.accepted,
+                "rejected": run.rejected,
+                "rejections": [
+                    {
+                        "concept": r.concept,
+                        "period": r.period,
+                        "position": r.position,
+                        "reason": r.reason,
+                    }
+                    for r in run.rejections
+                ],
+                "items": list(run.items),
+            },
+        ).scalar_one()
+        return _to_figure_run(row)
+
     def lock_calendar(self, company_id: UUID) -> None:
         self._session.execute(
             text("SELECT pg_advisory_xact_lock(:space, :key)"),
@@ -1470,16 +1610,18 @@ class PostgresEvidenceStore:
         return _to_fiscal_period(row)
 
     def add_observation(self, observation: ManualObservation) -> ManualObservation:
-        disputed = observation.disputed
+        disputed, figure = observation.disputed, observation.figure
         self._session.execute(
             text(
                 "INSERT INTO evidence.manual_observations (id, company_id, concept, "
                 "period_kind, period_label, period_start, period_end, value, unit, currency, "
                 "document_id, position, reason, disputed_source, disputed_origin, "
-                "disputed_path, disputed_value, recorded_at) VALUES (:id, :company_id, "
+                "disputed_path, disputed_value, recorded_at, figure_run_id, figure_line, "
+                "figure_column, figure_shown, figure_scale) VALUES (:id, :company_id, "
                 ":concept, :period_kind, :period_label, :period_start, :period_end, :value, "
                 ":unit, :currency, :document_id, :position, :reason, :disputed_source, "
-                ":disputed_origin, :disputed_path, :disputed_value, :recorded_at)"
+                ":disputed_origin, :disputed_path, :disputed_value, :recorded_at, "
+                ":figure_run_id, :figure_line, :figure_column, :figure_shown, :figure_scale)"
             ),
             {
                 "id": observation.id,
@@ -1500,6 +1642,11 @@ class PostgresEvidenceStore:
                 "disputed_path": None if disputed is None else disputed.source_path,
                 "disputed_value": None if disputed is None else disputed.value,
                 "recorded_at": observation.recorded_at,
+                "figure_run_id": None if figure is None else figure.run_id,
+                "figure_line": None if figure is None else figure.line,
+                "figure_column": None if figure is None else figure.column,
+                "figure_shown": None if figure is None else figure.shown,
+                "figure_scale": None if figure is None else figure.scale,
             },
         )
         stored = self.manual_observation(observation.id)

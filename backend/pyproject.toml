@@ -93,6 +93,7 @@ forbidden_modules = [
     "aimm.evidence.catalog",
     "aimm.evidence.normalization",
     "aimm.evidence.html_text",
+    "aimm.evidence.figures",
 ]
 # Alleen directe imports: evidence/api.py gebruikt deze bestanden zelf.
 allow_indirect_imports = true
@@ -131,6 +132,7 @@ source_modules = [
     "aimm.evidence.catalog",
     "aimm.evidence.completeness",
     "aimm.evidence.html_text",
+    "aimm.evidence.figures",
     "aimm.equity_intelligence.api",
     "aimm.equity_intelligence.contracts",
     "aimm.equity_intelligence.content",

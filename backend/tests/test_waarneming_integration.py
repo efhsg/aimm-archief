@@ -259,11 +259,12 @@ def test_stromen_en_een_stand_worden_vastgelegd_en_teruggelezen(
         if (o.concept, o.period_label) == ("netto_omzet", "2025")
     )
     stand_date = date(2025, 12, 28)
+    # Een documentjaar zonder andere bron is leidend (esef-leidend-5); een kwartaal niet.
     assert {key: c.status for key, c in found.items()} == {
-        ("netto_omzet", "2025"): "één bron",
+        ("netto_omzet", "2025"): "leidend",
         ("netto_omzet", "2025-Q1"): "één bron",
-        ("liquide_middelen", stand_date): "één bron",
-        ("aandelen_uitstaand", stand_date): "één bron",
+        ("liquide_middelen", stand_date): "leidend",
+        ("aandelen_uitstaand", stand_date): "leidend",
     }
     assert [
         (v.source, v.origin, v.observation.value) for v in found["netto_omzet", "2025"].values
