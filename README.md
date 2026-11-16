@@ -177,6 +177,17 @@ sh scripts/deploy.sh
 PromptManager-runner (daar wijst `DOCKER_HOST` naar de agent-Engine), of op de host met
 `DOCKER_HOST` naar die Engine. De standaard-Docker van de host is een andere Engine.
 
+Die plek is bewust gekozen: zo kan PromptManager de containers van AIMM bouwen, deployen
+en beheren. AIMM zelf heeft PromptManager niet nodig: de containers hebben geen mount,
+database of credentials van PromptManager, en aimm-dev blijft draaien als PromptManager
+stopt. De agent-Engine is een losse rootless Docker-daemon op de host (gebruiker
+`pma-docker`); zonder die Engine draait aimm-dev niet. `docker ps` zonder meer kijkt naar de
+standaard-Engine en toont aimm-dev dus niet. Zo zie je de containers:
+
+```sh
+docker --context pma-agent ps
+```
+
 Het script weigert zonder iets te wijzigen (exit 2) buiten de hoofdmap (in een
 gekoppelde worktree), buiten branch `main`, met lokale wijzigingen in de deploy-invoer,
 of als `main` afwijkt van `origin/main`; daarvoor haalt het eerst `origin/main` op.
