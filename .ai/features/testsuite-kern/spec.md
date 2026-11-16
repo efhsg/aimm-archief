@@ -9,16 +9,22 @@ Playwright-suite (`frontend/tests/`, 1.570 regels) toetst vooral zichtbaar gedra
 telefoonbreedte, hernoemen, de documentlezer. In run 156 kostte `verify-browser.sh` 3 minuten per
 poging, en hij faalde drie keer door een time-out, ook op de ongewijzigde `main`.
 **Sluit:** geen acceptatie-ID.
-**Status:** opgesteld op 16 november 2026; Erwin koos dezelfde dag voor beide aanbevelingen.
+**Status:** opgesteld op 16 november 2026; Erwin koos dezelfde dag voor beide aanbevelingen. Na
+R1-F1 in run 157 aangepast: keuze 1 krijgt één smalle browserproef op invoerbehoud (keuze van
+Erwin, 16 november).
 **Start:** pas na de release van run 156 (kwartalen-automatisch). Die run wijzigt
 `frontend/tests/`, dat deze opdracht verwijdert.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
-1. **Geen browsertests meer, ook geen minimale smoketest.** Een kapot scherm ziet Erwin zelf
-   direct; `tsc`, ESLint en de typedriftcontrole vangen compileerfouten. Alternatief: één
-   smoketest die alleen ontgrendelt en één pagina laadt. Aanbeveling: helemaal weg.
+1. **Geen browsertests meer, ook geen minimale smoketest, met één uitzondering.** Een kapot
+   scherm ziet Erwin zelf direct; `tsc`, ESLint en de typedriftcontrole vangen compileerfouten.
+   De uitzondering is het behoud van onopgeslagen invoer bij vergrendelen en bij een mislukte
+   herlezing: dat verlies zie je pas als het gebeurt. Daarvoor blijft één smalle browserproef,
+   die alleen draait als de editor, de documentlezer of het vergrendelen verandert.
+   Alternatief: geen uitzondering; dan bewaakt niets dat getypte tekst een verlopen sessie
+   overleeft. Gekozen na R1-F1: de smalle uitzondering.
 2. **Bestaande tests snoeien in deze opdracht, niet alleen de regel voor nieuwe tests.**
    Alternatief: alleen voortaan minder tests schrijven; dan blijft elke run de huidige suite
    draaien. Aanbeveling: snoeien.
@@ -45,6 +51,16 @@ poging, en hij faalde drie keer door een time-out, ook op de ongewijzigde `main`
   database of gaat eruit.
 - Toetst een verwijderde browser- of verify-stap een kerneigenschap die geen andere controle
   dekt, dan krijgt die eigenschap een korte pytest-test.
+- Nieuw: `scripts/verify-invoerbehoud.sh` met een hulpscript `scripts/invoerbehoud.mjs` dat in de
+  `e2e`-container draait, zoals de andere hulpscripts; geen Playwright-testrunner. Het script
+  toetst alleen het invoerbehoud uit de verwijderde `notes-lock.ts` en `document-reader.ts`:
+  onopgeslagen notitietekst overleeft een 401 en het opnieuw ontgrendelen, en een open
+  documentblok houdt zijn invoer bij een mislukte herlezing en bij "Opnieuw proberen". De API
+  mag daarbij worden nagebootst, zoals in die bestanden. `verify-select.sh` selecteert het
+  script alleen voor `frontend/src/components/note-editor.tsx`,
+  `frontend/src/components/document-reader.tsx`, `frontend/src/components/lock-state.tsx`,
+  `frontend/src/components/unlock-form.tsx`, `frontend/src/lib/api-client.ts` en het script en
+  hulpscript zelf.
 - README, `compose.yaml`, `docker/frontend.Dockerfile` en het
   [implementatieplan](../../../project/aimm_implementation_plan.md) (§1 fase 1b en §4
   repository-indeling) beschrijven de nieuwe toestand.
@@ -65,6 +81,9 @@ poging, en hij faalde drie keer door een time-out, ook op de ongewijzigde `main`
 5. Elke rij van de verslagtabel noemt een reden of een dekkende test. Een eigenschap uit de lijst
    "Wel automatisch testen" in testing.md staat nooit met de reden "zichtbaar" of "triviaal" in de
    tabel.
+6. `sh scripts/verify-invoerbehoud.sh` geeft exit 0. `verify-select.sh` selecteert het voor een
+   wijziging aan `frontend/src/components/note-editor.tsx`, en niet voor een wijziging aan
+   `frontend/src/components/ui.tsx`.
 
 ## Beoordeelbare acceptatie
 
