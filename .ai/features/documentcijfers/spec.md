@@ -68,6 +68,8 @@ live-proef. Na de specreview (DC-01–DC-07) dezelfde dag aangescherpt:
   - per begrip de sleutel en de catalogusomschrijving, met de tekenafspraak;
   - de periodelabels met begin- en einddatum;
   - de paginateksten met hun nummer.
+  Bij een tekst- of HTML-document geldt overal "passage" waar deze spec "pagina" zegt; de
+  vindplaats is dan het passagenummer.
 - **Antwoord van het model.** Per gevonden waarde levert het model:
   - begrip en periodelabel;
   - het paginanummer;
@@ -85,16 +87,25 @@ live-proef. Na de specreview (DC-01–DC-07) dezelfde dag aangescherpt:
   - regellabel en getoonde tekst staan samen op één tekstregel van die pagina;
   - elk woord van de kolomkop staat op die pagina; een kop over twee regels, zoals `Q4` boven
     `2025`, telt dus ook;
-  - bij een schaal boven 1 staat het schaalwoord op die pagina, zoals `million`, `miljoen`,
-    `mln`, `thousand`, `duizend`, `billion` of `miljard`;
-  - het valutasymbool of de ISO-code van de valuta staat op die pagina (`€` of `EUR` bij `EUR`);
+  - bij een schaal boven 1 staat een schaalwoord van die schaal op die pagina, als los woord en
+    zonder onderscheid tussen hoofd- en kleine letters:
+    - duizend: `thousand`, `thousands`, `duizend`, `Tsd.`, `TEUR`, `k€`, `€k`, `€000`, `milliers`;
+    - miljoen: `million`, `millions`, `miljoen`, `mln`, `m€`, `€m`, `£m`, `$m`, `Mio.`, `MEUR`,
+      `mEUR`, `MSEK`, `MDKK`, `MNOK`, `MCHF`;
+    - miljard: `billion`, `billions`, `miljard`, `mrd`, `Mrd.`, `bn`, `€bn`, `£bn`, `$bn`,
+      `milliards`;
+  - de ISO-code van de valuta staat op die pagina, of een symbool van die valuta: `€` (EUR),
+    `£` (GBP), `$` (USD), `kr` (SEK, DKK of NOK), `zł` (PLN), `Fr.` (CHF);
   - de getoonde tekst volgt de getalnotatie hieronder;
   - de waarde past in het waarnemingscontract (`_check_observation`).
   Een afgewezen waarde krijgt een korte reden in de run.
 - **Getalnotatie en teken.** Evidence leest het getal zelf uit de getoonde tekst:
-  - toegestaan zijn cijfers, één min-teken of haakjes eromheen, en scheidingstekens `,` en `.`;
-  - staan beide scheidingstekens erin, dan is het laatste het decimaalteken;
-  - staat er één soort in, gevolgd door precies drie cijfers, dan is het een duizendtal-
+  - toegestaan zijn cijfers, één min-teken of haakjes eromheen, de scheidingstekens `,` en `.`,
+    en als duizendtalscheiding ook een spatie (gewoon, vast of smal) en een apostrof (`'` of `’`);
+  - een spatie of apostrof is altijd een duizendtalscheiding en moet door precies drie cijfers
+    worden gevolgd;
+  - staan `,` en `.` er beide in, dan is het laatste het decimaalteken;
+  - staat er één van beide in, gevolgd door precies drie cijfers, dan is het een duizendtal-
     scheiding; anders is het een decimaalteken;
   - elke andere vorm wordt afgewezen.
   De waarde is dat getal maal de schaal. Bij een niet-negatief begrip telt de absolute waarde,
@@ -162,12 +173,16 @@ live-proef. Na de specreview (DC-01–DC-07) dezelfde dag aangescherpt:
      valuta op die pagina ontbreekt.
    Voorbeeld: een pagina met "Net sales 100 120" en "Operating income 10". Het voorstel
    `Operating income` = `100` wordt afgewezen.
+   Een pagina met "€m" en "Operating profit 120" levert met schaal miljoen 120000000 EUR. Een
+   pagina met "CHF" en "Mio." levert een CHF-bedrag in miljoenen.
 2. Getalnotatie:
    - `1,234` en schaal miljoen op een pagina met "€ million" wordt 1234000000;
    - `1.234,5` wordt 1234,5 maal de schaal;
    - `1,23` wordt 1,23 maal de schaal;
    - `(56)` is 56 bij een niet-negatief begrip en −56 bij een begrip met vrij teken;
-   - `1,2,3` wordt afgewezen.
+   - `1 234,5` (ook met een vaste of smalle spatie) wordt 1234,5 maal de schaal;
+   - `1'234` wordt 1234 maal de schaal;
+   - `1,2,3` en `1 23` worden afgewezen.
 3. Een waarde voor een niet-gevraagd begrip of een periode buiten de kalender wordt afgewezen.
 4. Een documentwaarde zonder andere bron telt als volgt:
    - vier documentkwartalen die binnen hun marge (de som van hun halve afrondingseenheden en die
