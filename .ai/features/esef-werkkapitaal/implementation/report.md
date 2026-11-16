@@ -41,3 +41,19 @@ Niet gedraaid: `check.sh` en de volledige integratiesuite (die draait de server)
 `verify-f2.9-live.sh` (betaalde request; hoort bij de acceptatiefase).
 
 Zelfcontrole: geen.
+
+## Herstelronde 1
+
+Start op `957f81b`.
+
+- `tests/test_kwartalen_automatisch.py`: `ruff format` toegepast; de rode formatcontrole in
+  `check.sh` is daarmee weg.
+- `normalization.py` (R1-F1): de toelichting over immateriële activa staat nu boven de
+  `capex_totaal`-mapping, waar ze bij hoort.
+
+| Commando | Exit | Log |
+|---|---|---|
+| `uv run ruff format --check` op beide bestanden (in `backend/`) | 0 | — |
+| `sh scripts/verify-f2.6.sh` (selectie `verify-select.sh 957f81b`) op `6b0de94` | 0, "F2.6 VERIFICATIE GESLAAGD" | `artifacts/verify-f2.6-20261116T121517Z.log` |
+
+Zelfcontrole: geen.
