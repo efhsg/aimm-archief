@@ -9,12 +9,14 @@ of dubbel werk toetsen, drie live-scripts die alleen browseracceptatie van gearc
 dienen, en drie selectieregels die een script laten draaien voor paden die zijn kern niet raken.
 `verify-1b.sh` duurt 4 tot 5,5 minuten, waarvan ongeveer 2 minuten zulke stappen.
 **Sluit:** geen acceptatie-ID.
-**Status:** opgesteld op 16 november 2026; keuze ter beoordeling door Erwin.
+**Status:** opgesteld op 16 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
+aanbeveling bij de keuze; daarmee ook toestemming voor de ene betaalde EODHD-request van de
+acceptatietest.
 **Start:** na de release van run 158; los van de spec
 [tests-zonder-tekst](../tests-zonder-tekst/spec.md), die andere bestanden raakt.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
-## Keuzes
+## Keuzes (goedgekeurd)
 
 1. **De acceptatietest draait `verify-f2.9-live.sh` eenmaal, met één betaalde EODHD-request.**
    Het script wordt ingekort en leest voortaan JSON in plaats van CLI-tekst; alleen een echte run
