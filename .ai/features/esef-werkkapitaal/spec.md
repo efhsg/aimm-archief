@@ -11,10 +11,12 @@ vraagt. De mapping laat het begrip bewust weg ("alleen de onderdelen zijn getagd
 mutatie werkkapitaal: 2025 7.488 − 7.325 = 163 mln (EODHD 164), 2024 6.693 − 6.703 = −10 mln
 (EODHD −10).
 **Sluit:** geen acceptatie-ID.
-**Status:** opgesteld op 16 november 2026; keuzes ter beoordeling door Erwin.
+**Status:** opgesteld op 16 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
+aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
+acceptatietest.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
-## Keuzes
+## Keuzes (goedgekeurd)
 
 1. **Inkoop eigen aandelen blijft ongemapt.** De catalogus vraagt netto inkoop (inkoop min
    uitgifte); ESEF geeft bij Ahold alleen de bruto betaling
