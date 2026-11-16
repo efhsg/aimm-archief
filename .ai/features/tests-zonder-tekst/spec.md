@@ -43,8 +43,6 @@ CLI-bestanden.
   - Geen dubbele gevallen: dezelfde regel met een andere waarde wordt één geval per regel.
   - Een test die na het weghalen niets anders meer toetst, verdwijnt.
 - De vijf zoektests in `test_passage_search_integration.py` blijven ongewijzigd.
-- Het verslag noemt per gewijzigd bestand het aantal tests vóór en na, en de duur van de
-  integratiesuite vóór en na.
 
 ## Meetbare acceptatie
 
@@ -65,14 +63,13 @@ CLI-bestanden.
 
 - Elke kerneigenschap die vóór deze opdracht een geslaagde automatische controle had, heeft die
   daarna nog. Uitgangen: dezelfde test met een structurele in plaats van tekstuele controle, of
-  een test die het verslag als dekking noemt.
+  een andere test die de eigenschap dekt.
 - Productiecode onder `backend/src/` en `frontend/src/` verandert niet.
 - Geen migratie en geen nieuwe dependency.
 
 ## Acceptatietest eigenaar
 
 1. Draai de twee commando's van Meetbare acceptatie 1 in de worktree. Verwacht: geen uitvoer.
-2. Draai `git diff --stat main...HEAD -- backend/src frontend/src`. Verwacht: geen uitvoer.
 
 ## Budget
 

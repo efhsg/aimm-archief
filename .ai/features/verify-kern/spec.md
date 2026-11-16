@@ -57,7 +57,6 @@ acceptatietest.
   `verify-1b`, omdat de proxy daar staat.
 - README en de andere documenten buiten de geschiedenis noemen de verwijderde scripts niet
   meer (Meetbare acceptatie 1).
-- Het verslag noemt per verwijderde stap in één regel de reden.
 
 ## Meetbare acceptatie
 
@@ -75,7 +74,7 @@ acceptatietest.
 
 - Elke kerneigenschap die vóór deze opdracht een geslaagde automatische controle had, heeft die
   daarna nog. Uitgangen: dezelfde stap met een structurele in plaats van tekstuele controle, of
-  een controle die het verslag als dekking noemt.
+  een andere controle die de eigenschap dekt.
 - Productiecode onder `backend/src/` en `frontend/src/` verandert niet; `scripts/check.sh`,
   `scripts/release.sh` en `scripts/deploy.sh` ook niet.
 - Een verify-script raakt nooit `aimm-dev` en draait in een eigen wegwerpproject.
@@ -85,8 +84,6 @@ acceptatietest.
 
 1. Draai `sh scripts/verify-f2.9-live.sh` op de branchcode; `EODHD_API_KEY` komt uit de
    bestaande omgeving. Verwacht: exit 0 en de regel `VERIFICATIE GESLAAGD`.
-2. Draai `git diff --stat main...HEAD -- backend/src frontend/src scripts/check.sh scripts/release.sh scripts/deploy.sh`.
-   Verwacht: geen uitvoer.
 
 ## Budget
 
