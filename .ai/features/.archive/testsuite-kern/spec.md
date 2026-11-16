@@ -3,7 +3,7 @@
 **Doel:** de automatische tests en verify-scripts toetsen alleen nog de kern: gedrag dat in de UI
 niet of niet eenvoudig te zien is. Bouwen en herstellen gaat daardoor sneller. **Aanleiding:** op
 16 november 2026 besloot Erwin de tests tot de kern te beperken
-([testing.md → Alleen de kern testen](../../../.claude/rules/testing.md#alleen-de-kern-testen)).
+([testing.md → Alleen de kern testen](../../../../.claude/rules/testing.md#alleen-de-kern-testen)).
 De suite was gegroeid tot 13.300 regels backendtests naast 16.200 regels backendcode. De
 Playwright-suite (`frontend/tests/`, 1.570 regels) toetst vooral zichtbaar gedrag: tabbladen,
 telefoonbreedte, hernoemen, de documentlezer. In run 156 kostte `verify-browser.sh` 3 minuten per
@@ -14,7 +14,7 @@ R1-F1 in run 157 aangepast: keuze 1 krijgt één smalle browserproef op invoerbe
 Erwin, 16 november).
 **Start:** pas na de release van run 156 (kwartalen-automatisch). Die run wijzigt
 `frontend/tests/`, dat deze opdracht verwijdert.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
@@ -44,7 +44,7 @@ Erwin, 16 november).
   browser bij een onbereikbare API. De stappen voor toegang, migraties, rollen, persistentie,
   readiness, sleutelrotatie en geheimen blijven.
 - In `backend/tests/` blijven alleen tests die een kerneigenschap toetsen volgens
-  [testing.md → Alleen de kern testen](../../../.claude/rules/testing.md#alleen-de-kern-testen).
+  [testing.md → Alleen de kern testen](../../../../.claude/rules/testing.md#alleen-de-kern-testen).
   Een test voor zichtbaar gedrag, voor triviaal gedrag of die een andere test herhaalt, gaat
   eruit. Dubbele tests voor dezelfde regel worden één test met het kenmerkende normale geval
   en faalgeval. Een integratietest die de database niet nodig heeft, wordt een test zonder
@@ -62,7 +62,7 @@ Erwin, 16 november).
   `frontend/src/components/unlock-form.tsx`, `frontend/src/lib/api-client.ts` en het script en
   hulpscript zelf.
 - README, `compose.yaml`, `docker/frontend.Dockerfile` en het
-  [implementatieplan](../../../project/aimm_implementation_plan.md) (§1 fase 1b en §4
+  [implementatieplan](../../../../project/aimm_implementation_plan.md) (§1 fase 1b en §4
   repository-indeling) beschrijven de nieuwe toestand.
 - Het verslag bevat één tabel met elke verwijderde of samengevoegde test en elk verwijderd
   script of elke verwijderde stap. Per regel staat de reden (zichtbaar, triviaal, dubbel), of

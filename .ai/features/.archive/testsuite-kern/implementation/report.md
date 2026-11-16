@@ -171,3 +171,48 @@ bestanden selecteert het script niet, omdat de spec de selectie tot vijf paden b
 Erwin kan die paden later toevoegen.
 
 **Zelfcontrole:** geen punten.
+
+<!-- promptmanager-loop-run-trace run=157 -->
+## Runspoor looprun #157
+
+Dit runspoor vat het opgeslagen bewijs van looprun #157 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 157
+- Keten: `Implementation loop`
+- Branch: `delivery/run-157-testsuite-kern` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `00f4422f666f`, spec `ede7438d2566`
+
+### Release
+
+- Releasecommit: `4e154bcd6e85`
+- Mergecommit: `f6f39496b80a`
+- Gedeployde commit: `f6f39496b80a`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `00f4422f666f`, spec `ede7438d2566`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `00f4422f666f`, spec `ede7438d2566`
+- Eerdere controlerondes: 1
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `ba902c06eb70`, spec `a16c88bb7425`, bevindingen: 2
+  - hoog: Het verbod op browser- en componenttests botst met het verplichte behoud van automatische dataverliescontroles: de verwijderde notes-lock.ts en document-reader.ts bewaakten behoud van onopgeslagen invoer tijdens vergrendelen en herlezen, terwijl pytest zonder browser of componentuitvoering deze Rea…
+  - hoog: Het geschrapte geval koerseenheid 0 bewaakte positiviteit en is niet dubbel met NaN, dat uitsluitend eindigheid toetst: een bestandsloze mutatieproef zonder de voorwaarde quote\_unit \<= 0 accepteert nul terwijl alle 13 behouden identiteitsgevallen blijven slagen, waardoor deze eerder geteste bronreg…
+  - Tegelijk met de controles (item #1977): controles green in 232 s, review in 263 s
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `00f4422f666f`, spec `ede7438d2566`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #1983): controles green in 281 s, review in 266 s
+
+### Acceptatieproeven
+
+- Versie `4e154bcd6e85`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-16 03:46:31: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
