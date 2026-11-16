@@ -4,7 +4,8 @@ Een request dat de toegangscontrole passeert, eindigt hier in 503: de database i
 onbereikbaar. Zo blijkt dat de controle vóór de use-case zit.
 """
 
-import re
+from typing import Any
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -51,8 +52,21 @@ def test_unavailable_database_gives_503_without_internal_details() -> None:
     assert client.get("/health/live").status_code == 200
 
 
+def _valid(schema: dict[str, Any]) -> str:
+    """Een geldige parameterwaarde, zodat een request de use-case bereikt (en daar 503 geeft)."""
+    if "enum" in schema:
+        return str(schema["enum"][0])
+    if schema.get("format") == "uuid":
+        return str(uuid4())
+    if schema.get("type") == "integer":
+        return str(schema.get("minimum", 1))
+    if "pattern" in schema:  # alleen de back-upnaam heeft een patroon
+        return "aimm-20261116T000000Z-manual.dump"
+    return "a.pdf"
+
+
 def _routes() -> list[tuple[str, str, list[str]]]:
-    """Elke API-route behalve unlock: (methode, pad met ingevulde parameters, mediatypen).
+    """Elke API-route behalve unlock: (methode, pad met geldige parameters, mediatypen).
 
     Lock staat achteraan: die beëindigt de sessie waarmee de andere routes worden getoetst.
     """
@@ -60,8 +74,16 @@ def _routes() -> list[tuple[str, str, list[str]]]:
     for template, operations in _app().openapi()["paths"].items():
         if not template.startswith("/api/v1/") or template == "/api/v1/auth/unlock":
             continue
-        path = re.sub(r"\{[^}]+\}", lambda _: str(uuid4()), template)
         for method, operation in operations.items():
+            path, query = template, {}
+            for parameter in operation.get("parameters", []):
+                value = _valid(parameter["schema"])
+                if parameter["in"] == "path":
+                    path = path.replace("{" + parameter["name"] + "}", value)
+                elif parameter["required"]:
+                    query[parameter["name"]] = value
+            if query:
+                path += "?" + urlencode(query)
             content = operation.get("requestBody", {}).get("content", {})
             routes.append((method.upper(), path, list(content)))
     return sorted(routes, key=lambda route: route[1] == "/api/v1/auth/lock")
@@ -75,6 +97,10 @@ def test_every_route_needs_access_and_every_mutation_the_origin_and_media_type()
     session = _client()
     assert _unlock(session) == 204
     evil = "http://evil.localhost:8504"
+    # Met sessie, Origin en geldige JSON bereikt een JSON-mutatie de use-case (503).
+    rename = f"{_SECURITIES}/{uuid4()}"
+    renamed = session.patch(rename, json={"name": "Nieuw"}, headers={"Origin": _ORIGIN})
+    assert renamed.status_code == 503
 
     for method, path, media_types in routes:
         for headers in ({}, {"Authorization": "Bearer fout"}, {"Origin": _ORIGIN}):
@@ -87,15 +113,18 @@ def test_every_route_needs_access_and_every_mutation_the_origin_and_media_type()
         if "application/json" in media_types:
             text = {"Origin": _ORIGIN, "Content-Type": "text/plain"}
             assert session.request(method, path, content="{}", headers=text).status_code == 415
-            passed = session.request(method, path, json={}, headers={"Origin": _ORIGIN})
-        elif media_types:  # upload: elk aangeboden mediatype komt door de controle
-            for media_type in media_types:
-                upload = {"Origin": _ORIGIN, "Content-Type": media_type}
-                passed = session.request(method, path, content=b"%PDF-1", headers=upload)
-                assert passed.status_code not in {401, 403, 415}, (method, path, media_type)
-        else:  # zonder body (import, verwijderen) telt alleen de Origin, geen mediatype
-            passed = session.request(method, path, headers={"Origin": _ORIGIN})
-        assert passed.status_code not in {401, 403, 415}, (method, path)
+            # Een lege body kan 422 geven; die volgt pas na toegang, Origin en mediatype.
+            response = session.request(method, path, json={}, headers={"Origin": _ORIGIN})
+            assert response.status_code not in {401, 403, 415}, (method, path)
+            continue
+        # Upload en request zonder body: met geldige invoer bereikt het de use-case (503);
+        # lock heeft geen database nodig.
+        reached = 204 if path == "/api/v1/auth/lock" else 503
+        for media_type in media_types or [""]:
+            headers = {"Origin": _ORIGIN} | ({"Content-Type": media_type} if media_type else {})
+            body = b"%PDF-1" if media_type else None
+            response = session.request(method, path, content=body, headers=headers)
+            assert response.status_code == reached, (method, path, media_type)
 
 
 def test_an_invalid_or_forged_credential_gives_401() -> None:
