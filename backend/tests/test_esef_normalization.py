@@ -139,12 +139,11 @@ def test_elk_concept_uit_de_tabel_geeft_een_waarneming_met_inclusieve_periode() 
     assert lease_interest.source_path == f"ifrs-full:InterestExpenseOnLeaseLiabilities {YEAR}"
 
 
-def test_dimensie_niet_gemapt_concept_nil_en_aandeleninkoop_geven_geen_waarneming() -> None:
+def test_dimensie_niet_gemapt_concept_en_nil_geven_geen_waarneming() -> None:
     found = esef(
         fact("Revenue", "100", **{"ifrs-full:SegmentsAxis": "vrzn:EuropeMember"}),
         fact("CostOfSales", "60"),
         fact("Inventories", None, END),
-        fact("PaymentsToAcquireOrRedeemEntitysShares", "40"),
         # De netto mutatie van kortlopende schuld is geen opname of aflossing.
         fact("CashFlowsFromUsedInIncreaseDecreaseInCurrentBorrowings", "-1278000000"),
     )

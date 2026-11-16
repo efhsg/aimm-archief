@@ -9,7 +9,9 @@
 #   EODHD-jaarwaarde zonder ESEF telt automatisch (esef-leidend-2); EODHD-kwartalen van
 #   netto-omzet tellen via de jaarsom, die van de operationele kasstroom 2025 niet
 #   (esef-leidend-3); betaald dividend zonder Q1 en Q4 telt met afgeleide nullen
-#   (esef-leidend-4); de rekencontrole per boekjaar slaagt;
+#   (esef-leidend-4); de rekencontrole per boekjaar slaagt; netto inkoop eigen aandelen
+#   2025 uit ESEF is het jaaranker voor de EODHD-kwartalen en minderheidsbelangen 2025 komt
+#   uit ESEF (esef-toelichtingen);
 # - een eerste snapshot met die waarden;
 # - een documentafwijking: het officiële jaarverslag (gratis, SHA-256 gecontroleerd), een
 #   waarneming van 2895000001 EUR voor resultaat vóór belasting 2025 als correctie op ESEF
@@ -207,6 +209,13 @@ done
 for quarter in 1 2 3 4; do
     expect_line "REGEL|mutatie_werkkapitaal|2025-Q$quarter|leidend|ja"
 done
+# Esef-toelichtingen: netto inkoop eigen aandelen (1.008 mln, geen getagde uitgifte) geeft
+# het jaaranker 2025, zodat de EODHD-kwartalen via de jaarsom tellen; minderheidsbelangen
+# 2025 is het restant van de balans (0).
+for quarter in 1 2 3 4; do
+    expect_line "REGEL|inkoop_eigen_aandelen|2025-Q$quarter|leidend|ja"
+done
+expect_regex "^REGEL\|minderheidsbelangen\|2025-12-28\|[^|]+\|ja$"
 # Esef-leidend-4: Ahold betaalt dividend in Q2 en Q3; EODHD geeft voor Q1 en Q4 geen
 # waarde. Die zijn een afgeleide nul; alle acht kwartalen van betaald_dividend zijn bruikbaar.
 for year in 2024 2025; do

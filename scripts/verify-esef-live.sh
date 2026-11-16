@@ -94,9 +94,8 @@ run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" || fai
 begin "Teruglezen met geblokkeerd netwerk"
 run dc exec -T api python -c "$read_code" "$security_id" || fail "lezen exit $rc"
 expect "REQUESTS 0"
-expect_regex "^FILING $filing download-hash [0-9a-f]{64} normalisatieversie 3 "
+expect_regex "^FILING $filing download-hash [0-9a-f]{64} normalisatieversie 5 "
 expect_regex "^WAARDE $filing 2025-12-28 netto_omzet 92352(\\.0*)? $filing ifrs-full:Revenue "
-expect_not "inkoop_eigen_aandelen"
 # Waarden van de eigenaartest, in miljoenen per einddatum.
 value() { expect_regex "^WAARDE $filing $1 $2 $3(\\.0*)? "; }
 value 2025-12-28 resultaat_voor_belasting 2895
@@ -119,11 +118,19 @@ value 2025-12-28 gewogen_gemiddeld_aantal_aandelen 901
 value 2025-12-28 gewogen_gemiddeld_aantal_aandelen_verwaterd 905
 value 2024-12-29 gewogen_gemiddeld_aantal_aandelen 930
 value 2024-12-29 gewogen_gemiddeld_aantal_aandelen_verwaterd 933
+# Mutatie werkkapitaal als verschil van twee tags (normalisatieversie 4).
+value 2025-12-28 mutatie_werkkapitaal 163
+# Netto inkoop eigen aandelen en minderheidsbelangen als restant van de balans
+# (normalisatieversie 5). Ahold tagt geen afschrijvingen zonder bijzondere
+# waardeverminderingen: geen afschrijvingen.
+value 2025-12-28 inkoop_eigen_aandelen 1008
+expect_not "afschrijvingen_amortisatie"
 for end in 2025-12-28 2024-12-29; do
     expect_regex "^WAARDE $filing $end resultaat_beeindigde_activiteiten 0(\\.0*)?(E[-+]?[0-9]+)? "
+    expect_regex "^WAARDE $filing $end minderheidsbelangen 0(\\.0*)?(E[-+]?[0-9]+)? "
 done
 concepts=$(grep -c "^WAARDE $filing 2025-12-28 " "$out")
-[ "$concepts" -eq 25 ] || fail "verwacht 25 begrippen voor 2025-12-28, gevonden $concepts"
+[ "$concepts" -eq 28 ] || fail "verwacht 28 begrippen voor 2025-12-28, gevonden $concepts"
 
 begin "Rapportage-identiteit zoeken op naam en ISIN bij GLEIF en het register"
 run dc exec -T api python -c "$search_code" "$security_id" "Koninklijke Ahold Delhaize NV" ||

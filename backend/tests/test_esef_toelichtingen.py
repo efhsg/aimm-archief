@@ -1,0 +1,100 @@
+"""Afschrijvingen, minderheidsbelangen en netto inkoop uit een ESEF-filing; synthetisch, met
+de getallen van Ahold 2025 (filing 23719).
+
+Risico: een waarde die telt zonder haar eigen voorwaarde, zoals een afleiding met een
+ontbrekende tag.
+"""
+
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from test_esef_normalization import END, YEAR, fact, xbrl
+
+from aimm.evidence.normalization import normalize
+
+PRIOR_END = "2024-12-30T00:00:00"
+DA = "afschrijvingen_amortisatie"
+Y2025, Y2024 = date(2025, 12, 28), date(2024, 12, 29)
+TOTAL = f"ifrs-full:DepreciationAndAmortisationExpense {YEAR}"
+
+
+def found(concept: str, *facts: dict[str, Any]) -> dict[date, tuple[Decimal, str]]:
+    """De waarnemingen van één begrip per einddatum: (waarde, bronpad)."""
+    result = normalize("esef", xbrl(*facts), "EUR").financials
+    return {o.provider_key: (o.value, o.source_path) for o in result if o.concept == concept}
+
+
+def test_getagd_totaal_gaat_voor_de_som_en_een_ander_concept_telt_niet() -> None:
+    total = fact("DepreciationAndAmortisationExpense", "3600000000")
+    parts = (fact("DepreciationExpense", "1"), fact("AmortisationExpense", "2"))
+    # Ahold tagt alleen het concept inclusief bijzondere waardeverminderingen.
+    ahold = fact(
+        "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss",
+        "3600000000",
+    )
+
+    assert found(DA, total, *parts) == {Y2025: (Decimal(3600000000), TOTAL)}
+    assert found(DA, ahold) == {}
+
+
+def test_som_van_afschrijvingen_alleen_met_beide_delen() -> None:
+    depreciation = fact("DepreciationExpense", "3000000000")
+
+    both = found(DA, depreciation, fact("AmortisationExpense", "586000000"))
+
+    assert both == {
+        Y2025: (
+            Decimal(3586000000),
+            f"ifrs-full:DepreciationExpense {YEAR} + ifrs-full:AmortisationExpense {YEAR}",
+        )
+    }
+    assert found(DA, depreciation) == {}
+
+
+# Ahold: passiva 49.089 = eigen vermogen aandeelhouders 14.195 + lang 18.100 + kort 16.794.
+BALANCE = (
+    ("EquityAndLiabilities", "49089000000"),
+    ("NoncurrentLiabilities", "18100000000"),
+    ("CurrentLiabilities", "16794000000"),
+    ("EquityAttributableToOwnersOfParent", "14195000000"),
+)
+
+
+def test_minderheidsbelangen_getagd_of_als_restant_van_de_balans() -> None:
+    balance = [fact(concept, value, END) for concept, value in BALANCE]
+    prior = [
+        fact("EquityAndLiabilities", "51842000000", PRIOR_END),
+        fact("NoncurrentLiabilities", "18992000000", PRIOR_END),
+        fact("CurrentLiabilities", "17396000000", PRIOR_END),
+        fact("EquityAttributableToOwnersOfParent", "15454000000", PRIOR_END),
+    ]
+
+    derived = found("minderheidsbelangen", *balance, *prior)
+    tagged = found("minderheidsbelangen", *balance, fact("NoncontrollingInterests", "5", END))
+    incomplete = found("minderheidsbelangen", *balance[:2], *balance[3:])
+
+    assert {key: value for key, (value, _) in derived.items()} == {Y2025: 0, Y2024: 0}
+    assert derived[Y2025][1] == " - ".join(f"ifrs-full:{concept} {END}" for concept, _ in BALANCE)
+    assert tagged == {Y2025: (Decimal(5), f"ifrs-full:NoncontrollingInterests {END}")}
+    assert incomplete == {}
+
+
+def test_netto_inkoop_is_inkoop_min_getagde_uitgifte() -> None:
+    purchase = fact("PaymentsToAcquireOrRedeemEntitysShares", "1008000000")
+
+    alone = found("inkoop_eigen_aandelen", purchase)
+    issued = found("inkoop_eigen_aandelen", purchase, fact("ProceedsFromIssuingShares", "8000000"))
+    issue_only = found("inkoop_eigen_aandelen", fact("ProceedsFromIssuingShares", "8000000"))
+    issue_nil = found("inkoop_eigen_aandelen", purchase, fact("ProceedsFromIssuingShares", None))
+
+    assert alone == {
+        Y2025: (Decimal(1008000000), f"ifrs-full:PaymentsToAcquireOrRedeemEntitysShares {YEAR}")
+    }
+    assert issued[Y2025] == (
+        Decimal(1000000000),
+        f"ifrs-full:PaymentsToAcquireOrRedeemEntitysShares {YEAR} - "
+        f"ifrs-full:ProceedsFromIssuingShares {YEAR}",
+    )
+    assert issue_only == {}
+    assert issue_nil == {}  # een getagde nil is geen nul

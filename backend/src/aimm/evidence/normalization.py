@@ -330,9 +330,11 @@ def _section_currency(section: Mapping[str, object], where: str) -> str:
 
 ReportPeriodKind = Literal["stroom", "stand"]
 # een: één concept; som: alle onderdelen samen, anders niets; verschil: het eerste concept
-# min het tweede, alleen met beide in dezelfde valuta, anders niets; terugval: het eerste
-# concept dat er voor die periode is, ook als nil (dan geen waarneming).
-Combination = Literal["een", "som", "verschil", "terugval"]
+# min de overige, alleen met alle concepten in dezelfde valuta, anders niets; aftrek: het
+# eerste concept min de overige die er zijn (een ontbrekend concept telt als nul), zonder
+# het eerste niets en alleen in één valuta; terugval: het eerste concept dat er voor die
+# periode is, ook als nil (dan geen waarneming).
+Combination = Literal["een", "som", "verschil", "aftrek", "terugval"]
 # Een stroom telt alleen over een boekjaar: 52 of 53 weken of een kalenderjaar.
 _YEAR_DAYS = range(364, 372)
 
@@ -385,6 +387,9 @@ def tagged_financials(
     binnen een rapportage tellen één keer; een verschil binnen een rapportage, of twee
     jaarduren met dezelfde einddatum en een ander begin, maakt de levering ongeldig.
     Tussen rapportages is een verschil een herpresentatie: twee waarnemingen.
+
+    Meerdere regels voor één begrip zijn alternatieven in tabelvolgorde: een volgende regel
+    telt alleen als de eerdere voor die periode geen waarneming gaf en geen nil-feit raakte.
     """
     kinds = {source: mapping.kind for mapping in table for source in mapping.sources}
     found: dict[FactKey, TaggedFact] = {}
@@ -417,17 +422,38 @@ def tagged_financials(
         {(report_id, start, end) for report_id, _, start, end in found},
         key=lambda period: (period[0] or "", period[2]),
     )
+    return tuple(
+        observation
+        for report_id, start, end in periods
+        for observation in _period_observations(table, found, nils, (report_id, start, end))
+    )
+
+
+def _period_observations(
+    table: Sequence[TaxonomyMapping],
+    found: Mapping[FactKey, TaggedFact],
+    nils: set[FactKey],
+    period: tuple[str | None, date | None, date],
+) -> list[FinancialObservation]:
+    """De waarnemingen van één rapportage en periode; per begrip de eerste regel die een
+    waarneming geeft of een nil-feit raakt."""
+    report_id, start, end = period
     observations: list[FinancialObservation] = []
-    for report_id, start, end in periods:
-        for mapping in table:
-            keys = [(report_id, source, start, end) for source in mapping.sources]
-            if mapping.combination == "terugval":
-                keys = next(([key] for key in keys if key in found or key in nils), [])
-            parts = [found.get(key) for key in keys]
-            observation = _combine(mapping, parts)
-            if observation is not None:
-                observations.append(observation)
-    return tuple(observations)
+    decided: set[str] = set()  # begrippen met een waarneming of een geraakt nil-feit
+    for mapping in table:
+        if mapping.concept in decided:
+            continue
+        keys = [(report_id, source, start, end) for source in mapping.sources]
+        if mapping.combination == "terugval":
+            keys = next(([key] for key in keys if key in found or key in nils), [])
+        if any(key in nils for key in keys):
+            decided.add(mapping.concept)  # een geraakt nil-feit: geen waarde, ook niet als nul
+            continue
+        observation = _combine(mapping, [found.get(key) for key in keys])
+        if observation is not None:
+            observations.append(observation)
+            decided.add(mapping.concept)
+    return observations
 
 
 def _combine(
@@ -447,10 +473,12 @@ def _combine(
             )
         value = sum((part.value for part in present), Decimal(0))
         path = " + ".join(part.path for part in present)
-    elif mapping.combination == "verschil":
-        if len(present) != 2 or present[0].currency != present[1].currency:
-            return None  # een verschil telt alleen met beide concepten in één valuta
-        value = present[0].value - present[1].value
+    elif mapping.combination in ("verschil", "aftrek"):
+        if parts[0] is None or len({part.currency for part in present}) != 1:
+            return None  # een verschil telt alleen vanaf het eerste concept, in één valuta
+        if mapping.combination == "verschil" and len(present) != len(parts):
+            return None  # een verschil telt alleen met alle concepten
+        value = present[0].value - sum((part.value for part in present[1:]), Decimal(0))
         path = " - ".join(part.path for part in present)
     else:
         value, path = present[0].value, present[0].path
@@ -473,22 +501,28 @@ def _combine(
 # van een concept is een mappingbesluit per begrip, tot dan vangt F2.9 het op (ESEF telt
 # pas als een tweede bron hetzelfde zegt). Uitgaven en lasten staan positief, net als in
 # de catalogus; er is geen omrekening. Bewust niet gemapt, met reden uit de proef:
-# - `afschrijvingen_amortisatie`: alleen inclusief impairments getagd.
 # - `leaseverplichtingen`: zit in de overige financiële verplichtingen.
 # - `aandelen_uitstaand`: niet getagd.
-# - `inkoop_eigen_aandelen`: de catalogus vraagt netto inkoop (inkoop min uitgifte), en
-#   `PaymentsToAcquireOrRedeemEntitysShares` is alleen de bruto betaling. Ahold tagt geen
-#   uitgiftepost; een ontbrekende uitgifte is geen bewezen nul.
 # - De netto mutatie van kortlopende schuld
 #   (`CashFlowsFromUsedInIncreaseDecreaseInCurrentBorrowings`): `opname_schuld` en
 #   `aflossing_schuld` zijn bruto; een netto mutatie is geen opname of aflossing.
 # `InterestExpenseOnLeaseLiabilities` telt twee keer: als `leaserente` en als deel van
-# `rentelasten_totaal`.
+# `rentelasten_totaal`. `EquityAttributableToOwnersOfParent` telt als `eigen_vermogen` en
+# in de afleiding van `minderheidsbelangen`.
 IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     TaxonomyMapping("netto_omzet", ("ifrs-full:Revenue",), "stroom"),
     TaxonomyMapping("brutomarge", ("ifrs-full:GrossProfit",), "stroom"),
     TaxonomyMapping(
         "bedrijfsresultaat_ifrs", ("ifrs-full:ProfitLossFromOperatingActivities",), "stroom"
+    ),
+    TaxonomyMapping(
+        "afschrijvingen_amortisatie", ("ifrs-full:DepreciationAndAmortisationExpense",), "stroom"
+    ),
+    TaxonomyMapping(
+        "afschrijvingen_amortisatie",
+        ("ifrs-full:DepreciationExpense", "ifrs-full:AmortisationExpense"),
+        "stroom",
+        "som",
     ),
     TaxonomyMapping(
         "aandelengebaseerde_beloning", ("ifrs-full:AdjustmentsForSharebasedPayments",), "stroom"
@@ -540,6 +574,19 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     TaxonomyMapping(
         "betaald_dividend", ("ifrs-full:DividendsPaidClassifiedAsFinancingActivities",), "stroom"
     ),
+    # Netto inkoop: inkoop min de getagde uitgifte. ESEF tagt elk getal van de primaire
+    # overzichten, dus een niet-getagde uitgifte is nul (keuze 1 van esef-toelichtingen);
+    # restrisico is een uitgifte onder de overige financieringsstromen.
+    TaxonomyMapping(
+        "inkoop_eigen_aandelen",
+        (
+            "ifrs-full:PaymentsToAcquireOrRedeemEntitysShares",
+            "ifrs-full:ProceedsFromIssuingShares",
+            "ifrs-full:ProceedsFromSaleOrIssueOfTreasuryShares",
+        ),
+        "stroom",
+        "aftrek",
+    ),
     TaxonomyMapping(
         "opname_schuld",
         ("ifrs-full:ProceedsFromBorrowingsClassifiedAsFinancingActivities",),
@@ -567,6 +614,20 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
         "schulden_aan_leveranciers", ("ifrs-full:TradeAndOtherCurrentPayables",), "stand"
     ),
     TaxonomyMapping("eigen_vermogen", ("ifrs-full:EquityAttributableToOwnersOfParent",), "stand"),
+    # Getagd, anders het restant van de balans: passiva min vreemd vermogen min het eigen
+    # vermogen van de aandeelhouders, alleen met alle vier.
+    TaxonomyMapping("minderheidsbelangen", ("ifrs-full:NoncontrollingInterests",), "stand"),
+    TaxonomyMapping(
+        "minderheidsbelangen",
+        (
+            "ifrs-full:EquityAndLiabilities",
+            "ifrs-full:NoncurrentLiabilities",
+            "ifrs-full:CurrentLiabilities",
+            "ifrs-full:EquityAttributableToOwnersOfParent",
+        ),
+        "stand",
+        "verschil",
+    ),
 )
 
 # Een concept telt alleen uit de IFRS-namespace (welk jaar ook), nooit op het voorvoegsel.
