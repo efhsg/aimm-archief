@@ -13,7 +13,7 @@ dienen, en drie selectieregels die een script laten draaien voor paden die zijn 
 aanbeveling bij de keuze; daarmee ook toestemming voor de ene betaalde EODHD-request van de
 acceptatietest.
 **Start:** na de release van run 158; los van de spec
-[tests-zonder-tekst](../tests-zonder-tekst/spec.md), die andere bestanden raakt.
+[tests-zonder-tekst](../.archive/tests-zonder-tekst/spec.md), die andere bestanden raakt.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)

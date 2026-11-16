@@ -7,13 +7,13 @@ de slotregel "Totaal: …" van `aimm bevestiging`, terwijl de review PASS gaf; h
 een extra ronde. Een inventarisatie op 16 november 2026 vond ongeveer 53 tests die hele CLI-regels,
 meldingen of `reason`-zinnen vergelijken, vooral in vier bestanden die de CLI regel voor regel
 uitlezen. Testing.md verbiedt dat sinds 16 november
-([Alleen de kern testen](../../../.claude/rules/testing.md#alleen-de-kern-testen)).
+([Alleen de kern testen](../../../../.claude/rules/testing.md#alleen-de-kern-testen)).
 **Sluit:** geen acceptatie-ID.
 **Status:** opgesteld op 16 november 2026. Erwin besliste dezelfde dag dat alle tests in
 `backend/tests/` die niet aan de kernregel voldoen weg moeten, niet alleen die in de vier
 CLI-bestanden.
 **Start:** pas na de release van run 158 (nulkwartalen), die dezelfde testbestanden wijzigt.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Resultaat
 
