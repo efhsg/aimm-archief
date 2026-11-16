@@ -111,3 +111,36 @@ de actuele levering.
 Open punt: R3 met vier gekozen documentkwartalen en een gekozen jaar van een vervangen filing
 heeft geen eigen test. R3 leest dezelfde `_Inputs.rounding` als de jaarsom; die is met de
 nieuwe test gedekt.
+
+## Herstelronde 2 (R2-F1)
+
+**Startcommit:** `16dd824`. **Herstelcommit:** `45d175f`.
+
+Geschonden regel: esef-leidend-3 eist vier kwartalen met elk één bruikbare EODHD-waarde
+(Resultaat). Bruikbaar betekent dezelfde validatie als in het snapshot. Daar maakt een gelijke
+documentwaarde een EODHD-nul bruikbaar (R1, `_confirmed_value`). `_eodhd_quarter` bouwde de
+waarneming zonder `document_confirmed`. Een documentbevestigde nul gold daardoor als
+onbevestigde leveranciersnul, en het hele boekjaar viel buiten de jaarsom.
+
+Herstel: `_eodhd_quarter` zet `document_confirmed` als een documentwaarde gelijk is aan de
+EODHD-waarde, met dezelfde regel als `_confirmed_value`. Een afwijkende documentwaarde geeft
+al een conflict en blijft buiten de jaarsom. Een nul zonder document blijft onbruikbaar.
+
+| Bestand | Wijziging |
+|---|---|
+| `backend/src/aimm/evidence/completeness.py` | `_eodhd_quarter` neemt de documentbevestiging van een gelijke documentwaarde over |
+| `backend/tests/test_kwartalen_automatisch.py` | `run()` krijgt handmatige waarnemingen; nieuwe test: ESEF-jaar 100 mln, kwartalen 0/20/30/50 mln, met documentnul alle vier `beschikbaar` en Q2–Q4 `leidend`; zonder document Q2–Q4 `één bron` en geen kwartaal `beschikbaar` |
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Nieuwe test vóór het herstel | `uv run pytest -q tests/test_kwartalen_automatisch.py -k documentbevestigde` (in `backend/`) | 1 | `[True]` faalt met `'één bron' != 'leidend'`: de bevinding gereproduceerd; `[False]` slaagt |
+| Gerichte tests na het herstel | `uv run pytest -q tests/test_kwartalen_automatisch.py tests/test_esef_leidend.py tests/test_bevestiging.py tests/test_snapshot.py` | 0 | `100 passed` |
+| Backend laag 1 | `ruff format --check src tests`, `ruff check`, `mypy`, `lint-imports`, `pytest -q -m "not integration"` (in `backend/`) | 0 | geen bevindingen; `10 kept, 0 broken`; `384 passed` |
+| Selectie | `sh scripts/verify-select.sh 16dd824` | 0 | alleen `check.sh` en `test`; die draait de server |
+
+Zelfcontrole: geen nieuwe punten. Correct: normaal geval (documentnul) en faalgeval (nul
+zonder document) in de nieuwe test. Consistent: dezelfde vergelijking (`_key`) als
+`_confirmed_value`.
+
+Open punt: R2-F2 (middel, niet blokkerend; `decimals` −1000001 geeft `Decimal.Overflow` in
+`normalization.py`) valt buiten deze herstelopdracht en is niet aangepakt.
