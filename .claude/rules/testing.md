@@ -4,7 +4,7 @@
 
 - **Laag 1** (formatting, lint, typen, importgrenzen, pytest zonder database,
   API-typedrift): `sh scripts/check.sh`, lokaal en in CI.
-- **Laag 2** (images, starten, migraties, PostgreSQL-integratietests, Playwright):
+- **Laag 2** (images, starten, migraties, PostgreSQL-integratietests):
   de Compose-commando's uit de [README](../../README.md) en `scripts/verify-*.sh`.
   Lagen en wie ze draait: [implementatieplan §3](../../project/aimm_implementation_plan.md#3-uitvoeringscontract).
 - Breid `verify-1b.sh` niet uit buiten fase 1. Nieuwe controles krijgen een eigen,
@@ -57,22 +57,40 @@ controles; draai niet standaard alle verify-scripts.
   verify-script. Zo bevat een feature-map alleen Markdown en kan die na acceptatie
   worden gearchiveerd.
 
-## Proportioneel testen
+## Alleen de kern testen
 
-Erwin is de enige gebruiker en ontwikkelaar; er is geen apart QA- of acceptatieteam.
-KISS is leidend: ruff, mypy, TypeScript en ESLint geven snelle feedback; pytest en
-Playwright worden gericht ingezet. Een wijziging vereist niet automatisch een nieuwe
-test. Geen dekkingspercentage, test per functie, browsermatrix of apart testproces.
+Erwin is de enige gebruiker en ontwikkelaar en wil snel bouwen. Automatische tests
+beperken zich tot de kern (besluit 16 november 2026). ruff, mypy, TypeScript, ESLint en
+de typedriftcontrole geven de rest van de snelle feedback.
 
-- Automatiseer vooral bescherming tegen stille rekenfouten, dataverlies, gedeeltelijke
-  writes, dubbele effecten en fouten in de toegangsgrens.
-- Voor zichtbare, eenvoudig herstelbare UI-wijzigingen volstaan statische controles
-  en een korte browsercontrole; geen snapshots of componenttests per scherm.
-- Eén Playwright-smoketest in Chromium voor de belangrijkste browserketen; uitbreiden
-  alleen bij een concrete fout of aantoonbaar risico.
+**Wel automatisch testen:** gedrag dat in de UI niet of niet eenvoudig te zien is.
+
+- Rekenregels en bronregels: normalisatie, volledigheid, afleidingen, toleranties.
+- Dataverlies, gedeeltelijke writes en dubbele effecten; een snapshot dat verandert;
+  migraties.
+- De toegangsgrens: sleutel, cookie en Origin.
+- Geheimen en netwerk: geen sleutel in logs, database of bundel; geen
+  netwerkfallback naar een leverancier.
+- Back-up, herstel, release en deploy.
+
+**Niet automatisch testen:**
+
+- Wat Erwin in de UI ziet: schermen, layout, tabbladen, teksten, foutmeldingen,
+  telefoonbreedte. Geen Playwright-tests, browserproeven of componenttests.
+- Wat triviaal is en snel opvalt: een veld dat doorkomt, de vertaling van een fout naar
+  404 of 422, een configuratiewaarde, frameworkgedrag.
+
+Daarbij gelden deze afspraken:
+
+- Eén test per kernregel, met het kenmerkende normale geval en faalgeval; niet één test
+  per voorbeeld of per Meetbare acceptatie.
+- Een zichtbaar criterium in een spec toetst Erwin met het oog in de
+  acceptatieomgeving; de bouwer schrijft er geen test voor.
+- Een ontbrekende test is in een review alleen een bevinding bij kernfunctionaliteit.
 - Tests met PostgreSQL krijgen de marker `integration` en draaien tegen de aparte
-  testdatabase.
-- Tests blijven kort en begrijpelijk; geen tests die de implementatie naschrijven of
-  frameworkgedrag herhalen, geen omvangrijke mockinfrastructuur.
+  testdatabase. Gebruik ze alleen als de eigenschap de database nodig heeft
+  (transacties, constraints, SQL); anders een test zonder database.
+- Tests blijven kort; geen tests die de implementatie naschrijven, geen dekkingspercentage
+  en geen omvangrijke mockinfrastructuur.
 
 Een korte toelichting bij de wijziging volstaat voor testkeuze en resultaat.

@@ -45,7 +45,7 @@ eigenaar. De [todo-lijst](aimm_todo.md) is de enige voortgangslijst.
 | Database | PostgreSQL 18 |
 | Dependencybeheer | uv ≥ 0.13 met `uv.lock` (runner 0.13.6); pnpm 12.x met `pnpm-lock.yaml`, vastgelegd via `packageManager`, geen corepack (runner 12.16.1) |
 | Node | 26 LTS, gelijk aan de PromptManager-runner (26.13.0) |
-| Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest; één Playwright-smoketest in Chromium |
+| Kwaliteit | ruff, mypy strict, import-linter; `tsc` strict, ESLint (flat config); pytest voor de kern; geen browsertests ([testing.md](../.claude/rules/testing.md#alleen-de-kern-testen)) |
 | API-typen | openapi-typescript, gegenereerd uit een geëxporteerd schema |
 | Compose | Eén Compose-project per worktree; naam volgens het [setupscript](../docker/setup-env.sh), naam en webpoort uit `.env`; nieuwe instanties vanaf poort 8505; `aimm-dev`/8504 alleen via de bestaande `.env` van main; `verify-1b.sh` in een wegwerpproject vanaf 8600 |
 | Toegang | Eén eigenaar, één langlevende API-sleutel; geen gebruikers of rollen |
@@ -70,7 +70,7 @@ bedient voor AIMM verder geen Docker.
 | Laag | Wie | Wat | Waar |
 |---|---|---|---|
 | 1 Snel | Agent | Dependencies installeren uit locks, formatting, linting, typen, importgrenzen, pytest zonder database, OpenAPI-export en typegeneratie | PromptManager-runner (Node 26, uv, Python 3.15, pnpm) |
-| 2 Zwaar | Agent | Imagebuilds, starten, migraties, PostgreSQL-integratietests, Playwright | PromptManager-runner via de agent-Engine: Compose-commando's uit de README en `scripts/verify-1b.sh` |
+| 2 Zwaar | Agent | Imagebuilds, starten, migraties, PostgreSQL-integratietests | PromptManager-runner via de agent-Engine: Compose-commando's uit de README en `scripts/verify-1b.sh` |
 
 Laag 1 gebruikt de commando's uit [project.md](../.claude/config/project.md#commandos), laag 2 die uit
 de [README](../README.md); op de host en in de runner zijn ze gelijk.
@@ -331,7 +331,7 @@ containers vervangen en de wijziging opnieuw controleren.
 Leg per controle vast: getoetste versie, commando, uitvoerder, exitstatus en
 loglocatie. Uitvoering door Erwin telt als bewijs. Een niet-uitgevoerde controle
 blijft open; een geschreven workflowbestand bewijst geen geslaagde CI-run. Bij later
-onderhoud: alleen de controles die de wijziging raakt ([testing.md](../.claude/rules/testing.md#proportioneel-testen)).
+onderhoud: alleen de controles die de wijziging raakt ([testing.md](../.claude/rules/testing.md#alleen-de-kern-testen)).
 
 ## 10. Naslag
 

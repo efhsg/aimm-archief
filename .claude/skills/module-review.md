@@ -117,7 +117,7 @@ Testbewijs staat in `.ai/features/.archive/*/implementation/report.md` (runspoor
 | Gedrag zonder bron | Code doet iets waarover geen bron iets zegt | Besluit van Erwin |
 | Verouderde documentatie | Bron beschrijft binnen haar bereik iets dat niet meer geldt | Herstel bij de eigenaar |
 | Tegenstrijdige betekenis | Twee geldige bronnen, of bron en code, geven een andere betekenis | Altijd een besluit van Erwin |
-| Ontbrekend bewijs | Een essentiële regel heeft geen geslaagde controle | Bevinding alleen bij een risico uit [Proportioneel testen](../rules/testing.md#proportioneel-testen); anders een notitie |
+| Ontbrekend bewijs | Een essentiële regel heeft geen geslaagde controle | Bevinding alleen bij een risico uit [Alleen de kern testen](../rules/testing.md#alleen-de-kern-testen); anders een notitie |
 
 Elke bevinding krijgt een vast ID (`<MOD>-<jaar>-<nn>`, doorlopend per module), klasse,
 locatie, bron, last of risico, en `[ZEKER]` of `[TE VERIFIËREN]`. Een verschil is niet
