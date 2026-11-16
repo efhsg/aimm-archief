@@ -61,7 +61,7 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 - Stap 1, 3, 4 en 5–6 draaien in de chat van de ia: de chat die de worktree maakte
   (`created_by_this_chat` in `worktree/list`). Een reviewsessie stopt na haar oordeel;
   Erwin geeft de review door aan de ia.
-- Laag 1 groen per commit. De review is een controle, geen zoektocht en geen poort. Een
+- Laag 1 groen per commit; in de lus bewijst de server laag 1 per ronde. De review is een controle, geen zoektocht en geen poort. Een
   randgeval buiten Meetbare acceptatie en Beschermde invarianten is hoogstens middel,
   tenzij het dataverlies, een stille rekenfout of een fout in de toegangsgrens geeft.
 - Commits op de branch tijdens bouw en herstel zijn normaal: de verify-scripts toetsen de
