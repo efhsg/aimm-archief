@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, text
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
-from aimm.securities.contracts import DUPLICATE_LISTING_MESSAGE, DuplicateIdentityError
+from aimm.securities.contracts import DuplicateIdentityError
 
 pytestmark = pytest.mark.integration
 
@@ -49,7 +49,7 @@ def test_failed_listing_leaves_no_partial_seed_identity(test_database_url: str) 
 
         with pytest.raises(DuplicateIdentityError) as conflict:
             use_cases.seed_demo_security(runtime.securities)
-        assert str(conflict.value) == DUPLICATE_LISTING_MESSAGE
+        assert "ticker" in str(conflict.value)
 
         with runtime.securities() as securities:
             names = [security.name for security in securities.list_securities()]

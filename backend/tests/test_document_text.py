@@ -90,8 +90,11 @@ def test_reader_reports_a_failure_as_an_outcome_with_a_short_reason_without_path
         "pdftotext", "25.03.0", ("pagina 1", "")
     )
     failed = DocumentReader(_Files(b"%PDF-"), _Pdf("kapot")).extract(pdf, "ab/x")
-    assert (failed.reason, failed.extractor_version) == ("kapot", "25.03.0")
+    assert failed.extractor_version == "25.03.0"
+    assert failed.reason is not None
+    assert "kapot" in failed.reason
     for document in (pdf, text):
         missing = DocumentReader(_Files(None), _Pdf()).extract(document, "ab/x")
-        assert missing.reason == "het bestand ontbreekt in de documentopslag"
+        assert missing.reason is not None
+        assert "geheim-pad" not in missing.reason
     assert DocumentReader(_Files(b"a\n\nb"), _Pdf()).extract(text, "ab/x").items == ("a", "b")

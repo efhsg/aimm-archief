@@ -33,10 +33,12 @@ from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
+    Confirmation,
     FinancialPeriodKind,
     FiscalPeriod,
     FiscalPeriodInput,
     InvalidFiscalPeriodError,
+    MissingProviderIdentifierError,
 )
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
 
@@ -131,6 +133,13 @@ def _rows(url: str) -> object:
     return _scalar(url, "SELECT count(*) FROM evidence.fiscal_periods")
 
 
+def _confirmations(view: use_cases.ConfirmationView) -> dict[tuple[str, object], Confirmation]:
+    return {
+        (c.concept, c.period.label if c.period is not None else c.on_date): c
+        for c in view.result.confirmations
+    }
+
+
 def _cli(runtime: Runtime, capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
     capsys.readouterr()
     status = cli._run_calendar(runtime, cli._parser().parse_args(argv))
@@ -150,8 +159,8 @@ def test_kalender_slaat_op_weigert_met_reden_en_bewaart_de_historie(
     rows = _rows(test_database_url)
 
     refused: dict[str, tuple[FinancialPeriodKind, str, date, date, date | None, str]] = {
-        "na einde": ("boekjaar", "2026", date(2026, 12, 31), date(2026, 1, 1), None, "x"),
-        "364 tot en met 371 dagen": (
+        "einde": ("boekjaar", "2026", date(2026, 12, 31), date(2026, 1, 1), None, "x"),
+        "dagen": (
             "boekjaar",
             "2026",
             date(2026, 1, 5),
@@ -159,7 +168,7 @@ def test_kalender_slaat_op_weigert_met_reden_en_bewaart_de_historie(
             None,
             "x",
         ),
-        "past niet bij soort boekjaar": (
+        "soort": (
             "boekjaar",
             "2026-Q1",
             date(2026, 1, 5),
@@ -168,7 +177,7 @@ def test_kalender_slaat_op_weigert_met_reden_en_bewaart_de_historie(
             "x",
         ),
         "overlapt": ("boekjaar", "2026", date(2025, 12, 1), date(2026, 11, 29), None, "x"),
-        "ligt niet binnen boekjaar 2024": (
+        "binnen": (
             "kwartaal",
             "2024-Q1",
             date(2023, 12, 25),
@@ -176,7 +185,7 @@ def test_kalender_slaat_op_weigert_met_reden_en_bewaart_de_historie(
             None,
             "x",
         ),
-        "hoort al bij boekjaar 2025": (
+        "hoort": (
             "boekjaar",
             "2026",
             date(2026, 1, 5),
@@ -184,10 +193,11 @@ def test_kalender_slaat_op_weigert_met_reden_en_bewaart_de_historie(
             date(2025, 12, 31),
             "x",
         ),
-        "Bron is verplicht": ("boekjaar", "2026", date(2026, 1, 5), date(2027, 1, 3), None, " "),
+        "Bron": ("boekjaar", "2026", date(2026, 1, 5), date(2027, 1, 3), None, " "),
     }
-    for reason, (kind, label, start, end, key, source) in refused.items():
-        with pytest.raises(InvalidFiscalPeriodError, match=reason):
+    # Per geval één woord dat aangeeft welke regel gold.
+    for word, (kind, label, start, end, key, source) in refused.items():
+        with pytest.raises(InvalidFiscalPeriodError, match=word):
             _record(runtime, security_id, kind, label, start, end, key, source)
     unchanged = (_calendar(runtime, security_id), _rows(test_database_url))
 
@@ -227,33 +237,28 @@ def test_boekjaar_dat_een_vastgelegd_kwartaal_buiten_zich_laat_wordt_geweigerd(
     _record(runtime, security_id, "kwartaal", "2025-Q1", date(2024, 12, 30), date(2025, 4, 20))
     shifted = (date(2025, 1, 6), date(2026, 1, 4))
 
-    with pytest.raises(InvalidFiscalPeriodError, match="ligt niet binnen boekjaar 2025"):
+    with pytest.raises(InvalidFiscalPeriodError, match="binnen"):
         _record(runtime, security_id, "boekjaar", "2025", *shifted)
     _record(runtime, security_id, "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28))
     before = (_calendar(runtime, security_id), _rows(test_database_url))
-    with pytest.raises(InvalidFiscalPeriodError, match="ligt niet binnen boekjaar 2025"):
+    with pytest.raises(InvalidFiscalPeriodError, match="binnen"):
         _record(runtime, security_id, "boekjaar", "2025", *shifted)
 
     assert before[1] == 2
     assert (_calendar(runtime, security_id), _rows(test_database_url)) == before
 
 
-def test_elke_onderneming_heeft_haar_eigen_kalender(
-    runtime: Runtime, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_elke_onderneming_heeft_haar_eigen_kalender(runtime: Runtime) -> None:
     ahold = _security(runtime, AHOLD)
     asml = _security(runtime, ASML)
     key = date(2025, 12, 31)
     _record(runtime, ahold, "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), key)
     _record(runtime, asml, "boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31), key, "ASML")
 
-    _, ahold_out, _ = _cli(runtime, capsys, "kalender", "toon", str(ahold))
-    _, asml_out, _ = _cli(runtime, capsys, "kalender", "toon", str(asml))
-
-    assert "boekjaar 2025: 2024-12-30 t/m 2025-12-28 (364 dagen), bron: ESEF filing 25" in ahold_out
-    assert "2025-01-01" not in ahold_out
-    assert "boekjaar 2025: 2025-01-01 t/m 2025-12-31 (365 dagen), bron: ASML" in asml_out
-    assert "2024-12-30" not in asml_out
+    assert _calendar(runtime, ahold) == [
+        ("boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28))
+    ]
+    assert _calendar(runtime, asml) == [("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31))]
 
 
 def test_twee_gelijktijdige_schrijvers_met_overlappende_boekjaren(
@@ -356,7 +361,7 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
     monkeypatch.setattr(socket, "create_connection", blocked)
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
 
-    _, proposal, _ = _cli(runtime, capsys, "kalender", "toon", str(ahold))
+    proposals = use_cases.fiscal_calendar(runtime.securities, runtime.evidence, ahold, _NOW)
     key = date(2025, 12, 31)
     _record(runtime, ahold, "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), key)
     _record(
@@ -369,41 +374,43 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
         date(2025, 3, 31),
     )
     _record(runtime, asml, "boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31), key, "ASML")
-    status, report, _ = _cli(runtime, capsys, "bevestiging", str(ahold))
-    asml_status, asml_report, _ = _cli(runtime, capsys, "bevestiging", str(asml))
+    status, _, _ = _cli(runtime, capsys, "bevestiging", str(ahold))
+    asml_status, _, _ = _cli(runtime, capsys, "bevestiging", str(asml))
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, ahold, _NOW)
+    asml_view = use_cases.confirmation(runtime.securities, runtime.evidence, asml, _NOW)
 
-    assert "boekjaar 2024-01-01 t/m 2024-12-29 (364 dagen), filing 25" in proposal
-    assert "boekjaar 2024-12-30 t/m 2025-12-28 (364 dagen), filing 25" in proposal
-    assert status == 0
-    lines = report.splitlines()
-    assert "netto_omzet boekjaar 2025: bevestigd" in lines
-    assert (
-        "  esef 1000 EUR — filing 25, 25 ifrs-full:Revenue 2024-12-30T00:00:00/2025-12-29T00:00:00"
-        in lines
+    assert [(p.start, p.end, p.report_ids) for p in proposals.proposals] == [
+        (date(2024, 1, 1), date(2024, 12, 29), ("25",)),
+        (date(2024, 12, 30), date(2025, 12, 28), ("25",)),
+    ]
+    assert (status, asml_status) == (0, 0)
+    found = _confirmations(view)
+    revenue = found["netto_omzet", "2025"]
+    assert revenue.status == "bevestigd"
+    assert next((v.source, v.origin, v.observation.value) for v in revenue.values) == (
+        "esef",
+        "25",
+        Decimal(1000),
     )
     # ESEF leidend: EODHD wijkt af en is informatief; alleen ESEF telt ook.
-    cash = lines.index(
-        "liquide_middelen op 2025-12-28: leidend — ESEF telt automatisch, zonder keuze"
+    cash = found["liquide_middelen", date(2025, 12, 28)]
+    assert (cash.status, cash.automatic) == ("leidend", True)
+    assert cash.notice is not None
+    profit = found["resultaat_voor_belasting", "2025"]
+    assert (profit.status, profit.automatic) == ("leidend", True)
+    assert found["netto_omzet", "2025-Q1"].status == "één bron"
+    assert found["liquide_middelen", date(2025, 4, 20)].status == "één bron"
+    [uncoupled] = view.result.uncoupled
+    assert (uncoupled.source, uncoupled.origin, uncoupled.observation.value) == (
+        "esef",
+        "25",
+        Decimal(900),
     )
-    assert "  EODHD wijkt af, informatief: boekjaar 1000.00 EUR; ESEF 999 EUR telt" in lines[cash:]
-    assert (
-        "resultaat_voor_belasting boekjaar 2025: leidend — ESEF telt automatisch, zonder keuze"
-        in lines
-    )
-    assert "netto_omzet kwartaal 2025-Q1: één bron" in lines
-    assert "liquide_middelen op 2025-04-20: één bron" in lines
-    uncoupled = lines.index("Niet gekoppeld (1):")
-    assert lines[uncoupled + 1].startswith(
-        "  netto_omzet boekjaar 2024-01-01 t/m 2024-12-29: esef 900 EUR — filing 25"
-    )
-    assert lines[-1].endswith("niet gekoppeld 1")
+    assert uncoupled.observation.period_start == date(2024, 1, 1)
     assert calls == []
     assert (len(eodhd.urls), len(register.urls)) == (1, 2)
-    assert asml_status == 0
-    assert "ESEF ontbreekt: het effect heeft geen geldige esef-identifier" in asml_report
-    assert asml_report.splitlines()[-1] == (
-        "Totaal: leidend 0, bevestigd 0, afgeleid 0, conflict 0, één bron 0, niet gekoppeld 0"
-    )
+    assert asml_view.missing == ("esef",)
+    assert (asml_view.result.confirmations, asml_view.result.uncoupled) == ((), ())
 
 
 def test_twee_geldige_eodhd_identifiers_is_een_fout_zonder_request(
@@ -415,7 +422,9 @@ def test_twee_geldige_eodhd_identifiers_is_een_fout_zonder_request(
     status, out, err = _cli(runtime, capsys, "bevestiging", str(security_id))
 
     assert (status, out) == (1, "")
-    assert "heeft 2 geldige eodhd-identifiers; verwacht precies één" in err
+    assert err
+    with pytest.raises(MissingProviderIdentifierError):
+        use_cases.confirmation(runtime.securities, runtime.evidence, security_id, _NOW)
 
 
 def test_twee_noteringen_elk_met_een_bron_geven_beide_bronwaarden_in_het_snapshot(
@@ -472,17 +481,20 @@ def test_twee_noteringen_elk_met_een_bron_geven_beide_bronwaarden_in_het_snapsho
     monkeypatch.setattr(socket, "create_connection", blocked)
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
 
-    status, report, _ = _cli(runtime, capsys, "bevestiging", str(security))
+    status, _, _ = _cli(runtime, capsys, "bevestiging", str(security))
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, security, _NOW)
     made = use_cases.make_snapshot(
         runtime.securities, runtime.evidence, security, date(2026, 3, 31), _NOW
     )
 
     assert status == 0
-    lines = report.splitlines()
-    revenue = lines.index("netto_omzet boekjaar 2025: bevestigd")
-    assert lines[revenue + 1].startswith("  esef 1000 EUR — filing 25")
-    assert lines[revenue + 2].startswith(f"  eodhd 1000.00 EUR — levering {delivery}")
-    assert "geen geldige" not in report  # geen bron ontbreekt
+    assert view.missing == ()  # geen bron ontbreekt
+    revenue = _confirmations(view)["netto_omzet", "2025"]
+    assert revenue.status == "bevestigd"
+    assert [(v.source, v.origin, v.observation.value) for v in revenue.values] == [
+        ("esef", "25", Decimal(1000)),
+        ("eodhd", delivery, Decimal(1000)),
+    ]
     (value,) = (v for v in made.snapshot.values if v.concept == "netto_omzet")
     assert value.origin == "bevestigd"
     assert value.value == Decimal(1000)

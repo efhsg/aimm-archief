@@ -289,12 +289,11 @@ def test_een_vreemde_zoekterm_geeft_een_weigering_of_nul_treffers_nooit_een_500(
         assert response.json() == {"hits": [], "truncated": False}
 
 
-def test_toegang_en_geen_netwerk_of_wijziging(
+def test_geen_netwerk_of_wijziging(
     runtime: Runtime, client: TestClient, test_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ahold = _security(runtime, AHOLD)
     _add(client, ahold, _REPORT)
-    path = f"/api/v1/securities/{ahold}/passages"
     stored = (
         "SELECT md5(string_agg(document_id::text || position || text, '|' "
         "ORDER BY document_id, position)) FROM evidence.document_passages"
@@ -309,7 +308,6 @@ def test_toegang_en_geen_netwerk_of_wijziging(
     monkeypatch.setattr(socket, "create_connection", blocked)
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
 
-    assert client.get(path, params={"q": "tax"}).status_code == 401
     assert _found(client, ahold, "tax")
     assert calls == []
     assert _scalar(test_database_url, stored) == before

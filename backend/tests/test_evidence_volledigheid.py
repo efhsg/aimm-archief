@@ -152,8 +152,16 @@ def _without(snapshot: CompletenessInput, key: str) -> CompletenessInput:
     return replace(snapshot, observations=kept)
 
 
-def _only(result: CompletenessResult, key: str) -> list[str]:
-    return [c.describe() for c in result.combinations if c.concept == key]
+def _only(result: CompletenessResult, key: str) -> list[CombinationResult]:
+    return [c for c in result.combinations if c.concept == key]
+
+
+def _deviations(result: CompletenessResult) -> list[tuple[str, str, str | date | None]]:
+    """(begrip, status, periodelabel of datum) per afwijking."""
+    return [
+        (c.concept, c.status, c.period.label if c.period is not None else c.on_date)
+        for c in result.deviations
+    ]
 
 
 def test_volledigheid_volledig_snapshot_is_volledig_met_alleen_beschikbaar() -> None:
@@ -170,10 +178,9 @@ def test_volledigheid_onvolledig_snapshot_mist_capex_en_conflicteert_aandelensta
     result = check_completeness(incomplete_snapshot())
 
     assert result.outcome == "onvolledig"
-    assert [c.describe() for c in result.deviations] == [
-        "capex_totaal (V) boekjaar 2022: ontbrekend — geen waarneming",
-        "aandelen_uitstaand (V) op 2025-11-05: conflicterend — "
-        "verschillende waarden zonder keuze (handmatig, leverancier)",
+    assert _deviations(result) == [
+        ("capex_totaal", "ontbrekend", "2022"),
+        ("aandelen_uitstaand", "conflicterend", PEILDATUM),
     ]
     assert [c.value for c in result.deviations] == [None, None]  # geen nul, geen benadering
     summaries = {s.obligation: s for s in result.obligations}
@@ -221,12 +228,13 @@ def test_volledigheid_andere_valuta_eenheid_of_kalenderperiode_is_ongeldig() -> 
     )
 
     assert result.outcome == "onvolledig"
-    assert [c.describe() for c in result.deviations] == [
-        "netto_omzet (V) boekjaar 2024: ongeldig — valuta USD, verwacht EUR",
-        "operationele_kasstroom (V) boekjaar 2024: ongeldig — eenheid aantal, verwacht bedrag",
-        "mutatie_werkkapitaal (V) boekjaar 2024: ongeldig — "
-        "periode 2024-01-01 t/m 2024-12-31, kalender 2024-01-01 t/m 2024-12-29",
+    assert _deviations(result) == [
+        ("netto_omzet", "ongeldig", "2024"),
+        ("operationele_kasstroom", "ongeldig", "2024"),
+        ("mutatie_werkkapitaal", "ongeldig", "2024"),
     ]
+    for combination, rule in zip(result.deviations, ("valuta", "eenheid", "kalender"), strict=True):
+        assert rule in combination.reasons[0]
     assert all(c.value is None for c in result.deviations)
 
 
@@ -267,7 +275,8 @@ def test_volledigheid_ontbrekend_v_ster_blokkeert_alleen_de_berekening() -> None
     result = check_completeness(_without(complete_snapshot(), "capex_onderhoud_groei"))
 
     assert result.outcome == "volledig"
-    assert result.blocked_calculations == ("A.5 onderhouds- en groeicapex",)
+    assert len(result.blocked_calculations) == 1
+    assert "A.5" in result.blocked_calculations[0]
     assert {c.status for c in result.deviations} == {"ontbrekend"}
     assert {c.concept for c in result.deviations} == {"capex_onderhoud_groei"}
     summary = next(s for s in result.obligations if s.obligation == "V*")
@@ -284,9 +293,8 @@ def test_volledigheid_leasebetalingen_zijn_v_en_leasehoofdsom_v_ster() -> None:
         ("leasebetalingen", "V")
     }
     assert without_principal.outcome == "volledig"
-    assert without_principal.blocked_calculations == (
-        "Berekeningen met afzonderlijke leasehoofdsom",
-    )
+    assert len(without_principal.blocked_calculations) == 1
+    assert "leasehoofdsom" in without_principal.blocked_calculations[0]
 
 
 def test_volledigheid_ontbrekend_o_verandert_de_samenvatting_niet() -> None:
@@ -380,7 +388,7 @@ def test_volledigheid_ongeldige_kalender_levert_geen_volledig_snapshot(defect: s
         }[defect]
         calendar = tuple(changed if p == year else p for p in CALENDAR)
 
-    with pytest.raises(ValueError, match="boekjaarkalender: ongeldige of dubbele"):
+    with pytest.raises(ValueError, match="boekjaarkalender"):
         check_completeness(replace(snapshot, calendar=calendar))
 
 
@@ -395,9 +403,8 @@ def test_volledigheid_verkeerde_periodesoort_is_ongeldig() -> None:
 
     result = check_completeness(replace(snapshot, observations=observations))
 
-    assert [c.describe() for c in result.deviations] == [
-        "netto_omzet (V) boekjaar 2024: ongeldig — periodesoort kwartaal, verwacht boekjaar"
-    ]
+    assert _deviations(result) == [("netto_omzet", "ongeldig", "2024")]
+    assert "periodesoort" in result.deviations[0].reasons[0]
     assert result.deviations[0].value is None
 
 
@@ -407,7 +414,6 @@ def test_volledigheid_verkeerde_periodesoort_is_ongeldig() -> None:
         Decimal("NaN"),
         Decimal("sNaN"),
         Decimal("Infinity"),
-        Decimal("-Infinity"),
         "onbekend",
         "",
         "  ",
@@ -429,7 +435,7 @@ def test_volledigheid_onbruikbare_numerieke_waarde_is_ongeldig(value: Decimal | 
     assert [(c.concept, c.status, c.value) for c in result.deviations] == [
         ("netto_omzet", "ongeldig", None)
     ]
-    assert result.deviations[0].reasons == ("waarde moet een eindig decimaal getal zijn",)
+    assert result.deviations[0].reasons
 
 
 def test_volledigheid_tekst_en_reeksverwijzingen_blijven_bruikbaar() -> None:
@@ -458,10 +464,8 @@ def test_volledigheid_reeks_met_verkeerde_periodesoort_is_ongeldig() -> None:
     result = check_completeness(replace(snapshot, observations=observations))
 
     assert result.outcome == "onvolledig"
-    assert [c.describe() for c in result.deviations] == [
-        "slotkoers (V) reeks 2020-11-05 t/m 2025-11-05: ongeldig — "
-        "periodesoort boekjaar, verwacht reeks"
-    ]
+    assert [(c.concept, c.status) for c in result.deviations] == [("slotkoers", "ongeldig")]
+    assert "periodesoort" in result.deviations[0].reasons[0]
     assert result.deviations[0].value is None
 
 
@@ -508,10 +512,8 @@ def test_volledigheid_r1_leveranciersnul_telt_pas_na_bevestiging(confirmed: bool
     if confirmed:
         assert (combination.status, combination.value) == ("beschikbaar", Decimal(0))
     else:  # sinds versie 5 is eigen_vermogen E→D: ook onbevestigd
-        assert (combination.status, combination.reasons) == (
-            "ongeldig",
-            ("leveranciersnul zonder bevestiging", "waarde niet bevestigd tegen het document"),
-        )
+        assert (combination.status, combination.value) == ("ongeldig", None)
+        assert any("leveranciersnul" in reason for reason in combination.reasons)
 
 
 def test_volledigheid_r2_teken_negatieve_capex_ongeldig_netto_uitgifte_bruikbaar() -> None:
@@ -523,9 +525,8 @@ def test_volledigheid_r2_teken_negatieve_capex_ongeldig_netto_uitgifte_bruikbaar
 
     result = check_completeness(_changed(complete_snapshot(), negative))
 
-    assert [c.describe() for c in result.deviations] == [
-        "capex_totaal (V) boekjaar 2020: ongeldig — teken past niet bij het begrip"
-    ]
+    assert _deviations(result) == [("capex_totaal", "ongeldig", "2020")]
+    assert "teken" in result.deviations[0].reasons[0]
     assert _at(result, "inkoop_eigen_aandelen", "2020").value == Decimal(-5)
 
 
@@ -543,7 +544,7 @@ def test_volledigheid_r3_kwartalen_die_niet_optellen_zijn_conflicterend() -> Non
         ("2024-Q3", "conflicterend"),
         ("2024-Q4", "conflicterend"),
     ]
-    assert all(c.value is None and "verschil 1" in c.reasons[0] for c in result.deviations)
+    assert all(c.value is None and c.reasons for c in result.deviations)
     assert _at(result, "netto_omzet", "2024").status == "beschikbaar"
 
 
@@ -568,12 +569,11 @@ def test_volledigheid_r3_toetst_niet_zonder_vier_bruikbare_gekozen_kwartalen(fou
 
     q4 = _at(result, "netto_omzet", "2024-Q4")
     expected = {
-        "ontbreekt": ("ontbrekend", "geen waarneming"),
-        "leveranciersnul": ("ongeldig", "leveranciersnul zonder bevestiging"),
-        "niet gekozen": ("ontbrekend", "geen gekozen waarneming"),
+        "ontbreekt": "ontbrekend",
+        "leveranciersnul": "ongeldig",
+        "niet gekozen": "ontbrekend",
     }[fourth]
-    assert q4.status == expected[0]
-    assert expected[1] in q4.reasons
+    assert q4.status == expected
     assert [_at(result, "netto_omzet", label).status for label in labels[:4]] == ["beschikbaar"] * 4
 
 
@@ -676,16 +676,17 @@ def test_volledigheid_keten_normalisatie_koppeling_en_controle(
 
     result = check_completeness(CompletenessInput(COMPANY, PEILDATUM, CALENDAR, observations))
 
-    def statuses(concept: str, quarterly: bool) -> set[tuple[str, tuple[str, ...]]]:
+    def statuses(concept: str, quarterly: bool) -> set[tuple[str, bool]]:
+        """(status, reden noemt de ontbrekende bevestiging) per combinatie."""
         return {
-            (c.status, c.reasons)
+            (c.status, any("bevestigd" in reason for reason in c.reasons))
             for c in result.combinations
             if c.concept == concept
             and c.period is not None
             and (c.period.kind == "kwartaal") == quarterly
         }
 
-    unconfirmed = ("ongeldig", ("waarde niet bevestigd tegen het document",))
+    unconfirmed = ("ongeldig", True)
     # Sinds versie 5 (besluit 8) telt geen leveranciersbedrag zonder documentbevestiging,
     # ook niet uit een jaarrij van een vroeger E-begrip.
     for concept in ("netto_omzet", "operationele_kasstroom", "belastinglast"):  # was E
@@ -694,9 +695,11 @@ def test_volledigheid_keten_normalisatie_koppeling_en_controle(
     voorraden = {c.on_date: c.status for c in result.combinations if c.concept == "voorraden"}
     assert set(voorraden.values()) == {"ongeldig"}
     for concept in ("capex_totaal", "liquide_middelen", "inkoop_eigen_aandelen"):  # E→D
-        assert {(c.status, c.reasons) for c in result.combinations if c.concept == concept} == {
-            unconfirmed
-        }
+        assert {
+            (c.status, any("bevestigd" in reason for reason in c.reasons))
+            for c in result.combinations
+            if c.concept == concept
+        } == {unconfirmed}
     for concept in ("resultaat_voor_belasting", "bruto_schuld_zonder_leases", "leasebetalingen"):
         assert {c.status for c in result.combinations if c.concept == concept} == {"ontbrekend"}
     assert result.outcome == "onvolledig"

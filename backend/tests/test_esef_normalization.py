@@ -242,36 +242,28 @@ def test_alleen_een_jaarduur_telt_ook_van_53_weken() -> None:
 
 
 @pytest.mark.parametrize(
-    ("facts", "reason"),
+    ("facts", "where"),
     [
-        (
-            [fact("Revenue", "100"), fact("Revenue", "101")],
-            f"facts.f-2: ifrs-full:Revenue {YEAR} heeft twee waarden",
-        ),
+        ([fact("Revenue", "100"), fact("Revenue", "101")], r"facts\.f-2\b.*waarden"),
         (
             [
                 fact("Revenue", "100"),
                 fact("Revenue", "99", "2024-12-29T00:00:00/2025-12-29T00:00:00"),
             ],
-            "facts.f-2: ifrs-full:Revenue heeft twee jaarduren tot 2025-12-28",
+            r"facts\.f-2\b.*jaarduren",
         ),
         (
             [fact("Revenue", "100", "2025-12-29T00:00:00/2024-12-30T00:00:00")],
-            "facts.f-1.dimensions.period: einde vóór begin",
+            r"facts\.f-1\.dimensions\.period",
         ),
-        ([fact("Revenue", "veel")], "facts.f-1.value: geen getal"),
-        ([fact("Revenue", "100", unit=None)], "facts.f-1.dimensions.unit: geen geldige ISO 4217"),
-        ([fact("Revenue", "100", unit="iso4217:XYZ")], "facts.f-1.dimensions.unit: geen geldige"),
-        ([fact("Revenue", "100", unit="vrzn:EUR")], "facts.f-1.dimensions.unit: geen geldige"),
-        ([fact("InterestExpenseOnLeaseLiabilities", "veel")], "facts.f-1.value: geen getal"),
-        (
-            [fact("InterestExpenseOnLeaseLiabilities", "465", unit="iso4217:XYZ")],
-            "facts.f-1.dimensions.unit: geen geldige",
-        ),
+        ([fact("Revenue", "veel")], r"facts\.f-1\.value"),
+        ([fact("Revenue", "100", unit=None)], r"facts\.f-1\.dimensions\.unit"),
+        ([fact("Revenue", "100", unit="iso4217:XYZ")], r"facts\.f-1\.dimensions\.unit"),
+        ([fact("Revenue", "100", unit="vrzn:EUR")], r"facts\.f-1\.dimensions\.unit"),
     ],
 )
-def test_ongeldige_levering_noemt_de_vindplaats(facts: list[dict[str, Any]], reason: str) -> None:
-    with pytest.raises(InvalidDeliveryError, match=reason):
+def test_ongeldige_levering_noemt_de_vindplaats(facts: list[dict[str, Any]], where: str) -> None:
+    with pytest.raises(InvalidDeliveryError, match=where):
         normalize("esef", xbrl(*facts), "EUR")
 
 
@@ -285,5 +277,5 @@ def test_ruwe_levering_bewaart_gemapt_geldbedrag_zonder_eenheid_en_blijft_ongeld
     delivery = EsefSource(lambda _: (200, document.encode())).fetch_report(reference)
 
     assert len(json.loads(delivery.payload)["facts"]) == 2
-    with pytest.raises(InvalidDeliveryError, match=r"facts\.f-1\.dimensions\.unit: geen geldige"):
+    with pytest.raises(InvalidDeliveryError, match=r"facts\.f-1\.dimensions\.unit"):
         normalize("esef", delivery.payload, "EUR")
