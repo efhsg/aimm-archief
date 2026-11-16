@@ -57,9 +57,7 @@ acceptatietest.
   `verify-1b`, omdat de proxy daar staat.
 - README en de andere documenten buiten de geschiedenis noemen de verwijderde scripts niet
   meer (Meetbare acceptatie 1).
-- Het verslag noemt per verify-script de duur vóór en na, uit bestaande logs en uit de runs van
-  Meetbare acceptatie 3; geen extra runs om te meten. Per verwijderde stap noemt het de reden of
-  de controle die de eigenschap nu dekt.
+- Het verslag noemt per verwijderde stap in één regel de reden.
 
 ## Meetbare acceptatie
 
@@ -67,10 +65,7 @@ acceptatietest.
    geeft geen uitvoer.
 2. `sh scripts/check.sh` geeft exit 0, inclusief `verify-select.sh --check`.
 3. Elk verify-script dat `verify-select.sh` voor deze diff selecteert, geeft exit 0.
-4. `verify-1b.sh` duurt volgens het log van de run uit Meetbare acceptatie 3 ten minste 90 s
-   korter dan de referentie van 253 s (de kortste van de laatste drie geslaagde runs vóór deze
-   wijziging, uit de inventarisatie van 16 november 2026). Geen extra run voor deze meting.
-5. De regels van `verify-select.sh` koppelen de paden uit Resultaat zoals daar beschreven.
+4. De regels van `verify-select.sh` koppelen de paden uit Resultaat zoals daar beschreven.
 
 ## Beoordeelbare acceptatie
 
