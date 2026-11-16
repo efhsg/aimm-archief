@@ -8,10 +8,12 @@ EODHD geeft voor Q1 en Q4 geen waarde in plaats van nul. Daardoor geldt de jaars
 `esef-leidend-3` niet, en blijven ook Q2 en Q3 `één bron`, terwijl ze exact sluiten op het
 ESEF-jaar: 573 + 464 = 1.037 mln (2024) en 611 + 459 = 1.070 mln (2025).
 **Sluit:** geen acceptatie-ID.
-**Status:** opgesteld op 16 november 2026; keuzes ter beoordeling door Erwin.
+**Status:** opgesteld op 16 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
+aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
+acceptatietest.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
-## Keuzes
+## Keuzes (goedgekeurd)
 
 1. **Alleen voor begrippen met teken `niet-negatief`.** Dan kunnen twee ontbrekende kwartalen
    geen tegengestelde waarden verbergen: sluit de som van de aanwezige kwartalen, dan is elk
