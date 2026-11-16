@@ -57,3 +57,52 @@ Start op `957f81b`.
 | `sh scripts/verify-f2.6.sh` (selectie `verify-select.sh 957f81b`) op `6b0de94` | 0, "F2.6 VERIFICATIE GESLAAGD" | `artifacts/verify-f2.6-20261116T121517Z.log` |
 
 Zelfcontrole: geen.
+
+<!-- promptmanager-loop-run-trace run=162 -->
+## Runspoor looprun #162
+
+Dit runspoor vat het opgeslagen bewijs van looprun #162 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 162
+- Keten: `Implementation loop`
+- Branch: `delivery/run-162-esef-werkkapitaal` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `feefb395fb96`, spec `91dc3a2a3c03`
+
+### Release
+
+- Releasecommit: `ad207b31e341`
+- Mergecommit: `4a55e1c44a96`
+- Gedeployde commit: `4a55e1c44a96`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `feefb395fb96`, spec `91dc3a2a3c03`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `feefb395fb96`, spec `91dc3a2a3c03`
+- Eerdere controlerondes: 1
+
+### Hoofdbranch
+
+- Hoofdbranch `9e9c43a8fa7e` samengevoegd na de acceptatie: merge `ad207b31e341`
+- Controles op het samengevoegde resultaat (item #2067): overgenomen van item #2060, de hoofdbranch bracht alleen Markdown
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `05c64f3c6552`, spec `91dc3a2a3c03`, bevindingen: 1
+  - laag: De toevoeging plaatst de toelichting over immateriële activa boven mutatie\_werkkapitaal, terwijl deze bij de daaropvolgende capex\_totaal-mapping hoort; verplaats de toelichting naar die mapping.
+  - Tegelijk met de controles (item #2055): controles red in 78 s, review in 76 s
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `feefb395fb96`, spec `91dc3a2a3c03`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2060): controles green in 101 s, review in 50 s
+
+### Acceptatieproeven
+
+- Versie `4df14a9e34bd`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-16 13:20:47: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

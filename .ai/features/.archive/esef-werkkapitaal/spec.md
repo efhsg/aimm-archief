@@ -14,7 +14,7 @@ mutatie werkkapitaal: 2025 7.488 − 7.325 = 163 mln (EODHD 164), 2024 6.693 −
 **Status:** opgesteld op 16 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
 acceptatietest.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
