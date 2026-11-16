@@ -37,6 +37,7 @@ Startcommit: `116794e`. De geaccepteerde spec is ongewijzigd, SHA-256
 | Zelfde opdracht na herstel | 0 | `artifacts/esef-toelichtingen-herstel4-green.log`: 23 passed in 0.24s |
 | `uv run --locked ruff format` en `ruff check --fix` op de drie gewijzigde bestanden | 0 | console; één importvolgorde hersteld, geen resterende meldingen |
 | `sh scripts/verify-select.sh 116794e` | 0 | `artifacts/esef-toelichtingen-herstel4-select.log`: check.sh, integratiesuite, verify-f2.6.sh |
+| `sh scripts/verify-f2.6.sh` op codecommit `22bf36c` | 0 | `artifacts/verify-f2.6-20261116T133324Z.log` (ook `artifacts/verify-f2.6-herstel4.log`): `F2.6 VERIFICATIE GESLAAGD`; bronversie en schone werkboom bevestigd; wegwerpproject opgeruimd |
 
 Zelfcontrole op de herstel-diff: 1 punt hersteld (Correct: de rijlabelcel van de
 afschrijvingen telt niet als kolom, anders maakt een datum in de eerste kolom twee
