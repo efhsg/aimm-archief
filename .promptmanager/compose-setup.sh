@@ -7,10 +7,10 @@
 #
 # Het script zorgt alleen voor een .env met COMPOSE_PROJECT_NAME=<naam>; het start
 # niets en schrijft geen geheimen naar de uitvoer. Opnieuw draaien geeft hetzelfde
-# resultaat. De worktree krijgt geen geheimen van aimm-dev, behalve de EODHD-sleutel:
-# de laatste niet-lege EODHD_API_KEY uit de .env van de hoofdmap komt als één regel
-# in de .env, tenzij daar al een niet-lege staat. Zonder sleutel in de hoofdmap komt er
-# niets bij. docker/setup-env.sh blijft de enige generator van env-bestanden:
+# resultaat. De worktree krijgt geen geheimen van aimm-dev, behalve de EODHD-sleutel en
+# de Claude-login: de laatste niet-lege EODHD_API_KEY en CLAUDE_CODE_OAUTH_TOKEN uit de
+# .env van de hoofdmap komen elk als één regel in de .env, tenzij daar al een niet-lege
+# staat. Zonder waarde in de hoofdmap komt er niets bij. docker/setup-env.sh blijft de enige generator van env-bestanden:
 # - geen .env: een nieuwe met deze naam;
 # - .env met deze naam: alleen ontbrekende waarden aanvullen;
 # - .env met een andere naam (bijvoorbeeld gekopieerd van de hoofdmap): hernoemen naar
@@ -68,21 +68,25 @@ if [ "$configured" != "$name" ]; then
     exit 1
 fi
 
-# Alleen de EODHD-sleutel uit de .env van de hoofdmap; de waarde komt nooit in de uitvoer.
-eodhd_key() { sed -n 's/^EODHD_API_KEY=\(..*\)$/\1/p' "$1" 2>/dev/null | tail -n 1; }
+# Alleen deze twee waarden uit de .env van de hoofdmap; ze komen nooit in de uitvoer.
+main_value() { sed -n "s/^$1=\(..*\)\$/\1/p" "$2" 2>/dev/null | tail -n 1; }
 main_env="$(dirname "$common_dir")/.env"
-if [ -n "$(eodhd_key .env)" ]; then
-    echo "EODHD-sleutel stond al in .env."
-else
-    key=
-    [ ! -f "$main_env" ] || [ ! -r "$main_env" ] || key=$(eodhd_key "$main_env")
-    if [ -n "$key" ]; then
+copy_from_main() {
+    if [ -n "$(main_value "$1" .env)" ]; then
+        echo "$2 stond al in .env."
+        return
+    fi
+    value=
+    [ ! -f "$main_env" ] || [ ! -r "$main_env" ] || value=$(main_value "$1" "$main_env")
+    if [ -n "$value" ]; then
         # Een laatste regel zonder regeleinde zou met de nieuwe regel versmelten.
         [ -z "$(tail -c 1 .env)" ] || echo >>.env
-        printf 'EODHD_API_KEY=%s\n' "$key" >>.env
-        echo "EODHD-sleutel overgenomen uit de hoofdmap."
+        printf '%s=%s\n' "$1" "$value" >>.env
+        echo "$2 overgenomen uit de hoofdmap."
     else
-        echo "Geen EODHD-sleutel in de hoofdmap; zoeken en importeren werken hier niet."
+        echo "Geen $2 in de hoofdmap; $3"
     fi
-fi
+}
+copy_from_main EODHD_API_KEY EODHD-sleutel "zoeken en importeren werken hier niet."
+copy_from_main CLAUDE_CODE_OAUTH_TOKEN Claude-login "cijfers lezen met Claude werkt hier niet."
 echo "Compose-setup geslaagd: project $name."

@@ -24,7 +24,9 @@
 # aimm-dev) en een env-bestand met COMPOSE_PROJECT_NAME=aimm-dev. Het doelbestand wordt
 # eerst gecanonicaliseerd (realpath: relatief, absoluut en via een symlink geven hetzelfde
 # pad), en vergeleken met de .env van de hoofdmap, ook vanuit een gekoppelde worktree.
-# --project aimm-dev wordt geweigerd. In een bestaande .env van een gekoppelde worktree
+# --project aimm-dev wordt geweigerd. Een nieuwe .env van de hoofdmap krijgt ook
+# AIMM_CODEX_VOLUME=aimm-codex en AIMM_CODEX_EXTERNAL=true, zodat de dienst api het
+# externe volume met de Codex-login koppelt; een bestaande .env krijgt ze niet. In een bestaande .env van een gekoppelde worktree
 # vult het script een ontbrekende waarde aan; dat geldt pas voor een nieuw databasevolume
 # (README).
 #
@@ -87,7 +89,9 @@ main_root=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p'
 target=$(realpath -m -- "$env_file")
 main_env=$(realpath -m -- "$main_root/.env")
 isolated=1
-if [ -z "$main_root" ] || [ "$target" = "$main_env" ]; then
+for_main=
+[ "$target" != "$main_env" ] || for_main=1
+if [ -z "$main_root" ] || [ -n "$for_main" ]; then
     isolated=
 elif [ -f "$env_file" ] &&
     [ "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$env_file" | tail -n 1)" = aimm-dev ]; then
@@ -254,6 +258,10 @@ AIMM_DB_APP_PASSWORD=$(secret)
 AIMM_DB_TEST_PASSWORD=$(secret)
 ENV
 [ -z "$isolated" ] || echo 'AIMM_DB_TEST_AS_APP=1' >>"$env_file"
+# Alleen de hoofdmap koppelt het externe volume met de Codex-login (README: Codex-login).
+if [ -n "$for_main" ]; then
+    printf 'AIMM_CODEX_VOLUME=aimm-codex\nAIMM_CODEX_EXTERNAL=true\n' >>"$env_file"
+fi
 
 echo ".env aangemaakt: $env_file"
 echo "  COMPOSE_PROJECT_NAME=$project"

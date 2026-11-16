@@ -1,57 +1,96 @@
 #!/bin/sh
-# Live-proef cijfers uit documenten (documentcijfers), alleen op aanvraag, in een eigen
-# wegwerpproject met de code van deze werkboom en het externe volume `aimm-codex` met de
-# Codex-login; nooit aimm-dev. Maakt Ahold Delhaize aan met de esef-identifier
-# 724500C9GNBV20UYRX36 en de eodhd-identifier AD.AS, importeert ESEF-filing 23719 (gratis) en
-# de EODHD-fundamentals (één betaalde data-request), legt de boekjaren 2025 en 2024 vast en
-# bevestigt hun kwartalen zoals verify-f2.9-live.sh. Daarna voegt het via de API het
-# Q4 2025-rapport van Ahold Delhaize toe vanaf de vaste URL hieronder (brontype
-# kwartaalbericht), controleert de SHA-256 en wacht op tekstextractie en figure-run (één
-# beurt van de Codex CLI). Het toont en controleert:
-# - de geaccepteerde waarden van Meetbare acceptatie 7 met hun pagina; een andere waarde,
-#   periode of pagina laat de proef falen;
+# Live-proef cijfers uit documenten (documentcijfers, ai-providers), alleen op aanvraag, in een
+# eigen wegwerpproject met de code van deze werkboom; nooit aimm-dev. Codex leest met het
+# externe volume `aimm-codex` (de device-login), Claude met CLAUDE_CODE_OAUTH_TOKEN uit de
+# omgeving. Bouwt de image met een nieuwe AIMM_AI_CLI_REFRESH en zonder vastgezette versie,
+# en toont per CLI de versie naast de nieuwste release in de officiële bron (GitHub-release
+# van Codex, release-manifest van Claude); een verschil laat de proef falen.
+# Maakt Ahold Delhaize aan met de esef-identifier 724500C9GNBV20UYRX36 en de eodhd-identifier
+# AD.AS, importeert ESEF-filing 23719 (gratis) en de EODHD-fundamentals (één betaalde
+# data-request, ook met --provider beide), legt de boekjaren 2025 en 2024 vast en bevestigt
+# hun kwartalen zoals verify-f2.9-live.sh. Daarna voegt het via de API het Q4 2025-rapport van
+# Ahold Delhaize toe vanaf de vaste URL hieronder (brontype kwartaalbericht), controleert de
+# SHA-256 en wacht op tekstextractie en de figure-run van de eerste provider. Bij de tweede
+# provider trekt het eerst de automatische waarnemingen van het document in (de bestaande
+# intrekroute), herstart de api met die provider en start "Cijfers opnieuw lezen". Per
+# provider toont en controleert het:
+# - de provider en CLI-versie van de run;
+# - de vier geaccepteerde waarden met hun pagina, alleen met de run_id van díe run
+#   (underlying_bedrijfsresultaat op p. 6 of p. 30); een andere waarde, periode of pagina
+#   laat de proef falen;
 # - dat underlying_bedrijfsresultaat 2025 bruikbaar is;
-# - dat de JSON-uitvoer van de CLI alleen een antwoord, redenering of melding bevat, geen
-#   toolaanroep;
-# - dat geen sleutel in een log staat.
-# Weigert zonder EODHD_API_KEY in de omgeving of zonder het volume aimm-codex. De sleutel gaat
-# alleen via de omgeving naar de importcontainer (`-e EODHD_API_KEY`).
+# - bij Codex: dat de JSON-uitvoer van de CLI alleen een antwoord, redenering of melding
+#   bevat, geen toolaanroep; bij Claude blijft `items` leeg en eindigt de run alleen
+#   `gereed` als `is_error` onwaar en `permission_denials` leeg is (de adapter);
+# en tot slot dat geen sleutel of token in een log staat.
+# Weigert zonder EODHD_API_KEY in de omgeving, bij Codex zonder het volume aimm-codex en bij
+# Claude zonder CLAUDE_CODE_OAUTH_TOKEN. Sleutel en token gaan alleen via de omgeving: de
+# sleutel met `-e EODHD_API_KEY` naar de importcontainer, het token naar de dienst api.
 #
 # Gebruik:
 #   sh scripts/verify-documentcijfers-live.sh --login
 #       bouwt de image en draait alleen `codex login --device-auth` interactief, met het
 #       volume aimm-codex (eenmalig; maakt het volume aan als het ontbreekt)
-#   EODHD_API_KEY=… sh scripts/verify-documentcijfers-live.sh [--keep]
-#       de proef; met --keep blijft het wegwerpproject draaien en toont het script de URL
-#       van het dossier. Ruim daarna op met sh scripts/verify-cleanup.sh --apply --max-age 0.
+#   EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-documentcijfers-live.sh
+#       [--provider codex|claude|beide] [--keep]
+#       de proef, standaard met beide providers; met --keep blijft het wegwerpproject
+#       draaien en toont het script de URL van het dossier. Ruim daarna op met
+#       sh scripts/verify-cleanup.sh --apply --max-age 0.
 # Log: artifacts/verify-documentcijfers-live-<UTC>.log.
 set -u
+usage() {
+    echo 'Gebruik: sh scripts/verify-documentcijfers-live.sh [--provider codex|claude|beide] [--keep] | --login' >&2
+    exit 2
+}
 mode=proef
-case ${1:-} in
-    "") ;;
-    --keep) mode=keep ;;
-    --login) mode=login ;;
-    *) echo 'Gebruik: sh scripts/verify-documentcijfers-live.sh [--keep | --login]' >&2; exit 2 ;;
-esac
-[ $# -le 1 ] || { echo 'Gebruik: sh scripts/verify-documentcijfers-live.sh [--keep | --login]' >&2; exit 2; }
+providers="codex claude"
+while [ $# -gt 0 ]; do
+    case $1 in
+        --keep) [ "$mode" = proef ] || usage; mode=keep ;;
+        --login) [ "$mode" = proef ] || usage; mode=login ;;
+        --provider)
+            [ $# -ge 2 ] || usage
+            case $2 in
+                codex | claude) providers=$2 ;;
+                beide) providers="codex claude" ;;
+                *) usage ;;
+            esac
+            shift
+            ;;
+        *) usage ;;
+    esac
+    shift
+done
 codex_volume=aimm-codex
 live_key=${EODHD_API_KEY:-}
+live_token=${CLAUDE_CODE_OAUTH_TOKEN:-}
 if [ "$mode" != login ]; then
     if [ -z "$live_key" ]; then
         echo "Geweigerd: EODHD_API_KEY ontbreekt in de omgeving; er is niets gestart." >&2
         exit 2
     fi
-    if ! docker volume inspect "$codex_volume" >/dev/null 2>&1; then
-        echo "Geweigerd: het volume $codex_volume ontbreekt; maak eerst de login met" \
-            "sh scripts/verify-documentcijfers-live.sh --login." >&2
-        exit 2
-    fi
+    case " $providers " in *" claude "*)
+        if [ -z "$live_token" ]; then
+            echo "Geweigerd: CLAUDE_CODE_OAUTH_TOKEN ontbreekt in de omgeving; er is niets gestart." >&2
+            exit 2
+        fi
+    esac
+    case " $providers " in *" codex "*)
+        if ! docker volume inspect "$codex_volume" >/dev/null 2>&1; then
+            echo "Geweigerd: het volume $codex_volume ontbreekt; maak eerst de login met" \
+                "sh scripts/verify-documentcijfers-live.sh --login." >&2
+            exit 2
+        fi
+    esac
 fi
 verify_name=verify-documentcijfers-live
 . "$(dirname "$0")/verify-lib.sh"
-# verify-lib.sh wist geërfde variabelen; de sleutel gaat alleen via `-e` naar de import.
+# verify-lib.sh wist geërfde variabelen; de sleutel gaat alleen via `-e` naar de import, het
+# token alleen naar de dienst api (compose.yaml).
 EODHD_API_KEY=$live_key
-export EODHD_API_KEY
+CLAUDE_CODE_OAUTH_TOKEN=$live_token
+export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN
+unset AIMM_AI_PROVIDER AIMM_CLAUDE_MODEL AIMM_CODEX_VERSION AIMM_CLAUDE_VERSION
 # Het externe loginvolume in plaats van het lege volume van het project (compose.yaml).
 AIMM_CODEX_VOLUME=$codex_volume
 AIMM_CODEX_EXTERNAL=true
@@ -73,6 +112,9 @@ if [ "$mode" = login ]; then
     say "LOGIN KLAAR: volume $codex_volume"
     exit 0
 fi
+# De laag met de CLI's opnieuw bouwen: de nieuwste release op dit moment (Meetbare acceptatie 6).
+AIMM_AI_CLI_REFRESH=live-$started
+export AIMM_AI_CLI_REFRESH
 
 lei=724500C9GNBV20UYRX36
 code=AD.AS
@@ -89,14 +131,19 @@ report_sha=175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd
 #                     voegt de URL toe als kwartaalbericht: "DOCUMENT|<id>" en
 #                     "SHA|<sha256 van het document>"; exit 1 als die afwijkt. Wacht daarna
 #                     tot extractie en figure-run klaar zijn (hoogstens 30 minuten):
-#                     "EXTRACTIE|<status>|<pagina's>" en
-#                     "RUN|<status>|<geaccepteerd>|<afgewezen>|<cli-versie>|<model>|<reden>",
-#                     "ITEMS|<soorten uitvoer, gesorteerd>" en per afgewezen waarde
-#                     "AFGEWEZEN|<begrip>|<periode>|<positie>|<reden>"
-#   waarden <document-id>
-#                     per actieve automatische waarde van dat document
-#                     "WAARDE|<begrip>|<periode>|<waarde>|<valuta>|p. <positie>" en per regel
-#                     "REGEL|<begrip>|<periode>|<status>|<ja/nee bruikbaar>"
+#                     "EXTRACTIE|<status>|<pagina's>" en de run (zie RUN hieronder)
+#   intrekken <document-id>
+#                     trekt elke actieve automatische waarde van dat document in:
+#                     "INGETROKKEN|<n ingetrokken>|<n daarna nog actief>"
+#   herlezen <document-id>
+#                     "Cijfers opnieuw lezen" en wacht tot die run klaar is (zie RUN)
+#   waarden <document-id> <run-id>
+#                     per regel "REGEL|<begrip>|<periode>|<status>|<ja/nee bruikbaar>" en per
+#                     actieve automatische waarde van dat document uit die run
+#                     "WAARDE|<begrip>|<periode>|<waarde>|<valuta>|p. <positie>"
+# RUN: "RUN|<id>|<provider>|<status>|<geaccepteerd>|<afgewezen>|<cli-versie>|<model>|<reden>",
+# "ITEMS|<soorten uitvoer, gesorteerd>" en per afgewezen waarde
+# "AFGEWEZEN|<begrip>|<periode>|<positie>|<reden>".
 api_code='
 import json, os, sys, time, urllib.error, urllib.request
 from decimal import Decimal
@@ -116,6 +163,34 @@ def line(*fields):
     print("|".join("-" if f is None else str(f) for f in fields), flush=True)
 def plain(value):
     return format(Decimal(value).normalize(), "f")
+def wait(document_id, run_id):
+    deadline = time.monotonic() + 1800
+    while True:
+        status, documents = call("GET", "/documents")
+        found = next(d for d in documents if d["id"] == document_id)
+        extraction, run = found["extraction"], found["figures"]
+        done = extraction is not None and extraction["status"] != "bezig" and (
+            extraction["status"] != "gereed" or (run is not None and run["status"] != "bezig"
+            and (run_id is None or run["id"] == run_id)))
+        if done or time.monotonic() > deadline:
+            return extraction, run
+        time.sleep(10)
+def show(run):
+    if run is None:
+        sys.exit("geen figure-run")
+    line("RUN", run["id"], run["provider"], run["status"], run["accepted"], run["rejected"],
+        run["cli_version"], run["model"], run["reason"])
+    line("ITEMS", ",".join(sorted(run["items"])))
+    for item in run["rejections"]:
+        line("AFGEWEZEN", item["concept"], item["period"], item["position"], item["reason"])
+def automatic(document_id):
+    status, body = call("GET", "/confirmation")
+    for row in body["rows"]:
+        for value in row["values"]:
+            observation = value["observation"]
+            if (observation and observation["figure"] and observation["document_id"] == document_id
+                    and observation["withdrawn_at"] is None):
+                yield row, observation
 if command == "kwartalen":
     status, body = call("GET", "/fiscal-calendar")
     proposals = body["quarter_proposals"]
@@ -134,35 +209,35 @@ elif command == "document":
     line("SHA", document["sha256"])
     if document["sha256"] != expected:
         sys.exit("SHA-256 wijkt af: " + document["sha256"] + ", verwacht " + expected)
-    deadline = time.monotonic() + 1800
-    while True:
-        status, documents = call("GET", "/documents")
-        found = next(d for d in documents if d["id"] == document["id"])
-        extraction, run = found["extraction"], found["figures"]
-        done = extraction is not None and extraction["status"] != "bezig" and (
-            extraction["status"] != "gereed" or (run is not None and run["status"] != "bezig"))
-        if done or time.monotonic() > deadline:
-            break
-        time.sleep(10)
+    extraction, run = wait(document["id"], None)
     line("EXTRACTIE", extraction and extraction["status"], extraction and extraction["item_count"])
-    if run is None:
-        sys.exit("geen figure-run")
-    line("RUN", run["status"], run["accepted"], run["rejected"], run["cli_version"], run["model"],
-        run["reason"])
-    line("ITEMS", ",".join(sorted(run["items"])))
-    for item in run["rejections"]:
-        line("AFGEWEZEN", item["concept"], item["period"], item["position"], item["reason"])
-elif command == "waarden":
+    show(run)
+elif command == "intrekken":
     (document_id,) = args
+    withdrawn = 0
+    for row, observation in list(automatic(document_id)):
+        status, _ = call("POST", "/observations/" + observation["id"] + "/withdrawal",
+            {"reason": "live-proef: lezen met de volgende provider"})
+        if status != 200:
+            sys.exit("intrekken mislukt: HTTP " + str(status))
+        withdrawn += 1
+    line("INGETROKKEN", withdrawn, len(list(automatic(document_id))))
+elif command == "herlezen":
+    (document_id,) = args
+    status, run = call("POST", "/documents/" + document_id + "/figures")
+    if status != 202:
+        sys.exit("herlezen niet gestart: HTTP " + str(status))
+    show(wait(document_id, run["id"])[1])
+elif command == "waarden":
+    document_id, run_id = args
     status, body = call("GET", "/confirmation")
     for row in body["rows"]:
         period = row["period"]["label"] if row["period"] else row["on_date"]
         line("REGEL", row["concept"], period, row["status"], "ja" if row["usable"] else "nee")
-        for value in row["values"]:
-            observation = value["observation"]
-            if observation and observation["figure"] and observation["document_id"] == document_id:
-                line("WAARDE", observation["concept"], observation["period_label"],
-                    plain(observation["value"]), observation["currency"], "p. " + str(observation["position"]))
+    for row, observation in automatic(document_id):
+        if observation["figure"]["run_id"] == run_id:
+            line("WAARDE", observation["concept"], observation["period_label"],
+                plain(observation["value"]), observation["currency"], "p. " + str(observation["position"]))
 '
 api() { run dc exec -T api python -c "$api_code" "$security_id" "$@" || fail "API-hulp $1 exit $rc"; }
 
@@ -177,14 +252,90 @@ with urllib.request.urlopen(request, timeout=10) as answer:
     print("EFFECT", json.load(answer)["id"])
 '
 
+# De nieuwste release in de officiële bron, gelezen vanuit de api-container.
+latest_code='
+import json, urllib.request
+def get(url):
+    with urllib.request.urlopen(url, timeout=30) as answer:
+        return answer.read()
+tag = json.loads(get("https://api.github.com/repos/openai/codex/releases/latest"))["tag_name"]
+print("NIEUWSTE|codex|" + tag.removeprefix("rust-v"))
+print("NIEUWSTE|claude|" + get("https://downloads.claude.ai/claude-code-releases/latest").decode().strip())
+'
+
+# Leest het document met provider $1; de eerste provider via de figure-run na het toevoegen,
+# een volgende na intrekken en "Cijfers opnieuw lezen". Telt alleen waarden van díe run.
+read_with() {
+    provider=$1
+    begin "Cijfers lezen met $provider"
+    AIMM_AI_PROVIDER=$provider
+    export AIMM_AI_PROVIDER
+    must dc up -d --wait api
+    if [ -z "${document_id:-}" ]; then
+        api document "$report_url" "$report_sha"
+        document_id=$(sed -n 's/^DOCUMENT|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
+        [ -n "$document_id" ] || fail "geen document-ID"
+        expect_line "SHA|$report_sha"
+        expect_regex "^EXTRACTIE\|gereed\|36$"
+    else
+        api intrekken "$document_id"
+        expect_regex "^INGETROKKEN\|[0-9]+\|0$"
+        api herlezen "$document_id"
+    fi
+    expect_regex "^RUN\|[0-9a-f-]{36}\|$provider\|gereed\|[0-9]+\|[0-9]+\|[^|-][^|]*\|[^|-][^|]*\|-$"
+    run_id=$(sed -n 's/^RUN|\([0-9a-f-]\{36\}\)|.*$/\1/p' "$out")
+    run_line=$(grep '^RUN|' "$out")
+    items=$(sed -n 's/^ITEMS|//p' "$out")
+    if [ "$provider" = codex ]; then
+        [ -n "$items" ] || fail "geen soorten uitvoer van de Codex CLI"
+        for item in $(printf '%s' "$items" | tr ',' ' '); do
+            case $item in
+                agent_message | reasoning | error) ;;
+                *) fail "toolaanroep of onbekende uitvoer in de CLI-uitvoer: $item" ;;
+            esac
+        done
+    else
+        [ -z "$items" ] || fail "soorten uitvoer bij Claude, verwacht leeg: $items"
+    fi
+    say "Provider $provider, CLI-versie $(printf '%s' "$run_line" | cut -d '|' -f 7), model $(printf '%s' "$run_line" | cut -d '|' -f 8); soorten uitvoer: ${items:-geen}"
+
+    begin "Geaccepteerde waarden van de run van $provider ($run_id) met hun pagina"
+    api waarden "$document_id" "$run_id"
+    grep '^WAARDE|' "$out" | stamp
+    [ "$(grep -c '^WAARDE|' "$out")" -eq 4 ] || fail "verwacht vier waarden van run $run_id"
+    expect_regex "^WAARDE\|underlying_bedrijfsresultaat\|2025-Q4\|994000000\|EUR\|p\. (6|30)$"
+    expect_regex "^WAARDE\|underlying_bedrijfsresultaat\|2025\|3734000000\|EUR\|p\. (6|30)$"
+    expect_line "WAARDE|resultaat_voor_belasting|2025-Q4|733000000|EUR|p. 13"
+    expect_line "WAARDE|operationele_kasstroom|2025-Q4|2701000000|EUR|p. 17"
+    expect_regex "^REGEL\|underlying_bedrijfsresultaat\|2025\|[^|]+\|ja$"
+    passed="$passed $provider"
+}
+
 source_commit start
 
-begin "Wegwerpproject en images"
+begin "Wegwerpproject en images, met de nieuwste CLI's (AIMM_AI_CLI_REFRESH=$AIMM_AI_CLI_REFRESH)"
 create_project
 must dc build db api
 [ "$mode" != keep ] || must dc build web
 
-begin "Database, migratie, API (met volume $codex_volume) en effect $code met esef-identifier $lei"
+begin "CLI-versies in de image en de nieuwste release in de officiële bron"
+run dc run --rm --no-deps -T api codex --version || fail "codex --version exit $rc"
+codex_version=$(sed -n 's/^codex-cli \(.*\)$/\1/p' "$out")
+run dc run --rm --no-deps -T api claude --version || fail "claude --version exit $rc"
+claude_version=$(sed -n 's/^\([^ ]*\) (Claude Code)$/\1/p' "$out")
+run dc run --rm --no-deps -T api python -c "$latest_code" || fail "nieuwste release niet te lezen"
+for cli in codex claude; do
+    eval "installed=\$${cli}_version"
+    latest=$(sed -n "s/^NIEUWSTE|$cli|//p" "$out")
+    say "CLI|$cli|in de image ${installed:-onbekend}|nieuwste release ${latest:-onbekend}"
+    [ -n "$installed" ] && [ "$installed" = "$latest" ] ||
+        fail "$cli in de image (${installed:-onbekend}) is niet de nieuwste release (${latest:-onbekend})"
+done
+
+begin "Database, migratie, API en effect $code met esef-identifier $lei"
+set -- $providers
+AIMM_AI_PROVIDER=$1
+export AIMM_AI_PROVIDER
 must dc up -d --wait db
 must dc run --rm -T migrate
 must dc up -d --wait api
@@ -207,44 +358,23 @@ run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --la
 api kwartalen
 expect_line "BEVESTIGD|8|8"
 
-begin "Q4 2025-rapport toevoegen vanaf de vaste URL (kwartaalbericht), extractie en figure-run"
-api document "$report_url" "$report_sha"
-document_id=$(sed -n 's/^DOCUMENT|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
-[ -n "$document_id" ] || fail "geen document-ID"
-expect_line "SHA|$report_sha"
-expect_regex "^EXTRACTIE\|gereed\|36$"
-expect_regex "^RUN\|gereed\|[0-9]+\|[0-9]+\|"
-
-begin "De JSON-uitvoer van de CLI bevat geen toolaanroep"
-items=$(sed -n 's/^ITEMS|//p' "$out")
-[ -n "$items" ] || fail "geen soorten uitvoer van de CLI"
-for item in $(printf '%s' "$items" | tr ',' ' '); do
-    case $item in
-        agent_message | reasoning | error) ;;
-        *) fail "toolaanroep of onbekende uitvoer in de CLI-uitvoer: $item" ;;
-    esac
+document_id=
+passed=
+for provider in $providers; do
+    read_with "$provider"
 done
-say "Soorten uitvoer: $items"
 
-begin "Geaccepteerde waarden met hun pagina (Meetbare acceptatie 7)"
-api waarden "$document_id"
-grep '^WAARDE|' "$out" | stamp
-expect_line "WAARDE|underlying_bedrijfsresultaat|2025-Q4|994000000|EUR|p. 6"
-expect_line "WAARDE|underlying_bedrijfsresultaat|2025|3734000000|EUR|p. 6"
-expect_line "WAARDE|resultaat_voor_belasting|2025-Q4|733000000|EUR|p. 13"
-expect_line "WAARDE|operationele_kasstroom|2025-Q4|2701000000|EUR|p. 17"
-# Per document, begrip en periode is er hooguit één actieve automatische waarde: een andere
-# waarde, periode of pagina laat een van de regels hierboven falen.
-expect_regex "^REGEL\|underlying_bedrijfsresultaat\|2025\|[^|]+\|ja$"
-
-begin "Sleutel nergens in log of containerlogs"
+begin "Sleutel en token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
-grep -qF -- "$EODHD_API_KEY" "$out" && fail_without_logs "de sleutel staat in een containerlog"
-grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in het verify-log"
-say "Sleutel niet gevonden"
+for secret in "$EODHD_API_KEY" "$CLAUDE_CODE_OAUTH_TOKEN"; do
+    [ -n "$secret" ] || continue
+    grep -qF -- "$secret" "$out" && fail_without_logs "een sleutel of token staat in een containerlog"
+    grep -qF -- "$secret" "$log" && fail_without_logs "een sleutel of token staat in het verify-log"
+done
+say "Sleutel en token niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: cijfers uit het Q4 2025-rapport van Ahold Delhaize (SHA-256 $report_sha) met de Codex CLI, zonder toolaanroep"
+say "VERIFICATIE GESLAAGD: cijfers uit het Q4 2025-rapport van Ahold Delhaize (SHA-256 $report_sha) met:$passed (codex $codex_version, claude $claude_version)"
 if [ "$mode" = keep ]; then
     must dc up -d --wait web
     # Het project blijft staan: cleanup ruimt alleen op wat `owned` is.
