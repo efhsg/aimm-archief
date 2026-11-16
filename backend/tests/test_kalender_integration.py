@@ -402,7 +402,7 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
     assert asml_status == 0
     assert "ESEF ontbreekt: het effect heeft geen geldige esef-identifier" in asml_report
     assert asml_report.splitlines()[-1] == (
-        "Totaal: leidend 0, bevestigd 0, conflict 0, één bron 0, niet gekoppeld 0"
+        "Totaal: leidend 0, bevestigd 0, afgeleid 0, conflict 0, één bron 0, niet gekoppeld 0"
     )
 
 

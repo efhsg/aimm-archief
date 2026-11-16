@@ -196,7 +196,7 @@ elif command == "telling":
     print("  ESEF-ONLY aantal", len(only), "(referentie historische notitie: 18)")
     gain = usable - before["bevestigd"]
     print("  NETTO WINST", gain, "bruikbare combinaties zonder overtypen")
-    missing = [r["concept"] + " " + where(r) for r in rows if not r["values"]]
+    missing = [r["concept"] + " " + where(r) for r in rows if r["status"] == "ontbrekend"]
     print("  RESTEREND ontbrekend", len(missing) , ":", ", ".join(missing))
     print("  RESTEREND kalendertekorten:", "; ".join(g["reason"] for g in body["gaps"]) or "geen")
     print("TELLING-UITKOMST", "alle-esef-only-bruikbaar" if only and all(r["usable"] for r in only)

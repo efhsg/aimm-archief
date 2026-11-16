@@ -252,7 +252,9 @@ def test_stromen_en_een_stand_worden_vastgelegd_en_teruggelezen(
     assert "netto_omzet kwartaal 2025-Q1: één bron" in lines
     assert "liquide_middelen op 2025-12-28: één bron" in lines
     assert "aandelen_uitstaand op 2025-12-28: één bron" in lines
-    assert lines[-1] == "Totaal: leidend 0, bevestigd 0, conflict 0, één bron 4, niet gekoppeld 0"
+    assert lines[-1] == (
+        "Totaal: leidend 0, bevestigd 0, afgeleid 0, conflict 0, één bron 4, niet gekoppeld 0"
+    )
 
 
 def test_elk_weigergeval_geeft_een_reden_en_schrijft_niets(
@@ -347,7 +349,7 @@ def test_intrekken_met_reden_en_de_bevestiging_telt_haar_niet_meer(
     assert (stored.withdrawal_reason, stored.withdrawn_at is not None) == ("tikfout", True)
     assert _counts(test_database_url) == [1, 1, 0, 1]
     assert report.splitlines()[-1] == (
-        "Totaal: leidend 0, bevestigd 0, conflict 0, één bron 0, niet gekoppeld 0"
+        "Totaal: leidend 0, bevestigd 0, afgeleid 0, conflict 0, één bron 0, niet gekoppeld 0"
     )
 
 
