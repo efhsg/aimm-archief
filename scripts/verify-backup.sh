@@ -111,7 +111,8 @@ own() { grep -E '^aimm-[0-9]{8}T[0-9]{6}Z-(daily|manual|pre-restore)\.dump$' "$o
 
 count_own() { own | wc -l | tr -d ' '; }
 
-pre_restores() { backups; own | grep -c -- '-pre-restore\.dump$'; }
+# Aantal pre-restore-back-ups in de uitvoer van `backups`.
+pre_restores() { own | grep -c -- '-pre-restore\.dump$'; }
 
 # Per bestand in /backups/documents: "<SHA-256 van de inhoud> <bestandsnaam>", gesorteerd.
 copied_documents() {
@@ -261,12 +262,13 @@ fake /__mode/blocked POST
 read_data
 expect "DATASET eod current prijzen 4 "
 db_sql "UPDATE securities.securities SET name = 'Stand vóór herstel' WHERE id = '$security_id'"
+backups
 pre_count=$(pre_restores)
 request_job "/$chosen/restore"
 case $job in "restore|succeeded|$chosen") ;; *) fail "herstel niet geslaagd: $job" ;; esac
 backups
 pre=$(own | grep -- '-pre-restore\.dump$' | sort | tail -n 1)
-[ "$(own | grep -c -- '-pre-restore\.dump$')" -eq $((pre_count + 1)) ] || fail "geen back-up van de stand vóór herstel"
+[ "$(pre_restores)" -eq $((pre_count + 1)) ] || fail "geen back-up van de stand vóór herstel"
 grep -qx "$chosen" "$out" || fail "de herstelde back-up $chosen is weg"
 [ "$(count_own)" -eq 30 ] || fail "na herstel geen 30 eigen bestanden"
 must dc exec -T backup sh -c "pg_restore --data-only --table=securities -f - /backups/$pre | grep -c 'Stand vóór herstel'"
@@ -290,11 +292,13 @@ request_job ""
 other=$(printf '%s' "$job" | cut -d'|' -f3)
 db_sql "UPDATE public.alembic_version SET version_num = '$head'"
 db_sql "UPDATE securities.securities SET name = 'Stand van de back-up' WHERE id = '$security_id'"
+backups
 pre_count=$(pre_restores)
 request_job "/$other/restore"
 case $job in "restore|failed|$other") ;; *) fail "verwacht een geweigerd herstel: $job" ;; esac
 db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
 [ "$(value)" = "Stand van de back-up" ] || fail "geweigerd herstel wijzigde de data"
+backups
 [ "$(pre_restores)" -eq "$pre_count" ] || fail "geweigerd herstel maakte toch een pre-restore-back-up"
 db_sql "SELECT version_num FROM public.alembic_version"
 [ "$(value)" = "$head" ] || fail "schemaversie gewijzigd door een geweigerd herstel"
