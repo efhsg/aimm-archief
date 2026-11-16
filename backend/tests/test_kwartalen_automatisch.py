@@ -36,6 +36,7 @@ from aimm.evidence.contracts import (
     FilingCheck,
     FinancialObservation,
     FiscalPeriod,
+    ManualObservation,
     Observation,
     ObservationSource,
     SnapshotValue,
@@ -139,13 +140,14 @@ def run(  # noqa: PLR0913 — de invoer blijft expliciet
     *,
     choices: Sequence[Choice] = (),
     checks: Sequence[FilingCheck] = (),
+    manual: Sequence[ManualObservation] = (),
     calendar: tuple[FiscalPeriod, ...] = CALENDAR,
     reference_date: date = PEILDATUM,
 ) -> tuple[dict[tuple[str, object], Confirmation], tuple[SnapshotValue, ...], dict[object, str]]:
     """Bevestiging met jaarsom, wat een nieuw snapshot opneemt en zijn volledigheid."""
     current = current_choices(choices, (), calendar)
     result = with_annual_sum(
-        confirm(calendar, values, (), checks),
+        confirm(calendar, values, manual, checks),
         current,
         calendar,
         reference_date=reference_date,
@@ -289,6 +291,32 @@ def test_de_marge_is_de_som_van_de_halve_afrondingseenheden(
     found, _, _ = run(values, rounding() if esef_round else None)
 
     assert _status(found, "netto_omzet", "2025") == [expected] * 4
+
+
+def _document_quarter(label: str, amount: str) -> ManualObservation:
+    period = next(p for p in CALENDAR if p.label == label)
+    return ManualObservation(
+        id=uuid4(), company_id=_COMPANY, concept="netto_omzet", period_kind="kwartaal",
+        period_label=label, period_start=period.start, period_end=period.end,
+        value=Decimal(amount), unit="bedrag", currency="EUR", document_id=uuid4(),
+        document_security_id=uuid4(), filename="kwartaalbericht.pdf",
+        media_type="application/pdf", position=1, reason="synthetisch", recorded_at=_NOW,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_een_documentbevestigde_leveranciersnul_telt_mee_in_de_jaarsom(confirmed: bool) -> None:
+    """Een EODHD-nul is bruikbaar met een gelijke documentwaarde (R1); zonder blijft ze
+    een onbevestigde leveranciersnul en telt het boekjaar niet via de jaarsom."""
+    values = _revenue("100000000", ["0", "20000000", "30000000", "50000000"])
+    manual = [_document_quarter("2025-Q1", "0")] if confirmed else []
+
+    found, _, statuses = run(values, rounding(), manual=manual)
+
+    rest = [found["netto_omzet", f"2025-Q{n}"].status for n in range(2, 5)]
+    assert rest == (["leidend"] * 3 if confirmed else ["één bron"] * 3)
+    usable = {statuses["netto_omzet", f"2025-Q{n}"] == "beschikbaar" for n in range(1, 5)}
+    assert usable == ({True} if confirmed else {False})
 
 
 def test_ma4_kwartalen_buiten_de_marge_blijven_een_bron() -> None:

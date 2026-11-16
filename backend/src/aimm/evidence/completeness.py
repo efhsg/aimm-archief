@@ -1103,13 +1103,15 @@ def _annual_anchor(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
 def _eodhd_quarter(
     concept: Concept, period: ReportingPeriod, item: Confirmation | None
 ) -> Decimal | None:
-    """De ene bruikbare EODHD-waarde van een kwartaal zonder conflict; anders None."""
+    """De ene bruikbare EODHD-waarde van een kwartaal zonder conflict; anders None. Een
+    gelijke documentwaarde bevestigt haar, zoals in het snapshot (`_confirmed_value`)."""
     if item is None or item.status == "conflict":
         return None
     eodhd = [v for v in item.values if v.source == "eodhd"]
     if not eodhd or len({_key(v) for v in eodhd}) != 1:
         return None
     first = eodhd[0].observation
+    confirmed = any(v.source == "document" and _key(v) == _key(eodhd[0]) for v in item.values)
     if first.period_kind != "kwartaal":
         return None
     observation = Observation(
@@ -1120,6 +1122,7 @@ def _eodhd_quarter(
         "leverancier",
         chosen=True,
         period=period,
+        document_confirmed=confirmed,
         leading=True,
     )
     if _problems(concept, period, observation):
