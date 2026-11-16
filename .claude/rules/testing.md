@@ -85,6 +85,9 @@ zichtbaar is.
 - De presentatie: schermen, layout, tabbladen, teksten, foutmeldingen,
   telefoonbreedte. Geen nieuwe Playwright-tests, browserproeven of componenttests,
   behalve de proef op invoerbehoud hierboven.
+- Letterlijke uitvoertekst: vergelijk geen hele CLI-regels, meldingen of samenvattingen;
+  toets de waarde of status die de kernregel oplevert. Een nieuwe status of formulering
+  mag geen test laten vallen.
 - Wat triviaal is en snel opvalt: een veld dat doorkomt, de vertaling van een fout naar
   404 of 422, een configuratiewaarde, frameworkgedrag.
 
