@@ -98,6 +98,23 @@ unset AIMM_AI_PROVIDER AIMM_CLAUDE_MODEL AIMM_CODEX_VERSION AIMM_CLAUDE_VERSION
 AIMM_CODEX_VOLUME=$codex_volume
 AIMM_CODEX_EXTERNAL=true
 export AIMM_CODEX_VOLUME AIMM_CODEX_EXTERNAL
+# Elke CLI draait met een vaste, minimale omgeving, zoals in de adapters: alleen PATH, een HOME
+# en de eigen login. Zo krijgt het CLI-proces geen DATABASE_URL, AIMM_API_KEY of EODHD-sleutel
+# uit de omgeving van de dienst api (beschermde invariant).
+cli_path=/usr/local/bin:/usr/bin:/bin
+codex_env="env -i PATH=$cli_path HOME=/data/codex CODEX_HOME=/data/codex"
+# Claude: het token gaat via de omgeving, niet via argv; HOME, CLAUDE_CONFIG_DIR en de werkmap
+# zijn leeg en tijdelijk, met de vlaggen van de adapter.
+claude_ok_code='
+import os, sys, tempfile
+home, config, work = (tempfile.mkdtemp() for _ in range(3))
+os.chdir(work)
+env = {"PATH": "'$cli_path'", "HOME": home, "CLAUDE_CONFIG_DIR": config,
+       "CLAUDE_CODE_OAUTH_TOKEN": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")}
+argv = ["claude", "-p", "Antwoord alleen: ok", "--tools", "", "--strict-mcp-config",
+        "--no-session-persistence", "--setting-sources", "", "--disable-slash-commands"]
+os.execvpe("claude", argv, env)
+'
 
 if [ "$mode" = login ]; then
     source_commit start
@@ -107,10 +124,8 @@ if [ "$mode" = login ]; then
         must docker volume create "$codex_volume"
     must dc build api
     say "Volg de aanwijzingen van de CLI; de code en de inlog-URL staan hieronder."
-    dc run --rm --no-deps -it -e HOME=/data/codex -e CODEX_HOME=/data/codex api \
-        codex login --device-auth || fail "codex login exit $?"
-    dc run --rm --no-deps -T -e HOME=/data/codex -e CODEX_HOME=/data/codex api \
-        codex login status 2>&1 | stamp
+    dc run --rm --no-deps -it api $codex_env codex login --device-auth || fail "codex login exit $?"
+    dc run --rm --no-deps -T api $codex_env codex login status 2>&1 | stamp
     source_commit end
     say "LOGIN KLAAR: volume $codex_volume"
     exit 0
@@ -322,9 +337,9 @@ must dc build db api
 [ "$mode" != keep ] || must dc build web
 
 begin "CLI-versies in de image en de nieuwste release in de officiële bron"
-run dc run --rm --no-deps -T api codex --version || fail "codex --version exit $rc"
+run dc run --rm --no-deps -T api $codex_env codex --version || fail "codex --version exit $rc"
 codex_version=$(sed -n 's/^codex-cli \(.*\)$/\1/p' "$out")
-run dc run --rm --no-deps -T api claude --version || fail "claude --version exit $rc"
+run dc run --rm --no-deps -T api env -i PATH=$cli_path HOME=/tmp claude --version || fail "claude --version exit $rc"
 claude_version=$(sed -n 's/^\([^ ]*\) (Claude Code)$/\1/p' "$out")
 run dc run --rm --no-deps -T api python -c "$latest_code" || fail "nieuwste release niet te lezen"
 for cli in codex claude; do
@@ -338,16 +353,15 @@ done
 # Vóór de betaalde EODHD-request: een mislukte login stopt de proef met een reden.
 begin "Logins met de image van deze werkboom, vóór de betaalde import"
 case " $providers " in *" codex "*)
-    run dc run --rm --no-deps -T -e HOME=/data/codex -e CODEX_HOME=/data/codex api \
-        codex login status || fail "Codex-login ongeldig: codex login status exit $rc; maak" \
+    run dc run --rm --no-deps -T api $codex_env codex login status || fail "Codex-login ongeldig: codex login status exit $rc; maak" \
         "de login opnieuw met sh scripts/verify-documentcijfers-live.sh --login"
     grep -qF 'Logged in using ChatGPT' "$out" || fail "Codex-login ongeldig: verwacht" \
         "'Logged in using ChatGPT'; maak de login opnieuw met --login"
 esac
 case " $providers " in *" claude "*)
-    # Het token komt alleen uit de omgeving van de dienst api (compose.yaml).
-    run dc run --rm --no-deps -T api sh -c \
-        'CLAUDE_CONFIG_DIR=$(mktemp -d) exec claude -p "Antwoord alleen: ok" --tools ""' ||
+    # Het token komt uit de omgeving van de dienst api (compose.yaml); de CLI krijgt alleen
+    # de omgeving uit claude_ok_code.
+    run dc run --rm --no-deps -T api python -c "$claude_ok_code" ||
         fail "Claude-login ongeldig: claude -p exit $rc; maak een nieuw token met claude setup-token"
     grep -qixE 'ok\.?' "$out" || fail "Claude-login ongeldig: verwacht 'ok'; maak een nieuw" \
         "token met claude setup-token"

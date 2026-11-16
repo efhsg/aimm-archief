@@ -164,3 +164,34 @@ Correct: het gemengde geval gebruikt `scale=42`, zodat het de oude gedeeltelijke
 Open punt: `codex exec --ignore-user-config` laadt mogelijk nog systeem- of beheerde
 configuratie (bijvoorbeeld `/etc/codex`). De lijst in de lege map leest die op dezelfde manier,
 dus beide blijven gelijk; dat is niet apart met de CLI geverifieerd.
+
+## Herstelronde 2
+
+**R2-F1 (beschermde invariant: geen AIMM-geheim in het CLI-proces).** Het live-script startte
+elke CLI met de volledige omgeving van de dienst api (`DATABASE_URL`, `AIMM_API_KEY`,
+`EODHD_API_KEY`). Nu draait elke CLI-aanroep in het script met een vaste, minimale omgeving,
+zoals de adapters:
+
+- Codex (`--login`, `login status`, `--version`): `env -i PATH HOME=/data/codex
+  CODEX_HOME=/data/codex`, dezelfde drie variabelen als `CodexFigureReader.environment`.
+- Claude-loginproef: `python -c "$claude_ok_code"` start `claude` met `os.execvpe` en alleen
+  `PATH`, een tijdelijke `HOME`, een lege tijdelijke `CLAUDE_CONFIG_DIR` en
+  `CLAUDE_CODE_OAUTH_TOKEN`, in een lege tijdelijke werkmap. Het token gaat via de omgeving,
+  niet via argv. De vlaggen volgen de adapter (`--tools ""`, `--strict-mcp-config`,
+  `--no-session-persistence`, `--setting-sources ""`, `--disable-slash-commands`).
+- `claude --version`: `env -i PATH HOME=/tmp`, zonder token.
+
+(`scripts/verify-documentcijfers-live.sh`)
+
+| Commando | Exit / resultaat | Log |
+|---|---|---|
+| `sh -n scripts/verify-documentcijfers-live.sh` | 0 | — |
+| `claude_ok_code` uitgevoerd met `print` i.p.v. `execvpe`, met `DATABASE_URL` in de omgeving | omgeving: alleen `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CONFIG_DIR`, `HOME`, `PATH` | — |
+| `sh scripts/verify-select.sh c769ad2` | alleen `sh scripts/check.sh` (servercontrole) | — |
+
+Geen nieuwe test: het script is zelf de live-proef en draait in de acceptatiefase. De live-proef
+is in deze ronde niet gedraaid; dat de CLI's met `env -i` in de image starten, is dus nog niet
+met de image bewezen.
+
+Zelfcontrole: 1 punt hersteld (Compleet: ook de Codex-aanroepen en `--version` kregen de
+volledige api-omgeving, niet alleen de Claude-proef).
