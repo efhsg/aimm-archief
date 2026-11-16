@@ -92,3 +92,35 @@ Verify-scripts draaiden in eigen wegwerpprojecten, nooit tegen `aimm-dev`.
   Dat is hardening die niet in de kernlijst van de spec staat. Alleen de alleen-lezen mount
   van het documentvolume in `backup` bleef, omdat die dataverlies voorkomt.
 - Zelfcontrole: 1 punt hersteld (Correct: de telling van `pre_restores`).
+
+## Herstelronde 1 (R1-F1 tot en met R1-F4)
+
+Commit `80ac877`; herstelbasis `9b8514b`.
+
+| Bevinding | Geschonden regel | Herstel |
+|---|---|---|
+| R1-F1 | Beschermde invariant: de back-upvoorwaarde had een onderscheidende controle | `verify-release.sh` toetst weer direct `deploy.sh --require-backup` zonder volume: exit 2, geen volume, geen `artifacts/`. De releaseweigering gebruikt nu een echte branch (`feature/zonder-volume`) in plaats van `main`. Zonder de voorwaarde zou die release mergen en de toestand wijzigen. |
+| R1-F2 | Beschermde invariant: host-only sessiecookie via de proxy | `http-check.mjs --token-out` geeft per cookieattribuut een regel `COOKIE-ATTR`. `verify-1b.sh` weigert `Domain` en `Secure` en eist `HttpOnly`, `SameSite=Strict` en `Path=/api/v1`. |
+| R1-F3 | Beschermde invariant: alleen eigen document- en databasevolumes | `verify-1b.sh` vergelijkt de mounts van api (`<project>_documents`, rw), db (`<project>_db-data`) en web (geen) met `docker inspect`. |
+| R1-F4 | Resultaat: geen letterlijke vergelijking van uitvoertekst | `deployed_at` leest de toestand: precies één nieuwe geslaagde handmatige back-up in `backup.jobs`, het bestand bestaat in `/backups`, en de draaiende api bevat de code van de commit (`cksum` tegen `git show`). De persistentiestap leest het JSON-veld `name` (`http-check.mjs --field`). |
+
+Selectie: `sh scripts/verify-select.sh 9b8514b` gaf `check.sh`, `verify-1b`, `verify-release`,
+`verify-backup` en `verify-f2.6`. Ze draaiden tegelijk op `80ac877`, met een schone werkboom:
+
+| Commando | Exit | Log |
+|---|---|---|
+| `sh scripts/verify-1b.sh` | 0 | `artifacts/verify-1b-20261116T113604Z.log` |
+| `sh scripts/verify-release.sh` | 0 | `artifacts/verify-release-20261116T113604Z.log` |
+| `sh scripts/verify-backup.sh` | 0 | `artifacts/verify-backup-20261116T113604Z.log` |
+| `sh scripts/verify-f2.6.sh` | 0 | `artifacts/verify-f2.6-20261116T113604Z.log` |
+
+Beslissende uitvoer:
+
+- verify-release stap 4: `committed_deploy --check --require-backup` gaf exit 2 en de release weigerde daarop.
+- verify-1b: mounts api `…_documents:/data/documents:rw=true`, db `…_db-data:/var/lib/postgresql:rw=true` en web leeg.
+  Cookieattributen: `httponly`, `max-age=2592000`, `path=/api/v1`, `samesite=strict`; geen `domain`.
+
+`check.sh` heb ik niet gedraaid; die draait de server.
+
+- Zelfcontrole: geen nieuwe punten. `R1-F2` en `R1-F3` herstellen ook het open punt hierboven
+  over de geschrapte mountcontroles, voor zover het de volumes betreft. De UID-controles blijven geschrapt.
