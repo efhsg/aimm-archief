@@ -102,7 +102,8 @@ overschreven, nu een eigen vlag; Correct: featurenaam met punt).
 
 ## Open punten
 
-- Live-proef (Meetbare acceptatie 5 en 6) en Acceptatietest eigenaar: niet in deze stap.
+- Live-proef (Meetbare acceptatie 5 en 6) en Acceptatietest eigenaar: niet in deze stap; de
+  acceptatiefase draait de live-proef, nu inclusief de logincontroles (herstelronde 1).
 - `ALLOWED_FEATURES` is gekozen op CLI 0.169.0: verwijderde features die aan blijven, plus
   infrastructuur zonder tool (onder meer `fast_mode`, `content_item_kinds`,
   `enable_request_compression`). Een nieuwe CLI-versie met een feature die niet uit kan,
@@ -110,3 +111,56 @@ overschreven, nu een eigen vlag; Correct: featurenaam met punt).
 - `verify-lib.sh` en `deploy.sh` wissen de nieuwe variabelen niet uit de shellomgeving;
   `update-ai-clis.sh` en de live-proef doen dat zelf. Een geëxporteerde
   `CLAUDE_CODE_OAUTH_TOKEN` gaat bij andere verify-scripts dus naar hun api.
+
+## Herstelronde 1
+
+Start op HEAD `0f8be41`; herstelcommit `d4d09e2`. Bron: review R1 (FAIL) en het specbesluit
+van Erwin bij R1-F3.
+
+- **R1-F1 (kritiek).** `codex features list` kent `--ignore-user-config` en `--ignore-rules`
+  niet (CLI 0.169.0: `error: unexpected argument '--ignore-user-config' found`, exit 2). De
+  lijst draait daarom met een lege tijdelijke map als `HOME`, `CODEX_HOME` en werkmap: net als
+  de beurt ziet ze dan geen `config.toml` of regels uit de loginmap. De `--config`- en
+  `--disable`-vlaggen blijven gelijk aan die van de beurt. Een mislukte of onleesbare lijst
+  start nog steeds geen beurt. Bewijs met de echte CLI 0.169.0 en een loginmap met
+  `[features] shell_tool = false`: de lijst meldt `shell_tool` aan en `_disabled` zet
+  `shell_tool` uit (`--disable shell_tool` in de beurt). Daarvóór verborg de configuratie de
+  feature en ging de beurt zonder `--disable shell_tool`.
+  (`backend/src/aimm/evidence/adapters/codex.py`)
+- **R1-F2 (hoog).** `proposals` weigert nu ook een extra veld op hoofdniveau en een schaal
+  buiten 1, 1000, 1000000 en 1000000000; extra velden in een voorstel weigerde hij al. Eén
+  ongeldig voorstel laat het hele antwoord vallen, dus de run eindigt `mislukt` zonder
+  waarneming (`finish_figure` schrijft niets bij een reden). Dit geldt voor Codex en Claude:
+  beide gebruiken dezelfde parser. (`backend/src/aimm/evidence/adapters/figure_prompt.py`)
+- **R1-F3 (specbesluit).** Acceptatiestap 1 en 2 vervallen in de spec. Het live-script
+  controleert vóór de import met de branchimage in het wegwerpproject `codex login status`
+  met volume `aimm-codex` (verwacht `Logged in using ChatGPT`) en één Claude-beurt
+  `Antwoord alleen: ok` met `CLAUDE_CODE_OAUTH_TOKEN` (verwacht `ok`). Een mislukte controle
+  stopt het script met een reden vóór de betaalde EODHD-request. Het token gaat alleen via de
+  omgeving van de dienst api; de opdrachtregel en het log bevatten het niet.
+  (`.ai/features/ai-providers/spec.md`, `scripts/verify-documentcijfers-live.sh`)
+
+Regressietests in `backend/tests/test_documentcijfers.py`: de featurecontrole met
+`shell_tool = false` in de gebruikersconfiguratie (R1-F1), en voor de parser een extra veld op
+hoofdniveau, `scale=42`, en een geldig naast een ongeldig voorstel (R1-F2). Plus één normaal
+geval: een geldig voorstel wordt gelezen. Alle vier de nieuwe faalgevallen falen op de code van
+`0f8be41` en slagen op `d4d09e2`.
+
+| Commando | Exit / resultaat | Log |
+|---|---|---|
+| `uv run pytest -q tests/test_documentcijfers.py` (op `d4d09e2`) | 0, 70 geslaagd | `artifacts/herstel1-pytest.log` |
+| Zelfde, met codex.py en figure_prompt.py van `0f8be41` | 1, 4 gefaald (de nieuwe gevallen) | — |
+| `sh -n scripts/verify-documentcijfers-live.sh` | 0 | — |
+| `sh scripts/verify-select.sh 0f8be41` | `check.sh` en `docker compose run --build --rm test` | `artifacts/herstel1-select.log` |
+
+De selectie bevat alleen servercontroles (`check.sh` en de integratiesuite); er was dus geen
+verify-script voor de bouwer. De live-proef met de nieuwe logincontroles is niet gedraaid: die
+hoort bij de acceptatiefase. Formatters (`ruff format`, `ruff check --fix`) draaiden op de
+gewijzigde Python-bestanden.
+
+Zelfcontrole: 2 punten hersteld (Correct: naamsbotsing van een testhelper `_proposal`;
+Correct: het gemengde geval gebruikt `scale=42`, zodat het de oude gedeeltelijke write vangt).
+
+Open punt: `codex exec --ignore-user-config` laadt mogelijk nog systeem- of beheerde
+configuratie (bijvoorbeeld `/etc/codex`). De lijst in de lege map leest die op dezelfde manier,
+dus beide blijven gelijk; dat is niet apart met de CLI geverifieerd.
