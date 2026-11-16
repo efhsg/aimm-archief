@@ -124,3 +124,48 @@ Beslissende uitvoer:
 
 - Zelfcontrole: geen nieuwe punten. `R1-F2` en `R1-F3` herstellen ook het open punt hierboven
   over de geschrapte mountcontroles, voor zover het de volumes betreft. De UID-controles blijven geschrapt.
+
+## Herstelronde 2 (R2-F1 en R2-F2)
+
+Commit `34ad40a`; herstelbasis `f2698e1`.
+
+| Bevinding | Geschonden regel | Herstel |
+|---|---|---|
+| R2-F1 | Resultaat: structurele controles, geen afhankelijkheid van opmaak | `verify-f2.6.sh` en `verify-backup.sh` vragen het ID op met `http-check.mjs --field id` (`JSON.parse`) en eisen een UUID-vorm op de `FIELD`-regel. De verwante requestteller in beide scripts leest `requests` nu met `r.json()` in plaats van een `sed` op `"requests":`. |
+| R2-F2 | Resultaat: geen toolversiestap | De stap "Omgeving vastleggen" (`docker version`, `docker compose version`) is uit `verify-deploy.sh` verwijderd. |
+
+Nagelopen op hetzelfde probleem: alle overgebleven verify-scripts en hulpscripts. Overige
+JSON-lezers gebruiken al een parser (`json.load` in de live-scripts, `response.json()` in
+`company-data-read.mjs` en de Node-hulpcode in `verify-backup.sh`, `--field` in
+`verify-1b.sh`). `verify-f2.6.sh` vergelijkt `parameters::text` uit PostgreSQL: dat is
+databasetoestand in de vaste `jsonb`-weergave, geen API-antwoord; ongewijzigd.
+
+Reproductie uit review #2042, eenmalige proef `artifacts/r2-json-parsers.sh`, exit 0, log
+`artifacts/r2-json-parsers-20261116T114652Z.log`. Een lokale server geeft hetzelfde object
+compact, met extra witruimte en regeleinde, en met `name` vóór `id`. De parserregel wordt
+letterlijk uit elk script gelezen:
+
+- `verify-f2.6.sh` en `verify-backup.sh`: alle drie varianten geven
+  `id=0f8d2c3e-1b4a-4c5d-9e6f-7a8b9c0d1e2f`; de teller geeft compact en met witruimte `7`.
+- De oude parser gaf voor de witruimte- en volgordevariant een leeg ID.
+
+Selectie: `sh scripts/verify-select.sh f2698e1` gaf `check.sh`, `verify-deploy`,
+`verify-backup` en `verify-f2.6`. Ze draaiden tegelijk op `34ad40a`, met schone werkboom
+(`Bronversie 34ad40a…, werkboom schoon`):
+
+| Commando | Exit | Log |
+|---|---|---|
+| `sh scripts/verify-deploy.sh` | 0 | `artifacts/verify-deploy-20261116T114703Z.log` |
+| `sh scripts/verify-backup.sh` | 0 | `artifacts/verify-backup-20261116T114703Z.log` |
+| `sh scripts/verify-f2.6.sh` | 0 | `artifacts/verify-f2.6-20261116T114703Z.log` |
+
+Beslissende uitvoer:
+
+- verify-f2.6: `FIELD 8e10f505-…`, daarna leveranciersrequests 0, 4, 4, 4 en `F2.6 VERIFICATIE GESLAAGD`.
+- verify-backup: `FIELD 213789de-…`, `EODHD-herstel: dezelfde data en geen extra leveranciersrequests (2)`, `ALLE CONTROLES GESLAAGD`.
+- verify-deploy: geen `docker version` of `compose version` meer in het log; `ALLE CONTROLES GESLAAGD`.
+
+`check.sh` en de integratiesuite heb ik niet gedraaid; die draait de server. De betaalde
+live-proef `verify-f2.9-live.sh` blijft voor de acceptatiefase.
+
+- Zelfcontrole: geen nieuwe punten.
