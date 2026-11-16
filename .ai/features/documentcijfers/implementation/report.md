@@ -280,3 +280,43 @@ gedraaid, conform het testbeleid van de lus. De live-proef, login, bruikbaarheid
 opgeslagen jaar en de visuele vindplaatscontrole blijven aan de acceptatiefase. De pure
 proef hierboven bewijst de parser op echte paginatekst; zij bewijst geen modeluitvoer of
 opslagketen. Overige omgevingspunten uit de bestaande lijst blijven gelden.
+
+## Herstelronde 5 — teken uit de cel, HTML-cellen en ingetrokken eigen waarden
+
+Startcommit: `fa2886c4c791b8772be016e1177bea6718b5458b`; herstelcommit `b8f27e2`.
+Alleen R5-F1 tot en met R5-F3 volgens het besluit van Erwin; de spec is ongewijzigd.
+
+- **R5-F1** (`figures.py`, `_line_with` en `_signed`): de getoonde tekst past alleen op
+  een cel als die mét teken of haakjes gelijk is. Vaste en smalle spaties worden gewone
+  spaties en elk min-teken wordt `-`. `(56)` past dus op `(56)` en niet op `56`, en `−56`
+  past op `− 56` en `-56`. Het teken van de waarde komt uit die cel. Dit vervangt de
+  vergelijking zonder teken uit ronde 4. Het bestaande tekengeval volgt het nieuwe besluit;
+  het oude geval "door het model toegevoegd minteken" is vervallen.
+- **R5-F2** (`figures.py`, `_CELL_BOUNDARY`): ` | ` uit `html_passages` scheidt cellen,
+  naast twee of meer witruimtes.
+- **R5-F3** (`api.py`, `without_active_figures`): de vraagselectie laat alleen de actieve
+  automatische waarnemingen van hetzelfde document weg. Ingetrokken waarnemingen blijven
+  invoer van `current_choices`, zodat een keuze voor zo'n waarneming vervallen blijft en de
+  combinatie opnieuw wordt gevraagd.
+
+Nieuwe gevallen in `backend/tests/test_documentcijfers.py` (zonder database):
+`Profit   56   (56)` met voorstel `(56)` geeft −56000000 en met `56` geeft 56000000. Een
+door `html_passages` gemaakte passage `Net sales (EUR million, 2025) | 1,234 | 1,100`
+levert 1234000000. Een keuze voor een ingetrokken eigen automatische waarde blijft
+`expired`, terwijl de actieve eigen waarde uit de invoer valt.
+
+| Commando | Exit | Beslissende uitvoer en log |
+|---|---|---|
+| `cd backend && uv run pytest -q tests/test_documentcijfers.py` op de oude bron met de nieuwe tests | 1 | `7 failed, 43 passed`: vier tekengevallen, tegengesteld teken, HTML-cel en vervallen keuze (in deze sessie waargenomen, geen log) |
+| `ruff format` en `ruff check --fix` op de drie gewijzigde bestanden | 0 | Eén bestand geformatteerd; `All checks passed!` |
+| `cd backend && uv run --locked pytest -q tests/test_documentcijfers.py tests/test_kwartalen_automatisch.py` | 0 | `75 passed`, inclusief de vier vaste MA7-bedragen. `artifacts/herstel5-tests.log` |
+| `sh scripts/verify-select.sh fa2886c4c791b8772be016e1177bea6718b5458b` | 0 | `check.sh`, `docker compose run --build --rm test`, `verify-f2.6.sh`. `artifacts/herstel5-selectie.log` |
+| `sh scripts/verify-f2.6.sh` op `b8f27e2` | 0 | `F2.6 VERIFICATIE GESLAAGD`, werkboom schoon, wegwerpproject opgeruimd. `artifacts/herstel5-verify-f2.6.log` |
+
+Zelfcontrole: geen punten. Normaal en faalgeval doorgelopen: `(56)` kiest de negatieve
+cel en `56` op `( 56)` wordt afgewezen. Een leidende ` | ` geeft een lege eerste cel, en die
+levert geen getal. Zoekcontrole: de verwijderde `unsigned`-vergelijking komt niet meer voor.
+
+**Open:** `check.sh` en de volledige integratiesuite draait de server. Live-proef, login en
+de visuele vindplaatscontrole blijven aan de acceptatiefase. Een model dat het teken van
+de cel weglaat, levert nu een afwijzing met reden in plaats van een waarde.
