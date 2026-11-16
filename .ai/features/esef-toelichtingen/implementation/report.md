@@ -1,52 +1,56 @@
-# ESEF-toelichtingen — herstel ronde 3
+# ESEF-toelichtingen — herstel ronde 4
 
-Startcommit: `dcbbd8c6e3f4c421be30ba7fc38d7540be9c272b`.
-De geaccepteerde spec is ongewijzigd, SHA-256
-`8ba3b434dbf8d9368de3c294721b258dcd13c7c5a6f96126eabd0fcfd74a9ef4`.
+Startcommit: `116794e`. De geaccepteerde spec is ongewijzigd, SHA-256
+`7a17d9fc810c7403702ed1694e2e438489fe2a6f68ec925d413bef3a8847f63a`
+(met de koppelingsregel uit `b8df0d5` en `c999e90`).
 
-## Herstel
+## Herstel (R4-F1, R4-F2)
 
-- `backend/src/aimm/evidence/normalization.py`: verwijzingskoppen zoals Notes mogen
-  naast jaarkolommen staan. Kostenrijen blijven uitgesloten als jaarkop.
-- Jaarlabels worden als een reeks aan aansluitende bekende boekjaren getoetst,
-  consequent op begin- of eindjaar. De hoogste kolom is niet automatisch de blokperiode.
-  Volledige koppelingen gaan voor onvolledige; alleen bij de blokperiode mogen onbekende
-  oudere jaarduren ontbreken. Verschillende passende koppelingen leveren geen waarde.
-- Expliciete tabeldatums moeten bij de gekoppelde periodegrenzen passen, met de
-  kolomposities uit het bestaande HTML-model voor colspan en rowspan. Een onleesbare
-  of ambigue datum levert geen waarde. Ondersteund: ISO en Engelse maandnamen.
-- De mypy-fout uit serverlog `#loop-log-2082-0` is bij de oorzaak aangepast:
-  `year_numbers` en de kolomlabels gebruiken aparte variabelen met hun eigen type.
-- `backend/tests/test_esef_toelichtingen.py`: kernregressies voor beide bevindingen,
-  conflicterende datums, dubbelzinnige koppeling en het HTML-kolommodel. De eerdere
-  reproducties voor kostenrijen en afwijkende boekjaren blijven behouden, evenals
-  Ahold zonder datums, getagde voorrang en nil-uitgifte.
+- `backend/src/aimm/evidence/normalization.py`: de jaarkoppeling (`_year_header`,
+  `_label_periods`, begin- of eindjaar, aansluitende reeks) is volledig vervangen door de
+  regel uit Resultaat. Een bedragcel in de rij afschrijvingen hoort bij boekjaar P als een
+  cel erboven, die haar kolommen overlapt (colspan en rowspan via het bestaande
+  HTML-model), de einddatum van P noemt. Of, alleen als P eindigt tussen 24 december en
+  7 januari, precies het label van P. Cellen zonder jaartal of datum (Notes) tellen niet
+  mee. Is er niet precies één cel voor P, dan geen waarde.
+- Eén extra veilige uitgang: hoort de ene cel ook bij een ander boekjaar (bijvoorbeeld
+  label 2025 met datum 29 December 2024), dan geen waarde. Zonder die regel zou één bedrag
+  aan twee boekjaren komen. De invariant staat "geen waarde" als uitgang toe.
+- De eenheid komt uit alle cellen boven de rij; precies één eenheid, anders geen waarde.
+- Het boekjaarlabel komt uit `year_label` (het kalenderjaar met de meeste dagen), naar
+  `normalization.py` verplaatst uit `api.py`; `propose_fiscal_years` gebruikt dezelfde
+  functie. Geen dubbele regel.
+- `backend/tests/test_esef_toelichtingen.py`: kernregressies voor R4-F1 (augustus, alleen
+  jaarlabels: geen waarde), R4-F2 (alleen einddatums: 400/300), Meetbare acceptatie 6
+  (datarij 2024/2023 boven de rij: geen waarde voor de betrokken jaren; Notes-kolom),
+  label bij jaarwisseling (boekjaar tot 5 januari 2025), augustus met einddatums,
+  ambigue datum en het HTML-kolommodel. Vervallen: tests die de oude begin-/eindjaarregel
+  vastlegden (januari-31-boekjaar met jaarlabels, kostenrij met "Current year").
+  Behouden: Ahold via de adapter, getagde voorrang, twijfelgevallen, vorig jaar zonder
+  jaarduur, minderheidsbelangen en netto inkoop.
 
 ## Uitgevoerd bewijs
 
 | Commando | Exit | Log en beslissende uitvoer |
 |---|---|---|
-| `cd backend && uv run --locked pytest tests/test_esef_toelichtingen.py -q` vóór herstel | 1, verwacht | `artifacts/esef-toelichtingen-herstel3-red.log`: 7 failed, 21 passed; beide reviewbevindingen gereproduceerd |
-| Zelfde gerichte pytest-opdracht na herstel | 0 | `artifacts/esef-toelichtingen-herstel3-green.log`: 29 passed in 0.19s |
-| `cd backend && uv run --locked ruff format src/aimm/evidence/normalization.py tests/test_esef_toelichtingen.py` en `uv run --locked ruff check --fix` op die bestanden | 0 | console; eigen bestanden geformatteerd, geen resterende meldingen |
-| `sh scripts/verify-select.sh dcbbd8c6e3f4c421be30ba7fc38d7540be9c272b` | 0 | `artifacts/esef-toelichtingen-herstel3-select.log`: check.sh, integratiesuite, verify-f2.6.sh |
-| `sh scripts/verify-f2.6.sh` op codecommit `75f40228169d10a05ae577b1139bc4999c6db223` | 0 | `artifacts/verify-f2.6-20261116T132503Z.log` (ook `artifacts/verify-f2.6-herstel3.log`): `F2.6 VERIFICATIE GESLAAGD`; bronversie en schone werkboom bevestigd bij start en einde |
+| `cd backend && uv run --locked pytest tests/test_esef_toelichtingen.py -q`, nieuwe tests op de oude code | 1, verwacht | `artifacts/esef-toelichtingen-herstel4-red.log`: 3 failed (R4-F2, R4-F1, MA6), 20 passed |
+| Zelfde opdracht na herstel | 0 | `artifacts/esef-toelichtingen-herstel4-green.log`: 23 passed in 0.24s |
+| `uv run --locked ruff format` en `ruff check --fix` op de drie gewijzigde bestanden | 0 | console; één importvolgorde hersteld, geen resterende meldingen |
+| `sh scripts/verify-select.sh 116794e` | 0 | `artifacts/esef-toelichtingen-herstel4-select.log`: check.sh, integratiesuite, verify-f2.6.sh |
 
-De reproductie met 2024 / 29 December 2024 / 300 miljoen levert alleen 300 miljoen
-voor 2024-12-29 als die jaarduur bekend is, anders geen waarde; nooit voor 2025-12-28.
-€ million / Notes / 2025 / 2024 levert 3586000000 en 3477000000.
+Zelfcontrole op de herstel-diff: 1 punt hersteld (Correct: de rijlabelcel van de
+afschrijvingen telt niet als kolom, anders maakt een datum in de eerste kolom twee
+kandidaten). Compleet: geen verwijzing naar `_year_header`, `_label_periods`,
+`_YEAR_LABEL`, `_REFERENCE_HEADER` of `_year_label` over. Geen wijziging aan publieke
+contracten, importgrenzen, transacties, snapshots, dependencies of migraties.
 
-Zelfcontrole op de herstel-diff: normale en conflicterende periodekoppelingen en
-de bronvoorrang nagelopen. Geen wijziging aan publieke contracten, importgrenzen,
-transacties, snapshots, dependencies of migraties. Geen specbesluit nodig.
+## Open punten
 
-## Overdracht
-
-De geselecteerde niet-live controle `verify-f2.6.sh` is na de codecommit geslaagd.
-De nepleverancier ontving vier importrequests en geen extra request bij lokaal lezen.
-Het script bevestigt dat geen containers, volumes, netwerken of images van zijn
-wegwerpproject overbleven. Daarna is alleen dit verslag aangevuld.
-Conform het bouwbeleid voert de server `check.sh` (inclusief mypy), de volledige
-integratiesuite en live-acceptatie uit. Deze zijn in deze herstelronde niet lokaal
-gedraaid. Daarna is een nieuwe onafhankelijke review in een andere sessie nodig.
-De todo is in deze lus niet gewijzigd.
+- "Het label van P uit de bevestigde kalender": de normalisatie is een pure functie van
+  de filing en kent de kalender niet. Ze gebruikt het voorgestelde label (`year_label`).
+  Kiest de eigenaar bij het bevestigen een ander label, dan volgt de koppeling dat niet.
+  Binnen het venster van 24 december tot 7 januari is het voorstel eenduidig.
+- Letterlijk volgens de regel: staat boven een kolom zonder jaarkop een datarij met een
+  bedrag dat als jaartal leest (bijvoorbeeld "2024"), dan hoort die kolom bij dat jaar.
+- Conform het bouwbeleid voert de server `check.sh`, de integratiesuite en de
+  live-acceptatie (`verify-f2.9-live.sh`) uit; niet lokaal gedraaid.

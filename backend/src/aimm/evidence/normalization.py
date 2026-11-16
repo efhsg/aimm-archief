@@ -1245,8 +1245,6 @@ _DEPRECIATION_TAGS = frozenset(
     for source in mapping.sources
 )
 _DEPRECIATION_ROW = re.compile(r"depreciation and amorti[sz]ation", re.IGNORECASE)
-_YEAR_LABEL = re.compile(r"[0-9]{4}")
-_REFERENCE_HEADER = re.compile(r"notes?|refs?|references?", re.IGNORECASE)
 _TABLE_DATE = re.compile(
     r"\b(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|"
     r"[0-9]{1,2}[\s/.-]+[a-zA-Z0-9]+[\s,/.-]+[0-9]{4}|"
@@ -1371,8 +1369,10 @@ def _expense_inputs(
 def _block_depreciation(
     where: str, language: str | None, period: _Period, periods: set[_Period], html: str
 ) -> list[_BlockAmount]:
-    """De bedragen van de ene rij afschrijvingen in het blok, per jaarkolom van de jaarkop
-    erboven (`_year_header`)."""
+    """De bedragen van de ene rij afschrijvingen in het blok. Een kolom hoort bij boekjaar P
+    als een cel erboven P noemt (`_names`); kolommen zonder jaartal of datum tellen niet
+    mee. Voldoet niet precies één kolom, of hoort die kolom ook bij een ander boekjaar, dan
+    geen bedrag voor P."""
     parser = _TableCells()
     parser.feed(html)
     parser.close()
@@ -1385,28 +1385,22 @@ def _block_depreciation(
     if len(matches) != 1:
         return []
     table, row = matches[0]
-    above = sorted(r for t, r in rows if t == table and r < row)
-    found = _year_header([rows[table, r] for r in above], period, periods)
-    if found is None:
-        return []
-    header, labels = found
-    units = {
-        unit
-        for r in above[: header + 1]
-        for cell in rows[table, r]
-        if (unit := _unit(cell[2])) is not None
-    }
+    above = [cell for (t, r), cells in rows.items() if t == table and r < row for cell in cells]
+    units = {unit for _, _, text in above if (unit := _unit(text)) is not None}
     if len(units) != 1:
         return []
     (currency, scale), english = units.pop(), _english(language)
+    known = periods | {period}
+    owners: dict[tuple[int, str], set[_Period]] = {}
+    for column, width, text in rows[table, row]:
+        if text and not _DEPRECIATION_ROW.fullmatch(text):
+            heads = [h for c, w, h in above if h and c < column + width and column < c + w]
+            owners[column, text] = {p for p in known if any(_names(h, p) for h in heads)}
     amounts: list[_BlockAmount] = []
-    for column, width, at in labels:
-        cells = [
-            (c, text)
-            for c, w, text in rows[table, row]
-            if column <= c and c + w <= column + width and text
-        ]
-        if len(cells) != 1:
+    for start, end in sorted(known):
+        cells = [cell for cell, owner in owners.items() if (start, end) in owner]
+        # Precies één kolom, en die kolom hoort bij geen ander boekjaar.
+        if len(cells) != 1 or len(owners[cells[0]]) != 1:
             continue
         (cell_column, text), amount = cells[0], _amount(cells[0][1], english)
         if amount is None:
@@ -1414,8 +1408,8 @@ def _block_depreciation(
         number, half = amount
         amounts.append(
             _BlockAmount(
-                start=at[0],
-                end=at[1],
+                start=start,
+                end=end,
                 value=_whole(abs(number).scaleb(scale)),
                 currency=currency,
                 path=(
@@ -1428,92 +1422,24 @@ def _block_depreciation(
     return amounts
 
 
-type _Label = tuple[int, int, _Period]  # kolom, breedte en boekjaar van een jaarkop
+def _names(text: str, period: _Period) -> bool:
+    """De kopcel noemt boekjaar `period`: zijn einddatum, of precies zijn label als het
+    boekjaar eindigt tussen 24 december en 7 januari. Een onleesbare datum: `ValueError`."""
+    if period[1] in {_table_date(written) for written in _TABLE_DATE.findall(text)}:
+        return True
+    end = period[1]
+    turn = (end.month == 12 and end.day >= 24) or (end.month == 1 and end.day <= 7)
+    return turn and text == year_label(*period)
 
 
-def _year_header(
-    above: Sequence[list[tuple[int, int, str]]], period: _Period, periods: set[_Period]
-) -> tuple[int, list[_Label]] | None:
-    """De jaarkop boven de rij: (index in `above`, kolommen met hun boekjaar).
-
-    Een rij is een jaarkop als elke gevulde cel een jaarlabel, verwijzing of eenheid is, met
-    opeenvolgende jaren zonder dubbele; een rij met een rijlabel, zoals een kostenpost met
-    bedragen van vier cijfers, is geen jaarkop. Noemen twee jaarkoppen andere jaren per
-    kolom, dan is het jaar niet eenduidig: None, net als zonder kop. De boekjaren volgen
-    uit `_label_periods`.
-    """
-    headers: list[tuple[int, list[tuple[int, int, int]]]] = []
-    for index, cells in enumerate(above):
-        filled = [cell for cell in cells if cell[2]]
-        years = [cell for cell in filled if _YEAR_LABEL.fullmatch(cell[2])]
-        if not years or any(
-            cell not in years
-            and _unit(cell[2]) is None
-            and _REFERENCE_HEADER.fullmatch(cell[2]) is None
-            for cell in filled
-        ):
-            continue
-        year_numbers = sorted(int(text) for _, _, text in years)
-        if year_numbers == list(range(year_numbers[0], year_numbers[0] + len(year_numbers))):
-            headers.append((index, [(c, w, int(text)) for c, w, text in years]))
-    if not headers or any(other != headers[-1][1] for _, other in headers):
-        return None
-    index, labels = headers[-1]
-    dates: dict[int, set[date]] = {label: set() for _, _, label in labels}
-    for cells in above:
-        for column, width, text in cells:
-            for written in _TABLE_DATE.findall(text):
-                explicit = _table_date(written)
-                targets = [label for c, w, label in labels if c < column + width and column < c + w]
-                if not targets:
-                    if len(labels) != 1:
-                        return None
-                    targets = [labels[0][2]]
-                for label in targets:
-                    dates[label].add(explicit)
-    found = _label_periods([label for _, _, label in labels], period, periods, dates)
-    if found is None:
-        return None
-    return index, [(c, w, found[label]) for c, w, label in labels if label in found]
-
-
-def _label_periods(
-    labels: Sequence[int], period: _Period, periods: set[_Period], dates: Mapping[int, set[date]]
-) -> dict[int, _Period] | None:
-    """Koppel de hele kop aan aansluitende bekende boekjaren, consequent gelabeld naar hun
-    begin- of eindjaar. Expliciete kolomdatums moeten bij begin of einde passen.
-
-    Een volledige reeks gaat voor een onvolledige. Alleen bij de blokperiode als anker mag
-    een onbekende oudere jaarduur ontbreken. Twee verschillende passende koppelingen zijn
-    ambigu: geen waarde. Het hoogste label alleen bewijst dus geen koppeling aan het blok.
-    """
-    known = {p for p in periods | {period} if p[1] <= period[1]}
-    candidates: list[dict[int, _Period]] = []
-    for anchor in known:
-        for boundary in (0, 1):
-            found: dict[int, _Period] = {}
-            at: _Period | None = anchor
-            for label in sorted(labels, reverse=True):
-                if at is None:
-                    break
-                if at[boundary].year != label or not dates[label].issubset(at):
-                    found = {}
-                    break
-                found[label] = at
-                if label == min(labels):
-                    break
-                prior = [p for p in known if p[1] == at[0] - timedelta(days=1)]
-                if len(prior) > 1:
-                    found = {}
-                    break
-                at = prior[0] if prior else None
-            if found and (len(found) == len(labels) or anchor == period):
-                candidates.append(found)
-    complete = [candidate for candidate in candidates if len(candidate) == len(labels)]
-    matches = complete or candidates
-    if not matches or any(candidate != matches[0] for candidate in matches):
-        return None
-    return matches[0]
+def year_label(start: date, end: date) -> str:
+    """Het kalenderjaar met de meeste dagen in de periode (begin en einde inclusief); bij
+    gelijkspel het jaar van de einddatum."""
+    days = {
+        year: (min(end, date(year, 12, 31)) - max(start, date(year, 1, 1))).days + 1
+        for year in range(start.year, end.year + 1)
+    }
+    return str(max(reversed(days), key=lambda year: days[year]))
 
 
 def _table_date(written: str) -> date:
