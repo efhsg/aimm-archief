@@ -383,7 +383,7 @@ class Observation:
     automatisch telt: ook bij verwachte bron E→D, maar een leveranciersnul blijft onbevestigd.
     `blocked` noemt een mislukte of foute controle; zonder `document_confirmed` maakt die de
     waarde ongeldig. `rounding` is de halve afrondingseenheid van de waarde (esef-leidend-3):
-    de marge van de kwartaalcontrole R3.
+    de marge van de kwartaalcontrole R3; None als die niet te berekenen is.
     Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
     verwijst dan naar die reeks.
     """
@@ -402,7 +402,7 @@ class Observation:
     esef: bool = False
     blocked: tuple[str, ...] = ()
     leading: bool = False
-    rounding: Decimal = Decimal(0)
+    rounding: Decimal | None = Decimal(0)
 
     def __post_init__(self) -> None:
         if (self.period is None) == (self.on_date is None):

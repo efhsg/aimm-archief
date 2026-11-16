@@ -1379,7 +1379,7 @@ class _Inputs:
     choices: tuple[Choice, ...]
     current: dict[CombinationKey, CurrentChoice]
     filing_ends: dict[str, date]
-    rounding: dict[tuple[str, str], Decimal]
+    rounding: dict[tuple[str, str], Decimal | None]
 
     def sources(self, reference_date: date) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de jaarsom (esef-leidend-3) over de boekjaren
@@ -1727,7 +1727,7 @@ class Evidence:
 
     def _filing_facts(
         self, listing_id: UUID | None, esef: ReportsContent | None
-    ) -> tuple[tuple[FilingCheck, ...], dict[tuple[str, str], Decimal]]:
+    ) -> tuple[tuple[FilingCheck, ...], dict[tuple[str, str], Decimal | None]]:
         """De rekencontrole uit de opgeslagen levering van elke geselecteerde filing, en de
         afronding van de feiten (esef-leidend-3) uit de actuele levering van elke filing van
         de notering: ook een vervangen filing kan een actuele keuze dragen. Alleen lokaal."""
@@ -1739,7 +1739,7 @@ class Evidence:
             if record.outcome != "failed":
                 latest[record.report.source_id] = record
         checks: list[FilingCheck] = []
-        rounding: dict[tuple[str, str], Decimal] = {}
+        rounding: dict[tuple[str, str], Decimal | None] = {}
         seen: set[UUID] = set()
         for record in latest.values():
             if record.delivery_id is None or record.delivery_id in seen:

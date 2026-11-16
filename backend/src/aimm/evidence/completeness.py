@@ -321,11 +321,12 @@ def _quarter_conflicts(
     """R3: tellen vier bruikbare gekozen kwartalen niet binnen de marge op tot het bruikbare
     gekozen jaar, dan zijn de kwartalen van dat jaar conflicterend: per kwartaallabel de
     reden. De marge is de som van de halve afrondingseenheden van de vijf waarden
-    (`Observation.rounding`); een verschil gelijk aan de marge sluit aan. Het jaar blijft
+    (`Observation.rounding`); een verschil gelijk aan de marge sluit aan, een marge die niet
+    te berekenen is niet. Het jaar blijft
     staan; geen correctie. Zonder vier bruikbare kwartalen geen toets."""
     calendar = tuple(calendar)
     observations = [o for o in observations if o.concept == concept.key]
-    usable: dict[tuple[str, str], tuple[Decimal, Decimal]] = {}
+    usable: dict[tuple[str, str], tuple[Decimal, Decimal | None]] = {}
     for p in calendar:
         if p.kind not in ("boekjaar", "kwartaal"):
             continue
@@ -349,13 +350,19 @@ def _quarter_conflicts(
         if len(quarters) != _QUARTERS or len(found) != _QUARTERS or annual is None:
             continue
         total = sum((value for value, _ in found), Decimal(0))
-        margin = annual[1] + sum((rounding for _, rounding in found), Decimal(0))
-        if abs(total - annual[0]) <= margin:
+        margin = _margin([annual[1], *(rounding for _, rounding in found)])
+        if margin is None:
+            reason = (
+                f"kwartalen tellen op tot {total}, boekjaar {year.label} is {annual[0]}; "
+                "marge niet te berekenen met de precisie van deze waarden"
+            )
+        elif abs(total - annual[0]) <= margin:
             continue
-        reason = (
-            f"kwartalen tellen op tot {total}, boekjaar {year.label} is {annual[0]}, "
-            f"verschil {total - annual[0]}, marge {margin:f}"
-        )
+        else:
+            reason = (
+                f"kwartalen tellen op tot {total}, boekjaar {year.label} is {annual[0]}, "
+                f"verschil {total - annual[0]}, marge {margin:f}"
+            )
         conflicts |= {q.label: reason for q in quarters}
     return conflicts
 
@@ -978,29 +985,45 @@ def snapshot_observations(
 # --- Jaarsom van EODHD-kwartalen (esef-leidend-3) ----------------------------------------
 
 # De halve afrondingseenheid van een ESEF-feit, per (filing-ID, bronpad zonder filing-ID):
-# 0,5·10^(-decimals), zonder `decimals` nul (`normalization.esef_rounding`).
-type EsefRounding = Mapping[tuple[str, str], Decimal]
+# 0,5·10^(-decimals), zonder `decimals` nul, None als ze niet te berekenen is
+# (`normalization.esef_rounding`).
+type EsefRounding = Mapping[tuple[str, str], Decimal | None]
 EODHD_ROUNDING = Decimal(500_000)  # EODHD levert bedragen afgerond op miljoenen
 
 
-def source_rounding(source: SnapshotSource, esef: EsefRounding) -> Decimal:
+def source_rounding(source: SnapshotSource, esef: EsefRounding) -> Decimal | None:
     """De halve afrondingseenheid van één bronwaarde: EODHD 0,5·10⁶, een document of
     handmatige waarde nul (geen bekende precisie, dus exact), ESEF volgens `decimals`; bij
-    een som van feiten de som, een onbekend feit nul."""
+    een som van feiten de som, een onbekend feit nul. None als ze niet te berekenen is."""
     if source.source == "eodhd":
         return EODHD_ROUNDING
     if source.source == "document":
         return Decimal(0)
     rest = source.source_path.removeprefix(f"{source.origin} ")
-    parts = rest.split(" + ")
-    return sum((esef.get((source.origin, part), Decimal(0)) for part in parts), Decimal(0))
+    return _margin(esef.get((source.origin, part), Decimal(0)) for part in rest.split(" + "))
 
 
-def value_rounding(value: SnapshotValue, kinds: set[SourceKind], esef: EsefRounding) -> Decimal:
-    """De afronding van een opgenomen waarde: de kleinste van de beslissende bronnen."""
-    return min(
-        (source_rounding(s, esef) for s in value.sources if s.source in kinds), default=Decimal(0)
-    )
+def value_rounding(
+    value: SnapshotValue, kinds: set[SourceKind], esef: EsefRounding
+) -> Decimal | None:
+    """De afronding van een opgenomen waarde: de kleinste van de beslissende bronnen; None
+    als er één niet te berekenen is."""
+    found = [source_rounding(s, esef) for s in value.sources if s.source in kinds]
+    known = [r for r in found if r is not None]
+    return None if len(known) != len(found) else min(known, default=Decimal(0))
+
+
+def _margin(roundings: Iterable[Decimal | None]) -> Decimal | None:
+    """De som van halve afrondingseenheden (keuze 3); None als er één niet te berekenen is
+    of de som niet (decimal: Overflow)."""
+    found = list(roundings)
+    known = [r for r in found if r is not None]
+    if len(known) != len(found):
+        return None
+    try:
+        return sum(known, Decimal(0))
+    except ArithmeticError:
+        return None
 
 
 def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
@@ -1018,11 +1041,12 @@ def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
     - het boekjaar een jaarwaarde heeft die in een nieuw snapshot telt (de actuele keuze,
       anders de automatische waarde, met dezelfde validatie als het snapshot), gedragen door
       een ESEF- of documentwaarde of een keuze voor zo'n waarde;
-    - elk van de vier kalenderkwartalen van dat boekjaar zonder conflict precies één
-      bruikbare EODHD-waarde heeft, en geen twee van die vier gelijk zijn;
-    - hun som binnen de marge ligt: de som van de halve afrondingseenheden van de vijf
-      getallen zoals R3 ze telt (`value_rounding` van wat het snapshot opneemt, dus nul voor
-      een kwartaal met een gelijke documentwaarde); een verschil gelijk aan de marge sluit aan.
+    - elk van de vier kalenderkwartalen van dat boekjaar alleen een bruikbare EODHD-waarde
+      heeft: geen actuele of bewaarde keuze, geen tweede bron en geen conflict; en geen twee
+      van die vier gelijk zijn;
+    - hun som binnen de marge ligt: de afronding van de jaarwaarde plus 4 x 0,5·10⁶; een
+      verschil gelijk aan de marge sluit aan. Een marge die niet te berekenen is, sluit niet
+      aan.
 
     De melding noemt som, jaarwaarde, verschil en marge, en dat de jaarsom het totaal bewijst.
     In alle andere gevallen blijft alles zoals het was; er wordt niets gekozen."""
@@ -1030,19 +1054,25 @@ def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
     checks = tuple(checks)
     esef = rounding or {}
     found = {(c.concept, _target(c)): c for c in result.confirmations}
+    # Ook een bewaarde keuze voor een kwartaal met hetzelfde label en andere datums telt.
+    chosen = {(c.choice.concept, c.choice.period_label) for c in current.values()}
     upgraded: dict[CombinationKey, Confirmation] = {}
     for concept in CATALOG:
         if not _with_quarters(concept):
             continue
         for year in (p for p in calendar if p.kind == "boekjaar" and p.end < reference_date):
-            quarters = [
-                q.period
+            periods = [
+                q
                 for q in calendar
                 if q.kind == "kwartaal" and year.start <= q.start and q.end <= year.end
             ]
+            quarters = [q.period for q in periods]
             items = [found.get((concept.key, q)) for q in quarters]
             amounts = [
-                _eodhd_quarter(concept, q, item) for q, item in zip(quarters, items, strict=True)
+                None
+                if (concept.key, q.period) in current or (concept.key, q.label) in chosen
+                else _eodhd_quarter(concept, q.period, item)
+                for q, item in zip(periods, items, strict=True)
             ]
             values = [a for a in amounts if a is not None]
             if len(quarters) != _QUARTERS or len(set(values)) != _QUARTERS or None in amounts:
@@ -1051,22 +1081,17 @@ def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
             if anchor is None:
                 continue
             annual, annual_rounding = anchor
-            taken = [
-                _quarter_taken((concept.key, q), item, current, esef)
-                for q, item in zip(quarters, items, strict=True)
-                if item is not None
-            ]
-            total = sum((value for value, _ in taken), Decimal(0))
-            margin = annual_rounding + sum((r for _, r in taken), Decimal(0))
-            if abs(total - annual) > margin:
+            total = sum(values, Decimal(0))
+            allowed = _margin([annual_rounding, *([EODHD_ROUNDING] * _QUARTERS)])
+            if allowed is None or abs(total - annual) > allowed:
                 continue
             notice = (
                 f"jaarsom: de vier EODHD-kwartalen tellen op tot {total}, boekjaar "
-                f"{year.label} is {annual}, verschil {total - annual}, marge {margin:f}; de "
+                f"{year.label} is {annual}, verschil {total - annual}, marge {allowed:f}; de "
                 "jaarsom bewijst het totaal van de kwartalen, niet elk kwartaal afzonderlijk"
             )
             for q, item in zip(quarters, items, strict=True):
-                if item is not None and item.status == "één bron":
+                if item is not None:
                     upgraded[concept.key, q] = replace(item, status="leidend", notice=notice)
     if not upgraded:
         return result
@@ -1084,9 +1109,9 @@ def _annual_anchor(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     calendar: tuple[FiscalPeriod, ...],
     checks: tuple[FilingCheck, ...],
     esef: EsefRounding,
-) -> tuple[Decimal, Decimal] | None:
-    """De jaarwaarde die in een nieuw snapshot telt, met haar afronding; None als die er niet
-    is of alleen door EODHD wordt gedragen."""
+) -> tuple[Decimal, Decimal | None] | None:
+    """De jaarwaarde die in een nieuw snapshot telt, met haar afronding (None: niet te
+    berekenen); None als die er niet is of alleen door EODHD wordt gedragen."""
     key: CombinationKey = (concept.key, year)
     confirmation = found.get(key)
     chosen = current.get(key)
@@ -1106,36 +1131,16 @@ def _annual_anchor(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     return taken.value, value_rounding(taken, kinds, esef)
 
 
-def _quarter_taken(
-    key: CombinationKey,
-    item: Confirmation,
-    current: Mapping[CombinationKey, CurrentChoice],
-    esef: EsefRounding,
-) -> tuple[Decimal, Decimal]:
-    """Wat een nieuw snapshot voor een kwartaal opneemt en de afronding waarmee R3 het telt
-    (`snapshot_observations`): de actuele keuze, anders de bevestigde waarde. Zo gebruiken
-    de jaarsom en R3 dezelfde waarden en marge; een gelijke documentwaarde maakt een
-    kwartaal exact."""
-    chosen = current.get(key)
-    if chosen is not None and not chosen.expired:
-        taken, choices = _chosen_value(chosen.choice, item), {key: chosen}
-    else:
-        taken, choices = _confirmed_value(item), {}
-    return taken.value, value_rounding(taken, _deciding_sources(taken, choices), esef)
-
-
 def _eodhd_quarter(
     concept: Concept, period: ReportingPeriod, item: Confirmation | None
 ) -> Decimal | None:
-    """De ene bruikbare EODHD-waarde van een kwartaal zonder conflict; anders None. Een
-    gelijke documentwaarde bevestigt haar, zoals in het snapshot (`_confirmed_value`)."""
-    if item is None or item.status == "conflict":
+    """De waarde van een kwartaal met alleen een bruikbare EODHD-waarde: `één bron`, geen
+    andere bronsoort en één bedrag; anders None."""
+    if item is None or item.status != "één bron":
         return None
-    eodhd = [v for v in item.values if v.source == "eodhd"]
-    if not eodhd or len({_key(v) for v in eodhd}) != 1:
+    if {v.source for v in item.values} != {"eodhd"} or len({_key(v) for v in item.values}) != 1:
         return None
-    first = eodhd[0].observation
-    confirmed = any(v.source == "document" and _key(v) == _key(eodhd[0]) for v in item.values)
+    first = item.values[0].observation
     if first.period_kind != "kwartaal":
         return None
     observation = Observation(
@@ -1146,7 +1151,6 @@ def _eodhd_quarter(
         "leverancier",
         chosen=True,
         period=period,
-        document_confirmed=confirmed,
         leading=True,
     )
     if _problems(concept, period, observation):

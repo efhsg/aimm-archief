@@ -584,7 +584,8 @@ docker compose run --rm api aimm bevestiging <effect-id>
   bronsoorten, alle waarden gelijk) of **één bron**. Uitzondering: een EODHD-jaarwaarde
   zonder andere bron is **leidend** en telt automatisch. Een EODHD-kwartaalwaarde blijft
   **één bron**, behalve via de jaarsom: tellen de vier EODHD-kwartalen van een afgesloten
-  boekjaar, zonder twee gelijke, binnen de afrondingsmarge op tot de getelde jaarwaarde van
+  boekjaar, elk zonder keuze, tweede bron of conflict en zonder twee gelijke, binnen de
+  afrondingsmarge op tot de getelde jaarwaarde van
   ESEF of een document (ook een keuze daarvoor), dan zijn ze **leidend**. De marge is de som
   van de halve afrondingseenheden van de vijf getallen (ESEF volgens `decimals`, EODHD een
   half miljoen, een document nul); de melding zegt dat de jaarsom het totaal bewijst, niet

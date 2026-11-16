@@ -304,35 +304,6 @@ def _document_quarter(label: str, amount: str) -> ManualObservation:
     )  # fmt: skip
 
 
-@pytest.mark.parametrize("confirmed", [True, False])
-def test_een_documentbevestigde_leveranciersnul_telt_mee_in_de_jaarsom(confirmed: bool) -> None:
-    """Een EODHD-nul is bruikbaar met een gelijke documentwaarde (R1); zonder blijft ze
-    een onbevestigde leveranciersnul en telt het boekjaar niet via de jaarsom."""
-    values = _revenue("100000000", ["0", "20000000", "30000000", "50000000"])
-    manual = [_document_quarter("2025-Q1", "0")] if confirmed else []
-
-    found, _, statuses = run(values, rounding(), manual=manual)
-
-    rest = [found["netto_omzet", f"2025-Q{n}"].status for n in range(2, 5)]
-    assert rest == (["leidend"] * 3 if confirmed else ["één bron"] * 3)
-    usable = {statuses["netto_omzet", f"2025-Q{n}"] == "beschikbaar" for n in range(1, 5)}
-    assert usable == ({True} if confirmed else {False})
-
-
-@pytest.mark.parametrize(("q4", "expected"), [("41500000", "leidend"), ("42000000", "één bron")])
-def test_een_documentbevestigd_kwartaal_is_exact_in_jaarsom_en_r3(q4: str, expected: str) -> None:
-    """Q1 en Q2 met een gelijke documentwaarde tellen in R3 zonder afronding; de jaarsom
-    gebruikt dezelfde marge 0,5 + 0 + 0 + 0,5 + 0,5 = 1,5 mln."""
-    values = _revenue("100000000", ["10000000", "20000000", "30000000", q4])
-    manual = [_document_quarter("2025-Q1", "10000000"), _document_quarter("2025-Q2", "20000000")]
-
-    found, _, statuses = run(values, rounding(), manual=manual)
-
-    assert [found["netto_omzet", f"2025-Q{n}"].status for n in (3, 4)] == [expected] * 2
-    assert statuses["netto_omzet", "2025-Q1"] != "conflicterend"
-    assert (statuses["netto_omzet", "2025-Q4"] == "beschikbaar") == (expected == "leidend")
-
-
 def test_ma4_kwartalen_buiten_de_marge_blijven_een_bron() -> None:
     cfo = "CashFlowsFromUsedInOperatingActivities"
     annual = esef("operationele_kasstroom", cfo, "6989000000")
@@ -398,6 +369,24 @@ def test_een_keuze_voor_de_esef_waarde_is_een_jaaranker_een_eodhd_keuze_niet() -
     assert _status(by_eodhd, "netto_omzet", "2025") == ["één bron"] * 4
 
 
+@pytest.mark.parametrize("extra", ["keuze", "document", "verlopen keuze"])
+def test_ma8_een_kwartaal_met_keuze_of_documentwaarde_houdt_het_jaar_een_bron(extra: str) -> None:
+    """Q1 heeft naast de EODHD-waarde een keuze of een documentwaarde: alle vier blijven
+    zoals ze waren, ook als de som met de gekozen waarde zou aansluiten (R4-F1)."""
+    values = _revenue("92352000000", _AHOLD_2025)
+    q1 = next(p for p in CALENDAR if p.label == "2025-Q1")
+    choice = replace(
+        _choice("eodhd", "23276000000", "L1"), period_kind="kwartaal", period_label="2025-Q1",
+        period_start=q1.start, period_end=q1.end if extra == "keuze" else q1.end.replace(day=1),
+    )  # fmt: skip
+    manual = [_document_quarter("2025-Q1", "23276000000")] if extra == "document" else []
+    choices = [] if extra == "document" else [choice]
+
+    found, _, _ = run(values, rounding(), choices=choices, manual=manual)
+
+    assert [found["netto_omzet", f"2025-Q{n}"].status for n in range(2, 5)] == ["één bron"] * 3
+
+
 def test_een_lopend_boekjaar_telt_niet_via_de_jaarsom() -> None:
     values = _revenue("92352000000", _AHOLD_2025)
 
@@ -429,6 +418,32 @@ def test_esef_afronding_per_feit_de_nauwkeurigste_en_zonder_decimals_nul() -> No
         ("F9", f"ifrs-full:GrossProfit {P2025}"): Decimal(0),
     }
     assert esef_rounding("geen json", "F9") == {}
+
+
+def test_een_marge_die_niet_te_berekenen_is_geeft_geen_jaarsom_en_een_r3_conflict() -> None:
+    """decimals -1000001 (Decimal.Overflow): geen uitzondering in bevestiging of snapshot;
+    de jaarsom geldt niet en R3 geeft een conflict met reden (R4-F2)."""
+    values = _revenue("92352000000", _AHOLD_2025)
+    huge = rounding(decimals=-1000001)
+
+    found, _, _ = run(values, huge)
+
+    assert huge == {("F1", f"ifrs-full:Revenue {P2025}"): None}
+    assert _status(found, "netto_omzet", "2025") == ["één bron"] * 4
+    periods = {p.label: p.period for p in CALENDAR}
+    chosen = [
+        Observation("netto_omzet", Decimal("100000000"), "bedrag", "EUR", "leverancier",
+                    chosen=True, period=periods["2025"], esef=True, rounding=None),
+        *(Observation("netto_omzet", Decimal("25000000"), "bedrag", "EUR", "document",
+                      chosen=True, period=periods[f"2025-Q{n}"]) for n in range(1, 5)),
+    ]  # fmt: skip
+    result = check_completeness(
+        CompletenessInput(_COMPANY, PEILDATUM, tuple(periods.values()), tuple(chosen))
+    )
+    q1 = next(c for c in result.combinations
+              if c.concept == "netto_omzet" and c.period == periods["2025-Q1"])  # fmt: skip
+    assert q1.status == "conflicterend"
+    assert "marge niet te berekenen" in q1.reasons[0]
 
 
 # --- R3 met marge (Meetbare acceptatie 6) ------------------------------------------------

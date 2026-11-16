@@ -615,9 +615,10 @@ def _esef_fact(
     return TaggedFact(None, name, start, end, value, currency, where, f"{concept} {period}")
 
 
-def esef_rounding(payload_text: str, report_id: str) -> dict[tuple[str, str], Decimal]:
+def esef_rounding(payload_text: str, report_id: str) -> dict[tuple[str, str], Decimal | None]:
     """De halve afrondingseenheid van elk gemapt, niet-dimensionaal feit in een opgeslagen
-    ESEF-levering (esef-leidend-3): 0,5 x 10^(-decimals), zonder `decimals` nul. De sleutel is
+    ESEF-levering (esef-leidend-3): 0,5 x 10^(-decimals), zonder `decimals` nul, None als ze
+    niet te berekenen is. De sleutel is
     (`report_id`, concept en periode zoals in het bronpad van `_esef`); bij twee gelijke
     feiten telt de nauwkeurigste. De levering is al genormaliseerd; een afwijkende vorm geeft
     hier geen fout, alleen geen afronding (nul: exact)."""
@@ -630,7 +631,7 @@ def esef_rounding(payload_text: str, report_id: str) -> dict[tuple[str, str], De
     facts = payload.get("facts") if isinstance(payload, dict) else None
     if not isinstance(namespaces, dict) or not isinstance(facts, dict):
         return {}
-    found: dict[tuple[str, str], Decimal] = {}
+    found: dict[tuple[str, str], Decimal | None] = {}
     for raw in facts.values():
         dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
         if not isinstance(dimensions, dict) or not _CORE_ASPECTS.issuperset(dimensions):
@@ -643,8 +644,12 @@ def esef_rounding(payload_text: str, report_id: str) -> dict[tuple[str, str], De
         decimals = raw.get("decimals")
         valid = decimals if isinstance(decimals, int) and not isinstance(decimals, bool) else None
         key = (report_id, f"{concept} {period}")
-        distance = _distance(valid)
-        found[key] = min(found.get(key, distance), distance)
+        try:
+            distance: Decimal | None = _distance(valid)
+        except ArithmeticError:  # decimal: Overflow, bijvoorbeeld decimals -1000001
+            distance = None
+        known = [d for d in (found.get(key, distance), distance) if d is not None]
+        found[key] = min(known, default=None)
     return found
 
 

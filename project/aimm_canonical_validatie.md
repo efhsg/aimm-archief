@@ -505,11 +505,14 @@ Securities-model mag na deze validatie worden vervangen
    alleen een EODHD-waarde in een afgesloten boekjaar is `leidend` en telt in een nieuw
    snapshot (de jaarsom), als (1) het boekjaar een jaarwaarde heeft die in een nieuw
    snapshot telt, gedragen door een ESEF- of documentwaarde of een keuze voor zo'n waarde;
-   (2) elk van de vier kwartalen precies één bruikbare EODHD-waarde heeft, zonder twee
-   gelijke onder die vier; en (3) hun som binnen de **marge** ligt van die jaarwaarde. De
-   marge is de som van de halve afrondingseenheden van de vijf getallen: een ESEF-waarde
-   0,5·10^(−decimals), zonder `decimals` nul; een EODHD-waarde 0,5·10⁶; een document- of
-   handmatige waarde nul. Een verschil gelijk aan de marge sluit aan. De melding noemt som,
+   (2) elk van de vier kwartalen alleen een bruikbare EODHD-waarde heeft (geen actuele of
+   bewaarde keuze, geen tweede bron, geen conflict; anders blijven alle vier zoals ze waren),
+   zonder twee gelijke onder die vier; en (3) hun som binnen de **marge** ligt van die
+   jaarwaarde. De marge is de som van de halve afrondingseenheden van de vijf getallen: een
+   ESEF-waarde 0,5·10^(−decimals), zonder `decimals` nul; een EODHD-waarde 0,5·10⁶; een
+   document- of handmatige waarde nul. Een verschil gelijk aan de marge sluit aan. Is de
+   marge niet te berekenen (bijvoorbeeld `decimals` −1000001), dan geldt de jaarsom niet en
+   geeft R3 een conflict met reden. De melding noemt som,
    jaarwaarde, verschil en marge, en zegt dat de jaarsom het totaal bewijst, niet elk
    kwartaal: twee tegengestelde fouten of verwisselde kwartalen binnen een boekjaar blijven
    onopgemerkt (restrisico, door Erwin aanvaard). In alle andere gevallen blijft een
