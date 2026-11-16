@@ -11,7 +11,10 @@ besloot op 15 november 2026 die niet meer te eisen.
 **Sluit:** geen acceptatie-ID.
 **Status:** opgesteld op 15 november 2026, na de specreview (KWA-01 tot en met KWA-07) bijgewerkt
 en op 16 november door Erwin goedgekeurd, met de aanbevelingen bij de keuzes; daarmee ook
-toestemming voor de ene betaalde EODHD-request van de acceptatietest.
+toestemming voor de ene betaalde EODHD-request van de acceptatietest. Na R1-F1 tot en met
+R4-F1 in run 156 gecorrigeerd: de jaarsom geldt alleen als elk kwartaal alleen een
+EODHD-waarde heeft. Zonder die eis vond elke review een volgende combinatie met een keuze of
+documentwaarde. Een marge die niet te berekenen is, geeft geen uitzondering meer (R2-F2).
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
@@ -70,15 +73,19 @@ toestemming voor de ene betaalde EODHD-request van de acceptatietest.
   - het boekjaar een jaarwaarde heeft die in een nieuw snapshot telt volgens de bestaande regels
     (inclusief nul, teken en controleblokkades), met een ESEF- of documentwaarde of een keuze voor zo'n waarde (keuze 5),
     en
-  - alle vier kwartalen van dat boekjaar precies één bruikbare EODHD-waarde hebben, zonder twee
-    gelijke waarden onder die vier, en
-  - hun som binnen de marge van keuze 3 ligt van die jaarwaarde.
+  - elk van de vier kwartalen van dat boekjaar alleen een bruikbare EODHD-waarde heeft: geen
+    actuele of bewaarde keuze, geen tweede bron en geen conflict. Heeft één kwartaal meer, dan
+    blijven alle vier zoals ze waren. Onder die vier zijn geen twee waarden gelijk, en
+  - de som van die vier EODHD-waarden binnen de marge van keuze 3 ligt van die jaarwaarde.
   De melding noemt de som, de jaarwaarde en het verschil, en zegt dat de jaarsom het totaal
   bewijst.
 - De marge is de som van de halve afrondingseenheden van de vijf getallen: voor een ESEF-waarde
   0,5·10^(−decimals), voor een ESEF-waarde zonder `decimals` nul, voor een EODHD-waarde 0,5·10⁶,
-  en voor een document- of handmatige waarde nul (geen bekende precisie, dus exact). In alle andere gevallen blijft een
-  kwartaal met één bron `één bron`. Een bestaand snapshot houdt zijn bronregel.
+  en voor een document- of handmatige waarde nul (geen bekende precisie, dus exact). Is een
+  marge niet te berekenen (bijvoorbeeld `decimals` −1000001), dan geldt de jaarsom niet en
+  geeft R3 een conflict met reden, zoals `gross_profit_checks`; nooit een uitzondering. In alle
+  andere gevallen blijft een kwartaal met één bron `één bron`. Een bestaand snapshot houdt zijn
+  bronregel.
 - De kwartaalcontrole R3 (`_quarter_conflicts`) gebruikt dezelfde marge.
 - De eigenaar van de bronregel beschrijft `esef-leidend-3`: besluit 9 in de canonieke validatie
   en de alinea over automatisch tellen in [MVP](../../../project/aimm_mvp.md).
@@ -109,7 +116,9 @@ toestemming voor de ene betaalde EODHD-request van de acceptatietest.
 7. Een nieuw snapshot slaat bronregel `esef-leidend-3` en catalogusversie 8 op; een snapshot van
    vóór de wijziging houdt zijn bronregel, catalogusversie en inhoud.
 8. Een jaaranker met alleen een EODHD-waarde, of vier kwartalen waarvan er twee gelijk zijn,
-   laat de kwartalen `één bron`. Een jaaranker met een controleblokkade ook.
+   laat de kwartalen `één bron`. Een jaaranker met een controleblokkade ook. Netto-omzet 2025
+   uit MA3 met daarnaast een keuze of een documentwaarde voor 2025-Q1: Q2–Q4 blijven
+   `één bron`.
 9. Staat 2025-Q1 al in de kalender, dan toont het scherm alleen de voorstellen Q2–Q4 voor 2025.
    Een kwartaalvoorstel dat na het tonen verouderd is (een overlappend kwartaal is intussen
    vastgelegd), geeft 409 en slaat niets op.
@@ -121,9 +130,11 @@ toestemming voor de ene betaalde EODHD-request van de acceptatietest.
 
 ## Beschermde invarianten
 
-- Een kwartaalwaarde met één bron telt alleen automatisch als de vier kwartalen van een
-  afgesloten boekjaar binnen de marge optellen tot een jaarwaarde die telt en niet alleen uit
-  EODHD komt; uitgangen zijn `leidend` of `één bron`.
+- Een kwartaalwaarde met één bron telt alleen automatisch als elk van de vier kwartalen van een
+  afgesloten boekjaar alleen een EODHD-waarde heeft en die vier binnen de marge optellen tot een
+  jaarwaarde die telt en niet alleen uit EODHD komt; uitgangen zijn `leidend` of `één bron`.
+- Bevestiging en snapshot eindigen bij elke opgeslagen waarde met een resultaat, nooit met een
+  uitzondering.
 - Een kwartaal komt alleen in de kalender na bevestiging door de eigenaar.
 - Een snapshot verandert nooit; een actuele keuze gaat altijd voor op automatisch tellen.
 - Geen migratie en geen nieuwe dependency.
