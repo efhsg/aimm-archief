@@ -5,7 +5,7 @@ rapportages (de importpaden; de API gebruikt de leverancierssleutel alleen voor 
 het aanmaken); `aimm identiteit zoek` zoekt de rapportage-identiteit zonder database en
 slaat niets op. `aimm kalender toon|vastleggen` beheert de boekjaarkalender en
 `aimm bevestiging` toont per begrip en periode of ESEF, EODHD en documenten dezelfde waarde
-geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-2);
+geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-3);
 `aimm waarneming vastleggen|intrekken` beheert handmatige waarnemingen met een
 documentvindplaats, `aimm keuze vastleggen|intrekken` de keuze per begrip en periode en
 `aimm snapshot maken|toon` de onveranderlijke snapshots. `aimm notities herbouw` leidt de

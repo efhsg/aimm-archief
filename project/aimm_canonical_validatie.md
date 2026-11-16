@@ -69,8 +69,11 @@ een Amerikaans aandeel; voor Ahold bruikbaar is daar alleen de vorm.
 ## 2. Minimale Ahold-gegevenslijst
 
 **Perioden (voorstel):** jaarcijfers over de laatste **vijf afgesloten boekjaren**.
-Kwartaalcijfers over de laatste **acht kwartalen**. Balansposten per jaar- en
-kwartaalultimo. Koersen dagelijks over vijf jaar, plus de slotkoers op de peildatum.
+Kwartaalcijfers over de **kwartalen van de laatste twee afgesloten boekjaren**; een kwartaal
+van het lopende boekjaar is niet vereist. Balansposten per **jaarultimo** (het einde van de
+vijf afgesloten boekjaren, ook het einde van Q4); een tussentijdse stand heeft geen
+jaarcijfer om tegen te rekenen (besluit Erwin, 15 november 2026; catalogusversie 8).
+Koersen dagelijks over vijf jaar, plus de slotkoers op de peildatum.
 Dividenden vanaf 2016 (het jaar van de fusie). Grondslag: Bijlage A vraagt historie
 voor een verdedigbaar bereik (A.3), een vergelijking van jaar 1 met recente
 prestaties (A.3) en bij krappe liquiditeit 12–24 maanden per kwartaal (A.6). Fase 3
@@ -96,7 +99,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Rapportagevaluta en verslaggevingsstandaard (EUR, IFRS-EU verwacht) | Per boekjaar | ISO 4217; tekst | D | V |
 | Boekjaarkalender: begin- en einddatum, aantal weken (52/53), kwartaalgrenzen | Per boekjaar en kwartaal in de lijst | Datums; weken | D (EODHD geeft alleen de maand; `filing_date` bevatte tot medio 2023 de echte einddatum, daarna niet) | V |
 
-### Resultatenrekening (5 boekjaren, 8 kwartalen)
+### Resultatenrekening (5 boekjaren, kwartalen van 2 boekjaren)
 
 | Begrip | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|
@@ -116,7 +119,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Winst per aandeel, verwaterd underlying | EUR per aandeel | E ✓ (`Earnings`: 2,67 jaar, 0,73 Q4 = persbericht) | O |
 | Winst per aandeel, gewoon en verwaterd volgens IFRS | EUR per aandeel | D (IFRS verwaterd 2025: € 2,50; EODHD levert dit niet apart) | O |
 
-### Kasstroom (5 boekjaren, 8 kwartalen)
+### Kasstroom (5 boekjaren, kwartalen van 2 boekjaren)
 
 | Begrip | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|
@@ -132,7 +135,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 | Aflossing van schuld, bruto (betaalde kas voor leningen) | EUR | D (ESEF `RepaymentsOfBorrowingsClassifiedAsFinancingActivities`; `netBorrowings` is alleen netto). De netto mutatie van kortlopende schuld valt erbuiten | O |
 | Vrije kasstroom volgens Ahold-definitie | EUR, met definitie | D (persbericht € 2,6 mld; EODHD `freeCashFlow` is onbruikbaar, zie §3) | O (controle tegen eigen berekening) |
 
-### Balans (jaar- en kwartaalultimo)
+### Balans (jaarultimo)
 
 | Begrip | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|
@@ -151,7 +154,7 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 
 | Begrip | Periode/historie | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|---|
-| Uitstaande gewone aandelen exclusief eigen aandelen (S), op balansdatum en actueel | Jaar- en kwartaalultimo; peildatum | Aantal | E→D (`outstandingShares` afgerond op miljoenen; `SharesStats` exact maar zonder datum; basis onbekend) → D voor exacte standen | V |
+| Uitstaande gewone aandelen exclusief eigen aandelen (S), op balansdatum en actueel | Jaarultimo; peildatum | Aantal | E→D (`outstandingShares` afgerond op miljoenen; `SharesStats` exact maar zonder datum; basis onbekend) → D voor exacte standen | V |
 | Gewogen gemiddeld aantal gewone aandelen | 5 jaar | Aantal | D (ESEF: EPS-toelichting, met rekencontrole tegen de getagde NI en gewone EPS) | V |
 | Gewogen gemiddeld aantal aandelen, verwaterd | 5 jaar | Aantal | D (ESEF: EPS-toelichting, met rekencontrole tegen de getagde NI en verwaterde EPS) | V |
 | Eigen aandelen; andere aandelenklassen | Jaarultimo | Aantal | D | O |
@@ -166,8 +169,8 @@ invoer die een concrete berekening nodig heeft, blokkeert die berekening).
 
 | Begrip | Periode/historie | Eenheid/valuta | Bron | V/O |
 |---|---|---|---|---|
-| Segmentcijfers: omzet, underlying bedrijfsresultaat, capex en winkelaantal per segment (verwacht: Verenigde Staten en Europa) | 5 jaar, 8 kwartalen | Segmentvaluta en EUR; aantal | D | V* (kernaanname over omzet en marge) |
-| Vergelijkbare omzetgroei per segment | 8 kwartalen | Fractie | D | O |
+| Segmentcijfers: omzet, underlying bedrijfsresultaat, capex en winkelaantal per segment (verwacht: Verenigde Staten en Europa) | 5 jaar, kwartalen van 2 boekjaren | Segmentvaluta en EUR; aantal | D | V* (kernaanname over omzet en marge) |
+| Vergelijkbare omzetgroei per segment | Kwartalen van 2 boekjaren | Fractie | D | O |
 | Wisselkoers EUR/USD, gemiddeld en ultimo, zoals gebruikt in het verslag | Per periode | Koers met datum en bron | D (eventueel ECB) | V* (segmentvertaling) |
 | Guidance: maatstaf, Ahold-definitie, doelperiode, waarde of bandbreedte, publicatiedatum, bron (voorbeeld 2026: underlying operationele marge rond 4%, vrije kasstroom minstens € 2,3 mld, bruto kas-capex rond € 2,7 mld, boekjaar van 53 weken) | Laatste en vorige versie | Volgens maatstaf | D | O (V* als een aanname erop steunt) |
 | Consensusramingen | Actueel, met datum | Volgens maatstaf | E (`Earnings::Trend`), gelabeld als consensus | O |
@@ -497,6 +500,28 @@ Securities-model mag na deze validatie worden vervangen
    snapshot behoudt zijn eigen bronregel. Documentextractie en kalenderautomatisering
    zijn hiermee niet opgedragen; de bronregel voor automatische documentextractie blijft open.
 
+   **Bronregel `esef-leidend-3`** (besluit Erwin, 15 november 2026; spec "Kwartalen:
+   voorstel in de kalender en tellen via de jaarsom"): een kwartaalstroom met
+   alleen een EODHD-waarde in een afgesloten boekjaar is `leidend` en telt in een nieuw
+   snapshot (de jaarsom), als (1) het boekjaar een jaarwaarde heeft die in een nieuw
+   snapshot telt, gedragen door een ESEF- of documentwaarde of een keuze voor zo'n waarde;
+   (2) elk van de vier kwartalen alleen een bruikbare EODHD-waarde heeft (geen actuele of
+   bewaarde keuze, geen tweede bron, geen conflict; anders blijven alle vier zoals ze waren),
+   zonder twee gelijke onder die vier; en (3) hun som binnen de **marge** ligt van die
+   jaarwaarde. De marge is de som van de halve afrondingseenheden van de vijf getallen: een
+   ESEF-waarde 0,5·10^(−decimals), zonder `decimals` nul; een EODHD-waarde 0,5·10⁶; een
+   document- of handmatige waarde nul. Een verschil gelijk aan de marge sluit aan. Is de
+   marge niet te berekenen (bijvoorbeeld `decimals` −1000001), dan geldt de jaarsom niet en
+   geeft R3 een conflict met reden. De melding noemt som,
+   jaarwaarde, verschil en marge, en zegt dat de jaarsom het totaal bewijst, niet elk
+   kwartaal: twee tegengestelde fouten of verwisselde kwartalen binnen een boekjaar blijven
+   onopgemerkt (restrisico, door Erwin aanvaard). In alle andere gevallen blijft een
+   kwartaal met één bron `één bron`. De kwartaalcontrole R3 (deel 5) gebruikt dezelfde marge.
+   De kwartalen zelf stelt de kalender voor uit het bevestigde boekjaar: begint dat op de
+   eerste en eindigt het op de laatste dag van een maand, dan kwartalen van drie maanden;
+   anders Q1–Q3 elk 13 weken en Q4 de rest. Een kwartaal komt pas in de kalender na
+   bevestiging. Een bestaand snapshot behoudt zijn bronregel.
+
    **Historische grondslag:** vóór deze aanscherping telde ESEF pas bij twee gelijke
    bronsoorten en was ieder bronverschil een conflict. De betekenis van een tag blijft
    per begrip een mappingbesluit:
@@ -552,8 +577,11 @@ eigen lijst. Per snapshot:
    ESEF-waarde telt zonder document als geen controle in haar periode faalt; een gekozen
    EODHD-waarde vraagt nog steeds een gelijke documentwaarde. Sinds `esef-leidend-2` telt
    een automatisch opgenomen EODHD-jaarwaarde zonder andere bron via de bronregel, ook bij
-   verwachte bron E→D; een leveranciersnul blijft onbevestigd. Het snapshot mag onvolledig
-   blijven; een blokkade houdt nooit het hele snapshot tegen.
+   verwachte bron E→D; een leveranciersnul blijft onbevestigd. Sinds `esef-leidend-3` geldt
+   dat ook voor EODHD-kwartalen die via de jaarsom tellen. R3: tellen vier gekozen kwartalen
+   niet binnen de marge van `esef-leidend-3` op tot het gekozen jaar, dan zijn ze
+   conflicterend. Het snapshot mag onvolledig blijven; een blokkade houdt nooit het hele
+   snapshot tegen.
 
 Toets voor F2.7 ([plan van aanpak](aimm_plan_van_aanpak.md)): een volledig
 Ahold-testsnapshot geeft alleen "beschikbaar" voor V. Een bewust onvolledig snapshot

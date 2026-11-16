@@ -157,7 +157,7 @@ function checkLine(check: FilingCheck): string {
 // intrekken openen een blok direct onder de regel; er staat er hooguit één open, en
 // onopgeslagen invoer vraagt eerst bevestiging. Status, wat automatisch telt, controles,
 // aandacht, ontbrekend, vervallen en wat te kiezen is komen van de API (bronregel
-// esef-leidend-2); dit scherm rekent niets zelf.
+// esef-leidend-3); dit scherm rekent niets zelf.
 // `identity` beschrijft de bronidentifiers van het effect; wijzigt die (rapportage-identiteit
 // bevestigd), dan laadt de bevestiging opnieuw, zodat ontbrekende bronnen actueel blijven.
 export function SecurityConfirmation({ securityId, identity = "", onLocked, onReport }: {
@@ -363,7 +363,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
             </tbody>
           </table>
         </div>
-        <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; bij een herpresentatie telt de filing over de laatste verslagperiode. EODHD is daarnaast informatief; zonder ESEF en document telt een EODHD-jaarwaarde automatisch.</p>
+        <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; bij een herpresentatie telt de filing over de laatste verslagperiode. EODHD is daarnaast informatief; zonder ESEF en document telt een EODHD-jaarwaarde automatisch. EODHD-kwartalen van een afgesloten boekjaar tellen automatisch als ze binnen de afronding optellen tot de getelde ESEF- of documentwaarde van het jaar; die jaarsom bewijst het totaal, niet elk kwartaal.</p>
       </>}
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
     </section>

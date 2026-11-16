@@ -615,6 +615,44 @@ def _esef_fact(
     return TaggedFact(None, name, start, end, value, currency, where, f"{concept} {period}")
 
 
+def esef_rounding(payload_text: str, report_id: str) -> dict[tuple[str, str], Decimal | None]:
+    """De halve afrondingseenheid van elk gemapt, niet-dimensionaal feit in een opgeslagen
+    ESEF-levering (esef-leidend-3): 0,5 x 10^(-decimals), zonder `decimals` nul, None als ze
+    niet te berekenen is. De sleutel is
+    (`report_id`, concept en periode zoals in het bronpad van `_esef`); bij twee gelijke
+    feiten telt de nauwkeurigste. De levering is al genormaliseerd; een afwijkende vorm geeft
+    hier geen fout, alleen geen afronding (nul: exact)."""
+    try:
+        payload = parse_payload(payload_text)
+    except InvalidDeliveryError:
+        return {}
+    info = payload.get("documentInfo") if isinstance(payload, dict) else None
+    namespaces = info.get("namespaces") if isinstance(info, dict) else None
+    facts = payload.get("facts") if isinstance(payload, dict) else None
+    if not isinstance(namespaces, dict) or not isinstance(facts, dict):
+        return {}
+    found: dict[tuple[str, str], Decimal | None] = {}
+    for raw in facts.values():
+        dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
+        if not isinstance(dimensions, dict) or not _CORE_ASPECTS.issuperset(dimensions):
+            continue
+        concept, period = dimensions.get("concept"), dimensions.get("period")
+        if not isinstance(concept, str) or not isinstance(period, str):
+            continue
+        if _esef_source(namespaces, concept) is None:
+            continue
+        decimals = raw.get("decimals")
+        valid = decimals if isinstance(decimals, int) and not isinstance(decimals, bool) else None
+        key = (report_id, f"{concept} {period}")
+        try:
+            distance: Decimal | None = _distance(valid)
+        except ArithmeticError:  # decimal: Overflow, bijvoorbeeld decimals -1000001
+            distance = None
+        known = [d for d in (found.get(key, distance), distance) if d is not None]
+        found[key] = min(known, default=None)
+    return found
+
+
 def esef_mapped(namespaces: object, concept: object) -> bool:
     """Het concept staat (op zijn namespace) in de tabel IFRS-ESEF.
 

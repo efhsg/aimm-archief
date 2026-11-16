@@ -117,6 +117,7 @@ from aimm.evidence.contracts import (
     PassageNotFoundError,
     PeriodProposal,
     PriceObservation,
+    QuarterProposal,
     ReportingIdentifier,
     ReportingPeriod,
     ReportingSourceUnavailableError,
@@ -323,16 +324,23 @@ class ReportsImportResponse(BaseModel):
 
 
 class FiscalCalendarResponse(BaseModel):
+    """`proposals` zijn jaarperioden uit ESEF, `quarter_proposals` de voorgestelde kwartalen
+    van de bevestigde boekjaren die nog niet in de kalender staan."""
+
     calendar: list[FiscalPeriod]
     proposals: list[PeriodProposal]
     missing: list[str]
+    quarter_proposals: list[QuarterProposal]
 
 
 class FiscalYearRequest(BaseModel):
+    """Bevestig een voorstel: een boekjaar (standaard) of een kwartaal."""
+
     model_config = ConfigDict(extra="forbid")
     label: StrictStr
     start: date
     end: date
+    kind: Literal["boekjaar", "kwartaal"] = "boekjaar"
 
 
 class DatasetContentResponse(BaseModel):
@@ -538,9 +546,10 @@ class ConfirmationRowResponse(BaseModel):
     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
     als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.
 
-    Bronregel esef-leidend-2, zoals Evidence haar afleidt: `automatic` of de bronsoort van de
+    Bronregel esef-leidend-3, zoals Evidence haar afleidt: `automatic` of de bronsoort van de
     eerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een
-    informatief EODHD-verschil of een herpresentatie met de filing die telt, `checks` de
+    informatief EODHD-verschil, een herpresentatie met de filing die telt of de jaarsom van
+    EODHD-kwartalen, `checks` de
     ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
     blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
     waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."""
@@ -1466,12 +1475,24 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         return FiscalCalendarResponse(
-            calendar=list(view.calendar), proposals=list(view.proposals), missing=list(view.missing)
+            calendar=list(view.calendar),
+            proposals=list(view.proposals),
+            missing=list(view.missing),
+            quarter_proposals=list(view.quarter_proposals),
         )
 
     @router.post("/fiscal-calendar")
     def confirm_period(security_id: UUID, body: FiscalYearRequest) -> FiscalPeriod:
         try:
+            if body.kind == "kwartaal":
+                return use_cases.confirm_fiscal_quarter(
+                    runtime.securities,
+                    runtime.evidence,
+                    security_id,
+                    label=body.label,
+                    start=body.start,
+                    end=body.end,
+                )
             return use_cases.confirm_fiscal_year(
                 runtime.securities,
                 runtime.evidence,

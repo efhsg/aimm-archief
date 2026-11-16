@@ -135,7 +135,7 @@ export async function verifyOverview(page: Page) {
       return route.fulfill({ status: 201, json: {} });
     }
     if (path === `${base}/fiscal-calendar`) await gates.calendar;
-    if (path === `${base}/fiscal-calendar`) return route.fulfill({ json: { missing: [], proposals,
+    if (path === `${base}/fiscal-calendar`) return route.fulfill({ json: { missing: [], proposals, quarter_proposals: [],
       calendar: confirmation.calendar.map((item) => ({ ...item, company_id: securityId, eodhd_key: null,
         recorded_at: at })) } });
     if (path === `${base}/snapshots`) {

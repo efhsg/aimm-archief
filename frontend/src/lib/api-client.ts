@@ -1176,6 +1176,10 @@ export async function getFiscalCalendar(securityId: string, signal: AbortSignal)
     const item = record(value);
     return { start: text(item.start), end: text(item.end), report_ids: list(item.report_ids, text),
       label: text(item.label) };
+  }), quarter_proposals: list(body.quarter_proposals, (value) => {
+    const item = record(value);
+    return { label: text(item.label), start: text(item.start), end: text(item.end), year: text(item.year),
+      rule: text(item.rule) };
   }), calendar: list(body.calendar, (value) => {
     const item = record(value);
     return { ...parseFiscalPeriod(item), company_id: text(item.company_id),
@@ -1188,4 +1192,12 @@ export async function confirmFiscalYear(
 ): Promise<void> {
   await requestJson(`${securityPath(securityId)}/fiscal-calendar`, signal,
     { method: "POST", body: { label, start, end } });
+}
+
+// Een kwartaalvoorstel bevestigen: label en datums precies zoals de API ze voorstelde.
+export async function confirmFiscalQuarter(
+  securityId: string, label: string, start: string, end: string, signal: AbortSignal,
+): Promise<void> {
+  await requestJson(`${securityPath(securityId)}/fiscal-calendar`, signal,
+    { method: "POST", body: { kind: "kwartaal", label, start, end } });
 }

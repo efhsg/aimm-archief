@@ -29,7 +29,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.1.sh`, `scripts/verify-f2.6.sh` | Laag-2-verificatie van identiteit en dossier (F2.1) en de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
-| `scripts/verify-f2.9-live.sh` | Kalender, bevestiging met bronregel esef-leidend-2 (telling vóór en na, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-f2.9-live.sh` | Kalender met kwartaalvoorstellen, bevestiging met bronregel esef-leidend-3 (telling vóór en na, jaarsom van EODHD-kwartalen, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-f2.9-acceptance-live.sh` | Richt de acceptatieomgeving van de werkboom in voor de browsercontrole van F2.9 snapshot: Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024 en het jaarverslag; alleen op aanvraag, zonder sleutel, nooit in de hoofdmap of op aimm-dev |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
@@ -535,8 +535,17 @@ kalender wordt nooit uit datums afgeleid: de eigenaar legt elke periode vast.
 In **Bevestiging** toont het dossier lokale ESEF-jaarvoorstellen met datums en rapportage-ID's.
 Alleen **Periode bevestigen**, met een expliciet boekjaarlabel, voegt een periode toe;
 de EODHD-koppelsleutel blijft leeg. Importeren schrijft geen kalender.
-`GET /api/v1/securities/<id>/fiscal-calendar` leest kalender en voorstellen;
-`POST` bevestigt één actueel voorstel en vervangt geen bestaand label. Deze
+Voor elk bevestigd boekjaar toont de boekjaarkalender in **Bevestiging** de voorgestelde kwartalen die nog niet
+in de kalender staan (`<boekjaar>-Q1` tot en met `-Q4`), met de regel: begint het boekjaar
+op de eerste en eindigt het op de laatste dag van een maand, dan kwartalen van drie maanden;
+anders Q1 tot en met Q3 elk 13 weken vanaf het begin en Q4 de rest. Een voorstel dat een
+bestaand kwartaal overlapt, verschijnt niet. Ook een kwartaal komt alleen na bevestiging in
+de kalender, zonder EODHD-sleutel.
+`GET /api/v1/securities/<id>/fiscal-calendar` leest kalender en voorstellen
+(`proposals` voor boekjaren, `quarter_proposals` voor kwartalen);
+`POST` bevestigt één actueel voorstel (`"kind": "kwartaal"` voor een kwartaal) en vervangt
+geen bestaand label. Een verouderd voorstel of een overlap geeft `409`, een ongeldige
+periode `422`; dan wordt niets opgeslagen. Deze
 commando's en die van [handmatige waarnemingen](#handmatige-waarneming-met-documentvindplaats-f29)
 gebruiken alleen lokale gegevens, zonder leverancier of register:
 
@@ -565,7 +574,7 @@ docker compose run --rm api aimm bevestiging <effect-id>
   kalender. ESEF en documenten koppelen op de echte datums: een stroom aan de periode met
   dezelfde begin- en einddatum (bij ESEF alleen een boekjaar), een stand aan het einde van
   een vastgelegde periode. Niets wordt gekozen of opgeslagen.
-- Met een ESEF-waarde geldt bronregel **esef-leidend-2**: een eenduidige ESEF-waarde is
+- Met een ESEF-waarde geldt bronregel **esef-leidend-3**: een eenduidige ESEF-waarde is
   **leidend** en telt automatisch, of **bevestigd** als EODHD of een document dezelfde
   waarde geeft. Een afwijkende EODHD-waarde is een informatieve melding, geen conflict. Bij
   een herpresentatie tussen filings telt de filing over de laatste verslagperiode; een
@@ -573,8 +582,14 @@ docker compose run --rm api aimm bevestiging <effect-id>
   filing. Een afwijkende actieve documentwaarde is een **conflict**. Zonder ESEF gelden de regels van F2.9: **conflict** (twee waarden
   verschillen, ook binnen EODHD of de documenten), **bevestigd** (minstens twee
   bronsoorten, alle waarden gelijk) of **één bron**. Uitzondering: een EODHD-jaarwaarde
-  zonder andere bron is **leidend** en telt automatisch; een EODHD-kwartaalwaarde blijft
-  **één bron**. Bij een conflict noemt de reden de waarde per bronsoort.
+  zonder andere bron is **leidend** en telt automatisch. Een EODHD-kwartaalwaarde blijft
+  **één bron**, behalve via de jaarsom: tellen de vier EODHD-kwartalen van een afgesloten
+  boekjaar, elk zonder keuze, tweede bron of conflict en zonder twee gelijke, binnen de
+  afrondingsmarge op tot de getelde jaarwaarde van
+  ESEF of een document (ook een keuze daarvoor), dan zijn ze **leidend**. De marge is de som
+  van de halve afrondingseenheden van de vijf getallen (ESEF volgens `decimals`, EODHD een
+  half miljoen, een document nul); de melding zegt dat de jaarsom het totaal bewijst, niet
+  elk kwartaal. Bij een conflict noemt de reden de waarde per bronsoort.
 - De uitvoer begint met de ESEF-controles (zie hieronder). Per combinatie volgen de
   bronwaarden, een informatief EODHD-verschil, de controles over die periode, een
   eventuele blokkade en de toepassing: telt de combinatie in een nieuw snapshot, en heeft

@@ -981,9 +981,10 @@ export interface components {
          *     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
          *     als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.
          *
-         *     Bronregel esef-leidend-2, zoals Evidence haar afleidt: `automatic` of de bronsoort van de
+         *     Bronregel esef-leidend-3, zoals Evidence haar afleidt: `automatic` of de bronsoort van de
          *     eerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een
-         *     informatief EODHD-verschil of een herpresentatie met de filing die telt, `checks` de
+         *     informatief EODHD-verschil, een herpresentatie met de filing die telt of de jaarsom van
+         *     EODHD-kwartalen, `checks` de
          *     ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
          *     blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
          *     waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft.
@@ -1340,7 +1341,11 @@ export interface components {
             /** Report Id */
             report_id?: string | null;
         };
-        /** FiscalCalendarResponse */
+        /**
+         * FiscalCalendarResponse
+         * @description `proposals` zijn jaarperioden uit ESEF, `quarter_proposals` de voorgestelde kwartalen
+         *     van de bevestigde boekjaren die nog niet in de kalender staan.
+         */
         FiscalCalendarResponse: {
             /** Calendar */
             calendar: components["schemas"]["FiscalPeriod"][];
@@ -1348,6 +1353,8 @@ export interface components {
             proposals: components["schemas"]["PeriodProposal"][];
             /** Missing */
             missing: string[];
+            /** Quarter Proposals */
+            quarter_proposals: components["schemas"]["QuarterProposal"][];
         };
         /**
          * FiscalPeriod
@@ -1409,7 +1416,10 @@ export interface components {
             /** Source */
             source: string;
         };
-        /** FiscalYearRequest */
+        /**
+         * FiscalYearRequest
+         * @description Bevestig een voorstel: een boekjaar (standaard) of een kwartaal.
+         */
         FiscalYearRequest: {
             /** Label */
             label: string;
@@ -1423,6 +1433,12 @@ export interface components {
              * Format: date
              */
             end: string;
+            /**
+             * Kind
+             * @default boekjaar
+             * @enum {string}
+             */
+            kind: "boekjaar" | "kwartaal";
         };
         /**
          * FragmentPartResponse
@@ -2047,6 +2063,32 @@ export interface components {
             valid_from: string;
             /** Valid Until */
             valid_until?: string | null;
+        };
+        /**
+         * QuarterProposal
+         * @description Een kwartaal van een bevestigd boekjaar dat nog niet in de kalender staat (keuze 1 van
+         *     de kwartaalspec): begint het boekjaar op de eerste en eindigt het op de laatste dag van
+         *     een maand, dan kwartalen van drie maanden; anders Q1-Q3 elk 13 weken vanaf het begin en
+         *     Q4 de rest. `rule` noemt die regel; bevestigd wordt alleen dit voorstel, zonder
+         *     EODHD-sleutel.
+         */
+        QuarterProposal: {
+            /** Label */
+            label: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Year */
+            year: string;
+            /** Rule */
+            rule: string;
         };
         /**
          * RenameSecurityRequest

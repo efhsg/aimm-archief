@@ -1,11 +1,12 @@
 #!/bin/sh
-# Live-proef F2.9 met bronregel esef-leidend-2 (eigenaartest van .ai/features/esef-leidend en
-# .ai/features/bronregel-automatisch),
+# Live-proef F2.9 met bronregel esef-leidend-3 (eigenaartest van .ai/features/esef-leidend,
+# .ai/features/bronregel-automatisch en .ai/features/kwartalen-automatisch),
 # alleen op aanvraag, in een eigen wegwerpproject met de code van deze werkboom; nooit aimm-dev.
 # Maakt Ahold Delhaize aan met de esef-identifier 724500C9GNBV20UYRX36 en de
 # eodhd-identifier AD.AS op één notering, importeert ESEF-filing 23719 (openbaar register,
 # gratis) en de EODHD-fundamentals (één betaalde data-request) en legt de boekjaren 2025 en
-# 2024 vast. Daarna, vóór elke correctie, de telling (AC10): per status volgens de oude
+# 2024 vast, en via de API hun voorgestelde kwartalen. Daarna, vóór elke correctie, de
+# telling (AC10), zonder kalendertekort over kwartalen: per status volgens de oude
 # regel (herleid uit dezelfde lokale waarden, zonder oude code) en volgens de nieuwe regel,
 # het aantal bruikbare combinaties en de ESEF-only combinaties over 2024. Dan de
 # automatische opname zonder waarneming of keuze, de rekencontrole per boekjaar en een
@@ -15,7 +16,9 @@
 # van een andere dan de getoonde waarde), een snapshot met die keuze, een gratis herimport
 # met hetzelfde snapshot-ID, en het intrekken van keuze en waarneming: ESEF telt weer
 # automatisch en het eerdere snapshot behoudt zijn gekozen waarde. Een EODHD-jaarwaarde zonder
-# ESEF en document (afschrijvingen 2024) telt automatisch (esef-leidend-2). Tot slot weigeringen
+# ESEF en document (afschrijvingen 2024) telt automatisch (esef-leidend-2), en EODHD-kwartalen
+# van netto-omzet die binnen de afrondingsmarge optellen tot het ESEF-jaar ook; die van de
+# operationele kasstroom 2025 niet (esef-leidend-3). Tot slot weigeringen
 # zonder opslag (leidend, bevestigd, zonder reden) via CLI en API, en de snapshotroutes van
 # het dossier: maken, lijst en detail gelijk aan de CLI, een peildatum in de toekomst en een
 # onbekend ID.
@@ -53,6 +56,10 @@ pdf_name=financial-statements-and-sustainability-notes.pdf
 #                                         POST /choices met oorsprong en bronpad van de documentwaarde
 #                                         uit GET /confirmation en de gegeven waarde
 #   telling                               AC10: oude regel (herleid), nieuwe regel en ESEF-only 2024
+#   kwartalen                             bevestigt elk kwartaalvoorstel uit GET /fiscal-calendar
+#                                         via POST /fiscal-calendar; per kwartaal "KWARTAAL <label>
+#                                         <begin> <einde> HTTP <status>", daarna het aantal resterende
+#                                         voorstellen
 #   get <pad>                             GET onder het effect; drukt alleen "HTTP <status>" af
 #   lijst                                 GET /snapshots: per snapshot "SNAPSHOT <id> <samenvatting>"
 #   detail <snapshot-id>                  GET /snapshots/<id>: samenvatting, bronregel en waarden,
@@ -127,6 +134,8 @@ elif command == "overzicht":
         name = row["concept"] + " " + where(row)
         print("REGEL", name, row["status"], "bruikbaar" if row["usable"] else "niet-bruikbaar",
             "aandacht=" + (row["attention"] or "geen"))
+        if row["notice"]:
+            print("MELDING", name, row["notice"])
         for value in row["values"]:
             extra = ""
             if value["observation"]:
@@ -150,6 +159,16 @@ elif command == "kies":
     show(*call("POST", "/choices", {"concept": concept, "period": period, "source": "document",
         "reason": reason, "origin": document["origin"], "source_path": document["source_path"],
         "value": value}))
+elif command == "kwartalen":
+    status, body = call("GET", "/fiscal-calendar")
+    print("HTTP", status)
+    for proposal in body["quarter_proposals"]:
+        answer, _ = call("POST", "/fiscal-calendar", {"kind": "kwartaal", "label": proposal["label"],
+            "start": proposal["start"], "end": proposal["end"]})
+        print("KWARTAAL", proposal["label"], proposal["start"], proposal["end"], "HTTP", answer,
+            "regel:", proposal["rule"])
+    status, body = call("GET", "/fiscal-calendar")
+    print("RESTEREND kwartaalvoorstellen", len(body["quarter_proposals"]))
 elif command == "telling":
     status, body = call("GET", "/confirmation")
     print("HTTP", status)
@@ -232,6 +251,19 @@ run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --la
     fail "vastleggen 2024 exit $rc"
 run dc exec -T api aimm kalender toon "$security_id" || fail "kalender toon exit $rc"
 
+begin "Kalender: kwartaalvoorstellen van 2024 en 2025 bevestigen via de API"
+api kwartalen || fail "kwartalen exit $rc"
+expect "HTTP 200"
+expect "KWARTAAL 2024-Q1 2024-01-01 2024-03-31 HTTP 200"
+expect "KWARTAAL 2024-Q4 2024-09-30 2024-12-29 HTTP 200"
+expect "KWARTAAL 2025-Q1 2024-12-30 2025-03-30 HTTP 200"
+expect "KWARTAAL 2025-Q2 2025-03-31 2025-06-29 HTTP 200"
+expect "KWARTAAL 2025-Q3 2025-06-30 2025-09-28 HTTP 200"
+expect "KWARTAAL 2025-Q4 2025-09-29 2025-12-28 HTTP 200"
+expect "RESTEREND kwartaalvoorstellen 0"
+[ "$(grep -c '^KWARTAAL .* HTTP 200 ' "$out")" = 8 ] || fail "verwacht 8 bevestigde kwartalen"
+run dc exec -T api aimm kalender toon "$security_id" || fail "kalender toon exit $rc"
+
 begin "AC10: telling vóór en na op dezelfde lokale waarden, zonder correcties of keuzes"
 api telling || fail "telling exit $rc"
 expect "HTTP 200"
@@ -239,10 +271,16 @@ expect "TELLING VOOR (oude regel, herleid)"
 expect "TELLING NA"
 expect "WAARDEWINST ESEF-only 2024"
 expect "TELLING-UITKOMST alle-esef-only-bruikbaar winst-positief"
+gaps_line=$(grep -F -- "  RESTEREND kalendertekorten:" "$out")
+[ -n "$gaps_line" ] || fail "geen regel RESTEREND kalendertekorten"
+case $gaps_line in
+    *kwarta*) fail "kalendertekort over kwartalen:$gaps_line" ;;
+esac
+say "KALENDERTEKORT zonder kwartalen:${gaps_line#  RESTEREND kalendertekorten:}"
 
 begin "Bevestiging: ESEF leidend, EODHD informatief, controles per boekjaar"
 run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
-expect "Bronregel esef-leidend-2; controles ("
+expect "Bronregel esef-leidend-3; controles ("
 expect "netto_omzet boekjaar 2025: bevestigd"
 expect "afschrijvingen_amortisatie boekjaar 2024: leidend — EODHD telt automatisch, zonder keuze"
 expect "netto_omzet boekjaar 2024: leidend — ESEF telt automatisch, zonder keuze"
@@ -272,10 +310,22 @@ api overzicht || fail "overzicht exit $rc"
 expect "REGEL resultaat_voor_belasting 2025 leidend bruikbaar aandacht=geen"
 expect "ACTUELE KEUZE resultaat_voor_belasting 2025 geen"
 expect "REGEL netto_omzet 2024 leidend bruikbaar aandacht=geen"
+# Esef-leidend-3: de EODHD-kwartalen van netto-omzet tellen via de jaarsom (MA3), die van de
+# operationele kasstroom 2025 niet: ze tellen 4 mln te laag op (MA4).
+for quarter in 1 2 3 4; do
+    for year in 2024 2025; do
+        expect "REGEL netto_omzet $year-Q$quarter leidend bruikbaar aandacht=geen"
+        expect_regex "^MELDING netto_omzet $year-Q$quarter jaarsom: .* de jaarsom bewijst het totaal"
+    done
+    expect "REGEL operationele_kasstroom 2025-Q$quarter één bron "
+done
+expect_regex "^MELDING netto_omzet 2024-Q1 jaarsom: .*verschil 1000000(\.0+)?, marge 2500000;"
+say "$(grep -F -- "MELDING netto_omzet 2025-Q1 " "$out")"
 expect "KEUZES 0"
 expect "WAARNEMINGEN 0"
 say "AUTO resultaat_voor_belasting 2025: 2895000000 EUR; geen waarneming of keuze"
 say "AUTO netto_omzet 2024: 89356000000 EUR; EODHD-verschil informatief"
+say "JAARSOM netto_omzet 2024-Q1 t/m 2025-Q4: leidend en bruikbaar; operationele_kasstroom 2025-Q1 t/m Q4: één bron"
 say "CONTROLE omzet_kostprijs_brutomarge 2024: geslaagd"
 say "CONTROLE omzet_kostprijs_brutomarge 2025: geslaagd"
 
@@ -291,7 +341,7 @@ expect "  netto_omzet boekjaar 2024: 89356000000.0 EUR — bevestigd: esef 89356
 case $(grep -F -- "  netto_omzet boekjaar 2024: " "$out") in
     *eodhd*) fail "netto_omzet boekjaar 2024 noemt een EODHD-bron in het snapshot" ;;
 esac
-expect "Bronregel esef-leidend-2; controles ("
+expect "Bronregel esef-leidend-3; controles ("
 
 begin "Jaarverslag 2025 downloaden (gratis), hash controleren en via de API toevoegen"
 # argv: URL, verwachte SHA-256, effect-ID, bestandsnaam. Wacht tot de extractie klaar is.
@@ -491,4 +541,4 @@ grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in he
 say "Sleutel niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: bronregel esef-leidend-2 met filing $filing, EODHD-fundamentals $code, telling, controles, documentconflict, keuze, herstel en onveranderlijke snapshots via CLI en API (jaarverslag SHA-256 $pdf_sha)"
+say "VERIFICATIE GESLAAGD: bronregel esef-leidend-3 met filing $filing, EODHD-fundamentals $code, telling, controles, documentconflict, keuze, herstel en onveranderlijke snapshots via CLI en API (jaarverslag SHA-256 $pdf_sha)"

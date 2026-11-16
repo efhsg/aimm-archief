@@ -378,7 +378,7 @@ def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimpor
 
     assert first[0] == 0, first[2]
     assert first[1].startswith(f"Snapshot {first_id} (nieuw): peildatum {_PEILDATUM}, ")
-    assert "catalogusversie 7, onvolledig" in first[1]
+    assert "catalogusversie 8, onvolledig" in first[1]
     values = first_shown.split("Opgenomen waarden (", 1)[1].split("Volledigheid:", 1)[0]
     lines = values.splitlines()[1:]
     # Elke EODHD-jaarwaarde telt (esef-leidend-2); niet het conflict zonder keuze en niet
