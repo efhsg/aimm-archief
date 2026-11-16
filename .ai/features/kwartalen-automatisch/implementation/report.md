@@ -72,3 +72,42 @@ een actuele keuze gaat voor (`snapshot_values` ongewijzigd); geen migratie of de
   valt die samen met de jaarstand; wijkt de kwartaalrij daar af van de jaarrij, dan wordt
   zo'n stand `conflict`. Dat is bestaand F2.9-gedrag dat nu zichtbaar kan worden; de spec
   vraagt hier niets over.
+
+## Herstelronde 1 (R1-F1)
+
+**Startcommit:** `7d5a1e2`. **Herstelcommit:** `95649bd`.
+
+Geschonden regel: de marge van de jaarsom en van R3 is de som van de halve afrondingseenheden
+van de getallen die tellen (Resultaat, Meetbare acceptatie 3 en 6). `_filing_facts` las de
+afronding alleen uit de geselecteerde filings. Een actuele keuze voor de ESEF-waarde van een
+inmiddels vervangen filing telt wel, maar kreeg zo afronding nul. De jaarsom kreeg dan 2 mln
+marge in plaats van 2,5 mln, en R3 een te kleine marge.
+
+Herstel: `_filing_facts` leest de afronding nu uit de actuele levering van elke filing van de
+notering (de laatste niet-mislukte import per filing, dezelfde regel als de selectie). De
+rekencontrole blijft beperkt tot de geselecteerde filings. Jaarsom, R3, bevestiging, overzicht
+en snapshot gebruiken dezelfde `_Inputs.rounding`, dus één wijziging dekt alle paden.
+
+| Bestand | Wijziging |
+|---|---|
+| `backend/src/aimm/evidence/api.py` | `_filing_facts(listing_id, esef)`: afronding over alle filings, controles over de selectie; moduledocstring volgt |
+| `backend/tests/test_kwartalen_integration.py` | Nieuwe test: keuze voor ESEF-filing 25 (na een documentconflict), filing 26 vervangt 25 met een ander bedrag; de kwartalen blijven `leidend` met "verschil 2500000, marge 2500000" |
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Nieuwe test vóór het herstel | `docker compose run --build --rm test pytest -q -m integration tests/test_kwartalen_integration.py -k vervangen` | 1 | `('één bron', False) != ('leidend', True)`: de bevinding gereproduceerd |
+| Gerichte integratietests na het herstel | idem met `tests/test_kwartalen_integration.py tests/test_esef_leidend_integration.py tests/test_snapshot_http_integration.py tests/test_bevestiging_http_integration.py tests/test_keuze_snapshot_integration.py` | 0 | `26 passed` |
+| Backend laag 1 | `ruff format --check .`, `ruff check .`, `mypy`, `lint-imports`, `pytest -q -m "not integration"` (in `backend/`) | 0 | geen bevindingen; `10 kept, 0 broken`; `382 passed` |
+| Selectie | `sh scripts/verify-select.sh 7d5a1e2` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `95649bd` | 0 | `F2.6 VERIFICATIE GESLAAGD`, log `artifacts/verify-f2.6-20261116T011426Z.log` |
+
+`check.sh` en de hele integratiesuite draaide ik niet; die draait de server.
+
+Zelfcontrole: geen nieuwe punten. Correct: normaal geval (keuze op een vervangen filing) in de
+nieuwe test; een filing zonder geslaagde levering levert geen afronding (nul, exact), zoals
+eerder. Consistent: de selectie in `reports` en `_filing_facts` gebruiken dezelfde regel voor
+de actuele levering.
+
+Open punt: R3 met vier gekozen documentkwartalen en een gekozen jaar van een vervangen filing
+heeft geen eigen test. R3 leest dezelfde `_Inputs.rounding` als de jaarsom; die is met de
+nieuwe test gedekt.
