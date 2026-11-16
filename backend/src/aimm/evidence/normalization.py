@@ -446,10 +446,12 @@ def _period_observations(
         keys = [(report_id, source, start, end) for source in mapping.sources]
         if mapping.combination == "terugval":
             keys = next(([key] for key in keys if key in found or key in nils), [])
+        if any(key in nils for key in keys):
+            decided.add(mapping.concept)  # een geraakt nil-feit: geen waarde, ook niet als nul
+            continue
         observation = _combine(mapping, [found.get(key) for key in keys])
         if observation is not None:
             observations.append(observation)
-        if observation is not None or any(key in nils for key in keys):
             decided.add(mapping.concept)
     return observations
 
@@ -1363,8 +1365,8 @@ def _expense_inputs(
 def _block_depreciation(
     where: str, language: str | None, period: _Period, periods: set[_Period], html: str
 ) -> list[_BlockAmount]:
-    """De bedragen van de ene rij afschrijvingen in het blok, per jaarkolom van de
-    dichtstbijzijnde kop erboven; het jaar van het blok is het jaar van zijn einddatum."""
+    """De bedragen van de ene rij afschrijvingen in het blok, per jaarkolom van de jaarkop
+    erboven (`_year_header`)."""
     parser = _TableCells()
     parser.feed(html)
     parser.close()
@@ -1378,33 +1380,27 @@ def _block_depreciation(
         return []
     table, row = matches[0]
     above = sorted(r for t, r in rows if t == table and r < row)
-    headers = [r for r in above if any(_YEAR_LABEL.fullmatch(c[2]) for c in rows[table, r])]
-    if not headers:
+    found = _year_header([rows[table, r] for r in above], period, periods)
+    if found is None:
         return []
-    header = headers[-1]
+    header, labels = found
     units = {
         unit
-        for r in above
-        if r <= header
+        for r in above[: header + 1]
         for cell in rows[table, r]
         if (unit := _unit(cell[2])) is not None
     }
     if len(units) != 1:
         return []
     (currency, scale), english = units.pop(), _english(language)
-    labels = [
-        (c, w, int(text)) for c, w, text in rows[table, header] if _YEAR_LABEL.fullmatch(text)
-    ]
-    years = [label for _, _, label in labels]
     amounts: list[_BlockAmount] = []
-    for column, width, label in labels:
-        at = _earlier_year(period, period[1].year - label, periods)
+    for column, width, at in labels:
         cells = [
             (c, text)
             for c, w, text in rows[table, row]
             if column <= c and c + w <= column + width and text
         ]
-        if years.count(label) != 1 or at is None or len(cells) != 1:
+        if len(cells) != 1:
             continue
         (cell_column, text), amount = cells[0], _amount(cells[0][1], english)
         if amount is None:
@@ -1426,17 +1422,53 @@ def _block_depreciation(
     return amounts
 
 
-def _earlier_year(period: _Period, steps: int, periods: set[_Period]) -> _Period | None:
-    """Het boekjaar `steps` jaren vóór `period`: elk eerder boekjaar eindigt de dag vóór het
-    begin van het volgende en is het enige zo; anders None."""
-    if steps < 0:
+type _Label = tuple[int, int, _Period]  # kolom, breedte en boekjaar van een jaarkop
+
+
+def _year_header(
+    above: Sequence[list[tuple[int, int, str]]], period: _Period, periods: set[_Period]
+) -> tuple[int, list[_Label]] | None:
+    """De jaarkop boven de rij: (index in `above`, kolommen met hun boekjaar).
+
+    Een rij is een jaarkop als elke cel met een getal een jaarlabel is en de labels
+    opeenvolgende jaren zonder dubbele zijn; een rij met een ander getal, zoals een bedrag
+    van vier cijfers, is geen jaarkop. Noemen twee jaarkoppen andere jaren per kolom, dan is
+    het jaar niet eenduidig: None, net als zonder kop. Een kolom telt alleen als haar label
+    één boekjaar aanwijst (`_labelled_year`).
+    """
+    headers: list[tuple[int, list[tuple[int, int, int]]]] = []
+    for index, cells in enumerate(above):
+        numbers = [cell for cell in cells if _CELL_NUMBER.fullmatch(cell[2])]
+        if not numbers or not all(_YEAR_LABEL.fullmatch(text) for _, _, text in numbers):
+            continue
+        years = sorted(int(text) for _, _, text in numbers)
+        if years == list(range(years[0], years[0] + len(years))):
+            headers.append((index, [(c, w, int(text)) for c, w, text in numbers]))
+    if not headers or any(other != headers[-1][1] for _, other in headers):
         return None
-    for _ in range(steps):
-        before = [p for p in periods if p[1] == period[0] - timedelta(days=1)]
-        if len(before) != 1:
-            return None
-        period = before[0]
-    return period
+    index, labels = headers[-1]
+    return index, [
+        (c, w, at)
+        for c, w, label in labels
+        if (at := _labelled_year(label, period, periods)) is not None
+    ]
+
+
+def _labelled_year(label: int, period: _Period, periods: set[_Period]) -> _Period | None:
+    """Het boekjaar met jaarlabel `label`: het enige bekende boekjaar tot en met het blok
+    dat in `label` eindigt en er meer dan de helft van zijn dagen heeft; anders None.
+
+    Ligt een boekjaar grotendeels in het jaar vóór zijn einddatum (februari tot januari),
+    dan noemen ondernemingen het naar het ene of het andere jaar: geen eenduidig label.
+    """
+    matches = [
+        (start, end)
+        for start, end in periods | {period}
+        if end <= period[1]
+        and end.year == label
+        and 2 * ((end - max(start, date(label, 1, 1))).days + 1) > (end - start).days + 1
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _unit(text: str) -> tuple[str, int] | None:

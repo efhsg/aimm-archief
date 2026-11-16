@@ -27,9 +27,9 @@ Y2025, Y2024 = date(2025, 12, 28), date(2024, 12, 29)
 CELL_2025 = f'{BLOCK} {YEAR} tabel 1 rij 4 kolom 2 cel "3,586" \N{MULTIPLICATION SIGN} 10^6'
 
 
-def block(html: str, language: str | None = "en") -> dict[str, Any]:
+def block(html: str, language: str | None = "en", period: str = YEAR) -> dict[str, Any]:
     """Het tekstblok met de kosten naar aard, zoals xBRL-JSON het levert: geen eenheid."""
-    dimensions = {"concept": BLOCK, "entity": f"scheme:{LEI}", "period": YEAR}
+    dimensions = {"concept": BLOCK, "entity": f"scheme:{LEI}", "period": period}
     if language is not None:
         dimensions["language"] = language
     return {"value": html, "dimensions": dimensions}
@@ -154,6 +154,33 @@ def test_twijfel_in_het_tekstblok_geeft_geen_afschrijvingen(facts: list[dict[str
     assert found(DA, *YEARS, *facts) == {}
 
 
+def test_alleen_de_jaarkop_wijst_het_jaar_aan() -> None:
+    """Een tussenrij met een getal van vier cijfers is geen jaarkop."""
+    html = table(
+        ("Number of stores ", "1000", "2025"),
+        ("Depreciation and amortization ", "3,586", "3,477"),
+    )
+
+    result = found(DA, *YEARS, block(html))
+
+    assert {key: value for key, (value, _) in result.items()} == {
+        Y2025: Decimal(3586000000),
+        Y2024: Decimal(3477000000),
+    }
+
+
+def test_boekjaar_van_februari_tot_januari_heeft_geen_eenduidig_jaar() -> None:
+    """Boekjaar 2024 tot 31 januari 2025 heet bij de een 2024, bij de ander 2025."""
+    current = "2024-02-01T00:00:00/2025-02-01T00:00:00"
+    prior = "2023-02-01T00:00:00/2024-02-01T00:00:00"
+    html = table(("Depreciation and amortization ", "400", "300")).replace(
+        "2025 </td><td>2024", "2024 </td><td>2023"
+    )
+    years = (fact("Revenue", "1", current), fact("Revenue", "1", prior))
+
+    assert found(DA, *years, block(html, period=current)) == {}
+
+
 def test_vorig_jaar_zonder_aansluitende_jaarduur_telt_niet() -> None:
     result = found(DA, fact("Revenue", "92352000000"), block(AHOLD))
 
@@ -194,6 +221,7 @@ def test_netto_inkoop_is_inkoop_min_getagde_uitgifte() -> None:
     alone = found("inkoop_eigen_aandelen", purchase)
     issued = found("inkoop_eigen_aandelen", purchase, fact("ProceedsFromIssuingShares", "8000000"))
     issue_only = found("inkoop_eigen_aandelen", fact("ProceedsFromIssuingShares", "8000000"))
+    issue_nil = found("inkoop_eigen_aandelen", purchase, fact("ProceedsFromIssuingShares", None))
 
     assert alone == {
         Y2025: (Decimal(1008000000), f"ifrs-full:PaymentsToAcquireOrRedeemEntitysShares {YEAR}")
@@ -204,3 +232,4 @@ def test_netto_inkoop_is_inkoop_min_getagde_uitgifte() -> None:
         f"ifrs-full:ProceedsFromIssuingShares {YEAR}",
     )
     assert issue_only == {}
+    assert issue_nil == {}  # een getagde nil is geen nul
