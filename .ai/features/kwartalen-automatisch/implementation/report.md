@@ -179,3 +179,45 @@ faalgeval in de nieuwe test. Consistent: dezelfde keuze-of-bevestigde waarde als
 
 Open punt: R3-F2 (middel, niet blokkerend; `decimals` −1000001 geeft `Decimal.Overflow` in
 `normalization.py`) valt buiten deze herstelopdracht en is niet aangepakt.
+
+## Herstelronde R4 (R4-F1, R4-F2)
+
+**Startcommit:** `23a2d58`; daarna `main` (18cea9a, gecorrigeerde spec) gemerged in `e283201`.
+**Herstelcommit:** `db8b870`.
+
+R4-F1 en de eerdere R1-F1 tot en met R3-F1 hadden één oorzaak: de jaarsom rekende met
+gekozen, bevestigde of vervangen kwartalen. Volgens de gecorrigeerde spec geldt de jaarsom
+alleen als elk van de vier kwartalen alleen een bruikbare EODHD-waarde heeft. Een actuele of
+bewaarde keuze, een tweede bron of een conflict sluit het hele boekjaar uit; alle vier blijven
+dan zoals ze waren. De som telt de vier EODHD-waarden; de marge is de afronding van het
+jaaranker plus 4 × 0,5 mln. `_quarter_taken` en de documentbevestiging in `_eodhd_quarter` zijn
+weg. Het jaaranker (ook een keuze voor de ESEF- of documentwaarde) is ongewijzigd.
+
+R4-F2: `esef_rounding` vangt de `Decimal.Overflow` van `decimals` −1000001 af en legt de
+afronding vast als `None` (niet te berekenen); bij twee gelijke feiten telt het berekenbare.
+`source_rounding`, `value_rounding` en `Observation.rounding` geven `None` door. De nieuwe
+`_margin` geeft `None` bij een onbekende afronding of een overlopende som. Dan geldt de jaarsom
+niet en geeft R3 een conflict met reden "marge niet te berekenen met de precisie van deze
+waarden", zoals `gross_profit_checks`.
+
+| Bestand | Wijziging |
+|---|---|
+| `backend/src/aimm/evidence/completeness.py` | `with_annual_sum` vereenvoudigd: een keuze voor het kwartaal (zelfde periode, of zelfde label met andere datums) of een niet-EODHD-waarde sluit het boekjaar uit; `_quarter_taken` verwijderd; `_margin`; R3 met conflict bij een onberekenbare marge |
+| `backend/src/aimm/evidence/normalization.py` | `esef_rounding` zonder uitzondering bij een overlopende afronding |
+| `backend/src/aimm/evidence/contracts.py`, `api.py` | `Observation.rounding` en het afrondingstype staan `None` toe |
+| `backend/tests/test_kwartalen_automatisch.py` | De twee tests met documentbevestigde kwartalen in de jaarsom vervallen (spreken MA8 tegen). Nieuw: MA8 met keuze, documentwaarde of verlopen keuze voor Q1 (Q2–Q4 `één bron`), en `decimals` −1000001 (geen uitzondering, geen jaarsom, R3-conflict met reden) |
+| `project/aimm_canonical_validatie.md`, `README.md` | Besluit 9 en de README-alinea volgen de gecorrigeerde regel |
+
+| Controle | Commando | Exit | Uitkomst |
+|---|---|---|---|
+| Unit-tests backend | `uv run --locked pytest -q -m "not integration"` (in `backend/`) | 0 | `386 passed, 160 deselected` |
+| Laag 1 backend | `ruff format --check .`, `ruff check .`, `mypy`, `lint-imports` | 0 | geen bevindingen; `106 source files`; `10 kept, 0 broken` |
+| Gerichte integratietests | `docker compose run --build --rm test pytest -q -m integration tests/test_kwartalen_integration.py tests/test_esef_leidend_integration.py tests/test_snapshot_http_integration.py` | 0 | `13 passed`, log `artifacts/r5-integratie-20261116T014412Z.log` |
+| Selectie | `sh scripts/verify-select.sh 23a2d58` | 0 | `check.sh`, `test`, `verify-f2.6.sh` |
+| F2.6 | `sh scripts/verify-f2.6.sh` op `db8b870` | 0 | `F2.6 VERIFICATIE GESLAAGD`, log `artifacts/verify-f2.6-20261116T014509Z.log` |
+
+`check.sh` en de volledige integratiesuite draait de server; de live-acceptatietest
+(`verify-f2.9-live.sh`) hoort bij de acceptatiefase en is niet gedraaid.
+
+Zelfcontrole: 1 punt hersteld (Correct: een verlopen keuze met andere kwartaaldatums sloot het
+boekjaar eerst niet uit; nu ook op label). Compleet: `grep _quarter_taken` vindt niets meer.
