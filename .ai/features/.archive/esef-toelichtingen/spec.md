@@ -19,7 +19,7 @@ acceptatietest. Na de specreview (R01–R06) dezelfde dag aangepast: de schuld i
 gehaald (te smalle definitie), de afschrijvingen komen uit het gepubliceerde totaal, en de keuzes
 volgen de bronregel `esef-leidend-2`. Na R1–R5 in run 163 is de afleiding uit het tekstblok geschrapt (te broos;
 besluit Erwin 16 november).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
