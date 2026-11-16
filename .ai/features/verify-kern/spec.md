@@ -68,8 +68,8 @@ acceptatietest.
 2. `sh scripts/check.sh` geeft exit 0, inclusief `verify-select.sh --check`.
 3. Elk verify-script dat `verify-select.sh` voor deze diff selecteert, geeft exit 0.
 4. `verify-1b.sh` duurt volgens het log van de run uit Meetbare acceptatie 3 ten minste 90 s
-   korter dan zijn laatste geslaagde run in `artifacts/` vóór deze wijziging. Geen extra run
-   voor deze meting.
+   korter dan de referentie van 253 s (de kortste van de laatste drie geslaagde runs vóór deze
+   wijziging, uit de inventarisatie van 16 november 2026). Geen extra run voor deze meting.
 5. De regels van `verify-select.sh` koppelen de paden uit Resultaat zoals daar beschreven.
 
 ## Beoordeelbare acceptatie
