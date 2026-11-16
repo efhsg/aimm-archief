@@ -3,23 +3,16 @@
 **Doel:** AIMM leest cijfers uit documenten met Codex of met Claude, allebei op Erwins
 abonnement, en dat werkt op `aimm-dev` zelf. De keuze van de provider is één
 configuratiewaarde; de controle met vaste regels blijft voor beide gelijk.
-**Aanleiding:** na de release van run 164 (16 november 2026) werkt cijfers lezen op `aimm-dev`
-niet:
-- `aimm-dev` draait op de agent-Engine (`unix:///run/pma-docker/docker.sock`), maar de login en
-  de live-proef liepen op de standaard-Engine van de host;
-- de api van `aimm-dev` koppelt het lege projectvolume `aimm-dev-codex`, omdat de `.env` van main
-  de regels `AIMM_CODEX_VOLUME` en `AIMM_CODEX_EXTERNAL` mist.
-Daarnaast wil Erwin beide providers ondersteunen. Het chatontwerp (§1) voorziet daarin: "Claude
-volgt via dezelfde kleine adaptergrens".
+**Aanleiding:** Erwin wil beide providers ondersteunen; het chatontwerp (§1) voorziet daarin:
+"Claude volgt via dezelfde kleine adaptergrens". Na de release van run 164 werkte cijfers lezen
+op `aimm-dev` eerst niet, omdat de login op de verkeerde Docker-Engine stond en de `.env` van
+main de volumeregels miste. Dat is op 16 november 2026 buiten deze spec hersteld: `aimm-dev`
+koppelt nu `aimm-codex` op de agent-Engine.
 **Sluit:** geen acceptatie-ID; een deel van F5.1 voor Claude (login en één beurt).
 **Status:** opgesteld op 16 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
-live-proef. Na de specreview (AP-01–AP-07) dezelfde dag aangescherpt: bewijs per provider-run,
-het herstel van de `.env` van main, `latest` bij herbouw, vervangen van een verlopen token, de
-provider van oude runs, een vaste lijst van Codex-features vóór elke beurt en één weigerregel.
-Na de tweede review (AP2-01–AP2-12) dezelfde dag verder aangescherpt; AP2-13 (inkorten van de
-keuzes) is niet overgenomen. Na de derde review (AP3-01–AP3-04): het herstel van Codex op
-`aimm-dev` gebeurt vóór de bouw, buiten deze spec; stap 4 van de acceptatietest is vervallen.
+live-proef. Daarna aangescherpt na drie specreviews (AP, AP2, AP3) en een eigen toets op
+16 en 17 november; de rapporten staan onder `artifacts/spec-review/ai-providers/`.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 **Referentie:** PromptManager, `yii/services/ai/providers/ClaudeCliProvider.php`
 (`buildCommand`, `getProcessEnv`) en `ClaudeUsageIdentity.php` (`unsupported`).
@@ -64,8 +57,7 @@ keuzes) is niet overgenomen. Na de derde review (AP3-01–AP3-04): het herstel v
   - De build controleert het binaire bestand op de SHA-256 uit dezelfde officiële bron. Ontbreekt
     die controlesom of wijkt ze af, dan faalt de build.
   - De laag met de CLI's blijft in de buildcache tot een nieuw build-argument
-    `AIMM_AI_CLI_REFRESH` haar ververst. Zonder verlies van de cache houdt een gewone deploy dus
-    de versie; bij cacheverlies bepaalt de build opnieuw de nieuwste (keuze 4).
+    `AIMM_AI_CLI_REFRESH` haar ververst (keuze 4).
   - Het chatontwerp (§1 en §5) noemt nog gepinde CLI's; het krijgt keuze 4 als afwijking.
 - **Bijwerken met één commando.** `sh scripts/update-ai-clis.sh` schrijft `AIMM_AI_CLI_REFRESH`
   met het huidige tijdstip in `.env` (een bestaande regel wordt vervangen), zodat ook een latere
@@ -74,15 +66,17 @@ keuzes) is niet overgenomen. Na de derde review (AP3-01–AP3-04): het herstel v
   werkt op elke host met een eigen `.env`; voor `aimm-dev` met `DOCKER_HOST` naar de agent-Engine,
   zoals bij de deploy.
 - **Vaste lijst van Codex-features.** Vóór de eerste beurt van een CLI-versie leest de
-  Codex-adapter `codex features list` met haar eigen vlaggen. Staat er een feature aan die niet in
-  een vaste lijst van toegestane features staat (features zonder tool, zoals `fast_mode`), dan
-  start geen beurt: de run mislukt met de reden "onbekende Codex-feature: <naam>". Mislukt
-  `codex features list` zelf of is de uitvoer onleesbaar, dan start ook geen beurt en mislukt de
-  run met de reden "Codex-features onbekend". De uitkomst geldt per CLI-versie en per proces. De
-  lijst staat in de adapter en is afgeleid van de versie van de bouw; `unified_exec` staat erin,
-  want het bleef aan ondanks `--disable unified_exec` en `-c features.unified_exec=false`
-  (controle 16 november 2026, CLI 0.169.0) en heeft zonder `shell_tool` geen tool. Claude heeft deze
-  controle niet nodig: `--tools ""` is al een lege lijst van toegestane tools.
+  Codex-adapter `codex features list` met haar eigen vlaggen. Elke aanstaande feature die niet in
+  een vaste lijst van toegestane features staat (features zonder tool, zoals `fast_mode`), zet de
+  adapter uit met een extra `--disable <naam>`; daarna leest hij de lijst opnieuw. Een nieuwe
+  CLI-versie met nieuwe features werkt zo zonder codewijziging. Staat er daarna nog een feature
+  buiten de lijst aan, dan start geen beurt: de run mislukt met de reden "Codex-feature niet uit
+  te zetten: <naam>". Mislukt `codex features list` zelf of is de uitvoer onleesbaar, dan start
+  ook geen beurt en mislukt de run met de reden "Codex-features onbekend". De uitkomst geldt per
+  CLI-versie en per proces. `unified_exec` staat in de lijst, want het bleef aan ondanks
+  `--disable unified_exec` en `-c features.unified_exec=false` (controle 16 november 2026, CLI
+  0.169.0) en heeft zonder `shell_tool` geen tool. Claude heeft deze controle niet nodig:
+  `--tools ""` is al een lege lijst van toegestane tools.
 - **Claude-adapter.** Een tweede implementatie van de poort `FigureReader`, naast de
   Codex-adapter. Ze draait één beurt `claude -p` met de vraag via stdin en deze vlaggen:
   - `--output-format json` en `--json-schema` met hetzelfde schema als Codex;
@@ -100,7 +94,9 @@ keuzes) is niet overgenomen. Na de derde review (AP3-01–AP3-04): het herstel v
   De adapter leest het eindresultaat van `--output-format json`. De run slaagt alleen als
   `is_error` onwaar is, `permission_denials` leeg is en `structured_output` voldoet aan het schema;
   anders mislukt de run, zonder waarneming. Het aantal beurten (`num_turns`) is geen criterium,
-  omdat onbekend is of `--json-schema` daar een beurt aan toevoegt.
+  omdat onbekend is of `--json-schema` daar een beurt aan toevoegt. De veldnamen volgen de
+  uitvoer van de gebouwde CLI-versie; een korte proef bij de bouw bevestigt ze, en het verslag
+  noemt ze.
   Redenen bij falen zijn vaste eigen teksten, zoals bij Codex; de run bewaart geen tekst van de
   CLI. Een fout van de CLI met een authenticatiefout (HTTP 401 of 403, of een verlopen of
   ingetrokken token volgens het resultaat) geeft "Claude-login verlopen of ingetrokken"; elke
@@ -115,13 +111,16 @@ keuzes) is niet overgenomen. Na de derde review (AP3-01–AP3-04): het herstel v
   geen beurt is uitgevoerd. Kan de adapter de versie niet bepalen, dan mislukt de run met een
   reden. Het dossier toont bij de run
   de provider en het model.
+- **Instellingen naar de api.** `compose.yaml` geeft `CLAUDE_CODE_OAUTH_TOKEN`, `AIMM_AI_PROVIDER`
+  en `AIMM_CLAUDE_MODEL` uit `.env` alleen door aan de dienst `api`, niet aan `web`, `backup` of
+  `migrate`.
 - **Codex op de juiste Engine.**
   - `docker/setup-env.sh` zet voor de hoofdmap `AIMM_CODEX_VOLUME=aimm-codex` en
     `AIMM_CODEX_EXTERNAL=true`, zodat `aimm-dev` het loginvolume koppelt.
   - `.env.example` en de README noemen dit, met `AIMM_AI_PROVIDER` en `CLAUDE_CODE_OAUTH_TOKEN`.
   - De README noemt het login-commando voor de agent-Engine.
-  - `setup-env.sh` raakt een bestaande `.env` niet aan. De `.env` van main kreeg de twee regels
-    al vóór de bouw (16 november 2026), met een deploy; dat valt buiten deze spec.
+  - `setup-env.sh` raakt een bestaande `.env` niet aan; de `.env` van main heeft de twee regels al
+    (zie Aanleiding).
 - **Token in een worktree.** `.promptmanager/compose-setup.sh` geeft een worktree naast de
   EODHD-sleutel ook de laatste niet-lege `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de hoofdmap,
   op dezelfde manier en zonder de waarde te tonen. `.claude/rules/security.md` noemt beide. Dit
@@ -151,8 +150,9 @@ keuzes) is niet overgenomen. Na de derde review (AP3-01–AP3-04): het herstel v
    reden, zonder waarneming en zonder tekst van de CLI. Een authenticatiefout geeft "Claude-login
    verlopen of ingetrokken". Na de migratie hebben bestaande runs `codex`; een run die mislukt
    vóór de beurt, houdt de gekozen provider, en de CLI-versie als de adapter die al bepaalde.
-4. Meldt `codex features list` een aanstaande feature buiten de vaste lijst, dan start geen beurt
-   en eindigt de run `mislukt` met de naam van die feature. Mislukt `codex features list` zelf, dan
+4. Meldt `codex features list` een aanstaande feature buiten de vaste lijst, dan zet de adapter die
+   uit en start de beurt. Blijft zo'n feature na het uitzetten aan, dan start geen beurt en eindigt
+   de run `mislukt` met de naam van die feature. Mislukt `codex features list` zelf, dan
    start ook geen beurt en eindigt de run `mislukt` met een reden.
 5. Live, op de agent-Engine, met `--provider beide`: de run van Codex en de run van Claude
    accepteren elk zelf de vier waarden van de documentcijfers-spec (underlying op p. 6 of p. 30):
@@ -173,8 +173,9 @@ keuzes) is niet overgenomen. Na de derde review (AP3-01–AP3-04): het herstel v
 - Er is geen API-sleutelroute en geen fallback naar een andere provider. Mislukt de gekozen
   provider, dan mislukt de run.
 - De controle per waarde en de bronregels zijn dezelfde, welke provider ook leest.
-- Een beurt van Codex start alleen als `codex features list` slaagt en alle aanstaande features in
-  de vaste lijst staan; uitgangen: de beurt, of een mislukte run met een reden.
+- Een beurt van Codex start alleen als `codex features list` slaagt en, na het uitzetten van
+  onbekende features, alle aanstaande features in de vaste lijst staan; uitgangen: de beurt, of
+  een mislukte run met een reden.
 - Een CLI komt alleen in de image na een geslaagde SHA-256-controle tegen de officiële bron;
   uitgangen: de image met die CLI, of een mislukte build.
 - Een snapshot verandert nooit.
