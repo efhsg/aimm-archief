@@ -12,7 +12,7 @@ ESEF-jaar: 573 + 464 = 1.037 mln (2024) en 611 + 459 = 1.070 mln (2025).
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
 acceptatietest. Na de specreview (NK-01 deels, NK-02 afgewezen) is het grensgeval van de marge
 toegevoegd.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
@@ -55,8 +55,8 @@ toegevoegd.
 - Het scherm Bevestiging toont een afgeleide nul als zodanig, met de melding; `aimm bevestiging`
   ook.
 - De eigenaar van de bronregel beschrijft `esef-leidend-4`: besluit 9 in de
-  [canonieke validatie](../../../project/aimm_canonical_validatie.md) en de alinea over
-  automatisch tellen in [MVP](../../../project/aimm_mvp.md).
+  [canonieke validatie](../../../../project/aimm_canonical_validatie.md) en de alinea over
+  automatisch tellen in [MVP](../../../../project/aimm_mvp.md).
 - `scripts/verify-f2.9-live.sh` verwacht de uitkomst van Meetbare acceptatie 1 voor Ahold.
 
 ## Meetbare acceptatie
