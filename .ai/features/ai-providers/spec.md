@@ -109,8 +109,7 @@ live-proef. Daarna aangescherpt na drie specreviews (AP, AP2, AP3) en een eigen 
   De adapter legt de CLI-versie (`--version`) vast zodra hij haar bepaalt, vóór de beurt; een run
   die faalt voordat de adapter aan de beurt is, heeft geen versie. Het model blijft leeg zolang
   geen beurt is uitgevoerd. Kan de adapter de versie niet bepalen, dan mislukt de run met een
-  reden. Het dossier toont bij de run
-  de provider en het model.
+  reden. Het dossier toont bij de run de provider en het model.
 - **Instellingen naar de api.** `compose.yaml` geeft `CLAUDE_CODE_OAUTH_TOKEN`, `AIMM_AI_PROVIDER`
   en `AIMM_CLAUDE_MODEL` uit `.env` alleen door aan de dienst `api`, niet aan `web`, `backup` of
   `migrate`.
@@ -124,7 +123,8 @@ live-proef. Daarna aangescherpt na drie specreviews (AP, AP2, AP3) en een eigen 
 - **Token in een worktree.** `.promptmanager/compose-setup.sh` geeft een worktree naast de
   EODHD-sleutel ook de laatste niet-lege `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de hoofdmap,
   op dezelfde manier en zonder de waarde te tonen. `.claude/rules/security.md` noemt beide. Dit
-  geldt vanaf de volgende worktree; die van deze run krijgt het token met de hand (stap 2).
+  geldt vanaf de volgende worktree; die van deze run krijgt het token met de hand (Acceptatietest
+  eigenaar, stap 3).
 - **Live-proef.** `scripts/verify-documentcijfers-live.sh` krijgt `--provider codex|claude|beide`
   (standaard `beide`):
   - Met `beide` draait één import, dus één betaalde EODHD-request. Daarna leest het script het
@@ -155,9 +155,9 @@ live-proef. Daarna aangescherpt na drie specreviews (AP, AP2, AP3) en een eigen 
    de run `mislukt` met de naam van die feature. Mislukt `codex features list` zelf, dan
    start ook geen beurt en eindigt de run `mislukt` met een reden.
 5. Live, op de agent-Engine, met `--provider beide`: de run van Codex en de run van Claude
-   accepteren elk zelf de vier waarden van de documentcijfers-spec (underlying op p. 6 of p. 30):
-   het script telt per provider alleen waarnemingen met de `run_id` van die run, na intrekken van
-   de vorige. Het toont per provider de regels en eindigt met exit 0. Geen token of sleutel staat in een log.
+   accepteren elk zelf de vier waarden van de documentcijfers-spec (underlying op p. 6 of p. 30),
+   geteld zoals Resultaat → Live-proef beschrijft. Het script toont per provider de regels en
+   eindigt met exit 0. Geen token of sleutel staat in een log.
 6. De live-proef bouwt de image zonder vastgezette versie, met een nieuwe waarde voor
    `AIMM_AI_CLI_REFRESH`, en toont per CLI de versie. Die is gelijk aan de nieuwste release in de
    officiële bron op het moment van de build.
@@ -182,16 +182,23 @@ live-proef. Daarna aangescherpt na drie specreviews (AP, AP2, AP3) en een eigen 
 
 ## Acceptatietest eigenaar
 
-1. Erwin maakt eenmalig de Codex-login op de agent-Engine:
-   `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-documentcijfers-live.sh --login`.
-   Verwacht: de CLI meldt een geslaagde login.
-2. Erwin maakt eenmalig een Claude-token met `claude setup-token` en zet het als
-   `CLAUDE_CODE_OAUTH_TOKEN` in de `.env` van main. Verwacht: de CLI toont het token één keer.
+De Codex-login en het Claude-token bestaan al (16 november 2026); stap 1 en 2 controleren ze
+alleen. Faalt een van beide, dan maakt Erwin de login opnieuw met
+`DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-documentcijfers-live.sh --login`
+of een nieuw token met `claude setup-token`.
+
+1. De agent draait
+   `DOCKER_HOST=unix:///run/pma-docker/docker.sock docker run --rm -v aimm-codex:/data/codex -e CODEX_HOME=/data/codex --entrypoint codex aimm-dev-backend login status`.
+   Verwacht: `Logged in using ChatGPT`.
+2. De agent draait met het token uit de `.env` van de worktree
+   `CLAUDE_CONFIG_DIR=$(mktemp -d) CLAUDE_CODE_OAUTH_TOKEN="$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' .env | tail -n 1)" claude -p "Antwoord alleen: ok" --tools ""`
+   in de worktree. Verwacht: `ok`.
 3. De agent draait
    `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-documentcijfers-live.sh`
    op de branchcode, met `EODHD_API_KEY` en `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de
    worktree. Die worktree is gemaakt met de versie van `compose-setup.sh` op main, die het token
-   nog niet kopieert; Erwin zet het daarom met dezelfde regel in de `.env` van de worktree.
+   nog niet kopieert; Erwin zet het daarom vóór stap 2 met dezelfde regel in de `.env` van de
+   worktree.
    Verwacht: exit 0 en de regels van Meetbare acceptatie 5 en 6. `scripts/update-ai-clis.sh` draait
    pas na de release, in de hoofdmap; `deploy.sh` weigert in een worktree.
 
