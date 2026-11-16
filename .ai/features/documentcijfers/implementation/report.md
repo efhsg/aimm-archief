@@ -163,16 +163,8 @@ als duizendtal gezien, `income1 994`; de bindingscontrole begint nu na het label
 
 ## Open punten
 
-- De binding wijst een getal af als er na normalisatie op één spatie een ander getal staat
-  waarmee het samen een geldig getal vormt, zoals `994` en `870` in `Revenue  994  870`; ook
-  als `pdftotext -layout` de kolommen met meer spaties scheidde. Dat is dubbelzinnig met
-  `994 870` als één getal; zo'n waarde wordt afgewezen, nooit fout gelezen. Kolommen met
-  getallen als `1,234` of met ` | ` (HTML-tabellen) blijven geldig. Of dit in Ahold-tabellen
-  waarden kost, toont de live-proef.
-- Ook een min-teken of haakje op één spatie voor het getal wijst af (`− 56`, `( 56 )`), net als
-  een getoonde tekst `−56` als de bron `− 56` toont.
-- MA 7 op het Ahold-rapport is na deze wijziging niet opnieuw lokaal nagelopen: `web-fetch`
-  weigert een PDF. De live-proef in de acceptatiefase toetst het.
+- De eerdere open punten over kolomgrenzen, losse tekens en de lokale MA7-proef zijn
+  opgelost in herstelronde 4, hieronder.
 
 - `check.sh` en de volledige integratiesuite draait de server; niet lokaal gedraaid.
 - De live-proef (MA 7, Acceptatietest stap 1–3) is niet gedraaid: die vraagt Erwins
@@ -211,10 +203,80 @@ Start op `15935b0`; codecommit `cbb6ba4`.
 | `uv run pytest -q tests/test_documentcijfers.py` | 0 | 28 passed |
 | `sh scripts/verify-select.sh 15935b0` | 0 | alleen `check.sh` en `test`; beide draait de server |
 
-Open punt: op een regel die met `,` of `.` groepeert, wordt een spatie niet meer als
+Historisch open punt (opgelost in herstelronde 4): op een regel die met `,` of `.` groepeert, werd een spatie niet meer als
 duizendtalscheiding gezien. Een regel die beide notaties mengt (`1 234   5,678`) kan dus `234`
 binden. De getalnotatie van de spec leest `5,678` zelf als duizendtal; zo'n regel is in één
 document niet te verwachten.
 
 Zelfcontrole: 1 punt hersteld (Correct: een te lange testregel na de eerste commit; commit
 aangepast).
+
+
+## Herstelronde 4 — hele cellen uit de ruwe layout
+
+Startcommit: `8c9034b3213cf10519e1b7663f2597ecb8816f85`.
+Geaccepteerde spec ongewijzigd, SHA-256
+`9ff0afd8242eee1ffabdcc1abe0abbf83c103000429481a8e6c2f35501f7bb54`.
+
+**Eigenaarsbesluit R4-F1:** herken cellen vóór normalisatie, met twee of meer
+witruimtetekens (ook tabs) als kolomgrens. Eén witruimteteken, ook U+00A0 en U+202F,
+blijft binnen het getal. Alleen een hele geldige cel levert een getal. De vergelijking
+negeert teken en haakjes; het teken komt uit de cel, met behoud van de catalogusafspraak
+voor niet-negatieve begrippen. Daarmee vervallen de eerdere afwijsverwachtingen voor
+`Profit − 56` met voorstel `56` en voor de afzonderlijke cel `234` in `Net sales 1  234`.
+De eerste levert bij vrij teken −56; de tweede is volgens dit besluit een losse kolom.
+
+**Wijzigingen:**
+
+- `backend/src/aimm/evidence/figures.py`: `_uncertain`, `_groups_otherwise` en hun
+  hulpregexen verwijderd. `_line_with` vindt het regellabel met eventuele voetnoot in
+  de ruwe regel, splitst alleen het deel daarna in cellen en valideert elke volledige
+  cel met de getalparser. Pas daarna normaliseert zij voor vergelijking en bewaard
+  regelbewijs. De getalparser ondersteunt één spatie na `(` of `-`/`−`/`–`.
+  `check_figure` gebruikt het bronteken in plaats van het voorgestelde teken.
+- `backend/tests/test_documentcijfers.py`: kleine regressies zonder database voor
+  gemengde duizendtalsnotaties, witruimte, ongeldige cellen en het bronteken. De vorige
+  synthetische Ahold-voorbeelden vervangen door tests op echte volledige paginatekst.
+- `backend/tests/fixtures/ahold-q4-2025/page-{6,13,17}.txt`: echte pagina's uit het
+  voorgeschreven rapport, zonder wijzigingen aan de layout. De tests controleren alle
+  vier vaste MA7-bedragen en wijzen `958 3` (p. 6) en `701` (p. 17) af.
+- Dit verslag bijgewerkt. Kalenderherstel (`_same_figure`), goedgekeurde vraagselectie,
+  spec, migraties en opslag zijn ongewijzigd.
+
+**Bewijs van uitvoering:**
+
+`web-fetch` weigerde de PDF met exit 3, `refusing non-text response: application/pdf`
+(`artifacts/herstel4-pdf-fetch.log`). Daarom is de vaste publieke URL met Python
+`urllib.request.urlopen` opgehaald. De download is 702709 bytes; SHA-256 is exact
+`175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd`
+(`artifacts/herstel4-pdf-download.log`, exit 0). Dit is uitsluitend het ophalen van
+de testinvoer; geen live-proef, modelaanroep of betaalde leveranciersrequest.
+
+| Commando | Exit | Beslissende uitvoer en log |
+|---|---|---|
+| `cd backend && uv run --locked pytest -q tests/test_documentcijfers.py` vóór de fix | 1 | `13 failed, 34 passed`; onder andere het gedeeltelijke `234`, een ongeldige cel en het bronteken. `artifacts/herstel4-regressie-rood.log` |
+| `docker run --rm -i --network none --entrypoint pdftotext pm36-wt210-24ef8e-backend -enc UTF-8 -layout - - < artifacts/ahold-q4-2025.pdf > artifacts/ahold-q4-2025.txt` | 0 | 36 fysieke pagina's; pdftotext 25.03.0 (`artifacts/herstel4-pdftotext-version.log`). De fixtures zijn exact gelijk aan de ruwe pagina's (`artifacts/herstel4-rapporttekst.log`, Python-vergelijking exit 0). |
+| `cd backend && uv run --locked ruff format src/aimm/evidence/figures.py tests/test_documentcijfers.py` en `uv run --locked ruff check --fix` op dezelfde bestanden | 0 | Eigen wijzigingen geformatteerd; `All checks passed!`. `artifacts/herstel4-formatters.log` |
+| `cd backend && uv run --locked pytest -q tests/test_documentcijfers.py` na de fix | 0 | `47 passed`; inclusief alle vier vaste MA7-bedragen en beide gedeeltelijke afwijzingen. `artifacts/herstel4-regressie-groen.log` |
+| `sh scripts/verify-select.sh 8c9034b3213cf10519e1b7663f2597ecb8816f85` | 0 | Alleen `sh scripts/check.sh` en `docker compose run --build --rm test`; beide voert de server uit. `artifacts/herstel4-selectie.log` |
+
+De echte paginateksten leveren in deze tests:
+
+| Begrip | Periode | Pagina | Bedrag (EUR) |
+|---|---|---|---|
+| underlying_bedrijfsresultaat | 2025-Q4 | 6 | 994000000 |
+| underlying_bedrijfsresultaat | 2025 | 6 | 3734000000 |
+| resultaat_voor_belasting | 2025-Q4 | 13 | 733000000 |
+| operationele_kasstroom | 2025-Q4 | 17 | 2701000000 |
+
+Zelfcontrole: geen resterende punten. Normaal en faalgeval doorgelopen: `1 234`
+wordt geaccepteerd naast `5,678`, `234` uit diezelfde cel wordt afgewezen; `− 56`
+levert een negatieve waarde bij vrij teken. Zoekcontrole: de verwijderde functies
+komen niet meer voor in backendcode of tests. De bewaarde bewijsregel bevat het
+bronteken. Kalenderherstel en vraagselectie zijn buiten de herstel-diff gebleven.
+
+**Open:** servercontroles (laag 1 en volledige integratiesuite) zijn niet door de bouwer
+gedraaid, conform het testbeleid van de lus. De live-proef, login, bruikbaarheid van het
+opgeslagen jaar en de visuele vindplaatscontrole blijven aan de acceptatiefase. De pure
+proef hierboven bewijst de parser op echte paginatekst; zij bewijst geen modeluitvoer of
+opslagketen. Overige omgevingspunten uit de bestaande lijst blijven gelden.

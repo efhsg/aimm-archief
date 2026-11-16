@@ -3,8 +3,8 @@
 Pure functies, zonder opslag, netwerk of klok. Een taalmodel noemt per waarde begrip,
 periode, pagina, regellabel, kolomkop, de getoonde tekst van het getal, schaal en valuta;
 deze module accepteert de waarde alleen als die gegevens op de genoemde pagina staan en de
-getoonde tekst een toegestane getalnotatie heeft. Elke vergelijking gebeurt na normalisatie
-van witruimte (ook een vaste of smalle spatie wordt één gewone spatie).
+getoonde tekst een toegestane getalnotatie heeft. Kolomgrenzen worden vóór normalisatie
+uit de ruwe layout gelezen; binnen een cel wordt witruimte genormaliseerd.
 
 Getalnotatie: cijfers, één min-teken vooraan of haakjes eromheen, `,` en `.`, en als
 duizendtalscheiding ook een spatie of apostrof (`'` of U+2019). Een spatie of apostrof is altijd
@@ -65,7 +65,7 @@ CURRENCY_SYMBOLS: dict[str, tuple[str, ...]] = {
     "CHF": ("Fr.",),
 }
 _ISO = re.compile(r"[A-Z]{3}")
-_MINUS = ("-", "\u2212")  # koppelteken-min en het wiskundige minteken (U+2212)
+_MINUS = ("-", "\u2212", "\u2013")  # koppelteken-min, wiskundige min en en-dash
 _APOSTROPHES = "'\u2019"
 _SHAPE = re.compile(r"[0-9](?:[0-9,. " + _APOSTROPHES + r"]*[0-9])?")
 _GROUP = 3  # cijfers na een duizendtalscheiding
@@ -92,11 +92,11 @@ def shown_number(raw: str) -> ShownNumber | None:  # noqa: PLR0911 — de notati
     text = normalize(raw)
     negative = False
     if text.startswith("(") and text.endswith(")"):
-        text, negative = text[1:-1], True
+        text, negative = text[1:-1].removeprefix(" "), True
     if text[:1] in _MINUS:
         if negative:
             return None
-        text, negative = text[1:], True
+        text, negative = text[1:].removeprefix(" "), True
     if not _SHAPE.fullmatch(text):
         return None
     if any(
@@ -167,9 +167,10 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     label, shown = normalize(proposal.label), normalize(proposal.shown)
     if not label:
         return "geen regellabel"
-    line = _line_with(page, label, shown)
-    if line is None:
+    bound = _line_with(page, label, shown)
+    if bound is None:
         return f"regellabel en getal {shown!r} staan niet samen op één regel van die pagina"
+    line, number = bound
     flat = normalize(page)
     column = normalize(proposal.column).split()
     if not column or any(word not in flat for word in column):
@@ -186,76 +187,26 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     return CheckedFigure(value, line)
 
 
-def _line_with(page: str, label: str, shown: str) -> str | None:
-    """De eerste genormaliseerde regel met het regellabel als los woord (met eventueel een
-    voetnootcijfer erachter) en daarna de getoonde tekst als volledig getal.
+def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber] | None:
+    """Bind aan een hele cel na het label, vóór normalisatie van de ruwe layoutregel.
 
-    Volledig: geen cijfer, scheidingsteken of teken direct ervoor of erna, en ook niet over één
-    spatie (de regel is eerst genormaliseerd): geen deel van een groter getal, zoals `234` in
-    `1 234`, en geen min-teken of haakje ervoor of erna, zoals in `- 56`. Een onzekere
-    binding wordt afgewezen; een regel die al met `,`, `.` of een apostrof groepeert, kent
-    geen spatie als duizendtalscheiding (`_uncertain`).
+    Twee of meer witruimtes (ook tabs) scheiden cellen; één witruimteteken kan een
+    duizendtalscheiding zijn. Alleen een volledig geldig getal levert een waarde.
+    Vergelijk de getaltekst zonder teken of haakjes; het teken komt uit de broncel.
     """
-    words = r"(?: \| | )".join(re.escape(word) for word in label.split(" "))
+    words = r"(?:\s+\|\s+|\s+)".join(re.escape(word) for word in label.split(" "))
     head = re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
-    number = re.compile(
-        r"(?<![\w.,(\-\u2212"
-        + _APOSTROPHES
-        + "])"
-        + re.escape(shown)
-        + r"(?![\d)]|[.,"
-        + _APOSTROPHES
-        + r"]\d)"
-    )
+    unsigned = shown.strip("() " + "".join(_MINUS))
     for raw in page.splitlines():
-        line = normalize(raw)
-        label_at = head.search(line)
+        label_at = head.search(raw)
         if label_at is None:
             continue
-        for found in number.finditer(line, label_at.end()):
-            if not _uncertain(line, label_at.end(), found.start(), found.end(), shown):
-                return line
+        for cell in re.split(r"\s{2,}", raw[label_at.end() :].strip()):
+            text = normalize(cell)
+            number = shown_number(text)
+            if number is not None and text.strip("() " + "".join(_MINUS)) == unsigned:
+                return normalize(raw), number
     return None
-
-
-_BEFORE = re.compile(r"([0-9][0-9,." + _APOSTROPHES + r"]*) $")
-_AFTER = re.compile(r" ([0-9][0-9,." + _APOSTROPHES + r"]*)")
-_SIGN_BEFORE = re.compile(r"[(\-\u2212] $")
-_SIGN_AFTER = re.compile(r" \)")
-
-
-def _uncertain(line: str, after_label: int, start: int, end: int, shown: str) -> bool:
-    """Staat over één spatie ervoor of erna een min-teken, een haakje, of een getal dat met
-    de getoonde tekst samen een geldig getal vormt? Dan kunnen teken of duizendtallen ontbreken.
-    Alleen tekst na het regellabel (met zijn voetnootcijfer) telt.
-
-    Groepeert de regel duizendtallen al met `,`, `.` of een apostrof, zoals `3,734`, dan is een
-    spatie op die regel een kolomgrens en geen duizendtalscheiding: een tabelregel uit
-    `pdftotext -layout` zoals `994   958   3,734` levert na normalisatie anders `994 958`.
-    """
-    if _SIGN_BEFORE.search(line, after_label, start) or _SIGN_AFTER.match(line, end):
-        return True
-    if _groups_otherwise(line[after_label:]):
-        return False
-    before = _BEFORE.search(line, after_label, start)
-    after = _AFTER.match(line, end)
-    return (before is not None and shown_number(f"{before.group(1)} {shown}") is not None) or (
-        after is not None and shown_number(f"{shown} {after.group(1)}") is not None
-    )
-
-
-_TOKEN = re.compile(r"[0-9][0-9,." + _APOSTROPHES + r"]*[0-9]")
-
-
-def _groups_otherwise(text: str) -> bool:
-    """Bevat de tekst een getal (zonder spatie) met `,`, `.` of een apostrof als
-    duizendtalscheiding volgens de getalnotatie, zoals `3,734` of `1.234,5`?"""
-    for token in _TOKEN.findall(text):
-        number = shown_number(token)
-        marks = sum(c in ",." + _APOSTROPHES for c in token)
-        if number is not None and marks > (1 if number.decimals else 0):
-            return True
-    return False
 
 
 def _word(word: str, text: str, *, ignore_case: bool = False) -> bool:

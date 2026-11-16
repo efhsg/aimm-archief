@@ -46,12 +46,9 @@ _PAGE = (
         (_proposal("Net sales", "100", column="Q4 2025"), _PAGE),  # kolomkop ontbreekt
         (_proposal("Net sales", "100"), _PAGE.replace("€ million", "€")),  # schaalwoord ontbreekt
         (_proposal("Net sales", "100", currency="USD"), _PAGE),  # valuta ontbreekt
-        # Een deel van een gedrukt getal: de duizendtallen of het teken vallen weg.
+        # Een deel van een gedrukt getal: de duizendtallen vallen weg.
         (_proposal("Net sales", "234"), "€ million 2025\nNet sales 1 234\n"),
-        (_proposal("Net sales", "56"), "€ million 2025\nNet sales \u221256\n"),
-        (_proposal("Net sales", "234"), "€ million 2025\nNet sales 1  234\n"),
         (_proposal("Net sales", "234"), "€ million 2025\nNet sales 1 234 1 100,5\n"),
-        (_proposal("Net sales", "56"), "€ million 2025\nNet sales \u2212 56\n"),
     ],
 )
 def test_ma1_een_waarde_buiten_haar_regel_of_zonder_kop_schaal_of_valuta_wordt_afgewezen(
@@ -76,27 +73,8 @@ def test_ma1_regel_kolomkop_schaal_en_valuta_op_de_pagina_geven_de_waarde() -> N
         _NON_NEGATIVE,
     )
 
-    # Kolommen uit pdftotext -layout (Ahold Q4 2025, p. 6 en p. 13): na normalisatie lijkt
-    # `994 958` een getal met spatiescheiding, maar de regel groepeert met `,` (`3,734`).
-    quarter = check_figure(
-        _proposal("Underlying operating income", "994", column="Q4 2025"),
-        "€ million  Q4 2025\nUnderlying operating income1      994      958    3.8 %"
-        "    9.2 %    3,734    3,608   3.5 %\n",
-        _NON_NEGATIVE,
-    )
-    taxes = check_figure(
-        _proposal("Income before income taxes", "733"),
-        "€ million   Note   2025   2024\n"
-        "Income before income taxes      733    468   2,895   2,222\n",
-        _NON_NEGATIVE,
-    )
-
     assert not isinstance(euro, str)
     assert euro.value == Decimal(120_000_000)
-    assert not isinstance(quarter, str)
-    assert quarter.value == Decimal(994_000_000)
-    assert not isinstance(taxes, str)
-    assert taxes.value == Decimal(733_000_000)
     assert not isinstance(francs, str)
     assert francs.value == Decimal(120_000_000)
     assert not isinstance(split, str)
@@ -104,6 +82,125 @@ def test_ma1_regel_kolomkop_schaal_en_valuta_op_de_pagina_geven_de_waarde() -> N
         Decimal(994_000_000),
         "Underlying operating income1 994 (12)",
     )
+
+
+# Het eigenaarsbesluit bij R4-F1: hele cellen uit ruwe layout, teken uit de broncel.
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"])
+@pytest.mark.parametrize("boundary", ["   ", "\t\t"])
+def test_hele_cel_behoudt_duizendtallen_naast_een_anders_gegroepeerde_kolom(
+    space: str, boundary: str
+) -> None:
+    page = f"€ million 2025\nNet sales 1{space}234{boundary}5,678\n"
+    full = check_figure(_proposal("Net sales", "1 234"), page, _NON_NEGATIVE)
+    partial = check_figure(_proposal("Net sales", "234"), page, _NON_NEGATIVE)
+
+    assert not isinstance(full, str)
+    assert full.value == Decimal(1_234_000_000)
+    assert isinstance(partial, str)
+
+
+@pytest.mark.parametrize(
+    ("cell", "shown"),
+    [("1 23", "23"), ("1,2,3", "3"), ("958 3", "958 3"), ("56x", "56"), ("(-56)", "56")],
+)
+def test_een_ongeldige_cel_levert_geen_getal(cell: str, shown: str) -> None:
+    assert isinstance(
+        check_figure(_proposal("Profit", shown), f"€ million 2025\nProfit {cell}", _FREE), str
+    )
+
+
+@pytest.mark.parametrize("cell", ["\u2212 56", "-56", "\u2013 56", "( 56)"])
+def test_het_teken_komt_uit_de_cel_en_de_catalogus(cell: str) -> None:
+    page = f"€ million 2025\nProfit {cell}"
+    free = check_figure(_proposal("Profit", "56"), page, _FREE)
+    non_negative = check_figure(_proposal("Profit", "56"), page, _NON_NEGATIVE)
+    assert not isinstance(free, str)
+    assert free.value == Decimal(-56_000_000)
+    assert not isinstance(non_negative, str)
+    assert non_negative.value == Decimal(56_000_000)
+
+    # Ook een door het model toegevoegd minteken kan het bronteken niet veranderen.
+    positive = check_figure(_proposal("Profit", "-56"), "€ million 2025\nProfit 56", _FREE)
+    assert not isinstance(positive, str)
+    assert positive.value == Decimal(56_000_000)
+
+
+def test_twee_witruimtes_zijn_een_kolomgrens() -> None:
+    result = check_figure(
+        _proposal("Net sales", "234"), "€ million 2025\nNet sales 1  234", _NON_NEGATIVE
+    )
+    assert not isinstance(result, str)
+    assert result.value == Decimal(234_000_000)
+
+
+# Echte volledige pagina's, ongewijzigd uit pdftotext -enc UTF-8 -layout.
+# Bron: https://www.vfb.be/Media/Default/pdf/aholddelhaizeq42025summaryreport.pdf
+# PDF SHA-256: 175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd
+@pytest.mark.parametrize(
+    ("combination", "position", "label", "shown", "expected"),
+    [
+        (
+            ("underlying_bedrijfsresultaat", "2025-Q4"),
+            6,
+            "Underlying operating income",
+            "994",
+            994_000_000,
+        ),
+        (
+            ("underlying_bedrijfsresultaat", "2025"),
+            6,
+            "Underlying operating income",
+            "3,734",
+            3_734_000_000,
+        ),
+        (
+            ("resultaat_voor_belasting", "2025-Q4"),
+            13,
+            "Income before income taxes",
+            "733",
+            733_000_000,
+        ),
+        (
+            ("operationele_kasstroom", "2025-Q4"),
+            17,
+            "Net cash from operating activities",
+            "2,701",
+            2_701_000_000,
+        ),
+        (("underlying_bedrijfsresultaat", "2025"), 6, "Underlying operating income", "958 3", None),
+        (
+            ("operationele_kasstroom", "2025-Q4"),
+            17,
+            "Net cash from operating activities",
+            "701",
+            None,
+        ),
+    ],
+)
+def test_ma7_hele_cellen_op_de_echte_rapportpaginas(
+    combination: tuple[str, str], position: int, label: str, shown: str, expected: int | None
+) -> None:
+    concept, period = combination
+    page = (
+        Path(__file__).parent / "fixtures" / "ahold-q4-2025" / f"page-{position}.txt"
+    ).read_text()
+    proposal = FigureProposal(
+        concept,
+        period,
+        position,
+        label,
+        "Q4 2025" if "Q4" in period else "2025",
+        shown,
+        1_000_000,
+        "EUR",
+    )
+    result = check_figure(proposal, page, _CONCEPTS[concept])
+    if expected is None:
+        assert isinstance(result, str)
+    else:
+        assert not isinstance(result, str)
+        assert result.value == Decimal(expected)
+        assert result.line.startswith(label)
 
 
 # --- Getalnotatie, teken en afronding (Meetbare acceptatie 2) ----------------------------
