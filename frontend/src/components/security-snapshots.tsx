@@ -68,6 +68,7 @@ function name(concept: string) {
 // beweert geen onafhankelijke tweede bron; documentonderbouwing staat er apart bij.
 function provenance(value: SnapshotValueInfo, rule: string | null): string {
   if (value.origin === "keuze") return `keuze: ${value.choice_reason ?? "zonder reden"}`;
+  if (value.origin === "afgeleid") return "afgeleid: niet gemeld, nul volgens het jaar en de andere kwartalen";
   const source = value.sources[0]?.source;
   const label = source ? SOURCE_LABEL[source] : value.origin;
   if (value.document_confirmed) return `${label}, met documentonderbouwing`;

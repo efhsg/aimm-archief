@@ -269,7 +269,7 @@ Snapshots in het dossier (F2.9): `POST /snapshots`, `GET /snapshots` en
 `SnapshotMade.created`, een peildatum in de toekomst naar `422`, een onbekend snapshot of een
 snapshot van een andere onderneming naar `404`, en de lijst nieuwste eerst. Er is geen wijzig-
 of wisroute.
-ESEF leidend (bronregel `esef-leidend-3`): `normalization.gross_profit_checks` (puur) leest
+ESEF leidend (bronregel `esef-leidend-4`): `normalization.gross_profit_checks` (puur) leest
 bij elk lezen de opgeslagen levering van elke geselecteerde filing opnieuw en geeft per
 jaarperiode en valuta de uitkomst van `Revenue − CostOfSales = GrossProfit` (`FilingCheck`);
 een fout in een controlefeit is een uitkomst, geen exception, en de importnormalisatie
@@ -281,7 +281,9 @@ het periode-einde per filing), en een controleblokkade voor omzet en brutomarge 
 getelde filing; zonder ESEF en document is een EODHD-jaarwaarde `leidend`.
 `completeness.with_annual_sum` maakt EODHD-kwartalen `leidend` als ze binnen de
 afrondingsmarge optellen tot een getelde jaarwaarde van ESEF of een document (de jaarsom);
-de afronding van ESEF-feiten leest `normalization.esef_rounding` (puur) bij elk lezen uit de
+bij een niet-negatief begrip is een kwartaal zonder waarde dan `afgeleid` met waarde nul, als
+de aanwezige kwartalen al sluiten (snapshotherkomst `afgeleid`, bronnen jaaranker en aanwezige
+kwartalen); de afronding van ESEF-feiten leest `normalization.esef_rounding` (puur) bij elk lezen uit de
 opgeslagen levering, net als de controles. `overview` deelt de regels in
 (`usable`, `attention`). `make_snapshot` neemt de automatisch bruikbare waarden op met
 herkomst `bevestigd`, geeft `check_completeness` uitspraken (`Ruling`) voor een onopgelost

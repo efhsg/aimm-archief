@@ -1,6 +1,7 @@
 #!/bin/sh
-# Live-proef F2.9 met bronregel esef-leidend-3 (eigenaartest van .ai/features/esef-leidend,
-# .ai/features/bronregel-automatisch en .ai/features/kwartalen-automatisch),
+# Live-proef F2.9 met bronregel esef-leidend-4 (eigenaartest van .ai/features/esef-leidend,
+# .ai/features/bronregel-automatisch, .ai/features/kwartalen-automatisch en
+# .ai/features/nulkwartalen),
 # alleen op aanvraag, in een eigen wegwerpproject met de code van deze werkboom; nooit aimm-dev.
 # Maakt Ahold Delhaize aan met de esef-identifier 724500C9GNBV20UYRX36 en de
 # eodhd-identifier AD.AS op één notering, importeert ESEF-filing 23719 (openbaar register,
@@ -18,7 +19,8 @@
 # automatisch en het eerdere snapshot behoudt zijn gekozen waarde. Een EODHD-jaarwaarde zonder
 # ESEF en document (afschrijvingen 2024) telt automatisch (esef-leidend-2), en EODHD-kwartalen
 # van netto-omzet die binnen de afrondingsmarge optellen tot het ESEF-jaar ook; die van de
-# operationele kasstroom 2025 niet (esef-leidend-3). Tot slot weigeringen
+# operationele kasstroom 2025 niet (esef-leidend-3); betaald dividend zonder Q1 en Q4 telt
+# met afgeleide nullen (esef-leidend-4). Tot slot weigeringen
 # zonder opslag (leidend, bevestigd, zonder reden) via CLI en API, en de snapshotroutes van
 # het dossier: maken, lijst en detail gelijk aan de CLI, een peildatum in de toekomst en een
 # onbekend ID.
@@ -280,7 +282,7 @@ say "KALENDERTEKORT zonder kwartalen:${gaps_line#  RESTEREND kalendertekorten:}"
 
 begin "Bevestiging: ESEF leidend, EODHD informatief, controles per boekjaar"
 run dc exec -T api aimm bevestiging "$security_id" || fail "bevestiging exit $rc"
-expect "Bronregel esef-leidend-3; controles ("
+expect "Bronregel esef-leidend-4; controles ("
 expect "netto_omzet boekjaar 2025: bevestigd"
 expect "afschrijvingen_amortisatie boekjaar 2024: leidend — EODHD telt automatisch, zonder keuze"
 expect "netto_omzet boekjaar 2024: leidend — ESEF telt automatisch, zonder keuze"
@@ -321,11 +323,28 @@ for quarter in 1 2 3 4; do
 done
 expect_regex "^MELDING netto_omzet 2024-Q1 jaarsom: .*verschil 1000000(\.0+)?, marge 2500000;"
 say "$(grep -F -- "MELDING netto_omzet 2025-Q1 " "$out")"
+# Esef-leidend-4 (nulkwartalen): Ahold betaalt dividend in Q2 en Q3; EODHD geeft voor Q1 en
+# Q4 geen waarde. Die zijn een afgeleide nul, Q2 en Q3 tellen via de jaarsom; alle acht
+# kwartalen van betaald_dividend zijn bruikbaar.
+for year in 2024 2025; do
+    for quarter in 1 2 3 4; do
+        expect_regex "^REGEL betaald_dividend $year-Q$quarter (leidend|afgeleid) bruikbaar aandacht=geen$"
+    done
+done
+for quarter in 1 4; do
+    expect "REGEL betaald_dividend 2025-Q$quarter afgeleid bruikbaar aandacht=geen"
+done
+for quarter in 2 3; do
+    expect "REGEL betaald_dividend 2025-Q$quarter leidend bruikbaar aandacht=geen"
+done
+expect_regex "^MELDING betaald_dividend 2025-Q1 nulkwartalen: .*daaruit volgt nul voor de ontbrekende kwartalen"
+say "$(grep -F -- "MELDING betaald_dividend 2025-Q1 " "$out")"
 expect "KEUZES 0"
 expect "WAARNEMINGEN 0"
 say "AUTO resultaat_voor_belasting 2025: 2895000000 EUR; geen waarneming of keuze"
 say "AUTO netto_omzet 2024: 89356000000 EUR; EODHD-verschil informatief"
 say "JAARSOM netto_omzet 2024-Q1 t/m 2025-Q4: leidend en bruikbaar; operationele_kasstroom 2025-Q1 t/m Q4: één bron"
+say "NULKWARTALEN betaald_dividend 2024-Q1 t/m 2025-Q4: bruikbaar; 2025-Q1 en Q4 afgeleid, Q2 en Q3 leidend"
 say "CONTROLE omzet_kostprijs_brutomarge 2024: geslaagd"
 say "CONTROLE omzet_kostprijs_brutomarge 2025: geslaagd"
 
@@ -341,7 +360,7 @@ expect "  netto_omzet boekjaar 2024: 89356000000.0 EUR — bevestigd: esef 89356
 case $(grep -F -- "  netto_omzet boekjaar 2024: " "$out") in
     *eodhd*) fail "netto_omzet boekjaar 2024 noemt een EODHD-bron in het snapshot" ;;
 esac
-expect "Bronregel esef-leidend-3; controles ("
+expect "Bronregel esef-leidend-4; controles ("
 
 begin "Jaarverslag 2025 downloaden (gratis), hash controleren en via de API toevoegen"
 # argv: URL, verwachte SHA-256, effect-ID, bestandsnaam. Wacht tot de extractie klaar is.
@@ -541,4 +560,4 @@ grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in he
 say "Sleutel niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: bronregel esef-leidend-3 met filing $filing, EODHD-fundamentals $code, telling, controles, documentconflict, keuze, herstel en onveranderlijke snapshots via CLI en API (jaarverslag SHA-256 $pdf_sha)"
+say "VERIFICATIE GESLAAGD: bronregel esef-leidend-4 met filing $filing, EODHD-fundamentals $code, telling, controles, documentconflict, keuze, herstel en onveranderlijke snapshots via CLI en API (jaarverslag SHA-256 $pdf_sha)"

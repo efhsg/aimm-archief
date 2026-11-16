@@ -3544,6 +3544,7 @@
               "conflict",
               "leidend",
               "één bron",
+              "afgeleid",
               "ontbrekend"
             ],
             "title": "Status"
@@ -3677,7 +3678,7 @@
           "attention"
         ],
         "title": "ConfirmationRowResponse",
-        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-3, zoals Evidence haar afleidt: `automatic` of de bronsoort van de\neerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een\ninformatief EODHD-verschil, een herpresentatie met de filing die telt of de jaarsom van\nEODHD-kwartalen, `checks` de\nESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een\nblokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare\nwaarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
+        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-4, zoals Evidence haar afleidt: `automatic` of de bronsoort van de\neerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een\ninformatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van\nEODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder\nwaarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen; `values` is dan\nleeg en `usable` zegt of de nul telt. `checks` de\nESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een\nblokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare\nwaarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
       },
       "CreateSecurityRequest": {
         "properties": {
@@ -6909,7 +6910,8 @@
             "type": "string",
             "enum": [
               "bevestigd",
-              "keuze"
+              "keuze",
+              "afgeleid"
             ],
             "title": "Origin"
           },
@@ -6963,7 +6965,7 @@
           "choice_reason"
         ],
         "title": "SnapshotValueResponse",
-        "description": "Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende\nbronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. `document_confirmed` zegt\nof een documentwaarde de waarde draagt."
+        "description": "Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende\nbronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden, bij `afgeleid` een nul met\nals bronnen het jaaranker en de aanwezige EODHD-kwartalen. `document_confirmed` zegt\nof een documentwaarde de waarde draagt."
       },
       "SourceRule": {
         "properties": {

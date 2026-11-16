@@ -152,7 +152,7 @@ def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["source_rule"] == "esef-leidend-3"
+    assert body["source_rule"] == "esef-leidend-4"
     by_year = {check["end"][:4]: check for check in body["checks"]}
     assert by_year["2024"]["outcome"] == "fout"
     assert "CostOfSales" in by_year["2024"]["paths"][0]
@@ -313,7 +313,7 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
     assert newer.rule is not None
     assert [c.outcome for c in newer.rule.checks] == ["mislukt", "geslaagd"]
     assert stored.rule is not None
-    assert stored.rule.version == "esef-leidend-3"
+    assert stored.rule.version == "esef-leidend-4"
     # Een snapshot onder de vorige bronregel houdt zijn versie en inhoud.
     assert legacy.rule is not None
     assert legacy.rule.version == "esef-leidend-1"

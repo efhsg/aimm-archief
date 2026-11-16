@@ -464,7 +464,7 @@ def _period_from(value: Any) -> ReportingPeriod | None:
 
 def _snapshot_value_from(value: Any) -> SnapshotValue:
     unit: Literal["bedrag", "aantal"] = _literal(value["unit"], ("bedrag", "aantal"), "unit")
-    origin: SnapshotOrigin = _literal(value["origin"], ("bevestigd", "keuze"), "origin")
+    origin: SnapshotOrigin = _literal(value["origin"], get_args(SnapshotOrigin), "origin")
     return SnapshotValue(
         concept=value["concept"],
         period=_period_from(value["period"]),

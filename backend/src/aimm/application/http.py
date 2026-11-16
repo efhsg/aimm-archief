@@ -546,10 +546,12 @@ class ConfirmationRowResponse(BaseModel):
     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
     als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.
 
-    Bronregel esef-leidend-3, zoals Evidence haar afleidt: `automatic` of de bronsoort van de
+    Bronregel esef-leidend-4, zoals Evidence haar afleidt: `automatic` of de bronsoort van de
     eerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een
-    informatief EODHD-verschil, een herpresentatie met de filing die telt of de jaarsom van
-    EODHD-kwartalen, `checks` de
+    informatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van
+    EODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder
+    waarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen; `values` is dan
+    leeg en `usable` zegt of de nul telt. `checks` de
     ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
     blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
     waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."""
@@ -724,7 +726,8 @@ class SnapshotSummaryResponse(BaseModel):
 
 class SnapshotValueResponse(BaseModel):
     """Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende
-    bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. `document_confirmed` zegt
+    bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden, bij `afgeleid` een nul met
+    als bronnen het jaaranker en de aanwezige EODHD-kwartalen. `document_confirmed` zegt
     of een documentwaarde de waarde draagt."""
 
     concept: str

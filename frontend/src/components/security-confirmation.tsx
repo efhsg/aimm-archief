@@ -51,6 +51,8 @@ const COLUMN: Record<SourceValueInfo["source"], string> = { esef: "ESEF", eodhd:
 
 // De actie van een regel zonder open blok.
 const ACTION = { choice: "Kiezen", observation: "Waarneming vastleggen", details: "Toelichting" } as const;
+// De tekst bij een afgeleide nul: geen bron meldt haar, het jaar en de andere kwartalen bewijzen haar.
+const DERIVED_ZERO = "0 — niet gemeld; volgt uit het jaar en de andere kwartalen";
 
 // Een bedrag zoals de tabel het toont (`figure`): zonder eenheid als de kaart één eenheid
 // voor alle getoonde bedragen in de kop zet (`unit`), anders met de eigen eenheid.
@@ -157,7 +159,7 @@ function checkLine(check: FilingCheck): string {
 // intrekken openen een blok direct onder de regel; er staat er hooguit één open, en
 // onopgeslagen invoer vraagt eerst bevestiging. Status, wat automatisch telt, controles,
 // aandacht, ontbrekend, vervallen en wat te kiezen is komen van de API (bronregel
-// esef-leidend-3); dit scherm rekent niets zelf.
+// esef-leidend-4); dit scherm rekent niets zelf.
 // `identity` beschrijft de bronidentifiers van het effect; wijzigt die (rapportage-identiteit
 // bevestigd), dan laadt de bevestiging opnieuw, zodat ontbrekende bronnen actueel blijven.
 export function SecurityConfirmation({ securityId, identity = "", onLocked, onReport }: {
@@ -392,6 +394,8 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
   const block = `blok-${key.replace(/[^\w-]/g, "-")}`;
   const values = SOURCES.flatMap((source) => row.values.filter((value) => value.source === source)
     .map((value) => `${COLUMN[source]} ${show(value)}`));
+  // Een afgeleide nul (esef-leidend-4) heeft geen bronwaarde: geen bron meldt haar.
+  const derived = row.status === "afgeleid";
   return <>
     <tr hidden={!visible} aria-label={`${row.concept} ${where(row)}`}>
       <td>
@@ -399,12 +403,13 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
         <span className="phone-only phone-badge"> <Badge>{status}</Badge></span>
       </td>
       <td className="phone-hide"><Badge>{status}</Badge></td>
-      {SOURCES.map((source) => {
+      {derived ? <td colSpan={SOURCES.length} className="phone-hide">{DERIVED_ZERO}</td> : SOURCES.map((source) => {
         const shown = row.values.filter((value) => value.source === source).map(show);
         return <td key={source} className="num phone-hide" data-label={COLUMN[source]}>
           {shown.length === 0 ? "—" : shown.join(" / ")}</td>;
       })}
-      <td className="phone-only mono">{values.length === 0 ? "Geen bron levert een waarde" : values.join(" · ")}</td>
+      <td className="phone-only mono">
+        {derived ? DERIVED_ZERO : values.length === 0 ? "Geen bron levert een waarde" : values.join(" · ")}</td>
       <td className="counts">
         <span className="phone-hide">{row.usable ? "telt" : "telt niet"}</span>
         <span className="phone-only">{row.usable ? "telt in een nieuw snapshot" : "telt niet in een nieuw snapshot"}</span>

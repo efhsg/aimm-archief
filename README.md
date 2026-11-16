@@ -29,7 +29,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-f2.6.sh` | Laag-2-verificatie van de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-invoerbehoud.sh` | De enige browserproef: onopgeslagen notitietekst overleeft een 401 en ontgrendelen, en een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing; nagebootste API via `scripts/invoerbehoud.mjs` in de `e2e`-container |
 | `scripts/verify-f2.6-live.sh` | Echte EODHD-import, alleen op aanvraag; draait eerst droog tegen de nepleverancier, `--dry-run` alleen dat |
-| `scripts/verify-f2.9-live.sh` | Kalender met kwartaalvoorstellen, bevestiging met bronregel esef-leidend-3 (telling vóór en na, jaarsom van EODHD-kwartalen, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-f2.9-live.sh` | Kalender met kwartaalvoorstellen, bevestiging met bronregel esef-leidend-4 (telling vóór en na, jaarsom van EODHD-kwartalen, nulkwartalen van betaald dividend, controles, documentconflict, keuze, herstel), waarneming en snapshot (F2.9), ook via de API van het dossier (bevestiging en snapshots), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-f2.9-acceptance-live.sh` | Richt de acceptatieomgeving van de werkboom in voor de browsercontrole van F2.9 snapshot: Ahold Delhaize met LEI, ESEF-filing 23719, boekjaren 2025 en 2024 en het jaarverslag; alleen op aanvraag, zonder sleutel, nooit in de hoofdmap of op aimm-dev |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`) en `commit-msg` (geen `Co-Authored-By:`); actief via `git config core.hooksPath .githooks` |
@@ -566,7 +566,7 @@ docker compose run --rm api aimm bevestiging <effect-id>
   kalender. ESEF en documenten koppelen op de echte datums: een stroom aan de periode met
   dezelfde begin- en einddatum (bij ESEF alleen een boekjaar), een stand aan het einde van
   een vastgelegde periode. Niets wordt gekozen of opgeslagen.
-- Met een ESEF-waarde geldt bronregel **esef-leidend-3**: een eenduidige ESEF-waarde is
+- Met een ESEF-waarde geldt bronregel **esef-leidend-4**: een eenduidige ESEF-waarde is
   **leidend** en telt automatisch, of **bevestigd** als EODHD of een document dezelfde
   waarde geeft. Een afwijkende EODHD-waarde is een informatieve melding, geen conflict. Bij
   een herpresentatie tussen filings telt de filing over de laatste verslagperiode; een
@@ -581,7 +581,9 @@ docker compose run --rm api aimm bevestiging <effect-id>
   ESEF of een document (ook een keuze daarvoor), dan zijn ze **leidend**. De marge is de som
   van de halve afrondingseenheden van de vijf getallen (ESEF volgens `decimals`, EODHD een
   half miljoen, een document nul); de melding zegt dat de jaarsom het totaal bewijst, niet
-  elk kwartaal. Bij een conflict noemt de reden de waarde per bronsoort.
+  elk kwartaal. Bij een begrip dat niet negatief kan zijn, mag een kwartaal daarbij geen
+  waarde hebben: sluiten de aanwezige kwartalen, dan is het **afgeleid** met waarde nul en
+  telt het in een nieuw snapshot. Bij een conflict noemt de reden de waarde per bronsoort.
 - De uitvoer begint met de ESEF-controles (zie hieronder). Per combinatie volgen de
   bronwaarden, een informatief EODHD-verschil, de controles over die periode, een
   eventuele blokkade en de toepassing: telt de combinatie in een nieuw snapshot, en heeft

@@ -18,6 +18,7 @@ const TONE: Record<string, "ok" | "info" | "neutral" | "warn" | "err"> = {
   "rapportage-identiteit bevestigd": "ok",
   "klaar": "ok",
   "leidend": "info",
+  "afgeleid": "info",
   "nu": "info",
   "extractie bezig": "info",
   "één bron": "neutral",
