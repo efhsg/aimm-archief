@@ -193,7 +193,8 @@ def _line_with(page: str, label: str, shown: str) -> str | None:
     Volledig: geen cijfer, scheidingsteken of teken direct ervoor of erna, en ook niet over één
     spatie (de regel is eerst genormaliseerd): geen deel van een groter getal, zoals `234` in
     `1 234`, en geen min-teken of haakje ervoor of erna, zoals in `- 56`. Een onzekere
-    binding wordt afgewezen.
+    binding wordt afgewezen; een regel die al met `,`, `.` of een apostrof groepeert, kent
+    geen spatie als duizendtalscheiding (`_uncertain`).
     """
     words = r"(?: \| | )".join(re.escape(word) for word in label.split(" "))
     head = re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
@@ -226,14 +227,35 @@ _SIGN_AFTER = re.compile(r" \)")
 def _uncertain(line: str, after_label: int, start: int, end: int, shown: str) -> bool:
     """Staat over één spatie ervoor of erna een min-teken, een haakje, of een getal dat met
     de getoonde tekst samen een geldig getal vormt? Dan kunnen teken of duizendtallen ontbreken.
-    Alleen tekst na het regellabel (met zijn voetnootcijfer) telt."""
+    Alleen tekst na het regellabel (met zijn voetnootcijfer) telt.
+
+    Groepeert de regel duizendtallen al met `,`, `.` of een apostrof, zoals `3,734`, dan is een
+    spatie op die regel een kolomgrens en geen duizendtalscheiding: een tabelregel uit
+    `pdftotext -layout` zoals `994   958   3,734` levert na normalisatie anders `994 958`.
+    """
     if _SIGN_BEFORE.search(line, after_label, start) or _SIGN_AFTER.match(line, end):
         return True
+    if _groups_otherwise(line[after_label:]):
+        return False
     before = _BEFORE.search(line, after_label, start)
     after = _AFTER.match(line, end)
     return (before is not None and shown_number(f"{before.group(1)} {shown}") is not None) or (
         after is not None and shown_number(f"{shown} {after.group(1)}") is not None
     )
+
+
+_TOKEN = re.compile(r"[0-9][0-9,." + _APOSTROPHES + r"]*[0-9]")
+
+
+def _groups_otherwise(text: str) -> bool:
+    """Bevat de tekst een getal (zonder spatie) met `,`, `.` of een apostrof als
+    duizendtalscheiding volgens de getalnotatie, zoals `3,734` of `1.234,5`?"""
+    for token in _TOKEN.findall(text):
+        number = shown_number(token)
+        marks = sum(c in ",." + _APOSTROPHES for c in token)
+        if number is not None and marks > (1 if number.decimals else 0):
+            return True
+    return False
 
 
 def _word(word: str, text: str, *, ignore_case: bool = False) -> bool:

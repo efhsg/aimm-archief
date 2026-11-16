@@ -50,6 +50,7 @@ _PAGE = (
         (_proposal("Net sales", "234"), "€ million 2025\nNet sales 1 234\n"),
         (_proposal("Net sales", "56"), "€ million 2025\nNet sales \u221256\n"),
         (_proposal("Net sales", "234"), "€ million 2025\nNet sales 1  234\n"),
+        (_proposal("Net sales", "234"), "€ million 2025\nNet sales 1 234 1 100,5\n"),
         (_proposal("Net sales", "56"), "€ million 2025\nNet sales \u2212 56\n"),
     ],
 )
@@ -75,8 +76,27 @@ def test_ma1_regel_kolomkop_schaal_en_valuta_op_de_pagina_geven_de_waarde() -> N
         _NON_NEGATIVE,
     )
 
+    # Kolommen uit pdftotext -layout (Ahold Q4 2025, p. 6 en p. 13): na normalisatie lijkt
+    # `994 958` een getal met spatiescheiding, maar de regel groepeert met `,` (`3,734`).
+    quarter = check_figure(
+        _proposal("Underlying operating income", "994", column="Q4 2025"),
+        "€ million  Q4 2025\nUnderlying operating income1      994      958    3.8 %"
+        "    9.2 %    3,734    3,608   3.5 %\n",
+        _NON_NEGATIVE,
+    )
+    taxes = check_figure(
+        _proposal("Income before income taxes", "733"),
+        "€ million   Note   2025   2024\n"
+        "Income before income taxes      733    468   2,895   2,222\n",
+        _NON_NEGATIVE,
+    )
+
     assert not isinstance(euro, str)
     assert euro.value == Decimal(120_000_000)
+    assert not isinstance(quarter, str)
+    assert quarter.value == Decimal(994_000_000)
+    assert not isinstance(taxes, str)
+    assert taxes.value == Decimal(733_000_000)
     assert not isinstance(francs, str)
     assert francs.value == Decimal(120_000_000)
     assert not isinstance(split, str)
