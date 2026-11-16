@@ -87,7 +87,7 @@ punten, gebruikersbesluiten en feitelijke notities staan apart onder
 > Toets: codestandaard → Database-integratie: Data Mapper, geen Active Record-methoden. Afwijzen.
 
 > Reviewer: "Schrijf voor elke nieuwe functie een unittest."
-> Toets: `.claude/rules/testing.md` → Proportioneel testen: geen test per functie; alleen bij een relevante fout
+> Toets: `.claude/rules/testing.md` → Alleen de kern testen: geen test per functie; alleen bij een relevante fout
 > die bestaande controles missen. Afwijzen, tenzij de reviewer zo'n concreet risico aantoont.
 
 > Reviewer: "De query is kwetsbaar voor SQL-injectie."

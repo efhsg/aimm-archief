@@ -346,7 +346,7 @@ Implementatieregels (overgenomen uit ontwikkelstandaard 1.13):
 
 Dit zijn te toetsen eigenschappen, geen afzonderlijke tests voor iedere opsomming.
 Combineer ze in enkele gerichte scenario's volgens de lichte testaanpak uit de
-[testregels](../.claude/rules/testing.md#proportioneel-testen). Gebruik de testprovider voor
+[testregels](../.claude/rules/testing.md#alleen-de-kern-testen). Gebruik de testprovider voor
 normale regressiecontroles; een echte modelaanroep is een gerichte integratiecontrole
 bij eerste aansluiting of een relevante providerwijziging, geen standaard CI-stap.
 

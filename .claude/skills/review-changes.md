@@ -23,7 +23,7 @@ Lees alleen wat de gewijzigde paden raken; kopieer geen regels in de review.
 |---|---|
 | Altijd | `CLAUDE.md` en `.claude/rules/workflow.md`; modulesectie van `ARCHITECTURE.md` |
 | `backend/src/**`, `backend/migrations/**` | `.claude/rules/coding-standards.md`; importcontracten in `backend/pyproject.toml` |
-| `backend/tests/**`, `frontend/tests/**` | `.claude/rules/testing.md` |
+| `backend/tests/**` | `.claude/rules/testing.md` |
 | `frontend/**` | `.claude/rules/coding-standards.md` → Typen en gegenereerde code; `.claude/rules/ui.md`; `project/aimm_implementation_plan.md` §4 (Frontend en API) |
 | `docker/**`, `compose.yaml`, `scripts/**`, `.env.example` | Implementatieplan §3 (Uitvoeringscontract) en §5 |
 | Toegang, sleutel, cookies | Implementatieplan §6 |
@@ -89,10 +89,10 @@ Pas alleen toe wat de gewijzigde paden raken.
    een eigen `scripts/verify-<stap>.sh`, `verify-1b.sh` niet uitgebreid.
 9. **Dependencies** — alleen uv en pnpm, lockfilediff past bij de manifestwijziging,
    pnpm-isolatie en buildscriptbeleid intact.
-10. **Tests** — proportioneel volgens `.claude/rules/testing.md`: een nieuwe test vangt een relevante fout
-    die bestaande controles missen; PostgreSQL-tests hebben marker `integration`.
-    Een ontbrekende test is alleen een bevinding bij een concreet risico op stille
-    rekenfouten, dataverlies, gedeeltelijke writes, dubbele effecten of de toegangsgrens.
+10. **Tests** — volgens `.claude/rules/testing.md` → Alleen de kern testen. Een ontbrekende
+    test is alleen een bevinding bij kernfunctionaliteit. Een nieuwe test voor wat in de UI
+    te zien is of triviaal is, is een bevinding (laag). PostgreSQL-tests hebben marker
+    `integration`.
 11. **Omvang** — alleen wat de taak vraagt; geen generiek framework of lege modules.
 12. **Hergebruik** — zoek voor elke nieuwe functie, helper, script of afspraak een
     bestaand equivalent, zoals in stap 2.3. Een dubbeling is een bevinding (middel);
