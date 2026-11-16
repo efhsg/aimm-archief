@@ -73,8 +73,10 @@ Claude bij diens aansluiting, met de dan gekozen Claude-route.
 ### Eerste AI-opdracht: headless cijfers uit documenten
 
 De eerste AI-opdracht in AIMM is de kleinste headless aanroep van de spec documentcijfers:
-één beurt van de gepinde Codex CLI in de backendimage, met de abonnementslogin in het externe
-volume `aimm-codex`. De CLI draait read-only, zonder tools en zonder sessiebestanden, met een
+één beurt van de Codex CLI in de backendimage, met de abonnementslogin in het externe
+volume `aimm-codex`; sinds de spec ai-providers ook met Claude Code (`AIMM_AI_PROVIDER`, login
+met `CLAUDE_CODE_OAUTH_TOKEN`), via dezelfde poort en dezelfde controle per waarde. De versie
+van beide CLI's volgt de afwijking in §5. De CLI draait read-only, zonder tools en zonder sessiebestanden, met een
 time-out en een minimale omgeving (`PATH`, `HOME` en de loginmap; geen AIMM-geheim). Ze krijgt
 alleen paginatekst en de vraag, en levert JSON volgens een schema; een toolaanroep in de
 uitvoer laat de beurt mislukken. Evidence controleert elke waarde zelf tegen de paginatekst.
@@ -288,9 +290,13 @@ onderzoeksopdracht is daarmee niet automatisch inhoudelijk afgerond.
 ## 5. CLI-adapters, abonnementen en beveiliging
 
 Gebruik officiële Codex CLI en Claude Code in niet-interactieve modus, met hun
-ondersteunde gestructureerde uitvoer en sessiehervatting. Pin CLI-versies in de
-Docker-build; geen automatische updates tijdens runs. Modelkeuze wordt beperkt tot
-wat het aangemelde abonnement en de gepinde CLI daadwerkelijk aanbieden.
+ondersteunde gestructureerde uitvoer en sessiehervatting. De Docker-build bepaalt de
+CLI-versie; geen automatische updates tijdens runs. Afwijking (spec ai-providers, keuze 4,
+besluit Erwin 16 november 2026): in dev neemt de build de nieuwste release, gecontroleerd op
+SHA-256 tegen de officiële bron, tenzij `.env` een versie vastzet; de laag blijft in de
+buildcache tot `scripts/update-ai-clis.sh` haar ververst, en elke run legt de CLI-versie vast.
+Modelkeuze wordt beperkt tot wat het aangemelde abonnement en de gebouwde CLI daadwerkelijk
+aanbieden.
 Valideer eindstatus en procesuitkomst; een exitcode of afgebroken stream alleen
 bewijst geen voltooid antwoord. Start processen met argumentlijsten en invoer via
 stdin; interpoleer gebruikersinvoer niet in een shellcommando.

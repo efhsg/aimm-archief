@@ -1021,8 +1021,8 @@ als HTML-pagina, en twee geweigerde interne adressen).
 ## Cijfers uit kwartaalberichten en jaarverslagen
 
 Na een geslaagde tekstextractie van een document met brontype `jaarverslag` of
-`kwartaalbericht` start vanzelf een **figure-run**: één headless beurt van de Codex CLI
-herkent tabelregels voor de vereiste combinaties die nog niet bruikbaar zijn (de eigen
+`kwartaalbericht` start vanzelf een **figure-run**: één headless beurt van de Codex CLI of
+van Claude Code (`AIMM_AI_PROVIDER` in `.env`: `codex`, de standaard, of `claude`) herkent tabelregels voor de vereiste combinaties die nog niet bruikbaar zijn (de eigen
 automatische waarden van het document tellen daarbij niet mee). Evidence accepteert een
 waarde alleen als regellabel en getoond getal samen op één regel van de genoemde pagina
 staan, met kolomkop, valuta en (bij duizend, miljoen of miljard) een schaalwoord, en het getal
@@ -1035,12 +1035,29 @@ met de reden per afgewezen waarde. **Cijfers opnieuw lezen**
 alleen de laatst gestarte run schrijft, en een run trekt alleen een automatische waarde in die
 ze door een andere vervangt (reden "vervangen"). Een mislukte run (CLI-fout, geen login,
 time-out van 15 minuten, ongeldige JSON, een toolaanroep, of meer dan 300.000 tekens) wijzigt
-geen waarneming. Tabellen: `evidence.figure_runs` en het bewijs in
+geen waarneming. De documentlijst noemt per run de provider en, na een uitgevoerde beurt, het
+model. Tabellen: `evidence.figure_runs` (provider sinds migratie `0021`) en het bewijs in
 `evidence.manual_observations` (migratie `0020`).
+
+### CLI-versies
+
+De backendimage bevat de Codex CLI en Claude Code voor de architectuur van de build. Standaard
+neemt de build de nieuwste release uit de officiële bron (de GitHub-release van Codex, het
+release-manifest van Claude) en controleert het binaire bestand op de SHA-256 uit diezelfde
+bron; ontbreekt die of wijkt ze af, dan faalt de build. Die laag blijft in de buildcache. Een
+versie vastzetten kan in `.env` met `AIMM_CODEX_VERSION` of `AIMM_CLAUDE_VERSION`. Bijwerken
+naar de nieuwste versies, vanuit de hoofdmap:
+
+```bash
+DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/update-ai-clis.sh
+```
+
+Het script schrijft `AIMM_AI_CLI_REFRESH` met het huidige tijdstip in `.env`, draait
+`scripts/deploy.sh` en toont daarna de versie van beide CLI's in de api.
 
 ### Codex-login
 
-De backendimage bevat de gepinde Codex CLI (`docker/backend.Dockerfile`). De CLI draait
+De backendimage bevat de Codex CLI (`docker/backend.Dockerfile`). De CLI draait
 read-only, zonder tools en zonder sessiebestanden, met alleen `PATH`, `HOME` en de loginmap
 in haar omgeving; er is geen API-sleutelroute. De login staat in het externe volume
 `aimm-codex`. Eenmalig, vanuit de hoofdmap of een worktree:
@@ -1049,14 +1066,35 @@ in haar omgeving; er is geen API-sleutelroute. De login staat in het externe vol
 sh scripts/verify-documentcijfers-live.sh --login   # bouwt de image, draait codex login --device-auth
 ```
 
-Zet daarna in de `.env` van main `AIMM_CODEX_VOLUME=aimm-codex` en `AIMM_CODEX_EXTERNAL=true`
-(`.env.example`), zodat de dienst api van aimm-dev het volume koppelt. Zonder die twee regels
+Voor aimm-dev staat de login op de agent-Engine:
+
+```bash
+DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-documentcijfers-live.sh --login
+```
+
+De `.env` van main heeft `AIMM_CODEX_VOLUME=aimm-codex` en `AIMM_CODEX_EXTERNAL=true`
+(`.env.example`; `docker/setup-env.sh` zet ze bij een nieuwe `.env` van de hoofdmap), zodat de
+dienst api van aimm-dev het volume koppelt. Zonder die twee regels
 krijgt elk project een eigen leeg volume en mislukt cijfers lezen met de reden "geen
 Codex-login"; `down --volumes` raakt het externe volume nooit.
 
+### Claude-login
+
+Claude Code logt in met een token van een jaar: maak het eenmalig met `claude setup-token` en
+zet het als `CLAUDE_CODE_OAUTH_TOKEN` in de `.env` van main. Alleen de dienst api krijgt het,
+met `AIMM_AI_PROVIDER` en `AIMM_CLAUDE_MODEL` (standaard `claude-sonnet-5-5`). Het proces van
+de CLI krijgt alleen `PATH`, een tijdelijke `HOME`, een lege `CLAUDE_CONFIG_DIR` en het token,
+en draait zonder tools, MCP, instellingen of sessiebestanden. Er is geen API-sleutelroute:
+staat `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` of `ANTHROPIC_BASE_URL` in de omgeving van
+de api, dan weigert de adapter. Verloopt of vervalt het token, dan mislukt een run met de reden
+"Claude-login verlopen of ingetrokken"; vervang dan de regel in `.env`. Een nieuwe
+PromptManager-worktree krijgt het token uit de `.env` van de hoofdmap.
+
 Live-proef op aanvraag, met één betaalde EODHD-request:
-`EODHD_API_KEY=… sh scripts/verify-documentcijfers-live.sh` (Ahold Delhaize met het Q4
-2025-rapport; `--keep` laat het wegwerpproject draaien en toont de URL van het dossier).
+`EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-documentcijfers-live.sh`
+(Ahold Delhaize met het Q4 2025-rapport, gelezen met Codex en daarna met Claude; `--provider
+codex|claude` leest met één provider; `--keep` laat het wegwerpproject draaien en toont de URL
+van het dossier).
 
 ## Notities in het dossier (F2.2)
 

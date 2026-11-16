@@ -98,9 +98,11 @@ expliciete selectie bepaalt het nieuwe analysesnapshot. De inhoudelijke afsprake
 staan in het [MVP](project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
 
 Cijfers uit documenten (documentcijfers): de poort `FigureReader` leest tabelwaarden uit de
-paginatekst van een jaarverslag of kwartaalbericht; de Codex-adapter
-(`evidence/adapters/codex.py`, één headless beurt van de gepinde CLI) is de concrete
-implementatie en `bootstrap.py` stelt haar samen. De pure controle staat in
+paginatekst van een jaarverslag of kwartaalbericht. Er zijn twee adapters, elk één headless
+beurt van een CLI in de backendimage: `evidence/adapters/codex.py` en
+`evidence/adapters/claude.py`, met de gedeelde vraag en het schema in
+`evidence/adapters/figure_prompt.py`. `bootstrap.py` kiest de adapter uit `AIMM_AI_PROVIDER`
+(`codex` of `claude`); er is geen fallback naar de andere. Elke run legt zijn provider vast. De pure controle staat in
 `evidence/figures.py`. Application vraagt de open combinaties in een korte leestransactie,
 roept de lezer buiten elke transactie aan en laat Evidence de run in één transactie vastleggen.
 De extractie roept geen leverancier en geen `WebSource` aan.
