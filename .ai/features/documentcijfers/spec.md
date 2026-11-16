@@ -64,7 +64,10 @@ live-proef. Na de specreview (DC-01–DC-07) dezelfde dag aangescherpt:
 - **Poort en adapter.** Evidence krijgt een poort `FigureReader`. De Codex-adapter is de concrete
   implementatie; `bootstrap.py` stelt haar samen. Tests gebruiken een testprovider.
 - **Vraag aan het model.** Per run vraagt Evidence alleen naar de vereiste combinaties die nu niet
-  bruikbaar zijn. Die combinaties komen uit de catalogus en de actuele kalender. De invoer bevat:
+  bruikbaar zijn. Die combinaties komen uit de catalogus en de actuele kalender. Bij die
+  selectie telt een actieve automatische waarneming van hetzelfde document niet mee; handmatige
+  keuzes en andere bronnen tellen wel mee. Zo kan een volgende run een eigen automatische waarde
+  vervangen (Meetbare acceptatie 5). De invoer bevat:
   - per begrip de sleutel en de catalogusomschrijving, met de tekenafspraak;
   - de periodelabels met begin- en einddatum;
   - de paginateksten met hun nummer.

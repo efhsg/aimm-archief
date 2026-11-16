@@ -52,6 +52,7 @@ _OF_DOSSIER = {
     "evidence.document_passages": f"document_id IN ({_DOCS})",
     "evidence.document_origins": f"document_id IN ({_DOCS})",
     "evidence.document_withdrawals": f"document_id IN ({_DOCS})",
+    "evidence.figure_runs": f"document_id IN ({_DOCS})",
     "evidence.fiscal_periods": "company_id = :c",
     "evidence.manual_observations": "company_id = :c",
     "evidence.observation_withdrawals": (
@@ -158,9 +159,15 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
             (id, company_id, concept, period_kind, period_label, period_end, value, unit,
              currency, document_id, position, reason, recorded_at)
         VALUES (:observation, :company, 'netto_omzet', 'boekjaar', '2025', '2025-12-28', 1000,
-                'bedrag', 'EUR', :shared, 1, 'jaarverslag', :now),
-               (:withdrawn_observation, :company, 'eigen_vermogen', 'boekjaar', '2025',
-                '2025-12-28', 400, 'bedrag', 'EUR', :shared, 2, 'jaarverslag', :now);
+                'bedrag', 'EUR', :shared, 1, 'jaarverslag', :now);
+        INSERT INTO evidence.manual_observations
+            (id, company_id, concept, period_kind, period_label, period_end, value, unit,
+             currency, document_id, position, reason, recorded_at, figure_run_id, figure_line,
+             figure_column, figure_shown, figure_scale)
+        SELECT :withdrawn_observation, :company, 'eigen_vermogen', 'boekjaar', '2025',
+               '2025-12-28', 400, 'bedrag', 'EUR', :shared, 2, 'automatisch', :now, f.id,
+               'Equity 400', '2025', '400', 1
+        FROM evidence.figure_runs f WHERE f.document_id = :shared;
         INSERT INTO evidence.observation_withdrawals (observation_id, reason)
         VALUES (:withdrawn_observation, 'tikfout');
         INSERT INTO evidence.choices

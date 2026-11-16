@@ -97,6 +97,14 @@ gegevens aanvullen of corrigeren; leverancierswaarden blijven behouden en een
 expliciete selectie bepaalt het nieuwe analysesnapshot. De inhoudelijke afspraken
 staan in het [MVP](project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
 
+Cijfers uit documenten (documentcijfers): de poort `FigureReader` leest tabelwaarden uit de
+paginatekst van een jaarverslag of kwartaalbericht; de Codex-adapter
+(`evidence/adapters/codex.py`, één headless beurt van de gepinde CLI) is de concrete
+implementatie en `bootstrap.py` stelt haar samen. De pure controle staat in
+`evidence/figures.py`. Application vraagt de open combinaties in een korte leestransactie,
+roept de lezer buiten elke transactie aan en laat Evidence de run in één transactie vastleggen.
+De extractie roept geen leverancier en geen `WebSource` aan.
+
 ## Latere AI-functionaliteit
 
 Deze onderdelen volgen bij de betreffende functionaliteit. Eerst vindt de

@@ -33,6 +33,15 @@ FROM tooling AS lockcheck
 COPY --from=manifests --chown=1000:1000 / ./
 RUN uv lock --check
 
+# Codex CLI voor cijfers uit documenten (documentcijfers): de gepinde release voor
+# x86_64, gecontroleerd op SHA-256. Alleen de app-image krijgt het binaire bestand.
+FROM tooling AS codex
+ADD --chmod=644 --checksum=sha256:9af4d751fce183faedea629437d5252dbf458eeb04130cf4f97be844621ea985 \
+    https://github.com/openai/codex/releases/download/rust-v0.169.0/codex-x86_64-unknown-linux-musl.tar.gz \
+    /tmp/codex.tar.gz
+RUN tar -xzf /tmp/codex.tar.gz -C /tmp \
+    && install -m 755 /tmp/codex-x86_64-unknown-linux-musl /tmp/codex
+
 # App: dependencies uitsluitend uit uv.lock, zonder dev-dependencies.
 FROM tooling AS app
 ENV UV_COMPILE_BYTECODE=1 \
@@ -44,6 +53,11 @@ COPY --chown=1000:1000 backend/src ./src
 RUN uv sync --locked --no-dev --no-editable
 COPY --chown=1000:1000 backend/alembic.ini ./
 COPY --chown=1000:1000 backend/migrations ./migrations
+COPY --from=codex /tmp/codex /usr/local/bin/codex
+# /data/codex: een nieuw volume `codex` neemt deze eigenaar (UID 1000) over (compose.yaml).
+USER root
+RUN install -d -o 1000 -g 1000 -m 700 /data/codex
+USER 1000:1000
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1

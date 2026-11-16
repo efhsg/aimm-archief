@@ -134,9 +134,10 @@ for service in $services; do
     esac
     [ "$bindings" = "$expected" ] || fail "$service: poortbinding '$bindings', verwacht '$expected'"
 done
-# Alleen de eigen volumes: api het documentvolume (schrijfbaar), db het databasevolume;
-# web zonder mounts. docker/db-init.sh zit in de image (geen bind-mount).
-for check in "api:volume:${project}_documents:/data/documents:rw=true " \
+# Alleen de eigen volumes: api het eigen lege Codex-loginvolume en het documentvolume
+# (schrijfbaar), db het databasevolume; web zonder mounts. docker/db-init.sh zit in de
+# image (geen bind-mount).
+for check in "api:volume:${project}-codex:/data/codex:rw=true volume:${project}_documents:/data/documents:rw=true " \
     "db:volume:${project}_db-data:/var/lib/postgresql:rw=true " "web:"; do
     service=${check%%:*}
     mounts=$(docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}}:rw={{.RW}} {{end}}' "$(container "$service")")

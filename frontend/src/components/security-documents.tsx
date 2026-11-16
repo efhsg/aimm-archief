@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DocumentReader } from "@/components/document-reader";
-import type { PartReport } from "@/components/dossier-overview";
+import { conceptName, type PartReport } from "@/components/dossier-overview";
 import { Badge, Empty, Loading, formatDateTime } from "@/components/ui";
 
 import {
@@ -17,6 +17,7 @@ import {
   setDocumentSource,
   SOURCE_TYPES,
   startExtraction,
+  startFigures,
   type DocumentExtraction,
   type DocumentInfo,
   type PassageHit,
@@ -150,6 +151,24 @@ function showExtractionLabel(document: DocumentInfo): boolean {
 const EXTRACTION_BADGE: Record<DocumentExtraction["status"], string> = {
   gereed: "extractie gereed", bezig: "extractie bezig", geen_tekst: "geen tekst", mislukt: "mislukt",
 };
+
+// Cijfers uit documenten (documentcijfers): alleen bij een jaarverslag of kwartaalbericht.
+function readsFigures(document: DocumentInfo): boolean {
+  return document.source_type === "jaarverslag" || document.source_type === "kwartaalbericht";
+}
+
+function figuresLabel(document: DocumentInfo): string | null {
+  const run = document.figures;
+  if (!run) return null;
+  switch (run.status) {
+    case "bezig":
+      return `Cijfers lezen… (gestart ${formatDateTime(run.started_at)})`;
+    case "gereed":
+      return `Cijfers: ${run.accepted ?? 0} geaccepteerd, ${run.rejected ?? 0} afgewezen`;
+    case "mislukt":
+      return `Cijfers lezen mislukt: ${run.reason ?? "onbekende reden"}`;
+  }
+}
 
 // Wat dit onderdeel aan Te doen doorgeeft: documenten waarvan de extractie mislukt is.
 function report(documents: DocumentInfo[]): PartReport {
@@ -308,7 +327,8 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
 
   // Elke nieuwe lijst met een document `bezig` plant de volgende verversing.
   useEffect(() => {
-    if (list.status !== "ready" || !list.documents.some((item) => item.extraction?.status === "bezig")) return;
+    if (list.status !== "ready" || !list.documents.some((item) =>
+      item.extraction?.status === "bezig" || item.figures?.status === "bezig")) return;
     const timer = setTimeout(() => setReload((value) => value + 1), POLL_MS);
     return () => clearTimeout(timer);
   }, [list]);
@@ -388,6 +408,17 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
           (item) => item.id === document.id ? { ...item, extraction } : item) } : current);
         setReload((value) => value + 1);
         return `Uitlezen van ${document.filename} is gestart.`;
+      });
+  }
+
+  function readFigures(document: DocumentInfo) {
+    if (action.status === "busy") return;
+    run(`Cijfers van ${document.filename} opnieuw lezen…`,
+      (signal) => startFigures(securityId, document.id, signal), (figures) => {
+        setList((current) => current.status === "ready" ? { ...current, documents: current.documents.map(
+          (item) => item.id === document.id ? { ...item, figures } : item) } : current);
+        setReload((value) => value + 1);
+        return `Cijfers lezen van ${document.filename} is gestart.`;
       });
   }
 
@@ -520,6 +551,20 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                 {document.extraction && <> <Badge>{EXTRACTION_BADGE[document.extraction.status]}</Badge></>}
               </span>
               {showExtractionLabel(document) && <span className="muted">{extractionLabel(document)}</span>}
+              {figuresLabel(document) && <span className="muted">{figuresLabel(document)}</span>}
+              {document.figures && document.figures.rejections.length > 0 && (
+                <details className="muted">
+                  <summary>Afgewezen waarden</summary>
+                  <ul>
+                    {document.figures.rejections.map((item, index) => (
+                      <li key={index}>
+                        {conceptName(item.concept) ?? item.concept} {item.period}
+                        {item.position !== null && ` (p. ${item.position})`}: {item.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               {document.withdrawn_at && (
                 <span><Badge>ingetrokken</Badge> Ingetrokken op {formatDateTime(document.withdrawn_at)}</span>
               )}
@@ -540,6 +585,13 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                     title={`Tekst opnieuw uitlezen: ${document.filename}`}>
                     {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
                   </button>
+                  {readsFigures(document) && (
+                    <button type="button" className="link" disabled={busy || !readable}
+                      onClick={() => readFigures(document)}
+                      title={`Cijfers opnieuw lezen: ${document.filename}`}>
+                      Cijfers opnieuw lezen
+                    </button>
+                  )}
                   <button type="button" className="link" disabled={busy || editing?.id === document.id}
                     title={`Brontype wijzigen: ${document.filename}`}
                     onClick={() => setEditing({ id: document.id, draft: {

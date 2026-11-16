@@ -409,6 +409,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/documents/{document_id}/figures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Figures
+         * @description Cijfers opnieuw lezen (documentcijfers): start een nieuwe figure-run, ook als er al
+         *     een loopt; die is daarmee ingehaald. Antwoordt met `bezig`; de modelbeurt loopt op
+         *     de achtergrond.
+         */
+        post: operations["start_figures_api_v1_securities__security_id__documents__document_id__figures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/documents/{document_id}/passages/{position}": {
         parameters: {
             query?: never;
@@ -1160,7 +1182,8 @@ export interface components {
          * @description Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`
          *     is leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief
          *     document en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,
-         *     oudste eerst; leeg bij een upload.
+         *     oudste eerst; leeg bij een upload. `figures` is de laatst gestarte figure-run; leeg als er
+         *     nooit cijfers zijn gelezen.
          */
         DocumentResponse: {
             /**
@@ -1201,6 +1224,7 @@ export interface components {
             withdrawn_at: string | null;
             /** Origins */
             origins: components["schemas"]["DocumentOriginResponse"][];
+            figures: components["schemas"]["FigureRunResponse"] | null;
         };
         /**
          * DocumentSourceRequest
@@ -1259,6 +1283,79 @@ export interface components {
             started_at: string;
             /** Finished At */
             finished_at: string | null;
+        };
+        /**
+         * FigureEvidenceResponse
+         * @description Het bewijs van een automatische documentwaarde: de run, de tekstregel met regellabel
+         *     en getal, de kolomkop, de getoonde tekst en de schaal.
+         */
+        FigureEvidenceResponse: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Line */
+            line: string;
+            /** Column */
+            column: string;
+            /** Shown */
+            shown: string;
+            /** Scale */
+            scale: number;
+        };
+        /**
+         * FigureRejectionResponse
+         * @description Een afgewezen voorstel van het model, met de korte reden.
+         */
+        FigureRejectionResponse: {
+            /** Concept */
+            concept: string;
+            /** Period */
+            period: string;
+            /** Position */
+            position: number | null;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * FigureRunResponse
+         * @description De laatst gestarte figure-run van een document (documentcijfers): status, aantallen
+         *     geaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI
+         *     (zonder inhoud). Aantallen leeg tijdens `bezig` en bij `mislukt`.
+         */
+        FigureRunResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "bezig" | "gereed" | "mislukt";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Cli Version */
+            cli_version: string | null;
+            /** Model */
+            model: string | null;
+            /** Accepted */
+            accepted: number | null;
+            /** Rejected */
+            rejected: number | null;
+            /** Rejections */
+            rejections: components["schemas"]["FigureRejectionResponse"][];
+            /** Items */
+            items: string[];
         };
         /**
          * FilingCheck
@@ -1850,8 +1947,9 @@ export interface components {
         };
         /**
          * ObservationResponse
-         * @description Een handmatige waarneming met haar vindplaats; `document_security_id` is het effect
-         *     van het document. `withdrawn_at` en `withdrawal_reason` alleen na intrekken.
+         * @description Een waarneming met haar vindplaats; `document_security_id` is het effect van het
+         *     document. `withdrawn_at` en `withdrawal_reason` alleen na intrekken; `figure` alleen bij
+         *     een automatische waarde uit een figure-run.
          */
         ObservationResponse: {
             /**
@@ -1917,6 +2015,7 @@ export interface components {
             withdrawn_at: string | null;
             /** Withdrawal Reason */
             withdrawal_reason: string | null;
+            figure: components["schemas"]["FigureEvidenceResponse"] | null;
         };
         /**
          * PassageHitResponse
@@ -4010,6 +4109,57 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    start_figures_api_v1_securities__security_id__documents__document_id__figures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FigureRunResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen jaarverslag of kwartaalbericht */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

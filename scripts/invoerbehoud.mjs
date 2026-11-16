@@ -34,7 +34,7 @@ async function notes(page) {
   const busy = {
     id: "55555555-5555-4555-8555-555555555555", security_id: securityId, filename: "bezig.pdf",
     media_type: "application/pdf", size_bytes: 1, sha256: "b".repeat(64), added_at: now,
-    source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [],
+    source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [], figures: null,
     extraction: { status: "bezig", extractor: "fixture", extractor_version: "1", item_count: null,
       empty_count: null, reason: null, started_at: now, finished_at: null },
   };
@@ -145,6 +145,7 @@ async function confirmation(page) {
     currency: "EUR", document_id: documentId, document_security_id: securityId, filename: "gereed.pdf",
     media_type: "application/pdf", position: 2, location: "gereed.pdf, pagina 2", reason: "Proef",
     recorded_at: "2026-11-07T10:00:00Z", disputed: null, withdrawn_at: null, withdrawal_reason: null,
+    figure: null,
   };
   const value = (source, amount, origin, found) => ({
     source, value: amount, unit: "bedrag", currency: "EUR", origin, source_path: `${origin} pad`, disputed: null,

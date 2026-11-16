@@ -1684,6 +1684,67 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/documents/{document_id}/figures": {
+      "post": {
+        "summary": "Start Figures",
+        "description": "Cijfers opnieuw lezen (documentcijfers): start een nieuwe figure-run, ook als er al\neen loopt; die is daarmee ingehaald. Antwoordt met `bezig`; de modelbeurt loopt op\nde achtergrond.",
+        "operationId": "start_figures_api_v1_securities__security_id__documents__document_id__figures_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FigureRunResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Geen jaarverslag of kwartaalbericht"
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/documents/{document_id}/passages/{position}": {
       "get": {
         "summary": "Get Passage",
@@ -4084,6 +4145,16 @@
             },
             "type": "array",
             "title": "Origins"
+          },
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FigureRunResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4099,10 +4170,11 @@
           "source_description",
           "extraction",
           "withdrawn_at",
-          "origins"
+          "origins",
+          "figures"
         ],
         "title": "DocumentResponse",
-        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`\nis leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief\ndocument en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,\noudste eerst; leeg bij een upload."
+        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`\nis leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief\ndocument en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,\noudste eerst; leeg bij een upload. `figures` is de laatst gestarte figure-run; leeg als er\nnooit cijfers zijn gelezen."
       },
       "DocumentSourceRequest": {
         "properties": {
@@ -4281,6 +4353,197 @@
         ],
         "title": "ExtractionResponse",
         "description": "De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of\ntekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en\nbij `mislukt`."
+      },
+      "FigureEvidenceResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "line": {
+            "type": "string",
+            "title": "Line"
+          },
+          "column": {
+            "type": "string",
+            "title": "Column"
+          },
+          "shown": {
+            "type": "string",
+            "title": "Shown"
+          },
+          "scale": {
+            "type": "integer",
+            "title": "Scale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "line",
+          "column",
+          "shown",
+          "scale"
+        ],
+        "title": "FigureEvidenceResponse",
+        "description": "Het bewijs van een automatische documentwaarde: de run, de tekstregel met regellabel\nen getal, de kolomkop, de getoonde tekst en de schaal."
+      },
+      "FigureRejectionResponse": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept",
+          "period",
+          "position",
+          "reason"
+        ],
+        "title": "FigureRejectionResponse",
+        "description": "Een afgewezen voorstel van het model, met de korte reden."
+      },
+      "FigureRunResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "bezig",
+              "gereed",
+              "mislukt"
+            ],
+            "title": "Status"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "cli_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cli Version"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "accepted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted"
+          },
+          "rejected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected"
+          },
+          "rejections": {
+            "items": {
+              "$ref": "#/components/schemas/FigureRejectionResponse"
+            },
+            "type": "array",
+            "title": "Rejections"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "started_at",
+          "finished_at",
+          "reason",
+          "cli_version",
+          "model",
+          "accepted",
+          "rejected",
+          "rejections",
+          "items"
+        ],
+        "title": "FigureRunResponse",
+        "description": "De laatst gestarte figure-run van een document (documentcijfers): status, aantallen\ngeaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI\n(zonder inhoud). Aantallen leeg tijdens `bezig` en bij `mislukt`."
       },
       "FilingCheck": {
         "properties": {
@@ -5703,6 +5966,16 @@
               }
             ],
             "title": "Withdrawal Reason"
+          },
+          "figure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FigureEvidenceResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5726,10 +5999,11 @@
           "recorded_at",
           "disputed",
           "withdrawn_at",
-          "withdrawal_reason"
+          "withdrawal_reason",
+          "figure"
         ],
         "title": "ObservationResponse",
-        "description": "Een handmatige waarneming met haar vindplaats; `document_security_id` is het effect\nvan het document. `withdrawn_at` en `withdrawal_reason` alleen na intrekken."
+        "description": "Een waarneming met haar vindplaats; `document_security_id` is het effect van het\ndocument. `withdrawn_at` en `withdrawal_reason` alleen na intrekken; `figure` alleen bij\neen automatische waarde uit een figure-run."
       },
       "PassageHitResponse": {
         "properties": {

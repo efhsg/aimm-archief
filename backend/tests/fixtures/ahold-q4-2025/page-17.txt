@@ -1,0 +1,65 @@
+                                                               Summary report, fourth quarter and full year 2025
+                                               Summary financial information
+
+Consolidated statement of cash flows
+
+                                                                                   Q4       Q4
+€ million                                                            Note        2025     2024       2025        2024
+Income from continuing operations                                                 577      380      2,264        1,764
+Adjustments for:
+  Net financial expenses                                                          166      139        647          562
+  Income taxes                                                                    159       94        649          481
+  Share in income of joint ventures and associates                                 (3)      (6)       (18)         (23)
+  Depreciation, amortization and impairments                                      960      931      3,733        3,706
+ (Gains) losses on leases and the sale of assets / disposal
+ groups held for sale                                                               1         2       (20)        172
+ Share-based compensation expenses                                                 18         1         70         42
+Operating cash flows before changes in operating assets and
+liabilities                                                                     1,878     1,541     7,325        6,703
+Changes in working capital:
+ Changes in inventories                                                           100      (62)     (158)         (30)
+ Changes in receivables and other current assets                                (220)     (175)      (91)        (220)
+ Changes in payables and other current liabilities                              1,108       879       558          143
+Changes in other non-current assets, other non-current liabilities
+and provisions                                                                    (43)     171      (145)           97
+Cash generated from operations                                                  2,824     2,354     7,488        6,693
+Income taxes paid – net                                                         (123)       (35)    (499)        (470)
+Operating cash flows from continuing operations                                 2,701     2,319     6,989        6,224
+Operating cash flows from discontinued operations                                  —          —        —            —
+Net cash from operating activities                                              2,701     2,319     6,989        6,224
+Purchase of non-current assets                                                  (759)     (660)    (2,564)     (2,299)
+Divestments of assets / disposal groups held for sale                              30        55         82         250
+Acquisition of businesses, net of cash acquired                       3            35       (1)    (1,197)        (26)
+Divestment of businesses, net of cash divested                                    (3)      (17)       (52)          21
+Dividends received from joint ventures                                              1        —          28          22
+Interest received                                                                  40        40        130         196
+Lease payments received on lease receivables                                       35        35        138         125
+Change in investment in debt / equity instruments                                   2        —        (87)          —
+Other                                                                             (9)         4       (61)        (16)
+Investing cash flows from continuing operations                                 (630)     (544)    (3,581)     (1,727)
+Investing cash flows from discontinued operations                                  —         —          —           —
+Net cash from investing activities                                              (630)     (544)    (3,581)     (1,727)
+Proceeds from long-term debt                                                        —         —        499       1,594
+Interest paid                                                                     (70)     (63)      (261)       (230)
+Repayments of loans                                                                (7)       (5)     (623)       (782)
+Changes in short-term borrowings and overdrafts                                (1,544)      887    (1,278)       1,217
+Repayment of lease liabilities                                                   (482)    (471)    (1,944)     (1,743)
+Dividends paid on common shares                                       8             —         —    (1,070)     (1,037)
+Share buyback                                                         8          (195)    (239)    (1,008)     (1,000)
+Other                                                                                4       (1)         8          (1)
+Financing cash flows from continuing operations                                (2,294)      109    (5,677)     (1,983)
+Financing cash flows from discontinued operations                                   —         —         —            —
+Net cash from financing activities                                             (2,294)      109    (5,677)     (1,983)
+
+Net cash from operating, investing and financing activities                     (223)     1,883    (2,269)       2,514
+Cash and cash equivalents at the beginning of the period
+(excluding restricted cash)                                                     3,787     4,073     6,157        3,475
+Effect of exchange rates on cash and cash equivalents                             (18)      201     (342)          168
+Cash and cash equivalents at the end of the period
+(excluding restricted cash)                                           9         3,547     6,157     3,547        6,157
+Average U.S. dollar exchange rate (euro per U.S. dollar)                       0.8593    0.9365    0.8874       0.9242
+
+
+
+
+                                                                                                             Page 17/36

@@ -273,7 +273,7 @@ def document(  # noqa: PLR0913 — de waarnemingsvelden blijven expliciet
     )
 
 
-def test_document_bevestigt_ook_een_kwartaal_en_alleen_is_een_bron() -> None:
+def test_document_bevestigt_ook_een_kwartaal_en_een_documentjaar_alleen_is_leidend() -> None:
     eodhd_q1 = eodhd("netto_omzet", "100", "kwartaal", date(2025, 3, 31))
 
     (item,) = confirm(CALENDAR, [eodhd_q1], [document("netto_omzet", "100", Q1)]).confirmations
@@ -284,7 +284,8 @@ def test_document_bevestigt_ook_een_kwartaal_en_alleen_is_een_bron() -> None:
         ("eodhd", "Financials.kwartaal.2025-03-31"),
         ("document", "jaarverslag.pdf p. 3"),
     ]
-    assert (alone.period, alone.status, alone.reason) == (YEAR.period, "één bron", None)
+    # Esef-leidend-5: een documentjaar zonder ESEF- of EODHD-waarde telt automatisch.
+    assert (alone.period, alone.status, alone.reason) == (YEAR.period, "leidend", None)
 
 
 def test_document_bij_esef_bevestigt_of_is_een_conflict_en_eodhd_blijft_informatief() -> None:

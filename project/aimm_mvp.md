@@ -129,7 +129,13 @@ van een afgesloten boekjaar tellen automatisch als ze binnen de afrondingsmarge 
 een getelde jaarwaarde van ESEF of een document; die jaarsom bewijst het totaal, niet elk
 kwartaal. Bij een begrip dat niet negatief kan zijn, telt een kwartaal zonder waarde als nul
 (`afgeleid`) wanneer de aanwezige EODHD-kwartalen al binnen die marge optellen tot het
-jaar. Andere EODHD-kwartaalwaarden tellen niet (bronregel `esef-leidend-4`). De gebruiker kiest expliciet bij een inhoudelijk conflict of
+jaar. Andere EODHD-kwartaalwaarden tellen niet (bronregel `esef-leidend-4`). Een documentjaar
+zonder ESEF- of EODHD-waarde telt automatisch, ook een handmatige documentwaarde.
+Documentkwartalen tellen via dezelfde jaarsom; sluiten ze binnen de marge op het ESEF- of
+documentjaar, dan tellen ze ook boven afwijkende EODHD-kwartalen, en is het EODHD-verschil
+informatief. De marge van een automatisch gelezen documentwaarde is de helft van het laatste
+getoonde cijfer maal de schaal; een handmatige documentwaarde heeft geen marge (bronregel
+`esef-leidend-5`). De gebruiker kiest expliciet bij een inhoudelijk conflict of
 correctie. Een afwijkende documentwaarde blijft een conflict totdat die is afgehandeld.
 Een mislukte inhoudelijke controle blokkeert alleen afhankelijke berekeningen; een geldige
 documentwaarde gelijk aan eenduidig ESEF, of een expliciete documentcorrectie, houdt die
@@ -153,8 +159,17 @@ Het dossier ondersteunt vanaf fase 2 teksthoudende PDF's en aangeleverde tekst.
 Bewaar het oorspronkelijke bestand of de aangeleverde tekst met een bronrevisie;
 maak pagina-/passageverwijzingen voor zoeken en latere AI-invoer. Ontbrekende of
 mislukte tekstextractie krijgt een zichtbare status. Een scan zonder tekst wordt
-niet als gelezen gepresenteerd. OCR en automatische interpretatie van tabellen
-zijn geen MVP-vereiste; gecontroleerde handmatige invoer blijft daarvoor beschikbaar.
+niet als gelezen gepresenteerd. OCR is geen MVP-vereiste; gecontroleerde handmatige invoer
+blijft beschikbaar.
+
+Tabellen in een jaarverslag of kwartaalbericht leest de tool zelf (spec documentcijfers,
+eerste deel van F5.3). Na een geslaagde tekstextractie vraagt één headless beurt van een
+taalmodel naar de vereiste combinaties die nog niet bruikbaar zijn. Evidence accepteert een
+voorgestelde waarde alleen als regellabel en getoond getal samen op één regel van de genoemde
+pagina staan, met kolomkop, valuta en zo nodig het schaalwoord, en het getal een toegestane
+notatie heeft. Een geaccepteerde waarde wordt een documentwaarneming met de pagina als
+vindplaats en haar bewijs; ze telt volgens `esef-leidend-5`. "Cijfers opnieuw lezen" start een
+nieuwe run, die alleen waarden vervangt waarvoor ze een andere waarde levert.
 
 Een document waarnaar nog geen analyse, snapshot, waarneming of andere blijvende
 vastlegging verwijst, mag de eigenaar echt verwijderen. Zodra zo'n verwijzing bestaat,

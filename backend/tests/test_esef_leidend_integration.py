@@ -33,6 +33,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
+from aimm.evidence.catalog import CATALOG_VERSION
 from aimm.evidence.contracts import FiscalPeriodInput, SnapshotValue
 
 pytestmark = pytest.mark.integration
@@ -152,7 +153,7 @@ def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["source_rule"] == "esef-leidend-4"
+    assert body["source_rule"] == "esef-leidend-5"
     by_year = {check["end"][:4]: check for check in body["checks"]}
     assert by_year["2024"]["outcome"] == "fout"
     assert "CostOfSales" in by_year["2024"]["paths"][0]
@@ -311,7 +312,7 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
     assert newer.rule is not None
     assert [c.outcome for c in newer.rule.checks] == ["mislukt", "geslaagd"]
     assert stored.rule is not None
-    assert stored.rule.version == "esef-leidend-4"
+    assert stored.rule.version == "esef-leidend-5"
     # Een snapshot onder de vorige bronregel houdt zijn versie en inhoud.
     assert legacy.rule is not None
     assert legacy.rule.version == "esef-leidend-1"
@@ -359,7 +360,7 @@ def test_leaserente_alleen_uit_esef_is_leidend_en_een_oud_snapshot_houdt_versie_
     assert response.status_code == 200, response.text
     row = _row(response.json(), "leaserente", "2025")
     assert (row["status"], row["usable"]) == ("leidend", True)
-    assert made.snapshot.catalog_version == 8
+    assert made.snapshot.catalog_version == CATALOG_VERSION
     (value,) = [v for v in made.snapshot.values if v.concept == "leaserente"]
     assert (value.value, [s.source for s in value.sources]) == (Decimal(465), ["esef"])
     # Een snapshot onder catalogusversie 5 houdt zijn versie en zijn begrippen.
@@ -394,7 +395,7 @@ def test_aantallen_uit_het_eps_blok_zijn_leidend_en_een_oud_snapshot_houdt_versi
         row = _row(response.json(), concept, "2025")
         assert (row["status"], row["usable"]) == ("leidend", True), row
     assert made.created
-    assert made.snapshot.catalog_version == 8
+    assert made.snapshot.catalog_version == CATALOG_VERSION
     shares = {
         v.concept: (v.value, [s.source for s in v.sources])
         for v in made.snapshot.values

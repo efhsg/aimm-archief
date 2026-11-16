@@ -81,7 +81,9 @@ from aimm.evidence.completeness import (
     choosable,
     confirm,
     current_choices,
+    document_rounding,
     is_stock,
+    open_requirements,
     overview,
     snapshot_observations,
     snapshot_rulings,
@@ -96,6 +98,9 @@ from aimm.evidence.contracts import (
     DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH,
     DOCUMENT_SOURCE_TYPES,
     EXTRACTION_REASON_MAX_LENGTH,
+    FIGURE_REASON_MAX_LENGTH,
+    FIGURE_SOURCE_TYPES,
+    FIGURE_TEXT_MAX_CHARS,
     FISCAL_QUARTER_DAYS,
     FISCAL_YEAR_DAYS,
     MAX_AGE,
@@ -138,6 +143,13 @@ from aimm.evidence.contracts import (
     DocumentUpload,
     ExtractedText,
     ExtractionStatus,
+    FigureEvidence,
+    FigureProposal,
+    FigureQuestion,
+    FigureReading,
+    FigureRejection,
+    FigureRequest,
+    FigureRun,
     FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
@@ -192,6 +204,7 @@ from aimm.evidence.contracts import (
     TextExtractionError,
     WebPage,
 )
+from aimm.evidence.figures import check_figure
 from aimm.evidence.html_text import (
     HTML_EXTRACTOR,
     HTML_EXTRACTOR_VERSION,
@@ -258,6 +271,17 @@ class ReportingSource(Protocol):
         """De ruwe levering van één rapportage; ReportingSourceUnavailableError als de
         download mislukt, InvalidDeliveryError als de inhoud onleesbaar is."""
         ...
+
+
+class FigureReader(Protocol):
+    """Een headless modelbeurt die tabelwaarden in paginatekst herkent (documentcijfers).
+
+    Alleen de tekst uit de vraag gaat mee; geen database, leverancier of webbron. Een
+    verwacht falen (CLI-fout, ontbrekende login, time-out, ongeldige JSON, een toolaanroep)
+    wordt een uitkomst met reden. Application roept `read` buiten een open transactie aan.
+    """
+
+    def read(self, request: FigureRequest) -> FigureReading: ...
 
 
 class WebSource(Protocol):
@@ -478,6 +502,26 @@ class _EvidenceStore(Protocol):
 
     def add_fiscal_period(self, company_id: UUID, period: FiscalPeriodInput) -> FiscalPeriod:
         """Voeg toe; een eerdere periode met hetzelfde label blijft als historie bewaard."""
+        ...
+
+    def passages(self, document_id: UUID) -> tuple[str, ...]:
+        """De tekst per pagina of passage van de laatste extractie, op volgorde."""
+        ...
+
+    def start_figure_run(
+        self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime
+    ) -> FigureRun | None:
+        """Een nieuwe run op `bezig`, onder een exclusieve lock op het document; een andere
+        lopende run van dit document wordt `mislukt` (ingehaald). None bij een document van
+        een ander aandeel of een onbekend document."""
+        ...
+
+    def figure_run_open(self, document_id: UUID, run_id: UUID) -> bool:
+        """Staat deze run van dit document nog op `bezig` (dus niet ingehaald)?"""
+        ...
+
+    def finish_figure_run(self, run: FigureRun) -> FigureRun:
+        """Leg de uitkomst van een run vast: status, einde, reden, versie, model en aantallen."""
         ...
 
 
@@ -706,6 +750,16 @@ _FISCAL_DAYS: dict[FinancialPeriodKind, range] = {
 
 def _describe(period: ReportingPeriod) -> str:
     return f"{period.kind} {period.label} ({period.start} t/m {period.end})"
+
+
+def _same_figure(old: ManualObservation, new: ManualObservation) -> bool:
+    """Is een nieuwe automatische waarde gelijk aan de actieve: zelfde waarde, valuta,
+    vindplaats en periodedatums?"""
+
+    def identity(o: ManualObservation) -> tuple[object, ...]:
+        return (o.value, o.currency, o.position, o.period_start, o.period_end)
+
+    return identity(old) == identity(new)
 
 
 def check_fiscal_period(
@@ -1399,6 +1453,19 @@ class _Inputs:
         return with_choices(self.sources(reference_date), self.current)
 
 
+def without_active_figures(
+    manual: Iterable[ManualObservation], document_id: UUID
+) -> tuple[ManualObservation, ...]:
+    """De waarnemingen zonder de actieve automatische waarden van `document_id`: de invoer
+    van de vraag van een figure-run. Een ingetrokken waarneming blijft, zodat een keuze
+    ervoor vervallen blijft (`current_choices`)."""
+    return tuple(
+        o
+        for o in manual
+        if o.figure is None or o.document_id != document_id or o.withdrawn_at is not None
+    )
+
+
 class Evidence:
     def __init__(self, store: _EvidenceStore, files: _DocumentFiles) -> None:
         self._store = store
@@ -1689,7 +1756,9 @@ class Evidence:
         handmatige waarnemingen en de keuzes zelf; `record_choice` toetst tegen dezelfde
         afleiding. Het overzicht toont de vereiste combinaties op de datum van `now`.
         """
-        state = self._read(company_id, listings, now)
+        return self._state(self._read(company_id, listings, now), now)
+
+    def _state(self, state: _Inputs, now: datetime) -> ConfirmationState:
         result = state.confirmed(now.date())
         return ConfirmationState(
             state.calendar,
@@ -1707,14 +1776,24 @@ class Evidence:
             ),
         )
 
-    def _read(self, company_id: UUID, listings: SourceListings, now: datetime) -> _Inputs:
+    def _read(
+        self,
+        company_id: UUID,
+        listings: SourceListings,
+        now: datetime,
+        without_figures_of: UUID | None = None,
+    ) -> _Inputs:
         """Kalender, bronwaarden, handmatige waarnemingen en keuzes: de ene gelezen invoer
-        van bevestiging, keuze en snapshot."""
+        van bevestiging, keuze en snapshot. `without_figures_of` laat de actieve automatische
+        waarden van dat document weg (alleen voor de vraag van een figure-run)."""
         manual = tuple(self._store.manual_observations(company_id))
+        if without_figures_of is not None:
+            manual = without_active_figures(manual, without_figures_of)
         choices = tuple(self._store.choices(company_id))
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         calendar = tuple(self._store.fiscal_periods(company_id))
         checks, rounding = self._filing_facts(listings.esef, esef)
+        rounding |= document_rounding(manual)  # automatische documentwaarden (esef-leidend-5)
         return _Inputs(
             calendar,
             tuple(self._source_values(listings, now, esef)),
@@ -1907,6 +1986,229 @@ class Evidence:
             finished_at=now,
             items=() if failed else result.items,
         )
+
+    # --- Cijfers uit documenten (documentcijfers) ------------------------------------------
+
+    def start_figure_run(self, security_id: UUID, document_id: UUID, now: datetime) -> FigureRun:
+        """Een nieuwe figure-run op `bezig`; een lopende run van dit document is daarmee
+        ingehaald en schrijft niets meer. Alleen bij een jaarverslag of kwartaalbericht van
+        dit aandeel; een ander aandeel geeft niet-gevonden, een ander brontype
+        InvalidDocumentError."""
+        found = self._store.document(security_id, document_id)
+        if found is None:
+            raise DocumentNotFoundError
+        if found[0].source_type not in FIGURE_SOURCE_TYPES:
+            raise InvalidDocumentError(
+                "Cijfers lezen kan alleen bij een jaarverslag of kwartaalbericht"
+            )
+        started = self._store.start_figure_run(security_id, document_id, uuid4(), now)
+        if started is None:
+            raise DocumentNotFoundError
+        return started
+
+    def figure_request(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+        self,
+        company_id: UUID,
+        security_id: UUID,
+        document_id: UUID,
+        run_id: UUID,
+        listings: SourceListings,
+        now: datetime,
+    ) -> FigureRequest | str:
+        """De vraag aan het model: de vereiste combinaties die nu niet bruikbaar zijn (uit de
+        catalogus en de actuele kalender), met de tekst per pagina of passage. De eigen
+        automatische waarden van dit document tellen daarbij niet mee, zodat opnieuw lezen
+        ze kan vervangen. Alleen lokaal lezen. Een reden als het document niet te lezen is:
+        geen uitgelezen tekst, of meer dan 300.000 tekens."""
+        found = self._store.document(security_id, document_id)
+        if found is None:
+            raise DocumentNotFoundError
+        document = found[0]
+        extraction = document.extraction
+        if extraction is None or extraction.status != "gereed":
+            status = "geen" if extraction is None else extraction.status
+            return f"de tekst van het document is niet uitgelezen (extractie {status})"
+        pages = self._store.passages(document_id)
+        if sum(len(page) for page in pages) > FIGURE_TEXT_MAX_CHARS:
+            return f"het document heeft meer dan {FIGURE_TEXT_MAX_CHARS:_} tekens".replace("_", ".")
+        state = self._state(self._read(company_id, listings, now, document_id), now)
+        questions = tuple(
+            FigureQuestion(
+                row.concept,
+                _CONCEPTS[row.concept].definition,
+                _CONCEPTS[row.concept].sign,
+                row.calendar_label or "",
+                None if row.period is None else row.period.start,
+                row.period.end if row.period is not None else row.on_date or now.date(),
+            )
+            for row in open_requirements(state.calendar, state.overview.rows, now.date())
+        )
+        return FigureRequest(run_id, questions, pages, document.media_type != "application/pdf")
+
+    def record_figure_run(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+        self,
+        company_id: UUID,
+        security_id: UUID,
+        document_id: UUID,
+        run_id: UUID,
+        request: FigureRequest | None,
+        reading: FigureReading,
+        now: datetime,
+    ) -> FigureRun | None:
+        """Leg de uitkomst van een run vast in de transactie van de aanroeper; None als
+        intussen een nieuwere run startte of het document weg is: die run schrijft niets.
+
+        Bij een reden (of zonder vraag) wordt de run `mislukt` en verandert geen waarneming.
+        Anders toetst Evidence elk voorstel (`check_figure` en het waarnemingscontract) en
+        houdt per begrip en periode hooguit één waarde. Een geaccepteerde waarde wordt een
+        documentwaarneming met bewijs: een identieke actieve automatische waarneming van
+        dit document blijft staan (zelfde waarde, valuta, vindplaats en periodedatums), een
+        andere wordt ingetrokken met reden "vervangen" en vervangen; zo ook een waarneming
+        met datums van vóór een kalendercorrectie. Een combinatie zonder geaccepteerde
+        waarde blijft ongewijzigd. Het document blijft exclusief vergrendeld tot de commit,
+        zodat runs na elkaar schrijven.
+        """
+        document = self._store.lock_document(security_id, document_id, exclusive=True)
+        if document is None or not self._store.figure_run_open(document_id, run_id):
+            return None
+        base = FigureRun(
+            run_id,
+            document_id,
+            "mislukt",
+            now,
+            now,
+            cli_version=reading.cli_version,
+            model=reading.model,
+            items=reading.items,
+        )
+        reason = reading.reason
+        if reason is None and request is None:
+            reason = "geen vraag aan het model"
+        if reason is None and document.withdrawn_at is not None:
+            reason = "het document is ingetrokken"
+        if reason is not None or request is None:
+            reason = (reason or "onbekende fout")[:FIGURE_REASON_MAX_LENGTH]
+            return self._store.finish_figure_run(replace(base, reason=reason))
+        accepted, rejections = self._figure_values(company_id, document, request, reading, now)
+        active = {
+            (o.concept, o.period_kind, o.period_label): o
+            for o in self._store.manual_observations(company_id)
+            if o.document_id == document_id and o.figure is not None and o.withdrawn_at is None
+        }
+        for observation in accepted:
+            old = active.get(
+                (observation.concept, observation.period_kind, observation.period_label)
+            )
+            if old is not None and _same_figure(old, observation):
+                continue
+            if old is not None:
+                self._store.withdraw_observation(old.id, "vervangen")
+            self._store.add_observation(observation)
+        return self._store.finish_figure_run(
+            replace(
+                base,
+                status="gereed",
+                accepted=len(accepted),
+                rejected=len(rejections),
+                rejections=tuple(rejections),
+            )
+        )
+
+    def _figure_values(
+        self,
+        company_id: UUID,
+        document: Document,
+        request: FigureRequest,
+        reading: FigureReading,
+        now: datetime,
+    ) -> tuple[list[ManualObservation], list[FigureRejection]]:
+        """De geaccepteerde voorstellen als waarnemingen (per begrip en periode hooguit één),
+        en de afgewezen met reden."""
+        wanted = {(q.concept, q.period): q for q in request.questions}
+        calendar = {p.label: p for p in self._store.fiscal_periods(company_id)}
+        rejections: list[FigureRejection] = []
+        found: dict[tuple[str, str], list[tuple[FigureProposal, ManualObservation]]] = {}
+
+        def reject(proposal: FigureProposal, reason: str) -> None:
+            rejections.append(
+                FigureRejection(
+                    proposal.concept[:100],
+                    proposal.period[:100],
+                    proposal.position,
+                    reason[:FIGURE_REASON_MAX_LENGTH],
+                )
+            )
+
+        for proposal in reading.proposals:
+            question = wanted.get((proposal.concept, proposal.period))
+            period = calendar.get(proposal.period)
+            if question is None:
+                reject(proposal, "begrip of periode is niet gevraagd")
+                continue
+            if (
+                period is None
+                or period.end != question.end
+                or question.start not in (None, period.start)
+            ):
+                reject(proposal, "de periode staat niet meer zo in de kalender")
+                continue
+            if not 1 <= proposal.position <= len(request.pages):
+                reject(proposal, f"positie {proposal.position} bestaat niet in het document")
+                continue
+            concept = _CONCEPTS[proposal.concept]
+            checked = check_figure(proposal, request.pages[proposal.position - 1], concept)
+            if isinstance(checked, str):
+                reject(proposal, checked)
+                continue
+            currency = proposal.currency if concept.unit == "bedrag" else None
+            try:
+                value = _check_observation(
+                    ObservationInput(
+                        proposal.concept,
+                        proposal.period,
+                        str(checked.value),
+                        currency,
+                        document.id,
+                        proposal.position,
+                        f"Automatisch uit document (figure-run {request.run_id})",
+                    )
+                )
+            except InvalidObservationError as error:
+                reject(proposal, str(error))
+                continue
+            observation = ManualObservation(
+                id=uuid4(),
+                company_id=company_id,
+                concept=value.concept,
+                period_kind=period.kind,
+                period_label=period.label,
+                period_start=None if is_stock(value.concept) else period.start,
+                period_end=period.end,
+                value=value.value,
+                unit=value.unit,
+                currency=value.currency,
+                document_id=document.id,
+                document_security_id=document.security_id,
+                filename=document.filename,
+                media_type=document.media_type,
+                position=proposal.position,
+                reason=value.reason,
+                recorded_at=now,
+                figure=FigureEvidence(
+                    request.run_id, checked.line, proposal.column, proposal.shown, proposal.scale
+                ),
+            )
+            found.setdefault((proposal.concept, proposal.period), []).append(
+                (proposal, observation)
+            )
+        accepted: list[ManualObservation] = []
+        for candidates in found.values():
+            if len({(o.value, o.currency) for _, o in candidates}) > 1:
+                for proposal, _ in candidates:
+                    reject(proposal, "meer dan één waarde voor dit begrip en deze periode")
+                continue
+            accepted.append(candidates[0][1])
+        return accepted, rejections
 
     def passage(self, security_id: UUID, document_id: UUID, position: int) -> DocumentPassage:
         """Eén pagina of passage; een document van een ander aandeel geeft niet-gevonden."""

@@ -23,6 +23,7 @@ from aimm.evidence.completeness import (
     check_completeness,
     confirm,
     current_choices,
+    document_rounding,
     overview,
     snapshot_observations,
     snapshot_rulings,
@@ -34,6 +35,7 @@ from aimm.evidence.contracts import (
     Choice,
     CompletenessInput,
     Confirmation,
+    FigureEvidence,
     FilingCheck,
     FinancialObservation,
     FiscalPeriod,
@@ -402,6 +404,61 @@ def test_ma8_een_kwartaal_met_keuze_of_documentwaarde_houdt_het_jaar_een_bron(ex
     found, _, _ = run(values, rounding(), choices=choices, manual=manual)
 
     assert [found["netto_omzet", f"2025-Q{n}"].status for n in range(2, 5)] == ["één bron"] * 3
+
+
+# --- Esef-leidend-5: documentkwartalen via de jaarsom ------------------------------------
+
+
+def _figure_quarter(label: str, shown: str) -> ManualObservation:
+    """Een automatische documentwaarde in miljoenen, zoals een figure-run haar vastlegt."""
+    millions = Decimal(shown.replace(",", "")) * 1_000_000
+    figure = FigureEvidence(uuid4(), f"Net sales {shown}", label, shown, 1_000_000)
+    return replace(_document_quarter(label, str(millions)), figure=figure)
+
+
+@pytest.mark.parametrize(
+    ("q4", "expected"),
+    [
+        ("23,492", "leidend"),  # som 2 mln boven het jaar; marge 5 x 0,5 mln
+        ("23,492.6", None),  # som 2,6 mln erboven; marge 4 x 0,5 + 0,05 mln: net erbuiten
+    ],
+)
+def test_ma4_documentkwartalen_tellen_via_de_jaarsom_boven_afwijkende_eodhd(
+    q4: str, expected: str | None
+) -> None:
+    """Vier documentkwartalen (getoond in miljoenen: halve eenheid 0,5 mln, met één decimaal
+    0,05 mln) en het ESEF-jaar (0,5 mln): de marge is de som van hun halve
+    afrondingseenheden. Binnen de marge zijn ze `leidend` boven EODHD-kwartalen die elk 1 mln
+    afwijken; daarbuiten blijft een kwartaal dat van EODHD afwijkt een conflict."""
+    shown = ["23,276", "23,092", "22,494", q4]
+    manual = [_figure_quarter(f"2025-Q{n}", s) for n, s in enumerate(shown, 1)]
+    eodhd = quarters("netto_omzet", [str(int(a) + 1_000_000) for a in _AHOLD_2025])
+    values = [esef("netto_omzet", "Revenue", "92352000000"), *eodhd]
+
+    found, taken, statuses = run(values, {**rounding(), **document_rounding(manual)}, manual=manual)
+
+    if expected is None:
+        assert _status(found, "netto_omzet", "2025") == ["conflict"] * 4
+        assert statuses["netto_omzet", "2025-Q1"] != "beschikbaar"
+        return
+    assert _status(found, "netto_omzet", "2025") == [expected] * 4
+    q4_value = next(v for v in taken if v.period is not None and v.period.label == "2025-Q4")
+    assert (q4_value.value, [s.source for s in q4_value.sources]) == (
+        Decimal("23492000000"),
+        ["document"],
+    )
+    assert statuses["netto_omzet", "2025-Q4"] == "beschikbaar"
+
+
+def test_een_handmatige_documentwaarde_heeft_geen_marge() -> None:
+    """Dezelfde kwartalen als handmatige waarden (exact, marge alleen die van het jaar): een
+    som 2,5 mln boven het jaar sluit niet aan."""
+    amounts = [*_AHOLD_2025[:3], "23492500000"]
+    manual = [_document_quarter(f"2025-Q{n}", a) for n, a in enumerate(amounts, 1)]
+
+    found, _, _ = run([esef("netto_omzet", "Revenue", "92352000000")], rounding(), manual=manual)
+
+    assert _status(found, "netto_omzet", "2025") == ["één bron"] * 4
 
 
 def test_een_lopend_boekjaar_telt_niet_via_de_jaarsom() -> None:

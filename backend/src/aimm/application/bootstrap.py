@@ -18,6 +18,7 @@ from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresNotesStore
 from aimm.equity_intelligence.api import EquityIntelligence
+from aimm.evidence.adapters.codex import CodexFigureReader
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
@@ -29,6 +30,7 @@ from aimm.evidence.api import (
     DocumentStorage,
     EodhdPort,
     Evidence,
+    FigureReader,
     ReportingSource,
     SearchPort,
     WebSource,
@@ -75,6 +77,7 @@ class Runtime:
         pdf_text: PdfText | None = None,
         reporting: ReportingSource | None = None,
         web: WebSource | None = None,
+        figures: FigureReader | None = None,
     ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
         self._engine = create_engine(
@@ -109,6 +112,9 @@ class Runtime:
         # De webbron; alleen "document toevoegen vanaf URL" roept die aan, buiten een
         # transactie.
         self.web_source = web or HttpWebSource()
+        # Cijfers uit documenten: één beurt van de Codex CLI per figure-run, buiten een
+        # transactie (use_cases.run_figure_run); alleen de paginatekst gaat mee.
+        self.figure_reader = figures or CodexFigureReader(settings.codex_home)
 
     @contextmanager
     def securities(self) -> Iterator[Securities]:

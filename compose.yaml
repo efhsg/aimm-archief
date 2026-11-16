@@ -83,8 +83,10 @@ services:
       - path: ${EODHD_API_KEY:+docker/eodhd-search.env}
         required: false
     # Documenten van Evidence (F2.4): eigen named volume, map van UID 1000 uit de image.
+    # Codex-login (documentcijfers): het volume `codex`, zie onderaan.
     volumes:
       - documents:/data/documents
+      - codex:/data/codex
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
@@ -203,3 +205,10 @@ volumes:
   db-data:
   backups:
   documents:
+  # Loginmap van de Codex CLI voor cijfers uit documenten (README: Codex-login). Met
+  # AIMM_CODEX_VOLUME=aimm-codex en AIMM_CODEX_EXTERNAL=true in .env het externe volume met
+  # Erwins abonnementslogin; `down --volumes` raakt een extern volume niet. Zonder die twee
+  # een eigen leeg volume: een figure-run mislukt dan met de reden "geen Codex-login".
+  codex:
+    name: ${AIMM_CODEX_VOLUME:-${COMPOSE_PROJECT_NAME:?}-codex}
+    external: ${AIMM_CODEX_EXTERNAL:-false}
