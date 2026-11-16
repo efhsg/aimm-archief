@@ -158,6 +158,7 @@ met de aangepaste keuze 1, Resultaat en Meetbare acceptatie 6). Herstelcommits `
 | Mutatieproef R1-F2 | idem, met in `securities/api.py:303` tijdelijk ` or listing.quote_unit <= 0` weg (daarna teruggezet, niet gecommit) | 1 | alleen het geval koerseenheid 0 faalt: `1 failed, 13 passed` |
 | Selectie herstel-diff | `sh scripts/verify-select.sh 2d74928` | 0 | `check.sh`, `test`, `verify-invoerbehoud.sh` |
 | Acceptatie 6, proef | `sh scripts/verify-invoerbehoud.sh` op `3e01b0e` | 0 | `GESLAAGD notitie`, `GESLAAGD bevestiging`, `INVOERBEHOUD VERIFICATIE GESLAAGD`, 1 min 16 s; log `artifacts/verify-invoerbehoud-20261116T023609Z.log` |
+| Acceptatie 6, proef na de laatste codecommit | `sh scripts/verify-invoerbehoud.sh` op `03ad5b8` | 0 | `GESLAAGD notitie`, `GESLAAGD bevestiging`, `INVOERBEHOUD VERIFICATIE GESLAAGD`, 1 min 9 s; log `artifacts/verify-invoerbehoud-20261116T023817Z.log` |
 | Acceptatie 6, selectie | wegwerpclone op `3e01b0e`, per bestand een commit met één regel erbij, dan `sh scripts/verify-select.sh 3e01b0e` | 0 | `note-editor.tsx`: `check.sh`, `verify-invoerbehoud.sh`; `ui.tsx`: alleen `check.sh` |
 
 `check.sh` en de integratiesuite draait de server na deze stap (testing.md, lus van
