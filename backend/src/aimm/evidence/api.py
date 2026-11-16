@@ -145,6 +145,7 @@ from aimm.evidence.contracts import (
     ExtractionStatus,
     FigureEvidence,
     FigureProposal,
+    FigureProvider,
     FigureQuestion,
     FigureReading,
     FigureRejection,
@@ -279,7 +280,11 @@ class FigureReader(Protocol):
     Alleen de tekst uit de vraag gaat mee; geen database, leverancier of webbron. Een
     verwacht falen (CLI-fout, ontbrekende login, time-out, ongeldige JSON, een toolaanroep)
     wordt een uitkomst met reden. Application roept `read` buiten een open transactie aan.
+    `provider` is de vaste provider van deze lezer; een run legt die bij de start vast.
     """
+
+    @property
+    def provider(self) -> FigureProvider: ...
 
     def read(self, request: FigureRequest) -> FigureReading: ...
 
@@ -509,15 +514,21 @@ class _EvidenceStore(Protocol):
         ...
 
     def start_figure_run(
-        self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime
+        self,
+        security_id: UUID,
+        document_id: UUID,
+        run_id: UUID,
+        provider: FigureProvider,
+        now: datetime,
     ) -> FigureRun | None:
-        """Een nieuwe run op `bezig`, onder een exclusieve lock op het document; een andere
-        lopende run van dit document wordt `mislukt` (ingehaald). None bij een document van
-        een ander aandeel of een onbekend document."""
+        """Een nieuwe run op `bezig` met zijn provider, onder een exclusieve lock op het
+        document; een andere lopende run van dit document wordt `mislukt` (ingehaald). None
+        bij een document van een ander aandeel of een onbekend document."""
         ...
 
-    def figure_run_open(self, document_id: UUID, run_id: UUID) -> bool:
-        """Staat deze run van dit document nog op `bezig` (dus niet ingehaald)?"""
+    def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
+        """Deze run van dit document, vergrendeld, als hij nog op `bezig` staat (dus niet
+        ingehaald); anders None."""
         ...
 
     def finish_figure_run(self, run: FigureRun) -> FigureRun:
@@ -1989,11 +2000,13 @@ class Evidence:
 
     # --- Cijfers uit documenten (documentcijfers) ------------------------------------------
 
-    def start_figure_run(self, security_id: UUID, document_id: UUID, now: datetime) -> FigureRun:
-        """Een nieuwe figure-run op `bezig`; een lopende run van dit document is daarmee
-        ingehaald en schrijft niets meer. Alleen bij een jaarverslag of kwartaalbericht van
-        dit aandeel; een ander aandeel geeft niet-gevonden, een ander brontype
-        InvalidDocumentError."""
+    def start_figure_run(
+        self, security_id: UUID, document_id: UUID, provider: FigureProvider, now: datetime
+    ) -> FigureRun:
+        """Een nieuwe figure-run op `bezig` met de gekozen provider; een lopende run van dit
+        document is daarmee ingehaald en schrijft niets meer. Alleen bij een jaarverslag of
+        kwartaalbericht van dit aandeel; een ander aandeel geeft niet-gevonden, een ander
+        brontype InvalidDocumentError."""
         found = self._store.document(security_id, document_id)
         if found is None:
             raise DocumentNotFoundError
@@ -2001,7 +2014,7 @@ class Evidence:
             raise InvalidDocumentError(
                 "Cijfers lezen kan alleen bij een jaarverslag of kwartaalbericht"
             )
-        started = self._store.start_figure_run(security_id, document_id, uuid4(), now)
+        started = self._store.start_figure_run(security_id, document_id, uuid4(), provider, now)
         if started is None:
             raise DocumentNotFoundError
         return started
@@ -2069,14 +2082,14 @@ class Evidence:
         zodat runs na elkaar schrijven.
         """
         document = self._store.lock_document(security_id, document_id, exclusive=True)
-        if document is None or not self._store.figure_run_open(document_id, run_id):
+        running = None if document is None else self._store.open_figure_run(document_id, run_id)
+        if document is None or running is None:
             return None
-        base = FigureRun(
-            run_id,
-            document_id,
-            "mislukt",
-            now,
-            now,
+        # Start en provider blijven zoals bij de start vastgelegd.
+        base = replace(
+            running,
+            status="mislukt",
+            finished_at=now,
             cli_version=reading.cli_version,
             model=reading.model,
             items=reading.items,

@@ -3,7 +3,10 @@
 Risico's: een waarde die niet op haar pagina staat of aan de verkeerde regel hangt, een
 getalnotatie die stil verkeerd wordt gelezen (duizendtal of decimaal, teken), een
 afrondingsmarge die niet past bij het getoonde getal, en een CLI-proces dat geheimen erft,
-tools kan gebruiken of een toolaanroep ongemerkt laat passeren.
+tools kan gebruiken of een toolaanroep ongemerkt laat passeren. Bij de providers
+(ai-providers): een Claude-proces dat geheimen erft of een API-sleutelroute volgt, een
+mislukt Claude-resultaat dat toch waarden levert, en een Codex-beurt met een feature buiten
+de vaste lijst.
 """
 
 import json
@@ -17,7 +20,9 @@ from uuid import uuid4
 
 import pytest
 
+from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
+from aimm.evidence.adapters.figure_prompt import SCHEMA
 from aimm.evidence.api import without_active_figures
 from aimm.evidence.catalog import CATALOG
 from aimm.evidence.completeness import current_choices
@@ -330,6 +335,10 @@ def test_ma8_de_cli_krijgt_alleen_pad_home_en_loginmap_en_start_read_only_zonder
         calls.append({"command": command, **kwargs})
         if command[1:] == ["--version"]:
             return subprocess.CompletedProcess(command, 0, "codex-cli 0.169.0\n", "")
+        if command[1:3] == ["features", "list"]:
+            off = {command[i + 1] for i, part in enumerate(command) if part == "--disable"}
+            state = "false" if "shell_tool" in off else "true"
+            return subprocess.CompletedProcess(command, 0, _features(shell_tool=state), "")
         answer = json.dumps({"values": []})
         event = {"type": "item.completed", "item": {"type": "agent_message", "text": answer}}
         return subprocess.CompletedProcess(command, 0, json.dumps(event) + "\n", "")
@@ -349,7 +358,195 @@ def test_ma8_de_cli_krijgt_alleen_pad_home_en_loginmap_en_start_read_only_zonder
     assert command[command.index("--sandbox") + 1] == "read-only"
     assert {"--ephemeral", "--ignore-user-config"} <= set(command)
     disabled = {command[i + 1] for i, part in enumerate(command) if part == "--disable"}
-    assert {"incremental_tools", "shell_tool", "unified_exec", "apps"} <= disabled
+    assert disabled == {"shell_tool"}
+
+
+def _features(**states: str) -> str:
+    """Uitvoer van `codex features list`: `unified_exec` en `fast_mode` staan in de vaste lijst."""
+    states = {"fast_mode": "true", "unified_exec": "true", "apps": "false"} | states
+    return "".join(f"{name:<40} stable             {state}\n" for name, state in states.items())
+
+
+def _codex_features(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listing: Any
+) -> tuple[CodexFigureReader, list[list[str]]]:
+    """Een Codex-lezer met nep-CLI; `listing(disabled)` geeft (exitcode, uitvoer) van de lijst."""
+    (tmp_path / "auth.json").write_text("{}", encoding="utf-8")
+    turns: list[list[str]] = []
+
+    def fake_run(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        if command[1:] == ["--version"]:
+            return subprocess.CompletedProcess(command, 0, "codex-cli 0.170.0\n", "")
+        disabled = {command[i + 1] for i, part in enumerate(command) if part == "--disable"}
+        if command[1:3] == ["features", "list"]:
+            returncode, stdout = listing(disabled)
+            return subprocess.CompletedProcess(command, returncode, stdout, "")
+        turns.append(command)
+        return subprocess.CompletedProcess(command, 0, _events(_message('{"values": []}')), "")
+
+    monkeypatch.setattr("aimm.evidence.adapters.codex.subprocess.run", fake_run)
+    return CodexFigureReader(tmp_path), turns
+
+
+_REQUEST = FigureRequest(
+    uuid4(),
+    (
+        FigureQuestion(
+            "netto_omzet", "Netto-omzet", "niet-negatief", "2025", None, date(2025, 12, 28)
+        ),
+    ),
+    ("p1",),
+)
+
+
+def test_ma4_een_nieuwe_feature_buiten_de_lijst_gaat_uit_en_de_beurt_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def listing(disabled: set[str]) -> tuple[int, str]:
+        return 0, _features(new_tool="false" if "new_tool" in disabled else "true")
+
+    reader, turns = _codex_features(tmp_path, monkeypatch, listing)
+
+    assert reader.read(_REQUEST).reason is None
+    (turn,) = turns
+    assert [turn[i + 1] for i, part in enumerate(turn) if part == "--disable"] == ["new_tool"]
+
+
+@pytest.mark.parametrize(
+    ("listing", "reason"),
+    [
+        # Blijft aan ondanks --disable: geen beurt, de naam in de reden.
+        (lambda _: (0, _features(new_tool="true")), "Codex-feature niet uit te zetten: new_tool"),
+        (lambda _: (1, ""), "Codex-features onbekend"),  # de lijst zelf mislukt
+        (lambda _: (0, "onleesbaar\n"), "Codex-features onbekend"),
+    ],
+)
+def test_ma4_een_feature_die_aan_blijft_of_een_onbekende_lijst_start_geen_beurt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listing: Any, reason: str
+) -> None:
+    reader, turns = _codex_features(tmp_path, monkeypatch, listing)
+
+    result = reader.read(_REQUEST)
+
+    assert (result.reason, result.cli_version, result.model) == (reason, "0.170.0", None)
+    assert turns == []
+
+
+# --- Claude: vlaggen, omgeving en uitkomst (ai-providers, Meetbare acceptatie 1 tot 3) -----
+
+
+def _claude_cli(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, returncode: int = 0
+) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append({"command": command, **kwargs})
+        if command[1:] == ["--version"]:
+            return subprocess.CompletedProcess(command, 0, "2.1.326 (Claude Code)\n", "")
+        return subprocess.CompletedProcess(command, returncode, stdout, "")
+
+    monkeypatch.setattr("aimm.evidence.adapters.claude.subprocess.run", fake_run)
+    return calls
+
+
+def _result(**fields: Any) -> str:
+    base = {
+        "type": "result",
+        "is_error": False,
+        "permission_denials": [],
+        "structured_output": {"values": []},
+    }
+    return json.dumps(base | fields)
+
+
+def test_ma1_claude_draait_met_vaste_vlaggen_en_alleen_vier_variabelen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in {
+        "DATABASE_URL": "postgresql+psycopg://aimm_app:geheim@db/aimm",
+        "EODHD_API_KEY": "eodhd-geheim",
+        "AIMM_API_KEY": "a" * 64,
+    }.items():
+        monkeypatch.setenv(name, value)
+    calls = _claude_cli(monkeypatch, _result())
+
+    login = "synthetische-login"
+    result = ClaudeFigureReader(login, "claude-sonnet-5-5").read(_REQUEST)
+
+    assert result.reason is None
+    assert (result.cli_version, result.model, result.items) == ("2.1.326", "claude-sonnet-5-5", ())
+    for call in calls:
+        assert set(call["env"]) == {"PATH", "HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"}
+        assert call["env"]["CLAUDE_CODE_OAUTH_TOKEN"] == login
+    command = calls[-1]["command"]
+    assert command == [
+        "claude",
+        "-p",
+        "--output-format",
+        "json",
+        "--json-schema",
+        command[5],
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--setting-sources",
+        "",
+        "--disable-slash-commands",
+        "--model",
+        "claude-sonnet-5-5",
+    ]
+    assert json.loads(command[5]) == SCHEMA
+
+
+@pytest.mark.parametrize(
+    "reader",
+    [
+        ClaudeFigureReader(None, "m"),
+        ClaudeFigureReader("", "m"),
+        ClaudeFigureReader("token", "m", forbidden=("ANTHROPIC_API_KEY",)),
+        ClaudeFigureReader("token", "m", forbidden=("ANTHROPIC_BASE_URL",)),
+    ],
+)
+def test_ma2_zonder_token_of_met_een_api_sleutelroute_start_geen_claude(
+    monkeypatch: pytest.MonkeyPatch, reader: ClaudeFigureReader
+) -> None:
+    calls = _claude_cli(monkeypatch, _result())
+
+    result = reader.read(_REQUEST)
+
+    assert result.reason
+    assert (result.proposals, result.cli_version, result.model) == ((), None, None)
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("stdout", "returncode", "reason"),
+    [
+        (_result(is_error=True), 1, "fout van de Claude CLI"),
+        (
+            _result(is_error=True, api_error_status=401, result="OAuth token is invalid"),
+            1,
+            "Claude-login verlopen of ingetrokken",
+        ),
+        (_result(permission_denials=[{"tool_name": "Bash"}]), 0, None),
+        (_result(structured_output={"values": [{"concept": "netto_omzet"}]}), 0, None),
+        (_result(structured_output=None), 0, None),
+        ("geen JSON", 0, None),
+    ],
+)
+def test_ma3_een_mislukt_of_ongeldig_claude_resultaat_geeft_een_vaste_reden(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, returncode: int, reason: str | None
+) -> None:
+    _claude_cli(monkeypatch, stdout, returncode)
+
+    result = ClaudeFigureReader("token", "m").read(_REQUEST)
+
+    assert result.reason is not None
+    assert reason is None or result.reason == reason
+    assert "OAuth" not in result.reason
+    assert result.proposals == ()
 
 
 def _events(*events: dict[str, Any]) -> str:

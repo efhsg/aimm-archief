@@ -614,6 +614,8 @@ class TextExtractionError(Exception):
 # hoort bij één document; alleen de laatst gestarte run schrijft. `bezig` loopt nog (of het
 # proces viel weg), `mislukt` heeft een korte reden en schrijft geen waarnemingen.
 FigureRunStatus = Literal["bezig", "gereed", "mislukt"]
+# De provider die de cijfers leest (`AIMM_AI_PROVIDER`); een run legt die bij de start vast.
+FigureProvider = Literal["codex", "claude"]
 FIGURE_SOURCE_TYPES: tuple[DocumentSourceType, ...] = ("jaarverslag", "kwartaalbericht")
 FIGURE_TEXT_MAX_CHARS = 300_000
 FIGURE_REASON_MAX_LENGTH = 200
@@ -637,12 +639,14 @@ class FigureRun:
     """Een figure-run van een document. `accepted` en `rejected` tellen de voorstellen;
     `rejections` geeft per afgewezen voorstel de reden. `items` zijn de soorten uitvoer die
     de CLI meldde (bijvoorbeeld `agent_message`), zonder inhoud: een toolaanroep zou er als
-    eigen soort in staan. Leeg tijdens `bezig`."""
+    eigen soort in staan; bij Claude altijd leeg. Leeg tijdens `bezig`. `provider` staat vast
+    vanaf de start; `model` alleen na een uitgevoerde beurt."""
 
     id: UUID
     document_id: UUID
     status: FigureRunStatus
     started_at: datetime
+    provider: FigureProvider
     finished_at: datetime | None = None
     reason: str | None = None
     cli_version: str | None = None
@@ -697,7 +701,8 @@ class FigureProposal:
 @dataclass(frozen=True, slots=True)
 class FigureReading:
     """De uitkomst van één modelbeurt: de voorstellen, of de reden van falen (`reason`).
-    `items` zijn de soorten uitvoer van de CLI, zonder inhoud."""
+    `items` zijn de soorten uitvoer van de CLI, zonder inhoud. `cli_version` zodra de adapter
+    die bepaalde; `model` alleen als de beurt is uitgevoerd."""
 
     cli_version: str | None
     model: str | None

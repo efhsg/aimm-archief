@@ -13,7 +13,10 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
 
 from aimm.application import use_cases
@@ -21,6 +24,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.contracts import (
     FigureProposal,
+    FigureProvider,
     FigureReading,
     FigureRequest,
     FiscalPeriodInput,
@@ -36,7 +40,10 @@ _TEXT = (
 
 
 class ScriptedReader:
-    """Geeft per beurt de volgende uitkomst; een uitzondering wordt opgeworpen."""
+    """Geeft per beurt de volgende uitkomst; een uitzondering wordt opgeworpen. Leest als
+    Claude, zodat een run aantoonbaar de provider van de lezer vastlegt."""
+
+    provider: FigureProvider = "claude"
 
     def __init__(self) -> None:
         self.script: list[FigureReading | Exception] = []
@@ -163,8 +170,10 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
 
     # Een run die is ingehaald door een nieuwere start, wijzigt niets.
     now = datetime.now(UTC)
-    stale = use_cases.start_figure_run(runtime.evidence, security_id, UUID(document_id), now)
-    use_cases.start_figure_run(runtime.evidence, security_id, UUID(document_id), now)
+    stale = use_cases.start_figure_run(
+        runtime.evidence, security_id, UUID(document_id), reader.provider, now
+    )
+    use_cases.start_figure_run(runtime.evidence, security_id, UUID(document_id), "codex", now)
     reader.script.append(_values(_sales()))
     before = _automatic(runtime, security_id)
     result = use_cases.run_figure_run(
@@ -185,6 +194,8 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
     [
         FigureReading("0.169.0", "testmodel", reason="time-out na 900 seconden"),
         FigureReading("0.169.0", "testmodel", reason="ongeldige JSON van het model"),
+        # Mislukt vóór de beurt, na het bepalen van de CLI-versie: geen model.
+        FigureReading("2.1.326", None, reason="Claude-login verlopen of ingetrokken"),
         RuntimeError("CLI weg"),
     ],
 )
@@ -206,4 +217,45 @@ def test_ma6_een_mislukte_beurt_wordt_mislukt_met_reden_zonder_waarneming_erbij_
     run = _figures(client, security_id, document_id)
     assert run["status"] == "mislukt"
     assert run["reason"]
+    assert run["provider"] == "claude"
+    if isinstance(outcome, FigureReading):
+        assert (run["cli_version"], run["model"]) == (outcome.cli_version, outcome.model)
     assert _automatic(runtime, security_id) == before
+
+
+@pytest.mark.parametrize("test_database_url", ["0020"], indirect=True)
+@pytest.mark.schema_wijziging
+def test_ma3_na_de_migratie_heeft_een_bestaande_run_provider_codex(
+    test_database_url: str, reader: ScriptedReader
+) -> None:
+    runtime = Runtime(Settings(database_url=test_database_url), figures=reader)
+    try:
+        security_id = _security(runtime)
+    finally:
+        runtime.dispose()
+    engine = create_engine(test_database_url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:  # een document met een run van vóór 0021
+            document_id = connection.scalar(
+                text(
+                    "INSERT INTO evidence.documents (id, security_id, filename, media_type, "
+                    "size_bytes, sha256, storage_ref, added_at, source_type, source_description) "
+                    "VALUES (gen_random_uuid(), :security_id, 'oud.txt', 'text/plain', 1, "
+                    "repeat('a', 64), 'aa/oud', now(), 'kwartaalbericht', NULL) RETURNING id"
+                ),
+                {"security_id": security_id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO evidence.figure_runs (id, document_id, status, started_at, "
+                    "finished_at) VALUES (gen_random_uuid(), :id, 'gereed', now(), now())"
+                ),
+                {"id": document_id},
+            )
+        command.upgrade(Config("alembic.ini"), "head")
+        with engine.connect() as connection:
+            providers = connection.scalars(text("SELECT provider FROM evidence.figure_runs")).all()
+    finally:
+        engine.dispose()
+
+    assert providers == ["codex"]

@@ -47,6 +47,7 @@ from aimm.evidence.contracts import (
     DocumentSourceType,
     ExtractionStatus,
     FigureEvidence,
+    FigureProvider,
     FigureRejection,
     FigureRun,
     FigureRunStatus,
@@ -149,7 +150,8 @@ _ORIGINS = (
 # De laatst gestarte figure-run als JSON (documentcijfers), of NULL.
 _FIGURE_RUN_JSON = (
     "json_build_object('id', f.id, 'document_id', f.document_id, 'status', f.status, "
-    "'started_at', f.started_at, 'finished_at', f.finished_at, 'reason', f.reason, "
+    "'provider', f.provider, 'started_at', f.started_at, 'finished_at', f.finished_at, "
+    "'reason', f.reason, "
     "'cli_version', f.cli_version, 'model', f.model, 'accepted', f.accepted, "
     "'rejected', f.rejected, 'rejections', f.rejections, 'items', f.items)"
 )
@@ -255,6 +257,10 @@ def _is_figure_status(value: object) -> TypeIs[FigureRunStatus]:
     return value in get_args(FigureRunStatus)
 
 
+def _is_figure_provider(value: object) -> TypeIs[FigureProvider]:
+    return value in get_args(FigureProvider)
+
+
 def _timestamp(value: str | None) -> datetime | None:
     return None if value is None else datetime.fromisoformat(value).astimezone(UTC)
 
@@ -266,11 +272,15 @@ def _to_figure_run(value: Mapping[str, Any]) -> FigureRun:
     started = _timestamp(value["started_at"])
     if started is None:
         raise ValueError(f"Geen start in evidence.figure_runs {value['id']}")
+    provider = value["provider"]
+    if not _is_figure_provider(provider):
+        raise ValueError(f"Onbekende provider in evidence.figure_runs {value['id']}")
     return FigureRun(
         id=UUID(value["id"]),
         document_id=UUID(value["document_id"]),
         status=status,
         started_at=started,
+        provider=provider,
         finished_at=_timestamp(value["finished_at"]),
         reason=value["reason"],
         cli_version=value["cli_version"],
@@ -1502,7 +1512,12 @@ class PostgresEvidenceStore:
         return tuple(rows)
 
     def start_figure_run(
-        self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime
+        self,
+        security_id: UUID,
+        document_id: UUID,
+        run_id: UUID,
+        provider: FigureProvider,
+        now: datetime,
     ) -> FigureRun | None:
         # Onder dezelfde exclusieve lock als het vastleggen van een run: een run die daarna
         # afrondt, ziet dat hij is ingehaald.
@@ -1518,22 +1533,24 @@ class PostgresEvidenceStore:
         )
         row = self._session.execute(
             text(
-                "INSERT INTO evidence.figure_runs AS f (id, document_id, status, started_at) "  # noqa: S608 — vaste tekst
-                f"VALUES (:run_id, :id, 'bezig', :now) RETURNING {_FIGURE_RUN_JSON}"
+                "INSERT INTO evidence.figure_runs AS f "  # noqa: S608 — vaste tekst
+                "(id, document_id, status, started_at, provider) "
+                f"VALUES (:run_id, :id, 'bezig', :now, :provider) RETURNING {_FIGURE_RUN_JSON}"
             ),
-            {"id": document_id, "run_id": run_id, "now": now},
+            {"id": document_id, "run_id": run_id, "now": now, "provider": provider},
         ).scalar_one()
         return _to_figure_run(row)
 
-    def figure_run_open(self, document_id: UUID, run_id: UUID) -> bool:
-        status = self._session.execute(
+    def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
+        row = self._session.execute(
             text(
-                "SELECT status FROM evidence.figure_runs "
-                "WHERE id = :run_id AND document_id = :id FOR UPDATE"
+                f"SELECT {_FIGURE_RUN_JSON} FROM evidence.figure_runs f "  # noqa: S608 — vaste tekst
+                "WHERE f.id = :run_id AND f.document_id = :id AND f.status = 'bezig' "
+                "FOR UPDATE"
             ),
             {"id": document_id, "run_id": run_id},
         ).scalar_one_or_none()
-        return status == "bezig"
+        return None if row is None else _to_figure_run(row)
 
     def finish_figure_run(self, run: FigureRun) -> FigureRun:
         row = self._session.execute(

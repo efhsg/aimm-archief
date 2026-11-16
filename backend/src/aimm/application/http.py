@@ -50,6 +50,7 @@ from aimm.application.config import (
     AuthSettings,
     ConfigurationError,
     Settings,
+    load_ai_settings,
     load_auth_settings,
     load_search_settings,
     load_settings,
@@ -94,6 +95,7 @@ from aimm.evidence.contracts import (
     DocumentSourceType,
     DocumentUpload,
     ExtractionStatus,
+    FigureProvider,
     FigureRunStatus,
     FilingCheck,
     FinancialPeriodKind,
@@ -379,10 +381,12 @@ class FigureRejectionResponse(BaseModel):
 class FigureRunResponse(BaseModel):
     """De laatst gestarte figure-run van een document (documentcijfers): status, aantallen
     geaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI
-    (zonder inhoud). Aantallen leeg tijdens `bezig` en bij `mislukt`."""
+    (zonder inhoud; bij Claude leeg). Aantallen leeg tijdens `bezig` en bij `mislukt`. De
+    provider staat vast vanaf de start; het model alleen na een uitgevoerde beurt."""
 
     id: UUID
     status: FigureRunStatus
+    provider: FigureProvider
     started_at: datetime
     finished_at: datetime | None
     reason: str | None
@@ -1012,6 +1016,7 @@ def create_app() -> FastAPI:
     try:
         settings = load_settings()
         auth = load_auth_settings()
+        ai = load_ai_settings()
         provider_settings = load_search_settings()
         search = instrument_search(provider_settings)
     except ConfigurationError as error:
@@ -1022,6 +1027,7 @@ def create_app() -> FastAPI:
             settings,
             search=search,
             importer=None if provider_settings is None else eodhd_client(provider_settings),
+            ai=ai,
         ),
         auth,
     )
@@ -1996,7 +2002,11 @@ def _document_text_router(runtime: Runtime, access: _Access) -> APIRouter:
         de achtergrond."""
         try:
             started = use_cases.start_figure_run(
-                runtime.evidence, security_id, document_id, datetime.now(UTC)
+                runtime.evidence,
+                security_id,
+                document_id,
+                runtime.figure_reader.provider,
+                datetime.now(UTC),
             )
         except DocumentNotFoundError:
             raise HTTPException(status_code=404, detail="Document niet gevonden") from None
