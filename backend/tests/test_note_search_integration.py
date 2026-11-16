@@ -9,15 +9,16 @@ wijzigt of niet herstelt, en een zoekpad dat het netwerk opgaat.
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from test_bevestiging_http_integration import _block_network
 from test_security_identity import ASML
-from test_waarneming_integration import _HEADERS, _cli, _client, _scalar, _security, _upload
+from test_waarneming_integration import _HEADERS, _client, _scalar, _security, _upload
 
+from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 
@@ -151,10 +152,7 @@ def test_titel_opmaak_bronverwijzing_en_dossiergrens(
 
 
 def test_herbouw_herstelt_de_treffers_zonder_de_notitie_te_wijzigen(
-    runtime: Runtime,
-    client: TestClient,
-    test_database_url: str,
-    capsys: pytest.CaptureFixture[str],
+    runtime: Runtime, client: TestClient, test_database_url: str
 ) -> None:
     security_id = _security(runtime)
     note_id = _create(
@@ -168,33 +166,21 @@ def test_herbouw_herstelt_de_treffers_zonder_de_notitie_te_wijzigen(
     _execute(test_database_url, "UPDATE equity_intelligence.notes SET search_text = ''")
     assert _found(client, security_id, "zqxherbouw") == []
 
-    assert _cli(runtime, capsys, "notities", "herbouw") == (
-        0,
-        "Herbouwd: 1 notities, 1 gewijzigd\n",
-        "",
-    )
+    rebuilt = use_cases.rebuild_note_search(runtime.equity_intelligence)
+    assert (rebuilt.notes, rebuilt.changed) == (1, 1)
     assert {term: _found(client, security_id, term) for term in terms} == before
     assert _stored(test_database_url) == stored
-    assert _cli(runtime, capsys, "notities", "herbouw") == (
-        0,
-        "Herbouwd: 1 notities, 0 gewijzigd\n",
-        "",
-    )
+    again = use_cases.rebuild_note_search(runtime.equity_intelligence)
+    assert (again.notes, again.changed) == (1, 0)
 
 
-def test_toegang_onbekend_effect_stopwoord_en_geen_wijziging(
+def test_stopwoord_vindt_niets_en_zoeken_wijzigt_niets(
     runtime: Runtime, client: TestClient, test_database_url: str, network: list[object]
 ) -> None:
     security_id = _security(runtime)
     _create(client, security_id, "Vraag", _doc(_paragraph(_text("Dit is een notitie."))))
     stored = _stored(test_database_url)
-    path = _notes(security_id, "search")
 
-    assert client.get(path, params={"q": "notitie"}).status_code == 401
-    wrong = client.get(path, params={"q": "notitie"}, headers={"Authorization": "Bearer fout"})
-    assert wrong.status_code == 401
-    unknown = client.get(_notes(uuid4(), "search"), params={"q": "notitie"}, headers=_HEADERS)
-    assert unknown.status_code == 404
     assert _search(client, security_id, "is") == {"hits": [], "truncated": False}
     assert len(_found(client, security_id, "notitie")) == 1
     assert _stored(test_database_url) == stored

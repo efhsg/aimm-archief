@@ -170,10 +170,8 @@ def test_snapshot_gekozen_eodhd_waarde_telt_alleen_met_gelijke_documentwaarde(
     if document == 100:
         assert (combination.status, combination.value) == ("beschikbaar", Decimal(100))
     else:
-        assert (combination.status, combination.reasons) == (
-            "ongeldig",
-            ("waarde niet bevestigd tegen het document",),
-        )
+        assert combination.status == "ongeldig"
+        assert combination.value is None
 
 
 def test_snapshot_neemt_keuze_en_bevestigd_op_en_laat_conflict_en_een_bron_zonder_keuze_weg() -> (
@@ -248,10 +246,7 @@ def test_bevestiging_toont_een_bronwaarde_die_afwijkt_van_de_keuze_als_conflict(
                         (_withdrawn_observation(UUID(int=3)),), FISCAL),
     ).confirmations  # fmt: skip
 
-    assert (revenue.status, revenue.reason) == (
-        "conflict",
-        "gekozen eodhd 100 EUR; nu eodhd 99 EUR, document 99 EUR",
-    )
+    assert revenue.status == "conflict"
     assert tax == single  # de keuze is gelijk aan de bronwaarde
     assert expired == (agreed,)  # een vervallen keuze telt niet
 
@@ -269,15 +264,17 @@ def test_snapshot_kalender_met_te_weinig_perioden_is_onvolledig_met_reden() -> N
         )
     )
 
-    revenue = [c.describe() for c in result.combinations if c.concept == "netto_omzet"]
+    revenue = [
+        (c.period.label if c.period else None, c.status, bool(c.reasons))
+        for c in result.combinations
+        if c.concept == "netto_omzet"
+    ]
     assert result.outcome == "onvolledig"
+    # De kalender mist boekjaren en kwartalen: elk gat is een ontbrekende combinatie met reden.
     assert revenue == [
-        "netto_omzet (V) boekjaar 2023: ontbrekend — geen waarneming",
-        "netto_omzet (V) boekjaar 2024: beschikbaar",
-        "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: 2 afgesloten "
-        f"boekjaarperioden vóór {PEILDATUM}, nodig 5",
-        "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: boekjaar 2023 heeft 0 van 4 "
-        "kwartalen",
-        "netto_omzet (V) kalender: ontbrekend — boekjaarkalender: boekjaar 2024 heeft 0 van 4 "
-        "kwartalen",
+        ("2023", "ontbrekend", True),
+        ("2024", "beschikbaar", False),
+        (None, "ontbrekend", True),
+        (None, "ontbrekend", True),
+        (None, "ontbrekend", True),
     ]

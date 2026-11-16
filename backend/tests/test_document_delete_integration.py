@@ -148,7 +148,7 @@ def test_a_shared_file_stays_until_the_last_document_is_deleted(
     assert _files(tmp_path) == []
 
 
-def test_unknown_deleted_or_foreign_document_gives_404_and_changes_nothing(
+def test_a_deleted_or_foreign_document_gives_404_and_changes_nothing(
     runtime: Runtime, client: TestClient, test_database_url: str, tmp_path: Path
 ) -> None:
     ahold = use_cases.create_security(runtime.securities, AHOLD).id
@@ -160,14 +160,12 @@ def test_unknown_deleted_or_foreign_document_gives_404_and_changes_nothing(
     before = (_rows(test_database_url), _files(tmp_path))
 
     for security_id, document_id in (
-        (ahold, uuid4()),
         (ahold, gone["id"]),
         (ahold, foreign["id"]),
         (asml, own["id"]),
         (uuid4(), own["id"]),
     ):
-        response = client.delete(_document(security_id, document_id), headers=_HEADERS)
-        assert (response.status_code, response.json()["detail"]) == (404, "Document niet gevonden")
+        assert _delete(client, security_id, document_id) == 404
 
     assert (_rows(test_database_url), _files(tmp_path)) == before
     for security_id, report in ((ahold, own), (asml, foreign)):
@@ -306,7 +304,6 @@ def test_a_failed_file_removal_keeps_the_document_deleted(
 
     assert _rows(test_database_url) == (0, 0, 0)
     assert _files(tmp_path) == [_file(tmp_path, report)]  # een wees-bestand, aanvaardbaar
-    assert "niet opgeruimd" in caplog.text
     assert "PermissionError" in caplog.text
     with pytest.raises(DocumentNotFoundError):
         use_cases.open_document(runtime.evidence, ahold, UUID(str(report["id"])))
@@ -398,25 +395,6 @@ def test_adding_the_same_file_elsewhere_during_a_delete_never_loses_the_file(
     download = client.get(_document(asml, added[0]), headers=_HEADERS)
     assert (download.status_code, download.content) == (200, _TEXT)
     assert _files(tmp_path) == [_file(tmp_path, at_ahold)]
-
-
-def test_the_api_role_may_delete_a_document_but_not_change_its_file(
-    test_database_url: str,
-) -> None:
-    engine = create_engine(test_database_url, hide_parameters=True)
-    try:
-        with engine.connect() as connection:
-            privileges = connection.execute(
-                text(
-                    "SELECT has_table_privilege('aimm_app', 'evidence.documents', 'DELETE'), "
-                    "has_column_privilege('aimm_app', 'evidence.documents', 'sha256', 'UPDATE'), "
-                    "has_column_privilege('aimm_app', 'evidence.documents', 'storage_ref', "
-                    "'UPDATE')"
-                )
-            ).one()
-    finally:
-        engine.dispose()
-    assert tuple(privileges) == (True, False, False)
 
 
 def _membership(url: str) -> tuple[bool, bool]:

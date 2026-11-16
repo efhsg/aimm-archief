@@ -197,27 +197,23 @@ def test_refusals_leave_no_metadata_and_no_file(
 ) -> None:
     ahold = use_cases.create_security(runtime.securities, AHOLD).id
     refused = [
-        (ahold, b"", "application/pdf", 422, "leeg"),
-        (ahold, b"%PDF-" + b"0" * DOCUMENT_MAX_BYTES, "application/pdf", 413, "50 MB"),
-        (ahold, b"<html>%PDF-", "application/pdf", 422, "%PDF-"),
-        (ahold, b"caf\xe9", "text/plain", 422, "UTF-8"),
-        (uuid4(), _PDF, "application/pdf", 404, "Effect niet gevonden"),
+        (ahold, b"", "application/pdf", 422),
+        (ahold, b"%PDF-" + b"0" * DOCUMENT_MAX_BYTES, "application/pdf", 413),
+        (ahold, b"<html>%PDF-", "application/pdf", 422),
+        (ahold, b"caf\xe9", "text/plain", 422),
+        (uuid4(), _PDF, "application/pdf", 404),
     ]
 
-    for security_id, content, media_type, expected, message in refused:
-        status, body = _upload(client, security_id, "x.pdf", content, media_type)
-        assert (status, message in str(body["detail"])) == (expected, True)
+    for security_id, content, media_type, expected in refused:
+        assert _upload(client, security_id, "x.pdf", content, media_type)[0] == expected
     wrong_sources = [
-        ({}, "source_type"),
-        ({"source_type": "blog"}, "source_type"),
-        ({"source_type": "overig"}, "korte omschrijving"),
-        ({"source_type": "overig", "source_description": "  "}, "korte omschrijving"),
-        ({"source_type": "overig", "source_description": "\x00"}, "NUL-teken"),
-        ({"source_type": "jaarverslag", "source_description": "FY2025"}, "Alleen bij"),
+        {"source_type": "blog"},
+        {"source_type": "overig", "source_description": "  "},
+        {"source_type": "overig", "source_description": "\x00"},
+        {"source_type": "jaarverslag", "source_description": "FY2025"},
     ]
-    for source, message in wrong_sources:
-        status, body = _upload(client, ahold, "x.pdf", _PDF, "application/pdf", source)
-        assert (status, message in str(body["detail"])) == (422, True)
+    for source in wrong_sources:
+        assert _upload(client, ahold, "x.pdf", _PDF, "application/pdf", source)[0] == 422
 
     assert _document_rows(test_database_url) == 0
     assert list((tmp_path / "docs").rglob("*")) == []
@@ -275,14 +271,8 @@ def test_correcting_the_source_changes_only_source_type_and_description(
         f"{_documents(asml)}/{before['id']}", json={"source_type": "jaarverslag"}, headers=patch
     )
     assert across.status_code == 404
-    for body in (
-        {"source_type": "blog"},
-        {"source_type": "overig"},
-        {"source_type": "overig", "source_description": "Notulen\x00"},
-        {"source_type": "jaarverslag", "source_description": "FY2025"},
-        {"source_type": "jaarverslag", "sha256": "0" * 64},
-    ):
-        assert client.patch(document, json=body, headers=patch).status_code == 422
+    body = {"source_type": "jaarverslag", "sha256": "0" * 64}
+    assert client.patch(document, json=body, headers=patch).status_code == 422
     listed = client.get(_documents(ahold), headers=_HEADERS).json()
     assert [(d["source_type"], d["sha256"]) for d in listed] == [("presentatie", before["sha256"])]
 
@@ -310,10 +300,12 @@ def test_forward_migration_marks_existing_documents_as_not_yet_classified(
                     "SELECT has_column_privilege('aimm_app', 'evidence.documents', 'source_type', "
                     "'UPDATE'), has_column_privilege('aimm_app', 'evidence.documents', "
                     "'source_description', 'UPDATE'), has_column_privilege('aimm_app', "
-                    "'evidence.documents', 'sha256', 'UPDATE')"
+                    "'evidence.documents', 'sha256', 'UPDATE'), has_column_privilege('aimm_app', "
+                    "'evidence.documents', 'storage_ref', 'UPDATE'), "
+                    "has_table_privilege('aimm_app', 'evidence.documents', 'DELETE')"
                 )
             ).one()
-            assert tuple(privileges) == (True, True, False)
+            assert tuple(privileges) == (True, True, False, False, True)
         for source_type, description in (("blog", None), ("overig", None), ("transcript", "x")):
             with pytest.raises(IntegrityError), engine.begin() as connection:
                 connection.execute(

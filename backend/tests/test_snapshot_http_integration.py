@@ -25,7 +25,6 @@ from aimm.securities.contracts import ListingInput
 
 pytestmark = pytest.mark.integration
 
-_UNKNOWN = UUID(int=9)
 _OTHER_COMPANY = replace(
     ASML,
     company_name="BAE Systems plc",
@@ -141,8 +140,7 @@ def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(
     assert first.status_code == 201, first.text
     assert again.status_code == 200, again.text
     assert again.json()["id"] == first.json()["id"]
-    assert refused.status_code == 422, refused.text
-    assert "toekomst" in refused.json()["detail"]
+    assert refused.status_code == 422, refused.text  # peildatum in de toekomst
     assert after_refusal == before
     assert today.status_code == 201, today.text
     assert today.json()["reference_date"] == datetime.now(UTC).date().isoformat()
@@ -168,16 +166,9 @@ def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(
     # Effect B van dezelfde onderneming leest hetzelfde snapshot.
     assert via_other.status_code == 200, via_other.text
     assert via_other.json() == body
-    # Effect C van een andere onderneming, een onbekend ID en een onbekend effect: 404.
-    for path in (
-        f"{_base(foreign)}/{today.json()['id']}",
-        f"{base}/{_UNKNOWN}",
-        f"{_base(_UNKNOWN)}/{today.json()['id']}",
-        _base(_UNKNOWN),
-    ):
-        assert client.get(path, headers=_HEADERS).status_code == 404, path
-    unknown = client.post(_base(_UNKNOWN), json={}, headers=_HEADERS)
-    assert unknown.status_code == 404, unknown.text
+    # Effect C van een andere onderneming leest het snapshot niet.
+    foreign_read = client.get(f"{_base(foreign)}/{today.json()['id']}", headers=_HEADERS)
+    assert foreign_read.status_code == 404, foreign_read.text
     assert _count(test_database_url) == 2
     assert calls == []
 

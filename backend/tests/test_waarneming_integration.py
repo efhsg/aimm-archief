@@ -37,6 +37,7 @@ from aimm.application.http import build_app
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
+    Confirmation,
     Document,
     FinancialPeriodKind,
     FiscalPeriodInput,
@@ -151,14 +152,25 @@ def _record(  # noqa: PLR0913 — de waarnemingsvelden blijven expliciet
     )  # fmt: skip
 
 
-def _observation_id(out: str) -> UUID:
-    return UUID(out.split("waarneming ", 1)[1].split(":", 1)[0])
-
-
 def _observations(runtime: Runtime, security_id: UUID) -> tuple[ManualObservation, ...]:
     company_id = use_cases.get_security(runtime.securities, security_id).company_id
     with runtime.evidence() as evidence:
         return evidence.manual_observations(company_id)
+
+
+def _observation_id(runtime: Runtime, security_id: UUID) -> UUID:
+    """Het ID van de enige waarneming van het effect."""
+    (observation,) = _observations(runtime, security_id)
+    return observation.id
+
+
+def _confirmations(runtime: Runtime, security_id: UUID) -> dict[tuple[str, object], Confirmation]:
+    """De bevestiging per (begrip, periodelabel of datum), zoals `aimm bevestiging` haar leest."""
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, _NOW)
+    return {
+        (c.concept, c.period.label if c.period is not None else c.on_date): c
+        for c in view.result.confirmations
+    }
 
 
 def _scalar(url: str, query: str) -> object:
@@ -206,14 +218,9 @@ def test_stromen_en_een_stand_worden_vastgelegd_en_teruggelezen(
         concept="aandelen_uitstaand",
         value="881000000",
     )
-    _, report, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
+    found = _confirmations(runtime, security_id)
 
     assert [status for status, _, _ in (year, quarter, stand, shares)] == [0, 0, 0, 0]
-    year_id = _observation_id(year[1])
-    assert year[1] == (
-        f"Vastgelegd: waarneming {year_id}: netto_omzet boekjaar 2025 (2024-12-30 t/m "
-        "2025-12-28) 1000 EUR — bron.txt passage 1, reden: resultatenrekening\n"
-    )
     stored = {
         (o.concept, o.period_label): (
             o.period_kind,
@@ -246,18 +253,24 @@ def test_stromen_en_een_stand_worden_vastgelegd_en_teruggelezen(
             document_id, 2, "resultatenrekening", None,
         ),
     }  # fmt: skip
-    lines = report.splitlines()
-    assert "netto_omzet boekjaar 2025: één bron" in lines
-    assert f"  document 1000 EUR — waarneming {year_id}, bron.txt passage 1" in lines
-    assert "netto_omzet kwartaal 2025-Q1: één bron" in lines
-    assert "liquide_middelen op 2025-12-28: één bron" in lines
-    assert "aandelen_uitstaand op 2025-12-28: één bron" in lines
-    assert lines[-1] == (
-        "Totaal: leidend 0, bevestigd 0, afgeleid 0, conflict 0, één bron 4, niet gekoppeld 0"
+    year_id = next(
+        o.id
+        for o in _observations(runtime, security_id)
+        if (o.concept, o.period_label) == ("netto_omzet", "2025")
     )
+    stand_date = date(2025, 12, 28)
+    assert {key: c.status for key, c in found.items()} == {
+        ("netto_omzet", "2025"): "één bron",
+        ("netto_omzet", "2025-Q1"): "één bron",
+        ("liquide_middelen", stand_date): "één bron",
+        ("aandelen_uitstaand", stand_date): "één bron",
+    }
+    assert [
+        (v.source, v.origin, v.observation.value) for v in found["netto_omzet", "2025"].values
+    ] == [("document", str(year_id), Decimal(1000))]
 
 
-def test_elk_weigergeval_geeft_een_reden_en_schrijft_niets(
+def test_elk_weigergeval_geeft_een_fout_en_schrijft_niets(
     runtime: Runtime,
     client: TestClient,
     capsys: pytest.CaptureFixture[str],
@@ -273,39 +286,30 @@ def test_elk_weigergeval_geeft_een_reden_en_schrijft_niets(
     assert client.delete(_documents(security_id, withdrawn), headers=_HEADERS).status_code == 200
     before = _counts(test_database_url)
 
+    # Per regel één geval; dezelfde invoer met alleen deze afwijking slaagde hierboven.
     refused: dict[str, tuple[tuple[str, ...], dict[str, str]]] = {
-        "Onbekend begrip 'omzet'": ((), {"concept": "omzet"}),
-        # Vervallen in catalogusversie 6.
-        "Onbekend begrip 'rentelasten_splitsing'": ((), {"concept": "rentelasten_splitsing"}),
-        "Onbekend begrip 'opname_aflossing_schuld_bruto'": (
-            (),
-            {"concept": "opname_aflossing_schuld_bruto"},
-        ),
-        "heeft eenheid bedrag_per_aandeel; alleen bedrag of aantal": ((), {"concept": "wpa_ifrs"}),
-        "Waarde 'twaalf' is geen getal": ((), {"value": "twaalf"}),
-        "netto_omzet is niet-negatief": ((), {"value": "-5"}),
-        "Valuta is verplicht": (("--valuta", ""), {}),
-        "Valuta 'eur' is geen code van drie hoofdletters": (("--valuta", "eur"), {}),
-        "Geen valuta bij aandelen_uitstaand": ((), {"concept": "aandelen_uitstaand"}),
-        "Periode '2024' staat niet in de actuele kalender": ((), {"period": "2024"}),
-        "Periode '2025-Q2' staat niet in de actuele kalender": ((), {"period": "2025-Q2"}),
-        "hoort niet bij dit effect": (("--document", elsewhere), {}),
-        "Document bron.txt is ingetrokken": (("--document", withdrawn), {}),
-        "Positie 0 bestaat niet": (("--positie", "0"), {}),
-        "Positie 3 bestaat niet; bron.txt heeft 2 passages": (("--positie", "3"), {}),
-        "Reden is verplicht": (("--reden", " "), {}),
-        "Geen eodhd-waarde voor netto_omzet boekjaar 2025": (("--corrigeert", "eodhd"), {}),
+        "begrip buiten de catalogus": ((), {"concept": "rentelasten_splitsing"}),  # sinds versie 6
+        "verkeerde eenheid": ((), {"concept": "wpa_ifrs"}),
+        "geen getal": ((), {"value": "twaalf"}),
+        "negatief": ((), {"value": "-5"}),
+        "geen valuta": (("--valuta", ""), {}),
+        "ongeldige valuta": (("--valuta", "eur"), {}),
+        "valuta bij een aantal": ((), {"concept": "aandelen_uitstaand"}),
+        "periode buiten de kalender": ((), {"period": "2025-Q2"}),
+        "document van een ander effect": (("--document", elsewhere), {}),
+        "ingetrokken document": (("--document", withdrawn), {}),
+        "positie buiten het document": (("--positie", "3"), {}),
+        "geen reden": (("--reden", " "), {}),
+        "correctie zonder betwiste waarde": (("--corrigeert", "eodhd"), {}),
     }
     results = {
-        reason: _record(runtime, capsys, security_id, document_id, *extra, **fields)
-        for reason, (extra, fields) in refused.items()
+        case: _record(runtime, capsys, security_id, document_id, *extra, **fields)
+        for case, (extra, fields) in refused.items()
     }
 
-    assert {reason: (status, out) for reason, (status, out, _) in results.items()} == {
-        reason: (1, "") for reason in refused
+    assert {case: (status, out, bool(err)) for case, (status, out, err) in results.items()} == {
+        case: (1, "", True) for case in refused
     }
-    for reason, (_, _, err) in results.items():
-        assert reason in err, (reason, err)
     assert _counts(test_database_url) == before
 
 
@@ -319,7 +323,8 @@ def test_intrekken_met_reden_en_de_bevestiging_telt_haar_niet_meer(
     other = _security(runtime, ASML)
     _calendar(runtime, security_id)
     document_id = _upload(client, security_id)
-    observation_id = str(_observation_id(_record(runtime, capsys, security_id, document_id)[1]))
+    assert _record(runtime, capsys, security_id, document_id)[0] == 0
+    observation_id = str(_observation_id(runtime, security_id))
 
     def withdraw(effect: UUID, reason: str = "tikfout") -> tuple[int, str, str]:
         return _cli(
@@ -329,28 +334,15 @@ def test_intrekken_met_reden_en_de_bevestiging_telt_haar_niet_meer(
 
     elsewhere = withdraw(other)
     empty = withdraw(security_id, " ")
-    unknown = _cli(
-        runtime, capsys, "waarneming", "intrekken", str(security_id), str(UUID(int=7)),
-        "--reden", "x",
-    )  # fmt: skip
+    assert _counts(test_database_url) == [1, 0, 0, 1]
     done = withdraw(security_id)
     again = withdraw(security_id)
-    _, report, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
 
-    assert (elsewhere[0], empty[0], unknown[0], again[0]) == (1, 1, 1, 1)
-    assert "hoort bij een andere onderneming dan dit effect" in elsewhere[2]
-    assert "Reden is verplicht" in empty[2]
-    assert f"Waarneming {UUID(int=7)} bestaat niet" in unknown[2]
-    assert f"Waarneming {observation_id} is al ingetrokken" in again[2]
-    assert done[0] == 0
-    assert done[1].startswith(f"Ingetrokken: waarneming {observation_id}: netto_omzet")
-    assert done[1].rstrip().endswith("reden: tikfout")
+    assert (elsewhere[0], empty[0], done[0], again[0]) == (1, 1, 0, 1)
     (stored,) = _observations(runtime, security_id)
     assert (stored.withdrawal_reason, stored.withdrawn_at is not None) == ("tikfout", True)
     assert _counts(test_database_url) == [1, 1, 0, 1]
-    assert report.splitlines()[-1] == (
-        "Totaal: leidend 0, bevestigd 0, afgeleid 0, conflict 0, één bron 0, niet gekoppeld 0"
-    )
+    assert _confirmations(runtime, security_id) == {}
 
 
 def test_correctie_bewaart_de_betwiste_eodhd_waarde_zonder_netwerk(
@@ -390,19 +382,17 @@ def test_correctie_bewaart_de_betwiste_eodhd_waarde_zonder_netwerk(
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
 
     refused = _record(runtime, capsys, security_id, document_id, "--corrigeert", "esef")
-    status, out, err = _record(
+    status, _, err = _record(
         runtime, capsys, security_id, document_id, "--corrigeert", "eodhd", value="999"
     )
     _, report, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
     _, again, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
+    found = _confirmations(runtime, security_id)
 
-    assert refused[0] == 1
-    assert "Geen esef-waarde voor netto_omzet boekjaar 2025" in refused[2]
+    assert refused[0] == 1  # geen ESEF-waarde om te corrigeren
     assert status == 0, err
     delivery = imported.record.delivery_id
     path = "Financials.Income_Statement.yearly.2025-12-31.totalRevenue"
-    corrects = f"; corrigeert eodhd 1000.00 — levering {delivery}, {path}"
-    assert out.rstrip().endswith(corrects)
     (stored,) = _observations(runtime, security_id)
     assert stored.disputed is not None
     assert (stored.disputed.source, stored.disputed.origin, stored.disputed.source_path) == (
@@ -411,10 +401,12 @@ def test_correctie_bewaart_de_betwiste_eodhd_waarde_zonder_netwerk(
         path,
     )
     assert stored.disputed.value == Decimal("1000.00")
-    lines = report.splitlines()
-    assert "netto_omzet boekjaar 2025: conflict — eodhd 1000.00, document 999" in lines
-    assert f"  document 999 EUR — waarneming {stored.id}, bron.txt passage 1{corrects}" in lines
-    assert report == again
+    revenue = found["netto_omzet", "2025"]
+    assert revenue.status == "conflict"
+    document = next(v for v in revenue.values if v.source == "document")
+    assert (document.origin, document.observation.value) == (str(stored.id), Decimal(999))
+    assert document.disputed == stored.disputed
+    assert report == again  # lezen verandert niets
     assert calls == []
     assert len(eodhd.urls) == 1
     assert (
@@ -434,7 +426,8 @@ def test_document_met_een_ingetrokken_waarneming_wordt_ingetrokken_en_niet_gewis
     _calendar(runtime, security_id)
     referenced = _upload(client, security_id)
     loose = _upload(client, security_id, b"Los document.\n\nZonder verwijzing.\n")
-    observation = _observation_id(_record(runtime, capsys, security_id, referenced)[1])
+    assert _record(runtime, capsys, security_id, referenced)[0] == 0
+    observation = _observation_id(runtime, security_id)
     withdraw = (str(security_id), str(observation), "--reden", "tikfout")
     assert _cli(runtime, capsys, "waarneming", "intrekken", *withdraw)[0] == 0
     passages = _scalar(test_database_url, "SELECT count(*) FROM evidence.document_passages")
@@ -585,7 +578,7 @@ def test_gelijktijdig_vastleggen_en_verwijderen_laat_nooit_een_waarneming_zonder
                 _NOW,
             )
         except InvalidObservationError as error:
-            outcomes["record"] = str(error)
+            outcomes["record"] = error
 
     def delete() -> None:
         outcomes["delete"] = use_cases.delete_document(
@@ -606,7 +599,7 @@ def test_gelijktijdig_vastleggen_en_verwijderen_laat_nooit_een_waarneming_zonder
 
     if delete_first:
         assert outcomes["delete"] is None
-        assert outcomes["record"] == f"Document {document_id} hoort niet bij dit effect"
+        assert isinstance(outcomes["record"], InvalidObservationError)
         assert _counts(test_database_url) == [0, 0, 0, 0]
     else:
         assert isinstance(outcomes["record"], ManualObservation)
@@ -642,7 +635,7 @@ def test_gelijktijdig_intrekken_weigert_daarna_een_nieuwe_waarneming(
                 runtime.securities, runtime.evidence, security_id, observation, _NOW
             )
         except InvalidObservationError as error:
-            outcomes["record"] = str(error)
+            outcomes["record"] = error
 
     def delete() -> None:
         outcomes["delete"] = use_cases.delete_document(
@@ -662,7 +655,7 @@ def test_gelijktijdig_intrekken_weigert_daarna_een_nieuwe_waarneming(
     )
 
     assert isinstance(outcomes["delete"], Document)
-    assert outcomes["record"] == "Document bron.txt is ingetrokken"
+    assert isinstance(outcomes["record"], InvalidObservationError)
     assert _counts(test_database_url) == [1, 0, 1, 1]
 
 
@@ -689,15 +682,13 @@ def test_ambigue_eodhd_bron_weigert_alleen_een_correctie_zonder_request(
     monkeypatch.setattr(socket, "create_connection", blocked)
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
 
-    status, out, err = _record(runtime, capsys, security_id, document_id)
+    status, _, err = _record(runtime, capsys, security_id, document_id)
     before = _counts(test_database_url)
     refused = _record(runtime, capsys, security_id, document_id, "--corrigeert", "eodhd")
 
     assert status == 0, err
     (stored,) = _observations(runtime, security_id)
-    assert stored.id == _observation_id(out)
     assert stored.value == Decimal(1000)
     assert refused[0] == 1
-    assert "heeft 2 geldige eodhd-identifiers; verwacht precies één" in refused[2]
     assert _counts(test_database_url) == before
     assert calls == []

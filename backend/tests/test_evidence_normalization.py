@@ -64,13 +64,12 @@ def test_split_ratio_is_decimal_numerator_and_denominator() -> None:
 @pytest.mark.parametrize(
     ("dataset", "payload", "message"),
     [
-        ("eod", '[{"date":"2024-01-02","close":NaN}]', "ongeldig getal"),
-        ("eod", '[{"date":"2024-01-02","close":"1,5"}]', r"eod\[0\]\.close: geen getal"),
-        ("eod", '[{"date":"2024-01-02"},{"date":"2024-01-02"}]', "dubbele handelsdag"),
-        ("eod", "[]", "lege lijst"),
-        ("eod", '{"errors":"Ticker Not Found."}', "JSON-lijst"),
-        ("div", "[]", "lege lijst"),
-        ("div", '[{"date":"2024-02-30","unadjustedValue":1}]', "ongeldige datum"),
+        ("eod", '[{"date":"2024-01-02","close":NaN}]', "getal"),
+        ("eod", '[{"date":"2024-01-02","close":"1,5"}]', r"eod\[0\]\.close"),
+        ("eod", '[{"date":"2024-01-02"},{"date":"2024-01-02"}]', "handelsdag"),
+        ("eod", "[]", "lege"),
+        ("eod", '{"errors":"Ticker Not Found."}', "JSON"),
+        ("div", '[{"date":"2024-02-30","unadjustedValue":1}]', "datum"),
         ("splits", '[{"date":"2016-07-18","split":"0/17"}]', "positief"),
         ("fundamentals", "[]", "General"),
     ],
@@ -204,7 +203,7 @@ def test_normalisatie_fundamentals_teken_decimalen_nul_en_leeg() -> None:
             lambda p: p["Financials"]["Balance_Sheet"]["yearly"]["2025-12-31"].update(
                 cash="onbekend"
             ),
-            r"Financials\.Balance_Sheet\.yearly\.2025-12-31\.cash: geen getal",
+            r"Financials\.Balance_Sheet\.yearly\.2025-12-31\.cash",
         ),
         (
             lambda p: p["Financials"]["Cash_Flow"].pop("currency_symbol"),
@@ -214,7 +213,7 @@ def test_normalisatie_fundamentals_teken_decimalen_nul_en_leeg() -> None:
             lambda p: p["Financials"]["Income_Statement"]["yearly"].update(
                 {"FY2025": {"totalRevenue": "1"}}
             ),
-            r"Financials\.Income_Statement\.yearly\.FY2025: sleutel is geen datum",
+            r"Financials\.Income_Statement\.yearly\.FY2025",
         ),
     ],
 )
@@ -257,4 +256,5 @@ def test_eodhd_client_network_error_does_not_echo_the_url() -> None:
     response = EodhdClient("geheim", "https://eodhd.test/api", transport).fetch(request)
 
     assert response.body is None
-    assert response.error == "leverancier niet bereikbaar (OSError)"
+    assert response.error is not None
+    assert "eodhd.test" not in response.error

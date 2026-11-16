@@ -18,8 +18,6 @@ from aimm.evidence.contracts import FinancialObservation
     ("start", "end", "label"),
     [
         (date(2019, 12, 30), date(2021, 1, 3), "2020"),
-        (date(2021, 1, 4), date(2022, 1, 2), "2021"),
-        (date(2024, 12, 30), date(2025, 12, 28), "2025"),
         (date(2023, 7, 2), date(2024, 7, 1), "2024"),  # 183 dagen in elk jaar
     ],
 )

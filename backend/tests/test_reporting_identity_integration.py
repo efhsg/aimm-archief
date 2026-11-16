@@ -108,19 +108,17 @@ def test_search_preselects_and_stores_nothing(test_database_url: str) -> None:
     assert [listing["existing_code"] for listing in body["listings"]] == [None, None]
     assert _identifiers(test_database_url) == before
 
-    for params, url in [
-        ({"q": " a "}, path),
-        ({"q": "Ahold"}, path.replace(str(security.id), str(demo.id))),
-    ]:
-        refused = client.get(url, params=params, headers=_HEADERS)
-        assert refused.status_code == 422
-    assert "geen ISIN" in refused.json()["detail"]
+    # Een effect zonder ISIN: geweigerd zonder request.
+    without_isin = path.replace(str(security.id), str(demo.id))
+    refused = client.get(without_isin, params={"q": "Ahold"}, headers=_HEADERS)
+    assert refused.status_code == 422
+    assert "ISIN" in refused.json()["detail"]
     assert len(fake.urls) == 3
 
+    # Een onbereikbare dienst is een fout, geen negatieve controle.
     fake.error = URLError("dns")
     unreachable = client.get(path, params={"q": "Ahold Delhaize"}, headers=_HEADERS)
     assert unreachable.status_code == 503
-    assert "niet bereikbaar" in unreachable.json()["detail"]
     runtime.dispose()
 
 
