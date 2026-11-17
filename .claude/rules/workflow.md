@@ -131,9 +131,10 @@ De tweede route. De lus bouwt een spec in `.ai/features/<feature>/spec.md` af op
 eigen branch `delivery/run-<n>-<feature>`. PromptManager start de lus alleen als de spec
 deze koppen met inhoud heeft: Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie,
 Beschermde invarianten en Acceptatietest eigenaar. Eigenaar is `REQUIRED_HEADINGS` in
-`LoopRegistrationService` van PromptManager. Een spec zet onder de kop Budget
-`Herstelrondes: 3`; zonder die kop geldt de standaard van PromptManager (6). Is het
-budget op, dan kiest Erwin: verhogen of stoppen. De lus werkt in deze volgorde:
+`LoopRegistrationService` van PromptManager. Het herstelbudget is de standaard van
+PromptManager (6); een spec zet alleen een afwijkend budget onder de kop Budget
+(`Herstelrondes: <n>`). Is het budget op, dan kiest Erwin: verhogen of stoppen. De lus
+werkt in deze volgorde:
 
 1. Bouwer; daarna de `check_commands` uit [`.ai/loop.json`](../../.ai/loop.json).
    Een gewijzigd beschermd pad legt de lus eerst aan Erwin voor, met de diff; een spec
