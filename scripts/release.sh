@@ -5,7 +5,7 @@
 #   1. de hoofdmap staat op main, gelijk aan of voor op origin/main (na fetch), het
 #      nieuwste deploylog is geslaagd en `deploy.sh --check --require-backup` slaagt;
 #   2. git merge --no-ff; Git weigert zelf bij een conflict of als de merge lokaal werk
-#      zou overschrijven;
+#      zou overschrijven, dit script als ze een genegeerd lokaal bestand zou overschrijven;
 #   3. sh scripts/check.sh, alleen als het mergeresultaat buiten *.md afwijkt van de
 #      branch (dan is het een nog niet gecontroleerde combinatie);
 #   4. git push origin main;
@@ -111,6 +111,10 @@ run committed_deploy --check --require-backup ||
 if git merge-base --is-ancestor "$target" HEAD; then
     say "$branch zit al in main"
 else
+    # Git overschrijft een genegeerd bestand zonder melding (ook met
+    # --no-overwrite-ignore, Git 2.50); weiger als de branch zo'n pad schrijft.
+    ignored=$(git diff -z --name-only HEAD..."$target" | xargs -0 -r git ls-files -o -i --exclude-standard --)
+    [ -z "$ignored" ] || refuse "de merge zou genegeerde lokale bestanden overschrijven: $ignored"
     say "=== Merge"
     if ! run git merge --no-ff -m "Merge branch '$branch'" "$target"; then
         conflicts=$(git diff --name-only --diff-filter=U)

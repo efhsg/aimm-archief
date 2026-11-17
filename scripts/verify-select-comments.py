@@ -10,11 +10,13 @@ bloktekst is data en telt dus mee.
 """
 
 import io
+import itertools
 import re
 import subprocess
 import sys
 import tokenize
 
+DIRECTIVE = re.compile(r"#\s*[A-Za-z]+\s*=")
 HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
 BLOCK = re.compile(r"(:|^\s*-)\s*[|>][-+0-9]*\s*(#.*)?$")
 
@@ -27,6 +29,12 @@ def kind(path: str) -> str | None:
     if path.endswith((".yaml", ".yml")):
         return "yaml"
     return None
+
+
+def directives(text: str) -> list[str]:
+    """Parserdirectives bovenaan een Dockerfile (`# syntax=…`): geen commentaar."""
+    lines = text.split("\n")
+    return list(itertools.takewhile(DIRECTIVE.match, lines))
 
 
 def comment(line: str) -> bool:
@@ -128,6 +136,8 @@ def main() -> int:
             return 1
         with open(path, encoding="utf-8") as handle:
             new = handle.read()
+        if path.endswith("Dockerfile") and directives(old.stdout) != directives(new):
+            return 1
         code = {"py": code_py, "sh": code_sh, "yaml": code_yaml}[lang]
         return 0 if code(old.stdout) == code(new) else 1
     except (OSError, UnicodeDecodeError, SyntaxError, tokenize.TokenError):

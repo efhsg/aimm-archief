@@ -9,7 +9,8 @@
 # check.sh (merge, push, deploy met back-up; ook met een gelijknamige tag; lokaal werk
 # dat de merge niet raakt blijft staan); een herhaalde aanroep (geen merge, geen deploy);
 # een mislukt nieuwste deploylog (exit 2); een merge zonder push (push en deploy);
-# ongecommitte deploy-invoer (exit 2); een merge die lokaal werk zou overschrijven (exit 2);
+# ongecommitte deploy-invoer (exit 2); een merge die lokaal werk zou overschrijven, ook
+# een genegeerd bestand (exit 2);
 # andere code op main met een rode check.sh (exit 1, main terug); een mergeconflict
 # (exit 3); geen geheimen in de logs. Elke weigering laat Git, origin en de deploylogs
 # ongewijzigd. Een deploy blijkt uit een nieuwe geslaagde back-up en de code in de
@@ -233,6 +234,21 @@ release feature/lokale-spec
 refused "een merge over een niet-gevolgd bestand"
 [ "$(cksum <"$repo/.ai/features/botsing/spec.md")" = "$spec_before" ] || fail "geweigerde merge wijzigde de lokale spec"
 must rm -r "$repo/.ai/features/botsing"
+# Een genegeerd lokaal bestand: Git zelf zou het zonder melding overschrijven.
+must g switch --quiet -c feature/genegeerd main
+must mkdir -p "$repo/artifacts/botsing"
+printf 'verify-release: branch\n' >"$repo/artifacts/botsing/notitie.txt"
+must g add -f artifacts/botsing/notitie.txt
+must g commit --quiet -m "verify-release: feature/genegeerd"
+must g switch --quiet main
+must mkdir -p "$repo/artifacts/botsing"
+printf 'verify-release: lokaal\n' >"$repo/artifacts/botsing/notitie.txt"
+ignored_before=$(cksum <"$repo/artifacts/botsing/notitie.txt")
+before=$(state)
+release feature/genegeerd
+refused "een merge over een genegeerd bestand"
+[ "$(cksum <"$repo/artifacts/botsing/notitie.txt")" = "$ignored_before" ] || fail "geweigerde merge wijzigde het genegeerde bestand"
+must rm -r "$repo/artifacts/botsing"
 
 # Een commit op main via de remote, zoals een andere merge dat doet (de pre-commit-hook
 # weigert code direct op main).

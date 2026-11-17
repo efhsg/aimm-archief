@@ -256,7 +256,8 @@ PromptManager-runner. Het [script](scripts/release.sh) houdt een kleine kern aan
    `artifacts/deploy-*.log` is geslaagd; `sh scripts/deploy.sh --check --require-backup`
    slaagt (geen ongecommitte deploy-invoer, zie [Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)).
 2. `git merge --no-ff`. Git weigert zelf bij een conflict (exit 3) of als de merge lokaal
-   werk zou overschrijven (exit 2). Ander lokaal werk blijft staan.
+   werk zou overschrijven (exit 2); een genegeerd lokaal bestand op een pad dat de branch
+   schrijft, weigert het script zelf (exit 2). Ander lokaal werk blijft staan.
 3. `check.sh` alleen als het mergeresultaat buiten `*.md` afwijkt van de branch: dan heeft
    `main` intussen code gekregen en is de combinatie nog niet gecontroleerd. Anders is de
    branch al gecontroleerd; CI draait `check.sh` na de push.
