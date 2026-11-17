@@ -41,7 +41,7 @@ Bron, alleen lezen: `docs/techdoc/worktree-details.md` (Contract van de acceptat
 
 ## Verificatie
 
-- Laag 1 en de verify-scripts volgens `testing.md` → Welke controles bij welke wijziging.
+- Laag 1 en de verify-scripts volgens `testing.md` → Welke controles.
   `verify-select.sh` koppelt `.promptmanager/*` alleen aan `verify-compose-setup.sh`; die raakt dit script
   niet. De review beoordeelt of een eigen laag-2-verificatie nodig is.
 - Proef in de PromptManager-runner (8 november 2026, PromptManager

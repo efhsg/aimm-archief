@@ -102,7 +102,7 @@ Bewaar bij elk bewijs de oorspronkelijke testcommit.
 1. Is de boom van de testcommit gelijk aan die van de beoordeelde commit
    (`git rev-parse <commit>^{tree}`), dan is de bron gelijk.
 2. Verschilt de boom, dan beslist `sh scripts/verify-select.sh <testcommit>`
-   ([testing → Welke controles](../../.claude/rules/testing.md#welke-controles-bij-welke-wijziging)).
+   ([testing → Welke controles](../../.claude/rules/testing.md#welke-controles)).
    Dat geldt alleen als de testcommit een voorouder is van de beoordeelde commit. Het script
    telt ongecommitte bestanden mee; dat maakt de selectie alleen ruimer. Selecteert het de
    controle niet, dan raakt het verschil die controle niet. Het script zegt niet welke
