@@ -166,3 +166,66 @@ Consistent: Meetbare acceptatie 4 en de invariant "geen lokale tool"; Compleet: 
 Open punt: de eigen catalogus wijkt af van de remote catalogus van de provider. Een nieuwe
 CLI-versie met andere velden die een lokale tool geven, valt pas op via het uitvoertype. De
 featurecontrole en de uitvoercontrole blijven het vangnet.
+
+## Herstelronde 3 (R3-F1)
+
+Start: `3c80848`; herstelcommit `feeb47e`.
+
+- **Geschonden regel.** Beschermde invariant "De zoek-CLI heeft geen lokale tool". De beurt bood
+  `request_user_input(_async)`, `clock.curr_time` en de `collaboration`-tools (subagents) aan. De
+  uitvoercontrole keek pas na de beurt. Dezelfde startroute geldt voor cijfers lezen; het herstel
+  dekt dus beide poorten.
+- **Oorzaak** (gemeten met een eigen provider op 127.0.0.1, zonder login of credits). De subagents
+  komen uit `multi_agent_version: "v2"` in de modelregel. De klok en `request_user_input_async`
+  komen uit `experimental_supported_tools`. `request_user_input` staat standaard aan via de
+  instelling `tools.experimental_request_user_input`.
+- **Herstel** (`evidence/adapters/codex.py`, `_CodexCli`):
+  - de eigen catalogus laat ook `multi_agent_version` weg en zet
+    `experimental_supported_tools` op `[]` (het veld is verplicht);
+  - `--config tools.experimental_request_user_input.enabled=false` in de gedeelde instellingen,
+    dus ook bij cijfers lezen; de vlaggen verschillen nog steeds alleen in `web_search`;
+  - **toolcontrole** per CLI-versie, na de featurecontrole en de catalogus: één beurt met
+    dezelfde argumenten tegen een eigen provider op 127.0.0.1 (lege map als `HOME`, geen login,
+    geen herhaling). De provider bewaart het eerste verzoek en weigert het. Biedt dat verzoek een
+    tool aan, dan start geen beurt ("Codex-tool niet uit te zetten: <naam>"); is het niet te
+    lezen, dan ook niet ("Codex-tools onbekend", niet onthouden). Zo faalt een nieuwe
+    CLI-versie die een lokale tool toevoegt dicht, vóór de beurt. Dit sluit het open punt van
+    herstelronde 2.
+  - Beperking: de zoektool van de provider ontbreekt in de toolcontrole, omdat de CLI die alleen
+    bij de provider van OpenAI aanbiedt. Een lokale tool die de CLI alleen bij die provider
+    aanbiedt, ziet de controle niet; de uitvoercontrole na de beurt blijft dan het vangnet.
+- **Tests.** `tests/codex_samples.py` beantwoordt nu ook de toolcontrole, met een verzoek aan de
+  eigen provider. De modelregel in de nep-catalogus heeft de velden van CLI 0.169.0. De MA4-test
+  controleert de opgeschoonde catalogus en de vraagtoolinstelling. Nieuwe test
+  `test_ma4_een_lokale_tool_in_de_toolcontrole_start_geen_codex_beurt` (regressie R3-F1).
+
+| Commando | Exit | Log |
+|---|---|---|
+| `uv run pytest -q -p no:cacheprovider tests/test_rapporten_zoeken.py tests/test_documentcijfers.py` | 0 (86 passed) | terminal |
+| zelfde nieuwe test (`-k toolcontrole`) met de toolcontrole uitgeschakeld | 1 (faalt) | `artifacts/r3/test-zonder-toolcontrole.log` |
+| Toolcontrole met de echte CLI 0.169.0 (lokaal, zonder login): `_setup` voor zoeken en cijfers lezen, en `_offered` met de catalogus en instellingen van `b2089dd` | 0 | `artifacts/r3/toolcontrole.out` |
+| Eén echte zoekbeurt `CodexReportFinder.find` voor 2025-Q2 (backendimage met de nieuwe `codex.py`, volume `aimm-codex`) | 0 | `artifacts/r3/live_zoekbeurt.out` |
+
+Beslissende uitvoer:
+
+```
+CodexReportFinder 0.169.0 setup: OK 1.1s
+CodexFigureReader 0.169.0 setup: OK 1.4s
+zonder herstel: ('functions.request_user_input', 'functions.request_user_input_async', 'clock.curr_time', 'collaboration.followup_task', 'collaboration.interrupt_agent', 'collaboration.list_agents', 'collaboration.send_message', 'collaboration.spawn_agent', 'collaboration.wait_agent')
+ZOEK 0.169.0 gpt-6.1-sol None
+KANDIDAAT 2025-Q2 kwartaalbericht https://www.aholddelhaize.com/media/rdfix25b/ahold-delhaize-q2-2025-interim-report.pdf
+```
+
+De toolcontrole kost per CLI-versie ongeveer 1,2 seconden en geen credits. De echte zoekbeurt
+kostte Codex-credits. De live-proef zelf is niet gedraaid (acceptatiefase).
+
+Selectie `sh scripts/verify-select.sh 3c80848`: `check.sh` en `test`; beide draait de server.
+Formatters: `ruff format` en `ruff check --fix` op de gewijzigde bestanden.
+
+Zelfcontrole: 1 punt hersteld (Correct: de regex van de nep-provider matchte niet het hele
+argument). Compleet: `grep` op `featurecontrole` en `code_mode_only` in documentatie; geen andere
+verwijzing te wijzigen.
+
+Niet in deze ronde: R3-F2 (niet blokkerend). Een kandidaat-URL die `urlsplit` niet kan lezen
+(zoals `https://[invalid/q1.pdf`) geeft nog een `ValueError` in `_candidate_refusal`
+(`application/use_cases.py`) en laat de hele zoekrun mislukken.
