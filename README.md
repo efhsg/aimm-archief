@@ -190,12 +190,12 @@ docker --context pma-agent ps
 ```
 
 Het script weigert zonder iets te wijzigen (exit 2) buiten de hoofdmap (in een
-gekoppelde worktree), buiten branch `main`, met lokale wijzigingen in de deploy-invoer,
-of als `main` afwijkt van `origin/main`; daarvoor haalt het eerst `origin/main` op.
-De deploy-invoer bestaat uit de buildcontext uit [.dockerignore](.dockerignore),
-`compose.yaml` en alles onder `docker/`. Elk ongecommit of ongevolgd pad daarin
-blokkeert, ook Markdown. Andere lokale bestanden blijven onaangeroerd; zie
-[Wat de hoofdmap mag bevatten](#release-voor-de-lus-van-promptmanager).
+gekoppelde worktree) of buiten branch `main`. Na het ophalen van `origin/main` bouwt
+het uit een tijdelijke kopie van die gepushte commit. `--commit <sha>` kiest een
+specifieke commit die al in `origin/main` zit; de release gebruikt dit om exact de
+gecontroleerde versie te deployen. Nieuwe commits tijdens de deploy en lokale
+wijzigingen, ook in de buildcontext, veranderen die bron niet en blijven behouden.
+Compose leest uitsluitend de gecommitte `compose.yaml` en de `.env` van de hoofdmap.
 Het weigert ook als `.env`
 `AIMM_BACKUP_DIR` zet (alleen de echte instantie) en het volume
 `<COMPOSE_PROJECT_NAME>_db-data` niet bestaat op de bereikte Engine: dan is het de
@@ -237,8 +237,8 @@ de vlag blijft het gedrag hierboven. De succesregel is
 
 **`--check`.** `sh scripts/deploy.sh --check [--require-backup]` controleert alleen
 dezelfde voorwaarden en eindigt met exit 0 of de weigering (exit 2). Het bouwt, start,
-migreert en back-upt niets en schrijft geen log. Het eist niet dat `main` gelijk is
-aan `origin/main`; dat controleert de echte deploy na de push.
+migreert en back-upt niets en schrijft geen log. Ook lokale ongepushte commits of
+gewijzigde bestanden blokkeren die controle niet.
 
 ### Release voor de lus van PromptManager
 
@@ -251,34 +251,33 @@ sh scripts/release.sh --revert <merge-sha>    # zet een merge terug, zelfde weg
 ```
 
 Buiten de lus draait [`/merge-deploy`](.claude/skills/merge-deploy.md) hetzelfde script in de
-PromptManager-runner. Het [script](scripts/release.sh) controleert vooraf:
-`main` is gelijk aan of voor op `origin/main`, `sh scripts/deploy.sh --check
---require-backup` slaagt, sinds de merge-base heeft `main` alleen `*.md` gewijzigd en
-`git merge-tree` meldt geen conflict. Daarna volgen
-`git merge --no-ff`, `sh scripts/check.sh` op het mergeresultaat, `git push origin main`
-en `sh scripts/deploy.sh --require-backup`. Zijn `check.sh` of de push rood, dan maakt
-het de lokale merge ongedaan. `--revert` maakt zonder checkout een revert-commit van
+PromptManager-runner. Het [script](scripts/release.sh) controleert vooraf dat de
+hoofdmap op `main` staat en `sh scripts/deploy.sh --check --require-backup` slaagt.
+Wijzigingen op `origin/main` en de doelbranch worden met Git samengevoegd; alleen een
+inhoudelijk mergeconflict vraagt herstel op de branch (exit 3). Ongepushte lokale
+commits en codewijzigingen sinds de merge-base zijn geen weigeringsgrond.
+Daarna volgen laag 1 op een vaste commit, de push van precies die SHA en de deploy
+van die gepushte versie. Een tussentijdse remote-push wordt zonder force-push
+samengevoegd en de gecombineerde code wordt gecontroleerd. Een latere lokale commit
+blijft behouden en verandert de gecontroleerde SHA niet. Bij een rode controle of
+geweigerde push wordt alleen een nog actuele eigen merge teruggezet; latere commits
+van andere schrijvers worden nooit verwijderd.
+`--revert` maakt zonder checkout een revert-commit van
 de merge en merget die langs dezelfde weg; een merge met een migratie
 (`backend/migrations/versions/`) weigert het, want databaseherstel blijft handmatig.
 Lokale bestanden mogen blijven staan volgens [Wat de hoofdmap mag bevatten](#wat-de-hoofdmap-mag-bevatten).
 
 #### Wat de hoofdmap mag bevatten
-Alleen een conflict blokkeert, volgens de
-[workflow](.claude/rules/workflow.md#branches-en-worktrees). Een ongecommit of
-ongevolgd pad blokkeert als de merge of revert het schrijft, of als het in de
-deploy-invoer valt: de buildcontext uit `.dockerignore` (ook Markdown), `compose.yaml`
-en alles onder `docker/`. `deploy.sh --check` beheert deze gedeelde definitie;
-`release.sh` gebruikt dezelfde voorcontrole vóór de merge of revert. Ook door Git
-genegeerde bestanden tellen mee als ze in deze invoer vallen. Compose gebruikt
-uitsluitend `compose.yaml`; lokale overridebestanden blijven buiten de deploy.
-De release voert `check.sh` en zijn hulpscripts uit vanuit een tijdelijke kopie van
-de mergecommit. De deployvoorcontrole gebruikt `deploy.sh` uit de huidige maincommit;
-de deploy gebruikt `deploy.sh` uit het gepushte mergeresultaat. Lokale controle- en
-deployscripts blijven daardoor buiten de uitvoering en behouden hun inhoud.
-De melding noemt maximaal twintig conflicterende paden en de oorzaak: merge
-(inclusief revert) of deploy-invoer. Andere bestanden, bijvoorbeeld `scripts/proef.sh`
-of een spec onder `.ai/features/`, blijven byte voor byte gelijk staan, ook bij
-`--revert`. Commit of verplaats een conflicterend bestand vóór een nieuwe poging.
+Ongerelateerde gecommitte wijzigingen, staged werk en lokale bestanden blijven
+behouden, volgens de [workflow](.claude/rules/workflow.md#branches-en-worktrees).
+Alleen een merge of revert die een lokaal gewijzigd pad moet schrijven vraagt eerst
+om het omkeerbaar vrijmaken van dat pad. Lokale buildinvoer blokkeert de deploy niet:
+Compose en Docker gebruiken een tijdelijke kopie van de gepushte commit, met de
+gecommitte `.dockerignore`. Lokale overridebestanden blijven buiten de deploy.
+De release voert `check.sh` en zijn hulpscripts eveneens uit vanuit een vaste
+gecommitte kopie. De deployvoorcontrole gebruikt `deploy.sh` uit de huidige
+maincommit; de deploy gebruikt het script uit de gecontroleerde gepushte commit.
+Lokale controle- en deployscripts blijven buiten die uitvoering en behouden hun inhoud.
 
 Een herhaalde aanroep is veilig. Zit de branch of een revert van de merge al in `main`,
 dan volgt geen nieuwe merge of revert; een nog niet gepushte merge krijgt alleen
@@ -301,13 +300,15 @@ via het beheermenu levert dat deploybewijs niet.
 | Exit | Betekenis |
 |---|---|
 | `0` | Geslaagd; de uitvoer bevat de succesregel van `deploy.sh` |
-| `1` | Fout tijdens de uitvoering (`check.sh` rood, push geweigerd, deploy mislukt); een lokale merge is ongedaan gemaakt, een push niet |
+| `1` | Fout tijdens de uitvoering (`check.sh` rood, push geweigerd, deploy mislukt); alleen een nog actuele eigen merge wordt teruggezet |
 | `2` | Geweigerd, niets gewijzigd: gebruik, voorwaarden, een merge met een migratie, een conflict bij het terugzetten |
-| `3` | Verschoven basis: `main` heeft sinds de merge-base meer dan `*.md` gewijzigd, of de merge geeft een conflict; niets gewijzigd. Werk de branch bij met `main` |
+| `3` | Inhoudelijk mergeconflict; los de conflicten op de branch op |
 
 Log: `artifacts/release-<UTC>.log`, plus het deploylog. `sh scripts/verify-release.sh`
 toetst `release.sh` en `--require-backup` in een wegwerpproject en een wegwerpclone
 (log `artifacts/verify-release-<UTC>.log`).
+`sh scripts/verify-release-git.sh` toetst gelijktijdige lokale en remote commits,
+conflicten en behoud van lokaal werk met echte Git-repositories, zonder build of deploy.
 
 ## Database vanaf de host
 

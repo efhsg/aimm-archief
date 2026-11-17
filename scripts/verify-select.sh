@@ -28,6 +28,8 @@ frontend/next.config.ts                   verify-1b
 backend/src/aimm/application/auth.py      verify-1b
 scripts/deploy.sh                         verify-deploy
 scripts/release.sh                        verify-release
+scripts/release.sh                        verify-release-git
+scripts/deploy.sh                         verify-release-git
 scripts/deploy.sh                         verify-release
 .githooks/*                               verify-release
 compose.yaml                              verify-deploy

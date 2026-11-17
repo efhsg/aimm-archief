@@ -23,7 +23,8 @@ aimm-dev, de DOC-commit op `main` en het opruimen van de worktree.
    Het script controleert vooraf, merget, draait `check.sh`, pusht en deployt. Het is
    herhaalbaar ([README](../../README.md#release-voor-de-lus-van-promptmanager)). Is de
    exitcode niet 0, stop dan en meld de exitcode, de laatste regels en het logpad. Exit 3
-   betekent: werk de branch bij met `main`.
+   betekent: los de mergeconflicten op de branch op; ongerelateerde wijzigingen
+   worden automatisch meegenomen.
 2. **Verslag en todo.** Voeg aan `project/aimm_implementation_report.md` een korte sectie
    toe met de merge-commit, het release-log en de regel `DEPLOY GESLAAGD`. Werk
    `project/aimm_todo.md` bij. Staat de opdracht in `.ai/features/<feature>/`, verplaats

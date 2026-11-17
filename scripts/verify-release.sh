@@ -10,10 +10,9 @@
 # de deploy-invoer te raken; een herhaalde aanroep daarna (geen merge, geen deploy); een
 # mislukt nieuwste deploylog weigert vóór wijzigingen, waarna verwijderen van alleen dat
 # log hervatten toelaat; een herhaalde aanroep na een merge zonder push (check.sh, push en
-# deploy); een andere niet-gepushte commit naast die merge (exit 2); ongecommitte
-# deploy-invoer (exit 2 vóór de merge); een merge over een lokale wijziging (exit 2);
+# deploy); een merge over een lokale wijziging (exit 2);
 # check.sh rood (lokale merge ongedaan, exit 1, met de gecommitte check.sh); een
-# verschoven basis (exit 3); een revert en een herhaalde revert; de weigering van een
+# inhoudelijk mergeconflict (exit 3); een revert en een herhaalde revert; de weigering van een
 # revert van een merge met een migratie (exit 2); geen geheimen in de logs. Elke
 # weigering laat Git, origin en de deploylogs ongewijzigd. Een deploy blijkt uit een nieuwe
 # geslaagde back-up en de code in de draaiende api. De overige weigeringen van deploy.sh
@@ -86,8 +85,8 @@ deployed_at() { # commit back-ups-ervoor
     [ "$(manual_backups)" = $(($2 + 1)) ] || fail "verwacht precies één nieuwe back-up bij de deploy van $1"
     file=$(db_sql "SELECT file FROM backup.jobs WHERE kind = 'manual' AND status = 'succeeded' ORDER BY id DESC LIMIT 1")
     dc exec -T backup test -s "/backups/$file" || fail "back-upbestand van de deploy van $1 ontbreekt"
-    for path in aimm/__init__.py aimm/securities/__init__.py aimm/evidence/__init__.py; do
-        [ "$(dc exec -T api cat "/app/src/$path" | cksum)" = "$(g show "$1:backend/src/$path" | cksum)" ] ||
+    for path in alembic.ini migrations/env.py migrations/script.py.mako; do
+        [ "$(dc exec -T api cat "/app/$path" | cksum)" = "$(g show "$1:backend/$path" | cksum)" ] ||
             fail "de draaiende api heeft niet de code van $1 ($path)"
     done
 }
@@ -123,7 +122,7 @@ rest=$(docker volume ls -q --filter "name=^${project}_")
 [ ! -e "$repo/artifacts" ] || fail "weigering schreef in artifacts/"
 
 begin "Zonder databasevolume weigert de release van een branch; een lokale deploy.sh met exit 0 omzeilt dat niet"
-branch_commit feature/zonder-volume backend/src/aimm/__init__.py "# verify-release: zonder volume"
+branch_commit feature/zonder-volume backend/alembic.ini "# verify-release: zonder volume"
 printf 'exit 0\n' >"$repo/scripts/deploy.sh"
 before=$(state)
 release feature/zonder-volume
@@ -137,10 +136,10 @@ begin "Eerste deploy (zonder vlag): database met schema"
 must sh "$repo/scripts/deploy.sh"
 
 begin "Geslaagde release: merge, check.sh, push en deploy met back-up; lokaal werk blijft staan"
-branch_commit feature/proef-1 backend/src/aimm/__init__.py "# verify-release: wijziging 1"
+branch_commit feature/proef-1 backend/alembic.ini "# verify-release: wijziging 1"
 tip1=$(g rev-parse feature/proef-1)
 # Een gelijknamige tag op een andere commit: release.sh merget de gecontroleerde branch.
-branch_commit tag-bron backend/src/aimm/__init__.py "# verify-release: commit van de tag"
+branch_commit tag-bron backend/alembic.ini "# verify-release: commit van de tag"
 must g tag feature/proef-1 tag-bron
 # Lokaal werk buiten de deploy-invoer houdt de release niet tegen en blijft staan:
 # gewijzigde Markdown, een niet-gevolgd bestand (met een spatie in de naam: Git zet zo'n
@@ -152,6 +151,9 @@ local_before=$(cat "$repo/README.md" "$repo/.ai/features/proef/losse notities.md
 printf '\n# verify-release: lokale staged wijziging\n' >>"$repo/.gitignore"
 must g add .gitignore
 staged_before=$(g diff --cached --binary -- .gitignore)
+# Lokaal gewijzigde buildinvoer mag niet meekomen in de gecommitte buildbron.
+printf 'ongeldige lokale Dockerfile\n' >"$repo/docker/frontend.Dockerfile"
+local_docker_before=$(cksum <"$repo/docker/frontend.Dockerfile")
 logs=$(deploy_logs)
 backups_before=$(manual_backups)
 release feature/proef-1
@@ -166,8 +168,10 @@ deployed_at "$merge1" "$backups_before"
 [ "$(g diff --cached --binary -- .gitignore)" = "$staged_before" ] || fail "release wijzigde de staged inhoud"
 must g show HEAD:.gitignore
 expect_not "verify-release: lokale staged wijziging"
-must g show HEAD:backend/src/aimm/__init__.py
+must g show HEAD:backend/alembic.ini
 expect_not "commit van de tag"
+[ "$(cksum <"$repo/docker/frontend.Dockerfile")" = "$local_docker_before" ] || fail "deploy wijzigde de lokale Dockerfile"
+must g checkout --quiet -- docker/frontend.Dockerfile
 must g reset --quiet HEAD -- .gitignore
 must g checkout --quiet -- .gitignore README.md
 must rm -r "$repo/.ai/features/proef"
@@ -180,7 +184,7 @@ release feature/proef-1
 [ "$(state)" = "$before" ] || fail "herhaalde release wijzigde de toestand"
 
 begin "Nieuwste deploylog mislukt: exit 2 vóór merge, push of deploy; daarna hervatten"
-branch_commit feature/proef-2 backend/src/aimm/securities/__init__.py "# verify-release: wijziging 2"
+branch_commit feature/proef-2 backend/migrations/env.py "# verify-release: wijziging 2"
 synthetic="$repo/artifacts/deploy-99991231T235959Z.log"
 printf 'DEPLOY MISLUKT: onderbroken proef\n' >"$synthetic"
 before=$(state)
@@ -213,27 +217,6 @@ release feature/proef-2
 [ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"
 deployed_at "$merge2" "$backups_before"
 
-begin "Andere niet-gepushte commit naast een merge zonder push: exit 2"
-branch_commit feature/proef-3 backend/src/aimm/securities/__init__.py "# verify-release: wijziging 3"
-must g merge --no-ff --no-edit feature/proef-3
-printf '\nverify-release: niet-gepushte commit\n' >>"$repo/README.md"
-must g commit --quiet -am "verify-release: andere niet-gepushte commit"
-before=$(state)
-release feature/proef-3
-refused "een andere niet-gepushte commit"
-must g reset --quiet --hard origin/main
-
-begin "Ongecommitte deploy-invoer: geweigerd vóór de merge, ook met een lokale deploy.sh met exit 0"
-branch_commit feature/notities backend/src/aimm/securities/__init__.py "# verify-release: notities"
-printf 'exit 0\n' >"$repo/scripts/deploy.sh"
-printf '# lokale backend-wijziging\n' >>"$repo/backend/src/aimm/__init__.py"
-content_before=$(cksum <"$repo/backend/src/aimm/__init__.py")
-before=$(state)
-release feature/notities
-refused "ongecommitte deploy-invoer"
-[ "$(cksum <"$repo/backend/src/aimm/__init__.py")" = "$content_before" ] || fail "weigering wijzigde lokale inhoud"
-must g checkout --quiet -- backend/src/aimm/__init__.py scripts/deploy.sh
-
 begin "Merge schrijft een lokaal gewijzigd pad buiten de deploy-invoer: geweigerd"
 branch_commit feature/lokale-readme README.md "verify-release: branchwijziging"
 printf 'verify-release: lokaal\n' >>"$repo/README.md"
@@ -261,20 +244,20 @@ release feature/rood
 [ "$(cksum <"$repo/scripts/check.sh")" = "$local_check_before" ] || fail "rollback wijzigde lokale check.sh"
 must g checkout --quiet -- scripts/check.sh
 
-begin "Verschoven basis: exit 3, niets gewijzigd"
-branch_commit feature/verschoven backend/src/aimm/securities/__init__.py "# verify-release: wijziging 4"
+begin "Inhoudelijk mergeconflict: exit 3, niets gewijzigd"
+branch_commit feature/conflict backend/migrations/env.py "# verify-release: wijziging 4"
 # Een codewijziging op main via de remote, zoals een andere merge dat doet.
 must g switch --quiet -c tijdelijk main
-printf '# verify-release: wijziging op main\n' >>"$repo/backend/src/aimm/evidence/__init__.py"
+printf '# verify-release: wijziging op main\n' >>"$repo/backend/migrations/env.py"
 must g commit --quiet -am "verify-release: codewijziging op main"
 must g push --quiet origin tijdelijk:main
 must g switch --quiet main
 must g merge --quiet --ff-only origin/main
 must g branch --quiet -D tijdelijk
 before=$(state)
-release feature/verschoven
-[ "$release_rc" -eq 3 ] || fail "verwacht exit 3 (verschoven basis); kreeg $release_rc"
-[ "$(state)" = "$before" ] || fail "verschoven basis wijzigde de toestand"
+release feature/conflict
+[ "$release_rc" -eq 3 ] || fail "verwacht exit 3 (mergeconflict); kreeg $release_rc"
+[ "$(state)" = "$before" ] || fail "mergeconflict wijzigde de toestand"
 
 begin "Revert van de eerste merge, langs dezelfde weg"
 # De groene stub volstaat: dit scenario toetst de revert, Laag 1 is al bewezen.
@@ -287,9 +270,9 @@ revert_merge=$(g rev-parse HEAD)
 revert=$(g rev-parse HEAD^2)
 [ "$(g rev-parse HEAD^1)" = "$main_before" ] || fail "HEAD is geen merge bovenop de vorige main"
 [ "$(g rev-parse "$revert^")" = "$main_before" ] || fail "de revert-commit staat niet direct op de vorige main"
-[ "$(g diff "$merge1^1" "$revert_merge" -- backend/src/aimm/__init__.py)" = "" ] ||
+[ "$(g diff "$merge1^1" "$revert_merge" -- backend/alembic.ini)" = "" ] ||
     fail "de revert zette de wijziging van $merge1 niet terug"
-must g show HEAD:backend/src/aimm/securities/__init__.py
+must g show HEAD:backend/migrations/env.py
 expect "wijziging 2"
 [ "$(git -C "$origin_repo" rev-parse main)" = "$revert_merge" ] || fail "origin/main is niet de revert-merge"
 [ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"

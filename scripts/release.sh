@@ -4,18 +4,18 @@
 # brengt de instantie van de hoofdmap (aimm-dev) naar die stand, of zet een eerdere
 # merge terug. Wacht niet op CI (CI draait alleen check.sh, dat dit script zelf op het
 # mergeresultaat draait):
-#   1. de hoofdmap staat op main en is gelijk aan of voor op origin/main (na fetch);
-#      lokale bestanden buiten deploy-invoer die de merge/revert niet schrijft blijven;
+#   1. de hoofdmap staat op main; origin/main wordt zonder conflict ingevoegd;
+#      lokale bestanden die de merge/revert niet schrijft blijven;
 #      `deploy.sh --check --require-backup` slaagt, zodat een release die niet kan
 #      deployen weigert vóór de merge en de push;
-#   2. main heeft sinds de merge-base alleen *.md gewijzigd en `git merge-tree` meldt
-#      geen conflict;
+#   2. `git merge-tree` meldt geen conflict met de doelbranch;
 #   3. git merge --no-ff;
 #   4. sh scripts/check.sh op het mergeresultaat;
-#   5. git push origin main;
+#   5. de gecontroleerde SHA pushen; nieuwe remote commits zonder conflict invoegen;
 #   6. sh scripts/deploy.sh --require-backup.
 # Faalt stap 4 of 5, dan maakt het script de lokale merge ongedaan
-# (git reset --keep origin/main). Nooit force-push.
+# alleen als main nog op de eigen merge staat; latere commits blijven behouden.
+# Nooit force-push.
 #
 # --revert <merge-sha> maakt zonder checkout een revert-commit van die merge (de
 # inhoud van `git revert -m 1`) bovenop main en merget die langs dezelfde weg, zodat
@@ -36,8 +36,7 @@
 #      een lokale merge is ongedaan gemaakt, een push niet
 #   2  geweigerd, er is niets gewijzigd (gebruik, voorwaarden, een merge met een
 #      migratie, een conflict bij het terugzetten)
-#   3  verschoven basis: main heeft sinds de merge-base meer dan *.md gewijzigd, of
-#      de merge geeft een conflict; er is niets gewijzigd. Werk de branch bij met main.
+#   3  de merge geeft een conflict; werk de conflicten op de branch weg.
 # Log: artifacts/release-<UTC>.log; de deploy schrijft daarnaast zijn eigen log.
 #
 # Gebruik vanuit de hoofdmap: sh scripts/release.sh <branch>
@@ -87,8 +86,8 @@ refuse() {
 }
 
 moved() {
-    say "BASIS VERSCHOVEN: $*"
-    say "Er is niets gewijzigd. Werk de branch bij met main en draai de controles opnieuw."
+    say "MERGECONFLICT: $*"
+    say "Werk de conflicten op de branch weg."
     say "Log: $log"
     exit 3
 }
@@ -101,11 +100,12 @@ fail() {
 # Een aparte index houdt lokale staged wijzigingen buiten de mergecommit. Bij
 # afloop schuift alleen de oorspronkelijke index mee met de uiteindelijke HEAD;
 # read-tree -i raakt de werkbestanden niet en bewaart ongerelateerde staged inhoud.
-merge_index= original_index= check_tree=
+merge_index= original_index= check_tree= index_base=
+merge_sha= rollback_base= release_commit=
 cleanup() {
     result=$?
     if [ -n "$merge_index" ]; then
-        if ! GIT_INDEX_FILE="$original_index" git read-tree -i -m "$head" HEAD; then
+        if ! GIT_INDEX_FILE="$original_index" git read-tree -i -m "$index_base" HEAD; then
             say "RELEASE MISLUKT: oorspronkelijke index kon niet worden bijgewerkt; bewaard in $original_index"
             result=1
         fi
@@ -133,7 +133,7 @@ short() { git rev-parse --short "$1"; }
 # mergeresultaat. Lokale deploy.sh mag afwijken, maar bepaalt nooit de uitvoering.
 # $0 blijft het scriptpad in de hoofdmap, zodat deploy.sh daar .env en invoer leest.
 committed_deploy() {
-    deploy_source=$(git show HEAD:scripts/deploy.sh) || return 2
+    deploy_source=$(git show "${release_commit:-HEAD}:scripts/deploy.sh") || return 2
     sh -c "$deploy_source" "$root/scripts/deploy.sh" "$@"
 }
 
@@ -175,14 +175,13 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "$root is geen Git-we
     refuse "$root is een gekoppelde worktree, niet de hoofdmap; draai het script in de hoofdmap"
 current=$(git symbolic-ref -q --short HEAD)
 [ "$current" = main ] || refuse "de hoofdmap staat op ${current:-een losse HEAD}, niet op main"
-# -z: dezelfde letterlijke padrepresentatie als in deploy.sh.
-dirty_paths=$(git status --porcelain -z --untracked-files=all --ignored=traditional --no-renames |
-    tr '\n\0' '\001\n' | sed 's/^...//')
 
 # Controleer het berekende resultaat, niet het verschil met de branchtip: main
 # kan eigen Markdown hebben die de merge niet schrijft. Ook bestand/map-botsingen
 # tellen mee; een weigering vindt plaats vóór merge of revert-commit.
 check_written_paths() { # boom van het merge- of revertresultaat
+    dirty_paths=$(git status --porcelain -z --untracked-files=all --ignored=traditional --no-renames |
+        tr '\n\0' '\001\n' | sed 's/^...//')
     written=$(git diff --name-only --no-renames -z "$head" "$1" | tr '\n\0' '\001\n') ||
         refuse "geschreven paden zijn niet te bepalen"
     overlap=$(while IFS= read -r dirty; do
@@ -210,11 +209,49 @@ read_latest_deploy ||
 git fetch --quiet origin main || refuse "origin/main is niet op te halen (git fetch origin main)"
 remote=$(git rev-parse --verify -q refs/remotes/origin/main) || refuse "geen origin/main na git fetch"
 head=$(git rev-parse HEAD)
-git merge-base --is-ancestor "$remote" "$head" ||
-    refuse "main ($(short "$head")) loopt achter op of wijkt af van origin/main ($(short "$remote")); pull eerst"
 # Dezelfde voorwaarden als de deploy na de push, behalve main = origin/main.
 run committed_deploy --check --require-backup ||
     refuse "de deploy zou weigeren: $(sed -n 's/^Geweigerd: //p' "$out" | head -n 1)"
+
+# Houd staged werk buiten onze merges. De oorspronkelijke index wordt pas bij
+# afsluiten naar de uiteindelijke main bijgewerkt, met behoud van lokale wijzigingen.
+prepare_index() {
+    [ -z "$merge_index" ] || return 0
+    if ! git diff --cached --quiet; then
+        index_base=$(git rev-parse HEAD)
+        original_index=$(git rev-parse --path-format=absolute --git-path index)
+        merge_index="$out.index"
+        (set -C && cat "$original_index" >"$merge_index") || refuse "kan de merge-index niet maken"
+        GIT_INDEX_FILE=$merge_index
+        export GIT_INDEX_FILE
+        git read-tree "$index_base" || refuse "kan de merge-index niet initialiseren"
+    fi
+}
+
+merge_main() { # vaste commit, bericht
+    head=$(git rev-parse HEAD)
+    git merge-base --is-ancestor "$1" "$head" && return 0
+    run git merge-tree --write-tree --name-only "$head" "$1"
+    case $rc in
+        0) ;;
+        1) moved "de merge in main geeft een conflict (hierboven)" ;;
+        *) fail "git merge-tree faalde (exit $rc)" ;;
+    esac
+    check_written_paths "$(head -n 1 "$out")"
+    prepare_index
+    rollback_base=$head
+    run git merge --no-ff -m "$2" "$1"
+    if [ "$rc" -ne 0 ]; then
+        git merge --abort >/dev/null 2>&1
+        fail "merge faalde (exit $rc); lokale wijzigingen blijven behouden"
+    fi
+    merge_sha=$(git rev-parse HEAD)
+    head=$merge_sha
+    say "Merge-commit $merge_sha"
+}
+
+merge_main "$remote" "Voeg origin/main in voor de release"
+head=$(git rev-parse HEAD)
 
 # Doel: de commit die in main moet zitten en live moet staan.
 target=
@@ -237,31 +274,49 @@ else
     [ -z "$target" ] || say "main bevat al revert $(short "$target") van merge $(short "$merge")"
 fi
 
-# Maakt een lokale merge ongedaan: main terug naar origin/main.
+# Alleen onze eigen, nog actuele merge terugzetten. Een gelijktijdige commit
+# mag bij een rode controle of geweigerde push nooit worden verwijderd.
 undo() {
-    git reset --quiet --keep "$remote" 2>&1 | stamp
-    [ "$(git rev-parse HEAD)" = "$remote" ] ||
-        fail "$* Lokale merge NIET ongedaan: main staat op $(short HEAD), origin/main op $(short "$remote")"
-    fail "$* Lokale merge ongedaan; main is gelijk aan origin/main ($(short "$remote"))."
+    if [ -n "$merge_sha" ] && [ -n "$rollback_base" ] &&
+        git update-ref refs/heads/main "$rollback_base" "$merge_sha" 2>/dev/null; then
+        git read-tree -u -m "$merge_sha" "$rollback_base" || fail "$* index niet teruggezet"
+        fail "$* Eigen lokale merge ongedaan; eerder werk behouden."
+    fi
+    fail "$* main is inmiddels gewijzigd; commits en lokaal werk blijven behouden."
 }
 
 check_and_push() {
-    say "=== Laag 1 op het mergeresultaat $(short HEAD)"
-    # Controleer uitsluitend gecommitte invoer, inclusief de scripts die check.sh
-    # aanroept. Lokale scripts en genegeerde bestanden blijven buiten deze kopie.
-    check_tree=$(mktemp -d "$root/artifacts/.release-check.XXXXXX") || undo "kan de controlemap niet maken."
-    run git archive --format=tar --output="$check_tree/source.tar" HEAD || undo "kan het mergeresultaat niet exporteren."
-    run tar -xf "$check_tree/source.tar" -C "$check_tree" || undo "kan het mergeresultaat niet uitpakken."
-    rm -f "$check_tree/source.tar"
-    run sh "$check_tree/scripts/check.sh" || undo "check.sh rood (exit $rc) op het mergeresultaat."
-    rm -rf -- "$check_tree"
-    check_tree=
-    say "=== Push"
-    run git push origin main || undo "push geweigerd (exit $rc)."
-    git fetch --quiet origin main || fail "origin/main is na de push niet op te halen"
-    [ "$(git rev-parse refs/remotes/origin/main)" = "$(git rev-parse HEAD)" ] ||
-        fail "origin/main is na de push niet gelijk aan main"
-    say "Gepusht: origin/main = $(git rev-parse HEAD)"
+    checked=
+    while :; do
+        candidate=$(git rev-parse HEAD)
+        # Markdown na de controle maakt de gecontroleerde code niet ongeldig.
+        if [ -z "$checked" ] || ! git diff --quiet "$checked" "$candidate" -- . ':(exclude,glob)**/*.md'; then
+            say "=== Laag 1 op commit $(short "$candidate")"
+            check_tree=$(mktemp -d "$root/artifacts/.release-check.XXXXXX") || undo "kan de controlemap niet maken."
+            run git archive --format=tar --output="$check_tree/source.tar" "$candidate" || undo "kan de commit niet exporteren."
+            run tar -xf "$check_tree/source.tar" -C "$check_tree" || undo "kan de commit niet uitpakken."
+            rm -f "$check_tree/source.tar"
+            run sh "$check_tree/scripts/check.sh" || undo "check.sh rood (exit $rc)."
+            rm -rf -- "$check_tree"
+            check_tree=
+        fi
+        checked=$candidate
+        say "=== Push van gecontroleerde commit $(short "$candidate")"
+        run git push origin "$candidate:refs/heads/main"
+        push_rc=$rc
+        previous_remote=$remote
+        git fetch --quiet origin main || fail "origin/main is na de push niet op te halen"
+        remote=$(git rev-parse refs/remotes/origin/main)
+        if git merge-base --is-ancestor "$candidate" "$remote"; then
+            release_commit=$candidate
+            say "Gepusht op origin/main: $candidate"
+            return 0
+        fi
+        [ "$push_rc" -eq 0 ] || [ "$remote" != "$previous_remote" ] || undo "push geweigerd (exit $push_rc)."
+        # Een andere push schoof main op. Git bepaalt of er een conflict is;
+        # anders opnieuw de gecombineerde bron controleren en pushen.
+        merge_main "$remote" "Voeg origin/main in tijdens de release"
+    done
 }
 
 if [ -n "$target" ] && git merge-base --is-ancestor "$target" "$head"; then
@@ -275,30 +330,11 @@ if [ -n "$target" ] && git merge-base --is-ancestor "$target" "$head"; then
     done
     say "Al gemerged: $(short "$target") zit in main (merge ${merge_sha:-onbekend})"
     if [ "$head" != "$remote" ]; then
-        [ "$(git rev-list --first-parent "$remote..$head")" = "$merge_sha" ] ||
-            refuse "main heeft naast de merge nog andere niet-gepushte commits ($(git rev-list --count "$remote..$head") vóór origin/main)"
         say "De merge is nog niet gepusht"
         check_and_push
     fi
 else
-    [ "$head" = "$remote" ] ||
-        refuse "main ($(short "$head")) heeft niet-gepushte commits zonder deze wijziging; push of verwijder ze eerst"
-    if [ "$mode" = branch ]; then
-        # --- 2. Basis en conflict.
-        say "=== Basis: wijzigingen op main sinds de merge-base met $arg"
-        moved_paths=$(git diff --name-only "$target...$head" -- . ':(exclude,glob)**/*.md')
-        if [ -n "$moved_paths" ]; then
-            printf '%s\n' "$moved_paths" | stamp
-            moved "main heeft sinds de merge-base met $arg meer dan *.md gewijzigd (hierboven)"
-        fi
-        run git merge-tree --write-tree --name-only "$head" "$target"
-        case $rc in
-            0) ;;
-            1) moved "de merge van $arg in main geeft een conflict (hierboven)" ;;
-            *) refuse "git merge-tree faalde (exit $rc)" ;;
-        esac
-        check_written_paths "$(head -n 1 "$out")"
-    else
+    if [ "$mode" = revert ]; then
         # --- Revert-commit zonder checkout: de wijzigingen van de merge terug, bovenop main.
         say "=== Revert-commit van merge $(short "$merge")"
         run git merge-tree --write-tree --no-messages --merge-base="$merge" "$head" "$merge^1"
@@ -315,31 +351,15 @@ else
         say "Revert-commit $target (nog niet in main)"
     fi
 
-    # --- 3. Merge. Git weigert anders ook staged wijzigingen op ongerelateerde
-    # paden. De voorcontrole heeft overlap uitgesloten; deze index bevat alleen HEAD.
-    if ! git diff --cached --quiet; then
-        original_index=$(git rev-parse --path-format=absolute --git-path index)
-        merge_index="$out.index"
-        (set -C && cat "$original_index" >"$merge_index") || refuse "kan de merge-index niet maken"
-        GIT_INDEX_FILE=$merge_index
-        export GIT_INDEX_FILE
-        git read-tree "$head" || refuse "kan de merge-index niet initialiseren"
-    fi
-    say "=== Merge"
     if [ "$mode" = branch ]; then
-        # De gecontroleerde SHA, niet de naam: een gelijknamige tag gaat voor de branch.
-        run git merge --no-ff -m "Merge branch '$arg'" "$target"
+        merge_main "$target" "Merge branch '$arg'"
     else
-        run git merge --no-ff -m "Zet merge $(short "$merge") terug" "$target"
+        merge_main "$target" "Zet merge $(short "$merge") terug"
     fi
-    if [ "$rc" -ne 0 ]; then
-        git merge --abort >/dev/null 2>&1
-        undo "merge faalde (exit $rc)."
-    fi
-    merge_sha=$(git rev-parse HEAD)
-    say "Merge-commit $merge_sha"
     check_and_push
 fi
+
+release_commit=${release_commit:-$head}
 
 # --- Deploycontrole na merge en push: alleen het nieuwste log telt.
 if deployed; then
@@ -347,7 +367,7 @@ if deployed; then
     say "$deploy_line"
 else
     say "=== Deploy"
-    run committed_deploy --require-backup || fail "deploy mislukt (exit $rc); zie het deploylog hierboven"
+    run committed_deploy --require-backup --commit "$release_commit" || fail "deploy mislukt (exit $rc); zie het deploylog hierboven"
     deployed || fail "geen succesregel met back-up in het deploylog voor een commit met $(short "$target")"
 fi
 say "RELEASE GESLAAGD: merge ${merge_sha:-onbekend} staat live op $project"
