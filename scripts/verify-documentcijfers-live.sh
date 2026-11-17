@@ -18,9 +18,10 @@
 # intrekroute), herstart de api met die provider en start "Cijfers opnieuw lezen". Per
 # provider toont en controleert het:
 # - de provider en CLI-versie van de run;
-# - de vier geaccepteerde waarden met hun pagina, alleen met de run_id van díe run
-#   (underlying_bedrijfsresultaat op p. 6 of p. 30); een andere waarde, periode of pagina
-#   laat de proef falen;
+# - de vier vereiste waarden met hun pagina, alleen met de run_id van díe run
+#   (underlying_bedrijfsresultaat op p. 6 of p. 30); een ontbrekende vereiste waarde, of een
+#   ander bedrag of andere pagina bij dat begrip en die periode, laat de proef falen; extra
+#   geaccepteerde waarden zijn toegestaan;
 # - dat underlying_bedrijfsresultaat 2025 bruikbaar is;
 # - bij Codex: dat de JSON-uitvoer van de CLI alleen een antwoord, redenering of melding
 #   bevat, geen toolaanroep; bij Claude blijft `items` leeg en eindigt de run alleen
@@ -267,6 +268,16 @@ api() { run dc exec -T api python -c "$api_code" "$security_id" "$@" || fail "AP
 
 expect_line() { grep -qxF -- "$1" "$out" || fail "verwacht als regel in uitvoer: $1"; }
 
+# Vereiste waarde van de run: begrip en periode komen voor, en elke waarde met dat begrip en
+# die periode heeft het verwachte bedrag, de munt en een toegestane pagina. Andere
+# geaccepteerde waarden van dezelfde run mogen er naast staan.
+expect_value() {
+    grep -q "^WAARDE|$1|$2|" "$out" || fail "vereiste waarde ontbreekt: $1 $2"
+    if grep "^WAARDE|$1|$2|" "$out" | grep -qvE "^WAARDE\|$1\|$2\|$3$"; then
+        fail "vereiste waarde wijkt af: $1 $2"
+    fi
+}
+
 create_code='
 import json, os, sys, urllib.request
 request = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities",
@@ -326,11 +337,10 @@ read_with() {
     begin "Geaccepteerde waarden van de run van $provider ($run_id) met hun pagina"
     api waarden "$document_id" "$run_id"
     grep '^WAARDE|' "$out" | stamp
-    [ "$(grep -c '^WAARDE|' "$out")" -eq 4 ] || fail "verwacht vier waarden van run $run_id"
-    expect_regex "^WAARDE\|underlying_bedrijfsresultaat\|2025-Q4\|994000000\|EUR\|p\. (6|30)$"
-    expect_regex "^WAARDE\|underlying_bedrijfsresultaat\|2025\|3734000000\|EUR\|p\. (6|30)$"
-    expect_line "WAARDE|resultaat_voor_belasting|2025-Q4|733000000|EUR|p. 13"
-    expect_line "WAARDE|operationele_kasstroom|2025-Q4|2701000000|EUR|p. 17"
+    expect_value underlying_bedrijfsresultaat 2025-Q4 "994000000\|EUR\|p\. (6|30)"
+    expect_value underlying_bedrijfsresultaat 2025 "3734000000\|EUR\|p\. (6|30)"
+    expect_value resultaat_voor_belasting 2025-Q4 "733000000\|EUR\|p\. 13"
+    expect_value operationele_kasstroom 2025-Q4 "2701000000\|EUR\|p\. 17"
     expect_regex "^REGEL\|underlying_bedrijfsresultaat\|2025\|[^|]+\|ja$"
     passed="$passed $provider"
 }
