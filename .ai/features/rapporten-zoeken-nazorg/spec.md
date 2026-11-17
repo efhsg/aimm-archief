@@ -20,8 +20,10 @@ live-proef.
 ## Keuzes (goedgekeurd)
 
 1. **De voortgang komt uit gegevens die de zoekrun al levert.** De fase volgt uit de status en
-   de kandidaten, de verstreken tijd uit `started_at`. Er komt geen nieuw veld en geen migratie.
-   Aanbeveling: zo.
+   de kandidaten, de verstreken tijd uit `started_at`. Er komt geen migratie. Aanbeveling: zo.
+   Aanvulling (17 november, na het canvas): voor de balk en "wacht…" legt de zoekrun direct na
+   de CLI-beurt alle kandidaten vast met de uitkomst `wacht`; de kolom `candidates` is al
+   `jsonb`, dus dat vraagt alleen een extra uitkomstwaarde.
 2. **Een nieuwe zoekrun tijdens een lopende vraagt bevestiging.** Zo blijft herstel na uitval
    mogelijk, maar start een tweede klik niet ongemerkt een nieuwe beurt. Alternatief: de knop
    uitschakelen tot een tijdslimiet; dat maakt herstel trager. Aanbeveling: bevestigen.
@@ -38,6 +40,12 @@ live-proef.
     "wacht…"; een verwerkte kandidaat toont zijn uitkomst, zoals nu;
   - de gevraagde perioden blijven zichtbaar, zoals nu.
   Bij `gereed` en `mislukt` blijft de huidige weergave.
+- **Kandidaten vooraf vastgelegd.** Direct na de CLI-beurt legt de zoekrun alle kandidaten vast
+  met de uitkomst `wacht` (nieuwe waarde naast `toegevoegd`, `al aanwezig`, `overgeslagen` en
+  `grens bereikt`). Elke verwerkte kandidaat krijgt daarna zijn eigen uitkomst. Een ingehaalde
+  zoekrun legt ook dit niet meer vast. Bij `gereed` of `mislukt` staat geen kandidaat meer op
+  `wacht`: een niet-verwerkte kandidaat van een mislukte zoekrun krijgt `overgeslagen` met de
+  reden van de mislukking.
 - **Opnieuw zoeken.** Is de laatste zoekrun `bezig`, dan heet de knop "Opnieuw zoeken". Een klik
   vraagt eerst bevestiging: "Er loopt al een zoekrun (gestart <tijd>). Een nieuwe zoekrun
   vervangt die. Doorgaan?" Alleen na bevestiging start een nieuwe zoekrun. De uitlegregel onder
