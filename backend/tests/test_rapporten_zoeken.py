@@ -137,15 +137,17 @@ def _codex(
     monkeypatch: pytest.MonkeyPatch,
     items: tuple[str, ...],
     answer: str,
-    catalog: str | None = None,
+    **cli: Any,
 ) -> list[dict[str, Any]]:
-    """Een nep-Codex-CLI; elke beurt bewaart de inhoud van zijn eigen catalogus (`catalog`)."""
+    """Een nep-Codex-CLI; elke beurt bewaart de inhoud van zijn eigen catalogus (`catalog`).
+    `cli` gaat naar `bundled`: een eigen ingebouwde catalogus (`stdout`) of de tools die de
+    toolcontrole aangeboden krijgt (`tools`)."""
     (tmp_path / "auth.json").write_text("{}", encoding="utf-8")
     calls: list[dict[str, Any]] = []
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append({"command": command, **kwargs})
-        if (models := bundled(command, *(() if catalog is None else (catalog,)))) is not None:
+        if (models := bundled(command, **cli)) is not None:
             return models
         found = [m for part in command if (m := _CATALOG_ARG.fullmatch(part))]
         if found:
@@ -195,10 +197,38 @@ def test_ma4_codex_zoekt_alleen_met_web_search_live_en_verder_de_vlaggen_van_cij
     features = [c["command"] for c in calls if c["command"][1:3] == ["features", "list"]]
     assert features
     assert all('web_search="live"' in command for command in features)
-    # Geen code mode (elke tool via de lokale host) en geen bestandstool: alleen de modelregel
-    # zonder die velden.
-    local = {"tool_mode", "apply_patch_tool_type"}
-    assert calls[-1]["catalog"] == {"models": [{k: v for k, v in MODEL.items() if k not in local}]}
+    # Geen code mode (elke tool via de lokale host), bestandstool, subagents of klok: alleen de
+    # modelregel zonder die velden.
+    local = {"tool_mode", "apply_patch_tool_type", "multi_agent_version"}
+    model = {k: v for k, v in MODEL.items() if k not in local} | {
+        "experimental_supported_tools": []
+    }
+    assert calls[-1]["catalog"] == {"models": [model]}
+    assert "tools.experimental_request_user_input.enabled=false" in search
+
+
+def test_ma4_een_lokale_tool_in_de_toolcontrole_start_geen_codex_beurt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review R3-F1: de beurt bood subagent- en vraagtools aan; de uitvoercontrole kwam pas na de
+    # beurt.
+    calls = _codex(
+        tmp_path,
+        monkeypatch,
+        ("web_search",),
+        json.dumps({"candidates": [_CANDIDATE]}),
+        tools=("collaboration.spawn_agent",),
+    )
+
+    found = CodexReportFinder(tmp_path).find(_REQUEST)
+
+    assert (found.candidates, found.reason) == (
+        (),
+        "Codex-tool niet uit te zetten: collaboration.spawn_agent",
+    )
+    turns = [c for c in calls if c["command"][1] == "exec"]
+    assert len(turns) == 1  # alleen de toolcontrole, tegen de eigen provider
+    assert 'model_provider="aimm_toolcontrole"' in turns[0]["command"]
 
 
 def test_ma4_zonder_modelregel_in_de_ingebouwde_catalogus_start_geen_codex_beurt(
@@ -209,7 +239,7 @@ def test_ma4_zonder_modelregel_in_de_ingebouwde_catalogus_start_geen_codex_beurt
         monkeypatch,
         ("web_search",),
         json.dumps({"candidates": [_CANDIDATE]}),
-        catalog=json.dumps({"models": [{"slug": "ander-model"}]}),
+        stdout=json.dumps({"models": [{"slug": "ander-model"}]}),
     )
 
     found = CodexReportFinder(tmp_path).find(_REQUEST)

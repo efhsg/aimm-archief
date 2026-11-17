@@ -26,7 +26,15 @@ tool, ook de zoektool, loopt dan via de lokale code-mode-host, die met de featur
 staat. De adapter geeft de beurt daarom een eigen catalogus met alleen de regel van het model,
 zonder `tool_mode` en zonder `apply_patch_tool_type` (de lokale bestandstool). Die regel komt uit
 de ingebouwde catalogus van dezelfde CLI-versie (`codex debug models --bundled`, zonder netwerk,
-met een lege map als `HOME`); ontbreekt het model daarin, dan start geen beurt.
+met een lege map als `HOME`); ontbreekt het model daarin, dan start geen beurt. Ook zonder
+`multi_agent_version` (de subagenttools) en met een lege `experimental_supported_tools` (onder
+meer de kloktool). `tools.experimental_request_user_input.enabled=false` zet de vraagtool uit.
+
+Daarna doet de adapter per CLI-versie een toolcontrole: één beurt met dezelfde argumenten tegen
+een eigen provider op 127.0.0.1, zonder login, credits of extern netwerk. Die provider bewaart het
+eerste verzoek en weigert het. Biedt dat verzoek het model een tool aan, of is het niet te lezen,
+dan start geen beurt. De zoektool van de provider ontbreekt daar: de CLI biedt die alleen bij de
+eigen provider van OpenAI aan.
 
 Rapporten zoeken gebruikt dezelfde startroute, vlaggen, catalogus en featurecontrole, met als
 enige verschil `web_search="live"`: de zoektool (`web.run`) draait bij de provider. Naast een
@@ -40,6 +48,7 @@ import subprocess
 import tempfile
 import threading
 from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -95,12 +104,25 @@ ALLOWED_FEATURES = frozenset(
 _FEATURE = re.compile(r"([A-Za-z0-9_.-]+)\s+\S.*\s(true|false)")
 _FEATURES_UNKNOWN = "Codex-features onbekend"
 _CATALOG_UNKNOWN = "Codex-modelgegevens onbekend"
+_TOOLS_UNKNOWN = "Codex-tools onbekend"
 # Velden van de modelregel die het model een lokale tool geven: `tool_mode` ("code_mode_only":
-# elke tool via de lokale code-mode-host) en `apply_patch_tool_type` (bestanden bewerken).
-_LOCAL_TOOL_FIELDS = ("tool_mode", "apply_patch_tool_type")
+# elke tool via de lokale code-mode-host), `apply_patch_tool_type` (bestanden bewerken) en
+# `multi_agent_version` (subagents). `experimental_supported_tools` (onder meer de klok) moet
+# bestaan en wordt leeg.
+_LOCAL_TOOL_FIELDS = ("tool_mode", "apply_patch_tool_type", "multi_agent_version")
 # Alleen instellingen zonder lokale tool; `web_search` per poort en `--disable` per CLI-versie
 # komen erbij.
-_CONFIG = ("--config", 'model_reasoning_effort="medium"')
+_CONFIG = (
+    "--config",
+    'model_reasoning_effort="medium"',
+    "--config",
+    "tools.experimental_request_user_input.enabled=false",
+)
+# De provider van de toolcontrole: zonder login en zonder herhaling na de weigering.
+_PROBE_PROVIDER = (
+    'model_providers.aimm_toolcontrole={{name="aimm_toolcontrole",base_url="{url}",'
+    'wire_api="responses",request_max_retries=0,stream_max_retries=0}}'
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,7 +272,14 @@ class _CodexCli:
                 catalog = self._catalog()
                 if catalog is None:
                     return _CATALOG_UNKNOWN
-                outcome = _Setup(extra, catalog)
+                tools = self._offered(extra, catalog)
+                if tools is None:
+                    return _TOOLS_UNKNOWN
+                outcome = (
+                    f"Codex-tool niet uit te zetten: {tools[0][:60]}"
+                    if tools
+                    else _Setup(extra, catalog)
+                )
             self._setups[version] = outcome
             return outcome
 
@@ -287,7 +316,63 @@ class _CodexCli:
         if entry is None:
             return None
         model = {key: value for key, value in entry.items() if key not in _LOCAL_TOOL_FIELDS}
+        model["experimental_supported_tools"] = []
         return json.dumps({"models": [model]})
+
+    def _offered(self, disabled: tuple[str, ...], catalog: str) -> tuple[str, ...] | None:
+        """De tools die een beurt met deze argumenten het model aanbiedt. De beurt gaat naar een
+        eigen provider op 127.0.0.1 die het eerste verzoek bewaart en weigert, met een lege map
+        als `HOME`: geen login, geen credits en geen extern netwerk. None als er geen leesbaar
+        verzoek kwam."""
+        bodies: list[bytes] = []
+
+        class _Provider(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length") or 0)
+                bodies.append(self.rfile.read(length))
+                self.send_response(400)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *_: object) -> None:
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), _Provider)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/v1"
+        try:
+            with tempfile.TemporaryDirectory(prefix="aimm-codex-tools-") as temp:
+                schema, work, catalog_file = Path(temp, "s.json"), Path(temp, "w"), Path(temp, "c")
+                work.mkdir()
+                schema.write_text(json.dumps(REPORT_SCHEMA), encoding="utf-8")
+                catalog_file.write_text(catalog, encoding="utf-8")
+                command = self.command(schema, work, disabled, catalog_file)
+                provider = ("--config", _PROBE_PROVIDER.format(url=url))
+                subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
+                    [
+                        *command[:-1],
+                        *provider,
+                        "--config",
+                        'model_provider="aimm_toolcontrole"',
+                        "-",
+                    ],
+                    input="toolcontrole",
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=self.environment(work),
+                    cwd=work,
+                    timeout=_VERSION_TIMEOUT_SECONDS * 3,
+                    check=False,
+                )
+        except OSError, subprocess.TimeoutExpired:
+            return None
+        finally:
+            server.shutdown()
+            server.server_close()
+        return _tools(bodies[0]) if bodies else None
 
     def _enabled(self, disabled: tuple[str, ...]) -> frozenset[str] | None:
         """De aanstaande features volgens `codex features list`, zonder gebruikersconfiguratie
@@ -365,6 +450,41 @@ class CodexReportFinder(_CodexCli):
         if turn.reason is not None:
             return ReportFinding(turn.version, turn.model, reason=turn.reason)
         return finding(turn.version, self._model, turn.returncode, turn.stdout)
+
+
+def _tools(body: bytes) -> tuple[str, ...] | None:
+    """De namen van de aangeboden tools in een verzoek aan de Responses-API: het veld `tools` en
+    de invoer van het type `additional_tools`, met naamruimte. None als het verzoek niet te lezen
+    is."""
+    try:
+        request = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(request, dict) or not isinstance(request.get("input"), list):
+        return None
+    groups = [request.get("tools") or []]
+    groups += [
+        item.get("tools") or []
+        for item in request["input"]
+        if isinstance(item, dict) and item.get("type") == "additional_tools"
+    ]
+    names: list[str] = []
+
+    def walk(tools: object, prefix: str) -> bool:
+        if not isinstance(tools, list):
+            return False
+        for tool in tools:
+            if not isinstance(tool, dict):
+                return False
+            name = f"{prefix}{tool.get('name') or tool.get('type')}"
+            nested = tool.get("tools")
+            if nested is None:
+                names.append(name)
+            elif not walk(nested, f"{name}."):
+                return False
+        return True
+
+    return tuple(names) if all(walk(group, "") for group in groups) else None
 
 
 def _json(text: str) -> object:
