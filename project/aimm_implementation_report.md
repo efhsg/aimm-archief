@@ -4091,3 +4091,39 @@ Het nieuwe geval weigerde met "de merge zou genegeerde lokale bestanden overschr
 artifacts/botsing/notitie.txt".
 
 Zelfcontrole: geen.
+
+### Afronding (release-versnelling)
+
+Eindstand `9082608`; de laatste codecommit is `41ae4fc`. Eindtoestand van de
+[opdracht](opdrachten/verify-sneller.md) en wat erbij is gekomen:
+
+| Punt | Stand | Bewijs |
+|---|---|---|
+| 1. Alleen commentaar of witruimte selecteert niets extra | Gehaald, ook voor ongecommitte bestanden; een Dockerfile-directive (`# syntax=`) telt als code | Selector los nagespeeld (sectie "Verify-scripts sneller" en "Review 2 en triage") |
+| 2. Goedkopere proefcommits | **Anders opgelost**: de proefcommits wijzigen nog `backend/src`; de CLI-laag staat nu vóór de broncode, waardoor die wijziging goedkoop is (stap 8 van `verify-deploy` 2 min 40 s → 37 s) | `artifacts/verify-deploy-20261117T222519Z.log` |
+| 3. Regel in `testing.md` | Gehaald | `d455b2f` |
+| Buiten de opdracht, op verzoek van Erwin | Padcontroles in `deploy.sh`/`release.sh`; `release.sh` tot een kleine kern; `commit-msg`-hook en Co-Authored-By-regel weg | secties hierboven |
+
+De beschermde invariant "`release.sh` en `deploy.sh` krijgen geen testvlag of omweg; de
+wijziging zit alleen in de verify-scripts en de selector" geldt voor de opdracht zelf. Deze
+branch raakt die scripts en `docker/backend.Dockerfile` wel, op uitdrukkelijk verzoek van
+Erwin in dezelfde sessie; er is geen testvlag of omweg bijgekomen.
+
+Geldig bewijs voor de eindstand (`sh scripts/verify-select.sh main`: `check.sh`,
+`verify-1b.sh`, `verify-deploy.sh`, `verify-release.sh`):
+
+| Controle | Exit | Op commit | Log |
+|---|---:|---|---|
+| `check.sh` | 0 | `41ae4fc` | `artifacts/triage2-check.log` |
+| `verify-release.sh` | 0 | `41ae4fc` | `artifacts/verify-release-20261117T224847Z.log` |
+| `verify-deploy.sh` | 0 | `d455b2f` | `artifacts/verify-deploy-20261117T222519Z.log` |
+| `verify-1b.sh` | 0 | `d455b2f` | `artifacts/verify-1b-20261117T222519Z.log` |
+
+`verify-deploy` en `verify-1b` blijven geldig: sinds `d455b2f` veranderden alleen
+`release.sh`, `verify-release.sh`, `verify-select-comments.py` en `.githooks/commit-msg`
+buiten Markdown, en geen daarvan valt onder hun selectie. De logs staan in de worktree
+van de branch en verdwijnen daarmee bij het opruimen.
+
+Open: merge en deploy; `verify-deploy` (4 min 17 s) blijft de zwaarste controle.
+Zelfcontrole: geen.
+
