@@ -3927,3 +3927,24 @@ wordt gepusht. Daarna volgt het opruimen van de eigen, schone en gemergede workt
 216 via PromptManager, inclusief het eigen Compose-project `pm36-wt216-d8a9dd` en
 het bewaren van de artifacts door die tool. Geen nieuwe Markdown-links toegevoegd.
 Zelfcontrole: geen; geen open herstel- of deploypunten.
+
+## Merge en deploy release zonder blokkade door ongerelateerde wijzigingen (17 november 2026)
+
+`sh scripts/release.sh fix/release-ongerelateerde-wijzigingen`, vanuit de hoofdmap in de
+PromptManager-runner. Mergecommit: `2d67da0c0ec3038b51ba09d6a708cfb8c98a030b`.
+
+| Uitvoering | Exit | Bewijs |
+|---|---:|---|
+| Eerste release | 1 | `artifacts/release-20261117T211230Z.log`: merge en laag 1 tot de frontend geslaagd; `RELEASE MISLUKT: afgebroken` doordat de agentrun na 3 min 49 s werd geannuleerd. De merge bleef lokaal staan, niets gepusht. |
+| Hervatte release | 0 | `artifacts/release-20261117T213727Z.log`: bestaande merge herkend, laag 1 geslaagd, gepusht; `RELEASE GESLAAGD`. |
+| Deploy met verplichte back-up | 0 | `artifacts/deploy-20261117T214021Z.log` |
+
+De succesregel luidt:
+
+```text
+DEPLOY GESLAAGD: aimm-dev op 2d67da0; back-up: /srv/aimm-backups/aimm-20261117T214024Z-manual.dump (hostpad van de Docker Engine)
+```
+
+De afgebroken run liet `artifacts/.release-check.PCLgap` achter; die map is verplaatst naar
+`/projects/aim/aimm-release-rest/`. De trage voorcontrole die de run lang stil liet lijken,
+wordt aangepakt op `fix/release-versnelling`.
