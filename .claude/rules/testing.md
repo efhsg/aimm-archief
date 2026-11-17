@@ -20,6 +20,8 @@ bewaakt.
   Draai alleen die, eenmaal na de laatste codewijziging van een bouw- of herstelronde,
   tegelijk. Na herstel selecteer je op de herstel-diff (`verify-select.sh <commit vóór
   herstel>`) en draai je ook het gefaalde script.
+- Een wijziging van alleen lege regels of commentaarregels in shell, Python, Dockerfile of
+  YAML selecteert niets extra.
 - Bestaand bewijs blijft geldig zolang de bron gelijk is of alleen `*.md` veranderde.
   Een nieuwe commit, review of afronding is geen reden om opnieuw te testen.
 - In de lus draait de server `check.sh` en de integratiesuite. De bouwer draait daar alleen
