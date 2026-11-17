@@ -1,5 +1,11 @@
 # Testen
 
+## Hoofdregel
+
+Maak alleen essentiële tests aan. Alle andere tests zijn uitdrukkelijk verboden. Essentieel
+is een test die een kerneigenschap uit [Alleen de kern testen](#alleen-de-kern-testen)
+bewaakt.
+
 ## Lagen
 
 - **Laag 1** (formatting, lint, typen, importgrenzen, pytest zonder database,
@@ -81,9 +87,6 @@ zichtbaar is.
 - Behoud van onopgeslagen invoer (notitie, open documentblok) bij vergrendelen en bij
   een mislukte herlezing. Dit verlies zie je pas als het gebeurt; het is de enige
   browserproef (`scripts/verify-invoerbehoud.sh`, besluit 16 november 2026).
-
-Voeg alleen een test toe die een van deze kerneigenschappen bewaakt; elke andere test is
-verboden.
 
 **Niet automatisch testen:**
 
