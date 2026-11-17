@@ -3693,3 +3693,101 @@ teruggebracht tot `release.sh`, verslag en opruimen.
 | Merge, laag 1, push | `ff6a799`, `LAAG 1 GESLAAGD`, `main` = `origin/main` | `artifacts/release-20261117T193059Z.log` |
 | Deploy | `DEPLOY GESLAAGD: aimm-dev op ff6a799`, readiness `200` | `artifacts/deploy-20261117T193542Z.log`; back-up `/srv/aimm-backups/aimm-20261117T193548Z-manual.dump` |
 | Schema | Geen migratie in de merge | `git diff --name-only 07862b2 ff6a799 -- backend/migrations` leeg |
+
+## Tweede ronde: veertien tests buiten unieke kernbewaking geschrapt (17 november 2026)
+
+Uitvoering van [de opdracht](opdrachten/schrap-niet-kern-tests-2.md), vanaf
+`863325c` op branch `refactor/schrap-niet-kern-tests-2`, in de via PromptManager
+aangemaakte worktree 216 (project 36). Codecommit:
+`d52ba759cb80e67602aacb3489d2acfe22b79fc8`.
+Alle negentien genoemde tests zijn vóór wijziging volledig gelezen en vergeleken met
+andere dekking, volgens [Alleen de kern testen](../.claude/rules/testing.md#alleen-de-kern-testen).
+Veertien testfuncties geschrapt; vijf ongewijzigd behouden, zonder splitsing.
+
+### Geschrapt
+
+Alle bestandspaden in de tabellen hieronder zijn relatief aan `backend/tests/`.
+
+| Bestand | Test | Reden |
+|---|---|---|
+| `test_reporting_identity.py` | `test_the_one_candidate_with_both_checks_is_on_top_and_preselected` | Rangorde en voorselectie van zoekkandidaten; geen bevestigde bron of write. De integratietest `test_search_preselects_and_stores_nothing` bewaakt bovendien het uitblijven van opslag. |
+| `test_reporting_identity.py` | `test_deviations_give_a_notice_and_no_preselection` | Meldingen en voorselectie; geen unieke kernregel. |
+| `test_reporting_identity.py` | `test_an_isin_hit_is_a_candidate_when_the_name_finds_nothing` | Zoekkwaliteit van het identiteitsvoorstel; bevestigen en opslaan blijven apart getest. |
+| `test_reporting_identity.py` | `test_name_and_isin_hits_are_merged_once_per_lei` | Ontdubbelen van een kandidatenlijst, zonder opgeslagen effecten. |
+| `test_reporting_identity.py` | `test_a_lapsed_registration_is_marked_as_not_active` | Statusweergave in de kandidatenlijst; geen bronbevestiging. |
+| `test_rapporten_zoeken.py` | `test_ma5_nooit_gezochte_perioden_eerst_daarna_het_langst_geleden_gezocht` | Rangorde en begrenzing van zoekperioden. |
+| `test_note_search_integration.py` | `test_titel_opmaak_bronverwijzing_en_dossiergrens` | Zoekkwaliteit en filtering van treffers; geen sleutel-, cookie- of Origincontrole. Netwerkbewaking blijft in dezelfde module. |
+| `test_passage_search_integration.py` | `test_alleen_gereed_bij_dit_effect_telt_en_ingetrokken_wel` | Filtering en intrekkingsweergave van zoektreffers. Opslag, extractievervanging en dossiergrenzen bij documentinhoud blijven apart getest. |
+| `test_passage_search_integration.py` | `test_alleen_de_eerste_100000_tekens_zijn_doorzoekbaar` | Zoeklimiet; volledige extractie en behoud van passages blijven gedekt door `test_document_text_integration.py`. |
+| `test_document_rules.py` | `test_accepted_types_include_parameters_and_the_exact_limit` | Mediatypeparameters en de geconfigureerde uploadgrens; weigering zonder achtergebleven data blijft getest. |
+| `test_note_content.py` | `test_nesting_tot_en_met_20_niveaus_is_geldig` | Geldige configuratiegrens; ongeldige inhoud en opgeslagen notitie-inhoud blijven getest. |
+| `test_document_url_integration.py` | `test_content_of_a_withdrawn_document_returns_it_with_its_withdrawal` | Intrekkingsbehoud bij dezelfde inhoud blijft gedekt door `test_document_met_een_ingetrokken_waarneming_wordt_ingetrokken_en_niet_gewist` in `test_waarneming_integration.py`. Upload en URL delen `_store_document`; ontdubbeling en toevoegen van URL-herkomst blijven in de URL-suite getest. |
+| `test_document_delete_integration.py` | `test_the_same_file_can_be_added_again_as_a_new_document` | Triviaal opnieuw aanmaken na verwijderen; correcte opslag, wissen, gedeelde bestanden en gelijktijdig toevoegen blijven afzonderlijk getest. |
+| `test_nulkwartalen.py` | `test_het_overzicht_toont_een_afgeleide_nul_als_bruikbaar_zonder_bronwaarde` | Dezelfde kernregel is al gedekt door `test_kwartalen_bevestigen_en_tellen_via_de_jaarsom` in `test_kwartalen_integration.py`: Q1 en Q4 zijn afgeleid en bruikbaar, met nul en bronnen in het snapshot. De pure nulkwartaalregels blijven eveneens staan. |
+
+### Behouden met unieke kerneigenschap
+
+| Bestand | Test | Kerneigenschap die anders ongedekt blijft |
+|---|---|---|
+| `test_rapporten_zoeken.py` | `test_ma3_de_eerste_pagina_noemt_de_onderneming_zonder_rechtsvorm` | Bronregel: dezelfde onderneming herkennen ondanks rechtsvorm, hoofdletters en witruimte, zonder een andere of onvolledige naam te accepteren. De integratietest met een concurrent bewaakt alleen het weigeren van een verkeerde onderneming, niet deze normalisatie. |
+| `test_note_search_integration.py` | `test_stopwoord_vindt_niets_en_zoeken_wijzigt_niets` | Gegevensbehoud: gewone zoekrequests laten titel, inhoud, revisie en `updated_at` van alle notities exact gelijk. De herbouwtest bewaakt een ander pad; de overige zoektest vergelijkt deze opgeslagen velden niet. |
+| `test_notes_integration.py` | `test_een_notitie_hoort_bij_een_effect` | Bescherming tegen overschrijven via het verkeerde effect: een PUT met een vreemde effect-ID en een geldige notitierevisie wordt geweigerd. De andere test over een vreemd effect bewaakt DELETE, niet PUT; deze test blijft als geheel staan. |
+| `test_documents_integration.py` | `test_correcting_the_source_changes_only_source_type_and_description` | Gegevensbehoud bij broncorrectie: bytes, hash, identiteit en overige vaste metadata blijven gelijk, ook na opnieuw uploaden; een poging om de hash mee te wijzigen wordt geweigerd. Geen andere test doorloopt deze correctieroute. |
+| `test_bevestiging_http_integration.py` | `test_bewijs_van_een_ander_effect_van_de_onderneming_is_zichtbaar` | Bronregel: documentbewijs telt voor de hele onderneming, ook bij een ander effect van diezelfde onderneming, met behoud van de vindplaats en het oorspronkelijke effect. Geen andere test maakt voor deze bevestiging twee effecten van dezelfde onderneming. |
+
+### Opruiming en zelfcontrole
+
+Verwijderd: `_quarters` in `test_rapporten_zoeken.py`, `_word` en
+`_boundary_passage` in `test_passage_search_integration.py`, de ongebruikte constante
+`_NOW` en de hierdoor ongebruikte imports. De betrokken moduleteksten zijn aangepast.
+Alle resterende helpers en fixtures blijven gebruikt, ook `FakeServices`, `EIGHT` en
+`gleif_record` vanuit de identiteits- en ESEF-integratietests; `_nested` blijft nodig
+voor het ongeldige geval met 21 niveaus. Geen gedeelde fixture verwijderd.
+
+De scopevergelijking in `artifacts/testreductie-2-scope.log` bevestigt exact veertien
+verwijderde doeltests en drie helpers. Alle overige functies, klassen, decorators en
+fixtures zijn via hun AST gelijk aan de basis; verwijzingen naar de geschrapte
+testnamen zijn in backendcode afwezig. Alleen de negen hierboven genoemde
+testbestanden met verwijderingen en dit verslag wijzigen. Productiecode, andere tests,
+verify-scripts en todo blijven conform de expliciete scope onaangeraakt.
+
+Zelfcontrole: geen aanvullende punten (Correct, Consistent, Compleet, DRY, YAGNI,
+KISS); scopevergelijking, resterende dekking, imports, verwijzingen en diff gecontroleerd.
+
+### Controles en uitvoeringsbewijs
+
+`sh scripts/verify-select.sh main` selecteerde op codecommit `d52ba75` uitsluitend
+`sh scripts/check.sh` en `docker compose run --build --rm test` (exit 0,
+`artifacts/verify-select-testreductie-2.log`). Beide controles zijn elk eenmaal,
+tegelijk en na die codecommit gestart, met een schone werkboom. Bij Compose is eerst
+`unset COMPOSE_PROJECT_NAME` uitgevoerd; de build en database gebruiken het eigen
+project `pm36-wt216-d8a9dd`, bepaald door de worktree-`.env`.
+
+| Commando vanuit de worktree-root | Exit | Beslissende uitvoer | Log |
+|---|---:|---|---|
+| `sh scripts/check.sh` | 0 | `420 passed, 138 deselected`; `LAAG 1 GESLAAGD` | `artifacts/check-testreductie-2.log` |
+| `unset COMPOSE_PROJECT_NAME; docker compose run --build --rm test` | 0 | `138 passed, 420 deselected in 174.79s` | `artifacts/integration-testreductie-2.log` |
+
+Ten opzichte van de basis: elf testgevallen zonder database en vijf integratietests
+minder (veertien functies; de verwijderde afwijkingentest had drie parametersets).
+Geen nieuwe tests toegevoegd en geen andere controles geselecteerd of uitgevoerd.
+
+De formatter- en opruimcommando's draaiden vóór de codecommit, vanuit `backend/`,
+met uitsluitend de negen gewijzigde testbestanden als argumenten:
+`uv run --locked ruff format tests/test_document_delete_integration.py tests/test_document_rules.py tests/test_document_url_integration.py tests/test_note_content.py tests/test_note_search_integration.py tests/test_nulkwartalen.py tests/test_passage_search_integration.py tests/test_rapporten_zoeken.py tests/test_reporting_identity.py` (exit 0,
+`artifacts/format-testreductie-2.log`, negen bestanden ongewijzigd) en
+`uv run --locked ruff check --fix tests/test_document_delete_integration.py tests/test_document_rules.py tests/test_document_url_integration.py tests/test_note_content.py tests/test_note_search_integration.py tests/test_nulkwartalen.py tests/test_passage_search_integration.py tests/test_rapporten_zoeken.py tests/test_reporting_identity.py` (exit 0,
+`artifacts/lint-fix-testreductie-2.log`, `All checks passed!`). Geen frontend gewijzigd.
+De scopecontrole was `backend/.venv/bin/python artifacts/testreductie-2-scope.py`
+(exit 0, `artifacts/testreductie-2-scope.log`). Bij deze commando's en de geselecteerde
+controles staat de exitstatus ook in het gelijknamige `.result`-bestand.
+
+`git diff --check` gaf exit 0 (`artifacts/testreductie-2-diff-check.log`).
+`git diff --exit-code d52ba75 -- . ':(exclude,glob)**/*.md'` gaf exit 0
+(`artifacts/testreductie-2-source-stable.log`): de geteste bron is ongewijzigd.
+De twee nieuwe Markdown-links, inclusief het anker naar het kernbeleid, zijn geldig
+(`artifacts/testreductie-2-links.log`, exit 0).
+
+Alleen dit Markdown-verslag volgt na de codecommit; het testbewijs wordt daarom niet
+herhaald. Geen browser- of live-proeven gestart. Open: onafhankelijke review via
+`/review-changes` in een andere sessie; de bouwer stopt hier vóór review en afronding.
