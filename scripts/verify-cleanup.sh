@@ -10,7 +10,8 @@
 #     aanmaaktijd van de claimcontainer <project>-claim.
 #   - of het project is bewaard met --keep van een live-script: het afgesloten log
 #     bevat `BEWAARD: wegwerpproject <project>;` (keep_project in verify-lib.sh). Dan
-#     verwijdert --apply ook het bewaarde env-bestand naast dat log.
+#     verwijdert --apply ook het bewaarde env-bestand naast dat log, maar pas als het
+#     project volledig weg is.
 # Nooit aimm-dev, een worktreeproject (pm…) of een lopende run: andere namen vallen
 # buiten het patroon, en een lopende run houdt de lock op zijn log, ongeacht zijn
 # leeftijd. Vlak vóór het verwijderen beoordeelt --apply elk project opnieuw.
@@ -147,8 +148,11 @@ for p in $abandoned; do
         say "BLIJFT $p bij herbeoordeling: $reason"
         continue
     fi
-    remove_project "$p" "" || incomplete=1
-    if [ -n "$kept_env" ]; then
+    if ! remove_project "$p" ""; then
+        incomplete=1
+        # Het env-bestand blijft zolang er iets van het project bestaat.
+        [ -z "$kept_env" ] || say "Env-bestand $kept_env blijft: het project is niet volledig weg"
+    elif [ -n "$kept_env" ]; then
         rm -f -- "$kept_env"
         if [ -e "$kept_env" ]; then
             say "OPRUIMEN ONVOLLEDIG: env-bestand $kept_env bestaat nog"

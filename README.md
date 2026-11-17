@@ -1105,7 +1105,9 @@ waarvan de eerste pagina de naam van de onderneming noemt. Live-proef op aanvraa
 betaalde EODHD-request:
 `EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-rapporten-zoeken-live.sh [--keep]`.
 Met `--keep` blijven bij beide live-proeven het wegwerpproject en zijn env-bestand staan; het
-script toont het pad, met daarin `AIMM_API_KEY` om het dossier te ontgrendelen. Ruim het daarna
+script toont het pad, met daarin `AIMM_API_KEY` om het dossier te ontgrendelen. De proef van
+rapporten zoeken laat daarbij een zoekrun `bezig` achter (gestart en door een herstart van de
+API onderbroken), zodat het dossier "Opnieuw zoeken" met de bevestigingsvraag toont. Ruim het daarna
 op met `sh scripts/verify-cleanup.sh --apply --max-age 0`.
 
 ## Notities in het dossier (F2.2)
