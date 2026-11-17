@@ -23,6 +23,7 @@ from aimm.evidence.contracts import (
     ReportFinding,
     ReportPeriod,
     ReportSearchRequest,
+    WebPage,
     WebSourceUnavailableError,
 )
 
@@ -249,3 +250,40 @@ def test_ma5_een_ingehaalde_zoekrun_legt_niets_vast(
     latest = use_cases.report_search(runtime.securities, runtime.evidence, security_id)
     assert latest is not None
     assert (latest.id, latest.status, latest.candidates) == (current, "bezig", ())
+
+
+@pytest.mark.parametrize("content", [b"Nieuw rapport.\n", b"Bestaand rapport.\n"])
+def test_ma5_een_zoekrun_die_tijdens_het_ophalen_wordt_ingehaald_legt_niets_vast(
+    runtime: Runtime,
+    web: FakeWeb,
+    finder: ScriptedFinder,
+    monkeypatch: pytest.MonkeyPatch,
+    content: bytes,
+) -> None:
+    """R1-F1: de runcontrole valt in de transactie van de documentwrite, niet ervoor."""
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    web.serve(_SITE + "bestaand", b"Bestaand rapport.\n", "text/plain")
+    _add_url(runtime, security_id, _SITE + "bestaand")
+    before = use_cases.list_documents(runtime.securities, runtime.evidence, security_id)
+    web.serve(_SITE + "nieuw", content, "text/plain")
+    stale = _start(runtime, security_id)
+    period = finder_periods(runtime, security_id)[0].label
+    finder.script.append(ReportFinding("0.169.0", "m", (_candidate("nieuw", period),)))
+    started: list[UUID] = []
+    fetch = web.fetch
+
+    def overtaking_fetch(url: str) -> WebPage:
+        started.append(_start(runtime, security_id))
+        return fetch(url)
+
+    monkeypatch.setattr(web, "fetch", overtaking_fetch)
+
+    done = _run(runtime, security_id, stale)
+
+    assert done.search is None
+    assert done.added == ()
+    assert use_cases.list_documents(runtime.securities, runtime.evidence, security_id) == before
+    latest = use_cases.report_search(runtime.securities, runtime.evidence, security_id)
+    assert latest is not None
+    assert (latest.id, latest.status, latest.candidates) == (started[0], "bezig", ())

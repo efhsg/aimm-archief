@@ -136,6 +136,8 @@ type ImportLock = Callable[[], AbstractContextManager[None]]
 type Clock = Callable[[], datetime]
 # Alleenrecht op het documentbestand met deze SHA-256; wacht tot het vrij is.
 type DocumentFileLock = Callable[[str], AbstractContextManager[None]]
+# Legt in de transactie van een documentwrite iets mee vast; False draait die write terug.
+type DocumentConfirm = Callable[[Evidence, DocumentAdded], bool]
 
 
 @dataclass(frozen=True, slots=True)
@@ -604,6 +606,7 @@ def add_document_from_url(  # noqa: PLR0913, PLR0917 — transacties, bron en op
     source_type: str,
     source_description: str | None,
     now: datetime,
+    confirm: DocumentConfirm | None = None,
 ) -> DocumentAdded:
     """Een document vanaf één URL bij een bestaand aandeel, met brontype en omschrijving.
 
@@ -612,13 +615,22 @@ def add_document_from_url(  # noqa: PLR0913, PLR0917 — transacties, bron en op
     `add_document`. Dezelfde inhoud bij dit aandeel geeft het bestaande document, ook als
     het is ingetrokken; brontype, bestandsnaam, charset en intrekking blijven dan gelijk,
     en een nog onbekende gevraagde URL komt erbij als herkomst.
+
+    Met `confirm` loopt die in dezelfde transactie als de write (document of herkomst);
+    geeft hij False, dan wordt de write teruggedraaid en volgt `DocumentNotConfirmedError`.
     """
     with open_securities() as securities:
         securities.get_security(security_id)
     document_source(source_type, source_description)
     page = web.fetch(url)
     document, origin = prepare_web_document(page, source_type, source_description)
-    return _store_document(open_evidence, storage, file_lock, security_id, document, now, origin)
+    return _store_document(
+        open_evidence, storage, file_lock, security_id, document, now, origin, confirm
+    )
+
+
+class DocumentNotConfirmedError(Exception):
+    """`confirm` weigerde de write; er is niets vastgelegd."""
 
 
 def _store_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag blijven expliciet
@@ -629,19 +641,33 @@ def _store_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag
     document: PreparedDocument,
     now: datetime,
     origin: DocumentOrigin | None,
+    confirm: DocumentConfirm | None = None,
 ) -> DocumentAdded:
-    """Het gedeelde pad van upload en URL: opzoeken, wegschrijven en vastleggen."""
+    """Het gedeelde pad van upload en URL: opzoeken, wegschrijven en vastleggen. `confirm`
+    loopt in de transactie van de write; zie `add_document_from_url`. Weigert hij na het
+    wegschrijven, dan blijft hooguit een wees-bestand achter (aanvaardbaar)."""
     with file_lock(document.sha256):
         with open_evidence() as evidence:
             existing = evidence.find_document(security_id, document.sha256)
             if existing is not None and origin is not None:
                 # None als het document intussen is verwijderd: dan wordt het nieuw.
                 existing = evidence.add_origin(security_id, existing.id, origin)
-        if existing is not None:
-            return DocumentAdded(existing, created=False)
+            if existing is not None:
+                return _confirmed(evidence, DocumentAdded(existing, created=False), confirm)
         storage_ref = storage.store(document)
         with open_evidence() as evidence:
-            return evidence.record_document(security_id, document, storage_ref, now, origin)
+            added = evidence.record_document(security_id, document, storage_ref, now, origin)
+            return _confirmed(evidence, added, confirm)
+
+
+def _confirmed(
+    evidence: Evidence, added: DocumentAdded, confirm: DocumentConfirm | None
+) -> DocumentAdded:
+    """Het document, als `confirm` het in deze transactie goedkeurt; anders volgt een fout
+    die de transactie terugdraait."""
+    if confirm is not None and not confirm(evidence, added):
+        raise DocumentNotConfirmedError
+    return added
 
 
 def delete_document(
@@ -963,9 +989,10 @@ def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag e
     worden verwerkt; elke volgende krijgt "grens bereikt", zonder webrequest.
 
     Alleen de laatst gestarte zoekrun schrijft: vóór elk ophalen en bij elke uitkomst wordt
-    dat gecontroleerd; een ingehaalde zoekrun stopt zonder verder iets vast te leggen of toe
-    te voegen. Een onverwachte fout eindigt in `mislukt`; faalt ook dat vastleggen, dan komt
-    de fout naar de aanroeper en blijft de zoekrun `bezig`.
+    dat gecontroleerd, bij een document in dezelfde transactie als het document en zijn
+    uitkomst; een ingehaalde zoekrun stopt zonder verder iets vast te leggen of toe te
+    voegen. Een onverwachte fout eindigt in `mislukt`; faalt ook dat vastleggen, dan komt de
+    fout naar de aanroeper en blijft de zoekrun `bezig`.
     """
     added: list[Document] = []
     try:
@@ -997,16 +1024,13 @@ def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag e
                 )
             else:
                 processed += 1
-                with open_evidence() as evidence:
-                    state = evidence.running_report_search(security_id, run_id)
-                if state is None:
-                    return ReportSearchDone(None, tuple(added))
-                refusal = _candidate_refusal(candidate, asked, state[1])
+                known = _known_urls(open_evidence, security_id, run_id)
+                refusal = _candidate_refusal(candidate, asked, known)
                 if refusal is not None:
                     result = _candidate_result(candidate, "overgeslagen", refusal)
                 else:
                     result, document = _fetch_candidate(
-                        lambda url, kind: add_document_from_url(
+                        lambda url, kind, confirm: add_document_from_url(
                             open_securities,
                             open_evidence,
                             storage,
@@ -1017,20 +1041,25 @@ def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag e
                             kind,
                             None,
                             clock(),
+                            confirm,
                         ),
                         candidate,
+                        security_id,
+                        run_id,
                     )
-            with open_evidence() as evidence:
-                recorded = evidence.record_report_candidate(security_id, run_id, result)
-            if document is not None and document.created:
+            if document is None:
+                with open_evidence() as evidence:
+                    if evidence.record_report_candidate(security_id, run_id, result) is None:
+                        raise _SearchOvertakenError
+            elif document.created:
                 added.append(document.document)
-            if recorded is None:
-                return ReportSearchDone(None, tuple(added))
         with open_evidence() as evidence:
             finished = evidence.finish_report_search(
                 security_id, run_id, finding.cli_version, finding.model, None, clock()
             )
         return ReportSearchDone(finished, tuple(added))
+    except _SearchOvertakenError:
+        return ReportSearchDone(None, tuple(added))
     except Exception as error:
         with open_evidence() as evidence:
             finished = evidence.finish_report_search(
@@ -1044,6 +1073,19 @@ def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag e
         return ReportSearchDone(finished, tuple(added))
 
 
+class _SearchOvertakenError(Exception):
+    """De zoekrun is ingehaald; hij legt niets meer vast."""
+
+
+def _known_urls(open_evidence: OpenEvidence, security_id: UUID, run_id: UUID) -> frozenset[str]:
+    """De URL's van de documenten van dit aandeel, als de zoekrun nog de laatste is."""
+    with open_evidence() as evidence:
+        state = evidence.running_report_search(security_id, run_id)
+    if state is None:
+        raise _SearchOvertakenError
+    return state[1]
+
+
 def _find_reports(finder: ReportFinder, request: ReportSearchRequest) -> ReportFinding:
     """De zoekbeurt; een onverwachte fout wordt een uitkomst met reden."""
     try:
@@ -1055,12 +1097,28 @@ def _find_reports(finder: ReportFinder, request: ReportSearchRequest) -> ReportF
 
 
 def _fetch_candidate(
-    fetch: Callable[[str, str], DocumentAdded], candidate: ReportCandidate
+    fetch: Callable[[str, str, DocumentConfirm], DocumentAdded],
+    candidate: ReportCandidate,
+    security_id: UUID,
+    run_id: UUID,
 ) -> tuple[ReportCandidateResult, DocumentAdded | None]:
     """Haal de kandidaat op en voeg hem toe; een fout van de webbron of een ongeldig document
-    slaat hem over met die reden, dezelfde inhoud telt als al aanwezig."""
+    slaat hem over met die reden, dezelfde inhoud telt als al aanwezig.
+
+    Geeft een document terug, dan is zijn uitkomst al vastgelegd: in dezelfde transactie als
+    de write, en alleen als de zoekrun dan nog de laatste is (rijlock tot de commit). Is hij
+    tijdens het ophalen ingehaald, dan volgt `_SearchOvertakenError` en is niets vastgelegd.
+    """
+
+    def confirm(evidence: Evidence, document: DocumentAdded) -> bool:
+        outcome: ReportCandidateOutcome = "toegevoegd" if document.created else "al aanwezig"
+        result = _candidate_result(candidate, outcome, None, document.document.id)
+        return evidence.record_report_candidate(security_id, run_id, result) is not None
+
     try:
-        document = fetch(candidate.url, candidate.source_type)
+        document = fetch(candidate.url, candidate.source_type, confirm)
+    except DocumentNotConfirmedError as error:
+        raise _SearchOvertakenError from error
     except (WebSourceRefusedError, WebSourceUnavailableError, InvalidDocumentError) as error:
         return _candidate_result(candidate, "overgeslagen", str(error)), None
     outcome: ReportCandidateOutcome = "toegevoegd" if document.created else "al aanwezig"

@@ -301,7 +301,8 @@ function reportSearchLabel(search: ReportSearch): string {
 
 // De knop "Rapporten zoeken" met de status van de laatste zoekrun en per kandidaat de uitkomst.
 // Tijdens een zoekrun leest het onderdeel de zoekrun en de documentenlijst steeds opnieuw, zodat
-// toegevoegde rapporten meteen verschijnen.
+// toegevoegde rapporten meteen verschijnen. De knop blijft dan bruikbaar: een nieuwe klik vervangt
+// de lopende zoekrun, ook een die na het wegvallen van het API-proces op `bezig` is blijven staan.
 function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
   securityId: string; disabled: boolean; onLocked: () => void; onProgress: () => void;
 }) {
@@ -354,11 +355,14 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
   return (
     <div className="report-search" aria-label="Rapporten zoeken">
       <div className="form-row">
-        <button type="button" className="btn-sm" disabled={disabled || starting || search?.status === "bezig"}
-          onClick={start}>
+        <button type="button" className="btn-sm" disabled={disabled || starting} onClick={start}>
           Rapporten zoeken
         </button>
-        <span className="muted">Zoekt kwartaalberichten en jaarverslagen voor de open perioden en voegt ze toe.</span>
+        <span className="muted">
+          {search?.status === "bezig"
+            ? "Een nieuwe klik vervangt de lopende zoekrun, bijvoorbeeld als die niet meer vordert."
+            : "Zoekt kwartaalberichten en jaarverslagen voor de open perioden en voegt ze toe."}
+        </span>
       </div>
       {starting && <p role="status">Rapporten zoeken starten…</p>}
       {error && <p role="alert">{error}</p>}
