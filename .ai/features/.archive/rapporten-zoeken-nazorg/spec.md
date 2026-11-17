@@ -17,7 +17,7 @@ aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-
 live-proef. Op 17 november 2026 keurde Erwin daarnaast de scheiding van de acceptatie goed: een
 gerichte nazorgproef zonder EODHD bewijst deze spec; de financiële proef van run 166 blijft een
 afzonderlijke proef en hoort niet bij deze acceptatie.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
