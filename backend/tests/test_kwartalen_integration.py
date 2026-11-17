@@ -132,7 +132,7 @@ def test_kwartalen_bevestigen_en_tellen_via_de_jaarsom(
     # Vier gelijke EODHD-kwartalen ("1000.00") zonder ESEF-jaar blijven één bron.
     assert _row(shown, "operationele_kasstroom", "2025-Q1")["status"] == "één bron"
     assert not [g for g in shown["gaps"] if "kwartalen" in g["reason"]]
-    assert detail["source_rule"]["version"] == "esef-leidend-5"
+    assert detail["source_rule"]["version"] == "esef-leidend-6"
     assert detail["catalog_version"] == CATALOG_VERSION
     taken = {
         v["period"]["label"]: v["origin"]

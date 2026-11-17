@@ -388,10 +388,14 @@ def test_een_keuze_voor_de_esef_waarde_is_een_jaaranker_een_eodhd_keuze_niet() -
     assert _status(by_eodhd, "netto_omzet", "2025") == ["één bron"] * 4
 
 
-@pytest.mark.parametrize("extra", ["keuze", "document", "verlopen keuze"])
-def test_ma8_een_kwartaal_met_keuze_of_documentwaarde_houdt_het_jaar_een_bron(extra: str) -> None:
-    """Q1 heeft naast de EODHD-waarde een keuze of een documentwaarde: alle vier blijven
-    zoals ze waren, ook als de som met de gekozen waarde zou aansluiten (R4-F1)."""
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [("keuze", "één bron"), ("document", "leidend"), ("verlopen keuze", "één bron")],
+)
+def test_ma8_een_kwartaal_met_keuze_houdt_het_jaar_een_bron(extra: str, expected: str) -> None:
+    """Q1 heeft naast de EODHD-waarde een keuze: alle vier blijven zoals ze waren, ook als de
+    som met de gekozen waarde zou aansluiten (R4-F1). Met een gelijke documentwaarde is Q1
+    `bevestigd` en tellen de andere via de gemengde jaarsom (esef-leidend-6)."""
     values = _revenue("92352000000", _AHOLD_2025)
     q1 = next(p for p in CALENDAR if p.label == "2025-Q1")
     choice = replace(
@@ -403,7 +407,7 @@ def test_ma8_een_kwartaal_met_keuze_of_documentwaarde_houdt_het_jaar_een_bron(ex
 
     found, _, _ = run(values, rounding(), choices=choices, manual=manual)
 
-    assert [found["netto_omzet", f"2025-Q{n}"].status for n in range(2, 5)] == ["één bron"] * 3
+    assert [found["netto_omzet", f"2025-Q{n}"].status for n in range(2, 5)] == [expected] * 3
 
 
 # --- Esef-leidend-5: documentkwartalen via de jaarsom ------------------------------------

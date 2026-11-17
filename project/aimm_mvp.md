@@ -135,7 +135,10 @@ Documentkwartalen tellen via dezelfde jaarsom; sluiten ze binnen de marge op het
 documentjaar, dan tellen ze ook boven afwijkende EODHD-kwartalen, en is het EODHD-verschil
 informatief. De marge van een automatisch gelezen documentwaarde is de helft van het laatste
 getoonde cijfer maal de schaal; een handmatige documentwaarde heeft geen marge (bronregel
-`esef-leidend-5`). De gebruiker kiest expliciet bij een inhoudelijk conflict of
+`esef-leidend-5`). Kwartalen met waarden uit verschillende bronnen tellen ook via de jaarsom:
+per kwartaal de beste waarde (bevestigd, anders document, anders EODHD), mits minstens één
+uit een document komt; dan mag ook een leidend EODHD-jaar het anker zijn en is een afwijkende
+EODHD-waarde informatief (bronregel `esef-leidend-6`). De gebruiker kiest expliciet bij een inhoudelijk conflict of
 correctie. Een afwijkende documentwaarde blijft een conflict totdat die is afgehandeld.
 Een mislukte inhoudelijke controle blokkeert alleen afhankelijke berekeningen; een geldige
 documentwaarde gelijk aan eenduidig ESEF, of een expliciete documentcorrectie, houdt die

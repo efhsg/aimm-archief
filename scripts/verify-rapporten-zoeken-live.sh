@@ -270,6 +270,13 @@ for period in 2025-Q1 2025-Q2 2025-Q3 2025-Q4; do
     expect_regex "^REGEL\|resultaat_voor_belasting\|$period\|[^|]+\|ja$"
     say "$period: resultaat_voor_belasting bruikbaar"
 done
+# Capex en afschrijvingen tellen via de jaarsom over gemengde kwartalen (esef-leidend-6).
+for concept in capex_totaal afschrijvingen_amortisatie; do
+    for period in 2025-Q1 2025-Q2 2025-Q3 2025-Q4; do
+        expect_regex "^REGEL\|$concept\|$period\|[^|]+\|ja$"
+        say "$period: $concept bruikbaar"
+    done
+done
 
 for provider in codex claude; do
     begin "Eén zoekbeurt met $provider voor 2025-Q3, zonder import"

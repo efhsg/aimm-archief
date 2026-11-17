@@ -32,7 +32,9 @@ jaarsom (`with_annual_sum`): tellen de vier EODHD-kwartalen van een afgesloten b
 binnen de afrondingsmarge op tot een getelde jaarwaarde van ESEF of een document, dan zijn
 ze `leidend`. Bronregel esef-leidend-4: bij een niet-negatief begrip mag een kwartaal daarbij
 helemaal geen waarde hebben; sluiten de aanwezige kwartalen, dan is het `afgeleid` met
-waarde nul. R3 gebruikt dezelfde marge.
+waarde nul. Bronregel esef-leidend-6: per kwartaal de beste waarde (`bevestigd`, document of
+EODHD) telt via de jaarsom als minstens één uit een document komt, ook op een `leidend`
+EODHD-jaar. R3 gebruikt dezelfde marge.
 
 `overview` (F2.9) zet de bevestiging naast de vereiste combinaties, de ingetrokken
 waarnemingen en de keuzes, voor het overzicht in het dossier.
@@ -44,6 +46,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.contracts import (
@@ -1105,6 +1108,12 @@ def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
     plus die van elk documentkwartaal (`source_rounding`). Dan worden ze `leidend` (een
     `bevestigd` kwartaal blijft dat), met de documentwaarde vooraan.
 
+    Esef-leidend-6, daarna: per kwartaal de beste waarde (`bevestigd`, anders één
+    documentwaarde, anders één bruikbare EODHD-waarde; zonder keuze), minstens één uit een
+    document. Het jaaranker mag dan ook een `leidend` EODHD-jaar zijn. Sluit de som binnen de
+    afronding van het jaar plus die van elke kwartaalwaarde, dan blijft een `bevestigd`
+    kwartaal dat en worden de andere `leidend` met de beste waarde vooraan.
+
     De melding noemt som, jaarwaarde, verschil en marge, en dat de jaarsom het totaal bewijst
     of dat de ontbrekende kwartalen daaruit nul volgen. In alle andere gevallen blijft alles
     zoals het was; er wordt niets gekozen."""
@@ -1126,18 +1135,22 @@ def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
             ]
             documents = _document_amounts(concept, quarters, found, current, chosen, esef)
             amounts = _quarter_amounts(concept, quarters, found, current, chosen)
-            if amounts is None and documents is None:
+            mixed = _mixed_amounts(concept, quarters, found, current, chosen, esef)
+            if amounts is None and documents is None and mixed is None:
                 continue
-            anchor = _annual_anchor(concept, year.period, found, current, calendar, checks, esef)
-            if anchor is None:
-                continue
-            summed = (
-                {}
-                if documents is None
-                else _documents_summed(concept, year.label, documents, anchor)
+            found_anchor = _annual_anchor(
+                concept, year.period, found, current, calendar, checks, esef
             )
-            if not summed and amounts is not None:
+            if found_anchor is None:
+                continue
+            anchor, independent = found_anchor
+            summed: dict[CombinationKey, Confirmation] = {}
+            if independent and documents is not None:
+                summed = _documents_summed(concept, year.label, documents, anchor)
+            if independent and not summed and amounts is not None:
                 summed = _summed(concept, year.label, amounts, anchor)
+            if not summed and mixed is not None:
+                summed = _mixed_summed(concept, year.label, mixed, anchor)
             upgraded |= summed
     if not upgraded:
         return result
@@ -1153,6 +1166,8 @@ def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
     )
 
 
+# Het jaaranker: de jaarwaarde, haar afronding (None: niet te berekenen) en haar bronwaarden.
+type _Anchor = tuple[Decimal, Decimal | None, tuple[SnapshotSource, ...]]
 # Per kwartaal de bevestiging met haar EODHD-waarde, of None met None: geen waarde.
 type _QuarterAmounts = list[tuple[ReportingPeriod, Confirmation | None, Decimal | None]]
 
@@ -1263,7 +1278,7 @@ def _documents_summed(
     concept: Concept,
     year: str,
     amounts: _DocumentAmounts,
-    anchor: tuple[Decimal, Decimal | None, tuple[SnapshotSource, ...]],
+    anchor: _Anchor,
 ) -> dict[CombinationKey, Confirmation]:
     """De kwartalen die via de jaarsom van documentwaarden tellen (esef-leidend-5), als de
     aanwezige binnen de marge optellen tot het jaaranker: met een documentwaarde `leidend`
@@ -1300,25 +1315,123 @@ def _documents_summed(
                 concept.key, q, None, "afgeleid", (), notice=notice, derived=derived
             )
             continue
-        documents = [v for v in item.values if v.source == "document"]
-        others = [v for v in item.values if v.source != "document"]
-        lead = _key(documents[0])
-        differing = [v for v in others if _key(v) != lead]
-        informative = (
-            "; EODHD wijkt af, informatief: "
-            + ", ".join(f"{v.observation.period_kind} {_show(v)}" for v in differing)
-            + f"; document {_show(documents[0])} telt"
-            if differing
-            else ""
-        )
-        status: ConfirmationStatus = "bevestigd" if item.status == "bevestigd" else "leidend"
-        upgraded[concept.key, q] = replace(
-            item,
-            status=status,
-            values=(*documents, *others),
-            reason=None,
-            notice=notice + informative,
-        )
+        upgraded[concept.key, q] = _document_lead(item, notice)
+    return upgraded
+
+
+def _document_lead(item: Confirmation, notice: str) -> Confirmation:
+    """Een kwartaal dat met zijn documentwaarde via de jaarsom telt: `leidend` (een
+    `bevestigd` kwartaal blijft dat), de documentwaarde vooraan, een afwijkende EODHD-waarde
+    informatief."""
+    documents = [v for v in item.values if v.source == "document"]
+    others = [v for v in item.values if v.source != "document"]
+    lead = _key(documents[0])
+    differing = [v for v in others if _key(v) != lead]
+    informative = (
+        "; EODHD wijkt af, informatief: "
+        + ", ".join(f"{v.observation.period_kind} {_show(v)}" for v in differing)
+        + f"; document {_show(documents[0])} telt"
+        if differing
+        else ""
+    )
+    status: ConfirmationStatus = "bevestigd" if item.status == "bevestigd" else "leidend"
+    return replace(
+        item,
+        status=status,
+        values=(*documents, *others),
+        reason=None,
+        notice=notice + informative,
+    )
+
+
+# Per kwartaal de bevestiging, de bron van haar beste waarde, die waarde en haar afronding
+# (esef-leidend-6).
+type _MixedAmounts = list[
+    tuple[ReportingPeriod, Confirmation, Literal["bevestigd", "document", "eodhd"], Decimal,
+          Decimal | None]
+]  # fmt: skip
+
+
+def _mixed_amounts(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+    concept: Concept,
+    quarters: list[FiscalPeriod],
+    found: Mapping[CombinationKey, Confirmation],
+    current: Mapping[CombinationKey, CurrentChoice],
+    chosen: set[tuple[str, str]],
+    esef: EsefRounding,
+) -> _MixedAmounts | None:
+    """De vier kwartalen met elk hun beste waarde (esef-leidend-6): `bevestigd`, anders één
+    documentwaarde, anders één bruikbare EODHD-waarde; minstens één uit een document. Een
+    kwartaal met een keuze of zonder zo'n waarde laat de regel niet gelden: dan None."""
+    if len(quarters) != _QUARTERS:
+        return None
+    amounts: _MixedAmounts = []
+    for q in quarters:
+        if (concept.key, q.period) in current or (concept.key, q.label) in chosen:
+            return None
+        item = found.get((concept.key, q.period))
+        if item is None:
+            return None
+        if item.status == "bevestigd":
+            confirmed = _confirmed_quarter(concept, q.period, item, esef)
+            if confirmed is None:
+                return None
+            amounts.append((q.period, item, "bevestigd", *confirmed))
+        elif (document := _document_quarter(concept, q.period, item, esef)) is not None:
+            amounts.append((q.period, item, "document", *document))
+        elif (eodhd := _eodhd_quarter(concept, q.period, item)) is not None:
+            amounts.append((q.period, item, "eodhd", eodhd, EODHD_ROUNDING))
+        else:
+            return None
+    from_document = any(
+        kind == "document"
+        or (kind == "bevestigd" and any(v.source == "document" for v in item.values))
+        for _, item, kind, _, _ in amounts
+    )
+    return amounts if from_document else None
+
+
+def _confirmed_quarter(
+    concept: Concept, period: ReportingPeriod, item: Confirmation, esef: EsefRounding
+) -> tuple[Decimal, Decimal | None] | None:
+    """De waarde en afronding van een `bevestigd` kwartaal zoals een snapshot haar opneemt;
+    None als ze daar niet geldig is."""
+    if not item.automatic:
+        return None
+    (observation,) = snapshot_observations((_confirmed_value(item),), {}, (), esef)
+    if not isinstance(observation.value, Decimal) or _problems(concept, period, observation):
+        return None
+    return observation.value, observation.rounding
+
+
+def _mixed_summed(
+    concept: Concept,
+    year: str,
+    amounts: _MixedAmounts,
+    anchor: _Anchor,
+) -> dict[CombinationKey, Confirmation]:
+    """De kwartalen die via de jaarsom van hun beste waarden tellen (esef-leidend-6), als die
+    binnen de marge optellen tot het jaaranker; anders niets."""
+    annual, annual_rounding, annual_sources = anchor
+    total = sum((value for _, _, _, value, _ in amounts), Decimal(0))
+    allowed = _margin([annual_rounding, *(rounding for *_, rounding in amounts)])
+    if allowed is None or abs(total - annual) > allowed:
+        return {}
+    per_quarter = ", ".join(f"{q.label} {kind} {value}" for q, _, kind, value, _ in amounts)
+    annual_kinds = "/".join(dict.fromkeys(s.source for s in annual_sources))
+    notice = (
+        f"jaarsom: de kwartalen ({per_quarter}) tellen op tot {total}, boekjaar {year} is "
+        f"{annual} ({annual_kinds}), verschil {total - annual}, marge {allowed:f}; de jaarsom "
+        "bewijst het totaal van de kwartalen, niet elk kwartaal afzonderlijk"
+    )
+    upgraded: dict[CombinationKey, Confirmation] = {}
+    for q, item, kind, _, _ in amounts:
+        if kind == "bevestigd":
+            upgraded[concept.key, q] = replace(item, notice=notice)
+        elif kind == "document":
+            upgraded[concept.key, q] = _document_lead(item, notice)
+        else:
+            upgraded[concept.key, q] = replace(item, status="leidend", notice=notice)
     return upgraded
 
 
@@ -1326,7 +1439,7 @@ def _summed(
     concept: Concept,
     year: str,
     amounts: _QuarterAmounts,
-    anchor: tuple[Decimal, Decimal | None, tuple[SnapshotSource, ...]],
+    anchor: _Anchor,
 ) -> dict[CombinationKey, Confirmation]:
     """De kwartalen die via de jaarsom tellen, als de aanwezige binnen de marge optellen tot
     het jaaranker: de aanwezige `leidend`, de ontbrekende `afgeleid` met waarde nul; anders
@@ -1376,10 +1489,10 @@ def _annual_anchor(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     calendar: tuple[FiscalPeriod, ...],
     checks: tuple[FilingCheck, ...],
     esef: EsefRounding,
-) -> tuple[Decimal, Decimal | None, tuple[SnapshotSource, ...]] | None:
+) -> tuple[_Anchor, bool] | None:
     """De jaarwaarde die in een nieuw snapshot telt, met haar afronding (None: niet te
-    berekenen) en haar bronwaarden; None als die er niet is of alleen door EODHD wordt
-    gedragen."""
+    berekenen) en haar bronwaarden, en of een ESEF- of documentwaarde haar draagt; zonder
+    zo'n waarde alleen een `leidend` EODHD-jaar (esef-leidend-6). None als er geen is."""
     key: CombinationKey = (concept.key, year)
     confirmation = found.get(key)
     chosen = current.get(key)
@@ -1391,12 +1504,13 @@ def _annual_anchor(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     else:
         return None
     kinds = _deciding_sources(taken, choices)
-    if not kinds & {"esef", "document"}:
+    independent = bool(kinds & {"esef", "document"})
+    if not independent and (taken.origin != "bevestigd" or kinds != {"eodhd"}):
         return None
     problems, _, _ = _taken_problems(taken, choices, calendar, checks)
     if problems != []:
         return None
-    return taken.value, value_rounding(taken, kinds, esef), taken.sources
+    return (taken.value, value_rounding(taken, kinds, esef), taken.sources), independent
 
 
 def _eodhd_quarter(
