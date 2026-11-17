@@ -3586,3 +3586,65 @@ Open: een onafhankelijke review uit een andere sessie. De bouwer heeft geen eige
 reviewoordeel afgegeven. `/merge-deploy` vereist dit bewijs in stap 1.4 en stopt
 daarom vóór de wissel naar main, merge, push of deploy. Na ontvangst van de review
 kan de al geautoriseerde merge en deploy doorgaan; geldig testbewijs blijft behouden.
+
+### Triage van de onafhankelijke review
+
+**Review:** Claude Code/claude-opus-5-5, PASS t/m
+`25cffbf94360aa267284b6021522e809b9331a02`; actuele HEAD vóór triage dezelfde SHA.
+Scope: `4f0c517101e3cf7e5752060c8172288417a45f27..25cffbf94360aa267284b6021522e809b9331a02`.
+Bron: de externe review die Erwin in deze chat aanleverde.
+
+**Punten:** 0 herstelpunten | **Afgewezen:** 0 | **Geldig:** 0 herstelpunten |
+**Informatie:** 4 feitelijke kanttekeningen. **Status: GEEN HERSTEL.**
+
+Alle kanttekeningen zijn geldig als feitelijke informatie, zonder herstelvoorstel.
+Er is geen defect of nieuw ontbrekend bewijs vastgesteld. De classificatie is
+afgerond vóór het bijwerken van dit verslag; er is geen code gewijzigd.
+
+| Punt | Classificatie | Toets aan opdracht, code en afspraken |
+|---|---|---|
+| De reviewer zag de oorspronkelijke lijst niet | Geldig, informatie | De bouwer heeft die opdracht wel: de acht genoemde namen komen exact overeen met de verwijderingen in `artifacts/testreductie-scope.log`. Er ontbreekt geen uitvoeringsbewijs. |
+| Passagevervanging blijft gedekt | Geldig, informatie | `test_document_text_integration.py` bevat herstart en vervanging vanaf regel 190, rollback bij gedeeltelijke writes vanaf regel 387 en behoud tegenover nieuwere runs vanaf regel 441. Geen aanvullende test nodig. |
+| De omzetting van wacht naar overgeslagen heeft geen eigen test meer | Geldig, informatie | `Evidence.finish_report_search` voert die omzetting nog uit. De tests vanaf regels 217, 234 en 256 in `test_rapporten_zoeken_integration.py` bewaken de effecten op documenten en ingehaalde runs. De verwijderde statustest stond expliciet in de opdracht; geen herstel nodig. |
+| Moduleteksten en overgebleven helpers kloppen | Geldig, informatie | `_NOW` en `use_cases` worden gebruikt bij de extractiestart; `_REPORT` in de proef zonder netwerk of writes. Imports en fixtures blijven nodig; Laag 1 is groen. |
+
+De eerdere blokkade wegens ontbrekende review is hiermee opgelost. De twee bestaande
+resultaatbestanden bevatten `exit=0`. Sinds codecommit `22011fd` is uitsluitend Markdown
+gewijzigd; 431 tests zonder database en 143 integratietests blijven geldig. Geen nieuwe
+test-, verify- of liverun gestart bij triage of afronding.
+Finalize Changes is bijgewerkt met de review en triage; de al geautoriseerde volgende
+stap is merge, push, CI, deploy en het opruimen van de eigen worktree via `/merge-deploy`.
+
+### Letterlijke externe review
+
+```markdown
+### Review refactor/schrap-niet-kern-tests (Claude Code/claude-opus-5-5)
+
+PASS (t/m `25cffbf`; scope `4f0c517101e3cf7e5752060c8172288417a45f27..25cffbf94360aa267284b6021522e809b9331a02`).
+
+**Kanttekeningen**
+
+- Ik heb de oorspronkelijke opdracht met de acht genoemde tests niet kunnen zien, omdat die in een andere chat stond. Ik heb daarom de inhoud getoetst, niet of de lijst precies klopt. De acht geschrapte tests bewaken zoekkwaliteit (stammen, stopwoorden, woordgroepen), opmaak van fragmenten, het afleiden van titel en publicatiedatum, en de status van kandidaten na een mislukte zoekrun. Dat valt onder presentatie of ligt op de grens van de kern uit [testing.md](.claude/rules/testing.md#alleen-de-kern-testen).
+
+- Na het schrappen van `test_een_nieuwe_extractie_vervangt_de_doorzoekbare_tekst` blijft het vervangen van passages gedekt. Dat gebeurt in [test_document_text_integration.py:190](backend/tests/test_document_text_integration.py:190) (`test_restarting_replaces_the_earlier_outcome_also_after_a_failure`), [:387](backend/tests/test_document_text_integration.py:387) en [:441](backend/tests/test_document_text_integration.py:441). Er blijft dus geen ongedekte kans op dataverlies of verouderde gegevens over.
+
+- Na het schrappen van `test_een_mislukte_zoekrun_laat_geen_kandidaat_op_wacht` test niets meer rechtstreeks de omzetting van `wacht` naar `overgeslagen` in `finish_report_search` ([api.py:2373](backend/src/aimm/evidence/api.py:2373)). Wel getest blijven: de mislukte zoekbeurt zonder document ([test_rapporten_zoeken_integration.py:217](backend/tests/test_rapporten_zoeken_integration.py:217)) en de ingehaalde zoekrun ([:234](backend/tests/test_rapporten_zoeken_integration.py:234), [:256](backend/tests/test_rapporten_zoeken_integration.py:256)). Het gaat om een status die je ziet, niet om dataverlies. Daarom is dit geen bevinding.
+
+- De beschrijvingen bovenaan de drie testmodules kloppen met de tests die overblijven. `_REPORT`, `_NOW` en `use_cases` worden nog gebruikt ([test_passage_search_integration.py:89](backend/tests/test_passage_search_integration.py:89), [:182](backend/tests/test_passage_search_integration.py:182)).
+
+**Open vóór merge**
+
+- Er zijn geen open punten in de code. `check.sh` (exit 0, `artifacts/check-testreductie.log`) en `docker compose run --build --rm test` (exit 0, 143 integratietests, `artifacts/integration-testreductie.log`) zijn vastgelegd op codecommit `22011fd`. Beide `.result`-bestanden bevatten `exit=0`. De eindcommit `25cffbf` wijzigt alleen Markdown (verslag en todo). Er zijn geen ongecommitte wijzigingen.
+
+**Gecontroleerd**
+
+- Juistheid: overgebleven imports, helpers en fixtures, en of de module-docstrings nog kloppen.
+
+- Tests: de geschrapte tests getoetst aan het kernbeleid en gekeken of de dekking van de kern elders blijft, voor passagevervanging, ingehaalde of mislukte zoekruns en `published_on` in `test_document_url_integration.py`.
+
+- Omvang: geen productiecode, dependencies of gedeelde fixtures gewijzigd.
+
+- Bewijs van de bouwer: vastgelegd in het verslag.
+
+- Hergebruik: niet van toepassing, want er is niets toegevoegd.
+```
