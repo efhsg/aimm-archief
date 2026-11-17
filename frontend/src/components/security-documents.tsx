@@ -350,7 +350,9 @@ function ReportSearchProgress({ search }: { search: ReportSearch }) {
 // toegevoegde rapporten meteen verschijnen. De knop heet dan "Opnieuw zoeken": na bevestiging
 // vervangt een nieuwe zoekrun de lopende, ook een die na het wegvallen van het API-proces op
 // `bezig` is blijven staan. Zolang de laatste zoekrun van dit aandeel niet gelezen is, is de knop
-// uitgeschakeld: een lopende zoekrun mag nooit zonder bevestiging worden vervangen.
+// uitgeschakeld: een lopende zoekrun mag nooit zonder bevestiging worden vervangen. Ook na een
+// mislukte start leest het onderdeel de laatste zoekrun eerst opnieuw: de server kan de zoekrun
+// gestart hebben terwijl het antwoord verloren ging.
 function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
   securityId: string; disabled: boolean; onLocked: () => void; onProgress: () => void;
 }) {
@@ -358,6 +360,7 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
   // Het aandeel waarvan de laatste zoekrun is gelezen; pas dan is bekend of er een loopt.
   const [readFor, setReadFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [tick, setTick] = useState(0);
@@ -373,22 +376,24 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
         if (controller.signal.aborted) return;
         setSearch(found);
         setReadFor(securityId);
+        setReadError(null);
         if (tick > 0) progress.current();
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(failure)) locked.current();
-        else setError(errorMessage(failure));
+        else setReadError(errorMessage(failure));
       },
     );
     return () => controller.abort();
   }, [securityId, tick]);
 
+  // Ook na een mislukte lezing blijft een lopende zoekrun ververst worden.
   useEffect(() => {
     if (search?.status !== "bezig") return;
     const timer = setTimeout(() => setTick((value) => value + 1), POLL_MS);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, readError]);
 
   function start() {
     if (starting) return;
@@ -398,8 +403,11 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
       (started) => { setSearch(started); setStarting(false); },
       (failure: unknown) => {
         setStarting(false);
-        if (isUnauthorized(failure)) locked.current();
-        else setError(errorMessage(failure));
+        if (isUnauthorized(failure)) { locked.current(); return; }
+        setError(errorMessage(failure));
+        // De start kan serverzijdig geslaagd zijn; de knop wacht op een nieuwe lezing.
+        setReadFor(null);
+        setTick((value) => value + 1);
       },
     );
   }
@@ -438,13 +446,14 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
       </div>
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
       {starting && <p role="status">Rapporten zoeken starten…</p>}
-      {error && (known ? <p role="alert">{error}</p> : (
+      {error && <p role="alert">{error}</p>}
+      {readError && (
         <div role="alert">
-          <p>Laatste zoekrun lezen mislukt: {error}</p>
-          <button type="button" onClick={() => { setError(null); setTick((value) => value + 1); }}>
+          <p>Laatste zoekrun lezen mislukt: {readError}</p>
+          <button type="button" onClick={() => { setReadError(null); setTick((value) => value + 1); }}>
             Opnieuw proberen</button>
         </div>
-      ))}
+      )}
       {running && <ReportSearchProgress key={running.id} search={running} />}
       {search && !running && <StatusLine>{reportSearchLabel(search)}</StatusLine>}
       {search && search.periods.length > 0 && (
