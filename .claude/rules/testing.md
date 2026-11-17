@@ -28,6 +28,10 @@ bewaakt.
 - Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht erom vraagt.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`
   (`check.sh` controleert dat).
+- Een nieuwe stap in een bestaand verify-script start geen extra build of deploy. Is dat
+  nodig, dan krijgt de stap een eigen script dat alleen bij het eigen pad wordt geselecteerd.
+- Een verify-script duurt hooguit 5 minuten in de runner. Duurt het langer, maak het dan
+  eerst korter voordat je er iets aan toevoegt; de tijdstempels in het log tonen de duur.
 - Na een hard gestopte run toont `sh scripts/verify-cleanup.sh` verlaten wegwerpprojecten;
   `--apply` ruimt ze op.
 - Een eenmalig proefscript hoort in `artifacts/`, een herhaalbare controle in een verify-script.
