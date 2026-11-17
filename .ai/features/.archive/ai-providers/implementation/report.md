@@ -1,6 +1,6 @@
 # ai-providers — bouwronde
 
-Bronspec: `.ai/features/ai-providers/spec.md` (SHA-256 `2f2f9355…6fd5f6f`), broncommit
+Bronspec: `.ai/features/.archive/ai-providers/spec.md` (SHA-256 `2f2f9355…6fd5f6f`), broncommit
 `a0f6658`. Codecommits: `016bcf1` (backend), `6056780` (frontend), `ecacf25` (Docker, Compose,
 scripts), `a279143` (documentatie).
 
@@ -138,7 +138,7 @@ van Erwin bij R1-F3.
   `Antwoord alleen: ok` met `CLAUDE_CODE_OAUTH_TOKEN` (verwacht `ok`). Een mislukte controle
   stopt het script met een reden vóór de betaalde EODHD-request. Het token gaat alleen via de
   omgeving van de dienst api; de opdrachtregel en het log bevatten het niet.
-  (`.ai/features/ai-providers/spec.md`, `scripts/verify-documentcijfers-live.sh`)
+  (`.ai/features/.archive/ai-providers/spec.md`, `scripts/verify-documentcijfers-live.sh`)
 
 Regressietests in `backend/tests/test_documentcijfers.py`: de featurecontrole met
 `shell_tool = false` in de gebruikersconfiguratie (R1-F1), en voor de parser een extra veld op
@@ -223,3 +223,60 @@ na de release). Dat de versie-aanroep in de draaiende api werkt, is dus niet met
 bewezen. Geen nieuwe test: het gaat om beheerscripts, geen kernregel met een testlaag.
 
 Zelfcontrole: geen.
+
+<!-- promptmanager-loop-run-trace run=165 -->
+## Runspoor looprun #165
+
+Dit runspoor vat het opgeslagen bewijs van looprun #165 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 165
+- Keten: `Implementation loop`
+- Branch: `delivery/run-165-ai-providers` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `e22af378151d`, spec `4c80c001704a`
+
+### Release
+
+- Releasecommit: `6be71014befa`
+- Mergecommit: `00bb083e1560`
+- Gedeployde commit: `00bb083e1560`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e22af378151d`, spec `4c80c001704a`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e22af378151d`, spec `4c80c001704a`
+- Eerdere controlerondes: 4
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `09c161401705`, spec `2f2f93552391`, bevindingen: 3
+  - kritiek: De featurecontrole leest gebruikersconfiguratie terwijl exec die met --ignore-user-config negeert, waardoor bijvoorbeeld features.shell\_tool=false beide controles laat slagen zonder --disable shell\_tool en de modelbeurt vervolgens met de standaard ingeschakelde tool start, in strijd met de bescherm…
+  - hoog: De parser controleert geen extra velden op hoofdniveau en geen toegestane schaalwaarden: een directe reproductie met een extra veld of scale=42 retourneert voorstellen zonder foutreden, waardoor schema-ongeldige Claude-uitvoer toch tot gereed en gedeeltelijke writes kan leiden terwijl Meetbare acce…
+  - hoog: Acceptatiestap 1 vereist de productie-image aimm-dev-backend en stap 2 de CLI van de host buiten een live verify-script, wat strijdig is met de verplichte acceptatiegrens van branchcode in de eigen acceptatieomgeving of een genoemd live-script met een wegwerpproject, zodat deze letterlijk voorgesch…
+  - Tegelijk met de controles (item #2155): controles green in 179 s, review in 218 s
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `c3eaa353ee84`, spec `4c80c001704a`, bevindingen: 1
+  - kritiek: De Claude-loginproef start de CLI met de volledige api-omgeving, inclusief DATABASE\_URL met wachtwoord, AIMM\_API\_KEY en EODHD\_API\_KEY (compose.yaml:70-89), waardoor iedere live-proef de beschermde invariant schendt dat het CLI-proces uitsluitend zijn eigen login als geheim krijgt; gebruik ook hier …
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `8b3577edb285`, spec `4c80c001704a`, bevindingen: 2
+  - kritiek: De versiecontroles starten beide CLI’s met de volledige api-omgeving, inclusief DATABASE\_URL, AIMM\_API\_KEY, EODHD\_API\_KEY en het Claude-token, waardoor het updatecommando de beschermde invariant schendt dat elk CLI-proces uitsluitend zijn eigen login als geheim krijgt; gebruik ook hier een explicie…
+  - hoog: Ook met --provider claude verplicht het script het externe volume aimm-codex, waardoor de aangeboden Claude-proef op een Engine zonder Codex-volume al bij de eerste api-container faalt ondanks een geldig Claude-token; koppel het externe loginvolume alleen wanneer Codex is geselecteerd.
+  - Tegelijk met de controles (item #2167): controles green in 159 s, review in 195 s
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `c4c0c026f25d`, spec `4c80c001704a`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2172): controles green in 195 s, review in 132 s
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `e22af378151d`, spec `4c80c001704a`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2181): controles green in 201 s, review in 109 s
+
+### Acceptatieproeven
+
+- Versie `0b9057772e0d`: AFKEUREN
+  - P1-F1: Expected: Beide logincontroles slagen vóór de import. Beide providers bewijzen de vier vereiste waarden. De nieuwste CLI-versies draaien. Het script eindigt met exitstatus 0, zonder geheimen in logs. Observed: Beide logincontroles slagen. De import gebruikt één betaalde EODHD-request en krijgt HTTP…
+- Versie `6be71014befa`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-17 01:23:52: herstelbudget verhoogd naar 4; instructie voor de bouwer: Herstel alleen P1-F1 in scripts/verify-documentcijfers-live.sh: de controle per provider eist dat de vier vereiste waarden (bedrag, periode en toegestane pagina) voorkomen onder de waarnemingen met de run\_id van die run; extra geaccepteerde waarden zijn toegestaan. Verander verder niets. Draai daar…
+- 2026-11-17 01:36:11: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

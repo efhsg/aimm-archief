@@ -13,7 +13,7 @@ koppelt nu `aimm-codex` op de agent-Engine.
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
 live-proef. Daarna aangescherpt na drie specreviews (AP, AP2, AP3) en een eigen toets op
 16 en 17 november; de rapporten staan onder `artifacts/spec-review/ai-providers/`.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 **Referentie:** PromptManager, `yii/services/ai/providers/ClaudeCliProvider.php`
 (`buildCommand`, `getProcessEnv`) en `ClaudeUsageIdentity.php` (`unsupported`).
 
