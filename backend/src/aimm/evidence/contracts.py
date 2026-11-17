@@ -1242,13 +1242,15 @@ DisputableSource = Literal["esef", "eodhd"]
 # van een afgesloten boekjaar waarvan de vier kwartalen binnen de afrondingsmarge optellen
 # tot een getelde jaarwaarde van ESEF of een document (de jaarsom). Bronregel esef-leidend-5:
 # ook een documentjaar zonder ESEF- of EODHD-waarde, en documentkwartalen via dezelfde
-# jaarsom, ook boven afwijkende EODHD-kwartalen. `afgeleid` (bronregel esef-leidend-4): een
-# kwartaal zonder waarde van een niet-negatief begrip is nul, omdat de aanwezige kwartalen
-# binnen de marge al optellen tot zo'n jaarwaarde. Niet opgeslagen: de status wordt bij elk
-# lezen afgeleid.
+# jaarsom, ook boven afwijkende EODHD-kwartalen. Bronregel esef-leidend-6: per kwartaal de
+# beste waarde (bevestigd, document of EODHD) via dezelfde jaarsom, minstens één uit een
+# document; dan mag ook een leidend EODHD-jaar het anker zijn. `afgeleid` (bronregel
+# esef-leidend-4): een kwartaal zonder waarde van een niet-negatief begrip is nul, omdat de
+# aanwezige kwartalen binnen de marge al optellen tot zo'n jaarwaarde. Niet opgeslagen: de
+# status wordt bij elk lezen afgeleid.
 ConfirmationStatus = Literal["conflict", "bevestigd", "leidend", "één bron", "afgeleid"]
 # De versie van de bronregel; staat bij elk nieuw snapshot in de volledigheids-JSON.
-SOURCE_RULE = "esef-leidend-5"
+SOURCE_RULE = "esef-leidend-6"
 # De ene rekenrelatie op opgeslagen ESEF-filings, en de begrippen die zij blokkeert.
 CHECK_RELATION = "omzet_kostprijs_brutomarge"
 CHECKED_CONCEPTS = ("netto_omzet", "brutomarge")

@@ -47,6 +47,10 @@ afwijkingen, met reden:
   ook een automatisch uit een kwartaalbericht of jaarverslag gelezen waarde. Dat vervangt
   voor tabellen de MVP-regel "geen automatische interpretatie van tabellen".
 
+- Gemengde kwartalen (sinds versie 10, bronregel esef-leidend-6): per kwartaal de beste
+  waarde (bevestigd, document of EODHD) telt via de jaarsom als minstens één uit een document
+  komt, ook op een leidend EODHD-jaar.
+
 Verhoog `CATALOG_VERSION` bij elke inhoudelijke wijziging van de catalogus.
 """
 
@@ -60,7 +64,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 9
+CATALOG_VERSION = 10
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
