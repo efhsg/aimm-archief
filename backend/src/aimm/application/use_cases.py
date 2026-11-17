@@ -15,6 +15,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from aimm.backups.api import Backups
@@ -35,6 +36,7 @@ from aimm.evidence.api import (
     EodhdPort,
     Evidence,
     FigureReader,
+    ReportFinder,
     ReportingSource,
     SearchPort,
     WebSource,
@@ -54,6 +56,8 @@ from aimm.evidence.contracts import (
     FIGURE_SOURCE_TYPES,
     PROVIDER,
     REPORT_MAX_AGE,
+    REPORT_SEARCH_MAX_CANDIDATES,
+    REPORT_SEARCH_REASON_MAX_LENGTH,
     Choice,
     ChoiceInput,
     CombinationKey,
@@ -84,6 +88,7 @@ from aimm.evidence.contracts import (
     ImportTarget,
     InstrumentMatch,
     InvalidDeliveryError,
+    InvalidDocumentError,
     ManualObservation,
     MarketSummary,
     MissingProviderIdentifierError,
@@ -93,16 +98,24 @@ from aimm.evidence.contracts import (
     PeriodProposal,
     PreparedDocument,
     QuarterProposal,
+    ReportCandidate,
+    ReportCandidateOutcome,
+    ReportCandidateResult,
     ReportDataset,
     ReportDelivery,
+    ReportFinding,
     ReportingIdentifier,
     ReportingSourceUnavailableError,
     ReportOutcome,
     ReportsContent,
+    ReportSearch,
+    ReportSearchRequest,
     ReportsStatus,
     Snapshot,
     SnapshotMade,
     SourceListings,
+    WebSourceRefusedError,
+    WebSourceUnavailableError,
 )
 from aimm.securities.api import Securities
 from aimm.securities.contracts import (
@@ -141,6 +154,9 @@ class Dossier:
 type OpenDossier = Callable[[], AbstractContextManager[Dossier]]
 
 _logger = logging.getLogger(__name__)
+# De begrensde lengte van URL en periode van een kandidaat in een zoekrun.
+_URL_MAX_LENGTH = 2048
+_PERIOD_MAX_LENGTH = 100
 
 
 DEMO_SECURITY = FictitiousSecuritySeed(
@@ -819,7 +835,13 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
         listings = _source_listings(security, clock())
         with open_evidence() as evidence:
             found = evidence.figure_request(
-                security.company_id, security_id, document_id, run_id, listings, clock()
+                security.company_id,
+                security_id,
+                document_id,
+                run_id,
+                listings,
+                clock(),
+                security.company_name,
             )
         if isinstance(found, str):
             reading = FigureReading(None, None, reason=found)
@@ -876,6 +898,202 @@ def _read_figures(reader: FigureReader, request: FigureRequest) -> FigureReading
         return FigureReading(
             None, None, reason=f"onverwachte fout bij het lezen ({type(error).__name__})"
         )
+
+
+# --- Rapporten zoeken (rapporten-zoeken) ------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ReportSearchDone:
+    """De afgeronde zoekrun (None als hij is ingehaald) en de nieuw toegevoegde documenten,
+    elk met zijn extractie `bezig`; de aanroeper start daarna extractie en figure-run."""
+
+    search: ReportSearch | None
+    added: tuple[Document, ...]
+
+
+def start_report_search(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    provider: FigureProvider,
+    now: datetime,
+) -> ReportSearch:
+    """Start een zoekrun in één korte transactie, met de perioden die nu open zijn; een
+    lopende zoekrun is daarmee ingehaald. Alleen lokaal lezen. Zonder open periode is de
+    zoekrun meteen `gereed`; anders start de aanroeper daarna `run_report_search`."""
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    listings = _source_listings(security, now)
+    with open_evidence() as evidence:
+        return evidence.start_report_search(
+            security_id, security.company_id, listings, provider, now
+        )
+
+
+def report_search(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID
+) -> ReportSearch | None:
+    """De laatst gestarte zoekrun van dit aandeel, als die er is."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.report_search(security_id)
+
+
+def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag en zoeker blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    storage: DocumentStorage,
+    file_lock: DocumentFileLock,
+    web: WebSource,
+    finder: ReportFinder,
+    security_id: UUID,
+    run_id: UUID,
+    clock: Clock,
+) -> ReportSearchDone:
+    """Zoek, verwerk de kandidaten en rond de zoekrun af.
+
+    De zoekbeurt en elk ophalen lopen buiten een transactie. De CLI noemt alleen URL's; AIMM
+    haalt een kandidaat zelf op via `add_document_from_url`, met het brontype van de
+    kandidaat. Per kandidaat, in volgorde: alleen `https`, een gevraagde periode en een URL
+    die nog niet bij een document van dit aandeel hoort; anders overgeslagen met reden. Een
+    fout van `WebSource` (of een ongeldig document) slaat de kandidaat over met die reden;
+    dezelfde inhoud telt als al aanwezig. Hooguit `REPORT_SEARCH_MAX_CANDIDATES` kandidaten
+    worden verwerkt; elke volgende krijgt "grens bereikt", zonder webrequest.
+
+    Alleen de laatst gestarte zoekrun schrijft: vóór elk ophalen en bij elke uitkomst wordt
+    dat gecontroleerd; een ingehaalde zoekrun stopt zonder verder iets vast te leggen of toe
+    te voegen. Een onverwachte fout eindigt in `mislukt`; faalt ook dat vastleggen, dan komt
+    de fout naar de aanroeper en blijft de zoekrun `bezig`.
+    """
+    added: list[Document] = []
+    try:
+        with open_securities() as securities:
+            security = securities.get_security(security_id)
+        with open_evidence() as evidence:
+            running = evidence.running_report_search(security_id, run_id)
+        if running is None:
+            return ReportSearchDone(None, ())
+        search = running[0]
+        finding = _find_reports(
+            finder, ReportSearchRequest(security.company_name, security.isin, search.periods)
+        )
+        if finding.reason is not None:
+            with open_evidence() as evidence:
+                finished = evidence.finish_report_search(
+                    security_id, run_id, finding.cli_version, finding.model, finding.reason, clock()
+                )
+            return ReportSearchDone(finished, ())
+        asked = {period.label for period in search.periods}
+        processed = 0
+        for candidate in finding.candidates:
+            document: DocumentAdded | None = None
+            if processed >= REPORT_SEARCH_MAX_CANDIDATES:
+                result = _candidate_result(
+                    candidate,
+                    "grens bereikt",
+                    f"hooguit {REPORT_SEARCH_MAX_CANDIDATES} kandidaten per zoekrun",
+                )
+            else:
+                processed += 1
+                with open_evidence() as evidence:
+                    state = evidence.running_report_search(security_id, run_id)
+                if state is None:
+                    return ReportSearchDone(None, tuple(added))
+                refusal = _candidate_refusal(candidate, asked, state[1])
+                if refusal is not None:
+                    result = _candidate_result(candidate, "overgeslagen", refusal)
+                else:
+                    result, document = _fetch_candidate(
+                        lambda url, kind: add_document_from_url(
+                            open_securities,
+                            open_evidence,
+                            storage,
+                            file_lock,
+                            web,
+                            security_id,
+                            url,
+                            kind,
+                            None,
+                            clock(),
+                        ),
+                        candidate,
+                    )
+            with open_evidence() as evidence:
+                recorded = evidence.record_report_candidate(security_id, run_id, result)
+            if document is not None and document.created:
+                added.append(document.document)
+            if recorded is None:
+                return ReportSearchDone(None, tuple(added))
+        with open_evidence() as evidence:
+            finished = evidence.finish_report_search(
+                security_id, run_id, finding.cli_version, finding.model, None, clock()
+            )
+        return ReportSearchDone(finished, tuple(added))
+    except Exception as error:
+        with open_evidence() as evidence:
+            finished = evidence.finish_report_search(
+                security_id,
+                run_id,
+                None,
+                None,
+                f"uitkomst niet vastgelegd ({type(error).__name__})",
+                clock(),
+            )
+        return ReportSearchDone(finished, tuple(added))
+
+
+def _find_reports(finder: ReportFinder, request: ReportSearchRequest) -> ReportFinding:
+    """De zoekbeurt; een onverwachte fout wordt een uitkomst met reden."""
+    try:
+        return finder.find(request)
+    except Exception as error:
+        return ReportFinding(
+            None, None, reason=f"onverwachte fout bij het zoeken ({type(error).__name__})"
+        )
+
+
+def _fetch_candidate(
+    fetch: Callable[[str, str], DocumentAdded], candidate: ReportCandidate
+) -> tuple[ReportCandidateResult, DocumentAdded | None]:
+    """Haal de kandidaat op en voeg hem toe; een fout van de webbron of een ongeldig document
+    slaat hem over met die reden, dezelfde inhoud telt als al aanwezig."""
+    try:
+        document = fetch(candidate.url, candidate.source_type)
+    except (WebSourceRefusedError, WebSourceUnavailableError, InvalidDocumentError) as error:
+        return _candidate_result(candidate, "overgeslagen", str(error)), None
+    outcome: ReportCandidateOutcome = "toegevoegd" if document.created else "al aanwezig"
+    return _candidate_result(candidate, outcome, None, document.document.id), document
+
+
+def _candidate_refusal(
+    candidate: ReportCandidate, asked: set[str], known: frozenset[str]
+) -> str | None:
+    """De reden om een kandidaat over te slaan zonder webrequest; None als hij mag."""
+    if urlsplit(candidate.url).scheme.lower() != "https":
+        return "geen https-adres"
+    if candidate.period not in asked:
+        return f"periode {candidate.period[:40]!r} is niet gevraagd"
+    if candidate.url in known:
+        return "deze URL hoort al bij een document van dit aandeel"
+    return None
+
+
+def _candidate_result(
+    candidate: ReportCandidate,
+    outcome: ReportCandidateOutcome,
+    reason: str | None,
+    document_id: UUID | None = None,
+) -> ReportCandidateResult:
+    """De uitkomst met URL en periode in een begrensde lengte; de reden zonder paginatekst."""
+    return ReportCandidateResult(
+        candidate.url[:_URL_MAX_LENGTH],
+        candidate.period[:_PERIOD_MAX_LENGTH],
+        outcome,
+        None if reason is None else reason[:REPORT_SEARCH_REASON_MAX_LENGTH],
+        document_id,
+    )
 
 
 def document_passage(

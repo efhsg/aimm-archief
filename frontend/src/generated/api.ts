@@ -388,6 +388,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/report-searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Report Search
+         * @description Start een zoekrun, ook als er al een loopt; die is daarmee ingehaald. Antwoordt met
+         *     `bezig` (of meteen `gereed` met "niets te zoeken"); zoeken en ophalen lopen op de
+         *     achtergrond.
+         */
+        post: operations["start_report_search_api_v1_securities__security_id__report_searches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/report-searches/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest Report Search
+         * @description De laatst gestarte zoekrun; leeg als er nooit is gezocht.
+         */
+        get: operations["latest_report_search_api_v1_securities__security_id__report_searches_latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/documents/{document_id}/extraction": {
         parameters: {
             query?: never;
@@ -2206,6 +2248,26 @@ export interface components {
             name: string;
         };
         /**
+         * ReportCandidateResponse
+         * @description De uitkomst van één kandidaat: `reason` bij overgeslagen of grens bereikt,
+         *     `document_id` bij toegevoegd of al aanwezig.
+         */
+        ReportCandidateResponse: {
+            /** Url */
+            url: string;
+            /** Period */
+            period: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "toegevoegd" | "al aanwezig" | "overgeslagen" | "grens bereikt";
+            /** Reason */
+            reason: string | null;
+            /** Document Id */
+            document_id: string | null;
+        };
+        /**
          * ReportImport
          * @description De import van één rapportage, met de vindplaats van het origineel.
          *
@@ -2283,6 +2345,29 @@ export interface components {
             error?: string | null;
         };
         /**
+         * ReportPeriodResponse
+         * @description Een gevraagde periode van een zoekrun.
+         */
+        ReportPeriodResponse: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "boekjaar" | "kwartaal";
+            /** Label */
+            label: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+        };
+        /**
          * ReportReference
          * @description Een gedeponeerde rapportage: bron-ID, periode-einde, registratie en vindplaats.
          *
@@ -2309,6 +2394,47 @@ export interface components {
             data_location?: string | null;
             /** Error Count */
             error_count?: number | null;
+        };
+        /**
+         * ReportSearchResponse
+         * @description De laatst gestarte zoekrun van een aandeel (rapporten-zoeken): status, gevraagde
+         *     perioden en per kandidaat de uitkomst, in volgorde; tijdens `bezig` groeit die lijst.
+         *     `reason` bij `mislukt`, of een toelichting bij `gereed` ("niets te zoeken"). De
+         *     provider staat vast vanaf de start; CLI-versie en model na de beurt.
+         */
+        ReportSearchResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "bezig" | "gereed" | "mislukt";
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "codex" | "claude";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Cli Version */
+            cli_version: string | null;
+            /** Model */
+            model: string | null;
+            /** Periods */
+            periods: components["schemas"]["ReportPeriodResponse"][];
+            /** Candidates */
+            candidates: components["schemas"]["ReportCandidateResponse"][];
         };
         /**
          * ReportingIdentifier
@@ -4062,6 +4188,110 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    start_report_search_api_v1_securities__security_id__report_searches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportSearchResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    latest_report_search_api_v1_securities__security_id__report_searches_latest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportSearchResponse"] | null;
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

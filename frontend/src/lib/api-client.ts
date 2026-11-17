@@ -19,6 +19,8 @@ export type DocumentSource = components["schemas"]["DocumentSourceRequest"];
 export type DocumentSourceType = DocumentInfo["source_type"];
 export type DocumentExtraction = components["schemas"]["ExtractionResponse"];
 export type FigureRun = components["schemas"]["FigureRunResponse"];
+export type ReportSearch = components["schemas"]["ReportSearchResponse"];
+type ReportCandidate = components["schemas"]["ReportCandidateResponse"];
 export type DocumentOrigin = components["schemas"]["DocumentOriginResponse"];
 export type PassageSearch = components["schemas"]["PassageSearchResponse"];
 export type PassageHit = components["schemas"]["PassageHitResponse"];
@@ -679,6 +681,48 @@ export async function startFigures(
 ): Promise<FigureRun> {
   const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}/figures`;
   return parseFigureRun(await requestJson(path, signal, { method: "POST" }));
+}
+
+const REPORT_OUTCOMES: readonly ReportCandidate["outcome"][] = [
+  "toegevoegd", "al aanwezig", "overgeslagen", "grens bereikt",
+];
+const PERIOD_KINDS: readonly ReportSearch["periods"][number]["kind"][] = ["boekjaar", "kwartaal"];
+
+function parseReportSearch(value: unknown): ReportSearch {
+  const item = record(value);
+  return {
+    id: text(item.id), status: pick(FIGURE_STATUSES, item.status),
+    provider: pick(FIGURE_PROVIDERS, item.provider), started_at: text(item.started_at),
+    finished_at: nullableText(item.finished_at), reason: nullableText(item.reason),
+    cli_version: nullableText(item.cli_version), model: nullableText(item.model),
+    periods: list(item.periods, (entry) => {
+      const period = record(entry);
+      return { kind: pick(PERIOD_KINDS, period.kind), label: text(period.label),
+        start: text(period.start), end: text(period.end) };
+    }),
+    candidates: list(item.candidates, (entry) => {
+      const candidate = record(entry);
+      return { url: text(candidate.url), period: text(candidate.period),
+        outcome: pick(REPORT_OUTCOMES, candidate.outcome), reason: nullableText(candidate.reason),
+        document_id: nullableText(candidate.document_id) };
+    }),
+  };
+}
+
+function reportSearchesPath(securityId: string): string {
+  return `/api/v1/securities/${encodeURIComponent(securityId)}/report-searches`;
+}
+
+// Rapporten zoeken (rapporten-zoeken): een nieuwe zoekrun, meteen `bezig` (of `gereed` als er
+// niets te zoeken is); zoeken en ophalen lopen in de API op de achtergrond. Eén poging.
+export async function startReportSearch(securityId: string, signal: AbortSignal): Promise<ReportSearch> {
+  return parseReportSearch(await requestJson(reportSearchesPath(securityId), signal, { method: "POST" }));
+}
+
+// De laatst gestarte zoekrun; null als er nooit is gezocht.
+export async function latestReportSearch(securityId: string, signal: AbortSignal): Promise<ReportSearch | null> {
+  const body = await requestJson(`${reportSearchesPath(securityId)}/latest`, signal);
+  return body === null ? null : parseReportSearch(body);
 }
 
 // De bestaande route nummert zowel fysieke PDF-pagina's als tekstpassages vanaf 1.

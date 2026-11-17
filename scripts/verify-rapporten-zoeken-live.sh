@@ -1,0 +1,293 @@
+#!/bin/sh
+# Live-proef rapporten zoeken (rapporten-zoeken), alleen op aanvraag, in een eigen
+# wegwerpproject met de code van deze werkboom; nooit aimm-dev. Codex zoekt en leest met het
+# externe volume `aimm-codex` (de device-login); Claude zoekt met CLAUDE_CODE_OAUTH_TOKEN uit de
+# omgeving. Vóór de betaalde import controleert het de login van beide providers, zoals
+# verify-documentcijfers-live.sh.
+#
+# 1. Maakt Ahold Delhaize aan (esef 724500C9GNBV20UYRX36, eodhd AD.AS), importeert ESEF-filing
+#    23719 (gratis) en de EODHD-fundamentals (één betaalde data-request), legt de boekjaren
+#    2025 en 2024 vast en bevestigt hun kwartalen.
+# 2. Start met Codex "Rapporten zoeken" via de API en wacht op de zoekrun, de extracties en de
+#    figure-runs van de toegevoegde documenten (hoogstens twee uur).
+# 3. Toont per kandidaat URL, periode en uitkomst, en per figure-run status en aantallen.
+# 4. Controleert Meetbare acceptatie 6: de kwartaalberichten 2025-Q1 tot en met 2025-Q4 zijn
+#    toegevoegd, elk met een geslaagde naamcontrole (figure-run `gereed`); de figure-run van elk
+#    levert resultaat_voor_belasting voor zijn kwartaal met het vastgelegde bedrag en de pagina
+#    (alleen waarnemingen met de run_id van die run); daarna is resultaat_voor_belasting voor
+#    2025-Q1 tot en met 2025-Q4 bruikbaar.
+# 5. Doet per provider (Codex en Claude) één zoekbeurt voor 2025-Q3, zonder extra import, en
+#    toont provider, CLI-versie en kandidaten; elk levert ten minste één geldige kandidaat
+#    (https en de gevraagde periode).
+# Tot slot: geen sleutel of token in een log. Met --keep blijft het wegwerpproject draaien en
+# toont het script de URL van het dossier.
+#
+# De bedragen (€ miljoen, kolom van het kwartaal zelf) las de bouwer op 17 november 2026 uit de
+# interim reports op aholddelhaize.com (pdftotext -layout): "Income before income taxes"
+# Q1 723 (p. 10), Q2 691 (p. 11), Q3 748 (p. 12), Q4 733 (p. 13); samen 2.895, gelijk aan het
+# boekjaar 2025.
+#
+# Gebruik:
+#   EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-rapporten-zoeken-live.sh [--keep]
+#       Ruim na --keep op met sh scripts/verify-cleanup.sh --apply --max-age 0.
+# Log: artifacts/verify-rapporten-zoeken-live-<UTC>.log.
+set -u
+mode=proef
+case ${1:-} in
+    "") ;;
+    --keep) mode=keep ;;
+    *) echo 'Gebruik: sh scripts/verify-rapporten-zoeken-live.sh [--keep]' >&2; exit 2 ;;
+esac
+codex_volume=aimm-codex
+live_key=${EODHD_API_KEY:-}
+live_token=${CLAUDE_CODE_OAUTH_TOKEN:-}
+if [ -z "$live_key" ]; then
+    echo "Geweigerd: EODHD_API_KEY ontbreekt in de omgeving; er is niets gestart." >&2
+    exit 2
+fi
+if [ -z "$live_token" ]; then
+    echo "Geweigerd: CLAUDE_CODE_OAUTH_TOKEN ontbreekt in de omgeving; er is niets gestart." >&2
+    exit 2
+fi
+if ! docker volume inspect "$codex_volume" >/dev/null 2>&1; then
+    echo "Geweigerd: het volume $codex_volume ontbreekt; maak eerst de login met" \
+        "sh scripts/verify-documentcijfers-live.sh --login." >&2
+    exit 2
+fi
+verify_name=verify-rapporten-zoeken-live
+. "$(dirname "$0")/verify-lib.sh"
+# verify-lib.sh wist geërfde variabelen; de sleutel gaat alleen via `-e` naar de import, het
+# token alleen naar de dienst api (compose.yaml).
+EODHD_API_KEY=$live_key
+CLAUDE_CODE_OAUTH_TOKEN=$live_token
+AIMM_CODEX_VOLUME=$codex_volume
+AIMM_CODEX_EXTERNAL=true
+AIMM_AI_PROVIDER=codex
+export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_CODEX_VOLUME AIMM_CODEX_EXTERNAL AIMM_AI_PROVIDER
+unset AIMM_CLAUDE_MODEL AIMM_CODEX_VERSION AIMM_CLAUDE_VERSION
+
+# Logincontrole met een vaste, minimale omgeving, zoals in de adapters.
+cli_path=/usr/local/bin:/usr/bin:/bin
+codex_env="env -i PATH=$cli_path HOME=/data/codex CODEX_HOME=/data/codex"
+claude_ok_code='
+import os, tempfile
+home, config, work = (tempfile.mkdtemp() for _ in range(3))
+os.chdir(work)
+env = {"PATH": "'$cli_path'", "HOME": home, "CLAUDE_CONFIG_DIR": config,
+       "CLAUDE_CODE_OAUTH_TOKEN": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")}
+argv = ["claude", "-p", "Antwoord alleen: ok", "--tools", "", "--strict-mcp-config",
+        "--no-session-persistence", "--setting-sources", "", "--disable-slash-commands"]
+os.execvpe("claude", argv, env)
+'
+
+lei=724500C9GNBV20UYRX36
+code=AD.AS
+filing=23719
+body='{"company_name":"Koninklijke Ahold Delhaize N.V.","name":"Ahold Delhaize","isin":"NL0011794037","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"AD","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"esef","code":"'$lei'","valid_from":"2026-01-01"},{"provider":"eodhd","code":"'$code'","valid_from":"2026-01-01"}]}]}'
+
+create_code='
+import json, os, sys, urllib.request
+request = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities",
+    data=sys.argv[1].encode(), method="POST", headers={"Content-Type": "application/json",
+    "Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
+with urllib.request.urlopen(request, timeout=10) as answer:
+    print("EFFECT", json.load(answer)["id"])
+'
+
+# De API van het dossier, met de sleutel van de API-container. argv[1] is het effect-ID.
+# Elke uitvoerregel komt uit JSON-velden, met | tussen de velden.
+#   kwartalen  bevestigt elk kwartaalvoorstel: "BEVESTIGD|<n met 200>|<n voorstellen>"
+#   zoeken     start "Rapporten zoeken" en wacht tot de zoekrun, de extracties en de
+#              figure-runs van de toegevoegde documenten klaar zijn (hoogstens twee uur):
+#              "ZOEKRUN|<status>|<provider>|<cli-versie>|<model>|<reden>",
+#              "GEVRAAGD|<perioden>", per kandidaat
+#              "KANDIDAAT|<periode>|<uitkomst>|<document-id>|<url>|<reden>" en per document
+#              met een figure-run
+#              "RUN|<document-id>|<run-id>|<status>|<geaccepteerd>|<afgewezen>|<reden>"
+#   waarden    per regel "REGEL|<begrip>|<periode>|<status>|<ja/nee bruikbaar>" en per actieve
+#              automatische waarde "WAARDE|<document-id>|<run-id>|<begrip>|<periode>|
+#              <waarde>|<valuta>|p. <positie>"
+api_code='
+import json, os, sys, time, urllib.error, urllib.request
+from decimal import Decimal
+security_id, command = sys.argv[1], sys.argv[2]
+base = "http://127.0.0.1:8000/api/v1/securities/" + security_id
+headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+def call(method, path, body=None):
+    request = urllib.request.Request(base + path, method=method, headers=headers
+        | ({} if body is None else {"Content-Type": "application/json"}),
+        data=None if body is None else json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(request, timeout=180) as answer:
+            return answer.status, json.load(answer)
+    except urllib.error.HTTPError as error:
+        return error.code, json.load(error)
+def line(*fields):
+    print("|".join("-" if f is None else str(f) for f in fields), flush=True)
+def plain(value):
+    return format(Decimal(value).normalize(), "f")
+if command == "kwartalen":
+    status, body = call("GET", "/fiscal-calendar")
+    proposals = body["quarter_proposals"]
+    confirmed = 0
+    for proposal in proposals:
+        answer, _ = call("POST", "/fiscal-calendar", {"kind": "kwartaal", "label": proposal["label"],
+            "start": proposal["start"], "end": proposal["end"]})
+        confirmed += answer == 200
+    line("BEVESTIGD", confirmed, len(proposals))
+elif command == "zoeken":
+    status, search = call("POST", "/report-searches")
+    if status != 202:
+        sys.exit("zoeken niet gestart: HTTP " + str(status) + " " + json.dumps(search))
+    deadline = time.monotonic() + 7200
+    while True:
+        _, search = call("GET", "/report-searches/latest")
+        _, documents = call("GET", "/documents")
+        added = {c["document_id"] for c in search["candidates"] if c["outcome"] == "toegevoegd"}
+        busy = search["status"] == "bezig" or any(
+            d["id"] in added and (d["extraction"] is None or d["extraction"]["status"] == "bezig"
+                or (d["extraction"]["status"] == "gereed"
+                    and (d["figures"] is None or d["figures"]["status"] == "bezig")))
+            for d in documents)
+        if not busy or time.monotonic() > deadline:
+            break
+        time.sleep(15)
+    line("ZOEKRUN", search["status"], search["provider"], search["cli_version"], search["model"],
+        search["reason"])
+    line("GEVRAAGD", ",".join(p["label"] for p in search["periods"]))
+    for c in search["candidates"]:
+        line("KANDIDAAT", c["period"], c["outcome"], c["document_id"], c["url"], c["reason"])
+    for d in documents:
+        run = d["figures"]
+        if d["id"] in added and run is not None:
+            line("RUN", d["id"], run["id"], run["status"], run["accepted"], run["rejected"],
+                run["reason"])
+elif command == "waarden":
+    status, body = call("GET", "/confirmation")
+    for row in body["rows"]:
+        period = row["period"]["label"] if row["period"] else row["on_date"]
+        line("REGEL", row["concept"], period, row["status"], "ja" if row["usable"] else "nee")
+        for value in row["values"]:
+            observation = value["observation"]
+            if observation and observation["figure"] and observation["withdrawn_at"] is None:
+                line("WAARDE", observation["document_id"], observation["figure"]["run_id"],
+                    observation["concept"], observation["period_label"], plain(observation["value"]),
+                    observation["currency"], "p. " + str(observation["position"]))
+'
+api() { run dc exec -T api python -c "$api_code" "$security_id" "$@" || fail "API-hulp $1 exit $rc"; }
+
+# Eén zoekbeurt met de adapter van provider $1 voor 2025-Q3, zonder import of opslag:
+# "BEURT|<provider>|<cli-versie>|<model>|<reden>" en per kandidaat
+# "BEURTKANDIDAAT|<periode>|<brontype>|<url>".
+probe_code='
+import sys
+from datetime import date
+from pathlib import Path
+from aimm.application.bootstrap import report_finder
+from aimm.application.config import Settings, load_ai_settings
+from aimm.evidence.contracts import ReportPeriod, ReportSearchRequest
+finder = report_finder(Settings(database_url="postgresql+psycopg://niet.gebruikt/aimm"), load_ai_settings())
+request = ReportSearchRequest("Koninklijke Ahold Delhaize N.V.", "NL0011794037",
+    (ReportPeriod("kwartaal", "2025-Q3", date(2025, 7, 14), date(2025, 10, 5)),))
+found = finder.find(request)
+print("|".join(str(f or "-") for f in ("BEURT", finder.provider, found.cli_version, found.model, found.reason)))
+for c in found.candidates:
+    print("|".join(("BEURTKANDIDAAT", c.period, c.source_type, c.url)))
+'
+
+expect_line() { grep -qxF -- "$1" "$out" || fail "verwacht als regel in uitvoer: $1"; }
+
+source_commit start
+
+begin "Wegwerpproject en images"
+create_project
+must dc build db api
+[ "$mode" != keep ] || must dc build web
+
+begin "Logins met de image van deze werkboom, vóór de betaalde import"
+run dc run --rm --no-deps -T api $codex_env codex login status || fail "Codex-login ongeldig: codex login status exit $rc"
+grep -qF 'Logged in using ChatGPT' "$out" || fail "Codex-login ongeldig: verwacht 'Logged in using ChatGPT'"
+run dc run --rm --no-deps -T api python -c "$claude_ok_code" ||
+    fail "Claude-login ongeldig: claude -p exit $rc; maak een nieuw token met claude setup-token"
+grep -qixE 'ok\.?' "$out" || fail "Claude-login ongeldig: verwacht 'ok'"
+
+begin "Database, migratie, API en effect $code met esef-identifier $lei"
+must dc up -d --wait db
+must dc run --rm -T migrate
+must dc up -d --wait api
+run dc exec -T api python -c "$create_code" "$body" || fail "effect niet aangemaakt"
+security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
+[ -n "$security_id" ] || fail "geen effect-ID"
+
+begin "Import van ESEF-filing $filing (gratis) en EODHD-fundamentals (één data-request)"
+run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" || fail "import esef exit $rc"
+run dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset fundamentals ||
+    fail "import fundamentals exit $rc"
+
+begin "Kalender: boekjaren 2025 en 2024 vastleggen, kwartaalvoorstellen bevestigen via de API"
+run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2025 \
+    --begin 2024-12-30 --einde 2025-12-28 --eodhd 2025-12-31 --bron "ESEF filing $filing" ||
+    fail "vastleggen 2025 exit $rc"
+run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2024 \
+    --begin 2024-01-01 --einde 2024-12-29 --bron "ESEF filing $filing" ||
+    fail "vastleggen 2024 exit $rc"
+api kwartalen
+expect_line "BEVESTIGD|8|8"
+
+begin "Rapporten zoeken met Codex; wachten op zoekrun, extracties en figure-runs"
+api zoeken
+expect_regex "^ZOEKRUN\|gereed\|codex\|[^|-][^|]*\|[^|-][^|]*\|-$"
+grep -E '^(GEVRAAGD|KANDIDAAT|RUN)\|' "$out" | stamp
+search_out=$(cat "$out")
+
+begin "Waarden van de figure-runs van de kwartaalberichten 2025"
+api waarden
+grep -E '^WAARDE\|' "$out" | stamp
+# Per kwartaal: het toegevoegde document, zijn geslaagde figure-run (naamcontrole geslaagd) en
+# resultaat_voor_belasting met het bedrag en de pagina, alleen uit die run.
+for expected in "Q1 723000000 10" "Q2 691000000 11" "Q3 748000000 12" "Q4 733000000 13"; do
+    set -- $expected
+    period=2025-$1
+    document=$(printf '%s\n' "$search_out" | sed -n "s/^KANDIDAAT|$period|toegevoegd|\([0-9a-f-]\{36\}\)|.*$/\1/p" | head -n 1)
+    [ -n "$document" ] || fail "geen kwartaalbericht toegevoegd voor $period"
+    run_line=$(printf '%s\n' "$search_out" | grep "^RUN|$document|" || true)
+    run_id=$(printf '%s' "$run_line" | cut -d '|' -f 3)
+    printf '%s' "$run_line" | grep -qE "^RUN\|$document\|[0-9a-f-]{36}\|gereed\|" ||
+        fail "figure-run van $period niet gereed (naamcontrole of lezen mislukt): ${run_line:-geen run}"
+    grep -q "^WAARDE|$document|$run_id|resultaat_voor_belasting|$period|" "$out" ||
+        fail "resultaat_voor_belasting $period ontbreekt in de run van zijn bericht"
+    if grep "^WAARDE|$document|$run_id|resultaat_voor_belasting|$period|" "$out" |
+        grep -qvxF "WAARDE|$document|$run_id|resultaat_voor_belasting|$period|$2|EUR|p. $3"; then
+        fail "resultaat_voor_belasting $period wijkt af van $2 EUR op p. $3"
+    fi
+    expect_regex "^REGEL\|resultaat_voor_belasting\|$period\|[^|]+\|ja$"
+    say "$period: document $document, run $run_id, resultaat_voor_belasting $2 EUR op p. $3, bruikbaar"
+done
+
+for provider in codex claude; do
+    begin "Eén zoekbeurt met $provider voor 2025-Q3, zonder import"
+    AIMM_AI_PROVIDER=$provider
+    export AIMM_AI_PROVIDER
+    run dc run --rm --no-deps -T api python -c "$probe_code" || fail "zoekbeurt $provider exit $rc"
+    expect_regex "^BEURT\|$provider\|[^|-][^|]*\|[^|-][^|]*\|-$"
+    grep -qE '^BEURTKANDIDAAT\|2025-Q3\|[^|]+\|https://' "$out" ||
+        fail "geen geldige kandidaat van $provider (https en periode 2025-Q3)"
+    say "Provider $provider: $(grep '^BEURT|' "$out" | cut -d '|' -f 3,4 | tr '|' ' ')"
+done
+
+begin "Sleutel en token nergens in log of containerlogs"
+dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
+for secret in "$EODHD_API_KEY" "$CLAUDE_CODE_OAUTH_TOKEN"; do
+    grep -qF -- "$secret" "$out" && fail_without_logs "een sleutel of token staat in een containerlog"
+    grep -qF -- "$secret" "$log" && fail_without_logs "een sleutel of token staat in het verify-log"
+done
+say "Sleutel en token niet gevonden"
+
+source_commit end
+say "VERIFICATIE GESLAAGD: rapporten zoeken bij Ahold Delhaize; resultaat_voor_belasting 2025-Q1 tot en met 2025-Q4 uit de gevonden kwartaalberichten"
+if [ "$mode" = keep ]; then
+    must dc up -d --wait web
+    owned=
+    say "Wegwerpproject $project blijft draaien. Dossier: $origin/aandelen/$security_id#documenten"
+    say "Opruimen: sh scripts/verify-cleanup.sh --apply --max-age 0"
+fi

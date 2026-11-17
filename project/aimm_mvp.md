@@ -171,6 +171,13 @@ notatie heeft. Een geaccepteerde waarde wordt een documentwaarneming met de pagi
 vindplaats en haar bewijs; ze telt volgens `esef-leidend-5`. "Cijfers opnieuw lezen" start een
 nieuwe run, die alleen waarden vervangt waarvoor ze een andere waarde levert.
 
+"Rapporten zoeken" (spec rapporten-zoeken, eerste deel van F5.7) is zo'n expliciete
+onderzoeksactie. Eén klik per aandeel laat een headless beurt met alleen de zoektool van de
+provider de kwartaalberichten en jaarverslagen noemen voor de perioden met een open vereiste
+combinatie. AIMM haalt elke kandidaat zelf op via `WebSource` en voegt hem toe zoals een
+document vanaf een URL; tekstextractie en cijfers lezen volgen vanzelf. Een figure-run leest
+alleen een document waarvan de eerste pagina de naam van de onderneming noemt.
+
 Een document waarnaar nog geen analyse, snapshot, waarneming of andere blijvende
 vastlegging verwijst, mag de eigenaar echt verwijderen. Zodra zo'n verwijzing bestaat,
 wordt het document ingetrokken en niet gewist. De bouwstap die de eerste blijvende

@@ -64,7 +64,7 @@ import itertools
 import json
 import re
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -110,6 +110,8 @@ from aimm.evidence.contracts import (
     PROVIDER,
     REPORT_MAX_AGE,
     REPORT_NORMALIZATION_VERSION,
+    REPORT_SEARCH_MAX_PERIODS,
+    REPORT_SEARCH_REASON_MAX_LENGTH,
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
     SOURCE_RULE,
@@ -188,13 +190,18 @@ from aimm.evidence.contracts import (
     ProviderRequest,
     ProviderResponse,
     QuarterProposal,
+    ReportCandidateResult,
     ReportDataset,
     ReportDelivery,
+    ReportFinding,
     ReportImport,
     ReportingIdentifier,
     ReportingPeriod,
+    ReportPeriod,
     ReportReference,
     ReportsContent,
+    ReportSearch,
+    ReportSearchRequest,
     SearchFailedError,
     Snapshot,
     SnapshotMade,
@@ -205,7 +212,7 @@ from aimm.evidence.contracts import (
     TextExtractionError,
     WebPage,
 )
-from aimm.evidence.figures import check_figure
+from aimm.evidence.figures import check_figure, company_core, names_company
 from aimm.evidence.html_text import (
     HTML_EXTRACTOR,
     HTML_EXTRACTOR_VERSION,
@@ -287,6 +294,21 @@ class FigureReader(Protocol):
     def provider(self) -> FigureProvider: ...
 
     def read(self, request: FigureRequest) -> FigureReading: ...
+
+
+class ReportFinder(Protocol):
+    """Een headless modelbeurt met alleen de zoektool van de provider, die kandidaat-URL's
+    van rapporten noemt (rapporten-zoeken).
+
+    Geen lokale tool, database of leverancier; de CLI haalt zelf niets op. Een verwacht falen
+    (CLI-fout, ontbrekende login, time-out, een schema-ongeldig antwoord, een lokale tool)
+    wordt een uitkomst met reden. Application roept `find` buiten een open transactie aan.
+    """
+
+    @property
+    def provider(self) -> FigureProvider: ...
+
+    def find(self, request: ReportSearchRequest) -> ReportFinding: ...
 
 
 class WebSource(Protocol):
@@ -534,6 +556,26 @@ class _EvidenceStore(Protocol):
     def finish_figure_run(self, run: FigureRun) -> FigureRun:
         """Leg de uitkomst van een run vast: status, einde, reden, versie, model en aantallen."""
         ...
+
+    def lock_report_searches(self, security_id: UUID) -> None:
+        """Wacht op het alleenrecht op het starten van zoekruns van dit effect, tot de commit."""
+        ...
+
+    def report_search_periods(self, security_id: UUID) -> dict[str, datetime]:
+        """Per periodelabel de start van de laatste zoekrun die ernaar vroeg."""
+        ...
+
+    def start_report_search(self, search: ReportSearch) -> ReportSearch:
+        """Zet een lopende zoekrun van dit effect op `mislukt` (ingehaald) en voeg deze toe."""
+        ...
+
+    def open_report_search(self, security_id: UUID, run_id: UUID) -> ReportSearch | None:
+        """De zoekrun als die nog `bezig` is, vergrendeld tot de commit; anders None."""
+        ...
+
+    def update_report_search(self, search: ReportSearch) -> ReportSearch: ...
+
+    def latest_report_search(self, security_id: UUID) -> ReportSearch | None: ...
 
 
 class _DocumentFiles(Protocol):
@@ -1464,6 +1506,31 @@ class _Inputs:
         return with_choices(self.sources(reference_date), self.current)
 
 
+def report_periods(
+    calendar: Iterable[FiscalPeriod],
+    open_labels: Iterable[str],
+    searched: Mapping[str, datetime],
+) -> tuple[ReportPeriod, ...]:
+    """De perioden voor een zoekactie (rapporten-zoeken): de kalenderperioden met een open
+    vereiste combinatie. Eerst de nog nooit gezochte, nieuwste eerst; daarna de eerder
+    gezochte, het langst geleden gezocht eerst. Hooguit `REPORT_SEARCH_MAX_PERIODS`."""
+    wanted = set(open_labels)
+    periods = [p for p in calendar if p.label in wanted]
+    fresh = sorted(
+        (p for p in periods if p.label not in searched),
+        key=lambda p: (p.end, p.start),
+        reverse=True,
+    )
+    known = sorted(
+        (p for p in periods if p.label in searched),
+        key=lambda p: (searched[p.label], -p.end.toordinal(), -p.start.toordinal()),
+    )
+    return tuple(
+        ReportPeriod(p.kind, p.label, p.start, p.end)
+        for p in [*fresh, *known][:REPORT_SEARCH_MAX_PERIODS]
+    )
+
+
 def without_active_figures(
     manual: Iterable[ManualObservation], document_id: UUID
 ) -> tuple[ManualObservation, ...]:
@@ -2027,12 +2094,16 @@ class Evidence:
         run_id: UUID,
         listings: SourceListings,
         now: datetime,
+        company_name: str,
     ) -> FigureRequest | str:
         """De vraag aan het model: de vereiste combinaties die nu niet bruikbaar zijn (uit de
         catalogus en de actuele kalender), met de tekst per pagina of passage. De eigen
         automatische waarden van dit document tellen daarbij niet mee, zodat opnieuw lezen
         ze kan vervangen. Alleen lokaal lezen. Een reden als het document niet te lezen is:
-        geen uitgelezen tekst, of meer dan 300.000 tekens."""
+        geen uitgelezen tekst, of meer dan 300.000 tekens; of als het niet bij de onderneming
+        hoort: de eerste pagina of passage noemt `company_name` niet (`names_company`,
+        rapporten-zoeken). Dat geldt voor elke figure-run, ook op een handmatig toegevoegd
+        document."""
         found = self._store.document(security_id, document_id)
         if found is None:
             raise DocumentNotFoundError
@@ -2044,6 +2115,8 @@ class Evidence:
         pages = self._store.passages(document_id)
         if sum(len(page) for page in pages) > FIGURE_TEXT_MAX_CHARS:
             return f"het document heeft meer dan {FIGURE_TEXT_MAX_CHARS:_} tekens".replace("_", ".")
+        if not pages or not names_company(pages[0], company_name):
+            return f"document hoort niet bij {company_core(company_name)}"
         state = self._state(self._read(company_id, listings, now, document_id), now)
         questions = tuple(
             FigureQuestion(
@@ -2222,6 +2295,90 @@ class Evidence:
                 continue
             accepted.append(candidates[0][1])
         return accepted, rejections
+
+    # --- Rapporten zoeken (rapporten-zoeken) ------------------------------------------------
+
+    def start_report_search(
+        self,
+        security_id: UUID,
+        company_id: UUID,
+        listings: SourceListings,
+        provider: FigureProvider,
+        now: datetime,
+    ) -> ReportSearch:
+        """Een nieuwe zoekrun; een lopende zoekrun van dit effect is daarmee ingehaald en
+        schrijft niets meer. De perioden volgen `report_periods` (alleen lokaal lezen). Zonder
+        open periode eindigt de zoekrun direct `gereed` met "niets te zoeken"."""
+        self._store.lock_report_searches(security_id)
+        state = self._state(self._read(company_id, listings, now), now)
+        open_labels = {
+            row.calendar_label
+            for row in open_requirements(state.calendar, state.overview.rows, now.date())
+            if row.calendar_label is not None
+        }
+        periods = report_periods(
+            state.calendar, open_labels, self._store.report_search_periods(security_id)
+        )
+        search = ReportSearch(uuid4(), security_id, "bezig", now, provider, periods)
+        if not periods:
+            search = replace(search, status="gereed", finished_at=now, reason="niets te zoeken")
+        return self._store.start_report_search(search)
+
+    def report_search(self, security_id: UUID) -> ReportSearch | None:
+        """De laatst gestarte zoekrun van dit effect, als die er is."""
+        return self._store.latest_report_search(security_id)
+
+    def running_report_search(
+        self, security_id: UUID, run_id: UUID
+    ) -> tuple[ReportSearch, frozenset[str]] | None:
+        """De zoekrun als die nog de laatste is en `bezig`, vergrendeld tot de commit, met de
+        URL's (gevraagd en na omleiding) van de documenten van dit effect; anders None."""
+        running = self._store.open_report_search(security_id, run_id)
+        if running is None:
+            return None
+        urls = frozenset(
+            url
+            for document in self._store.documents(security_id)
+            for origin in document.origins
+            for url in (origin.requested_url, origin.final_url)
+        )
+        return running, urls
+
+    def record_report_candidate(
+        self, security_id: UUID, run_id: UUID, result: ReportCandidateResult
+    ) -> ReportSearch | None:
+        """Leg de uitkomst van één kandidaat vast; None als de zoekrun is ingehaald."""
+        running = self._store.open_report_search(security_id, run_id)
+        if running is None:
+            return None
+        return self._store.update_report_search(
+            replace(running, candidates=(*running.candidates, result))
+        )
+
+    def finish_report_search(  # noqa: PLR0913, PLR0917 — de uitkomstvelden blijven expliciet
+        self,
+        security_id: UUID,
+        run_id: UUID,
+        cli_version: str | None,
+        model: str | None,
+        reason: str | None,
+        now: datetime,
+    ) -> ReportSearch | None:
+        """Rond de zoekrun af: `mislukt` met reden, anders `gereed`. None als hij is
+        ingehaald; die schrijft niets."""
+        running = self._store.open_report_search(security_id, run_id)
+        if running is None:
+            return None
+        return self._store.update_report_search(
+            replace(
+                running,
+                status="gereed" if reason is None else "mislukt",
+                finished_at=now,
+                reason=None if reason is None else reason[:REPORT_SEARCH_REASON_MAX_LENGTH],
+                cli_version=cli_version,
+                model=model,
+            )
+        )
 
     def passage(self, security_id: UUID, document_id: UUID, position: int) -> DocumentPassage:
         """Eén pagina of passage; een document van een ander aandeel geeft niet-gevonden."""
