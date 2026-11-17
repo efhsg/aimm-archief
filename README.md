@@ -21,6 +21,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
 | `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up, inclusief herstel van een EODHD-dataset |
 | `scripts/verify-lib.sh` | Gedeelde logica van de verify-scripts: wegwerpproject, opruimen op projectlabel en de gecommitte bronversie (`source_commit`) |
+| `scripts/verify-live-lib.sh` | Uitbreiding voor live-proeven; bewaart met `keep_project` project en env-bestand na `--keep` |
 | `scripts/verify-select.sh` | Drukt af welke controles een branch nodig heeft (uit `git diff main...HEAD`); de enige koppeling tussen paden en controles |
 | `scripts/verify-cleanup.sh` | Toont verlaten wegwerpprojecten van hard gestopte verify-runs (geen lock op het log, ouder dan `--max-age`, standaard twee uur) en projecten die een live-proef met `--keep` bewaarde; `--apply` ruimt ze op, met het bewaarde env-bestand |
 | `scripts/deploy.sh` | Brengt aimm-dev na een merge naar de stand van `main` ([Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)) |
@@ -249,7 +250,8 @@ sh scripts/release.sh <branch>                # merge, check.sh, push, deploy
 sh scripts/release.sh --revert <merge-sha>    # zet een merge terug, zelfde weg
 ```
 
-Het [script](scripts/release.sh) volgt `/merge-deploy` zonder het wachten op CI:
+Buiten de lus draait [`/merge-deploy`](.claude/skills/merge-deploy.md) hetzelfde script in de
+PromptManager-runner. Het [script](scripts/release.sh) controleert vooraf:
 `main` is gelijk aan of voor op `origin/main`, `sh scripts/deploy.sh --check
 --require-backup` slaagt, sinds de merge-base heeft `main` alleen `*.md` gewijzigd en
 `git merge-tree` meldt geen conflict. Daarna volgen

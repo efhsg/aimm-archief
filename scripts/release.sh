@@ -1,8 +1,8 @@
 #!/bin/sh
-# Release voor de lus van PromptManager (`release_command` in .ai/loop.json): merget
-# een afgeronde branch in main en brengt de instantie van de hoofdmap (aimm-dev) naar
-# die stand, of zet een eerdere merge terug. Volgt .claude/skills/merge-deploy.md
-# zonder het wachten op CI (CI draait alleen check.sh, dat dit script zelf op het
+# Release voor de lus van PromptManager (`release_command` in .ai/loop.json) en voor
+# /merge-deploy (.claude/skills/merge-deploy.md): merget een afgeronde branch in main en
+# brengt de instantie van de hoofdmap (aimm-dev) naar die stand, of zet een eerdere
+# merge terug. Wacht niet op CI (CI draait alleen check.sh, dat dit script zelf op het
 # mergeresultaat draait):
 #   1. de hoofdmap staat op main en is gelijk aan of voor op origin/main (na fetch);
 #      lokale bestanden buiten deploy-invoer die de merge/revert niet schrijft blijven;

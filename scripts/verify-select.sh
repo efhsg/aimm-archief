@@ -50,13 +50,13 @@ frontend/src/components/unlock-form.tsx      verify-invoerbehoud
 frontend/src/lib/api-client.ts               verify-invoerbehoud
 '
 
-# Buiten --check (geen controle van productcode; vastgelegd in .claude/rules/testing.md):
-# de gedeelde bibliotheek, dit script zelf (check.sh draait --check bij elke commit) en
-# de opruimer van verlaten wegwerpprojecten. Die laatste wordt wel geselecteerd, zonder
-# --apply (alleen tonen), als hij zelf of verify-lib.sh wijzigt. Naamregel: een
-# verify-*-live.sh spreekt een echte bron aan, draait alleen op aanvraag en wordt nooit
-# geselecteerd (zie excluded_name).
-excluded=' verify-lib verify-cleanup verify-select '
+# Buiten --check (vastgelegd in .claude/rules/testing.md): de gedeelde kern, de
+# live-bibliotheek, dit script zelf (check.sh draait --check bij elke commit) en de
+# opruimer van verlaten wegwerpprojecten. Die laatste wordt wel geselecteerd, zonder
+# --apply (alleen tonen), als hij zelf, verify-lib.sh of verify-live-lib.sh wijzigt.
+# Naamregel: een verify-*-live.sh spreekt een echte bron aan, draait alleen op aanvraag
+# en wordt nooit geselecteerd (zie excluded_name).
+excluded=' verify-lib verify-live-lib verify-cleanup verify-select '
 
 excluded_name() {
     case $1 in verify-*-live) return 0 ;; esac
@@ -101,6 +101,9 @@ select_path() {
     case $1 in
         scripts/verify-lib.sh)
             for name in $(verify_scripts); do add "$name"; done
+            add verify-cleanup
+            ;;
+        scripts/verify-live-lib.sh)
             add verify-cleanup
             ;;
         scripts/verify-cleanup.sh)

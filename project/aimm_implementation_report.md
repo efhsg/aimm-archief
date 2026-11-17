@@ -3648,3 +3648,35 @@ PASS (t/m `25cffbf`; scope `4f0c517101e3cf7e5752060c8172288417a45f27..25cffbf943
 
 - Hergebruik: niet van toepassing, want er is niets toegevoegd.
 ```
+
+
+## Verify-versnelling (Codex, 17 november 2026)
+
+Het [featureverslag](../.ai/features/.archive/verify-versnelling/implementation/report.md) bevat
+het bouwbewijs, de letterlijke review van Claude Code / claude-opus-5-5, de triage en
+het herstelbewijs. Dat verslag blijft de bron; dit projectverslag verwijst ernaar.
+Beide specificatiebesluiten zijn verwerkt na Erwins keuze "Beide corrigeren".
+Afgerond op de branch na de expliciete opdracht van Erwin om dit in deze chat te doen.
+De selectorcorrectie staat in `fb6d4ab`; alleen documentatie en instructies volgen.
+Bestaand bewijs hergebruikt: `sh scripts/check.sh`, exit 0
+(`artifacts/check-verify-versnelling-r2.log`); `sh scripts/verify-release.sh`, exit 0
+op `176c486` (`artifacts/verify-release-20261117T172748Z.log`). De releasecode is
+sindsdien ongewijzigd. Selectieproeven, integratie- en livebewijs staan in het
+featureverslag. Geen tests herhaald bij afronding. Eigenaarakkoord, merge en deploy open.
+
+## Merge en deploy verify-versnelling (Claude, 17 november 2026)
+
+`/merge-deploy feature/verify-versnelling`, met `scripts/release.sh` in de PromptManager-runner
+(`promptmanager-pma_queue-1`, als `appuser`). Op de host faalde `check.sh` eerst omdat `uv`
+ontbreekt; de release maakte de merge toen zelf ongedaan.
+
+| Stap | Resultaat | Bewijs |
+|---|---|---|
+| Merge | `26138fa`; `main` had sinds de merge-base alleen `*.md` gewijzigd | `git log -1` |
+| Laag 1 | exit 0, `LAAG 1 GESLAAGD` | `artifacts/release-20261117T190221Z.log` |
+| Push | `main` = `origin/main` = `26138fa` | `git rev-parse main origin/main` |
+| Deploy | exit 0, `DEPLOY GESLAAGD: aimm-dev op 26138fa`, readiness `200 {"status":"ready"}` | `artifacts/deploy-20261117T190535Z.log`; back-up `/srv/aimm-backups/aimm-20261117T190540Z-manual.dump` |
+| Schema | De merge bevat geen migratie | `git diff --name-only a899631 26138fa -- backend/migrations` leeg |
+
+De spec staat nu in `.ai/features/.archive/verify-versnelling/`. Tegelijk is `/merge-deploy`
+teruggebracht tot `release.sh`, verslag en opruimen.
