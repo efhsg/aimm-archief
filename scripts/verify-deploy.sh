@@ -246,7 +246,11 @@ refused "gekoppelde worktree" "$linked"
 must git -C "$repo" worktree remove --force "$linked"
 
 begin "Deploy na een nieuwe commit: nieuwe image, oude weg, geen resten"
-printf '# verify-deploy: nieuwe commit\n' >>"$repo/backend/alembic.ini"
+# Een nieuwe imageconfiguratie na alle RUN-stappen: wel een nieuwe image en
+# container, geen herexport van de grote CLI-laag voor alleen dit versiekenmerk.
+awk '/^EXPOSE 8000/ { print "LABEL nl.aimm.verify-deploy=\"nieuwe-commit\"" } { print }' \
+    "$repo/docker/backend.Dockerfile" >"$repo/artifacts/backend.Dockerfile"
+must mv "$repo/artifacts/backend.Dockerfile" "$repo/docker/backend.Dockerfile"
 must git -C "$repo" commit --quiet -am "verify-deploy: nieuwe commit"
 must git -C "$repo" push --quiet origin main
 old_backend=$(image_id backend)
@@ -259,6 +263,8 @@ backups
 case $(new_backups) in aimm-*Z-manual.dump) ;; *) fail "geen nieuwe back-up bij de deploy" ;; esac
 new_backend=$(image_id backend)
 [ "$new_backend" != "$old_backend" ] || fail "backend-image niet vernieuwd"
+[ "$(docker inspect -f '{{index .Config.Labels "nl.aimm.verify-deploy"}}' "$(container_id api)")" = nieuwe-commit ] ||
+    fail "de nieuwe api draagt niet het versiekenmerk van de gepushte commit"
 [ "$(container_id api)" != "$old_api" ] || fail "api-container niet vervangen"
 run docker image inspect "$old_backend" && fail "oude backend-image $old_backend bestaat nog"
 say "Oude backend-image $old_backend verwijderd; nieuw: $new_backend"

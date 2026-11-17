@@ -80,8 +80,8 @@ targets() { printf '%s\n' "$rules" | awk 'NF == 2 && !seen[$2]++ { print $2 }'; 
 check_rules() {
     problems=0
     for name in $(verify_scripts); do
-        # Een eigen regel buiten scripts/: de code die het script controleert.
-        if ! printf '%s\n' "$rules" | awk -v n="$name" 'NF == 2 && $2 == n && $1 !~ /^scripts\// { found = 1 } END { exit !found }'; then
+        # Een eigen regel voor productiecode, niet alleen voor verify-scripts.
+        if ! printf '%s\n' "$rules" | awk -v n="$name" 'NF == 2 && $2 == n && $1 !~ /^scripts\/verify-/ { found = 1 } END { exit !found }'; then
             echo "scripts/$name.sh staat niet in de koppeling van scripts/verify-select.sh (rules): voeg een regel toe met de paden die het controleert" >&2
             problems=$((problems + 1))
         fi

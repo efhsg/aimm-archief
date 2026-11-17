@@ -7,7 +7,7 @@
 # Doorloop: zonder databasevolume weigeren `deploy.sh --require-backup` en de release van
 # een branch (ook met een lokale deploy.sh met exit 0); eerste deploy; een geslaagde release (merge, check.sh, push, deploy met
 # back-up), ook met een gelijknamige tag op een andere commit, zonder lokaal werk buiten
-# de deploy-invoer te raken; een herhaalde aanroep daarna (geen merge, geen deploy); een
+# lokale wijzigingen te raken; een herhaalde aanroep daarna (geen merge, geen deploy); een
 # mislukt nieuwste deploylog weigert vóór wijzigingen, waarna verwijderen van alleen dat
 # log hervatten toelaat; een herhaalde aanroep na een merge zonder push (check.sh, push en
 # deploy); een merge over een lokale wijziging (exit 2);
@@ -65,9 +65,25 @@ state() {
 }
 
 # Een nieuwe commit op een nieuwe branch vanaf main; de hoofdmap blijft op main.
-branch_commit() { # branch bestand regel
+branch_commit() { # branch versieonderdeel regel
     must g switch --quiet -c "$1" main
-    printf '%s\n' "$3" >>"$repo/$2"
+    if [ "$2" = README.md ]; then
+        printf '%s\n' "$3" >>"$repo/README.md"
+    else
+        must mkdir -p "$repo/artifacts"
+        # Een versiekenmerk na de laatste RUN vernieuwt de imageconfiguratie zonder
+        # opnieuw de grote CLI-laag te exporteren. Elk onderdeel heeft een eigen plek,
+        # zodat een revert en een echt conflict onafhankelijk toetsbaar blijven.
+        awk -v part="$2" -v value="$3" '
+            (part == "app" && /^EXPOSE 8000/) ||
+            (part == "securities" && /^CMD \["uvicorn"/) ||
+            (part == "evidence" && /^# Test:/) {
+                print "LABEL nl.aimm.verify-release-" part "=\"" value "\""
+            }
+            { print }
+        ' "$repo/docker/backend.Dockerfile" >"$repo/artifacts/backend.Dockerfile"
+        must mv "$repo/artifacts/backend.Dockerfile" "$repo/docker/backend.Dockerfile"
+    fi
     must g commit --quiet -am "verify-release: $1"
     must g switch --quiet main
 }
@@ -79,15 +95,17 @@ db_sql() { dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -
 manual_backups() { db_sql "SELECT count(*) FROM backup.jobs WHERE kind = 'manual' AND status = 'succeeded'"; }
 
 # Deploy met back-up uit de toestand: precies één nieuwe geslaagde back-up ($2: het aantal
-# ervoor) waarvan het bestand bestaat, en de draaiende api bevat de code van commit $1
-# (de bestanden die deze doorloop wijzigt).
+# ervoor) waarvan het bestand bestaat, en de draaiende api draagt de versiekenmerken
+# van commit $1 (de imageconfiguratie die deze doorloop wijzigt).
 deployed_at() { # commit back-ups-ervoor
     [ "$(manual_backups)" = $(($2 + 1)) ] || fail "verwacht precies één nieuwe back-up bij de deploy van $1"
     file=$(db_sql "SELECT file FROM backup.jobs WHERE kind = 'manual' AND status = 'succeeded' ORDER BY id DESC LIMIT 1")
     dc exec -T backup test -s "/backups/$file" || fail "back-upbestand van de deploy van $1 ontbreekt"
-    for path in alembic.ini migrations/env.py migrations/script.py.mako; do
-        [ "$(dc exec -T api cat "/app/$path" | cksum)" = "$(g show "$1:backend/$path" | cksum)" ] ||
-            fail "de draaiende api heeft niet de code van $1 ($path)"
+    for part in app securities evidence; do
+        expected=$(g show "$1:docker/backend.Dockerfile" |
+            sed -n "s/^LABEL nl.aimm.verify-release-$part=\"\(.*\)\"/\1/p" | tail -n 1)
+        actual=$(docker inspect -f "{{index .Config.Labels \"nl.aimm.verify-release-$part\"}}" "$(container api)")
+        [ "$actual" = "$expected" ] || fail "de draaiende api heeft niet de versie van $1 ($part)"
     done
 }
 
@@ -122,7 +140,7 @@ rest=$(docker volume ls -q --filter "name=^${project}_")
 [ ! -e "$repo/artifacts" ] || fail "weigering schreef in artifacts/"
 
 begin "Zonder databasevolume weigert de release van een branch; een lokale deploy.sh met exit 0 omzeilt dat niet"
-branch_commit feature/zonder-volume backend/alembic.ini "# verify-release: zonder volume"
+branch_commit feature/zonder-volume app "# verify-release: zonder volume"
 printf 'exit 0\n' >"$repo/scripts/deploy.sh"
 before=$(state)
 release feature/zonder-volume
@@ -136,10 +154,10 @@ begin "Eerste deploy (zonder vlag): database met schema"
 must sh "$repo/scripts/deploy.sh"
 
 begin "Geslaagde release: merge, check.sh, push en deploy met back-up; lokaal werk blijft staan"
-branch_commit feature/proef-1 backend/alembic.ini "# verify-release: wijziging 1"
+branch_commit feature/proef-1 app "# verify-release: wijziging 1"
 tip1=$(g rev-parse feature/proef-1)
 # Een gelijknamige tag op een andere commit: release.sh merget de gecontroleerde branch.
-branch_commit tag-bron backend/alembic.ini "# verify-release: commit van de tag"
+branch_commit tag-bron app "# verify-release: commit van de tag"
 must g tag feature/proef-1 tag-bron
 # Lokaal werk buiten de deploy-invoer houdt de release niet tegen en blijft staan:
 # gewijzigde Markdown, een niet-gevolgd bestand (met een spatie in de naam: Git zet zo'n
@@ -168,7 +186,7 @@ deployed_at "$merge1" "$backups_before"
 [ "$(g diff --cached --binary -- .gitignore)" = "$staged_before" ] || fail "release wijzigde de staged inhoud"
 must g show HEAD:.gitignore
 expect_not "verify-release: lokale staged wijziging"
-must g show HEAD:backend/alembic.ini
+must g show HEAD:docker/backend.Dockerfile
 expect_not "commit van de tag"
 [ "$(cksum <"$repo/docker/frontend.Dockerfile")" = "$local_docker_before" ] || fail "deploy wijzigde de lokale Dockerfile"
 must g checkout --quiet -- docker/frontend.Dockerfile
@@ -184,7 +202,7 @@ release feature/proef-1
 [ "$(state)" = "$before" ] || fail "herhaalde release wijzigde de toestand"
 
 begin "Nieuwste deploylog mislukt: exit 2 vóór merge, push of deploy; daarna hervatten"
-branch_commit feature/proef-2 backend/migrations/env.py "# verify-release: wijziging 2"
+branch_commit feature/proef-2 securities "# verify-release: wijziging 2"
 synthetic="$repo/artifacts/deploy-99991231T235959Z.log"
 printf 'DEPLOY MISLUKT: onderbroken proef\n' >"$synthetic"
 before=$(state)
@@ -245,11 +263,9 @@ release feature/rood
 must g checkout --quiet -- scripts/check.sh
 
 begin "Inhoudelijk mergeconflict: exit 3, niets gewijzigd"
-branch_commit feature/conflict backend/migrations/env.py "# verify-release: wijziging 4"
+branch_commit feature/conflict securities "# verify-release: wijziging 4"
 # Een codewijziging op main via de remote, zoals een andere merge dat doet.
-must g switch --quiet -c tijdelijk main
-printf '# verify-release: wijziging op main\n' >>"$repo/backend/migrations/env.py"
-must g commit --quiet -am "verify-release: codewijziging op main"
+branch_commit tijdelijk securities "# verify-release: wijziging op main"
 must g push --quiet origin tijdelijk:main
 must g switch --quiet main
 must g merge --quiet --ff-only origin/main
@@ -270,9 +286,8 @@ revert_merge=$(g rev-parse HEAD)
 revert=$(g rev-parse HEAD^2)
 [ "$(g rev-parse HEAD^1)" = "$main_before" ] || fail "HEAD is geen merge bovenop de vorige main"
 [ "$(g rev-parse "$revert^")" = "$main_before" ] || fail "de revert-commit staat niet direct op de vorige main"
-[ "$(g diff "$merge1^1" "$revert_merge" -- backend/alembic.ini)" = "" ] ||
-    fail "de revert zette de wijziging van $merge1 niet terug"
-must g show HEAD:backend/migrations/env.py
+must g show HEAD:docker/backend.Dockerfile
+expect_not "wijziging 1"
 expect "wijziging 2"
 [ "$(git -C "$origin_repo" rev-parse main)" = "$revert_merge" ] || fail "origin/main is niet de revert-merge"
 [ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"
