@@ -1615,6 +1615,23 @@ dd {
   flex-shrink: 0;
 }
 
+/* Rapporten zoeken: knop, status van de laatste zoekrun en de kandidaten, onder de kaartkop. */
+.report-search {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s4) var(--s5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.report-search ul {
+  margin: 0;
+  padding-left: var(--s5);
+}
+
+.report-search li {
+  overflow-wrap: anywhere;
+}
+
 /* Toevoegen opent in de kaart, na de knop Document toevoegen. */
 .documents-add {
   padding: var(--s4) var(--s5);

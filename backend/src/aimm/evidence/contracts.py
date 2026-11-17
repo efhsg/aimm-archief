@@ -711,6 +711,90 @@ class FigureReading:
     reason: str | None = None
 
 
+# Rapporten zoeken (rapporten-zoeken): één headless beurt met alleen de zoektool van de
+# provider levert kandidaat-URL's; AIMM haalt ze zelf op via `WebSource`. Alleen de laatst
+# gestarte zoekrun van een effect schrijft. `gereed` betekent dat elke kandidaat een uitkomst
+# heeft; extractie en figure-runs hebben hun eigen status.
+ReportSearchStatus = Literal["bezig", "gereed", "mislukt"]
+ReportKind = Literal["kwartaalbericht", "jaarverslag"]
+ReportCandidateOutcome = Literal["toegevoegd", "al aanwezig", "overgeslagen", "grens bereikt"]
+# Hooguit zoveel perioden per zoekactie en zoveel verwerkte kandidaten per zoekrun.
+REPORT_SEARCH_MAX_PERIODS = 12
+REPORT_SEARCH_MAX_CANDIDATES = 12
+REPORT_SEARCH_REASON_MAX_LENGTH = 200
+
+
+@dataclass(frozen=True, slots=True)
+class ReportPeriod:
+    """Eén gevraagde periode uit de kalender: een boekjaar of kwartaal."""
+
+    kind: FinancialPeriodKind
+    label: str
+    start: date
+    end: date
+
+
+@dataclass(frozen=True, slots=True)
+class ReportSearchRequest:
+    """De vraag aan de zoek-CLI: de onderneming en de perioden waarvoor een rapport nodig is."""
+
+    company_name: str
+    isin: str | None
+    periods: tuple[ReportPeriod, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ReportCandidate:
+    """Een kandidaat zoals het model hem noemt; nog ongecontroleerd."""
+
+    url: str
+    title: str
+    source_type: ReportKind
+    period: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReportFinding:
+    """De uitkomst van één zoekbeurt: de kandidaten, of de reden van falen (`reason`).
+    `cli_version` zodra de adapter die bepaalde; `model` alleen als de beurt is uitgevoerd."""
+
+    cli_version: str | None
+    model: str | None
+    candidates: tuple[ReportCandidate, ...] = ()
+    reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReportCandidateResult:
+    """De uitkomst van één kandidaat: `reason` bij overgeslagen of grens bereikt,
+    `document_id` bij toegevoegd of al aanwezig."""
+
+    url: str
+    period: str
+    outcome: ReportCandidateOutcome
+    reason: str | None = None
+    document_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReportSearch:
+    """Een zoekrun van een effect. `periods` zijn de gevraagde perioden; `candidates` de
+    uitkomsten tot nu toe, in volgorde. `provider` staat vast vanaf de start; CLI-versie en
+    model na de beurt."""
+
+    id: UUID
+    security_id: UUID
+    status: ReportSearchStatus
+    started_at: datetime
+    provider: FigureProvider
+    periods: tuple[ReportPeriod, ...] = ()
+    finished_at: datetime | None = None
+    reason: str | None = None
+    cli_version: str | None = None
+    model: str | None = None
+    candidates: tuple[ReportCandidateResult, ...] = ()
+
+
 @dataclass(frozen=True, slots=True)
 class DocumentOrigin:
     """Herkomst van een document vanaf een URL: per gevraagde URL één, onveranderlijk.

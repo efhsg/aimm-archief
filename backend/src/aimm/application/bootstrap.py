@@ -18,8 +18,8 @@ from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresNotesStore
 from aimm.equity_intelligence.api import EquityIntelligence
-from aimm.evidence.adapters.claude import ClaudeFigureReader
-from aimm.evidence.adapters.codex import CodexFigureReader
+from aimm.evidence.adapters.claude import ClaudeFigureReader, ClaudeReportFinder
+from aimm.evidence.adapters.codex import CodexFigureReader, CodexReportFinder
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
@@ -32,6 +32,7 @@ from aimm.evidence.api import (
     EodhdPort,
     Evidence,
     FigureReader,
+    ReportFinder,
     ReportingSource,
     SearchPort,
     WebSource,
@@ -63,6 +64,15 @@ def figure_reader(settings: Settings, ai: AiSettings) -> FigureReader:
     return CodexFigureReader(settings.codex_home)
 
 
+def report_finder(settings: Settings, ai: AiSettings) -> ReportFinder:
+    """De zoeker van de gekozen provider (`AIMM_AI_PROVIDER`), zoals `figure_reader`; alleen
+    met de zoektool van de provider."""
+    if ai.provider == "claude":
+        token = None if ai.claude_token is None else ai.claude_token.get_secret_value()
+        return ClaudeReportFinder(token, ai.claude_model, forbidden=ai.anthropic_env)
+    return CodexReportFinder(settings.codex_home)
+
+
 def reporting_source() -> ReportingSource:
     """De rapportagebron voor zoeken zonder database (CLI)."""
     return EsefSource()
@@ -87,6 +97,7 @@ class Runtime:
         reporting: ReportingSource | None = None,
         web: WebSource | None = None,
         figures: FigureReader | None = None,
+        finder: ReportFinder | None = None,
         ai: AiSettings | None = None,
     ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
@@ -119,13 +130,17 @@ class Runtime:
         # De rapportagebron (ESEF, openbaar en zonder sleutel); alleen zoeken naar de
         # rapportage-identiteit en expliciet importeren roepen die aan, buiten een transactie.
         self.reporting = reporting or EsefSource()
-        # De webbron; alleen "document toevoegen vanaf URL" roept die aan, buiten een
-        # transactie.
+        # De webbron; alleen "document toevoegen vanaf URL" en "Rapporten zoeken" roepen die
+        # aan, buiten een transactie.
         self.web_source = web or HttpWebSource()
         # Cijfers uit documenten: één beurt van de CLI van de gekozen provider per
         # figure-run, buiten een transactie (use_cases.run_figure_run); alleen de
         # paginatekst gaat mee.
         self.figure_reader = figures or figure_reader(settings, ai or AiSettings())
+        # Rapporten zoeken: één beurt met alleen de zoektool van de provider per zoekrun,
+        # buiten een transactie (use_cases.run_report_search); de documenten haalt AIMM zelf
+        # op via de webbron.
+        self.report_finder = finder or report_finder(settings, ai or AiSettings())
 
     @contextmanager
     def securities(self) -> Iterator[Securities]:

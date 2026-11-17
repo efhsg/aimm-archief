@@ -107,6 +107,15 @@ beurt van een CLI in de backendimage: `evidence/adapters/codex.py` en
 roept de lezer buiten elke transactie aan en laat Evidence de run in één transactie vastleggen.
 De extractie roept geen leverancier en geen `WebSource` aan.
 
+Rapporten zoeken (rapporten-zoeken): de poort `ReportFinder` noemt kandidaat-URL's van
+kwartaalberichten en jaarverslagen, met een Codex- en een Claude-adapter in dezelfde bestanden
+en op dezelfde startroute als `FigureReader`, maar met alleen de zoektool van de provider; de
+vraag en het schema staan in `evidence/adapters/report_prompt.py`. Evidence kiest de perioden
+(`report_periods`) en legt de zoekrun vast in `evidence.report_searches`; alleen de laatst
+gestarte zoekrun van een effect schrijft. Application controleert elke kandidaat en voegt hem
+toe via `add_document_from_url`. Vóór elke figure-run controleert Evidence dat de eerste
+pagina de naam van de onderneming noemt (`figures.names_company`).
+
 ## Latere AI-functionaliteit
 
 Deze onderdelen volgen bij de betreffende functionaliteit. Eerst vindt de
@@ -345,7 +354,7 @@ adresbeveiliging zit alleen in die adapter en geldt voor elke omleiding: de host
 opgelost, elk adres moet openbaar zijn, en de verbinding gaat naar het gecontroleerde adres.
 De pure functie `html_passages` (`html_text.py`, extractor `aimm-html`) maakt passages van
 HTML met de bij het document bewaarde charset. Alleen de use-case
-`add_document_from_url` roept `WebSource` aan, buiten elke transactie; daarna volgt het pad
+`add_document_from_url` roept `WebSource` aan (ook vanuit `run_report_search`), buiten elke transactie; daarna volgt het pad
 van een upload (`_store_document`). De herkomst per gevraagde URL staat in
 `evidence.document_origins`, alleen toevoegen; wissen van het document (F2.4) wist haar in
 dezelfde transactie. Zie [gebruik](README.md#document-toevoegen-vanaf-een-url).

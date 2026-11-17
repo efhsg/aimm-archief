@@ -67,10 +67,15 @@ from aimm.evidence.contracts import (
     PassageSearch,
     PeriodKind,
     PriceObservation,
+    ReportCandidateOutcome,
+    ReportCandidateResult,
     ReportDataset,
     ReportImport,
     ReportingPeriod,
+    ReportPeriod,
     ReportReference,
+    ReportSearch,
+    ReportSearchStatus,
     Snapshot,
     SnapshotMade,
     SnapshotOrigin,
@@ -90,6 +95,13 @@ _IMPORT_COLUMNS = (
 # uit het onderneming-ID. Een andere onderneming met dezelfde tweede sleutel wacht onnodig
 # mee; dat is alleen trager.
 _CALENDAR_LOCK_SPACE = 0x41494D4B
+# Eerste sleutel van de advisory lock op het starten van zoekruns per effect (ASCII "AIMR");
+# de tweede komt uit het effect-ID.
+_REPORT_SEARCH_LOCK_SPACE = 0x41494D52
+_REPORT_SEARCH_COLUMNS = (
+    "id, security_id, status, started_at, provider, periods, finished_at, reason, "
+    "cli_version, model, candidates"
+)
 _FISCAL_COLUMNS = "company_id, kind, label, start_date, end_date, source, eodhd_key, recorded_at"
 
 
@@ -293,6 +305,103 @@ def _to_figure_run(value: Mapping[str, Any]) -> FigureRun:
         ),
         items=tuple(value["items"]),
     )
+
+
+def _is_report_status(value: object) -> TypeIs[ReportSearchStatus]:
+    return value in get_args(ReportSearchStatus)
+
+
+def _is_candidate_outcome(value: object) -> TypeIs[ReportCandidateOutcome]:
+    return value in get_args(ReportCandidateOutcome)
+
+
+def _to_report_period(value: Mapping[str, Any]) -> ReportPeriod:
+    kind = value["kind"]
+    if not _is_financial_kind(kind):
+        raise ValueError(f"Onbekende periodesoort in evidence.report_searches: {kind}")
+    return ReportPeriod(
+        kind, value["label"], date.fromisoformat(value["start"]), date.fromisoformat(value["end"])
+    )
+
+
+def _to_candidate(value: Mapping[str, Any]) -> ReportCandidateResult:
+    outcome = value["outcome"]
+    if not _is_candidate_outcome(outcome):
+        raise ValueError(f"Onbekende uitkomst in evidence.report_searches: {outcome}")
+    document = value.get("document_id")
+    return ReportCandidateResult(
+        value["url"],
+        value["period"],
+        outcome,
+        value.get("reason"),
+        None if document is None else UUID(document),
+    )
+
+
+def _to_report_search(row: Row[*tuple[Any, ...]]) -> ReportSearch:
+    (
+        search_id,
+        security_id,
+        status,
+        started_at,
+        provider,
+        periods,
+        finished_at,
+        reason,
+        cli_version,
+        model,
+        candidates,
+    ) = row
+    if not _is_report_status(status):
+        raise ValueError(f"Onbekende status in evidence.report_searches {search_id}")
+    if not _is_figure_provider(provider):
+        raise ValueError(f"Onbekende provider in evidence.report_searches {search_id}")
+    return ReportSearch(
+        id=search_id,
+        security_id=security_id,
+        status=status,
+        started_at=started_at,
+        provider=provider,
+        periods=tuple(_to_report_period(p) for p in periods),
+        finished_at=finished_at,
+        reason=reason,
+        cli_version=cli_version,
+        model=model,
+        candidates=tuple(_to_candidate(c) for c in candidates),
+    )
+
+
+def _report_search_params(search: ReportSearch) -> dict[str, Any]:
+    return {
+        "id": search.id,
+        "security_id": search.security_id,
+        "status": search.status,
+        "started_at": search.started_at,
+        "provider": search.provider,
+        "periods": [
+            {
+                "kind": p.kind,
+                "label": p.label,
+                "start": p.start.isoformat(),
+                "end": p.end.isoformat(),
+            }
+            for p in search.periods
+        ],
+        "finished_at": search.finished_at,
+        "reason": search.reason,
+        "cli_version": search.cli_version,
+        "model": search.model,
+        "candidates": [
+            {
+                "url": c.url,
+                "period": c.period,
+                "outcome": c.outcome,
+                "reason": c.reason,
+                "document_id": None if c.document_id is None else str(c.document_id),
+            }
+            for c in search.candidates
+        ],
+    }
 
 
 _OBSERVATION_COLUMNS = (
@@ -1583,6 +1692,80 @@ class PostgresEvidenceStore:
             },
         ).scalar_one()
         return _to_figure_run(row)
+
+    def lock_report_searches(self, security_id: UUID) -> None:
+        self._session.execute(
+            text("SELECT pg_advisory_xact_lock(:space, :key)"),
+            {
+                "space": _REPORT_SEARCH_LOCK_SPACE,
+                "key": int.from_bytes(security_id.bytes[:4], signed=True),
+            },
+        )
+
+    def report_search_periods(self, security_id: UUID) -> dict[str, datetime]:
+        rows = self._session.execute(
+            text(
+                "SELECT p.value ->> 'label' AS label, max(r.started_at) AS searched "
+                "FROM evidence.report_searches r, jsonb_array_elements(r.periods) p "
+                "WHERE r.security_id = :security_id GROUP BY 1"
+            ),
+            {"security_id": security_id},
+        ).all()
+        return {row.label: row.searched for row in rows}
+
+    def start_report_search(self, search: ReportSearch) -> ReportSearch:
+        # Onder het slot van `lock_report_searches` en de rijlocks van `open_report_search`:
+        # een zoekrun die daarna iets wil vastleggen, ziet dat hij is ingehaald.
+        self._session.execute(
+            text(
+                "UPDATE evidence.report_searches SET status = 'mislukt', finished_at = :now, "
+                "reason = 'ingehaald door een nieuwere start' "
+                "WHERE security_id = :security_id AND status = 'bezig'"
+            ),
+            {"security_id": search.security_id, "now": search.started_at},
+        )
+        row = self._session.execute(
+            text(
+                f"INSERT INTO evidence.report_searches ({_REPORT_SEARCH_COLUMNS}) "  # noqa: S608 — vaste tekst
+                "VALUES (:id, :security_id, :status, :started_at, :provider, :periods, "
+                ":finished_at, :reason, :cli_version, :model, :candidates) "
+                f"RETURNING {_REPORT_SEARCH_COLUMNS}"
+            ).bindparams(bindparam("periods", type_=JSONB), bindparam("candidates", type_=JSONB)),
+            _report_search_params(search),
+        ).one()
+        return _to_report_search(row)
+
+    def open_report_search(self, security_id: UUID, run_id: UUID) -> ReportSearch | None:
+        row = self._session.execute(
+            text(
+                f"SELECT {_REPORT_SEARCH_COLUMNS} FROM evidence.report_searches "  # noqa: S608 — vaste tekst
+                "WHERE id = :id AND security_id = :security_id AND status = 'bezig' FOR UPDATE"
+            ),
+            {"id": run_id, "security_id": security_id},
+        ).one_or_none()
+        return None if row is None else _to_report_search(row)
+
+    def update_report_search(self, search: ReportSearch) -> ReportSearch:
+        row = self._session.execute(
+            text(
+                "UPDATE evidence.report_searches SET status = :status, "  # noqa: S608 — vaste tekst
+                "finished_at = :finished_at, reason = :reason, cli_version = :cli_version, "
+                "model = :model, candidates = :candidates "
+                f"WHERE id = :id RETURNING {_REPORT_SEARCH_COLUMNS}"
+            ).bindparams(bindparam("candidates", type_=JSONB)),
+            _report_search_params(search),
+        ).one()
+        return _to_report_search(row)
+
+    def latest_report_search(self, security_id: UUID) -> ReportSearch | None:
+        row = self._session.execute(
+            text(
+                f"SELECT {_REPORT_SEARCH_COLUMNS} FROM evidence.report_searches "  # noqa: S608 — vaste tekst
+                "WHERE security_id = :security_id ORDER BY started_at DESC, id DESC LIMIT 1"
+            ),
+            {"security_id": security_id},
+        ).one_or_none()
+        return None if row is None else _to_report_search(row)
 
     def lock_calendar(self, company_id: UUID) -> None:
         self._session.execute(

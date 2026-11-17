@@ -1096,6 +1096,15 @@ Live-proef op aanvraag, met één betaalde EODHD-request:
 codex|claude` leest met één provider; `--keep` laat het wegwerpproject draaien en toont de URL
 van het dossier).
 
+**Rapporten zoeken.** De knop "Rapporten zoeken" in Documenten laat de gekozen provider met
+alleen zijn eigen zoektool de kwartaalberichten en jaarverslagen noemen voor de perioden met een
+open vereiste combinatie (hooguit 12, eerst de nooit gezochte, nieuwste eerst). AIMM haalt elke
+kandidaat zelf op zoals "Toevoegen vanaf URL" (alleen `https`, een gevraagde periode, hooguit 12
+kandidaten) en toont per kandidaat de uitkomst. Een figure-run leest alleen een document
+waarvan de eerste pagina de naam van de onderneming noemt. Live-proef op aanvraag, met één
+betaalde EODHD-request:
+`EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-rapporten-zoeken-live.sh [--keep]`.
+
 ## Notities in het dossier (F2.2)
 
 Het onderdeel **Notities** staat in het dossier na Documenten: de lijst met titel en laatst

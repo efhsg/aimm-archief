@@ -34,7 +34,7 @@ from aimm.evidence.contracts import (
 pytestmark = pytest.mark.integration
 
 _TEXT = (
-    "Kwartaalbericht, synthetisch.\n\n€ million            2025\n"
+    "Koninklijke Ahold Delhaize N.V., kwartaalbericht, synthetisch.\n\n€ million            2025\n"
     "Net sales           1,234\nNet sales restated  1,235\n"
 ).encode()
 
@@ -221,6 +221,27 @@ def test_ma6_een_mislukte_beurt_wordt_mislukt_met_reden_zonder_waarneming_erbij_
     if isinstance(outcome, FigureReading):
         assert (run["cli_version"], run["model"]) == (outcome.cli_version, outcome.model)
     assert _automatic(runtime, security_id) == before
+
+
+def test_naamcontrole_een_rapport_van_een_andere_onderneming_levert_geen_waarneming(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    # rapporten-zoeken, Meetbare acceptatie 3: de naam staat pas na de eerste passage.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_sales()))
+    other = _TEXT.replace(b"Koninklijke Ahold Delhaize N.V.", b"Jumbo Groep Holding B.V.")
+    document_id = _upload(
+        client, security_id, other + b"\n\nConcurrent: Koninklijke Ahold Delhaize.\n"
+    )
+
+    run = _figures(client, security_id, document_id)
+    assert (run["status"], run["reason"]) == (
+        "mislukt",
+        "document hoort niet bij Koninklijke Ahold Delhaize",
+    )
+    assert reader.requests == []  # geen modelbeurt
+    assert _automatic(runtime, security_id) == []
 
 
 @pytest.mark.parametrize("test_database_url", ["0020"], indirect=True)

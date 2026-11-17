@@ -53,6 +53,7 @@ _OF_DOSSIER = {
     "evidence.document_origins": f"document_id IN ({_DOCS})",
     "evidence.document_withdrawals": f"document_id IN ({_DOCS})",
     "evidence.figure_runs": f"document_id IN ({_DOCS})",
+    "evidence.report_searches": "security_id = :s",
     "evidence.fiscal_periods": "company_id = :c",
     "evidence.manual_observations": "company_id = :c",
     "evidence.observation_withdrawals": (
@@ -190,6 +191,10 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
              created_at, updated_at)
         VALUES (gen_random_uuid(), :security, 'Proef', '{"type": "doc"}', 1, 1, 'proef',
                 :now, :now);
+        INSERT INTO evidence.report_searches (id, security_id, status, started_at, finished_at,
+            provider, candidates)
+        VALUES (gen_random_uuid(), :security, 'gereed', :now, :now, 'codex',
+                '[{"url": "https://example.org/jv", "period": "2025", "outcome": "toegevoegd"}]');
         """,
         eod=eod,
         esef=esef,

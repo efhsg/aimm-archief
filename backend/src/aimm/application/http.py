@@ -121,10 +121,13 @@ from aimm.evidence.contracts import (
     PeriodProposal,
     PriceObservation,
     QuarterProposal,
+    ReportCandidateOutcome,
     ReportingIdentifier,
     ReportingPeriod,
     ReportingSourceUnavailableError,
     ReportOutcome,
+    ReportSearch,
+    ReportSearchStatus,
     ReportsStatus,
     SearchFailedError,
     Snapshot,
@@ -396,6 +399,48 @@ class FigureRunResponse(BaseModel):
     rejected: int | None
     rejections: list[FigureRejectionResponse]
     items: list[str]
+
+
+class ReportPeriodResponse(BaseModel):
+    """Een gevraagde periode van een zoekrun."""
+
+    kind: FinancialPeriodKind
+    label: str
+    start: date
+    end: date
+
+
+class ReportCandidateResponse(BaseModel):
+    """De uitkomst van één kandidaat: `reason` bij overgeslagen of grens bereikt,
+    `document_id` bij toegevoegd of al aanwezig."""
+
+    url: str
+    period: str
+    outcome: ReportCandidateOutcome
+    reason: str | None
+    document_id: UUID | None
+
+
+class ReportSearchResponse(BaseModel):
+    """De laatst gestarte zoekrun van een aandeel (rapporten-zoeken): status, gevraagde
+    perioden en per kandidaat de uitkomst, in volgorde; tijdens `bezig` groeit die lijst.
+    `reason` bij `mislukt`, of een toelichting bij `gereed` ("niets te zoeken"). De
+    provider staat vast vanaf de start; CLI-versie en model na de beurt."""
+
+    id: UUID
+    status: ReportSearchStatus
+    provider: FigureProvider
+    started_at: datetime
+    finished_at: datetime | None
+    reason: str | None
+    cli_version: str | None
+    model: str | None
+    periods: list[ReportPeriodResponse]
+    candidates: list[ReportCandidateResponse]
+
+    @classmethod
+    def from_contract(cls, search: ReportSearch) -> ReportSearchResponse:
+        return cls.model_validate(asdict(search))
 
 
 class DocumentOriginResponse(BaseModel):
@@ -1066,6 +1111,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_company_data_router(runtime, access))
     app.include_router(_documents_router(runtime, access))
     app.include_router(_document_url_router(runtime, access))
+    app.include_router(_report_search_router(runtime, access))
     app.include_router(_document_text_router(runtime, access))
     app.include_router(_passage_search_router(runtime, access))
     app.include_router(_confirmation_router(runtime, access))
@@ -1698,6 +1744,78 @@ def _figures_in_background(
         )
     except Exception as error:
         logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)
+
+
+def _report_search_in_background(runtime: Runtime, security_id: UUID, run_id: UUID) -> None:
+    """Achtergrondtaak na het antwoord: zoeken, kandidaten verwerken, daarna per nieuw
+    document de extractie en figure-run zoals bij een handmatig toegevoegd document. Alleen
+    het fouttype in het logboek, nooit uitvoer van de CLI of paginatekst."""
+    try:
+        done = use_cases.run_report_search(
+            runtime.securities,
+            runtime.evidence,
+            runtime.document_storage,
+            runtime.document_file_lock,
+            runtime.web_source,
+            runtime.report_finder,
+            security_id,
+            run_id,
+            lambda: datetime.now(UTC),
+        )
+    except Exception as error:
+        logger.error("Zoekrun niet vastgelegd (aandeel %s): %s", security_id, type(error).__name__)
+        return
+    for document in done.added:
+        if document.extraction is not None:
+            _extract_in_background(runtime, security_id, document.id, document.extraction.run_id)
+
+
+def _report_search_router(runtime: Runtime, access: _Access) -> APIRouter:
+    """Rapporten zoeken (rapporten-zoeken): de enige route naast "document toevoegen vanaf
+    URL" die iets van het web ophaalt, via dezelfde webbron."""
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/report-searches",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend"},
+        },
+    )
+
+    @router.post("", status_code=202)
+    def start_report_search(
+        security_id: UUID, background_tasks: BackgroundTasks
+    ) -> ReportSearchResponse:
+        """Start een zoekrun, ook als er al een loopt; die is daarmee ingehaald. Antwoordt met
+        `bezig` (of meteen `gereed` met "niets te zoeken"); zoeken en ophalen lopen op de
+        achtergrond."""
+        try:
+            started = use_cases.start_report_search(
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                runtime.report_finder.provider,
+                datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        if started.status == "bezig":
+            background_tasks.add_task(
+                _report_search_in_background, runtime, security_id, started.id
+            )
+        return ReportSearchResponse.from_contract(started)
+
+    @router.get("/latest")
+    def latest_report_search(security_id: UUID) -> ReportSearchResponse | None:
+        """De laatst gestarte zoekrun; leeg als er nooit is gezocht."""
+        try:
+            found = use_cases.report_search(runtime.securities, runtime.evidence, security_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        return None if found is None else ReportSearchResponse.from_contract(found)
+
+    return router
 
 
 def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:

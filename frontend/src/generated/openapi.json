@@ -1616,6 +1616,130 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/report-searches": {
+      "post": {
+        "summary": "Start Report Search",
+        "description": "Start een zoekrun, ook als er al een loopt; die is daarmee ingehaald. Antwoordt met\n`bezig` (of meteen `gereed` met \"niets te zoeken\"); zoeken en ophalen lopen op de\nachtergrond.",
+        "operationId": "start_report_search_api_v1_securities__security_id__report_searches_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/report-searches/latest": {
+      "get": {
+        "summary": "Latest Report Search",
+        "description": "De laatst gestarte zoekrun; leeg als er nooit is gezocht.",
+        "operationId": "latest_report_search_api_v1_securities__security_id__report_searches_latest_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ReportSearchResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Latest Report Search Api V1 Securities  Security Id  Report Searches Latest Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/documents/{document_id}/extraction": {
       "post": {
         "summary": "Start Extraction",
@@ -6419,6 +6543,61 @@
         "title": "RenameSecurityRequest",
         "description": "Uitsluitend `name`: een string, zonder conversie; onbekende velden geven 422."
       },
+      "ReportCandidateResponse": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "toegevoegd",
+              "al aanwezig",
+              "overgeslagen",
+              "grens bereikt"
+            ],
+            "title": "Outcome"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "period",
+          "outcome",
+          "reason",
+          "document_id"
+        ],
+        "title": "ReportCandidateResponse",
+        "description": "De uitkomst van één kandidaat: `reason` bij overgeslagen of grens bereikt,\n`document_id` bij toegevoegd of al aanwezig."
+      },
       "ReportImport": {
         "properties": {
           "id": {
@@ -6594,6 +6773,41 @@
         "title": "ReportOutcome",
         "description": "Uitkomst per rapportage van één import.\n\n`record` is None als de rapportage actueel was (geen request) of als het vastleggen\nmislukte; dan staat de reden in `error`."
       },
+      "ReportPeriodResponse": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "boekjaar",
+              "kwartaal"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "start",
+          "end"
+        ],
+        "title": "ReportPeriodResponse",
+        "description": "Een gevraagde periode van een zoekrun."
+      },
       "ReportReference": {
         "properties": {
           "source_id": {
@@ -6646,6 +6860,111 @@
         ],
         "title": "ReportReference",
         "description": "Een gedeponeerde rapportage: bron-ID, periode-einde, registratie en vindplaats.\n\n`location` is het originele rapportpakket; `data_location` de gegevens die \"rapportage\nophalen\" downloadt (None als het register ze niet heeft). `error_count` is het aantal\nfouten volgens het register, None als het register dat niet noemt."
+      },
+      "ReportSearchResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "bezig",
+              "gereed",
+              "mislukt"
+            ],
+            "title": "Status"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "claude"
+            ],
+            "title": "Provider"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "cli_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cli Version"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/ReportPeriodResponse"
+            },
+            "type": "array",
+            "title": "Periods"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ReportCandidateResponse"
+            },
+            "type": "array",
+            "title": "Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "provider",
+          "started_at",
+          "finished_at",
+          "reason",
+          "cli_version",
+          "model",
+          "periods",
+          "candidates"
+        ],
+        "title": "ReportSearchResponse",
+        "description": "De laatst gestarte zoekrun van een aandeel (rapporten-zoeken): status, gevraagde\nperioden en per kandidaat de uitkomst, in volgorde; tijdens `bezig` groeit die lijst.\n`reason` bij `mislukt`, of een toelichting bij `gereed` (\"niets te zoeken\"). De\nprovider staat vast vanaf de start; CLI-versie en model na de beurt."
       },
       "ReportingIdentifier": {
         "properties": {

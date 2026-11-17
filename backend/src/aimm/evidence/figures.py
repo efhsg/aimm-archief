@@ -240,3 +240,45 @@ def _currency_on_page(currency: str, text: str) -> bool:
         symbol in text if symbol in "€£$" else _word(symbol, text)
         for symbol in CURRENCY_SYMBOLS.get(currency, ())
     )
+
+
+# Rechtsvormen aan het eind van een ondernemingsnaam; de naamcontrole (rapporten-zoeken) laat
+# ze weg, omdat een rapport de naam vaak zonder of met een andere schrijfwijze noemt.
+LEGAL_FORMS = (
+    "N.V.",
+    "NV",
+    "B.V.",
+    "BV",
+    "SE",
+    "AG",
+    "plc",
+    "S.A.",
+    "SA",
+    "ASA",
+    "AB",
+    "Oyj",
+    "S.p.A.",
+    "SpA",
+    "A/S",
+    "GmbH",
+    "Inc.",
+    "Ltd",
+)
+_LEGAL_FORM = re.compile(
+    r"[\s,]+(?:" + "|".join(re.escape(form) for form in LEGAL_FORMS) + r")\.?$", re.IGNORECASE
+)
+
+
+def company_core(name: str) -> str:
+    """De naam van de onderneming zonder rechtsvorm aan het eind, met genormaliseerde
+    witruimte; blijft er niets over, dan de hele naam."""
+    full = normalize(name)
+    core = _LEGAL_FORM.sub("", full).strip()
+    return core or full
+
+
+def names_company(first_page: str, company_name: str) -> bool:
+    """Staat de naam van de onderneming (zonder rechtsvorm aan het eind) in de tekst van de
+    eerste pagina of passage, hoofdletterongevoelig en met genormaliseerde witruimte?"""
+    core = company_core(company_name).casefold()
+    return bool(core) and core in normalize(first_page).casefold()

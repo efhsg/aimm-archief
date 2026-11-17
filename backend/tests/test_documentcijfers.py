@@ -19,6 +19,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from codex_samples import bundled
 
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
@@ -333,6 +334,8 @@ def test_ma8_de_cli_krijgt_alleen_pad_home_en_loginmap_en_start_read_only_zonder
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append({"command": command, **kwargs})
+        if (models := bundled(command)) is not None:
+            return models
         if command[1:] == ["--version"]:
             return subprocess.CompletedProcess(command, 0, "codex-cli 0.169.0\n", "")
         if command[1:3] == ["features", "list"]:
@@ -375,6 +378,8 @@ def _codex_features(
     turns: list[list[str]] = []
 
     def fake_run(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        if (models := bundled(command)) is not None:
+            return models
         if command[1:] == ["--version"]:
             return subprocess.CompletedProcess(command, 0, "codex-cli 0.170.0\n", "")
         disabled = {command[i + 1] for i, part in enumerate(command) if part == "--disable"}
@@ -422,6 +427,8 @@ def test_ma4_de_featurecontrole_negeert_de_gebruikersconfiguratie_zoals_de_beurt
     turns: list[list[str]] = []
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if (models := bundled(command)) is not None:
+            return models
         if command[1:] == ["--version"]:
             return subprocess.CompletedProcess(command, 0, "codex-cli 0.169.0\n", "")
         if command[1:3] == ["features", "list"]:
@@ -472,6 +479,8 @@ def _claude_cli(
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append({"command": command, **kwargs})
+        if (models := bundled(command)) is not None:
+            return models
         if command[1:] == ["--version"]:
             return subprocess.CompletedProcess(command, 0, "2.1.326 (Claude Code)\n", "")
         return subprocess.CompletedProcess(command, returncode, stdout, "")

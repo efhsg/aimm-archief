@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DocumentReader } from "@/components/document-reader";
 import { conceptName, type PartReport } from "@/components/dossier-overview";
-import { Badge, Empty, Loading, formatDateTime } from "@/components/ui";
+import { Badge, Empty, Loading, StatusLine, formatDateTime } from "@/components/ui";
 
 import {
   addDocument,
@@ -12,12 +12,14 @@ import {
   downloadDocument,
   errorMessage,
   isUnauthorized,
+  latestReportSearch,
   listDocuments,
   searchPassages,
   setDocumentSource,
   SOURCE_TYPES,
   startExtraction,
   startFigures,
+  startReportSearch,
   type DocumentExtraction,
   type DocumentInfo,
   type PassageHit,
@@ -25,6 +27,7 @@ import {
   type DocumentSource,
   type DocumentSourceType,
   type FigureRun,
+  type ReportSearch,
 } from "@/lib/api-client";
 
 type ListState =
@@ -275,6 +278,116 @@ function DocumentSearch({ securityId, onOpen, onLocked }: {
 // het in: het blijft staan en te lezen, met de status ingetrokken en zonder Verwijderen.
 // De bestandsnaam opent een document: dan staan de acties erbij en, na het uitlezen, de lezer.
 // Downloaden bewaart het document als bestand; het opent nooit als pagina.
+// Rapporten zoeken (rapporten-zoeken): de status van de laatste zoekrun in één regel.
+function reportSearchLabel(search: ReportSearch): string {
+  const finder = `${PROVIDER_NAMES[search.provider]}${search.model ? `, ${search.model}` : ""}`;
+  switch (search.status) {
+    case "bezig":
+      return `Rapporten zoeken met ${finder}… (gestart ${formatDateTime(search.started_at)}); ` +
+        `${search.candidates.length} kandidaten verwerkt`;
+    case "gereed": {
+      const count = (outcome: ReportSearch["candidates"][number]["outcome"]) =>
+        search.candidates.filter((item) => item.outcome === outcome).length;
+      const when = formatDateTime(search.finished_at ?? search.started_at);
+      if (search.reason) return `Rapporten zoeken (${when}): ${search.reason}.`;
+      return `Rapporten gezocht met ${finder} (${when}): ${count("toegevoegd")} toegevoegd, ` +
+        `${count("al aanwezig")} al aanwezig, ${count("overgeslagen") + count("grens bereikt")} overgeslagen`;
+    }
+    case "mislukt":
+      return `Rapporten zoeken met ${finder} mislukt (${formatDateTime(search.finished_at ?? search.started_at)}): ` +
+        `${search.reason ?? "onbekende reden"}`;
+  }
+}
+
+// De knop "Rapporten zoeken" met de status van de laatste zoekrun en per kandidaat de uitkomst.
+// Tijdens een zoekrun leest het onderdeel de zoekrun en de documentenlijst steeds opnieuw, zodat
+// toegevoegde rapporten meteen verschijnen. De knop blijft dan bruikbaar: een nieuwe klik vervangt
+// de lopende zoekrun, ook een die na het wegvallen van het API-proces op `bezig` is blijven staan.
+function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
+  securityId: string; disabled: boolean; onLocked: () => void; onProgress: () => void;
+}) {
+  const [search, setSearch] = useState<ReportSearch | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [tick, setTick] = useState(0);
+  const progress = useRef(onProgress);
+  useEffect(() => { progress.current = onProgress; }, [onProgress]);
+  const locked = useRef(onLocked);
+  useEffect(() => { locked.current = onLocked; }, [onLocked]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    latestReportSearch(securityId, controller.signal).then(
+      (found) => {
+        if (controller.signal.aborted) return;
+        setSearch(found);
+        if (tick > 0) progress.current();
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(failure)) locked.current();
+        else setError(errorMessage(failure));
+      },
+    );
+    return () => controller.abort();
+  }, [securityId, tick]);
+
+  useEffect(() => {
+    if (search?.status !== "bezig") return;
+    const timer = setTimeout(() => setTick((value) => value + 1), POLL_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  function start() {
+    if (starting) return;
+    setStarting(true);
+    setError(null);
+    startReportSearch(securityId, new AbortController().signal).then(
+      (started) => { setSearch(started); setStarting(false); },
+      (failure: unknown) => {
+        setStarting(false);
+        if (isUnauthorized(failure)) locked.current();
+        else setError(errorMessage(failure));
+      },
+    );
+  }
+
+  return (
+    <div className="report-search" aria-label="Rapporten zoeken">
+      <div className="form-row">
+        <button type="button" className="btn-sm" disabled={disabled || starting} onClick={start}>
+          Rapporten zoeken
+        </button>
+        <span className="muted">
+          {search?.status === "bezig"
+            ? "Een nieuwe klik vervangt de lopende zoekrun, bijvoorbeeld als die niet meer vordert."
+            : "Zoekt kwartaalberichten en jaarverslagen voor de open perioden en voegt ze toe."}
+        </span>
+      </div>
+      {starting && <p role="status">Rapporten zoeken starten…</p>}
+      {error && <p role="alert">{error}</p>}
+      {search && <StatusLine>{reportSearchLabel(search)}</StatusLine>}
+      {search && search.periods.length > 0 && (
+        <span className="muted">Gevraagd: {search.periods.map((period) => period.label).join(", ")}</span>
+      )}
+      {search && search.candidates.length > 0 && (
+        <ul aria-label="Kandidaten van de laatste zoekrun">
+          {search.candidates.map((item, index) => (
+            <li key={index}>
+              {item.period} · {item.outcome}
+              {item.reason && <>: {item.reason}</>}
+              {" "}·{" "}
+              {isWebUrl(item.url) ? (
+                <a href={item.url} target="_blank" rel="noopener noreferrer">{item.url}</a>
+              ) : item.url}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 // `open` opent bij het laden de leesweergave van één document op een beginpositie, zoals
 // de vindplaats van een waarneming in de bevestiging.
 export function SecurityDocuments({ securityId, open = null, onLocked, onReport }: {
@@ -500,6 +613,8 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
         <h3>Alle documenten</h3>
         {!adding && <button type="button" className="btn-sm" onClick={() => setAdding(true)}>Document toevoegen</button>}
       </div>
+      <ReportSearchPanel securityId={securityId} disabled={busy} onLocked={() => locked.current()}
+        onProgress={() => setReload((value) => value + 1)} />
       {adding && (
         <div className="documents-add">
           <form onSubmit={submit} className="form-row" aria-label="Bestand toevoegen">

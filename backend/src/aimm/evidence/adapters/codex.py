@@ -1,4 +1,5 @@
-"""Codex CLI als `FigureReader` van Evidence (documentcijfers): één headless beurt.
+"""Codex CLI als `FigureReader` (documentcijfers) en `ReportFinder` (rapporten-zoeken) van
+Evidence: één headless beurt.
 
 De CLI staat in de backendimage (de nieuwste release bij de build, ai-providers) en logt in
 met het abonnement uit de loginmap (het externe volume `aimm-codex`, README). Er is geen
@@ -19,6 +20,26 @@ aan, of is de lijst niet te lezen, dan start geen beurt. `features list` kent
 lege map als `HOME`, `CODEX_HOME` en werkmap. Zo ziet ze, net als de beurt, geen
 `config.toml` of regels uit de loginmap: een feature die alleen de gebruikersconfiguratie
 uitzet, telt als aan en gaat met `--disable` uit.
+
+Elk model in de catalogus van de CLI staat op `tool_mode="code_mode_only"` (CLI 0.169.0): elke
+tool, ook de zoektool, loopt dan via de lokale code-mode-host, die met de featurecontrole uit
+staat. De adapter geeft de beurt daarom een eigen catalogus met alleen de regel van het model,
+zonder `tool_mode` en zonder `apply_patch_tool_type` (de lokale bestandstool). Die regel komt uit
+de ingebouwde catalogus van dezelfde CLI-versie (`codex debug models --bundled`, zonder netwerk,
+met een lege map als `HOME`); ontbreekt het model daarin, dan start geen beurt. Ook zonder
+`multi_agent_version` (de subagenttools) en met een lege `experimental_supported_tools` (onder
+meer de kloktool). `tools.experimental_request_user_input.enabled=false` zet de vraagtool uit.
+
+Daarna doet de adapter per CLI-versie een toolcontrole: één beurt met dezelfde argumenten tegen
+een eigen provider op 127.0.0.1, zonder login, credits of extern netwerk. Die provider bewaart het
+eerste verzoek en weigert het. Biedt dat verzoek het model een tool aan, of is het niet te lezen,
+dan start geen beurt. De zoektool van de provider ontbreekt daar: de CLI biedt die alleen bij de
+eigen provider van OpenAI aan.
+
+Rapporten zoeken gebruikt dezelfde startroute, vlaggen, catalogus en featurecontrole, met als
+enige verschil `web_search="live"`: de zoektool (`web.run`) draait bij de provider. Naast een
+antwoord en redenering mag dan alleen `web_search` in de uitvoer staan; een lokale tool laat de
+beurt mislukken.
 """
 
 import json
@@ -26,10 +47,20 @@ import re
 import subprocess
 import tempfile
 import threading
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import Any
 
 from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt, proposals
-from aimm.evidence.contracts import FigureProvider, FigureReading, FigureRequest
+from aimm.evidence.adapters.report_prompt import REPORT_SCHEMA, candidates, report_prompt
+from aimm.evidence.contracts import (
+    FigureProvider,
+    FigureReading,
+    FigureRequest,
+    ReportFinding,
+    ReportSearchRequest,
+)
 
 # Het model van de beurt.
 CODEX_MODEL = "gpt-6.1-sol"
@@ -38,6 +69,9 @@ _VERSION = re.compile(r"codex-cli (\S+)")
 _VERSION_TIMEOUT_SECONDS = 10
 # Soorten uitvoer zonder actie: het antwoord, de redenering en een melding van de CLI zelf.
 ALLOWED_ITEMS = frozenset({"agent_message", "reasoning", "error"})
+# Bij rapporten zoeken daarnaast de zoektool van de provider; geen lokale tool.
+SEARCH_ITEMS = ALLOWED_ITEMS | {"web_search"}
+_INVALID = "ongeldige JSON van het model"
 # Features die aan mogen staan: ze geven het model geen tool. Elke andere aanstaande feature
 # zet de adapter uit (`--disable`). `unified_exec` en de verwijderde features (`removed`)
 # blijven aan ondanks `--disable` (CLI 0.169.0); zonder `shell_tool` geeft `unified_exec`
@@ -69,15 +103,53 @@ ALLOWED_FEATURES = frozenset(
 # Eén regel van `codex features list`: naam, stadium (soms twee woorden) en aan of uit.
 _FEATURE = re.compile(r"([A-Za-z0-9_.-]+)\s+\S.*\s(true|false)")
 _FEATURES_UNKNOWN = "Codex-features onbekend"
-# Alleen instellingen zonder tool; `--disable` komt erbij per CLI-versie.
-_CONFIG = ("--config", 'model_reasoning_effort="medium"', "--config", 'web_search="disabled"')
+_CATALOG_UNKNOWN = "Codex-modelgegevens onbekend"
+_TOOLS_UNKNOWN = "Codex-tools onbekend"
+# Velden van de modelregel die het model een lokale tool geven: `tool_mode` ("code_mode_only":
+# elke tool via de lokale code-mode-host), `apply_patch_tool_type` (bestanden bewerken) en
+# `multi_agent_version` (subagents). `experimental_supported_tools` (onder meer de klok) moet
+# bestaan en wordt leeg.
+_LOCAL_TOOL_FIELDS = ("tool_mode", "apply_patch_tool_type", "multi_agent_version")
+# Alleen instellingen zonder lokale tool; `web_search` per poort en `--disable` per CLI-versie
+# komen erbij.
+_CONFIG = (
+    "--config",
+    'model_reasoning_effort="medium"',
+    "--config",
+    "tools.experimental_request_user_input.enabled=false",
+)
+# De provider van de toolcontrole: zonder login en zonder herhaling na de weigering.
+_PROBE_PROVIDER = (
+    'model_providers.aimm_toolcontrole={{name="aimm_toolcontrole",base_url="{url}",'
+    'wire_api="responses",request_max_retries=0,stream_max_retries=0}}'
+)
 
 
-class CodexFigureReader:
-    """Eén beurt van de Codex CLI per figure-run; de limieten zijn per instantie instelbaar.
-    De uitkomst van de featurecontrole geldt per CLI-versie zolang het proces leeft."""
+@dataclass(frozen=True, slots=True)
+class _Setup:
+    """Wat per CLI-versie vastligt: de uit te zetten features en de eigen catalogus (JSON)."""
 
-    provider: FigureProvider = "codex"
+    disabled: tuple[str, ...]
+    catalog: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Turn:
+    """Een uitgevoerde beurt (`returncode`, `stdout`), of de reden waarom die niet startte of
+    afbrak. `model` alleen als de beurt startte."""
+
+    version: str | None
+    model: str | None
+    returncode: int = 0
+    stdout: str = ""
+    reason: str | None = None
+
+
+class _CodexCli:
+    """De gedeelde startroute van een Codex-beurt: login, versie, featurecontrole, vaste
+    argumenten en omgeving, lege werkmap en tijdlimiet. `web_search` is de enige instelling die
+    per poort verschilt (`disabled` bij cijfers lezen, `live` bij rapporten zoeken). De
+    uitkomst van de featurecontrole geldt per CLI-versie zolang het proces leeft."""
 
     def __init__(
         self,
@@ -86,13 +158,15 @@ class CodexFigureReader:
         timeout_seconds: float = 900,
         executable: str = "codex",
         model: str = CODEX_MODEL,
+        web_search: str = "disabled",
     ) -> None:
         self._login = login_dir
         self._timeout = timeout_seconds
         self._executable = executable
         self._model = model
-        # Per CLI-versie de extra uit te zetten features, of de reden waarom geen beurt start.
-        self._features: dict[str, tuple[str, ...] | str] = {}
+        self._config = (*_CONFIG, "--config", f'web_search="{web_search}"')
+        # Per CLI-versie de features en catalogus, of de reden waarom geen beurt start.
+        self._setups: dict[str, _Setup | str] = {}
         self._features_lock = threading.Lock()
 
     def environment(self, home: Path | None = None) -> dict[str, str]:
@@ -101,9 +175,11 @@ class CodexFigureReader:
         home = self._login if home is None else home
         return {"PATH": _PATH, "HOME": str(home), "CODEX_HOME": str(home)}
 
-    def command(self, schema: Path, work: Path, disabled: tuple[str, ...]) -> list[str]:
-        """De vaste argumentenlijst: read-only, zonder tools, gebruikersconfiguratie of
-        sessiebestanden; de vraag komt via stdin."""
+    def command(
+        self, schema: Path, work: Path, disabled: tuple[str, ...], catalog: Path
+    ) -> list[str]:
+        """De vaste argumentenlijst: read-only, zonder lokale tools, gebruikersconfiguratie of
+        sessiebestanden, met de eigen catalogus (`catalog`); de vraag komt via stdin."""
         return [
             self._executable,
             "exec",
@@ -120,18 +196,24 @@ class CodexFigureReader:
             str(work),
             "--model",
             self._model,
-            *_flags(disabled),
+            *self._flags(disabled),
+            "--config",
+            f'model_catalog_json="{catalog}"',
             "-",
         ]
 
     def features_command(self, disabled: tuple[str, ...]) -> list[str]:
         """`codex features list` met dezelfde instellingen en uitgezette features als de beurt;
         zonder gebruikersconfiguratie via een lege map (`_enabled`)."""
-        return [self._executable, "features", "list", *_flags(disabled)]
+        return [self._executable, "features", "list", *self._flags(disabled)]
 
-    def read(self, request: FigureRequest) -> FigureReading:
+    def _flags(self, disabled: tuple[str, ...]) -> list[str]:
+        return [*self._config, *(part for name in disabled for part in ("--disable", name))]
+
+    def _turn(self, schema: dict[str, Any], text: str) -> _Turn:
+        """Eén beurt met dit antwoordschema en deze vraag via stdin."""
         if not (self._login / "auth.json").is_file():
-            return FigureReading(
+            return _Turn(
                 None,
                 None,
                 reason="geen Codex-login; maak die met scripts/verify-documentcijfers-live.sh "
@@ -139,18 +221,20 @@ class CodexFigureReader:
             )
         version = self._version()
         if version is None:
-            return FigureReading(None, None, reason="de Codex CLI is niet beschikbaar")
-        disabled = self._disabled(version)
-        if isinstance(disabled, str):
-            return FigureReading(version, None, reason=disabled)
-        with tempfile.TemporaryDirectory(prefix="aimm-figures-") as temp:
-            schema, work = Path(temp, "schema.json"), Path(temp, "work")
+            return _Turn(None, None, reason="de Codex CLI is niet beschikbaar")
+        setup = self._setup(version)
+        if isinstance(setup, str):
+            return _Turn(version, None, reason=setup)
+        with tempfile.TemporaryDirectory(prefix="aimm-codex-") as temp:
+            schema_file, work = Path(temp, "schema.json"), Path(temp, "work")
+            catalog = Path(temp, "catalog.json")
             work.mkdir()
-            schema.write_text(json.dumps(SCHEMA), encoding="utf-8")
+            schema_file.write_text(json.dumps(schema), encoding="utf-8")
+            catalog.write_text(setup.catalog, encoding="utf-8")
             try:
                 completed = subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
-                    self.command(schema, work, disabled),
-                    input=prompt(request),
+                    self.command(schema_file, work, setup.disabled, catalog),
+                    input=text,
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
@@ -161,18 +245,17 @@ class CodexFigureReader:
                     check=False,
                 )
             except subprocess.TimeoutExpired:
-                return FigureReading(
-                    version, self._model, reason=f"time-out na {self._timeout:g} seconden"
-                )
+                return _Turn(version, self._model, reason=f"time-out na {self._timeout:g} seconden")
             except OSError:
-                return FigureReading(version, None, reason="de Codex CLI start niet")
-        return reading(version, self._model, completed.returncode, completed.stdout)
+                return _Turn(version, None, reason="de Codex CLI start niet")
+        return _Turn(version, self._model, completed.returncode, completed.stdout)
 
-    def _disabled(self, version: str) -> tuple[str, ...] | str:
-        """De features die bij deze CLI-versie uit moeten, of de reden waarom geen beurt
-        start. Een onleesbare lijst wordt niet onthouden: de volgende run probeert opnieuw."""
+    def _setup(self, version: str) -> _Setup | str:
+        """De features die bij deze CLI-versie uit moeten en de eigen catalogus, of de reden
+        waarom geen beurt start. Een onleesbare lijst of catalogus wordt niet onthouden: de
+        volgende run probeert opnieuw."""
         with self._features_lock:
-            known = self._features.get(version)
+            known = self._setups.get(version)
             if known is not None:
                 return known
             enabled = self._enabled(())
@@ -183,9 +266,113 @@ class CodexFigureReader:
             if still is None:
                 return _FEATURES_UNKNOWN
             left = sorted(still - ALLOWED_FEATURES)
-            outcome = f"Codex-feature niet uit te zetten: {left[0][:60]}" if left else extra
-            self._features[version] = outcome
+            if left:
+                outcome: _Setup | str = f"Codex-feature niet uit te zetten: {left[0][:60]}"
+            else:
+                catalog = self._catalog()
+                if catalog is None:
+                    return _CATALOG_UNKNOWN
+                tools = self._offered(extra, catalog)
+                if tools is None:
+                    return _TOOLS_UNKNOWN
+                outcome = (
+                    f"Codex-tool niet uit te zetten: {tools[0][:60]}"
+                    if tools
+                    else _Setup(extra, catalog)
+                )
+            self._setups[version] = outcome
             return outcome
+
+    def _catalog(self) -> str | None:
+        """De eigen catalogus: alleen de regel van het model uit de ingebouwde catalogus van
+        deze CLI-versie, zonder de velden die een lokale tool geven. None als de catalogus niet
+        te lezen is of het model mist."""
+        try:
+            with tempfile.TemporaryDirectory(prefix="aimm-codex-catalog-") as empty:
+                completed = subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
+                    [self._executable, "debug", "models", "--bundled"],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=self.environment(Path(empty)),
+                    cwd=empty,
+                    timeout=_VERSION_TIMEOUT_SECONDS,
+                    check=False,
+                )
+        except OSError, subprocess.TimeoutExpired:
+            return None
+        data = _json(completed.stdout) if completed.returncode == 0 else None
+        models = data.get("models") if isinstance(data, dict) else None
+        entry = (
+            next(
+                (m for m in models if isinstance(m, dict) and m.get("slug") == self._model),
+                None,
+            )
+            if isinstance(models, list)
+            else None
+        )
+        if entry is None:
+            return None
+        model = {key: value for key, value in entry.items() if key not in _LOCAL_TOOL_FIELDS}
+        model["experimental_supported_tools"] = []
+        return json.dumps({"models": [model]})
+
+    def _offered(self, disabled: tuple[str, ...], catalog: str) -> tuple[str, ...] | None:
+        """De tools die een beurt met deze argumenten het model aanbiedt. De beurt gaat naar een
+        eigen provider op 127.0.0.1 die het eerste verzoek bewaart en weigert, met een lege map
+        als `HOME`: geen login, geen credits en geen extern netwerk. None als er geen leesbaar
+        verzoek kwam."""
+        bodies: list[bytes] = []
+
+        class _Provider(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length") or 0)
+                bodies.append(self.rfile.read(length))
+                self.send_response(400)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *_: object) -> None:
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), _Provider)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/v1"
+        try:
+            with tempfile.TemporaryDirectory(prefix="aimm-codex-tools-") as temp:
+                schema, work, catalog_file = Path(temp, "s.json"), Path(temp, "w"), Path(temp, "c")
+                work.mkdir()
+                schema.write_text(json.dumps(REPORT_SCHEMA), encoding="utf-8")
+                catalog_file.write_text(catalog, encoding="utf-8")
+                command = self.command(schema, work, disabled, catalog_file)
+                provider = ("--config", _PROBE_PROVIDER.format(url=url))
+                subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
+                    [
+                        *command[:-1],
+                        *provider,
+                        "--config",
+                        'model_provider="aimm_toolcontrole"',
+                        "-",
+                    ],
+                    input="toolcontrole",
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=self.environment(work),
+                    cwd=work,
+                    timeout=_VERSION_TIMEOUT_SECONDS * 3,
+                    check=False,
+                )
+        except OSError, subprocess.TimeoutExpired:
+            return None
+        finally:
+            server.shutdown()
+            server.server_close()
+        return _tools(bodies[0]) if bodies else None
 
     def _enabled(self, disabled: tuple[str, ...]) -> frozenset[str] | None:
         """De aanstaande features volgens `codex features list`, zonder gebruikersconfiguratie
@@ -237,8 +424,67 @@ class CodexFigureReader:
         return None if found is None else found.group(1)
 
 
-def _flags(disabled: tuple[str, ...]) -> list[str]:
-    return [*_CONFIG, *(part for name in disabled for part in ("--disable", name))]
+class CodexFigureReader(_CodexCli):
+    """Eén beurt van de Codex CLI per figure-run, zonder zoektool."""
+
+    provider: FigureProvider = "codex"
+
+    def read(self, request: FigureRequest) -> FigureReading:
+        turn = self._turn(SCHEMA, prompt(request))
+        if turn.reason is not None:
+            return FigureReading(turn.version, turn.model, reason=turn.reason)
+        return reading(turn.version, self._model, turn.returncode, turn.stdout)
+
+
+class CodexReportFinder(_CodexCli):
+    """Eén beurt van de Codex CLI per zoekrun, met alleen de zoektool van de provider
+    (`web_search="live"`); verder dezelfde vlaggen en featurecontrole als cijfers lezen."""
+
+    provider: FigureProvider = "codex"
+
+    def __init__(self, login_dir: Path, **options: Any) -> None:
+        super().__init__(login_dir, web_search="live", **options)
+
+    def find(self, request: ReportSearchRequest) -> ReportFinding:
+        turn = self._turn(REPORT_SCHEMA, report_prompt(request))
+        if turn.reason is not None:
+            return ReportFinding(turn.version, turn.model, reason=turn.reason)
+        return finding(turn.version, self._model, turn.returncode, turn.stdout)
+
+
+def _tools(body: bytes) -> tuple[str, ...] | None:
+    """De namen van de aangeboden tools in een verzoek aan de Responses-API: het veld `tools` en
+    de invoer van het type `additional_tools`, met naamruimte. None als het verzoek niet te lezen
+    is."""
+    try:
+        request = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(request, dict) or not isinstance(request.get("input"), list):
+        return None
+    groups = [request.get("tools") or []]
+    groups += [
+        item.get("tools") or []
+        for item in request["input"]
+        if isinstance(item, dict) and item.get("type") == "additional_tools"
+    ]
+    names: list[str] = []
+
+    def walk(tools: object, prefix: str) -> bool:
+        if not isinstance(tools, list):
+            return False
+        for tool in tools:
+            if not isinstance(tool, dict):
+                return False
+            name = f"{prefix}{tool.get('name') or tool.get('type')}"
+            nested = tool.get("tools")
+            if nested is None:
+                names.append(name)
+            elif not walk(nested, f"{name}."):
+                return False
+        return True
+
+    return tuple(names) if all(walk(group, "") for group in groups) else None
 
 
 def _json(text: str) -> object:
@@ -248,10 +494,12 @@ def _json(text: str) -> object:
         return None
 
 
-def reading(version: str | None, model: str, returncode: int, stdout: str) -> FigureReading:
-    """De uitkomst uit de JSONL-uitvoer van `codex exec --json`: de soorten uitvoer, en de
-    voorstellen uit het laatste antwoord; een reden bij een fout, een toolaanroep of
-    ongeldige JSON."""
+def _answer(
+    returncode: int, stdout: str, allowed: frozenset[str]
+) -> tuple[tuple[str, ...], object | str]:
+    """De soorten uitvoer uit de JSONL-uitvoer van `codex exec --json`, en het laatste antwoord
+    als JSON; of de reden bij een fout, een soort buiten `allowed` (een toolaanroep) of een
+    ontbrekend antwoord. Een antwoord dat geen JSON is, wordt None."""
     items: list[str] = []
     answer: str | None = None
     failed = False
@@ -274,19 +522,39 @@ def reading(version: str | None, model: str, returncode: int, stdout: str) -> Fi
             if item_type == "agent_message" and isinstance(item.get("text"), str):
                 answer = item["text"]
     found = tuple(dict.fromkeys(items))
-    tools = [t for t in found if t not in ALLOWED_ITEMS]
+    tools = [t for t in found if t not in allowed]
     if tools:
-        return FigureReading(
-            version, model, items=found, reason=f"toolaanroep in de CLI-uitvoer ({tools[0]})"
-        )
+        return found, f"toolaanroep in de CLI-uitvoer ({tools[0]})"
     if failed or returncode != 0:
-        reason = (
+        return found, (
             "de Codex-login is ongeldig of verlopen"
             if unauthorized
             else f"de Codex CLI meldde een fout (exitcode {returncode})"
         )
-        return FigureReading(version, model, items=found, reason=reason)
-    values = None if answer is None else proposals(_json(answer))
+    if answer is None:
+        return found, _INVALID
+    return found, _json(answer)
+
+
+def reading(version: str | None, model: str, returncode: int, stdout: str) -> FigureReading:
+    """De uitkomst van een figure-run: de soorten uitvoer, en de voorstellen uit het laatste
+    antwoord; een reden bij een fout, een toolaanroep of ongeldige JSON."""
+    found, answer = _answer(returncode, stdout, ALLOWED_ITEMS)
+    if isinstance(answer, str):
+        return FigureReading(version, model, items=found, reason=answer)
+    values = proposals(answer)
     if values is None:
-        return FigureReading(version, model, items=found, reason="ongeldige JSON van het model")
+        return FigureReading(version, model, items=found, reason=_INVALID)
     return FigureReading(version, model, values, found)
+
+
+def finding(version: str | None, model: str, returncode: int, stdout: str) -> ReportFinding:
+    """De uitkomst van een zoekbeurt: de kandidaten uit het laatste antwoord. Naast een
+    antwoord en redenering mag alleen de zoektool van de provider in de uitvoer staan."""
+    _, answer = _answer(returncode, stdout, SEARCH_ITEMS)
+    if isinstance(answer, str):
+        return ReportFinding(version, model, reason=answer)
+    found = candidates(answer)
+    if found is None:
+        return ReportFinding(version, model, reason=_INVALID)
+    return ReportFinding(version, model, found)
