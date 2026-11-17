@@ -175,9 +175,10 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "$root is geen Git-we
     refuse "$root is een gekoppelde worktree, niet de hoofdmap; draai het script in de hoofdmap"
 current=$(git symbolic-ref -q --short HEAD)
 [ "$current" = main ] || refuse "de hoofdmap staat op ${current:-een losse HEAD}, niet op main"
-# -z: dezelfde letterlijke padrepresentatie als in deploy.sh.
-dirty_paths=$(git status --porcelain -z --untracked-files=all --ignored=traditional --no-renames |
-    tr '\n\0' '\001\n' | sed 's/^...//')
+# -z: dezelfde letterlijke padrepresentatie als in deploy.sh; een samengevatte map
+# verliest zijn / en dekt zo alle paden eronder.
+dirty_paths=$(git status --porcelain -z --ignored=traditional --no-renames |
+    tr '\n\0' '\001\n' | sed -e 's/^...//' -e 's:/$::')
 
 # Controleer het berekende resultaat, niet het verschil met de branchtip: main
 # kan eigen Markdown hebben die de merge niet schrijft. Ook bestand/map-botsingen
@@ -253,7 +254,8 @@ check_and_push() {
     run git archive --format=tar --output="$check_tree/source.tar" HEAD || undo "kan het mergeresultaat niet exporteren."
     run tar -xf "$check_tree/source.tar" -C "$check_tree" || undo "kan het mergeresultaat niet uitpakken."
     rm -f "$check_tree/source.tar"
-    run sh "$check_tree/scripts/check.sh" || undo "check.sh rood (exit $rc) op het mergeresultaat."
+    # Een vaste mypy-cache: elke controlemap is vers, mypy toetst de cache op inhoud.
+    run env MYPY_CACHE_DIR="$root/artifacts/.release-mypy-cache" sh "$check_tree/scripts/check.sh" || undo "check.sh rood (exit $rc) op het mergeresultaat."
     rm -rf -- "$check_tree"
     check_tree=
     say "=== Push"

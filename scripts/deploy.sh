@@ -79,7 +79,9 @@ branch=$(git symbolic-ref -q --short HEAD)
 # .dockerignore op volgorde, inclusief uitsluitingen binnen backend/ en frontend/.
 [ "$(grep -v -e '^#' -e '^[[:space:]]*$' .dockerignore 2>/dev/null | head -n 1)" = '*' ] ||
     refuse ".dockerignore begint niet met *; de buildcontext is niet te bepalen"
-in_deploy_input() { # pad
+in_deploy_input() { # pad; een samengevatte map eindigt op /
+    dir=
+    case $1 in */) dir=${1%/}; set -- "$dir" ;; esac
     case $1 in compose.yaml | compose.yaml/* | docker | docker/*) return 0 ;; esac
     included=1
     while IFS= read -r entry || [ -n "$entry" ]; do
@@ -103,12 +105,22 @@ in_deploy_input() { # pad
             case $candidate in */*) candidate=${candidate%/*} ;; *) break ;; esac
         done
     done <.dockerignore
-    [ "$included" -eq 1 ]
+    [ "$included" -eq 0 ] || return 0
+    [ -n "$dir" ] || return 1
+    # Een uitgesloten map telt toch mee als een !-regel iets eronder kan opnemen;
+    # bij een patroon is dat niet uit te sluiten, dus dicht falen.
+    while IFS= read -r entry || [ -n "$entry" ]; do
+        case $entry in !*) entry=${entry#!}; entry=${entry#/} ;; *) continue ;; esac
+        case $entry in "$dir"/* | *[*?[]*) return 0 ;; esac
+    done <.dockerignore
+    return 1
 }
 # Ook genegeerde bestanden tellen mee: Git-ignore begrenst de Dockercontext niet.
+# Zonder --untracked-files=all vat Git een niet-gevolgde of genegeerde map samen tot
+# één pad met /; de inhoud van bijvoorbeeld node_modules hoeft niet langs .dockerignore.
 # -z: paden letterlijk, zonder de aanhalingstekens die Git bij een spatie zet; een
 # regelovergang in een naam wordt \001, zodat elk pad één regel blijft.
-changes=$(git status --porcelain -z --untracked-files=all --ignored=traditional --no-renames | tr '\n\0' '\001\n' |
+changes=$(git status --porcelain -z --ignored=traditional --no-renames | tr '\n\0' '\001\n' |
     sed 's/^...//' |
     while IFS= read -r path; do
         in_deploy_input "$path" && printf '%s\n' "$path"
