@@ -105,3 +105,64 @@ Formatters: `ruff format`, `ruff check --fix`, `eslint --fix` op de gewijzigde b
 
 Zelfcontrole: geen nieuwe punten (Correct: ingehaald vóór, tijdens en na het ophalen; Compleet:
 `grep` op `running_report_search` en `record_report_candidate`).
+
+## Herstelronde 2 (P1-F1)
+
+Start: `3fecd6e`; herstelcommit `b2089dd`.
+
+- **Oorzaak.** In Codex 0.169.0 staat elk model van de catalogus, ook `gpt-6.1-sol`, op
+  `tool_mode: "code_mode_only"` met `web_search_provider: "standalone"`. Elke tool, ook de
+  zoektool `web.run`, loopt dan via de lokale code-mode-host. Die zet de featurecontrole terecht
+  uit. Het model riep `exec` aan (`ALL_TOOLS.filter(...search...)`), de router antwoordde
+  `code-mode host is disabled` en het model gaf `{"candidates": []}`. Zo eindigde de zoekrun
+  `gereed` zonder kandidaten (debuglog van de CLI, `RUST_LOG=codex_core=debug`).
+- **Herstel** (`evidence/adapters/codex.py`, gedeelde startroute `_CodexCli`). Per CLI-versie
+  leest de adapter, naast de featurecontrole, de ingebouwde catalogus met
+  `codex debug models --bundled`: zonder netwerk, met een lege map als `HOME`. Hij neemt alleen
+  de regel van het model, zonder `tool_mode` en zonder `apply_patch_tool_type` (de lokale
+  bestandstool). Elke beurt krijgt die regel als `--config model_catalog_json="<pad>"`.
+  Ontbreekt het model in de catalogus, of is die onleesbaar, dan start geen beurt
+  ("Codex-modelgegevens onbekend"). Cijfers lezen en zoeken delen deze catalogus. De vlaggen
+  verschillen dus nog steeds alleen in `web_search` (Meetbare acceptatie 4).
+- **Toolset na het herstel** (trace van het verzoek aan de provider, zoekbeurt):
+  `web.run`, `clock.curr_time`, `request_user_input(_async)` en de subagenttools van
+  `collaboration`. Geen `exec`, geen `apply_patch`, geen shell. Een subagent of lokale tool
+  geeft een ander uitvoertype en laat de beurt mislukken, zoals voorheen. Het uitvoertype van
+  de zoektool is `web_search`; dat was in het eerste verslag een aanname.
+- **Tests.** `tests/codex_samples.py` levert de ingebouwde catalogus voor de nep-CLI. De
+  MA4-test controleert ook de inhoud van de catalogus van de beurt. Nieuwe test
+  `test_ma4_zonder_modelregel_in_de_ingebouwde_catalogus_start_geen_codex_beurt` bewaakt het
+  dichte falen.
+
+| Commando | Exit | Log |
+|---|---|---|
+| `uv run pytest -q tests/test_rapporten_zoeken.py tests/test_documentcijfers.py` | 0 (85 passed) | terminal |
+| Proef zonder herstel: `CodexReportFinder` op HEAD `3fecd6e` in de backendimage, 2025-Q1 | 0; `{"candidates": []}`, stderr `code-mode host is disabled` | `artifacts/probe/codex_probe.out` |
+| Proef met herstel: `CodexReportFinder.find` voor 2025-Q1 tot en met Q4 (image van de werkboom, volume `aimm-codex`) | 0; vier kandidaten `kwartaalbericht`, alle `https` op `aholddelhaize.com` | `artifacts/probe/adapter_probe.out` |
+| Proef met herstel: `CodexFigureReader.read` op een synthetische pagina | 0; `resultaat_voor_belasting` 2025-Q1 = 723, uitvoertype alleen `agent_message` | `artifacts/probe/adapter_probe2.out` |
+
+Beslissende uitvoer van de proef met herstel:
+
+```
+ZOEK 0.169.0 gpt-6.1-sol None
+KANDIDAAT 2025-Q1 kwartaalbericht https://media.aholddelhaize.com/media/32fj3pya/interim-report-q1-2025.pdf
+KANDIDAAT 2025-Q2 kwartaalbericht https://media.aholddelhaize.com/media/lkjlmu5v/interim-report-q2-2025.pdf
+KANDIDAAT 2025-Q3 kwartaalbericht https://media.aholddelhaize.com/media/szrclaso/interim-report-q3-2025.pdf
+KANDIDAAT 2025-Q4 kwartaalbericht https://newsroom.aholddelhaize.com/download/4058eab9-0d0a-4d75-a6e5-8902debccb7a/aholddelhaizeq42025summaryreport.pdf
+```
+
+Het Q4-document ("Q4 2025 Report", 36 pagina's) begint met "Koninklijke Ahold Delhaize N.V."
+en heeft op p. 13 "Income before income taxes 733". Dat sluit aan op de vastgelegde waarde in
+het live-script. De live-proef zelf is niet gedraaid (acceptatiefase). De proefbeurten kostten
+Codex-credits.
+
+Selectie `sh scripts/verify-select.sh 3fecd6e`: `check.sh` en `test`; beide draait de server.
+Formatters: `ruff format` en `ruff check --fix` op de gewijzigde bestanden.
+
+Zelfcontrole: geen nieuwe punten (Correct: beurt met en zonder modelregel, catalogus onleesbaar;
+Consistent: Meetbare acceptatie 4 en de invariant "geen lokale tool"; Compleet: `grep` op
+`_disabled` en `_features`).
+
+Open punt: de eigen catalogus wijkt af van de remote catalogus van de provider. Een nieuwe
+CLI-versie met andere velden die een lokale tool geven, valt pas op via het uitvoertype. De
+featurecontrole en de uitvoercontrole blijven het vangnet.
