@@ -11,8 +11,9 @@ aimm-dev, de DOC-commit op `main` en het opruimen van de worktree.
 
 ## Algoritme
 
-1. **Release.** Draai `scripts/release.sh` in de PromptManager-runner. Alleen daar staan
-   `uv`, de Docker Engine van aimm-dev en de Git-sleutel:
+1. **Release.** Draai `scripts/release.sh` in de hoofdmap, in de PromptManager-runner;
+   alleen daar staan `uv`, de Docker Engine van aimm-dev en de Git-sleutel. In de runner:
+   `sh scripts/release.sh <branch>`. Vanaf de host:
 
    ```sh
    docker exec -u appuser -w /projects/aim/aimm promptmanager-pma_queue-1 \

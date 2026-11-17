@@ -43,9 +43,8 @@ Omgeving en commando's: [project.md](.claude/config/project.md). Slash commands:
 ## Definition of Done
 
 - De wijziging is minimaal en past bij de opdracht.
-- Gewijzigde code: de benodigde controles uit [testing.md](.claude/rules/testing.md)
-  zijn groen of staan expliciet open. Alleen `*.md` gewijzigd: links gecontroleerd,
-  geen testruns.
+- De controles uit [testing.md](.claude/rules/testing.md) zijn groen of staan expliciet
+  open; bij gewijzigde Markdown zijn de links gecontroleerd.
 - Todo bijgewerkt (status en verwijzing), behalve door de bouwer in de lus.
 - Het verslag noemt per controle commando, exitstatus, logpad en open punten, en de
   gewijzigde bestanden.

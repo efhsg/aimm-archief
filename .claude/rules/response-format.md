@@ -19,8 +19,3 @@ Een gesloten vraag (keuze, ja/nee, bevestiging):
 
 De PromptManager-parser accepteert maximaal vijf opties. Codex gebruikt keuzeregels in de
 eindresponse en geen `AskUserQuestion`; Claude volgt zijn actuele tool-/buttonroute.
-
-## Feitelijke terugkoppeling
-
-Begin met de uitkomst, daarna het beslissende bewijs en een eventuele beperking
-([execution-evidence.md](execution-evidence.md)).

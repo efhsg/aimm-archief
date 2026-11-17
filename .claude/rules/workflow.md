@@ -15,7 +15,9 @@
 - Maak, bekijk en verwijder worktrees met de PromptManager-tool (`worktree/create`,
   `worktree/list`, `worktree/remove`), nooit met `git worktree`. `worktree/create` geeft
   de worktree een eigen `.env` en Compose-project
-  ([README](../../README.md#promptmanager-worktree)); `worktree/remove` ruimt dat op.
+  ([README](../../README.md#promptmanager-worktree)). Staat de setup in `worktree/list` op
+  `complete`, dan ruimt `worktree/remove` dat project op; anders ruim je het vooraf in de
+  worktree op met `docker compose down --volumes --rmi all`, nooit voor `aimm-dev`.
 - Lokale bestanden in de hoofdmap blokkeren een merge of deploy alleen als de handeling
   hetzelfde pad schrijft of het pad meegaat in de build. Ruim dan omkeerbaar op
   (verplaatsen, nooit verwijderen) en meld het.
@@ -38,11 +40,14 @@
 - De opdracht staat gecommit op `main` vóór stap 1; een worktree bevat alleen wat in
   `main` gecommit is.
 - Een bouwer reviewt niet zijn eigen werk. Na het herstel volgt geen tweede review.
-  Een randgeval buiten Meetbare acceptatie en Beschermde invarianten is hoogstens
-  middel, tenzij het dataverlies, een stille rekenfout of een fout in de toegangsgrens geeft.
 - **Zelfcontrole** vóór de review en na het herstel, met één regel in het verslag
-  ("Zelfcontrole: geen" of wat je herstelde): kloppen een normaal en een faalgeval, past
-  wat ernaar verwijst nog, staat niets dubbel, en is elke toevoeging nodig?
+  ("Zelfcontrole: geen" of "2 punten hersteld (DRY, Compleet)"):
+  - Correct: een normaal en een faalgeval kloppen, inclusief opruimen bij falen.
+  - Consistent: wat naar het gewijzigde verwijst, past nog.
+  - Compleet: `grep` op verwijderde of hernoemde termen vindt niets meer.
+  - DRY: staat het al elders, verwijs dan.
+  - YAGNI: elke toevoeging heeft een aanleiding.
+  - KISS: wat kan eruit zonder verlies?
 - De genummerde opdrachten in de [todo](../../project/aimm_todo.md) zijn de vaste
   volgorde; alleen de eerstvolgende wordt gebouwd.
 - Een spec noemt bovenaan doel, aanleiding en de acceptatie-ID's uit het

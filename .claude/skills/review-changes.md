@@ -40,7 +40,7 @@ zoektocht. De review wijzigt geen bestanden en draait geen controles.
 |---|---|---|
 | **kritiek** | Dataverlies, stille rekenfout, gedeeltelijke write, lek van geheimen, fout in de toegangsgrens | FAIL |
 | **hoog** | Bug in het gevraagde gedrag, ontbrekende foutafhandeling, geschonden modulegrens of transactie-eigenaar | FAIL |
-| **middel** | Randgeval buiten de acceptatie, onnodige complexiteit, dubbeling | Geen FAIL |
+| **middel** | Randgeval buiten Meetbare acceptatie en Beschermde invarianten, onnodige complexiteit, dubbeling | Geen FAIL |
 | **laag** | Naamgeving, documentatie, kleine verbetering | Geen FAIL |
 
 Markeer elke bevinding `[ZEKER]` (bevestigd in de bron) of `[TE VERIFIËREN]`; alleen

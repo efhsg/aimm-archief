@@ -27,7 +27,7 @@ bewaakt.
   commit de formatters (`ruff format`, `ruff check --fix`, `eslint --fix`).
 - Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht erom vraagt.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`
-  (`check.sh` controleert dat). Breid `verify-1b.sh` niet uit.
+  (`check.sh` controleert dat).
 - Na een hard gestopte run toont `sh scripts/verify-cleanup.sh` verlaten wegwerpprojecten;
   `--apply` ruimt ze op.
 - Een eenmalig proefscript hoort in `artifacts/`, een herhaalbare controle in een verify-script.

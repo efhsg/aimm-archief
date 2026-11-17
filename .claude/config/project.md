@@ -40,9 +40,7 @@ Laag 1 draait met `sh scripts/check.sh`, lokaal en in CI; dat script is de bron.
 Voor een losse controle draai je de betreffende regel uit het script. Versies staan
 in implementatieplan hoofdstuk 2. Controles wijzigen geen code of lockfiles;
 formatteren en genereren zijn aparte handelingen. Laag-2-commando's (Docker/Compose)
-staan in de [README](../../README.md); fase 1 (1a en 1b) verifieer je met
-`sh scripts/verify-1b.sh` (standaard met buildcache, `--no-cache` voor de schone
-proef) en het log in `artifacts/`.
+staan in de [README](../../README.md).
 
 | Handeling | Commando (vanuit de worktree-root) |
 |---|---|
