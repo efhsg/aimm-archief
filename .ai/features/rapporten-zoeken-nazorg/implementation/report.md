@@ -49,3 +49,91 @@ weergave en bij handmatig opnieuw proberen).
 ## Open
 
 - Eigenaarstest met echte bronnen: acceptatiefase.
+
+## Herstelronde na acceptatie (P1-F1)
+
+Basis: `bcd1347`. Gewijzigd: `scripts/verify-rapporten-zoeken-live.sh` (volgorde van de
+controles in stap 7).
+
+### Oorzaak
+
+De zoekrun, de extracties en de figure-runs werkten zoals de code en de bronregels
+voorschrijven. De proef faalde door een kandidaat-URL van Codex die de website van Ahold
+Delhaize doorstuurt naar een ander bericht.
+
+- **Q2 ontbreekt.** Codex gaf voor 2025-Q2
+  `https://www.aholddelhaize.com/media/rdfix25b/ahold-delhaize-q2-2025-interim-report.pdf`.
+  Die URL stuurt door naar het Q3-bericht. `web-fetch` op 17 november 2026 gaf als eind-URL
+  `https://media.aholddelhaize.com/media/szrclaso/interim-report-q3-2025.pdf`, met 630.759 bytes.
+  Dat is dezelfde eind-URL en grootte als de Q3-kandidaat. AIMM haalde dus het Q3-bericht
+  opnieuw op. Dezelfde sha256 geeft het bestaande document (`_store_document`), zodat de
+  kandidaat terecht `al aanwezig` werd met het document-ID van Q3 (`cabaa4a1…`). De
+  Q3-kandidaat kwam in de lijst vóór Q2 en was dus al toegevoegd. Het echte Q2-bericht
+  bestaat: `https://media.aholddelhaize.com/media/lkjlmu5v/interim-report-q2-2025.pdf`
+  (200, `application/pdf`, 590.951 bytes). Codex vond die URL in de eerste proef van run 166;
+  in herstelronde 3 van run 166 en in deze live-proef gaf hij de doorgestuurde URL. Welke URL
+  Codex noemt, wisselt dus per beurt.
+- **Q1 is "één bron | nee", met het juiste bedrag.** Het log bevat
+  `WAARDE|17d03dec…|77cc1f4d…|resultaat_voor_belasting|2025-Q1|723000000|EUR|p. 10`. Een
+  kwartaalwaarde die alleen uit een document komt, is `één bron` en niet bruikbaar. Ze wordt
+  pas `leidend` via de jaarsom (bronregel esef-leidend-5, `with_annual_sum` in
+  `evidence/completeness.py`). Daarvoor moet elk kwartaal van het boekjaar een documentwaarde
+  hebben; alleen een niet-negatief begrip mag een leeg kwartaal hebben. Resultaat vóór
+  belasting kan negatief zijn. Zonder Q2 sluit de jaarsom dus niet, en blijven Q1, Q3
+  (748 mln, p. 12) en Q4 (733 mln, p. 13) `één bron`. Voor 2024 waren alle vier de kwartalen
+  er, en daar zijn ze `leidend|ja`. Dat bevestigt deze verklaring.
+- **Misleidende melding.** Het script controleerde per kwartaal eerst het document en daarna
+  meteen de bruikbaarheid. Daardoor stopte het bij Q1 ("niet bruikbaar") en kwam het niet
+  aan Q2 toe ("geen kwartaalbericht toegevoegd voor 2025-Q2").
+
+### Herstel
+
+- `verify-rapporten-zoeken-live.sh`, stap 7: eerst per kwartaal document, figure-run, bedrag
+  en pagina; daarna in een tweede lus de bruikbaarheid van Q1 tot en met Q4. Het script doet
+  dezelfde controles met dezelfde verwachte waarden; alleen de volgorde verandert. Bij
+  dezelfde invoer faalt het nu met "geen kwartaalbericht toegevoegd voor 2025-Q2".
+- Geen wijziging in AIMM-code, domeinregels of spec. De afhandeling van de doorgestuurde URL
+  is juist: het is dezelfde inhoud, dus "al aanwezig".
+
+### Waarom dit de proef niet zeker groen maakt
+
+De uitkomst van stap 1 hangt af van de URL die Codex per beurt kiest. Van de drie
+waargenomen beurten gaf er één de juiste Q2-URL. Een deterministisch herstel binnen de
+spec bestaat niet zonder een controle te verzwakken of het zoekgedrag te wijzigen. Het
+zoekgedrag hoort bij run 166, niet bij deze spec. Een nieuwe live-proef vraagt bovendien
+een nieuwe betaalde EODHD-request; de toestemming voor de ene request is verbruikt. Dit is
+een scopebeslissing voor Erwin.
+
+### Bereikbaarheid van het live-dossier
+
+Het wegwerpproject publiceert web op `127.0.0.1:<poort>` van de Docker-daemon
+(`unix:///run/pma-docker/docker.sock`), in een eigen netwerk `aimm-verify-…_default`. De
+browser van de acceptatiefase draaide in het netwerk van de acceptatieomgeving
+(`pm36-wt213-e84c3c_default`) en kan het bewaarde dossier daar niet bereiken. De API
+controleert de Origin `http://aimm-verify-….localhost:<poort>`. Een browser moet die
+hostnaam en poort dus gebruiken, op de host van de daemon. Of Erwins browser die host
+bereikt, is niet nagegaan (onbekend). Het demo-dossier van de acceptatieomgeving heeft
+geen zoekrun en bewijst stap 2 niet.
+
+### Resterende acceptatiestappen
+
+1. Stap 1 (live-proef met `--keep`): open. Hangt af van de keuze hieronder en van een
+   nieuwe toestemming voor één EODHD-request.
+2. Stap 2 (Erwin: ontgrendelen, "Opnieuw zoeken", bevestiging, fase en tijd): open. Dit kan
+   pas na een geslaagde stap 1, in een browser op de host van de Docker-daemon.
+3. Stap 3 (`verify-cleanup.sh --apply --max-age 0` ruimt het bewaarde project op): open. Dit
+   kan pas na een geslaagde stap 1.
+
+### Controles
+
+- `sh -n scripts/verify-rapporten-zoeken-live.sh`: exit 0 (alleen syntaxis).
+- `sh scripts/verify-select.sh bcd1347`: selecteert alleen `sh scripts/check.sh`; die draait
+  de server. Een live-script wordt nooit geselecteerd en is niet gedraaid (geen live-proef
+  door de bouwer).
+- `web-fetch` op de drie Ahold-URL's (publiek, zonder kosten): eind-URL, status en grootte
+  zoals hierboven.
+- Geen nieuwe test: de wijziging raakt alleen de volgorde in een live-script.
+
+Zelfcontrole: geen nieuwe punten (Correct: `$2` en `$3` worden alleen in de eerste lus
+gebruikt; Consistent: de kopregel van het script (punt 4) blijft juist; Compleet: dezelfde
+vier `expect_regex`-controles als voorheen).

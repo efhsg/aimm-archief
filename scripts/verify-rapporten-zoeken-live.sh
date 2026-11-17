@@ -272,8 +272,14 @@ for expected in "Q1 723000000 10" "Q2 691000000 11" "Q3 748000000 12" "Q4 733000
         grep -qvxF "WAARDE|$document|$run_id|resultaat_voor_belasting|$period|$2|EUR|p. $3"; then
         fail "resultaat_voor_belasting $period wijkt af van $2 EUR op p. $3"
     fi
+    say "$period: document $document, run $run_id, resultaat_voor_belasting $2 EUR op p. $3"
+done
+# Pas daarna de bruikbaarheid: een documentkwartaal telt via de jaarsom (esef-leidend-5), dus
+# een ontbrekend kwartaal maakt ook de andere onbruikbaar; de controles hierboven noemen dan
+# het kwartaal dat ontbreekt.
+for period in 2025-Q1 2025-Q2 2025-Q3 2025-Q4; do
     expect_regex "^REGEL\|resultaat_voor_belasting\|$period\|[^|]+\|ja$"
-    say "$period: document $document, run $run_id, resultaat_voor_belasting $2 EUR op p. $3, bruikbaar"
+    say "$period: resultaat_voor_belasting bruikbaar"
 done
 
 for provider in codex claude; do
