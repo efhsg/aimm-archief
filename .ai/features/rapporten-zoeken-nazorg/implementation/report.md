@@ -137,3 +137,73 @@ geen zoekrun en bewijst stap 2 niet.
 Zelfcontrole: geen nieuwe punten (Correct: `$2` en `$3` worden alleen in de eerste lus
 gebruikt; Consistent: de kopregel van het script (punt 4) blijft juist; Compleet: dezelfde
 vier `expect_regex`-controles als voorheen).
+
+## Herstelronde: scheiding van de acceptatie (R6-F1)
+
+Basis: `3876c2c`. Erwin keurde de scheiding van de acceptatie goed; het budget is zes
+herstelrondes.
+
+### Oorzaak
+
+R6-F1 (= P1-F1): de eigenaarstest hing aan de financiële live-proef. Die faalt als Codex voor
+2025-Q2 een doorgestuurde URL noemt (zie hierboven), dus vóór `keep_project`. Het bewijs voor de
+nazorg (voortgang, "Opnieuw zoeken", `--keep`, opruimen) kwam daardoor nooit. Bovendien kostte
+elke poging een betaalde EODHD-request, en bereikte de browser van de acceptatiefase het
+wegwerpproject niet.
+
+### Herstel
+
+- Nieuw: `scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep]`. Eén echte zoekrun met Codex
+  (volume `aimm-codex`) voor Ahold Delhaize: ESEF-filing 23719 (gratis), boekjaar 2025 en zijn
+  vier kwartalen. Het project krijgt geen EODHD-sleutel en geen Claude-token; het script
+  controleert dat in de API-container. Een EODHD-request is daarmee onmogelijk.
+- Het script leest de laatste zoekrun elke halve seconde en logt elke verandering als
+  `STAND|<status>|<kandidaten>|<wacht>|<started_at>`. Het eist: zoekfase (`bezig`, 0 kandidaten,
+  `started_at`), ophaalfase (`bezig` met kandidaten op `wacht`), einde (`gereed`, geen `wacht`,
+  elke uitkomst geldig), een vaste `started_at` en een niet-dalend aantal verwerkte kandidaten.
+- Met `--keep`: nog een zoekrun starten, de API herstarten (die zoekrun blijft `bezig`), controleren
+  dat web het dossier serveert en dat het `.env`-bestand `AIMM_API_KEY` bevat; dossier-URL en pad
+  tonen; `keep_project`.
+- `scripts/verify-rapporten-zoeken-live.sh`: alle financiële controles ongewijzigd. `--keep` laat
+  alleen project en `.env`-bestand staan (`keep_project`); de lopende zoekrun en de API-hulpen
+  `starten` en `laatste` zijn naar de gerichte proef verhuisd.
+- Spec: Status (scheiding goedgekeurd), Resultaat (gerichte proef, financiële proef apart),
+  Meetbare acceptatie 2 noemt de gerichte proef, nieuwe Meetbare acceptatie 3 (verloop van de
+  echte zoekrun), Acceptatietest eigenaar in vier concrete stappen, Budget 6. Beschermde
+  invarianten en Meetbare acceptatie 1 (ongeldige URL) ongewijzigd.
+- README: de gerichte proef en de browserroute.
+
+### Netwerkblokkade
+
+De browser van de acceptatiefase draait in het netwerk van de acceptatieomgeving en bereikt
+`127.0.0.1:<poort>` van de Docker-host niet. De gerichte proef lost dat in haar eigen project op:
+het script controleert in het project dat web het dossier serveert, en de eigenaarstest laat Erwin
+het dossier openen in een browser op de host van de Docker-daemon. Dat is dezelfde route als
+aimm-dev: `docker ps` toont `aimm-dev-web-1` op `127.0.0.1:8504` van dezelfde daemon
+(`unix:///run/pma-docker/docker.sock`). Of Erwins browser die host bereikt, is een afleiding uit
+zijn gebruik van aimm-dev, niet waargenomen.
+
+### Voorbereid tegenover geleverd bewijs
+
+- Voorbereid (deze ronde): het script, de spec en de README. Waargenomen: `sh -n` op beide
+  live-scripts exit 0; de ingebedde Python van beide scripts parst (`ast.parse`);
+  `sh scripts/verify-select.sh --check` exit 0 ("Koppeling volledig: 7 verify-scripts").
+- Niet geleverd: geen run van de gerichte proef, geen `--keep`-run, geen opruimrun en geen
+  browsercontrole. Een live-script draait de bouwer niet; dat doet de acceptatiefase met de
+  stappen 1–4 van de Acceptatietest eigenaar. Meetbare acceptatie 2 en 3 en de Beoordeelbare
+  acceptatie zijn dus nog open.
+
+### Controles
+
+- `sh scripts/verify-select.sh 3876c2c`: selecteert alleen `sh scripts/check.sh`; die draait de
+  server. Live-scripts worden nooit geselecteerd.
+- Geen nieuwe test: de wijziging raakt alleen live-proeven en documentatie.
+
+Zelfcontrole: 1 punt hersteld (Correct: de bereikbaarheidscontrole eiste eerst HTTP 2xx; een
+vergrendeld dossier kan anders antwoorden, nu `status < 500`). Compleet: `starten` en `laatste`
+komen in het financiële script niet meer voor.
+
+### Open
+
+- Acceptatiefase: stappen 1–4 van de Acceptatietest eigenaar (Codex-credits, geen EODHD).
+- Herstel van verkeerde zoekresultaten (doorgestuurde Q2-URL) blijft buiten deze lus.

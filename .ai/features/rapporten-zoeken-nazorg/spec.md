@@ -14,7 +14,9 @@ keer; dat startte een nieuwe zoekrun. Verder open uit run 166:
 **Sluit:** geen acceptatie-ID.
 **Status:** opgesteld op 17 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
-live-proef.
+live-proef. Op 17 november 2026 keurde Erwin daarnaast de scheiding van de acceptatie goed: een
+gerichte nazorgproef zonder EODHD bewijst deze spec; de financiële proef van run 166 blijft een
+afzonderlijke proef en hoort niet bij deze acceptatie.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
@@ -53,6 +55,15 @@ live-proef.
 - **Onmogelijke URL (R4-F1).** Een kandidaat-URL die niet te ontleden is, wordt een overgeslagen
   kandidaat met de reden "ongeldige URL", zonder webrequest. De zoekrun verwerkt de volgende
   kandidaten en eindigt `gereed`.
+- **Gerichte nazorgproef.** `scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep]` doet in een
+  wegwerpproject één echte zoekrun met Codex voor Ahold Delhaize (ESEF-filing 23719, boekjaar 2025
+  met zijn kwartalen), zonder EODHD-sleutel en zonder Claude-token in het project. Het volgt de
+  zoekrun elke halve seconde tot het einde en legt elke verandering vast. Met `--keep` start het
+  daarna nog een zoekrun, herstart het de API (uitval), zodat die zoekrun `bezig` blijft, en
+  laat het project met dossier en `.env`-bestand draaien.
+- **Financiële proef apart.** `scripts/verify-rapporten-zoeken-live.sh` houdt zijn controles en
+  eisen (kwartaalberichten 2025, bedragen, bruikbaarheid, beide providers). Zijn `--keep` laat
+  alleen project en `.env`-bestand staan, zonder lopende zoekrun.
 - **`--keep` in de live-scripts.** Met `--keep` bewaart `scripts/verify-lib.sh` het `.env`-bestand
   van het wegwerpproject, zolang het project draait. Het script toont het pad, zodat Erwin de
   API-sleutel daar kan lezen. `scripts/verify-cleanup.sh --apply` ruimt een bewaard project
@@ -64,9 +75,13 @@ live-proef.
 1. Een kandidaat met URL `https://[invalid/q1.pdf` gevolgd door een geldige kandidaat: de eerste
    wordt overgeslagen met de reden "ongeldige URL", zonder webrequest; de tweede wordt verwerkt;
    de zoekrun eindigt `gereed`.
-2. Na `verify-rapporten-zoeken-live.sh --keep` bestaat het getoonde `.env`-bestand en bevat het
+2. Na `verify-rapporten-zoeken-nazorg-live.sh --keep` bestaat het getoonde `.env`-bestand en bevat het
    `AIMM_API_KEY`. Daarna verwijdert `verify-cleanup.sh --apply --max-age 0` het project: geen
    container, volume, image of claimcontainer met de projectnaam, en geen `.env`-bestand meer.
+3. `verify-rapporten-zoeken-nazorg-live.sh` eindigt met exit 0 als de echte zoekrun eerst `bezig`
+   is zonder kandidaten en met `started_at`, daarna `bezig` met ten minste één kandidaat op
+   `wacht`, en ten slotte `gereed` zonder kandidaat op `wacht`; `started_at` blijft gelijk en het
+   aantal verwerkte kandidaten daalt nooit. Het project heeft geen EODHD-sleutel.
 
 ## Beoordeelbare acceptatie
 
@@ -82,19 +97,27 @@ live-proef.
 
 ## Acceptatietest eigenaar
 
-1. De agent draait `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-rapporten-zoeken-live.sh --keep`
-   op de branchcode, met `EODHD_API_KEY` en `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de
-   worktree, in de achtergrond zonder tijdslimiet. Verwacht: exit 0, de dossier-URL en het pad
-   van het `.env`-bestand.
-2. Erwin ontgrendelt het dossier met `AIMM_API_KEY` uit dat bestand, klikt "Opnieuw zoeken" en
-   ziet de bevestigingsvraag; na bevestigen ziet hij de fase en de meelopende tijd. Verwacht:
-   zoals Beoordeelbare acceptatie.
-3. De agent draait `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-cleanup.sh --apply --max-age 0`.
-   Verwacht: het project is weg, zoals Meetbare acceptatie 2.
+1. De agent draait `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-rapporten-zoeken-nazorg-live.sh --keep`
+   op de branchcode, in de achtergrond zonder tijdslimiet. Het script vraagt geen sleutel of
+   token: Codex gebruikt het volume `aimm-codex`. Verwacht: exit 0, `VERIFICATIE GESLAAGD`, de
+   regels `STAND|…` van zoekfase, ophaalfase en einde, de dossier-URL
+   (`http://aimm-verify-….localhost:<poort>/aandelen/<id>#documenten`) en het pad van het
+   `.env`-bestand.
+2. De agent draait `grep -c '^AIMM_API_KEY=.' <pad uit stap 1>`. Verwacht: `1`.
+3. Erwin opent de dossier-URL uit stap 1 in een browser op de host van de Docker-daemon, net als
+   aimm-dev, en ontgrendelt met `AIMM_API_KEY` uit het `.env`-bestand. De browser van de
+   acceptatiefase draait in een ander Docker-netwerk en bereikt het wegwerpproject niet.
+   Erwin klikt "Opnieuw zoeken" en ziet de bevestigingsvraag; na bevestigen ziet hij de fase met
+   een meelopende tijd, en zodra Codex klaar is de balk en "wacht…". Verwacht: zoals
+   Beoordeelbare acceptatie.
+4. De agent draait `DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-cleanup.sh --apply --max-age 0`
+   en daarna `test ! -e <pad uit stap 1>`. Verwacht: beide exit 0, en het log van de opruiming
+   noemt het project met "Geen containers, volumes, netwerken of images van <project> meer",
+   zoals Meetbare acceptatie 2.
 
 ## Budget
 
-Herstelrondes: 3
+Herstelrondes: 6
 
 ## Buiten deze opdracht
 

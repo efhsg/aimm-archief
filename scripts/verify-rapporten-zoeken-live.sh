@@ -20,9 +20,8 @@
 #    toont provider, CLI-versie en kandidaten; elk levert ten minste één geldige kandidaat
 #    (https en de gevraagde periode).
 # Tot slot: geen sleutel of token in een log. Met --keep blijft het wegwerpproject draaien en
-# toont het script de URL van het dossier. Daarvoor start het nog een zoekrun en herstart het
-# de API (uitval): die zoekrun blijft `bezig`, zodat het dossier "Opnieuw zoeken" met de
-# bevestigingsvraag toont.
+# toont het script de URL van het dossier en het pad van zijn env-bestand. De voortgang van een
+# zoekrun en "Opnieuw zoeken" bewijst los hiervan scripts/verify-rapporten-zoeken-nazorg-live.sh.
 #
 # De bedragen (€ miljoen, kolom van het kwartaal zelf) las de bouwer op 17 november 2026 uit de
 # interim reports op aholddelhaize.com (pdftotext -layout): "Income before income taxes"
@@ -106,8 +105,6 @@ with urllib.request.urlopen(request, timeout=10) as answer:
 #              "KANDIDAAT|<periode>|<uitkomst>|<document-id>|<url>|<reden>" en per document
 #              met een figure-run
 #              "RUN|<document-id>|<run-id>|<status>|<geaccepteerd>|<afgewezen>|<reden>"
-#   starten    start "Rapporten zoeken" zonder te wachten: "GESTART|<status>|<zoekrun-id>"
-#   laatste    de laatst gestarte zoekrun: "LAATSTE|<status>|<zoekrun-id>"
 #   waarden    per regel "REGEL|<begrip>|<periode>|<status>|<ja/nee bruikbaar>" en per actieve
 #              automatische waarde "WAARDE|<document-id>|<run-id>|<begrip>|<periode>|
 #              <waarde>|<valuta>|p. <positie>"
@@ -166,14 +163,6 @@ elif command == "zoeken":
         if d["id"] in added and run is not None:
             line("RUN", d["id"], run["id"], run["status"], run["accepted"], run["rejected"],
                 run["reason"])
-elif command == "starten":
-    status, search = call("POST", "/report-searches")
-    if status != 202:
-        sys.exit("zoeken niet gestart: HTTP " + str(status) + " " + json.dumps(search))
-    line("GESTART", search["status"], search["id"])
-elif command == "laatste":
-    _, search = call("GET", "/report-searches/latest")
-    line("LAATSTE", search["status"], search["id"])
 elif command == "waarden":
     status, body = call("GET", "/confirmation")
     for row in body["rows"]:
@@ -304,15 +293,7 @@ say "Sleutel en token niet gevonden"
 source_commit end
 say "VERIFICATIE GESLAAGD: rapporten zoeken bij Ahold Delhaize; resultaat_voor_belasting 2025-Q1 tot en met 2025-Q4 uit de gevonden kwartaalberichten"
 if [ "$mode" = keep ]; then
-    begin "Lopende zoekrun voor de acceptatietest: starten en de API herstarten (uitval)"
-    api starten
-    running_id=$(sed -n 's/^GESTART|bezig|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
-    [ -n "$running_id" ] || fail "nieuwe zoekrun niet bezig: $(cat "$out")"
-    must dc restart api
-    must dc up -d --wait api web
-    api laatste
-    expect_line "LAATSTE|bezig|$running_id"
-    say "Zoekrun $running_id blijft bezig; het dossier toont \"Opnieuw zoeken\""
+    must dc up -d --wait web
     say "Wegwerpproject $project blijft draaien. Dossier: $origin/aandelen/$security_id#documenten"
     keep_project
 fi
