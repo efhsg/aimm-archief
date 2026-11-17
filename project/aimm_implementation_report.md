@@ -4056,3 +4056,30 @@ gedraaid op `64cf2f2` met `unset COMPOSE_PROJECT_NAME`:
 
 Duur `verify-release`: 8 min 24 s (`verify-release-20261117T220138Z.log`) → 2 min 27 s.
 De geslaagde release in de proef (stap 6: merge, push, deploy met back-up) duurt 40 s.
+
+### Review 2 en triage
+
+Claude (claude-opus-5-5), PASS t/m `a68fdb0`, scope `c054ba2..a68fdb0`, letterlijk:
+
+> - scripts/release.sh:115 — middel — De README, regel 258, belooft: "Ander lokaal werk blijft staan". Dat klopt niet voor bestanden die Git negeert. `git merge` overschrijft zulke bestanden standaard zonder melding (`--overwrite-ignore`). [...] Herstel: gebruik `git merge --no-ff --no-overwrite-ignore …`. Git weigert dan zelf, en het script geeft exit 2. `[ZEKER]`
+> - scripts/verify-select-comments.py:31 — middel — `comment()` behandelt elke regel die met `#` begint als commentaar. In een Dockerfile is `# syntax=docker/dockerfile:1` echter een parserdirective die de build bepaalt. [...] Herstel: geef exit 1 zodra een directiveregel bovenaan een Dockerfile verschilt. `[ZEKER]`
+> - README.md:258 — laag — Volgens de tekst weigert Git zelf "of als de merge lokaal werk zou overschrijven". Dat geldt niet voor genegeerde bestanden. `[ZEKER]`
+
+**Review:** Claude, PASS t/m `a68fdb0`; actuele HEAD `a68fdb0`
+**Geldig:** 3 (middel 2, laag 1) | **Afgewezen:** 0
+
+- `scripts/release.sh` — middel — geldig; nagespeeld met Git 2.50.1: de merge overschrijft een
+  genegeerd bestand, óók met `--no-overwrite-ignore` (exit 0, inhoud vervangen). Het
+  voorgestelde herstel werkt dus niet. Herstel: vóór de merge `git ls-files -o -i
+  --exclude-standard` op de paden die de branch schrijft; niet leeg → exit 2. Nagespeeld:
+  zonder lokaal bestand leeg, met genegeerd lokaal bestand (pad met spatie) gemeld.
+  Regressiegeval in `verify-release.sh` (weigering, geen deploy).
+- `scripts/verify-select-comments.py` — middel — geldig; herstel: verschillen de
+  parserdirectives bovenaan een Dockerfile, dan exit 1. Nagespeeld: gewijzigde
+  `# syntax=` selecteert `verify-1b`, `verify-deploy`; commentaar op regel 2 niet.
+- `README.md` — laag — geldig; de zin noemt nu het genegeerde bestand.
+
+Herstel in `41ae4fc`. `sh scripts/verify-select.sh a68fdb0` selecteert `check.sh` en
+`verify-release.sh`; nog niet gedraaid.
+
+Zelfcontrole: geen.
