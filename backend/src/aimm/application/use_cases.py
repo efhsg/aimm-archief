@@ -73,6 +73,7 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentUpload,
     ExtractedText,
+    FigureProvider,
     FigureReading,
     FigureRequest,
     FigureRun,
@@ -779,14 +780,18 @@ def run_extraction(  # noqa: PLR0913, PLR0917 — transacties en extractor blijv
 
 
 def start_figure_run(
-    open_evidence: OpenEvidence, security_id: UUID, document_id: UUID, now: datetime
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    document_id: UUID,
+    provider: FigureProvider,
+    now: datetime,
 ) -> FigureRun:
-    """Zet een nieuwe figure-run in een korte transactie op `bezig`; een lopende run is
-    daarmee ingehaald. Een onbekend aandeel of een document van een ander aandeel geeft
-    niet-gevonden, een ander brontype dan jaarverslag of kwartaalbericht
-    InvalidDocumentError. De aanroeper start daarna `run_figure_run`."""
+    """Zet een nieuwe figure-run in een korte transactie op `bezig`, met de provider van de
+    lezer; een lopende run is daarmee ingehaald. Een onbekend aandeel of een document van
+    een ander aandeel geeft niet-gevonden, een ander brontype dan jaarverslag of
+    kwartaalbericht InvalidDocumentError. De aanroeper start daarna `run_figure_run`."""
     with open_evidence() as evidence:
-        return evidence.start_figure_run(security_id, document_id, now)
+        return evidence.start_figure_run(security_id, document_id, provider, now)
 
 
 def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven expliciet
@@ -854,7 +859,7 @@ def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en 
         document, _ = evidence.extraction_source(security_id, document_id)
     if document.source_type not in FIGURE_SOURCE_TYPES:
         return None
-    started = start_figure_run(open_evidence, security_id, document_id, clock())
+    started = start_figure_run(open_evidence, security_id, document_id, reader.provider, clock())
     return run_figure_run(
         open_securities, open_evidence, reader, security_id, document_id, started.id, clock
     )

@@ -24,6 +24,7 @@ import {
   type PassageSearch,
   type DocumentSource,
   type DocumentSourceType,
+  type FigureRun,
 } from "@/lib/api-client";
 
 type ListState =
@@ -157,16 +158,20 @@ function readsFigures(document: DocumentInfo): boolean {
   return document.source_type === "jaarverslag" || document.source_type === "kwartaalbericht";
 }
 
+const PROVIDER_NAMES: Record<FigureRun["provider"], string> = { codex: "Codex", claude: "Claude" };
+
 function figuresLabel(document: DocumentInfo): string | null {
   const run = document.figures;
   if (!run) return null;
+  // Welke provider en welk model lazen; het model is er pas na een uitgevoerde beurt.
+  const reader = `${PROVIDER_NAMES[run.provider]}${run.model ? `, ${run.model}` : ""}`;
   switch (run.status) {
     case "bezig":
-      return `Cijfers lezen… (gestart ${formatDateTime(run.started_at)})`;
+      return `Cijfers lezen met ${reader}… (gestart ${formatDateTime(run.started_at)})`;
     case "gereed":
-      return `Cijfers: ${run.accepted ?? 0} geaccepteerd, ${run.rejected ?? 0} afgewezen`;
+      return `Cijfers (${reader}): ${run.accepted ?? 0} geaccepteerd, ${run.rejected ?? 0} afgewezen`;
     case "mislukt":
-      return `Cijfers lezen mislukt: ${run.reason ?? "onbekende reden"}`;
+      return `Cijfers lezen met ${reader} mislukt: ${run.reason ?? "onbekende reden"}`;
   }
 }
 

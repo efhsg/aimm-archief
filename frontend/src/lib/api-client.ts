@@ -567,13 +567,15 @@ function parseOrigin(value: unknown): DocumentOrigin {
 }
 
 const FIGURE_STATUSES: readonly FigureRun["status"][] = ["bezig", "gereed", "mislukt"];
+const FIGURE_PROVIDERS: readonly FigureRun["provider"][] = ["codex", "claude"];
 
 function parseFigureRun(value: unknown): FigureRun {
   const item = record(value);
   const { accepted, rejected } = item;
   if (!isNullableNumber(accepted) || !isNullableNumber(rejected)) throw unexpected();
   return {
-    id: text(item.id), status: pick(FIGURE_STATUSES, item.status), started_at: text(item.started_at),
+    id: text(item.id), status: pick(FIGURE_STATUSES, item.status),
+    provider: pick(FIGURE_PROVIDERS, item.provider), started_at: text(item.started_at),
     finished_at: nullableText(item.finished_at), reason: nullableText(item.reason),
     cli_version: nullableText(item.cli_version), model: nullableText(item.model), accepted, rejected,
     rejections: list(item.rejections, (entry) => {

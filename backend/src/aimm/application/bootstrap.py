@@ -12,12 +12,13 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
-from aimm.application.config import EodhdSettings, Settings
+from aimm.application.config import AiSettings, EodhdSettings, Settings
 from aimm.application.use_cases import Dossier
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresNotesStore
 from aimm.equity_intelligence.api import EquityIntelligence
+from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
@@ -54,6 +55,14 @@ def eodhd_client(settings: EodhdSettings) -> EodhdPort:
     return EodhdClient(settings.api_key.get_secret_value(), settings.base_url)
 
 
+def figure_reader(settings: Settings, ai: AiSettings) -> FigureReader:
+    """De lezer van de gekozen provider (`AIMM_AI_PROVIDER`); geen fallback naar een andere."""
+    if ai.provider == "claude":
+        token = None if ai.claude_token is None else ai.claude_token.get_secret_value()
+        return ClaudeFigureReader(token, ai.claude_model, forbidden=ai.anthropic_env)
+    return CodexFigureReader(settings.codex_home)
+
+
 def reporting_source() -> ReportingSource:
     """De rapportagebron voor zoeken zonder database (CLI)."""
     return EsefSource()
@@ -78,6 +87,7 @@ class Runtime:
         reporting: ReportingSource | None = None,
         web: WebSource | None = None,
         figures: FigureReader | None = None,
+        ai: AiSettings | None = None,
     ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
         self._engine = create_engine(
@@ -112,9 +122,10 @@ class Runtime:
         # De webbron; alleen "document toevoegen vanaf URL" roept die aan, buiten een
         # transactie.
         self.web_source = web or HttpWebSource()
-        # Cijfers uit documenten: één beurt van de Codex CLI per figure-run, buiten een
-        # transactie (use_cases.run_figure_run); alleen de paginatekst gaat mee.
-        self.figure_reader = figures or CodexFigureReader(settings.codex_home)
+        # Cijfers uit documenten: één beurt van de CLI van de gekozen provider per
+        # figure-run, buiten een transactie (use_cases.run_figure_run); alleen de
+        # paginatekst gaat mee.
+        self.figure_reader = figures or figure_reader(settings, ai or AiSettings())
 
     @contextmanager
     def securities(self) -> Iterator[Securities]:

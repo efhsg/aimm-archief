@@ -2,9 +2,9 @@
 # Compose-setup voor PromptManager-worktrees (.promptmanager/compose-setup.sh) in een
 # wegwerpclone met een tijdelijke worktree onder artifacts/; deze werkboom, zijn .env
 # en aimm-dev blijven onaangeraakt. Na elke geslaagde run: `docker compose config`
-# geeft de juiste naam en er zijn geen containers met het projectlabel. De EODHD-sleutel
-# komt uit een .env in de hoofdmap van de clone met een synthetische waarde, nooit een
-# echte sleutel; die waarde mag in geen uitvoer of log staan.
+# geeft de juiste naam en er zijn geen containers met het projectlabel. De EODHD-sleutel en
+# het Claude-token komen uit een .env in de hoofdmap van de clone met synthetische waarden,
+# nooit echte; die waarden mogen in geen uitvoer of log staan.
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-compose-setup.sh' >&2; exit 2; }
 verify_name=verify-compose-setup
@@ -34,20 +34,29 @@ tree_env() { sed -n "s/^$1=//p" "$tree/.env" | tail -n 1; }
 
 checksum() { sha256sum "$1" | cut -d ' ' -f 1; }
 
-# Synthetische EODHD-sleutel voor de hoofdmap van de clone; alleen deze run kent hem.
+# Synthetische EODHD-sleutel en Claude-token voor de hoofdmap van de clone; alleen deze run
+# kent ze.
 fake_key=synthetisch-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+fake_token=synthetisch-token-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 
-eodhd_lines() { grep -c '^EODHD_API_KEY=' "$tree/.env"; }
+lines_of() { grep -c "^$1=" "$tree/.env"; }
 
 expect_no_eodhd() {
-    [ "$(eodhd_lines)" -eq 0 ] || fail ".env van de worktree heeft een regel EODHD_API_KEY"
+    for name in EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN; do
+        [ "$(lines_of "$name")" -eq 0 ] || fail ".env van de worktree heeft een regel $name"
+    done
 }
 
-# Precies één regel met de synthetische sleutel, niet in de uitvoer.
+# Precies één regel met de synthetische waarde, niet in de uitvoer.
+expect_copied() {
+    [ "$(lines_of "$1")" -eq 1 ] || fail ".env van de worktree heeft niet precies één regel $1"
+    [ "$(tree_env "$1")" = "$2" ] || fail "$1 in de worktree is niet die van de hoofdmap"
+    if grep -qF -- "$2" "$out"; then fail "uitvoer van de setup bevat $1"; fi
+}
+
 expect_fake_key() {
-    [ "$(eodhd_lines)" -eq 1 ] || fail ".env van de worktree heeft niet precies één regel EODHD_API_KEY"
-    [ "$(tree_env EODHD_API_KEY)" = "$fake_key" ] || fail "EODHD_API_KEY in de worktree is niet die van de hoofdmap"
-    if grep -qF -- "$fake_key" "$out"; then fail "uitvoer van de setup bevat de EODHD-sleutel"; fi
+    expect_copied EODHD_API_KEY "$fake_key"
+    expect_copied CLAUDE_CODE_OAUTH_TOKEN "$fake_token"
 }
 
 # Het contract dat PromptManager na de setup controleert, plus geen geheimen in de uitvoer.
@@ -95,7 +104,7 @@ expect_rc 0
 [ "$(checksum "$tree/.env")" = "$sum_a" ] || fail ".env is gewijzigd bij een herhaalde setup"
 expect_contract "$name_a"
 
-begin "Hoofdmap met EODHD-sleutel; andere naam: .env hernoemd, nieuwe met $name_b en alleen die sleutel"
+begin "Hoofdmap met EODHD-sleutel en Claude-token; andere naam: .env hernoemd, nieuwe met $name_b en alleen die twee"
 main_secrets="AIMM_API_KEY AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD POSTGRES_PASSWORD"
 {
     echo 'COMPOSE_PROJECT_NAME=aimm-dev'
@@ -103,8 +112,11 @@ main_secrets="AIMM_API_KEY AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD POSTGRES_P
     echo 'EODHD_API_KEY=oud-synthetisch'
     echo "EODHD_API_KEY=$fake_key"
     echo 'EODHD_API_KEY='
+    echo 'CLAUDE_CODE_OAUTH_TOKEN=oud-synthetisch'
+    echo "CLAUDE_CODE_OAUTH_TOKEN=$fake_token"
+    echo 'CLAUDE_CODE_OAUTH_TOKEN='
 } >"$clone/.env"
-say "Hoofdmap van de clone: .env met een synthetische EODHD-sleutel en eigen geheimen"
+say "Hoofdmap van de clone: .env met een synthetische EODHD-sleutel, een synthetisch token en eigen geheimen"
 setup_in "$tree" "$name_b"
 expect_rc 0
 [ "$(checksum "$tree/.env.voor-compose-setup")" = "$sum_a" ] || fail ".env.voor-compose-setup is niet de vorige .env"
@@ -122,10 +134,10 @@ expect_rc 1
 [ "$(checksum "$tree/.env")" = "$sum_b" ] || fail ".env is gewijzigd"
 [ "$(checksum "$tree/.env.voor-compose-setup")" = "$sum_a" ] || fail ".env.voor-compose-setup is gewijzigd"
 
-begin "Hoofdmap met lege EODHD_API_KEY: nieuwe .env met $name_c zonder sleutel"
+begin "Hoofdmap met lege EODHD_API_KEY en CLAUDE_CODE_OAUTH_TOKEN: nieuwe .env met $name_c zonder beide"
 must rm "$tree/.env" "$tree/.env.voor-compose-setup"
-printf 'COMPOSE_PROJECT_NAME=aimm-dev\nEODHD_API_KEY=\n' >"$clone/.env"
-say "Hoofdmap van de clone: .env met een lege EODHD_API_KEY"
+printf 'COMPOSE_PROJECT_NAME=aimm-dev\nEODHD_API_KEY=\nCLAUDE_CODE_OAUTH_TOKEN=\n' >"$clone/.env"
+say "Hoofdmap van de clone: .env met een lege EODHD_API_KEY en CLAUDE_CODE_OAUTH_TOKEN"
 setup_in "$tree" "$name_c"
 expect_rc 0
 [ "$(tree_env COMPOSE_PROJECT_NAME)" = "$name_c" ] || fail ".env heeft niet de naam $name_c"
@@ -144,9 +156,11 @@ for name in "$name_a" "$name_b" "$name_c"; do
 done
 say "Geen containers, volumes, netwerken of images van $name_a, $name_b en $name_c"
 
-begin "De synthetische EODHD-sleutel staat in geen log of uitvoer"
-found=$(grep -rlF --exclude-dir="$(basename "$base")" -- "$fake_key" "$root/artifacts" 2>/dev/null)
-[ -z "$found" ] || fail "synthetische EODHD-sleutel gevonden in: $found"
+begin "De synthetische EODHD-sleutel en het token staan in geen log of uitvoer"
+for secret in "$fake_key" "$fake_token"; do
+    found=$(grep -rlF --exclude-dir="$(basename "$base")" -- "$secret" "$root/artifacts" 2>/dev/null)
+    [ -z "$found" ] || fail "synthetische sleutel of token gevonden in: $found"
+done
 say "Niet gevonden onder artifacts/ (buiten de wegwerpclone)"
 
 source_commit end

@@ -74,6 +74,12 @@ services:
       # Wijzigende browserrequests moeten van deze origin komen (ook de cookiehost).
       AIMM_WEB_ORIGIN: http://${AIMM_HOSTNAME:?}:${AIMM_WEB_PORT:?}
       AIMM_SESSION_DAYS: ${AIMM_SESSION_DAYS:-30}
+      # Cijfers uit documenten (ai-providers): de provider (codex of claude, standaard
+      # codex), het model van Claude en de Claude-login. Alleen de API krijgt ze; leeg
+      # betekent de standaard, of geen Claude-login.
+      AIMM_AI_PROVIDER: ${AIMM_AI_PROVIDER:-}
+      AIMM_CLAUDE_MODEL: ${AIMM_CLAUDE_MODEL:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
     # Leverancierssleutel uit .env, voor zoeken bij het aanmaken en de importknoppen; geen
     # andere dienst krijgt hem. Alleen met een sleutel leest Compose docker/eodhd-search.env
     # (EODHD_API_KEY en EODHD_BASE_URL); zonder sleutel staat er geen EODHD-variabele in de
@@ -91,6 +97,12 @@ services:
       context: .
       dockerfile: docker/backend.Dockerfile
       target: app
+      # De CLI's van Codex en Claude: standaard de nieuwste release; een versie in .env zet
+      # er een vast. Een nieuwe AIMM_AI_CLI_REFRESH ververst de laag (scripts/update-ai-clis.sh).
+      args:
+        AIMM_CODEX_VERSION: ${AIMM_CODEX_VERSION:-latest}
+        AIMM_CLAUDE_VERSION: ${AIMM_CLAUDE_VERSION:-latest}
+        AIMM_AI_CLI_REFRESH: ${AIMM_AI_CLI_REFRESH:-}
     healthcheck:
       test:
         - CMD

@@ -33,14 +33,76 @@ FROM tooling AS lockcheck
 COPY --from=manifests --chown=1000:1000 / ./
 RUN uv lock --check
 
-# Codex CLI voor cijfers uit documenten (documentcijfers): de gepinde release voor
-# x86_64, gecontroleerd op SHA-256. Alleen de app-image krijgt het binaire bestand.
-FROM tooling AS codex
-ADD --chmod=644 --checksum=sha256:9af4d751fce183faedea629437d5252dbf458eeb04130cf4f97be844621ea985 \
-    https://github.com/openai/codex/releases/download/rust-v0.169.0/codex-x86_64-unknown-linux-musl.tar.gz \
-    /tmp/codex.tar.gz
-RUN tar -xzf /tmp/codex.tar.gz -C /tmp \
-    && install -m 755 /tmp/codex-x86_64-unknown-linux-musl /tmp/codex
+# De CLI's van Codex en Claude Code voor cijfers uit documenten (ai-providers), voor de
+# architectuur van de build. Standaard de nieuwste release uit de officiële bron: de
+# GitHub-release van Codex en het release-manifest van Claude; `.env` kan per CLI een versie
+# vastzetten (AIMM_CODEX_VERSION, AIMM_CLAUDE_VERSION). Elk binair bestand wordt gecontroleerd
+# op de SHA-256 uit dezelfde bron; ontbreekt die of wijkt ze af, dan faalt de build. Deze laag
+# blijft in de buildcache tot een nieuwe waarde van AIMM_AI_CLI_REFRESH haar ververst
+# (scripts/update-ai-clis.sh). Alleen de app-image krijgt de binaire bestanden.
+FROM tooling AS ai-clis
+ARG TARGETARCH
+ARG AIMM_CODEX_VERSION=latest
+ARG AIMM_CLAUDE_VERSION=latest
+ARG AIMM_AI_CLI_REFRESH=
+RUN python - <<'PY' && /tmp/ai-clis/codex --version && /tmp/ai-clis/claude --version
+import hashlib, json, os, re, sys, tarfile, urllib.request
+from pathlib import Path
+
+arch = os.environ["TARGETARCH"]
+if arch not in ("amd64", "arm64"):
+    sys.exit(f"architectuur {arch} niet ondersteund")
+out = Path("/tmp/ai-clis")
+out.mkdir()
+
+
+def get(url):
+    with urllib.request.urlopen(url, timeout=600) as answer:
+        return answer.read()
+
+
+def checked(url, sha256):
+    if not re.fullmatch("[0-9a-f]{64}", sha256 or ""):
+        sys.exit(f"geen SHA-256 in de officiële bron voor {url}")
+    data = get(url)
+    found = hashlib.sha256(data).hexdigest()
+    if found != sha256:
+        sys.exit(f"SHA-256 wijkt af voor {url}: {found}, verwacht {sha256}")
+    print(f"SHA-256 klopt: {url}")
+    return data
+
+
+# Codex: de GitHub-release en de digest van het asset in dezelfde release.
+version = os.environ["AIMM_CODEX_VERSION"]
+api = "https://api.github.com/repos/openai/codex/releases/"
+release = json.loads(get(api + ("latest" if version == "latest" else f"tags/rust-v{version}")))
+target = {"amd64": "x86_64", "arm64": "aarch64"}[arch] + "-unknown-linux-musl"
+name = f"codex-{target}.tar.gz"
+asset = next((a for a in release["assets"] if a["name"] == name), None)
+if asset is None:
+    sys.exit(f"{name} ontbreekt in release {release['tag_name']}")
+digest = asset.get("digest") or ""
+archive = out / name
+archive.write_bytes(checked(asset["browser_download_url"], digest.removeprefix("sha256:")))
+with tarfile.open(archive) as tar:
+    tar.extract(f"codex-{target}", out, filter="data")
+archive.unlink()
+(out / f"codex-{target}").rename(out / "codex")
+
+# Claude Code: het release-manifest en de controlesom per platform daarin.
+base = "https://downloads.claude.ai/claude-code-releases"
+version = os.environ["AIMM_CLAUDE_VERSION"]
+if version == "latest":
+    version = get(f"{base}/latest").decode().strip()
+if not re.fullmatch(r"[0-9A-Za-z.+-]+", version):
+    sys.exit("ongeldige Claude-versie")
+platform = {"amd64": "linux-x64", "arm64": "linux-arm64"}[arch]
+manifest = json.loads(get(f"{base}/{version}/manifest.json"))
+checksum = manifest.get("platforms", {}).get(platform, {}).get("checksum")
+(out / "claude").write_bytes(checked(f"{base}/{version}/{platform}/claude", checksum))
+for cli in ("codex", "claude"):
+    (out / cli).chmod(0o755)
+PY
 
 # App: dependencies uitsluitend uit uv.lock, zonder dev-dependencies.
 FROM tooling AS app
@@ -53,7 +115,7 @@ COPY --chown=1000:1000 backend/src ./src
 RUN uv sync --locked --no-dev --no-editable
 COPY --chown=1000:1000 backend/alembic.ini ./
 COPY --chown=1000:1000 backend/migrations ./migrations
-COPY --from=codex /tmp/codex /usr/local/bin/codex
+COPY --from=ai-clis /tmp/ai-clis/codex /tmp/ai-clis/claude /usr/local/bin/
 # /data/codex: een nieuw volume `codex` neemt deze eigenaar (UID 1000) over (compose.yaml).
 USER root
 RUN install -d -o 1000 -g 1000 -m 700 /data/codex

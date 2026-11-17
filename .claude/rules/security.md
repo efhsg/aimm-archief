@@ -5,5 +5,6 @@
   `.env` staat buiten Git; `.env.example` bevat geen echte waarden.
 - Geen geheimen in commits, logs, `artifacts/`, buildcontext of browserbundel.
 - Test niet tegen `aimm-dev`; die instantie bevat echte data.
-- Een PromptManager-worktree krijgt van de hoofdmap alleen de EODHD-sleutel
-  (`.promptmanager/compose-setup.sh`); zoeken en importeren kosten daar dus echte credits.
+- Een PromptManager-worktree krijgt van de hoofdmap alleen de EODHD-sleutel en het
+  Claude-token `CLAUDE_CODE_OAUTH_TOKEN` (`.promptmanager/compose-setup.sh`); zoeken,
+  importeren en cijfers lezen met Claude kosten daar dus echte credits.

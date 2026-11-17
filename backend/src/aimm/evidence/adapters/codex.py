@@ -1,7 +1,8 @@
 """Codex CLI als `FigureReader` van Evidence (documentcijfers): één headless beurt.
 
-De CLI staat gepind in de backendimage en logt in met het abonnement uit de loginmap (het
-externe volume `aimm-codex`, README). Er is geen API-sleutelroute en geen andere provider.
+De CLI staat in de backendimage (de nieuwste release bij de build, ai-providers) en logt in
+met het abonnement uit de loginmap (het externe volume `aimm-codex`, README). Er is geen
+API-sleutelroute en geen andere provider.
 
 Elke aanroep heeft een vaste argumentenlijst zonder shell en een minimale omgeving: alleen
 `PATH`, `HOME` en `CODEX_HOME` (de loginmap); geen database-URL, AIMM-sleutel of
@@ -10,110 +11,73 @@ lege werkmap, met een tijdlimiet. Alleen de paginatekst en de vraag gaan mee, vi
 antwoord is JSON volgens een vast schema. Meldt de JSON-uitvoer toch een andere soort dan
 een antwoord of redenering (een toolaanroep), dan mislukt de beurt. De reden bij falen is een
 eigen korte tekst, zonder documenttekst of foutuitvoer van de CLI.
+
+Vóór de eerste beurt van een CLI-versie leest de adapter `codex features list` met zijn eigen
+vlaggen en zet elke aanstaande feature buiten `ALLOWED_FEATURES` uit; staat er daarna nog een
+aan, of is de lijst niet te lezen, dan start geen beurt. `features list` kent
+`--ignore-user-config` en `--ignore-rules` niet (CLI 0.169.0); de lijst draait daarom met een
+lege map als `HOME`, `CODEX_HOME` en werkmap. Zo ziet ze, net als de beurt, geen
+`config.toml` of regels uit de loginmap: een feature die alleen de gebruikersconfiguratie
+uitzet, telt als aan en gaat met `--disable` uit.
 """
 
 import json
 import re
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
-from typing import Any
 
-from aimm.evidence.contracts import (
-    FIGURE_SCALES,
-    FigureProposal,
-    FigureReading,
-    FigureRequest,
-)
+from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt, proposals
+from aimm.evidence.contracts import FigureProvider, FigureReading, FigureRequest
 
-# Het model van de beurt; gepind zoals de CLI zelf (docker/backend.Dockerfile).
+# Het model van de beurt.
 CODEX_MODEL = "gpt-6.1-sol"
 _PATH = "/usr/local/bin:/usr/bin:/bin"
 _VERSION = re.compile(r"codex-cli (\S+)")
 _VERSION_TIMEOUT_SECONDS = 10
 # Soorten uitvoer zonder actie: het antwoord, de redenering en een melding van de CLI zelf.
 ALLOWED_ITEMS = frozenset({"agent_message", "reasoning", "error"})
-# Elke functie van de CLI die het model een tool geeft, staat uit (`codex features list`).
-_DISABLED_FEATURES = (
-    "incremental_tools",
-    "shell_tool",
-    "unified_exec",
-    "multi_agent",
-    "sleep_tool",
-    "apps",
-    "plugins",
-    "image_generation",
-    "view_image",
-    "code_mode_host",
-    "goals",
-    "tool_suggest",
-    "browser_use",
-    "computer_use",
-    "skill_search",
-    "hooks",
+# Features die aan mogen staan: ze geven het model geen tool. Elke andere aanstaande feature
+# zet de adapter uit (`--disable`). `unified_exec` en de verwijderde features (`removed`)
+# blijven aan ondanks `--disable` (CLI 0.169.0); zonder `shell_tool` geeft `unified_exec`
+# geen tool, en een verwijderde feature doet niets meer.
+ALLOWED_FEATURES = frozenset(
+    {
+        "api_key_model_discovery",
+        "collaboration_modes",
+        "compaction_image_budget",
+        "content_item_kinds",
+        "enable_request_compression",
+        "fast_mode",
+        "item_ids",
+        "realtime_conversation",
+        "reasoning_effort_override",
+        "resize_all_images",
+        "sqlite",
+        "steer",
+        "system_proxy_fallback",
+        "terminal_resize_reflow",
+        "tool_search_always_defer_mcp_tools",
+        "tui_app_server",
+        "unbounded_connection_retries",
+        "unified_exec",
+        "unified_image_budget",
+        "worktrees",
+    }
 )
-_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["values"],
-    "properties": {
-        "values": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": [
-                    "concept",
-                    "period",
-                    "page",
-                    "label",
-                    "column",
-                    "shown",
-                    "scale",
-                    "currency",
-                ],
-                "properties": {
-                    "concept": {"type": "string"},
-                    "period": {"type": "string"},
-                    "page": {"type": "integer"},
-                    "label": {"type": "string"},
-                    "column": {"type": "string"},
-                    "shown": {"type": "string"},
-                    "scale": {"type": "integer", "enum": list(FIGURE_SCALES)},
-                    "currency": {"type": ["string", "null"]},
-                },
-            },
-        }
-    },
-}
-_INSTRUCTIONS = """\
-You read financial tables in the text of one document. Find values for the requested
-combinations of concept and period only. Use no tools; answer with JSON only.
-
-Rules:
-- Report a value only if it is printed in a table row or text line on the {unit}. Never
-  compute, add up, subtract or derive a value. Leave a combination out if it is not printed.
-- "page" is the number of the {unit} where the value stands.
-- "label" is the row label exactly as printed on that line, for example "Underlying operating
-  income". "column" is the column header exactly as printed, for example "Q4 2025" or "2025".
-- "shown" is the number exactly as printed, including parentheses or a minus sign and the
-  separators, for example "1,234" or "(56)".
-- "scale" is the unit the {unit} states for the number: 1, 1000 (thousands), 1000000
-  (millions) or 1000000000 (billions). "currency" is the ISO code, for example "EUR"; null
-  for a number of shares.
-- A quarter comes only from a column for that quarter alone, never from a year-to-date or
-  cumulative column. A year comes from a column for the full year.
-- The period must match the start and end dates of the requested period.
-- Follow the sign convention in the definition of the concept.
-
-The request follows as JSON: "questions" lists the combinations (concept key, definition,
-sign, period label with start and end; start is null for a balance on the end date) and
-"{units}" lists the text with its number.
-"""
+# Eén regel van `codex features list`: naam, stadium (soms twee woorden) en aan of uit.
+_FEATURE = re.compile(r"([A-Za-z0-9_.-]+)\s+\S.*\s(true|false)")
+_FEATURES_UNKNOWN = "Codex-features onbekend"
+# Alleen instellingen zonder tool; `--disable` komt erbij per CLI-versie.
+_CONFIG = ("--config", 'model_reasoning_effort="medium"', "--config", 'web_search="disabled"')
 
 
 class CodexFigureReader:
-    """Eén beurt van de Codex CLI per figure-run; de limieten zijn per instantie instelbaar."""
+    """Eén beurt van de Codex CLI per figure-run; de limieten zijn per instantie instelbaar.
+    De uitkomst van de featurecontrole geldt per CLI-versie zolang het proces leeft."""
+
+    provider: FigureProvider = "codex"
 
     def __init__(
         self,
@@ -127,15 +91,19 @@ class CodexFigureReader:
         self._timeout = timeout_seconds
         self._executable = executable
         self._model = model
+        # Per CLI-versie de extra uit te zetten features, of de reden waarom geen beurt start.
+        self._features: dict[str, tuple[str, ...] | str] = {}
+        self._features_lock = threading.Lock()
 
-    def environment(self) -> dict[str, str]:
-        """De volledige omgeving van het CLI-proces: alleen deze drie variabelen."""
-        return {"PATH": _PATH, "HOME": str(self._login), "CODEX_HOME": str(self._login)}
+    def environment(self, home: Path | None = None) -> dict[str, str]:
+        """De volledige omgeving van het CLI-proces: alleen deze drie variabelen. `home` is
+        standaard de loginmap."""
+        home = self._login if home is None else home
+        return {"PATH": _PATH, "HOME": str(home), "CODEX_HOME": str(home)}
 
-    def command(self, schema: Path, work: Path) -> list[str]:
+    def command(self, schema: Path, work: Path, disabled: tuple[str, ...]) -> list[str]:
         """De vaste argumentenlijst: read-only, zonder tools, gebruikersconfiguratie of
         sessiebestanden; de vraag komt via stdin."""
-        disabled = [part for name in _DISABLED_FEATURES for part in ("--disable", name)]
         return [
             self._executable,
             "exec",
@@ -152,32 +120,36 @@ class CodexFigureReader:
             str(work),
             "--model",
             self._model,
-            "--config",
-            'model_reasoning_effort="medium"',
-            "--config",
-            'web_search="disabled"',
-            *disabled,
+            *_flags(disabled),
             "-",
         ]
+
+    def features_command(self, disabled: tuple[str, ...]) -> list[str]:
+        """`codex features list` met dezelfde instellingen en uitgezette features als de beurt;
+        zonder gebruikersconfiguratie via een lege map (`_enabled`)."""
+        return [self._executable, "features", "list", *_flags(disabled)]
 
     def read(self, request: FigureRequest) -> FigureReading:
         if not (self._login / "auth.json").is_file():
             return FigureReading(
                 None,
-                self._model,
+                None,
                 reason="geen Codex-login; maak die met scripts/verify-documentcijfers-live.sh "
                 "--login",
             )
         version = self._version()
         if version is None:
-            return FigureReading(None, self._model, reason="de Codex CLI is niet beschikbaar")
+            return FigureReading(None, None, reason="de Codex CLI is niet beschikbaar")
+        disabled = self._disabled(version)
+        if isinstance(disabled, str):
+            return FigureReading(version, None, reason=disabled)
         with tempfile.TemporaryDirectory(prefix="aimm-figures-") as temp:
             schema, work = Path(temp, "schema.json"), Path(temp, "work")
             work.mkdir()
-            schema.write_text(json.dumps(_SCHEMA), encoding="utf-8")
+            schema.write_text(json.dumps(SCHEMA), encoding="utf-8")
             try:
                 completed = subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
-                    self.command(schema, work),
+                    self.command(schema, work, disabled),
                     input=prompt(request),
                     capture_output=True,
                     text=True,
@@ -193,8 +165,60 @@ class CodexFigureReader:
                     version, self._model, reason=f"time-out na {self._timeout:g} seconden"
                 )
             except OSError:
-                return FigureReading(version, self._model, reason="de Codex CLI start niet")
+                return FigureReading(version, None, reason="de Codex CLI start niet")
         return reading(version, self._model, completed.returncode, completed.stdout)
+
+    def _disabled(self, version: str) -> tuple[str, ...] | str:
+        """De features die bij deze CLI-versie uit moeten, of de reden waarom geen beurt
+        start. Een onleesbare lijst wordt niet onthouden: de volgende run probeert opnieuw."""
+        with self._features_lock:
+            known = self._features.get(version)
+            if known is not None:
+                return known
+            enabled = self._enabled(())
+            if enabled is None:
+                return _FEATURES_UNKNOWN
+            extra = tuple(sorted(enabled - ALLOWED_FEATURES))
+            still = self._enabled(extra)
+            if still is None:
+                return _FEATURES_UNKNOWN
+            left = sorted(still - ALLOWED_FEATURES)
+            outcome = f"Codex-feature niet uit te zetten: {left[0][:60]}" if left else extra
+            self._features[version] = outcome
+            return outcome
+
+    def _enabled(self, disabled: tuple[str, ...]) -> frozenset[str] | None:
+        """De aanstaande features volgens `codex features list`, zonder gebruikersconfiguratie
+        of regels: een lege map is `HOME`, `CODEX_HOME` en werkmap, zoals de beurt met
+        `--ignore-user-config` en `--ignore-rules` de loginmap alleen voor de login leest.
+        None als de lijst mislukt of een regel niet te lezen is."""
+        try:
+            with tempfile.TemporaryDirectory(prefix="aimm-codex-features-") as empty:
+                completed = subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
+                    self.features_command(disabled),
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=self.environment(Path(empty)),
+                    cwd=empty,
+                    timeout=_VERSION_TIMEOUT_SECONDS,
+                    check=False,
+                )
+        except OSError, subprocess.TimeoutExpired:
+            return None
+        lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
+        if completed.returncode != 0 or not lines:
+            return None
+        enabled: set[str] = set()
+        for line in lines:
+            found = _FEATURE.fullmatch(line)
+            if found is None:
+                return None
+            if found.group(2) == "true":
+                enabled.add(found.group(1))
+        return frozenset(enabled)
 
     def _version(self) -> str | None:
         try:
@@ -213,25 +237,15 @@ class CodexFigureReader:
         return None if found is None else found.group(1)
 
 
-def prompt(request: FigureRequest) -> str:
-    """De instructie met de vraag als JSON: combinaties en tekst per pagina of passage."""
-    unit, units = ("passage", "passages") if request.passages else ("page", "pages")
-    body = {
-        "questions": [
-            {
-                "concept": q.concept,
-                "definition": q.definition,
-                "sign": q.sign,
-                "period": q.period,
-                "start": None if q.start is None else q.start.isoformat(),
-                "end": q.end.isoformat(),
-            }
-            for q in request.questions
-        ],
-        units: [{unit: n, "text": text} for n, text in enumerate(request.pages, 1)],
-    }
-    instructions = _INSTRUCTIONS.format(unit=unit, units=units)
-    return instructions + "\n" + json.dumps(body, ensure_ascii=False)
+def _flags(disabled: tuple[str, ...]) -> list[str]:
+    return [*_CONFIG, *(part for name in disabled for part in ("--disable", name))]
+
+
+def _json(text: str) -> object:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
 
 
 def reading(version: str | None, model: str, returncode: int, stdout: str) -> FigureReading:
@@ -272,46 +286,7 @@ def reading(version: str | None, model: str, returncode: int, stdout: str) -> Fi
             else f"de Codex CLI meldde een fout (exitcode {returncode})"
         )
         return FigureReading(version, model, items=found, reason=reason)
-    proposals = None if answer is None else _proposals(answer)
-    if proposals is None:
+    values = None if answer is None else proposals(_json(answer))
+    if values is None:
         return FigureReading(version, model, items=found, reason="ongeldige JSON van het model")
-    return FigureReading(version, model, proposals, found)
-
-
-def _proposals(answer: str) -> tuple[FigureProposal, ...] | None:  # noqa: PLR0911 — elke afwijking geeft None
-    """De voorstellen volgens het schema; None bij elke afwijking."""
-    try:
-        data = json.loads(answer)
-    except ValueError:
-        return None
-    values = data.get("values") if isinstance(data, dict) else None
-    if not isinstance(values, list):
-        return None
-    proposals: list[FigureProposal] = []
-    text_fields = ("concept", "period", "label", "column", "shown")
-    for value in values:
-        if not isinstance(value, dict) or set(value) != set(_SCHEMA_FIELDS):
-            return None
-        page, scale, currency = value["page"], value["scale"], value["currency"]
-        if not all(isinstance(value[name], str) for name in text_fields):
-            return None
-        if type(page) is not int or type(scale) is not int:
-            return None
-        if currency is not None and not isinstance(currency, str):
-            return None
-        proposals.append(
-            FigureProposal(
-                value["concept"],
-                value["period"],
-                page,
-                value["label"],
-                value["column"],
-                value["shown"],
-                scale,
-                currency,
-            )
-        )
-    return tuple(proposals)
-
-
-_SCHEMA_FIELDS = tuple(_SCHEMA["properties"]["values"]["items"]["required"])
+    return FigureReading(version, model, values, found)

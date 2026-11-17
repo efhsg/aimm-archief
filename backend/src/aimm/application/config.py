@@ -1,8 +1,8 @@
 """Configuratie uit omgevingsvariabelen, gevalideerd bij start.
 
 Een fout noemt de variabele en het probleem, nooit de waarde: `DATABASE_URL` bevat
-een wachtwoord, `AIMM_API_KEY` is de toegangssleutel en `EODHD_API_KEY` de
-leverancierssleutel.
+een wachtwoord, `AIMM_API_KEY` is de toegangssleutel, `EODHD_API_KEY` de
+leverancierssleutel en `CLAUDE_CODE_OAUTH_TOKEN` de Claude-login.
 """
 
 import os
@@ -12,6 +12,8 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator
+
+from aimm.evidence.contracts import FigureProvider
 
 # Het setupcommando maakt 256 bits als 64 hextekens; korter wordt geweigerd.
 API_KEY_MIN_LENGTH = 64
@@ -90,6 +92,24 @@ class EodhdSettings(BaseModel):
         return value
 
 
+class AiSettings(BaseModel):
+    """De provider die cijfers uit documenten leest (`AIMM_AI_PROVIDER`, standaard `codex`),
+    met het model en de login van Claude. Alleen de API laadt dit; een andere provider laat
+    de API niet starten. Een leeg token geldt als geen token. `anthropic_env` noemt de
+    variabelen van een API-sleutelroute die in de omgeving van de API staan; de
+    Claude-adapter weigert dan elke run (ai-providers)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    provider: FigureProvider = "codex"
+    claude_model: str = Field(default="claude-sonnet-5-5", min_length=1)
+    claude_token: SecretStr | None = Field(default=None, repr=False)
+    anthropic_env: tuple[str, ...] = ()
+
+
+# Een API-sleutelroute naar Anthropic; de omgeving van de API mag geen van deze bevatten.
+ANTHROPIC_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+
 _SETTINGS_ENV = {"database_url": "DATABASE_URL", "log_level": "LOG_LEVEL"}
 _AUTH_ENV = {
     "api_key": "AIMM_API_KEY",
@@ -112,6 +132,11 @@ def _load[T: BaseModel](model: type[T], names: Mapping[str, str], environ: Mappi
 
 
 _EODHD_ENV = {"api_key": "EODHD_API_KEY", "base_url": "EODHD_BASE_URL"}
+_AI_ENV = {
+    "provider": "AIMM_AI_PROVIDER",
+    "claude_model": "AIMM_CLAUDE_MODEL",
+    "claude_token": "CLAUDE_CODE_OAUTH_TOKEN",
+}
 
 
 def load_settings(environ: Mapping[str, str] = os.environ) -> Settings:
@@ -127,6 +152,14 @@ def load_eodhd_settings(environ: Mapping[str, str] = os.environ) -> EodhdSetting
     standaard; de sleutel blijft verplicht."""
     names = _EODHD_ENV if environ.get("EODHD_BASE_URL") else {"api_key": "EODHD_API_KEY"}
     return _load(EodhdSettings, names, environ)
+
+
+def load_ai_settings(environ: Mapping[str, str] = os.environ) -> AiSettings:
+    """Provider, model en token; lege waarden gelden als niet gezet."""
+    present = {name: value for name, value in environ.items() if value}
+    settings = _load(AiSettings, _AI_ENV, present)
+    found = tuple(name for name in ANTHROPIC_ENV if name in environ)
+    return settings.model_copy(update={"anthropic_env": found})
 
 
 def load_search_settings(environ: Mapping[str, str] = os.environ) -> EodhdSettings | None:
