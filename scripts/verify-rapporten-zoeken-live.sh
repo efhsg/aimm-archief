@@ -56,7 +56,7 @@ if ! docker volume inspect "$codex_volume" >/dev/null 2>&1; then
     exit 2
 fi
 verify_name=verify-rapporten-zoeken-live
-. "$(dirname "$0")/verify-lib.sh"
+. "$(dirname "$0")/verify-live-lib.sh"
 # verify-lib.sh wist geërfde variabelen; de sleutel gaat alleen via `-e` naar de import, het
 # token alleen naar de dienst api (compose.yaml).
 EODHD_API_KEY=$live_key

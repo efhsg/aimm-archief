@@ -89,7 +89,7 @@ if [ "$mode" != login ]; then
     esac
 fi
 verify_name=verify-documentcijfers-live
-. "$(dirname "$0")/verify-lib.sh"
+. "$(dirname "$0")/verify-live-lib.sh"
 # verify-lib.sh wist geërfde variabelen; de sleutel gaat alleen via `-e` naar de import, het
 # token alleen naar de dienst api (compose.yaml).
 EODHD_API_KEY=$live_key

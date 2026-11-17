@@ -193,6 +193,15 @@ release feature/proef-1
 [ "$(state)" = "$before" ] || fail "hervatting wijzigde de toestand"
 
 begin "Herhaalde aanroep na een merge zonder push: check.sh, push en deploy"
+# De echte Laag 1 is hierboven bewezen; hier telt alleen hervatten met een groene check.sh.
+must g switch --quiet feature/proef-2
+cat >"$repo/scripts/check.sh" <<'CHECK'
+#!/bin/sh
+cd "$(dirname "$0")/.." && [ ! -e backend/src/aimm/verify_release_rood.py ]
+CHECK
+must g add scripts/check.sh
+must g commit --quiet -m "verify-release: check.sh op broninhoud"
+must g switch --quiet main
 must g merge --no-ff --no-edit feature/proef-2
 merge2=$(g rev-parse HEAD)
 logs=$(deploy_logs)
@@ -236,6 +245,7 @@ refused "een merge over een lokale wijziging"
 must g checkout --quiet -- README.md
 
 begin "check.sh rood: lokale merge ongedaan, exit 1, geen push of deploy; de gecommitte check.sh telt"
+# De stub toetst de geëxporteerde bronboom: alleen het mergeresultaat is rood, zonder echte Laag 1.
 must g switch --quiet -c feature/rood main
 printf 'x  =  1\n' >"$repo/backend/src/aimm/verify_release_rood.py"
 must g add backend/src/aimm/verify_release_rood.py
@@ -267,6 +277,7 @@ release feature/verschoven
 [ "$(state)" = "$before" ] || fail "verschoven basis wijzigde de toestand"
 
 begin "Revert van de eerste merge, langs dezelfde weg"
+# De groene stub volstaat: dit scenario toetst de revert, Laag 1 is al bewezen.
 main_before=$(g rev-parse HEAD)
 logs=$(deploy_logs)
 backups_before=$(manual_backups)

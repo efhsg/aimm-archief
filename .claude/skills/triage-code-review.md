@@ -163,8 +163,10 @@ Zonder geldige punten: sla deze stap over. Anders, zonder nieuwe keuzevraag:
 1. Herstel alle geldige punten op de branch, in de volgorde van herstel.
 2. Doe de zelfcontrole uit `.claude/rules/workflow.md` → Ontwikkelcyclus op de
    herstel-diff; er volgt geen tweede review die het vangt.
-3. Draai de controles die `sh scripts/verify-select.sh` voor de branch noemt
-   (`.claude/rules/testing.md` → Welke controles bij welke wijziging).
+3. Selecteer vanaf de HEAD vóór het herstel, niet opnieuw vanaf `main`. Draai alleen
+   de gefaalde en door herstel geraakte controles, volgens
+   [Bestaand bewijs eerst](../rules/testing.md#bestaand-bewijs-eerst).
+   Ongewijzigde delen behouden hun bewijs; in de lus draait de server zijn controles.
 4. Leg in het implementatieverslag vast: de review letterlijk met reviewer en bron,
    deze triage, het herstel met commando, exitstatus en logpad, en de zelfcontrole.
 5. Commit het herstel op de branch volgens `.claude/rules/commits.md`. Er volgt

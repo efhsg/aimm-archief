@@ -57,14 +57,14 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 
 1. Staan er nog niet-gecommitte codewijzigingen, dan gaat dat op de stoplijst: bewijs
    hoort bij een commit.
-2. Bepaal welke controles nodig zijn met `sh scripts/verify-select.sh` (paden uit
-   `git diff --name-only main...HEAD`) en draai de commando's die het afdrukt. Draai
-   niet standaard alle verify-scripts.
-3. Een log met exit 0 en een schone werkboom op commit `<c>` blijft geldig als
-   `sh scripts/verify-select.sh <c>` die controle niet selecteert: de wijzigingen sinds
-   `<c>` raken haar niet (`testing.md` → Welke controles bij welke wijziging). Draai
-   anders opnieuw.
-4. Ontbreekt een geldig log, draai die controle dan in de voorgrond. Faalt ze, dan gaat
+2. Bepaal welke controles bij de branch horen met `sh scripts/verify-select.sh` en
+   vergelijk die met het bestaande bewijs. Voer de afgedrukte lijst niet automatisch uit.
+3. Toets de geldigheid volgens [Bestaand bewijs eerst](../rules/testing.md#bestaand-bewijs-eerst).
+   Ook Laag 1 blijft geldig na alleen Markdown-wijzigingen; het vaste `check.sh` in
+   de selectoruitvoer is geen reden voor een nieuwe run. Afronden herhaalt geen
+   geslaagde bouw- of herstelronde.
+4. Ontbreekt een geldig log, draai alleen die controle in de voorgrond, binnen de
+   geldende uitvoeringsrechten. In de lus draait de server zijn controles. Faalt ze, dan gaat
    ze met logpad op de stoplijst; zoek of herstel de oorzaak niet zelf.
 5. Is de stoplijst niet leeg, stop dan hier (zie Stoppunten).
 
@@ -112,7 +112,8 @@ Binnen de ontwikkelcyclus is de volgende stap `/merge-deploy`, door Erwin in dez
 ## Klaar
 
 - De eindtoestand uit de opdracht is gehaald of het verschil staat onder Open.
-- `check.sh` en de benodigde `verify-*.sh` zijn groen op de eindcommit, met logpad.
+- Voor `check.sh` en de benodigde `verify-*.sh` is geldig bewijs voor de eindstand,
+  met geteste versie en logpad; hergebruik volgt `testing.md`.
 - Verslag en todo zijn bijgewerkt en gecommit op de branch (op `main`: gestaged, met
   een commitbericht voor `/commit-push`).
 - Geen controle overgeslagen of als geslaagd gemeld zonder log.

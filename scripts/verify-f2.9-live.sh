@@ -35,7 +35,7 @@ if [ -z "$live_key" ]; then
     exit 2
 fi
 verify_name=verify-f2.9-live
-. "$(dirname "$0")/verify-lib.sh"
+. "$(dirname "$0")/verify-live-lib.sh"
 # verify-lib.sh wist geërfde variabelen; de sleutel gaat alleen via `-e` naar de import.
 EODHD_API_KEY=$live_key
 export EODHD_API_KEY

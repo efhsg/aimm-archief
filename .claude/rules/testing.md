@@ -24,6 +24,29 @@ bewaakt.
 en drukt ze af als commando's, te beginnen met `sh scripts/check.sh`. Dat script is de enige koppeling tussen paden en
 controles; draai niet standaard alle verify-scripts.
 
+### Bestaand bewijs eerst
+
+- Controleer vóór uitvoering de bestaande logs en de wijzigingen sinds de geteste
+  versie. Selectie is geen uitvoeropdracht: `check.sh` staat altijd in de uitvoer,
+  ook als alleen Markdown is gewijzigd. Dan draaien geen tests.
+- Een geslaagde controle blijft geldig bij gelijke bron, of als sindsdien alleen
+  documentatie of agentinstructies (`*.md`) zijn gewijzigd. Een nieuwe commit,
+  hervatting, review of afronding is op zichzelf geen reden om opnieuw te testen.
+- Bij codewijzigingen bepaalt `sh scripts/verify-select.sh <testcommit>` welke
+  eerdere resultaten vervallen. Gebruik een testcommit die voorouder is van HEAD;
+  bij uiteenlopende historie vergelijk je de bronversies rechtstreeks. Neem ook
+  ongecommitte en nieuwe bestanden mee. Bewijs vereist commando, geteste versie,
+  exitstatus en logpad; zonder dat bewijs blijft de controle open.
+- Buiten de lus: draai ontbrekende of vervallen controles eenmaal na de laatste
+  codewijziging van de bouw- of herstelronde. Tussencommits vragen geen testrun.
+  Bij een fout herhaal je na herstel alleen de gefaalde controle en controles die
+  door het herstel geraakt zijn. Een geslaagde controle wordt niet opnieuw gedraaid
+  om een verslag, todo of commitnummer bij te werken.
+- De servercontroles van de lus, CI en de controle van het mergeresultaat blijven
+  gelden. Start als agent geen extra kopie van een controle die de server uitvoert.
+
+### Selectie en uitvoering
+
 - Een feature-verify draait niet de hele integratiesuite; die staat als eigen regel in
   de uitvoer.
 - Draai de geselecteerde verify-scripts tegelijk: elk script reserveert een eigen
@@ -44,7 +67,7 @@ controles; draai niet standaard alle verify-scripts.
   commit van die ronde. In een herstelronde noteer je bij de start `git rev-parse HEAD` en
   selecteer je op de herstel-diff met `sh scripts/verify-select.sh <die commit>`. Na herstel
   draaien het gefaalde script plus die selectie; eerder geslaagd bewijs blijft geldig voor
-  ongewijzigde delen. De broncontrole van elk verify-script (`source_commit`) bewaakt een
+  ongewijzigde delen, volgens Bestaand bewijs eerst. De broncontrole van elk verify-script (`source_commit`) bewaakt een
   schone, stabiele bron; de servercontroles blijven gelden.
 - Draai geen verify-script buiten de selectie, behalve een script dat in deze ronde faalde.
   Een opsomming in een spec of een eigen inschatting van geraakte schermen breidt de
@@ -59,9 +82,10 @@ controles; draai niet standaard alle verify-scripts.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
   `check.sh` faalt anders (`verify-select.sh --check`). Uitgezonderd, naast de
   live-proeven: `verify-lib.sh` (een wijziging selecteert alle niet-live
-  verify-scripts), `verify-select.sh` (draait als `--check` in `check.sh`) en
-  `verify-cleanup.sh` (beheer; een wijziging aan dit script of `verify-lib.sh`
-  selecteert de tonende run zonder `--apply`).
+  verify-scripts), `verify-live-lib.sh` (een wijziging selecteert alleen de tonende
+  opruimrun), `verify-select.sh` (draait als `--check` in `check.sh`) en
+  `verify-cleanup.sh` (beheer; een wijziging aan dit script, `verify-lib.sh` of
+  `verify-live-lib.sh` selecteert de tonende run zonder `--apply`).
 - Na een hard gestopte run: `sh scripts/verify-cleanup.sh` toont verlaten
   wegwerpprojecten, `--apply` ruimt ze op.
 - Een eenmalig proefscript hoort in `artifacts/`, een herhaalbare controle in een
