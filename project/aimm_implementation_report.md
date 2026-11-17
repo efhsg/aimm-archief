@@ -4080,6 +4080,14 @@ Claude (claude-opus-5-5), PASS t/m `a68fdb0`, scope `c054ba2..a68fdb0`, letterli
 - `README.md` — laag — geldig; de zin noemt nu het genegeerde bestand.
 
 Herstel in `41ae4fc`. `sh scripts/verify-select.sh a68fdb0` selecteert `check.sh` en
-`verify-release.sh`; nog niet gedraaid.
+`verify-release.sh`; tegelijk gedraaid op `41ae4fc`:
+
+| Controle | Exit | Log |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | `artifacts/triage2-check.log` (`LAAG 1 GESLAAGD`) |
+| `sh scripts/verify-release.sh` | 0 | `artifacts/verify-release-20261117T224847Z.log` (`ALLE CONTROLES GESLAAGD`, 2 min 14 s) |
+
+Het nieuwe geval weigerde met "de merge zou genegeerde lokale bestanden overschrijven:
+artifacts/botsing/notitie.txt".
 
 Zelfcontrole: geen.
