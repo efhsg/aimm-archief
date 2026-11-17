@@ -32,7 +32,10 @@ live-proef.
   laatste zoekrun `bezig` is:
   - zonder kandidaten: "<Provider> zoekt rapporten… <m> min <s> s", met een tijd die elke seconde
     meeloopt vanaf `started_at`, en daaronder "Dit duurt meestal enkele minuten.";
-  - met kandidaten: "Documenten ophalen: <n> van <aantal kandidaten>";
+  - met kandidaten: "Documenten ophalen: <n> van <aantal kandidaten>", met daaronder een
+    voortgangsbalk naar dezelfde verhouding;
+  - per kandidaat die nog niet verwerkt is: de periode, de bestandsnaam uit de URL en de status
+    "wacht…"; een verwerkte kandidaat toont zijn uitkomst, zoals nu;
   - de gevraagde perioden blijven zichtbaar, zoals nu.
   Bij `gereed` en `mislukt` blijft de huidige weergave.
 - **Opnieuw zoeken.** Is de laatste zoekrun `bezig`, dan heet de knop "Opnieuw zoeken". Een klik
@@ -59,7 +62,8 @@ live-proef.
 
 ## Beoordeelbare acceptatie
 
-- Tijdens het zoeken toont Documenten de fase en een meelopende tijd; een tweede klik vraagt
+- Tijdens het zoeken toont Documenten de fase en een meelopende tijd; tijdens het ophalen een
+  voortgangsbalk en "wacht…" bij kandidaten die nog niet verwerkt zijn; een tweede klik vraagt
   bevestiging.
 
 ## Beschermde invarianten
