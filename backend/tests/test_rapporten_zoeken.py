@@ -7,6 +7,7 @@ geweigerd verzoek dat toch zoekt of ophaalt.
 """
 
 import json
+import re
 import subprocess
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from codex_samples import MODEL, bundled
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
@@ -127,14 +129,27 @@ def _features() -> str:
     )
 
 
+_CATALOG_ARG = re.compile(r'model_catalog_json="(.+)"')
+
+
 def _codex(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, items: tuple[str, ...], answer: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    items: tuple[str, ...],
+    answer: str,
+    catalog: str | None = None,
 ) -> list[dict[str, Any]]:
+    """Een nep-Codex-CLI; elke beurt bewaart de inhoud van zijn eigen catalogus (`catalog`)."""
     (tmp_path / "auth.json").write_text("{}", encoding="utf-8")
     calls: list[dict[str, Any]] = []
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append({"command": command, **kwargs})
+        if (models := bundled(command, *(() if catalog is None else (catalog,)))) is not None:
+            return models
+        found = [m for part in command if (m := _CATALOG_ARG.fullmatch(part))]
+        if found:
+            calls[-1]["catalog"] = json.loads(Path(found[0].group(1)).read_text("utf-8"))
         if command[1:] == ["--version"]:
             return subprocess.CompletedProcess(command, 0, "codex-cli 0.169.0\n", "")
         if command[1:3] == ["features", "list"]:
@@ -148,8 +163,10 @@ def _codex(
 
 
 def _without_paths(command: list[str]) -> list[str]:
-    """De argumenten zonder de tijdelijke paden van schema en werkmap."""
-    return [part for part in command if not part.startswith("/")]
+    """De argumenten zonder de tijdelijke paden van schema, werkmap en catalogus."""
+    return [
+        _CATALOG_ARG.sub("model_catalog_json", part) for part in command if not part.startswith("/")
+    ]
 
 
 def test_ma4_codex_zoekt_alleen_met_web_search_live_en_verder_de_vlaggen_van_cijfers_lezen(
@@ -169,7 +186,7 @@ def test_ma4_codex_zoekt_alleen_met_web_search_live_en_verder_de_vlaggen_van_cij
         assert set(call["env"]) == {"PATH", "HOME", "CODEX_HOME"}
         assert not any(value in json.dumps(call["env"]) for value in _SECRETS.values())
     search = calls[-1]["command"]
-    figures = CodexFigureReader(tmp_path).command(Path("/s"), Path("/w"), ())
+    figures = CodexFigureReader(tmp_path).command(Path("/s"), Path("/w"), (), Path("/c"))
     expected = [
         'web_search="live"' if part == 'web_search="disabled"' else part
         for part in _without_paths(figures)
@@ -178,6 +195,27 @@ def test_ma4_codex_zoekt_alleen_met_web_search_live_en_verder_de_vlaggen_van_cij
     features = [c["command"] for c in calls if c["command"][1:3] == ["features", "list"]]
     assert features
     assert all('web_search="live"' in command for command in features)
+    # Geen code mode (elke tool via de lokale host) en geen bestandstool: alleen de modelregel
+    # zonder die velden.
+    local = {"tool_mode", "apply_patch_tool_type"}
+    assert calls[-1]["catalog"] == {"models": [{k: v for k, v in MODEL.items() if k not in local}]}
+
+
+def test_ma4_zonder_modelregel_in_de_ingebouwde_catalogus_start_geen_codex_beurt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _codex(
+        tmp_path,
+        monkeypatch,
+        ("web_search",),
+        json.dumps({"candidates": [_CANDIDATE]}),
+        catalog=json.dumps({"models": [{"slug": "ander-model"}]}),
+    )
+
+    found = CodexReportFinder(tmp_path).find(_REQUEST)
+
+    assert (found.candidates, found.reason) == ((), "Codex-modelgegevens onbekend")
+    assert not [c for c in calls if c["command"][1] == "exec"]
 
 
 @pytest.mark.parametrize(

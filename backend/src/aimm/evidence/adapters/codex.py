@@ -21,10 +21,17 @@ lege map als `HOME`, `CODEX_HOME` en werkmap. Zo ziet ze, net als de beurt, geen
 `config.toml` of regels uit de loginmap: een feature die alleen de gebruikersconfiguratie
 uitzet, telt als aan en gaat met `--disable` uit.
 
-Rapporten zoeken gebruikt dezelfde startroute, vlaggen en featurecontrole, met als enige
-verschil `web_search="live"`: de zoektool draait bij de provider. Naast een antwoord en
-redenering mag dan alleen `web_search` in de uitvoer staan; een lokale tool laat de beurt
-mislukken.
+Elk model in de catalogus van de CLI staat op `tool_mode="code_mode_only"` (CLI 0.169.0): elke
+tool, ook de zoektool, loopt dan via de lokale code-mode-host, die met de featurecontrole uit
+staat. De adapter geeft de beurt daarom een eigen catalogus met alleen de regel van het model,
+zonder `tool_mode` en zonder `apply_patch_tool_type` (de lokale bestandstool). Die regel komt uit
+de ingebouwde catalogus van dezelfde CLI-versie (`codex debug models --bundled`, zonder netwerk,
+met een lege map als `HOME`); ontbreekt het model daarin, dan start geen beurt.
+
+Rapporten zoeken gebruikt dezelfde startroute, vlaggen, catalogus en featurecontrole, met als
+enige verschil `web_search="live"`: de zoektool (`web.run`) draait bij de provider. Naast een
+antwoord en redenering mag dan alleen `web_search` in de uitvoer staan; een lokale tool laat de
+beurt mislukken.
 """
 
 import json
@@ -87,9 +94,21 @@ ALLOWED_FEATURES = frozenset(
 # Eén regel van `codex features list`: naam, stadium (soms twee woorden) en aan of uit.
 _FEATURE = re.compile(r"([A-Za-z0-9_.-]+)\s+\S.*\s(true|false)")
 _FEATURES_UNKNOWN = "Codex-features onbekend"
+_CATALOG_UNKNOWN = "Codex-modelgegevens onbekend"
+# Velden van de modelregel die het model een lokale tool geven: `tool_mode` ("code_mode_only":
+# elke tool via de lokale code-mode-host) en `apply_patch_tool_type` (bestanden bewerken).
+_LOCAL_TOOL_FIELDS = ("tool_mode", "apply_patch_tool_type")
 # Alleen instellingen zonder lokale tool; `web_search` per poort en `--disable` per CLI-versie
 # komen erbij.
 _CONFIG = ("--config", 'model_reasoning_effort="medium"')
+
+
+@dataclass(frozen=True, slots=True)
+class _Setup:
+    """Wat per CLI-versie vastligt: de uit te zetten features en de eigen catalogus (JSON)."""
+
+    disabled: tuple[str, ...]
+    catalog: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,8 +143,8 @@ class _CodexCli:
         self._executable = executable
         self._model = model
         self._config = (*_CONFIG, "--config", f'web_search="{web_search}"')
-        # Per CLI-versie de extra uit te zetten features, of de reden waarom geen beurt start.
-        self._features: dict[str, tuple[str, ...] | str] = {}
+        # Per CLI-versie de features en catalogus, of de reden waarom geen beurt start.
+        self._setups: dict[str, _Setup | str] = {}
         self._features_lock = threading.Lock()
 
     def environment(self, home: Path | None = None) -> dict[str, str]:
@@ -134,9 +153,11 @@ class _CodexCli:
         home = self._login if home is None else home
         return {"PATH": _PATH, "HOME": str(home), "CODEX_HOME": str(home)}
 
-    def command(self, schema: Path, work: Path, disabled: tuple[str, ...]) -> list[str]:
+    def command(
+        self, schema: Path, work: Path, disabled: tuple[str, ...], catalog: Path
+    ) -> list[str]:
         """De vaste argumentenlijst: read-only, zonder lokale tools, gebruikersconfiguratie of
-        sessiebestanden; de vraag komt via stdin."""
+        sessiebestanden, met de eigen catalogus (`catalog`); de vraag komt via stdin."""
         return [
             self._executable,
             "exec",
@@ -154,6 +175,8 @@ class _CodexCli:
             "--model",
             self._model,
             *self._flags(disabled),
+            "--config",
+            f'model_catalog_json="{catalog}"',
             "-",
         ]
 
@@ -177,16 +200,18 @@ class _CodexCli:
         version = self._version()
         if version is None:
             return _Turn(None, None, reason="de Codex CLI is niet beschikbaar")
-        disabled = self._disabled(version)
-        if isinstance(disabled, str):
-            return _Turn(version, None, reason=disabled)
+        setup = self._setup(version)
+        if isinstance(setup, str):
+            return _Turn(version, None, reason=setup)
         with tempfile.TemporaryDirectory(prefix="aimm-codex-") as temp:
             schema_file, work = Path(temp, "schema.json"), Path(temp, "work")
+            catalog = Path(temp, "catalog.json")
             work.mkdir()
             schema_file.write_text(json.dumps(schema), encoding="utf-8")
+            catalog.write_text(setup.catalog, encoding="utf-8")
             try:
                 completed = subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
-                    self.command(schema_file, work, disabled),
+                    self.command(schema_file, work, setup.disabled, catalog),
                     input=text,
                     capture_output=True,
                     text=True,
@@ -203,11 +228,12 @@ class _CodexCli:
                 return _Turn(version, None, reason="de Codex CLI start niet")
         return _Turn(version, self._model, completed.returncode, completed.stdout)
 
-    def _disabled(self, version: str) -> tuple[str, ...] | str:
-        """De features die bij deze CLI-versie uit moeten, of de reden waarom geen beurt
-        start. Een onleesbare lijst wordt niet onthouden: de volgende run probeert opnieuw."""
+    def _setup(self, version: str) -> _Setup | str:
+        """De features die bij deze CLI-versie uit moeten en de eigen catalogus, of de reden
+        waarom geen beurt start. Een onleesbare lijst of catalogus wordt niet onthouden: de
+        volgende run probeert opnieuw."""
         with self._features_lock:
-            known = self._features.get(version)
+            known = self._setups.get(version)
             if known is not None:
                 return known
             enabled = self._enabled(())
@@ -218,9 +244,50 @@ class _CodexCli:
             if still is None:
                 return _FEATURES_UNKNOWN
             left = sorted(still - ALLOWED_FEATURES)
-            outcome = f"Codex-feature niet uit te zetten: {left[0][:60]}" if left else extra
-            self._features[version] = outcome
+            if left:
+                outcome: _Setup | str = f"Codex-feature niet uit te zetten: {left[0][:60]}"
+            else:
+                catalog = self._catalog()
+                if catalog is None:
+                    return _CATALOG_UNKNOWN
+                outcome = _Setup(extra, catalog)
+            self._setups[version] = outcome
             return outcome
+
+    def _catalog(self) -> str | None:
+        """De eigen catalogus: alleen de regel van het model uit de ingebouwde catalogus van
+        deze CLI-versie, zonder de velden die een lokale tool geven. None als de catalogus niet
+        te lezen is of het model mist."""
+        try:
+            with tempfile.TemporaryDirectory(prefix="aimm-codex-catalog-") as empty:
+                completed = subprocess.run(  # noqa: S603 — vaste argumenten, geen shell
+                    [self._executable, "debug", "models", "--bundled"],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=self.environment(Path(empty)),
+                    cwd=empty,
+                    timeout=_VERSION_TIMEOUT_SECONDS,
+                    check=False,
+                )
+        except OSError, subprocess.TimeoutExpired:
+            return None
+        data = _json(completed.stdout) if completed.returncode == 0 else None
+        models = data.get("models") if isinstance(data, dict) else None
+        entry = (
+            next(
+                (m for m in models if isinstance(m, dict) and m.get("slug") == self._model),
+                None,
+            )
+            if isinstance(models, list)
+            else None
+        )
+        if entry is None:
+            return None
+        model = {key: value for key, value in entry.items() if key not in _LOCAL_TOOL_FIELDS}
+        return json.dumps({"models": [model]})
 
     def _enabled(self, disabled: tuple[str, ...]) -> frozenset[str] | None:
         """De aanstaande features volgens `codex features list`, zonder gebruikersconfiguratie
