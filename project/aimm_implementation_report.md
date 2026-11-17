@@ -3680,3 +3680,16 @@ ontbreekt; de release maakte de merge toen zelf ongedaan.
 
 De spec staat nu in `.ai/features/.archive/verify-versnelling/`. Tegelijk is `/merge-deploy`
 teruggebracht tot `release.sh`, verslag en opruimen.
+
+## Merge en deploy testreductie (Claude, 17 november 2026)
+
+`/merge-deploy refactor/schrap-niet-kern-tests`. De branch is eerst bijgewerkt met `main`
+(`3874eec`; conflicten alleen in verslag en todo, beide kanten behouden).
+
+| Stap | Resultaat | Bewijs |
+|---|---|---|
+| Integratiesuite na bijwerken | exit 0, 143 geslaagd op `3874eec` | `artifacts/integration-na-update.log` (runworktree) |
+| `verify-release.sh` (geselecteerd door commentaar in `release.sh`) | exit 0 | `artifacts/verify-release-20261117T192424Z.log` (runworktree) |
+| Merge, laag 1, push | `ff6a799`, `LAAG 1 GESLAAGD`, `main` = `origin/main` | `artifacts/release-20261117T193059Z.log` |
+| Deploy | `DEPLOY GESLAAGD: aimm-dev op ff6a799`, readiness `200` | `artifacts/deploy-20261117T193542Z.log`; back-up `/srv/aimm-backups/aimm-20261117T193548Z-manual.dump` |
+| Schema | Geen migratie in de merge | `git diff --name-only 07862b2 ff6a799 -- backend/migrations` leeg |
