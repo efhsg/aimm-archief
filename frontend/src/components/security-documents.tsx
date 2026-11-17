@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DocumentReader } from "@/components/document-reader";
 import { conceptName, type PartReport } from "@/components/dossier-overview";
-import { Badge, Empty, Loading, StatusLine, formatDateTime } from "@/components/ui";
+import { Badge, Empty, Loading, Question, StatusLine, formatDateTime, type Ask } from "@/components/ui";
 
 import {
   addDocument,
@@ -299,17 +299,76 @@ function reportSearchLabel(search: ReportSearch): string {
   }
 }
 
+// De verstreken tijd sinds `since`, als "<m> min <s> s".
+function elapsed(since: string, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}
+
+// De bestandsnaam uit een kandidaat-URL; de hele URL als die er geen heeft.
+function urlFilename(url: string): string {
+  try {
+    return new URL(url).pathname.split("/").filter(Boolean).pop() ?? url;
+  } catch {
+    return url;
+  }
+}
+
+// De voortgang van een lopende zoekrun: eerst de zoekbeurt met een meelopende tijd, daarna het
+// ophalen van de kandidaten met een balk.
+function ReportSearchProgress({ search }: { search: ReportSearch }) {
+  const [now, setNow] = useState(() => Date.now());
+  const searching = search.candidates.length === 0;
+  useEffect(() => {
+    if (!searching) return;
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [searching]);
+  if (searching) {
+    return (
+      <>
+        <p role="status" className="status-line">
+          {PROVIDER_NAMES[search.provider]} zoekt rapporten… {elapsed(search.started_at, now)}
+        </p>
+        <span className="muted">Dit duurt meestal enkele minuten.</span>
+      </>
+    );
+  }
+  const total = search.candidates.length;
+  const done = search.candidates.filter((item) => item.outcome !== "wacht").length;
+  return (
+    <>
+      <p role="status" className="status-line">Documenten ophalen: {done} van {total}</p>
+      <progress className="report-progress" value={done} max={total}
+        aria-label={`${done} van ${total} kandidaten verwerkt`} />
+    </>
+  );
+}
+
 // De knop "Rapporten zoeken" met de status van de laatste zoekrun en per kandidaat de uitkomst.
 // Tijdens een zoekrun leest het onderdeel de zoekrun en de documentenlijst steeds opnieuw, zodat
-// toegevoegde rapporten meteen verschijnen. De knop blijft dan bruikbaar: een nieuwe klik vervangt
-// de lopende zoekrun, ook een die na het wegvallen van het API-proces op `bezig` is blijven staan.
+// toegevoegde rapporten meteen verschijnen. De knop heet dan "Opnieuw zoeken": na bevestiging
+// vervangt een nieuwe zoekrun de lopende, ook een die na het wegvallen van het API-proces op
+// `bezig` is blijven staan. Zolang de laatste zoekrun van dit aandeel niet gelezen is, is de knop
+// uitgeschakeld: een lopende zoekrun mag nooit zonder bevestiging worden vervangen. Ook na een
+// mislukte start leest het onderdeel de laatste zoekrun eerst opnieuw: de server kan de zoekrun
+// gestart hebben terwijl het antwoord verloren ging.
 function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
   securityId: string; disabled: boolean; onLocked: () => void; onProgress: () => void;
 }) {
   const [search, setSearch] = useState<ReportSearch | null>(null);
+  // Het aandeel waarvan de laatste zoekrun is gelezen; pas dan is bekend of er een loopt.
+  const [readFor, setReadFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
   const [tick, setTick] = useState(0);
+  // Telt de afgeronde lezingen; elke lezing, ook een mislukte, plant de volgende in.
+  const [reads, setReads] = useState(0);
+  // Een start verhoogt dit nummer bij begin en einde: een lezing die daarvóór vertrok, kan de
+  // toestand van vóór de start teruggeven en wordt genegeerd.
+  const epoch = useRef(0);
   const progress = useRef(onProgress);
   useEffect(() => { progress.current = onProgress; }, [onProgress]);
   const locked = useRef(onLocked);
@@ -317,62 +376,105 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
 
   useEffect(() => {
     const controller = new AbortController();
+    const issued = epoch.current;
+    const stale = () => controller.signal.aborted || epoch.current !== issued;
     latestReportSearch(securityId, controller.signal).then(
       (found) => {
-        if (controller.signal.aborted) return;
+        if (stale()) return;
         setSearch(found);
+        setReadFor(securityId);
+        setReadError(null);
+        setReads((value) => value + 1);
         if (tick > 0) progress.current();
       },
       (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        if (isUnauthorized(failure)) locked.current();
-        else setError(errorMessage(failure));
+        if (stale()) return;
+        if (isUnauthorized(failure)) { locked.current(); return; }
+        setReadError(errorMessage(failure));
+        setReads((value) => value + 1);
       },
     );
     return () => controller.abort();
   }, [securityId, tick]);
 
+  // Ook na een mislukte lezing, ook met dezelfde melding, blijft een lopende zoekrun ververst.
   useEffect(() => {
     if (search?.status !== "bezig") return;
     const timer = setTimeout(() => setTick((value) => value + 1), POLL_MS);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, reads]);
 
   function start() {
     if (starting) return;
     setStarting(true);
     setError(null);
+    epoch.current += 1;
     startReportSearch(securityId, new AbortController().signal).then(
-      (started) => { setSearch(started); setStarting(false); },
+      (started) => { epoch.current += 1; setSearch(started); setStarting(false); },
       (failure: unknown) => {
+        epoch.current += 1;
         setStarting(false);
-        if (isUnauthorized(failure)) locked.current();
-        else setError(errorMessage(failure));
+        if (isUnauthorized(failure)) { locked.current(); return; }
+        setError(errorMessage(failure));
+        // De start kan serverzijdig geslaagd zijn; de knop wacht op een nieuwe lezing.
+        setReadFor(null);
+        setTick((value) => value + 1);
       },
     );
+  }
+
+  const known = readFor === securityId;
+  const running = search?.status === "bezig" ? search : null;
+
+  function click() {
+    if (!known) return;
+    if (!running) {
+      start();
+      return;
+    }
+    setAsk({
+      label: "Opnieuw zoeken",
+      text: `Er loopt al een zoekrun (gestart ${formatDateTime(running.started_at)}). ` +
+        "Een nieuwe zoekrun vervangt die. Doorgaan?",
+      confirm: "Opnieuw zoeken",
+      cancel: "Annuleren",
+      onConfirm: start,
+    });
   }
 
   return (
     <div className="report-search" aria-label="Rapporten zoeken">
       <div className="form-row">
-        <button type="button" className="btn-sm" disabled={disabled || starting} onClick={start}>
-          Rapporten zoeken
+        <button type="button" className="btn-sm" disabled={disabled || starting || !known}
+          onClick={click}>
+          {running ? "Opnieuw zoeken" : "Rapporten zoeken"}
         </button>
-        <span className="muted">
-          {search?.status === "bezig"
-            ? "Een nieuwe klik vervangt de lopende zoekrun, bijvoorbeeld als die niet meer vordert."
-            : "Zoekt kwartaalberichten en jaarverslagen voor de open perioden en voegt ze toe."}
-        </span>
+        {!running && (
+          <span className="muted">
+            Zoekt kwartaalberichten en jaarverslagen voor de open perioden en voegt ze toe.
+          </span>
+        )}
       </div>
+      {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
       {starting && <p role="status">Rapporten zoeken starten…</p>}
       {error && <p role="alert">{error}</p>}
-      {search && <StatusLine>{reportSearchLabel(search)}</StatusLine>}
+      {readError && (
+        <div role="alert">
+          <p>Laatste zoekrun lezen mislukt: {readError}</p>
+          <button type="button" onClick={() => { setReadError(null); setTick((value) => value + 1); }}>
+            Opnieuw proberen</button>
+        </div>
+      )}
+      {running && <ReportSearchProgress key={running.id} search={running} />}
+      {search && !running && <StatusLine>{reportSearchLabel(search)}</StatusLine>}
       {search && search.periods.length > 0 && (
         <span className="muted">Gevraagd: {search.periods.map((period) => period.label).join(", ")}</span>
       )}
       {search && search.candidates.length > 0 && (
         <ul aria-label="Kandidaten van de laatste zoekrun">
-          {search.candidates.map((item, index) => (
+          {search.candidates.map((item, index) => item.outcome === "wacht" ? (
+            <li key={index}>{item.period} · {urlFilename(item.url)} · wacht…</li>
+          ) : (
             <li key={index}>
               {item.period} · {item.outcome}
               {item.reason && <>: {item.reason}</>}

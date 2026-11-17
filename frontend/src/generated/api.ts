@@ -2249,8 +2249,8 @@ export interface components {
         };
         /**
          * ReportCandidateResponse
-         * @description De uitkomst van één kandidaat: `reason` bij overgeslagen of grens bereikt,
-         *     `document_id` bij toegevoegd of al aanwezig.
+         * @description De uitkomst van één kandidaat (`wacht` tot hij verwerkt is): `reason` bij overgeslagen
+         *     of grens bereikt, `document_id` bij toegevoegd of al aanwezig.
          */
         ReportCandidateResponse: {
             /** Url */
@@ -2261,7 +2261,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "toegevoegd" | "al aanwezig" | "overgeslagen" | "grens bereikt";
+            outcome: "wacht" | "toegevoegd" | "al aanwezig" | "overgeslagen" | "grens bereikt";
             /** Reason */
             reason: string | null;
             /** Document Id */

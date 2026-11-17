@@ -982,7 +982,8 @@ def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag e
 
     De zoekbeurt en elk ophalen lopen buiten een transactie. De CLI noemt alleen URL's; AIMM
     haalt een kandidaat zelf op via `add_document_from_url`, met het brontype van de
-    kandidaat. Per kandidaat, in volgorde: alleen `https`, een gevraagde periode en een URL
+    kandidaat. Direct na de beurt staan alle kandidaten vast met `wacht`. Per kandidaat, in
+    volgorde: een te ontleden URL, alleen `https`, een gevraagde periode en een URL
     die nog niet bij een document van dit aandeel hoort; anders overgeslagen met reden. Een
     fout van `WebSource` (of een ongeldig document) slaat de kandidaat over met die reden;
     dezelfde inhoud telt als al aanwezig. Hooguit `REPORT_SEARCH_MAX_CANDIDATES` kandidaten
@@ -1012,6 +1013,7 @@ def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag e
                     security_id, run_id, finding.cli_version, finding.model, finding.reason, clock()
                 )
             return ReportSearchDone(finished, ())
+        _record_waiting(open_evidence, security_id, run_id, finding.candidates)
         asked = {period.label for period in search.periods}
         processed = 0
         for candidate in finding.candidates:
@@ -1077,6 +1079,19 @@ class _SearchOvertakenError(Exception):
     """De zoekrun is ingehaald; hij legt niets meer vast."""
 
 
+def _record_waiting(
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    run_id: UUID,
+    candidates: tuple[ReportCandidate, ...],
+) -> None:
+    """Leg alle kandidaten vast met `wacht`, als de zoekrun nog de laatste is."""
+    waiting = tuple(_candidate_result(c, "wacht", None) for c in candidates)
+    with open_evidence() as evidence:
+        if evidence.record_report_candidates(security_id, run_id, waiting) is None:
+            raise _SearchOvertakenError
+
+
 def _known_urls(open_evidence: OpenEvidence, security_id: UUID, run_id: UUID) -> frozenset[str]:
     """De URL's van de documenten van dit aandeel, als de zoekrun nog de laatste is."""
     with open_evidence() as evidence:
@@ -1129,7 +1144,12 @@ def _candidate_refusal(
     candidate: ReportCandidate, asked: set[str], known: frozenset[str]
 ) -> str | None:
     """De reden om een kandidaat over te slaan zonder webrequest; None als hij mag."""
-    if urlsplit(candidate.url).scheme.lower() != "https":
+    try:
+        parts = urlsplit(candidate.url)
+        _ = parts.port  # een ongeldige poort faalt pas bij het lezen
+    except ValueError:
+        return "ongeldige URL"
+    if parts.scheme.lower() != "https":
         return "geen https-adres"
     if candidate.period not in asked:
         return f"periode {candidate.period[:40]!r} is niet gevraagd"

@@ -684,7 +684,7 @@ export async function startFigures(
 }
 
 const REPORT_OUTCOMES: readonly ReportCandidate["outcome"][] = [
-  "toegevoegd", "al aanwezig", "overgeslagen", "grens bereikt",
+  "wacht", "toegevoegd", "al aanwezig", "overgeslagen", "grens bereikt",
 ];
 const REPORT_PERIOD_KINDS: readonly ReportSearch["periods"][number]["kind"][] = ["boekjaar", "kwartaal"];
 

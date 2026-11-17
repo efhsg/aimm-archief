@@ -428,8 +428,6 @@ source_commit end
 say "VERIFICATIE GESLAAGD: cijfers uit het Q4 2025-rapport van Ahold Delhaize (SHA-256 $report_sha) met:$passed (codex $codex_version, claude $claude_version)"
 if [ "$mode" = keep ]; then
     must dc up -d --wait web
-    # Het project blijft staan: cleanup ruimt alleen op wat `owned` is.
-    owned=
     say "Wegwerpproject $project blijft draaien. Dossier: $origin/aandelen/$security_id#documenten"
-    say "Opruimen: sh scripts/verify-cleanup.sh --apply --max-age 0"
+    keep_project
 fi

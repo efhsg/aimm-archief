@@ -6556,6 +6556,7 @@
           "outcome": {
             "type": "string",
             "enum": [
+              "wacht",
               "toegevoegd",
               "al aanwezig",
               "overgeslagen",
@@ -6596,7 +6597,7 @@
           "document_id"
         ],
         "title": "ReportCandidateResponse",
-        "description": "De uitkomst van één kandidaat: `reason` bij overgeslagen of grens bereikt,\n`document_id` bij toegevoegd of al aanwezig."
+        "description": "De uitkomst van één kandidaat (`wacht` tot hij verwerkt is): `reason` bij overgeslagen\nof grens bereikt, `document_id` bij toegevoegd of al aanwezig."
       },
       "ReportImport": {
         "properties": {
