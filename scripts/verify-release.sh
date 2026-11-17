@@ -5,15 +5,14 @@
 # gecommitte HEAD van deze worktree, met een lokale bare repository als origin, het
 # env-bestand van het wegwerpproject als .env en de hooks van .githooks actief.
 # Doorloop: zonder databasevolume weigeren `deploy.sh --require-backup` en de release van
-# een branch (ook met een lokale deploy.sh met exit 0); eerste deploy; een geslaagde release (merge, check.sh, push, deploy met
+# een branch (ook met een lokale deploy.sh met exit 0); eerste deploy; een geslaagde release (merge, push, deploy met
 # back-up), ook met een gelijknamige tag op een andere commit, zonder lokaal werk buiten
 # de deploy-invoer te raken; een herhaalde aanroep daarna (geen merge, geen deploy); een
 # mislukt nieuwste deploylog weigert vóór wijzigingen, waarna verwijderen van alleen dat
-# log hervatten toelaat; een herhaalde aanroep na een merge zonder push (check.sh, push en
+# log hervatten toelaat; een herhaalde aanroep na een merge zonder push (push en
 # deploy); een andere niet-gepushte commit naast die merge (exit 2); ongecommitte
 # deploy-invoer (exit 2 vóór de merge); een merge over een lokale wijziging (exit 2);
-# check.sh rood (lokale merge ongedaan, exit 1, met de gecommitte check.sh); een
-# verschoven basis (exit 3); een revert en een herhaalde revert; de weigering van een
+# een verschoven basis (exit 3); een revert en een herhaalde revert; de weigering van een
 # revert van een merge met een migratie (exit 2); geen geheimen in de logs. Elke
 # weigering laat Git, origin en de deploylogs ongewijzigd. Een deploy blijkt uit een nieuwe
 # geslaagde back-up en de code in de draaiende api. De overige weigeringen van deploy.sh
@@ -138,7 +137,7 @@ must g branch --quiet -D feature/zonder-volume
 begin "Eerste deploy (zonder vlag): database met schema"
 must sh "$repo/scripts/deploy.sh"
 
-begin "Geslaagde release: merge, check.sh, push en deploy met back-up; lokaal werk blijft staan"
+begin "Geslaagde release: merge, push en deploy met back-up; lokaal werk blijft staan"
 branch_commit feature/proef-1 backend/src/aimm/__init__.py "# verify-release: wijziging 1"
 # Ook een nieuw bestand naast lokaal niet-gevolgd werk in dezelfde map: geen botsing.
 must g switch --quiet feature/proef-1
@@ -202,16 +201,7 @@ release feature/proef-1
 [ "$release_rc" -eq 0 ] || fail "hervatting na het verwijderen van het log faalde (exit $release_rc)"
 [ "$(state)" = "$before" ] || fail "hervatting wijzigde de toestand"
 
-begin "Herhaalde aanroep na een merge zonder push: check.sh, push en deploy"
-# De echte Laag 1 is hierboven bewezen; hier telt alleen hervatten met een groene check.sh.
-must g switch --quiet feature/proef-2
-cat >"$repo/scripts/check.sh" <<'CHECK'
-#!/bin/sh
-cd "$(dirname "$0")/.." && [ ! -e backend/src/aimm/verify_release_rood.py ]
-CHECK
-must g add scripts/check.sh
-must g commit --quiet -m "verify-release: check.sh op broninhoud"
-must g switch --quiet main
+begin "Herhaalde aanroep na een merge zonder push: push en deploy"
 must g merge --no-ff --no-edit feature/proef-2
 merge2=$(g rev-parse HEAD)
 logs=$(deploy_logs)
@@ -270,23 +260,6 @@ refused "een merge over een niet-gevolgd bestand"
 [ "$(cksum <"$repo/.ai/features/botsing/spec.md")" = "$spec_before" ] || fail "merge-overlap wijzigde de lokale spec"
 must rm -r "$repo/.ai/features/botsing"
 
-begin "check.sh rood: lokale merge ongedaan, exit 1, geen push of deploy; de gecommitte check.sh telt"
-# De stub toetst de geëxporteerde bronboom: alleen het mergeresultaat is rood, zonder echte Laag 1.
-must g switch --quiet -c feature/rood main
-printf 'x  =  1\n' >"$repo/backend/src/aimm/verify_release_rood.py"
-must g add backend/src/aimm/verify_release_rood.py
-must g commit --quiet -m "verify-release: opmaakfout"
-must g switch --quiet main
-# Een lokale check.sh met exit 0 mag de gecommitte niet vervangen.
-printf 'exit 0\n' >"$repo/scripts/check.sh"
-local_check_before=$(cksum <"$repo/scripts/check.sh")
-before=$(state)
-release feature/rood
-[ "$release_rc" -eq 1 ] || fail "verwacht exit 1 bij rode check.sh; kreeg $release_rc"
-[ "$(state)" = "$before" ] || fail "rode check.sh liet een wijziging achter"
-[ "$(cksum <"$repo/scripts/check.sh")" = "$local_check_before" ] || fail "rollback wijzigde lokale check.sh"
-must g checkout --quiet -- scripts/check.sh
-
 begin "Verschoven basis: exit 3, niets gewijzigd"
 branch_commit feature/verschoven backend/src/aimm/securities/__init__.py "# verify-release: wijziging 4"
 # Een codewijziging op main via de remote, zoals een andere merge dat doet.
@@ -303,7 +276,6 @@ release feature/verschoven
 [ "$(state)" = "$before" ] || fail "verschoven basis wijzigde de toestand"
 
 begin "Revert van de eerste merge, langs dezelfde weg"
-# De groene stub volstaat: dit scenario toetst de revert, Laag 1 is al bewezen.
 main_before=$(g rev-parse HEAD)
 logs=$(deploy_logs)
 backups_before=$(manual_backups)

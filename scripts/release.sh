@@ -2,8 +2,9 @@
 # Release voor de lus van PromptManager (`release_command` in .ai/loop.json) en voor
 # /merge-deploy (.claude/skills/merge-deploy.md): merget een afgeronde branch in main en
 # brengt de instantie van de hoofdmap (aimm-dev) naar die stand, of zet een eerdere
-# merge terug. Wacht niet op CI (CI draait alleen check.sh, dat dit script zelf op het
-# mergeresultaat draait):
+# merge terug. Draait check.sh niet zelf: main mag sinds de merge-base alleen *.md
+# wijzigen (stap 2), dus het mergeresultaat heeft de code van de al gecontroleerde
+# branch; CI draait check.sh na de push. Wacht niet op CI:
 #   1. de hoofdmap staat op main en is gelijk aan of voor op origin/main (na fetch);
 #      lokale bestanden buiten deploy-invoer die de merge/revert niet schrijft blijven;
 #      `deploy.sh --check --require-backup` slaagt, zodat een release die niet kan
@@ -11,10 +12,9 @@
 #   2. main heeft sinds de merge-base alleen *.md gewijzigd en `git merge-tree` meldt
 #      geen conflict;
 #   3. git merge --no-ff;
-#   4. sh scripts/check.sh op het mergeresultaat;
-#   5. git push origin main;
-#   6. sh scripts/deploy.sh --require-backup.
-# Faalt stap 4 of 5, dan maakt het script de lokale merge ongedaan
+#   4. git push origin main;
+#   5. sh scripts/deploy.sh --require-backup.
+# Faalt stap 4, dan maakt het script de lokale merge ongedaan
 # (git reset --keep origin/main). Nooit force-push.
 #
 # --revert <merge-sha> maakt zonder checkout een revert-commit van die merge (de
@@ -25,14 +25,14 @@
 #
 # Herhaalbaar, ook na een crash. Zit de branch (of een revert van de merge) al in
 # main, dan volgt geen nieuwe merge of revert; is main dan nog niet gepusht, dan eerst
-# stap 4 en 5. Alleen het nieuwste artifacts/deploy-*.log bewijst de deploytoestand.
+# stap 4. Alleen het nieuwste artifacts/deploy-*.log bewijst de deploytoestand.
 # Zonder geldige succesregel weigert de voorcontrole. Met een back-up voor een commit
-# die de wijziging bevat volgt geen nieuwe deploy; anders stap 6.
+# die de wijziging bevat volgt geen nieuwe deploy; anders stap 5.
 #
 # Exitcodes:
 #   0  geslaagd; de uitvoer bevat de succesregel van deploy.sh:
 #      DEPLOY GESLAAGD: <project> op <korte-sha>; back-up: <notitie>
-#   1  fout tijdens de uitvoering (check.sh rood, push geweigerd, deploy mislukt);
+#   1  fout tijdens de uitvoering (merge of push geweigerd, deploy mislukt);
 #      een lokale merge is ongedaan gemaakt, een push niet
 #   2  geweigerd, er is niets gewijzigd (gebruik, voorwaarden, een merge met een
 #      migratie, een conflict bij het terugzetten)
@@ -101,7 +101,7 @@ fail() {
 # Een aparte index houdt lokale staged wijzigingen buiten de mergecommit. Bij
 # afloop schuift alleen de oorspronkelijke index mee met de uiteindelijke HEAD;
 # read-tree -i raakt de werkbestanden niet en bewaart ongerelateerde staged inhoud.
-merge_index= original_index= check_tree=
+merge_index= original_index=
 cleanup() {
     result=$?
     if [ -n "$merge_index" ]; then
@@ -111,7 +111,6 @@ cleanup() {
         fi
         rm -f "$merge_index" "$merge_index.lock"
     fi
-    [ -z "$check_tree" ] || rm -rf -- "$check_tree"
     rm -f "$out" "$rc_file"
     exit "$result"
 }
@@ -264,18 +263,7 @@ undo() {
     fail "$* Lokale merge ongedaan; main is gelijk aan origin/main ($(short "$remote"))."
 }
 
-check_and_push() {
-    say "=== Laag 1 op het mergeresultaat $(short HEAD)"
-    # Controleer uitsluitend gecommitte invoer, inclusief de scripts die check.sh
-    # aanroept. Lokale scripts en genegeerde bestanden blijven buiten deze kopie.
-    check_tree=$(mktemp -d "$root/artifacts/.release-check.XXXXXX") || undo "kan de controlemap niet maken."
-    run git archive --format=tar --output="$check_tree/source.tar" HEAD || undo "kan het mergeresultaat niet exporteren."
-    run tar -xf "$check_tree/source.tar" -C "$check_tree" || undo "kan het mergeresultaat niet uitpakken."
-    rm -f "$check_tree/source.tar"
-    # Een vaste mypy-cache: elke controlemap is vers, mypy toetst de cache op inhoud.
-    run env MYPY_CACHE_DIR="$root/artifacts/.release-mypy-cache" sh "$check_tree/scripts/check.sh" || undo "check.sh rood (exit $rc) op het mergeresultaat."
-    rm -rf -- "$check_tree"
-    check_tree=
+push_main() {
     say "=== Push"
     run git push origin main || undo "push geweigerd (exit $rc)."
     git fetch --quiet origin main || fail "origin/main is na de push niet op te halen"
@@ -285,7 +273,7 @@ check_and_push() {
 }
 
 if [ -n "$target" ] && git merge-base --is-ancestor "$target" "$head"; then
-    # --- Al gemerged: geen nieuwe merge; zo nodig alleen nog controleren en pushen.
+    # --- Al gemerged: geen nieuwe merge; zo nodig alleen nog pushen.
     merge_sha=
     for commit in $(git rev-list --first-parent --reverse "$target..$head"); do
         if git merge-base --is-ancestor "$target" "$commit"; then
@@ -298,7 +286,7 @@ if [ -n "$target" ] && git merge-base --is-ancestor "$target" "$head"; then
         [ "$(git rev-list --first-parent "$remote..$head")" = "$merge_sha" ] ||
             refuse "main heeft naast de merge nog andere niet-gepushte commits ($(git rev-list --count "$remote..$head") vóór origin/main)"
         say "De merge is nog niet gepusht"
-        check_and_push
+        push_main
     fi
 else
     [ "$head" = "$remote" ] ||
@@ -358,7 +346,7 @@ else
     fi
     merge_sha=$(git rev-parse HEAD)
     say "Merge-commit $merge_sha"
-    check_and_push
+    push_main
 fi
 
 # --- Deploycontrole na merge en push: alleen het nieuwste log telt.

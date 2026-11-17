@@ -246,7 +246,7 @@ De lus van PromptManager roept `release_command` uit [.ai/loop.json](.ai/loop.js
 in de hoofdmap en leest exitcode en log:
 
 ```sh
-sh scripts/release.sh <branch>                # merge, check.sh, push, deploy
+sh scripts/release.sh <branch>                # merge, push, deploy
 sh scripts/release.sh --revert <merge-sha>    # zet een merge terug, zelfde weg
 ```
 
@@ -255,9 +255,10 @@ PromptManager-runner. Het [script](scripts/release.sh) controleert vooraf:
 `main` is gelijk aan of voor op `origin/main`, `sh scripts/deploy.sh --check
 --require-backup` slaagt, sinds de merge-base heeft `main` alleen `*.md` gewijzigd en
 `git merge-tree` meldt geen conflict. Daarna volgen
-`git merge --no-ff`, `sh scripts/check.sh` op het mergeresultaat, `git push origin main`
-en `sh scripts/deploy.sh --require-backup`. Zijn `check.sh` of de push rood, dan maakt
-het de lokale merge ongedaan. `--revert` maakt zonder checkout een revert-commit van
+`git merge --no-ff`, `git push origin main` en `sh scripts/deploy.sh --require-backup`.
+Is de push rood, dan maakt het de lokale merge ongedaan. `check.sh` draait de release niet:
+omdat `main` alleen `*.md` mag wijzigen, heeft het mergeresultaat de code van de al
+gecontroleerde branch; CI draait `check.sh` na de push. `--revert` maakt zonder checkout een revert-commit van
 de merge en merget die langs dezelfde weg; een merge met een migratie
 (`backend/migrations/versions/`) weigert het, want databaseherstel blijft handmatig.
 Lokale bestanden mogen blijven staan volgens [Wat de hoofdmap mag bevatten](#wat-de-hoofdmap-mag-bevatten).
@@ -271,9 +272,8 @@ en alles onder `docker/`. `deploy.sh --check` beheert deze gedeelde definitie;
 `release.sh` gebruikt dezelfde voorcontrole vóór de merge of revert. Ook door Git
 genegeerde bestanden tellen mee als ze in deze invoer vallen. Compose gebruikt
 uitsluitend `compose.yaml`; lokale overridebestanden blijven buiten de deploy.
-De release voert `check.sh` en zijn hulpscripts uit vanuit een tijdelijke kopie van
-de mergecommit. De deployvoorcontrole gebruikt `deploy.sh` uit de huidige maincommit;
-de deploy gebruikt `deploy.sh` uit het gepushte mergeresultaat. Lokale controle- en
+De deployvoorcontrole gebruikt `deploy.sh` uit de huidige maincommit;
+de deploy gebruikt `deploy.sh` uit het gepushte mergeresultaat. Lokale
 deployscripts blijven daardoor buiten de uitvoering en behouden hun inhoud.
 De melding noemt maximaal twintig conflicterende paden en de oorzaak: merge
 (inclusief revert) of deploy-invoer. Andere bestanden, bijvoorbeeld `scripts/proef.sh`
@@ -282,7 +282,7 @@ of een spec onder `.ai/features/`, blijven byte voor byte gelijk staan, ook bij
 
 Een herhaalde aanroep is veilig. Zit de branch of een revert van de merge al in `main`,
 dan volgt geen nieuwe merge of revert; een nog niet gepushte merge krijgt alleen
-`check.sh` en de push. Alleen het nieuwste `artifacts/deploy-*.log` telt als
+de push. Alleen het nieuwste `artifacts/deploy-*.log` telt als
 bewijs. Heeft dat log een succesregel voor dit project met back-up voor een commit
 die de wijziging bevat, dan volgt geen nieuwe deploy en herhaalt het script die regel.
 
@@ -301,7 +301,7 @@ via het beheermenu levert dat deploybewijs niet.
 | Exit | Betekenis |
 |---|---|
 | `0` | Geslaagd; de uitvoer bevat de succesregel van `deploy.sh` |
-| `1` | Fout tijdens de uitvoering (`check.sh` rood, push geweigerd, deploy mislukt); een lokale merge is ongedaan gemaakt, een push niet |
+| `1` | Fout tijdens de uitvoering (merge of push geweigerd, deploy mislukt); een lokale merge is ongedaan gemaakt, een push niet |
 | `2` | Geweigerd, niets gewijzigd: gebruik, voorwaarden, een merge met een migratie, een conflict bij het terugzetten |
 | `3` | Verschoven basis: `main` heeft sinds de merge-base meer dan `*.md` gewijzigd, of de merge geeft een conflict; niets gewijzigd. Werk de branch bij met `main` |
 
