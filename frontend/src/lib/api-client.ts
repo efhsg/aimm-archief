@@ -686,7 +686,7 @@ export async function startFigures(
 const REPORT_OUTCOMES: readonly ReportCandidate["outcome"][] = [
   "toegevoegd", "al aanwezig", "overgeslagen", "grens bereikt",
 ];
-const PERIOD_KINDS: readonly ReportSearch["periods"][number]["kind"][] = ["boekjaar", "kwartaal"];
+const REPORT_PERIOD_KINDS: readonly ReportSearch["periods"][number]["kind"][] = ["boekjaar", "kwartaal"];
 
 function parseReportSearch(value: unknown): ReportSearch {
   const item = record(value);
@@ -697,7 +697,7 @@ function parseReportSearch(value: unknown): ReportSearch {
     cli_version: nullableText(item.cli_version), model: nullableText(item.model),
     periods: list(item.periods, (entry) => {
       const period = record(entry);
-      return { kind: pick(PERIOD_KINDS, period.kind), label: text(period.label),
+      return { kind: pick(REPORT_PERIOD_KINDS, period.kind), label: text(period.label),
         start: text(period.start), end: text(period.end) };
     }),
     candidates: list(item.candidates, (entry) => {
