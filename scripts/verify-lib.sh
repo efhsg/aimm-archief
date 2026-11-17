@@ -16,9 +16,7 @@
 # artifacts/.), en controleert dat er niets van over is (anders exitstatus 1).
 # scripts/verify-cleanup.sh gebruikt `remove_project` voor verlaten projecten; een run
 # houdt zolang hij leeft een lock (flock) op zijn log.
-# `keep_project` (de --keep van een live-script) laat het draaiende project en zijn
-# env-bestand staan en zet de markering `BEWAARD: wegwerpproject <project>;` in het log;
-# scripts/verify-cleanup.sh --apply ruimt zo'n project daarna volledig op.
+# Live-scripts laden de uitbreiding scripts/verify-live-lib.sh; die levert keep_project.
 # `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
 # controleren die aan het eind; elk verify-script roept beide aan.
 # Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
@@ -162,15 +160,6 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
-
-# Laat het wegwerpproject en zijn env-bestand (met AIMM_API_KEY) staan; alleen na een
-# geslaagde proef, aan het eind van een live-script met --keep.
-keep_project() {
-    owned=
-    kept=1
-    say "BEWAARD: wegwerpproject $project; env-bestand $env_file"
-    say "Opruimen: sh scripts/verify-cleanup.sh --apply --max-age 0"
-}
 
 # Gecommitte bronversie: `start` legt HEAD vast en weigert een vuile werkboom (ook
 # ongevolgde bestanden); `end` controleert dat HEAD en werkboom niet zijn gewijzigd.

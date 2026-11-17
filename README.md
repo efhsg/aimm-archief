@@ -21,6 +21,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
 | `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up, inclusief herstel van een EODHD-dataset |
 | `scripts/verify-lib.sh` | Gedeelde logica van de verify-scripts: wegwerpproject, opruimen op projectlabel en de gecommitte bronversie (`source_commit`) |
+| `scripts/verify-live-lib.sh` | Uitbreiding voor live-proeven; bewaart met `keep_project` project en env-bestand na `--keep` |
 | `scripts/verify-select.sh` | Drukt af welke controles een branch nodig heeft (uit `git diff main...HEAD`); de enige koppeling tussen paden en controles |
 | `scripts/verify-cleanup.sh` | Toont verlaten wegwerpprojecten van hard gestopte verify-runs (geen lock op het log, ouder dan `--max-age`, standaard twee uur) en projecten die een live-proef met `--keep` bewaarde; `--apply` ruimt ze op, met het bewaarde env-bestand |
 | `scripts/deploy.sh` | Brengt aimm-dev na een merge naar de stand van `main` ([Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)) |

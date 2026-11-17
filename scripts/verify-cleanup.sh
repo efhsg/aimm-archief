@@ -9,7 +9,7 @@
 #   - het project is ouder dan de grens (standaard twee uur), volgens de naam én de
 #     aanmaaktijd van de claimcontainer <project>-claim.
 #   - of het project is bewaard met --keep van een live-script: het afgesloten log
-#     bevat `BEWAARD: wegwerpproject <project>;` (keep_project in verify-lib.sh). Dan
+#     bevat `BEWAARD: wegwerpproject <project>;` (keep_project in verify-live-lib.sh). Dan
 #     verwijdert --apply ook het bewaarde env-bestand naast dat log, maar pas als het
 #     project volledig weg is.
 # Nooit aimm-dev, een worktreeproject (pm…) of een lopende run: andere namen vallen

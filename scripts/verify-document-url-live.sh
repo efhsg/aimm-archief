@@ -11,7 +11,7 @@
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-document-url-live.sh' >&2; exit 2; }
 verify_name=verify-document-url-live
-. "$(dirname "$0")/verify-lib.sh"
+. "$(dirname "$0")/verify-live-lib.sh"
 
 body='{"company_name":"Koninklijke Ahold Delhaize N.V.","name":"Ahold Delhaize","isin":"NL0011794037","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"AD","currency":"EUR","quote_unit":"1","provider_identifiers":[]}]}'
 pdf_url=https://media.aholddelhaize.com/media/xiknotj4/financial-statements-and-sustainability-notes.pdf

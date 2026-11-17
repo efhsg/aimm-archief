@@ -53,9 +53,10 @@ controles; draai niet standaard alle verify-scripts.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`;
   `check.sh` faalt anders (`verify-select.sh --check`). Uitgezonderd, naast de
   live-proeven: `verify-lib.sh` (een wijziging selecteert alle niet-live
-  verify-scripts), `verify-select.sh` (draait als `--check` in `check.sh`) en
-  `verify-cleanup.sh` (beheer; een wijziging aan dit script of `verify-lib.sh`
-  selecteert de tonende run zonder `--apply`).
+  verify-scripts), `verify-live-lib.sh` (een wijziging selecteert de integratiesuite en
+  de tonende opruimrun), `verify-select.sh` (draait als `--check` in `check.sh`) en
+  `verify-cleanup.sh` (beheer; een wijziging aan dit script, `verify-lib.sh` of
+  `verify-live-lib.sh` selecteert de tonende run zonder `--apply`).
 - Na een hard gestopte run: `sh scripts/verify-cleanup.sh` toont verlaten
   wegwerpprojecten, `--apply` ruimt ze op.
 - Een eenmalig proefscript hoort in `artifacts/`, een herhaalbare controle in een

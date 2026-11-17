@@ -15,7 +15,7 @@
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-esef-live.sh' >&2; exit 2; }
 verify_name=verify-esef-live
-. "$(dirname "$0")/verify-lib.sh"
+. "$(dirname "$0")/verify-live-lib.sh"
 
 lei=724500C9GNBV20UYRX36
 filing=23719

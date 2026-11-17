@@ -38,7 +38,7 @@ if ! docker volume inspect "$codex_volume" >/dev/null 2>&1; then
     exit 2
 fi
 verify_name=verify-rapporten-zoeken-nazorg-live
-. "$(dirname "$0")/verify-lib.sh"
+. "$(dirname "$0")/verify-live-lib.sh"
 # verify-lib.sh wist de EODHD-variabelen; ook het Claude-token gaat niet naar het project.
 unset CLAUDE_CODE_OAUTH_TOKEN AIMM_CLAUDE_MODEL AIMM_CODEX_VERSION AIMM_CLAUDE_VERSION
 AIMM_CODEX_VOLUME=$codex_volume
