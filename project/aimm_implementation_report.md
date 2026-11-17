@@ -3535,3 +3535,54 @@ en de eigenaarstest met openbare bronnen. De bouwer heeft conform `testing.md` g
 acceptatieomgeving of live-script gestart. Deze regressie gebruikt fictieve API-antwoorden;
 de echte ESEF-import zelf is hiermee niet opnieuw bewezen. De onafhankelijke review volgt in
 een andere sessie.
+
+## Acht tests buiten de kern geschrapt (17 november 2026)
+
+Opdracht van Erwin in deze chat: verwijder de acht expliciet genoemde tests voor
+zoekkwaliteit en zichtbare uitvoer, en ruim ongebruikte helpers en fixtures op.
+Branch: `refactor/schrap-niet-kern-tests`; eigen worktree 215, project 36.
+Basis: `4f0c517101e3cf7e5752060c8172288417a45f27`.
+Codecommit: `22011fd54be2f96dad3b7f9cf5719a7574a782dd`.
+
+- `backend/tests/test_passage_search_integration.py`: zes genoemde tests verwijderd,
+  plus de ongebruikte helpers `_fragment` en `_marked` en import `ExtractedText`.
+- `backend/tests/test_rapporten_zoeken_integration.py`: de genoemde test over kandidaten
+  op wacht na een mislukte zoekrun verwijderd. De andere tests gebruiken alle helpers
+  en fixtures nog.
+- `backend/tests/test_html_text.py`: de genoemde test over titel en publicatiedatum
+  verwijderd, met de ongebruikte import `date`.
+- De moduleteksten beschrijven de resterende tests. Alle resterende functies zijn
+  inhoudelijk ongewijzigd; geen productiecode, dependencies of gedeelde fixtures gewijzigd.
+
+De reden en afbakening volgen Erwins opdracht en
+[Alleen de kern testen](../.claude/rules/testing.md#alleen-de-kern-testen).
+De bronvergelijking bevestigt precies acht verwijderde tests en twee verwijderde
+helpers; `artifacts/testreductie-scope.log`, exit 0. Alle fixtures blijven nodig.
+Zelfcontrole: geen aanvullende punten; de resterende functies zijn met de basis
+vergeleken, imports en verwijzingen zijn nagegaan en de diff is gecontroleerd.
+
+### Uitvoering en afronding op de branch
+
+`sh scripts/verify-select.sh main` selecteert uitsluitend de twee controles hieronder.
+Ze draaiden elk eenmaal op codecommit `22011fd`, met een schone werkboom.
+
+| Commando | Exit | Uitkomst | Log onder `artifacts/` |
+|---|---:|---|---|
+| `sh scripts/check.sh` | 0 | Laag 1 geslaagd; 431 tests zonder database geslaagd | `check-testreductie.log`, status in `check-testreductie.result` |
+| `docker compose run --build --rm test` | 0 | 143 integratietests geslaagd op de eigen testdatabase | `integration-testreductie.log`, status in `integration-testreductie.result` |
+
+Ten opzichte van de basis zijn er één test zonder database en zeven integratietests
+minder. Geen nieuwe tests toegevoegd. Geen andere verify-scripts, browserproeven of
+live-proeven uitgevoerd. De controle van het mergeresultaat en CI volgen bij merge;
+de branchcontroles worden bij afronding niet herhaald na uitsluitend Markdown.
+
+Finalize Changes: de opdracht is uitgevoerd, de geselecteerde controles zijn groen,
+verslag en todo zijn bijgewerkt; de vervolgcommit bevat alleen Markdown. De chat is
+volgens `worktree/list` de maker van deze worktree. De mergecontrole met
+`git merge-tree --write-tree main HEAD` slaagde; `main` en `origin/main` wezen bij
+de controle beide naar de basis.
+
+Open: een onafhankelijke review uit een andere sessie. De bouwer heeft geen eigen
+reviewoordeel afgegeven. `/merge-deploy` vereist dit bewijs in stap 1.4 en stopt
+daarom vóór de wissel naar main, merge, push of deploy. Na ontvangst van de review
+kan de al geautoriseerde merge en deploy doorgaan; geldig testbewijs blijft behouden.
