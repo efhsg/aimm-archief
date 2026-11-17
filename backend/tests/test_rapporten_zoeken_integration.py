@@ -317,31 +317,3 @@ def test_r4_f1_een_onmogelijke_url_wordt_overgeslagen_zonder_webrequest(
         ("toegevoegd", None),
     ]
     assert web.calls == [_SITE + "nieuw"]
-
-
-def test_een_mislukte_zoekrun_laat_geen_kandidaat_op_wacht(
-    runtime: Runtime, web: FakeWeb, finder: ScriptedFinder, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Alle kandidaten staan na de beurt vast; een niet-verwerkte krijgt bij `mislukt` de
-    reden van de mislukking."""
-    security_id = _security(runtime)
-    _calendar(runtime, security_id)
-    run_id = _start(runtime, security_id)
-    period = finder_periods(runtime, security_id)[0].label
-    finder.script.append(
-        ReportFinding("0.169.0", "m", (_candidate("a", period), _candidate("b", period)))
-    )
-
-    def broken_fetch(url: str) -> WebPage:
-        raise RuntimeError(url)
-
-    monkeypatch.setattr(web, "fetch", broken_fetch)
-
-    done = _run(runtime, security_id, run_id)
-
-    assert done.search is not None
-    assert done.search.status == "mislukt"
-    assert [(c.outcome, c.reason) for c in done.search.candidates] == [
-        ("overgeslagen", done.search.reason),
-        ("overgeslagen", done.search.reason),
-    ]

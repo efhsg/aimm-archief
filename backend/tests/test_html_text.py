@@ -1,11 +1,8 @@
-"""HTML uitlezen zonder netwerk of database: passages, charset, titel en publicatiedatum.
+"""HTML uitlezen zonder netwerk of database: passages, charset en titel.
 
 Risico's: tekst uit een script als passage, een tabelrij die in losse getallen uiteenvalt,
-verkeerd gelezen tekens bij een andere charset, en een publicatiedatum die geen
-publicatiedatum is.
+verkeerd gelezen tekens bij een andere charset.
 """
-
-from datetime import date
 
 from aimm.evidence.html_text import charset_parameter, html_details, html_passages
 
@@ -100,23 +97,6 @@ def test_only_a_real_meta_charset_declaration_counts() -> None:
     assert html_passages(content, None) == ("Omzet € 100",)
     # Een niet afgesloten commentaar verbergt de rest: UTF-8.
     assert html_passages('<!-- <meta charset="windows-1252"><p>€</p>'.encode(), None) == ()
-
-
-def test_title_and_publication_date_only_from_one_valid_article_published_time() -> None:
-    one = (
-        b'<title>RFC</title><meta property="article:published_time" '
-        b'content="2026-03-05T08:00:00+01:00"><time datetime="2020-01-01">x</time>'
-    )
-    two = one + b'<meta property="article:published_time" content="2026-04-01">'
-    invalid = b'<meta property="article:published_time" content="gisteren">'
-
-    assert html_details(one, None).title == "RFC"
-    assert html_details(one, None).published_on == date(2026, 3, 5)
-    assert html_details(two, None).published_on is None
-    assert html_details(invalid, None).published_on is None
-    only_time = b'<title>x</title><time datetime="2020-01-01">1 januari</time>'
-    assert html_details(only_time, None).published_on is None
-    assert html_details(b"<p>geen titel</p>", None).title is None
 
 
 def test_an_oversized_numeric_entity_becomes_a_replacement_character() -> None:

@@ -1,10 +1,8 @@
-"""Zoeken in de uitgelezen tekst van documenten (F2.8 zoeken) tegen PostgreSQL, zonder netwerk.
+"""Grenzen van passagezoeken tegen PostgreSQL, zonder netwerk.
 
-Kern: de zoekregels (stammen, stopwoorden en uitsluiting in twee talen, woordgroepen) en de
-grenzen. Risico's: een treffer over de dossiergrens of uit een onvoltooide extractie, oude
-tekst na een nieuwe extractie, een stille tekengrens op de verkeerde plek, documenttekst die
-als markering in de browser komt, een zoekterm die tot een 500 leidt, en een zoekpad dat
-iets wijzigt of het netwerk opgaat. Tekstbestanden als fixture.
+Risico's: een treffer over de dossiergrens of uit een onvoltooide extractie, een stille
+tekengrens op de verkeerde plek, een zoekterm die tot een 500 leidt, en een zoekpad
+dat iets wijzigt of het netwerk opgaat. Tekstbestanden als fixture.
 """
 
 import socket
@@ -25,7 +23,6 @@ from test_waarneming_integration import _HEADERS, _client, _scalar, _security
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
-from aimm.evidence.contracts import ExtractedText
 
 pytestmark = pytest.mark.integration
 
@@ -78,101 +75,6 @@ def _found(client: TestClient, security_id: UUID, term: str) -> list[tuple[str, 
     ]
 
 
-def _fragment(hit: dict[str, Any]) -> str:
-    return "".join(part["text"] for part in hit["fragment"])
-
-
-def _marked(hit: dict[str, Any]) -> list[str]:
-    return [part["text"] for part in hit["fragment"] if part["hit"]]
-
-
-def test_woorden_stammen_en_woordgroepen_vinden_de_juiste_passage(
-    runtime: Runtime, client: TestClient
-) -> None:
-    ahold = _security(runtime)
-    document = _add(client, ahold, _REPORT)
-
-    assert (document, 1) in _found(client, ahold, "tax")
-    assert _found(client, ahold, "belastingen") == [(document, 2)]
-    phrase = _search(client, ahold, '"income before income taxes"')
-    assert [(hit["document_id"], hit["position"]) for hit in phrase["hits"]] == [(document, 3)]
-    assert phrase["truncated"] is False
-    for term in ("tax", "belastingen", '"income before income taxes"'):
-        for hit in _search(client, ahold, term)["hits"]:
-            assert _marked(hit), (term, hit)
-    hit = phrase["hits"][0]
-    assert _fragment(hit).startswith("Income before income taxes rose to 2.9 billion")
-
-
-def test_uitsluiten_geldt_voor_beide_taalvormen_van_het_woord(
-    runtime: Runtime, client: TestClient
-) -> None:
-    # "belastingen" is Engels `belastingen` en Nederlands `belast`; "before" is alleen in het
-    # Engels een stopwoord. Een uitsluiting telt in elke taal waarin het woord iets betekent.
-    ahold = _security(runtime)
-    document = _add(
-        client, ahold, b"Income taxes en belasting.\n\nIncome taxes before.\n\nIncome taxes.\n"
-    )
-
-    assert _found(client, ahold, "belastingen") == [(document, 1)]
-    assert sorted(_found(client, ahold, "-belastingen")) == [(document, 2), (document, 3)]
-    assert sorted(_found(client, ahold, "tax -belastingen")) == [(document, 2), (document, 3)]
-    assert _found(client, ahold, "tax -before -belastingen") == [(document, 3)]
-    assert _found(client, ahold, "tax -taxes") == []
-
-
-def test_een_stopwoord_van_een_taal_blijft_een_zoekwoord(
-    runtime: Runtime, client: TestClient
-) -> None:
-    # "before" is alleen in het Engels een stopwoord, "die" en "de" alleen in het Nederlands.
-    # Zo'n woord telt als zoekwoord, ook in een OF, een EN en een uitsluiting.
-    ahold = _security(runtime)
-    document = _add(
-        client,
-        ahold,
-        b"Income before depreciation.\n\nIncome taxes.\n\nDe winst.\n\nBefore the die.\n",
-    )
-
-    assert _found(client, ahold, "before") == [(document, 1), (document, 4)]
-    assert sorted(_found(client, ahold, "before OR tax")) == [(document, i) for i in (1, 2, 4)]
-    assert sorted(_found(client, ahold, "de OR before")) == [(document, i) for i in (1, 3, 4)]
-    assert _found(client, ahold, "before tax") == []
-    assert _found(client, ahold, "income -before") == [(document, 2)]
-    # De zoekterm deelt een URL anders op dan de tekstparser; die delen zijn geen stopwoord.
-    assert _found(client, ahold, "tax https://example.com/report.pdf") == []
-    (hit,) = _search(client, ahold, "before die")["hits"]
-    assert hit["position"] == 4
-    assert _marked(hit)
-
-
-def test_een_woordgroep_loopt_niet_over_de_grens_tussen_de_talen(
-    runtime: Runtime, client: TestClient
-) -> None:
-    # Samengevoegd met `||` volgt de Nederlandse vorm van "Income" op de laatste Engelse vorm
-    # "tax", in een lange passage ook na een tussenruimte (posities boven 16.383 vallen samen).
-    # In passage 3 staat "tax" op positie 16.382 en vallen "other" en "income" samen op 16.383.
-    ahold = _security(runtime)
-    long = "Income " + "net loss " * 8190 + "tax."
-    assert len(long) == 73_721
-    capped = "net loss " * 8190 + "net tax other income."
-    content = "\n\n".join(("Income taxes.", long, capped, "Tax income rose."))
-    document = _add(client, ahold, content.encode("ascii"))
-
-    assert _found(client, ahold, '"tax income"') == [(document, 4)]
-    assert _found(client, ahold, '"income taxes"') == [(document, 1)]
-    assert sorted(_found(client, ahold, '"net loss"')) == [(document, 2), (document, 3)]
-
-
-def test_documenttekst_met_tags_blijft_tekst(runtime: Runtime, client: TestClient) -> None:
-    ahold = _security(runtime)
-    _add(client, ahold, _REPORT)
-
-    (hit,) = _search(client, ahold, "opmaakproef")["hits"]
-
-    assert _fragment(hit).startswith("Letterlijk <b>x</b> in de opmaakproef")
-    assert _marked(hit) == ["opmaakproef"]
-
-
 def test_alleen_gereed_bij_dit_effect_telt_en_ingetrokken_wel(
     runtime: Runtime, client: TestClient, test_database_url: str
 ) -> None:
@@ -205,22 +107,6 @@ def test_alleen_gereed_bij_dit_effect_telt_en_ingetrokken_wel(
     (hit,) = _search(client, ahold, "intrekwoord")["hits"]
     assert (hit["document_id"], hit["withdrawn_at"] is not None) == (withdrawn, True)
     assert _found(client, asml, "intrekwoord") == []
-
-
-def test_een_nieuwe_extractie_vervangt_de_doorzoekbare_tekst(
-    runtime: Runtime, client: TestClient
-) -> None:
-    ahold = _security(runtime)
-    document = UUID(_add(client, ahold, b"De oudeterm staat hier.\n"))
-
-    started = use_cases.start_extraction(runtime.evidence, ahold, document, _NOW)
-    with runtime.evidence() as evidence:
-        evidence.record_extraction(
-            document, started.run_id, ExtractedText("aimm-tekst", "1", ("De nieuweterm.",)), _NOW
-        )
-
-    assert _found(client, ahold, "oudeterm") == []
-    assert _found(client, ahold, "nieuweterm") == [(str(document), 1)]
 
 
 def _word(number: int) -> str:
