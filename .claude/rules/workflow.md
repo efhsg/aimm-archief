@@ -37,6 +37,8 @@
 | 4 | Afronden op de branch | ia | `/finalize-changes` |
 | 5–6 | Merge, push, deploy en opruimen | gestart door Erwin na goedkeuring | `/merge-deploy <branch>` |
 
+- Een review zonder bevindingen gaat rechtstreeks naar `/finalize-changes`; stap 3
+  vervalt. De review en het controlebewijs worden bij die afronding vastgelegd.
 - De opdracht staat gecommit op `main` vóór stap 1; een worktree bevat alleen wat in
   `main` gecommit is.
 - Een bouwer reviewt niet zijn eigen werk. Na het herstel volgt geen tweede review.

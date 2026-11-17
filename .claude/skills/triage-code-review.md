@@ -9,6 +9,9 @@ Stap 3 van `.claude/rules/workflow.md` → Ontwikkelcyclus. Toets elk reviewpunt
 code en de afspraken en herstel daarna alle geldige punten op de branch. Neem geen punt
 over zonder bewijs: de reviewer kan zich vergissen of een oudere commit lezen.
 
+Bevat de review geen bevindingen, volg dan de directe route uit `workflow.md`:
+verwijs naar `/finalize-changes` zonder aparte triage of triagecommit.
+
 ## Algoritme
 
 1. **Ontleden.** Haal elk punt uit de review, met bestand, bewering en ernst, en noteer

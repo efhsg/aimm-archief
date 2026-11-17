@@ -18,8 +18,11 @@ meldt het dat.
    ([testing.md](../rules/testing.md#welke-controles)). Draai alleen een ontbrekende
    controle; faalt die, meld het met logpad en stop.
 3. **Verslag en todo.** Werk de sectie in `project/aimm_implementation_report.md` bij
-   (commando, exitstatus, logpad, open punten) en de todo (status en verwijzing). In de
-   lus raak je de todo niet aan.
+   (commando, exitstatus, logpad, open punten) en de todo (status en verwijzing).
+   Is de review volgens de directe route uit `workflow.md` zonder triage aangeleverd,
+   neem haar dan letterlijk op met reviewer, oordeel, beoordeelde commit en scope.
+   Leg het geldige controlebewijs uit stap 2 erbij vast; maak geen aparte triagecommit.
+   In de lus raak je de todo niet aan.
 4. **Commit.** Stage alleen wat bij de taak hoort en commit op de branch volgens
    `.claude/rules/commits.md`; geen push.
 
