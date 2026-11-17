@@ -4146,4 +4146,4 @@ Vanaf de volgende release geldt de nieuwe kern van `release.sh`.
 Bronregel `esef-leidend-6`: per kwartaal de beste waarde telt via de jaarsom als minstens één
 uit een document komt, ook op een leidend EODHD-jaar. Bouw, herstel van R1-F1/R1-F2 en de
 live-proef (exit 0, capex en afschrijvingen 2025-Q1 tot en met -Q4 bruikbaar) staan in het
-[featureverslag](../.ai/features/esef-leidend-6/implementation/report.md).
+[featureverslag](../.ai/features/.archive/esef-leidend-6/implementation/report.md).

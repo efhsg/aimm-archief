@@ -17,7 +17,7 @@ moet het jaar uit ESEF of een document komen.
 **Status:** opgesteld op 17 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbeveling bij de keuze; daarmee ook toestemming voor de ene betaalde EODHD-request van de
 live-proef. Bouwen na de nazorg van rapporten zoeken (zelfde live-script).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
