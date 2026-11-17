@@ -4008,3 +4008,30 @@ overschrijden de grens van 5 minuten uit `testing.md`; dat bestond al vóór dez
 (todo: Verify-scripts sneller).
 
 Zelfcontrole: geen.
+
+### Verify-scripts sneller (opdracht `verify-sneller`)
+
+Commit `d455b2f`. De CLI-laag van de backend-image (666 MB, `docker history`) stond na de
+broncode; elke codewijziging exporteerde hem opnieuw (`exporting layers 106.6s`). Hij staat
+nu vóór de broncode. `verify-select.sh` selecteert niets extra voor een pad met alleen lege
+regels of commentaarregels (`scripts/verify-select-comments.py`; een `#`-regel in een
+heredoc, meerregelige string of YAML-bloktekst telt als code). Afwijking van de opdracht:
+de proefcommits wijzigen nog `backend/src`; na de herordening is dat goedkoop en bewijzen ze
+nog steeds de code in de draaiende api.
+
+Selectie `sh scripts/verify-select.sh fa247a5`, tegelijk gedraaid met `unset COMPOSE_PROJECT_NAME`:
+
+| Controle | Exit | Log |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | `artifacts/sneller-check.log` (`LAAG 1 GESLAAGD`) |
+| `sh scripts/verify-1b.sh` | 0 | `artifacts/verify-1b-20261117T222519Z.log` |
+| `sh scripts/verify-deploy.sh` | 0 | `artifacts/verify-deploy-20261117T222519Z.log` |
+
+Duur `verify-deploy`, uit de tijdstempels: stap 8 (deploy na een nieuwe commit) van 2 min 40 s
+(`verify-deploy-20261117T220138Z.log`, build 2 min 5 s) naar 37 s (build 6 s, export 0,4 s).
+Totaal 5 min 21 s → 4 min 17 s; daarin zat eenmalig een volledige herbouw in stap 4
+(2 min 1 s tegen 56 s) door de nieuwe laagvolgorde. `verify-release` is niet opnieuw gedraaid
+(niet geselecteerd); in het vorige log exporteerde alleen stap 6 de CLI-laag opnieuw
+(`exporting layers 108.2s`); die stap wint naar verwachting circa 100 s.
+Selector los nagespeeld: alleen commentaar in `scripts/release.sh` geeft alleen `check.sh`,
+met een coderegel erbij ook `verify-release.sh`.
