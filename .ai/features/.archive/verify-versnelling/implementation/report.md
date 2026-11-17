@@ -127,7 +127,7 @@ Bron: de door Erwin geplakte review in deze chat. Classificatie vóór codewijzi
 ### Geldig
 
 1. **R1-F1 — controle op het mergeresultaat verloren.** Bestand:
-   [`scripts/verify-release.sh:249`](../../../../scripts/verify-release.sh#L249)
+   [`scripts/verify-release.sh:249`](../../../../../scripts/verify-release.sh#L249)
    op de gereviewde commit. Defect / hoog / S.
    De rode stub stond al op `main` en `origin/main`; daardoor was de basis ook rood.
    Een verkeerde export van de basis in `release.sh:253` zou de proef dus laten slagen.
@@ -136,7 +136,7 @@ Bron: de door Erwin geplakte review in deze chat. Classificatie vóór codewijzi
    Verificatie: de bestaande releaseproef, inclusief rollback, lokale groene override,
    hervatten, revert en precies één pytest-sessie.
 2. **R1-F3 — todo te vroeg afgevinkt.** Bestand:
-   [`project/aimm_todo.md:134`](../../../../project/aimm_todo.md#L134)
+   [`project/aimm_todo.md:134`](../../../../../project/aimm_todo.md#L134)
    op de gereviewde commit. Defect / laag / S.
    Herstel: `[ ]`, actuele status en verwijzing; verplaatsen naar de lopende opdrachten,
    zonder de extra lege regel tussen de bestaande afgeronde items.
@@ -144,7 +144,7 @@ Bron: de door Erwin geplakte review in deze chat. Classificatie vóór codewijzi
 ### Afgewezen onder de huidige afspraak
 
 **R1-F2 — de integratieregel nu schrappen.** Bestand:
-[`scripts/verify-select.sh:23`](../../../../scripts/verify-select.sh#L23).
+[`scripts/verify-select.sh:23`](../../../../../scripts/verify-select.sh#L23).
 De technische constatering klopt: de integratietests laden deze shellbibliotheek niet.
 Het voorstel is echter strijdig met de expliciete eis `check.sh`, `test`, `verify-cleanup`
 onder Meetbare acceptatie van de [spec](../spec.md#meetbare-acceptatie).

@@ -35,9 +35,6 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 
 1. Bepaal werkboom en branch: `git rev-parse --show-toplevel`, `git branch --show-current`.
    Code hoort in een feature-worktree; op `main` alleen `*.md` (`workflow.md` → Branches en worktrees).
-   In een feature-worktree: `worktree/list` toont voor deze worktree `created_by_this_chat`
-   `true`. Anders stop je vóór enige wijziging: afronden hoort bij de chat van de ia
-   (`workflow.md` → Ontwikkelcyclus), niet bij een reviewsessie.
 2. Bepaal de wijzigingsset: `git merge-base main HEAD`, `git log --oneline <base>..HEAD`,
    `git status --porcelain` en `git diff --stat <base>`.
 3. Bij hervatting: lees de actuele Git-toestand en het verslag; ga verder bij de
@@ -94,7 +91,7 @@ uitgevoerd (`.claude/rules/execution-evidence.md`) en omzeilt geen falende contr
 | Commit | Hash en bericht op de branch, of geen commit met reden |
 | Open | Wat niet is opgelost, met reden en eigenaar |
 
-Binnen de ontwikkelcyclus is de volgende stap `/merge-deploy`, door Erwin in deze chat.
+Binnen de ontwikkelcyclus is de volgende stap `/merge-deploy`, gestart door Erwin.
 
 ## Stoppunten
 

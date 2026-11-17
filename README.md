@@ -250,7 +250,8 @@ sh scripts/release.sh <branch>                # merge, check.sh, push, deploy
 sh scripts/release.sh --revert <merge-sha>    # zet een merge terug, zelfde weg
 ```
 
-Het [script](scripts/release.sh) volgt `/merge-deploy` zonder het wachten op CI:
+Buiten de lus draait [`/merge-deploy`](.claude/skills/merge-deploy.md) hetzelfde script in de
+PromptManager-runner. Het [script](scripts/release.sh) controleert vooraf:
 `main` is gelijk aan of voor op `origin/main`, `sh scripts/deploy.sh --check
 --require-backup` slaagt, sinds de merge-base heeft `main` alleen `*.md` gewijzigd en
 `git merge-tree` meldt geen conflict. Daarna volgen

@@ -53,14 +53,12 @@ zelfstandig af; Erwin geeft de review door en start de merge.
 | 2 | Review | andere sessie, bij voorkeur een andere provider | `/review-changes` |
 | 3 | Triage en herstel van alle geldige punten; alleen bij bevindingen | ia | `/triage-code-review <review>` |
 | 4 | Afronden en de rest committen op de branch | ia | `/finalize-changes` |
-| 5–6 | Merge, push, CI, deploy en opruimen, in één run | de chat van de ia, gestart door Erwin; de skill wisselt na zijn read-only controles zelf naar main | `/merge-deploy <worktree>` |
+| 5–6 | Merge, push, deploy en opruimen | gestart door Erwin na goedkeuring | `/merge-deploy <branch>` |
 
 - De opdracht staat gecommit op `main` vóór stap 1. Is ze nog niet gecommit, dan commit
   de ia haar eerst als `DOC:` op `main` (alleen `*.md`) en maakt pas daarna de worktree;
   een worktree bevat alleen wat in `main` gecommit is.
-- Stap 1, 3, 4 en 5–6 draaien in de chat van de ia: de chat die de worktree maakte
-  (`created_by_this_chat` in `worktree/list`). Een reviewsessie stopt na haar oordeel;
-  Erwin geeft de review door aan de ia.
+- Een reviewsessie stopt na haar oordeel; Erwin geeft de review door aan de ia.
 - Laag 1 groen voor de afgeronde codewijziging; tussencommits vragen geen aparte
   testrun. Hergebruik bewijs volgens [testing.md](testing.md#bestaand-bewijs-eerst);
   in de lus bewijst de server laag 1 per ronde. De review is een controle, geen zoektocht en geen poort. Een
@@ -122,11 +120,8 @@ zelfstandig af; Erwin geeft de review door en start de merge.
   dezelfde opdracht; controleer daar eerst met `git rev-parse --show-toplevel` waar je
   staat. Start die vervolgrun niet, dan meldt de chat waarom en stuurt Erwin de
   opdracht opnieuw.
-- `/merge-deploy` draait in de chat die de worktree maakte: alleen die chat mag hem met
-  `worktree/remove` verwijderen.
 - Merge niet via de merge-back-knop van PromptManager: dan volgen push en deploy
-  niet vanzelf, en kan een andere wijziging ertussen komen. `/merge-deploy` voert
-  merge, push, CI, deploy en opruimen in vaste volgorde uit.
+  niet vanzelf. Gebruik `/merge-deploy`.
 
 ### Lus van PromptManager
 

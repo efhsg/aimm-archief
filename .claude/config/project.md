@@ -12,7 +12,7 @@ onder `project/`; dit bestand verwijst ernaar.
   of onder `$HOME`.
 - `aimm-dev` (de instantie van de hoofdmap) is Erwins werkinstantie met echte data.
   Test er niet tegen; werk hem alleen bij na een merge, via `/merge-deploy`
-  (dat draait `sh scripts/deploy.sh`).
+  (dat draait `scripts/release.sh`).
 
 ## Leesroute
 

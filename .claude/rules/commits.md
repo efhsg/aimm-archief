@@ -27,4 +27,4 @@ de PromptManager-testpoort. Committen en pushen: `/commit-push`.
 - Body explains *why*, not *what* (optional)
 - No `Co-Authored-By` or AI attribution in commits; `.githooks/commit-msg` refuses a
   message with a `Co-Authored-By:` line (active via `core.hooksPath`, see
-  `workflow.md` → Branches en worktrees), and `/merge-deploy` refuses such a branch
+  `workflow.md` → Branches en worktrees)
