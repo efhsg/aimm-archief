@@ -112,6 +112,8 @@ must git clone --quiet --branch main "$origin_repo" "$repo"
 must g config user.name verify-release
 must g config user.email verify-release@aimm.invalid
 must g config core.hooksPath .githooks
+# Deze instelling mag release.sh en deploy.sh geen lokaal werk laten missen.
+must g config status.showUntrackedFiles no
 [ "$(g rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || fail "de clone staat niet op HEAD van deze worktree"
 must cp "$env_file" "$repo/.env"
 
@@ -138,6 +140,13 @@ must sh "$repo/scripts/deploy.sh"
 
 begin "Geslaagde release: merge, check.sh, push en deploy met back-up; lokaal werk blijft staan"
 branch_commit feature/proef-1 backend/src/aimm/__init__.py "# verify-release: wijziging 1"
+# Ook een nieuw bestand naast lokaal niet-gevolgd werk in dezelfde map: geen botsing.
+must g switch --quiet feature/proef-1
+must mkdir -p "$repo/.ai/features/proef"
+printf '# verify-release: spec\n' >"$repo/.ai/features/proef/spec.md"
+must g add .ai/features/proef/spec.md
+must g commit --quiet -m "verify-release: spec naast lokaal werk"
+must g switch --quiet main
 tip1=$(g rev-parse feature/proef-1)
 # Een gelijknamige tag op een andere commit: release.sh merget de gecontroleerde branch.
 branch_commit tag-bron backend/src/aimm/__init__.py "# verify-release: commit van de tag"
@@ -168,9 +177,10 @@ must g show HEAD:.gitignore
 expect_not "verify-release: lokale staged wijziging"
 must g show HEAD:backend/src/aimm/__init__.py
 expect_not "commit van de tag"
+must g show HEAD:.ai/features/proef/spec.md
 must g reset --quiet HEAD -- .gitignore
 must g checkout --quiet -- .gitignore README.md
-must rm -r "$repo/.ai/features/proef"
+must rm "$repo/.ai/features/proef/losse notities.md"
 say "Merge $merge1 gepusht en gedeployd met back-up"
 
 begin "Herhaalde aanroep na de geslaagde release: geen merge, geen deploy"

@@ -116,11 +116,11 @@ in_deploy_input() { # pad; een samengevatte map eindigt op /
     return 1
 }
 # Ook genegeerde bestanden tellen mee: Git-ignore begrenst de Dockercontext niet.
-# Zonder --untracked-files=all vat Git een niet-gevolgde of genegeerde map samen tot
+# Met --untracked-files=normal (expliciet: status.showUntrackedFiles mag niets verbergen) vat Git een niet-gevolgde of genegeerde map samen tot
 # één pad met /; de inhoud van bijvoorbeeld node_modules hoeft niet langs .dockerignore.
 # -z: paden letterlijk, zonder de aanhalingstekens die Git bij een spatie zet; een
 # regelovergang in een naam wordt \001, zodat elk pad één regel blijft.
-changes=$(git status --porcelain -z --ignored=traditional --no-renames | tr '\n\0' '\001\n' |
+changes=$(git status --porcelain -z --untracked-files=normal --ignored=traditional --no-renames | tr '\n\0' '\001\n' |
     sed 's/^...//' |
     while IFS= read -r path; do
         in_deploy_input "$path" && printf '%s\n' "$path"

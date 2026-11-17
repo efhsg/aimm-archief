@@ -175,10 +175,22 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "$root is geen Git-we
     refuse "$root is een gekoppelde worktree, niet de hoofdmap; draai het script in de hoofdmap"
 current=$(git symbolic-ref -q --short HEAD)
 [ "$current" = main ] || refuse "de hoofdmap staat op ${current:-een losse HEAD}, niet op main"
-# -z: dezelfde letterlijke padrepresentatie als in deploy.sh; een samengevatte map
-# verliest zijn / en dekt zo alle paden eronder.
-dirty_paths=$(git status --porcelain -z --ignored=traditional --no-renames |
-    tr '\n\0' '\001\n' | sed -e 's/^...//' -e 's:/$::')
+# -z: dezelfde letterlijke padrepresentatie als in deploy.sh. Een samengevatte map eindigt
+# op / en is geheel niet-gevolgd of genegeerd.
+dirty_paths=$(git status --porcelain -z --untracked-files=normal --ignored=traditional --no-renames |
+    tr '\n\0' '\001\n' | sed 's/^...//')
+
+# Een geschreven pad onder een samengevatte map botst alleen als er op dat pad al iets
+# staat, of op een tussenliggend pad iets anders dan een map.
+blocked_below() { # pad map/
+    [ -e "$1" ] || [ -L "$1" ] && return 0
+    sub=${1%/*}
+    while case $sub in "$2"*) true ;; *) false ;; esac; do
+        [ -L "$sub" ] || { [ -e "$sub" ] && [ ! -d "$sub" ]; } && return 0
+        sub=${sub%/*}
+    done
+    return 1
+}
 
 # Controleer het berekende resultaat, niet het verschil met de branchtip: main
 # kan eigen Markdown hebben die de merge niet schrijft. Ook bestand/map-botsingen
@@ -190,6 +202,12 @@ check_written_paths() { # boom van het merge- of revertresultaat
         [ -n "$dirty" ] || continue
         while IFS= read -r path; do
             [ -n "$path" ] || continue
+            case $dirty in */)
+                case $path in "$dirty"*)
+                    if blocked_below "$path" "$dirty"; then printf '%s\n' "$path"; break; fi
+                    continue ;;
+                esac ;;
+            esac
             case $dirty in "$path" | "$path"/*) printf '%s\n' "$dirty"; break ;; esac
             case $path in "$dirty"/*) printf '%s\n' "$dirty"; break ;; esac
         done <<EOF
