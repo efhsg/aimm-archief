@@ -1,6 +1,6 @@
 # Verslag bouwstap rapporten-zoeken (run 166)
 
-Spec: `.ai/features/rapporten-zoeken/spec.md` (SHA-256 `e6fa75b4…3829`). Commits op de branch:
+Spec: `.ai/features/.archive/rapporten-zoeken/spec.md` (SHA-256 `e6fa75b4…3829`). Commits op de branch:
 `cc467bc` (bouw) en `22b0744` (herstel van een dubbele constantenaam in de frontend).
 
 ## Gebouwd
@@ -229,3 +229,57 @@ verwijzing te wijzigen.
 Niet in deze ronde: R3-F2 (niet blokkerend). Een kandidaat-URL die `urlsplit` niet kan lezen
 (zoals `https://[invalid/q1.pdf`) geeft nog een `ValueError` in `_candidate_refusal`
 (`application/use_cases.py`) en laat de hele zoekrun mislukken.
+
+<!-- promptmanager-loop-run-trace run=166 -->
+## Runspoor looprun #166
+
+Dit runspoor vat het opgeslagen bewijs van looprun #166 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 166
+- Keten: `Implementation loop`
+- Branch: `delivery/run-166-rapporten-zoeken` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `de3ec13a3930`, spec `e6fa75b4e93f`
+
+### Release
+
+- Releasecommit: `eefbeb5e981b`
+- Mergecommit: `e4286563a7b1`
+- Gedeployde commit: `e4286563a7b1`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `de3ec13a3930`, spec `e6fa75b4e93f`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `de3ec13a3930`, spec `e6fa75b4e93f`
+- Eerdere controlerondes: 3
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `ec43bf0a8117`, spec `e6fa75b4e93f`, bevindingen: 2
+  - hoog: De transactie met de runcontrole sluit vóór add\_document\_from\_url, waardoor een nieuwere zoekrun tijdens web.fetch de oude kan inhalen terwijl deze alsnog een document opslaat; een uitgevoerde geheugenproef bevestigt één documentwrite na inhalen, zonder kandidaatuitkomst, in strijd met Resultaat en…
+  - hoog: De knop blijft uitgeschakeld zolang de laatste zoekrun bezig is, waardoor de gebruiker na het wegvallen van het API-proces geen nieuwe zoekrun kan starten, terwijl Resultaat expliciet een nieuwe klik voorschrijft om zo'n achtergebleven run te vervangen.
+  - Tegelijk met de controles (item #2191): controles green in 268 s, review in 168 s
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `444e842c1d18`, spec `e6fa75b4e93f`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2196): controles green in 264 s, review in 191 s
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `a927eabfb958`, spec `e6fa75b4e93f`, bevindingen: 2
+  - kritiek: De gewijzigde catalogus biedt nog lokale tools zoals collaboration.spawn\_agent en request\_user\_input aan (bevestigd in artifacts/probe/T6.out:4-14 en implementation/report.md:127-130); de uitvoercontrole gebeurt pas na de CLI-beurt en voorkomt hun uitvoering dus niet, waarmee de beschermde invarian…
+  - middel: Een schema-geldige kandidaat met bijvoorbeeld https://\[invalid/q1.pdf veroorzaakt hier aantoonbaar een ValueError, waardoor de hele zoekrun mislukt en latere kandidaten onverwerkt blijven in plaats van deze ongeldige URL via het bestaande WebSource-pad afzonderlijk over te slaan.
+  - Tegelijk met de controles (item #2204): controles green in 214 s, review in 276 s
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `de3ec13a3930`, spec `e6fa75b4e93f`, bevindingen: 1
+  - middel: Een schema-geldige kandidaat met URL https://\[invalid/q1.pdf veroorzaakt hier aantoonbaar een ValueError, waardoor de hele zoekrun mislukt en latere kandidaten onverwerkt blijven in plaats van deze kandidaat afzonderlijk via het bestaande WebSource-pad over te slaan.
+  - Tegelijk met de controles (item #2209): controles green in 151 s, review in 138 s
+
+### Acceptatieproeven
+
+- Versie `3fecd6ecea03`: AFKEUREN
+  - P1-F1: Expected: Exit 0, geslaagde Meetbare acceptatie 6 en een dossier-URL. Observed: Het script eindigt met exit 1. De Codex-zoekrun eindigt gereed zonder kandidaten. Geen kwartaalbericht is toegevoegd. Resultaat voor belasting blijft onbruikbaar voor 2025-Q1 tot en met 2025-Q4. De afzonderlijke zoekbeu…
+- Versie `eefbeb5e981b`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-17 04:25:20: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

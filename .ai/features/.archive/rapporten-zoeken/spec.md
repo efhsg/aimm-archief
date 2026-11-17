@@ -14,7 +14,7 @@ aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-
 live-proef. Na de specreview (RZ-01–RZ-09) dezelfde dag aangescherpt: naam op de eerste pagina,
 waarden gekoppeld aan de gevonden documenten, een zoekproef per provider, voortgang over
 perioden, een grens op pogingen, het einde van een zoekrun, toegang en een kijkstap.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
