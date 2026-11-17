@@ -1417,7 +1417,9 @@ def _mixed_summed(
     allowed = _margin([annual_rounding, *(rounding for *_, rounding in amounts)])
     if allowed is None or abs(total - annual) > allowed:
         return {}
-    per_quarter = ", ".join(f"{q.label} {kind} {value}" for q, _, kind, value, _ in amounts)
+    per_quarter = ", ".join(
+        f"{q.label} {_mixed_source(item, kind)} {value}" for q, item, kind, value, _ in amounts
+    )
     annual_kinds = "/".join(dict.fromkeys(s.source for s in annual_sources))
     notice = (
         f"jaarsom: de kwartalen ({per_quarter}) tellen op tot {total}, boekjaar {year} is "
@@ -1433,6 +1435,15 @@ def _mixed_summed(
         else:
             upgraded[concept.key, q] = replace(item, status="leidend", notice=notice)
     return upgraded
+
+
+def _mixed_source(item: Confirmation, kind: Literal["bevestigd", "document", "eodhd"]) -> str:
+    """De bron van de beste kwartaalwaarde in de melding; bij `bevestigd` de dragende
+    bronsoorten, zoals `bevestigd (eodhd/document)`."""
+    if kind != "bevestigd":
+        return kind
+    sources = "/".join(dict.fromkeys(s.source for s in _confirmed_value(item).sources))
+    return f"bevestigd ({sources})"
 
 
 def _summed(
