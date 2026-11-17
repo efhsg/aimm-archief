@@ -364,6 +364,11 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
   const [starting, setStarting] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [tick, setTick] = useState(0);
+  // Telt de afgeronde lezingen; elke lezing, ook een mislukte, plant de volgende in.
+  const [reads, setReads] = useState(0);
+  // Een start verhoogt dit nummer bij begin en einde: een lezing die daarvóór vertrok, kan de
+  // toestand van vóór de start teruggeven en wordt genegeerd.
+  const epoch = useRef(0);
   const progress = useRef(onProgress);
   useEffect(() => { progress.current = onProgress; }, [onProgress]);
   const locked = useRef(onLocked);
@@ -371,37 +376,43 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
 
   useEffect(() => {
     const controller = new AbortController();
+    const issued = epoch.current;
+    const stale = () => controller.signal.aborted || epoch.current !== issued;
     latestReportSearch(securityId, controller.signal).then(
       (found) => {
-        if (controller.signal.aborted) return;
+        if (stale()) return;
         setSearch(found);
         setReadFor(securityId);
         setReadError(null);
+        setReads((value) => value + 1);
         if (tick > 0) progress.current();
       },
       (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        if (isUnauthorized(failure)) locked.current();
-        else setReadError(errorMessage(failure));
+        if (stale()) return;
+        if (isUnauthorized(failure)) { locked.current(); return; }
+        setReadError(errorMessage(failure));
+        setReads((value) => value + 1);
       },
     );
     return () => controller.abort();
   }, [securityId, tick]);
 
-  // Ook na een mislukte lezing blijft een lopende zoekrun ververst worden.
+  // Ook na een mislukte lezing, ook met dezelfde melding, blijft een lopende zoekrun ververst.
   useEffect(() => {
     if (search?.status !== "bezig") return;
     const timer = setTimeout(() => setTick((value) => value + 1), POLL_MS);
     return () => clearTimeout(timer);
-  }, [search, readError]);
+  }, [search, reads]);
 
   function start() {
     if (starting) return;
     setStarting(true);
     setError(null);
+    epoch.current += 1;
     startReportSearch(securityId, new AbortController().signal).then(
-      (started) => { setSearch(started); setStarting(false); },
+      (started) => { epoch.current += 1; setSearch(started); setStarting(false); },
       (failure: unknown) => {
+        epoch.current += 1;
         setStarting(false);
         if (isUnauthorized(failure)) { locked.current(); return; }
         setError(errorMessage(failure));
