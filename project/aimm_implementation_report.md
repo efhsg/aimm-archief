@@ -3535,3 +3535,10 @@ en de eigenaarstest met openbare bronnen. De bouwer heeft conform `testing.md` g
 acceptatieomgeving of live-script gestart. Deze regressie gebruikt fictieve API-antwoorden;
 de echte ESEF-import zelf is hiermee niet opnieuw bewezen. De onafhankelijke review volgt in
 een andere sessie.
+
+## Verify-versnelling (Codex, 17 november 2026)
+
+Het [featureverslag](../.ai/features/verify-versnelling/implementation/report.md) bevat
+het bouwbewijs, de letterlijke review van Claude Code / claude-opus-5-5, de triage en
+het herstelbewijs. Dat verslag blijft de bron; dit projectverslag verwijst ernaar.
+Specificatiebesluiten, afronding, merge en deploy staan nog open.

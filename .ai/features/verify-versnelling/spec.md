@@ -1,7 +1,7 @@
 # Verify-versnelling — smallere selectie en minder Laag 1 in verify-release
 
 **Sluit:** geen productacceptatie-ID; onderhoud van de ontwikkelwerkwijze.
-**Status:** gebouwd en geverifieerd op de branch; onafhankelijke review en eigenaarakkoord open.
+**Status:** review ontvangen; herstelronde R1 op de branch. Specificatiebesluiten en eigenaarakkoord open.
 Zie het [verslag](implementation/report.md), inclusief de tegenstrijdigheid in acceptatiestap 1.
 **Afhankelijkheid:** start pas nadat Loop #167 (`delivery/run-167-rapporten-zoeken-nazorg`)
 op `main` staat. Die branch voegt `keep_project` toe aan `scripts/verify-lib.sh`.

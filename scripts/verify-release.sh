@@ -65,13 +65,6 @@ state() {
     } 2>&1
 }
 
-# Een gecommitte check.sh-stub, uitsluitend op een branch in de wegwerprepository.
-commit_check_stub() { # exitstatus
-    printf '#!/bin/sh\nexit %s\n' "$1" >"$repo/scripts/check.sh"
-    must g add scripts/check.sh
-    must g commit --quiet -m "verify-release: check.sh exit $1"
-}
-
 # Een nieuwe commit op een nieuwe branch vanaf main; de hoofdmap blijft op main.
 branch_commit() { # branch bestand regel
     must g switch --quiet -c "$1" main
@@ -202,7 +195,12 @@ release feature/proef-1
 begin "Herhaalde aanroep na een merge zonder push: check.sh, push en deploy"
 # De echte Laag 1 is hierboven bewezen; hier telt alleen hervatten met een groene check.sh.
 must g switch --quiet feature/proef-2
-commit_check_stub 0
+cat >"$repo/scripts/check.sh" <<'CHECK'
+#!/bin/sh
+cd "$(dirname "$0")/.." && [ ! -e backend/src/aimm/verify_release_rood.py ]
+CHECK
+must g add scripts/check.sh
+must g commit --quiet -m "verify-release: check.sh op broninhoud"
 must g switch --quiet main
 must g merge --no-ff --no-edit feature/proef-2
 merge2=$(g rev-parse HEAD)
@@ -247,14 +245,12 @@ refused "een merge over een lokale wijziging"
 must g checkout --quiet -- README.md
 
 begin "check.sh rood: lokale merge ongedaan, exit 1, geen push of deploy; de gecommitte check.sh telt"
-# Alleen de rode exitstatus stuurt de rollback; de echte Laag 1 voegt hier niets toe.
-must g switch --quiet -c fixture/rode-check main
-commit_check_stub 1
+# De stub toetst de geëxporteerde bronboom: alleen het mergeresultaat is rood, zonder echte Laag 1.
+must g switch --quiet -c feature/rood main
+printf 'x  =  1\n' >"$repo/backend/src/aimm/verify_release_rood.py"
+must g add backend/src/aimm/verify_release_rood.py
+must g commit --quiet -m "verify-release: opmaakfout"
 must g switch --quiet main
-# De stub staat al op de basis: de proefbranch schrijft de lokaal gewijzigde check.sh niet.
-must g merge --quiet --ff-only fixture/rode-check
-must g push --quiet origin main
-branch_commit feature/rood backend/src/aimm/__init__.py "# verify-release: rode check"
 # Een lokale check.sh met exit 0 mag de gecommitte niet vervangen.
 printf 'exit 0\n' >"$repo/scripts/check.sh"
 local_check_before=$(cksum <"$repo/scripts/check.sh")
@@ -264,12 +260,6 @@ release feature/rood
 [ "$(state)" = "$before" ] || fail "rode check.sh liet een wijziging achter"
 [ "$(cksum <"$repo/scripts/check.sh")" = "$local_check_before" ] || fail "rollback wijzigde lokale check.sh"
 must g checkout --quiet -- scripts/check.sh
-# Herstel de groene fixture voor de overige scenario's, buiten de geweigerde release.
-must g switch --quiet -c fixture/groene-check main
-commit_check_stub 0
-must g switch --quiet main
-must g merge --quiet --ff-only fixture/groene-check
-must g push --quiet origin main
 
 begin "Verschoven basis: exit 3, niets gewijzigd"
 branch_commit feature/verschoven backend/src/aimm/securities/__init__.py "# verify-release: wijziging 4"
