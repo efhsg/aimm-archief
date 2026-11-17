@@ -71,9 +71,37 @@ de Next-build).
   bevestigt dat. Een ander type laat de zoekrun mislukken met "toolaanroep in de CLI-uitvoer".
 - Ook de Claude-vlaggen `--tools WebSearch --allowedTools WebSearch` zijn alleen tegen
   `claude --help` (2.1.326) gecontroleerd, niet in een betaalde beurt.
-- Een zoekrun die wordt ingehaald tussen de controle vóór het ophalen en het vastleggen, kan nog
-  één document toevoegen; de uitkomst legt hij dan niet meer vast.
 - Een mislukte zoekrun telt zijn perioden ook als gezocht; de volgende klik vraagt dan eerst
   andere perioden.
 - De naamcontrole geldt voor elke figure-run; een document zonder de ondernemingsnaam op de
   eerste pagina levert voortaan geen automatische waarneming.
+
+## Herstelronde 1 (R1-F1, R1-F2)
+
+Start: `543fd6d`; herstelcommit `4d10a0b`.
+
+- **R1-F1** (regel: alleen de laatst gestarte zoekrun schrijft, Resultaat en Meetbare
+  acceptatie 5). De runcontrole viel vóór `add_document_from_url`; een zoekrun die tijdens
+  `web.fetch` werd ingehaald, legde nog een document of herkomst vast. Nu krijgt
+  `_store_document` een optionele `confirm`: die legt de kandidaatuitkomst vast in dezelfde
+  transactie als de documentwrite (nieuw document of herkomst bij dezelfde inhoud), met het
+  rijlock op de zoekrun. Is de zoekrun ingehaald, dan wordt de hele write teruggedraaid en stopt
+  de run zonder iets vast te leggen. Upload en handmatig ophalen gebruiken `confirm` niet en
+  gedragen zich als voorheen. Na een teruggedraaide write kan een wees-bestand achterblijven,
+  zoals bij verwijderen (aanvaardbaar).
+- **R1-F2** (regel: Resultaat, een nieuwe klik vervangt een achtergebleven zoekrun). De knop
+  "Rapporten zoeken" is niet meer uitgeschakeld zolang de laatste zoekrun `bezig` is; de
+  toelichting naast de knop zegt dan dat een nieuwe klik de lopende zoekrun vervangt.
+- Test: `test_ma5_een_zoekrun_die_tijdens_het_ophalen_wordt_ingehaald_legt_niets_vast`
+  (nieuw document en dezelfde inhoud) start een nieuwere zoekrun tijdens `fetch`.
+
+| Commando | Exit | Log |
+|---|---|---|
+| `docker compose run --build --rm test pytest -m integration -p no:cacheprovider tests/test_rapporten_zoeken_integration.py` op `4d10a0b` | 0 (7 passed) | `artifacts/r1-test-rapporten-zoeken.log` |
+| zelfde, `-k tijdens`, met `use_cases.py` van `543fd6d` | 1 (beide gevallen falen: document resp. herkomst toegevoegd) | `artifacts/r1-test-zonder-herstel.log` |
+
+Selectie `sh scripts/verify-select.sh 543fd6d`: `check.sh` en `test`; beide draait de server.
+Formatters: `ruff format`, `ruff check --fix`, `eslint --fix` op de gewijzigde bestanden.
+
+Zelfcontrole: geen nieuwe punten (Correct: ingehaald vóór, tijdens en na het ophalen; Compleet:
+`grep` op `running_report_search` en `record_report_candidate`).
