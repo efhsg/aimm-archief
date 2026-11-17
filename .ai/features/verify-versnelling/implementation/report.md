@@ -250,6 +250,24 @@ dat bestand toe; een export van de basis zou groen zijn en daardoor de verwachte
 missen. De lokale groene `check.sh` is geen geschreven mergepad en komt niet in de export.
 Rollback en opruimen blijven bij de bestaande eigenaar; de overbodige helper is verwijderd.
 
-Open bij de codecommit: `sh scripts/verify-release.sh` op de schone commit; het bewijs
-wordt na die uitvoering hieronder toegevoegd. Eerder bewijs voor de bibliotheeksplitsing,
-integratiesuite en live-proef blijft geldig: deze herstelronde verandert die code niet.
+De releaseproef is daarna uitgevoerd op codecommit
+`176c4864f06b10316cedae6ba4a4a9d95e0f32d1`:
+
+| Commando | Exit | Log / uitkomst |
+|---|---:|---|
+| `sh scripts/verify-release.sh` | 0 | `artifacts/verify-release-20261117T172748Z.log`: alle controles geslaagd; 423 s (7:03); precies één pytest-sessie |
+| Sessietelling en bronversie teruglezen | 0 | `artifacts/verify-release-r1-summary.log`: dezelfde SHA en schone werkboom bij start en einde |
+
+De hervatting met de voorwaardelijke stub was groen. De rode branch leverde exit 1
+met rollback, zonder push of deploy en met behoud van de lokale groene `check.sh`.
+Revert en herhaalde revert zijn geslaagd. Het log eindigt met:
+
+```text
+Bronversie 176c4864f06b10316cedae6ba4a4a9d95e0f32d1, werkboom schoon
+ALLE CONTROLES GESLAAGD
+Geen containers, volumes, netwerken of images van aimm-verify-20261117t172748z-bf95bb meer
+```
+
+Eerder bewijs voor de bibliotheeksplitsing, integratiesuite en live-proef blijft geldig:
+deze herstelronde verandert die code niet. R1-F1 en R1-F3 zijn hersteld; R1-F2 en de
+tekst van acceptatiestap 1 wachten op het gebruikersbesluit. Er volgt geen tweede review.
