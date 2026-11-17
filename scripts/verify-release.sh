@@ -254,6 +254,22 @@ refused "een merge over een lokale wijziging"
 [ "$(cksum <"$repo/README.md")" = "$readme_before" ] || fail "merge-overlap wijzigde README.md"
 must g checkout --quiet -- README.md
 
+begin "Merge schrijft een pad dat lokaal al in een niet-gevolgde map staat: geweigerd"
+must g switch --quiet -c feature/lokale-spec main
+must mkdir -p "$repo/.ai/features/botsing"
+printf '# verify-release: branchspec\n' >"$repo/.ai/features/botsing/spec.md"
+must g add .ai/features/botsing/spec.md
+must g commit --quiet -m "verify-release: feature/lokale-spec"
+must g switch --quiet main
+must mkdir -p "$repo/.ai/features/botsing"
+printf '# verify-release: lokale spec\n' >"$repo/.ai/features/botsing/spec.md"
+spec_before=$(cksum <"$repo/.ai/features/botsing/spec.md")
+before=$(state)
+release feature/lokale-spec
+refused "een merge over een niet-gevolgd bestand"
+[ "$(cksum <"$repo/.ai/features/botsing/spec.md")" = "$spec_before" ] || fail "merge-overlap wijzigde de lokale spec"
+must rm -r "$repo/.ai/features/botsing"
+
 begin "check.sh rood: lokale merge ongedaan, exit 1, geen push of deploy; de gecommitte check.sh telt"
 # De stub toetst de geëxporteerde bronboom: alleen het mergeresultaat is rood, zonder echte Laag 1.
 must g switch --quiet -c feature/rood main
