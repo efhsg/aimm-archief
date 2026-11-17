@@ -4035,3 +4035,24 @@ Totaal 5 min 21 s → 4 min 17 s; daarin zat eenmalig een volledige herbouw in s
 (`exporting layers 108.2s`); die stap wint naar verwachting circa 100 s.
 Selector los nagespeeld: alleen commentaar in `scripts/release.sh` geeft alleen `check.sh`,
 met een coderegel erbij ook `verify-release.sh`.
+
+### Release teruggebracht tot een kleine kern
+
+Commits `f80b496` en `64cf2f2` (besluit Erwin, 17 november 2026: "een kleine kern van
+zinvolle regels, de rest radicaal weg"). `release.sh` van 362 naar 145 regels: Git weigert
+zelf een conflict (exit 3) en het overschrijven van lokaal werk (exit 2); `check.sh` draait
+alleen als het mergeresultaat buiten `*.md` afwijkt van de branch. Vervallen: de
+`*.md`-regel, de `merge-tree`-voorcontrole, de eigen overlapcontrole, de aparte merge-index,
+`--revert` en de Co-Authored-By-weigering (ook `.githooks/commit-msg` en de regel in
+`commits.md`).
+
+`sh scripts/verify-select.sh 6cf7714` selecteerde `check.sh` en `verify-release.sh`; tegelijk
+gedraaid op `64cf2f2` met `unset COMPOSE_PROJECT_NAME`:
+
+| Controle | Exit | Log |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | `artifacts/kern-check.log` (`LAAG 1 GESLAAGD`) |
+| `sh scripts/verify-release.sh` | 0 | `artifacts/verify-release-20261117T224126Z.log` (`ALLE CONTROLES GESLAAGD`) |
+
+Duur `verify-release`: 8 min 24 s (`verify-release-20261117T220138Z.log`) → 2 min 27 s.
+De geslaagde release in de proef (stap 6: merge, push, deploy met back-up) duurt 40 s.
