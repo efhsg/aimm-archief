@@ -3791,3 +3791,78 @@ De twee nieuwe Markdown-links, inclusief het anker naar het kernbeleid, zijn gel
 Alleen dit Markdown-verslag volgt na de codecommit; het testbewijs wordt daarom niet
 herhaald. Geen browser- of live-proeven gestart. Open: onafhankelijke review via
 `/review-changes` in een andere sessie; de bouwer stopt hier vóór review en afronding.
+
+### Triage van de onafhankelijke review van de tweede testreductie
+
+**Review:** claude/claude-opus-5-5, PASS t/m `b12cb10`; scope `863325c..b12cb10`.
+Actuele HEAD vóór triage: `b12cb10`. Bron: de externe review die Erwin in deze chat
+heeft aangeleverd.
+
+**Geldig:** 0 herstelpunten (kritiek 0, hoog 0, middel 0, laag 0) |
+**Afgewezen:** 0 | **Geldige informatie:** 8 punten. **Status: GEEN HERSTEL.**
+
+De classificatie hieronder is afgerond vóór het wijzigen van dit verslag. De review
+bevat geen defecten of herstelvoorstellen; de feitelijke bevestigingen zijn elk aan
+broncode, opdracht, Git-diff of bestaand uitvoeringsbewijs getoetst.
+
+| Punt | Classificatie | Bewijs en gevolg |
+|---|---|---|
+| Afbakening | Geldig, informatie | `git diff --name-only 863325c HEAD` noemt alleen negen testbestanden en dit verslag. Geen productiecode, andere tests of verify-scripts gewijzigd. |
+| Telling en behoudredenen | Geldig, informatie | De negentien namen uit de opdracht leveren veertien afwezige en vijf aanwezige functies op. De vijf behouden functies hebben elk een eigen reden in de bovenstaande tabel. |
+| Opruiming | Geldig, informatie | `_quarters`, `_word`, `_boundary_passage` en `_NOW` zijn afwezig in de betrokken bestanden; de resterende lokale helpers worden gebruikt. Het bestaande ruff-bewijs bewaakt ongebruikte imports. |
+| Nulkwartalen | Geldig, informatie | `backend/tests/test_kwartalen_integration.py:83`, met de assertions vanaf regel 146, bewaakt Q1 en Q4 als afgeleid en bruikbaar, en de nulwaarden en bronnen in het snapshot. Geen ontbrekende kernregel. |
+| Intrekkingsbehoud | Geldig, informatie | `backend/tests/test_waarneming_integration.py:419` bewaakt dezelfde document-ID en `withdrawn_at` bij opnieuw toevoegen. Upload en URL gebruiken `_store_document` (`backend/src/aimm/application/use_cases.py:636`); de URL-suite bewaakt nog ontdubbeling en herkomst. |
+| Hetzelfde bestand na wissen opnieuw toevoegen | Geldig, informatie | `LocalDocumentFiles.store` (`backend/src/aimm/evidence/adapters/files.py:36`, schrijven vanaf regel 47) schrijft als het bestand ontbreekt. `test_document_delete_integration.py:111`, `:133` en `:303` bewaken wissen, gedeelde bestanden en gelijktijdig toevoegen. De geschrapte proef voegt geen unieke kernregel toe. |
+| Testbewijs en verschillen in aantallen | Geldig, informatie | Beide `.result`-bestanden bevatten `exit=0`; de logs melden 420 respectievelijk 138 geslaagde tests. Sinds `d52ba75` veranderde alleen Markdown. De eerder vastgelegde afname van elf plus vijf testgevallen past bij de verwijderde functies en parametersets. |
+| Geen open herstelpunten; afronden vóór merge | Geldig, informatie | De review noemt geen bevindingen. De volgorde `/finalize-changes` en daarna, op opdracht van Erwin, `/merge-deploy` volgt `workflow.md`, Ontwikkelcyclus. |
+
+Mechanische broncontrole: `backend/.venv/bin/python artifacts/triage-testreductie-2-inspect.py`,
+exit 0, `artifacts/triage-testreductie-2-inspect.log`; status ook in het gelijknamige
+`.result`-bestand. De uitvoer bevestigt `19 = 14 + 5`, precies negen testbestanden plus
+het verslag, de opruiming en ongewijzigde bron sinds `d52ba75`.
+De dekking en de opslagroute zijn daarnaast rechtstreeks in de genoemde bronbestanden gelezen.
+
+Geen codeherstel, nieuw todo-punt of wijziging van afspraken nodig. Alleen dit verslag
+is aangevuld. Daarom geen nieuwe selectie, tests, formatter- of verify-runs:
+`testing.md`, Welke controles, behoudt het bestaande bewijs bij uitsluitend Markdown.
+`sh scripts/check.sh` blijft exit 0 (`artifacts/check-testreductie-2.log`);
+`docker compose run --build --rm test` blijft exit 0
+(`artifacts/integration-testreductie-2.log`). Dit zijn de eerdere runs op `d52ba75`.
+
+Zelfcontrole: geen; alle reviewpunten zijn geclassificeerd, de letterlijke review is
+opgenomen en de wijziging blijft beperkt tot dit verslag. Geen nieuwe Markdown-links.
+`git diff --check`: exit 0, `artifacts/triage-testreductie-2-diff-check.log`.
+De eerder openstaande onafhankelijke review is hiermee verwerkt. De volgende stap is
+`/finalize-changes`; afronding, merge en deploy zijn in deze triage niet uitgevoerd.
+
+### Letterlijke externe review van de tweede testreductie
+
+```markdown
+### Review refactor/schrap-niet-kern-tests-2 (claude/claude-opus-5-5)
+
+PASS (t/m `b12cb10`; scope `863325c..b12cb10`).
+
+Ik heb geen bevindingen. De wijziging past bij de opdracht in `project/opdrachten/schrap-niet-kern-tests-2.md`:
+
+- **Afbakening.** De branch wijzigt alleen de negen testbestanden met schrappingen en het implementatieverslag. Productiecode, andere tests en verify-scripts blijven ongewijzigd.
+
+- **Telling.** De veertien geschrapte en vijf behouden tests komen samen precies uit op de negentien tests uit de opdracht. De vijf behouden tests staan nog in hun bestand en hebben elk één regel met een reden in het verslag.
+
+- **Opruiming.** `_quarters`, `_word`, `_boundary_passage`, `_NOW` en de bijbehorende imports zijn weg. Een grep vond in de negen bestanden geen helper of constante meer die alleen nog gedefinieerd is.
+
+- **Dekkingsclaims.** Ik heb ze in de bron nagelezen:
+
+- `test_kwartalen_bevestigen_en_tellen_via_de_jaarsom` controleert dat Q1 en Q4 afgeleid en bruikbaar zijn. Ook controleert hij de waarde `0` en de bronnen in het snapshot. Daarmee is de geschrapte nulkwartaaltest gedekt.
+
+- `test_document_met_een_ingetrokken_waarneming_wordt_ingetrokken_en_niet_gewist` controleert dat een document met dezelfde inhoud opnieuw toevoegen het ingetrokken document teruggeeft, met behoud van `withdrawn_at`. Upload en URL lopen allebei via `_store_document` (`backend/src/aimm/application/use_cases.py:636`).
+
+- De geschrapte test "hetzelfde bestand opnieuw toevoegen" bewaakte geen unieke kernregel. `LocalDocumentFiles.store` schrijft een ontbrekend bestand altijd opnieuw weg (`backend/src/aimm/evidence/adapters/files.py:47`). Wissen, gedeelde bestanden en gelijktijdig toevoegen hebben elk een eigen test.
+
+- **Bewijs.** Het verslag noemt voor `check.sh` exit 0 (`420 passed`) en voor de integratiesuite exit 0 (`138 passed`), allebei op codecommit `d52ba75`. Na die commit veranderde alleen Markdown, dus dit bewijs geldt ook voor de eindstand. De verschillen in testaantallen tegenover de basis (11 zonder database, 5 integratietests) kloppen met de schrappingen.
+
+Volgens het reviewcontract heb ik zelf geen controles gedraaid en geen bestanden gewijzigd.
+
+**Open vóór merge**
+
+- Geen. De volgende stap is `/finalize-changes` en daarna `/merge-deploy` in de sessie van de bouwer.
+```
