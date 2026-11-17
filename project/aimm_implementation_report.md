@@ -4127,3 +4127,16 @@ van de branch en verdwijnen daarmee bij het opruimen.
 Open: merge en deploy; `verify-deploy` (4 min 17 s) blijft de zwaarste controle.
 Zelfcontrole: geen.
 
+## Merge en deploy release-versnelling (17 november 2026)
+
+`sh scripts/release.sh fix/release-versnelling`, vanuit de hoofdmap in de PromptManager-runner,
+exit 0, 3 min 10 s (nog met de oude `release.sh` van `main`). Mergecommit:
+`8e0a4b61413320d72ba5cae1e5045687f09daaf1`. Logs: `artifacts/release-20261117T225425Z.log` en
+`artifacts/deploy-20261117T225650Z.log`.
+
+```text
+DEPLOY GESLAAGD: aimm-dev op 8e0a4b6; back-up: /srv/aimm-backups/aimm-20261117T225654Z-manual.dump (hostpad van de Docker Engine)
+```
+
+Vanaf de volgende release geldt de nieuwe kern van `release.sh`.
+
