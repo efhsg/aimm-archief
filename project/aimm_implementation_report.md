@@ -3896,3 +3896,34 @@ De todo bevat nu de afgeronde bouwtaak en een verwijzing naar dit bewijs.
 Deze afrondingscommit bevat alleen verslag en todo. Zelfcontrole: geen.
 Open voor Erwin: `/merge-deploy refactor/schrap-niet-kern-tests-2`.
 Merge, push, deploy en opruimen zijn nog niet uitgevoerd.
+
+## Merge en deploy tweede testreductie (17 november 2026)
+
+`sh scripts/release.sh refactor/schrap-niet-kern-tests-2`, vanuit de hoofdmap in de
+PromptManager-runner, met vooraf `unset COMPOSE_PROJECT_NAME`.
+Mergecommit: `d327e6bacb850d9f5f851baec6713fa1861694fb`.
+
+| Uitvoering | Exit | Bewijs |
+|---|---:|---|
+| Eerste release: merge en laag 1 | 1 | `artifacts/release-20261117T200905Z.log`: laag 1 geslaagd met 420 tests; gestopt na de push omdat `main` tijdens de release veranderde. |
+| Onderzoek van de onderbreking | 0 | `artifacts/release-testreductie-2-diagnose.log`: documentatiecommits en pushes op dezelfde hoofdmap vielen tussen push en eindcontrole. De merge was al gepusht; daarna waren lokaal `main` en GitHub gelijk op `89732ea`. |
+| Hervatte release | 0 | `artifacts/release-20261117T202316Z.log`: bestaande merge herkend, geen nieuwe merge of testrun; `RELEASE GESLAAGD`. |
+| Deploy met verplichte back-up | 0 | `artifacts/deploy-20261117T202635Z.log`: `200 {"status":"ready"}`; alle vier diensten draaien. |
+
+De succesregel luidt:
+
+```text
+DEPLOY GESLAAGD: aimm-dev op 89732ea; back-up: /srv/aimm-backups/aimm-20261117T202640Z-manual.dump (hostpad van de Docker Engine)
+```
+
+De merge bevat geen migratie (`git diff --name-only d327e6b^1 d327e6b -- backend/migrations`,
+exit 0, lege uitvoer). Sinds de gecontroleerde merge zijn alleen Markdown-bestanden
+gewijzigd; het eerdere branchbewijs met 138 geslaagde integratietests blijft geldig.
+Het volledige hervatte commando en zijn exitstatus staan ook in
+`artifacts/merge-deploy-testreductie-2-hervat.log` en `.result`.
+
+De todo is bijgewerkt. Deze DOC-commit op `main` legt alleen het resultaat vast en
+wordt gepusht. Daarna volgt het opruimen van de eigen, schone en gemergede worktree
+216 via PromptManager, inclusief het eigen Compose-project `pm36-wt216-d8a9dd` en
+het bewaren van de artifacts door die tool. Geen nieuwe Markdown-links toegevoegd.
+Zelfcontrole: geen; geen open herstel- of deploypunten.
