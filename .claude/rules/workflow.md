@@ -18,11 +18,9 @@
   ([README](../../README.md#promptmanager-worktree)). Staat de setup in `worktree/list` op
   `complete`, dan ruimt `worktree/remove` dat project op; anders ruim je het vooraf in de
   worktree op met `docker compose down --volumes --rmi all`, nooit voor `aimm-dev`.
-- Ongerelateerde wijzigingen in de hoofdmap of op `origin/main` blokkeren een release
-  niet. Git voegt gecommitte wijzigingen samen; alleen mergeconflicten vragen herstel.
-  Lokale bestanden blijven behouden; de deploy bouwt uit een vaste gepushte commit.
-  Schrijft een merge of revert een lokaal gewijzigd pad, ruim dat dan omkeerbaar op
-  (verplaatsen, nooit verwijderen) en meld het.
+- Ongerelateerde wijzigingen in de hoofdmap of op `origin/main` blokkeren een merge
+  of deploy niet; alleen mergeconflicten doen dat. Behoud lokale bestanden; ruim ze
+  zo nodig omkeerbaar op (verplaatsen, nooit verwijderen) en meld het.
 - `.githooks/pre-commit` weigert commits op `main` buiten `*.md`; activeer eenmalig met
   `git config core.hooksPath .githooks` en omzeil hem niet met `--no-verify`. Erwin
   commit andere bestanden op `main` met `AIMM_OWNER=1`; een agent zet die marker alleen

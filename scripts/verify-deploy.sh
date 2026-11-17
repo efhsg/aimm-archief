@@ -8,8 +8,8 @@
 # testdata; tweede deploy zonder nieuwe commits, met gewijzigde en niet-gevolgde Markdown
 # buiten de buildcontext (de voorcontrole --check wijzigt niets; data intact, één
 # back-up erbij, schema op head, containers en images ongewijzigd, de Markdown
-# onaangeroerd, ook met lokale en genegeerde buildinvoer); een lokale commit blokkeert
-# de voorcontrole niet; weigeringen zonder enige wijziging (andere branch,
+# onaangeroerd); weigeringen zonder enige wijziging (gewijzigde deploy-invoer, een
+# genegeerd bestand in de deploy-invoer, andere branch, afwijking van origin/main,
 # gekoppelde worktree); een deploy na een nieuwe commit (oude image weg, geen resten); een
 # mislukte migratie (stopt na een back-up, geen herstel, de draaiende stack blijft); geen
 # geheimen in de deploylogs.
@@ -184,12 +184,6 @@ printf '# verify-deploy: niet-gevolgde spec\n' >"$repo/.ai/features/proef/spec.m
 # Met een spatie in de naam: Git zet zo'n pad in de gewone status tussen aanhalingstekens.
 printf '# verify-deploy: notities\n' >"$repo/.ai/features/proef/losse notities.md"
 markdown() { cat "$repo/README.md" "$repo/.ai/features/proef/spec.md" "$repo/.ai/features/proef/losse notities.md" | cksum; }
-# Ook gewijzigde en genegeerde buildinvoer blijft buiten de vaste bronboom.
-printf 'ongeldige lokale Dockerfile\n' >"$repo/docker/frontend.Dockerfile"
-local_docker_before=$(cksum <"$repo/docker/frontend.Dockerfile")
-must mkdir -p "$repo/frontend/lokaal"
-printf 'lokale inhoud\n' >"$repo/frontend/lokaal/notes.md"
-printf '\nfrontend/lokaal/\n' >>"$repo/.gitignore"
 markdown_before=$(markdown)
 before=$(state)
 deploy "$repo" --check
@@ -221,36 +215,38 @@ say "Images:$after_images"
 [ "$before_ids" = "$after_ids" ] || fail "containers vervangen zonder nieuwe commit; vóór:$before_ids"
 [ "$before_images" = "$after_images" ] || fail "images gewijzigd zonder nieuwe commit; vóór:$before_images"
 [ "$(markdown)" = "$markdown_before" ] || fail "de deploy wijzigde README.md of de niet-gevolgde spec"
-[ "$(cksum <"$repo/docker/frontend.Dockerfile")" = "$local_docker_before" ] || fail "deploy wijzigde lokale buildinvoer"
-[ "$(cat "$repo/frontend/lokaal/notes.md")" = "lokale inhoud" ] || fail "deploy wijzigde genegeerde invoer"
-must rm -r "$repo/frontend/lokaal"
-must git -C "$repo" checkout --quiet -- docker/frontend.Dockerfile .gitignore
 must git -C "$repo" checkout --quiet -- README.md
 must rm -r "$repo/.ai/features/proef"
 say "Zonder nieuwe commit: zelfde containers en images; alleen back-up $made erbij; Markdown onaangeroerd"
 
 begin "Weigeringen wijzigen niets"
+# Alleen gecommitte deploy-invoer: een gewijzigd bestand en een genegeerd bestand.
+printf '\n# lokale deploy-invoer\n' >>"$repo/docker/frontend.Dockerfile"
+refused "gewijzigde deploy-invoer" "$repo"
+must git -C "$repo" checkout --quiet -- docker/frontend.Dockerfile
+path=frontend/lokaal/map/notes.md
+printf '%s\n' "$path" >>"$repo/.gitignore"
+must mkdir -p "$(dirname "$repo/$path")"
+printf 'lokale inhoud\n' >"$repo/$path"
+content_before=$(cksum <"$repo/$path")
+refused "genegeerd bestand in de deploy-invoer" "$repo"
+[ "$(cksum <"$repo/$path")" = "$content_before" ] || fail "weigering wijzigde $path"
+must rm -r "$repo/frontend/lokaal"
+must git -C "$repo" checkout --quiet -- .gitignore
 # Alleen main zoals op origin, vanuit de hoofdmap.
 must git -C "$repo" switch --quiet -c andere-branch
 refused "andere branch" "$repo"
 must git -C "$repo" switch --quiet main
 must git -C "$repo" branch --quiet -D andere-branch
 must git -C "$repo" commit --quiet --allow-empty -m "Lokale commit, niet gepusht"
-before=$(state)
-deploy "$repo" --check
-[ "$deploy_rc" -eq 0 ] || fail "lokale commit blokkeert de deployvoorcontrole"
-unchanged "voorcontrole met een ongepushte lokale commit"
+refused "afwijking van origin/main" "$repo"
 must git -C "$repo" reset --quiet --hard origin/main
 must git -C "$repo" worktree add --quiet -f "$linked" main
 refused "gekoppelde worktree" "$linked"
 must git -C "$repo" worktree remove --force "$linked"
 
 begin "Deploy na een nieuwe commit: nieuwe image, oude weg, geen resten"
-# Een nieuwe imageconfiguratie na alle RUN-stappen: wel een nieuwe image en
-# container, geen herexport van de grote CLI-laag voor alleen dit versiekenmerk.
-awk '/^EXPOSE 8000/ { print "LABEL nl.aimm.verify-deploy=\"nieuwe-commit\"" } { print }' \
-    "$repo/docker/backend.Dockerfile" >"$repo/artifacts/backend.Dockerfile"
-must mv "$repo/artifacts/backend.Dockerfile" "$repo/docker/backend.Dockerfile"
+printf '# verify-deploy: nieuwe commit\n' >>"$repo/backend/src/aimm/__init__.py"
 must git -C "$repo" commit --quiet -am "verify-deploy: nieuwe commit"
 must git -C "$repo" push --quiet origin main
 old_backend=$(image_id backend)
@@ -263,8 +259,6 @@ backups
 case $(new_backups) in aimm-*Z-manual.dump) ;; *) fail "geen nieuwe back-up bij de deploy" ;; esac
 new_backend=$(image_id backend)
 [ "$new_backend" != "$old_backend" ] || fail "backend-image niet vernieuwd"
-[ "$(docker inspect -f '{{index .Config.Labels "nl.aimm.verify-deploy"}}' "$(container_id api)")" = nieuwe-commit ] ||
-    fail "de nieuwe api draagt niet het versiekenmerk van de gepushte commit"
 [ "$(container_id api)" != "$old_api" ] || fail "api-container niet vervangen"
 run docker image inspect "$old_backend" && fail "oude backend-image $old_backend bestaat nog"
 say "Oude backend-image $old_backend verwijderd; nieuw: $new_backend"

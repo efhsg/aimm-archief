@@ -6,9 +6,10 @@
 # (dangling, label van het project) worden verwijderd, andere resten zijn een fout.
 #
 # Weigert zonder iets te wijzigen (exit 2, geen log) buiten de hoofdmap (een
-# gekoppelde worktree) of buiten branch main. Niet-gecommitte of niet-gevolgde
-# bestanden zijn geen reden om te weigeren: gebouwd wordt uit een vaste, gepushte
-# commit, standaard origin/main na git fetch. Lokale bestanden blijven onaangeroerd. Weigert ook
+# gekoppelde worktree), buiten branch main, met niet-gecommitte of niet-gevolgde
+# bestanden in de deploy-invoer, of als main afwijkt van origin/main na git fetch.
+# Deploy-invoer: de buildcontext uit .dockerignore (ook Markdown), compose.yaml en
+# alles onder docker/. Andere lokale bestanden blijven onaangeroerd. Weigert ook
 # als .env AIMM_BACKUP_DIR zet (alleen de echte instantie, main) en het databasevolume
 # niet bestaat op de bereikte Docker Engine: dan is het de verkeerde Engine (bijvoorbeeld
 # de host-Docker) en zou het script een lege aimm-dev starten. aimm-dev draait op de
@@ -25,26 +26,23 @@
 #
 # --check controleert alleen dezelfde voorwaarden (scripts/release.sh, vóór de merge):
 # exit 0 of de weigering met exit 2, zonder log, build, start, migratie of back-up. Het
-# bouwt niets en laat lokale wijzigingen ongemoeid.
+# eist niet dat main gelijk is aan origin/main; dat volgt bij de echte deploy na de push.
 #
-# Gebruik vanuit de hoofdmap: sh scripts/deploy.sh [--check] [--require-backup] [--commit <sha>]
+# Gebruik vanuit de hoofdmap: sh scripts/deploy.sh [--check] [--require-backup]
 set -u
 
 usage() {
-    echo "Gebruik: sh scripts/deploy.sh [--check] [--require-backup] [--commit <sha>]" >&2
+    echo "Gebruik: sh scripts/deploy.sh [--check] [--require-backup]" >&2
     exit 2
 }
 check_only=
 require_backup=
-deploy_ref=
-while [ "$#" -gt 0 ]; do
-    case $1 in
+for arg in "$@"; do
+    case $arg in
         --check) [ -z "$check_only" ] || usage; check_only=1 ;;
         --require-backup) [ -z "$require_backup" ] || usage; require_backup=1 ;;
-        --commit) [ -z "$deploy_ref" ] && [ "$#" -ge 2 ] || usage; deploy_ref=$2; shift ;;
         *) usage ;;
     esac
-    shift
 done
 
 # Alleen de .env van deze map bepaalt de Compose-variabelen: een geëxporteerde
@@ -76,11 +74,56 @@ common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
     refuse "$root is een gekoppelde worktree, niet de hoofdmap; draai het script in de hoofdmap"
 branch=$(git symbolic-ref -q --short HEAD)
 [ "$branch" = main ] || refuse "de hoofdmap staat op ${branch:-een losse HEAD}, niet op main"
+# Gedeelde definitie van deploy-invoer, ook voor release.sh via --check:
+# compose.yaml en docker/ plus de buildcontext. Verwerk de regels van de huidige
+# .dockerignore op volgorde, inclusief uitsluitingen binnen backend/ en frontend/.
+[ "$(grep -v -e '^#' -e '^[[:space:]]*$' .dockerignore 2>/dev/null | head -n 1)" = '*' ] ||
+    refuse ".dockerignore begint niet met *; de buildcontext is niet te bepalen"
+in_deploy_input() { # pad
+    case $1 in compose.yaml | compose.yaml/* | docker | docker/*) return 0 ;; esac
+    included=1
+    while IFS= read -r entry || [ -n "$entry" ]; do
+        case $entry in '' | \#*) continue ;; esac
+        take=0
+        case $entry in !*) take=1; entry=${entry#!} ;; esac
+        entry=${entry%/}
+        entry=${entry#/}
+        # Een regel geldt ook voor de kinderen van een gematchte map. **/ mag
+        # nul mappen matchen (bijvoorbeeld .env direct onder de contextroot).
+        candidate=$1
+        while :; do
+            # shellcheck disable=SC2254 # patroon uit .dockerignore
+            case $candidate in $entry) included=$take; break ;; esac
+            case $entry in
+                \*\*/*)
+                    # shellcheck disable=SC2254
+                    case $candidate in ${entry#**/}) included=$take; break ;; esac
+                    ;;
+            esac
+            case $candidate in */*) candidate=${candidate%/*} ;; *) break ;; esac
+        done
+    done <.dockerignore
+    [ "$included" -eq 1 ]
+}
+# Ook genegeerde bestanden tellen mee: Git-ignore begrenst de Dockercontext niet.
+# -z: paden letterlijk, zonder de aanhalingstekens die Git bij een spatie zet; een
+# regelovergang in een naam wordt \001, zodat elk pad één regel blijft.
+changes=$(git status --porcelain -z --untracked-files=all --ignored=traditional --no-renames | tr '\n\0' '\001\n' |
+    sed 's/^...//' |
+    while IFS= read -r path; do
+        in_deploy_input "$path" && printf '%s\n' "$path"
+    done)
+if [ -n "$changes" ]; then
+    printf '%s\n' "$changes" | head -n 20 >&2
+    refuse "niet-gecommitte of niet-gevolgde bestanden in de deploy-invoer (hierboven); commit of verplaats ze eerst"
+fi
 git fetch --quiet origin main || refuse "origin/main is niet op te halen (git fetch origin main)"
+head=$(git rev-parse HEAD)
 remote=$(git rev-parse --verify -q refs/remotes/origin/main) || refuse "geen origin/main na git fetch"
-deploy_commit=$(git rev-parse --verify -q "${deploy_ref:-$remote}^{commit}") || refuse "onbekende deploycommit"
-git merge-base --is-ancestor "$deploy_commit" "$remote" ||
-    refuse "deploycommit is niet gepusht op origin/main"
+if [ -z "$check_only" ] && [ "$head" != "$remote" ]; then
+    counts=$(git rev-list --left-right --count "$head...$remote")
+    refuse "main ($(git rev-parse --short "$head")) wijkt af van origin/main ($(git rev-parse --short "$remote")): ${counts%%[[:space:]]*} vóór, ${counts##*[[:space:]]} achter; pull of push eerst"
+fi
 [ -f .env ] || refuse "geen .env in $root; installeer eerst volgens de README"
 project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -n 1)
 [ -n "$project" ] || refuse "geen COMPOSE_PROJECT_NAME in .env"
@@ -95,7 +138,7 @@ if [ -n "$require_backup" ] && [ -z "$db_volume" ]; then
     refuse "--require-backup, maar het volume ${project}_db-data bestaat niet op de bereikte Docker Engine (DOCKER_HOST=${DOCKER_HOST:-standaard}); zonder database is er geen back-up"
 fi
 if [ -n "$check_only" ]; then
-    echo "Voorcontrole geslaagd: $project kan deployen vanaf commit $(git rev-parse --short "$deploy_commit")"
+    echo "Voorcontrole geslaagd: $project kan deployen vanaf main ($(git rev-parse --short HEAD))"
     exit 0
 fi
 
@@ -105,14 +148,6 @@ log="$root/artifacts/deploy-$started.log"
 (set -C && : >"$log") 2>/dev/null || refuse "log $log bestaat al: er is in dezelfde seconde een andere deploy gestart"
 
 # --- Vanaf hier wijzigt het script de instantie; elke fout stopt met de back-up erbij.
-# Eén gecommitte bronboom voor Compose en alle builds; latere commits en lokaal werk
-# in de hoofdmap kunnen deze bron niet veranderen. De .env blijft buiten de bronboom.
-deploy_tree=$(mktemp -d "$root/artifacts/.deploy-source.XXXXXX") || refuse "kan geen bronmap maken"
-trap 'rm -rf -- "$deploy_tree"' EXIT
-git archive --format=tar --output="$deploy_tree/source.tar" "$deploy_commit" || refuse "kan deploycommit niet exporteren"
-tar -xf "$deploy_tree/source.tar" -C "$deploy_tree" || refuse "kan deploybron niet uitpakken"
-rm -f "$deploy_tree/source.tar"
-
 out="$root/artifacts/.deploy-$started.out"
 rc_file="$root/artifacts/.deploy-$started.rc"
 step=0
@@ -128,7 +163,7 @@ stamp() {
     done | tee -a "$log"
 }
 
-dc() { docker compose -f "$deploy_tree/compose.yaml" --project-directory "$deploy_tree" -p "$project" --env-file "$root/.env" "$@"; }
+dc() { docker compose -f "$root/compose.yaml" --project-directory "$root" -p "$project" --env-file "$root/.env" "$@"; }
 
 fail() {
     say "DEPLOY MISLUKT in stap $step: $*"
@@ -139,7 +174,7 @@ fail() {
     say "Log: $log"
     exit 1
 }
-trap 'rm -f "$out" "$rc_file"; rm -rf -- "$deploy_tree"' EXIT
+trap 'rm -f "$out" "$rc_file"' EXIT
 trap 'fail "afgebroken"' HUP INT TERM
 
 begin() {
@@ -162,7 +197,7 @@ must() { run "$@" || fail "exitstatus $rc voor: $*"; }
 sql() { dc exec -T db sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$1"; }
 
 say "AIMM deploy van $project; log: $log"
-say "Commit $(git log -1 --format='%h %s' "$deploy_commit") (gepusht op origin/main)"
+say "Commit $(git log -1 --format='%h %s') (gelijk aan origin/main)"
 
 begin "Back-up via de back-updienst"
 if [ -z "$db_volume" ]; then
@@ -243,5 +278,5 @@ dangling=$(docker images -q --filter dangling=true --filter "label=com.docker.co
 [ -z "$dangling" ] || fail "de stack draait op de nieuwe stand, maar oude images zijn niet verwijderd: $dangling"
 must docker images --filter "reference=$project-*" --format '{{.Repository}} {{.ID}} {{.CreatedSince}}'
 
-say "DEPLOY GESLAAGD: $project op $(git rev-parse --short "$deploy_commit"); back-up: $backup_note"
+say "DEPLOY GESLAAGD: $project op $(git rev-parse --short HEAD); back-up: $backup_note"
 say "Log: $log"
