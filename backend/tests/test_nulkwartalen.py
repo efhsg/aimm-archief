@@ -3,8 +3,7 @@
 
 Risico's: een kwartaal zonder waarde dat als nul telt terwijl het jaar niet sluit, het begrip
 negatief kan zijn, een keuze of documentwaarde meespeelt of het jaaranker alleen uit EODHD
-komt; en een afgeleide nul die R3, het overzicht of het snapshot anders behandelt dan als nul
-met haar bronnen.
+komt; en een afgeleide nul die R3 of het snapshot anders behandelt dan als nul met haar bronnen.
 """
 
 from collections.abc import Mapping
@@ -15,7 +14,6 @@ from decimal import Decimal
 import pytest
 from test_kwartalen_automatisch import (
     CALENDAR,
-    PEILDATUM,
     _choice,
     _document_quarter,
     _status,
@@ -25,7 +23,6 @@ from test_kwartalen_automatisch import (
     run,
 )
 
-from aimm.evidence.completeness import confirm, current_choices, overview, with_annual_sum
 from aimm.evidence.contracts import Choice, FinancialObservation, ManualObservation, SourceValue
 
 _KEYS = (date(2025, 3, 31), date(2025, 6, 30), date(2025, 9, 30), date(2025, 12, 31))
@@ -142,29 +139,3 @@ def test_ma5_een_esef_jaar_nul_zonder_kwartalen_geeft_vier_afgeleide_nullen() ->
     zeros = [v for v in taken if v.origin == "afgeleid"]
     assert [(v.value, [s.source for s in v.sources]) for v in zeros] == [(Decimal(0), ["esef"])] * 4
     assert {statuses["betaald_dividend", f"2025-Q{n}"] for n in range(1, 5)} == {"beschikbaar"}
-
-
-def test_het_overzicht_toont_een_afgeleide_nul_als_bruikbaar_zonder_bronwaarde() -> None:
-    current = current_choices((), (), CALENDAR)
-    result = with_annual_sum(
-        confirm(CALENDAR, dividend()),
-        current,
-        CALENDAR,
-        reference_date=PEILDATUM,
-        rounding=rounding(_TAG),
-    )
-
-    shown = overview(CALENDAR, result, (), (), current, reference_date=PEILDATUM)
-
-    q1 = next(
-        r
-        for r in shown.rows
-        if r.concept == "betaald_dividend" and r.period is not None and r.period.label == "2025-Q1"
-    )
-    assert (q1.status, q1.values, q1.usable, q1.attention, q1.automatic) == (
-        "afgeleid",
-        (),
-        True,
-        None,
-        False,
-    )

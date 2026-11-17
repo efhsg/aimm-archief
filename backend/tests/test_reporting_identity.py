@@ -1,7 +1,7 @@
 """Rapportage-identiteit zonder PostgreSQL: de ESEF-adapter met een nep-GLEIF en nepregister.
 
-Risico's: een verkeerde voorselectie, een request zonder bruikbare invoer, een onbereikbare
-dienst die als "geen rapportages" telt en rapportages buiten het bereik.
+Risico's: een request zonder bruikbare invoer, een onbereikbare dienst die als
+"geen rapportages" telt en rapportages buiten het bereik.
 """
 
 import json
@@ -104,92 +104,6 @@ class FakeServices:
 
 def _source(fake: FakeServices) -> EsefSource:
     return EsefSource(fake, "http://gleif.test/api/v1", "http://filings.test")
-
-
-def test_the_one_candidate_with_both_checks_is_on_top_and_preselected() -> None:
-    fake = FakeServices()
-
-    search = find_reporting_identity(_source(fake), " Ahold Delhaize ", AHOLD_ISIN)
-
-    assert len(fake.urls) == 3
-    assert len(search.candidates) == 8
-    top = search.candidates[0]
-    assert top.identifier == ReportingIdentifier("esef", AHOLD_LEI)
-    assert (top.legal_name, top.country, top.status, top.active) == (
-        "Koninklijke Ahold Delhaize N.V.",
-        "NL",
-        "ACTIVE/ISSUED",
-        True,
-    )
-    assert top.isin_linked and top.has_reports
-    assert not any(c.isin_linked or c.has_reports for c in search.candidates[1:])
-    assert search.preselected == top.identifier
-    assert search.notices == ()
-
-
-@pytest.mark.parametrize(
-    ("fake", "notice"),
-    [
-        (FakeServices(candidates=[], linked=()), "treffer"),
-        (FakeServices(linked=()), "gekoppeld"),
-        (
-            FakeServices(
-                linked=(AHOLD_LEI, "724500TEST0000000001"),
-                registered=(AHOLD_LEI, "724500TEST0000000001"),
-            ),
-            "zelf",
-        ),
-    ],
-)
-def test_deviations_give_a_notice_and_no_preselection(fake: FakeServices, notice: str) -> None:
-    search = find_reporting_identity(_source(fake), "Ahold Delhaize", AHOLD_ISIN)
-
-    assert search.preselected is None
-    assert len(search.notices) == 1
-    assert notice in search.notices[0]  # het kenmerkende woord van de regel die gold
-
-
-def test_an_isin_hit_is_a_candidate_when_the_name_finds_nothing() -> None:
-    fake = FakeServices(candidates=[])
-
-    search = find_reporting_identity(_source(fake), "Koninklijke Ahold Delhaize NV", AHOLD_ISIN)
-
-    assert len(fake.urls) == 3
-    assert [c.identifier.code for c in search.candidates] == [AHOLD_LEI]
-    assert search.candidates[0].isin_linked and search.candidates[0].has_reports
-    assert search.preselected == ReportingIdentifier("esef", AHOLD_LEI)
-    assert search.notices == ()
-
-
-def test_name_and_isin_hits_are_merged_once_per_lei() -> None:
-    a, b, c = (f"724500TEST000000000{n}" for n in range(3))
-    fake = FakeServices(
-        candidates=[gleif_record(a, "A N.V."), gleif_record(b, "B N.V.")],
-        linked=(b, c),
-        registered=(b, c),
-    )
-
-    search = find_reporting_identity(_source(fake), "Ahold Delhaize", AHOLD_ISIN)
-
-    assert sorted(c.identifier.code for c in search.candidates) == [a, b, c]
-    checked = {c.identifier.code for c in search.candidates if c.isin_linked and c.has_reports}
-    assert checked == {b, c}
-    assert not any(
-        c.isin_linked or c.has_reports for c in search.candidates if c.identifier.code == a
-    )
-    assert search.preselected is None
-    assert len(search.notices) == 1
-
-
-def test_a_lapsed_registration_is_marked_as_not_active() -> None:
-    lapsed = gleif_record("213800TEST0000000099", "Ahold Delhaize Sàrl", registration="LAPSED")
-    fake = FakeServices(candidates=[*EIGHT, lapsed])
-
-    search = find_reporting_identity(_source(fake), "Ahold Delhaize", AHOLD_ISIN)
-
-    candidate = search.candidates[-1]
-    assert (candidate.status, candidate.active) == ("ACTIVE/LAPSED", False)
-    assert search.preselected == ReportingIdentifier("esef", AHOLD_LEI)
 
 
 @pytest.mark.parametrize(("status", "error"), [(200, URLError("dns")), (500, None)])

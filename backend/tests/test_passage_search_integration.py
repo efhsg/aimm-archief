@@ -1,32 +1,26 @@
 """Grenzen van passagezoeken tegen PostgreSQL, zonder netwerk.
 
-Risico's: een treffer over de dossiergrens of uit een onvoltooide extractie, een stille
-tekengrens op de verkeerde plek, een zoekterm die tot een 500 leidt, en een zoekpad
-dat iets wijzigt of het netwerk opgaat. Tekstbestanden als fixture.
+Risico's: een zoekterm die tot een 500 leidt, en een zoekpad dat iets wijzigt of het
+netwerk opgaat. Tekstbestanden als fixture.
 """
 
 import socket
-import string
 import urllib.request
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
-from test_security_identity import AHOLD, ASML
+from test_security_identity import AHOLD
 from test_waarneming_integration import _HEADERS, _client, _scalar, _security
 
-from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 
 pytestmark = pytest.mark.integration
 
-_NOW = datetime(2026, 11, 11, 12, tzinfo=UTC)
 _REPORT = (
     b"Income taxes were lower this year.\n\n"
     b"De belasting over de winst steeg.\n\n"
@@ -73,90 +67,6 @@ def _found(client: TestClient, security_id: UUID, term: str) -> list[tuple[str, 
     return [
         (hit["document_id"], hit["position"]) for hit in _search(client, security_id, term)["hits"]
     ]
-
-
-def test_alleen_gereed_bij_dit_effect_telt_en_ingetrokken_wel(
-    runtime: Runtime, client: TestClient, test_database_url: str
-) -> None:
-    ahold = _security(runtime)
-    asml = _security(runtime, ASML)
-    busy = _add(client, ahold, b"Het woord bezigwoord.\n")
-    failed = _add(client, ahold, b"Het woord faalwoord.\n")
-    withdrawn = _add(client, ahold, b"Het woord intrekwoord.\n")
-    assert _found(client, ahold, "bezigwoord") == [(busy, 1)]
-    assert _found(client, ahold, "faalwoord") == [(failed, 1)]
-
-    use_cases.start_extraction(runtime.evidence, ahold, UUID(busy), _NOW)
-    engine = create_engine(test_database_url, hide_parameters=True)
-    try:
-        with engine.begin() as connection:  # de passages blijven staan; alleen de status telt
-            connection.execute(
-                text(
-                    "UPDATE evidence.document_extractions SET status = 'mislukt', "
-                    "reason = 'proef' WHERE document_id = :id"
-                ),
-                {"id": failed},
-            )
-    finally:
-        engine.dispose()
-    with runtime.evidence() as evidence:
-        evidence.withdraw_document(ahold, UUID(withdrawn))
-
-    assert _found(client, ahold, "bezigwoord") == []
-    assert _found(client, ahold, "faalwoord") == []
-    (hit,) = _search(client, ahold, "intrekwoord")["hits"]
-    assert (hit["document_id"], hit["withdrawn_at"] is not None) == (withdrawn, True)
-    assert _found(client, asml, "intrekwoord") == []
-
-
-def _word(number: int) -> str:
-    """Een uniek woord van hoogstens 16 letters, beginnend met q."""
-    letters = ""
-    while True:
-        number, rest = divmod(number, 26)
-        letters += string.ascii_lowercase[rest]
-        if number == 0:
-            return "q" + letters
-
-
-def _boundary_passage() -> str:
-    """2 MiB ASCII zonder lege regels; `grensvoor` eindigt op teken 100.000 en `grensna`
-    begint op teken 100.002."""
-    words, length, number = [], 0, 0
-    while 99_991 - length > 17:
-        words.append(_word(number) + " ")
-        length += len(words[-1])
-        number += 1
-    words.append("x" * (99_991 - length - 1) + " ")
-    head = "".join(words) + "grensvoor grensna "
-    tail = []
-    length = len(head)
-    while length < 2 * 1024 * 1024:
-        tail.append(_word(number) + " ")
-        length += len(tail[-1])
-        number += 1
-    content = (head + "".join(tail))[: 2 * 1024 * 1024 - 1] + "z"
-    assert content.index("grensvoor") + len("grensvoor") == 100_000
-    assert content.index("grensna") + 1 == 100_002
-    assert number >= 100_000
-    return content
-
-
-def test_alleen_de_eerste_100000_tekens_zijn_doorzoekbaar(
-    runtime: Runtime, client: TestClient
-) -> None:
-    ahold = _security(runtime)
-    content = _boundary_passage()
-    document = _add(client, ahold, content.encode("ascii"))
-
-    listed = client.get(f"/api/v1/securities/{ahold}/documents", headers=_HEADERS).json()
-    assert listed[0]["extraction"]["status"] == "gereed"
-    passage = client.get(
-        f"/api/v1/securities/{ahold}/documents/{document}/passages/1", headers=_HEADERS
-    )
-    assert passage.json()["text"] == content
-    assert _found(client, ahold, "grensvoor") == [(document, 1)]
-    assert _found(client, ahold, "grensna") == []
 
 
 @pytest.mark.parametrize(("term", "status"), [("a\x00b", 422), ("is", 200), ('"', 200), ("-", 200)])

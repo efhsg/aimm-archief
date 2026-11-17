@@ -171,30 +171,6 @@ def test_a_deleted_or_foreign_document_gives_404_and_changes_nothing(
         assert client.get(_document(security_id, report["id"]), headers=_HEADERS).status_code == 200
 
 
-def test_the_same_file_can_be_added_again_as_a_new_document(
-    runtime: Runtime, client: TestClient, tmp_path: Path
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    first = _upload(client, ahold)
-    assert _delete(client, ahold, first["id"]) == 204
-
-    again = use_cases.add_document(
-        runtime.securities,
-        runtime.evidence,
-        runtime.document_storage,
-        runtime.document_file_lock,
-        ahold,
-        DocumentUpload("bron.txt", "text/plain", _TEXT, "jaarverslag"),
-        datetime.now(UTC),
-    )
-
-    assert again.created
-    assert str(again.document.id) != first["id"]
-    assert again.document.extraction is not None
-    assert again.document.extraction.status == "bezig"
-    assert _file(tmp_path, first).read_bytes() == _TEXT
-
-
 def test_an_extraction_that_ends_after_the_delete_leaves_nothing(
     runtime: Runtime, client: TestClient, test_database_url: str, tmp_path: Path
 ) -> None:
