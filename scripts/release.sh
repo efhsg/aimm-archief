@@ -80,7 +80,6 @@ stamp() {
 
 refuse() {
     say "Geweigerd: $*"
-    say "Er is niets gewijzigd."
     say "Log: $log"
     exit 2
 }
@@ -250,9 +249,6 @@ merge_main() { # vaste commit, bericht
     say "Merge-commit $merge_sha"
 }
 
-merge_main "$remote" "Voeg origin/main in voor de release"
-head=$(git rev-parse HEAD)
-
 # Doel: de commit die in main moet zitten en live moet staan.
 target=
 if [ "$mode" = branch ]; then
@@ -264,7 +260,8 @@ if [ "$mode" = branch ]; then
 else
     merge=$(git rev-parse --verify -q "$arg^{commit}") || refuse "onbekende commit $arg"
     git rev-parse --verify -q "$merge^2" >/dev/null || refuse "$(short "$merge") is geen merge"
-    git merge-base --is-ancestor "$merge" "$head" || refuse "merge $(short "$merge") zit niet in main"
+    git merge-base --is-ancestor "$merge" "$head" ||
+        git merge-base --is-ancestor "$merge" "$remote" || refuse "merge $(short "$merge") zit niet in main"
     migrations=$(git diff --name-only "$merge^1" "$merge" -- backend/migrations/versions/)
     if [ -n "$migrations" ]; then
         printf '%s\n' "$migrations" | stamp
@@ -274,15 +271,24 @@ else
     [ -z "$target" ] || say "main bevat al revert $(short "$target") van merge $(short "$merge")"
 fi
 
+# Eerst argument en eventuele migratiebeperking valideren, pas dan main bijwerken.
+merge_main "$remote" "Voeg origin/main in voor de release"
+head=$(git rev-parse HEAD)
+if [ "$mode" = revert ]; then
+    target=$(git log -1 --format=%H --grep="This reverts commit $merge" "$merge..$head")
+fi
+
 # Alleen onze eigen, nog actuele merge terugzetten. Een gelijktijdige commit
 # mag bij een rode controle of geweigerde push nooit worden verwijderd.
 undo() {
     if [ -n "$merge_sha" ] && [ -n "$rollback_base" ] &&
+        git fetch --quiet origin main &&
+        ! git merge-base --is-ancestor "$merge_sha" refs/remotes/origin/main &&
         git update-ref refs/heads/main "$rollback_base" "$merge_sha" 2>/dev/null; then
         git read-tree -u -m "$merge_sha" "$rollback_base" || fail "$* index niet teruggezet"
         fail "$* Eigen lokale merge ongedaan; eerder werk behouden."
     fi
-    fail "$* main is inmiddels gewijzigd; commits en lokaal werk blijven behouden."
+    fail "$* main is gewijzigd of de merge is al gepusht; commits en lokaal werk blijven behouden."
 }
 
 check_and_push() {
