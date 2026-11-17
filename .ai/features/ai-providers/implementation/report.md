@@ -195,3 +195,31 @@ met de image bewezen.
 
 Zelfcontrole: 1 punt hersteld (Compleet: ook de Codex-aanroepen en `--version` kregen de
 volledige api-omgeving, niet alleen de Claude-proef).
+
+## Herstelronde 3
+
+- **R3-F1** (regel: het CLI-proces krijgt alleen zijn eigen login als geheim).
+  `scripts/update-ai-clis.sh` startte `codex --version` en `claude --version` met de volledige
+  omgeving van de dienst api. Nu draait elke versiecontrole in de container met
+  `env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=<lege tijdelijke map>`, dezelfde `PATH` als de
+  adapters. `--version` vraagt geen login, dus het proces krijgt geen enkel geheim, ook geen
+  Claude-token. Andere CLI-aanroepen in scripts: alleen in de live-proef, die al een vaste
+  omgeving gebruikt (herstelronde 2).
+- **R3-F2** (regel: het externe loginvolume hoort alleen bij Codex). De live-proef zette
+  `AIMM_CODEX_VOLUME=aimm-codex` en `AIMM_CODEX_EXTERNAL=true` altijd. Nu alleen bij `--login`
+  of als Codex in de gekozen providers staat; anders wist het script beide variabelen en
+  gebruikt het project zijn eigen lege volume (`compose.yaml`), dat de opruiming meeneemt.
+  `codex --version` voor de versieregel werkt ook op dat lege volume.
+
+| Commando | Exit / resultaat | Log |
+|---|---|---|
+| `sh -n` op beide scripts | 0 | — |
+| Versie-aanroep uit `update-ai-clis.sh` met een stub die `env` toont, met `SECRET` en `DATABASE_URL` in de omgeving | 0; omgeving alleen `HOME` (tijdelijk), `PATH` (en `PWD` van de stub-shell) | — |
+| Volumekeuze uitgevoerd voor `proef codex claude`, `proef claude`, `login`, `keep codex` | extern, eigen, extern, extern | — |
+| `sh scripts/verify-select.sh HEAD` | alleen `sh scripts/check.sh` (servercontrole) | — |
+
+Niet gedraaid: de live-proef (acceptatiefase) en `update-ai-clis.sh` (alleen in de hoofdmap,
+na de release). Dat de versie-aanroep in de draaiende api werkt, is dus niet met de image
+bewezen. Geen nieuwe test: het gaat om beheerscripts, geen kernregel met een testlaag.
+
+Zelfcontrole: geen.

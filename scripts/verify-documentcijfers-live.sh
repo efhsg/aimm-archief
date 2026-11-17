@@ -27,8 +27,9 @@
 #   `gereed` als `is_error` onwaar en `permission_denials` leeg is (de adapter);
 # en tot slot dat geen sleutel of token in een log staat.
 # Weigert zonder EODHD_API_KEY in de omgeving, bij Codex zonder het volume aimm-codex en bij
-# Claude zonder CLAUDE_CODE_OAUTH_TOKEN. Sleutel en token gaan alleen via de omgeving: de
-# sleutel met `-e EODHD_API_KEY` naar de importcontainer, het token naar de dienst api.
+# Claude zonder CLAUDE_CODE_OAUTH_TOKEN. Alleen met Codex (of --login) koppelt het dat volume.
+# Sleutel en token gaan alleen via de omgeving: de sleutel met `-e EODHD_API_KEY` naar de
+# importcontainer, het token naar de dienst api.
 #
 # Gebruik:
 #   sh scripts/verify-documentcijfers-live.sh --login
@@ -94,10 +95,15 @@ EODHD_API_KEY=$live_key
 CLAUDE_CODE_OAUTH_TOKEN=$live_token
 export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN
 unset AIMM_AI_PROVIDER AIMM_CLAUDE_MODEL AIMM_CODEX_VERSION AIMM_CLAUDE_VERSION
-# Het externe loginvolume in plaats van het lege volume van het project (compose.yaml).
-AIMM_CODEX_VOLUME=$codex_volume
-AIMM_CODEX_EXTERNAL=true
-export AIMM_CODEX_VOLUME AIMM_CODEX_EXTERNAL
+# Het externe loginvolume in plaats van het lege volume van het project (compose.yaml), alleen
+# voor --login en als Codex leest; met alleen Claude gebruikt het project zijn eigen lege
+# volume, zodat een Engine zonder aimm-codex volstaat.
+unset AIMM_CODEX_VOLUME AIMM_CODEX_EXTERNAL
+case "$mode $providers " in login* | *" codex "*)
+    AIMM_CODEX_VOLUME=$codex_volume
+    AIMM_CODEX_EXTERNAL=true
+    export AIMM_CODEX_VOLUME AIMM_CODEX_EXTERNAL
+esac
 # Elke CLI draait met een vaste, minimale omgeving, zoals in de adapters: alleen PATH, een HOME
 # en de eigen login. Zo krijgt het CLI-proces geen DATABASE_URL, AIMM_API_KEY of EODHD-sleutel
 # uit de omgeving van de dienst api (beschermde invariant).

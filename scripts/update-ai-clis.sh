@@ -39,5 +39,11 @@ echo "AIMM_AI_CLI_REFRESH=$refresh staat in .env."
 
 sh scripts/deploy.sh
 echo "CLI-versies in de api:"
-docker compose exec -T api codex --version
-docker compose exec -T api claude --version
+# Elke CLI draait met een vaste, minimale omgeving: alleen PATH en een lege tijdelijke HOME,
+# zonder DATABASE_URL, AIMM_API_KEY, EODHD-sleutel of Claude-token uit de omgeving van de
+# dienst api (beschermde invariant). `--version` heeft geen login nodig.
+for cli in codex claude; do
+    docker compose exec -T api sh -c \
+        'home=$(mktemp -d) && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$home" "$1" --version; rc=$?; rm -rf "$home"; exit $rc' \
+        sh "$cli"
+done
