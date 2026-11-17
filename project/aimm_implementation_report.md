@@ -3541,4 +3541,11 @@ een andere sessie.
 Het [featureverslag](../.ai/features/verify-versnelling/implementation/report.md) bevat
 het bouwbewijs, de letterlijke review van Claude Code / claude-opus-5-5, de triage en
 het herstelbewijs. Dat verslag blijft de bron; dit projectverslag verwijst ernaar.
-Specificatiebesluiten, afronding, merge en deploy staan nog open.
+Beide specificatiebesluiten zijn verwerkt na Erwins keuze "Beide corrigeren".
+Afgerond op de branch na de expliciete opdracht van Erwin om dit in deze chat te doen.
+De selectorcorrectie staat in `fb6d4ab`; alleen documentatie en instructies volgen.
+Bestaand bewijs hergebruikt: `sh scripts/check.sh`, exit 0
+(`artifacts/check-verify-versnelling-r2.log`); `sh scripts/verify-release.sh`, exit 0
+op `176c486` (`artifacts/verify-release-20261117T172748Z.log`). De releasecode is
+sindsdien ongewijzigd. Selectieproeven, integratie- en livebewijs staan in het
+featureverslag. Geen tests herhaald bij afronding. Eigenaarakkoord, merge en deploy open.

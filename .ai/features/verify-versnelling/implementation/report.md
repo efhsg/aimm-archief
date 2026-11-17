@@ -2,7 +2,7 @@
 
 De eerste bouwronde hieronder is historisch. De review op `82c7172` vond een verloren
 controle in de rode releaseproef; de eerdere claim dat alle controles behouden waren
-was onjuist. Het herstel en actuele bewijs staan onder Herstelronde R1.
+was onjuist. Het herstel en actuele bewijs staan onder Herstelronde R1 en R2.
 
 Datum: 17 november 2026. Opdracht: [spec](../spec.md).
 Branch: `feature/verify-versnelling`. Geteste codecommit:
@@ -271,3 +271,80 @@ Geen containers, volumes, netwerken of images van aimm-verify-20261117t172748z-b
 Eerder bewijs voor de bibliotheeksplitsing, integratiesuite en live-proef blijft geldig:
 deze herstelronde verandert die code niet. R1-F1 en R1-F3 zijn hersteld; R1-F2 en de
 tekst van acceptatiestap 1 wachten op het gebruikersbesluit. Er volgt geen tweede review.
+
+## Herstelronde R2 — beide specificatiebesluiten verwerkt
+
+Erwin koos in deze chat **"Beide corrigeren"**. Daarmee vervalt de eerdere afwijzing
+van het voorstel bij R1-F2 onder het oude contract. Beide tegenstrijdigheden zijn opgelost:
+
+- `scripts/verify-select.sh` bevat geen integratieregel meer voor `verify-live-lib.sh`.
+  Meetbare acceptatie en `.claude/rules/testing.md` noemen hiervoor alleen Laag 1 en
+  de tonende opruimrun, in overeenstemming met Resultaat 2.
+- Acceptatietest eigenaar, stap 1, verwacht voor deze eenmalige splitsing Laag 1 en
+  alle acht niet-live controles. De afzonderlijke proef op alleen de live-bibliotheek
+  bewijst de smallere selectie voor latere wijzigingen.
+- Spec, todo en projectverslag melden dat de specificatiebesluiten verwerkt zijn.
+  Het todo-item blijft open tot afronding, merge en deploy.
+
+Zelfcontrole R2: 1 punt hersteld (Consistent: bij acceptatiestap 3 staat nu expliciet
+`--max-age 0`, zoals in het bestaande bewijs; anders laat de standaardgrens van twee uur
+het net bewaarde project staan). Resultaat, meetbare acceptatie, eigenaarstest en testregel
+zijn samen nagelopen. Het faalgeval van een onbekend verify-script blijft afgedekt.
+
+Herstelbasis: `caa824d`, vastgelegd in `artifacts/verify-versnelling-r2-base-sha`.
+De herstel-selectie bevat uitsluitend `sh scripts/check.sh`.
+
+| Commando | Exit | Log / uitkomst |
+|---|---:|---|
+| `sh scripts/verify-select.sh caa824d` | 0 | `artifacts/verify-versnelling-r2-selection.log`: alleen `check.sh` |
+| `sh scripts/verify-select.sh main` | 0 | `artifacts/verify-versnelling-r2-owner-selection.log`: `check.sh` en alle acht niet-live controles |
+| `python3 artifacts/verify-selector-cases-r2.py` | 0 | `artifacts/verify-selector-cases-r2.log`: alleen live-bibliotheek → `check.sh` en `verify-cleanup.sh`; kern → alle acht; live-script → alleen `check.sh`; onbekend script laat `--check` terecht falen |
+
+`scripts/verify-release.sh`, de gedeelde kern, de live-bibliotheek, de live-proeven en
+de opruimer zijn ongewijzigd sinds het geteste herstel in `176c486`. De eerdere
+release-, integratie- en live-resultaten blijven geldig. Geen laag-2-proef geselecteerd
+of opnieuw gedraaid.
+
+Het bestaande resultaat van Laag 1 is teruggelezen, zonder nieuwe uitvoering:
+`artifacts/check-verify-versnelling-r2.result` bevat `exit=0` en
+`artifacts/check-verify-versnelling-r2.log` eindigt met `LAAG 1 GESLAAGD`.
+
+## Minder herhaling bij bouwen en afronden
+
+Op verzoek van Erwin zijn de instructies voor bouwen, triage, review en afronden
+gelijkgetrokken met `testing.md` → Bestaand bewijs eerst. Tussencommits en alleen
+Markdown vragen geen testrun. Afronden controleert eerst bestaande logs; triage
+selecteert vanaf de herstelbasis. Het vaste `check.sh` in de selectoruitvoer is
+geen opdracht om een geslaagde controle opnieuw te draaien. De servercontroles,
+CI en de controle van het mergeresultaat blijven gelden.
+
+Alle wijzigingen in deze beurt zijn Markdown. Geen tests of verify-proeven gestart.
+
+## Afronding op de branch
+
+Erwin gaf na de melding over het chateigenaarschap expliciet opdracht om de wijzigingen
+hier af te ronden. Daarmee is voor deze afronding afgeweken van de lokale eis om de
+oorspronkelijke chat te gebruiken. De registratie van de worktree is niet gewijzigd.
+
+De open selectorcorrectie is vastgelegd in codecommit
+`fb6d4ab552c1fda9a076b473733a043fff11f25b` (`git commit`, exit 0, normale hooks).
+R2 testte deze selector vóór de commit; er is sindsdien geen code gewijzigd.
+Het vastleggen van dezelfde code vraagt geen herhaling. De vervolgwijzigingen
+zijn uitsluitend Markdown.
+
+| Bestaand bewijs | Geteste versie | Exit | Log onder `artifacts/` |
+|---|---|---:|---|
+| `sh scripts/check.sh` | R2-werkboom na `caa824d`, selector nu vastgelegd in `fb6d4ab` | 0 | `check-verify-versnelling-r2.log`, exitstatus in `check-verify-versnelling-r2.result` |
+| `python3 artifacts/verify-selector-cases-r2.py` | Dezelfde R2-selector | 0 | `verify-selector-cases-r2.log` |
+| `sh scripts/verify-release.sh` | `176c486`, releasecode ongewijzigd | 0 | `verify-release-20261117T172748Z.log`, samenvatting in `verify-release-r1-summary.log` |
+
+De overige geselecteerde controles en de eigenaarstest met `--keep` en opruimen
+zijn al bewezen onder Uitvoering en Selectie en bewaren. De betreffende code is
+ongewijzigd; deze resultaten blijven geldig. Geen tests, builds of live-proeven
+gestart bij afronding. De Markdown-verwijzingen en de diff worden gecontroleerd;
+de uitkomst staat in `artifacts/finalize-verify-versnelling.log`.
+
+Zelfcontrole: geen aanvullende codepunten; de selectorspecificatie en de
+instructies voor bewijshergebruik zijn consistent met het herstel. De externe
+review en triage zijn verwerkt; er volgt geen tweede review.
+Eigenaarakkoord, merge, push en deploy staan open. Het todo-item blijft daarom open.

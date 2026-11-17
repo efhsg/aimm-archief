@@ -106,7 +106,10 @@ je niet opnieuw, tenzij de wijziging die controle omzeilt of verzwakt.
 
 Controleer in `project/aimm_implementation_report.md` of de bouwer voor de
 eindcommit `check.sh` en de benodigde `verify-*.sh` heeft vastgelegd: commando,
-exitstatus en logpad. Ontbrekend of verouderd bewijs is geen codedefect: noem het
+exitstatus en logpad. Hergebruik volgt
+[Bestaand bewijs eerst](../rules/testing.md#bestaand-bewijs-eerst): een ander
+commitnummer of alleen Markdown maakt bewijs niet verouderd.
+Ontbrekend of verouderd bewijs is geen codedefect: noem het
 onder **Open vóór merge**. Draai zelf geen controles; de review is een controle
 van de code.
 

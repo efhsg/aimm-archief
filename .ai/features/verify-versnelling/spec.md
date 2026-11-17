@@ -1,8 +1,8 @@
 # Verify-versnelling — smallere selectie en minder Laag 1 in verify-release
 
 **Sluit:** geen productacceptatie-ID; onderhoud van de ontwikkelwerkwijze.
-**Status:** review ontvangen; herstelronde R1 op de branch. Specificatiebesluiten en eigenaarakkoord open.
-Zie het [verslag](implementation/report.md), inclusief de tegenstrijdigheid in acceptatiestap 1.
+**Status:** afgerond op de branch; reviewherstel en beide specificatiebesluiten verwerkt. Eigenaarakkoord, merge en deploy open.
+Zie het [verslag](implementation/report.md).
 **Afhankelijkheid:** start pas nadat Loop #167 (`delivery/run-167-rapporten-zoeken-nazorg`)
 op `main` staat. Die branch voegt `keep_project` toe aan `scripts/verify-lib.sh`.
 
@@ -40,8 +40,9 @@ Het scenario "check.sh rood" gebruikt al een gecommitte stub.
    Alleen `verify-*-live.sh` laadt dat bestand. `verify-lib.sh` bevat alleen wat
    niet-live scripts of `verify-cleanup.sh` nodig hebben.
 2. **Selector.** `scripts/verify-select.sh` selecteert bij een wijziging aan het nieuwe
-   bestand alleen `verify-cleanup` (tonende run), omdat live-scripts nooit automatisch
-   draaien. Een wijziging aan `verify-lib.sh` selecteert zoals nu alle niet-live scripts.
+   bestand naast `check.sh` alleen `verify-cleanup` (tonende run), omdat live-scripts
+   nooit automatisch draaien. Een wijziging aan `verify-lib.sh` selecteert zoals nu
+   alle niet-live scripts.
    `verify-select.sh --check` kent het nieuwe bestand als uitzondering, net als
    `verify-lib.sh`.
 3. **Eén echte Laag 1 in verify-release.** Alleen het scenario "Geslaagde release" draait
@@ -54,7 +55,7 @@ Het scenario "check.sh rood" gebruikt al een gecommitte stub.
 ## Meetbare acceptatie
 
 - `sh scripts/verify-select.sh <base>` met als enige wijziging het nieuwe live-bestand
-  drukt `check.sh`, `test` en `verify-cleanup` af, en geen ander verify-script.
+  drukt uitsluitend `check.sh` en `verify-cleanup` af.
 - Met als enige wijziging `scripts/verify-lib.sh` drukt het alle niet-live scripts af,
   zoals nu.
 - `sh scripts/verify-select.sh --check` slaagt.
@@ -86,11 +87,13 @@ Het scenario "check.sh rood" gebruikt al een gecommitte stub.
 
 ## Acceptatietest eigenaar
 
-1. Draai `sh scripts/verify-select.sh main` op de branch. Verwacht: alleen
-   `verify-release` en de scripts die bij de gewijzigde paden horen, niet alle acht.
+1. Draai `sh scripts/verify-select.sh main` op de branch. Verwacht: `check.sh` en alle
+   acht niet-live controles, omdat deze eenmalige splitsing `verify-lib.sh` wijzigt.
+   De smallere selectie bij alleen de live-bibliotheek is afzonderlijk bewezen onder
+   Meetbare acceptatie.
 2. Open het log van `verify-release.sh` uit de bouwronde. Verwacht: geslaagd, één
    pytest-sessie en een kortere duur dan de 15+ minuten van 17 november.
-3. Draai één live-script met `--keep` en daarna `sh scripts/verify-cleanup.sh --apply`.
+3. Draai één live-script met `--keep` en daarna `sh scripts/verify-cleanup.sh --apply --max-age 0`.
    Verwacht: het project blijft eerst staan en is daarna volledig opgeruimd.
 
 ## Budget
