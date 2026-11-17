@@ -3536,6 +3536,120 @@ acceptatieomgeving of live-script gestart. Deze regressie gebruikt fictieve API-
 de echte ESEF-import zelf is hiermee niet opnieuw bewezen. De onafhankelijke review volgt in
 een andere sessie.
 
+## Acht tests buiten de kern geschrapt (17 november 2026)
+
+Opdracht van Erwin in deze chat: verwijder de acht expliciet genoemde tests voor
+zoekkwaliteit en zichtbare uitvoer, en ruim ongebruikte helpers en fixtures op.
+Branch: `refactor/schrap-niet-kern-tests`; eigen worktree 215, project 36.
+Basis: `4f0c517101e3cf7e5752060c8172288417a45f27`.
+Codecommit: `22011fd54be2f96dad3b7f9cf5719a7574a782dd`.
+
+- `backend/tests/test_passage_search_integration.py`: zes genoemde tests verwijderd,
+  plus de ongebruikte helpers `_fragment` en `_marked` en import `ExtractedText`.
+- `backend/tests/test_rapporten_zoeken_integration.py`: de genoemde test over kandidaten
+  op wacht na een mislukte zoekrun verwijderd. De andere tests gebruiken alle helpers
+  en fixtures nog.
+- `backend/tests/test_html_text.py`: de genoemde test over titel en publicatiedatum
+  verwijderd, met de ongebruikte import `date`.
+- De moduleteksten beschrijven de resterende tests. Alle resterende functies zijn
+  inhoudelijk ongewijzigd; geen productiecode, dependencies of gedeelde fixtures gewijzigd.
+
+De reden en afbakening volgen Erwins opdracht en
+[Alleen de kern testen](../.claude/rules/testing.md#alleen-de-kern-testen).
+De bronvergelijking bevestigt precies acht verwijderde tests en twee verwijderde
+helpers; `artifacts/testreductie-scope.log`, exit 0. Alle fixtures blijven nodig.
+Zelfcontrole: geen aanvullende punten; de resterende functies zijn met de basis
+vergeleken, imports en verwijzingen zijn nagegaan en de diff is gecontroleerd.
+
+### Uitvoering en afronding op de branch
+
+`sh scripts/verify-select.sh main` selecteert uitsluitend de twee controles hieronder.
+Ze draaiden elk eenmaal op codecommit `22011fd`, met een schone werkboom.
+
+| Commando | Exit | Uitkomst | Log onder `artifacts/` |
+|---|---:|---|---|
+| `sh scripts/check.sh` | 0 | Laag 1 geslaagd; 431 tests zonder database geslaagd | `check-testreductie.log`, status in `check-testreductie.result` |
+| `docker compose run --build --rm test` | 0 | 143 integratietests geslaagd op de eigen testdatabase | `integration-testreductie.log`, status in `integration-testreductie.result` |
+
+Ten opzichte van de basis zijn er één test zonder database en zeven integratietests
+minder. Geen nieuwe tests toegevoegd. Geen andere verify-scripts, browserproeven of
+live-proeven uitgevoerd. De controle van het mergeresultaat en CI volgen bij merge;
+de branchcontroles worden bij afronding niet herhaald na uitsluitend Markdown.
+
+Finalize Changes: de opdracht is uitgevoerd, de geselecteerde controles zijn groen,
+verslag en todo zijn bijgewerkt; de vervolgcommit bevat alleen Markdown. De chat is
+volgens `worktree/list` de maker van deze worktree. De mergecontrole met
+`git merge-tree --write-tree main HEAD` slaagde; `main` en `origin/main` wezen bij
+de controle beide naar de basis.
+
+Open: een onafhankelijke review uit een andere sessie. De bouwer heeft geen eigen
+reviewoordeel afgegeven. `/merge-deploy` vereist dit bewijs in stap 1.4 en stopt
+daarom vóór de wissel naar main, merge, push of deploy. Na ontvangst van de review
+kan de al geautoriseerde merge en deploy doorgaan; geldig testbewijs blijft behouden.
+
+### Triage van de onafhankelijke review
+
+**Review:** Claude Code/claude-opus-5-5, PASS t/m
+`25cffbf94360aa267284b6021522e809b9331a02`; actuele HEAD vóór triage dezelfde SHA.
+Scope: `4f0c517101e3cf7e5752060c8172288417a45f27..25cffbf94360aa267284b6021522e809b9331a02`.
+Bron: de externe review die Erwin in deze chat aanleverde.
+
+**Punten:** 0 herstelpunten | **Afgewezen:** 0 | **Geldig:** 0 herstelpunten |
+**Informatie:** 4 feitelijke kanttekeningen. **Status: GEEN HERSTEL.**
+
+Alle kanttekeningen zijn geldig als feitelijke informatie, zonder herstelvoorstel.
+Er is geen defect of nieuw ontbrekend bewijs vastgesteld. De classificatie is
+afgerond vóór het bijwerken van dit verslag; er is geen code gewijzigd.
+
+| Punt | Classificatie | Toets aan opdracht, code en afspraken |
+|---|---|---|
+| De reviewer zag de oorspronkelijke lijst niet | Geldig, informatie | De bouwer heeft die opdracht wel: de acht genoemde namen komen exact overeen met de verwijderingen in `artifacts/testreductie-scope.log`. Er ontbreekt geen uitvoeringsbewijs. |
+| Passagevervanging blijft gedekt | Geldig, informatie | `test_document_text_integration.py` bevat herstart en vervanging vanaf regel 190, rollback bij gedeeltelijke writes vanaf regel 387 en behoud tegenover nieuwere runs vanaf regel 441. Geen aanvullende test nodig. |
+| De omzetting van wacht naar overgeslagen heeft geen eigen test meer | Geldig, informatie | `Evidence.finish_report_search` voert die omzetting nog uit. De tests vanaf regels 217, 234 en 256 in `test_rapporten_zoeken_integration.py` bewaken de effecten op documenten en ingehaalde runs. De verwijderde statustest stond expliciet in de opdracht; geen herstel nodig. |
+| Moduleteksten en overgebleven helpers kloppen | Geldig, informatie | `_NOW` en `use_cases` worden gebruikt bij de extractiestart; `_REPORT` in de proef zonder netwerk of writes. Imports en fixtures blijven nodig; Laag 1 is groen. |
+
+De eerdere blokkade wegens ontbrekende review is hiermee opgelost. De twee bestaande
+resultaatbestanden bevatten `exit=0`. Sinds codecommit `22011fd` is uitsluitend Markdown
+gewijzigd; 431 tests zonder database en 143 integratietests blijven geldig. Geen nieuwe
+test-, verify- of liverun gestart bij triage of afronding.
+Finalize Changes is bijgewerkt met de review en triage; de al geautoriseerde volgende
+stap is merge, push, CI, deploy en het opruimen van de eigen worktree via `/merge-deploy`.
+
+### Letterlijke externe review
+
+```markdown
+### Review refactor/schrap-niet-kern-tests (Claude Code/claude-opus-5-5)
+
+PASS (t/m `25cffbf`; scope `4f0c517101e3cf7e5752060c8172288417a45f27..25cffbf94360aa267284b6021522e809b9331a02`).
+
+**Kanttekeningen**
+
+- Ik heb de oorspronkelijke opdracht met de acht genoemde tests niet kunnen zien, omdat die in een andere chat stond. Ik heb daarom de inhoud getoetst, niet of de lijst precies klopt. De acht geschrapte tests bewaken zoekkwaliteit (stammen, stopwoorden, woordgroepen), opmaak van fragmenten, het afleiden van titel en publicatiedatum, en de status van kandidaten na een mislukte zoekrun. Dat valt onder presentatie of ligt op de grens van de kern uit [testing.md](.claude/rules/testing.md#alleen-de-kern-testen).
+
+- Na het schrappen van `test_een_nieuwe_extractie_vervangt_de_doorzoekbare_tekst` blijft het vervangen van passages gedekt. Dat gebeurt in [test_document_text_integration.py:190](backend/tests/test_document_text_integration.py:190) (`test_restarting_replaces_the_earlier_outcome_also_after_a_failure`), [:387](backend/tests/test_document_text_integration.py:387) en [:441](backend/tests/test_document_text_integration.py:441). Er blijft dus geen ongedekte kans op dataverlies of verouderde gegevens over.
+
+- Na het schrappen van `test_een_mislukte_zoekrun_laat_geen_kandidaat_op_wacht` test niets meer rechtstreeks de omzetting van `wacht` naar `overgeslagen` in `finish_report_search` ([api.py:2373](backend/src/aimm/evidence/api.py:2373)). Wel getest blijven: de mislukte zoekbeurt zonder document ([test_rapporten_zoeken_integration.py:217](backend/tests/test_rapporten_zoeken_integration.py:217)) en de ingehaalde zoekrun ([:234](backend/tests/test_rapporten_zoeken_integration.py:234), [:256](backend/tests/test_rapporten_zoeken_integration.py:256)). Het gaat om een status die je ziet, niet om dataverlies. Daarom is dit geen bevinding.
+
+- De beschrijvingen bovenaan de drie testmodules kloppen met de tests die overblijven. `_REPORT`, `_NOW` en `use_cases` worden nog gebruikt ([test_passage_search_integration.py:89](backend/tests/test_passage_search_integration.py:89), [:182](backend/tests/test_passage_search_integration.py:182)).
+
+**Open vóór merge**
+
+- Er zijn geen open punten in de code. `check.sh` (exit 0, `artifacts/check-testreductie.log`) en `docker compose run --build --rm test` (exit 0, 143 integratietests, `artifacts/integration-testreductie.log`) zijn vastgelegd op codecommit `22011fd`. Beide `.result`-bestanden bevatten `exit=0`. De eindcommit `25cffbf` wijzigt alleen Markdown (verslag en todo). Er zijn geen ongecommitte wijzigingen.
+
+**Gecontroleerd**
+
+- Juistheid: overgebleven imports, helpers en fixtures, en of de module-docstrings nog kloppen.
+
+- Tests: de geschrapte tests getoetst aan het kernbeleid en gekeken of de dekking van de kern elders blijft, voor passagevervanging, ingehaalde of mislukte zoekruns en `published_on` in `test_document_url_integration.py`.
+
+- Omvang: geen productiecode, dependencies of gedeelde fixtures gewijzigd.
+
+- Bewijs van de bouwer: vastgelegd in het verslag.
+
+- Hergebruik: niet van toepassing, want er is niets toegevoegd.
+```
+
+
 ## Verify-versnelling (Codex, 17 november 2026)
 
 Het [featureverslag](../.ai/features/.archive/verify-versnelling/implementation/report.md) bevat
