@@ -3948,3 +3948,63 @@ DEPLOY GESLAAGD: aimm-dev op 2d67da0; back-up: /srv/aimm-backups/aimm-20261117T2
 De afgebroken run liet `artifacts/.release-check.PCLgap` achter; die map is verplaatst naar
 `/projects/aim/aimm-release-rest/`. De trage voorcontrole die de run lang stil liet lijken,
 wordt aangepakt op `fix/release-versnelling`.
+
+## Release versnellen (fix/release-versnelling, 17 november 2026)
+
+Aanleiding: een release duurde ongeveer 5 minuten, waarvan ruim 2 minuten in de
+padcontroles van `deploy.sh` en `release.sh`. Die liepen met `--untracked-files=all` in een
+shell-lus langs elk bestand in `node_modules`, `.venv` en `artifacts/` (ruim 30.000 paden).
+Git vat genegeerde en niet-gevolgde mappen nu samen; `check.sh` in de release krijgt een vaste
+mypy-cache. Gemeten: `deploy.sh --check --require-backup` tegen de hoofdmap van 2 min 9 s naar
+1,8 s (exit 0, zelfde uitkomst); mypy in een verse kopie met gedeelde cache van 33 s naar 3 s.
+
+Bouw (`00c4b9b`): `sh scripts/check.sh`, `sh scripts/verify-deploy.sh` en
+`sh scripts/verify-release.sh`, alle exit 0 (`artifacts/versnelling-*.log`,
+`artifacts/verify-deploy-20261117T212712Z.log`, `artifacts/verify-release-20261117T212712Z.log`).
+
+### Review
+
+GPT-6 Codex, letterlijk:
+
+> **FAIL** (t/m `3374cc3`; scope `c054ba2b1997a7b4ee73aa2a5601d7a06a273412..3374cc37d54a32bb99581dfcda20c240b1cbc7bf`).
+>
+> - scripts/deploy.sh:123 — **hoog** — Zonder expliciete `--untracked-files` bepaalt `status.showUntrackedFiles` welke bestanden zichtbaar zijn. Bij instelling `no` mist de voorcontrole ongevolgde bestanden, bijvoorbeeld onder `backend/src/`, terwijl Docker die wel kopieert. Daarmee kan ongecommitte code worden gedeployd. Ook `release.sh:180` heeft deze afhankelijkheid. Herstel: zet bij beide aanroepen expliciet `--untracked-files=normal`; dat behoudt de versnelling. `[ZEKER]`
+> - scripts/release.sh:180 — **middel** — Een samengevatte map wordt behandeld alsof ieder bestand daaronder lokaal gewijzigd is. Bijvoorbeeld: lokaal staat alleen `.ai/features/nieuw/notities.md`, terwijl de branch `.ai/features/nieuw/spec.md` toevoegt. Git rapporteert de lokale map; de overlapcontrole weigert vervolgens de release, hoewel beide bestanden kunnen blijven bestaan. Herstel: onderzoek bij een mapoverlap de concrete bestanden voordat je weigert. `[ZEKER]`
+
+### Triage
+
+**Review:** GPT-6 Codex, FAIL t/m `3374cc3`; actuele HEAD `3374cc3`
+**Geldig:** 2 (hoog 1, middel 1) | **Afgewezen:** 0
+
+- `scripts/deploy.sh:123` — hoog — geldig: met `status.showUntrackedFiles no` toont
+  `git status --porcelain --ignored=traditional` niets, ook geen genegeerde paden (nagespeeld
+  in een wegwerprepo); de oude `--untracked-files=all` overschreef de instelling wel.
+  Herstel: expliciet `--untracked-files=normal` in `deploy.sh` en `release.sh`.
+- `scripts/release.sh:180` — middel — geldig: de samengevatte map `.ai/features/nieuw` ving
+  via `"$dirty"/*` elk geschreven pad eronder. Herstel: de map houdt zijn `/`; een geschreven
+  pad eronder botst alleen als op dat pad al iets staat, of op een tussenliggend pad iets
+  anders dan een map (`blocked_below`).
+
+### Herstel
+
+Commit `79bf298`. Regressiebewaking in bestaande gevallen, zonder extra release of deploy:
+beide wegwerp-hoofdmappen zetten `status.showUntrackedFiles no` (de weigering van een
+genegeerd bestand in de deploy-invoer in `verify-deploy.sh` faalt anders), en de geslaagde
+release in `verify-release.sh` voegt `.ai/features/proef/spec.md` toe naast het lokale
+`losse notities.md`. `blocked_below` los nagespeeld: nieuw bestand of nieuwe submap naast
+lokaal werk vrij; bestaand bestand, bestand als tussenpad en pad onder een bestand botsen.
+
+`sh scripts/verify-select.sh 3374cc3` selecteerde `check.sh`, `verify-deploy.sh` en
+`verify-release.sh`; tegelijk gedraaid op `79bf298`:
+
+| Controle | Exit | Log |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | `artifacts/triage-check.log` (`LAAG 1 GESLAAGD`) |
+| `sh scripts/verify-deploy.sh` | 0 | `artifacts/verify-deploy-20261117T220138Z.log` |
+| `sh scripts/verify-release.sh` | 0 | `artifacts/verify-release-20261117T220138Z.log` (`ALLE CONTROLES GESLAAGD`) |
+
+Open: `verify-deploy.sh` (5,5 min) en `verify-release.sh` (8,4 min, tegelijk gedraaid)
+overschrijden de grens van 5 minuten uit `testing.md`; dat bestond al vóór deze branch
+(todo: Verify-scripts sneller).
+
+Zelfcontrole: geen.
