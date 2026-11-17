@@ -3948,3 +3948,182 @@ DEPLOY GESLAAGD: aimm-dev op 2d67da0; back-up: /srv/aimm-backups/aimm-20261117T2
 De afgebroken run liet `artifacts/.release-check.PCLgap` achter; die map is verplaatst naar
 `/projects/aim/aimm-release-rest/`. De trage voorcontrole die de run lang stil liet lijken,
 wordt aangepakt op `fix/release-versnelling`.
+
+## Release versnellen (fix/release-versnelling, 17 november 2026)
+
+Aanleiding: een release duurde ongeveer 5 minuten, waarvan ruim 2 minuten in de
+padcontroles van `deploy.sh` en `release.sh`. Die liepen met `--untracked-files=all` in een
+shell-lus langs elk bestand in `node_modules`, `.venv` en `artifacts/` (ruim 30.000 paden).
+Git vat genegeerde en niet-gevolgde mappen nu samen; `check.sh` in de release krijgt een vaste
+mypy-cache. Gemeten: `deploy.sh --check --require-backup` tegen de hoofdmap van 2 min 9 s naar
+1,8 s (exit 0, zelfde uitkomst); mypy in een verse kopie met gedeelde cache van 33 s naar 3 s.
+
+Bouw (`00c4b9b`): `sh scripts/check.sh`, `sh scripts/verify-deploy.sh` en
+`sh scripts/verify-release.sh`, alle exit 0 (`artifacts/versnelling-*.log`,
+`artifacts/verify-deploy-20261117T212712Z.log`, `artifacts/verify-release-20261117T212712Z.log`).
+
+### Review
+
+GPT-6 Codex, letterlijk:
+
+> **FAIL** (t/m `3374cc3`; scope `c054ba2b1997a7b4ee73aa2a5601d7a06a273412..3374cc37d54a32bb99581dfcda20c240b1cbc7bf`).
+>
+> - scripts/deploy.sh:123 — **hoog** — Zonder expliciete `--untracked-files` bepaalt `status.showUntrackedFiles` welke bestanden zichtbaar zijn. Bij instelling `no` mist de voorcontrole ongevolgde bestanden, bijvoorbeeld onder `backend/src/`, terwijl Docker die wel kopieert. Daarmee kan ongecommitte code worden gedeployd. Ook `release.sh:180` heeft deze afhankelijkheid. Herstel: zet bij beide aanroepen expliciet `--untracked-files=normal`; dat behoudt de versnelling. `[ZEKER]`
+> - scripts/release.sh:180 — **middel** — Een samengevatte map wordt behandeld alsof ieder bestand daaronder lokaal gewijzigd is. Bijvoorbeeld: lokaal staat alleen `.ai/features/nieuw/notities.md`, terwijl de branch `.ai/features/nieuw/spec.md` toevoegt. Git rapporteert de lokale map; de overlapcontrole weigert vervolgens de release, hoewel beide bestanden kunnen blijven bestaan. Herstel: onderzoek bij een mapoverlap de concrete bestanden voordat je weigert. `[ZEKER]`
+
+### Triage
+
+**Review:** GPT-6 Codex, FAIL t/m `3374cc3`; actuele HEAD `3374cc3`
+**Geldig:** 2 (hoog 1, middel 1) | **Afgewezen:** 0
+
+- `scripts/deploy.sh:123` — hoog — geldig: met `status.showUntrackedFiles no` toont
+  `git status --porcelain --ignored=traditional` niets, ook geen genegeerde paden (nagespeeld
+  in een wegwerprepo); de oude `--untracked-files=all` overschreef de instelling wel.
+  Herstel: expliciet `--untracked-files=normal` in `deploy.sh` en `release.sh`.
+- `scripts/release.sh:180` — middel — geldig: de samengevatte map `.ai/features/nieuw` ving
+  via `"$dirty"/*` elk geschreven pad eronder. Herstel: de map houdt zijn `/`; een geschreven
+  pad eronder botst alleen als op dat pad al iets staat, of op een tussenliggend pad iets
+  anders dan een map (`blocked_below`).
+
+### Herstel
+
+Commit `79bf298`. Regressiebewaking in bestaande gevallen, zonder extra release of deploy:
+beide wegwerp-hoofdmappen zetten `status.showUntrackedFiles no` (de weigering van een
+genegeerd bestand in de deploy-invoer in `verify-deploy.sh` faalt anders), en de geslaagde
+release in `verify-release.sh` voegt `.ai/features/proef/spec.md` toe naast het lokale
+`losse notities.md`. `blocked_below` los nagespeeld: nieuw bestand of nieuwe submap naast
+lokaal werk vrij; bestaand bestand, bestand als tussenpad en pad onder een bestand botsen.
+
+`sh scripts/verify-select.sh 3374cc3` selecteerde `check.sh`, `verify-deploy.sh` en
+`verify-release.sh`; tegelijk gedraaid op `79bf298`:
+
+| Controle | Exit | Log |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | `artifacts/triage-check.log` (`LAAG 1 GESLAAGD`) |
+| `sh scripts/verify-deploy.sh` | 0 | `artifacts/verify-deploy-20261117T220138Z.log` |
+| `sh scripts/verify-release.sh` | 0 | `artifacts/verify-release-20261117T220138Z.log` (`ALLE CONTROLES GESLAAGD`) |
+
+Open: `verify-deploy.sh` (5,5 min) en `verify-release.sh` (8,4 min, tegelijk gedraaid)
+overschrijden de grens van 5 minuten uit `testing.md`; dat bestond al vóór deze branch
+(todo: Verify-scripts sneller).
+
+Zelfcontrole: geen.
+
+### Verify-scripts sneller (opdracht `verify-sneller`)
+
+Commit `d455b2f`. De CLI-laag van de backend-image (666 MB, `docker history`) stond na de
+broncode; elke codewijziging exporteerde hem opnieuw (`exporting layers 106.6s`). Hij staat
+nu vóór de broncode. `verify-select.sh` selecteert niets extra voor een pad met alleen lege
+regels of commentaarregels (`scripts/verify-select-comments.py`; een `#`-regel in een
+heredoc, meerregelige string of YAML-bloktekst telt als code). Afwijking van de opdracht:
+de proefcommits wijzigen nog `backend/src`; na de herordening is dat goedkoop en bewijzen ze
+nog steeds de code in de draaiende api.
+
+Selectie `sh scripts/verify-select.sh fa247a5`, tegelijk gedraaid met `unset COMPOSE_PROJECT_NAME`:
+
+| Controle | Exit | Log |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | `artifacts/sneller-check.log` (`LAAG 1 GESLAAGD`) |
+| `sh scripts/verify-1b.sh` | 0 | `artifacts/verify-1b-20261117T222519Z.log` |
+| `sh scripts/verify-deploy.sh` | 0 | `artifacts/verify-deploy-20261117T222519Z.log` |
+
+Duur `verify-deploy`, uit de tijdstempels: stap 8 (deploy na een nieuwe commit) van 2 min 40 s
+(`verify-deploy-20261117T220138Z.log`, build 2 min 5 s) naar 37 s (build 6 s, export 0,4 s).
+Totaal 5 min 21 s → 4 min 17 s; daarin zat eenmalig een volledige herbouw in stap 4
+(2 min 1 s tegen 56 s) door de nieuwe laagvolgorde. `verify-release` is niet opnieuw gedraaid
+(niet geselecteerd); in het vorige log exporteerde alleen stap 6 de CLI-laag opnieuw
+(`exporting layers 108.2s`); die stap wint naar verwachting circa 100 s.
+Selector los nagespeeld: alleen commentaar in `scripts/release.sh` geeft alleen `check.sh`,
+met een coderegel erbij ook `verify-release.sh`.
+
+### Release teruggebracht tot een kleine kern
+
+Commits `f80b496` en `64cf2f2` (besluit Erwin, 17 november 2026: "een kleine kern van
+zinvolle regels, de rest radicaal weg"). `release.sh` van 362 naar 145 regels: Git weigert
+zelf een conflict (exit 3) en het overschrijven van lokaal werk (exit 2); `check.sh` draait
+alleen als het mergeresultaat buiten `*.md` afwijkt van de branch. Vervallen: de
+`*.md`-regel, de `merge-tree`-voorcontrole, de eigen overlapcontrole, de aparte merge-index,
+`--revert` en de Co-Authored-By-weigering (ook `.githooks/commit-msg` en de regel in
+`commits.md`).
+
+`sh scripts/verify-select.sh 6cf7714` selecteerde `check.sh` en `verify-release.sh`; tegelijk
+gedraaid op `64cf2f2` met `unset COMPOSE_PROJECT_NAME`:
+
+| Controle | Exit | Log |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | `artifacts/kern-check.log` (`LAAG 1 GESLAAGD`) |
+| `sh scripts/verify-release.sh` | 0 | `artifacts/verify-release-20261117T224126Z.log` (`ALLE CONTROLES GESLAAGD`) |
+
+Duur `verify-release`: 8 min 24 s (`verify-release-20261117T220138Z.log`) → 2 min 27 s.
+De geslaagde release in de proef (stap 6: merge, push, deploy met back-up) duurt 40 s.
+
+### Review 2 en triage
+
+Claude (claude-opus-5-5), PASS t/m `a68fdb0`, scope `c054ba2..a68fdb0`, letterlijk:
+
+> - scripts/release.sh:115 — middel — De README, regel 258, belooft: "Ander lokaal werk blijft staan". Dat klopt niet voor bestanden die Git negeert. `git merge` overschrijft zulke bestanden standaard zonder melding (`--overwrite-ignore`). [...] Herstel: gebruik `git merge --no-ff --no-overwrite-ignore …`. Git weigert dan zelf, en het script geeft exit 2. `[ZEKER]`
+> - scripts/verify-select-comments.py:31 — middel — `comment()` behandelt elke regel die met `#` begint als commentaar. In een Dockerfile is `# syntax=docker/dockerfile:1` echter een parserdirective die de build bepaalt. [...] Herstel: geef exit 1 zodra een directiveregel bovenaan een Dockerfile verschilt. `[ZEKER]`
+> - README.md:258 — laag — Volgens de tekst weigert Git zelf "of als de merge lokaal werk zou overschrijven". Dat geldt niet voor genegeerde bestanden. `[ZEKER]`
+
+**Review:** Claude, PASS t/m `a68fdb0`; actuele HEAD `a68fdb0`
+**Geldig:** 3 (middel 2, laag 1) | **Afgewezen:** 0
+
+- `scripts/release.sh` — middel — geldig; nagespeeld met Git 2.50.1: de merge overschrijft een
+  genegeerd bestand, óók met `--no-overwrite-ignore` (exit 0, inhoud vervangen). Het
+  voorgestelde herstel werkt dus niet. Herstel: vóór de merge `git ls-files -o -i
+  --exclude-standard` op de paden die de branch schrijft; niet leeg → exit 2. Nagespeeld:
+  zonder lokaal bestand leeg, met genegeerd lokaal bestand (pad met spatie) gemeld.
+  Regressiegeval in `verify-release.sh` (weigering, geen deploy).
+- `scripts/verify-select-comments.py` — middel — geldig; herstel: verschillen de
+  parserdirectives bovenaan een Dockerfile, dan exit 1. Nagespeeld: gewijzigde
+  `# syntax=` selecteert `verify-1b`, `verify-deploy`; commentaar op regel 2 niet.
+- `README.md` — laag — geldig; de zin noemt nu het genegeerde bestand.
+
+Herstel in `41ae4fc`. `sh scripts/verify-select.sh a68fdb0` selecteert `check.sh` en
+`verify-release.sh`; tegelijk gedraaid op `41ae4fc`:
+
+| Controle | Exit | Log |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | `artifacts/triage2-check.log` (`LAAG 1 GESLAAGD`) |
+| `sh scripts/verify-release.sh` | 0 | `artifacts/verify-release-20261117T224847Z.log` (`ALLE CONTROLES GESLAAGD`, 2 min 14 s) |
+
+Het nieuwe geval weigerde met "de merge zou genegeerde lokale bestanden overschrijven:
+artifacts/botsing/notitie.txt".
+
+Zelfcontrole: geen.
+
+### Afronding (release-versnelling)
+
+Eindstand `9082608`; de laatste codecommit is `41ae4fc`. Eindtoestand van de
+[opdracht](opdrachten/verify-sneller.md) en wat erbij is gekomen:
+
+| Punt | Stand | Bewijs |
+|---|---|---|
+| 1. Alleen commentaar of witruimte selecteert niets extra | Gehaald, ook voor ongecommitte bestanden; een Dockerfile-directive (`# syntax=`) telt als code | Selector los nagespeeld (sectie "Verify-scripts sneller" en "Review 2 en triage") |
+| 2. Goedkopere proefcommits | **Anders opgelost**: de proefcommits wijzigen nog `backend/src`; de CLI-laag staat nu vóór de broncode, waardoor die wijziging goedkoop is (stap 8 van `verify-deploy` 2 min 40 s → 37 s) | `artifacts/verify-deploy-20261117T222519Z.log` |
+| 3. Regel in `testing.md` | Gehaald | `d455b2f` |
+| Buiten de opdracht, op verzoek van Erwin | Padcontroles in `deploy.sh`/`release.sh`; `release.sh` tot een kleine kern; `commit-msg`-hook en Co-Authored-By-regel weg | secties hierboven |
+
+De beschermde invariant "`release.sh` en `deploy.sh` krijgen geen testvlag of omweg; de
+wijziging zit alleen in de verify-scripts en de selector" geldt voor de opdracht zelf. Deze
+branch raakt die scripts en `docker/backend.Dockerfile` wel, op uitdrukkelijk verzoek van
+Erwin in dezelfde sessie; er is geen testvlag of omweg bijgekomen.
+
+Geldig bewijs voor de eindstand (`sh scripts/verify-select.sh main`: `check.sh`,
+`verify-1b.sh`, `verify-deploy.sh`, `verify-release.sh`):
+
+| Controle | Exit | Op commit | Log |
+|---|---:|---|---|
+| `check.sh` | 0 | `41ae4fc` | `artifacts/triage2-check.log` |
+| `verify-release.sh` | 0 | `41ae4fc` | `artifacts/verify-release-20261117T224847Z.log` |
+| `verify-deploy.sh` | 0 | `d455b2f` | `artifacts/verify-deploy-20261117T222519Z.log` |
+| `verify-1b.sh` | 0 | `d455b2f` | `artifacts/verify-1b-20261117T222519Z.log` |
+
+`verify-deploy` en `verify-1b` blijven geldig: sinds `d455b2f` veranderden alleen
+`release.sh`, `verify-release.sh`, `verify-select-comments.py` en `.githooks/commit-msg`
+buiten Markdown, en geen daarvan valt onder hun selectie. De logs staan in de worktree
+van de branch en verdwijnen daarmee bij het opruimen.
+
+Open: merge en deploy; `verify-deploy` (4 min 17 s) blijft de zwaarste controle.
+Zelfcontrole: geen.
+

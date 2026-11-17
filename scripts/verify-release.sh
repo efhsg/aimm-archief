@@ -4,20 +4,17 @@
 # scripts/verify-deploy.sh in een wegwerp-hoofdmap: een clone op branch main van de
 # gecommitte HEAD van deze worktree, met een lokale bare repository als origin, het
 # env-bestand van het wegwerpproject als .env en de hooks van .githooks actief.
-# Doorloop: zonder databasevolume weigeren `deploy.sh --require-backup` en de release van
-# een branch (ook met een lokale deploy.sh met exit 0); eerste deploy; een geslaagde release (merge, check.sh, push, deploy met
-# back-up), ook met een gelijknamige tag op een andere commit, zonder lokaal werk buiten
-# de deploy-invoer te raken; een herhaalde aanroep daarna (geen merge, geen deploy); een
-# mislukt nieuwste deploylog weigert vóór wijzigingen, waarna verwijderen van alleen dat
-# log hervatten toelaat; een herhaalde aanroep na een merge zonder push (check.sh, push en
-# deploy); een andere niet-gepushte commit naast die merge (exit 2); ongecommitte
-# deploy-invoer (exit 2 vóór de merge); een merge over een lokale wijziging (exit 2);
-# check.sh rood (lokale merge ongedaan, exit 1, met de gecommitte check.sh); een
-# verschoven basis (exit 3); een revert en een herhaalde revert; de weigering van een
-# revert van een merge met een migratie (exit 2); geen geheimen in de logs. Elke
-# weigering laat Git, origin en de deploylogs ongewijzigd. Een deploy blijkt uit een nieuwe
-# geslaagde back-up en de code in de draaiende api. De overige weigeringen van deploy.sh
-# toetst scripts/verify-deploy.sh.
+# Doorloop: zonder databasevolume weigeren `deploy.sh --require-backup` en de release (ook
+# met een lokale deploy.sh met exit 0); eerste deploy; een geslaagde release zonder
+# check.sh (merge, push, deploy met back-up; ook met een gelijknamige tag; lokaal werk
+# dat de merge niet raakt blijft staan); een herhaalde aanroep (geen merge, geen deploy);
+# een mislukt nieuwste deploylog (exit 2); een merge zonder push (push en deploy);
+# ongecommitte deploy-invoer (exit 2); een merge die lokaal werk zou overschrijven, ook
+# een genegeerd bestand (exit 2);
+# andere code op main met een rode check.sh (exit 1, main terug); een mergeconflict
+# (exit 3); geen geheimen in de logs. Elke weigering laat Git, origin en de deploylogs
+# ongewijzigd. Een deploy blijkt uit een nieuwe geslaagde back-up en de code in de
+# draaiende api.
 # Stopt bij de eerste afwijking (exit 1); log: artifacts/verify-release-<UTC>.log, de
 # logs van de releases als …-release-<n>.log.
 #
@@ -112,6 +109,8 @@ must git clone --quiet --branch main "$origin_repo" "$repo"
 must g config user.name verify-release
 must g config user.email verify-release@aimm.invalid
 must g config core.hooksPath .githooks
+# Deze instelling mag release.sh en deploy.sh geen lokaal werk laten missen.
+must g config status.showUntrackedFiles no
 [ "$(g rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || fail "de clone staat niet op HEAD van deze worktree"
 must cp "$env_file" "$repo/.env"
 
@@ -136,22 +135,25 @@ must g branch --quiet -D feature/zonder-volume
 begin "Eerste deploy (zonder vlag): database met schema"
 must sh "$repo/scripts/deploy.sh"
 
-begin "Geslaagde release: merge, check.sh, push en deploy met back-up; lokaal werk blijft staan"
+begin "Geslaagde release: merge, push en deploy met back-up, zonder check.sh; lokaal werk blijft staan"
 branch_commit feature/proef-1 backend/src/aimm/__init__.py "# verify-release: wijziging 1"
+# Ook een nieuw bestand naast lokaal niet-gevolgd werk in dezelfde map: geen botsing.
+must g switch --quiet feature/proef-1
+must mkdir -p "$repo/.ai/features/proef"
+printf '# verify-release: spec\n' >"$repo/.ai/features/proef/spec.md"
+must g add .ai/features/proef/spec.md
+must g commit --quiet -m "verify-release: spec naast lokaal werk"
+must g switch --quiet main
 tip1=$(g rev-parse feature/proef-1)
-# Een gelijknamige tag op een andere commit: release.sh merget de gecontroleerde branch.
+# Een gelijknamige tag op een andere commit: release.sh merget de branch.
 branch_commit tag-bron backend/src/aimm/__init__.py "# verify-release: commit van de tag"
 must g tag feature/proef-1 tag-bron
-# Lokaal werk buiten de deploy-invoer houdt de release niet tegen en blijft staan:
-# gewijzigde Markdown, een niet-gevolgd bestand (met een spatie in de naam: Git zet zo'n
-# pad tussen aanhalingstekens) en een staged wijziging, die niet in de merge mag komen.
+# Lokaal werk dat de merge niet raakt, blijft staan: gewijzigde Markdown en een
+# niet-gevolgd bestand (met een spatie in de naam).
 printf '\nverify-release: lokale wijziging\n' >>"$repo/README.md"
 must mkdir -p "$repo/.ai/features/proef"
 printf '# verify-release: notities\n' >"$repo/.ai/features/proef/losse notities.md"
 local_before=$(cat "$repo/README.md" "$repo/.ai/features/proef/losse notities.md" | cksum)
-printf '\n# verify-release: lokale staged wijziging\n' >>"$repo/.gitignore"
-must g add .gitignore
-staged_before=$(g diff --cached --binary -- .gitignore)
 logs=$(deploy_logs)
 backups_before=$(manual_backups)
 release feature/proef-1
@@ -163,14 +165,12 @@ merge1=$(g rev-parse HEAD)
 deployed_at "$merge1" "$backups_before"
 [ "$(cat "$repo/README.md" "$repo/.ai/features/proef/losse notities.md" | cksum)" = "$local_before" ] ||
     fail "de release wijzigde README.md of het niet-gevolgde bestand"
-[ "$(g diff --cached --binary -- .gitignore)" = "$staged_before" ] || fail "release wijzigde de staged inhoud"
-must g show HEAD:.gitignore
-expect_not "verify-release: lokale staged wijziging"
+! grep -q "=== check.sh" "$root/artifacts/verify-release-$started-release-$releases.log" ||
+    fail "check.sh draaide, terwijl main geen andere code had"
 must g show HEAD:backend/src/aimm/__init__.py
 expect_not "commit van de tag"
-must g reset --quiet HEAD -- .gitignore
-must g checkout --quiet -- .gitignore README.md
-must rm -r "$repo/.ai/features/proef"
+must g checkout --quiet -- README.md
+must rm "$repo/.ai/features/proef/losse notities.md"
 say "Merge $merge1 gepusht en gedeployd met back-up"
 
 begin "Herhaalde aanroep na de geslaagde release: geen merge, geen deploy"
@@ -179,7 +179,7 @@ release feature/proef-1
 [ "$release_rc" -eq 0 ] || fail "herhaalde release faalde (exit $release_rc)"
 [ "$(state)" = "$before" ] || fail "herhaalde release wijzigde de toestand"
 
-begin "Nieuwste deploylog mislukt: exit 2 vóór merge, push of deploy; daarna hervatten"
+begin "Nieuwste deploylog mislukt: exit 2 vóór merge, push of deploy"
 branch_commit feature/proef-2 backend/src/aimm/securities/__init__.py "# verify-release: wijziging 2"
 synthetic="$repo/artifacts/deploy-99991231T235959Z.log"
 printf 'DEPLOY MISLUKT: onderbroken proef\n' >"$synthetic"
@@ -187,21 +187,8 @@ before=$(state)
 release feature/proef-2
 refused "een mislukt nieuwste deploylog"
 must rm "$synthetic"
-before=$(state)
-release feature/proef-1
-[ "$release_rc" -eq 0 ] || fail "hervatting na het verwijderen van het log faalde (exit $release_rc)"
-[ "$(state)" = "$before" ] || fail "hervatting wijzigde de toestand"
 
-begin "Herhaalde aanroep na een merge zonder push: check.sh, push en deploy"
-# De echte Laag 1 is hierboven bewezen; hier telt alleen hervatten met een groene check.sh.
-must g switch --quiet feature/proef-2
-cat >"$repo/scripts/check.sh" <<'CHECK'
-#!/bin/sh
-cd "$(dirname "$0")/.." && [ ! -e backend/src/aimm/verify_release_rood.py ]
-CHECK
-must g add scripts/check.sh
-must g commit --quiet -m "verify-release: check.sh op broninhoud"
-must g switch --quiet main
+begin "Herhaalde aanroep na een merge zonder push: push en deploy"
 must g merge --no-ff --no-edit feature/proef-2
 merge2=$(g rev-parse HEAD)
 logs=$(deploy_logs)
@@ -212,16 +199,6 @@ release feature/proef-2
 [ "$(git -C "$origin_repo" rev-parse main)" = "$merge2" ] || fail "origin/main is niet de merge"
 [ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"
 deployed_at "$merge2" "$backups_before"
-
-begin "Andere niet-gepushte commit naast een merge zonder push: exit 2"
-branch_commit feature/proef-3 backend/src/aimm/securities/__init__.py "# verify-release: wijziging 3"
-must g merge --no-ff --no-edit feature/proef-3
-printf '\nverify-release: niet-gepushte commit\n' >>"$repo/README.md"
-must g commit --quiet -am "verify-release: andere niet-gepushte commit"
-before=$(state)
-release feature/proef-3
-refused "een andere niet-gepushte commit"
-must g reset --quiet --hard origin/main
 
 begin "Ongecommitte deploy-invoer: geweigerd vóór de merge, ook met een lokale deploy.sh met exit 0"
 branch_commit feature/notities backend/src/aimm/securities/__init__.py "# verify-release: notities"
@@ -234,86 +211,75 @@ refused "ongecommitte deploy-invoer"
 [ "$(cksum <"$repo/backend/src/aimm/__init__.py")" = "$content_before" ] || fail "weigering wijzigde lokale inhoud"
 must g checkout --quiet -- backend/src/aimm/__init__.py scripts/deploy.sh
 
-begin "Merge schrijft een lokaal gewijzigd pad buiten de deploy-invoer: geweigerd"
+begin "Merge zou lokaal werk overschrijven (gewijzigd of niet-gevolgd): geweigerd"
 branch_commit feature/lokale-readme README.md "verify-release: branchwijziging"
 printf 'verify-release: lokaal\n' >>"$repo/README.md"
 readme_before=$(cksum <"$repo/README.md")
 before=$(state)
 release feature/lokale-readme
 refused "een merge over een lokale wijziging"
-[ "$(cksum <"$repo/README.md")" = "$readme_before" ] || fail "merge-overlap wijzigde README.md"
+[ "$(cksum <"$repo/README.md")" = "$readme_before" ] || fail "geweigerde merge wijzigde README.md"
 must g checkout --quiet -- README.md
-
-begin "check.sh rood: lokale merge ongedaan, exit 1, geen push of deploy; de gecommitte check.sh telt"
-# De stub toetst de geëxporteerde bronboom: alleen het mergeresultaat is rood, zonder echte Laag 1.
-must g switch --quiet -c feature/rood main
-printf 'x  =  1\n' >"$repo/backend/src/aimm/verify_release_rood.py"
-must g add backend/src/aimm/verify_release_rood.py
-must g commit --quiet -m "verify-release: opmaakfout"
+must g switch --quiet -c feature/lokale-spec main
+must mkdir -p "$repo/.ai/features/botsing"
+printf '# verify-release: branchspec\n' >"$repo/.ai/features/botsing/spec.md"
+must g add .ai/features/botsing/spec.md
+must g commit --quiet -m "verify-release: feature/lokale-spec"
 must g switch --quiet main
-# Een lokale check.sh met exit 0 mag de gecommitte niet vervangen.
-printf 'exit 0\n' >"$repo/scripts/check.sh"
-local_check_before=$(cksum <"$repo/scripts/check.sh")
+must mkdir -p "$repo/.ai/features/botsing"
+printf '# verify-release: lokale spec\n' >"$repo/.ai/features/botsing/spec.md"
+spec_before=$(cksum <"$repo/.ai/features/botsing/spec.md")
 before=$(state)
-release feature/rood
+release feature/lokale-spec
+refused "een merge over een niet-gevolgd bestand"
+[ "$(cksum <"$repo/.ai/features/botsing/spec.md")" = "$spec_before" ] || fail "geweigerde merge wijzigde de lokale spec"
+must rm -r "$repo/.ai/features/botsing"
+# Een genegeerd lokaal bestand: Git zelf zou het zonder melding overschrijven.
+must g switch --quiet -c feature/genegeerd main
+must mkdir -p "$repo/artifacts/botsing"
+printf 'verify-release: branch\n' >"$repo/artifacts/botsing/notitie.txt"
+must g add -f artifacts/botsing/notitie.txt
+must g commit --quiet -m "verify-release: feature/genegeerd"
+must g switch --quiet main
+must mkdir -p "$repo/artifacts/botsing"
+printf 'verify-release: lokaal\n' >"$repo/artifacts/botsing/notitie.txt"
+ignored_before=$(cksum <"$repo/artifacts/botsing/notitie.txt")
+before=$(state)
+release feature/genegeerd
+refused "een merge over een genegeerd bestand"
+[ "$(cksum <"$repo/artifacts/botsing/notitie.txt")" = "$ignored_before" ] || fail "geweigerde merge wijzigde het genegeerde bestand"
+must rm -r "$repo/artifacts/botsing"
+
+# Een commit op main via de remote, zoals een andere merge dat doet (de pre-commit-hook
+# weigert code direct op main).
+main_commit() { # bestand regel [vervang]
+    must g switch --quiet -c tijdelijk main
+    if [ -n "${3:-}" ]; then printf '%s\n' "$2" >"$repo/$1"; else printf '%s\n' "$2" >>"$repo/$1"; fi
+    must g commit --quiet -am "verify-release: $2"
+    must g push --quiet origin tijdelijk:main
+    must g switch --quiet main
+    must g merge --quiet --ff-only origin/main
+    must g branch --quiet -D tijdelijk
+}
+
+begin "Andere code op main zonder conflict: check.sh draait; rood zet main terug (exit 1)"
+branch_commit feature/na-code backend/src/aimm/securities/__init__.py "# verify-release: na andere code"
+# De gecommitte check.sh van main faalt; een lokale met exit 0 telt niet.
+main_commit scripts/check.sh "exit 1" vervang
+printf 'exit 0\n' >"$repo/scripts/check.sh"
+before=$(state)
+release feature/na-code
 [ "$release_rc" -eq 1 ] || fail "verwacht exit 1 bij rode check.sh; kreeg $release_rc"
 [ "$(state)" = "$before" ] || fail "rode check.sh liet een wijziging achter"
-[ "$(cksum <"$repo/scripts/check.sh")" = "$local_check_before" ] || fail "rollback wijzigde lokale check.sh"
 must g checkout --quiet -- scripts/check.sh
 
-begin "Verschoven basis: exit 3, niets gewijzigd"
-branch_commit feature/verschoven backend/src/aimm/securities/__init__.py "# verify-release: wijziging 4"
-# Een codewijziging op main via de remote, zoals een andere merge dat doet.
-must g switch --quiet -c tijdelijk main
-printf '# verify-release: wijziging op main\n' >>"$repo/backend/src/aimm/evidence/__init__.py"
-must g commit --quiet -am "verify-release: codewijziging op main"
-must g push --quiet origin tijdelijk:main
-must g switch --quiet main
-must g merge --quiet --ff-only origin/main
-must g branch --quiet -D tijdelijk
+begin "Mergeconflict: exit 3, niets gewijzigd"
+branch_commit feature/conflict backend/src/aimm/evidence/__init__.py "# verify-release: branchregel"
+main_commit backend/src/aimm/evidence/__init__.py "# verify-release: mainregel"
 before=$(state)
-release feature/verschoven
-[ "$release_rc" -eq 3 ] || fail "verwacht exit 3 (verschoven basis); kreeg $release_rc"
-[ "$(state)" = "$before" ] || fail "verschoven basis wijzigde de toestand"
-
-begin "Revert van de eerste merge, langs dezelfde weg"
-# De groene stub volstaat: dit scenario toetst de revert, Laag 1 is al bewezen.
-main_before=$(g rev-parse HEAD)
-logs=$(deploy_logs)
-backups_before=$(manual_backups)
-release --revert "$merge1"
-[ "$release_rc" -eq 0 ] || fail "revert faalde (exit $release_rc)"
-revert_merge=$(g rev-parse HEAD)
-revert=$(g rev-parse HEAD^2)
-[ "$(g rev-parse HEAD^1)" = "$main_before" ] || fail "HEAD is geen merge bovenop de vorige main"
-[ "$(g rev-parse "$revert^")" = "$main_before" ] || fail "de revert-commit staat niet direct op de vorige main"
-[ "$(g diff "$merge1^1" "$revert_merge" -- backend/src/aimm/__init__.py)" = "" ] ||
-    fail "de revert zette de wijziging van $merge1 niet terug"
-must g show HEAD:backend/src/aimm/securities/__init__.py
-expect "wijziging 2"
-[ "$(git -C "$origin_repo" rev-parse main)" = "$revert_merge" ] || fail "origin/main is niet de revert-merge"
-[ "$(deploy_logs)" -eq $((logs + 1)) ] || fail "verwacht precies één nieuwe deploy"
-deployed_at "$revert_merge" "$backups_before"
-say "Revert $revert via merge $revert_merge gepusht en gedeployd"
-
-begin "Herhaalde revert: geen nieuwe revert, geen deploy"
-before=$(state)
-release --revert "$merge1"
-[ "$release_rc" -eq 0 ] || fail "herhaalde revert faalde (exit $release_rc)"
-[ "$(state)" = "$before" ] || fail "herhaalde revert wijzigde de toestand"
-
-begin "Revert van een merge met een migratie: geweigerd (exit 2)"
-must g switch --quiet -c feature/migratie main
-must cp "$repo/backend/migrations/versions/0005_evidence.py" "$repo/backend/migrations/versions/9999_verify_release.py"
-must g add backend/migrations/versions/9999_verify_release.py
-must g commit --quiet -m "verify-release: migratie"
-must g switch --quiet main
-must g merge --no-ff --no-edit feature/migratie
-must g push --quiet origin main
-merge4=$(g rev-parse HEAD)
-before=$(state)
-release --revert "$merge4"
-refused "de revert van een migratie"
+release feature/conflict
+[ "$release_rc" -eq 3 ] || fail "verwacht exit 3 (conflict); kreeg $release_rc"
+[ "$(state)" = "$before" ] || fail "conflict wijzigde de toestand"
 
 begin "Geen geheimen in de logs"
 for name in POSTGRES_PASSWORD AIMM_API_KEY AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD; do

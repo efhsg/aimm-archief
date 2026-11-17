@@ -11,4 +11,3 @@
 | `DOC:` | Documentation only |
 
 - Write messages in Dutch, imperative, about 70 characters; an optional body explains *why*.
-- No `Co-Authored-By` or AI attribution; `.githooks/commit-msg` refuses it.

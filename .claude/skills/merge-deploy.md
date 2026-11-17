@@ -20,8 +20,10 @@ aimm-dev, de DOC-commit op `main` en het opruimen van de worktree.
        sh scripts/release.sh <branch>
    ```
 
-   Het script controleert vooraf, merget, draait `check.sh`, pusht en deployt. Het is
-   herhaalbaar ([README](../../README.md#release-voor-de-lus-van-promptmanager)). Is de
+   Het script controleert vooraf, merget, pusht en deployt. Het is
+   herhaalbaar ([README](../../README.md#release-voor-de-lus-van-promptmanager)). Het duurt
+   enkele minuten; meld dat vooraf. Leid de uitvoer niet om: het script schrijft zelf
+   `artifacts/release-<UTC>.log`. Is de
    exitcode niet 0, stop dan en meld de exitcode, de laatste regels en het logpad. Exit 3
    betekent: werk de branch bij met `main`.
 2. **Verslag en todo.** Voeg aan `project/aimm_implementation_report.md` een korte sectie

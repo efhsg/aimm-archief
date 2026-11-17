@@ -157,8 +157,16 @@ local_paths=$(git diff --name-only HEAD && git ls-files --others --exclude-stand
 paths="$paths
 $local_paths"
 
+# Een pad waarvan alleen lege regels of commentaarregels veranderden, selecteert niets
+# extra (scripts/verify-select-comments.py); bij twijfel selecteert het zoals voorheen.
+merge_base=$(git merge-base "$base" HEAD) || { echo "git merge-base $base HEAD mislukt" >&2; exit 1; }
+comment_only() {
+    command -v python3 >/dev/null 2>&1 &&
+        python3 -I scripts/verify-select-comments.py "$merge_base" "$1"
+}
+
 while IFS= read -r path; do
-    [ -z "$path" ] || select_path "$path"
+    [ -z "$path" ] || comment_only "$path" || select_path "$path"
 done <<EOF
 $paths
 EOF

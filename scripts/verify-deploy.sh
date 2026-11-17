@@ -120,6 +120,8 @@ must git -C "$origin_repo" fetch --quiet "$root" HEAD:refs/heads/main
 must git clone --quiet --branch main "$origin_repo" "$repo"
 must git -C "$repo" config user.name verify-deploy
 must git -C "$repo" config user.email verify-deploy@aimm.invalid
+# Deze instelling mag deploy.sh geen lokaal werk laten missen.
+must git -C "$repo" config status.showUntrackedFiles no
 [ "$(git -C "$repo" rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || fail "de clone staat niet op HEAD van deze worktree"
 must cp "$env_file" "$repo/.env"
 must git -C "$repo" status --short --branch

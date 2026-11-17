@@ -108,6 +108,13 @@ PY
 FROM tooling AS app
 ENV UV_COMPILE_BYTECODE=1 \
     UV_NO_CACHE=1
+# De CLI's (een laag van ruim 600 MB) vóór de broncode: een codewijziging hoeft die laag
+# dan niet opnieuw te exporteren.
+COPY --from=ai-clis /tmp/ai-clis/codex /tmp/ai-clis/claude /usr/local/bin/
+# /data/codex: een nieuw volume `codex` neemt deze eigenaar (UID 1000) over (compose.yaml).
+USER root
+RUN install -d -o 1000 -g 1000 -m 700 /data/codex
+USER 1000:1000
 WORKDIR /app
 COPY --from=manifests --chown=1000:1000 / ./
 RUN uv sync --locked --no-dev --no-install-project
@@ -115,11 +122,6 @@ COPY --chown=1000:1000 backend/src ./src
 RUN uv sync --locked --no-dev --no-editable
 COPY --chown=1000:1000 backend/alembic.ini ./
 COPY --chown=1000:1000 backend/migrations ./migrations
-COPY --from=ai-clis /tmp/ai-clis/codex /tmp/ai-clis/claude /usr/local/bin/
-# /data/codex: een nieuw volume `codex` neemt deze eigenaar (UID 1000) over (compose.yaml).
-USER root
-RUN install -d -o 1000 -g 1000 -m 700 /data/codex
-USER 1000:1000
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
