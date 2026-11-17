@@ -3866,3 +3866,33 @@ Volgens het reviewcontract heb ik zelf geen controles gedraaid en geen bestanden
 
 - Geen. De volgende stap is `/finalize-changes` en daarna `/merge-deploy` in de sessie van de bouwer.
 ```
+
+### Finalize Changes van de tweede testreductie
+
+Afgerond op `refactor/schrap-niet-kern-tests-2`, vanaf `b50b89d`.
+De eindtoestand uit de opdracht is gehaald: alle negentien tests beoordeeld,
+veertien verwijderd en vijf ongewijzigd behouden met hun unieke kerneigenschap.
+Opruiming en ongewijzigde overige functies zijn vastgelegd in het scopebewijs;
+de onafhankelijke review is PASS en de triage bevat geen herstelpunten.
+De wijzigingsset bevat geen geheimen, `.env` of ruwe leveranciersdata.
+
+`sh scripts/verify-select.sh main` gaf exit 0
+(`artifacts/finalize-testreductie-2-select.log`) en selecteerde dezelfde twee controles.
+Het bestaande bewijs op codecommit `d52ba75` dekt die volledig:
+
+| Controle | Exit | Bestaand bewijs |
+|---|---:|---|
+| `sh scripts/check.sh` | 0 | 420 geslaagd; `artifacts/check-testreductie-2.log` en `.result` |
+| `unset COMPOSE_PROJECT_NAME; docker compose run --build --rm test` | 0 | 138 geslaagd; `artifacts/integration-testreductie-2.log` en `.result` |
+
+`git diff --exit-code d52ba75 HEAD -- . ':(exclude,glob)**/*.md'` gaf exit 0
+(`artifacts/finalize-testreductie-2-source.log`): sinds de codecommit veranderde
+uitsluitend Markdown. Geen ontbrekende controle; geen tests of verify-runs herhaald.
+De twee nieuwe todo-links zijn gecontroleerd (exit 0,
+`artifacts/finalize-testreductie-2-links.log`); `git diff --check` gaf exit 0
+(`artifacts/finalize-testreductie-2-diff-check.log`).
+
+De todo bevat nu de afgeronde bouwtaak en een verwijzing naar dit bewijs.
+Deze afrondingscommit bevat alleen verslag en todo. Zelfcontrole: geen.
+Open voor Erwin: `/merge-deploy refactor/schrap-niet-kern-tests-2`.
+Merge, push, deploy en opruimen zijn nog niet uitgevoerd.
