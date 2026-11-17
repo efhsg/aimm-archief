@@ -1715,11 +1715,16 @@ class PostgresEvidenceStore:
 
     def start_report_search(self, search: ReportSearch) -> ReportSearch:
         # Onder het slot van `lock_report_searches` en de rijlocks van `open_report_search`:
-        # een zoekrun die daarna iets wil vastleggen, ziet dat hij is ingehaald.
+        # een zoekrun die daarna iets wil vastleggen, ziet dat hij is ingehaald. Een kandidaat
+        # die nog wacht, wordt overgeslagen met dezelfde reden.
         self._session.execute(
             text(
                 "UPDATE evidence.report_searches SET status = 'mislukt', finished_at = :now, "
-                "reason = 'ingehaald door een nieuwere start' "
+                "reason = 'ingehaald door een nieuwere start', candidates = ("
+                "SELECT coalesce(jsonb_agg(CASE WHEN c ->> 'outcome' = 'wacht' THEN c || "
+                "jsonb_build_object('outcome', 'overgeslagen', "
+                "'reason', 'ingehaald door een nieuwere start') ELSE c END ORDER BY n), "
+                "'[]'::jsonb) FROM jsonb_array_elements(candidates) WITH ORDINALITY AS t(c, n)) "
                 "WHERE security_id = :security_id AND status = 'bezig'"
             ),
             {"security_id": search.security_id, "now": search.started_at},

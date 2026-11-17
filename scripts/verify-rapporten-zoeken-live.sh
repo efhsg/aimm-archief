@@ -287,7 +287,6 @@ source_commit end
 say "VERIFICATIE GESLAAGD: rapporten zoeken bij Ahold Delhaize; resultaat_voor_belasting 2025-Q1 tot en met 2025-Q4 uit de gevonden kwartaalberichten"
 if [ "$mode" = keep ]; then
     must dc up -d --wait web
-    owned=
     say "Wegwerpproject $project blijft draaien. Dossier: $origin/aandelen/$security_id#documenten"
-    say "Opruimen: sh scripts/verify-cleanup.sh --apply --max-age 0"
+    keep_project
 fi

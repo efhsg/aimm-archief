@@ -411,8 +411,8 @@ class ReportPeriodResponse(BaseModel):
 
 
 class ReportCandidateResponse(BaseModel):
-    """De uitkomst van één kandidaat: `reason` bij overgeslagen of grens bereikt,
-    `document_id` bij toegevoegd of al aanwezig."""
+    """De uitkomst van één kandidaat (`wacht` tot hij verwerkt is): `reason` bij overgeslagen
+    of grens bereikt, `document_id` bij toegevoegd of al aanwezig."""
 
     url: str
     period: str

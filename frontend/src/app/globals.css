@@ -1632,6 +1632,12 @@ dd {
   overflow-wrap: anywhere;
 }
 
+.report-progress {
+  width: 100%;
+  height: var(--s2);
+  accent-color: var(--brand);
+}
+
 /* Toevoegen opent in de kaart, na de knop Document toevoegen. */
 .documents-add {
   padding: var(--s4) var(--s5);

@@ -16,6 +16,9 @@
 # artifacts/.), en controleert dat er niets van over is (anders exitstatus 1).
 # scripts/verify-cleanup.sh gebruikt `remove_project` voor verlaten projecten; een run
 # houdt zolang hij leeft een lock (flock) op zijn log.
+# `keep_project` (de --keep van een live-script) laat het draaiende project en zijn
+# env-bestand staan en zet de markering `BEWAARD: wegwerpproject <project>;` in het log;
+# scripts/verify-cleanup.sh --apply ruimt zo'n project daarna volledig op.
 # `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
 # controleren die aan het eind; elk verify-script roept beide aan.
 # Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
@@ -52,6 +55,8 @@ env_file="$root/artifacts/.$verify_name-$started.env"
 # verschillende worktrees, krijgen elk een eigen project.
 project=aimm-verify-$(printf '%s' "$started" | tr '[:upper:]' '[:lower:]')-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')
 owned=
+# Gezet door keep_project: het env-bestand blijft staan.
+kept=
 # Anonieme volumes van de claimcontainers (de postgres-image verklaart VOLUME).
 claim_volumes=
 # Gecommitte bronversie; source_commit start zet hem.
@@ -147,7 +152,8 @@ cleanup() {
         say "=== Opruimen: wegwerpproject $project"
         remove_project "$project" "$claim_volumes" || [ "$status" -ne 0 ] || status=1
     fi
-    rm -f "$out" "$rc_file" "$env_file"
+    rm -f "$out" "$rc_file"
+    [ -n "$kept" ] || rm -f "$env_file"
     for dir in $scratch; do
         case $dir in "$root"/artifacts/.*) rm -rf -- "$dir" ;; esac
     done
@@ -156,6 +162,15 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
+
+# Laat het wegwerpproject en zijn env-bestand (met AIMM_API_KEY) staan; alleen na een
+# geslaagde proef, aan het eind van een live-script met --keep.
+keep_project() {
+    owned=
+    kept=1
+    say "BEWAARD: wegwerpproject $project; env-bestand $env_file"
+    say "Opruimen: sh scripts/verify-cleanup.sh --apply --max-age 0"
+}
 
 # Gecommitte bronversie: `start` legt HEAD vast en weigert een vuile werkboom (ook
 # ongevolgde bestanden); `end` controleert dat HEAD en werkboom niet zijn gewijzigd.

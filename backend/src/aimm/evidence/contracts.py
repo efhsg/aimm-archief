@@ -714,10 +714,13 @@ class FigureReading:
 # Rapporten zoeken (rapporten-zoeken): één headless beurt met alleen de zoektool van de
 # provider levert kandidaat-URL's; AIMM haalt ze zelf op via `WebSource`. Alleen de laatst
 # gestarte zoekrun van een effect schrijft. `gereed` betekent dat elke kandidaat een uitkomst
-# heeft; extractie en figure-runs hebben hun eigen status.
+# heeft; extractie en figure-runs hebben hun eigen status. Direct na de beurt staan alle
+# kandidaten vast met `wacht`; bij `gereed` of `mislukt` staat er geen meer op `wacht`.
 ReportSearchStatus = Literal["bezig", "gereed", "mislukt"]
 ReportKind = Literal["kwartaalbericht", "jaarverslag"]
-ReportCandidateOutcome = Literal["toegevoegd", "al aanwezig", "overgeslagen", "grens bereikt"]
+ReportCandidateOutcome = Literal[
+    "wacht", "toegevoegd", "al aanwezig", "overgeslagen", "grens bereikt"
+]
 # Hooguit zoveel perioden per zoekactie en zoveel verwerkte kandidaten per zoekrun.
 REPORT_SEARCH_MAX_PERIODS = 12
 REPORT_SEARCH_MAX_CANDIDATES = 12

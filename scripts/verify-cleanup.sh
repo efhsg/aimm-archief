@@ -8,6 +8,9 @@
 #     het log ontbreekt, en
 #   - het project is ouder dan de grens (standaard twee uur), volgens de naam én de
 #     aanmaaktijd van de claimcontainer <project>-claim.
+#   - of het project is bewaard met --keep van een live-script: het afgesloten log
+#     bevat `BEWAARD: wegwerpproject <project>;` (keep_project in verify-lib.sh). Dan
+#     verwijdert --apply ook het bewaarde env-bestand naast dat log.
 # Nooit aimm-dev, een worktreeproject (pm…) of een lopende run: andere namen vallen
 # buiten het patroon, en een lopende run houdt de lock op zijn log, ongeacht zijn
 # leeftijd. Vlak vóór het verwijderen beoordeelt --apply elk project opnieuw.
@@ -69,11 +72,13 @@ logs_for() {
 # Leeftijd in seconden van een UTC-tijd die `date -d` leest; leeg als dat niet lukt.
 age_of() { t=$(date -u -d "$1" +%s 2>/dev/null) && echo $(($(date -u +%s) - t)); }
 
-# Beoordeelt project $1; zet reason (leeg = verlaten), log_state, name_age en claim_age.
+# Beoordeelt project $1; zet reason (leeg = verlaten), log_state, name_age, claim_age en
+# kept_env (het env-bestand van een bewaard project).
 assess() {
     reason=
     name_age=
     claim_age=
+    kept_env=
     log_state=ontbreekt
     if [ "$1" = "$work_project" ]; then
         reason="naam van de werkinstantie in .env"
@@ -83,6 +88,9 @@ assess() {
         if ! flock -n "$file" true 2>/dev/null; then
             log_state="lopend ($file: lock bezet)"
             break
+        elif grep -qF -- "BEWAARD: wegwerpproject $1;" "$file"; then
+            log_state="bewaard met --keep ($file)"
+            kept_env="$(dirname "$file")/.$(basename "$file" .log).env"
         elif tail -n 1 "$file" | grep -qE '^[0-9TZ:-]+ Log: '; then
             log_state="afgesloten ($file)"
         elif [ "$log_state" = ontbreekt ]; then
@@ -140,5 +148,14 @@ for p in $abandoned; do
         continue
     fi
     remove_project "$p" "" || incomplete=1
+    if [ -n "$kept_env" ]; then
+        rm -f -- "$kept_env"
+        if [ -e "$kept_env" ]; then
+            say "OPRUIMEN ONVOLLEDIG: env-bestand $kept_env bestaat nog"
+            incomplete=1
+        else
+            say "Env-bestand $kept_env verwijderd"
+        fi
+    fi
 done
 exit "$incomplete"

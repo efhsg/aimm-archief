@@ -22,7 +22,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up, inclusief herstel van een EODHD-dataset |
 | `scripts/verify-lib.sh` | Gedeelde logica van de verify-scripts: wegwerpproject, opruimen op projectlabel en de gecommitte bronversie (`source_commit`) |
 | `scripts/verify-select.sh` | Drukt af welke controles een branch nodig heeft (uit `git diff main...HEAD`); de enige koppeling tussen paden en controles |
-| `scripts/verify-cleanup.sh` | Toont verlaten wegwerpprojecten van hard gestopte verify-runs (geen lock op het log, ouder dan `--max-age`, standaard twee uur); `--apply` ruimt ze op |
+| `scripts/verify-cleanup.sh` | Toont verlaten wegwerpprojecten van hard gestopte verify-runs (geen lock op het log, ouder dan `--max-age`, standaard twee uur) en projecten die een live-proef met `--keep` bewaarde; `--apply` ruimt ze op, met het bewaarde env-bestand |
 | `scripts/deploy.sh` | Brengt aimm-dev na een merge naar de stand van `main` ([Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)) |
 | `scripts/verify-deploy.sh` | Laag-2-verificatie van `deploy.sh` in een wegwerpproject, nooit op aimm-dev |
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
@@ -1104,6 +1104,9 @@ kandidaten) en toont per kandidaat de uitkomst. Een figure-run leest alleen een 
 waarvan de eerste pagina de naam van de onderneming noemt. Live-proef op aanvraag, met één
 betaalde EODHD-request:
 `EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-rapporten-zoeken-live.sh [--keep]`.
+Met `--keep` blijven bij beide live-proeven het wegwerpproject en zijn env-bestand staan; het
+script toont het pad, met daarin `AIMM_API_KEY` om het dossier te ontgrendelen. Ruim het daarna
+op met `sh scripts/verify-cleanup.sh --apply --max-age 0`.
 
 ## Notities in het dossier (F2.2)
 

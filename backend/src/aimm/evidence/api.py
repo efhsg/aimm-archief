@@ -2344,16 +2344,31 @@ class Evidence:
         )
         return running, urls
 
-    def record_report_candidate(
-        self, security_id: UUID, run_id: UUID, result: ReportCandidateResult
+    def record_report_candidates(
+        self, security_id: UUID, run_id: UUID, waiting: tuple[ReportCandidateResult, ...]
     ) -> ReportSearch | None:
-        """Leg de uitkomst van één kandidaat vast; None als de zoekrun is ingehaald."""
+        """Leg alle kandidaten na de beurt vast, elk met `wacht`; None als de zoekrun is
+        ingehaald."""
         running = self._store.open_report_search(security_id, run_id)
         if running is None:
             return None
-        return self._store.update_report_search(
-            replace(running, candidates=(*running.candidates, result))
-        )
+        return self._store.update_report_search(replace(running, candidates=waiting))
+
+    def record_report_candidate(
+        self, security_id: UUID, run_id: UUID, result: ReportCandidateResult
+    ) -> ReportSearch | None:
+        """Leg de uitkomst van één kandidaat vast, op de plaats van de eerste die nog wacht
+        (anders achteraan); None als de zoekrun is ingehaald."""
+        running = self._store.open_report_search(security_id, run_id)
+        if running is None:
+            return None
+        candidates = list(running.candidates)
+        waiting = next((i for i, c in enumerate(candidates) if c.outcome == "wacht"), None)
+        if waiting is None:
+            candidates.append(result)
+        else:
+            candidates[waiting] = result
+        return self._store.update_report_search(replace(running, candidates=tuple(candidates)))
 
     def finish_report_search(  # noqa: PLR0913, PLR0917 — de uitkomstvelden blijven expliciet
         self,
@@ -2364,14 +2379,22 @@ class Evidence:
         reason: str | None,
         now: datetime,
     ) -> ReportSearch | None:
-        """Rond de zoekrun af: `mislukt` met reden, anders `gereed`. None als hij is
-        ingehaald; die schrijft niets."""
+        """Rond de zoekrun af: `mislukt` met reden, anders `gereed`. Een kandidaat die nog
+        wacht, wordt overgeslagen met de reden van de mislukking. None als hij is ingehaald;
+        die schrijft niets."""
         running = self._store.open_report_search(security_id, run_id)
         if running is None:
             return None
+        unprocessed = (reason or "niet verwerkt")[:REPORT_SEARCH_REASON_MAX_LENGTH]
         return self._store.update_report_search(
             replace(
                 running,
+                candidates=tuple(
+                    replace(c, outcome="overgeslagen", reason=unprocessed)
+                    if c.outcome == "wacht"
+                    else c
+                    for c in running.candidates
+                ),
                 status="gereed" if reason is None else "mislukt",
                 finished_at=now,
                 reason=None if reason is None else reason[:REPORT_SEARCH_REASON_MAX_LENGTH],
