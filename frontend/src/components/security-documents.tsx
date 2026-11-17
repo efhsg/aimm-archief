@@ -349,11 +349,14 @@ function ReportSearchProgress({ search }: { search: ReportSearch }) {
 // Tijdens een zoekrun leest het onderdeel de zoekrun en de documentenlijst steeds opnieuw, zodat
 // toegevoegde rapporten meteen verschijnen. De knop heet dan "Opnieuw zoeken": na bevestiging
 // vervangt een nieuwe zoekrun de lopende, ook een die na het wegvallen van het API-proces op
-// `bezig` is blijven staan.
+// `bezig` is blijven staan. Zolang de laatste zoekrun van dit aandeel niet gelezen is, is de knop
+// uitgeschakeld: een lopende zoekrun mag nooit zonder bevestiging worden vervangen.
 function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
   securityId: string; disabled: boolean; onLocked: () => void; onProgress: () => void;
 }) {
   const [search, setSearch] = useState<ReportSearch | null>(null);
+  // Het aandeel waarvan de laatste zoekrun is gelezen; pas dan is bekend of er een loopt.
+  const [readFor, setReadFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -369,6 +372,7 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
       (found) => {
         if (controller.signal.aborted) return;
         setSearch(found);
+        setReadFor(securityId);
         if (tick > 0) progress.current();
       },
       (failure: unknown) => {
@@ -400,9 +404,11 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
     );
   }
 
+  const known = readFor === securityId;
   const running = search?.status === "bezig" ? search : null;
 
   function click() {
+    if (!known) return;
     if (!running) {
       start();
       return;
@@ -420,7 +426,8 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
   return (
     <div className="report-search" aria-label="Rapporten zoeken">
       <div className="form-row">
-        <button type="button" className="btn-sm" disabled={disabled || starting} onClick={click}>
+        <button type="button" className="btn-sm" disabled={disabled || starting || !known}
+          onClick={click}>
           {running ? "Opnieuw zoeken" : "Rapporten zoeken"}
         </button>
         {!running && (
@@ -431,7 +438,13 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
       </div>
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
       {starting && <p role="status">Rapporten zoeken starten…</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && (known ? <p role="alert">{error}</p> : (
+        <div role="alert">
+          <p>Laatste zoekrun lezen mislukt: {error}</p>
+          <button type="button" onClick={() => { setError(null); setTick((value) => value + 1); }}>
+            Opnieuw proberen</button>
+        </div>
+      ))}
       {running && <ReportSearchProgress key={running.id} search={running} />}
       {search && !running && <StatusLine>{reportSearchLabel(search)}</StatusLine>}
       {search && search.periods.length > 0 && (
