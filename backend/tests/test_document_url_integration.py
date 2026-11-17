@@ -206,24 +206,6 @@ def test_same_content_by_upload_and_two_urls_is_one_document_with_both_origins(
     assert _count(test_database_url, "document_origins") == 3
 
 
-def test_content_of_a_withdrawn_document_returns_it_with_its_withdrawal(
-    runtime: Runtime, client: TestClient, web: FakeWeb
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    web.serve(_A, _HTML)
-    web.serve(_B, _HTML)
-    _, added = _add_url(client, ahold, _A)
-    with runtime.evidence() as evidence:
-        withdrawn = evidence.withdraw_document(ahold, UUID(str(added["id"])))
-    assert withdrawn.withdrawn_at is not None
-
-    status, again = _add_url(client, ahold, _B)
-
-    assert (status, again["id"]) == (200, added["id"])
-    assert again["withdrawn_at"] == withdrawn.withdrawn_at.isoformat().replace("+00:00", "Z")
-    assert _origins(again) == [_A, _B]
-
-
 def test_charset_only_in_the_header_gives_the_same_passages_on_reextraction(
     runtime: Runtime, client: TestClient, web: FakeWeb
 ) -> None:

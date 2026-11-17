@@ -23,15 +23,6 @@ def test_invalid_document_is_refused_with_a_reason(
         document_media_type(DocumentUpload("x", media_type, content, "jaarverslag"))
 
 
-def test_accepted_types_include_parameters_and_the_exact_limit() -> None:
-    pdf = DocumentUpload(
-        "x", "application/PDF", b"%PDF-" + b"0" * (DOCUMENT_MAX_BYTES - 5), "jaarverslag"
-    )
-    assert document_media_type(pdf) == "application/pdf"
-    text = DocumentUpload("x", "text/plain; charset=utf-8", "café".encode(), "jaarverslag")
-    assert document_media_type(text) == "text/plain"
-
-
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [

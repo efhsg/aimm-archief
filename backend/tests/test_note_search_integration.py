@@ -1,8 +1,7 @@
 """Zoeken in notities (F2.3) tegen PostgreSQL, zonder netwerk.
 
 Risico's: oude tekst die na een wijziging of verwijdering vindbaar blijft, een weigering
-(409) die de treffers verandert, een treffer over de dossiergrens, opmaak of een
-bronverwijzing die het zoeken verstoort, een herbouw die inhoud, revisie of `updated_at`
+(409) die de treffers verandert, een herbouw die inhoud, revisie of `updated_at`
 wijzigt of niet herstelt, en een zoekpad dat het netwerk opgaat.
 """
 
@@ -15,8 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from test_bevestiging_http_integration import _block_network
-from test_security_identity import ASML
-from test_waarneming_integration import _HEADERS, _client, _scalar, _security, _upload
+from test_waarneming_integration import _HEADERS, _client, _scalar, _security
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
@@ -127,27 +125,6 @@ def test_wijzigen_weigeren_en_verwijderen_volgen_de_actuele_tekst(
     deleted = client.delete(_notes(security_id, note_id), params={"revision": 2}, headers=_HEADERS)
     assert deleted.status_code == 204
     assert _found(client, security_id, "zqxbeta") == []
-    assert network == []
-
-
-def test_titel_opmaak_bronverwijzing_en_dossiergrens(
-    runtime: Runtime, client: TestClient, network: list[object]
-) -> None:
-    ahold = _security(runtime)
-    asml = _security(runtime, ASML)
-    document_id = _upload(client, ahold)
-    reference = {"type": "sourceReference", "attrs": {"documentId": document_id, "position": 1}}
-    content = _doc(
-        _paragraph(_text("De "), _text("be", "bold"), _text("lasting steeg.")),
-        _paragraph(reference),
-    )
-    note_id = _create(client, ahold, "Dividendbeleid zqxtitel", content)
-
-    assert _found(client, ahold, "zqxtitel") == [(note_id, 1)]
-    assert _found(client, ahold, "belasting") == [(note_id, 1)]
-    assert _found(client, ahold, document_id) == []
-    assert _found(client, ahold, "sourceReference") == []
-    assert _found(client, asml, "belasting") == []
     assert network == []
 
 

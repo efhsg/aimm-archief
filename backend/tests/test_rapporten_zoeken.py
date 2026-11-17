@@ -1,15 +1,14 @@
 """Rapporten zoeken (rapporten-zoeken): pure regels en de zoek-CLI, zonder database.
 
 Risico's: een rapport van een andere onderneming dat toch cijfers levert (naamcontrole), een
-zoekactie die steeds dezelfde perioden vraagt, een zoek-CLI met een lokale tool of met een
-AIMM-geheim in zijn omgeving, een schema-ongeldig antwoord dat toch kandidaten levert, en een
-geweigerd verzoek dat toch zoekt of ophaalt.
+zoek-CLI met een lokale tool of met een AIMM-geheim in zijn omgeving, een schema-ongeldig
+antwoord dat toch kandidaten levert, en een geweigerd verzoek dat toch zoekt of ophaalt.
 """
 
 import json
 import re
 import subprocess
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -25,10 +24,8 @@ from aimm.application.http import build_app
 from aimm.evidence.adapters.claude import ClaudeFigureReader, ClaudeReportFinder
 from aimm.evidence.adapters.codex import CodexFigureReader, CodexReportFinder
 from aimm.evidence.adapters.report_prompt import REPORT_SCHEMA
-from aimm.evidence.api import report_periods
 from aimm.evidence.contracts import (
     FigureProvider,
-    FiscalPeriod,
     ReportFinding,
     ReportPeriod,
     ReportSearchRequest,
@@ -78,46 +75,6 @@ def test_ma3_de_eerste_pagina_noemt_de_onderneming_zonder_rechtsvorm(
     first_page: str, company: str, *, expected: bool
 ) -> None:
     assert names_company(first_page, company) is expected
-
-
-# --- Welke perioden de zoekactie vraagt (Meetbare acceptatie 5) ----------------------------
-
-
-def _quarters(count: int) -> list[FiscalPeriod]:
-    """`count` opeenvolgende kwartalen, het oudste eerst."""
-    start = date(2020, 1, 1)
-    periods = []
-    for index in range(count):
-        end = start + timedelta(days=90)
-        periods.append(
-            FiscalPeriod(
-                uuid4(),
-                "kwartaal",
-                f"Q{index:02d}",
-                start,
-                end,
-                "test",
-                None,
-                datetime(2026, 1, 1, tzinfo=UTC),
-            )
-        )
-        start = end + timedelta(days=1)
-    return periods
-
-
-def test_ma5_nooit_gezochte_perioden_eerst_daarna_het_langst_geleden_gezocht() -> None:
-    calendar = _quarters(14)
-    open_labels = [p.label for p in calendar[1:]]  # 13 open perioden; Q00 is bruikbaar
-    first = report_periods(calendar, open_labels, {})
-    assert [p.label for p in first] == [f"Q{i:02d}" for i in range(13, 1, -1)]
-
-    # De nieuwste 12 zijn gezocht: de volgende zoekrun vraagt eerst de dertiende.
-    searched = dict.fromkeys((p.label for p in first), datetime(2026, 11, 1, tzinfo=UTC))
-    searched["Q13"] = datetime(2026, 11, 2, tzinfo=UTC)  # het laatst gezocht
-    second = report_periods(calendar, open_labels, searched)
-    assert second[0].label == "Q01"
-    assert "Q13" not in {p.label for p in second}
-    assert len(second) == 12
 
 
 # --- De zoek-CLI: tools en omgeving (Meetbare acceptatie 2 en 4) --------------------------

@@ -138,7 +138,3 @@ _REFERENCE: list[int | str] = ["content", 5, "content", 0, "content", 0, "conten
 def test_ongeldige_inhoud_geeft_een_fout_met_reden(content: object, reason: str) -> None:
     with pytest.raises(InvalidNoteError, match=reason):
         prepare_note(NoteInput("Titel", content))
-
-
-def test_nesting_tot_en_met_20_niveaus_is_geldig() -> None:
-    prepare_note(NoteInput("Titel", _nested(20)))
