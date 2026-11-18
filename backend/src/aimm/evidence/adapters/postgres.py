@@ -1658,17 +1658,31 @@ class PostgresEvidenceStore:
         ).scalar_one()
         return _to_figure_run(row)
 
-    def older_figure_runs(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
+    def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
+        # De versie van een waarneming is de hoogste van haar eigen run en van elke run die
+        # haar identiek opnieuw leverde (0024); een run zonder versie telt als 0.
         rows = self._session.execute(
             text(
-                "SELECT o.id FROM evidence.figure_runs o JOIN evidence.figure_runs r "
-                "ON r.id = :run_id AND r.document_id = o.document_id "
-                "WHERE o.document_id = :id AND (o.catalog_version IS NULL "
-                "OR o.catalog_version < r.catalog_version)"
+                "SELECT o.id FROM evidence.manual_observations o "
+                "JOIN evidence.figure_runs r ON r.id = :run_id "
+                "WHERE o.document_id = :id AND o.figure_run_id IS NOT NULL "
+                "AND (SELECT coalesce(max(f.catalog_version), 0) FROM evidence.figure_runs f "
+                "WHERE f.id = o.figure_run_id OR f.id IN (SELECT x.run_id "
+                "FROM evidence.figure_redeliveries x WHERE x.observation_id = o.id)) "
+                "< r.catalog_version"
             ),
             {"id": document_id, "run_id": run_id},
         ).scalars()
         return frozenset(rows)
+
+    def redeliver_figure(self, observation_id: UUID, run_id: UUID) -> None:
+        self._session.execute(
+            text(
+                "INSERT INTO evidence.figure_redeliveries (observation_id, run_id) "
+                "VALUES (:observation_id, :run_id) ON CONFLICT DO NOTHING"
+            ),
+            {"observation_id": observation_id, "run_id": run_id},
+        )
 
     def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
         row = self._session.execute(

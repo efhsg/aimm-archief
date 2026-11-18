@@ -646,10 +646,13 @@ function RowFacts({ row, form, show, canObserve, onForm }: {
             <span className="muted"> · {observation.reason}</span>
             {value.disputed && (
               <span className="muted"> · corrigeert {SOURCE_LABEL[value.disputed.source]} {groupDigits(value.disputed.value)}</span>
-            )}{" "}
-            <button type="button" className="link"
-              onClick={() => onForm({ kind: "withdraw-observation", key, target: observation })}>
-              Waarneming intrekken</button>
+            )}
+            {/* Een automatische waarneming trekt alleen een figure-run van hetzelfde document in. */}
+            {observation.figure === null && (
+              <>{" "}<button type="button" className="link"
+                onClick={() => onForm({ kind: "withdraw-observation", key, target: observation })}>
+                Waarneming intrekken</button></>
+            )}
           </li>
         ))}</ul>
       )}

@@ -555,9 +555,16 @@ class _EvidenceStore(Protocol):
         ingehaald); anders None."""
         ...
 
-    def older_figure_runs(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
-        """De runs van dit document onder een oudere catalogusversie dan run `run_id`, of
-        zonder vastgelegde versie (van vóór de vastlegging)."""
+    def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
+        """De automatische waarnemingen van dit document die alleen onder een oudere
+        catalogusversie dan run `run_id` gelezen zijn: hun eigen run en elke run die haar
+        identiek opnieuw leverde, hebben een lagere versie of geen versie (van vóór de
+        vastlegging)."""
+        ...
+
+    def redeliver_figure(self, observation_id: UUID, run_id: UUID) -> None:
+        """Leg vast dat run `run_id` deze actieve automatische waarneming identiek opnieuw
+        leverde; de waarneming zelf verandert niet."""
         ...
 
     def finish_figure_run(self, run: FigureRun) -> FigureRun:
@@ -1775,8 +1782,10 @@ class Evidence:
     ) -> ManualObservation:
         """Trek een waarneming van deze onderneming in, met reden; de waarneming blijft.
 
-        Een onbekende waarneming, een van een andere onderneming of een al ingetrokken
-        waarneming geeft InvalidObservationError en wijzigt niets.
+        Een onbekende waarneming, een van een andere onderneming, een al ingetrokken of een
+        automatische waarneming geeft InvalidObservationError en wijzigt niets: alleen een
+        figure-run van hetzelfde document trekt een automatische waarneming in
+        (lease-definitie).
         """
         reason = reason.strip()
         if not reason:
@@ -1787,6 +1796,11 @@ class Evidence:
         if found.company_id != company_id:
             raise InvalidObservationError(
                 f"Waarneming {observation_id} hoort bij een andere onderneming dan dit effect"
+            )
+        if found.figure is not None:
+            raise InvalidObservationError(
+                "Een automatische waarneming trekt alleen een nieuwe figure-run van hetzelfde "
+                "document in; leg een waarneming vast of kies een andere bron"
             )
         if not self._store.withdraw_observation(observation_id, reason):
             raise InvalidObservationError(f"Waarneming {observation_id} is al ingetrokken")
@@ -2186,10 +2200,12 @@ class Evidence:
         dit document blijft staan (zelfde waarde, valuta, vindplaats en periodedatums), een
         andere wordt ingetrokken met reden "vervangen" en vervangen; zo ook een waarneming
         met datums van vóór een kalendercorrectie. Een combinatie zonder geaccepteerde
-        waarde blijft ongewijzigd, behalve een actieve automatische waarneming van een run
-        onder een oudere catalogusversie (of zonder versie): die wordt ingetrokken met reden
-        "vervangen na nieuwe catalogusversie" (lease-definitie). Het document blijft exclusief
-        vergrendeld tot de commit, zodat runs na elkaar schrijven.
+        waarde blijft ongewijzigd, behalve een actieve automatische waarneming die alleen
+        onder een oudere catalogusversie (of zonder versie) gelezen is: die wordt ingetrokken
+        met reden "vervangen na nieuwe catalogusversie", tenzij een geldige actuele keuze haar
+        kiest (lease-definitie). Een identiek opnieuw geleverde waarneming blijft staan en
+        telt daarna als gelezen onder de versie van deze run (`redeliver_figure`). Het document
+        blijft exclusief vergrendeld tot de commit, zodat runs na elkaar schrijven.
         """
         document = self._store.lock_document(security_id, document_id, exclusive=True)
         running = None if document is None else self._store.open_figure_run(document_id, run_id)
@@ -2223,14 +2239,16 @@ class Evidence:
                 (observation.concept, observation.period_kind, observation.period_label)
             )
             if old is not None and _same_figure(old, observation):
+                self._store.redeliver_figure(old.id, run_id)
                 continue
             if old is not None:
                 self._store.withdraw_observation(old.id, "vervangen")
             self._store.add_observation(observation)
         delivered = {(o.concept, o.period_kind, o.period_label) for o in accepted}
-        older = self._store.older_figure_runs(document_id, run_id)
+        outdated = self._store.outdated_figures(document_id, run_id)
+        chosen = self._chosen(company_id)
         for key, old in active.items():
-            if key not in delivered and old.figure is not None and old.figure.run_id in older:
+            if key not in delivered and old.id in outdated and str(old.id) not in chosen:
                 self._store.withdraw_observation(old.id, "vervangen na nieuwe catalogusversie")
         return self._store.finish_figure_run(
             replace(
@@ -2240,6 +2258,20 @@ class Evidence:
                 rejected=len(rejections),
                 rejections=tuple(rejections),
             )
+        )
+
+    def _chosen(self, company_id: UUID) -> frozenset[str]:
+        """De waarnemingen die een geldige actuele keuze kiest: de versieregel trekt ze niet
+        in, zodat die keuze blijft gelden (lease-definitie)."""
+        current = current_choices(
+            self._store.choices(company_id),
+            self._store.manual_observations(company_id),
+            self._store.fiscal_periods(company_id),
+        )
+        return frozenset(
+            c.choice.origin
+            for c in current.values()
+            if not c.expired and c.choice.source == "document"
         )
 
     def _figure_values(

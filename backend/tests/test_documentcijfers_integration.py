@@ -3,9 +3,10 @@ de Codex CLI.
 
 Risico's: een herleesrun die een waarde intrekt die ze niet vervangt (onder dezelfde
 catalogusversie), een oude automatische waarde die na een nieuwe catalogusversie blijft
-tellen, een handmatige waarneming die mee wordt ingetrokken, "Alle cijfers opnieuw lezen" dat
-een ander document leest, een ingehaalde run die
-toch schrijft, twee actieve automatische waarden voor één combinatie, bewijs dat met een
+tellen, een handmatige waarneming, een gekozen waarde of een identiek opnieuw geleverde
+waarde die mee wordt ingetrokken, een automatische waarneming die met de hand wordt
+ingetrokken, "Alle cijfers opnieuw lezen" dat een ander document leest, een ingehaalde run
+die toch schrijft, twee actieve automatische waarden voor één combinatie, bewijs dat met een
 nieuwe tekstextractie verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft,
 en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
 """
@@ -28,6 +29,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.catalog import CATALOG_VERSION
 from aimm.evidence.contracts import (
+    ChoiceInput,
     FigureProposal,
     FigureProvider,
     FigureReading,
@@ -201,12 +203,8 @@ _LEASE_TEXT = (
 ).encode()
 
 
-def test_lease_definitie_ma1_ma2_nieuwe_catalogusversie_trekt_niet_geleverde_automatische_waarde_in(
-    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    security_id = _security(runtime)
-    _calendar(runtime, security_id)
-    lease = FigureProposal(
+def _lease() -> FigureProposal:
+    return FigureProposal(
         "leaseaflossingen",
         "2025-Q1",
         2,
@@ -216,7 +214,14 @@ def test_lease_definitie_ma1_ma2_nieuwe_catalogusversie_trekt_niet_geleverde_aut
         1_000_000,
         "EUR",
     )
-    reader.script.append(_values(lease))
+
+
+def test_lease_definitie_ma1_ma2_nieuwe_catalogusversie_trekt_niet_geleverde_automatische_waarde_in(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_lease()))
     document_id = _upload(client, security_id, _LEASE_TEXT)
     (automatic,) = _automatic(runtime, security_id)
     assert (automatic.concept, automatic.value) == ("leaseaflossingen", Decimal(514_000_000))
@@ -246,6 +251,73 @@ def test_lease_definitie_ma1_ma2_nieuwe_catalogusversie_trekt_niet_geleverde_aut
     with runtime.evidence() as evidence:
         (kept,) = [o for o in evidence.manual_observations(company_id) if o.id == manual.id]
     assert kept.withdrawn_at is None
+
+
+def test_lease_definitie_identiek_opnieuw_geleverd_telt_onder_de_nieuwe_versie(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R2-F4: een identieke waarde die versie N+1 opnieuw levert, blijft dezelfde waarneming
+    # en wordt onder N+1 daarna alleen ingetrokken als een run haar vervangt.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_lease()))
+    document_id = _upload(client, security_id, _LEASE_TEXT)
+    (first,) = _automatic(runtime, security_id)
+
+    monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
+    reader.script += [_values(_lease()), _values()]
+    _reread(client, security_id, document_id)
+    _reread(client, security_id, document_id)
+    assert _figures(client, security_id, document_id)["status"] == "gereed"
+    (kept,) = _automatic(runtime, security_id)
+    assert (kept.id, kept.withdrawn_at) == (first.id, None)
+
+
+def test_lease_definitie_een_gekozen_automatische_waarde_blijft_na_nieuwe_versie(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R2-F3: een geldige keuze houdt haar waarneming; de versieregel laat haar staan.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_lease()))
+    document_id = _upload(client, security_id, _LEASE_TEXT)
+    (automatic,) = _automatic(runtime, security_id)
+    choice = use_cases.record_choice(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ChoiceInput("leaseaflossingen", "2025-Q1", "document", "proef", str(automatic.id)),
+        datetime.now(UTC),
+    )
+
+    monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
+    reader.script.append(_values())
+    _reread(client, security_id, document_id)
+    assert _figures(client, security_id, document_id)["status"] == "gereed"
+    assert [o.withdrawn_at for o in _automatic(runtime, security_id)] == [None]
+    company_id = use_cases.get_security(runtime.securities, security_id).company_id
+    with runtime.evidence() as evidence:
+        (current,) = [c for c in evidence.choices(company_id) if c.id == choice.id]
+    assert current.withdrawn_at is None
+
+
+def test_lease_definitie_een_automatische_waarneming_is_niet_met_de_hand_in_te_trekken(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    # R2-F2: alleen een figure-run van hetzelfde document trekt een automatische waarneming in.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_lease()))
+    _upload(client, security_id, _LEASE_TEXT)
+    (automatic,) = _automatic(runtime, security_id)
+
+    response = client.post(
+        f"/api/v1/securities/{security_id}/observations/{automatic.id}/withdrawal",
+        json={"reason": "met de hand"},
+        headers=_HEADERS | {"Origin": "http://aimm-test.localhost"},
+    )
+    assert response.status_code == 422, response.text
+    assert [o.withdrawn_at for o in _automatic(runtime, security_id)] == [None]
 
 
 def test_lease_definitie_ma3_alle_cijfers_opnieuw_lezen_alleen_jaarverslag_en_kwartaalbericht(
