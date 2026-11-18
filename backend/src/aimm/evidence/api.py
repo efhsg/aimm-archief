@@ -956,6 +956,20 @@ def _year_label(start: date, end: date) -> str:
 
 _CONCEPTS = {concept.key: concept for concept in CATALOG}
 _CURRENCY = re.compile(r"[A-Z]{3}")
+_CONCEPT_REFERENCE = re.compile(r"`([a-z0-9_]+)`")
+
+
+def _question_definition(key: str) -> str:
+    """De definitie voor het model, met de definitie van elk begrip dat ze noemt
+    (lease-definitie): ook als dat begrip niet gevraagd is, ziet het model dat een regel
+    daarbij hoort en niet bij het gevraagde begrip."""
+    definition = _CONCEPTS[key].definition
+    named = dict.fromkeys(
+        found for found in _CONCEPT_REFERENCE.findall(definition) if found in _CONCEPTS
+    )
+    return " ".join(
+        [definition, *(f"(`{other}`: {_CONCEPTS[other].definition})" for other in named)]
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -2142,7 +2156,7 @@ class Evidence:
         questions = tuple(
             FigureQuestion(
                 row.concept,
-                _CONCEPTS[row.concept].definition,
+                _question_definition(row.concept),
                 _CONCEPTS[row.concept].sign,
                 row.calendar_label or "",
                 None if row.period is None else row.period.start,
