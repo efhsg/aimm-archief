@@ -17,6 +17,7 @@ waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -29,12 +30,13 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
-from aimm.evidence.api import FigureReader
+from aimm.evidence.api import Evidence, FigureReader
 from aimm.evidence.catalog import CATALOG_VERSION
 from aimm.evidence.completeness import current_choices
 from aimm.evidence.contracts import (
@@ -547,36 +549,66 @@ def _run(runtime: Runtime, security_id: UUID, document_id: str, run_id: UUID) ->
 
 
 def test_lease_definitie_na_een_herstart_blokkeren_open_runs_niet(
-    runtime: Runtime, client: TestClient, reader: ScriptedReader
+    runtime: Runtime,
+    client: TestClient,
+    reader: ScriptedReader,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # R5-F1: het vorige API-proces startte de bulkherlezing en viel weg vóór de modelbeurt.
+    # R6-F1: bij de start van het nieuwe proces is de database nog onbereikbaar.
     security_id = _security(runtime)
     _calendar(runtime, security_id)
-    reader.script.append(_values())
+    reader.script.extend([_values(), _values()])
     document_id = _upload(client, security_id, _LEASE_TEXT)
-    (stuck,) = _start_all(runtime, security_id)
-    assert _figures(client, security_id, document_id)["status"] == "bezig"
+    other_id = _upload(client, security_id, _TEXT)
+    stuck = use_cases.start_figure_run(
+        runtime.evidence, security_id, UUID(document_id), "claude", datetime.now(UTC)
+    )
     asked = len(reader.requests)
+    database = runtime.evidence
+    down = True
 
+    @contextmanager
+    def flaky() -> Iterator[Evidence]:
+        if down:
+            raise OperationalError("SELECT 1", {}, ConnectionRefusedError())
+        with database() as evidence:
+            yield evidence
+
+    monkeypatch.setattr(runtime, "evidence", flaky)
     with _client(runtime) as restarted:
+        response = restarted.get(_documents(security_id), headers=_HEADERS)
+        assert response.status_code == 503
+        down = False
+        # Een run van dit proces, gestart vóór het eerste verzoek na het databaseherstel.
+        current = use_cases.start_figure_run(
+            runtime.evidence, security_id, UUID(other_id), "claude", datetime.now(UTC)
+        )
         run = _figures(restarted, security_id, document_id)
         assert (run["id"], run["status"], run["reason"]) == (
             str(stuck.id),
             "mislukt",
             "onderbroken door een herstart",
         )
-        reader.script.append(_values(_lease()))
+        assert _figures(restarted, security_id, other_id)["status"] == "bezig"
+        reader.script.append(_values())
+        assert _run(runtime, security_id, other_id, current.id) is not None
+        assert _figures(restarted, security_id, other_id)["status"] == "gereed"
+        # Geen run meer op `bezig`: beide herleesknoppen werken weer.
+        # Alleen het leasedocument toont (514); de volgorde van de bulkruns doet er niet toe.
+        reader.script.extend([_values(_lease()), _values(_lease())])
         response = restarted.post(
             f"{_documents(security_id)}/figures",
             headers=_HEADERS | {"Origin": "http://aimm-test.localhost"},
         )
         assert response.status_code == 202, response.text
-        (again,) = response.json()
+        again = {run["id"] for run in response.json()}
         run = _figures(restarted, security_id, document_id)
-        assert (run["id"], run["status"]) == (again["id"], "gereed")
+        assert run["id"] in again
+        assert run["status"] == "gereed"
     # Een late uitkomst van de onderbroken run schrijft niets en roept het model niet aan.
     assert _run(runtime, security_id, document_id, stuck.id) is None
-    assert len(reader.requests) == asked + 1
+    assert len(reader.requests) == asked + 3
     assert [o.concept for o in _automatic(runtime, security_id)] == ["leaseaflossingen"]
 
 

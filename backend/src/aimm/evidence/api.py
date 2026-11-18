@@ -553,9 +553,9 @@ class _EvidenceStore(Protocol):
         ingehaald); anders None."""
         ...
 
-    def interrupt_figure_runs(self, now: datetime) -> int:
-        """Zet elke run op `bezig` op `mislukt` met reden "onderbroken door een herstart";
-        geeft het aantal."""
+    def interrupt_figure_runs(self, started_before: datetime, now: datetime) -> int:
+        """Zet elke run op `bezig` die vóór `started_before` startte op `mislukt` met reden
+        "onderbroken door een herstart"; geeft het aantal."""
         ...
 
     def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
@@ -2138,11 +2138,13 @@ class Evidence:
             )
         return tuple(started)
 
-    def interrupt_figure_runs(self, now: datetime) -> int:
-        """Bij de start van het API-proces: een run op `bezig` heeft geen modelbeurt meer,
-        want die liep in het vorige proces. Hij wordt `mislukt`, zodat een nieuwe start niet
-        blijft wachten; een late uitkomst schrijft niets meer. Geeft het aantal."""
-        return self._store.interrupt_figure_runs(now)
+    def interrupt_figure_runs(self, started_before: datetime, now: datetime) -> int:
+        """Na de start van het API-proces: een run op `bezig` die vóór `started_before` (de
+        start van dit proces) begon, heeft geen modelbeurt meer, want die liep in het vorige
+        proces. Hij wordt `mislukt`, zodat een nieuwe start niet blijft wachten; een late
+        uitkomst schrijft niets meer. Een run van dit proces blijft staan, dus herhalen is
+        veilig. Geeft het aantal."""
+        return self._store.interrupt_figure_runs(started_before, now)
 
     def figure_request(  # noqa: PLR0911, PLR0913, PLR0917 — invoer expliciet, reden per weigering
         self,

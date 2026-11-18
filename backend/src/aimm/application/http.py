@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -1092,23 +1093,47 @@ def openapi_document() -> dict[str, Any]:
     return build_app(Runtime(placeholder), auth).openapi()
 
 
-def _interrupt_figure_runs(runtime: Runtime) -> None:
-    """Bij de start: figure-runs van een weggevallen vorig proces op `mislukt` (één
-    API-proces). Een onbereikbare database houdt de start niet tegen; de runs blijven dan
-    staan tot de volgende start of een nieuwe start per document."""
-    try:
-        count = use_cases.interrupt_figure_runs(runtime.evidence, datetime.now(UTC))
-    except Exception as error:
-        logger.warning("Onderbroken figure-runs niet afgesloten: %s", type(error).__name__)
-        return
-    if count:
-        logger.info("Onderbroken figure-runs afgesloten: %d", count)
+class _InterruptedFigureRuns:
+    """Sluit na de start van het API-proces de figure-runs van een weggevallen vorig proces
+    af (één API-proces): bij de start en, zolang dat niet lukte, opnieuw vóór elk verzoek
+    aan Documenten. Een onbereikbare database houdt de start niet tegen; na haar herstel
+    lukt het bij het eerstvolgende verzoek. Alleen runs van vóór de start van dit proces
+    worden `mislukt`; een run van dit proces blijft lopen."""
+
+    def __init__(self, runtime: Runtime) -> None:
+        self._runtime = runtime
+        self._booted: datetime | None = None
+        self._done = False
+        self._lock = threading.Lock()
+
+    def start(self) -> None:
+        self._booted = datetime.now(UTC)
+        self.ensure()
+
+    def ensure(self) -> None:
+        if self._done or self._booted is None:
+            return
+        with self._lock:
+            if self._done:
+                return
+            try:
+                count = use_cases.interrupt_figure_runs(
+                    self._runtime.evidence, self._booted, datetime.now(UTC)
+                )
+            except Exception as error:
+                logger.warning("Onderbroken figure-runs niet afgesloten: %s", type(error).__name__)
+                return
+            self._done = True
+        if count:
+            logger.info("Onderbroken figure-runs afgesloten: %d", count)
 
 
 def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
+    interrupted = _InterruptedFigureRuns(runtime)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        _interrupt_figure_runs(runtime)
+        await run_in_threadpool(interrupted.start)
         yield
         runtime.dispose()
 
@@ -1124,10 +1149,12 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_backups_router(runtime, access))
     app.include_router(_reporting_identity_router(runtime, access))
     app.include_router(_company_data_router(runtime, access))
-    app.include_router(_documents_router(runtime, access))
+    # Documenten toont en start figure-runs: daar telt een afgesloten vorige run.
+    recover = [Depends(interrupted.ensure)]
+    app.include_router(_documents_router(runtime, access), dependencies=recover)
     app.include_router(_document_url_router(runtime, access))
     app.include_router(_report_search_router(runtime, access))
-    app.include_router(_document_text_router(runtime, access))
+    app.include_router(_document_text_router(runtime, access), dependencies=recover)
     app.include_router(_passage_search_router(runtime, access))
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))

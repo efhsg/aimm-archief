@@ -1655,13 +1655,14 @@ class PostgresEvidenceStore:
         ).scalar_one()
         return _to_figure_run(row)
 
-    def interrupt_figure_runs(self, now: datetime) -> int:
+    def interrupt_figure_runs(self, started_before: datetime, now: datetime) -> int:
         rows = self._session.execute(
             text(
                 "UPDATE evidence.figure_runs SET status = 'mislukt', finished_at = :now, "
-                "reason = 'onderbroken door een herstart' WHERE status = 'bezig' RETURNING id"
+                "reason = 'onderbroken door een herstart' "
+                "WHERE status = 'bezig' AND started_at < :before RETURNING id"
             ),
-            {"now": now},
+            {"now": now, "before": started_before},
         ).all()
         return len(rows)
 
