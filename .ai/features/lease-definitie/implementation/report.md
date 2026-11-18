@@ -1,5 +1,109 @@
 # Verslag lease-definitie
 
+## Herstel R7
+
+Branch `delivery/run-169-lease-definitie`. De controles hieronder meten productiecode uit
+`a865fc4`. De [bevroren spec](../spec.md) heeft nog SHA-256
+`0af8143352556a0e88b1c0d98739e4e5dc3489b6f7b5ef74c7532ee9ad34fb4d` en is 5866 bytes.
+
+### Oorzaken en wijzigingen
+
+- **R7-F1.** Als zowel uitkomst als fout niet kunnen worden geschreven, wordt de run-ID
+  in hetzelfde API-proces bewaard. Het bestaande herstelpad vóór verzoeken aan Documenten
+  sluit ook deze runs af. PostgreSQL zet alleen de opgegeven runs die nog op `bezig`
+  staan op `mislukt`. Pas na commit wordt de lijst gewist. Lopende en wachtende
+  modelbeurten blijven buiten die lijst. De modelwachtrij blijft serieel. Herstel doet
+  geen modelaanroep of schrijfoperatie op waarnemingen.
+- **R7-F2.** De selectie keek alleen naar het gevraagde kwartaal. De eerste zoekrun,
+  vervolgzoekbeurten en overname toetsen nu per document alle actieve automatische
+  waarden voor resultaat vóór belasting waarvoor een kwartaalreferentie bestaat
+  (2025-Q1 tot en met Q4). Bedrag, valuta en levering door de laatste geslaagde run
+  moeten overeenkomen. Het gevraagde kwartaal moet ook de vastgelegde pagina hebben.
+  Een vergelijkend cijfer kan op een andere pagina staan. De API geeft de bestaande
+  koppeling met identiek herleverde waarnemingen door. Zo kan de proef een
+  herlevering aan de huidige run koppelen met behoud van het oorspronkelijke bewijs.
+  De onderliggende tabel bestaat sinds migratie 0024. Begrenzing, leasecontroles en
+  aansluiting op het ESEF-jaar zijn gelijk gebleven.
+
+### Regressiebewijs
+
+**R7-F1.** De integratietest pauzeert de eerste actieve modelbeurt. Documenten toont beide
+bulkstarts op `bezig`. De test verbreekt de bestaande PostgreSQL-verbindingen van de
+API en laat PostgreSQL nieuwe verbindingen met de testdatabase weigeren. De uitkomst
+kan niet worden opgeslagen. Ook de foutregistratie komt niet door de databasegrens.
+De tweede bulkstart raakt beide uitvalpaden vóór zijn modelbeurt. Bij uitval geeft de
+documentenlijst HTTP 503. Na herstel toont het eerste lijstverzoek binnen dezelfde
+API beide oorspronkelijke run-ID's op `mislukt` en beide tekstextracties op `gereed`.
+De gegevens voldoen daarmee aan de voorwaarden voor beide herleesknoppen. De
+losse en de bulkroute geven weer HTTP 202. De test vergelijkt alle modelbeurten met
+de expliciet gestarte run-ID's. Op `60abcad` bleven beide starts na herstel op `bezig`.
+De bestaande wachtrijregressie bewijst ook dat een ingehaalde run geen modelbeurt krijgt.
+
+**R7-F2.** De terugspeling gebruikt de echte HTTP-routes, PostgreSQL en de
+bevestigingsberekening. Zoek-CLI, webbron en modellezer zijn nagebootst. Het
+synthetische jaarverslag levert het jaaranker van 2.895 miljoen EUR. Op de oude
+code gaf Q4 met 733 miljoen en een vergelijkend Q2-bedrag van 812 miljoen een
+`passend` en `toegevoegd`. Na toevoeging van het eigen Q2-bericht met 691 miljoen
+stonden beide waarden in het dossier en gaf Bevestiging
+`REGEL|resultaat_voor_belasting|2025-Q2|conflict|nee`.
+
+| Scenario op de nieuwe code | Waargenomen |
+|---|---|
+| De eerste zoekrun geeft Q4 733 en een foutieve Q2 812 | De Q4-kandidaat wordt afgewezen vóór overname. Vervolgzoeken vindt een vervangend Q4-bericht en het eigen Q2-bericht. Alleen 691 miljoen staat bij Q2 in het dossier. Alle vier kwartalen zijn `leidend\|ja` en slagen voor de eindselectie. Bevestiging rapporteert `JAARSOM\|resultaat_voor_belasting\|2025-Q2\|2025\|2895000000`. |
+| De foute kandidaat komt uit vervolgzoeken | De proef wijst hem af. Het volgende Q4-bericht slaagt. Alle vier kwartalen slagen voor de eindselectie. |
+| Q4 wordt bij overname identiek gelezen, het vergelijkende Q2 verandert van 691 in 812 | Eén herlezing herstelt Q2 naar 691. PostgreSQL bewaart de 812 met intrekreden `vervangen`. De identiek herleverde Q4 behoudt zijn bewijs en slaagt met de nieuwe run voor de eindselectie. |
+| Een herlezing laat de foute vergelijking weg, een volgende geeft opnieuw 812 | De eerder actieve 812 blijft zichtbaar voor de controle. De proef stopt met exit 1 na twee herlezingen. |
+
+### Gewijzigde bestanden
+
+- `backend/src/aimm/application/{bootstrap,http,use_cases}.py`
+- `backend/src/aimm/evidence/{api,contracts,adapters/postgres}.py`
+- `backend/tests/test_documentcijfers_integration.py`
+- `frontend/src/generated/{openapi.json,api.ts}` en `frontend/src/lib/api-client.ts`
+- `scripts/verify-rapporten-zoeken-live.sh`
+- `.ai/features/lease-definitie/implementation/report.md`
+
+### Controles
+
+| Commando | Exit | Log onder `artifacts/` | Uitkomst |
+|---|---:|---|---|
+| `sh scripts/verify-select.sh 60abcad` | 0 | `lease-r7-select.log` | Laag 1, integratiesuite, F2.6 en invoerbehoud geselecteerd. |
+| `LEASE_RUN=lease-r7-f1-baseline sh artifacts/lease-r6-pytest.sh tests/test_documentcijfers_integration.py -q -k herstelt_actieve_bulk` op de oude productiecode | 1 | `lease-r7-f1-baseline-20261118T034926Z.log` | Beide runs bleven na databaseherstel op `bezig`. |
+| `LEASE_RUN=lease-r7-pytest sh artifacts/lease-r6-pytest.sh tests/test_documentcijfers_integration.py -q` | 0 | `lease-r7-pytest-20261118T035705Z.log` | `20 passed in 32.70s`, inclusief uitval tijdens de modelbeurt, uitval bij API-start en de gedeelde modelwachtrij. |
+| `sh artifacts/lease-r7-replay.sh` | 0 | `lease-r7-replay-20261118T035429Z.log` | `5 passed in 28.57s`. De proef verwacht het conflict op de oude versie en controleert de herstelde scenario's hierboven. |
+| `sh scripts/verify-invoerbehoud.sh` | 0 | `verify-invoerbehoud-20261118T035705Z.log` | Notitietekst en invoer in het open bevestigingsblok bleven bewaard. |
+| `sh scripts/verify-f2.6.sh` | 0 | `verify-f2.6-20261118T035705Z.log` | Vier requests aan de nepleverancier voor import en nul extra requests bij lokaal lezen. |
+| `sh scripts/api-types.sh` | 0 | `lease-r7-api-types.log` | OpenAPI en TypeScript opnieuw gegenereerd. |
+| `ruff format`, `ruff check --fix`, `eslint --fix` op de gewijzigde code | 0 | sessie-uitvoer | Alle controles geslaagd op de gewijzigde bronbestanden. |
+| `sh -n`, Python-compile van de ingebedde hulpen, vergelijking van de eindcontroles, spec-hash en `git diff --check` | 0 | `lease-r7-static.log` | Geldige syntaxis. De eindselectie en de lease- en ESEF-controles zijn bytegelijk aan `60abcad`. De spec-hash klopt. |
+
+De eerste integratierun onderbrak ook een verbinding van de testfixture, waardoor de
+volgende test niet kon starten. De definitieve test sluit alleen API-verbindingen.
+De eerste F2.6-build wees op het vereiste veld in de clientparser. De parser leest
+het veld nu met dezelfde validatie als de overige lijsten. Zie respectievelijk
+`lease-r7-pytest-20261118T035436Z.log` en `verify-f2.6-20261118T035545Z.log`.
+De volledige integratiesuite en `sh scripts/check.sh` zijn de serverchecks van deze lus.
+
+### Resterende acceptatiegaten
+
+- Meetbare acceptatie 4 vereist de betaalde Ahold-liveproef. De terugspeling gebruikt
+  een synthetisch jaaranker en toont het gedrag van de bevestigingsberekening. Er is
+  geen nieuwe betaalde proef gestart. Het leasebewijs op de echte ESEF-bron staat open.
+- De terugspeling ondervond dat een correct vergelijkend cijfer een kwartaal al
+  bruikbaar kan maken voordat het eigen kwartaalbericht wordt gelezen. Als de modelvraag
+  die combinatie dan overslaat, faalt de proef op het vereiste bewijs uit het eigen
+  rapport. De modelvraag en die eindvoorwaarde zijn behouden.
+- Bij een blijvende afwijking na overname faalt het wegwerpdossier na twee herlezingen.
+  De foutieve waarneming blijft in dat dossier actief zolang een figure-run van hetzelfde
+  document haar niet vervangt.
+- De uitvaltest bewijst de benodigde status en beide herleesroutes via HTTP. De
+  specifieke knopstatus direct na database-uitval is niet in de browser bekeken.
+
+Zelfcontrole: 2 punten hersteld (Correct: uitval beperkt tot API-verbindingen. Consistent:
+de clientparser leest de herleveringen uit het gegenereerde API-contract).
+
+---
+
 ## Herstel R6
 
 Branch `delivery/run-169-lease-definitie`. De code is gecontroleerd op `75ae879`.
