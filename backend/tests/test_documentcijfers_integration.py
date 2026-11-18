@@ -29,7 +29,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, create_engine, text
+from sqlalchemy import Connection, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
 
@@ -93,7 +93,12 @@ def reader() -> ScriptedReader:
 @pytest.fixture
 def runtime(test_database_url: str, tmp_path: Path, reader: ScriptedReader) -> Iterator[Runtime]:
     (tmp_path / "docs").mkdir()
-    settings = Settings(database_url=test_database_url, documents_dir=tmp_path / "docs")
+    url = make_url(test_database_url).update_query_dict(
+        {"application_name": "aimm_documentcijfers"}
+    )
+    settings = Settings(
+        database_url=url.render_as_string(hide_password=False), documents_dir=tmp_path / "docs"
+    )
     runtime = Runtime(settings, figures=reader)
     yield runtime
     runtime.dispose()
@@ -628,13 +633,13 @@ def test_lease_definitie_na_een_herstart_blokkeren_open_runs_niet(
 
 @contextmanager
 def _refuse_test_database_connections(control: Connection) -> Iterator[None]:
-    # Alleen de beheerverbinding blijft open, zodat de test ook bij een fout kan herstellen.
+    # Sluit alleen API-verbindingen. De beheer- en fixtureverbindingen blijven open.
     control.execute(text("ALTER DATABASE aimm_test CONNECTION LIMIT 0"))
     try:
         stopped = control.scalars(
             text(
                 "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
-                "WHERE datname = 'aimm_test' AND pid <> pg_backend_pid()"
+                "WHERE datname = 'aimm_test' AND application_name = 'aimm_documentcijfers'"
             )
         ).all()
         assert stopped and all(stopped)

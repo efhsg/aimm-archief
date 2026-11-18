@@ -587,6 +587,7 @@ function parseFigureRun(value: unknown): FigureRun {
         position: rejection.position, reason: text(rejection.reason) };
     }),
     items: list(item.items, text),
+    redelivered_observation_ids: list(item.redelivered_observation_ids, text),
   };
 }
 
