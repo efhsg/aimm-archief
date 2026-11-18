@@ -1,6 +1,90 @@
 # Verslag lease-definitie
 
-## Herstel R4
+## Herstel R5
+
+Branch `delivery/run-169-lease-definitie`. De code is gecontroleerd op `c2a0140`.
+De [bevroren spec](../spec.md) is niet gewijzigd. Er is geen betaalde live-proef gestart.
+
+### Servermeting #2307 (`sh scripts/check.sh`, exit 1)
+
+De werkelijke fout was een mypy-fout in de test van R4:
+`tests/test_documentcijfers_integration.py:455: Name "use_cases.FigureReader" is not defined`.
+`use_cases` importeert `FigureReader` uit `aimm.evidence.api`, maar exporteert die naam niet
+opnieuw. Onder `strict = true` geldt `no_implicit_reexport`, dus mypy kent de naam via
+`use_cases` niet. Python zelf vindt het attribuut wel, daarom slaagde pytest.
+Het lokale `artifacts/check.log` verklaart de meting niet: het is van 02:16 UTC, vóór de
+R4-commit van 02:43 UTC, en telt 122 in plaats van 123 bronbestanden. `check.sh` is in R4 na
+de laatste wijziging niet opnieuw gedraaid.
+Herstel: de test importeert `FigureReader` rechtstreeks uit `aimm.evidence.api`. Er is geen
+controle verzwakt.
+
+### Oorzaken, wijzigingen en regressiebewijs
+
+| Bevinding | Oorzaak en herstel | Waargenomen regressiebewijs |
+|---|---|---|
+| R5-F1 | Runs op `bezig` kregen nooit een einde als het API-proces tijdens de bulkherlezing wegviel. Documenten schakelt beide knoppen terecht uit zolang een run `bezig` is. De lifespan van de API zet nu bij de start elke run op `bezig` op `mislukt` met reden "onderbroken door een herstart" (`use_cases.interrupt_figure_runs`). Alleen het API-proces draait figure-runs, met één uvicorn-proces (`docker/backend.Dockerfile`). Een onbereikbare database houdt de start niet tegen. De proceslock en de controle op ingehaalde runs blijven ongewijzigd. Zo blijft de bescherming tegen dubbele modelbeurten tijdens normale verwerking bestaan. | `test_lease_definitie_na_een_herstart_blokkeren_open_runs_niet`: een bulkstart blijft op `bezig` staan. Na de start van een nieuwe app (`with _client(runtime)`) toont de documentlijst `mislukt`, en een nieuwe bulkherlezing loopt tot `gereed`. Een late uitkomst van de onderbroken run schrijft niets en roept het model niet aan. `test_lease_definitie_bulk_en_losse_herlezing_delen_de_modelwachtrij` blijft groen. |
+| R5-F2 | R4 liet een ingetrokken rapport via de gewone herleesroute nieuwe waarden vastleggen. Nu krijgt een ingetrokken document een vraag zonder combinaties, dus geen modelbeurt. `record_figure_run` legt bij een ingetrokken document geen enkel voorstel vast, ook als het model cijfers teruggeeft. Alleen de versieregel trekt nog oude automatische waarnemingen in. | `test_lease_definitie_ingetrokken_rapport_levert_geen_nieuwe_waarde`: het rapport wordt tijdens de modelbeurt ingetrokken en het model levert `leaseaflossingen` en `leasebetalingen`. De run is `gereed` met 0 geaccepteerd. De enige automatische waarneming is de oude, met reden "vervangen na nieuwe catalogusversie". `test_lease_definitie_herleest_ingetrokken_documenten` blijft groen: de handmatige waarneming, de keuze en het snapshot blijven gelijk. |
+| R5-F3 | Het brontype werd alleen bij de start gecontroleerd. Nu beslist het actuele brontype ook in `figure_request`, vóór de modelaanroep, en onder de exclusieve documentlock in `record_figure_run`. Is het document geen jaarverslag of kwartaalbericht meer, dan wordt de run `mislukt` met reden "het document is geen jaarverslag of kwartaalbericht meer". Er verandert dan geen waarneming. | `test_lease_definitie_een_geplande_run_van_een_presentatie_levert_geen_cijfers[False/True]`: een ingeplande bulkrun waarvan het document vóór of tijdens de modelbeurt `presentatie` wordt. Beide eindigen `mislukt`, zonder automatische waarneming. Vóór de beurt volgt geen modelaanroep, tijdens de beurt precies één. |
+| R5-F4 | `aanvullen` voegde een vervolgkandidaat direct aan het dossier toe. Een afgewezen bedrag bleef daar actief en conflicteerde met de juiste bron. Nu maakt het script één proefdossier: dezelfde ondernemingsnaam, een geldige proef-ISIN `NLAIMPROEF17` en dezelfde kalender via `fiscal_calendar`, maar zonder ESEF of EODHD. Een vervolgkandidaat wordt eerst daar gelezen. Alleen bij een passend kwartaalbedrag en een passende pagina komt hij in het dossier, waar `matches_quarter` opnieuw controleert. Wijkt de tweede lezing af, dan faalt de proef met een reden. De begrenzing (2 kwartalen, 2 zoekbeurten, 3 URL's) en alle leasecontroles zijn ongewijzigd. | Zie de terugspeling hieronder. |
+
+**Terugspeling R5-F4 met de echte bevestigingsberekening.** `artifacts/lease_r5_replay_test.py`
+draait de ingebedde API-hulp van het script (`kwartalen`, `proefdossier`, `aanvullen`, `waarden`)
+tegen de echte API en PostgreSQL. De zoek-CLI, de webbron en de modellezer zijn nagebootst.
+Er zijn geen echte requests. De zoekbeurt levert eerst een bericht met 812 mln voor 2025-Q2,
+daarna het juiste bericht met 691 mln. Een jaardocument levert Q1 723, Q3 748, Q4 733 en het
+jaar 2.895. Het jaar speelt de rol van het jaaranker. Dezelfde proef draait op de oude
+scriptversie (`19f1fc9`) en de nieuwe.
+
+| Versie | Waargenomen uitvoer van `waarden` voor het dossier |
+|---|---|
+| Oud | `REGEL\|resultaat_voor_belasting\|2025-Q2\|conflict\|nee`, met `BRONWAARDE … document\|812000000` en `…\|691000000`. Q1, Q3 en Q4 zijn `één bron\|nee`. `quarter_run` koos wel de juiste run. Dat bewijst dat een juiste selectie het conflict niet voorkomt. |
+| Nieuw | `PROEF\|2025-Q2\|afgewezen\|…ahold-h1-2025.txt`, daarna `PROEF\|…\|passend` en `KANDIDAAT\|2025-Q2\|toegevoegd`. Q1 tot en met Q4 zijn `leidend\|ja`, met `JAARSOM\|resultaat_voor_belasting\|2025-Q2\|2025\|2895000000`. Alleen `BRONWAARDE … document\|691000000` staat in het dossier. 812 mln staat alleen in het proefdossier. Er waren vier modelbeurten: het jaar, twee proeven en de herlezing in het dossier. |
+
+### Gewijzigde bestanden
+
+- `backend/src/aimm/evidence/api.py`
+- `backend/src/aimm/evidence/adapters/postgres.py`
+- `backend/src/aimm/application/use_cases.py`
+- `backend/src/aimm/application/http.py`
+- `backend/tests/test_documentcijfers_integration.py`
+- `scripts/verify-rapporten-zoeken-live.sh`
+- `.ai/features/lease-definitie/implementation/report.md`
+
+### Controles
+
+| Commando | Exit | Log | Uitkomst |
+|---|---:|---|---|
+| `sh scripts/verify-select.sh d0d785e` | 0 | `artifacts/lease-r5-select.log` | `check.sh`, integratiesuite en `verify-f2.6.sh` geselecteerd. |
+| `sh artifacts/lease-r5-pytest.sh tests/test_documentcijfers_integration.py -k "herstart or levert_geen_nieuwe_waarde or presentatie_levert_geen_cijfers"` op de oude productiecode | 1 | `artifacts/lease-r5-rood-20261118T030026Z.log` | `4 failed`: run bleef `bezig`, het ingetrokken rapport accepteerde 2 waarden en beide presentatieruns werden `gereed`. |
+| Zelfde proefscript, `tests/test_documentcijfers_integration.py tests/test_identity_integration.py` | 0 | `artifacts/lease-r5-groen-20261118T030130Z.log` | `22 passed in 28.51s`. Het wegwerpproject is opgeruimd. |
+| `sh artifacts/lease-r5-replay.sh` | 0 | `artifacts/lease-r5-replay-20261118T030933Z.log` | `2 passed`, uitvoer als in de tabel hierboven. Het wegwerpproject en de tijdelijke kopieën in `backend/tests` zijn opgeruimd. |
+| `sh scripts/check.sh` op `c2a0140` | 0 | `artifacts/lease-r5-check.log` | `LAAG 1 GESLAAGD`. mypy meldt geen fouten in 123 bestanden, 424 unit-tests slaagden en er zijn 10 importcontracten. |
+| `sh scripts/verify-f2.6.sh` op `c2a0140` | 0 | `artifacts/verify-f2.6-20261118T031031Z.log` | `F2.6 VERIFICATIE GESLAAGD`, met 4 requests voor de import en geen extra requests tijdens lokaal lezen. Het wegwerpproject is opgeruimd. |
+| `uv run --locked ruff format .`, `ruff check --fix .`, `mypy`, `lint-imports` (backend) | 0 | uitvoer in deze sessie | Geen bevindingen. |
+| `sh -n scripts/verify-rapporten-zoeken-live.sh` | 0 | uitvoer in deze sessie | Syntaxis geldig. |
+
+De volledige integratiesuite draait de server in de lus.
+
+### Resterende acceptatiegaten
+
+- Meetbare acceptatie 4 staat open. Er is in R5 geen betaalde live-proef gestart. Het
+  proefdossier en de dubbele lezing van een geaccepteerde vervolgkandidaat zijn alleen in de
+  terugspeling aangetoond. Leest het model hetzelfde bericht in het dossier anders dan in de
+  proef, dan faalt de proef met een reden. Het afwijkende bedrag telt dan wel in het dossier.
+- Een vervolgkandidaat kost nu een extra figure-run in het proefdossier, en bij acceptatie nog
+  één in het dossier.
+- Kandidaten uit de oorspronkelijke zoekrun komen, zoals in het product, direct in het
+  dossier. Alleen de vervolgkandidaten van stap 3b gaan via het proefdossier.
+- De knop en de status per document zijn nog niet in de browser beoordeeld. De frontend is in
+  R5 ongewijzigd: na een herstart toont de lijst `mislukt`, waardoor de knoppen weer werken.
+
+Zelfcontrole: 2 punten hersteld (Correct: een boekjaar in het proefdossier kan alleen via de
+CLI-route en niet via de API; Consistent: geprobeerde URL's van een proef tellen ook bij de
+volgende vervolgzoekvraag).
+
+---
+
+## Eerder verslag — herstel R4
 
 Branch `delivery/run-169-lease-definitie`. De code is gecontroleerd op `95c8082`.
 De [bevroren spec](../spec.md) heeft nog SHA-256
