@@ -1330,6 +1330,68 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/documents/figures": {
+      "post": {
+        "summary": "Start All Figures",
+        "description": "Alle cijfers opnieuw lezen (lease-definitie): start een figure-run voor elk\njaarverslag en kwartaalbericht van dit aandeel. Antwoordt met de runs op `bezig`; de\nmodelbeurten lopen daarna na elkaar op de achtergrond.",
+        "operationId": "start_all_figures_api_v1_securities__security_id__documents_figures_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FigureRunResponse"
+                  },
+                  "title": "Response Start All Figures Api V1 Securities  Security Id  Documents Figures Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/documents/{document_id}": {
       "patch": {
         "summary": "Set Document Source",
@@ -4658,6 +4720,14 @@
             },
             "type": "array",
             "title": "Items"
+          },
+          "redelivered_observation_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Redelivered Observation Ids"
           }
         },
         "type": "object",
@@ -4673,10 +4743,11 @@
           "accepted",
           "rejected",
           "rejections",
-          "items"
+          "items",
+          "redelivered_observation_ids"
         ],
         "title": "FigureRunResponse",
-        "description": "De laatst gestarte figure-run van een document (documentcijfers): status, aantallen\ngeaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI\n(zonder inhoud; bij Claude leeg). Aantallen leeg tijdens `bezig` en bij `mislukt`. De\nprovider staat vast vanaf de start; het model alleen na een uitgevoerde beurt."
+        "description": "De laatst gestarte figure-run van een document (documentcijfers): status, aantallen\ngeaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI\n(zonder inhoud; bij Claude leeg). Aantallen leeg tijdens `bezig` en bij `mislukt`. De\nprovider staat vast vanaf de start; het model alleen na een uitgevoerde beurt.\n`redelivered_observation_ids` noemt bestaande waarnemingen die identiek opnieuw zijn\ngeleverd, met behoud van hun oorspronkelijke bewijs."
       },
       "FilingCheck": {
         "properties": {

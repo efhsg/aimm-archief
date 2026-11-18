@@ -165,7 +165,9 @@ _FIGURE_RUN_JSON = (
     "'provider', f.provider, 'started_at', f.started_at, 'finished_at', f.finished_at, "
     "'reason', f.reason, "
     "'cli_version', f.cli_version, 'model', f.model, 'accepted', f.accepted, "
-    "'rejected', f.rejected, 'rejections', f.rejections, 'items', f.items)"
+    "'rejected', f.rejected, 'rejections', f.rejections, 'items', f.items, "
+    "'redelivered_observation_ids', ARRAY(SELECT r.observation_id "
+    "FROM evidence.figure_redeliveries r WHERE r.run_id = f.id ORDER BY r.observation_id))"
 )
 _LATEST_FIGURE_RUN = (
     f"(SELECT {_FIGURE_RUN_JSON} FROM evidence.figure_runs f WHERE f.document_id = d.id "  # noqa: S608 — vaste tekst
@@ -304,6 +306,7 @@ def _to_figure_run(value: Mapping[str, Any]) -> FigureRun:
             for r in value["rejections"]
         ),
         items=tuple(value["items"]),
+        redelivered_observation_ids=tuple(UUID(i) for i in value["redelivered_observation_ids"]),
     )
 
 
@@ -1622,16 +1625,14 @@ class PostgresEvidenceStore:
 
     def start_figure_run(
         self,
-        security_id: UUID,
         document_id: UUID,
         run_id: UUID,
         provider: FigureProvider,
+        catalog_version: int,
         now: datetime,
-    ) -> FigureRun | None:
-        # Onder dezelfde exclusieve lock als het vastleggen van een run: een run die daarna
-        # afrondt, ziet dat hij is ingehaald.
-        if self.lock_document(security_id, document_id, exclusive=True) is None:
-            return None
+    ) -> FigureRun:
+        # De aanroeper houdt de exclusieve documentlock, net als bij het vastleggen van een
+        # run: een run die daarna afrondt, ziet dat hij is ingehaald.
         self._session.execute(
             text(
                 "UPDATE evidence.figure_runs SET status = 'mislukt', finished_at = :now, "
@@ -1643,12 +1644,67 @@ class PostgresEvidenceStore:
         row = self._session.execute(
             text(
                 "INSERT INTO evidence.figure_runs AS f "  # noqa: S608 — vaste tekst
-                "(id, document_id, status, started_at, provider) "
-                f"VALUES (:run_id, :id, 'bezig', :now, :provider) RETURNING {_FIGURE_RUN_JSON}"
+                "(id, document_id, status, started_at, provider, catalog_version) "
+                "VALUES (:run_id, :id, 'bezig', :now, :provider, :catalog_version) "
+                f"RETURNING {_FIGURE_RUN_JSON}"
             ),
-            {"id": document_id, "run_id": run_id, "now": now, "provider": provider},
+            {
+                "id": document_id,
+                "run_id": run_id,
+                "now": now,
+                "provider": provider,
+                "catalog_version": catalog_version,
+            },
         ).scalar_one()
         return _to_figure_run(row)
+
+    def interrupt_figure_runs(self, started_before: datetime, now: datetime) -> int:
+        rows = self._session.execute(
+            text(
+                "UPDATE evidence.figure_runs SET status = 'mislukt', finished_at = :now, "
+                "reason = 'onderbroken door een herstart' "
+                "WHERE status = 'bezig' AND started_at < :before RETURNING id"
+            ),
+            {"now": now, "before": started_before},
+        ).all()
+        return len(rows)
+
+    def fail_abandoned_figure_runs(self, run_ids: set[UUID], now: datetime) -> int:
+        rows = self._session.execute(
+            text(
+                "UPDATE evidence.figure_runs SET status = 'mislukt', finished_at = :now, "
+                "reason = 'uitkomst niet vastgelegd' "
+                "WHERE status = 'bezig' AND id = ANY(:ids) RETURNING id"
+            ),
+            {"now": now, "ids": list(run_ids)},
+        ).all()
+        return len(rows)
+
+    def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
+        # De versie van een waarneming is de hoogste van haar eigen run en van elke run die
+        # haar identiek opnieuw leverde (0024); een run zonder versie telt als 0.
+        rows = self._session.execute(
+            text(
+                "SELECT o.id FROM evidence.manual_observations o "
+                "JOIN evidence.figure_runs r ON r.id = :run_id "
+                "WHERE o.document_id = :id AND o.figure_run_id IS NOT NULL "
+                "AND (SELECT coalesce(max(f.catalog_version), 0) FROM evidence.figure_runs f "
+                "WHERE f.id = o.figure_run_id OR f.id IN (SELECT x.run_id "
+                "FROM evidence.figure_redeliveries x WHERE x.observation_id = o.id)) "
+                "< r.catalog_version"
+            ),
+            {"id": document_id, "run_id": run_id},
+        ).scalars()
+        return frozenset(rows)
+
+    def redeliver_figure(self, observation_id: UUID, run_id: UUID) -> None:
+        self._session.execute(
+            text(
+                "INSERT INTO evidence.figure_redeliveries (observation_id, run_id) "
+                "VALUES (:observation_id, :run_id) ON CONFLICT DO NOTHING"
+            ),
+            {"observation_id": observation_id, "run_id": run_id},
+        )
 
     def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
         row = self._session.execute(

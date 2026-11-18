@@ -75,7 +75,7 @@ from zoneinfo import ZoneInfo
 
 from iso4217 import Currency
 
-from aimm.evidence.catalog import CATALOG
+from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.completeness import (
     check_completeness,
     choosable,
@@ -537,20 +537,41 @@ class _EvidenceStore(Protocol):
 
     def start_figure_run(
         self,
-        security_id: UUID,
         document_id: UUID,
         run_id: UUID,
         provider: FigureProvider,
+        catalog_version: int,
         now: datetime,
-    ) -> FigureRun | None:
-        """Een nieuwe run op `bezig` met zijn provider, onder een exclusieve lock op het
-        document; een andere lopende run van dit document wordt `mislukt` (ingehaald). None
-        bij een document van een ander aandeel of een onbekend document."""
+    ) -> FigureRun:
+        """Een nieuwe run op `bezig` met zijn provider en catalogusversie; een andere lopende
+        run van dit document wordt `mislukt` (ingehaald). De aanroeper houdt de exclusieve
+        documentlock (`lock_document`)."""
         ...
 
     def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
         """Deze run van dit document, vergrendeld, als hij nog op `bezig` staat (dus niet
         ingehaald); anders None."""
+        ...
+
+    def interrupt_figure_runs(self, started_before: datetime, now: datetime) -> int:
+        """Zet elke run op `bezig` die vóór `started_before` startte op `mislukt` met reden
+        "onderbroken door een herstart"; geeft het aantal."""
+        ...
+
+    def fail_abandoned_figure_runs(self, run_ids: set[UUID], now: datetime) -> int:
+        """Sluit alleen de aangeduide runs af die nog op `bezig` staan."""
+        ...
+
+    def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
+        """De automatische waarnemingen van dit document die alleen onder een oudere
+        catalogusversie dan run `run_id` gelezen zijn: hun eigen run en elke run die haar
+        identiek opnieuw leverde, hebben een lagere versie of geen versie (van vóór de
+        vastlegging)."""
+        ...
+
+    def redeliver_figure(self, observation_id: UUID, run_id: UUID) -> None:
+        """Leg vast dat run `run_id` deze actieve automatische waarneming identiek opnieuw
+        leverde; de waarneming zelf verandert niet."""
         ...
 
     def finish_figure_run(self, run: FigureRun) -> FigureRun:
@@ -948,7 +969,22 @@ def _year_label(start: date, end: date) -> str:
 
 
 _CONCEPTS = {concept.key: concept for concept in CATALOG}
+_NO_FIGURE_SOURCE = "het document is geen jaarverslag of kwartaalbericht meer"
 _CURRENCY = re.compile(r"[A-Z]{3}")
+_CONCEPT_REFERENCE = re.compile(r"`([a-z0-9_]+)`")
+
+
+def _question_definition(key: str) -> str:
+    """De definitie voor het model, met de definitie van elk begrip dat ze noemt
+    (lease-definitie): ook als dat begrip niet gevraagd is, ziet het model dat een regel
+    daarbij hoort en niet bij het gevraagde begrip."""
+    definition = _CONCEPTS[key].definition
+    named = dict.fromkeys(
+        found for found in _CONCEPT_REFERENCE.findall(definition) if found in _CONCEPTS
+    )
+    return " ".join(
+        [definition, *(f"(`{other}`: {_CONCEPTS[other].definition})" for other in named)]
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1754,8 +1790,10 @@ class Evidence:
     ) -> ManualObservation:
         """Trek een waarneming van deze onderneming in, met reden; de waarneming blijft.
 
-        Een onbekende waarneming, een van een andere onderneming of een al ingetrokken
-        waarneming geeft InvalidObservationError en wijzigt niets.
+        Een onbekende waarneming, een van een andere onderneming, een al ingetrokken of een
+        automatische waarneming geeft InvalidObservationError en wijzigt niets: alleen een
+        figure-run van hetzelfde document trekt een automatische waarneming in
+        (lease-definitie).
         """
         reason = reason.strip()
         if not reason:
@@ -1766,6 +1804,11 @@ class Evidence:
         if found.company_id != company_id:
             raise InvalidObservationError(
                 f"Waarneming {observation_id} hoort bij een andere onderneming dan dit effect"
+            )
+        if found.figure is not None:
+            raise InvalidObservationError(
+                "Een automatische waarneming trekt alleen een nieuwe figure-run van hetzelfde "
+                "document in; leg een waarneming vast of kies een andere bron"
             )
         if not self._store.withdraw_observation(observation_id, reason):
             raise InvalidObservationError(f"Waarneming {observation_id} is al ingetrokken")
@@ -1859,14 +1902,13 @@ class Evidence:
         company_id: UUID,
         listings: SourceListings,
         now: datetime,
-        without_figures_of: UUID | None = None,
+        manual: tuple[ManualObservation, ...] | None = None,
     ) -> _Inputs:
         """Kalender, bronwaarden, handmatige waarnemingen en keuzes: de ene gelezen invoer
-        van bevestiging, keuze en snapshot. `without_figures_of` laat de actieve automatische
-        waarden van dat document weg (alleen voor de vraag van een figure-run)."""
-        manual = tuple(self._store.manual_observations(company_id))
-        if without_figures_of is not None:
-            manual = without_active_figures(manual, without_figures_of)
+        van bevestiging, keuze en snapshot. Een figure-run biedt zelf de waarnemingen aan
+        zonder de actieve automatische waarden van het eigen document."""
+        if manual is None:
+            manual = tuple(self._store.manual_observations(company_id))
         choices = tuple(self._store.choices(company_id))
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         calendar = tuple(self._store.fiscal_periods(company_id))
@@ -2070,23 +2112,49 @@ class Evidence:
     def start_figure_run(
         self, security_id: UUID, document_id: UUID, provider: FigureProvider, now: datetime
     ) -> FigureRun:
-        """Een nieuwe figure-run op `bezig` met de gekozen provider; een lopende run van dit
-        document is daarmee ingehaald en schrijft niets meer. Alleen bij een jaarverslag of
-        kwartaalbericht van dit aandeel; een ander aandeel geeft niet-gevonden, een ander
-        brontype InvalidDocumentError."""
-        found = self._store.document(security_id, document_id)
-        if found is None:
+        """Een nieuwe figure-run op `bezig` met de gekozen provider en de actuele
+        catalogusversie; een lopende run van dit document is daarmee ingehaald en schrijft
+        niets meer. Alleen bij een jaarverslag of kwartaalbericht van dit aandeel, beslist onder
+        de exclusieve documentlock; een ander aandeel geeft niet-gevonden, een ander brontype
+        InvalidDocumentError."""
+        document = self._store.lock_document(security_id, document_id, exclusive=True)
+        if document is None:
             raise DocumentNotFoundError
-        if found[0].source_type not in FIGURE_SOURCE_TYPES:
+        if document.source_type not in FIGURE_SOURCE_TYPES:
             raise InvalidDocumentError(
                 "Cijfers lezen kan alleen bij een jaarverslag of kwartaalbericht"
             )
-        started = self._store.start_figure_run(security_id, document_id, uuid4(), provider, now)
-        if started is None:
-            raise DocumentNotFoundError
-        return started
+        return self._store.start_figure_run(document_id, uuid4(), provider, CATALOG_VERSION, now)
 
-    def figure_request(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+    def start_all_figure_runs(
+        self, security_id: UUID, provider: FigureProvider, now: datetime
+    ) -> tuple[FigureRun, ...]:
+        """Alle cijfers opnieuw lezen (lease-definitie): een nieuwe figure-run voor elk
+        jaarverslag en kwartaalbericht van dit aandeel, ook als het document is ingetrokken.
+        Het actuele brontype en bestaan beslissen onder de exclusieve documentlock."""
+        started: list[FigureRun] = []
+        for listed in self._store.documents(security_id):
+            document = self._store.lock_document(security_id, listed.id, exclusive=True)
+            if document is None or document.source_type not in FIGURE_SOURCE_TYPES:
+                continue
+            started.append(
+                self._store.start_figure_run(document.id, uuid4(), provider, CATALOG_VERSION, now)
+            )
+        return tuple(started)
+
+    def interrupt_figure_runs(self, started_before: datetime, now: datetime) -> int:
+        """Na de start van het API-proces: een run op `bezig` die vóór `started_before` (de
+        start van dit proces) begon, heeft geen modelbeurt meer, want die liep in het vorige
+        proces. Hij wordt `mislukt`, zodat een nieuwe start niet blijft wachten; een late
+        uitkomst schrijft niets meer. Een run van dit proces blijft staan, dus herhalen is
+        veilig. Geeft het aantal."""
+        return self._store.interrupt_figure_runs(started_before, now)
+
+    def fail_abandoned_figure_runs(self, run_ids: set[UUID], now: datetime) -> int:
+        """Registreer alleen de status van afgebroken runs, zonder hun waarnemingen te wijzigen."""
+        return self._store.fail_abandoned_figure_runs(run_ids, now) if run_ids else 0
+
+    def figure_request(  # noqa: PLR0911, PLR0913, PLR0917 — invoer expliciet, reden per weigering
         self,
         company_id: UUID,
         security_id: UUID,
@@ -2099,15 +2167,27 @@ class Evidence:
         """De vraag aan het model: de vereiste combinaties die nu niet bruikbaar zijn (uit de
         catalogus en de actuele kalender), met de tekst per pagina of passage. De eigen
         automatische waarden van dit document tellen daarbij niet mee, zodat opnieuw lezen
-        ze kan vervangen. Alleen lokaal lezen. Een reden als het document niet te lezen is:
+        ze kan vervangen. Combinaties van oudere versies worden ook bij een bruikbare waarde
+        opnieuw gevraagd, zolang hun periode nog in de kalender staat. Alleen lokaal lezen.
+        Een reden als het document niet te lezen is:
         geen uitgelezen tekst, of meer dan 300.000 tekens; of als het niet bij de onderneming
         hoort: de eerste pagina of passage noemt `company_name` niet (`names_company`,
         rapporten-zoeken). Dat geldt voor elke figure-run, ook op een handmatig toegevoegd
-        document."""
+        document. Een intussen ingehaalde run en een document dat intussen geen jaarverslag
+        of kwartaalbericht meer is, krijgen ook een reden, zodat ze het model niet aanroepen.
+        Een ingetrokken document krijgt een vraag zonder combinaties: geen modelbeurt, alleen
+        de versieregel bij het vastleggen (lease-definitie)."""
         found = self._store.document(security_id, document_id)
         if found is None:
             raise DocumentNotFoundError
+        if self._store.open_figure_run(document_id, run_id) is None:
+            return "ingehaald door een nieuwere start"
         document = found[0]
+        if document.source_type not in FIGURE_SOURCE_TYPES:
+            return _NO_FIGURE_SOURCE
+        if document.withdrawn_at is not None:
+            # Alleen de versieregel (`record_figure_run`); geen vraag, dus geen modelbeurt.
+            return FigureRequest(run_id, (), (), document.media_type != "application/pdf")
         extraction = document.extraction
         if extraction is None or extraction.status != "gereed":
             status = "geen" if extraction is None else extraction.status
@@ -2117,17 +2197,30 @@ class Evidence:
             return f"het document heeft meer dan {FIGURE_TEXT_MAX_CHARS:_} tekens".replace("_", ".")
         if not pages or not names_company(pages[0], company_name):
             return f"document hoort niet bij {company_core(company_name)}"
-        state = self._state(self._read(company_id, listings, now, document_id), now)
-        questions = tuple(
-            FigureQuestion(
-                row.concept,
-                _CONCEPTS[row.concept].definition,
-                _CONCEPTS[row.concept].sign,
-                row.calendar_label or "",
+        manual = self._store.manual_observations(company_id)
+        inputs = self._read(company_id, listings, now, without_active_figures(manual, document_id))
+        state = self._state(inputs, now)
+        dates = {
+            (row.concept, row.calendar_label or ""): (
                 None if row.period is None else row.period.start,
                 row.period.end if row.period is not None else row.on_date or now.date(),
             )
             for row in open_requirements(state.calendar, state.overview.rows, now.date())
+        }
+        outdated = self._store.outdated_figures(document_id, run_id)
+        periods = {(p.kind, p.label): p for p in state.calendar}
+        for observation in manual:
+            if observation.id not in outdated or observation.withdrawn_at is not None:
+                continue
+            period = periods.get((observation.period_kind, observation.period_label))
+            if period is not None and observation.concept in _CONCEPTS:
+                start = None if is_stock(observation.concept) else period.start
+                dates.setdefault((observation.concept, period.label), (start, period.end))
+        questions = tuple(
+            FigureQuestion(
+                concept, _question_definition(concept), _CONCEPTS[concept].sign, label, start, end
+            )
+            for (concept, label), (start, end) in dates.items()
         )
         return FigureRequest(run_id, questions, pages, document.media_type != "application/pdf")
 
@@ -2144,15 +2237,23 @@ class Evidence:
         """Leg de uitkomst van een run vast in de transactie van de aanroeper; None als
         intussen een nieuwere run startte of het document weg is: die run schrijft niets.
 
-        Bij een reden (of zonder vraag) wordt de run `mislukt` en verandert geen waarneming.
+        Bij een reden (of zonder vraag), of als het document onder de lock geen jaarverslag
+        of kwartaalbericht meer is, wordt de run `mislukt` en verandert geen waarneming. Bij
+        een ingetrokken document wordt geen voorstel een waarneming; alleen de versieregel
+        hieronder trekt in (lease-definitie).
         Anders toetst Evidence elk voorstel (`check_figure` en het waarnemingscontract) en
         houdt per begrip en periode hooguit één waarde. Een geaccepteerde waarde wordt een
         documentwaarneming met bewijs: een identieke actieve automatische waarneming van
         dit document blijft staan (zelfde waarde, valuta, vindplaats en periodedatums), een
         andere wordt ingetrokken met reden "vervangen" en vervangen; zo ook een waarneming
         met datums van vóór een kalendercorrectie. Een combinatie zonder geaccepteerde
-        waarde blijft ongewijzigd. Het document blijft exclusief vergrendeld tot de commit,
-        zodat runs na elkaar schrijven.
+        waarde blijft ongewijzigd, behalve een actieve automatische waarneming die alleen
+        onder een oudere catalogusversie (of zonder versie) gelezen is: die wordt ingetrokken
+        met reden "vervangen na nieuwe catalogusversie" (lease-definitie); een keuze die haar
+        kiest, blijft bewaard en is daarmee vervallen (`current_choices`). Een identiek
+        opnieuw geleverde waarneming blijft staan en telt daarna als gelezen onder de versie
+        van deze run (`redeliver_figure`). Het document blijft exclusief vergrendeld tot de
+        commit, zodat runs na elkaar schrijven.
         """
         document = self._store.lock_document(security_id, document_id, exclusive=True)
         running = None if document is None else self._store.open_figure_run(document_id, run_id)
@@ -2170,12 +2271,15 @@ class Evidence:
         reason = reading.reason
         if reason is None and request is None:
             reason = "geen vraag aan het model"
-        if reason is None and document.withdrawn_at is not None:
-            reason = "het document is ingetrokken"
+        if reason is None and document.source_type not in FIGURE_SOURCE_TYPES:
+            reason = _NO_FIGURE_SOURCE
         if reason is not None or request is None:
             reason = (reason or "onbekende fout")[:FIGURE_REASON_MAX_LENGTH]
             return self._store.finish_figure_run(replace(base, reason=reason))
         accepted, rejections = self._figure_values(company_id, document, request, reading, now)
+        if document.withdrawn_at is not None:
+            # Een ingetrokken rapport levert geen nieuwe actieve waarde (lease-definitie).
+            accepted = []
         active = {
             (o.concept, o.period_kind, o.period_label): o
             for o in self._store.manual_observations(company_id)
@@ -2186,10 +2290,16 @@ class Evidence:
                 (observation.concept, observation.period_kind, observation.period_label)
             )
             if old is not None and _same_figure(old, observation):
+                self._store.redeliver_figure(old.id, run_id)
                 continue
             if old is not None:
                 self._store.withdraw_observation(old.id, "vervangen")
             self._store.add_observation(observation)
+        delivered = {(o.concept, o.period_kind, o.period_label) for o in accepted}
+        outdated = self._store.outdated_figures(document_id, run_id)
+        for key, old in active.items():
+            if key not in delivered and old.id in outdated:
+                self._store.withdraw_observation(old.id, "vervangen na nieuwe catalogusversie")
         return self._store.finish_figure_run(
             replace(
                 base,

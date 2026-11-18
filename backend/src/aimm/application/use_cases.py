@@ -11,6 +11,7 @@ de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de beves
 """
 
 import logging
+import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -836,6 +837,65 @@ def start_figure_run(
         return evidence.start_figure_run(security_id, document_id, provider, now)
 
 
+def start_all_figure_runs(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    provider: FigureProvider,
+    now: datetime,
+) -> tuple[FigureRun, ...]:
+    """Alle cijfers opnieuw lezen (lease-definitie): zet in één korte transactie een
+    figure-run op `bezig` voor elk jaarverslag en kwartaalbericht van dit aandeel. De
+    aanroeper draait ze daarna na elkaar met `run_figure_run`. Een onbekend aandeel geeft
+    SecurityNotFoundError."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.start_all_figure_runs(security_id, provider, now)
+
+
+class FigureRunRecovery:
+    """Sluit runs uit het vorige API-proces en afgebroken runs uit dit proces af.
+
+    Alleen de worker meldt een afgebroken run, nadat ook het vastleggen van de fout
+    mislukte. Wachtende en lopende runs staan dus nooit op de lijst. Afsluiten verandert
+    alleen de status van runs die nog op `bezig` staan, zonder nieuwe modelbeurt.
+    """
+
+    def __init__(self) -> None:
+        self._started_before: datetime | None = None
+        self._abandoned: set[UUID] = set()
+        self._lock = threading.Lock()
+
+    def start(self, now: datetime) -> None:
+        with self._lock:
+            self._started_before = now
+
+    def abandon(self, run_id: UUID) -> None:
+        with self._lock:
+            self._abandoned.add(run_id)
+
+    def recover(self, open_evidence: OpenEvidence, now: datetime) -> int:
+        with self._lock:
+            if self._started_before is None and not self._abandoned:
+                return 0
+            with open_evidence() as evidence:
+                interrupted = (
+                    0
+                    if self._started_before is None
+                    else evidence.interrupt_figure_runs(self._started_before, now)
+                )
+                abandoned = evidence.fail_abandoned_figure_runs(self._abandoned, now)
+            self._started_before = None
+            self._abandoned.clear()
+            return interrupted + abandoned
+
+
+# Eén modelbeurt tegelijk in het API-proces. Controleer pas na het wachten of de run
+# nog actueel is. De modelbeurt houdt geen databasetransactie open.
+_FIGURE_RUNS = threading.Lock()
+
+
 def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven expliciet
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
@@ -844,6 +904,8 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
     document_id: UUID,
     run_id: UUID,
     clock: Clock,
+    *,
+    recovery: FigureRunRecovery,
 ) -> FigureRun | None:
     """Lees de cijfers en leg de uitkomst vast; None als intussen een nieuwere run startte.
 
@@ -852,42 +914,47 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
     zijn waarnemingen. Geen leverancier en geen webbron: alleen de lezer spreekt het model
     aan. Elke fout eindigt in `mislukt` zonder waarneming erbij of eraf, zoals bij
     `run_extraction`: faalt het vastleggen, dan legt één nieuwe transactie alleen `mislukt`
-    vast; faalt ook die, dan komt de fout naar de aanroeper en blijft de status `bezig`.
+    vast; faalt ook die, dan komt de fout naar de aanroeper en wordt het afsluiten uitgesteld.
     """
-    request: FigureRequest | None = None
-    try:
-        with open_securities() as securities:
-            security = securities.get_security(security_id)
-        listings = _source_listings(security, clock())
-        with open_evidence() as evidence:
-            found = evidence.figure_request(
-                security.company_id,
-                security_id,
-                document_id,
-                run_id,
-                listings,
-                clock(),
-                security.company_name,
+    with _FIGURE_RUNS:
+        request: FigureRequest | None = None
+        try:
+            with open_securities() as securities:
+                security = securities.get_security(security_id)
+            listings = _source_listings(security, clock())
+            with open_evidence() as evidence:
+                found = evidence.figure_request(
+                    security.company_id,
+                    security_id,
+                    document_id,
+                    run_id,
+                    listings,
+                    clock(),
+                    security.company_name,
+                )
+            if isinstance(found, str):
+                reading = FigureReading(None, None, reason=found)
+            else:
+                request = found
+                reading = _read_figures(reader, request)
+            with open_evidence() as evidence:
+                return evidence.record_figure_run(
+                    security.company_id, security_id, document_id, run_id, request, reading, clock()
+                )
+        except Exception as error:
+            failure = FigureReading(
+                None, None, reason=f"uitkomst niet vastgelegd ({type(error).__name__})"
             )
-        if isinstance(found, str):
-            reading = FigureReading(None, None, reason=found)
-        else:
-            request = found
-            reading = _read_figures(reader, request)
-        with open_evidence() as evidence:
-            return evidence.record_figure_run(
-                security.company_id, security_id, document_id, run_id, request, reading, clock()
-            )
-    except Exception as error:
-        failure = FigureReading(
-            None, None, reason=f"uitkomst niet vastgelegd ({type(error).__name__})"
-        )
-        with open_securities() as securities:
-            company_id = securities.get_security(security_id).company_id
-        with open_evidence() as evidence:
-            return evidence.record_figure_run(
-                company_id, security_id, document_id, run_id, None, failure, clock()
-            )
+            try:
+                with open_securities() as securities:
+                    company_id = securities.get_security(security_id).company_id
+                with open_evidence() as evidence:
+                    return evidence.record_figure_run(
+                        company_id, security_id, document_id, run_id, None, failure, clock()
+                    )
+            except Exception:
+                recovery.abandon(run_id)
+                raise
 
 
 def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven expliciet
@@ -898,6 +965,8 @@ def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en 
     document_id: UUID,
     extraction: DocumentExtraction | None,
     clock: Clock,
+    *,
+    recovery: FigureRunRecovery,
 ) -> FigureRun | None:
     """Na een geslaagde tekstextractie van een jaarverslag of kwartaalbericht start en draait
     een figure-run vanzelf; anders gebeurt niets en komt None terug."""
@@ -909,7 +978,14 @@ def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en 
         return None
     started = start_figure_run(open_evidence, security_id, document_id, reader.provider, clock())
     return run_figure_run(
-        open_securities, open_evidence, reader, security_id, document_id, started.id, clock
+        open_securities,
+        open_evidence,
+        reader,
+        security_id,
+        document_id,
+        started.id,
+        clock,
+        recovery=recovery,
     )
 
 

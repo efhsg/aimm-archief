@@ -61,6 +61,12 @@ Rules:
   cumulative column. A year comes from a column for the full year.
 - The period must match the start and end dates of the requested period.
 - Follow the sign convention in the definition of the concept.
+- A definition may name another concept in backticks, with that concept's definition in
+  parentheses. The definition of the requested concept decides: a line that it assigns to
+  the other concept is never a value for the requested concept, even if the other concept is
+  not requested; leave the combination out. A line that meets the conditions of the
+  requested definition stays its value, also when its label resembles an example in the
+  other definition.
 
 The request follows as JSON: "questions" lists the combinations (concept key, definition,
 sign, period label with start and end; start is null for a balance on the end date) and

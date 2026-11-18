@@ -640,7 +640,9 @@ class FigureRun:
     `rejections` geeft per afgewezen voorstel de reden. `items` zijn de soorten uitvoer die
     de CLI meldde (bijvoorbeeld `agent_message`), zonder inhoud: een toolaanroep zou er als
     eigen soort in staan; bij Claude altijd leeg. Leeg tijdens `bezig`. `provider` staat vast
-    vanaf de start; `model` alleen na een uitgevoerde beurt."""
+    vanaf de start; `model` alleen na een uitgevoerde beurt.
+    `redelivered_observation_ids` bevat de bestaande waarnemingen die deze run identiek
+    leverde. Hun oorspronkelijke run en vindplaats blijven bewaard."""
 
     id: UUID
     document_id: UUID
@@ -655,6 +657,7 @@ class FigureRun:
     rejected: int | None = None
     rejections: tuple[FigureRejection, ...] = ()
     items: tuple[str, ...] = ()
+    redelivered_observation_ids: tuple[UUID, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -739,11 +742,12 @@ class ReportPeriod:
 
 @dataclass(frozen=True, slots=True)
 class ReportSearchRequest:
-    """De vraag aan de zoek-CLI: de onderneming en de perioden waarvoor een rapport nodig is."""
+    """De onderneming en gevraagde perioden, met desgewenst al geprobeerde URL's."""
 
     company_name: str
     isin: str | None
     periods: tuple[ReportPeriod, ...]
+    excluded_urls: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

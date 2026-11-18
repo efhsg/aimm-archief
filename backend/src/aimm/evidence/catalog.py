@@ -51,6 +51,10 @@ afwijkingen, met reden:
   waarde (bevestigd, document of EODHD) telt via de jaarsom als minstens één uit een document
   komt, ook op een leidend EODHD-jaar.
 
+- Leasedefinities (sinds versie 11, lease-definitie): één kasstroomregel met hoofdsom en rente
+  samen, zoals Ahold "Repayment of lease liabilities", is `leasebetalingen`;
+  `leaseaflossingen` alleen bij een apart getoonde hoofdsom.
+
 Verhoog `CATALOG_VERSION` bij elke inhoudelijke wijziging van de catalogus.
 """
 
@@ -64,7 +68,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 10
+CATALOG_VERSION = 11
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -242,7 +246,10 @@ CATALOG: tuple[Concept, ...] = (
     ),
     _eur(
         "leasebetalingen",
-        "Betalingen op leaseverplichtingen, inclusief rente (IFRS 16), positief is uitgave",
+        "Alle betalingen op leaseverplichtingen in de kasstroom (IFRS 16), hoofdsom en rente "
+        "samen, positief is uitgave. Toont de onderneming één regel zoals 'Repayment of lease "
+        "liabilities' of 'Payments of lease liabilities', dan is dat deze waarde, ook als rente "
+        "erin zit.",
         _P,
         "D",
         "V",
@@ -250,7 +257,9 @@ CATALOG: tuple[Concept, ...] = (
     ),
     Concept(
         "leaseaflossingen",
-        "Aflossing van leaseverplichtingen, alleen hoofdsom (IFRS 16), positief is uitgave",
+        "Alleen de hoofdsom van leasebetalingen, positief is uitgave. Alleen als de onderneming "
+        "hoofdsom en rente als aparte regels of in een toelichting apart toont; een regel die "
+        "beide bevat, is `leasebetalingen`.",
         "bedrag",
         "EUR",
         _P,

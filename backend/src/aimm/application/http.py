@@ -96,6 +96,7 @@ from aimm.evidence.contracts import (
     DocumentUpload,
     ExtractionStatus,
     FigureProvider,
+    FigureRun,
     FigureRunStatus,
     FilingCheck,
     FinancialPeriodKind,
@@ -385,7 +386,9 @@ class FigureRunResponse(BaseModel):
     """De laatst gestarte figure-run van een document (documentcijfers): status, aantallen
     geaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI
     (zonder inhoud; bij Claude leeg). Aantallen leeg tijdens `bezig` en bij `mislukt`. De
-    provider staat vast vanaf de start; het model alleen na een uitgevoerde beurt."""
+    provider staat vast vanaf de start; het model alleen na een uitgevoerde beurt.
+    `redelivered_observation_ids` noemt bestaande waarnemingen die identiek opnieuw zijn
+    geleverd, met behoud van hun oorspronkelijke bewijs."""
 
     id: UUID
     status: FigureRunStatus
@@ -399,6 +402,7 @@ class FigureRunResponse(BaseModel):
     rejected: int | None
     rejections: list[FigureRejectionResponse]
     items: list[str]
+    redelivered_observation_ids: list[UUID]
 
 
 class ReportPeriodResponse(BaseModel):
@@ -1092,8 +1096,19 @@ def openapi_document() -> dict[str, Any]:
 
 
 def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
+    def recover_figure_runs() -> None:
+        try:
+            count = runtime.figure_run_recovery.recover(runtime.evidence, datetime.now(UTC))
+        except Exception as error:
+            logger.warning("Onderbroken figure-runs niet afgesloten: %s", type(error).__name__)
+            return
+        if count:
+            logger.info("Onderbroken figure-runs afgesloten: %d", count)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        runtime.figure_run_recovery.start(datetime.now(UTC))
+        await run_in_threadpool(recover_figure_runs)
         yield
         runtime.dispose()
 
@@ -1109,10 +1124,12 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_backups_router(runtime, access))
     app.include_router(_reporting_identity_router(runtime, access))
     app.include_router(_company_data_router(runtime, access))
-    app.include_router(_documents_router(runtime, access))
+    # Herstel de runstatus vóór Documenten haar leest of een nieuwe run start.
+    recover = [Depends(recover_figure_runs)]
+    app.include_router(_documents_router(runtime, access), dependencies=recover)
     app.include_router(_document_url_router(runtime, access))
     app.include_router(_report_search_router(runtime, access))
-    app.include_router(_document_text_router(runtime, access))
+    app.include_router(_document_text_router(runtime, access), dependencies=recover)
     app.include_router(_passage_search_router(runtime, access))
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))
@@ -1721,6 +1738,7 @@ def _extract_in_background(
             document_id,
             extraction,
             lambda: datetime.now(UTC),
+            recovery=runtime.figure_run_recovery,
         )
     except Exception as error:
         logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)
@@ -1730,7 +1748,7 @@ def _figures_in_background(
     runtime: Runtime, security_id: UUID, document_id: UUID, run_id: UUID
 ) -> None:
     """Achtergrondtaak na het antwoord, zoals `_extract_in_background`: een fout wordt
-    `mislukt`; alleen als ook dat niet lukt, blijft de status `bezig`. Alleen het fouttype
+    `mislukt`, zo nodig bij het volgende verzoek aan Documenten. Alleen het fouttype
     in het logboek, nooit documenttekst of uitvoer van de CLI."""
     try:
         use_cases.run_figure_run(
@@ -1741,9 +1759,19 @@ def _figures_in_background(
             document_id,
             run_id,
             lambda: datetime.now(UTC),
+            recovery=runtime.figure_run_recovery,
         )
     except Exception as error:
         logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)
+
+
+def _all_figures_in_background(
+    runtime: Runtime, security_id: UUID, runs: tuple[FigureRun, ...]
+) -> None:
+    """Achtergrondtaak van "Alle cijfers opnieuw lezen": de runs na elkaar, elk zoals
+    `_figures_in_background`."""
+    for run in runs:
+        _figures_in_background(runtime, security_id, run.document_id, run.id)
 
 
 def _report_search_in_background(runtime: Runtime, security_id: UUID, run_id: UUID) -> None:
@@ -1818,7 +1846,7 @@ def _report_search_router(runtime: Runtime, access: _Access) -> APIRouter:
     return router
 
 
-def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
+def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: PLR0915 — routes delen toegang en effectpad
     """Documenten per aandeel: toevoegen als ruwe body, lijst, ophalen als download en
     verwijderen. Een nieuw document start de tekstextractie op de achtergrond."""
     router = APIRouter(
@@ -1846,6 +1874,26 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         return [DocumentResponse.from_contract(document) for document in documents]
+
+    @router.post("/figures", status_code=202)
+    def start_all_figures(
+        security_id: UUID, background_tasks: BackgroundTasks
+    ) -> list[FigureRunResponse]:
+        """Alle cijfers opnieuw lezen (lease-definitie): start een figure-run voor elk
+        jaarverslag en kwartaalbericht van dit aandeel. Antwoordt met de runs op `bezig`; de
+        modelbeurten lopen daarna na elkaar op de achtergrond."""
+        try:
+            started = use_cases.start_all_figure_runs(
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                runtime.figure_reader.provider,
+                datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        background_tasks.add_task(_all_figures_in_background, runtime, security_id, started)
+        return [FigureRunResponse.model_validate(asdict(run)) for run in started]
 
     @router.post(
         "",

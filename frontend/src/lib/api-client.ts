@@ -587,6 +587,7 @@ function parseFigureRun(value: unknown): FigureRun {
         position: rejection.position, reason: text(rejection.reason) };
     }),
     items: list(item.items, text),
+    redelivered_observation_ids: list(item.redelivered_observation_ids, text),
   };
 }
 
@@ -681,6 +682,14 @@ export async function startFigures(
 ): Promise<FigureRun> {
   const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}/figures`;
   return parseFigureRun(await requestJson(path, signal, { method: "POST" }));
+}
+
+// Alle cijfers opnieuw lezen (lease-definitie): een figure-run per jaarverslag en
+// kwartaalbericht, elk meteen `bezig`; de API leest ze daarna na elkaar.
+export async function startAllFigures(securityId: string, signal: AbortSignal): Promise<FigureRun[]> {
+  const body = await requestJson(`${documentsPath(securityId)}/figures`, signal, { method: "POST" });
+  if (!Array.isArray(body)) throw unexpected();
+  return body.map(parseFigureRun);
 }
 
 const REPORT_OUTCOMES: readonly ReportCandidate["outcome"][] = [

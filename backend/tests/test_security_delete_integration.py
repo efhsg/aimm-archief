@@ -59,6 +59,9 @@ _OF_DOSSIER = {
     "evidence.observation_withdrawals": (
         "observation_id IN (SELECT id FROM evidence.manual_observations WHERE company_id = :c)"
     ),
+    "evidence.figure_redeliveries": (
+        "observation_id IN (SELECT id FROM evidence.manual_observations WHERE company_id = :c)"
+    ),
     "evidence.choices": "company_id = :c",
     "evidence.choice_withdrawals": (
         "choice_id IN (SELECT id FROM evidence.choices WHERE company_id = :c)"
@@ -169,6 +172,9 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
                '2025-12-28', 400, 'bedrag', 'EUR', :shared, 2, 'automatisch', :now, f.id,
                'Equity 400', '2025', '400', 1
         FROM evidence.figure_runs f WHERE f.document_id = :shared;
+        INSERT INTO evidence.figure_redeliveries (observation_id, run_id)
+        SELECT :withdrawn_observation, f.id FROM evidence.figure_runs f
+        WHERE f.document_id = :shared;
         INSERT INTO evidence.observation_withdrawals (observation_id, reason)
         VALUES (:withdrawn_observation, 'tikfout');
         INSERT INTO evidence.choices

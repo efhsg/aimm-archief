@@ -336,6 +336,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/documents/figures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start All Figures
+         * @description Alle cijfers opnieuw lezen (lease-definitie): start een figure-run voor elk
+         *     jaarverslag en kwartaalbericht van dit aandeel. Antwoordt met de runs op `bezig`; de
+         *     modelbeurten lopen daarna na elkaar op de achtergrond.
+         */
+        post: operations["start_all_figures_api_v1_securities__security_id__documents_figures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/documents/{document_id}": {
         parameters: {
             query?: never;
@@ -1366,6 +1388,8 @@ export interface components {
          *     geaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI
          *     (zonder inhoud; bij Claude leeg). Aantallen leeg tijdens `bezig` en bij `mislukt`. De
          *     provider staat vast vanaf de start; het model alleen na een uitgevoerde beurt.
+         *     `redelivered_observation_ids` noemt bestaande waarnemingen die identiek opnieuw zijn
+         *     geleverd, met behoud van hun oorspronkelijke bewijs.
          */
         FigureRunResponse: {
             /**
@@ -1404,6 +1428,8 @@ export interface components {
             rejections: components["schemas"]["FigureRejectionResponse"][];
             /** Items */
             items: string[];
+            /** Redelivered Observation Ids */
+            redelivered_observation_ids: string[];
         };
         /**
          * FilingCheck
@@ -3927,6 +3953,58 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    start_all_figures_api_v1_securities__security_id__documents_figures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FigureRunResponse"][];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -18,6 +18,7 @@ import {
   setDocumentSource,
   SOURCE_TYPES,
   startExtraction,
+  startAllFigures,
   startFigures,
   startReportSearch,
   type DocumentExtraction,
@@ -632,7 +633,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   }
 
   function readFigures(document: DocumentInfo) {
-    if (action.status === "busy") return;
+    if (busy || readingFigures) return;
     run(`Cijfers van ${document.filename} opnieuw lezen…`,
       (signal) => startFigures(securityId, document.id, signal), (figures) => {
         setList((current) => current.status === "ready" ? { ...current, documents: current.documents.map(
@@ -640,6 +641,16 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
         setReload((value) => value + 1);
         return `Cijfers lezen van ${document.filename} is gestart.`;
       });
+  }
+
+  function readAllFigures() {
+    if (busy || readingFigures) return;
+    run("Alle cijfers opnieuw lezen…", (signal) => startAllFigures(securityId, signal), (runs) => {
+      setReload((value) => value + 1);
+      return runs.length === 1
+        ? "Cijfers lezen is gestart voor 1 document."
+        : `Cijfers lezen is gestart voor ${runs.length} documenten, na elkaar.`;
+    });
   }
 
   // Na bevestiging: het document en zijn brontypeformulier sluiten,
@@ -682,6 +693,8 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   }
 
   const busy = action.status === "busy";
+  const readingFigures = list.status === "ready" && (list.read !== reload ||
+    list.documents.some((item) => item.figures?.status === "bezig"));
   const reader = list.status === "ready"
     ? list.documents.find((item) => item.id === reading && item.extraction?.status === "gereed") : undefined;
 
@@ -713,6 +726,11 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
       <div className="area-list card">
       <div className="card-h">
         <h3>Alle documenten</h3>
+        {list.status === "ready" && list.documents.some(readsFigures) && (
+          <button type="button" className="btn-sm" onClick={readAllFigures}
+            disabled={busy || readingFigures}>
+            Alle cijfers opnieuw lezen</button>
+        )}
         {!adding && <button type="button" className="btn-sm" onClick={() => setAdding(true)}>Document toevoegen</button>}
       </div>
       <ReportSearchPanel securityId={securityId} disabled={busy} onLocked={() => locked.current()}
@@ -808,7 +826,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                     {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
                   </button>
                   {readsFigures(document) && (
-                    <button type="button" className="link" disabled={busy || !readable}
+                    <button type="button" className="link" disabled={busy || readingFigures || !readable}
                       onClick={() => readFigures(document)}
                       title={`Cijfers opnieuw lezen: ${document.filename}`}>
                       Cijfers opnieuw lezen
