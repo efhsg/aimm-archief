@@ -1655,6 +1655,16 @@ class PostgresEvidenceStore:
         ).scalar_one()
         return _to_figure_run(row)
 
+    def interrupt_figure_runs(self, now: datetime) -> int:
+        rows = self._session.execute(
+            text(
+                "UPDATE evidence.figure_runs SET status = 'mislukt', finished_at = :now, "
+                "reason = 'onderbroken door een herstart' WHERE status = 'bezig' RETURNING id"
+            ),
+            {"now": now},
+        ).all()
+        return len(rows)
+
     def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
         # De versie van een waarneming is de hoogste van haar eigen run en van elke run die
         # haar identiek opnieuw leverde (0024); een run zonder versie telt als 0.

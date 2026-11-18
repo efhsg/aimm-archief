@@ -553,6 +553,11 @@ class _EvidenceStore(Protocol):
         ingehaald); anders None."""
         ...
 
+    def interrupt_figure_runs(self, now: datetime) -> int:
+        """Zet elke run op `bezig` op `mislukt` met reden "onderbroken door een herstart";
+        geeft het aantal."""
+        ...
+
     def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
         """De automatische waarnemingen van dit document die alleen onder een oudere
         catalogusversie dan run `run_id` gelezen zijn: hun eigen run en elke run die haar
@@ -960,6 +965,7 @@ def _year_label(start: date, end: date) -> str:
 
 
 _CONCEPTS = {concept.key: concept for concept in CATALOG}
+_NO_FIGURE_SOURCE = "het document is geen jaarverslag of kwartaalbericht meer"
 _CURRENCY = re.compile(r"[A-Z]{3}")
 _CONCEPT_REFERENCE = re.compile(r"`([a-z0-9_]+)`")
 
@@ -2132,7 +2138,13 @@ class Evidence:
             )
         return tuple(started)
 
-    def figure_request(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+    def interrupt_figure_runs(self, now: datetime) -> int:
+        """Bij de start van het API-proces: een run op `bezig` heeft geen modelbeurt meer,
+        want die liep in het vorige proces. Hij wordt `mislukt`, zodat een nieuwe start niet
+        blijft wachten; een late uitkomst schrijft niets meer. Geeft het aantal."""
+        return self._store.interrupt_figure_runs(now)
+
+    def figure_request(  # noqa: PLR0911, PLR0913, PLR0917 — invoer expliciet, reden per weigering
         self,
         company_id: UUID,
         security_id: UUID,
@@ -2151,14 +2163,21 @@ class Evidence:
         geen uitgelezen tekst, of meer dan 300.000 tekens; of als het niet bij de onderneming
         hoort: de eerste pagina of passage noemt `company_name` niet (`names_company`,
         rapporten-zoeken). Dat geldt voor elke figure-run, ook op een handmatig toegevoegd
-        document. Een intussen ingehaalde run krijgt ook een reden, zodat hij het model niet
-        aanroept (lease-definitie)."""
+        document. Een intussen ingehaalde run en een document dat intussen geen jaarverslag
+        of kwartaalbericht meer is, krijgen ook een reden, zodat ze het model niet aanroepen.
+        Een ingetrokken document krijgt een vraag zonder combinaties: geen modelbeurt, alleen
+        de versieregel bij het vastleggen (lease-definitie)."""
         found = self._store.document(security_id, document_id)
         if found is None:
             raise DocumentNotFoundError
         if self._store.open_figure_run(document_id, run_id) is None:
             return "ingehaald door een nieuwere start"
         document = found[0]
+        if document.source_type not in FIGURE_SOURCE_TYPES:
+            return _NO_FIGURE_SOURCE
+        if document.withdrawn_at is not None:
+            # Alleen de versieregel (`record_figure_run`); geen vraag, dus geen modelbeurt.
+            return FigureRequest(run_id, (), (), document.media_type != "application/pdf")
         extraction = document.extraction
         if extraction is None or extraction.status != "gereed":
             status = "geen" if extraction is None else extraction.status
@@ -2208,7 +2227,10 @@ class Evidence:
         """Leg de uitkomst van een run vast in de transactie van de aanroeper; None als
         intussen een nieuwere run startte of het document weg is: die run schrijft niets.
 
-        Bij een reden (of zonder vraag) wordt de run `mislukt` en verandert geen waarneming.
+        Bij een reden (of zonder vraag), of als het document onder de lock geen jaarverslag
+        of kwartaalbericht meer is, wordt de run `mislukt` en verandert geen waarneming. Bij
+        een ingetrokken document wordt geen voorstel een waarneming; alleen de versieregel
+        hieronder trekt in (lease-definitie).
         Anders toetst Evidence elk voorstel (`check_figure` en het waarnemingscontract) en
         houdt per begrip en periode hooguit één waarde. Een geaccepteerde waarde wordt een
         documentwaarneming met bewijs: een identieke actieve automatische waarneming van
@@ -2239,10 +2261,15 @@ class Evidence:
         reason = reading.reason
         if reason is None and request is None:
             reason = "geen vraag aan het model"
+        if reason is None and document.source_type not in FIGURE_SOURCE_TYPES:
+            reason = _NO_FIGURE_SOURCE
         if reason is not None or request is None:
             reason = (reason or "onbekende fout")[:FIGURE_REASON_MAX_LENGTH]
             return self._store.finish_figure_run(replace(base, reason=reason))
         accepted, rejections = self._figure_values(company_id, document, request, reading, now)
+        if document.withdrawn_at is not None:
+            # Een ingetrokken rapport levert geen nieuwe actieve waarde (lease-definitie).
+            accepted = []
         active = {
             (o.concept, o.period_kind, o.period_label): o
             for o in self._store.manual_observations(company_id)

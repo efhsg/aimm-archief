@@ -8,13 +8,16 @@ waarneming of een identiek opnieuw geleverde waarde die mee wordt ingetrokken, e
 automatische waarneming die met de hand wordt ingetrokken, "Alle cijfers opnieuw lezen" dat
 een ander document leest, een ongeldige start of een teruggedraaide start bij een
 gelijktijdige documentwijziging, een ingehaalde run die het model toch aanroept of toch
-schrijft, twee actieve automatische waarden voor één combinatie, bewijs dat met een nieuwe
-tekstextractie verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft, en een
+schrijft, een run van een vorig proces die na een herstart blijft blokkeren, een ingetrokken
+rapport of een intussen als presentatie gecorrigeerd document dat toch cijfers levert, twee
+actieve automatische waarden voor één combinatie, bewijs dat met een nieuwe tekstextractie
+verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft, en een
 waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
 """
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -31,6 +34,7 @@ from test_waarneming_integration import _HEADERS, _calendar, _client, _documents
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.evidence.api import FigureReader
 from aimm.evidence.catalog import CATALOG_VERSION
 from aimm.evidence.completeness import current_choices
 from aimm.evidence.contracts import (
@@ -452,7 +456,7 @@ def test_lease_definitie_bulk_en_losse_herlezing_delen_de_modelwachtrij(
     def observe_worker(  # noqa: PLR0913, PLR0917 — dezelfde invoer als run_figure_run
         open_securities: use_cases.OpenSecurities,
         open_evidence: use_cases.OpenEvidence,
-        figure_reader: use_cases.FigureReader,
+        figure_reader: FigureReader,
         security_id: UUID,
         document_id: UUID,
         run_id: UUID,
@@ -521,6 +525,131 @@ def test_lease_definitie_alle_cijfers_beslist_onder_de_documentlock(
     kept = _figures(client, security_id, kept_id)
     assert (kept["id"], kept["status"]) == (run["id"], "gereed")
     assert _figures(client, security_id, slides_id)["id"] == slides_run
+
+
+def _start_all(runtime: Runtime, security_id: UUID) -> tuple[FigureRun, ...]:
+    """Een bulkherlezing gestart, zonder dat de achtergrondtaak al draait."""
+    return use_cases.start_all_figure_runs(
+        runtime.securities, runtime.evidence, security_id, "claude", datetime.now(UTC)
+    )
+
+
+def _run(runtime: Runtime, security_id: UUID, document_id: str, run_id: UUID) -> FigureRun | None:
+    return use_cases.run_figure_run(
+        runtime.securities,
+        runtime.evidence,
+        runtime.figure_reader,
+        security_id,
+        UUID(document_id),
+        run_id,
+        lambda: datetime.now(UTC),
+    )
+
+
+def test_lease_definitie_na_een_herstart_blokkeren_open_runs_niet(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    # R5-F1: het vorige API-proces startte de bulkherlezing en viel weg vóór de modelbeurt.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values())
+    document_id = _upload(client, security_id, _LEASE_TEXT)
+    (stuck,) = _start_all(runtime, security_id)
+    assert _figures(client, security_id, document_id)["status"] == "bezig"
+    asked = len(reader.requests)
+
+    with _client(runtime) as restarted:
+        run = _figures(restarted, security_id, document_id)
+        assert (run["id"], run["status"], run["reason"]) == (
+            str(stuck.id),
+            "mislukt",
+            "onderbroken door een herstart",
+        )
+        reader.script.append(_values(_lease()))
+        response = restarted.post(
+            f"{_documents(security_id)}/figures",
+            headers=_HEADERS | {"Origin": "http://aimm-test.localhost"},
+        )
+        assert response.status_code == 202, response.text
+        (again,) = response.json()
+        run = _figures(restarted, security_id, document_id)
+        assert (run["id"], run["status"]) == (again["id"], "gereed")
+    # Een late uitkomst van de onderbroken run schrijft niets en roept het model niet aan.
+    assert _run(runtime, security_id, document_id, stuck.id) is None
+    assert len(reader.requests) == asked + 1
+    assert [o.concept for o in _automatic(runtime, security_id)] == ["leaseaflossingen"]
+
+
+def test_lease_definitie_ingetrokken_rapport_levert_geen_nieuwe_waarde(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R5-F2: het rapport wordt tijdens de modelbeurt ingetrokken en het model levert cijfers.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_lease()))
+    document_id = _upload(client, security_id, _LEASE_TEXT)
+    (old,) = _automatic(runtime, security_id)
+    monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
+    read = reader.read
+
+    def withdraw_then_read(request: FigureRequest) -> FigureReading:
+        with runtime.evidence() as evidence:
+            evidence.withdraw_document(security_id, UUID(document_id))
+        return read(request)
+
+    monkeypatch.setattr(reader, "read", withdraw_then_read)
+    payments = replace(_lease(), concept="leasebetalingen")
+    reader.script.append(_values(_lease(), payments))
+    _reread(client, security_id, document_id)
+
+    run = _figures(client, security_id, document_id)
+    assert (run["status"], run["accepted"]) == ("gereed", 0)
+    assert [(o.id, o.withdrawal_reason) for o in _automatic(runtime, security_id)] == [
+        (old.id, "vervangen na nieuwe catalogusversie")
+    ]
+
+
+@pytest.mark.parametrize("during_call", [False, True])
+def test_lease_definitie_een_geplande_run_van_een_presentatie_levert_geen_cijfers(
+    runtime: Runtime,
+    client: TestClient,
+    reader: ScriptedReader,
+    monkeypatch: pytest.MonkeyPatch,
+    during_call: bool,
+) -> None:
+    # R5-F3: een ingeplande run waarvan het document vóór of tijdens de modelbeurt
+    # presentatie wordt.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values())
+    document_id = _upload(client, security_id, _LEASE_TEXT)
+    (planned,) = _start_all(runtime, security_id)
+    asked = len(reader.requests)
+
+    def to_slides() -> None:
+        with runtime.evidence() as evidence:
+            evidence.set_document_source(security_id, UUID(document_id), "presentatie", None)
+
+    if during_call:
+        read = reader.read
+
+        def slides_then_read(request: FigureRequest) -> FigureReading:
+            to_slides()
+            return read(request)
+
+        monkeypatch.setattr(reader, "read", slides_then_read)
+    else:
+        to_slides()
+    reader.script.append(_values(_lease()))
+    finished = _run(runtime, security_id, document_id, planned.id)
+
+    assert finished is not None
+    assert (finished.status, finished.reason) == (
+        "mislukt",
+        "het document is geen jaarverslag of kwartaalbericht meer",
+    )
+    assert _automatic(runtime, security_id) == []
+    assert len(reader.requests) == asked + during_call
 
 
 @pytest.mark.parametrize(

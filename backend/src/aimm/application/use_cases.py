@@ -854,6 +854,14 @@ def start_all_figure_runs(
         return evidence.start_all_figure_runs(security_id, provider, now)
 
 
+def interrupt_figure_runs(open_evidence: OpenEvidence, now: datetime) -> int:
+    """Bij de start van het API-proces: runs op `bezig` uit een vorig proces worden
+    `mislukt`, zodat ze de herleesknoppen niet blijvend blokkeren. Alleen het API-proces
+    draait figure-runs, dus geen run is op dit moment werkelijk bezig."""
+    with open_evidence() as evidence:
+        return evidence.interrupt_figure_runs(now)
+
+
 # Eén modelbeurt tegelijk in het API-proces. Controleer pas na het wachten of de run
 # nog actueel is. De modelbeurt houdt geen databasetransactie open.
 _FIGURE_RUNS = threading.Lock()

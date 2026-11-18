@@ -1092,9 +1092,23 @@ def openapi_document() -> dict[str, Any]:
     return build_app(Runtime(placeholder), auth).openapi()
 
 
+def _interrupt_figure_runs(runtime: Runtime) -> None:
+    """Bij de start: figure-runs van een weggevallen vorig proces op `mislukt` (één
+    API-proces). Een onbereikbare database houdt de start niet tegen; de runs blijven dan
+    staan tot de volgende start of een nieuwe start per document."""
+    try:
+        count = use_cases.interrupt_figure_runs(runtime.evidence, datetime.now(UTC))
+    except Exception as error:
+        logger.warning("Onderbroken figure-runs niet afgesloten: %s", type(error).__name__)
+        return
+    if count:
+        logger.info("Onderbroken figure-runs afgesloten: %d", count)
+
+
 def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        _interrupt_figure_runs(runtime)
         yield
         runtime.dispose()
 
