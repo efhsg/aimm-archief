@@ -1892,14 +1892,13 @@ class Evidence:
         company_id: UUID,
         listings: SourceListings,
         now: datetime,
-        without_figures_of: UUID | None = None,
+        manual: tuple[ManualObservation, ...] | None = None,
     ) -> _Inputs:
         """Kalender, bronwaarden, handmatige waarnemingen en keuzes: de ene gelezen invoer
-        van bevestiging, keuze en snapshot. `without_figures_of` laat de actieve automatische
-        waarden van dat document weg (alleen voor de vraag van een figure-run)."""
-        manual = tuple(self._store.manual_observations(company_id))
-        if without_figures_of is not None:
-            manual = without_active_figures(manual, without_figures_of)
+        van bevestiging, keuze en snapshot. Een figure-run biedt zelf de waarnemingen aan
+        zonder de actieve automatische waarden van het eigen document."""
+        if manual is None:
+            manual = tuple(self._store.manual_observations(company_id))
         choices = tuple(self._store.choices(company_id))
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         calendar = tuple(self._store.fiscal_periods(company_id))
@@ -2121,21 +2120,12 @@ class Evidence:
         self, security_id: UUID, provider: FigureProvider, now: datetime
     ) -> tuple[FigureRun, ...]:
         """Alle cijfers opnieuw lezen (lease-definitie): een nieuwe figure-run voor elk
-        niet-ingetrokken jaarverslag en kwartaalbericht van dit aandeel, zoals
-        `start_figure_run`; andere documenten krijgen geen run. Brontype en intrekking
-        beslissen pas onder de exclusieve documentlock: een document dat intussen verwijderd,
-        ingetrokken of van brontype gewijzigd is, wordt overgeslagen en de andere starts
-        blijven staan."""
+        jaarverslag en kwartaalbericht van dit aandeel, ook als het document is ingetrokken.
+        Het actuele brontype en bestaan beslissen onder de exclusieve documentlock."""
         started: list[FigureRun] = []
         for listed in self._store.documents(security_id):
-            if listed.source_type not in FIGURE_SOURCE_TYPES or listed.withdrawn_at is not None:
-                continue
             document = self._store.lock_document(security_id, listed.id, exclusive=True)
-            if (
-                document is None
-                or document.source_type not in FIGURE_SOURCE_TYPES
-                or document.withdrawn_at is not None
-            ):
+            if document is None or document.source_type not in FIGURE_SOURCE_TYPES:
                 continue
             started.append(
                 self._store.start_figure_run(document.id, uuid4(), provider, CATALOG_VERSION, now)
@@ -2155,7 +2145,9 @@ class Evidence:
         """De vraag aan het model: de vereiste combinaties die nu niet bruikbaar zijn (uit de
         catalogus en de actuele kalender), met de tekst per pagina of passage. De eigen
         automatische waarden van dit document tellen daarbij niet mee, zodat opnieuw lezen
-        ze kan vervangen. Alleen lokaal lezen. Een reden als het document niet te lezen is:
+        ze kan vervangen. Combinaties van oudere versies worden ook bij een bruikbare waarde
+        opnieuw gevraagd, zolang hun periode nog in de kalender staat. Alleen lokaal lezen.
+        Een reden als het document niet te lezen is:
         geen uitgelezen tekst, of meer dan 300.000 tekens; of als het niet bij de onderneming
         hoort: de eerste pagina of passage noemt `company_name` niet (`names_company`,
         rapporten-zoeken). Dat geldt voor elke figure-run, ook op een handmatig toegevoegd
@@ -2176,17 +2168,30 @@ class Evidence:
             return f"het document heeft meer dan {FIGURE_TEXT_MAX_CHARS:_} tekens".replace("_", ".")
         if not pages or not names_company(pages[0], company_name):
             return f"document hoort niet bij {company_core(company_name)}"
-        state = self._state(self._read(company_id, listings, now, document_id), now)
-        questions = tuple(
-            FigureQuestion(
-                row.concept,
-                _question_definition(row.concept),
-                _CONCEPTS[row.concept].sign,
-                row.calendar_label or "",
+        manual = self._store.manual_observations(company_id)
+        inputs = self._read(company_id, listings, now, without_active_figures(manual, document_id))
+        state = self._state(inputs, now)
+        dates = {
+            (row.concept, row.calendar_label or ""): (
                 None if row.period is None else row.period.start,
                 row.period.end if row.period is not None else row.on_date or now.date(),
             )
             for row in open_requirements(state.calendar, state.overview.rows, now.date())
+        }
+        outdated = self._store.outdated_figures(document_id, run_id)
+        periods = {(p.kind, p.label): p for p in state.calendar}
+        for observation in manual:
+            if observation.id not in outdated or observation.withdrawn_at is not None:
+                continue
+            period = periods.get((observation.period_kind, observation.period_label))
+            if period is not None and observation.concept in _CONCEPTS:
+                start = None if is_stock(observation.concept) else period.start
+                dates.setdefault((observation.concept, period.label), (start, period.end))
+        questions = tuple(
+            FigureQuestion(
+                concept, _question_definition(concept), _CONCEPTS[concept].sign, label, start, end
+            )
+            for (concept, label), (start, end) in dates.items()
         )
         return FigureRequest(run_id, questions, pages, document.media_type != "application/pdf")
 
@@ -2234,8 +2239,6 @@ class Evidence:
         reason = reading.reason
         if reason is None and request is None:
             reason = "geen vraag aan het model"
-        if reason is None and document.withdrawn_at is not None:
-            reason = "het document is ingetrokken"
         if reason is not None or request is None:
             reason = (reason or "onbekende fout")[:FIGURE_REASON_MAX_LENGTH]
             return self._store.finish_figure_run(replace(base, reason=reason))

@@ -16,11 +16,9 @@
 #    levert resultaat_voor_belasting voor zijn kwartaal met het vastgelegde bedrag en de pagina
 #    (alleen waarnemingen met de run_id van die run); daarna is resultaat_voor_belasting voor
 #    2025-Q1 tot en met 2025-Q4 bruikbaar.
-# 3b. Een gevraagd kwartaal zonder toegevoegd bericht (op 18 november 2026 gaf de kandidaat
-#    voor 2025-Q2 hetzelfde bestand als die voor 2025-Q3: "al aanwezig") krijgt een gerichte
-#    vervolgzoekopdracht voor alleen dat kwartaal, met een nog niet geprobeerde URL. Begrensd:
-#    hoogstens twee kwartalen, twee zoekbeurten en drie URL's per kwartaal. Vindt die het echte
-#    bericht niet, dan faalt stap 4 of 4b.
+# 3b. Een gevraagd kwartaal zonder gevonden bericht krijgt een gerichte vervolgzoekopdracht
+#    die geprobeerde URL's uitsluit. Een toevoeging telt pas na controle van het kwartaal
+#    in de figure-run. Hoogstens twee kwartalen, twee zoekbeurten en drie URL's per kwartaal.
 # 4b. Controleert lease-definitie, Meetbare acceptatie 4: leasebetalingen 2024-Q1 tot en met
 #    2025-Q4 zijn bruikbaar en tellen via de jaarsom, met als jaaranker de ESEF-waarde van
 #    hun boekjaar; geen actieve automatische leaseaflossingen is gelijk aan een waarde van
@@ -36,6 +34,10 @@
 # interim reports op aholddelhaize.com (pdftotext -layout): "Income before income taxes"
 # Q1 723 (p. 10), Q2 691 (p. 11), Q3 748 (p. 12), Q4 733 (p. 13); samen 2.895, gelijk aan het
 # boekjaar 2025.
+quarter_expectations='2025-Q1 723000000 10
+2025-Q2 691000000 11
+2025-Q3 748000000 12
+2025-Q4 733000000 13'
 #
 # Gebruik:
 #   EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-rapporten-zoeken-live.sh [--keep]
@@ -119,12 +121,13 @@ with urllib.request.urlopen(request, timeout=10) as answer:
 #              bronwaarde "BRONWAARDE|<begrip>|<periode>|<bron>|<waarde>" en per actieve
 #              automatische waarde "WAARDE|<document-id>|<run-id>|<begrip>|<periode>|
 #              <waarde>|<valuta>|p. <positie>"
-#   aanvullen <kwartaal> <geprobeerde URL's>
+#   aanvullen <kwartaal> <geprobeerde URL's> <verwacht bedrag en pagina, of leeg>
 #              per zoekbeurt "VERVOLG|<provider>|<cli-versie>|<model>|<reden>", per
 #              geprobeerde URL "KANDIDAAT|<kwartaal>|<uitkomst>|<document-id>|<url>|<reden>"
 #              en voor een toegevoegd bericht, na extractie en figure-run, de RUN-regel
 api_code='
 import json, os, re, sys, time, urllib.error, urllib.request
+from dataclasses import replace
 from decimal import Decimal
 security_id, command = sys.argv[1], sys.argv[2]
 base = "http://127.0.0.1:8000/api/v1/securities/" + security_id
@@ -142,6 +145,37 @@ def line(*fields):
     print("|".join("-" if f is None else str(f) for f in fields), flush=True)
 def plain(value):
     return format(Decimal(value).normalize(), "f")
+def automatic(value):
+    observation = value["observation"]
+    if observation and observation["figure"] and observation["withdrawn_at"] is None:
+        return observation
+    return None
+def wait_for_figures(document_id, deadline):
+    while time.monotonic() < deadline:
+        _, documents = call("GET", "/documents")
+        document = next((d for d in documents if d["id"] == document_id), None)
+        if document is None:
+            return None
+        extraction, run = document["extraction"], document["figures"]
+        if extraction and extraction["status"] not in ("bezig", "gereed"):
+            return None
+        if run and run["status"] != "bezig":
+            return run
+        time.sleep(15)
+    return None
+def matches_quarter(document_id, run, label, expected):
+    if run is None or run["status"] != "gereed":
+        return False
+    status, body = call("GET", "/confirmation")
+    if status != 200:
+        sys.exit("bevestiging niet gelezen: HTTP " + str(status))
+    values = [o for row in body["rows"] if row["concept"] == "resultaat_voor_belasting"
+        for value in row["values"] if (o := automatic(value)) is not None
+        and o["document_id"] == document_id and o["figure"]["run_id"] == run["id"]
+        and o["period_label"] == label]
+    return bool(values) and (not expected or all(
+        [plain(o["value"]), str(o["position"])] == expected and o["currency"] == "EUR"
+        for o in values))
 if command == "kwartalen":
     status, body = call("GET", "/fiscal-calendar")
     proposals = body["quarter_proposals"]
@@ -183,7 +217,7 @@ elif command == "aanvullen":
     from aimm.application.bootstrap import report_finder
     from aimm.application.config import Settings, load_ai_settings
     from aimm.evidence.contracts import ReportPeriod, ReportSearchRequest
-    label, tried = sys.argv[3], set(sys.argv[4].split())
+    label, tried, expected = sys.argv[3], set(sys.argv[4].splitlines()), sys.argv[5].split()
     _, calendar = call("GET", "/fiscal-calendar")
     (period,) = [p for p in calendar["calendar"] if p["label"] == label]
     request = ReportSearchRequest("Koninklijke Ahold Delhaize N.V.", "NL0011794037",
@@ -191,40 +225,37 @@ elif command == "aanvullen":
             date.fromisoformat(period["end"])),))
     finder = report_finder(Settings(database_url="postgresql+psycopg://niet.gebruikt/aimm"),
         load_ai_settings())
-    added, urls = None, 0
+    urls = 0
+    deadline = time.monotonic() + 3600
     for _ in range(2):
-        found = finder.find(request)
+        found = finder.find(replace(request, excluded_urls=tuple(sorted(tried))))
         line("VERVOLG", finder.provider, found.cli_version, found.model, found.reason)
         for c in found.candidates:
-            if added or urls == 3 or c.period != label or not c.url.startswith("https://") \
-                    or c.url in tried:
+            if urls == 3 or time.monotonic() >= deadline:
+                break
+            if c.period != label or not c.url.startswith("https://") or c.url in tried:
                 continue
             tried.add(c.url)
             urls += 1
             status, document = call("POST", "/documents/url",
                 {"url": c.url, "source_type": "kwartaalbericht"})
             if status == 201:
-                added = document["id"]
-                line("KANDIDAAT", label, "toegevoegd", added, c.url, "aanvulling")
+                document_id = document["id"]
+                run = wait_for_figures(document_id, deadline)
+                if run is not None:
+                    line("RUN", document_id, run["id"], run["status"], run["accepted"],
+                        run["rejected"], run["reason"])
+                if matches_quarter(document_id, run, label, expected):
+                    line("KANDIDAAT", label, "toegevoegd", document_id, c.url, "aanvulling")
+                    sys.exit(0)
+                line("KANDIDAAT", label, "overgeslagen", document_id, c.url,
+                    "geen passend kwartaalresultaat")
             elif status == 200:
                 line("KANDIDAAT", label, "al aanwezig", document["id"], c.url, "aanvulling")
             else:
                 line("KANDIDAAT", label, "overgeslagen", None, c.url, "HTTP " + str(status))
-        if added or urls == 3:
+        if urls == 3 or time.monotonic() >= deadline:
             break
-    deadline = time.monotonic() + 3600
-    while added:
-        _, documents = call("GET", "/documents")
-        (d,) = [d for d in documents if d["id"] == added]
-        extraction, run = d["extraction"], d["figures"]
-        done = extraction is not None and (extraction["status"] not in ("bezig", "gereed")
-            or (run is not None and run["status"] != "bezig"))
-        if done or time.monotonic() > deadline:
-            if run is not None:
-                line("RUN", added, run["id"], run["status"], run["accepted"], run["rejected"],
-                    run["reason"])
-            break
-        time.sleep(15)
 elif command == "waarden":
     status, body = call("GET", "/confirmation")
     for row in body["rows"]:
@@ -235,8 +266,8 @@ elif command == "waarden":
             line("JAARSOM", row["concept"], period, summed[1], plain(summed[2]))
         for value in row["values"]:
             line("BRONWAARDE", row["concept"], period, value["source"], plain(value["value"]))
-            observation = value["observation"]
-            if observation and observation["figure"] and observation["withdrawn_at"] is None:
+            observation = automatic(value)
+            if observation is not None:
                 line("WAARDE", observation["document_id"], observation["figure"]["run_id"],
                     observation["concept"], observation["period_label"], plain(observation["value"]),
                     observation["currency"], "p. " + str(observation["position"]))
@@ -263,6 +294,22 @@ for c in found.candidates:
 '
 
 expect_line() { grep -qxF -- "$1" "$out" || fail "verwacht als regel in uitvoer: $1"; }
+
+quarter_run() {
+    # $out bevat de bevestiging; controleer de vindplaats en het resultaat van de eigen run.
+    for candidate in $(printf '%s\n' "$search_out" |
+        sed -n "s/^KANDIDAAT|$1|toegevoegd|\([0-9a-f-]\{36\}\)|.*$/\1/p"); do
+        run_id=$(printf '%s\n' "$search_out" | sed -n "s/^RUN|$candidate|\([0-9a-f-]\{36\}\)|gereed|.*$/\1/p" | head -n 1)
+        [ -n "$run_id" ] || continue
+        prefix="WAARDE|$candidate|$run_id|resultaat_voor_belasting|$1|"
+        expected_line="$prefix$2|EUR|p. $3"
+        grep -qxF "$expected_line" "$out" || continue
+        grep -F "$prefix" "$out" | grep -qvxF "$expected_line" && continue
+        printf '%s %s\n' "$candidate" "$run_id"
+        return 0
+    done
+    return 1
+}
 
 source_commit start
 
@@ -307,16 +354,22 @@ expect_regex "^ZOEKRUN\|gereed\|codex\|[^|-][^|]*\|[^|-][^|]*\|-$"
 grep -E '^(GEVRAAGD|KANDIDAAT|RUN)\|' "$out" | stamp
 search_out=$(cat "$out")
 
-# Stap 3b: een gevraagd kwartaal zonder toegevoegd bericht krijgt één gerichte, begrensde
-# vervolgzoekopdracht; de controles hieronder lezen de aanvulling zoals de zoekrun.
+# Stap 3b: controleer ook de oorspronkelijke kandidaten voor de vier kwartalen van 2025.
+api waarden
 missing=$(printf '%s\n' "$search_out" | sed -n 's/^GEVRAAGD|//p' | tr ',' '\n' |
     grep -E '^[0-9]{4}-Q[1-4]$' | while read -r period; do
-        printf '%s\n' "$search_out" | grep -q "^KANDIDAAT|$period|toegevoegd|" || echo "$period"
+        expected=$(printf '%s\n' "$quarter_expectations" | awk -v p="$period" '$1 == p { print $2, $3 }')
+        if [ -n "$expected" ]; then
+            quarter_run "$period" $expected >/dev/null || echo "$period"
+        else
+            printf '%s\n' "$search_out" | grep -q "^KANDIDAAT|$period|toegevoegd|" || echo "$period"
+        fi
     done | awk '!seen[$0]++' | head -n 2)
 for period in $missing; do
-    begin "Gerichte vervolgzoekopdracht voor $period (geen toegevoegd bericht)"
+    begin "Gerichte vervolgzoekopdracht voor $period (geen passend bericht)"
     tried=$(printf '%s\n' "$search_out" | sed -n 's/^KANDIDAAT|[^|]*|[^|]*|[^|]*|\([^|]*\)|.*$/\1/p')
-    api aanvullen "$period" "$tried"
+    expected=$(printf '%s\n' "$quarter_expectations" | awk -v p="$period" '$1 == p { print $2, $3 }')
+    api aanvullen "$period" "$tried" "$expected"
     grep -E '^(VERVOLG|KANDIDAAT|RUN)\|' "$out" | stamp
     search_out=$(printf '%s\n' "$search_out"; grep -E '^(KANDIDAAT|RUN)\|' "$out" || true)
 done
@@ -326,23 +379,14 @@ api waarden
 grep -E '^WAARDE\|' "$out" | stamp
 # Per kwartaal: het toegevoegde document, zijn geslaagde figure-run (naamcontrole geslaagd) en
 # resultaat_voor_belasting met het bedrag en de pagina, alleen uit die run.
-for expected in "Q1 723000000 10" "Q2 691000000 11" "Q3 748000000 12" "Q4 733000000 13"; do
-    set -- $expected
-    period=2025-$1
-    document=$(printf '%s\n' "$search_out" | sed -n "s/^KANDIDAAT|$period|toegevoegd|\([0-9a-f-]\{36\}\)|.*$/\1/p" | head -n 1)
-    [ -n "$document" ] || fail "geen kwartaalbericht toegevoegd voor $period"
-    run_line=$(printf '%s\n' "$search_out" | grep "^RUN|$document|" || true)
-    run_id=$(printf '%s' "$run_line" | cut -d '|' -f 3)
-    printf '%s' "$run_line" | grep -qE "^RUN\|$document\|[0-9a-f-]{36}\|gereed\|" ||
-        fail "figure-run van $period niet gereed (naamcontrole of lezen mislukt): ${run_line:-geen run}"
-    grep -q "^WAARDE|$document|$run_id|resultaat_voor_belasting|$period|" "$out" ||
-        fail "resultaat_voor_belasting $period ontbreekt in de run van zijn bericht"
-    if grep "^WAARDE|$document|$run_id|resultaat_voor_belasting|$period|" "$out" |
-        grep -qvxF "WAARDE|$document|$run_id|resultaat_voor_belasting|$period|$2|EUR|p. $3"; then
-        fail "resultaat_voor_belasting $period wijkt af van $2 EUR op p. $3"
-    fi
-    say "$period: document $document, run $run_id, resultaat_voor_belasting $2 EUR op p. $3"
-done
+while read -r period value page; do
+    verified=$(quarter_run "$period" "$value" "$page") ||
+        fail "geen kwartaalbericht voor $period met een geslaagde run en resultaat_voor_belasting $value EUR op p. $page"
+    set -- $verified
+    say "$period: document $1, run $2, resultaat_voor_belasting $value EUR op p. $page"
+done <<EOF
+$quarter_expectations
+EOF
 # Pas daarna de bruikbaarheid: een documentkwartaal telt via de jaarsom (esef-leidend-5), dus
 # een ontbrekend kwartaal maakt ook de andere onbruikbaar; de controles hierboven noemen dan
 # het kwartaal dat ontbreekt.

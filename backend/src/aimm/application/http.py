@@ -2,7 +2,6 @@
 
 import json
 import logging
-import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -1748,20 +1747,13 @@ def _figures_in_background(
         logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)
 
 
-# Eén wachtrij van "Alle cijfers opnieuw lezen" tegelijk (één uvicorn-proces): een tweede
-# klik wacht tot de lopende modelbeurt van de eerste klaar is. De runs die hij inhaalde, roepen
-# het model daarna niet meer aan (`figure_request`), zodat er geen parallelle beurten zijn.
-_ALL_FIGURES = threading.Lock()
-
-
 def _all_figures_in_background(
     runtime: Runtime, security_id: UUID, runs: tuple[FigureRun, ...]
 ) -> None:
     """Achtergrondtaak van "Alle cijfers opnieuw lezen": de runs na elkaar, elk zoals
-    `_figures_in_background`, en nooit naast een eerdere wachtrij."""
-    with _ALL_FIGURES:
-        for run in runs:
-            _figures_in_background(runtime, security_id, run.document_id, run.id)
+    `_figures_in_background`."""
+    for run in runs:
+        _figures_in_background(runtime, security_id, run.document_id, run.id)
 
 
 def _report_search_in_background(runtime: Runtime, security_id: UUID, run_id: UUID) -> None:

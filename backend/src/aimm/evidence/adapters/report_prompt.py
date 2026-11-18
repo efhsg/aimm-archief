@@ -50,6 +50,7 @@ Rules:
   annual report.
 - "title" is the title of the document as published.
 - At most one candidate per period; leave a period out if you find no report for it.
+- If "excluded_urls" is present, do not return any URL in that list.
 
 The request follows as JSON: "company" with its name and ISIN, and "periods" with label, kind,
 start and end date.
@@ -70,6 +71,8 @@ def report_prompt(request: ReportSearchRequest) -> str:
             for p in request.periods
         ],
     }
+    if request.excluded_urls:
+        body["excluded_urls"] = list(request.excluded_urls)
     return _INSTRUCTIONS + "\n" + json.dumps(body, ensure_ascii=False)
 
 

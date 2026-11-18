@@ -739,11 +739,12 @@ class ReportPeriod:
 
 @dataclass(frozen=True, slots=True)
 class ReportSearchRequest:
-    """De vraag aan de zoek-CLI: de onderneming en de perioden waarvoor een rapport nodig is."""
+    """De onderneming en gevraagde perioden, met desgewenst al geprobeerde URL's."""
 
     company_name: str
     isin: str | None
     periods: tuple[ReportPeriod, ...]
+    excluded_urls: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

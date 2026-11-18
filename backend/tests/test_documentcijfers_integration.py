@@ -14,9 +14,11 @@ waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
 """
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
+from threading import Event
 from uuid import UUID
 
 import pytest
@@ -37,6 +39,7 @@ from aimm.evidence.contracts import (
     FigureProvider,
     FigureReading,
     FigureRequest,
+    FigureRun,
     FiscalPeriodInput,
     ManualObservation,
     ObservationInput,
@@ -220,8 +223,13 @@ def _lease() -> FigureProposal:
     )
 
 
-def test_lease_definitie_ma1_ma2_nieuwe_catalogusversie_trekt_niet_geleverde_automatische_waarde_in(
-    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("bulk", [False, True])
+def test_lease_definitie_herleest_ingetrokken_documenten(
+    runtime: Runtime,
+    client: TestClient,
+    reader: ScriptedReader,
+    monkeypatch: pytest.MonkeyPatch,
+    bulk: bool,
 ) -> None:
     security_id = _security(runtime)
     _calendar(runtime, security_id)
@@ -239,22 +247,57 @@ def test_lease_definitie_ma1_ma2_nieuwe_catalogusversie_trekt_niet_geleverde_aut
         datetime.now(UTC),
     )
 
+    now = datetime.now(UTC)
+    use_cases.record_choice(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ChoiceInput("leaseaflossingen", "2025-Q1", "document", "proef", str(automatic.id)),
+        now,
+    )
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, None, now
+    ).snapshot
+    assert any(value.concept == "leaseaflossingen" for value in snapshot.values)
+    origin = _HEADERS | {"Origin": "http://aimm-test.localhost"}
+    response = client.delete(_documents(security_id, document_id), headers=origin)
+    assert response.status_code == 200 and response.json()["withdrawn_at"]
+    route = _documents(security_id) if bulk else _documents(security_id, document_id)
+
     # Onder dezelfde catalogusversie blijft een niet opnieuw geleverde waarde staan.
     reader.script.append(_values())
-    _reread(client, security_id, document_id)
+    response = client.post(f"{route}/figures", headers=origin)
+    assert response.status_code == 202
+    run = _figures(client, security_id, document_id)
+    if bulk:
+        assert [r["id"] for r in response.json()] == [run["id"]]
+    assert run["status"] == "gereed"
     assert next(o for o in _automatic(runtime, security_id)).withdrawn_at is None
 
-    # Onder een nieuwere versie wordt ze ingetrokken; de handmatige waarneming blijft.
+    # Onder een nieuwere versie kan alleen de run van dit rapport haar intrekken.
     monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
     reader.script.append(_values())
-    _reread(client, security_id, document_id)
-    assert _figures(client, security_id, document_id)["status"] == "gereed"
+    other_id = _upload(client, security_id)
+    assert next(o for o in _automatic(runtime, security_id)).withdrawn_at is None
+    reader.script += [_values()] * (2 if bulk else 1)
+    response = client.post(f"{route}/figures", headers=origin)
+    assert response.status_code == 202
+    run = _figures(client, security_id, document_id)
+    if bulk:
+        assert {r["id"] for r in response.json()} == {
+            run["id"],
+            _figures(client, security_id, other_id)["id"],
+        }
+    assert run["status"] == "gereed"
     (old,) = _automatic(runtime, security_id)
     assert old.withdrawal_reason == "vervangen na nieuwe catalogusversie"
     company_id = use_cases.get_security(runtime.securities, security_id).company_id
     with runtime.evidence() as evidence:
         (kept,) = [o for o in evidence.manual_observations(company_id) if o.id == manual.id]
-    assert kept.withdrawn_at is None
+    assert kept == manual
+    assert use_cases.snapshot(runtime.securities, runtime.evidence, security_id, snapshot.id) == (
+        snapshot
+    )
 
 
 def test_lease_definitie_identiek_opnieuw_geleverd_telt_onder_de_nieuwe_versie(
@@ -277,30 +320,47 @@ def test_lease_definitie_identiek_opnieuw_geleverd_telt_onder_de_nieuwe_versie(
     assert (kept.id, kept.withdrawn_at) == (first.id, None)
 
 
-def test_lease_definitie_nieuwe_versie_trekt_ook_een_gekozen_waarde_in_en_de_keuze_vervalt(
+def test_lease_definitie_nieuwe_versie_vraagt_oude_gekozen_waarden_opnieuw(
     runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R3-F1, eigenaarbesluit: de keuze beschermt de oude waarneming niet; zij blijft bewaard
-    # en is daarna vervallen.
     security_id = _security(runtime)
     _calendar(runtime, security_id)
-    reader.script.append(_values(_lease()))
+    sales = FigureProposal(
+        "netto_omzet", "2025-Q1", 2, "Net sales", "Q1 2025", "1,234", 1_000_000, "EUR"
+    )
+    reader.script.append(_values(_lease(), sales))
     document_id = _upload(client, security_id, _LEASE_TEXT)
-    (automatic,) = _automatic(runtime, security_id)
-    choice = use_cases.record_choice(
-        runtime.securities,
-        runtime.evidence,
-        security_id,
-        ChoiceInput("leaseaflossingen", "2025-Q1", "document", "proef", str(automatic.id)),
-        datetime.now(UTC),
+    automatic = {o.concept: o for o in _automatic(runtime, security_id)}
+    now = datetime.now(UTC)
+    choices = {
+        concept: use_cases.record_choice(
+            runtime.securities,
+            runtime.evidence,
+            security_id,
+            ChoiceInput(concept, "2025-Q1", "document", "proef", str(automatic[concept].id)),
+            now,
+        )
+        for concept in ("leaseaflossingen", "netto_omzet")
+    }
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, now)
+    assert any(
+        row.concept == "netto_omzet" and row.calendar_label == "2025-Q1" and row.usable
+        for row in view.overview.rows
     )
 
     monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
-    reader.script.append(_values())
+    reader.script += [_values(sales), _values()]
+    _reread(client, security_id, document_id)
+    assert {(q.concept, q.period) for q in reader.requests[-1].questions} >= {
+        ("netto_omzet", "2025-Q1"),
+        ("leaseaflossingen", "2025-Q1"),
+    }
     _reread(client, security_id, document_id)
     assert _figures(client, security_id, document_id)["status"] == "gereed"
-    (old,) = _automatic(runtime, security_id)
-    assert old.withdrawal_reason == "vervangen na nieuwe catalogusversie"
+    after = {o.concept: o for o in _automatic(runtime, security_id)}
+    assert len(_automatic(runtime, security_id)) == 2
+    assert after["netto_omzet"] == automatic["netto_omzet"]
+    assert after["leaseaflossingen"].withdrawal_reason == "vervangen na nieuwe catalogusversie"
     company_id = use_cases.get_security(runtime.securities, security_id).company_id
     with runtime.evidence() as evidence:
         current = current_choices(
@@ -308,8 +368,11 @@ def test_lease_definitie_nieuwe_versie_trekt_ook_een_gekozen_waarde_in_en_de_keu
             evidence.manual_observations(company_id),
             evidence.fiscal_calendar(company_id),
         )
-    (kept,) = [c for c in current.values() if c.choice.id == choice.id]
-    assert (kept.choice.withdrawn_at, kept.expired) == (None, True)
+    assert {c.choice.concept: c.choice for c in current.values()} == choices
+    assert {c.choice.concept: c.expired for c in current.values()} == {
+        "leaseaflossingen": True,
+        "netto_omzet": False,
+    }
 
 
 def test_lease_definitie_een_automatische_waarneming_is_niet_met_de_hand_in_te_trekken(
@@ -360,6 +423,68 @@ def test_lease_definitie_ma3_alle_cijfers_opnieuw_lezen_alleen_jaarverslag_en_kw
     assert len(reader.requests) == asked + 1
     documents = client.get(_documents(security_id), headers=_HEADERS).json()
     assert next(d for d in documents if d["id"] == slides_id)["figures"] is None
+
+
+def test_lease_definitie_bulk_en_losse_herlezing_delen_de_modelwachtrij(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script += [_values(), _values()]
+    _upload(client, security_id, _TEXT)
+    _upload(client, security_id, _LEASE_TEXT)
+    origin = _HEADERS | {"Origin": "http://aimm-test.localhost"}
+    first, second = client.get(_documents(security_id), headers=_HEADERS).json()
+    first_reading, single_queued, next_reading, release = (Event() for _ in range(4))
+    requested: list[UUID] = []
+
+    def read(request: FigureRequest) -> FigureReading:
+        requested.append(request.run_id)
+        if not first_reading.is_set():
+            first_reading.set()
+            assert release.wait(10)
+        else:
+            next_reading.set()
+        return _values()
+
+    run = use_cases.run_figure_run
+
+    def observe_worker(  # noqa: PLR0913, PLR0917 — dezelfde invoer als run_figure_run
+        open_securities: use_cases.OpenSecurities,
+        open_evidence: use_cases.OpenEvidence,
+        figure_reader: use_cases.FigureReader,
+        security_id: UUID,
+        document_id: UUID,
+        run_id: UUID,
+        clock: use_cases.Clock,
+    ) -> FigureRun | None:
+        if str(document_id) == second["id"]:
+            single_queued.set()
+        return run(
+            open_securities, open_evidence, figure_reader, security_id, document_id, run_id, clock
+        )
+
+    monkeypatch.setattr(reader, "read", read)
+    monkeypatch.setattr(use_cases, "run_figure_run", observe_worker)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        bulk = pool.submit(client.post, f"{_documents(security_id)}/figures", headers=origin)
+        try:
+            assert first_reading.wait(10)
+            single = pool.submit(
+                client.post, f"{_documents(security_id, second['id'])}/figures", headers=origin
+            )
+            assert single_queued.wait(10)
+            assert not next_reading.wait(0.5)
+        finally:
+            release.set()
+        bulk_response = bulk.result(timeout=10)
+        single_response = single.result(timeout=10)
+    assert bulk_response.status_code == single_response.status_code == 202
+    first_run, stale_run = bulk_response.json()
+    assert _figures(client, security_id, first["id"])["id"] == first_run["id"]
+    single_run = single_response.json()
+    assert _figures(client, security_id, second["id"])["id"] == single_run["id"] != stale_run["id"]
+    assert requested == [UUID(first_run["id"]), UUID(single_run["id"])]
 
 
 def test_lease_definitie_alle_cijfers_beslist_onder_de_documentlock(

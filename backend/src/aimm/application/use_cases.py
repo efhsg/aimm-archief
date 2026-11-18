@@ -11,6 +11,7 @@ de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de beves
 """
 
 import logging
+import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -853,6 +854,11 @@ def start_all_figure_runs(
         return evidence.start_all_figure_runs(security_id, provider, now)
 
 
+# Eén modelbeurt tegelijk in het API-proces. Controleer pas na het wachten of de run
+# nog actueel is. De modelbeurt houdt geen databasetransactie open.
+_FIGURE_RUNS = threading.Lock()
+
+
 def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven expliciet
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
@@ -871,40 +877,41 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
     `run_extraction`: faalt het vastleggen, dan legt één nieuwe transactie alleen `mislukt`
     vast; faalt ook die, dan komt de fout naar de aanroeper en blijft de status `bezig`.
     """
-    request: FigureRequest | None = None
-    try:
-        with open_securities() as securities:
-            security = securities.get_security(security_id)
-        listings = _source_listings(security, clock())
-        with open_evidence() as evidence:
-            found = evidence.figure_request(
-                security.company_id,
-                security_id,
-                document_id,
-                run_id,
-                listings,
-                clock(),
-                security.company_name,
+    with _FIGURE_RUNS:
+        request: FigureRequest | None = None
+        try:
+            with open_securities() as securities:
+                security = securities.get_security(security_id)
+            listings = _source_listings(security, clock())
+            with open_evidence() as evidence:
+                found = evidence.figure_request(
+                    security.company_id,
+                    security_id,
+                    document_id,
+                    run_id,
+                    listings,
+                    clock(),
+                    security.company_name,
+                )
+            if isinstance(found, str):
+                reading = FigureReading(None, None, reason=found)
+            else:
+                request = found
+                reading = _read_figures(reader, request)
+            with open_evidence() as evidence:
+                return evidence.record_figure_run(
+                    security.company_id, security_id, document_id, run_id, request, reading, clock()
+                )
+        except Exception as error:
+            failure = FigureReading(
+                None, None, reason=f"uitkomst niet vastgelegd ({type(error).__name__})"
             )
-        if isinstance(found, str):
-            reading = FigureReading(None, None, reason=found)
-        else:
-            request = found
-            reading = _read_figures(reader, request)
-        with open_evidence() as evidence:
-            return evidence.record_figure_run(
-                security.company_id, security_id, document_id, run_id, request, reading, clock()
-            )
-    except Exception as error:
-        failure = FigureReading(
-            None, None, reason=f"uitkomst niet vastgelegd ({type(error).__name__})"
-        )
-        with open_securities() as securities:
-            company_id = securities.get_security(security_id).company_id
-        with open_evidence() as evidence:
-            return evidence.record_figure_run(
-                company_id, security_id, document_id, run_id, None, failure, clock()
-            )
+            with open_securities() as securities:
+                company_id = securities.get_security(security_id).company_id
+            with open_evidence() as evidence:
+                return evidence.record_figure_run(
+                    company_id, security_id, document_id, run_id, None, failure, clock()
+                )
 
 
 def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven expliciet

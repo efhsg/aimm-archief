@@ -633,7 +633,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   }
 
   function readFigures(document: DocumentInfo) {
-    if (action.status === "busy") return;
+    if (busy || readingFigures) return;
     run(`Cijfers van ${document.filename} opnieuw lezen…`,
       (signal) => startFigures(securityId, document.id, signal), (figures) => {
         setList((current) => current.status === "ready" ? { ...current, documents: current.documents.map(
@@ -644,7 +644,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   }
 
   function readAllFigures() {
-    if (action.status === "busy") return;
+    if (busy || readingFigures) return;
     run("Alle cijfers opnieuw lezen…", (signal) => startAllFigures(securityId, signal), (runs) => {
       setReload((value) => value + 1);
       return runs.length === 1
@@ -693,6 +693,8 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
   }
 
   const busy = action.status === "busy";
+  const readingFigures = list.status === "ready" && (list.read !== reload ||
+    list.documents.some((item) => item.figures?.status === "bezig"));
   const reader = list.status === "ready"
     ? list.documents.find((item) => item.id === reading && item.extraction?.status === "gereed") : undefined;
 
@@ -725,9 +727,8 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
       <div className="card-h">
         <h3>Alle documenten</h3>
         {list.status === "ready" && list.documents.some(readsFigures) && (
-          // Uit zolang een document cijfers leest: geen tweede wachtrij naast de eerste.
           <button type="button" className="btn-sm" onClick={readAllFigures}
-            disabled={busy || list.documents.some((item) => item.figures?.status === "bezig")}>
+            disabled={busy || readingFigures}>
             Alle cijfers opnieuw lezen</button>
         )}
         {!adding && <button type="button" className="btn-sm" onClick={() => setAdding(true)}>Document toevoegen</button>}
@@ -825,7 +826,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                     {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
                   </button>
                   {readsFigures(document) && (
-                    <button type="button" className="link" disabled={busy || !readable}
+                    <button type="button" className="link" disabled={busy || readingFigures || !readable}
                       onClick={() => readFigures(document)}
                       title={`Cijfers opnieuw lezen: ${document.filename}`}>
                       Cijfers opnieuw lezen
