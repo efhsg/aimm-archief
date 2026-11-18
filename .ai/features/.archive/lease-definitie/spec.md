@@ -17,7 +17,7 @@ begrip koppelt. Na een aanscherping van de definities leest de tool bestaande do
 **Status:** opgesteld op 17 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request van de
 live-proef. Bouwen na esef-leidend-6 (zelfde live-script).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 

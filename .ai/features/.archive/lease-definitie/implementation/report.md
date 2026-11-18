@@ -61,7 +61,7 @@ stonden beide waarden in het dossier en gaf Bevestiging
 - `backend/tests/test_documentcijfers_integration.py`
 - `frontend/src/generated/{openapi.json,api.ts}` en `frontend/src/lib/api-client.ts`
 - `scripts/verify-rapporten-zoeken-live.sh`
-- `.ai/features/lease-definitie/implementation/report.md`
+- `.ai/features/.archive/lease-definitie/implementation/report.md`
 
 ### Controles
 
@@ -136,7 +136,7 @@ nagebootst, zonder echte requests. Een jaardocument levert Q1 723, Q3 748, Q4 73
 - `backend/src/aimm/evidence/adapters/postgres.py`
 - `backend/tests/test_documentcijfers_integration.py`
 - `scripts/verify-rapporten-zoeken-live.sh`
-- `.ai/features/lease-definitie/implementation/report.md`
+- `.ai/features/.archive/lease-definitie/implementation/report.md`
 
 ### Controles
 
@@ -220,7 +220,7 @@ scriptversie (`19f1fc9`) en de nieuwe.
 - `backend/src/aimm/application/http.py`
 - `backend/tests/test_documentcijfers_integration.py`
 - `scripts/verify-rapporten-zoeken-live.sh`
-- `.ai/features/lease-definitie/implementation/report.md`
+- `.ai/features/.archive/lease-definitie/implementation/report.md`
 
 ### Controles
 
@@ -288,7 +288,7 @@ wordt ingehaald kan zijn uitkomst niet meer vastleggen.
 - `backend/tests/test_documentcijfers_integration.py`
 - `frontend/src/components/security-documents.tsx`
 - `scripts/verify-rapporten-zoeken-live.sh`
-- `.ai/features/lease-definitie/implementation/report.md`
+- `.ai/features/.archive/lease-definitie/implementation/report.md`
 
 ### Controles
 
@@ -351,7 +351,7 @@ Gewijzigde bestanden:
 - `backend/tests/test_documentcijfers_integration.py`
 - `frontend/src/components/security-documents.tsx`
 - `scripts/verify-rapporten-zoeken-live.sh`
-- `.ai/features/lease-definitie/implementation/report.md`
+- `.ai/features/.archive/lease-definitie/implementation/report.md`
 
 ## Regressiebewijs
 
@@ -392,3 +392,81 @@ doen.
 
 Zelfcontrole: 1 punt hersteld (Correct: dubbele kwartalen in de detectie van stap 3b, door
 herhaalde regels in de zoekuitvoer, nu ontdubbeld).
+
+<!-- promptmanager-loop-run-trace run=169 -->
+## Runspoor looprun #169
+
+Dit runspoor vat het opgeslagen bewijs van looprun #169 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 169
+- Keten: `Implementation loop`
+- Branch: `delivery/run-169-lease-definitie` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `01050ba3362b`, spec `0af814335255`
+
+### Release
+
+- Releasecommit: `877d570e3199`
+- Mergecommit: `a1b8ee05997f`
+- Gedeployde commit: `a1b8ee05997f`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `01050ba3362b`, spec `0af814335255`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `01050ba3362b`, spec `0af814335255`
+- Eerdere controlerondes: 7
+
+### Reviews
+
+- Reviewronde 1: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.1-sol`, uitgevoerd gpt-6.1-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `fea8610561c3`, spec `0af814335255`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2282): controles green in 223 s, review in 119 s
+- Reviewronde 2: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `a54ad84b5edf`, spec `0af814335255`, bevindingen: 6
+  - hoog: P1-F1 blijft open: eerst leverde 2024-Q2 voor beide begrippen 462000000 EUR, terwijl op 39e97dd het eigen kwartaalbericht alleen leasebetalingen leverde en de proef stopte doordat 2025-Q2 naar hetzelfde document verwees als 2025-Q3, waardoor alle vier kwartalen van 2025 onbruikbaar bleven en de oor…
+  - kritiek: De knop ‘Waarneming intrekken’ verschijnt ook bij automatische waarnemingen en de API voert die intrekking uit, terwijl de beschermde invariant dit voorbehoudt aan een figure-run van hetzelfde document.
+  - hoog: Bij een catalogusupgrade kan een geldige gebruikerskeuze voor bijvoorbeeld automatische kwartaalomzet vervallen doordat de keuze de combinatie tijdens het samenstellen van de modelvraag bruikbaar houdt, waarna de run haar ongevraagde bronwaarneming intrekt.
+  - hoog: Een identieke waarde die versie N+1 opnieuw levert blijft gekoppeld aan de run onder N, waardoor een volgende run onder diezelfde N+1 de zojuist bevestigde waarde alsnog zonder vervanging intrekt als het model haar weglaat.
+  - hoog: De live-proef controleert per kwartaal alleen 'usable', zodat zij ook kan slagen wanneer de jaarsom steunt op een documentjaarwaarde en de vereiste aansluiting op het ESEF-jaar ontbreekt.
+  - middel: Als alleen leaseaflossingen gevraagd worden, kan het instructiewoord ‘never’ een geldige hoofdsom onder ‘Repayment of lease liabilities’ onderdrukken wanneer de rente apart in een toelichting staat, omdat de prompt de uitzondering voor die uitsplitsing geen voorrang geeft en de bestaande test de mo…
+- Reviewronde 3: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `d408b1d104c0`, spec `0af814335255`, bevindingen: 4
+  - hoog: De versieregel laat een gekozen automatische 'leaseaflossingen' voor 2025-Q1 actief wanneer N+1 die waarde niet opnieuw levert, terwijl de specificatie voorschrijft dat de waarneming wordt ingetrokken en de keuze bewaard blijft.
+  - hoog: De live-proef zoekt elk kwartaalbericht één keer en breekt vóór de leasecontrole af wanneer de kandidaat voor 2025-Q2 hetzelfde bestand oplevert als die voor Q3, zoals in de eerdere proef gebeurde, waardoor zij de ontbrekende Q2-waarde niet kan herstellen.
+  - hoog: Een gelijktijdige verwijdering tussen de bulkselectie en de documentlock geeft HTTP 500 en draait ook de starts voor de overige documenten terug, terwijl een wijziging naar 'presentatie' tussen de brontypecontrole en de lock alsnog een figure-run voor dat document kan starten.
+  - middel: Een tweede klik tijdens de achtergrondverwerking kan parallelle modelbeurten starten en laat zelfs ingehaalde runs die nog in de eerste wachtrij staan het model aanroepen, omdat de runstatus pas na die aanroep wordt gecontroleerd.
+  - Tegelijk met de controles (item #2295): controles green in 199 s, review in 328 s
+- Reviewronde 4: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `09f569a2f8be`, spec `0af814335255`, bevindingen: 4
+  - hoog: Een geldige keuze voor bijvoorbeeld automatische kwartaalomzet houdt de combinatie bruikbaar tijdens het samenstellen van de modelvraag, waardoor die run het cijfer niet opnieuw kan leveren en de catalogusupgrade de waarneming intrekt en de keuze laat vervallen, ook als het document hetzelfde corre…
+  - hoog: Een ingetrokken jaarverslag of kwartaalbericht krijgt geen bulkherlezing en een losse herlezing stopt vóór de versieregel, waardoor een oude automatische leaseaflossing uit dat document actief blijft en ook niet handmatig kan worden ingetrokken.
+  - hoog: De herstelzoekvraag voor 2025-Q2 sluit eerder afgewezen URL’s niet uit en stopt bij de eerste HTTP 201 vóór controle van het kwartaal, zodat de proef opnieuw vóór de leasecontrole kan stranden op een herhaalde URL of een verkeerd bericht terwijl een eerdere proef de juiste bron vond.
+  - middel: Tijdens een bulkherlezing blijft de losse herleesknop voor een document beschikbaar en kan die via de route buiten de proceslock een tweede modelbeurt starten terwijl de eerste nog loopt.
+  - Tegelijk met de controles (item #2301): controles green in 199 s, review in 352 s
+- Reviewronde 5: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `5dacf3b353e2`, spec `0af814335255`, bevindingen: 4
+  - hoog: Als het API-proces tijdens een bulkherlezing wegvalt, blijven de opgeslagen runs op 'bezig' staan en schakelt de documentenlijst beide herleesknoppen blijvend uit, ook na het herladen van de pagina.
+  - hoog: Een bulkherlezing kan uit een ingetrokken rapport opnieuw actieve cijfers toevoegen die in de bevestiging meetellen, terwijl de specificatie het bestaande herleesgedrag alleen uitbreidt met het intrekken van oude automatische waarnemingen.
+  - hoog: Wie tijdens een bulkherlezing een wachtend kwartaalbericht naar 'presentatie' corrigeert, kan alsnog actieve cijfers uit die presentatie krijgen doordat de run het brontype bij het lezen en vastleggen niet opnieuw controleert.
+  - hoog: Als de live-proef een vervolgkandidaat voor 2025-Q2 afwijst wegens een verkeerd kwartaalbedrag, blijft dat bedrag actief en kan het met het bedrag uit het alsnog gevonden juiste bericht conflicteren, waardoor de proef vóór de leasecontrole strandt.
+  - Tegelijk met de controles (item #2307): controles red in 173 s, review in 270 s
+- Reviewronde 6: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `efb4f647de05`, spec `0af814335255`, bevindingen: 2
+  - hoog: Als PostgreSQL tijdens de eenmalige herstelpoging bij de API-herstart onbereikbaar is, blijven de oude runs na databaseherstel op 'bezig' staan en blijven beide herleesknoppen ook na het herladen van de pagina uitgeschakeld.
+  - hoog: Een kandidaat uit de eerste zoekrun kan een verkeerd kwartaalbedrag actief achterlaten in het hoofddossier, waardoor ook na toevoeging van het juiste bericht het kwartaalconflict blijft bestaan en de live-proef vóór de leasecontrole strandt.
+  - Tegelijk met de controles (item #2313): controles green in 193 s, review in 193 s
+- Reviewronde 7: rol `[Loop] Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `1f33f1c5e75b`, spec `0af814335255`, bevindingen: 2
+  - hoog: Als PostgreSQL tijdens een bulkherlezing zowel het opslaan van de uitkomst als het registreren van de fout verhindert, blijft de run ook na databaseherstel en het herladen van de pagina op 'bezig' staan en blijven beide herleesknoppen uitgeschakeld tot de API herstart.
+  - hoog: Een eerste zoekkandidaat met het juiste bedrag voor 2025-Q4 en een verkeerd bedrag voor 2025-Q2 passeert de selectie en de overname, waardoor de live-proef na toevoeging van het juiste Q2-bericht alsnog op het kwartaalconflict strandt vóór de leasecontrole.
+  - Tegelijk met de controles (item #2319): controles green in 150 s, review in 275 s
+- Reviewronde 8: rol `[Loop] Review`, provider `claude`, model aangevraagd `gpt-6.2-sol`, uitgevoerd claude-opus-5-5, oordeel PASS, score 8, gecontroleerde versie inhoud `01050ba3362b`, spec `0af814335255`, bevindingen: 1
+  - middel: In de live-proef kan een correct cijfer voor hetzelfde boekjaar uit een ander document de vraag aan het eigen kwartaalbericht onderdrukken: sluiten bijvoorbeeld 2025-Q1 tot en met Q4 uit een Q4-bericht via de jaarsom, dan vraagt figure\_request resultaat\_voor\_belasting voor het eigen Q2-bericht niet…
+
+### Acceptatieproeven
+
+- Versie `b0e3505414dd`: AFKEUREN
+  - P1-F1: Expected: Het script eindigt met exitstatus 0. Leasebetalingen zijn bruikbaar voor 2024-Q1 tot en met 2025-Q4. Geen actieve automatische leaseaflossingen zijn gelijk aan leasebetalingen van hetzelfde kwartaal. Observed: Het script eindigde met exitstatus 1. Alle acht leasekwartalen waren bruikbaar.…
+- Versie `877d570e3199`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-18 05:29:49: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
