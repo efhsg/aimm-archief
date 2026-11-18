@@ -1,6 +1,6 @@
 # AIMM — Todo
 
-**Datum:** 13 november 2026
+**Datum:** 18 november 2026
 
 **Status:** Fase 1 geaccepteerd; fase 2 op 13 november door Erwin geaccepteerd (zie
 [Afsluiting fase 2](aimm_implementation_report.md#afsluiting-fase-2)); fasen 3–6 zijn niet
@@ -26,23 +26,25 @@ gestart. Stand van fase 2 bij de afsluiting:
   aangetoond met Ahold en Micron, inclusief de eigenaaracceptatie van zoeken en aandelenklasse
   (run 131).
 
-**Volgende opdracht:** de [evaluatie van fase 2](opdrachten/evaluatie-fase-2.md) (besluit Erwin,
-13 november), daarna opdracht 5.
+**Volgende opdracht:** "Ahold tot een snapshot" (Erwin, evaluatie voorstel 1), daarna
+opdracht 5. De evaluatie van fase 2 is afgerond (besluit Erwin, 15 november). Sinds die
+evaluatie liepen alleen opdrachten buiten de nummering: de redesign, de bronregels en
+documentcijfers om Ahold tot een snapshot te brengen, en het versnellen van tests, verify en
+release. Fasen 3–6 van het [MVP](aimm_mvp.md) zijn niet gestart; geen van de
+[oplevercriteria](aimm_mvp.md#8-oplevercriteria) die een rekenkern, analyse of chat vragen
+is gebouwd.
 
-Status gecontroleerd op 12 november tegen `main` (`b785856`, gelijk aan `origin/main`),
+Status gecontroleerd op 18 november tegen `main` (`1d9528e`, gelijk aan `origin/main`),
 het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis, uitvoeringsverslagen en
 release-/deploylogs. Afgevinkte bouwtaken betekenen niet automatisch volledige fase- of
-eigenaaracceptatie. Sinds de vorige controle (`226e91f`) zijn gereleased: run 121
-(merge `37849ac`, `artifacts/release-20261111T160652Z.log`), run 119 (merge `ce30518`,
-`artifacts/release-20261111T171220Z.log`; de eerste poging liep vast op een ongevolgd
-bestand in de hoofdmap), releasebeveiliging (`c94054a`), lichtere verify (`4d8ec1d`) en
-run 122 (merge `ffe8c68`, `artifacts/release-20261112T015631Z.log`). aimm-dev draait op
-`ffe8c68` (`artifacts/deploy-20261112T015745Z.log`); daarna kwam alleen documentatie. De
-laatste migratie is 0016 (zoeken in passages). De code bevat nog geen notities (F2.2–F2.3)
-en geen spreker per passage. Bij de lussen van PromptManager staat de eigenaaracceptatie in
-het runspoor van het verslag. Open acceptatie blijft hieronder zichtbaar.
-Alleen documentatie bijgewerkt; bestaande testuitkomsten en logs geraadpleegd, geen
-nieuwe testruns of controles tegen `aimm-dev` uitgevoerd.
+eigenaaracceptatie. Sinds de vorige controle (`d6c0dbe`) zijn gereleased: run 168 (merge
+`79489bd`, `artifacts/release-20261117T233639Z.log`) en run 169 (merge `a1b8ee0`,
+`artifacts/release-20261118T042951Z.log`). aimm-dev draait op `a1b8ee0`
+(`artifacts/deploy-20261118T042957Z.log`); daarna kwam alleen documentatie. De laatste
+migratie is 0024, de catalogusversie 11. Bij de lussen van PromptManager staat de
+eigenaaracceptatie in het runspoor van het verslag. Open acceptatie blijft hieronder
+zichtbaar. Alleen documentatie bijgewerkt; bestaande testuitkomsten en logs geraadpleegd,
+geen nieuwe testruns of controles tegen `aimm-dev` uitgevoerd.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -90,7 +92,7 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] **Ahold-bedrijfsdata op aimm-dev importeren (Erwin)** — na de release van de importknop, via het dossier: de vier EODHD-datasets en ESEF. Op 13 november door Erwin uitgevoerd; vastgelegd in de [tweede doorloop](aimm_implementation_report.md#tweede-doorloop-na-de-importknop).
 - [x] **4. Afsluiting fase 2** — sluit F2.1–F2.9. [Opdracht](opdrachten/fase-2-afsluiting.md) op 12 november opgesteld. Alle criteria voldaan en het doel in gebruik bereikt op `5aa74a0`; op 13 november door Erwin geaccepteerd. Zie [Afsluiting fase 2](aimm_implementation_report.md#afsluiting-fase-2).
 - [x] **Evaluatie fase 2** — buiten de nummering, vóór opdracht 5. Functionaliteit en gebruikersbehoeften, UX/UI van de schermen, en codekwaliteit en refactoring; uitkomst een geordende lijst voorstellen waarover Erwin besluit. [Opdracht](opdrachten/evaluatie-fase-2.md), op 13 november opgesteld. Op 15 november besloot Erwin per voorstel; zie [Besluit Erwin](evaluaties/fase-2/samenvatting.md#besluit-erwin).
-- [x] **Aandeel verwijderen** — buiten de nummering, vóór "Ahold tot een snapshot". [Spec](../.ai/features/.archive/aandeel-verwijderen/spec.md): een heel dossier verwijderen in één transactie, via databasefuncties zodat losse snapshots, keuzes en waarnemingen beschermd blijven.
+- [x] **Aandeel verwijderen** — buiten de nummering, vóór "Ahold tot een snapshot". [Spec](../.ai/features/.archive/aandeel-verwijderen/spec.md): een heel dossier verwijderen in één transactie, via databasefuncties zodat losse snapshots, keuzes en waarnemingen beschermd blijven. Gebouwd in run 148 (acceptatie AKKOORD), op 15 november door Erwin geaccepteerd en gereleased (merge `5e8fb9e`, `artifacts/release-20261115T024748Z.log`). Zie het [verslag](../.ai/features/.archive/aandeel-verwijderen/implementation/report.md).
 - [x] **Rapportage-identiteit op ISIN** — buiten de nummering, tijdens "Ahold tot een snapshot". [Spec](../.ai/features/.archive/identiteit-op-isin/spec.md): zoeken vindt ook de onderneming die GLEIF aan de ISIN koppelt, ook als de naam afwijkt. Gebouwd in run 149 (review PASS zonder herstelronde, acceptatie AKKOORD), op 15 november door Erwin geaccepteerd en gereleased (merge `3179eba`, `artifacts/release-20261115T124550Z.log`).
 - [x] **EODHD-koppeling op einddatum** — buiten de nummering, tijdens "Ahold tot een snapshot". [Spec](../.ai/features/.archive/eodhd-koppeling/spec.md): EODHD-waarden tellen mee bij boekjaren zonder EODHD-sleutel, via de sleutel die hooguit 7 dagen van het einde ligt. Gebouwd in run 150 (review PASS na één herstelronde, acceptatie AKKOORD), op 15 november door Erwin geaccepteerd en gereleased (merge `a1b1557`, `artifacts/release-20261115T134959Z.log`).
 - [x] **Bronregel esef-leidend-2** — buiten de nummering, tijdens "Ahold tot een snapshot". [Spec](../.ai/features/.archive/bronregel-automatisch/spec.md): bij een herpresentatie telt de laatste filing, en een EODHD-jaarwaarde zonder ESEF telt automatisch. Gebouwd in run 151 (review PASS na vijf herstelrondes, waarvan twee door een specfout; acceptatie AKKOORD), op 15 november door Erwin geaccepteerd en gereleased (merge `6c32dbf`, `artifacts/release-20261115T155732Z.log`).
@@ -114,6 +116,8 @@ Acceptatie: F2.1–F2.9 in het plan van aanpak.
 - [x] **Verify-scripts sneller** — buiten de nummering. [Opdracht](opdrachten/verify-sneller.md): alleen commentaar of witruimte selecteert niets extra (`scripts/verify-select-comments.py`), en de CLI-laag van de backend-image staat vóór de broncode, zodat een codewijziging hem niet opnieuw exporteert. Afgerond op `fix/release-versnelling`; review 2× (FAIL, daarna PASS) met triage en herstel. Gemerged (`8e0a4b6`) en op 17 november 2026 gedeployd (`artifacts/release-20261117T225425Z.log`). Zie het [verslag](aimm_implementation_report.md#release-versnellen-fixrelease-versnelling-17-november-2026).
 - [x] **Release sneller en kleiner** — buiten de nummering, besluit Erwin 17 november 2026. Op `fix/release-versnelling`: padcontroles in `deploy.sh` zonder uitgevouwen mappen (voorcontrole 2 min 9 s → 1,8 s) en `release.sh` teruggebracht tot een kleine kern (362 → 145 regels; `verify-release` 8 min 24 s → 2 min 14 s). Gemerged (`8e0a4b6`) en op 17 november 2026 gedeployd (`artifacts/release-20261117T225425Z.log`). Zie het [verslag](aimm_implementation_report.md#release-versnellen-fixrelease-versnelling-17-november-2026).
 - [x] **Verify versnellen** — [spec](../.ai/features/.archive/verify-versnelling/spec.md): live-bibliotheek afgesplitst, selectie versmald en één echte Laag 1 in de releaseproef. Afgerond op de branch; reviewherstel, specificatiebesluiten en hergebruik van testbewijs verwerkt. Gemerged (`26138fa`) en gedeployd op 17 november 2026. Zie het [verslag](../.ai/features/.archive/verify-versnelling/implementation/report.md).
+- [x] **Jaarsom over gemengde kwartalen (esef-leidend-6)** — buiten de nummering, tijdens "Ahold tot een snapshot". [Spec](../.ai/features/.archive/esef-leidend-6/spec.md): per kwartaal telt de beste waarde (bevestigd, document of EODHD) via de jaarsom, ook op een leidend EODHD-jaar, mits minstens één kwartaal uit een document komt (catalogusversie 10). Gebouwd in run 168 (review PASS na één herstelronde; acceptatie AKKOORD; live-proef exit 0: capex en afschrijvingen 2025-Q1 tot en met -Q4 bruikbaar). Op 18 november door Erwin geaccepteerd en gereleased (merge `79489bd`, `artifacts/release-20261117T233639Z.log`). Zie het [verslag](../.ai/features/.archive/esef-leidend-6/implementation/report.md).
+- [x] **Leasebetalingen en leaseaflossingen uit één kasstroomregel** — buiten de nummering, tijdens "Ahold tot een snapshot". [Spec](../.ai/features/.archive/lease-definitie/spec.md): scherpere definities koppelen een gecombineerde leaseregel aan `leasebetalingen`; een figure-run onder een nieuwere catalogusversie trekt oude automatische waarden van hetzelfde document in die hij niet opnieuw levert (catalogusversie 11, migraties 0023 en 0024); knop "Alle cijfers opnieuw lezen" in Documenten. Gebouwd in run 169 (review PASS na zeven herstelrondes; acceptatie eerst AFKEUREN op P1-F1, daarna AKKOORD op `877d570`). Op 18 november door Erwin geaccepteerd en gereleased (merge `a1b8ee0`, `artifacts/release-20261118T042951Z.log`). Open: het verslag bevat geen geslaagde live-proef van Meetbare acceptatie 4 na herstel R7; reviewbevinding R8 (middel): in de live-proef kan een correct cijfer uit een ander document de vraag aan het eigen kwartaalbericht onderdrukken. Op `aimm-dev` verdwijnen de onjuiste `leaseaflossingen` van Ahold pas na een figure-run onder catalogusversie 11, bijvoorbeeld via "Alle cijfers opnieuw lezen". Zie het [verslag](../.ai/features/.archive/lease-definitie/implementation/report.md).
 - [ ] **Ahold tot een snapshot (Erwin)** — buiten de nummering, vóór opdracht 5 (evaluatie voorstel 1). Erwin brengt Ahold op `aimm-dev` zelf via Inrichten tot een snapshot met kerncijfers en noteert waar hij vastloopt. Op 15 november had geen aandeel een snapshot.
 - [x] **Redesign van de schermen** — buiten de nummering, na de evaluatie van fase 2. Na opdracht 1 vier bundels (A–D) volgens de [bouwvolgorde](opdrachten/redesign-ui.md#bouwvolgorde), één tegelijk.
   - [x] **1. Inrichten** — [Spec](../.ai/features/.archive/redesign-1-inrichten/spec.md). Gebouwd in run 136 (review PASS na acht herstelrondes, acceptatie AKKOORD), op 14 november door Erwin geaccepteerd en gereleased (merge `e238835`, `artifacts/release-20261113T235438Z.log`). Zie het [verslag](../.ai/features/.archive/redesign-1-inrichten/implementation/report.md).
