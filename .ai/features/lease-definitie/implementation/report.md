@@ -51,7 +51,7 @@ doen.
 | `pnpm exec eslint src/components/security-documents.tsx`, `pnpm exec tsc --noEmit -p .` | 0, 0 | `artifacts/eslint-r3.log`, `artifacts/tsc-r3.log` | geen fouten |
 | `docker compose --profile tools run --build --rm test pytest -m integration tests/test_documentcijfers_integration.py -q` | 0 | `artifacts/pytest-documentcijfers-r3-20261118T022040Z.log` | 13 passed |
 | Zelfde tests op de oude code (api.py, postgres.py, http.py van HEAD) | 1 | `artifacts/pytest-documentcijfers-r3-rood-20261118T022127Z.log` | 3 failed: precies de drie regressietests hierboven |
-| `sh scripts/verify-f2.6.sh` | open | — | zie hieronder |
+| `sh scripts/verify-f2.6.sh` op commit `e7aa868` | 0 | `artifacts/verify-f2.6-20261118T022302Z.log` | F2.6 VERIFICATIE GESLAAGD; wegwerpproject opgeruimd |
 | `sh -n` en Python-parse van de API-hulp in het live-script | 0 | — | syntaxis klopt |
 | Detectie van stap 3b op de zoekuitvoer van `artifacts/verify-rapporten-zoeken-live-20261118T013913Z.log` | 0 | — | vindt `2025-Q2` als enige ontbrekend kwartaal en zet de foute URL `…/rdfix25b/ahold-delhaize-q2-2025-interim-report.pdf` in de lijst van geprobeerde URL's |
 
