@@ -17,8 +17,11 @@
 #    (alleen waarnemingen met de run_id van die run); daarna is resultaat_voor_belasting voor
 #    2025-Q1 tot en met 2025-Q4 bruikbaar.
 # 3b. Een gevraagd kwartaal zonder gevonden bericht krijgt een gerichte vervolgzoekopdracht
-#    die geprobeerde URL's uitsluit. Een toevoeging telt pas na controle van het kwartaal
-#    in de figure-run. Hoogstens twee kwartalen, twee zoekbeurten en drie URL's per kwartaal.
+#    die geprobeerde URL's uitsluit. Een vervolgkandidaat wordt eerst in een apart
+#    proefdossier (zelfde ondernemingsnaam en kalender, zonder andere bronnen) gelezen; alleen
+#    als zijn figure-run daar het kwartaal levert, komt hij in het dossier en wordt daar
+#    opnieuw gecontroleerd. Zo telt een afgewezen bedrag nooit mee in de bevestiging van het
+#    dossier. Hoogstens twee kwartalen, twee zoekbeurten en drie URL's per kwartaal.
 # 4b. Controleert lease-definitie, Meetbare acceptatie 4: leasebetalingen 2024-Q1 tot en met
 #    2025-Q4 zijn bruikbaar en tellen via de jaarsom, met als jaaranker de ESEF-waarde van
 #    hun boekjaar; geen actieve automatische leaseaflossingen is gelijk aan een waarde van
@@ -121,19 +124,24 @@ with urllib.request.urlopen(request, timeout=10) as answer:
 #              bronwaarde "BRONWAARDE|<begrip>|<periode>|<bron>|<waarde>" en per actieve
 #              automatische waarde "WAARDE|<document-id>|<run-id>|<begrip>|<periode>|
 #              <waarde>|<valuta>|p. <positie>"
+#   proefdossier maakt het proefdossier van stap 3b aan: "PROEFDOSSIER|<effect-id>"
 #   aanvullen <kwartaal> <geprobeerde URL's> <verwacht bedrag en pagina, of leeg>
-#              per zoekbeurt "VERVOLG|<provider>|<cli-versie>|<model>|<reden>", per
-#              geprobeerde URL "KANDIDAAT|<kwartaal>|<uitkomst>|<document-id>|<url>|<reden>"
-#              en voor een toegevoegd bericht, na extractie en figure-run, de RUN-regel
+#              <effect-id van het proefdossier>
+#              per zoekbeurt "VERVOLG|<provider>|<cli-versie>|<model>|<reden>", per geprobeerde URL
+#              "PROEF|<kwartaal>|<uitkomst>|<document-id>|<url>|<reden>" en, alleen na een
+#              passende proef, "KANDIDAAT|<kwartaal>|<uitkomst>|<document-id>|<url>|<reden>"
+#              voor het dossier; voor een toegevoegd bericht, na extractie en figure-run, de
+#              RUN-regel van het dossier
 api_code='
 import json, os, re, sys, time, urllib.error, urllib.request
 from dataclasses import replace
 from decimal import Decimal
 security_id, command = sys.argv[1], sys.argv[2]
-base = "http://127.0.0.1:8000/api/v1/securities/" + security_id
+root = "http://127.0.0.1:8000/api/v1/securities"
+base = root + "/" + security_id
 headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
-def call(method, path, body=None):
-    request = urllib.request.Request(base + path, method=method, headers=headers
+def call(method, path, body=None, at=None):
+    request = urllib.request.Request((at or base) + path, method=method, headers=headers
         | ({} if body is None else {"Content-Type": "application/json"}),
         data=None if body is None else json.dumps(body).encode())
     try:
@@ -150,9 +158,9 @@ def automatic(value):
     if observation and observation["figure"] and observation["withdrawn_at"] is None:
         return observation
     return None
-def wait_for_figures(document_id, deadline):
+def wait_for_figures(document_id, deadline, at=None):
     while time.monotonic() < deadline:
-        _, documents = call("GET", "/documents")
+        _, documents = call("GET", "/documents", at=at)
         document = next((d for d in documents if d["id"] == document_id), None)
         if document is None:
             return None
@@ -163,10 +171,10 @@ def wait_for_figures(document_id, deadline):
             return run
         time.sleep(15)
     return None
-def matches_quarter(document_id, run, label, expected):
+def matches_quarter(document_id, run, label, expected, at=None):
     if run is None or run["status"] != "gereed":
         return False
-    status, body = call("GET", "/confirmation")
+    status, body = call("GET", "/confirmation", at=at)
     if status != 200:
         sys.exit("bevestiging niet gelezen: HTTP " + str(status))
     values = [o for row in body["rows"] if row["concept"] == "resultaat_voor_belasting"
@@ -212,6 +220,15 @@ elif command == "zoeken":
         if d["id"] in added and run is not None:
             line("RUN", d["id"], run["id"], run["status"], run["accepted"], run["rejected"],
                 run["reason"])
+elif command == "proefdossier":
+    # Een eigen onderneming met dezelfde naam (naamcontrole) en een geldige proef-ISIN.
+    status, probe = call("POST", "", {"company_name": "Koninklijke Ahold Delhaize N.V.",
+        "name": "Proefdossier", "isin": "NLAIMPROEF17", "share_class": "Gewoon",
+        "listings": [{"exchange": "XAMS", "symbol": "PROEF", "currency": "EUR",
+        "quote_unit": "1", "provider_identifiers": []}]}, at=root)
+    if status != 201:
+        sys.exit("proefdossier niet aangemaakt: HTTP " + str(status) + " " + json.dumps(probe))
+    line("PROEFDOSSIER", probe["id"])
 elif command == "aanvullen":
     from datetime import date
     from aimm.application.bootstrap import report_finder
@@ -220,6 +237,7 @@ elif command == "aanvullen":
     label, tried, expected = sys.argv[3], set(sys.argv[4].splitlines()), sys.argv[5].split()
     _, calendar = call("GET", "/fiscal-calendar")
     (period,) = [p for p in calendar["calendar"] if p["label"] == label]
+    at = root + "/" + sys.argv[6]
     request = ReportSearchRequest("Koninklijke Ahold Delhaize N.V.", "NL0011794037",
         (ReportPeriod("kwartaal", label, date.fromisoformat(period["start"]),
             date.fromisoformat(period["end"])),))
@@ -237,23 +255,30 @@ elif command == "aanvullen":
                 continue
             tried.add(c.url)
             urls += 1
-            status, document = call("POST", "/documents/url",
-                {"url": c.url, "source_type": "kwartaalbericht"})
-            if status == 201:
-                document_id = document["id"]
-                run = wait_for_figures(document_id, deadline)
-                if run is not None:
-                    line("RUN", document_id, run["id"], run["status"], run["accepted"],
-                        run["rejected"], run["reason"])
-                if matches_quarter(document_id, run, label, expected):
-                    line("KANDIDAAT", label, "toegevoegd", document_id, c.url, "aanvulling")
-                    sys.exit(0)
-                line("KANDIDAAT", label, "overgeslagen", document_id, c.url,
+            document = {"url": c.url, "source_type": "kwartaalbericht"}
+            status, trial = call("POST", "/documents/url", document, at=at)
+            if status != 201:
+                line("PROEF", label, "overgeslagen", trial.get("id"), c.url, "HTTP " + str(status))
+                continue
+            run = wait_for_figures(trial["id"], deadline, at=at)
+            if not matches_quarter(trial["id"], run, label, expected, at=at):
+                line("PROEF", label, "afgewezen", trial["id"], c.url,
                     "geen passend kwartaalresultaat")
-            elif status == 200:
-                line("KANDIDAAT", label, "al aanwezig", document["id"], c.url, "aanvulling")
-            else:
-                line("KANDIDAAT", label, "overgeslagen", None, c.url, "HTTP " + str(status))
+                continue
+            line("PROEF", label, "passend", trial["id"], c.url, "proefdossier")
+            status, added = call("POST", "/documents/url", document)
+            if status != 201:
+                line("KANDIDAAT", label, "overgeslagen", added.get("id"), c.url,
+                    "HTTP " + str(status))
+                continue
+            run = wait_for_figures(added["id"], deadline)
+            if run is not None:
+                line("RUN", added["id"], run["id"], run["status"], run["accepted"],
+                    run["rejected"], run["reason"])
+            if not matches_quarter(added["id"], run, label, expected):
+                sys.exit("de lezing van " + c.url + " in het dossier wijkt af van de proef")
+            line("KANDIDAAT", label, "toegevoegd", added["id"], c.url, "aanvulling")
+            sys.exit(0)
         if urls == 3 or time.monotonic() >= deadline:
             break
 elif command == "waarden":
@@ -294,6 +319,21 @@ for c in found.candidates:
 '
 
 expect_line() { grep -qxF -- "$1" "$out" || fail "verwacht als regel in uitvoer: $1"; }
+
+# Boekjaren 2025 en 2024 en hun kwartalen voor effect $1 (het dossier of het proefdossier);
+# verdere argumenten gaan naar het boekjaar 2025 (de EODHD-koppeling, alleen in het dossier).
+fiscal_calendar() {
+    fc_id=$1
+    shift
+    run dc exec -T api aimm kalender vastleggen "$fc_id" --soort boekjaar --label 2025 \
+        --begin 2024-12-30 --einde 2025-12-28 "$@" --bron "ESEF filing $filing" ||
+        fail "vastleggen 2025 exit $rc"
+    run dc exec -T api aimm kalender vastleggen "$fc_id" --soort boekjaar --label 2024 \
+        --begin 2024-01-01 --einde 2024-12-29 --bron "ESEF filing $filing" ||
+        fail "vastleggen 2024 exit $rc"
+    run dc exec -T api python -c "$api_code" "$fc_id" kwartalen || fail "API-hulp kwartalen exit $rc"
+    expect_line "BEVESTIGD|8|8"
+}
 
 quarter_run() {
     # $out bevat de bevestiging; controleer de vindplaats en het resultaat van de eigen run.
@@ -339,14 +379,7 @@ run dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --datas
     fail "import fundamentals exit $rc"
 
 begin "Kalender: boekjaren 2025 en 2024 vastleggen, kwartaalvoorstellen bevestigen via de API"
-run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2025 \
-    --begin 2024-12-30 --einde 2025-12-28 --eodhd 2025-12-31 --bron "ESEF filing $filing" ||
-    fail "vastleggen 2025 exit $rc"
-run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2024 \
-    --begin 2024-01-01 --einde 2024-12-29 --bron "ESEF filing $filing" ||
-    fail "vastleggen 2024 exit $rc"
-api kwartalen
-expect_line "BEVESTIGD|8|8"
+fiscal_calendar "$security_id" --eodhd 2025-12-31
 
 begin "Rapporten zoeken met Codex; wachten op zoekrun, extracties en figure-runs"
 api zoeken
@@ -365,13 +398,22 @@ missing=$(printf '%s\n' "$search_out" | sed -n 's/^GEVRAAGD|//p' | tr ',' '\n' |
             printf '%s\n' "$search_out" | grep -q "^KANDIDAAT|$period|toegevoegd|" || echo "$period"
         fi
     done | awk '!seen[$0]++' | head -n 2)
+probe_id=
 for period in $missing; do
     begin "Gerichte vervolgzoekopdracht voor $period (geen passend bericht)"
-    tried=$(printf '%s\n' "$search_out" | sed -n 's/^KANDIDAAT|[^|]*|[^|]*|[^|]*|\([^|]*\)|.*$/\1/p')
+    if [ -z "$probe_id" ]; then
+        api proefdossier
+        probe_id=$(sed -n 's/^PROEFDOSSIER|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
+        [ -n "$probe_id" ] || fail "geen proefdossier"
+        say "Proefdossier $probe_id: een vervolgkandidaat telt pas na een passende proef"
+        fiscal_calendar "$probe_id"
+    fi
+    tried=$(printf '%s\n' "$search_out" | sed -n -e 's/^KANDIDAAT|[^|]*|[^|]*|[^|]*|\([^|]*\)|.*$/\1/p' \
+        -e 's/^PROEF|[^|]*|[^|]*|[^|]*|\([^|]*\)|.*$/\1/p')
     expected=$(printf '%s\n' "$quarter_expectations" | awk -v p="$period" '$1 == p { print $2, $3 }')
-    api aanvullen "$period" "$tried" "$expected"
-    grep -E '^(VERVOLG|KANDIDAAT|RUN)\|' "$out" | stamp
-    search_out=$(printf '%s\n' "$search_out"; grep -E '^(KANDIDAAT|RUN)\|' "$out" || true)
+    api aanvullen "$period" "$tried" "$expected" "$probe_id"
+    grep -E '^(VERVOLG|PROEF|KANDIDAAT|RUN)\|' "$out" | stamp
+    search_out=$(printf '%s\n' "$search_out"; grep -E '^(PROEF|KANDIDAAT|RUN)\|' "$out" || true)
 done
 
 begin "Waarden van de figure-runs van de kwartaalberichten 2025"
