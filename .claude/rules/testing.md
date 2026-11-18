@@ -32,8 +32,9 @@ bewaakt.
   (`check.sh` controleert dat).
 - Een nieuwe stap in een bestaand verify-script start geen extra build of deploy. Is dat
   nodig, dan krijgt de stap een eigen script dat alleen bij het eigen pad wordt geselecteerd.
-- Een verify-script duurt hooguit 5 minuten in de runner. Duurt het langer, maak het dan
-  eerst korter voordat je er iets aan toevoegt; de tijdstempels in het log tonen de duur.
+- Een geselecteerd verify-script duurt hooguit 5 minuten in de runner. Duurt het langer, maak
+  het dan eerst korter voordat je er iets aan toevoegt; de tijdstempels in het log tonen de duur.
+  Een `verify-*-live.sh` die de opdracht uitdrukkelijk vraagt, volgt de duur uit die opdracht.
 - Na een hard gestopte run toont `sh scripts/verify-cleanup.sh` verlaten wegwerpprojecten;
   `--apply` ruimt ze op.
 - Een eenmalig proefscript hoort in `artifacts/`, een herhaalbare controle in een verify-script.
