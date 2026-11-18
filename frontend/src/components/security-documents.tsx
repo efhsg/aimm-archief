@@ -725,7 +725,9 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
       <div className="card-h">
         <h3>Alle documenten</h3>
         {list.status === "ready" && list.documents.some(readsFigures) && (
-          <button type="button" className="btn-sm" disabled={busy} onClick={readAllFigures}>
+          // Uit zolang een document cijfers leest: geen tweede wachtrij naast de eerste.
+          <button type="button" className="btn-sm" onClick={readAllFigures}
+            disabled={busy || list.documents.some((item) => item.figures?.status === "bezig")}>
             Alle cijfers opnieuw lezen</button>
         )}
         {!adding && <button type="button" className="btn-sm" onClick={() => setAdding(true)}>Document toevoegen</button>}

@@ -3,12 +3,14 @@ de Codex CLI.
 
 Risico's: een herleesrun die een waarde intrekt die ze niet vervangt (onder dezelfde
 catalogusversie), een oude automatische waarde die na een nieuwe catalogusversie blijft
-tellen, een handmatige waarneming, een gekozen waarde of een identiek opnieuw geleverde
-waarde die mee wordt ingetrokken, een automatische waarneming die met de hand wordt
-ingetrokken, "Alle cijfers opnieuw lezen" dat een ander document leest, een ingehaalde run
-die toch schrijft, twee actieve automatische waarden voor één combinatie, bewijs dat met een
-nieuwe tekstextractie verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft,
-en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
+tellen of door een keuze blijft staan, een keuze die mee wordt ingetrokken, een handmatige
+waarneming of een identiek opnieuw geleverde waarde die mee wordt ingetrokken, een
+automatische waarneming die met de hand wordt ingetrokken, "Alle cijfers opnieuw lezen" dat
+een ander document leest, een ongeldige start of een teruggedraaide start bij een
+gelijktijdige documentwijziging, een ingehaalde run die het model toch aanroept of toch
+schrijft, twee actieve automatische waarden voor één combinatie, bewijs dat met een nieuwe
+tekstextractie verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft, en een
+waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
 """
 
 from collections.abc import Iterator
@@ -28,6 +30,7 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.catalog import CATALOG_VERSION
+from aimm.evidence.completeness import current_choices
 from aimm.evidence.contracts import (
     ChoiceInput,
     FigureProposal,
@@ -182,8 +185,8 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
         runtime.evidence, security_id, UUID(document_id), reader.provider, now
     )
     use_cases.start_figure_run(runtime.evidence, security_id, UUID(document_id), "codex", now)
-    reader.script.append(_values(_sales()))
     before = _automatic(runtime, security_id)
+    asked = len(reader.requests)
     result = use_cases.run_figure_run(
         runtime.securities,
         runtime.evidence,
@@ -195,6 +198,7 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
     )
     assert result is None
     assert _automatic(runtime, security_id) == before
+    assert len(reader.requests) == asked  # R3-F4: geen modelbeurt voor een ingehaalde run
 
 
 _LEASE_TEXT = (
@@ -273,10 +277,11 @@ def test_lease_definitie_identiek_opnieuw_geleverd_telt_onder_de_nieuwe_versie(
     assert (kept.id, kept.withdrawn_at) == (first.id, None)
 
 
-def test_lease_definitie_een_gekozen_automatische_waarde_blijft_na_nieuwe_versie(
+def test_lease_definitie_nieuwe_versie_trekt_ook_een_gekozen_waarde_in_en_de_keuze_vervalt(
     runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R2-F3: een geldige keuze houdt haar waarneming; de versieregel laat haar staan.
+    # R3-F1, eigenaarbesluit: de keuze beschermt de oude waarneming niet; zij blijft bewaard
+    # en is daarna vervallen.
     security_id = _security(runtime)
     _calendar(runtime, security_id)
     reader.script.append(_values(_lease()))
@@ -294,11 +299,17 @@ def test_lease_definitie_een_gekozen_automatische_waarde_blijft_na_nieuwe_versie
     reader.script.append(_values())
     _reread(client, security_id, document_id)
     assert _figures(client, security_id, document_id)["status"] == "gereed"
-    assert [o.withdrawn_at for o in _automatic(runtime, security_id)] == [None]
+    (old,) = _automatic(runtime, security_id)
+    assert old.withdrawal_reason == "vervangen na nieuwe catalogusversie"
     company_id = use_cases.get_security(runtime.securities, security_id).company_id
     with runtime.evidence() as evidence:
-        (current,) = [c for c in evidence.choices(company_id) if c.id == choice.id]
-    assert current.withdrawn_at is None
+        current = current_choices(
+            evidence.choices(company_id),
+            evidence.manual_observations(company_id),
+            evidence.fiscal_calendar(company_id),
+        )
+    (kept,) = [c for c in current.values() if c.choice.id == choice.id]
+    assert (kept.choice.withdrawn_at, kept.expired) == (None, True)
 
 
 def test_lease_definitie_een_automatische_waarneming_is_niet_met_de_hand_in_te_trekken(
@@ -349,6 +360,42 @@ def test_lease_definitie_ma3_alle_cijfers_opnieuw_lezen_alleen_jaarverslag_en_kw
     assert len(reader.requests) == asked + 1
     documents = client.get(_documents(security_id), headers=_HEADERS).json()
     assert next(d for d in documents if d["id"] == slides_id)["figures"] is None
+
+
+def test_lease_definitie_alle_cijfers_beslist_onder_de_documentlock(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R3-F3: tussen de lijst en de lock wordt een document verwijderd en een ander
+    # presentatie; geen 500, geen run voor die twee en de start voor het derde blijft staan.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script += [_values(), _values(), _values()]
+    kept_id, deleted_id, slides_id = (
+        _upload(client, security_id, _TEXT + f"\nDeel {n}.\n".encode()) for n in range(3)
+    )
+    slides_run = _figures(client, security_id, slides_id)["id"]
+    with runtime.evidence() as evidence:
+        stale = evidence.documents(security_id)
+    origin = _HEADERS | {"Origin": "http://aimm-test.localhost"}
+    response = client.delete(_documents(security_id, deleted_id), headers=origin)
+    assert response.status_code == 204, response.text
+    response = client.patch(
+        _documents(security_id, slides_id), json={"source_type": "presentatie"}, headers=origin
+    )
+    assert response.status_code == 200, response.text
+    monkeypatch.setattr(
+        "aimm.evidence.adapters.postgres.PostgresEvidenceStore.documents",
+        lambda _store, _security_id: list(stale),
+    )
+
+    reader.script.append(_values())
+    response = client.post(f"{_documents(security_id)}/figures", headers=origin)
+    assert response.status_code == 202, response.text
+    monkeypatch.undo()
+    (run,) = response.json()
+    kept = _figures(client, security_id, kept_id)
+    assert (kept["id"], kept["status"]) == (run["id"], "gereed")
+    assert _figures(client, security_id, slides_id)["id"] == slides_run
 
 
 @pytest.mark.parametrize(

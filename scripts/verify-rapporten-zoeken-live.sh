@@ -16,6 +16,11 @@
 #    levert resultaat_voor_belasting voor zijn kwartaal met het vastgelegde bedrag en de pagina
 #    (alleen waarnemingen met de run_id van die run); daarna is resultaat_voor_belasting voor
 #    2025-Q1 tot en met 2025-Q4 bruikbaar.
+# 3b. Een gevraagd kwartaal zonder toegevoegd bericht (op 18 november 2026 gaf de kandidaat
+#    voor 2025-Q2 hetzelfde bestand als die voor 2025-Q3: "al aanwezig") krijgt een gerichte
+#    vervolgzoekopdracht voor alleen dat kwartaal, met een nog niet geprobeerde URL. Begrensd:
+#    hoogstens twee kwartalen, twee zoekbeurten en drie URL's per kwartaal. Vindt die het echte
+#    bericht niet, dan faalt stap 4 of 4b.
 # 4b. Controleert lease-definitie, Meetbare acceptatie 4: leasebetalingen 2024-Q1 tot en met
 #    2025-Q4 zijn bruikbaar en tellen via de jaarsom, met als jaaranker de ESEF-waarde van
 #    hun boekjaar; geen actieve automatische leaseaflossingen is gelijk aan een waarde van
@@ -114,6 +119,10 @@ with urllib.request.urlopen(request, timeout=10) as answer:
 #              bronwaarde "BRONWAARDE|<begrip>|<periode>|<bron>|<waarde>" en per actieve
 #              automatische waarde "WAARDE|<document-id>|<run-id>|<begrip>|<periode>|
 #              <waarde>|<valuta>|p. <positie>"
+#   aanvullen <kwartaal> <geprobeerde URL's>
+#              per zoekbeurt "VERVOLG|<provider>|<cli-versie>|<model>|<reden>", per
+#              geprobeerde URL "KANDIDAAT|<kwartaal>|<uitkomst>|<document-id>|<url>|<reden>"
+#              en voor een toegevoegd bericht, na extractie en figure-run, de RUN-regel
 api_code='
 import json, os, re, sys, time, urllib.error, urllib.request
 from decimal import Decimal
@@ -169,6 +178,53 @@ elif command == "zoeken":
         if d["id"] in added and run is not None:
             line("RUN", d["id"], run["id"], run["status"], run["accepted"], run["rejected"],
                 run["reason"])
+elif command == "aanvullen":
+    from datetime import date
+    from aimm.application.bootstrap import report_finder
+    from aimm.application.config import Settings, load_ai_settings
+    from aimm.evidence.contracts import ReportPeriod, ReportSearchRequest
+    label, tried = sys.argv[3], set(sys.argv[4].split())
+    _, calendar = call("GET", "/fiscal-calendar")
+    (period,) = [p for p in calendar["calendar"] if p["label"] == label]
+    request = ReportSearchRequest("Koninklijke Ahold Delhaize N.V.", "NL0011794037",
+        (ReportPeriod("kwartaal", label, date.fromisoformat(period["start"]),
+            date.fromisoformat(period["end"])),))
+    finder = report_finder(Settings(database_url="postgresql+psycopg://niet.gebruikt/aimm"),
+        load_ai_settings())
+    added, urls = None, 0
+    for _ in range(2):
+        found = finder.find(request)
+        line("VERVOLG", finder.provider, found.cli_version, found.model, found.reason)
+        for c in found.candidates:
+            if added or urls == 3 or c.period != label or not c.url.startswith("https://") \
+                    or c.url in tried:
+                continue
+            tried.add(c.url)
+            urls += 1
+            status, document = call("POST", "/documents/url",
+                {"url": c.url, "source_type": "kwartaalbericht"})
+            if status == 201:
+                added = document["id"]
+                line("KANDIDAAT", label, "toegevoegd", added, c.url, "aanvulling")
+            elif status == 200:
+                line("KANDIDAAT", label, "al aanwezig", document["id"], c.url, "aanvulling")
+            else:
+                line("KANDIDAAT", label, "overgeslagen", None, c.url, "HTTP " + str(status))
+        if added or urls == 3:
+            break
+    deadline = time.monotonic() + 3600
+    while added:
+        _, documents = call("GET", "/documents")
+        (d,) = [d for d in documents if d["id"] == added]
+        extraction, run = d["extraction"], d["figures"]
+        done = extraction is not None and (extraction["status"] not in ("bezig", "gereed")
+            or (run is not None and run["status"] != "bezig"))
+        if done or time.monotonic() > deadline:
+            if run is not None:
+                line("RUN", added, run["id"], run["status"], run["accepted"], run["rejected"],
+                    run["reason"])
+            break
+        time.sleep(15)
 elif command == "waarden":
     status, body = call("GET", "/confirmation")
     for row in body["rows"]:
@@ -250,6 +306,20 @@ api zoeken
 expect_regex "^ZOEKRUN\|gereed\|codex\|[^|-][^|]*\|[^|-][^|]*\|-$"
 grep -E '^(GEVRAAGD|KANDIDAAT|RUN)\|' "$out" | stamp
 search_out=$(cat "$out")
+
+# Stap 3b: een gevraagd kwartaal zonder toegevoegd bericht krijgt één gerichte, begrensde
+# vervolgzoekopdracht; de controles hieronder lezen de aanvulling zoals de zoekrun.
+missing=$(printf '%s\n' "$search_out" | sed -n 's/^GEVRAAGD|//p' | tr ',' '\n' |
+    grep -E '^[0-9]{4}-Q[1-4]$' | while read -r period; do
+        printf '%s\n' "$search_out" | grep -q "^KANDIDAAT|$period|toegevoegd|" || echo "$period"
+    done | awk '!seen[$0]++' | head -n 2)
+for period in $missing; do
+    begin "Gerichte vervolgzoekopdracht voor $period (geen toegevoegd bericht)"
+    tried=$(printf '%s\n' "$search_out" | sed -n 's/^KANDIDAAT|[^|]*|[^|]*|[^|]*|\([^|]*\)|.*$/\1/p')
+    api aanvullen "$period" "$tried"
+    grep -E '^(VERVOLG|KANDIDAAT|RUN)\|' "$out" | stamp
+    search_out=$(printf '%s\n' "$search_out"; grep -E '^(KANDIDAAT|RUN)\|' "$out" || true)
+done
 
 begin "Waarden van de figure-runs van de kwartaalberichten 2025"
 api waarden

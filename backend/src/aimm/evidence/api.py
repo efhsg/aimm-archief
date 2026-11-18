@@ -535,19 +535,17 @@ class _EvidenceStore(Protocol):
         """De tekst per pagina of passage van de laatste extractie, op volgorde."""
         ...
 
-    def start_figure_run(  # noqa: PLR0913, PLR0917 — de runvelden blijven expliciet
+    def start_figure_run(
         self,
-        security_id: UUID,
         document_id: UUID,
         run_id: UUID,
         provider: FigureProvider,
         catalog_version: int,
         now: datetime,
-    ) -> FigureRun | None:
-        """Een nieuwe run op `bezig` met zijn provider en catalogusversie, onder een
-        exclusieve lock op het document; een andere lopende run van dit document wordt
-        `mislukt` (ingehaald). None bij een document van een ander aandeel of een onbekend
-        document."""
+    ) -> FigureRun:
+        """Een nieuwe run op `bezig` met zijn provider en catalogusversie; een andere lopende
+        run van dit document wordt `mislukt` (ingehaald). De aanroeper houdt de exclusieve
+        documentlock (`lock_document`)."""
         ...
 
     def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
@@ -2107,33 +2105,42 @@ class Evidence:
     ) -> FigureRun:
         """Een nieuwe figure-run op `bezig` met de gekozen provider en de actuele
         catalogusversie; een lopende run van dit document is daarmee ingehaald en schrijft
-        niets meer. Alleen bij een jaarverslag of kwartaalbericht van dit aandeel; een ander
-        aandeel geeft niet-gevonden, een ander brontype InvalidDocumentError."""
-        found = self._store.document(security_id, document_id)
-        if found is None:
+        niets meer. Alleen bij een jaarverslag of kwartaalbericht van dit aandeel, beslist onder
+        de exclusieve documentlock; een ander aandeel geeft niet-gevonden, een ander brontype
+        InvalidDocumentError."""
+        document = self._store.lock_document(security_id, document_id, exclusive=True)
+        if document is None:
             raise DocumentNotFoundError
-        if found[0].source_type not in FIGURE_SOURCE_TYPES:
+        if document.source_type not in FIGURE_SOURCE_TYPES:
             raise InvalidDocumentError(
                 "Cijfers lezen kan alleen bij een jaarverslag of kwartaalbericht"
             )
-        started = self._store.start_figure_run(
-            security_id, document_id, uuid4(), provider, CATALOG_VERSION, now
-        )
-        if started is None:
-            raise DocumentNotFoundError
-        return started
+        return self._store.start_figure_run(document_id, uuid4(), provider, CATALOG_VERSION, now)
 
     def start_all_figure_runs(
         self, security_id: UUID, provider: FigureProvider, now: datetime
     ) -> tuple[FigureRun, ...]:
         """Alle cijfers opnieuw lezen (lease-definitie): een nieuwe figure-run voor elk
         niet-ingetrokken jaarverslag en kwartaalbericht van dit aandeel, zoals
-        `start_figure_run`; andere documenten krijgen geen run."""
-        return tuple(
-            self.start_figure_run(security_id, document.id, provider, now)
-            for document in self._store.documents(security_id)
-            if document.source_type in FIGURE_SOURCE_TYPES and document.withdrawn_at is None
-        )
+        `start_figure_run`; andere documenten krijgen geen run. Brontype en intrekking
+        beslissen pas onder de exclusieve documentlock: een document dat intussen verwijderd,
+        ingetrokken of van brontype gewijzigd is, wordt overgeslagen en de andere starts
+        blijven staan."""
+        started: list[FigureRun] = []
+        for listed in self._store.documents(security_id):
+            if listed.source_type not in FIGURE_SOURCE_TYPES or listed.withdrawn_at is not None:
+                continue
+            document = self._store.lock_document(security_id, listed.id, exclusive=True)
+            if (
+                document is None
+                or document.source_type not in FIGURE_SOURCE_TYPES
+                or document.withdrawn_at is not None
+            ):
+                continue
+            started.append(
+                self._store.start_figure_run(document.id, uuid4(), provider, CATALOG_VERSION, now)
+            )
+        return tuple(started)
 
     def figure_request(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         self,
@@ -2152,10 +2159,13 @@ class Evidence:
         geen uitgelezen tekst, of meer dan 300.000 tekens; of als het niet bij de onderneming
         hoort: de eerste pagina of passage noemt `company_name` niet (`names_company`,
         rapporten-zoeken). Dat geldt voor elke figure-run, ook op een handmatig toegevoegd
-        document."""
+        document. Een intussen ingehaalde run krijgt ook een reden, zodat hij het model niet
+        aanroept (lease-definitie)."""
         found = self._store.document(security_id, document_id)
         if found is None:
             raise DocumentNotFoundError
+        if self._store.open_figure_run(document_id, run_id) is None:
+            return "ingehaald door een nieuwere start"
         document = found[0]
         extraction = document.extraction
         if extraction is None or extraction.status != "gereed":
@@ -2202,10 +2212,11 @@ class Evidence:
         met datums van vóór een kalendercorrectie. Een combinatie zonder geaccepteerde
         waarde blijft ongewijzigd, behalve een actieve automatische waarneming die alleen
         onder een oudere catalogusversie (of zonder versie) gelezen is: die wordt ingetrokken
-        met reden "vervangen na nieuwe catalogusversie", tenzij een geldige actuele keuze haar
-        kiest (lease-definitie). Een identiek opnieuw geleverde waarneming blijft staan en
-        telt daarna als gelezen onder de versie van deze run (`redeliver_figure`). Het document
-        blijft exclusief vergrendeld tot de commit, zodat runs na elkaar schrijven.
+        met reden "vervangen na nieuwe catalogusversie" (lease-definitie); een keuze die haar
+        kiest, blijft bewaard en is daarmee vervallen (`current_choices`). Een identiek
+        opnieuw geleverde waarneming blijft staan en telt daarna als gelezen onder de versie
+        van deze run (`redeliver_figure`). Het document blijft exclusief vergrendeld tot de
+        commit, zodat runs na elkaar schrijven.
         """
         document = self._store.lock_document(security_id, document_id, exclusive=True)
         running = None if document is None else self._store.open_figure_run(document_id, run_id)
@@ -2246,9 +2257,8 @@ class Evidence:
             self._store.add_observation(observation)
         delivered = {(o.concept, o.period_kind, o.period_label) for o in accepted}
         outdated = self._store.outdated_figures(document_id, run_id)
-        chosen = self._chosen(company_id)
         for key, old in active.items():
-            if key not in delivered and old.id in outdated and str(old.id) not in chosen:
+            if key not in delivered and old.id in outdated:
                 self._store.withdraw_observation(old.id, "vervangen na nieuwe catalogusversie")
         return self._store.finish_figure_run(
             replace(
@@ -2258,20 +2268,6 @@ class Evidence:
                 rejected=len(rejections),
                 rejections=tuple(rejections),
             )
-        )
-
-    def _chosen(self, company_id: UUID) -> frozenset[str]:
-        """De waarnemingen die een geldige actuele keuze kiest: de versieregel trekt ze niet
-        in, zodat die keuze blijft gelden (lease-definitie)."""
-        current = current_choices(
-            self._store.choices(company_id),
-            self._store.manual_observations(company_id),
-            self._store.fiscal_periods(company_id),
-        )
-        return frozenset(
-            c.choice.origin
-            for c in current.values()
-            if not c.expired and c.choice.source == "document"
         )
 
     def _figure_values(

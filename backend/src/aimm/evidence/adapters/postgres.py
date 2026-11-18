@@ -1620,19 +1620,16 @@ class PostgresEvidenceStore:
         ).scalars()
         return tuple(rows)
 
-    def start_figure_run(  # noqa: PLR0913, PLR0917 — de runvelden blijven expliciet
+    def start_figure_run(
         self,
-        security_id: UUID,
         document_id: UUID,
         run_id: UUID,
         provider: FigureProvider,
         catalog_version: int,
         now: datetime,
-    ) -> FigureRun | None:
-        # Onder dezelfde exclusieve lock als het vastleggen van een run: een run die daarna
-        # afrondt, ziet dat hij is ingehaald.
-        if self.lock_document(security_id, document_id, exclusive=True) is None:
-            return None
+    ) -> FigureRun:
+        # De aanroeper houdt de exclusieve documentlock, net als bij het vastleggen van een
+        # run: een run die daarna afrondt, ziet dat hij is ingehaald.
         self._session.execute(
             text(
                 "UPDATE evidence.figure_runs SET status = 'mislukt', finished_at = :now, "
