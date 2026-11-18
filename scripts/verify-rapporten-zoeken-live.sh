@@ -5,23 +5,33 @@
 # omgeving. Vóór de betaalde import controleert het de login van beide providers, zoals
 # verify-documentcijfers-live.sh.
 #
-# 1. Maakt Ahold Delhaize aan (esef 724500C9GNBV20UYRX36, eodhd AD.AS), importeert ESEF-filing
-#    23719 (gratis) en de EODHD-fundamentals (één betaalde data-request), legt de boekjaren
-#    2025 en 2024 vast en bevestigt hun kwartalen.
-# 2. Start met Codex "Rapporten zoeken" via de API en wacht op de zoekrun, de extracties en de
-#    figure-runs van de toegevoegde documenten (hoogstens twee uur).
-# 3. Toont per kandidaat URL, periode en uitkomst, en per figure-run status en aantallen.
+# 1. Maakt het dossier van Ahold Delhaize aan (esef 724500C9GNBV20UYRX36, eodhd AD.AS),
+#    importeert ESEF-filing 23719 (gratis) en de EODHD-fundamentals (één betaalde
+#    data-request), legt de boekjaren 2025 en 2024 vast en bevestigt hun kwartalen. Daarnaast
+#    een zoekdossier met dezelfde ondernemingsnaam, de echte ISIN en dezelfde kalender, maar
+#    zonder ESEF of EODHD; het dossier krijgt daarom de proef-ISIN NLAIMPROEF17 (een ISIN is
+#    uniek). Beide vragen dezelfde perioden: zonder documenten is elk kalenderjaar en
+#    -kwartaal open.
+# 2. Start met Codex "Rapporten zoeken" via de API in het zoekdossier en wacht op de zoekrun,
+#    de extracties en de figure-runs van de toegevoegde documenten (hoogstens twee uur).
+# 3. Toont per kandidaat URL, periode en uitkomst, en per figure-run status en aantallen, en
+#    toetst elke toegevoegde kandidaat in het zoekdossier: voor 2025-Q1 tot en met 2025-Q4
+#    het vastgelegde bedrag en de pagina van resultaat_voor_belasting, anders een geslaagde
+#    figure-run.
+# 3b. Een gevraagd kwartaal zonder passende kandidaat krijgt een gerichte vervolgzoekopdracht
+#    die geprobeerde URL's uitsluit; ook die kandidaten worden in het zoekdossier getoetst.
+#    Hoogstens twee kwartalen, twee zoekbeurten en drie URL's per kwartaal.
+# 3c. Alleen een passende kandidaat komt in het dossier (overname) en wordt daar opnieuw
+#    getoetst. Wijkt die tweede lezing af, dan leest de documentknop "Cijfers opnieuw lezen"
+#    hem nog hoogstens twee keer; een lezing met het juiste bedrag vervangt de afwijkende
+#    waarde. Blijft hij afwijken, dan faalt de proef. Zo komt een afgewezen bedrag nooit
+#    in de bevestiging van het dossier: alleen een figure-run van hetzelfde document trekt
+#    een automatische waarde in.
 # 4. Controleert Meetbare acceptatie 6: de kwartaalberichten 2025-Q1 tot en met 2025-Q4 zijn
 #    toegevoegd, elk met een geslaagde naamcontrole (figure-run `gereed`); de figure-run van elk
 #    levert resultaat_voor_belasting voor zijn kwartaal met het vastgelegde bedrag en de pagina
 #    (alleen waarnemingen met de run_id van die run); daarna is resultaat_voor_belasting voor
 #    2025-Q1 tot en met 2025-Q4 bruikbaar.
-# 3b. Een gevraagd kwartaal zonder gevonden bericht krijgt een gerichte vervolgzoekopdracht
-#    die geprobeerde URL's uitsluit. Een vervolgkandidaat wordt eerst in een apart
-#    proefdossier (zelfde ondernemingsnaam en kalender, zonder andere bronnen) gelezen; alleen
-#    als zijn figure-run daar het kwartaal levert, komt hij in het dossier en wordt daar
-#    opnieuw gecontroleerd. Zo telt een afgewezen bedrag nooit mee in de bevestiging van het
-#    dossier. Hoogstens twee kwartalen, twee zoekbeurten en drie URL's per kwartaal.
 # 4b. Controleert lease-definitie, Meetbare acceptatie 4: leasebetalingen 2024-Q1 tot en met
 #    2025-Q4 zijn bruikbaar en tellen via de jaarsom, met als jaaranker de ESEF-waarde van
 #    hun boekjaar; geen actieve automatische leaseaflossingen is gelijk aan een waarde van
@@ -98,7 +108,7 @@ os.execvpe("claude", argv, env)
 lei=724500C9GNBV20UYRX36
 code=AD.AS
 filing=23719
-body='{"company_name":"Koninklijke Ahold Delhaize N.V.","name":"Ahold Delhaize","isin":"NL0011794037","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"AD","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"esef","code":"'$lei'","valid_from":"2026-01-01"},{"provider":"eodhd","code":"'$code'","valid_from":"2026-01-01"}]}]}'
+body='{"company_name":"Koninklijke Ahold Delhaize N.V.","name":"Ahold Delhaize","isin":"NLAIMPROEF17","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"AD","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"esef","code":"'$lei'","valid_from":"2026-01-01"},{"provider":"eodhd","code":"'$code'","valid_from":"2026-01-01"}]}]}'
 
 create_code='
 import json, os, sys, urllib.request
@@ -109,10 +119,10 @@ with urllib.request.urlopen(request, timeout=10) as answer:
     print("EFFECT", json.load(answer)["id"])
 '
 
-# De API van het dossier, met de sleutel van de API-container. argv[1] is het effect-ID.
+# De API van een dossier, met de sleutel van de API-container. argv[1] is het effect-ID.
 # Elke uitvoerregel komt uit JSON-velden, met | tussen de velden.
 #   kwartalen  bevestigt elk kwartaalvoorstel: "BEVESTIGD|<n met 200>|<n voorstellen>"
-#   zoeken     start "Rapporten zoeken" en wacht tot de zoekrun, de extracties en de
+#   zoeken     (zoekdossier) start "Rapporten zoeken" en wacht tot de zoekrun, de extracties en de
 #              figure-runs van de toegevoegde documenten klaar zijn (hoogstens twee uur):
 #              "ZOEKRUN|<status>|<provider>|<cli-versie>|<model>|<reden>",
 #              "GEVRAAGD|<perioden>", per kandidaat
@@ -124,14 +134,18 @@ with urllib.request.urlopen(request, timeout=10) as answer:
 #              bronwaarde "BRONWAARDE|<begrip>|<periode>|<bron>|<waarde>" en per actieve
 #              automatische waarde "WAARDE|<document-id>|<run-id>|<begrip>|<periode>|
 #              <waarde>|<valuta>|p. <positie>"
-#   proefdossier maakt het proefdossier van stap 3b aan: "PROEFDOSSIER|<effect-id>"
+#   zoekdossier maakt het zoekdossier aan: "ZOEKDOSSIER|<effect-id>"
+#   toetsen <verwachtingen> (zoekdossier) per toegevoegde kandidaat van de zoekrun
+#              "PROEF|<periode>|passend of afgewezen|<document-id>|<url>|zoekrun"
 #   aanvullen <kwartaal> <geprobeerde URL's> <verwacht bedrag en pagina, of leeg>
-#              <effect-id van het proefdossier>
-#              per zoekbeurt "VERVOLG|<provider>|<cli-versie>|<model>|<reden>", per geprobeerde URL
-#              "PROEF|<kwartaal>|<uitkomst>|<document-id>|<url>|<reden>" en, alleen na een
-#              passende proef, "KANDIDAAT|<kwartaal>|<uitkomst>|<document-id>|<url>|<reden>"
-#              voor het dossier; voor een toegevoegd bericht, na extractie en figure-run, de
-#              RUN-regel van het dossier
+#              (zoekdossier) per zoekbeurt "VERVOLG|<provider>|<cli-versie>|<model>|<reden>" en
+#              per geprobeerde URL "PROEF|<kwartaal>|<uitkomst>|<document-id>|<url>|<reden>";
+#              stopt na de eerste passende proef
+#   overnemen <periode> <document-id in het zoekdossier> <url> <verwacht bedrag en pagina, of
+#              leeg> <effect-id van het zoekdossier>
+#              voegt de URL met hetzelfde brontype aan het dossier toe; per lezing de RUN-regel,
+#              per herlezing "HERLEZING|<periode>|<document-id>|<url>|<reden>" en na een
+#              passende lezing "KANDIDAAT|<periode>|toegevoegd|<document-id>|<url>|overname"
 api_code='
 import json, os, re, sys, time, urllib.error, urllib.request
 from dataclasses import replace
@@ -172,6 +186,8 @@ def wait_for_figures(document_id, deadline, at=None):
         time.sleep(15)
     return None
 def matches_quarter(document_id, run, label, expected, at=None):
+    # Elke actieve automatische waarde van dit document voor dit kwartaal komt uit deze run
+    # en heeft het verwachte bedrag en de pagina; een oudere afwijkende telt dus mee.
     if run is None or run["status"] != "gereed":
         return False
     status, body = call("GET", "/confirmation", at=at)
@@ -179,11 +195,15 @@ def matches_quarter(document_id, run, label, expected, at=None):
         sys.exit("bevestiging niet gelezen: HTTP " + str(status))
     values = [o for row in body["rows"] if row["concept"] == "resultaat_voor_belasting"
         for value in row["values"] if (o := automatic(value)) is not None
-        and o["document_id"] == document_id and o["figure"]["run_id"] == run["id"]
-        and o["period_label"] == label]
-    return bool(values) and (not expected or all(
+        and o["document_id"] == document_id and o["period_label"] == label]
+    return bool(values) and all(o["figure"]["run_id"] == run["id"] for o in values) and (
+        not expected or all(
         [plain(o["value"]), str(o["position"])] == expected and o["currency"] == "EUR"
         for o in values))
+def fits(document_id, run, label, expected, at=None):
+    if expected:
+        return matches_quarter(document_id, run, label, expected, at=at)
+    return run is not None and run["status"] == "gereed"
 if command == "kwartalen":
     status, body = call("GET", "/fiscal-calendar")
     proposals = body["quarter_proposals"]
@@ -220,15 +240,26 @@ elif command == "zoeken":
         if d["id"] in added and run is not None:
             line("RUN", d["id"], run["id"], run["status"], run["accepted"], run["rejected"],
                 run["reason"])
-elif command == "proefdossier":
-    # Een eigen onderneming met dezelfde naam (naamcontrole) en een geldige proef-ISIN.
+elif command == "zoekdossier":
+    # Dezelfde ondernemingsnaam (naamcontrole) en de echte ISIN (zoekvraag), zonder bronnen.
     status, probe = call("POST", "", {"company_name": "Koninklijke Ahold Delhaize N.V.",
-        "name": "Proefdossier", "isin": "NLAIMPROEF17", "share_class": "Gewoon",
-        "listings": [{"exchange": "XAMS", "symbol": "PROEF", "currency": "EUR",
+        "name": "Zoekdossier", "isin": "NL0011794037", "share_class": "Gewoon",
+        "listings": [{"exchange": "XAMS", "symbol": "ZOEK", "currency": "EUR",
         "quote_unit": "1", "provider_identifiers": []}]}, at=root)
     if status != 201:
-        sys.exit("proefdossier niet aangemaakt: HTTP " + str(status) + " " + json.dumps(probe))
-    line("PROEFDOSSIER", probe["id"])
+        sys.exit("zoekdossier niet aangemaakt: HTTP " + str(status) + " " + json.dumps(probe))
+    line("ZOEKDOSSIER", probe["id"])
+elif command == "toetsen":
+    expectations = {e[0]: e[1:] for e in map(str.split, sys.argv[3].splitlines()) if e}
+    _, search = call("GET", "/report-searches/latest")
+    _, documents = call("GET", "/documents")
+    runs = {d["id"]: d["figures"] for d in documents}
+    for c in search["candidates"]:
+        if c["outcome"] == "toegevoegd":
+            passed = fits(c["document_id"], runs.get(c["document_id"]), c["period"],
+                expectations.get(c["period"], []))
+            line("PROEF", c["period"], "passend" if passed else "afgewezen", c["document_id"],
+                c["url"], "zoekrun")
 elif command == "aanvullen":
     from datetime import date
     from aimm.application.bootstrap import report_finder
@@ -237,7 +268,6 @@ elif command == "aanvullen":
     label, tried, expected = sys.argv[3], set(sys.argv[4].splitlines()), sys.argv[5].split()
     _, calendar = call("GET", "/fiscal-calendar")
     (period,) = [p for p in calendar["calendar"] if p["label"] == label]
-    at = root + "/" + sys.argv[6]
     request = ReportSearchRequest("Koninklijke Ahold Delhaize N.V.", "NL0011794037",
         (ReportPeriod("kwartaal", label, date.fromisoformat(period["start"]),
             date.fromisoformat(period["end"])),))
@@ -256,31 +286,44 @@ elif command == "aanvullen":
             tried.add(c.url)
             urls += 1
             document = {"url": c.url, "source_type": "kwartaalbericht"}
-            status, trial = call("POST", "/documents/url", document, at=at)
+            status, trial = call("POST", "/documents/url", document)
             if status != 201:
                 line("PROEF", label, "overgeslagen", trial.get("id"), c.url, "HTTP " + str(status))
                 continue
-            run = wait_for_figures(trial["id"], deadline, at=at)
-            if not matches_quarter(trial["id"], run, label, expected, at=at):
+            run = wait_for_figures(trial["id"], deadline)
+            if not fits(trial["id"], run, label, expected):
                 line("PROEF", label, "afgewezen", trial["id"], c.url,
                     "geen passend kwartaalresultaat")
                 continue
-            line("PROEF", label, "passend", trial["id"], c.url, "proefdossier")
-            status, added = call("POST", "/documents/url", document)
-            if status != 201:
-                line("KANDIDAAT", label, "overgeslagen", added.get("id"), c.url,
-                    "HTTP " + str(status))
-                continue
-            run = wait_for_figures(added["id"], deadline)
-            if run is not None:
-                line("RUN", added["id"], run["id"], run["status"], run["accepted"],
-                    run["rejected"], run["reason"])
-            if not matches_quarter(added["id"], run, label, expected):
-                sys.exit("de lezing van " + c.url + " in het dossier wijkt af van de proef")
-            line("KANDIDAAT", label, "toegevoegd", added["id"], c.url, "aanvulling")
+            line("PROEF", label, "passend", trial["id"], c.url, "vervolgzoeken")
             sys.exit(0)
         if urls == 3 or time.monotonic() >= deadline:
             break
+elif command == "overnemen":
+    label, trial_id, url, expected = sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6].split()
+    _, trials = call("GET", "/documents", at=root + "/" + sys.argv[7])
+    (trial,) = [d for d in trials if d["id"] == trial_id]
+    status, added = call("POST", "/documents/url", {"url": url, "source_type": trial["source_type"]})
+    if status != 201:
+        line("KANDIDAAT", label, "overgeslagen", added.get("id"), url, "HTTP " + str(status))
+        sys.exit(0)
+    deadline = time.monotonic() + 3600
+    run = wait_for_figures(added["id"], deadline)
+    for reading in range(3):
+        if run is not None:
+            line("RUN", added["id"], run["id"], run["status"], run["accepted"], run["rejected"],
+                run["reason"])
+        if fits(added["id"], run, label, expected):
+            line("KANDIDAAT", label, "toegevoegd", added["id"], url, "overname")
+            sys.exit(0)
+        if reading == 2:
+            break
+        line("HERLEZING", label, added["id"], url, "lezing wijkt af van de proef")
+        status, _ = call("POST", "/documents/" + added["id"] + "/figures")
+        if status != 202:
+            sys.exit("herlezing van " + url + " niet gestart: HTTP " + str(status))
+        run = wait_for_figures(added["id"], deadline)
+    sys.exit("de lezing van " + url + " in het dossier blijft afwijken van de proef")
 elif command == "waarden":
     status, body = call("GET", "/confirmation")
     for row in body["rows"]:
@@ -298,6 +341,7 @@ elif command == "waarden":
                     observation["currency"], "p. " + str(observation["position"]))
 '
 api() { run dc exec -T api python -c "$api_code" "$security_id" "$@" || fail "API-hulp $1 exit $rc"; }
+zoek() { run dc exec -T api python -c "$api_code" "$search_id" "$@" || fail "API-hulp $1 exit $rc"; }
 
 # Eén zoekbeurt met de adapter van provider $1 voor 2025-Q3, zonder import of opslag:
 # "BEURT|<provider>|<cli-versie>|<model>|<reden>" en per kandidaat
@@ -320,7 +364,7 @@ for c in found.candidates:
 
 expect_line() { grep -qxF -- "$1" "$out" || fail "verwacht als regel in uitvoer: $1"; }
 
-# Boekjaren 2025 en 2024 en hun kwartalen voor effect $1 (het dossier of het proefdossier);
+# Boekjaren 2025 en 2024 en hun kwartalen voor effect $1 (het dossier of het zoekdossier);
 # verdere argumenten gaan naar het boekjaar 2025 (de EODHD-koppeling, alleen in het dossier).
 fiscal_calendar() {
     fc_id=$1
@@ -336,10 +380,11 @@ fiscal_calendar() {
 }
 
 quarter_run() {
-    # $out bevat de bevestiging; controleer de vindplaats en het resultaat van de eigen run.
-    for candidate in $(printf '%s\n' "$search_out" |
+    # $out bevat de bevestiging van het dossier; controleer de vindplaats en het resultaat van
+    # de laatste run van een overgenomen kandidaat.
+    for candidate in $(printf '%s\n' "$dossier_out" |
         sed -n "s/^KANDIDAAT|$1|toegevoegd|\([0-9a-f-]\{36\}\)|.*$/\1/p"); do
-        run_id=$(printf '%s\n' "$search_out" | sed -n "s/^RUN|$candidate|\([0-9a-f-]\{36\}\)|gereed|.*$/\1/p" | head -n 1)
+        run_id=$(printf '%s\n' "$dossier_out" | sed -n "s/^RUN|$candidate|\([0-9a-f-]\{36\}\)|gereed|.*$/\1/p" | tail -n 1)
         [ -n "$run_id" ] || continue
         prefix="WAARDE|$candidate|$run_id|resultaat_voor_belasting|$1|"
         expected_line="$prefix$2|EUR|p. $3"
@@ -381,40 +426,50 @@ run dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --datas
 begin "Kalender: boekjaren 2025 en 2024 vastleggen, kwartaalvoorstellen bevestigen via de API"
 fiscal_calendar "$security_id" --eodhd 2025-12-31
 
-begin "Rapporten zoeken met Codex; wachten op zoekrun, extracties en figure-runs"
-api zoeken
+begin "Zoekdossier: dezelfde naam, de echte ISIN en dezelfde kalender, zonder bronnen"
+api zoekdossier
+search_id=$(sed -n 's/^ZOEKDOSSIER|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
+[ -n "$search_id" ] || fail "geen zoekdossier"
+say "Zoekdossier $search_id: een kandidaat komt pas na een passende proef in het dossier"
+fiscal_calendar "$search_id"
+
+begin "Rapporten zoeken met Codex in het zoekdossier; wachten op zoekrun, extracties en figure-runs"
+zoek zoeken
 expect_regex "^ZOEKRUN\|gereed\|codex\|[^|-][^|]*\|[^|-][^|]*\|-$"
 grep -E '^(GEVRAAGD|KANDIDAAT|RUN)\|' "$out" | stamp
 search_out=$(cat "$out")
 
-# Stap 3b: controleer ook de oorspronkelijke kandidaten voor de vier kwartalen van 2025.
-api waarden
+begin "Kandidaten van de zoekrun toetsen in het zoekdossier"
+zoek toetsen "$quarter_expectations"
+grep -E '^PROEF\|' "$out" | stamp
+search_out=$(printf '%s\n' "$search_out"; grep -E '^PROEF\|' "$out" || true)
+
+# Stap 3b: een gevraagd kwartaal zonder passende kandidaat.
 missing=$(printf '%s\n' "$search_out" | sed -n 's/^GEVRAAGD|//p' | tr ',' '\n' |
     grep -E '^[0-9]{4}-Q[1-4]$' | while read -r period; do
-        expected=$(printf '%s\n' "$quarter_expectations" | awk -v p="$period" '$1 == p { print $2, $3 }')
-        if [ -n "$expected" ]; then
-            quarter_run "$period" $expected >/dev/null || echo "$period"
-        else
-            printf '%s\n' "$search_out" | grep -q "^KANDIDAAT|$period|toegevoegd|" || echo "$period"
-        fi
+        printf '%s\n' "$search_out" | grep -q "^PROEF|$period|passend|" || echo "$period"
     done | awk '!seen[$0]++' | head -n 2)
-probe_id=
 for period in $missing; do
-    begin "Gerichte vervolgzoekopdracht voor $period (geen passend bericht)"
-    if [ -z "$probe_id" ]; then
-        api proefdossier
-        probe_id=$(sed -n 's/^PROEFDOSSIER|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
-        [ -n "$probe_id" ] || fail "geen proefdossier"
-        say "Proefdossier $probe_id: een vervolgkandidaat telt pas na een passende proef"
-        fiscal_calendar "$probe_id"
-    fi
+    begin "Gerichte vervolgzoekopdracht voor $period (geen passende kandidaat)"
     tried=$(printf '%s\n' "$search_out" | sed -n -e 's/^KANDIDAAT|[^|]*|[^|]*|[^|]*|\([^|]*\)|.*$/\1/p' \
         -e 's/^PROEF|[^|]*|[^|]*|[^|]*|\([^|]*\)|.*$/\1/p')
     expected=$(printf '%s\n' "$quarter_expectations" | awk -v p="$period" '$1 == p { print $2, $3 }')
-    api aanvullen "$period" "$tried" "$expected" "$probe_id"
-    grep -E '^(VERVOLG|PROEF|KANDIDAAT|RUN)\|' "$out" | stamp
-    search_out=$(printf '%s\n' "$search_out"; grep -E '^(PROEF|KANDIDAAT|RUN)\|' "$out" || true)
+    zoek aanvullen "$period" "$tried" "$expected"
+    grep -E '^(VERVOLG|PROEF)\|' "$out" | stamp
+    search_out=$(printf '%s\n' "$search_out"; grep -E '^PROEF\|' "$out" || true)
 done
+
+# Stap 3c: alleen passende kandidaten naar het dossier, elk één keer.
+begin "Passende kandidaten overnemen in het dossier en daar opnieuw toetsen"
+printf '%s\n' "$search_out" | grep '^PROEF|[^|]*|passend|' | awk -F '|' '!seen[$5]++' >"$out.passend"
+dossier_out=
+while IFS='|' read -r _ period _ trial url _; do
+    expected=$(printf '%s\n' "$quarter_expectations" | awk -v p="$period" '$1 == p { print $2, $3 }')
+    api overnemen "$period" "$trial" "$url" "$expected" "$search_id"
+    grep -E '^(RUN|HERLEZING|KANDIDAAT)\|' "$out" | stamp
+    dossier_out=$(printf '%s\n' "$dossier_out"; grep -E '^(RUN|KANDIDAAT)\|' "$out" || true)
+done <"$out.passend"
+rm -f "$out.passend"
 
 begin "Waarden van de figure-runs van de kwartaalberichten 2025"
 api waarden
