@@ -683,6 +683,14 @@ export async function startFigures(
   return parseFigureRun(await requestJson(path, signal, { method: "POST" }));
 }
 
+// Alle cijfers opnieuw lezen (lease-definitie): een figure-run per jaarverslag en
+// kwartaalbericht, elk meteen `bezig`; de API leest ze daarna na elkaar.
+export async function startAllFigures(securityId: string, signal: AbortSignal): Promise<FigureRun[]> {
+  const body = await requestJson(`${documentsPath(securityId)}/figures`, signal, { method: "POST" });
+  if (!Array.isArray(body)) throw unexpected();
+  return body.map(parseFigureRun);
+}
+
 const REPORT_OUTCOMES: readonly ReportCandidate["outcome"][] = [
   "wacht", "toegevoegd", "al aanwezig", "overgeslagen", "grens bereikt",
 ];

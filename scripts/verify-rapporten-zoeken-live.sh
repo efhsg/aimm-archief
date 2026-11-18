@@ -16,6 +16,9 @@
 #    levert resultaat_voor_belasting voor zijn kwartaal met het vastgelegde bedrag en de pagina
 #    (alleen waarnemingen met de run_id van die run); daarna is resultaat_voor_belasting voor
 #    2025-Q1 tot en met 2025-Q4 bruikbaar.
+# 4b. Controleert lease-definitie, Meetbare acceptatie 4: leasebetalingen 2024-Q1 tot en met
+#    2025-Q4 zijn bruikbaar, en geen actieve automatische leaseaflossingen is gelijk aan een
+#    waarde van leasebetalingen in hetzelfde kwartaal.
 # 5. Doet per provider (Codex en Claude) één zoekbeurt voor 2025-Q3, zonder extra import, en
 #    toont provider, CLI-versie en kandidaten; elk levert ten minste één geldige kandidaat
 #    (https en de gevraagde periode).
@@ -105,7 +108,8 @@ with urllib.request.urlopen(request, timeout=10) as answer:
 #              "KANDIDAAT|<periode>|<uitkomst>|<document-id>|<url>|<reden>" en per document
 #              met een figure-run
 #              "RUN|<document-id>|<run-id>|<status>|<geaccepteerd>|<afgewezen>|<reden>"
-#   waarden    per regel "REGEL|<begrip>|<periode>|<status>|<ja/nee bruikbaar>" en per actieve
+#   waarden    per regel "REGEL|<begrip>|<periode>|<status>|<ja/nee bruikbaar>", per
+#              bronwaarde "BRONWAARDE|<begrip>|<periode>|<waarde>" en per actieve
 #              automatische waarde "WAARDE|<document-id>|<run-id>|<begrip>|<periode>|
 #              <waarde>|<valuta>|p. <positie>"
 api_code='
@@ -169,6 +173,7 @@ elif command == "waarden":
         period = row["period"]["label"] if row["period"] else row["on_date"]
         line("REGEL", row["concept"], period, row["status"], "ja" if row["usable"] else "nee")
         for value in row["values"]:
+            line("BRONWAARDE", row["concept"], period, plain(value["value"]))
             observation = value["observation"]
             if observation and observation["figure"] and observation["withdrawn_at"] is None:
                 line("WAARDE", observation["document_id"], observation["figure"]["run_id"],
@@ -278,6 +283,20 @@ for concept in capex_totaal afschrijvingen_amortisatie; do
     done
 done
 
+# Lease-definitie: één kasstroomregel met hoofdsom en rente is leasebetalingen; de kwartalen
+# tellen via de jaarsom op het ESEF-jaar.
+for period in 2024-Q1 2024-Q2 2024-Q3 2024-Q4 2025-Q1 2025-Q2 2025-Q3 2025-Q4; do
+    expect_regex "^REGEL\|leasebetalingen\|$period\|[^|]+\|ja$"
+    say "$period: leasebetalingen bruikbaar"
+done
+grep '^WAARDE|[^|]*|[^|]*|leaseaflossingen|' "$out" | cut -d '|' -f 5,6 >"$out.lease" || true
+while IFS='|' read -r period value; do
+    grep -qxF "BRONWAARDE|leasebetalingen|$period|$value" "$out" &&
+        fail "automatische leaseaflossingen $period ($value) is gelijk aan leasebetalingen"
+done <"$out.lease"
+say "Geen automatische leaseaflossingen gelijk aan leasebetalingen ($(wc -l <"$out.lease" | tr -d ' ') waarden)"
+rm -f "$out.lease"
+
 for provider in codex claude; do
     begin "Eén zoekbeurt met $provider voor 2025-Q3, zonder import"
     AIMM_AI_PROVIDER=$provider
@@ -298,7 +317,7 @@ done
 say "Sleutel en token niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: rapporten zoeken bij Ahold Delhaize; resultaat_voor_belasting 2025-Q1 tot en met 2025-Q4 uit de gevonden kwartaalberichten"
+say "VERIFICATIE GESLAAGD: rapporten zoeken bij Ahold Delhaize; resultaat_voor_belasting 2025-Q1 tot en met 2025-Q4 uit de gevonden kwartaalberichten; leasebetalingen 2024-Q1 tot en met 2025-Q4 bruikbaar"
 if [ "$mode" = keep ]; then
     must dc up -d --wait web
     say "Wegwerpproject $project blijft draaien. Dossier: $origin/aandelen/$security_id#documenten"

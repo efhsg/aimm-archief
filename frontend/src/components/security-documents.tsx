@@ -18,6 +18,7 @@ import {
   setDocumentSource,
   SOURCE_TYPES,
   startExtraction,
+  startAllFigures,
   startFigures,
   startReportSearch,
   type DocumentExtraction,
@@ -642,6 +643,16 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
       });
   }
 
+  function readAllFigures() {
+    if (action.status === "busy") return;
+    run("Alle cijfers opnieuw lezen…", (signal) => startAllFigures(securityId, signal), (runs) => {
+      setReload((value) => value + 1);
+      return runs.length === 1
+        ? "Cijfers lezen is gestart voor 1 document."
+        : `Cijfers lezen is gestart voor ${runs.length} documenten, na elkaar.`;
+    });
+  }
+
   // Na bevestiging: het document en zijn brontypeformulier sluiten,
   // en de lijst ververst.
   function remove(document: DocumentInfo) {
@@ -713,6 +724,10 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
       <div className="area-list card">
       <div className="card-h">
         <h3>Alle documenten</h3>
+        {list.status === "ready" && list.documents.some(readsFigures) && (
+          <button type="button" className="btn-sm" disabled={busy} onClick={readAllFigures}>
+            Alle cijfers opnieuw lezen</button>
+        )}
         {!adding && <button type="button" className="btn-sm" onClick={() => setAdding(true)}>Document toevoegen</button>}
       </div>
       <ReportSearchPanel securityId={securityId} disabled={busy} onLocked={() => locked.current()}

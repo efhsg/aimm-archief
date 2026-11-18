@@ -1,7 +1,10 @@
 """Cijfers uit documenten (documentcijfers) tegen PostgreSQL, met een testlezer in plaats van
 de Codex CLI.
 
-Risico's: een herleesrun die een waarde intrekt die ze niet vervangt, een ingehaalde run die
+Risico's: een herleesrun die een waarde intrekt die ze niet vervangt (onder dezelfde
+catalogusversie), een oude automatische waarde die na een nieuwe catalogusversie blijft
+tellen, een handmatige waarneming die mee wordt ingetrokken, "Alle cijfers opnieuw lezen" dat
+een ander document leest, een ingehaalde run die
 toch schrijft, twee actieve automatische waarden voor één combinatie, bewijs dat met een
 nieuwe tekstextractie verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft,
 en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
@@ -9,6 +12,7 @@ en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
 
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
@@ -22,6 +26,7 @@ from test_waarneming_integration import _HEADERS, _calendar, _client, _documents
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.evidence.catalog import CATALOG_VERSION
 from aimm.evidence.contracts import (
     FigureProposal,
     FigureProvider,
@@ -29,6 +34,7 @@ from aimm.evidence.contracts import (
     FigureRequest,
     FiscalPeriodInput,
     ManualObservation,
+    ObservationInput,
 )
 
 pytestmark = pytest.mark.integration
@@ -187,6 +193,90 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
     )
     assert result is None
     assert _automatic(runtime, security_id) == before
+
+
+_LEASE_TEXT = (
+    "Koninklijke Ahold Delhaize N.V., jaarverslag, synthetisch.\n\n€ million            Q1 2025\n"
+    "Repayment of lease liabilities  (514)\nNet sales           1,234\n"
+).encode()
+
+
+def test_lease_definitie_ma1_ma2_nieuwe_catalogusversie_trekt_niet_geleverde_automatische_waarde_in(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    lease = FigureProposal(
+        "leaseaflossingen",
+        "2025-Q1",
+        2,
+        "Repayment of lease liabilities",
+        "Q1 2025",
+        "(514)",
+        1_000_000,
+        "EUR",
+    )
+    reader.script.append(_values(lease))
+    document_id = _upload(client, security_id, _LEASE_TEXT)
+    (automatic,) = _automatic(runtime, security_id)
+    assert (automatic.concept, automatic.value) == ("leaseaflossingen", Decimal(514_000_000))
+    manual = use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ObservationInput(
+            "netto_omzet", "2025", "1234000000", "EUR", UUID(document_id), 2, "handmatig"
+        ),
+        datetime.now(UTC),
+    )
+
+    # Onder dezelfde catalogusversie blijft een niet opnieuw geleverde waarde staan.
+    reader.script.append(_values())
+    _reread(client, security_id, document_id)
+    assert next(o for o in _automatic(runtime, security_id)).withdrawn_at is None
+
+    # Onder een nieuwere versie wordt ze ingetrokken; de handmatige waarneming blijft.
+    monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
+    reader.script.append(_values())
+    _reread(client, security_id, document_id)
+    assert _figures(client, security_id, document_id)["status"] == "gereed"
+    (old,) = _automatic(runtime, security_id)
+    assert old.withdrawal_reason == "vervangen na nieuwe catalogusversie"
+    company_id = use_cases.get_security(runtime.securities, security_id).company_id
+    with runtime.evidence() as evidence:
+        (kept,) = [o for o in evidence.manual_observations(company_id) if o.id == manual.id]
+    assert kept.withdrawn_at is None
+
+
+def test_lease_definitie_ma3_alle_cijfers_opnieuw_lezen_alleen_jaarverslag_en_kwartaalbericht(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values())
+    report_id = _upload(client, security_id, _TEXT)
+    response = client.post(
+        _documents(security_id),
+        params={"filename": "slides.txt", "source_type": "presentatie"},
+        content=_TEXT + b"\nSlides.\n",
+        headers=_HEADERS | {"Content-Type": "text/plain"},
+    )
+    assert response.status_code == 201, response.text
+    slides_id = str(response.json()["id"])
+    asked = len(reader.requests)
+
+    reader.script.append(_values())
+    response = client.post(
+        f"{_documents(security_id)}/figures",
+        headers=_HEADERS | {"Origin": "http://aimm-test.localhost"},
+    )
+    assert response.status_code == 202, response.text
+    (run,) = response.json()
+    report = _figures(client, security_id, report_id)
+    assert (report["id"], report["status"]) == (run["id"], "gereed")
+    assert len(reader.requests) == asked + 1
+    documents = client.get(_documents(security_id), headers=_HEADERS).json()
+    assert next(d for d in documents if d["id"] == slides_id)["figures"] is None
 
 
 @pytest.mark.parametrize(

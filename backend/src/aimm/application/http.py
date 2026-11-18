@@ -96,6 +96,7 @@ from aimm.evidence.contracts import (
     DocumentUpload,
     ExtractionStatus,
     FigureProvider,
+    FigureRun,
     FigureRunStatus,
     FilingCheck,
     FinancialPeriodKind,
@@ -1746,6 +1747,15 @@ def _figures_in_background(
         logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)
 
 
+def _all_figures_in_background(
+    runtime: Runtime, security_id: UUID, runs: tuple[FigureRun, ...]
+) -> None:
+    """Achtergrondtaak van "Alle cijfers opnieuw lezen": de runs na elkaar, elk zoals
+    `_figures_in_background`."""
+    for run in runs:
+        _figures_in_background(runtime, security_id, run.document_id, run.id)
+
+
 def _report_search_in_background(runtime: Runtime, security_id: UUID, run_id: UUID) -> None:
     """Achtergrondtaak na het antwoord: zoeken, kandidaten verwerken, daarna per nieuw
     document de extractie en figure-run zoals bij een handmatig toegevoegd document. Alleen
@@ -1818,7 +1828,7 @@ def _report_search_router(runtime: Runtime, access: _Access) -> APIRouter:
     return router
 
 
-def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
+def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: PLR0915 — routes delen toegang en effectpad
     """Documenten per aandeel: toevoegen als ruwe body, lijst, ophalen als download en
     verwijderen. Een nieuw document start de tekstextractie op de achtergrond."""
     router = APIRouter(
@@ -1846,6 +1856,26 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         return [DocumentResponse.from_contract(document) for document in documents]
+
+    @router.post("/figures", status_code=202)
+    def start_all_figures(
+        security_id: UUID, background_tasks: BackgroundTasks
+    ) -> list[FigureRunResponse]:
+        """Alle cijfers opnieuw lezen (lease-definitie): start een figure-run voor elk
+        jaarverslag en kwartaalbericht van dit aandeel. Antwoordt met de runs op `bezig`; de
+        modelbeurten lopen daarna na elkaar op de achtergrond."""
+        try:
+            started = use_cases.start_all_figure_runs(
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                runtime.figure_reader.provider,
+                datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        background_tasks.add_task(_all_figures_in_background, runtime, security_id, started)
+        return [FigureRunResponse.model_validate(asdict(run)) for run in started]
 
     @router.post(
         "",

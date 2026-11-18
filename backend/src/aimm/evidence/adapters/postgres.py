@@ -1620,12 +1620,13 @@ class PostgresEvidenceStore:
         ).scalars()
         return tuple(rows)
 
-    def start_figure_run(
+    def start_figure_run(  # noqa: PLR0913, PLR0917 — de runvelden blijven expliciet
         self,
         security_id: UUID,
         document_id: UUID,
         run_id: UUID,
         provider: FigureProvider,
+        catalog_version: int,
         now: datetime,
     ) -> FigureRun | None:
         # Onder dezelfde exclusieve lock als het vastleggen van een run: een run die daarna
@@ -1643,12 +1644,31 @@ class PostgresEvidenceStore:
         row = self._session.execute(
             text(
                 "INSERT INTO evidence.figure_runs AS f "  # noqa: S608 — vaste tekst
-                "(id, document_id, status, started_at, provider) "
-                f"VALUES (:run_id, :id, 'bezig', :now, :provider) RETURNING {_FIGURE_RUN_JSON}"
+                "(id, document_id, status, started_at, provider, catalog_version) "
+                "VALUES (:run_id, :id, 'bezig', :now, :provider, :catalog_version) "
+                f"RETURNING {_FIGURE_RUN_JSON}"
             ),
-            {"id": document_id, "run_id": run_id, "now": now, "provider": provider},
+            {
+                "id": document_id,
+                "run_id": run_id,
+                "now": now,
+                "provider": provider,
+                "catalog_version": catalog_version,
+            },
         ).scalar_one()
         return _to_figure_run(row)
+
+    def older_figure_runs(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
+        rows = self._session.execute(
+            text(
+                "SELECT o.id FROM evidence.figure_runs o JOIN evidence.figure_runs r "
+                "ON r.id = :run_id AND r.document_id = o.document_id "
+                "WHERE o.document_id = :id AND (o.catalog_version IS NULL "
+                "OR o.catalog_version < r.catalog_version)"
+            ),
+            {"id": document_id, "run_id": run_id},
+        ).scalars()
+        return frozenset(rows)
 
     def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
         row = self._session.execute(

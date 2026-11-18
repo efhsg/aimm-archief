@@ -836,6 +836,23 @@ def start_figure_run(
         return evidence.start_figure_run(security_id, document_id, provider, now)
 
 
+def start_all_figure_runs(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    provider: FigureProvider,
+    now: datetime,
+) -> tuple[FigureRun, ...]:
+    """Alle cijfers opnieuw lezen (lease-definitie): zet in één korte transactie een
+    figure-run op `bezig` voor elk jaarverslag en kwartaalbericht van dit aandeel. De
+    aanroeper draait ze daarna na elkaar met `run_figure_run`. Een onbekend aandeel geeft
+    SecurityNotFoundError."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.start_all_figure_runs(security_id, provider, now)
+
+
 def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven expliciet
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
