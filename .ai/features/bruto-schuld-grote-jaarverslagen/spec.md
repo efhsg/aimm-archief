@@ -13,15 +13,19 @@ snapshot").
   De [canonieke validatie §3](../../../project/aimm_canonical_validatie.md) geeft de afleiding:
   bruto schuld min totale leases, 18.404 − 11.974 = **6.430** (2025) en 20.315 − 12.253 =
   **8.062** (2024).
-- `underlying_bedrijfsresultaat` 2021: alleen het jaarverslag 2021 levert die waarde. De
-  figure-run van `annual-report-2021.pdf` (290 pagina's) en ook die van `annual-report-2024.pdf`
-  (382 pagina's) eindigen `mislukt`: "het document heeft meer dan 300.000 tekens"
-  (`FIGURE_TEXT_MAX_CHARS`).
+- `underlying_bedrijfsresultaat` 2021: Ahold publiceert deze waarde in het jaarverslag 2021 en in
+  het Q4 2021-bericht. Vóór deze wijziging strandden de figure-runs van `annual-report-2021.pdf`
+  (290 pagina's) en `annual-report-2024.pdf` (382 pagina's) op `FIGURE_TEXT_MAX_CHARS`
+  (300.000 tekens). De eerste pagina van het jaarverslag 2021 levert bij tekstextractie geen
+  tekst op. Het Q4 2021-bericht bevat de geregistreerde bedrijfsnaam in de tekst van pagina 1.
 **Sluit:** geen acceptatie-ID; voorwaarde voor "Ahold tot een snapshot".
 **Status:** opgesteld op 18 november 2026 en dezelfde dag door Erwin goedgekeurd, met de
 aanbevelingen bij de keuzes; daarmee ook toestemming voor de ene betaalde EODHD-request en de
 modelbeurten van Claude in de live-proef. Dezelfde dag aangescherpt na specreview 1 (B01–B08);
-keuze 2 en 3 volgen de aanbeveling van die review.
+keuze 2 en 3 volgen de aanbeveling van die review. Herzien op 18 november 2026 na looprun 170,
+die na 10 rondes stopte: de naamcontrole volgt `main`, het proefdocument voor 2021 is het
+Q4 2021-bericht, alleen volledige regellabels en totale leases tellen, en de bedragen voor 2022
+zijn gecorrigeerd. De bronbedragen zijn nagerekend tegen de publicaties.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
@@ -44,6 +48,13 @@ keuze 2 en 3 volgen de aanbeveling van die review.
    eerder gelezen tabel overslaan, waarna de versieregel van
    [lease-definitie](../.archive/lease-definitie/spec.md) die waarneming intrekt. Aanbeveling: zo.
 
+## Vertrekpunt
+
+Het werk van branch `delivery/run-170-bruto-schuld-grote-jaarverslagen` (tot en met `80e87d8`)
+is het vertrekpunt. Voeg die branch eerst samen in de runbranch en bouw daarop verder; bouw het
+niet opnieuw. De laatste review van run 170 liet R10-F1 tot en met R10-F3 open; deze spec legt
+de bedoelde uitkomst daarvan vast.
+
 ## Resultaat
 
 - **Catalogus** (`catalog.py`), `CATALOG_VERSION` + 1:
@@ -51,13 +62,17 @@ keuze 2 en 3 volgen de aanbeveling van die review.
     onderneming die als één totaal publiceert (bijvoorbeeld 'Gross debt'); geen nettoschuld."
     Balanspost op jaareinde, EUR, niet-negatief, bron D, verplichting O;
   - `bruto_schuld_zonder_leases` blijft V. De definitie krijgt erbij: "Een totaal inclusief
-    leases, zoals 'Gross debt', is `bruto_schuld_totaal`."
+    leases, zoals 'Gross debt', is `bruto_schuld_totaal`.";
+  - de definitie van `leaseverplichtingen` krijgt erbij: "Het totaal van kort- en langlopende
+    leaseverplichtingen. Een regel met alleen het langlopende deel, zoals 'Lease liabilities' in
+    de nettoschuldtabel van een kwartaalbericht, is dat niet."
 - **Afleiding** in de volledigheidscontrole (`completeness.py`, puur). Alleen als
   `bruto_schuld_zonder_leases` voor een jaareinde status `ontbrekend` heeft (geen waarneming, geen
   keuze) en `bruto_schuld_totaal` en `leaseverplichtingen` voor dat jaareinde allebei tellen, in
   EUR. Dan is de waarde het verschil, met status `afgeleid` en een melding met beide bronwaarden
   en de formule. Elke andere status van het begrip zelf, ook een conflict, blijft zoals nu. Een
-  negatief verschil telt niet en geeft een melding met reden.
+  negatief verschil telt niet en geeft een melding met reden. Het figure-verzoek vraagt
+  `bruto_schuld_zonder_leases` niet op; dat begrip ontstaat alleen door deze afleiding.
 - **Snapshot.** Een nieuw snapshot bewaart de afgeleide waarde met het verschil als bedrag
   (niet nul, zoals nu bij de afgeleide nulkwartalen in `_confirmed_value`) en met beide getelde
   bronwaarden als bronnen.
@@ -67,18 +82,23 @@ keuze 2 en 3 volgen de aanbeveling van die review.
   - per deel één modelbeurt met dezelfde gevraagde combinaties, na elkaar en onder de bestaande
     proceslock. Elke vindplaats wordt teruggezet naar de oorspronkelijke pagina of passage van het
     document, vóór de validatie;
-  - de naamcontrole (`names_company`) blijft alleen op de eerste pagina van het document;
+  - de naamcontrole (`names_company`) werkt exact zoals op `main`. De geregistreerde
+    ondernemingsnaam zonder rechtsvorm aan het eind moet in de uitgelezen tekst van de eerste
+    pagina of passage staan. De controle negeert verschillen in hoofdletters en normaliseert
+    witruimte. Ze gebruikt geen OCR, verkorte omslagnamen of andere uitzonderingen;
   - pas als alle delen geslaagd zijn, legt de run de uitkomst vast, op dezelfde manier als nu één
     beurt dat doet. Faalt een deel, dan eindigt de run `mislukt` en verandert er geen waarneming;
-  - elk voorstel wordt eerst gevalideerd zoals nu. Daarna tellen gelijke geldige waarden voor
+  - elk voorstel wordt eerst gevalideerd zoals nu, met het volledige regellabel: een label met een
+    toevoeging, zoals 'Gross debt excluding leases', telt niet voor 'Gross debt'. Daarna tellen gelijke geldige waarden voor
     hetzelfde begrip en dezelfde periode als één, met de eerste vindplaats. Verschillende geldige
     waarden worden alle afgewezen met de bestaande reden "meer dan één waarde voor dit begrip en
     deze periode";
   - de run legt het aantal delen vast; Documenten toont het bij de status.
 - **Live-proef.** `scripts/verify-documentcijfers-live.sh` krijgt een stap na de bestaande
   controles. Die legt de boekjaren 2021–2023 vast en voegt twee documenten toe:
-  - het jaarverslag 2021, `https://media.aholddelhaize.com/media/j3tncmcj/annual-report-2021.pdf`
-    (brontype `jaarverslag`);
+  - het Q4 2021-bericht,
+    `https://www.aholddelhaize.com/media/qkrfrcpb/ahold-delhaize-q4-2021-summary-report.pdf`
+    (brontype `kwartaalbericht`);
   - het Q4 2023-bericht, `https://media.aholddelhaize.com/media/tbpm0n3o/interim-report-q4-2023.pdf`
     (brontype `kwartaalbericht`).
   Daarna wacht de stap op beide figure-runs en controleert hij de regels van Meetbare acceptatie 7.
@@ -101,10 +121,13 @@ keuze 2 en 3 volgen de aanbeveling van die review.
    en de actieve waarnemingen van het document zijn dezelfde als ervoor.
 7. Live bij Ahold, met de provider Claude:
    - `underlying_bedrijfsresultaat` 2021 is bruikbaar, met een documentwaarde van 3.331 mln EUR
-     uit het jaarverslag 2021 (de tabel op p. 95 of p. 192);
+     uit een tabel in het Q4 2021-bericht en met de oorspronkelijke pagina als vindplaats;
    - `bruto_schuld_zonder_leases` is `afgeleid` en bruikbaar voor alle vijf jaareinden: 2021
-     5.827 (17.089 − 11.262), 2022 5.676 (17.640 − 11.964), 2023 5.940 (17.766 − 11.826), 2024
+     5.827 (17.089 − 11.262), 2022 5.675 (17.640 − 11.965), 2023 5.940 (17.766 − 11.826), 2024
      8.062 en 2025 6.430 mln EUR.
+8. Een tabel met de regels 'Gross debt excluding leases 6.429' en 'Gross debt 17.640' levert voor
+   `bruto_schuld_totaal` alleen 17.640 mln. Een regel 'Lease liabilities 10.637' met alleen het
+   langlopende deel telt niet voor `leaseverplichtingen`.
 
 ## Beoordeelbare acceptatie
 
@@ -134,6 +157,10 @@ Herstelrondes: 3
 
 ## Buiten deze opdracht
 
+- Verbetering van de naamcontrole voor omslagen zonder de geregistreerde naam in de tekst van
+  de eerste pagina. Dit is een aparte feature. De bestaande controle weigert het Ahold-jaarverslag
+  2021 vóór een modelbeurt. De live-proef levert daardoor geen bewijs voor het in delen lezen
+  van dat jaarverslag.
 - Bruto schuld zonder leases uit de afzonderlijke componenten (Notes 22, 23 en 26).
 - Een volledig snapshot in de live-proef: dat vraagt het hele dossier en is de eigen stap van
   Erwin op `aimm-dev`.

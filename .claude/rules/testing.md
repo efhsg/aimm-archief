@@ -18,7 +18,8 @@ bewaakt.
 
 - `sh scripts/verify-select.sh [<base>]` drukt af welke controles bij de wijziging horen.
   Draai alleen die, eenmaal na de laatste codewijziging van een bouw- of herstelronde,
-  tegelijk. Na herstel selecteer je op de herstel-diff (`verify-select.sh <commit vóór
+  tegelijk. Commit eerst: de scripts weigeren een werkboom met wijzigingen. Houd HEAD
+  gelijk tot ze klaar zijn. Na herstel selecteer je op de herstel-diff (`verify-select.sh <commit vóór
   herstel>`) en draai je ook het gefaalde script.
 - Een wijziging van alleen lege regels of commentaarregels in shell, Python, Dockerfile of
   YAML selecteert niets extra.
