@@ -2,7 +2,6 @@
 
 import json
 import logging
-import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -387,7 +386,9 @@ class FigureRunResponse(BaseModel):
     """De laatst gestarte figure-run van een document (documentcijfers): status, aantallen
     geaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI
     (zonder inhoud; bij Claude leeg). Aantallen leeg tijdens `bezig` en bij `mislukt`. De
-    provider staat vast vanaf de start; het model alleen na een uitgevoerde beurt."""
+    provider staat vast vanaf de start; het model alleen na een uitgevoerde beurt.
+    `redelivered_observation_ids` noemt bestaande waarnemingen die identiek opnieuw zijn
+    geleverd, met behoud van hun oorspronkelijke bewijs."""
 
     id: UUID
     status: FigureRunStatus
@@ -401,6 +402,7 @@ class FigureRunResponse(BaseModel):
     rejected: int | None
     rejections: list[FigureRejectionResponse]
     items: list[str]
+    redelivered_observation_ids: list[UUID]
 
 
 class ReportPeriodResponse(BaseModel):
@@ -1093,47 +1095,20 @@ def openapi_document() -> dict[str, Any]:
     return build_app(Runtime(placeholder), auth).openapi()
 
 
-class _InterruptedFigureRuns:
-    """Sluit na de start van het API-proces de figure-runs van een weggevallen vorig proces
-    af (één API-proces): bij de start en, zolang dat niet lukte, opnieuw vóór elk verzoek
-    aan Documenten. Een onbereikbare database houdt de start niet tegen; na haar herstel
-    lukt het bij het eerstvolgende verzoek. Alleen runs van vóór de start van dit proces
-    worden `mislukt`; een run van dit proces blijft lopen."""
-
-    def __init__(self, runtime: Runtime) -> None:
-        self._runtime = runtime
-        self._booted: datetime | None = None
-        self._done = False
-        self._lock = threading.Lock()
-
-    def start(self) -> None:
-        self._booted = datetime.now(UTC)
-        self.ensure()
-
-    def ensure(self) -> None:
-        if self._done or self._booted is None:
+def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
+    def recover_figure_runs() -> None:
+        try:
+            count = runtime.figure_run_recovery.recover(runtime.evidence, datetime.now(UTC))
+        except Exception as error:
+            logger.warning("Onderbroken figure-runs niet afgesloten: %s", type(error).__name__)
             return
-        with self._lock:
-            if self._done:
-                return
-            try:
-                count = use_cases.interrupt_figure_runs(
-                    self._runtime.evidence, self._booted, datetime.now(UTC)
-                )
-            except Exception as error:
-                logger.warning("Onderbroken figure-runs niet afgesloten: %s", type(error).__name__)
-                return
-            self._done = True
         if count:
             logger.info("Onderbroken figure-runs afgesloten: %d", count)
 
-
-def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
-    interrupted = _InterruptedFigureRuns(runtime)
-
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        await run_in_threadpool(interrupted.start)
+        runtime.figure_run_recovery.start(datetime.now(UTC))
+        await run_in_threadpool(recover_figure_runs)
         yield
         runtime.dispose()
 
@@ -1149,8 +1124,8 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_backups_router(runtime, access))
     app.include_router(_reporting_identity_router(runtime, access))
     app.include_router(_company_data_router(runtime, access))
-    # Documenten toont en start figure-runs: daar telt een afgesloten vorige run.
-    recover = [Depends(interrupted.ensure)]
+    # Herstel de runstatus vóór Documenten haar leest of een nieuwe run start.
+    recover = [Depends(recover_figure_runs)]
     app.include_router(_documents_router(runtime, access), dependencies=recover)
     app.include_router(_document_url_router(runtime, access))
     app.include_router(_report_search_router(runtime, access))
@@ -1763,6 +1738,7 @@ def _extract_in_background(
             document_id,
             extraction,
             lambda: datetime.now(UTC),
+            recovery=runtime.figure_run_recovery,
         )
     except Exception as error:
         logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)
@@ -1772,7 +1748,7 @@ def _figures_in_background(
     runtime: Runtime, security_id: UUID, document_id: UUID, run_id: UUID
 ) -> None:
     """Achtergrondtaak na het antwoord, zoals `_extract_in_background`: een fout wordt
-    `mislukt`; alleen als ook dat niet lukt, blijft de status `bezig`. Alleen het fouttype
+    `mislukt`, zo nodig bij het volgende verzoek aan Documenten. Alleen het fouttype
     in het logboek, nooit documenttekst of uitvoer van de CLI."""
     try:
         use_cases.run_figure_run(
@@ -1783,6 +1759,7 @@ def _figures_in_background(
             document_id,
             run_id,
             lambda: datetime.now(UTC),
+            recovery=runtime.figure_run_recovery,
         )
     except Exception as error:
         logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)

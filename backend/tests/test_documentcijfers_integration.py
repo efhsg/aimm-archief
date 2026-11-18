@@ -17,7 +17,7 @@ waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -29,7 +29,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import Connection, create_engine, text
 from sqlalchemy.exc import OperationalError
 from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
 
@@ -204,6 +204,7 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
         UUID(document_id),
         stale.id,
         lambda: datetime.now(UTC),
+        recovery=runtime.figure_run_recovery,
     )
     assert result is None
     assert _automatic(runtime, security_id) == before
@@ -320,6 +321,9 @@ def test_lease_definitie_identiek_opnieuw_geleverd_telt_onder_de_nieuwe_versie(
     monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
     reader.script += [_values(_lease()), _values()]
     _reread(client, security_id, document_id)
+    assert _figures(client, security_id, document_id)["redelivered_observation_ids"] == [
+        str(first.id)
+    ]
     _reread(client, security_id, document_id)
     assert _figures(client, security_id, document_id)["status"] == "gereed"
     (kept,) = _automatic(runtime, security_id)
@@ -463,11 +467,20 @@ def test_lease_definitie_bulk_en_losse_herlezing_delen_de_modelwachtrij(
         document_id: UUID,
         run_id: UUID,
         clock: use_cases.Clock,
+        *,
+        recovery: use_cases.FigureRunRecovery,
     ) -> FigureRun | None:
         if str(document_id) == second["id"]:
             single_queued.set()
         return run(
-            open_securities, open_evidence, figure_reader, security_id, document_id, run_id, clock
+            open_securities,
+            open_evidence,
+            figure_reader,
+            security_id,
+            document_id,
+            run_id,
+            clock,
+            recovery=recovery,
         )
 
     monkeypatch.setattr(reader, "read", read)
@@ -545,6 +558,7 @@ def _run(runtime: Runtime, security_id: UUID, document_id: str, run_id: UUID) ->
         UUID(document_id),
         run_id,
         lambda: datetime.now(UTC),
+        recovery=runtime.figure_run_recovery,
     )
 
 
@@ -610,6 +624,97 @@ def test_lease_definitie_na_een_herstart_blokkeren_open_runs_niet(
     assert _run(runtime, security_id, document_id, stuck.id) is None
     assert len(reader.requests) == asked + 3
     assert [o.concept for o in _automatic(runtime, security_id)] == ["leaseaflossingen"]
+
+
+@contextmanager
+def _refuse_test_database_connections(control: Connection) -> Iterator[None]:
+    # Alleen de beheerverbinding blijft open, zodat de test ook bij een fout kan herstellen.
+    control.execute(text("ALTER DATABASE aimm_test CONNECTION LIMIT 0"))
+    try:
+        stopped = control.scalars(
+            text(
+                "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
+                "WHERE datname = 'aimm_test' AND pid <> pg_backend_pid()"
+            )
+        ).all()
+        assert stopped and all(stopped)
+        yield
+    finally:
+        control.execute(text("ALTER DATABASE aimm_test CONNECTION LIMIT -1"))
+
+
+def test_lease_definitie_herstelt_actieve_bulk_na_databaseuitval(  # noqa: PLR0915 — één tijdlijn, één API
+    test_database_url: str,
+    runtime: Runtime,
+    reader: ScriptedReader,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    path = _documents(security_id)
+    origin = _HEADERS | {"Origin": "http://aimm-test.localhost"}
+    reading, release = Event(), Event()
+    requests: list[UUID] = []
+    outages: list[str] = []
+
+    def read(request: FigureRequest) -> FigureReading:
+        requests.append(request.run_id)
+        reading.set()
+        assert release.wait(10)
+        return _values(_sales())
+
+    @contextmanager
+    def observe[T](transaction: AbstractContextManager[T], name: str) -> Iterator[T]:
+        try:
+            with transaction as api:
+                yield api
+        except OperationalError:
+            outages.append(name)
+            raise
+
+    open_evidence, open_securities = runtime.evidence, runtime.securities
+    engine = create_engine(test_database_url, hide_parameters=True, isolation_level="AUTOCOMMIT")
+    try:
+        with _client(runtime) as client, engine.connect() as control:
+            reader.script.extend([_values(), _values()])
+            _upload(client, security_id, _TEXT)
+            _upload(client, security_id, _LEASE_TEXT)
+            monkeypatch.setattr(reader, "read", read)
+            monkeypatch.setattr(runtime, "evidence", lambda: observe(open_evidence(), "evidence"))
+            monkeypatch.setattr(
+                runtime, "securities", lambda: observe(open_securities(), "securities")
+            )
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                bulk = pool.submit(client.post, f"{path}/figures", headers=origin)
+                assert reading.wait(10)
+                figures = [d["figures"] for d in client.get(path, headers=_HEADERS).json()]
+                assert [run["status"] for run in figures] == ["bezig", "bezig"]
+                try:
+                    with _refuse_test_database_connections(control):
+                        release.set()
+                        assert bulk.result(timeout=20).status_code == 202
+                        # Resultaatopslag, foutregistratie en beide pogingen van de tweede run.
+                        assert outages == ["evidence", "securities", "securities", "securities"]
+                        assert client.get(path, headers=_HEADERS).status_code == 503
+                finally:
+                    release.set()
+
+            assert requests == [UUID(figures[0]["id"])]
+            documents = client.get(path, headers=_HEADERS).json()
+            assert [(d["figures"]["id"], d["figures"]["status"]) for d in documents] == [
+                (run["id"], "mislukt") for run in figures
+            ]
+            assert all(d["extraction"]["status"] == "gereed" for d in documents)
+            assert not _automatic(runtime, security_id)
+
+            single = client.post(f"{path}/{documents[0]['id']}/figures", headers=origin)
+            again = client.post(f"{path}/figures", headers=origin)
+            assert single.status_code == again.status_code == 202
+            assert requests == [
+                UUID(run["id"]) for run in [figures[0], single.json(), *again.json()]
+            ]
+    finally:
+        engine.dispose()
 
 
 def test_lease_definitie_ingetrokken_rapport_levert_geen_nieuwe_waarde(

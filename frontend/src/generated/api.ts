@@ -1388,6 +1388,8 @@ export interface components {
          *     geaccepteerde en afgewezen waarden met de redenen, en de soorten uitvoer van de CLI
          *     (zonder inhoud; bij Claude leeg). Aantallen leeg tijdens `bezig` en bij `mislukt`. De
          *     provider staat vast vanaf de start; het model alleen na een uitgevoerde beurt.
+         *     `redelivered_observation_ids` noemt bestaande waarnemingen die identiek opnieuw zijn
+         *     geleverd, met behoud van hun oorspronkelijke bewijs.
          */
         FigureRunResponse: {
             /**
@@ -1426,6 +1428,8 @@ export interface components {
             rejections: components["schemas"]["FigureRejectionResponse"][];
             /** Items */
             items: string[];
+            /** Redelivered Observation Ids */
+            redelivered_observation_ids: string[];
         };
         /**
          * FilingCheck

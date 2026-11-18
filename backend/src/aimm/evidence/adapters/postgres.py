@@ -165,7 +165,9 @@ _FIGURE_RUN_JSON = (
     "'provider', f.provider, 'started_at', f.started_at, 'finished_at', f.finished_at, "
     "'reason', f.reason, "
     "'cli_version', f.cli_version, 'model', f.model, 'accepted', f.accepted, "
-    "'rejected', f.rejected, 'rejections', f.rejections, 'items', f.items)"
+    "'rejected', f.rejected, 'rejections', f.rejections, 'items', f.items, "
+    "'redelivered_observation_ids', ARRAY(SELECT r.observation_id "
+    "FROM evidence.figure_redeliveries r WHERE r.run_id = f.id ORDER BY r.observation_id))"
 )
 _LATEST_FIGURE_RUN = (
     f"(SELECT {_FIGURE_RUN_JSON} FROM evidence.figure_runs f WHERE f.document_id = d.id "  # noqa: S608 — vaste tekst
@@ -304,6 +306,7 @@ def _to_figure_run(value: Mapping[str, Any]) -> FigureRun:
             for r in value["rejections"]
         ),
         items=tuple(value["items"]),
+        redelivered_observation_ids=tuple(UUID(i) for i in value["redelivered_observation_ids"]),
     )
 
 
@@ -1663,6 +1666,17 @@ class PostgresEvidenceStore:
                 "WHERE status = 'bezig' AND started_at < :before RETURNING id"
             ),
             {"now": now, "before": started_before},
+        ).all()
+        return len(rows)
+
+    def fail_abandoned_figure_runs(self, run_ids: set[UUID], now: datetime) -> int:
+        rows = self._session.execute(
+            text(
+                "UPDATE evidence.figure_runs SET status = 'mislukt', finished_at = :now, "
+                "reason = 'uitkomst niet vastgelegd' "
+                "WHERE status = 'bezig' AND id = ANY(:ids) RETURNING id"
+            ),
+            {"now": now, "ids": list(run_ids)},
         ).all()
         return len(rows)
 

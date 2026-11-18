@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 from aimm.application.config import AiSettings, EodhdSettings, Settings
-from aimm.application.use_cases import Dossier
+from aimm.application.use_cases import Dossier, FigureRunRecovery
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresNotesStore
@@ -137,6 +137,7 @@ class Runtime:
         # figure-run, buiten een transactie (use_cases.run_figure_run); alleen de
         # paginatekst gaat mee.
         self.figure_reader = figures or figure_reader(settings, ai or AiSettings())
+        self.figure_run_recovery = FigureRunRecovery()
         # Rapporten zoeken: één beurt met alleen de zoektool van de provider per zoekrun,
         # buiten een transactie (use_cases.run_report_search); de documenten haalt AIMM zelf
         # op via de webbron.

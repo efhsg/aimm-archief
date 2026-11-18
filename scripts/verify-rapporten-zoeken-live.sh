@@ -14,10 +14,9 @@
 #    -kwartaal open.
 # 2. Start met Codex "Rapporten zoeken" via de API in het zoekdossier en wacht op de zoekrun,
 #    de extracties en de figure-runs van de toegevoegde documenten (hoogstens twee uur).
-# 3. Toont per kandidaat URL, periode en uitkomst, en per figure-run status en aantallen, en
-#    toetst elke toegevoegde kandidaat in het zoekdossier: voor 2025-Q1 tot en met 2025-Q4
-#    het vastgelegde bedrag en de pagina van resultaat_voor_belasting, anders een geslaagde
-#    figure-run.
+# 3. Toont per kandidaat URL, periode en uitkomst. Toetst in het zoekdossier de figure-run
+#    en elk actief kwartaalbedrag van resultaat_voor_belasting waarvoor een referentiewaarde
+#    is vastgelegd. Bij het gevraagde kwartaal controleert de proef ook de vindplaats.
 # 3b. Een gevraagd kwartaal zonder passende kandidaat krijgt een gerichte vervolgzoekopdracht
 #    die geprobeerde URL's uitsluit; ook die kandidaten worden in het zoekdossier getoetst.
 #    Hoogstens twee kwartalen, twee zoekbeurten en drie URL's per kwartaal.
@@ -137,12 +136,12 @@ with urllib.request.urlopen(request, timeout=10) as answer:
 #   zoekdossier maakt het zoekdossier aan: "ZOEKDOSSIER|<effect-id>"
 #   toetsen <verwachtingen> (zoekdossier) per toegevoegde kandidaat van de zoekrun
 #              "PROEF|<periode>|passend of afgewezen|<document-id>|<url>|zoekrun"
-#   aanvullen <kwartaal> <geprobeerde URL's> <verwacht bedrag en pagina, of leeg>
+#   aanvullen <kwartaal> <geprobeerde URL's> <verwachtingen>
 #              (zoekdossier) per zoekbeurt "VERVOLG|<provider>|<cli-versie>|<model>|<reden>" en
 #              per geprobeerde URL "PROEF|<kwartaal>|<uitkomst>|<document-id>|<url>|<reden>";
 #              stopt na de eerste passende proef
-#   overnemen <periode> <document-id in het zoekdossier> <url> <verwacht bedrag en pagina, of
-#              leeg> <effect-id van het zoekdossier>
+#   overnemen <periode> <document-id in het zoekdossier> <url> <verwachtingen>
+#              <effect-id van het zoekdossier>
 #              voegt de URL met hetzelfde brontype aan het dossier toe; per lezing de RUN-regel,
 #              per herlezing "HERLEZING|<periode>|<document-id>|<url>|<reden>" en na een
 #              passende lezing "KANDIDAAT|<periode>|toegevoegd|<document-id>|<url>|overname"
@@ -185,9 +184,12 @@ def wait_for_figures(document_id, deadline, at=None):
             return run
         time.sleep(15)
     return None
-def matches_quarter(document_id, run, label, expected, at=None):
-    # Elke actieve automatische waarde van dit document voor dit kwartaal komt uit deze run
-    # en heeft het verwachte bedrag en de pagina; een oudere afwijkende telt dus mee.
+def expected_quarters(text):
+    return {period: (amount, page) for period, amount, page in map(str.split, text.splitlines())}
+def delivered_by(run, observation):
+    return (observation["figure"]["run_id"] == run["id"]
+        or observation["id"] in run["redelivered_observation_ids"])
+def fits(document_id, run, label, expectations, at=None):
     if run is None or run["status"] != "gereed":
         return False
     status, body = call("GET", "/confirmation", at=at)
@@ -195,15 +197,19 @@ def matches_quarter(document_id, run, label, expected, at=None):
         sys.exit("bevestiging niet gelezen: HTTP " + str(status))
     values = [o for row in body["rows"] if row["concept"] == "resultaat_voor_belasting"
         for value in row["values"] if (o := automatic(value)) is not None
-        and o["document_id"] == document_id and o["period_label"] == label]
-    return bool(values) and all(o["figure"]["run_id"] == run["id"] for o in values) and (
-        not expected or all(
-        [plain(o["value"]), str(o["position"])] == expected and o["currency"] == "EUR"
-        for o in values))
-def fits(document_id, run, label, expected, at=None):
-    if expected:
-        return matches_quarter(document_id, run, label, expected, at=at)
-    return run is not None and run["status"] == "gereed"
+        and o["document_id"] == document_id and o["period_kind"] == "kwartaal"
+        and o["period_label"] in expectations]
+    if label in expectations and not any(o["period_label"] == label for o in values):
+        return False
+    for observation in values:
+        period = observation["period_label"]
+        amount, page = expectations[period]
+        # Een vergelijkend cijfer kan in dit document op een andere pagina staan.
+        if (not delivered_by(run, observation) or plain(observation["value"]) != amount
+                or observation["currency"] != "EUR"
+                or (period == label and str(observation["position"]) != page)):
+            return False
+    return True
 if command == "kwartalen":
     status, body = call("GET", "/fiscal-calendar")
     proposals = body["quarter_proposals"]
@@ -250,14 +256,13 @@ elif command == "zoekdossier":
         sys.exit("zoekdossier niet aangemaakt: HTTP " + str(status) + " " + json.dumps(probe))
     line("ZOEKDOSSIER", probe["id"])
 elif command == "toetsen":
-    expectations = {e[0]: e[1:] for e in map(str.split, sys.argv[3].splitlines()) if e}
+    expectations = expected_quarters(sys.argv[3])
     _, search = call("GET", "/report-searches/latest")
     _, documents = call("GET", "/documents")
     runs = {d["id"]: d["figures"] for d in documents}
     for c in search["candidates"]:
         if c["outcome"] == "toegevoegd":
-            passed = fits(c["document_id"], runs.get(c["document_id"]), c["period"],
-                expectations.get(c["period"], []))
+            passed = fits(c["document_id"], runs.get(c["document_id"]), c["period"], expectations)
             line("PROEF", c["period"], "passend" if passed else "afgewezen", c["document_id"],
                 c["url"], "zoekrun")
 elif command == "aanvullen":
@@ -265,7 +270,8 @@ elif command == "aanvullen":
     from aimm.application.bootstrap import report_finder
     from aimm.application.config import Settings, load_ai_settings
     from aimm.evidence.contracts import ReportPeriod, ReportSearchRequest
-    label, tried, expected = sys.argv[3], set(sys.argv[4].splitlines()), sys.argv[5].split()
+    label, tried = sys.argv[3], set(sys.argv[4].splitlines())
+    expectations = expected_quarters(sys.argv[5])
     _, calendar = call("GET", "/fiscal-calendar")
     (period,) = [p for p in calendar["calendar"] if p["label"] == label]
     request = ReportSearchRequest("Koninklijke Ahold Delhaize N.V.", "NL0011794037",
@@ -291,7 +297,7 @@ elif command == "aanvullen":
                 line("PROEF", label, "overgeslagen", trial.get("id"), c.url, "HTTP " + str(status))
                 continue
             run = wait_for_figures(trial["id"], deadline)
-            if not fits(trial["id"], run, label, expected):
+            if not fits(trial["id"], run, label, expectations):
                 line("PROEF", label, "afgewezen", trial["id"], c.url,
                     "geen passend kwartaalresultaat")
                 continue
@@ -300,9 +306,13 @@ elif command == "aanvullen":
         if urls == 3 or time.monotonic() >= deadline:
             break
 elif command == "overnemen":
-    label, trial_id, url, expected = sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6].split()
-    _, trials = call("GET", "/documents", at=root + "/" + sys.argv[7])
+    label, trial_id, url = sys.argv[3:6]
+    expectations = expected_quarters(sys.argv[6])
+    search_dossier = root + "/" + sys.argv[7]
+    _, trials = call("GET", "/documents", at=search_dossier)
     (trial,) = [d for d in trials if d["id"] == trial_id]
+    if not fits(trial_id, trial["figures"], label, expectations, at=search_dossier):
+        sys.exit("kandidaat " + url + " voldoet niet aan de proef")
     status, added = call("POST", "/documents/url", {"url": url, "source_type": trial["source_type"]})
     if status != 201:
         line("KANDIDAAT", label, "overgeslagen", added.get("id"), url, "HTTP " + str(status))
@@ -313,7 +323,7 @@ elif command == "overnemen":
         if run is not None:
             line("RUN", added["id"], run["id"], run["status"], run["accepted"], run["rejected"],
                 run["reason"])
-        if fits(added["id"], run, label, expected):
+        if fits(added["id"], run, label, expectations):
             line("KANDIDAAT", label, "toegevoegd", added["id"], url, "overname")
             sys.exit(0)
         if reading == 2:
@@ -326,6 +336,8 @@ elif command == "overnemen":
     sys.exit("de lezing van " + url + " in het dossier blijft afwijken van de proef")
 elif command == "waarden":
     status, body = call("GET", "/confirmation")
+    _, documents = call("GET", "/documents")
+    runs = {d["id"]: d["figures"] for d in documents}
     for row in body["rows"]:
         period = row["period"]["label"] if row["period"] else row["on_date"]
         line("REGEL", row["concept"], period, row["status"], "ja" if row["usable"] else "nee")
@@ -336,7 +348,10 @@ elif command == "waarden":
             line("BRONWAARDE", row["concept"], period, value["source"], plain(value["value"]))
             observation = automatic(value)
             if observation is not None:
-                line("WAARDE", observation["document_id"], observation["figure"]["run_id"],
+                document_id = observation["document_id"]
+                run = runs.get(document_id)
+                run_id = run["id"] if run and delivered_by(run, observation) else observation["figure"]["run_id"]
+                line("WAARDE", document_id, run_id,
                     observation["concept"], observation["period_label"], plain(observation["value"]),
                     observation["currency"], "p. " + str(observation["position"]))
 '
@@ -453,8 +468,7 @@ for period in $missing; do
     begin "Gerichte vervolgzoekopdracht voor $period (geen passende kandidaat)"
     tried=$(printf '%s\n' "$search_out" | sed -n -e 's/^KANDIDAAT|[^|]*|[^|]*|[^|]*|\([^|]*\)|.*$/\1/p' \
         -e 's/^PROEF|[^|]*|[^|]*|[^|]*|\([^|]*\)|.*$/\1/p')
-    expected=$(printf '%s\n' "$quarter_expectations" | awk -v p="$period" '$1 == p { print $2, $3 }')
-    zoek aanvullen "$period" "$tried" "$expected"
+    zoek aanvullen "$period" "$tried" "$quarter_expectations"
     grep -E '^(VERVOLG|PROEF)\|' "$out" | stamp
     search_out=$(printf '%s\n' "$search_out"; grep -E '^PROEF\|' "$out" || true)
 done
@@ -464,8 +478,7 @@ begin "Passende kandidaten overnemen in het dossier en daar opnieuw toetsen"
 printf '%s\n' "$search_out" | grep '^PROEF|[^|]*|passend|' | awk -F '|' '!seen[$5]++' >"$out.passend"
 dossier_out=
 while IFS='|' read -r _ period _ trial url _; do
-    expected=$(printf '%s\n' "$quarter_expectations" | awk -v p="$period" '$1 == p { print $2, $3 }')
-    api overnemen "$period" "$trial" "$url" "$expected" "$search_id"
+    api overnemen "$period" "$trial" "$url" "$quarter_expectations" "$search_id"
     grep -E '^(RUN|HERLEZING|KANDIDAAT)\|' "$out" | stamp
     dossier_out=$(printf '%s\n' "$dossier_out"; grep -E '^(RUN|KANDIDAAT)\|' "$out" || true)
 done <"$out.passend"

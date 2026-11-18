@@ -640,7 +640,9 @@ class FigureRun:
     `rejections` geeft per afgewezen voorstel de reden. `items` zijn de soorten uitvoer die
     de CLI meldde (bijvoorbeeld `agent_message`), zonder inhoud: een toolaanroep zou er als
     eigen soort in staan; bij Claude altijd leeg. Leeg tijdens `bezig`. `provider` staat vast
-    vanaf de start; `model` alleen na een uitgevoerde beurt."""
+    vanaf de start; `model` alleen na een uitgevoerde beurt.
+    `redelivered_observation_ids` bevat de bestaande waarnemingen die deze run identiek
+    leverde. Hun oorspronkelijke run en vindplaats blijven bewaard."""
 
     id: UUID
     document_id: UUID
@@ -655,6 +657,7 @@ class FigureRun:
     rejected: int | None = None
     rejections: tuple[FigureRejection, ...] = ()
     items: tuple[str, ...] = ()
+    redelivered_observation_ids: tuple[UUID, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

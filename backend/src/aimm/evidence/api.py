@@ -558,6 +558,10 @@ class _EvidenceStore(Protocol):
         "onderbroken door een herstart"; geeft het aantal."""
         ...
 
+    def fail_abandoned_figure_runs(self, run_ids: set[UUID], now: datetime) -> int:
+        """Sluit alleen de aangeduide runs af die nog op `bezig` staan."""
+        ...
+
     def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
         """De automatische waarnemingen van dit document die alleen onder een oudere
         catalogusversie dan run `run_id` gelezen zijn: hun eigen run en elke run die haar
@@ -2145,6 +2149,10 @@ class Evidence:
         uitkomst schrijft niets meer. Een run van dit proces blijft staan, dus herhalen is
         veilig. Geeft het aantal."""
         return self._store.interrupt_figure_runs(started_before, now)
+
+    def fail_abandoned_figure_runs(self, run_ids: set[UUID], now: datetime) -> int:
+        """Registreer alleen de status van afgebroken runs, zonder hun waarnemingen te wijzigen."""
+        return self._store.fail_abandoned_figure_runs(run_ids, now) if run_ids else 0
 
     def figure_request(  # noqa: PLR0911, PLR0913, PLR0917 — invoer expliciet, reden per weigering
         self,
