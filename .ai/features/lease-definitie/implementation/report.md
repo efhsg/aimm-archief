@@ -1,6 +1,74 @@
 # Verslag lease-definitie
 
-## Herstel R5
+## Herstel R6
+
+Branch `delivery/run-169-lease-definitie`. De code is gecontroleerd op `75ae879`.
+De [bevroren spec](../spec.md) is niet gewijzigd. Er is geen betaalde live-proef gestart.
+
+### Oorzaken, wijzigingen en regressiebewijs
+
+| Bevinding | Oorzaak en herstel | Waargenomen regressiebewijs |
+|---|---|---|
+| R6-F1 | De lifespan probeerde onderbroken runs één keer af te sluiten. Was PostgreSQL toen onbereikbaar, dan kwam er geen tweede poging en bleven de runs op `bezig`. Nu legt het API-proces zijn starttijd vast. Zolang het afsluiten niet gelukt is, probeert een dependency op de routers van Documenten het vóór elk verzoek opnieuw. De opslag zet alleen runs op `mislukt` die vóór die starttijd begonnen (`started_at < :before`). Een run van het huidige proces blijft dus lopen, en herhalen is veilig. De toegangscontrole blijft vóór de dependency liggen, in de middleware. De frontend is ongewijzigd: na het herladen leest de pagina Documenten, en dat sluit de oude runs af. | `test_lease_definitie_na_een_herstart_blokkeren_open_runs_niet`, nu met database-uitval. Een run van het vorige proces staat op `bezig`. De nieuwe app start terwijl de database onbereikbaar is: de lijst geeft 503. Na het herstel start eerst een run van dit proces. Het eerstvolgende verzoek toont dan de oude run als `mislukt` ("onderbroken door een herstart"), terwijl de nieuwe run op `bezig` blijft en daarna `gereed` wordt. Daarna start "Alle cijfers opnieuw lezen" weer (202) en eindigt op `gereed`. Een late uitkomst van de oude run schrijft niets. Op de oude productiecode faalt de test: de oude run blijft `bezig`. |
+| R6-F2 | Alleen een figure-run van hetzelfde document kan een automatische waarde intrekken; dat is een beschermde invariant. Een document met een afgewezen bedrag in het dossier blijft daarom actief en geeft een conflict. R5 beschermde alleen de vervolgkandidaten. Nu loopt "Rapporten zoeken" in een zoekdossier: dezelfde ondernemingsnaam, de echte ISIN en dezelfde kalender, zonder ESEF of EODHD. Zonder documenten zijn alle tien kalenderperioden open, net als in het dossier, dus de zoekvraag is gelijk. Het dossier krijgt de proef-ISIN `NLAIMPROEF17`, want een ISIN is uniek. Elke kandidaat, uit de zoekrun of uit een vervolgzoekbeurt, wordt in het zoekdossier getoetst (`toetsen`, `aanvullen`). Alleen een passende kandidaat komt in het dossier (`overnemen`) en wordt daar opnieuw getoetst. Wijkt die tweede lezing af, dan leest de documentroute "Cijfers opnieuw lezen" hem hoogstens twee keer opnieuw. Een lezing met het juiste bedrag vervangt de afwijkende waarde ("vervangen"). `matches_quarter` eist nu dat elke actieve automatische waarde van het document voor dat kwartaal uit de laatste run komt. Blijft de lezing afwijken, dan faalt de proef met een reden. De begrenzing (2 kwartalen, 2 zoekbeurten, 3 URL's), alle leasecontroles en de aansluiting op het ESEF-jaar zijn ongewijzigd. | Zie de terugspeling hieronder. |
+
+**Terugspeling R6-F2 met de echte bevestigingsberekening.** `artifacts/lease_r6_replay_test.py`
+draait de ingebedde API-hulp van het script tegen de echte API en PostgreSQL, voor de oude
+scriptversie (`be18f4c`) en de nieuwe. De zoek-CLI, de webbron en de modellezer zijn
+nagebootst, zonder echte requests. Een jaardocument levert Q1 723, Q3 748, Q4 733 en het jaar
+2.895, als jaaranker. Het juiste Q2-bericht toont 691 (Q2 2025) en 1.414 (H1 2025).
+
+| Scenario | Oud | Nieuw |
+|---|---|---|
+| Eerste zoekrun levert voor 2025-Q2 een bericht met 812; een vervolgzoekbeurt vindt 691 | 812 en 691 beide actief, `REGEL\|resultaat_voor_belasting\|2025-Q2\|conflict\|nee`. `quarter_run` koos wel de juiste run. | `PROEF\|2025-Q2\|afgewezen\|…ahold-h1-2025.txt\|zoekrun`, daarna `passend` en `KANDIDAAT\|2025-Q2\|toegevoegd\|…\|overname`. In het dossier staat alleen 691 actief; Q1 tot en met Q4 zijn `leidend\|ja`. |
+| Tweede lezing na overname neemt de H1-kolom (1.414), de herlezing 691 | De hulp stopt met "wijkt af van de proef"; 1.414 blijft actief, Q1 tot en met Q4 `nee`. | `HERLEZING\|2025-Q2\|…`, daarna `KANDIDAAT … overname`. 1.414 is ingetrokken met reden "vervangen", alleen 691 is actief; Q1 tot en met Q4 `leidend\|ja`. |
+| Ook elke herlezing neemt 1.414 | — | Na twee herlezingen stopt de hulp met "blijft afwijken van de proef" (exit 1). Zie de resterende gaten. |
+
+### Gewijzigde bestanden
+
+- `backend/src/aimm/application/http.py`
+- `backend/src/aimm/application/use_cases.py`
+- `backend/src/aimm/evidence/api.py`
+- `backend/src/aimm/evidence/adapters/postgres.py`
+- `backend/tests/test_documentcijfers_integration.py`
+- `scripts/verify-rapporten-zoeken-live.sh`
+- `.ai/features/lease-definitie/implementation/report.md`
+
+### Controles
+
+| Commando | Exit | Log | Uitkomst |
+|---|---:|---|---|
+| `sh scripts/verify-select.sh be18f4c` | 0 | `artifacts/lease-r6-select.log` | `check.sh`, integratiesuite en `verify-f2.6.sh` geselecteerd. |
+| `sh artifacts/lease-r6-pytest.sh tests/test_documentcijfers_integration.py -q -k herstart` op de oude productiecode | 1 | `artifacts/lease-r6-pytest-20261118T032915Z.log` | `1 failed`: de oude run bleef `bezig` na databaseherstel. |
+| Zelfde, op `8cdd3f0` | 0 | `artifacts/lease-r6-pytest-20261118T032840Z.log` | `1 passed`. |
+| `sh artifacts/lease-r6-replay.sh` | 0 | `artifacts/lease-r6-replay-20261118T033455Z.log` | `5 passed`, uitvoer als in de tabel hierboven. Wegwerpproject en tijdelijke kopieën opgeruimd. |
+| `sh artifacts/lease-r6-pytest.sh tests/test_documentcijfers_integration.py tests/test_identity_integration.py -q` op `75ae879` | 0 | `artifacts/lease-r6-pytest-20261118T033605Z.log` | `22 passed in 27.04s`. |
+| `sh scripts/check.sh` op `75ae879` | 0 | `artifacts/lease-r6-check.log` | `LAAG 1 GESLAAGD`: mypy zonder fouten in 123 bestanden, 424 unit-tests geslaagd, 10 importcontracten gehouden, API-typen actueel. |
+| `sh scripts/verify-f2.6.sh` op `75ae879` | 0 | `artifacts/verify-f2.6-20261118T033605Z.log` | `F2.6 VERIFICATIE GESLAAGD`, 4 leveranciersrequests voor de import en geen extra bij lokaal lezen. |
+| `uv run --locked ruff format`, `ruff check --fix .`, `mypy` (backend) | 0 | uitvoer in deze sessie | Geen bevindingen. |
+| `sh -n` en Python-parse van de drie ingebedde helpers; de shellregels voor ontbrekende kwartalen en overname op nagebootste uitvoer | 0 | uitvoer in deze sessie | Syntaxis geldig; een afgewezen kwartaal wordt een vervolgkwartaal, en dezelfde URL wordt één keer overgenomen. |
+
+De volledige integratiesuite draait de server in de lus.
+
+### Resterende acceptatiegaten
+
+- Meetbare acceptatie 4 staat open. Er is in R6 geen betaalde live-proef gestart. Het
+  zoekdossier en de overname zijn alleen in de terugspeling aangetoond.
+- Blijft het model in het dossier na twee herlezingen afwijken, dan blijft dat bedrag in het
+  wegwerpdossier actief en faalt de proef met een reden. Zonder een nieuwe figure-run van
+  hetzelfde document kan geen route een automatische waarde intrekken (beschermde invariant).
+- Elke kandidaat kost nu een extra figure-run: één in het zoekdossier en één in het
+  dossier, plus hoogstens twee herlezingen bij een afwijking. Dat verlengt de live-proef.
+- Het dossier van de live-proef heeft de proef-ISIN `NLAIMPROEF17`; de echte ISIN staat op het
+  zoekdossier. Met `--keep` ziet de eigenaar dat in het dossier.
+- De knop en de status per document zijn nog niet in de browser beoordeeld.
+
+Zelfcontrole: 1 punt hersteld (Correct: de terugspeling pakte de PROEF-regels verkeerd uit;
+het script zelf was niet geraakt).
+
+---
+
+## Eerder verslag — herstel R5
 
 Branch `delivery/run-169-lease-definitie`. De code is gecontroleerd op `c2a0140`.
 De [bevroren spec](../spec.md) is niet gewijzigd. Er is geen betaalde live-proef gestart.
