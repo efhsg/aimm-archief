@@ -252,7 +252,16 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   }, [dirty]);
 
   // Een handeling die het open blok sluit of vervangt: bij onopgeslagen invoer eerst de vraag.
+  // Tijdens de opslag van het open blok geen Verwerpen: de server kan de invoer nog vastleggen.
   function guard(action: () => void) {
+    if (saving?.busy && saving.opened === opened) {
+      setAsk({
+        label: "Opslag loopt",
+        text: "Dit blok wordt opgeslagen. Wacht tot de opslag klaar is; daarna sluit het blok vanzelf.",
+        cancel: "Blijven",
+      });
+      return;
+    }
     if (!dirty) { action(); return; }
     setAsk({
       label: "Niet opgeslagen invoer",

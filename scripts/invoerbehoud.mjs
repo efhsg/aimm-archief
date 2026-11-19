@@ -8,7 +8,8 @@
 // 3. een open waarnemingsblok onder Nodig verhuist naar Aanvullend als een nieuw bevestigd
 //    boekjaar zijn jaarstand aanvullend maakt (R6-F2), en houdt zijn invoer; gebeurt dat
 //    tijdens het opslaan, dan loopt de opslag door, blijft het blok bezet en verwerkt de
-//    server precies één opslagverzoek (R7-F1).
+//    server precies één opslagverzoek (R7-F1); Sluiten biedt dan vóór en na het verhuizen geen
+//    Verwerpen, en de waarneming staat daarna eenmaal onder Aanvullend (R8-F1).
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -323,6 +324,18 @@ async function regroup(page) {
   await block.getByRole("button", { name: "Opslaan", exact: true }).click();
   await expect(block.getByRole("button", { name: "Bezig…", exact: true })).toBeDisabled(timeout);
   await expect.poll(() => posts.length, timeout).toBe(1);
+  // Sluiten tijdens de opslag: geen Verwerpen, alleen Blijven; het blok houdt zijn invoer.
+  const noDiscard = async (table) => {
+    // Onder Aanvullend valt de regel buiten Toon; dan sluit de knop in de melding van het blok.
+    await table.getByRole("button", { name: "Sluiten", exact: true }).click();
+    const question = page.getByRole("dialog", { name: "Opslag loopt", exact: true });
+    await expect(question).toBeVisible(timeout);
+    await expect(question.getByRole("button", { name: "Verwerpen", exact: true })).toHaveCount(0);
+    await question.getByRole("button", { name: "Blijven", exact: true }).click();
+    await expect(question).toHaveCount(0, timeout);
+    await expect(block.getByLabel("Waarde (bedrag)", { exact: true })).toHaveValue("123000000", timeout);
+  };
+  await noDiscard(needed);
 
   await part.getByRole("button", { name: "1 boekjaar bevestigen", exact: true }).click();
   await expect(part.getByText("Nodig: 0 van 1 tellen · Aanvullend: 0 van 1 tellen")).toBeVisible(timeout);
@@ -337,6 +350,7 @@ async function regroup(page) {
   const moved = additional.getByRole("form", { name: "Waarneming vastleggen", exact: true });
   await expect(moved.getByRole("button", { name: "Bezig…", exact: true })).toBeDisabled(timeout);
   await expect(moved.getByLabel("Waarde (bedrag)", { exact: true })).toBeDisabled(timeout);
+  await noDiscard(additional);
   release();
   await expect(part.getByRole("status").filter({ hasText: "Waarneming vastgelegd: pensioenverplichtingen 123.000.000 EUR." }))
     .toBeVisible(timeout);
@@ -344,7 +358,7 @@ async function regroup(page) {
   await expect(part.getByText("Nodig: 0 van 1 tellen · Aanvullend: 1 van 1 tellen")).toBeVisible(timeout);
   await part.getByLabel("Toon", { exact: true }).nth(1).selectOption("alles");
   const row = additional.getByRole("row", { name: row2024 });
-  await expect(row).toBeVisible(timeout);
+  await expect(row).toHaveCount(1, timeout);
   await expect(row).toContainText("telt in een nieuw snapshot");
   await expect(needed.getByRole("row", { name: row2024 })).toHaveCount(0, timeout);
   expect(posts).toHaveLength(1);
@@ -363,7 +377,7 @@ try {
   await confirmation(page);
   console.log("GESLAAGD bevestiging: open blok houdt invoer bij mislukte herlezing en Opnieuw proberen");
   await regroup(page);
-  console.log("GESLAAGD indeling: open blok verhuist met invoer naar Aanvullend na een nieuw boekjaar, ook tijdens het opslaan; één opslagverzoek");
+  console.log("GESLAAGD indeling: open blok verhuist met invoer naar Aanvullend na een nieuw boekjaar, ook tijdens het opslaan; geen Verwerpen tijdens de opslag; één opslagverzoek");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;
