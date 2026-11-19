@@ -4164,3 +4164,17 @@ van p. 20 en vijf afgeleide waarden met een afwijking van hoogstens 0,493% van d
 ```text
 DEPLOY GESLAAGD: aimm-dev op fde259f; back-up: /srv/aimm-backups/aimm-20261119T010653Z-manual.dump (hostpad van de Docker Engine)
 ```
+
+## Geen controles bij alleen markdown (19 november 2026)
+
+`scripts/verify-select.sh` begon altijd met `check.sh`, ook bij een wijziging die alleen `*.md`
+raakt; finalize en triage draaiden daardoor pytest voor documentatie, tegen `testing.md` in.
+Nu volgt bij alleen markdown niets. Nagelopen: lege uitvoer bij een markdown-commit, `check.sh`
+bij markdown plus script, `check.sh` en de integratiesuite bij een backend-commit, `--check` groen.
+
+`sh scripts/release.sh fix/verify-select-alleen-md`, exit 0. Mergecommit: `26ee2b3`. Logs:
+`artifacts/release-20261119T024315Z.log` en `artifacts/deploy-20261119T024321Z.log`.
+
+```text
+DEPLOY GESLAAGD: aimm-dev op 26ee2b3; back-up: /srv/aimm-backups/aimm-20261119T024323Z-manual.dump (hostpad van de Docker Engine)
+```
