@@ -49,9 +49,10 @@ waarnemingen, van de EODHD-notering van het effect; een bestaande waarneming of 
 | `slotkoers` | Opgeslagen EODHD-koers: de laatste slotkoers op of ten hoogste 7 dagen vóór de peildatum |
 | `aandelen_uitstaand` | Opgeslagen EODHD-kwartaalstand: de laatste op of ten hoogste 120 dagen vóór de peildatum |
 
-EODHD rondt de aandelenstand af op miljoenen; dat valt binnen de marge van 0,5%. Het snapshot
-bewaart de werkelijke datum. Ontbreekt het gegeven of is het te oud, dan blijft de combinatie
-ontbrekend met een reden die de stap noemt (bijvoorbeeld "importeer koersen").
+Het snapshot bewaart de kwartaaldatum die EODHD bij de stand noemt; de grens van 120 dagen
+telt vanaf die datum. Een notering in een andere valuta dan EUR valt buiten deze spec.
+Ontbreekt het gegeven of is het te oud, dan blijft de combinatie ontbrekend met een reden
+die de stap noemt (bijvoorbeeld "importeer koersen").
 
 **3. `underlying_bedrijfsresultaat` 2021** komt uit het Q4 2021-bericht via de bestaande
 documentroute; daarvoor is geen code nodig.
@@ -81,8 +82,8 @@ hun dekking toont het snapshot.
 5. Live bij Ahold, vanaf een lege stack: import van EODHD en ESEF, boekjaarkalender 2020–2025 en
    de Q4-berichten 2021–2025 toegevoegd en gelezen. Een snapshot op de laatste handelsdag van de
    koersimport heeft uitkomst `volledig`, met `underlying_bedrijfsresultaat` 2021 3.331 mln EUR.
-   De EODHD-aandelenstand op einde 2025 ligt binnen 0,5% van het aantal uitstaande aandelen in
-   het Q4 2025-bericht.
+   De aandelenstand op einde 2025 en op de peildatum komt uit de opgeslagen EODHD-levering,
+   met de kwartaaldatum die EODHD noemt.
 
 ## Beoordeelbare acceptatie
 
