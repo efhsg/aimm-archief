@@ -154,7 +154,7 @@ async function confirmation(page) {
   const data = {
     calendar: [{ ...period, source: "esef" }], missing_sources: [], gaps: [], source_rule: "esef-leidend-1", checks: [],
     rows: [{
-      concept: "resultaat_voor_belasting", unit: "bedrag", period, on_date: null, period_label: "2025",
+      concept: "resultaat_voor_belasting", required: true, unit: "bedrag", period, on_date: null, period_label: "2025",
       status: "conflict", reason: null, choice_needed: true,
       values: [value("esef", "2895000000", "23719", null), value("document", "2889000000", observation.id, observation)],
       withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,

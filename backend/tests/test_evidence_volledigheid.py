@@ -169,9 +169,8 @@ def test_volledigheid_volledig_snapshot_is_volledig_met_alleen_beschikbaar() -> 
 
     assert result.outcome == "volledig"
     assert result.deviations == ()
-    assert {c.obligation for c in result.combinations} == {"V", "V*", "O"}
+    assert {c.obligation for c in result.combinations} == {"V", "O"}
     assert result.catalog_version == CATALOG_VERSION
-    assert result.blocked_calculations == ()
 
 
 def test_volledigheid_onvolledig_snapshot_mist_capex_en_conflicteert_aandelenstand() -> None:
@@ -184,9 +183,8 @@ def test_volledigheid_onvolledig_snapshot_mist_capex_en_conflicteert_aandelensta
     ]
     assert [c.value for c in result.deviations] == [None, None]  # geen nul, geen benadering
     summaries = {s.obligation: s for s in result.obligations}
-    assert tuple(summaries) == ("V", "V*", "O")
+    assert tuple(summaries) == ("V", "O")
     assert summaries["V"].required - summaries["V"].available == 2
-    assert summaries["V*"].required == summaries["V*"].available
     assert summaries["O"].required == summaries["O"].available
 
 
@@ -271,39 +269,81 @@ def test_volledigheid_leaseaflossingen_vragen_documentbevestiging(
     assert combination.value == (lease.value if available else None)
 
 
-def test_volledigheid_ontbrekend_v_ster_blokkeert_alleen_de_berekening() -> None:
-    result = check_completeness(_without(complete_snapshot(), "capex_onderhoud_groei"))
+def test_volledigheid_catalogus_verplicht_per_periode() -> None:
+    result = check_completeness(complete_snapshot())
 
-    assert result.outcome == "volledig"
-    assert len(result.blocked_calculations) == 1
-    assert "A.5" in result.blocked_calculations[0]
-    assert {c.status for c in result.deviations} == {"ontbrekend"}
-    assert {c.concept for c in result.deviations} == {"capex_onderhoud_groei"}
-    summary = next(s for s in result.obligations if s.obligation == "V*")
-    assert summary.required - summary.available == 13
+    assert result.catalog_version == 13
+    assert {c.concept for c in result.combinations if c.obligation == "V"} == {
+        "netto_omzet",
+        "brutomarge",
+        "bedrijfsresultaat_ifrs",
+        "underlying_bedrijfsresultaat",
+        "afschrijvingen_amortisatie",
+        "aandelengebaseerde_beloning",
+        "rentelasten_totaal",
+        "rentebaten",
+        "resultaat_voor_belasting",
+        "belastinglast",
+        "nettowinst_gewone_aandeelhouders",
+        "operationele_kasstroom",
+        "capex_totaal",
+        "leasebetalingen",
+        "mutatie_werkkapitaal",
+        "betaald_dividend",
+        "inkoop_eigen_aandelen",
+        "gewogen_gemiddeld_aantal_aandelen",
+        "gewogen_gemiddeld_aantal_aandelen_verwaterd",
+        "liquide_middelen",
+        "bruto_schuld_zonder_leases",
+        "leaseverplichtingen",
+        "voorraden",
+        "handelsvorderingen",
+        "schulden_aan_leveranciers",
+        "minderheidsbelangen",
+        "pensioenverplichtingen",
+        "slotkoers",
+        "aandelen_uitstaand",
+    }
+    assert {c.key for c in CATALOG}.isdisjoint(
+        {
+            "capex_onderhoud_groei",
+            "identiteit",
+            "leverancierscode",
+            "rapportagevaluta_standaard",
+            "boekjaarkalender",
+        }
+    )
+    assert {
+        c.obligation
+        for c in _only(result, "netto_omzet")
+        if c.period and c.period.kind == "kwartaal"
+    } == {"O"}
+    for key in ("minderheidsbelangen", "pensioenverplichtingen"):
+        assert [c.obligation for c in _only(result, key)] == ["O", "O", "O", "O", "V"]
+    for key in ("slotkoers", "aandelen_uitstaand"):
+        assert [c.on_date for c in _only(result, key) if c.obligation == "V"] == [PEILDATUM]
 
 
-def test_volledigheid_leasebetalingen_zijn_v_en_leasehoofdsom_v_ster() -> None:
+def test_volledigheid_leasebetalingen_per_jaar_zijn_verplicht() -> None:
     """Leasebesluit 7 november, los van de catalogus getoetst."""
     without_payments = check_completeness(_without(complete_snapshot(), "leasebetalingen"))
     without_principal = check_completeness(_without(complete_snapshot(), "leaseaflossingen"))
 
     assert without_payments.outcome == "onvolledig"
     assert {(c.concept, c.obligation) for c in without_payments.deviations} == {
-        ("leasebetalingen", "V")
+        ("leasebetalingen", "V"),
+        ("leasebetalingen", "O"),
     }
     assert without_principal.outcome == "volledig"
-    assert len(without_principal.blocked_calculations) == 1
-    assert "leasehoofdsom" in without_principal.blocked_calculations[0]
+    assert {c.obligation for c in without_principal.deviations} == {"O"}
 
 
 def test_volledigheid_ontbrekend_o_verandert_de_samenvatting_niet() -> None:
-    result = check_completeness(_without(complete_snapshot(), "brutomarge"))
+    result = check_completeness(_without(complete_snapshot(), "leaserente"))
 
     assert result.outcome == "volledig"
-    assert result.blocked_calculations == ()
-    assert len(_only(result, "brutomarge")) == 13
-    assert {c.concept for c in result.deviations} == {"brutomarge"}
+    assert len(_only(result, "leaserente")) == 13
+    assert {c.concept for c in result.deviations} == {"leaserente"}
     summary = next(s for s in result.obligations if s.obligation == "O")
     assert summary.required - summary.available == 13
 
@@ -463,7 +503,7 @@ def test_volledigheid_reeks_met_verkeerde_periodesoort_is_ongeldig() -> None:
 
     result = check_completeness(replace(snapshot, observations=observations))
 
-    assert result.outcome == "onvolledig"
+    assert result.outcome == "volledig"
     assert [(c.concept, c.status) for c in result.deviations] == [("slotkoers", "ongeldig")]
     assert "periodesoort" in result.deviations[0].reasons[0]
     assert result.deviations[0].value is None

@@ -299,7 +299,14 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   const newest = fiscalYears[0]?.label;
   const confirmed = fiscalYears.length === 0 ? null : fiscalYears.length === 1
     ? `Boekjaar ${newest ?? ""} bevestigd` : `Boekjaren ${oldest ?? ""}–${newest ?? ""} bevestigd`;
-  const counted = total > 0 ? `${total - unusable} van ${total} waarden tellen in een nieuw snapshot` : null;
+  const groups = [
+    { required: true, title: "Nodig voor fundamentele analyse", label: "Nodig" },
+    { required: false, title: "Aanvullende gegevens", label: "Aanvullend" },
+  ];
+  const counted = groups.map(({ required, label }) => {
+    const group = confirmation.rows.filter((row) => row.required === required);
+    return `${label}: ${group.filter((row) => row.usable).length} van ${group.length} tellen`;
+  }).join(" · ");
   return (
     <section aria-label="Bevestiging" className="card confirmation">
       <div className="card-h"><h3>Bevestiging</h3>{unit && <span className="muted card-unit">{unit}</span>}</div>
@@ -347,24 +354,29 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
             ? `Geen aandachtspunten.${total > 0 ? ` ${completenessNote(unusable, total)}` : ""}`
             : "Geen combinaties bij dit filter."}</p></div>
         )}
-        <div className="table-box" hidden={items.length === 0}>
-          <table className="table table-stack confirmation-table" aria-label="Combinaties per begrip">
-            <thead><tr>
-              <th scope="col">Begrip</th><th scope="col">Status</th>
-              {SOURCES.map((source) => <th key={source} scope="col" className="num">{COLUMN[source]}</th>)}
-              <th scope="col">In snapshot</th><th scope="col"><span className="visually-hidden">Actie</span></th>
-            </tr></thead>
-            <tbody>
-              {items.map((row) => (
-                <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
-                  visible={visibleKeys.has(rowKey(row))} current={currentKeys.has(rowKey(row))}
-                  show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={open}
-                  onCancel={() => { setForm(null); setDirty(false); }} onDirty={setDirty}
-                  onSaved={saved} onLocked={() => locked.current()} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {groups.map(({ required, title }) => (
+          <section key={title} aria-label={title}>
+            <div className="card-h"><h4>{title}</h4></div>
+            <div className="table-box">
+              <table className="table table-stack confirmation-table" aria-label={title}>
+                <thead><tr>
+                  <th scope="col">Begrip</th><th scope="col">Status</th>
+                  {SOURCES.map((source) => <th key={source} scope="col" className="num">{COLUMN[source]}</th>)}
+                  <th scope="col">In snapshot</th><th scope="col"><span className="visually-hidden">Actie</span></th>
+                </tr></thead>
+                <tbody>
+                  {items.filter((row) => row.required === required).map((row) => (
+                    <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
+                      visible={visibleKeys.has(rowKey(row))} current={currentKeys.has(rowKey(row))}
+                      show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={open}
+                      onCancel={() => { setForm(null); setDirty(false); }} onDirty={setDirty}
+                      onSaved={saved} onLocked={() => locked.current()} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ))}
         <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; bij een herpresentatie telt de filing over de laatste verslagperiode. EODHD is daarnaast informatief; zonder ESEF en document telt een EODHD-jaarwaarde automatisch. EODHD-kwartalen van een afgesloten boekjaar tellen automatisch als ze binnen de afronding optellen tot de getelde ESEF- of documentwaarde van het jaar; die jaarsom bewijst het totaal, niet elk kwartaal.</p>
       </>}
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}

@@ -82,98 +82,98 @@ bevestigt deze diepte.
 **Bron:** E = EODHD, D = document (jaarverslag, kwartaalbericht, presentatie),
 H = handmatig met bron en reden. "E→D" betekent: EODHD levert een waarde, maar
 mapping, definitie of betrouwbaarheid is nog niet tegen het document bevestigd. De
-waarde telt pas als verplicht beschikbaar na die controle. Sinds besluit 8 (deel 4)
+bruikbaarheid volgt de bronregels in §5. Sinds besluit 8 (deel 4)
 geldt voor bedragen altijd E→D, ook waar hieronder E staat. "E ✓" betekent: voor
 boekjaar 2025 aangesloten op het persbericht van Ahold.
 
-**V/O:** V = verplicht voor de eerste financiële analyse; O = optioneel. "V*" is
-alleen verplicht voor de berekening die het nodig heeft (MVP: alleen ontbrekende
-invoer die een concrete berekening nodig heeft, blokkeert die berekening).
+De [begrippencatalogus](../backend/src/aimm/evidence/catalog.py) bepaalt per begrip en
+periode welke gegevens nodig zijn voor de fundamentele analyse. De tabellen hieronder
+leggen de bronbevindingen vast.
 
 ### Identiteit en kalender
 
-| Begrip | Periode/historie | Eenheid/valuta | Bron | V/O |
-|---|---|---|---|---|
-| Onderneming, effect, notering (naam, ISIN, beurs, ticker, noteringsvaluta) | Actueel | Tekst; ISO 4217 | E (`General`, symbollijst) + controle | V |
-| Leverancierscode per notering (`AD.AS`) | Actueel, met geldigheid | Tekst | E | V |
-| Rapportagevaluta en verslaggevingsstandaard (EUR, IFRS-EU verwacht) | Per boekjaar | ISO 4217; tekst | D | V |
-| Boekjaarkalender: begin- en einddatum, aantal weken (52/53), kwartaalgrenzen | Per boekjaar en kwartaal in de lijst | Datums; weken | D (EODHD geeft alleen de maand; `filing_date` bevatte tot medio 2023 de echte einddatum, daarna niet) | V |
+| Begrip | Periode/historie | Eenheid/valuta | Bron |
+|---|---|---|---|
+| Onderneming, effect, notering (naam, ISIN, beurs, ticker, noteringsvaluta) | Actueel | Tekst; ISO 4217 | E (`General`, symbollijst) + controle |
+| Leverancierscode per notering (`AD.AS`) | Actueel, met geldigheid | Tekst | E |
+| Rapportagevaluta en verslaggevingsstandaard (EUR, IFRS-EU verwacht) | Per boekjaar | ISO 4217; tekst | D |
+| Boekjaarkalender: begin- en einddatum, aantal weken (52/53), kwartaalgrenzen | Per boekjaar en kwartaal in de lijst | Datums; weken | D (EODHD geeft alleen de maand; `filing_date` bevatte tot medio 2023 de echte einddatum, daarna niet) |
 
 ### Resultatenrekening (5 boekjaren, kwartalen van 2 boekjaren)
 
-| Begrip | Eenheid/valuta | Bron | V/O |
-|---|---|---|---|
-| Netto-omzet (R) | EUR | E ✓ (`totalRevenue`: 92.352 mln, persbericht € 92,4 mld; Q4 23.490 tegenover € 23,5 mld). Kwartalen vóór 2022 zie §3 | V |
-| Brutomarge | EUR | E (`grossProfit`) | O |
-| Bedrijfsresultaat volgens IFRS (EBIT) | EUR | E ✓ (`operatingIncome` 3.542 mln = persbericht; `ebit` 3.718 mln is iets anders) | V |
-| Underlying bedrijfsresultaat (Ahold-definitie) | EUR | D (EODHD heeft geen veld) | V |
-| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D; `depreciationAndAmortization` inhoudelijk bruikbaar voor 2025/2024, met zichtbaar afrondingsverschil in 2024; gepubliceerd totaal Note 8 leidend. Andere D&A-velden zijn niet consistent tussen jaren. Zie jaarverslagaansluiting §3 | V |
-| Aandelengebaseerde beloning (SBC) | EUR | E→D (`stockBasedCompensation`: 70 mln in 2025) | V |
-| Rentelasten, totaal | EUR | E (`interestExpense`) | V |
-| Leaserente: rentelast op leaseverplichtingen (IFRS 16); de overige rente is het totaal min de leaserente en wordt niet opgeslagen | EUR | D (ESEF `InterestExpenseOnLeaseLiabilities`) | O |
-| Rentebaten | EUR | E (`interestIncome`) | O |
-| Resultaat vóór belasting en belastinglast | EUR | Resultaat vóór belasting: D. `incomeBeforeTax` telt het aandeel in joint ventures en deelnemingen mee (2.913/2.245 mln tegenover gerapporteerd 2.895/2.222 mln in 2025/2024; verschil 18/23 mln, jaarverslag 2025 p. 211). Belastinglast: E (`incomeTaxExpense`, gelijk aan `taxProvision`). Specreview F2.7-normalisatie, 7 november 2026 | V |
-| Nettowinst toe te rekenen aan gewone aandeelhouders (NI) | EUR | E→D (`netIncome`; `netIncomeApplicableToCommonShares` is leeg en `minorityInterest` staat structureel op `"0.00"`) | V |
-| Resultaat uit beëindigde activiteiten | EUR | E (`discontinuedOperations`) | O |
-| Eenmalige posten: bijzondere waardeverminderingen, herstructurering, boekwinsten, transactiekosten, pensioeneffecten | EUR, met definitie | D | V* (normalisatie) |
-| Winst per aandeel, verwaterd underlying | EUR per aandeel | E ✓ (`Earnings`: 2,67 jaar, 0,73 Q4 = persbericht) | O |
-| Winst per aandeel, gewoon en verwaterd volgens IFRS | EUR per aandeel | D (IFRS verwaterd 2025: € 2,50; EODHD levert dit niet apart) | O |
+| Begrip | Eenheid/valuta | Bron |
+|---|---|---|
+| Netto-omzet (R) | EUR | E ✓ (`totalRevenue`: 92.352 mln, persbericht € 92,4 mld; Q4 23.490 tegenover € 23,5 mld). Kwartalen vóór 2022 zie §3 |
+| Brutomarge | EUR | E (`grossProfit`) |
+| Bedrijfsresultaat volgens IFRS (EBIT) | EUR | E ✓ (`operatingIncome` 3.542 mln = persbericht; `ebit` 3.718 mln is iets anders) |
+| Underlying bedrijfsresultaat (Ahold-definitie) | EUR | D (EODHD heeft geen veld) |
+| Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A) | EUR | E→D; `depreciationAndAmortization` inhoudelijk bruikbaar voor 2025/2024, met zichtbaar afrondingsverschil in 2024; gepubliceerd totaal Note 8 leidend. Andere D&A-velden zijn niet consistent tussen jaren. Zie jaarverslagaansluiting §3 |
+| Aandelengebaseerde beloning (SBC) | EUR | E→D (`stockBasedCompensation`: 70 mln in 2025) |
+| Rentelasten, totaal | EUR | E (`interestExpense`) |
+| Leaserente: rentelast op leaseverplichtingen (IFRS 16); de overige rente is het totaal min de leaserente en wordt niet opgeslagen | EUR | D (ESEF `InterestExpenseOnLeaseLiabilities`) |
+| Rentebaten | EUR | E (`interestIncome`) |
+| Resultaat vóór belasting en belastinglast | EUR | Resultaat vóór belasting: D. `incomeBeforeTax` telt het aandeel in joint ventures en deelnemingen mee (2.913/2.245 mln tegenover gerapporteerd 2.895/2.222 mln in 2025/2024; verschil 18/23 mln, jaarverslag 2025 p. 211). Belastinglast: E (`incomeTaxExpense`, gelijk aan `taxProvision`). Specreview F2.7-normalisatie, 7 november 2026 |
+| Nettowinst toe te rekenen aan gewone aandeelhouders (NI) | EUR | E→D (`netIncome`; `netIncomeApplicableToCommonShares` is leeg en `minorityInterest` staat structureel op `"0.00"`) |
+| Resultaat uit beëindigde activiteiten | EUR | E (`discontinuedOperations`) |
+| Eenmalige posten: bijzondere waardeverminderingen, herstructurering, boekwinsten, transactiekosten, pensioeneffecten | EUR, met definitie | D |
+| Winst per aandeel, verwaterd underlying | EUR per aandeel | E ✓ (`Earnings`: 2,67 jaar, 0,73 Q4 = persbericht) |
+| Winst per aandeel, gewoon en verwaterd volgens IFRS | EUR per aandeel | D (IFRS verwaterd 2025: € 2,50; EODHD levert dit niet apart) |
 
 ### Kasstroom (5 boekjaren, kwartalen van 2 boekjaren)
 
-| Begrip | Eenheid/valuta | Bron | V/O |
-|---|---|---|---|
-| Operationele kasstroom (CFO) | EUR | E (`totalCashFromOperatingActivities`) | V |
-| Capex totaal (materieel en immaterieel) | EUR | E→D; `capitalExpenditures` sluit voor 2025/2024 aan op bruto kas-capex inclusief immaterieel, exclusief M&A en niet-contante leases. Zie §3; kwartalen onbevestigd | V |
-| Capex gesplitst naar onderhoud/vervanging en groei | EUR, met definitie | D/H (EODHD levert dit niet) | V* (A.5) |
-| Betalingen op leaseverplichtingen, inclusief rente (IFRS 16) | EUR | D; Aholds financieringskasstroompost `Repayment of lease liabilities` (Note 28) sluit voor 2025/2024 aan. Niet het ruimere totaal van alle leasekasuitgaven (Note 33) en niet `otherCashflowsFromFinancingActivities`; zie §3 | V |
-| Aflossing van leaseverplichtingen, alleen hoofdsom (IFRS 16) | EUR | D nodig; 2025/2024 onopgelost. Ahold splitst leasebetalingen niet in rente en hoofdsom; zie §3 | V* (berekeningen die de splitsing nodig hebben) |
-| Mutatie werkkapitaal | EUR | E (`changeInWorkingCapital`) | V |
-| Betaald dividend | EUR | E→D (`dividendsPaid`: positief teken; jaarwaarde plausibel, kwartalen onbetrouwbaar) | V |
-| Inkoop eigen aandelen | EUR | E→D (`salePurchaseOfStock`: saldo, negatief teken) | V |
-| Opname van schuld, bruto (ontvangen kas uit leningen) | EUR | D (ESEF `ProceedsFromBorrowingsClassifiedAsFinancingActivities`; `netBorrowings` is alleen netto). De netto mutatie van kortlopende schuld valt erbuiten | O |
-| Aflossing van schuld, bruto (betaalde kas voor leningen) | EUR | D (ESEF `RepaymentsOfBorrowingsClassifiedAsFinancingActivities`; `netBorrowings` is alleen netto). De netto mutatie van kortlopende schuld valt erbuiten | O |
-| Vrije kasstroom volgens Ahold-definitie | EUR, met definitie | D (persbericht € 2,6 mld; EODHD `freeCashFlow` is onbruikbaar, zie §3) | O (controle tegen eigen berekening) |
+| Begrip | Eenheid/valuta | Bron |
+|---|---|---|
+| Operationele kasstroom (CFO) | EUR | E (`totalCashFromOperatingActivities`) |
+| Capex totaal (materieel en immaterieel) | EUR | E→D; `capitalExpenditures` sluit voor 2025/2024 aan op bruto kas-capex inclusief immaterieel, exclusief M&A en niet-contante leases. Zie §3; kwartalen onbevestigd |
+| Capex gesplitst naar onderhoud/vervanging en groei | EUR, met definitie | D/H (EODHD levert dit niet) |
+| Betalingen op leaseverplichtingen, inclusief rente (IFRS 16) | EUR | D; Aholds financieringskasstroompost `Repayment of lease liabilities` (Note 28) sluit voor 2025/2024 aan. Niet het ruimere totaal van alle leasekasuitgaven (Note 33) en niet `otherCashflowsFromFinancingActivities`; zie §3 |
+| Aflossing van leaseverplichtingen, alleen hoofdsom (IFRS 16) | EUR | D nodig; 2025/2024 onopgelost. Ahold splitst leasebetalingen niet in rente en hoofdsom; zie §3 |
+| Mutatie werkkapitaal | EUR | E (`changeInWorkingCapital`) |
+| Betaald dividend | EUR | E→D (`dividendsPaid`: positief teken; jaarwaarde plausibel, kwartalen onbetrouwbaar) |
+| Inkoop eigen aandelen | EUR | E→D (`salePurchaseOfStock`: saldo, negatief teken) |
+| Opname van schuld, bruto (ontvangen kas uit leningen) | EUR | D (ESEF `ProceedsFromBorrowingsClassifiedAsFinancingActivities`; `netBorrowings` is alleen netto). De netto mutatie van kortlopende schuld valt erbuiten |
+| Aflossing van schuld, bruto (betaalde kas voor leningen) | EUR | D (ESEF `RepaymentsOfBorrowingsClassifiedAsFinancingActivities`; `netBorrowings` is alleen netto). De netto mutatie van kortlopende schuld valt erbuiten |
+| Vrije kasstroom volgens Ahold-definitie | EUR, met definitie | D (persbericht € 2,6 mld; EODHD `freeCashFlow` is onbruikbaar, zie §3) |
 
 ### Balans (jaarultimo)
 
-| Begrip | Eenheid/valuta | Bron | V/O |
-|---|---|---|---|
-| Liquide middelen (C), exclusief geblokkeerde kas zoals in het kasstroomoverzicht (besluit Erwin, 7 november 2026) | EUR | E→D (`cash`; `cashAndEquivalents` is leeg). `cash` volgt in 2025 deze definitie (3.547 mln), in 2024 de balansdefinitie inclusief 12 mln geblokkeerde kas (6.169 tegenover 6.157 mln; jaarverslag 2025, Note 28) | V |
-| Kortlopende beleggingen; niet vrij beschikbare kas | EUR | E (`shortTermInvestments`) + D | O |
-| Bruto financiële schuld zonder leases (B) | EUR | E→D; documentafleiding bruto schuld minus totale leases heeft voorkeur. `shortTermDebt` bevat kortlopende leases; `longTermDebt` sluit leases uit. Zie §3 voor 2025/2024 en afronding | V |
-| Leaseverplichtingen | EUR | E→D; `capitalLeaseObligations` sluit voor 2025/2024 aan op Notes 23/26/33 | V |
-| Minderheidsbelangen | EUR | D (`noncontrollingInterestInConsolidatedEntity` is leeg) | V |
-| Werkkapitaalposten: voorraden, vorderingen, schulden aan leveranciers | EUR | E (`inventory`, `netReceivables`, `accountsPayable`) | V |
-| Eigen vermogen | EUR | E (`totalStockholderEquity`) | O |
-| Goodwill, materiële vaste activa, gebruiksrechten | EUR | E + D (gebruiksrechten) | O |
-| Pensioenverplichtingen | EUR | D | O |
-| Kredietfaciliteiten, vervalschema, convenanten | EUR; datums; contractdefinitie | D | V* (A.6, bij krappe ruimte) |
+| Begrip | Eenheid/valuta | Bron |
+|---|---|---|
+| Liquide middelen (C), exclusief geblokkeerde kas zoals in het kasstroomoverzicht (besluit Erwin, 7 november 2026) | EUR | E→D (`cash`; `cashAndEquivalents` is leeg). `cash` volgt in 2025 deze definitie (3.547 mln), in 2024 de balansdefinitie inclusief 12 mln geblokkeerde kas (6.169 tegenover 6.157 mln; jaarverslag 2025, Note 28) |
+| Kortlopende beleggingen; niet vrij beschikbare kas | EUR | E (`shortTermInvestments`) + D |
+| Bruto financiële schuld zonder leases (B) | EUR | E→D; documentafleiding bruto schuld minus totale leases heeft voorkeur. `shortTermDebt` bevat kortlopende leases; `longTermDebt` sluit leases uit. Zie §3 voor 2025/2024 en afronding |
+| Leaseverplichtingen | EUR | E→D; `capitalLeaseObligations` sluit voor 2025/2024 aan op Notes 23/26/33 |
+| Minderheidsbelangen | EUR | D (`noncontrollingInterestInConsolidatedEntity` is leeg) |
+| Werkkapitaalposten: voorraden, vorderingen, schulden aan leveranciers | EUR | E (`inventory`, `netReceivables`, `accountsPayable`) |
+| Eigen vermogen | EUR | E (`totalStockholderEquity`) |
+| Goodwill, materiële vaste activa, gebruiksrechten | EUR | E + D (gebruiksrechten) |
+| Pensioenverplichtingen | EUR | D |
+| Kredietfaciliteiten, vervalschema, convenanten | EUR; datums; contractdefinitie | D |
 
 ### Aandelen, koers en dividend
 
-| Begrip | Periode/historie | Eenheid/valuta | Bron | V/O |
-|---|---|---|---|---|
-| Uitstaande gewone aandelen exclusief eigen aandelen (S), op balansdatum en actueel | Jaarultimo; peildatum | Aantal | E→D (`outstandingShares` afgerond op miljoenen; `SharesStats` exact maar zonder datum; basis onbekend) → D voor exacte standen | V |
-| Gewogen gemiddeld aantal gewone aandelen | 5 jaar | Aantal | D (ESEF: EPS-toelichting, met rekencontrole tegen de getagde NI en gewone EPS) | V |
-| Gewogen gemiddeld aantal aandelen, verwaterd | 5 jaar | Aantal | D (ESEF: EPS-toelichting, met rekencontrole tegen de getagde NI en verwaterde EPS) | V |
-| Eigen aandelen; andere aandelenklassen | Jaarultimo | Aantal | D | O |
-| Splitsingen, aandelensamenvoegingen en kapitaalterugbetalingen | Vanaf 2014 | Verhouding; EUR per aandeel | E (`splits`, verhouding) + D (betekenis, zoals de samenvoegingen van 2014 en 2016) | V |
-| Slotkoers zoals verhandeld (P0) en peildatum | Dagelijks, 5 jaar; peildatum | EUR per aandeel (valuta uit de notering) | E (`close`) | V |
-| Aangepaste slotkoers | Dagelijks, 5 jaar | EUR per aandeel | E (`adjusted_close`) | O |
-| Dividend per aandeel: ex-datum, betaaldatum, onaangepast bedrag, valuta, interim of slot | Vanaf 2016 | EUR per aandeel | E (`div`: ex- en betaaldatum, `unadjustedValue`, EUR, `period` Final/Interim/Special). Aankondigingsdatum: D; registratiedatum ontbreekt | V |
-| Dividend- en inkoopbeleid (uitkeringsgrondslag, bandbreedte) | Laatste versie, met datum | Fractie; EUR | D | O |
-| ADR-verhouding | Alleen bij gebruik van een ADR | Verhouding | D | O |
+| Begrip | Periode/historie | Eenheid/valuta | Bron |
+|---|---|---|---|
+| Uitstaande gewone aandelen exclusief eigen aandelen (S), op balansdatum en actueel | Jaarultimo; peildatum | Aantal | E→D (`outstandingShares` afgerond op miljoenen; `SharesStats` exact maar zonder datum; basis onbekend) → D voor exacte standen |
+| Gewogen gemiddeld aantal gewone aandelen | 5 jaar | Aantal | D (ESEF: EPS-toelichting, met rekencontrole tegen de getagde NI en gewone EPS) |
+| Gewogen gemiddeld aantal aandelen, verwaterd | 5 jaar | Aantal | D (ESEF: EPS-toelichting, met rekencontrole tegen de getagde NI en verwaterde EPS) |
+| Eigen aandelen; andere aandelenklassen | Jaarultimo | Aantal | D |
+| Splitsingen, aandelensamenvoegingen en kapitaalterugbetalingen | Vanaf 2014 | Verhouding; EUR per aandeel | E (`splits`, verhouding) + D (betekenis, zoals de samenvoegingen van 2014 en 2016) |
+| Slotkoers zoals verhandeld (P0) en peildatum | Dagelijks, 5 jaar; peildatum | EUR per aandeel (valuta uit de notering) | E (`close`) |
+| Aangepaste slotkoers | Dagelijks, 5 jaar | EUR per aandeel | E (`adjusted_close`) |
+| Dividend per aandeel: ex-datum, betaaldatum, onaangepast bedrag, valuta, interim of slot | Vanaf 2016 | EUR per aandeel | E (`div`: ex- en betaaldatum, `unadjustedValue`, EUR, `period` Final/Interim/Special). Aankondigingsdatum: D; registratiedatum ontbreekt |
+| Dividend- en inkoopbeleid (uitkeringsgrondslag, bandbreedte) | Laatste versie, met datum | Fractie; EUR | D |
+| ADR-verhouding | Alleen bij gebruik van een ADR | Verhouding | D |
 
 ### Onderbouwing van aannames (EODHD levert dit niet)
 
-| Begrip | Periode/historie | Eenheid/valuta | Bron | V/O |
-|---|---|---|---|---|
-| Segmentcijfers: omzet, underlying bedrijfsresultaat, capex en winkelaantal per segment (verwacht: Verenigde Staten en Europa) | 5 jaar, kwartalen van 2 boekjaren | Segmentvaluta en EUR; aantal | D | V* (kernaanname over omzet en marge) |
-| Vergelijkbare omzetgroei per segment | Kwartalen van 2 boekjaren | Fractie | D | O |
-| Wisselkoers EUR/USD, gemiddeld en ultimo, zoals gebruikt in het verslag | Per periode | Koers met datum en bron | D (eventueel ECB) | V* (segmentvertaling) |
-| Guidance: maatstaf, Ahold-definitie, doelperiode, waarde of bandbreedte, publicatiedatum, bron (voorbeeld 2026: underlying operationele marge rond 4%, vrije kasstroom minstens € 2,3 mld, bruto kas-capex rond € 2,7 mld, boekjaar van 53 weken) | Laatste en vorige versie | Volgens maatstaf | D | O (V* als een aanname erop steunt) |
-| Consensusramingen | Actueel, met datum | Volgens maatstaf | E (`Earnings::Trend`), gelabeld als consensus | O |
+| Begrip | Periode/historie | Eenheid/valuta | Bron |
+|---|---|---|---|
+| Segmentcijfers: omzet, underlying bedrijfsresultaat, capex en winkelaantal per segment (verwacht: Verenigde Staten en Europa) | 5 jaar, kwartalen van 2 boekjaren | Segmentvaluta en EUR; aantal | D |
+| Vergelijkbare omzetgroei per segment | Kwartalen van 2 boekjaren | Fractie | D |
+| Wisselkoers EUR/USD, gemiddeld en ultimo, zoals gebruikt in het verslag | Per periode | Koers met datum en bron | D (eventueel ECB) |
+| Guidance: maatstaf, Ahold-definitie, doelperiode, waarde of bandbreedte, publicatiedatum, bron (voorbeeld 2026: underlying operationele marge rond 4%, vrije kasstroom minstens € 2,3 mld, bruto kas-capex rond € 2,7 mld, boekjaar van 53 weken) | Laatste en vorige versie | Volgens maatstaf | D |
+| Consensusramingen | Actueel, met datum | Volgens maatstaf | E (`Earnings::Trend`), gelabeld als consensus |
 
 ## 3. Bevindingen per toetspunt
 
@@ -579,9 +579,9 @@ eigen lijst. Per snapshot:
    **conflicterend** (meerdere geldige waarnemingen met verschillende waarden en
    nog geen keuze), **ongeldig** (waarneming aanwezig maar eenheid, valuta of
    periode klopt niet). Onbekend blijft onbekend: geen nul en geen benadering.
-3. Vat samen per begrip en per verplichting. Een ontbrekend V-begrip maakt het
-   snapshot onvolledig. Een ontbrekend V*-begrip blokkeert alleen de berekeningen die
-   het nodig hebben. Een ontbrekend O-begrip wordt alleen getoond.
+3. Vat samen per begrip en per verplichting. Een snapshot is volledig zodra alle
+   verplichte combinaties beschikbaar zijn. De controle toont ook
+   de dekking van aanvullende combinaties.
 4. Bewaar de uitkomst bij het snapshot, met de catalogusversie. Sinds F2.9 staat die in
    `evidence.snapshots` (kolom `completeness`, met `catalog_version` en `outcome`); de
    opgenomen waarden gaan als gekozen waarnemingen de controle in. Perioden die de

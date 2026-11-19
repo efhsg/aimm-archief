@@ -1081,6 +1081,8 @@ export interface components {
         ConfirmationRowResponse: {
             /** Concept */
             concept: string;
+            /** Required */
+            required: boolean;
             /**
              * Unit
              * @enum {string}
@@ -2643,6 +2645,7 @@ export interface components {
         /**
          * SnapshotSource
          * @description Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen.
+         *     `on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata.
          */
         SnapshotSource: {
             /**
@@ -2656,6 +2659,8 @@ export interface components {
             source_path: string;
             /** Value */
             value: string;
+            /** On Date */
+            on_date?: string | null;
         };
         /**
          * SnapshotSummaryResponse
@@ -2709,7 +2714,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal";
+            unit: "bedrag" | "aantal" | "bedrag_per_aandeel";
             /** Currency */
             currency: string | null;
             /**

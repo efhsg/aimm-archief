@@ -203,9 +203,12 @@ from aimm.evidence.contracts import (
     ReportsContent,
     ReportSearch,
     ReportSearchRequest,
+    Ruling,
     SearchFailedError,
     Snapshot,
     SnapshotMade,
+    SnapshotSource,
+    SnapshotValue,
     SourceKind,
     SourceListings,
     SourceRule,
@@ -2024,13 +2027,19 @@ class Evidence:
         state = self._read(company_id, listings, now)
         confirmations = state.sources(reference_date).confirmations
         values = snapshot_values(confirmations, state.current)
+        occupied = {item.concept for item in confirmations if item.on_date == reference_date}
+        occupied.update(item.concept for item in values if item.on_date == reference_date)
+        market, missing = self._snapshot_market(
+            listings.eodhd, now, reference_date, state.values, occupied
+        )
+        values += market
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
                 snapshot_observations(values, state.current, state.checks, state.rounding),
-                snapshot_rulings(confirmations, state.current),
+                snapshot_rulings(confirmations, state.current) + missing,
             )
         )
         return self._store.add_snapshot(
@@ -2045,6 +2054,108 @@ class Evidence:
                 rule=SourceRule(SOURCE_RULE, state.checks),
             )
         )
+
+    def _snapshot_market(
+        self,
+        listing_id: UUID | None,
+        now: datetime,
+        reference_date: date,
+        financials: tuple[SourceValue, ...],
+        occupied: set[str],
+    ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
+        """Vul alleen vrije combinaties op de peildatum aan uit lokale EODHD-leveringen."""
+        values: list[SnapshotValue] = []
+        missing: list[Ruling] = []
+        if "slotkoers" not in occupied:
+            dataset = None if listing_id is None else self.dataset(listing_id, "eod", now)
+            delivery = None if dataset is None else dataset.status.last_success
+            price = (
+                None
+                if dataset is None
+                else max(
+                    (
+                        p
+                        for p in dataset.facts.prices
+                        if p.close is not None and 0 <= (reference_date - p.trade_date).days <= 7
+                    ),
+                    key=lambda p: p.trade_date,
+                    default=None,
+                )
+            )
+            if price is not None and price.close is not None and delivery is not None:
+                values.append(
+                    SnapshotValue(
+                        "slotkoers",
+                        None,
+                        reference_date,
+                        price.close,
+                        "bedrag_per_aandeel",
+                        price.currency,
+                        "bevestigd",
+                        (
+                            SnapshotSource(
+                                "eodhd",
+                                str(delivery.delivery_id),
+                                f"{price.trade_date}.close",
+                                price.close,
+                                price.trade_date,
+                            ),
+                        ),
+                        document_confirmed=False,
+                    )
+                )
+            else:
+                missing.append(
+                    Ruling(
+                        "slotkoers",
+                        reference_date,
+                        "ontbrekend",
+                        "Geen slotkoers op of binnen 7 dagen vóór de peildatum; importeer koersen.",
+                    )
+                )
+        if "aandelen_uitstaand" not in occupied:
+            shares = max(
+                (
+                    v
+                    for v in financials
+                    if v.source == "eodhd"
+                    and v.observation.concept == "aandelen_uitstaand"
+                    and v.observation.period_kind == "kwartaal"
+                    and 0 <= (reference_date - v.observation.provider_key).days <= 120
+                ),
+                key=lambda v: v.observation.provider_key,
+                default=None,
+            )
+            if shares is not None:
+                row = shares.observation
+                values.append(
+                    SnapshotValue(
+                        "aandelen_uitstaand",
+                        None,
+                        reference_date,
+                        row.value,
+                        "aantal",
+                        None,
+                        "bevestigd",
+                        (
+                            SnapshotSource(
+                                "eodhd", shares.origin, row.source_path, row.value, row.provider_key
+                            ),
+                        ),
+                        document_confirmed=False,
+                    )
+                )
+            else:
+                missing.append(
+                    Ruling(
+                        "aandelen_uitstaand",
+                        reference_date,
+                        "ontbrekend",
+                        "Geen kwartaalstand op of binnen 120 dagen vóór de peildatum; "
+                        "importeer fundamentals.",
+                    )
+                )
+        return tuple(values), tuple(missing)
 
     def snapshots(self, company_id: UUID) -> tuple[Snapshot, ...]:
         """Alle snapshots van de onderneming, oudste eerst."""

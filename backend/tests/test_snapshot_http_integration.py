@@ -5,7 +5,7 @@ het snapshot, en een oud snapshot blijft ongewijzigd leesbaar.
 
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -16,11 +16,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from test_bevestiging_http_integration import _block_network
 from test_esef_leidend_integration import _insert_old_snapshot, _setup
-from test_security_identity import ASML
+from test_evidence_integration import FakeEodhd
+from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import _HEADERS, _client, _scalar, _security, _upload
 
+from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.securities.contracts import ListingInput
 
 pytestmark = pytest.mark.integration
@@ -188,3 +191,76 @@ def test_een_oud_snapshot_zonder_bronregel_blijft_leesbaar(
     assert old.json()["source_rule"] is None
     assert old.json()["values"] == made["values"]
     assert old.json()["completeness"] == made["completeness"]
+
+
+@pytest.mark.parametrize(
+    ("day", "expected"),
+    [
+        (date(2026, 11, 19), (True, True)),
+        (date(2026, 11, 24), (True, True)),  # zeven dagen oud
+        (date(2026, 11, 25), (False, True)),
+        (date(2027, 1, 28), (False, True)),  # 120 dagen oud
+        (date(2027, 1, 29), (False, False)),
+    ],
+)
+def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(
+    runtime: Runtime,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    day: date,
+    expected: tuple[bool, bool],
+) -> None:
+    security_id = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
+    fake = FakeEodhd()
+    fake.answers["eod"] = (200, b'[{"date":"2026-11-17","close":31.125,"adjusted_close":30}]')
+    fake.answers["fundamentals"] = (
+        200,
+        b"""{"General": {}, "outstandingShares": {
+        "annual": {"0": {"dateFormatted":"2026-12-31","shares":880000000}},
+        "quarterly": {"0": {"dateFormatted":"2026-09-30","shares":881000000}}
+    }}""",
+    )
+    source = EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake)
+    now = datetime(2027, 1, 29, tzinfo=UTC)
+    for dataset in ("eod", "fundamentals"):
+        imported = use_cases.import_eodhd(
+            runtime.securities,
+            runtime.evidence,
+            runtime.import_lock,
+            source,
+            security_id=security_id,
+            dataset=dataset,
+            force=True,
+            now=now,
+        )
+        assert imported.record is not None and imported.record.outcome == "published"
+    calls = _block_network(monkeypatch)
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, day, now
+    ).snapshot
+    response = client.get(f"{_base(security_id)}/{snapshot.id}", headers=_HEADERS)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    has_close, has_shares = expected
+    for concept, present, amount, actual_date, action in (
+        ("slotkoers", has_close, "31.125", "2026-11-17", "importeer koersen"),
+        ("aandelen_uitstaand", has_shares, "881000000", "2026-09-30", "importeer fundamentals"),
+    ):
+        [coverage] = [
+            row
+            for row in body["completeness"]
+            if row["concept"] == concept and row["obligation"] == "V"
+        ]
+        assert coverage["on_date"] == day.isoformat()
+        values = [value for value in body["values"] if value["concept"] == concept]
+        if present:
+            [value] = values
+            assert coverage["status"] == "beschikbaar"
+            assert Decimal(str(coverage["value"])) == Decimal(amount)
+            assert value["sources"][0]["on_date"] == actual_date
+            assert value["sources"][0]["source"] == "eodhd"
+        else:
+            assert values == []
+            assert coverage["status"] == "ontbrekend"
+            assert action in coverage["reasons"][0]
+    assert calls == []

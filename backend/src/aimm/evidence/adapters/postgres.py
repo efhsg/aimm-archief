@@ -62,7 +62,6 @@ from aimm.evidence.contracts import (
     ImportTarget,
     ManualObservation,
     NormalizedFacts,
-    Obligation,
     PassageHit,
     PassageSearch,
     PeriodKind,
@@ -78,6 +77,7 @@ from aimm.evidence.contracts import (
     ReportSearchStatus,
     Snapshot,
     SnapshotMade,
+    SnapshotObligation,
     SnapshotOrigin,
     SnapshotSource,
     SnapshotValue,
@@ -550,6 +550,7 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
                 "origin": source.origin,
                 "source_path": source.source_path,
                 "value": str(source.value),
+                **({"on_date": source.on_date.isoformat()} if source.on_date else {}),
             }
             for source in value.sources
         ],
@@ -602,7 +603,6 @@ def _completeness_json(result: CompletenessResult, rule: SourceRule | None) -> d
                 "obligation": c.obligation,
                 "required": c.required,
                 "available": c.available,
-                "blocked_calculation": c.blocked_calculation,
             }
             for c in result.concepts
         ],
@@ -646,7 +646,9 @@ def _period_from(value: Any) -> ReportingPeriod | None:
 
 
 def _snapshot_value_from(value: Any) -> SnapshotValue:
-    unit: Literal["bedrag", "aantal"] = _literal(value["unit"], ("bedrag", "aantal"), "unit")
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel"] = _literal(
+        value["unit"], ("bedrag", "aantal", "bedrag_per_aandeel"), "unit"
+    )
     origin: SnapshotOrigin = _literal(value["origin"], get_args(SnapshotOrigin), "origin")
     return SnapshotValue(
         concept=value["concept"],
@@ -662,6 +664,7 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
                 source["origin"],
                 source["source_path"],
                 Decimal(source["value"]),
+                _date_or_none(source.get("on_date")),
             )
             for source in value["sources"]
         ),
@@ -701,7 +704,7 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         "conflicterend",
         "ongeldig",
     )
-    obligations: tuple[Obligation, ...] = ("V", "V*", "O")
+    obligations: tuple[SnapshotObligation, ...] = ("V", "V*", "O")
     result = CompletenessResult(
         company_id=row.company_id,
         reference_date=row.reference_date,
@@ -725,7 +728,6 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
                 _literal(c["obligation"], obligations, "obligation"),
                 c["required"],
                 c["available"],
-                c["blocked_calculation"],
             )
             for c in completeness["concepts"]
         ),

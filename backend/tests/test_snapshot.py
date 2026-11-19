@@ -127,7 +127,9 @@ def _check(confirmations: list[Confirmation], choices: list[Choice]) -> Complete
 
 
 def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> None:
-    concepts = [c for c in CATALOG if c.obligation == "V" and c.unit in ("bedrag", "aantal")]
+    concepts = [
+        c for c in CATALOG if c.required_periods is not None and c.unit in ("bedrag", "aantal")
+    ]
     confirmations = [
         Confirmation(
             o.concept,
@@ -147,7 +149,11 @@ def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> N
     )
 
     keys = {c.key for c in concepts}
-    statuses = {(c.concept, c.status) for c in result.combinations if c.concept in keys}
+    statuses = {
+        (c.concept, c.status)
+        for c in result.combinations
+        if c.concept in keys and c.obligation == "V"
+    }
     assert statuses == {(key, "beschikbaar") for key in keys}
     assert {v.origin for v in values} == {"bevestigd"}
     assert all(len(v.sources) == 2 for v in values)

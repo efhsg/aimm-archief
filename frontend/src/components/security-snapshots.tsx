@@ -56,7 +56,8 @@ function where(item: { period: SnapshotValueInfo["period"]; on_date: string | nu
 // De kolom Boekjaar: het label van een boekjaar, anders soort en label, of de datum.
 function year(item: SnapshotValueInfo): string {
   if (item.period) return item.period.kind === "boekjaar" ? item.period.label : `${item.period.kind} ${item.period.label}`;
-  return item.on_date ? formatDate(item.on_date) : "—";
+  const date = item.sources[0]?.on_date ?? item.on_date;
+  return date ? formatDate(date) : "—";
 }
 
 function name(concept: string) {
@@ -324,7 +325,8 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
               {value.origin === "keuze" && <> · keuze {value.choice_id}</>}
               <ul className="muted">{value.sources.map((source) => (
                 <li key={`${source.source}|${source.origin}|${source.source_path}`}>
-                  {SOURCE_LABEL[source.source]} {amount(source.value, value.currency)} — {source.origin}, {source.source_path}
+                  {SOURCE_LABEL[source.source]} {amount(source.value, value.currency)}
+                  {source.on_date && ` op ${formatDate(source.on_date)}`} — {source.origin}, {source.source_path}
                 </li>
               ))}</ul>
             </li>
