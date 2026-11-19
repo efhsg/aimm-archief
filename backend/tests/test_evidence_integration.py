@@ -328,7 +328,7 @@ def test_fundamentals_import_bewaart_financiele_waarnemingen_eenmalig(
     content = _fundamentals(runtime, security_id, first.status.listing_id)
 
     assert first.record is not None and first.record.normalization_version == NORMALIZATION_VERSION
-    assert first.record.fact_count == len(expected) == rows == 48
+    assert first.record.fact_count == len(expected) == rows == 47
     assert again.record is not None and again.record.outcome == "unchanged"
     assert _financial_rows(test_database_url) == rows  # geen nieuwe rijen
     assert invalid.record is not None and invalid.record.outcome == "failed"
@@ -396,7 +396,7 @@ def test_versieovergang_zonder_force_normaliseert_zonder_request(
     assert new.status.freshness == "current"
     assert again.record is None
     content = _fundamentals(runtime, security_id, new.status.listing_id)
-    assert len(content.facts.financials) == _financial_rows(test_database_url) == 48
+    assert len(content.facts.financials) == _financial_rows(test_database_url) == 47
 
 
 def test_fundamentals_versieovergang_normaliseert_dezelfde_levering_opnieuw(
@@ -418,7 +418,7 @@ def test_fundamentals_versieovergang_normaliseert_dezelfde_levering_opnieuw(
     assert old.record is not None and old.record.normalization_version == 1
     assert new.record is not None and new.record.normalization_version == NORMALIZATION_VERSION
     assert new.record.delivery_id == old.record.delivery_id
-    assert rows == 48
+    assert rows == 47
     assert _financial_rows(test_database_url) == rows  # tweede import onder versie 2: niets
     assert again.record is not None and again.record.outcome == "unchanged"
     assert (

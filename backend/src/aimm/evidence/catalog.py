@@ -57,8 +57,9 @@ afwijkingen, met reden:
 
 - Bruto schuld (sinds versie 12, bruto-schuld-grote-jaarverslagen): `bruto_schuld_totaal` staat
   niet in §2. Het is het gepubliceerde totaal inclusief leases (EODHD
-  `shortLongTermDebtTotal`); de volledigheidscontrole leidt daaruit met `leaseverplichtingen`
-  van dezelfde levering `bruto_schuld_zonder_leases` af, zoals §3 die waarde bepaalt.
+  `shortLongTermDebtTotal`, alleen de jaarsectie); de volledigheidscontrole leidt daaruit met
+  `leaseverplichtingen` van dezelfde levering `bruto_schuld_zonder_leases` af, zoals §3 die
+  waarde bepaalt.
 
 Verhoog `CATALOG_VERSION` bij elke inhoudelijke wijziging van de catalogus.
 """

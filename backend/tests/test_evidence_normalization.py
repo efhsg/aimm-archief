@@ -161,6 +161,7 @@ def test_normalisatie_fundamentals_geeft_per_gemapt_veld_een_waarneming() -> Non
             ("yearly", "boekjaar", "2025-12-31"),
             ("quarterly", "kwartaal", "2025-09-30"),
         )
+        if concept != "bruto_schuld_totaal" or kind == "boekjaar"  # alleen het jaareinde
     } | {
         ("aandelen_uitstaand", "boekjaar", "2025-12-31", "outstandingShares.annual.0.shares"),
         ("aandelen_uitstaand", "kwartaal", "2025-09-30", "outstandingShares.quarterly.0.shares"),
