@@ -41,18 +41,10 @@ worden niet hergebruikt als rekeninvoer of API-schema.
 
 ### Leespad voor bedrijfsdata
 
-Volg het [lokale gegevenscontract](../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron):
-alleen het Evidence-importpad roept de leveranciersadapter aan; een ontbrekend of verouderd
-gegeven activeert geen netwerkfallback. Er zijn twee uitzonderingen, met dezelfde grenzen:
-zoeken bij het aanmaken van een aandeel (F2.1) en zoeken van de rapportage-identiteit op de
-dossierpagina (via de rapportagebron). Daarnaast halen alleen de expliciete handelingen
-"document toevoegen vanaf URL" en "Rapporten zoeken" (beide via de poort `WebSource`) iets van
-het web op; bij "Rapporten zoeken" noemt de zoek-CLI alleen URL's (poort `ReportFinder`) en
-haalt AIMM zelf op. Geen lees-, extractie- of analysepad doet een webrequest. Evidence levert via de adapter een voorstel, buiten
-een transactie, en slaat niets op; pas een bevestiging door de gebruiker schrijft. Geen
-lees- of analysepad gebruikt het. Controleer dit met een geblokkeerde
-leverancier en een requestteller; hetzelfde geldt voor financiële tools die een LLM
-aanroept.
+Alleen het Evidence-importpad en de expliciete handelingen uit het
+[lokale gegevenscontract](../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron)
+halen iets van een leverancier of het web op. Geen lees-, extractie- of analysepad doet een
+webrequest, en een ontbrekend gegeven activeert geen netwerkfallback.
 
 ### Houd de uitwerking klein
 
@@ -79,35 +71,12 @@ met de importcontroles als vangnet; maak geen tests die alleen deze tekst toetse
 
 ## Referentiepatroon: Securities
 
-[ARCHITECTURE → Securities](../../ARCHITECTURE.md#securities) beheert het actuele gedrag,
-met de details in de specs van de module; velden en routes staan in OpenAPI. Het
-[eerste gebruikscontract](../../project/aimm_implementation_plan.md#eerste-gebruikscontract)
-beschrijft alleen de doorsnede van fase 1. Deze keten is het voorbeeld
-voor volgende modules. Gebruik deze verdeling; maak geen generiek repository- of Unit of Work-framework.
-
-| Locatie onder `backend/src/aimm/` | Verantwoordelijkheid |
-|---|---|
-| `securities/contracts.py` | Getypeerde invoer, resultaten en betekenisvolle modulefouten; geen infrastructuurimports |
-| `securities/api.py` | Publieke `Securities`-operaties, met een geïnjecteerde opslagpoort |
-| Intern opslagprotocol in `securities/api.py`, zo nodig later `securities/ports.py` | Alleen benodigde opslagoperaties; een eigen bestand is geen vereiste |
-| `securities/adapters/postgres.py` | SQLAlchemy-mappings, queries en omzetting naar contractobjecten; geen commit |
-| `application/bootstrap.py` | Engine en sessiefactory; concrete adapter en publieke API samenstellen; transactiecontext leveren |
-| `application/use_cases.py` | Bepalen welke publieke operaties samen slagen of falen |
-| `application/http.py`, `application/cli.py` | Transportinvoer valideren, use-cases aanroepen en resultaten/fouten vertalen |
-
-De use-case ontvangt een getypeerde contextfactory die een `Securities`-API levert,
-nooit een sessie. `bootstrap.py` implementeert die context met één sessie en één
-transactie: normaal afsluiten commit, een uitzondering leidt tot rollback, de sessie
-wordt altijd gesloten. Vertaal fouten pas buiten de transactiecontext.
-
-De seed maakt onderneming, effect en notering atomair aan; een integratietest laat de
-notering via de adaptergrens falen en controleert dat niets is opgeslagen. Herhaald
-seeden levert dezelfde identiteit op.
-
-Aan de HTTP-grens wordt een onbekend effect `404`, ongeldige invoer `422` en tijdelijke
-database-onbeschikbaarheid `503`. Onverwachte fouten blijven `500`, met request-ID en
-zonder SQL of credentials. CLI-fouten geven een niet-nul exitstatus. HTTP-codes zijn
-geen domeincontract.
+[ARCHITECTURE → Securities](../../ARCHITECTURE.md#securities) is het voorbeeld voor nieuwe
+modules: `contracts.py`, `api.py` met een geïnjecteerde opslagpoort, `adapters/postgres.py`
+zonder commit, en in `application/` de samenstelling (`bootstrap.py`), use-cases en de
+transportlagen. Maak geen generiek repository- of Unit of Work-framework. Een use-case krijgt
+een contextfactory, nooit een sessie. Aan de HTTP-grens: onbekend `404`, ongeldige invoer
+`422`, database tijdelijk weg `503`, anders `500` met request-ID en zonder SQL of credentials.
 
 ### Exacte importgrenzen
 
@@ -146,9 +115,6 @@ Stijl, typen en importgrenzen dwingt `sh scripts/check.sh` af.
 
 ## Latere fasen
 
-Regels voor latere functionaliteit staan bij hun eigenaar en worden hier pas
-opgenomen wanneer die functionaliteit wordt gebouwd:
-
-- AI-uitvoering, CLI-adapters, applicatietools en chat: [chatontwerp](../../project/aimm_chat_architecture.md).
-- Tiptap-documenten, tekstextractie en zoeken: [techstack](../../project/aimm_techstack.md#documentopslag-en-zoeken--vastgesteld).
-- Strategy-patroon voor rekenmethoden en onderzoeksaanpakken: [techstack](../../project/aimm_techstack.md#gerichte-toepassing-van-strategy).
+Regels voor AI-uitvoering, documentopslag en rekenmethoden staan bij hun eigenaar
+([chatontwerp](../../project/aimm_chat_architecture.md),
+[techstack](../../project/aimm_techstack.md)) tot die functionaliteit wordt gebouwd.

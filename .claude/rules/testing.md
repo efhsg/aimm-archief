@@ -16,31 +16,18 @@ bewaakt.
 
 ## Welke controles
 
-- `sh scripts/verify-select.sh [<base>]` drukt af welke controles bij de wijziging horen.
-  Draai alleen die, eenmaal na de laatste codewijziging van een bouw- of herstelronde,
-  tegelijk. Commit eerst: de scripts weigeren een werkboom met wijzigingen. Houd HEAD
-  gelijk tot ze klaar zijn. Na herstel selecteer je op de herstel-diff (`verify-select.sh <commit vóór
-  herstel>`) en draai je ook het gefaalde script.
-- Een wijziging van alleen lege regels of commentaarregels in shell, Python, Dockerfile of
-  YAML selecteert niets extra.
+- `sh scripts/verify-select.sh [<base>]` noemt de controles die bij de wijziging horen. Draai
+  alleen die, eenmaal na de laatste codewijziging van een ronde, tegelijk en na de commit
+  (de scripts weigeren een werkboom met wijzigingen). Na herstel: selecteer op de herstel-diff
+  en draai ook het gefaalde script.
 - Bestaand bewijs blijft geldig zolang de bron gelijk is of alleen `*.md` veranderde.
-  Een nieuwe commit, review of afronding is geen reden om opnieuw te testen.
-- In de lus draait de server `check.sh` en de integratiesuite. De bouwer draait daar alleen
-  zijn eigen nieuwe of gewijzigde tests en de geselecteerde verify-scripts, plus vóór elke
-  commit de formatters (`ruff format`, `ruff check --fix`, `eslint --fix`).
-- Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht erom vraagt.
-- EODHD-aanvragen vallen onder een abonnement. Een live-proef mag ze herhalen zo vaak als
-  nodig; een spec vraagt er geen toestemming voor.
-- Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`
-  (`check.sh` controleert dat).
-- Een nieuwe stap in een bestaand verify-script start geen extra build of deploy. Is dat
-  nodig, dan krijgt de stap een eigen script dat alleen bij het eigen pad wordt geselecteerd.
-- Een geselecteerd verify-script duurt hooguit 5 minuten in de runner. Duurt het langer, maak
-  het dan eerst korter voordat je er iets aan toevoegt; de tijdstempels in het log tonen de duur.
-  Een `verify-*-live.sh` die de opdracht uitdrukkelijk vraagt, volgt de duur uit die opdracht.
-- Na een hard gestopte run toont `sh scripts/verify-cleanup.sh` verlaten wegwerpprojecten;
-  `--apply` ruimt ze op.
-- Een eenmalig proefscript hoort in `artifacts/`, een herhaalbare controle in een verify-script.
+- In de lus draait de server `check.sh` en de integratiesuite; de bouwer draait zijn eigen
+  nieuwe of gewijzigde tests, de geselecteerde verify-scripts en vóór elke commit de formatters.
+- Een `verify-*-live.sh` draait alleen als de opdracht erom vraagt. EODHD-aanvragen vallen
+  onder een abonnement; een live-proef mag ze zo vaak herhalen als nodig.
+- Een nieuw verify-script krijgt een regel in `verify-select.sh`; een geselecteerd script
+  duurt hooguit 5 minuten in de runner. Een eenmalig proefscript hoort in `artifacts/`.
+- Na een hard gestopte run ruimt `sh scripts/verify-cleanup.sh --apply` wegwerpprojecten op.
 
 ## Alleen de kern testen
 
@@ -68,8 +55,6 @@ zichtbaar is.
 - Letterlijke uitvoertekst: toets de waarde of status, niet een hele regel of melding.
 - Wat triviaal is en snel opvalt: een veld dat doorkomt, de vertaling van een fout naar
   404 of 422, een configuratiewaarde, frameworkgedrag.
-
-Daarbij gelden deze afspraken:
 
 - Per kernregel één kenmerkend normaal geval en één faalgeval; meer alleen als dat een
   andere relevante fout vangt.

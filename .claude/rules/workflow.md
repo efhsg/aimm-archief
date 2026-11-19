@@ -61,36 +61,28 @@
   heeft. Begrip, periode, eenheid en herkomst zijn exact, en een reeks komt uit één bron
   en versie. Tussen bronnen mag een waarde die de analyse gebruikt binnen een
   materialiteitsgrens afwijken, standaard 0,5%. Berekeningen binnen AIMM blijven exact.
-  Een strengere eis noemt de spec met reden.
+  Een strengere eis noemt de spec met reden. Kies de eenvoudigste bron die die precisie
+  haalt; gestructureerde leveranciersdata gaat vóór het lezen van documenten.
 - De **Acceptatietest eigenaar** in een spec noemt per stap één handeling met de verwachte
   uitkomst, alleen voor wat automatische controles niet bewijzen. Ze draait vóór de merge
   op de branch in een wegwerpproject, nooit op aimm-dev.
 - Een fase eindigt met één doorloop met een oordeel per criterium, ook in gebruik op
   `aimm-dev`.
-- Wijzigt een regel op `main` terwijl een branch loopt, dan geldt de versie op `main`.
 - Na `worktree/create` en `worktree/return` start PromptManager zelf een vervolgrun;
   controleer daar eerst met `git rev-parse --show-toplevel` waar je staat.
 
 ### Lus van PromptManager
 
-De tweede route: de lus bouwt een spec in `.ai/features/<feature>/spec.md` af op een eigen
-branch `delivery/run-<n>-<feature>`. De spec heeft de koppen Resultaat, Meetbare
-acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en Acceptatietest eigenaar.
-Een afwijkend herstelbudget staat onder de kop Budget (`Herstelrondes: <n>`).
+De tweede route: de lus bouwt `.ai/features/<feature>/spec.md` af op branch
+`delivery/run-<n>-<feature>`: bouwer, servercontroles uit [`.ai/loop.json`](../../.ai/loop.json),
+review door een andere provider, acceptatie op de branch door Erwin, release met
+`scripts/release.sh` ([README](../../README.md#release-voor-de-lus-van-promptmanager)).
+De spec heeft de koppen Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde
+invarianten en Acceptatietest eigenaar; een afwijkend herstelbudget staat onder Budget
+(`Herstelrondes: <n>`).
 
-1. Bouwer; daarna draait de server de `check_commands` uit [`.ai/loop.json`](../../.ai/loop.json).
-   Een gewijzigd beschermd pad legt de lus eerst aan Erwin voor.
-2. Review door een andere provider; bij FAIL triage en herstel.
-3. Acceptatie op de branch; Erwin beslist.
-4. Release met `scripts/release.sh` ([README](../../README.md#release-voor-de-lus-van-promptmanager)).
-
-- In de lus raakt de bouwer `project/aimm_todo.md` niet aan; die volgt na de release.
-- Uitzondering op scopekeuzes bij Erwin: de begeleider van de lus mag een herstel van een
-  fout in de spec voorstellen, en een afzwakking van het resultaat alleen bij aantoonbare
-  onhaalbaarheid. De director neemt het voorstel over of wijst het af. PromptManager commit
-  alleen de spec van de lopende feature op de runbranch. Een afzwakking meldt de begeleider
-  direct; Erwin ziet het totale verschil bij de acceptatie en beslist daar.
-- Een spec noemt geen migratienummer; de bouwer kiest het volgende vrije nummer en past
-  het bij een botsing met `main` aan.
-- Logs onder `artifacts/` van de runworktree verdwijnen met die worktree; het verslag
-  neemt de beslissende uitvoer zelf op.
+- De bouwer raakt `project/aimm_todo.md` niet aan en kiest zelf het volgende vrije
+  migratienummer.
+- De begeleider mag een herstel van de spec voorstellen, en een afzwakking alleen bij
+  aantoonbare onhaalbaarheid; de director beslist en Erwin ziet het verschil bij de acceptatie.
+- Neem beslissende loguitvoer op in het verslag; `artifacts/` verdwijnt met de worktree.
