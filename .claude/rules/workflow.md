@@ -3,7 +3,8 @@
 ## Samenwerking
 
 - Neem technische keuzes binnen de afgesproken richting zelf. Leg Erwin alleen
-  echte keuzes voor: scope, risico of iets onomkeerbaars.
+  echte keuzes voor: scope, risico of iets onomkeerbaars. De lus van PromptManager
+  heeft één uitzondering voor de spec; zie [Lus van PromptManager](#lus-van-promptmanager).
 - Zoek bij een fout eerst de oorzaak en herstel die in één keer.
 - Wijzig afspraken bij hun eigenaar; kopieer geen regels naar andere documenten.
 - Voeg een controle aan release of deploy alleen toe na een concrete fout op `main`.
@@ -84,6 +85,11 @@ Een afwijkend herstelbudget staat onder de kop Budget (`Herstelrondes: <n>`).
 4. Release met `scripts/release.sh` ([README](../../README.md#release-voor-de-lus-van-promptmanager)).
 
 - In de lus raakt de bouwer `project/aimm_todo.md` niet aan; die volgt na de release.
+- Uitzondering op scopekeuzes bij Erwin: de begeleider van de lus mag een herstel van een
+  fout in de spec voorstellen, en een afzwakking van het resultaat alleen bij aantoonbare
+  onhaalbaarheid. De director neemt het voorstel over of wijst het af. PromptManager commit
+  alleen de spec van de lopende feature op de runbranch. Een afzwakking meldt de begeleider
+  direct; Erwin ziet het totale verschil bij de acceptatie en beslist daar.
 - Een spec noemt geen migratienummer; de bouwer kiest het volgende vrije nummer en past
   het bij een botsing met `main` aan.
 - Logs onder `artifacts/` van de runworktree verdwijnen met die worktree; het verslag
