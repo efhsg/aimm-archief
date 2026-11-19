@@ -102,6 +102,7 @@ MAPPING = (
     ("liquide_middelen", "Balance_Sheet", "cash"),
     ("kortlopende_beleggingen", "Balance_Sheet", "shortTermInvestments"),
     ("leaseverplichtingen", "Balance_Sheet", "capitalLeaseObligations"),
+    ("bruto_schuld_totaal", "Balance_Sheet", "shortLongTermDebtTotal"),
     ("voorraden", "Balance_Sheet", "inventory"),
     ("handelsvorderingen", "Balance_Sheet", "netReceivables"),
     ("schulden_aan_leveranciers", "Balance_Sheet", "accountsPayable"),
@@ -111,7 +112,7 @@ MAPPING = (
 UNMAPPED = {
     "Income_Statement": ("ebit", "taxProvision", "incomeBeforeTax", "minorityInterest"),
     "Cash_Flow": ("freeCashFlow", "depreciation", "netBorrowings"),
-    "Balance_Sheet": ("shortLongTermDebtTotal", "cashAndEquivalents"),
+    "Balance_Sheet": ("shortTermDebt", "cashAndEquivalents"),
 }
 
 
@@ -160,6 +161,7 @@ def test_normalisatie_fundamentals_geeft_per_gemapt_veld_een_waarneming() -> Non
             ("yearly", "boekjaar", "2025-12-31"),
             ("quarterly", "kwartaal", "2025-09-30"),
         )
+        if concept != "bruto_schuld_totaal" or kind == "boekjaar"  # alleen het jaareinde
     } | {
         ("aandelen_uitstaand", "boekjaar", "2025-12-31", "outstandingShares.annual.0.shares"),
         ("aandelen_uitstaand", "kwartaal", "2025-09-30", "outstandingShares.quarterly.0.shares"),

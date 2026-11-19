@@ -192,8 +192,9 @@ def _splits(payload: object, _: str) -> NormalizedFacts:
 
 # Mapping van `fundamentals` naar begrippen (canonical-validatie §2/§3): begrip, sectie
 # onder `Financials`, veld en factor. Bewust niet gemapt, met reden:
-# - `bruto_schuld_zonder_leases`: de documentafleiding heeft voorkeur; geen impliciete
-#   mapping van `shortLongTermDebtTotal` of `shortTermDebt`.
+# - `bruto_schuld_zonder_leases`: geen veld; de volledigheidscontrole leidt het af uit
+#   `bruto_schuld_totaal` (`shortLongTermDebtTotal`, inclusief leases) min
+#   `leaseverplichtingen` van dezelfde levering. Geen mapping van `shortTermDebt`.
 # - `leasebetalingen`, `leaseaflossingen`: geen passende post;
 #   `otherCashflowsFromFinancingActivities` is afgewezen.
 # - `opname_schuld`, `aflossing_schuld`: `netBorrowings` is netto.
@@ -224,11 +225,16 @@ _FINANCIALS: tuple[tuple[str, str, str, int], ...] = (
     ("liquide_middelen", "Balance_Sheet", "cash", 1),
     ("kortlopende_beleggingen", "Balance_Sheet", "shortTermInvestments", 1),
     ("leaseverplichtingen", "Balance_Sheet", "capitalLeaseObligations", 1),
+    ("bruto_schuld_totaal", "Balance_Sheet", "shortLongTermDebtTotal", 1),
     ("voorraden", "Balance_Sheet", "inventory", 1),
     ("handelsvorderingen", "Balance_Sheet", "netReceivables", 1),
     ("schulden_aan_leveranciers", "Balance_Sheet", "accountsPayable", 1),
     ("eigen_vermogen", "Balance_Sheet", "totalStockholderEquity", 1),
 )
+# Alleen uit `yearly`: het totaal op de balansdatum van het boekjaar, zodat de afleiding van
+# `bruto_schuld_zonder_leases` het totaal en de leases van één balansdatum gebruikt. Een
+# afwijkende kwartaalwaarde op hetzelfde jaareinde (Ahold Q4 2025) maakt anders een conflict.
+_YEARLY_ONLY = frozenset({"bruto_schuld_totaal"})
 _FINANCIAL_PERIODS: tuple[tuple[str, FinancialPeriodKind], ...] = (
     ("yearly", "boekjaar"),
     ("quarterly", "kwartaal"),
@@ -250,6 +256,8 @@ def _fundamentals(payload: object, _: str) -> NormalizedFacts:
         where = f"Financials.{section_name}"
         section = _object(financials, section_name, where)
         for period_name, kind in _FINANCIAL_PERIODS:
+            if kind != "boekjaar" and concept in _YEARLY_ONLY:
+                continue
             for key, row in _object(section, period_name, f"{where}.{period_name}").items():
                 row_where = f"{where}.{period_name}.{key}"
                 provider_key = _key_date(key, row_where)

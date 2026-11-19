@@ -302,7 +302,12 @@ getelde filing; zonder ESEF en document is een EODHD-jaarwaarde `leidend`.
 afrondingsmarge optellen tot een getelde jaarwaarde van ESEF of een document (de jaarsom);
 bij een niet-negatief begrip is een kwartaal zonder waarde dan `afgeleid` met waarde nul, als
 de aanwezige kwartalen al sluiten (snapshotherkomst `afgeleid`, bronnen jaaranker en aanwezige
-kwartalen); de afronding van ESEF-feiten leest `normalization.esef_rounding` (puur) bij elk lezen uit de
+kwartalen). `completeness.with_gross_debt` leidt daarna `bruto_schuld_zonder_leases` op een
+jaareinde zonder eigen waarde of keuze af als `bruto_schuld_totaal` min
+`leaseverplichtingen`, alleen als beide automatisch tellen met een EODHD-waarde uit dezelfde
+levering (status en herkomst `afgeleid`, met het verschil als waarde en beide bronwaarden);
+anders volgt een melding met reden. `bruto_schuld_totaal` heeft bron E: een figure-run vraagt
+een begrip met bron E niet (`completeness.open_requirements`). De afronding van ESEF-feiten leest `normalization.esef_rounding` (puur) bij elk lezen uit de
 opgeslagen levering, net als de controles. `overview` deelt de regels in
 (`usable`, `attention`). `make_snapshot` neemt de automatisch bruikbare waarden op met
 herkomst `bevestigd`, geeft `check_completeness` uitspraken (`Ruling`) voor een onopgelost

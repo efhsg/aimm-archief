@@ -55,6 +55,13 @@ afwijkingen, met reden:
   samen, zoals Ahold "Repayment of lease liabilities", is `leasebetalingen`;
   `leaseaflossingen` alleen bij een apart getoonde hoofdsom.
 
+- Bruto schuld (sinds versie 12, bruto-schuld-grote-jaarverslagen): `bruto_schuld_totaal` staat
+  niet in §2. Het is het gepubliceerde totaal inclusief leases (EODHD
+  `shortLongTermDebtTotal`, alleen de jaarsectie), met bron E: een figure-run vraagt het niet,
+  zodat een afgerond documentbedrag geen conflict geeft; de volledigheidscontrole leidt daaruit met
+  `leaseverplichtingen` van dezelfde levering `bruto_schuld_zonder_leases` af, zoals §3 die
+  waarde bepaalt.
+
 Verhoog `CATALOG_VERSION` bij elke inhoudelijke wijziging van de catalogus.
 """
 
@@ -68,7 +75,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 11
+CATALOG_VERSION = 12
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -321,13 +328,23 @@ CATALOG: tuple[Concept, ...] = (
     ),
     _eur(
         "bruto_schuld_zonder_leases",
-        "Bruto financiële schuld zonder leases (B)",
+        "Bruto financiële schuld zonder leases (B). Een totaal inclusief leases is "
+        "`bruto_schuld_totaal`.",
         _B,
         "E→D",
         "V",
         sign=_NN,
     ),
     _eur("leaseverplichtingen", "Leaseverplichtingen", _B, "E→D", "V", sign=_NN),
+    _eur(
+        "bruto_schuld_totaal",
+        "Bruto financiële schuld inclusief leaseverplichtingen, zoals de onderneming die als "
+        "totaal publiceert (bijvoorbeeld 'Gross debt'); geen nettoschuld.",
+        _B,
+        "E",
+        "O",
+        sign=_NN,
+    ),
     _eur("minderheidsbelangen", "Minderheidsbelangen", _B, "D", "V"),
     _eur("voorraden", "Voorraden", _B, "E→D", "V", sign=_NN),
     _eur("handelsvorderingen", "Handelsvorderingen", _B, "E→D", "V", sign=_NN),

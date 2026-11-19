@@ -396,6 +396,9 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     now: datetime,
 ) -> ImportResult:
     """Expliciete import van één dataset; zonder `force` slaat een actuele dataset over.
+    Staat de actuele levering onder een oudere normalisatieversie, dan normaliseert Evidence
+    haar eerst opnieuw, zonder leveranciersrequest (`Evidence.renormalize`); ook als daarna
+    een request volgt, zodat een mislukt request haar niet onder de oude versie laat.
 
     Plannen en vastleggen zijn elk één transactie; de leveranciersrequest valt daartussen,
     buiten een open transactie. De lock houdt overlappende imports tegen.
@@ -406,14 +409,34 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
         raise MissingProviderIdentifierError("EODHD-sleutel ontbreekt")
     with lock():
         with open_evidence() as evidence:
+            renormalized = evidence.renormalize(target, dataset)
             request = evidence.plan_import(target, dataset, force=force, now=now)
             if request is None:
-                return ImportResult(None, evidence.status(target.listing_id, dataset, now))
+                return ImportResult(renormalized, evidence.status(target.listing_id, dataset, now))
         response = provider.fetch(request)
         with open_evidence() as evidence:
             record = evidence.record_import(target, request, response)
             # Commit bij het verlaten van deze context, vóór het resultaat terugkomt.
             return ImportResult(record, evidence.status(target.listing_id, dataset, now))
+
+
+def renormalize_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    lock: ImportLock,
+    *,
+    security_id: UUID,
+    dataset: Dataset,
+    now: datetime,
+) -> ImportResult:
+    """Normaliseer alleen de opgeslagen levering opnieuw (`Evidence.renormalize`), ook als
+    de dataset verouderd is: nooit een leveranciersrequest en geen sleutel nodig. `record` is
+    None als de levering al onder de huidige normalisatieversie staat. Eén transactie."""
+    with open_securities() as securities:
+        target = import_target(securities.get_security(security_id), now)
+    with lock(), open_evidence() as evidence:
+        record = evidence.renormalize(target, dataset)
+        return ImportResult(record, evidence.status(target.listing_id, dataset, now))
 
 
 # De dataset van de gedeponeerde rapportages; ESEF is de eerste implementatie.

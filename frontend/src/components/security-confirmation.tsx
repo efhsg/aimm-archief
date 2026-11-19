@@ -394,8 +394,10 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
   const block = `blok-${key.replace(/[^\w-]/g, "-")}`;
   const values = SOURCES.flatMap((source) => row.values.filter((value) => value.source === source)
     .map((value) => `${COLUMN[source]} ${show(value)}`));
-  // Een afgeleide nul (esef-leidend-4) heeft geen bronwaarde: geen bron meldt haar.
-  const derived = row.status === "afgeleid";
+  // Een afgeleide waarde heeft geen eigen bronwaarde: een nul (esef-leidend-4) meldt geen bron,
+  // een afgeleide bruto schuld toont haar waarde met beide bronwaarden en de formule.
+  const derived = row.status !== "afgeleid" ? null : row.derived_value === null ? DERIVED_ZERO
+    : `${show({ value: row.derived_value, currency: "EUR" })} — ${row.notice ?? "afgeleid"}`;
   return <>
     <tr hidden={!visible} aria-label={`${row.concept} ${where(row)}`}>
       <td>
@@ -403,13 +405,13 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
         <span className="phone-only phone-badge"> <Badge>{status}</Badge></span>
       </td>
       <td className="phone-hide"><Badge>{status}</Badge></td>
-      {derived ? <td colSpan={SOURCES.length} className="phone-hide">{DERIVED_ZERO}</td> : SOURCES.map((source) => {
+      {derived !== null ? <td colSpan={SOURCES.length} className="phone-hide">{derived}</td> : SOURCES.map((source) => {
         const shown = row.values.filter((value) => value.source === source).map(show);
         return <td key={source} className="num phone-hide" data-label={COLUMN[source]}>
           {shown.length === 0 ? "—" : shown.join(" / ")}</td>;
       })}
       <td className="phone-only mono">
-        {derived ? DERIVED_ZERO : values.length === 0 ? "Geen bron levert een waarde" : values.join(" · ")}</td>
+        {derived ?? (values.length === 0 ? "Geen bron levert een waarde" : values.join(" · "))}</td>
       <td className="counts">
         <span className="phone-hide">{row.usable ? "telt" : "telt niet"}</span>
         <span className="phone-only">{row.usable ? "telt in een nieuw snapshot" : "telt niet in een nieuw snapshot"}</span>

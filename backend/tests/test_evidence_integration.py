@@ -327,8 +327,8 @@ def test_fundamentals_import_bewaart_financiele_waarnemingen_eenmalig(
     requests = len(fake.urls)
     content = _fundamentals(runtime, security_id, first.status.listing_id)
 
-    assert first.record is not None and first.record.normalization_version == 2
-    assert first.record.fact_count == len(expected) == rows == 46
+    assert first.record is not None and first.record.normalization_version == NORMALIZATION_VERSION
+    assert first.record.fact_count == len(expected) == rows == 47
     assert again.record is not None and again.record.outcome == "unchanged"
     assert _financial_rows(test_database_url) == rows  # geen nieuwe rijen
     assert invalid.record is not None and invalid.record.outcome == "failed"
@@ -363,7 +363,7 @@ def test_fundamentals_fout_na_financiele_rijen_laat_vorige_levering_staan(
         _import(runtime, fake, security_id, "fundamentals")
     monkeypatch.undo()
 
-    assert seen == [before[0] + 23]  # de nieuwe rijen waren toegevoegd
+    assert seen == [before[0] + 24]  # de nieuwe rijen waren toegevoegd
     assert (_financial_rows(test_database_url), _counts(test_database_url)[0]) == before
     content = _fundamentals(runtime, security_id, previous.status.listing_id)
     assert previous.record is not None and content.status.last_success is not None
@@ -372,6 +372,97 @@ def test_fundamentals_fout_na_financiele_rijen_laat_vorige_levering_staan(
         "2025-12-31",
         "2025-09-30",
     }
+
+
+def test_versieovergang_zonder_force_normaliseert_zonder_request(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
+    security_id = _security(runtime)
+    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 1)
+    monkeypatch.setattr("aimm.evidence.api.normalize", lambda *_: NormalizedFacts())
+    old = _import(runtime, fake, security_id, "fundamentals")
+    monkeypatch.undo()
+
+    new = _import(runtime, fake, security_id, "fundamentals", force=False)
+    again = _import(runtime, fake, security_id, "fundamentals", force=False)
+
+    assert len(fake.urls) == 1  # alleen de eerste import vroeg de leverancier
+    assert new.record is not None and new.record.request_count == 0
+    assert old.record is not None and new.record.delivery_id == old.record.delivery_id
+    assert new.status.last_success is not None
+    assert new.status.last_success.normalization_version == NORMALIZATION_VERSION
+    assert new.status.freshness == "current"
+    assert again.record is None
+    content = _fundamentals(runtime, security_id, new.status.listing_id)
+    assert len(content.facts.financials) == _financial_rows(test_database_url) == 47
+
+
+def test_versieovergang_bij_verouderde_dataset_overleeft_mislukt_request(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Een verouderde levering onder een oude versie wordt eerst opnieuw genormaliseerd;
+    een mislukt request daarna laat de nieuwe versie staan."""
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
+    security_id = _security(runtime)
+    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 1)
+    monkeypatch.setattr("aimm.evidence.api.normalize", lambda *_: NormalizedFacts())
+    old = _import(runtime, fake, security_id, "fundamentals")
+    monkeypatch.undo()
+    fake.answers["fundamentals"] = (500, b"")
+
+    stale = use_cases.import_eodhd(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake),
+        security_id=security_id,
+        dataset="fundamentals",
+        force=False,
+        now=datetime.now(UTC) + timedelta(days=31),
+    )
+
+    assert len(fake.urls) == 2  # de dataset was verouderd: één nieuw request, dat mislukte
+    assert stale.record is not None and stale.record.outcome == "failed"
+    success = stale.status.last_success
+    assert old.record is not None and success is not None
+    assert success.delivery_id == old.record.delivery_id and success.request_count == 0
+    assert success.normalization_version == NORMALIZATION_VERSION
+
+
+def test_opgeslagen_levering_van_31_dagen_normaliseert_zonder_request(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`renormalize_eodhd` gebruikt alleen de opgeslagen levering, ook als die verouderd is."""
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
+    security_id = _security(runtime)
+    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 1)
+    monkeypatch.setattr("aimm.evidence.api.normalize", lambda *_: NormalizedFacts())
+    old = _import(runtime, fake, security_id, "fundamentals")
+    monkeypatch.undo()
+
+    def renormalize() -> ImportResult:
+        return use_cases.renormalize_eodhd(
+            runtime.securities,
+            runtime.evidence,
+            runtime.import_lock,
+            security_id=security_id,
+            dataset="fundamentals",
+            now=datetime.now(UTC) + timedelta(days=31),
+        )
+
+    new = renormalize()
+    again = renormalize()
+
+    assert len(fake.urls) == 1  # alleen de oorspronkelijke import
+    assert old.record is not None and new.record is not None
+    assert new.record.delivery_id == old.record.delivery_id and new.record.request_count == 0
+    assert new.record.normalization_version == NORMALIZATION_VERSION
+    assert new.record.fact_count > 0 and new.status.freshness == "stale"
+    assert again.record is None  # al onder de huidige versie: niets te doen
 
 
 def test_fundamentals_versieovergang_normaliseert_dezelfde_levering_opnieuw(
@@ -393,7 +484,7 @@ def test_fundamentals_versieovergang_normaliseert_dezelfde_levering_opnieuw(
     assert old.record is not None and old.record.normalization_version == 1
     assert new.record is not None and new.record.normalization_version == NORMALIZATION_VERSION
     assert new.record.delivery_id == old.record.delivery_id
-    assert rows == 46
+    assert rows == 47
     assert _financial_rows(test_database_url) == rows  # tweede import onder versie 2: niets
     assert again.record is not None and again.record.outcome == "unchanged"
     assert (

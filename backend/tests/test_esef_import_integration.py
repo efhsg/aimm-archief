@@ -37,6 +37,7 @@ from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
+    NORMALIZATION_VERSION,
     REPORT_NORMALIZATION_VERSION,
     FinancialObservation,
     ImportTarget,
@@ -551,11 +552,16 @@ def test_eodhd_rijen_van_voor_de_migratie_lezen_hetzelfde(
                 text(
                     "INSERT INTO evidence.financial_observations (delivery_id, "
                     "normalization_version, position, listing_id, concept, period_kind, "
-                    "provider_key, value, unit, currency, source_path) VALUES (:delivery, 2, 0, "
-                    ":listing, 'netto_omzet', 'boekjaar', '2025-12-31', 92352, 'bedrag', 'EUR', "
+                    "provider_key, value, unit, currency, source_path) VALUES (:delivery, "
+                    ":version, 0, :listing, 'netto_omzet', 'boekjaar', '2025-12-31', 92352, "
+                    "'bedrag', 'EUR', "
                     "'Financials.Income_Statement.yearly.2025-12-31.totalRevenue')"
                 ),
-                {"delivery": first.record.delivery_id, "listing": listing_id},
+                {
+                    "delivery": first.record.delivery_id,
+                    "listing": listing_id,
+                    "version": NORMALIZATION_VERSION,  # de versie van de import erboven
+                },
             )
     finally:
         engine.dispose()

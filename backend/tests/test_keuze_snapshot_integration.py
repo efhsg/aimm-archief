@@ -363,8 +363,10 @@ def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimpor
         for v in first_snapshot.values
     }
     # Elke EODHD-jaarwaarde telt (esef-leidend-2); niet het conflict zonder keuze en niet
-    # de documentwaarde als enige bron.
-    assert len(values) == 22
+    # de documentwaarde als enige bron. Daarbij de afgeleide bruto schuld zonder leases.
+    assert len(values) == 24
+    debt = values["bruto_schuld_zonder_leases", _STAND]
+    assert (debt.value, debt.origin) == (Decimal("0.00"), "afgeleid")
     revenue = values["netto_omzet", "2025"]
     assert (revenue.value, revenue.origin, revenue.choice_id) == (Decimal(999), "keuze", choice_id)
     assert [(s.source, s.origin) for s in revenue.sources] == [

@@ -68,6 +68,9 @@ function name(concept: string) {
 // beweert geen onafhankelijke tweede bron; documentonderbouwing staat er apart bij.
 function provenance(value: SnapshotValueInfo, rule: string | null): string {
   if (value.origin === "keuze") return `keuze: ${value.choice_reason ?? "zonder reden"}`;
+  const [total, leases] = value.sources;
+  if (value.origin === "afgeleid" && value.concept === "bruto_schuld_zonder_leases" && total && leases)
+    return `afgeleid: bruto schuld inclusief leases ${amount(total.value, value.currency)} min leaseverplichtingen ${amount(leases.value, value.currency)}`;
   if (value.origin === "afgeleid") return "afgeleid: niet gemeld, nul volgens het jaar en de andere kwartalen";
   const source = value.sources[0]?.source;
   const label = source ? SOURCE_LABEL[source] : value.origin;

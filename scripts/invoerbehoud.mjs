@@ -158,7 +158,7 @@ async function confirmation(page) {
       status: "conflict", reason: null, choice_needed: true,
       values: [value("esef", "2895000000", "23719", null), value("document", "2889000000", observation.id, observation)],
       withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,
-      automatic: false, usable: false, attention: "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt.",
+      automatic: false, usable: false, attention: "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt.", derived_value: null,
     }],
   };
   let failing = false;
