@@ -32,12 +32,12 @@ regels "Operating income (loss)" 2.231, 1.209, (119), 3.320 en "Underlying opera
      getagde feiten nooit.
    De waarneming is een ESEF-waarde voor P, met filing, tekstblok en tabel als vindplaats;
    `REPORT_NORMALIZATION_VERSION` + 1. Een vergelijkend jaar volgt de bestaande regel voor
-   herpresentatie (laatste filing).
-3. **Catalogus.** `underlying_bedrijfsresultaat` krijgt ESEF als verwachte bron naast het
-   document; `CATALOG_VERSION` + 1.
-4. **Bestaande dossiers zonder handmatige stap.** Een gewone ESEF-import haalt een filing opnieuw
-   op als haar bewaarde levering een lagere normalisatieversie heeft; daarna geldt de gewone
-   actualiteitsregel weer.
+   herpresentatie (laatste filing). Hergebruik de tabelparser van het EPS-blok (`_columns`,
+   `_TableCells`) en het adapterfilter voor bewaarde blokken; geen tweede HTML-parser. De
+   catalogus blijft ongewijzigd (versie 13): bron `D` blokkeert geen ESEF-waarde.
+3. **Bestaande dossiers zonder handmatige stap.** Een gewone ESEF-import haalt een filing opnieuw
+   op als de normalisatieversie van haar laatste geslaagde import lager is dan de huidige; anders
+   geldt de gewone actualiteitsregel (30 dagen).
 
 ## Buiten deze opdracht
 
@@ -49,11 +49,15 @@ Andere tekstblokken, andere regels of segmentcijfers uit dit blok, en de documen
    3.728 mln EUR voor 2022.
 2. Faalgevallen geven geen waarneming en laten de getagde feiten intact: een laatste cel die niet
    de som is, geen tabel bij het getagde bedrijfsresultaat, twee passende tabellen.
-3. Een bewaarde levering met een lagere normalisatieversie wordt bij een gewone import opnieuw
-   opgehaald; een tweede import haalt niets op en geeft geen dubbele waarnemingen.
+3. Een filing waarvan de laatste geslaagde import een lagere normalisatieversie heeft, wordt bij
+   een gewone import binnen 30 dagen opnieuw opgehaald; een tweede import haalt niets op en geeft geen dubbele waarnemingen.
 4. Live bij Ahold vanaf een lege stack, zonder document: EODHD en ESEF importeren en de
    boekjaarkalender 2020–2025 bevestigen. Bevestiging toont underlying 2021 = 3.331 en 2022 =
    3.728 mln EUR met ESEF als bron, en een nieuw snapshot bevat underlying 2021.
+
+## Beoordeelbare acceptatie
+
+- Geen schermwijziging.
 
 ## Beschermde invarianten
 
