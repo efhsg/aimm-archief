@@ -56,6 +56,11 @@
   [plan van aanpak](../../project/aimm_plan_van_aanpak.md), en beschrijft de eindtoestand.
   Open keuzes staan genummerd bovenaan, met een aanbeveling. Verwerkt ze invoer van buiten,
   dan eindigt misvormde invoer in een fout met reden, nooit HTTP 500.
+- Een spec met financiële waarden legt de precisie vast die fundamentele analyse nodig
+  heeft. Begrip, periode, eenheid en herkomst zijn exact, en een reeks komt uit één bron
+  en versie. Tussen bronnen mag een waarde die de analyse gebruikt binnen een
+  materialiteitsgrens afwijken, standaard 0,5%. Berekeningen binnen AIMM blijven exact.
+  Een strengere eis noemt de spec met reden.
 - De **Acceptatietest eigenaar** in een spec noemt per stap één handeling met de verwachte
   uitkomst, alleen voor wat automatische controles niet bewijzen. Ze draait vóór de merge
   op de branch in een wegwerpproject, nooit op aimm-dev.
