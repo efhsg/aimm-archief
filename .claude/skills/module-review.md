@@ -36,7 +36,7 @@ geldige uitkomst. Voorbeeld: [Securities](../../project/onderhoud/securities.md)
 3. **Waargenomen en geverifieerd** (volledig). Koppel elke zin aan code en aan bescherming
    (test, importcontract, verify-script). Zoek omzeilde grenzen bij consumenten. Vergelijk
    operaties die dezelfde gegevens schrijven: passen ze dezelfde validatie en uniciteit toe?
-   Bewijs hergebruik je volgens [testing.md](../rules/testing.md#welke-controles); draai niets.
+   Gebruik bestaand bewijs; draai niets.
 4. **Scan.** Lees het moduleverslag en `git diff --name-only <bronversie>..HEAD`. Beoordeel
    opnieuw de zinnen met een gewijzigd herbeoordelingspad, toets de open punten aan hun
    trigger, en neem twee ongewijzigde zinnen als steekproef. Bij een concreet signaal:

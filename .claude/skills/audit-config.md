@@ -15,7 +15,8 @@ Haal ruis weg zonder een regel te verliezen die een terugkerende, dure fout voor
 
 ## Scope
 
-Kern: `CLAUDE.md` en `.claude/rules/*.md` zonder `ui.md`, samen hooguit 8.000 tekens.
+Kern: `CLAUDE.md` en `.claude/rules/*.md` zonder `ui.md`; de grens staat in
+[workflow.md](../rules/workflow.md#samenwerking).
 Zonder argument de kern en `.claude/skills/`; met argument alleen dat bestand. Loop-templates
 en draaiboek: `/audit-config` in PromptManager. De ronde wijzigt alleen `*.md`; de rest wordt
 een voorstel voor een branch.

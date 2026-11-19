@@ -1,5 +1,5 @@
 ---
-description: Merge een afgeronde AIMM-worktree en voer push, CI, deploy, verslag en opruimen in volgorde uit
+description: Merge een afgeronde AIMM-worktree en voer check, push, deploy, verslag en opruimen in volgorde uit
 label: Merge Deploy
 min_level: standard
 argument-hint: '{worktree of branch}'

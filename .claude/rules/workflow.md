@@ -3,7 +3,8 @@
 ## Samenwerking
 
 Neem technische keuzes zelf; leg Erwin alleen scope, risico of iets onomkeerbaars voor.
-Een nieuwe regel vervangt een oude; alle regels samen blijven onder 8.000 tekens.
+Een nieuwe regel vervangt een oude; `CLAUDE.md` en de regels zonder `ui.md` blijven samen
+onder 8.000 tekens.
 
 ## Branches en worktrees
 
