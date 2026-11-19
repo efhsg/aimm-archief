@@ -113,6 +113,16 @@ def _debt_choice() -> Choice:
     )  # fmt: skip
 
 
+_LEASE_DOCUMENT = _document(_LEASES, 11_974)
+
+
+def _lease_choice() -> Choice:
+    return replace(
+        _debt_choice(), concept=_LEASES, value=_LEASE_DOCUMENT.value, source="document",
+        origin=str(_LEASE_DOCUMENT.id), source_path="document pad",
+    )  # fmt: skip
+
+
 @pytest.mark.parametrize(
     ("values", "manual", "choices", "reason"),
     [
@@ -129,6 +139,9 @@ def _debt_choice() -> Choice:
             [],
             "verschillende EODHD-leveringen",
         ),
+        # MA3: zonder totaal geven leases uit een document of keuze toch een melding.
+        ([], [_document(_LEASES, 11_974)], [], "niet uit EODHD"),
+        ([], [_LEASE_DOCUMENT], [_lease_choice()], "uit een keuze"),
         # MA4: een totaal van 2024 en leases van 2025.
         ([_eodhd(_TOTAL, 18_403, year="2024"), _eodhd(_LEASES, 11_974)], [], [], None),
         # MA5: een negatief verschil.

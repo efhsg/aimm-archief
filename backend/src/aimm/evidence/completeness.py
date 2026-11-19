@@ -1192,7 +1192,9 @@ def with_gross_debt(
     levering en hebben dezelfde balansdatum. Dan is de waarde het verschil: status `afgeleid`,
     als `derived` die twee EODHD-jaarwaarden (eerst het totaal) en een melding met beide en de
     formule. Een gelijke tweede bron naast EODHD verandert de waarde niet en mag. Anders, of
-    bij een negatief verschil, volgt geen afleiding maar een melding met reden in `notices`.
+    bij een negatief verschil, volgt geen afleiding maar een melding met reden in `notices`;
+    zonder getelde leases geen melding, zonder getelde totaal alleen als de leases uit een
+    document of keuze tellen.
     Elke andere combinatie blijft zoals ze was."""
     calendar, checks = tuple(calendar), tuple(checks)
     found = {(c.concept, _target(c)): c for c in result.confirmations}
@@ -1204,7 +1206,13 @@ def with_gross_debt(
             continue
         total = _counted_value((_GROSS_DEBT_TOTAL, day), found, current, calendar, checks)
         leases = _counted_value((_LEASES, day), found, current, calendar, checks)
-        if total is None or leases is None:
+        if leases is None:
+            continue
+        if total is None:
+            # MA3: leases uit een document of keuze geven ook zonder totaal een melding.
+            alone = _yearly_alone(leases, found, calendar, checks)
+            if isinstance(alone, str):
+                notices.append((key, f"niet afgeleid: {_GROSS_DEBT_TOTAL} telt niet; {alone}"))
             continue
         difference = total.value - leases.value
         formula = (
