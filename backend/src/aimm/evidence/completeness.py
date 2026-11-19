@@ -1933,12 +1933,13 @@ def open_requirements(
 ) -> tuple[OverviewRow, ...]:
     """De regels van het overzicht (`overview`) die een vereiste combinatie van een bedrag of
     aantal in de kalender zijn en die een nieuw snapshot nu niet bruikbaar opneemt
-    (documentcijfers: alleen deze worden gevraagd)."""
+    (documentcijfers: alleen deze worden gevraagd). Een begrip met bron E komt alleen van de
+    leverancier en wordt nooit in een document gezocht (bruto-schuld-grote-jaarverslagen)."""
     periods = tuple(p.period for p in calendar)
     required = {
         (concept.key, requirement)
         for concept in CATALOG
-        if concept.unit in ("bedrag", "aantal")
+        if concept.unit in ("bedrag", "aantal") and concept.expected_source != "E"
         for requirement in _expand(concept, periods, reference_date)[0]
     }
     return tuple(

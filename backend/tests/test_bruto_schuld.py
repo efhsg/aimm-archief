@@ -29,6 +29,7 @@ from aimm.evidence.completeness import (
     check_completeness,
     confirm,
     current_choices,
+    open_requirements,
     overview,
     snapshot_observations,
     snapshot_rulings,
@@ -182,3 +183,16 @@ def test_ma2_bronnen_zijn_de_jaarwaarden_van_een_balansdatum() -> None:
         f"L1 {_TOTAL} 2025-12-31",
         f"L1 {_LEASES} 2025-12-31",
     ]
+
+
+def test_bron_e_een_figure_run_vraagt_het_totaal_niet() -> None:
+    """Bron E: een figure-run vraagt `bruto_schuld_totaal` nooit, ook niet als het niet telt.
+    Zo maakt een documentbedrag (18.404 naast EODHD 18.403) er geen conflict van."""
+    values = [_eodhd(_LEASES, 11_974)]
+    current = current_choices((), (), CALENDAR)
+    result = with_gross_debt(confirm(CALENDAR, values, ()), current, CALENDAR)
+    view = overview(CALENDAR, result, (), (), current, reference_date=PEILDATUM)
+
+    asked = {(r.concept, r.on_date) for r in open_requirements(CALENDAR, view.rows, PEILDATUM)}
+    assert (_DEBT, Y2025.end) in asked
+    assert (_TOTAL, Y2025.end) not in asked

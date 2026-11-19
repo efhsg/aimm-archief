@@ -57,7 +57,8 @@ afwijkingen, met reden:
 
 - Bruto schuld (sinds versie 12, bruto-schuld-grote-jaarverslagen): `bruto_schuld_totaal` staat
   niet in §2. Het is het gepubliceerde totaal inclusief leases (EODHD
-  `shortLongTermDebtTotal`, alleen de jaarsectie); de volledigheidscontrole leidt daaruit met
+  `shortLongTermDebtTotal`, alleen de jaarsectie), met bron E: een figure-run vraagt het niet,
+  zodat een afgerond documentbedrag geen conflict geeft; de volledigheidscontrole leidt daaruit met
   `leaseverplichtingen` van dezelfde levering `bruto_schuld_zonder_leases` af, zoals §3 die
   waarde bepaalt.
 
@@ -340,7 +341,7 @@ CATALOG: tuple[Concept, ...] = (
         "Bruto financiële schuld inclusief leaseverplichtingen, zoals de onderneming die als "
         "totaal publiceert (bijvoorbeeld 'Gross debt'); geen nettoschuld.",
         _B,
-        "E→D",
+        "E",
         "O",
         sign=_NN,
     ),

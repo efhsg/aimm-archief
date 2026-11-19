@@ -2215,7 +2215,9 @@ class Evidence:
             if observation.id not in outdated or observation.withdrawn_at is not None:
                 continue
             period = periods.get((observation.period_kind, observation.period_label))
-            if period is not None and observation.concept in _CONCEPTS:
+            known = _CONCEPTS.get(observation.concept)
+            # Bron E wordt niet gevraagd (`open_requirements`): de run trekt die waarde in.
+            if period is not None and known is not None and known.expected_source != "E":
                 start = None if is_stock(observation.concept) else period.start
                 dates.setdefault((observation.concept, period.label), (start, period.end))
         questions = tuple(

@@ -306,7 +306,8 @@ kwartalen). `completeness.with_gross_debt` leidt daarna `bruto_schuld_zonder_lea
 jaareinde zonder eigen waarde of keuze af als `bruto_schuld_totaal` min
 `leaseverplichtingen`, alleen als beide automatisch tellen met een EODHD-waarde uit dezelfde
 levering (status en herkomst `afgeleid`, met het verschil als waarde en beide bronwaarden);
-anders volgt een melding met reden. De afronding van ESEF-feiten leest `normalization.esef_rounding` (puur) bij elk lezen uit de
+anders volgt een melding met reden. `bruto_schuld_totaal` heeft bron E: een figure-run vraagt
+een begrip met bron E niet (`completeness.open_requirements`). De afronding van ESEF-feiten leest `normalization.esef_rounding` (puur) bij elk lezen uit de
 opgeslagen levering, net als de controles. `overview` deelt de regels in
 (`usable`, `attention`). `make_snapshot` neemt de automatisch bruikbare waarden op met
 herkomst `bevestigd`, geeft `check_completeness` uitspraken (`Ruling`) voor een onopgelost

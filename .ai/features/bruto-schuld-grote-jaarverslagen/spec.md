@@ -17,7 +17,10 @@ snapshot").
 herzien na looprun 170 en 171: beide liepen vast op het lezen van tabellen uit PDF-tekst. Erwin
 koos EODHD als bron voor de bruto schuld en een materialiteitsgrens in plaats van exacte
 documentbedragen. Toestemming voor de ene betaalde EODHD-request en de modelbeurten van Claude
-in de live-proef blijft gelden.
+in de live-proef blijft gelden. Op 19 november 2026, na looprun 172, koos Erwin bron E voor
+`bruto_schuld_totaal` (keuze 4): het Q4 2025-bericht noemt 18.404 mln, EODHD 18.403 mln, en dat
+conflict blokkeerde de afleiding voor 2025. Een tolerantie tussen bronnen valt buiten deze
+opdracht. De live-proef wacht op Erwins toestemming voor een extra betaalde EODHD-request.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
@@ -33,6 +36,10 @@ in de live-proef blijft gelden.
    onbevestigd; waarschijnlijk een versieverschil tussen EODHD en de latere publicaties.
 3. **2021 uit het Q4 2021-bericht** via de bestaande documentroute, zonder wijziging aan de
    figure-run of de naamcontrole.
+4. **`bruto_schuld_totaal` heeft bron E.** Een figure-run vraagt het begrip niet en verwerkt er
+   geen voorstel voor; ook "Rapporten zoeken" zoekt er niet naar. Een afgerond documentbedrag
+   kan zo geen conflict met de EODHD-jaarwaarde maken. Een handmatige waarneming of een keuze
+   blijft mogelijk en telt zoals nu.
 
 ## Vertrekpunt
 
@@ -46,7 +53,7 @@ kolomkopherkenning niet over.
 - **Catalogus** (`catalog.py`), `CATALOG_VERSION` + 1:
   - nieuw `bruto_schuld_totaal`: "Bruto financiële schuld inclusief leaseverplichtingen, zoals de
     onderneming die als totaal publiceert (bijvoorbeeld 'Gross debt'); geen nettoschuld."
-    Balanspost op jaareinde, EUR, niet-negatief, bron E→D, verplichting O;
+    Balanspost op jaareinde, EUR, niet-negatief, bron E, verplichting O;
   - `bruto_schuld_zonder_leases` blijft V en blijft ongemapt. De definitie krijgt erbij: "Een
     totaal inclusief leases is `bruto_schuld_totaal`."
 - **Normalisatie** (`normalization.py`): `bruto_schuld_totaal` uit `Balance_Sheet` /
@@ -73,7 +80,9 @@ kolomkopherkenning niet over.
 1. Een `fundamentals`-levering met `shortLongTermDebtTotal` "18403000000.00" op balansdatum
    2025-12-31 geeft een waarneming `bruto_schuld_totaal` van 18.403 mln EUR voor het jaareinde
    2025. De EODHD-levering van 2 november 2026 gaf voor 2021–2025 17.089, 17.667, 17.786, 20.315
-   en 18.403 mln.
+   en 18.403 mln. Een figure-run vraagt `bruto_schuld_totaal` niet, ook niet als het voor een
+   jaareinde niet telt; een document met 18.404 mln voor 2025 laat de afleiding van 6.429 mln
+   dus ongemoeid.
 2. Met `leaseverplichtingen` 11.974 en `bruto_schuld_totaal` 18.403 voor 2025 is
    `bruto_schuld_zonder_leases` 2025 `afgeleid`, met waarde 6.429 mln, en bruikbaar. Een nieuw
    snapshot bewaart 6.429 mln met herkomst `afgeleid` en beide bronwaarden.
