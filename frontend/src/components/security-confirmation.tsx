@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FiscalCalendarStep } from "@/components/fiscal-calendar";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
   ConceptLabel, conceptName, figure, type CoverageFacts, type PartReport, type TodoPoint,
@@ -46,6 +46,12 @@ const SOURCE_LABEL: Record<SourceValueInfo["source"], string> = {
 };
 
 // De bronnen als kolommen van de tabel, in deze volgorde.
+const CONFIRMATION_GROUPS = [
+  { id: "needed", required: true, title: "Nodig voor fundamentele analyse", label: "Nodig" },
+  { id: "additional", required: false, title: "Aanvullende gegevens", label: "Aanvullend" },
+] as const;
+type GroupId = typeof CONFIRMATION_GROUPS[number]["id"];
+
 const SOURCES = ["esef", "eodhd", "document"] as const;
 const COLUMN: Record<SourceValueInfo["source"], string> = { esef: "ESEF", eodhd: "EODHD", document: "Document" };
 
@@ -154,7 +160,7 @@ function checkLine(check: FilingCheck): string {
   return `filing ${check.report_id} ${check.start} t/m ${check.end}: ${check.outcome} — ${check.reason}`;
 }
 
-// Het onderdeel Bevestiging: per boekjaar een tabel met per begrip de status, de waarde van
+// Het onderdeel Bevestiging: per groep een tabel met per begrip de status, de waarde van
 // elke bron en of de combinatie telt in een nieuw snapshot. Kiezen, waarneming vastleggen en
 // intrekken openen een blok direct onder de regel; er staat er hooguit één open, en
 // onopgeslagen invoer vraagt eerst bevestiging. Status, wat automatisch telt, controles,
@@ -170,8 +176,8 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  // null: het nieuwste boekjaar (of Aandacht nodig zonder boekjaren).
-  const [filter, setFilter] = useState<string | null>(null);
+  // Zonder eigen filter toont elke groep het nieuwste boekjaar.
+  const [filters, setFilters] = useState<Partial<Record<GroupId, string>>>({});
   const [form, setForm] = useState<Form | null>(null);
   // Alleen de context van een geopend blok bewaren als zijn combinatie uit de API verdwijnt.
   // Actuele bronwaarden en uitkomsten blijven altijd uit de nieuwste bevestiging komen.
@@ -270,43 +276,36 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   const fiscalYears = confirmation.calendar.filter((period) => period.kind === "boekjaar")
     .sort((a, b) => b.end.localeCompare(a.end));
   const options = [...fiscalYears.map((period) => `jaar|${period.label}`), "aandacht", "alles"];
-  const shown = filter !== null && options.includes(filter) ? filter : options[0] ?? "aandacht";
-  const rows = confirmation.rows.filter((row) => {
-    if (shown === "alles") return true;
-    if (shown === "aandacht") return row.attention !== null;
-    return row.period?.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
-  });
-  const visibleKeys = new Set(rows.map(rowKey));
   const currentKeys = new Set(confirmation.rows.map(rowKey));
   const activeRow = form ? confirmation.rows.find((row) => rowKey(row) === form.key) ?? formRow : null;
-  // Het formulier blijft onder dezelfde React-sleutel gemonteerd, ook buiten het filter,
-  // bij een verdwenen boekjaar of zonder kalender. Alleen de actuele filterregels tonen we
-  // als tabelregels; het behouden blok noemt zelf zijn begrip en periode.
-  const items = activeRow && !visibleKeys.has(rowKey(activeRow)) ? [...rows, activeRow] : rows;
-  // Een blok openen legt de standaard van Toon vast: een herlezing met een nieuwer boekjaar
-  // (bijvoorbeeld na een kalenderbevestiging) laat de regel met het blok en zijn invoer staan.
-  function open(next: Form | null) {
-    if (next !== null && filter === null) setFilter(shown);
-    show(next);
-  }
-  const total = confirmation.rows.length;
-  const unusable = confirmation.rows.filter((row) => !row.usable).length;
-  // Eén eenheid voor alle getoonde bedragen staat in de kop van de kaart.
-  const units = new Set(items.filter((row) => currentKeys.has(rowKey(row)))
+  // Houd een open blok in dezelfde tabel als het bij een herlezing van verplichting verandert.
+  const groupOf = (row: ConfirmationRow) =>
+    form?.key === rowKey(row) ? formRow?.required ?? row.required : row.required;
+  const groups = CONFIRMATION_GROUPS.map((group) => {
+    const filter = filters[group.id];
+    const shown = filter && options.includes(filter) ? filter : options[0] ?? "aandacht";
+    const rows = confirmation.rows.filter((row) => row.required === group.required);
+    const visible = confirmation.rows.filter((row) => {
+      if (groupOf(row) !== group.required) return false;
+      if (shown === "alles") return true;
+      if (shown === "aandacht") return row.attention !== null;
+      return row.period?.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
+    });
+    const visibleKeys = new Set(visible.map(rowKey));
+    // Het open blok blijft onder zijn sleutel gemonteerd als de regel buiten Toon valt.
+    const items = activeRow && groupOf(activeRow) === group.required && !visibleKeys.has(rowKey(activeRow))
+      ? [...visible, activeRow] : visible;
+    const usable = rows.filter((row) => row.usable).length;
+    return { ...group, shown, items, visibleKeys, count: `${group.label}: ${usable} van ${rows.length} tellen` };
+  });
+  const units = new Set(groups.flatMap(({ items }) => items).filter((row) => currentKeys.has(rowKey(row)))
     .flatMap((row) => row.values.map((value) => figure(value).unit)));
   const unit = units.size === 1 ? [...units][0] ?? null : null;
   const oldest = fiscalYears.at(-1)?.label;
   const newest = fiscalYears[0]?.label;
   const confirmed = fiscalYears.length === 0 ? null : fiscalYears.length === 1
     ? `Boekjaar ${newest ?? ""} bevestigd` : `Boekjaren ${oldest ?? ""}–${newest ?? ""} bevestigd`;
-  const groups = [
-    { required: true, title: "Nodig voor fundamentele analyse", label: "Nodig" },
-    { required: false, title: "Aanvullende gegevens", label: "Aanvullend" },
-  ];
-  const counted = groups.map(({ required, label }) => {
-    const group = confirmation.rows.filter((row) => row.required === required);
-    return `${label}: ${group.filter((row) => row.usable).length} van ${group.length} tellen`;
-  }).join(" · ");
+  const counted = groups.map((group) => group.count).join(" · ");
   return (
     <section aria-label="Bevestiging" className="card confirmation">
       <div className="card-h"><h3>Bevestiging</h3>{unit && <span className="muted card-unit">{unit}</span>}</div>
@@ -329,15 +328,6 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
       </div>
       {confirmation.calendar.length === 0 && form === null ? null : <>
         <div className="confirmation-bar">
-          <label htmlFor={`confirmation-filter-${securityId}`}>Toon</label>
-          <select id={`confirmation-filter-${securityId}`} value={shown}
-            onChange={(event) => { const value = event.target.value; guard(() => setFilter(value)); }}>
-            {fiscalYears.map((period) => (
-              <option key={period.label} value={`jaar|${period.label}`}>Boekjaar {period.label}</option>
-            ))}
-            <option value="aandacht">Aandacht nodig</option>
-            <option value="alles">Alles</option>
-          </select>
           {(confirmed || counted) && <p className="muted toolbar-text">{[confirmed, counted].filter(Boolean).join(" · ")}</p>}
           {confirmation.checks.length > 0 && (
             <details>
@@ -349,34 +339,47 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
           )}
         </div>
         {notice && <p role="status" className="card-status">{notice}</p>}
-        {rows.length === 0 && (
-          <div className="card-b"><p className="empty">{shown === "aandacht"
-            ? `Geen aandachtspunten.${total > 0 ? ` ${completenessNote(unusable, total)}` : ""}`
-            : "Geen combinaties bij dit filter."}</p></div>
-        )}
-        {groups.map(({ required, title }) => (
-          <section key={title} aria-label={title}>
-            <div className="card-h"><h4>{title}</h4></div>
+        {groups.map(({ id, title, shown, items, visibleKeys }) => {
+          const titleId = `confirmation-${securityId}-${id}`;
+          const filterId = `${titleId}-filter`;
+          return <Fragment key={id}>
+            <div className="card-h"><h4 id={titleId}>{title}</h4></div>
+            <div className="confirmation-bar">
+              <label htmlFor={filterId}>Toon</label>
+              <select id={filterId} value={shown}
+                onChange={(event) => { const value = event.target.value; guard(() => setFilters((previous) => ({ ...previous, [id]: value }))); }}>
+                {fiscalYears.map((period) => (
+                  <option key={period.label} value={`jaar|${period.label}`}>Boekjaar {period.label}</option>
+                ))}
+                <option value="aandacht">Aandacht nodig</option>
+                <option value="alles">Alles</option>
+              </select>
+            </div>
+            {visibleKeys.size === 0 && <div className="card-b"><p className="empty">{shown === "aandacht"
+              ? "Geen aandachtspunten." : "Geen combinaties bij dit filter."}</p></div>}
             <div className="table-box">
-              <table className="table table-stack confirmation-table" aria-label={title}>
+              <table className="table table-stack confirmation-table" aria-labelledby={titleId}>
                 <thead><tr>
                   <th scope="col">Begrip</th><th scope="col">Status</th>
                   {SOURCES.map((source) => <th key={source} scope="col" className="num">{COLUMN[source]}</th>)}
                   <th scope="col">In snapshot</th><th scope="col"><span className="visually-hidden">Actie</span></th>
                 </tr></thead>
                 <tbody>
-                  {items.filter((row) => row.required === required).map((row) => (
+                  {items.map((row) => (
                     <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
                       visible={visibleKeys.has(rowKey(row))} current={currentKeys.has(rowKey(row))}
-                      show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={open}
+                      show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={(next) => {
+                        if (next && !filters[id]) setFilters((previous) => ({ ...previous, [id]: shown }));
+                        show(next);
+                      }}
                       onCancel={() => { setForm(null); setDirty(false); }} onDirty={setDirty}
                       onSaved={saved} onLocked={() => locked.current()} />
                   ))}
                 </tbody>
               </table>
             </div>
-          </section>
-        ))}
+          </Fragment>;
+        })}
         <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; bij een herpresentatie telt de filing over de laatste verslagperiode. EODHD is daarnaast informatief; zonder ESEF en document telt een EODHD-jaarwaarde automatisch. EODHD-kwartalen van een afgesloten boekjaar tellen automatisch als ze binnen de afronding optellen tot de getelde ESEF- of documentwaarde van het jaar; die jaarsom bewijst het totaal, niet elk kwartaal.</p>
       </>}
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}

@@ -194,21 +194,24 @@ def test_een_oud_snapshot_zonder_bronregel_blijft_leesbaar(
 
 
 @pytest.mark.parametrize(
-    ("day", "expected"),
+    ("day", "expected", "vendor_shares"),
     [
-        (date(2026, 11, 19), (True, True)),
-        (date(2026, 11, 24), (True, True)),  # zeven dagen oud
-        (date(2026, 11, 25), (False, True)),
-        (date(2027, 1, 28), (False, True)),  # 120 dagen oud
-        (date(2027, 1, 29), (False, False)),
+        (date(2026, 11, 19), (True, True), 865_000_000),
+        (date(2026, 11, 24), (True, True), 865_000_000),  # zeven dagen oud
+        (date(2026, 11, 25), (False, True), 865_000_000),
+        (date(2027, 1, 28), (False, True), 865_000_000),  # 120 dagen oud
+        (date(2027, 1, 29), (False, False), 865_000_000),
+        pytest.param(date(2026, 11, 19), (True, False), 881_000_000, id="afwijkende-AD-stand"),
     ],
 )
-def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(
+def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
     runtime: Runtime,
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
+    *,
     day: date,
     expected: tuple[bool, bool],
+    vendor_shares: int,
 ) -> None:
     security_id = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
     fake = FakeEodhd()
@@ -217,8 +220,9 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(
         200,
         b"""{"General": {}, "outstandingShares": {
         "annual": {"0": {"dateFormatted":"2026-12-31","shares":880000000}},
-        "quarterly": {"0": {"dateFormatted":"2026-09-30","shares":881000000}}
-    }}""",
+        "quarterly": {"0": {"dateFormatted":"2026-09-30","shares":%d}}
+    }}"""
+        % vendor_shares,
     )
     source = EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake)
     now = datetime(2027, 1, 29, tzinfo=UTC)
@@ -244,7 +248,7 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(
     has_close, has_shares = expected
     for concept, present, amount, actual_date, action in (
         ("slotkoers", has_close, "31.125", "2026-11-17", "importeer koersen"),
-        ("aandelen_uitstaand", has_shares, "881000000", "2026-09-30", "importeer fundamentals"),
+        ("aandelen_uitstaand", has_shares, "865000000", "2026-09-30", "importeer fundamentals"),
     ):
         [coverage] = [
             row
@@ -262,5 +266,9 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(
         else:
             assert values == []
             assert coverage["status"] == "ontbrekend"
-            assert action in coverage["reasons"][0]
+            reason = coverage["reasons"][0]
+            if concept == "aandelen_uitstaand" and vendor_shares == 881_000_000:
+                assert "wijkt 1.8292% af" in reason
+            else:
+                assert action in reason
     assert calls == []

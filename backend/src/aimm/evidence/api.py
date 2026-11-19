@@ -85,6 +85,7 @@ from aimm.evidence.completeness import (
     is_stock,
     open_requirements,
     overview,
+    reference_shares_issue,
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
@@ -1974,7 +1975,13 @@ class Evidence:
             success = content.status.last_success
             origin = str(success.delivery_id) if success is not None else "?"
             values += [
-                SourceValue("eodhd", origin, financial) for financial in content.facts.financials
+                SourceValue(
+                    "eodhd",
+                    origin,
+                    financial,
+                    provider_code=None if success is None else success.provider_code,
+                )
+                for financial in content.facts.financials
             ]
         return values
 
@@ -2126,7 +2133,8 @@ class Evidence:
                 key=lambda v: v.observation.provider_key,
                 default=None,
             )
-            if shares is not None:
+            issue = None if shares is None else reference_shares_issue(shares)
+            if shares is not None and issue is None:
                 row = shares.observation
                 values.append(
                     SnapshotValue(
@@ -2151,8 +2159,11 @@ class Evidence:
                         "aandelen_uitstaand",
                         reference_date,
                         "ontbrekend",
-                        "Geen kwartaalstand op of binnen 120 dagen vóór de peildatum; "
-                        "importeer fundamentals.",
+                        issue
+                        or (
+                            "Geen kwartaalstand op of binnen 120 dagen vóór de peildatum; "
+                            "importeer fundamentals."
+                        ),
                     )
                 )
         return tuple(values), tuple(missing)

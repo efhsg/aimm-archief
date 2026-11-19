@@ -339,6 +339,13 @@ de twee voorbereide eigenaarcontroles staan in het uitvoeringsverslag.
 - `Highlights`, koersen en EPS zijn JSON-getallen. De leverancier stuurt daarin al float-ruis (`58.784000000000006`) [obs]. Decimaal parsen bewaart de ruwe tekst, maar maakt de waarde niet exacter. Zulke velden zijn hooguit informatief.
 - `aim_old` gebruikte PHP-floats en `DECIMAL(20,2)` [old]. Bedragen in volle euro's passen daarin. Koersen hebben 2–4 decimalen (`adjusted_close` 19,2959), dividenden tot 5 (1,21411), splitsingen 6 [obs]. Besloten: één decimale kolom zonder vaste schaal (besluit 4).
 - Aandelenaantallen in `outstandingShares` zijn afgerond op hele miljoenen [obs]. Voor exacte standen is het document de bron; `SharesStats` is exact maar heeft geen datum.
+- Hercontrole voor AD.AS op 19 november 2026: de EODHD-kwartaalstanden van 893 mln
+  (2025-12-31) en 881 mln (2026-09-30) wijken meer dan 0,5% af van respectievelijk
+  886.877.259 en 865.173.863 in de Ahold-berichten voor
+  [Q4 2025](https://media.aholddelhaize.com/media/bdsnpbxm/ahold-delhaize-q4-2025-summary-report.pdf)
+  en [Q3 2026](https://media.aholddelhaize.com/media/voehurnq/ahold-delhaize-q3-2026-interim-report.pdf).
+  Ook `Balance_Sheet.quarterly.commonStockSharesOutstanding` bij EODHD geeft 893 mln
+  en 881 mln. De gecontroleerde standen mogen de peildatum pas aanvullen binnen de marge.
 - Datums zijn `YYYY-MM-DD` zonder tijdzone. Een datum blijft een datum.
 
 ### Eenheden en valuta

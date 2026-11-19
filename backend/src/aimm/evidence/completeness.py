@@ -964,6 +964,31 @@ def snapshot_values(
     return tuple(sorted(values, key=lambda v: _combination_order((v.concept, _target(v)))))
 
 
+# AD.AS: EODHD gebruikt hier kalenderlabels. Vergelijk met het overeenkomstige
+# Ahold-kwartaaleinde (Q4 2025, toelichting 8 en Q3 2026, toelichting 7).
+_AHOLD_PUBLISHED_SHARES = {
+    date(2025, 12, 31): Decimal(886_877_259),
+    date(2026, 9, 30): Decimal(865_173_863),
+}
+
+
+def reference_shares_issue(value: SourceValue) -> str | None:
+    """Een gecontroleerde EODHD-kwartaalstand telt binnen 0,5% van de gepubliceerde stand."""
+    if value.provider_code != "AD.AS":
+        return None
+    row = value.observation
+    published = _AHOLD_PUBLISHED_SHARES.get(row.provider_key)
+    if published is None:
+        return None
+    difference = abs(row.value - published) / published
+    if difference <= Decimal("0.005"):
+        return None
+    return (
+        f"EODHD-kwartaalstand {row.provider_key} ({row.value:.0f}) wijkt {difference:.4%} "
+        f"af van de gepubliceerde stand ({published}); importeer gecorrigeerde fundamentals."
+    )
+
+
 def snapshot_observations(
     values: Iterable[SnapshotValue],
     current: Mapping[CombinationKey, CurrentChoice],
@@ -1905,8 +1930,8 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     for concept in CATALOG:
         if concept.unit not in ("bedrag", "aantal"):
             continue
-        requirements, _ = _expand(concept.periods, periods, reference_date)
-        needed, missing = _expand(concept.required_periods, periods, reference_date)
+        requirements, missing = _expand(concept.periods, periods, reference_date)
+        needed, _ = _expand(concept.required_periods, periods, reference_date)
         for requirement in requirements:
             if _calendar_label(calendar, requirement) is not None:
                 keys.setdefault((concept.key, requirement))

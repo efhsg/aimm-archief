@@ -1299,13 +1299,15 @@ class SourceValue:
     `origin` is bij ESEF het filing-ID, bij EODHD het ID van de levering en bij een document
     het ID van de handmatige waarneming; het bronpad (bij een document bestandsnaam en
     pagina of passage) staat in `observation.source_path`. `disputed` alleen bij een
-    documentwaarde die een correctie is.
+    documentwaarde die een correctie is. `provider_code` is de noteringscode uit de
+    EODHD-import die de waarneming levert.
     """
 
     source: SourceKind
     origin: str
     observation: FinancialObservation
     disputed: DisputedValue | None = None
+    provider_code: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -176,6 +176,12 @@ def test_overzicht_toont_ontbrekend_en_kalendertekorten_zonder_afgeleide_periode
             FiscalPeriodInput("boekjaar", label, start, end, "jaarverslag"),
         )  # fmt: skip
 
+    use_cases.record_fiscal_period(
+        runtime.securities, runtime.evidence, security_id,
+        FiscalPeriodInput("kwartaal", "2025-Q1", date(2024, 12, 30), date(2025, 4, 20),
+                          "kwartaalbericht"),
+    )  # fmt: skip
+
     body = _confirmation(client, security_id)
 
     assert sorted(body["missing_sources"]) == ["eodhd", "esef"]
@@ -183,6 +189,10 @@ def test_overzicht_toont_ontbrekend_en_kalendertekorten_zonder_afgeleide_periode
     assert (revenue["status"], revenue["period_label"], revenue["values"]) == (
         "ontbrekend", "2024", [],
     )  # fmt: skip
+    assert revenue["required"] is True
+    assert _row(body, "netto_omzet", "2025-Q1")["required"] is False
+    assert _row(body, "leaseaflossingen", "2025")["required"] is False
+    assert all(r["concept"] != "capex_onderhoud_groei" for r in body["rows"])
     cash = _row(body, "liquide_middelen", "2025-12-28")
     assert (cash["status"], cash["period_label"]) == ("ontbrekend", "2025")
     reasons = [gap["reason"] for gap in body["gaps"]]
@@ -191,9 +201,9 @@ def test_overzicht_toont_ontbrekend_en_kalendertekorten_zonder_afgeleide_periode
     assert any("kwartalen" in reason for reason in reasons), reasons
     assert any("netto_omzet" in gap["concepts"] for gap in body["gaps"])
     # Alleen combinaties in de kalender: geen afgeleide periode of datum.
-    ends = {"2024-12-29", "2025-12-28"}
+    ends = {"2024-12-29", "2025-12-28", "2025-04-20"}
     for row in body["rows"]:
-        assert row["period_label"] in {"2024", "2025"}, row
+        assert row["period_label"] in {"2024", "2025", "2025-Q1"}, row
         assert row["on_date"] in ends if row["period"] is None else row["period"]["end"] in ends
 
 

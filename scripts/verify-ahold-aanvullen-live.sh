@@ -105,19 +105,25 @@ elif command == "snapshot":
         print("V", *key(row), row["status"], row["value"], sources or " / ".join(row["reasons"]))
     year_end = "2025-12-31"
     year_snapshot = request("/snapshots", {"reference_date": year_end})
-    shares = next(v for v in year_snapshot["values"]
-                  if key(v) == ("aandelen_uitstaand", year_end))
-    assert shares["sources"][0]["on_date"] == year_end
-    published = Decimal(886877259)  # Q4 2025 Summary Report, toelichting 8, 28 december
-    difference = abs(Decimal(shares["value"]) - published) / published
-    print("AANDELEN", shares["value"], published, f"{difference:.4%}")
-    assert difference <= Decimal("0.005")
+    shares = next((v for v in year_snapshot["values"]
+                   if key(v) == ("aandelen_uitstaand", year_end)), None)
+    if shares is None:
+        coverage = next(r for r in year_snapshot["completeness"]
+                        if key(r) == ("aandelen_uitstaand", year_end))
+        print("AANDELEN", year_end, coverage["status"], *coverage["reasons"])
+    else:
+        assert shares["sources"][0]["on_date"] == year_end
+        published = Decimal(886877259)  # Q4 2025 Summary Report, toelichting 8, 28 december
+        difference = abs(Decimal(shares["value"]) - published) / published
+        print("AANDELEN", shares["value"], published, f"{difference:.4%}")
+        assert difference <= Decimal("0.005")
     assert snapshot["catalog_version"] == 13
-    assert snapshot["outcome"] == "volledig"
     operating = values["underlying_bedrijfsresultaat", "2021"]
     assert Decimal(operating["value"]) == 3331000000 and operating["currency"] == "EUR"
+    assert shares is not None and snapshot["outcome"] == "volledig"
 '
-must dc exec -T api python -c "$api"
+call_api() { dc exec -T api python -c "$api" "$@"; }
+must call_api
 security_id=$(cat "$out")
 
 begin "EODHD-koersen, fundamentals en vijf ESEF-boekjaren importeren"
@@ -137,11 +143,11 @@ done <<'CALENDAR'
 2024 2024-01-01 2024-12-29
 2025 2024-12-30 2025-12-28
 CALENDAR
-must dc exec -T api python -c "$api" "$security_id" kwartalen
+must call_api "$security_id" kwartalen
 
 begin "Q4-berichten toevoegen en per document laten lezen"
 while read -r url; do
-    must dc exec -T api python -c "$api" "$security_id" document "$url"
+    must call_api "$security_id" document "$url"
 done <<'DOCUMENTS'
 https://www.aholddelhaize.com/media/qkrfrcpb/ahold-delhaize-q4-2021-summary-report.pdf
 https://media.aholddelhaize.com/media/witnloxp/interim-report-q4-2022.pdf
@@ -151,6 +157,6 @@ https://media.aholddelhaize.com/media/bdsnpbxm/ahold-delhaize-q4-2025-summary-re
 DOCUMENTS
 
 begin "Bevestiging, snapshot en vergelijking van het gepubliceerde aandelenaantal"
-must dc exec -T api python -c "$api" "$security_id" snapshot
+must call_api "$security_id" snapshot
 source_commit end
 say "VERIFICATIE GESLAAGD"
