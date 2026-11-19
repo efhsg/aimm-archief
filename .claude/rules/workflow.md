@@ -1,5 +1,7 @@
 # Werkwijze
 
+## Samenwerking
+
 Neem technische keuzes zelf; leg Erwin alleen scope, risico of iets onomkeerbaars voor.
 Een nieuwe regel vervangt een oude; alle regels samen blijven onder 8.000 tekens.
 

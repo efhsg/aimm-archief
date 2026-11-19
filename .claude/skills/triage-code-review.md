@@ -21,9 +21,10 @@ verwijs naar `/finalize-changes` zonder aparte triage of triagecommit.
    (noem de plek), strijdig met een AIMM-afspraak (noem document en paragraaf), verouderd,
    al afgedwongen door `check.sh`, door een bibliotheek geregeld, of buiten scope.
 3. **Herstellen.** Herstel alle geldige punten, zwaarste eerst, zonder nieuwe keuzevraag.
-   Doe de zelfcontrole uit `workflow.md` op de herstel-diff en draai alleen de controles
-   die `verify-select.sh <commit vóór herstel>` selecteert plus wat faalde. Een geldig punt
-   buiten de opdracht wordt een todo-punt met reden.
+   Controleer op de hersteldiff het normale geval, relevante faalgevallen en de geraakte
+   aanroepers. Draai alleen de controles die `verify-select.sh <commit vóór herstel>`
+   selecteert plus wat faalde. Een geldig punt buiten de opdracht wordt een todo-punt met
+   reden.
 4. **Vastleggen.** Zet in het verslag de review letterlijk met reviewer, de triage, het
    herstel met commando, exitstatus en logpad, en de zelfcontrole. Commit op de branch.
    De volgende stap is `/finalize-changes`.

@@ -1,5 +1,7 @@
 # CLAUDE.md — AIMM
 
+## Projectschaal
+
 AIMM ondersteunt fundamentele analyse van aandelen. Erwin bouwt het alleen, met AI-agents:
 kies de kleinste oplossing voor de opdracht.
 

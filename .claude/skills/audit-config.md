@@ -18,7 +18,9 @@ Haal ruis weg zonder een regel te verliezen die een terugkerende, dure fout voor
 ## Scope en grens
 
 - Kern: `CLAUDE.md` en `.claude/rules/*.md` zonder `ui.md`, samen hooguit 8.000 tekens.
-- Op aanvraag: `ui.md`, `.claude/config/` en de skills in `.claude/skills/`.
+- Zonder bestandsargument: de kern en de skills in `.claude/skills/`.
+- Met een bestandsargument: alleen het genoemde bestand, ook als het `ui.md` of een
+  bestand in `.claude/config/` is.
 - De Loop-templates en het draaiboek staan in PromptManager; die horen bij `/audit-config`
   daar.
 
