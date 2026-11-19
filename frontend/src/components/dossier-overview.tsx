@@ -135,6 +135,7 @@ const CONCEPT_NAMES: Record<string, string> = {
   kortlopende_beleggingen: "Kortlopende beleggingen",
   bruto_schuld_zonder_leases: "Bruto schuld zonder leases",
   leaseverplichtingen: "Leaseverplichtingen",
+  bruto_schuld_totaal: "Bruto schuld inclusief leases",
   minderheidsbelangen: "Minderheidsbelangen",
   voorraden: "Voorraden",
   handelsvorderingen: "Handelsvorderingen",

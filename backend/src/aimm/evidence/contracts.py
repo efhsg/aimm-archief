@@ -34,7 +34,7 @@ MAX_AGE: Mapping[Dataset, timedelta] = {
 
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
-NORMALIZATION_VERSION = 2
+NORMALIZATION_VERSION = 3
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 REPORT_NORMALIZATION_VERSION = 5
 # Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
@@ -1334,7 +1334,10 @@ class Confirmation:
     zijn ze niet eenduidig, dan is `counted` leeg.
 
     Bij `afgeleid` (esef-leidend-4) is `values` leeg: de waarde is nul, en `derived` zijn de
-    bronwaarden waaruit die nul volgt: het jaaranker en de aanwezige EODHD-kwartalen.
+    bronwaarden waaruit die nul volgt: het jaaranker en de aanwezige EODHD-kwartalen. Bij een
+    afgeleide bruto schuld zonder leases (bruto-schuld-grote-jaarverslagen) is `value` het
+    verschil en zijn `derived` de getelde bronwaarden van `bruto_schuld_totaal` en
+    `leaseverplichtingen`; `notice` noemt beide en de formule.
     """
 
     concept: str
@@ -1348,6 +1351,7 @@ class Confirmation:
     blocked: str | None = None
     counted: tuple[str, ...] = ()
     derived: tuple[SnapshotSource, ...] = ()
+    value: Decimal | None = None
 
     @property
     def automatic(self) -> bool:
@@ -1357,10 +1361,13 @@ class Confirmation:
 
 @dataclass(frozen=True, slots=True)
 class ConfirmationResult:
-    """Per begrip en periode één status; `uncoupled` zijn waarden zonder kalenderperiode."""
+    """Per begrip en periode één status; `uncoupled` zijn waarden zonder kalenderperiode.
+    `notices` zijn meldingen bij een combinatie zonder bevestiging, zoals een afleiding die
+    niet telt (bruto-schuld-grote-jaarverslagen)."""
 
     confirmations: tuple[Confirmation, ...]
     uncoupled: tuple[SourceValue, ...]
+    notices: tuple[tuple[CombinationKey, str], ...] = ()
 
 
 # --- Handmatige waarneming met documentvindplaats (F2.9) --------------------------------
@@ -1556,7 +1563,8 @@ class OverviewRow:
     keuze. `usable`: een nieuw snapshot neemt hier een bruikbare waarde op (automatisch of
     door de actuele keuze). `attention` noemt waarom de combinatie aandacht nodig heeft: een
     onopgelost conflict, een controleblokkade, een vervallen keuze of een ontbrekende waarde
-    die een berekening blokkeert; None als dat niet zo is.
+    die een berekening blokkeert; None als dat niet zo is. `derived_value` is bij `afgeleid`
+    de afgeleide waarde; None bij een afgeleide nul.
     """
 
     concept: str
@@ -1578,6 +1586,7 @@ class OverviewRow:
     attention: str | None = None
     automatic: bool = False
     block_lifted: str | None = None
+    derived_value: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)

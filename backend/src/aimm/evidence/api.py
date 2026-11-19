@@ -90,6 +90,7 @@ from aimm.evidence.completeness import (
     snapshot_values,
     with_annual_sum,
     with_choices,
+    with_gross_debt,
 )
 from aimm.evidence.contracts import (
     DATASETS,
@@ -1527,8 +1528,8 @@ class _Inputs:
     def sources(self, reference_date: date) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de jaarsom en nulkwartalen (esef-leidend-4)
         over de boekjaren die vóór `reference_date` eindigen; de jaarwaarde volgt de actuele
-        keuzes."""
-        return with_annual_sum(
+        keuzes. Daarna de afgeleide bruto schuld zonder leases (`with_gross_debt`)."""
+        summed = with_annual_sum(
             confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends),
             self.current,
             self.calendar,
@@ -1536,6 +1537,7 @@ class _Inputs:
             checks=self.checks,
             rounding=self.rounding,
         )
+        return with_gross_debt(summed, self.current, self.calendar, checks=self.checks)
 
     def confirmed(self, reference_date: date) -> ConfirmationResult:
         """De bevestiging naast de actuele keuzes."""
@@ -2714,6 +2716,32 @@ class Evidence:
             content_hash=content_hash,
             fact_count=fact_count,
             normalization_version=version if outcome != "failed" else None,
+        )
+        self._store.add_import(record)
+        return record
+
+    def renormalize(self, target: ImportTarget, dataset: Dataset) -> ImportRecord | None:
+        """Normaliseer de actuele levering opnieuw als ze onder een oudere
+        `NORMALIZATION_VERSION` gepubliceerd is, uit de opgeslagen payload en zonder
+        leveranciersrequest: een importregel met dezelfde levering en ophaaltijd en
+        `request_count` 0. Een ongeldige levering laat de actuele dataset staan. None als de
+        dataset al onder de huidige versie staat. In de transactie van de aanroeper."""
+        success = self._store.last_import(target.listing_id, dataset, successful=True)
+        if (
+            success is None
+            or success.delivery_id is None
+            or success.normalization_version in (None, NORMALIZATION_VERSION)
+        ):
+            return None
+        outcome, error, fact_count = self._publish(target, dataset, success.delivery_id)
+        record = replace(
+            success,
+            id=uuid4(),
+            request_count=0,
+            outcome=outcome,
+            error=error,
+            fact_count=fact_count,
+            normalization_version=NORMALIZATION_VERSION if outcome != "failed" else None,
         )
         self._store.add_import(record)
         return record

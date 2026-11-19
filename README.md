@@ -786,7 +786,9 @@ gepubliceerde, ongewijzigde of overgeslagen import, 1 bij een mislukte.
 | `fundamentals` | `v1.1/fundamentals/<code>` | Ruwe levering, genormaliseerde financiële waarnemingen en aandelenstanden | 30 dagen |
 
 De actualiteitsregel staat in code (`MAX_AGE` in `backend/src/aimm/evidence/contracts.py`).
-Zonder `--force` slaat een import een actuele dataset over, zonder request; `--force`
+Zonder `--force` slaat een import een actuele dataset over, zonder request; staat die
+dataset onder een oudere normalisatieversie, dan normaliseert de import haar opgeslagen
+levering opnieuw, ook zonder request (een importregel met 0 requests). `--force`
 haalt hem toch op. Elke import legt leverancier, notering en code, dataset, endpoint
 en versie, parameters zonder sleutel, periode, ophaaltijd, HTTP-status, aantal
 requests, uitkomst en fout vast. De ruwe levering staat in JSONB met een SHA-256

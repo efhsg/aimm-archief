@@ -26,6 +26,12 @@
 # - bij Codex: dat de JSON-uitvoer van de CLI alleen een antwoord, redenering of melding
 #   bevat, geen toolaanroep; bij Claude blijft `items` leeg en eindigt de run alleen
 #   `gereed` als `is_error` onwaar en `permission_denials` leeg is (de adapter);
+# daarna, met de laatste provider (bruto-schuld-grote-jaarverslagen): legt het de boekjaren
+# 2021-2023 vast, voegt het Q4 2021-bericht toe (brontype kwartaalbericht), wacht op de
+# figure-run en controleert Meetbare acceptatie 6: underlying_bedrijfsresultaat 2021 bruikbaar
+# met 3331 mln EUR uit díe run, en bruto_schuld_zonder_leases afgeleid en bruikbaar op de vijf
+# jaareinden, als verschil van de getelde EODHD-waarden van één levering en binnen 0,5% van de
+# gepubliceerde afleiding;
 # en tot slot dat geen sleutel of token in een log staat.
 # Weigert zonder EODHD_API_KEY in de omgeving, bij Codex zonder het volume aimm-codex en bij
 # Claude zonder CLAUDE_CODE_OAUTH_TOKEN. Alleen met Codex (of --login) koppelt het dat volume.
@@ -152,9 +158,9 @@ report_sha=175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd
 # De API van het dossier, met de sleutel van de API-container. argv[1] is het effect-ID.
 # Elke uitvoerregel komt uit JSON-velden, met | tussen de velden.
 #   kwartalen         bevestigt elk kwartaalvoorstel: "BEVESTIGD|<n met 200>|<n voorstellen>"
-#   document <url> <sha256>
+#   document <url> <sha256 of ->
 #                     voegt de URL toe als kwartaalbericht: "DOCUMENT|<id>" en
-#                     "SHA|<sha256 van het document>"; exit 1 als die afwijkt. Wacht daarna
+#                     "SHA|<sha256 van het document>"; exit 1 als die afwijkt (niet bij -). Wacht daarna
 #                     tot extractie en figure-run klaar zijn (hoogstens 30 minuten):
 #                     "EXTRACTIE|<status>|<pagina's>" en de run (zie RUN hieronder)
 #   intrekken <document-id>
@@ -166,11 +172,17 @@ report_sha=175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd
 #                     per regel "REGEL|<begrip>|<periode>|<status>|<ja/nee bruikbaar>" en per
 #                     actieve automatische waarde van dat document uit die run
 #                     "WAARDE|<begrip>|<periode>|<waarde>|<valuta>|p. <positie>"
+#   afleiding <jaareinde>=<gepubliceerd> ...
+#                     per jaareinde de afgeleide bruto schuld zonder leases:
+#                     "AFLEIDING|<jaareinde>|<afgeleid>|<totaal>|<leases>|<gepubliceerd>|<afwijking %>"
+#                     en "MELDING|<jaareinde>|<melding>"; exit 1 als de waarde niet afgeleid
+#                     of niet bruikbaar is, niet het verschil van de getelde EODHD-waarden van
+#                     één levering is, of meer dan 0,5% van de gepubliceerde afleiding afwijkt
 # RUN: "RUN|<id>|<provider>|<status>|<geaccepteerd>|<afgewezen>|<cli-versie>|<model>|<reden>",
 # "ITEMS|<soorten uitvoer, gesorteerd>" en per afgewezen waarde
 # "AFGEWEZEN|<begrip>|<periode>|<positie>|<reden>".
 api_code='
-import json, os, sys, time, urllib.error, urllib.request
+import json, os, re, sys, time, urllib.error, urllib.request
 from decimal import Decimal
 security_id, command, args = sys.argv[1], sys.argv[2], sys.argv[3:]
 base = "http://127.0.0.1:8000/api/v1/securities/" + security_id
@@ -232,7 +244,7 @@ elif command == "document":
         sys.exit("document niet toegevoegd: HTTP " + str(status) + " " + json.dumps(document))
     line("DOCUMENT", document["id"])
     line("SHA", document["sha256"])
-    if document["sha256"] != expected:
+    if expected != "-" and document["sha256"] != expected:
         sys.exit("SHA-256 wijkt af: " + document["sha256"] + ", verwacht " + expected)
     extraction, run = wait(document["id"], None)
     line("EXTRACTIE", extraction and extraction["status"], extraction and extraction["item_count"])
@@ -263,6 +275,44 @@ elif command == "waarden":
         if observation["figure"]["run_id"] == run_id:
             line("WAARDE", observation["concept"], observation["period_label"],
                 plain(observation["value"]), observation["currency"], "p. " + str(observation["position"]))
+elif command == "afleiding":
+    status, body = call("GET", "/confirmation")
+    rows = {(row["concept"], row["on_date"]): row for row in body["rows"] if row["on_date"]}
+    def eodhd(concept, day):
+        row = rows.get((concept, day))
+        if row is None or not row["usable"]:
+            sys.exit(concept + " " + day + " telt niet")
+        return {(v["origin"], Decimal(v["value"])) for v in row["values"]
+            if v["source"] == "eodhd"}
+    failed = []
+    for item in args:
+        day, published = item.split("=")
+        row = rows.get(("bruto_schuld_zonder_leases", day))
+        if row is None or row["status"] != "afgeleid" or not row["usable"] or row["derived_value"] is None:
+            failed.append(day + ": niet afgeleid of niet bruikbaar")
+            continue
+        notice = row["notice"] or ""
+        line("MELDING", day, notice)
+        found = re.fullmatch(r"afgeleid: bruto_schuld_totaal (\S+) EUR - leaseverplichtingen (\S+) EUR"
+            r" = (\S+) EUR \(EODHD-levering (\S+)\)", notice)
+        derived = Decimal(row["derived_value"])
+        if found is None:
+            failed.append(day + ": melding zonder formule")
+            continue
+        total, leases, difference = (Decimal(found.group(n)) for n in (1, 2, 3))
+        delivery = found.group(4)
+        deviation = abs(derived - Decimal(published)) / Decimal(published)
+        line("AFLEIDING", day, plain(derived), plain(total), plain(leases), published,
+            format(deviation * 100, ".3f"))
+        if difference != derived or total - leases != derived:
+            failed.append(day + ": afgeleid is niet totaal min leases")
+        if (delivery, total) not in eodhd("bruto_schuld_totaal", day) or (
+                delivery, leases) not in eodhd("leaseverplichtingen", day):
+            failed.append(day + ": bronwaarden niet de getelde EODHD-waarden van levering " + delivery)
+        if deviation > Decimal("0.005"):
+            failed.append(day + ": afwijking boven 0,5%")
+    if failed:
+        sys.exit("; ".join(failed))
 '
 api() { run dc exec -T api python -c "$api_code" "$security_id" "$@" || fail "API-hulp $1 exit $rc"; }
 
@@ -413,6 +463,38 @@ document_id=
 passed=
 for provider in $providers; do
     read_with "$provider"
+done
+
+# Underlying 2021 en de afgeleide bruto schuld (bruto-schuld-grote-jaarverslagen), met de
+# laatste provider. Het Q4 2021-bericht noemt underlying 2021 en de geregistreerde naam op p. 1.
+interim_2021=https://www.aholddelhaize.com/media/qkrfrcpb/ahold-delhaize-q4-2021-summary-report.pdf
+
+begin "Kalender: boekjaren 2023, 2022 en 2021 vastleggen"
+for year in "2023 2023-01-02 2023-12-31" "2022 2022-01-03 2023-01-01" "2021 2021-01-04 2022-01-02"; do
+    set -- $year
+    run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label "$1" \
+        --begin "$2" --einde "$3" --bron "jaarverslag $1" || fail "vastleggen $1 exit $rc"
+done
+
+begin "Q4 2021-bericht toevoegen en cijfers lezen"
+api document "$interim_2021" -
+interim_id=$(sed -n 's/^DOCUMENT|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
+[ -n "$interim_id" ] || fail "geen document-ID voor het Q4 2021-bericht"
+expect_regex "^EXTRACTIE\|gereed\|[0-9]+$"
+expect_regex "^RUN\|[0-9a-f-]{36}\|[a-z]+\|gereed\|[0-9]+\|[0-9]+\|[^|-][^|]*\|[^|-][^|]*\|-$"
+interim_run=$(sed -n 's/^RUN|\([0-9a-f-]\{36\}\)|.*$/\1/p' "$out")
+
+begin "Meetbare acceptatie 6: underlying 2021 uit de run $interim_run"
+api waarden "$interim_id" "$interim_run"
+grep '^WAARDE|' "$out" | stamp
+expect_value underlying_bedrijfsresultaat 2021 "3331000000\|EUR\|p\. [0-9]+"
+expect_regex "^REGEL\|underlying_bedrijfsresultaat\|2021\|[^|]+\|ja$"
+
+begin "Meetbare acceptatie 6: bruto schuld zonder leases afgeleid op de vijf jaareinden"
+api afleiding 2022-01-02=5827000000 2023-01-01=5675000000 2023-12-31=5940000000 \
+    2024-12-29=8062000000 2025-12-28=6430000000
+for day in 2022-01-02 2023-01-01 2023-12-31 2024-12-29 2025-12-28; do
+    expect_regex "^AFLEIDING\|$day\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9.]+$"
 done
 
 begin "Sleutel en token nergens in log of containerlogs"

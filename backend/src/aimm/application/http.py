@@ -646,8 +646,9 @@ class ConfirmationRowResponse(BaseModel):
     eerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een
     informatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van
     EODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder
-    waarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen; `values` is dan
-    leeg en `usable` zegt of de nul telt. `checks` de
+    waarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld
+    zonder leases als verschil (`derived_value`, met bronwaarden en formule in `notice`);
+    `values` is dan leeg en `usable` zegt of de waarde telt. `checks` de
     ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
     blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
     waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."""
@@ -671,6 +672,7 @@ class ConfirmationRowResponse(BaseModel):
     automatic: bool
     usable: bool
     attention: str | None
+    derived_value: Decimal | None
 
     @classmethod
     def from_contract(cls, row: OverviewRow) -> ConfirmationRowResponse:
@@ -712,6 +714,7 @@ class ConfirmationRowResponse(BaseModel):
             automatic=row.automatic,
             usable=row.usable,
             attention=row.attention,
+            derived_value=row.derived_value,
         )
 
 
@@ -822,9 +825,11 @@ class SnapshotSummaryResponse(BaseModel):
 
 class SnapshotValueResponse(BaseModel):
     """Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende
-    bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden, bij `afgeleid` een nul met
-    als bronnen het jaaranker en de aanwezige EODHD-kwartalen. `document_confirmed` zegt
-    of een documentwaarde de waarde draagt."""
+    bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` een nul met
+    als bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij
+    `bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`
+    met hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de
+    waarde draagt."""
 
     concept: str
     period: ReportingPeriod | None

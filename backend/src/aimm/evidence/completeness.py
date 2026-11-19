@@ -36,6 +36,10 @@ waarde nul. Bronregel esef-leidend-6: per kwartaal de beste waarde (`bevestigd`,
 EODHD) telt via de jaarsom als minstens één uit een document komt, ook op een `leidend`
 EODHD-jaar. R3 gebruikt dezelfde marge.
 
+`with_gross_debt` (bruto-schuld-grote-jaarverslagen) leidt `bruto_schuld_zonder_leases` op
+een jaareinde zonder eigen waarde of keuze af: de getelde `bruto_schuld_totaal` min de
+getelde `leaseverplichtingen`, allebei uit dezelfde EODHD-levering (canonical-validatie §3).
+
 `overview` (F2.9) zet de bevestiging naast de vereiste combinaties, de ingetrokken
 waarnemingen en de keuzes, voor het overzicht in het dossier.
 """
@@ -1166,6 +1170,120 @@ def with_annual_sum(  # noqa: PLR0913 — de invoer blijft expliciet
     )
 
 
+_GROSS_DEBT = "bruto_schuld_zonder_leases"
+_GROSS_DEBT_TOTAL = "bruto_schuld_totaal"
+_LEASES = "leaseverplichtingen"
+
+
+def with_gross_debt(
+    result: ConfirmationResult,
+    current: Mapping[CombinationKey, CurrentChoice],
+    calendar: Iterable[FiscalPeriod],
+    *,
+    checks: Iterable[FilingCheck] = (),
+) -> ConfirmationResult:
+    """Bruto schuld zonder leases als afleiding (bruto-schuld-grote-jaarverslagen).
+
+    Alleen op het einde van een boekjaar waar `bruto_schuld_zonder_leases` ontbreekt (geen
+    bronwaarde en geen keuze) en waar `bruto_schuld_totaal` en `leaseverplichtingen` allebei
+    tellen zoals in een nieuw snapshot (`_counted_value`). Tellen ze allebei automatisch, in
+    EUR, met een EODHD-waarde uit dezelfde levering, dan is de waarde het verschil: status
+    `afgeleid`, als `derived` de EODHD-bronwaarde van het totaal en daarna die van de leases,
+    en een melding met beide waarden en de formule. Een gelijke tweede bron naast EODHD
+    verandert de waarde niet en mag. Telt een van beide uit een keuze, alleen uit een document
+    of ESEF, of uit een andere levering, of is het verschil negatief, dan volgt geen afleiding
+    maar een melding met reden in `notices`. Elke andere combinatie blijft zoals ze was."""
+    calendar, checks = tuple(calendar), tuple(checks)
+    found = {(c.concept, _target(c)): c for c in result.confirmations}
+    added: list[Confirmation] = []
+    notices = list(result.notices)
+    for day in sorted({p.end for p in calendar if p.kind == "boekjaar"}):
+        key: CombinationKey = (_GROSS_DEBT, day)
+        if key in found or key in current:
+            continue
+        total = _counted_value((_GROSS_DEBT_TOTAL, day), found, current, calendar, checks)
+        leases = _counted_value((_LEASES, day), found, current, calendar, checks)
+        if total is None or leases is None:
+            continue
+        difference = total.value - leases.value
+        formula = (
+            f"{_GROSS_DEBT_TOTAL} {total.value} EUR - {_LEASES} {leases.value} EUR "
+            f"= {difference} EUR"
+        )
+        reason = _gross_debt_reason(total, leases)
+        if reason is None and difference < 0:
+            reason = "het verschil is negatief"
+        if reason is not None:
+            notices.append((key, f"niet afgeleid: {formula}; {reason}"))
+            continue
+        delivery = next(s.origin for s in total.sources if s.source == "eodhd")
+        added.append(
+            Confirmation(
+                _GROSS_DEBT,
+                None,
+                day,
+                "afgeleid",
+                (),
+                notice=f"afgeleid: {formula} (EODHD-levering {delivery})",
+                derived=(_eodhd_sources(total)[0], _eodhd_sources(leases)[0]),
+                value=difference,
+            )
+        )
+    if not added and len(notices) == len(result.notices):
+        return result
+    return replace(
+        result,
+        confirmations=tuple(
+            sorted(
+                [*result.confirmations, *added],
+                key=lambda c: _combination_order((c.concept, _target(c))),
+            )
+        ),
+        notices=tuple(notices),
+    )
+
+
+def _counted_value(
+    key: CombinationKey,
+    found: Mapping[CombinationKey, Confirmation],
+    current: Mapping[CombinationKey, CurrentChoice],
+    calendar: tuple[FiscalPeriod, ...],
+    checks: tuple[FilingCheck, ...],
+) -> SnapshotValue | None:
+    """De waarde die een nieuw snapshot voor `key` bruikbaar opneemt: de actuele keuze,
+    anders de automatische waarde, met dezelfde validatie als het snapshot; anders None."""
+    chosen = current.get(key)
+    confirmation = found.get(key)
+    if chosen is not None and not chosen.expired:
+        taken, choices = _chosen_value(chosen.choice, confirmation), {key: chosen}
+    elif confirmation is not None and confirmation.automatic:
+        taken, choices = _confirmed_value(confirmation), {}
+    else:
+        return None
+    problems, _, _ = _taken_problems(taken, choices, calendar, checks)
+    return taken if problems == [] else None
+
+
+def _eodhd_sources(value: SnapshotValue) -> tuple[SnapshotSource, ...]:
+    return tuple(s for s in value.sources if s.source == "eodhd")
+
+
+def _gross_debt_reason(total: SnapshotValue, leases: SnapshotValue) -> str | None:
+    """Waarom de afleiding niet telt: een keuze, geen EODHD-waarde, geen EUR of twee
+    leveringen. None als beide automatisch tellen met een EODHD-waarde uit één levering."""
+    for value in (total, leases):
+        if value.origin == "keuze":
+            return f"{value.concept} telt uit een keuze"
+        if not _eodhd_sources(value):
+            return f"{value.concept} telt uit een document of ESEF, niet uit EODHD"
+        if value.currency != "EUR":
+            return f"{value.concept} is niet in EUR"
+    deliveries = {s.origin for s in (*_eodhd_sources(total), *_eodhd_sources(leases))}
+    if len(deliveries) != 1:
+        return "de waarden komen uit verschillende EODHD-leveringen"
+    return None
+
+
 # Het jaaranker: de jaarwaarde, haar afronding (None: niet te berekenen) en haar bronwaarden.
 type _Anchor = tuple[Decimal, Decimal | None, tuple[SnapshotSource, ...]]
 # Per kwartaal de bevestiging met haar EODHD-waarde, of None met None: geen waarde.
@@ -1626,16 +1744,17 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
     """De automatisch opgenomen waarde: de getelde ESEF-waarde als die er is, met alle
     gelijke bronwaarden in vaste volgorde; een afwijkende EODHD-waarde of een filing die niet
     telt (`Confirmation.counted`), ook met dezelfde waarde, draagt haar niet. Een afgeleide
-    nul (esef-leidend-4) heeft als bronnen het jaaranker en de aanwezige EODHD-kwartalen."""
+    nul (esef-leidend-4) heeft als bronnen het jaaranker en de aanwezige EODHD-kwartalen; een
+    afgeleide bruto schuld (`with_gross_debt`) het verschil, met beide getelde bronwaarden."""
     if confirmation.status == "afgeleid":
         concept = _CONCEPTS[confirmation.concept]
         if concept.unit != "bedrag":
-            raise ValueError(f"{concept.key}: alleen een bedrag kan een afgeleide nul hebben")
+            raise ValueError(f"{concept.key}: alleen een bedrag kan afgeleid zijn")
         return SnapshotValue(
             concept=concept.key,
             period=confirmation.period,
             on_date=confirmation.on_date,
-            value=Decimal(0),
+            value=Decimal(0) if confirmation.value is None else confirmation.value,
             unit="bedrag",
             currency=concept.currency,
             origin="afgeleid",
@@ -1713,6 +1832,9 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
             keys.setdefault((observation.concept, _observation_target(observation)))
     for choice in choices:
         keys.setdefault((choice.concept, choice.target))
+    notices = dict(result.notices)
+    for key in notices:  # een melding met reden krijgt altijd een regel
+        keys.setdefault(key)
     observations = {str(o.id): o for o in manual}
     checks = tuple(checks)
     # R3 over alles wat een nieuw snapshot opneemt, zoals `check_completeness` het toetst.
@@ -1736,6 +1858,7 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
             observations,
             checks,
             _quarter_conflict(quarters, key),
+            notices.get(key),
         )
         for key in sorted(keys, key=_combination_order)
     ]
@@ -1807,9 +1930,11 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     observations: Mapping[str, ManualObservation],
     checks: tuple[FilingCheck, ...],
     quarter_conflict: str | None,
+    notice: str | None = None,
 ) -> OverviewRow:
     """Eén regel; `quarter_conflict` is de R3-reden waarom het snapshot dit kwartaal
-    conflicterend verklaart, anders None."""
+    conflicterend verklaart, anders None. `notice` is de melding bij een combinatie zonder
+    bevestiging (`ConfirmationResult.notices`)."""
     concept, target = key
     unit = _CONCEPTS[concept].unit
     if unit not in ("bedrag", "aantal"):
@@ -1870,7 +1995,7 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
             if (c.concept, c.target) == key and (current is None or c.id != current.choice.id)
         ),
         choice_needed=choice_needed,
-        notice=None if confirmation is None else confirmation.notice,
+        notice=notice if confirmation is None else confirmation.notice,
         checks=_period_checks(concept, target, checks) if with_esef else (),
         blocked=blocked,
         usable=problems == [],
@@ -1879,6 +2004,7 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         and confirmation.status == "leidend"
         and confirmation.automatic,
         block_lifted=lifted,
+        derived_value=None if confirmation is None else confirmation.value,
     )
 
 

@@ -580,6 +580,8 @@ def _confirmation_line(item: Confirmation, row: OverviewRow | None) -> str:
     line = f"{item.concept} {_where(item.period, item.on_date)}: {item.status}"
     if item.reason is not None:
         return f"{line} — {item.reason}"
+    if item.status == "afgeleid" and item.value is not None:
+        return f"{line} — {item.value}"  # de formule staat in de melding
     if item.status == "afgeleid":
         return f"{line} — 0, niet gemeld: volgt uit het jaar en de andere kwartalen"
     if row is not None and row.automatic:
@@ -650,6 +652,8 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     for row_key, row in rows.items():
         if row_key not in shown:
             lines.append(f"{row.concept} {_where(row.period, row.on_date)}: {row.status}")
+            if row.notice is not None:
+                lines.append(f"  {row.notice}")
             current = view.choices.get(row_key)
             if current is not None:
                 lines.append(_current_choice_line(current))

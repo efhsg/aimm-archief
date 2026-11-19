@@ -396,6 +396,8 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     now: datetime,
 ) -> ImportResult:
     """Expliciete import van één dataset; zonder `force` slaat een actuele dataset over.
+    Staat die onder een oudere normalisatieversie, dan normaliseert Evidence haar opgeslagen
+    levering opnieuw, zonder leveranciersrequest (`Evidence.renormalize`).
 
     Plannen en vastleggen zijn elk één transactie; de leveranciersrequest valt daartussen,
     buiten een open transactie. De lock houdt overlappende imports tegen.
@@ -408,7 +410,8 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
         with open_evidence() as evidence:
             request = evidence.plan_import(target, dataset, force=force, now=now)
             if request is None:
-                return ImportResult(None, evidence.status(target.listing_id, dataset, now))
+                renormalized = evidence.renormalize(target, dataset)
+                return ImportResult(renormalized, evidence.status(target.listing_id, dataset, now))
         response = provider.fetch(request)
         with open_evidence() as evidence:
             record = evidence.record_import(target, request, response)
