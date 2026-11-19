@@ -7,15 +7,15 @@ zijn facultatief. Wat dan verplicht is en ontbreekt, wordt aangevuld, zodat een 
 bron die haar publiceert; ontbreekt die, dan blijft de waarde ontbrekend met reden.
 **Aanleiding:** een alleen-lezen proef op `aimm-dev` (19 november 2026, `26ee2b3`, catalogusversie
 12) gaf V 244 van 270, V\* 2 van 70 en O 99 van 160. De indeling V/V\*/O stamt uit de
-[canonical-validatie §2](../../../project/aimm_canonical_validatie.md#2-minimale-ahold-gegevenslijst)
+[canonical-validatie §2](../../../../project/aimm_canonical_validatie.md#2-minimale-ahold-gegevenslijst)
 en vraagt meer dan de rekenmethode gebruikt: de jaarbrug, liquiditeit en waarde in
-[MVP bijlage A](../../../project/aimm_mvp.md#a4-jaarlijkse-winst--kas--schuld--en-aandelenbrug)
+[MVP bijlage A](../../../../project/aimm_mvp.md#a4-jaarlijkse-winst--kas--schuld--en-aandelenbrug)
 rekenen per boekjaar, met de balans en de koers op de peildatum.
 **Sluit:** geen acceptatie-ID; voorwaarde voor "Ahold tot een snapshot". `volledig` betekent dat de
 V-gegevens er zijn, geen oordeel over afhankelijke toetsen zoals liquiditeit. Opdracht 5 bevestigt
 de indeling later tegen de geharmoniseerde methode.
 **Status:** opgesteld op 19 november 2026; indeling op 19 november door Erwin goedgekeurd.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Resultaat
 
@@ -88,7 +88,7 @@ hun dekking toont het snapshot.
 ## Beoordeelbare acceptatie
 
 - Op 375 en 1280 px, licht en donker, ziet Erwin in Bevestiging eerst wat nodig is en daaronder
-  de aanvullende gegevens ([ui.md](../../../.claude/rules/ui.md)).
+  de aanvullende gegevens ([ui.md](../../../../.claude/rules/ui.md)).
 
 ## Beschermde invarianten
 

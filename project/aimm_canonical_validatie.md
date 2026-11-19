@@ -347,7 +347,7 @@ de twee voorbereide eigenaarcontroles staan in het uitvoeringsverslag.
   Ook `Balance_Sheet.quarterly.commonStockSharesOutstanding` bij EODHD geeft 893 mln
   en 881 mln. Op besluit van Erwin vult de EODHD-kwartaalstand de peildatum toch aan, zonder
   marge en gedateerd op de kwartaaldatum die EODHD noemt
-  ([ahold-aanvullen, resultaat 2](../.ai/features/ahold-aanvullen/spec.md)).
+  ([ahold-aanvullen, resultaat 2](../.ai/features/.archive/ahold-aanvullen/spec.md)).
 - Datums zijn `YYYY-MM-DD` zonder tijdzone. Een datum blijft een datum.
 
 ### Eenheden en valuta
