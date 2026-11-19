@@ -151,3 +151,34 @@ def test_ma3_tot_ma5_geen_afgeleide_waarde(
     else:
         assert len(notices) == 1 and notices[0].startswith("niet afgeleid") and reason in notices[0]
         assert not rows[_DEBT, Y2025.end].usable
+
+
+def test_ma3_een_leveranciersnul_die_alleen_dankzij_een_document_telt_geeft_een_melding() -> None:
+    rows, taken, _ = _run([_eodhd(_TOTAL, 18_403), _eodhd(_LEASES, 0)], [_document(_LEASES, 0)])
+
+    assert rows[_LEASES, Y2025.end].usable  # de nul telt, maar alleen door het document
+    assert not [v for v in taken if v.origin == "afgeleid"]
+    row = rows[_DEBT, Y2025.end]
+    assert row.status == "ontbrekend" and row.notice is not None
+    assert "alleen dankzij een document" in row.notice
+
+
+def test_ma2_bronnen_zijn_de_jaarwaarden_van_een_balansdatum() -> None:
+    """Een gelijke EODHD-kwartaalwaarde op het jaareinde is geen bron van de afleiding."""
+    yearly = _eodhd(_LEASES, 11_974)
+    quarter = replace(
+        yearly,
+        observation=replace(
+            yearly.observation,
+            period_kind="kwartaal",
+            provider_key=Y2025.end,
+            source_path="Financials.Balance_Sheet.quarterly.2025-12-28.capitalLeaseObligations",
+        ),
+    )
+    _, taken, _ = _run([_eodhd(_TOTAL, 18_403), quarter, yearly])
+
+    (value,) = [v for v in taken if (v.concept, v.on_date) == (_DEBT, Y2025.end)]
+    assert [s.source_path for s in value.sources] == [
+        f"L1 {_TOTAL} 2025-12-31",
+        f"L1 {_LEASES} 2025-12-31",
+    ]

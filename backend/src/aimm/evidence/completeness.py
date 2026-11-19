@@ -1186,13 +1186,14 @@ def with_gross_debt(
 
     Alleen op het einde van een boekjaar waar `bruto_schuld_zonder_leases` ontbreekt (geen
     bronwaarde en geen keuze) en waar `bruto_schuld_totaal` en `leaseverplichtingen` allebei
-    tellen zoals in een nieuw snapshot (`_counted_value`). Tellen ze allebei automatisch, in
-    EUR, met een EODHD-waarde uit dezelfde levering, dan is de waarde het verschil: status
-    `afgeleid`, als `derived` de EODHD-bronwaarde van het totaal en daarna die van de leases,
-    en een melding met beide waarden en de formule. Een gelijke tweede bron naast EODHD
-    verandert de waarde niet en mag. Telt een van beide uit een keuze, alleen uit een document
-    of ESEF, of uit een andere levering, of is het verschil negatief, dan volgt geen afleiding
-    maar een melding met reden in `notices`. Elke andere combinatie blijft zoals ze was."""
+    tellen zoals in een nieuw snapshot (`_counted_value`). Elk van beide moet tellen uit een
+    EODHD-jaarwaarde alleen: in EUR, zonder keuze en zonder dat een document- of ESEF-waarde
+    haar pas bruikbaar maakt (zoals een leveranciersnul). Beide jaarwaarden komen uit dezelfde
+    levering en hebben dezelfde balansdatum. Dan is de waarde het verschil: status `afgeleid`,
+    als `derived` die twee EODHD-jaarwaarden (eerst het totaal) en een melding met beide en de
+    formule. Een gelijke tweede bron naast EODHD verandert de waarde niet en mag. Anders, of
+    bij een negatief verschil, volgt geen afleiding maar een melding met reden in `notices`.
+    Elke andere combinatie blijft zoals ze was."""
     calendar, checks = tuple(calendar), tuple(checks)
     found = {(c.concept, _target(c)): c for c in result.confirmations}
     added: list[Confirmation] = []
@@ -1210,13 +1211,12 @@ def with_gross_debt(
             f"{_GROSS_DEBT_TOTAL} {total.value} EUR - {_LEASES} {leases.value} EUR "
             f"= {difference} EUR"
         )
-        reason = _gross_debt_reason(total, leases)
+        pair, reason = _gross_debt_sources(total, leases, found, calendar, checks)
         if reason is None and difference < 0:
             reason = "het verschil is negatief"
-        if reason is not None:
+        if pair is None or reason is not None:
             notices.append((key, f"niet afgeleid: {formula}; {reason}"))
             continue
-        delivery = next(s.origin for s in total.sources if s.source == "eodhd")
         added.append(
             Confirmation(
                 _GROSS_DEBT,
@@ -1224,8 +1224,8 @@ def with_gross_debt(
                 day,
                 "afgeleid",
                 (),
-                notice=f"afgeleid: {formula} (EODHD-levering {delivery})",
-                derived=(_eodhd_sources(total)[0], _eodhd_sources(leases)[0]),
+                notice=f"afgeleid: {formula} (EODHD-levering {pair[0].origin})",
+                derived=pair,
                 value=difference,
             )
         )
@@ -1264,24 +1264,83 @@ def _counted_value(
     return taken if problems == [] else None
 
 
-def _eodhd_sources(value: SnapshotValue) -> tuple[SnapshotSource, ...]:
-    return tuple(s for s in value.sources if s.source == "eodhd")
-
-
-def _gross_debt_reason(total: SnapshotValue, leases: SnapshotValue) -> str | None:
-    """Waarom de afleiding niet telt: een keuze, geen EODHD-waarde, geen EUR of twee
-    leveringen. None als beide automatisch tellen met een EODHD-waarde uit één levering."""
+def _gross_debt_sources(
+    total: SnapshotValue,
+    leases: SnapshotValue,
+    found: Mapping[CombinationKey, Confirmation],
+    calendar: tuple[FiscalPeriod, ...],
+    checks: tuple[FilingCheck, ...],
+) -> tuple[tuple[SnapshotSource, SnapshotSource] | None, str | None]:
+    """De EODHD-jaarwaarden van totaal en leases waaruit de afleiding volgt, of de reden
+    waarom die er niet zijn: een keuze, geen EODHD-jaarwaarde, geen EUR, een waarde die
+    alleen dankzij een document of ESEF telt, twee leveringen of twee balansdatums."""
+    yearly: list[list[SourceValue]] = []
     for value in (total, leases):
-        if value.origin == "keuze":
-            return f"{value.concept} telt uit een keuze"
-        if not _eodhd_sources(value):
-            return f"{value.concept} telt uit een document of ESEF, niet uit EODHD"
-        if value.currency != "EUR":
-            return f"{value.concept} is niet in EUR"
-    deliveries = {s.origin for s in (*_eodhd_sources(total), *_eodhd_sources(leases))}
-    if len(deliveries) != 1:
-        return "de waarden komen uit verschillende EODHD-leveringen"
-    return None
+        alone = _yearly_alone(value, found, calendar, checks)
+        if isinstance(alone, str):
+            return None, alone
+        yearly.append(alone)
+    totals, lease_values = yearly
+    same_delivery = [
+        (t, lease) for t in totals for lease in lease_values if t.origin == lease.origin
+    ]
+    if not same_delivery:
+        return None, "de waarden komen uit verschillende EODHD-leveringen"
+    same_date = [
+        (t, lease)
+        for t, lease in same_delivery
+        if t.observation.provider_key == lease.observation.provider_key
+    ]
+    if not same_date:
+        return None, "de waarden hebben verschillende balansdatums"
+    pair = same_date[0]
+    return (_snapshot_source(pair[0]), _snapshot_source(pair[1])), None
+
+
+def _yearly_alone(
+    value: SnapshotValue,
+    found: Mapping[CombinationKey, Confirmation],
+    calendar: tuple[FiscalPeriod, ...],
+    checks: tuple[FilingCheck, ...],
+) -> list[SourceValue] | str:
+    """De EODHD-jaarwaarden waarmee `value` op zichzelf telt, of de reden waarom er geen is."""
+    if value.origin == "keuze":
+        return f"{value.concept} telt uit een keuze"
+    if value.currency != "EUR":
+        return f"{value.concept} is niet in EUR"
+    candidates = [
+        v
+        for v in found[value.concept, _target(value)].values
+        if v.source == "eodhd"
+        and v.observation.period_kind == "boekjaar"
+        and v.observation.value == value.value
+    ]
+    if not candidates:
+        return f"{value.concept} telt uit een document of ESEF, niet uit EODHD"
+    alone = [v for v in candidates if _counts_alone(value, v, calendar, checks)]
+    if not alone:
+        return f"{value.concept} telt alleen dankzij een document of ESEF"
+    return alone
+
+
+def _snapshot_source(value: SourceValue) -> SnapshotSource:
+    return SnapshotSource(
+        value.source, value.origin, value.observation.source_path, value.observation.value
+    )
+
+
+def _counts_alone(
+    taken: SnapshotValue,
+    source: SourceValue,
+    calendar: tuple[FiscalPeriod, ...],
+    checks: tuple[FilingCheck, ...],
+) -> bool:
+    """De waarde telt ook met alleen deze EODHD-jaarwaarde als bron, zonder document of ESEF."""
+    alone = replace(
+        taken, origin="bevestigd", sources=(_snapshot_source(source),), document_confirmed=False
+    )
+    problems, _, _ = _taken_problems(alone, {}, calendar, checks)
+    return problems == []
 
 
 # Het jaaranker: de jaarwaarde, haar afronding (None: niet te berekenen) en haar bronwaarden.

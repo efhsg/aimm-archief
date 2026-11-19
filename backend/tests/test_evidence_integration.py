@@ -399,6 +399,39 @@ def test_versieovergang_zonder_force_normaliseert_zonder_request(
     assert len(content.facts.financials) == _financial_rows(test_database_url) == 47
 
 
+def test_versieovergang_bij_verouderde_dataset_overleeft_mislukt_request(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Een verouderde levering onder een oude versie wordt eerst opnieuw genormaliseerd;
+    een mislukt request daarna laat de nieuwe versie staan."""
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
+    security_id = _security(runtime)
+    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 1)
+    monkeypatch.setattr("aimm.evidence.api.normalize", lambda *_: NormalizedFacts())
+    old = _import(runtime, fake, security_id, "fundamentals")
+    monkeypatch.undo()
+    fake.answers["fundamentals"] = (500, b"")
+
+    stale = use_cases.import_eodhd(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake),
+        security_id=security_id,
+        dataset="fundamentals",
+        force=False,
+        now=datetime.now(UTC) + timedelta(days=31),
+    )
+
+    assert len(fake.urls) == 2  # de dataset was verouderd: één nieuw request, dat mislukte
+    assert stale.record is not None and stale.record.outcome == "failed"
+    success = stale.status.last_success
+    assert old.record is not None and success is not None
+    assert success.delivery_id == old.record.delivery_id and success.request_count == 0
+    assert success.normalization_version == NORMALIZATION_VERSION
+
+
 def test_fundamentals_versieovergang_normaliseert_dezelfde_levering_opnieuw(
     runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -176,8 +176,9 @@ report_sha=175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd
 #                     per jaareinde de afgeleide bruto schuld zonder leases:
 #                     "AFLEIDING|<jaareinde>|<afgeleid>|<totaal>|<leases>|<gepubliceerd>|<afwijking %>"
 #                     en "MELDING|<jaareinde>|<melding>"; exit 1 als de waarde niet afgeleid
-#                     of niet bruikbaar is, niet het verschil van de getelde EODHD-waarden van
-#                     één levering is, of meer dan 0,5% van de gepubliceerde afleiding afwijkt
+#                     of niet bruikbaar is, niet het verschil is van de EODHD-jaarwaarden van
+#                     één levering en balansdatum waarmee totaal en leases zonder keuze tellen,
+#                     of meer dan 0,5% van de gepubliceerde afleiding afwijkt
 # RUN: "RUN|<id>|<provider>|<status>|<geaccepteerd>|<afgewezen>|<cli-versie>|<model>|<reden>",
 # "ITEMS|<soorten uitvoer, gesorteerd>" en per afgewezen waarde
 # "AFGEWEZEN|<begrip>|<periode>|<positie>|<reden>".
@@ -278,12 +279,17 @@ elif command == "waarden":
 elif command == "afleiding":
     status, body = call("GET", "/confirmation")
     rows = {(row["concept"], row["on_date"]): row for row in body["rows"] if row["on_date"]}
-    def eodhd(concept, day):
+    def counted(concept, day, delivery, amount):
+        # Het bronpad van de EODHD-jaarwaarde van `delivery` waarmee de regel telt, of None.
+        # Telt de regel automatisch (geen keuze), dan is de eerste waarde de getelde waarde.
         row = rows.get((concept, day))
-        if row is None or not row["usable"]:
-            sys.exit(concept + " " + day + " telt niet")
-        return {(v["origin"], Decimal(v["value"])) for v in row["values"]
-            if v["source"] == "eodhd"}
+        if (row is None or not row["usable"] or row["current_choice"] is not None
+                or row["status"] not in ("leidend", "bevestigd") or not row["values"]
+                or Decimal(row["values"][0]["value"]) != amount):
+            return None
+        return next((v["source_path"] for v in row["values"] if v["source"] == "eodhd"
+            and v["origin"] == delivery and Decimal(v["value"]) == amount
+            and ".yearly." in v["source_path"]), None)
     failed = []
     for item in args:
         day, published = item.split("=")
@@ -306,9 +312,12 @@ elif command == "afleiding":
             format(deviation * 100, ".3f"))
         if difference != derived or total - leases != derived:
             failed.append(day + ": afgeleid is niet totaal min leases")
-        if (delivery, total) not in eodhd("bruto_schuld_totaal", day) or (
-                delivery, leases) not in eodhd("leaseverplichtingen", day):
-            failed.append(day + ": bronwaarden niet de getelde EODHD-waarden van levering " + delivery)
+        paths = (counted("bruto_schuld_totaal", day, delivery, total),
+            counted("leaseverplichtingen", day, delivery, leases))
+        if None in paths:
+            failed.append(day + ": bronwaarden niet de getelde EODHD-jaarwaarden van levering " + delivery)
+        elif len({path.split(".")[3] for path in paths}) != 1:
+            failed.append(day + ": bronwaarden van verschillende balansdatums: " + ", ".join(paths))
         if deviation > Decimal("0.005"):
             failed.append(day + ": afwijking boven 0,5%")
     if failed:
@@ -494,7 +503,7 @@ begin "Meetbare acceptatie 6: bruto schuld zonder leases afgeleid op de vijf jaa
 api afleiding 2022-01-02=5827000000 2023-01-01=5675000000 2023-12-31=5940000000 \
     2024-12-29=8062000000 2025-12-28=6430000000
 for day in 2022-01-02 2023-01-01 2023-12-31 2024-12-29 2025-12-28; do
-    expect_regex "^AFLEIDING\|$day\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9.]+$"
+    expect_regex "^AFLEIDING\|$day\|[0-9.]+\|[0-9.]+\|[0-9.]+\|[0-9]+\|[0-9.]+$"
 done
 
 begin "Sleutel en token nergens in log of containerlogs"
