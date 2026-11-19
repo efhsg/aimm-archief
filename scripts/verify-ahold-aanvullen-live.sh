@@ -86,6 +86,19 @@ elif command == "snapshot":
     assert by_key["netto_omzet", "2025-Q1"] is False
     assert by_key["leaseaflossingen", "2025"] is False
     assert all(r["concept"] != "capex_onderhoud_groei" for r in rows)
+    pension = next(r for r in rows if r["concept"] == "pensioenverplichtingen"
+                   and r["on_date"] == "2025-12-28")
+    if pension["status"] == "ontbrekend":
+        # Q4 2025 p. 15; Note 24 van het jaarverslag specificeert de balanspost.
+        digest = "175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd"
+        report = next(d for d in request("/documents") if d["sha256"] == digest)
+        request("/observations", {
+            "concept": "pensioenverplichtingen", "period": "2025", "value": "504000000",
+            "currency": "EUR", "document_id": report["id"], "position": 15,
+            "reason": "Balanspost pensioenverplichtingen Q4 2025, toegelicht in Note 24 "
+                      "van het jaarverslag 2025; automatisch niet overgenomen.",
+        })
+        print("WAARNEMING pensioenverplichtingen 2025 504000000, Q4 2025 p. 15")
     datasets = request("/company-data")["datasets"]
     eod = next(row for row in datasets if row["dataset"] == "eod")
     reference_date = eod["stored_until"]
