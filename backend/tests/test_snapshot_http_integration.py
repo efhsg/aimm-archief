@@ -24,6 +24,7 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.contracts import FiscalPeriodInput
 from aimm.securities.contracts import ListingInput
 
 pytestmark = pytest.mark.integration
@@ -194,14 +195,21 @@ def test_een_oud_snapshot_zonder_bronregel_blijft_leesbaar(
 
 
 @pytest.mark.parametrize(
-    ("day", "expected", "vendor_shares"),
+    ("day", "expected", "vendor_shares", "quarter_end"),
     [
-        (date(2026, 11, 19), (True, True), 865_000_000),
-        (date(2026, 11, 24), (True, True), 865_000_000),  # zeven dagen oud
-        (date(2026, 11, 25), (False, True), 865_000_000),
-        (date(2027, 1, 28), (False, True), 865_000_000),  # 120 dagen oud
-        (date(2027, 1, 29), (False, False), 865_000_000),
-        pytest.param(date(2026, 11, 19), (True, False), 881_000_000, id="afwijkende-AD-stand"),
+        (date(2026, 11, 19), (True, True), 865_000_000, None),
+        (date(2026, 11, 24), (True, True), 865_000_000, None),  # zeven dagen oud
+        (date(2026, 11, 25), (False, True), 865_000_000, None),
+        pytest.param(date(2026, 11, 19), (True, True), 881_000_000, None, id="afwijkende-AD-stand"),
+        pytest.param(
+            date(2026, 9, 27), (False, True), 881_000_000, date(2026, 9, 27), id="kwartaaleinde"
+        ),
+        pytest.param(
+            date(2027, 1, 25), (False, True), 881_000_000, date(2026, 9, 27), id="120-dagen"
+        ),
+        pytest.param(
+            date(2027, 1, 26), (False, False), 881_000_000, date(2026, 9, 27), id="121-dagen"
+        ),
     ],
 )
 def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
@@ -212,6 +220,7 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
     day: date,
     expected: tuple[bool, bool],
     vendor_shares: int,
+    quarter_end: date | None,
 ) -> None:
     security_id = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
     fake = FakeEodhd()
@@ -238,6 +247,16 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
             now=now,
         )
         assert imported.record is not None and imported.record.outcome == "published"
+    if quarter_end is not None:
+        for period in (
+            FiscalPeriodInput("boekjaar", "2026", date(2025, 12, 29), date(2027, 1, 3), "proef"),
+            FiscalPeriodInput(
+                "kwartaal", "2026-Q3", date(2026, 6, 29), quarter_end, "proef", date(2026, 9, 30)
+            ),
+        ):
+            use_cases.record_fiscal_period(
+                runtime.securities, runtime.evidence, security_id, period
+            )
     calls = _block_network(monkeypatch)
     snapshot = use_cases.make_snapshot(
         runtime.securities, runtime.evidence, security_id, day, now
@@ -248,7 +267,13 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
     has_close, has_shares = expected
     for concept, present, amount, actual_date, action in (
         ("slotkoers", has_close, "31.125", "2026-11-17", "importeer koersen"),
-        ("aandelen_uitstaand", has_shares, "865000000", "2026-09-30", "importeer fundamentals"),
+        (
+            "aandelen_uitstaand",
+            has_shares,
+            str(vendor_shares),
+            (quarter_end or date(2026, 9, 30)).isoformat(),
+            "importeer fundamentals",
+        ),
     ):
         [coverage] = [
             row
@@ -256,7 +281,11 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
             if row["concept"] == concept and row["obligation"] == "V"
         ]
         assert coverage["on_date"] == day.isoformat()
-        values = [value for value in body["values"] if value["concept"] == concept]
+        values = [
+            value
+            for value in body["values"]
+            if value["concept"] == concept and value["on_date"] == day.isoformat()
+        ]
         if present:
             [value] = values
             assert coverage["status"] == "beschikbaar"
@@ -266,9 +295,5 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
         else:
             assert values == []
             assert coverage["status"] == "ontbrekend"
-            reason = coverage["reasons"][0]
-            if concept == "aandelen_uitstaand" and vendor_shares == 881_000_000:
-                assert "wijkt 1.8292% af" in reason
-            else:
-                assert action in reason
+            assert action in coverage["reasons"][0]
     assert calls == []

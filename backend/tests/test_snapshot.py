@@ -19,6 +19,7 @@ from aimm.evidence.catalog import CATALOG
 from aimm.evidence.completeness import (
     check_completeness,
     current_choices,
+    overview,
     snapshot_observations,
     snapshot_values,
     with_choices,
@@ -124,6 +125,23 @@ def _check(confirmations: list[Confirmation], choices: list[Choice]) -> Complete
     return check_completeness(
         CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, current))
     )
+
+
+@pytest.mark.parametrize("legacy", ["keuze", "ingetrokken waarneming"])
+def test_bevestiging_negeert_verwijderd_capexbegrip(legacy: str) -> None:
+    concept = "capex_onderhoud_groei"
+    manual = (
+        (replace(_withdrawn_observation(uuid4()), concept=concept),)
+        if legacy == "ingetrokken waarneming"
+        else ()
+    )
+    choices = (_choice(concept, "document", 1),) if legacy == "keuze" else ()
+    result = overview(
+        FISCAL, ConfirmationResult((), ()), manual, choices,
+        current_choices(choices, manual, FISCAL), reference_date=PEILDATUM,
+    )  # fmt: skip
+    assert result.rows
+    assert all(row.concept != concept for row in result.rows)
 
 
 def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> None:

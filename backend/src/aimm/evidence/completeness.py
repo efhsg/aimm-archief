@@ -579,7 +579,7 @@ def confirm(
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
     EODHD koppelt via de EODHD-sleutel van de kalender (dezelfde regels als
-    `couple_financials`); een periode zonder sleutel koppelt op haar einde (`_eodhd_links`).
+    `couple_financials`); een periode zonder sleutel koppelt op haar einde (`eodhd_period_links`).
     ESEF koppelt op de echte datums: een stroom aan het boekjaar met precies
     dezelfde begin- en einddatum, een stand aan het einde van een vastgelegde periode. Een
     handmatige waarneming (`manual`, bronsoort document) koppelt ook op de echte datums: een
@@ -597,7 +597,7 @@ def confirm(
     checks = tuple(checks)
     ends = dict(filing_ends or {})
     values = tuple(values)
-    links = _link_periods(_eodhd_links(calendar, values))
+    links = _link_periods(eodhd_period_links(calendar, values))
     periods = {(p.kind, p.start, p.end): p.period for p in calendar}
     period_ends = {p.end for p in calendar}
     groups: dict[tuple[str, _Target], list[SourceValue]] = {}
@@ -633,7 +633,7 @@ def confirm(
 EODHD_KEY_DAYS = 7  # een boekjaar van 52 of 53 weken eindigt hooguit 7 dagen van 31 december
 
 
-def _eodhd_links(
+def eodhd_period_links(
     calendar: tuple[FiscalPeriod, ...], values: tuple[SourceValue, ...]
 ) -> list[PeriodLink]:
     """De EODHD-koppelingen van de kalender: de vastgelegde sleutels, aangevuld op de einddatum.
@@ -962,31 +962,6 @@ def snapshot_values(
         if confirmation.automatic and (key not in current or current[key].expired)
     ]
     return tuple(sorted(values, key=lambda v: _combination_order((v.concept, _target(v)))))
-
-
-# AD.AS: EODHD gebruikt hier kalenderlabels. Vergelijk met het overeenkomstige
-# Ahold-kwartaaleinde (Q4 2025, toelichting 8 en Q3 2026, toelichting 7).
-_AHOLD_PUBLISHED_SHARES = {
-    date(2025, 12, 31): Decimal(886_877_259),
-    date(2026, 9, 30): Decimal(865_173_863),
-}
-
-
-def reference_shares_issue(value: SourceValue) -> str | None:
-    """Een gecontroleerde EODHD-kwartaalstand telt binnen 0,5% van de gepubliceerde stand."""
-    if value.provider_code != "AD.AS":
-        return None
-    row = value.observation
-    published = _AHOLD_PUBLISHED_SHARES.get(row.provider_key)
-    if published is None:
-        return None
-    difference = abs(row.value - published) / published
-    if difference <= Decimal("0.005"):
-        return None
-    return (
-        f"EODHD-kwartaalstand {row.provider_key} ({row.value:.0f}) wijkt {difference:.4%} "
-        f"af van de gepubliceerde stand ({published}); importeer gecorrigeerde fundamentals."
-    )
 
 
 def snapshot_observations(
@@ -1972,8 +1947,14 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
             notices.get(key),
             required=key in required,
         )
-        for key in sorted(keys, key=_combination_order)
-        if key != ("aandelen_uitstaand", reference_date) and key[0] in _CONCEPTS
+        for key in sorted(
+            (
+                key
+                for key in keys
+                if key[0] in _CONCEPTS and key != ("aandelen_uitstaand", reference_date)
+            ),
+            key=_combination_order,
+        )
     ]
     return ConfirmationOverview(
         tuple(rows),

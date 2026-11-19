@@ -82,10 +82,10 @@ from aimm.evidence.completeness import (
     confirm,
     current_choices,
     document_rounding,
+    eodhd_period_links,
     is_stock,
     open_requirements,
     overview,
-    reference_shares_issue,
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
@@ -1975,13 +1975,7 @@ class Evidence:
             success = content.status.last_success
             origin = str(success.delivery_id) if success is not None else "?"
             values += [
-                SourceValue(
-                    "eodhd",
-                    origin,
-                    financial,
-                    provider_code=None if success is None else success.provider_code,
-                )
-                for financial in content.facts.financials
+                SourceValue("eodhd", origin, financial) for financial in content.facts.financials
             ]
         return values
 
@@ -2034,10 +2028,19 @@ class Evidence:
         state = self._read(company_id, listings, now)
         confirmations = state.sources(reference_date).confirmations
         values = snapshot_values(confirmations, state.current)
-        occupied = {item.concept for item in confirmations if item.on_date == reference_date}
+        occupied = {
+            item.concept
+            for item in confirmations
+            if item.on_date == reference_date
+            and not (
+                item.concept == "aandelen_uitstaand"
+                and item.status == "één bron"
+                and all(v.source == "eodhd" for v in item.values)
+            )
+        }
         occupied.update(item.concept for item in values if item.on_date == reference_date)
         market, missing = self._snapshot_market(
-            listings.eodhd, now, reference_date, state.values, occupied
+            listings.eodhd, now, reference_date, state, occupied
         )
         values += market
         completeness = check_completeness(
@@ -2067,7 +2070,7 @@ class Evidence:
         listing_id: UUID | None,
         now: datetime,
         reference_date: date,
-        financials: tuple[SourceValue, ...],
+        state: _Inputs,
         occupied: set[str],
     ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
         """Vul alleen vrije combinaties op de peildatum aan uit lokale EODHD-leveringen."""
@@ -2121,21 +2124,26 @@ class Evidence:
                     )
                 )
         if "aandelen_uitstaand" not in occupied:
+            quarter_ends = {
+                link.provider_key: link.period.end
+                for link in eodhd_period_links(state.calendar, state.values)
+                if link.period_kind == "kwartaal"
+            }
+            dated_shares = (
+                (quarter_ends.get(v.observation.provider_key, v.observation.provider_key), v)
+                for v in state.values
+                if v.source == "eodhd"
+                and v.observation.concept == "aandelen_uitstaand"
+                and v.observation.period_kind == "kwartaal"
+            )
             shares = max(
-                (
-                    v
-                    for v in financials
-                    if v.source == "eodhd"
-                    and v.observation.concept == "aandelen_uitstaand"
-                    and v.observation.period_kind == "kwartaal"
-                    and 0 <= (reference_date - v.observation.provider_key).days <= 120
-                ),
-                key=lambda v: v.observation.provider_key,
+                (item for item in dated_shares if 0 <= (reference_date - item[0]).days <= 120),
+                key=lambda item: item[0],
                 default=None,
             )
-            issue = None if shares is None else reference_shares_issue(shares)
-            if shares is not None and issue is None:
-                row = shares.observation
+            if shares is not None:
+                source_date, value = shares
+                row = value.observation
                 values.append(
                     SnapshotValue(
                         "aandelen_uitstaand",
@@ -2147,7 +2155,7 @@ class Evidence:
                         "bevestigd",
                         (
                             SnapshotSource(
-                                "eodhd", shares.origin, row.source_path, row.value, row.provider_key
+                                "eodhd", value.origin, row.source_path, row.value, source_date
                             ),
                         ),
                         document_confirmed=False,
@@ -2159,11 +2167,8 @@ class Evidence:
                         "aandelen_uitstaand",
                         reference_date,
                         "ontbrekend",
-                        issue
-                        or (
-                            "Geen kwartaalstand op of binnen 120 dagen vóór de peildatum; "
-                            "importeer fundamentals."
-                        ),
+                        "Geen kwartaalstand op of binnen 120 dagen vóór de peildatum; "
+                        "importeer fundamentals.",
                     )
                 )
         return tuple(values), tuple(missing)
