@@ -24,7 +24,7 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.contracts import FiscalPeriodInput
+from aimm.evidence.contracts import Dataset, FiscalPeriodInput
 from aimm.securities.contracts import ListingInput
 
 pytestmark = pytest.mark.integration
@@ -324,7 +324,7 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
 
 
 def _import(
-    runtime: Runtime, security_id: UUID, fake: FakeEodhd, now: datetime, dataset: str
+    runtime: Runtime, security_id: UUID, fake: FakeEodhd, now: datetime, dataset: Dataset
 ) -> None:
     source = EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake)
     imported = use_cases.import_eodhd(
