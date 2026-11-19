@@ -29,6 +29,8 @@ bewaakt.
   zijn eigen nieuwe of gewijzigde tests en de geselecteerde verify-scripts, plus vóór elke
   commit de formatters (`ruff format`, `ruff check --fix`, `eslint --fix`).
 - Een `verify-*-live.sh` spreekt een echte bron aan en draait alleen als de opdracht erom vraagt.
+- EODHD-aanvragen vallen onder een abonnement. Een live-proef mag ze herhalen zo vaak als
+  nodig; een spec vraagt er geen toestemming voor.
 - Een nieuw verify-script krijgt in dezelfde commit een regel in `verify-select.sh`
   (`check.sh` controleert dat).
 - Een nieuwe stap in een bestaand verify-script start geen extra build of deploy. Is dat

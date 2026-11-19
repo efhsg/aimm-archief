@@ -4147,3 +4147,20 @@ Bronregel `esef-leidend-6`: per kwartaal de beste waarde telt via de jaarsom als
 uit een document komt, ook op een leidend EODHD-jaar. Bouw, herstel van R1-F1/R1-F2 en de
 live-proef (exit 0, capex en afschrijvingen 2025-Q1 tot en met -Q4 bruikbaar) staan in het
 [featureverslag](../.ai/features/.archive/esef-leidend-6/implementation/report.md).
+
+## Bruto schuld zonder leases en onderliggend bedrijfsresultaat 2021 (lus, 19 november 2026)
+
+`bruto_schuld_zonder_leases` volgt uit `bruto_schuld_totaal` (EODHD `shortLongTermDebtTotal`) min
+`leaseverplichtingen` uit dezelfde EODHD-levering; `underlying_bedrijfsresultaat` 2021 komt uit het
+Q4 2021-bericht. Looprun 172 stopte na Review 4 met één ontbrekende melding; het herstel `7788e47`
+is daarna met de hand gecontroleerd. Op `7788e47`: servercontroles groen, `verify-f2.6.sh` en
+`verify-invoerbehoud.sh` exit 0, live-proef met Claude exit 0
+(`artifacts/verify-documentcijfers-live-20261119T010419Z.log` in de run-werkboom): 2021 3.331 mln
+van p. 20 en vijf afgeleide waarden met een afwijking van hoogstens 0,493% van de publicaties.
+
+`sh scripts/release.sh delivery/run-172-bruto-schuld-grote-jaarverslagen`, exit 0. Mergecommit:
+`fde259f`. Logs: `artifacts/release-20261119T010641Z.log` en `artifacts/deploy-20261119T010647Z.log`.
+
+```text
+DEPLOY GESLAAGD: aimm-dev op fde259f; back-up: /srv/aimm-backups/aimm-20261119T010653Z-manual.dump (hostpad van de Docker Engine)
+```

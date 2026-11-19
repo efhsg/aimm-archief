@@ -7,7 +7,7 @@ snapshot").
 **Aanleiding:** op `aimm-dev` (18 november 2026, na "Alle cijfers opnieuw lezen") tellen 480 van
 804 waarden; Ahold heeft nog geen snapshot. Alleen deze V-combinaties ontbreken:
 - `bruto_schuld_zonder_leases` 2021–2025: geen bron levert de waarde als één cel. De
-  [canonieke validatie §3](../../../project/aimm_canonical_validatie.md) geeft de afleiding:
+  [canonieke validatie §3](../../../../project/aimm_canonical_validatie.md) geeft de afleiding:
   bruto schuld min totale leaseverplichtingen.
 - `underlying_bedrijfsresultaat` 2021: het jaarverslag 2021 is te groot voor één figure-run en
   zijn eerste pagina heeft geen tekstlaag. Het Q4 2021-bericht (34 pagina's, circa 96.000 tekens)
@@ -21,7 +21,7 @@ in de live-proef blijft gelden. Op 19 november 2026, na looprun 172, koos Erwin 
 `bruto_schuld_totaal` (keuze 4): het Q4 2025-bericht noemt 18.404 mln, EODHD 18.403 mln, en dat
 conflict blokkeerde de afleiding voor 2025. Een tolerantie tussen bronnen valt buiten deze
 opdracht. De live-proef wacht op Erwins toestemming voor een extra betaalde EODHD-request.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Keuzes (goedgekeurd)
 
