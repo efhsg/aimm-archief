@@ -32,7 +32,9 @@ zoektocht. De review wijzigt geen bestanden en draait geen controles.
    - Omvang en hergebruik: alleen wat de taak vraagt; een dubbeling is middel.
    Wat `check.sh` al afdwingt meld je niet, tenzij de wijziging die controle omzeilt.
 5. **Bewijs.** Ontbreekt in het verslag het bewijs van `check.sh` of de benodigde
-   `verify-*.sh` voor de eindstand, noem het onder Open vóór merge.
+   `verify-*.sh` voor de eindstand, noem het onder Open vóór merge. Verandert de wijziging
+   niet wat het product doet, dan is geen testbewijs nodig. Een verschil tussen bronnen
+   binnen de precisie uit de spec of [workflow.md](../rules/workflow.md#ontwikkelcyclus) is geen bevinding.
 
 ## Oordeel
 
@@ -40,7 +42,7 @@ zoektocht. De review wijzigt geen bestanden en draait geen controles.
 |---|---|---|
 | **kritiek** | Dataverlies, stille rekenfout, gedeeltelijke write, lek van geheimen, fout in de toegangsgrens | FAIL |
 | **hoog** | Bug in het gevraagde gedrag, ontbrekende foutafhandeling, geschonden modulegrens of transactie-eigenaar | FAIL |
-| **middel** | Randgeval buiten Meetbare acceptatie en Beschermde invarianten, onnodige complexiteit, dubbeling | Geen FAIL |
+| **middel** | Randgeval buiten Meetbare acceptatie en Beschermde invarianten, onnodige complexiteit, dubbeling, een bestaand gebrek dat het resultaat niet nodig heeft (vervolgwerk), een zwakte in een test- of verify-script terwijl het product klopt | Geen FAIL |
 | **laag** | Naamgeving, documentatie, kleine verbetering | Geen FAIL |
 
 Markeer elke bevinding `[ZEKER]` (bevestigd in de bron) of `[TE VERIFIËREN]`; alleen

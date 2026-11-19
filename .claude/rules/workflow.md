@@ -6,8 +6,9 @@ Een nieuwe regel vervangt een oude; alle regels samen blijven onder 8.000 tekens
 ## Branches en worktrees
 
 Code via een branch in een worktree die je met de PromptManager-tool maakt en verwijdert;
-alleen `*.md` direct op `main`. De pre-commit-hook bewaakt dat; omzeil hem niet. Push alleen
-`main`.
+alleen `*.md` direct op `main`. De pre-commit-hook bewaakt dat; omzeil hem niet. Erwin
+commit code op `main` met `AIMM_OWNER=1`; een agent zet die marker alleen op zijn letterlijke
+verzoek. Push alleen `main`.
 
 ## Ontwikkelcyclus
 
