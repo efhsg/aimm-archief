@@ -39,3 +39,21 @@ De spec zegt nu: een notering in een andere valuta dan EUR valt buiten deze spec
 - De slotkoers op de peildatum komt uit elke geslaagde koersimport van de notering
   (`latest_close`), niet alleen uit de nieuwste; bij gelijke handelsdag wint de nieuwste import.
 - Regressie: `test_slotkoers_uit_eerdere_levering_als_nieuwste_haar_mist`.
+
+## Kwartaalstand uit eerdere leveringen (R5-F1)
+
+- De aandelenstand op de peildatum komt uit elke geslaagde fundamentalsimport van de notering
+  (`latest_quarter_shares`), niet alleen uit de nieuwste: de recentste kwartaaldatum op of
+  hoogstens 120 dagen vóór de peildatum; bij gelijke datum wint de nieuwste import.
+- Regressie: `test_kwartaalstand_uit_eerdere_levering_als_nieuwste_haar_mist`.
+
+## Keuze op een boekjaareinde (R5-F2)
+
+- Valt de peildatum op een boekjaareinde en staat daar een actuele keuze, dan blijft de
+  EODHD-bronrij in de bevestiging; de opgenomen keuze draagt de kwartaaldatum van EODHD.
+- Regressie: `test_keuze_op_boekjaareinde_houdt_eodhd_kwartaaldatum`.
+
+## Kolom Boekjaar (R5-F3)
+
+- De kolom toont de datum van de combinatie (het boekjaareinde 28 december 2025), de
+  EODHD-kwartaaldatum staat in de brondetails.

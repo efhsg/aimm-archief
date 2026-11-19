@@ -53,11 +53,11 @@ function where(item: { period: SnapshotValueInfo["period"]; on_date: string | nu
   return item.on_date ? `op ${formatDate(item.on_date)}` : "kalender";
 }
 
-// De kolom Boekjaar: het label van een boekjaar, anders soort en label, of de datum.
+// De kolom Boekjaar: het label van een boekjaar, anders soort en label, of de datum van de
+// combinatie (zoals het boekjaareinde van een jaarstand); de brondatum staat in de details.
 function year(item: SnapshotValueInfo): string {
   if (item.period) return item.period.kind === "boekjaar" ? item.period.label : `${item.period.kind} ${item.period.label}`;
-  const date = item.sources[0]?.on_date ?? item.on_date;
-  return date ? formatDate(date) : "—";
+  return item.on_date ? formatDate(item.on_date) : "—";
 }
 
 function name(concept: string) {

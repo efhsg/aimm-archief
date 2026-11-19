@@ -396,6 +396,14 @@ class _EvidenceStore(Protocol):
         de notering, met haar levering; bij gelijke handelsdag die van de nieuwste import."""
         ...
 
+    def latest_quarter_shares(
+        self, listing_id: UUID, start: date, end: date
+    ) -> tuple[UUID, FinancialObservation] | None:
+        """De laatste EODHD-kwartaalstand `aandelen_uitstaand` met kwartaaldatum van `start`
+        tot en met `end` uit een geslaagde fundamentalsimport van de notering, met haar
+        levering; bij gelijke kwartaaldatum die van de nieuwste import."""
+        ...
+
     def find_document(self, security_id: UUID, sha256: str) -> Document | None: ...
 
     def add_document(self, document: Document, storage_ref: str) -> Document:
@@ -2034,6 +2042,8 @@ class Evidence:
         state = self._read(company_id, listings, now)
         # Een EODHD-aandelenstand op de peildatum (ook als die een boekjaareinde is) telt
         # alleen volgens `_snapshot_market`: met een kwartaaldatum op of vóór de peildatum.
+        # Een actuele keuze op die combinatie houdt haar bronrijen, met de kwartaaldatum.
+        chosen = state.current.get(("aandelen_uitstaand", reference_date))
         confirmations = tuple(
             item
             for item in state.sources(reference_date).confirmations
@@ -2042,12 +2052,13 @@ class Evidence:
                 and item.on_date == reference_date
                 and item.values
                 and all(v.source == "eodhd" for v in item.values)
+                and (chosen is None or chosen.expired)
             )
         )
         values = snapshot_values(confirmations, state.current)
         occupied = {item.concept for item in confirmations if item.on_date == reference_date}
         occupied.update(item.concept for item in values if item.on_date == reference_date)
-        market, missing = self._snapshot_market(listings.eodhd, reference_date, state, occupied)
+        market, missing = self._snapshot_market(listings.eodhd, reference_date, occupied)
         values += market
         completeness = check_completeness(
             CompletenessInput(
@@ -2075,7 +2086,6 @@ class Evidence:
         self,
         listing_id: UUID | None,
         reference_date: date,
-        state: _Inputs,
         occupied: set[str],
     ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
         """Vul alleen vrije combinaties op de peildatum aan uit lokale EODHD-leveringen."""
@@ -2125,21 +2135,17 @@ class Evidence:
                     )
                 )
         if "aandelen_uitstaand" not in occupied:
-            # De leeftijd telt vanaf de kwartaaldatum die EODHD bij de stand noemt.
-            shares = max(
-                (
-                    v
-                    for v in state.values
-                    if v.source == "eodhd"
-                    and v.observation.concept == "aandelen_uitstaand"
-                    and v.observation.period_kind == "kwartaal"
-                    and 0 <= (reference_date - v.observation.provider_key).days <= 120
-                ),
-                key=lambda v: v.observation.provider_key,
-                default=None,
+            # De leeftijd telt vanaf de kwartaaldatum die EODHD bij de stand noemt; elke
+            # geslaagde fundamentalsimport telt, ook als een nieuwere de stand weglaat.
+            stand = (
+                None
+                if listing_id is None
+                else self._store.latest_quarter_shares(
+                    listing_id, reference_date - timedelta(days=120), reference_date
+                )
             )
-            if shares is not None:
-                row = shares.observation
+            if stand is not None:
+                delivery_id, row = stand
                 values.append(
                     SnapshotValue(
                         "aandelen_uitstaand",
@@ -2151,7 +2157,11 @@ class Evidence:
                         "bevestigd",
                         (
                             SnapshotSource(
-                                "eodhd", shares.origin, row.source_path, row.value, row.provider_key
+                                "eodhd",
+                                str(delivery_id),
+                                row.source_path,
+                                row.value,
+                                row.provider_key,
                             ),
                         ),
                         document_confirmed=False,

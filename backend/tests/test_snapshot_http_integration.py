@@ -422,3 +422,103 @@ def test_slotkoers_uit_eerdere_levering_als_nieuwste_haar_mist(
         ("ontbrekend", []),
     ]
     assert calls == []
+
+
+def test_kwartaalstand_uit_eerdere_levering_als_nieuwste_haar_mist(
+    runtime: Runtime, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R5-F1: de nieuwste fundamentalsimport laat de stand van 30 september weg."""
+    security_id = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
+    first, latest = FakeEodhd(), FakeEodhd()
+    first.answers["fundamentals"] = (
+        200,
+        b"""{"General": {}, "outstandingShares": {"quarterly": {
+        "0": {"dateFormatted":"2026-09-30","shares":890000000}}}}""",
+    )
+    latest.answers["fundamentals"] = (
+        200,
+        b"""{"General": {}, "outstandingShares": {"quarterly": {
+        "0": {"dateFormatted":"2026-06-30","shares":891000000}}}}""",
+    )
+    _import(runtime, security_id, first, datetime(2026, 11, 18, tzinfo=UTC), "fundamentals")
+    now = datetime(2026, 11, 19, 12, tzinfo=UTC)
+    _import(runtime, security_id, latest, now, "fundamentals")
+    calls = _block_network(monkeypatch)
+    rows = []
+    for day in (date(2026, 11, 19), date(2027, 1, 29)):
+        later = max(now, datetime(day.year, day.month, day.day, 12, tzinfo=UTC))
+        made = use_cases.make_snapshot(
+            runtime.securities, runtime.evidence, security_id, day, later
+        )
+        body = client.get(f"{_base(security_id)}/{made.snapshot.id}", headers=_HEADERS).json()
+        rows.append(_shares(body, day.isoformat()))
+    assert rows == [
+        [("890000000", "outstandingShares.quarterly.0.shares", "2026-09-30")],
+        [],  # 121 dagen na 30 september; 30 juni is nog ouder
+    ]
+    assert calls == []
+
+
+def test_keuze_op_boekjaareinde_houdt_eodhd_kwartaaldatum(
+    runtime: Runtime, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R5-F2: peildatum op het boekjaareinde met een EODHD-keuze voor de jaarstand."""
+    security_id = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (
+        200,
+        b"""{"General": {}, "outstandingShares": {
+        "annual": {"0": {"dateFormatted":"2025-12-31","shares":893000000}}}}""",
+    )
+    now = datetime(2026, 5, 1, tzinfo=UTC)
+    _import(runtime, security_id, fake, now, "fundamentals")
+    for period in _FY_2025:
+        use_cases.record_fiscal_period(runtime.securities, runtime.evidence, security_id, period)
+    base = f"/api/v1/securities/{security_id}"
+    # Een afwijkende documentwaarde maakt een keuze nodig; de analist kiest EODHD.
+    observed = client.post(
+        f"{base}/observations",
+        json={
+            "concept": "aandelen_uitstaand", "period": "2025", "value": "890000000",
+            "document_id": _upload(client, security_id), "position": 1, "reason": "proef",
+        },
+        headers=_HEADERS,
+    )  # fmt: skip
+    assert observed.status_code == 201, observed.text
+    rows = client.get(f"{base}/confirmation", headers=_HEADERS).json()["rows"]
+    row = next(
+        r for r in rows if r["concept"] == "aandelen_uitstaand" and r["on_date"] == "2025-12-28"
+    )
+    [value] = [v for v in row["values"] if v["source"] == "eodhd"]
+    chosen = client.post(
+        f"{base}/choices",
+        json={
+            "concept": "aandelen_uitstaand", "period": row["period_label"], "source": "eodhd",
+            "reason": "Proef", "origin": value["origin"], "source_path": value["source_path"],
+            "value": value["value"],
+        },
+        headers=_HEADERS,
+    )  # fmt: skip
+    assert chosen.status_code == 201, chosen.text
+    # Na intrekking van de documentwaarde draagt alleen EODHD de keuze nog.
+    withdrawn = client.post(
+        f"{base}/observations/{observed.json()['id']}/withdrawal",
+        json={"reason": "proef"},
+        headers=_HEADERS,
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    calls = _block_network(monkeypatch)
+    made = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, date(2025, 12, 28), now
+    )
+    body = client.get(f"{_base(security_id)}/{made.snapshot.id}", headers=_HEADERS).json()
+    [kept] = [
+        v
+        for v in body["values"]
+        if v["concept"] == "aandelen_uitstaand" and v["on_date"] == "2025-12-28"
+    ]
+    assert kept["origin"] == "keuze"
+    assert _shares(body, "2025-12-28") == [
+        ("893000000", "outstandingShares.annual.0.shares", "2025-12-31")
+    ]
+    assert calls == []
