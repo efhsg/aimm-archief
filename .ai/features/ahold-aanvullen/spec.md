@@ -19,40 +19,39 @@ de indeling later tegen de geharmoniseerde methode.
 
 ## Resultaat
 
-**1. Indeling** in `catalog.py` en canonical-validatie §2, `CATALOG_VERSION` + 1. Alleen V en O;
-V\* vervalt.
+**1. Indeling** in `catalog.py`, `CATALOG_VERSION` + 1. Alleen V en O; V\* vervalt, met de regels
+die alleen voor V\* gelden (`blocked_calculation` en de aandachtsreden "blokkeert een berekening").
+Een begrip krijgt een verplichting per periode: V voor de perioden in de tabel, O voor zijn overige
+perioden. `catalog.py` is de enige eigenaar van de indeling; canonical-validatie §2 verwijst ernaar
+in plaats van zelf V of O te noemen.
 
-| V (verplicht) | Vereist |
-|---|---|
-| `identiteit` | peildatum |
-| `rapportagevaluta_standaard`, `boekjaarkalender` | 5 boekjaren |
-| `netto_omzet`, `brutomarge`, `bedrijfsresultaat_ifrs`, `underlying_bedrijfsresultaat`, `afschrijvingen_amortisatie`, `aandelengebaseerde_beloning`, `rentelasten_totaal`, `rentebaten`, `resultaat_voor_belasting`, `belastinglast`, `nettowinst_gewone_aandeelhouders`, `operationele_kasstroom`, `capex_totaal`, `leasebetalingen`, `mutatie_werkkapitaal`, `betaald_dividend`, `inkoop_eigen_aandelen`, `gewogen_gemiddeld_aantal_aandelen`, `gewogen_gemiddeld_aantal_aandelen_verwaterd` | 5 boekjaren; hun kwartalen worden aanvullend, met ongewijzigde jaarsom en conflictregels |
-| `liquide_middelen`, `bruto_schuld_zonder_leases`, `leaseverplichtingen`, `voorraden`, `handelsvorderingen`, `schulden_aan_leveranciers` | 5 jaareinden (rente- en werkkapitaalankers) |
-| `minderheidsbelangen`, `pensioenverplichtingen` | laatste jaareinde |
-| `slotkoers`, `aandelen_uitstaand` | peildatum |
+| Begrip | V | O |
+|---|---|---|
+| `netto_omzet`, `brutomarge`, `bedrijfsresultaat_ifrs`, `underlying_bedrijfsresultaat`, `afschrijvingen_amortisatie`, `aandelengebaseerde_beloning`, `rentelasten_totaal`, `rentebaten`, `resultaat_voor_belasting`, `belastinglast`, `nettowinst_gewone_aandeelhouders`, `operationele_kasstroom`, `capex_totaal`, `leasebetalingen`, `mutatie_werkkapitaal`, `betaald_dividend`, `inkoop_eigen_aandelen` | 5 boekjaren | kwartalen, met ongewijzigde jaarsom en conflictregels |
+| `gewogen_gemiddeld_aantal_aandelen`, `gewogen_gemiddeld_aantal_aandelen_verwaterd` | 5 boekjaren | — |
+| `liquide_middelen`, `bruto_schuld_zonder_leases`, `leaseverplichtingen`, `voorraden`, `handelsvorderingen`, `schulden_aan_leveranciers` | 5 jaareinden (rente- en werkkapitaalankers) | — |
+| `minderheidsbelangen`, `pensioenverplichtingen` | laatste jaareinde | eerdere jaareinden |
+| `slotkoers` | peildatum | reeks van 5 jaar |
+| `aandelen_uitstaand` | peildatum | jaareinden |
 
-- Alle andere begrippen zijn O, met hun huidige perioden, waaronder kwartalen, koers-,
-  dividend- en splitsingsreeksen, segmentcijfers, wisselkoers, eenmalige posten,
-  kredietfaciliteiten, consensus en guidance.
-- `capex_onderhoud_groei` gaat uit de catalogus: de splitsing is een aanname van de analist
-  (bijlage A.5), geen waarneming. Op `aimm-dev` bestaan er geen waarnemingen, keuzes of
-  snapshots voor (gecontroleerd op 19 november); een overgang is niet nodig.
+- Alle andere begrippen zijn O, met hun huidige perioden.
+- Uit de catalogus gaan `identiteit`, `leverancierscode`, `rapportagevaluta_standaard` en
+  `boekjaarkalender`: AIMM dwingt ze al af (geen dossier zonder effect, geen waarde zonder
+  kalenderperiode, valuta bij elke waarde). Ook `capex_onderhoud_groei` gaat eruit: de splitsing
+  is een aanname van de analist (bijlage A.5), geen waarneming. Op `aimm-dev` bestaan voor dit
+  laatste begrip geen waarnemingen, keuzes of snapshots (gecontroleerd op 19 november).
 
 **2. Aanvullen uit gegevens die AIMM al heeft.** Een nieuw snapshot geeft de controle deze
-waarnemingen; een bestaande waarneming of keuze gaat voor.
+waarnemingen, van de EODHD-notering van het effect; een bestaande waarneming of keuze gaat voor.
 
 | Begrip | Bron |
 |---|---|
-| `identiteit` | Effect en EODHD-notering uit Securities, via de use-case: naam, ISIN, beurs, ticker, valuta |
-| `rapportagevaluta_standaard` | Per boekjaar met een getelde ESEF-omzet: de valuta daarvan, en IFRS omdat de filing de `ifrs-full`-taxonomie gebruikt |
-| `boekjaarkalender` | Per vastgelegd boekjaar het aantal weken: dagen / 7 op twee decimalen (364 → 52, 371 → 53, 365 → 52,14) |
-| `slotkoers` | Opgeslagen EODHD-koers van dezelfde notering: de laatste slotkoers op of ten hoogste 7 dagen vóór de peildatum |
+| `slotkoers` | Opgeslagen EODHD-koers: de laatste slotkoers op of ten hoogste 7 dagen vóór de peildatum |
 | `aandelen_uitstaand` | Opgeslagen EODHD-kwartaalstand: de laatste op of ten hoogste 120 dagen vóór de peildatum |
 
 EODHD rondt de aandelenstand af op miljoenen; dat valt binnen de marge van 0,5%. Het snapshot
-bewaart bij slotkoers en aandelen de werkelijke datum. Ontbreekt het gegeven of is
-het te oud, dan blijft de combinatie ontbrekend met een reden die de stap noemt (bijvoorbeeld
-"importeer koersen").
+bewaart de werkelijke datum. Ontbreekt het gegeven of is het te oud, dan blijft de combinatie
+ontbrekend met een reden die de stap noemt (bijvoorbeeld "importeer koersen").
 
 **3. `underlying_bedrijfsresultaat` 2021** komt uit het Q4 2021-bericht via de bestaande
 documentroute; daarvoor is geen code nodig.
@@ -66,21 +65,20 @@ kolommen en het bestaande filter Toon:
 - **Aanvullende gegevens**: alle andere, ook netto-omzet 2025-Q1.
 
 De telregel noemt beide groepen apart: "Nodig: x van y tellen · Aanvullend: x van y tellen". Zij telt
-de bedragen en aantallen in Bevestiging; identiteit, koers en kalender staan daar niet, hun
-dekking toont het snapshot.
+de bedragen en aantallen in Bevestiging; slotkoers en aandelen op de peildatum staan daar niet,
+hun dekking toont het snapshot.
 
 ## Meetbare acceptatie
 
-1. Catalogusversie 13 heeft geen V\*; de V-begrippen en hun perioden zijn die van de tabel;
-   `capex_onderhoud_groei` bestaat niet meer.
-2. Boekjaar 2024-01-01 t/m 2024-12-29 geeft `boekjaarkalender` 52.
-3. Slotkoersen t/m 2026-11-17 geven bij peildatum 2026-11-19 een bruikbare `slotkoers` met datum
+1. Catalogusversie 13 heeft geen V\*; V en O per periode zijn die van de tabel; de vijf
+   geschrapte begrippen bestaan niet meer.
+2. Slotkoersen t/m 2026-11-17 geven bij peildatum 2026-11-19 een bruikbare `slotkoers` met datum
    2026-11-17; bij peildatum 2026-11-25 blijft hij ontbrekend.
-4. Een kwartaalstand van 2026-09-30 geeft bij peildatum 2026-11-19 bruikbare
+3. Een kwartaalstand van 2026-09-30 geeft bij peildatum 2026-11-19 bruikbare
    `aandelen_uitstaand`; een stand van 121 dagen oud niet.
-5. De bevestiging van Ahold zet netto-omzet boekjaar 2025 bij Nodig en netto-omzet 2025-Q1 en
+4. De bevestiging van Ahold zet netto-omzet boekjaar 2025 bij Nodig en netto-omzet 2025-Q1 en
    leaseaflossingen 2025 bij Aanvullend; `capex_onderhoud_groei` staat er niet meer.
-6. Live bij Ahold, vanaf een lege stack: import van EODHD en ESEF, boekjaarkalender 2020–2025 en
+5. Live bij Ahold, vanaf een lege stack: import van EODHD en ESEF, boekjaarkalender 2020–2025 en
    de Q4-berichten 2021–2025 toegevoegd en gelezen. Een snapshot op de laatste handelsdag van de
    koersimport heeft uitkomst `volledig`, met `underlying_bedrijfsresultaat` 2021 3.331 mln EUR.
    De EODHD-aandelenstand op einde 2025 ligt binnen 0,5% van het aantal uitstaande aandelen in
@@ -95,11 +93,10 @@ dekking toont het snapshot.
 
 - Een snapshot verandert nooit; bestaande snapshots houden hun catalogusversie en uitkomst.
 - Geen snapshot- of leespad doet een webrequest.
-- Evidence leest geen tabellen van Securities.
 - Toegang en afwijzingen van de bestaande routes blijven gelijk.
 
 ## Acceptatietest eigenaar
 
-1. De agent draait een live-proef op de branchcode zoals in Meetbare acceptatie 6, met
+1. De agent draait een live-proef op de branchcode zoals in Meetbare acceptatie 5, met
    `EODHD_API_KEY` en `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de worktree. Verwacht: exit 0
    en uitkomst `volledig`; het verslag noemt per V-begrip de bron.
