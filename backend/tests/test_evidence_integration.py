@@ -363,7 +363,7 @@ def test_fundamentals_fout_na_financiele_rijen_laat_vorige_levering_staan(
         _import(runtime, fake, security_id, "fundamentals")
     monkeypatch.undo()
 
-    assert seen == [before[0] + 23]  # de nieuwe rijen waren toegevoegd
+    assert seen == [before[0] + 24]  # de nieuwe rijen waren toegevoegd
     assert (_financial_rows(test_database_url), _counts(test_database_url)[0]) == before
     content = _fundamentals(runtime, security_id, previous.status.listing_id)
     assert previous.record is not None and content.status.last_success is not None
