@@ -21,3 +21,21 @@ Regressie in `backend/tests/test_snapshot_http_integration.py`
 ## Slotkoers in een andere valuta (R3-F3)
 
 De spec zegt nu: een notering in een andere valuta dan EUR valt buiten deze spec. Geen wijziging.
+
+## Jaarstand en peildatumstand (R4-F1)
+
+- Elke EODHD-bron van `aandelen_uitstaand` in een snapshot draagt de kwartaaldatum die EODHD
+  noemt (`SnapshotSource.on_date`), ook de jaarstand die via de kalender aan boekjaareinde
+  2025-12-28 hangt (EODHD-datum 2025-12-31).
+- Op de peildatum telt een stand met alleen EODHD-bronnen uitsluitend via de aanvulregel:
+  kwartaaldatum op of vóór de peildatum, hoogstens 120 dagen oud. Valt de peildatum op een
+  boekjaareinde, dan geeft een latere EODHD-datum dus niet de peildatumstand.
+- Regressie: `test_jaarstand_draagt_eodhd_datum_en_peildatum_niet_later`.
+- De live-proef toont jaarstand en peildatumstand apart, elk met bron en kwartaaldatum, en
+  maakt daarvoor ook een snapshot op 2025-12-28.
+
+## Slotkoers uit eerdere leveringen (R4-F2)
+
+- De slotkoers op de peildatum komt uit elke geslaagde koersimport van de notering
+  (`latest_close`), niet alleen uit de nieuwste; bij gelijke handelsdag wint de nieuwste import.
+- Regressie: `test_slotkoers_uit_eerdere_levering_als_nieuwste_haar_mist`.

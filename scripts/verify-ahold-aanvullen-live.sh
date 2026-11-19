@@ -120,21 +120,33 @@ elif command == "snapshot":
             for s in value.get("sources", [])
         )
         print("V", *key(row), row["status"], row["value"], sources or " / ".join(row["reasons"]))
-    # Resultaat 2: de stand komt uit de opgeslagen EODHD-levering, gedateerd op de
-    # kwartaaldatum die EODHD noemt; de leeftijd telt vanaf die datum.
-    year_end = "2025-12-31"
-    year_snapshot = request("/snapshots", {"reference_date": year_end})
-    for found, day in ((snapshot, reference_date), (year_snapshot, year_end)):
-        [shares] = [v for v in found["values"] if key(v) == ("aandelen_uitstaand", day)]
-        [coverage] = [r for r in found["completeness"] if key(r) == key(shares)]
-        [source] = shares["sources"]
+    # Resultaat 2: elke stand komt uit de opgeslagen EODHD-levering en draagt de kwartaaldatum
+    # die EODHD noemt. De jaarstand hoort bij het vastgelegde boekjaareinde (28 december
+    # 2025); op een peildatum telt alleen een stand van op of hoogstens 120 dagen vóór die dag.
+    def shares(found, day):
+        [value] = [v for v in found["values"] if key(v) == ("aandelen_uitstaand", day)]
+        [coverage] = [r for r in found["completeness"] if key(r) == key(value)]
         assert coverage["status"] == "beschikbaar", coverage
-        assert source["source"] == "eodhd", source
+        assert value["sources"], value
+        for source in value["sources"]:
+            assert source["source"] == "eodhd", source
+            assert source["source_path"].startswith("outstandingShares."), source
+            assert source["on_date"], source
+        return value
+    year_end = "2025-12-28"
+    year_value = shares(snapshot, year_end)
+    for source in year_value["sources"]:
+        print("AANDELEN jaarstand boekjaareinde", year_end, "kwartaaldatum EODHD", source["on_date"],
+              source["source"], source["origin"], source["source_path"], year_value["value"])
+        assert source["on_date"] == "2025-12-31", source
+    on_year_end = request("/snapshots", {"reference_date": year_end})
+    for found, day in ((snapshot, reference_date), (on_year_end, year_end)):
+        value = shares(found, day)
+        [source] = value["sources"]
         assert source["source_path"].startswith("outstandingShares.quarterly."), source
         assert 0 <= (date.fromisoformat(day) - date.fromisoformat(source["on_date"])).days <= 120
         print("AANDELEN peildatum", day, "kwartaaldatum EODHD", source["on_date"],
-              source["source"], source["origin"], source["source_path"], shares["value"])
-    assert source["on_date"] == year_end, source  # de laatste ronde is eind 2025
+              source["source"], source["origin"], source["source_path"], value["value"])
     assert snapshot["catalog_version"] == 13
     operating = values["underlying_bedrijfsresultaat", "2021"]
     assert Decimal(operating["value"]) == 3331000000 and operating["currency"] == "EUR"

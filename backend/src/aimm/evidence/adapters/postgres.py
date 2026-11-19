@@ -1152,6 +1152,35 @@ class PostgresEvidenceStore:
         ).one()
         return row[0], row[1]
 
+    def latest_close(
+        self, listing_id: UUID, start: date, end: date
+    ) -> tuple[UUID, PriceObservation] | None:
+        row = self._session.execute(
+            text(
+                "SELECT p.delivery_id, p.trade_date, p.open, p.high, p.low, p.close, "
+                "p.adjusted_close, p.volume, p.currency FROM evidence.price_observations p "
+                "JOIN evidence.imports i ON i.delivery_id = p.delivery_id "
+                "AND i.normalization_version = p.normalization_version "
+                "WHERE i.listing_id = :listing_id AND i.dataset = 'eod' "
+                "AND i.outcome IN ('published', 'unchanged') AND p.listing_id = :listing_id "
+                "AND p.close IS NOT NULL AND p.trade_date BETWEEN :start AND :end "
+                "ORDER BY p.trade_date DESC, i.fetched_at DESC, i.recorded_at DESC LIMIT 1"
+            ),
+            {"listing_id": listing_id, "start": start, "end": end},
+        ).one_or_none()
+        if row is None:
+            return None
+        return row.delivery_id, PriceObservation(
+            trade_date=row.trade_date,
+            open=row.open,
+            high=row.high,
+            low=row.low,
+            close=row.close,
+            adjusted_close=row.adjusted_close,
+            volume=row.volume,
+            currency=row.currency,
+        )
+
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts:
         params = {"delivery_id": delivery_id, "version": normalization_version}
         prices = tuple(

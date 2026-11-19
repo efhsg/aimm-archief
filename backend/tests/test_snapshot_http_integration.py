@@ -321,3 +321,104 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
             assert coverage["status"] == "ontbrekend"
             assert action in coverage["reasons"][0]
     assert calls == []
+
+
+def _import(
+    runtime: Runtime, security_id: UUID, fake: FakeEodhd, now: datetime, dataset: str
+) -> None:
+    source = EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake)
+    imported = use_cases.import_eodhd(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        source,
+        security_id=security_id,
+        dataset=dataset,
+        force=True,
+        now=now,
+    )
+    assert imported.record is not None and imported.record.outcome == "published"
+
+
+def _shares(body: dict[str, Any], on_date: str) -> list[tuple[str, str, str]]:
+    return [
+        (value["value"], source["source_path"], source["on_date"])
+        for value in body["values"]
+        if value["concept"] == "aandelen_uitstaand" and value["on_date"] == on_date
+        for source in value["sources"]
+    ]
+
+
+def test_jaarstand_draagt_eodhd_datum_en_peildatum_niet_later(
+    runtime: Runtime, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R4-F1: boekjaar tot 28 december, EODHD-stand op 31 december."""
+    security_id = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (
+        200,
+        b"""{"General": {}, "outstandingShares": {
+        "annual": {"0": {"dateFormatted":"2025-12-31","shares":893000000}},
+        "quarterly": {"0": {"dateFormatted":"2025-12-31","shares":893000000},
+                      "1": {"dateFormatted":"2025-09-30","shares":895000000}}
+    }}""",
+    )
+    now = datetime(2026, 5, 1, tzinfo=UTC)
+    _import(runtime, security_id, fake, now, "fundamentals")
+    for period in _FY_2025:
+        use_cases.record_fiscal_period(runtime.securities, runtime.evidence, security_id, period)
+    calls = _block_network(monkeypatch)
+    bodies = {}
+    for day in (date(2025, 12, 28), date(2026, 4, 30)):
+        made = use_cases.make_snapshot(runtime.securities, runtime.evidence, security_id, day, now)
+        response = client.get(f"{_base(security_id)}/{made.snapshot.id}", headers=_HEADERS)
+        assert response.status_code == 200, response.text
+        bodies[day] = response.json()
+    # Peildatum op het boekjaareinde: de stand van 31 december ligt erna en telt niet.
+    assert _shares(bodies[date(2025, 12, 28)], "2025-12-28") == [
+        ("895000000", "outstandingShares.quarterly.1.shares", "2025-09-30")
+    ]
+    # Later: de jaarstand op 28 december draagt de kwartaaldatum die EODHD noemt.
+    year_end = _shares(bodies[date(2026, 4, 30)], "2025-12-28")
+    assert year_end and all(row[0] == "893000000" for row in year_end), year_end
+    assert {row[2] for row in year_end} == {"2025-12-31"}
+    assert _shares(bodies[date(2026, 4, 30)], "2026-04-30") == [
+        ("893000000", "outstandingShares.quarterly.0.shares", "2025-12-31")
+    ]
+    assert calls == []
+
+
+def test_slotkoers_uit_eerdere_levering_als_nieuwste_haar_mist(
+    runtime: Runtime, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R4-F2: het vijfjaarsvenster van de nieuwste import is de peildatum voorbij."""
+    security_id = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
+    first, latest = FakeEodhd(), FakeEodhd()
+    first.answers["eod"] = (200, b'[{"date":"2021-11-17","close":28.5,"adjusted_close":20}]')
+    latest.answers["eod"] = (200, b'[{"date":"2021-11-25","close":29.0,"adjusted_close":21}]')
+    _import(runtime, security_id, first, datetime(2026, 11, 18, tzinfo=UTC), "eod")
+    now = datetime(2026, 11, 26, tzinfo=UTC)
+    _import(runtime, security_id, latest, now, "eod")
+    calls = _block_network(monkeypatch)
+    rows = []
+    for day in (date(2021, 11, 19), date(2021, 11, 25), date(2021, 11, 15)):
+        made = use_cases.make_snapshot(runtime.securities, runtime.evidence, security_id, day, now)
+        body = client.get(f"{_base(security_id)}/{made.snapshot.id}", headers=_HEADERS).json()
+        [coverage] = [
+            r
+            for r in body["completeness"]
+            if r["concept"] == "slotkoers" and r["obligation"] == "V"
+        ]
+        sources = [
+            (s["value"], s["on_date"])
+            for v in body["values"]
+            if v["concept"] == "slotkoers"
+            for s in v["sources"]
+        ]
+        rows.append((coverage["status"], sources))
+    assert rows == [
+        ("beschikbaar", [("28.5", "2021-11-17")]),
+        ("beschikbaar", [("29.0", "2021-11-25")]),
+        ("ontbrekend", []),
+    ]
+    assert calls == []

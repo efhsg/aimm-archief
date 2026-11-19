@@ -1347,12 +1347,6 @@ def _yearly_alone(
     return alone
 
 
-def _snapshot_source(value: SourceValue) -> SnapshotSource:
-    return SnapshotSource(
-        value.source, value.origin, value.observation.source_path, value.observation.value
-    )
-
-
 def _counts_alone(
     taken: SnapshotValue,
     source: SourceValue,
@@ -1788,6 +1782,16 @@ def _on_date(item: Confirmation | SnapshotValue) -> date:
     return item.on_date
 
 
+def _snapshot_source(value: SourceValue) -> SnapshotSource:
+    """De bronwaarde in het snapshot; een EODHD-aandelenstand draagt de kwartaaldatum die
+    EODHD bij de stand noemt, ook als zij aan een eerder boekjaareinde is gekoppeld."""
+    row = value.observation
+    dated = value.source == "eodhd" and row.concept == "aandelen_uitstaand"
+    return SnapshotSource(
+        value.source, value.origin, row.source_path, row.value, row.provider_key if dated else None
+    )
+
+
 def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> SnapshotValue:
     """De gekozen waarde met alle bronwaarden die haar dragen: de gekozen bron en de gelijke
     actieve bronwaarden, in de volgorde van automatische opname. Een filing die niet telt
@@ -1800,7 +1804,7 @@ def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> Snapshot
         ((), ()) if confirmation is None else (confirmation.values, confirmation.counted)
     )
     carrying = [
-        SnapshotSource(v.source, v.origin, v.observation.source_path, v.observation.value)
+        _snapshot_source(v)
         for v in values
         if _key(v) == chosen and (v.source != "esef" or v.origin in counted)
     ]
@@ -1859,10 +1863,7 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
         unit=first.unit,
         currency=first.currency,
         origin="bevestigd",
-        sources=tuple(
-            SnapshotSource(v.source, v.origin, v.observation.source_path, v.observation.value)
-            for v in carrying
-        ),
+        sources=tuple(_snapshot_source(v) for v in carrying),
         document_confirmed=any(v.source == "document" for v in carrying),
     )
 

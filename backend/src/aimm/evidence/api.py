@@ -389,6 +389,13 @@ class _EvidenceStore(Protocol):
 
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts: ...
 
+    def latest_close(
+        self, listing_id: UUID, start: date, end: date
+    ) -> tuple[UUID, PriceObservation] | None:
+        """De laatste slotkoers van `start` tot en met `end` uit een geslaagde koersimport van
+        de notering, met haar levering; bij gelijke handelsdag die van de nieuwste import."""
+        ...
+
     def find_document(self, security_id: UUID, sha256: str) -> Document | None: ...
 
     def add_document(self, document: Document, storage_ref: str) -> Document:
@@ -2025,22 +2032,22 @@ class Evidence:
         if reference_date > now.date():
             raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
         state = self._read(company_id, listings, now)
-        confirmations = state.sources(reference_date).confirmations
-        values = snapshot_values(confirmations, state.current)
-        occupied = {
-            item.concept
-            for item in confirmations
-            if item.on_date == reference_date
-            and not (
+        # Een EODHD-aandelenstand op de peildatum (ook als die een boekjaareinde is) telt
+        # alleen volgens `_snapshot_market`: met een kwartaaldatum op of vóór de peildatum.
+        confirmations = tuple(
+            item
+            for item in state.sources(reference_date).confirmations
+            if not (
                 item.concept == "aandelen_uitstaand"
-                and item.status == "één bron"
+                and item.on_date == reference_date
+                and item.values
                 and all(v.source == "eodhd" for v in item.values)
             )
-        }
-        occupied.update(item.concept for item in values if item.on_date == reference_date)
-        market, missing = self._snapshot_market(
-            listings.eodhd, now, reference_date, state, occupied
         )
+        values = snapshot_values(confirmations, state.current)
+        occupied = {item.concept for item in confirmations if item.on_date == reference_date}
+        occupied.update(item.concept for item in values if item.on_date == reference_date)
+        market, missing = self._snapshot_market(listings.eodhd, reference_date, state, occupied)
         values += market
         completeness = check_completeness(
             CompletenessInput(
@@ -2067,7 +2074,6 @@ class Evidence:
     def _snapshot_market(
         self,
         listing_id: UUID | None,
-        now: datetime,
         reference_date: date,
         state: _Inputs,
         occupied: set[str],
@@ -2076,37 +2082,33 @@ class Evidence:
         values: list[SnapshotValue] = []
         missing: list[Ruling] = []
         if "slotkoers" not in occupied:
-            dataset = None if listing_id is None else self.dataset(listing_id, "eod", now)
-            delivery = None if dataset is None else dataset.status.last_success
-            price = (
+            # Elke geslaagde koersimport telt, niet alleen de nieuwste: haar venster van vijf
+            # jaar kan een historische peildatum al voorbij zijn.
+            found = (
                 None
-                if dataset is None
-                else max(
-                    (
-                        p
-                        for p in dataset.facts.prices
-                        if p.close is not None and 0 <= (reference_date - p.trade_date).days <= 7
-                    ),
-                    key=lambda p: p.trade_date,
-                    default=None,
+                if listing_id is None
+                else self._store.latest_close(
+                    listing_id, reference_date - timedelta(days=7), reference_date
                 )
             )
-            if price is not None and price.close is not None and delivery is not None:
+            close = None if found is None else found[1].close
+            if found is not None and close is not None:
+                delivery_id, price = found
                 values.append(
                     SnapshotValue(
                         "slotkoers",
                         None,
                         reference_date,
-                        price.close,
+                        close,
                         "bedrag_per_aandeel",
                         price.currency,
                         "bevestigd",
                         (
                             SnapshotSource(
                                 "eodhd",
-                                str(delivery.delivery_id),
+                                str(delivery_id),
                                 f"{price.trade_date}.close",
-                                price.close,
+                                close,
                                 price.trade_date,
                             ),
                         ),
