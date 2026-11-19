@@ -4,7 +4,9 @@
 // 1. onopgeslagen notitietekst overleeft een 401 (poll en opslag) en het opnieuw
 //    ontgrendelen, ook als het herlezen daarna mislukt en bij Opnieuw proberen;
 // 2. een open blok in Bevestiging met een documentwaarde houdt zijn invoer bij een mislukte
-//    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer.
+//    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer;
+// 3. een open waarnemingsblok onder Nodig verhuist naar Aanvullend als een nieuw bevestigd
+//    boekjaar zijn jaarstand aanvullend maakt (R6-F2), en houdt zijn invoer.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -222,6 +224,75 @@ async function confirmation(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+// 3. Toon "Alles" onder Nodig, een open blok voor de pensioenverplichtingen einde 2024; het
+// bevestigen van boekjaar 2025 maakt die stand aanvullend en die van 2025 nodig.
+async function regroup(page) {
+  const securityId = "66666666-6666-4666-8666-666666666666";
+  const path0 = `/api/v1/securities/${securityId}`;
+  const fy2024 = { kind: "boekjaar", label: "2024", start: "2024-01-01", end: "2024-12-29" };
+  const fy2025 = { kind: "boekjaar", label: "2025", start: "2024-12-30", end: "2025-12-28" };
+  const pension = (period, required) => ({
+    concept: "pensioenverplichtingen", required, unit: "bedrag", period: null, on_date: period.end,
+    period_label: period.label, status: "ontbrekend", reason: "Geen bron levert een waarde", choice_needed: false,
+    values: [], withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null,
+    block_lifted: null, automatic: false, usable: false, attention: "Leg een waarneming vast.", derived_value: null,
+  });
+  const before = {
+    calendar: [{ ...fy2024, source: "esef" }], missing_sources: [], gaps: [], source_rule: "esef-leidend-1",
+    checks: [], rows: [pension(fy2024, true)],
+  };
+  const after = {
+    ...before, calendar: [{ ...fy2024, source: "esef" }, { ...fy2025, source: "esef" }],
+    rows: [pension(fy2024, false), pension(fy2025, true)],
+  };
+  let confirmed = false;
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === path0) return route.fulfill({ json: security(securityId, "Groeptest") });
+    if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    if (path === `${path0}/notes` || path === `${path0}/documents`) return route.fulfill({ json: [] });
+    if (path === `${path0}/fiscal-calendar` && request.method() === "POST") {
+      confirmed = true;
+      return route.fulfill({ status: 201, json: { ...fy2025, source: "esef" } });
+    }
+    if (path === `${path0}/fiscal-calendar`) {
+      const stored = (periods) => periods.map((period) => ({
+        ...period, company_id: securityId, eodhd_key: null, recorded_at: now,
+      }));
+      return route.fulfill({ json: confirmed
+        ? { calendar: stored(after.calendar), proposals: [], missing: [], quarter_proposals: [] }
+        : { calendar: stored(before.calendar), missing: [], quarter_proposals: [],
+          proposals: [{ label: "2025", start: fy2025.start, end: fy2025.end, report_ids: ["24000"] }] } });
+    }
+    if (path === `${path0}/confirmation`) return route.fulfill({ json: confirmed ? after : before });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+
+  await page.goto(`${base}/aandelen/${securityId}#bevestiging`);
+  const part = page.getByRole("region", { name: "Bevestiging", exact: true });
+  const needed = part.getByRole("table", { name: "Nodig voor fundamentele analyse", exact: true });
+  const additional = part.getByRole("table", { name: "Aanvullende gegevens", exact: true });
+  const row2024 = /^pensioenverplichtingen op 2024-12-29/;
+  await part.getByLabel("Toon", { exact: true }).first().selectOption("alles");
+  await needed.getByRole("row", { name: row2024 })
+    .getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
+  const block = part.getByRole("form", { name: "Waarneming vastleggen", exact: true });
+  await block.getByLabel("Waarde (bedrag)", { exact: true }).fill("123000000");
+  await block.getByLabel("Reden", { exact: true }).fill("Groepproef");
+
+  await part.getByRole("button", { name: "1 boekjaar bevestigen", exact: true }).click();
+  await expect(part.getByText("Nodig: 0 van 1 tellen · Aanvullend: 0 van 1 tellen")).toBeVisible(timeout);
+  // De oude jaarstand staat niet meer onder Nodig; daar staat alleen 2025.
+  await expect(needed.getByRole("row", { name: row2024 })).toHaveCount(0, timeout);
+  await expect(needed.getByRole("row", { name: /^pensioenverplichtingen op 2025-12-28/ })).toBeVisible(timeout);
+  // Het open blok staat onder Aanvullend, met de invoer.
+  await expect(additional.getByRole("form", { name: "Waarneming vastleggen", exact: true })).toBeVisible(timeout);
+  await expect(block.getByLabel("Waarde (bedrag)", { exact: true })).toHaveValue("123000000", timeout);
+  await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Groepproef", timeout);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
 const browser = await chromium.launch({ args });
 const page = await browser.newPage();
 try {
@@ -229,6 +300,8 @@ try {
   console.log("GESLAAGD notitie: tekst overleeft 401, ontgrendelen en mislukte herlezing");
   await confirmation(page);
   console.log("GESLAAGD bevestiging: open blok houdt invoer bij mislukte herlezing en Opnieuw proberen");
+  await regroup(page);
+  console.log("GESLAAGD indeling: open blok verhuist met invoer naar Aanvullend na een nieuw boekjaar");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

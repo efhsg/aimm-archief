@@ -57,3 +57,16 @@ De spec zegt nu: een notering in een andere valuta dan EUR valt buiten deze spec
 
 - De kolom toont de datum van de combinatie (het boekjaareinde 28 december 2025), de
   EODHD-kwartaaldatum staat in de brondetails.
+
+## Keuzebron na een nieuwe import (R6-F1)
+
+- Een gekozen EODHD-aandelenstand zonder bronrij in de nieuwste levering krijgt in het snapshot
+  de kwartaaldatum uit de levering die de keuze aanwijst (`delivered_shares`), als de waarde
+  gelijk is. De automatische aanvulling houdt de grens van 120 dagen.
+- Regressie: `test_keuze_op_boekjaareinde_houdt_eodhd_kwartaaldatum[nieuwe-import]`.
+
+## Open blok bij een nieuwe indeling (R6-F2)
+
+- Elke regel staat in de groep die de API nu noemt; de invoer van het open blok staat bij de
+  bevestiging (`Draft`), zodat het blok met zijn invoer naar de andere tabel verhuist.
+- Regressie: proef 3 in `scripts/invoerbehoud.mjs` (`sh scripts/verify-invoerbehoud.sh`).

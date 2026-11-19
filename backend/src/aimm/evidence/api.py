@@ -404,6 +404,11 @@ class _EvidenceStore(Protocol):
         levering; bij gelijke kwartaaldatum die van de nieuwste import."""
         ...
 
+    def delivered_shares(self, delivery_id: UUID, source_path: str) -> FinancialObservation | None:
+        """De EODHD-aandelenstand op `source_path` uit deze fundamentalslevering, als een
+        geslaagde import haar publiceerde; ook als een nieuwere levering haar weglaat."""
+        ...
+
     def find_document(self, security_id: UUID, sha256: str) -> Document | None: ...
 
     def add_document(self, document: Document, storage_ref: str) -> Document:
@@ -2055,7 +2060,7 @@ class Evidence:
                 and (chosen is None or chosen.expired)
             )
         )
-        values = snapshot_values(confirmations, state.current)
+        values = tuple(self._dated_choice(v) for v in snapshot_values(confirmations, state.current))
         occupied = {item.concept for item in confirmations if item.on_date == reference_date}
         occupied.update(item.concept for item in values if item.on_date == reference_date)
         market, missing = self._snapshot_market(listings.eodhd, reference_date, occupied)
@@ -2081,6 +2086,29 @@ class Evidence:
                 rule=SourceRule(SOURCE_RULE, state.checks),
             )
         )
+
+    def _dated_choice(self, value: SnapshotValue) -> SnapshotValue:
+        """Een gekozen EODHD-aandelenstand zonder kwartaaldatum (de nieuwste levering laat haar
+        weg) krijgt de datum uit de levering die de keuze aanwijst. Alleen lokaal."""
+        if value.origin != "keuze" or value.concept != "aandelen_uitstaand":
+            return value
+        sources = []
+        for source in value.sources:
+            dated = source
+            if source.source == "eodhd" and source.on_date is None:
+                try:
+                    delivery_id = UUID(source.origin)
+                except ValueError:
+                    delivery_id = None
+                row = (
+                    None
+                    if delivery_id is None
+                    else self._store.delivered_shares(delivery_id, source.source_path)
+                )
+                if row is not None and row.value == source.value:
+                    dated = replace(source, on_date=row.provider_key)
+            sources.append(dated)
+        return replace(value, sources=tuple(sources))
 
     def _snapshot_market(
         self,

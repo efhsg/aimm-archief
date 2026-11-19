@@ -1217,6 +1217,39 @@ class PostgresEvidenceStore:
             report_id=row.report_id,
         )
 
+    def delivered_shares(self, delivery_id: UUID, source_path: str) -> FinancialObservation | None:
+        row = self._session.execute(
+            text(
+                "SELECT f.concept, f.period_kind, f.provider_key, f.value, f.unit, f.currency, "
+                "f.source_path, f.period_start, f.report_id "
+                "FROM evidence.financial_observations f "
+                "JOIN evidence.imports i ON i.delivery_id = f.delivery_id "
+                "AND i.normalization_version = f.normalization_version "
+                "WHERE f.delivery_id = :delivery_id AND i.dataset = 'fundamentals' "
+                "AND i.outcome IN ('published', 'unchanged') "
+                "AND f.concept = 'aandelen_uitstaand' AND f.source_path = :source_path "
+                "ORDER BY f.normalization_version DESC LIMIT 1"
+            ),
+            {"delivery_id": delivery_id, "source_path": source_path},
+        ).one_or_none()
+        if row is None:
+            return None
+        if not (_is_financial_kind(row.period_kind) and _is_financial_unit(row.unit)):
+            raise ValueError(
+                f"Onbekende soort of eenheid in evidence.financial_observations: {row.concept}"
+            )
+        return FinancialObservation(
+            concept=row.concept,
+            period_kind=row.period_kind,
+            provider_key=row.provider_key,
+            value=row.value,
+            unit=row.unit,
+            currency=row.currency,
+            source_path=row.source_path,
+            period_start=row.period_start,
+            report_id=row.report_id,
+        )
+
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts:
         params = {"delivery_id": delivery_id, "version": normalization_version}
         prices = tuple(

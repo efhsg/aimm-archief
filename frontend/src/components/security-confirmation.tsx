@@ -41,6 +41,18 @@ type Form =
   | { kind: "withdraw-observation"; key: string; target: ObservationInfo }
   | { kind: "withdraw-choice"; key: string; target: ChoiceInfo };
 
+// De invoer van het open blok. Zij staat bij de bevestiging, niet in het blok, zodat het blok
+// naar de andere tabel kan verhuizen als een herlezing de verplichting van zijn regel wijzigt.
+// `picked` is de gekozen bronwaarde op haar identiteit, niet op haar plaats: een herlezing kan
+// waarden toevoegen of weghalen, en dan mag de keuze niet naar een andere waarde verschuiven.
+type Draft = {
+  reason: string; picked: string | null;
+  observation: { document: string; position: string; value: string; currency: string; corrects: string };
+};
+const EMPTY_DRAFT: Draft = {
+  reason: "", picked: null, observation: { document: "", position: "", value: "", currency: "", corrects: "" },
+};
+
 const SOURCE_LABEL: Record<SourceValueInfo["source"], string> = {
   esef: "ESEF", eodhd: "EODHD", document: "document",
 };
@@ -183,6 +195,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   // Actuele bronwaarden en uitkomsten blijven altijd uit de nieuwste bevestiging komen.
   const [formRow, setFormRow] = useState<ConfirmationRow | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   // Elke opening van een blok is de sleutel van het blok: ook hetzelfde blok opnieuw openen
   // (na Verwerpen) begint leeg, zodat getoonde invoer nooit als opgeslagen geldt.
   const [opened, setOpened] = useState(0);
@@ -242,6 +255,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   function show(next: Form | null) {
     guard(() => {
       setForm(next);
+      setDraft(EMPTY_DRAFT);
       setFormRow(next ? loaded?.confirmation.rows.find((row) => rowKey(row) === next.key) ?? null : null);
       setOpened((value) => value + 1);
       setNotice(null);
@@ -278,22 +292,19 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   const options = [...fiscalYears.map((period) => `jaar|${period.label}`), "aandacht", "alles"];
   const currentKeys = new Set(confirmation.rows.map(rowKey));
   const activeRow = form ? confirmation.rows.find((row) => rowKey(row) === form.key) ?? formRow : null;
-  // Houd een open blok in dezelfde tabel als het bij een herlezing van verplichting verandert.
-  const groupOf = (row: ConfirmationRow) =>
-    form?.key === rowKey(row) ? formRow?.required ?? row.required : row.required;
   const groups = CONFIRMATION_GROUPS.map((group) => {
     const filter = filters[group.id];
     const shown = filter && options.includes(filter) ? filter : options[0] ?? "aandacht";
     const rows = confirmation.rows.filter((row) => row.required === group.required);
-    const visible = confirmation.rows.filter((row) => {
-      if (groupOf(row) !== group.required) return false;
+    // De actuele indeling van de API; een open blok verhuist mee en houdt zijn invoer (`draft`).
+    const visible = rows.filter((row) => {
       if (shown === "alles") return true;
       if (shown === "aandacht") return row.attention !== null;
       return row.period?.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
     });
     const visibleKeys = new Set(visible.map(rowKey));
     // Het open blok blijft onder zijn sleutel gemonteerd als de regel buiten Toon valt.
-    const items = activeRow && groupOf(activeRow) === group.required && !visibleKeys.has(rowKey(activeRow))
+    const items = activeRow && activeRow.required === group.required && !visibleKeys.has(rowKey(activeRow))
       ? [...visible, activeRow] : visible;
     const usable = rows.filter((row) => row.usable).length;
     return { ...group, shown, items, visibleKeys, count: `${group.label}: ${usable} van ${rows.length} tellen` };
@@ -367,6 +378,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
                 <tbody>
                   {items.map((row) => (
                     <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
+                      draft={draft} onDraft={setDraft}
                       visible={visibleKeys.has(rowKey(row))} current={currentKeys.has(rowKey(row))}
                       show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={(next) => {
                         if (next && !filters[id]) setFilters((previous) => ({ ...previous, [id]: shown }));
@@ -389,7 +401,7 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
 
 type ItemProps = {
   row: ConfirmationRow; securityId: string; form: Form | null; opened: number; show: Show; withYear: boolean;
-  visible: boolean; current: boolean;
+  visible: boolean; current: boolean; draft: Draft; onDraft: (draft: Draft) => void;
   onForm: (form: Form | null) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
   onSaved: (message: string) => void; onLocked: () => void;
 };
@@ -450,20 +462,19 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
   </>;
 }
 
-function RowBlock({ form, row, securityId, show, canObserve, current, onForm, onCancel, onDirty, onSaved, onLocked }: {
+function RowBlock({ form, row, securityId, show, canObserve, current, draft, onDraft, onForm, onCancel, onDirty, onSaved, onLocked }: {
   form: Form; row: ConfirmationRow; securityId: string; show: Show; canObserve: boolean;
-  current: boolean;
+  current: boolean; draft: Draft; onDraft: (draft: Draft) => void;
   onForm: (form: Form | null) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
   onSaved: (message: string) => void; onLocked: () => void;
 }) {
-  const [reason, setReason] = useState("");
+  const { reason, picked, observation } = draft;
+  const setReason = (value: string) => onDraft({ ...draft, reason: value });
+  const setPicked = (value: string) => onDraft({ ...draft, picked: value });
+  const setObservation = (value: Draft["observation"]) => onDraft({ ...draft, observation: value });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
-  const [observation, setObservation] = useState({ document: "", position: "", value: "", currency: "", corrects: "" });
-  // De gekozen bronwaarde op haar identiteit, niet op haar plaats: een herlezing kan waarden
-  // toevoegen of weghalen, en dan mag de keuze niet naar een andere waarde verschuiven.
-  const [picked, setPicked] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);

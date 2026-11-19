@@ -459,10 +459,12 @@ def test_kwartaalstand_uit_eerdere_levering_als_nieuwste_haar_mist(
     assert calls == []
 
 
+@pytest.mark.parametrize("later_import", [False, True], ids=["een-levering", "nieuwe-import"])
 def test_keuze_op_boekjaareinde_houdt_eodhd_kwartaaldatum(
-    runtime: Runtime, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    runtime: Runtime, client: TestClient, monkeypatch: pytest.MonkeyPatch, later_import: bool
 ) -> None:
-    """R5-F2: peildatum op het boekjaareinde met een EODHD-keuze voor de jaarstand."""
+    """R5-F2: peildatum op het boekjaareinde met een EODHD-keuze voor de jaarstand; R6-F1: een
+    nieuwere fundamentalsimport zonder de gekozen stand laat de keuze haar bron en datum."""
     security_id = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
     fake = FakeEodhd()
     fake.answers["fundamentals"] = (
@@ -507,6 +509,14 @@ def test_keuze_op_boekjaareinde_houdt_eodhd_kwartaaldatum(
         headers=_HEADERS,
     )
     assert withdrawn.status_code == 200, withdrawn.text
+    if later_import:
+        fake.answers["fundamentals"] = (
+            200,
+            b"""{"General": {}, "outstandingShares": {
+            "annual": {"0": {"dateFormatted":"2024-12-31","shares":900000000}}}}""",
+        )
+        now += timedelta(hours=1)
+        _import(runtime, security_id, fake, now, "fundamentals")
     calls = _block_network(monkeypatch)
     made = use_cases.make_snapshot(
         runtime.securities, runtime.evidence, security_id, date(2025, 12, 28), now
@@ -518,6 +528,7 @@ def test_keuze_op_boekjaareinde_houdt_eodhd_kwartaaldatum(
         if v["concept"] == "aandelen_uitstaand" and v["on_date"] == "2025-12-28"
     ]
     assert kept["origin"] == "keuze"
+    assert [s["origin"] for s in kept["sources"]] == [value["origin"]]
     assert _shares(body, "2025-12-28") == [
         ("893000000", "outstandingShares.annual.0.shares", "2025-12-31")
     ]
