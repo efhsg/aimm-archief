@@ -70,3 +70,11 @@ De spec zegt nu: een notering in een andere valuta dan EUR valt buiten deze spec
 - Elke regel staat in de groep die de API nu noemt; de invoer van het open blok staat bij de
   bevestiging (`Draft`), zodat het blok met zijn invoer naar de andere tabel verhuist.
 - Regressie: proef 3 in `scripts/invoerbehoud.mjs` (`sh scripts/verify-invoerbehoud.sh`).
+
+## R7-F1: opslag loopt door als het blok verhuist
+
+- De opslag (verzoek, bezet en fout) staat bij Bevestiging, niet in het blok. Verhuist het blok
+  naar de andere tabel, dan breekt het verzoek niet af en blijft Opslaan bezet; alleen het
+  verlaten van Bevestiging breekt het af. Eén opslag tegelijk.
+- Regressie: proef 3 in `scripts/invoerbehoud.mjs` houdt het antwoord op de opslag vast,
+  bevestigt intussen boekjaar 2025 en verwacht één opslagverzoek en de jaarstand onder Aanvullend.

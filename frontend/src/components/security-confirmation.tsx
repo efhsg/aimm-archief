@@ -45,6 +45,12 @@ type Form =
 // naar de andere tabel kan verhuizen als een herlezing de verplichting van zijn regel wijzigt.
 // `picked` is de gekozen bronwaarde op haar identiteit, niet op haar plaats: een herlezing kan
 // waarden toevoegen of weghalen, en dan mag de keuze niet naar een andere waarde verschuiven.
+// Een lopende of mislukte opslag van de opening `opened`. Zij staat bij de bevestiging, zodat
+// een blok dat tijdens het opslaan naar de andere tabel verhuist, het verzoek niet afbreekt en
+// geen tweede opslag toelaat: de server kan de eerste al hebben verwerkt.
+type Saving = { opened: number; busy: boolean; error: string | null };
+type Run = <T>(work: (signal: AbortSignal) => Promise<T>, done: (result: T) => string) => void;
+
 type Draft = {
   reason: string; picked: string | null;
   observation: { document: string; position: string; value: string; currency: string; corrects: string };
@@ -199,6 +205,11 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
   // Elke opening van een blok is de sleutel van het blok: ook hetzelfde blok opnieuw openen
   // (na Verwerpen) begint leeg, zodat getoonde invoer nooit als opgeslagen geldt.
   const [opened, setOpened] = useState(0);
+  const openedNow = useRef(opened);
+  useEffect(() => { openedNow.current = opened; }, [opened]);
+  const [saving, setSaving] = useState<Saving | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [years, setYears] = useState<YearFacts | "failed">();
@@ -268,6 +279,31 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
     setNotice(message);
     setReload((value) => value + 1);
   }
+
+  // Eén opslag tegelijk; alleen het verlaten van Bevestiging breekt haar af. Is intussen een
+  // ander blok geopend, dan blijft dat open en meldt de statusregel de uitkomst.
+  const run: Run = (work, done) => {
+    if (pending.current) return;
+    const at = opened;
+    const controller = new AbortController();
+    pending.current = controller;
+    setSaving({ opened: at, busy: true, error: null });
+    work(controller.signal).then(
+      (result) => {
+        if (controller.signal.aborted) return;
+        pending.current = null;
+        setSaving(null);
+        if (openedNow.current === at) saved(done(result));
+        else { setNotice(done(result)); setReload((value) => value + 1); }
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        pending.current = null;
+        if (isUnauthorized(failure)) { setSaving(null); locked.current(); }
+        else setSaving({ opened: at, busy: false, error: errorMessage(failure) });
+      },
+    );
+  };
 
   // De boekjaarkalender blijft in elke toestand op dezelfde plek gemonteerd, zodat een
   // mislukte eerste lezing van Bevestiging haar veldwaarden en regelmeldingen niet wist;
@@ -378,14 +414,14 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
                 <tbody>
                   {items.map((row) => (
                     <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
-                      draft={draft} onDraft={setDraft}
+                      draft={draft} onDraft={setDraft} saving={saving && (saving.busy || saving.opened === opened) ? saving : null} onRun={run}
                       visible={visibleKeys.has(rowKey(row))} current={currentKeys.has(rowKey(row))}
                       show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={(next) => {
                         if (next && !filters[id]) setFilters((previous) => ({ ...previous, [id]: shown }));
                         show(next);
                       }}
                       onCancel={() => { setForm(null); setDirty(false); }} onDirty={setDirty}
-                      onSaved={saved} onLocked={() => locked.current()} />
+                      onLocked={() => locked.current()} />
                   ))}
                 </tbody>
               </table>
@@ -402,8 +438,9 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
 type ItemProps = {
   row: ConfirmationRow; securityId: string; form: Form | null; opened: number; show: Show; withYear: boolean;
   visible: boolean; current: boolean; draft: Draft; onDraft: (draft: Draft) => void;
+  saving: Saving | null; onRun: Run;
   onForm: (form: Form | null) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
-  onSaved: (message: string) => void; onLocked: () => void;
+  onLocked: () => void;
 };
 
 // Eén regel van de tabel, met zijn blok eronder als dat open staat. Op een telefoon is de
@@ -462,23 +499,22 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
   </>;
 }
 
-function RowBlock({ form, row, securityId, show, canObserve, current, draft, onDraft, onForm, onCancel, onDirty, onSaved, onLocked }: {
+function RowBlock({ form, row, securityId, show, canObserve, current, draft, onDraft, saving, onRun: run, onForm, onCancel, onDirty, onLocked }: {
   form: Form; row: ConfirmationRow; securityId: string; show: Show; canObserve: boolean;
-  current: boolean; draft: Draft; onDraft: (draft: Draft) => void;
+  current: boolean; draft: Draft; onDraft: (draft: Draft) => void; saving: Saving | null; onRun: Run;
   onForm: (form: Form | null) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
-  onSaved: (message: string) => void; onLocked: () => void;
+  onLocked: () => void;
 }) {
   const { reason, picked, observation } = draft;
   const setReason = (value: string) => onDraft({ ...draft, reason: value });
   const setPicked = (value: string) => onDraft({ ...draft, picked: value });
   const setObservation = (value: Draft["observation"]) => onDraft({ ...draft, observation: value });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const busy = saving?.busy ?? false;
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const error = saving?.error ?? loadError;
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
-  const pending = useRef<AbortController | null>(null);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
-  useEffect(() => () => pending.current?.abort(), []);
   const changed = reason !== "" || picked !== null || Object.values(observation).some((value) => value !== "");
   const dirty = useRef(onDirty);
   useEffect(() => { dirty.current = onDirty; }, [onDirty]);
@@ -493,7 +529,7 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(failure)) locked.current();
-        else setError(errorMessage(failure));
+        else setLoadError(errorMessage(failure));
       },
     );
     return () => controller.abort();
@@ -501,23 +537,6 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
 
   const choosable = current ? row.values.filter((value) => value.choosable) : [];
   const target = choosable.find((value) => valueKey(value) === picked);
-
-  function run<T>(work: (signal: AbortSignal) => Promise<T>, done: (result: T) => string) {
-    pending.current?.abort();
-    const controller = new AbortController();
-    pending.current = controller;
-    setBusy(true);
-    setError(null);
-    work(controller.signal).then(
-      (result) => { if (!controller.signal.aborted) onSaved(done(result)); },
-      (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        setBusy(false);
-        if (isUnauthorized(failure)) locked.current();
-        else setError(errorMessage(failure));
-      },
-    );
-  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

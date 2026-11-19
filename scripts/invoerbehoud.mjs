@@ -6,7 +6,9 @@
 // 2. een open blok in Bevestiging met een documentwaarde houdt zijn invoer bij een mislukte
 //    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer;
 // 3. een open waarnemingsblok onder Nodig verhuist naar Aanvullend als een nieuw bevestigd
-//    boekjaar zijn jaarstand aanvullend maakt (R6-F2), en houdt zijn invoer.
+//    boekjaar zijn jaarstand aanvullend maakt (R6-F2), en houdt zijn invoer; gebeurt dat
+//    tijdens het opslaan, dan loopt de opslag door, blijft het blok bezet en verwerkt de
+//    server precies één opslagverzoek (R7-F1).
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -225,10 +227,24 @@ async function confirmation(page) {
 }
 
 // 3. Toon "Alles" onder Nodig, een open blok voor de pensioenverplichtingen einde 2024; het
-// bevestigen van boekjaar 2025 maakt die stand aanvullend en die van 2025 nodig.
+// bevestigen van boekjaar 2025 maakt die stand aanvullend en die van 2025 nodig. De opslag
+// van de waarneming wacht op het bevestigen van het boekjaar.
 async function regroup(page) {
   const securityId = "66666666-6666-4666-8666-666666666666";
   const path0 = `/api/v1/securities/${securityId}`;
+  const documentId = "77777777-7777-4777-8777-777777777777";
+  const document = {
+    id: documentId, security_id: securityId, filename: "jaarverslag-2024.pdf", media_type: "application/pdf",
+    size_bytes: 1, sha256: "c".repeat(64), added_at: now, source_type: "jaarverslag", source_description: null,
+    withdrawn_at: null, origins: [], figures: null, extraction: null,
+  };
+  const observation = {
+    id: "88888888-8888-4888-8888-888888888888", concept: "pensioenverplichtingen", period_kind: "boekjaar",
+    period_label: "2024", period_start: "2024-01-01", period_end: "2024-12-29", value: "123000000", unit: "bedrag",
+    currency: "EUR", document_id: documentId, document_security_id: securityId, filename: document.filename,
+    media_type: "application/pdf", position: 7, location: "jaarverslag-2024.pdf, pagina 7", reason: "Groepproef",
+    recorded_at: now, disputed: null, withdrawn_at: null, withdrawal_reason: null, figure: null,
+  };
   const fy2024 = { kind: "boekjaar", label: "2024", start: "2024-01-01", end: "2024-12-29" };
   const fy2025 = { kind: "boekjaar", label: "2025", start: "2024-12-30", end: "2025-12-28" };
   const pension = (period, required) => ({
@@ -245,13 +261,30 @@ async function regroup(page) {
     ...before, calendar: [{ ...fy2024, source: "esef" }, { ...fy2025, source: "esef" }],
     rows: [pension(fy2024, false), pension(fy2025, true)],
   };
+  // Na de opslag telt de jaarstand 2024, aanvullend, met de documentwaarde.
+  const stored2024 = {
+    ...pension(fy2024, false), status: "één bron", reason: null, usable: true, attention: null,
+    values: [{ source: "document", value: "123000000", unit: "bedrag", currency: "EUR", origin: observation.id,
+      source_path: observation.location, disputed: null, observation, choosable: true }],
+  };
   let confirmed = false;
+  let saved = false;
+  const posts = [];
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === path0) return route.fulfill({ json: security(securityId, "Groeptest") });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path === `${path0}/notes` || path === `${path0}/documents`) return route.fulfill({ json: [] });
+    if (path === `${path0}/notes`) return route.fulfill({ json: [] });
+    if (path === `${path0}/documents`) return route.fulfill({ json: [document] });
+    if (path === `${path0}/observations` && request.method() === "POST") {
+      posts.push(request.postDataJSON());
+      await held;
+      saved = true;
+      return route.fulfill({ status: 201, json: observation });
+    }
     if (path === `${path0}/fiscal-calendar` && request.method() === "POST") {
       confirmed = true;
       return route.fulfill({ status: 201, json: { ...fy2025, source: "esef" } });
@@ -265,7 +298,10 @@ async function regroup(page) {
         : { calendar: stored(before.calendar), missing: [], quarter_proposals: [],
           proposals: [{ label: "2025", start: fy2025.start, end: fy2025.end, report_ids: ["24000"] }] } });
     }
-    if (path === `${path0}/confirmation`) return route.fulfill({ json: confirmed ? after : before });
+    if (path === `${path0}/confirmation`) {
+      if (!confirmed) return route.fulfill({ json: before });
+      return route.fulfill({ json: saved ? { ...after, rows: [stored2024, after.rows[1]] } : after });
+    }
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -279,7 +315,14 @@ async function regroup(page) {
     .getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
   const block = part.getByRole("form", { name: "Waarneming vastleggen", exact: true });
   await block.getByLabel("Waarde (bedrag)", { exact: true }).fill("123000000");
+  await block.getByLabel("Document", { exact: true }).selectOption(documentId);
+  await block.getByLabel("Pagina", { exact: true }).fill("7");
+  await block.getByLabel("Valuta", { exact: true }).fill("EUR");
   await block.getByLabel("Reden", { exact: true }).fill("Groepproef");
+  // De opslag loopt; de server houdt het antwoord vast.
+  await block.getByRole("button", { name: "Opslaan", exact: true }).click();
+  await expect(block.getByRole("button", { name: "Bezig…", exact: true })).toBeDisabled(timeout);
+  await expect.poll(() => posts.length, timeout).toBe(1);
 
   await part.getByRole("button", { name: "1 boekjaar bevestigen", exact: true }).click();
   await expect(part.getByText("Nodig: 0 van 1 tellen · Aanvullend: 0 van 1 tellen")).toBeVisible(timeout);
@@ -290,6 +333,25 @@ async function regroup(page) {
   await expect(additional.getByRole("form", { name: "Waarneming vastleggen", exact: true })).toBeVisible(timeout);
   await expect(block.getByLabel("Waarde (bedrag)", { exact: true })).toHaveValue("123000000", timeout);
   await expect(block.getByLabel("Reden", { exact: true })).toHaveValue("Groepproef", timeout);
+  // Na het verhuizen is de opslag niet afgebroken en is een tweede opslag niet mogelijk.
+  const moved = additional.getByRole("form", { name: "Waarneming vastleggen", exact: true });
+  await expect(moved.getByRole("button", { name: "Bezig…", exact: true })).toBeDisabled(timeout);
+  await expect(moved.getByLabel("Waarde (bedrag)", { exact: true })).toBeDisabled(timeout);
+  release();
+  await expect(part.getByRole("status").filter({ hasText: "Waarneming vastgelegd: pensioenverplichtingen 123.000.000 EUR." }))
+    .toBeVisible(timeout);
+  await expect(block).toHaveCount(0, timeout);
+  await expect(part.getByText("Nodig: 0 van 1 tellen · Aanvullend: 1 van 1 tellen")).toBeVisible(timeout);
+  await part.getByLabel("Toon", { exact: true }).nth(1).selectOption("alles");
+  const row = additional.getByRole("row", { name: row2024 });
+  await expect(row).toBeVisible(timeout);
+  await expect(row).toContainText("telt in een nieuw snapshot");
+  await expect(needed.getByRole("row", { name: row2024 })).toHaveCount(0, timeout);
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({
+    concept: "pensioenverplichtingen", period: "2024", value: "123000000", currency: "EUR",
+    document_id: documentId, position: 7, reason: "Groepproef",
+  });
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
@@ -301,7 +363,7 @@ try {
   await confirmation(page);
   console.log("GESLAAGD bevestiging: open blok houdt invoer bij mislukte herlezing en Opnieuw proberen");
   await regroup(page);
-  console.log("GESLAAGD indeling: open blok verhuist met invoer naar Aanvullend na een nieuw boekjaar");
+  console.log("GESLAAGD indeling: open blok verhuist met invoer naar Aanvullend na een nieuw boekjaar, ook tijdens het opslaan; één opslagverzoek");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;
