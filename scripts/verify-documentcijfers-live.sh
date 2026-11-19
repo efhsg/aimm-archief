@@ -26,12 +26,14 @@
 # - bij Codex: dat de JSON-uitvoer van de CLI alleen een antwoord, redenering of melding
 #   bevat, geen toolaanroep; bij Claude blijft `items` leeg en eindigt de run alleen
 #   `gereed` als `is_error` onwaar en `permission_denials` leeg is (de adapter);
-# daarna, met de laatste provider (bruto-schuld-grote-jaarverslagen): legt het de boekjaren
-# 2021-2023 vast, voegt het Q4 2021-bericht toe (brontype kwartaalbericht), wacht op de
-# figure-run en controleert Meetbare acceptatie 6: underlying_bedrijfsresultaat 2021 bruikbaar
-# met 3331 mln EUR uit díe run, en bruto_schuld_zonder_leases afgeleid en bruikbaar op de vijf
-# jaareinden, als verschil van de getelde EODHD-waarden van één levering en binnen 0,5% van de
-# gepubliceerde afleiding;
+# daarna, alleen als Claude een gekozen provider is (bruto-schuld-grote-jaarverslagen; Claude
+# leest als laatste): legt het de boekjaren 2021-2023 vast, voegt het Q4 2021-bericht toe
+# (brontype kwartaalbericht), wacht op de figure-run van Claude en controleert Meetbare
+# acceptatie 6: underlying_bedrijfsresultaat 2021 bruikbaar met 3331 mln EUR uit díe
+# Claude-run, en bruto_schuld_zonder_leases afgeleid en bruikbaar op de vijf jaareinden, als
+# verschil van EODHD-jaarwaarden van één levering die elk zelfstandig tellen (positief, EUR;
+# een leveranciersnul telt niet, ook niet naast een gelijke documentwaarde) en binnen 0,5% van
+# de gepubliceerde afleiding; met alleen Codex slaat het die stap over, met een melding;
 # en tot slot dat geen sleutel of token in een log staat.
 # Weigert zonder EODHD_API_KEY in de omgeving, bij Codex zonder het volume aimm-codex en bij
 # Claude zonder CLAUDE_CODE_OAUTH_TOKEN. Alleen met Codex (of --login) koppelt het dat volume.
@@ -178,7 +180,9 @@ report_sha=175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd
 #                     en "MELDING|<jaareinde>|<melding>"; exit 1 als de waarde niet afgeleid
 #                     of niet bruikbaar is, niet het verschil is van de EODHD-jaarwaarden van
 #                     één levering en balansdatum waarmee totaal en leases zonder keuze tellen,
-#                     of meer dan 0,5% van de gepubliceerde afleiding afwijkt
+#                     een van die jaarwaarden niet zelfstandig telt (niet positief of niet in
+#                     EUR: een leveranciersnul telt alleen dankzij een document), of meer dan
+#                     0,5% van de gepubliceerde afleiding afwijkt
 # RUN: "RUN|<id>|<provider>|<status>|<geaccepteerd>|<afgewezen>|<cli-versie>|<model>|<reden>",
 # "ITEMS|<soorten uitvoer, gesorteerd>" en per afgewezen waarde
 # "AFGEWEZEN|<begrip>|<periode>|<positie>|<reden>".
@@ -282,14 +286,16 @@ elif command == "afleiding":
     def counted(concept, day, delivery, amount):
         # Het bronpad van de EODHD-jaarwaarde van `delivery` waarmee de regel telt, of None.
         # Telt de regel automatisch (geen keuze), dan is de eerste waarde de getelde waarde.
+        # Die jaarwaarde telt alleen zelfstandig als ze positief is en in EUR: een
+        # leveranciersnul telt alleen dankzij een gelijke document- of ESEF-waarde.
         row = rows.get((concept, day))
         if (row is None or not row["usable"] or row["current_choice"] is not None
                 or row["status"] not in ("leidend", "bevestigd") or not row["values"]
-                or Decimal(row["values"][0]["value"]) != amount):
+                or Decimal(row["values"][0]["value"]) != amount or amount <= 0):
             return None
         return next((v["source_path"] for v in row["values"] if v["source"] == "eodhd"
             and v["origin"] == delivery and Decimal(v["value"]) == amount
-            and ".yearly." in v["source_path"]), None)
+            and v["currency"] == "EUR" and ".yearly." in v["source_path"]), None)
     failed = []
     for item in args:
         day, published = item.split("=")
@@ -474,37 +480,51 @@ for provider in $providers; do
     read_with "$provider"
 done
 
-# Underlying 2021 en de afgeleide bruto schuld (bruto-schuld-grote-jaarverslagen), met de
-# laatste provider. Het Q4 2021-bericht noemt underlying 2021 en de geregistreerde naam op p. 1.
+# Underlying 2021 en de afgeleide bruto schuld (bruto-schuld-grote-jaarverslagen), alleen met
+# Claude: Meetbare acceptatie 6 vraagt een eigen geslaagde Claude-run; een Codex-run telt niet.
+# Claude leest als laatste, dus de api draait hier met Claude. Het Q4 2021-bericht noemt
+# underlying 2021 en de geregistreerde naam op p. 1.
 interim_2021=https://www.aholddelhaize.com/media/qkrfrcpb/ahold-delhaize-q4-2021-summary-report.pdf
+case " $providers " in
+    *" claude "*) acceptance_6=ja ;;
+    *) acceptance_6= ;;
+esac
 
-begin "Kalender: boekjaren 2023, 2022 en 2021 vastleggen"
-for year in "2023 2023-01-02 2023-12-31" "2022 2022-01-03 2023-01-01" "2021 2021-01-04 2022-01-02"; do
-    set -- $year
-    run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label "$1" \
-        --begin "$2" --einde "$3" --bron "jaarverslag $1" || fail "vastleggen $1 exit $rc"
-done
+if [ -n "$acceptance_6" ]; then
+    [ "$AIMM_AI_PROVIDER" = claude ] || fail "de api draait met $AIMM_AI_PROVIDER, verwacht claude"
 
-begin "Q4 2021-bericht toevoegen en cijfers lezen"
-api document "$interim_2021" -
-interim_id=$(sed -n 's/^DOCUMENT|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
-[ -n "$interim_id" ] || fail "geen document-ID voor het Q4 2021-bericht"
-expect_regex "^EXTRACTIE\|gereed\|[0-9]+$"
-expect_regex "^RUN\|[0-9a-f-]{36}\|[a-z]+\|gereed\|[0-9]+\|[0-9]+\|[^|-][^|]*\|[^|-][^|]*\|-$"
-interim_run=$(sed -n 's/^RUN|\([0-9a-f-]\{36\}\)|.*$/\1/p' "$out")
+    begin "Kalender: boekjaren 2023, 2022 en 2021 vastleggen"
+    for year in "2023 2023-01-02 2023-12-31" "2022 2022-01-03 2023-01-01" "2021 2021-01-04 2022-01-02"; do
+        set -- $year
+        run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label "$1" \
+            --begin "$2" --einde "$3" --bron "jaarverslag $1" || fail "vastleggen $1 exit $rc"
+    done
 
-begin "Meetbare acceptatie 6: underlying 2021 uit de run $interim_run"
-api waarden "$interim_id" "$interim_run"
-grep '^WAARDE|' "$out" | stamp
-expect_value underlying_bedrijfsresultaat 2021 "3331000000\|EUR\|p\. [0-9]+"
-expect_regex "^REGEL\|underlying_bedrijfsresultaat\|2021\|[^|]+\|ja$"
+    begin "Q4 2021-bericht toevoegen en cijfers lezen met Claude"
+    api document "$interim_2021" -
+    interim_id=$(sed -n 's/^DOCUMENT|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
+    [ -n "$interim_id" ] || fail "geen document-ID voor het Q4 2021-bericht"
+    expect_regex "^EXTRACTIE\|gereed\|[0-9]+$"
+    expect_regex "^RUN\|[0-9a-f-]{36}\|claude\|gereed\|[0-9]+\|[0-9]+\|[^|-][^|]*\|[^|-][^|]*\|-$"
+    interim_run=$(sed -n 's/^RUN|\([0-9a-f-]\{36\}\)|claude|gereed|.*$/\1/p' "$out")
+    [ -n "$interim_run" ] || fail "geen geslaagde Claude-run voor het Q4 2021-bericht"
 
-begin "Meetbare acceptatie 6: bruto schuld zonder leases afgeleid op de vijf jaareinden"
-api afleiding 2022-01-02=5827000000 2023-01-01=5675000000 2023-12-31=5940000000 \
-    2024-12-29=8062000000 2025-12-28=6430000000
-for day in 2022-01-02 2023-01-01 2023-12-31 2024-12-29 2025-12-28; do
-    expect_regex "^AFLEIDING\|$day\|[0-9.]+\|[0-9.]+\|[0-9.]+\|[0-9]+\|[0-9.]+$"
-done
+    begin "Meetbare acceptatie 6: underlying 2021 uit de Claude-run $interim_run"
+    api waarden "$interim_id" "$interim_run"
+    grep '^WAARDE|' "$out" | stamp
+    expect_value underlying_bedrijfsresultaat 2021 "3331000000\|EUR\|p\. [0-9]+"
+    expect_regex "^REGEL\|underlying_bedrijfsresultaat\|2021\|[^|]+\|ja$"
+
+    begin "Meetbare acceptatie 6: bruto schuld zonder leases afgeleid op de vijf jaareinden"
+    api afleiding 2022-01-02=5827000000 2023-01-01=5675000000 2023-12-31=5940000000 \
+        2024-12-29=8062000000 2025-12-28=6430000000
+    for day in 2022-01-02 2023-01-01 2023-12-31 2024-12-29 2025-12-28; do
+        expect_regex "^AFLEIDING\|$day\|[0-9.]+\|[0-9.]+\|[0-9.]+\|[0-9]+\|[0-9.]+$"
+    done
+    passed="$passed; Meetbare acceptatie 6 met claude"
+else
+    say "Meetbare acceptatie 6 overgeslagen: vraagt een Claude-run; een Codex-run telt niet"
+fi
 
 begin "Sleutel en token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"

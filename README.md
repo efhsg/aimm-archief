@@ -771,6 +771,7 @@ leveranciersidentifier `eodhd` (bijvoorbeeld `AD.AS`; precies één per effect):
 ```sh
 docker compose run --rm -e EODHD_API_KEY api aimm import eodhd <effect-id> --dataset eod
 docker compose run --rm -e EODHD_API_KEY api aimm import eodhd <effect-id> --dataset div --force
+docker compose run --rm api aimm import eodhd <effect-id> --dataset fundamentals --opgeslagen
 ```
 
 `-e EODHD_API_KEY` zonder waarde neemt de sleutel uit `.env`. De draaiende `api` gebruikt dezelfde sleutel voor de importknoppen en
@@ -788,8 +789,9 @@ gepubliceerde, ongewijzigde of overgeslagen import, 1 bij een mislukte.
 De actualiteitsregel staat in code (`MAX_AGE` in `backend/src/aimm/evidence/contracts.py`).
 Zonder `--force` slaat een import een actuele dataset over, zonder request; staat die
 dataset onder een oudere normalisatieversie, dan normaliseert de import haar opgeslagen
-levering opnieuw, ook zonder request (een importregel met 0 requests). `--force`
-haalt hem toch op. Elke import legt leverancier, notering en code, dataset, endpoint
+levering opnieuw, ook zonder request (een importregel met 0 requests). `--opgeslagen`
+doet alleen dat laatste, ook bij een verouderde dataset: nooit een request en geen sleutel
+nodig. `--force` haalt hem toch op. Elke import legt leverancier, notering en code, dataset, endpoint
 en versie, parameters zonder sleutel, periode, ophaaltijd, HTTP-status, aantal
 requests, uitkomst en fout vast. De ruwe levering staat in JSONB met een SHA-256
 inhoudshash. Een gelijke hash maakt geen nieuwe levering of feiten; de import telt dan

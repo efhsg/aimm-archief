@@ -432,6 +432,39 @@ def test_versieovergang_bij_verouderde_dataset_overleeft_mislukt_request(
     assert success.normalization_version == NORMALIZATION_VERSION
 
 
+def test_opgeslagen_levering_van_31_dagen_normaliseert_zonder_request(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`renormalize_eodhd` gebruikt alleen de opgeslagen levering, ook als die verouderd is."""
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
+    security_id = _security(runtime)
+    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 1)
+    monkeypatch.setattr("aimm.evidence.api.normalize", lambda *_: NormalizedFacts())
+    old = _import(runtime, fake, security_id, "fundamentals")
+    monkeypatch.undo()
+
+    def renormalize() -> ImportResult:
+        return use_cases.renormalize_eodhd(
+            runtime.securities,
+            runtime.evidence,
+            runtime.import_lock,
+            security_id=security_id,
+            dataset="fundamentals",
+            now=datetime.now(UTC) + timedelta(days=31),
+        )
+
+    new = renormalize()
+    again = renormalize()
+
+    assert len(fake.urls) == 1  # alleen de oorspronkelijke import
+    assert old.record is not None and new.record is not None
+    assert new.record.delivery_id == old.record.delivery_id and new.record.request_count == 0
+    assert new.record.normalization_version == NORMALIZATION_VERSION
+    assert new.record.fact_count > 0 and new.status.freshness == "stale"
+    assert again.record is None  # al onder de huidige versie: niets te doen
+
+
 def test_fundamentals_versieovergang_normaliseert_dezelfde_levering_opnieuw(
     runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

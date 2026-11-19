@@ -97,7 +97,14 @@ def _parser() -> argparse.ArgumentParser:
     eodhd.add_argument(
         "--dataset", required=True, type=_dataset, metavar="{" + ",".join(DATASETS) + "}"
     )
-    eodhd.add_argument("--force", action="store_true", help="ook als de dataset actueel is")
+    fetch = eodhd.add_mutually_exclusive_group()
+    fetch.add_argument("--force", action="store_true", help="ook als de dataset actueel is")
+    fetch.add_argument(
+        "--opgeslagen",
+        action="store_true",
+        help="normaliseer alleen de opgeslagen levering opnieuw, ook als die verouderd is; "
+        "geen request en geen sleutel nodig",
+    )
     esef = providers.add_parser(
         "esef",
         help="gedeponeerde ESEF-rapportages van de laatste vijf boekjaren, voor de notering "
@@ -283,7 +290,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "identiteit":
         return search_identity(reporting_source(), args.name, args.isin)
 
-    importing_eodhd = args.command == "import" and args.provider == "eodhd"
+    importing_eodhd = args.command == "import" and args.provider == "eodhd" and not args.opgeslagen
     try:
         settings = load_settings()
         eodhd = load_eodhd_settings() if importing_eodhd else None
@@ -329,6 +336,8 @@ def rebuild_notes(runtime: Runtime) -> int:
 
 
 def _run_import(runtime: Runtime, args: argparse.Namespace, eodhd: EodhdSettings | None) -> int:
+    if args.provider == "eodhd" and args.opgeslagen:
+        return _import(runtime, None, args.security_id, args.dataset, False)
     if eodhd is None:
         return _import_reports(runtime, args.security_id, args.force, args.filing)
     return _import(runtime, eodhd_client(eodhd), args.security_id, args.dataset, args.force)
@@ -336,22 +345,33 @@ def _run_import(runtime: Runtime, args: argparse.Namespace, eodhd: EodhdSettings
 
 def _import(
     runtime: Runtime,
-    provider: EodhdPort,
+    provider: EodhdPort | None,
     security_id: UUID,
     dataset: Dataset,
     force: bool,
 ) -> int:
+    """Met `provider` None alleen de opgeslagen levering opnieuw normaliseren."""
     try:
-        result = use_cases.import_eodhd(
-            runtime.securities,
-            runtime.evidence,
-            runtime.import_lock,
-            provider,
-            security_id=security_id,
-            dataset=dataset,
-            force=force,
-            now=datetime.now(UTC),
-        )
+        if provider is None:
+            result = use_cases.renormalize_eodhd(
+                runtime.securities,
+                runtime.evidence,
+                runtime.import_lock,
+                security_id=security_id,
+                dataset=dataset,
+                now=datetime.now(UTC),
+            )
+        else:
+            result = use_cases.import_eodhd(
+                runtime.securities,
+                runtime.evidence,
+                runtime.import_lock,
+                provider,
+                security_id=security_id,
+                dataset=dataset,
+                force=force,
+                now=datetime.now(UTC),
+            )
     except SecurityNotFoundError as error:
         print(error, file=sys.stderr)
         return 1
@@ -361,7 +381,10 @@ def _import(
     except ImportBusyError:
         print("Er loopt al een import; probeer het later opnieuw", file=sys.stderr)
         return 1
-    print(_summary(dataset, result))
+    if provider is None and result.record is None:
+        print(f"Import {dataset}: geen opgeslagen levering onder een oudere versie; 0 requests")
+    else:
+        print(_summary(dataset, result))
     return 1 if result.record is not None and result.record.outcome == "failed" else 0
 
 

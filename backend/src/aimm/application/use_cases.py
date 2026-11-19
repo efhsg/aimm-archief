@@ -420,6 +420,25 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
             return ImportResult(record, evidence.status(target.listing_id, dataset, now))
 
 
+def renormalize_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    lock: ImportLock,
+    *,
+    security_id: UUID,
+    dataset: Dataset,
+    now: datetime,
+) -> ImportResult:
+    """Normaliseer alleen de opgeslagen levering opnieuw (`Evidence.renormalize`), ook als
+    de dataset verouderd is: nooit een leveranciersrequest en geen sleutel nodig. `record` is
+    None als de levering al onder de huidige normalisatieversie staat. Eén transactie."""
+    with open_securities() as securities:
+        target = import_target(securities.get_security(security_id), now)
+    with lock(), open_evidence() as evidence:
+        record = evidence.renormalize(target, dataset)
+        return ImportResult(record, evidence.status(target.listing_id, dataset, now))
+
+
 # De dataset van de gedeponeerde rapportages; ESEF is de eerste implementatie.
 _REPORT_DATASET: ReportDataset = "esef"
 
