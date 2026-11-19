@@ -6,13 +6,20 @@ Maak alleen essentiële tests aan. Alle andere tests zijn uitdrukkelijk verboden
 is een test die een kerneigenschap uit [Alleen de kern testen](#alleen-de-kern-testen)
 bewaakt.
 
+## Wanneer testen
+
+- Draai alleen tests als het echt nodig is: bij gewijzigd runtimegedrag van het product
+  waarvoor nog geen geldig bewijs is. Een wijziging aan het harnas (agentinstructies en
+  skills) of aan documentatie krijgt geen testrun, alleen syntax- en
+  linkcontroles.
+- Draai altijd de kleinste set die de wijziging dekt. Nooit meer.
+
 ## Lagen
 
 - **Laag 1** (formatting, lint, typen, importgrenzen, pytest zonder database,
   API-typedrift): `sh scripts/check.sh`, lokaal en in CI.
 - **Laag 2** (images, starten, migraties, PostgreSQL-integratietests): de
   Compose-commando's uit de [README](../../README.md) en `scripts/verify-*.sh`.
-- Alleen documentatie of agentinstructies gewijzigd: geen testruns.
 
 ## Welke controles
 
