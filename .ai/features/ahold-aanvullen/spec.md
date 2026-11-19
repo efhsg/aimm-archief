@@ -11,8 +11,9 @@ bron die haar publiceert; ontbreekt die, dan blijft de waarde ontbrekend met red
 en vraagt meer dan de rekenmethode gebruikt: de jaarbrug, liquiditeit en waarde in
 [MVP bijlage A](../../../project/aimm_mvp.md#a4-jaarlijkse-winst--kas--schuld--en-aandelenbrug)
 rekenen per boekjaar, met de balans en de koers op de peildatum.
-**Sluit:** geen acceptatie-ID; voorwaarde voor "Ahold tot een snapshot". Opdracht 5 bevestigt de
-indeling later tegen de geharmoniseerde methode.
+**Sluit:** geen acceptatie-ID; voorwaarde voor "Ahold tot een snapshot". `volledig` betekent dat de
+V-gegevens er zijn, geen oordeel over afhankelijke toetsen zoals liquiditeit. Opdracht 5 bevestigt
+de indeling later tegen de geharmoniseerde methode.
 **Status:** opgesteld op 19 november 2026; indeling op 19 november door Erwin goedgekeurd.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
@@ -25,7 +26,7 @@ V\* vervalt.
 |---|---|
 | `identiteit` | peildatum |
 | `rapportagevaluta_standaard`, `boekjaarkalender` | 5 boekjaren |
-| `netto_omzet`, `brutomarge`, `bedrijfsresultaat_ifrs`, `underlying_bedrijfsresultaat`, `afschrijvingen_amortisatie`, `aandelengebaseerde_beloning`, `rentelasten_totaal`, `rentebaten`, `resultaat_voor_belasting`, `belastinglast`, `nettowinst_gewone_aandeelhouders`, `operationele_kasstroom`, `capex_totaal`, `leasebetalingen`, `mutatie_werkkapitaal`, `betaald_dividend`, `inkoop_eigen_aandelen`, `gewogen_gemiddeld_aantal_aandelen`, `gewogen_gemiddeld_aantal_aandelen_verwaterd` | 5 boekjaren, geen kwartalen |
+| `netto_omzet`, `brutomarge`, `bedrijfsresultaat_ifrs`, `underlying_bedrijfsresultaat`, `afschrijvingen_amortisatie`, `aandelengebaseerde_beloning`, `rentelasten_totaal`, `rentebaten`, `resultaat_voor_belasting`, `belastinglast`, `nettowinst_gewone_aandeelhouders`, `operationele_kasstroom`, `capex_totaal`, `leasebetalingen`, `mutatie_werkkapitaal`, `betaald_dividend`, `inkoop_eigen_aandelen`, `gewogen_gemiddeld_aantal_aandelen`, `gewogen_gemiddeld_aantal_aandelen_verwaterd` | 5 boekjaren; hun kwartalen worden aanvullend, met ongewijzigde jaarsom en conflictregels |
 | `liquide_middelen`, `bruto_schuld_zonder_leases`, `leaseverplichtingen`, `voorraden`, `handelsvorderingen`, `schulden_aan_leveranciers` | 5 jaareinden (rente- en werkkapitaalankers) |
 | `minderheidsbelangen`, `pensioenverplichtingen` | laatste jaareinde |
 | `slotkoers`, `aandelen_uitstaand` | peildatum |
@@ -34,20 +35,22 @@ V\* vervalt.
   dividend- en splitsingsreeksen, segmentcijfers, wisselkoers, eenmalige posten,
   kredietfaciliteiten, consensus en guidance.
 - `capex_onderhoud_groei` gaat uit de catalogus: de splitsing is een aanname van de analist
-  (bijlage A.5), geen waarneming.
+  (bijlage A.5), geen waarneming. Op `aimm-dev` bestaan er geen waarnemingen, keuzes of
+  snapshots voor (gecontroleerd op 19 november); een overgang is niet nodig.
 
 **2. Aanvullen uit gegevens die AIMM al heeft.** Een nieuw snapshot geeft de controle deze
 waarnemingen; een bestaande waarneming of keuze gaat voor.
 
 | Begrip | Bron |
 |---|---|
-| `identiteit` | Effect en notering uit Securities, via de use-case: naam, ISIN, beurs, ticker, valuta |
-| `rapportagevaluta_standaard` | Per boekjaar met een getelde ESEF-omzet: de valuta daarvan en IFRS |
-| `boekjaarkalender` | Per vastgelegd boekjaar het aantal weken |
-| `slotkoers` | Opgeslagen EODHD-koers: de laatste slotkoers op of ten hoogste 7 dagen vóór de peildatum |
+| `identiteit` | Effect en EODHD-notering uit Securities, via de use-case: naam, ISIN, beurs, ticker, valuta |
+| `rapportagevaluta_standaard` | Per boekjaar met een getelde ESEF-omzet: de valuta daarvan, en IFRS omdat de filing de `ifrs-full`-taxonomie gebruikt |
+| `boekjaarkalender` | Per vastgelegd boekjaar het aantal weken: dagen / 7 op twee decimalen (364 → 52, 371 → 53, 365 → 52,14) |
+| `slotkoers` | Opgeslagen EODHD-koers van dezelfde notering: de laatste slotkoers op of ten hoogste 7 dagen vóór de peildatum |
 | `aandelen_uitstaand` | Opgeslagen EODHD-kwartaalstand: de laatste op of ten hoogste 120 dagen vóór de peildatum |
 
-Het snapshot bewaart bij slotkoers en aandelen de werkelijke datum. Ontbreekt het gegeven of is
+EODHD rondt de aandelenstand af op miljoenen; dat valt binnen de marge van 0,5%. Het snapshot
+bewaart bij slotkoers en aandelen de werkelijke datum. Ontbreekt het gegeven of is
 het te oud, dan blijft de combinatie ontbrekend met een reden die de stap noemt (bijvoorbeeld
 "importeer koersen").
 
@@ -62,7 +65,9 @@ kolommen en het bestaande filter Toon:
   boekjaar 2025;
 - **Aanvullende gegevens**: alle andere, ook netto-omzet 2025-Q1.
 
-De telregel noemt beide groepen apart: "Nodig: x van y tellen · Aanvullend: x van y tellen".
+De telregel noemt beide groepen apart: "Nodig: x van y tellen · Aanvullend: x van y tellen". Zij telt
+de bedragen en aantallen in Bevestiging; identiteit, koers en kalender staan daar niet, hun
+dekking toont het snapshot.
 
 ## Meetbare acceptatie
 
@@ -75,9 +80,11 @@ De telregel noemt beide groepen apart: "Nodig: x van y tellen · Aanvullend: x v
    `aandelen_uitstaand`; een stand van 121 dagen oud niet.
 5. De bevestiging van Ahold zet netto-omzet boekjaar 2025 bij Nodig en netto-omzet 2025-Q1 en
    leaseaflossingen 2025 bij Aanvullend; `capex_onderhoud_groei` staat er niet meer.
-6. Live bij Ahold, na import, boekjaarkalender 2020–2025 en het Q4 2021-bericht: een snapshot
-   op de laatste handelsdag heeft uitkomst `volledig`, met `underlying_bedrijfsresultaat` 2021
-   3.331 mln EUR.
+6. Live bij Ahold, vanaf een lege stack: import van EODHD en ESEF, boekjaarkalender 2020–2025 en
+   de Q4-berichten 2021–2025 toegevoegd en gelezen. Een snapshot op de laatste handelsdag van de
+   koersimport heeft uitkomst `volledig`, met `underlying_bedrijfsresultaat` 2021 3.331 mln EUR.
+   De EODHD-aandelenstand op einde 2025 ligt binnen 0,5% van het aantal uitstaande aandelen in
+   het Q4 2025-bericht.
 
 ## Beoordeelbare acceptatie
 
@@ -89,6 +96,7 @@ De telregel noemt beide groepen apart: "Nodig: x van y tellen · Aanvullend: x v
 - Een snapshot verandert nooit; bestaande snapshots houden hun catalogusversie en uitkomst.
 - Geen snapshot- of leespad doet een webrequest.
 - Evidence leest geen tabellen van Securities.
+- Toegang en afwijzingen van de bestaande routes blijven gelijk.
 
 ## Acceptatietest eigenaar
 
