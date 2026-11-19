@@ -13,8 +13,11 @@ verzoek. Push alleen `main`.
 ## Ontwikkelcyclus
 
 Bouwen in een worktree, review door een andere sessie (`/review-changes`), herstel, en
-`/merge-deploy` na Erwins akkoord. Een spec past op één pagina: doel, vereiste kwaliteit,
-resultaat, controles en een eigenaarstest.
+`/merge-deploy` na Erwins akkoord. De opdracht staat gecommit op `main` vóór de bouw. Een
+review zonder bevindingen gaat direct naar `/finalize-changes`; na herstel volgt geen tweede
+review. Een spec past op één pagina, met doel en vereiste kwaliteit bovenaan en de koppen
+Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
+Acceptatietest eigenaar.
 
 Financiële waarden: begrip, periode en herkomst exact; tussen bronnen mag een waarde 0,5%
 afwijken. Kies de eenvoudigste bron die dat haalt; gestructureerde data gaat vóór documenten.
@@ -22,6 +25,4 @@ afwijken. Kies de eenvoudigste bron die dat haalt; gestructureerde data gaat vó
 ## Lus van PromptManager
 
 De lus bouwt `.ai/features/<feature>/spec.md` op `delivery/run-<n>-<feature>`: bouw,
-servercontroles, review, acceptatie door Erwin, `scripts/release.sh`. De spec heeft de koppen
-Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
-Acceptatietest eigenaar.
+servercontroles, review, acceptatie door Erwin, `scripts/release.sh`.
