@@ -1,7 +1,8 @@
 #!/bin/sh
 # Welke controles een wijziging nodig heeft. Leidt uit de gewijzigde paden af welke
-# controles nodig zijn en drukt ze af als commando's, één per regel, altijd beginnend
-# met `sh scripts/check.sh`. Dit script is de enige koppeling tussen paden en
+# controles nodig zijn en drukt ze af als commando's, één per regel, beginnend met
+# `sh scripts/check.sh`. Raakt de wijziging alleen *.md, dan volgt niets: syntax- en
+# linkcontroles volstaan (.claude/rules/testing.md). Dit script is de enige koppeling tussen paden en
 # controles; .claude/rules/testing.md verwijst hierheen.
 #
 # Gebruik vanuit de repository-root of een worktree:
@@ -165,12 +166,15 @@ comment_only() {
         python3 -I scripts/verify-select-comments.py "$merge_base" "$1"
 }
 
+code=
 while IFS= read -r path; do
+    case $path in '' | *.md) ;; *) code=1 ;; esac
     [ -z "$path" ] || comment_only "$path" || select_path "$path"
 done <<EOF
 $paths
 EOF
 
+[ -n "$code" ] || exit 0
 echo "sh scripts/check.sh"
 printed=' '
 for target in $(targets) $(verify_scripts) verify-cleanup; do
