@@ -2124,9 +2124,16 @@ class Evidence:
                     )
                 )
         if "aandelen_uitstaand" not in occupied:
+            # Het werkelijke einde: het gekoppelde kwartaal, anders het gekoppelde boekjaar
+            # met hetzelfde EODHD-label (Q4 eindigt met het boekjaar); anders het label.
+            links = eodhd_period_links(state.calendar, state.values)
             quarter_ends = {
                 link.provider_key: link.period.end
-                for link in eodhd_period_links(state.calendar, state.values)
+                for link in links
+                if link.period_kind == "boekjaar"
+            } | {
+                link.provider_key: link.period.end
+                for link in links
                 if link.period_kind == "kwartaal"
             }
             dated_shares = (
