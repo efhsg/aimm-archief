@@ -27,6 +27,7 @@ must dc up -d --wait api
 
 api='
 import json, os, sys, time, urllib.request
+from datetime import date
 from decimal import Decimal
 
 base = "http://127.0.0.1:8000/api/v1/securities"
@@ -119,27 +120,21 @@ elif command == "snapshot":
             for s in value.get("sources", [])
         )
         print("V", *key(row), row["status"], row["value"], sources or " / ".join(row["reasons"]))
-    current_shares = values["aandelen_uitstaand", reference_date]
-    [current_source] = current_shares["sources"]
-    assert current_source["source"] == "eodhd", current_source
-    assert current_source["source_path"].startswith("outstandingShares.quarterly."), current_source
-    assert current_source["on_date"] == "2026-09-27", current_source
+    # Resultaat 2: de stand komt uit de opgeslagen EODHD-levering, gedateerd op de
+    # kwartaaldatum die EODHD noemt; de leeftijd telt vanaf die datum.
     year_end = "2025-12-31"
     year_snapshot = request("/snapshots", {"reference_date": year_end})
-    [shares] = [v for v in year_snapshot["values"] if key(v) == ("aandelen_uitstaand", year_end)]
-    [coverage] = [r for r in year_snapshot["completeness"] if key(r) == key(shares)]
-    [share_source] = shares["sources"]
-    assert coverage["status"] == "beschikbaar", coverage
-    assert share_source["source"] == "eodhd", share_source
-    assert share_source["source_path"].startswith("outstandingShares.quarterly."), share_source
-    assert share_source["on_date"] == "2025-12-28", share_source
-    # Eigenaarsbesluit: toets de EODHD-kwartaalbron en werkelijke datum. Meld het
-    # verschil met Q4 2025 (toelichting 8) ter inzage; het is geen afwijzingsgrond.
-    published = Decimal(886877259)
-    difference = abs(Decimal(shares["value"]) - published) / published
-    print("AANDELEN", year_end, share_source["on_date"], share_source["source"],
-          share_source["origin"], share_source["source_path"], shares["value"], published,
-          f"{difference:.4%}")
+    for found, day in ((snapshot, reference_date), (year_snapshot, year_end)):
+        [shares] = [v for v in found["values"] if key(v) == ("aandelen_uitstaand", day)]
+        [coverage] = [r for r in found["completeness"] if key(r) == key(shares)]
+        [source] = shares["sources"]
+        assert coverage["status"] == "beschikbaar", coverage
+        assert source["source"] == "eodhd", source
+        assert source["source_path"].startswith("outstandingShares.quarterly."), source
+        assert 0 <= (date.fromisoformat(day) - date.fromisoformat(source["on_date"])).days <= 120
+        print("AANDELEN peildatum", day, "kwartaaldatum EODHD", source["on_date"],
+              source["source"], source["origin"], source["source_path"], shares["value"])
+    assert source["on_date"] == year_end, source  # de laatste ronde is eind 2025
     assert snapshot["catalog_version"] == 13
     operating = values["underlying_bedrijfsresultaat", "2021"]
     assert Decimal(operating["value"]) == 3331000000 and operating["currency"] == "EUR"
@@ -167,10 +162,6 @@ done <<'CALENDAR'
 2025 2024-12-30 2025-12-28
 CALENDAR
 must call_api "$security_id" kwartalen
-# Het Q3 2026-bericht (toelichting 7) dateert de meest recente aandelenstand.
-must dc exec -T api aimm kalender vastleggen "$security_id" --soort kwartaal \
-    --label 2026-Q3 --begin 2026-06-29 --einde 2026-09-27 --eodhd 2026-09-30 \
-    --bron "Ahold Q3 2026 interim report, toelichting 7"
 
 begin "Q4-berichten toevoegen en per document laten lezen"
 while read -r url; do
@@ -183,7 +174,7 @@ https://media.aholddelhaize.com/media/iyrlp2fe/interim-report-q4-2024.pdf
 https://media.aholddelhaize.com/media/bdsnpbxm/ahold-delhaize-q4-2025-summary-report.pdf
 DOCUMENTS
 
-begin "Bevestiging, snapshot en aandelenstand met bron en werkelijke datum"
+begin "Bevestiging, snapshot en aandelenstand met bron en EODHD-kwartaaldatum"
 must call_api "$security_id" snapshot
 source_commit end
 say "VERIFICATIE GESLAAGD"

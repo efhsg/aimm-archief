@@ -1,32 +1,23 @@
 # Ahold-aanvullen — reviewdossier
 
-## Eigenaarsbesluit over `aandelen_uitstaand`
+## `aandelen_uitstaand` op de peildatum (R3-F1, R3-F2)
 
-Erwin besliste eerder in deze lus, en de regisseur herhaalde dat op 19 november 2026 voor
-herstelronde 3:
+De geaccepteerde spec (resultaat 2 en acceptatiepunt 5) regelt dit nu zelf:
 
-- EODHD blijft de bron voor `aandelen_uitstaand` op de peildatum (resultaat 2 van de spec).
-- Acceptatiepunt 5 toetst voor die stand de bron (EODHD, kwartaalpad) en de werkelijke datum.
-- Een afwijking van meer dan 0,5% tegenover het Q4-bericht is geen weigergrond. De proef meldt
-  het verschil ter inzage. Voor eind 2025 is dat 893.000.000 tegenover 886.877.259 (0,6904%).
+- De stand komt uit de opgeslagen EODHD-kwartaalstand van de notering; er geldt geen marge
+  tegenover het Q4-bericht meer. Daarmee vervalt R3-F1.
+- Het snapshot bewaart de kwartaaldatum die EODHD bij de stand noemt (`provider_key`), en de
+  grens van 120 dagen telt vanaf die datum. De boekjaarkalender speelt voor deze datering geen
+  rol meer; de afleiding via `eodhd_period_links` is verwijderd. Daarmee vervalt R3-F2.
 
-Daarmee is R2-F1 een besluit van de eigenaar, geen defect. De zin in de spec over "binnen 0,5%"
-is niet aangepast: alleen de eigenaar wijzigt `spec.md`.
+Regressie in `backend/tests/test_snapshot_http_integration.py`
+(`test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan`):
 
-## Werkelijke datum van de kwartaalstand (R2-F2)
+- EODHD-datum 2026-09-30, kwartaal vastgelegd tot 2026-09-27: 2027-01-28 (120 dagen) telt mee,
+  2027-01-29 (121 dagen) niet, 2026-09-27 (vóór de EODHD-datum) niet.
+- Afwijkend boekjaareinde 2025-12-28, EODHD-datum 2025-12-31, zonder Q4-regel: 2026-04-30
+  (120 dagen) telt mee met datum 2025-12-31, 2026-05-01 (121 dagen) niet.
 
-De leeftijd van een EODHD-kwartaalstand telt vanaf het werkelijke periode-einde:
+## Slotkoers in een andere valuta (R3-F3)
 
-1. het einde van het gekoppelde kwartaal met dat EODHD-label;
-2. anders het einde van het gekoppelde boekjaar met hetzelfde label: Q4 eindigt met het boekjaar;
-3. anders het EODHD-label zelf.
-
-Het snapshot bewaart die datum als bron-datum. Regressie in
-`backend/tests/test_snapshot_http_integration.py`: boekjaar 2025 tot 28 december 2025 met
-EODHD-sleutel 31 december, zonder Q4-regel. Peildatum 27 april 2026 (120 dagen) telt mee met
-datum 2025-12-28; peildatum 30 april 2026 (123 dagen) niet.
-
-## Buiten scope
-
-- R2-F3 (slotkoers in een andere noteringsvaluta dan EUR) valt op aanwijzing van de regisseur
-  buiten deze ronde.
+De spec zegt nu: een notering in een andere valuta dan EUR valt buiten deze spec. Geen wijziging.

@@ -345,7 +345,9 @@ de twee voorbereide eigenaarcontroles staan in het uitvoeringsverslag.
   [Q4 2025](https://media.aholddelhaize.com/media/bdsnpbxm/ahold-delhaize-q4-2025-summary-report.pdf)
   en [Q3 2026](https://media.aholddelhaize.com/media/voehurnq/ahold-delhaize-q3-2026-interim-report.pdf).
   Ook `Balance_Sheet.quarterly.commonStockSharesOutstanding` bij EODHD geeft 893 mln
-  en 881 mln. De gecontroleerde standen mogen de peildatum pas aanvullen binnen de marge.
+  en 881 mln. Op besluit van Erwin vult de EODHD-kwartaalstand de peildatum toch aan, zonder
+  marge en gedateerd op de kwartaaldatum die EODHD noemt
+  ([ahold-aanvullen, resultaat 2](../.ai/features/ahold-aanvullen/spec.md)).
 - Datums zijn `YYYY-MM-DD` zonder tijdzone. Een datum blijft een datum.
 
 ### Eenheden en valuta

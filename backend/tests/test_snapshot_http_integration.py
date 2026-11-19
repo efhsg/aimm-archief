@@ -200,7 +200,7 @@ _Q3_2026 = (
         "kwartaal", "2026-Q3", date(2026, 6, 29), date(2026, 9, 27), "proef", date(2026, 9, 30)
     ),
 )
-# Alleen het boekjaar 2025 is vastgelegd, met EODHD-sleutel 31 december; geen Q4-regel.
+# Een afwijkend boekjaareinde: 28 december, met EODHD-sleutel 31 december; geen Q4-regel.
 _FY_2025 = (
     FiscalPeriodInput(
         "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), "proef", date(2025, 12, 31)
@@ -208,36 +208,38 @@ _FY_2025 = (
 )
 
 
+# De leeftijd van de aandelenstand telt vanaf de kwartaaldatum die EODHD noemt, ook als
+# het vastgelegde kwartaal of boekjaar eerder eindigt.
 @pytest.mark.parametrize(
-    ("day", "expected", "vendor_shares", "quarter_end", "label", "fiscal"),
+    ("day", "expected", "vendor_shares", "label", "fiscal"),
     [
-        (date(2026, 11, 19), (True, True), 865_000_000, None, "2026-09-30", ()),
+        (date(2026, 11, 19), (True, True), 865_000_000, "2026-09-30", ()),
         # zeven dagen oud
-        (date(2026, 11, 24), (True, True), 865_000_000, None, "2026-09-30", ()),
-        (date(2026, 11, 25), (False, True), 865_000_000, None, "2026-09-30", ()),
+        (date(2026, 11, 24), (True, True), 865_000_000, "2026-09-30", ()),
+        (date(2026, 11, 25), (False, True), 865_000_000, "2026-09-30", ()),
         pytest.param(
-            date(2026, 11, 19), (True, True), 881_000_000, None, "2026-09-30", (),
+            date(2026, 11, 19), (True, True), 881_000_000, "2026-09-30", (),
             id="afwijkende-AD-stand",
         ),
         pytest.param(
-            date(2026, 9, 27), (False, True), 881_000_000, date(2026, 9, 27), "2026-09-30",
-            _Q3_2026, id="kwartaaleinde",
+            date(2026, 9, 27), (False, False), 881_000_000, "2026-09-30", _Q3_2026,
+            id="kwartaaleinde-voor-EODHD-datum",
         ),
         pytest.param(
-            date(2027, 1, 25), (False, True), 881_000_000, date(2026, 9, 27), "2026-09-30",
-            _Q3_2026, id="120-dagen",
+            date(2027, 1, 28), (False, True), 881_000_000, "2026-09-30", _Q3_2026,
+            id="120-dagen",
         ),
         pytest.param(
-            date(2027, 1, 26), (False, False), 881_000_000, date(2026, 9, 27), "2026-09-30",
-            _Q3_2026, id="121-dagen",
+            date(2027, 1, 29), (False, False), 881_000_000, "2026-09-30", _Q3_2026,
+            id="121-dagen",
         ),
         pytest.param(
-            date(2026, 4, 27), (False, True), 893_000_000, date(2025, 12, 28), "2025-12-31",
-            _FY_2025, id="boekjaareinde-120-dagen",
+            date(2026, 4, 30), (False, True), 893_000_000, "2025-12-31", _FY_2025,
+            id="boekjaareinde-120-dagen",
         ),
         pytest.param(
-            date(2026, 4, 30), (False, False), 893_000_000, date(2025, 12, 28), "2025-12-31",
-            _FY_2025, id="boekjaareinde-123-dagen",
+            date(2026, 5, 1), (False, False), 893_000_000, "2025-12-31", _FY_2025,
+            id="boekjaareinde-121-dagen",
         ),
     ],
 )  # fmt: skip
@@ -249,7 +251,6 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
     day: date,
     expected: tuple[bool, bool],
     vendor_shares: int,
-    quarter_end: date | None,
     label: str,
     fiscal: tuple[FiscalPeriodInput, ...],
 ) -> None:
@@ -294,7 +295,7 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
             "aandelen_uitstaand",
             has_shares,
             str(vendor_shares),
-            (quarter_end or date.fromisoformat(label)).isoformat(),
+            label,
             "importeer fundamentals",
         ),
     ):

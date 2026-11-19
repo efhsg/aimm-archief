@@ -82,7 +82,6 @@ from aimm.evidence.completeness import (
     confirm,
     current_choices,
     document_rounding,
-    eodhd_period_links,
     is_stock,
     open_requirements,
     overview,
@@ -2124,33 +2123,21 @@ class Evidence:
                     )
                 )
         if "aandelen_uitstaand" not in occupied:
-            # Het werkelijke einde: het gekoppelde kwartaal, anders het gekoppelde boekjaar
-            # met hetzelfde EODHD-label (Q4 eindigt met het boekjaar); anders het label.
-            links = eodhd_period_links(state.calendar, state.values)
-            quarter_ends = {
-                link.provider_key: link.period.end
-                for link in links
-                if link.period_kind == "boekjaar"
-            } | {
-                link.provider_key: link.period.end
-                for link in links
-                if link.period_kind == "kwartaal"
-            }
-            dated_shares = (
-                (quarter_ends.get(v.observation.provider_key, v.observation.provider_key), v)
-                for v in state.values
-                if v.source == "eodhd"
-                and v.observation.concept == "aandelen_uitstaand"
-                and v.observation.period_kind == "kwartaal"
-            )
+            # De leeftijd telt vanaf de kwartaaldatum die EODHD bij de stand noemt.
             shares = max(
-                (item for item in dated_shares if 0 <= (reference_date - item[0]).days <= 120),
-                key=lambda item: item[0],
+                (
+                    v
+                    for v in state.values
+                    if v.source == "eodhd"
+                    and v.observation.concept == "aandelen_uitstaand"
+                    and v.observation.period_kind == "kwartaal"
+                    and 0 <= (reference_date - v.observation.provider_key).days <= 120
+                ),
+                key=lambda v: v.observation.provider_key,
                 default=None,
             )
             if shares is not None:
-                source_date, value = shares
-                row = value.observation
+                row = shares.observation
                 values.append(
                     SnapshotValue(
                         "aandelen_uitstaand",
@@ -2162,7 +2149,7 @@ class Evidence:
                         "bevestigd",
                         (
                             SnapshotSource(
-                                "eodhd", value.origin, row.source_path, row.value, source_date
+                                "eodhd", shares.origin, row.source_path, row.value, row.provider_key
                             ),
                         ),
                         document_confirmed=False,

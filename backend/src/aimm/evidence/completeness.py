@@ -579,7 +579,7 @@ def confirm(
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
     EODHD koppelt via de EODHD-sleutel van de kalender (dezelfde regels als
-    `couple_financials`); een periode zonder sleutel koppelt op haar einde (`eodhd_period_links`).
+    `couple_financials`); een periode zonder sleutel koppelt op haar einde (`_eodhd_links`).
     ESEF koppelt op de echte datums: een stroom aan het boekjaar met precies
     dezelfde begin- en einddatum, een stand aan het einde van een vastgelegde periode. Een
     handmatige waarneming (`manual`, bronsoort document) koppelt ook op de echte datums: een
@@ -597,7 +597,7 @@ def confirm(
     checks = tuple(checks)
     ends = dict(filing_ends or {})
     values = tuple(values)
-    links = _link_periods(eodhd_period_links(calendar, values))
+    links = _link_periods(_eodhd_links(calendar, values))
     periods = {(p.kind, p.start, p.end): p.period for p in calendar}
     period_ends = {p.end for p in calendar}
     groups: dict[tuple[str, _Target], list[SourceValue]] = {}
@@ -633,7 +633,7 @@ def confirm(
 EODHD_KEY_DAYS = 7  # een boekjaar van 52 of 53 weken eindigt hooguit 7 dagen van 31 december
 
 
-def eodhd_period_links(
+def _eodhd_links(
     calendar: tuple[FiscalPeriod, ...], values: tuple[SourceValue, ...]
 ) -> list[PeriodLink]:
     """De EODHD-koppelingen van de kalender: de vastgelegde sleutels, aangevuld op de einddatum.
