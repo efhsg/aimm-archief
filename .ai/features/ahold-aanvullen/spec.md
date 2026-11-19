@@ -54,6 +54,16 @@ het te oud, dan blijft de combinatie ontbrekend met een reden die de stap noemt 
 **3. `underlying_bedrijfsresultaat` 2021** komt uit het Q4 2021-bericht via de bestaande
 documentroute; daarvoor is geen code nodig.
 
+**4. Bevestiging in twee groepen.** Elke rij van de bevestiging (HTTP en scherm) zegt of haar
+combinatie een V-eis is. Het scherm toont twee tabellen onder elkaar, elk met de bestaande
+kolommen en het bestaande filter Toon:
+
+- **Nodig voor fundamentele analyse**: combinaties die een V-eis zijn, zoals netto-omzet
+  boekjaar 2025;
+- **Aanvullende gegevens**: alle andere, ook netto-omzet 2025-Q1.
+
+De telregel noemt beide groepen apart: "Nodig: x van y tellen · Aanvullend: x van y tellen".
+
 ## Meetbare acceptatie
 
 1. Catalogusversie 13 heeft geen V\*; de V-begrippen en hun perioden zijn die van de tabel;
@@ -63,13 +73,16 @@ documentroute; daarvoor is geen code nodig.
    2026-11-17; bij peildatum 2026-11-25 blijft hij ontbrekend.
 4. Een kwartaalstand van 2026-09-30 geeft bij peildatum 2026-11-19 bruikbare
    `aandelen_uitstaand`; een stand van 121 dagen oud niet.
-5. Live bij Ahold, na import, boekjaarkalender 2020–2025 en het Q4 2021-bericht: een snapshot
+5. De bevestiging van Ahold zet netto-omzet boekjaar 2025 bij Nodig en netto-omzet 2025-Q1 en
+   leaseaflossingen 2025 bij Aanvullend; `capex_onderhoud_groei` staat er niet meer.
+6. Live bij Ahold, na import, boekjaarkalender 2020–2025 en het Q4 2021-bericht: een snapshot
    op de laatste handelsdag heeft uitkomst `volledig`, met `underlying_bedrijfsresultaat` 2021
    3.331 mln EUR.
 
 ## Beoordeelbare acceptatie
 
-- Geen.
+- Op 375 en 1280 px, licht en donker, ziet Erwin in Bevestiging eerst wat nodig is en daaronder
+  de aanvullende gegevens ([ui.md](../../../.claude/rules/ui.md)).
 
 ## Beschermde invarianten
 
@@ -79,6 +92,6 @@ documentroute; daarvoor is geen code nodig.
 
 ## Acceptatietest eigenaar
 
-1. De agent draait een live-proef op de branchcode zoals in Meetbare acceptatie 5, met
+1. De agent draait een live-proef op de branchcode zoals in Meetbare acceptatie 6, met
    `EODHD_API_KEY` en `CLAUDE_CODE_OAUTH_TOKEN` uit de `.env` van de worktree. Verwacht: exit 0
    en uitkomst `volledig`; het verslag noemt per V-begrip de bron.
