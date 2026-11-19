@@ -43,7 +43,9 @@ een voorstel voor een branch.
 4. **Doorvoeren na akkoord.** Laat koppen staan waar ankers naar verwijzen
    (`grep -rn "<bestand>.md#" .claude docs CLAUDE.md AGENTS.md`).
 5. **Controleren.** Geen testrun ([testing.md](../rules/testing.md#wanneer-testen)). Zoek
-   dode verwijzingen met dezelfde `grep` op geraakte bestandsnamen en koppen.
+   dode verwijzingen met dezelfde `grep` op geraakte bestandsnamen en koppen, en per
+   geschrapte regel of term wie ernaar verwijst (`grep -rn "<term>" .claude docs CLAUDE.md
+   AGENTS.md`). Een verwijzing die nog werkt maar weggehaalde inhoud belooft, is ook dood.
 6. **Vastleggen.** Commit als `DOC:` op `main` volgens [commits.md](../rules/commits.md),
    push, en meld per bestand de omvang vóór en na en wat bewust bleef staan. Niet tijdens een
    lopende Loop: dat geeft een extra server-update.
