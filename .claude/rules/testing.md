@@ -8,10 +8,8 @@ bewaakt.
 
 ## Wanneer testen
 
-- Draai alleen tests als het echt nodig is: bij gewijzigd runtimegedrag van het product
-  waarvoor nog geen geldig bewijs is. Een wijziging aan het harnas (agentinstructies en
-  skills) of aan documentatie krijgt geen testrun, alleen syntax- en
-  linkcontroles.
+- Draai alleen tests als de wijziging verandert wat het product doet en dat gedrag nog niet
+  bewezen is. Anders volstaan syntax- en linkcontroles.
 - Draai altijd de kleinste set die de wijziging dekt. Nooit meer.
 
 ## Lagen
