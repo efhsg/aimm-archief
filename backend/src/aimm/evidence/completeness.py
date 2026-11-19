@@ -75,12 +75,14 @@ from aimm.evidence.contracts import (
     FiscalPeriod,
     IncompleteCalendarError,
     ManualObservation,
+    Obligation,
     Observation,
     OverviewRow,
     OverviewStatus,
     OverviewValue,
     PeriodKind,
     PeriodLink,
+    PeriodRequirement,
     ReportingPeriod,
     Ruling,
     SnapshotSource,
@@ -99,25 +101,39 @@ def check_completeness(snapshot: CompletenessInput) -> CompletenessResult:
     summaries: list[ConceptSummary] = []
     for concept in CATALOG:
         observations = [o for o in snapshot.observations if o.concept == concept.key]
-        requirements, gaps = _expand(concept, snapshot.calendar, snapshot.reference_date)
+        requirements, gaps = _expand(concept.periods, snapshot.calendar, snapshot.reference_date)
+        required, required_gaps = _expand(
+            concept.required_periods, snapshot.calendar, snapshot.reference_date
+        )
         results = [
-            _assess(concept, requirement, observations, snapshot.rulings)
+            replace(
+                _assess(concept, requirement, observations, snapshot.rulings),
+                obligation="V" if requirement in required else "O",
+            )
             for requirement in requirements
         ]
         if _with_quarters(concept):
             results = _reconcile_quarters(concept, results, snapshot.calendar, observations)
         # Perioden die de kalender nog mist, zijn ontbrekend; de reden noemt het tekort.
-        results += [
-            CombinationResult(
-                concept.key, concept.obligation, "ontbrekend", None, None, None, (gap,)
+        gaps_by_obligation: dict[Obligation, tuple[str, ...]] = {
+            "V": required_gaps,
+            "O": tuple(gap for gap in gaps if gap not in required_gaps),
+        }
+        for obligation, missing in gaps_by_obligation.items():
+            results.extend(
+                CombinationResult(concept.key, obligation, "ontbrekend", None, None, None, (gap,))
+                for gap in missing
             )
-            for gap in gaps
-        ]
-        available = sum(r.status == "beschikbaar" for r in results)
-        blocked = concept.calculation if available < len(results) else None
-        summaries.append(
-            ConceptSummary(concept.key, concept.obligation, len(results), available, blocked)
-        )
+            group = [r for r in results if r.obligation == obligation]
+            if group:
+                summaries.append(
+                    ConceptSummary(
+                        concept.key,
+                        obligation,
+                        len(group),
+                        sum(r.status == "beschikbaar" for r in group),
+                    )
+                )
         combinations.extend(results)
     complete = all(c.status == "beschikbaar" for c in combinations if c.obligation == "V")
     return CompletenessResult(
@@ -137,17 +153,18 @@ def expand(
 
     IncompleteCalendarError als de kalender te weinig afgesloten perioden heeft.
     """
-    requirements, gaps = _expand(concept, calendar, reference_date)
+    requirements, gaps = _expand(concept.periods, calendar, reference_date)
     if gaps:
         raise IncompleteCalendarError(gaps[0])
     return requirements
 
 
 def _expand(
-    concept: Concept, calendar: Iterable[ReportingPeriod], reference_date: date
+    need: PeriodRequirement | None, calendar: Iterable[ReportingPeriod], reference_date: date
 ) -> tuple[tuple[Requirement, ...], tuple[str, ...]]:
     """De vereiste perioden en datums die de kalender kent, en per tekort een reden."""
-    need = concept.periods
+    if need is None:
+        return (), ()
     calendar = tuple(calendar)
     gaps: list[str] = []
 
@@ -248,9 +265,7 @@ def _assess(
         value: Decimal | str | None = None,
         reasons: tuple[str, ...] = (),
     ) -> CombinationResult:
-        return CombinationResult(
-            concept.key, concept.obligation, status, period, on_date, value, reasons
-        )
+        return CombinationResult(concept.key, "O", status, period, on_date, value, reasons)
 
     if not matching:
         ruling = next(
@@ -587,7 +602,9 @@ def confirm(
     period_ends = {p.end for p in calendar}
     groups: dict[tuple[str, _Target], list[SourceValue]] = {}
     uncoupled: list[SourceValue] = []
-    documents = [document_value(o) for o in manual if o.withdrawn_at is None]
+    documents = [
+        document_value(o) for o in manual if o.withdrawn_at is None and o.concept in _CONCEPTS
+    ]
     for value in (*values, *documents):
         observation = value.observation
         stock = is_stock(observation.concept)  # een onbekend begrip is een fout
@@ -937,7 +954,7 @@ def snapshot_values(
     values = [
         _chosen_value(item.choice, found.get(key))
         for key, item in current.items()
-        if not item.expired
+        if not item.expired and key[0] in _CONCEPTS
     ]
     values += [
         _confirmed_value(confirmation)
@@ -1328,12 +1345,6 @@ def _yearly_alone(
     if not alone:
         return f"{value.concept} telt alleen dankzij een document of ESEF"
     return alone
-
-
-def _snapshot_source(value: SourceValue) -> SnapshotSource:
-    return SnapshotSource(
-        value.source, value.origin, value.observation.source_path, value.observation.value
-    )
 
 
 def _counts_alone(
@@ -1771,6 +1782,16 @@ def _on_date(item: Confirmation | SnapshotValue) -> date:
     return item.on_date
 
 
+def _snapshot_source(value: SourceValue) -> SnapshotSource:
+    """De bronwaarde in het snapshot; een EODHD-aandelenstand draagt de kwartaaldatum die
+    EODHD bij de stand noemt, ook als zij aan een eerder boekjaareinde is gekoppeld."""
+    row = value.observation
+    dated = value.source == "eodhd" and row.concept == "aandelen_uitstaand"
+    return SnapshotSource(
+        value.source, value.origin, row.source_path, row.value, row.provider_key if dated else None
+    )
+
+
 def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> SnapshotValue:
     """De gekozen waarde met alle bronwaarden die haar dragen: de gekozen bron en de gelijke
     actieve bronwaarden, in de volgorde van automatische opname. Een filing die niet telt
@@ -1783,7 +1804,7 @@ def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> Snapshot
         ((), ()) if confirmation is None else (confirmation.values, confirmation.counted)
     )
     carrying = [
-        SnapshotSource(v.source, v.origin, v.observation.source_path, v.observation.value)
+        _snapshot_source(v)
         for v in values
         if _key(v) == chosen and (v.source != "esef" or v.origin in counted)
     ]
@@ -1842,10 +1863,7 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
         unit=first.unit,
         currency=first.currency,
         origin="bevestigd",
-        sources=tuple(
-            SnapshotSource(v.source, v.origin, v.observation.source_path, v.observation.value)
-            for v in carrying
-        ),
+        sources=tuple(_snapshot_source(v) for v in carrying),
         document_confirmed=any(v.source == "document" for v in carrying),
     )
 
@@ -1884,13 +1902,16 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     keys: dict[CombinationKey, None] = dict.fromkeys(found)
     gaps: dict[str, list[str]] = {}
     periods = tuple(p.period for p in calendar)
+    required: set[CombinationKey] = set()
     for concept in CATALOG:
         if concept.unit not in ("bedrag", "aantal"):
             continue
-        requirements, missing = _expand(concept, periods, reference_date)
+        requirements, missing = _expand(concept.periods, periods, reference_date)
+        needed, _ = _expand(concept.required_periods, periods, reference_date)
         for requirement in requirements:
             if _calendar_label(calendar, requirement) is not None:
                 keys.setdefault((concept.key, requirement))
+        required.update((concept.key, requirement) for requirement in needed)
         for gap in missing:
             gaps.setdefault(gap, []).append(concept.key)
     for observation in manual:
@@ -1925,8 +1946,16 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
             checks,
             _quarter_conflict(quarters, key),
             notices.get(key),
+            required=key in required,
         )
-        for key in sorted(keys, key=_combination_order)
+        for key in sorted(
+            (
+                key
+                for key in keys
+                if key[0] in _CONCEPTS and key != ("aandelen_uitstaand", reference_date)
+            ),
+            key=_combination_order,
+        )
     ]
     return ConfirmationOverview(
         tuple(rows),
@@ -1947,7 +1976,7 @@ def open_requirements(
         (concept.key, requirement)
         for concept in CATALOG
         if concept.unit in ("bedrag", "aantal") and concept.expected_source != "E"
-        for requirement in _expand(concept, periods, reference_date)[0]
+        for requirement in _expand(concept.periods, periods, reference_date)[0]
     }
     return tuple(
         row
@@ -1998,6 +2027,8 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     checks: tuple[FilingCheck, ...],
     quarter_conflict: str | None,
     notice: str | None = None,
+    *,
+    required: bool,
 ) -> OverviewRow:
     """Eén regel; `quarter_conflict` is de R3-reden waarom het snapshot dit kwartaal
     conflicterend verklaart, anders None. `notice` is de melding bij een combinatie zonder
@@ -2036,6 +2067,7 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     )
     return OverviewRow(
         concept=concept,
+        required=required,
         unit=unit,
         period=target if isinstance(target, ReportingPeriod) else None,
         on_date=None if isinstance(target, ReportingPeriod) else target,
@@ -2066,7 +2098,7 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         checks=_period_checks(concept, target, checks) if with_esef else (),
         blocked=blocked,
         usable=problems == [],
-        attention=_attention(concept, current, problems, blocked, conflict),
+        attention=_attention(required, current, problems, blocked, conflict),
         automatic=confirmation is not None
         and confirmation.status == "leidend"
         and confirmation.automatic,
@@ -2119,7 +2151,7 @@ def _taken_problems(
 
 
 def _attention(
-    concept: str,
+    required: bool,
     current: CurrentChoice | None,
     problems: list[str] | None,
     blocked: str | None,
@@ -2138,5 +2170,4 @@ def _attention(
         return "controleblokkade"
     if problems:
         return "ongeldige waarde: " + "; ".join(dict.fromkeys(problems))
-    calculation = _CONCEPTS[concept].calculation
-    return None if calculation is None else f"geen bruikbare waarde; blokkeert {calculation}"
+    return "geen bruikbare waarde" if required else None

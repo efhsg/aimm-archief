@@ -289,8 +289,9 @@ class MissingProviderIdentifierError(ValueError):
 # leverancier levert een waarde, maar die telt pas na bevestiging tegen het document.
 # "E+D": de leverancier levert een deel, het document de rest; "D/H": document of handmatig.
 ExpectedSource = Literal["E", "D", "H", "E→D", "E+D", "D/H"]
-# V = verplicht, V* = alleen verplicht voor de genoemde berekening, O = optioneel.
-Obligation = Literal["V", "V*", "O"]
+# V = verplicht, O = optioneel. Catalogusversies tot en met 12 bewaarden ook V*.
+Obligation = Literal["V", "O"]
+SnapshotObligation = Literal["V", "V*", "O"]
 Unit = Literal[
     "bedrag",
     "bedrag_per_aandeel",
@@ -341,13 +342,8 @@ class Concept:
     currency: str | None
     periods: PeriodRequirement
     expected_source: ExpectedSource
-    obligation: Obligation
-    calculation: str | None = None  # alleen bij V*: de berekening die het begrip nodig heeft
+    required_periods: PeriodRequirement | None = None
     sign: Sign = "vrij"
-
-    def __post_init__(self) -> None:
-        if (self.obligation == "V*") != (self.calculation is not None):
-            raise ValueError(f"{self.key}: alleen een V*-begrip noemt een berekening")
 
 
 @dataclass(frozen=True, slots=True)
@@ -413,13 +409,11 @@ class Observation:
 
 @dataclass(frozen=True, slots=True)
 class Ruling:
-    """Een combinatie zonder opgenomen waarde die toch niet ontbreekt (esef-leidend-2): een
-    onopgelost conflict (`conflicterend`) of een door een controle afgekeurde ESEF-waarde
-    (`ongeldig`), met reden."""
+    """Een combinatie zonder opgenomen waarde met een specifieke status en reden."""
 
     concept: str
     target: ReportingPeriod | date
-    status: Literal["conflicterend", "ongeldig"]
+    status: Literal["conflicterend", "ongeldig", "ontbrekend"]
     reason: str
 
 
@@ -444,7 +438,7 @@ class CombinationResult:
     """
 
     concept: str
-    obligation: Obligation
+    obligation: SnapshotObligation
     status: CompletenessStatus
     period: ReportingPeriod | None
     on_date: date | None
@@ -464,20 +458,19 @@ class CombinationResult:
 
 @dataclass(frozen=True, slots=True)
 class ConceptSummary:
-    """Samenvatting per begrip; `blocked_calculation` alleen bij een onvolledig V*-begrip."""
+    """Samenvatting per begrip en verplichting."""
 
     concept: str
-    obligation: Obligation
+    obligation: SnapshotObligation
     required: int
     available: int
-    blocked_calculation: str | None
 
 
 @dataclass(frozen=True, slots=True)
 class ObligationSummary:
     """Aantal vereiste en beschikbare combinaties per verplichting."""
 
-    obligation: Obligation
+    obligation: SnapshotObligation
     required: int
     available: int
 
@@ -495,7 +488,9 @@ class CompletenessResult:
 
     @property
     def obligations(self) -> tuple[ObligationSummary, ...]:
-        obligations: tuple[Obligation, ...] = ("V", "V*", "O")
+        obligations: tuple[SnapshotObligation, ...] = (
+            ("V", "V*", "O") if self.catalog_version < 13 else ("V", "O")
+        )
         return tuple(
             ObligationSummary(
                 obligation,
@@ -508,12 +503,6 @@ class CompletenessResult:
     @property
     def deviations(self) -> tuple[CombinationResult, ...]:
         return tuple(c for c in self.combinations if c.status != "beschikbaar")
-
-    @property
-    def blocked_calculations(self) -> tuple[str, ...]:
-        return tuple(
-            dict.fromkeys(c.blocked_calculation for c in self.concepts if c.blocked_calculation)
-        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1568,6 +1557,7 @@ class OverviewRow:
     """
 
     concept: str
+    required: bool
     unit: Literal["bedrag", "aantal"]
     period: ReportingPeriod | None
     on_date: date | None
@@ -1633,12 +1623,14 @@ SnapshotOrigin = Literal["bevestigd", "keuze", "afgeleid"]
 
 @dataclass(frozen=True, slots=True)
 class SnapshotSource:
-    """Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen."""
+    """Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen.
+    `on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata."""
 
     source: SourceKind
     origin: str
     source_path: str
     value: Decimal
+    on_date: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1656,7 +1648,7 @@ class SnapshotValue:
     period: ReportingPeriod | None
     on_date: date | None
     value: Decimal
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel"]
     currency: str | None
     origin: SnapshotOrigin
     sources: tuple[SnapshotSource, ...]

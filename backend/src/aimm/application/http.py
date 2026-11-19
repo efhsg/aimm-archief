@@ -654,6 +654,7 @@ class ConfirmationRowResponse(BaseModel):
     waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."""
 
     concept: str
+    required: bool
     unit: Literal["bedrag", "aantal"]
     period: ReportingPeriod | None
     on_date: date | None
@@ -679,6 +680,7 @@ class ConfirmationRowResponse(BaseModel):
         current = row.current
         return cls(
             concept=row.concept,
+            required=row.required,
             unit=row.unit,
             period=row.period,
             on_date=row.on_date,
@@ -835,7 +837,7 @@ class SnapshotValueResponse(BaseModel):
     period: ReportingPeriod | None
     on_date: date | None
     value: Decimal
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel"]
     currency: str | None
     origin: SnapshotOrigin
     sources: list[SnapshotSource]

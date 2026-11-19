@@ -143,7 +143,8 @@ export function ConfirmBlock({ title, children, extra, confirmLabel, confirmDisa
 
 // `danger`: de bevestiging is onomkeerbaar en krijgt een rode knop.
 export type Ask = {
-  label: string; text: ReactNode; confirm: string; cancel: string; onConfirm: () => void; danger?: boolean;
+  // Zonder `confirm` alleen de tweede knop: een melding die niets laat doorgaan.
+  label: string; text: ReactNode; confirm?: string; cancel: string; onConfirm?: () => void; danger?: boolean;
 };
 
 // Een modale vraag, zoals bij onopgeslagen invoer; Escape of de tweede knop annuleert.
@@ -158,8 +159,8 @@ export function Question({ ask, onClose }: { ask: Ask; onClose: () => void }) {
     <dialog ref={dialog} aria-label={ask.label} className="confirm note-question"
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <p>{ask.text}</p>
-      <button type="button" className={ask.danger ? "btn-danger" : undefined}
-        onClick={() => { onClose(); ask.onConfirm(); }}>{ask.confirm}</button>
+      {ask.confirm && <button type="button" className={ask.danger ? "btn-danger" : undefined}
+        onClick={() => { onClose(); ask.onConfirm?.(); }}>{ask.confirm}</button>}
       <button type="button" autoFocus onClick={onClose}>{ask.cancel}</button>
     </dialog>
   );

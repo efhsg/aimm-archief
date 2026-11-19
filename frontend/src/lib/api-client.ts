@@ -915,9 +915,9 @@ function parseCheck(value: unknown): FilingCheck {
 function parseRow(value: unknown): ConfirmationRow {
   const item = record(value);
   if (typeof item.choice_needed !== "boolean" || typeof item.usable !== "boolean" ||
-    typeof item.automatic !== "boolean") throw unexpected();
+    typeof item.automatic !== "boolean" || typeof item.required !== "boolean") throw unexpected();
   return {
-    concept: text(item.concept), unit: pick(UNITS, item.unit), period: parsePeriod(item.period),
+    required: item.required, concept: text(item.concept), unit: pick(UNITS, item.unit), period: parsePeriod(item.period),
     on_date: nullableText(item.on_date), period_label: nullableText(item.period_label),
     status: pick(OVERVIEW_STATUSES, item.status), reason: nullableText(item.reason),
     choice_needed: item.choice_needed, values: list(item.values, parseSourceValue),
@@ -1002,7 +1002,7 @@ function parseSnapshotSummary(value: unknown): SnapshotSummary {
 function parseSnapshotSource(value: unknown): SnapshotSource {
   const item = record(value);
   return { source: pick(SOURCES, item.source), origin: text(item.origin), source_path: text(item.source_path),
-    value: text(item.value) };
+    value: text(item.value), on_date: nullableText(item.on_date) };
 }
 
 function parseSnapshotValue(value: unknown): SnapshotValueInfo {
@@ -1010,7 +1010,7 @@ function parseSnapshotValue(value: unknown): SnapshotValueInfo {
   if (typeof item.document_confirmed !== "boolean") throw unexpected();
   return {
     concept: text(item.concept), period: parsePeriod(item.period), on_date: nullableText(item.on_date),
-    value: text(item.value), unit: pick(UNITS, item.unit), currency: nullableText(item.currency),
+    value: text(item.value), unit: pick(["bedrag", "aantal", "bedrag_per_aandeel"] as const, item.unit), currency: nullableText(item.currency),
     origin: pick(["bevestigd", "keuze", "afgeleid"] as const, item.origin), sources: list(item.sources, parseSnapshotSource),
     document_confirmed: item.document_confirmed, choice_id: nullableText(item.choice_id),
     choice_reason: nullableText(item.choice_reason),

@@ -62,7 +62,6 @@ from aimm.evidence.contracts import (
     ImportTarget,
     ManualObservation,
     NormalizedFacts,
-    Obligation,
     PassageHit,
     PassageSearch,
     PeriodKind,
@@ -78,6 +77,7 @@ from aimm.evidence.contracts import (
     ReportSearchStatus,
     Snapshot,
     SnapshotMade,
+    SnapshotObligation,
     SnapshotOrigin,
     SnapshotSource,
     SnapshotValue,
@@ -550,6 +550,7 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
                 "origin": source.origin,
                 "source_path": source.source_path,
                 "value": str(source.value),
+                **({"on_date": source.on_date.isoformat()} if source.on_date else {}),
             }
             for source in value.sources
         ],
@@ -602,7 +603,6 @@ def _completeness_json(result: CompletenessResult, rule: SourceRule | None) -> d
                 "obligation": c.obligation,
                 "required": c.required,
                 "available": c.available,
-                "blocked_calculation": c.blocked_calculation,
             }
             for c in result.concepts
         ],
@@ -646,7 +646,9 @@ def _period_from(value: Any) -> ReportingPeriod | None:
 
 
 def _snapshot_value_from(value: Any) -> SnapshotValue:
-    unit: Literal["bedrag", "aantal"] = _literal(value["unit"], ("bedrag", "aantal"), "unit")
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel"] = _literal(
+        value["unit"], ("bedrag", "aantal", "bedrag_per_aandeel"), "unit"
+    )
     origin: SnapshotOrigin = _literal(value["origin"], get_args(SnapshotOrigin), "origin")
     return SnapshotValue(
         concept=value["concept"],
@@ -662,6 +664,7 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
                 source["origin"],
                 source["source_path"],
                 Decimal(source["value"]),
+                _date_or_none(source.get("on_date")),
             )
             for source in value["sources"]
         ),
@@ -701,7 +704,7 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         "conflicterend",
         "ongeldig",
     )
-    obligations: tuple[Obligation, ...] = ("V", "V*", "O")
+    obligations: tuple[SnapshotObligation, ...] = ("V", "V*", "O")
     result = CompletenessResult(
         company_id=row.company_id,
         reference_date=row.reference_date,
@@ -725,7 +728,6 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
                 _literal(c["obligation"], obligations, "obligation"),
                 c["required"],
                 c["available"],
-                c["blocked_calculation"],
             )
             for c in completeness["concepts"]
         ),
@@ -1149,6 +1151,104 @@ class PostgresEvidenceStore:
             {"delivery_id": delivery_id, "version": normalization_version},
         ).one()
         return row[0], row[1]
+
+    def latest_close(
+        self, listing_id: UUID, start: date, end: date
+    ) -> tuple[UUID, PriceObservation] | None:
+        row = self._session.execute(
+            text(
+                "SELECT p.delivery_id, p.trade_date, p.open, p.high, p.low, p.close, "
+                "p.adjusted_close, p.volume, p.currency FROM evidence.price_observations p "
+                "JOIN evidence.imports i ON i.delivery_id = p.delivery_id "
+                "AND i.normalization_version = p.normalization_version "
+                "WHERE i.listing_id = :listing_id AND i.dataset = 'eod' "
+                "AND i.outcome IN ('published', 'unchanged') AND p.listing_id = :listing_id "
+                "AND p.close IS NOT NULL AND p.trade_date BETWEEN :start AND :end "
+                "ORDER BY p.trade_date DESC, i.fetched_at DESC, i.recorded_at DESC LIMIT 1"
+            ),
+            {"listing_id": listing_id, "start": start, "end": end},
+        ).one_or_none()
+        if row is None:
+            return None
+        return row.delivery_id, PriceObservation(
+            trade_date=row.trade_date,
+            open=row.open,
+            high=row.high,
+            low=row.low,
+            close=row.close,
+            adjusted_close=row.adjusted_close,
+            volume=row.volume,
+            currency=row.currency,
+        )
+
+    def latest_quarter_shares(
+        self, listing_id: UUID, start: date, end: date
+    ) -> tuple[UUID, FinancialObservation] | None:
+        row = self._session.execute(
+            text(
+                "SELECT f.delivery_id, f.concept, f.period_kind, f.provider_key, f.value, f.unit, "
+                "f.currency, f.source_path, f.period_start, f.report_id "
+                "FROM evidence.financial_observations f "
+                "JOIN evidence.imports i ON i.delivery_id = f.delivery_id "
+                "AND i.normalization_version = f.normalization_version "
+                "WHERE i.listing_id = :listing_id AND i.dataset = 'fundamentals' "
+                "AND i.outcome IN ('published', 'unchanged') "
+                "AND f.concept = 'aandelen_uitstaand' AND f.period_kind = 'kwartaal' "
+                "AND f.value IS NOT NULL AND f.provider_key BETWEEN :start AND :end "
+                "ORDER BY f.provider_key DESC, i.fetched_at DESC, i.recorded_at DESC LIMIT 1"
+            ),
+            {"listing_id": listing_id, "start": start, "end": end},
+        ).one_or_none()
+        if row is None:
+            return None
+        if not (_is_financial_kind(row.period_kind) and _is_financial_unit(row.unit)):
+            raise ValueError(
+                f"Onbekende soort of eenheid in evidence.financial_observations: {row.concept}"
+            )
+        return row.delivery_id, FinancialObservation(
+            concept=row.concept,
+            period_kind=row.period_kind,
+            provider_key=row.provider_key,
+            value=row.value,
+            unit=row.unit,
+            currency=row.currency,
+            source_path=row.source_path,
+            period_start=row.period_start,
+            report_id=row.report_id,
+        )
+
+    def delivered_shares(self, delivery_id: UUID, source_path: str) -> FinancialObservation | None:
+        row = self._session.execute(
+            text(
+                "SELECT f.concept, f.period_kind, f.provider_key, f.value, f.unit, f.currency, "
+                "f.source_path, f.period_start, f.report_id "
+                "FROM evidence.financial_observations f "
+                "JOIN evidence.imports i ON i.delivery_id = f.delivery_id "
+                "AND i.normalization_version = f.normalization_version "
+                "WHERE f.delivery_id = :delivery_id AND i.dataset = 'fundamentals' "
+                "AND i.outcome IN ('published', 'unchanged') "
+                "AND f.concept = 'aandelen_uitstaand' AND f.source_path = :source_path "
+                "ORDER BY f.normalization_version DESC LIMIT 1"
+            ),
+            {"delivery_id": delivery_id, "source_path": source_path},
+        ).one_or_none()
+        if row is None:
+            return None
+        if not (_is_financial_kind(row.period_kind) and _is_financial_unit(row.unit)):
+            raise ValueError(
+                f"Onbekende soort of eenheid in evidence.financial_observations: {row.concept}"
+            )
+        return FinancialObservation(
+            concept=row.concept,
+            period_kind=row.period_kind,
+            provider_key=row.provider_key,
+            value=row.value,
+            unit=row.unit,
+            currency=row.currency,
+            source_path=row.source_path,
+            period_start=row.period_start,
+            report_id=row.report_id,
+        )
 
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts:
         params = {"delivery_id": delivery_id, "version": normalization_version}

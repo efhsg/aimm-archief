@@ -203,9 +203,12 @@ from aimm.evidence.contracts import (
     ReportsContent,
     ReportSearch,
     ReportSearchRequest,
+    Ruling,
     SearchFailedError,
     Snapshot,
     SnapshotMade,
+    SnapshotSource,
+    SnapshotValue,
     SourceKind,
     SourceListings,
     SourceRule,
@@ -385,6 +388,26 @@ class _EvidenceStore(Protocol):
     def add_report_import(self, record: ReportImport) -> None: ...
 
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts: ...
+
+    def latest_close(
+        self, listing_id: UUID, start: date, end: date
+    ) -> tuple[UUID, PriceObservation] | None:
+        """De laatste slotkoers van `start` tot en met `end` uit een geslaagde koersimport van
+        de notering, met haar levering; bij gelijke handelsdag die van de nieuwste import."""
+        ...
+
+    def latest_quarter_shares(
+        self, listing_id: UUID, start: date, end: date
+    ) -> tuple[UUID, FinancialObservation] | None:
+        """De laatste EODHD-kwartaalstand `aandelen_uitstaand` met kwartaaldatum van `start`
+        tot en met `end` uit een geslaagde fundamentalsimport van de notering, met haar
+        levering; bij gelijke kwartaaldatum die van de nieuwste import."""
+        ...
+
+    def delivered_shares(self, delivery_id: UUID, source_path: str) -> FinancialObservation | None:
+        """De EODHD-aandelenstand op `source_path` uit deze fundamentalslevering, als een
+        geslaagde import haar publiceerde; ook als een nieuwere levering haar weglaat."""
+        ...
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None: ...
 
@@ -2022,15 +2045,33 @@ class Evidence:
         if reference_date > now.date():
             raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
         state = self._read(company_id, listings, now)
-        confirmations = state.sources(reference_date).confirmations
-        values = snapshot_values(confirmations, state.current)
+        # Een EODHD-aandelenstand op de peildatum (ook als die een boekjaareinde is) telt
+        # alleen volgens `_snapshot_market`: met een kwartaaldatum op of vóór de peildatum.
+        # Een actuele keuze op die combinatie houdt haar bronrijen, met de kwartaaldatum.
+        chosen = state.current.get(("aandelen_uitstaand", reference_date))
+        confirmations = tuple(
+            item
+            for item in state.sources(reference_date).confirmations
+            if not (
+                item.concept == "aandelen_uitstaand"
+                and item.on_date == reference_date
+                and item.values
+                and all(v.source == "eodhd" for v in item.values)
+                and (chosen is None or chosen.expired)
+            )
+        )
+        values = tuple(self._dated_choice(v) for v in snapshot_values(confirmations, state.current))
+        occupied = {item.concept for item in confirmations if item.on_date == reference_date}
+        occupied.update(item.concept for item in values if item.on_date == reference_date)
+        market, missing = self._snapshot_market(listings.eodhd, reference_date, occupied)
+        values += market
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
                 snapshot_observations(values, state.current, state.checks, state.rounding),
-                snapshot_rulings(confirmations, state.current),
+                snapshot_rulings(confirmations, state.current) + missing,
             )
         )
         return self._store.add_snapshot(
@@ -2045,6 +2086,126 @@ class Evidence:
                 rule=SourceRule(SOURCE_RULE, state.checks),
             )
         )
+
+    def _dated_choice(self, value: SnapshotValue) -> SnapshotValue:
+        """Een gekozen EODHD-aandelenstand zonder kwartaaldatum (de nieuwste levering laat haar
+        weg) krijgt de datum uit de levering die de keuze aanwijst. Alleen lokaal."""
+        if value.origin != "keuze" or value.concept != "aandelen_uitstaand":
+            return value
+        sources = []
+        for source in value.sources:
+            dated = source
+            if source.source == "eodhd" and source.on_date is None:
+                try:
+                    delivery_id = UUID(source.origin)
+                except ValueError:
+                    delivery_id = None
+                row = (
+                    None
+                    if delivery_id is None
+                    else self._store.delivered_shares(delivery_id, source.source_path)
+                )
+                if row is not None and row.value == source.value:
+                    dated = replace(source, on_date=row.provider_key)
+            sources.append(dated)
+        return replace(value, sources=tuple(sources))
+
+    def _snapshot_market(
+        self,
+        listing_id: UUID | None,
+        reference_date: date,
+        occupied: set[str],
+    ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
+        """Vul alleen vrije combinaties op de peildatum aan uit lokale EODHD-leveringen."""
+        values: list[SnapshotValue] = []
+        missing: list[Ruling] = []
+        if "slotkoers" not in occupied:
+            # Elke geslaagde koersimport telt, niet alleen de nieuwste: haar venster van vijf
+            # jaar kan een historische peildatum al voorbij zijn.
+            found = (
+                None
+                if listing_id is None
+                else self._store.latest_close(
+                    listing_id, reference_date - timedelta(days=7), reference_date
+                )
+            )
+            close = None if found is None else found[1].close
+            if found is not None and close is not None:
+                delivery_id, price = found
+                values.append(
+                    SnapshotValue(
+                        "slotkoers",
+                        None,
+                        reference_date,
+                        close,
+                        "bedrag_per_aandeel",
+                        price.currency,
+                        "bevestigd",
+                        (
+                            SnapshotSource(
+                                "eodhd",
+                                str(delivery_id),
+                                f"{price.trade_date}.close",
+                                close,
+                                price.trade_date,
+                            ),
+                        ),
+                        document_confirmed=False,
+                    )
+                )
+            else:
+                missing.append(
+                    Ruling(
+                        "slotkoers",
+                        reference_date,
+                        "ontbrekend",
+                        "Geen slotkoers op of binnen 7 dagen vóór de peildatum; importeer koersen.",
+                    )
+                )
+        if "aandelen_uitstaand" not in occupied:
+            # De leeftijd telt vanaf de kwartaaldatum die EODHD bij de stand noemt; elke
+            # geslaagde fundamentalsimport telt, ook als een nieuwere de stand weglaat.
+            stand = (
+                None
+                if listing_id is None
+                else self._store.latest_quarter_shares(
+                    listing_id, reference_date - timedelta(days=120), reference_date
+                )
+            )
+            if stand is not None:
+                delivery_id, row = stand
+                values.append(
+                    SnapshotValue(
+                        "aandelen_uitstaand",
+                        None,
+                        reference_date,
+                        row.value,
+                        "aantal",
+                        None,
+                        "bevestigd",
+                        (
+                            SnapshotSource(
+                                "eodhd",
+                                str(delivery_id),
+                                row.source_path,
+                                row.value,
+                                row.provider_key,
+                            ),
+                        ),
+                        document_confirmed=False,
+                    )
+                )
+            else:
+                missing.append(
+                    Ruling(
+                        "aandelen_uitstaand",
+                        reference_date,
+                        "ontbrekend",
+                        "Geen kwartaalstand op of binnen 120 dagen vóór de peildatum; "
+                        "importeer fundamentals.",
+                    )
+                )
+        return tuple(values), tuple(missing)
 
     def snapshots(self, company_id: UUID) -> tuple[Snapshot, ...]:
         """Alle snapshots van de onderneming, oudste eerst."""

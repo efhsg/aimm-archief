@@ -1,7 +1,6 @@
-"""De begrippencatalogus: de enige veldcatalogus (MVP), uit canonical-validatie §2.
+"""De begrippencatalogus en eigenaar van de verplichting per periode.
 
-Elke rij van de tabellen in §2 is hier precies één begrip, in dezelfde volgorde. Bewuste
-afwijkingen, met reden:
+Canonical-validatie §2 documenteert de bronbevindingen per begrip:
 
 - Rente en schuld: één begrip heeft één waarde per periode. Daarom is `leaserente` de
   rentelast op leaseverplichtingen; de overige rente is `rentelasten_totaal` min
@@ -31,10 +30,9 @@ afwijkingen, met reden:
   afgewezen (§3, jaarverslagaansluiting 7 november): EODHD levert geen passende post,
   dus een leveranciers- of handmatige waarde telt alleen na documentbevestiging; bij D
   zou zo'n gekozen waarde zonder bevestiging wel tellen. Sinds versie 2.
-- Guidance is O; §2 maakt het V* zodra een aanname erop steunt, dat bepaalt fase 3.
-  §2 vraagt de laatste en vorige versie; de controle vraagt één waarneming op de
+- Voor guidance noemt §2 de laatste en vorige versie; de controle vraagt één waarneming op de
   peildatum, omdat de invoer van F2.7 geen publicatiedatum kent om versies per
-  publicatie (§4, besluit 7) te onderscheiden. Als O-begrip raakt dit de uitkomst niet.
+  publicatie (§4, besluit 7) te onderscheiden.
 
 - Kwartalen (sinds versie 8, besluit Erwin 15 november 2026): een begrip met kwartalen vraagt
   de vier kwartalen van de laatste 2 afgesloten boekjaren, niet 8 afgesloten kwartalen; een
@@ -70,12 +68,11 @@ from datetime import date
 from aimm.evidence.contracts import (
     Concept,
     ExpectedSource,
-    Obligation,
     PeriodRequirement,
     Sign,
 )
 
-CATALOG_VERSION = 12
+CATALOG_VERSION = 13
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -85,6 +82,7 @@ _YEARS_AND_QUARTERS = PeriodRequirement(
     quarter_years=2,
 )
 _YEAR_ENDS = PeriodRequirement("jaarultimo: einde van 5 afgesloten boekjaren", year_ends=5)
+_LATEST_YEAR_END = PeriodRequirement("laatste jaareinde", year_ends=1)
 _DAILY_FIVE_YEARS = PeriodRequirement("dagelijks over 5 jaar tot de peildatum", series_years=5)
 
 
@@ -93,12 +91,12 @@ def _eur(  # noqa: PLR0913 — de catalogusvelden blijven expliciet
     definition: str,
     periods: PeriodRequirement,
     source: ExpectedSource,
-    obligation: Obligation,
+    required_periods: PeriodRequirement | None = None,
     *,
     sign: Sign = "vrij",
 ) -> Concept:
-    """Een bedrag in EUR (volle eenheden), zonder berekening; V* staat er voluit."""
-    return Concept(key, definition, "bedrag", "EUR", periods, source, obligation, sign=sign)
+    """Een bedrag in EUR (volle eenheden)."""
+    return Concept(key, definition, "bedrag", "EUR", periods, source, required_periods, sign=sign)
 
 
 _NN: Sign = "niet-negatief"
@@ -108,60 +106,29 @@ _P = _YEARS_AND_QUARTERS  # resultatenrekening en kasstroom
 _B = _YEAR_ENDS  # balans
 
 CATALOG: tuple[Concept, ...] = (
-    # Identiteit en kalender
-    Concept(
-        "identiteit",
-        "Onderneming, effect en notering: naam, ISIN, beurs, ticker en noteringsvaluta",
-        "tekst",
-        None,
-        _CURRENT,
-        "E",
-        "V",
-    ),
-    Concept(
-        "leverancierscode",
-        "Leverancierscode per notering (AD.AS), met geldigheid",
-        "tekst",
-        None,
-        _CURRENT,
-        "E",
-        "V",
-    ),
-    Concept(
-        "rapportagevaluta_standaard",
-        "Rapportagevaluta en verslaggevingsstandaard (EUR, IFRS-EU verwacht)",
-        "tekst",
-        None,
-        _PER_FISCAL_YEAR,
-        "D",
-        "V",
-    ),
-    Concept(
-        "boekjaarkalender",
-        "Boekjaarkalender: begin- en einddatum en aantal weken (52/53) per boekjaar en kwartaal",
-        "weken",
-        None,
-        _YEARS_AND_QUARTERS,
-        "D",
-        "V",
-    ),
     # Resultatenrekening
-    _eur("netto_omzet", "Netto-omzet (R)", _P, "E→D", "V", sign=_NN),
-    _eur("brutomarge", "Brutomarge", _P, "E→D", "O"),
-    _eur("bedrijfsresultaat_ifrs", "Bedrijfsresultaat volgens IFRS (EBIT)", _P, "E→D", "V"),
+    _eur("netto_omzet", "Netto-omzet (R)", _P, "E→D", _PER_FISCAL_YEAR, sign=_NN),
+    _eur("brutomarge", "Brutomarge", _P, "E→D", _PER_FISCAL_YEAR),
+    _eur(
+        "bedrijfsresultaat_ifrs",
+        "Bedrijfsresultaat volgens IFRS (EBIT)",
+        _P,
+        "E→D",
+        _PER_FISCAL_YEAR,
+    ),
     _eur(
         "underlying_bedrijfsresultaat",
         "Underlying bedrijfsresultaat (Ahold-definitie)",
         _P,
         "D",
-        "V",
+        _PER_FISCAL_YEAR,
     ),
     _eur(
         "afschrijvingen_amortisatie",
         "Afschrijvingen en amortisatie, inclusief gebruiksrechten (D&A), positief is last",
         _P,
         "E→D",
-        "V",
+        _PER_FISCAL_YEAR,
         sign=_NN,
     ),
     _eur(
@@ -169,39 +136,43 @@ CATALOG: tuple[Concept, ...] = (
         "Aandelengebaseerde beloning (SBC), positief is last",
         _P,
         "E→D",
-        "V",
+        _PER_FISCAL_YEAR,
         sign=_NN,
     ),
-    _eur("rentelasten_totaal", "Rentelasten, totaal, positief is last", _P, "E→D", "V", sign=_NN),
+    _eur(
+        "rentelasten_totaal",
+        "Rentelasten, totaal, positief is last",
+        _P,
+        "E→D",
+        _PER_FISCAL_YEAR,
+        sign=_NN,
+    ),
     _eur(
         "leaserente",
         "Leaserente: rentelast op leaseverplichtingen (IFRS 16), deel van de rentelasten; "
         "geen betaalde rente, positief is last",
         _P,
         "D",
-        "O",
         sign=_NN,
     ),
-    _eur("rentebaten", "Rentebaten", _P, "E→D", "O", sign=_NN),
+    _eur("rentebaten", "Rentebaten", _P, "E→D", _PER_FISCAL_YEAR, sign=_NN),
     _eur(
         "resultaat_voor_belasting",
         "Resultaat vóór belasting zoals gerapporteerd; bij Ahold exclusief het aandeel in "
         "het resultaat van joint ventures en deelnemingen",
         _P,
         "D",
-        "V",
+        _PER_FISCAL_YEAR,
     ),
-    _eur("belastinglast", "Belastinglast, positief is last", _P, "E→D", "V"),
+    _eur("belastinglast", "Belastinglast, positief is last", _P, "E→D", _PER_FISCAL_YEAR),
     _eur(
         "nettowinst_gewone_aandeelhouders",
         "Nettowinst toe te rekenen aan gewone aandeelhouders (NI)",
         _P,
         "E→D",
-        "V",
+        _PER_FISCAL_YEAR,
     ),
-    _eur(
-        "resultaat_beeindigde_activiteiten", "Resultaat uit beëindigde activiteiten", _P, "E→D", "O"
-    ),
+    _eur("resultaat_beeindigde_activiteiten", "Resultaat uit beëindigde activiteiten", _P, "E→D"),
     Concept(
         "eenmalige_posten",
         "Eenmalige posten: bijzondere waardeverminderingen, herstructurering, boekwinsten, "
@@ -210,8 +181,6 @@ CATALOG: tuple[Concept, ...] = (
         "EUR",
         _P,
         "D",
-        "V*",
-        "normalisatie van het resultaat",
     ),
     Concept(
         "wpa_verwaterd_underlying",
@@ -220,7 +189,6 @@ CATALOG: tuple[Concept, ...] = (
         "EUR",
         _P,
         "E",
-        "O",
     ),
     Concept(
         "wpa_ifrs",
@@ -229,27 +197,16 @@ CATALOG: tuple[Concept, ...] = (
         "EUR",
         _P,
         "D",
-        "O",
     ),
     # Kasstroom
-    _eur("operationele_kasstroom", "Operationele kasstroom (CFO)", _P, "E→D", "V"),
+    _eur("operationele_kasstroom", "Operationele kasstroom (CFO)", _P, "E→D", _PER_FISCAL_YEAR),
     _eur(
         "capex_totaal",
         "Capex totaal (materieel en immaterieel), positief is uitgave",
         _P,
         "E→D",
-        "V",
+        _PER_FISCAL_YEAR,
         sign=_NN,
-    ),
-    Concept(
-        "capex_onderhoud_groei",
-        "Capex gesplitst naar onderhoud/vervanging en groei, met definitie",
-        "bedrag",
-        "EUR",
-        _P,
-        "D/H",
-        "V*",
-        "A.5 onderhouds- en groeicapex",
     ),
     _eur(
         "leasebetalingen",
@@ -259,7 +216,7 @@ CATALOG: tuple[Concept, ...] = (
         "erin zit.",
         _P,
         "D",
-        "V",
+        _PER_FISCAL_YEAR,
         sign=_NN,
     ),
     Concept(
@@ -271,18 +228,23 @@ CATALOG: tuple[Concept, ...] = (
         "EUR",
         _P,
         "E→D",
-        "V*",
-        "Berekeningen met afzonderlijke leasehoofdsom",
         sign=_NN,
     ),
-    _eur("mutatie_werkkapitaal", "Mutatie werkkapitaal", _P, "E→D", "V"),
-    _eur("betaald_dividend", "Betaald dividend, positief is uitgave", _P, "E→D", "V", sign=_NN),
+    _eur("mutatie_werkkapitaal", "Mutatie werkkapitaal", _P, "E→D", _PER_FISCAL_YEAR),
+    _eur(
+        "betaald_dividend",
+        "Betaald dividend, positief is uitgave",
+        _P,
+        "E→D",
+        _PER_FISCAL_YEAR,
+        sign=_NN,
+    ),
     _eur(
         "inkoop_eigen_aandelen",
         "Netto inkoop eigen aandelen (inkoop min uitgifte), positief is uitgaand",
         _P,
         "E→D",
-        "V",
+        _PER_FISCAL_YEAR,
     ),
     _eur(
         "opname_schuld",
@@ -290,7 +252,6 @@ CATALOG: tuple[Concept, ...] = (
         "kortlopende schuld; positief is ontvangen kas",
         _P,
         "D",
-        "O",
         sign=_NN,
     ),
     _eur(
@@ -299,7 +260,6 @@ CATALOG: tuple[Concept, ...] = (
         "mutatie van kortlopende schuld; positief is betaalde kas",
         _P,
         "D",
-        "O",
         sign=_NN,
     ),
     _eur(
@@ -307,7 +267,6 @@ CATALOG: tuple[Concept, ...] = (
         "Vrije kasstroom volgens Ahold-definitie (controle tegen eigen berekening)",
         _P,
         "D",
-        "O",
     ),
     # Balans
     _eur(
@@ -315,7 +274,7 @@ CATALOG: tuple[Concept, ...] = (
         "Liquide middelen exclusief geblokkeerde kas, zoals in het kasstroomoverzicht (C)",
         _B,
         "E→D",
-        "V",
+        _YEAR_ENDS,
         sign=_NN,
     ),
     _eur(
@@ -323,7 +282,6 @@ CATALOG: tuple[Concept, ...] = (
         "Kortlopende beleggingen; niet vrij beschikbare kas",
         _B,
         "E+D",
-        "O",
         sign=_NN,
     ),
     _eur(
@@ -332,32 +290,30 @@ CATALOG: tuple[Concept, ...] = (
         "`bruto_schuld_totaal`.",
         _B,
         "E→D",
-        "V",
+        _YEAR_ENDS,
         sign=_NN,
     ),
-    _eur("leaseverplichtingen", "Leaseverplichtingen", _B, "E→D", "V", sign=_NN),
+    _eur("leaseverplichtingen", "Leaseverplichtingen", _B, "E→D", _YEAR_ENDS, sign=_NN),
     _eur(
         "bruto_schuld_totaal",
         "Bruto financiële schuld inclusief leaseverplichtingen, zoals de onderneming die als "
         "totaal publiceert (bijvoorbeeld 'Gross debt'); geen nettoschuld.",
         _B,
         "E",
-        "O",
         sign=_NN,
     ),
-    _eur("minderheidsbelangen", "Minderheidsbelangen", _B, "D", "V"),
-    _eur("voorraden", "Voorraden", _B, "E→D", "V", sign=_NN),
-    _eur("handelsvorderingen", "Handelsvorderingen", _B, "E→D", "V", sign=_NN),
-    _eur("schulden_aan_leveranciers", "Schulden aan leveranciers", _B, "E→D", "V", sign=_NN),
-    _eur("eigen_vermogen", "Eigen vermogen", _B, "E→D", "O"),
+    _eur("minderheidsbelangen", "Minderheidsbelangen", _B, "D", _LATEST_YEAR_END),
+    _eur("voorraden", "Voorraden", _B, "E→D", _YEAR_ENDS, sign=_NN),
+    _eur("handelsvorderingen", "Handelsvorderingen", _B, "E→D", _YEAR_ENDS, sign=_NN),
+    _eur("schulden_aan_leveranciers", "Schulden aan leveranciers", _B, "E→D", _YEAR_ENDS, sign=_NN),
+    _eur("eigen_vermogen", "Eigen vermogen", _B, "E→D"),
     _eur(
         "goodwill_mva_gebruiksrechten",
         "Goodwill, materiële vaste activa, gebruiksrechten",
         _B,
         "E+D",
-        "O",
     ),
-    _eur("pensioenverplichtingen", "Pensioenverplichtingen", _B, "D", "O"),
+    _eur("pensioenverplichtingen", "Pensioenverplichtingen", _B, "D", _LATEST_YEAR_END),
     Concept(
         "kredietfaciliteiten",
         "Kredietfaciliteiten, vervalschema en convenanten, met contractdefinitie",
@@ -365,8 +321,6 @@ CATALOG: tuple[Concept, ...] = (
         "EUR",
         _B,
         "D",
-        "V*",
-        "A.6 liquiditeitstoets bij krappe ruimte",
     ),
     # Aandelen, koers en dividend
     Concept(
@@ -380,7 +334,7 @@ CATALOG: tuple[Concept, ...] = (
             reference_date=True,
         ),
         "E→D",
-        "V",
+        _CURRENT,
         sign=_NN,
     ),
     Concept(
@@ -390,7 +344,7 @@ CATALOG: tuple[Concept, ...] = (
         None,
         _PER_FISCAL_YEAR,
         "D",
-        "V",
+        _PER_FISCAL_YEAR,
     ),
     Concept(
         "gewogen_gemiddeld_aantal_aandelen_verwaterd",
@@ -399,7 +353,7 @@ CATALOG: tuple[Concept, ...] = (
         None,
         _PER_FISCAL_YEAR,
         "D",
-        "V",
+        _PER_FISCAL_YEAR,
     ),
     Concept(
         "eigen_aandelen_andere_klassen",
@@ -408,7 +362,6 @@ CATALOG: tuple[Concept, ...] = (
         None,
         PeriodRequirement("jaarultimo: einde van 5 boekjaren", year_ends=5),
         "D",
-        "O",
     ),
     Concept(
         "splitsingen_kapitaalhandelingen",
@@ -417,7 +370,6 @@ CATALOG: tuple[Concept, ...] = (
         None,
         PeriodRequirement("reeks vanaf 2014", series_from=date(2014, 1, 1)),
         "E+D",
-        "V",
     ),
     Concept(
         "slotkoers",
@@ -430,7 +382,8 @@ CATALOG: tuple[Concept, ...] = (
             series_years=5,
         ),
         "E",
-        "V",
+        _CURRENT,
+        sign=_NN,
     ),
     Concept(
         "aangepaste_slotkoers",
@@ -439,7 +392,6 @@ CATALOG: tuple[Concept, ...] = (
         "EUR",
         _DAILY_FIVE_YEARS,
         "E",
-        "O",
     ),
     Concept(
         "dividend_per_aandeel",
@@ -449,7 +401,6 @@ CATALOG: tuple[Concept, ...] = (
         "EUR",
         PeriodRequirement("reeks vanaf 2016", series_from=date(2016, 1, 1)),
         "E+D",
-        "V",
     ),
     Concept(
         "dividend_inkoopbeleid",
@@ -458,7 +409,6 @@ CATALOG: tuple[Concept, ...] = (
         None,
         _CURRENT,
         "D",
-        "O",
     ),
     Concept(
         "adr_verhouding",
@@ -467,7 +417,6 @@ CATALOG: tuple[Concept, ...] = (
         None,
         _CURRENT,
         "D",
-        "O",
     ),
     # Onderbouwing van aannames
     Concept(
@@ -477,8 +426,6 @@ CATALOG: tuple[Concept, ...] = (
         "EUR",
         _P,
         "D",
-        "V*",
-        "kernaanname over omzet en marge",
     ),
     Concept(
         "vergelijkbare_omzetgroei",
@@ -487,7 +434,6 @@ CATALOG: tuple[Concept, ...] = (
         None,
         PeriodRequirement("de kwartalen van de laatste 2 afgesloten boekjaren", quarter_years=2),
         "D",
-        "O",
     ),
     Concept(
         "wisselkoers_eur_usd",
@@ -496,8 +442,6 @@ CATALOG: tuple[Concept, ...] = (
         None,
         _P,
         "D",
-        "V*",
-        "segmentvertaling naar EUR",
     ),
     Concept(
         "guidance",
@@ -507,7 +451,6 @@ CATALOG: tuple[Concept, ...] = (
         None,
         _CURRENT,
         "D",
-        "O",
     ),
     Concept(
         "consensusramingen",
@@ -516,6 +459,5 @@ CATALOG: tuple[Concept, ...] = (
         None,
         _CURRENT,
         "E",
-        "O",
     ),
 )
