@@ -33,7 +33,16 @@ def test_segmenttoelichting_levert_het_groepstotaal_per_boekjaar() -> None:
 
 
 @pytest.mark.parametrize(
-    "problem", ["som", "anker", "dubbel", "dubbel_met_herhaalde_kop", "onafgesloten"]
+    "problem",
+    [
+        "som",
+        "anker",
+        "dubbel",
+        "dubbel_met_herhaalde_kop",
+        "dubbel_met_lege_begincellen",
+        "lege_begincellen",
+        "onafgesloten",
+    ],
 )
 def test_onzekere_waarde_laat_de_getagde_feiten_intact(problem: str) -> None:
     document = json.loads(FIXTURE.read_text())
@@ -45,25 +54,28 @@ def test_onzekere_waarde_laat_de_getagde_feiten_intact(problem: str) -> None:
     block = document["facts"].pop(key)
     tagged = normalize("esef", json.dumps(document), "EUR").financials
     html = block["value"]
+    [prior] = [
+        table
+        for table in re.findall(r"<table\b.*?</table>", html, re.DOTALL)
+        if "3,320" in table and "3,331" in table
+    ]
     match problem:
         case "som":
             changed = html.replace("3,331", "3,332")
         case "anker":
             changed = html.replace("3,320", "3,340")
-        case "dubbel" | "dubbel_met_herhaalde_kop":
-            [table] = [
-                table
-                for table in re.findall(r"<table\b.*?</table>", html, re.DOTALL)
-                if "3,320" in table and "3,331" in table
+        case "dubbel":
+            changed = html + prior
+        case "dubbel_met_herhaalde_kop" | "dubbel_met_lege_begincellen":
+            [heading] = [
+                row for row in re.findall(r"<tr\b.*?</tr>", prior, re.DOTALL) if "€ million" in row
             ]
-            if problem == "dubbel_met_herhaalde_kop":
-                [heading] = [
-                    row
-                    for row in re.findall(r"<tr\b.*?</tr>", table, re.DOTALL)
-                    if "€ million" in row
-                ]
-                table = table.replace(heading, heading * 2, 1)
+            table = prior.replace(heading, heading * 2, 1)
+            if problem == "dubbel_met_lege_begincellen":
+                table = re.sub(r"(<tr\b[^>]*>)", r"\1<td></td>", table)
             changed = html + table
+        case "lege_begincellen":
+            changed = html.replace(prior, re.sub(r"(<tr\b[^>]*>)", r"\1<td></td>", prior))
         case "onafgesloten":
             changed = html + "<table>"
     assert changed != html
@@ -71,6 +83,10 @@ def test_onzekere_waarde_laat_de_getagde_feiten_intact(problem: str) -> None:
     output = normalize("esef", json.dumps(document), "EUR").financials
 
     assert tuple(item for item in output if item.concept != UNDERLYING) == tagged
-    assert [item.provider_key for item in output if item.concept == UNDERLYING] == (
-        [] if problem == "onafgesloten" else [CURRENT]
+    expected = {
+        "onafgesloten": {},
+        "lege_begincellen": {PRIOR: Decimal(3331000000), CURRENT: Decimal(3728000000)},
+    }.get(problem, {CURRENT: Decimal(3728000000)})
+    assert {item.provider_key: item.value for item in output if item.concept == UNDERLYING} == (
+        expected
     )

@@ -1135,29 +1135,24 @@ def underlying_operating_income(
         if not tables:
             return ()
         rounding = _esef_rounding(namespaces, facts)
-        matches: dict[date, list[FinancialObservation | None]] = {}
+        # Eerst per boekjaar de tabellen tellen die op het getagde bedrijfsresultaat passen.
+        candidates: dict[date, list[tuple[str, list[_TableRow], int]]] = {}
         for path, rows in tables:
-            heading_columns = {max(row) for row in rows if row.get(1, "").casefold() == "€ million"}
-            if not heading_columns:
-                continue
-            operating = [row for row in rows if row.get(1, "").casefold() in _OPERATING_LABELS]
+            operating = [row for row in rows if _label(row)[1] in _OPERATING_LABELS]
             years = [
                 anchor
                 for anchor in anchors
                 if any(_matches_operating(row, anchor, rounding) for row in operating)
             ]
             for anchor in years:
-                # Elke passende tabel telt één keer, ook als het groepstotaal onbruikbaar is.
-                matches.setdefault(anchor.provider_key, []).append(
-                    _underlying_total(anchor, path, rows, max(operating[0]))
-                    if len(years) == len(operating) == 1 and max(operating[0]) in heading_columns
-                    else None
-                )
+                candidates.setdefault(anchor.provider_key, []).append((path, rows, len(years)))
+        # Pas bij precies één kandidaat bepalen kop, laatste cel en som of er een waarde is.
         return tuple(
             item
             for anchor in anchors
-            if len(candidates := matches.get(anchor.provider_key, [])) == 1
-            and (item := candidates[0]) is not None
+            if len(found := candidates.get(anchor.provider_key, [])) == 1
+            and found[0][2] == 1
+            and (item := _underlying_total(anchor, found[0][0], found[0][1])) is not None
         )
     except Exception:  # een fout in het tekstblok raakt de getagde feiten nooit
         return ()
@@ -1198,7 +1193,7 @@ def _matches_operating(
     rounding: Mapping[str, Decimal | None],
 ) -> bool:
     group = max(row)
-    if group <= 1:
+    if group <= _label(row)[0]:
         return False
     total = _read_cell("", row[group], english=True)
     tagged_margin = rounding.get(anchor.source_path)
@@ -1209,17 +1204,30 @@ def _matches_operating(
     return abs(value.scaleb(6) - anchor.value) <= max(margin.scaleb(6), tagged_margin)
 
 
+def _label(row: _TableRow) -> tuple[int, str]:
+    """Kolom en tekst van de eerste niet-lege cel, in kleine letters; een lege rij: (0, "")."""
+    for column in sorted(row):
+        if text := row[column]:
+            return column, text.casefold()
+    return 0, ""
+
+
 def _underlying_total(
-    anchor: FinancialObservation, path: str, rows: list[_TableRow], group: int
+    anchor: FinancialObservation, path: str, rows: list[_TableRow]
 ) -> FinancialObservation | None:
-    underlying = [row for row in rows if row.get(1, "").casefold() in _UNDERLYING_LABELS]
-    if len(underlying) != 1:
+    operating = [row for row in rows if _label(row)[1] in _OPERATING_LABELS]
+    underlying = [row for row in rows if _label(row)[1] in _UNDERLYING_LABELS]
+    if len(operating) != 1 or len(underlying) != 1:
+        return None
+    group = max(operating[0])
+    if not any(_label(row)[1] == "€ million" and max(row) == group for row in rows):
         return None
     row = underlying[0]
-    if max(row) != group or len(row) < 3:
+    label = _label(row)[0]
+    if max(row) != group or group - label < 2:
         return None
     amounts = []
-    for column in sorted(row.keys() - {1}):
+    for column in sorted(column for column in row if column > label):
         cell = _read_cell("", row[column], english=True)
         if cell is None:
             return None
@@ -1234,7 +1242,7 @@ def _underlying_total(
         value=_whole(amounts[-1].scaleb(6)),
         unit="bedrag",
         currency=anchor.currency,
-        source_path=f"{path} {row[1]}",
+        source_path=f"{path} {row[label]}",
         period_start=anchor.period_start,
     )
 
