@@ -51,9 +51,10 @@ Andere tekstblokken, andere regels of segmentcijfers uit dit blok, en de documen
    de som is, geen tabel bij het getagde bedrijfsresultaat, twee passende tabellen.
 3. Een filing waarvan de laatste geslaagde import een lagere normalisatieversie heeft, wordt bij
    een gewone import binnen 30 dagen opnieuw opgehaald; een tweede import haalt niets op en geeft geen dubbele waarnemingen.
-4. Live bij Ahold vanaf een lege stack, zonder document: EODHD en ESEF importeren en de
-   boekjaarkalender 2020–2025 bevestigen. Bevestiging toont underlying 2021 = 3.331 en 2022 =
-   3.728 mln EUR met ESEF als bron, en een nieuw snapshot bevat underlying 2021.
+4. Live bij Ahold zonder document. De stack is bij aanvang leeg, afgezien van een eventueel
+   demo-aandeel. Importeer EODHD en ESEF en bevestig de boekjaarkalender 2020–2025.
+   Bevestiging toont underlying 2021 = 3.331 en 2022 = 3.728 mln EUR met ESEF als bron,
+   en een nieuw snapshot bevat underlying 2021.
 
 ## Beoordeelbare acceptatie
 
