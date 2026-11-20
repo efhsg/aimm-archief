@@ -211,6 +211,14 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 - [ ] **19. Beslissingen, revisies en forecasts** — sluit F6.2 en F6.3. Beslissingen, revisievergelijking en forecastevaluatie realiseren; afwijkingen waar onderbouwbaar verklaren volgens kennisborging, met behoud van oorspronkelijke verwachtingen.
 - [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. De geharmoniseerde MVP-criteria en volledig herstel toetsen met Ahold, Micron en gerichte fictieve gevallen. Daarna één doorloop F6.1–F6.5 met een oordeel per criterium.
 
+## Na de MVP
+
+- [ ] **Beoordeling door een beleggingsexpert** (20 november 2026) — de punten met status open
+  in de [beoordeling](evaluaties/beleggingsexpert.md): data-eisen naar gevoeligheid, catalogus
+  los van Ahold, methode terugschalen per geval, kasposten en aandelenaantallen, ROIC,
+  beslislog, positionering. Trigger: afsluiting van fase 6; de catalogus uiterlijk bij
+  opdracht 13, de kasposten zo mogelijk in opdracht 10.
+
 ## Nice-to-have — geen oplevervoorwaarde
 
 - [ ] Tolerantie tussen bronnen: de conflictlogica past de materialiteitsgrens uit `.claude/rules/workflow.md` toe, zodat een verschil tussen bronnen binnen de grens geen conflict geeft (bij Ahold: Q4 2025-bericht 18.404 tegenover EODHD 18.403 mln). Trigger: een volgend begrip met een document- en een EODHD-bron.
