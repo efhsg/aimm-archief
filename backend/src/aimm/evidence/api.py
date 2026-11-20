@@ -2930,9 +2930,13 @@ class Evidence:
     def report_current(
         self, listing_id: UUID, dataset: ReportDataset, source_id: str, now: datetime
     ) -> bool:
-        """De laatste geslaagde import van deze rapportage is jonger dan de actualiteitsregel."""
+        """De laatste geslaagde import is recent en gebruikt de huidige normalisatie."""
         last = _last_success(self._store.report_imports(listing_id, dataset), source_id)
-        return last is not None and now < last.fetched_at + REPORT_MAX_AGE
+        return (
+            last is not None
+            and (last.normalization_version or 0) >= REPORT_NORMALIZATION_VERSION
+            and now < last.fetched_at + REPORT_MAX_AGE
+        )
 
     def record_report(  # noqa: PLR0913 — de herkomstvelden blijven expliciet
         self,

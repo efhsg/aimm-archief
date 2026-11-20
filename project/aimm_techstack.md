@@ -181,10 +181,12 @@ per regio. Elke filing is een eigen dataset-eenheid met actualiteit per filing (
 zoals `fundamentals`). De ruwe ESEF-levering is het xBRL-JSON-bestand zonder tekstblokken:
 `documentInfo` en de numerieke feiten (circa 110 kB per filing), met de hash van de
 volledige download en de `package_url` van het originele rapportpakket, dat zelf niet
-wordt gedownload. Uitzondering: het tekstblok `ifrs-full:DisclosureOfEarningsPerShareExplanatory`
-blijft ongewijzigd in de levering (bij Ahold 175 kB, vooral ingebedde afbeeldingen); de
-normalisatie leidt daar het gewogen gemiddeld aantal aandelen uit af. Andere
-toelichtingen komen uit de documentpassages (F2.8).
+wordt gedownload. Twee tekstblokken blijven ongewijzigd in de levering. De normalisatie
+leidt het gewogen gemiddeld aantal aandelen af uit
+`ifrs-full:DisclosureOfEarningsPerShareExplanatory` en het underlying bedrijfsresultaat uit
+`ifrs-full:DisclosureOfEntitysReportableSegmentsExplanatory`. Andere toelichtingen komen uit
+de documentpassages (F2.8). Een gewone ESEF-import haalt een filing ook opnieuw op als de
+laatste geslaagde import een oudere normalisatieversie heeft.
 
 Back-up en herstel omvatten ook de ruwe data, genormaliseerde feiten en hun
 revisierelaties. Het lokale leespad wordt getest met geblokkeerde leverancierstoegang;

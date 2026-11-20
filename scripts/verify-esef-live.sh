@@ -94,7 +94,7 @@ run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" || fai
 begin "Teruglezen met geblokkeerd netwerk"
 run dc exec -T api python -c "$read_code" "$security_id" || fail "lezen exit $rc"
 expect "REQUESTS 0"
-expect_regex "^FILING $filing download-hash [0-9a-f]{64} normalisatieversie 5 "
+expect_regex "^FILING $filing download-hash [0-9a-f]{64} normalisatieversie 6 "
 expect_regex "^WAARDE $filing 2025-12-28 netto_omzet 92352(\\.0*)? $filing ifrs-full:Revenue "
 # Waarden van de eigenaartest, in miljoenen per einddatum.
 value() { expect_regex "^WAARDE $filing $1 $2 $3(\\.0*)? "; }
