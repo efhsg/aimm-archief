@@ -34,7 +34,18 @@ sessie (`/review-changes`).
    (Rf + bèta × ERP, elk met bron en peildatum), en het impliciete indexrendement op dezelfde
    peildatum is de vergelijking met het alternatief. Rf, ERP, bèta en indexrendement zijn
    invoer van de analist met bron, geen catalogusbegrip.
-4. **Rekengevallen.** De vijf voorbeelden van A.12 zijn de rekengevallen van opdracht 6. Steunt
+4. **Waarderingsmethoden** (besluit Erwin, 21 november). Eén regel in A, direct onder de
+   statustabel:
+   - **hoofdroute:** FCFE per blijvend aandeel (A.7 en A.8), voor V0 en P[H]. Wordt D[t] als
+     economische uitkeerbaarheid gebruikt, dan heet dat een capaciteitswaardering, naast het
+     feitelijke dividendbeleid (A.8);
+   - **FCFF:** vervalt voor Ahold, omdat de schuldpositie stabiel is. Het wordt pas gebouwd
+     bij een aandeel met een wezenlijk veranderende schuldpositie;
+   - **K/W en EV/EBITDA:** kruistoets en anker voor de verkoopprijs op H (herontwerp §6), nooit
+     gemiddeld met de hoofdroute (A.7). EV/EBITDA kiest één leasebasis: EV inclusief
+     leaseschuld bij EBITDA, of EV zonder leases bij EBITDA na leasekosten;
+   - **peers:** later, in opdracht 10; tot dan alleen de eigen historie.
+5. **Rekengevallen.** De vijf voorbeelden van A.12 zijn de rekengevallen van opdracht 6. Steunt
    een voorbeeld op een vervallen regel, dan staat dat in de tabel; het voorbeeld vervalt of
    krijgt een handberekening op de geldige regel.
 
@@ -52,7 +63,9 @@ de tekst van A.1–A.14.
    bestaat, of **nieuw**.
 3. "Historische ontwerpuitwerking" en "nog te harmoniseren" staan niet meer boven bijlage A.
 4. De k_e-regel verwijst naar rekenprotocol §1.1.
-5. Alle relatieve links in de gewijzigde bestanden wijzen naar een bestaand bestand en anker.
+5. De methoderegel noemt hoofdroute, FCFF, K/W, EV/EBITDA met leasebasis en peers, elk met
+   een bron in A, het rekenprotocol of het herontwerp.
+6. Alle relatieve links in de gewijzigde bestanden wijzen naar een bestaand bestand en anker.
 
 ## Beoordeelbare acceptatie
 

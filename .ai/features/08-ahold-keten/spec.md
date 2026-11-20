@@ -25,7 +25,19 @@ en reden. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een koopadvi
    - het **alternatief**: het impliciete langetermijnrendement van een benoemde index op
      dezelfde peildatum, met bron;
    - het beslisprofiel: q_basis 10%, q_mild met motivatie en het ernstige stresspad.
-2. **Live-proef** `scripts/verify-ahold-keten-live.sh`, opgenomen in `verify-select.sh`. Ze
+2. **Historische multiples als kruistoets** (methoderegel van opdracht 5). Een zuivere
+   functie in `aimm.analytics` rekent per afgesloten boekjaar uit het snapshot:
+   - K/W = slotkoers op de laatste handelsdag tot en met het boekjaareinde ÷
+     `wpa_verwaterd_underlying`;
+   - EV/EBITDA met leaseschuld in EV: (slotkoers × `aandelen_uitstaand` +
+     `bruto_schuld_totaal` − `liquide_middelen` − `kortlopende_beleggingen` +
+     `minderheidsbelangen`) ÷ (`bedrijfsresultaat_ifrs` + `afschrijvingen_amortisatie`);
+   - dezelfde twee bij P0 op het laatste boekjaar, en de impliciete multiples van P[H] in de
+     basis.
+   Ontbreekt een gegeven, dan krijgt dat jaar geen multiple met de naam van het begrip;
+   nooit nul. `aimm analyse toon` laat de reeks, de bandbreedte en de multiples bij P0 en
+   P[H] zien.
+3. **Live-proef** `scripts/verify-ahold-keten-live.sh`, opgenomen in `verify-select.sh`. Ze
    volgt `verify-ahold-aanvullen-live.sh` tot en met het snapshot in een leeg wegwerpproject
    en voert daarna uit:
    - `aimm analyse run` met het Ahold-aannamebestand, gevolgd door `aimm analyse toon`;
@@ -34,10 +46,11 @@ en reden. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een koopadvi
    - het aantal imports en leveranciersleveringen in Evidence vóór en na die stap;
    - een aannamebestand dat naar een begrip zonder snapshotwaarde verwijst (bijvoorbeeld een
      open conflict).
-3. **Verslag** in `implementation/report.md`: de `toon`-uitvoer, de kernaannames in één tabel,
+4. **Verslag** in `implementation/report.md`: de `toon`-uitvoer, de kernaannames in één tabel,
    de omgekeerde toets, IRR basis naast het indexrendement, de kruistoets zonder
-   multiple-expansie, en een lijst van invoer die nu een aanname is maar uit een bron zou
-   moeten komen. Die lijst is de invoer voor de gegevenslijst van opdracht 10.
+   multiple-expansie, de multiples van P[H] tegenover de eigen vijfjaarsbandbreedte, en een
+   lijst van invoer die nu een aanname is maar uit een bron zou moeten komen. Die lijst is de
+   invoer voor de gegevenslijst van opdracht 10.
 
 ## Buiten deze opdracht
 
@@ -53,13 +66,17 @@ importwijzigingen. Een gevonden datatekort wordt een todo-regel.
 3. `toon` laat de peildatum van het snapshot en de koersdatum van P0 zien.
 4. Het aannamebestand met de ontbrekende verwijzing geeft geen run, noemt de verwijzing en
    eindigt niet met een nul of een uitkomst.
-5. Het verslag bevat de vijf onderdelen van Resultaat 3.
+5. Het verslag bevat de zes onderdelen van Resultaat 4.
+6. De multiplefunctie geeft bij een handberekend klein geval de verwachte K/W en EV/EBITDA,
+   en bij een ontbrekend begrip geen multiple voor dat jaar.
 
 ## Beoordeelbare acceptatie
 
 - Een analist kan per kernaanname zien waarop ze rust en wanneer ze omslaat, zonder het
   gesprek van de bouwsessie.
 - Geen kernaanname leunt alleen op guidance of consensus; die zijn een anker, geen keuze.
+- Wijkt een multiple van P[H] buiten de eigen bandbreedte af, dan noemt `aannames.md` de
+  reden; multiples worden nooit met V0 gemiddeld.
 
 ## Beschermde invarianten
 
@@ -70,6 +87,6 @@ importwijzigingen. Een gevonden datatekort wordt een todo-regel.
 ## Acceptatietest eigenaar
 
 1. De agent draait `scripts/verify-ahold-keten-live.sh` op de branchcode, met de sleutels uit
-   de `.env` van de worktree. Verwacht: exit 0 en het verslag van Resultaat 3.
+   de `.env` van de worktree. Verwacht: exit 0 en het verslag van Resultaat 4.
 2. Erwin leest `aannames.md` en de `toon`-uitvoer. Verwacht: hij kan per kernaanname zeggen of
    hij het ermee eens is.
