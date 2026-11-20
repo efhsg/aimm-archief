@@ -31,11 +31,19 @@ def request(path="", data=None):
     with urllib.request.urlopen(req, timeout=60) as answer:
         return json.load(answer)
 
+# Kenmerken van het demo-aandeel van `aimm seed` (DEMO_SECURITY in use_cases.py).
+DEMO = {"is_fictitious": True, "company_name": "AIMM Demo", "name": "AIMM Demo-aandeel",
+        "symbol": "AIMM-DEMO", "exchange": "DEMO", "currency": "EUR"}
 if sys.argv[1:] == ["controleer-start"]:
-    count = len(request())
-    print("Aandelen vóór aanmaken Ahold:", count, flush=True)
-    if count != 0:
-        sys.exit("Het wegwerpproject moet leeg zijn")
+    securities = request()
+    demo = [s for s in securities if all(s.get(k) == v for k, v in DEMO.items())]
+    if not securities:
+        print("STARTSITUATIE leeg", flush=True)
+    elif len(securities) == 1 and demo:
+        print("STARTSITUATIE alleen demo-aandeel", demo[0]["id"], flush=True)
+    else:
+        sys.exit("STARTSITUATIE ongeldig: %d aandelen, %d demo; alleen leeg of het "
+                 "demo-aandeel is toegestaan" % (len(securities), len(demo)))
     sys.exit(0)
 
 if len(sys.argv) == 1:
