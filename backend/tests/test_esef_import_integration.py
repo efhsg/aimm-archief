@@ -538,6 +538,43 @@ def test_gewone_import_haalt_segmentblok_op_bij_oudere_normalisatie_zonder_dubbe
     assert _rows(test_database_url) == rows
 
 
+def test_afwijkende_lei_in_segmentblok_laat_getagd_bedrijfsresultaat_intact(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    document = json.loads(SEGMENT_FIXTURE.read_bytes())
+    [segment] = [
+        fact
+        for fact in document["facts"].values()
+        if fact["dimensions"]["concept"] == SEGMENT_BLOCK
+    ]
+    segment["dimensions"]["entity"] = f"scheme:{LEI}"
+    fake = FakeRegister()
+    fake.add(register_filing("4415", "2023-01-01"), json.dumps(document).encode())
+    ids = _security(runtime, "724500C9GNBV20UYRX36")
+
+    imported = _import(runtime, fake, ids[0])
+
+    assert _outcomes(imported) == [("4415", "published")]
+    with runtime.evidence() as evidence:
+        content = evidence.reports(ids[1], "esef")
+    assert [(item.concept, item.provider_key, item.value) for item in content.financials] == [
+        ("bedrijfsresultaat_ifrs", date(2022, 1, 2), Decimal(3320000000)),
+        ("bedrijfsresultaat_ifrs", date(2023, 1, 1), Decimal(3768000000)),
+    ]
+    record = imported[0].record
+    assert record is not None and record.delivery_id is not None
+    engine = create_engine(test_database_url, hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            saved = connection.execute(
+                text("SELECT payload FROM evidence.deliveries WHERE id = :id"),
+                {"id": record.delivery_id},
+            ).scalar_one()
+    finally:
+        engine.dispose()
+    assert saved == document
+
+
 def test_onbereikbaar_register_en_mislukte_download_zijn_geen_geslaagde_import(
     runtime: Runtime, test_database_url: str
 ) -> None:

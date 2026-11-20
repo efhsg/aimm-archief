@@ -657,17 +657,20 @@ def _esef(payload: object, _: str) -> NormalizedFacts:
     facts = _object(payload, "facts", "facts")
     tagged: list[TaggedFact] = []
     nil: list[FactKey] = []
+    tagged_leis: set[str] = set()
     for fact_id, raw in facts.items():
         fact = _esef_fact(namespaces, f"facts.{fact_id}", raw)
         if isinstance(fact, TaggedFact):
             tagged.append(fact)
+            if isinstance(raw, dict) and isinstance(entity := raw["dimensions"].get("entity"), str):
+                tagged_leis.add(entity.rpartition(":")[2])
         elif fact is not None:
             nil.append(fact)
     financials = tagged_financials(tagged, IFRS_ESEF, nil)
     return NormalizedFacts(
         financials=financials
         + weighted_shares(namespaces, facts)
-        + underlying_operating_income(namespaces, facts, financials)
+        + underlying_operating_income(namespaces, facts, financials, tagged_leis)
     )
 
 
@@ -767,6 +770,15 @@ def esef_retained_block(namespaces: object, concept: object) -> bool:
         isinstance(namespaces, dict)
         and isinstance(concept, str)
         and _ifrs_name(namespaces, concept) in (_EPS_BLOCK, _SEGMENT_BLOCK)
+    )
+
+
+def esef_segment_block(namespaces: object, concept: object) -> bool:
+    """De segmenttoelichting hoort alleen bij de afleiding uit het tekstblok."""
+    return (
+        isinstance(namespaces, dict)
+        and isinstance(concept, str)
+        and _ifrs_name(namespaces, concept) == _SEGMENT_BLOCK
     )
 
 
@@ -1108,6 +1120,7 @@ def underlying_operating_income(
     namespaces: Mapping[str, object],
     facts: Mapping[str, object],
     financials: Sequence[FinancialObservation],
+    tagged_leis: set[str],
 ) -> tuple[FinancialObservation, ...]:
     """Koppel een segmenttabel aan een getagd boekjaar en controleer het groepstotaal."""
     try:
@@ -1116,29 +1129,28 @@ def underlying_operating_income(
             for item in financials
             if item.concept == "bedrijfsresultaat_ifrs" and item.currency == "EUR"
         ]
-        if not anchors:
+        if not anchors or len(tagged_leis) != 1:
             return ()
-        tables = _segment_tables(namespaces, facts)
+        tables = _segment_tables(namespaces, facts, next(iter(tagged_leis)))
         if not tables:
             return ()
         rounding = _esef_rounding(namespaces, facts)
         matches: dict[date, list[FinancialObservation | None]] = {}
         for path, rows in tables:
-            headings = [row for row in rows if row.get(1, "").casefold() == "€ million"]
-            if len(headings) != 1:
+            heading_columns = {max(row) for row in rows if row.get(1, "").casefold() == "€ million"}
+            if not heading_columns:
                 continue
-            group = max(headings[0])
             operating = [row for row in rows if row.get(1, "").casefold() in _OPERATING_LABELS]
             years = [
                 anchor
                 for anchor in anchors
-                if any(_matches_operating(row, group, anchor, rounding) for row in operating)
+                if any(_matches_operating(row, anchor, rounding) for row in operating)
             ]
             for anchor in years:
-                # Ook een tabel die bij meerdere boekjaren past telt mee als kandidaat.
+                # Elke passende tabel telt één keer, ook als het groepstotaal onbruikbaar is.
                 matches.setdefault(anchor.provider_key, []).append(
-                    _underlying_total(anchor, path, rows, group)
-                    if len(years) == len(operating) == 1
+                    _underlying_total(anchor, path, rows, max(operating[0]))
+                    if len(years) == len(operating) == 1 and max(operating[0]) in heading_columns
                     else None
                 )
         return tuple(
@@ -1152,7 +1164,7 @@ def underlying_operating_income(
 
 
 def _segment_tables(
-    namespaces: Mapping[str, object], facts: Mapping[str, object]
+    namespaces: Mapping[str, object], facts: Mapping[str, object], lei: str
 ) -> list[tuple[str, list[_TableRow]]]:
     tables: list[tuple[str, list[_TableRow]]] = []
     for raw in facts.values():
@@ -1163,7 +1175,9 @@ def _segment_tables(
         if (
             not _TEXT_ASPECTS.issuperset(dimensions)
             or not isinstance(concept, str)
-            or _ifrs_name(namespaces, concept) != _SEGMENT_BLOCK
+            or not esef_segment_block(namespaces, concept)
+            or not isinstance(entity := dimensions.get("entity"), str)
+            or entity.rpartition(":")[2] != lei
             or not isinstance(period, str)
             or not isinstance(html := raw.get("value"), str)
         ):
@@ -1180,11 +1194,11 @@ def _segment_tables(
 
 def _matches_operating(
     row: _TableRow,
-    group: int,
     anchor: FinancialObservation,
     rounding: Mapping[str, Decimal | None],
 ) -> bool:
-    if group <= 1 or max(row) != group:
+    group = max(row)
+    if group <= 1:
         return False
     total = _read_cell("", row[group], english=True)
     tagged_margin = rounding.get(anchor.source_path)

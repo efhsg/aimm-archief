@@ -32,7 +32,9 @@ def test_segmenttoelichting_levert_het_groepstotaal_per_boekjaar() -> None:
         assert item.source_path.endswith(f"tabel {table} Underlying operating income (loss)")
 
 
-@pytest.mark.parametrize("problem", ["som", "anker", "dubbel", "onafgesloten"])
+@pytest.mark.parametrize(
+    "problem", ["som", "anker", "dubbel", "dubbel_met_herhaalde_kop", "onafgesloten"]
+)
 def test_onzekere_waarde_laat_de_getagde_feiten_intact(problem: str) -> None:
     document = json.loads(FIXTURE.read_text())
     [key] = [
@@ -48,12 +50,19 @@ def test_onzekere_waarde_laat_de_getagde_feiten_intact(problem: str) -> None:
             changed = html.replace("3,331", "3,332")
         case "anker":
             changed = html.replace("3,320", "3,340")
-        case "dubbel":
+        case "dubbel" | "dubbel_met_herhaalde_kop":
             [table] = [
                 table
                 for table in re.findall(r"<table\b.*?</table>", html, re.DOTALL)
                 if "3,320" in table and "3,331" in table
             ]
+            if problem == "dubbel_met_herhaalde_kop":
+                [heading] = [
+                    row
+                    for row in re.findall(r"<tr\b.*?</tr>", table, re.DOTALL)
+                    if "€ million" in row
+                ]
+                table = table.replace(heading, heading * 2, 1)
             changed = html + table
         case "onafgesloten":
             changed = html + "<table>"

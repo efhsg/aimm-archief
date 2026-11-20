@@ -31,7 +31,7 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportReference,
 )
-from aimm.evidence.normalization import esef_mapped, esef_retained_block
+from aimm.evidence.normalization import esef_mapped, esef_retained_block, esef_segment_block
 
 PROVIDER = "esef"
 GLEIF_URL = "https://api.gleif.org/api/v1"
@@ -141,7 +141,8 @@ class EsefSource:
             {
                 entity.rpartition(":")[2]
                 for fact in facts.values()
-                if isinstance(entity := _field(fact, "dimensions", "entity"), str)
+                if not esef_segment_block(namespaces, _field(fact, "dimensions", "concept"))
+                and isinstance(entity := _field(fact, "dimensions", "entity"), str)
             }
         )
         payload = {"documentInfo": document.get("documentInfo"), "facts": facts}
