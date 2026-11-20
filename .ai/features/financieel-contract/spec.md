@@ -1,78 +1,72 @@
-# Financieel contract en methodeset voor Ahold (opdracht 5)
+# Financieel contract voor de rekenkern (opdracht 5)
 
-**Doel:** vóór de eerste financiële code staat er één geldig, geversioneerd financieel contract
-en een kleine methodeset voor Ahold. De rekenkern van opdracht 6 bouwt daar direct op, zonder
-vervallen regels uit bijlage A.
-**Vereiste kwaliteit:** elke definitie, formule en tolerantie is herleidbaar tot een benoemde
-bron met vindplaats. Elk controlevoorbeeld heeft een uitkomst die onafhankelijk is berekend,
-dus niet door code die later in AIMM komt. Wat niet geharmoniseerd is, heet open, niet geldig.
+**Doel:** vóór de eerste financiële code staat op één scherm welke rekenregels van bijlage A
+gelden en welke skillfunctie ze uitvoert. Opdracht 6 bouwt daar direct op, zodat Ahold snel
+een eerste volledige doorrekening krijgt.
+**Vereiste kwaliteit:** elke geldige regel noemt zijn bron; wat niet geregeld is, heet open.
+Geen nieuwe methode, alleen een keuze uit wat er al ligt.
 **Aanleiding:** [MVP bijlage A](../../../project/aimm_mvp.md#bijlage-a--financieel-reken--en-besliscontract)
-is sinds MVP 1.9 historisch (contractversie 1.0, `$aandeel` 2.5.21). Daarna kwamen het
-[methodebesluit](../../../project/aimm_mvp.md#eén-financieel-contract) (29 oktober), het
-[herontwerp kwaliteit en prijs](../../../project/price_quality_analysis/herontwerp_kwaliteit_prijs.md)
-en de [specificatie kwaliteit en prijs](../../../project/price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md)
-(2 november). Die laatste neemt het rekenwerk van skill 3.57.2 over, maar niet de beslisregels.
-Het Ahold-snapshot bestaat sinds 20 november.
-**Sluit:** F3.1 deels; de inhoudelijke beoordeling blijft open tot de beoordelaar klaar is.
-**Cyclus:** alleen Markdown. Een agentsessie werkt direct op `main`; review door een andere
-sessie (`/review-changes`). Geen lus van PromptManager.
+heet sinds MVP 1.9 historisch. De methode is uitgewerkt, maar er bestaat nog geen enkele
+waardering. Daarom vervallen de methodeset in losse bestanden, de gegevenslijst en het
+beoordelingspakket uit de eerste versie van deze spec (besluit Erwin, 21 november). Wat
+Ahold echt nodig heeft, blijkt uit de eerste doorrekening.
+**Sluit:** F3.1 deels. **Cyclus:** alleen Markdown, direct op `main`; review door een andere
+sessie (`/review-changes`).
 
 ## Resultaat
 
-1. **Bronset vastleggen.** Bijlage A noemt de bronset met versie en datum: het herontwerp, de
-   specificatie, en skill `aandeel` 3.57.2 (`/opt/dev/aim/naslag/aandeel-3.57.2-export.zip`,
-   sha256 `ccf7b8161904d039…`; [referenties](../../../project/price_quality_analysis/skill/LEESMIJ.md)).
-   Is er een nieuwere skill, dan vraagt de agent die op bij Erwin en neemt hij hem niet stilzwijgend op.
-2. **Bijlage A wordt contractversie 2.0.** Bijlage A wordt herschreven tot het geldige contract.
-   Bovenaan staat één tabel met per oud onderdeel (A.1–A.14 en de tabel in hoofdstuk 4) of het
-   behouden, gewijzigd of vervallen is, met reden en bron. Wat het herontwerp anders regelt,
-   vervalt in A (bijvoorbeeld de koopzones van A.10). Kwaliteits- en prijsoordelen blijven bij het
-   herontwerp; het contract bevat het rekenwerk en de invoer die de rekenkern nodig heeft.
-3. **Methodeset in `project/methoden/`.** Er komt één bestand per methode die Ahold nodig heeft,
-   en niet meer: jaarbrug (winst, kas, schuld en aandelen), liquiditeit en waarde (economische
-   waarde, verkoopwaarde op H, persoonlijke koopgrens). Elk bestand heeft de zes onderdelen uit
-   [kennisborging](../../../project/aimm_kennisborging.md#kleine-versieerbare-methodeset).
-4. **Controlevoorbeelden.** Per methode één klein fictief voorbeeld en één grens- of faalgeval,
-   met invoer, verwachte uitkomst, eenheid en tolerantie. De verwachte uitkomst komt uit een
-   handberekening (rekenstappen in het bestand) of uit een externe referentie met vindplaats.
-5. **Gegevenslijst bevestigen.** Één tabel koppelt elke invoer van de methodeset aan een begrip in
-   catalogusversie 13, met V of O, of noemt de invoer een aanname van de analist. Een verschil
-   met de catalogus wordt een taak in de [todo](../../../project/aimm_todo.md), geen
-   cataloguswijziging in deze opdracht.
-6. **Beoordelingspakket.** Één pagina voor de beoordelaar: wat beoordeeld wordt (methodeset en
-   Ahold-snapshot), de vragen en waar de bevindingen komen. Erwin regelt de beoordelaar.
+1. **Statustabel bovenaan bijlage A, contractversie 2.0.** De statusregel "historische
+   ontwerpuitwerking" maakt plaats voor de bronset: skill `aandeel` 3.57.2
+   (`/opt/dev/aim/naslag/aandeel-3.57.2-export.zip`, sha256
+   `ccf7b8161904d0399d4f3e0eff58b5c8399f9fbd91d7cea4524821eb5ba23f44`), het
+   [herontwerp](../../../project/price_quality_analysis/herontwerp_kwaliteit_prijs.md) en de
+   [specificatie](../../../project/price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md).
+   Daaronder één tabel met per onderdeel A.1–A.14: **geldig**, **gewijzigd** of **vervallen**,
+   de reden in één zin en, bij gewijzigd, waar het nu staat. Beslisregels en koopzones
+   vervallen (herontwerp §6; specificatie, "Niet overnemen in het rapport"); het rekenwerk
+   blijft. De tekst van A.1–A.14 blijft staan.
+2. **Kolom uitvoering.** Per geldige of gewijzigde formulegroep: de functie uit de export die
+   opdracht 6 overneemt (`bestand.py:functie`, volgens de
+   [hergebruiktabel](../../../project/price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md#bijlage-hergebruik-uit-de-skill)),
+   of **nieuw** als er geen is.
+3. **Kapitaalkosten en alternatief.** Eén regel in A: k_e volgt
+   [rekenprotocol §1.1](../../../project/price_quality_analysis/skill/rekenprotocol.md#11-ke-bepalen)
+   (Rf + bèta × ERP, elk met bron en peildatum), en het impliciete indexrendement op dezelfde
+   peildatum is de vergelijking met het alternatief. Rf, ERP, bèta en indexrendement zijn
+   invoer van de analist met bron, geen catalogusbegrip.
+4. **Rekengevallen.** De vijf voorbeelden van A.12 zijn de rekengevallen van opdracht 6. Steunt
+   een voorbeeld op een vervallen regel, dan staat dat in de tabel; het voorbeeld vervalt of
+   krijgt een handberekening op de geldige regel.
 
 ## Buiten deze opdracht
 
-Code, catalogus- of schemawijzigingen, profielen, de kwaliteitsdiensten van de specificatie en
-de proefset.
+Code, catalogus en schema; aparte methodebestanden; de gegevenslijst (volgt uit de eerste
+Ahold-doorrekening, opdracht 10); het beoordelingspakket (na opdracht 8); het herschrijven van
+de tekst van A.1–A.14.
 
 ## Meetbare acceptatie
 
-1. Bijlage A heeft contractversie 2.0, de bronset met hash, en de tabel oud → nieuw dekt elk
-   oud onderdeel.
-2. Het woord "historisch" of "nog te harmoniseren" staat niet meer boven een geldig onderdeel.
-3. Elk methodebestand heeft alle zes onderdelen uit kennisborging.
-4. Elk controlevoorbeeld heeft invoer, uitkomst, eenheid, tolerantie en herkomst van de uitkomst.
-5. Elke invoer van de methodeset staat in de gegevenslijst; elk V-begrip van catalogus 13 is
-   gebruikt door een methode of genoemd als verschil.
-6. Alle relatieve links in de gewijzigde bestanden wijzen naar een bestaand bestand en anker.
+1. Bijlage A begint met contractversie 2.0, de bronset met de volledige hash en de
+   statustabel; elk onderdeel A.1–A.14 staat er precies één keer in.
+2. Elke geldige of gewijzigde formulegroep heeft een uitvoering: een functie die in de export
+   bestaat, of **nieuw**.
+3. "Historische ontwerpuitwerking" en "nog te harmoniseren" staan niet meer boven bijlage A.
+4. De k_e-regel verwijst naar rekenprotocol §1.1.
+5. Alle relatieve links in de gewijzigde bestanden wijzen naar een bestaand bestand en anker.
 
 ## Beoordeelbare acceptatie
 
-- Een analist kan elk voorbeeld met pen en rekenmachine narekenen.
-- Geen formule leunt alleen op de skill; elke formule heeft een vakbron of een gemotiveerde keuze.
+- De bouwer van opdracht 6 bepaalt uit de tabel alleen welke regel hij bouwt en welke functie
+  hij overneemt, zonder andere documenten te lezen.
 
 ## Beschermde invarianten
 
 - Geen code, catalogus of migratie wijzigt.
-- Vervallen regels verdwijnen niet stilzwijgend: de tabel oud → nieuw noemt ze.
-- De gebruikersnorm blijft uit het beslisprofiel komen (10% voor Erwin); de rekenkern kiest geen
-  standaardwaarden.
+- Vervallen regels verdwijnen niet stilzwijgend: de tabel noemt ze.
+- De gebruikersnorm komt uit het beslisprofiel (10% voor Erwin); de rekenkern kiest geen
+  standaardwaarden, ook geen standaard-k_e.
 
 ## Acceptatietest eigenaar
 
-1. Erwin leest de tabel oud → nieuw en rekent één voorbeeld na met de stappen in het bestand.
-   Verwacht: dezelfde uitkomst binnen de tolerantie.
-2. Erwin geeft het beoordelingspakket aan de beoordelaar. F3.1 blijft open tot de bevindingen
-   zijn verwerkt.
+1. Erwin leest de statustabel. Verwacht: hij herkent elk vervallen onderdeel als bewust
+   vervallen.
