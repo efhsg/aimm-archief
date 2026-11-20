@@ -15,14 +15,26 @@ of uit A.12, nooit uit de nieuwe code. De kern kiest geen enkele standaardwaarde
 ## Resultaat
 
 1. **Module `aimm.analytics`** volgens [ARCHITECTURE → Securities](../../../ARCHITECTURE.md#securities),
-   nu alleen `contracts.py` en `calculation.py`: geen database, FastAPI, netwerk of klok.
+   nu alleen `contracts.py` en drie rekenlagen: geen database, FastAPI, netwerk of klok.
    Een import-linter-contract bewaakt dat; geen andere module importeert haar nog.
+   - `projection.py`: de jaarbrug (A.4–A.6). Per jaar levert ze alle grootheden die een
+     waarderingsmethode kan vragen: FCFE en D[t], en ook NOPAT, operationele cashbelasting,
+     D&A, capex, ΔWC, EBITDA, schuld, cash en aandelen. Een nieuwe methode verandert de
+     jaarbrug dus niet;
+   - `valuation.py`: één functie per methode, met dezelfde paden en voeten als invoer en
+     TV, P[N], V0 en P[H] als uitvoer. Een `match` op de methodevelden kiest de functie; geen
+     register, basisklasse of formule in configuratie;
+   - `returns.py`: IRR, M(q), deelgrenzen, blokkades en de kruistoetsen, op D[t] en P[H],
+     los van de methode die ze opleverde.
 2. **Invoer en uitvoer als getypeerde objecten** (`Decimal` voor bedragen):
    - invoer: P0, H, N (N ≥ H), openingsstand (cash, bruto schuld, aandelen, werkkapitaal),
      vier scenario's (negatief, mild, basis, positief) met volledige jaarpaden voor de
      velden van A.4, terminale aannames (g, R_E, k_e terminaal, cashbeloningsratio), k_e met
      Rf, bèta en ERP, en het beslisprofiel (q_basis, q_mild, ernstig stresspad, eventueel L
-     of m). Een ontbrekend verplicht veld is een fout met veldnaam, geen nul;
+     of m). Twee verplichte methodevelden: `kasstroombasis: Literal["fcfe"]` en
+     `eindfase: Literal["perpetuiteit"]` (methoderegel van opdracht 5). Een ontbrekend
+     verplicht veld is een fout met veldnaam, geen nul;
+   - de methode staat in elke uitvoer;
    - uitvoer per scenario: jaarbrug, liquiditeitsstatus per jaar (A.6, alleen jaarstanden,
      met het label "tussentijdse liquiditeit niet vastgesteld"), TV, P[N], V0, P[H], M(q),
      IRR bij P0, deelgrenzen, de bindende of blokkerende voorwaarde en de aansluitcontroles
@@ -39,8 +51,8 @@ of uit A.12, nooit uit de nieuwe code. De kern kiest geen enkele standaardwaarde
 
 ## Buiten deze opdracht
 
-Opslag, CLI, HTTP en schermen (opdracht 7 en later); FCFF-route en multiples als
-hoofdroute; tussentijdse liquiditeit per kwartaal; convenanten; gewogen scenario's als de
+Opslag, CLI, HTTP en schermen (opdracht 7 en later); de waarderingsfuncties voor FCFF en
+exitmultiple (de jaarbrug levert hun grootheden wel); tussentijdse liquiditeit per kwartaal; convenanten; gewogen scenario's als de
 statustabel ze niet geldig noemt; een advieslabel.
 
 ## Meetbare acceptatie
@@ -51,17 +63,24 @@ statustabel ze niet geldig noemt; een advieslabel.
 2. Per regel één faalgeval met handberekende of benoemde uitkomst: negatieve cash blokkeert
    de koopgrens; k_e terminaal ≤ g geeft een ongeldige eindfase; N < H wordt geweigerd; een
    ontbrekend scenario of jaarpad wordt geweigerd.
-3. Invarianten als test: alleen H wijzigen laat V0 gelijk (A.12 voorbeeld 3); alleen P0
-   wijzigen laat jaarbrug, P[H] en V0 gelijk; alleen q wijzigen laat V0 en P[H] gelijk.
-4. De omgekeerde toets rekent terug: met de gevonden groei is V0 gelijk aan P0 binnen de
+3. Invarianten als test, geparametriseerd over elke methodecombinatie in de `Literal`s, zodat
+   een nieuwe methode ze vanzelf moet halen: alleen H wijzigen laat V0 gelijk (A.12
+   voorbeeld 3); alleen P0 wijzigen laat jaarbrug, P[H] en V0 gelijk; alleen q wijzigen laat
+   V0 en P[H] gelijk.
+4. De jaarbrug van A.12 voorbeeld 1 levert ook NOPAT, EBITDA en de FCFF-componenten, met
+   handberekende waarden.
+5. De omgekeerde toets rekent terug: met de gevonden groei is V0 gelijk aan P0 binnen de
    tolerantie. De kruistoets zonder multiple-expansie geeft bij een handberekend klein geval
    de verwachte P[H].
-5. `sh scripts/check.sh` slaagt, met het nieuwe import-linter-contract.
+6. `sh scripts/check.sh` slaagt, met het nieuwe import-linter-contract.
 
 ## Beoordeelbare acceptatie
 
-- Elke functie in `calculation.py` noemt in één regel het onderdeel van A dat ze uitvoert.
-- Geen defaultwaarde in een invoerobject.
+- Elke rekenfunctie noemt in één regel het onderdeel van A dat ze uitvoert.
+- Geen defaultwaarde in een invoerobject, ook niet voor de methodevelden.
+- Een nieuwe methode vraagt alleen een waarde in de `Literal`, één functie in
+  `valuation.py` en haar rekengevallen; `projection.py` en `returns.py` blijven gelijk.
+  Bij FCFF hoort daar de dubbele-routetoets van A.13 bij.
 
 ## Beschermde invarianten
 

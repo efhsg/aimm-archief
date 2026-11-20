@@ -18,6 +18,8 @@ nodig om Ahold met opgeslagen invoer door te rekenen.
    `analytics/adapters/postgres.py` en commit niet; de use-case bepaalt de transactie.
 2. **Aannamebestand.** Eén JSON-document per run met de invoer van de rekenkern. Elk
    openingsveld en P0 is óf `{"snapshot": begrip, "periode": …}` óf `{"waarde": …, "reden": …}`.
+   De methodevelden van opdracht 6 (`kasstroombasis`, `eindfase`) staan verplicht in het
+   aannamebestand en tellen dus mee in de invoerhash.
    Application leest het snapshot via de voordeur van Evidence en geeft gewone waarden aan
    Analytics; Analytics leest geen Evidence-tabellen. De opgeloste invoer bewaart per veld
    de waarde met de verwijzing.
@@ -32,11 +34,13 @@ nodig om Ahold met opgeslagen invoer door te rekenen.
      de bewaarde uitvoer binnen de tolerantie van A.13; er komt geen nieuwe run.
    - Een variant is een run met een ouderrun en een nieuw aannamebestand of nieuw snapshot.
      Bij het tonen staan de gewijzigde velden (pad, oud, nieuw) naast het effect op V0, P[H],
-     IRR en koopgrens.
+     IRR en koopgrens. Een methodewissel is zo'n variant: alleen de methodevelden wijzigen,
+     de ouderrun blijft staan.
 5. **CLI** (`application/cli.py`): `aimm analyse run --snapshot <id>` (aannamebestand op stdin),
    `aimm analyse herhaal <run>`, `aimm analyse variant <run> [--snapshot <id>]` (stdin) en
    `aimm analyse toon <run>`. `toon` geeft per scenario V0, P[H], M(q), IRR, koopgrens,
-   bindende of blokkerende voorwaarde, de omgekeerde toets en de peildatum van het snapshot.
+   bindende of blokkerende voorwaarde, de omgekeerde toets, de methode en de peildatum van het
+   snapshot.
 
 ## Buiten deze opdracht
 
@@ -54,7 +58,8 @@ invoerformulier; het invullen van aannames uit AI.
    ongewijzigd.
 4. Een aannamebestand dat naar een ontbrekende snapshotwaarde verwijst, geeft geen run en
    noemt de verwijzing. Een lacune in een niet-gebruikt begrip blokkeert niet.
-5. Dezelfde invoer twee keer geeft één run.
+5. Dezelfde invoer twee keer geeft één run. Een aannamebestand zonder methodevelden geeft
+   geen run en noemt het ontbrekende veld.
 6. `verify-backup.sh` herstelt een database met een run; `sh scripts/check.sh` slaagt.
 
 ## Beoordeelbare acceptatie
