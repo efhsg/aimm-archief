@@ -24,6 +24,8 @@ from alembic.config import Config
 from sqlalchemy import create_engine, text
 from test_esef_gewogen_aandelen import AHOLD_EPS, BASIC, DILUTED, block, tagged
 from test_esef_normalization import LEI, YEAR, fact, xbrl
+from test_esef_segmenten import FIXTURE as SEGMENT_FIXTURE
+from test_esef_segmenten import SEGMENT_BLOCK, UNDERLYING
 from test_evidence_integration import FakeEodhd
 from test_reporting_identity import FakeServices
 from test_security_identity import AHOLD
@@ -123,10 +125,10 @@ def runtime(test_database_url: str) -> Iterator[Runtime]:
     runtime.dispose()
 
 
-def _security(runtime: Runtime) -> tuple[UUID, UUID]:
+def _security(runtime: Runtime, lei: str = LEI) -> tuple[UUID, UUID]:
     """Een effect met de esef-identifier op zijn enige notering; (effect, notering)."""
     listing = ListingInput(
-        "XAMS", "VRZN", "EUR", Decimal(1), (ProviderIdentifierInput("esef", LEI, date(2026, 1, 1)),)
+        "XAMS", "VRZN", "EUR", Decimal(1), (ProviderIdentifierInput("esef", lei, date(2026, 1, 1)),)
     )
     security = use_cases.create_security(runtime.securities, replace(AHOLD, listings=(listing,)))
     return security.id, security.listings[0].id
@@ -398,7 +400,6 @@ def test_force_normaliseert_een_filing_van_versie_1_opnieuw_zonder_dubbelen(
         return {f.concept: f.value for f in content.financials}
 
     before = read()
-    unforced = _import(runtime, fake, ids[0])
     forced = _import(runtime, fake, ids[0], force=True)
     after = read()
     observations = _rows(test_database_url)[2]
@@ -406,7 +407,6 @@ def test_force_normaliseert_een_filing_van_versie_1_opnieuw_zonder_dubbelen(
 
     assert _outcomes(old) == [("25", "published")]
     assert before == {"netto_omzet": Decimal(92352000000)}
-    assert _outcomes(unforced) == [("25", "overgeslagen")]  # binnen de actualiteitsregel
     assert _outcomes(forced) == [("25", "unchanged")]
     assert forced[0].record is not None
     assert forced[0].record.normalization_version == REPORT_NORMALIZATION_VERSION
@@ -439,7 +439,7 @@ def test_force_levert_het_eps_blok_en_beide_aantallen_onder_versie_3_zonder_dubb
     fake.add(register_filing("25", "2025-12-28"), json.dumps(document).encode())
     ids = _security(runtime)
     monkeypatch.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 2)
-    monkeypatch.setattr("aimm.evidence.adapters.esef.esef_eps_block", lambda *_: False)
+    monkeypatch.setattr("aimm.evidence.adapters.esef.esef_retained_block", lambda *_: False)
     old = _import(runtime, fake, ids[0])
     monkeypatch.undo()
 
@@ -474,6 +474,68 @@ def test_force_levert_het_eps_blok_en_beide_aantallen_onder_versie_3_zonder_dubb
     assert _outcomes(again) == [("25", "unchanged")]
     assert _rows(test_database_url)[1:] == rows[1:]
     assert counts() == after
+
+
+def test_gewone_import_haalt_segmentblok_op_bij_oudere_normalisatie_zonder_dubbelen(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    body = SEGMENT_FIXTURE.read_bytes()
+    segment = next(
+        fact
+        for fact in json.loads(body)["facts"].values()
+        if fact["dimensions"]["concept"] == SEGMENT_BLOCK
+    )
+    fake = FakeRegister()
+    fake.add(register_filing("4415", "2023-01-01"), body)
+    ids = _security(runtime, "724500C9GNBV20UYRX36")
+    old_filter = normalization.esef_retained_block
+    with monkeypatch.context() as older:
+        older.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 5)
+        older.setattr(
+            "aimm.evidence.adapters.esef.esef_retained_block",
+            lambda namespaces, concept: (
+                concept != SEGMENT_BLOCK and old_filter(namespaces, concept)
+            ),
+        )
+        first = _import(runtime, fake, ids[0])
+    assert _outcomes(first) == [("4415", "published")]
+    with runtime.evidence() as evidence:
+        previous = evidence.reports(ids[1], "esef")
+    assert all(item.concept != UNDERLYING for item in previous.financials)
+
+    refreshed = _import(runtime, fake, ids[0])
+    assert _outcomes(refreshed) == [("4415", "published")]
+    record = refreshed[0].record
+    assert record is not None and record.delivery_id is not None
+    assert record.normalization_version == REPORT_NORMALIZATION_VERSION
+    with runtime.evidence() as evidence:
+        content = evidence.reports(ids[1], "esef")
+    assert [
+        (item.report_id, item.provider_key, item.value)
+        for item in content.financials
+        if item.concept == UNDERLYING
+    ] == [
+        ("4415", date(2022, 1, 2), Decimal(3331000000)),
+        ("4415", date(2023, 1, 1), Decimal(3728000000)),
+    ]
+    engine = create_engine(test_database_url, hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            saved = connection.execute(
+                text(
+                    "SELECT f.value FROM evidence.deliveries d, jsonb_each(d.payload -> 'facts') f "
+                    "WHERE d.id = :id AND f.value -> 'dimensions' ->> 'concept' = :concept"
+                ),
+                {"id": record.delivery_id, "concept": SEGMENT_BLOCK},
+            ).scalar_one()
+    finally:
+        engine.dispose()
+    assert saved == segment
+    rows = _rows(test_database_url)
+
+    assert _outcomes(_import(runtime, fake, ids[0])) == [("4415", "overgeslagen")]
+    assert fake.downloaded == 2
+    assert _rows(test_database_url) == rows
 
 
 def test_onbereikbaar_register_en_mislukte_download_zijn_geen_geslaagde_import(

@@ -9,8 +9,8 @@ kandidaten vervalt de registervraag.
 
 Rapportages vinden vraagt het register op LEI en periode. Rapportage ophalen downloadt het
 xBRL-JSON-bestand van de filing (één request) en bewaart daarvan alleen `documentInfo`, de
-feiten met een eenheid, de feiten met een gemapt concept en, ongewijzigd, het tekstblok met
-de EPS-toelichting; het rapportpakket zelf niet.
+feiten met een eenheid, de feiten met een gemapt concept en, ongewijzigd, de tekstblokken met
+de EPS- en segmenttoelichting; het rapportpakket zelf niet.
 """
 
 import hashlib
@@ -31,7 +31,7 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportReference,
 )
-from aimm.evidence.normalization import esef_eps_block, esef_mapped
+from aimm.evidence.normalization import esef_mapped, esef_retained_block
 
 PROVIDER = "esef"
 GLEIF_URL = "https://api.gleif.org/api/v1"
@@ -125,8 +125,7 @@ class EsefSource:
             raise InvalidDeliveryError("esef: verwacht een xBRL-JSON-object met facts")
         # Feiten zonder eenheid zijn tekst(blokken); die blijven buiten de ruwe levering. Een
         # gemapt concept blijft er ook zonder eenheid in: de normalisatie keurt dat af. Het
-        # tekstblok met de EPS-toelichting blijft er ongewijzigd in: de normalisatie leidt
-        # daar het gewogen gemiddeld aantal aandelen uit af.
+        # EPS- en segmenttoelichtingen blijven er ongewijzigd in voor de normalisatie.
         namespaces = _field(document, "documentInfo", "namespaces")
         facts = {
             fact_id: fact
@@ -135,7 +134,7 @@ class EsefSource:
             and (
                 "unit" in dimensions
                 or esef_mapped(namespaces, concept := dimensions.get("concept"))
-                or esef_eps_block(namespaces, concept)
+                or esef_retained_block(namespaces, concept)
             )
         }
         entities = sorted(

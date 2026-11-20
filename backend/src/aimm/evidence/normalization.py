@@ -664,7 +664,11 @@ def _esef(payload: object, _: str) -> NormalizedFacts:
         elif fact is not None:
             nil.append(fact)
     financials = tagged_financials(tagged, IFRS_ESEF, nil)
-    return NormalizedFacts(financials=financials + weighted_shares(namespaces, facts))
+    return NormalizedFacts(
+        financials=financials
+        + weighted_shares(namespaces, facts)
+        + underlying_operating_income(namespaces, facts, financials)
+    )
 
 
 def _esef_fact(
@@ -714,9 +718,17 @@ def esef_rounding(payload_text: str, report_id: str) -> dict[tuple[str, str], De
     facts = payload.get("facts") if isinstance(payload, dict) else None
     if not isinstance(namespaces, dict) or not isinstance(facts, dict):
         return {}
-    found: dict[tuple[str, str], Decimal | None] = {}
+    return {(report_id, path): margin for path, margin in _esef_rounding(namespaces, facts).items()}
+
+
+def _esef_rounding(
+    namespaces: Mapping[str, object], facts: Mapping[str, object]
+) -> dict[str, Decimal | None]:
+    found: dict[str, Decimal | None] = {}
     for raw in facts.values():
-        dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
+        if not isinstance(raw, dict):
+            continue
+        dimensions = raw.get("dimensions")
         if not isinstance(dimensions, dict) or not _CORE_ASPECTS.issuperset(dimensions):
             continue
         concept, period = dimensions.get("concept"), dimensions.get("period")
@@ -726,7 +738,7 @@ def esef_rounding(payload_text: str, report_id: str) -> dict[tuple[str, str], De
             continue
         decimals = raw.get("decimals")
         valid = decimals if isinstance(decimals, int) and not isinstance(decimals, bool) else None
-        key = (report_id, f"{concept} {period}")
+        key = f"{concept} {period}"
         try:
             distance: Decimal | None = _distance(valid)
         except ArithmeticError:  # decimal: Overflow, bijvoorbeeld decimals -1000001
@@ -749,13 +761,12 @@ def esef_mapped(namespaces: object, concept: object) -> bool:
     )
 
 
-def esef_eps_block(namespaces: object, concept: object) -> bool:
-    """Het concept is het tekstblok met de EPS-toelichting; de adapter bewaart alleen dit
-    tekstblok, ongewijzigd, zodat `weighted_shares` reproduceerbaar is."""
+def esef_retained_block(namespaces: object, concept: object) -> bool:
+    """De adapter bewaart de EPS- en segmenttoelichting ongewijzigd voor afleidingen."""
     return (
         isinstance(namespaces, dict)
         and isinstance(concept, str)
-        and _ifrs_name(namespaces, concept) == _EPS_BLOCK
+        and _ifrs_name(namespaces, concept) in (_EPS_BLOCK, _SEGMENT_BLOCK)
     )
 
 
@@ -1083,22 +1094,157 @@ def _shares_path(  # noqa: PLR0913 — elk deel staat in het bronpad
     )
 
 
+# --- Underlying bedrijfsresultaat uit de segmenttoelichting -----------------------------
+
+_SEGMENT_BLOCK = "ifrs-full:DisclosureOfEntitysReportableSegmentsExplanatory"
+_OPERATING_LABELS = ("operating income", "operating income (loss)")
+_UNDERLYING_LABELS = ("underlying operating income", "underlying operating income (loss)")
+
+# Tabelrijen met de oorspronkelijke kolomnummers uit de gedeelde HTML-parser.
+type _TableRow = dict[int, str]
+
+
+def underlying_operating_income(
+    namespaces: Mapping[str, object],
+    facts: Mapping[str, object],
+    financials: Sequence[FinancialObservation],
+) -> tuple[FinancialObservation, ...]:
+    """Koppel een segmenttabel aan een getagd boekjaar en controleer het groepstotaal."""
+    try:
+        anchors = [
+            item
+            for item in financials
+            if item.concept == "bedrijfsresultaat_ifrs" and item.currency == "EUR"
+        ]
+        if not anchors:
+            return ()
+        tables = _segment_tables(namespaces, facts)
+        if not tables:
+            return ()
+        rounding = _esef_rounding(namespaces, facts)
+        matches: dict[date, list[FinancialObservation | None]] = {}
+        for path, rows in tables:
+            headings = [row for row in rows if row.get(1, "").casefold() == "€ million"]
+            if len(headings) != 1:
+                continue
+            group = max(headings[0])
+            operating = [row for row in rows if row.get(1, "").casefold() in _OPERATING_LABELS]
+            years = [
+                anchor
+                for anchor in anchors
+                if any(_matches_operating(row, group, anchor, rounding) for row in operating)
+            ]
+            for anchor in years:
+                # Ook een tabel die bij meerdere boekjaren past telt mee als kandidaat.
+                matches.setdefault(anchor.provider_key, []).append(
+                    _underlying_total(anchor, path, rows, group)
+                    if len(years) == len(operating) == 1
+                    else None
+                )
+        return tuple(
+            item
+            for anchor in anchors
+            if len(candidates := matches.get(anchor.provider_key, [])) == 1
+            and (item := candidates[0]) is not None
+        )
+    except Exception:  # een fout in het tekstblok raakt de getagde feiten nooit
+        return ()
+
+
+def _segment_tables(
+    namespaces: Mapping[str, object], facts: Mapping[str, object]
+) -> list[tuple[str, list[_TableRow]]]:
+    tables: list[tuple[str, list[_TableRow]]] = []
+    for raw in facts.values():
+        dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
+        if not isinstance(raw, dict) or not isinstance(dimensions, dict):
+            continue
+        concept, period = dimensions.get("concept"), dimensions.get("period")
+        if (
+            not _TEXT_ASPECTS.issuperset(dimensions)
+            or not isinstance(concept, str)
+            or _ifrs_name(namespaces, concept) != _SEGMENT_BLOCK
+            or not isinstance(period, str)
+            or not isinstance(html := raw.get("value"), str)
+        ):
+            continue
+        rows: dict[int, dict[int, _TableRow]] = {}
+        for table, row, column, content in _table_cells(html):
+            rows.setdefault(table, {}).setdefault(row, {})[column] = content
+        tables.extend(
+            (f"{concept} {period} tabel {table}", list(by_row.values()))
+            for table, by_row in rows.items()
+        )
+    return tables
+
+
+def _matches_operating(
+    row: _TableRow,
+    group: int,
+    anchor: FinancialObservation,
+    rounding: Mapping[str, Decimal | None],
+) -> bool:
+    if group <= 1 or max(row) != group:
+        return False
+    total = _read_cell("", row[group], english=True)
+    tagged_margin = rounding.get(anchor.source_path)
+    if total is None or tagged_margin is None:
+        return False
+    ((value, margin),) = total.readings
+    value = -value if total.negative else value
+    return abs(value.scaleb(6) - anchor.value) <= max(margin.scaleb(6), tagged_margin)
+
+
+def _underlying_total(
+    anchor: FinancialObservation, path: str, rows: list[_TableRow], group: int
+) -> FinancialObservation | None:
+    underlying = [row for row in rows if row.get(1, "").casefold() in _UNDERLYING_LABELS]
+    if len(underlying) != 1:
+        return None
+    row = underlying[0]
+    if max(row) != group or len(row) < 3:
+        return None
+    amounts = []
+    for column in sorted(row.keys() - {1}):
+        cell = _read_cell("", row[column], english=True)
+        if cell is None:
+            return None
+        ((value, _),) = cell.readings
+        amounts.append(-value if cell.negative else value)
+    if amounts[-1] != sum(amounts[:-1]):
+        return None
+    return FinancialObservation(
+        concept="underlying_bedrijfsresultaat",
+        period_kind="boekjaar",
+        provider_key=anchor.provider_key,
+        value=_whole(amounts[-1].scaleb(6)),
+        unit="bedrag",
+        currency=anchor.currency,
+        source_path=f"{path} {row[1]}",
+        period_start=anchor.period_start,
+    )
+
+
 def _columns(where: str, html: str) -> list[list[_Cell]]:
     """De cellen met getal per tabelkolom van het blok."""
-    parser = _TableCells()
-    parser.feed(html)
-    parser.close()
     columns: dict[tuple[int, int], list[_Cell]] = {}
-    for table, row, column, text in parser.cells:
+    for table, row, column, text in _table_cells(html):
         cell = _read_cell(f"{where} tabel {table} rij {row} kolom {column}", text)
         if cell is not None:
             columns.setdefault((table, column), []).append(cell)
     return list(columns.values())
 
 
-def _read_cell(where: str, text: str) -> _Cell | None:
+def _table_cells(html: str) -> list[tuple[int, int, int, str]]:
+    parser = _TableCells()
+    parser.feed(html)
+    parser.close()
+    return parser.cells
+
+
+def _read_cell(where: str, text: str, *, english: bool = False) -> _Cell | None:
     """Een getal met punt of komma als decimaalteken, met of zonder teken, haakjes of
-    voetnootteken; beide schrijfwijzen gelden als lezing. Geen getal: None."""
+    voetnootteken. Bij `english` geldt alleen de Engelse schrijfwijze. Geen getal: None."""
     match = _CELL_NUMBER.fullmatch(text)
     if match is None or (match[1] is None) != (match[4] is None):
         return None
@@ -1108,7 +1254,7 @@ def _read_cell(where: str, text: str) -> _Cell | None:
         written.add(number)
     if _ENGLISH.fullmatch(number):
         written.add(number.replace(",", ""))
-    if _DUTCH.fullmatch(number):
+    if not english and _DUTCH.fullmatch(number):
         written.add(number.replace(".", "").replace(",", "."))
     if not written:
         return None
