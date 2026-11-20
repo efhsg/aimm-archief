@@ -31,6 +31,13 @@ def request(path="", data=None):
     with urllib.request.urlopen(req, timeout=60) as answer:
         return json.load(answer)
 
+if sys.argv[1:] == ["controleer-start"]:
+    count = len(request())
+    print("Aandelen vóór aanmaken Ahold:", count, flush=True)
+    if count != 0:
+        sys.exit("Het wegwerpproject moet leeg zijn")
+    sys.exit(0)
+
 if len(sys.argv) == 1:
     security = request(data={
         "company_name": "Koninklijke Ahold Delhaize N.V.", "name": "Ahold Delhaize",
@@ -69,6 +76,7 @@ assert Decimal(value["value"]) == 3331000000 and value["currency"] == "EUR", val
 assert any(s["source"] == "esef" for s in value["sources"]), value
 print("SNAPSHOT", snapshot["id"], concept, "2021", value["value"], "EUR")
 '
+must dc exec -T api python -c "$api" controleer-start
 must dc exec -T api python -c "$api"
 security_id=$(cat "$out")
 
