@@ -4178,3 +4178,21 @@ bij markdown plus script, `check.sh` en de integratiesuite bij een backend-commi
 ```text
 DEPLOY GESLAAGD: aimm-dev op 26ee2b3; back-up: /srv/aimm-backups/aimm-20261119T024323Z-manual.dump (hostpad van de Docker Engine)
 ```
+
+## Underlying uit de ESEF-segmenttoelichting (lus, 20 november 2026)
+
+De ESEF-normalisatie leidt `underlying_bedrijfsresultaat` af uit het segmenttekstblok: per boekjaar
+telt eerst elke tabel waarvan de regel "operating income" past bij het getagde bedrijfsresultaat;
+alleen bij precies één kandidaat bepalen kop, laatste cel en somcontrole de waarde. Looprun 176
+eindigde zonder release na vier herstelrondes: twee over de telling van kandidaat-tabellen, twee door
+een geweigerde release na de overname van specvoorstel 2 (startsituatie van de live-proef mag een
+demo-aandeel bevatten). Op `18f33e1`: Review PASS, servercontroles groen, live-proef vanaf een lege
+stack exit 0 (`artifacts/verify-esef-segmenten-live-20261120T191822Z.log` in de run-werkboom):
+2021 3.331 en 2022 3.728 mln EUR uit ESEF, en een nieuw snapshot met underlying 2021.
+
+`sh scripts/release.sh delivery/run-176-esef-segmenten`, exit 0. Mergecommit: `7d9ac34`. Logs:
+`artifacts/release-20261120T194804Z.log` en `artifacts/deploy-20261120T194811Z.log`.
+
+```text
+DEPLOY GESLAAGD: aimm-dev op 7d9ac34; back-up: /srv/aimm-backups/aimm-20261120T194814Z-manual.dump (hostpad van de Docker Engine)
+```

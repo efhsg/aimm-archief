@@ -15,7 +15,7 @@ regels "Operating income (loss)" 2.231, 1.209, (119), 3.320 en "Underlying opera
 **3.728** (2022). Het getagde `ifrs-full:ProfitLossFromOperatingActivities` is 3.320 voor
 2021 en 3.768 voor 2022. Zelfde patroon als het gewogen aantal aandelen uit het EPS-blok.
 **Sluit:** geen acceptatie-ID; voorwaarde voor "Ahold tot een snapshot".
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Resultaat
 
