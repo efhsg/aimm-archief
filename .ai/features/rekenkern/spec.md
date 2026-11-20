@@ -1,0 +1,74 @@
+# Rekenkern met kleine gevallen (opdracht 6)
+
+**Doel:** een zuivere rekenkern rekent uit vaste invoer de vier scenario's door tot V0, P[H],
+M(q), rendement, koopgrens en blokkades, met de omgekeerde toets. Opdracht 7 slaat runs op,
+opdracht 8 voert Ahold erdoor.
+**Vereiste kwaliteit:** elke uitkomst volgt een geldige regel uit de statustabel van
+[bijlage A](../../../project/aimm_mvp.md#bijlage-a--financieel-reken--en-besliscontract)
+(contractversie 2.0, opdracht 5). Elk verwacht getal in een test komt uit een handberekening
+of uit A.12, nooit uit de nieuwe code. De kern kiest geen enkele standaardwaarde.
+**Aanleiding:** de methode is uitgewerkt, maar er bestaat geen waardering. De skillfuncties van
+3.57.2 zijn rekenkundig gecontroleerd en staan per regel in de statustabel.
+**Vereist:** opdracht 5 is afgerond. **Sluit:** F3.2.
+**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+
+## Resultaat
+
+1. **Module `aimm.analytics`** volgens [ARCHITECTURE → Securities](../../../ARCHITECTURE.md#securities),
+   nu alleen `contracts.py` en `calculation.py`: geen database, FastAPI, netwerk of klok.
+   Een import-linter-contract bewaakt dat; geen andere module importeert haar nog.
+2. **Invoer en uitvoer als getypeerde objecten** (`Decimal` voor bedragen):
+   - invoer: P0, H, N (N ≥ H), openingsstand (cash, bruto schuld, aandelen, werkkapitaal),
+     vier scenario's (negatief, mild, basis, positief) met volledige jaarpaden voor de
+     velden van A.4, terminale aannames (g, R_E, k_e terminaal, cashbeloningsratio), k_e met
+     Rf, bèta en ERP, en het beslisprofiel (q_basis, q_mild, ernstig stresspad, eventueel L
+     of m). Een ontbrekend verplicht veld is een fout met veldnaam, geen nul;
+   - uitvoer per scenario: jaarbrug, liquiditeitsstatus per jaar (A.6, alleen jaarstanden,
+     met het label "tussentijdse liquiditeit niet vastgesteld"), TV, P[N], V0, P[H], M(q),
+     IRR bij P0, deelgrenzen, de bindende of blokkerende voorwaarde en de aansluitcontroles
+     van A.13 (verwacht, berekend, verschil, tolerantie);
+   - plus de omgekeerde toets (A.11): de basisomzetgroei waarbij V0 = P0, met zoekinterval
+     en terugrekening, of "geen oplossing in het interval";
+   - plus de kruistoets zonder multiple-expansie (A.9): P[H] en IRR als de huidige
+     P/FCFE-multiple op H blijft gelden, naast de fundamentele P[H].
+3. **Overgenomen rekenwerk.** Neem de functies uit de kolom uitvoering van de statustabel
+   over, ontkoppeld van de modelstructuur en presentatie van de skill. Bij een regel met
+   "nieuw" schrijf je de formule uit A. Beslisregels (`expected_advice` en verwante) komen
+   niet mee.
+4. **`CALCULATION_VERSION = 1`** en de contractversie staan in elke uitvoer.
+
+## Buiten deze opdracht
+
+Opslag, CLI, HTTP en schermen (opdracht 7 en later); FCFF-route en multiples als
+hoofdroute; tussentijdse liquiditeit per kwartaal; convenanten; gewogen scenario's als de
+statustabel ze niet geldig noemt; een advieslabel.
+
+## Meetbare acceptatie
+
+1. De geldige voorbeelden van A.12 slagen binnen de tolerantie van A.13: de veertien
+   jaarbruguitkomsten (voorbeeld 1), TV en P[N] (2), V0 en P[2] (3), de koopgrens en zes IRR's
+   (4, of zijn opvolger uit de statustabel) en de liquiditeitsklassen (5).
+2. Per regel één faalgeval met handberekende of benoemde uitkomst: negatieve cash blokkeert
+   de koopgrens; k_e terminaal ≤ g geeft een ongeldige eindfase; N < H wordt geweigerd; een
+   ontbrekend scenario of jaarpad wordt geweigerd.
+3. Invarianten als test: alleen H wijzigen laat V0 gelijk (A.12 voorbeeld 3); alleen P0
+   wijzigen laat jaarbrug, P[H] en V0 gelijk; alleen q wijzigen laat V0 en P[H] gelijk.
+4. De omgekeerde toets rekent terug: met de gevonden groei is V0 gelijk aan P0 binnen de
+   tolerantie. De kruistoets zonder multiple-expansie geeft bij een handberekend klein geval
+   de verwachte P[H].
+5. `sh scripts/check.sh` slaagt, met het nieuwe import-linter-contract.
+
+## Beoordeelbare acceptatie
+
+- Elke functie in `calculation.py` noemt in één regel het onderdeel van A dat ze uitvoert.
+- Geen defaultwaarde in een invoerobject.
+
+## Beschermde invarianten
+
+- De rekenkern doet geen I/O en kiest geen groei, korting, normalisatie of norm.
+- Geen bestaande module, migratie of route verandert.
+
+## Acceptatietest eigenaar
+
+1. De agent draait de rekentests op de branchcode. Verwacht: exit 0; het verslag zet per
+   A.12-voorbeeld verwacht naast berekend.
