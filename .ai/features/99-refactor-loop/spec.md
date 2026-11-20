@@ -85,7 +85,7 @@ Besloten in het interview:
    Leg de afsluitverantwoordelijkheid en hervatroute vast in de nieuwe skill; de workflow
    verwijst ernaar. Een ingeplande bouwrun geldt nog niet als afgesloten onderhoudsronde.
 5. Leg uitvoering, beslissende bewijsgegevens en open punten vast in
-   `.ai/features/refactor-loop/implementation/report.md`. Een papieren doorloop
+   `.ai/features/99-refactor-loop/implementation/report.md`. Een papieren doorloop
    bewijst instructies, maar geen werkende automatische overdracht.
 
 ### Afhankelijkheid PromptManager
@@ -356,7 +356,7 @@ ID's of vastgelegde wrapperpaden.
 | 16 | Beëindig de proefrun met de bestaande eigenaarsbediening, zonder acceptatie voor release. | Terminale proefstatus, bewaard bewijs en geen merge of deploy naar `aimm-dev`. |
 | 17 | Voer in de oorspronkelijke proefchat `/module-refactor securities hervat` uit. | Dezelfde terminale run; coördinator legt op main van uitsluitend de clone vast: gebouwd/gecontroleerd volgens bewijs, niet gereleased, open punten met ID en trigger. |
 | 18 | Voer daar nogmaals `/module-refactor securities hervat` uit. | Dezelfde afgesloten ronde, geen dubbele todo-regels, nieuwe run of budgetreset. |
-| 19 | Neem het beslissende proefbewijs op in `.ai/features/refactor-loop/implementation/report.md` van de implementatiebranch. | Bron- en fixturecommit, spec, run, review, terminale status en beide hervattingen blijven buiten de wegwerpclone bewaard. |
+| 19 | Neem het beslissende proefbewijs op in `.ai/features/99-refactor-loop/implementation/report.md` van de implementatiebranch. | Bron- en fixturecommit, spec, run, review, terminale status en beide hervattingen blijven buiten de wegwerpclone bewaard. |
 | 20 | Ruim het proefproject met zijn eigen loop-/worktree-opruimroute en projectbediening op. | Alleen proefworktrees en hun eigen Compose-resources verdwijnen; geen echte gegevens of `aimm-dev` geraakt. Bewaar de clone en logs onder `artifacts/` voor inzage. |
 
 Goedkeuring vereist de papieren scenario's én het werkelijke bewijs van deze proef.

@@ -12,7 +12,7 @@ de afgevinkte opdrachten van fase 2 in de todo en hun verslagen, de
 [moduleverslagen](../onderhoud/), de [UI-spec](../../.ai/features/.archive/ui-huisstijl/spec.md)
 met het canvas "AIMM schermen", de [codestandaard](../../.claude/rules/coding-standards.md),
 [ARCHITECTURE.md](../../ARCHITECTURE.md) en het ontwerp van de
-[refactorloop](../../.ai/features/refactor-loop/spec.md).
+[refactorloop](../../.ai/features/99-refactor-loop/spec.md).
 
 ## Doel
 
