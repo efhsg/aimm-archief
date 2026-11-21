@@ -250,6 +250,15 @@ methodebeschrijvingen, onafhankelijke rekenreferenties en een inhoudelijke
 beoordeling dit contract onderbouwen. Begin met de benodigde methodeset voor
 Ahold; een skillinstructie is op zichzelf geen bewijs van financiële juistheid.
 
+**Vakbron, besluit Erwin, 21 november 2026.** Financiële methodes in AIMM rusten op
+Aswath Damodaran (NYU Stern): zijn boeken, collegestof en rekenbladen. De skill is
+uitvoering en praktijk, geen vakbron. Elke geldige regel in bijlage A noemt een vindplaats
+bij Damodaran, of heet "alleen skill". Wijkt de skill af, dan volgt AIMM Damodaran, tenzij
+een andere benoemde vakbron de afwijking draagt. Zijn rekenbladen dienen als onafhankelijke
+rekenreferentie; ze komen niet in Git. Methodes zijn vervangbaar: een nieuwe methode is een
+nieuwe functie naast de bestaande, op dezelfde jaarbrug. Dit besluit gaat vóór het
+methodebesluit hieronder waar dat de skill het inhoudelijke vertrekpunt noemt.
+
 **Methodebesluit, 29 oktober 2026.** De actuele `$aandeel` is het inhoudelijke
 vertrekpunt, nu de gelezen versie 3.46.0. De skill is in ontwikkeling: dit is geen
 permanente bevriezing van die versie. Verifieer bij de eerste financiële implementatie

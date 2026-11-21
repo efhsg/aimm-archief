@@ -221,6 +221,7 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 
 ## Nice-to-have — geen oplevervoorwaarde
 
+- [ ] Rf, impliciete ERP en sectorbèta uit de datasets van Damodaran (NYU Stern) als automatische bron importeren, met peildatum, zodat k_e en het indexrendement geen handmatige invoer zijn (besluit vakbron, 21 november). Trigger: opdracht 8 heeft k_e nodig.
 - [ ] Tolerantie tussen bronnen: de conflictlogica past de materialiteitsgrens uit `.claude/rules/workflow.md` toe, zodat een verschil tussen bronnen binnen de grens geen conflict geeft (bij Ahold: Q4 2025-bericht 18.404 tegenover EODHD 18.403 mln). Trigger: een volgend begrip met een document- en een EODHD-bron.
 - [ ] Grote documenten in delen lezen (meer dan 300.000 tekens), met het werk van looprun 170 als naslag. Trigger: een benodigde waarde die alleen in een groot jaarverslag staat.
 

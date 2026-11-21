@@ -60,7 +60,8 @@ exitmultiple (de jaarbrug levert hun grootheden wel); tussentijdse liquiditeit p
 
 1. De geldige voorbeelden van A.12 slagen binnen de tolerantie van A.13: de veertien
    jaarbruguitkomsten (voorbeeld 1), TV en P[N] (2), V0 en P[2] (3), de gewogen koopgrens
-   K = 100 (vervangend voorbeeld 4 uit de statustabel) en de liquiditeitsklassen (5).
+   K = 100 (vervangend voorbeeld 4 uit de statustabel), de liquiditeitsklassen (5) en V0
+   per aandeel van het Damodaran-FCFE-geval uit de statustabel.
 2. Per regel één faalgeval met handberekende of benoemde uitkomst: negatieve cash blokkeert
    de koopgrens; k_e terminaal ≤ g geeft een ongeldige eindfase; N < H wordt geweigerd; een
    ontbrekend scenario of jaarpad wordt geweigerd.

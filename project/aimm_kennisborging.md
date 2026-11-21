@@ -25,7 +25,7 @@ Het [plan van aanpak](aimm_plan_van_aanpak.md) beheert faseacceptatie en de
 | Aswath Damodaran / NYU | Waarderingsmethoden, kasstromen, groei, risico en uitgewerkte oefeningen als onafhankelijke rekenreferentie. |
 | Jaarverslagen en toelichtingen | Bedrijfsspecifiek bewijs voor segmenten, schulden, aandelenbeloning, accountingkeuzes en risico's; managementuitspraken blijven herkenbaar als zodanig. |
 | Toepasselijke verslaggevingsstandaarden | Betekenis en vergelijkbaarheid van gerapporteerde cijfers; raadpleeg de toepasselijke IFRS- of US-GAAP-regels bij een concreet vraagstuk. |
-| Eigen skills en praktijkdossiers | Onderzoekswerkwijze en praktische toepassing. De actuele skills zijn vertrekpunt, met inhoudelijke toetsing aan vakbronnen volgens het MVP-methodebesluit. |
+| Eigen skills en praktijkdossiers | Onderzoekswerkwijze en praktische toepassing. Damodaran is de leidende vakbron voor financiële methodes; de skills zijn uitvoering (MVP §4, besluit 21 november 2026). |
 
 Everything Money kan inspiratie voor onderzoeksvorm en dashboards leveren. Een
 screeningsregel, leveranciersveld of skillinstructie is niet vanzelf een gevalideerde
