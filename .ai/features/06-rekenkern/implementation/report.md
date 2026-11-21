@@ -4,6 +4,15 @@ Gebouwd vanuit broncommit `8d57df018b3640f9b04827ab5b4ebd094dce379f`. De SHA-256
 van de [specificatie](../spec.md) is gecontroleerd en komt overeen met
 `1decf0ba36dd32c3559f5e71777cf9f5aaec44155a2c6f7110d808b7b0e2cb2a`.
 
+## Herstel op checkpoint 194ea169
+
+| Bevinding | Uitvoering | Bewijs |
+|---|---|---|
+| R1-F1 · Omgekeerde toets | Alleen aan een intervalgrens telt één Decimal-stap op de schaal van P0 als afrondingsruis. De terugrekening toont V0 op volledige precisie en toetst de aansluiting volgens A.13. | `test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis` vindt exact 0% en houdt bij P0 50,00000001 hetzelfde interval zonder oplossing. `test_omgekeerde_toets_varieert_omzet_en_herinvestering` bevestigt de binnenoplossing en het oorspronkelijke interval zonder oplossing. |
+| R1-F2 · Klokimports | Import Linter laat imports onder `TYPE_CHECKING` buiten de importgraaf. De uitzondering voor `datetime` uit `contracts.py` is verwijderd. De expliciete datumvelden behouden het type `date`. | De schone pakketkopie slaagt. De pakketkopie met `from datetime import datetime` en `datetime.now()` in `contracts.py` faalt op de gemelde import. De rekentest met afwijkende indexdatum blijft slagen. |
+| R1-F3 · Aansluitcontroles | Per scenario herberekent dezelfde economische route V0 en P[H] bij wijziging van alleen q of P0. De prijsvariant vergelijkt ook de volledige jaarbrug en liquiditeit, inclusief de stromen en aandelen uit inkoop en uitgifte. Elke poort toetst afzonderlijk of de koopgrens is geblokkeerd wanneer haar oorzaak aanwezig is. | `test_a12_voorbeeld_3_horizon_en_invarianten` controleert de velden in alle vier scenario's. `test_tekort_op_opening_blijft_blokkeren_na_herstel`, `test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul` en `test_beslissende_lacune_is_aparte_poort` bewijzen de afzonderlijke blokkades. |
+| R1-F4 · Marktgegevens | De CAPM-validatie controleert elk verplicht marktgegeven vóór de inspectie van zijn velden en noemt het ontbrekende gegeven in de fout. | `test_ontbrekende_marktgegevens_melden_veldnaam` controleert rf, beta, erp en indexrendement, telkens voor het ontbrekende object en de ontbrekende waarde, bron of peildatum. |
+
 ## Gedrag en bewijs
 
 | Eis | Uitvoering | Bewijs in `test_analytics.py` |
@@ -85,9 +94,39 @@ bevat de ongeronde uitkomsten.
 | 8, interval [0%, 20%] | Groei en terugberekende V0 | 10% en 230 / 1,10 | 10% en 209,090909090909 |
 | 8, pad bij gevonden groei | EBIT, capex, ΔWC, D[1], P[1] | 22, 11, 1, 10, 220 | 22, 11, 1, 10, 220 |
 | 8, interval [0%, 5%] | Oplossing | Geen oplossing in het interval | Geen oplossing in het interval |
+| R1-F1, interval [−10%, 0%] | D[1], D[2], P[2] | 9,27, 2, 48,303 | 9,27, 2, 48,303 |
+| R1-F1, P0 50 | Groei en terugberekende V0 | 0% en 50 | 0% en 49,99999999999999999999999999999999 |
+| R1-F1, P0 50,00000001 | Oplossing in hetzelfde interval | Geen oplossing in het interval | Geen oplossing in het interval |
 
 De IRR-aansluiting bij totaalverlies gaf de verwachte reden “Geen discontovoet
 brengt nul ontvangsten terug op een positieve aankoopprijs.”
+
+### A.13 · Normscheiding, prijsinvariantie en blokkades
+
+Voor alle vier scenario's in A.12 voorbeeld 3 komen de onafhankelijke referentiewaarden
+voor V0 en P[H] uit A.12. De controle halveert q, met 100% als testwaarde bij q = 0,
+en halveert afzonderlijk P0. De prijsvariant houdt volgens A.13 de hele bedrijfsprognose
+en financiering gelijk. Bij de poorten betekent 1 dat de betreffende oorzaak aanwezig
+is en de koopgrens blokkeert. De drie gevallen met een actieve poort volgen A.6,
+A.10 en Meetbaar 5.
+
+| Geval | Controle | Verwacht | Berekend | Verschil in uitvoer | Eenheid | Tolerantie |
+|---|---|---:|---:|---:|---|---:|
+| Voorbeeld 3 | Normscheiding V0 | 33,148009016 | 33,148009016 | 0 | bedrag per aandeel | 3,314800902 × 10⁻⁷ |
+| Voorbeeld 3 | Normscheiding P[H] | 35,909090909 | 35,909090909 | 0 | bedrag per aandeel | 3,590909091 × 10⁻⁷ |
+| Voorbeeld 3 | Prijsinvariantie V0 | 33,148009016 | 33,148009016 | 0 | bedrag per aandeel | 3,314800902 × 10⁻⁷ |
+| Voorbeeld 3 | Prijsinvariantie P[H] | 35,909090909 | 35,909090909 | 0 | bedrag per aandeel | 3,590909091 × 10⁻⁷ |
+| Voorbeeld 3 | Afwijkende jaren in de jaarbrug | 0 | 0 | 0 | jaren | 10⁻⁹ |
+| Voorbeeld 3 | Afwijkende liquiditeitsmomenten | 0 | 0 | 0 | toetsmomenten | 10⁻⁹ |
+| Voorbeeld 3 | Blokkade financieringstekort | 0 | 0 | 0 | fractie | 10⁻⁹ |
+| Voorbeeld 3 | Blokkade buffertekort | 0 | 0 | 0 | fractie | 10⁻⁹ |
+| Voorbeeld 3 | Blokkade beslissende lacune | 0 | 0 | 0 | fractie | 10⁻⁹ |
+| Negatieve cash, daarna herstel | Blokkade financieringstekort | 1 | 1 | 0 | fractie | 10⁻⁸ |
+| Openingscash 25 bij buffer 30, daarna herstel | Blokkade buffertekort | 1 | 1 | 0 | fractie | 10⁻⁸ |
+| Onbekend schuldverval | Blokkade beslissende lacune | 1 | 1 | 0 | fractie | 10⁻⁸ |
+
+Voor de waarderingscontroles is het verschil in uitvoer berekend tussen de ongeronde
+basiswaardering en de ongeronde waardering van de variant.
 
 ## Betrokken bestanden
 
@@ -96,10 +135,15 @@ brengt nul ontvangsten terug op een positieve aankoopprijs.”
 - [`backend/pyproject.toml`](../../../../backend/pyproject.toml) bevat de twee importgrenzen.
 - [`ARCHITECTURE.md`](../../../../ARCHITECTURE.md#analytics) beschrijft Analytics. De [todo](../../../../project/aimm_todo.md#fase-3--eerste-financiële-analyse) verwijst naar dit verslag.
 
+Voor dit herstel zijn `api.py`, `returns.py`, `contracts.py`, `test_analytics.py`,
+`pyproject.toml` en dit verslag aangepast. De specificatie heeft nog dezelfde SHA-256
+en telt 9.694 bytes.
+
 ## Uitgevoerde controles
 
 | Commando | Resultaat | Log |
 |---|---|---|
-| `cd backend && uv run --locked pytest -v -s tests/test_analytics.py` | Exit 0, 36 geslaagd | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
-| `sh scripts/check.sh` | Exit 0, 485 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
-| `lint-imports --no-cache` op een tijdelijke pakketkopie met zeven verboden imports | Exit 1 zoals verwacht. De proef vond alle zeven overtredingen. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
+| `cd backend && uv run --locked --no-sync pytest -v -s tests/test_analytics.py` | Exit 0, 53 geslaagd | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
+| `sh scripts/check.sh` | Exit 0, 502 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
+| `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. Kopie met runtime-import van `datetime` in `contracts.py` exit 1 met overtreding `aimm.analytics.contracts -> datetime`. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
+| `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op de testdatabase van de worktree | [Integratietests](../../../../artifacts/06-rekenkern-integration.log) |

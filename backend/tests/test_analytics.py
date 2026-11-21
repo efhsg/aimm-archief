@@ -13,7 +13,9 @@ from aimm.analytics.contracts import (
     Beloningsbudget,
     Bronwaarde,
     Cashbeloning,
+    Controle,
     EconomischeVerkoop,
+    Eenheid,
     GroeiInterval,
     Invoer,
     Jaarinvoer,
@@ -111,6 +113,26 @@ def _bijna(verwacht: Decimal | str, berekend: Decimal | None) -> None:
     assert berekend is not None
     tolerantie = max(D("1e-9"), D("1e-8") * max(abs(verwacht), abs(berekend)))
     assert abs(berekend - verwacht) <= tolerantie
+
+
+def _aansluiting(
+    controles: tuple[Controle, ...], naam: str, verwacht: str, eenheid: Eenheid
+) -> None:
+    aansluiting = next(c for c in controles if c.naam == naam)
+    print(f"{naam}: verwacht {verwacht} | berekend {aansluiting.berekend} | {aansluiting}")
+    referentie = D(verwacht)
+    assert aansluiting.verwacht is not None
+    assert aansluiting.berekend is not None
+    _bijna(referentie, aansluiting.verwacht)
+    _bijna(referentie, aansluiting.berekend)
+    with localcontext() as context:
+        context.prec = 34
+        assert aansluiting.tolerantie == max(
+            D("1e-9"), D("1e-8") * max(abs(aansluiting.verwacht), abs(aansluiting.berekend))
+        )
+    assert aansluiting.eenheid == eenheid
+    assert aansluiting.verschil == NUL
+    assert aansluiting.status == "geslaagd"
 
 
 def test_a12_voorbeeld_1_jaarbrug() -> None:
@@ -229,7 +251,8 @@ def _voorbeeld_3() -> Invoer:
 
 def test_a12_voorbeeld_3_horizon_en_invarianten() -> None:
     invoer = _voorbeeld_3()
-    uitkomst = bereken(invoer).scenarios[0]
+    scenarios = bereken(invoer).scenarios
+    uitkomst = scenarios[0]
     _bijna("37.50", uitkomst.waardering.tv.waarde)
     _bijna("33.148009016", uitkomst.waardering.v0.waarde)
     _bijna("35.909090909", uitkomst.waardering.p_h.waarde)
@@ -240,6 +263,14 @@ def test_a12_voorbeeld_3_horizon_en_invarianten() -> None:
         if variant.h == invoer.h:
             assert opnieuw.waardering.p_h == uitkomst.waardering.p_h
     assert all(controle.status == "geslaagd" for controle in uitkomst.controles)
+    for scenario in scenarios:
+        for naam in ("normscheiding", "prijsinvariantie"):
+            _aansluiting(scenario.controles, f"{naam} V0", "33.148009016", "bedrag per aandeel")
+            _aansluiting(scenario.controles, f"{naam} P[H]", "35.909090909", "bedrag per aandeel")
+        _aansluiting(scenario.controles, "prijsinvariantie jaarbrug", "0", "jaren")
+        _aansluiting(scenario.controles, "prijsinvariantie liquiditeit", "0", "toetsmomenten")
+        for poort in ("financieringstekort", "buffertekort", "beslissende lacune"):
+            _aansluiting(scenario.controles, f"blokkade {poort}", "0", "fractie")
 
 
 def test_a12_voorbeeld_4_vervangende_koopgrens() -> None:
@@ -438,6 +469,7 @@ def test_tekort_op_opening_blijft_blokkeren_na_herstel() -> None:
         assert maat.waarde is not None
         assert maat.redenen == ("Opening: buffertekort van 5.",)
     assert uitkomst.gewogen.koopgrens.status == "geblokkeerd"
+    _aansluiting(scenario.controles, "blokkade buffertekort", "1", "fractie")
 
 
 def test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul() -> None:
@@ -455,6 +487,7 @@ def test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul() -> None:
     assert any(
         "negatief: Jaar 2: financieringstekort" in r for r in uitkomst.gewogen.koopgrens.redenen
     )
+    _aansluiting(uitkomst.scenarios[0].controles, "blokkade financieringstekort", "1", "fractie")
 
 
 def test_beslissende_lacune_is_aparte_poort() -> None:
@@ -463,6 +496,23 @@ def test_beslissende_lacune_is_aparte_poort() -> None:
     uitkomst = bereken(replace(invoer, beslissende_lacunes=("Schuldverval is onbekend.",)))
     assert uitkomst.gewogen.koopgrens.status == "geblokkeerd"
     assert uitkomst.gewogen.koopgrens.redenen == ("Schuldverval is onbekend.",)
+    _aansluiting(uitkomst.scenarios[0].controles, "blokkade beslissende lacune", "1", "fractie")
+
+
+@pytest.mark.parametrize("naam", ["rf", "beta", "erp", "indexrendement"])
+@pytest.mark.parametrize("veld", [None, "waarde", "bron", "peildatum"])
+def test_ontbrekende_marktgegevens_melden_veldnaam(naam: str, veld: str | None) -> None:
+    invoer = _invoer()
+    bronwaarde = cast(Bronwaarde, getattr(invoer.markt, naam))
+    ontbrekend = cast(Bronwaarde, None)
+    if veld is not None:
+        ontbrekend = replace(bronwaarde, **{veld: None})  # type: ignore[arg-type]
+    markt = replace(invoer.markt, **{naam: ontbrekend})
+    pad = f"markt.{naam}" if veld is None else f"markt.{naam}.{veld}"
+    with pytest.raises(ValueError) as fout:
+        bereken(replace(invoer, markt=markt))
+    print(f"verwacht {pad} | berekend {fout.value}")
+    assert str(fout.value).split()[0] == pad
 
 
 @pytest.mark.parametrize(
@@ -652,6 +702,35 @@ def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
     _bijna(".10", variant.omzetgroei.waarde)
     assert variant.terugrekening is not None
     _bijna("198.79", variant.terugrekening.berekend)
+
+
+def test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis() -> None:
+    # Bij 0% groei geeft 100 omzet vrije cash van 9,27 en 2.
+    # P[2] = 4,8303 / 0,10 = 48,303 en (9,27 * 1,10 + 2 + 48,303) / 1,10² = 50.
+    jaren = (
+        replace(JAAR, ebitmarge=D(".1"), capexratio=D(".0073")),
+        replace(JAAR, ebitmarge=D(".048303"), capexratio=D(".028303")),
+    )
+    interval = GroeiInterval(ondergrens=D("-.10"), bovengrens=NUL)
+    invoer = replace(_invoer(jaren=jaren, basis="capaciteit"), zoekinterval=interval)
+    uitkomst = bereken(invoer)
+    scenario = next(s for s in uitkomst.scenarios if s.rol == "basis")
+    _bijna("9.27", scenario.jaren[0].dividend_per_aandeel)
+    _bijna("2", scenario.jaren[1].dividend_per_aandeel)
+    _bijna("48.303", scenario.waardering.p_n.waarde)
+    toets = uitkomst.omgekeerde_toets
+    _bijna("0", toets.omzetgroei.waarde)
+    assert toets.omzetgroei.waarde == interval.bovengrens
+    assert toets.terugrekening is not None
+    _bijna("50", toets.terugrekening.berekend)
+    assert toets.terugrekening.status == "geslaagd"
+
+    # Een werkelijk koersverschil, ook binnen de A.13-aansluittolerantie, is geen grensruis.
+    afwezig = bereken(replace(invoer, p0=D("50.00000001"))).omgekeerde_toets
+    print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei.redenen}")
+    assert afwezig.omzetgroei.waarde is None
+    assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
+    assert afwezig.terugrekening is None
 
 
 def test_omgekeerde_toets_begint_pas_bij_geldige_eindfase() -> None:

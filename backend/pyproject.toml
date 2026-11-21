@@ -54,6 +54,7 @@ markers = ["integration: vereist een draaiende PostgreSQL-database"]
 [tool.importlinter]
 root_package = "aimm"
 include_external_packages = true
+exclude_type_checking_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Alleen application/bootstrap.py importeert de concrete adapters"
@@ -177,7 +178,6 @@ ignore_imports = [
     "aimm.analytics.** -> aimm.analytics.**",
     "aimm.analytics.** -> collections",
     "aimm.analytics.** -> dataclasses",
-    "aimm.analytics.contracts -> datetime",  # uitsluitend het statische datumtype
     "aimm.analytics.** -> decimal",
     "aimm.analytics.contracts -> typing",
 ]

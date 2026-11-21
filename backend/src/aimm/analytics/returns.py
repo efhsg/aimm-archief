@@ -239,6 +239,23 @@ def koopgrens(modelprijs: Maat, v0: Maat, lacunes: tuple[str, ...]) -> Maat:
     return Maat(modelprijs.waarde, "geblokkeerd" if redenen else "bruikbaar", redenen)
 
 
+def blokkadecontroles(
+    pad: tuple[Liquiditeit, ...], lacunes: tuple[str, ...], grens: Maat
+) -> tuple[Controle, ...]:
+    """A.13: een aanwezig beletsel vereist een blokkade van K_s."""
+    geblokkeerd = grens.status != "bruikbaar"
+    return tuple(
+        controle(
+            f"blokkade {naam}", Decimal(aanwezig), Decimal(aanwezig and geblokkeerd), "fractie"
+        )
+        for naam, aanwezig in (
+            ("financieringstekort", any(moment.cash < NUL for moment in pad)),
+            ("buffertekort", any(NUL <= moment.cash < moment.buffer for moment in pad)),
+            ("beslissende lacune", bool(lacunes)),
+        )
+    )
+
+
 def _gewogen_verkoop(scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     """A.10: weeg de gekozen verkopen en vermeld liquiditeitsproblemen uit de scenario's."""
     totaal = NUL

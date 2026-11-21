@@ -9,12 +9,15 @@ from aimm.analytics.contracts import (
     Beloningsbudget,
     Bronwaarde,
     Cashbeloning,
+    Controle,
     EconomischeVerkoop,
     GroeiInterval,
     Invoer,
     Jaarbrug,
     Jaarinvoer,
+    Liquiditeit,
     Maat,
+    Markt,
     OmgekeerdeToets,
     Scenario,
     Scenariouitvoer,
@@ -23,6 +26,7 @@ from aimm.analytics.contracts import (
     Uitvoer,
     Verkoopbedrag,
     Verwateringspad,
+    Waardering,
 )
 from aimm.analytics.projection import (
     EEN,
@@ -37,6 +41,7 @@ from aimm.analytics.projection import (
 from aimm.analytics.returns import (
     benodigde_verkoop,
     bisectie,
+    blokkadecontroles,
     financieringsstatus,
     horizonrendement,
     koopgrens,
@@ -212,6 +217,8 @@ def _valideer_tijdas_en_opening(invoer: Invoer) -> None:
 def _kapitaalkosten(invoer: Invoer) -> Decimal:
     """A.8: valideer de marktbronnen en bepaal k_e uit CAPM."""
     markt = invoer.markt
+    if not isinstance(markt, Markt):
+        raise ValueError("markt vereist expliciete marktgegevens")
     for naam, bronwaarde in (
         ("rf", markt.rf),
         ("beta", markt.beta),
@@ -219,9 +226,13 @@ def _kapitaalkosten(invoer: Invoer) -> Decimal:
         ("indexrendement", markt.indexrendement),
     ):
         pad = f"markt.{naam}"
+        if not isinstance(bronwaarde, Bronwaarde):
+            raise ValueError(f"{pad} vereist een waarde met bron en peildatum")
         _decimalen(pad, bronwaarde)
-        if not bronwaarde.bron.strip() or bronwaarde.peildatum is None:
-            raise ValueError(f"{pad} vereist een bron en peildatum")
+        if not bronwaarde.bron or not bronwaarde.bron.strip():
+            raise ValueError(f"{pad}.bron is vereist")
+        if bronwaarde.peildatum is None:
+            raise ValueError(f"{pad}.peildatum is vereist")
     k_e = markt.rf.waarde + markt.beta.waarde * markt.erp.waarde
     if k_e <= -EEN:
         raise ValueError("k_e uit rf + beta * erp moet groter zijn dan -100%")
@@ -253,6 +264,73 @@ def _valideer_invoer(invoer: Invoer) -> None:
         raise ValueError("beslissende_lacunes vereist een reden per lacune")
 
 
+def _economisch_scenario(
+    invoer: Invoer, scenario: Scenario, k_e: Decimal
+) -> tuple[tuple[Jaarbrug, ...], tuple[Liquiditeit, ...], Waardering]:
+    """A.4-A.8: bereken jaarbrug, liquiditeit en economische waardering."""
+    jaren = projecteer(invoer.opening, scenario, invoer.methode.uitkeringsbasis)
+    pad = liquiditeit(jaren, scenario.bufferpad)
+    waarde = fcfe_perpetuiteit(jaren, scenario.terminaal, scenario.bufferpad[-1], invoer.h, k_e)
+    return jaren, pad, waarde
+
+
+def _invariantiecontroles(
+    invoer: Invoer,
+    scenario: Scenario,
+    jaren: tuple[Jaarbrug, ...],
+    pad: tuple[Liquiditeit, ...],
+    waardering: Waardering,
+) -> tuple[Controle, ...]:
+    """A.13: herbereken afzonderlijk met een andere norm en aankoopprijs."""
+    normvariant = replace(invoer, q=invoer.q / 2 if invoer.q else EEN)
+    prijsvariant = replace(invoer, p0=invoer.p0 / 2)
+    _, _, normwaarde = _economisch_scenario(normvariant, scenario, _kapitaalkosten(normvariant))
+    prijsjaren, prijspad, prijswaarde = _economisch_scenario(
+        prijsvariant, scenario, _kapitaalkosten(prijsvariant)
+    )
+    controles = [
+        controle(
+            "prijsinvariantie jaarbrug",
+            NUL,
+            Decimal(sum(a != b for a, b in zip(jaren, prijsjaren, strict=True))),
+            "jaren",
+        ),
+        controle(
+            "prijsinvariantie liquiditeit",
+            NUL,
+            Decimal(sum(a != b for a, b in zip(pad, prijspad, strict=True))),
+            "toetsmomenten",
+        ),
+    ]
+    for naam, verwacht, berekend in (
+        ("normscheiding V0", waardering.v0, normwaarde.v0),
+        ("normscheiding P[H]", waardering.p_h, normwaarde.p_h),
+        ("prijsinvariantie V0", waardering.v0, prijswaarde.v0),
+        ("prijsinvariantie P[H]", waardering.p_h, prijswaarde.p_h),
+    ):
+        if verwacht.waarde is None or berekend.waarde is None:
+            onbeschikbaar = verwacht.waarde is None and berekend.waarde is None
+            controles.append(
+                Controle(
+                    naam=naam,
+                    verwacht=verwacht.waarde,
+                    berekend=berekend.waarde,
+                    verschil=None,
+                    eenheid="bedrag per aandeel",
+                    tolerantie=None,
+                    status="n.v.t." if onbeschikbaar else "afwijking",
+                    reden=(
+                        " ".join(verwacht.redenen)
+                        if onbeschikbaar
+                        else "De variant verandert de beschikbaarheid van de waardering."
+                    ),
+                )
+            )
+        else:
+            controles.append(controle(naam, verwacht.waarde, berekend.waarde, "bedrag per aandeel"))
+    return tuple(controles)
+
+
 def _bereken_scenario(
     invoer: Invoer,
     scenario: Scenario,
@@ -260,15 +338,9 @@ def _bereken_scenario(
     totaalgewicht: Decimal,
 ) -> Scenariouitvoer:
     """A.4-A.10 en A.13: sluit de jaarbrug, waardering en persoonlijke maten op elkaar aan."""
-    basis = invoer.methode.uitkeringsbasis
-    jaren = projecteer(invoer.opening, scenario, basis)
-    pad = liquiditeit(jaren, scenario.bufferpad)
+    jaren, pad, waardering = _economisch_scenario(invoer, scenario, k_e)
     status, redenen = financieringsstatus(pad)
-    waardering = waarderingsstatus(
-        fcfe_perpetuiteit(jaren, scenario.terminaal, scenario.bufferpad[-1], invoer.h, k_e),
-        status,
-        redenen,
-    )
+    waardering = waarderingsstatus(waardering, status, redenen)
     verkoop = waardering.p_h
     if isinstance(scenario.verkoopaanname, Verkoopbedrag):
         verkoop = Maat(scenario.verkoopaanname.bedrag_per_aandeel, status, redenen)
@@ -281,6 +353,7 @@ def _bereken_scenario(
         scenario.terminaal.groei,
     )
     marge, potentieel, prijzen = veiligheidsmaten(invoer.p0, waardering.v0, invoer.marges)
+    grens = koopgrens(horizon.modelprijs, waardering.v0, invoer.beslissende_lacunes)
     return Scenariouitvoer(
         rol=scenario.rol,
         gewicht=scenario.gewicht / totaalgewicht,
@@ -292,7 +365,7 @@ def _bereken_scenario(
         verkoopaanname=scenario.verkoopaanname,
         gekozen_verkoop=verkoop,
         horizonrendement=horizon,
-        koopgrens=koopgrens(horizon.modelprijs, waardering.v0, invoer.beslissende_lacunes),
+        koopgrens=grens,
         langetermijnrendement=langetermijn,
         indexvergelijking=vergelijk_index(langetermijn, invoer),
         benodigde_verkoop_q=Maat(
@@ -308,6 +381,8 @@ def _bereken_scenario(
             *brugcontroles(jaren),
             *waarderingscontroles(waardering, jaren, scenario.terminaal, invoer.h, k_e),
             *controles,
+            *_invariantiecontroles(invoer, scenario, jaren, pad, waardering),
+            *blokkadecontroles(pad, invoer.beslissende_lacunes, grens),
         ),
     )
 
@@ -393,7 +468,10 @@ def _zoek_groei(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Decimal | None
         laag = _geldige_grens(laag, hoog, verschil)
     if not hoog_geldig:
         hoog = _geldige_grens(hoog, laag, verschil)
-    return _zoek_nulpunt(laag, hoog, waardeverschil, helling)
+    koers = +invoer.p0
+    # Gebruik één Decimal-stap op de koersschaal voor afronding op een intervalgrens.
+    grensruis = koers.next_plus() - koers
+    return _zoek_nulpunt(laag, hoog, waardeverschil, helling, grensruis)
 
 
 def _zoek_nulpunt(
@@ -401,6 +479,7 @@ def _zoek_nulpunt(
     hoog: Decimal,
     waardeverschil: Callable[[Decimal], tuple[Decimal | None, tuple[Jaarbrug, ...]]],
     helling: Callable[[tuple[Jaarbrug, ...], Decimal, Decimal], Helling],
+    grensruis: Decimal,
 ) -> Decimal | None:
     """A.11: grens deelintervallen af met de maximale waardeverandering, ook bij raakpunten."""
 
@@ -410,7 +489,15 @@ def _zoek_nulpunt(
             raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
         return resultaat
 
-    intervallen = [(laag, hoog, verschil(laag), verschil(hoog))]
+    v_laag, v_hoog = verschil(laag), verschil(hoog)
+    intervallen = [
+        (
+            laag,
+            hoog,
+            NUL if abs(v_laag) <= grensruis else v_laag,
+            NUL if abs(v_hoog) <= grensruis else v_hoog,
+        )
+    ]
     while intervallen:
         onder, boven, v_onder, v_boven = intervallen.pop()
         if v_onder == NUL:

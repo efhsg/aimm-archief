@@ -10,7 +10,9 @@ if TYPE_CHECKING:
 type Scenariorol = Literal["negatief", "bescheiden tegenvaller", "basis", "positief"]
 type Cashbeleid = Literal["vasthouden", "inkoop", "dividend boven de buffer"]
 type Uitkeringsbasis = Literal["beleid", "capaciteit"]
-type Eenheid = Literal["bedrag", "bedrag per aandeel", "aandelen", "fractie"]
+type Eenheid = Literal[
+    "bedrag", "bedrag per aandeel", "aandelen", "fractie", "jaren", "toetsmomenten"
+]
 type Status = Literal[
     "bruikbaar", "conditioneel", "niet financierbaar", "geblokkeerd", "onbeschikbaar"
 ]
