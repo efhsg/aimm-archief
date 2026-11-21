@@ -5,6 +5,7 @@ import socket
 import sys
 from collections.abc import Callable, Iterator
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
@@ -44,7 +45,7 @@ def analyse(
 ) -> Analyse:
     def opdracht(*args: str, aannames: Document | None = None) -> tuple[int, str, str]:
         if aannames is not None:
-            monkeypatch.setattr(sys, "stdin", io.StringIO(json_tekst(aannames)))
+            monkeypatch.setattr(sys, "stdin", io.StringIO(json_tekst(aannames, behoud_schaal=True)))
         return _cli(runtime, capsys, "analyse", *args)
 
     return opdracht
@@ -224,6 +225,86 @@ def test_varianten_en_identiteit(
         ' · nieuw {"reden":"Convenanten zijn vastgesteld","waarde":[]}'
     ]
     assert _rij(test_database_url, ouder) == voor
+
+
+def test_herhaal_behoudt_decimale_schaal_in_redenen(
+    runtime: Runtime, test_database_url: str, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    snapshot = _snapshot(runtime, effect)
+    aannames = _aannames()
+    opening, scenarios = aannames["opening"], aannames["scenarios"]
+    assert isinstance(opening, dict) and isinstance(scenarios, list)
+    cash = opening["cash"]
+    assert isinstance(cash, dict)
+    cash["waarde"] = Decimal("0.00")
+    for scenario in scenarios:
+        assert isinstance(scenario, dict)
+        bufferpad = scenario["bufferpad"]
+        assert isinstance(bufferpad, list)
+        bufferpad[0] = Decimal("1.00")
+
+    run = _nieuwe_run(analyse, snapshot, effect, aannames)
+    voor = _rij(test_database_url, run)
+    assert "Opening: buffertekort van 1.00." in _geslaagd(analyse("toon", run))
+    assert f"Run {run}: 0 verschillen" == _geslaagd(analyse("herhaal", run)).strip()
+    cash["waarde"] = 0
+    assert (
+        _geslaagd(
+            analyse(
+                "run", "--effect", str(effect), "--snapshot", str(snapshot.id), aannames=aannames
+            )
+        ).strip()
+        == f"Run {run} (bestaand)"
+    )
+    assert _rij(test_database_url, run) == voor
+    assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 1
+
+    _execute(
+        test_database_url,
+        """UPDATE analytics.runs SET output = jsonb_set(output, '{gewogen,koopgrens,redenen,0}',
+            to_jsonb(replace(output #>> '{gewogen,koopgrens,redenen,0}', '1.00', '1')))""",
+    )
+    status, uitvoer, _ = analyse("herhaal", run)
+    assert status == 1 and "1 verschillen" in uitvoer
+    assert "gewogen.koopgrens.redenen[0]" in uitvoer
+
+
+def test_omhulde_methode_toont_uitkeringsbasis(runtime: Runtime, analyse: Analyse) -> None:
+    effect = _security(runtime)
+    aannames = _aannames()
+    ouder = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, aannames)
+    methode = aannames["methode"]
+    assert isinstance(methode, dict)
+    aannames["methode"] = {"waarde": methode, "reden": "Expliciete methodekeuze"}
+    methode["uitkeringsbasis"] = {"waarde": "capaciteit", "reden": "Toets uitkeringsruimte"}
+
+    variant = _variant(analyse, ouder, aannames)
+    assert _wijzigingen(_geslaagd(analyse("toon", variant))) == [
+        '  methode.uitkeringsbasis · oud {"waarde":"beleid"}'
+        ' · nieuw {"reden":"Toets uitkeringsruimte","waarde":"capaciteit"}'
+    ]
+
+
+def test_omhuld_basisscenario_bewaart_ebitmargereden(
+    runtime: Runtime, test_database_url: str, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    aannames = _aannames()
+    ouder = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, aannames)
+    _marge(aannames)
+    scenarios = aannames["scenarios"]
+    assert isinstance(scenarios, list)
+    scenarios[2] = {"waarde": scenarios[2], "reden": "Basisscenario als vertrekpunt"}
+
+    variant = _variant(analyse, ouder, aannames)
+    pad = "scenarios[basis].jaren[3].ebitmarge"
+    query = f"""SELECT resolved_input -> 'herkomst' -> '{pad}' ->> 'reden'
+                FROM analytics.runs WHERE id = '{UUID(variant)}'"""  # noqa: S608
+    assert _scalar(test_database_url, query) == "Lagere bedrijfskosten"
+    assert _wijzigingen(_geslaagd(analyse("toon", variant))) == [
+        f'  {pad} · oud {{"waarde":0.1}} · nieuw {{"reden":"Lagere bedrijfskosten","waarde":0.15}}'
+    ]
 
 
 def _wijzigingen(toon: str) -> list[str]:

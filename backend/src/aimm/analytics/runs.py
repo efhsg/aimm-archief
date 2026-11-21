@@ -56,12 +56,18 @@ def _velden(waarde: Json, gebundeld: set[str], pad: str = "") -> Document:
     return {pad: waarde}
 
 
+def _bundels(paden: set[str]) -> set[str]:
+    return {
+        pad for pad in paden if not any(ander.startswith((pad + ".", pad + "[")) for ander in paden)
+    }
+
+
 def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document) -> None:
     if snapshot_id == ouder.snapshot_id and json_tekst(aannames) == json_tekst(ouder.aannames):
         raise ValueError("Een variant vereist een nieuw aannamebestand of snapshot")
     oud, oude_redenen = ontvouw(ouder.aannames)
     nieuw, redenen = ontvouw(aannames)
-    gebundeld = oude_redenen.keys() | redenen.keys()
+    gebundeld = _bundels(oude_redenen.keys() | redenen.keys())
     oude_velden = _velden(oud, gebundeld)
     nieuwe_velden = _velden(nieuw, gebundeld)
     onverklaard = [
@@ -91,31 +97,33 @@ def _herkomst(run: Run) -> Document:
     return herkomst
 
 
-def _met_herkomst(waarden: Document, herkomst: Document, gebundeld: set[str]) -> Document:
-    redenen = {}
-    for pad, info in herkomst.items():
-        reden = info.get("reden") if isinstance(info, dict) else None
-        if isinstance(reden, str):
-            redenen[pad] = reden
-    velden: Document = {}
-    for pad, waarde in _velden(waarden, gebundeld).items():
-        informatie = herkomst.get(pad)
+def _met_herkomst(pad: str, velden: Document, herkomst: Document) -> Json:
+    if pad not in velden:
+        return None
+    informatie = herkomst.get(pad)
+    if not isinstance(informatie, dict):
+        redenen = {
+            sleutel: reden
+            for sleutel, info in herkomst.items()
+            if isinstance(info, dict) and isinstance(reden := info.get("reden"), str)
+        }
         reden = reden_bij(pad, redenen)
-        if informatie is None and reden is not None:
-            informatie = {"reden": reden}
-        velden[pad] = {"waarde": waarde, **(informatie if isinstance(informatie, dict) else {})}
-    return velden
+        informatie = {"reden": reden} if reden is not None else {}
+    return {"waarde": velden[pad], **informatie}
 
 
 def invoerverschillen(ouder: Run, variant: Run) -> tuple[Verschil, ...]:
     oude_herkomst, nieuwe_herkomst = _herkomst(ouder), _herkomst(variant)
-    gebundeld = oude_herkomst.keys() | nieuwe_herkomst.keys()
-    oud = _met_herkomst(_waarden(ouder.opgeloste_invoer), oude_herkomst, gebundeld)
-    nieuw = _met_herkomst(_waarden(variant.opgeloste_invoer), nieuwe_herkomst, gebundeld)
+    gebundeld = _bundels(oude_herkomst.keys() | nieuwe_herkomst.keys())
+    oud = _velden(_waarden(ouder.opgeloste_invoer), gebundeld)
+    nieuw = _velden(_waarden(variant.opgeloste_invoer), gebundeld)
     return tuple(
-        Verschil(pad, oud.get(pad), nieuw.get(pad))
+        Verschil(
+            pad, _met_herkomst(pad, oud, oude_herkomst), _met_herkomst(pad, nieuw, nieuwe_herkomst)
+        )
         for pad in sorted(oud.keys() | nieuw.keys())
-        if oud.get(pad) != nieuw.get(pad)
+        if oud.get(pad, _ONTBREEKT) != nieuw.get(pad, _ONTBREEKT)
+        or oude_herkomst.get(pad) != nieuwe_herkomst.get(pad)
     )
 
 

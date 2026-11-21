@@ -27,11 +27,13 @@ def lees_document(tekst: str) -> Document:
     return cast(Document, document)
 
 
-def json_tekst(waarde: Json) -> str:
-    """Canonieke JSON zonder de afronding van een omzetting naar float."""
+def json_tekst(waarde: Json, *, behoud_schaal: bool = False) -> str:
+    """JSON zonder floatafronding, standaard canoniek voor de invoerhash."""
     if isinstance(waarde, Decimal):
         if not waarde.is_finite():
             raise ValueError("JSON vereist eindige getallen")
+        if behoud_schaal:
+            return format(waarde, "f")
         with localcontext() as context:
             context.prec = len(waarde.as_tuple().digits)
             return format(waarde.normalize(), "f") if waarde else "0"
@@ -39,12 +41,15 @@ def json_tekst(waarde: Json) -> str:
         return (
             "{"
             + ",".join(
-                f"{json.dumps(sleutel)}:{json_tekst(waarde[sleutel])}" for sleutel in sorted(waarde)
+                f"{json.dumps(sleutel)}:{json_tekst(waarde[sleutel], behoud_schaal=behoud_schaal)}"
+                for sleutel in sorted(waarde)
             )
             + "}"
         )
     if isinstance(waarde, list):
-        return "[" + ",".join(json_tekst(item) for item in waarde) + "]"
+        return (
+            "[" + ",".join(json_tekst(item, behoud_schaal=behoud_schaal) for item in waarde) + "]"
+        )
     return json.dumps(waarde)
 
 
@@ -69,7 +74,8 @@ def veldpad(pad: str, veld: str) -> str:
 
 def lijstpad(pad: str, index: int, item: Json) -> str:
     if pad == "scenarios" and isinstance(item, dict):
-        rol = item.get("rol")
+        scenario = item.get("waarde") if "reden" in item else item
+        rol = scenario.get("rol") if isinstance(scenario, dict) else None
         if isinstance(rol, dict):
             rol = rol.get("waarde")
         if isinstance(rol, str):
@@ -83,7 +89,8 @@ def _decimaal(waarde: Json, pad: str) -> Decimal:
         try:
             getal = Decimal(waarde)
             if getal.is_finite():
-                return getal
+                # JSONB bewaart cijfers achter de komma, in decimale notatie zonder teken op nul.
+                return Decimal(format(getal if getal else getal.copy_abs(), "f"))
         except InvalidOperation:
             pass
     raise ValueError(f"{pad} vereist een eindig getal")

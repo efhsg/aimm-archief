@@ -74,7 +74,7 @@ class PostgresRunStore:
                 **identiteit,
                 "id": run.id,
                 "aannames": json_tekst(run.aannames),
-                "invoer": json_tekst(run.opgeloste_invoer),
+                "invoer": json_tekst(run.opgeloste_invoer, behoud_schaal=True),
                 "uitvoer": json_tekst(run.uitvoer),
                 "tijdstip": run.tijdstip,
             },
