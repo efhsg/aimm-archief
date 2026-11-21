@@ -165,3 +165,26 @@ forbidden_modules = [
 name = "Afhankelijkheden tussen modules blijven acyclisch"
 type = "acyclic_siblings"
 ancestors = ["aimm"]
+
+[[tool.importlinter.contracts]]
+name = "Analytics rekent uitsluitend met het eigen contract en pure standaardmodules"
+type = "forbidden"
+source_modules = ["aimm.analytics", "aimm.analytics.**"]
+forbidden_modules = ["*", "aimm.**"]
+as_packages = false
+allow_indirect_imports = true
+ignore_imports = [
+    "aimm.analytics.** -> aimm.analytics.**",
+    "aimm.analytics.** -> collections",
+    "aimm.analytics.** -> dataclasses",
+    "aimm.analytics.contracts -> datetime",  # uitsluitend het statische datumtype
+    "aimm.analytics.** -> decimal",
+    "aimm.analytics.contracts -> typing",
+]
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "Analytics heeft nog geen afnemers in AIMM"
+type = "protected"
+protected_modules = ["aimm.analytics"]
+allowed_importers = ["aimm.analytics"]

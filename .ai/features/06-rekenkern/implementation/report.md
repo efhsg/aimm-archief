@@ -1,0 +1,105 @@
+# Uitvoeringsverslag rekenkern — run 178
+
+Gebouwd vanuit broncommit `8d57df018b3640f9b04827ab5b4ebd094dce379f`. De SHA-256
+van de [specificatie](../spec.md) is gecontroleerd en komt overeen met
+`1decf0ba36dd32c3559f5e71777cf9f5aaec44155a2c6f7110d808b7b0e2cb2a`.
+
+## Gedrag en bewijs
+
+| Eis | Uitvoering | Bewijs in `test_analytics.py` |
+|---|---|---|
+| Getypeerde, expliciete invoer en één publieke ingang | `api.bereken` valideert de verplichte methodevelden, de vier scenariorollen, alle jaar- en bufferwaarden en de eindige decimalen. Marktbronnen en peildata zijn verplichte velden. CAPM leidt k_e af. Uitvoer vermeldt methode, contract 2.0 en rekenversie 1. | `test_ongeldige_of_ontbrekende_invoer_meldt_veldnaam`, `test_a12_damodaran_fcfe`, `test_marge_en_indexvergelijking` |
+| Jaarbrug en waardering | A.4–A.5 verbinden openingssaldi, winst en fysieke stromen met eindcash, schuld, aandelen en dividend. A.7–A.8 berekenen de terminale FCFE en disconteren de uitkeringen en eindwaarde per blijvend aandeel. Capaciteit keert elk jaar dividend boven de buffer uit. | `test_a12_voorbeeld_1_jaarbrug`, `test_a12_voorbeeld_2_eindwaarde`, `test_a12_voorbeeld_3_horizon_en_invarianten`, `test_a12_damodaran_fcfe`, `test_sbc_budget_en_compensatie_naast_externe_emissie`, `test_capaciteit_telt_vrije_cash_eenmaal` |
+| Verkoop, rendement en koopgrens | De benoemde verkoopaanname bepaalt de horizonontvangst voor IRR, M(q) en K_s. K(q) weegt K_s. De gewogen IRR gebruikt de gewogen ontvangsten per tijdstip. | `test_verkoopaanname_en_totaalverlies`, `test_a12_voorbeeld_4_vervangende_koopgrens`, `test_gewogen_irr_en_koopgrens_op_tijdstip` |
+| Liquiditeit en blokkades | A.6 classificeert opening en elk jaarultimo tot en met N. Een tekort werkt door in de status van de scenariomaten en blokkeert K, ook na herstel of bij gewicht nul. Beslissende lacunes en ongeldige eindfasen blokkeren K met een reden. | `test_a12_voorbeeld_5_liquiditeit`, `test_tekort_op_opening_blijft_blokkeren_na_herstel`, `test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul`, `test_beslissende_lacune_is_aparte_poort`, `test_ongeldige_eindfase_blokkeert_waarde_en_koopgrens` |
+| Aanvullende maten en aansluitingen | Benodigde verkoop bij q en 0%, marge, margeprijs en potentieel volgen A.9. Het langetermijnrendement gebruikt de capaciteitsreeks met perpetuïteit. De indexvergelijking toetst de peildatum. De controles leggen onder meer jaarbrug, eindfase, horizonidentiteit, IRR, norm en gewogen K vast met verwacht, berekend, verschil, eenheid en tolerantie. | `test_marge_en_indexvergelijking`, `test_verkoopaanname_en_totaalverlies`, `test_a12_voorbeeld_1_jaarbrug`, `test_a12_voorbeeld_3_horizon_en_invarianten`, `test_gewogen_irr_en_koopgrens_op_tijdstip` |
+| Omgekeerde toets | De zoeker varieert uitsluitend de uniforme omzetgroei van Basis. Het jaarmodel herrekent capex en werkkapitaal met hun vaste omzetverhoudingen. Het resultaat bevat het interval, de vaste invoer en de terugrekening. De zoekmethode begrenst deelintervallen op hun mogelijke waardeverandering en vindt ook een raakpunt. | `test_omgekeerde_toets_varieert_omzet_en_herinvestering`, `test_omgekeerde_toets_vindt_raakpunt_binnen_interval`, `test_omgekeerde_toets_begint_pas_bij_geldige_eindfase` |
+| Modulegrens en overname | Het import-linter-contract beperkt uitgaande imports tot Analytics zelf en de benodigde pure standaardmodules. Een tweede contract bewaakt de afwezigheid van afnemers binnen AIMM. De vastgelegde deelberekeningen uit skill 3.57.2 zijn verwerkt met Decimal, vaste jaarultimo’s en de AIMM-contracten. De functies verwijzen naar hun onderdeel in bijlage A. | `lint-imports` in laag 1, importproef met opzettelijke overtredingen, onderstaande rekencijfers |
+
+## Verwacht en berekend
+
+De verwachte bedragen komen uit bijlage A, de vastgelegde Damodaran-referentie
+of de handberekeningen in de tests. Berekende waarden staan hieronder afgerond
+voor leesbaarheid. De [rekentestlog](../../../../artifacts/06-rekenkern-pytest.log)
+bevat de ongeronde uitkomsten.
+
+### A.12 voorbeeld 1 — jaarbrug
+
+| Grootheid | Verwacht | Berekend |
+|---|---:|---:|
+| Omzet | 1.050 | 1.050 |
+| EBIT | 157,5 | 157,5 |
+| EBT | 154,9 | 154,9 |
+| Belasting | 38,725 | 38,725 |
+| Nettowinst | 116,175 | 116,175 |
+| D&A | 31,5 | 31,5 |
+| SBC | 21 | 21 |
+| ΔWC | 5 | 5 |
+| CFO | 163,675 | 163,675 |
+| Cash-FCF | 111,175 | 111,175 |
+| Cash-FCFE | 101,175 | 101,175 |
+| Eindschuld | 90 | 90 |
+| Eindaandelen | 100,5 | 100,5 |
+| Dividend | 50,5875 | 50,5875 |
+| Dividend per aandeel | 0,503358209 | 0,503358208955 |
+| Eindcash | 160,5875 | 160,5875 |
+| Ruimte op jaarultimo | 110,5875 | 110,5875 |
+
+### A.12 voorbeelden 2–5 en Damodaran
+
+| Geval | Grootheid | Verwacht | Berekend |
+|---|---|---:|---:|
+| 2 | Genormaliseerde winst | 100 | 100 |
+| 2 | FCFE volgend jaar | 85 | 85 |
+| 2 | TV | 1.214,285714286 | 1.214,285714286 |
+| 2 | P[N] | 12,642857143 | 12,642857143 |
+| 3 | TV[3] | 37,50 | 37,50 |
+| 3 | V0 | 33,148009016 | 33,148009016 |
+| 3 | P[2] | 35,909090909 | 35,909090909 |
+| 4 | K_s | 50 / 80 / 100 / 170 | 50 / 80 / 100 / 170 |
+| 4 | Gewogen verkoop | 125,40 | 125,40 |
+| 4 | Gewogen koopgrens | 114 | 114 |
+| 5 | Cash 25 bij buffer 30 | Buffertekort 5 | Buffertekort 5 |
+| 5 | Cash −5 | Financieringstekort 5 | Financieringstekort 5 |
+| 5 | Cash 20 bij buffer 20 | Toereikend, tekort 0 | Toereikend, tekort 0 |
+| 5 | Dekking van tussentijdse liquiditeit | Niet vastgesteld | Niet vastgesteld |
+| Damodaran | k_e, D[1], FCFE[2] | 13,05%, 2,8885, 3,06181 | 13,05%, 2,8885, 3,06181 |
+| Damodaran | V0 per aandeel | 40,97163120567375 | 40,97163120567376 |
+
+### Meetbaar 2–4 en 8
+
+| Geval | Grootheid | Verwacht | Berekend |
+|---|---|---|---|
+| 2, verkoop 55 | Economische P[H], gekozen verkoop | 80, 55 | 80, 55 |
+| 2, verkoop 55 | IRR, M(q), K_s | 10%, 50, 50 | 10%, 50, 50 |
+| 2, verkoop 0 | Economische P[H], gekozen verkoop, M(q), K_s | 80, 0, 0, 0 | 80, 0, 0, 0 |
+| 2, verkoop 0 | IRR en aansluiting | −100%, totaalverlies. n.v.t. | −100%, totaalverlies. n.v.t. |
+| 3, gehele gewichten | Dividend jaar 1, dividend jaar 2, verkoop | 10, 0, 110 | 10, 0, 110 |
+| 3, gehele gewichten | Gewogen IRR en K | 10% en 100 | 10% en 100 |
+| 3, gewichten 0,25 | Dividend jaar 1, dividend jaar 2, verkoop | 10, 0, 110 | 10, 0, 110 |
+| 3, gewichten 0,25 | Gewogen IRR en K | 10% en 100 | 10% en 100 |
+| 4, P0 80 en V0 100 | Veiligheidsmarge, potentieel, prijs bij 20% | 20%, 25%, 80 | 20%, 25%, 80 |
+| 4, P0 50 zonder dividend | Benodigde verkoop bij 10% en bij 0% | 55 en 50 | 55 en 50 |
+| 4, capaciteit A.12 voorbeeld 3 | Impliciet langetermijnrendement, verschil met index van 8% op dezelfde datum | 10%, 2 procentpunt | 10%, 2 procentpunt |
+| 4, afwijkende indexdatum | Indexvergelijking | Niet vergelijkbaar | Niet vergelijkbaar |
+| 8, interval [0%, 20%] | Groei en terugberekende V0 | 10% en 230 / 1,10 | 10% en 209,090909090909 |
+| 8, pad bij gevonden groei | EBIT, capex, ΔWC, D[1], P[1] | 22, 11, 1, 10, 220 | 22, 11, 1, 10, 220 |
+| 8, interval [0%, 5%] | Oplossing | Geen oplossing in het interval | Geen oplossing in het interval |
+
+De IRR-aansluiting bij totaalverlies gaf de verwachte reden “Geen discontovoet
+brengt nul ontvangsten terug op een positieve aankoopprijs.”
+
+## Betrokken bestanden
+
+- [`backend/src/aimm/analytics/`](../../../../backend/src/aimm/analytics) bevat het publieke contract en de drie rekenlagen met hun ingang.
+- [`backend/tests/test_analytics.py`](../../../../backend/tests/test_analytics.py) bevat de handberekende gevallen, grensgevallen en vergelijkingen.
+- [`backend/pyproject.toml`](../../../../backend/pyproject.toml) bevat de twee importgrenzen.
+- [`ARCHITECTURE.md`](../../../../ARCHITECTURE.md#analytics) beschrijft Analytics. De [todo](../../../../project/aimm_todo.md#fase-3--eerste-financiële-analyse) verwijst naar dit verslag.
+
+## Uitgevoerde controles
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `cd backend && uv run --locked pytest -v -s tests/test_analytics.py` | Exit 0, 36 geslaagd | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
+| `sh scripts/check.sh` | Exit 0, 485 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
+| `lint-imports --no-cache` op een tijdelijke pakketkopie met zeven verboden imports | Exit 1 zoals verwacht. De proef vond alle zeven overtredingen. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |

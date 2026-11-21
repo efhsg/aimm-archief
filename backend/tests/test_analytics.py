@@ -1,0 +1,671 @@
+"""Handberekeningen voor Analytics volgens bijlage A en de rekenkernspec."""
+
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal, localcontext
+from typing import cast
+
+import pytest
+
+from aimm.analytics.api import bereken
+from aimm.analytics.contracts import (
+    Aandelentransactie,
+    Beloningsbudget,
+    Bronwaarde,
+    Cashbeloning,
+    EconomischeVerkoop,
+    GroeiInterval,
+    Invoer,
+    Jaarinvoer,
+    Markt,
+    Methode,
+    Scenario,
+    Scenariorol,
+    Stand,
+    Terminaal,
+    Uitkeringsbasis,
+    Verkoopaanname,
+    Verkoopbedrag,
+    Verwateringspad,
+)
+
+D = Decimal
+NUL = D(0)
+EEN = D(1)
+PEILDATUM = date(2026, 11, 21)
+ROLLEN: tuple[Scenariorol, ...] = ("negatief", "bescheiden tegenvaller", "basis", "positief")
+OPENING = Stand(omzet=D(100), cash=NUL, bruto_schuld=NUL, aandelen=EEN, werkkapitaal=NUL)
+JAAR = Jaarinvoer(
+    omzetgroei=NUL,
+    ebitmarge=D(".1"),
+    afschrijvingsratio=NUL,
+    sbc_ratio=NUL,
+    schuldrentevoet=NUL,
+    cashrentevoet=NUL,
+    belastingtarief=NUL,
+    werkkapitaalratio=NUL,
+    overige_nietkas=NUL,
+    cashcorrectie=NUL,
+    capexratio=D(".1"),
+    nieuwe_schuld=NUL,
+    aflossing=NUL,
+    sbc=Cashbeloning(),
+    emissie=None,
+    vrijwillige_inkoop=None,
+    compensatie_inkoopprijs=None,
+    dividendvloer=NUL,
+    payout=NUL,
+    cashbeleid="vasthouden",
+)
+TERMINAAL = Terminaal(
+    groei=NUL,
+    rendement_nieuw_eigen_vermogen=D(".1"),
+    eigenvermogenskosten=D(".1"),
+    cashbeloningsratio=NUL,
+)
+
+
+def _invoer(
+    *,
+    jaren: tuple[Jaarinvoer, ...] = (JAAR,),
+    basis: Uitkeringsbasis = "beleid",
+) -> Invoer:
+    return Invoer(
+        p0=D(50),
+        peildatum=PEILDATUM,
+        h=len(jaren),
+        n=len(jaren),
+        opening=OPENING,
+        scenarios=tuple(
+            Scenario(
+                rol=rol,
+                gewicht=EEN,
+                jaren=jaren,
+                bufferpad=(NUL,) * (len(jaren) + 1),
+                terminaal=TERMINAAL,
+                verkoopaanname=EconomischeVerkoop(naam="Economische waarde"),
+            )
+            for rol in ROLLEN
+        ),
+        markt=Markt(
+            rf=Bronwaarde(waarde=D(".04"), bron="Risicovrije rente", peildatum=PEILDATUM),
+            beta=Bronwaarde(waarde=D("1.2"), bron="Bèta", peildatum=PEILDATUM),
+            erp=Bronwaarde(waarde=D(".05"), bron="Risicopremie", peildatum=PEILDATUM),
+            indexrendement=Bronwaarde(waarde=D(".08"), bron="Index", peildatum=PEILDATUM),
+        ),
+        q=D(".10"),
+        zoekinterval=GroeiInterval(ondergrens=NUL, bovengrens=D(".20")),
+        marges=(D(".20"),),
+        beslissende_lacunes=(),
+        methode=Methode(kasstroombasis="fcfe", eindfase="perpetuiteit", uitkeringsbasis=basis),
+    )
+
+
+def _verkoop(bedrag: str) -> Verkoopbedrag:
+    return Verkoopbedrag(naam="Expliciete verkoopprijs", bedrag_per_aandeel=D(bedrag))
+
+
+def _bijna(verwacht: Decimal | str, berekend: Decimal | None) -> None:
+    verwacht = D(verwacht)
+    print(f"verwacht {verwacht} | berekend {berekend}")
+    assert berekend is not None
+    tolerantie = max(D("1e-9"), D("1e-8") * max(abs(verwacht), abs(berekend)))
+    assert abs(berekend - verwacht) <= tolerantie
+
+
+def test_a12_voorbeeld_1_jaarbrug() -> None:
+    invoer = _invoer(
+        jaren=(
+            replace(
+                JAAR,
+                omzetgroei=D(".05"),
+                ebitmarge=D(".15"),
+                belastingtarief=D(".25"),
+                afschrijvingsratio=D(".03"),
+                sbc_ratio=D(".02"),
+                capexratio=D(".05"),
+                werkkapitaalratio=D(".10"),
+                schuldrentevoet=D(".05"),
+                cashrentevoet=D(".02"),
+                aflossing=D(10),
+                sbc=Verwateringspad(fractie_openingsaandelen=D(".01")),
+                vrijwillige_inkoop=Aandelentransactie(bedrag=D(10), prijs=D(20)),
+                payout=D(".5"),
+            ),
+        )
+    )
+    opening = Stand(
+        omzet=D(1000), cash=D(120), bruto_schuld=D(100), aandelen=D(100), werkkapitaal=D(100)
+    )
+    uitkomst = bereken(
+        replace(
+            invoer,
+            opening=opening,
+            scenarios=tuple(replace(s, bufferpad=(D(50), D(50))) for s in invoer.scenarios),
+        )
+    ).scenarios[0]
+    jaar = uitkomst.jaren[0]
+    for verwacht, berekend in (
+        ("1050", jaar.eind.omzet),
+        ("157.5", jaar.ebit),
+        ("154.9", jaar.ebt),
+        ("38.725", jaar.belasting),
+        ("116.175", jaar.nettowinst),
+        ("31.5", jaar.afschrijvingen),
+        ("21", jaar.sbc_kosten),
+        ("5", jaar.delta_werkkapitaal),
+        ("163.675", jaar.cfo),
+        ("111.175", jaar.cash_fcf),
+        ("101.175", jaar.cash_fcfe),
+        ("90", jaar.eind.bruto_schuld),
+        ("100.5", jaar.eind.aandelen),
+        ("50.5875", jaar.dividend),
+        ("0.503358209", jaar.dividend_per_aandeel),
+        ("160.5875", jaar.eind.cash),
+        ("110.5875", uitkomst.liquiditeit[1].ruimte),
+    ):
+        _bijna(verwacht, berekend)
+    assert all(controle.status == "geslaagd" for controle in uitkomst.controles)
+
+
+def test_a12_voorbeeld_2_eindwaarde() -> None:
+    # Jaarwinst 100 en capex 100 laten openingscash 80 staan.
+    invoer = _invoer(jaren=(replace(JAAR, ebitmarge=EEN, capexratio=EEN),))
+    uitkomst = (
+        bereken(
+            replace(
+                invoer,
+                opening=replace(OPENING, cash=D(80), aandelen=D(100)),
+                scenarios=tuple(
+                    replace(
+                        s,
+                        bufferpad=(D(30), D(30)),
+                        terminaal=replace(
+                            TERMINAAL,
+                            groei=D(".02"),
+                            rendement_nieuw_eigen_vermogen=D(".12"),
+                            eigenvermogenskosten=D(".09"),
+                        ),
+                    )
+                    for s in invoer.scenarios
+                ),
+            )
+        )
+        .scenarios[0]
+        .waardering
+    )
+    _bijna("100", uitkomst.ni_norm)
+    _bijna("85", uitkomst.fcfe_n_plus_1)
+    _bijna("1214.285714286", uitkomst.tv.waarde)
+    _bijna("12.642857143", uitkomst.p_n.waarde)
+
+
+def _voorbeeld_3() -> Invoer:
+    # D = 100 * (4% - 2%) = 2 en NI_norm = 3 / (1,02 * (1 - 2/12)).
+    with localcontext() as context:
+        context.prec = 40
+        cashbeloningsratio = D(".04") - D(3) / (D("1.02") * (EEN - D(2) / D(12))) / D(100)
+        p0 = D(2) / D("1.1") + D(2) / D("1.1") ** 2 + D("39.5") / D("1.1") ** 3
+    jaar = replace(JAAR, ebitmarge=D(".04"), capexratio=D(".02"))
+    invoer = _invoer(jaren=(jaar,) * 3, basis="capaciteit")
+    return replace(
+        invoer,
+        h=2,
+        p0=p0,
+        scenarios=tuple(
+            replace(
+                s,
+                terminaal=replace(
+                    TERMINAAL,
+                    groei=D(".02"),
+                    rendement_nieuw_eigen_vermogen=D(".12"),
+                    cashbeloningsratio=cashbeloningsratio,
+                ),
+            )
+            for s in invoer.scenarios
+        ),
+    )
+
+
+def test_a12_voorbeeld_3_horizon_en_invarianten() -> None:
+    invoer = _voorbeeld_3()
+    uitkomst = bereken(invoer).scenarios[0]
+    _bijna("37.50", uitkomst.waardering.tv.waarde)
+    _bijna("33.148009016", uitkomst.waardering.v0.waarde)
+    _bijna("35.909090909", uitkomst.waardering.p_h.waarde)
+    for variant in (replace(invoer, h=3), replace(invoer, q=D(".13")), replace(invoer, p0=D(30))):
+        opnieuw = bereken(variant).scenarios[0]
+        assert opnieuw.jaren == uitkomst.jaren
+        assert opnieuw.waardering.v0 == uitkomst.waardering.v0
+        if variant.h == invoer.h:
+            assert opnieuw.waardering.p_h == uitkomst.waardering.p_h
+    assert all(controle.status == "geslaagd" for controle in uitkomst.controles)
+
+
+def test_a12_voorbeeld_4_vervangende_koopgrens() -> None:
+    invoer = _invoer()
+    data = zip(invoer.scenarios, ("1", "1", "1", "2"), ("55", "88", "110", "187"), strict=True)
+    uitkomst = bereken(
+        replace(
+            invoer,
+            scenarios=tuple(
+                replace(s, gewicht=D(gewicht), verkoopaanname=_verkoop(verkoop))
+                for s, gewicht, verkoop in data
+            ),
+        )
+    )
+    for verwacht, scenario in zip(("50", "80", "100", "170"), uitkomst.scenarios, strict=True):
+        _bijna(verwacht, scenario.koopgrens.waarde)
+    _bijna("125.40", uitkomst.gewogen.verkoop.waarde)
+    _bijna("114", uitkomst.gewogen.koopgrens.waarde)
+    assert uitkomst.gewogen.koopgrens.status == "bruikbaar"
+
+
+@pytest.mark.parametrize(
+    ("cash", "soort", "tekort"),
+    [
+        (D(25), "buffertekort", "5"),
+        (D(-5), "financieringstekort", "5"),
+        (D(20), "toereikend", "0"),
+    ],
+)
+def test_a12_voorbeeld_5_liquiditeit(cash: Decimal, soort: str, tekort: str) -> None:
+    buffer = D(30) if cash != D(20) else D(20)
+    invoer = _invoer(jaren=(replace(JAAR, cashcorrectie=cash - D(30)),))
+    uitkomst = bereken(
+        replace(
+            invoer,
+            opening=replace(OPENING, cash=D(30)),
+            scenarios=tuple(replace(s, bufferpad=(D(30), buffer)) for s in invoer.scenarios),
+        )
+    ).scenarios[0]
+    print(f"verwacht {soort} | berekend {uitkomst.liquiditeit[1].soort}")
+    assert uitkomst.liquiditeit[1].soort == soort
+    _bijna(tekort, uitkomst.liquiditeit[1].tekort)
+    assert uitkomst.liquiditeitslabel == "tussentijdse liquiditeit niet vastgesteld"
+
+
+def test_a12_damodaran_fcfe() -> None:
+    # Werkblad D[1] = 5,777 * 50%. Zonder afschrijvings- of schuldcorrectie op FCFE.
+    invoer = _invoer(
+        jaren=(replace(JAAR, ebitmarge=D(".05777"), capexratio=D(".028885")),),
+        basis="capaciteit",
+    )
+    markt = replace(
+        invoer.markt,
+        rf=replace(invoer.markt.rf, waarde=D(".07")),
+        beta=replace(invoer.markt.beta, waarde=D("1.1")),
+        erp=replace(invoer.markt.erp, waarde=D(".055")),
+    )
+    uitkomst = bereken(
+        replace(
+            invoer,
+            markt=markt,
+            scenarios=tuple(
+                replace(
+                    s,
+                    terminaal=replace(
+                        TERMINAAL,
+                        groei=D(".06"),
+                        rendement_nieuw_eigen_vermogen=D(".12"),
+                        eigenvermogenskosten=D(".1305"),
+                    ),
+                )
+                for s in invoer.scenarios
+            ),
+        )
+    )
+    _bijna(".1305", uitkomst.eigenvermogenskosten)
+    _bijna("2.8885", uitkomst.scenarios[0].jaren[0].dividend_per_aandeel)
+    _bijna("3.06181", uitkomst.scenarios[0].waardering.fcfe_n_plus_1)
+    _bijna("40.97163120567375", uitkomst.scenarios[0].waardering.v0.waarde)
+
+
+@pytest.mark.parametrize(("verkoop", "modelprijs", "irr"), [("55", "50", ".10"), ("0", "0", "-1")])
+def test_verkoopaanname_en_totaalverlies(verkoop: str, modelprijs: str, irr: str) -> None:
+    jaar = replace(JAAR, ebitmarge=D(".08"), capexratio=D(".08"))
+    invoer = _invoer(jaren=(jaar,))
+    uitkomst = bereken(
+        replace(
+            invoer,
+            scenarios=tuple(replace(s, verkoopaanname=_verkoop(verkoop)) for s in invoer.scenarios),
+        )
+    ).scenarios[0]
+    _bijna("80", uitkomst.waardering.p_h.waarde)
+    _bijna(verkoop, uitkomst.gekozen_verkoop.waarde)
+    _bijna(modelprijs, uitkomst.horizonrendement.modelprijs.waarde)
+    _bijna(modelprijs, uitkomst.koopgrens.waarde)
+    _bijna(irr, uitkomst.horizonrendement.irr.waarde)
+    _bijna("55", uitkomst.benodigde_verkoop_q.waarde)
+    _bijna("50", uitkomst.benodigde_verkoop_nul.waarde)
+    aansluiting = next(c for c in uitkomst.controles if c.naam == "horizon-IRR")
+    if verkoop == "0":
+        label = "\N{MINUS SIGN}100%, totaalverlies"
+        reden = "Geen discontovoet brengt nul ontvangsten terug op een positieve aankoopprijs."
+        print(
+            f"verwacht {label}, n.v.t., {reden} | "
+            f"berekend {uitkomst.horizonrendement.irr_label}, "
+            f"{aansluiting.status}, {aansluiting.reden}"
+        )
+        assert uitkomst.horizonrendement.irr_label == label
+        assert aansluiting.status == "n.v.t."
+        assert aansluiting.reden == reden
+    else:
+        assert aansluiting.status == "geslaagd"
+
+
+@pytest.mark.parametrize("gewicht", [EEN, D(".25")])
+def test_gewogen_irr_en_koopgrens_op_tijdstip(gewicht: Decimal) -> None:
+    invoer = _invoer(jaren=(JAAR, JAAR))
+    data = zip(invoer.scenarios, (NUL, NUL, D(20), D(20)), ("80", "80", "140", "140"), strict=True)
+    scenarios = tuple(
+        replace(
+            s,
+            gewicht=gewicht,
+            verkoopaanname=_verkoop(verkoop),
+            jaren=(
+                replace(
+                    JAAR,
+                    ebitmarge=D(".3"),
+                    capexratio=D(".3") - dividend / D(100),
+                    dividendvloer=dividend,
+                ),
+                JAAR,
+            ),
+        )
+        for s, dividend, verkoop in data
+    )
+    gewogen = bereken(replace(invoer, p0=D(100), scenarios=scenarios)).gewogen
+    _bijna("10", gewogen.dividenden[0])
+    _bijna("0", gewogen.dividenden[1])
+    _bijna("110", gewogen.verkoop.waarde)
+    _bijna(".10", gewogen.irr.waarde)
+    _bijna("100", gewogen.koopgrens.waarde)
+    assert all(controle.status == "geslaagd" for controle in gewogen.controles)
+
+
+def test_marge_en_indexvergelijking() -> None:
+    invoer = _invoer(jaren=(replace(JAAR, ebitmarge=D(".11"), capexratio=D(".11")),))
+    uitkomst = bereken(replace(invoer, p0=D(80))).scenarios[0]
+    _bijna("100", uitkomst.waardering.v0.waarde)
+    _bijna(".20", uitkomst.veiligheidsmarge.waarde)
+    _bijna(".25", uitkomst.opwaarts_potentieel.waarde)
+    _bijna("80", uitkomst.margeprijzen[0].prijs.waarde)
+    assert uitkomst.indexvergelijking.status == "beperkt vergelijkbaar"
+    assert uitkomst.indexvergelijking.redenen
+
+    invoer = _voorbeeld_3()
+    capaciteit = bereken(invoer)
+    assert capaciteit.waarderingslabel == "capaciteitswaardering"
+    assert capaciteit.contractversie == "2.0"
+    assert capaciteit.calculation_version == 1
+    assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
+    _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
+    _bijna(".02", capaciteit.scenarios[0].indexvergelijking.verschil)
+    andere_datum = replace(invoer.markt.indexrendement, peildatum=date(2026, 11, 20))
+    markt = replace(invoer.markt, indexrendement=andere_datum)
+    afwijkend = bereken(replace(invoer, markt=markt)).scenarios[0].indexvergelijking
+    print(f"verwacht niet vergelijkbaar | berekend {afwijkend.status}")
+    assert afwijkend.status == "niet vergelijkbaar"
+    assert afwijkend.redenen
+
+
+def test_tekort_op_opening_blijft_blokkeren_na_herstel() -> None:
+    invoer = _invoer()
+    uitkomst = bereken(
+        replace(
+            invoer,
+            opening=replace(OPENING, cash=D(25)),
+            scenarios=tuple(
+                replace(
+                    s,
+                    bufferpad=(D(30), D(30)),
+                    jaren=(replace(JAAR, cashcorrectie=D(35)),),
+                )
+                for s in invoer.scenarios
+            ),
+        )
+    )
+    scenario = uitkomst.scenarios[0]
+    _bijna("5", scenario.liquiditeit[0].tekort)
+    _bijna("60", scenario.liquiditeit[1].cash)
+    for maat in (
+        scenario.waardering.v0,
+        scenario.horizonrendement.modelprijs,
+        scenario.horizonrendement.irr,
+    ):
+        assert maat.status == "conditioneel"
+        assert maat.waarde is not None
+        assert maat.redenen == ("Opening: buffertekort van 5.",)
+    assert uitkomst.gewogen.koopgrens.status == "geblokkeerd"
+
+
+def test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul() -> None:
+    invoer = _invoer(jaren=(JAAR, JAAR, JAAR))
+    uitgeput = replace(JAAR, cashcorrectie=D(-5))
+    herstel = replace(JAAR, cashcorrectie=D(20))
+    risico = replace(invoer.scenarios[0], gewicht=NUL, jaren=(JAAR, uitgeput, herstel))
+    uitkomst = bereken(replace(invoer, h=1, scenarios=(risico, *invoer.scenarios[1:])))
+    assert uitkomst.scenarios[0].liquiditeit[2].soort == "financieringstekort"
+    assert uitkomst.scenarios[0].liquiditeit[3].soort == "toereikend"
+    assert uitkomst.scenarios[0].waardering.v0.status == "niet financierbaar"
+    assert uitkomst.scenarios[0].koopgrens.waarde is not None
+    assert uitkomst.scenarios[0].koopgrens.status == "niet financierbaar"
+    assert uitkomst.gewogen.koopgrens.status == "geblokkeerd"
+    assert any(
+        "negatief: Jaar 2: financieringstekort" in r for r in uitkomst.gewogen.koopgrens.redenen
+    )
+
+
+def test_beslissende_lacune_is_aparte_poort() -> None:
+    invoer = _invoer()
+    assert bereken(invoer).gewogen.koopgrens.status == "bruikbaar"
+    uitkomst = bereken(replace(invoer, beslissende_lacunes=("Schuldverval is onbekend.",)))
+    assert uitkomst.gewogen.koopgrens.status == "geblokkeerd"
+    assert uitkomst.gewogen.koopgrens.redenen == ("Schuldverval is onbekend.",)
+
+
+@pytest.mark.parametrize(
+    "veld",
+    [
+        "opening.omzet",
+        "verkoopaanname",
+        "bufferpad",
+        "scenarios",
+        "jaren",
+        "n",
+        "gewicht",
+        "som van gewichten",
+        "kasstroombasis",
+        "eindfase",
+        "uitkeringsbasis",
+    ],
+)
+def test_ongeldige_of_ontbrekende_invoer_meldt_veldnaam(veld: str) -> None:
+    invoer = _invoer()
+    scenario = invoer.scenarios[0]
+    with pytest.raises((TypeError, ValueError), match=veld):
+        match veld:
+            case "opening.omzet":
+                bereken(replace(invoer, opening=replace(OPENING, omzet=cast(Decimal, None))))
+            case "verkoopaanname":
+                variant = replace(scenario, verkoopaanname=cast(Verkoopaanname, None))
+                bereken(replace(invoer, scenarios=(variant, *invoer.scenarios[1:])))
+            case "bufferpad":
+                bereken(
+                    replace(
+                        invoer, scenarios=(replace(scenario, bufferpad=()), *invoer.scenarios[1:])
+                    )
+                )
+            case "jaren":
+                bereken(
+                    replace(invoer, scenarios=(replace(scenario, jaren=()), *invoer.scenarios[1:]))
+                )
+            case "gewicht":
+                bereken(
+                    replace(
+                        invoer, scenarios=(replace(scenario, gewicht=D(-1)), *invoer.scenarios[1:])
+                    )
+                )
+            case "scenarios":
+                bereken(replace(invoer, scenarios=invoer.scenarios[1:]))
+            case "n":
+                bereken(replace(invoer, n=0))
+            case "som van gewichten":
+                bereken(
+                    replace(
+                        invoer, scenarios=tuple(replace(s, gewicht=NUL) for s in invoer.scenarios)
+                    )
+                )
+            case "kasstroombasis":
+                Methode(eindfase="perpetuiteit", uitkeringsbasis="beleid")  # type: ignore[call-arg]
+            case "eindfase":
+                Methode(kasstroombasis="fcfe", uitkeringsbasis="beleid")  # type: ignore[call-arg]
+            case "uitkeringsbasis":
+                Methode(kasstroombasis="fcfe", eindfase="perpetuiteit")  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(
+    ("term", "reden"),
+    [
+        (replace(TERMINAAL, cashbeloningsratio=D(".10")), "NI_norm"),
+        (replace(TERMINAAL, groei=D("-.01")), "terminale groei"),
+        (replace(TERMINAAL, groei=D(".10")), "k_e terminaal"),
+        (
+            replace(
+                TERMINAAL,
+                groei=D(".02"),
+                rendement_nieuw_eigen_vermogen=D(".02"),
+                eigenvermogenskosten=D(".09"),
+            ),
+            "R_E",
+        ),
+    ],
+)
+def test_ongeldige_eindfase_blokkeert_waarde_en_koopgrens(term: Terminaal, reden: str) -> None:
+    invoer = _invoer(basis="capaciteit")
+    variant = replace(invoer.scenarios[0], terminaal=term, verkoopaanname=_verkoop("55"))
+    uitkomst = bereken(replace(invoer, scenarios=(variant, *invoer.scenarios[1:])))
+    scenario = uitkomst.scenarios[0]
+    assert scenario.waardering.v0.waarde is None
+    assert scenario.veiligheidsmarge.waarde is None
+    assert any(reden in r for r in scenario.veiligheidsmarge.redenen)
+    assert scenario.koopgrens.waarde == D(50)
+    assert scenario.indexvergelijking.status == "beperkt vergelijkbaar"
+    assert uitkomst.gewogen.koopgrens.status == "geblokkeerd"
+
+
+def test_capaciteit_telt_vrije_cash_eenmaal() -> None:
+    invoer = _invoer(jaren=(replace(JAAR, capexratio=NUL),))
+    normalewaarde = bereken(invoer).scenarios[0]
+    capaciteit = bereken(
+        replace(
+            invoer,
+            methode=replace(invoer.methode, uitkeringsbasis="capaciteit"),
+        )
+    ).scenarios[0]
+    assert normalewaarde.jaren[0].dividend == NUL
+    assert normalewaarde.waardering.overtollige_cash == D(10)
+    assert capaciteit.jaren[0].dividend == D(10)
+    assert capaciteit.waardering.overtollige_cash == NUL
+    _bijna(D(110) / D("1.10"), capaciteit.waardering.v0.waarde)
+    assert capaciteit.waardering.v0 == normalewaarde.waardering.v0
+
+
+def test_sbc_budget_en_compensatie_naast_externe_emissie() -> None:
+    # 2 SBC-aandelen, compensatie kost 2 * 4, emissie levert 9 en 3 aandelen.
+    invoer = _invoer(
+        jaren=(
+            replace(
+                JAAR,
+                sbc_ratio=D(".01"),
+                sbc=Beloningsbudget(afwikkelingswaarde=D(6), referentieprijs=D(3)),
+                compensatie_inkoopprijs=D(4),
+                emissie=Aandelentransactie(bedrag=D(9), prijs=D(3)),
+            ),
+        )
+    )
+    jaar = bereken(invoer).scenarios[0].jaren[0]
+    assert jaar.sbc_addback == EEN
+    assert jaar.eind.aandelen == D(4)
+    assert jaar.eind.cash == D(2)
+
+
+def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
+    invoer = _invoer(
+        jaren=(replace(JAAR, ebitmarge=D(".20"), werkkapitaalratio=D(".10")),),
+        basis="capaciteit",
+    )
+    koers = D(230) / D("1.10")
+    invoer = replace(invoer, opening=replace(OPENING, werkkapitaal=D(10)), p0=koers)
+    variant = bereken(invoer).omgekeerde_toets
+    _bijna(".10", variant.omzetgroei.waarde)
+    assert variant.vaste_invoer == invoer
+    assert variant.interval == invoer.zoekinterval
+    assert variant.terugrekening is not None
+    _bijna(koers, variant.terugrekening.berekend)
+    assert variant.terugrekening.status == "geslaagd"
+
+    groei = variant.omzetgroei.waarde
+    assert groei is not None
+    scenarios = tuple(
+        replace(s, jaren=(replace(s.jaren[0], omzetgroei=groei),)) if s.rol == "basis" else s
+        for s in invoer.scenarios
+    )
+    basis = next(
+        s for s in bereken(replace(invoer, scenarios=scenarios)).scenarios if s.rol == "basis"
+    )
+    jaar = basis.jaren[0]
+    _bijna("22", jaar.ebit)
+    _bijna("11", jaar.capex)
+    _bijna("1", jaar.delta_werkkapitaal)
+    _bijna("10", jaar.dividend_per_aandeel)
+    _bijna("220", basis.waardering.p_n.waarde)
+
+    lager = GroeiInterval(ondergrens=NUL, bovengrens=D(".05"))
+    afwezig = bereken(replace(invoer, zoekinterval=lager)).omgekeerde_toets
+    print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei.redenen}")
+    assert afwezig.omzetgroei.waarde is None
+    assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
+    assert afwezig.terugrekening is None
+
+
+def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
+    # Met x = 1 + groei: eindcash 200 - 2,2x - 99x², TV 100x² en geen dividend.
+    # V0 = (x - 1,1)² + 198,79 raakt P0 alleen bij groei 10%.
+    invoer = _invoer(
+        jaren=(
+            replace(JAAR, capexratio=D(".122")),
+            replace(JAAR, capexratio=D("1.09")),
+        )
+    )
+    markt = replace(invoer.markt, rf=replace(invoer.markt.rf, waarde=D("-.06")))
+    variant = bereken(
+        replace(
+            invoer,
+            p0=D("198.79"),
+            markt=markt,
+            opening=replace(OPENING, cash=D(200)),
+            zoekinterval=GroeiInterval(ondergrens=NUL, bovengrens=D(".21")),
+        )
+    ).omgekeerde_toets
+    _bijna(".10", variant.omzetgroei.waarde)
+    assert variant.terugrekening is not None
+    _bijna("198.79", variant.terugrekening.berekend)
+
+
+def test_omgekeerde_toets_begint_pas_bij_geldige_eindfase() -> None:
+    # Winst 10(1 + groei) - 11 door rente over de vaste eindschuld.
+    # V0 = (100(1 + groei) - 110) / 1,10 zolang de terminale winst positief is.
+    jaar = replace(JAAR, schuldrentevoet=D(".10"), cashcorrectie=D(11))
+    invoer = _invoer(jaren=(jaar,))
+    variant = bereken(
+        replace(
+            invoer,
+            p0=D(".10"),
+            opening=replace(OPENING, bruto_schuld=D(110)),
+        )
+    ).omgekeerde_toets
+    assert variant.terugrekening is not None
+    _bijna(".1011", variant.omzetgroei.waarde)
+    _bijna(".10", variant.terugrekening.berekend)

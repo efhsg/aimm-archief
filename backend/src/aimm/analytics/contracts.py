@@ -1,0 +1,306 @@
+"""Publieke Analytics-contracten volgens bijlage A, versie 2.0."""
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from datetime import date
+
+type Scenariorol = Literal["negatief", "bescheiden tegenvaller", "basis", "positief"]
+type Cashbeleid = Literal["vasthouden", "inkoop", "dividend boven de buffer"]
+type Uitkeringsbasis = Literal["beleid", "capaciteit"]
+type Eenheid = Literal["bedrag", "bedrag per aandeel", "aandelen", "fractie"]
+type Status = Literal[
+    "bruikbaar", "conditioneel", "niet financierbaar", "geblokkeerd", "onbeschikbaar"
+]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Methode:
+    kasstroombasis: Literal["fcfe"]
+    eindfase: Literal["perpetuiteit"]
+    uitkeringsbasis: Uitkeringsbasis
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Stand:
+    """Bedragen en aandelen staan op dezelfde schaal. Prijzen zijn per gewoon aandeel."""
+
+    omzet: Decimal
+    cash: Decimal
+    bruto_schuld: Decimal
+    aandelen: Decimal
+    werkkapitaal: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Bronwaarde:
+    waarde: Decimal
+    bron: str
+    peildatum: date
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Markt:
+    rf: Bronwaarde
+    beta: Bronwaarde
+    erp: Bronwaarde
+    indexrendement: Bronwaarde
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Cashbeloning:
+    """Cash-equivalente SBC."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Verwateringspad:
+    fractie_openingsaandelen: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Beloningsbudget:
+    afwikkelingswaarde: Decimal
+    referentieprijs: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Aandelentransactie:
+    bedrag: Decimal
+    prijs: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Jaarinvoer:
+    omzetgroei: Decimal
+    ebitmarge: Decimal
+    afschrijvingsratio: Decimal
+    sbc_ratio: Decimal
+    schuldrentevoet: Decimal
+    cashrentevoet: Decimal
+    belastingtarief: Decimal
+    werkkapitaalratio: Decimal
+    overige_nietkas: Decimal
+    cashcorrectie: Decimal
+    capexratio: Decimal
+    nieuwe_schuld: Decimal
+    aflossing: Decimal
+    sbc: Cashbeloning | Verwateringspad | Beloningsbudget
+    emissie: Aandelentransactie | None
+    vrijwillige_inkoop: Aandelentransactie | None
+    compensatie_inkoopprijs: Decimal | None
+    dividendvloer: Decimal
+    payout: Decimal
+    cashbeleid: Cashbeleid
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Terminaal:
+    groei: Decimal
+    rendement_nieuw_eigen_vermogen: Decimal
+    eigenvermogenskosten: Decimal
+    cashbeloningsratio: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Verkoopbedrag:
+    naam: str
+    bedrag_per_aandeel: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EconomischeVerkoop:
+    naam: str
+
+
+type Verkoopaanname = Verkoopbedrag | EconomischeVerkoop
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Scenario:
+    rol: Scenariorol
+    gewicht: Decimal
+    jaren: tuple[Jaarinvoer, ...]
+    bufferpad: tuple[Decimal, ...]  # opening, gevolgd door elk jaarultimo
+    terminaal: Terminaal
+    verkoopaanname: Verkoopaanname
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GroeiInterval:
+    ondergrens: Decimal
+    bovengrens: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Invoer:
+    p0: Decimal
+    peildatum: date
+    h: int
+    n: int
+    opening: Stand
+    scenarios: tuple[Scenario, ...]
+    markt: Markt
+    q: Decimal
+    zoekinterval: GroeiInterval
+    marges: tuple[Decimal, ...]
+    beslissende_lacunes: tuple[str, ...]
+    methode: Methode
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Jaarbrug:
+    begin: Stand
+    eind: Stand
+    ebit: Decimal
+    schuldrentevoet: Decimal
+    belastingtarief: Decimal
+    schuldrente: Decimal
+    cashrente: Decimal
+    ebt: Decimal
+    belasting: Decimal
+    nettowinst: Decimal
+    afschrijvingen: Decimal
+    sbc_kosten: Decimal
+    sbc_addback: Decimal
+    sbc_aandelen: Decimal
+    delta_werkkapitaal: Decimal
+    overige_nietkas: Decimal
+    cashcorrectie: Decimal
+    cfo: Decimal
+    capex: Decimal
+    cash_fcf: Decimal
+    cash_fcfe: Decimal
+    nieuwe_schuld: Decimal
+    aflossing: Decimal
+    emissieopbrengst: Decimal
+    externe_aandelen: Decimal
+    inkoopcash: Decimal
+    ingekochte_aandelen: Decimal
+    gewoon_dividend: Decimal
+    cash_voor_sweep: Decimal
+    extra_dividend: Decimal
+    dividend: Decimal
+    dividend_per_aandeel: Decimal
+    cashbeleid: Cashbeleid
+    buffer: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Liquiditeit:
+    jaar: int
+    cash: Decimal
+    buffer: Decimal
+    ruimte: Decimal
+    soort: Literal["toereikend", "buffertekort", "financieringstekort"]
+    tekort: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class Maat:
+    waarde: Decimal | None
+    status: Status
+    redenen: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Controle:
+    naam: str
+    verwacht: Decimal | None
+    berekend: Decimal | None
+    verschil: Decimal | None
+    eenheid: Eenheid
+    tolerantie: Decimal | None
+    status: Literal["geslaagd", "afwijking", "n.v.t."]
+    reden: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Waardering:
+    ebit_norm: Decimal
+    ebt_norm: Decimal
+    ni_norm: Decimal
+    cashbeloning_norm: Decimal
+    schuldrente_norm: Decimal
+    overtollige_cash: Decimal
+    herinvesteringsfractie: Decimal | None
+    fcfe_n_plus_1: Decimal | None
+    tv: Maat
+    p_n: Maat
+    v0: Maat
+    p_h: Maat
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Indexvergelijking:
+    indexrendement: Bronwaarde
+    status: Literal["vergelijkbaar", "beperkt vergelijkbaar", "niet vergelijkbaar"]
+    verschil: Decimal | None
+    redenen: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Margeprijs:
+    marge: Decimal
+    prijs: Maat
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Horizonrendement:
+    modelprijs: Maat
+    irr: Maat
+    irr_label: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Scenariouitvoer:
+    rol: Scenariorol
+    gewicht: Decimal
+    methode: Methode
+    jaren: tuple[Jaarbrug, ...]
+    liquiditeit: tuple[Liquiditeit, ...]
+    liquiditeitslabel: str
+    waardering: Waardering
+    verkoopaanname: Verkoopaanname
+    gekozen_verkoop: Maat
+    horizonrendement: Horizonrendement
+    koopgrens: Maat
+    langetermijnrendement: Maat
+    indexvergelijking: Indexvergelijking
+    benodigde_verkoop_q: Maat
+    benodigde_verkoop_nul: Maat
+    veiligheidsmarge: Maat
+    opwaarts_potentieel: Maat
+    margeprijzen: tuple[Margeprijs, ...]
+    controles: tuple[Controle, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GewogenUitvoer:
+    dividenden: tuple[Decimal, ...]
+    verkoop: Maat
+    koopgrens: Maat
+    irr: Maat
+    irr_label: str | None
+    controles: tuple[Controle, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OmgekeerdeToets:
+    interval: GroeiInterval
+    vaste_invoer: Invoer
+    omzetgroei: Maat
+    terugrekening: Controle | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Uitvoer:
+    methode: Methode
+    waarderingslabel: str
+    calculation_version: int
+    contractversie: str
+    eigenvermogenskosten: Decimal
+    scenarios: tuple[Scenariouitvoer, ...]
+    gewogen: GewogenUitvoer
+    omgekeerde_toets: OmgekeerdeToets
