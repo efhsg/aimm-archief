@@ -1,6 +1,6 @@
 # Variant met alleen een nieuwe methodereden toont geen wijziging
 
-**Status:** gerepareerd, review open
+**Status:** gerepareerd; review PASS zonder bevindingen
 **Vastgelegd:** 22 november 2026 (besluit Erwin na acceptatie van Loop #179)
 **Herkomst:** Loop #179 (opdracht 7, runopslag), Review R3-F1 (ernst middel, open bij release)
 **Git-basis bij onderzoek:** `3db8f23a155b22220db390b7b187d03e5ea0a314` (na merge `1513ee5` van Loop #179)
