@@ -9,7 +9,7 @@ run verandert nooit; een ontbrekend gegeven wordt nooit nul.
 nodig om Ahold met opgeslagen invoer door te rekenen.
 **Vereist:** opdracht 6 (`aimm.analytics`). **Sluit:** F3.3 en F3.6 deels; de bevestiging
 van de gegevenslijst volgt in opdracht 10.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Resultaat
 
@@ -61,7 +61,7 @@ van de gegevenslijst volgt in opdracht 10.
      Een methodewissel is zo'n variant: alleen `uitkeringsbasis` wijzigt, de ouderrun blijft
      staan.
 5. **Dossier verwijderen neemt de runs mee.** Analytics krijgt, net als Evidence en
-   Securities ([aandeel verwijderen](../.archive/aandeel-verwijderen/spec.md), keuze 4), één
+   Securities ([aandeel verwijderen](../aandeel-verwijderen/spec.md), keuze 4), één
    databasefunctie (`SECURITY DEFINER`, vaste `search_path`) die alle runs van één effect
    wist; `aimm_app` krijgt daarop alleen `EXECUTE`. De bestaande dossierverwijdering roept
    haar aan in dezelfde transactie. Een losse run blijft onverwijderbaar.
