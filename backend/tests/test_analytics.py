@@ -733,6 +733,26 @@ def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
     assert variant.terugrekening is not None
     _bijna("198.79", variant.terugrekening.berekend)
 
+    # R9-F1: met P0 198,790001 is (x - 1,1)² = 0,000001 bij groei 9,9% en 10,1%; bij 10%
+    # ligt |V0 - P0| = 0,000001 binnen 1e-8 * 198,790001. Drie bevestigde oplossingen.
+    raak = _omgekeerde_toets(
+        replace(
+            invoer,
+            p0=D("198.790001"),
+            markt=markt,
+            opening=replace(OPENING, cash=D(200)),
+            zoekinterval=GroeiInterval(ondergrens=NUL, bovengrens=D(".21")),
+        )
+    )
+    assert raak.terugrekening is not None
+    print(
+        f"R9-F1: verwacht 9,9%, 198,790001 en 3 | berekend {raak.omzetgroei.waarde}, "
+        f"{raak.terugrekening.berekend} en {raak.aantal_oplossingen}"
+    )
+    _bijna(".099", raak.omzetgroei.waarde)
+    _bijna("198.790001", raak.terugrekening.berekend)
+    assert raak.aantal_oplossingen == 3
+
 
 # Twee jaar: bij 0% groei vrije cash 9,27 en 2, P[2] = 4,8303 / 0,10 = 48,303 en
 # (9,27 * 1,10 + 2 + 48,303) / 1,10² = 50.
@@ -964,28 +984,24 @@ def test_omgekeerde_toets_verwerpt_groei_zonder_geldige_gewone_waardering() -> N
 
 
 def test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat() -> None:
-    # R7-F1: drie aandelen, schuldrente 0,25 per jaar, x = 1 + groei. Jaar 1: EBIT 1,24x,
-    # capex 0,16x en correctie 98,9, dus vrije cash 98,65 + 1,08x. Jaar 2: EBIT 0,16x²,
-    # capex 2,2x² en correctie 256,4375, dus 256,1875 - 2,04x². NI_norm = 0,16x² - 0,25
-    # (open grens bij 25%), TV = 1,6x² - 2,5. Op tijdstip 2 met 3 * 1,21 = 3,63:
-    # V0 = 100 + (1,188(x - 1,25) - 0,44(x² - 1,5625)) / 3,63
-    #    = 100 + (x - 1,25)(0,638 - 0,44x) / 3,63.
-    # V0 nadert 100 van boven bij de open grens en is 100 bij 45%; daar NI_norm 0,0864.
-    jaren = (
+    # R7-F1: de invoer van R6-F1 met EBIT-marges 2,7% en 0,16%, capexratio's 0% en 2,86% en
+    # cashcorrecties 96,875 en 257,46875; x = 1 + groei, schuldrente 0,25 per jaar.
+    # Vrije cash 96,625 + 2,7x en 257,21875 - 2,7x², NI_norm = 0,16x² - 0,25 (open grens
+    # bij 25%), TV = 1,6x² - 2,5. Op tijdstip 2 met 3 * 1,21 = 3,63:
+    # V0 = 100 - 1,1(x - 1,25)(x - 1,45) / 3,63, dus V0 > 100 op (25%, 45%).
+    # Bij 45%: (100,54 * 1,10 + 251,542 + 0,864) / 3,63 = 100.
+    jaren = tuple(
         replace(
             JAAR,
-            ebitmarge=D(".0124"),
-            capexratio=D(".0016"),
+            ebitmarge=D(marge),
+            capexratio=D(capex),
             schuldrentevoet=D(".10"),
-            cashcorrectie=D("98.9"),
-        ),
-        replace(
-            JAAR,
-            ebitmarge=D(".0016"),
-            capexratio=D(".022"),
-            schuldrentevoet=D(".10"),
-            cashcorrectie=D("256.4375"),
-        ),
+            cashcorrectie=D(correctie),
+        )
+        for marge, capex, correctie in (
+            (".027", "0", "96.875"),
+            (".0016", ".0286", "257.46875"),
+        )
     )
     invoer = replace(
         _invoer(jaren=jaren, basis="capaciteit"),
@@ -1004,8 +1020,13 @@ def test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat() -> None:
     _bijna("100", toets.terugrekening.berekend)
 
     basis = _basis_bij_groei(invoer, D(".45"))
+    for verwacht, jaar in zip((D("100.54") / 3, D("251.542") / 3), basis.jaren, strict=True):
+        _bijna(verwacht, jaar.dividend_per_aandeel)
+    _bijna("0", basis.jaren[-1].eind.cash)
     _bijna("0.0864", basis.waardering.ni_norm)
     _bijna("0.864", basis.waardering.tv.waarde)
     _bijna("100", basis.waardering.v0.waarde)
-    # Bij 30%: (0,05 * 0,066) / 3,63 boven 100.
-    _bijna(D(100) + D(".0033") / D("3.63"), _basis_bij_groei(invoer, D(".30")).waardering.v0.waarde)
+    # Bij 30%: 1,1 * 0,05 * 0,15 / 3,63 = 0,00825 / 3,63 boven 100.
+    _bijna(
+        D(100) + D(".00825") / D("3.63"), _basis_bij_groei(invoer, D(".30")).waardering.v0.waarde
+    )

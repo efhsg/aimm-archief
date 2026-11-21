@@ -64,8 +64,10 @@ met `_economisch_scenario` en de k_e van `bereken`: dezelfde route en precisie (
 als elk scenario. Een punt zonder V0 (ongeldige eindfase, A.7) telt niet. Elk punt met
 \|V0 − P0\| binnen de A.13-tolerantie is een bevestigde oplossing. Tussen opeenvolgende
 punten met geldige eindfase en een strikte tekenwissel van V0 − P0 halveert `_halveer` met
-diezelfde waardering; een midden zonder V0 levert geen kandidaat. Een bevestigd roosterpunt
-geldt als het nulpunt van een tekenwissel ernaast, zodat het niet dubbel telt. De toets
+diezelfde waardering; een midden zonder V0 levert geen kandidaat. Ook naast een bevestigd
+roosterpunt halveert de toets elke strikte tekenwissel (R9-F1). Alleen een verschil binnen de
+absolute A.13-rekentolerantie (10⁻⁹) telt als nul en geeft geen teken; zo'n roosterpunt is
+zelf het nulpunt en telt niet dubbel via de halvering. De toets
 doorloopt altijd het hele rooster, ook na een afgewezen kandidaat. De uitvoer bevat het nieuwe
 veld `aantal_oplossingen` en meldt de kleinste bevestigde groei met haar terugrekening, of
 "geen oplossing in het interval" bij nul. `koersverschil`, `waardehelling`, `groeihellingen`
@@ -73,7 +75,7 @@ en `Helling` waren alleen voor de oude zoeker en zijn verwijderd.
 
 | Bevinding | Uitvoering | Bewijs |
 |---|---|---|
-| R8-F1 · Doorzoeken na afwijzing | Het rooster loopt altijd tot en met de bovengrens; een afgewezen kandidaat beëindigt niets. | `test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat` (R7-F1, via `bereken`) vindt 45% met terugrekening naar 100 en 1 oplossing. Dezelfde invoer op een kopie van checkpoint 950ab330 gaf "geen oplossing in het interval" (`/tmp/r7.py`, terminaluitvoer). Het R7-F1-pad is hier gereconstrueerd uit de serverfeiten (NI_norm 0,0864 en V0 100 bij 45%, open grens bij 25%); de oorspronkelijke invoer van de reviewer staat niet in de repository. |
+| R8-F1 · Doorzoeken na afwijzing | Het rooster loopt altijd tot en met de bovengrens; een afgewezen kandidaat beëindigt niets. | `test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat` (R7-F1, via `bereken`) vindt 45% met terugrekening naar 100 en 1 oplossing. Dezelfde invoer op een kopie van checkpoint 950ab330 gaf "geen oplossing in het interval" (`/tmp/r7.py`, terminaluitvoer). Sinds R9-F2 gebruikt de test de invoer van R6-F1 met de wijzigingen uit Review #2648. |
 | R8-F2 · Rooster en A.13 aan de grenzen | Geen eigen precisiedrempel meer aan de grenzen; elk punt toetst met de tolerantie van A.13. | `test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis`: bij P0 50,00000001 en interval [−10%, 0%] vinden R1-F1 en R2-F1 nu 0% met 1 oplossing; verschil 1·10⁻⁸ ligt binnen 1·10⁻⁸ × 50,00000001. De oude test eiste hier geen oplossing; die verwachting is volgens R8-F2 omgedraaid. |
 | R8-F3 · Aantal bevestigde oplossingen | `OmgekeerdeToets.aantal_oplossingen` (contracts.py). | Meetbaar 8 telt 1 (10%), het interval [0%, 5%] telt 0. De testhulp `_omgekeerde_toets` eist bij elk geval aantal > 0 precies als er een groei is. |
 | R8-F4 · R7-F1 via `bereken` en verslag | Nieuwe test en regels in "Meetbaar 2–4 en 8". | Zie de tabel hieronder. |
@@ -83,6 +85,13 @@ dan tussen het ongeldige roosterpunt 10% en het geldige punt 10,5%, met V0 > P0 
 punt. De voorgeschreven methode halveert alleen tussen twee geldige punten en vindt die wortel
 dus niet. De test gebruikt nu P0 = 1: roosterpunten tot en met 10% tellen niet, 11% geeft V0
 0,909 en 11,5% 1,364, en de toets vindt 11,1%.
+
+## Herstel op checkpoint a2de27bc
+
+| Bevinding | Uitvoering | Bewijs |
+|---|---|---|
+| R9-F1 · Halveren naast een bevestigd roosterpunt | `_omgekeerde_toets` slaat een tekenwissel niet meer over omdat een roosterpunt ernaast bevestigd is. Een verschil binnen de absolute A.13-rekentolerantie (`ABS_TOLERANTIE`, 10⁻⁹) telt als nul (`_ruis`); anders zou rekenruis op een exact roosterpunt (Meetbaar 8: −9·10⁻²⁷) een schijnbare tekenwissel geven en hetzelfde nulpunt dubbel tellen. | `test_omgekeerde_toets_vindt_raakpunt_binnen_interval`: P0 198,790001 geeft via `bereken` 3 bevestigde oplossingen en 9,9% als kleinste, terugrekening 198,790001. Meetbaar 8 en R7-F1 houden 1 oplossing. |
+| R9-F2 · R7-F1 met de voorgeschreven invoer | De test neemt de R6-F1-invoer over met EBIT-marges 2,7% en 0,16%, capexratio's 0% en 2,86% en cashcorrecties 96,875 en 257,46875. | `test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat`: 45%, terugrekening 100 en 1 oplossing; handberekening (100,54 × 1,10 + 251,542 + 0,864) / 3,63 = 100. Zie "Verwacht en berekend". |
 
 ## Gedrag en bewijs
 
@@ -186,15 +195,19 @@ bevat de ongeronde uitkomsten.
 | R6-F1, pad met 30% groei | D[1], D[2], eindcash, NI_norm = 0,2704 − 0,25, TV | 100 / 3, 253 / 3, 0, 0,0204, 0,204 | 33,33333333333333333333333333333333, 84,33333333333333333333333333333333, 0, 0,0204, 0,204 |
 | R6-F1, pad met 30% groei | V0 = (363 + 0,204) / 3,63 = 363,204 / 3,63 | 100,0561983471 | 100,0561983471 (100,0561983471074380165289256198347) |
 | R6-F1, P0 363,204 / 3,63 | Groei en terugberekende V0 | 30% en 100,0561983471 | 30% (0,300) en 100,0561983471 (100,0561983471074380165289256198347), 1 oplossing |
-| R7-F1, interval [−20%, 50%] | Met x = 1 + groei en drie aandelen: vrije cash 98,65 + 1,08x en 256,1875 − 2,04x², NI_norm = 0,16x² − 0,25 (open grens bij 25%), TV = 1,6x² − 2,5. Op tijdstip 2 met 3,63: V0 = 100 + (x − 1,25)(0,638 − 0,44x) / 3,63, dus V0 > 100 op (25%, 45%) en V0 = 100 bij 45% | — | — |
-| R7-F1, pad met 45% groei | NI_norm = 0,3364 − 0,25, TV, V0 | 0,0864, 0,864, 100 | 0,08640000, 0,8640000, 100,0000000000000000000000000000000 |
-| R7-F1, pad met 30% groei | V0 = 100 + 0,05 × 0,066 / 3,63 | 100,000909090909 | 100,0009090909090909090909090909091 |
-| R7-F1, P0 100 | Groei, terugberekende V0 en aantal | 45%, 100 en 1 | 45% (0,450), 100,0000000000000000000000000000000 en 1 |
+| R7-F1, interval [−20%, 50%] | Invoer van R6-F1 met EBIT-marges 2,7% en 0,16%, capexratio's 0% en 2,86% en cashcorrecties 96,875 en 257,46875. Met x = 1 + groei: vrije cash 96,625 + 2,7x en 257,21875 − 2,7x², NI_norm = 0,16x² − 0,25 (open grens bij 25%), TV = 1,6x² − 2,5. Op tijdstip 2 met 3,63: V0 = 100 − 1,1(x − 1,25)(x − 1,45) / 3,63, dus V0 > 100 op (25%, 45%) en V0 = 100 bij 45% | — | — |
+| R7-F1, pad met 45% groei | D[1] = 100,54 / 3, D[2] = 251,542 / 3, eindcash, NI_norm = 0,3364 − 0,25, TV | 33,5133333, 83,8473333, 0, 0,0864, 0,864 | 33,51333333333333333333333333333333, 83,84733333333333333333333333333333, 0, 0,08640000, 0,8640000 |
+| R7-F1, pad met 45% groei | V0 = (100,54 × 1,10 + 251,542 + 0,864) / 3,63 = 363 / 3,63 | 100 | 99,99999999999999999999999999999999 |
+| R7-F1, pad met 30% groei | V0 = 100 + 1,1 × 0,05 × 0,15 / 3,63 = 100 + 0,00825 / 3,63 | 100,0022727273 | 100,0022727272727272727272727272727 |
+| R7-F1, P0 100 (R9-F2) | Groei, terugberekende V0 en aantal | 45%, 100 en 1 | 45% (0,450), 99,99999999999999999999999999999999 en 1 |
+| Raakpunt, P0 198,79 | Met x = 1 + groei: V0 = (x − 1,1)² + 198,79; groei en terugberekende V0 | 10% en 198,79 | 10% (0,100) en 198,79 |
+| Raakpunt, P0 198,790001 (R9-F1) | (x − 1,1)² = 0,000001 bij 9,9% en 10,1%; bij 10% is \|V0 − P0\| = 10⁻⁶ ≤ 10⁻⁸ × 198,790001. Kleinste groei, terugberekende V0 en aantal | 9,9%, 198,790001 en 3 | 9,9% (0,09899999999999999999999999998707529), 198,7900010000000000000000000 en 3 |
 | Begint bij geldige eindfase, P0 1 | Groei uit 100(1 + groei) − 110 = 1,1, terugberekende V0, aantal | 11,1%, 1 en 1 | 11,1% (0,1110000000000000000000000000000002), 1,00000000000000000000000000000 en 1 |
 
 Groei en terugberekende V0 komen uit de gewone waardering op 34 cijfers. Bij Meetbaar 8,
 R5-F1, R6-F1 en R7-F1 ligt de oplossing op een roosterpunt en is de groei exact 10%, 30% of
-45%; bij R3-F1, R4-F1 en het geval vanaf de geldige eindfase komt zij uit de halvering.
+45%; bij R3-F1, R4-F1, het raakpunt met P0 198,790001 en het geval vanaf de geldige eindfase
+komt zij uit de halvering.
 
 De IRR-aansluiting bij totaalverlies gaf de verwachte reden “Geen discontovoet
 brengt nul ontvangsten terug op een positieve aankoopprijs.”
@@ -239,15 +252,15 @@ Voor het herstel van R2 zijn `api.py`, `contracts.py`, `test_analytics.py`,
 verslag. Voor R5-F1 `api.py`, `valuation.py`, `test_analytics.py` en dit verslag. Voor R6-F1
 dezelfde vier; in `valuation.py` wijzigde alleen de toelichting bij `koersverschil`. Voor R8
 `api.py`, `contracts.py`, `projection.py` en `valuation.py` (oude zoekcode verwijderd),
-`test_analytics.py` en dit verslag.
+`test_analytics.py` en dit verslag. Voor R9 `api.py`, `test_analytics.py` en dit verslag.
 
 ## Uitgevoerde controles
 
 | Commando | Resultaat | Log |
 |---|---|---|
-| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 59 geslaagd op de R8-wijziging | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
-| `sh scripts/check.sh` | Exit 0 op de R8-wijziging: 508 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
-| `ruff check`, `ruff format --check` en `mypy` op `src/aimm/analytics` en `tests/test_analytics.py` | Exit 0 op de R8-wijziging | Terminaluitvoer, geen log |
+| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 59 geslaagd op de R9-wijziging | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
+| `sh scripts/check.sh` | Exit 0 op de R9-wijziging: 508 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
+| `ruff check`, `ruff format --check` en `mypy` op `src/aimm/analytics` en `tests/test_analytics.py` | Exit 0 op de R9-wijziging, als deel van `sh scripts/check.sh` | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
 | `PYTHONPATH=<kopie van checkpoint 950ab330>/backend/src uv run --locked pytest -q tests/test_analytics.py -k omgekeerde` | Exit 1: 9 gefaald, 1 geslaagd; elk falen begint bij het ontbrekende veld `aantal_oplossingen`. Inhoudelijk gaf de R7-F1-invoer op die kopie "geen oplossing in het interval" | Terminaluitvoer, geen log |
 | `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. De drie type-imports uit R2-F2 en de runtime-klokimport in `contracts.py` geven elk exit 1; zie Importproef R2-F2. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
 | `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op checkpoint 194ea169; daarna niet opnieuw gedraaid, de server draait de integratiesuite | [Integratietests](../../../../artifacts/06-rekenkern-integration.log) |

@@ -29,6 +29,7 @@ from aimm.analytics.contracts import (
     Waardering,
 )
 from aimm.analytics.projection import (
+    ABS_TOLERANTIE,
     EEN,
     NUL,
     brugcontroles,
@@ -418,8 +419,11 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
     oplossingen = {p.groei: p for p in rooster if p.bevestigd}
     for index in range(1, len(rooster)):
         laag, hoog = rooster[index - 1], rooster[index]
-        # Een bevestigd roosterpunt is zelf het nulpunt van een tekenwissel ernaast.
-        if laag.bevestigd or hoog.bevestigd or not _tekenwissel(laag, hoog):
+        # Ook naast een bevestigd roosterpunt kan een strikte tekenwissel een ander nulpunt
+        # binnen de A.13-tolerantie insluiten; halveer daarom elke strikte tekenwissel.
+        # Een verschil binnen de absolute rekentolerantie is ruis rond nul (A.13) en geeft
+        # geen teken: dat roosterpunt is zelf het nulpunt.
+        if _ruis(laag) or _ruis(hoog) or not _tekenwissel(laag, hoog):
             continue
         kandidaat = _halveer(laag, hoog, punt)
         if kandidaat is not None and kandidaat.bevestigd:
@@ -457,6 +461,11 @@ class _Punt:
     def bevestigd(self) -> bool:
         """A.7 en A.13: geldige eindfase en |V0 - P0| binnen de tolerantie."""
         return self.terugrekening is not None and self.terugrekening.status == "geslaagd"
+
+
+def _ruis(punt: _Punt) -> bool:
+    """A.13: een verschil binnen de absolute rekentolerantie telt als nul."""
+    return punt.verschil is not None and abs(punt.verschil) <= ABS_TOLERANTIE
 
 
 def _tekenwissel(laag: _Punt, hoog: _Punt) -> bool:
