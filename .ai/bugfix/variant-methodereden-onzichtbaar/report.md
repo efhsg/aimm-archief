@@ -81,3 +81,8 @@ onzichtbaar. De herkomst op `methode` heeft de vorm `{"reden": ...}` (`_run_inpu
 **Validatie.**
 
 - `sh scripts/check.sh`: exit 0, `LAAG 1 GESLAAGD`; log `artifacts/check-methodereden.log`.
+- `docker compose run --build --rm test pytest tests/test_runopslag_integration.py -k
+  "varianten_en_identiteit or omhulde_methodewissel"` op `2a4e6d0`: exit 0, 3 passed;
+  log `artifacts/test-methodereden.log`. Dit dekt acceptatie 1, 2 en 3.
+
+**Acceptatie.** 1–5 afgerond. Review door een andere sessie (`/review-changes`) staat open.
