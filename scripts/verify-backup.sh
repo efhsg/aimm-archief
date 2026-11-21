@@ -12,6 +12,7 @@
 # oudere back-up; alleen synthetische bestanden. EODHD (F2.6): hetzelfde herstel zet een
 # nieuwere revisie terug naar de dataset van de back-up, gelezen via de API met gelijke
 # data en nul leveranciersrequests (nepleverancier scripts/eodhd-fake.mjs, geblokkeerd).
+# Analytics (opdracht 7): een run en variant zijn na herstel gelijk en herhaalbaar.
 # Geen geheimen, ook niet de synthetische EODHD-sleutel, in de back-uplogs.
 # Stopt bij de eerste afwijking (exit 1); log: artifacts/verify-backup-<UTC>.log. De
 # werkinstantie (aimm-dev of een worktree) en de back-upmap van main blijven
@@ -56,6 +57,16 @@ compose_mounts() {
 db_sql() { must dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh "$1"; }
 
 value() { tr -d '\r\n' <"$out"; }
+
+analyse_aannames() {
+    dc exec -T api aimm analyse "$@" <"$root/backend/tests/fixtures/analytics-aannamebestand.json"
+}
+
+analyse_variant() {
+    sed 's/"uitkeringsbasis": "beleid"/"uitkeringsbasis": {"waarde":"capaciteit","reden":"Toets uitkeringsruimte"}/' \
+        "$root/backend/tests/fixtures/analytics-aannamebestand.json" |
+        dc exec -T api aimm analyse variant "$1"
+}
 
 # SQL als aimm_app; `run`, zodat een weigering gecontroleerd kan worden. Een SQL-fout
 # toont alleen de SQLSTATE.
@@ -251,6 +262,19 @@ eodhd_import
 read_data
 expect "DATASET eod current prijzen 3 "
 eodhd_reference=$reading
+must dc exec -T api aimm snapshot maken "$eodhd_id"
+snapshot_id=$(sed -n 's/^Snapshot \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
+[ -n "$snapshot_id" ] || fail "geen snapshot-ID voor Analytics"
+must analyse_aannames run --effect "$eodhd_id" --snapshot "$snapshot_id"
+run_id=$(sed -n 's/^Run \([0-9a-f-]\{36\}\) (nieuw)$/\1/p' "$out")
+[ -n "$run_id" ] || fail "geen run-ID voor Analytics"
+must analyse_variant "$run_id"
+variant_id=$(sed -n 's/^Run \([0-9a-f-]\{36\}\) (nieuw)$/\1/p' "$out")
+[ -n "$variant_id" ] || fail "geen variant-ID voor Analytics"
+must dc exec -T api aimm analyse toon "$run_id"
+run_reference=$(cat "$out")
+must dc exec -T api aimm analyse toon "$variant_id"
+variant_reference=$(cat "$out")
 db_sql "UPDATE securities.securities SET name = 'Stand van de back-up' WHERE id = '$security_id'"
 request_job ""
 chosen=$(printf '%s' "$job" | cut -d'|' -f3)
@@ -261,6 +285,8 @@ fake /__mode/blocked POST
 read_data
 expect "DATASET eod current prijzen 4 "
 db_sql "UPDATE securities.securities SET name = 'Stand vóór herstel' WHERE id = '$security_id'"
+db_sql "DELETE FROM analytics.runs WHERE security_id = '$eodhd_id'"
+expect "DELETE 2"
 backups
 pre_count=$(pre_restores)
 request_job "/$chosen/restore"
@@ -282,6 +308,15 @@ read_data
 [ "$reading" = "$eodhd_reference" ] || fail "na herstel andere EODHD-data dan in de back-up"
 [ "$(requests)" = "$blocked_from" ] || fail "lezen na herstel deed leveranciersrequests"
 say "EODHD-herstel: dezelfde data en geen extra leveranciersrequests ($blocked_from)"
+must dc exec -T api aimm analyse toon "$run_id"
+[ "$(cat "$out")" = "$run_reference" ] || fail "run verschilt na herstel"
+must dc exec -T api aimm analyse toon "$variant_id"
+[ "$(cat "$out")" = "$variant_reference" ] || fail "variant verschilt na herstel"
+for restored_run in "$run_id" "$variant_id"; do
+    must dc exec -T api aimm analyse herhaal "$restored_run"
+    expect "0 verschillen"
+done
+say "Analytics-herstel: run en variant zijn gelijk en herhaalbaar"
 
 begin "Herstel van een back-up met een andere schemaversie: geweigerd vóór enige wijziging"
 # Een back-up met een oudere versie nabootsen: versie en naam tijdelijk anders.

@@ -162,8 +162,9 @@ gecontroleerd met import-linter (`[tool.importlinter]` in `backend/pyproject.tom
 Coördineert HTTP/CLI-invoer, toegang, use-cases, transacties en het samenstellen van
 concrete adapters. `config.py` valideert de omgeving, `auth.py` controleert de sleutel en
 de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
-transactiecontext en readiness (`dossier()`: Securities, Evidence en Equity Intelligence in
-één transactie, alleen voor het verwijderen van een aandeel met zijn hele dossier), `use_cases.py` bepaalt wat samen slaagt of faalt,
+transactiecontext en readiness. `dossier()` geeft Securities, Evidence, Equity Intelligence
+en Analytics één transactie voor analyseopslag en dossierverwijdering.
+`use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`,
 `aimm identiteit zoek`, `aimm kalender toon|vastleggen`, `aimm bevestiging`,
 `aimm waarneming vastleggen|intrekken`, `aimm keuze vastleggen|intrekken`,
@@ -195,8 +196,9 @@ waarneming, keuze of snapshot onverwijderbaar blijft. De twee functies slagen al
 `securities.delete_security` legt de gewiste scope vast in `securities.dossier_deletions`,
 `evidence.delete_dossier` laat Securities die alleen met precies die scope in dezelfde transactie
 verbruiken (`securities.consume_dossier_deletion`, niet uitvoerbaar voor `aimm_app`), en
-een uitgestelde trigger laat de commit anders falen. Application wist daarom eerst Securities,
-dan Evidence en de notities, onder het importslot en in één transactie.
+een uitgestelde trigger laat de commit anders falen. Application wist eerst Securities,
+dan Analytics zolang die toestemming bestaat, daarna Evidence en de notities. Dat gebeurt
+onder het importslot en in één transactie.
 Het dossier leest deze lokale identiteit via het publieke contract; er is geen
 leveranciersaanroep. Zie [gebruik en verificatie](README.md#echte-aandelen-en-identiteit-basis-f21).
 
@@ -412,9 +414,20 @@ rendementen, koopgrenzen en blokkades. De omgekeerde toets herrekent het hele
 basispad met één uniforme omzetgroei. Bijlage A in het MVP beheert de financiële
 regels. De uitvoer vermeldt de methode, de contractversie en de rekenversie.
 
-Analytics gebruikt alleen de eigen code en pure standaardbibliotheek. De
-importgrenzen houden andere AIMM-modules, infrastructuur en tijdbronnen buiten
-de rekenkern en bewaken dat AIMM de module nog nergens aanroept.
+De rekenkern gebruikt alleen het eigen rekencontract en de pure standaardbibliotheek.
+`runs.py` en `run_contracts.py` vormen de publieke ingang voor runopslag. Application leest
+het snapshot van de onderneming via Evidence en geeft gewone waarden door. Runopslag lost
+daarmee het aannamebestand op, bewaart herkomst en versies en herhaalt met de opgeslagen
+invoer. De importgrenzen houden de opslag en infrastructuur buiten de rekenkern.
+
+`adapters/postgres.py` implementeert het store-protocol voor `analytics.runs` en wordt alleen
+door bootstrap geïmporteerd. `aimm_app` leest en voegt rijen toe. De databasefunctie
+`analytics.delete_dossier` wist de runs van één effect tijdens dossierverwijdering.
+De CLI biedt `aimm analyse run|herhaal|variant|toon`. Run en variant lezen één JSON-object
+op stdin volgens `Invoer`. Een periodeverwijzing gebruikt het periodelabel of de periode
+met `kind`, `label`, `start` en `end`. Een datumverwijzing gebruikt de datum van de
+snapshotwaarde. Bij P0 levert de bron de handelsdatum en bij een aanname bevat het
+bestand de koersdatum in `peildatum`.
 
 ### Gedeelde zoekcode
 

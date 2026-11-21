@@ -1,0 +1,91 @@
+"""Data Mapper voor onveranderlijke rijen in analytics.runs."""
+
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import RowMapping, text
+from sqlalchemy.orm import Session
+
+from aimm.analytics.run_contracts import Run, RunMade
+from aimm.analytics.runs import json_tekst, lees_document
+
+_KOLOMMEN = """
+    id, security_id, snapshot_id, parent_id, assumptions::text, resolved_input::text,
+    output::text, calculation_version, contract_version, input_hash, recorded_at
+"""
+_LEES = text(f"SELECT {_KOLOMMEN} FROM analytics.runs WHERE id = :id")  # noqa: S608
+_ZOEK = text(f"""
+    SELECT {_KOLOMMEN} FROM analytics.runs
+    WHERE security_id = :effect AND snapshot_id = :snapshot
+        AND parent_id IS NOT DISTINCT FROM :ouder
+        AND calculation_version = :rekenversie AND contract_version = :contractversie
+        AND input_hash = :hash
+""")  # noqa: S608
+_VOEG_TOE = text("""
+    INSERT INTO analytics.runs (
+        id, security_id, snapshot_id, parent_id, assumptions, resolved_input, output,
+        calculation_version, contract_version, input_hash, recorded_at
+    ) VALUES (
+        :id, :effect, :snapshot, :ouder, CAST(:aannames AS jsonb), CAST(:invoer AS jsonb),
+        CAST(:uitvoer AS jsonb), :rekenversie, :contractversie, :hash, :tijdstip
+    )
+    ON CONFLICT (security_id, snapshot_id, parent_id, calculation_version, contract_version,
+                 input_hash)
+    DO NOTHING RETURNING id
+""")
+
+
+def _run(rij: RowMapping) -> Run:
+    return Run(
+        id=rij["id"],
+        effect_id=rij["security_id"],
+        snapshot_id=rij["snapshot_id"],
+        ouder_id=rij["parent_id"],
+        aannames=lees_document(rij["assumptions"]),
+        opgeloste_invoer=lees_document(rij["resolved_input"]),
+        uitvoer=lees_document(rij["output"]),
+        calculation_version=rij["calculation_version"],
+        contractversie=rij["contract_version"],
+        invoerhash=rij["input_hash"],
+        tijdstip=rij["recorded_at"],
+    )
+
+
+class PostgresRunStore:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get(self, run_id: UUID) -> Run | None:
+        rij = self._session.execute(_LEES, {"id": run_id}).mappings().one_or_none()
+        return None if rij is None else _run(rij)
+
+    def add(self, run: Run) -> RunMade:
+        identiteit: dict[str, Any] = {
+            "effect": run.effect_id,
+            "snapshot": run.snapshot_id,
+            "ouder": run.ouder_id,
+            "rekenversie": run.calculation_version,
+            "contractversie": run.contractversie,
+            "hash": run.invoerhash,
+        }
+        toegevoegd = self._session.execute(
+            _VOEG_TOE,
+            {
+                **identiteit,
+                "id": run.id,
+                "aannames": json_tekst(run.aannames),
+                "invoer": json_tekst(run.opgeloste_invoer),
+                "uitvoer": json_tekst(run.uitvoer),
+                "tijdstip": run.tijdstip,
+            },
+        ).scalar_one_or_none()
+        if toegevoegd is not None:
+            return RunMade(run, created=True)
+        # Een gelijktijdige INSERT kan gewonnen hebben; dit statement ziet haar commit.
+        bestaand = self._session.execute(_ZOEK, identiteit).mappings().one()
+        return RunMade(_run(bestaand), created=False)
+
+    def delete_dossier(self, effect_id: UUID) -> None:
+        self._session.execute(
+            text("SELECT analytics.delete_dossier(:effect)"), {"effect": effect_id}
+        )

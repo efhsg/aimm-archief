@@ -1,0 +1,437 @@
+{
+  "p0": {
+    "waarde": "50",
+    "reden": "Synthetische aankoopkoers"
+  },
+  "peildatum": {
+    "jaar": 2026,
+    "maand": 11,
+    "dag": 21
+  },
+  "h": 3,
+  "n": 3,
+  "opening": {
+    "omzet": {
+      "waarde": "100",
+      "reden": "Synthetische openingsstand"
+    },
+    "cash": {
+      "waarde": "0",
+      "reden": "Synthetische openingsstand"
+    },
+    "bruto_schuld": {
+      "waarde": "0",
+      "reden": "Synthetische openingsstand"
+    },
+    "aandelen": {
+      "waarde": "1",
+      "reden": "Synthetische openingsstand"
+    },
+    "werkkapitaal": {
+      "waarde": "0",
+      "reden": "Synthetische openingsstand"
+    }
+  },
+  "scenarios": [
+    {
+      "rol": "negatief",
+      "gewicht": "1",
+      "jaren": [
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        },
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        },
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        }
+      ],
+      "bufferpad": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "terminaal": {
+        "groei": "0",
+        "rendement_nieuw_eigen_vermogen": "0.1",
+        "eigenvermogenskosten": "0.1",
+        "cashbeloningsratio": "0"
+      },
+      "verkoopaanname": {
+        "naam": "Economische waarde"
+      }
+    },
+    {
+      "rol": "bescheiden tegenvaller",
+      "gewicht": "1",
+      "jaren": [
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        },
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        },
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        }
+      ],
+      "bufferpad": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "terminaal": {
+        "groei": "0",
+        "rendement_nieuw_eigen_vermogen": "0.1",
+        "eigenvermogenskosten": "0.1",
+        "cashbeloningsratio": "0"
+      },
+      "verkoopaanname": {
+        "naam": "Economische waarde"
+      }
+    },
+    {
+      "rol": "basis",
+      "gewicht": "1",
+      "jaren": [
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        },
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        },
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        }
+      ],
+      "bufferpad": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "terminaal": {
+        "groei": "0",
+        "rendement_nieuw_eigen_vermogen": "0.1",
+        "eigenvermogenskosten": "0.1",
+        "cashbeloningsratio": "0"
+      },
+      "verkoopaanname": {
+        "naam": "Economische waarde"
+      }
+    },
+    {
+      "rol": "positief",
+      "gewicht": "1",
+      "jaren": [
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        },
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        },
+        {
+          "omzetgroei": "0",
+          "ebitmarge": "0.1",
+          "afschrijvingsratio": "0",
+          "sbc_ratio": "0",
+          "schuldrentevoet": "0",
+          "cashrentevoet": "0",
+          "belastingtarief": "0",
+          "werkkapitaalratio": "0",
+          "overige_nietkas": "0",
+          "cashcorrectie": "0",
+          "capexratio": "0.1",
+          "nieuwe_schuld": "0",
+          "aflossing": "0",
+          "sbc": {},
+          "emissie": null,
+          "vrijwillige_inkoop": null,
+          "compensatie_inkoopprijs": null,
+          "dividendvloer": "0",
+          "payout": "0",
+          "cashbeleid": "vasthouden"
+        }
+      ],
+      "bufferpad": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "terminaal": {
+        "groei": "0",
+        "rendement_nieuw_eigen_vermogen": "0.1",
+        "eigenvermogenskosten": "0.1",
+        "cashbeloningsratio": "0"
+      },
+      "verkoopaanname": {
+        "naam": "Economische waarde"
+      }
+    }
+  ],
+  "markt": {
+    "rf": {
+      "waarde": "0.04",
+      "bron": "Risicovrije rente",
+      "peildatum": {
+        "jaar": 2026,
+        "maand": 11,
+        "dag": 21
+      }
+    },
+    "beta": {
+      "waarde": "1.2",
+      "bron": "B\u00e8ta",
+      "peildatum": {
+        "jaar": 2026,
+        "maand": 11,
+        "dag": 21
+      }
+    },
+    "erp": {
+      "waarde": "0.05",
+      "bron": "Risicopremie",
+      "peildatum": {
+        "jaar": 2026,
+        "maand": 11,
+        "dag": 21
+      }
+    },
+    "indexrendement": {
+      "waarde": "0.08",
+      "bron": "Index",
+      "peildatum": {
+        "jaar": 2026,
+        "maand": 11,
+        "dag": 21
+      }
+    }
+  },
+  "q": "0.10",
+  "zoekinterval": {
+    "ondergrens": "0",
+    "bovengrens": "0.20"
+  },
+  "marges": [
+    "0.20"
+  ],
+  "beslissende_lacunes": [],
+  "methode": {
+    "kasstroombasis": "fcfe",
+    "eindfase": "perpetuiteit",
+    "uitkeringsbasis": "beleid"
+  }
+}

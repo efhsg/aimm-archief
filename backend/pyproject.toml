@@ -63,6 +63,7 @@ protected_modules = [
     "aimm.backups.adapters",
     "aimm.evidence.adapters",
     "aimm.equity_intelligence.adapters",
+    "aimm.analytics.adapters",
 ]
 allowed_importers = ["aimm.application.bootstrap"]
 
@@ -82,6 +83,7 @@ forbidden_modules = [
     "aimm.backups.adapters",
     "aimm.evidence.adapters",
     "aimm.equity_intelligence.adapters",
+    "aimm.analytics.adapters",
 ]
 
 [[tool.importlinter.contracts]]
@@ -137,6 +139,9 @@ source_modules = [
     "aimm.equity_intelligence.contracts",
     "aimm.equity_intelligence.content",
     "aimm.text_search",
+    "aimm.analytics.runs",
+    "aimm.analytics.run_contracts",
+    "aimm.analytics._run_input",
 ]
 forbidden_modules = [
     "alembic",
@@ -169,12 +174,24 @@ ancestors = ["aimm"]
 [[tool.importlinter.contracts]]
 name = "Analytics rekent uitsluitend met het eigen contract en pure standaardmodules"
 type = "forbidden"
-source_modules = ["aimm.analytics", "aimm.analytics.**"]
+source_modules = [
+    "aimm.analytics.api", "aimm.analytics.contracts", "aimm.analytics.projection",
+    "aimm.analytics.valuation", "aimm.analytics.returns",
+]
 forbidden_modules = ["*", "aimm.**"]
 as_packages = false
 allow_indirect_imports = true
 ignore_imports = [
-    "aimm.analytics.** -> aimm.analytics.**",
+    "aimm.analytics.api -> aimm.analytics.contracts",
+    "aimm.analytics.api -> aimm.analytics.projection",
+    "aimm.analytics.api -> aimm.analytics.returns",
+    "aimm.analytics.api -> aimm.analytics.valuation",
+    "aimm.analytics.projection -> aimm.analytics.contracts",
+    "aimm.analytics.returns -> aimm.analytics.contracts",
+    "aimm.analytics.returns -> aimm.analytics.projection",
+    "aimm.analytics.returns -> aimm.analytics.valuation",
+    "aimm.analytics.valuation -> aimm.analytics.contracts",
+    "aimm.analytics.valuation -> aimm.analytics.projection",
     "aimm.analytics.** -> collections",
     "aimm.analytics.** -> dataclasses",
     "aimm.analytics.** -> decimal",
@@ -183,7 +200,23 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
-name = "Analytics heeft nog geen afnemers in AIMM"
-type = "protected"
-protected_modules = ["aimm.analytics"]
-allowed_importers = ["aimm.analytics"]
+name = "De rekenkern importeert geen runopslag of adapters"
+type = "forbidden"
+source_modules = [
+    "aimm.analytics.api", "aimm.analytics.contracts", "aimm.analytics.projection",
+    "aimm.analytics.valuation", "aimm.analytics.returns",
+]
+forbidden_modules = [
+    "aimm.analytics.runs", "aimm.analytics.run_contracts", "aimm.analytics._run_input",
+    "aimm.analytics.adapters",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application gebruikt alleen de voordeur van Analytics"
+type = "forbidden"
+source_modules = ["aimm.application"]
+forbidden_modules = [
+    "aimm.analytics.projection", "aimm.analytics.valuation", "aimm.analytics.returns",
+    "aimm.analytics._run_input",
+]
+allow_indirect_imports = true

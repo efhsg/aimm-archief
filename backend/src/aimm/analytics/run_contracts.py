@@ -1,0 +1,55 @@
+"""Waarden die Application aan de runopslag doorgeeft of ervan terugkrijgt."""
+
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from uuid import UUID
+
+type Json = bool | int | Decimal | str | list[Json] | dict[str, Json] | None
+type Document = dict[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotGetal:
+    begrip: str
+    periode: Document | None
+    datum: date | None
+    waarde: Decimal
+    eenheid: str
+    herkomst: Document
+    handelsdatum: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotInvoer:
+    id: UUID
+    peildatum: date
+    waarden: tuple[SnapshotGetal, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Run:
+    id: UUID
+    effect_id: UUID
+    snapshot_id: UUID
+    ouder_id: UUID | None
+    aannames: Document
+    opgeloste_invoer: Document
+    uitvoer: Document
+    calculation_version: int
+    contractversie: str
+    invoerhash: str
+    tijdstip: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RunMade:
+    run: Run
+    created: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Verschil:
+    pad: str
+    oud: Json
+    nieuw: Json

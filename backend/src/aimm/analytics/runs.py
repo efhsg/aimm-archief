@@ -1,0 +1,182 @@
+"""Publieke operaties voor opslag, herhaling en varianten van Analytics-runs."""
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from decimal import Decimal
+from hashlib import sha256
+from typing import Protocol
+from uuid import UUID, uuid4
+
+from aimm.analytics._run_input import (
+    document_van,
+    is_verwijzing,
+    json_tekst,
+    json_waarde,
+    lees_document,
+    lijstpad,
+    los_op,
+    ontvouw,
+    reden_bij,
+    rekeninvoer,
+    veldpad,
+)
+from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE, bereken
+from aimm.analytics.projection import controle
+from aimm.analytics.run_contracts import Document, Json, Run, RunMade, SnapshotInvoer, Verschil
+
+__all__ = ("RunStore", "Runs", "invoerverschillen", "json_tekst", "lees_document")
+
+_ONTBREEKT = object()
+
+
+class RunStore(Protocol):
+    def get(self, run_id: UUID) -> Run | None: ...
+    def add(self, run: Run) -> RunMade: ...
+    def delete_dossier(self, effect_id: UUID) -> None: ...
+
+
+def _velden(waarde: Json, pad: str = "") -> dict[str, Json]:
+    if isinstance(waarde, dict) and not is_verwijzing(waarde):
+        return {
+            sleutel: blad
+            for veld, item in waarde.items()
+            for sleutel, blad in _velden(item, veldpad(pad, veld)).items()
+        }
+    if isinstance(waarde, list):
+        return {
+            sleutel: blad
+            for i, item in enumerate(waarde)
+            for sleutel, blad in _velden(item, lijstpad(pad, i, item)).items()
+        }
+    return {pad: waarde}
+
+
+def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document) -> None:
+    if snapshot_id == ouder.snapshot_id and json_tekst(aannames) == json_tekst(ouder.aannames):
+        raise ValueError("Een variant vereist een nieuw aannamebestand of snapshot")
+    oud, oude_redenen = ontvouw(ouder.aannames)
+    nieuw, redenen = ontvouw(aannames)
+    oude_velden = _velden(oud)
+    nieuwe_velden = _velden(nieuw)
+    onverklaard = [
+        pad
+        for pad in sorted(oude_velden.keys() | nieuwe_velden.keys())
+        if (
+            oude_velden.get(pad, _ONTBREEKT) != nieuwe_velden.get(pad, _ONTBREEKT)
+            or reden_bij(pad, oude_redenen) != reden_bij(pad, redenen)
+        )
+        and reden_bij(pad, redenen) is None
+    ]
+    if onverklaard:
+        raise ValueError("Gewijzigde variantvelden vereisen een reden: " + ", ".join(onverklaard))
+
+
+def _waarden(opgelost: Document) -> Document:
+    waarden = opgelost["waarden"]
+    if not isinstance(waarden, dict):
+        raise ValueError("Ongeldige invoer in bewaarde run")
+    return waarden
+
+
+def _met_herkomst(run: Run) -> Document:
+    herkomst = run.opgeloste_invoer["herkomst"]
+    if not isinstance(herkomst, dict):
+        raise ValueError("Ongeldige herkomst in bewaarde run")
+    redenen = {}
+    for pad, info in herkomst.items():
+        reden = info.get("reden") if isinstance(info, dict) else None
+        if isinstance(reden, str):
+            redenen[pad] = reden
+    velden: Document = {}
+    for pad, waarde in _velden(_waarden(run.opgeloste_invoer)).items():
+        informatie = herkomst.get(pad)
+        reden = reden_bij(pad, redenen)
+        if informatie is None and reden is not None:
+            informatie = {"reden": reden}
+        velden[pad] = {"waarde": waarde, **(informatie if isinstance(informatie, dict) else {})}
+    return velden
+
+
+def invoerverschillen(ouder: Run, variant: Run) -> tuple[Verschil, ...]:
+    oud = _met_herkomst(ouder)
+    nieuw = _met_herkomst(variant)
+    return tuple(
+        Verschil(pad, oud.get(pad), nieuw.get(pad))
+        for pad in sorted(oud.keys() | nieuw.keys())
+        if oud.get(pad) != nieuw.get(pad)
+    )
+
+
+def _uitvoerverschillen(oud: Json, nieuw: Json, pad: str = "") -> Iterator[Verschil]:
+    if isinstance(oud, dict) and isinstance(nieuw, dict):
+        for veld in sorted(oud.keys() | nieuw.keys()):
+            sleutel = veldpad(pad, veld)
+            if veld not in oud or veld not in nieuw:
+                yield Verschil(sleutel, oud.get(veld), nieuw.get(veld))
+            else:
+                yield from _uitvoerverschillen(oud[veld], nieuw[veld], sleutel)
+    elif isinstance(oud, list) and isinstance(nieuw, list):
+        for i in range(max(len(oud), len(nieuw))):
+            item = nieuw[i] if i < len(nieuw) else oud[i]
+            sleutel = lijstpad(pad, i, item)
+            if i >= len(oud) or i >= len(nieuw):
+                yield Verschil(
+                    sleutel, oud[i] if i < len(oud) else None, nieuw[i] if i < len(nieuw) else None
+                )
+            else:
+                yield from _uitvoerverschillen(oud[i], nieuw[i], sleutel)
+    elif isinstance(nieuw, Decimal) and isinstance(oud, int | Decimal) and type(oud) is not bool:
+        if controle(pad, Decimal(oud), nieuw, "bedrag").status != "geslaagd":
+            yield Verschil(pad, oud, nieuw)
+    elif type(oud) is not type(nieuw) or oud != nieuw:
+        yield Verschil(pad, oud, nieuw)
+
+
+class Runs:
+    def __init__(self, store: RunStore) -> None:
+        self._store = store
+
+    def maak(
+        self, effect_id: UUID, snapshot: SnapshotInvoer, aannames: Document, ouder: Run | None
+    ) -> RunMade:
+        if ouder is not None:
+            if ouder.effect_id != effect_id:
+                raise ValueError("Een variant hoort bij het effect van de ouderrun")
+            _valideer_variant(ouder, snapshot.id, aannames)
+        invoer, opgelost = los_op(aannames, snapshot)
+        uitvoer = document_van(bereken(invoer))
+        return self._store.add(
+            Run(
+                id=uuid4(),
+                effect_id=effect_id,
+                snapshot_id=snapshot.id,
+                ouder_id=None if ouder is None else ouder.id,
+                aannames=aannames,
+                opgeloste_invoer=opgelost,
+                uitvoer=uitvoer,
+                calculation_version=CALCULATION_VERSION,
+                contractversie=CONTRACTVERSIE,
+                invoerhash=sha256(json_tekst(aannames).encode()).hexdigest(),
+                tijdstip=datetime.now(UTC),
+            )
+        )
+
+    def toon(self, run_id: UUID) -> Run:
+        run = self._store.get(run_id)
+        if run is None:
+            raise ValueError(f"Run {run_id} bestaat niet")
+        return run
+
+    def herhaal(self, run_id: UUID) -> tuple[Verschil, ...]:
+        run = self.toon(run_id)
+        if (run.calculation_version, run.contractversie) != (CALCULATION_VERSION, CONTRACTVERSIE):
+            raise ValueError(
+                f"Opgeslagen rekenversie {run.calculation_version} en contractversie "
+                f"{run.contractversie}; huidige rekenversie {CALCULATION_VERSION} "
+                f"en contractversie {CONTRACTVERSIE}"
+            )
+        uitvoer = bereken(rekeninvoer(_waarden(run.opgeloste_invoer)))
+        return tuple(_uitvoerverschillen(run.uitvoer, json_waarde(uitvoer)))
+
+    def delete_dossier(self, effect_id: UUID) -> None:
+        self._store.delete_dossier(effect_id)

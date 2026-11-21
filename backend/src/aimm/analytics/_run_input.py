@@ -1,0 +1,292 @@
+"""Vertaal het aannamebestand naar het getypeerde rekencontract."""
+
+import json
+from dataclasses import asdict, fields, is_dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation, localcontext
+from types import UnionType
+from typing import Literal, TypeAliasType, cast, get_args, get_origin
+
+from aimm.analytics.contracts import Datum, Invoer
+from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer
+
+_EENHEDEN = {
+    "opening.omzet": "bedrag",
+    "opening.cash": "bedrag",
+    "opening.bruto_schuld": "bedrag",
+    "opening.aandelen": "aantal",
+    "opening.werkkapitaal": "bedrag",
+    "p0": "bedrag_per_aandeel",
+}
+
+
+def lees_document(tekst: str) -> Document:
+    document = json.loads(tekst, parse_float=Decimal, parse_constant=Decimal)
+    if not isinstance(document, dict):
+        raise ValueError("Een aannamebestand moet één JSON-object zijn")
+    return cast(Document, document)
+
+
+def json_tekst(waarde: Json) -> str:
+    """Canonieke JSON zonder de afronding van een omzetting naar float."""
+    if isinstance(waarde, Decimal):
+        if not waarde.is_finite():
+            raise ValueError("JSON vereist eindige getallen")
+        with localcontext() as context:
+            context.prec = len(waarde.as_tuple().digits)
+            return format(waarde.normalize(), "f") if waarde else "0"
+    if isinstance(waarde, dict):
+        return (
+            "{"
+            + ",".join(
+                f"{json.dumps(sleutel)}:{json_tekst(waarde[sleutel])}" for sleutel in sorted(waarde)
+            )
+            + "}"
+        )
+    if isinstance(waarde, list):
+        return "[" + ",".join(json_tekst(item) for item in waarde) + "]"
+    return json.dumps(waarde)
+
+
+def json_waarde(waarde: object) -> Json:
+    """Maak de dataclasses en tuples van de rekenkern geschikt voor een JSON-document."""
+    if is_dataclass(waarde) and not isinstance(waarde, type):
+        return json_waarde(asdict(waarde))
+    if isinstance(waarde, dict):
+        return {str(sleutel): json_waarde(item) for sleutel, item in waarde.items()}
+    if isinstance(waarde, tuple | list):
+        return [json_waarde(item) for item in waarde]
+    return cast(Json, waarde)
+
+
+def document_van(waarde: object) -> Document:
+    return cast(Document, json_waarde(waarde))
+
+
+def veldpad(pad: str, veld: str) -> str:
+    return f"{pad}.{veld}" if pad else veld
+
+
+def lijstpad(pad: str, index: int, item: Json) -> str:
+    if pad == "scenarios" and isinstance(item, dict):
+        rol = item.get("rol")
+        if isinstance(rol, dict):
+            rol = rol.get("waarde")
+        if isinstance(rol, str):
+            return f"{pad}[{rol}]"
+    nummer = index + 1 if pad.endswith(".jaren") else index
+    return f"{pad}[{nummer}]"
+
+
+def _decimaal(waarde: Json, pad: str) -> Decimal:
+    if not isinstance(waarde, bool) and isinstance(waarde, str | int | Decimal):
+        try:
+            getal = Decimal(waarde)
+            if getal.is_finite():
+                return getal
+        except InvalidOperation:
+            pass
+    raise ValueError(f"{pad} vereist een eindig getal")
+
+
+def _object(soort: type, waarde: Json, pad: str) -> object:
+    if soort is Datum and isinstance(waarde, str):
+        try:
+            dag = date.fromisoformat(waarde)
+        except ValueError:
+            raise ValueError(f"{pad} vereist een kalenderdatum") from None
+        return Datum(jaar=dag.year, maand=dag.month, dag=dag.day)
+    if not isinstance(waarde, dict):
+        raise ValueError(f"{pad or 'aannamebestand'} vereist een object")
+    verwachte_velden = fields(soort)
+    extra = waarde.keys() - {veld.name for veld in verwachte_velden}
+    if extra:
+        raise ValueError(f"{veldpad(pad, min(extra))} is geen invoerveld")
+    argumenten = {}
+    for veld in verwachte_velden:
+        sleutel = veldpad(pad, veld.name)
+        if veld.name not in waarde:
+            raise ValueError(f"{sleutel} ontbreekt")
+        argumenten[veld.name] = _lees(veld.type, waarde[veld.name], sleutel)
+    if soort is Datum:
+        try:
+            date(
+                **cast(
+                    dict[str, int],
+                    {
+                        "year": argumenten["jaar"],
+                        "month": argumenten["maand"],
+                        "day": argumenten["dag"],
+                    },
+                )
+            )
+        except ValueError:
+            raise ValueError(f"{pad} vereist een kalenderdatum") from None
+    return soort(**argumenten)
+
+
+def _alternatief(soorten: tuple[object, ...], waarde: Json, pad: str) -> object:
+    if waarde is None and type(None) in soorten:
+        return None
+    opties = [soort for soort in soorten if soort is not type(None)]
+    if len(opties) == 1:
+        return _lees(opties[0], waarde, pad)
+    if isinstance(waarde, dict):
+        for soort in opties:
+            if is_dataclass(soort) and waarde.keys() == {veld.name for veld in fields(soort)}:
+                return _lees(soort, waarde, pad)
+    raise ValueError(f"{pad} vereist één volledige vorm uit het rekencontract")
+
+
+def _lees(soort: object, waarde: Json, pad: str) -> object:  # noqa: PLR0911
+    if soort is Decimal:
+        return _decimaal(waarde, pad)
+    if isinstance(soort, TypeAliasType):
+        return _lees(soort.__value__, waarde, pad)
+    if get_origin(soort) is UnionType:
+        return _alternatief(get_args(soort), waarde, pad)
+    if get_origin(soort) is tuple and isinstance(waarde, list):
+        item_type = get_args(soort)[0]
+        return tuple(
+            _lees(item_type, item, lijstpad(pad, i, item)) for i, item in enumerate(waarde)
+        )
+    if get_origin(soort) is Literal and waarde in get_args(soort):
+        return waarde
+    if soort in (int, str) and type(waarde) is soort:
+        return waarde
+    if isinstance(soort, type) and is_dataclass(soort):
+        return _object(soort, waarde, pad)
+    raise ValueError(f"{pad} heeft een ongeldige waarde: {waarde!r}")
+
+
+def rekeninvoer(waarden: Document) -> Invoer:
+    return cast(Invoer, _object(Invoer, waarden, ""))
+
+
+def is_verwijzing(waarde: Json) -> bool:
+    return isinstance(waarde, dict) and "snapshot" in waarde
+
+
+def _aanname(waarde: Json, pad: str, redenen: dict[str, str]) -> Json:
+    if isinstance(waarde, dict) and ("reden" in waarde or set(waarde) == {"waarde"}):
+        reden = waarde.get("reden")
+        if set(waarde) != {"waarde", "reden"} or not isinstance(reden, str) or not reden.strip():
+            raise ValueError(f"{pad or 'aannamebestand'} vereist een waarde met een reden")
+        redenen[pad] = reden
+        return waarde["waarde"]
+    return waarde
+
+
+def _ontvouw(waarde: Json, pad: str, redenen: dict[str, str]) -> Json:
+    waarde = _aanname(waarde, pad, redenen)
+    if is_verwijzing(waarde):
+        return waarde
+    if isinstance(waarde, dict):
+        return {naam: _ontvouw(item, veldpad(pad, naam), redenen) for naam, item in waarde.items()}
+    if isinstance(waarde, list):
+        return [_ontvouw(item, lijstpad(pad, i, item), redenen) for i, item in enumerate(waarde)]
+    return waarde
+
+
+def ontvouw(document: Document) -> tuple[Document, dict[str, str]]:
+    redenen: dict[str, str] = {}
+    waarden = _ontvouw(document, "", redenen)
+    if not isinstance(waarden, dict):
+        raise ValueError("Een aannamebestand moet één JSON-object zijn")
+    return waarden, redenen
+
+
+def reden_bij(pad: str, redenen: dict[str, str]) -> str | None:
+    sleutel = max(
+        (
+            sleutel
+            for sleutel in redenen
+            if not sleutel or pad == sleutel or pad.startswith((sleutel + ".", sleutel + "["))
+        ),
+        key=len,
+        default="",
+    )
+    return redenen.get(sleutel)
+
+
+def _vind(
+    waarde: Document, snapshot: SnapshotInvoer, pad: str, fouten: list[str]
+) -> SnapshotGetal | None:
+    begrip = waarde["snapshot"]
+    if set(waarde) == {"snapshot", "periode"}:
+        periode = waarde["periode"]
+        gevonden = [
+            item
+            for item in snapshot.waarden
+            if item.begrip == begrip
+            and item.periode is not None
+            and periode in (item.periode, item.periode["label"])
+        ]
+    elif set(waarde) == {"snapshot", "datum"}:
+        gevonden = [
+            item
+            for item in snapshot.waarden
+            if item.begrip == begrip
+            and item.datum is not None
+            and waarde["datum"] == item.datum.isoformat()
+        ]
+    else:
+        fouten.append(f"{pad} vereist een snapshotverwijzing met periode of datum")
+        return None
+    if len(gevonden) != 1:
+        fout = "ontbreekt" if not gevonden else "is dubbelzinnig"
+        fouten.append(f"{pad}: {json_tekst(waarde)} {fout} in het snapshot")
+        return None
+    item = gevonden[0]
+    if item.eenheid != _EENHEDEN[pad]:
+        fouten.append(f"{pad}: vereist {_EENHEDEN[pad]}, snapshot bevat {item.eenheid}")
+        return None
+    return item
+
+
+def _vul_in(waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]) -> Document:
+    opening = waarden.get("opening")
+    if not isinstance(opening, dict):
+        raise ValueError("opening vereist een object")
+    fouten: list[str] = []
+    herkomst: Document = {pad: {"reden": reden} for pad, reden in redenen.items()}
+    for pad in _EENHEDEN:
+        object_, veld = (waarden, pad) if pad == "p0" else (opening, pad.removeprefix("opening."))
+        waarde = object_.get(veld)
+        reden = redenen.get(pad)
+        if not isinstance(waarde, dict) or not is_verwijzing(waarde):
+            if veld not in object_ or reden is None:
+                fouten.append(f"{pad} vereist een aanname met reden of een snapshotverwijzing")
+            else:
+                herkomst[pad] = {"reden": reden}
+            continue
+        item = _vind(waarde, snapshot, pad, fouten)
+        if item is None:
+            continue
+        object_[veld] = item.waarde
+        gegevens: Document = {"verwijzing": waarde, **item.herkomst}
+        if reden is not None:
+            gegevens["reden"] = reden
+        if pad == "p0":
+            if item.handelsdatum is None:
+                fouten.append("p0: handelsdatum ontbreekt in de snapshotbron")
+            else:
+                dag = item.handelsdatum.isoformat()
+                gegevens["handelsdatum"] = dag
+                waarden["peildatum"] = dag
+                herkomst["peildatum"] = gegevens
+        herkomst[pad] = gegevens
+    if fouten:
+        raise ValueError("\n".join(fouten))
+    return herkomst
+
+
+def los_op(aannames: Document, snapshot: SnapshotInvoer) -> tuple[Invoer, Document]:
+    waarden, redenen = ontvouw(aannames)
+    herkomst = _vul_in(waarden, snapshot, redenen)
+    invoer = rekeninvoer(waarden)
+    return invoer, {
+        "waarden": json_waarde(invoer),
+        "herkomst": herkomst,
+        "snapshot_peildatum": snapshot.peildatum.isoformat(),
+    }
