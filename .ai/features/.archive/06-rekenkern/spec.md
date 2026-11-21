@@ -78,7 +78,8 @@ en 2 (RK-01 tot en met RK-10) zijn verwerkt; FCFF-voorwerk vervalt en totaalverl
      en V0 − P0 van teken wisselt. Bevestig elke kandidaat via de gewone waardering met een
      geldige eindfase en |V0 − P0| binnen de tolerantie van A.13. Doorloop de hele zoekmethode
      ook na afwijzing van een kandidaat. Geef het interval, de vaste invoer en het aantal
-     bevestigde oplossingen. Meld de kleinste bevestigde groei als oplossing met terugrekening.
+     bevestigde oplossingen. Bevestigde kandidaten binnen één roosterstap van elkaar vormen
+     één oplossing. Meld de kleinste bevestigde groei als oplossing met terugrekening.
      Meld "geen oplossing in het interval" alleen als geen kandidaat is bevestigd.
 4. **Overgenomen rekenwerk.** Neem de functies uit de kolom uitvoering van de statustabel
    over, ontkoppeld van de modelstructuur en presentatie van de skill. Bij een regel met

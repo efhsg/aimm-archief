@@ -1,6 +1,7 @@
 # Omgekeerde toets telt één oplossing meermaals
 
-**Status:** open, vastgelegd 21 november 2026 (besluit Erwin bij acceptatie van Loop #178)
+**Status:** gerepareerd op branch `bugfix/omgekeerde-toets-telling`, 21 november 2026; review open
+**Vastgelegd:** 21 november 2026 (besluit Erwin bij acceptatie van Loop #178)
 **Herkomst:** Loop #178 (opdracht 6, rekenkern), Review R10-F1 en R11-F1, specvoorstel #3
 **Git-basis bij onderzoek:** `7337a91cfde92a64370ba79c1635c6d76e0ef755` (release van Loop #178)
 **Spec:** [rekenkern](../../features/.archive/06-rekenkern/spec.md), Resultaat 3 en Meetbaar 8
@@ -70,3 +71,54 @@ als commentaar, zodat de gevallen zonder Loop-historie te volgen zijn.
 5. Alle andere tests van de omgekeerde toets slagen ongewijzigd; elke test noemt zijn
    reviewlabel.
 6. `sh scripts/check.sh` slaagt.
+
+## Diagnose en reparatie (21 november 2026)
+
+De oorzaak in dit rapport klopt. `_omgekeerde_toets` in `backend/src/aimm/analytics/api.py`
+telde `len(oplossingen)`: elke bevestigde groei apart. Een roosterpunt en een
+halveringskandidaat die hetzelfde nulpunt weergeven, telden dus dubbel.
+
+Reparatie: de toets sorteert de bevestigde groeien en begint een nieuwe groep bij elk gat
+groter dan `_ROOSTERSTAP` (0,5 procentpunt). `aantal_oplossingen` telt de groepen. De
+gemelde groei en terugrekening blijven die van de kleinste bevestigde groei; dat is de
+kleinste groei van de eerste groep. `itertools.pairwise` mag niet in de rekenkern
+(import-linter), dus de code vergelijkt opeenvolgende waarden met een indexlus.
+
+Gewijzigd:
+
+- `backend/src/aimm/analytics/api.py`: telling per groep.
+- `backend/tests/test_analytics.py`: verwachte telling 1 bij Meetbaar 8, R11-F1, R9-F1,
+  R10-F1 en R7-F1; nieuw geval R7-F1 met P0 = 100 + 1/440 (30%, 2 oplossingen); een
+  reviewlabel als commentaar bij elke test van de omgekeerde toets. De R11-F1-test heet nu
+  `test_omgekeerde_toets_voegt_roosterpunt_en_nabije_halveringskandidaat_samen`.
+- `.ai/features/.archive/06-rekenkern/spec.md`: Resultaat 3 kreeg de groepsregel in één zin.
+
+Afwijking van acceptatie 5: `test_omgekeerde_toets_varieert_omzet_en_herinvestering`
+(Meetbaar 8 met P0 = 230/1,10 op 28 cijfers) stond niet in de tabel hierboven, maar eiste
+ook 2 om dezelfde reden. Die verwachting is nu 1, volgens acceptatie 1. De overige asserts
+van die test zijn ongewijzigd.
+
+Reviewlabels: R1-F1 en R2-F1 (met R8-F2) bij `vindt_bovengrens_bij_afrondingsruis`, R3-F1
+tot en met R6-F1 bij de vier tests die hun geval in het verslag van Loop #178 dragen,
+R7-F1 bij `zoekt_door_na_afgewezen_kandidaat`, R9-F1 en R10-F1 bij het raakpunt, R11-F1 bij
+het samenvoegen en Meetbaar 8 (R8-F3) bij `varieert_omzet_en_herinvestering`.
+`begint_pas_bij_geldige_eindfase` heeft geen eigen reviewgeval; het commentaar zegt dat.
+
+## Validatie
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `uv run --locked pytest -q tests/test_analytics.py -k omgekeerde` (backend/) met de oude `api.py` | Exit 1: 5 gefaald, 7 geslaagd; de vijf eisen de nieuwe telling | `artifacts/bugfix-omgekeerde-toets-voor.log` (niet in Git) |
+| Zelfde commando met de reparatie | Exit 0: 12 geslaagd | `artifacts/bugfix-omgekeerde-toets-pytest.log` (niet in Git) |
+| `sh scripts/check.sh` | Exit 0, "LAAG 1 GESLAAGD" | `artifacts/bugfix-omgekeerde-toets-check.log` (niet in Git) |
+
+| Acceptatie | Verwacht | Berekend | Status |
+|---|---|---|---|
+| 1. Meetbaar 8, P0 209,0909092 | 10% en 1 | 0,100 en 1 | afgerond |
+| 2. Raakpunt, P0 198,790001 | 9,9% en 1 | 0,09899999999999999999999999998707529 en 1 | afgerond |
+| 3. R7-F1 | 45% en 1 | 0,4499999999999999999999999999994951 en 1 | afgerond |
+| 4. R7-F1, P0 100 + 1/440 | 30% en 2 | 0,2999999999999999999999991000008364 en 2 | afgerond |
+| 5. Overige tests ongewijzigd, labels | geslaagd | 12 geslaagd; zie afwijking hierboven | afgerond met afwijking |
+| 6. `check.sh` | exit 0 | exit 0 | afgerond |
+
+Open: review door een andere sessie (`/review-changes`).
