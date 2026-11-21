@@ -111,6 +111,7 @@ het samenvoegen en Meetbaar 8 (R8-F3) bij `varieert_omzet_en_herinvestering`.
 | `uv run --locked pytest -q tests/test_analytics.py -k omgekeerde` (backend/) met de oude `api.py` | Exit 1: 5 gefaald, 7 geslaagd; de vijf eisen de nieuwe telling | `artifacts/bugfix-omgekeerde-toets-voor.log` (niet in Git) |
 | Zelfde commando met de reparatie | Exit 0: 12 geslaagd | `artifacts/bugfix-omgekeerde-toets-pytest.log` (niet in Git) |
 | `sh scripts/check.sh` | Exit 0, "LAAG 1 GESLAAGD" | `artifacts/bugfix-omgekeerde-toets-check.log` (niet in Git) |
+| `docker compose run --build --rm test` op commit af40c01, Compose-project `pm36-wt230-e9f26c` | Exit 0: 170 geslaagd, 510 gedeselecteerd | `artifacts/bugfix-omgekeerde-toets-integratie.log` (niet in Git) |
 
 | Acceptatie | Verwacht | Berekend | Status |
 |---|---|---|---|
