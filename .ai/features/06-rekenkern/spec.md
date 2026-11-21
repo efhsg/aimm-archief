@@ -19,9 +19,11 @@ en 2 (RK-01 tot en met RK-10) zijn verwerkt; FCFF-voorwerk vervalt en totaalverl
 
 ## Resultaat
 
-1. **Module `aimm.analytics`** volgens [ARCHITECTURE → Securities](../../../ARCHITECTURE.md#securities),
-   nu alleen `contracts.py` en drie rekenlagen: geen database, FastAPI, netwerk of klok.
-   Een import-linter-contract bewaakt dat; geen andere module importeert haar nog.
+1. **Module `aimm.analytics`** volgens [ARCHITECTURE → Modules](../../../ARCHITECTURE.md#modules-in-de-eerste-implementatie):
+   `contracts.py`, `api.py` met `bereken(invoer) -> uitvoer` als enige publieke ingang, en
+   drie rekenlagen. Een import-linter-contract verbiedt Analytics elke andere `aimm`-module,
+   database, FastAPI, netwerk en klok; geen andere module importeert haar nog. ARCHITECTURE
+   krijgt een sectie Analytics.
    - `projection.py`: de jaarbrug (A.4–A.6) met de grootheden die FCFE, liquiditeit en de
      poorten gebruiken;
    - `valuation.py`: één functie per methode, met TV, P[N], V0 en de economische P[H] als
