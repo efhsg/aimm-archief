@@ -21,8 +21,10 @@ from aimm.analytics.contracts import (
     Jaarinvoer,
     Markt,
     Methode,
+    OmgekeerdeToets,
     Scenario,
     Scenariorol,
+    Scenariouitvoer,
     Stand,
     Terminaal,
     Uitkeringsbasis,
@@ -113,6 +115,34 @@ def _bijna(verwacht: Decimal | str, berekend: Decimal | None) -> None:
     assert berekend is not None
     tolerantie = max(D("1e-9"), D("1e-8") * max(abs(verwacht), abs(berekend)))
     assert abs(berekend - verwacht) <= tolerantie
+
+
+def _basis_bij_groei(invoer: Invoer, groei: Decimal) -> Scenariouitvoer:
+    scenarios = tuple(
+        replace(s, jaren=tuple(replace(jaar, omzetgroei=groei) for jaar in s.jaren))
+        if s.rol == "basis"
+        else s
+        for s in invoer.scenarios
+    )
+    uitkomst = bereken(replace(invoer, scenarios=scenarios))
+    return next(s for s in uitkomst.scenarios if s.rol == "basis")
+
+
+def _omgekeerde_toets(invoer: Invoer) -> OmgekeerdeToets:
+    # Een gevonden groei is alleen een oplossing als de gewone waardering van bereken bij die
+    # groei een geldige eindfase (A.7) en dus een V0 geeft, binnen de A.13-tolerantie van P0.
+    toets = bereken(invoer).omgekeerde_toets
+    groei = toets.omzetgroei.waarde
+    if groei is not None:
+        gewoon = _basis_bij_groei(invoer, groei).waardering
+        assert gewoon.ni_norm > NUL
+        assert gewoon.v0.waarde is not None
+        _bijna(invoer.p0, gewoon.v0.waarde)
+        assert toets.terugrekening is not None
+        assert toets.terugrekening.verwacht == invoer.p0
+        assert toets.terugrekening.berekend == gewoon.v0.waarde
+        assert toets.terugrekening.status == "geslaagd"
+    return toets
 
 
 def _aansluiting(
@@ -650,7 +680,7 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
     )
     koers = D(230) / D("1.10")
     invoer = replace(invoer, opening=replace(OPENING, werkkapitaal=D(10)), p0=koers)
-    variant = bereken(invoer).omgekeerde_toets
+    variant = _omgekeerde_toets(invoer)
     _bijna(".10", variant.omzetgroei.waarde)
     assert variant.vaste_invoer == invoer
     assert variant.interval == invoer.zoekinterval
@@ -660,13 +690,7 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
 
     groei = variant.omzetgroei.waarde
     assert groei is not None
-    scenarios = tuple(
-        replace(s, jaren=(replace(s.jaren[0], omzetgroei=groei),)) if s.rol == "basis" else s
-        for s in invoer.scenarios
-    )
-    basis = next(
-        s for s in bereken(replace(invoer, scenarios=scenarios)).scenarios if s.rol == "basis"
-    )
+    basis = _basis_bij_groei(invoer, groei)
     jaar = basis.jaren[0]
     _bijna("22", jaar.ebit)
     _bijna("11", jaar.capex)
@@ -675,7 +699,7 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
     _bijna("220", basis.waardering.p_n.waarde)
 
     lager = GroeiInterval(ondergrens=NUL, bovengrens=D(".05"))
-    afwezig = bereken(replace(invoer, zoekinterval=lager)).omgekeerde_toets
+    afwezig = _omgekeerde_toets(replace(invoer, zoekinterval=lager))
     print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei.redenen}")
     assert afwezig.omzetgroei.waarde is None
     assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
@@ -739,7 +763,7 @@ def test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis(
     for verwacht, jaar in zip(dividenden, scenario.jaren, strict=True):
         _bijna(verwacht, jaar.dividend_per_aandeel)
     _bijna(p_n, scenario.waardering.p_n.waarde)
-    toets = uitkomst.omgekeerde_toets
+    toets = _omgekeerde_toets(invoer)
     _bijna("0", toets.omzetgroei.waarde)
     assert toets.omzetgroei.waarde == interval.bovengrens
     assert toets.terugrekening is not None
@@ -747,7 +771,7 @@ def test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis(
     assert toets.terugrekening.status == "geslaagd"
 
     # Een werkelijk koersverschil, ook binnen de A.13-aansluittolerantie, is geen grensruis.
-    afwezig = bereken(replace(invoer, p0=D("50.00000001"))).omgekeerde_toets
+    afwezig = _omgekeerde_toets(replace(invoer, p0=D("50.00000001")))
     print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei.redenen}")
     assert afwezig.omzetgroei.waarde is None
     assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
@@ -787,7 +811,7 @@ def test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase() -> 
         replace(s, terminaal=replace(TERMINAAL, cashbeloningsratio=D(".18")))
         for s in invoer.scenarios
     )
-    toets = bereken(
+    toets = _omgekeerde_toets(
         replace(
             invoer,
             p0=EEN,
@@ -795,7 +819,7 @@ def test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase() -> 
             scenarios=scenarios,
             zoekinterval=GroeiInterval(ondergrens=D("-.20"), bovengrens=D(".50")),
         )
-    ).omgekeerde_toets
+    )
     _bijna(D("4.11") / 13, toets.omzetgroei.waarde)
     assert toets.terugrekening is not None
     _bijna("1", toets.terugrekening.berekend)
@@ -826,13 +850,13 @@ def test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing() -> 
         scenarios=scenarios,
         zoekinterval=GroeiInterval(ondergrens=D("-.20"), bovengrens=D(".50")),
     )
-    afwezig = bereken(invoer).omgekeerde_toets
+    afwezig = _omgekeerde_toets(invoer)
     print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei.redenen}")
     assert afwezig.omzetgroei.waarde is None
     assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
     assert afwezig.terugrekening is None
 
-    toets = bereken(replace(invoer, p0=D(2))).omgekeerde_toets
+    toets = _omgekeerde_toets(replace(invoer, p0=D(2)))
     _bijna(D("3.11") / 12, toets.omzetgroei.waarde)
     assert toets.terugrekening is not None
     _bijna("2", toets.terugrekening.berekend)
@@ -862,30 +886,69 @@ def test_omgekeerde_toets_vergelijkt_exact_naast_open_grens_van_eindfase() -> No
         opening=replace(OPENING, cash=D("131.30"), bruto_schuld=D("2.50")),
         zoekinterval=GroeiInterval(ondergrens=D("-.20"), bovengrens=D(".50")),
     )
-    afwezig = bereken(invoer).omgekeerde_toets
+    afwezig = _omgekeerde_toets(invoer)
     print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei}")
     assert afwezig.omzetgroei.waarde is None
     assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
     assert afwezig.terugrekening is None
 
     koers = D("133.41216") / D("1.331")
-    toets = bereken(replace(invoer, p0=koers)).omgekeerde_toets
+    toets = _omgekeerde_toets(replace(invoer, p0=koers))
     _bijna(".30", toets.omzetgroei.waarde)
     assert toets.omzetgroei.status == "bruikbaar"
     assert toets.terugrekening is not None
     _bijna(koers, toets.terugrekening.berekend)
     assert toets.terugrekening.status == "geslaagd"
 
-    scenarios = tuple(
-        replace(s, jaren=tuple(replace(jaar, omzetgroei=D(".30")) for jaar in s.jaren))
-        for s in invoer.scenarios
-    )
-    basis = next(
-        s for s in bereken(replace(invoer, scenarios=scenarios)).scenarios if s.rol == "basis"
-    )
+    basis = _basis_bij_groei(invoer, D(".30"))
     for verwacht, jaar in zip(("5", "15", "110.55"), basis.jaren, strict=True):
         _bijna(verwacht, jaar.dividend_per_aandeel)
     _bijna("0", basis.jaren[-1].eind.cash)
     _bijna("0.031216", basis.waardering.ni_norm)
     _bijna("0.31216", basis.waardering.tv.waarde)
+    _bijna(koers, basis.waardering.v0.waarde)
+
+
+def test_omgekeerde_toets_verwerpt_groei_zonder_geldige_gewone_waardering() -> None:
+    # Met x = 1 + groei: EBIT en capex elk 0,16x^t en schuldrente 0,25 per jaar, dus de vrije
+    # cash is 100,25 - 0,25 = 100 en 253,25 - 0,25 = 253, uitgekeerd over drie aandelen.
+    # Op tijdstip 2: 100 * 1,10 + 253 = 363 = 3 * 100 * 1,21. Terminale winst 0,16x² - 0,25,
+    # nul bij groei 25%. V0 = 100 + (1,6x² - 2,5) / 3,63 ligt dus bij elke geldige groei
+    # boven 100. Bij groei 30%: terminale winst 0,2704 - 0,25 = 0,0204, TV 0,204 en
+    # V0 = (363 + 0,204) / 3,63 = 363,204 / 3,63.
+    jaren = tuple(
+        replace(
+            JAAR,
+            ebitmarge=D(".0016"),
+            capexratio=D(".0016"),
+            schuldrentevoet=D(".10"),
+            cashcorrectie=D(correctie),
+        )
+        for correctie in ("100.25", "253.25")
+    )
+    invoer = replace(
+        _invoer(jaren=jaren, basis="capaciteit"),
+        p0=D(100),
+        opening=replace(OPENING, aandelen=D(3), bruto_schuld=D("2.50")),
+        zoekinterval=GroeiInterval(ondergrens=D("-.20"), bovengrens=D(".50")),
+    )
+    afwezig = _omgekeerde_toets(invoer)
+    print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei}")
+    assert afwezig.omzetgroei.waarde is None
+    assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
+    assert afwezig.terugrekening is None
+
+    koers = D("363.204") / D("3.63")
+    toets = _omgekeerde_toets(replace(invoer, p0=koers))
+    _bijna(".30", toets.omzetgroei.waarde)
+    assert toets.omzetgroei.status == "bruikbaar"
+    assert toets.terugrekening is not None
+    _bijna(koers, toets.terugrekening.berekend)
+
+    basis = _basis_bij_groei(invoer, D(".30"))
+    for verwacht, jaar in zip((D(100) / 3, D(253) / 3), basis.jaren, strict=True):
+        _bijna(verwacht, jaar.dividend_per_aandeel)
+    _bijna("0", basis.jaren[-1].eind.cash)
+    _bijna("0.0204", basis.waardering.ni_norm)
+    _bijna("0.204", basis.waardering.tv.waarde)
     _bijna(koers, basis.waardering.v0.waarde)

@@ -84,15 +84,16 @@ def fcfe_perpetuiteit(
 def koersverschil(
     jaren: tuple[Jaarbrug, ...], waarde: Waardering, p0: Decimal, k_e: Decimal
 ) -> Decimal | None:
-    """A.8 en A.11: V0 - P0, met het teken uit één exacte vergelijking op tijdstip N."""
+    """A.8 en A.11: zoekcriterium V0 - P0, met het teken uit één vergelijking op tijdstip N."""
     if waarde.tv.waarde is None:
         return None
     factor = EEN + k_e
     aandelen = jaren[-1].eind.aandelen
-    # Opgerent naar N komt er geen deling aan te pas: dividenden, eindwaarde, overtollige
-    # cash en aankoopprijs tellen exact op. Een positieve eindwaarde (A.7) verdwijnt zo niet
-    # in de afronding van een disconto. De positieve schaal aandelen * (1 + k_e)^N geldt
-    # voor elke term, dus het teken van het saldo is het teken van V0 - P0.
+    # Opgerent naar N komt er geen disconto aan te pas: dividenden, eindwaarde, overtollige
+    # cash en aankoopprijs tellen zonder deling op. De positieve schaal
+    # aandelen * (1 + k_e)^N geldt voor elke term, dus het teken van het saldo is het teken
+    # van V0 - P0. Het dividend per aandeel is zelf al een afgerond quotiënt. Het teken
+    # wijst daarom alleen een kandidaat aan; de gewone waardering beslist (api).
     with localcontext(Context(prec=MAX_PREC)):
         saldo = -p0
         for jaar in jaren:

@@ -396,41 +396,33 @@ def _groeivariant(scenario: Scenario, groei: Decimal) -> Scenario:
     )
 
 
-def _omgekeerde_toets(invoer: Invoer, basis: Scenario) -> OmgekeerdeToets:
-    """A.11: zoek een groei die de volledig herberekende waarde laat aansluiten op P0."""
+def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> OmgekeerdeToets:
+    """A.11 en A.13: zoek een groei en bevestig haar met de gewone waardering van bereken."""
+    interval = invoer.zoekinterval
     koers = +invoer.p0
     resolutie = koers.next_plus() - koers
     # Op rekenprecisie p stapelt de afronding van jaarbrug, TV en disconto zich op tot meer
     # dan één stap van P0. Op 2p blijft die opgestapelde fout vele ordes onder één stap van
-    # P0 op precisie p. Daarom loopt de hele toets op 2p: k_e uit CAPM, de geldige
-    # zoekgrenzen, het zoeken en de terugrekening. Een grens is zo geldig op de precisie
-    # waarop ze ook wordt gewaardeerd.
+    # P0 op precisie p. Daarom loopt het zoeken op 2p: k_e uit CAPM, de geldige zoekgrenzen
+    # en de koersvergelijking. Het zoeken levert alleen een kandidaat.
     with localcontext() as context:
         context.prec *= 2
-        return _toets_op_precisie(invoer, basis, _kapitaalkosten(invoer), resolutie)
-
-
-def _toets_op_precisie(
-    invoer: Invoer, basis: Scenario, k_e: Decimal, resolutie: Decimal
-) -> OmgekeerdeToets:
-    """A.11 en A.13: los de groei op en reken V0 bij die groei terug naar P0."""
-    interval = invoer.zoekinterval
-    groei = _zoek_groei(invoer, basis, k_e, resolutie)
+        groei = _zoek_groei(invoer, basis, _kapitaalkosten(invoer), resolutie)
     if groei is not None:
-        variant = _groeivariant(basis, groei)
-        jaren = projecteer(invoer.opening, variant, invoer.methode.uitkeringsbasis)
-        v0 = fcfe_perpetuiteit(jaren, basis.terminaal, basis.bufferpad[-1], invoer.h, k_e).v0
-        if v0.waarde is not None:
+        # Eén regel beslist of de kandidaat een oplossing is: de gewone waardering, op de
+        # route en precisie van elk scenario, geeft bij die groei een geldige eindfase (A.7)
+        # en dus een V0, en die V0 sluit binnen de tolerantie van A.13 aan op P0.
+        _, pad, waarde = _economisch_scenario(invoer, _groeivariant(basis, groei), k_e)
+        if waarde.v0.waarde is not None:
             terugrekening = controle(
-                "V0 bij opgeloste groei", invoer.p0, v0.waarde, "bedrag per aandeel"
+                "V0 bij opgeloste groei", invoer.p0, waarde.v0.waarde, "bedrag per aandeel"
             )
             if terugrekening.status == "geslaagd":
-                status, redenen = financieringsstatus(liquiditeit(jaren, basis.bufferpad))
-                maat = kwalificeer(Maat(groei, "bruikbaar", ()), status, redenen)
+                status, redenen = financieringsstatus(pad)
                 return OmgekeerdeToets(
                     interval=interval,
                     vaste_invoer=invoer,
-                    omzetgroei=maat,
+                    omzetgroei=kwalificeer(Maat(groei, "bruikbaar", ()), status, redenen),
                     terugrekening=terugrekening,
                 )
     return OmgekeerdeToets(
@@ -492,7 +484,7 @@ def _zoek_groei(
             raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
         # Een opgegeven intervalgrens is gesloten: een verschil binnen één stap van P0 op
         # precisie p is V0 = P0. Elk ander punt, ook het laatste geldige naast NI_norm = 0
-        # (A.7), telt met het exacte teken van dezelfde koersvergelijking als het zoeken.
+        # (A.7), telt met het teken van dezelfde koersvergelijking als het zoeken.
         if opgegeven and abs(verschil) <= resolutie:
             return NUL
         return verschil
@@ -576,5 +568,5 @@ def bereken(invoer: Invoer) -> Uitvoer:
             eigenvermogenskosten=k_e,
             scenarios=scenarios,
             gewogen=weeg_scenarios(invoer, scenarios),
-            omgekeerde_toets=_omgekeerde_toets(invoer, basis),
+            omgekeerde_toets=_omgekeerde_toets(invoer, basis, k_e),
         )
