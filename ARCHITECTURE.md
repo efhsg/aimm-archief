@@ -402,6 +402,20 @@ CLI-opdracht `aimm notities herbouw` (`rebuild_search_text`) leidt `search_text`
 transactie opnieuw af na een wijziging van de extractor. Zie
 [gebruik](README.md#zoeken-in-notities-f23).
 
+### Analytics
+
+Rekent vier scenario's door vanuit expliciete invoer en een expliciete verkoopaanname.
+`contracts.py` bevat de getypeerde invoer en uitkomsten. `api.bereken` is de
+publieke ingang. `projection.py` maakt de jaarbrug en toetst de jaarstanden,
+`valuation.py` berekent de economische FCFE-waarde, en `returns.py` berekent
+rendementen, koopgrenzen en blokkades. De omgekeerde toets herrekent het hele
+basispad met één uniforme omzetgroei. Bijlage A in het MVP beheert de financiële
+regels. De uitvoer vermeldt de methode, de contractversie en de rekenversie.
+
+Analytics gebruikt alleen de eigen code en pure standaardbibliotheek. De
+importgrenzen houden andere AIMM-modules, infrastructuur en tijdbronnen buiten
+de rekenkern en bewaken dat AIMM de module nog nergens aanroept.
+
 ### Gedeelde zoekcode
 
 `aimm/text_search.py` bevat de querybouw (stopwoorden, woordgroepen en beide talen) en het

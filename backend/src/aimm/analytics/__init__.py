@@ -1,0 +1,1 @@
+"""Zuivere financiële rekenkern."""

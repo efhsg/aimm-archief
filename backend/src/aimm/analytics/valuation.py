@@ -1,0 +1,153 @@
+"""Interne FCFE-waardering per blijvend aandeel."""
+
+from dataclasses import replace
+from decimal import Decimal
+
+from aimm.analytics.contracts import (
+    Controle,
+    Eenheid,
+    Jaarbrug,
+    Maat,
+    Status,
+    Terminaal,
+    Waardering,
+)
+from aimm.analytics.projection import EEN, NUL, controle, kwalificeer
+
+
+def economische_pv(ontvangsten: tuple[Decimal, ...], slot: Decimal, voet: Decimal) -> Decimal:
+    """A.8: contante waarde van jaarlijkse ontvangsten en een slotwaarde na de uitkering."""
+    factor = EEN + voet
+    return sum(
+        (bedrag / factor**jaar for jaar, bedrag in enumerate(ontvangsten, 1)), NUL
+    ) + slot / factor ** len(ontvangsten)
+
+
+def _eindfase_redenen(ni_norm: Decimal, terminaal: Terminaal) -> tuple[str, ...]:
+    """A.7: verzamel alle geschonden voorwaarden van de FCFE-perpetuïteit."""
+    voorwaarden = (
+        (ni_norm > NUL, "NI_norm moet positief zijn."),
+        (terminaal.groei >= NUL, "terminale groei moet minstens nul zijn."),
+        (terminaal.eigenvermogenskosten > terminaal.groei, "k_e terminaal moet groter zijn dan g."),
+        (terminaal.rendement_nieuw_eigen_vermogen > terminaal.groei, "R_E moet groter zijn dan g."),
+    )
+    return tuple(reden for geldig, reden in voorwaarden if not geldig)
+
+
+def fcfe_perpetuiteit(
+    jaren: tuple[Jaarbrug, ...],
+    terminaal: Terminaal,
+    buffer_n: Decimal,
+    h: int,
+    k_e: Decimal,
+) -> Waardering:
+    """A.7-A.8: normaliseer winst, waardeer de perpetuïteit en leid P[N], P[H] en V0 af."""
+    laatste = jaren[-1]
+    cashbeloning = laatste.eind.omzet * terminaal.cashbeloningsratio
+    schuldrente = laatste.eind.bruto_schuld * laatste.schuldrentevoet
+    ebit_norm = laatste.ebit + laatste.sbc_kosten - cashbeloning
+    ebt_norm = ebit_norm - schuldrente
+    ni_norm = ebt_norm - max(ebt_norm, NUL) * laatste.belastingtarief
+    overtollig = max(laatste.eind.cash - buffer_n, NUL)
+    redenen = _eindfase_redenen(ni_norm, terminaal)
+    herinvestering = fcfe = None
+    if redenen:
+        tv = p_n = v0 = p_h = Maat(None, "onbeschikbaar", redenen)
+    else:
+        groei = terminaal.groei
+        herinvestering = groei / terminaal.rendement_nieuw_eigen_vermogen
+        fcfe = ni_norm * (EEN + groei) * (EEN - herinvestering)
+        tv_waarde = fcfe / (terminaal.eigenvermogenskosten - groei)
+        p_n_waarde = (tv_waarde + overtollig) / laatste.eind.aandelen
+        dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren)
+        tv = Maat(tv_waarde, "bruikbaar", ())
+        p_n = Maat(p_n_waarde, "bruikbaar", ())
+        v0 = Maat(economische_pv(dividenden, p_n_waarde, k_e), "bruikbaar", ())
+        p_h = Maat(economische_pv(dividenden[h:], p_n_waarde, k_e), "bruikbaar", ())
+    return Waardering(
+        ebit_norm=ebit_norm,
+        ebt_norm=ebt_norm,
+        ni_norm=ni_norm,
+        cashbeloning_norm=cashbeloning,
+        schuldrente_norm=schuldrente,
+        overtollige_cash=overtollig,
+        herinvesteringsfractie=herinvestering,
+        fcfe_n_plus_1=fcfe,
+        tv=tv,
+        p_n=p_n,
+        v0=v0,
+        p_h=p_h,
+    )
+
+
+def waarderingsstatus(
+    waardering: Waardering, status: Status, redenen: tuple[str, ...]
+) -> Waardering:
+    """A.6: label de economische getallen met de financieringsstatus van het hele pad."""
+    if not redenen:
+        return waardering
+    return replace(
+        waardering,
+        tv=kwalificeer(waardering.tv, status, redenen),
+        p_n=kwalificeer(waardering.p_n, status, redenen),
+        v0=kwalificeer(waardering.v0, status, redenen),
+        p_h=kwalificeer(waardering.p_h, status, redenen),
+    )
+
+
+def waarderingscontroles(
+    waarde: Waardering, jaren: tuple[Jaarbrug, ...], terminaal: Terminaal, h: int, k_e: Decimal
+) -> tuple[Controle, ...]:
+    """A.13: sluit de eindfase en de opsplitsing van de contante waarde op H aan."""
+    if (
+        waarde.fcfe_n_plus_1 is None
+        or waarde.tv.waarde is None
+        or waarde.p_n.waarde is None
+        or waarde.v0.waarde is None
+        or waarde.p_h.waarde is None
+    ):
+        reden = " ".join(waarde.v0.redenen)
+        aansluitingen: tuple[tuple[str, Eenheid], ...] = (
+            ("FCFE N+1", "bedrag"),
+            ("eindwaarde op N", "bedrag"),
+            ("prijs op N", "bedrag per aandeel"),
+            ("horizonidentiteit", "bedrag per aandeel"),
+        )
+        return tuple(
+            Controle(
+                naam=naam,
+                verwacht=None,
+                berekend=None,
+                verschil=None,
+                eenheid=eenheid,
+                tolerantie=None,
+                status="n.v.t.",
+                reden=reden,
+            )
+            for naam, eenheid in aansluitingen
+        )
+    laatste = jaren[-1]
+    dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren[:h])
+    winst_volgend_jaar = waarde.ni_norm * (EEN + terminaal.groei)
+    herinvestering = winst_volgend_jaar * terminaal.groei / terminaal.rendement_nieuw_eigen_vermogen
+    return (
+        controle("FCFE N+1", winst_volgend_jaar - herinvestering, waarde.fcfe_n_plus_1, "bedrag"),
+        controle(
+            "eindwaarde op N",
+            waarde.fcfe_n_plus_1,
+            waarde.tv.waarde * (terminaal.eigenvermogenskosten - terminaal.groei),
+            "bedrag",
+        ),
+        controle(
+            "prijs op N",
+            waarde.tv.waarde + waarde.overtollige_cash,
+            waarde.p_n.waarde * laatste.eind.aandelen,
+            "bedrag",
+        ),
+        controle(
+            "horizonidentiteit",
+            waarde.v0.waarde,
+            economische_pv(dividenden, waarde.p_h.waarde, k_e),
+            "bedrag per aandeel",
+        ),
+    )

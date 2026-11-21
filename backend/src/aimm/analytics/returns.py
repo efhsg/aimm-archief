@@ -1,0 +1,325 @@
+"""Interne persoonlijke prijsgrenzen en rendementen op expliciete ontvangsten."""
+
+from collections.abc import Callable
+from decimal import Decimal
+
+from aimm.analytics.contracts import (
+    Bronwaarde,
+    Controle,
+    GewogenUitvoer,
+    Horizonrendement,
+    Indexvergelijking,
+    Invoer,
+    Jaarbrug,
+    Liquiditeit,
+    Maat,
+    Margeprijs,
+    Scenariouitvoer,
+    Status,
+    Waardering,
+)
+from aimm.analytics.projection import EEN, NUL, controle
+from aimm.analytics.valuation import economische_pv
+
+TOTAALVERLIES = "\N{MINUS SIGN}100%, totaalverlies"
+_TOTAALVERLIES_REDEN = (
+    "Geen discontovoet brengt nul ontvangsten terug op een positieve aankoopprijs."
+)
+
+
+def bisectie(
+    verschil: Callable[[Decimal], Decimal],
+    laag: Decimal,
+    hoog: Decimal,
+    verschil_laag: Decimal,
+    verschil_hoog: Decimal,
+) -> Decimal:
+    """A.9 en A.11: verfijn een ingesloten nulpunt tot op rekenprecisie."""
+    while verschil_laag and verschil_hoog:
+        midden = laag + (hoog - laag) / 2
+        if midden in (laag, hoog):
+            break
+        verschil_midden = verschil(midden)
+        if verschil_midden.is_signed() == verschil_laag.is_signed():
+            laag, verschil_laag = midden, verschil_midden
+        else:
+            hoog, verschil_hoog = midden, verschil_midden
+    return laag if abs(verschil_laag) <= abs(verschil_hoog) else hoog
+
+
+def _irr(p0: Decimal, dividenden: tuple[Decimal, ...], verkoop: Decimal) -> Decimal:
+    """A.9: los de conventionele IRR op via de positieve discontofactor."""
+    ontvangsten = (*dividenden[:-1], dividenden[-1] + verkoop)
+
+    def verschil(factor: Decimal) -> Decimal:
+        return (
+            sum(
+                (bedrag * factor**jaar for jaar, bedrag in enumerate(ontvangsten, 1) if bedrag), NUL
+            )
+            - p0
+        )
+
+    hoog = EEN
+    verschil_hoog = verschil(hoog)
+    while verschil_hoog < NUL:
+        hoog *= 2
+        verschil_hoog = verschil(hoog)
+    factor = bisectie(verschil, NUL, hoog, -p0, verschil_hoog)
+    return EEN / factor - EEN
+
+
+def horizonrendement(
+    p0: Decimal,
+    q: Decimal,
+    dividenden: tuple[Decimal, ...],
+    verkoop: Maat,
+) -> tuple[Horizonrendement, tuple[Controle, ...]]:
+    """A.8-A.10 en A.13: waardeer de gekozen verkoop en reken IRR en norm na."""
+    prijs = verkoop.waarde
+    if prijs is None:
+        return Horizonrendement(modelprijs=verkoop, irr=verkoop, irr_label=None), (
+            _irr_niet_van_toepassing(" ".join(verkoop.redenen), p0),
+        )
+
+    modelwaarde = economische_pv(dividenden, prijs, q)
+    modelprijs = Maat(modelwaarde, verkoop.status, verkoop.redenen)
+    normcontrole = controle(
+        "norm q op gekozen verkoop",
+        prijs,
+        benodigde_verkoop(modelwaarde, dividenden, q),
+        "bedrag per aandeel",
+    )
+    if prijs == NUL and not any(dividenden):
+        irr = Maat(-EEN, verkoop.status, verkoop.redenen)
+        return Horizonrendement(modelprijs=modelprijs, irr=irr, irr_label=TOTAALVERLIES), (
+            normcontrole,
+            _irr_niet_van_toepassing(_TOTAALVERLIES_REDEN, p0),
+        )
+
+    rendement = _irr(p0, dividenden, prijs)
+    irr = Maat(rendement, verkoop.status, verkoop.redenen)
+    return Horizonrendement(modelprijs=modelprijs, irr=irr, irr_label=None), (
+        normcontrole,
+        controle(
+            "horizon-IRR", p0, economische_pv(dividenden, prijs, rendement), "bedrag per aandeel"
+        ),
+    )
+
+
+def _irr_niet_van_toepassing(reden: str, p0: Decimal) -> Controle:
+    """A.13: leg vast waarom de IRR niet naar de aankoopprijs kan worden teruggerekend."""
+    return Controle(
+        naam="horizon-IRR",
+        verwacht=p0,
+        berekend=None,
+        verschil=None,
+        eenheid="bedrag per aandeel",
+        tolerantie=None,
+        status="n.v.t.",
+        reden=reden,
+    )
+
+
+def _lt_rendement(
+    p0: Decimal,
+    dividenden: tuple[Decimal, ...],
+    vervolgkasstroom: Decimal,
+    groei: Decimal,
+) -> Decimal:
+    """A.9: waardeer ook de perpetuïteit tegen het gezochte rendement r > g."""
+
+    def verschil(afstand_tot_groei: Decimal) -> Decimal:
+        # Vermenigvuldig de prijsvergelijking met r - g om op de ondergrens te kunnen toetsen.
+        voet = groei + afstand_tot_groei
+        return (
+            economische_pv(dividenden, NUL, voet) - p0
+        ) * afstand_tot_groei + vervolgkasstroom / (EEN + voet) ** len(dividenden)
+
+    boven = EEN
+    verschil_boven = verschil(boven)
+    while verschil_boven > NUL:
+        boven *= 2
+        verschil_boven = verschil(boven)
+    return groei + bisectie(verschil, NUL, boven, verschil(NUL), verschil_boven)
+
+
+def langetermijnrendement(
+    invoer: Invoer,
+    jaren: tuple[Jaarbrug, ...],
+    waarde: Waardering,
+    groei: Decimal,
+) -> Maat:
+    """A.9: gebruik uitsluitend een volledig uitkeerbare reeks en geldige perpetuïteit."""
+    if invoer.methode.uitkeringsbasis == "beleid":
+        return Maat(None, "onbeschikbaar", ("Het beleidspad is geen capaciteitswaardering.",))
+    if waarde.fcfe_n_plus_1 is None:
+        return Maat(None, "onbeschikbaar", waarde.v0.redenen)
+    dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren)
+    vervolgkasstroom = waarde.fcfe_n_plus_1 / jaren[-1].eind.aandelen
+    rendement = _lt_rendement(invoer.p0, dividenden, vervolgkasstroom, groei)
+    if rendement <= groei:
+        return Maat(None, "onbeschikbaar", ("Geen oplosbaar rendement boven de terminale groei.",))
+    return Maat(rendement, waarde.v0.status, waarde.v0.redenen)
+
+
+def vergelijk_index(rendement: Maat, invoer: Invoer) -> Indexvergelijking:
+    """A.8-A.9: vergelijk gelijke maten op dezelfde peildatum."""
+    index = invoer.markt.indexrendement
+    if index.peildatum != invoer.peildatum:
+        return Indexvergelijking(
+            indexrendement=index,
+            status="niet vergelijkbaar",
+            verschil=None,
+            redenen=("De peildata van indexrendement en P0 verschillen.",),
+        )
+    return _vergelijk_gelijke_peildatum(index, rendement)
+
+
+def _vergelijk_gelijke_peildatum(index: Bronwaarde, rendement: Maat) -> Indexvergelijking:
+    """A.8: toon het verschil alleen wanneer de langetermijnmaat beschikbaar is."""
+    if rendement.waarde is None or rendement.status == "niet financierbaar":
+        return Indexvergelijking(
+            indexrendement=index,
+            status="beperkt vergelijkbaar",
+            verschil=None,
+            redenen=rendement.redenen,
+        )
+    return Indexvergelijking(
+        indexrendement=index,
+        status="vergelijkbaar",
+        verschil=rendement.waarde - index.waarde,
+        redenen=rendement.redenen,
+    )
+
+
+def benodigde_verkoop(p0: Decimal, dividenden: tuple[Decimal, ...], q: Decimal) -> Decimal:
+    """A.9: reken het na dividenden resterende prijsdeel door naar H."""
+    return (p0 - economische_pv(dividenden, NUL, q)) * (EEN + q) ** len(dividenden)
+
+
+def veiligheidsmaten(
+    p0: Decimal,
+    v0: Maat,
+    marges: tuple[Decimal, ...],
+) -> tuple[Maat, Maat, tuple[Margeprijs, ...]]:
+    """A.9: bereken marge, opwaarts potentieel en prijs bij marge op positieve bruikbare V0."""
+    waarde = v0.waarde
+    if waarde is None or waarde <= NUL or v0.status == "niet financierbaar":
+        zonder_waarde = Maat(
+            None,
+            v0.status if v0.redenen else "onbeschikbaar",
+            v0.redenen or ("De veiligheidsmaten vereisen een positieve V0.",),
+        )
+        return zonder_waarde, zonder_waarde, tuple(Margeprijs(m, zonder_waarde) for m in marges)
+    return (
+        Maat(EEN - p0 / waarde, v0.status, v0.redenen),
+        Maat(waarde / p0 - EEN, v0.status, v0.redenen),
+        tuple(Margeprijs(m, Maat(waarde * (EEN - m), v0.status, v0.redenen)) for m in marges),
+    )
+
+
+def financieringsstatus(pad: tuple[Liquiditeit, ...]) -> tuple[Status, tuple[str, ...]]:
+    """A.6: een tekort op enig gemeten tijdstip blijft gelden voor het hele pad."""
+    redenen = tuple(
+        f"{'Opening' if moment.jaar == 0 else f'Jaar {moment.jaar}'}: "
+        f"{moment.soort} van {moment.tekort}."
+        for moment in pad
+        if moment.soort != "toereikend"
+    )
+    if any(moment.soort == "financieringstekort" for moment in pad):
+        return "niet financierbaar", redenen
+    return ("conditioneel" if redenen else "bruikbaar"), redenen
+
+
+def koopgrens(modelprijs: Maat, v0: Maat, lacunes: tuple[str, ...]) -> Maat:
+    """A.10: behoud de mechanische deelgrens en pas de poorten afzonderlijk toe."""
+    redenen = tuple(dict.fromkeys((*modelprijs.redenen, *v0.redenen, *lacunes)))
+    if modelprijs.status == "niet financierbaar":
+        return Maat(modelprijs.waarde, modelprijs.status, redenen)
+    return Maat(modelprijs.waarde, "geblokkeerd" if redenen else "bruikbaar", redenen)
+
+
+def blokkadecontroles(
+    pad: tuple[Liquiditeit, ...], lacunes: tuple[str, ...], grens: Maat
+) -> tuple[Controle, ...]:
+    """A.13: een aanwezig beletsel vereist een blokkade van K_s."""
+    geblokkeerd = grens.status != "bruikbaar"
+    return tuple(
+        controle(
+            f"blokkade {naam}", Decimal(aanwezig), Decimal(aanwezig and geblokkeerd), "fractie"
+        )
+        for naam, aanwezig in (
+            ("financieringstekort", any(moment.cash < NUL for moment in pad)),
+            ("buffertekort", any(NUL <= moment.cash < moment.buffer for moment in pad)),
+            ("beslissende lacune", bool(lacunes)),
+        )
+    )
+
+
+def _gewogen_verkoop(scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
+    """A.10: weeg de gekozen verkopen en vermeld liquiditeitsproblemen uit de scenario's."""
+    totaal = NUL
+    redenen: list[str] = []
+    status: Status = "bruikbaar"
+    for scenario in scenarios:
+        if scenario.gewicht == NUL:
+            continue
+        verkoop = scenario.gekozen_verkoop
+        redenen.extend(f"{scenario.rol}: {reden}" for reden in verkoop.redenen)
+        if verkoop.waarde is None:
+            status = "onbeschikbaar"
+        else:
+            totaal += scenario.gewicht * verkoop.waarde
+            if status != "onbeschikbaar" and (
+                verkoop.status == "niet financierbaar" or status == "bruikbaar"
+            ):
+                status = verkoop.status
+    return Maat(None if status == "onbeschikbaar" else totaal, status, tuple(redenen))
+
+
+def weeg_scenarios(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> GewogenUitvoer:
+    """A.10: weeg ontvangsten per tijdstip, bereken IRR en weeg de afzonderlijke K_s."""
+    dividenden = tuple(
+        sum(
+            (
+                scenario.gewicht * scenario.jaren[tijd].dividend_per_aandeel
+                for scenario in scenarios
+            ),
+            NUL,
+        )
+        for tijd in range(invoer.h)
+    )
+    verkoop = _gewogen_verkoop(scenarios)
+    horizon, controles = horizonrendement(invoer.p0, invoer.q, dividenden, verkoop)
+    waarden = [(s.gewicht, s.koopgrens.waarde) for s in scenarios if s.gewicht > NUL]
+    waarde = (
+        None
+        if any(grens is None for _, grens in waarden)
+        else sum((gewicht * grens for gewicht, grens in waarden if grens is not None), NUL)
+    )
+    redenen = tuple(
+        dict.fromkeys(
+            (
+                *(
+                    f"{s.rol}: {r}"
+                    for s in scenarios
+                    for r in s.koopgrens.redenen
+                    if r not in invoer.beslissende_lacunes
+                ),
+                *invoer.beslissende_lacunes,
+            )
+        )
+    )
+    grens = Maat(waarde, "geblokkeerd" if redenen else "bruikbaar", redenen)
+    if waarde is not None and horizon.modelprijs.waarde is not None:
+        controles += (
+            controle("gewogen koopgrens", waarde, horizon.modelprijs.waarde, "bedrag per aandeel"),
+        )
+    return GewogenUitvoer(
+        dividenden=dividenden,
+        verkoop=verkoop,
+        koopgrens=grens,
+        irr=horizon.irr,
+        irr_label=horizon.irr_label,
+        controles=controles,
+    )
