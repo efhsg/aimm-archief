@@ -4233,7 +4233,7 @@ DEPLOY GESLAAGD: aimm-dev op 4d956fc.
 ## Methodereden zichtbaar bij varianten (bugfix, 22 november 2026)
 
 Branch `bugfix/variant-methodereden-onzichtbaar`; bugverslag met diagnose:
-[report.md](../.ai/bugfix/variant-methodereden-onzichtbaar/report.md). Herkomst: R3-F1 van
+[report.md](../.ai/bugfix/.archive/variant-methodereden-onzichtbaar/report.md). Herkomst: R3-F1 van
 Loop #179.
 
 `invoerverschillen` noemt een gewijzigde, toegevoegde of verwijderde reden op `methode` als
@@ -4251,4 +4251,13 @@ bevindingen; geen triage.
 
 Beide controles draaiden op `e0ac84b`; daarna wijzigt alleen `*.md`. `verify-select.sh 2e8d94c`
 selecteert `check.sh` en de integratiesuite; beide zijn gedekt. Open punten: geen.
+
+## Merge en deploy bugfix methodereden bij variant (22 november 2026)
+
+`sh scripts/release.sh bugfix/variant-methodereden-onzichtbaar`, exit 0: merge-commit
+`afbd1ba` gepusht naar `origin/main`. Release-log: `artifacts/release-20261121T233735Z.log`;
+deploylog: `artifacts/deploy-20261121T233741Z.log`. Back-up vooraf:
+`/srv/aimm-backups/aimm-20261121T233747Z-manual.dump`.
+
+DEPLOY GESLAAGD: aimm-dev op afbd1ba.
 
