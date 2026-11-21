@@ -4220,3 +4220,12 @@ hersteld in het bugverslag (commit `86105f2`).
 De drie controles draaiden op `af40c01`. Daarna wijzigden alleen `*.md`-bestanden
 (`git diff af40c01..HEAD -- backend scripts` is leeg). `verify-select.sh 7205d27` selecteert
 `check.sh` en de integratiesuite; beide zijn gedekt. Open punten: geen.
+
+## Merge en deploy bugfix omgekeerde toets (21 november 2026)
+
+`sh scripts/release.sh bugfix/omgekeerde-toets-telling`, exit 0: merge-commit `4d956fc`
+gepusht naar `origin/main`. Release-log: `artifacts/release-20261121T221643Z.log`;
+deploylog: `artifacts/deploy-20261121T221650Z.log`. Back-up vooraf:
+`/srv/aimm-backups/aimm-20261121T221652Z-manual.dump`.
+
+DEPLOY GESLAAGD: aimm-dev op 4d956fc.

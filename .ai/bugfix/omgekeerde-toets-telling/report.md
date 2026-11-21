@@ -1,6 +1,6 @@
 # Omgekeerde toets telt één oplossing meermaals
 
-**Status:** gerepareerd op branch `bugfix/omgekeerde-toets-telling`, 21 november 2026; review open
+**Status:** gerepareerd en gereleased, 21 november 2026 (merge `4d956fc`)
 **Vastgelegd:** 21 november 2026 (besluit Erwin bij acceptatie van Loop #178)
 **Herkomst:** Loop #178 (opdracht 6, rekenkern), Review R10-F1 en R11-F1, specvoorstel #3
 **Git-basis bij onderzoek:** `7337a91cfde92a64370ba79c1635c6d76e0ef755` (release van Loop #178)
