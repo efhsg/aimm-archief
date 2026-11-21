@@ -45,6 +45,8 @@ De tests leggen het huidige gedrag vast:
 Het rooster van 0,5 procentpunt mist een raakpunt tussen twee roosterpunten en twee
 oplossingen in één deelinterval met hetzelfde teken aan beide uiteinden. Erwin accepteerde
 deze afzwakking bij de release van Loop #178. Deze bugfix verandert dat niet.
+Sinds deze bugfix tellen ook echte oplossingen die niet meer dan 0,5 procentpunt uit
+elkaar liggen als één oplossing, zoals 9,9% en 10,1% bij R9-F1; de toets meldt de kleinste.
 
 ## Gewenst gedrag
 
@@ -123,3 +125,77 @@ het samenvoegen en Meetbaar 8 (R8-F3) bij `varieert_omzet_en_herinvestering`.
 | 6. `check.sh` | exit 0 | exit 0 | afgerond |
 
 Open: review door een andere sessie (`/review-changes`).
+
+## Review
+
+Reviewer: anthropic/claude-opus-5-5, letterlijk:
+
+> PASS (t/m 23c0ded; scope 7205d27..23c0ded).
+>
+> Bevindingen
+>
+> backend/src/aimm/analytics/api.py:437 — laag — De groepsregel voegt ook twee echte, exacte nulpunten samen als ze minder dan één roosterstap uit elkaar liggen en de halvering ze elk in een eigen deelinterval al heeft gevonden.
+>
+> R9-F1 is zo'n geval. Daar heeft (x − 1,1)² = 0,000001 twee exacte nulpunten, 9,9% en 10,1%, en die tellen nu als één oplossing.
+>
+> Dat volgt het gewenste gedrag van het verslag en de nieuwe zin in Resultaat 3.
+>
+> Het staat echter niet bij de bekende grens van het rooster. Daar staan alleen een gemist raakpunt en twee oplossingen in één deelinterval met hetzelfde teken aan beide uiteinden.
+>
+> Herstel: voeg aan "Bekende grens" in het verslag één zin toe. Die zin zegt dat oplossingen die dichter dan 0,5 procentpunt bij elkaar liggen, als één oplossing tellen. [ZEKER]
+>
+> Open vóór merge
+>
+> Het verslag noemt een integratierun op af40c01. check.sh en pytest noemen geen commit; 23c0ded wijzigt alleen het verslag. De logs in artifacts/ staan niet in Git. Ik heb ze niet gelezen.
+>
+> Gecontroleerd (op 23c0ded)
+>
+> Telling: de gevonden groeien worden gesorteerd en een nieuwe groep begint bij een gat groter dan _ROOSTERSTAP.
+>
+> Twee aangrenzende roosterpunten die allebei bevestigd zijn, liggen precies 0,005 uit elkaar en vormen één groep. Dat klopt met "binnen één roosterstap".
+>
+> Een reeks bevestigde punten, zoals bij een plateau, wordt aaneengeschakeld tot één groep.
+>
+> Een roosterpunt dat gelijk is aan een halveringskandidaat, ontdubbelt via de dict-sleutel.
+>
+> Gemelde oplossing: dat is ongewijzigd oplossingen[min], dus de kleinste groei en de terugrekening blijven gelijk. Bij nul bevestigde kandidaten blijft de uitkomst 0 met "geen oplossing in het interval".
+>
+> Acceptatie:
+>
+> Acceptatie 1 t/m 4 volgen statisch uit de code: Meetbaar 8 en R11-F1, het raakpunt bij R9/R10, R7-F1 met 45% en zijn kandidaat ernaast, en 30%/40% met een gat van 0,10 > 0,005, dus 2.
+>
+> De afwijking op acceptatie 5 is terecht. varieert_omzet_en_herinvestering is hetzelfde geval als acceptatie 1, en de andere asserts van die test zijn ongewijzigd.
+>
+> Spec en tests:
+>
+> Resultaat 3 kreeg de regel in één zin.
+>
+> Het geval met twee oplossingen is toegevoegd aan een bestaande test, zonder nieuwe testmethode.
+>
+> Bij elke test van de omgekeerde toets staat het reviewlabel: R1 t/m R11 plus de testcomment zonder reviewgeval.
+>
+> Modulegrens: de indexlus vermijdt itertools, zoals de import-linter eist. De berekening van het gat loopt binnen de precisie van 34 cijfers van bereken.
+
+## Triage
+
+**Review:** anthropic/claude-opus-5-5, PASS t/m `23c0ded`; actuele HEAD `23c0ded`
+**Geldig:** 1 (laag 1) | **Afgewezen:** 0
+
+### Geldig
+
+- `backend/src/aimm/analytics/api.py:437` — laag — De groepsregel voegt echte nulpunten
+  binnen één roosterstap samen; "Bekende grens" noemde dat niet. Bewijs: de R9-F1-test
+  (`backend/tests/test_analytics.py:781`) heeft exacte nulpunten op 9,9% en 10,1% en eist nu
+  1 oplossing. Herstel: één zin onder "Bekende grens" in dit verslag. Geen codewijziging.
+
+"Open vóór merge" is geen bevinding. `check.sh` en de 12 tests draaiden op de werkboom
+vóór commit af40c01, met dezelfde code als die commit; 23c0ded wijzigt alleen dit verslag.
+Het herstel hieronder draait de controles van `verify-select.sh 23c0ded` op de triagecommit.
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `sh scripts/verify-select.sh 23c0ded` op de triagecommit | Exit 0, lege set: het herstel wijzigt alleen `*.md` | Terminaluitvoer, geen log |
+
+Zelfcontrole: de nieuwe zin onder "Bekende grens" klopt met `api.py:437-442` (gat
+`> _ROOSTERSTAP` begint een nieuwe groep) en met de R9-F1-verwachting van 1. Volgende stap:
+`/finalize-changes`.
