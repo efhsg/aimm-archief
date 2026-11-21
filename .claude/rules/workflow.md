@@ -20,7 +20,8 @@ Bouwen in een worktree, review door een andere sessie (`/review-changes`), herst
 review zonder bevindingen gaat direct naar `/finalize-changes`; na herstel volgt geen tweede
 review. Een spec past op één pagina, met doel en vereiste kwaliteit bovenaan en de koppen
 Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
-Acceptatietest eigenaar.
+Acceptatietest eigenaar. Die acceptatietest draait elk verify-script dat Meetbare acceptatie
+noemt.
 
 Financiële waarden: begrip, periode en herkomst exact; tussen bronnen mag een waarde 0,5%
 afwijken. Kies de eenvoudigste bron die dat haalt; gestructureerde data gaat vóór documenten.

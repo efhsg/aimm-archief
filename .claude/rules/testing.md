@@ -9,7 +9,8 @@
 ## Welke controles
 
 `sh scripts/verify-select.sh [<base>]` noemt de set; draai die na de commit, tegelijk. In de
-lus draait de server `check.sh` en de integratiesuite. EODHD-aanvragen zijn een abonnement.
+lus draait de server `check.sh` en de integratiesuite; draai daar zelf alleen gerichte tests
+en de verify-scripts uit de set. EODHD-aanvragen zijn een abonnement.
 
 ## Alleen de kern testen
 
