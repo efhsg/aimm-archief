@@ -8,7 +8,8 @@ statustabel van
 [bijlage A](../../../project/aimm_mvp.md#bijlage-a--financieel-reken--en-besliscontract)
 (contractversie 2.0, opdracht 5). Elk verwacht getal in een test komt uit een handberekening
 of uit A.12, of is de vastgelegde uitkomst van het Damodaran-geval in de statustabel; nooit
-uit de nieuwe code. De kern kiest geen enkele standaardwaarde.
+uit de nieuwe code. Een gedateerd besluit van Erwin telt als regel. De kern kiest geen enkele
+standaardwaarde.
 **Aanleiding:** de methode is uitgewerkt, maar er bestaat geen waardering. De skillfuncties van
 3.57.2 zijn rekenkundig gecontroleerd en staan per regel in de statustabel. Specreview 1
 en 2 (RK-01 tot en met RK-10) zijn verwerkt; FCFF-voorwerk vervalt en totaalverlies heet
@@ -24,7 +25,7 @@ en 2 (RK-01 tot en met RK-10) zijn verwerkt; FCFF-voorwerk vervalt en totaalverl
    - `projection.py`: de jaarbrug (A.4–A.6) met de grootheden die FCFE, liquiditeit en de
      poorten gebruiken;
    - `valuation.py`: één functie per methode, met TV, P[N], V0 en de economische P[H] als
-     uitvoer. Een `match` op de methodevelden kiest de functie;
+     uitvoer;
    - `returns.py`: IRR, M(q), scenarioprijsgrenzen, gewogen koopgrens, poorten en de maten
      van A.8–A.9, op D[t] en de gekozen verkoop op H, los van de methode.
 2. **Invoer als getypeerde objecten** (`Decimal` voor bedragen), zonder defaultwaarden:
@@ -108,7 +109,10 @@ voor liquiditeit; convenanten; een advieslabel.
    nul. Een ongeldige eindfase (A.7: NI_norm ≤ 0, g < 0, k_e terminaal ≤ g of R_E ≤ g, zoals
    g = R_E = 2% bij k_e 9%) geeft een reden en geen bruikbare V0, veiligheidsmarge of K.
 7. Invarianten: alleen H wijzigen laat V0 gelijk (A.12 voorbeeld 3); alleen P0 wijzigen laat
-   jaarbrug, P[H] en V0 gelijk; alleen q wijzigen laat V0 en P[H] gelijk.
+   jaarbrug, P[H] en V0 gelijk; alleen q wijzigen laat V0 en P[H] gelijk. Bij N = H = 1,
+   k_e 10%, cashrente 0 en 10 vrije cash boven de buffer geeft `beleid` met vasthouden D = 0
+   en 10 overtollige eindcash, en `capaciteit` D = 10 en 0 overtollige eindcash; V0 is gelijk
+   (dubbeltelling gaf 10/1,10 te veel).
 8. Omgekeerde toets met een handberekende koers: H = N = 1, één aandeel, openingsomzet 100,
    werkkapitaal 10, EBIT-marge 20%, capex en werkkapitaal elk 10% van de omzet, pad met 0%
    groei, interval [0%, 20%]; geen schuld, cash, buffer, belasting, D&A of SBC; k_e 10% in
@@ -130,4 +134,4 @@ voor liquiditeit; convenanten; een advieslabel.
 ## Acceptatietest eigenaar
 
 1. De agent draait de rekentests op de branchcode. Verwacht: exit 0; het verslag zet per
-   A.12-voorbeeld en per geval uit Meetbaar 2–4 verwacht naast berekend.
+   A.12-voorbeeld en per geval uit Meetbaar 2–4 en 8 verwacht naast berekend.
