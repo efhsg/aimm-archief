@@ -769,3 +769,34 @@ def test_omgekeerde_toets_begint_pas_bij_geldige_eindfase() -> None:
     assert variant.terugrekening is not None
     _bijna(".1011", variant.omzetgroei.waarde)
     _bijna(".10", variant.terugrekening.berekend)
+
+
+def test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase() -> None:
+    # Met x = 1 + groei: terminale winst 31x - 18x - 17 = 13x - 17, geen dividend of
+    # overtollige cash, dus V0 = (13x - 17) / 0,10 / 1,10. V0 = 1 geeft 13x = 17,11, dus
+    # groei 4,11/13 = 31,6153846%. De terminale winst is pas positief boven groei 4/13.
+    jaar = replace(
+        JAAR,
+        ebitmarge=D(".31"),
+        capexratio=D(".31"),
+        schuldrentevoet=D(".10"),
+        cashcorrectie=D(17),
+    )
+    invoer = _invoer(jaren=(jaar,))
+    scenarios = tuple(
+        replace(s, terminaal=replace(TERMINAAL, cashbeloningsratio=D(".18")))
+        for s in invoer.scenarios
+    )
+    toets = bereken(
+        replace(
+            invoer,
+            p0=EEN,
+            opening=replace(OPENING, bruto_schuld=D(170)),
+            scenarios=scenarios,
+            zoekinterval=GroeiInterval(ondergrens=D("-.20"), bovengrens=D(".50")),
+        )
+    ).omgekeerde_toets
+    _bijna(D("4.11") / 13, toets.omzetgroei.waarde)
+    assert toets.terugrekening is not None
+    _bijna("1", toets.terugrekening.berekend)
+    assert toets.terugrekening.status == "geslaagd"

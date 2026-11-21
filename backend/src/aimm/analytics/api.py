@@ -395,11 +395,26 @@ def _groeivariant(scenario: Scenario, groei: Decimal) -> Scenario:
     )
 
 
-def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> OmgekeerdeToets:
+def _omgekeerde_toets(invoer: Invoer, basis: Scenario) -> OmgekeerdeToets:
     """A.11: zoek een groei die de volledig herberekende waarde laat aansluiten op P0."""
-    interval = invoer.zoekinterval
+    koers = +invoer.p0
+    resolutie = koers.next_plus() - koers
+    # Op rekenprecisie p stapelt de afronding van jaarbrug, TV en disconto zich op tot meer
+    # dan één stap van P0. Op 2p blijft die opgestapelde fout vele ordes onder één stap van
+    # P0 op precisie p. Daarom loopt de hele toets op 2p: k_e uit CAPM, de geldige
+    # zoekgrenzen, het zoeken en de terugrekening. Een grens is zo geldig op de precisie
+    # waarop ze ook wordt gewaardeerd.
+    with localcontext() as context:
+        context.prec *= 2
+        return _toets_op_precisie(invoer, basis, _kapitaalkosten(invoer), resolutie)
 
-    groei = _zoek_groei(invoer, basis, k_e)
+
+def _toets_op_precisie(
+    invoer: Invoer, basis: Scenario, k_e: Decimal, resolutie: Decimal
+) -> OmgekeerdeToets:
+    """A.11 en A.13: los de groei op en reken V0 bij die groei terug naar P0."""
+    interval = invoer.zoekinterval
+    groei = _zoek_groei(invoer, basis, k_e, resolutie)
     if groei is not None:
         variant = _groeivariant(basis, groei)
         jaren = projecteer(invoer.opening, variant, invoer.methode.uitkeringsbasis)
@@ -443,18 +458,17 @@ def _geldige_grens(
             geldig = midden
 
 
-def _zoek_groei(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Decimal | None:
+def _zoek_groei(
+    invoer: Invoer, basis: Scenario, k_e: Decimal, resolutie: Decimal
+) -> Decimal | None:
     """A.11: zoek een koersoplossing op het geldige deel van het opgegeven interval."""
 
-    def bij_rente(groei: Decimal, rente: Decimal) -> tuple[Decimal | None, tuple[Jaarbrug, ...]]:
+    def waardeverschil(groei: Decimal) -> tuple[Decimal | None, tuple[Jaarbrug, ...]]:
         variant = _groeivariant(basis, groei)
         jaren = projecteer(invoer.opening, variant, invoer.methode.uitkeringsbasis)
-        waarde = fcfe_perpetuiteit(jaren, basis.terminaal, basis.bufferpad[-1], invoer.h, rente)
+        waarde = fcfe_perpetuiteit(jaren, basis.terminaal, basis.bufferpad[-1], invoer.h, k_e)
         verschil = None if waarde.v0.waarde is None else waarde.v0.waarde - invoer.p0
         return verschil, jaren
-
-    def waardeverschil(groei: Decimal) -> tuple[Decimal | None, tuple[Jaarbrug, ...]]:
-        return bij_rente(groei, k_e)
 
     def verschil(groei: Decimal) -> Decimal | None:
         return waardeverschil(groei)[0]
@@ -471,17 +485,11 @@ def _zoek_groei(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Decimal | None
         laag = _geldige_grens(laag, hoog, verschil)
     if not hoog_geldig:
         hoog = _geldige_grens(hoog, laag, verschil)
-    koers = +invoer.p0
-    resolutie = koers.next_plus() - koers
 
     def grensverschil(groei: Decimal) -> Decimal:
-        # Op rekenprecisie p stapelt de afronding van jaarbrug, TV en disconto zich op tot
-        # meer dan één stap van P0. Op 2p blijft die opgestapelde fout vele ordes onder één
-        # stap van P0 op precisie p. Een verschil binnen die stap is dus V0 = P0; een groter
-        # verschil heeft op 2p een betrouwbaar teken. k_e volgt ook op 2p uit CAPM.
-        with localcontext() as context:
-            context.prec *= 2
-            verschil = bij_rente(groei, _kapitaalkosten(invoer))[0]
+        # Een verschil binnen één stap van P0 op precisie p is V0 = P0; een groter verschil
+        # heeft op 2p een betrouwbaar teken.
+        verschil = waardeverschil(groei)[0]
         if verschil is None:
             raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
         return NUL if abs(verschil) <= resolutie else +verschil
@@ -556,5 +564,5 @@ def bereken(invoer: Invoer) -> Uitvoer:
             eigenvermogenskosten=k_e,
             scenarios=scenarios,
             gewogen=weeg_scenarios(invoer, scenarios),
-            omgekeerde_toets=_omgekeerde_toets(invoer, basis, k_e),
+            omgekeerde_toets=_omgekeerde_toets(invoer, basis),
         )
