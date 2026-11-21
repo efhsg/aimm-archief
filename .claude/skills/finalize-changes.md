@@ -29,4 +29,5 @@ meldt het dat.
 ## Uitvoer
 
 Branch, eindtoestand gehaald of wat ontbreekt, bewijs per controle, commit en open punten.
-De volgende stap is `/merge-deploy`, gestart door Erwin.
+De volgende stap is `/merge-deploy`: zet `/merge-deploy / Stoppen?` als laatste regel,
+zodat Erwin het met één klik start.

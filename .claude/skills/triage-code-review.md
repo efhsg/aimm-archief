@@ -27,7 +27,8 @@ verwijs naar `/finalize-changes` zonder aparte triage of triagecommit.
    reden.
 4. **Vastleggen.** Zet in het verslag de review letterlijk met reviewer, de triage, het
    herstel met commando, exitstatus en logpad, en de zelfcontrole. Commit op de branch.
-   De volgende stap is `/finalize-changes`.
+   De volgende stap is `/finalize-changes`; zet `/finalize-changes / Stoppen?` als
+   laatste regel.
 
 Vraagt een punt een afspraak zelf te wijzigen, wijs het dan af onder de huidige afspraak,
 herstel de rest en leg de vraag na afloop aan Erwin voor.
