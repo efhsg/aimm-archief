@@ -679,12 +679,16 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
         jaren=(replace(JAAR, ebitmarge=D(".20"), werkkapitaalratio=D(".10")),),
         basis="capaciteit",
     )
-    koers = D(230) / D("1.10")
+    # Op 28 cijfers rondt de handkoers omhoog. De berekende V0 op 10% ligt er net onder,
+    # waardoor ook een groei vlak boven 10% bij halvering afzonderlijk voldoet aan A.13.
+    with localcontext() as context:
+        context.prec = 28
+        koers = D(230) / D("1.10")
     invoer = replace(invoer, opening=replace(OPENING, werkkapitaal=D(10)), p0=koers)
     variant = _omgekeerde_toets(invoer)
     _bijna(".10", variant.omzetgroei.waarde)
-    print(f"aantal bevestigde oplossingen: verwacht 1 | berekend {variant.aantal_oplossingen}")
-    assert variant.aantal_oplossingen == 1
+    print(f"aantal bevestigde oplossingen: verwacht 2 | berekend {variant.aantal_oplossingen}")
+    assert variant.aantal_oplossingen == 2
     assert variant.vaste_invoer == invoer
     assert variant.interval == invoer.zoekinterval
     assert variant.terugrekening is not None
@@ -708,6 +712,42 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
     assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
     assert afwezig.terugrekening is None
     assert afwezig.aantal_oplossingen == 0
+
+
+@pytest.mark.parametrize(
+    ("koers", "nulpunt", "kleinste_groei"),
+    [
+        ("209.0909092", ".1000000006", ".10"),
+        ("209.0909090", ".0999999995", ".0999999995"),
+    ],
+)
+def test_omgekeerde_toets_telt_roosterpunt_en_nabije_halveringskandidaat(
+    koers: str, nulpunt: str, kleinste_groei: str
+) -> None:
+    # Meetbaar 8: D = 10 en P[1] = 200(1 + groei), dus groei = (1,10 P0 - 210) / 200.
+    # Op het roosterpunt 10% is V0 = 230 / 1,10, binnen A.13 voor beide koersen.
+    invoer = replace(
+        _invoer(
+            jaren=(replace(JAAR, ebitmarge=D(".20"), werkkapitaalratio=D(".10")),),
+            basis="capaciteit",
+        ),
+        opening=replace(OPENING, werkkapitaal=D(10)),
+        p0=D(koers),
+    )
+    for kandidaat in (D(".10"), D(nulpunt)):
+        waardering = _basis_bij_groei(invoer, kandidaat).waardering
+        assert waardering.ni_norm > NUL
+        _bijna(koers, waardering.v0.waarde)
+
+    toets = _omgekeerde_toets(invoer)
+    groei = toets.omzetgroei.waarde
+    print(
+        f"verwacht groei {kleinste_groei} en 2 oplossingen | berekend {groei} "
+        f"en {toets.aantal_oplossingen}"
+    )
+    assert groei is not None
+    assert abs(groei - D(kleinste_groei)) <= D("1e-12")
+    assert toets.aantal_oplossingen == 2
 
 
 def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
@@ -1018,11 +1058,14 @@ def test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat() -> None:
     toets = _omgekeerde_toets(invoer)
     assert toets.terugrekening is not None
     print(
-        f"R7-F1: verwacht 45% en 100 | berekend {toets.omzetgroei.waarde} en "
-        f"{toets.terugrekening.berekend}, {toets.aantal_oplossingen} oplossing"
+        f"R7-F1: verwacht 45%, 100 en 2 oplossingen | berekend {toets.omzetgroei.waarde}, "
+        f"{toets.terugrekening.berekend} en {toets.aantal_oplossingen}"
     )
     _bijna(".45", toets.omzetgroei.waarde)
-    assert toets.aantal_oplossingen == 1
+    # De afzonderlijk afgeronde dividenden geven op 45% een V0 net onder 100.
+    # Links van 45% ligt de tekenwissel. De halveringskandidaat en 45% voldoen beide.
+    assert toets.omzetgroei.waarde is not None and toets.omzetgroei.waarde < D(".45")
+    assert toets.aantal_oplossingen == 2
     _bijna("100", toets.terugrekening.berekend)
 
     basis = _basis_bij_groei(invoer, D(".45"))

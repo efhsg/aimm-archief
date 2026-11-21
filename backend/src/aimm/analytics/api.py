@@ -416,28 +416,13 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
     rooster = [punt(groei) for groei in groeien]
 
     oplossingen = {p.groei: p for p in rooster if p.bevestigd}
-    aantal = len(oplossingen)
-    # wissels[i]: strikte tekenwissel van V0 - P0 tussen roosterpunt i - 1 en i.
-    wissels = [
-        False,
-        *(_tekenwissel(rooster[i - 1], rooster[i]) for i in range(1, len(rooster))),
-        False,
-    ]
     for index in range(1, len(rooster)):
-        if not wissels[index]:
+        laag, hoog = rooster[index - 1], rooster[index]
+        if not _tekenwissel(laag, hoog):
             continue
-        kandidaat = _halveer(rooster[index - 1], rooster[index], punt)
-        if kandidaat is None or not kandidaat.bevestigd:
-            continue
-        oplossingen[kandidaat.groei] = kandidaat
-        # Een roosterpunt met aan beide kanten een tekenwissel ligt tussen twee nulpunten en
-        # is geen van beide; alleen een grens met deze ene tekenwissel kan hetzelfde nulpunt
-        # weergeven als de kandidaat.
-        if not any(
-            not wissels[buur] and _zelfde_nulpunt(rooster[grens], kandidaat)
-            for grens, buur in ((index - 1, index - 1), (index, index + 1))
-        ):
-            aantal += 1
+        kandidaat = _halveer(laag, hoog, punt)
+        if kandidaat is not None and kandidaat.bevestigd:
+            oplossingen[kandidaat.groei] = kandidaat
 
     if not oplossingen:
         return OmgekeerdeToets(
@@ -452,7 +437,7 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
     return OmgekeerdeToets(
         interval=interval,
         vaste_invoer=invoer,
-        aantal_oplossingen=aantal,
+        aantal_oplossingen=len(oplossingen),
         omzetgroei=kwalificeer(Maat(oplossing.groei, "bruikbaar", ()), status, redenen),
         terugrekening=oplossing.terugrekening,
     )
@@ -471,13 +456,6 @@ class _Punt:
     def bevestigd(self) -> bool:
         """A.7 en A.13: geldige eindfase en |V0 - P0| binnen de tolerantie."""
         return self.terugrekening is not None and self.terugrekening.status == "geslaagd"
-
-
-def _zelfde_nulpunt(grens: _Punt, kandidaat: _Punt) -> bool:
-    """A.11 en A.13: de grens is zelf bevestigd en haar groei sluit aan op de kandidaat."""
-    if not grens.bevestigd:
-        return False
-    return controle("groei", grens.groei, kandidaat.groei, "fractie").status == "geslaagd"
 
 
 def _tekenwissel(laag: _Punt, hoog: _Punt) -> bool:

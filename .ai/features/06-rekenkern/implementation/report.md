@@ -296,3 +296,36 @@ dezelfde vier; in `valuation.py` wijzigde alleen de toelichting bij `koersversch
 | `PYTHONPATH=<kopie van checkpoint 950ab330>/backend/src uv run --locked pytest -q tests/test_analytics.py -k omgekeerde` | Exit 1: 9 gefaald, 1 geslaagd; elk falen begint bij het ontbrekende veld `aantal_oplossingen`. Inhoudelijk gaf de R7-F1-invoer op die kopie "geen oplossing in het interval" | Terminaluitvoer, geen log |
 | `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. De drie type-imports uit R2-F2 en de runtime-klokimport in `contracts.py` geven elk exit 1; zie Importproef R2-F2. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
 | `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op checkpoint 194ea169; daarna niet opnieuw gedraaid, de server draait de integratiesuite | [Integratietests](../../../../artifacts/06-rekenkern-integration.log) |
+
+## Herstel R11-F1
+
+Resultaat 3 telt elke afzonderlijke groei waarvoor de gewone waardering een geldige
+eindfase en een V0 binnen de prijstolerantie van A.13 geeft. De omgekeerde toets telt
+nu rechtstreeks de bevestigde groeicijfers. De prijstolerantie bepaalt de bevestiging
+per kandidaat. De kleinste bevestigde groei levert de gemelde terugrekening.
+
+De regressietest hergebruikt het eenjarige pad van Meetbaar 8. Met groeifractie `r`
+geldt `V0 = (210 + 200r) / 1,10`. Op het roosterpunt 10% is V0 gelijk aan `230 / 1,10`.
+Dat ligt voor beide prijzen binnen de A.13-tolerantie. De hoogte van de gekozen koers
+bepaalt aan welke kant van 10% de halveringskandidaat ligt.
+
+| P0 | Handberekende halveringsgroei | Kleinste groei verwacht → berekend | Terugrekening verwacht → berekend | Aantal verwacht → berekend |
+|---|---|---|---|---|
+| 209,0909092 | 10,00000006% | 10% → 10% | 230 / 1,10 → 209,0909090909090909090909090909091 | 2 → 2 |
+| 209,0909090 | 9,99999995% | 9,99999995% → 9,99999995% | 209,0909090 → 209,0909090 | 2 → 2 |
+
+Voor de bestaande gevallen Meetbaar 8 en R7-F1 verandert de verwachte telling van 1
+naar 2. Bij Meetbaar 8 ligt `230 / 1,10` op 28 cijfers net boven de gewone waardering
+op het roosterpunt. Bij R7-F1 ligt de gewone V0 op het roosterpunt 45% door de
+afzonderlijke afronding van dividenden net onder 100. Beide tekenwissels leveren een
+tweede bevestigde groei dicht bij het roosterpunt. De bestaande controles op de groei,
+terugrekening, intervalgrenzen en ongeldige eindfasen zijn uitgevoerd.
+
+Gewijzigd zijn [`api.py`](../../../../backend/src/aimm/analytics/api.py),
+[`test_analytics.py`](../../../../backend/tests/test_analytics.py) en dit verslag.
+
+| Commando vanuit `backend/` | Resultaat | Log |
+|---|---|---|
+| `uv run --locked pytest -q -s tests/test_analytics.py -k nabije_halveringskandidaat` vóór het herstel | Exit 1, beide gevallen telden 1 in plaats van 2. | [Regressie vóór herstel](../../../../artifacts/06-rekenkern-r11-regressie-voor.log) |
+| `uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 61 geslaagd. | [Rekentests](../../../../artifacts/06-rekenkern-r11-pytest.log) |
+| `uv run --locked ruff check src/aimm/analytics tests/test_analytics.py`, `ruff format --check` en `mypy` op dezelfde paden, `uv run --locked lint-imports` | Exit 0, 12 importcontracten gehouden. | [Statische controles](../../../../artifacts/06-rekenkern-r11-statisch.log) |
