@@ -1,7 +1,6 @@
 """Handberekeningen voor Analytics volgens bijlage A en de rekenkernspec."""
 
 from dataclasses import replace
-from datetime import date
 from decimal import Decimal, localcontext
 from typing import cast
 
@@ -14,6 +13,7 @@ from aimm.analytics.contracts import (
     Bronwaarde,
     Cashbeloning,
     Controle,
+    Datum,
     EconomischeVerkoop,
     Eenheid,
     GroeiInterval,
@@ -34,7 +34,7 @@ from aimm.analytics.contracts import (
 D = Decimal
 NUL = D(0)
 EEN = D(1)
-PEILDATUM = date(2026, 11, 21)
+PEILDATUM = Datum(jaar=2026, maand=11, dag=21)
 ROLLEN: tuple[Scenariorol, ...] = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 OPENING = Stand(omzet=D(100), cash=NUL, bruto_schuld=NUL, aandelen=EEN, werkkapitaal=NUL)
 JAAR = Jaarinvoer(
@@ -433,7 +433,9 @@ def test_marge_en_indexvergelijking() -> None:
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     _bijna(".02", capaciteit.scenarios[0].indexvergelijking.verschil)
-    andere_datum = replace(invoer.markt.indexrendement, peildatum=date(2026, 11, 20))
+    andere_datum = replace(
+        invoer.markt.indexrendement, peildatum=Datum(jaar=2026, maand=11, dag=20)
+    )
     markt = replace(invoer.markt, indexrendement=andere_datum)
     afwijkend = bereken(replace(invoer, markt=markt)).scenarios[0].indexvergelijking
     print(f"verwacht niet vergelijkbaar | berekend {afwijkend.status}")
@@ -704,20 +706,39 @@ def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
     _bijna("198.79", variant.terugrekening.berekend)
 
 
-def test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis() -> None:
-    # Bij 0% groei geeft 100 omzet vrije cash van 9,27 en 2.
-    # P[2] = 4,8303 / 0,10 = 48,303 en (9,27 * 1,10 + 2 + 48,303) / 1,10² = 50.
-    jaren = (
-        replace(JAAR, ebitmarge=D(".1"), capexratio=D(".0073")),
-        replace(JAAR, ebitmarge=D(".048303"), capexratio=D(".028303")),
-    )
+# Twee jaar: bij 0% groei vrije cash 9,27 en 2, P[2] = 4,8303 / 0,10 = 48,303 en
+# (9,27 * 1,10 + 2 + 48,303) / 1,10² = 50.
+# Zes jaar: vijf keer 6,49, dan 0, P[6] = 4,49937411 / 0,10 = 44,9937411 en
+# (6,49 * (1,1⁵ + 1,1⁴ + 1,1³ + 1,1² + 1,1) + 44,9937411) / 1,1⁶ = 88,57805 / 1,771561 = 50.
+@pytest.mark.parametrize(
+    ("jaren", "dividenden", "p_n"),
+    [
+        (
+            (
+                replace(JAAR, ebitmarge=D(".1"), capexratio=D(".0073")),
+                replace(JAAR, ebitmarge=D(".048303"), capexratio=D(".028303")),
+            ),
+            ("9.27", "2"),
+            "48.303",
+        ),
+        (
+            (replace(JAAR, ebitmarge=D(".1"), capexratio=D(".0351")),) * 5
+            + (replace(JAAR, ebitmarge=D(".0449937411"), capexratio=D(".0449937411")),),
+            ("6.49",) * 5 + ("0",),
+            "44.9937411",
+        ),
+    ],
+)
+def test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis(
+    jaren: tuple[Jaarinvoer, ...], dividenden: tuple[str, ...], p_n: str
+) -> None:
     interval = GroeiInterval(ondergrens=D("-.10"), bovengrens=NUL)
     invoer = replace(_invoer(jaren=jaren, basis="capaciteit"), zoekinterval=interval)
     uitkomst = bereken(invoer)
     scenario = next(s for s in uitkomst.scenarios if s.rol == "basis")
-    _bijna("9.27", scenario.jaren[0].dividend_per_aandeel)
-    _bijna("2", scenario.jaren[1].dividend_per_aandeel)
-    _bijna("48.303", scenario.waardering.p_n.waarde)
+    for verwacht, jaar in zip(dividenden, scenario.jaren, strict=True):
+        _bijna(verwacht, jaar.dividend_per_aandeel)
+    _bijna(p_n, scenario.waardering.p_n.waarde)
     toets = uitkomst.omgekeerde_toets
     _bijna("0", toets.omzetgroei.waarde)
     assert toets.omzetgroei.waarde == interval.bovengrens

@@ -446,12 +446,15 @@ def _geldige_grens(
 def _zoek_groei(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Decimal | None:
     """A.11: zoek een koersoplossing op het geldige deel van het opgegeven interval."""
 
-    def waardeverschil(groei: Decimal) -> tuple[Decimal | None, tuple[Jaarbrug, ...]]:
+    def bij_rente(groei: Decimal, rente: Decimal) -> tuple[Decimal | None, tuple[Jaarbrug, ...]]:
         variant = _groeivariant(basis, groei)
         jaren = projecteer(invoer.opening, variant, invoer.methode.uitkeringsbasis)
-        waarde = fcfe_perpetuiteit(jaren, basis.terminaal, basis.bufferpad[-1], invoer.h, k_e)
+        waarde = fcfe_perpetuiteit(jaren, basis.terminaal, basis.bufferpad[-1], invoer.h, rente)
         verschil = None if waarde.v0.waarde is None else waarde.v0.waarde - invoer.p0
         return verschil, jaren
+
+    def waardeverschil(groei: Decimal) -> tuple[Decimal | None, tuple[Jaarbrug, ...]]:
+        return bij_rente(groei, k_e)
 
     def verschil(groei: Decimal) -> Decimal | None:
         return waardeverschil(groei)[0]
@@ -469,9 +472,21 @@ def _zoek_groei(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Decimal | None
     if not hoog_geldig:
         hoog = _geldige_grens(hoog, laag, verschil)
     koers = +invoer.p0
-    # Gebruik één Decimal-stap op de koersschaal voor afronding op een intervalgrens.
-    grensruis = koers.next_plus() - koers
-    return _zoek_nulpunt(laag, hoog, waardeverschil, helling, grensruis)
+    resolutie = koers.next_plus() - koers
+
+    def grensverschil(groei: Decimal) -> Decimal:
+        # Op rekenprecisie p stapelt de afronding van jaarbrug, TV en disconto zich op tot
+        # meer dan één stap van P0. Op 2p blijft die opgestapelde fout vele ordes onder één
+        # stap van P0 op precisie p. Een verschil binnen die stap is dus V0 = P0; een groter
+        # verschil heeft op 2p een betrouwbaar teken. k_e volgt ook op 2p uit CAPM.
+        with localcontext() as context:
+            context.prec *= 2
+            verschil = bij_rente(groei, _kapitaalkosten(invoer))[0]
+        if verschil is None:
+            raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
+        return NUL if abs(verschil) <= resolutie else +verschil
+
+    return _zoek_nulpunt(laag, hoog, waardeverschil, helling, grensverschil)
 
 
 def _zoek_nulpunt(
@@ -479,7 +494,7 @@ def _zoek_nulpunt(
     hoog: Decimal,
     waardeverschil: Callable[[Decimal], tuple[Decimal | None, tuple[Jaarbrug, ...]]],
     helling: Callable[[tuple[Jaarbrug, ...], Decimal, Decimal], Helling],
-    grensruis: Decimal,
+    grensverschil: Callable[[Decimal], Decimal],
 ) -> Decimal | None:
     """A.11: grens deelintervallen af met de maximale waardeverandering, ook bij raakpunten."""
 
@@ -489,15 +504,7 @@ def _zoek_nulpunt(
             raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
         return resultaat
 
-    v_laag, v_hoog = verschil(laag), verschil(hoog)
-    intervallen = [
-        (
-            laag,
-            hoog,
-            NUL if abs(v_laag) <= grensruis else v_laag,
-            NUL if abs(v_hoog) <= grensruis else v_hoog,
-        )
-    ]
+    intervallen = [(laag, hoog, grensverschil(laag), grensverschil(hoog))]
     while intervallen:
         onder, boven, v_onder, v_boven = intervallen.pop()
         if v_onder == NUL:

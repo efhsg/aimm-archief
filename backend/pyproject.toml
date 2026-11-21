@@ -54,7 +54,6 @@ markers = ["integration: vereist een draaiende PostgreSQL-database"]
 [tool.importlinter]
 root_package = "aimm"
 include_external_packages = true
-exclude_type_checking_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Alleen application/bootstrap.py importeert de concrete adapters"

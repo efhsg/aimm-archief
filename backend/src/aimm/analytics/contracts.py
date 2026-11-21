@@ -2,10 +2,7 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import TYPE_CHECKING, Literal
-
-if TYPE_CHECKING:
-    from datetime import date
+from typing import Literal
 
 type Scenariorol = Literal["negatief", "bescheiden tegenvaller", "basis", "positief"]
 type Cashbeleid = Literal["vasthouden", "inkoop", "dividend boven de buffer"]
@@ -37,10 +34,19 @@ class Stand:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Datum:
+    """Kalenderdatum zonder `datetime`, zodat de rekenkern geen klok kan importeren."""
+
+    jaar: int
+    maand: int
+    dag: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Bronwaarde:
     waarde: Decimal
     bron: str
-    peildatum: date
+    peildatum: Datum
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -138,7 +144,7 @@ class GroeiInterval:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Invoer:
     p0: Decimal
-    peildatum: date
+    peildatum: Datum
     h: int
     n: int
     opening: Stand

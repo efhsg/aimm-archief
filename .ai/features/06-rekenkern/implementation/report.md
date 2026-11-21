@@ -13,6 +13,23 @@ van de [specificatie](../spec.md) is gecontroleerd en komt overeen met
 | R1-F3 · Aansluitcontroles | Per scenario herberekent dezelfde economische route V0 en P[H] bij wijziging van alleen q of P0. De prijsvariant vergelijkt ook de volledige jaarbrug en liquiditeit, inclusief de stromen en aandelen uit inkoop en uitgifte. Elke poort toetst afzonderlijk of de koopgrens is geblokkeerd wanneer haar oorzaak aanwezig is. | `test_a12_voorbeeld_3_horizon_en_invarianten` controleert de velden in alle vier scenario's. `test_tekort_op_opening_blijft_blokkeren_na_herstel`, `test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul` en `test_beslissende_lacune_is_aparte_poort` bewijzen de afzonderlijke blokkades. |
 | R1-F4 · Marktgegevens | De CAPM-validatie controleert elk verplicht marktgegeven vóór de inspectie van zijn velden en noemt het ontbrekende gegeven in de fout. | `test_ontbrekende_marktgegevens_melden_veldnaam` controleert rf, beta, erp en indexrendement, telkens voor het ontbrekende object en de ontbrekende waarde, bron of peildatum. |
 
+## Herstel op checkpoint f3bf8a15
+
+| Bevinding | Uitvoering | Bewijs |
+|---|---|---|
+| R2-F1 · Grensvergelijking omgekeerde toets | De vaste ruis van één Decimal-stap is weg. Aan elke intervalgrens rekent de toets V0 − P0 opnieuw op dubbele precisie (68 cijfers), inclusief k_e uit CAPM. Op 34 cijfers stapelt afronding over jaarbrug, TV en disconto zich op tot meer dan één stap van P0. Op 68 cijfers blijft die opgestapelde fout vele ordes onder één stap van P0 op 34 cijfers. Een verschil binnen die stap betekent V0 = P0. Een groter verschil heeft op 68 cijfers een betrouwbaar teken. Binnen het interval zoekt de toets ongewijzigd op 34 cijfers. | `test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis` draait nu beide Review-gevallen met interval [−10%, 0%]: het geval van twee jaar uit R1-F1 en het geval van zes jaar uit R2-F1. Beide vinden exact 0%. Bij P0 50,00000001 blijft er geen oplossing in het interval. Op checkpoint f3bf8a15 gaf het zesjarige geval "geen oplossing in het interval", met een op 34 cijfers berekende V0 van 49,99999999999999999999999999999998. |
+| R2-F2 · Importgrenzen onder `TYPE_CHECKING` | `exclude_type_checking_imports` is uit `pyproject.toml` verwijderd. Imports onder `TYPE_CHECKING` tellen daardoor weer mee in elk contract. `contracts.py` importeert `datetime` niet meer. De peildata zijn getypeerd met het eigen contracttype `Datum` (jaar, maand, dag). Een runtime-import van `datetime` in `contracts.py` breekt het Analytics-contract. | De importproef op vijf pakketkopieën staat hieronder. `test_marge_en_indexvergelijking` slaagt met een afwijkende `Datum`. |
+
+### Importproef R2-F2
+
+| Kopie | Verwacht | Berekend |
+|---|---|---|
+| Ongewijzigd | Exit 0, 12 contracten gehouden | Exit 0, 12 contracten gehouden |
+| `analytics.contracts` → `securities.contracts` onder `TYPE_CHECKING` | Exit 1, Analytics-contract gebroken | Exit 1, "Analytics rekent uitsluitend met het eigen contract en pure standaardmodules" BROKEN |
+| `application.use_cases` → `analytics.api` onder `TYPE_CHECKING` | Exit 1, afnemerscontract gebroken | Exit 1, "Analytics heeft nog geen afnemers in AIMM" BROKEN |
+| `application.use_cases` → `securities.adapters.postgres` onder `TYPE_CHECKING` | Exit 1, adaptergrens gebroken | Exit 1, "Alleen application/bootstrap.py importeert de concrete adapters" en "Use-cases importeren geen bootstrap of adapters" BROKEN |
+| Runtime `from datetime import datetime` en `datetime.now()` in `analytics.contracts` | Exit 1, Analytics-contract gebroken | Exit 1, overtreding `aimm.analytics.contracts -> datetime` |
+
 ## Gedrag en bewijs
 
 | Eis | Uitvoering | Bewijs in `test_analytics.py` |
@@ -97,6 +114,9 @@ bevat de ongeronde uitkomsten.
 | R1-F1, interval [−10%, 0%] | D[1], D[2], P[2] | 9,27, 2, 48,303 | 9,27, 2, 48,303 |
 | R1-F1, P0 50 | Groei en terugberekende V0 | 0% en 50 | 0% en 49,99999999999999999999999999999999 |
 | R1-F1, P0 50,00000001 | Oplossing in hetzelfde interval | Geen oplossing in het interval | Geen oplossing in het interval |
+| R2-F1, interval [−10%, 0%] | D[1] tot en met D[5], D[6], P[6] | 6,49, 0, 44,9937411 | 6,49, 0, 44,9937411 |
+| R2-F1, P0 50 | Groei en terugberekende V0: (6,49 × 6,71561 + 44,9937411) / 1,771561 = 88,57805 / 1,771561 | 0% en 50 | 0% en 49,99999999999999999999999999999998 |
+| R2-F1, P0 50,00000001 | Oplossing in hetzelfde interval | Geen oplossing in het interval | Geen oplossing in het interval |
 
 De IRR-aansluiting bij totaalverlies gaf de verwachte reden “Geen discontovoet
 brengt nul ontvangsten terug op een positieve aankoopprijs.”
@@ -135,7 +155,7 @@ basiswaardering en de ongeronde waardering van de variant.
 - [`backend/pyproject.toml`](../../../../backend/pyproject.toml) bevat de twee importgrenzen.
 - [`ARCHITECTURE.md`](../../../../ARCHITECTURE.md#analytics) beschrijft Analytics. De [todo](../../../../project/aimm_todo.md#fase-3--eerste-financiële-analyse) verwijst naar dit verslag.
 
-Voor dit herstel zijn `api.py`, `returns.py`, `contracts.py`, `test_analytics.py`,
+Voor het herstel van R2 zijn `api.py`, `contracts.py`, `test_analytics.py`,
 `pyproject.toml` en dit verslag aangepast. De specificatie heeft nog dezelfde SHA-256
 en telt 9.694 bytes.
 
@@ -143,7 +163,7 @@ en telt 9.694 bytes.
 
 | Commando | Resultaat | Log |
 |---|---|---|
-| `cd backend && uv run --locked --no-sync pytest -v -s tests/test_analytics.py` | Exit 0, 53 geslaagd | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
-| `sh scripts/check.sh` | Exit 0, 502 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
-| `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. Kopie met runtime-import van `datetime` in `contracts.py` exit 1 met overtreding `aimm.analytics.contracts -> datetime`. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
-| `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op de testdatabase van de worktree | [Integratietests](../../../../artifacts/06-rekenkern-integration.log) |
+| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 54 geslaagd | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
+| `sh scripts/check.sh` | Exit 0, 503 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
+| `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. De drie type-imports uit R2-F2 en de runtime-klokimport in `contracts.py` geven elk exit 1; zie Importproef R2-F2. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
+| `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op checkpoint 194ea169; na R2 niet opnieuw gedraaid, de server draait de integratiesuite | [Integratietests](../../../../artifacts/06-rekenkern-integration.log) |
