@@ -29,7 +29,6 @@ from aimm.analytics.contracts import (
     Waardering,
 )
 from aimm.analytics.projection import (
-    ABS_TOLERANTIE,
     EEN,
     NUL,
     brugcontroles,
@@ -395,7 +394,7 @@ def _groeivariant(scenario: Scenario, groei: Decimal) -> Scenario:
 
 
 def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> OmgekeerdeToets:
-    """A.11 en A.13: doorloop het rooster, halveer bij tekenwissels en bevestig elke kandidaat."""
+    """A.11 en A.13: doorloop het rooster, halveer elke tekenwissel en bevestig elke kandidaat."""
     interval = invoer.zoekinterval
 
     def punt(groei: Decimal) -> _Punt:
@@ -417,17 +416,28 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
     rooster = [punt(groei) for groei in groeien]
 
     oplossingen = {p.groei: p for p in rooster if p.bevestigd}
+    aantal = len(oplossingen)
+    # wissels[i]: strikte tekenwissel van V0 - P0 tussen roosterpunt i - 1 en i.
+    wissels = [
+        False,
+        *(_tekenwissel(rooster[i - 1], rooster[i]) for i in range(1, len(rooster))),
+        False,
+    ]
     for index in range(1, len(rooster)):
-        laag, hoog = rooster[index - 1], rooster[index]
-        # Ook naast een bevestigd roosterpunt kan een strikte tekenwissel een ander nulpunt
-        # binnen de A.13-tolerantie insluiten; halveer daarom elke strikte tekenwissel.
-        # Een verschil binnen de absolute rekentolerantie is ruis rond nul (A.13) en geeft
-        # geen teken: dat roosterpunt is zelf het nulpunt.
-        if _ruis(laag) or _ruis(hoog) or not _tekenwissel(laag, hoog):
+        if not wissels[index]:
             continue
-        kandidaat = _halveer(laag, hoog, punt)
-        if kandidaat is not None and kandidaat.bevestigd:
-            oplossingen[kandidaat.groei] = kandidaat
+        kandidaat = _halveer(rooster[index - 1], rooster[index], punt)
+        if kandidaat is None or not kandidaat.bevestigd:
+            continue
+        oplossingen[kandidaat.groei] = kandidaat
+        # Een roosterpunt met aan beide kanten een tekenwissel ligt tussen twee nulpunten en
+        # is geen van beide; alleen een grens met deze ene tekenwissel kan hetzelfde nulpunt
+        # weergeven als de kandidaat.
+        if not any(
+            not wissels[buur] and _zelfde_nulpunt(rooster[grens], kandidaat)
+            for grens, buur in ((index - 1, index - 1), (index, index + 1))
+        ):
+            aantal += 1
 
     if not oplossingen:
         return OmgekeerdeToets(
@@ -442,7 +452,7 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
     return OmgekeerdeToets(
         interval=interval,
         vaste_invoer=invoer,
-        aantal_oplossingen=len(oplossingen),
+        aantal_oplossingen=aantal,
         omzetgroei=kwalificeer(Maat(oplossing.groei, "bruikbaar", ()), status, redenen),
         terugrekening=oplossing.terugrekening,
     )
@@ -463,9 +473,11 @@ class _Punt:
         return self.terugrekening is not None and self.terugrekening.status == "geslaagd"
 
 
-def _ruis(punt: _Punt) -> bool:
-    """A.13: een verschil binnen de absolute rekentolerantie telt als nul."""
-    return punt.verschil is not None and abs(punt.verschil) <= ABS_TOLERANTIE
+def _zelfde_nulpunt(grens: _Punt, kandidaat: _Punt) -> bool:
+    """A.11 en A.13: de grens is zelf bevestigd en haar groei sluit aan op de kandidaat."""
+    if not grens.bevestigd:
+        return False
+    return controle("groei", grens.groei, kandidaat.groei, "fractie").status == "geslaagd"
 
 
 def _tekenwissel(laag: _Punt, hoog: _Punt) -> bool:

@@ -65,9 +65,9 @@ als elk scenario. Een punt zonder V0 (ongeldige eindfase, A.7) telt niet. Elk pu
 \|V0 − P0\| binnen de A.13-tolerantie is een bevestigde oplossing. Tussen opeenvolgende
 punten met geldige eindfase en een strikte tekenwissel van V0 − P0 halveert `_halveer` met
 diezelfde waardering; een midden zonder V0 levert geen kandidaat. Ook naast een bevestigd
-roosterpunt halveert de toets elke strikte tekenwissel (R9-F1). Alleen een verschil binnen de
-absolute A.13-rekentolerantie (10⁻⁹) telt als nul en geeft geen teken; zo'n roosterpunt is
-zelf het nulpunt en telt niet dubbel via de halvering. De toets
+roosterpunt halveert de toets elke strikte tekenwissel (R9-F1), zonder ruisdrempel (R10-F1).
+Pas na de halvering telt een kandidaat niet apart als hij hetzelfde nulpunt weergeeft als een
+bevestigd roosterpunt; zie "Herstel op checkpoint cea444a5". De toets
 doorloopt altijd het hele rooster, ook na een afgewezen kandidaat. De uitvoer bevat het nieuwe
 veld `aantal_oplossingen` en meldt de kleinste bevestigde groei met haar terugrekening, of
 "geen oplossing in het interval" bij nul. `koersverschil`, `waardehelling`, `groeihellingen`
@@ -90,8 +90,37 @@ dus niet. De test gebruikt nu P0 = 1: roosterpunten tot en met 10% tellen niet, 
 
 | Bevinding | Uitvoering | Bewijs |
 |---|---|---|
-| R9-F1 · Halveren naast een bevestigd roosterpunt | `_omgekeerde_toets` slaat een tekenwissel niet meer over omdat een roosterpunt ernaast bevestigd is. Een verschil binnen de absolute A.13-rekentolerantie (`ABS_TOLERANTIE`, 10⁻⁹) telt als nul (`_ruis`); anders zou rekenruis op een exact roosterpunt (Meetbaar 8: −9·10⁻²⁷) een schijnbare tekenwissel geven en hetzelfde nulpunt dubbel tellen. | `test_omgekeerde_toets_vindt_raakpunt_binnen_interval`: P0 198,790001 geeft via `bereken` 3 bevestigde oplossingen en 9,9% als kleinste, terugrekening 198,790001. Meetbaar 8 en R7-F1 houden 1 oplossing. |
+| R9-F1 · Halveren naast een bevestigd roosterpunt | `_omgekeerde_toets` slaat een tekenwissel niet meer over omdat een roosterpunt ernaast bevestigd is. De ruisdrempel `_ruis` (10⁻⁹) die hier dubbeltelling voorkwam, is bij R10-F1 vervallen. | `test_omgekeerde_toets_vindt_raakpunt_binnen_interval`: P0 198,790001 geeft via `bereken` 3 bevestigde oplossingen en 9,9% als kleinste, terugrekening 198,790001. Meetbaar 8 en R7-F1 houden 1 oplossing. |
 | R9-F2 · R7-F1 met de voorgeschreven invoer | De test neemt de R6-F1-invoer over met EBIT-marges 2,7% en 0,16%, capexratio's 0% en 2,86% en cashcorrecties 96,875 en 257,46875. | `test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat`: 45%, terugrekening 100 en 1 oplossing; handberekening (100,54 × 1,10 + 251,542 + 0,864) / 3,63 = 100. Zie "Verwacht en berekend". |
+
+## Herstel op checkpoint cea444a5
+
+| Bevinding | Uitvoering | Bewijs |
+|---|---|---|
+| R10-F1 · Ruisdrempel sloeg halveringen over | `_ruis` en het gebruik van `ABS_TOLERANTIE` in `api.py` zijn verwijderd. `_omgekeerde_toets` halveert elke strikte tekenwissel van V0 − P0 tussen twee geldige roosterpunten. Elke kandidaat wordt bevestigd met de gewone waardering en de A.13-tolerantie. De gemelde groei is de kleinste van alle bevestigde kandidaten. Samenvoegen gebeurt pas na de halvering en raakt alleen het aantal. | `test_omgekeerde_toets_vindt_raakpunt_binnen_interval`: P0 198,7900000001 geeft via `bereken` 3 bevestigde oplossingen, 9,999% als kleinste en terugrekening 198,7900000001. Met de `api.py` van checkpoint cea444a5 faalt dezelfde test met groei 0,100 en 1 oplossing (terminaluitvoer). R9-F1 houdt 3 oplossingen, Meetbaar 8 en R7-F1 houden er 1. |
+
+**Samenvoegregel.** Een bevestigde halveringskandidaat telt niet apart als aan alle drie de
+voorwaarden is voldaan (`_zelfde_nulpunt` en de lus in `_omgekeerde_toets`):
+
+1. een grens van het gehalveerde deelinterval is zelf een bevestigd roosterpunt;
+2. dat roosterpunt heeft aan zijn andere kant geen tweede strikte tekenwissel;
+3. de groei van roosterpunt en kandidaat sluit aan binnen de A.13-tolerantie
+   (`controle`, eenheid fractie).
+
+Voorwaarde 2 houdt een roosterpunt tussen twee nulpunten apart: het is geen van beide. Zo
+blijven 9,999%, 10% en 10,001% drie oplossingen. Twee halveringskandidaten voegen nooit
+samen, want ze komen uit verschillende tekenwissels. De regel gebruikt geen eigen drempel.
+
+Waarom Meetbaar 8 zonder samenvoegen 2 zou tellen: de test geeft P0 = 230 / 1,10 op 28
+cijfers. V0 bij 10% wijkt daar 9·10⁻²⁷ van af, dus het echte nulpunt ligt 5·10⁻²⁹ boven het
+roosterpunt. De halvering vindt dat punt met verschil 0. Beide punten zijn bevestigd en
+geven één nulpunt weer.
+
+Gevolg voor de gemelde groei: ligt de halveringskandidaat onder het roosterpunt, dan is hij
+de kleinste bevestigde groei. R7-F1 meldt daarom 0,4499999999999999999999999999994951 in
+plaats van 0,450, en de gevallen met P0 133,41216 / 1,331 en 363,204 / 3,63 melden
+0,29999999999999999999999999658 en 0,29999999999999999999999998269. Alle drie liggen binnen
+de A.13-tolerantie van 45% en 30%, en de terugrekening is daar exact P0.
 
 ## Gedrag en bewijs
 
@@ -189,25 +218,27 @@ bevat de ongeronde uitkomsten.
 | R5-F1, P0 100 | Oplossing: V0 > 100 bij elke geldige groei | Geen oplossing in het interval | Geen oplossing in het interval |
 | R5-F1, pad met 30% groei | D[1], D[2], D[3], eindcash, NI_norm = 0,281216 − 0,25, TV | 5, 15, 110,55, 0, 0,031216, 0,31216 | 5, 15, 110,55, 0, 0,031216, 0,31216 |
 | R5-F1, pad met 30% groei | V0 = (133,10 + 0,31216) / 1,331 = 133,41216 / 1,331 | 100,2345304282 | 100,2345304282 (100,2345304282494365138993238166792) |
-| R5-F1, P0 133,41216 / 1,331 | Groei en terugberekende V0 | 30% en 100,2345304282 | 30% (0,300) en 100,2345304282 (100,2345304282494365138993238166792), 1 oplossing |
+| R5-F1, P0 133,41216 / 1,331 | Groei en terugberekende V0 | 30% en 100,2345304282 | 30% (0,2999999999999999999999999965791520) en 100,2345304282 (100,2345304282494365138993238000000), 1 oplossing |
 | R6-F1, interval [−20%, 50%] | Met x = 1 + groei: EBIT en capex elk 0,16x^t, schuldrente 0,25 per jaar, vrije cash 100,25 − 0,25 = 100 en 253,25 − 0,25 = 253 over drie aandelen, eindcash 0, NI_norm = 0,16x² − 0,25 (nul bij groei 25%, die grens is open). Op tijdstip 2: 100 × 1,10 + 253 = 363 = 3 × 100 × 1,21, dus V0 = 100 + (1,6x² − 2,5) / 3,63 | — | — |
 | R6-F1, P0 100 | Oplossing: V0 > 100 bij elke geldige groei | Geen oplossing in het interval | Geen oplossing in het interval |
 | R6-F1, pad met 30% groei | D[1], D[2], eindcash, NI_norm = 0,2704 − 0,25, TV | 100 / 3, 253 / 3, 0, 0,0204, 0,204 | 33,33333333333333333333333333333333, 84,33333333333333333333333333333333, 0, 0,0204, 0,204 |
 | R6-F1, pad met 30% groei | V0 = (363 + 0,204) / 3,63 = 363,204 / 3,63 | 100,0561983471 | 100,0561983471 (100,0561983471074380165289256198347) |
-| R6-F1, P0 363,204 / 3,63 | Groei en terugberekende V0 | 30% en 100,0561983471 | 30% (0,300) en 100,0561983471 (100,0561983471074380165289256198347), 1 oplossing |
+| R6-F1, P0 363,204 / 3,63 | Groei en terugberekende V0 | 30% en 100,0561983471 | 30% (0,2999999999999999999999999826923287) en 100,0561983471 (100,0561983471074380165289256000000), 1 oplossing |
 | R7-F1, interval [−20%, 50%] | Invoer van R6-F1 met EBIT-marges 2,7% en 0,16%, capexratio's 0% en 2,86% en cashcorrecties 96,875 en 257,46875. Met x = 1 + groei: vrije cash 96,625 + 2,7x en 257,21875 − 2,7x², NI_norm = 0,16x² − 0,25 (open grens bij 25%), TV = 1,6x² − 2,5. Op tijdstip 2 met 3,63: V0 = 100 − 1,1(x − 1,25)(x − 1,45) / 3,63, dus V0 > 100 op (25%, 45%) en V0 = 100 bij 45% | — | — |
 | R7-F1, pad met 45% groei | D[1] = 100,54 / 3, D[2] = 251,542 / 3, eindcash, NI_norm = 0,3364 − 0,25, TV | 33,5133333, 83,8473333, 0, 0,0864, 0,864 | 33,51333333333333333333333333333333, 83,84733333333333333333333333333333, 0, 0,08640000, 0,8640000 |
 | R7-F1, pad met 45% groei | V0 = (100,54 × 1,10 + 251,542 + 0,864) / 3,63 = 363 / 3,63 | 100 | 99,99999999999999999999999999999999 |
 | R7-F1, pad met 30% groei | V0 = 100 + 1,1 × 0,05 × 0,15 / 3,63 = 100 + 0,00825 / 3,63 | 100,0022727273 | 100,0022727272727272727272727272727 |
-| R7-F1, P0 100 (R9-F2) | Groei, terugberekende V0 en aantal | 45%, 100 en 1 | 45% (0,450), 99,99999999999999999999999999999999 en 1 |
+| R7-F1, P0 100 (R9-F2) | Groei, terugberekende V0 en aantal | 45%, 100 en 1 | 45% (0,4499999999999999999999999999994951), 100,0000000000000000000000000000000 en 1 |
 | Raakpunt, P0 198,79 | Met x = 1 + groei: V0 = (x − 1,1)² + 198,79; groei en terugberekende V0 | 10% en 198,79 | 10% (0,100) en 198,79 |
 | Raakpunt, P0 198,790001 (R9-F1) | (x − 1,1)² = 0,000001 bij 9,9% en 10,1%; bij 10% is \|V0 − P0\| = 10⁻⁶ ≤ 10⁻⁸ × 198,790001. Kleinste groei, terugberekende V0 en aantal | 9,9%, 198,790001 en 3 | 9,9% (0,09899999999999999999999999998707529), 198,7900010000000000000000000 en 3 |
+| Raakpunt, P0 198,7900000001 (R10-F1) | (x − 1,1)² = 10⁻¹⁰ bij 9,999% en 10,001%; bij 10% is \|V0 − P0\| = 10⁻¹⁰ ≤ 10⁻⁸ × 198,7900000001. Kleinste groei, terugberekende V0 en aantal | 9,999%, 198,7900000001 en 3 | 9,999% (0,09999000000000000000000000145583790), 198,7900000001000000000000000 en 3 |
 | Begint bij geldige eindfase, P0 1 | Groei uit 100(1 + groei) − 110 = 1,1, terugberekende V0, aantal | 11,1%, 1 en 1 | 11,1% (0,1110000000000000000000000000000002), 1,00000000000000000000000000000 en 1 |
 
-Groei en terugberekende V0 komen uit de gewone waardering op 34 cijfers. Bij Meetbaar 8,
-R5-F1, R6-F1 en R7-F1 ligt de oplossing op een roosterpunt en is de groei exact 10%, 30% of
-45%; bij R3-F1, R4-F1, het raakpunt met P0 198,790001 en het geval vanaf de geldige eindfase
-komt zij uit de halvering.
+Groei en terugberekende V0 komen uit de gewone waardering op 34 cijfers. Bij Meetbaar 8 is
+de gemelde groei het roosterpunt 10%. Bij R5-F1, R6-F1 en R7-F1 ligt het nulpunt op minder
+dan 10⁻²⁵ onder het roosterpunt en meldt de toets de halveringskandidaat. Bij R3-F1, R4-F1,
+de raakpunten met P0 198,790001 en 198,7900000001 en het geval vanaf de geldige eindfase
+komt de groei ook uit de halvering.
 
 De IRR-aansluiting bij totaalverlies gaf de verwachte reden “Geen discontovoet
 brengt nul ontvangsten terug op een positieve aankoopprijs.”
@@ -252,15 +283,16 @@ Voor het herstel van R2 zijn `api.py`, `contracts.py`, `test_analytics.py`,
 verslag. Voor R5-F1 `api.py`, `valuation.py`, `test_analytics.py` en dit verslag. Voor R6-F1
 dezelfde vier; in `valuation.py` wijzigde alleen de toelichting bij `koersverschil`. Voor R8
 `api.py`, `contracts.py`, `projection.py` en `valuation.py` (oude zoekcode verwijderd),
-`test_analytics.py` en dit verslag. Voor R9 `api.py`, `test_analytics.py` en dit verslag.
+`test_analytics.py` en dit verslag. Voor R9 en R10 `api.py`, `test_analytics.py` en dit verslag.
 
 ## Uitgevoerde controles
 
 | Commando | Resultaat | Log |
 |---|---|---|
-| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 59 geslaagd op de R9-wijziging | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
-| `sh scripts/check.sh` | Exit 0 op de R9-wijziging: 508 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
-| `ruff check`, `ruff format --check` en `mypy` op `src/aimm/analytics` en `tests/test_analytics.py` | Exit 0 op de R9-wijziging, als deel van `sh scripts/check.sh` | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
+| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 59 geslaagd op de R10-wijziging | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
+| `sh scripts/check.sh` | Exit 0 op de R9-wijziging: 508 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd. Niet opnieuw gedraaid op de R10-wijziging; de server draait deze controle | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
+| `ruff check`, `ruff format --check` en `mypy` op `src/aimm/analytics` en `tests/test_analytics.py` | Exit 0 op de R10-wijziging, los gedraaid | Terminaluitvoer, geen log |
+| `PYTHONPATH=<kopie met api.py van checkpoint cea444a5> uv run --locked pytest -q -s tests/test_analytics.py -k raakpunt` | Exit 1: R10-F1 geeft groei 0,100 en 1 oplossing in plaats van 9,999% en 3 | Terminaluitvoer, geen log |
 | `PYTHONPATH=<kopie van checkpoint 950ab330>/backend/src uv run --locked pytest -q tests/test_analytics.py -k omgekeerde` | Exit 1: 9 gefaald, 1 geslaagd; elk falen begint bij het ontbrekende veld `aantal_oplossingen`. Inhoudelijk gaf de R7-F1-invoer op die kopie "geen oplossing in het interval" | Terminaluitvoer, geen log |
 | `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. De drie type-imports uit R2-F2 en de runtime-klokimport in `contracts.py` geven elk exit 1; zie Importproef R2-F2. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
 | `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op checkpoint 194ea169; daarna niet opnieuw gedraaid, de server draait de integratiesuite | [Integratietests](../../../../artifacts/06-rekenkern-integration.log) |

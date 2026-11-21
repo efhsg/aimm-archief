@@ -735,23 +735,29 @@ def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
 
     # R9-F1: met P0 198,790001 is (x - 1,1)² = 0,000001 bij groei 9,9% en 10,1%; bij 10%
     # ligt |V0 - P0| = 0,000001 binnen 1e-8 * 198,790001. Drie bevestigde oplossingen.
-    raak = _omgekeerde_toets(
-        replace(
-            invoer,
-            p0=D("198.790001"),
-            markt=markt,
-            opening=replace(OPENING, cash=D(200)),
-            zoekinterval=GroeiInterval(ondergrens=NUL, bovengrens=D(".21")),
+    # R10-F1: met P0 198,7900000001 is (x - 1,1)² = 1e-10 bij groei 9,999% en 10,001%; bij
+    # 10% ligt |V0 - P0| = 1e-10 binnen de tolerantie. Ook drie bevestigde oplossingen.
+    for geval, p0, groei in (
+        ("R9-F1", "198.790001", ".099"),
+        ("R10-F1", "198.7900000001", ".09999"),
+    ):
+        raak = _omgekeerde_toets(
+            replace(
+                invoer,
+                p0=D(p0),
+                markt=markt,
+                opening=replace(OPENING, cash=D(200)),
+                zoekinterval=GroeiInterval(ondergrens=NUL, bovengrens=D(".21")),
+            )
         )
-    )
-    assert raak.terugrekening is not None
-    print(
-        f"R9-F1: verwacht 9,9%, 198,790001 en 3 | berekend {raak.omzetgroei.waarde}, "
-        f"{raak.terugrekening.berekend} en {raak.aantal_oplossingen}"
-    )
-    _bijna(".099", raak.omzetgroei.waarde)
-    _bijna("198.790001", raak.terugrekening.berekend)
-    assert raak.aantal_oplossingen == 3
+        assert raak.terugrekening is not None
+        print(
+            f"{geval}: verwacht {groei}, {p0} en 3 | berekend {raak.omzetgroei.waarde}, "
+            f"{raak.terugrekening.berekend} en {raak.aantal_oplossingen}"
+        )
+        _bijna(groei, raak.omzetgroei.waarde)
+        _bijna(p0, raak.terugrekening.berekend)
+        assert raak.aantal_oplossingen == 3
 
 
 # Twee jaar: bij 0% groei vrije cash 9,27 en 2, P[2] = 4,8303 / 0,10 = 48,303 en
