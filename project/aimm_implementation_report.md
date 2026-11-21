@@ -4196,3 +4196,27 @@ stack exit 0 (`artifacts/verify-esef-segmenten-live-20261120T191822Z.log` in de 
 ```text
 DEPLOY GESLAAGD: aimm-dev op 7d9ac34; back-up: /srv/aimm-backups/aimm-20261120T194814Z-manual.dump (hostpad van de Docker Engine)
 ```
+
+## Omgekeerde toets telt één oplossing (bugfix, 21 november 2026)
+
+Branch `bugfix/omgekeerde-toets-telling`; bugverslag met diagnose, review en triage:
+[report.md](../.ai/bugfix/omgekeerde-toets-telling/report.md).
+
+Bevestigde groeien binnen één roosterstap (0,5 procentpunt) tellen als één oplossing;
+`aantal_oplossingen` telt groepen. De gemelde groei en terugrekening blijven die van de
+kleinste bevestigde groei. Gewijzigd: `backend/src/aimm/analytics/api.py`,
+`backend/tests/test_analytics.py` (reviewlabels bij elke test van de omgekeerde toets) en
+Resultaat 3 van de gearchiveerde spec.
+
+Review: anthropic/claude-opus-5-5, PASS t/m `23c0ded`, één bevinding (laag), geldig en
+hersteld in het bugverslag (commit `86105f2`).
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `uv run --locked pytest -q tests/test_analytics.py -k omgekeerde` (backend/) | Exit 0, 12 geslaagd; op de oude `api.py` 5 gefaald | `artifacts/bugfix-omgekeerde-toets-pytest.log`, `-voor.log` |
+| `sh scripts/check.sh` | Exit 0, "LAAG 1 GESLAAGD" | `artifacts/bugfix-omgekeerde-toets-check.log` |
+| `docker compose run --build --rm test` | Exit 0, 170 geslaagd | `artifacts/bugfix-omgekeerde-toets-integratie.log` |
+
+De drie controles draaiden op `af40c01`. Daarna wijzigden alleen `*.md`-bestanden
+(`git diff af40c01..HEAD -- backend scripts` is leeg). `verify-select.sh 7205d27` selecteert
+`check.sh` en de integratiesuite; beide zijn gedekt. Open punten: geen.

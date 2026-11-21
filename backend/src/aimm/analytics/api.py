@@ -432,12 +432,18 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
             omzetgroei=Maat(None, "onbeschikbaar", ("geen oplossing in het interval",)),
             terugrekening=None,
         )
-    oplossing = oplossingen[min(oplossingen)]
+    gevonden = sorted(oplossingen)
+    oplossing = oplossingen[gevonden[0]]
+    # Kandidaten binnen één roosterstap van elkaar zijn één oplossing; de groep meldt haar
+    # kleinste groei, en de eerste groep levert de gemelde oplossing.
+    aantal = 1 + sum(
+        1 for i in range(1, len(gevonden)) if gevonden[i] - gevonden[i - 1] > _ROOSTERSTAP
+    )
     status, redenen = financieringsstatus(oplossing.pad)
     return OmgekeerdeToets(
         interval=interval,
         vaste_invoer=invoer,
-        aantal_oplossingen=len(oplossingen),
+        aantal_oplossingen=aantal,
         omzetgroei=kwalificeer(Maat(oplossing.groei, "bruikbaar", ()), status, redenen),
         terugrekening=oplossing.terugrekening,
     )

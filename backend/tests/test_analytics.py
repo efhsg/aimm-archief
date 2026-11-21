@@ -675,20 +675,22 @@ def test_sbc_budget_en_compensatie_naast_externe_emissie() -> None:
 
 
 def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
+    # Meetbaar 8 (spec 06-rekenkern), met de telling uit R8-F3.
     invoer = _invoer(
         jaren=(replace(JAAR, ebitmarge=D(".20"), werkkapitaalratio=D(".10")),),
         basis="capaciteit",
     )
     # Op 28 cijfers rondt de handkoers omhoog. De berekende V0 op 10% ligt er net onder,
     # waardoor ook een groei vlak boven 10% bij halvering afzonderlijk voldoet aan A.13.
+    # Beide liggen binnen één roosterstap en vormen één oplossing.
     with localcontext() as context:
         context.prec = 28
         koers = D(230) / D("1.10")
     invoer = replace(invoer, opening=replace(OPENING, werkkapitaal=D(10)), p0=koers)
     variant = _omgekeerde_toets(invoer)
     _bijna(".10", variant.omzetgroei.waarde)
-    print(f"aantal bevestigde oplossingen: verwacht 2 | berekend {variant.aantal_oplossingen}")
-    assert variant.aantal_oplossingen == 2
+    print(f"aantal oplossingen: verwacht 1 | berekend {variant.aantal_oplossingen}")
+    assert variant.aantal_oplossingen == 1
     assert variant.vaste_invoer == invoer
     assert variant.interval == invoer.zoekinterval
     assert variant.terugrekening is not None
@@ -721,11 +723,13 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
         ("209.0909090", ".0999999995", ".0999999995"),
     ],
 )
-def test_omgekeerde_toets_telt_roosterpunt_en_nabije_halveringskandidaat(
+def test_omgekeerde_toets_voegt_roosterpunt_en_nabije_halveringskandidaat_samen(
     koers: str, nulpunt: str, kleinste_groei: str
 ) -> None:
-    # Meetbaar 8: D = 10 en P[1] = 200(1 + groei), dus groei = (1,10 P0 - 210) / 200.
-    # Op het roosterpunt 10% is V0 = 230 / 1,10, binnen A.13 voor beide koersen.
+    # R11-F1, op de invoer van Meetbaar 8: D = 10 en P[1] = 200(1 + groei),
+    # dus groei = (1,10 P0 - 210) / 200.
+    # Op het roosterpunt 10% is V0 = 230 / 1,10, binnen A.13 voor beide koersen. Roosterpunt
+    # en halveringskandidaat liggen binnen één roosterstap en vormen één oplossing.
     invoer = replace(
         _invoer(
             jaren=(replace(JAAR, ebitmarge=D(".20"), werkkapitaalratio=D(".10")),),
@@ -742,15 +746,16 @@ def test_omgekeerde_toets_telt_roosterpunt_en_nabije_halveringskandidaat(
     toets = _omgekeerde_toets(invoer)
     groei = toets.omzetgroei.waarde
     print(
-        f"verwacht groei {kleinste_groei} en 2 oplossingen | berekend {groei} "
+        f"verwacht groei {kleinste_groei} en 1 oplossing | berekend {groei} "
         f"en {toets.aantal_oplossingen}"
     )
     assert groei is not None
     assert abs(groei - D(kleinste_groei)) <= D("1e-12")
-    assert toets.aantal_oplossingen == 2
+    assert toets.aantal_oplossingen == 1
 
 
 def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
+    # R9-F1 en R10-F1.
     # Met x = 1 + groei: eindcash 200 - 2,2x - 99x², TV 100x² en geen dividend.
     # V0 = (x - 1,1)² + 198,79 raakt P0 alleen bij groei 10%.
     invoer = _invoer(
@@ -774,9 +779,10 @@ def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
     _bijna("198.79", variant.terugrekening.berekend)
 
     # R9-F1: met P0 198,790001 is (x - 1,1)² = 0,000001 bij groei 9,9% en 10,1%; bij 10%
-    # ligt |V0 - P0| = 0,000001 binnen 1e-8 * 198,790001. Drie bevestigde oplossingen.
+    # ligt |V0 - P0| = 0,000001 binnen 1e-8 * 198,790001. Drie bevestigde kandidaten.
     # R10-F1: met P0 198,7900000001 is (x - 1,1)² = 1e-10 bij groei 9,999% en 10,001%; bij
-    # 10% ligt |V0 - P0| = 1e-10 binnen de tolerantie. Ook drie bevestigde oplossingen.
+    # 10% ligt |V0 - P0| = 1e-10 binnen de tolerantie. Ook drie bevestigde kandidaten.
+    # In beide gevallen liggen de kandidaten binnen één roosterstap: één oplossing.
     for geval, p0, groei in (
         ("R9-F1", "198.790001", ".099"),
         ("R10-F1", "198.7900000001", ".09999"),
@@ -792,12 +798,12 @@ def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
         )
         assert raak.terugrekening is not None
         print(
-            f"{geval}: verwacht {groei}, {p0} en 3 | berekend {raak.omzetgroei.waarde}, "
+            f"{geval}: verwacht {groei}, {p0} en 1 | berekend {raak.omzetgroei.waarde}, "
             f"{raak.terugrekening.berekend} en {raak.aantal_oplossingen}"
         )
         _bijna(groei, raak.omzetgroei.waarde)
         _bijna(p0, raak.terugrekening.berekend)
-        assert raak.aantal_oplossingen == 3
+        assert raak.aantal_oplossingen == 1
 
 
 # Twee jaar: bij 0% groei vrije cash 9,27 en 2, P[2] = 4,8303 / 0,10 = 48,303 en
@@ -826,6 +832,7 @@ def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
 def test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis(
     jaren: tuple[Jaarinvoer, ...], dividenden: tuple[str, ...], p_n: str
 ) -> None:
+    # R1-F1 (twee jaar) en R2-F1 (zes jaar); de koers 50,00000001 komt uit R8-F2.
     interval = GroeiInterval(ondergrens=D("-.10"), bovengrens=NUL)
     invoer = replace(_invoer(jaren=jaren, basis="capaciteit"), zoekinterval=interval)
     uitkomst = bereken(invoer)
@@ -852,6 +859,7 @@ def test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis(
 
 
 def test_omgekeerde_toets_begint_pas_bij_geldige_eindfase() -> None:
+    # Geen reviewgeval: zoekmethode van Resultaat 3, herzien in Review-ronde 8 (P0 0,10 -> 1).
     # Winst 10(1 + groei) - 11 door rente over de vaste eindschuld, nul bij groei 10%.
     # V0 = (100(1 + groei) - 110) / 1,10 zolang de terminale winst positief is.
     # Roosterpunten 0% tot en met 10% tellen niet; 11% geeft V0 0,909 en 11,5% 1,364,
@@ -868,6 +876,7 @@ def test_omgekeerde_toets_begint_pas_bij_geldige_eindfase() -> None:
 
 
 def test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase() -> None:
+    # R3-F1.
     # Met x = 1 + groei: terminale winst 31x - 18x - 17 = 13x - 17, geen dividend of
     # overtollige cash, dus V0 = (13x - 17) / 0,10 / 1,10. V0 = 1 geeft 13x = 17,11, dus
     # groei 4,11/13 = 31,6153846%. De terminale winst is pas positief boven groei 4/13.
@@ -899,6 +908,7 @@ def test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase() -> 
 
 
 def test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing() -> None:
+    # R4-F1.
     # Met x = 1 + groei: terminale winst 32x - 20x - 15 = 12x - 15, nul bij groei 25%.
     # Dividend 1,10 en eindcash 0, dus V0 = (1,10 + (12x - 15) / 0,10) / 1,10
     # = 1 + (12x - 15) / 0,11. Bij elke geldige groei is V0 > 1; V0 = 2 bij groei 3,11/12.
@@ -937,6 +947,7 @@ def test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing() -> 
 
 
 def test_omgekeerde_toets_vergelijkt_exact_naast_open_grens_van_eindfase() -> None:
+    # R5-F1.
     # Met x = 1 + groei: EBIT en capex elk 0,128x^t en schuldrente 0,25 per jaar, dus
     # eindcash 131,30 - 3 * 0,25 - (5 + 15 + 110,55) = 0 en terminale winst 0,128x³ - 0,25,
     # nul bij groei 25%. Op tijdstip 3: 5 * 1,21 + 15 * 1,10 + 110,55 = 133,10 = 100 * 1,331.
@@ -984,6 +995,7 @@ def test_omgekeerde_toets_vergelijkt_exact_naast_open_grens_van_eindfase() -> No
 
 
 def test_omgekeerde_toets_verwerpt_groei_zonder_geldige_gewone_waardering() -> None:
+    # R6-F1.
     # Met x = 1 + groei: EBIT en capex elk 0,16x^t en schuldrente 0,25 per jaar, dus de vrije
     # cash is 100,25 - 0,25 = 100 en 253,25 - 0,25 = 253, uitgekeerd over drie aandelen.
     # Op tijdstip 2: 100 * 1,10 + 253 = 363 = 3 * 100 * 1,21. Terminale winst 0,16x² - 0,25,
@@ -1058,15 +1070,26 @@ def test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat() -> None:
     toets = _omgekeerde_toets(invoer)
     assert toets.terugrekening is not None
     print(
-        f"R7-F1: verwacht 45%, 100 en 2 oplossingen | berekend {toets.omzetgroei.waarde}, "
+        f"R7-F1: verwacht 45%, 100 en 1 oplossing | berekend {toets.omzetgroei.waarde}, "
         f"{toets.terugrekening.berekend} en {toets.aantal_oplossingen}"
     )
     _bijna(".45", toets.omzetgroei.waarde)
     # De afzonderlijk afgeronde dividenden geven op 45% een V0 net onder 100.
-    # Links van 45% ligt de tekenwissel. De halveringskandidaat en 45% voldoen beide.
+    # Links van 45% ligt de tekenwissel. De halveringskandidaat en 45% voldoen beide en
+    # liggen binnen één roosterstap: één oplossing.
     assert toets.omzetgroei.waarde is not None and toets.omzetgroei.waarde < D(".45")
-    assert toets.aantal_oplossingen == 2
+    assert toets.aantal_oplossingen == 1
     _bijna("100", toets.terugrekening.berekend)
+
+    # Twee echte oplossingen blijven twee: V0 - 100 = 1,1(x - 1,25)(1,45 - x) / 3,63 is
+    # 1/440 als (x - 1,25)(1,45 - x) = 0,0075, dus bij groei 30% en 40%.
+    twee = _omgekeerde_toets(replace(invoer, p0=D(100) + EEN / D(440)))
+    print(
+        f"R7-F1, P0 100 + 1/440: verwacht 30% en 2 | berekend {twee.omzetgroei.waarde} "
+        f"en {twee.aantal_oplossingen}"
+    )
+    _bijna(".30", twee.omzetgroei.waarde)
+    assert twee.aantal_oplossingen == 2
 
     basis = _basis_bij_groei(invoer, D(".45"))
     for verwacht, jaar in zip((D("100.54") / 3, D("251.542") / 3), basis.jaren, strict=True):
