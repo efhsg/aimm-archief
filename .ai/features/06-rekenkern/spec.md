@@ -67,10 +67,19 @@ en 2 (RK-01 tot en met RK-10) zijn verwerkt; FCFF-voorwerk vervalt en totaalverl
      oplossing "beperkt vergelijkbaar", met reden. Verder: benodigde verkoop bij q en bij 0%;
      bij positieve V0 de veiligheidsmarge 1 − P0/V0, het opwaarts potentieel V0/P0 − 1 en de
      prijs V0 × (1 − m).
-   - Omgekeerde toets (A.11): één uniforme omzetgroei voor jaar 1 tot en met N van het
-     basisscenario waarbij V0 = P0. Marges en de capex- en WC-verhoudingen van het pad blijven
-     gelijk, zodat investeringen met de omzet meebewegen. Met interval, vaste invoer en
-     terugrekening, of "geen oplossing in het interval".
+   - Omgekeerde toets (A.11): zoek één uniforme omzetgroei voor jaar 1 tot en met N van het
+     basisscenario waarbij V0 binnen de tolerantie van A.13 aansluit op P0. Marges en de
+     capex- en WC-verhoudingen van het pad blijven gelijk, zodat investeringen met de omzet
+     meebewegen. Doorloop het zoekinterval vanaf de ondergrens in stappen van 0,5 procentpunt
+     en toets altijd beide intervalgrenzen. Gebruik op elk punt de gewone waardering in
+     `bereken`. Alleen punten met een geldige eindfase volgens A.7 en een beschikbare V0 tellen.
+     Toets ook de roosterpunten en grenzen zelf als mogelijke kandidaten. Zoek met halvering
+     in elk deelinterval tussen opeenvolgende getoetste punten waar beide eindfasen geldig zijn
+     en V0 − P0 van teken wisselt. Bevestig elke kandidaat via de gewone waardering met een
+     geldige eindfase en |V0 − P0| binnen de tolerantie van A.13. Doorloop de hele zoekmethode
+     ook na afwijzing van een kandidaat. Geef het interval, de vaste invoer en het aantal
+     bevestigde oplossingen. Meld de kleinste bevestigde groei als oplossing met terugrekening.
+     Meld "geen oplossing in het interval" alleen als geen kandidaat is bevestigd.
 4. **Overgenomen rekenwerk.** Neem de functies uit de kolom uitvoering van de statustabel
    over, ontkoppeld van de modelstructuur en presentatie van de skill. Bij een regel met
    "nieuw" schrijf je de formule uit A. Beslisregels (`expected_advice` en verwante) komen
@@ -121,6 +130,10 @@ voor liquiditeit; convenanten; een advieslabel.
    beide fasen, g = 0, R_E = 10%, `capaciteit`. Bij 10% groei zijn EBIT 22, capex 11, ΔWC 1,
    D = 10 en P[1] = 220, dus met P0 = 230/1,10 vindt de toets 10%. Een interval waarin elke
    V0 onder P0 ligt geeft "geen oplossing in het interval".
+   Toets deze gevallen via `bereken`, samen met de reviewgevallen van Loop #178: R3-F1 vindt
+   circa 31,6153846% met terugrekening naar P0 = 1, R4-F1 tot en met R6-F1 geven geen
+   oplossing, R7-F1 vindt 45% met terugrekening naar P0 = 100, en R1-F1 en R2-F1 vinden
+   elk 0% op de bovengrens met terugrekening naar P0 = 50.
 9. `sh scripts/check.sh` slaagt, met het nieuwe import-linter-contract.
 
 ## Beoordeelbare acceptatie
