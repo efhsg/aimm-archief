@@ -5,7 +5,7 @@ M(q), rendement, koopgrens en blokkades, met de omgekeerde toets. Opdracht 7 sla
 opdracht 8 voert Ahold erdoor.
 **Vereiste kwaliteit:** elke uitkomst volgt een geldige regel met bouwmoment 6 uit de
 statustabel van
-[bijlage A](../../../project/aimm_mvp.md#bijlage-a--financieel-reken--en-besliscontract)
+[bijlage A](../../../../project/aimm_mvp.md#bijlage-a--financieel-reken--en-besliscontract)
 (contractversie 2.0, opdracht 5). Elk verwacht getal in een test komt uit een handberekening
 of uit A.12, of is de vastgelegde uitkomst van het Damodaran-geval in de statustabel; nooit
 uit de nieuwe code. Een gedateerd besluit van Erwin telt als regel. De kern kiest geen enkele
@@ -15,11 +15,11 @@ standaardwaarde.
 en 2 (RK-01 tot en met RK-10) zijn verwerkt; FCFF-voorwerk vervalt en totaalverlies heet
 "−100%, totaalverlies" (besluiten Erwin, 21 november).
 **Vereist:** opdracht 5 is afgerond. **Sluit:** F3.2.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Resultaat
 
-1. **Module `aimm.analytics`** volgens [ARCHITECTURE → Modules](../../../ARCHITECTURE.md#modules-in-de-eerste-implementatie):
+1. **Module `aimm.analytics`** volgens [ARCHITECTURE → Modules](../../../../ARCHITECTURE.md#modules-in-de-eerste-implementatie):
    `contracts.py`, `api.py` met `bereken(invoer) -> uitvoer` als enige publieke ingang, en
    drie rekenlagen. Een import-linter-contract verbiedt Analytics elke andere `aimm`-module,
    database, FastAPI, netwerk en klok; geen andere module importeert haar nog. ARCHITECTURE

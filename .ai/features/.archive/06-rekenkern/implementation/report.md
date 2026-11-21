@@ -138,7 +138,7 @@ de A.13-tolerantie van 45% en 30%, en de terugrekening is daar exact P0.
 
 De verwachte bedragen komen uit bijlage A, de vastgelegde Damodaran-referentie
 of de handberekeningen in de tests. Berekende waarden staan hieronder afgerond
-voor leesbaarheid. De [rekentestlog](../../../../artifacts/06-rekenkern-pytest.log)
+voor leesbaarheid. De [rekentestlog](../../../../../artifacts/06-rekenkern-pytest.log)
 bevat de ongeronde uitkomsten.
 
 ### A.12 voorbeeld 1 — jaarbrug
@@ -272,10 +272,10 @@ basiswaardering en de ongeronde waardering van de variant.
 
 ## Betrokken bestanden
 
-- [`backend/src/aimm/analytics/`](../../../../backend/src/aimm/analytics) bevat het publieke contract en de drie rekenlagen met hun ingang.
-- [`backend/tests/test_analytics.py`](../../../../backend/tests/test_analytics.py) bevat de handberekende gevallen, grensgevallen en vergelijkingen.
-- [`backend/pyproject.toml`](../../../../backend/pyproject.toml) bevat de twee importgrenzen.
-- [`ARCHITECTURE.md`](../../../../ARCHITECTURE.md#analytics) beschrijft Analytics. De [todo](../../../../project/aimm_todo.md#fase-3--eerste-financiële-analyse) verwijst naar dit verslag.
+- [`backend/src/aimm/analytics/`](../../../../../backend/src/aimm/analytics) bevat het publieke contract en de drie rekenlagen met hun ingang.
+- [`backend/tests/test_analytics.py`](../../../../../backend/tests/test_analytics.py) bevat de handberekende gevallen, grensgevallen en vergelijkingen.
+- [`backend/pyproject.toml`](../../../../../backend/pyproject.toml) bevat de twee importgrenzen.
+- [`ARCHITECTURE.md`](../../../../../ARCHITECTURE.md#analytics) beschrijft Analytics. De [todo](../../../../../project/aimm_todo.md#fase-3--eerste-financiële-analyse) verwijst naar dit verslag.
 
 Voor het herstel van R2 zijn `api.py`, `contracts.py`, `test_analytics.py`,
 `pyproject.toml` en dit verslag aangepast. Voor R3-F1 alleen `api.py`,
@@ -289,13 +289,13 @@ dezelfde vier; in `valuation.py` wijzigde alleen de toelichting bij `koersversch
 
 | Commando | Resultaat | Log |
 |---|---|---|
-| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 59 geslaagd op de R10-wijziging | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
-| `sh scripts/check.sh` | Exit 0 op de R9-wijziging: 508 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd. Niet opnieuw gedraaid op de R10-wijziging; de server draait deze controle | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
+| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 59 geslaagd op de R10-wijziging | [Rekentests](../../../../../artifacts/06-rekenkern-pytest.log) |
+| `sh scripts/check.sh` | Exit 0 op de R9-wijziging: 508 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd. Niet opnieuw gedraaid op de R10-wijziging; de server draait deze controle | [Laag 1](../../../../../artifacts/06-rekenkern-check.log) |
 | `ruff check`, `ruff format --check` en `mypy` op `src/aimm/analytics` en `tests/test_analytics.py` | Exit 0 op de R10-wijziging, los gedraaid | Terminaluitvoer, geen log |
 | `PYTHONPATH=<kopie met api.py van checkpoint cea444a5> uv run --locked pytest -q -s tests/test_analytics.py -k raakpunt` | Exit 1: R10-F1 geeft groei 0,100 en 1 oplossing in plaats van 9,999% en 3 | Terminaluitvoer, geen log |
 | `PYTHONPATH=<kopie van checkpoint 950ab330>/backend/src uv run --locked pytest -q tests/test_analytics.py -k omgekeerde` | Exit 1: 9 gefaald, 1 geslaagd; elk falen begint bij het ontbrekende veld `aantal_oplossingen`. Inhoudelijk gaf de R7-F1-invoer op die kopie "geen oplossing in het interval" | Terminaluitvoer, geen log |
-| `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. De drie type-imports uit R2-F2 en de runtime-klokimport in `contracts.py` geven elk exit 1; zie Importproef R2-F2. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
-| `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op checkpoint 194ea169; daarna niet opnieuw gedraaid, de server draait de integratiesuite | [Integratietests](../../../../artifacts/06-rekenkern-integration.log) |
+| `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. De drie type-imports uit R2-F2 en de runtime-klokimport in `contracts.py` geven elk exit 1; zie Importproef R2-F2. | [Importproef](../../../../../artifacts/06-rekenkern-importgrenzen.log) |
+| `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op checkpoint 194ea169; daarna niet opnieuw gedraaid, de server draait de integratiesuite | [Integratietests](../../../../../artifacts/06-rekenkern-integration.log) |
 
 ## Herstel R11-F1
 
@@ -321,11 +321,93 @@ afzonderlijke afronding van dividenden net onder 100. Beide tekenwissels leveren
 tweede bevestigde groei dicht bij het roosterpunt. De bestaande controles op de groei,
 terugrekening, intervalgrenzen en ongeldige eindfasen zijn uitgevoerd.
 
-Gewijzigd zijn [`api.py`](../../../../backend/src/aimm/analytics/api.py),
-[`test_analytics.py`](../../../../backend/tests/test_analytics.py) en dit verslag.
+Gewijzigd zijn [`api.py`](../../../../../backend/src/aimm/analytics/api.py),
+[`test_analytics.py`](../../../../../backend/tests/test_analytics.py) en dit verslag.
 
 | Commando vanuit `backend/` | Resultaat | Log |
 |---|---|---|
-| `uv run --locked pytest -q -s tests/test_analytics.py -k nabije_halveringskandidaat` vóór het herstel | Exit 1, beide gevallen telden 1 in plaats van 2. | [Regressie vóór herstel](../../../../artifacts/06-rekenkern-r11-regressie-voor.log) |
-| `uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 61 geslaagd. | [Rekentests](../../../../artifacts/06-rekenkern-r11-pytest.log) |
-| `uv run --locked ruff check src/aimm/analytics tests/test_analytics.py`, `ruff format --check` en `mypy` op dezelfde paden, `uv run --locked lint-imports` | Exit 0, 12 importcontracten gehouden. | [Statische controles](../../../../artifacts/06-rekenkern-r11-statisch.log) |
+| `uv run --locked pytest -q -s tests/test_analytics.py -k nabije_halveringskandidaat` vóór het herstel | Exit 1, beide gevallen telden 1 in plaats van 2. | [Regressie vóór herstel](../../../../../artifacts/06-rekenkern-r11-regressie-voor.log) |
+| `uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 61 geslaagd. | [Rekentests](../../../../../artifacts/06-rekenkern-r11-pytest.log) |
+| `uv run --locked ruff check src/aimm/analytics tests/test_analytics.py`, `ruff format --check` en `mypy` op dezelfde paden, `uv run --locked lint-imports` | Exit 0, 12 importcontracten gehouden. | [Statische controles](../../../../../artifacts/06-rekenkern-r11-statisch.log) |
+
+<!-- promptmanager-loop-run-trace run=178 -->
+## Runspoor looprun #178
+
+Dit runspoor vat het opgeslagen bewijs van looprun #178 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 178
+- Keten: `Implementation loop`
+- Branch: `delivery/run-178-06-rekenkern` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `f8239d007920`, spec `f31532c95b1e`
+
+### Release
+
+- Releasecommit: `7337a91cfde9`
+- Mergecommit: `7e57bf5f3c73`
+- Gedeployde commit: `7e57bf5f3c73`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f8239d007920`, spec `f31532c95b1e`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f8239d007920`, spec `f31532c95b1e`
+- Eerdere controlerondes: 11
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `a751e45bdade`, spec `1decf0ba36dd`, bevindingen: 4
+  - hoog: De omgekeerde toets van A.11 meldt bij interval \[−10%, 0%\], P0 50, k\_e 10%, dividenden 9,27 en 2 en P\[N\] 48,303 bij 0% groei ten onrechte ‘geen oplossing in het interval’, doordat de exacte V0 van 50 intern wordt afgerond naar 49,99999999999999999999999999999999 en de zoeker aan de grens exacte gel…
+  - hoog: Het importcontract laat een runtime-import van 'datetime' in 'aimm.analytics.contracts' met een aanroep van 'datetime.now()' door, zoals een proef met de importgraaf bevestigt, terwijl Resultaat 1 vereist dat het contract klokgebruik in heel Analytics verbiedt.
+  - hoog: Bij A.12 voorbeeld 3 bevat de scenario-uitvoer geen aansluitcontroles voor normscheiding, prijsinvariantie en de afzonderlijke blokkades met verwacht, berekend, verschil, eenheid en tolerantie, hoewel Resultaat 3 en A.13 die controles in de uitvoer vereisen.
+  - hoog: Met 'markt.beta=None' geeft 'bereken' de generieke fout ‘must be called with a dataclass type or instance’ zonder de veldnaam 'markt.beta', terwijl Resultaat 2 bij ieder ontbrekend verplicht veld een fout met veldnaam vereist.
+  - Tegelijk met de controles (item #2603): controles green in 101 s, review in 200 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `416c7e794a3e`, spec `1decf0ba36dd`, bevindingen: 3
+  - hoog: De omgekeerde toets van Resultaat 3 en A.11 meldt bij interval \[−10%, 0%\], P0 50, k\_e 10%, vijf jaarlijkse dividenden van 6,49, dividend nul in jaar 6 en P\[6\] 44,9937411 bij 0% groei ten onrechte geen oplossing, omdat de exacte V0 van 50 twee Decimal-stappen naar beneden afrondt en de grensvergelij…
+  - hoog: De globale uitsluiting van 'TYPE\_CHECKING'-imports verzwakt de importgrenzen van Resultaat 1 en de beschermde invarianten, zoals een proef met de importgraaf bevestigt waarin zowel 'analytics.contracts' → 'securities.contracts' als 'application.use\_cases' → 'analytics.api' en 'securities.adapters.p…
+  - hoog: Hoewel de marktvalidatie nu 'markt.beta' noemt, geeft 'bereken' met 'opening=None' of 'zoekinterval=None' nog steeds de generieke dataclassfout zonder veldnaam, terwijl Resultaat 2 bij ieder ontbrekend verplicht veld de veldnaam vereist.
+  - Tegelijk met de controles (item #2610): controles green in 82 s, review in 164 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `552f7554d530`, spec `1decf0ba36dd`, bevindingen: 1
+  - hoog: De omgekeerde toets breekt af met 'ArithmeticError' doordat de op 34 cijfers bepaalde zoekgrens op 68 cijfers een negatieve terminale winst heeft, terwijl Resultaat 3 en A.11 de oplossing 31,6153846% vereisen bij H=N=1, P0=1, interval \[−20%, 50%\], openingsomzet 100, één aandeel, schuld 170, schuldr…
+  - Tegelijk met de controles (item #2617): controles green in 95 s, review in 104 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `316d2592a229`, spec `1decf0ba36dd`, bevindingen: 1
+  - hoog: De precisiewijziging introduceert een ongeldige oplossing voor Resultaat 3 en A.11: neem R3-F1 met openingscash en dividendvloer 1,10, schuld 150, EBIT-marge en capexratio 32%, cashcorrectie 15 en terminale cashbeloningsratio 20%, dan meldt de toets bij P0 = 1 een groei net boven 25% met een geslaa…
+  - Tegelijk met de controles (item #2624): controles green in 81 s, review in 101 s
+- Reviewronde 5: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `69a8316a04d7`, spec `1decf0ba36dd`, bevindingen: 1
+  - hoog: De omgekeerde toets van Resultaat 3 en A.11 retourneert een bruikbare groei vlak boven 25% door een afgerond verschil van −1e−66 aan de open grens bij H=N=3, interval \[−20%, 50%\], P0=100, openingsomzet 100, één aandeel, openingscash 131,30, schuld 2,50, schuldrente en beide k\_e’s 10%, EBIT-marge en…
+  - Tegelijk met de controles (item #2631): controles green in 87 s, review in 154 s
+- Reviewronde 6: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `b1db151d9651`, spec `1decf0ba36dd`, bevindingen: 1
+  - hoog: De omgekeerde toets van Resultaat 3 en A.11 geeft door afronding van het dividend per aandeel ten onrechte een bruikbare groei vlak boven 25% bij H=N=2, P0=100, interval \[−20%, 50%\], capaciteit, openingsomzet 100, drie aandelen, schuld 2,50, schuldrente en beide k\_e’s 10%, EBIT-marge en capexratio …
+  - Tegelijk met de controles (item #2638): controles green in 82 s, review in 82 s
+- Reviewronde 7: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `0cbc4a17db78`, spec `1decf0ba36dd`, bevindingen: 1
+  - hoog: De omgekeerde toets stopt na afwijzing van de eerste kandidaat vlak boven 25% en meldt ten onrechte ‘geen oplossing in het interval’ als in R6-F1 de EBIT-marges per jaar 2,7% en 0,16% zijn, de capexratio’s 0% en 2,86% en de cashcorrecties 96,875 en 257,46875, terwijl bij 45% groei de gewone waarder…
+  - Tegelijk met de controles (item #2646): controles green in 79 s, review in 93 s
+- Reviewronde 8: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `37c9ea044694`, spec `f31532c95b1e`, bevindingen: 4
+  - hoog: De omgekeerde toets stopt na afwijzing van de eerste kandidaat en geeft bij R7-F1 ‘geen oplossing in het interval’, terwijl de gewone waardering bij 45% groei NI\_norm = 0,0864 en V0 ≈ 100 geeft, zoals Resultaat 3 en Meetbare acceptatie 8 vereisen.
+  - hoog: De zoeker slaat het voorgeschreven rooster van 0,5 procentpunt over en gebruikt aan de intervalgrenzen een strengere precisiedrempel dan A.13, waardoor het R1-F1-pad bij P0 = 50,00000001 en interval \[−10%, 0%\] ten onrechte geen oplossing geeft terwijl de geldige V0 van circa 50 op 0% binnen de vere…
+  - hoog: De uitvoer mist het door Resultaat 3 vereiste aantal bevestigde oplossingen, ook bij het eenjarige geval uit Meetbare acceptatie 8 waarin 10% de enige bevestigde groei hoort te zijn.
+  - hoog: Voor R7-F1 ontbreekt zowel de voorgeschreven rekentest via 'bereken' als de vergelijking tussen de verwachte groei van 45% met terugrekening naar 100 en de berekende uitkomst, zoals Meetbare acceptatie 8 en de acceptatietest van de eigenaar vereisen.
+- Reviewronde 9: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `6d37b949cc40`, spec `f31532c95b1e`, bevindingen: 2
+  - hoog: Bij het bestaande raakpuntgeval met alleen P0 gewijzigd naar 198,790001 meldt de toets 10% en één oplossing, doordat het bevestigde roosterpunt beide tekenwissels overslaat terwijl de door Resultaat 3 vereiste halveringen ook 9,9% en 10,1% bevestigen en 9,9% dus de kleinste oplossing is.
+  - hoog: Meetbare acceptatie 8 vereist de invoer uit R7-F1 via 'bereken', maar de test en het verslag gebruiken gewijzigde EBIT-marges, capexratio’s en cashcorrecties en tonen daardoor geen uitgevoerde terugrekening voor het voorgeschreven geval.
+  - Tegelijk met de controles (item #2662): controles green in 78 s, review in 69 s
+- Reviewronde 10: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `9933342e5c88`, spec `f31532c95b1e`, bevindingen: 1
+  - hoog: Bij het R9-F1-raakpunt met alleen P0 gewijzigd naar 198,7900000001 behandelt de zoeker het gemeten verschil van −10⁻¹⁰ bij 10% als nul en slaat hij beide door Resultaat 3 vereiste halveringen over, waardoor 'bereken' één oplossing op 10% meldt terwijl de geldige waarderingen op 9,999% en 10,001% ex…
+  - Tegelijk met de controles (item #2671): controles green in 79 s, review in 49 s
+- Reviewronde 11: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `1741b56da1f9`, spec `f31532c95b1e`, bevindingen: 1
+  - hoog: Bij het eenjarige geval uit Meetbare acceptatie 8 met alleen P0 gewijzigd naar 209,0909092 meldt 'bereken' één oplossing, doordat het de halveringskandidaat van 10,00000006% samenvoegt met het roosterpunt van 10%, terwijl beide een geldige eindfase hebben en afzonderlijk aan de prijstolerantie van …
+  - Tegelijk met de controles (item #2680): controles green in 79 s, review in 92 s
+- Reviewronde 12: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `f8239d007920`, spec `f31532c95b1e`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2689): controles green in 77 s, review in 58 s
+
+### Acceptatieproeven
+
+- Versie `7337a91cfde9`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-21 21:34:32: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
