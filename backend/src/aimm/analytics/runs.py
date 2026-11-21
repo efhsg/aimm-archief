@@ -35,19 +35,24 @@ class RunStore(Protocol):
     def delete_dossier(self, effect_id: UUID) -> None: ...
 
 
-def _velden(waarde: Json, pad: str = "") -> dict[str, Json]:
+def _velden(waarde: Json, gebundeld: set[str], pad: str = "") -> Document:
+    if pad in gebundeld:
+        return {pad: waarde}
     if isinstance(waarde, dict) and not is_verwijzing(waarde):
         return {
             sleutel: blad
             for veld, item in waarde.items()
-            for sleutel, blad in _velden(item, veldpad(pad, veld)).items()
+            for sleutel, blad in _velden(item, gebundeld, veldpad(pad, veld)).items()
         }
     if isinstance(waarde, list):
-        return {
+        velden = {
             sleutel: blad
             for i, item in enumerate(waarde)
-            for sleutel, blad in _velden(item, lijstpad(pad, i, item)).items()
+            for sleutel, blad in _velden(item, gebundeld, lijstpad(pad, i, item)).items()
         }
+        if pad == "scenarios":
+            velden[pad] = [item.get("rol") for item in waarde if isinstance(item, dict)]
+        return velden
     return {pad: waarde}
 
 
@@ -56,8 +61,9 @@ def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document) -> None
         raise ValueError("Een variant vereist een nieuw aannamebestand of snapshot")
     oud, oude_redenen = ontvouw(ouder.aannames)
     nieuw, redenen = ontvouw(aannames)
-    oude_velden = _velden(oud)
-    nieuwe_velden = _velden(nieuw)
+    gebundeld = oude_redenen.keys() | redenen.keys()
+    oude_velden = _velden(oud, gebundeld)
+    nieuwe_velden = _velden(nieuw, gebundeld)
     onverklaard = [
         pad
         for pad in sorted(oude_velden.keys() | nieuwe_velden.keys())
@@ -78,17 +84,21 @@ def _waarden(opgelost: Document) -> Document:
     return waarden
 
 
-def _met_herkomst(run: Run) -> Document:
+def _herkomst(run: Run) -> Document:
     herkomst = run.opgeloste_invoer["herkomst"]
     if not isinstance(herkomst, dict):
         raise ValueError("Ongeldige herkomst in bewaarde run")
+    return herkomst
+
+
+def _met_herkomst(waarden: Document, herkomst: Document, gebundeld: set[str]) -> Document:
     redenen = {}
     for pad, info in herkomst.items():
         reden = info.get("reden") if isinstance(info, dict) else None
         if isinstance(reden, str):
             redenen[pad] = reden
     velden: Document = {}
-    for pad, waarde in _velden(_waarden(run.opgeloste_invoer)).items():
+    for pad, waarde in _velden(waarden, gebundeld).items():
         informatie = herkomst.get(pad)
         reden = reden_bij(pad, redenen)
         if informatie is None and reden is not None:
@@ -98,8 +108,10 @@ def _met_herkomst(run: Run) -> Document:
 
 
 def invoerverschillen(ouder: Run, variant: Run) -> tuple[Verschil, ...]:
-    oud = _met_herkomst(ouder)
-    nieuw = _met_herkomst(variant)
+    oude_herkomst, nieuwe_herkomst = _herkomst(ouder), _herkomst(variant)
+    gebundeld = oude_herkomst.keys() | nieuwe_herkomst.keys()
+    oud = _met_herkomst(_waarden(ouder.opgeloste_invoer), oude_herkomst, gebundeld)
+    nieuw = _met_herkomst(_waarden(variant.opgeloste_invoer), nieuwe_herkomst, gebundeld)
     return tuple(
         Verschil(pad, oud.get(pad), nieuw.get(pad))
         for pad in sorted(oud.keys() | nieuw.keys())

@@ -178,7 +178,8 @@ def _aanname(waarde: Json, pad: str, redenen: dict[str, str]) -> Json:
 
 
 def _ontvouw(waarde: Json, pad: str, redenen: dict[str, str]) -> Json:
-    waarde = _aanname(waarde, pad, redenen)
+    if pad:
+        waarde = _aanname(waarde, pad, redenen)
     if is_verwijzing(waarde):
         return waarde
     if isinstance(waarde, dict):

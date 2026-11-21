@@ -215,6 +215,14 @@ def test_varianten_en_identiteit(
         "geblokkeerd" in regel and "Kredietvoorwaarden ontbreken" in regel for regel in grensregels
     )
     assert '"waarde"' not in grensregels[0] and '"verschil"' not in grensregels[1]
+    aannames["beslissende_lacunes"] = {"waarde": [], "reden": "Convenanten zijn vastgesteld"}
+    vrijgegeven = _variant(analyse, geblokkeerd, aannames)
+    wijziging = _wijzigingen(_geslaagd(analyse("toon", vrijgegeven)))
+    assert wijziging == [
+        '  beslissende_lacunes · oud {"reden":"Convenanten opvragen",'
+        '"waarde":["Kredietvoorwaarden ontbreken"]}'
+        ' · nieuw {"reden":"Convenanten zijn vastgesteld","waarde":[]}'
+    ]
     assert _rij(test_database_url, ouder) == voor
 
 

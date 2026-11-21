@@ -38,15 +38,25 @@ def upgrade() -> None:
     op.execute("GRANT SELECT, INSERT ON analytics.runs TO aimm_app")
     op.execute(
         """
+        CREATE FUNCTION securities.dossier_deletion_started(p_security_id uuid) RETURNS boolean
+            LANGUAGE sql SET search_path = pg_catalog, pg_temp
+        AS $$
+            SELECT EXISTS (
+                SELECT 1 FROM securities.dossier_deletions d WHERE d.security_id = p_security_id
+            )
+        $$
+        """
+    )
+    op.execute("REVOKE ALL ON FUNCTION securities.dossier_deletion_started(uuid) FROM PUBLIC")
+    op.execute(
+        """
         CREATE FUNCTION analytics.delete_dossier(p_security_id uuid) RETURNS void
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
         AS $$
         BEGIN
             -- Securities heeft dit effect in dezelfde transactie gewist.
             -- Evidence verbruikt de toestemming daarna.
-            IF NOT EXISTS (
-                SELECT 1 FROM securities.dossier_deletions d WHERE d.security_id = p_security_id
-            ) THEN
+            IF NOT securities.dossier_deletion_started(p_security_id) THEN
                 RAISE EXCEPTION 'Alleen een heel dossier dat Securities in deze transactie wiste'
                     USING ERRCODE = 'insufficient_privilege';
             END IF;
