@@ -1,6 +1,6 @@
 # Variant met alleen een nieuwe methodereden toont geen wijziging
 
-**Status:** open
+**Status:** gerepareerd; review PASS zonder bevindingen
 **Vastgelegd:** 22 november 2026 (besluit Erwin na acceptatie van Loop #179)
 **Herkomst:** Loop #179 (opdracht 7, runopslag), Review R3-F1 (ernst middel, open bij release)
 **Git-basis bij onderzoek:** `3db8f23a155b22220db390b7b187d03e5ea0a314` (na merge `1513ee5` van Loop #179)
@@ -56,3 +56,33 @@ ouder, en elk gewijzigd veld (geen) heeft een reden.
    `backend/tests/test_runopslag_integration.py`, zonder nieuwe testfuncties. Geval 2 en
    geval 3 met dezelfde reden op `methode` dekken die tests al.
 5. `sh scripts/check.sh` slaagt.
+
+## Reparatie (22 november 2026)
+
+**Diagnose bevestigd.** `invoerverschillen` in `backend/src/aimm/analytics/runs.py` filterde
+`methode` via `_veldherkomst` uit de herkomst. Een verschil in alleen die reden bleef zo
+onzichtbaar. De herkomst op `methode` heeft de vorm `{"reden": ...}` (`_run_input.py`, regel
+260).
+
+**Wijzigingen.**
+
+- `backend/src/aimm/analytics/runs.py`: `invoerverschillen` vergelijkt de herkomst op
+  `methode` van ouder en variant apart. Bij een verschil levert ze `Verschil("methode", oud,
+  nieuw)`, met `null` voor een ontbrekende reden. De lijst blijft op pad gesorteerd.
+  `_veldherkomst` en `_valideer_variant` zijn ongewijzigd.
+- `backend/tests/test_runopslag_integration.py`: `test_varianten_en_identiteit` bewaart een
+  variant met reden "Beleid als basis" en daarop een variant met alleen "Beleid
+  herbevestigd". `toon` moet `methode` met beide redenen noemen (geval 1). De stappen staan
+  in de helper `_methoderedenwissel`, omdat ruff de test anders boven 50 statements vindt.
+  `test_omhulde_methodewissel` zonder veldreden wijzigt nu ook de reden op `methode` en
+  verwacht nog steeds de weigering op `methode.uitkeringsbasis` (geval 3). Geval 2 blijft
+  gedekt door de bestaande verwachtingen.
+
+**Validatie.**
+
+- `sh scripts/check.sh`: exit 0, `LAAG 1 GESLAAGD`; log `artifacts/check-methodereden.log`.
+- `docker compose run --build --rm test pytest tests/test_runopslag_integration.py -k
+  "varianten_en_identiteit or omhulde_methodewissel"` op `2a4e6d0`: exit 0, 3 passed;
+  log `artifacts/test-methodereden.log`. Dit dekt acceptatie 1, 2 en 3.
+
+**Acceptatie.** 1–5 afgerond. Review door een andere sessie (`/review-changes`) staat open.

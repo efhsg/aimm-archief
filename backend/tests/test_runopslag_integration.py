@@ -203,6 +203,10 @@ def test_varianten_en_identiteit(
     assert status == 1 and "scenarios[basis].jaren[3].ebitmarge" in fout
     assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 5
 
+    assert _methoderedenwissel(analyse, ouder) == [
+        '  methode · oud {"reden":"Beleid als basis"} · nieuw {"reden":"Beleid herbevestigd"}'
+    ]
+
     aannames = _aannames()
     aannames["beslissende_lacunes"] = {
         "waarde": ["Kredietvoorwaarden ontbreken"],
@@ -283,6 +287,7 @@ def test_omhulde_methodewissel(
 
     if not met_veldreden:
         methode["uitkeringsbasis"] = "capaciteit"
+        aannames["methode"] = {"waarde": methode, "reden": "Andere methodekeuze"}
         status, _, fout = analyse("variant", ouder, aannames=aannames)
         assert status == 1 and "methode.uitkeringsbasis" in fout
         assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 1
@@ -316,6 +321,15 @@ def test_omhuld_basisscenario_bewaart_ebitmargereden(
     assert _wijzigingen(_geslaagd(analyse("toon", variant))) == [
         f'  {pad} · oud {{"waarde":0.1}} · nieuw {{"reden":"Lagere bedrijfskosten","waarde":0.15}}'
     ]
+
+
+def _methoderedenwissel(analyse: Analyse, ouder: str) -> list[str]:
+    aannames = _aannames()
+    omhulling: Document = {"waarde": aannames["methode"], "reden": "Beleid als basis"}
+    aannames["methode"] = omhulling
+    omhuld = _variant(analyse, ouder, aannames)
+    omhulling["reden"] = "Beleid herbevestigd"
+    return _wijzigingen(_geslaagd(analyse("toon", _variant(analyse, omhuld, aannames))))
 
 
 def _wijzigingen(toon: str) -> list[str]:

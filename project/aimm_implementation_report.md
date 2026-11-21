@@ -4229,3 +4229,26 @@ deploylog: `artifacts/deploy-20261121T221650Z.log`. Back-up vooraf:
 `/srv/aimm-backups/aimm-20261121T221652Z-manual.dump`.
 
 DEPLOY GESLAAGD: aimm-dev op 4d956fc.
+
+## Methodereden zichtbaar bij varianten (bugfix, 22 november 2026)
+
+Branch `bugfix/variant-methodereden-onzichtbaar`; bugverslag met diagnose:
+[report.md](../.ai/bugfix/variant-methodereden-onzichtbaar/report.md). Herkomst: R3-F1 van
+Loop #179.
+
+`invoerverschillen` noemt een gewijzigde, toegevoegde of verwijderde reden op `methode` als
+eigen verschil met pad `methode`. De validatie blijft ongewijzigd. Gewijzigd:
+`backend/src/aimm/analytics/runs.py` en `backend/tests/test_runopslag_integration.py`
+(bestaande tests `test_varianten_en_identiteit` en `test_omhulde_methodewissel`).
+
+Review: claude-code/claude-opus-5-5, PASS t/m `e0ac84b` (scope `2e8d94c..e0ac84b`), geen
+bevindingen; geen triage.
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `sh scripts/check.sh` | Exit 0, "LAAG 1 GESLAAGD" | `artifacts/bugfix-methodereden-check.log` |
+| `docker compose run --build --rm test` | Exit 0, 178 geslaagd | `artifacts/bugfix-methodereden-integratie.log` |
+
+Beide controles draaiden op `e0ac84b`; daarna wijzigt alleen `*.md`. `verify-select.sh 2e8d94c`
+selecteert `check.sh` en de integratiesuite; beide zijn gedekt. Open punten: geen.
+
