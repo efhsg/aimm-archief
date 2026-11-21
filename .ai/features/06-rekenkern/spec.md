@@ -24,11 +24,11 @@ of uit A.12, nooit uit de nieuwe code. De kern kiest geen enkele standaardwaarde
    - `valuation.py`: één functie per methode, met dezelfde paden en voeten als invoer en
      TV, P[N], V0 en P[H] als uitvoer. Een `match` op de methodevelden kiest de functie; geen
      register, basisklasse of formule in configuratie;
-   - `returns.py`: IRR, M(q), deelgrenzen, blokkades en de kruistoetsen, op D[t] en P[H],
+   - `returns.py`: IRR, M(q), scenarioprijsgrenzen, gewogen koopgrens, blokkades en de kruistoetsen, op D[t] en P[H],
      los van de methode die ze opleverde.
 2. **Invoer en uitvoer als getypeerde objecten** (`Decimal` voor bedragen):
    - invoer: P0, H, N (N ≥ H), openingsstand (cash, bruto schuld, aandelen, werkkapitaal),
-     vier scenario's (negatief, mild, basis, positief) met volledige jaarpaden voor de
+     vier scenario's (negatief, mild, basis, positief), elk met een gewicht en volledige jaarpaden voor de
      velden van A.4, terminale aannames (g, R_E, k_e terminaal, cashbeloningsratio), k_e met
      Rf, bèta en ERP, en het beslisprofiel (q_basis, q_mild, ernstig stresspad, eventueel L
      of m). Twee verplichte methodevelden: `kasstroombasis: Literal["fcfe"]` en
@@ -37,8 +37,10 @@ of uit A.12, nooit uit de nieuwe code. De kern kiest geen enkele standaardwaarde
    - de methode staat in elke uitvoer;
    - uitvoer per scenario: jaarbrug, liquiditeitsstatus per jaar (A.6, alleen jaarstanden,
      met het label "tussentijdse liquiditeit niet vastgesteld"), TV, P[N], V0, P[H], M(q),
-     IRR bij P0, deelgrenzen, de bindende of blokkerende voorwaarde en de aansluitcontroles
+     IRR bij P0, scenarioprijsgrens K_s, de bindende of blokkerende voorwaarde en de aansluitcontroles
      van A.13 (verwacht, berekend, verschil, tolerantie);
+   - over de scenario's: gewogen koopgrens K(q) en gewogen IRR uit de gewogen kasstromen
+     (rekenprotocol §4.2), geblokkeerd bij een gefaalde poort;
    - plus de omgekeerde toets (A.11): de basisomzetgroei waarbij V0 = P0, met zoekinterval
      en terugrekening, of "geen oplossing in het interval";
    - plus de kruistoets zonder multiple-expansie (A.9): P[H] en IRR als de huidige
@@ -52,14 +54,13 @@ of uit A.12, nooit uit de nieuwe code. De kern kiest geen enkele standaardwaarde
 ## Buiten deze opdracht
 
 Opslag, CLI, HTTP en schermen (opdracht 7 en later); de waarderingsfuncties voor FCFF en
-exitmultiple (de jaarbrug levert hun grootheden wel); tussentijdse liquiditeit per kwartaal; convenanten; gewogen scenario's als de
-statustabel ze niet geldig noemt; een advieslabel.
+exitmultiple (de jaarbrug levert hun grootheden wel); tussentijdse liquiditeit per kwartaal; convenanten; een advieslabel.
 
 ## Meetbare acceptatie
 
 1. De geldige voorbeelden van A.12 slagen binnen de tolerantie van A.13: de veertien
-   jaarbruguitkomsten (voorbeeld 1), TV en P[N] (2), V0 en P[2] (3), de koopgrens en zes IRR's
-   (4, of zijn opvolger uit de statustabel) en de liquiditeitsklassen (5).
+   jaarbruguitkomsten (voorbeeld 1), TV en P[N] (2), V0 en P[2] (3), de gewogen koopgrens
+   K = 100 (vervangend voorbeeld 4 uit de statustabel) en de liquiditeitsklassen (5).
 2. Per regel één faalgeval met handberekende of benoemde uitkomst: negatieve cash blokkeert
    de koopgrens; k_e terminaal ≤ g geeft een ongeldige eindfase; N < H wordt geweigerd; een
    ontbrekend scenario of jaarpad wordt geweigerd.

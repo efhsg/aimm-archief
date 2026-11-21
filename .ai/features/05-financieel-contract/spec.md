@@ -1,15 +1,17 @@
 # Financieel contract voor de rekenkern (opdracht 5)
 
 **Doel:** vóór de eerste financiële code staat op één scherm welke rekenregels van bijlage A
-gelden en welke skillfunctie ze uitvoert. Opdracht 6 bouwt daar direct op, zodat Ahold snel
-een eerste volledige doorrekening krijgt.
+gelden, wanneer ze gebouwd worden en welke skillfunctie ze uitvoert. Opdracht 6 bouwt daar
+direct op, zodat Ahold snel een eerste volledige doorrekening krijgt.
 **Vereiste kwaliteit:** elke geldige regel noemt zijn bron; wat niet geregeld is, heet open.
-Geen nieuwe methode, alleen een keuze uit wat er al ligt.
+Geen nieuwe methode, alleen een keuze uit wat er al ligt. Geen rekengeval steunt op een
+vervallen regel.
 **Aanleiding:** [MVP bijlage A](../../../project/aimm_mvp.md#bijlage-a--financieel-reken--en-besliscontract)
 heet sinds MVP 1.9 historisch. De methode is uitgewerkt, maar er bestaat nog geen enkele
 waardering. Daarom vervallen de methodeset in losse bestanden, de gegevenslijst en het
 beoordelingspakket uit de eerste versie van deze spec (besluit Erwin, 21 november). Wat
-Ahold echt nodig heeft, blijkt uit de eerste doorrekening.
+Ahold echt nodig heeft, blijkt uit de eerste doorrekening. Specreview 1 (FC-01 tot en met
+FC-08) is verwerkt.
 **Sluit:** F3.1 deels. **Cyclus:** alleen Markdown, direct op `main`; review door een andere
 sessie (`/review-changes`).
 
@@ -19,67 +21,102 @@ sessie (`/review-changes`).
    ontwerpuitwerking" maakt plaats voor de bronset: skill `aandeel` 3.57.2
    (`/opt/dev/aim/naslag/aandeel-3.57.2-export.zip`, sha256
    `ccf7b8161904d0399d4f3e0eff58b5c8399f9fbd91d7cea4524821eb5ba23f44`), het
-   [herontwerp](../../../project/price_quality_analysis/herontwerp_kwaliteit_prijs.md) en de
-   [specificatie](../../../project/price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md).
-   Daaronder één tabel met per onderdeel A.1–A.14: **geldig**, **gewijzigd** of **vervallen**,
-   de reden in één zin en, bij gewijzigd, waar het nu staat. Beslisregels en koopzones
-   vervallen (herontwerp §6; specificatie, "Niet overnemen in het rapport"); het rekenwerk
-   blijft. De tekst van A.1–A.14 blijft staan.
+   [herontwerp](../../../project/price_quality_analysis/herontwerp_kwaliteit_prijs.md), de
+   [specificatie](../../../project/price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md)
+   en het [rekenprotocol](../../../project/price_quality_analysis/skill/rekenprotocol.md).
+   Daaronder één tabel met per onderdeel A.1–A.14: **geldig**, **gewijzigd**, **vervallen**
+   of **open**, de reden in één zin en de bron. Bevat een rij formulegroepen met een andere
+   status of een ander bouwmoment (bijvoorbeeld A.7: FCFE nu, FCFF later, multiples in
+   opdracht 8), dan krijgt elke groep binnen die rij eigen status, bron en bouwmoment
+   (opdracht 6, 8 of later). Een gedateerd besluit van Erwin telt als bron. Een open regel
+   krijgt geen bouwmoment. Beslisregels en koopzones vervallen (herontwerp §6; specificatie,
+   "Niet overnemen in het rapport"); het rekenwerk blijft. De tekst van A.1–A.14 blijft staan.
 2. **Kolom uitvoering.** Per geldige of gewijzigde formulegroep: de functie uit de export die
    opdracht 6 overneemt (`bestand.py:functie`, volgens de
    [hergebruiktabel](../../../project/price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md#bijlage-hergebruik-uit-de-skill)),
-   of **nieuw** als er geen is.
-3. **Kapitaalkosten en alternatief.** Eén regel in A: k_e volgt
+   alleen als invoer, grootheid en uitkomst gelijk zijn aan de regel in A. Anders **nieuw**,
+   eventueel met een bruikbare hulpfunctie. Zo is de omgekeerde toets op omzetgroei (A.11)
+   **nieuw**: `reverse_dcf.py:reverse_growth` zoekt groei van een ankerkasstroom.
+3. **Koopgrens** (methodebesluit in [MVP §4](../../../project/aimm_mvp.md#eén-financieel-contract);
+   rekenprotocol §4.2). De minimumregel van A.10 vervalt. Geldig is de gewogen koopgrens
+   `K(q) = Σ w_s × K_s(q)` bij de persoonlijke norm, met vier gewichten als invoer van de
+   analist (genormaliseerd; nulsom is een fout). K_s blijft zichtbaar als scenarioprijsgrens.
+   Financieringsblokkades, buffertekorten en beslissende lacunes blijven aparte poorten die
+   K blokkeren. Stress en positielimiet krijgen in de tabel een eigen status en bouwmoment.
+4. **Kapitaalkosten en alternatief.** Eén regel in A: k_e volgt
    [rekenprotocol §1.1](../../../project/price_quality_analysis/skill/rekenprotocol.md#11-ke-bepalen)
-   (Rf + bèta × ERP, elk met bron en peildatum), en het impliciete indexrendement op dezelfde
-   peildatum is de vergelijking met het alternatief. Rf, ERP, bèta en indexrendement zijn
-   invoer van de analist met bron, geen catalogusbegrip.
-4. **Waarderingsmethoden** (besluit Erwin, 21 november). Eén regel in A, direct onder de
-   statustabel:
+   (Rf + bèta × ERP, elk met bron en peildatum). Het alternatief is het impliciete
+   indexrendement op dezelfde peildatum, vergeleken met dezelfde rendementsmaat voor het
+   aandeel: het impliciete langetermijnrendement uit A.9. Staat alleen de horizon-IRR van het
+   aandeel ernaast, dan heet de vergelijking **beperkt vergelijkbaar**. Rf, ERP, bèta en
+   indexrendement zijn invoer van de analist met bron, geen catalogusbegrip.
+5. **Waarderingsmethoden** (besluit Erwin, 21 november). Eén regel in A, in de rij van A.7:
    - **hoofdroute:** FCFE per blijvend aandeel (A.7 en A.8), voor V0 en P[H]. Wordt D[t] als
      economische uitkeerbaarheid gebruikt, dan heet dat een capaciteitswaardering, naast het
      feitelijke dividendbeleid (A.8);
+   - **verkoopprijs:** P[H] uit FCFE is een economische waarde. Als verwachte verkoopprijs in
+     het rendement geldt zij alleen met een benoemde verkoopaanname (herontwerp §6). De
+     kruistoets zet de impliciete multiple van P[H] naast Aholds eigen historische band; ligt
+     zij erbuiten, dan vraagt de verkoopaanname een verklaring. Geen middeling;
+   - **kruistoets zonder herwaardering** (A.9): de huidige P/FCFE-verhouding geldt op **H**,
+     op de benoemde kasstroombasis van jaar H (besluit Erwin, 21 november). De toepassing op N
+     uit A.9 heet in de A.9-rij vervangen; de economische waardering via N blijft apart;
    - **FCFF:** vervalt voor Ahold, omdat de schuldpositie stabiel is. Het wordt pas gebouwd
      bij een aandeel met een wezenlijk veranderende schuldpositie;
-   - **K/W en EV/EBITDA:** kruistoets en anker voor de verkoopprijs op H (herontwerp §6), nooit
-     gemiddeld met de hoofdroute (A.7). EV/EBITDA kiest één leasebasis: EV inclusief
-     leaseschuld bij EBITDA, of EV zonder leases bij EBITDA na leasekosten;
+   - **K/W en EV/EBITDA:** kruistoets en anker voor de verkoopprijs op H, nooit gemiddeld met
+     de hoofdroute (A.7). EV/EBITDA kiest één leasebasis: EV inclusief leaseschuld bij EBITDA,
+     of EV zonder leases bij EBITDA na leasekosten;
    - **peers:** later, in opdracht 10; tot dan alleen de eigen historie.
-5. **Rekengevallen.** De vijf voorbeelden van A.12 zijn de rekengevallen van opdracht 6. Steunt
-   een voorbeeld op een vervallen regel, dan staat dat in de tabel; het voorbeeld vervalt of
-   krijgt een handberekening op de geldige regel.
+6. **Rekengevallen.** De tabel noemt per voorbeeld van A.12 de uitkomst die opdracht 6
+   toetst, de vervanging of de reden van uitsluiting. Voorbeeld 4 (€58) steunt op de
+   minimumregel en wordt vervangen door een handberekening op de gewogen koopgrens: H = 1,
+   vier gelijke gewichten, geen dividend, verkoop 55, 88, 110 en 187, q = 10%, financiering
+   akkoord. Uitkomst: gewogen verkoop 110 en K = 100, zonder advieslabel. Voorbeeld 5 toetst
+   in opdracht 6 alleen jaarstanden: cash 25 bij buffer 30 is een buffertekort van 5, cash −5
+   een financieringstekort van 5. Is alleen de eindstand 20 bekend, dan blijft tussentijdse
+   liquiditeit "niet vastgesteld"; een positieve eindstand bewijst haar niet.
+7. **Eén geldigheidsverklaring.** De MVP-inleiding en §4 (methodebesluit en de alinea over
+   bijlage A) verwijzen naar de statustabel in plaats van naar een toekomstige harmonisatie.
 
 ## Buiten deze opdracht
 
 Code, catalogus en schema; aparte methodebestanden; de gegevenslijst (volgt uit de eerste
 Ahold-doorrekening, opdracht 10); het beoordelingspakket (na opdracht 8); het herschrijven van
-de tekst van A.1–A.14.
+de tekst van A.1–A.14; de inhoudelijke beoordeling van F3.1.
 
 ## Meetbare acceptatie
 
 1. Bijlage A begint met contractversie 2.0, de bronset met de volledige hash en de
-   statustabel; elk onderdeel A.1–A.14 staat er precies één keer in.
-2. Elke geldige of gewijzigde formulegroep heeft een uitvoering: een functie die in de export
-   bestaat, of **nieuw**.
-3. "Historische ontwerpuitwerking" en "nog te harmoniseren" staan niet meer boven bijlage A.
-4. De k_e-regel verwijst naar rekenprotocol §1.1.
-5. De methoderegel noemt hoofdroute, FCFF, K/W, EV/EBITDA met leasebasis en peers, elk met
-   een bron in A, het rekenprotocol of het herontwerp.
-6. Alle relatieve links in de gewijzigde bestanden wijzen naar een bestaand bestand en anker.
+   statustabel. Elk onderdeel A.1–A.14 staat er precies één keer in, met een van de vier
+   statussen; elke formulegroep met afwijkende status heeft eigen bron en bouwmoment.
+2. Elke uitvoering met een functienaam heeft dezelfde invoer, grootheid en uitkomst als de
+   regel; de omgekeerde toets op omzetgroei heet **nieuw**.
+3. De A.10-rij noemt de minimumregel vervallen en de gewogen koopgrens geldig. Het vervangende
+   voorbeeld 4 geeft K = 100 bij de invoer van Resultaat 6.
+4. De k_e-regel noemt formule, bron, peildatum en dezelfde rendementsmaat aan beide kanten, of
+   het label **beperkt vergelijkbaar**.
+5. De methoderegel noemt hoofdroute, verkoopaanname met kruistoets op de eigen historie, het
+   tijdstip van de kruistoets zonder herwaardering, FCFF, K/W, EV/EBITDA met leasebasis en
+   peers, elk met een bron.
+6. Elk voorbeeld van A.12 heeft in de tabel een uitkomst, vervanging of uitsluiting.
+7. Inleiding en §4 van het MVP verwijzen naar de statustabel; nergens in het MVP staat nog
+   dat bijlage A historisch of nog te harmoniseren is.
+8. Alle relatieve links in de gewijzigde bestanden wijzen naar een bestaand bestand en anker.
 
 ## Beoordeelbare acceptatie
 
-- De bouwer van opdracht 6 bepaalt uit de tabel alleen welke regel hij bouwt en welke functie
-  hij overneemt, zonder andere documenten te lezen.
+- De bouwer van opdracht 6 bepaalt uit de tabel alleen welke regel hij nu bouwt, welke later
+  en welke functie hij overneemt, zonder andere documenten te lezen.
 
 ## Beschermde invarianten
 
 - Geen code, catalogus of migratie wijzigt.
 - Vervallen regels verdwijnen niet stilzwijgend: de tabel noemt ze.
 - De gebruikersnorm komt uit het beslisprofiel (10% voor Erwin); de rekenkern kiest geen
-  standaardwaarden, ook geen standaard-k_e.
+  standaardwaarden, ook geen standaard-k_e of standaardgewichten.
 
 ## Acceptatietest eigenaar
 
-1. Erwin leest de statustabel. Verwacht: hij herkent elk vervallen onderdeel als bewust
-   vervallen.
+1. Erwin loopt de vijf voorbeelden van A.12 langs de tabel. Verwacht: per voorbeeld een
+   uitkomst, vervanging of uitsluiting die hij herkent.
+2. Erwin rekent het vervangende voorbeeld 4 na. Verwacht: K = 100.

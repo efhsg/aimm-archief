@@ -47,7 +47,8 @@ en reden. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een koopadvi
    - een aannamebestand dat naar een begrip zonder snapshotwaarde verwijst (bijvoorbeeld een
      open conflict).
 4. **Verslag** in `implementation/report.md`: de `toon`-uitvoer, de kernaannames in één tabel,
-   de omgekeerde toets, IRR basis naast het indexrendement, de kruistoets zonder
+   de omgekeerde toets, het rendement naast het indexrendement met dezelfde maat (of het label
+   "beperkt vergelijkbaar", opdracht 5), de kruistoets zonder
    multiple-expansie, de multiples van P[H] tegenover de eigen vijfjaarsbandbreedte, en een
    lijst van invoer die nu een aanname is maar uit een bron zou moeten komen. Die lijst is de
    invoer voor de gegevenslijst van opdracht 10.
