@@ -7,9 +7,8 @@
 **Status:** MVP-afbakening en bouwbasis  
 **Uitgangspunt:** de AIMM-definitie, de vastgelegde techstack en de ontwerpbespreking over `$aandeel`, `$waarde`, modulegrenzen en geheugen.
 
-Het financiële contract in de historische bijlage moet vóór financiële implementatie
-worden geharmoniseerd met de actuele methode volgens het methodebesluit hieronder.
-Oude financiële regels zijn geen actuele implementatieopdracht.
+De [statustabel van bijlage A](#statustabel) bepaalt welke financiële regels gelden
+en wanneer ze worden gebouwd.
 De [besluitgeschiedenis](aimm_changelog.md) bevat de eerdere documentwijzigingen;
 de [todo-lijst](aimm_todo.md) beheert de uitvoeringsvoortgang.
 
@@ -112,8 +111,8 @@ externe modelprovider nodig hebben.
 Bij de canonical-validatie in fase 2 wordt een compacte gegevenslijst voor het
 Ahold-dossier vastgelegd: begrip, vereiste perioden/historie, eenheid/valuta,
 verwachte bron en verplicht/optioneel. Hergebruik deze lijst in de volledigheids-
-controle; houd geen tweede veldcatalogus bij. Fase 3 bevestigt de lijst tegen de dan
-geharmoniseerde financiële methode voordat berekeningen worden geïmplementeerd.
+controle; houd geen tweede veldcatalogus bij. Fase 3 bevestigt de lijst in opdracht 10
+op basis van de eerste Ahold-doorrekening en de [statustabel van bijlage A](#statustabel).
 Per snapshot is zichtbaar welke vereiste invoer beschikbaar, ontbrekend of conflicterend
 is. Onbekend blijft onbekend; alleen ontbrekende invoer die een concrete berekening
 nodig heeft blokkeert die berekening.
@@ -256,15 +255,11 @@ uitvoering en praktijk, geen vakbron. Elke geldige regel in bijlage A noemt een 
 bij Damodaran, of heet "alleen skill". Wijkt de skill af, dan volgt AIMM Damodaran, tenzij
 een andere benoemde vakbron de afwijking draagt. Zijn rekenbladen dienen als onafhankelijke
 rekenreferentie; ze komen niet in Git. Methodes zijn vervangbaar: een nieuwe methode is een
-nieuwe functie naast de bestaande, op dezelfde jaarbrug. Dit besluit gaat vóór het
-methodebesluit hieronder waar dat de skill het inhoudelijke vertrekpunt noemt.
+nieuwe functie naast de bestaande, op dezelfde jaarbrug.
 
-**Methodebesluit, 29 oktober 2026.** De actuele `$aandeel` is het inhoudelijke
-vertrekpunt, nu de gelezen versie 3.46.0. De skill is in ontwikkeling: dit is geen
-permanente bevriezing van die versie. Verifieer bij de eerste financiële implementatie
-de dan actuele skill, bijbehorende referenties en scripts als één consistente bronset.
-Vertaal die naar een zelfstandig, geversioneerd AIMM-contract. De applicatie vereist
-geen blijvende runtime-toegang tot de skill.
+**Methodebesluit.** De [statustabel van bijlage A](#statustabel) legt de geldige
+rekenregels, de skillbron en de bouwmomenten vast. De applicatie vereist geen
+blijvende runtime-toegang tot de skill.
 
 Latere skillwijzigingen worden gecontroleerd verwerkt: onderscheid financiële
 berekeningen/beslisbeleid, onderzoeksinstructies en presentatie; pas alleen de
@@ -274,15 +269,8 @@ de skillbronversie met commit of inhoudshash en de toegepaste AIMM-methode-, rek
 instructie- en presentatieversies. Een herberekening wordt een nieuwe analyseversie.
 Een gewijzigde PDF-indeling verandert niet op zichzelf de financiële methode.
 
-Voor de nu gekozen versie geldt: koopgrens uit gewogen kasstromen bij de persoonlijke
-rendementseis; gewogen rendement uit die kasstromen, niet het gemiddelde van IRR's;
-stress voor de positielimiet; expliciete houdzone, financiering en beslissende lacunes.
-De oudere minimumregel voor scenarioprijsgrenzen hieronder wordt daarmee vervangen.
-De volledige harmonisatie van tabellen, bijlage A, voorbeelden en acceptatiecriteria
-is nog open en wordt afgerond vóór financiële code. Bouw geen generieke regelengine
-om toekomstige, nog onbekende wijzigingen alvast te ondersteunen.
-
-De huidige skills zijn het inhoudelijke vertrekpunt, niet twee ongewijzigd naast elkaar te plaatsen rekenengines. Vóór implementatie worden deze verschillen expliciet opgelost:
+De volgende afspraken vatten de productscope samen. Voor de toepasbaarheid van
+de rekenregels en voor de rekengevallen geldt de [statustabel](#statustabel).
 
 | Onderwerp | MVP-afspraak |
 |---|---|
@@ -296,11 +284,13 @@ De huidige skills zijn het inhoudelijke vertrekpunt, niet twee ongewijzigd naast
 | Eindfase | Gebruik een expliciete, passende eindwaarderingsmethode. Splits de operationele en financiële waardebijdrage; benoem herwaarderingsafhankelijkheid. |
 | Advies | Analytics berekent drempels en toetsuitkomsten. Equity Intelligence motiveert de plausibiliteit en het aandeeloordeel. De gebruikersbeslissing blijft afzonderlijk. |
 
-De bestaande `$waarde`-jaarbrug en rekentests dienen als startpunt. Voor H vóór N moet de vervolgwaarde expliciet worden ondersteund. Het delen van één periodeveld door prognose en verkoopmoment is dan onvoldoende. Een berekening die buiten de ondersteunde modelvorm valt, krijgt een duidelijke beperking in plaats van een geforceerde uitkomst.
+Voor H vóór N ondersteunt de hoofdroute een expliciete vervolgwaarde. Een berekening
+buiten de ondersteunde modelvorm krijgt een duidelijke beperking.
 
 De eerste modelvorm ondersteunt gewone niet-financiële ondernemingen met expliciete bedrijfs-, schuld-, cash- en aandelenpaden. Banken, verzekeraars, complexe holdings, liquidaties en volledige optie- of converteerbare-instrumentmodellen vallen buiten de eerste oplevering. Relevante niet-ondersteunde claims mogen niet stilzwijgend verdwijnen.
 
-**Bijlage A — Financieel reken- en besliscontract** bevat de oudere uitwerking van definities, formules en voorbeelden. Zij wordt vóór implementatie getoetst en geharmoniseerd met het bovenstaande methodebesluit; de oude beslisregels mogen niet als actuele regels worden geïmplementeerd. Ontbrekende functionaliteit mag niet als beschikbaar worden gepresenteerd.
+De [statustabel van bijlage A](#statustabel) bepaalt welke definities, formules en
+voorbeelden uit het financieel reken- en besliscontract van toepassing zijn.
 
 ## 5. Het geheugen vanaf dag één
 
@@ -409,11 +399,9 @@ voortgang zonder een tweede takenlijst in dit document.
 
 ## 8. Oplevercriteria
 
-De onderstaande eigenschappen beschrijven de MVP-brede acceptatie. Financiële
-criteria worden vóór financiële code getoetst en zo nodig bijgewerkt bij de
-harmonisatie met de actuele methode; zij zetten het methodebesluit niet opzij.
-Het plan van aanpak verdeelt de realisatie over fasen. De MVP is gereed wanneer
-de toepasselijke, geharmoniseerde eigenschappen aantoonbaar werken:
+De onderstaande eigenschappen beschrijven de MVP-brede acceptatie. Voor financiële
+criteria geldt de [statustabel van bijlage A](#statustabel). Het plan van aanpak
+verdeelt de realisatie over fasen. De toepasselijke eigenschappen moeten aantoonbaar werken.
 
 1. **Identiteit en bron:** ieder beslissend cijfer is gekoppeld aan de juiste onderneming, periode, valuta, eenheid en bronversie; materiële ontbrekende gegevens zijn zichtbaar.
 2. **Reproduceerbaarheid:** dezelfde vastgelegde invoer en rekenversie leveren binnen vastgelegde numerieke tolerantie dezelfde uitkomst. Het oorspronkelijke AI-antwoord kan worden teruggelezen.
@@ -459,11 +447,77 @@ Deze vastlegging definieert de te bouwen MVP; zij betekent niet dat de software 
 
 ## Bijlage A — Financieel reken- en besliscontract
 
-**Status sinds MVP 1.9:** historische ontwerpuitwerking, nog te harmoniseren met
-de actuele `$aandeel`-methode volgens hoofdstuk 4. Vooral A.10, bijbehorende
-rekenvoorbeelden en besliscontroles zijn geen actuele implementatiebasis.
+**Contractversie 2.0 · 21 november 2026**
 
-**Contractversie:** 1.0, 20 oktober 2026. Deze bijlage is onderdeel van MVP 1.4. Zij vertaalt de methode van `$aandeel` en `$waarde` naar een controleerbaar implementatiecontract. Alle getallen in de rekenvoorbeelden zijn fictief. Het zijn geen standaard bedrijfsramingen of beleggingsnormen.
+**Bronset.** Skill `aandeel` 3.57.2 (`/opt/dev/aim/naslag/aandeel-3.57.2-export.zip`,
+SHA-256 `ccf7b8161904d0399d4f3e0eff58b5c8399f9fbd91d7cea4524821eb5ba23f44`),
+het [herontwerp](price_quality_analysis/herontwerp_kwaliteit_prijs.md),
+de [specificatie](price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md) en
+het [rekenprotocol](price_quality_analysis/skill/rekenprotocol.md).
+Aswath Damodaran is de leidende vakbron volgens het [besluit van Erwin van 21 november 2026](#eén-financieel-contract).
+
+### Statustabel
+
+De tabel bepaalt de geldigheid van A.1–A.14. De nummers in de kolom Bouwmoment
+verwijzen naar de opdrachten. **Nieuw** vraagt AIMM-logica. Een genoemde
+hulpfunctie dekt uitsluitend de aangegeven deelberekening. In de kolom Vakbron
+verwijzen hoofdstukken naar Damodarans [*Investment Valuation*, 3e editie][iv].
+
+| Onderdeel | Status en regel | Bron | Bouwmoment | Uitvoering | Vakbron |
+|---|---|---|---|---|---|
+| A.1 Bronbasis en keuzes | **Gewijzigd · bronbasis en norm.** Contract 2.0 gebruikt bovenstaande bronset en q uit het beslisprofiel (voor Erwin 10% nominaal per jaar vóór persoonlijke belastingen en kosten, in de rekenvaluta). H en N blijven afzonderlijk, met vier vaste scenariorollen en V0 los van de persoonlijke modelprijs. | [MVP §4](#eén-financieel-contract), [protocol §1][rp1] | 6 | **nieuw** | **alleen skill** |
+| A.2 Notatie, tijdas en invoer | **Geldig · modelbasis en validatie.** A.2 legt eenheden, aandelenbasis, tijdstippen, herkomst, volledige jaarpaden en geldige invoer vast voor de jaarbrug en waardering. | [protocol §1][rp1] | 6 | **nieuw** | **alleen skill** |
+| A.3 Aannames en scenario's | **Geldig · vier samenhangende jaarpaden.** Negatief, Bescheiden tegenvaller, Basis en Positief leveren expliciete jaarwaarden. <br> **Geldig · onderbouwing.** De zichtbare onderbouwing concentreert zich op maximaal drie kernaannames. | Jaarpaden: [protocol §1][rp1]. Onderbouwing: A.3, [herontwerp §5][ho5]. | Jaarpaden 6. Onderbouwing 8. | Jaarpaden **nieuw**. | Beide **alleen skill**. |
+| A.4 Jaarbrug | **Geldig · winst, kas, schuld, aandelen en dividend.** De jaarbrug van A.4 sluit op expliciete jaarstromen met rente over openingssaldi en verwerking van uitkeringen en transacties op jaarultimo. | A.4, [protocol §1][rp1], [hergebruiktabel][reuse] | 6 | **nieuw**. Hulpfuncties `financial_builders.py:operating_cash` voor kas vóór schuldmutaties zonder overige correcties en `financial_builders.py:capital_step` voor een aangeleverde uitkering en één emissiestroom. | H10 en H14 voor de FCFE-brug vanuit winst, herinvestering en nettoschuld. Jaarultimo-, uitkerings- en aandelenregels **alleen skill**. |
+| A.5 Capex, herinvestering, SBC en cashbeleid | **Geldig · jaarinvoer, SBC en cashbeleid.** Het gekozen capex- en D&A-pad, één expliciete SBC-afwikkeling en vasthouden, inkoop of dividend boven de buffer bepalen de fysieke cash- en aandelenstromen in A.4. <br> **Geldig · operationele herinvestering.** Nettoherinvestering = capex − D&A + ΔWC, met g = (nettoherinvestering / NOPAT) × ROIIC als diagnose bij een passende stabiele operationele basis. | Jaarinvoer, SBC en cashbeleid: A.5, [protocol §1][rp1] en [§2.1][rp21]. Herinvestering: [protocol §2][rp2]. | Jaarinvoer, SBC en cashbeleid 6. Operationele herinvesteringsdiagnose 8. | Jaarinvoer, SBC en cashbeleid **nieuw**, als deel van de A.4-brug. | Jaarinvoer, SBC en cashbeleid **alleen skill**. Herinvestering H11 en H12. |
+| A.6 Liquiditeit | **Geldig · jaarstanden.** Toets beschikbare cash en een expliciet bufferpad op opening en jaarultimo: cash < 0 geeft financieringstekort, anders geeft cash onder de buffer een buffertekort, beide met het tekortbedrag. Zonder tussentijdse metingen blijft tussentijdse liquiditeit **niet vastgesteld**. <br> **Geldig · kostenproxy, subperioden en convenanten.** Een onderbouwde kostenproxy kan de buffer bepalen en een aparte toets met aangesloten kasstromen en contractuele definities kan tussentijdse of contractuele beperkingen aantonen. | Jaarstanden: A.6, [protocol §4][rp4], [protocol §4.2][rp42]. Kostenproxy, subperioden en convenanten: A.6, [protocol §4][rp4]. | Jaarstanden 6. Kostenproxy, subperioden en convenanten later. | Jaarstanden **nieuw**: de classificatie levert soort en bedrag, waar de exporthelper uitsluitend een booleaanse uitkomst levert. | Beide **alleen skill**. |
+| A.7 Eindfase en waarderingsmethoden | **Geldig · FCFE per blijvend aandeel.** Hoofdroute voor V0 en P[H] via de economische eindfase op N en A.8. Normaliseer winst na rente en cash-equivalente SBC, gebruik b_E = g/R_E, FCFE[N+1] = NI_norm[N] × (1+g) × (1−b_E) en voeg op N uitsluitend overtollige cash toe. D[t] op uitkeerbaarheid heet capaciteitswaardering, naast feitelijk dividendbeleid. <br> **Gewijzigd · verkoopaanname.** P[H] uit FCFE is economische waarde. Voor gebruik als verwachte verkoopprijs in het rendement is een benoemde verkoopaanname vereist. <br> **Gewijzigd · kruistoets en eigen historie.** Vergelijk de impliciete multiple van P[H] met Aholds eigen historische band en verklaar een afwijking. K/W en EV/EBITDA zijn kruistoets en anker voor verkoop op H, zonder middeling met FCFE. Kies EV inclusief leaseschuld bij EBITDA, of EV zonder leases bij EBITDA na leasekosten. Impliciete eindfasemultiples op N blijven diagnostisch. <br> **Vervallen voor Ahold · FCFF.** Stabiele schuldpositie. <br> **Geldig · FCFF bij wezenlijk veranderende schuldpositie.** Gebruik dan een consistente WACC, eindfase en brug naar eigen vermogen volgens A.7–A.8. <br> **Geldig · peers als extra vergelijkingsbasis.** Tot opdracht 10 volstaat de eigen historie. | FCFE: A.7–A.8, [protocol §2][rp2] en [besluit 21 november](#eén-financieel-contract). Verkoopaanname: [herontwerp §6][ho6]. Kruistoets en eigen historie: [herontwerp §6][ho6], [protocol §2][rp2], A.7 en besluit Erwin 21 november 2026. Beide FCFF-regels en peers: besluit Erwin 21 november 2026. | FCFE 6. Verkoopaanname 6. Kruistoets en eigen historie 8. FCFF voor Ahold vervallen, FCFF bij veranderende schuldpositie later. Peers opdracht 10 (later). | FCFE-eindfase **nieuw**: terminale winstnormalisatie, herinvestering en cashbrug vereisen AIMM-logica. Verkoopaanname **nieuw**: de modelprijs wordt als afzonderlijk gekozen verkoopinvoer vastgelegd. | FCFE H12 en H14. Multiples en leasebasis H15 en H18. Verkoopaanname en eigen historische band **alleen skill**. FCFF H15. Peers H17–18. |
+| A.8 Waarde, horizon en kapitaalkosten | **Geldig · V0 en P[H].** Disconteer per blijvend aandeel de uitkeringen na H en P[N] naar H, en de uitkeringen tot en met H plus P[H] naar nul, op hetzelfde economische k_e-pad. Gebruik de bufferbasis en tel cash één keer. <br> **Geldig · persoonlijke modelprijs.** Disconteer D[t] tot en met H en de benoemde verkoopprijs op H tegen q. <br> **Gewijzigd · kapitaalkosten en alternatief.** k_e = Rf + bèta × ERP, met passende Rf voor valuta en nominale/reële basis. Rf, bèta, ERP en impliciet indexrendement zijn invoer van de analist, elk met bron en peildatum, buiten de catalogus. Vergelijk index en aandeel op dezelfde peildatum en met dezelfde maat: het impliciete langetermijnrendement van A.9. Bij uitsluitend horizon-IRR voor het aandeel heet de vergelijking **beperkt vergelijkbaar**. <br> **Geldig · uitsplitsing eindwaardegewicht.** Gebruik dezelfde datum en waarderingsbasis en toon financiële middelen en claims afzonderlijk bij materieel belang. | V0, P[H] en eindwaardegewicht: A.8 en [protocol §2][rp2]. Modelprijs: A.8, [protocol §4.2][rp42]. Kapitaalkosten en alternatief: [protocol §1.1][rp11] en A.9. FCFF-variant volgt de FCFF-geldigheid uit de rij hierboven. | V0, P[H], modelprijs, kapitaalkosten en vergelijkingsmaat 6. Eindwaardegewicht 8. | V0 en P[H] **nieuw**, met `model_result.py:phase_pv` als hulpfunctie voor contante waarde per ontvangst bij een gegeven fasepad. Modelprijs `model_result.py:required_return_price`. Kapitaalkosten en indexvergelijking **nieuw**. | V0, P[H] en eindwaardegewicht H12 en H14. Modelprijs **alleen skill**. Kapitaalkosten en impliciet indexrendement H7–8. Label bij beperkte vergelijkbaarheid **alleen skill**. |
+| A.9 Rendement en kruistoetsen | **Geldig · horizon-IRR.** Los de IRR op waarbij P0 gelijk is aan de PV van conventionele ontvangsten en de gekozen verkoop op H. <br> **Geldig · impliciet langetermijnrendement.** Los r > g op zodat P0 gelijk is aan de PV van het volledig uitkeerbare pad tot N plus de perpetuïteit tegen r. <br> **Geldig · benodigde verkoop en marge.** Bij vast dividendpad geeft (P0 − PV_q(dividend)) × (1+q)^H de benodigde verkoop bij q of 0%. Tegen positieve V0 is de veiligheidsmarge 1−P0/V0, het opwaarts potentieel V0/P0−1 en de prijs bij marge m gelijk aan V0 × (1−m). <br> **Vervallen · P/FCFE op N zonder herwaardering.** De toepassing op N is vervangen door de vergelijking op H. <br> **Gewijzigd · P/FCFE op H zonder herwaardering.** Leg M_huidig op de peildatum vast uit de voor overtollige cash gecorrigeerde beurswaarde en de benoemde core-FCFE-referentie. Pas die multiple toe op de benoemde, vergelijkbare kasstroombasis van jaar H, voeg eenmaal passende overtollige cash op H toe en deel door S[H]. De economische waardering via N blijft afzonderlijk. | IRR en impliciet LT-rendement: A.9 en [protocol §1.1][rp11], [§4][rp4]. Verkoop en marge: A.9, [protocol §1][rp1] en [§3][rp3]. Beide P/FCFE-regels: A.9, [herontwerp §6][ho6], besluit Erwin 21 november 2026. | Beide rendementen, benodigde verkoop en marge 6. Toepassing op N vervallen, kruistoets op H 8. | Horizon-IRR `model_result.py:return_at`. LT-rendement **nieuw** voor de afgebakende AIMM-reeks. Benodigde verkoop **nieuw**. Veiligheidsmarge `reverse_dcf.py:margin_of_safety`; opwaarts potentieel en margeprijs **nieuw**. | Horizon-IRR, verkoopdrempel en margerekenregels **alleen skill**. Impliciet langetermijnrendement H7 en H14 voor inversie van de DCF. Keuze van H voor de P/FCFE-kruistoets **alleen skill**. |
+| A.10 Koopgrens, poorten en stress | **Vervallen · minimumregel en koopzones.** q_basis en q_mild als afzonderlijke normen, de oude minimumgrens met verlies- of margedeelgrens, eventuele reële verliesprijsgrens en de automatische beslisregels en koopzones vervallen. <br> **Geldig · gewogen koopgrens en rendement.** K(q) = Σ w_s × K_s(q), met per scenario K_s(q) = Σ D_s[t]/(1+q)^t + verkoop_s[H]/(1+q)^H, op daadwerkelijke tijdstippen. Toon K_s. Gebruik vier niet-negatieve analistgewichten in vaste scenariorollen, deel door hun som en geef bij nulsom een fout. Bereken gewogen IRR uit de op tijdstip gewogen ontvangsten en verkoop. <br> **Geldig · aparte poorten.** Ongedekte financiering, buffertekort en beslissende lacunes blokkeren de bruikbare K. <br> **Geldig · stressverlies.** Voor het expliciet gekozen pad, ook bij gewicht nul, is L = 1 − (Σ D_stress[t] + verkoop_stress[H])/P0 zonder herbelegging. <br> **Geldig · positielimiet.** Gebruik min(verliesbudget/L, concentratiegrens) bij L > 0, anders de concentratiegrens. | Minimumregel en koopzones: [MVP §4](#eén-financieel-contract), [herontwerp §6][ho6] en [specificatie, Niet overnemen in het rapport][reuse]. Gewogen uitkomsten, poorten, stress en positielimiet: [protocol §4.2][rp42]. | Minimumregel en koopzones vervallen. Gewogen uitkomsten en poorten 6. Stressverlies 8. Positielimiet 8. | Gewichten en gewogen koopgrens **nieuw** met `model_result.py:required_return_price` voor K_s. De exportnormalisatie ondersteunt alleen gehele gewichten en `derive` vereist ander beleid. Gewogen IRR `weighted_results.py:aggregate_cashflows` en `model_result.py:return_at`. Poorten **nieuw**. | Alle geldige groepen **alleen skill**. |
+| A.11 Omgekeerde toets en gevoeligheden | **Geldig · omgekeerde omzetgroeitoets.** Varieer omzetgroei in de volledige brug met passende investeringen tot V0 = P0 en toon interval, vaste invoer en terugrekening, of meld dat binnen het interval geen oplossing is gevonden. <br> **Geldig · gevoeligheden.** Draai bij gewijzigde invoer opnieuw het hele pad, inclusief liquiditeit, waarde en rendement. | Omgekeerde toets: A.11, [protocol §3][rp3]. Gevoeligheden: A.11, [protocol §2][rp2] en [§3][rp3]. | Omgekeerde toets 6. Gevoeligheden 8. | Omzetgroeitoets **nieuw**. `reverse_dcf.py:reverse_growth` zoekt groei van een ankerkasstroom. | Omgekeerde toets [Damodaran, *Valuation Examples*, Con Ed][reverse] (geraadpleegd 21 november 2026) voor waarde gelijkstellen aan prijs bij een groeitoets; de keuze voor omzetgroei in de AIMM-brug **alleen skill**. Gevoeligheden **alleen skill**. |
+| A.12 Rekengevallen | **Geldig · 1.** Jaarbrug: omzet 1.050, EBIT 157,5, EBT 154,9, belasting 38,725, NI 116,175, D&A 31,5, SBC 21, ΔWC 5, CFO 163,675, cash-FCF 111,175, cash-FCFE 101,175, schuld 90, aandelen 100,5, dividend 50,5875 of 0,503358209 per aandeel, cash 160,5875 en bufferruimte 110,5875. <br> **Geldig · 2.** Terminale FCFE 85, TV 1.214,285714286, P[N] €12,642857143 met eindcash boven buffer eenmaal toegevoegd. Eindfasemultiples volgen in 8 met P/FCFE 14,571428571 en K/W 12,142857143. <br> **Geldig · 3.** TV[3] €37,50, V0 €33,148009016 en P[2] €35,909090909, met dezelfde V0 bij andere H op hetzelfde pad. Eindwaardegewicht volgt in 8. <br> **Vervallen · 4 oud.** €58 berust op de vervallen minimumregel. <br> **Gewijzigd · 4 vervanging.** H = 1, vier gewichten 1/1/1/2, geen dividend, verkopen €55/€88/€110/€187, q = 10%, financiering akkoord. K_s = €50/€80/€100/€170, gewogen verkoop = (55+88+110+2×187)/5 = €125,40 en K = 125,40/1,10 = **€114**; ongewogen is K €100. <br> **Gewijzigd · 5.** Jaarcash 25 bij buffer 30 geeft buffertekort 5. Jaarcash −5 geeft financieringstekort 5. Alleen een eindstand 20 laat tussentijdse liquiditeit **niet vastgesteld**. De kwartaaltoets volgt later. <br> **Geldig · onafhankelijke FCFE-referentie.** [Werkbladgeval hieronder](#damodaran-fcfe-rekengeval) met V0 40,97163120567375 per aandeel. | 1–3 en oorspronkelijke 5: A.12. Vervanging 4 en jaarbereik 5: besluit opdracht 5, [protocol §4.2][rp42] en A.6. FCFE-referentie: [`fcfest.xls`][fcfest]. | 1–3, 4 vervanging, 5 jaarstanden en FCFE-referentie 6. Multiples (2) en eindwaardegewicht (3) 8. Kwartaaltoets (5) later. | **nieuw**: rekengevallen voor de functies uit de bijbehorende rijen. | 1, 4 en 5 **alleen skill**. 2–3 H12 en H14. FCFE-referentie [`fcfest.xls`][fcfest] (21 november 2026). |
+| A.13 Uitvoer en aansluiting | **Geldig · rekencontroles.** Toets jaarbrug, eindfase, horizonidentiteit, rendement/PV, norm- en prijsinvariantie en de afzonderlijke blokkades uit A.6 en A.10. Leg waarde, verschil, eenheid en rekentolerantie vast. <br> **Geldig · opslag van runs en varianten.** Bewaar invoer, bronnen, jaarpaden, modelversie en controle-uitkomsten voor herhaling. <br> **Geldig · uitgebreidere controles en presentatie.** Sluit subperioden en, bij twee waarderingsroutes, financiering en claims aan. Laat tabellen, grafieken en PDF dezelfde run gebruiken. <br> **Vervallen · koopzone en bindende minimumnormen.** De gewogen grens en blokkades gelden volgens A.10. | Rekencontroles en opslag: A.13, [protocol §4.1][rp41] en [§4.3][rp43]. Uitbreidingen: A.13 en [specificatie][reuse]. Vervallen: [herontwerp §6][ho6] en [specificatie][reuse]. | Rekencontroles 6. Opslag later (opdracht 7). Presentatie 8, subperioden en aansluiting van FCFF later. | **nieuw** voor de controles. `financial_builders.py:amounts_close` is een hulpfunctie voor dezelfde relatieve tolerantie bij absolute tolerantie 1e−9. | Alle geldige groepen **alleen skill**. |
+| A.14 Bouwgrenzen | **Gewijzigd · eerste rekenkern.** De bouwvolgorde volgt A.2–A.13: aparte H/N, economische V0, persoonlijke modelprijs, financieringsstatus en gewogen koopgrens. <br> **Vervallen · aparte milde norm en minimumprijslogica.** De scenario's gebruiken de ene norm q. <br> **Open · volledige contract- en convenanttoets.** De automatische toets van afzonderlijke kredietvoorwaarden is ongespecificeerd. Beslissende ontbrekende contractinformatie blokkeert K volgens A.10. | Eerste rekenkern: A.14 en [MVP §4](#eén-financieel-contract). Vervallen: [protocol §4.2][rp42]. Open: A.6 en A.14. | Eerste rekenkern 6. | **nieuw** voor samenstelling uit de vermelde uitvoeringen. | Eerste rekenkern **alleen skill** als AIMM-afbakening. |
+
+#### Damodaran FCFE-rekengeval
+
+[Damodarans `fcfest.xls`][fcfest], blad `NewFCFEStableGrowth`, gedownload op
+21 november 2026. SHA-256
+`04816a434a29cc9bdcf70a3f9787f999361fae95fe051fb6db0866b479a446b8`.
+
+De werkbladinvoer per aandeel is winst 5,45 (D21), capex 2 (D23),
+afschrijvingen 1,7469204927211646 (D24) en ΔWC 0,6 (D25), met
+29,97% schuldfinanciering (D26 en D31). De actieve instellingen zijn geen
+gelijkstelling van capex en afschrijvingen (G27), herinvestering uit
+fundamentals (G29), duurzaam R_E = 12% (G30), CAPM (F33) met bèta 1,1 (D36),
+Rf 7% (D37), ERP 5,5% (D38) en groei 6% (D40). De actieve route berekent
+herinvestering als 6% / 12% = 50% van de winst en komt uit op FCFE 2,725 (F56)
+en k_e 13,05% (D58).
+
+Gebruik voor AIMM dezelfde uitkeerbare FCFE per blijvend aandeel, met vaste
+aandelenbasis en zonder afzonderlijke overtollige cash of extra schuldcorrectie.
+Met H = N = 1 is NI_norm[1] per aandeel 5,45 × 1,06 = 5,777. Dan is
+D[1] = 5,777 × (1 − 0,5) = 2,8885, FCFE[2] = 2,8885 × 1,06 = 3,06181
+en P[1] = 3,06181 / (0,1305 − 0,06).
+De onafhankelijke verwachte **V0 is 40,97163120567375 per aandeel** (F61).
+De werkbladwaarden horen bij dit rekengeval.
+
+[iv]: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/Inv3ed.htm
+[reverse]: https://pages.stern.nyu.edu/~adamodar/pdfiles/dcfveg.pdf
+[fcfest]: https://pages.stern.nyu.edu/~adamodar/pc/fcfest.xls
+[ho5]: price_quality_analysis/herontwerp_kwaliteit_prijs.md#5-eén-onderbouwing-per-economische-keuze
+[ho6]: price_quality_analysis/herontwerp_kwaliteit_prijs.md#6-van-kwaliteit-naar-prijs
+[reuse]: price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md#bijlage-hergebruik-uit-de-skill
+[rp1]: price_quality_analysis/skill/rekenprotocol.md#1-eén-modelbasis
+[rp11]: price_quality_analysis/skill/rekenprotocol.md#11-ke-bepalen
+[rp2]: price_quality_analysis/skill/rekenprotocol.md#2-waarde-en-eindfase
+[rp21]: price_quality_analysis/skill/rekenprotocol.md#21-capex-investeringscyclus-en-horizon
+[rp3]: price_quality_analysis/skill/rekenprotocol.md#3-reverse-dcf
+[rp4]: price_quality_analysis/skill/rekenprotocol.md#4-aandeelhoudersrendement-en-aansluiting
+[rp41]: price_quality_analysis/skill/rekenprotocol.md#41-aansluitcontroles
+[rp42]: price_quality_analysis/skill/rekenprotocol.md#42-reproduceerbare-koopgrens
+[rp43]: price_quality_analysis/skill/rekenprotocol.md#43-minimale-rekenbijlage
 
 ### A.1. Bronbasis en expliciete MVP-keuzes
 
