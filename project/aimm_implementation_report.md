@@ -4200,7 +4200,7 @@ DEPLOY GESLAAGD: aimm-dev op 7d9ac34; back-up: /srv/aimm-backups/aimm-20261120T1
 ## Omgekeerde toets telt één oplossing (bugfix, 21 november 2026)
 
 Branch `bugfix/omgekeerde-toets-telling`; bugverslag met diagnose, review en triage:
-[report.md](../.ai/bugfix/omgekeerde-toets-telling/report.md).
+[report.md](../.ai/bugfix/.archive/omgekeerde-toets-telling/report.md).
 
 Bevestigde groeien binnen één roosterstap (0,5 procentpunt) tellen als één oplossing;
 `aantal_oplossingen` telt groepen. De gemelde groei en terugrekening blijven die van de

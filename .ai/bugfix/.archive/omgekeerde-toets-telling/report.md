@@ -4,7 +4,7 @@
 **Vastgelegd:** 21 november 2026 (besluit Erwin bij acceptatie van Loop #178)
 **Herkomst:** Loop #178 (opdracht 6, rekenkern), Review R10-F1 en R11-F1, specvoorstel #3
 **Git-basis bij onderzoek:** `7337a91cfde92a64370ba79c1635c6d76e0ef755` (release van Loop #178)
-**Spec:** [rekenkern](../../features/.archive/06-rekenkern/spec.md), Resultaat 3 en Meetbaar 8
+**Spec:** [rekenkern](../../../features/.archive/06-rekenkern/spec.md), Resultaat 3 en Meetbaar 8
 
 ## Symptoom
 

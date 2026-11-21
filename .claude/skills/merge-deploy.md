@@ -28,9 +28,10 @@ aimm-dev, de DOC-commit op `main` en het opruimen van de worktree.
    betekent: werk de branch bij met `main`.
 2. **Verslag en todo.** Voeg aan `project/aimm_implementation_report.md` een korte sectie
    toe met de merge-commit, het release-log en de regel `DEPLOY GESLAAGD`. Werk
-   `project/aimm_todo.md` bij. Staat de opdracht in `.ai/features/<feature>/`, verplaats
-   die map dan met `git mv` naar `.ai/features/.archive/<feature>/` en pas relatieve links
-   aan. Commit als `DOC:` op `main` en push.
+   `project/aimm_todo.md` bij. Staat de opdracht in `.ai/features/<naam>/` of
+   `.ai/bugfix/<naam>/`, verplaats die map dan met `git mv` naar `.archive/<naam>/` in
+   dezelfde bovenmap en pas relatieve links aan, ook die in de map zelf. Commit als
+   `DOC:` op `main` en push.
 3. **Opruimen.** Verwijder de worktree met PromptManager `worktree/remove`. Ontbreekt die
    tool, laat de worktree dan staan en meld dat Erwin hem in het Worktrees-paneel
    verwijdert.
