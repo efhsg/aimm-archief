@@ -36,6 +36,12 @@ van de [specificatie](../spec.md) is gecontroleerd en komt overeen met
 |---|---|---|
 | R3-F1 · Precisie van de omgekeerde toets | De hele omgekeerde toets rekent nu op één precisie, dubbel de rekenprecisie (68 cijfers): k_e uit CAPM, de geldige zoekgrenzen, de grenswaarden, het zoeken binnen het interval en de terugrekening. Een zoekgrens die op 68 cijfers geldig is, wordt dus ook op 68 cijfers gewaardeerd. Alleen de ruisgrens aan de intervalgrenzen blijft één stap van P0 op 34 cijfers. De regel dat de terminale winst positief moet zijn (A.7) blijft de zoekgrens bepalen. Daarmee vervalt de zin uit R2-F1 dat de toets binnen het interval op 34 cijfers zoekt. | `test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase` draait het geval uit Review #2619 via `bereken` en vindt 31,6153846% met terugrekening naar P0 = 1. Op checkpoint c0b6f561 faalt dezelfde test met `ArithmeticError` op `api.py:486`. De gevallen uit R1-F1 en R2-F1 vinden nog exact 0%, en bij P0 50,00000001 blijft er geen oplossing in het interval. |
 
+## Herstel op checkpoint d5d3f90d
+
+| Bevinding | Uitvoering | Bewijs |
+|---|---|---|
+| R4-F1 · Open grens van de geldige eindfase | De grens waar NI_norm = 0 is open (A.7): daar bestaat geen V0. De toets houdt die afgeleide grens apart van de opgegeven intervalgrenzen. Alleen een opgegeven grens is gesloten en mag een verschil binnen één stap van P0 op 34 cijfers als V0 = P0 tellen. Op het laatste geldige punt naast NI_norm = 0 telt alleen het teken van V0 − P0. Dat punt is zelf nooit een oplossing op grond van een nulverschil. Een gevonden oplossing moet daarna nog de terugrekening binnen de A.13-tolerantie halen. | `test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing` draait het geval uit Review #2626 via `bereken`: geen oplossing in het interval. Op checkpoint d5d3f90d faalt dezelfde test, met groei 0,25000…00006 (68 cijfers). In hetzelfde geval vindt P0 = 2 nog groei 3,11/12 met een geslaagde terugrekening. R3-F1, de twee oplossingen op 0% en Meetbaar 8 slagen ongewijzigd. |
+
 ## Gedrag en bewijs
 
 | Eis | Uitvoering | Bewijs in `test_analytics.py` |
@@ -45,7 +51,7 @@ van de [specificatie](../spec.md) is gecontroleerd en komt overeen met
 | Verkoop, rendement en koopgrens | De benoemde verkoopaanname bepaalt de horizonontvangst voor IRR, M(q) en K_s. K(q) weegt K_s. De gewogen IRR gebruikt de gewogen ontvangsten per tijdstip. | `test_verkoopaanname_en_totaalverlies`, `test_a12_voorbeeld_4_vervangende_koopgrens`, `test_gewogen_irr_en_koopgrens_op_tijdstip` |
 | Liquiditeit en blokkades | A.6 classificeert opening en elk jaarultimo tot en met N. Een tekort werkt door in de status van de scenariomaten en blokkeert K, ook na herstel of bij gewicht nul. Beslissende lacunes en ongeldige eindfasen blokkeren K met een reden. | `test_a12_voorbeeld_5_liquiditeit`, `test_tekort_op_opening_blijft_blokkeren_na_herstel`, `test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul`, `test_beslissende_lacune_is_aparte_poort`, `test_ongeldige_eindfase_blokkeert_waarde_en_koopgrens` |
 | Aanvullende maten en aansluitingen | Benodigde verkoop bij q en 0%, marge, margeprijs en potentieel volgen A.9. Het langetermijnrendement gebruikt de capaciteitsreeks met perpetuïteit. De indexvergelijking toetst de peildatum. De controles leggen onder meer jaarbrug, eindfase, horizonidentiteit, IRR, norm en gewogen K vast met verwacht, berekend, verschil, eenheid en tolerantie. | `test_marge_en_indexvergelijking`, `test_verkoopaanname_en_totaalverlies`, `test_a12_voorbeeld_1_jaarbrug`, `test_a12_voorbeeld_3_horizon_en_invarianten`, `test_gewogen_irr_en_koopgrens_op_tijdstip` |
-| Omgekeerde toets | De zoeker varieert uitsluitend de uniforme omzetgroei van Basis. Het jaarmodel herrekent capex en werkkapitaal met hun vaste omzetverhoudingen. Het resultaat bevat het interval, de vaste invoer en de terugrekening. De zoekmethode begrenst deelintervallen op hun mogelijke waardeverandering en vindt ook een raakpunt. | `test_omgekeerde_toets_varieert_omzet_en_herinvestering`, `test_omgekeerde_toets_vindt_raakpunt_binnen_interval`, `test_omgekeerde_toets_begint_pas_bij_geldige_eindfase`, `test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase` |
+| Omgekeerde toets | De zoeker varieert uitsluitend de uniforme omzetgroei van Basis. Het jaarmodel herrekent capex en werkkapitaal met hun vaste omzetverhoudingen. Het resultaat bevat het interval, de vaste invoer en de terugrekening. De zoekmethode begrenst deelintervallen op hun mogelijke waardeverandering en vindt ook een raakpunt. De grens waar NI_norm = 0 is open en geen oplossing. | `test_omgekeerde_toets_varieert_omzet_en_herinvestering`, `test_omgekeerde_toets_vindt_raakpunt_binnen_interval`, `test_omgekeerde_toets_begint_pas_bij_geldige_eindfase`, `test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase`, `test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing` |
 | Modulegrens en overname | Het import-linter-contract beperkt uitgaande imports tot Analytics zelf en de benodigde pure standaardmodules. Een tweede contract bewaakt de afwezigheid van afnemers binnen AIMM. De vastgelegde deelberekeningen uit skill 3.57.2 zijn verwerkt met Decimal, vaste jaarultimo’s en de AIMM-contracten. De functies verwijzen naar hun onderdeel in bijlage A. | `lint-imports` in laag 1, importproef met opzettelijke overtredingen, onderstaande rekencijfers |
 
 ## Verwacht en berekend
@@ -125,6 +131,9 @@ bevat de ongeronde uitkomsten.
 | R2-F1, P0 50,00000001 | Oplossing in hetzelfde interval | Geen oplossing in het interval | Geen oplossing in het interval |
 | R3-F1, interval [−20%, 50%] | Groei, met x = 1 + groei: NI_norm = 31x − 18x − 17 = 13x − 17 (positief vanaf groei 4/13 ≈ 30,77%), geen dividend of overtollige cash, V0 = (13x − 17) / 0,10 / 1,10 = 1, dus groei = 4,11 / 13 | 31,6153846% | 31,6153846% (0,3161538461538…5382) |
 | R3-F1, P0 1 | NI_norm, TV en terugberekende V0 | 0,11, 1,10 en 1 | 0,11, 1,10 en 1,000…0 |
+| R4-F1, interval [−20%, 50%] | Met x = 1 + groei: NI_norm = 32x − 20x − 15 = 12x − 15 (nul bij groei 25%, die grens is open), dividend 1,10 en eindcash 0, dus V0 = (1,10 + (12x − 15) / 0,10) / 1,10 = 1 + (12x − 15) / 0,11 | — | — |
+| R4-F1, P0 1 | Oplossing: V0 > 1 bij elke geldige groei | Geen oplossing in het interval | Geen oplossing in het interval |
+| R4-F1, P0 2 | Groei uit 12x − 15 = 0,11, dus groei = 3,11 / 12, en terugberekende V0 | 25,9166667% en 2 | 25,9166667% (0,2591666…6674) en 2,000…0 |
 
 De IRR-aansluiting bij totaalverlies gaf de verwachte reden “Geen discontovoet
 brengt nul ontvangsten terug op een positieve aankoopprijs.”
@@ -165,14 +174,16 @@ basiswaardering en de ongeronde waardering van de variant.
 
 Voor het herstel van R2 zijn `api.py`, `contracts.py`, `test_analytics.py`,
 `pyproject.toml` en dit verslag aangepast. Voor R3-F1 alleen `api.py`,
-`test_analytics.py` en dit verslag. De specificatie heeft nog dezelfde SHA-256
+`test_analytics.py` en dit verslag. Voor R4-F1 ook alleen `api.py`, `test_analytics.py` en dit
+verslag. De specificatie heeft nog dezelfde SHA-256
 en telt 9.694 bytes.
 
 ## Uitgevoerde controles
 
 | Commando | Resultaat | Log |
 |---|---|---|
-| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 55 geslaagd | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
+| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 56 geslaagd op de R4-F1-wijziging | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
 | `sh scripts/check.sh` | Exit 0, 504 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
+| `ruff check`, `ruff format --check` en `mypy` op `src/aimm/analytics` en `tests/test_analytics.py` | Exit 0 op de R4-F1-wijziging; `sh scripts/check.sh` na R4-F1 niet opnieuw gedraaid, de server draait die in de lus | Terminaluitvoer, geen log |
 | `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. De drie type-imports uit R2-F2 en de runtime-klokimport in `contracts.py` geven elk exit 1; zie Importproef R2-F2. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
 | `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op checkpoint 194ea169; na R2 en R3 niet opnieuw gedraaid, de server draait de integratiesuite | [Integratietests](../../../../artifacts/06-rekenkern-integration.log) |

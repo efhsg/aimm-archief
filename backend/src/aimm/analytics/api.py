@@ -486,25 +486,36 @@ def _zoek_groei(
     if not hoog_geldig:
         hoog = _geldige_grens(hoog, laag, verschil)
 
-    def grensverschil(groei: Decimal) -> Decimal:
-        # Een verschil binnen één stap van P0 op precisie p is V0 = P0; een groter verschil
-        # heeft op 2p een betrouwbaar teken.
+    def grensverschil(groei: Decimal, opgegeven: bool) -> Decimal:
         verschil = waardeverschil(groei)[0]
         if verschil is None:
             raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
-        return NUL if abs(verschil) <= resolutie else +verschil
+        # Een opgegeven intervalgrens is gesloten: een verschil binnen één stap van P0 op
+        # precisie p is V0 = P0; een groter verschil heeft op 2p een betrouwbaar teken.
+        # Waar NI_norm = 0 is het zoekgebied open (A.7): daar telt alleen het teken.
+        if opgegeven and abs(verschil) <= resolutie:
+            return NUL
+        return +verschil
 
-    return _zoek_nulpunt(laag, hoog, waardeverschil, helling, grensverschil)
+    return _zoek_nulpunt(
+        (laag, grensverschil(laag, laag_geldig), not laag_geldig),
+        (hoog, grensverschil(hoog, hoog_geldig), not hoog_geldig),
+        waardeverschil,
+        helling,
+    )
 
 
 def _zoek_nulpunt(
-    laag: Decimal,
-    hoog: Decimal,
+    ondergrens: tuple[Decimal, Decimal, bool],
+    bovengrens: tuple[Decimal, Decimal, bool],
     waardeverschil: Callable[[Decimal], tuple[Decimal | None, tuple[Jaarbrug, ...]]],
     helling: Callable[[tuple[Jaarbrug, ...], Decimal, Decimal], Helling],
-    grensverschil: Callable[[Decimal], Decimal],
 ) -> Decimal | None:
     """A.11: grens deelintervallen af met de maximale waardeverandering, ook bij raakpunten."""
+    laag, v_laag, _ = ondergrens
+    hoog, v_hoog, _ = bovengrens
+    # Een open grens naast NI_norm = 0 is zelf nooit een oplossing; nul heeft daar geen teken.
+    open_nul = {grens for grens, v, open_ in (ondergrens, bovengrens) if open_ and v == NUL}
 
     def verschil(punt: Decimal) -> Decimal:
         resultaat, _ = waardeverschil(punt)
@@ -512,14 +523,17 @@ def _zoek_nulpunt(
             raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
         return resultaat
 
-    intervallen = [(laag, hoog, grensverschil(laag), grensverschil(hoog))]
+    def teken_wisselt(a: Decimal, b: Decimal) -> bool:
+        return bool(a) and bool(b) and a.is_signed() != b.is_signed()
+
+    intervallen = [(laag, hoog, v_laag, v_hoog)]
     while intervallen:
         onder, boven, v_onder, v_boven = intervallen.pop()
-        if v_onder == NUL:
+        if v_onder == NUL and onder not in open_nul:
             return onder
-        if v_boven == NUL:
+        if v_boven == NUL and boven not in open_nul:
             return boven
-        if v_onder.is_signed() != v_boven.is_signed():
+        if teken_wisselt(v_onder, v_boven):
             return bisectie(verschil, onder, boven, v_onder, v_boven)
         midden = onder + (boven - onder) / 2
         if midden in (onder, boven):
@@ -529,7 +543,7 @@ def _zoek_nulpunt(
             raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
         if v_midden == NUL:
             return midden
-        if v_midden.is_signed() != v_onder.is_signed():
+        if teken_wisselt(v_onder, v_midden):
             return bisectie(verschil, onder, midden, v_onder, v_midden)
         afgeleide = helling(jaren, onder, boven)
         straal = max(midden - onder, boven - midden)

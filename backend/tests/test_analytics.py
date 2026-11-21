@@ -800,3 +800,40 @@ def test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase() -> 
     assert toets.terugrekening is not None
     _bijna("1", toets.terugrekening.berekend)
     assert toets.terugrekening.status == "geslaagd"
+
+
+def test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing() -> None:
+    # Met x = 1 + groei: terminale winst 32x - 20x - 15 = 12x - 15, nul bij groei 25%.
+    # Dividend 1,10 en eindcash 0, dus V0 = (1,10 + (12x - 15) / 0,10) / 1,10
+    # = 1 + (12x - 15) / 0,11. Bij elke geldige groei is V0 > 1; V0 = 2 bij groei 3,11/12.
+    jaar = replace(
+        JAAR,
+        ebitmarge=D(".32"),
+        capexratio=D(".32"),
+        schuldrentevoet=D(".10"),
+        cashcorrectie=D(15),
+        dividendvloer=D("1.10"),
+    )
+    invoer = _invoer(jaren=(jaar,))
+    scenarios = tuple(
+        replace(s, terminaal=replace(TERMINAAL, cashbeloningsratio=D(".20")))
+        for s in invoer.scenarios
+    )
+    invoer = replace(
+        invoer,
+        p0=EEN,
+        opening=replace(OPENING, cash=D("1.10"), bruto_schuld=D(150)),
+        scenarios=scenarios,
+        zoekinterval=GroeiInterval(ondergrens=D("-.20"), bovengrens=D(".50")),
+    )
+    afwezig = bereken(invoer).omgekeerde_toets
+    print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei.redenen}")
+    assert afwezig.omzetgroei.waarde is None
+    assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
+    assert afwezig.terugrekening is None
+
+    toets = bereken(replace(invoer, p0=D(2))).omgekeerde_toets
+    _bijna(D("3.11") / 12, toets.omzetgroei.waarde)
+    assert toets.terugrekening is not None
+    _bijna("2", toets.terugrekening.berekend)
+    assert toets.terugrekening.status == "geslaagd"
