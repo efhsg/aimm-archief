@@ -6,7 +6,8 @@ opdracht 8 voert Ahold erdoor.
 **Vereiste kwaliteit:** elke uitkomst volgt een geldige regel uit de statustabel van
 [bijlage A](../../../project/aimm_mvp.md#bijlage-a--financieel-reken--en-besliscontract)
 (contractversie 2.0, opdracht 5). Elk verwacht getal in een test komt uit een handberekening
-of uit A.12, nooit uit de nieuwe code. De kern kiest geen enkele standaardwaarde.
+of uit A.12, of is de vastgelegde uitkomst van het Damodaran-geval in de statustabel; nooit
+uit de nieuwe code. De kern kiest geen enkele standaardwaarde.
 **Aanleiding:** de methode is uitgewerkt, maar er bestaat geen waardering. De skillfuncties van
 3.57.2 zijn rekenkundig gecontroleerd en staan per regel in de statustabel.
 **Vereist:** opdracht 5 is afgerond. **Sluit:** F3.2.
@@ -30,8 +31,7 @@ of uit A.12, nooit uit de nieuwe code. De kern kiest geen enkele standaardwaarde
    - invoer: P0, H, N (N ≥ H), openingsstand (cash, bruto schuld, aandelen, werkkapitaal),
      vier scenario's (negatief, mild, basis, positief), elk met een gewicht en volledige jaarpaden voor de
      velden van A.4, terminale aannames (g, R_E, k_e terminaal, cashbeloningsratio), k_e met
-     Rf, bèta en ERP, en het beslisprofiel (q_basis, q_mild, ernstig stresspad, eventueel L
-     of m). Twee verplichte methodevelden: `kasstroombasis: Literal["fcfe"]` en
+     Rf, bèta en ERP, en het beslisprofiel (q en het ernstige stresspad). Twee verplichte methodevelden: `kasstroombasis: Literal["fcfe"]` en
      `eindfase: Literal["perpetuiteit"]` (methoderegel van opdracht 5). Een ontbrekend
      verplicht veld is een fout met veldnaam, geen nul;
    - de methode staat in elke uitvoer;
@@ -60,7 +60,7 @@ exitmultiple (de jaarbrug levert hun grootheden wel); tussentijdse liquiditeit p
 
 1. De geldige voorbeelden van A.12 slagen binnen de tolerantie van A.13: de veertien
    jaarbruguitkomsten (voorbeeld 1), TV en P[N] (2), V0 en P[2] (3), de gewogen koopgrens
-   K = 100 (vervangend voorbeeld 4 uit de statustabel), de liquiditeitsklassen (5) en V0
+   K = 114 (vervangend voorbeeld 4 uit de statustabel), de liquiditeitsklassen (5) en V0
    per aandeel van het Damodaran-FCFE-geval uit de statustabel.
 2. Per regel één faalgeval met handberekende of benoemde uitkomst: negatieve cash blokkeert
    de koopgrens; k_e terminaal ≤ g geeft een ongeldige eindfase; N < H wordt geweigerd; een
@@ -72,8 +72,9 @@ exitmultiple (de jaarbrug levert hun grootheden wel); tussentijdse liquiditeit p
 4. De jaarbrug van A.12 voorbeeld 1 levert ook NOPAT, EBITDA en de FCFF-componenten, met
    handberekende waarden.
 5. De omgekeerde toets rekent terug: met de gevonden groei is V0 gelijk aan P0 binnen de
-   tolerantie. De kruistoets zonder multiple-expansie geeft bij een handberekend klein geval
-   de verwachte P[H].
+   tolerantie. De kruistoets zonder multiple-expansie past de verhouding toe op H: bij H = 2,
+   N = 3, P/FCFE 10, FCFE per aandeel 2 op H en 4 op N en geen overtollige cash is P[H] 20,
+   niet 40.
 6. `sh scripts/check.sh` slaagt, met het nieuwe import-linter-contract.
 
 ## Beoordeelbare acceptatie

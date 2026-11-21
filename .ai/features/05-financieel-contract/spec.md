@@ -34,16 +34,16 @@ sessie (`/review-changes`).
    (opdracht 6, 8 of later). Een gedateerd besluit van Erwin telt als bron. Een open regel
    krijgt geen bouwmoment. Beslisregels en koopzones vervallen (herontwerp §6; specificatie,
    "Niet overnemen in het rapport"); het rekenwerk blijft. De tekst van A.1–A.14 blijft staan.
-2. **Kolom uitvoering.** Per geldige of gewijzigde formulegroep: de functie uit de export die
-   opdracht 6 overneemt (`bestand.py:functie`, volgens de
+2. **Kolom uitvoering.** Per geldige of gewijzigde formulegroep met bouwmoment opdracht 6: de
+   functie uit de export die opdracht 6 overneemt (`bestand.py:functie`, volgens de
    [hergebruiktabel](../../../project/price_quality_analysis/aimm_kwaliteit_prijs_specificatie.md#bijlage-hergebruik-uit-de-skill)),
    alleen als invoer, grootheid en uitkomst gelijk zijn aan de regel in A. Anders **nieuw**,
    eventueel met een bruikbare hulpfunctie. Zo is de omgekeerde toets op omzetgroei (A.11)
    **nieuw**: `reverse_dcf.py:reverse_growth` zoekt groei van een ankerkasstroom.
 3. **Koopgrens** (methodebesluit in [MVP §4](../../../project/aimm_mvp.md#eén-financieel-contract);
-   rekenprotocol §4.2). De minimumregel van A.10 vervalt. Geldig is de gewogen koopgrens
-   `K(q) = Σ w_s × K_s(q)` bij de persoonlijke norm, met vier gewichten als invoer van de
-   analist (genormaliseerd; nulsom is een fout). K_s blijft zichtbaar als scenarioprijsgrens.
+   rekenprotocol §4.2). De minimumregel van A.10 vervalt, en daarmee q_mild. Geldig is de
+   gewogen koopgrens `K(q) = Σ w_s × K_s(q)` bij de persoonlijke norm, met vier gewichten als
+   invoer van de analist (niet negatief, genormaliseerd; nulsom is een fout). K_s blijft zichtbaar als scenarioprijsgrens.
    Financieringsblokkades, buffertekorten en beslissende lacunes blijven aparte poorten die
    K blokkeren. Stress en positielimiet krijgen in de tabel een eigen status en bouwmoment.
 4. **Kapitaalkosten en alternatief.** Eén regel in A: k_e volgt
@@ -77,13 +77,16 @@ sessie (`/review-changes`).
 7. **Rekengevallen.** De tabel noemt per voorbeeld van A.12 de uitkomst die opdracht 6
    toetst, de vervanging of de reden van uitsluiting. Voorbeeld 4 (€58) steunt op de
    minimumregel en wordt vervangen door een handberekening op de gewogen koopgrens: H = 1,
-   vier gelijke gewichten, geen dividend, verkoop 55, 88, 110 en 187, q = 10%, financiering
-   akkoord. Uitkomst: gewogen verkoop 110 en K = 100, zonder advieslabel. Voorbeeld 5 toetst
+   gewichten 1/1/1/2, geen dividend, verkoop 55, 88, 110 en 187, q = 10%, financiering
+   akkoord. Uitkomst: gewogen verkoop 125,4 en K = 114, zonder advieslabel (een ongewogen
+   gemiddelde gaf 100). Voorbeeld 5 toetst
    in opdracht 6 alleen jaarstanden: cash 25 bij buffer 30 is een buffertekort van 5, cash −5
    een financieringstekort van 5. Is alleen de eindstand 20 bekend, dan blijft tussentijdse
    liquiditeit "niet vastgesteld"; een positieve eindstand bewijst haar niet. Eén extra
    rekengeval komt uit een FCFE-rekenblad van Damodaran: invoer en uitkomst (V0 per aandeel)
-   overgenomen met bestandsnaam, URL, downloaddatum en sha256. Het rekenblad staat buiten Git
+   overgenomen met bestandsnaam, URL, downloaddatum en sha256, met dezelfde kasstroom-,
+   aandelen- en cashbasis als AIMM. Die invoer en uitkomst zijn voor opdracht 6 een
+   toegestane onafhankelijke referentie. Het rekenblad staat buiten Git
    in `/opt/dev/aim/naslag/`; de spec van opdracht 6 neemt het geval op.
 8. **Eén geldigheidsverklaring.** De MVP-inleiding en §4 (methodebesluit en de alinea over
    bijlage A) verwijzen naar de statustabel in plaats van naar een toekomstige harmonisatie.
@@ -102,7 +105,7 @@ de tekst van A.1–A.14; de inhoudelijke beoordeling van F3.1.
 2. Elke uitvoering met een functienaam heeft dezelfde invoer, grootheid en uitkomst als de
    regel; de omgekeerde toets op omzetgroei heet **nieuw**.
 3. De A.10-rij noemt de minimumregel vervallen en de gewogen koopgrens geldig. Het vervangende
-   voorbeeld 4 geeft K = 100 bij de invoer van Resultaat 7.
+   voorbeeld 4 geeft K = 114 bij de invoer van Resultaat 7; q_mild is geen invoer meer.
 4. De k_e-regel noemt formule, bron, peildatum en dezelfde rendementsmaat aan beide kanten, of
    het label **beperkt vergelijkbaar**.
 5. De methoderegel noemt hoofdroute, verkoopaanname met kruistoets op de eigen historie, het
@@ -125,7 +128,8 @@ de tekst van A.1–A.14; de inhoudelijke beoordeling van F3.1.
 
 - Geen code, catalogus of migratie wijzigt.
 - Vervallen regels verdwijnen niet stilzwijgend: de tabel noemt ze.
-- Geen rekenblad of tekst van Damodaran in Git; alleen formules met bronvermelding.
+- Geen rekenblad of tekst van Damodaran in Git; alleen formules en de invoer en uitkomst van
+  het rekengeval, met bronvermelding.
 - De gebruikersnorm komt uit het beslisprofiel (10% voor Erwin); de rekenkern kiest geen
   standaardwaarden, ook geen standaard-k_e of standaardgewichten.
 
@@ -133,6 +137,6 @@ de tekst van A.1–A.14; de inhoudelijke beoordeling van F3.1.
 
 1. Erwin loopt de vijf voorbeelden van A.12 langs de tabel. Verwacht: per voorbeeld een
    uitkomst, vervanging of uitsluiting die hij herkent.
-2. Erwin rekent het vervangende voorbeeld 4 na. Verwacht: K = 100.
-3. Erwin kiest drie geldige regels en opent hun vindplaats bij Damodaran. Verwacht: de
+2. Erwin rekent het vervangende voorbeeld 4 na. Verwacht: K = 114.
+3. Erwin kiest drie regels met een vindplaats bij Damodaran en opent die. Verwacht: de
    formule staat daar.

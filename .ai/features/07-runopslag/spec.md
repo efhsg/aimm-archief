@@ -28,18 +28,20 @@ nodig om Ahold met opgeslagen invoer door te rekenen.
    ontbrekende verwijzing. Een lacune elders in het snapshot blokkeert niets: de
    volledigheidsuitkomst van het snapshot is geen voorwaarde.
 4. **Herhalen en varianten.**
-   - Een run met dezelfde invoerhash en rekenversie geeft de bestaande run terug
-     (`created` onwaar, zoals `SnapshotMade`).
+   - Een run met dezelfde invoerhash, rekenversie en ouderrun geeft de bestaande run terug
+     (`created` onwaar, zoals `SnapshotMade`). Gelijke invoer onder een andere ouder wordt
+     een eigen run onder die ouder.
    - `herhaal` rekent een bewaarde run opnieuw met haar opgeslagen invoer en vergelijkt dat met
      de bewaarde uitvoer binnen de tolerantie van A.13; er komt geen nieuwe run.
    - Een variant is een run met een ouderrun en een nieuw aannamebestand of nieuw snapshot.
      Bij het tonen staan de gewijzigde velden (pad, oud, nieuw) naast het effect op V0, P[H],
-     IRR en koopgrens. Een methodewissel is zo'n variant: alleen de methodevelden wijzigen,
+     gewogen IRR en gewogen koopgrens. Een methodewissel is zo'n variant: alleen de methodevelden wijzigen,
      de ouderrun blijft staan.
 5. **CLI** (`application/cli.py`): `aimm analyse run --snapshot <id>` (aannamebestand op stdin),
    `aimm analyse herhaal <run>`, `aimm analyse variant <run> [--snapshot <id>]` (stdin) en
-   `aimm analyse toon <run>`. `toon` geeft per scenario V0, P[H], M(q), IRR, koopgrens,
-   bindende of blokkerende voorwaarde, de omgekeerde toets, de methode en de peildatum van het
+   `aimm analyse toon <run>`. `toon` geeft per scenario V0, P[H], M(q), IRR,
+   scenarioprijsgrens K_s en bindende of blokkerende voorwaarde; daarboven de gewogen
+   koopgrens K(q) en de gewogen IRR, de omgekeerde toets, de methode en de peildatum van het
    snapshot.
 
 ## Buiten deze opdracht
@@ -58,7 +60,8 @@ invoerformulier; het invullen van aannames uit AI.
    ongewijzigd.
 4. Een aannamebestand dat naar een ontbrekende snapshotwaarde verwijst, geeft geen run en
    noemt de verwijzing. Een lacune in een niet-gebruikt begrip blokkeert niet.
-5. Dezelfde invoer twee keer geeft één run. Een aannamebestand zonder methodevelden geeft
+5. Dezelfde invoer twee keer geeft één run; dezelfde variant onder twee ouders geeft twee
+   runs, elk met haar eigen ouder. Een aannamebestand zonder methodevelden geeft
    geen run en noemt het ontbrekende veld.
 6. `verify-backup.sh` herstelt een database met een run; `sh scripts/check.sh` slaagt.
 

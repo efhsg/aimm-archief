@@ -24,7 +24,8 @@ en reden. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een koopadvi
      Rf, bèta en ERP elk met bron en peildatum;
    - het **alternatief**: het impliciete langetermijnrendement van een benoemde index op
      dezelfde peildatum, met bron;
-   - het beslisprofiel: q_basis 10%, q_mild met motivatie en het ernstige stresspad.
+   - het beslisprofiel: q 10%, de vier scenariogewichten met motivatie en het ernstige
+     stresspad.
 2. **Historische multiples als kruistoets** (methoderegel van opdracht 5). Een zuivere
    functie in `aimm.analytics` rekent per afgesloten boekjaar uit het snapshot:
    - K/W = slotkoers op de laatste handelsdag tot en met het boekjaareinde ÷
@@ -42,7 +43,7 @@ en reden. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een koopadvi
    en voert daarna uit:
    - `aimm analyse run` met het Ahold-aannamebestand, gevolgd door `aimm analyse toon`;
    - de leverancierstoegang dicht (api zonder `EODHD_API_KEY` en zonder AI-provider), daarna
-     `herhaal` en één variant (q_mild of de kernaanname met de grootste invloed);
+     `herhaal` en één variant (de kernaanname met de grootste invloed);
    - het aantal imports en leveranciersleveringen in Evidence vóór en na die stap;
    - een aannamebestand dat naar een begrip zonder snapshotwaarde verwijst (bijvoorbeeld een
      open conflict).
