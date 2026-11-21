@@ -17,7 +17,17 @@ van de gegevenslijst volgt in opdracht 10.
    snapshot-ID, ouderrun, aannamebestand (JSONB), opgeloste invoer (JSONB), uitvoer (JSONB),
    `CALCULATION_VERSION`, contractversie, invoerhash en tijdstip. `aimm_app` krijgt op `runs`
    alleen `SELECT` en `INSERT`. De adapter staat in `analytics/adapters/postgres.py` en
-   commit niet; de use-case bepaalt de transactie.
+   commit niet; de use-case bepaalt de transactie. **Importgrenzen:**
+   - het zuiverheidscontract blijft gelden voor de rekenkern (`api`, `contracts`,
+     `projection`, `valuation`, `returns`), niet voor heel Analytics;
+   - de runopslag is een eigen deel van Analytics met een store-protocol; zij gebruikt de
+     rekenkern, en een contract verbiedt de rekenkern de runopslag en de adapter te
+     importeren;
+   - `aimm.analytics.adapters` valt onder de bestaande adaptercontracten: alleen bootstrap
+     importeert haar, use-cases niet, en publieke operaties importeren geen infrastructuur;
+   - "Analytics heeft nog geen afnemers" wordt: Application gebruikt alleen de publieke
+     ingangen van Analytics;
+   - `ARCHITECTURE.md` beschrijft deze indeling bij Analytics.
 2. **Aannamebestand.** Eén JSON-document per run met de invoer van de rekenkern, inclusief het
    hele `Methode`-contract (`kasstroombasis`, `eindfase`, `uitkeringsbasis`). Elk veld mag
    `{"waarde": …, "reden": …}` zijn. Elk openingsveld en P0 is óf die vorm óf een
@@ -28,7 +38,9 @@ van de gegevenslijst volgt in opdracht 10.
    Evidence, met de bestaande controle dat het bij de onderneming van het effect hoort, en
    geeft gewone waarden aan Analytics; Analytics leest geen Evidence-tabellen. De opgeloste
    invoer bewaart per veld de waarde met de verwijzing, bij een koers ook de handelsdatum en
-   bron uit het snapshot.
+   bron uit het snapshot. De peildatum van de invoer is de datum van P0: bij een
+   snapshotverwijzing de handelsdatum uit de bron, bij een aanname de datum in het
+   aannamebestand.
 3. **Ontbrekend blokkeert alleen wat ervan afhangt.** Verwijst het aannamebestand naar een
    waarde die niet in het snapshot staat, dan komt er geen run en noemt de fout elke
    ontbrekende verwijzing. Een lacune elders in het snapshot blokkeert niets: de
@@ -43,8 +55,8 @@ van de gegevenslijst volgt in opdracht 10.
      af van de huidige, dan weigert `herhaal` en noemt beide versies.
    - Een variant is een run met een ouderrun, het effect van die ouder en een nieuw
      aannamebestand of nieuw snapshot. Elk gewijzigd veld heeft de vorm met reden; anders komt
-     er geen variant en noemt de fout het pad. Bij het tonen staan de gewijzigde velden (pad,
-     oud, nieuw, reden) naast het effect op V0, P[H], gewogen IRR en gewogen koopgrens. Is
+     er geen variant en noemt de fout het pad. Bij het tonen staan de gewijzigde velden van de
+     opgeloste invoer (pad, oud, nieuw, met reden of snapshotverwijzing) naast het effect op V0, P[H], gewogen IRR en gewogen koopgrens. Is
      een koopgrens geblokkeerd, dan staat daar de status met reden, geen verschil en nooit 0.
      Een methodewissel is zo'n variant: alleen `uitkeringsbasis` wijzigt, de ouderrun blijft
      staan.
@@ -57,8 +69,8 @@ van de gegevenslijst volgt in opdracht 10.
    (aannamebestand op stdin), `aimm analyse herhaal <run>`, `aimm analyse variant <run>
    [--snapshot <id>]` (stdin) en `aimm analyse toon <run>`. `toon` geeft per scenario V0,
    P[H], M(q), IRR, scenarioprijsgrens K_s en bindende of blokkerende voorwaarde; daarboven
-   de gewogen koopgrens K(q) en de gewogen IRR, de omgekeerde toets, de methode en de
-   peildatum van het snapshot. Een fout stopt met foutstatus en schrijft niets.
+   de gewogen koopgrens K(q) en de gewogen IRR, de omgekeerde toets, de methode, de
+   peildatum van het snapshot en de koersdatum van P0. Een fout stopt met foutstatus en schrijft niets.
 
 ## Buiten deze opdracht
 
@@ -81,7 +93,8 @@ invoerformulier; het invullen van aannames uit AI; herhalen onder een oudere rek
 4. Een aannamebestand dat naar een ontbrekende snapshotwaarde verwijst, geeft geen run en
    noemt de verwijzing; een lacune in een niet-gebruikt begrip blokkeert niet. Een
    verwijzing naar een bedrag voor de openingsaandelen geeft geen run en noemt het veld. Een
-   slotkoers als P0 behoudt in de opgeloste invoer haar handelsdatum. Een variant waarin een
+   slotkoers als P0 behoudt in de opgeloste invoer haar handelsdatum, en die is de peildatum
+   van de invoer. Een variant waarin een
    beslissende lacune de koopgrens blokkeert, wordt bewaard en toont status en reden.
 5. Dezelfde invoer twee keer geeft één run; hetzelfde aannamebestand op een ander snapshot
    geeft een eigen run; dezelfde variant onder twee ouders geeft twee runs, elk met haar

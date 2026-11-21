@@ -5,8 +5,9 @@ bewaarde run met vier scenario's, V0, rendement, koopgrens en de omgekeerde toet
 de inhoudelijke beoordeling naar een echte uitkomst kijken.
 **Vereiste kwaliteit:** hoogstens drie kernaannames dragen het oordeel. Elke kernaanname heeft
 een anker, een economische verbinding, een bereik, een keuze, tegenbewijs en een
-omslagvoorwaarde (A.3). Elke andere invoer komt uit het snapshot of is een aanname met bron
-en reden. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een koopadvies.
+omslagvoorwaarde (A.3). Elke andere invoer komt uit het snapshot of is een aanname waarvan
+de reden de bron noemt. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een
+koopadvies.
 **Aanleiding:** na opdracht 5–7 bestaan contract, rekenkern en runopslag; Ahold heeft sinds
 20 november een snapshot.
 **Vereist:** opdracht 7. **Sluit:** F3.4 en F3.5.
@@ -15,7 +16,8 @@ en reden. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een koopadvi
 ## Resultaat
 
 1. **Ahold-aannamebestand** `ahold-aannames.json` in deze featuremap, in het formaat van
-   opdracht 7, met peildatum en P0 uit het snapshot. Daarnaast `aannames.md` (één pagina):
+   opdracht 7, met P0 uit het snapshot; de peildatum volgt daaruit. Daarnaast `aannames.md`
+   (één pagina):
    - per kernaanname de zes onderdelen van A.3, met bron en vindplaats (snapshot, jaarverslag,
      kwartaalbericht, guidance);
    - de **leasebehandeling** als expliciete keuze (financiering of operationeel), eenmaal
@@ -27,7 +29,12 @@ en reden. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een koopadvi
    - het beslisprofiel: q 10%, de vier scenariogewichten met motivatie en het ernstige
      stresspad.
 2. **Historische multiples als kruistoets** (methoderegel van opdracht 5). Een zuivere
-   functie in `aimm.analytics` rekent per afgesloten boekjaar uit het snapshot:
+   functie in de rekenkern van `aimm.analytics`, binnen haar zuiverheidscontract (opdracht
+   7), rekent per afgesloten boekjaar; Application geeft haar de jaarwaarden uit het
+   snapshot en de slotkoersen per boekjaareinde. Het snapshot bevat
+   alleen de slotkoers op zijn peildatum; de koersen per boekjaareinde leest Application via
+   een leesfunctie van Evidence uit de lokale EODHD-koersen, zonder import- of
+   catalogwijziging:
    - K/W = slotkoers op de laatste handelsdag tot en met het boekjaareinde ÷
      `wpa_verwaterd_underlying`;
    - EV/EBITDA met leaseschuld in EV: (slotkoers × `aandelen_uitstaand` +
@@ -35,9 +42,10 @@ en reden. Een gegeven wordt nooit stilzwijgend nul en er komt nooit een koopadvi
      `minderheidsbelangen`) ÷ (`bedrijfsresultaat_ifrs` + `afschrijvingen_amortisatie`);
    - dezelfde twee bij P0 op het laatste boekjaar, en de impliciete multiples van P[H] in de
      basis.
-   Ontbreekt een gegeven, dan krijgt dat jaar geen multiple met de naam van het begrip;
-   nooit nul. `aimm analyse toon` laat de reeks, de bandbreedte en de multiples bij P0 en
-   P[H] zien.
+   Ontbreekt een gegeven of een koers, dan krijgt dat jaar geen multiple en noemt de uitvoer
+   het begrip of de koers; nooit nul. `aimm analyse toon` berekent de kruistoets bij het
+   tonen en laat de reeks, de bandbreedte en de multiples bij P0 en P[H] zien; de kruistoets
+   hoort niet bij de bewaarde run.
 3. **Live-proef** `scripts/verify-ahold-keten-live.sh`, opgenomen in `verify-select.sh`. Ze
    volgt `verify-ahold-aanvullen-live.sh` tot en met het snapshot in een leeg wegwerpproject
    en voert daarna uit:
@@ -70,7 +78,7 @@ importwijzigingen. Een gevonden datatekort wordt een todo-regel.
    eindigt niet met een nul of een uitkomst.
 5. Het verslag bevat de zes onderdelen van Resultaat 4.
 6. De multiplefunctie geeft bij een handberekend klein geval de verwachte K/W en EV/EBITDA,
-   en bij een ontbrekend begrip geen multiple voor dat jaar.
+   en bij een ontbrekend begrip of een ontbrekende koers geen multiple voor dat jaar.
 
 ## Beoordeelbare acceptatie
 
