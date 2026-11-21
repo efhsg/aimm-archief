@@ -62,11 +62,17 @@ def _bundels(paden: set[str]) -> set[str]:
     }
 
 
+def _veldherkomst[T](herkomst: dict[str, T]) -> dict[str, T]:
+    # Methode groepeert zelfstandige velden met elk hun eigen reden.
+    return {pad: info for pad, info in herkomst.items() if pad != "methode"}
+
+
 def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document) -> None:
     if snapshot_id == ouder.snapshot_id and json_tekst(aannames) == json_tekst(ouder.aannames):
         raise ValueError("Een variant vereist een nieuw aannamebestand of snapshot")
     oud, oude_redenen = ontvouw(ouder.aannames)
     nieuw, redenen = ontvouw(aannames)
+    oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)
     gebundeld = _bundels(oude_redenen.keys() | redenen.keys())
     oude_velden = _velden(oud, gebundeld)
     nieuwe_velden = _velden(nieuw, gebundeld)
@@ -113,7 +119,8 @@ def _met_herkomst(pad: str, velden: Document, herkomst: Document) -> Json:
 
 
 def invoerverschillen(ouder: Run, variant: Run) -> tuple[Verschil, ...]:
-    oude_herkomst, nieuwe_herkomst = _herkomst(ouder), _herkomst(variant)
+    oude_herkomst = _veldherkomst(_herkomst(ouder))
+    nieuwe_herkomst = _veldherkomst(_herkomst(variant))
     gebundeld = _bundels(oude_herkomst.keys() | nieuwe_herkomst.keys())
     oud = _velden(_waarden(ouder.opgeloste_invoer), gebundeld)
     nieuw = _velden(_waarden(variant.opgeloste_invoer), gebundeld)

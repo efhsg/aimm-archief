@@ -270,13 +270,24 @@ def test_herhaal_behoudt_decimale_schaal_in_redenen(
     assert "gewogen.koopgrens.redenen[0]" in uitvoer
 
 
-def test_omhulde_methode_toont_uitkeringsbasis(runtime: Runtime, analyse: Analyse) -> None:
+@pytest.mark.parametrize("met_veldreden", [False, True])
+def test_omhulde_methodewissel(
+    runtime: Runtime, test_database_url: str, analyse: Analyse, met_veldreden: bool
+) -> None:
     effect = _security(runtime)
     aannames = _aannames()
-    ouder = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, aannames)
     methode = aannames["methode"]
     assert isinstance(methode, dict)
     aannames["methode"] = {"waarde": methode, "reden": "Expliciete methodekeuze"}
+    ouder = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, aannames)
+
+    if not met_veldreden:
+        methode["uitkeringsbasis"] = "capaciteit"
+        status, _, fout = analyse("variant", ouder, aannames=aannames)
+        assert status == 1 and "methode.uitkeringsbasis" in fout
+        assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 1
+        return
+
     methode["uitkeringsbasis"] = {"waarde": "capaciteit", "reden": "Toets uitkeringsruimte"}
 
     variant = _variant(analyse, ouder, aannames)
