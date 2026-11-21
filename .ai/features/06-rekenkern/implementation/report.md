@@ -1,8 +1,9 @@
 # Uitvoeringsverslag rekenkern — run 178
 
 Gebouwd vanuit broncommit `8d57df018b3640f9b04827ab5b4ebd094dce379f`. De SHA-256
-van de [specificatie](../spec.md) is gecontroleerd en komt overeen met
-`1decf0ba36dd32c3559f5e71777cf9f5aaec44155a2c6f7110d808b7b0e2cb2a`.
+van de [specificatie](../spec.md) is gecontroleerd en komt overeen met de door Erwin
+geaccepteerde versie `f31532c95b1e205441d2383b7a4f1af6434e7c6c1befd478cb4313c803bd89b4`
+(10.894 bytes).
 
 ## Herstel op checkpoint 194ea169
 
@@ -54,6 +55,35 @@ van de [specificatie](../spec.md) is gecontroleerd en komt overeen met
 |---|---|---|
 | R6-F1 · Bevestiging met de gewone waardering | Eén regel beslist of een gevonden groei een oplossing is (stuurbericht van Erwin, 21 november). Het zoeken op 68 cijfers levert alleen een kandidaat. De toets herwaardeert het basisscenario bij die groei met `_economisch_scenario` en de k_e van `bereken`. Dat is de route en de precisie (34 cijfers) van elk gewoon scenario. De groei is alleen een oplossing bij een geldige eindfase (A.7), dus een beschikbare V0, en bij \|V0 − P0\| binnen de tolerantie van A.13. Die V0 staat in de terugrekening. In elk ander geval meldt de toets "geen oplossing in het interval". De terugrekening op 68 cijfers uit R3-F1 is vervallen. `koersverschil` heet geen exacte vergelijking meer: het dividend per aandeel is een afgerond quotiënt, dus het teken wijst alleen een kandidaat aan. Het zoeken zelf is ongewijzigd. | `test_omgekeerde_toets_verwerpt_groei_zonder_geldige_gewone_waardering` draait het geval uit R6-F1 via `bereken`: bij P0 = 100 geen oplossing in het interval. Op checkpoint 38fad5dc faalt dezelfde test: de toets geeft groei 0,25000…0051 (68 cijfers) met status bruikbaar, terwijl de gewone waardering daar NI_norm = 0 en geen V0 geeft. In hetzelfde interval vindt P0 = 363,204 / 3,63 groei 30% met een geslaagde terugrekening. De testhulp `_omgekeerde_toets` toetst de regel bij elke gevonden groei: de gewone waardering via `bereken` geeft NI_norm > 0 en een V0 binnen de A.13-tolerantie van P0, en de terugrekening bevat precies die V0. De hulp draait voor R3-F1 tot en met R6-F1, de twee oplossingen op 0% en Meetbaar 8. Op het checkpoint falen daarop ook de twee gevallen op 0%: de terugrekening bevatte daar 50,000…0 en 49,999…9 op 68 cijfers, niet de V0 van de gewone waardering. |
 
+## Herstel op checkpoint 950ab330
+
+De oude zoeker (hellingbegrenzing, 68 cijfers, afgeleide geldige grens, één kandidaat) is
+vervangen door de zoekmethode van Resultaat 3 in de geaccepteerde spec. `_omgekeerde_toets`
+waardeert elk roosterpunt van 0,5 procentpunt vanaf de ondergrens en altijd de bovengrens
+met `_economisch_scenario` en de k_e van `bereken`: dezelfde route en precisie (34 cijfers)
+als elk scenario. Een punt zonder V0 (ongeldige eindfase, A.7) telt niet. Elk punt met
+\|V0 − P0\| binnen de A.13-tolerantie is een bevestigde oplossing. Tussen opeenvolgende
+punten met geldige eindfase en een strikte tekenwissel van V0 − P0 halveert `_halveer` met
+diezelfde waardering; een midden zonder V0 levert geen kandidaat. Een bevestigd roosterpunt
+geldt als het nulpunt van een tekenwissel ernaast, zodat het niet dubbel telt. De toets
+doorloopt altijd het hele rooster, ook na een afgewezen kandidaat. De uitvoer bevat het nieuwe
+veld `aantal_oplossingen` en meldt de kleinste bevestigde groei met haar terugrekening, of
+"geen oplossing in het interval" bij nul. `koersverschil`, `waardehelling`, `groeihellingen`
+en `Helling` waren alleen voor de oude zoeker en zijn verwijderd.
+
+| Bevinding | Uitvoering | Bewijs |
+|---|---|---|
+| R8-F1 · Doorzoeken na afwijzing | Het rooster loopt altijd tot en met de bovengrens; een afgewezen kandidaat beëindigt niets. | `test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat` (R7-F1, via `bereken`) vindt 45% met terugrekening naar 100 en 1 oplossing. Dezelfde invoer op een kopie van checkpoint 950ab330 gaf "geen oplossing in het interval" (`/tmp/r7.py`, terminaluitvoer). Het R7-F1-pad is hier gereconstrueerd uit de serverfeiten (NI_norm 0,0864 en V0 100 bij 45%, open grens bij 25%); de oorspronkelijke invoer van de reviewer staat niet in de repository. |
+| R8-F2 · Rooster en A.13 aan de grenzen | Geen eigen precisiedrempel meer aan de grenzen; elk punt toetst met de tolerantie van A.13. | `test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis`: bij P0 50,00000001 en interval [−10%, 0%] vinden R1-F1 en R2-F1 nu 0% met 1 oplossing; verschil 1·10⁻⁸ ligt binnen 1·10⁻⁸ × 50,00000001. De oude test eiste hier geen oplossing; die verwachting is volgens R8-F2 omgedraaid. |
+| R8-F3 · Aantal bevestigde oplossingen | `OmgekeerdeToets.aantal_oplossingen` (contracts.py). | Meetbaar 8 telt 1 (10%), het interval [0%, 5%] telt 0. De testhulp `_omgekeerde_toets` eist bij elk geval aantal > 0 precies als er een groei is. |
+| R8-F4 · R7-F1 via `bereken` en verslag | Nieuwe test en regels in "Meetbaar 2–4 en 8". | Zie de tabel hieronder. |
+
+`test_omgekeerde_toets_begint_pas_bij_geldige_eindfase` had P0 0,10: de wortel (10,11%) ligt
+dan tussen het ongeldige roosterpunt 10% en het geldige punt 10,5%, met V0 > P0 op elk geldig
+punt. De voorgeschreven methode halveert alleen tussen twee geldige punten en vindt die wortel
+dus niet. De test gebruikt nu P0 = 1: roosterpunten tot en met 10% tellen niet, 11% geeft V0
+0,909 en 11,5% 1,364, en de toets vindt 11,1%.
+
 ## Gedrag en bewijs
 
 | Eis | Uitvoering | Bewijs in `test_analytics.py` |
@@ -63,7 +93,7 @@ van de [specificatie](../spec.md) is gecontroleerd en komt overeen met
 | Verkoop, rendement en koopgrens | De benoemde verkoopaanname bepaalt de horizonontvangst voor IRR, M(q) en K_s. K(q) weegt K_s. De gewogen IRR gebruikt de gewogen ontvangsten per tijdstip. | `test_verkoopaanname_en_totaalverlies`, `test_a12_voorbeeld_4_vervangende_koopgrens`, `test_gewogen_irr_en_koopgrens_op_tijdstip` |
 | Liquiditeit en blokkades | A.6 classificeert opening en elk jaarultimo tot en met N. Een tekort werkt door in de status van de scenariomaten en blokkeert K, ook na herstel of bij gewicht nul. Beslissende lacunes en ongeldige eindfasen blokkeren K met een reden. | `test_a12_voorbeeld_5_liquiditeit`, `test_tekort_op_opening_blijft_blokkeren_na_herstel`, `test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul`, `test_beslissende_lacune_is_aparte_poort`, `test_ongeldige_eindfase_blokkeert_waarde_en_koopgrens` |
 | Aanvullende maten en aansluitingen | Benodigde verkoop bij q en 0%, marge, margeprijs en potentieel volgen A.9. Het langetermijnrendement gebruikt de capaciteitsreeks met perpetuïteit. De indexvergelijking toetst de peildatum. De controles leggen onder meer jaarbrug, eindfase, horizonidentiteit, IRR, norm en gewogen K vast met verwacht, berekend, verschil, eenheid en tolerantie. | `test_marge_en_indexvergelijking`, `test_verkoopaanname_en_totaalverlies`, `test_a12_voorbeeld_1_jaarbrug`, `test_a12_voorbeeld_3_horizon_en_invarianten`, `test_gewogen_irr_en_koopgrens_op_tijdstip` |
-| Omgekeerde toets | De zoeker varieert uitsluitend de uniforme omzetgroei van Basis. Het jaarmodel herrekent capex en werkkapitaal met hun vaste omzetverhoudingen. Het resultaat bevat het interval, de vaste invoer en de terugrekening. De zoekmethode begrenst deelintervallen op hun mogelijke waardeverandering en vindt ook een raakpunt. De grens waar NI_norm = 0 is open en geen oplossing. Het zoeken levert een kandidaat. Een oplossing is zij alleen als de gewone waardering bij die groei een geldige eindfase en een V0 binnen de A.13-tolerantie van P0 geeft. | `test_omgekeerde_toets_varieert_omzet_en_herinvestering`, `test_omgekeerde_toets_vindt_raakpunt_binnen_interval`, `test_omgekeerde_toets_begint_pas_bij_geldige_eindfase`, `test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase`, `test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing`, `test_omgekeerde_toets_vergelijkt_exact_naast_open_grens_van_eindfase`, `test_omgekeerde_toets_verwerpt_groei_zonder_geldige_gewone_waardering` |
+| Omgekeerde toets | De zoeker varieert uitsluitend de uniforme omzetgroei van Basis. Het jaarmodel herrekent capex en werkkapitaal met hun vaste omzetverhoudingen. Het resultaat bevat het interval, de vaste invoer en de terugrekening. De toets doorloopt het rooster van 0,5 procentpunt plus de bovengrens en halveert bij tekenwissels tussen geldige punten. Een oplossing is een groei waarbij de gewone waardering een geldige eindfase en een V0 binnen de A.13-tolerantie van P0 geeft. De uitvoer telt de bevestigde oplossingen en meldt de kleinste. | `test_omgekeerde_toets_varieert_omzet_en_herinvestering`, `test_omgekeerde_toets_vindt_raakpunt_binnen_interval`, `test_omgekeerde_toets_begint_pas_bij_geldige_eindfase`, `test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase`, `test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing`, `test_omgekeerde_toets_vergelijkt_exact_naast_open_grens_van_eindfase`, `test_omgekeerde_toets_verwerpt_groei_zonder_geldige_gewone_waardering`, `test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat` |
 | Modulegrens en overname | Het import-linter-contract beperkt uitgaande imports tot Analytics zelf en de benodigde pure standaardmodules. Een tweede contract bewaakt de afwezigheid van afnemers binnen AIMM. De vastgelegde deelberekeningen uit skill 3.57.2 zijn verwerkt met Decimal, vaste jaarultimo’s en de AIMM-contracten. De functies verwijzen naar hun onderdeel in bijlage A. | `lint-imports` in laag 1, importproef met opzettelijke overtredingen, onderstaande rekencijfers |
 
 ## Verwacht en berekend
@@ -132,36 +162,39 @@ bevat de ongeronde uitkomsten.
 | 4, P0 50 zonder dividend | Benodigde verkoop bij 10% en bij 0% | 55 en 50 | 55 en 50 |
 | 4, capaciteit A.12 voorbeeld 3 | Impliciet langetermijnrendement, verschil met index van 8% op dezelfde datum | 10%, 2 procentpunt | 10%, 2 procentpunt |
 | 4, afwijkende indexdatum | Indexvergelijking | Niet vergelijkbaar | Niet vergelijkbaar |
-| 8, interval [0%, 20%] | Groei en terugberekende V0 | 10% en 230 / 1,10 | 10% (0,10000000000000000000000000005…) en 209,0909090909090909090909091 |
+| 8, interval [0%, 20%] | Groei, terugberekende V0 en aantal oplossingen | 10%, 230 / 1,10 en 1 | 10% (0,100), 209,0909090909090909090909090909091 en 1 |
 | 8, pad bij gevonden groei | EBIT, capex, ΔWC, D[1], P[1] | 22, 11, 1, 10, 220 | 22, 11, 1, 10, 220 |
-| 8, interval [0%, 5%] | Oplossing | Geen oplossing in het interval | Geen oplossing in het interval |
+| 8, interval [0%, 5%] | Oplossing en aantal | Geen oplossing in het interval, 0 | Geen oplossing in het interval, 0 |
 | R1-F1, interval [−10%, 0%] | D[1], D[2], P[2] | 9,27, 2, 48,303 | 9,27, 2, 48,303 |
-| R1-F1, P0 50 | Groei en terugberekende V0 | 0% en 50 | 0% en 49,99999999999999999999999999999999 |
-| R1-F1, P0 50,00000001 | Oplossing in hetzelfde interval | Geen oplossing in het interval | Geen oplossing in het interval |
+| R1-F1, P0 50 | Groei, terugberekende V0 en aantal | 0%, 50 en 1 | 0%, 49,99999999999999999999999999999999 en 1 |
+| R1-F1, P0 50,00000001 (R8-F2) | Groei, terugberekende V0 en aantal | 0%, 50 en 1 | 0%, 49,99999999999999999999999999999999 en 1 |
 | R2-F1, interval [−10%, 0%] | D[1] tot en met D[5], D[6], P[6] | 6,49, 0, 44,9937411 | 6,49, 0, 44,9937411 |
-| R2-F1, P0 50 | Groei en terugberekende V0: (6,49 × 6,71561 + 44,9937411) / 1,771561 = 88,57805 / 1,771561 | 0% en 50 | 0% en 49,99999999999999999999999999999998 |
-| R2-F1, P0 50,00000001 | Oplossing in hetzelfde interval | Geen oplossing in het interval | Geen oplossing in het interval |
-| R3-F1, interval [−20%, 50%] | Groei, met x = 1 + groei: NI_norm = 31x − 18x − 17 = 13x − 17 (positief vanaf groei 4/13 ≈ 30,77%), geen dividend of overtollige cash, V0 = (13x − 17) / 0,10 / 1,10 = 1, dus groei = 4,11 / 13 | 31,6153846% | 31,6153846% (0,3161538461538…5382) |
+| R2-F1, P0 50 | Groei en terugberekende V0: (6,49 × 6,71561 + 44,9937411) / 1,771561 = 88,57805 / 1,771561 | 0%, 50 en 1 | 0%, 49,99999999999999999999999999999998 en 1 |
+| R2-F1, P0 50,00000001 (R8-F2) | Groei, terugberekende V0 en aantal | 0%, 50 en 1 | 0%, 49,99999999999999999999999999999998 en 1 |
+| R3-F1, interval [−20%, 50%] | Groei, met x = 1 + groei: NI_norm = 31x − 18x − 17 = 13x − 17 (positief vanaf groei 4/13 ≈ 30,77%), geen dividend of overtollige cash, V0 = (13x − 17) / 0,10 / 1,10 = 1, dus groei = 4,11 / 13 | 31,6153846% | 31,6153846% (0,3161538461538461538461538461538464), 1 oplossing |
 | R3-F1, P0 1 | NI_norm, TV en terugberekende V0 | 0,11, 1,10 en 1 | 0,11, 1,10 en 1,00000000000000000000000000000 |
 | R4-F1, interval [−20%, 50%] | Met x = 1 + groei: NI_norm = 32x − 20x − 15 = 12x − 15 (nul bij groei 25%, die grens is open), dividend 1,10 en eindcash 0, dus V0 = (1,10 + (12x − 15) / 0,10) / 1,10 = 1 + (12x − 15) / 0,11 | — | — |
 | R4-F1, P0 1 | Oplossing: V0 > 1 bij elke geldige groei | Geen oplossing in het interval | Geen oplossing in het interval |
-| R4-F1, P0 2 | Groei uit 12x − 15 = 0,11, dus groei = 3,11 / 12, en terugberekende V0 | 25,9166667% en 2 | 25,9166667% (0,2591666…6674) en 2,00000000000000000000000000000 |
+| R4-F1, P0 2 | Groei uit 12x − 15 = 0,11, dus groei = 3,11 / 12, en terugberekende V0 | 25,9166667% en 2 | 25,9166667% (0,2591666666666666666666666666666672) en 2,00000000000000000000000000000, 1 oplossing |
 | R5-F1, interval [−20%, 50%] | Met x = 1 + groei: EBIT en capex elk 0,128x^t, schuldrente 0,25 per jaar, eindcash 131,30 − 0,75 − 130,55 = 0, NI_norm = 0,128x³ − 0,25 (nul bij groei 25%, die grens is open). Op tijdstip 3: 5 × 1,21 + 15 × 1,10 + 110,55 = 133,10 = 100 × 1,331, dus V0 = 100 + (1,28x³ − 2,5) / 1,331 | — | — |
 | R5-F1, P0 100 | Oplossing: V0 > 100 bij elke geldige groei | Geen oplossing in het interval | Geen oplossing in het interval |
 | R5-F1, pad met 30% groei | D[1], D[2], D[3], eindcash, NI_norm = 0,281216 − 0,25, TV | 5, 15, 110,55, 0, 0,031216, 0,31216 | 5, 15, 110,55, 0, 0,031216, 0,31216 |
 | R5-F1, pad met 30% groei | V0 = (133,10 + 0,31216) / 1,331 = 133,41216 / 1,331 | 100,2345304282 | 100,2345304282 (100,2345304282494365138993238166792) |
-| R5-F1, P0 133,41216 / 1,331 | Groei en terugberekende V0 | 30% en 100,2345304282 | 30% (0,29999999999999999999999999657…) en 100,2345304282 (100,2345304282494365138993238000000) |
+| R5-F1, P0 133,41216 / 1,331 | Groei en terugberekende V0 | 30% en 100,2345304282 | 30% (0,300) en 100,2345304282 (100,2345304282494365138993238166792), 1 oplossing |
 | R6-F1, interval [−20%, 50%] | Met x = 1 + groei: EBIT en capex elk 0,16x^t, schuldrente 0,25 per jaar, vrije cash 100,25 − 0,25 = 100 en 253,25 − 0,25 = 253 over drie aandelen, eindcash 0, NI_norm = 0,16x² − 0,25 (nul bij groei 25%, die grens is open). Op tijdstip 2: 100 × 1,10 + 253 = 363 = 3 × 100 × 1,21, dus V0 = 100 + (1,6x² − 2,5) / 3,63 | — | — |
 | R6-F1, P0 100 | Oplossing: V0 > 100 bij elke geldige groei | Geen oplossing in het interval | Geen oplossing in het interval |
 | R6-F1, pad met 30% groei | D[1], D[2], eindcash, NI_norm = 0,2704 − 0,25, TV | 100 / 3, 253 / 3, 0, 0,0204, 0,204 | 33,33333333333333333333333333333333, 84,33333333333333333333333333333333, 0, 0,0204, 0,204 |
 | R6-F1, pad met 30% groei | V0 = (363 + 0,204) / 3,63 = 363,204 / 3,63 | 100,0561983471 | 100,0561983471 (100,0561983471074380165289256198347) |
-| R6-F1, P0 363,204 / 3,63 | Groei en terugberekende V0 | 30% en 100,0561983471 | 30% (0,29999999999999999999999998269…) en 100,0561983471 (100,0561983471074380165289256000000) |
+| R6-F1, P0 363,204 / 3,63 | Groei en terugberekende V0 | 30% en 100,0561983471 | 30% (0,300) en 100,0561983471 (100,0561983471074380165289256198347), 1 oplossing |
+| R7-F1, interval [−20%, 50%] | Met x = 1 + groei en drie aandelen: vrije cash 98,65 + 1,08x en 256,1875 − 2,04x², NI_norm = 0,16x² − 0,25 (open grens bij 25%), TV = 1,6x² − 2,5. Op tijdstip 2 met 3,63: V0 = 100 + (x − 1,25)(0,638 − 0,44x) / 3,63, dus V0 > 100 op (25%, 45%) en V0 = 100 bij 45% | — | — |
+| R7-F1, pad met 45% groei | NI_norm = 0,3364 − 0,25, TV, V0 | 0,0864, 0,864, 100 | 0,08640000, 0,8640000, 100,0000000000000000000000000000000 |
+| R7-F1, pad met 30% groei | V0 = 100 + 0,05 × 0,066 / 3,63 | 100,000909090909 | 100,0009090909090909090909090909091 |
+| R7-F1, P0 100 | Groei, terugberekende V0 en aantal | 45%, 100 en 1 | 45% (0,450), 100,0000000000000000000000000000000 en 1 |
+| Begint bij geldige eindfase, P0 1 | Groei uit 100(1 + groei) − 110 = 1,1, terugberekende V0, aantal | 11,1%, 1 en 1 | 11,1% (0,1110000000000000000000000000000002), 1,00000000000000000000000000000 en 1 |
 
-De terugberekende V0 komt sinds R6-F1 uit de gewone waardering op 34 cijfers. De
-gevonden groei houdt de 68 cijfers van het zoeken. De testwaarden van P0 voor
-Meetbaar 8, R5-F1 en R6-F1 zijn quotiënten op 28 cijfers. Daardoor wijkt de groei
-daar vanaf ongeveer het 26e cijfer af van 10% en 30%. Los nagerekend met P0 op 60
-cijfers klopt de groei voor Meetbaar 8 en R6-F1 op ruim 55 cijfers.
+Groei en terugberekende V0 komen uit de gewone waardering op 34 cijfers. Bij Meetbaar 8,
+R5-F1, R6-F1 en R7-F1 ligt de oplossing op een roosterpunt en is de groei exact 10%, 30% of
+45%; bij R3-F1, R4-F1 en het geval vanaf de geldige eindfase komt zij uit de halvering.
 
 De IRR-aansluiting bij totaalverlies gaf de verwachte reden “Geen discontovoet
 brengt nul ontvangsten terug op een positieve aankoopprijs.”
@@ -204,17 +237,17 @@ Voor het herstel van R2 zijn `api.py`, `contracts.py`, `test_analytics.py`,
 `pyproject.toml` en dit verslag aangepast. Voor R3-F1 alleen `api.py`,
 `test_analytics.py` en dit verslag. Voor R4-F1 ook alleen `api.py`, `test_analytics.py` en dit
 verslag. Voor R5-F1 `api.py`, `valuation.py`, `test_analytics.py` en dit verslag. Voor R6-F1
-dezelfde vier; in `valuation.py` wijzigde alleen de toelichting bij `koersverschil`. De
-specificatie heeft nog dezelfde SHA-256 en telt 9.694 bytes.
+dezelfde vier; in `valuation.py` wijzigde alleen de toelichting bij `koersverschil`. Voor R8
+`api.py`, `contracts.py`, `projection.py` en `valuation.py` (oude zoekcode verwijderd),
+`test_analytics.py` en dit verslag.
 
 ## Uitgevoerde controles
 
 | Commando | Resultaat | Log |
 |---|---|---|
-| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 58 geslaagd op de R6-F1-wijziging | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
-| `sh scripts/check.sh` | Exit 0 op checkpoint 194ea169: 504 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd. Daarna niet opnieuw gedraaid; de server draait dit in de lus | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
-| `ruff check`, `ruff format --check` en `mypy` op `src/aimm/analytics` en `tests/test_analytics.py` | Exit 0 op de R6-F1-wijziging | Terminaluitvoer, geen log |
-| `cd backend && uv run --locked lint-imports --no-cache` | Exit 0 op de R6-F1-wijziging, 12 contracten gehouden | Terminaluitvoer, geen log |
-| `PYTHONPATH=<kopie van checkpoint 38fad5dc>/backend/src uv run --locked pytest -q tests/test_analytics.py -k omgekeerde` | Exit 1: 3 gefaald (R6-F1 en de twee gevallen op 0%), 6 geslaagd. Dit toont dat de nieuwe test en de testhulp het checkpoint afkeuren | Terminaluitvoer, geen log |
+| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py` | Exit 0, 59 geslaagd op de R8-wijziging | [Rekentests](../../../../artifacts/06-rekenkern-pytest.log) |
+| `sh scripts/check.sh` | Exit 0 op de R8-wijziging: 508 unit-tests geslaagd, 12 importcontracten gehouden, frontendcontroles en API-typen geslaagd | [Laag 1](../../../../artifacts/06-rekenkern-check.log) |
+| `ruff check`, `ruff format --check` en `mypy` op `src/aimm/analytics` en `tests/test_analytics.py` | Exit 0 op de R8-wijziging | Terminaluitvoer, geen log |
+| `PYTHONPATH=<kopie van checkpoint 950ab330>/backend/src uv run --locked pytest -q tests/test_analytics.py -k omgekeerde` | Exit 1: 9 gefaald, 1 geslaagd; elk falen begint bij het ontbrekende veld `aantal_oplossingen`. Inhoudelijk gaf de R7-F1-invoer op die kopie "geen oplossing in het interval" | Terminaluitvoer, geen log |
 | `lint-imports --no-cache --config backend/pyproject.toml` op een tijdelijke pakketkopie | Schone kopie exit 0. De drie type-imports uit R2-F2 en de runtime-klokimport in `contracts.py` geven elk exit 1; zie Importproef R2-F2. | [Importproef](../../../../artifacts/06-rekenkern-importgrenzen.log) |
 | `docker compose run --build --rm test` | Exit 0, 170 PostgreSQL-integratietests geslaagd op checkpoint 194ea169; daarna niet opnieuw gedraaid, de server draait de integratiesuite | [Integratietests](../../../../artifacts/06-rekenkern-integration.log) |

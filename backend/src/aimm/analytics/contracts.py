@@ -298,6 +298,7 @@ class GewogenUitvoer:
 class OmgekeerdeToets:
     interval: GroeiInterval
     vaste_invoer: Invoer
+    aantal_oplossingen: int
     omzetgroei: Maat
     terugrekening: Controle | None
 

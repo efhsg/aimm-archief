@@ -1,19 +1,18 @@
 """Interne FCFE-waardering per blijvend aandeel."""
 
 from dataclasses import replace
-from decimal import MAX_PREC, Context, Decimal, localcontext
+from decimal import Decimal
 
 from aimm.analytics.contracts import (
     Controle,
     Eenheid,
     Jaarbrug,
     Maat,
-    Scenario,
     Status,
     Terminaal,
     Waardering,
 )
-from aimm.analytics.projection import EEN, NUL, Helling, controle, groeihellingen, kwalificeer
+from aimm.analytics.projection import EEN, NUL, controle, kwalificeer
 
 
 def economische_pv(ontvangsten: tuple[Decimal, ...], slot: Decimal, voet: Decimal) -> Decimal:
@@ -79,27 +78,6 @@ def fcfe_perpetuiteit(
         v0=v0,
         p_h=p_h,
     )
-
-
-def koersverschil(
-    jaren: tuple[Jaarbrug, ...], waarde: Waardering, p0: Decimal, k_e: Decimal
-) -> Decimal | None:
-    """A.8 en A.11: zoekcriterium V0 - P0, met het teken uit één vergelijking op tijdstip N."""
-    if waarde.tv.waarde is None:
-        return None
-    factor = EEN + k_e
-    aandelen = jaren[-1].eind.aandelen
-    # Opgerent naar N komt er geen disconto aan te pas: dividenden, eindwaarde, overtollige
-    # cash en aankoopprijs tellen zonder deling op. De positieve schaal
-    # aandelen * (1 + k_e)^N geldt voor elke term, dus het teken van het saldo is het teken
-    # van V0 - P0. Het dividend per aandeel is zelf al een afgerond quotiënt. Het teken
-    # wijst daarom alleen een kandidaat aan; de gewone waardering beslist (api).
-    with localcontext(Context(prec=MAX_PREC)):
-        saldo = -p0
-        for jaar in jaren:
-            saldo = saldo * factor + jaar.dividend_per_aandeel
-        saldo = saldo * aandelen + waarde.tv.waarde + waarde.overtollige_cash
-    return saldo / (aandelen * factor ** len(jaren))
 
 
 def waarderingsstatus(
@@ -172,30 +150,4 @@ def waarderingscontroles(
             economische_pv(dividenden, waarde.p_h.waarde, k_e),
             "bedrag per aandeel",
         ),
-    )
-
-
-def waardehelling(
-    scenario: Scenario,
-    jaren: tuple[Jaarbrug, ...],
-    onder: Decimal,
-    boven: Decimal,
-    k_e: Decimal,
-) -> Helling:
-    """A.11: begrens de afgeleide van V0, inclusief de geldige eindfase."""
-    dividenden, overtollig, omzet = groeihellingen(scenario, jaren, onder, boven)
-    term = scenario.terminaal
-    laatste = jaren[-1]
-    koersfactor = (
-        (EEN + term.groei)
-        * (EEN - term.groei / term.rendement_nieuw_eigen_vermogen)
-        / (term.eigenvermogenskosten - term.groei)
-    )
-    invoer = scenario.jaren[-1]
-    winstmarge = invoer.ebitmarge + invoer.sbc_ratio - term.cashbeloningsratio
-    tv = omzet.maal(winstmarge * (EEN - invoer.belastingtarief) * koersfactor)
-    slot = (tv + overtollig).maal(EEN / laatste.eind.aandelen)
-    return Helling(
-        economische_pv(tuple(d.laag for d in dividenden), slot.laag, k_e),
-        economische_pv(tuple(d.hoog for d in dividenden), slot.hoog, k_e),
     )

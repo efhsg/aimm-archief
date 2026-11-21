@@ -1,7 +1,7 @@
 """Publieke berekening voor Analytics."""
 
 from collections.abc import Callable
-from dataclasses import fields, replace
+from dataclasses import dataclass, fields, replace
 from decimal import Context, Decimal, localcontext
 
 from aimm.analytics.contracts import (
@@ -31,7 +31,6 @@ from aimm.analytics.contracts import (
 from aimm.analytics.projection import (
     EEN,
     NUL,
-    Helling,
     brugcontroles,
     controle,
     kwalificeer,
@@ -40,7 +39,6 @@ from aimm.analytics.projection import (
 )
 from aimm.analytics.returns import (
     benodigde_verkoop,
-    bisectie,
     blokkadecontroles,
     financieringsstatus,
     horizonrendement,
@@ -52,8 +50,6 @@ from aimm.analytics.returns import (
 )
 from aimm.analytics.valuation import (
     fcfe_perpetuiteit,
-    koersverschil,
-    waardehelling,
     waarderingscontroles,
     waarderingsstatus,
 )
@@ -64,6 +60,7 @@ CALCULATION_VERSION = 1
 _CONTRACTVERSIE = "2.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
+_ROOSTERSTAP = Decimal(".005")
 
 
 def _decimaal(pad: str, waarde: Decimal) -> None:
@@ -397,152 +394,97 @@ def _groeivariant(scenario: Scenario, groei: Decimal) -> Scenario:
 
 
 def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> OmgekeerdeToets:
-    """A.11 en A.13: zoek een groei en bevestig haar met de gewone waardering van bereken."""
+    """A.11 en A.13: doorloop het rooster, halveer bij tekenwissels en bevestig elke kandidaat."""
     interval = invoer.zoekinterval
-    koers = +invoer.p0
-    resolutie = koers.next_plus() - koers
-    # Op rekenprecisie p stapelt de afronding van jaarbrug, TV en disconto zich op tot meer
-    # dan één stap van P0. Op 2p blijft die opgestapelde fout vele ordes onder één stap van
-    # P0 op precisie p. Daarom loopt het zoeken op 2p: k_e uit CAPM, de geldige zoekgrenzen
-    # en de koersvergelijking. Het zoeken levert alleen een kandidaat.
-    with localcontext() as context:
-        context.prec *= 2
-        groei = _zoek_groei(invoer, basis, _kapitaalkosten(invoer), resolutie)
-    if groei is not None:
-        # Eén regel beslist of de kandidaat een oplossing is: de gewone waardering, op de
-        # route en precisie van elk scenario, geeft bij die groei een geldige eindfase (A.7)
-        # en dus een V0, en die V0 sluit binnen de tolerantie van A.13 aan op P0.
+
+    def punt(groei: Decimal) -> _Punt:
+        # Elk punt gebruikt de gewone waardering van bereken; zonder geldige eindfase (A.7)
+        # is er geen V0 en dus geen verschil.
         _, pad, waarde = _economisch_scenario(invoer, _groeivariant(basis, groei), k_e)
-        if waarde.v0.waarde is not None:
-            terugrekening = controle(
-                "V0 bij opgeloste groei", invoer.p0, waarde.v0.waarde, "bedrag per aandeel"
-            )
-            if terugrekening.status == "geslaagd":
-                status, redenen = financieringsstatus(pad)
-                return OmgekeerdeToets(
-                    interval=interval,
-                    vaste_invoer=invoer,
-                    omzetgroei=kwalificeer(Maat(groei, "bruikbaar", ()), status, redenen),
-                    terugrekening=terugrekening,
-                )
+        v0 = waarde.v0.waarde
+        if v0 is None:
+            return _Punt(groei, None, pad, None)
+        terugrekening = controle("V0 bij opgeloste groei", invoer.p0, v0, "bedrag per aandeel")
+        return _Punt(groei, v0 - invoer.p0, pad, terugrekening)
+
+    groeien = []
+    groei = interval.ondergrens
+    while groei < interval.bovengrens:
+        groeien.append(groei)
+        groei += _ROOSTERSTAP
+    groeien.append(interval.bovengrens)
+    rooster = [punt(groei) for groei in groeien]
+
+    oplossingen = {p.groei: p for p in rooster if p.bevestigd}
+    for index in range(1, len(rooster)):
+        laag, hoog = rooster[index - 1], rooster[index]
+        # Een bevestigd roosterpunt is zelf het nulpunt van een tekenwissel ernaast.
+        if laag.bevestigd or hoog.bevestigd or not _tekenwissel(laag, hoog):
+            continue
+        kandidaat = _halveer(laag, hoog, punt)
+        if kandidaat is not None and kandidaat.bevestigd:
+            oplossingen[kandidaat.groei] = kandidaat
+
+    if not oplossingen:
+        return OmgekeerdeToets(
+            interval=interval,
+            vaste_invoer=invoer,
+            aantal_oplossingen=0,
+            omzetgroei=Maat(None, "onbeschikbaar", ("geen oplossing in het interval",)),
+            terugrekening=None,
+        )
+    oplossing = oplossingen[min(oplossingen)]
+    status, redenen = financieringsstatus(oplossing.pad)
     return OmgekeerdeToets(
         interval=interval,
         vaste_invoer=invoer,
-        omzetgroei=Maat(None, "onbeschikbaar", ("geen oplossing in het interval",)),
-        terugrekening=None,
+        aantal_oplossingen=len(oplossingen),
+        omzetgroei=kwalificeer(Maat(oplossing.groei, "bruikbaar", ()), status, redenen),
+        terugrekening=oplossing.terugrekening,
     )
 
 
-def _geldige_grens(
-    ongeldig: Decimal,
-    geldig: Decimal,
-    verschil: Callable[[Decimal], Decimal | None],
-) -> Decimal:
-    """A.7 en A.11: beperk het zoekinterval tot een positieve terminale winst."""
-    # Eindomzet is monotoon in de uniforme groei. Winst is daarop lineair vóór belasting,
-    # met vaste eindschuld. Daardoor is het geldige deel van het interval aaneengesloten.
+@dataclass(frozen=True, slots=True)
+class _Punt:
+    """A.11: de gewone waardering bij één uniforme groei."""
+
+    groei: Decimal
+    verschil: Decimal | None
+    pad: tuple[Liquiditeit, ...]
+    terugrekening: Controle | None
+
+    @property
+    def bevestigd(self) -> bool:
+        """A.7 en A.13: geldige eindfase en |V0 - P0| binnen de tolerantie."""
+        return self.terugrekening is not None and self.terugrekening.status == "geslaagd"
+
+
+def _tekenwissel(laag: _Punt, hoog: _Punt) -> bool:
+    """A.11: beide eindfasen geldig en V0 - P0 wisselt strikt van teken."""
+    if not laag.verschil or not hoog.verschil:
+        return False
+    return laag.verschil.is_signed() != hoog.verschil.is_signed()
+
+
+def _halveer(laag: _Punt, hoog: _Punt, punt: Callable[[Decimal], _Punt]) -> _Punt | None:
+    """A.11: halveer een tekenwissel van V0 - P0 tot op rekenprecisie."""
+    beste: _Punt | None = None
     while True:
-        midden = geldig + (ongeldig - geldig) / 2
-        if midden in (geldig, ongeldig):
-            return geldig
-        if verschil(midden) is None:
-            ongeldig = midden
+        groei = laag.groei + (hoog.groei - laag.groei) / 2
+        if groei in (laag.groei, hoog.groei):
+            return beste
+        midden = punt(groei)
+        if midden.verschil is None:
+            # Zonder geldige eindfase op het midden is hier geen kandidaat.
+            return None
+        if beste is None or abs(midden.verschil) <= abs(beste.verschil or NUL):
+            beste = midden
+        if not midden.verschil:
+            return beste
+        if _tekenwissel(laag, midden):
+            hoog = midden
         else:
-            geldig = midden
-
-
-def _zoek_groei(
-    invoer: Invoer, basis: Scenario, k_e: Decimal, resolutie: Decimal
-) -> Decimal | None:
-    """A.11: zoek een koersoplossing op het geldige deel van het opgegeven interval."""
-
-    def waardeverschil(groei: Decimal) -> tuple[Decimal | None, tuple[Jaarbrug, ...]]:
-        variant = _groeivariant(basis, groei)
-        jaren = projecteer(invoer.opening, variant, invoer.methode.uitkeringsbasis)
-        waarde = fcfe_perpetuiteit(jaren, basis.terminaal, basis.bufferpad[-1], invoer.h, k_e)
-        return koersverschil(jaren, waarde, invoer.p0, k_e), jaren
-
-    def verschil(groei: Decimal) -> Decimal | None:
-        return waardeverschil(groei)[0]
-
-    def helling(jaren: tuple[Jaarbrug, ...], laag: Decimal, hoog: Decimal) -> Helling:
-        return waardehelling(basis, jaren, laag, hoog, k_e)
-
-    laag, hoog = invoer.zoekinterval.ondergrens, invoer.zoekinterval.bovengrens
-    laag_geldig = verschil(laag) is not None
-    hoog_geldig = verschil(hoog) is not None
-    if not laag_geldig and not hoog_geldig:
-        return None
-    if not laag_geldig:
-        laag = _geldige_grens(laag, hoog, verschil)
-    if not hoog_geldig:
-        hoog = _geldige_grens(hoog, laag, verschil)
-
-    def grensverschil(groei: Decimal, opgegeven: bool) -> Decimal:
-        verschil = waardeverschil(groei)[0]
-        if verschil is None:
-            raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
-        # Een opgegeven intervalgrens is gesloten: een verschil binnen één stap van P0 op
-        # precisie p is V0 = P0. Elk ander punt, ook het laatste geldige naast NI_norm = 0
-        # (A.7), telt met het teken van dezelfde koersvergelijking als het zoeken.
-        if opgegeven and abs(verschil) <= resolutie:
-            return NUL
-        return verschil
-
-    return _zoek_nulpunt(
-        (laag, grensverschil(laag, laag_geldig)),
-        (hoog, grensverschil(hoog, hoog_geldig)),
-        waardeverschil,
-        helling,
-    )
-
-
-def _zoek_nulpunt(
-    ondergrens: tuple[Decimal, Decimal],
-    bovengrens: tuple[Decimal, Decimal],
-    waardeverschil: Callable[[Decimal], tuple[Decimal | None, tuple[Jaarbrug, ...]]],
-    helling: Callable[[tuple[Jaarbrug, ...], Decimal, Decimal], Helling],
-) -> Decimal | None:
-    """A.11: grens deelintervallen af met de maximale waardeverandering, ook bij raakpunten."""
-    laag, v_laag = ondergrens
-    hoog, v_hoog = bovengrens
-
-    def verschil(punt: Decimal) -> Decimal:
-        resultaat, _ = waardeverschil(punt)
-        if resultaat is None:
-            raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
-        return resultaat
-
-    def teken_wisselt(a: Decimal, b: Decimal) -> bool:
-        return bool(a) and bool(b) and a.is_signed() != b.is_signed()
-
-    intervallen = [(laag, hoog, v_laag, v_hoog)]
-    while intervallen:
-        onder, boven, v_onder, v_boven = intervallen.pop()
-        if v_onder == NUL:
-            return onder
-        if v_boven == NUL:
-            return boven
-        if teken_wisselt(v_onder, v_boven):
-            return bisectie(verschil, onder, boven, v_onder, v_boven)
-        midden = onder + (boven - onder) / 2
-        if midden in (onder, boven):
-            continue
-        v_midden, jaren = waardeverschil(midden)
-        if v_midden is None:
-            raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
-        if v_midden == NUL:
-            return midden
-        if teken_wisselt(v_onder, v_midden):
-            return bisectie(verschil, onder, midden, v_onder, v_midden)
-        afgeleide = helling(jaren, onder, boven)
-        straal = max(midden - onder, boven - midden)
-        if afgeleide.laag >= NUL or afgeleide.hoog <= NUL:
-            continue
-        if abs(v_midden) > afgeleide.bereik(straal):
-            continue
-        intervallen.extend(((midden, boven, v_midden, v_boven), (onder, midden, v_onder, v_midden)))
-    return None
+            laag = midden
 
 
 def bereken(invoer: Invoer) -> Uitvoer:

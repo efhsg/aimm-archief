@@ -133,6 +133,7 @@ def _omgekeerde_toets(invoer: Invoer) -> OmgekeerdeToets:
     # groei een geldige eindfase (A.7) en dus een V0 geeft, binnen de A.13-tolerantie van P0.
     toets = bereken(invoer).omgekeerde_toets
     groei = toets.omzetgroei.waarde
+    assert (toets.aantal_oplossingen > 0) == (groei is not None)
     if groei is not None:
         gewoon = _basis_bij_groei(invoer, groei).waardering
         assert gewoon.ni_norm > NUL
@@ -682,6 +683,8 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
     invoer = replace(invoer, opening=replace(OPENING, werkkapitaal=D(10)), p0=koers)
     variant = _omgekeerde_toets(invoer)
     _bijna(".10", variant.omzetgroei.waarde)
+    print(f"aantal bevestigde oplossingen: verwacht 1 | berekend {variant.aantal_oplossingen}")
+    assert variant.aantal_oplossingen == 1
     assert variant.vaste_invoer == invoer
     assert variant.interval == invoer.zoekinterval
     assert variant.terugrekening is not None
@@ -704,6 +707,7 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
     assert afwezig.omzetgroei.waarde is None
     assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
     assert afwezig.terugrekening is None
+    assert afwezig.aantal_oplossingen == 0
 
 
 def test_omgekeerde_toets_vindt_raakpunt_binnen_interval() -> None:
@@ -770,29 +774,31 @@ def test_omgekeerde_toets_vindt_bovengrens_bij_afrondingsruis(
     _bijna("50", toets.terugrekening.berekend)
     assert toets.terugrekening.status == "geslaagd"
 
-    # Een werkelijk koersverschil, ook binnen de A.13-aansluittolerantie, is geen grensruis.
-    afwezig = _omgekeerde_toets(replace(invoer, p0=D("50.00000001")))
-    print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei.redenen}")
-    assert afwezig.omzetgroei.waarde is None
-    assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
-    assert afwezig.terugrekening is None
+    assert toets.aantal_oplossingen == 1
+
+    # R8-F2: |V0 - P0| = 0,00000001 ligt binnen de A.13-tolerantie 1e-8 * 50,00000001.
+    grens = _omgekeerde_toets(replace(invoer, p0=D("50.00000001")))
+    print(f"P0 50,00000001: verwacht 0% | berekend {grens.omzetgroei.waarde}")
+    assert grens.omzetgroei.waarde == interval.bovengrens
+    assert grens.aantal_oplossingen == 1
+    assert grens.terugrekening is not None
+    _bijna("50", grens.terugrekening.berekend)
 
 
 def test_omgekeerde_toets_begint_pas_bij_geldige_eindfase() -> None:
-    # Winst 10(1 + groei) - 11 door rente over de vaste eindschuld.
+    # Winst 10(1 + groei) - 11 door rente over de vaste eindschuld, nul bij groei 10%.
     # V0 = (100(1 + groei) - 110) / 1,10 zolang de terminale winst positief is.
+    # Roosterpunten 0% tot en met 10% tellen niet; 11% geeft V0 0,909 en 11,5% 1,364,
+    # dus V0 = 1 bij 100(1 + groei) = 111,1, groei 11,1%.
     jaar = replace(JAAR, schuldrentevoet=D(".10"), cashcorrectie=D(11))
     invoer = _invoer(jaren=(jaar,))
-    variant = bereken(
-        replace(
-            invoer,
-            p0=D(".10"),
-            opening=replace(OPENING, bruto_schuld=D(110)),
-        )
-    ).omgekeerde_toets
+    variant = _omgekeerde_toets(
+        replace(invoer, p0=EEN, opening=replace(OPENING, bruto_schuld=D(110)))
+    )
     assert variant.terugrekening is not None
-    _bijna(".1011", variant.omzetgroei.waarde)
-    _bijna(".10", variant.terugrekening.berekend)
+    _bijna(".111", variant.omzetgroei.waarde)
+    _bijna("1", variant.terugrekening.berekend)
+    assert variant.aantal_oplossingen == 1
 
 
 def test_omgekeerde_toets_vindt_oplossing_naast_grens_van_geldige_eindfase() -> None:
@@ -855,6 +861,7 @@ def test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing() -> 
     assert afwezig.omzetgroei.waarde is None
     assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
     assert afwezig.terugrekening is None
+    assert afwezig.aantal_oplossingen == 0
 
     toets = _omgekeerde_toets(replace(invoer, p0=D(2)))
     _bijna(D("3.11") / 12, toets.omzetgroei.waarde)
@@ -891,6 +898,7 @@ def test_omgekeerde_toets_vergelijkt_exact_naast_open_grens_van_eindfase() -> No
     assert afwezig.omzetgroei.waarde is None
     assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
     assert afwezig.terugrekening is None
+    assert afwezig.aantal_oplossingen == 0
 
     koers = D("133.41216") / D("1.331")
     toets = _omgekeerde_toets(replace(invoer, p0=koers))
@@ -937,6 +945,7 @@ def test_omgekeerde_toets_verwerpt_groei_zonder_geldige_gewone_waardering() -> N
     assert afwezig.omzetgroei.waarde is None
     assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
     assert afwezig.terugrekening is None
+    assert afwezig.aantal_oplossingen == 0
 
     koers = D("363.204") / D("3.63")
     toets = _omgekeerde_toets(replace(invoer, p0=koers))
@@ -952,3 +961,51 @@ def test_omgekeerde_toets_verwerpt_groei_zonder_geldige_gewone_waardering() -> N
     _bijna("0.0204", basis.waardering.ni_norm)
     _bijna("0.204", basis.waardering.tv.waarde)
     _bijna(koers, basis.waardering.v0.waarde)
+
+
+def test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat() -> None:
+    # R7-F1: drie aandelen, schuldrente 0,25 per jaar, x = 1 + groei. Jaar 1: EBIT 1,24x,
+    # capex 0,16x en correctie 98,9, dus vrije cash 98,65 + 1,08x. Jaar 2: EBIT 0,16x²,
+    # capex 2,2x² en correctie 256,4375, dus 256,1875 - 2,04x². NI_norm = 0,16x² - 0,25
+    # (open grens bij 25%), TV = 1,6x² - 2,5. Op tijdstip 2 met 3 * 1,21 = 3,63:
+    # V0 = 100 + (1,188(x - 1,25) - 0,44(x² - 1,5625)) / 3,63
+    #    = 100 + (x - 1,25)(0,638 - 0,44x) / 3,63.
+    # V0 nadert 100 van boven bij de open grens en is 100 bij 45%; daar NI_norm 0,0864.
+    jaren = (
+        replace(
+            JAAR,
+            ebitmarge=D(".0124"),
+            capexratio=D(".0016"),
+            schuldrentevoet=D(".10"),
+            cashcorrectie=D("98.9"),
+        ),
+        replace(
+            JAAR,
+            ebitmarge=D(".0016"),
+            capexratio=D(".022"),
+            schuldrentevoet=D(".10"),
+            cashcorrectie=D("256.4375"),
+        ),
+    )
+    invoer = replace(
+        _invoer(jaren=jaren, basis="capaciteit"),
+        p0=D(100),
+        opening=replace(OPENING, aandelen=D(3), bruto_schuld=D("2.50")),
+        zoekinterval=GroeiInterval(ondergrens=D("-.20"), bovengrens=D(".50")),
+    )
+    toets = _omgekeerde_toets(invoer)
+    assert toets.terugrekening is not None
+    print(
+        f"R7-F1: verwacht 45% en 100 | berekend {toets.omzetgroei.waarde} en "
+        f"{toets.terugrekening.berekend}, {toets.aantal_oplossingen} oplossing"
+    )
+    _bijna(".45", toets.omzetgroei.waarde)
+    assert toets.aantal_oplossingen == 1
+    _bijna("100", toets.terugrekening.berekend)
+
+    basis = _basis_bij_groei(invoer, D(".45"))
+    _bijna("0.0864", basis.waardering.ni_norm)
+    _bijna("0.864", basis.waardering.tv.waarde)
+    _bijna("100", basis.waardering.v0.waarde)
+    # Bij 30%: (0,05 * 0,066) / 3,63 boven 100.
+    _bijna(D(100) + D(".0033") / D("3.63"), _basis_bij_groei(invoer, D(".30")).waardering.v0.waarde)
