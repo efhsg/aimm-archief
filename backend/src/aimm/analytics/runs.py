@@ -119,19 +119,25 @@ def _met_herkomst(pad: str, velden: Document, herkomst: Document) -> Json:
 
 
 def invoerverschillen(ouder: Run, variant: Run) -> tuple[Verschil, ...]:
+    oude_methode = _herkomst(ouder).get("methode")
+    nieuwe_methode = _herkomst(variant).get("methode")
     oude_herkomst = _veldherkomst(_herkomst(ouder))
     nieuwe_herkomst = _veldherkomst(_herkomst(variant))
     gebundeld = _bundels(oude_herkomst.keys() | nieuwe_herkomst.keys())
     oud = _velden(_waarden(ouder.opgeloste_invoer), gebundeld)
     nieuw = _velden(_waarden(variant.opgeloste_invoer), gebundeld)
-    return tuple(
+    velden = [
         Verschil(
             pad, _met_herkomst(pad, oud, oude_herkomst), _met_herkomst(pad, nieuw, nieuwe_herkomst)
         )
         for pad in sorted(oud.keys() | nieuw.keys())
         if oud.get(pad, _ONTBREEKT) != nieuw.get(pad, _ONTBREEKT)
         or oude_herkomst.get(pad) != nieuwe_herkomst.get(pad)
-    )
+    ]
+    # De reden op methode is een eigen verschil; ze verklaart geen veld eronder.
+    if oude_methode != nieuwe_methode:
+        velden.append(Verschil("methode", oude_methode, nieuwe_methode))
+    return tuple(sorted(velden, key=lambda verschil: verschil.pad))
 
 
 def _uitvoerverschillen(oud: Json, nieuw: Json, pad: str = "") -> Iterator[Verschil]:
