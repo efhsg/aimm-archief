@@ -11,7 +11,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, Engine, create_engine, text
 
 _TEST_IDENTITY = ("aimm_test", "aimm_test")  # (database, gebruiker)
-_SCHEMAS = ["securities", "backup", "evidence", "equity_intelligence"]
+_SCHEMAS = ["securities", "backup", "evidence", "equity_intelligence", "analytics"]
 
 # Databases waarin sinds de laatste opbouw een test met de marker `schema_wijziging` liep.
 _schema_changed: set[str] = set()

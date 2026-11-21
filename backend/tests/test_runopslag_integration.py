@@ -1,0 +1,402 @@
+"""Runopslag, herhaling en varianten via de CLI en echte PostgreSQL-rechten."""
+
+import io
+import socket
+import sys
+from collections.abc import Callable, Iterator
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import ProgrammingError
+from test_evidence_integration import _import as import_market
+from test_keuze_snapshot_integration import (
+    _NOW,
+    _chosen,
+    _setup,
+    client,
+    runtime,
+)
+from test_security_delete_integration import _execute
+from test_security_identity import ASML
+from test_waarneming_integration import _app_url, _cli, _scalar, _security
+
+from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
+from aimm.analytics.run_contracts import Document
+from aimm.analytics.runs import json_tekst, lees_document
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import Settings
+from aimm.evidence.contracts import Snapshot
+
+__all__ = ("client", "runtime")
+
+pytestmark = pytest.mark.integration
+_AANNAMES = Path(__file__).parent / "fixtures/analytics-aannamebestand.json"
+type Analyse = Callable[..., tuple[int, str, str]]
+
+
+@pytest.fixture
+def analyse(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> Analyse:
+    def opdracht(*args: str, aannames: Document | None = None) -> tuple[int, str, str]:
+        if aannames is not None:
+            monkeypatch.setattr(sys, "stdin", io.StringIO(json_tekst(aannames, behoud_schaal=True)))
+        return _cli(runtime, capsys, "analyse", *args)
+
+    return opdracht
+
+
+@pytest.fixture
+def app_runtime(test_database_url: str, tmp_path: Path) -> Iterator[Runtime]:
+    runtime = Runtime(Settings(database_url=_app_url(test_database_url), documents_dir=tmp_path))
+    yield runtime
+    runtime.dispose()
+
+
+def _aannames() -> Document:
+    return lees_document(_AANNAMES.read_text())
+
+
+def _snapshot(runtime: Runtime, effect: UUID, dag: date = date(2026, 11, 3)) -> Snapshot:
+    return use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, dag, _NOW).snapshot
+
+
+def _geslaagd(resultaat: tuple[int, str, str]) -> str:
+    status, uitvoer, fout = resultaat
+    assert status == 0, fout or uitvoer
+    return uitvoer
+
+
+def _nieuwe_run(analyse: Analyse, snapshot: Snapshot, effect: UUID, aannames: Document) -> str:
+    return _geslaagd(
+        analyse("run", "--effect", str(effect), "--snapshot", str(snapshot.id), aannames=aannames)
+    ).split()[1]
+
+
+def _variant(analyse: Analyse, ouder: str, aannames: Document, *args: str) -> str:
+    return _geslaagd(analyse("variant", ouder, *args, aannames=aannames)).split()[1]
+
+
+def _rij(url: str, run: str) -> object:
+    query = f"SELECT r::text FROM analytics.runs r WHERE id = '{UUID(run)}'"  # noqa: S608
+    return _scalar(url, query)
+
+
+def _marge(aannames: Document, *, met_reden: bool = True) -> None:
+    scenarios = aannames["scenarios"]
+    assert isinstance(scenarios, list)
+    basis = next(s for s in scenarios if isinstance(s, dict) and s["rol"] == "basis")
+    assert isinstance(basis, dict)
+    jaren = basis["jaren"]
+    assert isinstance(jaren, list) and isinstance(jaren[2], dict)
+    jaren[2]["ebitmarge"] = (
+        {"waarde": ".15", "reden": "Lagere bedrijfskosten"} if met_reden else ".15"
+    )
+
+
+def test_herhaal_en_rechten(
+    runtime: Runtime, app_runtime: Runtime, test_database_url: str, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    snapshot = _snapshot(runtime, effect)
+    made = use_cases.analyse_run(
+        app_runtime.dossier, _aannames(), effect_id=effect, snapshot_id=snapshot.id
+    )
+    run = str(made.run.id)
+    voor = _rij(test_database_url, run)
+    assert "0 verschillen" in _geslaagd(analyse("herhaal", run))
+    assert _rij(test_database_url, run) == voor
+
+    for sql in (
+        "UPDATE analytics.runs SET calculation_version = 99",
+        "DELETE FROM analytics.runs",
+        f"SELECT analytics.delete_dossier('{effect}')",
+    ):
+        with pytest.raises(ProgrammingError) as geweigerd:
+            _execute(_app_url(test_database_url), sql)
+        assert getattr(geweigerd.value.orig, "sqlstate", None) == "42501"
+    assert _rij(test_database_url, run) == voor
+
+    _execute(
+        test_database_url,
+        """UPDATE analytics.runs SET output =
+            jsonb_set(output, '{gewogen,irr,waarde}', '0.259921050'::jsonb)""",
+    )
+    assert "0 verschillen" in _geslaagd(analyse("herhaal", run))
+    _execute(
+        test_database_url,
+        """UPDATE analytics.runs SET output =
+            jsonb_set(jsonb_set(jsonb_set(output, '{gewogen,irr,waarde}', '0.3'::jsonb),
+                '{gewogen,irr,status}', '"gewijzigd"'::jsonb),
+                '{omgekeerde_toets,vaste_invoer,peildatum,dag}', '20'::jsonb)""",
+    )
+    status, uitvoer, _ = analyse("herhaal", run)
+    assert status == 1 and "3 verschillen" in uitvoer
+    assert "gewogen.irr.waarde" in uitvoer and "gewogen.irr.status" in uitvoer
+    assert "omgekeerde_toets.vaste_invoer.peildatum.dag" in uitvoer
+
+    _execute(test_database_url, "UPDATE analytics.runs SET calculation_version = 99")
+    status, _, fout = analyse("herhaal", run)
+    assert status == 1 and "Opgeslagen rekenversie 99" in fout
+    assert f"huidige rekenversie {CALCULATION_VERSION}" in fout
+    assert f"contractversie {CONTRACTVERSIE}" in fout
+
+
+def test_varianten_en_identiteit(
+    runtime: Runtime, test_database_url: str, analyse: Analyse, capsys: pytest.CaptureFixture[str]
+) -> None:
+    effect = _security(runtime)
+    snapshot = _snapshot(runtime, effect)
+    aannames = _aannames()
+    ouder = _nieuwe_run(analyse, snapshot, effect, aannames)
+    voor = _rij(test_database_url, ouder)
+    assert (
+        _geslaagd(
+            analyse(
+                "run", "--effect", str(effect), "--snapshot", str(snapshot.id), aannames=aannames
+            )
+        ).strip()
+        == f"Run {ouder} (bestaand)"
+    )
+    tweede = _snapshot(runtime, effect, date(2026, 11, 4))
+    ouder_twee = _nieuwe_run(analyse, tweede, effect, aannames)
+    assert ouder_twee != ouder
+
+    _marge(aannames)
+    variant = _variant(analyse, ouder, aannames)
+    variant_twee = _variant(analyse, ouder_twee, aannames, "--snapshot", str(snapshot.id))
+    assert variant != variant_twee
+    for kind, verwacht in ((variant, ouder), (variant_twee, ouder_twee)):
+        query = f"SELECT parent_id FROM analytics.runs WHERE id = '{UUID(kind)}'"  # noqa: S608
+        assert _scalar(test_database_url, query) == UUID(verwacht)
+    toon = _geslaagd(analyse("toon", variant))
+    assert _wijzigingen(toon) == [
+        '  scenarios[basis].jaren[3].ebitmarge · oud {"waarde":0.1}'
+        ' · nieuw {"reden":"Lagere bedrijfskosten","waarde":0.15}'
+    ]
+    toon_ouder = _geslaagd(analyse("toon", ouder))
+    with capsys.disabled():
+        print(toon_ouder, toon, sep="\n")
+
+    aannames = _aannames()
+    methode = aannames["methode"]
+    assert isinstance(methode, dict)
+    methode["uitkeringsbasis"] = {"waarde": "capaciteit", "reden": "Toets uitkeringsruimte"}
+    methode_run = _variant(analyse, ouder, aannames)
+    assert [
+        regel.split(" · ")[0] for regel in _wijzigingen(_geslaagd(analyse("toon", methode_run)))
+    ] == ["  methode.uitkeringsbasis"]
+    del methode["uitkeringsbasis"]
+    status, _, fout = analyse(
+        "run", "--effect", str(effect), "--snapshot", str(snapshot.id), aannames=aannames
+    )
+    assert status == 1 and "methode.uitkeringsbasis" in fout
+
+    aannames = _aannames()
+    _marge(aannames, met_reden=False)
+    status, _, fout = analyse("variant", ouder, aannames=aannames)
+    assert status == 1 and "scenarios[basis].jaren[3].ebitmarge" in fout
+    assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 5
+
+    aannames = _aannames()
+    aannames["beslissende_lacunes"] = {
+        "waarde": ["Kredietvoorwaarden ontbreken"],
+        "reden": "Convenanten opvragen",
+    }
+    geblokkeerd = _variant(analyse, ouder, aannames)
+    toon_geblokkeerd = _geslaagd(analyse("toon", geblokkeerd))
+    grensregels = [regel for regel in toon_geblokkeerd.splitlines() if "Gewogen koopgrens" in regel]
+    assert len(grensregels) == 2
+    assert all(
+        "geblokkeerd" in regel and "Kredietvoorwaarden ontbreken" in regel for regel in grensregels
+    )
+    assert '"waarde"' not in grensregels[0] and '"verschil"' not in grensregels[1]
+    aannames["beslissende_lacunes"] = {"waarde": [], "reden": "Convenanten zijn vastgesteld"}
+    vrijgegeven = _variant(analyse, geblokkeerd, aannames)
+    wijziging = _wijzigingen(_geslaagd(analyse("toon", vrijgegeven)))
+    assert wijziging == [
+        '  beslissende_lacunes · oud {"reden":"Convenanten opvragen",'
+        '"waarde":["Kredietvoorwaarden ontbreken"]}'
+        ' · nieuw {"reden":"Convenanten zijn vastgesteld","waarde":[]}'
+    ]
+    assert _rij(test_database_url, ouder) == voor
+
+
+def test_herhaal_behoudt_decimale_schaal_in_redenen(
+    runtime: Runtime, test_database_url: str, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    snapshot = _snapshot(runtime, effect)
+    aannames = _aannames()
+    opening, scenarios = aannames["opening"], aannames["scenarios"]
+    assert isinstance(opening, dict) and isinstance(scenarios, list)
+    cash = opening["cash"]
+    assert isinstance(cash, dict)
+    cash["waarde"] = Decimal("0.00")
+    for scenario in scenarios:
+        assert isinstance(scenario, dict)
+        bufferpad = scenario["bufferpad"]
+        assert isinstance(bufferpad, list)
+        bufferpad[0] = Decimal("1.00")
+
+    run = _nieuwe_run(analyse, snapshot, effect, aannames)
+    voor = _rij(test_database_url, run)
+    assert "Opening: buffertekort van 1.00." in _geslaagd(analyse("toon", run))
+    assert f"Run {run}: 0 verschillen" == _geslaagd(analyse("herhaal", run)).strip()
+    cash["waarde"] = 0
+    assert (
+        _geslaagd(
+            analyse(
+                "run", "--effect", str(effect), "--snapshot", str(snapshot.id), aannames=aannames
+            )
+        ).strip()
+        == f"Run {run} (bestaand)"
+    )
+    assert _rij(test_database_url, run) == voor
+    assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 1
+
+    _execute(
+        test_database_url,
+        """UPDATE analytics.runs SET output = jsonb_set(output, '{gewogen,koopgrens,redenen,0}',
+            to_jsonb(replace(output #>> '{gewogen,koopgrens,redenen,0}', '1.00', '1')))""",
+    )
+    status, uitvoer, _ = analyse("herhaal", run)
+    assert status == 1 and "1 verschillen" in uitvoer
+    assert "gewogen.koopgrens.redenen[0]" in uitvoer
+
+
+@pytest.mark.parametrize("met_veldreden", [False, True])
+def test_omhulde_methodewissel(
+    runtime: Runtime, test_database_url: str, analyse: Analyse, met_veldreden: bool
+) -> None:
+    effect = _security(runtime)
+    aannames = _aannames()
+    methode = aannames["methode"]
+    assert isinstance(methode, dict)
+    aannames["methode"] = {"waarde": methode, "reden": "Expliciete methodekeuze"}
+    ouder = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, aannames)
+
+    if not met_veldreden:
+        methode["uitkeringsbasis"] = "capaciteit"
+        status, _, fout = analyse("variant", ouder, aannames=aannames)
+        assert status == 1 and "methode.uitkeringsbasis" in fout
+        assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 1
+        return
+
+    methode["uitkeringsbasis"] = {"waarde": "capaciteit", "reden": "Toets uitkeringsruimte"}
+
+    variant = _variant(analyse, ouder, aannames)
+    assert _wijzigingen(_geslaagd(analyse("toon", variant))) == [
+        '  methode.uitkeringsbasis · oud {"waarde":"beleid"}'
+        ' · nieuw {"reden":"Toets uitkeringsruimte","waarde":"capaciteit"}'
+    ]
+
+
+def test_omhuld_basisscenario_bewaart_ebitmargereden(
+    runtime: Runtime, test_database_url: str, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    aannames = _aannames()
+    ouder = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, aannames)
+    _marge(aannames)
+    scenarios = aannames["scenarios"]
+    assert isinstance(scenarios, list)
+    scenarios[2] = {"waarde": scenarios[2], "reden": "Basisscenario als vertrekpunt"}
+
+    variant = _variant(analyse, ouder, aannames)
+    pad = "scenarios[basis].jaren[3].ebitmarge"
+    query = f"""SELECT resolved_input -> 'herkomst' -> '{pad}' ->> 'reden'
+                FROM analytics.runs WHERE id = '{UUID(variant)}'"""  # noqa: S608
+    assert _scalar(test_database_url, query) == "Lagere bedrijfskosten"
+    assert _wijzigingen(_geslaagd(analyse("toon", variant))) == [
+        f'  {pad} · oud {{"waarde":0.1}} · nieuw {{"reden":"Lagere bedrijfskosten","waarde":0.15}}'
+    ]
+
+
+def _wijzigingen(toon: str) -> list[str]:
+    deel = toon.split("Gewijzigde opgeloste invoer\n")[1]
+    return deel.split("Effect van de variant", maxsplit=1)[0].splitlines()
+
+
+def test_snapshotkeuze_en_ontbrekende_verwijzingen(  # noqa: PLR0913, PLR0917 — fixtures
+    runtime: Runtime,
+    client: TestClient,
+    analyse: Analyse,
+    test_database_url: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    effect, fake, _ = _setup(runtime, client, capsys)
+    import_market(runtime, fake, effect, "eod")
+    _chosen(runtime, capsys, effect, source="eodhd", reason="Vergelijkingsbasis leverancier")
+    oud = _snapshot(runtime, effect)
+    assert oud.completeness.deviations
+    _chosen(runtime, capsys, effect)
+    nieuw = _snapshot(runtime, effect)
+    andere_effect = _security(runtime, ASML)
+
+    def geen_netwerk(*args: object, **kwargs: object) -> None:
+        pytest.fail("Analyse opent een netwerkverbinding buiten PostgreSQL")
+
+    monkeypatch.setattr(socket.socket, "connect", geen_netwerk)
+    aannames = _aannames()
+    opening = aannames["opening"]
+    assert isinstance(opening, dict)
+    omzet: Document = {"snapshot": "netto_omzet", "periode": "2025"}
+    opening["omzet"] = omzet
+    aannames["p0"] = {"snapshot": "slotkoers", "datum": "2026-11-03"}
+    del aannames["peildatum"]
+    ouder = _nieuwe_run(analyse, oud, effect, aannames)
+    voor = _rij(test_database_url, ouder)
+    variant = _variant(analyse, ouder, aannames, "--snapshot", str(nieuw.id))
+    toon = _geslaagd(analyse("toon", variant))
+    assert "Peildatum snapshot 2026-11-03 · koersdatum P0 2026-11-02" in toon
+    assert '"vindplaats":"2026-11-02.close"' in toon
+    assert "opening.omzet 999" in toon
+    assert len(_wijzigingen(toon)) == 1 and "opening.omzet" in _wijzigingen(toon)[0]
+    assert _rij(test_database_url, ouder) == voor
+    assert use_cases.snapshot(runtime.securities, runtime.evidence, effect, oud.id) == oud
+
+    status, _, fout = analyse(
+        "run", "--effect", str(andere_effect), "--snapshot", str(nieuw.id), aannames=aannames
+    )
+    assert status == 1 and "andere onderneming" in fout
+    opening["aandelen"] = omzet
+    opening["cash"] = {"snapshot": "onbekend", "periode": "2025"}
+    opening["bruto_schuld"] = {"snapshot": "onbekende_stand", "datum": "2026-11-03"}
+    status, _, fout = analyse(
+        "run", "--effect", str(effect), "--snapshot", str(nieuw.id), aannames=aannames
+    )
+    assert status == 1 and "opening.aandelen: vereist aantal, snapshot bevat bedrag" in fout
+    assert "opening.cash:" in fout and '"snapshot":"onbekend"' in fout
+    assert "opening.bruto_schuld:" in fout and '"snapshot":"onbekende_stand"' in fout
+    assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 2
+
+
+def test_dossierverwijdering_wist_alleen_eigen_runs(
+    runtime: Runtime, app_runtime: Runtime, analyse: Analyse, test_database_url: str
+) -> None:
+    effect, andere_effect = _security(runtime), _security(runtime, ASML)
+    ouder = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames())
+    aannames = _aannames()
+    _marge(aannames)
+    _variant(analyse, ouder, aannames)
+    andere = _nieuwe_run(analyse, _snapshot(runtime, andere_effect), andere_effect, _aannames())
+    voor = _rij(test_database_url, andere)
+
+    use_cases.delete_security(
+        app_runtime.dossier,
+        app_runtime.evidence,
+        app_runtime.import_lock,
+        app_runtime.document_storage,
+        app_runtime.document_file_lock,
+        effect,
+    )
+
+    assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 1
+    assert _rij(test_database_url, andere) == voor

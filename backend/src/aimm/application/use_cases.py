@@ -19,6 +19,9 @@ from datetime import date, datetime
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from aimm.analytics.run_contracts import Document as AnalyseDocument
+from aimm.analytics.run_contracts import Json, RunMade, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.runs import Runs
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
 from aimm.equity_intelligence.api import EquityIntelligence, note_references, prepare_note
@@ -114,6 +117,7 @@ from aimm.evidence.contracts import (
     ReportsStatus,
     Snapshot,
     SnapshotMade,
+    SnapshotValue,
     SourceListings,
     WebSourceRefusedError,
     WebSourceUnavailableError,
@@ -143,15 +147,12 @@ type DocumentConfirm = Callable[[Evidence, DocumentAdded], bool]
 
 @dataclass(frozen=True, slots=True)
 class Dossier:
-    """De publieke API's van drie modules binnen één sessie en één transactie.
-
-    Alleen voor een use-case die over modules heen samen moet slagen of falen
-    (`delete_security`); elke module wist en schrijft nog steeds alleen haar eigen tabellen.
-    """
+    """De publieke API's van de dossiermodules binnen één transactie."""
 
     securities: Securities
     evidence: Evidence
     equity_intelligence: EquityIntelligence
+    analytics: Runs
 
 
 type OpenDossier = Callable[[], AbstractContextManager[Dossier]]
@@ -199,7 +200,8 @@ def delete_security(  # noqa: PLR0913, PLR0917 — transacties, slot en bestands
     """Verwijder het aandeel met zijn hele dossier; daarna de bestanden die niemand meer gebruikt.
 
     Onder het importslot (ImportBusyError als er een import loopt) en in één transactie:
-    Securities wist identifiers, noteringen, aandeel en onderneming, daarna Evidence de rijen
+    Securities wist identifiers, noteringen, aandeel en onderneming, Analytics de runs,
+    daarna Evidence de rijen
     van noteringen, aandeel en onderneming en Equity Intelligence de notities. Een onbekend aandeel
     (SecurityNotFoundError), een onderneming met nog een ander aandeel
     (CompanyHasOtherSecurityError) of een andere fout draait alles terug. Na de commit volgt
@@ -214,6 +216,7 @@ def delete_security(  # noqa: PLR0913, PLR0917 — transacties, slot en bestands
         # Securities eerst: de Evidence-functie wist alleen de scope die Securities in deze
         # transactie wiste, en de commit faalt als Evidence die niet wiste (migratie 0019).
         dossier.securities.delete_security(security.id)
+        dossier.analytics.delete_dossier(security.id)
         files = dossier.evidence.delete_dossier(
             security.company_id, security.id, tuple(listing.id for listing in security.listings)
         )
@@ -1528,6 +1531,72 @@ def snapshot(
         company_id = securities.get_security(security_id).company_id
     with open_evidence() as evidence:
         return evidence.snapshot(company_id, snapshot_id)
+
+
+def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
+    periode: AnalyseDocument | None = None
+    if waarde.period is not None:
+        periode = {
+            "kind": waarde.period.kind,
+            "label": waarde.period.label,
+            "start": waarde.period.start.isoformat(),
+            "end": waarde.period.end.isoformat(),
+        }
+    bronnen: list[Json] = [
+        {
+            "bron": bron.source,
+            "oorsprong": bron.origin,
+            "vindplaats": bron.source_path,
+            "waarde": bron.value,
+            "datum": None if bron.on_date is None else bron.on_date.isoformat(),
+        }
+        for bron in waarde.sources
+    ]
+    handelsdatums = {bron.on_date for bron in waarde.sources if bron.on_date is not None}
+    herkomst: AnalyseDocument = {
+        "eenheid": waarde.unit,
+        "valuta": waarde.currency,
+        "oorsprong": waarde.origin,
+        "bronnen": bronnen,
+    }
+    if waarde.choice_id is not None:
+        herkomst["keuze"] = str(waarde.choice_id)
+        herkomst["keuzereden"] = waarde.choice_reason
+    return SnapshotGetal(
+        waarde.concept,
+        periode,
+        waarde.on_date,
+        waarde.value,
+        waarde.unit,
+        herkomst,
+        next(iter(handelsdatums)) if len(handelsdatums) == 1 else None,
+    )
+
+
+def analyse_run(
+    open_dossier: OpenDossier,
+    aannames: AnalyseDocument,
+    *,
+    effect_id: UUID | None = None,
+    snapshot_id: UUID | None = None,
+    ouder_id: UUID | None = None,
+) -> RunMade:
+    """Lees identiteit en snapshot en bewaar de run in één transactie."""
+    with open_dossier() as dossier:
+        ouder = None if ouder_id is None else dossier.analytics.toon(ouder_id)
+        if ouder is not None:
+            effect_id = ouder.effect_id
+            snapshot_id = snapshot_id or ouder.snapshot_id
+        if effect_id is None or snapshot_id is None:
+            raise ValueError("Een run vereist een effect en snapshot")
+        security = dossier.securities.get_security(effect_id)
+        bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
+        invoer = SnapshotInvoer(
+            bron.id,
+            bron.reference_date,
+            tuple(_analysewaarde(waarde) for waarde in bron.values),
+        )
+        return dossier.analytics.maak(security.id, invoer, aannames, ouder)
 
 
 # --- Notities (F2.2): alleen lokaal -------------------------------------------------------

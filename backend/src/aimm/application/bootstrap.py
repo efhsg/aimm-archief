@@ -12,6 +12,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
+from aimm.analytics.adapters.postgres import PostgresRunStore
+from aimm.analytics.runs import Runs
 from aimm.application.config import AiSettings, EodhdSettings, Settings
 from aimm.application.use_cases import Dossier, FigureRunRecovery
 from aimm.backups.adapters.postgres import PostgresBackupsStore
@@ -176,13 +178,13 @@ class Runtime:
 
     @contextmanager
     def dossier(self) -> Iterator[Dossier]:
-        """Securities, Evidence en Equity Intelligence in één sessie en één transactie, voor
-        een use-case die over modules heen samen slaagt of faalt."""
+        """De dossiermodules delen één sessie en één transactie."""
         with self._sessions.begin() as session:
             yield Dossier(
                 Securities(PostgresSecuritiesStore(session)),
                 Evidence(PostgresEvidenceStore(session), self._documents),
                 EquityIntelligence(PostgresNotesStore(session)),
+                Runs(PostgresRunStore(session)),
             )
 
     @contextmanager

@@ -54,10 +54,10 @@ from aimm.analytics.valuation import (
     waarderingsstatus,
 )
 
-__all__ = ("bereken",)
+__all__ = ("CALCULATION_VERSION", "CONTRACTVERSIE", "bereken")
 
 CALCULATION_VERSION = 1
-_CONTRACTVERSIE = "2.0"
+CONTRACTVERSIE = "2.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
 _ROOSTERSTAP = Decimal(".005")
@@ -511,7 +511,7 @@ def bereken(invoer: Invoer) -> Uitvoer:
             methode=invoer.methode,
             waarderingslabel=label,
             calculation_version=CALCULATION_VERSION,
-            contractversie=_CONTRACTVERSIE,
+            contractversie=CONTRACTVERSIE,
             eigenvermogenskosten=k_e,
             scenarios=scenarios,
             gewogen=weeg_scenarios(invoer, scenarios),

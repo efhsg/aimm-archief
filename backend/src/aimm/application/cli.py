@@ -17,10 +17,13 @@ import json
 import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
+from decimal import Decimal, DecimalException
 from uuid import UUID
 
 from sqlalchemy.exc import OperationalError
 
+from aimm.analytics.run_contracts import Document, Json, Run
+from aimm.analytics.runs import invoerverschillen, json_tekst, lees_document
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime, eodhd_client, reporting_source
 from aimm.application.config import (
@@ -153,6 +156,7 @@ def _parser() -> argparse.ArgumentParser:
     _observation_parser(commands)
     _choice_parser(commands)
     _snapshot_parser(commands)
+    _analyse_parser(commands)
     notes = commands.add_parser("notities", help="onderzoeksnotities (alleen lokaal)")
     notes_commands = notes.add_subparsers(dest="action", required=True)
     notes_commands.add_parser(
@@ -232,6 +236,19 @@ def _choice_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]
     withdraw.add_argument("--reden", required=True, metavar="tekst")
 
 
+def _analyse_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    analyse = commands.add_parser("analyse", help="bewaar, herhaal of vergelijk rekenruns")
+    acties = analyse.add_subparsers(dest="action", required=True)
+    nieuw = acties.add_parser("run", help="lees een aannamebestand op stdin")
+    nieuw.add_argument("--effect", required=True, type=UUID)
+    nieuw.add_argument("--snapshot", required=True, type=UUID)
+    for actie in ("herhaal", "toon", "variant"):
+        parser = acties.add_parser(actie)
+        parser.add_argument("run_id", type=UUID, metavar="run")
+        if actie == "variant":
+            parser.add_argument("--snapshot", type=UUID)
+
+
 def _snapshot_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     snapshot = commands.add_parser(
         "snapshot", help="onveranderlijke snapshots met volledigheidscontrole (alleen lokaal)"
@@ -308,9 +325,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         runtime.dispose()
 
 
-def _run(runtime: Runtime, args: argparse.Namespace, eodhd: EodhdSettings | None) -> int:
+def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
+    runtime: Runtime, args: argparse.Namespace, eodhd: EodhdSettings | None
+) -> int:
     if args.command == "import":
         return _run_import(runtime, args, eodhd)
+    if args.command == "analyse":
+        return _run_analyse(runtime, args)
     if args.command == "waarneming":
         return _run_observation(runtime, args)
     if args.command in {"keuze", "snapshot"}:
@@ -873,3 +894,141 @@ def _snapshot_value_line(value: SnapshotValue) -> str:
     if value.origin == "keuze":
         return f"{head} — keuze {value.choice_id}: {value.choice_reason} ({sources})"
     return f"{head} — {value.origin}: {sources}"
+
+
+def _analyse_object(waarde: Json) -> Document:
+    if not isinstance(waarde, dict):
+        raise ValueError("Ongeldig object in bewaarde run")
+    return waarde
+
+
+def _analyse_lijst(waarde: Json) -> list[Json]:
+    if not isinstance(waarde, list):
+        raise ValueError("Ongeldige lijst in bewaarde run")
+    return waarde
+
+
+def _statistiek(maat: Json, *, koopgrens: bool = False) -> Document:
+    waarde = _analyse_object(maat)
+    if koopgrens and waarde["status"] != "bruikbaar":
+        return {"status": waarde["status"], "redenen": waarde["redenen"]}
+    return waarde
+
+
+def _effect(oud: Json, nieuw: Json, *, koopgrens: bool = False) -> str:
+    vorige = _statistiek(oud, koopgrens=koopgrens)
+    huidige = _statistiek(nieuw, koopgrens=koopgrens)
+    wijziging: Document = {"oud": vorige, "nieuw": huidige}
+    a, b = vorige.get("waarde"), huidige.get("waarde")
+    if isinstance(a, int | Decimal) and isinstance(b, int | Decimal):
+        wijziging["verschil"] = Decimal(b) - Decimal(a)
+    return json_tekst(wijziging)
+
+
+def _analyse_regels(run: Run) -> list[str]:
+    waarden = _analyse_object(run.opgeloste_invoer["waarden"])
+    herkomst = _analyse_object(run.opgeloste_invoer["herkomst"])
+    gewogen = _analyse_object(run.uitvoer["gewogen"])
+    toets = _analyse_object(run.uitvoer["omgekeerde_toets"])
+    opening = _analyse_object(waarden["opening"])
+    koersdag = _analyse_object(waarden["peildatum"])
+    datum = date(*(int(str(koersdag[veld])) for veld in ("jaar", "maand", "dag")))
+    regels = [
+        f"Run {run.id} · effect {run.effect_id} · snapshot {run.snapshot_id}",
+        f"Rekenversie {run.calculation_version} · contractversie {run.contractversie}",
+        f"Methode {json_tekst(waarden['methode'])}",
+        f"Peildatum snapshot {run.opgeloste_invoer['snapshot_peildatum']} · koersdatum P0 {datum}",
+        f"P0 {json_tekst(waarden['p0'])} · {json_tekst(herkomst['p0'])}",
+        *(
+            f"opening.{veld} {json_tekst(waarde)} · {json_tekst(herkomst[f'opening.{veld}'])}"
+            for veld, waarde in opening.items()
+        ),
+        f"Gewogen koopgrens K(q) {json_tekst(_statistiek(gewogen['koopgrens'], koopgrens=True))}",
+        f"Gewogen IRR {json_tekst(gewogen['irr'])}",
+        "Omgekeerde toets " + json_tekst({k: v for k, v in toets.items() if k != "vaste_invoer"}),
+    ]
+    for item in _analyse_lijst(run.uitvoer["scenarios"]):
+        scenario = _analyse_object(item)
+        waardering = _analyse_object(scenario["waardering"])
+        horizon = _analyse_object(scenario["horizonrendement"])
+        grens = _statistiek(scenario["koopgrens"], koopgrens=True)
+        voorwaarde = "bindend M(q)" if grens["status"] == "bruikbaar" else "blokkerende voorwaarde"
+        regels.extend(
+            (
+                f"Scenario {scenario['rol']}",
+                f"  V0 {json_tekst(waardering['v0'])} · P[H] {json_tekst(waardering['p_h'])}",
+                f"  M(q) {json_tekst(horizon['modelprijs'])} · IRR {json_tekst(horizon['irr'])}",
+                f"  K_s {json_tekst(grens)} · {voorwaarde}",
+            )
+        )
+    return regels
+
+
+def _variant_regels(ouder: Run, run: Run) -> list[str]:
+    regels = [f"Ouderrun {ouder.id}", "Gewijzigde opgeloste invoer"]
+    regels.extend(
+        f"  {verschil.pad} · oud {json_tekst(verschil.oud)} · nieuw {json_tekst(verschil.nieuw)}"
+        for verschil in invoerverschillen(ouder, run)
+    )
+    regels.append("Effect van de variant")
+    oud = _analyse_object(ouder.uitvoer["gewogen"])
+    nieuw = _analyse_object(run.uitvoer["gewogen"])
+    grens = _effect(oud["koopgrens"], nieuw["koopgrens"], koopgrens=True)
+    regels.extend(
+        (
+            f"  Gewogen IRR {_effect(oud['irr'], nieuw['irr'])}",
+            f"  Gewogen koopgrens K(q) {grens}",
+        )
+    )
+    per_rol = {
+        str(item["rol"]): item
+        for item in map(_analyse_object, _analyse_lijst(ouder.uitvoer["scenarios"]))
+    }
+    for item in _analyse_lijst(run.uitvoer["scenarios"]):
+        scenario = _analyse_object(item)
+        rol = str(scenario["rol"])
+        oud = _analyse_object(per_rol[rol]["waardering"])
+        nieuw = _analyse_object(scenario["waardering"])
+        regels.extend(
+            (
+                f"  {rol} V0 {_effect(oud['v0'], nieuw['v0'])}",
+                f"  {rol} P[H] {_effect(oud['p_h'], nieuw['p_h'])}",
+            )
+        )
+    return regels
+
+
+def _run_analyse(runtime: Runtime, args: argparse.Namespace) -> int:
+    try:
+        if args.action in {"run", "variant"}:
+            aannames = lees_document(sys.stdin.read())
+            nieuw = args.action == "run"
+            made = use_cases.analyse_run(
+                runtime.dossier,
+                aannames,
+                effect_id=args.effect if nieuw else None,
+                snapshot_id=args.snapshot,
+                ouder_id=None if nieuw else args.run_id,
+            )
+            print(f"Run {made.run.id} ({'nieuw' if made.created else 'bestaand'})")
+            return 0
+
+        with runtime.dossier() as dossier:
+            if args.action == "herhaal":
+                verschillen = dossier.analytics.herhaal(args.run_id)
+                print(f"Run {args.run_id}: {len(verschillen)} verschillen")
+                for verschil in verschillen:
+                    print(
+                        f"  {verschil.pad}: {json_tekst(verschil.oud)}"
+                        f" → {json_tekst(verschil.nieuw)}"
+                    )
+                return int(bool(verschillen))
+            run = dossier.analytics.toon(args.run_id)
+            regels = _analyse_regels(run)
+            if run.ouder_id is not None:
+                regels.extend(_variant_regels(dossier.analytics.toon(run.ouder_id), run))
+        print("\n".join(regels))
+    except (ValueError, SecurityNotFoundError, DecimalException) as error:
+        print(f"Analyse mislukt: {error}", file=sys.stderr)
+        return 1
+    return 0
