@@ -1,7 +1,7 @@
 """Interne FCFE-waardering per blijvend aandeel."""
 
 from dataclasses import replace
-from decimal import Decimal
+from decimal import MAX_PREC, Context, Decimal, localcontext
 
 from aimm.analytics.contracts import (
     Controle,
@@ -79,6 +79,26 @@ def fcfe_perpetuiteit(
         v0=v0,
         p_h=p_h,
     )
+
+
+def koersverschil(
+    jaren: tuple[Jaarbrug, ...], waarde: Waardering, p0: Decimal, k_e: Decimal
+) -> Decimal | None:
+    """A.8 en A.11: V0 - P0, met het teken uit één exacte vergelijking op tijdstip N."""
+    if waarde.tv.waarde is None:
+        return None
+    factor = EEN + k_e
+    aandelen = jaren[-1].eind.aandelen
+    # Opgerent naar N komt er geen deling aan te pas: dividenden, eindwaarde, overtollige
+    # cash en aankoopprijs tellen exact op. Een positieve eindwaarde (A.7) verdwijnt zo niet
+    # in de afronding van een disconto. De positieve schaal aandelen * (1 + k_e)^N geldt
+    # voor elke term, dus het teken van het saldo is het teken van V0 - P0.
+    with localcontext(Context(prec=MAX_PREC)):
+        saldo = -p0
+        for jaar in jaren:
+            saldo = saldo * factor + jaar.dividend_per_aandeel
+        saldo = saldo * aandelen + waarde.tv.waarde + waarde.overtollige_cash
+    return saldo / (aandelen * factor ** len(jaren))
 
 
 def waarderingsstatus(

@@ -837,3 +837,55 @@ def test_omgekeerde_toets_neemt_open_grens_van_eindfase_niet_als_oplossing() -> 
     assert toets.terugrekening is not None
     _bijna("2", toets.terugrekening.berekend)
     assert toets.terugrekening.status == "geslaagd"
+
+
+def test_omgekeerde_toets_vergelijkt_exact_naast_open_grens_van_eindfase() -> None:
+    # Met x = 1 + groei: EBIT en capex elk 0,128x^t en schuldrente 0,25 per jaar, dus
+    # eindcash 131,30 - 3 * 0,25 - (5 + 15 + 110,55) = 0 en terminale winst 0,128x³ - 0,25,
+    # nul bij groei 25%. Op tijdstip 3: 5 * 1,21 + 15 * 1,10 + 110,55 = 133,10 = 100 * 1,331.
+    # V0 = 100 + (1,28x³ - 2,5) / 1,331 ligt dus bij elke geldige groei boven 100.
+    # Bij groei 30%: omzet 219,7, terminale winst 0,281216 - 0,25 = 0,031216, TV 0,31216 en
+    # V0 = (133,10 + 0,31216) / 1,331 = 133,41216 / 1,331.
+    jaren = tuple(
+        replace(
+            JAAR,
+            ebitmarge=D(".00128"),
+            capexratio=D(".00128"),
+            schuldrentevoet=D(".10"),
+            dividendvloer=D(vloer),
+        )
+        for vloer in ("5", "15", "110.55")
+    )
+    invoer = replace(
+        _invoer(jaren=jaren),
+        p0=D(100),
+        opening=replace(OPENING, cash=D("131.30"), bruto_schuld=D("2.50")),
+        zoekinterval=GroeiInterval(ondergrens=D("-.20"), bovengrens=D(".50")),
+    )
+    afwezig = bereken(invoer).omgekeerde_toets
+    print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei}")
+    assert afwezig.omzetgroei.waarde is None
+    assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
+    assert afwezig.terugrekening is None
+
+    koers = D("133.41216") / D("1.331")
+    toets = bereken(replace(invoer, p0=koers)).omgekeerde_toets
+    _bijna(".30", toets.omzetgroei.waarde)
+    assert toets.omzetgroei.status == "bruikbaar"
+    assert toets.terugrekening is not None
+    _bijna(koers, toets.terugrekening.berekend)
+    assert toets.terugrekening.status == "geslaagd"
+
+    scenarios = tuple(
+        replace(s, jaren=tuple(replace(jaar, omzetgroei=D(".30")) for jaar in s.jaren))
+        for s in invoer.scenarios
+    )
+    basis = next(
+        s for s in bereken(replace(invoer, scenarios=scenarios)).scenarios if s.rol == "basis"
+    )
+    for verwacht, jaar in zip(("5", "15", "110.55"), basis.jaren, strict=True):
+        _bijna(verwacht, jaar.dividend_per_aandeel)
+    _bijna("0", basis.jaren[-1].eind.cash)
+    _bijna("0.031216", basis.waardering.ni_norm)
+    _bijna("0.31216", basis.waardering.tv.waarde)
+    _bijna(koers, basis.waardering.v0.waarde)

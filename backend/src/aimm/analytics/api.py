@@ -52,6 +52,7 @@ from aimm.analytics.returns import (
 )
 from aimm.analytics.valuation import (
     fcfe_perpetuiteit,
+    koersverschil,
     waardehelling,
     waarderingscontroles,
     waarderingsstatus,
@@ -467,8 +468,7 @@ def _zoek_groei(
         variant = _groeivariant(basis, groei)
         jaren = projecteer(invoer.opening, variant, invoer.methode.uitkeringsbasis)
         waarde = fcfe_perpetuiteit(jaren, basis.terminaal, basis.bufferpad[-1], invoer.h, k_e)
-        verschil = None if waarde.v0.waarde is None else waarde.v0.waarde - invoer.p0
-        return verschil, jaren
+        return koersverschil(jaren, waarde, invoer.p0, k_e), jaren
 
     def verschil(groei: Decimal) -> Decimal | None:
         return waardeverschil(groei)[0]
@@ -491,31 +491,29 @@ def _zoek_groei(
         if verschil is None:
             raise ArithmeticError("De eindfase is ongeldig binnen het geldige zoekinterval")
         # Een opgegeven intervalgrens is gesloten: een verschil binnen één stap van P0 op
-        # precisie p is V0 = P0; een groter verschil heeft op 2p een betrouwbaar teken.
-        # Waar NI_norm = 0 is het zoekgebied open (A.7): daar telt alleen het teken.
+        # precisie p is V0 = P0. Elk ander punt, ook het laatste geldige naast NI_norm = 0
+        # (A.7), telt met het exacte teken van dezelfde koersvergelijking als het zoeken.
         if opgegeven and abs(verschil) <= resolutie:
             return NUL
-        return +verschil
+        return verschil
 
     return _zoek_nulpunt(
-        (laag, grensverschil(laag, laag_geldig), not laag_geldig),
-        (hoog, grensverschil(hoog, hoog_geldig), not hoog_geldig),
+        (laag, grensverschil(laag, laag_geldig)),
+        (hoog, grensverschil(hoog, hoog_geldig)),
         waardeverschil,
         helling,
     )
 
 
 def _zoek_nulpunt(
-    ondergrens: tuple[Decimal, Decimal, bool],
-    bovengrens: tuple[Decimal, Decimal, bool],
+    ondergrens: tuple[Decimal, Decimal],
+    bovengrens: tuple[Decimal, Decimal],
     waardeverschil: Callable[[Decimal], tuple[Decimal | None, tuple[Jaarbrug, ...]]],
     helling: Callable[[tuple[Jaarbrug, ...], Decimal, Decimal], Helling],
 ) -> Decimal | None:
     """A.11: grens deelintervallen af met de maximale waardeverandering, ook bij raakpunten."""
-    laag, v_laag, _ = ondergrens
-    hoog, v_hoog, _ = bovengrens
-    # Een open grens naast NI_norm = 0 is zelf nooit een oplossing; nul heeft daar geen teken.
-    open_nul = {grens for grens, v, open_ in (ondergrens, bovengrens) if open_ and v == NUL}
+    laag, v_laag = ondergrens
+    hoog, v_hoog = bovengrens
 
     def verschil(punt: Decimal) -> Decimal:
         resultaat, _ = waardeverschil(punt)
@@ -529,9 +527,9 @@ def _zoek_nulpunt(
     intervallen = [(laag, hoog, v_laag, v_hoog)]
     while intervallen:
         onder, boven, v_onder, v_boven = intervallen.pop()
-        if v_onder == NUL and onder not in open_nul:
+        if v_onder == NUL:
             return onder
-        if v_boven == NUL and boven not in open_nul:
+        if v_boven == NUL:
             return boven
         if teken_wisselt(v_onder, v_boven):
             return bisectie(verschil, onder, boven, v_onder, v_boven)
