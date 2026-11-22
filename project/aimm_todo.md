@@ -28,8 +28,9 @@ fasen 4–6 zijn niet gestart. Stand van fase 2 bij de afsluiting:
   (run 131).
 
 **Volgende opdracht:** Erwins besluiten over BMA-01 tot en met BMA-07 (22 november, zie de
-[Ahold-evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen)) verwerken in een nieuwe
-Ahold-run volgens de [spec](../.ai/features/09-ahold-besluiten/spec.md). Daarna "Opschonen" en de afsluiting van fase 3. De menselijke beoordeling van
+[Ahold-evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen)) als methoderegels
+bouwen volgens de [spec](../.ai/features/09-verkoop-omslag/spec.md), daarna de
+[Ahold-analyse](opdrachten/ahold-analyse-besluiten.md) met die besluiten. Daarna "Opschonen" en de afsluiting van fase 3. De menselijke beoordeling van
 opdracht 8 (Erwin regelt de beoordelaar) staat nog open; zonder haar blijft het inhoudelijke
 deel van F3.1 niet geverifieerd.
 
@@ -190,7 +191,8 @@ Acceptatie: F3.1–F3.6 in het plan van aanpak.
 - [ ] **9. Bevindingen verwerken en afsluiting fase 3** — sluit F3.1–F3.6. Bevindingen van de inhoudelijke beoordeling verwerken; daarna één doorloop met een oordeel per criterium.
   - [x] **Herbeoordeling van de Ahold-waardering** — [Spec](../.ai/features/.archive/09-ahold-waardering/spec.md): in de [evaluatie](evaluaties/beoordeling-methode-ahold.md#herbeoordeling-op-20-november-2026) bij €34,58 en q 10% drie gevallen: run 180 (K(q) €45,27), alleen kₑ 8,06–8,70% (€30,40–€32,80, omslag bij 7,64%) en alleen verkoop tegen 6,36× of 6,82× EV/EBITDA (€33,05 en €36,03); verlies negatief scenario 19,62% tegen 39,7% bij 5,54×. BMA-01 tot en met -07 hebben een afhandeling. Gebouwd in run 181 (alleen Markdown; review PASS met één bevinding laag: een verdwaald plusteken in de herbeoordeling, op 22 november hersteld; acceptatie AKKOORD), op 22 november door Erwin geaccepteerd en gereleased (merge `84ecb09`, `artifacts/release-20261122T195108Z.log`). Zie het [verslag](../.ai/features/.archive/09-ahold-waardering/implementation/report.md).
   - [x] **Besluiten Erwin over BMA-01 tot en met BMA-07** — op 22 november vastgelegd in de [evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen): kₑ 8,36% (sectorbèta 0,70 herleverd met bruto D/E 65%) met band 8,06–8,70% en omslag-kₑ; verkoop op H tegen 6,36× en in het negatieve scenario tegen 5,54× EV/EBITDA; kernaannames verkoopmultiple, EBIT-marge en kₑ (BMA-05 herzien bij de specbeoordeling); basismarge 3,7% IFRS; gevoeligheid R_E = kₑ standaard. BMA-08 tot en met -12 (niet materieel) hebben nog geen afhandeling; hun voorstellen wijzen naar opdracht 10.
-  - [ ] **Besluiten verwerken in een nieuwe Ahold-run** — [Spec](../.ai/features/09-ahold-besluiten/spec.md), op 22 november opgesteld: verkoop tegen een EV/EBITDA-multiple, gewogen omslagmultiple en omslag-kₑ in de rekenkern, een nieuw aannamebestand (kₑ 8,36%, 6,36× en stress 5,54×, marge 3,7%) en varianten voor de kₑ-band, R_E = kₑ, 6,82× en economische verkoop. Op 22 november aangescherpt met een narekening en beoordeeld; alleen waarden met een vindplaats zijn harde eisen. Run 180 blijft ongewijzigd.
+  - [ ] **Verkoop tegen een multiple en omslagpunten** — [Spec](../.ai/features/09-verkoop-omslag/spec.md), generiek voor alle aandelen: Erwins besluiten als methoderegels in bijlage A (kₑ uit sectorbèta, verkoop op H tegen EV/EBITDA op P0-niveau, stresspad op de bodem van de eigen band, verkoopmultiple en kₑ als kernaannames), multipleverkoop met balansposten uit het snapshot en "niet van toepassing" zonder EBITDA, omslagmultiple, gewogen omslagmultiple en omslag-kₑ. Ahold-invoer van run 180 alleen als proefgeval met waarden uit de evaluatie. Op 22 november opgesteld en gesplitst van de Ahold-analyse (besluit Erwin).
+  - [ ] **Ahold-analyse met de besluiten** — [opdracht](opdrachten/ahold-analyse-besluiten.md), na de release van de spec hierboven: geen bouw, runs via `aimm analyse` met kₑ 8,36%, 6,36× en stress 5,54×, marge 3,7% en de varianten; uitkomst en afhandeling van BMA-01 tot en met -07 in de evaluatie.
   - [ ] **Doorloop F3.1–F3.6** — één oordeel per criterium; F3.1 inhoudelijk pas na de menselijke beoordeling van opdracht 8.
 
 ## Fase 4 — Efficiënte actualisatie en uitbreiding
