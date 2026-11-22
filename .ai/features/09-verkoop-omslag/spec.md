@@ -3,77 +3,95 @@
 **Doel:** voor elk aandeel toont een run tegen welke verkoopmultiple op H en welke kₑ de eis q
 bij P0 wordt gehaald. Erwins [besluiten van 22 november](../../../project/evaluaties/beoordeling-methode-ahold.md#bevindingen)
 bij Ahold worden methoderegels voor alle aandelen.
-**Vereiste kwaliteit:** geen aandeelspecifieke waarde in code of regel. De multipleverkoop
-gebruikt exact de EV-brug van de historische multiples. Ontbreekt een gegeven, dan volgt een
-status met reden, nooit nul. Run 180 blijft ongewijzigd.
+**Vereiste kwaliteit:** geen aandeelspecifieke waarde in code of regel. Een ontbrekende
+snapshotverwijzing geeft geen run (opdracht 7); een onbruikbare modelwaarde geeft een status
+met reden, nooit nul. De economische route rekent ongewijzigd.
 **Vereist:** opdracht 8. **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Geraakt:** Analytics (rekenkern en runopslag), Application (`toon`, `_vergelijking_h`),
+bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzigd.
 
 ## Resultaat
 
 1. **Methoderegels in [bijlage A](../../../project/aimm_mvp.md#statustabel)**, in de statustabel:
    - A.7: centrale verkoop op H tegen EV/EBITDA op het niveau van P0 (laatste afgesloten
-     boekjaar), het stresspad tegen de laagste waarneming van de eigen historische band; de
-     economische P[H] is kruistoets. "Aholds eigen historische band" wordt "de eigen
-     historische band".
+     boekjaar); het stresspad tegen de laagste waarneming van de eigen historische band; de
+     economische P[H] is kruistoets. Is EV/EBITDA niet bruikbaar (EBITDA ≤ 0, "beperkt
+     vergelijkbaar", geen band), dan is P/FCFE op H uit A.9 centraal. "Aholds eigen historische
+     band" wordt "de eigen historische band"; "Vervallen voor Ahold · FCFF" en "FCFF voor Ahold
+     vervallen" worden "vervallen bij een stabiele schuldpositie".
    - A.8: centrale bèta is de ongeleverde sectorbèta, herleverd met D/E op marktwaarde
-     inclusief leases en het marginale belastingtarief; een eigen regressie is kruistoets; de
-     kₑ-band volgt uit de grenzen van D/E en sectorbèta.
-   - A.3: bij multipleverkoop zijn verkoopmultiple en kₑ kernaannames.
-   - A.9 en A.11: omslagmultiple en omslag-kₑ horen bij elke run; de gevoeligheid R_E = kₑ hoort
-     bij elke analyse, als variant tot de gevoeligheden van A.11 gebouwd zijn.
-2. **Verkoop tegen een multiple** als derde verkoopaanname in de rekenkern van
-   `aimm.analytics`: P[H] = (multiple × (EBIT + afschrijvingen van jaar H) − bruto schuld +
-   cash op H + kortlopende beleggingen − minderheidsbelangen) ÷ aandelen op H. Dit is de
-   omkering van de brug in `horizonmultiples` (`analytics/api.py`), inclusief de leasekeuze
-   van A.7; geen tweede brug. Waar die brug "beperkt vergelijkbaar" geeft, of bij EBITDA ≤ 0
-   in jaar H, komt er geen P[H] maar een status met reden.
-   - Kortlopende beleggingen en minderheidsbelangen zijn velden van de verkoopaanname die in
-     het aannamebestand naar het snapshot verwijzen, zoals `opening.*`. De runopslag lost ze op
-     uit `SnapshotInvoer` (`los_op`); Application leest niets extra.
-   - De run toont per scenario ook de economische P[H]. `CALCULATION_VERSION` en
-     `CONTRACTVERSIE` stijgen.
-3. **Omslagpunten** in elke run:
-   - per scenario de **omslagmultiple**: de benodigde verkoop bij q door dezelfde brug terug;
+     inclusief leases en het wettelijke tarief van het land van vestiging; een eigen regressie
+     is kruistoets. De kₑ-band loopt van de laagste tot de hoogste combinatie van sectorbèta
+     (met en zonder kascorrectie) en D/E (netto en bruto).
+   - A.3: bij multipleverkoop zijn verkoopmultiple en kₑ kernaannames; kₑ draagt dan V0, de
+     economische kruistoets en de omslag-kₑ, niet K(q).
+   - A.9 en A.11: omslagmultiple en omslag-kₑ horen bij elke run; R_E = kₑ hoort bij elke
+     analyse, als variant tot de gevoeligheden van A.11 gebouwd zijn.
+2. **Verkoop tegen een multiple** als derde verkoopaanname in de rekenkern: verkoop op H =
+   (multiple × (EBIT + afschrijvingen) − bruto schuld + cash + kortlopende beleggingen −
+   minderheidsbelangen) ÷ aandelen, met de jaar-H-waarden uit de jaarbrug.
+   - De rekenkern wijst de jaar-H-waarden één keer toe en keert de brug van
+     `horizonmultiples` om, inclusief de leasekeuze van A.7; `_vergelijking_h` gebruikt die
+     toewijzing. Geen tweede brug.
+   - Kortlopende beleggingen en minderheidsbelangen zijn één optioneel paar op bestandsniveau,
+     verplicht zodra een scenario multipleverkoop heeft: snapshotverwijzingen naar het laatste
+     afgesloten boekjaar, opgelost door de runopslag uit `SnapshotInvoer`.
+   - Geen verkoop maar een status met reden bij EBITDA ≤ 0, bij "beperkt vergelijkbaar" en bij
+     een negatieve uitkomst ("nettoschuld boven ondernemingswaarde"); K(q) van dat scenario is
+     dan geblokkeerd.
+   - Run en `toon` noemen de gekozen prijs "verkoop op H" (`gekozen_verkoop`) en tonen de
+     economische P[H] ernaast. `CALCULATION_VERSION` en `CONTRACTVERSIE` stijgen.
+3. **Omslagpunten** in elke run, met de status van K(q) en reden:
+   - per scenario met multipleverkoop de **omslagmultiple**: de benodigde verkoop bij q door
+     dezelfde brug terug;
    - de **gewogen omslagmultiple**: één multiple voor alle scenario's met multipleverkoop
-     behalve het stresspad, waarbij de gewogen K(q) gelijk is aan P0; het stresspad houdt zijn
-     eigen verkoop;
+     behalve het stresspad, waarbij de gewogen K(q) gelijk is aan P0;
    - de **omslag-kₑ**: de kₑ waarbij de gewogen K(q) met economische verkoop gelijk is aan P0,
-     ook in de eindfase, met de rastermethode van de omgekeerde toets. Geen oplossing in het
-     zoekinterval heet zo.
-4. **Live-proef** `scripts/verify-ahold-keten-live.sh` maakt na de bestaande stappen twee
-   varianten op het aannamebestand van run 180: alle scenario's op 6,36×, en daarnaast
-   negatief op 5,54×, plus een kₑ-variant op de tweede.
-5. **Verslag** in `implementation/report.md`: `toon` van de varianten, de gewijzigde regels
-   van bijlage A en de uitkomsten van Meetbare acceptatie.
+     ook in de eindfase, met de rastermethode van de omgekeerde toets over een kₑ-zoekinterval
+     dat invoer met reden is. Een rasterpunt met kₑ ≤ g heeft geen geldige eindfase.
+   - Geen passend scenario geeft "niet van toepassing"; geen oplossing in het interval heet zo.
+4. **Live-proef** `scripts/verify-ahold-keten-live.sh`, na de bestaande stappen: het
+   ongewijzigde aannamebestand van opdracht 8 als regressie; daarna varianten met alle
+   scenario's op 6,36×, met negatief op 5,54×, en een kₑ-variant daarop. De runtelling past mee.
+5. **Kerntests** voor Meetbare acceptatie 6, één normaal en één faalgeval per regel.
+6. **Verslag** in `implementation/report.md`: `toon` van regressie en varianten, de
+   gewijzigde regels van bijlage A en de uitkomsten van Meetbare acceptatie.
 
 ## Buiten deze opdracht
 
 De [Ahold-analyse met de besluiten](../../../project/opdrachten/ahold-analyse-besluiten.md),
-het automatisch importeren van sectorbèta en D/E (opdracht 10), gevoeligheden van A.11 als
-productfunctie, schermen.
+het automatisch importeren van sectorbèta, D/E en belastingtarief (opdracht 10),
+gevoeligheden van A.11 als productfunctie, schermen.
 
 ## Meetbare acceptatie
 
-1. De live-proef eindigt met exit 0, met dichte leverancierstoegang en een gelijk aantal
-   imports en leveringen.
-2. De impliciete EV/EBITDA van een P[H] uit multipleverkoop is de gekozen multiple, tot op 0,01×.
-3. Met de Ahold-invoer van run 180 geeft verkoop tegen 6,36× in alle scenario's K(q) €33,05 en
-   IRR 8,22% ([§4](../../../project/evaluaties/beoordeling-methode-ahold.md#4-verkoop-op-h)),
-   en daarnaast negatief tegen 5,54× een stressverlies van 39,7%
-   ([§6](../../../project/evaluaties/beoordeling-methode-ahold.md#6-scenarios)). Tolerantie
-   €0,05 en 0,1 procentpunt. Bij een afwijking sluit het verslag per scenario EBITDA, schuld,
-   cash, beleggingen, minderheidsbelangen en aandelen aan; buiten tolerantie faalt de proef.
-4. Teruggevuld geeft de ongeronde gewogen omslagmultiple K(q) = P0 op de cent; bij
+1. Live-proef: exit 0, met dichte leverancierstoegang en een gelijk aantal imports en leveringen.
+2. Live-proef: het ongewijzigde aannamebestand van opdracht 8 geeft per scenario V0, P[H] en
+   K_s, en de gewogen K(q) en IRR, uit de [`toon`-uitvoer van opdracht 8](../../../.ai/features/.archive/08-ahold-keten/implementation/report.md),
+   binnen de tolerantie van A.13.
+3. Live-proef: in elk scenario met multipleverkoop is de EV/EBITDA van de verkoop op H de
+   gekozen multiple, tot op 0,01×.
+4. Live-proef: teruggevuld geeft de ongeronde gewogen omslagmultiple K(q) = P0 op de cent; bij
    economische verkoop geldt dat ook voor de omslag-kₑ.
-5. Bij multipleverkoop verandert de kₑ-variant K(q), IRR en stressverlies niet.
-6. Handberekend: EBITDA 100, multiple 6, schuld 300, cash 50, beleggingen 10,
-   minderheidsbelang 20, tien aandelen geeft P[H] 34; benodigde verkoop 40 geeft
-   omslagmultiple 6,6. Een fictief aandeel met EBITDA ≤ 0 in jaar H geeft geen P[H] en geen
-   omslagmultiple, maar een status met reden. Verwijst het aannamebestand naar een
-   minderheidsbelang dat niet in het snapshot staat, dan komt er geen run en noemt de fout de
-   verwijzing (opdracht 7).
+5. Live-proef: bij multipleverkoop verandert de kₑ-variant K(q), IRR en stressverlies niet.
+6. Kerntests:
+   - EBITDA 100, multiple 6, schuld 300, cash 50, beleggingen 10, minderheidsbelang 20, tien
+     aandelen: verkoop op H 34; benodigde verkoop 40: omslagmultiple 6,6;
+   - EBITDA ≤ 0, operationele leases ("beperkt vergelijkbaar") en schuld 700 bij dezelfde
+     invoer geven geen verkoop op H en geen omslagmultiple, met de status en reden;
+   - zonder scenario met multipleverkoop is de gewogen omslagmultiple "niet van toepassing";
+   - een kₑ-interval dat onder g zakt, slaat die rasterpunten over;
+   - een verwijzing naar een minderheidsbelang dat niet in het snapshot staat geeft geen run
+     en noemt de verwijzing.
 7. De regels van A.3, A.7, A.8, A.9 en A.11 noemen geen aandeel.
-8. Run 180 en zijn opgeslagen uitkomst zijn ongewijzigd.
+
+**Verwachting, geen faalcriterium:** met de Ahold-invoer van opdracht 8 geeft verkoop tegen
+6,36× in alle scenario's K(q) circa €33,05 en IRR 8,22%, en daarnaast negatief tegen 5,54× een
+stressverlies van 39,7% (narekening van de LLM-beoordeling,
+[§4](../../../project/evaluaties/beoordeling-methode-ahold.md#4-verkoop-op-h) en
+[§6](../../../project/evaluaties/beoordeling-methode-ahold.md#6-scenarios)). Het verslag
+verklaart een afwijking per scenario uit EBITDA, schuld, cash, beleggingen,
+minderheidsbelangen en aandelen.
 
 ## Beoordeelbare acceptatie
 
@@ -89,6 +107,6 @@ productfunctie, schermen.
 ## Acceptatietest eigenaar
 
 1. De agent draait `scripts/verify-ahold-keten-live.sh` op de branchcode. Verwacht: exit 0 en
-   het verslag van Resultaat 5.
+   het verslag van Resultaat 6.
 2. Erwin leest de gewijzigde regels van bijlage A en `toon` van een variant. Verwacht: hij ziet
-   omslagmultiple en omslag-kₑ en vindt in de regels geen Ahold-keuze.
+   verkoop op H, omslagmultiple en omslag-kₑ en vindt in de regels geen Ahold-keuze.
