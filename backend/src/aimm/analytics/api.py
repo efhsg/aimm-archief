@@ -11,6 +11,9 @@ from aimm.analytics.contracts import (
     Cashbeloning,
     Controle,
     EconomischeVerkoop,
+    EvEbitdaVerkoop,
+    EvPosten,
+    FcfeVerkoop,
     GroeiInterval,
     Invoer,
     Jaarbrug,
@@ -39,21 +42,30 @@ from aimm.analytics.projection import (
     projecteer,
 )
 from aimm.analytics.returns import (
+    GEEN_OPLOSSING,
     benodigde_verkoop,
     blokkadecontroles,
     fcfe_toets,
     financieringsstatus,
+    gewogen_omslagmultiple,
     horizonrendement,
+    huidige_fcfe_multiple,
     koopgrens,
     langetermijnrendement,
+    multipleprijs,
+    niet_van_toepassing,
+    omslagmultiple,
     stresstoets,
     veiligheidsmaten,
     vergelijk_index,
     weeg_scenarios,
 )
 from aimm.analytics.valuation import (
+    LEASE_REDEN,
+    economische_pv,
     fcfe_perpetuiteit,
     historische_multiples,
+    horizonbrug,
     waarderingscontroles,
     waarderingsstatus,
 )
@@ -66,8 +78,8 @@ __all__ = (
     "horizonmultiples",
 )
 
-CALCULATION_VERSION = 2
-CONTRACTVERSIE = "2.0"
+CALCULATION_VERSION = 3
+CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
 _ROOSTERSTAP = Decimal(".005")
@@ -91,7 +103,9 @@ def _decimalen(
     | Verwateringspad
     | Terminaal
     | Stand
-    | GroeiInterval,
+    | GroeiInterval
+    | EvEbitdaVerkoop
+    | EvPosten,
 ) -> None:
     """A.2: valideren van de verplichte decimale velden van een invoerobject."""
     for veld in fields(invoer):
@@ -164,11 +178,18 @@ def _valideer_jaar(pad: str, jaar: Jaarinvoer) -> None:
 def _valideer_verkoop(pad: str, scenario: Scenario) -> None:
     """A.7: een expliciete, benoemde verkoopaanname is verplicht."""
     verkoop = scenario.verkoopaanname
-    if not isinstance(verkoop, EconomischeVerkoop | Verkoopbedrag) or not verkoop.naam.strip():
+    if (
+        not isinstance(verkoop, EconomischeVerkoop | Verkoopbedrag | EvEbitdaVerkoop | FcfeVerkoop)
+        or not verkoop.naam.strip()
+    ):
         raise ValueError(f"{pad}.verkoopaanname vereist een benoemde aanname")
     if isinstance(verkoop, Verkoopbedrag):
         _decimalen(f"{pad}.verkoopaanname", verkoop)
         _niet_negatief(f"{pad}.verkoopaanname", bedrag_per_aandeel=verkoop.bedrag_per_aandeel)
+    if isinstance(verkoop, EvEbitdaVerkoop):
+        _decimalen(f"{pad}.verkoopaanname", verkoop)
+    if isinstance(verkoop, FcfeVerkoop) and verkoop.p_fcfe != "zonder herwaardering":
+        raise ValueError(f"{pad}.verkoopaanname.p_fcfe vereist zonder herwaardering")
 
 
 def _valideer_scenario(scenario: Scenario, n: int) -> None:
@@ -247,6 +268,22 @@ def _kapitaalkosten(invoer: Invoer) -> Decimal:
     return k_e
 
 
+def _valideer_verkoopinvoer(invoer: Invoer) -> None:
+    if invoer.ev_posten is not None:
+        _decimalen("ev_posten", invoer.ev_posten)
+    elif any(isinstance(s.verkoopaanname, EvEbitdaVerkoop) for s in invoer.scenarios):
+        raise ValueError("EV/EBITDA-verkoop vereist ev_posten")
+
+    for pad, interval in (
+        ("zoekinterval", invoer.zoekinterval),
+        ("k_e_zoekinterval", invoer.k_e_zoekinterval),
+    ):
+        if interval is not None:
+            _decimalen(pad, interval)
+            if not -EEN < interval.ondergrens <= interval.bovengrens:
+                raise ValueError(f"{pad} vereist -100% < ondergrens ≤ bovengrens")
+
+
 def _valideer_invoer(invoer: Invoer) -> None:
     """A.1-A.3, A.9-A.11: valideer modelbereik, vaste rollen, norm en zoekinterval."""
     _decimalen("invoer", invoer)
@@ -272,10 +309,7 @@ def _valideer_invoer(invoer: Invoer) -> None:
         raise ValueError("som van gewichten moet positief zijn")
     if invoer.q <= -EEN:
         raise ValueError("q moet groter zijn dan -100%")
-    interval = invoer.zoekinterval
-    _decimalen("zoekinterval", interval)
-    if not -EEN < interval.ondergrens <= interval.bovengrens:
-        raise ValueError("zoekinterval vereist -100% < ondergrens ≤ bovengrens")
+    _valideer_verkoopinvoer(invoer)
     for marge in invoer.marges:
         _decimaal("marges", marge)
     if any(not reden.strip() for reden in invoer.beslissende_lacunes):
@@ -354,14 +388,23 @@ def _bereken_scenario(
     scenario: Scenario,
     k_e: Decimal,
     totaalgewicht: Decimal,
+    fcfe_multiple: Maat,
 ) -> Scenariouitvoer:
     """A.4-A.10 en A.13: sluit de jaarbrug, waardering en persoonlijke maten op elkaar aan."""
     jaren, pad, waardering = _economisch_scenario(invoer, scenario, k_e)
     status, redenen = financieringsstatus(pad)
     waardering = waarderingsstatus(waardering, status, redenen)
     verkoop = waardering.p_h
-    if isinstance(scenario.verkoopaanname, Verkoopbedrag):
-        verkoop = Maat(scenario.verkoopaanname.bedrag_per_aandeel, status, redenen)
+    aanname = scenario.verkoopaanname
+    brug = horizonbrug(jaren[invoer.h - 1], invoer.methode, invoer.ev_posten)
+    if isinstance(aanname, Verkoopbedrag):
+        verkoop = Maat(aanname.bedrag_per_aandeel, status, redenen)
+    elif isinstance(aanname, EvEbitdaVerkoop):
+        verkoop = kwalificeer(
+            multipleprijs(brug, aanname, Maat(aanname.ev_ebitda, "bruikbaar", ())), status, redenen
+        )
+    elif isinstance(aanname, FcfeVerkoop):
+        verkoop = kwalificeer(multipleprijs(brug, aanname, fcfe_multiple), status, redenen)
     dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren)
     horizon, controles = horizonrendement(invoer.p0, invoer.q, dividenden[: invoer.h], verkoop)
     langetermijn = langetermijnrendement(
@@ -371,7 +414,15 @@ def _bereken_scenario(
         scenario.terminaal.groei,
     )
     marge, potentieel, prijzen = veiligheidsmaten(invoer.p0, waardering.v0, invoer.marges)
-    grens = koopgrens(horizon.modelprijs, waardering.v0, invoer.beslissende_lacunes)
+    multipleverkoop = isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop)
+    poort = Maat(None, status, redenen) if multipleverkoop else waardering.v0
+    grens = koopgrens(horizon.modelprijs, poort, invoer.beslissende_lacunes)
+    vereist = benodigde_verkoop(invoer.p0, dividenden[: invoer.h], invoer.q)
+    omslag = (
+        omslagmultiple(brug, aanname, grens, vereist)
+        if isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop)
+        else niet_van_toepassing("Geen multipleverkoop.")
+    )
     return Scenariouitvoer(
         rol=scenario.rol,
         gewicht=scenario.gewicht / totaalgewicht,
@@ -382,13 +433,13 @@ def _bereken_scenario(
         waardering=waardering,
         verkoopaanname=scenario.verkoopaanname,
         gekozen_verkoop=verkoop,
+        horizonbrug=brug,
+        omslagmultiple=omslag,
         horizonrendement=horizon,
         koopgrens=grens,
         langetermijnrendement=langetermijn,
         indexvergelijking=vergelijk_index(langetermijn, invoer),
-        benodigde_verkoop_q=Maat(
-            benodigde_verkoop(invoer.p0, dividenden[: invoer.h], invoer.q), status, redenen
-        ),
+        benodigde_verkoop_q=Maat(vereist, status, redenen),
         benodigde_verkoop_nul=Maat(
             benodigde_verkoop(invoer.p0, dividenden[: invoer.h], NUL), status, redenen
         ),
@@ -427,22 +478,7 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
         terugrekening = controle("V0 bij opgeloste groei", invoer.p0, v0, "bedrag per aandeel")
         return _Punt(groei, v0 - invoer.p0, pad, terugrekening)
 
-    groeien = []
-    groei = interval.ondergrens
-    while groei < interval.bovengrens:
-        groeien.append(groei)
-        groei += _ROOSTERSTAP
-    groeien.append(interval.bovengrens)
-    rooster = [punt(groei) for groei in groeien]
-
-    oplossingen = {p.groei: p for p in rooster if p.bevestigd}
-    for index in range(1, len(rooster)):
-        laag, hoog = rooster[index - 1], rooster[index]
-        if not _tekenwissel(laag, hoog):
-            continue
-        kandidaat = _halveer(laag, hoog, punt)
-        if kandidaat is not None and kandidaat.bevestigd:
-            oplossingen[kandidaat.groei] = kandidaat
+    oplossingen = _roosteroplossingen(interval, punt)
 
     if not oplossingen:
         return OmgekeerdeToets(
@@ -512,16 +548,95 @@ def _halveer(laag: _Punt, hoog: _Punt, punt: Callable[[Decimal], _Punt]) -> _Pun
             laag = midden
 
 
+def _roosteroplossingen(
+    interval: GroeiInterval, punt: Callable[[Decimal], _Punt], *, open_grens: _Punt | None = None
+) -> dict[Decimal, _Punt]:
+    rooster = [open_grens] if open_grens is not None else []
+    waarde = interval.ondergrens
+    while waarde < interval.bovengrens:
+        if open_grens is None or waarde > open_grens.groei:
+            rooster.append(punt(waarde))
+        waarde += _ROOSTERSTAP
+    rooster.append(punt(interval.bovengrens))
+
+    oplossingen = {p.groei: p for p in rooster if p.bevestigd}
+    for index in range(1, len(rooster)):
+        laag, hoog = rooster[index - 1], rooster[index]
+        if _tekenwissel(laag, hoog):
+            kandidaat = _halveer(laag, hoog, punt)
+            if kandidaat is not None and kandidaat.bevestigd:
+                oplossingen[kandidaat.groei] = kandidaat
+    return oplossingen
+
+
+def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
+    interval = invoer.k_e_zoekinterval
+    if interval is None:
+        return niet_van_toepassing("Geen k_e-zoekinterval opgegeven.")
+    paden = tuple(zip(invoer.scenarios, scenarios, strict=True))
+    groei = max(aanname.terminaal.groei for aanname, scenario in paden if scenario.gewicht)
+    if interval.bovengrens <= groei:
+        return GEEN_OPLOSSING
+    dividenden = tuple(
+        sum((s.gewicht * s.jaren[t].dividend_per_aandeel for s in scenarios), NUL)
+        for t in range(invoer.h)
+    )
+
+    def economische_waarde(
+        aanname: Scenario, scenario: Scenariouitvoer, k_e: Decimal
+    ) -> Waardering:
+        term = replace(aanname.terminaal, eigenvermogenskosten=k_e)
+        return fcfe_perpetuiteit(scenario.jaren, term, aanname.bufferpad[-1], invoer.h, k_e)
+
+    def punt(k_e: Decimal) -> _Punt:
+        verkoop = NUL
+        for aanname, scenario in paden:
+            if not scenario.gewicht:
+                continue
+            waarde = economische_waarde(aanname, scenario, k_e).p_h.waarde
+            if waarde is None:
+                return _Punt(k_e, None, (), None)
+            verkoop += scenario.gewicht * waarde
+        prijs = economische_pv(dividenden, verkoop, invoer.q)
+        return _Punt(
+            k_e,
+            prijs - invoer.p0,
+            (),
+            controle("K(q) bij opgeloste k_e", invoer.p0, prijs, "bedrag per aandeel"),
+        )
+
+    # Bij een geldige eindfase gaat K(q) naar +oneindig wanneer k_e van boven naar g gaat.
+    # Gebruik alleen dat teken voor de halvering: op g zelf bestaat geen waardering.
+    open_grens = _Punt(groei, EEN, (), None) if interval.ondergrens <= groei else None
+    oplossingen = _roosteroplossingen(interval, punt, open_grens=open_grens)
+    if not oplossingen:
+        return GEEN_OPLOSSING
+    beste = min(oplossingen.values(), key=lambda p: abs(p.verschil or NUL))
+    economische_scenarios = []
+    for aanname, scenario in paden:
+        status, redenen = financieringsstatus(scenario.liquiditeit)
+        waarde = waarderingsstatus(
+            economische_waarde(aanname, scenario, beste.groei), status, redenen
+        )
+        grens = koopgrens(waarde.p_h, waarde.v0, invoer.beslissende_lacunes)
+        economische_scenarios.append(replace(scenario, gekozen_verkoop=waarde.p_h, koopgrens=grens))
+    gewogen_grens = weeg_scenarios(invoer, tuple(economische_scenarios)).koopgrens
+    return Maat(beste.groei, gewogen_grens.status, gewogen_grens.redenen)
+
+
 def bereken(invoer: Invoer) -> Uitvoer:
     """A.1-A.13: reken vier expliciete scenario's en de omgekeerde toets zuiver door."""
     with localcontext(Context(prec=34)):
         _valideer_invoer(invoer)
         k_e = _kapitaalkosten(invoer)
         totaalgewicht = sum((scenario.gewicht for scenario in invoer.scenarios), NUL)
-        scenarios = tuple(
-            _bereken_scenario(invoer, scenario, k_e, totaalgewicht) for scenario in invoer.scenarios
-        )
         basis = next(scenario for scenario in invoer.scenarios if scenario.rol == "basis")
+        cash_p0 = max(invoer.opening.cash - basis.bufferpad[0], NUL)
+        fcfe_multiple = huidige_fcfe_multiple(invoer, cash_p0)
+        scenarios = tuple(
+            _bereken_scenario(invoer, scenario, k_e, totaalgewicht, fcfe_multiple)
+            for scenario in invoer.scenarios
+        )
         basisuitvoer = next(scenario for scenario in scenarios if scenario.rol == "basis")
         stress = next(scenario for scenario in scenarios if scenario.rol == invoer.stresspad)
         gewogen = weeg_scenarios(invoer, scenarios)
@@ -539,7 +654,11 @@ def bereken(invoer: Invoer) -> Uitvoer:
             scenarios=scenarios,
             gewogen=gewogen,
             stress=stresstoets(invoer, stress, gewogen.koopgrens),
-            p_fcfe_toets=fcfe_toets(invoer, basis.bufferpad[0], basisuitvoer),
+            p_fcfe_toets=fcfe_toets(invoer, cash_p0, fcfe_multiple, basisuitvoer),
+            gewogen_omslagmultiple=gewogen_omslagmultiple(
+                invoer, scenarios, gewogen.koopgrens, gewogen.dividenden
+            ),
+            omslag_k_e=_omslag_k_e(invoer, scenarios),
             omgekeerde_toets=_omgekeerde_toets(invoer, basis, k_e),
         )
 
@@ -564,6 +683,6 @@ def horizonmultiples(
         ev_ebitda=Maat(
             ev.waarde,
             "conditioneel" if ev.waarde is not None else ev.status,
-            (*ev.redenen, "Beperkt vergelijkbaar: historie met leaseschuld, model na leasekosten."),
+            (*ev.redenen, LEASE_REDEN),
         ),
     )

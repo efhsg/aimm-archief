@@ -6,8 +6,11 @@ from decimal import Context, Decimal, localcontext
 from aimm.analytics.contracts import (
     Controle,
     Eenheid,
+    EvPosten,
+    Horizonbrug,
     Jaarbrug,
     Maat,
+    Methode,
     Multiples,
     Status,
     Terminaal,
@@ -165,6 +168,30 @@ _EV_POSTEN = (
 )
 
 
+EBITDA_REDEN = "EBITDA niet positief"
+LEASE_REDEN = "Beperkt vergelijkbaar: historie met leaseschuld, model na leasekosten."
+
+
+def horizonbrug(jaar: Jaarbrug, methode: Methode, ev_posten: EvPosten | None) -> Horizonbrug:
+    return Horizonbrug(
+        aandelen=jaar.eind.aandelen,
+        bruto_schuld=jaar.eind.bruto_schuld,
+        cash=jaar.eind.cash,
+        ebit=jaar.ebit,
+        afschrijvingen=jaar.afschrijvingen,
+        nettowinst=jaar.nettowinst,
+        fcfe=jaar.cash_fcfe,
+        overtollige_cash=max(jaar.eind.cash - jaar.buffer, NUL),
+        ev_posten=ev_posten,
+        operationele_leases=methode.leases == "operationeel",
+    )
+
+
+def ev_correctie(schuld: Decimal, cash: Decimal, posten: EvPosten) -> Decimal:
+    """Brug van beurswaarde naar EV, met financieringsleases in de bruto schuld."""
+    return schuld - cash - posten.kortlopende_beleggingen + posten.minderheidsbelangen
+
+
 def historische_multiples(koers: Decimal | None, waarden: dict[str, Decimal]) -> Multiples:
     """A.7: prijswinst en EV inclusief leases per afgesloten boekjaar."""
     if koers is None:
@@ -188,7 +215,11 @@ def historische_multiples(koers: Decimal | None, waarden: dict[str, Decimal]) ->
             waarden[post] for post in _EV_POSTEN
         )
         ebitda = ebit + afschrijvingen
-        if not ebitda:
-            return Multiples(kw, Maat(None, "onbeschikbaar", ("EBITDA is nul",)))
-        ev = koers * aandelen + schuld - cash - beleggingen + belangen
+        if ebitda <= NUL:
+            return Multiples(kw, Maat(None, "onbeschikbaar", (EBITDA_REDEN,)))
+        ev = koers * aandelen + ev_correctie(
+            schuld,
+            cash,
+            EvPosten(kortlopende_beleggingen=beleggingen, minderheidsbelangen=belangen),
+        )
         return Multiples(kw, Maat(ev / ebitda, "bruikbaar", ()))

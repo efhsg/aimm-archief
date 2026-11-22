@@ -25,6 +25,7 @@ class SnapshotInvoer:
     id: UUID
     peildatum: date
     waarden: tuple[SnapshotGetal, ...]
+    laatste_boekjaareinde: date | None = None
 
 
 @dataclass(frozen=True, slots=True)

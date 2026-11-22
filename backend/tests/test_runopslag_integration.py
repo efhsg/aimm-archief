@@ -147,6 +147,54 @@ def test_herhaal_en_rechten(
     assert f"contractversie {CONTRACTVERSIE}" in fout
 
 
+def test_vorige_runversies_blijven_ongewijzigd(
+    runtime: Runtime, test_database_url: str, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames())
+    _execute(
+        test_database_url,
+        """UPDATE analytics.runs SET calculation_version = 2, contract_version = '2.0',
+            output = jsonb_set(output - 'gewogen_omslagmultiple' - 'omslag_k_e',
+                '{scenarios}', (SELECT jsonb_agg(scenario - 'omslagmultiple' - 'horizonbrug'
+                    ORDER BY positie) FROM jsonb_array_elements(output->'scenarios')
+                    WITH ORDINALITY AS s(scenario, positie)))""",
+    )
+    voor = _rij(test_database_url, run)
+    toon = _geslaagd(analyse("toon", run))
+    assert "Rekenversie 2 · contractversie 2.0" in toon
+    assert "Multiples van P[H]" in toon and "Gewogen koopgrens K(q)" in toon
+    assert "Omslag" not in toon and "omslagmultiple" not in toon
+    assert _rij(test_database_url, run) == voor
+    status, _, fout = analyse("herhaal", run)
+    assert status == 1
+    assert "Opgeslagen rekenversie 2 en contractversie 2.0" in fout
+    assert f"huidige rekenversie {CALCULATION_VERSION} en contractversie {CONTRACTVERSIE}" in fout
+    assert _rij(test_database_url, run) == voor
+
+
+def test_verkoopverwijzing_zonder_minderheidsbelang_geeft_geen_run(
+    runtime: Runtime, test_database_url: str, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    snapshot = _snapshot(runtime, effect)
+    aannames = _aannames()
+    scenarios = aannames["scenarios"]
+    assert isinstance(scenarios, list) and isinstance(scenarios[0], dict)
+    scenarios[0]["verkoopaanname"] = {"naam": "EV/EBITDA", "ev_ebitda": 6}
+    aannames["ev_posten"] = {
+        begrip: {"snapshot": begrip, "periode": "niet in snapshot"}
+        for begrip in ("kortlopende_beleggingen", "minderheidsbelangen")
+    }
+    status, _, fout = analyse(
+        "run", "--effect", str(effect), "--snapshot", str(snapshot.id), aannames=aannames
+    )
+    assert status == 1
+    assert 'ev_posten.minderheidsbelangen: {"periode":"niet in snapshot","snapshot":' in fout
+    assert '"minderheidsbelangen"} ontbreekt in het snapshot' in fout
+    assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 0
+
+
 def test_varianten_en_identiteit(
     runtime: Runtime, test_database_url: str, analyse: Analyse, capsys: pytest.CaptureFixture[str]
 ) -> None:

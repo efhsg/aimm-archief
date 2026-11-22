@@ -950,6 +950,18 @@ def _analyse_regels(run: Run) -> list[str]:
         f"Gewogen IRR {json_tekst(gewogen['irr'])}",
         "Omgekeerde toets " + json_tekst({k: v for k, v in toets.items() if k != "vaste_invoer"}),
     ]
+    if "gewogen_omslagmultiple" in run.uitvoer:
+        regels.extend(
+            (
+                "Gewogen omslagmultiple " + json_tekst(run.uitvoer["gewogen_omslagmultiple"]),
+                "Omslag-k_e " + json_tekst(run.uitvoer["omslag_k_e"]),
+            )
+        )
+        if (interval := waarden.get("k_e_zoekinterval")) is not None:
+            regels.append(
+                f"k_e-zoekinterval {json_tekst(interval)} · "
+                f"{json_tekst(herkomst['k_e_zoekinterval'])}"
+            )
     if (stress := run.uitvoer.get("stress")) is not None:
         gegevens = _analyse_object(stress)
         regels.extend(
@@ -975,10 +987,19 @@ def _analyse_regels(run: Run) -> list[str]:
         horizon = _analyse_object(scenario["horizonrendement"])
         grens = _statistiek(scenario["koopgrens"], koopgrens=True)
         voorwaarde = "bindend M(q)" if grens["status"] == "bruikbaar" else "blokkerende voorwaarde"
+        verkoopregels: tuple[str, ...] = ()
+        if "omslagmultiple" in scenario:
+            verkoopregels = (
+                f"  Verkoop op H {json_tekst(scenario['gekozen_verkoop'])}"
+                f" · {json_tekst(scenario['verkoopaanname'])}",
+                f"  Omslagmultiple {json_tekst(scenario['omslagmultiple'])}",
+                f"  Jaar-H-brug {json_tekst(scenario['horizonbrug'])}",
+            )
         regels.extend(
             (
                 f"Scenario {scenario['rol']}",
                 f"  V0 {json_tekst(waardering['v0'])} · P[H] {json_tekst(waardering['p_h'])}",
+                *verkoopregels,
                 f"  M(q) {json_tekst(horizon['modelprijs'])} · IRR {json_tekst(horizon['irr'])}",
                 f"  K_s {json_tekst(grens)} · {voorwaarde}",
                 f"  Impliciet LT-rendement {json_tekst(scenario['langetermijnrendement'])}"

@@ -204,8 +204,198 @@ expect "opening.omzet"
 expect "netto_omzet"
 expect "ontbreekt in het snapshot"
 expect_not "Run "
+begin "Regressie tegen de ongeronde toon-uitvoer van opdracht 8"
+run_document() {
+    db_sql "SELECT jsonb_build_object('invoer', resolved_input->'waarden', 'uitvoer', output)::text
+            FROM analytics.runs WHERE id = '$1'"
+    cp "$out" "$2"
+}
+run_document "$run_id" "$scratch/regressie.json"
+controle_regressie() {
+    {
+        cat "$scratch/regressie.json"
+        sed -n '/^Rekenversie 2 · contractversie 2.0$/,/^Multiples boekjaar 2020 /p' \
+            "$root/.ai/features/.archive/08-ahold-keten/implementation/report.md" | \
+            sed '/^Multiples boekjaar 2020 /q'
+    } | dc exec -T api python -c '
+import sys
+from decimal import Decimal
+from aimm.analytics._run_input import rekeninvoer
+from aimm.analytics.api import bereken
+from aimm.analytics.projection import controle
+from aimm.analytics.runs import json_waarde, lees_document
+
+run = lees_document(sys.stdin.readline())
+regels = sys.stdin.read().splitlines()
+def getal(prefix):
+    return Decimal(next(regel for regel in regels if regel.startswith(prefix)).split()[1])
+
+invoer = run["invoer"]
+uitvoer = run["uitvoer"]
+p0, aandelen = getal("P0 "), getal("opening.aandelen ")
+for concept, actueel, oud in (
+    ("slotkoers", invoer["p0"], p0),
+    ("aandelen_uitstaand", invoer["opening"]["aandelen"], aandelen),
+):
+    if actueel != oud:
+        print(f"Snapshotwaarde afgeweken: {concept}, opdracht 8 {oud}, nieuwe import {actueel}")
+if invoer["p0"] != p0 or invoer["opening"]["aandelen"] != aandelen:
+    invoer["p0"], invoer["opening"]["aandelen"] = p0, aandelen
+    uitvoer = json_waarde(bereken(rekeninvoer(invoer)))
+    print("Regressie herberekend met de twee snapshotwaarden uit opdracht 8.")
+else:
+    print("Beide gebruikte snapshotwaarden zijn gelijk aan opdracht 8.")
+
+def maat(tekst):
+    return lees_document(tekst)["waarde"]
+
+def toets(naam, verwacht, actueel):
+    aansluiting = controle(naam, verwacht, actueel, "bedrag per aandeel")
+    assert aansluiting.status == "geslaagd", aansluiting
+    print(naam, verwacht, actueel)
+
+toets("Gewogen K(q)", maat(next(r for r in regels if r.startswith("Gewogen koopgrens K(q) ")).split("K(q) ", 1)[1]), uitvoer["gewogen"]["koopgrens"]["waarde"])
+toets("Gewogen IRR", maat(next(r for r in regels if r.startswith("Gewogen IRR ")).split("IRR ", 1)[1]), uitvoer["gewogen"]["irr"]["waarde"])
+for scenario in uitvoer["scenarios"]:
+    rol = scenario["rol"]
+    index = regels.index(f"Scenario {rol}")
+    v0, ph = regels[index + 1].split(" · P[H] ")
+    grens = regels[index + 3].split(" · ", 1)[0]
+    toets(f"{rol} V0", maat(v0.removeprefix("  V0 ")), scenario["waardering"]["v0"]["waarde"])
+    toets(f"{rol} P[H]", maat(ph), scenario["waardering"]["p_h"]["waarde"])
+    toets(f"{rol} K_s", maat(grens.removeprefix("  K_s ")), scenario["koopgrens"]["waarde"])
+'
+}
+must controle_regressie
+
+maak_verkoopvariant() {
+    dc exec -T api python -c '
+import sys
+from decimal import Decimal
+from aimm.analytics.runs import json_tekst, lees_document
+
+modus = sys.argv[1]
+aannames = lees_document(sys.stdin.readline())
+def aanname(waarde, reden):
+    return {"waarde": waarde, "reden": reden}
+
+if modus in ("ev", "stress", "rente", "terug-multiple"):
+    aannames["ev_posten"] = {
+        begrip: aanname({"snapshot": begrip, "datum": "2025-12-28"},
+                       "Verkoopbrug op de stand van het laatste afgesloten boekjaar.")
+        for begrip in ("kortlopende_beleggingen", "minderheidsbelangen")
+    }
+    aannames["k_e_zoekinterval"] = aanname(
+        {"ondergrens": ".01", "bovengrens": ".12"}, "Omslag bij economische verkoop zoeken.")
+    if modus == "terug-multiple":
+        multiple = lees_document(sys.stdin.readline())["uitvoer"]["gewogen_omslagmultiple"]["waarde"]
+        assert multiple is not None
+    for scenario in aannames["scenarios"]:
+        if modus != "ev" and scenario["rol"] == "negatief":
+            waarde, reden = "5.54", "Stress tegen de bodem van de historische band."
+        elif modus == "terug-multiple":
+            waarde, reden = multiple, "Ongeronde gewogen omslagmultiple teruggevuld."
+        else:
+            waarde, reden = "6.36", "EV/EBITDA bij P0 op het laatste afgesloten boekjaar."
+        scenario["verkoopaanname"] = aanname({"naam": "EV/EBITDA op H", "ev_ebitda": waarde}, reden)
+elif modus == "fcfe":
+    for scenario in aannames["scenarios"]:
+        scenario["verkoopaanname"] = aanname(
+            {"naam": "P/FCFE op H", "p_fcfe": "zonder herwaardering"},
+            "Verkoop tegen de P/FCFE op de peildatum.")
+if modus in ("rente", "terug-rente"):
+    markt = aannames["markt"]
+    rf, erp = (Decimal(markt[key]["waarde"]) for key in ("rf", "erp"))
+    if modus == "rente":
+        beta = Decimal("0.70") * (1 + (1 - Decimal(".258")) * Decimal(".65"))
+        rente = rf + beta * erp
+        reden = "Sectorbèta zonder kascorrectie, bruto D/E inclusief leases en wettelijk tarief."
+    else:
+        rente = lees_document(sys.stdin.readline())["uitvoer"]["omslag_k_e"]["waarde"]
+        assert rente is not None
+        beta = (rente - rf) / erp
+        reden = "Ongeronde omslag-k_e bij economische verkoop teruggevuld."
+    markt["beta"] = aanname(
+        {**markt["beta"], "waarde": beta, "bron": reden}, reden)
+    for scenario in aannames["scenarios"]:
+        scenario["terminaal"]["eigenvermogenskosten"] = aanname(rente, reden)
+print(json_tekst(aannames))
+' "$1"
+}
+
+begin "EV/EBITDA, stress, k_e en P/FCFE op H"
+verkoopvariant() {
+    vr_modus=$1
+    vr_ouder=$2
+    vr_bron=${3:-/dev/null}
+    # De eerste JSON-regel is het aannamebestand; terugvullen gebruikt ook opgeslagen uitvoer.
+    {
+        tr -d '\n' <"$aannames"
+        printf '\n'
+        cat "$vr_bron"
+    } | maak_verkoopvariant "$vr_modus" >"$scratch/$vr_modus-aannames.json"
+    must analyse_stdin "$scratch/$vr_modus-aannames.json" variant "$vr_ouder"
+    vr_id=$(awk '/^Run / {print $2}' "$out")
+    run_document "$vr_id" "$scratch/$vr_modus.json"
+    must dc exec -T api aimm analyse toon "$vr_id"
+}
+verkoopvariant ev "$run_id"
+ev_id=$vr_id
+verkoopvariant stress "$ev_id"
+stress_id=$vr_id
+verkoopvariant rente "$stress_id"
+verkoopvariant fcfe "$run_id"
+
+begin "Gewogen omslagpunten ongerond terugvullen via de CLI"
+verkoopvariant terug-multiple "$stress_id" "$scratch/stress.json"
+verkoopvariant terug-rente "$run_id" "$scratch/stress.json"
+
+begin "Verkoopbrug, terugrekening en onafhankelijkheid van k_e"
+controle_verkoopvarianten() {
+    cat "$scratch/ev.json" "$scratch/stress.json" "$scratch/rente.json" "$scratch/fcfe.json" \
+        "$scratch/terug-multiple.json" "$scratch/terug-rente.json" |
+        dc exec -T api python -c '
+import sys
+from decimal import Decimal
+from aimm.analytics.runs import lees_document
+
+ev, stress, rente, fcfe, terug_multiple, terug_rente = [lees_document(r) for r in sys.stdin]
+cent = Decimal(".01")
+for variant in (ev, stress, rente, terug_multiple):
+    for scenario in variant["uitvoer"]["scenarios"]:
+        b = scenario["horizonbrug"]
+        posten = b["ev_posten"]
+        ebitda = b["ebit"] + b["afschrijvingen"]
+        verkoop = scenario["gekozen_verkoop"]["waarde"]
+        berekend = (verkoop * b["aandelen"] + b["bruto_schuld"] - b["cash"]
+                    - posten["kortlopende_beleggingen"] + posten["minderheidsbelangen"]) / ebitda
+        verwacht = Decimal(scenario["verkoopaanname"]["ev_ebitda"])
+        assert berekend.quantize(cent) == verwacht.quantize(cent), (scenario["rol"], berekend, verwacht)
+        print(scenario["rol"], "verkoop", verkoop, "EV/EBITDA", berekend.quantize(cent),
+              "EBITDA", ebitda, "schuld", b["bruto_schuld"], "cash", b["cash"],
+              "beleggingen", posten["kortlopende_beleggingen"],
+              "minderheidsbelangen", posten["minderheidsbelangen"], "aandelen", b["aandelen"])
+
+uitvoer = fcfe["uitvoer"]
+basis = next(s for s in uitvoer["scenarios"] if s["rol"] == "basis")
+assert (basis["gekozen_verkoop"]["waarde"].quantize(cent)
+        == uitvoer["p_fcfe_toets"]["verkoopprijs"]["waarde"].quantize(cent))
+for variant in (terug_multiple, terug_rente):
+    grens = variant["uitvoer"]["gewogen"]["koopgrens"]
+    p0 = variant["invoer"]["p0"]
+    assert grens["status"] == "bruikbaar" and grens["waarde"].quantize(cent) == p0.quantize(cent)
+    print("Teruggevuld: K(q)", grens["waarde"], "P0", p0)
+a, b = stress["uitvoer"], rente["uitvoer"]
+assert a["eigenvermogenskosten"] != b["eigenvermogenskosten"]
+for maat in ("koopgrens", "irr"):
+    assert a["gewogen"][maat] == b["gewogen"][maat]
+assert a["stress"] == b["stress"]
+print("K(q), IRR en stressverlies gelijk bij gewijzigde k_e.")
+'
+}
+must controle_verkoopvarianten
 db_sql 'SELECT count(*) FROM analytics.runs'
-[ "$(cat "$out")" = 2 ] || fail "verwacht precies een run en een variant"
+[ "$(cat "$out")" = 8 ] || fail "verwacht precies acht runs inclusief varianten en terugrekeningen"
 db_sql "$counts"
 [ "$(cat "$out")" = "$before" ] || fail "aantal Evidence-imports of leveringen veranderd"
 source_commit end
