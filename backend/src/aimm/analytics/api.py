@@ -549,12 +549,13 @@ def _halveer(laag: _Punt, hoog: _Punt, punt: Callable[[Decimal], _Punt]) -> _Pun
 
 
 def _roosteroplossingen(
-    interval: GroeiInterval, punt: Callable[[Decimal], _Punt]
+    interval: GroeiInterval, punt: Callable[[Decimal], _Punt], *, open_grens: _Punt | None = None
 ) -> dict[Decimal, _Punt]:
-    rooster = []
+    rooster = [open_grens] if open_grens is not None else []
     waarde = interval.ondergrens
     while waarde < interval.bovengrens:
-        rooster.append(punt(waarde))
+        if open_grens is None or waarde > open_grens.groei:
+            rooster.append(punt(waarde))
         waarde += _ROOSTERSTAP
     rooster.append(punt(interval.bovengrens))
 
@@ -573,6 +574,9 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     if interval is None:
         return niet_van_toepassing("Geen k_e-zoekinterval opgegeven.")
     paden = tuple(zip(invoer.scenarios, scenarios, strict=True))
+    groei = max(aanname.terminaal.groei for aanname, scenario in paden if scenario.gewicht)
+    if interval.bovengrens <= groei:
+        return GEEN_OPLOSSING
     dividenden = tuple(
         sum((s.gewicht * s.jaren[t].dividend_per_aandeel for s in scenarios), NUL)
         for t in range(invoer.h)
@@ -601,7 +605,10 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
             controle("K(q) bij opgeloste k_e", invoer.p0, prijs, "bedrag per aandeel"),
         )
 
-    oplossingen = _roosteroplossingen(interval, punt)
+    # Bij een geldige eindfase gaat K(q) naar +oneindig wanneer k_e van boven naar g gaat.
+    # Gebruik alleen dat teken voor de halvering: op g zelf bestaat geen waardering.
+    open_grens = _Punt(groei, EEN, (), None) if interval.ondergrens <= groei else None
+    oplossingen = _roosteroplossingen(interval, punt, open_grens=open_grens)
     if not oplossingen:
         return GEEN_OPLOSSING
     beste = min(oplossingen.values(), key=lambda p: abs(p.verschil or NUL))

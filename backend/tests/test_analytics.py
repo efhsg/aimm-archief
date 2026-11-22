@@ -1374,6 +1374,30 @@ def test_omslag_k_e_zoekt_boven_g_en_rekent_terug() -> None:
     assert onoplosbaar.omslag_k_e.redenen == ("geen oplossing in het interval",)
 
 
+def test_omslag_k_e_tussen_g_en_eerste_geldige_roosterpunt() -> None:
+    invoer = _invoer(jaren=(replace(JAAR, ebitmarge=D(".0011"), capexratio=D(".0011")),))
+    k_e = D(".022")
+    scenarios = tuple(
+        replace(s, terminaal=replace(s.terminaal, groei=D(".02"), eigenvermogenskosten=k_e))
+        for s in invoer.scenarios
+    )
+    invoer = replace(invoer, p0=D("40.80"), scenarios=scenarios)
+    markt = invoer.markt
+    rf = k_e - markt.beta.waarde * markt.erp.waarde
+    terug = bereken(replace(invoer, markt=replace(markt, rf=replace(markt.rf, waarde=rf))))
+    assert terug.scenarios[0].waardering.fcfe_n_plus_1 == D(".08976")
+    assert terug.gewogen.koopgrens.waarde == D("40.80")
+
+    omslag = bereken(
+        replace(
+            invoer,
+            k_e_zoekinterval=GroeiInterval(ondergrens=D(".019"), bovengrens=D(".024")),
+        )
+    ).omslag_k_e
+    assert omslag.waarde == k_e
+    assert omslag.status == "bruikbaar"
+
+
 @pytest.mark.parametrize(
     "aanname",
     (
