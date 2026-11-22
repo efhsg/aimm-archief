@@ -33,17 +33,20 @@ bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzi
    - **EV/EBITDA:** verkoop op H = (multiple × (EBIT + afschrijvingen) − bruto schuld + cash +
      kortlopende beleggingen − minderheidsbelangen) ÷ aandelen;
    - **P/FCFE op H** zonder herwaardering (A.9): verkoop op H = (M_huidig × FCFE van jaar H +
-     overtollige cash op H) ÷ aandelen op H, met M_huidig van `fcfe_toets`. Bij een
-     core-FCFE-referentie ≤ 0 of een negatieve uitkomst volgt een status met reden.
+     overtollige cash op H) ÷ aandelen op H. M_huidig wordt één keer berekend uit de invoer en
+     de openingsbuffer van de basis; `fcfe_toets` gebruikt diezelfde waarde. Bij een
+     core-FCFE-referentie ≤ 0, een FCFE van jaar H ≤ 0 of een negatieve uitkomst volgt een
+     status met reden, ook voor de omslagmultiple. Beleggingen, minderheidsbelangen en EBITDA
+     zijn hier niet nodig.
    - De rekenkern wijst de jaar-H-waarden één keer toe en keert de brug van
      `horizonmultiples` om, inclusief de leasekeuze van A.7; `_vergelijking_h` gebruikt die
      toewijzing en blijft daarnaast de economische P[H] toetsen. Geen tweede brug.
    - Kortlopende beleggingen en minderheidsbelangen zijn één optioneel paar op bestandsniveau,
-     verplicht zodra een scenario multipleverkoop heeft: snapshotverwijzingen naar het laatste
+     verplicht zodra een scenario EV/EBITDA-verkoop heeft: snapshotverwijzingen naar het laatste
      afgesloten boekjaar, opgelost door de runopslag uit `SnapshotInvoer`.
-   - Geen verkoop maar een status met reden bij EBITDA ≤ 0, bij "beperkt vergelijkbaar" en bij
-     een negatieve uitkomst ("nettoschuld boven ondernemingswaarde"); K(q) van dat scenario is
-     dan geblokkeerd.
+   - EV/EBITDA-verkoop geeft geen verkoop maar een status met reden bij EBITDA ≤ 0, bij
+     "beperkt vergelijkbaar" en bij een negatieve uitkomst ("nettoschuld boven
+     ondernemingswaarde"). Bij elke status van de verkoop is K(q) van dat scenario geblokkeerd.
    - Run en `toon` noemen de gekozen prijs "verkoop op H" (`gekozen_verkoop`) en tonen de
      economische P[H] ernaast. `CALCULATION_VERSION` en `CONTRACTVERSIE` stijgen.
 3. **Omslagpunten** in elke run, met de status van K(q) en reden:
@@ -88,9 +91,12 @@ gevoeligheden van A.11 als productfunctie, schermen.
    - EBITDA 100, multiple 6, schuld 300, cash 50, beleggingen 10, minderheidsbelang 20, tien
      aandelen: verkoop op H 34; benodigde verkoop 40: omslagmultiple 6,6;
    - P0 20, tien aandelen, overtollige cash 20, referentie 30, FCFE op H 40, overtollige cash
-     op H 10: M_huidig 6 en verkoop op H 25; FCFE op H −10 geeft een status met reden;
-   - EBITDA ≤ 0, operationele leases ("beperkt vergelijkbaar") en schuld 700 bij dezelfde
-     invoer geven geen verkoop op H en geen omslagmultiple, met de status en reden;
+     op H 10: M_huidig 6 en verkoop op H 25; FCFE op H 0 of −10 geeft geen verkoop en geen
+     omslagmultiple, met de status "FCFE van jaar H niet positief";
+   - een run met P/FCFE-verkoop, EBITDA ≤ 0 en zonder beleggingen en minderheidsbelangen
+     geeft wel een verkoop op H;
+   - bij EV/EBITDA-verkoop geven EBITDA ≤ 0, operationele leases ("beperkt vergelijkbaar") en
+     schuld 700 bij de eerste invoer geen verkoop op H en geen omslagmultiple, met de status en reden;
    - zonder scenario met multipleverkoop, of bij gemengde maten, is de gewogen
      omslagmultiple "niet van toepassing";
    - een kₑ-interval dat onder g zakt, slaat die rasterpunten over; zonder interval is de
