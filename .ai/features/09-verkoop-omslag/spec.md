@@ -15,9 +15,10 @@ bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzi
 1. **Methoderegels in [bijlage A](../../../project/aimm_mvp.md#statustabel)**, in de statustabel:
    - A.7: centrale verkoop op H tegen EV/EBITDA op het niveau van P0 (laatste afgesloten
      boekjaar); het stresspad tegen de laagste waarneming van de eigen historische band; de
-     economische P[H] is kruistoets. Is EV/EBITDA niet bruikbaar (EBITDA ≤ 0, "beperkt
-     vergelijkbaar", geen band), dan verkopen alle scenario's, ook het stresspad, tegen P/FCFE op H
-     uit A.9. "Aholds eigen historische
+     economische P[H] is kruistoets. Historische EV/EBITDA geeft bij EBITDA ≤ 0 geen multiple
+     en een status met reden. Alleen bruikbare waarnemingen tellen mee voor de band. Is EV/EBITDA
+     niet bruikbaar (EBITDA ≤ 0, "beperkt vergelijkbaar", geen band), dan verkopen alle scenario's,
+     ook het stresspad, tegen P/FCFE op H uit A.9. "Aholds eigen historische
      band" wordt "de eigen historische band"; "Vervallen voor Ahold · FCFF" en "FCFF voor Ahold
      vervallen" worden "vervallen bij een stabiele schuldpositie".
    - A.8: centrale bèta is de ongeleverde sectorbèta zonder kascorrectie, herleverd met bruto
@@ -27,8 +28,8 @@ bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzi
    - A.3: bij multipleverkoop zijn verkoopmultiple en kₑ kernaannames (bij P/FCFE-verkoop de
      core-FCFE-referentie in plaats van de verkoopmultiple); kₑ draagt dan V0, de
      economische kruistoets en de omslag-kₑ, niet K(q).
-   - A.9 en A.11: omslagmultiple en omslag-kₑ horen bij elke run; R_E = kₑ hoort bij elke
-     analyse, als variant tot de gevoeligheden van A.11 gebouwd zijn.
+   - A.9 en A.11: omslagmultiple en omslag-kₑ horen bij elke nieuwe run; R_E = kₑ hoort bij
+     elke analyse, als variant tot de gevoeligheden van A.11 gebouwd zijn.
 2. **Verkoop tegen een multiple** als twee nieuwe verkoopaannames per scenario in de
    rekenkern, met de jaar-H-waarden uit de jaarbrug van dat scenario:
    - **EV/EBITDA:** verkoop op H = (multiple × (EBIT + afschrijvingen) − bruto schuld + cash +
@@ -48,9 +49,9 @@ bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzi
    - EV/EBITDA-verkoop geeft geen verkoop maar een status met reden bij EBITDA ≤ 0, bij
      "beperkt vergelijkbaar" en bij een negatieve uitkomst ("nettoschuld boven
      ondernemingswaarde"). Bij elke status van de verkoop is K(q) van dat scenario geblokkeerd.
-   - Run en `toon` noemen de gekozen prijs "verkoop op H" (`gekozen_verkoop`) en tonen de
-     economische P[H] ernaast. `CALCULATION_VERSION` en `CONTRACTVERSIE` stijgen.
-3. **Omslagpunten** in elke run, met de status van K(q) en reden:
+   - In een nieuwe run heet de gekozen prijs "verkoop op H" (`gekozen_verkoop`). `toon` toont
+     de economische P[H] ernaast. `CALCULATION_VERSION` en `CONTRACTVERSIE` stijgen.
+3. **Omslagpunten** in elke nieuwe run, met de status van K(q) en reden:
    - per scenario met multipleverkoop de **omslagmultiple**: de benodigde verkoop bij q door
      dezelfde brug terug, in de maat van die verkoop (EV/EBITDA of P/FCFE);
    - de **gewogen omslagmultiple**: één multiple voor alle scenario's met multipleverkoop
@@ -80,8 +81,11 @@ gevoeligheden van A.11 als productfunctie, schermen.
 1. Live-proef: exit 0, met dichte leverancierstoegang en een gelijk aantal imports en leveringen.
 2. Live-proef: het ongewijzigde aannamebestand van opdracht 8 geeft per scenario V0, P[H] en
    K_s, en de gewogen K(q) en IRR, uit de [`toon`-uitvoer van opdracht 8](../../../.ai/features/.archive/08-ahold-keten/implementation/report.md),
-   binnen de tolerantie van A.13. Dit geldt bij gelijke opgeloste invoer; wijkt een
-   snapshotwaarde af na de nieuwe import, dan noemt het verslag elke afwijkende invoer.
+   binnen de tolerantie van A.13 bij gelijke opgeloste invoer. Het verslag noemt elke
+   snapshotwaarde die na de nieuwe import afwijkt. Runopslagcontrole: `toon` opent een run die
+   vóór de versieophoging is opgeslagen en toont de uitvoer met dezelfde waarden. De nieuwe
+   omslagpunten ontbreken. `herhaal` weigert met de opgeslagen en huidige reken- en contractversie.
+   De opgeslagen run blijft bij beide handelingen gelijk.
 3. Live-proef: in elk scenario met EV/EBITDA-verkoop is de EV/EBITDA van de verkoop op H de
    gekozen multiple, tot op 0,01×; in de P/FCFE-variant is de verkoop op H in de basis gelijk
    aan de verkoopprijs van de bestaande P/FCFE-toets, op de cent.
@@ -97,7 +101,10 @@ gevoeligheden van A.11 als productfunctie, schermen.
    - een run met P/FCFE-verkoop, EBITDA ≤ 0 en zonder beleggingen en minderheidsbelangen
      geeft wel een verkoop op H;
    - bij EV/EBITDA-verkoop geven EBITDA ≤ 0, operationele leases ("beperkt vergelijkbaar") en
-     schuld 700 bij de eerste invoer geen verkoop op H en geen omslagmultiple, met de status en reden;
+     schuld 700 bij de eerste invoer geen verkoop op H en geen omslagmultiple, met de status en reden.
+     In de historie geven EV 100 en EBITDA −10 geen multiple, met een status en reden. Een tweede
+     jaar met EV 100 en EBITDA 20 geeft als enige waarneming 5×, ook de stressmultiple. Met alleen
+     het eerste jaar is de band leeg en gebruiken alle scenario's de terugval naar P/FCFE op H;
    - zonder scenario met multipleverkoop, of bij gemengde maten, is de gewogen
      omslagmultiple "niet van toepassing";
    - een kₑ-interval dat onder g zakt, slaat die rasterpunten over; zonder interval is de
