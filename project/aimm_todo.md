@@ -269,8 +269,8 @@ pas toegevoegd wanneer een concrete behoefte dat rechtvaardigt.
 
 - [ ] **Ahold-broninvoer voor opdracht 10** — leg de opening op de peildatum systematisch aan
   via LTM-omzet en de brug van kwartaalultimo naar peildatum voor kas, schuld,
-  werkkapitaal en aandelen. Verifieer per periode aandelenbasis, kortlopende beleggingen
-  en minderheidsbelangen. Splits leasehoofdsom, leaserente, leasevervanging en
+  werkkapitaal en aandelen. Leg per boekjaar ook de verwaterde underlying WPA, de
+  aandelenbasis, kortlopende beleggingen en minderheidsbelangen vast. Splits leasehoofdsom, leaserente, leasevervanging en
   gebruiksrechtafschrijvingen. Verbind onderhouds- en groeicapex, cash-equivalente SBC,
   margedrivers, financieringsverval en een liquiditeitsbuffer met hun bronnen. Bewaar
   de gedateerde marktinputs en een indexpad op dezelfde kasstroombasis.

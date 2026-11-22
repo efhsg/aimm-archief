@@ -938,6 +938,8 @@ def _analyse_regels(run: Run) -> list[str]:
         f"Run {run.id} · effect {run.effect_id} · snapshot {run.snapshot_id}",
         f"Rekenversie {run.calculation_version} · contractversie {run.contractversie}",
         f"Methode {json_tekst(waarden['methode'])}",
+        f"H {waarden['h']} jaar · N {waarden['n']} jaar · q {json_tekst(waarden['q'])}"
+        f" · k_e {json_tekst(run.uitvoer['eigenvermogenskosten'])}",
         f"Peildatum snapshot {run.opgeloste_invoer['snapshot_peildatum']} · koersdatum P0 {datum}",
         f"P0 {json_tekst(waarden['p0'])} · {json_tekst(herkomst['p0'])}",
         *(
@@ -1012,7 +1014,8 @@ def _multipleregels(vergelijking: use_cases.Multiplevergelijking) -> list[str]:
         "Bandbreedte EV/EBITDA " + json_tekst(vergelijking.ev_band),
         f"Multiples bij P0 op boekjaar {jaar} " + json_tekst(json_waarde(vergelijking.bij_p0)),
         "Multiples van P[H] in de basis (kortlopende beleggingen en minderheidsbelangen "
-        f"op snapshotwaarde van boekjaar {jaar}) " + json_tekst(json_waarde(vergelijking.op_h)),
+        f"op snapshotwaarde van boekjaar {jaar}, modelnettowinst per aandeel als underlying) "
+        + json_tekst(json_waarde(vergelijking.op_h)),
     ]
 
 

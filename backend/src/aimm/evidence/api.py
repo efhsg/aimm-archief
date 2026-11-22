@@ -2247,16 +2247,15 @@ class Evidence:
         prices = self._store.closes_from_delivery(UUID(anchor.origin), anchor)
         closes = {}
         for end in year_ends:
-            for price in prices:
-                if price.trade_date <= end and price.close is not None:
-                    closes[end] = SnapshotSource(
-                        anchor.source,
-                        anchor.origin,
-                        f"{price.trade_date}.close",
-                        price.close,
-                        price.trade_date,
-                    )
-                    break
+            price = next((item for item in prices if item.trade_date <= end), None)
+            if price is not None and price.close is not None:
+                closes[end] = SnapshotSource(
+                    anchor.source,
+                    anchor.origin,
+                    f"{price.trade_date}.close",
+                    price.close,
+                    price.trade_date,
+                )
         return closes
 
     def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:

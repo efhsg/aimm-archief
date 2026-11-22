@@ -126,22 +126,26 @@ expect "DATASET eod current prijzen 3 handelingen 0 laatste-slot 17.18"
 expect "DATASET div current prijzen 0 handelingen 2 laatste-slot - eerste-bedrag 0.58"
 expect_requests "$blocked_from"
 
-begin "Historische K/W blijft gebonden aan de P0-levering na een koerscorrectie"
+begin "Historische EV/EBITDA blijft gebonden aan de P0-levering na een koerscorrectie"
 must dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar \
     --label 2026 --begin 2025-10-31 --einde 2026-10-29 --bron "Synthetisch boekjaar"
 must dc exec -T api python -c '
-import json, os, sys, time, urllib.request
+import json, os, sys, time, urllib.error, urllib.request
 
 base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1]
 headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
 def request(path, data=None, content_type="application/json"):
     req = urllib.request.Request(base + path, data=data,
         headers=headers | {"Content-Type": content_type})
-    with urllib.request.urlopen(req, timeout=10) as response:
-        return json.load(response)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        sys.exit(f"{path}: HTTP {error.code}: {error.read().decode()}")
 
-doc = request("/documents?filename=wpa.txt&source_type=statistiek",
-              b"Synthetisch boekjaar: verwaterde underlying winst per aandeel EUR 2.",
+doc = request("/documents?filename=ev.txt&source_type=statistiek",
+              b"Synthetisch boekjaar: 10 aandelen, schuld 60, kas 10, beleggingen 5, "
+              b"minderheidsbelangen 5, bedrijfsresultaat 30, afschrijvingen 10.",
               "text/plain")
 for _ in range(30):
     stored = next(d for d in request("/documents") if d["id"] == doc["id"])
@@ -150,10 +154,18 @@ for _ in range(30):
     time.sleep(1)
 else:
     sys.exit("Geen passage voor de synthetische waarneming")
-request("/observations", json.dumps({
-    "concept": "wpa_verwaterd_underlying", "period": "2026", "value": "2",
-    "currency": "EUR", "document_id": doc["id"], "position": 1, "reason": "Synthetisch wpa",
-}).encode())
+for concept, value in (
+    ("aandelen_uitstaand", "10"), ("bruto_schuld_totaal", "60"),
+    ("liquide_middelen", "10"), ("kortlopende_beleggingen", "5"),
+    ("minderheidsbelangen", "5"), ("bedrijfsresultaat_ifrs", "30"),
+    ("afschrijvingen_amortisatie", "10"),
+):
+    evidence = {"concept": concept, "period": "2026", "reason": "Synthetische EV/EBITDA"}
+    request("/observations", json.dumps(evidence | {
+        "value": value, "currency": None if concept == "aandelen_uitstaand" else "EUR",
+        "document_id": doc["id"], "position": 1,
+    }).encode())
+    request("/choices", json.dumps(evidence | {"source": "document"}).encode())
 snapshot = request("/snapshots", json.dumps({"reference_date": "2026-11-03"}).encode())
 print(snapshot["id"])
 ' "$security_id"
@@ -171,7 +183,7 @@ must analyse_run
 run_id=$(awk '/^Run / {print $2}' "$out")
 must dc exec -T api aimm analyse toon "$run_id"
 expect '"handelsdatum":"2026-10-29"'
-expect '"status":"bruikbaar","waarde":8.625'
+expect '"status":"bruikbaar","waarde":5.5625'
 multiples_voor=$(sed -n '/^Multiples boekjaar 2026 /p' "$out")
 fake /__mode/corrected POST
 must dc run --rm -T -e EODHD_API_KEY -e EODHD_BASE_URL api \

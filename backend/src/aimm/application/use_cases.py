@@ -1608,18 +1608,20 @@ def analyse_run(
 
 def _boekjaarwaarden(snapshot: Snapshot, periode: ReportingPeriod) -> dict[str, Decimal]:
     waarden = {item.concept: item.value for item in snapshot.values if item.period == periode}
-    # De bevestigde jaarstand kan als een stand op het boekjaareinde zijn vastgelegd.
-    if "aandelen_uitstaand" not in waarden and periode.end != snapshot.reference_date:
-        jaarstand = next(
-            (
-                item.value
-                for item in snapshot.values
-                if item.concept == "aandelen_uitstaand" and item.on_date == periode.end
-            ),
-            None,
-        )
-        if jaarstand is not None:
-            waarden["aandelen_uitstaand"] = jaarstand
+    # Balansposten in het snapshot hebben een standdatum in plaats van een periode.
+    for item in snapshot.values:
+        if item.on_date != periode.end:
+            continue
+        # De peildatumaandelen kunnen een eerdere kwartaalstand zijn.
+        if (
+            item.concept == "aandelen_uitstaand"
+            and periode.end == snapshot.reference_date
+            and any(
+                bron.on_date is not None and bron.on_date < periode.end for bron in item.sources
+            )
+        ):
+            continue
+        waarden.setdefault(item.concept, item.value)
     return waarden
 
 
