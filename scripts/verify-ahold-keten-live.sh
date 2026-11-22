@@ -153,7 +153,7 @@ db_sql "$counts"
 before=$(cat "$out")
 
 begin "Run, toon en herhaal met gesloten toegang"
-aannames="$root/.ai/features/08-ahold-keten/ahold-aannames.json"
+aannames="$root/.ai/features/.archive/08-ahold-keten/ahold-aannames.json"
 analyse_stdin() {
     # Log de opdracht en de uitvoer; het bestand gaat alleen naar stdin.
     input=$1

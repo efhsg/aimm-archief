@@ -73,7 +73,7 @@ wat het geval vraagt.
 |---|---|---|
 | Volgorde omdraaien (anders 1) | verwerkt | opdracht 5 ingekort (`7f1c9d0`); specs 6–8 (`af74e24`) |
 | Contractversie | verwerkt in spec | [opdracht 5](../../.ai/features/.archive/05-financieel-contract/spec.md): statustabel, contractversie 2.0 |
-| Rente-anker en alternatief (anders 4) | verwerkt in spec | opdracht 5 (k_e-regel) en [opdracht 8](../../.ai/features/08-ahold-keten/spec.md) (k_e-bronnen, indexrendement) |
+| Rente-anker en alternatief (anders 4) | verwerkt in spec | opdracht 5 (k_e-regel) en [opdracht 8](../../.ai/features/.archive/08-ahold-keten/spec.md) (k_e-bronnen, indexrendement) |
 | Waarderingsmethoden en wisselbaarheid | verwerkt in spec | opdracht 5 (methoderegel), 6 en 7 (`9d7fefa`, `2973d7c`) |
 | Data-eisen naar gevoeligheid (anders 2) | **open** | na de MVP; opdracht 8 levert de lijst van invoer die nu een aanname is |
 | Catalogus los van Ahold (valuta, definities) | **open** | uiterlijk bij Micron (opdracht 13) |

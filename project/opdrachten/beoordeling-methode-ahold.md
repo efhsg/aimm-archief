@@ -17,9 +17,9 @@ regel of uitkomst, en waarom), heet materieel of niet, en krijgt een afhandeling
 
 Erwin deelt deze vier stukken in de vorm die de beoordelaar wil (link of PDF):
 
-1. [Ahold-aannames](../../.ai/features/08-ahold-keten/aannames.md): kernaannames, leases,
+1. [Ahold-aannames](../../.ai/features/.archive/08-ahold-keten/aannames.md): kernaannames, leases,
    Tesco, bèta, kₑ, alternatief en beslisprofiel (één pagina).
-2. [Uitvoeringsverslag opdracht 8](../../.ai/features/08-ahold-keten/implementation/report.md):
+2. [Uitvoeringsverslag opdracht 8](../../.ai/features/.archive/08-ahold-keten/implementation/report.md):
    uitkomsten per scenario, toetsen, historische multiples en ontbrekende brongegevens.
 3. [Statustabel van bijlage A](../aimm_mvp.md#statustabel): welke rekenregels gelden.
 4. [Rekenprotocol](../price_quality_analysis/skill/rekenprotocol.md), als naslag.

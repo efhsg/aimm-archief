@@ -11,7 +11,7 @@ koopadvies.
 **Aanleiding:** na opdracht 5–7 bestaan contract, rekenkern en runopslag; Ahold heeft sinds
 20 november een snapshot.
 **Vereist:** opdracht 7. **Sluit:** F3.4 en F3.5.
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 
 ## Resultaat
 
@@ -22,7 +22,7 @@ koopadvies.
      kwartaalbericht, guidance);
    - de **leasebehandeling** als expliciete keuze (financiering of operationeel), eenmaal
      verwerkt in schuld, rente en kasstroom (A.7);
-   - **k_e** volgens [rekenprotocol §1.1](../../../project/price_quality_analysis/skill/rekenprotocol.md#11-ke-bepalen):
+   - **k_e** volgens [rekenprotocol §1.1](../../../../project/price_quality_analysis/skill/rekenprotocol.md#11-ke-bepalen):
      Rf, bèta en ERP elk met bron en peildatum;
    - het **alternatief**: het impliciete langetermijnrendement van een benoemde index op de
      handelsdatum van P0, met bron;
