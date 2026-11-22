@@ -120,8 +120,10 @@ Aholds winstgevendheid en risicoprofiel op H een waardering aan de bovenkant van
 dragen. In het negatieve scenario bedraagt het verlies bij €34,58 **19,62%** met de
 economische verkoopprijs uit run 180 en **39,7%** bij verkoop tegen **5,54× EV/EBITDA**, de onderkant van de historische band. [§4](#4-verkoop-op-h) en [§6](#6-scenarios)
 
-Erwins keuze voor de centrale kapitaalkosten en de verkoopaanname staat open. De tabel
-hieronder legt per voorstel vast welk besluit of welke onderbouwing ontbreekt. Zonder
+Op 22 november koos Erwin kₑ 8,36% als centrum met de sectorband en het omslagpunt
+ernaast, verkoop op H tegen 6,36× en in het negatieve scenario tegen 5,54× EV/EBITDA. De
+tabel hieronder legt de besluiten per voorstel vast; verwerking in een nieuwe Ahold-variant
+staat nog open. Zonder
 [menselijke beoordeling](../opdrachten/beoordeling-methode-ahold.md) blijft het inhoudelijke
 deel van F3.1 **niet geverifieerd**.
 
@@ -129,13 +131,13 @@ deel van F3.1 **niet geverifieerd**.
 
 | ID | Vraag | Bevinding | Materieel | Voorstel | Afhandeling | Wie besliste |
 |---|---|---|---|---|---|---|
-| BMA-01 | 2 | Centrale bèta uit één eenjaarsregressie (0,30, correlatie ≈0,17) met ongemotiveerde weging; sectorbèta geeft kₑ 8,06–8,70% en K(q) €30–33. | ja | Bottom-up bèta (Damodaran-sector, herleverd met leases) als centrum; eigen regressie als kruistoets. | Open. De sectorvergelijking onderbouwt de variant. Erwin heeft nog geen centrale bèta gekozen. Voor behoud van 5,97% ontbreekt onafhankelijke onderbouwing van Aholds lagere risico. | — |
-| BMA-02 | 2 | Band 4,66–6,70% mengt ongewogen grenzen met een gewogen centrum en sluit de adviesomslag bij 7,64% uit. | ja | Band uit sectorbèta's met D/E-aansluiting; omslag-kₑ tonen (§1.1). | Open. De sectorband en het omslagpunt staan in de herbeoordeling. Erwin heeft nog geen vervangende band vastgesteld. | — |
-| BMA-03 | 4 | Economische P[H] impliceert 23,1× P/FCFE en 8,38× EV/EBITDA; de verklaring is circulair. | ja | Verkoop op H verankeren in eigen band (≈6,4–6,8×, Tesco 7,2×); economische P[H] als kruistoets. | Open. Erwin heeft nog geen verkoopanker gekozen. Voor 6,82× ontbreekt bewijs dat het profiel op H de bovenkant van de historische band draagt. | — |
-| BMA-04 | 6 | Stresspad verkoopt boven de huidige multiple; verlies 19,62% wordt 40–54% bij marktconforme verkoop. | ja | Stressverkoop op bodem eigen band of P/FCFE. | Open. De verliesvergelijking is opgenomen. Erwin heeft nog geen stressmultiple gekozen. | — |
-| BMA-05 | 3 | Omzetgroei is geen beslissende aanname (omslag −6,33%); kₑ wel en ontbreekt. | ja | kₑ als kernaanname in plaats van omzetgroei. | Open. Het omslagpunt toont het gewicht van kₑ. Erwin heeft nog niet besloten welke kernaanname hij vervangt. | — |
-| BMA-06 | 3 | Basismarge 4,0% IFRS = underlying-niveau, boven IFRS 2023–2025 (3,1–3,8%). | ja | IFRS-underlying-brug of basis 3,6–3,7%. | Open. Een aansluiting van underlying naar IFRS voor de geprojecteerde basismarge ontbreekt. Erwin heeft nog geen aangepaste basismarge gekozen. | — |
-| BMA-07 | 3 | R_E 11% geeft eeuwig overrendement; R_E = kₑ kost €5,05 aan K(q). | ja | Gevoeligheid R_E = kₑ standaard tonen. | Open. §3 toont het effect. Erwin heeft nog niet besloten of deze gevoeligheid standaard wordt getoond. | — |
+| BMA-01 | 2 | Centrale bèta uit één eenjaarsregressie (0,30, correlatie ≈0,17) met ongemotiveerde weging; sectorbèta geeft kₑ 8,06–8,70% en K(q) €30–33. | ja | Bottom-up bèta (Damodaran-sector, herleverd met leases) als centrum; eigen regressie als kruistoets. | Besloten: centrale kₑ **8,36%**, bèta 1,05 (ongeleverde sectorbèta 0,70 herleverd met bruto D/E 65% inclusief leases en 23% belasting); de eigen regressie blijft kruistoets. Verwerking in een nieuwe Ahold-variant open. | Erwin, 22 november 2026 |
+| BMA-02 | 2 | Band 4,66–6,70% mengt ongewogen grenzen met een gewogen centrum en sluit de adviesomslag bij 7,64% uit. | ja | Band uit sectorbèta's met D/E-aansluiting; omslag-kₑ tonen (§1.1). | Besloten: band 8,06–8,70% uit de sectorbèta met D/E-aansluiting, met het omslag-kₑ (nu 7,64%) altijd zichtbaar. Verwerking open. | Erwin, 22 november 2026 |
+| BMA-03 | 4 | Economische P[H] impliceert 23,1× P/FCFE en 8,38× EV/EBITDA; de verklaring is circulair. | ja | Verkoop op H verankeren in eigen band (≈6,4–6,8×, Tesco 7,2×); economische P[H] als kruistoets. | Besloten: centrale verkoop op H tegen **6,36× EV/EBITDA** (multiple op de peildatum); de economische P[H] blijft kruistoets. Verwerking open. | Erwin, 22 november 2026 |
+| BMA-04 | 6 | Stresspad verkoopt boven de huidige multiple; verlies 19,62% wordt 40–54% bij marktconforme verkoop. | ja | Stressverkoop op bodem eigen band of P/FCFE. | Besloten: het negatieve scenario verkoopt tegen **5,54× EV/EBITDA**, de bodem van de eigen band 2021–2025. Verwerking open. | Erwin, 22 november 2026 |
+| BMA-05 | 3 | Omzetgroei is geen beslissende aanname (omslag −6,33%); kₑ wel en ontbreekt. | ja | kₑ als kernaanname in plaats van omzetgroei. | Besloten: kₑ vervangt omzetgroei als kernaanname; kernaannames worden kₑ, IFRS EBIT-marge en stabiele groei. Omzetgroei blijft opgeslagen invoer. Verwerking open. | Erwin, 22 november 2026 |
+| BMA-06 | 3 | Basismarge 4,0% IFRS = underlying-niveau, boven IFRS 2023–2025 (3,1–3,8%). | ja | IFRS-underlying-brug of basis 3,6–3,7%. | Besloten: basismarge **3,7% IFRS** in jaar 3–4, tot een aansluiting van underlying naar IFRS iets anders onderbouwt. Verwerking open. | Erwin, 22 november 2026 |
+| BMA-07 | 3 | R_E 11% geeft eeuwig overrendement; R_E = kₑ kost €5,05 aan K(q). | ja | Gevoeligheid R_E = kₑ standaard tonen. | Besloten: de gevoeligheid R_E = kₑ wordt standaard getoond. Verwerking open. | Erwin, 22 november 2026 |
 | BMA-08 | 5 | Openingskas bevat €1,176 mld notional pooling; zonder pool geen overtollige kas. Buffer niet afgeleid. | nee | Pool aan beide zijden schrappen; buffer afleiden volgens A.6. | | |
 | BMA-09 | 5 | Tesco weglaten is verantwoord (EPS-neutraal, effect −€1,35). | nee | Verwerken bij afronding (opdracht 10). | | |
 | BMA-10 | 7 | 881 mln aandelen (EODHD) tegen 865.173.863 bij Ahold; inkoop loopt door. | nee | Aholdstand en inkoop gebruiken. | | |

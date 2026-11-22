@@ -27,12 +27,11 @@ fasen 4–6 zijn niet gestart. Stand van fase 2 bij de afsluiting:
   aangetoond met Ahold en Micron, inclusief de eigenaaracceptatie van zoeken en aandelenklasse
   (run 131).
 
-**Volgende opdracht:** Erwins besluiten over BMA-01 tot en met BMA-07 in de
-[Ahold-evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen): centrale kₑ en band,
-verkoopanker op H, stressmultiple, kₑ als kernaanname, basismarge en de gevoeligheid R_E = kₑ.
-Daarna "Opschonen" en de afsluiting van fase 3. De menselijke beoordeling van opdracht 8
-(Erwin regelt de beoordelaar) staat nog open; zonder haar blijft het inhoudelijke deel van F3.1
-niet geverifieerd.
+**Volgende opdracht:** Erwins besluiten over BMA-01 tot en met BMA-07 (22 november, zie de
+[Ahold-evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen)) verwerken in een nieuwe
+Ahold-variant. Daarna "Opschonen" en de afsluiting van fase 3. De menselijke beoordeling van
+opdracht 8 (Erwin regelt de beoordelaar) staat nog open; zonder haar blijft het inhoudelijke
+deel van F3.1 niet geverifieerd.
 
 Status gecontroleerd op 22 november (avond) tegen `main` (`faec5e7`, gelijk aan `origin/main`),
 het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis, uitvoeringsverslagen en
@@ -190,7 +189,8 @@ Acceptatie: F3.1–F3.6 in het plan van aanpak.
 - [ ] **Opschonen** — buiten de nummering, na opdracht 8 en vóór de afsluiting van fase 3 (evaluatie voorstel 6 en 7). Op 21 november verschoven van vóór opdracht 6 (besluit Erwin): opdracht 6–8 voegen geen HTTP-routes toe en raken `http.py` niet; `evidence/api.py` krijgt alleen in opdracht 8 één publieke leesfunctie voor koersen uit een levering (besluit Erwin, 22 november); uiterlijk vóór opdracht 18. Eén exception handler voor `SecurityNotFoundError` (CQ-02), daarna `application/http.py` per domein splitsen met gelijke OpenAPI (CQ-01). Evidence-ronde als refactorloop: CQ-08, CQ-09, EVI-2026-02 tot en met -04, en `evidence/api.py` per deelgebied splitsen (CQ-03). Zie de [code-evaluatie](evaluaties/fase-2/code.md). De [refactorloop](../.ai/features/99-refactor-loop/spec.md) is nog een ontwerp en hangt af van PromptManager.
 - [ ] **9. Bevindingen verwerken en afsluiting fase 3** — sluit F3.1–F3.6. Bevindingen van de inhoudelijke beoordeling verwerken; daarna één doorloop met een oordeel per criterium.
   - [x] **Herbeoordeling van de Ahold-waardering** — [Spec](../.ai/features/.archive/09-ahold-waardering/spec.md): in de [evaluatie](evaluaties/beoordeling-methode-ahold.md#herbeoordeling-op-20-november-2026) bij €34,58 en q 10% drie gevallen: run 180 (K(q) €45,27), alleen kₑ 8,06–8,70% (€30,40–€32,80, omslag bij 7,64%) en alleen verkoop tegen 6,36× of 6,82× EV/EBITDA (€33,05 en €36,03); verlies negatief scenario 19,62% tegen 39,7% bij 5,54×. BMA-01 tot en met -07 hebben een afhandeling. Gebouwd in run 181 (alleen Markdown; review PASS met één bevinding laag: een verdwaald plusteken in de herbeoordeling, op 22 november hersteld; acceptatie AKKOORD), op 22 november door Erwin geaccepteerd en gereleased (merge `84ecb09`, `artifacts/release-20261122T195108Z.log`). Zie het [verslag](../.ai/features/.archive/09-ahold-waardering/implementation/report.md).
-  - [ ] **Besluiten Erwin over BMA-01 tot en met BMA-07** — alle zeven staan open: centrale bèta en kₑ, kₑ-band, verkoopanker op H, stressmultiple, kₑ als kernaanname, basismarge en de gevoeligheid R_E = kₑ. BMA-08 tot en met -12 (niet materieel) hebben nog geen afhandeling; hun voorstellen wijzen naar opdracht 10.
+  - [x] **Besluiten Erwin over BMA-01 tot en met BMA-07** — op 22 november vastgelegd in de [evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen): kₑ 8,36% (sectorbèta 0,70 herleverd met bruto D/E 65%) met band 8,06–8,70% en omslag-kₑ; verkoop op H tegen 6,36× en in het negatieve scenario tegen 5,54× EV/EBITDA; kₑ vervangt omzetgroei als kernaanname; basismarge 3,7% IFRS; gevoeligheid R_E = kₑ standaard. BMA-08 tot en met -12 (niet materieel) hebben nog geen afhandeling; hun voorstellen wijzen naar opdracht 10.
+  - [ ] **Besluiten verwerken in een nieuwe Ahold-variant** — run 180 blijft ongewijzigd. Nog niet nagegaan welke besluiten alleen invoer zijn en welke de rekenkern raken (verkoop op EV/EBITDA, standaardgevoeligheid R_E = kₑ).
   - [ ] **Doorloop F3.1–F3.6** — één oordeel per criterium; F3.1 inhoudelijk pas na de menselijke beoordeling van opdracht 8.
 
 ## Fase 4 — Efficiënte actualisatie en uitbreiding
