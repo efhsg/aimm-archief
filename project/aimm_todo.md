@@ -4,7 +4,8 @@
 
 **Status:** Fase 1 geaccepteerd; fase 2 op 13 november door Erwin geaccepteerd (zie
 [Afsluiting fase 2](aimm_implementation_report.md#afsluiting-fase-2)); fase 3 loopt
-(opdrachten 5–7 afgerond, opdracht 8 gereleased, herbeoordeling van opdracht 9 gereleased);
+(opdrachten 5–7 afgerond, opdracht 8 gereleased; van opdracht 9 zijn de herbeoordeling en
+de verkoop tegen een multiple gereleased);
 fase 6 is niet gestart. Op 22 november is het MVP ingekort tot de
 centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)): fase 4 en 5,
 Micron, forecastevaluatie, export en "Opschonen" staan geparkeerd in [Na de MVP](aimm_na_mvp.md). Stand van fase 2 bij de afsluiting:
@@ -29,29 +30,25 @@ Micron, forecastevaluatie, export en "Opschonen" staan geparkeerd in [Na de MVP]
   aangetoond met Ahold en Micron, inclusief de eigenaaracceptatie van zoeken en aandelenklasse
   (run 131).
 
-**Volgende opdracht:** de lus voor [spec 09-verkoop-omslag](../.ai/features/.archive/09-verkoop-omslag/spec.md)
-starten; de spec is na zes reviewrondes inhoudelijk gereed. Daarna de back-uptaak (trigger
-bereikt) en de [Ahold-analyse](opdrachten/ahold-analyse-besluiten.md), die ook gereed is. Daarna
-de afsluiting van fase 3 en fase 6: analysescherm, beslissen en herbeoordelen, afsluiting.
+**Volgende opdracht:** de back-uptaak (trigger bereikt; nog geen spec). Daarna de
+[Ahold-analyse](opdrachten/ahold-analyse-besluiten.md), die gereed is en alleen nog op de
+back-uptaak wacht. Daarna de afsluiting van fase 3 en fase 6: analysescherm, beslissen en
+herbeoordelen, afsluiting.
 
-Status gecontroleerd op 22 november (avond) tegen `main` (`08e52fa`, gelijk aan `origin/main`),
+Status gecontroleerd op 22 november (nacht) tegen `main` (`2b0a8e5`, gelijk aan `origin/main`),
 het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis, uitvoeringsverslagen en
 release-/deploylogs. Afgevinkte bouwtaken betekenen niet automatisch volledige fase- of
-eigenaaracceptatie. Sinds de vorige controle (`66c97b9`) zijn gereleased: run 177 (opdracht 5,
-merge `6c4c456`), run 178 (opdracht 6, merge `7e57bf5`) met bugfix omgekeerde toets
-(`4d956fc`), run 179 (opdracht 7, merge `1513ee5`) met bugfix methodereden (`afbd1ba`),
-run 180 (opdracht 8, merge `97afd6a`, `artifacts/release-20261122T181613Z.log`) en run 181
-(herbeoordeling opdracht 9, alleen Markdown, merge `84ecb09`,
-`artifacts/release-20261122T195108Z.log`). aimm-dev draait op `84ecb09`
-(`artifacts/deploy-20261122T195115Z.log`); daarna kwamen alleen Markdown-commits op `main`
-(archief, evaluatie, specs en opdrachten), geen release. De laatste migratie is 0025
-(analyseruns), de catalogusversie 13, de ESEF-normalisatieversie 6. De backend heeft de modules
-Securities, Evidence, Equity Intelligence, Backups en Analytics; beslissingen en
-Conversations bestaan nog niet. Analyse werkt alleen via de CLI (`aimm analyse`), zonder
-HTTP-route of scherm. Bij de lussen van PromptManager staat de eigenaaracceptatie in het
-runspoor van het verslag. Open acceptatie blijft hieronder zichtbaar. Alleen documentatie
-bijgewerkt; bestaande testuitkomsten en logs geraadpleegd, geen nieuwe testruns of controles
-tegen `aimm-dev` uitgevoerd.
+eigenaaracceptatie. Sinds de vorige controle (`08e52fa`) is run 182 gereleased (verkoop tegen
+een multiple en omslagpunten, merge `e5a9565`, `artifacts/release-20261122T222052Z.log`);
+aimm-dev draait op `e5a9565` (`artifacts/deploy-20261122T222100Z.log`). Daarna kwamen alleen
+Markdown-commits op `main`, geen release. Nieuwe runs krijgen rekenversie 3 en contractversie
+3.0. De laatste migratie is 0025 (analyseruns), de catalogusversie 13, de
+ESEF-normalisatieversie 6. De backend heeft de modules Securities, Evidence, Equity
+Intelligence, Backups en Analytics; beslissingen en Conversations bestaan nog niet. Analyse
+werkt alleen via de CLI (`aimm analyse`), zonder HTTP-route of scherm. Bij de lussen van
+PromptManager staat de eigenaaracceptatie in het runspoor van het verslag. Open acceptatie
+blijft hieronder zichtbaar. Alleen documentatie bijgewerkt; bestaande testuitkomsten en logs
+geraadpleegd, geen nieuwe testruns of controles tegen `aimm-dev` uitgevoerd.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -191,9 +188,9 @@ Acceptatie: F3.1–F3.6 in het plan van aanpak.
 - [ ] **9. Bevindingen verwerken en afsluiting fase 3** — sluit F3.1–F3.6. Bevindingen van de inhoudelijke beoordeling verwerken; daarna één doorloop met een oordeel per criterium.
   - [x] **Herbeoordeling van de Ahold-waardering** — [Spec](../.ai/features/.archive/09-ahold-waardering/spec.md): in de [evaluatie](evaluaties/beoordeling-methode-ahold.md#herbeoordeling-op-20-november-2026) bij €34,58 en q 10% drie gevallen: run 180 (K(q) €45,27), alleen kₑ 8,06–8,70% (€30,40–€32,80, omslag bij 7,64%) en alleen verkoop tegen 6,36× of 6,82× EV/EBITDA (€33,05 en €36,03); verlies negatief scenario 19,62% tegen 39,7% bij 5,54×. BMA-01 tot en met -07 hebben een afhandeling. Gebouwd in run 181 (alleen Markdown; review PASS met één bevinding laag: een verdwaald plusteken in de herbeoordeling, op 22 november hersteld; acceptatie AKKOORD), op 22 november door Erwin geaccepteerd en gereleased (merge `84ecb09`, `artifacts/release-20261122T195108Z.log`). Zie het [verslag](../.ai/features/.archive/09-ahold-waardering/implementation/report.md).
   - [x] **Besluiten Erwin over BMA-01 tot en met BMA-07** — op 22 november vastgelegd in de [evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen): kₑ 8,36% (sectorbèta 0,70 herleverd met bruto D/E 65%; bij de specreview met het wettelijke tarief 8,30%) met band en omslag-kₑ; verkoop op H tegen 6,36× en in het negatieve scenario tegen 5,54× EV/EBITDA; kernaannames verkoopmultiple, EBIT-marge en kₑ (BMA-05 herzien bij de specbeoordeling); basismarge 3,7% IFRS; gevoeligheid R_E = kₑ standaard. BMA-08 tot en met -12 (niet materieel) hebben nog geen afhandeling; hun voorstellen wijzen naar opdracht 10.
-  - [ ] **Verkoop tegen een multiple en omslagpunten** — [Spec](../.ai/features/.archive/09-verkoop-omslag/spec.md), generiek voor alle aandelen: Erwins besluiten als methoderegels in bijlage A (kₑ uit de sectorbèta met wettelijk tarief, verkoop op H tegen EV/EBITDA op P0-niveau, stresspad op de bodem van de eigen band, terugval naar P/FCFE op H, verkoopmultiple en kₑ als kernaannames); in de rekenkern verkoop tegen EV/EBITDA en tegen P/FCFE op H per scenario, statussen in plaats van nul, omslagmultiple, gewogen omslagmultiple en omslag-kₑ. Ahold-invoer van opdracht 8 alleen als regressie en proefgeval. Op 22 november opgesteld en gesplitst van de Ahold-analyse (besluit Erwin). Zes reviewrondes met PromptTemplate 293 (modus Rapport, `artifacts/spec-review/09-verkoop-omslag/review_1/`): 28 bevindingen, alle verwerkt, met besluiten van Erwin over negatieve verkoop (status), de P/FCFE-terugval (nu gebouwd), het wettelijke belastingtarief en de historietest (waarneming van de band; de analist kiest de verkoop). Erwins eigen aanvulling (`34df227`) is meegetoetst. Inhoudelijk gereed op `08e52fa`; de lus is nog niet gestart.
+  - [x] **Verkoop tegen een multiple en omslagpunten** — [Spec](../.ai/features/.archive/09-verkoop-omslag/spec.md), generiek voor alle aandelen: Erwins besluiten als methoderegels in bijlage A (A.3, A.7, A.8, A.9, A.11) en in de rekenkern verkoop op H tegen EV/EBITDA of P/FCFE, statussen, omslagmultiple, gewogen omslagmultiple en omslag-kₑ; rekenversie 3, contractversie 3.0. Gebouwd in run 182 (review FAIL met één bevinding hoog over de omslag-kₑ vlak boven g, na één herstelronde PASS; `verify-ahold-keten-live.sh` exit 0 op `7d4a756`; acceptatie AKKOORD), op 22 november door Erwin geaccepteerd en gereleased (merge `e5a9565`, `artifacts/release-20261122T222052Z.log`). Regressie tegen opdracht 8 exact; terugvullen van de gewogen omslagmultiple 6,68× en van de omslag-kₑ 7,64% geeft K(q) €34,58. Zie het [verslag](../.ai/features/.archive/09-verkoop-omslag/implementation/report.md).
   - [ ] **Back-up vóór de eerste blijvende analyse** — per bestand tonen of herstel kan (schemaversie), kiezen of er een kopie buiten de host komt, en de bewaarregel vastleggen (evaluatie voorstel 3, F3). Trigger bereikt: de Ahold-analyse hieronder is de eerste analyse met blijvende waarde (besluit Erwin, 22 november); runopslag staat sinds 22 november op aimm-dev. Nog geen spec.
-  - [ ] **Ahold-analyse met de besluiten** — [opdracht](opdrachten/ahold-analyse-besluiten.md), na de release van de spec hierboven én de back-uptaak (besluit Erwin, 22 november): geen bouw, runs op `aimm-dev` door een agent met Erwins akkoord, als variant op een ouderrun met het aannamebestand van opdracht 8 (kₑ 8,30%, 6,36× en stress 5,54×, marge 3,7% in jaar 1–4); uitkomst en afhandeling van BMA-01 tot en met -07 in de evaluatie. Twee reviewrondes met template 293 (`artifacts/spec-review/ahold-analyse-besluiten/review_1/`): 13 bevindingen, alle verwerkt; inhoudelijk gereed op `5b1a5cd`.
+  - [ ] **Ahold-analyse met de besluiten** — [opdracht](opdrachten/ahold-analyse-besluiten.md), na de release van de spec hierboven (gereleased op 22 november) én de back-uptaak (besluit Erwin, 22 november): geen bouw, runs op `aimm-dev` door een agent met Erwins akkoord, als variant op een ouderrun met het aannamebestand van opdracht 8 (kₑ 8,30%, 6,36× en stress 5,54×, marge 3,7% in jaar 1–4); uitkomst en afhandeling van BMA-01 tot en met -07 in de evaluatie. Twee reviewrondes met template 293 (`artifacts/spec-review/ahold-analyse-besluiten/review_1/`): 13 bevindingen, alle verwerkt; inhoudelijk gereed op `5b1a5cd`.
   - [ ] **Doorloop F3.1–F3.6** — één oordeel per criterium; F3.1 met de LLM-beoordeling en Erwins besluiten, de ontbrekende menselijke beoordeling als beperking.
 
 ## Fase 4 en 5 — geparkeerd
