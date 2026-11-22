@@ -82,10 +82,7 @@ gevoeligheden van A.11 als productfunctie, schermen.
 2. Live-proef: het ongewijzigde aannamebestand van opdracht 8 geeft per scenario V0, P[H] en
    K_s, en de gewogen K(q) en IRR, uit de [`toon`-uitvoer van opdracht 8](../../../.ai/features/.archive/08-ahold-keten/implementation/report.md),
    binnen de tolerantie van A.13 bij gelijke opgeloste invoer. Het verslag noemt elke
-   snapshotwaarde die na de nieuwe import afwijkt. Runopslagcontrole: `toon` opent een run die
-   vóór de versieophoging is opgeslagen en toont de uitvoer met dezelfde waarden. De nieuwe
-   omslagpunten ontbreken. `herhaal` weigert met de opgeslagen en huidige reken- en contractversie.
-   De opgeslagen run blijft bij beide handelingen gelijk.
+   snapshotwaarde die na de nieuwe import afwijkt.
 3. Live-proef: in elk scenario met EV/EBITDA-verkoop is de EV/EBITDA van de verkoop op H de
    gekozen multiple, tot op 0,01×; in de P/FCFE-variant is de verkoop op H in de basis gelijk
    aan de verkoopprijs van de bestaande P/FCFE-toets, op de cent.
@@ -103,8 +100,12 @@ gevoeligheden van A.11 als productfunctie, schermen.
    - bij EV/EBITDA-verkoop geven EBITDA ≤ 0, operationele leases ("beperkt vergelijkbaar") en
      schuld 700 bij de eerste invoer geen verkoop op H en geen omslagmultiple, met de status en reden.
      In de historie geven EV 100 en EBITDA −10 geen multiple, met een status en reden. Een tweede
-     jaar met EV 100 en EBITDA 20 geeft als enige waarneming 5×, ook de stressmultiple. Met alleen
-     het eerste jaar is de band leeg en gebruiken alle scenario's de terugval naar P/FCFE op H;
+     jaar met EV 100 en EBITDA 20 geeft een band van 5× tot 5×, met 5× als laagste waarneming.
+     Met alleen het eerste jaar is de band leeg, met reden. De keuze van de verkoop blijft
+     invoer van de analist;
+   - een opgeslagen run met de vorige reken- en contractversie: `toon` geeft haar opgeslagen
+     uitvoer ongewijzigd, zonder omslagpunten (de historische multiples volgen de huidige
+     regel); `herhaal` weigert met beide versies; de opgeslagen rij blijft bij beide gelijk;
    - zonder scenario met multipleverkoop, of bij gemengde maten, is de gewogen
      omslagmultiple "niet van toepassing";
    - een kₑ-interval dat onder g zakt, slaat die rasterpunten over; zonder interval is de
