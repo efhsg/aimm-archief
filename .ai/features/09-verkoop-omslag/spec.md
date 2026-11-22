@@ -16,23 +16,28 @@ bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzi
    - A.7: centrale verkoop op H tegen EV/EBITDA op het niveau van P0 (laatste afgesloten
      boekjaar); het stresspad tegen de laagste waarneming van de eigen historische band; de
      economische P[H] is kruistoets. Is EV/EBITDA niet bruikbaar (EBITDA ≤ 0, "beperkt
-     vergelijkbaar", geen band), dan is P/FCFE op H uit A.9 centraal. "Aholds eigen historische
+     vergelijkbaar", geen band), dan verkopen alle scenario's, ook het stresspad, tegen P/FCFE op H
+     uit A.9. "Aholds eigen historische
      band" wordt "de eigen historische band"; "Vervallen voor Ahold · FCFF" en "FCFF voor Ahold
      vervallen" worden "vervallen bij een stabiele schuldpositie".
-   - A.8: centrale bèta is de ongeleverde sectorbèta, herleverd met D/E op marktwaarde
-     inclusief leases en het wettelijke tarief van het land van vestiging; een eigen regressie
-     is kruistoets. De kₑ-band loopt van de laagste tot de hoogste combinatie van sectorbèta
+   - A.8: centrale bèta is de ongeleverde sectorbèta zonder kascorrectie, herleverd met bruto
+     D/E op marktwaarde inclusief leases en het wettelijke tarief van het land van vestiging;
+     een eigen regressie is kruistoets. De kₑ-band loopt van de laagste tot de hoogste combinatie van sectorbèta
      (met en zonder kascorrectie) en D/E (netto en bruto).
    - A.3: bij multipleverkoop zijn verkoopmultiple en kₑ kernaannames; kₑ draagt dan V0, de
      economische kruistoets en de omslag-kₑ, niet K(q).
    - A.9 en A.11: omslagmultiple en omslag-kₑ horen bij elke run; R_E = kₑ hoort bij elke
      analyse, als variant tot de gevoeligheden van A.11 gebouwd zijn.
-2. **Verkoop tegen een multiple** als derde verkoopaanname in de rekenkern: verkoop op H =
-   (multiple × (EBIT + afschrijvingen) − bruto schuld + cash + kortlopende beleggingen −
-   minderheidsbelangen) ÷ aandelen, met de jaar-H-waarden uit de jaarbrug.
+2. **Verkoop tegen een multiple** als twee nieuwe verkoopaannames per scenario in de
+   rekenkern, met de jaar-H-waarden uit de jaarbrug van dat scenario:
+   - **EV/EBITDA:** verkoop op H = (multiple × (EBIT + afschrijvingen) − bruto schuld + cash +
+     kortlopende beleggingen − minderheidsbelangen) ÷ aandelen;
+   - **P/FCFE op H** zonder herwaardering (A.9): verkoop op H = (M_huidig × FCFE van jaar H +
+     overtollige cash op H) ÷ aandelen op H, met M_huidig van `fcfe_toets`. Bij een
+     core-FCFE-referentie ≤ 0 of een negatieve uitkomst volgt een status met reden.
    - De rekenkern wijst de jaar-H-waarden één keer toe en keert de brug van
      `horizonmultiples` om, inclusief de leasekeuze van A.7; `_vergelijking_h` gebruikt die
-     toewijzing. Geen tweede brug.
+     toewijzing en blijft daarnaast de economische P[H] toetsen. Geen tweede brug.
    - Kortlopende beleggingen en minderheidsbelangen zijn één optioneel paar op bestandsniveau,
      verplicht zodra een scenario multipleverkoop heeft: snapshotverwijzingen naar het laatste
      afgesloten boekjaar, opgelost door de runopslag uit `SnapshotInvoer`.
@@ -43,16 +48,19 @@ bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzi
      economische P[H] ernaast. `CALCULATION_VERSION` en `CONTRACTVERSIE` stijgen.
 3. **Omslagpunten** in elke run, met de status van K(q) en reden:
    - per scenario met multipleverkoop de **omslagmultiple**: de benodigde verkoop bij q door
-     dezelfde brug terug;
+     dezelfde brug terug, in de maat van die verkoop (EV/EBITDA of P/FCFE);
    - de **gewogen omslagmultiple**: één multiple voor alle scenario's met multipleverkoop
-     behalve het stresspad, waarbij de gewogen K(q) gelijk is aan P0;
+     behalve het stresspad, waarbij de gewogen K(q) gelijk is aan P0; bij gemengde maten
+     "niet van toepassing";
    - de **omslag-kₑ**: de kₑ waarbij de gewogen K(q) met economische verkoop gelijk is aan P0,
-     ook in de eindfase, met de rastermethode van de omgekeerde toets over een kₑ-zoekinterval
-     dat invoer met reden is. Een rasterpunt met kₑ ≤ g heeft geen geldige eindfase.
+     ook in de eindfase, met de rastermethode van de omgekeerde toets over een optioneel
+     kₑ-zoekinterval met reden; zonder interval "niet van toepassing". Een rasterpunt met
+     kₑ ≤ g heeft geen geldige eindfase.
    - Geen passend scenario geeft "niet van toepassing"; geen oplossing in het interval heet zo.
 4. **Live-proef** `scripts/verify-ahold-keten-live.sh`, na de bestaande stappen: het
    ongewijzigde aannamebestand van opdracht 8 als regressie; daarna varianten met alle
-   scenario's op 6,36×, met negatief op 5,54×, en een kₑ-variant daarop. De runtelling past mee.
+   scenario's op 6,36×, met negatief op 5,54×, een kₑ-variant daarop, en een variant met alle
+   scenario's op P/FCFE op H. De runtelling past mee.
 5. **Kerntests** voor Meetbare acceptatie 6, één normaal en één faalgeval per regel.
 6. **Verslag** in `implementation/report.md`: `toon` van regressie en varianten, de
    gewijzigde regels van bijlage A en de uitkomsten van Meetbare acceptatie.
@@ -68,19 +76,25 @@ gevoeligheden van A.11 als productfunctie, schermen.
 1. Live-proef: exit 0, met dichte leverancierstoegang en een gelijk aantal imports en leveringen.
 2. Live-proef: het ongewijzigde aannamebestand van opdracht 8 geeft per scenario V0, P[H] en
    K_s, en de gewogen K(q) en IRR, uit de [`toon`-uitvoer van opdracht 8](../../../.ai/features/.archive/08-ahold-keten/implementation/report.md),
-   binnen de tolerantie van A.13.
-3. Live-proef: in elk scenario met multipleverkoop is de EV/EBITDA van de verkoop op H de
-   gekozen multiple, tot op 0,01×.
+   binnen de tolerantie van A.13. Dit geldt bij gelijke opgeloste invoer; wijkt een
+   snapshotwaarde af na de nieuwe import, dan noemt het verslag elke afwijkende invoer.
+3. Live-proef: in elk scenario met EV/EBITDA-verkoop is de EV/EBITDA van de verkoop op H de
+   gekozen multiple, tot op 0,01×; in de P/FCFE-variant is de verkoop op H in de basis gelijk
+   aan de verkoopprijs van de bestaande P/FCFE-toets, op de cent.
 4. Live-proef: teruggevuld geeft de ongeronde gewogen omslagmultiple K(q) = P0 op de cent; bij
    economische verkoop geldt dat ook voor de omslag-kₑ.
 5. Live-proef: bij multipleverkoop verandert de kₑ-variant K(q), IRR en stressverlies niet.
 6. Kerntests:
    - EBITDA 100, multiple 6, schuld 300, cash 50, beleggingen 10, minderheidsbelang 20, tien
      aandelen: verkoop op H 34; benodigde verkoop 40: omslagmultiple 6,6;
+   - P0 20, tien aandelen, overtollige cash 20, referentie 30, FCFE op H 40, overtollige cash
+     op H 10: M_huidig 6 en verkoop op H 25; FCFE op H −10 geeft een status met reden;
    - EBITDA ≤ 0, operationele leases ("beperkt vergelijkbaar") en schuld 700 bij dezelfde
      invoer geven geen verkoop op H en geen omslagmultiple, met de status en reden;
-   - zonder scenario met multipleverkoop is de gewogen omslagmultiple "niet van toepassing";
-   - een kₑ-interval dat onder g zakt, slaat die rasterpunten over;
+   - zonder scenario met multipleverkoop, of bij gemengde maten, is de gewogen
+     omslagmultiple "niet van toepassing";
+   - een kₑ-interval dat onder g zakt, slaat die rasterpunten over; zonder interval is de
+     omslag-kₑ "niet van toepassing";
    - een verwijzing naar een minderheidsbelang dat niet in het snapshot staat geeft geen run
      en noemt de verwijzing.
 7. De regels van A.3, A.7, A.8, A.9 en A.11 noemen geen aandeel.
