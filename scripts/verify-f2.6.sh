@@ -165,7 +165,6 @@ for concept, value in (
         "value": value, "currency": None if concept == "aandelen_uitstaand" else "EUR",
         "document_id": doc["id"], "position": 1,
     }).encode())
-    request("/choices", json.dumps(evidence | {"source": "document"}).encode())
 snapshot = request("/snapshots", json.dumps({"reference_date": "2026-11-03"}).encode())
 print(snapshot["id"])
 ' "$security_id"
