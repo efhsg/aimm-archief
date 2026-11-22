@@ -1,4 +1,4 @@
-"""Publieke Analytics-contracten volgens bijlage A, versie 2.0."""
+"""Publieke Analytics-contracten volgens bijlage A, versie 3.0."""
 
 from dataclasses import dataclass
 from decimal import Decimal
@@ -11,7 +11,12 @@ type Eenheid = Literal[
     "bedrag", "bedrag per aandeel", "aandelen", "fractie", "jaren", "toetsmomenten"
 ]
 type Status = Literal[
-    "bruikbaar", "conditioneel", "niet financierbaar", "geblokkeerd", "onbeschikbaar"
+    "bruikbaar",
+    "conditioneel",
+    "niet financierbaar",
+    "geblokkeerd",
+    "onbeschikbaar",
+    "niet van toepassing",
 ]
 
 
@@ -124,7 +129,40 @@ class EconomischeVerkoop:
     naam: str
 
 
-type Verkoopaanname = Verkoopbedrag | EconomischeVerkoop
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EvEbitdaVerkoop:
+    naam: str
+    ev_ebitda: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FcfeVerkoop:
+    naam: str
+    p_fcfe: Literal["zonder herwaardering"]
+
+
+type Multipleverkoop = EvEbitdaVerkoop | FcfeVerkoop
+type Verkoopaanname = Verkoopbedrag | EconomischeVerkoop | Multipleverkoop
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EvPosten:
+    kortlopende_beleggingen: Decimal
+    minderheidsbelangen: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Horizonbrug:
+    aandelen: Decimal
+    bruto_schuld: Decimal
+    cash: Decimal
+    ebit: Decimal
+    afschrijvingen: Decimal
+    nettowinst: Decimal
+    fcfe: Decimal
+    overtollige_cash: Decimal
+    ev_posten: EvPosten | None
+    operationele_leases: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -161,6 +199,8 @@ class Invoer:
     core_fcfe_referentie: Decimal
     verliesbudget: Decimal | None = None
     concentratiegrens: Decimal | None = None
+    ev_posten: EvPosten | None = None
+    k_e_zoekinterval: GroeiInterval | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -278,6 +318,8 @@ class Scenariouitvoer:
     waardering: Waardering
     verkoopaanname: Verkoopaanname
     gekozen_verkoop: Maat
+    horizonbrug: Horizonbrug
+    omslagmultiple: Maat
     horizonrendement: Horizonrendement
     koopgrens: Maat
     langetermijnrendement: Maat
@@ -348,3 +390,5 @@ class Uitvoer:
     omgekeerde_toets: OmgekeerdeToets
     stress: Stresstoets
     p_fcfe_toets: FcfeToets
+    gewogen_omslagmultiple: Maat
+    omslag_k_e: Maat

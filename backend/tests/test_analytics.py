@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from decimal import Decimal, localcontext
-from typing import cast
+from typing import Literal, cast
 
 import pytest
 
@@ -16,6 +16,9 @@ from aimm.analytics.contracts import (
     Datum,
     EconomischeVerkoop,
     Eenheid,
+    EvEbitdaVerkoop,
+    EvPosten,
+    FcfeVerkoop,
     GroeiInterval,
     Invoer,
     Jaarinvoer,
@@ -32,6 +35,7 @@ from aimm.analytics.contracts import (
     Verkoopbedrag,
     Verwateringspad,
 )
+from aimm.application.use_cases import _multipleband
 
 D = Decimal
 NUL = D(0)
@@ -461,8 +465,8 @@ def test_marge_en_indexvergelijking() -> None:
     invoer = _voorbeeld_3()
     capaciteit = bereken(invoer)
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
-    assert capaciteit.contractversie == "2.0"
-    assert capaciteit.calculation_version == 2
+    assert capaciteit.contractversie == "3.0"
+    assert capaciteit.calculation_version == 3
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     _bijna(".02", capaciteit.scenarios[0].indexvergelijking.verschil)
@@ -1177,3 +1181,193 @@ def test_stresspad_met_nulgewicht() -> None:
     assert stress.positielimiet == D(".05")
     assert stress.concentratiegrens_bindt is False
     assert bereken(replace(invoer, verliesbudget=None)).stress.positielimiet is None
+
+
+def _met_verkoop(invoer: Invoer, aanname: Verkoopaanname) -> Invoer:
+    return replace(
+        invoer, scenarios=tuple(replace(s, verkoopaanname=aanname) for s in invoer.scenarios)
+    )
+
+
+def _ev_invoer() -> Invoer:
+    invoer = _invoer(jaren=(replace(JAAR, ebitmarge=EEN, capexratio=EEN),))
+    return replace(
+        _met_verkoop(invoer, EvEbitdaVerkoop(naam="EV/EBITDA", ev_ebitda=D(6))),
+        p0=D(40),
+        q=NUL,
+        opening=replace(OPENING, cash=D(50), bruto_schuld=D(300), aandelen=D(10)),
+        ev_posten=EvPosten(kortlopende_beleggingen=D(10), minderheidsbelangen=D(20)),
+    )
+
+
+def test_ev_verkoop_en_omslag() -> None:
+    invoer = _ev_invoer()
+    uitkomst = bereken(invoer)
+    assert uitkomst.scenarios[0].gekozen_verkoop.waarde == 34
+    assert uitkomst.scenarios[0].omslagmultiple.waarde == D("6.6")
+    omslag = uitkomst.gewogen_omslagmultiple.waarde
+    assert omslag == D("6.8")
+    scenarios = tuple(
+        replace(s, verkoopaanname=EvEbitdaVerkoop(naam="Omslag", ev_ebitda=omslag))
+        if s.rol != invoer.stresspad
+        else s
+        for s in invoer.scenarios
+    )
+    terug = bereken(replace(invoer, scenarios=scenarios))
+    assert terug.gewogen.koopgrens.waarde == invoer.p0
+    assert terug.stress.verlies_p0 == uitkomst.stress.verlies_p0
+
+
+@pytest.mark.parametrize(
+    ("ebit", "schuld", "leases", "reden"),
+    (
+        ("0", "300", "financiering", "EBITDA niet positief"),
+        ("-1", "300", "financiering", "EBITDA niet positief"),
+        ("1", "300", "operationeel", "Beperkt vergelijkbaar"),
+        ("1", "700", "financiering", "nettoschuld boven ondernemingswaarde"),
+    ),
+)
+def test_ev_verkoop_blokkeert_onbruikbare_waarden(
+    ebit: str, schuld: str, leases: Literal["financiering", "operationeel"], reden: str
+) -> None:
+    invoer = _ev_invoer()
+    invoer = replace(
+        invoer,
+        opening=replace(invoer.opening, bruto_schuld=D(schuld)),
+        methode=replace(invoer.methode, leases=leases),
+        scenarios=tuple(
+            replace(s, jaren=(replace(s.jaren[0], ebitmarge=D(ebit), capexratio=NUL),))
+            if D(ebit) <= NUL
+            else s
+            for s in invoer.scenarios
+        ),
+    )
+    uitkomst = bereken(invoer)
+    for scenario in uitkomst.scenarios:
+        assert scenario.gekozen_verkoop.waarde is scenario.omslagmultiple.waarde is None
+        assert scenario.gekozen_verkoop.status == "onbeschikbaar"
+        assert scenario.omslagmultiple.status == scenario.koopgrens.status == "geblokkeerd"
+        assert reden in scenario.gekozen_verkoop.redenen[0]
+        assert scenario.omslagmultiple.redenen == scenario.koopgrens.redenen
+    assert uitkomst.gewogen_omslagmultiple == uitkomst.gewogen.koopgrens
+
+
+def test_historische_ev_band_neemt_alleen_positieve_ebitda_op() -> None:
+    posten = {
+        "aandelen_uitstaand": D(10),
+        "bruto_schuld_totaal": NUL,
+        "liquide_middelen": NUL,
+        "kortlopende_beleggingen": NUL,
+        "minderheidsbelangen": NUL,
+        "afschrijvingen_amortisatie": NUL,
+    }
+    historie: list[tuple[str, Decimal]] = []
+    for jaar, ebit in (("2024", D(-10)), ("2025", D(20))):
+        maat = historische_multiples(D(10), {**posten, "bedrijfsresultaat_ifrs": ebit}).ev_ebitda
+        if maat.waarde is None:
+            assert maat.status == "onbeschikbaar" and maat.redenen == ("EBITDA niet positief",)
+            assert _multipleband(historie)["reden"]
+        else:
+            historie.append((jaar, maat.waarde))
+    assert _multipleband(historie) == {"jaren": ["2025"], "laag": D(5), "hoog": D(5)}
+
+
+def _fcfe_invoer(ebit: Decimal, fcfe: Decimal) -> Invoer:
+    jaar = replace(JAAR, ebitmarge=ebit / 100, capexratio=NUL, cashcorrectie=fcfe - ebit)
+    invoer = _met_verkoop(
+        _invoer(jaren=(jaar,)), FcfeVerkoop(naam="P/FCFE", p_fcfe="zonder herwaardering")
+    )
+    return replace(
+        invoer,
+        p0=D(20),
+        q=NUL,
+        opening=replace(OPENING, cash=D(20), aandelen=D(10)),
+        scenarios=tuple(replace(s, bufferpad=(NUL, D(50))) for s in invoer.scenarios),
+        core_fcfe_referentie=D(30),
+    )
+
+
+@pytest.mark.parametrize("ebit", (D(40), D(-10)))
+def test_fcfe_verkoop_gebruikt_dezelfde_multiple_en_toets(ebit: Decimal) -> None:
+    uitvoer = bereken(_fcfe_invoer(ebit, D(40)))
+    basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+    assert basis.horizonbrug.ev_posten is None
+    assert uitvoer.p_fcfe_toets.multiple == 6
+    assert basis.gekozen_verkoop == uitvoer.p_fcfe_toets.verkoopprijs
+    assert basis.gekozen_verkoop.waarde == 25
+    assert basis.omslagmultiple.waarde == D("4.75")
+
+
+@pytest.mark.parametrize("fcfe", (D(0), D(-10)))
+def test_fcfe_verkoop_blokkeert_niet_positieve_fcfe(fcfe: Decimal) -> None:
+    uitvoer = bereken(_fcfe_invoer(D(40), fcfe))
+    basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+    assert basis.gekozen_verkoop == uitvoer.p_fcfe_toets.verkoopprijs
+    assert basis.gekozen_verkoop.waarde is basis.omslagmultiple.waarde is None
+    assert basis.gekozen_verkoop.redenen[0] == "FCFE van jaar H niet positief"
+    assert basis.omslagmultiple.redenen == basis.koopgrens.redenen
+    assert basis.koopgrens.status == "geblokkeerd"
+
+
+@pytest.mark.parametrize(
+    ("referentie", "p0", "reden"),
+    ((D(0), D(20), "core-FCFE-referentie"), (D(30), D(1), "negatieve verkoopprijs")),
+)
+def test_fcfe_verkoop_blokkeert_onbruikbare_referentie_of_prijs(
+    referentie: Decimal, p0: Decimal, reden: str
+) -> None:
+    invoer = replace(_fcfe_invoer(D(40), D(40)), p0=p0, core_fcfe_referentie=referentie)
+    uitvoer = bereken(invoer)
+    basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+    assert basis.gekozen_verkoop == uitvoer.p_fcfe_toets.verkoopprijs
+    assert basis.gekozen_verkoop.waarde is basis.omslagmultiple.waarde is None
+    assert reden in basis.gekozen_verkoop.redenen[0]
+    assert basis.koopgrens.status == "geblokkeerd"
+
+
+def test_gewogen_omslagmultiple_zonder_passende_maat() -> None:
+    assert bereken(_invoer()).gewogen_omslagmultiple.status == "niet van toepassing"
+    invoer = _ev_invoer()
+    scenarios = tuple(
+        replace(s, verkoopaanname=FcfeVerkoop(naam="P/FCFE", p_fcfe="zonder herwaardering"))
+        if s.rol == "basis"
+        else s
+        for s in invoer.scenarios
+    )
+    assert bereken(replace(invoer, scenarios=scenarios)).gewogen_omslagmultiple.status == (
+        "niet van toepassing"
+    )
+
+
+def test_omslag_k_e_zoekt_boven_g_en_rekent_terug() -> None:
+    invoer = _invoer()
+    assert bereken(invoer).omslag_k_e.status == "niet van toepassing"
+    scenarios = tuple(
+        replace(s, terminaal=replace(s.terminaal, groei=D(".02"))) for s in invoer.scenarios
+    )
+    invoer = replace(
+        invoer,
+        scenarios=scenarios,
+        k_e_zoekinterval=GroeiInterval(ondergrens=D(".01"), bovengrens=D(".20")),
+    )
+    omslag = bereken(invoer).omslag_k_e
+    assert omslag.waarde is not None and omslag.waarde > D(".02")
+    markt = invoer.markt
+    with localcontext() as context:
+        context.prec = 34
+        rf = omslag.waarde - markt.beta.waarde * markt.erp.waarde
+    terug = bereken(
+        replace(
+            invoer,
+            markt=replace(markt, rf=replace(markt.rf, waarde=rf)),
+            scenarios=tuple(
+                replace(s, terminaal=replace(s.terminaal, eigenvermogenskosten=omslag.waarde))
+                for s in scenarios
+            ),
+        )
+    )
+    _bijna(invoer.p0, terug.gewogen.koopgrens.waarde)
+    onoplosbaar = bereken(
+        replace(invoer, k_e_zoekinterval=GroeiInterval(ondergrens=D(".01"), bovengrens=D(".02")))
+    )
+    assert onoplosbaar.omslag_k_e.redenen == ("geen oplossing in het interval",)

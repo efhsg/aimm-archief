@@ -1598,10 +1598,12 @@ def analyse_run(
             raise ValueError("Een run vereist een effect en snapshot")
         security = dossier.securities.get_security(effect_id)
         bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
+        boekjaren = _snapshot_boekjaren(bron)
         invoer = SnapshotInvoer(
             bron.id,
             bron.reference_date,
             tuple(_analysewaarde(waarde) for waarde in bron.values),
+            boekjaren[-1].end if boekjaren else None,
         )
         return dossier.analytics.maak(security.id, invoer, aannames, ouder)
 
@@ -1633,18 +1635,33 @@ def _multiplewaarde(document: Json, *velden: str) -> Decimal | None:
 
 
 def _vergelijking_h(run: Run, jaarwaarden: dict[str, Decimal]) -> Multiples:
-    waarden = cast(AnalyseDocument, run.opgeloste_invoer["waarden"])
-    h = cast(int, waarden["h"])
-    methode = cast(AnalyseDocument, waarden["methode"])
     scenarios = cast(list[AnalyseDocument], run.uitvoer["scenarios"])
     basis = next(s for s in scenarios if s["rol"] == "basis")
-    jaren = cast(list[Json], basis["jaren"])
-    jaar = jaren[h - 1]
     koers = _multiplewaarde(basis, "waardering", "p_h", "waarde")
+    brug = basis.get("horizonbrug")
+    if isinstance(brug, dict):
+        jaar: Json = brug
+        eind: Json = brug
+        operationele_leases = brug["operationele_leases"] is True
+        if isinstance(posten := brug["ev_posten"], dict):
+            jaarwaarden = {
+                begrip: waarde
+                for begrip in ("kortlopende_beleggingen", "minderheidsbelangen")
+                if (waarde := _multiplewaarde(posten, begrip)) is not None
+            }
+    else:
+        # Oudere runs bewaren alleen de jaarbrug.
+        waarden = cast(AnalyseDocument, run.opgeloste_invoer["waarden"])
+        jaar = cast(list[Json], basis["jaren"])[cast(int, waarden["h"]) - 1]
+        eind = cast(AnalyseDocument, jaar)["eind"]
+        operationele_leases = (
+            cast(AnalyseDocument, waarden["methode"]).get("leases") == "operationeel"
+        )
+
     posts = {
-        "aandelen_uitstaand": _multiplewaarde(jaar, "eind", "aandelen"),
-        "bruto_schuld_totaal": _multiplewaarde(jaar, "eind", "bruto_schuld"),
-        "liquide_middelen": _multiplewaarde(jaar, "eind", "cash"),
+        "aandelen_uitstaand": _multiplewaarde(eind, "aandelen"),
+        "bruto_schuld_totaal": _multiplewaarde(eind, "bruto_schuld"),
+        "liquide_middelen": _multiplewaarde(eind, "cash"),
         "kortlopende_beleggingen": jaarwaarden.get("kortlopende_beleggingen"),
         "minderheidsbelangen": jaarwaarden.get("minderheidsbelangen"),
         "bedrijfsresultaat_ifrs": _multiplewaarde(jaar, "ebit"),
@@ -1654,7 +1671,7 @@ def _vergelijking_h(run: Run, jaarwaarden: dict[str, Decimal]) -> Multiples:
         koers,
         {post: waarde for post, waarde in posts.items() if waarde is not None},
         nettowinst=_multiplewaarde(jaar, "nettowinst"),
-        operationele_leases=methode.get("leases") == "operationeel",
+        operationele_leases=operationele_leases,
     )
 
 
@@ -1686,15 +1703,12 @@ def _multipleband(reeks: list[tuple[str, Decimal]]) -> AnalyseDocument:
     return band
 
 
-def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
-    """Reken de kruistoets bij het tonen met de onveranderlijke snapshotbronnen."""
-    security = dossier.securities.get_security(run.effect_id)
-    snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
+def _snapshot_boekjaren(snapshot: Snapshot) -> list[ReportingPeriod]:
     rijen: tuple[CombinationResult | SnapshotValue, ...] = (
         *snapshot.completeness.combinations,
         *snapshot.values,
     )
-    perioden = sorted(
+    return sorted(
         {
             item.period
             for item in rijen
@@ -1704,6 +1718,13 @@ def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
         },
         key=lambda periode: periode.end,
     )
+
+
+def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
+    """Reken de kruistoets bij het tonen met de onveranderlijke snapshotbronnen."""
+    security = dossier.securities.get_security(run.effect_id)
+    snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
+    perioden = _snapshot_boekjaren(snapshot)
     koersen = dossier.evidence.snapshot_year_end_closes(
         snapshot, tuple(periode.end for periode in perioden)
     )
@@ -1727,7 +1748,8 @@ def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
             [
                 (item.jaar, waarde)
                 for item in historie
-                if (waarde := item.multiples.ev_ebitda.waarde) is not None
+                if item.multiples.ev_ebitda.status == "bruikbaar"
+                and (waarde := item.multiples.ev_ebitda.waarde) is not None
             ]
         ),
         laatste_jaar=perioden[-1].label if perioden else None,

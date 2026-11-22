@@ -6,7 +6,6 @@ from decimal import Decimal
 from aimm.analytics.contracts import (
     Bronwaarde,
     Controle,
-    FcfeToets,
     GewogenUitvoer,
     Horizonrendement,
     Indexvergelijking,
@@ -361,36 +360,4 @@ def stresstoets(invoer: Invoer, scenario: Scenariouitvoer, grens: Maat) -> Stres
         verlies_koopgrens=verlies_grens,
         positielimiet=limiet,
         concentratiegrens_bindt=bindt,
-    )
-
-
-def fcfe_toets(invoer: Invoer, opening_buffer: Decimal, basis: Scenariouitvoer) -> FcfeToets:
-    """A.9: houd de voor overtollige cash gecorrigeerde multiple constant tot H."""
-    jaren = basis.jaren[: invoer.h]
-    jaar_h = jaren[-1]
-    cash_p0 = max(invoer.opening.cash - opening_buffer, NUL)
-    cash_h = max(jaar_h.eind.cash - jaar_h.buffer, NUL)
-    multiple = None
-    if invoer.core_fcfe_referentie <= NUL:
-        verkoop = Maat(None, "onbeschikbaar", ("De core-FCFE-referentie is niet positief.",))
-    else:
-        multiple = (invoer.p0 * invoer.opening.aandelen - cash_p0) / invoer.core_fcfe_referentie
-        prijs = (multiple * jaar_h.cash_fcfe + cash_h) / jaar_h.eind.aandelen
-        status, redenen = financieringsstatus(basis.liquiditeit[: invoer.h + 1])
-        verkoop = Maat(prijs, status, redenen)
-        if prijs < NUL:
-            verkoop = Maat(
-                None, "onbeschikbaar", ("De vaste multiple geeft een negatieve verkoopprijs.",)
-            )
-    dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren)
-    rendement, _ = horizonrendement(invoer.p0, invoer.q, dividenden, verkoop)
-    return FcfeToets(
-        referentie=invoer.core_fcfe_referentie,
-        overtollige_cash_p0=cash_p0,
-        overtollige_cash_h=cash_h,
-        fcfe_h=jaar_h.cash_fcfe,
-        multiple=multiple,
-        verkoopprijs=verkoop,
-        irr=rendement.irr,
-        economische_prijs=basis.waardering.p_h,
     )

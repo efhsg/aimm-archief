@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from types import UnionType
 from typing import Literal, TypeAliasType, cast, get_args, get_origin
 
-from aimm.analytics.contracts import Datum, Invoer
+from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
 from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer
 
 _EENHEDEN = {
@@ -18,6 +18,9 @@ _EENHEDEN = {
     "opening.werkkapitaal": "bedrag",
     "p0": "bedrag_per_aandeel",
 }
+
+
+_EV_POSTEN = ("kortlopende_beleggingen", "minderheidsbelangen")
 
 
 def lees_document(tekst: str) -> Document:
@@ -248,8 +251,9 @@ def _vind(
         fouten.append(f"{pad}: {json_tekst(waarde)} {fout} in het snapshot")
         return None
     item = gevonden[0]
-    if item.eenheid != _EENHEDEN[pad]:
-        fouten.append(f"{pad}: vereist {_EENHEDEN[pad]}, snapshot bevat {item.eenheid}")
+    eenheid = _EENHEDEN.get(pad, "bedrag")
+    if item.eenheid != eenheid:
+        fouten.append(f"{pad}: vereist {eenheid}, snapshot bevat {item.eenheid}")
         return None
     return item
 
@@ -291,13 +295,59 @@ def _vul_in(waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]
     return herkomst
 
 
+def _los_ev_posten_op(waarden: Document, snapshot: SnapshotInvoer, herkomst: Document) -> None:
+    posten = waarden.get("ev_posten")
+    if posten is None:
+        return
+    if not isinstance(posten, dict):
+        raise ValueError("ev_posten vereist twee snapshotverwijzingen")
+    fouten: list[str] = []
+    for begrip in _EV_POSTEN:
+        pad = f"ev_posten.{begrip}"
+        verwijzing = posten.get(begrip)
+        if not isinstance(verwijzing, dict) or verwijzing.get("snapshot") != begrip:
+            fouten.append(f"{pad} vereist een snapshotverwijzing naar {begrip}")
+            continue
+        item = _vind(verwijzing, snapshot, pad, fouten)
+        if item is None:
+            continue
+        einde = snapshot.laatste_boekjaareinde
+        geldig = einde is not None and (
+            item.datum == einde
+            if item.periode is None
+            else item.periode.get("kind") == "boekjaar"
+            and item.periode.get("end") == einde.isoformat()
+        )
+        if not geldig:
+            fouten.append(
+                f"{pad}: {json_tekst(verwijzing)} vereist het laatste afgesloten boekjaar"
+            )
+            continue
+        posten[begrip] = item.waarde
+        info = herkomst.get(pad)
+        herkomst[pad] = {
+            **(info if isinstance(info, dict) else {}),
+            "verwijzing": verwijzing,
+            **item.herkomst,
+        }
+    if fouten:
+        raise ValueError("\n".join(fouten))
+
+
 def los_op(aannames: Document, snapshot: SnapshotInvoer) -> tuple[Invoer, Document]:
     waarden, redenen = ontvouw(aannames)
     herkomst = _vul_in(waarden, snapshot, redenen)
+    _los_ev_posten_op(waarden, snapshot, herkomst)
+    if waarden.get("k_e_zoekinterval") is not None and "k_e_zoekinterval" not in redenen:
+        raise ValueError("k_e_zoekinterval vereist een waarde met een reden")
     for pad in ("stresspad", "core_fcfe_referentie", "verliesbudget", "concentratiegrens"):
         if pad in waarden and pad not in redenen:
             raise ValueError(f"{pad} vereist een waarde met een reden")
     invoer = rekeninvoer(waarden)
+    if invoer.ev_posten is None and any(
+        isinstance(s.verkoopaanname, EvEbitdaVerkoop) for s in invoer.scenarios
+    ):
+        raise ValueError("EV/EBITDA-verkoop vereist beide snapshotverwijzingen in ev_posten")
     return invoer, {
         "waarden": json_waarde(invoer),
         "herkomst": herkomst,
