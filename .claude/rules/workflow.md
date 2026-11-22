@@ -26,8 +26,9 @@ Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten
 Acceptatietest eigenaar. Die acceptatietest draait elk verify-script dat Meetbare acceptatie
 noemt. Een spec bouwt voor elk aandeel (een concreet aandeel is proefgeval), gebruikt
 bestaande mechanismen in plaats van een tweede route, en geeft een verwacht getal een
-vindplaats en tolerantie; een eigen narekening is nooit een eis. Een spec krijgt één review;
-alleen Hoog en Midden houden haar tegen.
+vindplaats en tolerantie; een eigen narekening is nooit een eis. Een nieuwe spec gaat vóór
+de commit op `main` één keer door specreview 293 (modus Rapport), in een andere context dan de
+auteur; alleen Hoog en Midden houden haar tegen.
 
 Financiële waarden: begrip, periode en herkomst exact; tussen bronnen mag een waarde 0,5%
 afwijken. Kies de eenvoudigste bron die dat haalt; gestructureerde data gaat vóór documenten.
