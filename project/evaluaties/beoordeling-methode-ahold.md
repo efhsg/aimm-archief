@@ -118,7 +118,7 @@ hoogste waarneming over 2021–2025, in boekjaar 2024. Dat maakt het een histori
 multiple. Voor toepassing als centrale verkoopaanname ontbreekt een onderbouwing waarom
 Aholds winstgevendheid en risicoprofiel op H een waardering aan de bovenkant van die band
 dragen. In het negatieve scenario bedraagt het verlies bij €34,58 **19,62%** met de
-economische verkoopprijs uit run 180 en **39,7%** bij verkoop tegen **5,54× EV/EBITDA**,+de onderkant van de historische band. [§4](#4-verkoop-op-h) en [§6](#6-scenarios)
+economische verkoopprijs uit run 180 en **39,7%** bij verkoop tegen **5,54× EV/EBITDA**, de onderkant van de historische band. [§4](#4-verkoop-op-h) en [§6](#6-scenarios)
 
 Erwins keuze voor de centrale kapitaalkosten en de verkoopaanname staat open. De tabel
 hieronder legt per voorstel vast welk besluit of welke onderbouwing ontbreekt. Zonder
