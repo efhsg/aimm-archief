@@ -2,6 +2,20 @@
 
 Gebouwd volgens de vastgezette spec met SHA-256 `23cc3d2c6c214aa0a7647ea2cbc1500308db160ea6daed21b9de5fb8191519eb`. Nieuwe runs krijgen rekenversie **3** en contractversie **3.0**.
 
+## Herstel R1-F1 · Resultaat 3
+
+De omslag-kₑ gebruikt de hoogste terminale groei van de scenario’s die meetellen in K(q) als open geldigheidsgrens. De rasterzoektocht slaat kₑ ≤ g over en gebruikt het positieve limietteken bij g om een tekenwissel tot aan het eerste geldige rasterpunt te halveren. De omgekeerde groeitoets doorloopt haar gewone raster.
+
+`test_omslag_k_e_tussen_g_en_eerste_geldige_roosterpunt` reproduceerde de melding ‘geen oplossing in het interval’ vóór het herstel. Op de herstelde code vindt de test **2,2%** in **[1,9%, 2,4%]** bij **g = 2%**. Met H = N = 1, één aandeel per scenario, geen dividend of overtollige cash en terminale FCFE €0,08976 geeft terugvullen bij q = 10% exact **K(q) = €40,80**. De bestaande test bevestigt de melding ‘geen oplossing in het interval’ voor het volledig ongeldige interval [1%, 2%].
+
+| Controle op de herstelde code | Resultaat |
+|---|---|
+| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py -k 'omslag_k_e or omgekeerde_toets'` | Exit 0, 14 geslaagd, 67 gedeselecteerd. De selectie dekt de omslag-kₑ en de omgekeerde groeitoets. [Kerntestlog](../../../../artifacts/verkoop-omslag-r1-f1-kerntests.log) · [Reproductie vóór herstel](../../../../artifacts/verkoop-omslag-r1-f1-voor-herstel.log) |
+| `sh scripts/verify-ahold-keten-live.sh` | Exit 0 op `7d4a756bcf0f72563bec413ae9fad5ccbaa1b1ef`. De economische regressie tegen opdracht 8 slaagde. Terugvullen van de gewogen omslagmultiple en van de omslag-kₑ (0,07642570207885421332283717061156416) gaf beide K(q) = €34,58 op de cent. Met gesloten leverancierstoegang bleven de tellingen 7 imports en 7 leveringen en werden 8 runs opgeslagen. Het script ruimde Compose-project `aimm-verify-20261122t220924z-ee4937` op. [Live-log met `toon` en terugrekening](../../../../artifacts/verify-ahold-keten-live-20261122T220924Z.log) |
+| Ruff op `api.py` en `test_analytics.py`, `cd backend && uv run --locked mypy`, `git diff --check` | Exit 0. Ruff bevestigde ook het formaat van beide bestanden. Mypy controleerde 139 bestanden. [Mypy-log](../../../../artifacts/verkoop-omslag-r1-f1-mypy.log) |
+
+Het herstel wijzigt `backend/src/aimm/analytics/api.py`, `backend/tests/test_analytics.py` en dit verslag. De resultaten en run-ID’s hieronder horen bij de oorspronkelijke uitvoering vóór R1-F1.
+
 ## Gewijzigde methoderegels
 
 | Regel | Uitgewerkt in bijlage A |
