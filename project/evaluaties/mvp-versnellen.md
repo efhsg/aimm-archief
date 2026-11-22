@@ -56,14 +56,17 @@ analysescherm, beslissen en herbeoordelen, afsluiting.
 
 ## Besluiten voor Erwin
 
+Op 22 november nam Erwin alle zes adviezen aan, met de opdracht de geschrapte
+functionaliteit te parkeren in een aparte spec: [Na de MVP](../aimm_na_mvp.md).
+
 | # | Besluit | Advies | Besluit Erwin |
 |---|---|---|---|
-| 1 | Fase 4 en 5 (opdracht 10–17) naar "Na de MVP" | ja | |
-| 2 | Micron en SEC-XBRL uit het MVP; F6.4 met Ahold en fictieve gevallen | ja | |
-| 3 | Opdracht 18 en 19 inkorten zoals hierboven | ja | |
-| 4 | "Opschonen" naar na de MVP | ja | |
-| 5 | F3.1: de LLM-beoordeling plus Erwins besluiten volstaan voor het MVP; de menselijke beoordeling volgt na de MVP | ja, met de beperking zichtbaar in de afsluiting | |
-| 6 | Werkwijze 1–3 vastleggen in `.claude/rules` en PromptTemplate 293 | ja | |
+| 1 | Fase 4 en 5 (opdracht 10–17) naar "Na de MVP" | ja | aangenomen |
+| 2 | Micron en SEC-XBRL uit het MVP; F6.4 met Ahold en fictieve gevallen | ja | aangenomen |
+| 3 | Opdracht 18 en 19 inkorten zoals hierboven | ja | aangenomen |
+| 4 | "Opschonen" naar na de MVP | ja | aangenomen |
+| 5 | F3.1: de LLM-beoordeling plus Erwins besluiten volstaan voor het MVP; de menselijke beoordeling volgt na de MVP | ja, met de beperking zichtbaar in de afsluiting | aangenomen |
+| 6 | Werkwijze 1–3 vastleggen in `.claude/rules` en PromptTemplate 293 | ja | aangenomen |
 
 ## Na een besluit
 

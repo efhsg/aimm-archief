@@ -3,6 +3,9 @@
 ## Samenwerking
 
 Neem technische keuzes zelf; leg Erwin alleen scope, risico of iets onomkeerbaars voor.
+Bouw alleen wat de centrale vraag van het [MVP](../../project/aimm_mvp.md) blokkeert; een
+ontbrekend gegeven wordt analistinvoer met reden en bron, door een agent geschreven. De todo
+houdt één regel per item met een link naar het verslag.
 Een nieuwe regel vervangt een oude; `CLAUDE.md` en de regels zonder `ui.md` blijven samen
 onder 8.000 tekens.
 
@@ -21,7 +24,8 @@ review zonder bevindingen gaat direct naar `/finalize-changes`; na herstel volgt
 review. Een spec past op één pagina, met doel en vereiste kwaliteit bovenaan en de koppen
 Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
 Acceptatietest eigenaar. Die acceptatietest draait elk verify-script dat Meetbare acceptatie
-noemt.
+noemt. Een spec krijgt één review; alleen Hoog en Midden houden haar tegen, en een eigen
+narekening is nooit een eis.
 
 Financiële waarden: begrip, periode en herkomst exact; tussen bronnen mag een waarde 0,5%
 afwijken. Kies de eenvoudigste bron die dat haalt; gestructureerde data gaat vóór documenten.

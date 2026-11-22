@@ -1,8 +1,8 @@
 # AIMM MVP
 
-**Versie:** 1.22
+**Versie:** 1.23
 
-**Datum:** 12 november 2026
+**Datum:** 22 november 2026
 
 **Status:** MVP-afbakening en bouwbasis  
 **Uitgangspunt:** de AIMM-definitie, de vastgelegde techstack en de ontwerpbespreking over `$aandeel`, `$waarde`, modulegrenzen en geheugen.
@@ -10,7 +10,9 @@
 De [statustabel van bijlage A](#statustabel) bepaalt welke financiële regels gelden
 en wanneer ze worden gebouwd.
 De [besluitgeschiedenis](aimm_changelog.md) bevat de eerdere documentwijzigingen;
-de [todo-lijst](aimm_todo.md) beheert de uitvoeringsvoortgang.
+de [todo-lijst](aimm_todo.md) beheert de uitvoeringsvoortgang. Versie 1.23 kort de MVP in
+tot de centrale vraag voor één aandeel ([besluit 22 november](evaluaties/mvp-versnellen.md));
+de geschrapte functionaliteit staat geparkeerd in [Na de MVP](aimm_na_mvp.md).
 
 Dit document beheert MVP-scope en module-eigenaarschap; coderegels staan in de
 [codestandaard](../.claude/rules/coding-standards.md), open technische voorstellen
@@ -26,7 +28,7 @@ De centrale vraag is:
 
 De eerste complete gebruikscyclus is: **aandeel kiezen → feiten controleren → aannames onderbouwen → scenario’s doorrekenen → oordeel en beslissing vastleggen → met nieuwe informatie herbeoordelen.**
 
-We bouwen vijf modules en één dunne applicatielaag, inclusief Conversations bij de eerste chatoplevering. De grotere modulekaart uit de AIMM-definitie blijft het mogelijke groeipad; zij is geen verplichte implementatielijst voor deze MVP.
+We bouwen de modules uit §3 en één dunne applicatielaag; Conversations volgt met de chat na de MVP ([Na de MVP](aimm_na_mvp.md)). De grotere modulekaart uit de AIMM-definitie blijft het mogelijke groeipad; zij is geen verplichte implementatielijst voor deze MVP.
 
 ## 2. Wat de gebruiker kan
 
@@ -39,9 +41,6 @@ We bouwen vijf modules en één dunne applicatielaag, inclusief Conversations bi
 | Aannames wijzigen | Een nieuwe variant met zichtbaar effect op kasstromen, waarde, rendement en financiële ruimte |
 | Beslissing vastleggen | Eigen keuze en reden, gekoppeld aan de analyse waarop zij berustte |
 | Herbeoordelen | Nieuwe versie naast de oude, met verklaring van gewijzigde feiten, aannames, koers of rekenmethode |
-| Verwachting toetsen | Een forecast vergelijken met een later gerapporteerde uitkomst en de betekenis vastleggen |
-| Rapport delen | Leesbaar rapport met de bestaande grafieken en PDF-vorm van `$aandeel`; reproduceerbare invoer en uitvoer exporteren |
-| Chatten over een dossier | Blijvende dialoog via Codex CLI en Claude Code met abonnementen: vervolgvragen, modeltegenvragen, geselecteerde bron-/analyserevisies, gestreamde antwoorden en herleesbare historie; native sessiehervatting via kleine adapters |
 
 Een sobere webinterface heeft drie hoofdaanzichten: **dossier**, **analyse en scenario’s**, en **historie en vergelijking**. Aannames zijn bewerkbaar; een wijziging wordt nooit ongemerkt onderdeel van een reeds vastgelegde analyse.
 
@@ -51,11 +50,9 @@ De browser krijgt via het ontgrendelscherm een beschermde cookie; een API-client
 kan de sleutel als Bearer-token sturen. PostgreSQL-credentials blijven bij de
 backend. De [uitvoering en toetsing](aimm_implementation_plan.md) beschrijven
 deze toegang. De MVP gebruikt expliciete analyseopdrachten en handmatig gestarte
-herbeoordelingen. Achtergrondtaken handelen ophalen, analyses en chat af. Een
-eerste chatinterface is onderdeel van de MVP; zij volgt op het ontwikkelfundament.
-Automatische aanbevelingsstromen en handelsuitvoering zijn geen oplevervoorwaarden.
-Het [chatontwerp](aimm_chat_architecture.md) legt uitvoering en acceptatie vast.
-Chatten legt niet automatisch een these of eigen beleggingsbeslissing vast.
+herbeoordelingen. Automatische aanbevelingsstromen en handelsuitvoering zijn geen
+oplevervoorwaarden. Forecastevaluatie, rapport en export, en chat via het
+[chatontwerp](aimm_chat_architecture.md) zijn geparkeerd in [Na de MVP](aimm_na_mvp.md).
 
 ## 3. Modules en eigenaarschap
 
@@ -66,7 +63,7 @@ Chatten legt niet automatisch een these of eigen beleggingsbeslissing vast.
 | **Analytics** | Rekencontracten, deterministische financiële functies en reproduceerbare rekenruns met invoer, uitvoer en modelversie | Historische diagnose; scenario’s projecteren; liquiditeit toetsen; waarderen; rendementen en drempelprijzen berekenen |
 | **Equity Intelligence** | Analyseversies, aannames, these, forecasts, risico’s, katalysatoren, aanbevelingen, gebruikersbeslissingen en evaluaties | Analyse vastleggen; revisie maken; dossierinhoud en evaluaties leveren |
 | **Application** | Orchestratie, HTTP/CLI-toegang, jobs, technische AI-uitvoeringsadministratie en presentatie; bezit geen zelfstandig financieel of beleggingsgeheugen | `$waarde` en `$aandeel` uitvoeren; AI-opdracht met of zonder gesprek starten; voortgang leveren; dossier samenstellen; rapport genereren |
-| **Conversations** | Gesprekken, berichten en hun contextverwijzingen; geen eigendom van financiële bronnen, analyses of algemene uitvoeringsadministratie | Gesprek en berichten beheren; gesprekshistorie leveren |
+| **Conversations** (na de MVP) | Gesprekken, berichten en hun contextverwijzingen; geen eigendom van financiële bronnen, analyses of algemene uitvoeringsadministratie | Gesprek en berichten beheren; gesprekshistorie leveren |
 
 Evidence bevat aanvankelijk de leveranciersadapters en documentinvoer. Data Acquisition wordt pas zelfstandig als de omvang en verantwoordelijkheid dat rechtvaardigen. De namen Market data, Fundamentals en Knowledge uit het stackdocument vallen voor deze MVP onder Evidence. Research valt onder Equity Intelligence.
 
@@ -386,8 +383,8 @@ blijft eigenaar van productscope en financieel contract; het implementatieplan
 werkt de technische inrichting van het fundament uit.
 
 Dossieropbouw komt vóór financiële analyse. Gebruik Ahold als eerste praktijkdossier
-voor de gecontroleerde berekening en Micron bij de bredere toetsing van cycliciteit
-en investeringsdruk. Deze dossiers zijn gebruikscases; bekende boekhoudkundige
+voor de gecontroleerde berekening; Micron, voor de bredere toetsing van cycliciteit
+en investeringsdruk, volgt na de MVP. Deze dossiers zijn gebruikscases; bekende boekhoudkundige
 complexiteit moet expliciet worden behandeld. Kleine fictieve gevallen leveren
 onafhankelijk controleerbare rekenuitkomsten. Alibaba blijft een latere uitbreiding
 voor segmenten, ADS-conversie en complexere financiering.
@@ -404,7 +401,7 @@ criteria geldt de [statustabel van bijlage A](#statustabel). Het plan van aanpak
 verdeelt de realisatie over fasen. De toepasselijke eigenschappen moeten aantoonbaar werken.
 
 1. **Identiteit en bron:** ieder beslissend cijfer is gekoppeld aan de juiste onderneming, periode, valuta, eenheid en bronversie; materiële ontbrekende gegevens zijn zichtbaar.
-2. **Reproduceerbaarheid:** dezelfde vastgelegde invoer en rekenversie leveren binnen vastgelegde numerieke tolerantie dezelfde uitkomst. Het oorspronkelijke AI-antwoord kan worden teruggelezen.
+2. **Reproduceerbaarheid:** dezelfde vastgelegde invoer en rekenversie leveren binnen vastgelegde numerieke tolerantie dezelfde uitkomst.
 3. **Financiële aansluiting:** kas-, schuld- en aandelenbruggen sluiten. Uitkeringen, SBC, inkoop, eindcash en claims worden eenmaal verwerkt.
 4. **Horizon:** alleen H veranderen wijzigt bij hetzelfde economische pad en dezelfde waarderingsaannames niet V0; P[H] en horizonrendement worden wel opnieuw berekend.
 5. **Prijsgevoeligheid:** alleen de aankoopkoers veranderen wijzigt het rendement en de toetsuitkomst, niet stilzwijgend de bedrijfsprognose of het inkoopbeleid.
@@ -412,15 +409,19 @@ verdeelt de realisatie over fasen. De toepasselijke eigenschappen moeten aantoon
 7. **Besluitvorming:** normen staan vooraf vast. Een geslaagde rekenidentiteit of voldoende basisrendement levert niet automatisch KOPEN op. Klein of gefaseerd kopen herstelt geen gefaalde verplichte voorwaarde.
 8. **Herleidbaarheid:** een gewijzigde aanname levert een afzonderlijke variant op; de gebruiker kan het effect op waarde, rendement en liquiditeit bekijken.
 9. **Geheugen:** een nieuwe analyse overschrijft de vorige niet. Aanbeveling, eigen beslissing en latere uitkomst zijn afzonderlijk herkenbaar.
-10. **Evaluatie:** minimaal één eerdere forecast kan aan nieuwe resultaten worden getoetst. Koerswinst is niet automatisch bewijs van een juiste these; een tijdelijke koersdaling bewijst geen slechte instap.
-11. **Rapportage:** tabellen, grafieken en export gebruiken dezelfde run en definities. Economische waarde, persoonlijke koopgrens en conditionele verkoopwaarde worden niet verwisseld.
-12. **Architectuur en herstel:** modulegrenzen zijn met importcontroles bewaakt; retries en onderbroken jobs veroorzaken geen dubbele vastlegging. Een back-up van de database kan worden hersteld; bronbestanden en sessies gaan pas in de back-up mee zodra AIMM ze opslaat ([back-upbeleid](aimm_techstack.md#back-up--vastgesteld)).
-13. **Analyseprofielen:** alle vier profielen en minimaal één combinatie zijn met praktijkdossiers of kleine fictieve gevallen doorlopen. Profielkeuze, versie, motivatie, ontbrekende gegevens en controle-uitkomsten zijn herleidbaar. Alleen een profiellabel veranderen wijzigt bij gelijke financiële invoer geen rekenuitkomst; gewijzigde aannames worden expliciet vastgelegd. De persoonlijke rendementseis en rapportindeling blijven consistent.
-14. **Chat:** de CLI-adapters met abonnementslogin, duurzame runs, contextverwijzingen en getypeerde tools voldoen aan de acceptatie in het [chatontwerp](aimm_chat_architecture.md). Een dialoog met modeltegenvraag, gekoppeld gebruikersantwoord en inhoudelijk vervolg werkt met de relevante eerdere context en blijft hervatbaar na herladen of herstart. Browserreconnect veroorzaakt geen nieuwe modelaanroep; het afronden van een run sluit het gesprek niet.
+10. **Evaluatie:** geparkeerd in [Na de MVP](aimm_na_mvp.md#oplevercriteria-uit-mvp-8).
+11. **Rapportage:** scherm en CLI gebruiken dezelfde run en definities. Economische waarde, persoonlijke koopgrens en conditionele verkoopwaarde worden niet verwisseld.
+12. **Architectuur en herstel:** modulegrenzen zijn met importcontroles bewaakt. Een back-up van de database kan worden hersteld; bronbestanden en sessies gaan pas in de back-up mee zodra AIMM ze opslaat ([back-upbeleid](aimm_techstack.md#back-up--vastgesteld)).
+13. **Analyseprofielen:** geparkeerd in [Na de MVP](aimm_na_mvp.md#oplevercriteria-uit-mvp-8).
+14. **Chat:** geparkeerd in [Na de MVP](aimm_na_mvp.md#oplevercriteria-uit-mvp-8).
 
 Rekentests toetsen identiteiten en randgevallen. Praktijkdossiers toetsen of brongegevens, modelkeuzes en beperkingen inhoudelijk aansluiten. Een geautomatiseerde test bewijst niet dat een toekomstaanname juist is.
 
 ## 9. Bewust buiten de MVP
+
+Geparkeerd op 22 november 2026, met de oorspronkelijke eisen: efficiënte actualisatie,
+Micron en SEC-XBRL, AI-dialogen, forecastevaluatie, rapport en export, analyseprofielen en
+het opschonen van de code; zie [Na de MVP](aimm_na_mvp.md).
 
 Automatische opportunity discovery, brede screening, volledige portefeuilleadministratie, brokerkoppelingen, orderuitvoering, technische handelssystemen, zelfstandige macro- en sectorplatforms, een multi-model AI-consensusengine en automatisch aanpassen van strategieën komen later.
 

@@ -188,6 +188,12 @@ het oudere financiële contract met de gekozen actuele methode staat nog open.
 
 ## MVP
 
+### Versie 1.23
+
+22 november 2026: de MVP is ingekort tot de centrale vraag voor één aandeel. Chat,
+forecastevaluatie, rapport en export, analyseprofielen en Micron zijn geparkeerd in
+[Na de MVP](aimm_na_mvp.md); zie het [voorstel en de besluiten](evaluaties/mvp-versnellen.md).
+
 ### Versie 1.20
 
 Het financiële contract verwijst naar kennisborging voor brononderbouwing,

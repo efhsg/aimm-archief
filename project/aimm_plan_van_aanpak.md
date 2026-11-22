@@ -1,14 +1,16 @@
 # AIMM — Plan van aanpak
 
-**Datum:** 30 oktober 2026  
-**Versie:** 1.4  
+**Datum:** 22 november 2026  
+**Versie:** 1.5  
 **Status:** Vastgelegde fasering; uitvoering en acceptatie nog te realiseren.
 
 ## 1. Doel en gebruik
 
-Bouw AIMM in zes bruikbare opleveringen: van zelfstandig Docker-fundament naar
-een aandelendossier met controleerbare analyses, gegevensaanvoer, AI en herbeoordeling.
-Iedere fase heeft een zichtbaar resultaat en toetsbare acceptatiecriteria.
+Bouw het MVP in vier bruikbare opleveringen: fase 1–3 en fase 6, van zelfstandig
+Docker-fundament naar een aandelendossier met controleerbare analyses, een beslissing en
+herbeoordeling. Iedere fase heeft een zichtbaar resultaat en toetsbare acceptatiecriteria.
+Fase 4 en 5 zijn op 22 november 2026 geparkeerd ([besluit](evaluaties/mvp-versnellen.md),
+[Na de MVP](aimm_na_mvp.md)); hun nummers blijven, zodat verwijzingen kloppen.
 
 Dit document beheert de **fasevolgorde en faseacceptatie**. Het
 [MVP](aimm_mvp.md) beheert de productscope en financiële methode; het
@@ -77,9 +79,9 @@ uitvoeringslogica; hij bewijst geen werkende abonnementslogin.
 | 1. Fundament | Fictief aandeel bekijken en wijzigen in een zelfstandige Docker-stack | Vastgelegde technische keuzes |
 | 2. Aandelendossier en eerste data-import | Echte aandelen, lokale bedrijfsdata van de leverancier, notities, documenten en zoeken | Fase 1 geaccepteerd |
 | 3. Financiële analyse | Reproduceerbare berekening met gecontroleerde invoer | Fase 2; actueel financieel contract vastgelegd vóór financiële code |
-| 4. Efficiënte actualisatie | De bestaande import gericht uitbreiden en actualiseren | Fase 3 specificeert aanvullende databehoeften |
-| 5. AI-dialogen en opdrachten | Codex en daarna Claude gebruiken dossier en analysetools | Fase 4; CLI-proef vóór volledige AI-integratie |
-| 6. Beslissingsondersteuning | Scenario's, dashboards, analysevergelijking en evaluatie | Fase 5 en opgeslagen bron-/analyseversies |
+| 4. Efficiënte actualisatie | Geparkeerd na de MVP | — |
+| 5. AI-dialogen en opdrachten | Geparkeerd na de MVP | — |
+| 6. Beslissen en herbeoordelen | Analysescherm, beslissing vastleggen en herbeoordelen | Fase 3 en opgeslagen bron-/analyseversies |
 
 De volgorde is het uitgangspunt. Alleen noodzakelijke technische voorbereiding
 mag eerder plaatsvinden; een afhankelijkheid wordt niet stilzwijgend als gereed
@@ -177,82 +179,35 @@ juistheid; de overige fasecontroles blijven door een LLM op bewijs verifieerbaar
 verwachte waarden/toleranties en opgeslagen runresultaten. De LLM beoordeelt de
 aansluitingen en herkomst; een plausibel klinkend beleggingsadvies is geen rekenbewijs.
 
-## 7. Fase 4 — Efficiënte actualisatie en uitbreiding
+## 7. Fase 4 — geparkeerd
 
-**Doel:** dossiers gecontroleerd actualiseren zonder eerdere bron- of analyseversies te verliezen.
+Efficiënte actualisatie en uitbreiding staat met F4.1–F4.6 in
+[Na de MVP](aimm_na_mvp.md#fase-4-uit-het-plan-van-aanpak).
 
-**Scope:** de bestaande EODHD-import uitbreiden met benodigde datasets en efficiënte
-herhaalbare actualisatie. Voeg de PostgreSQL-worker toe bij de eerste werkelijke
-achtergrondtaak, voor zover nog niet aanwezig. Begin met door de gebruiker gestarte actualisatie; planningen alleen bij een concrete behoefte.
-Maak geen algemeen ETL-platform of meerdere leveranciersadapters vooraf.
+## 8. Fase 5 — geparkeerd
 
-| ID | Verificatie | Verwachte uitkomst |
-|---|---|---|
-| F4.1 | Normaliseer een vaste leveranciersfixture met bekende perioden, eenheden en valuta | Gegevens vullen het contract uit fase 3 correct; bron en beschikbaarheidsmoment zijn vastgelegd |
-| F4.2 | Importeer dezelfde levering tweemaal en daarna een gewijzigde levering | Geen dubbele feiten bij herhaling; nieuwe revisie bij wijziging; bestaande analyses behouden hun oorspronkelijke bronversie |
-| F4.3 | Onderbreek een import en simuleer een leverancierfout of limiet | Geen half-gepubliceerde dataset; zichtbare taakstatus; herstel veroorzaakt geen dubbele vastlegging |
-| F4.4 | Actualiseer een beperkte echte dataset en analyseer daarna met geblokkeerde leverancierstoegang | Gerichte actualisatie slaagt; geselecteerde waarden sluiten aan op de bewaarde bronrespons; analyse gebruikt uitsluitend de opgeslagen revisie |
-| F4.5 | Herhaal een laadopdracht binnen de ingestelde actualiteitsregel; forceer daarna actualisatie en lever een correctie van een oudere periode aan | Herhaling doet nul onnodige requests; expliciete refresh doet alleen de benodigde requests; correctie wordt een nieuwe revisie en wijzigt geen historische analyse |
-| F4.6 | Actualiseer een bron waarvoor een handmatige correctie is geselecteerd en lever afwijkende nieuwe leveranciersdata aan | Correctie en oude bron blijven bestaan; conflict is zichtbaar; een andere selectie vraagt een nieuw snapshot en wijzigt geen eerdere analyse |
+AI-dialogen en headless opdrachten staan met F5.1–F5.7 in
+[Na de MVP](aimm_na_mvp.md#fase-5-uit-het-plan-van-aanpak).
 
-**Bewijs:** vaste fixtures voor normale controles, import-/jobreferenties en één
-gerichte live controle. Voeg requesttellingen en gekozen actualiteitsregels toe.
-Geen account of toegang betekent dat F4.4 niet geverifieerd
-is; fixtures alleen bewijzen geen werkende externe koppeling. Geheimen blijven buiten logs.
+## 9. Fase 6 — Beslissen en herbeoordelen
 
-## 8. Fase 5 — AI-dialogen en headless opdrachten
+**Doel:** de centrale vraag voor één aandeel in de app beantwoorden: een analyse en haar
+varianten bekijken, een beslissing vastleggen en later herbeoordelen.
 
-**Doel:** met het dossier analyseren en doorvragen via CLI-abonnementen, met blijvende sessies.
-
-**Scope:** eerst de CLI-proef, daarna de minimale uitvoering uit het chatontwerp.
-Codex komt eerst; Claude volgt als afzonderlijk controleerbare stap binnen deze fase.
-Chat en headless opdrachten gebruiken dezelfde interne AIMM-uitvoering en bestaande
-lees-/rekentools. Voeg passagegebonden brongebruik en expliciet kwalitatief onderzoek
-toe volgens het MVP en chatontwerp. Gericht webonderzoek alleen bij aantoonbare
-CLI-ondersteuning; aangeleverde bronnen blijven de basisroute. Geen directe model-API,
-automatisch providerwisselen, crawler of eigen agentframework.
+**Scope:** een analysescherm dat runs en varianten van de bestaande rekenkern toont en
+vergelijkt; een beslissing met reden gekoppeld aan een run; een herbeoordeling als nieuwe run
+naast de oude. Gebruik Ahold en kleine fictieve gevallen. Dashboard, export, forecastevaluatie
+(F6.3) en Micron staan in [Na de MVP](aimm_na_mvp.md#uit-fase-6-van-het-plan-van-aanpak).
+Geen portefeuille-/brokerplatform of orderuitvoering.
 
 | ID | Verificatie | Verwachte uitkomst |
 |---|---|---|
-| F5.1 | Voer de CLI-proef uit vóór de volledige integratie, per aangesloten provider | Abonnementslogin, twee beurten, hervatting na containervervanging, annulering en beperkte rechten zijn aangetoond |
-| F5.2 | Voer een dialoog met tegenvraag en vervolgantwoord; herlaad de browser en hervat | Sessiebinding en relevante context blijven correct; reconnect veroorzaakt geen extra modelaanroep of dubbele antwoorddelen |
-| F5.3 | Laat chat en een headless opdracht dezelfde dossier-/rekentool gebruiken | Beide volgen hetzelfde uitvoeringscontract; toolresultaat verwijst naar de juiste lokale bron/run en veroorzaakt nul leveranciersrequests; headless maakt geen kunstmatig gesprek |
-| F5.4 | Controleer dubbele starts, workeruitval, annulering, ontbrekende sessie en login-/quotumfouten | De bedoelde statussen uit het chatontwerp; geen dubbele effecten of API-fallback; een oude worker kan niet alsnog publiceren |
-| F5.5 | Voer de overige chatacceptatie uit; neem de sessieopslag op in de back-up en herstel een back-up | Beide providers voldoen aan hun contract; gesprekken en benodigde sessies blijven na herstel hervatbaar; AIMM heeft geen PromptManager-toegang nodig |
-| F5.6 | Beantwoord een vraag uit een geselecteerde PDF-passage en aangeleverde tekst; controleer ook een foutieve bronreferentie en een kwalitatieve conclusie met relevant tegenbewijs volgens kennisborging | Onderbouwing komt overeen met de passage; citaat opent de juiste revisie/pagina; onbekende verwijzing wordt niet als geverifieerd getoond; feiten, aannames, gevolgtrekkingen en onzekerheden zijn onderscheiden en relevant tegenbewijs is verwerkt |
-| F5.7 | Onderzoek een recente ontwikkeling via geselecteerde bronnen; controleer de CLI-capaciteit en voer gericht webonderzoek uit als die ondersteund is | Gebruikte passages, herkomst en tijden zijn lokaal vastgelegd; bij webondersteuning bewijst een echte beperkte run dit; anders is de actie niet beschikbaar en slaagt de aangeleverde-bronnenroute zonder claim van live onderzoek |
+| F6.1 | Maak een variant met één gewijzigde aanname en vergelijk scherm en CLI | Beide tonen dezelfde run en definities; alleen de bedoelde invoer verandert; oorspronkelijke analyses blijven behouden |
+| F6.2 | Leg een aanbeveling en een afwijkende eigen beslissing vast; herbeoordeel met een nieuwe run en vergelijk de twee | Aanbeveling en beslissing zijn afzonderlijk herkenbaar; gewijzigde feiten, aannames en gevolgen zijn terug te volgen |
+| F6.4 | Doorloop de MVP-criteria met Ahold en gerichte fictieve gevallen | Relevante rekencontroles slagen; ongedekte beperkingen, waaronder de menselijke beoordeling van F3.1, blijven zichtbaar |
+| F6.5 | Herstel een back-up van de database en heropen dossiers, analyses en besluiten | Relaties en versies blijven intact; het scherm toont dezelfde herstelde resultaten |
 
-**Bewijs:** echte beperkte abonnementsruns voor de providerintegratie en een testprovider
-voor deterministische fout-/herstelcontroles. Leg geredigeerde sessie-/runreferenties,
-CLI-versies, events en toolresultaten vast. Voor F5.6 wordt ook de inhoudelijke relatie tussen claim en passage beoordeeld;
-alleen een geldige bron-ID volstaat niet. Bij F5.7 is een gecontroleerde ontbrekende
-CLI-capaciteit met werkende bronaanlevering een geldige beperkte uitvoering; een
-niet-onderzochte capaciteit blijft niet geverifieerd. Een werkende Codex-stap mag als deelresultaat
-worden opgeleverd; fase 5 is pas geheel gereed als ook de afgesproken Claude-stap is geverifieerd.
-
-## 9. Fase 6 — Beslissingsondersteuning en leren
-
-**Doel:** kwaliteit en prijs beoordelen met scenario's, eerdere analyses vergelijken
-en beleggingsverwachtingen toetsen aan latere informatie.
-
-**Scope:** interactieve scenario's en dashboards boven op dezelfde rekenkern;
-de analyseworkflows en profielen uit het geharmoniseerde MVP, rapportage en export,
-gebruikersbeslissingen, revisievergelijking en forecastevaluatie. Gebruik Ahold en
-Micron om verschillende bedrijfspatronen te toetsen; breid alleen uit bij een
-aangetoonde beperking. Geen portefeuille-/brokerplatform of orderuitvoering.
-
-| ID | Verificatie | Verwachte uitkomst |
-|---|---|---|
-| F6.1 | Wijzig een scenario en vergelijk dashboard, detailweergave en export | Alle tonen dezelfde run en definities; alleen de bedoelde invoer verandert; oorspronkelijke analyses blijven behouden |
-| F6.2 | Leg een AI-aanbeveling en een afwijkende eigen beslissing vast; vergelijk twee analyserevisies | Aanbeveling en beslissing zijn afzonderlijk herkenbaar; gewijzigde feiten, aannames en gevolgen zijn terug te volgen |
-| F6.3 | Koppel een eerdere forecast aan een latere waarneming uit een vaste testset; leg een onderbouwde verklaring of onbekende oorzaak vast volgens kennisborging | Afwijking wordt correct getoond; aannames, bronproblemen, methodebeperkingen en rekenfouten worden waar onderbouwbaar onderscheiden; geen actuele kennis wordt als oorspronkelijke aanname opgeslagen |
-| F6.4 | Doorloop de geharmoniseerde MVP-criteria met Ahold, Micron en gerichte fictieve gevallen | Relevante profiel-/rekencontroles slagen; verschillen in bedrijfstype vereisen geen tweede rekenengine; ongedekte beperkingen blijven zichtbaar |
-| F6.5 | Herstel een back-up (database, en bronbestanden en sessies voor zover AIMM die dan opslaat) en heropen dossiers, analyses, besluiten en gesprekken | Relaties en versies blijven intact; dashboards en exports gebruiken dezelfde herstelde resultaten |
-
-**Bewijs:** kleine vaste vergelijkingsset met verwachte verschillen, runreferenties,
-exports en herstelresultaten. Wacht niet op toekomstige beursjaren: een expliciet
-historische of fictieve tijdreeks verifieert de evaluatiefunctie. Zij bewijst geen
-toekomstig beleggingsrendement of voorspellend vermogen van het model.
+**Bewijs:** runreferenties, een vergelijking van scherm en CLI, en het herstelresultaat.
 
 ## 10. Opleveren en verdergaan
 
