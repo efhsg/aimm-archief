@@ -24,7 +24,8 @@ bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzi
      D/E op marktwaarde inclusief leases en het wettelijke tarief van het land van vestiging;
      een eigen regressie is kruistoets. De kₑ-band loopt van de laagste tot de hoogste combinatie van sectorbèta
      (met en zonder kascorrectie) en D/E (netto en bruto).
-   - A.3: bij multipleverkoop zijn verkoopmultiple en kₑ kernaannames; kₑ draagt dan V0, de
+   - A.3: bij multipleverkoop zijn verkoopmultiple en kₑ kernaannames (bij P/FCFE-verkoop de
+     core-FCFE-referentie in plaats van de verkoopmultiple); kₑ draagt dan V0, de
      economische kruistoets en de omslag-kₑ, niet K(q).
    - A.9 en A.11: omslagmultiple en omslag-kₑ horen bij elke run; R_E = kₑ hoort bij elke
      analyse, als variant tot de gevoeligheden van A.11 gebouwd zijn.
@@ -34,7 +35,7 @@ bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzi
      kortlopende beleggingen − minderheidsbelangen) ÷ aandelen;
    - **P/FCFE op H** zonder herwaardering (A.9): verkoop op H = (M_huidig × FCFE van jaar H +
      overtollige cash op H) ÷ aandelen op H. M_huidig wordt één keer berekend uit de invoer en
-     de openingsbuffer van de basis; `fcfe_toets` gebruikt diezelfde waarde. Bij een
+     de openingsbuffer van de basis; `fcfe_toets` gebruikt diezelfde waarde en dezelfde statussen. Bij een
      core-FCFE-referentie ≤ 0, een FCFE van jaar H ≤ 0 of een negatieve uitkomst volgt een
      status met reden, ook voor de omslagmultiple. Beleggingen, minderheidsbelangen en EBITDA
      zijn hier niet nodig.
