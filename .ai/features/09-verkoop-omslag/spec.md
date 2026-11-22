@@ -21,12 +21,17 @@ status met reden, nooit nul. Run 180 blijft ongewijzigd.
    - A.3: bij multipleverkoop zijn verkoopmultiple en kₑ kernaannames.
    - A.9 en A.11: omslagmultiple en omslag-kₑ horen bij elke run; de gevoeligheid R_E = kₑ hoort
      bij elke analyse, als variant tot de gevoeligheden van A.11 gebouwd zijn.
-2. **Verkoop tegen een multiple** als derde verkoopaanname in `aimm.analytics`: P[H] =
-   (multiple × (EBIT + afschrijvingen van jaar H) − bruto schuld + cash op H + kortlopende
-   beleggingen − minderheidsbelangen) ÷ aandelen op H. Application leest de laatste twee uit
-   het snapshot, zoals de [vergelijking op H](../../../.ai/features/.archive/08-ahold-keten/spec.md#resultaat).
-   Geen EBITDA of EBITDA ≤ 0 (zoals bij banken) geeft geen P[H], met reden. De run toont per
-   scenario ook de economische P[H]. `CALCULATION_VERSION` stijgt.
+2. **Verkoop tegen een multiple** als derde verkoopaanname in de rekenkern van
+   `aimm.analytics`: P[H] = (multiple × (EBIT + afschrijvingen van jaar H) − bruto schuld +
+   cash op H + kortlopende beleggingen − minderheidsbelangen) ÷ aandelen op H. Dit is de
+   omkering van de brug in `horizonmultiples` (`analytics/api.py`), inclusief de leasekeuze
+   van A.7; geen tweede brug. Waar die brug "beperkt vergelijkbaar" geeft, of bij EBITDA ≤ 0
+   in jaar H, komt er geen P[H] maar een status met reden.
+   - Kortlopende beleggingen en minderheidsbelangen zijn velden van de verkoopaanname die in
+     het aannamebestand naar het snapshot verwijzen, zoals `opening.*`. De runopslag lost ze op
+     uit `SnapshotInvoer` (`los_op`); Application leest niets extra.
+   - De run toont per scenario ook de economische P[H]. `CALCULATION_VERSION` en
+     `CONTRACTVERSIE` stijgen.
 3. **Omslagpunten** in elke run:
    - per scenario de **omslagmultiple**: de benodigde verkoop bij q door dezelfde brug terug;
    - de **gewogen omslagmultiple**: één multiple voor alle scenario's met multipleverkoop
@@ -63,8 +68,10 @@ productfunctie, schermen.
 5. Bij multipleverkoop verandert de kₑ-variant K(q), IRR en stressverlies niet.
 6. Handberekend: EBITDA 100, multiple 6, schuld 300, cash 50, beleggingen 10,
    minderheidsbelang 20, tien aandelen geeft P[H] 34; benodigde verkoop 40 geeft
-   omslagmultiple 6,6. Een fictief aandeel zonder EBITDA, of zonder minderheidsbelang in het
-   snapshot, geeft geen P[H] en geen omslagmultiple, met het begrip als reden.
+   omslagmultiple 6,6. Een fictief aandeel met EBITDA ≤ 0 in jaar H geeft geen P[H] en geen
+   omslagmultiple, maar een status met reden. Verwijst het aannamebestand naar een
+   minderheidsbelang dat niet in het snapshot staat, dan komt er geen run en noemt de fout de
+   verwijzing (opdracht 7).
 7. De regels van A.3, A.7, A.8, A.9 en A.11 noemen geen aandeel.
 8. Run 180 en zijn opgeslagen uitkomst zijn ongewijzigd.
 
