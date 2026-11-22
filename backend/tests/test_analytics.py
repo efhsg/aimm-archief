@@ -6,7 +6,7 @@ from typing import cast
 
 import pytest
 
-from aimm.analytics.api import bereken
+from aimm.analytics.api import bereken, historische_multiples
 from aimm.analytics.contracts import (
     Aandelentransactie,
     Beloningsbudget,
@@ -101,6 +101,8 @@ def _invoer(
         zoekinterval=GroeiInterval(ondergrens=NUL, bovengrens=D(".20")),
         marges=(D(".20"),),
         beslissende_lacunes=(),
+        stresspad="negatief",
+        core_fcfe_referentie=D(10),
         methode=Methode(kasstroombasis="fcfe", eindfase="perpetuiteit", uitkeringsbasis=basis),
     )
 
@@ -540,7 +542,7 @@ def test_ontbrekende_marktgegevens_melden_veldnaam(naam: str, veld: str | None) 
     ontbrekend = cast(Bronwaarde, None)
     if veld is not None:
         ontbrekend = replace(bronwaarde, **{veld: None})  # type: ignore[arg-type]
-    markt = replace(invoer.markt, **{naam: ontbrekend})
+    markt = replace(invoer.markt, **{naam: ontbrekend})  # type: ignore[arg-type]
     pad = f"markt.{naam}" if veld is None else f"markt.{naam}.{veld}"
     with pytest.raises(ValueError) as fout:
         bereken(replace(invoer, markt=markt))
@@ -1102,3 +1104,76 @@ def test_omgekeerde_toets_zoekt_door_na_afgewezen_kandidaat() -> None:
     _bijna(
         D(100) + D(".00825") / D("3.63"), _basis_bij_groei(invoer, D(".30")).waardering.v0.waarde
     )
+
+
+def test_historische_multiples() -> None:
+    koers = D(20)
+    waarden = {
+        "wpa_verwaterd_underlying": D(2),
+        "aandelen_uitstaand": D(10),
+        "bruto_schuld_totaal": D(60),
+        "liquide_middelen": D(10),
+        "kortlopende_beleggingen": D(5),
+        "minderheidsbelangen": D(5),
+        "bedrijfsresultaat_ifrs": D(30),
+        "afschrijvingen_amortisatie": D(10),
+    }
+    uitkomst = historische_multiples(koers, waarden)
+    assert uitkomst.kw.waarde == D(10)
+    assert uitkomst.ev_ebitda.waarde == D("6.25")
+    del waarden["minderheidsbelangen"]
+    uitkomst = historische_multiples(koers, waarden)
+    assert uitkomst.kw.waarde == D(10)
+    assert uitkomst.ev_ebitda.waarde is None
+    assert uitkomst.ev_ebitda.redenen == ("minderheidsbelangen ontbreekt",)
+    uitkomst = historische_multiples(koers, {**waarden, "wpa_verwaterd_underlying": NUL})
+    assert uitkomst.kw.waarde is None
+    assert "wpa_verwaterd_underlying" in uitkomst.kw.redenen[0]
+    uitkomst = historische_multiples(None, waarden)
+    assert uitkomst.kw.waarde is uitkomst.ev_ebitda.waarde is None
+    assert uitkomst.kw.redenen == uitkomst.ev_ebitda.redenen == ("slotkoers ontbreekt",)
+
+
+def test_vaste_p_fcfe() -> None:
+    jaar = replace(JAAR, ebitmarge=D(".4"), capexratio=NUL)
+    invoer = _invoer(jaren=(jaar,))
+    invoer = replace(
+        invoer,
+        p0=D(20),
+        opening=replace(OPENING, cash=D(20), aandelen=D(10)),
+        # Bij gelijkblijvend cashbeleid houdt de basis 60 kas aan, waarvan 50 buffer.
+        scenarios=tuple(replace(s, bufferpad=(NUL, D(50))) for s in invoer.scenarios),
+        core_fcfe_referentie=D(30),
+    )
+    toets = bereken(invoer).p_fcfe_toets
+    assert toets.overtollige_cash_p0 == 20
+    assert toets.overtollige_cash_h == 10
+    assert toets.fcfe_h == 40
+    assert toets.multiple == 6
+    assert toets.verkoopprijs.waarde == 25
+    _bijna(".25", toets.irr.waarde)
+    onbruikbaar = bereken(replace(invoer, core_fcfe_referentie=NUL)).p_fcfe_toets
+    assert onbruikbaar.multiple is onbruikbaar.verkoopprijs.waarde is onbruikbaar.irr.waarde is None
+
+
+def test_stresspad_met_nulgewicht() -> None:
+    invoer = _invoer()
+    invoer = replace(
+        invoer,
+        p0=D(100),
+        scenarios=tuple(
+            replace(s, gewicht=NUL, verkoopaanname=_verkoop("60"))
+            if s.rol == "negatief"
+            else replace(s, verkoopaanname=_verkoop("88"))
+            for s in invoer.scenarios
+        ),
+        verliesbudget=D(".02"),
+        concentratiegrens=D(".10"),
+    )
+    stress = bereken(invoer).stress
+    assert stress.rol == "negatief"
+    assert stress.verlies_p0.waarde == D(".40")
+    _bijna(".25", stress.verlies_koopgrens.waarde)
+    assert stress.positielimiet == D(".05")
+    assert stress.concentratiegrens_bindt is False
+    assert bereken(replace(invoer, verliesbudget=None)).stress.positielimiet is None

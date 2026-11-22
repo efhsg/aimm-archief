@@ -10,6 +10,8 @@
   },
   "h": 3,
   "n": 3,
+  "stresspad": {"waarde": "negatief", "reden": "Synthetisch stresspad"},
+  "core_fcfe_referentie": {"waarde": "10", "reden": "Synthetische referentiekasstroom"},
   "opening": {
     "omzet": {
       "waarde": "100",

@@ -18,6 +18,7 @@ from aimm.analytics.contracts import (
     Liquiditeit,
     Maat,
     Markt,
+    Multiples,
     OmgekeerdeToets,
     Scenario,
     Scenariouitvoer,
@@ -40,23 +41,32 @@ from aimm.analytics.projection import (
 from aimm.analytics.returns import (
     benodigde_verkoop,
     blokkadecontroles,
+    fcfe_toets,
     financieringsstatus,
     horizonrendement,
     koopgrens,
     langetermijnrendement,
+    stresstoets,
     veiligheidsmaten,
     vergelijk_index,
     weeg_scenarios,
 )
 from aimm.analytics.valuation import (
     fcfe_perpetuiteit,
+    historische_multiples,
     waarderingscontroles,
     waarderingsstatus,
 )
 
-__all__ = ("CALCULATION_VERSION", "CONTRACTVERSIE", "bereken")
+__all__ = (
+    "CALCULATION_VERSION",
+    "CONTRACTVERSIE",
+    "bereken",
+    "historische_multiples",
+    "horizonmultiples",
+)
 
-CALCULATION_VERSION = 1
+CALCULATION_VERSION = 2
 CONTRACTVERSIE = "2.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
@@ -248,6 +258,16 @@ def _valideer_invoer(invoer: Invoer) -> None:
         raise ValueError(f"scenarios vereist vier unieke rollen. Ontbrekend: {ontbreekt or 'geen'}")
     for scenario in invoer.scenarios:
         _valideer_scenario(scenario, invoer.n)
+    if invoer.stresspad not in rollen:
+        raise ValueError("stresspad vereist een van de vier scenariorollen")
+    for veld, waarde in (
+        ("verliesbudget", invoer.verliesbudget),
+        ("concentratiegrens", invoer.concentratiegrens),
+    ):
+        if waarde is not None:
+            _decimaal(veld, waarde)
+            if not NUL <= waarde <= EEN:
+                raise ValueError(f"{veld} moet tussen 0 en 1 liggen")
     if not any(scenario.gewicht for scenario in invoer.scenarios):
         raise ValueError("som van gewichten moet positief zijn")
     if invoer.q <= -EEN:
@@ -502,6 +522,9 @@ def bereken(invoer: Invoer) -> Uitvoer:
             _bereken_scenario(invoer, scenario, k_e, totaalgewicht) for scenario in invoer.scenarios
         )
         basis = next(scenario for scenario in invoer.scenarios if scenario.rol == "basis")
+        basisuitvoer = next(scenario for scenario in scenarios if scenario.rol == "basis")
+        stress = next(scenario for scenario in scenarios if scenario.rol == invoer.stresspad)
+        gewogen = weeg_scenarios(invoer, scenarios)
         label = (
             "capaciteitswaardering"
             if invoer.methode.uitkeringsbasis == "capaciteit"
@@ -514,6 +537,33 @@ def bereken(invoer: Invoer) -> Uitvoer:
             contractversie=CONTRACTVERSIE,
             eigenvermogenskosten=k_e,
             scenarios=scenarios,
-            gewogen=weeg_scenarios(invoer, scenarios),
+            gewogen=gewogen,
+            stress=stresstoets(invoer, stress, gewogen.koopgrens),
+            p_fcfe_toets=fcfe_toets(invoer, basis.bufferpad[0], basisuitvoer),
             omgekeerde_toets=_omgekeerde_toets(invoer, basis, k_e),
         )
+
+
+def horizonmultiples(
+    koers: Decimal | None,
+    waarden: dict[str, Decimal],
+    *,
+    nettowinst: Decimal | None,
+    operationele_leases: bool,
+) -> Multiples:
+    aandelen = waarden.get("aandelen_uitstaand")
+    if nettowinst is not None and aandelen:
+        with localcontext(Context(prec=34)):
+            waarden = {**waarden, "wpa_verwaterd_underlying": nettowinst / aandelen}
+    multiples = historische_multiples(koers, waarden)
+    if not operationele_leases:
+        return multiples
+    ev = multiples.ev_ebitda
+    return replace(
+        multiples,
+        ev_ebitda=Maat(
+            ev.waarde,
+            "conditioneel" if ev.waarde is not None else ev.status,
+            (*ev.redenen, "Beperkt vergelijkbaar: historie met leaseschuld, model na leasekosten."),
+        ),
+    )

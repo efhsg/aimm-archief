@@ -126,6 +126,64 @@ expect "DATASET eod current prijzen 3 handelingen 0 laatste-slot 17.18"
 expect "DATASET div current prijzen 0 handelingen 2 laatste-slot - eerste-bedrag 0.58"
 expect_requests "$blocked_from"
 
+begin "Historische K/W blijft gebonden aan de P0-levering na een koerscorrectie"
+must dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar \
+    --label 2026 --begin 2025-10-31 --einde 2026-10-29 --bron "Synthetisch boekjaar"
+must dc exec -T api python -c '
+import json, os, sys, time, urllib.request
+
+base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1]
+headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+def request(path, data=None, content_type="application/json"):
+    req = urllib.request.Request(base + path, data=data,
+        headers=headers | {"Content-Type": content_type})
+    with urllib.request.urlopen(req, timeout=10) as response:
+        return json.load(response)
+
+doc = request("/documents?filename=wpa.txt&source_type=statistiek",
+              b"Synthetisch boekjaar: verwaterde underlying winst per aandeel EUR 2.",
+              "text/plain")
+for _ in range(30):
+    stored = next(d for d in request("/documents") if d["id"] == doc["id"])
+    if stored["extraction"]["status"] == "gereed":
+        break
+    time.sleep(1)
+else:
+    sys.exit("Geen passage voor de synthetische waarneming")
+request("/observations", json.dumps({
+    "concept": "wpa_verwaterd_underlying", "period": "2026", "value": "2",
+    "currency": "EUR", "document_id": doc["id"], "position": 1, "reason": "Synthetisch wpa",
+}).encode())
+snapshot = request("/snapshots", json.dumps({"reference_date": "2026-11-03"}).encode())
+print(snapshot["id"])
+' "$security_id"
+snapshot_id=$(cat "$out")
+analyse_run() {
+    dc exec -T api python -c '
+import json, sys
+aannames = json.load(sys.stdin)
+aannames["p0"] = {"snapshot": "slotkoers", "datum": "2026-11-03"}
+json.dump(aannames, sys.stdout)
+' < "$root/backend/tests/fixtures/analytics-aannamebestand.json" |
+        dc exec -T api aimm analyse run --effect "$security_id" --snapshot "$snapshot_id"
+}
+must analyse_run
+run_id=$(awk '/^Run / {print $2}' "$out")
+must dc exec -T api aimm analyse toon "$run_id"
+expect '"handelsdatum":"2026-10-29"'
+expect '"status":"bruikbaar","waarde":8.625'
+multiples_voor=$(sed -n '/^Multiples boekjaar 2026 /p' "$out")
+fake /__mode/corrected POST
+must dc run --rm -T -e EODHD_API_KEY -e EODHD_BASE_URL api \
+    aimm import eodhd "$security_id" --dataset eod --force
+expect_requests "$((blocked_from + 1))"
+sql_is "SELECT count(*) FROM evidence.price_observations WHERE trade_date = '2026-10-29' AND close = 18.25" 1
+fake /__mode/blocked POST
+must dc exec -T api aimm analyse toon "$run_id"
+multiples_na=$(sed -n '/^Multiples boekjaar 2026 /p' "$out")
+[ "$multiples_voor" = "$multiples_na" ] || fail "historische multiple wijzigde na koerscorrectie"
+expect_requests "$((blocked_from + 1))"
+
 begin "Sleutel nergens in logs of webimage"
 dc logs --no-color api web >"$out" 2>&1
 docker logs "$fake_container" >>"$out" 2>&1

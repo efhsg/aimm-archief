@@ -5,7 +5,7 @@
 // Elke data-request telt mee, ook een geweigerde. Bediening, niet geteld:
 //   GET /__count                 -> {"requests": n}
 //   POST /__mode/<modus>         normal | changed (nieuwe koersrij) | blocked (elke
-//                                data-request 403)
+//                                data-request 403) | corrected (gewijzigde historische slotkoers)
 // Logt alleen methode, pad zonder query en status: nooit de sleutel.
 import { createServer } from "node:http";
 
@@ -36,6 +36,11 @@ const answers = {
 answers.changed = { ...answers.normal, eod: [...eod,
   { date: "2026-11-02", open: 17.2, high: 17.4, low: 17.1, close: 17.37, adjusted_close: 17.2138, volume: 105000 }] };
 
+answers.corrected = { ...answers.normal, eod: eod.map((row) =>
+  row.date === "2026-10-29"
+    ? { ...row, open: 18.10, high: 18.31, low: 18.0, close: 18.25, adjusted_close: 18.0945 }
+    : row) };
+
 let mode = "normal";
 let requests = 0;
 
@@ -51,7 +56,7 @@ createServer((request, response) => {
     send(response, 200, { requests });
     return;
   }
-  const control = url.pathname.match(/^\/__mode\/(normal|changed|blocked)$/);
+  const control = url.pathname.match(/^\/__mode\/(normal|changed|blocked|corrected)$/);
   if (control && request.method === "POST") {
     mode = control[1];
     send(response, 200, { mode });

@@ -6,6 +6,7 @@ from decimal import Decimal
 from aimm.analytics.contracts import (
     Bronwaarde,
     Controle,
+    FcfeToets,
     GewogenUitvoer,
     Horizonrendement,
     Indexvergelijking,
@@ -16,6 +17,7 @@ from aimm.analytics.contracts import (
     Margeprijs,
     Scenariouitvoer,
     Status,
+    Stresstoets,
     Waardering,
 )
 from aimm.analytics.projection import EEN, NUL, controle
@@ -172,6 +174,13 @@ def vergelijk_index(rendement: Maat, invoer: Invoer) -> Indexvergelijking:
             verschil=None,
             redenen=("De peildata van indexrendement en P0 verschillen.",),
         )
+    if beperking := invoer.markt.indexbeperking:
+        return Indexvergelijking(
+            indexrendement=index,
+            status="beperkt vergelijkbaar",
+            verschil=None,
+            redenen=(beperking, *rendement.redenen),
+        )
     return _vergelijk_gelijke_peildatum(index, rendement)
 
 
@@ -322,4 +331,66 @@ def weeg_scenarios(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Ge
         irr=horizon.irr,
         irr_label=horizon.irr_label,
         controles=controles,
+    )
+
+
+def stresstoets(invoer: Invoer, scenario: Scenariouitvoer, grens: Maat) -> Stresstoets:
+    """A.10: ongedisconteerd verlies op het gekozen pad, onafhankelijk van zijn gewicht."""
+    verkoop = scenario.gekozen_verkoop
+    verlies_p0 = verlies_grens = verkoop
+    if verkoop.waarde is not None:
+        ontvangst = verkoop.waarde + sum(
+            (jaar.dividend_per_aandeel for jaar in scenario.jaren[: invoer.h]), NUL
+        )
+        verlies_p0 = Maat(EEN - ontvangst / invoer.p0, verkoop.status, verkoop.redenen)
+        if grens.status == "bruikbaar" and grens.waarde is not None and grens.waarde > NUL:
+            verlies_grens = Maat(EEN - ontvangst / grens.waarde, verkoop.status, verkoop.redenen)
+        else:
+            verlies_grens = Maat(None, "onbeschikbaar", ("Geen positieve bruikbare K(q).",))
+
+    limiet = bindt = None
+    verlies = verlies_p0.waarde
+    budget, concentratie = invoer.verliesbudget, invoer.concentratiegrens
+    if verlies is not None and budget is not None and concentratie is not None:
+        plafond = budget / verlies if verlies > NUL else concentratie
+        limiet = min(plafond, concentratie)
+        bindt = concentratie <= plafond
+    return Stresstoets(
+        rol=scenario.rol,
+        verlies_p0=verlies_p0,
+        verlies_koopgrens=verlies_grens,
+        positielimiet=limiet,
+        concentratiegrens_bindt=bindt,
+    )
+
+
+def fcfe_toets(invoer: Invoer, opening_buffer: Decimal, basis: Scenariouitvoer) -> FcfeToets:
+    """A.9: houd de voor overtollige cash gecorrigeerde multiple constant tot H."""
+    jaren = basis.jaren[: invoer.h]
+    jaar_h = jaren[-1]
+    cash_p0 = max(invoer.opening.cash - opening_buffer, NUL)
+    cash_h = max(jaar_h.eind.cash - jaar_h.buffer, NUL)
+    multiple = None
+    if invoer.core_fcfe_referentie <= NUL:
+        verkoop = Maat(None, "onbeschikbaar", ("De core-FCFE-referentie is niet positief.",))
+    else:
+        multiple = (invoer.p0 * invoer.opening.aandelen - cash_p0) / invoer.core_fcfe_referentie
+        prijs = (multiple * jaar_h.cash_fcfe + cash_h) / jaar_h.eind.aandelen
+        status, redenen = financieringsstatus(basis.liquiditeit[: invoer.h + 1])
+        verkoop = Maat(prijs, status, redenen)
+        if prijs < NUL:
+            verkoop = Maat(
+                None, "onbeschikbaar", ("De vaste multiple geeft een negatieve verkoopprijs.",)
+            )
+    dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren)
+    rendement, _ = horizonrendement(invoer.p0, invoer.q, dividenden, verkoop)
+    return FcfeToets(
+        referentie=invoer.core_fcfe_referentie,
+        overtollige_cash_p0=cash_p0,
+        overtollige_cash_h=cash_h,
+        fcfe_h=jaar_h.cash_fcfe,
+        multiple=multiple,
+        verkoopprijs=verkoop,
+        irr=rendement.irr,
+        economische_prijs=basis.waardering.p_h,
     )

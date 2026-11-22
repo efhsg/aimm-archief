@@ -1,13 +1,14 @@
 """Interne FCFE-waardering per blijvend aandeel."""
 
 from dataclasses import replace
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 
 from aimm.analytics.contracts import (
     Controle,
     Eenheid,
     Jaarbrug,
     Maat,
+    Multiples,
     Status,
     Terminaal,
     Waardering,
@@ -151,3 +152,43 @@ def waarderingscontroles(
             "bedrag per aandeel",
         ),
     )
+
+
+_EV_POSTEN = (
+    "aandelen_uitstaand",
+    "bruto_schuld_totaal",
+    "liquide_middelen",
+    "kortlopende_beleggingen",
+    "minderheidsbelangen",
+    "bedrijfsresultaat_ifrs",
+    "afschrijvingen_amortisatie",
+)
+
+
+def historische_multiples(koers: Decimal | None, waarden: dict[str, Decimal]) -> Multiples:
+    """A.7: prijswinst en EV inclusief leases per afgesloten boekjaar."""
+    if koers is None:
+        ontbreekt = Maat(None, "onbeschikbaar", ("slotkoers ontbreekt",))
+        return Multiples(ontbreekt, ontbreekt)
+
+    with localcontext(Context(prec=34)):
+        wpa = waarden.get("wpa_verwaterd_underlying")
+        if wpa is None:
+            kw = Maat(None, "onbeschikbaar", ("wpa_verwaterd_underlying ontbreekt",))
+        elif wpa <= NUL:
+            kw = Maat(None, "onbeschikbaar", ("wpa_verwaterd_underlying is niet positief",))
+        else:
+            kw = Maat(koers / wpa, "bruikbaar", ())
+        ontbrekende_posten = tuple(
+            f"{post} ontbreekt" for post in _EV_POSTEN if post not in waarden
+        )
+        if ontbrekende_posten:
+            return Multiples(kw, Maat(None, "onbeschikbaar", ontbrekende_posten))
+        aandelen, schuld, cash, beleggingen, belangen, ebit, afschrijvingen = (
+            waarden[post] for post in _EV_POSTEN
+        )
+        ebitda = ebit + afschrijvingen
+        if not ebitda:
+            return Multiples(kw, Maat(None, "onbeschikbaar", ("EBITDA is nul",)))
+        ev = koers * aandelen + schuld - cash - beleggingen + belangen
+        return Multiples(kw, Maat(ev / ebitda, "bruikbaar", ()))

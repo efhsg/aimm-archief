@@ -16,11 +16,15 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
+from typing import cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from aimm.analytics.api import historische_multiples, horizonmultiples
+from aimm.analytics.contracts import Multiples
 from aimm.analytics.run_contracts import Document as AnalyseDocument
-from aimm.analytics.run_contracts import Json, RunMade, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_contracts import Json, Run, RunMade, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.runs import Runs
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
@@ -65,6 +69,7 @@ from aimm.evidence.contracts import (
     Choice,
     ChoiceInput,
     CombinationKey,
+    CombinationResult,
     ConfirmationOverview,
     ConfirmationResult,
     CurrentChoice,
@@ -109,6 +114,7 @@ from aimm.evidence.contracts import (
     ReportDelivery,
     ReportFinding,
     ReportingIdentifier,
+    ReportingPeriod,
     ReportingSourceUnavailableError,
     ReportOutcome,
     ReportsContent,
@@ -117,6 +123,7 @@ from aimm.evidence.contracts import (
     ReportsStatus,
     Snapshot,
     SnapshotMade,
+    SnapshotSource,
     SnapshotValue,
     SourceListings,
     WebSourceRefusedError,
@@ -1597,6 +1604,136 @@ def analyse_run(
             tuple(_analysewaarde(waarde) for waarde in bron.values),
         )
         return dossier.analytics.maak(security.id, invoer, aannames, ouder)
+
+
+def _boekjaarwaarden(snapshot: Snapshot, periode: ReportingPeriod) -> dict[str, Decimal]:
+    waarden = {item.concept: item.value for item in snapshot.values if item.period == periode}
+    # De bevestigde jaarstand kan als een stand op het boekjaareinde zijn vastgelegd.
+    if "aandelen_uitstaand" not in waarden and periode.end != snapshot.reference_date:
+        jaarstand = next(
+            (
+                item.value
+                for item in snapshot.values
+                if item.concept == "aandelen_uitstaand" and item.on_date == periode.end
+            ),
+            None,
+        )
+        if jaarstand is not None:
+            waarden["aandelen_uitstaand"] = jaarstand
+    return waarden
+
+
+def _multiplewaarde(document: Json, *velden: str) -> Decimal | None:
+    waarde: Json = document
+    for veld in velden:
+        waarde = waarde.get(veld) if isinstance(waarde, dict) else None
+    return Decimal(waarde) if isinstance(waarde, int | Decimal) else None
+
+
+def _vergelijking_h(run: Run, jaarwaarden: dict[str, Decimal]) -> Multiples:
+    waarden = cast(AnalyseDocument, run.opgeloste_invoer["waarden"])
+    h = cast(int, waarden["h"])
+    methode = cast(AnalyseDocument, waarden["methode"])
+    scenarios = cast(list[AnalyseDocument], run.uitvoer["scenarios"])
+    basis = next(s for s in scenarios if s["rol"] == "basis")
+    jaren = cast(list[Json], basis["jaren"])
+    jaar = jaren[h - 1]
+    koers = _multiplewaarde(basis, "waardering", "p_h", "waarde")
+    posts = {
+        "aandelen_uitstaand": _multiplewaarde(jaar, "eind", "aandelen"),
+        "bruto_schuld_totaal": _multiplewaarde(jaar, "eind", "bruto_schuld"),
+        "liquide_middelen": _multiplewaarde(jaar, "eind", "cash"),
+        "kortlopende_beleggingen": jaarwaarden.get("kortlopende_beleggingen"),
+        "minderheidsbelangen": jaarwaarden.get("minderheidsbelangen"),
+        "bedrijfsresultaat_ifrs": _multiplewaarde(jaar, "ebit"),
+        "afschrijvingen_amortisatie": _multiplewaarde(jaar, "afschrijvingen"),
+    }
+    return horizonmultiples(
+        koers,
+        {post: waarde for post, waarde in posts.items() if waarde is not None},
+        nettowinst=_multiplewaarde(jaar, "nettowinst"),
+        operationele_leases=methode.get("leases") == "operationeel",
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Jaarmultiples:
+    jaar: str
+    koers: SnapshotSource | None
+    multiples: Multiples
+
+
+@dataclass(frozen=True, slots=True)
+class Multiplevergelijking:
+    historie: tuple[Jaarmultiples, ...]
+    kw_band: AnalyseDocument
+    ev_band: AnalyseDocument
+    laatste_jaar: str | None
+    bij_p0: Multiples
+    op_h: Multiples
+
+
+def _multipleband(reeks: list[tuple[str, Decimal]]) -> AnalyseDocument:
+    band: AnalyseDocument = {"jaren": [jaar for jaar, _ in reeks]}
+    if reeks:
+        band.update(
+            laag=min(waarde for _, waarde in reeks), hoog=max(waarde for _, waarde in reeks)
+        )
+    else:
+        band["reden"] = "Geen boekjaar met een berekenbare multiple."
+    return band
+
+
+def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
+    """Reken de kruistoets bij het tonen met de onveranderlijke snapshotbronnen."""
+    security = dossier.securities.get_security(run.effect_id)
+    snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
+    rijen: tuple[CombinationResult | SnapshotValue, ...] = (
+        *snapshot.completeness.combinations,
+        *snapshot.values,
+    )
+    perioden = sorted(
+        {
+            item.period
+            for item in rijen
+            if item.period is not None
+            and item.period.kind == "boekjaar"
+            and item.period.end <= snapshot.reference_date
+        },
+        key=lambda periode: periode.end,
+    )
+    koersen = dossier.evidence.snapshot_year_end_closes(
+        snapshot, tuple(periode.end for periode in perioden)
+    )
+    historie = []
+    jaarwaarden: dict[str, Decimal] = {}
+    for periode in perioden:
+        jaarwaarden = _boekjaarwaarden(snapshot, periode)
+        bron = koersen.get(periode.end)
+        multiples = historische_multiples(bron.value if bron else None, jaarwaarden)
+        historie.append(Jaarmultiples(periode.label, bron, multiples))
+    return Multiplevergelijking(
+        historie=tuple(historie),
+        kw_band=_multipleband(
+            [
+                (item.jaar, waarde)
+                for item in historie
+                if (waarde := item.multiples.kw.waarde) is not None
+            ]
+        ),
+        ev_band=_multipleband(
+            [
+                (item.jaar, waarde)
+                for item in historie
+                if (waarde := item.multiples.ev_ebitda.waarde) is not None
+            ]
+        ),
+        laatste_jaar=perioden[-1].label if perioden else None,
+        bij_p0=historische_multiples(
+            _multiplewaarde(run.opgeloste_invoer, "waarden", "p0"), jaarwaarden
+        ),
+        op_h=_vergelijking_h(run, jaarwaarden),
+    )
 
 
 # --- Notities (F2.2): alleen lokaal -------------------------------------------------------

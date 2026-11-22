@@ -1,0 +1,1595 @@
+{
+  "p0": {
+    "snapshot": "slotkoers",
+    "datum": "2026-11-20"
+  },
+  "h": {
+    "waarde": 3,
+    "reden": "Eigen horizon vanaf de snapshotdatum: drie jaar om het effect van verstoring en normalisatie na Ahold Q3 2026 Interim Report (4 november 2026), Outlook, te zien."
+  },
+  "n": {
+    "waarde": 4,
+    "reden": "Eigen modelduur: vier jaar voor de overgang naar stabiele groei na Ahold Q3 2026 Interim Report (4 november 2026), Outlook."
+  },
+  "opening": {
+    "omzet": {
+      "waarde": "92019000000",
+      "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, netto-omzet 2025 €92.352 mln; Ahold Q3 2026 Interim Report (4 november 2026), Net sales Q3 YTD: €68.529 mln minus €68.862 mln. LTM tot 27 september als omzetbasis op peildatum."
+    },
+    "cash": {
+      "waarde": "3559000000",
+      "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: €3.559 mln op 27 september. Laatst gepubliceerde kasstand als benadering op peildatum."
+    },
+    "bruto_schuld": {
+      "waarde": "19747000000",
+      "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net debt: bruto schuld inclusief leases €19.747 mln op 27 september. Laatst gepubliceerde schuldstand als benadering op peildatum."
+    },
+    "aandelen": {
+      "snapshot": "aandelen_uitstaand",
+      "datum": "2026-11-20"
+    },
+    "werkkapitaal": {
+      "waarde": "-3860000000",
+      "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet 27 september: €4.935 mln voorraad + €2.659 mln vorderingen + €381 mln vooruitbetaalde/overige activa - €8.643 mln leveranciers - €3.192 mln overige kortlopende verplichtingen. Laatste gepubliceerde stand als benadering op peildatum."
+    }
+  },
+  "markt": {
+    "rf": {
+      "waarde": "0.035014183229685760598056982",
+      "bron": "ECB AAA EUR 10-jaars spotrente 3,441513% continu omgerekend naar effectief jaarrendement. https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y",
+      "peildatum": "2026-11-19"
+    },
+    "beta": {
+      "waarde": "0.5333333333333333333333333333",
+      "bron": "Andra Markets AD.AS, bèta 0,30 tegenover STOXX Europe 600; 2/3 waargenomen bèta + 1/3 marktbèta wegens schattingsonzekerheid. https://andramarkets.com/companies/ad-as/",
+      "peildatum": "2026-11-20"
+    },
+    "erp": {
+      "waarde": "0.0463",
+      "bron": "Damodaran, Implied ERP, adjusted payout S&P 500 (4,41%) + 0,22 procentpunt voor de defaultspread van VS; proxy voor volwassen markt boven AAA EUR. https://pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm",
+      "peildatum": "2026-11-01"
+    },
+    "indexrendement": {
+      "waarde": "0.04599589176007128452844346480",
+      "bron": "AEX EUR, Gordon op 20 november: geprojecteerde dividendpunten 1.091,94 × 2,00% × 1,025 op slot 1.066,15, plus 2,5% aangenomen groei. Euronext AEX slot en BlackRock iShares IAEX 12-maands distributierendement op 19 november als dividendproxy. https://live.euronext.com/en/markets/amsterdam/indices/list en https://www.ishares.com/uk/professionals/en/products/251712/ishares-aex-ucits-etf",
+      "peildatum": "2026-11-20"
+    },
+    "indexbeperking": {
+      "waarde": "AEX-rendement op verwachte fondsuitkeringen als proxy voor indexdividenden; Ahold-rendement op uitkeerbare FCFE-capaciteit.",
+      "reden": "BlackRock IAEX rapporteert uitkeringen; voor de index is geen aangesloten uitkeerbare capaciteit op dezelfde datum gebruikt."
+    }
+  },
+  "q": {
+    "waarde": ".10",
+    "reden": "Beslisprofiel Erwin, financiële contractbijlage A.1: 10% nominaal in EUR vóór persoonlijke belastingen en kosten."
+  },
+  "zoekinterval": {
+    "waarde": {
+      "ondergrens": "-.10",
+      "bovengrens": ".12"
+    },
+    "reden": "Eigen zoekinterval om langdurige krimp en herstel voorbij de gerapporteerde Q3-groei uit Ahold Q3 2026 Interim Report (4 november 2026), Net sales, te toetsen."
+  },
+  "marges": {
+    "waarde": [],
+    "reden": "Het beslisprofiel in opdracht 8 geeft q, zonder afzonderlijke norm voor veiligheidsmargeprijzen."
+  },
+  "beslissende_lacunes": {
+    "waarde": [],
+    "reden": "Verkenning met benoemde schattingen uit Ahold Jaarverslag 2025 en Q4 2025 Summary Report en Ahold Q3 2026 Interim Report (4 november 2026); de jaarbrug toetst financiering afzonderlijk."
+  },
+  "methode": {
+    "waarde": {
+      "kasstroombasis": "fcfe",
+      "eindfase": "perpetuiteit",
+      "uitkeringsbasis": "capaciteit",
+      "leases": {
+        "waarde": "financiering",
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net debt en Free cash flow; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, leaseverplichtingen en leasekasstroom. Rente in winst, hoofdsom en geactiveerde leasevervanging aangesloten in de jaarbrug."
+      }
+    },
+    "reden": "Bijlage A.7: FCFE van het blijvende aandeel met uitkeerbare capaciteit en stabiele bruto schuld."
+  },
+  "stresspad": {
+    "waarde": "negatief",
+    "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook en Subsequent events: ernstige meerjarige terugval door aanhoudende cybernasleep, prijsdruk en verlies van volume."
+  },
+  "verliesbudget": {
+    "waarde": null,
+    "reden": "Beslisprofiel Erwin, opdracht 8: geen verliesbudget opgegeven."
+  },
+  "concentratiegrens": {
+    "waarde": null,
+    "reden": "Beslisprofiel Erwin, opdracht 8: geen concentratiegrens opgegeven."
+  },
+  "core_fcfe_referentie": {
+    "waarde": "2100000000",
+    "reden": "Genormaliseerde FCFE-capaciteit rond peildatum: Ahold Jaarverslag 2025 en Q4 2025 Summary Report, vrije kasstroom circa €2,6 mld; Ahold Q3 2026 Interim Report (4 november 2026), Free cash flow negen maanden €747 mln versus €1.104 mln, circa €2,24 mld LTM. Afgerond naar €2,1 mld na cash-equivalente SBC en voorzichtige normalisatie van desinvesteringen en werkkapitaal; stabiele nettofinanciering en geen inkoop in FCFE."
+  },
+  "scenarios": [
+    {
+      "rol": "negatief",
+      "gewicht": {
+        "waarde": ".10",
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook. Analistweging: Prijsdruk en aanhoudende verstoring vormen een klein maar materieel staartscenario."
+      },
+      "jaren": [
+        {
+          "omzetgroei": {
+            "waarde": "-.025",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad negatief, jaar 1."
+          },
+          "ebitmarge": {
+            "waarde": ".024",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad negatief, jaar 1."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": "-.010",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad negatief, jaar 2."
+          },
+          "ebitmarge": {
+            "waarde": ".0245",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad negatief, jaar 2."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".005",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad negatief, jaar 3."
+          },
+          "ebitmarge": {
+            "waarde": ".025",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad negatief, jaar 3."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".010",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad negatief, jaar 4."
+          },
+          "ebitmarge": {
+            "waarde": ".026",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad negatief, jaar 4."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        }
+      ],
+      "bufferpad": {
+        "waarde": [
+          "2500000000",
+          "2500000000",
+          "2500000000",
+          "2500000000",
+          "2500000000"
+        ],
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet €3.559 mln kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
+      },
+      "terminaal": {
+        "groei": {
+          "waarde": ".005",
+          "reden": "Ahold Q3 2026 Interim Report (4 november 2026), vergelijkbare groei en prijsdruk; eigen nominale stabiele groei voor negatief na jaar 4."
+        },
+        "rendement_nieuw_eigen_vermogen": {
+          "waarde": ".11",
+          "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Financial statements: genormaliseerde nettowinst rond €2,3 mld op boekhoudkundig eigen vermogen rond €14 mld. Eigen marginale 11% onder historische verhouding, met doorlopende prijs- en winkelinvesteringen."
+        },
+        "eigenvermogenskosten": {
+          "waarde": "0.05970751656301909393139031533",
+          "reden": "CAPM zoals RF, bèta en ERP in markt; dezelfde nominale EUR-voet in de eindfase."
+        },
+        "cashbeloningsratio": {
+          "waarde": ".00076",
+          "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln op €92.352 mln omzet, als structurele cash-equivalente beloning."
+        }
+      },
+      "verkoopaanname": {
+        "waarde": {
+          "naam": "Economische FCFE-waarde op H"
+        },
+        "reden": "Bijlage A.7: verkoop tegen economische voortzettingswaarde, met vaste P/FCFE als afzonderlijke toets."
+      }
+    },
+    {
+      "rol": "bescheiden tegenvaller",
+      "gewicht": {
+        "waarde": ".25",
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook. Analistweging: Cyberherstel duurt langer en noodzaakt prijsinvesteringen bij positieve omzet."
+      },
+      "jaren": [
+        {
+          "omzetgroei": {
+            "waarde": ".005",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad bescheiden tegenvaller, jaar 1."
+          },
+          "ebitmarge": {
+            "waarde": ".034",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad bescheiden tegenvaller, jaar 1."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".015",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad bescheiden tegenvaller, jaar 2."
+          },
+          "ebitmarge": {
+            "waarde": ".035",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad bescheiden tegenvaller, jaar 2."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".020",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad bescheiden tegenvaller, jaar 3."
+          },
+          "ebitmarge": {
+            "waarde": ".036",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad bescheiden tegenvaller, jaar 3."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".020",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad bescheiden tegenvaller, jaar 4."
+          },
+          "ebitmarge": {
+            "waarde": ".036",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad bescheiden tegenvaller, jaar 4."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        }
+      ],
+      "bufferpad": {
+        "waarde": [
+          "2500000000",
+          "2500000000",
+          "2500000000",
+          "2500000000",
+          "2500000000"
+        ],
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet €3.559 mln kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
+      },
+      "terminaal": {
+        "groei": {
+          "waarde": ".013",
+          "reden": "Ahold Q3 2026 Interim Report (4 november 2026), vergelijkbare groei en prijsdruk; eigen nominale stabiele groei voor bescheiden tegenvaller na jaar 4."
+        },
+        "rendement_nieuw_eigen_vermogen": {
+          "waarde": ".11",
+          "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Financial statements: genormaliseerde nettowinst rond €2,3 mld op boekhoudkundig eigen vermogen rond €14 mld. Eigen marginale 11% onder historische verhouding, met doorlopende prijs- en winkelinvesteringen."
+        },
+        "eigenvermogenskosten": {
+          "waarde": "0.05970751656301909393139031533",
+          "reden": "CAPM zoals RF, bèta en ERP in markt; dezelfde nominale EUR-voet in de eindfase."
+        },
+        "cashbeloningsratio": {
+          "waarde": ".00076",
+          "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln op €92.352 mln omzet, als structurele cash-equivalente beloning."
+        }
+      },
+      "verkoopaanname": {
+        "waarde": {
+          "naam": "Economische FCFE-waarde op H"
+        },
+        "reden": "Bijlage A.7: verkoop tegen economische voortzettingswaarde, met vaste P/FCFE als afzonderlijke toets."
+      }
+    },
+    {
+      "rol": "basis",
+      "gewicht": {
+        "waarde": ".50",
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook. Analistweging: Defensieve vraag en gerealiseerde vergelijkbare groei dragen geleidelijk herstel."
+      },
+      "jaren": [
+        {
+          "omzetgroei": {
+            "waarde": ".020",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad basis, jaar 1."
+          },
+          "ebitmarge": {
+            "waarde": ".038",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad basis, jaar 1."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".025",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad basis, jaar 2."
+          },
+          "ebitmarge": {
+            "waarde": ".039",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad basis, jaar 2."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".025",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad basis, jaar 3."
+          },
+          "ebitmarge": {
+            "waarde": ".040",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad basis, jaar 3."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".025",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad basis, jaar 4."
+          },
+          "ebitmarge": {
+            "waarde": ".040",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad basis, jaar 4."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        }
+      ],
+      "bufferpad": {
+        "waarde": [
+          "2500000000",
+          "2500000000",
+          "2500000000",
+          "2500000000",
+          "2500000000"
+        ],
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet €3.559 mln kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
+      },
+      "terminaal": {
+        "groei": {
+          "waarde": ".015",
+          "reden": "Ahold Q3 2026 Interim Report (4 november 2026), vergelijkbare groei en prijsdruk; eigen nominale stabiele groei voor basis na jaar 4."
+        },
+        "rendement_nieuw_eigen_vermogen": {
+          "waarde": ".11",
+          "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Financial statements: genormaliseerde nettowinst rond €2,3 mld op boekhoudkundig eigen vermogen rond €14 mld. Eigen marginale 11% onder historische verhouding, met doorlopende prijs- en winkelinvesteringen."
+        },
+        "eigenvermogenskosten": {
+          "waarde": "0.05970751656301909393139031533",
+          "reden": "CAPM zoals RF, bèta en ERP in markt; dezelfde nominale EUR-voet in de eindfase."
+        },
+        "cashbeloningsratio": {
+          "waarde": ".00076",
+          "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln op €92.352 mln omzet, als structurele cash-equivalente beloning."
+        }
+      },
+      "verkoopaanname": {
+        "waarde": {
+          "naam": "Economische FCFE-waarde op H"
+        },
+        "reden": "Bijlage A.7: verkoop tegen economische voortzettingswaarde, met vaste P/FCFE als afzonderlijke toets."
+      }
+    },
+    {
+      "rol": "positief",
+      "gewicht": {
+        "waarde": ".15",
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook. Analistweging: Snellere normalisatie, schaal en productiviteit vereisen gelijktijdig gunstige uitvoering."
+      },
+      "jaren": [
+        {
+          "omzetgroei": {
+            "waarde": ".035",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad positief, jaar 1."
+          },
+          "ebitmarge": {
+            "waarde": ".041",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad positief, jaar 1."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".035",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad positief, jaar 2."
+          },
+          "ebitmarge": {
+            "waarde": ".042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad positief, jaar 2."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".030",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad positief, jaar 3."
+          },
+          "ebitmarge": {
+            "waarde": ".043",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad positief, jaar 3."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        },
+        {
+          "omzetgroei": {
+            "waarde": ".030",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net sales en Outlook, en Ahold Jaarverslag 2025 en Q4 2025 Summary Report, omzet 2025. Eigen jaarpad positief, jaar 4."
+          },
+          "ebitmarge": {
+            "waarde": ".043",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), IFRS Operating income, Outlook en Subsequent events; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, IFRS bedrijfsresultaat. Eigen margepad positief, jaar 4."
+          },
+          "afschrijvingsratio": {
+            "waarde": ".040",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €3.733 mln D&A inclusief impairments op €92.352 mln omzet. Proxy inclusief gebruiksrechten."
+          },
+          "sbc_ratio": {
+            "waarde": ".00076",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln aandelenbeloning op €92.352 mln."
+          },
+          "schuldrentevoet": {
+            "waarde": ".037",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13 en 17: €465 mln leasetoerekening en €261 mln betaalde rente als indicatie op bruto schuld. Normale vaste voet inclusief leases."
+          },
+          "cashrentevoet": {
+            "waarde": ".025",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €130 mln rente-inkomsten op gemiddelde kas rond €4,9 mld."
+          },
+          "belastingtarief": {
+            "waarde": ".23",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 13: €649 mln belasting gedeeld door €2.895 mln resultaat vóór belasting. Afgeronde genormaliseerde voet."
+          },
+          "werkkapitaalratio": {
+            "waarde": "-.042",
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: operationeel netto werkkapitaal €-3.860 mln op LTM-omzet €92.019 mln."
+          },
+          "overige_nietkas": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: overige aanpassingen bevatten onder meer verkoopresultaten en voorzieningen; eigen normalisatie zonder structurele extra addback."
+          },
+          "cashcorrectie": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: afzonderlijke valuta- en bijzondere kaseffecten. Eigen aanname van geen terugkerend extra effect in de EUR-modelbrug."
+          },
+          "capexratio": {
+            "waarde": ".045",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €2.564 mln kasinvesteringen plus circa €1,55 mld leasevervanging (2025 €1.944 mln leasebetaling inclusief rente, €465 mln lease-interest als indicatie). Geactiveerde leasevervanging in bruto investering tegenover aanwas leases in nieuwe schuld."
+          },
+          "nieuwe_schuld": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: eigen jaarlijkse vervangingsaanname €1,55 mld leases en €0,65 mld herfinanciering leningen."
+          },
+          "aflossing": {
+            "waarde": "2200000000",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 en jaarverslag Notes 28/33: bij stabiele schuld €1,55 mld leasehoofdsom en €0,65 mld leningen; exacte hoofdsom apart nodig."
+          },
+          "sbc": {
+            "waarde": {},
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: model verrekent gerapporteerde SBC als cash-equivalent in EBIT, zonder addback of verwatering."
+          },
+          "emissie": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: eigen capaciteitspad zonder aandelenemissie."
+          },
+          "vrijwillige_inkoop": {
+            "waarde": null,
+            "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Outlook meldt €1 mld inkoop. Capaciteit volledig via dividend boven buffer; zo wordt inkoop niet tweede keer als ontvangst geteld."
+          },
+          "compensatie_inkoopprijs": {
+            "waarde": null,
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: SBC als cash-equivalent; geen compensatie-inkoop."
+          },
+          "dividendvloer": {
+            "waarde": "0",
+            "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: werkelijk dividend €1.070 mln; capaciteitsmodel met uitkeerbaarheid boven buffer zonder toegezegde vloer."
+          },
+          "payout": {
+            "waarde": "0",
+            "reden": "Bijlage A.5: capaciteit via volledige uitkering boven buffer; geen afzonderlijk regulier payoutpercentage in dit pad."
+          },
+          "cashbeleid": {
+            "waarde": "dividend boven de buffer",
+            "reden": "Bijlage A.5: één uitkering van kas boven de expliciete bedrijfsbuffer."
+          }
+        }
+      ],
+      "bufferpad": {
+        "waarde": [
+          "2500000000",
+          "2500000000",
+          "2500000000",
+          "2500000000",
+          "2500000000"
+        ],
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet €3.559 mln kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
+      },
+      "terminaal": {
+        "groei": {
+          "waarde": ".020",
+          "reden": "Ahold Q3 2026 Interim Report (4 november 2026), vergelijkbare groei en prijsdruk; eigen nominale stabiele groei voor positief na jaar 4."
+        },
+        "rendement_nieuw_eigen_vermogen": {
+          "waarde": ".11",
+          "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Financial statements: genormaliseerde nettowinst rond €2,3 mld op boekhoudkundig eigen vermogen rond €14 mld. Eigen marginale 11% onder historische verhouding, met doorlopende prijs- en winkelinvesteringen."
+        },
+        "eigenvermogenskosten": {
+          "waarde": "0.05970751656301909393139031533",
+          "reden": "CAPM zoals RF, bèta en ERP in markt; dezelfde nominale EUR-voet in de eindfase."
+        },
+        "cashbeloningsratio": {
+          "waarde": ".00076",
+          "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17: €70 mln op €92.352 mln omzet, als structurele cash-equivalente beloning."
+        }
+      },
+      "verkoopaanname": {
+        "waarde": {
+          "naam": "Economische FCFE-waarde op H"
+        },
+        "reden": "Bijlage A.7: verkoop tegen economische voortzettingswaarde, met vaste P/FCFE als afzonderlijke toets."
+      }
+    }
+  ]
+}
