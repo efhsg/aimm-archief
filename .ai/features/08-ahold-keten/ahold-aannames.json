@@ -17,8 +17,8 @@
       "reden": "Ahold Jaarverslag 2025 en Q4 2025 Summary Report, netto-omzet 2025 €92.352 mln; Ahold Q3 2026 Interim Report (4 november 2026), Net sales Q3 YTD: €68.529 mln minus €68.862 mln. LTM tot 27 september als omzetbasis op peildatum."
     },
     "cash": {
-      "waarde": "3559000000",
-      "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet: €3.559 mln op 27 september. Laatst gepubliceerde kasstand als benadering op peildatum."
+      "waarde": "3523000000",
+      "reden": "Ahold Q3 2026 Interim Report (4 november 2026), toelichting 8 Cash, p. 21: €3.559 mln balanskas min €36 mln geblokkeerde kas geeft €3.523 mln beschikbare kas op 27 september, gelijk aan de eindstand in het kasstroomoverzicht. Kwartaalstand als benadering op peildatum."
     },
     "bruto_schuld": {
       "waarde": "19747000000",
@@ -41,7 +41,7 @@
     },
     "beta": {
       "waarde": "0.5333333333333333333333333333",
-      "bron": "Andra Markets AD.AS, bèta 0,30 tegenover STOXX Europe 600; 2/3 waargenomen bèta + 1/3 marktbèta wegens schattingsonzekerheid. https://andramarkets.com/companies/ad-as/",
+      "bron": "Andra Markets AD.AS, gemeten aandelenbèta 0,30 op dagelijkse slotkoersrendementen tegenover STOXX Europe 600 tot 20 november 2026; 2/3 gemeten bèta + 1/3 marktbèta wegens schattingsonzekerheid. Sectorkruistoets en economische band in aannames.md. https://andramarkets.com/companies/ad-as/",
       "peildatum": "2026-11-20"
     },
     "erp": {
@@ -88,7 +88,7 @@
         "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Net debt en Free cash flow; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, leaseverplichtingen en leasekasstroom. Rente in winst, hoofdsom en geactiveerde leasevervanging aangesloten in de jaarbrug."
       }
     },
-    "reden": "Bijlage A.7: FCFE van het blijvende aandeel met uitkeerbare capaciteit en stabiele bruto schuld."
+    "reden": "Bijlage A.7: FCFE met uitkeerbare capaciteit. Elk scenario waardeert zelfstandig Ahold op de kas- en schuldstanden van 27 september. Ahold Q3 2026 Interim Report, toelichting 13 Subsequent events, p. 30, en het overnamebericht van 30 oktober, Transaction details: Tesco Tsjechië en Slowakije verwacht in Q4 2027, onder gebruikelijke voorwaarden waaronder mededingingsgoedkeuring. Circa €1,2 mld ondernemingswaarde vóór leases en €1,7 mld inclusief IFRS 16, gefinancierd met toegezegde financiering en bestaande middelen. Aholds obligatiebericht van 5 november noemt €1,1 mld voor algemene doeleinden waaronder Tesco, zonder toegewezen bedrag voor de overname. Zonder definitieve kasprijs, verdeling tussen kas en nieuwe schuld en een aangesloten pad voor de overgenomen leaseverplichtingen en FCFE laat elk scenario de transactie, bijbehorende financieringsmutaties na kwartaalultimo en operationele bijdragen gezamenlijk buiten de kas- en schuldbrug. Bij afronding verlaagt het kasdeel de beschikbare uitkeringsruimte en verhogen getrokken leningen en overgenomen leases de bruto schuld en rentelasten. Leases behoren tot financiering; het verschil van circa €0,5 mld tussen de twee ondernemingswaarden hoort daarom niet als extra kasbetaling in de brug."
   },
   "stresspad": {
     "waarde": "negatief",
@@ -451,7 +451,7 @@
           "2500000000",
           "2500000000"
         ],
-        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet €3.559 mln kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), toelichting 8 Cash, p. 21: €3.523 mln kas exclusief €36 mln geblokkeerde kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
       },
       "terminaal": {
         "groei": {
@@ -822,7 +822,7 @@
           "2500000000",
           "2500000000"
         ],
-        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet €3.559 mln kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), toelichting 8 Cash, p. 21: €3.523 mln kas exclusief €36 mln geblokkeerde kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
       },
       "terminaal": {
         "groei": {
@@ -1193,7 +1193,7 @@
           "2500000000",
           "2500000000"
         ],
-        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet €3.559 mln kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), toelichting 8 Cash, p. 21: €3.523 mln kas exclusief €36 mln geblokkeerde kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
       },
       "terminaal": {
         "groei": {
@@ -1564,7 +1564,7 @@
           "2500000000",
           "2500000000"
         ],
-        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), Consolidated balance sheet €3.559 mln kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
+        "reden": "Ahold Q3 2026 Interim Report (4 november 2026), toelichting 8 Cash, p. 21: €3.523 mln kas exclusief €36 mln geblokkeerde kas; Ahold Jaarverslag 2025 en Q4 2025 Summary Report, Q4 p. 17 €3.547 mln kas exclusief restricted cash. €2,5 mld bedrijfsbuffer als modelaanname."
       },
       "terminaal": {
         "groei": {
