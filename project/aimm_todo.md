@@ -1,10 +1,10 @@
 # AIMM — Todo
 
-**Datum:** 20 november 2026
+**Datum:** 22 november 2026
 
 **Status:** Fase 1 geaccepteerd; fase 2 op 13 november door Erwin geaccepteerd (zie
-[Afsluiting fase 2](aimm_implementation_report.md#afsluiting-fase-2)); fasen 3–6 zijn niet
-gestart. Stand van fase 2 bij de afsluiting:
+[Afsluiting fase 2](aimm_implementation_report.md#afsluiting-fase-2)); fase 3 loopt
+(opdrachten 5–7 afgerond, opdracht 8 gereleased); fasen 4–6 zijn niet gestart. Stand van fase 2 bij de afsluiting:
 
 - **Afgerond en geaccepteerd:** F2.4 documentopslag, verwijderen en document vanaf een URL
   (runs 96, 105 en 114); F2.5 back-up; F2.6 EODHD-import; F2.7 catalogus (versie 5),
@@ -26,26 +26,26 @@ gestart. Stand van fase 2 bij de afsluiting:
   aangetoond met Ahold en Micron, inclusief de eigenaaracceptatie van zoeken en aandelenklasse
   (run 131).
 
-**Volgende opdracht:** opdracht 6, rekenkern met kleine gevallen. Opdracht 5 (financieel contract) is op 21 november gereleased. "Ahold tot een
-snapshot" (Erwin, evaluatie voorstel 1) is op 20 november afgerond. De evaluatie van fase 2 is afgerond (besluit Erwin, 15 november). Sinds die
-evaluatie liepen alleen opdrachten buiten de nummering: de redesign, de bronregels en
-documentcijfers om Ahold tot een snapshot te brengen, en het versnellen van tests, verify en
-release. Fasen 3–6 van het [MVP](aimm_mvp.md) zijn niet gestart; geen van de
-[oplevercriteria](aimm_mvp.md#8-oplevercriteria) die een rekenkern, analyse of chat vragen
-is gebouwd.
+**Volgende opdracht:** opdracht 8 afronden: de eenmalige inhoudelijke beoordeling van de
+methode en de Ahold-doorrekening (Erwin organiseert), daarna "Opschonen" en opdracht 9. De
+doorrekening van opdracht 8 is op 22 november gereleased (run 180). Opdracht 5 (financieel
+contract), 6 (rekenkern) en 7 (runopslag) zijn op 21 en 22 november gereleased.
 
-Status gecontroleerd op 20 november (avond) tegen `main` (`66c97b9`, gelijk aan
-`origin/main`), het [MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis,
-uitvoeringsverslagen en release-/deploylogs. Afgevinkte bouwtaken betekenen niet automatisch
-volledige fase- of eigenaaracceptatie. Sinds de vorige controle (`c1a88b7`) is gereleased: run
-176 "esef-segmenten" (merge `7d9ac34`, `artifacts/release-20261120T194804Z.log`). aimm-dev
-draait op `7d9ac34` (`artifacts/deploy-20261120T194811Z.log`); daarna kwam alleen de
-archivering. De laatste migratie is 0024, de catalogusversie 13, de ESEF-normalisatieversie 6. De backend heeft alleen de modules
-Securities, Evidence, Equity Intelligence en Backups; Analytics, beslissingen en
-Conversations bestaan nog niet. Bij de lussen van PromptManager staat de
-eigenaaracceptatie in het runspoor van het verslag. Open acceptatie blijft hieronder
-zichtbaar. Alleen documentatie bijgewerkt; bestaande testuitkomsten en logs geraadpleegd,
-geen nieuwe testruns of controles tegen `aimm-dev` uitgevoerd.
+Status gecontroleerd op 22 november tegen `main` (`97afd6a`, gelijk aan `origin/main`), het
+[MVP](aimm_mvp.md), de code, migraties, mergegeschiedenis, uitvoeringsverslagen en
+release-/deploylogs. Afgevinkte bouwtaken betekenen niet automatisch volledige fase- of
+eigenaaracceptatie. Sinds de vorige controle (`66c97b9`) zijn gereleased: run 177 (opdracht 5,
+merge `6c4c456`), run 178 (opdracht 6, merge `7e57bf5`) met bugfix omgekeerde toets
+(`4d956fc`), run 179 (opdracht 7, merge `1513ee5`) met bugfix methodereden (`afbd1ba`), en
+run 180 (opdracht 8, merge `97afd6a`, `artifacts/release-20261122T181613Z.log`). aimm-dev
+draait op `97afd6a` (`artifacts/deploy-20261122T181621Z.log`). De laatste migratie is 0025
+(analyseruns), de catalogusversie 13, de ESEF-normalisatieversie 6. De backend heeft de modules
+Securities, Evidence, Equity Intelligence, Backups en Analytics; beslissingen en
+Conversations bestaan nog niet. Analyse werkt alleen via de CLI (`aimm analyse`), zonder
+HTTP-route of scherm. Bij de lussen van PromptManager staat de eigenaaracceptatie in het
+runspoor van het verslag. Open acceptatie blijft hieronder zichtbaar. Alleen documentatie
+bijgewerkt; bestaande testuitkomsten en logs geraadpleegd, geen nieuwe testruns of controles
+tegen `aimm-dev` uitgevoerd.
 
 Dit is de enige afvinkbare voortgangslijst. Het [plan van aanpak](aimm_plan_van_aanpak.md)
 beheert de zes fasen en hun acceptatie. Het [implementatieplan](aimm_implementation_plan.md),
@@ -180,8 +180,8 @@ Acceptatie: F3.1–F3.6 in het plan van aanpak.
 
 - [x] **5. Financieel contract** — sluit F3.1 deels. [Spec](../.ai/features/.archive/05-financieel-contract/spec.md), op 21 november ingekort (besluit Erwin). Documentwerk: een statustabel bovenaan bijlage A (contractversie 2.0) met per onderdeel geldig, gewijzigd of vervallen en de skillfunctie die opdracht 6 overneemt, plus de k_e-regel uit het rekenprotocol. Methodebestanden, gegevenslijst en beoordelingspakket vervallen hier; de gegevenslijst volgt in opdracht 10, de beoordeling na opdracht 8. Gebouwd in run 177 (review FAIL met twee bevindingen over de verkoopaanname in A.7 en de status per groep in A.12, na één herstelronde PASS; acceptatie AKKOORD), op 21 november door Erwin geaccepteerd en gereleased (merge `6c4c456`, `artifacts/release-20261121T125537Z.log`).
 - [x] **6. Rekenkern met kleine gevallen** — sluit F3.2. [Spec](../.ai/features/.archive/06-rekenkern/spec.md), opgesteld op 21 november; specreview 1 (RK-01 tot en met RK-08) verwerkt, FCFF-voorwerk geschrapt (besluit Erwin). Zuivere module `aimm.analytics` met de A.12-voorbeelden als rekengevallen; opslag volgt in opdracht 7. Gebouwd in run 178. Zie het [uitvoeringsverslag](../.ai/features/.archive/06-rekenkern/implementation/report.md). Na tien herstelrondes PASS en acceptatie AKKOORD; op 21 november door Erwin geaccepteerd en gereleased (merge `7e57bf5`, `artifacts/release-20261121T203434Z.log`). Specvoorstel #3 (rastermethode voor de omgekeerde toets) is daarbij overgenomen. Bugfix [omgekeerde toets telt één oplossing meermaals](../.ai/bugfix/.archive/omgekeerde-toets-telling/report.md) gebouwd, gereviewd (PASS) en op 21 november gereleased (merge `4d956fc`, `artifacts/release-20261121T221643Z.log`).
-- [ ] **7. Runopslag, herhalen en varianten** — sluit F3.3 en F3.6 deels; de gegevenslijst volgt in opdracht 10. [Spec](../.ai/features/.archive/07-runopslag/spec.md), opgesteld op 21 november. Een opgeslagen run herhalen en één aanname in een nieuwe variant wijzigen. Bewijzen dat een handmatige correctie alleen een nieuwe analysevariant beïnvloedt en de eerdere analyse intact laat. Bugfix [variant met alleen een nieuwe methodereden toont geen wijziging](../.ai/bugfix/.archive/variant-methodereden-onzichtbaar/report.md) (R3-F1 van run 179) gebouwd, gereviewd (PASS) en op 22 november gereleased (merge `afbd1ba`, `artifacts/release-20261121T233735Z.log`).
-- [ ] **8. Ahold door de hele keten** — sluit F3.4 en F3.5. [Spec](../.ai/features/08-ahold-keten/spec.md), opgesteld op 21 november. Ahold doorrekenen met opgeslagen invoer; reproduceerbaarheid en nul leveranciersaanroepen bij herhaalde analyses aantonen. Daarna laat Erwin de eenmalige inhoudelijke beoordeling van de methode en de Ahold-doorrekening organiseren (uit opdracht 5 verschoven); bevindingen en afhandeling vastleggen volgens [kennisborging](aimm_kennisborging.md).
+- [x] **7. Runopslag, herhalen en varianten** — sluit F3.3 en F3.6 deels; de gegevenslijst volgt in opdracht 10. [Spec](../.ai/features/.archive/07-runopslag/spec.md), opgesteld op 21 november. Een opgeslagen run herhalen en één aanname in een nieuwe variant wijzigen. Bewijzen dat een handmatige correctie alleen een nieuwe analysevariant beïnvloedt en de eerdere analyse intact laat. Gebouwd in run 179 (migratie 0025, CLI `aimm analyse`; review PASS na twee herstelrondes, acceptatie AKKOORD), op 22 november door Erwin geaccepteerd en gereleased (merge `1513ee5`, `artifacts/release-20261121T232249Z.log`). Zie het [verslag](../.ai/features/.archive/07-runopslag/implementation/report.md). Bugfix [variant met alleen een nieuwe methodereden toont geen wijziging](../.ai/bugfix/.archive/variant-methodereden-onzichtbaar/report.md) (R3-F1 van run 179) gebouwd, gereviewd (PASS) en op 22 november gereleased (merge `afbd1ba`, `artifacts/release-20261121T233735Z.log`).
+- [ ] **8. Ahold door de hele keten** — sluit F3.4 en F3.5. [Spec](../.ai/features/08-ahold-keten/spec.md), opgesteld op 21 november. Ahold doorrekenen met opgeslagen invoer; reproduceerbaarheid en nul leveranciersaanroepen bij herhaalde analyses aantonen. Daarna laat Erwin de eenmalige inhoudelijke beoordeling van de methode en de Ahold-doorrekening organiseren (uit opdracht 5 verschoven); bevindingen en afhandeling vastleggen volgens [kennisborging](aimm_kennisborging.md). Doorrekening gebouwd in run 180: rekenversie 2 met stress, P/FCFE op H en historische multiples, en `verify-ahold-keten-live.sh`. Na een herstelronde (R1-F1 tot en met -F3: openingskas, kas- en schuldpad, bèta en k_e) gaf de live-proef exit 0 op `b53d3ea` (`artifacts/verify-ahold-keten-live-20261122T175814Z.log`). Uitkomst op P0 €34,58 (20 november): gewogen horizon-IRR 21,00% en K(q) €45,27; de margevariant (Basis vier jaar 3,4%) geeft 16,72% en €40,88. Op 22 november gereleased (merge `97afd6a`, `artifacts/release-20261122T181613Z.log`). Zie het [verslag](../.ai/features/08-ahold-keten/implementation/report.md). Open: archiveren met runspoor (review- en acceptatie-uitkomst staan nog niet in het verslag) en de inhoudelijke beoordeling.
 - [ ] **Opschonen** — buiten de nummering, na opdracht 8 en vóór opdracht 9 (evaluatie voorstel 6 en 7). Op 21 november verschoven van vóór opdracht 6 (besluit Erwin): opdracht 6–8 voegen geen HTTP-routes toe en raken `http.py` niet; `evidence/api.py` krijgt alleen in opdracht 8 één publieke leesfunctie voor koersen uit een levering (besluit Erwin, 22 november); uiterlijk vóór opdracht 18. Eén exception handler voor `SecurityNotFoundError` (CQ-02), daarna `application/http.py` per domein splitsen met gelijke OpenAPI (CQ-01). Evidence-ronde als refactorloop: CQ-08, CQ-09, EVI-2026-02 tot en met -04, en `evidence/api.py` per deelgebied splitsen (CQ-03). Zie de [code-evaluatie](evaluaties/fase-2/code.md). De [refactorloop](../.ai/features/99-refactor-loop/spec.md) is nog een ontwerp en hangt af van PromptManager.
 - [ ] **9. Afsluiting fase 3** — sluit F3.1–F3.6. Bevindingen van de inhoudelijke beoordeling verwerken; daarna één doorloop met een oordeel per criterium.
 
@@ -190,6 +190,13 @@ Acceptatie: F3.1–F3.6 in het plan van aanpak.
 Acceptatie: F4.1–F4.6 in het plan van aanpak.
 
 - [ ] **10. Import aanvullen voor fase 3** — sluit F4.1, F4.2, F4.4 en F4.5. Bestaande EODHD-import uitbreiden voor de databehoeften uit fase 3. F2.6 bevat al actualiteitsregels, expliciete force-refresh en hergebruik van identieke leveringen; zie het [verslag](aimm_implementation_report.md#f26-eodhd-import-en-lokaal-leespad-claude-3-november-2026). Aanvullende financiële datasets en de volledige F4-acceptatie blijven open. Fixturecontroles en een beperkte echte leveranciersimport uitvoeren.
+  - [ ] **Ahold-broninvoer** — onderdeel van opdracht 10, uit het [verslag van opdracht 8](../.ai/features/08-ahold-keten/implementation/report.md#brongegevens-voor-opdracht-10). Leg de opening op de peildatum systematisch aan
+    via LTM-omzet en de brug van kwartaalultimo naar peildatum voor kas, schuld,
+    werkkapitaal en aandelen. Leg per boekjaar ook de verwaterde underlying WPA, de
+    aandelenbasis, kortlopende beleggingen en minderheidsbelangen vast. Splits leasehoofdsom, leaserente, leasevervanging en
+    gebruiksrechtafschrijvingen. Verbind onderhouds- en groeicapex, cash-equivalente SBC,
+    margedrivers, financieringsverval en een liquiditeitsbuffer met hun bronnen. Bewaar
+    de gedateerde marktinputs en een indexpad op dezelfde kasstroombasis.
 - [ ] **11. Worker en onderbroken import** — sluit F4.3. PostgreSQL-worker toevoegen bij de eerste taak die duurzame achtergrondverwerking nodig heeft; herhaling en onderbreking controleren. Tekstextractie gebruikt nu `BackgroundTasks` in het API-proces; na procesuitval kan `bezig` blijven staan en is handmatig herstarten nodig. Zie [extractieverslag](../.ai/features/.archive/f2-8-tekstextractie/implementation/report.md#open-punten).
 - [ ] **12. Conflict met een gekozen correctie en afsluiting fase 4** — sluit F4.6. Hergebruik, requesttellingen, leverancierscorrecties en behoud van historische snapshots controleren; ook conflicten met geselecteerde handmatige correcties toetsen. Daarna één doorloop met een oordeel per criterium.
 - [ ] **13. SEC-XBRL voor Micron**. Nodig voor F6.4. SEC-XBRL als tweede implementatie van de [rapportagebron](../.ai/features/.archive/esef-import/spec.md) bouwen bij de start van het Micron-dossier, volgens [besluit 9](aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur): de XBRL-gegevens van de SEC (`companyfacts` per CIK) als primaire bron voor jaar- én kwartaalcijfers van een Amerikaans effect. Contract, opslag, koppeling, bevestiging en het identiteitsscherm bestaan dan al; nieuw zijn de adapter (CIK zoeken via de SEC, User-Agent met contactgegevens), een US GAAP-tabel per begrip en de afleiding van losse kwartalen uit cumulatieve perioden. Andere landen (VK, Japan, overig) pas bij een concreet aandeel; tot dan geldt de terugval met jaarverslag-PDF en EODHD, met bevestiging per waarde.
@@ -221,7 +228,7 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 
 ## Nice-to-have — geen oplevervoorwaarde
 
-- [ ] Rf, impliciete ERP en sectorbèta uit de datasets van Damodaran (NYU Stern) als automatische bron importeren, met peildatum, zodat k_e en het indexrendement geen handmatige invoer zijn (besluit vakbron, 21 november). Trigger: opdracht 8 heeft k_e nodig.
+- [ ] Rf, impliciete ERP en sectorbèta uit de datasets van Damodaran (NYU Stern) als automatische bron importeren, met peildatum, zodat k_e en het indexrendement geen handmatige invoer zijn (besluit vakbron, 21 november). Trigger bereikt: opdracht 8 gebruikte k_e 5,97% als invoer van de analist (CAPM met bron en peildatum).
 - [ ] Tolerantie tussen bronnen: de conflictlogica past de materialiteitsgrens uit `.claude/rules/workflow.md` toe, zodat een verschil tussen bronnen binnen de grens geen conflict geeft (bij Ahold: Q4 2025-bericht 18.404 tegenover EODHD 18.403 mln). Trigger: een volgend begrip met een document- en een EODHD-bron.
 - [ ] Grote documenten in delen lezen (meer dan 300.000 tekens), met het werk van looprun 170 als naslag. Trigger: een benodigde waarde die alleen in een groot jaarverslag staat.
 
@@ -242,7 +249,7 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 - [ ] EI-2026-01: laat een `documentId` in hoofdletters de verwijzing niet breken (weigeren of normaliseren), zodat label en lezer werken zoals de F2.2-spec vraagt. Trigger: de volgende wijziging aan `equity_intelligence/content.py` of `note-editor.tsx`. Zie het [moduleverslag Equity Intelligence](onderhoud/equity_intelligence.md).
 - [ ] EI-2026-02: neem bij een strengere notitievalidator of een nieuw notitieschema een migratie van bestaande notities op, en laat lezen van een ongeldige notitie niet met 500 eindigen. Trigger: zo'n wijziging aan `content.py`, een hogere `NOTE_SCHEMA_VERSION` of de herbouw in F2.3.
 - [ ] Een ontbrekende EODHD-identifier bij een bestaand aandeel in de browser invullen (formulier in Gegevens), zodat zo'n dossier niet blijft steken bij stap 1 van Inrichten ([redesign open vraag 5](opdrachten/redesign-ui.md#open-vragen), geval ASML). Trigger: het eerste aandeel dat Erwin wil inrichten zonder EODHD-identifier.
-- [ ] Back-up: per bestand tonen of herstel kan (schemaversie), kiezen of er een kopie buiten de host komt, en de bewaarregel vastleggen (evaluatie voorstel 3, F3). Trigger: vóór de eerste analyse in fase 3 met blijvende waarde.
+- [ ] Back-up: per bestand tonen of herstel kan (schemaversie), kiezen of er een kopie buiten de host komt, en de bewaarregel vastleggen (evaluatie voorstel 3, F3). Trigger: vóór de eerste analyse in fase 3 met blijvende waarde; runopslag staat sinds 22 november op aimm-dev.
 - [ ] Volledige ronde Equity Intelligence (evaluatie voorstel 8). Trigger: EI-2026-02 gaat af.
 - [ ] Een notering toevoegen na het aanmaken van een aandeel (evaluatie voorstel 11, F6). Trigger: het eerste aandeel dat een notering mist.
 - [ ] Zoeken over alle dossiers (evaluatie voorstel 11, F5). Trigger: het vijfde dossier.
@@ -257,20 +264,12 @@ Acceptatie: F6.1–F6.5 in het plan van aanpak.
 - [ ] Afschrijvingen zonder getagd concept (zoals Ahold) uit de toelichting of het jaarverslag halen via de documentroute met tabelherkenning, niet met tabelheuristiek in de ESEF-adapter (besluit Erwin na run 163). Trigger: de spec voor kwartaalberichten en toelichtingen als publieke bron.
 - [ ] Documentcijfers vervolg: Meetbare acceptatie 7 en `verify-documentcijfers-live.sh` laten p. 6 en p. 30 toestaan voor underlying (run 164); kwartalen afleiden uit jaar-tot-datumcijfers; halfjaarperioden; `leasebetalingen` als som van leaseaflossing en leaserente; kwartaalberichten en jaarverslagen zelf laten zoeken (gericht webonderzoek, F5.7). Zodra een CLI een tool krijgt (webzoeken), in die zoek- of workerspec: de CLI's in een eigen worker-container zonder `AIMM_API_KEY` en databasebeheerrechten (chatontwerp §1 en §5); een expliciete lijst van toegestane Codex-features in plaats van uitgezette, want `unified_exec` blijft aan ondanks `--disable` en o.a. `browser_use_external`, `in_app_local_automation`, `worktrees` en `remote_plugin` staan niet in de lijst (controle 16 november, CLI 0.169.0); de korte melding van een geaccepteerd `error`-item bij de run vastleggen, zonder documenttekst (run 164 had er één). Trigger: de volgende spec op de documentroute.
 - [ ] Leaseaflossingen (V*, alleen hoofdsom): Ahold splitst rente en hoofdsom niet in een openbare bron ([canonieke validatie §3](aimm_canonical_validatie.md), Leasehoofdsom). Trigger: een methode die de hoofdsom apart nodig heeft.
-- [ ] Capex naar onderhoud en groei als aanname van de analist vastleggen; niet openbaar gepubliceerd. Het begrip `capex_onderhoud_groei` is met run 174 uit de catalogus gehaald. Trigger: opdracht 5.
-- [ ] Kwartalen van het lopende boekjaar en tussentijdse balansstanden opnieuw eisen als een methode ze nodig heeft; de [spec kwartalen-automatisch](../.ai/features/.archive/kwartalen-automatisch/spec.md) liet die eis vervallen. Trigger: opdracht 5.
+- [ ] Capex naar onderhoud en groei als aanname van de analist vastleggen; niet openbaar gepubliceerd. Het begrip `capex_onderhoud_groei` is met run 174 uit de catalogus gehaald. Trigger: opdracht 10 (opdracht 5 verschoof de gegevenslijst daarheen).
+- [ ] Kwartalen van het lopende boekjaar en tussentijdse balansstanden opnieuw eisen als een methode ze nodig heeft; de [spec kwartalen-automatisch](../.ai/features/.archive/kwartalen-automatisch/spec.md) liet die eis vervallen. Trigger: opdracht 10 (de brug van kwartaalultimo naar peildatum uit opdracht 8).
 - [ ] De marge van de jaarsom telt ook ESEF-nil-feiten zonder `decimals` mee (`esef_rounding`), waardoor de marge te klein kan worden en kwartalen onnodig `één bron` blijven; nooit te ruim. Open bevinding R5-F1 (middel) uit run 156. Trigger: een jaarsom die bij Ahold of een ander aandeel onterecht niet sluit.
 - [x] `verify-f2.9-live.sh` telt afgeleide nullen ten onrechte onder "RESTEREND ontbrekend" (selecteert op lege `values` in plaats van status `ontbrekend`). Open bevinding R1-F1 (laag) uit run 158. Trigger: de spec verify-kern, die dit script toch ombouwt. Vervallen met de [spec verify-kern](../.ai/features/.archive/verify-kern/spec.md): het script telt geen ontbrekende waarden meer.
 - [ ] Bevestiging → Nodig: Toon biedt ook boekjaren zonder verplichte combinaties (bij Ahold 2020) en meldt dan "Geen combinaties bij dit filter", wat leest als ontbrekende gegevens. Toon daar alleen boekjaren met een V-eis, of zeg dat dit boekjaar niet nodig is. Gemeld door Erwin op 19 november. Trigger: de volgende wijziging aan `security-confirmation.tsx`.
-- [ ] Begrippen met "Ahold" in de naam (zoals `vrije_kasstroom_ahold`) generiek benoemen, bijvoorbeeld "volgens de definitie van de onderneming". Trigger: opdracht 5.
+- [ ] Begrippen met "Ahold" in de naam (zoals `vrije_kasstroom_ahold`) generiek benoemen, bijvoorbeeld "volgens de definitie van de onderneming". Trigger: opdracht 10, uiterlijk opdracht 13 (catalogus los van Ahold).
 
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt
 pas toegevoegd wanneer een concrete behoefte dat rechtvaardigt.
-
-- [ ] **Ahold-broninvoer voor opdracht 10** — leg de opening op de peildatum systematisch aan
-  via LTM-omzet en de brug van kwartaalultimo naar peildatum voor kas, schuld,
-  werkkapitaal en aandelen. Leg per boekjaar ook de verwaterde underlying WPA, de
-  aandelenbasis, kortlopende beleggingen en minderheidsbelangen vast. Splits leasehoofdsom, leaserente, leasevervanging en
-  gebruiksrechtafschrijvingen. Verbind onderhouds- en groeicapex, cash-equivalente SBC,
-  margedrivers, financieringsverval en een liquiditeitsbuffer met hun bronnen. Bewaar
-  de gedateerde marktinputs en een indexpad op dezelfde kasstroombasis.
