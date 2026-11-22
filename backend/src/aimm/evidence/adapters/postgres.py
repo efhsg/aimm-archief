@@ -1181,6 +1181,34 @@ class PostgresEvidenceStore:
             currency=row.currency,
         )
 
+    def closes_from_delivery(
+        self, delivery_id: UUID, anchor: SnapshotSource
+    ) -> tuple[PriceObservation, ...]:
+        rows = self._session.execute(
+            text(
+                "SELECT trade_date, open, high, low, close, adjusted_close, volume, currency "
+                "FROM evidence.price_observations WHERE delivery_id = :delivery_id "
+                "AND normalization_version = ("
+                "  SELECT min(normalization_version) FROM evidence.price_observations "
+                "  WHERE delivery_id = :delivery_id AND trade_date = :day AND close = :close"
+                ") ORDER BY trade_date DESC"
+            ),
+            {"delivery_id": delivery_id, "day": anchor.on_date, "close": anchor.value},
+        )
+        return tuple(
+            PriceObservation(
+                trade_date=row.trade_date,
+                open=row.open,
+                high=row.high,
+                low=row.low,
+                close=row.close,
+                adjusted_close=row.adjusted_close,
+                volume=row.volume,
+                currency=row.currency,
+            )
+            for row in rows
+        )
+
     def latest_quarter_shares(
         self, listing_id: UUID, start: date, end: date
     ) -> tuple[UUID, FinancialObservation] | None:

@@ -24,7 +24,7 @@ from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE, bereken
 from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import Document, Json, Run, RunMade, SnapshotInvoer, Verschil
 
-__all__ = ("RunStore", "Runs", "invoerverschillen", "json_tekst", "lees_document")
+__all__ = ("RunStore", "Runs", "invoerverschillen", "json_tekst", "json_waarde", "lees_document")
 
 _ONTBREEKT = object()
 

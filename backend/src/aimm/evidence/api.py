@@ -396,6 +396,12 @@ class _EvidenceStore(Protocol):
         de notering, met haar levering; bij gelijke handelsdag die van de nieuwste import."""
         ...
 
+    def closes_from_delivery(
+        self, delivery_id: UUID, anchor: SnapshotSource
+    ) -> tuple[PriceObservation, ...]:
+        """Lees het koersvenster dat de vastgelegde P0 bevat."""
+        ...
+
     def latest_quarter_shares(
         self, listing_id: UUID, start: date, end: date
     ) -> tuple[UUID, FinancialObservation] | None:
@@ -2221,6 +2227,36 @@ class Evidence:
                 f"Snapshot {snapshot_id} hoort bij een andere onderneming dan dit effect"
             )
         return found
+
+    def snapshot_year_end_closes(
+        self, snapshot: Snapshot, year_ends: tuple[date, ...]
+    ) -> dict[date, SnapshotSource]:
+        """Kies per boekjaareinde de laatste slotkoers uit precies de P0-levering."""
+        anchor = next(
+            (
+                source
+                for value in snapshot.values
+                if value.concept == "slotkoers" and value.on_date == snapshot.reference_date
+                for source in value.sources
+                if source.source == "eodhd" and source.on_date is not None
+            ),
+            None,
+        )
+        if anchor is None:
+            return {}
+        prices = self._store.closes_from_delivery(UUID(anchor.origin), anchor)
+        closes = {}
+        for end in year_ends:
+            price = next((item for item in prices if item.trade_date <= end), None)
+            if price is not None and price.close is not None:
+                closes[end] = SnapshotSource(
+                    anchor.source,
+                    anchor.origin,
+                    f"{price.trade_date}.close",
+                    price.close,
+                    price.trade_date,
+                )
+        return closes
 
     def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:
         """Het document van dit aandeel met zijn bytes; een ander aandeel geeft niet-gevonden."""

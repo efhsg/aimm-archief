@@ -1,7 +1,7 @@
 """Vertaal het aannamebestand naar het getypeerde rekencontract."""
 
 import json
-from dataclasses import asdict, fields, is_dataclass
+from dataclasses import MISSING, asdict, fields, is_dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation, localcontext
 from types import UnionType
@@ -113,6 +113,8 @@ def _object(soort: type, waarde: Json, pad: str) -> object:
     for veld in verwachte_velden:
         sleutel = veldpad(pad, veld.name)
         if veld.name not in waarde:
+            if veld.default is not MISSING:
+                continue
             raise ValueError(f"{sleutel} ontbreekt")
         argumenten[veld.name] = _lees(veld.type, waarde[veld.name], sleutel)
     if soort is Datum:
@@ -292,6 +294,9 @@ def _vul_in(waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]
 def los_op(aannames: Document, snapshot: SnapshotInvoer) -> tuple[Invoer, Document]:
     waarden, redenen = ontvouw(aannames)
     herkomst = _vul_in(waarden, snapshot, redenen)
+    for pad in ("stresspad", "core_fcfe_referentie", "verliesbudget", "concentratiegrens"):
+        if pad in waarden and pad not in redenen:
+            raise ValueError(f"{pad} vereist een waarde met een reden")
     invoer = rekeninvoer(waarden)
     return invoer, {
         "waarden": json_waarde(invoer),

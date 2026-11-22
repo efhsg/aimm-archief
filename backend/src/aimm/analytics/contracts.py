@@ -20,6 +20,7 @@ class Methode:
     kasstroombasis: Literal["fcfe"]
     eindfase: Literal["perpetuiteit"]
     uitkeringsbasis: Uitkeringsbasis
+    leases: Literal["financiering", "operationeel"] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -55,6 +56,7 @@ class Markt:
     beta: Bronwaarde
     erp: Bronwaarde
     indexrendement: Bronwaarde
+    indexbeperking: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -155,6 +157,10 @@ class Invoer:
     marges: tuple[Decimal, ...]
     beslissende_lacunes: tuple[str, ...]
     methode: Methode
+    stresspad: Scenariorol
+    core_fcfe_referentie: Decimal
+    verliesbudget: Decimal | None = None
+    concentratiegrens: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -304,6 +310,33 @@ class OmgekeerdeToets:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Stresstoets:
+    rol: Scenariorol
+    verlies_p0: Maat
+    verlies_koopgrens: Maat
+    positielimiet: Decimal | None
+    concentratiegrens_bindt: bool | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FcfeToets:
+    referentie: Decimal
+    overtollige_cash_p0: Decimal
+    overtollige_cash_h: Decimal
+    fcfe_h: Decimal
+    multiple: Decimal | None
+    verkoopprijs: Maat
+    irr: Maat
+    economische_prijs: Maat
+
+
+@dataclass(frozen=True, slots=True)
+class Multiples:
+    kw: Maat
+    ev_ebitda: Maat
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Uitvoer:
     methode: Methode
     waarderingslabel: str
@@ -313,3 +346,5 @@ class Uitvoer:
     scenarios: tuple[Scenariouitvoer, ...]
     gewogen: GewogenUitvoer
     omgekeerde_toets: OmgekeerdeToets
+    stress: Stresstoets
+    p_fcfe_toets: FcfeToets

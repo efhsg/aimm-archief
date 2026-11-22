@@ -23,7 +23,7 @@ from uuid import UUID
 from sqlalchemy.exc import OperationalError
 
 from aimm.analytics.run_contracts import Document, Json, Run
-from aimm.analytics.runs import invoerverschillen, json_tekst, lees_document
+from aimm.analytics.runs import invoerverschillen, json_tekst, json_waarde, lees_document
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime, eodhd_client, reporting_source
 from aimm.application.config import (
@@ -66,6 +66,7 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportOutcome,
     Snapshot,
+    SnapshotSource,
     SnapshotValue,
     SourceKind,
     SourceValue,
@@ -937,6 +938,8 @@ def _analyse_regels(run: Run) -> list[str]:
         f"Run {run.id} · effect {run.effect_id} · snapshot {run.snapshot_id}",
         f"Rekenversie {run.calculation_version} · contractversie {run.contractversie}",
         f"Methode {json_tekst(waarden['methode'])}",
+        f"H {waarden['h']} jaar · N {waarden['n']} jaar · q {json_tekst(waarden['q'])}"
+        f" · k_e {json_tekst(run.uitvoer['eigenvermogenskosten'])}",
         f"Peildatum snapshot {run.opgeloste_invoer['snapshot_peildatum']} · koersdatum P0 {datum}",
         f"P0 {json_tekst(waarden['p0'])} · {json_tekst(herkomst['p0'])}",
         *(
@@ -947,6 +950,25 @@ def _analyse_regels(run: Run) -> list[str]:
         f"Gewogen IRR {json_tekst(gewogen['irr'])}",
         "Omgekeerde toets " + json_tekst({k: v for k, v in toets.items() if k != "vaste_invoer"}),
     ]
+    if (stress := run.uitvoer.get("stress")) is not None:
+        gegevens = _analyse_object(stress)
+        regels.extend(
+            (
+                f"Stresspad {gegevens['rol']} · verlies bij P0 "
+                f"{json_tekst(gegevens['verlies_p0'])}",
+                f"Stressverlies bij K(q) {json_tekst(gegevens['verlies_koopgrens'])}",
+                "Positielimiet "
+                + (
+                    "niet vastgesteld"
+                    if gegevens["positielimiet"] is None
+                    else json_tekst(gegevens["positielimiet"])
+                    + " · concentratiegrens bindt: "
+                    + ("ja" if gegevens["concentratiegrens_bindt"] else "nee")
+                ),
+            )
+        )
+    if (toets_fcfe := run.uitvoer.get("p_fcfe_toets")) is not None:
+        regels.append("P/FCFE op H zonder herwaardering " + json_tekst(toets_fcfe))
     for item in _analyse_lijst(run.uitvoer["scenarios"]):
         scenario = _analyse_object(item)
         waardering = _analyse_object(scenario["waardering"])
@@ -959,9 +981,42 @@ def _analyse_regels(run: Run) -> list[str]:
                 f"  V0 {json_tekst(waardering['v0'])} · P[H] {json_tekst(waardering['p_h'])}",
                 f"  M(q) {json_tekst(horizon['modelprijs'])} · IRR {json_tekst(horizon['irr'])}",
                 f"  K_s {json_tekst(grens)} · {voorwaarde}",
+                f"  Impliciet LT-rendement {json_tekst(scenario['langetermijnrendement'])}"
+                f" · indexvergelijking {json_tekst(scenario['indexvergelijking'])}",
             )
         )
     return regels
+
+
+def _bronkoers(bron: SnapshotSource | None) -> Document | None:
+    if bron is None:
+        return None
+    return {
+        "slotkoers": bron.value,
+        "bron": bron.source,
+        "levering": bron.origin,
+        "handelsdatum": bron.on_date.isoformat() if bron.on_date else None,
+        "vindplaats": bron.source_path,
+    }
+
+
+def _multipleregels(vergelijking: use_cases.Multiplevergelijking) -> list[str]:
+    jaar = vergelijking.laatste_jaar or "onbekend"
+    return [
+        *(
+            f"Multiples boekjaar {item.jaar} "
+            + json_tekst(
+                {"koers": _bronkoers(item.koers), "multiples": json_waarde(item.multiples)}
+            )
+            for item in vergelijking.historie
+        ),
+        "Bandbreedte K/W " + json_tekst(vergelijking.kw_band),
+        "Bandbreedte EV/EBITDA " + json_tekst(vergelijking.ev_band),
+        f"Multiples bij P0 op boekjaar {jaar} " + json_tekst(json_waarde(vergelijking.bij_p0)),
+        "Multiples van P[H] in de basis (kortlopende beleggingen en minderheidsbelangen "
+        f"op snapshotwaarde van boekjaar {jaar}, modelnettowinst per aandeel als underlying) "
+        + json_tekst(json_waarde(vergelijking.op_h)),
+    ]
 
 
 def _variant_regels(ouder: Run, run: Run) -> list[str]:
@@ -1025,6 +1080,7 @@ def _run_analyse(runtime: Runtime, args: argparse.Namespace) -> int:
                 return int(bool(verschillen))
             run = dossier.analytics.toon(args.run_id)
             regels = _analyse_regels(run)
+            regels.extend(_multipleregels(use_cases.analyse_multiples(dossier, run)))
             if run.ouder_id is not None:
                 regels.extend(_variant_regels(dossier.analytics.toon(run.ouder_id), run))
         print("\n".join(regels))
