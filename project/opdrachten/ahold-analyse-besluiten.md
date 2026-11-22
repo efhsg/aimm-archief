@@ -28,8 +28,9 @@ aannamebestand leeft in de run (opdracht 7); in Git staat alleen Markdown op `ma
      22 november, zodat de marge niet piekt);
    - kₑ-zoekinterval 4–12% voor de omslag-kₑ.
 3. **Varianten** op de besluitenrun, elk met reden: economische verkoop in alle scenario's
-   (BMA-03); 6,82× buiten negatief; met economische verkoop kₑ 8,02% en 8,64% (BMA-02: 0,70 bij
-   netto D/E 53,25% en 0,75 bij bruto D/E, beide met 25,8%) en R_E = kₑ bij 8,30% (BMA-07).
+   (BMA-03) en 6,82× buiten negatief. Op die economische variant: kₑ 8,02% en 8,64% (BMA-02:
+   0,70 bij netto D/E 53,25% en 0,75 bij bruto D/E, beide met 25,8%) en R_E = kₑ bij 8,30%
+   (BMA-07), zodat `toon` alleen het effect van kₑ of R_E laat zien.
 
 ## Vastlegging
 
@@ -52,8 +53,9 @@ Niemand vult een vervangende waarde in.
 
 ## Controle
 
-De rekenidentiteiten van opdracht 9 gelden ook hier: de EV/EBITDA van de verkoop op H is de
-gekozen multiple, en de teruggevulde omslagpunten geven K(q) = €34,58. De ouderrun geeft de
+De rekenidentiteiten van opdracht 9 (EV/EBITDA van de verkoop op H, teruggevulde
+omslagpunten) zijn bewezen in de live-proef van opdracht 9; deze opdracht maakt daarvoor geen
+extra runs. Wel toont `toon` dat de verkoop op H de gekozen multiple heeft. De ouderrun geeft de
 `toon`-waarden van opdracht 8 bij gelijke opgeloste invoer. Er is geen onafhankelijke
 verwachting voor de besluitenrun: de eerdere narekening ging uit van kₑ 8,36% en 3,7% alleen
 in jaar 3–4. De vastlegging vergelijkt de uitkomst wel met de drie gevallen van de
