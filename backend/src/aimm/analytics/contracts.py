@@ -142,7 +142,7 @@ class FcfeVerkoop:
 
 
 type Multipleverkoop = EvEbitdaVerkoop | FcfeVerkoop
-type Verkoopaanname = Verkoopbedrag | EconomischeVerkoop | Multipleverkoop
+type Verkoopaanname = Verkoopbedrag | EconomischeVerkoop | EvEbitdaVerkoop | FcfeVerkoop
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

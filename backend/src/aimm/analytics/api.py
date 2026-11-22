@@ -3,7 +3,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
 from decimal import Context, Decimal, localcontext
-from itertools import pairwise
 
 from aimm.analytics.contracts import (
     Aandelentransactie,
@@ -43,25 +42,23 @@ from aimm.analytics.projection import (
     projecteer,
 )
 from aimm.analytics.returns import (
+    GEEN_OPLOSSING,
     benodigde_verkoop,
     blokkadecontroles,
+    fcfe_toets,
     financieringsstatus,
+    gewogen_omslagmultiple,
     horizonrendement,
+    huidige_fcfe_multiple,
     koopgrens,
     langetermijnrendement,
+    multipleprijs,
+    niet_van_toepassing,
+    omslagmultiple,
     stresstoets,
     veiligheidsmaten,
     vergelijk_index,
     weeg_scenarios,
-)
-from aimm.analytics.sales import (
-    GEEN_OPLOSSING,
-    fcfe_toets,
-    gewogen_omslagmultiple,
-    huidige_fcfe_multiple,
-    multipleprijs,
-    niet_van_toepassing,
-    omslagmultiple,
 )
 from aimm.analytics.valuation import (
     LEASE_REDEN,
@@ -562,7 +559,8 @@ def _roosteroplossingen(
     rooster.append(punt(interval.bovengrens))
 
     oplossingen = {p.groei: p for p in rooster if p.bevestigd}
-    for laag, hoog in pairwise(rooster):
+    for index in range(1, len(rooster)):
+        laag, hoog = rooster[index - 1], rooster[index]
         if _tekenwissel(laag, hoog):
             kandidaat = _halveer(laag, hoog, punt)
             if kandidaat is not None and kandidaat.bevestigd:
@@ -574,23 +572,24 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     interval = invoer.k_e_zoekinterval
     if interval is None:
         return niet_van_toepassing("Geen k_e-zoekinterval opgegeven.")
-    gewogen_paden = tuple(
-        (aanname, scenario)
-        for aanname, scenario in zip(invoer.scenarios, scenarios, strict=True)
-        if scenario.gewicht
-    )
+    paden = tuple(zip(invoer.scenarios, scenarios, strict=True))
     dividenden = tuple(
-        sum((s.gewicht * s.jaren[t].dividend_per_aandeel for _, s in gewogen_paden), NUL)
+        sum((s.gewicht * s.jaren[t].dividend_per_aandeel for s in scenarios), NUL)
         for t in range(invoer.h)
     )
 
+    def economische_waarde(
+        aanname: Scenario, scenario: Scenariouitvoer, k_e: Decimal
+    ) -> Waardering:
+        term = replace(aanname.terminaal, eigenvermogenskosten=k_e)
+        return fcfe_perpetuiteit(scenario.jaren, term, aanname.bufferpad[-1], invoer.h, k_e)
+
     def punt(k_e: Decimal) -> _Punt:
         verkoop = NUL
-        for aanname, scenario in gewogen_paden:
-            term = replace(aanname.terminaal, eigenvermogenskosten=k_e)
-            waarde = fcfe_perpetuiteit(
-                scenario.jaren, term, aanname.bufferpad[-1], invoer.h, k_e
-            ).p_h.waarde
+        for aanname, scenario in paden:
+            if not scenario.gewicht:
+                continue
+            waarde = economische_waarde(aanname, scenario, k_e).p_h.waarde
             if waarde is None:
                 return _Punt(k_e, None, (), None)
             verkoop += scenario.gewicht * waarde
@@ -606,19 +605,16 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     if not oplossingen:
         return GEEN_OPLOSSING
     beste = min(oplossingen.values(), key=lambda p: abs(p.verschil or NUL))
-    redenen = tuple(
-        dict.fromkeys(
-            (
-                *(
-                    f"{s.rol}: {r}"
-                    for s in scenarios
-                    for r in financieringsstatus(s.liquiditeit)[1]
-                ),
-                *invoer.beslissende_lacunes,
-            )
+    economische_scenarios = []
+    for aanname, scenario in paden:
+        status, redenen = financieringsstatus(scenario.liquiditeit)
+        waarde = waarderingsstatus(
+            economische_waarde(aanname, scenario, beste.groei), status, redenen
         )
-    )
-    return Maat(beste.groei, "geblokkeerd" if redenen else "bruikbaar", redenen)
+        grens = koopgrens(waarde.p_h, waarde.v0, invoer.beslissende_lacunes)
+        economische_scenarios.append(replace(scenario, gekozen_verkoop=waarde.p_h, koopgrens=grens))
+    gewogen_grens = weeg_scenarios(invoer, tuple(economische_scenarios)).koopgrens
+    return Maat(beste.groei, gewogen_grens.status, gewogen_grens.redenen)
 
 
 def bereken(invoer: Invoer) -> Uitvoer:

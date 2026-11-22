@@ -6,6 +6,7 @@ from typing import Literal, cast
 
 import pytest
 
+from aimm.analytics._run_input import document_van, rekeninvoer
 from aimm.analytics.api import bereken, historische_multiples
 from aimm.analytics.contracts import (
     Aandelentransactie,
@@ -1371,3 +1372,15 @@ def test_omslag_k_e_zoekt_boven_g_en_rekent_terug() -> None:
         replace(invoer, k_e_zoekinterval=GroeiInterval(ondergrens=D(".01"), bovengrens=D(".02")))
     )
     assert onoplosbaar.omslag_k_e.redenen == ("geen oplossing in het interval",)
+
+
+@pytest.mark.parametrize(
+    "aanname",
+    (
+        EvEbitdaVerkoop(naam="EV/EBITDA", ev_ebitda=D(6)),
+        FcfeVerkoop(naam="P/FCFE", p_fcfe="zonder herwaardering"),
+    ),
+)
+def test_aannamebestand_leest_beide_multipleverkoopvormen(aanname: Verkoopaanname) -> None:
+    invoer = _met_verkoop(_ev_invoer(), aanname)
+    assert rekeninvoer(document_van(invoer)) == invoer
