@@ -10,9 +10,9 @@ De omslag-kₑ gebruikt de hoogste terminale groei van de scenario’s die meete
 
 | Controle op de herstelde code | Resultaat |
 |---|---|
-| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py -k 'omslag_k_e or omgekeerde_toets'` | Exit 0, 14 geslaagd, 67 gedeselecteerd. De selectie dekt de omslag-kₑ en de omgekeerde groeitoets. [Kerntestlog](../../../../artifacts/verkoop-omslag-r1-f1-kerntests.log) · [Reproductie vóór herstel](../../../../artifacts/verkoop-omslag-r1-f1-voor-herstel.log) |
-| `sh scripts/verify-ahold-keten-live.sh` | Exit 0 op `7d4a756bcf0f72563bec413ae9fad5ccbaa1b1ef`. De economische regressie tegen opdracht 8 slaagde. Terugvullen van de gewogen omslagmultiple en van de omslag-kₑ (0,07642570207885421332283717061156416) gaf beide K(q) = €34,58 op de cent. Met gesloten leverancierstoegang bleven de tellingen 7 imports en 7 leveringen en werden 8 runs opgeslagen. Het script ruimde Compose-project `aimm-verify-20261122t220924z-ee4937` op. [Live-log met `toon` en terugrekening](../../../../artifacts/verify-ahold-keten-live-20261122T220924Z.log) |
-| Ruff op `api.py` en `test_analytics.py`, `cd backend && uv run --locked mypy`, `git diff --check` | Exit 0. Ruff bevestigde ook het formaat van beide bestanden. Mypy controleerde 139 bestanden. [Mypy-log](../../../../artifacts/verkoop-omslag-r1-f1-mypy.log) |
+| `cd backend && uv run --locked pytest -q -s tests/test_analytics.py -k 'omslag_k_e or omgekeerde_toets'` | Exit 0, 14 geslaagd, 67 gedeselecteerd. De selectie dekt de omslag-kₑ en de omgekeerde groeitoets. [Kerntestlog](../../../../../artifacts/verkoop-omslag-r1-f1-kerntests.log) · [Reproductie vóór herstel](../../../../../artifacts/verkoop-omslag-r1-f1-voor-herstel.log) |
+| `sh scripts/verify-ahold-keten-live.sh` | Exit 0 op `7d4a756bcf0f72563bec413ae9fad5ccbaa1b1ef`. De economische regressie tegen opdracht 8 slaagde. Terugvullen van de gewogen omslagmultiple en van de omslag-kₑ (0,07642570207885421332283717061156416) gaf beide K(q) = €34,58 op de cent. Met gesloten leverancierstoegang bleven de tellingen 7 imports en 7 leveringen en werden 8 runs opgeslagen. Het script ruimde Compose-project `aimm-verify-20261122t220924z-ee4937` op. [Live-log met `toon` en terugrekening](../../../../../artifacts/verify-ahold-keten-live-20261122T220924Z.log) |
+| Ruff op `api.py` en `test_analytics.py`, `cd backend && uv run --locked mypy`, `git diff --check` | Exit 0. Ruff bevestigde ook het formaat van beide bestanden. Mypy controleerde 139 bestanden. [Mypy-log](../../../../../artifacts/verkoop-omslag-r1-f1-mypy.log) |
 
 Het herstel wijzigt `backend/src/aimm/analytics/api.py`, `backend/tests/test_analytics.py` en dit verslag. De resultaten en run-ID’s hieronder horen bij de oorspronkelijke uitvoering vóór R1-F1.
 
@@ -26,7 +26,7 @@ Het herstel wijzigt `backend/src/aimm/analytics/api.py`, `backend/tests/test_ana
 | A.9 | P/FCFE op H gebruikt één aankoopmultiple uit de basisopeningsbuffer. Dezelfde jaar-H-brug geeft de benodigde verkoopmultiple per scenario en de gemeenschappelijke gewogen omslagmultiple. |
 | A.11 | De omslag-kₑ gebruikt dezelfde rastermethode als de omgekeerde groeitoets en varieert ook de discontovoet in de eindfase. Een variant met R_E = kₑ hoort bij elke analyse tot de gevoeligheden beschikbaar zijn. |
 
-De vijf regels gelden voor ieder aandeel. [Statustabel in bijlage A](../../../../project/aimm_mvp.md#statustabel)
+De vijf regels gelden voor ieder aandeel. [Statustabel in bijlage A](../../../../../project/aimm_mvp.md#statustabel)
 
 ## Uitvoering per meetbaar punt
 
@@ -93,7 +93,7 @@ Bij 6,36× zijn de schuld-, cash-, beleggings- en minderheidsbrug en het aantal 
 - Teruggevulde multiple · `15a539dc-2e42-4b6b-b504-32b9796fe73b`
 - Teruggevulde kₑ · `7676c555-0b5d-4429-8c9e-99aa9fecd41f`
 
-[Volledige uitvoer van `toon` en de live-controles](../../../../artifacts/verify-ahold-keten-live-20261122T215804Z.log)
+[Volledige uitvoer van `toon` en de live-controles](../../../../../artifacts/verify-ahold-keten-live-20261122T215804Z.log)
 
 ## Gewijzigde bestanden
 
@@ -109,4 +109,55 @@ Bij 6,36× zijn de schuld-, cash-, beleggings- en minderheidsbrug en het aantal 
 | In `backend`, `uv run --locked pytest -q tests/test_analytics.py` | Exit 0, 80 geslaagd. Log `artifacts/verkoop-omslag-kerntests.log`. |
 | `docker compose --env-file artifacts/.verkoop-omslag-integration.env -p aimm-run182-verkoop-test run --build --rm -T test pytest -q -m integration -p no:cacheprovider tests/test_runopslag_integration.py -k 'vorige_runversies or verkoopverwijzing'` | Exit 0, 2 geslaagd in een geïsoleerde testdatabase. Log `artifacts/verkoop-omslag-integratie.log`. |
 | In `backend`, Ruff, `uv run --locked mypy` en `uv run --locked lint-imports` | Exit 0. Mypy controleerde 139 bestanden. Alle 13 importcontracten zijn intact. Log `artifacts/verkoop-omslag-statisch.log`. |
-| `sh -n scripts/verify-ahold-keten-live.sh`, `git diff --check` en `sha256sum .ai/features/09-verkoop-omslag/spec.md` | Exit 0. De spec-hash is gelijk aan de vastgezette hash. |
+| `sh -n scripts/verify-ahold-keten-live.sh`, `git diff --check` en `sha256sum .ai/features/.archive/09-verkoop-omslag/spec.md` | Exit 0. De spec-hash is gelijk aan de vastgezette hash. |
+
+<!-- promptmanager-loop-run-trace run=182 -->
+## Runspoor looprun #182
+
+Dit runspoor vat het opgeslagen bewijs van looprun #182 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 182
+- Keten: `Implementation loop`
+- Branch: `delivery/run-182-09-verkoop-omslag` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `0991bb9e0807`, spec `23cc3d2c6c21`
+
+### Release
+
+- Releasecommit: `f4096d62fb59`
+- Mergecommit: `e5a956569d8b`
+- Gedeployde commit: `e5a956569d8b`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `0991bb9e0807`, spec `23cc3d2c6c21`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `0991bb9e0807`, spec `23cc3d2c6c21`
+- Eerdere controlerondes: 1
+
+### Hoofdbranch
+
+- Hoofdbranch `45110fa45280` samengevoegd vóór de review: merge `1bc8264c177e`
+- Controles op het samengevoegde resultaat (item #2751): uitkomst green
+- Hoofdbranch `c3ace24fce0c` samengevoegd vóór de review: merge `f4096d62fb59`
+- Controles op het samengevoegde resultaat (item #2759): uitkomst green
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `aa6f65faa8fc`, spec `23cc3d2c6c21`, bevindingen: 1
+  - hoog: Resultaat 3 vereist de kₑ waarbij de gewogen K(q) bij economische verkoop gelijk is aan P0, maar met H = N = 1, één aandeel per scenario, geen dividend of overtollige cash, terminale FCFE €0,08976, q = 10%, P0 = €40,80 en g = 2% meldt het interval \[1,9%, 2,4%\] ten onrechte ‘geen oplossing in het in…
+  - Tegelijk met de controles (item #2751): controles green in 108 s, review in 182 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `0991bb9e0807`, spec `23cc3d2c6c21`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2759): controles green in 138 s, review in 53 s
+
+### Acceptatieproeven
+
+- Versie `f4096d62fb59`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-22 23:20:49: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

@@ -1,18 +1,18 @@
 # Opdracht 9 — Verkoop tegen een multiple en omslagpunten
 
 **Doel:** voor elk aandeel toont een run tegen welke verkoopmultiple op H en welke kₑ de eis q
-bij P0 wordt gehaald. Erwins [besluiten van 22 november](../../../project/evaluaties/beoordeling-methode-ahold.md#bevindingen)
+bij P0 wordt gehaald. Erwins [besluiten van 22 november](../../../../project/evaluaties/beoordeling-methode-ahold.md#bevindingen)
 bij Ahold worden methoderegels voor alle aandelen.
 **Vereiste kwaliteit:** geen aandeelspecifieke waarde in code of regel. Een ontbrekende
 snapshotverwijzing geeft geen run (opdracht 7); een onbruikbare modelwaarde geeft een status
 met reden, nooit nul. De economische route rekent ongewijzigd.
-**Vereist:** opdracht 8. **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Vereist:** opdracht 8. **Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 **Geraakt:** Analytics (rekenkern en runopslag), Application (`toon`, `_vergelijking_h`),
 bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzigd.
 
 ## Resultaat
 
-1. **Methoderegels in [bijlage A](../../../project/aimm_mvp.md#statustabel)**, in de statustabel:
+1. **Methoderegels in [bijlage A](../../../../project/aimm_mvp.md#statustabel)**, in de statustabel:
    - A.7: centrale verkoop op H tegen EV/EBITDA op het niveau van P0 (laatste afgesloten
      boekjaar); het stresspad tegen de laagste waarneming van de eigen historische band; de
      economische P[H] is kruistoets. Historische EV/EBITDA geeft bij EBITDA ≤ 0 geen multiple
@@ -72,7 +72,7 @@ bijlage A en de live-proef. Evidence en Securities niet; importgrenzen ongewijzi
 
 ## Buiten deze opdracht
 
-De [Ahold-analyse met de besluiten](../../../project/opdrachten/ahold-analyse-besluiten.md),
+De [Ahold-analyse met de besluiten](../../../../project/opdrachten/ahold-analyse-besluiten.md),
 het automatisch importeren van sectorbèta, D/E en belastingtarief (opdracht 10),
 gevoeligheden van A.11 als productfunctie, schermen.
 
@@ -80,7 +80,7 @@ gevoeligheden van A.11 als productfunctie, schermen.
 
 1. Live-proef: exit 0, met dichte leverancierstoegang en een gelijk aantal imports en leveringen.
 2. Live-proef: het ongewijzigde aannamebestand van opdracht 8 geeft per scenario V0, P[H] en
-   K_s, en de gewogen K(q) en IRR, uit de [`toon`-uitvoer van opdracht 8](../../../.ai/features/.archive/08-ahold-keten/implementation/report.md),
+   K_s, en de gewogen K(q) en IRR, uit de [`toon`-uitvoer van opdracht 8](../08-ahold-keten/implementation/report.md),
    binnen de tolerantie van A.13 bij gelijke opgeloste invoer. Het verslag noemt elke
    snapshotwaarde die na de nieuwe import afwijkt.
 3. Live-proef: in elk scenario met EV/EBITDA-verkoop is de EV/EBITDA van de verkoop op H de
@@ -117,8 +117,8 @@ gevoeligheden van A.11 als productfunctie, schermen.
 **Verwachting, geen faalcriterium:** met de Ahold-invoer van opdracht 8 geeft verkoop tegen
 6,36× in alle scenario's K(q) circa €33,05 en IRR 8,22%, en daarnaast negatief tegen 5,54× een
 stressverlies van 39,7% (narekening van de LLM-beoordeling,
-[§4](../../../project/evaluaties/beoordeling-methode-ahold.md#4-verkoop-op-h) en
-[§6](../../../project/evaluaties/beoordeling-methode-ahold.md#6-scenarios)). Het verslag
+[§4](../../../../project/evaluaties/beoordeling-methode-ahold.md#4-verkoop-op-h) en
+[§6](../../../../project/evaluaties/beoordeling-methode-ahold.md#6-scenarios)). Het verslag
 verklaart een afwijking per scenario uit EBITDA, schuld, cash, beleggingen,
 minderheidsbelangen en aandelen.
 

@@ -5,7 +5,7 @@
 koers 10% per jaar wordt gehaald en welke verkoopmultiple daarvoor nodig is.
 **Vereiste kwaliteit:** elke gewijzigde invoer draagt een reden die besluit en bron noemt;
 elke uitkomst komt uit een run in AIMM, met run-ID als vindplaats.
-**Vereist:** de release van [opdracht 9](../../.ai/features/09-verkoop-omslag/spec.md) en de
+**Vereist:** de release van [opdracht 9](../../.ai/features/.archive/09-verkoop-omslag/spec.md) en de
 back-uptaak uit de [todo](../aimm_todo.md) (trigger: eerste analyse met blijvende waarde).
 **Cyclus:** gebruik van de app, geen bouw en geen test. Op `aimm-dev`, op het Ahold-snapshot
 met peildatum 20 november 2026 (ID vóór uitvoering vastleggen). Een agent met toegang tot
