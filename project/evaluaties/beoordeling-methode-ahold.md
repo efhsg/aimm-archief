@@ -89,17 +89,53 @@ leaseaansluiting, tot −€14,9; (2) underlying WPA per jaar voor een K/W-band 
 −€9 tot −€16 via vraag 4; (3) R_E en margedrivers na het incident, −€4 tot −€5 elk;
 (4) kas-, buffer- en aandelenbrug, ±€1; (5) Tesco, −€1,35; (6) leasesplitsing, klein.
 
+## Herbeoordeling op 20 november 2026
+
+Bij de koers van **€34,58** en Erwins persoonlijke rendementsnorm van **10%** doen de
+kapitaalkosten het oordeel kantelen zodra ze boven **7,64%** komen. De sectorinschatting
+uit [§2](#2-kapitaalkosten) ligt daar in haar geheel boven. Ook de verkoopprijs kan het
+oordeel doen kantelen. Met de overige invoer van run 180 ligt de koopgrens bij verkoop
+tegen 6,36× onder de koers en bij 6,82× erboven.
+
+| Geval | Aanname | Koopgrens K(q) bij 10% | Vergelijking met €34,58 | Herkomst |
+|---|---|---:|---|---|
+| Oorspronkelijke run 180 | Kapitaalkosten eigen vermogen 5,97% en economische verkoopprijs | €45,27 | Boven de koers | [Uitvoeringsverslag run 180](../../.ai/features/.archive/08-ahold-keten/implementation/report.md) |
+| Alleen andere kapitaalkosten | 8,06–8,70%, met dezelfde economische berekening van de verkoopprijs | €30,40–€32,80 | Gehele band onder de koers. Bij 7,64% is de koopgrens gelijk aan de koers. | [§2](#2-kapitaalkosten) |
+| Alleen andere verkoopprijs | 6,36× EV/EBITDA op de peildatum of 6,82× aan de bovenkant van Aholds historische band. Kapitaalkosten blijven 5,97%. | €33,05 bij 6,36× en €36,03 bij 6,82× | 6,36× onder de koers, 6,82× erboven | [§4](#4-verkoop-op-h) en [historische multiples run 180](../../.ai/features/.archive/08-ahold-keten/implementation/report.md#historische-multiples) |
+
+De onderbouwing voor 8,06–8,70% is Damodarans Europese sector *Retail (Grocery and Food)*
+van januari 2026, met 34 bedrijven. De ongeleverde bèta van 0,70 (0,75 na kascorrectie)
+is herleverd met Aholds verhouding schuld/eigen vermogen van 53–65%, inclusief leases,
+en 23% belasting. Dat is de basis voor de bandbreedte in [§2](#2-kapitaalkosten).
+
+De economische verkoopprijs van €55,92 in het basisscenario van run 180 gebruikt diezelfde
+5,97% om de genormaliseerde FCFE in de eindfase te kapitaliseren. Een lage kapitaalkostenvoet
+verhoogt zo zelf de berekende verkoopprijs. Die prijs kan de 5,97% daarom niet onafhankelijk
+bevestigen. [Historische multiples run 180](../../.ai/features/.archive/08-ahold-keten/implementation/report.md#historische-multiples)
+
+Bij 6,36× blijft Ahold op H gewaardeerd tegen de multiple op de peildatum. De 6,82× is de
+hoogste waarneming over 2021–2025, in boekjaar 2024. Dat maakt het een historisch haalbare
+multiple. Voor toepassing als centrale verkoopaanname ontbreekt een onderbouwing waarom
+Aholds winstgevendheid en risicoprofiel op H een waardering aan de bovenkant van die band
+dragen. In het negatieve scenario bedraagt het verlies bij €34,58 **19,62%** met de
+economische verkoopprijs uit run 180 en **39,7%** bij verkoop tegen **5,54× EV/EBITDA**,+de onderkant van de historische band. [§4](#4-verkoop-op-h) en [§6](#6-scenarios)
+
+Erwins keuze voor de centrale kapitaalkosten en de verkoopaanname staat open. De tabel
+hieronder legt per voorstel vast welk besluit of welke onderbouwing ontbreekt. Zonder
+[menselijke beoordeling](../opdrachten/beoordeling-methode-ahold.md) blijft het inhoudelijke
+deel van F3.1 **niet geverifieerd**.
+
 ## Bevindingen
 
 | ID | Vraag | Bevinding | Materieel | Voorstel | Afhandeling | Wie besliste |
 |---|---|---|---|---|---|---|
-| BMA-01 | 2 | Centrale bèta uit één eenjaarsregressie (0,30, correlatie ≈0,17) met ongemotiveerde weging; sectorbèta geeft kₑ 8,06–8,70% en K(q) €30–33. | ja | Bottom-up bèta (Damodaran-sector, herleverd met leases) als centrum; eigen regressie als kruistoets. | | |
-| BMA-02 | 2 | Band 4,66–6,70% mengt ongewogen grenzen met een gewogen centrum en sluit de adviesomslag bij 7,64% uit. | ja | Band uit sectorbèta's met D/E-aansluiting; omslag-kₑ tonen (§1.1). | | |
-| BMA-03 | 4 | Economische P[H] impliceert 23,1× P/FCFE en 8,38× EV/EBITDA; de verklaring is circulair. | ja | Verkoop op H verankeren in eigen band (≈6,4–6,8×, Tesco 7,2×); economische P[H] als kruistoets. | | |
-| BMA-04 | 6 | Stresspad verkoopt boven de huidige multiple; verlies 19,62% wordt 40–54% bij marktconforme verkoop. | ja | Stressverkoop op bodem eigen band of P/FCFE. | | |
-| BMA-05 | 3 | Omzetgroei is geen beslissende aanname (omslag −6,33%); kₑ wel en ontbreekt. | ja | kₑ als kernaanname in plaats van omzetgroei. | | |
-| BMA-06 | 3 | Basismarge 4,0% IFRS = underlying-niveau, boven IFRS 2023–2025 (3,1–3,8%). | ja | IFRS-underlying-brug of basis 3,6–3,7%. | | |
-| BMA-07 | 3 | R_E 11% geeft eeuwig overrendement; R_E = kₑ kost €5,05 aan K(q). | ja | Gevoeligheid R_E = kₑ standaard tonen. | | |
+| BMA-01 | 2 | Centrale bèta uit één eenjaarsregressie (0,30, correlatie ≈0,17) met ongemotiveerde weging; sectorbèta geeft kₑ 8,06–8,70% en K(q) €30–33. | ja | Bottom-up bèta (Damodaran-sector, herleverd met leases) als centrum; eigen regressie als kruistoets. | Open. De sectorvergelijking onderbouwt de variant. Erwin heeft nog geen centrale bèta gekozen. Voor behoud van 5,97% ontbreekt onafhankelijke onderbouwing van Aholds lagere risico. | — |
+| BMA-02 | 2 | Band 4,66–6,70% mengt ongewogen grenzen met een gewogen centrum en sluit de adviesomslag bij 7,64% uit. | ja | Band uit sectorbèta's met D/E-aansluiting; omslag-kₑ tonen (§1.1). | Open. De sectorband en het omslagpunt staan in de herbeoordeling. Erwin heeft nog geen vervangende band vastgesteld. | — |
+| BMA-03 | 4 | Economische P[H] impliceert 23,1× P/FCFE en 8,38× EV/EBITDA; de verklaring is circulair. | ja | Verkoop op H verankeren in eigen band (≈6,4–6,8×, Tesco 7,2×); economische P[H] als kruistoets. | Open. Erwin heeft nog geen verkoopanker gekozen. Voor 6,82× ontbreekt bewijs dat het profiel op H de bovenkant van de historische band draagt. | — |
+| BMA-04 | 6 | Stresspad verkoopt boven de huidige multiple; verlies 19,62% wordt 40–54% bij marktconforme verkoop. | ja | Stressverkoop op bodem eigen band of P/FCFE. | Open. De verliesvergelijking is opgenomen. Erwin heeft nog geen stressmultiple gekozen. | — |
+| BMA-05 | 3 | Omzetgroei is geen beslissende aanname (omslag −6,33%); kₑ wel en ontbreekt. | ja | kₑ als kernaanname in plaats van omzetgroei. | Open. Het omslagpunt toont het gewicht van kₑ. Erwin heeft nog niet besloten welke kernaanname hij vervangt. | — |
+| BMA-06 | 3 | Basismarge 4,0% IFRS = underlying-niveau, boven IFRS 2023–2025 (3,1–3,8%). | ja | IFRS-underlying-brug of basis 3,6–3,7%. | Open. Een aansluiting van underlying naar IFRS voor de geprojecteerde basismarge ontbreekt. Erwin heeft nog geen aangepaste basismarge gekozen. | — |
+| BMA-07 | 3 | R_E 11% geeft eeuwig overrendement; R_E = kₑ kost €5,05 aan K(q). | ja | Gevoeligheid R_E = kₑ standaard tonen. | Open. §3 toont het effect. Erwin heeft nog niet besloten of deze gevoeligheid standaard wordt getoond. | — |
 | BMA-08 | 5 | Openingskas bevat €1,176 mld notional pooling; zonder pool geen overtollige kas. Buffer niet afgeleid. | nee | Pool aan beide zijden schrappen; buffer afleiden volgens A.6. | | |
 | BMA-09 | 5 | Tesco weglaten is verantwoord (EPS-neutraal, effect −€1,35). | nee | Verwerken bij afronding (opdracht 10). | | |
 | BMA-10 | 7 | 881 mln aandelen (EODHD) tegen 865.173.863 bij Ahold; inkoop loopt door. | nee | Aholdstand en inkoop gebruiken. | | |
