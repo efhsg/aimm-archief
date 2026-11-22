@@ -6,7 +6,7 @@
 
 ## Resultaat
 
-Beantwoord in de [bestaande Ahold-evaluatie](../../../project/evaluaties/beoordeling-methode-ahold.md) één vraag: **Welke aanname doet het oordeel kantelen, en welke bron onderbouwt die aanname?** Gebruik de cijfers uit §2, §4 en §6. Leg Erwins besluit bij de bestaande bevindingen vast. Bij het volgende aandeel kan Erwin dezelfde vraag handmatig gebruiken. Opdracht 9 behandelt alleen Ahold.
+Beantwoord in de [bestaande Ahold-evaluatie](../../../../project/evaluaties/beoordeling-methode-ahold.md) één vraag: **Welke aanname doet het oordeel kantelen, en welke bron onderbouwt die aanname?** Gebruik de cijfers uit §2, §4 en §6. Leg Erwins besluit bij de bestaande bevindingen vast. Bij het volgende aandeel kan Erwin dezelfde vraag handmatig gebruiken. Opdracht 9 behandelt alleen Ahold.
 
 ## Meetbare acceptatie
 
@@ -27,7 +27,7 @@ Het oordeel verklaart waarom de berekende verkoopprijs uit run 180 de lage kapit
 
 ## Beschermde invarianten
 
-Behoud de oorspronkelijke run en herkenbare herkomst van de berekeningen. De herbeoordeling geldt alleen voor Ahold en gebruikt bestaande gegevens. Zonder [menselijke beoordeling](../../../project/opdrachten/beoordeling-methode-ahold.md) blijft het inhoudelijke deel van F3.1 **niet geverifieerd**.
+Behoud de oorspronkelijke run en herkenbare herkomst van de berekeningen. De herbeoordeling geldt alleen voor Ahold en gebruikt bestaande gegevens. Zonder [menselijke beoordeling](../../../../project/opdrachten/beoordeling-methode-ahold.md) blijft het inhoudelijke deel van F3.1 **niet geverifieerd**.
 
 ## Acceptatietest eigenaar
 
