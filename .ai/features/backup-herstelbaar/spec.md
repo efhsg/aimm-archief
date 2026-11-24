@@ -53,10 +53,11 @@ Bouw:
    spiegeling inclusief rotatie en wie die inricht. Ze geeft commando's om op een vervangende
    host de timer en een lopende sync zo nodig te stoppen, de volledige Drive-spiegel inclusief
    `documents/` in de back-upmap van `pma-docker` terug te zetten en de inhoud tegen Drive te
-   controleren. Schakel de timer pas na die controle in. Wacht ook met inrichting die de timer
-   inschakelt. Daarna herstelt Erwin een passende dump via Beheer. Bij documentverlies verwijst
-   de README naar het bestaande herstelpad. Herstel van een dump met een andere schemaversie
-   valt buiten deze opdracht; zie [herstel van een oudere dump](../herstel-oudere-dump/spec.md).
+   controleren. Daarna herstelt Erwin een passende dump uit die spiegel via Beheer; de dumps
+   die de dienst bij de start van de lege database maakt, kiest hij niet. Schakel de timer, en
+   inrichting die de timer inschakelt, pas na dat herstel in. Bij documentverlies verwijst de
+   README naar het bestaande herstelpad. Herstel van een dump met een andere schemaversie
+   valt buiten deze opdracht.
 
 ## Meetbare acceptatie
 
@@ -103,4 +104,6 @@ de README, de menutekst en de timer zijn consistent.
 Draai `sh scripts/verify-backup.sh` op de featurebranch: exit 0, log
 `artifacts/verify-backup-<UTC>.log`. De acceptatieomgeving start de back-updienst niet. Beheer
 bekijkt Erwin daarom na de release op `aimm-dev`; daar hoort minstens één bestand met
-**schemaversie past** te staan.
+**schemaversie past** te staan. Doorloop daarna de README-route uit Resultaat 5 in een
+wegwerpproject met een kopie van de spiegel, zonder timer: het herstel van een passende dump
+uit die spiegel slaagt.
