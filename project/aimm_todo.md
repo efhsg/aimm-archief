@@ -8,7 +8,7 @@ en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm
 Resterende volgorde: analysescherm, beslissen en herbeoordelen,
 afsluiting.
 
-**Volgende opdracht:** opdracht 18, het analysescherm; [spec](../.ai/features/18-analysescherm/spec.md) wacht op specreview 293.
+**Volgende opdracht:** opdracht 18, het analysescherm; [spec](../.ai/features/18-analysescherm/spec.md) is gereviewd en klaar voor de lus.
 
 **Stand op `main` (`418cbc6`, 24 november):** aimm-dev draait op `9808834` (run 186,
 `artifacts/deploy-20261124T113405Z.log`). Migratie 0026, catalogusversie 13,
@@ -45,7 +45,7 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 Acceptatie: F6.1, F6.2, F6.4 en F6.5 in het plan van aanpak.
 
-- [ ] **18. Analysescherm** — sluit F6.1. Runs en varianten van de rekenkern in de browser tonen en vergelijken, met dezelfde definities als `aimm analyse toon`. Dashboard en export geparkeerd. [Spec](../.ai/features/18-analysescherm/spec.md), nog niet door specreview 293.
+- [ ] **18. Analysescherm** — sluit F6.1. Runs en varianten van de rekenkern in de browser tonen en vergelijken, met dezelfde definities als `aimm analyse toon`. Dashboard en export geparkeerd. [Spec](../.ai/features/18-analysescherm/spec.md); specreview 1 (AS-01 tot en met AS-09) verwerkt.
 - [ ] **19. Beslissen en herbeoordelen** — sluit F6.2. Een aanbeveling en een eigen beslissing met reden aan een run koppelen; herbeoordelen als nieuwe run naast de oude, met de verschillen in feiten en aannames. Forecastevaluatie geparkeerd.
 - [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. De MVP-criteria en het herstel van een databaseback-up toetsen met Ahold en gerichte fictieve gevallen. Daarna één doorloop met een oordeel per criterium.
 
