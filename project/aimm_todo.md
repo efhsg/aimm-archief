@@ -9,7 +9,7 @@ Resterende volgorde: herstel analysescherm, beslissen en herbeoordelen,
 afsluiting.
 
 **Volgende opdracht:** de bugfix [ruwe weergave op het analysescherm](../.ai/bugfix/analysescherm-ruwe-weergave/report.md),
-klaar voor de bouw. Daarna opdracht 19; daarvoor bestaat nog geen spec.
+klaar voor de bouw. Daarna opdracht 19; de spec is gereviewd.
 
 **Stand op `main` (`8838e69`, 24 november):** aimm-dev draait op `d334488` (run 192,
 `artifacts/deploy-20261124T192504Z.log`). Migratie 0026, catalogusversie 13,
@@ -48,7 +48,7 @@ Acceptatie: F6.1, F6.2, F6.4 en F6.5 in het plan van aanpak.
 
 - [x] **18. Analysescherm** — F6.1. Runs en varianten in tabblad Analyse, met dezelfde definities als `aimm analyse toon`. Run 192, review 4 PASS, op 24 november gereleased (merge `d334488`, `artifacts/release-20261124T192457Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG, omdat de agent het scherm niet kon openen. [Verslag](../.ai/features/.archive/18-analysescherm/implementation/report.md).
 - [ ] **18a. Ruwe weergave op het analysescherm** — bugfix na de schermcontrole van run 192 (`verify-ahold-keten-live-20261124T192900Z.log`): ruwe sleutels, ongelijke mintekens, kₑ zonder label en een gekozen analyse buiten beeld. Erwin besloot op 24 november dat het scherm sleutels in redenen vertaalt (punten 2–5). [Bugfix](../.ai/bugfix/analysescherm-ruwe-weergave/report.md).
-- [ ] **19. Beslissen en herbeoordelen** — sluit F6.2. Besluit Erwin (24 november): per run een aanbeveling door een agent (KOPEN, HOUDEN, AFBOUWEN, VERKOPEN of ONVOLDOENDE BASIS, these in drie zinnen, dragende aannames met getallen, wat de these ontkracht; dekt "Volledige analyse" uit MVP §2 en de beslislog van de beleggingsexpert); een eigen beslissing met reden, apart en mag afwijken; herbeoordelen als nieuwe run naast de oude met de bestaande vergelijking. Nooit overschrijven; eigenaar Equity Intelligence. `verify-backup.sh` toetst dat aanbeveling en beslissing een herstel overleven. Forecastevaluatie, notities als analysebron en `$aandeel` geparkeerd. Spec nog te schrijven.
+- [ ] **19. Beslissen en herbeoordelen** — sluit F6.2. Besluit Erwin (24 november): per run een aanbeveling door een agent (KOPEN, HOUDEN, AFBOUWEN, VERKOPEN of ONVOLDOENDE BASIS, these in drie zinnen, dragende aannames met getallen, wat de these ontkracht; dekt "Volledige analyse" uit MVP §2 en de beslislog van de beleggingsexpert); een eigen beslissing met reden, apart en mag afwijken; herbeoordelen als nieuwe run naast de oude met de bestaande vergelijking. Nooit overschrijven; eigenaar Equity Intelligence. `verify-backup.sh` toetst dat aanbeveling en beslissing een herstel overleven. Forecastevaluatie, notities als analysebron en `$aandeel` geparkeerd. [Spec](../.ai/features/19-beslissen/spec.md); specreview 293 (H1, M1–M5) verwerkt, klaar voor de lus na 18a.
 - [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. Besluit Erwin (24 november, KISS): geen spec en geen bouw. Spec 19 laat `verify-backup.sh` aanbeveling en beslissing na herstel toetsen (F6.5); 20 is één doorloop van MVP §8 (1–9, 11, 12) met een oordeel per criterium, zoals de [doorloop fase 3](evaluaties/fase-3-doorloop.md). Een gevonden gat wordt een bugfix.
 
 ## Na de MVP
