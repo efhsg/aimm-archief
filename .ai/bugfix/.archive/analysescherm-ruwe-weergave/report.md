@@ -6,8 +6,8 @@
 openen. Daarna gecontroleerd met `sh scripts/verify-ahold-keten-live.sh --keep` op `94e625c`
 (project `aimm-verify-20261124t192900z-f88214`).
 **Git-basis bij onderzoek:** `94e625ccebd4b692e268c27ce3fc45174d128bdb`
-**Spec:** [analysescherm](../../features/.archive/18-analysescherm/spec.md), Resultaat 4;
-[UI-regels](../../../.claude/rules/ui.md), "Geen ruwe API-waarden op het scherm" en
+**Spec:** [analysescherm](../../../features/.archive/18-analysescherm/spec.md), Resultaat 4;
+[UI-regels](../../../../.claude/rules/ui.md), "Geen ruwe API-waarden op het scherm" en
 "Begripsnamen in het Nederlands".
 
 ## Symptoom
@@ -126,3 +126,50 @@ ongewijzigd.
   en miljoenen in Kerncijfers, Bevestiging en Snapshots. Ook de bronwaarden in
   Snapshots gebruikten `−`.
 - Log van de Chromium-proef: `artifacts/verify-analyse-reparatie-20261124T234622Z.log`.
+
+<!-- promptmanager-loop-run-trace run=193 -->
+### Runspoor looprun #193
+
+Dit runspoor vat het opgeslagen bewijs van looprun #193 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 193
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-193-analysescherm-ruwe-weergave` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `37be1fba6116`, spec `1eb064ddce98`
+
+#### Release
+
+- Releasecommit: `b7077478933b`
+- Mergecommit: `3609532d0b8e`
+- Gedeployde commit: `3609532d0b8e`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `37be1fba6116`, spec `1eb064ddce98`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `ecfc8e5d26f7`, spec `1eb064ddce98`, bevindingen: 3
+  - hoog: Wie na het openen van analyse nr. 2 terug naar de lijst scrolt en opnieuw op nr. 2 klikt, hoort de detailkop bovenaan en met focus te krijgen, maar de hash en 'key={runId}' blijven gelijk, waardoor het focuseffect met '\[\]' niet opnieuw draait.
+  - hoog: Negatieve bedragen moeten op elk scherm '−' tonen, maar Kerncijfers, Bevestiging en Snapshots geven '-4.39' nog als '-4,39' weer doordat hun gedeelde 'groupDigits' het ASCII-koppelteken letterlijk overneemt.
+  - middel: Een documentvindplaats moet de opgeslagen bestandsnaam behouden, maar 'sourceLocation' stuurt ook documentvindplaatsen door 'reasonText', waardoor bijvoorbeeld 'bruto\_schuld\_totaal.pdf p. 15' verschijnt als 'Bruto schuld inclusief leases.pdf p. 15'.
+  - Tegelijk met de controles (item #2867): controles green in 101 s, review in 135 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `37be1fba6116`, spec `1eb064ddce98`, bevindingen: 2
+  - middel: Bij een documentbron moet de opgeslagen vindplaats herkenbaar blijven, maar 'sourceLocation' past 'reasonText' ook toe op bestandsnamen, waardoor 'bruto\_schuld\_totaal.pdf p. 15' verschijnt als 'Bruto schuld inclusief leases.pdf p. 15'.
+  - middel: Bij negatieve slotkoersen die de import accepteert, toont de koersgrafiek op Overzicht een aslabel als '-75' terwijl het bedrag '−75' moet tonen, doordat 'axisText' rechtstreeks 'toLocaleString' aanroept en daarmee de omzetting in 'formatAmount' overslaat.
+  - Tegelijk met de controles (item #2874): controles green in 67 s, review in 120 s
+
+#### Acceptatieproeven
+
+- Versie `b7077478933b`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-11-25 00:52:05: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
