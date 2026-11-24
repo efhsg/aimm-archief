@@ -5,6 +5,55 @@ De SHA-256 van de bevroren [spec.md](../spec.md) is
 De SHA-256 van het [ontwerp](../design.md) is
 `0d1d2f94ce125d48ffd6534b8fb1a49aa81551fcc19225ca4fb5d06e66dc1f61`.
 
+## Herstel na review R3
+
+R3-F1 is hersteld vanaf `9a13918` in `backend/tests/test_runopslag_integration.py` en dit
+verslag. De productcode is niet gewijzigd.
+
+| Eis | Waarom de toets de eis nu dekt | Test |
+|---|---|---|
+| Meetbare acceptatie 1, multiples | De test vergelijkt de API niet meer met `toon`, dat dezelfde projectie gebruikt. Bandbreedten, multiples bij P0 en multiples van P[H] staan als vaste JSON in de test, per run: K/W op H `10` voor de ouder en `10.33333333333333333333333333333333` voor de variant. | `test_analyses_per_effect`, voor ouder en variant |
+| Meetbare acceptatie 1, variantvergelijking | Voor elke gewogen en scenariomaat staan oud, nieuw en het exacte verschil als vaste referentie in de test, waaronder Basis V0 met verschil `41.32231404958677685950413223`. De volgorde, rollen en aanduiding voor ongewijzigde maten blijven getoetst. | `test_analyses_per_effect`, voor de variant |
+| Vergelijkingen met de opgeslagen run | Onveranderd: kop, gewogen uitkomsten, stress, scenario's, omgekeerde toets, opening en herkomst komen uit `dossier.analytics.toon` van de opgeslagen rij. | `test_analyses_per_effect` |
+
+### Herkomst van de referentiewaarden
+
+- Bron: `toon` in [het R1-integratielog](../../../../artifacts/analyse-r1-integration.log),
+  geprint door `test_varianten_en_identiteit`. Die test maakt dezelfde synthetische ouder en
+  EBIT-margevariant als `test_analyses_per_effect`: `_aannames()`, `_marge()` en snapshot
+  3 november 2026.
+- Regels 206–209 leveren bandbreedten en multiples van de ouder, met K/W op H `10` op regel
+  209. Regels 263–266 leveren die van de variant, met `10.33333333333333333333333333333333` op
+  regel 266. Regels 271 en 273–280 leveren het variant-effect, met Basis V0 op regel 277.
+- Volgens [de CLI-diff](../../../../artifacts/analyse-r1-toon-diff.log) gaf `toon` uit `main`
+  (`937e430`) en uit de branch voor dezelfde synthetische ouder en variant elk een lege diff:
+  7.570 en 9.723 bytes. De referentie hangt dus niet af van de projectie op deze branch.
+- K(q) is een uitzondering. `test_analyses_per_effect` schrijft zelf koopgrens `50` in de ouder
+  en `49.99999999999999999999999999999` in de variant. De K(q)-referentie gebruikt die twee
+  waarden, met verschil `-1E-29`. Regel 272 van het log geldt voor de niet-overschreven runs en
+  is daarom niet gebruikt.
+
+### Uitgevoerde controles
+
+| Commando | Uitkomst | Log |
+|---|---|---|
+| `AIMM_DB_PORT=28603 docker compose -p aimm-analyse-192-test run --build --rm -T test pytest -q tests/test_runopslag_integration.py -k "test_analyses_per_effect or test_varianten_en_identiteit"` | Exit 0, twee geslaagd. | [PostgreSQL](../../../../artifacts/analyse-r3-integration.log) |
+| Dezelfde test met tijdelijk `op_h={}` in `analysis_read.py` voor beide runs | Exit 1, `{'op_h': {}}` wijkt af. De wijziging is teruggedraaid. | [Beide leeg](../../../../artifacts/analyse-r3-mutatie-ph-leeg.log) |
+| Idem, alleen voor de ouder en daarna alleen voor de variant | Elk exit 1 op `op_h`. Teruggedraaid. | [Ouder](../../../../artifacts/analyse-r3-mutatie-ph-leeg-ouder.log), [variant](../../../../artifacts/analyse-r3-mutatie-ph-leeg-variant.log) |
+| Dezelfde test met tijdelijk V0-verschil `999` bij Basis in `_effect` | Exit 1: `Decimal('999') == Decimal('41.32231404958677685950413223')` faalt. Teruggedraaid. | [V0 999](../../../../artifacts/analyse-r3-mutatie-v0-999.log) |
+| Vanaf `backend`: `ruff format --check`, `ruff check` en `MYPYPATH=src mypy` op de testmodule | Exit 0. | [Statisch](../../../../artifacts/analyse-r3-statisch.log) |
+| `sh scripts/verify-select.sh 9a13918` | Exit 0. Selecteert `sh scripts/check.sh` en de integratiesuite, zonder verify-scripts. | [Selectie](../../../../artifacts/analyse-r3-selectie.log) |
+| `git diff --check` en SHA-256 van spec en ontwerp | Exit 0. Beide komen overeen met het manifest. | Terminaluitvoer |
+
+Na de mutaties toont `git status` alleen de testmodule als gewijzigd.
+
+### Ontbrekend bewijs
+
+- `sh scripts/check.sh` en de volledige integratiesuite zijn niet lokaal gedraaid. Die horen
+  bij de servercontroles.
+- `toon` is in deze ronde niet opnieuw tegen `937e430` gediffd. Het bewijs van de lege diff is
+  dat uit R1.
+
 ## Herstel na review R2
 
 R2-F1 is hersteld vanaf `99b4788e79059c63cf2a7a8918b064c65d7d4120` in

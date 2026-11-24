@@ -507,12 +507,7 @@ def _decimale_api_waarden(waarde: Json) -> Json:
     return waarde
 
 
-def _toon_document(regels: list[str], prefix: str) -> Document:
-    regel = next(regel for regel in regels if regel.startswith(prefix))
-    return lees_document(regel[regel.index("{") :])
-
-
-def _assert_analysedetail(detail: dict[str, Any], opgeslagen: Run, toon: str) -> None:
+def _assert_analysedetail(detail: dict[str, Any], opgeslagen: Run, op_h: str) -> None:
     uitvoer = opgeslagen.uitvoer
     waarden = opgeslagen.opgeloste_invoer["waarden"]
     herkomst = opgeslagen.opgeloste_invoer["herkomst"]
@@ -579,38 +574,97 @@ def _assert_analysedetail(detail: dict[str, Any], opgeslagen: Run, toon: str) ->
     assert detail["scenarios"] == _decimale_api_waarden(verwachte_scenarios)
     assert [Decimal(s["gewicht"]) for s in detail["scenarios"]] == [Decimal(".25")] * 4
 
-    regels = toon.splitlines()
     # Het lege synthetische snapshot bevat geen boekjaren.
     assert detail["multiples"] == _decimale_api_waarden(
         {
             "historie": [],
             "laatste_jaar": None,
-            "kw_band": _toon_document(regels, "Bandbreedte K/W "),
-            "ev_band": _toon_document(regels, "Bandbreedte EV/EBITDA "),
-            "bij_p0": _toon_document(regels, "Multiples bij P0 op boekjaar onbekend "),
-            "op_h": _toon_document(regels, "Multiples van P[H] in de basis "),
+            "kw_band": lees_document(_GEEN_BAND),
+            "ev_band": lees_document(_GEEN_BAND),
+            "bij_p0": lees_document(_MULTIPLES_BIJ_P0),
+            "op_h": lees_document(op_h),
         }
     )
 
 
-def _assert_varianteffect(effect: list[dict[str, Any]], toon: str, rollen: list[str]) -> None:
-    regels = toon.split("Effect van de variant\n", maxsplit=1)[1].splitlines()
-    maten: list[tuple[str, str | None, str]] = [
-        ("IRR", None, "Gewogen IRR"),
-        ("K(q)", None, "Gewogen koopgrens K(q)"),
+# Vaste referentie uit `toon` in artifacts/analyse-r1-integration.log, regels 206-209, 263-266
+# en 271-280: dezelfde synthetische ouder en EBIT-margevariant uit test_varianten_en_identiteit.
+# `toon` was voor die rijen byte-gelijk aan main (937e430, artifacts/analyse-r1-toon-diff.log).
+_GEEN_BAND = '{"jaren":[],"reden":"Geen boekjaar met een berekenbare multiple."}'
+_MULTIPLES_BIJ_P0 = (
+    '{"ev_ebitda":{"redenen":["aandelen_uitstaand ontbreekt","bruto_schuld_totaal ontbreekt",'
+    '"liquide_middelen ontbreekt","kortlopende_beleggingen ontbreekt",'
+    '"minderheidsbelangen ontbreekt","bedrijfsresultaat_ifrs ontbreekt",'
+    '"afschrijvingen_amortisatie ontbreekt"],"status":"onbeschikbaar","waarde":null},'
+    '"kw":{"redenen":["wpa_verwaterd_underlying ontbreekt"],'
+    '"status":"onbeschikbaar","waarde":null}}'
+)
+_EV_OP_H = (
+    '"ev_ebitda":{"redenen":["kortlopende_beleggingen ontbreekt","minderheidsbelangen ontbreekt"],'
+    '"status":"onbeschikbaar","waarde":null}'
+)
+_OP_H_OUDER = "{" + _EV_OP_H + ',"kw":{"redenen":[],"status":"bruikbaar","waarde":10}}'
+_OP_H_VARIANT = (
+    "{" + _EV_OP_H + ',"kw":{"redenen":[],"status":"bruikbaar",'
+    '"waarde":10.33333333333333333333333333333333}}'
+)
+
+
+def _maat(waarde: str) -> str:
+    return f'{{"redenen":[],"status":"bruikbaar","waarde":{waarde}}}'
+
+
+_V0 = "75.1314800901577761081893313298272"
+
+
+def _gelijk(waarde: str) -> str:
+    return f'{{"nieuw":{_maat(waarde)},"oud":{_maat(waarde)},"verschil":0}}'
+
+
+# K(q) zijn de twee koopgrenzen die test_analyses_per_effect zelf in beide runs opslaat.
+_VARIANTEFFECT: list[tuple[str, str | None, str]] = [
+    (
+        "IRR",
+        None,
+        f'{{"nieuw":{_maat("0.315206057142812825829227241611681")},'
+        f'"oud":{_maat("0.259921049894873164767210607278228")},'
+        '"verschil":0.05528500724793966106201663433}',
+    ),
+    (
+        "K(q)",
+        None,
+        f'{{"nieuw":{_maat("49.99999999999999999999999999999")},"oud":{_maat("50")},'
+        '"verschil":-1E-29}',
+    ),
+    ("V0", "negatief", _gelijk(_V0)),
+    ("P[H]", "negatief", _gelijk("100")),
+    ("V0", "bescheiden tegenvaller", _gelijk(_V0)),
+    ("P[H]", "bescheiden tegenvaller", _gelijk("100")),
+    (
+        "V0",
+        "basis",
+        f'{{"nieuw":{_maat("116.4537941397445529676934635612322")},"oud":{_maat(_V0)},'
+        '"verschil":41.32231404958677685950413223}',
+    ),
+    ("P[H]", "basis", f'{{"nieuw":{_maat("155")},"oud":{_maat("100")},"verschil":55}}'),
+    ("V0", "positief", _gelijk(_V0)),
+    ("P[H]", "positief", _gelijk("100")),
+]
+
+
+def _assert_varianteffect(effect: list[dict[str, Any]]) -> None:
+    assert [(rij["maat"], rij["rol"]) for rij in effect] == [
+        (maat, rol) for maat, rol, _ in _VARIANTEFFECT
     ]
-    maten.extend((maat, rol, f"{rol} {maat}") for rol in rollen for maat in ("V0", "P[H]"))
-    assert [(rij["maat"], rij["rol"]) for rij in effect] == [(maat, rol) for maat, rol, _ in maten]
-    assert len(regels) == len(maten)
-    for rij, (_, rol, label) in zip(effect, maten, strict=True):
-        verwacht = _toon_document(regels, f"  {label} ")
+    for rij, (maat, rol, tekst) in zip(effect, _VARIANTEFFECT, strict=True):
+        verwacht = lees_document(tekst)
         uitkomst = rij["uitkomst"]
         assert set(uitkomst) == set(verwacht)
         for zijde in ("oud", "nieuw"):
-            assert uitkomst[zijde] == _decimale_api_waarden(verwacht[zijde]), label
-        # `toon` laat overtollige nullen weg. Vergelijk de decimale tekst op exacte waarde.
+            assert uitkomst[zijde] == _decimale_api_waarden(verwacht[zijde]), (maat, rol)
+        # De referentie laat overtollige nullen weg. Vergelijk de decimale tekst op exacte waarde.
         assert isinstance(uitkomst["verschil"], str)
-        assert Decimal(uitkomst["verschil"]) == verwacht["verschil"], label
+        assert Decimal(uitkomst["verschil"]) == verwacht["verschil"], (maat, rol)
         assert rij["ongewijzigd"] is (
             rol is not None and verwacht["verschil"] == 0 and verwacht["oud"] == verwacht["nieuw"]
         )
@@ -691,7 +745,6 @@ def test_analyses_per_effect(
         respons = client.get(f"{basispad}/{run}", headers=_HEADERS)
         assert respons.status_code == 200
         detail = respons.json()
-        toon = _geslaagd(analyse("toon", run))
         assert detail["samenvatting"] == rij
         assert rij["snapshot_peildatum"] == "2026-11-03" and rij["koersdatum"] == "2026-11-21"
         assert rij["p0"] == "50" and Decimal(rij["q"]) == Decimal(".1")
@@ -711,16 +764,17 @@ def test_analyses_per_effect(
                 for veld in ("omzet", "cash", "bruto_schuld", "aandelen", "werkkapitaal")
             },
         )
-        _assert_analysedetail(detail, opgeslagen_runs[run], toon)
+        op_h = _OP_H_OUDER if run == ouder else _OP_H_VARIANT
+        _assert_analysedetail(detail, opgeslagen_runs[run], op_h)
         if run == ouder:
             assert detail["ouder_id"] is None
             assert detail["invoerverschillen"] == detail["effect"] == []
         else:
-            _assert_margevariant(detail, ouder, toon)
+            _assert_margevariant(detail, ouder)
     assert {run: _rij(test_database_url, run) for run in voor} == voor
 
 
-def _assert_margevariant(detail: dict[str, Any], ouder: str, toon: str) -> None:
+def _assert_margevariant(detail: dict[str, Any], ouder: str) -> None:
     assert detail["ouder_id"] == ouder
     assert detail["invoerverschillen"] == [
         {
@@ -730,10 +784,7 @@ def _assert_margevariant(detail: dict[str, Any], ouder: str, toon: str) -> None:
             "nieuw": {"waarde": "0.15", "reden": "Lagere bedrijfskosten"},
         }
     ]
-    _assert_varianteffect(
-        detail["effect"], toon, ["negatief", "bescheiden tegenvaller", "basis", "positief"]
-    )
-    assert Decimal(detail["effect"][1]["uitkomst"]["verschil"]) == Decimal("-1e-29")
+    _assert_varianteffect(detail["effect"])
 
 
 def test_analysedetail_gemengde_multiplematen(
