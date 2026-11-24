@@ -3,9 +3,9 @@
 Dit bestand legt de opbouw vast van het canvas
 ["Analysescherm review"](https://claude.ai/artifact/EGwYD2gvhDq45JFg1HA6tp). Het canvas is privé;
 een agent volgt dit bestand. Bij verschil gaan [spec.md](spec.md) en de
-[UI-regels](../../../.claude/rules/ui.md) voor.
+[UI-regels](../../../../.claude/rules/ui.md) voor.
 
-De getallen komen uit het [verslag van opdracht 9](../.archive/09-verkoop-omslag/implementation/report.md)
+De getallen komen uit het [verslag van opdracht 9](../09-verkoop-omslag/implementation/report.md)
 (Ahold, P0 €34,58, q 10%). Tijdstippen, peildata, herkomstteksten, EBIT-margewaarden en
 gewichten zijn illustratief. `[blokhaken]` markeren een onbekende waarde.
 

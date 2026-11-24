@@ -6,9 +6,9 @@ alleen de bedoelde invoerwijziging en haar effect.
 **Vereiste kwaliteit:** scherm en CLI lezen één projectie: dezelfde run geeft op beide dezelfde
 ongeronde waarden, statussen en redenen, ook voor oudere reken- en contractversies. Lezen
 wijzigt geen run en doet geen webrequest.
-**Sluit:** F6.1 ([plan van aanpak](../../../project/aimm_plan_van_aanpak.md#9-fase-6--beslissen-en-herbeoordelen)).
+**Sluit:** F6.1 ([plan van aanpak](../../../../project/aimm_plan_van_aanpak.md#9-fase-6--beslissen-en-herbeoordelen)).
 **Vereist:** opdracht 7 en 9 (runopslag, `toon`, omslagpunten).
-**Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
+**Cyclus:** [lus van PromptManager](../../../../.claude/rules/workflow.md#lus-van-promptmanager).
 **Geraakt:** Analytics (adapter: runs per effect), Application (use-case, HTTP, CLI `toon`),
 frontend (nieuw dossiertabblad), twee verify-scripts. Rekenkern, Evidence en Securities niet.
 
@@ -38,7 +38,7 @@ frontend (nieuw dossiertabblad), twee verify-scripts. Rekenkern, Evidence en Sec
    ontgrendeling 401; onbekend effect, onbekende run of een run van een ander effect 404.
    Decimal-waarden zonder precisieverlies, volgens de bestaande conventie van de API;
    frontendtypen uit OpenAPI.
-4. **Tabblad Analyse** in het dossier, na Snapshots, volgens de [UI-regels](../../../.claude/rules/ui.md)
+4. **Tabblad Analyse** in het dossier, na Snapshots, volgens de [UI-regels](../../../../.claude/rules/ui.md)
    en het [ontwerp](design.md). Deze spec gaat voor bij verschil en is de enige norm voor de
    toestanden van oudere, geblokkeerde en conditionele maten.
    - Toon alles uit punt 1. De opgeslagen verkoopaanname staat bij de verkoopprijs op H van
@@ -164,7 +164,7 @@ vergelijken (alleen variant tegen ouder).
    omslagmultiples met haar `toon`-uitvoer, met dezelfde afronding. Verwacht in de lijst bij
    deze variant "q niet gehaald" en bij de ouderrun "q gehaald". Open ook de P/FCFE-run uit die
    proef. Verwacht 17,24× gewogen op weergaveprecisie volgens het
-   [verslag van opdracht 9](../.archive/09-verkoop-omslag/implementation/report.md#regressie-en-varianten-uit-toon),
+   [verslag van opdracht 9](../09-verkoop-omslag/implementation/report.md#regressie-en-varianten-uit-toon),
    met P/FCFE als maat bij de gewogen en de scenario-omslagmultiples. Controleer in de stressvariant
    uit dat verslag bij Negatief de aanname 5,54× EV/EBITDA bij de verkoopprijs 17,35 op weergaveprecisie.
 4. Maak screenshots van lijst en variant op 1280 en 375 px, licht en donker, en meet op 375 px

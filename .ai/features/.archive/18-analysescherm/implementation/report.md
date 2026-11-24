@@ -18,14 +18,14 @@ verslag. De productcode is niet gewijzigd.
 
 ### Herkomst van de referentiewaarden
 
-- Bron: `toon` in [het R1-integratielog](../../../../artifacts/analyse-r1-integration.log),
+- Bron: `toon` in [het R1-integratielog](../../../../../artifacts/analyse-r1-integration.log),
   geprint door `test_varianten_en_identiteit`. Die test maakt dezelfde synthetische ouder en
   EBIT-margevariant als `test_analyses_per_effect`: `_aannames()`, `_marge()` en snapshot
   3 november 2026.
 - Regels 206–209 leveren bandbreedten en multiples van de ouder, met K/W op H `10` op regel
   209. Regels 263–266 leveren die van de variant, met `10.33333333333333333333333333333333` op
   regel 266. Regels 271 en 273–280 leveren het variant-effect, met Basis V0 op regel 277.
-- Volgens [de CLI-diff](../../../../artifacts/analyse-r1-toon-diff.log) gaf `toon` uit `main`
+- Volgens [de CLI-diff](../../../../../artifacts/analyse-r1-toon-diff.log) gaf `toon` uit `main`
   (`937e430`) en uit de branch voor dezelfde synthetische ouder en variant elk een lege diff:
   7.570 en 9.723 bytes. De referentie hangt dus niet af van de projectie op deze branch.
 - K(q) is een uitzondering. `test_analyses_per_effect` schrijft zelf koopgrens `50` in de ouder
@@ -37,12 +37,12 @@ verslag. De productcode is niet gewijzigd.
 
 | Commando | Uitkomst | Log |
 |---|---|---|
-| `AIMM_DB_PORT=28603 docker compose -p aimm-analyse-192-test run --build --rm -T test pytest -q tests/test_runopslag_integration.py -k "test_analyses_per_effect or test_varianten_en_identiteit"` | Exit 0, twee geslaagd. | [PostgreSQL](../../../../artifacts/analyse-r3-integration.log) |
-| Dezelfde test met tijdelijk `op_h={}` in `analysis_read.py` voor beide runs | Exit 1, `{'op_h': {}}` wijkt af. De wijziging is teruggedraaid. | [Beide leeg](../../../../artifacts/analyse-r3-mutatie-ph-leeg.log) |
-| Idem, alleen voor de ouder en daarna alleen voor de variant | Elk exit 1 op `op_h`. Teruggedraaid. | [Ouder](../../../../artifacts/analyse-r3-mutatie-ph-leeg-ouder.log), [variant](../../../../artifacts/analyse-r3-mutatie-ph-leeg-variant.log) |
-| Dezelfde test met tijdelijk V0-verschil `999` bij Basis in `_effect` | Exit 1: `Decimal('999') == Decimal('41.32231404958677685950413223')` faalt. Teruggedraaid. | [V0 999](../../../../artifacts/analyse-r3-mutatie-v0-999.log) |
-| Vanaf `backend`: `ruff format --check`, `ruff check` en `MYPYPATH=src mypy` op de testmodule | Exit 0. | [Statisch](../../../../artifacts/analyse-r3-statisch.log) |
-| `sh scripts/verify-select.sh 9a13918` | Exit 0. Selecteert `sh scripts/check.sh` en de integratiesuite, zonder verify-scripts. | [Selectie](../../../../artifacts/analyse-r3-selectie.log) |
+| `AIMM_DB_PORT=28603 docker compose -p aimm-analyse-192-test run --build --rm -T test pytest -q tests/test_runopslag_integration.py -k "test_analyses_per_effect or test_varianten_en_identiteit"` | Exit 0, twee geslaagd. | [PostgreSQL](../../../../../artifacts/analyse-r3-integration.log) |
+| Dezelfde test met tijdelijk `op_h={}` in `analysis_read.py` voor beide runs | Exit 1, `{'op_h': {}}` wijkt af. De wijziging is teruggedraaid. | [Beide leeg](../../../../../artifacts/analyse-r3-mutatie-ph-leeg.log) |
+| Idem, alleen voor de ouder en daarna alleen voor de variant | Elk exit 1 op `op_h`. Teruggedraaid. | [Ouder](../../../../../artifacts/analyse-r3-mutatie-ph-leeg-ouder.log), [variant](../../../../../artifacts/analyse-r3-mutatie-ph-leeg-variant.log) |
+| Dezelfde test met tijdelijk V0-verschil `999` bij Basis in `_effect` | Exit 1: `Decimal('999') == Decimal('41.32231404958677685950413223')` faalt. Teruggedraaid. | [V0 999](../../../../../artifacts/analyse-r3-mutatie-v0-999.log) |
+| Vanaf `backend`: `ruff format --check`, `ruff check` en `MYPYPATH=src mypy` op de testmodule | Exit 0. | [Statisch](../../../../../artifacts/analyse-r3-statisch.log) |
+| `sh scripts/verify-select.sh 9a13918` | Exit 0. Selecteert `sh scripts/check.sh` en de integratiesuite, zonder verify-scripts. | [Selectie](../../../../../artifacts/analyse-r3-selectie.log) |
 | `git diff --check` en SHA-256 van spec en ontwerp | Exit 0. Beide komen overeen met het manifest. | Terminaluitvoer |
 
 Na de mutaties toont `git status` alleen de testmodule als gewijzigd.
@@ -68,10 +68,10 @@ R2-F1 is hersteld vanaf `99b4788e79059c63cf2a7a8918b064c65d7d4120` in
 
 | Gerichte controle | Uitkomst | Log |
 |---|---|---|
-| Vanaf `backend`: `.venv/bin/ruff format --check tests/test_runopslag_integration.py` en `.venv/bin/ruff check tests/test_runopslag_integration.py` | Beide exit 0. | [Ruff](../../../../artifacts/analyse-r2-ruff.log) |
-| Vanaf `backend`: `MYPYPATH=src .venv/bin/mypy tests/test_runopslag_integration.py` | Exit 0. De eerdere aanroep zonder `MYPYPATH=src` gaf exit 1 omdat mypy de geïnstalleerde modules niet als getypeerde broncode herkende. | [mypy](../../../../artifacts/analyse-r2-mypy-bronpad.log), [eerste aanroep](../../../../artifacts/analyse-r2-mypy.log) |
-| `git diff --check` en SHA-256-controle tegen het bevroren manifest | Exit 0. Beide dossierbestanden komen overeen met het manifest. | [Diff en hashes](../../../../artifacts/analyse-r2-scope.log) |
-| `sh scripts/verify-select.sh 99b4788e79059c63cf2a7a8918b064c65d7d4120` | Exit 0. Selecteert laag 1 en de PostgreSQL-integratiesuite, zonder verify-scripts. | [Selectie](../../../../artifacts/analyse-r2-selectie.log) |
+| Vanaf `backend`: `.venv/bin/ruff format --check tests/test_runopslag_integration.py` en `.venv/bin/ruff check tests/test_runopslag_integration.py` | Beide exit 0. | [Ruff](../../../../../artifacts/analyse-r2-ruff.log) |
+| Vanaf `backend`: `MYPYPATH=src .venv/bin/mypy tests/test_runopslag_integration.py` | Exit 0. De eerdere aanroep zonder `MYPYPATH=src` gaf exit 1 omdat mypy de geïnstalleerde modules niet als getypeerde broncode herkende. | [mypy](../../../../../artifacts/analyse-r2-mypy-bronpad.log), [eerste aanroep](../../../../../artifacts/analyse-r2-mypy.log) |
+| `git diff --check` en SHA-256-controle tegen het bevroren manifest | Exit 0. Beide dossierbestanden komen overeen met het manifest. | [Diff en hashes](../../../../../artifacts/analyse-r2-scope.log) |
+| `sh scripts/verify-select.sh 99b4788e79059c63cf2a7a8918b064c65d7d4120` | Exit 0. Selecteert laag 1 en de PostgreSQL-integratiesuite, zonder verify-scripts. | [Selectie](../../../../../artifacts/analyse-r2-selectie.log) |
 
 Dit herstel wijzigt alleen de testdekking en het verslag. Volgens de testregels volstaan hier
 lokale statische controles. Uitvoeringsbewijs voor de aangescherpte assertions op PostgreSQL
@@ -92,12 +92,12 @@ Herstelbestanden zijn `scripts/verify-cleanup.sh`, `frontend/src/components/secu
 
 | Commando | Uitkomst | Log |
 |---|---|---|
-| `sh -n scripts/verify-cleanup.sh`, `python3 artifacts/analyse-cleanup-proef.py` en `sh scripts/verify-cleanup.sh` | Alle exit 0. De gerichte proef bevat de extra `AFWIJKING`-regel. De bestaande selectie hield het bewaarde Ahold-proefproject aan. | [Gerichte proef](../../../../artifacts/analyse-r1-cleanup-gericht.log), [selectie](../../../../artifacts/analyse-r1-cleanup-select.log) |
-| `AIMM_DB_PORT=28603 docker compose -p aimm-analyse-192-test run --build --rm -T test pytest -q tests/test_runopslag_integration.py` | Exit 0, 12 geslaagd. De afzonderlijke testdatabase is na de `toon`-vergelijking opgeruimd. | [PostgreSQL](../../../../artifacts/analyse-r1-integration.log) |
-| `cd backend && uv run --locked pytest -q tests/test_analytics.py::test_marge_en_indexvergelijking` | Exit 0, één geslaagd. | [Rekenvoorbeeld](../../../../artifacts/analyse-r1-indexvoorbeeld.log) |
-| `docker compose -p <proefproject> --env-file <proef-env> up -d --build --no-deps web`, daarna `docker compose -p <proefproject> --env-file <proef-env> run --rm -T --no-deps e2e node --input-type=module - <Ahold-ID> <ouder-ID> <USD-ID> <koersvariant-ID> < artifacts/analyse-r1-browser.mjs` met Ahold-ouder en USD-koersvariant uit het bewaarde proefproject hieronder | Beide exit 0. De weergaveproef hergebruikte het bewaarde project en speelde voor het vergelijkbare verschil alleen in Chromium het bestaande rekenvoorbeeld af. | [Build](../../../../artifacts/analyse-r1-web-build.log), [Chromium](../../../../artifacts/analyse-r1-browser.log), [proefbestand](../../../../artifacts/analyse-r1-browser.mjs) |
-| `git show 937e430:backend/src/aimm/application/cli.py \| AIMM_DB_PORT=28603 docker compose -p aimm-analyse-192-test run --rm -T test python -c "$(cat artifacts/analyse-toon-diff.py)"` | Exit 0. Dezelfde opgeslagen ouderrun gaf aan beide kanten 7.570 bytes en dezelfde EBIT-margevariant 9.723 bytes. Beide diffs waren leeg. | [CLI-diff](../../../../artifacts/analyse-r1-toon-diff.log) |
-| `pnpm exec tsc --noEmit` en `pnpm exec eslint src/components/security-analyses.tsx` vanuit `frontend`. `uv run --locked ruff format --check tests/test_runopslag_integration.py` en `uv run --locked ruff check tests/test_runopslag_integration.py` vanuit `backend`. | Alle exit 0. | [Frontend](../../../../artifacts/analyse-r1-frontend.log), [Ruff](../../../../artifacts/analyse-r1-ruff.log) |
+| `sh -n scripts/verify-cleanup.sh`, `python3 artifacts/analyse-cleanup-proef.py` en `sh scripts/verify-cleanup.sh` | Alle exit 0. De gerichte proef bevat de extra `AFWIJKING`-regel. De bestaande selectie hield het bewaarde Ahold-proefproject aan. | [Gerichte proef](../../../../../artifacts/analyse-r1-cleanup-gericht.log), [selectie](../../../../../artifacts/analyse-r1-cleanup-select.log) |
+| `AIMM_DB_PORT=28603 docker compose -p aimm-analyse-192-test run --build --rm -T test pytest -q tests/test_runopslag_integration.py` | Exit 0, 12 geslaagd. De afzonderlijke testdatabase is na de `toon`-vergelijking opgeruimd. | [PostgreSQL](../../../../../artifacts/analyse-r1-integration.log) |
+| `cd backend && uv run --locked pytest -q tests/test_analytics.py::test_marge_en_indexvergelijking` | Exit 0, één geslaagd. | [Rekenvoorbeeld](../../../../../artifacts/analyse-r1-indexvoorbeeld.log) |
+| `docker compose -p <proefproject> --env-file <proef-env> up -d --build --no-deps web`, daarna `docker compose -p <proefproject> --env-file <proef-env> run --rm -T --no-deps e2e node --input-type=module - <Ahold-ID> <ouder-ID> <USD-ID> <koersvariant-ID> < artifacts/analyse-r1-browser.mjs` met Ahold-ouder en USD-koersvariant uit het bewaarde proefproject hieronder | Beide exit 0. De weergaveproef hergebruikte het bewaarde project en speelde voor het vergelijkbare verschil alleen in Chromium het bestaande rekenvoorbeeld af. | [Build](../../../../../artifacts/analyse-r1-web-build.log), [Chromium](../../../../../artifacts/analyse-r1-browser.log), [proefbestand](../../../../../artifacts/analyse-r1-browser.mjs) |
+| `git show 937e430:backend/src/aimm/application/cli.py \| AIMM_DB_PORT=28603 docker compose -p aimm-analyse-192-test run --rm -T test python -c "$(cat artifacts/analyse-toon-diff.py)"` | Exit 0. Dezelfde opgeslagen ouderrun gaf aan beide kanten 7.570 bytes en dezelfde EBIT-margevariant 9.723 bytes. Beide diffs waren leeg. | [CLI-diff](../../../../../artifacts/analyse-r1-toon-diff.log) |
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint src/components/security-analyses.tsx` vanuit `frontend`. `uv run --locked ruff format --check tests/test_runopslag_integration.py` en `uv run --locked ruff check tests/test_runopslag_integration.py` vanuit `backend`. | Alle exit 0. | [Frontend](../../../../../artifacts/analyse-r1-frontend.log), [Ruff](../../../../../artifacts/analyse-r1-ruff.log) |
 
 `git diff --check` gaf exit 0 en beide bevroren hashes kwamen overeen met het manifest.
 De volledige laag 1 en integratiesuite vallen onder de servercontroles. Voor dit herstel is
@@ -127,7 +127,7 @@ de live-leveranciersproef niet opnieuw uitgevoerd en zijn geen nieuwe screenshot
 
 Voor dezelfde PostgreSQL-rijen gaf de CLI uit `main` (`937e430`) en de CLI uit de werkbranch
 7.570 bytes voor de ouder en 9.723 bytes voor de variant. Beide diffs bevatten nul regels.
-[Uitvoer van de vergelijking](../../../../artifacts/analyse-toon-diff.log)
+[Uitvoer van de vergelijking](../../../../../artifacts/analyse-toon-diff.log)
 
 | Run | Diff |
 |---|---|
@@ -138,21 +138,21 @@ Voor dezelfde PostgreSQL-rijen gaf de CLI uit `main` (`937e430`) en de CLI uit d
 
 | Commando | Uitkomst | Log |
 |---|---|---|
-| `sh scripts/verify-ahold-keten-live.sh` | Exit 0. Acht runs. K(q), IRR, stressverlies, V0, P[H], verkoop op H, K_s, bandbreedte, multiple bij P0, invoerverschillen en effect komen exact overeen met `toon`. | [Ahold](../../../../artifacts/verify-ahold-keten-live-20261124T182100Z.log) |
-| `sh scripts/verify-ahold-keten-live.sh --keep` | Exit 0. Acht Ahold-runs en vier extra USD-proefruns. Beide dossiers worden geserveerd. | [Ahold en USD](../../../../artifacts/verify-ahold-keten-live-20261124T182107Z.log) |
-| `docker compose run --build --rm -T test pytest --tb=short -q tests/test_runopslag_integration.py` | Exit 0, 12 geslaagd op PostgreSQL in een afzonderlijk proefproject. | [Integratietests](../../../../artifacts/analyse-integration-definitief.log) |
-| `uv run --locked pytest -q tests/test_analytics.py -k 'tekort_op_opening_blijft_blokkeren_na_herstel or gewogen_omslagmultiple_zonder_passende_maat'` | Exit 0, twee gerichte rekenproeven geslaagd. | [Kerntests](../../../../artifacts/analyse-modeltests.log) |
-| `sh scripts/verify-invoerbehoud.sh` | Exit 0. Invoer blijft behouden bij vergrendelen, herlezen en wisselen in het dossier. | [Invoerbehoud](../../../../artifacts/verify-invoerbehoud-20261124T182100Z.log) |
-| `sh scripts/verify-cleanup.sh` en `python3 artifacts/analyse-cleanup-proef.py` | Beide exit 0. Gericht opruimen verwijdert uitsluitend het gevraagde project en zijn env-bestand. Bij de beproefde weigeringen bleven resources en env-bestand bestaan. Na de gesimuleerde verwijderfout bleef het env-bestand bij het achtergebleven volume. | [Bestaande selectie](../../../../artifacts/analyse-cleanup-select.log), [gerichte proef](../../../../artifacts/analyse-cleanup-gericht.log) |
-| Ruff format en lint, mypy en import-linter | Exit 0. 13 importcontracten intact. | [Backend](../../../../artifacts/analyse-backend-check.log) |
-| `pnpm exec tsc --noEmit` en `pnpm exec eslint .` | Beide exit 0. | [Frontend](../../../../artifacts/analyse-frontend-definitief.log) |
-| `sh scripts/api-types.sh --check` | Exit 0. Het schema en de TypeScript-typen komen overeen met de export. | [Driftcontrole](../../../../artifacts/analyse-openapi-check.log) |
+| `sh scripts/verify-ahold-keten-live.sh` | Exit 0. Acht runs. K(q), IRR, stressverlies, V0, P[H], verkoop op H, K_s, bandbreedte, multiple bij P0, invoerverschillen en effect komen exact overeen met `toon`. | [Ahold](../../../../../artifacts/verify-ahold-keten-live-20261124T182100Z.log) |
+| `sh scripts/verify-ahold-keten-live.sh --keep` | Exit 0. Acht Ahold-runs en vier extra USD-proefruns. Beide dossiers worden geserveerd. | [Ahold en USD](../../../../../artifacts/verify-ahold-keten-live-20261124T182107Z.log) |
+| `docker compose run --build --rm -T test pytest --tb=short -q tests/test_runopslag_integration.py` | Exit 0, 12 geslaagd op PostgreSQL in een afzonderlijk proefproject. | [Integratietests](../../../../../artifacts/analyse-integration-definitief.log) |
+| `uv run --locked pytest -q tests/test_analytics.py -k 'tekort_op_opening_blijft_blokkeren_na_herstel or gewogen_omslagmultiple_zonder_passende_maat'` | Exit 0, twee gerichte rekenproeven geslaagd. | [Kerntests](../../../../../artifacts/analyse-modeltests.log) |
+| `sh scripts/verify-invoerbehoud.sh` | Exit 0. Invoer blijft behouden bij vergrendelen, herlezen en wisselen in het dossier. | [Invoerbehoud](../../../../../artifacts/verify-invoerbehoud-20261124T182100Z.log) |
+| `sh scripts/verify-cleanup.sh` en `python3 artifacts/analyse-cleanup-proef.py` | Beide exit 0. Gericht opruimen verwijdert uitsluitend het gevraagde project en zijn env-bestand. Bij de beproefde weigeringen bleven resources en env-bestand bestaan. Na de gesimuleerde verwijderfout bleef het env-bestand bij het achtergebleven volume. | [Bestaande selectie](../../../../../artifacts/analyse-cleanup-select.log), [gerichte proef](../../../../../artifacts/analyse-cleanup-gericht.log) |
+| Ruff format en lint, mypy en import-linter | Exit 0. 13 importcontracten intact. | [Backend](../../../../../artifacts/analyse-backend-check.log) |
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint .` | Beide exit 0. | [Frontend](../../../../../artifacts/analyse-frontend-definitief.log) |
+| `sh scripts/api-types.sh --check` | Exit 0. Het schema en de TypeScript-typen komen overeen met de export. | [Driftcontrole](../../../../../artifacts/analyse-openapi-check.log) |
 | `sh scripts/verify-select.sh --check`, `sh -n` op beide verify-scripts en `git diff --check` | Exit 0. | Terminaluitvoer |
-| `sh artifacts/analyse-browser-bewaard.sh` | Exit 0. Breedtetoets, lijst, variant, links, herladen en Terug, de drie verkoopvarianten, onbekende run, USD-proeven en via Nieuw aandeel geopend leeg dossier. | [Chromium](../../../../artifacts/analyse-browser-bewaard.log) |
+| `sh artifacts/analyse-browser-bewaard.sh` | Exit 0. Breedtetoets, lijst, variant, links, herladen en Terug, de drie verkoopvarianten, onbekende run, USD-proeven en via Nieuw aandeel geopend leeg dossier. | [Chromium](../../../../../artifacts/analyse-browser-bewaard.log) |
 
 De twee live-scripts liepen op `1c8b715`. Daarna heb ik web in het bewaarde proefproject
 opnieuw gebouwd met de opmaakcorrecties. De Chromium-proef en de screenshots gebruiken
-die build. [Web-build](../../../../artifacts/analyse-web-bewaard-lijst.log)
+die build. [Web-build](../../../../../artifacts/analyse-web-bewaard-lijst.log)
 
 De Ahold-margevariant toont q 10%, K(q) van 45,27 naar 40,88 EUR en de gewogen IRR
 van 21,00% naar 16,72%. Het ongeronde IRR-verschil
@@ -172,10 +172,10 @@ maten eveneens 375/375 px. Op 1280 px maten alle vier beelden 1280/1280 px.
 
 | Venster en kleur | Lijst | Margevariant |
 |---|---|---|
-| 1280 px licht | [PNG](../../../../artifacts/analysescherm/lijst-1280-light.png) | [PNG](../../../../artifacts/analysescherm/variant-1280-light.png) |
-| 1280 px donker | [PNG](../../../../artifacts/analysescherm/lijst-1280-dark.png) | [PNG](../../../../artifacts/analysescherm/variant-1280-dark.png) |
-| 375 px licht | [PNG](../../../../artifacts/analysescherm/lijst-375-light.png) | [PNG](../../../../artifacts/analysescherm/variant-375-light.png) |
-| 375 px donker | [PNG](../../../../artifacts/analysescherm/lijst-375-dark.png) | [PNG](../../../../artifacts/analysescherm/variant-375-dark.png) |
+| 1280 px licht | [PNG](../../../../../artifacts/analysescherm/lijst-1280-light.png) | [PNG](../../../../../artifacts/analysescherm/variant-1280-light.png) |
+| 1280 px donker | [PNG](../../../../../artifacts/analysescherm/lijst-1280-dark.png) | [PNG](../../../../../artifacts/analysescherm/variant-1280-dark.png) |
+| 375 px licht | [PNG](../../../../../artifacts/analysescherm/lijst-375-light.png) | [PNG](../../../../../artifacts/analysescherm/variant-375-light.png) |
+| 375 px donker | [PNG](../../../../../artifacts/analysescherm/lijst-375-dark.png) | [PNG](../../../../../artifacts/analysescherm/variant-375-dark.png) |
 
 ## Bewaard proefproject
 
@@ -200,3 +200,57 @@ Het env-bestand staat op `artifacts/.verify-ahold-keten-live-20261124T182107Z.en
 ```sh
 sh scripts/verify-cleanup.sh --apply --project aimm-verify-20261124t182107z-407b2d
 ```
+
+<!-- promptmanager-loop-run-trace run=192 -->
+## Runspoor looprun #192
+
+Dit runspoor vat het opgeslagen bewijs van looprun #192 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 192
+- Keten: `Implementation loop`
+- Branch: `delivery/run-192-18-analysescherm` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `0fe7be6ecac5`, spec `92c02f35c909`
+
+### Release
+
+- Releasecommit: `ee185195f83d`
+- Mergecommit: `d33448839039`
+- Gedeployde commit: `d33448839039`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `0fe7be6ecac5`, spec `92c02f35c909`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `0fe7be6ecac5`, spec `92c02f35c909`
+- Eerdere controlerondes: 3
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `c997242de3e7`, spec `92c02f35c909`, bevindingen: 5
+  - hoog: Resultaat 7 en eigenaarstest 5 vereisen een passende bewaarregel, maar een afgesloten log met vrij slot en alleen de tekst 'AFWIJKING: verwachtte BEWAARD: wegwerpproject \<naam\>; melding bleef uit' doorstaat de substringcontrole en leidt tot verwijdering van het project.
+  - hoog: Bij de opgeslagen Ahold-ouderrun toont Indexvergelijking het indexrendement als '0,046' in plaats van '4,60%', terwijl dezelfde formatter voor het bestaande vergelijkbare rekenvoorbeeld '0,02' in plaats van '2,00 pp' toont, in strijd met Resultaat 4.
+  - hoog: Bij de economische Ahold-ouderrun toont de samenvatting van de scenario-omslagmultiples alleen de reden 'Geen multipleverkoop.', terwijl Resultaat 4 vereist dat de opgeslagen status 'niet van toepassing' ook zichtbaar is.
+  - hoog: Meetbare acceptatie 1 vraagt een integratietoets op de exacte detailprojectie van de synthetische ouderrun en EBIT-margevariant, maar beide controles zouden nog slagen als de API voor die runs een lege P0-bron of lege openingsherkomst terugstuurt.
+  - middel: In de USD-koersvariant van eigenaarstest 4 toont de nieuwe zijde bij P0 de UUID van de levering onder 'oorsprong', hoewel de via Resultaat 4 geldende UI-regels technische ID’s alleen bij Gegevens toelaten.
+  - Tegelijk met de controles (item #2836): controles green in 201 s, review in 191 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `a47c9268ff42`, spec `92c02f35c909`, bevindingen: 1
+  - hoog: Meetbare acceptatie 1 vereist een exacte detailprojectie voor de synthetische ouderrun en EBIT-margevariant, maar de test controleert nu alleen de herkomst van de openingsposten en zou voor beide runs nog slagen als de API 'opening: {}' teruggeeft en daarmee onder meer de opgeslagen omzet van 100 w…
+  - Tegelijk met de controles (item #2843): controles green in 218 s, review in 84 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `43cd250ca3c8`, spec `92c02f35c909`, bevindingen: 1
+  - hoog: Meetbare acceptatie 1 vereist een exacte detailprojectie, maar de nieuwe assertions vergelijken de API met 'toon' uit dezelfde projectie en slagen voor de synthetische ouderrun en EBIT-margevariant ook met lege P\[H\]-multiples en voor de variant met een V0-verschil van 999 bij Basis in plaats van 41…
+  - Tegelijk met de controles (item #2850): controles green in 192 s, review in 144 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `0fe7be6ecac5`, spec `92c02f35c909`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2857): controles green in 188 s, review in 32 s
+
+### Acceptatieproeven
+
+- Versie `ee185195f83d`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-24 20:24:53: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
