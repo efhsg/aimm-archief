@@ -5,9 +5,10 @@ import socket
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -28,7 +29,7 @@ from test_waarneming_integration import _HEADERS, _app_url, _cli, _scalar, _secu
 
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE, bereken
 from aimm.analytics.contracts import FcfeVerkoop
-from aimm.analytics.run_contracts import Document
+from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.runs import json_tekst, json_waarde, lees_document
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
@@ -494,6 +495,127 @@ def test_dossierverwijdering_wist_alleen_eigen_runs(
     assert _rij(test_database_url, andere) == voor
 
 
+def _decimale_api_waarden(waarde: Json) -> Json:
+    if isinstance(waarde, bool):
+        return waarde
+    if isinstance(waarde, int | Decimal):
+        return str(waarde)
+    if isinstance(waarde, dict):
+        return {veld: _decimale_api_waarden(item) for veld, item in waarde.items()}
+    if isinstance(waarde, list):
+        return [_decimale_api_waarden(item) for item in waarde]
+    return waarde
+
+
+def _toon_document(regels: list[str], prefix: str) -> Document:
+    regel = next(regel for regel in regels if regel.startswith(prefix))
+    return lees_document(regel[regel.index("{") :])
+
+
+def _assert_analysedetail(detail: dict[str, Any], opgeslagen: Run, toon: str) -> None:
+    uitvoer = opgeslagen.uitvoer
+    waarden = opgeslagen.opgeloste_invoer["waarden"]
+    herkomst = opgeslagen.opgeloste_invoer["herkomst"]
+    assert isinstance(waarden, dict) and isinstance(herkomst, dict)
+    samenvatting = detail["samenvatting"]
+    assert datetime.fromisoformat(samenvatting["tijdstip"]) == opgeslagen.tijdstip
+    gewogen = uitvoer["gewogen"]
+    assert isinstance(gewogen, dict)
+    for veld in ("koopgrens", "irr"):
+        assert samenvatting[veld] == _decimale_api_waarden(gewogen[veld])
+    assert detail["effect_id"] == str(opgeslagen.effect_id)
+    assert detail["snapshot_id"] == str(opgeslagen.snapshot_id)
+    assert detail["rekenversie"] == opgeslagen.calculation_version
+    assert detail["contractversie"] == opgeslagen.contractversie
+    assert (detail["h"], detail["n"]) == (waarden["h"], waarden["n"])
+    assert detail["methode"] == _decimale_api_waarden(waarden["methode"])
+    assert detail["k_e_zoekinterval"] == _decimale_api_waarden(waarden.get("k_e_zoekinterval"))
+    assert detail["k_e_zoekinterval_bron"] == _decimale_api_waarden(
+        herkomst.get("k_e_zoekinterval")
+    )
+    for veld in (
+        "eigenvermogenskosten",
+        "omgekeerde_toets",
+        "gewogen_omslagmultiple",
+        "omslag_k_e",
+        "stress",
+        "p_fcfe_toets",
+    ):
+        assert detail[veld] == _decimale_api_waarden(uitvoer.get(veld)), veld
+    assert detail["omgekeerde_toets"]["vaste_invoer"]
+    assert detail["gewogen_multiplemaat"] is None
+
+    scenarios = uitvoer["scenarios"]
+    assert isinstance(scenarios, list)
+    verwachte_scenarios: list[Json] = []
+    for scenario in scenarios:
+        assert isinstance(scenario, dict)
+        waardering = scenario["waardering"]
+        horizon = scenario["horizonrendement"]
+        assert isinstance(waardering, dict) and isinstance(horizon, dict)
+        verwacht = {
+            veld: scenario[veld]
+            for veld in (
+                "rol",
+                "gewicht",
+                "koopgrens",
+                "langetermijnrendement",
+                "indexvergelijking",
+                "gekozen_verkoop",
+                "verkoopaanname",
+                "omslagmultiple",
+                "horizonbrug",
+            )
+        }
+        verwacht.update(
+            v0=waardering["v0"],
+            p_h=waardering["p_h"],
+            modelprijs=horizon["modelprijs"],
+            irr=horizon["irr"],
+            verkoopsoort="economisch",
+            multiplemaat=None,
+        )
+        verwachte_scenarios.append(verwacht)
+    assert detail["scenarios"] == _decimale_api_waarden(verwachte_scenarios)
+    assert [Decimal(s["gewicht"]) for s in detail["scenarios"]] == [Decimal(".25")] * 4
+
+    regels = toon.splitlines()
+    # Het lege synthetische snapshot bevat geen boekjaren.
+    assert detail["multiples"] == _decimale_api_waarden(
+        {
+            "historie": [],
+            "laatste_jaar": None,
+            "kw_band": _toon_document(regels, "Bandbreedte K/W "),
+            "ev_band": _toon_document(regels, "Bandbreedte EV/EBITDA "),
+            "bij_p0": _toon_document(regels, "Multiples bij P0 op boekjaar onbekend "),
+            "op_h": _toon_document(regels, "Multiples van P[H] in de basis "),
+        }
+    )
+
+
+def _assert_varianteffect(effect: list[dict[str, Any]], toon: str, rollen: list[str]) -> None:
+    regels = toon.split("Effect van de variant\n", maxsplit=1)[1].splitlines()
+    maten: list[tuple[str, str | None, str]] = [
+        ("IRR", None, "Gewogen IRR"),
+        ("K(q)", None, "Gewogen koopgrens K(q)"),
+    ]
+    maten.extend((maat, rol, f"{rol} {maat}") for rol in rollen for maat in ("V0", "P[H]"))
+    assert [(rij["maat"], rij["rol"]) for rij in effect] == [(maat, rol) for maat, rol, _ in maten]
+    assert len(regels) == len(maten)
+    for rij, (_, rol, label) in zip(effect, maten, strict=True):
+        verwacht = _toon_document(regels, f"  {label} ")
+        uitkomst = rij["uitkomst"]
+        assert set(uitkomst) == set(verwacht)
+        for zijde in ("oud", "nieuw"):
+            assert uitkomst[zijde] == _decimale_api_waarden(verwacht[zijde]), label
+        # `toon` laat overtollige nullen weg. Vergelijk de decimale tekst op exacte waarde.
+        assert isinstance(uitkomst["verschil"], str)
+        assert Decimal(uitkomst["verschil"]) == verwacht["verschil"], label
+        assert rij["ongewijzigd"] is (
+            rol is not None and verwacht["verschil"] == 0 and verwacht["oud"] == verwacht["nieuw"]
+        )
+
+
 def test_analyses_per_effect(
     runtime: Runtime,
     client: TestClient,
@@ -533,6 +655,8 @@ def test_analyses_per_effect(
             id=UUID(run),
         )
     voor = {run: _rij(test_database_url, run) for run in (ouder, variant, ander)}
+    with runtime.dossier() as dossier:
+        opgeslagen_runs = {run: dossier.analytics.toon(UUID(run)) for run in (ouder, variant)}
 
     def geen_netwerk(*args: object, **kwargs: object) -> None:
         pytest.fail("Lezen opent een netwerkverbinding buiten PostgreSQL")
@@ -564,12 +688,22 @@ def test_analyses_per_effect(
     assert lijst[1]["gewijzigde_aannames"] == []
     for rij in lijst:
         run = rij["id"]
-        detail = client.get(f"{basispad}/{run}", headers=_HEADERS).json()
+        respons = client.get(f"{basispad}/{run}", headers=_HEADERS)
+        assert respons.status_code == 200
+        detail = respons.json()
         toon = _geslaagd(analyse("toon", run))
         assert detail["samenvatting"] == rij
         assert rij["snapshot_peildatum"] == "2026-11-03" and rij["koersdatum"] == "2026-11-21"
         assert rij["p0"] == "50" and Decimal(rij["q"]) == Decimal(".1")
         assert rij["valuta"] is None and rij["verkoopmethode"] == "economisch"
+        # Waarden uit analytics-aannamebestand.json, gedeeld door beide runs.
+        assert detail["opening"] == {
+            "omzet": "100",
+            "cash": "0",
+            "bruto_schuld": "0",
+            "aandelen": "1",
+            "werkkapitaal": "0",
+        }
         assert (detail["p0_bron"], detail["openingsherkomst"]) == (
             {"reden": "Synthetische aankoopkoers"},
             {
@@ -577,23 +711,16 @@ def test_analyses_per_effect(
                 for veld in ("omzet", "cash", "bruto_schuld", "aandelen", "werkkapitaal")
             },
         )
-        for label, maat in (
-            ("Gewogen koopgrens K(q)", rij["koopgrens"]),
-            ("Gewogen IRR", rij["irr"]),
-        ):
-            waarde = lees_document(
-                next(line for line in toon.splitlines() if line.startswith(label)).removeprefix(
-                    label
-                )
-            )
-            assert maat["status"] == waarde["status"]
-            assert maat["redenen"] == waarde["redenen"]
-            assert Decimal(maat["waarde"]) == waarde["waarde"]
-        assert [Decimal(s["gewicht"]) for s in detail["scenarios"]] == [Decimal(".25")] * 4
-        assert detail["omgekeerde_toets"]["vaste_invoer"]
-    assert detail["ouder_id"] is None
-    assert detail["invoerverschillen"] == detail["effect"] == []
-    detail = client.get(f"{basispad}/{variant}", headers=_HEADERS).json()
+        _assert_analysedetail(detail, opgeslagen_runs[run], toon)
+        if run == ouder:
+            assert detail["ouder_id"] is None
+            assert detail["invoerverschillen"] == detail["effect"] == []
+        else:
+            _assert_margevariant(detail, ouder, toon)
+    assert {run: _rij(test_database_url, run) for run in voor} == voor
+
+
+def _assert_margevariant(detail: dict[str, Any], ouder: str, toon: str) -> None:
     assert detail["ouder_id"] == ouder
     assert detail["invoerverschillen"] == [
         {
@@ -603,9 +730,10 @@ def test_analyses_per_effect(
             "nieuw": {"waarde": "0.15", "reden": "Lagere bedrijfskosten"},
         }
     ]
-    grens = next(e["uitkomst"] for e in detail["effect"] if e["maat"] == "K(q)")
-    assert Decimal(grens["verschil"]) == Decimal("-1e-29")
-    assert {run: _rij(test_database_url, run) for run in voor} == voor
+    _assert_varianteffect(
+        detail["effect"], toon, ["negatief", "bescheiden tegenvaller", "basis", "positief"]
+    )
+    assert Decimal(detail["effect"][1]["uitkomst"]["verschil"]) == Decimal("-1e-29")
 
 
 def test_analysedetail_gemengde_multiplematen(

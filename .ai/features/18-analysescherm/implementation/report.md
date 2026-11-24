@@ -5,6 +5,29 @@ De SHA-256 van de bevroren [spec.md](../spec.md) is
 De SHA-256 van het [ontwerp](../design.md) is
 `0d1d2f94ce125d48ffd6534b8fb1a49aa81551fcc19225ca4fb5d06e66dc1f61`.
 
+## Herstel na review R2
+
+R2-F1 is hersteld vanaf `99b4788e79059c63cf2a7a8918b064c65d7d4120` in
+`backend/tests/test_runopslag_integration.py` en dit verslag.
+
+| Eis | Waarom de toets de eis dekt | Test |
+|---|---|---|
+| Resultaat 1, openingswaarden met herkomst | Beide responsen moeten exact de vijf posten uit `analytics-aannamebestand.json` bevatten, met omzet `"100"`, aandelen `"1"` en cash, bruto schuld en werkkapitaal elk `"0"`. De volledige mapvergelijking faalt bij een lege map, een ontbrekende post of een verkeerde waarde. De vergelijkingen van P0-bron en openingsherkomst blijven staan. | `test_analyses_per_effect`, voor ouder en variant |
+| Resultaat 1, kop en uitkomsten | De test vergelijkt de runidentiteit, versies, methode, gewogen uitkomsten, stress, alle scenariogegevens met gewichten en de omgekeerde toets inclusief volledige `vaste_invoer` met de opgeslagen run. De multiples worden vergeleken met `toon` voor dezelfde run. Het synthetische snapshot heeft geen historische boekjaren. | `test_analyses_per_effect`, voor ouder en variant |
+| Resultaat 1, variantvergelijking | De test behoudt de exacte toets op het ene gewijzigde EBIT-margepad en toetst voor elke gewogen en scenariomaat oud, nieuw en het ongeronde verschil tegen `toon`. Ook de scenariorollen en aanduiding voor ongewijzigde scenariomaten worden gecontroleerd. | `test_analyses_per_effect`, voor de variant |
+| Meetbare acceptatie 1, lijst | De samenvatting wordt nu ook op het opgeslagen tijdstip vergeleken. De bestaande controles op de q-grens, volgorde, gewijzigde aanname, toegang, isolatie, het lege effect, de koers- en snapshotdatums en gemengde multiplematen blijven gelden. | `test_analyses_per_effect`, `test_snapshotkeuze_en_ontbrekende_verwijzingen` en `test_analysedetail_gemengde_multiplematen` |
+
+| Gerichte controle | Uitkomst | Log |
+|---|---|---|
+| Vanaf `backend`: `.venv/bin/ruff format --check tests/test_runopslag_integration.py` en `.venv/bin/ruff check tests/test_runopslag_integration.py` | Beide exit 0. | [Ruff](../../../../artifacts/analyse-r2-ruff.log) |
+| Vanaf `backend`: `MYPYPATH=src .venv/bin/mypy tests/test_runopslag_integration.py` | Exit 0. De eerdere aanroep zonder `MYPYPATH=src` gaf exit 1 omdat mypy de geïnstalleerde modules niet als getypeerde broncode herkende. | [mypy](../../../../artifacts/analyse-r2-mypy-bronpad.log), [eerste aanroep](../../../../artifacts/analyse-r2-mypy.log) |
+| `git diff --check` en SHA-256-controle tegen het bevroren manifest | Exit 0. Beide dossierbestanden komen overeen met het manifest. | [Diff en hashes](../../../../artifacts/analyse-r2-scope.log) |
+| `sh scripts/verify-select.sh 99b4788e79059c63cf2a7a8918b064c65d7d4120` | Exit 0. Selecteert laag 1 en de PostgreSQL-integratiesuite, zonder verify-scripts. | [Selectie](../../../../artifacts/analyse-r2-selectie.log) |
+
+Dit herstel wijzigt alleen de testdekking en het verslag. Volgens de testregels volstaan hier
+lokale statische controles. Uitvoeringsbewijs voor de aangescherpte assertions op PostgreSQL
+blijft open tot de servercontrole. De eerdere uitvoeringslogs hieronder zijn van vóór R2.
+
 ## Herstel na review R1
 
 | Bevinding | Herstel | Waargenomen bewijs |
