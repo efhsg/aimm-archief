@@ -70,10 +70,23 @@ frontend (nieuw dossiertabblad), twee verify-scripts. Rekenkern, Evidence en Sec
    interval, `badge-neutral` voor niet van toepassing ("niet in deze versie" is gewone
    tekst); Analyse bij de begripsnamen; de twee nieuwe formatteerfuncties.
 6. **Live-proef** `scripts/verify-ahold-keten-live.sh`: na de bestaande stappen vergelijkt het
-   script de API met `toon` (Meetbare acceptatie 4). Met `--keep` start het daarna `web`,
-   controleert dat het dossier geserveerd wordt en bewaart het project, zoals
-   `verify-rapporten-zoeken-nazorg-live.sh`. Het meldt dossier-URL en env-bestand en als enige
-   opruiminstructie het commando uit punt 7 met de projectnaam ingevuld.
+   script de API met `toon` (Meetbare acceptatie 4). Met `--keep` maakt het daarna in hetzelfde
+   wegwerpproject een tweede dossier met USD-notering en daarin de proefruns voor
+   eigenaarstest 4:
+   - een run uit `backend/tests/fixtures/analytics-aannamebestand.json` met openingscash 25,
+     buffers [25, 30, 30, 30] en cashcorrectie 35 in jaar 1 per scenario;
+   - een variant met de kredietlacune uit Meetbare acceptatie 2 en een variant met
+     openingsbuffer 30 per scenario en reden (tekort 5, herstel in jaar 1 volgens
+     `test_tekort_op_opening_blijft_blokkeren_na_herstel`);
+   - na het lokaal laden van de slotkoers uit de `FakeEodhd`-fixture van Meetbare acceptatie 1
+     een nieuw snapshot en een variant met P0 als verwijzing naar die slotkoers, met reden;
+   - als laatste de ouderrun op versie 2/2.0, met dezelfde simulatie als
+     `test_vorige_runversies_blijven_ongewijzigd`. Dit raakt alleen die proefrun.
+
+   Daarna start het `web`, controleert dat het dossier geserveerd wordt en bewaart het project,
+   zoals `verify-rapporten-zoeken-nazorg-live.sh`. Het meldt beide dossier-URL's, de run-ID's
+   van de proefruns, het env-bestand en als enige opruiminstructie het commando uit punt 7 met
+   de projectnaam ingevuld.
 7. **Opruimen per project:** `scripts/verify-cleanup.sh --apply --project <naam>` ruimt het
    genoemde wegwerpproject direct op met `remove_project`, alleen als het afgesloten log de
    `BEWAARD`-melding van `--keep` voor die naam bevat en het logslot vrij is. Ook bij `--project`
@@ -136,8 +149,8 @@ vergelijken (alleen variant tegen ouder).
 ## Acceptatietest eigenaar
 
 1. De agent draait `sh scripts/verify-ahold-keten-live.sh --keep` op de branchcode, met de
-   sleutels uit de `.env` van de worktree. Verwacht: exit 0, `VERIFICATIE GESLAAGD`, een
-   gemelde dossier-URL en een bewaard project.
+   sleutels uit de `.env` van de worktree. Verwacht: exit 0, `VERIFICATIE GESLAAGD`, de
+   gemelde dossier-URL's en run-ID's en een bewaard project.
 2. Open de URL in een browser op de host van de Docker-daemon. Ontgrendel met de `AIMM_API_KEY`
    uit het gemelde env-bestand. Vergelijk de lijst voor ouderrun en margevariant met de API-lijst
    volgens Resultaat 2. Open beide in die volgorde. Vergelijk gewichten met de API, vaste aannames
@@ -158,20 +171,11 @@ vergelijken (alleen variant tegen ouder).
    `scrollWidth` tegen `innerWidth`. Verwacht op 375 px geen overloop en controleer daar de
    snapshotpeildatum in de lijst en M(q), IRR en omslagmultiple per scenario in de EV/EBITDA-variant.
    Verwacht bij een onbekende Ahold-run de melding binnen Analyse. Maak via Nieuw aandeel een
-   tweede dossier met USD-notering in hetzelfde wegwerpproject en verwacht het lege blok met
-   CLI-melding. Maak daar een snapshot en via de CLI een run met
-   `backend/tests/fixtures/analytics-aannamebestand.json` met openingscash 25, buffers
-   [25, 30, 30, 30] en cashcorrectie 35 in jaar 1 per scenario.
-   Maak een variant met de kredietlacune uit Meetbare acceptatie 2 en een met openingsbuffer 30
-   per scenario en reden (tekort 5, herstel in jaar 1 volgens
-   `test_tekort_op_opening_blijft_blokkeren_na_herstel`). Laad voor de USD-notering lokaal de
-   slotkoers uit de `FakeEodhd`-fixture van Meetbare acceptatie 1. Maak een nieuw snapshot en
-   een variant met P0 als verwijzing naar die slotkoers, met reden. Zet daarna alleen de
-   ouderrun op versie 2/2.0 volgens `test_vorige_runversies_blijven_ongewijzigd`. Leg de lokale
-   commando's en dossier-URL vast in het verslag.
-   Open de runs in dezelfde browser. Toets de oudere velden, de geblokkeerde K(q) en bij het
-   buffertekort de conditionele V0, M(q) en IRR aan Resultaat 1 en 4. In de buffervariant blijft
-   V0 met verschil 0 en gewijzigde status of reden apart zichtbaar. Controleer in lijst en
+   derde dossier in hetzelfde wegwerpproject en verwacht het lege blok met CLI-melding.
+   Open in het USD-dossier de gemelde proefruns uit Resultaat 6. Toets de oudere velden, de
+   geblokkeerde K(q) en bij het buffertekort de conditionele V0, M(q) en IRR aan Resultaat 1
+   en 4. In de buffervariant blijft V0 met verschil 0 en gewijzigde status of reden apart
+   zichtbaar. Controleer in lijst en
    detail bedragen zonder valutalabel bij handmatige P0 en bedragen in USD bij de USD-variant.
    Bij de gewijzigde P0 toont de nieuwe zijde zowel de snapshotbron als de reden.
 5. Ruim de zojuist bewaarde proef op met het gemelde commando uit Resultaat 7. Verwacht direct
