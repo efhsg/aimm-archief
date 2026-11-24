@@ -2,20 +2,22 @@
 
 **Datum:** 24 november 2026
 
-**Status:** fase 1, 2 en 3 geaccepteerd; fase 6 is niet gestart. Sinds 22 november
+**Status:** fase 1, 2 en 3 geaccepteerd; fase 6 loopt (opdracht 18 opgeleverd). Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
 en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm_na_mvp.md).
-Resterende volgorde: analysescherm, beslissen en herbeoordelen,
+Resterende volgorde: herstel analysescherm, beslissen en herbeoordelen,
 afsluiting.
 
-**Volgende opdracht:** opdracht 18, het analysescherm; [spec](../.ai/features/.archive/18-analysescherm/spec.md) is gereviewd en klaar voor de lus.
+**Volgende opdracht:** de bugfix [ruwe weergave op het analysescherm](../.ai/bugfix/analysescherm-ruwe-weergave/report.md);
+eerst besluit Erwin of punten 2–5 (letterlijke tekst uit `toon`) meegaan. Daarna opdracht 19;
+daarvoor bestaat nog geen spec.
 
-**Stand op `main` (`418cbc6`, 24 november):** aimm-dev draait op `9808834` (run 186,
-`artifacts/deploy-20261124T113405Z.log`). Migratie 0026, catalogusversie 13,
+**Stand op `main` (`8838e69`, 24 november):** aimm-dev draait op `d334488` (run 192,
+`artifacts/deploy-20261124T192504Z.log`). Migratie 0026, catalogusversie 13,
 ESEF-normalisatieversie 6, rekenversie 3, contractversie 3.0. Modules: Securities, Evidence,
-Equity Intelligence, Backups en Analytics. Analyse werkt alleen via de CLI (`aimm analyse`);
-beslissingen bestaan nog niet. Vastgesteld uit Git, code, verslagen en logs; geen tests of
-controles tegen `aimm-dev`.
+Equity Intelligence, Backups en Analytics. Analyses staan in de CLI (`aimm analyse`) en in
+tabblad Analyse van het dossier; beslissingen bestaan nog niet. Vastgesteld uit Git, code,
+verslagen en logs; geen tests of controles tegen `aimm-dev`.
 
 Dit is de enige afvinkbare voortgangslijst: één regel per item met een link naar het verslag;
 afvinken pas als resultaat en controle bewijs hebben. Het [plan van aanpak](aimm_plan_van_aanpak.md)
@@ -45,7 +47,8 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 Acceptatie: F6.1, F6.2, F6.4 en F6.5 in het plan van aanpak.
 
-- [ ] **18. Analysescherm** — sluit F6.1. Runs en varianten van de rekenkern in de browser tonen en vergelijken, met dezelfde definities als `aimm analyse toon`. Dashboard en export geparkeerd. [Spec](../.ai/features/.archive/18-analysescherm/spec.md); specreview 1 (AS-01 tot en met AS-09) verwerkt.
+- [x] **18. Analysescherm** — F6.1. Runs en varianten in tabblad Analyse, met dezelfde definities als `aimm analyse toon`. Run 192, review 4 PASS, op 24 november gereleased (merge `d334488`, `artifacts/release-20261124T192457Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG, omdat de agent het scherm niet kon openen. [Verslag](../.ai/features/.archive/18-analysescherm/implementation/report.md).
+- [ ] **18a. Ruwe weergave op het analysescherm** — bugfix na de schermcontrole van run 192 (`verify-ahold-keten-live-20261124T192900Z.log`): ruwe sleutels, ongelijke mintekens, kₑ zonder label en een gekozen analyse buiten beeld. Besluit Erwin over punten 2–5 open. [Bugfix](../.ai/bugfix/analysescherm-ruwe-weergave/report.md).
 - [ ] **19. Beslissen en herbeoordelen** — sluit F6.2. Een aanbeveling en een eigen beslissing met reden aan een run koppelen; herbeoordelen als nieuwe run naast de oude, met de verschillen in feiten en aannames. Forecastevaluatie geparkeerd.
 - [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. De MVP-criteria en het herstel van een databaseback-up toetsen met Ahold en gerichte fictieve gevallen. Daarna één doorloop met een oordeel per criterium.
 
