@@ -1,17 +1,18 @@
 # AIMM — Todo
 
-**Datum:** 22 november 2026
+**Datum:** 24 november 2026
 
 **Status:** fase 1 en 2 geaccepteerd; fase 3 loopt; fase 6 is niet gestart. Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
 en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm_na_mvp.md).
-Resterende volgorde: back-up, Ahold-analyse, doorloop fase 3, analysescherm, beslissen en
-herbeoordelen, afsluiting.
+Resterende volgorde: Ahold-analyse, doorloop fase 3, analysescherm, beslissen en herbeoordelen,
+afsluiting.
 
-**Volgende opdracht:** [Ahold-analyse met de besluiten](opdrachten/ahold-analyse-besluiten.md) na de back-uptaak.
+**Volgende opdracht:** [Ahold-analyse met de besluiten](opdrachten/ahold-analyse-besluiten.md); de
+back-uptaak is gereleased, de runs op `aimm-dev` wachten op Erwins akkoord.
 
-**Stand op `main` (`2b0a8e5`, 22 november):** aimm-dev draait op `e5a9565` (run 182,
-`artifacts/deploy-20261122T222100Z.log`). Migratie 0025, catalogusversie 13,
+**Stand op `main` (`418cbc6`, 24 november):** aimm-dev draait op `9808834` (run 186,
+`artifacts/deploy-20261124T113405Z.log`). Migratie 0026, catalogusversie 13,
 ESEF-normalisatieversie 6, rekenversie 3, contractversie 3.0. Modules: Securities, Evidence,
 Equity Intelligence, Backups en Analytics. Analyse werkt alleen via de CLI (`aimm analyse`);
 beslissingen bestaan nog niet. Vastgesteld uit Git, code, verslagen en logs; geen tests of
@@ -43,7 +44,7 @@ Acceptatie: F3.1–F3.6 in het plan van aanpak.
   - [x] **Herbeoordeling Ahold-waardering** — run 181, merge `84ecb09`, 22 november. [Verslag](../.ai/features/.archive/09-ahold-waardering/implementation/report.md)
   - [x] **Besluiten Erwin over BMA-01 tot en met -07** — 22 november; BMA-08 tot en met -12 zonder afhandeling. [Evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen)
   - [x] **Verkoop tegen een multiple en omslagpunten** — run 182, merge `e5a9565`, 22 november; rekenversie 3. [Verslag](../.ai/features/.archive/09-verkoop-omslag/implementation/report.md)
-  - [ ] **Back-up vóór de eerste blijvende analyse** — schemaversie per bestand, bewaarregel per soort en herstel vanuit de Drive-spiegel. [Spec](../.ai/features/.archive/backup-herstelbaar/spec.md) · [Afhandeling F3](evaluaties/fase-2/functionaliteit.md#f3--herstel-van-een-back-up-werkt-alleen-binnen-één-schemaversie).
+  - [x] **Back-up vóór de eerste blijvende analyse** — run 186, merge `9808834`, 24 november; migratie 0026. Open: reviewbevinding (middel) dat de oude 0025-dienst in de herstelroute van Resultaat 5 opnieuw roteert; acceptatieproef onvolledig, release door Erwin geaccepteerd. [Verslag](../.ai/features/.archive/backup-herstelbaar/implementation/report.md) · [Afhandeling F3](evaluaties/fase-2/functionaliteit.md#f3--herstel-van-een-back-up-werkt-alleen-binnen-één-schemaversie)
   - [ ] **Ahold-analyse met de besluiten** — geen bouw; runs op `aimm-dev` door een agent met Erwins akkoord, na de back-uptaak. [Opdracht](opdrachten/ahold-analyse-besluiten.md)
   - [ ] **Doorloop F3.1–F3.6** — één oordeel per criterium; ontbrekende menselijke beoordeling van F3.1 als beperking.
 
@@ -77,6 +78,7 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 - [ ] Grote documenten in delen lezen (meer dan 300.000 tekens), met het werk van looprun 170 als naslag. Trigger: een benodigde waarde die alleen in een groot jaarverslag staat.
 
 - [x] Laag 2 in de PromptManager-runner beschikbaar; zie het [archief fase 1](aimm_implementation_report_phase1.md#gebruiksketen-31-oktober).
+- [ ] Herstel van een dump met een oudere schemaversie na verlies van de host. [Spec](../.ai/features/herstel-oudere-dump/spec.md), nog niet door specreview 293. Trigger: Erwin besluit tot de bouw.
 - [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
 - [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
 - [ ] Productie op de Mac Mini, zonder PromptManager (notitie Erwin, 16 november 2026; nog geen spec). Route: Docker Desktop of OrbStack, clone, `docker/setup-env.sh`, `scripts/deploy.sh` op de standaard-Engine, data via back-up van aimm-dev en herstel, Codex-login en Claude-token op de Mac; updates met `git pull` en `deploy.sh`. Nodig: arm64-images (de Codex CLI is nu vast `x86_64` in `docker/backend.Dockerfile`; de Claude CLI uit ai-providers idem), de private HTTPS-ingang hierboven, `AIMM_BACKUP_DIR` op macOS, en een proef met een verse clone als eerste bewijs van zelfstandigheid op een andere host. Trigger: Erwin besluit tot een productieomgeving.
