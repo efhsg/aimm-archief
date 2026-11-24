@@ -950,8 +950,16 @@ het document daarna zo nodig opnieuw.
 
 **Documentvolume verloren.** Herstel via het beheermenu raakt alleen de database. Zet
 de bestanden handmatig terug uit de back-upbestemming; bestaande bestanden blijven
-staan. Voor main (`aimm-dev`):
-`docker compose run --rm --no-deps -v /srv/aimm-backups/documents:/herstel:ro api cp -Rn /herstel/. /data/documents/`.
+staan. Gebruik voor main (`aimm-dev`) in `BACKUP_DIR` het pad uit `AIMM_BACKUP_DIR`
+in `.env` (doorgaans `/srv/aimm-backups`). Bij herstel op een vervangende host is dit
+het eerder gekozen `BACKUP_DIR`.
+
+```sh
+docker compose run --rm --no-deps \
+    -v "${BACKUP_DIR:?stel de back-upmap in}/documents:/herstel:ro" \
+    api cp -Rn /herstel/. /data/documents/
+```
+
 In een worktree is de bron het volume `<project>_backups`, met de map `documents`
 erin.
 
@@ -1307,12 +1315,53 @@ docker compose exec -T db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
 docker compose up -d --wait api web
 ```
 
-Start de dienst met `docker compose up -d backup`. De eerste nieuwe `daily` kan de
-oudste `daily` wegroteren. Open **Beheer**, zoek de eerder gekozen bron op met de
-bestandsnaam uit de spiegel en kies **Herstellen** en
+Gebruikt de passende checkout nog één gezamenlijke limiet van 30 dumps (zoals
+bij Alembic-head `0025`), zet dan vóór de start alle andere eigen dumps tijdelijk
+in een submap. Anders kan de eerste `daily` ook de gekozen `manual` verwijderen,
+bijvoorbeeld bij een spiegel met 30 `daily` en 30 `manual`. De gekozen dump blijft
+onder haar oorspronkelijke naam staan. De documentkopie blijft in `documents/`.
+
+```sh
+sudo -u pma-docker sh -eu -c '
+    cd "$1"
+    test -f "$2"
+    mkdir .herstel-bewaard
+    d8="[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]"
+    t6="[0-9][0-9][0-9][0-9][0-9][0-9]"
+    for kind in daily manual pre-restore; do
+        for file in aimm-${d8}T${t6}Z-"$kind".dump; do
+            [ -f "$file" ] && [ "$file" != "$2" ] || continue
+            mv -- "$file" .herstel-bewaard/
+        done
+    done
+' sh "$BACKUP_DIR" "$DUMP"
+```
+
+Start de dienst met `docker compose up -d backup`. Met rotatie per soort kan de
+eerste nieuwe `daily` de oudste `daily` wegroteren. Open **Beheer**, zoek de eerder
+gekozen bron op met de bestandsnaam uit de spiegel en kies **Herstellen** en
 **Bevestig herstel**. Gebruik bij een verloren documentvolume
 [Documentvolume verloren](#documenten-per-aandeel-f24). Maak zodra Beheer geslaagd
 herstel meldt via **Back-up maken** een nieuwe dump.
+
+Heb je dumps tijdelijk apart gezet, stop dan na de succesmelding van de nieuwe
+back-up de oude dienst en leg de dumps terug voordat je de sync inricht. Als een
+bestandsnaam al bestaat, blijft de bewaarde dump in de submap en stopt deze stap.
+
+```sh
+docker compose stop backup
+sudo -u pma-docker sh -eu -c '
+    cd "$1"
+    for file in .herstel-bewaard/*.dump; do
+        [ -f "$file" ] || continue
+        mv -n -- "$file" .
+    done
+    rmdir .herstel-bewaard
+' sh "$BACKUP_DIR"
+```
+
+Hervat automatische back-ups zodra de host is [bijgewerkt](#bijwerken-na-een-merge-aimm-dev)
+naar een versie met rotatie per soort.
 
 Richt pas na de succesmelding van die nieuwe back-up de sync naar de echte spiegel
 in. Voer het setupcommando opnieuw vanuit de PromptManager-checkout uit. Tot dit

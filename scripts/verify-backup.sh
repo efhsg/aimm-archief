@@ -300,10 +300,24 @@ db_sql "SELECT count(*) FROM backup.jobs WHERE kind = 'manual'"
 [ "$(value)" = 0 ] || fail "passende back-up leidde tot een extra manual"
 
 begin "Een migratie bij stilstand verandert direct de lijst en levert bij start een passende manual"
+# Leg in de wegwerpcontainer de laatste aanvraag vast aan elke rondegrens (sleep 5).
+# De herstart hieronder zorgt dat de dienst de tijdelijke sleep uit PATH gebruikt.
+say "Plaats de rondewaarneming in de wegwerpcontainer backup"
+dc exec -T backup sh -c 'cat > /usr/local/bin/sleep && chmod 755 /usr/local/bin/sleep' <<'SH' ||
+    fail "rondewaarneming installeren mislukt"
+#!/bin/sh
+if [ "$#" -eq 1 ] && [ "$1" = 5 ]; then
+    last_job=$(psql -X -qAt -v ON_ERROR_STOP=1 -c "
+        SELECT id, kind, status FROM backup.jobs
+        WHERE backup.database_version() = 'verify_live' ORDER BY id DESC LIMIT 1")
+    [ -z "$last_job" ] || printf 'Verificatieronde: %s\n' "$last_job"
+fi
+exec /usr/bin/sleep "$@"
+SH
 must dc stop backup
 db_sql "UPDATE public.alembic_version SET version_num = 'verify_start'"
 check_schema "$indexed_daily" "$head" verify_start version_mismatch
-must dc up -d backup
+must dc start backup
 wait_sql "SELECT file FROM backup.jobs WHERE kind = 'manual' AND status = 'succeeded'"
 other=$(value)
 check_schema "$other" verify_start verify_start -
@@ -325,7 +339,25 @@ running_id=$(value)
 db_sql "UPDATE public.alembic_version SET version_num = 'verify_live'"
 db_sql "SELECT pg_terminate_backend($holder_db_pid)"
 wait "$holder" || :
-wait_sql "SELECT file FROM backup.jobs WHERE id > $running_id AND kind = 'manual' AND status = 'succeeded'"
+round_deadline=$(($(date +%s) + 60))
+while :; do
+    round_logs=$(dc logs --no-color backup) || fail "rondewaarneming lezen mislukt"
+    rounds=$(printf '%s\n' "$round_logs" | sed -n 's/^.* | Verificatieronde: //p' | head -n 2)
+    [ "$(printf '%s\n' "$rounds" | awk 'NF { n++ } END { print n+0 }')" -lt 2 ] || break
+    [ "$(date +%s)" -lt "$round_deadline" ] || fail "twee rondegrenzen met leesbare nieuwe versie bleven uit"
+    sleep 1
+done
+say "Rondegrenzen met verify_live (id|soort|status):"
+printf '%s\n' "$rounds" | stamp
+[ "$(printf '%s\n' "$rounds" | head -n 1)" = "$running_id|manual|succeeded" ] ||
+    fail "de lopende aanvraag was niet klaar aan het begin van de eerste passende ronde"
+next_round=$(printf '%s\n' "$rounds" | tail -n 1)
+IFS='|' read -r live_id live_kind live_status <<EOF
+$next_round
+EOF
+[ "$live_id" -gt "$running_id" ] && [ "$live_kind" = manual ] && [ "$live_status" = succeeded ] ||
+    fail "geen geslaagde manual-poging in de eerste passende controleronde"
+db_sql "SELECT file FROM backup.jobs WHERE id = $live_id AND kind = 'manual' AND status = 'succeeded'"
 live=$(value)
 check_schema "$live" verify_live verify_live -
 db_sql "SELECT file FROM backup.jobs WHERE id = $running_id AND status = 'succeeded'"
