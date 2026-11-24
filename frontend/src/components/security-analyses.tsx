@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { conceptName } from "@/components/dossier-overview";
 import { Badge, Empty, LoadError, Loading, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
 import type { components } from "@/generated/api";
@@ -22,8 +22,8 @@ const percentFields = new Set([
   "rf", "erp", "concentratiegrens", "irr", "indexrendement",
 ]);
 const runLink = (id: string) => `#analyse/${id}`;
-const role = (name: string) => roleNames[name] ?? name;
-const nameOf = (key: string) => conceptName(key) ?? key.replaceAll("_", " ");
+const role = (name: string) => (Object.hasOwn(roleNames, name) ? roleNames[name] : undefined) ?? name;
+const nameOf = (key: string) => conceptName(key) ?? key;
 const doc = (value?: Value): Record<string, Value> =>
   value != null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, Value> : {};
 const numberText = (value?: Value) =>
@@ -31,6 +31,15 @@ const numberText = (value?: Value) =>
 const strings = (value?: Value) => Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
 const amount = (currency: string | null, min = 2, max = min): Formatter => (value) =>
   [formatAmount(value, min, max), currency].filter(Boolean).join(" ");
+
+function reasonText(value: string): string {
+  return value.replace(/^[^:]+(?=:)/, role).replace(/\b\w+_\w+\b/g, nameOf);
+}
+
+function sourceLocation(value: Value): string | null {
+  if (typeof value !== "string") return null;
+  return /^\d{4}-\d{2}-\d{2}\.close$/.test(value) ? "slotkoers" : reasonText(value);
+}
 
 function numeric(value: Value | undefined, format: Formatter): string {
   const shown = numberText(value);
@@ -45,7 +54,7 @@ function Measure({ value, format, suffix }: { value?: Value; format: Formatter; 
     {maat.waarde != null && <span className="mono">{numeric(maat.waarde, format)}{suffix && ` ${suffix}`}</span>}
     {typeof maat.status === "string" && maat.status !== "bruikbaar" && <> <Badge>{maat.status}</Badge></>}
     {reasons.length > 0 && <span className="analysis-reasons">{reasons.map((reason, i) =>
-      <span className="mono" key={i}>{reason === "geen oplossing in het interval" ? <Badge>{reason}</Badge> : reason}</span>)}</span>}
+      <span className="mono" key={i}>{reason === "geen oplossing in het interval" ? <Badge>{reason}</Badge> : reasonText(reason)}</span>)}</span>}
   </>;
 }
 
@@ -76,7 +85,7 @@ function Facts({ value, field, money }: { value: Value; field: string; money: Fo
   if (value === null) return <span className="muted">—</span>;
   if (typeof value === "boolean") return value ? "ja" : "nee";
   if (typeof value === "string" && ["reden", "redenen", "keuzereden"].includes(field)) {
-    return <span className="mono">{value}</span>;
+    return <span className="mono">{reasonText(value)}</span>;
   }
   if (typeof value === "number" || (typeof value === "string" && /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value))) {
     return <span className="mono">{assumptionFormat(field, money)(String(value))}</span>;
@@ -108,11 +117,11 @@ function Provenance({ value, money }: { value: Record<string, Value>; money: For
       const { bron, datum, vindplaats, ...details } = source;
       delete details.oorsprong;
       return <div key={i}>
-        {[bron, proseDate(datum), vindplaats].filter((item) => typeof item === "string").join(" · ")}
+        {[bron, proseDate(datum), sourceLocation(vindplaats)].filter((item) => typeof item === "string").join(" · ")}
         <Facts value={details} field="bron" money={money} />
       </div>;
     })}
-    {typeof reden === "string" && <span className="mono">{reden}</span>}
+    {typeof reden === "string" && <span className="mono">{reasonText(reden)}</span>}
     {Object.keys(rest).length > 0 && <Facts value={rest} field="herkomst" money={money} />}
   </div>;
 }
@@ -202,7 +211,7 @@ function Variant({ run, parentId, money, oldMoney }: { run: Analysis; parentId: 
 
 function Band({ value }: { value: Value }) {
   const band = doc(value);
-  return band.laag == null ? <span className="mono">{String(band.reden ?? missing)}</span> :
+  return band.laag == null ? <span className="mono">{reasonText(String(band.reden ?? missing))}</span> :
     <span className="mono">{numeric(band.laag, formatMultiple)} – {numeric(band.hoog, formatMultiple)}</span>;
 }
 
@@ -237,6 +246,15 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
 }
 
 function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSummary }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // Wacht bij Terug tot de browser de vorige scrollpositie heeft hersteld.
+    const frame = requestAnimationFrame(() => {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const head = run.samenvatting;
   const money = amount(head.valuta);
   const stress = doc(run.stress);
@@ -249,9 +267,9 @@ function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSumma
   const p0 = history.bij_p0;
   const close = <a className="btn-sm" href="#analyse">Sluiten</a>;
   return <article className="card analysis-detail">
-    <div className="card-h"><h2>Analyse nr. {head.nummer} · {formatDateTime(head.tijdstip)}{run.ouder_id && " · variant"}</h2>{close}</div>
+    <div className="card-h"><h2 ref={heading} tabIndex={-1}>Analyse nr. {head.nummer} · {formatDateTime(head.tijdstip)}{run.ouder_id && " · variant"}</h2>{close}</div>
     <p className="card-note">q {formatPercent(head.q, 0, 2)} eigen rendementseis · Verkoopmethode {head.verkoopmethode ?? missing}
-      {" · "}H {run.h} jaar · N {run.n} jaar · kₑ {formatPercent(run.eigenvermogenskosten)}
+      {" · "}H {run.h} jaar · N {run.n} jaar · kₑ {formatPercent(run.eigenvermogenskosten)} kapitaalkosten
       {" · "}Omslag-kₑ <Measure value={run.omslag_k_e} format={formatPercent} />
       {" · "}Peildatum snapshot {formatDate(head.snapshot_peildatum)} · koersdatum P0 {formatDate(head.koersdatum)}</p>
     <section className="analysis-section">
@@ -304,7 +322,7 @@ function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSumma
           return { key: row.jaar, cells: [row.jaar, source.slotkoers == null ? "—" : numeric(source.slotkoers, money),
             <Measure key="kw" value={row.multiples.kw} format={formatMultiple} />,
             <Measure key="ev" value={row.multiples.ev_ebitda} format={formatMultiple} />,
-            [source.bron, proseDate(source.handelsdatum), source.vindplaats].filter(Boolean).join(" · "),
+            [source.bron, proseDate(source.handelsdatum), sourceLocation(source.vindplaats)].filter(Boolean).join(" · "),
           ] };
         }),
         { key: "band", cells: ["Bandbreedte (bruikbare jaren)", "",

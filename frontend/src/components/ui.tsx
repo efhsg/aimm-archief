@@ -119,7 +119,8 @@ export function formatPeriod(start: string, end: string): string {
 // Een bedrag of koers in Nederlandse notatie ("1.234,50"), met `min` tot `max` decimalen.
 // De API levert het getal als decimale tekst; alleen de weergave rondt af.
 export function formatAmount(value: string, min = 2, max = min): string {
-  return Number(value).toLocaleString("nl-NL", { minimumFractionDigits: min, maximumFractionDigits: max });
+  return Number(value).toLocaleString("nl-NL", { minimumFractionDigits: min, maximumFractionDigits: max })
+    .replace(/^-/, "−");
 }
 
 export function formatPercent(value: string, min = 2, max = min, unit = "%"): string {
