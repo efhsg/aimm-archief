@@ -47,6 +47,15 @@ function isOpen(job: BackupJob | undefined): boolean {
   return job?.status === "requested" || job?.status === "running";
 }
 
+function SchemaVersion({ file }: { file: BackupFile }) {
+  if (file.schema_matches) return <span>schemaversie past · <span className="mono">{file.schema_version}</span></span>;
+  return <span>
+    Back-up {file.schema_version === null ? "onbekend" : <span className="mono">{file.schema_version}</span>}
+    {" · Database "}{file.database_schema_version === null ? "onbekend" :
+      <span className="mono">{file.database_schema_version}</span>}
+  </span>;
+}
+
 // De melding van een aanvraag. Van een handeling in deze sessie letterlijk; een oudere
 // taak (bij het openen nog open of mislukt) met haar tijdstip.
 function JobStatus({ job, older = false }: { job: BackupJob; older?: boolean }) {
@@ -81,7 +90,7 @@ export function BackupsView() {
   const [attempt, setAttempt] = useState(0);
   const [action, setAction] = useState<ActionState>({ status: "idle" });
   const [own, setOwn] = useState<number | null>(null);
-  const [confirming, setConfirming] = useState<BackupFile | null>(null);
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
 
   useEffect(() => () => pending.current?.abort(), []);
@@ -105,6 +114,9 @@ export function BackupsView() {
 
   const latest = view.status === "ready" ? view.overview.jobs[0] : undefined;
   const busy = isOpen(latest) || action.status === "sending";
+  const confirming = view.status === "ready"
+    ? view.overview.files.find((file) => file.name === selectedFile && file.schema_matches)
+    : undefined;
 
   useEffect(() => {
     if (!isOpen(latest)) return;
@@ -116,7 +128,7 @@ export function BackupsView() {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
-    setConfirming(null);
+    setSelectedFile(null);
     setAction({ status: "sending" });
     run(controller.signal).then(
       (job) => {
@@ -167,7 +179,7 @@ export function BackupsView() {
         )}
         {confirming && !busy && (
           <ConfirmBlock title={`Database herstellen naar ${formatDateTime(confirming.created_at)}?`}
-            confirmLabel="Bevestig herstel" onCancel={() => setConfirming(null)}
+            confirmLabel="Bevestig herstel" onCancel={() => setSelectedFile(null)}
             onConfirm={() => send((signal) => requestRestore(confirming.name, signal))}>
             Alles wat daarna in de database is vastgelegd, verdwijnt: onder meer notities,
             bevestigingen en snapshots. Eerst wordt een back-up van de huidige stand gemaakt.
@@ -185,7 +197,7 @@ export function BackupsView() {
                 <th scope="col">Bestand</th>
                 <th scope="col" className="num">Grootte (kB)</th>
                 <th scope="col">
-                  <span className="visually-hidden">Actie</span>
+                  Schemaversie en herstel
                 </th>
               </tr>
             </thead>
@@ -197,9 +209,12 @@ export function BackupsView() {
                   <td className="mono">{file.name}</td>
                   <td className="num backup-size">{Math.ceil(file.size_bytes / 1024)}</td>
                   <td>
-                    <button type="button" className="btn-sm" disabled={busy} onClick={() => setConfirming(file)}>
-                      Herstellen
-                    </button>
+                    <div><SchemaVersion file={file} /></div>
+                    {file.schema_matches && (
+                      <button type="button" className="btn-sm" disabled={busy} onClick={() => setSelectedFile(file.name)}>
+                        Herstellen
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -208,8 +223,9 @@ export function BackupsView() {
         </div>
       )}
       <p className="card-note">
-        Dagelijks automatisch. Van de database blijven de 30 nieuwste back-ups bewaard;
-        documenten worden na elke back-up apart gekopieerd. Herstellen zet alleen de database terug.
+        Dagelijks automatisch. Per soort blijven de 30 nieuwste databaseback-ups bewaard:
+        dagelijks, handmatig en vóór herstel. Documenten worden apart gekopieerd.
+        Herstellen zet alleen de database terug.
       </p>
     </section>
   </>;

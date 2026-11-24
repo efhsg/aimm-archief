@@ -368,6 +368,11 @@ export async function renameSecurity(
 
 const JOB_KINDS: readonly BackupJob["kind"][] = ["daily", "manual", "restore"];
 const JOB_STATUSES: readonly BackupJob["status"][] = ["requested", "running", "succeeded", "failed"];
+const SCHEMA_REASONS: readonly NonNullable<BackupFile["schema_reason"]>[] = [
+  "database_version_unknown",
+  "backup_version_unknown",
+  "version_mismatch",
+];
 
 function unexpected(): ApiError {
   return new ApiError("invalid-response", "De API gaf een onverwacht antwoord.");
@@ -378,14 +383,21 @@ function isNullableString(value: unknown): value is string | null {
 }
 
 function parseBackupFile(value: unknown): BackupFile {
+  if (!isRecord(value)) throw unexpected();
+  const { name, created_at, size_bytes, schema_version, database_schema_version, schema_matches } = value;
+  const schema_reason = value.schema_reason === null
+    ? null
+    : SCHEMA_REASONS.find((reason) => reason === value.schema_reason);
   if (
-    isRecord(value) &&
-    typeof value.name === "string" &&
-    typeof value.created_at === "string" &&
-    typeof value.size_bytes === "number"
+    typeof name === "string" &&
+    typeof created_at === "string" &&
+    typeof size_bytes === "number" &&
+    isNullableString(schema_version) &&
+    isNullableString(database_schema_version) &&
+    typeof schema_matches === "boolean" &&
+    schema_reason !== undefined
   ) {
-    const { name, created_at, size_bytes } = value;
-    return { name, created_at, size_bytes };
+    return { name, created_at, size_bytes, schema_version, database_schema_version, schema_matches, schema_reason };
   }
   throw unexpected();
 }

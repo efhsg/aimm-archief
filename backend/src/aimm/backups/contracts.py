@@ -10,6 +10,9 @@ BACKUP_NAME_PATTERN = r"^aimm-[0-9]{8}T[0-9]{6}Z-(daily|manual|pre-restore)\.dum
 
 BackupJobKind = Literal["daily", "manual", "restore"]
 BackupJobStatus = Literal["requested", "running", "succeeded", "failed"]
+BackupSchemaReason = Literal[
+    "database_version_unknown", "backup_version_unknown", "version_mismatch"
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +20,18 @@ class BackupFile:
     name: str
     created_at: datetime
     size_bytes: int
+    schema_version: str | None
+    database_schema_version: str | None
+
+    @property
+    def schema_reason(self) -> BackupSchemaReason | None:
+        if self.database_schema_version is None:
+            return "database_version_unknown"
+        if self.schema_version is None:
+            return "backup_version_unknown"
+        if self.schema_version != self.database_schema_version:
+            return "version_mismatch"
+        return None
 
 
 @dataclass(frozen=True, slots=True)

@@ -47,9 +47,23 @@ class PostgresBackupsStore:
 
     def list_files(self) -> list[BackupFile]:
         rows: Sequence[Row[*tuple[Any, ...]]] = self._session.execute(
-            text("SELECT name, created_at, size_bytes FROM backup.files ORDER BY name DESC")
+            text(
+                "WITH current_version AS MATERIALIZED "
+                "(SELECT backup.database_version() AS version) "
+                "SELECT name, created_at, size_bytes, schema_version, version "
+                "FROM backup.files CROSS JOIN current_version ORDER BY name DESC"
+            )
         ).all()
-        return [BackupFile(name=n, created_at=c, size_bytes=s) for n, c, s in rows]
+        return [
+            BackupFile(
+                name=name,
+                created_at=created_at,
+                size_bytes=size_bytes,
+                schema_version=schema_version,
+                database_schema_version=database_version,
+            )
+            for name, created_at, size_bytes, schema_version, database_version in rows
+        ]
 
     def file_exists(self, name: str) -> bool:
         query = text("SELECT EXISTS (SELECT 1 FROM backup.files WHERE name = :name)")

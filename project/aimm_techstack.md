@@ -260,12 +260,18 @@ documentvolume geldt de handmatige stap uit de README.
   roteert. Daarnaast handmatig via het beheermenu in de app.
 - Elk bestand heet `aimm-<UTC-tijdstempel>-<soort>.dump`; soort is `daily`, `manual`
   of `pre-restore`.
-- Na elke back-up (dagelijks, handmatig of vóór herstel) blijven maximaal 30 eigen
-  back-upbestanden over; de oudste gaan eerst. Andere bestanden in de map blijven staan.
+- Na elke geslaagde back-up blijven per soort de 30 nieuwste eigen bestanden
+  bewaard. De rotatie van `pre-restore` volgt na afloop van de herstelpoging.
+  Andere bestanden in de map blijven staan. De dagreeks groeit met geslaagde
+  dagback-ups vanaf de bestanden die de vorige dienst heeft achtergelaten.
 - Herstellen via het beheermenu, achter de bestaande single-user toegang: kies een
-  back-up en bevestig. Een back-up met een andere schemaversie (Alembic) dan de
-  database wordt geweigerd, met een melding in het menu. Anders ontstaat eerst een
-  back-up van de huidige stand; mislukt het herstel, dan blijft de database ongewijzigd.
+  back-up met dezelfde leesbare schemaversie (Alembic) als de database en bevestig.
+  Het menu vergelijkt de versies bij het lezen. De dienst controleert ze opnieuw en
+  bewaart vóór herstel de huidige stand. Mislukt het herstel, dan blijft de database
+  ongewijzigd.
+- Bij start en na een leesbare versieovergang maakt de dienst een `manual` als geen
+  dump bij de actuele versie past. Een schone instantie met lege map begint met de
+  gebruikelijke `daily`.
 - Bestemming van main (`aimm-dev`): het hostpad `/srv/aimm-backups` (`AIMM_BACKUP_DIR`,
   alleen in de `.env` van main), alleen in de back-updienst gemount; de enige
   bind-mount van AIMM. Worktrees en de verify-projecten gebruiken een eigen lokaal
@@ -376,7 +382,7 @@ hiervoor geen extractiehistorie. Bij later analysegebruik geldt het
 Bewaar geen lege tekst als
 succes; toon onleesbare, gedeeltelijke of niet-ondersteunde inhoud expliciet.
 Bron-/extractierelaties staan in PostgreSQL en vallen onder de
-[back-up](#back-up--vastgesteld); de oorspronkelijke bestanden niet. Geen afzonderlijk
+[back-up](#back-up--vastgesteld). Geen afzonderlijk
 vectorplatform voor deze functie.
 
 ### Documentopslag en zoeken — vastgesteld

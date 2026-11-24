@@ -125,6 +125,55 @@ count_own() { own | wc -l | tr -d ' '; }
 # Aantal pre-restore-back-ups in de uitvoer van `backups`.
 pre_restores() { own | grep -c -- '-pre-restore\.dump$'; }
 
+pre_set() { own | grep -- '-pre-restore\.dump$' | LC_ALL=C sort; }
+
+check_pre_rotation() {
+    backups
+    [ "$(pre_restores)" -eq 30 ] || fail "verwacht 30 pre-restore-back-ups"
+    newest_pre=$(pre_set | tail -n 1)
+    [ "$(pre_set)" = "$(printf '%s\n%s\n' "$prior_pre" "$newest_pre" | tail -n +2)" ] ||
+        fail "pre-restore-rotatie hield niet de 30 nieuwste"
+}
+
+# Verwachte API-velden: bestand, dumpversie, databaseversie, reden, evt. weigering.
+# '-' betekent null.
+check_schema() {
+    say "Schemastatus via API: $*"
+    web_run "$@" <<'JS'
+import assert from "node:assert/strict";
+const [name, dump, database, reason, refusal] = process.argv.slice(2).map((value) => value === "-" ? null : value);
+const response = await fetch(process.env.WEB + "/api/v1/backups", {
+  headers: { Authorization: "Bearer " + process.env.AIMM_KEY },
+});
+assert.equal(response.status, 200);
+const { files, jobs } = await response.json();
+const file = files.find((item) => item.name === name);
+assert.ok(file, name);
+assert.equal(file.schema_version, dump);
+assert.equal(file.database_schema_version, database);
+assert.equal(file.schema_matches, reason === null);
+assert.equal(file.schema_reason, reason);
+if (refusal) {
+  const [job] = jobs;
+  assert.equal(job.file, name);
+  assert.equal(job.kind, "restore");
+  assert.equal(job.status, "failed");
+  assert.ok(job.message.includes(refusal), job.message);
+}
+JS
+    [ "$rc" -eq 0 ] || fail "onjuiste schemastatus voor $1"
+}
+
+wait_sql() {
+    wait_deadline=$(($(date +%s) + 60))
+    while :; do
+        db_sql "$1"
+        [ -n "$(value)" ] && return 0
+        [ "$(date +%s)" -lt "$wait_deadline" ] || fail "verwachte SQL-uitkomst bleef uit: $1"
+        sleep 1
+    done
+}
+
 # Per bestand in /backups/documents: "<SHA-256 van de inhoud> <bestandsnaam>", gesorteerd.
 copied_documents() {
     must dc exec -T backup sh -c 'cd /backups/documents 2>/dev/null || exit 0
@@ -222,8 +271,10 @@ begin "Automatisch: de dagelijkse back-up bij de start van de dienst"
 must dc up -d --wait --wait-timeout 180 api web backup
 wait_job
 case $job in "daily|succeeded|aimm-"*"-daily.dump") ;; *) fail "geen geslaagde dagelijkse back-up: $job" ;; esac
+daily=$(printf '%s' "$job" | cut -d'|' -f3)
 backups
 [ "$(count_own)" -eq 1 ] || fail "verwacht precies één back-up"
+check_schema "$daily" "$head" "$head" -
 # Het documentvolume is alleen-lezen voor de back-updienst: een back-up wijzigt geen document.
 must docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}}:rw={{.RW}}{{println}}{{end}}' "$(container backup)"
 mounts=$(tr -d '\r' <"$out" | sed '/^$/d' | sort | tr '\n' ' ')
@@ -238,17 +289,70 @@ run dc run --rm -T --no-deps -e AIMM_BACKUP_DIR=$main_backup_dir backup &&
 backups
 [ "$(cat "$out")" = "$before" ] || fail "de inhoud van /backups is veranderd"
 
-begin "Handmatige back-up en rotatie: 31 eigen bestanden worden er 30, de oudste gaat; een vreemd bestand blijft"
-# 29 oude eigen bestanden plus de dagelijkse = 30, en een vreemd bestand met een bijna-naam.
-must dc exec -T backup sh -c 'cd /backups && for d in $(seq 1 29); do
-    : >"aimm-202501$(printf %02d "$d")T000000Z-daily.dump"; done &&
-    : >aimm-20240101T000000Z-daily.dump.bak'
+begin "Bij start telt een passende dump die nog niet in het overzicht staat"
+must dc stop backup
+indexed_daily=aimm-20250201T000000Z-daily.dump
+must dc run --rm -T --no-deps --entrypoint mv backup "/backups/$daily" "/backups/$indexed_daily"
+must dc up -d backup
+wait_sql "SELECT name FROM backup.files WHERE name = '$indexed_daily' AND schema_version = '$head'"
+check_schema "$indexed_daily" "$head" "$head" -
+db_sql "SELECT count(*) FROM backup.jobs WHERE kind = 'manual'"
+[ "$(value)" = 0 ] || fail "passende back-up leidde tot een extra manual"
+
+begin "Een migratie bij stilstand verandert direct de lijst en levert bij start een passende manual"
+must dc stop backup
+db_sql "UPDATE public.alembic_version SET version_num = 'verify_start'"
+check_schema "$indexed_daily" "$head" verify_start version_mismatch
+must dc up -d backup
+wait_sql "SELECT file FROM backup.jobs WHERE kind = 'manual' AND status = 'succeeded'"
+other=$(value)
+check_schema "$other" verify_start verify_start -
+
+begin "Een versieovergang tijdens een lopende aanvraag levert in de volgende ronde één passende manual"
+# pg_dump heeft zijn snapshot genomen wanneer het tegen deze tabelvergrendeling wacht.
+dc exec -T -e PGAPPNAME=verify_backup_hold db sh -c '
+    exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+        -c "BEGIN; LOCK TABLE securities.securities IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(90)"
+' > /dev/null 2>&1 &
+holder=$!
+wait_sql "SELECT pid FROM pg_stat_activity WHERE application_name = 'verify_backup_hold' AND wait_event = 'PgSleep'"
+holder_db_pid=$(value)
+api "/api/v1/backups" --method POST
+expect_status 202
+wait_sql "SELECT j.id FROM backup.jobs j WHERE j.kind = 'manual' AND j.status = 'running'
+    AND EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = 'pg_dump' AND wait_event_type = 'Lock')"
+running_id=$(value)
+db_sql "UPDATE public.alembic_version SET version_num = 'verify_live'"
+db_sql "SELECT pg_terminate_backend($holder_db_pid)"
+wait "$holder" || :
+wait_sql "SELECT file FROM backup.jobs WHERE id > $running_id AND kind = 'manual' AND status = 'succeeded'"
+live=$(value)
+check_schema "$live" verify_live verify_live -
+db_sql "SELECT file FROM backup.jobs WHERE id = $running_id AND status = 'succeeded'"
+check_schema "$(value)" verify_start verify_live version_mismatch
+db_sql "SELECT string_agg(kind || ':' || status, ',' ORDER BY id) FROM backup.jobs WHERE id > $running_id"
+[ "$(value)" = "manual:succeeded" ] || fail "na de lopende aanvraag werd niet precies één manual gemaakt"
+db_sql "UPDATE public.alembic_version SET version_num = '$head'"
+
+begin "Rotatie per soort: 31 daily, 31 manual en 2 pre-restore, plus een vreemd bestand"
+must dc exec -T backup sh -c 'cd /backups && for d in $(seq 1 30); do
+    : >"aimm-202501$(printf %02d "$d")T000000Z-daily.dump"; done
+    for d in $(seq 1 27); do
+        : >"aimm-202501$(printf %02d "$d")T000000Z-manual.dump"; done
+    for d in 01 02; do
+        cp "$1" "aimm-202501${d}T000000Z-pre-restore.dump" || exit 1
+    done
+    : >aimm-20240101T000000Z-daily.dump.bak' sh "$indexed_daily"
 request_job ""
 case $job in "manual|succeeded|aimm-"*"-manual.dump") ;; *) fail "geen geslaagde handmatige back-up: $job" ;; esac
 backups
-[ "$(count_own)" -eq 30 ] || fail "na rotatie geen 30 eigen bestanden"
-grep -qx aimm-20250101T000000Z-daily.dump "$out" && fail "de oudste back-up is niet weggeroteerd"
-grep -qx aimm-20250102T000000Z-daily.dump "$out" || fail "een andere dan de oudste back-up is weggeroteerd"
+for backup_kind in daily manual; do
+    [ "$(own | grep -c -- "-$backup_kind\.dump$")" -eq 30 ] ||
+        fail "na rotatie geen 30 $backup_kind-bestanden"
+    grep -qx "aimm-20250101T000000Z-$backup_kind.dump" "$out" && fail "oudste $backup_kind is niet weg"
+    grep -qx "aimm-20250102T000000Z-$backup_kind.dump" "$out" || fail "oudste bewaarde $backup_kind ontbreekt"
+done
+[ "$(pre_restores)" -eq 2 ] || fail "pre-restore-reeks gewijzigd door rotatie"
 grep -qx aimm-20240101T000000Z-daily.dump.bak "$out" || fail "het vreemde bestand is verwijderd"
 
 begin "Herstel via de API, met eerst een back-up van de huidige stand"
@@ -295,7 +399,8 @@ backups
 pre=$(own | grep -- '-pre-restore\.dump$' | sort | tail -n 1)
 [ "$(pre_restores)" -eq $((pre_count + 1)) ] || fail "geen back-up van de stand vóór herstel"
 grep -qx "$chosen" "$out" || fail "de herstelde back-up $chosen is weg"
-[ "$(count_own)" -eq 30 ] || fail "na herstel geen 30 eigen bestanden"
+[ "$(own | grep -c -- '-daily\.dump$')" -eq 30 ] || fail "daily-reeks gewijzigd door herstel"
+[ "$(own | grep -c -- '-manual\.dump$')" -eq 30 ] || fail "manual-reeks gewijzigd door herstel"
 must dc exec -T backup sh -c "pg_restore --data-only --table=securities -f - /backups/$pre | grep -c 'Stand vóór herstel'"
 db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
 [ "$(value)" = "Stand van de back-up" ] || fail "na herstel niet de naam uit de back-up"
@@ -319,17 +424,12 @@ done
 say "Analytics-herstel: run en variant zijn gelijk en herhaalbaar"
 
 begin "Herstel van een back-up met een andere schemaversie: geweigerd vóór enige wijziging"
-# Een back-up met een oudere versie nabootsen: versie en naam tijdelijk anders.
-db_sql "UPDATE public.alembic_version SET version_num = '0002'"
-db_sql "UPDATE securities.securities SET name = 'Stand van de andere versie' WHERE id = '$security_id'"
-request_job ""
-other=$(printf '%s' "$job" | cut -d'|' -f3)
-db_sql "UPDATE public.alembic_version SET version_num = '$head'"
-db_sql "UPDATE securities.securities SET name = 'Stand van de back-up' WHERE id = '$security_id'"
+check_schema "$other" verify_start "$head" version_mismatch
 backups
 pre_count=$(pre_restores)
 request_job "/$other/restore"
 case $job in "restore|failed|$other") ;; *) fail "verwacht een geweigerd herstel: $job" ;; esac
+check_schema "$other" verify_start "$head" version_mismatch "andere schemaversie: back-up verify_start, database $head"
 db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
 [ "$(value)" = "Stand van de back-up" ] || fail "geweigerd herstel wijzigde de data"
 backups
@@ -337,13 +437,60 @@ backups
 db_sql "SELECT version_num FROM public.alembic_version"
 [ "$(value)" = "$head" ] || fail "schemaversie gewijzigd door een geweigerd herstel"
 
+begin "Onleesbare dumpversie en ontbrekende databaseversie blijven zichtbaar en blokkeren herstel"
+unreadable=aimm-20250102T000000Z-daily.dump
+check_schema "$unreadable" - "$head" backup_version_unknown
+request_job "/$unreadable/restore"
+[ "$job" = "restore|failed|$unreadable" ] || fail "verwacht weigering voor onleesbare dump: $job"
+check_schema "$unreadable" - "$head" backup_version_unknown "schemaversie van de back-up niet leesbaar"
+db_sql "SELECT version_num FROM public.alembic_version"
+[ "$(value)" = "$head" ] || fail "weigering van onleesbare dump wijzigde de databaseversie"
+db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
+[ "$(value)" = "Stand van de back-up" ] || fail "weigering van onleesbare dump wijzigde de data"
+backups
+[ "$(pre_restores)" -eq "$pre_count" ] || fail "weigering van onleesbare dump maakte een pre-restore"
+db_sql "ALTER TABLE public.alembic_version RENAME TO verify_alembic_version"
+check_schema "$chosen" "$head" - database_version_unknown
+check_schema "$unreadable" - - database_version_unknown
+request_job "/$chosen/restore"
+[ "$job" = "restore|failed|$chosen" ] || fail "verwacht weigering zonder databaseversie: $job"
+check_schema "$chosen" "$head" - database_version_unknown "schemaversie van de database niet leesbaar"
+db_sql "SELECT to_regclass('public.alembic_version') IS NULL, version_num FROM public.verify_alembic_version"
+[ "$(value)" = "t|$head" ] || fail "weigering wijzigde de opgeslagen versie"
+db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
+[ "$(value)" = "Stand van de back-up" ] || fail "weigering zonder databaseversie wijzigde de data"
+backups
+[ "$(pre_restores)" -eq "$pre_count" ] || fail "weigering zonder databaseversie maakte een pre-restore"
+check_schema "$chosen" "$head" - database_version_unknown
+db_sql "ALTER TABLE public.verify_alembic_version RENAME TO alembic_version"
+
+begin "Herstel de oudste van 30 passende pre-restore-back-ups voordat die wordt geroteerd"
+must dc exec -T backup sh -c 'cd /backups && for d in $(seq 1 29); do
+    cp "$1" "aimm-202501$(printf %02d "$d")T000000Z-pre-restore.dump" || exit 1
+done' sh "$chosen"
+backups
+[ "$(pre_restores)" -eq 30 ] || fail "verwacht vóór herstel 30 pre-restore-back-ups"
+prior_pre=$(pre_set)
+oldest_pre=$(printf '%s\n' "$prior_pre" | head -n 1)
+db_sql "UPDATE securities.securities SET name = 'Stand vóór herstel van oudste' WHERE id = '$security_id'"
+request_job "/$oldest_pre/restore"
+[ "$job" = "restore|succeeded|$oldest_pre" ] || fail "herstel van oudste pre-restore niet geslaagd: $job"
+check_pre_rotation
+db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
+[ "$(value)" = "Stand van de back-up" ] || fail "oudste pre-restore bracht de data niet terug"
+
 begin "Mislukt herstel (een afhankelijk object blokkeert) laat de database ongewijzigd"
 # Een geldige back-up met de juiste versie; een view op de tabel laat de DROP van
 # pg_restore --clean falen, midden in de transactie.
+backups
+[ "$(pre_restores)" -eq 30 ] || fail "verwacht vóór mislukt herstel 30 pre-restore-back-ups"
+prior_pre=$(pre_set)
 db_sql "CREATE VIEW public.verify_blokkade AS SELECT id FROM securities.securities"
 db_sql "UPDATE securities.securities SET name = 'Stand vóór mislukt herstel' WHERE id = '$security_id'"
 request_job "/$chosen/restore"
 case $job in "restore|failed|$chosen") ;; *) fail "verwacht een mislukt herstel: $job" ;; esac
+check_pre_rotation
+must dc exec -T backup sh -c "pg_restore --data-only --table=securities -f - /backups/$newest_pre | grep -c 'Stand vóór mislukt herstel'"
 db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
 [ "$(value)" = "Stand vóór mislukt herstel" ] || fail "mislukt herstel wijzigde de data"
 db_sql "SELECT count(*) FROM pg_views WHERE viewname = 'verify_blokkade'"

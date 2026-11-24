@@ -1177,11 +1177,13 @@ De dienst `backup` (`docker/backup.sh`, image `<project>-backup`, stage `backup`
 zodra hij draait. In de app opent **Beheer** het menu: **Back-up maken**, of bij een
 back-up **Herstellen** en daarna **Bevestig herstel**. De API legt alleen de aanvraag
 vast; de dienst voert hem binnen enkele seconden uit en het menu toont de uitkomst.
-Herstel weigert een back-up met een andere schemaversie (Alembic) dan de database; het
-menu toont dan `Niet hersteld: andere schemaversie: back-up <versie>, database <versie>`.
-Een bestand zonder leesbare schemaversie wordt ook geweigerd. Anders maakt herstel eerst
-een back-up van de huidige stand (`…-pre-restore.dump`) en loopt het in één transactie;
-mislukt het, dan blijft de database ongewijzigd.
+**Beheer** toont **schemaversie past** en **Herstellen** bij een passende dump.
+Bij verschillende of onleesbare versies toont het menu de versie van beide kanten,
+met **onbekend** waar nodig. De dienst controleert de versies opnieuw bij de aanvraag.
+Bij herstel bewaart hij eerst de huidige stand (`…-pre-restore.dump`) en zet hij de dump
+in één transactie terug. Mislukt het herstel, dan blijft de database ongewijzigd.
+Bij start en na een schemaversiewijziging maakt de dienst zo nodig een passende
+`manual`. De rotatie volgt het [back-upbeleid](project/aimm_techstack.md#back-up--vastgesteld).
 
 Na elke geslaagde dump kopieert de dienst de nog ontbrekende documenten uit het volume
 `documents` (alleen lezen) naar `documents/` in de bestemming, dus bij main naar
@@ -1217,6 +1219,85 @@ alleen voor aimm-dev`) en schrijft dus niet naar die map. De rotatie tot 30 doet
 capabilities, op de rootless agent-Engine dus als `pma-docker`: de map moet op de host
 bestaan en van `pma-docker` zijn (bijvoorbeeld `install -d -o pma-docker -g pma-docker
 -m 700 /srv/aimm-backups`). Na het zetten: `docker compose up -d backup`.
+
+### Kopie buiten de host
+
+Erwin richt op de Docker-host via PromptManagers `setup-agent-docker.sh` de timer
+`pma-aimm-backup-sync.timer` in. Die draait ieder uur de service
+`pma-aimm-backup-sync.service` met `rclone sync` van `/srv/aimm-backups` naar
+`gdrive:bu/lenovo-ubuntu/aimm`. De Drive-map is een spiegel van de hele map, inclusief
+`documents/`. Zodra rotatie een lokale dump verwijdert, verdwijnt die ook bij de
+volgende geslaagde sync.
+
+**Vervangende host.** Voer de systeemcommando's op de nieuwe host uit. Kies een verse
+back-upmap en stel `PMA_SETUP` in op het absolute pad naar `setup-agent-docker.sh`
+in de PromptManager-checkout. Voer het setupcommando vanuit die checkout uit.
+
+```sh
+BACKUP_DIR=/srv/aimm-backups
+MIRROR=gdrive:bu/lenovo-ubuntu/aimm
+TEMP_REMOTE="gdrive:bu/lenovo-ubuntu/aimm-herstel-tijdelijk-$(date -u +%Y%m%dT%H%M%SZ)"
+
+if systemctl cat pma-aimm-backup-sync.timer >/dev/null 2>&1; then
+    sudo systemctl stop pma-aimm-backup-sync.timer
+fi
+if systemctl cat pma-aimm-backup-sync.service >/dev/null 2>&1; then
+    sudo systemctl stop pma-aimm-backup-sync.service
+fi
+sudo env BACKUP_DIR="$BACKUP_DIR" BACKUP_REMOTE="$TEMP_REMOTE" bash "$PMA_SETUP"
+sudo systemctl stop pma-aimm-backup-sync.timer
+sudo systemctl stop pma-aimm-backup-sync.service
+sudo systemctl cat pma-aimm-backup-sync.service
+```
+
+Controleer dat de service het tijdelijke doel gebruikt. Stel `RCLONE_CONFIG` in op
+het absolute pad naar de rclone-configuratie met de `gdrive`-remote die de service
+gebruikt. Kopieer daarna de hele spiegel. Ga pas verder als `rclone check` exit 0
+geeft. Die controle vergelijkt de bestandsnamen in beide richtingen en leest de
+inhoud aan beide kanten, ook onder `documents/`. Noteer de dumpnamen uit de spiegel
+zodat je ze na het starten van de dienst kunt herkennen.
+
+```sh
+sudo install -d -m 700 -o pma-docker -g pma-docker "$BACKUP_DIR"
+sudo rclone --config "$RCLONE_CONFIG" copy "$MIRROR" "$BACKUP_DIR"
+sudo rclone --config "$RCLONE_CONFIG" check --download "$MIRROR" "$BACKUP_DIR"
+sudo rclone --config "$RCLONE_CONFIG" lsf --files-only "$MIRROR"
+sudo chown -R pma-docker:pma-docker "$BACKUP_DIR"
+```
+
+Gebruik in de AIMM-checkout de codeversie waarvan Alembic-head bij de te herstellen
+dump hoort. Herstel werkt binnen dezelfde schemaversie. Richt `.env` op de
+[agent-Engine](#bijwerken-na-een-merge-aimm-dev) in volgens [Installatie en start](#installatie-en-start) en zet
+daarin `COMPOSE_PROJECT_NAME=aimm-dev` en `AIMM_BACKUP_DIR` op het gekozen `BACKUP_DIR`.
+Gebruik dezelfde `POSTGRES_USER` als op de oude host. Bouw en migreer de lege database
+terwijl `backup` stilstaat. Het SQL-commando toont de versie waarmee je start.
+
+```sh
+docker compose build db api web backup
+docker compose up -d --wait db
+docker compose run --rm migrate
+docker compose exec -T db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT version_num FROM public.alembic_version"'
+docker compose up -d --wait api web
+docker compose up -d backup
+```
+
+Kies in **Beheer** een passende dump uit de genoteerde spiegelbestanden. Kies een
+andere dump dan de oudste `daily`. De eerste nieuwe `daily` kan die wegroteren.
+De dienst kan na de start ook dumps van de lege database hebben gemaakt. Gebruik
+de bestandsnaam uit de spiegel om die over te slaan. Kies **Herstellen** en
+**Bevestig herstel**. Gebruik bij een verloren documentvolume
+[Documentvolume verloren](#documenten-per-aandeel-f24). Maak zodra Beheer geslaagd
+herstel meldt via **Back-up maken** een nieuwe dump.
+
+Richt pas na de succesmelding van die nieuwe back-up de sync naar de echte spiegel
+in. Voer het setupcommando opnieuw vanuit de PromptManager-checkout uit. Tot dit
+moment blijft de echte spiegel beschikbaar als bron voor een nieuwe herstelpoging.
+
+```sh
+sudo env BACKUP_DIR="$BACKUP_DIR" BACKUP_REMOTE="$MIRROR" bash "$PMA_SETUP"
+sudo systemctl start pma-aimm-backup-sync.timer
+sudo systemctl start pma-aimm-backup-sync.service
+```
 
 ### Dependencies en lockfiles
 

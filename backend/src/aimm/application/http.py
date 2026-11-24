@@ -63,6 +63,7 @@ from aimm.backups.contracts import (
     BackupJobKind,
     BackupJobStatus,
     BackupNotFoundError,
+    BackupSchemaReason,
 )
 from aimm.equity_intelligence.contracts import (
     InvalidNoteError,
@@ -285,10 +286,23 @@ class BackupFileResponse(BaseModel):
     name: str
     created_at: datetime
     size_bytes: int
+    schema_version: str | None
+    database_schema_version: str | None
+    schema_matches: bool
+    schema_reason: BackupSchemaReason | None
 
     @classmethod
     def from_contract(cls, file: BackupFile) -> BackupFileResponse:
-        return cls(name=file.name, created_at=file.created_at, size_bytes=file.size_bytes)
+        reason = file.schema_reason
+        return cls(
+            name=file.name,
+            created_at=file.created_at,
+            size_bytes=file.size_bytes,
+            schema_version=file.schema_version,
+            database_schema_version=file.database_schema_version,
+            schema_matches=reason is None,
+            schema_reason=reason,
+        )
 
 
 class BackupJobResponse(BaseModel):
