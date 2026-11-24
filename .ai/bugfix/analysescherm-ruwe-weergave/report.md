@@ -1,4 +1,4 @@
-# Analysescherm toont ruwe sleutels, ongelijke mintekens en kₑ zonder label
+# Analysescherm toont ruwe sleutels en opent een analyse buiten beeld
 
 **Status:** open
 **Vastgelegd:** 24 november 2026 (besluit Erwin na de schermcontrole van Loop #192)
@@ -29,6 +29,10 @@ Gezien in tabblad Analyse van het Ahold-dossier (margevariant, nr. 2) en het USD
    K(q), V0 en P[H].
 7. **kₑ zonder label:** de kopregel zegt "q 10% eigen rendementseis" maar alleen "kₑ 5,97%".
    Resultaat 4 eist dat de labels zeggen dat kₑ de kapitaalkosten zijn.
+8. **Een gekozen analyse opent buiten beeld.** Erwin klikte in aimm-dev op een van de acht
+   analyses en zag niets gebeuren. Het detail verschijnt onder de lijst van acht rijen; hij
+   moest omlaag scrollen om het te vinden. Op 375 px staat het detail onder acht gestapelde
+   lijstitems.
 
 ## Oorzaak
 
@@ -41,6 +45,10 @@ Gezien in tabblad Analyse van het Ahold-dossier (margevariant, nr. 2) en het USD
 - 6: geldbedragen gaan via `formatAmount` (`frontend/src/components/ui.tsx`, regel 121). Die
   gebruikt `toLocaleString` en geeft een koppelteken. `formatPercent` zet de min om naar `−`.
 - 7: de kopregel (`security-analyses.tsx`, regel 254) heeft geen label na kₑ.
+- 8: `SecurityAnalyses` zet het detail na `AnalysisList` (`security-analyses.tsx`, regels
+  400–401). De klikhandler `follow` in `security-dossier.tsx` (regels 146–156) roept
+  `preventDefault` aan en zet alleen de hash. Blijft het onderdeel gelijk, zoals bij een
+  analyse binnen Analyse, dan volgt geen focus en geen scroll.
 
 ## Gewenst gedrag
 
@@ -55,6 +63,8 @@ Gezien in tabblad Analyse van het Ahold-dossier (margevariant, nr. 2) en het USD
   ("Negatief").
 - Een negatief bedrag staat met hetzelfde minteken als een percentage.
 - De kopregel zegt "kₑ 5,97% kapitaalkosten".
+- Na het kiezen van een analyse staat de kop van het detail bovenaan in beeld en heeft hij de
+  focus. Herladen en Terug brengen het detail ook in beeld. De lijst blijft erboven staan.
 
 `toon` blijft letterlijk gelijk. Alleen de weergave op het scherm vertaalt.
 
@@ -70,7 +80,8 @@ punten 2–5 en blijft alleen het label uit 1, 6 en 7.
 1. `sh scripts/verify-ahold-keten-live.sh --keep` eindigt met exit 0. In het gemelde
    Ahold-dossier tonen nr. 2 en het USD-dossier nr. 1 geen van de sleutels uit Symptoom 1–5.
    Het effect van nr. 2 toont "−4,39 EUR" en "−4,29 pp", en de kopregel "kₑ 5,97%
-   kapitaalkosten".
+   kapitaalkosten". Een klik op nr. 2 in de lijst brengt de kop "Analyse nr. 2" bovenaan in
+   beeld met de focus erop, op 1280 en 375 px; Terug doet dat voor de vorige keuze.
 2. `aimm analyse toon` van nr. 2 is byte-gelijk aan die op `94e625c`.
 3. `sh scripts/check.sh` slaagt. De frontend heeft geen eigen testsuite; punt 1 is het bewijs
    op het scherm.
