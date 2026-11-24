@@ -47,17 +47,16 @@ Bouw:
    [Techstack → Back-up](../../../project/aimm_techstack.md#back-up--vastgesteld), de eigenaar
    van het beleid. Beheer krijgt dezelfde regel in de bestaande menutekst. F2.5 in het
    [plan van aanpak](../../../project/aimm_plan_van_aanpak.md) en de bestaande rotatiezin in de
-   [README](../../../README.md#back-up-en-herstel) verwijzen naar die bron. De README beschrijft
-   de bestemming buiten de host, de uurlijkse spiegeling inclusief rotatie en wie die inricht.
-   Ze geeft commando's om op een vervangende host de timer en een lopende sync zo nodig te
-   stoppen, de volledige Drive-spiegel inclusief `documents/` in de back-upmap van `pma-docker`
-   terug te zetten en de inhoud tegen Drive te controleren. Schakel de timer pas na die controle
-   in. Wacht ook met inrichting die de timer inschakelt. De README beschrijft hoe Erwin de
-   Alembic-versie van de dump uitleest, een AIMM-release met die versie kiest en een lege
-   database op die versie gereedmaakt vóór herstel in Beheer. Voor dit herstel gebruikt de
-   oudere dienst het bestaande Compose-volume `backups` buiten de spiegel. Erwin kopieert
-   vooraf alleen de gekozen dump naar dat volume. Bij documentverlies verwijst de README
-   naar het bestaande herstelpad. Werk de afhandeling van F3 in de evaluatie bij.
+   [README](../../../README.md#back-up-en-herstel) verwijzen naar die bron. Werk de afhandeling
+   van F3 in de evaluatie bij.
+5. **Kopie buiten de host.** De README beschrijft de bestemming buiten de host, de uurlijkse
+   spiegeling inclusief rotatie en wie die inricht. Ze geeft commando's om op een vervangende
+   host de timer en een lopende sync zo nodig te stoppen, de volledige Drive-spiegel inclusief
+   `documents/` in de back-upmap van `pma-docker` terug te zetten en de inhoud tegen Drive te
+   controleren. Schakel de timer pas na die controle in. Wacht ook met inrichting die de timer
+   inschakelt. Daarna herstelt Erwin een passende dump via Beheer. Bij documentverlies verwijst
+   de README naar het bestaande herstelpad. Herstel van een dump met een andere schemaversie
+   valt buiten deze opdracht; zie [herstel van een oudere dump](../herstel-oudere-dump/spec.md).
 
 ## Meetbare acceptatie
 
@@ -85,9 +84,8 @@ Bouw:
 Beheer laat zonder uitleg zien welke back-ups passen en waarom de andere niet passen
 ([UI-regels](../../../.claude/rules/ui.md)). Bij een onbekende databaseversie ontbreekt de
 herstelknop bij elk bestand. Met alleen de README kan Erwin op een vervangende host de spiegel
-veilig terughalen en een dump van Drive via Beheer herstellen. Dat lukt ook met een dump van
-vóór de laatste migratie die bij de eerste rotatie van de oudere dienst uit de volle spiegel
-zou verdwijnen. De techstack, F2.5, de README, de menutekst en de timer zijn consistent.
+veilig terughalen en een passende dump van Drive via Beheer herstellen. De techstack, F2.5,
+de README, de menutekst en de timer zijn consistent.
 
 ## Beschermde invarianten
 
