@@ -11,7 +11,9 @@ wijzigt geen run en doet geen webrequest.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 **Geraakt:** Analytics (adapter: runs per effect), Application (use-case, HTTP, CLI `toon`),
 frontend (nieuw dossiertabblad), twee verify-scripts. Rekenkern, Evidence en Securities niet.
-**Specreview:** ronde 1 (AS-01 tot en met AS-09) verwerkt.
+**Specreview:** ronde 1 (AS-01 tot en met AS-09) en de ontwerpreview in het canvas
+["Analysescherm review"](https://claude.ai/artifact/EGwYD2gvhDq45JFg1HA6tp) (R1–R7) en een
+beleggersreview van dat ontwerp verwerkt.
 
 ## Resultaat
 
@@ -23,26 +25,50 @@ frontend (nieuw dossiertabblad), twee verify-scripts. Rekenkern, Evidence en Sec
    dat een oudere versie mist, heet "niet in deze versie" en krijgt geen status of waarde.
    Een K(q) of K_s met een status anders dan bruikbaar draagt geen waarde. Het verschil is
    nieuw min oud en bestaat alleen bij twee getallen. `aimm analyse toon` rendert die projectie.
+   Daarnaast levert de projectie per scenario het opgeslagen gewicht en de kernaannames:
+   omzetgroei en EBIT-marge per jaar, terminale groei en verkoopaanname. `toon` drukt die
+   niet af, want de gewogen uitkomst is zonder gewichten niet te controleren.
 2. **Runs per effect.** De Analytics-adapter geeft de runs van één effect, nieuwste eerst; een
-   tweede use-case maakt daar een lijst van met per run tijdstip, snapshotpeildatum, P0 met
-   koersdatum, q, gewogen K(q) en IRR (volgens punt 1) en de ouderrun.
+   tweede use-case maakt daar een lijst van met per run een volgnummer binnen het effect (oudste
+   1), tijdstip, snapshotpeildatum, P0 met koersdatum, q, verkoopmethode, gewogen K(q) en IRR
+   (volgens punt 1), of q bij P0 gehaald is (ja bij een bruikbare K(q) van minstens P0, nee
+   daaronder, anders de status van K(q)), en bij een variant het volgnummer van de ouder en de gewijzigde aannames (scenario en
+   aanname, zonder jaar). Het tijdstip alleen onderscheidt runs niet: een script maakt er
+   meerdere in één minuut.
 3. **API**, met de toegang en het patroon van de Snapshots-router:
    `GET /api/v1/securities/{security_id}/analyses` en `GET …/analyses/{run_id}`. Zonder
    ontgrendeling 401; onbekend effect, onbekende run of een run van een ander effect 404.
    Decimal-waarden zonder precisieverlies, volgens de bestaande conventie van de API;
    frontendtypen uit OpenAPI.
 4. **Tabblad Analyse** in het dossier, na Snapshots, volgens de [UI-regels](../../../.claude/rules/ui.md):
-   - lijst: tijdstip, snapshotpeildatum, P0, q, K(q) en IRR; een variant noemt haar ouder; zonder
-     analyses een leeg blok dat zegt dat analyses via de CLI ontstaan;
-   - één analyse: alles uit punt 1, met q en rekenversie in de kop. Bij gewijzigde invoer
+   - lijst: de velden uit punt 2 zonder koersdatum; een variant noemt het volgnummer van haar
+     ouder en haar gewijzigde aannames; zonder analyses een leeg blok dat zegt dat analyses
+     via de CLI ontstaan;
+   - één analyse: alles uit punt 1, met q en methode in de kop; de labels zeggen dat q de eigen
+     rendementseis is en kₑ de kapitaalkosten. Bovenaan staat "Uitkomst bij P0" met K(q), P0,
+     IRR, stressverlies en de omslagmultiple naast de EV/EBITDA bij P0 en de historische
+     bandbreedte; daarna variant, scenario's met gewicht en kernaannames, de P/FCFE-toets,
+     de omgekeerde toets in zinnen in plaats van JSON, en de multiples. Een getal staat één
+     keer. Ingeklapt staan reken- en contractversie, kₑ-zoekinterval, jaar-H-brug, de
+     multiples van P[H] en de openingsposten. In het effect vat één regel de scenario's
+     zonder verschil samen ("ongewijzigd, verschil 0"). Een invoerpad staat als "scenario · aanname · jaar" met Nederlandse
+     namen via `conceptName`, herkomst als "bron · datum · vindplaats". Bij gewijzigde invoer
      staat per zijde de opgeslagen herkomst of reden, of een melding dat die ontbreekt.
      Een maat met een andere status dan bruikbaar toont status en reden en behoudt haar
-     eventuele getal uit `toon`, ook bij "conditioneel". Voor K(q) en K_s geldt punt 1;
-   - het adres wijst de gekozen analyse aan. Herladen behoudt de selectie, Terug herstelt
-     de selectie uit het vorige adres. Een onbekende run houdt het tabblad open met een melding;
-   - het scherm rekent niets; afronding alleen met de bestaande formatteerfuncties.
-5. **Woordenlijst** in `ui.md`: *analyse* (een opgeslagen run) en *variant* (een analyse
-   afgeleid van een andere, met gewijzigde invoer en reden).
+     eventuele getal uit `toon`, ook bij "conditioneel". Een reden staat letterlijk zoals in
+     `toon`, als uitgelezen tekst. Voor K(q) en K_s geldt punt 1;
+   - het adres is `#analyse/<run-id>`; `partOf` herkent het onderdeel vóór de slash. Herladen
+     behoudt de selectie, Terug herstelt de selectie uit het vorige adres. Een onbekende run
+     houdt het tabblad open met een melding;
+   - het scherm rekent niets; afronding alleen met de formatteerfuncties uit `ui.tsx`,
+     aangevuld met `formatPercent` en `formatMultiple`, die alleen schalen voor weergave. Een
+     verschil tussen twee percentages staat in procentpunt ("−4,28 pp").
+5. **`ui.md`**: in de woordenlijst *analyse* (een opgeslagen run) en *variant* (een analyse
+   afgeleid van een andere, met gewijzigde invoer en reden); in de badgetabel `badge-ok` voor
+   q gehaald, `badge-warn` voor q niet gehaald, conditioneel en geen oplossing in het
+   interval, `badge-neutral` voor niet van
+   toepassing ("niet in deze versie" is gewone tekst); Analyse bij de begripsnamen; de twee
+   nieuwe formatteerfuncties.
 6. **Live-proef** `scripts/verify-ahold-keten-live.sh`: na de bestaande stappen vergelijkt het
    script de API met `toon` (Meetbare acceptatie 4). Met `--keep` start het daarna `web`,
    controleert dat het dossier geserveerd wordt en bewaart het project, zoals
@@ -110,14 +136,15 @@ vergelijken (alleen variant tegen ouder).
 2. Open die URL, ontgrendel met de `AIMM_API_KEY` uit het gemelde env-bestand en open tabblad
    Analyse. Vergelijk de lijstvelden uit Resultaat 4 voor de ouderrun en de margevariant met
    de API-lijst. Open eerst de ouderrun en daarna de margevariant. Vergelijk voor beide alle
-   onderdelen uit Resultaat 1 met `toon` van die run in het log, met de gebruikelijke
-   afronding voor weergave. Verwacht q 10% en bij de variant alleen de gewijzigde EBIT-marge
+   onderdelen uit Resultaat 1 met `toon` van die run in het log, en gewichten en kernaannames
+   met de API, met de gebruikelijke afronding voor weergave. Verwacht q 10% en bij de variant alleen de gewijzigde EBIT-marge
    van de basis (één aanname, meerdere jaarpaden), met reden en effect. Controleer bij het
-   effect exact nul voor V0 van het scenario Negatief en het minteken bij het verschil in K(q),
+   effect exact nul voor V0 van het scenario Negatief (in de regel "ongewijzigd") en het minteken bij het verschil in K(q),
    met de ongeronde verschillen uit hetzelfde log als referentie.
 3. Herlaad de variant en ga Terug. Verwacht eerst dezelfde variant, daarna de ouderrun. Open
    vervolgens de EV/EBITDA-variant van 6,36× uit dezelfde proef en vergelijk de numerieke
-   omslagmultiples met haar `toon`-uitvoer, met dezelfde afronding.
+   omslagmultiples met haar `toon`-uitvoer, met dezelfde afronding. Verwacht in de lijst bij
+   deze variant "q niet gehaald" en bij de ouderrun "q gehaald".
 4. Maak screenshots van lijst en variant op 1280 en 375 px, licht en donker, en meet op 375 px
    `scrollWidth` tegen `innerWidth`. Verwacht: geen overloop. Open een Ahold-adres met een
    onbekende run-ID en verwacht de melding binnen Analyse. Maak via Nieuw aandeel een tweede
