@@ -683,6 +683,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Analyses */
+        get: operations["list_analyses_api_v1_securities__security_id__analyses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/analyses/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Analysis */
+        get: operations["get_analysis_api_v1_securities__security_id__analyses__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/notes/search": {
         parameters: {
             query?: never;
@@ -796,6 +830,139 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Aannamepad */
+        Aannamepad: {
+            /** Scenario */
+            scenario: string | null;
+            /** Aanname */
+            aanname: string;
+            /** Jaar */
+            jaar: number | null;
+        };
+        /** Analyse */
+        Analyse: {
+            samenvatting: components["schemas"]["AnalyseSamenvatting"];
+            /**
+             * Effect Id
+             * Format: uuid
+             */
+            effect_id: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /** Ouder Id */
+            ouder_id: string | null;
+            /** Rekenversie */
+            rekenversie: number;
+            /** Contractversie */
+            contractversie: string;
+            methode: components["schemas"]["AnalyseDocument"];
+            /** H */
+            h: number;
+            /** N */
+            n: number;
+            /** Eigenvermogenskosten */
+            eigenvermogenskosten: string;
+            p0_bron: components["schemas"]["AnalyseDocument"];
+            opening: components["schemas"]["AnalyseDocument"];
+            openingsherkomst: components["schemas"]["AnalyseDocument"];
+            omgekeerde_toets: components["schemas"]["AnalyseDocument"];
+            gewogen_omslagmultiple: components["schemas"]["AnalyseDocument"] | null;
+            /** Gewogen Multiplemaat */
+            gewogen_multiplemaat: string | null;
+            omslag_k_e: components["schemas"]["AnalyseDocument"] | null;
+            k_e_zoekinterval: components["schemas"]["AnalyseDocument"] | null;
+            k_e_zoekinterval_bron: components["schemas"]["AnalyseDocument"] | null;
+            stress: components["schemas"]["AnalyseDocument"] | null;
+            p_fcfe_toets: components["schemas"]["AnalyseDocument"] | null;
+            /** Scenarios */
+            scenarios: components["schemas"]["AnalyseScenario"][];
+            multiples: components["schemas"]["AnalyseMultiples"];
+            /** Invoerverschillen */
+            invoerverschillen: components["schemas"]["Invoerverschil"][];
+            /** Effect */
+            effect: components["schemas"]["VariantEffect"][];
+        };
+        AnalyseDocument: {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** AnalyseMultiples */
+        AnalyseMultiples: {
+            /** Historie */
+            historie: components["schemas"]["HistorischMultiple"][];
+            kw_band: components["schemas"]["AnalyseDocument"];
+            ev_band: components["schemas"]["AnalyseDocument"];
+            /** Laatste Jaar */
+            laatste_jaar: string | null;
+            bij_p0: components["schemas"]["AnalyseDocument"];
+            op_h: components["schemas"]["AnalyseDocument"];
+        };
+        /** AnalyseSamenvatting */
+        AnalyseSamenvatting: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nummer */
+            nummer: number;
+            /**
+             * Tijdstip
+             * Format: date-time
+             */
+            tijdstip: string;
+            /**
+             * Snapshot Peildatum
+             * Format: date
+             */
+            snapshot_peildatum: string;
+            /**
+             * Koersdatum
+             * Format: date
+             */
+            koersdatum: string;
+            /** P0 */
+            p0: string;
+            /** Valuta */
+            valuta: string | null;
+            /** Q */
+            q: string;
+            /** Verkoopmethode */
+            verkoopmethode: string | null;
+            koopgrens: components["schemas"]["AnalyseDocument"];
+            irr: components["schemas"]["AnalyseDocument"];
+            /** Q Bij P0 */
+            q_bij_p0: string;
+            /** Ouder Nummer */
+            ouder_nummer: number | null;
+            /** Gewijzigde Aannames */
+            gewijzigde_aannames: components["schemas"]["Aannamepad"][];
+        };
+        /** AnalyseScenario */
+        AnalyseScenario: {
+            /** Rol */
+            rol: string;
+            /** Gewicht */
+            gewicht: string | null;
+            v0: components["schemas"]["AnalyseDocument"];
+            p_h: components["schemas"]["AnalyseDocument"];
+            modelprijs: components["schemas"]["AnalyseDocument"];
+            irr: components["schemas"]["AnalyseDocument"];
+            koopgrens: components["schemas"]["AnalyseDocument"];
+            langetermijnrendement: components["schemas"]["AnalyseDocument"];
+            indexvergelijking: components["schemas"]["AnalyseDocument"];
+            gekozen_verkoop: components["schemas"]["AnalyseDocument"] | null;
+            verkoopaanname: components["schemas"]["AnalyseDocument"] | null;
+            /** Verkoopsoort */
+            verkoopsoort: string | null;
+            omslagmultiple: components["schemas"]["AnalyseDocument"] | null;
+            /** Multiplemaat */
+            multiplemaat: string | null;
+            horizonbrug: components["schemas"]["AnalyseDocument"] | null;
+        };
+        AnalyseWaarde: components["schemas"]["JsonValue"];
         /** BackupFileResponse */
         BackupFileResponse: {
             /** Name */
@@ -1646,6 +1813,13 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** HistorischMultiple */
+        HistorischMultiple: {
+            /** Jaar */
+            jaar: string;
+            koers: components["schemas"]["AnalyseDocument"] | null;
+            multiples: components["schemas"]["AnalyseDocument"];
+        };
         /**
          * IdentityCandidate
          * @description Eén onderneming uit het register, met de twee controles van de rapportagebron.
@@ -1737,6 +1911,14 @@ export interface components {
             name: string;
             /** Listings */
             listings: components["schemas"]["ListingProposal"][];
+        };
+        /** Invoerverschil */
+        Invoerverschil: {
+            /** Pad */
+            pad: string;
+            aannamepad: components["schemas"]["Aannamepad"];
+            oud: components["schemas"]["AnalyseWaarde"];
+            nieuw: components["schemas"]["AnalyseWaarde"];
         };
         JsonValue: unknown;
         /**
@@ -2796,6 +2978,16 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VariantEffect */
+        VariantEffect: {
+            /** Maat */
+            maat: string;
+            /** Rol */
+            rol: string | null;
+            uitkomst: components["schemas"]["AnalyseDocument"];
+            /** Ongewijzigd */
+            ongewijzigd: boolean;
         };
         /** WithdrawalRequest */
         WithdrawalRequest: {
@@ -5057,6 +5249,111 @@ export interface operations {
                 content?: never;
             };
             /** @description Onbekend effect of snapshot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_analyses_api_v1_securities__security_id__analyses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyseSamenvatting"][];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of analyse */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_analysis_api_v1_securities__security_id__analyses__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analyse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of analyse */
             404: {
                 headers: {
                     [name: string]: unknown;

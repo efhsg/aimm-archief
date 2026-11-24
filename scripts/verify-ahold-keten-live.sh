@@ -1,7 +1,12 @@
 #!/bin/sh
 # Ahold door de analyseketen in een leeg wegwerpproject.
-# Start vanuit de runworktree met sh scripts/verify-ahold-keten-live.sh.
+# Start vanuit de runworktree met sh scripts/verify-ahold-keten-live.sh [--keep].
 set -eu
+case "${1:-}" in
+    "") mode=run ;;
+    --keep) mode=keep; shift ;;
+    *) exit 2 ;;
+esac
 [ "$#" -eq 0 ] || exit 2
 worktree_env=$(dirname "$0")/../.env
 eodhd_key=$(sed -n 's/^EODHD_API_KEY=//p' "$worktree_env" | tail -n 1)
@@ -21,6 +26,7 @@ source_commit start
 begin "Lege database en API"
 create_project
 must dc build db api
+[ "$mode" != keep ] || must dc build web
 must dc up -d --wait db
 must dc run --rm -T migrate
 must dc up -d --wait api
@@ -38,6 +44,17 @@ def request(path="", data=None):
     with urllib.request.urlopen(req, timeout=180) as answer:
         return json.load(answer)
 
+if sys.argv[1:] == ["usd"]:
+    security = request(data={
+        "company_name": "USD-proefdossier", "name": "USD-proefdossier",
+        "isin": "US0378331005", "share_class": "Gewoon", "listings": [{
+            "exchange": "XNAS", "symbol": "AAPL", "currency": "USD", "quote_unit": "1",
+            "provider_identifiers": [
+                {"provider": "eodhd", "code": "AAPL.US", "valid_from": "2020-01-01"}],
+        }],
+    })
+    print(security["id"])
+    sys.exit(0)
 if len(sys.argv) == 1:
     security = request(data={
         "company_name": "Koninklijke Ahold Delhaize N.V.", "name": "Ahold Delhaize",
@@ -78,6 +95,10 @@ elif command == "document":
         time.sleep(5)
     else:
         sys.exit("Documentlezing overschreed 900 seconden: " + url)
+elif command == "usd-snapshot":
+    print(request("/snapshots", {"reference_date": "2026-11-03"})["id"])
+elif command == "analyse":
+    print(json.dumps(request("/analyses/" + sys.argv[3])))
 elif command == "snapshot":
     rows = request("/confirmation")["rows"]
     pension = next((r for r in rows if r["concept"] == "pensioenverplichtingen"
@@ -345,6 +366,7 @@ verkoopvariant stress "$ev_id"
 stress_id=$vr_id
 verkoopvariant rente "$stress_id"
 verkoopvariant fcfe "$run_id"
+fcfe_id=$vr_id
 
 begin "Gewogen omslagpunten ongerond terugvullen via de CLI"
 verkoopvariant terug-multiple "$stress_id" "$scratch/stress.json"
@@ -398,5 +420,198 @@ db_sql 'SELECT count(*) FROM analytics.runs'
 [ "$(cat "$out")" = 8 ] || fail "verwacht precies acht runs inclusief varianten en terugrekeningen"
 db_sql "$counts"
 [ "$(cat "$out")" = "$before" ] || fail "aantal Evidence-imports of leveringen veranderd"
+
+begin "API en toon exact vergelijken voor ouder en margevariant"
+compare_analysis() {
+    {
+        cat "$scratch/api-$1.json"
+        cat "$scratch/toon-$1.txt"
+    } | dc exec -T api python -c '
+import json, sys
+from decimal import Decimal
+
+api = json.loads(sys.stdin.readline())
+regels = sys.stdin.read().splitlines()
+decoder = json.JSONDecoder(parse_float=Decimal, parse_int=Decimal)
+
+def exact(label, opgeslagen, getoond):
+    if isinstance(getoond, Decimal):
+        gelijk = Decimal(opgeslagen) == getoond
+    elif isinstance(getoond, dict):
+        gelijk = opgeslagen.keys() == getoond.keys()
+        for key in getoond:
+            exact(label + "." + key, opgeslagen[key], getoond[key])
+    elif isinstance(getoond, list):
+        gelijk = len(opgeslagen) == len(getoond)
+        for a, b in zip(opgeslagen, getoond, strict=True):
+            exact(label, a, b)
+    else:
+        gelijk = opgeslagen == getoond
+    assert gelijk, (label, opgeslagen, getoond)
+
+def lees(tekst):
+    return decoder.raw_decode(tekst)[0]
+
+def toets(prefix, opgeslagen, bron=regels):
+    regel = next(regel.removeprefix(prefix) for regel in bron if regel.startswith(prefix))
+    exact(prefix.strip(), opgeslagen, lees(regel))
+    print(prefix.strip(), regel)
+
+toets("Gewogen koopgrens K(q) ", api["samenvatting"]["koopgrens"])
+toets("Gewogen IRR ", api["samenvatting"]["irr"])
+stress = api["stress"]
+toets("Stresspad " + stress["rol"] + " · verlies bij P0 ", stress["verlies_p0"])
+toets("Stressverlies bij K(q) ", stress["verlies_koopgrens"])
+for scenario in api["scenarios"]:
+    offset = regels.index("Scenario " + scenario["rol"])
+    blok = regels[offset + 1:offset + 8]
+    toets("  V0 ", scenario["v0"], blok)
+    toets("P[H] ", scenario["p_h"], blok[0].split(" · ", 1)[1:])
+    toets("  Verkoop op H ", scenario["gekozen_verkoop"], blok)
+    toets("  K_s ", scenario["koopgrens"], blok)
+multiples = api["multiples"]
+toets("Bandbreedte EV/EBITDA ", multiples["ev_band"])
+toets("Multiples bij P0 op boekjaar " + multiples["laatste_jaar"] + " ", multiples["bij_p0"])
+if api["ouder_id"]:
+    assert "Ouderrun " + api["ouder_id"] in regels
+    begin = regels.index("Gewijzigde opgeloste invoer") + 1
+    einde = regels.index("Effect van de variant")
+    for verschil, regel in zip(api["invoerverschillen"], regels[begin:einde], strict=True):
+        prefix = "  " + verschil["pad"] + " · oud "
+        assert regel.startswith(prefix), regel
+        oud, lengte = decoder.raw_decode(regel.removeprefix(prefix))
+        nieuw = lees(regel[len(prefix) + lengte:].removeprefix(" · nieuw "))
+        exact(verschil["pad"] + " oud", verschil["oud"], oud)
+        exact(verschil["pad"] + " nieuw", verschil["nieuw"], nieuw)
+        print(regel)
+    assert len(api["effect"]) == len(regels[einde + 1:])
+    for effect in api["effect"]:
+        rol, maat = effect["rol"], effect["maat"]
+        label = f"{rol} {maat}" if rol else ("Gewogen IRR" if maat == "IRR" else "Gewogen koopgrens K(q)")
+        toets("  " + label + " ", effect["uitkomst"], regels[einde + 1:])
+print("API gelijk aan toon vóór weergaveafronding", api["samenvatting"]["id"])
+'
+}
+for id in "$run_id" "$variant_id"; do
+    must dc exec -T api aimm analyse toon "$id"
+    cp "$out" "$scratch/toon-$id.txt"
+    must call_api "$security_id" analyse "$id"
+    cp "$out" "$scratch/api-$id.json"
+    must compare_analysis "$id"
+done
+
+if [ "$mode" = keep ]; then
+    begin "USD-proefdossier voor oudere, geblokkeerde en conditionele analyses"
+    must call_api usd
+    usd_security=$(cat "$out")
+    must call_api "$usd_security" usd-snapshot
+    usd_snapshot=$(cat "$out")
+    usd_inputs() {
+        dc exec -T api python -c '
+import json, sys
+data = json.load(sys.stdin)
+data["opening"]["cash"]["waarde"] = "25"
+for scenario in data["scenarios"]:
+    scenario["bufferpad"] = ["25", "30", "30", "30"]
+    scenario["jaren"][0]["cashcorrectie"] = "35"
+match sys.argv[1]:
+    case "krediet":
+        data["beslissende_lacunes"] = {
+            "waarde": ["Kredietvoorwaarden ontbreken"], "reden": "Convenanten opvragen",
+        }
+    case "buffer":
+        for scenario in data["scenarios"]:
+            scenario["bufferpad"][0] = {
+                "waarde": "30", "reden": "Openingsbuffer verhogen; herstel in jaar 1.",
+            }
+    case "koers":
+        data["p0"] = {
+            "waarde": {"snapshot": "slotkoers", "datum": "2026-11-03"},
+            "reden": "USD-slotkoers uit het nieuwe snapshot gebruiken.",
+        }
+json.dump(data, sys.stdout)
+' "$1" <"$root/backend/tests/fixtures/analytics-aannamebestand.json" >"$scratch/usd-$1.json"
+    }
+    for proef in ouder krediet buffer koers; do
+        must usd_inputs "$proef"
+    done
+    must analyse_stdin "$scratch/usd-ouder.json" run --effect "$usd_security" --snapshot "$usd_snapshot"
+    usd_ouder=$(awk '/^Run / {print $2}' "$out")
+    must analyse_stdin "$scratch/usd-krediet.json" variant "$usd_ouder"
+    usd_krediet=$(awk '/^Run / {print $2}' "$out")
+    must analyse_stdin "$scratch/usd-buffer.json" variant "$usd_ouder"
+    usd_buffer=$(awk '/^Run / {print $2}' "$out")
+
+    laad_slotkoers() {
+        python3 - "$root/backend/tests/test_evidence_integration.py" <<'PY' |
+import ast
+import pathlib
+import sys
+
+fixture = ast.parse(pathlib.Path(sys.argv[1]).read_text())
+for node in fixture.body:
+    if isinstance(node, ast.Assign) and any(
+        isinstance(target, ast.Name) and target.id == "_EOD" for target in node.targets
+    ):
+        sys.stdout.buffer.write(ast.literal_eval(node.value))
+        break
+else:
+    sys.exit("FakeEodhd-slotkoers ontbreekt")
+PY
+        dc exec -T api python -c '
+import sys
+from datetime import UTC, datetime
+from uuid import UUID
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.use_cases import import_eodhd
+from aimm.evidence.adapters.eodhd import EodhdClient
+
+payload = sys.stdin.buffer.read()
+runtime = Runtime(load_settings())
+try:
+    result = import_eodhd(runtime.securities, runtime.evidence, runtime.import_lock,
+        EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (200, payload)),
+        security_id=UUID(sys.argv[1]), dataset="eod", force=True,
+        now=datetime(2026, 11, 3, 12, tzinfo=UTC))
+    assert result.record and result.record.outcome == "published", result
+finally:
+    runtime.dispose()
+' "$usd_security"
+    }
+    must laad_slotkoers
+    must call_api "$usd_security" usd-snapshot
+    usd_nieuw_snapshot=$(cat "$out")
+    [ "$usd_snapshot" != "$usd_nieuw_snapshot" ] || fail "USD-snapshot bevat geen nieuwe koers"
+    must analyse_stdin "$scratch/usd-koers.json" variant "$usd_ouder" --snapshot "$usd_nieuw_snapshot"
+    usd_koers=$(awk '/^Run / {print $2}' "$out")
+    db_sql "UPDATE analytics.runs SET calculation_version = 2, contract_version = '2.0',
+        output = jsonb_set(output - 'gewogen_omslagmultiple' - 'omslag_k_e',
+            '{scenarios}', (SELECT jsonb_agg(scenario - 'omslagmultiple' - 'horizonbrug'
+            ORDER BY positie) FROM jsonb_array_elements(output->'scenarios')
+            WITH ORDINALITY AS s(scenario, positie)))
+        WHERE id = '$usd_ouder' AND security_id = '$usd_security'"
+    expect "UPDATE 1"
+    for id in "$usd_ouder" "$usd_krediet" "$usd_buffer" "$usd_koers"; do
+        must dc exec -T api aimm analyse toon "$id"
+    done
+
+    begin "Dossiers serveren met web"
+    must dc up -d --wait web
+    for id in "$security_id" "$usd_security"; do
+        must dc exec -T web node -e "fetch('http://127.0.0.1:3000/aandelen/$id').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+    done
+fi
+
 source_commit end
 say "VERIFICATIE GESLAAGD"
+if [ "$mode" = keep ]; then
+    say "Ahold-dossier: $origin/aandelen/$security_id#analyse"
+    say "Ahold-runs: ouder $run_id, marge $variant_id, EV/EBITDA $ev_id, P/FCFE $fcfe_id, stress $stress_id"
+    say "USD-dossier: $origin/aandelen/$usd_security#analyse"
+    say "USD-proefruns: ouder versie 2/2.0 $usd_ouder, kredietlacune $usd_krediet, buffertekort $usd_buffer, USD-koers $usd_koers"
+    owned=
+    kept=1
+    say "BEWAARD: wegwerpproject $project; env-bestand $env_file"
+    say "Opruimen: sh scripts/verify-cleanup.sh --apply --project $project"
+fi

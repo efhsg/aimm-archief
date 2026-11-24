@@ -14,6 +14,10 @@ _KOLOMMEN = """
     output::text, calculation_version, contract_version, input_hash, recorded_at
 """
 _LEES = text(f"SELECT {_KOLOMMEN} FROM analytics.runs WHERE id = :id")  # noqa: S608
+_PER_EFFECT = text(f"""
+    SELECT {_KOLOMMEN} FROM analytics.runs
+    WHERE security_id = :effect ORDER BY recorded_at DESC, id DESC
+""")  # noqa: S608
 _ZOEK = text(f"""
     SELECT {_KOLOMMEN} FROM analytics.runs
     WHERE security_id = :effect AND snapshot_id = :snapshot
@@ -58,6 +62,12 @@ class PostgresRunStore:
     def get(self, run_id: UUID) -> Run | None:
         rij = self._session.execute(_LEES, {"id": run_id}).mappings().one_or_none()
         return None if rij is None else _run(rij)
+
+    def voor_effect(self, effect_id: UUID) -> tuple[Run, ...]:
+        return tuple(
+            _run(rij)
+            for rij in self._session.execute(_PER_EFFECT, {"effect": effect_id}).mappings()
+        )
 
     def add(self, run: Run) -> RunMade:
         identiteit: dict[str, Any] = {

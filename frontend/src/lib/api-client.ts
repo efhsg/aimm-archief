@@ -1078,6 +1078,44 @@ export async function getSnapshot(securityId: string, snapshotId: string, signal
   return parseSnapshot(await requestJson(`${snapshotsPath(securityId)}/${encodeURIComponent(snapshotId)}`, signal));
 }
 
+export type AnalysisSummary = components["schemas"]["AnalyseSamenvatting"];
+export type Analysis = components["schemas"]["Analyse"];
+
+function analysesPath(securityId: string): string {
+  return `${securityPath(securityId)}/analyses`;
+}
+
+function parseAnalysisSummary(value: unknown): AnalysisSummary {
+  const item = record(value);
+  text(item.id);
+  text(item.tijdstip);
+  text(item.snapshot_peildatum);
+  text(item.koersdatum);
+  text(item.p0);
+  text(item.q);
+  nullableText(item.valuta);
+  nullableText(item.verkoopmethode);
+  text(item.q_bij_p0);
+  record(item.koopgrens);
+  record(item.irr);
+  if (typeof item.nummer !== "number" || !Array.isArray(item.gewijzigde_aannames)) throw unexpected();
+  return item as AnalysisSummary;
+}
+
+export async function listAnalyses(securityId: string, signal: AbortSignal): Promise<AnalysisSummary[]> {
+  return list(await requestJson(analysesPath(securityId), signal), parseAnalysisSummary);
+}
+
+export async function getAnalysis(securityId: string, runId: string, signal: AbortSignal): Promise<Analysis> {
+  const detail = record(await requestJson(`${analysesPath(securityId)}/${encodeURIComponent(runId)}`, signal));
+  parseAnalysisSummary(detail.samenvatting);
+  record(detail.omgekeerde_toets);
+  record(detail.multiples);
+  if (!Array.isArray(detail.scenarios) || !Array.isArray(detail.invoerverschillen) ||
+      !Array.isArray(detail.effect)) throw unexpected();
+  return detail as Analysis;
+}
+
 // --- Notities (F2.2) ---------------------------------------------------------------------
 // De backend controleert de inhoud; hier alleen of het antwoord JSON van de verwachte vorm is.
 

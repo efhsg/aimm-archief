@@ -15,6 +15,7 @@ import { SecurityDelete } from "@/components/security-delete";
 import { FictitiousLabel, SecurityDetail } from "@/components/security-detail";
 import { SecurityDocuments } from "@/components/security-documents";
 import { SecurityNotes } from "@/components/security-notes";
+import { SecurityAnalyses } from "@/components/security-analyses";
 import { SecuritySnapshots } from "@/components/security-snapshots";
 import { Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
@@ -67,20 +68,20 @@ export function SecurityDossier({ id, open = null }: {
   const [latest, setLatest] = useState<LatestSnapshot>({ status: "loading" });
   // Openen in Laatste notitie: een nieuw verzoek aan Notities bij elke klik.
   const [noteRequest, setNoteRequest] = useState<{ id: string; seq: number } | null>(null);
-  const [hash, setHash] = useState<Part | null>(null);
+  const [hash, setHash] = useState("");
   // Een vindplaatslink heeft geen hash: een nieuwe opent Documenten.
   const openKey = open ? `${open.documentId}|${open.position}` : "";
   const [shownOpen, setShownOpen] = useState(openKey);
   if (shownOpen !== openKey) {
     setShownOpen(openKey);
-    setHash(null);
+    setHash("");
   }
-  const active: Part = hash ?? (open ? "documenten" : "overzicht");
+  const active: Part = partOf(hash) ?? (open ? "documenten" : "overzicht");
   // Na een wissel via een link in een onderdeel: focus op dat onderdeel, tabbladrij in beeld.
   const [focus, setFocus] = useState<{ part: Part } | null>(null);
   const tabs = useRef<HTMLElement>(null);
   useEffect(() => {
-    const read = () => setHash(partOf(window.location.hash));
+    const read = () => setHash(window.location.hash);
     read();
     // Terug, vooruit en een ingetypte hash.
     window.addEventListener("hashchange", read);
@@ -145,12 +146,13 @@ export function SecurityDossier({ id, open = null }: {
   function follow(event: MouseEvent<HTMLElement>, inPart: boolean) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element ? event.target.closest("a") : null;
-    const part = partOf(link?.getAttribute("href") ?? "");
+    const href = link?.getAttribute("href") ?? "";
+    const part = partOf(href);
     if (!part) return;
     event.preventDefault();
-    if (window.location.hash !== `#${part}`) window.history.pushState(null, "", `#${part}`);
-    setHash(part);
-    if (inPart) setFocus({ part });
+    if (window.location.hash !== href) window.history.pushState(null, "", href);
+    setHash(href);
+    if (inPart && part !== active) setFocus({ part });
   }
   function retry() {
     setState((current) => current.status === "ready"
@@ -196,6 +198,8 @@ export function SecurityDossier({ id, open = null }: {
         identity={identityOf(security) + dataRevision} onLocked={lock} onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
         onLocked={lock} onLatest={setLatest} />)}
+      {part("analyse", <SecurityAnalyses key={security.id} securityId={security.id} name={security.name}
+        runId={active === "analyse" ? hash.split("/").slice(1).join("/") : ""} onLocked={lock} />)}
       {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
         onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)}
         onIdentity={() => setIdentityOpen(true)} />)}

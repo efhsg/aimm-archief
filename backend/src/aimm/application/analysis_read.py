@@ -1,0 +1,413 @@
+"""Leesprojecties voor het dossier en `aimm analyse toon`."""
+
+import re
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import GetPydanticSchema, JsonValue, PlainSerializer
+
+from aimm.analytics.run_contracts import Document, Json, Run, Verschil
+from aimm.analytics.runs import invoerverschillen, json_waarde
+from aimm.application.use_cases import OpenDossier, analyse_multiples
+from aimm.evidence.contracts import SnapshotSource
+
+
+def _api_value(waarde: Json) -> JsonValue:
+    if isinstance(waarde, bool):
+        return waarde
+    if isinstance(waarde, Decimal | int):
+        return str(waarde)
+    if isinstance(waarde, dict):
+        return _api_document(waarde)
+    if isinstance(waarde, list):
+        return [_api_value(item) for item in waarde]
+    return waarde
+
+
+def _api_document(document: Document) -> dict[str, JsonValue]:
+    return {veld: _api_value(waarde) for veld, waarde in document.items()}
+
+
+# De versiegebonden documenten houden hun sleutels. In JSON blijven getallen decimale tekst.
+_opgeslagen_json = GetPydanticSchema(lambda _type, handler: handler.generate_schema(object))
+type AnalyseDocument = Annotated[Document, _opgeslagen_json, PlainSerializer(_api_document)]
+type AnalyseWaarde = Annotated[Json, _opgeslagen_json, PlainSerializer(_api_value)]
+
+
+class AnalysisNotFoundError(ValueError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Aannamepad:
+    scenario: str | None
+    aanname: str
+    jaar: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class AnalyseSamenvatting:
+    id: UUID
+    nummer: int
+    tijdstip: datetime
+    snapshot_peildatum: date
+    koersdatum: date
+    p0: Decimal
+    valuta: str | None
+    q: Decimal
+    verkoopmethode: str | None
+    koopgrens: AnalyseDocument
+    irr: AnalyseDocument
+    q_bij_p0: str
+    ouder_nummer: int | None
+    gewijzigde_aannames: tuple[Aannamepad, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class VariantEffect:
+    maat: str
+    rol: str | None
+    uitkomst: AnalyseDocument
+    ongewijzigd: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Invoerverschil:
+    pad: str
+    aannamepad: Aannamepad
+    oud: AnalyseWaarde
+    nieuw: AnalyseWaarde
+
+
+@dataclass(frozen=True, slots=True)
+class HistorischMultiple:
+    jaar: str
+    koers: AnalyseDocument | None
+    multiples: AnalyseDocument
+
+
+@dataclass(frozen=True, slots=True)
+class AnalyseMultiples:
+    historie: tuple[HistorischMultiple, ...]
+    kw_band: AnalyseDocument
+    ev_band: AnalyseDocument
+    laatste_jaar: str | None
+    bij_p0: AnalyseDocument
+    op_h: AnalyseDocument
+
+
+@dataclass(frozen=True, slots=True)
+class AnalyseScenario:
+    rol: str
+    gewicht: Decimal | None
+    v0: AnalyseDocument
+    p_h: AnalyseDocument
+    modelprijs: AnalyseDocument
+    irr: AnalyseDocument
+    koopgrens: AnalyseDocument
+    langetermijnrendement: AnalyseDocument
+    indexvergelijking: AnalyseDocument
+    gekozen_verkoop: AnalyseDocument | None
+    verkoopaanname: AnalyseDocument | None
+    verkoopsoort: str | None
+    omslagmultiple: AnalyseDocument | None
+    multiplemaat: str | None
+    horizonbrug: AnalyseDocument | None
+
+
+@dataclass(frozen=True, slots=True)
+class Analyse:
+    samenvatting: AnalyseSamenvatting
+    effect_id: UUID
+    snapshot_id: UUID
+    ouder_id: UUID | None
+    rekenversie: int
+    contractversie: str
+    methode: AnalyseDocument
+    h: int
+    n: int
+    eigenvermogenskosten: Decimal
+    p0_bron: AnalyseDocument
+    opening: AnalyseDocument
+    openingsherkomst: AnalyseDocument
+    omgekeerde_toets: AnalyseDocument
+    gewogen_omslagmultiple: AnalyseDocument | None
+    gewogen_multiplemaat: str | None
+    omslag_k_e: AnalyseDocument | None
+    k_e_zoekinterval: AnalyseDocument | None
+    k_e_zoekinterval_bron: AnalyseDocument | None
+    stress: AnalyseDocument | None
+    p_fcfe_toets: AnalyseDocument | None
+    scenarios: tuple[AnalyseScenario, ...]
+    multiples: AnalyseMultiples
+    invoerverschillen: tuple[Invoerverschil, ...]
+    effect: tuple[VariantEffect, ...]
+
+
+def _object(waarde: Json) -> Document:
+    if not isinstance(waarde, dict):
+        raise ValueError("Ongeldig object in bewaarde run")
+    return waarde
+
+
+def _objecten(waarde: Json) -> tuple[Document, ...]:
+    if not isinstance(waarde, list):
+        raise ValueError("Ongeldige lijst in bewaarde run")
+    return tuple(map(_object, waarde))
+
+
+def _optioneel(waarde: Json) -> Document | None:
+    return None if waarde is None else _object(waarde)
+
+
+def _getal(waarde: Json) -> Decimal:
+    if not isinstance(waarde, int | Decimal):
+        raise ValueError("Ongeldig getal in bewaarde run")
+    return Decimal(waarde)
+
+
+def _koopgrens(maat: Json) -> Document:
+    grens = _object(maat)
+    if grens["status"] != "bruikbaar":
+        return {"status": grens["status"], "redenen": grens["redenen"]}
+    return grens
+
+
+def _effect(maat: str, rol: str | None, oud: Document, nieuw: Document) -> VariantEffect:
+    uitkomst: Document = {"oud": oud, "nieuw": nieuw}
+    a, b = oud.get("waarde"), nieuw.get("waarde")
+    if isinstance(a, int | Decimal) and isinstance(b, int | Decimal):
+        uitkomst["verschil"] = Decimal(b) - Decimal(a)
+    return VariantEffect(
+        maat, rol, uitkomst, rol is not None and oud == nieuw and uitkomst.get("verschil") == 0
+    )
+
+
+def _variant_effect(ouder: Run, run: Run) -> tuple[VariantEffect, ...]:
+    oud = _object(ouder.uitvoer["gewogen"])
+    nieuw = _object(run.uitvoer["gewogen"])
+    effect = [
+        _effect("IRR", None, _object(oud["irr"]), _object(nieuw["irr"])),
+        _effect("K(q)", None, _koopgrens(oud["koopgrens"]), _koopgrens(nieuw["koopgrens"])),
+    ]
+    per_rol = {str(s["rol"]): _object(s["waardering"]) for s in _scenarios(ouder)}
+    for scenario in _scenarios(run):
+        rol = str(scenario["rol"])
+        vorig = per_rol[rol]
+        huidig = _object(scenario["waardering"])
+        effect.extend(
+            _effect(maat, rol, _object(vorig[veld]), _object(huidig[veld]))
+            for veld, maat in (("v0", "V0"), ("p_h", "P[H]"))
+        )
+    return tuple(effect)
+
+
+def _aannamepad(run: Run, pad: str) -> Aannamepad:
+    scenario, veld = None, pad
+    match = re.fullmatch(r"scenarios\[([^\]]+)\](?:\.(.*))?", pad)
+    if match:
+        scenario, veld = match[1], match[2] or "scenario"
+    jaarpad = re.fullmatch(r"jaren\[(\d+)\]\.(.+)", veld)
+    bufferpad = re.fullmatch(r"bufferpad\[(\d+)\]", veld)
+    if jaarpad or bufferpad:
+        peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
+        if jaarpad:
+            return Aannamepad(scenario, jaarpad[2], peildatum.year + int(jaarpad[1]) - 1)
+        if bufferpad:
+            index = int(bufferpad[1])
+            return Aannamepad(scenario, "bufferpad", peildatum.year + index - 1 if index else None)
+    return Aannamepad(scenario, veld, None)
+
+
+def _scenarios(run: Run) -> tuple[Document, ...]:
+    return _objecten(run.uitvoer["scenarios"])
+
+
+def _verkoopsoort(scenario: Document) -> str | None:
+    aanname = _optioneel(scenario.get("verkoopaanname"))
+    if aanname is None:
+        return None
+    for veld, soort in (
+        ("ev_ebitda", "EV/EBITDA"),
+        ("p_fcfe", "P/FCFE"),
+        ("bedrag_per_aandeel", "bedrag per aandeel"),
+    ):
+        if veld in aanname:
+            return soort
+    return "economisch"
+
+
+def _valuta(run: Run) -> str | None:
+    bron = _object(_object(run.opgeloste_invoer["herkomst"])["p0"])
+    valuta = bron.get("valuta")
+    return valuta if isinstance(valuta, str) else None
+
+
+def _samenvatting(
+    run: Run, nummers: dict[UUID, int], verschillen: tuple[Invoerverschil, ...]
+) -> AnalyseSamenvatting:
+    waarden = _object(run.opgeloste_invoer["waarden"])
+    koersdag = _object(waarden["peildatum"])
+    koersdatum = date(*(int(_getal(koersdag[veld])) for veld in ("jaar", "maand", "dag")))
+    gewogen = _object(run.uitvoer["gewogen"])
+    koopgrens = _koopgrens(gewogen["koopgrens"])
+    p0 = _getal(waarden["p0"])
+    q_bij_p0 = str(koopgrens["status"])
+    if q_bij_p0 == "bruikbaar":
+        q_bij_p0 = "q gehaald" if _getal(koopgrens["waarde"]) >= p0 else "q niet gehaald"
+    soorten = {_verkoopsoort(scenario) for scenario in _scenarios(run)}
+    aannames = dict.fromkeys(
+        Aannamepad(v.aannamepad.scenario, v.aannamepad.aanname, None) for v in verschillen
+    )
+    return AnalyseSamenvatting(
+        run.id,
+        nummers[run.id],
+        run.tijdstip,
+        date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"])),
+        koersdatum,
+        p0,
+        _valuta(run),
+        _getal(waarden["q"]),
+        next(iter(soorten)) if len(soorten) == 1 else "gemengd",
+        koopgrens,
+        _object(gewogen["irr"]),
+        q_bij_p0,
+        nummers.get(run.ouder_id) if run.ouder_id is not None else None,
+        tuple(aannames),
+    )
+
+
+def _verschillen(ouder: Run | None, run: Run) -> tuple[Invoerverschil, ...]:
+    def projecteer(verschil: Verschil) -> Invoerverschil:
+        return Invoerverschil(
+            verschil.pad, _aannamepad(run, verschil.pad), verschil.oud, verschil.nieuw
+        )
+
+    return () if ouder is None else tuple(map(projecteer, invoerverschillen(ouder, run)))
+
+
+def _bronkoers(bron: SnapshotSource | None) -> Document | None:
+    if bron is None:
+        return None
+    return {
+        "slotkoers": bron.value,
+        "bron": bron.source,
+        "levering": bron.origin,
+        "handelsdatum": bron.on_date.isoformat() if bron.on_date else None,
+        "vindplaats": bron.source_path,
+    }
+
+
+def _scenario(scenario: Document) -> AnalyseScenario:
+    waardering = _object(scenario["waardering"])
+    horizon = _object(scenario["horizonrendement"])
+    soort = _verkoopsoort(scenario)
+    gewicht = scenario.get("gewicht")
+    return AnalyseScenario(
+        rol=str(scenario["rol"]),
+        gewicht=None if gewicht is None else _getal(gewicht),
+        v0=_object(waardering["v0"]),
+        p_h=_object(waardering["p_h"]),
+        modelprijs=_object(horizon["modelprijs"]),
+        irr=_object(horizon["irr"]),
+        koopgrens=_koopgrens(scenario["koopgrens"]),
+        langetermijnrendement=_object(scenario["langetermijnrendement"]),
+        indexvergelijking=_object(scenario["indexvergelijking"]),
+        gekozen_verkoop=_optioneel(scenario.get("gekozen_verkoop")),
+        verkoopaanname=_optioneel(scenario.get("verkoopaanname")),
+        verkoopsoort=soort,
+        omslagmultiple=_optioneel(scenario.get("omslagmultiple")),
+        multiplemaat=soort if soort in {"EV/EBITDA", "P/FCFE"} else None,
+        horizonbrug=_optioneel(scenario.get("horizonbrug")),
+    )
+
+
+def _nummers(runs: tuple[Run, ...]) -> dict[UUID, int]:
+    return {run.id: nummer for nummer, run in enumerate(reversed(runs), start=1)}
+
+
+def analyses(open_dossier: OpenDossier, effect_id: UUID) -> tuple[AnalyseSamenvatting, ...]:
+    with open_dossier() as dossier:
+        dossier.securities.get_security(effect_id)
+        runs = dossier.analytics.voor_effect(effect_id)
+        nummers = _nummers(runs)
+        per_id = {run.id: run for run in runs}
+        return tuple(
+            _samenvatting(run, nummers, _verschillen(per_id[run.ouder_id], run))
+            if run.ouder_id is not None
+            else _samenvatting(run, nummers, ())
+            for run in runs
+        )
+
+
+def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None = None) -> Analyse:
+    with open_dossier() as dossier:
+        try:
+            run = dossier.analytics.toon(run_id)
+        except ValueError as error:
+            raise AnalysisNotFoundError(str(error)) from error
+        if effect_id is not None and effect_id != run.effect_id:
+            raise AnalysisNotFoundError(f"Run {run_id} bestaat niet bij dit effect")
+        vergelijking = analyse_multiples(dossier, run)
+        nummers = _nummers(dossier.analytics.voor_effect(run.effect_id))
+        ouder = None if run.ouder_id is None else dossier.analytics.toon(run.ouder_id)
+
+    verschillen = _verschillen(ouder, run)
+    waarden = _object(run.opgeloste_invoer["waarden"])
+    herkomst = _object(run.opgeloste_invoer["herkomst"])
+    uitvoer = run.uitvoer
+    scenarios = tuple(map(_scenario, _scenarios(run)))
+    stress = _optioneel(uitvoer.get("stress"))
+    stressrol = stress.get("rol") if stress else None
+    maten = {s.multiplemaat for s in scenarios if s.multiplemaat is not None and s.rol != stressrol}
+    gewogen = _optioneel(uitvoer.get("gewogen_omslagmultiple"))
+    return Analyse(
+        samenvatting=_samenvatting(run, nummers, verschillen),
+        effect_id=run.effect_id,
+        snapshot_id=run.snapshot_id,
+        ouder_id=run.ouder_id,
+        rekenversie=run.calculation_version,
+        contractversie=run.contractversie,
+        methode=_object(waarden["methode"]),
+        h=int(_getal(waarden["h"])),
+        n=int(_getal(waarden["n"])),
+        eigenvermogenskosten=_getal(uitvoer["eigenvermogenskosten"]),
+        p0_bron=_object(herkomst["p0"]),
+        opening=_object(waarden["opening"]),
+        openingsherkomst={
+            veld: herkomst[f"opening.{veld}"] for veld in _object(waarden["opening"])
+        },
+        omgekeerde_toets=_object(uitvoer["omgekeerde_toets"]),
+        gewogen_omslagmultiple=gewogen,
+        gewogen_multiplemaat=(
+            next(iter(maten))
+            if gewogen is not None
+            and gewogen["status"] != "niet van toepassing"
+            and len(maten) == 1
+            else None
+        ),
+        omslag_k_e=_optioneel(uitvoer.get("omslag_k_e")),
+        k_e_zoekinterval=_optioneel(waarden.get("k_e_zoekinterval")),
+        k_e_zoekinterval_bron=_optioneel(herkomst.get("k_e_zoekinterval")),
+        stress=stress,
+        p_fcfe_toets=_optioneel(uitvoer.get("p_fcfe_toets")),
+        scenarios=scenarios,
+        multiples=AnalyseMultiples(
+            historie=tuple(
+                HistorischMultiple(
+                    item.jaar, _bronkoers(item.koers), _object(json_waarde(item.multiples))
+                )
+                for item in vergelijking.historie
+            ),
+            kw_band=vergelijking.kw_band,
+            ev_band=vergelijking.ev_band,
+            laatste_jaar=vergelijking.laatste_jaar,
+            bij_p0=_object(json_waarde(vergelijking.bij_p0)),
+            op_h=_object(json_waarde(vergelijking.op_h)),
+        ),
+        invoerverschillen=verschillen,
+        effect=() if ouder is None else _variant_effect(ouder, run),
+    )

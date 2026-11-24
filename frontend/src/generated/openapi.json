@@ -2606,6 +2606,134 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/analyses": {
+      "get": {
+        "summary": "List Analyses",
+        "operationId": "list_analyses_api_v1_securities__security_id__analyses_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnalyseSamenvatting"
+                  },
+                  "title": "Response List Analyses Api V1 Securities  Security Id  Analyses Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of analyse"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/analyses/{run_id}": {
+      "get": {
+        "summary": "Get Analysis",
+        "operationId": "get_analysis_api_v1_securities__security_id__analyses__run_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analyse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of analyse"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/notes/search": {
       "get": {
         "summary": "Search Notes",
@@ -3066,6 +3194,509 @@
   },
   "components": {
     "schemas": {
+      "Aannamepad": {
+        "properties": {
+          "scenario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario"
+          },
+          "aanname": {
+            "type": "string",
+            "title": "Aanname"
+          },
+          "jaar": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jaar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario",
+          "aanname",
+          "jaar"
+        ],
+        "title": "Aannamepad"
+      },
+      "Analyse": {
+        "properties": {
+          "samenvatting": {
+            "$ref": "#/components/schemas/AnalyseSamenvatting"
+          },
+          "effect_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Effect Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Snapshot Id"
+          },
+          "ouder_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ouder Id"
+          },
+          "rekenversie": {
+            "type": "integer",
+            "title": "Rekenversie"
+          },
+          "contractversie": {
+            "type": "string",
+            "title": "Contractversie"
+          },
+          "methode": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "h": {
+            "type": "integer",
+            "title": "H"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "eigenvermogenskosten": {
+            "type": "string",
+            "title": "Eigenvermogenskosten"
+          },
+          "p0_bron": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "opening": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "openingsherkomst": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "omgekeerde_toets": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "gewogen_omslagmultiple": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gewogen_multiplemaat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gewogen Multiplemaat"
+          },
+          "omslag_k_e": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "k_e_zoekinterval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "k_e_zoekinterval_bron": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "p_fcfe_toets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyseScenario"
+            },
+            "type": "array",
+            "title": "Scenarios"
+          },
+          "multiples": {
+            "$ref": "#/components/schemas/AnalyseMultiples"
+          },
+          "invoerverschillen": {
+            "items": {
+              "$ref": "#/components/schemas/Invoerverschil"
+            },
+            "type": "array",
+            "title": "Invoerverschillen"
+          },
+          "effect": {
+            "items": {
+              "$ref": "#/components/schemas/VariantEffect"
+            },
+            "type": "array",
+            "title": "Effect"
+          }
+        },
+        "type": "object",
+        "required": [
+          "samenvatting",
+          "effect_id",
+          "snapshot_id",
+          "ouder_id",
+          "rekenversie",
+          "contractversie",
+          "methode",
+          "h",
+          "n",
+          "eigenvermogenskosten",
+          "p0_bron",
+          "opening",
+          "openingsherkomst",
+          "omgekeerde_toets",
+          "gewogen_omslagmultiple",
+          "gewogen_multiplemaat",
+          "omslag_k_e",
+          "k_e_zoekinterval",
+          "k_e_zoekinterval_bron",
+          "stress",
+          "p_fcfe_toets",
+          "scenarios",
+          "multiples",
+          "invoerverschillen",
+          "effect"
+        ],
+        "title": "Analyse"
+      },
+      "AnalyseDocument": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object"
+      },
+      "AnalyseMultiples": {
+        "properties": {
+          "historie": {
+            "items": {
+              "$ref": "#/components/schemas/HistorischMultiple"
+            },
+            "type": "array",
+            "title": "Historie"
+          },
+          "kw_band": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "ev_band": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "laatste_jaar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Laatste Jaar"
+          },
+          "bij_p0": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "op_h": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          }
+        },
+        "type": "object",
+        "required": [
+          "historie",
+          "kw_band",
+          "ev_band",
+          "laatste_jaar",
+          "bij_p0",
+          "op_h"
+        ],
+        "title": "AnalyseMultiples"
+      },
+      "AnalyseSamenvatting": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nummer": {
+            "type": "integer",
+            "title": "Nummer"
+          },
+          "tijdstip": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Tijdstip"
+          },
+          "snapshot_peildatum": {
+            "type": "string",
+            "format": "date",
+            "title": "Snapshot Peildatum"
+          },
+          "koersdatum": {
+            "type": "string",
+            "format": "date",
+            "title": "Koersdatum"
+          },
+          "p0": {
+            "type": "string",
+            "title": "P0"
+          },
+          "valuta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuta"
+          },
+          "q": {
+            "type": "string",
+            "title": "Q"
+          },
+          "verkoopmethode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verkoopmethode"
+          },
+          "koopgrens": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "irr": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "q_bij_p0": {
+            "type": "string",
+            "title": "Q Bij P0"
+          },
+          "ouder_nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ouder Nummer"
+          },
+          "gewijzigde_aannames": {
+            "items": {
+              "$ref": "#/components/schemas/Aannamepad"
+            },
+            "type": "array",
+            "title": "Gewijzigde Aannames"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nummer",
+          "tijdstip",
+          "snapshot_peildatum",
+          "koersdatum",
+          "p0",
+          "valuta",
+          "q",
+          "verkoopmethode",
+          "koopgrens",
+          "irr",
+          "q_bij_p0",
+          "ouder_nummer",
+          "gewijzigde_aannames"
+        ],
+        "title": "AnalyseSamenvatting"
+      },
+      "AnalyseScenario": {
+        "properties": {
+          "rol": {
+            "type": "string",
+            "title": "Rol"
+          },
+          "gewicht": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gewicht"
+          },
+          "v0": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "p_h": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "modelprijs": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "irr": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "koopgrens": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "langetermijnrendement": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "indexvergelijking": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "gekozen_verkoop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verkoopaanname": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verkoopsoort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verkoopsoort"
+          },
+          "omslagmultiple": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "multiplemaat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multiplemaat"
+          },
+          "horizonbrug": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "rol",
+          "gewicht",
+          "v0",
+          "p_h",
+          "modelprijs",
+          "irr",
+          "koopgrens",
+          "langetermijnrendement",
+          "indexvergelijking",
+          "gekozen_verkoop",
+          "verkoopaanname",
+          "verkoopsoort",
+          "omslagmultiple",
+          "multiplemaat",
+          "horizonbrug"
+        ],
+        "title": "AnalyseScenario"
+      },
+      "AnalyseWaarde": {
+        "$ref": "#/components/schemas/JsonValue"
+      },
       "BackupFileResponse": {
         "properties": {
           "name": {
@@ -5198,6 +5829,34 @@
         ],
         "title": "HealthResponse"
       },
+      "HistorischMultiple": {
+        "properties": {
+          "jaar": {
+            "type": "string",
+            "title": "Jaar"
+          },
+          "koers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "multiples": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jaar",
+          "koers",
+          "multiples"
+        ],
+        "title": "HistorischMultiple"
+      },
       "IdentityCandidate": {
         "properties": {
           "identifier": {
@@ -5446,6 +6105,31 @@
         ],
         "title": "InstrumentMatch",
         "description": "Eén gewoon aandeel (één ISIN) met zijn noteringen, de primaire eerst."
+      },
+      "Invoerverschil": {
+        "properties": {
+          "pad": {
+            "type": "string",
+            "title": "Pad"
+          },
+          "aannamepad": {
+            "$ref": "#/components/schemas/Aannamepad"
+          },
+          "oud": {
+            "$ref": "#/components/schemas/AnalyseWaarde"
+          },
+          "nieuw": {
+            "$ref": "#/components/schemas/AnalyseWaarde"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pad",
+          "aannamepad",
+          "oud",
+          "nieuw"
+        ],
+        "title": "Invoerverschil"
       },
       "JsonValue": {},
       "LastClose": {
@@ -7874,6 +8558,40 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VariantEffect": {
+        "properties": {
+          "maat": {
+            "type": "string",
+            "title": "Maat"
+          },
+          "rol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rol"
+          },
+          "uitkomst": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "ongewijzigd": {
+            "type": "boolean",
+            "title": "Ongewijzigd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "maat",
+          "rol",
+          "uitkomst",
+          "ongewijzigd"
+        ],
+        "title": "VariantEffect"
       },
       "WithdrawalRequest": {
         "properties": {

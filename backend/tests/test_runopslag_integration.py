@@ -4,14 +4,17 @@ import io
 import socket
 import sys
 from collections.abc import Callable, Iterator
-from datetime import date
+from dataclasses import replace
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
-from uuid import UUID
+from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import ProgrammingError
+from test_analytics import _ev_invoer
 from test_evidence_integration import _import as import_market
 from test_keuze_snapshot_integration import (
     _NOW,
@@ -22,11 +25,12 @@ from test_keuze_snapshot_integration import (
 )
 from test_security_delete_integration import _execute
 from test_security_identity import ASML
-from test_waarneming_integration import _app_url, _cli, _scalar, _security
+from test_waarneming_integration import _HEADERS, _app_url, _cli, _scalar, _security
 
-from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
-from aimm.analytics.run_contracts import Document
-from aimm.analytics.runs import json_tekst, lees_document
+from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE, bereken
+from aimm.analytics.contracts import FcfeVerkoop
+from aimm.analytics.run_contracts import Document, Json, Run
+from aimm.analytics.runs import json_tekst, json_waarde, lees_document
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
@@ -148,7 +152,7 @@ def test_herhaal_en_rechten(
 
 
 def test_vorige_runversies_blijven_ongewijzigd(
-    runtime: Runtime, test_database_url: str, analyse: Analyse
+    runtime: Runtime, test_database_url: str, analyse: Analyse, client: TestClient
 ) -> None:
     effect = _security(runtime)
     run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames())
@@ -165,6 +169,10 @@ def test_vorige_runversies_blijven_ongewijzigd(
     assert "Rekenversie 2 · contractversie 2.0" in toon
     assert "Multiples van P[H]" in toon and "Gewogen koopgrens K(q)" in toon
     assert "Omslag" not in toon and "omslagmultiple" not in toon
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
+    assert detail["rekenversie"] == 2 and detail["contractversie"] == "2.0"
+    assert detail["gewogen_omslagmultiple"] is detail["omslag_k_e"] is None
+    assert all(s["omslagmultiple"] is s["horizonbrug"] is None for s in detail["scenarios"])
     assert _rij(test_database_url, run) == voor
     status, _, fout = analyse("herhaal", run)
     assert status == 1
@@ -195,8 +203,12 @@ def test_verkoopverwijzing_zonder_minderheidsbelang_geeft_geen_run(
     assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 0
 
 
-def test_varianten_en_identiteit(
-    runtime: Runtime, test_database_url: str, analyse: Analyse, capsys: pytest.CaptureFixture[str]
+def test_varianten_en_identiteit(  # noqa: PLR0915 — varianten en hun leesuitkomst delen de ouder
+    runtime: Runtime,
+    test_database_url: str,
+    analyse: Analyse,
+    capsys: pytest.CaptureFixture[str],
+    client: TestClient,
 ) -> None:
     effect = _security(runtime)
     snapshot = _snapshot(runtime, effect)
@@ -268,6 +280,17 @@ def test_varianten_en_identiteit(
         "geblokkeerd" in regel and "Kredietvoorwaarden ontbreken" in regel for regel in grensregels
     )
     assert '"waarde"' not in grensregels[0] and '"verschil"' not in grensregels[1]
+    detail = client.get(
+        f"/api/v1/securities/{effect}/analyses/{geblokkeerd}", headers=_HEADERS
+    ).json()
+    grens = detail["samenvatting"]["koopgrens"]
+    assert grens["status"] == "geblokkeerd" and "waarde" not in grens
+    assert any("Kredietvoorwaarden ontbreken" in reden for reden in grens["redenen"])
+    assert detail["samenvatting"]["q_bij_p0"] == "geblokkeerd"
+    assert all("waarde" not in s["koopgrens"] for s in detail["scenarios"])
+    effect_grens = next(e["uitkomst"] for e in detail["effect"] if e["maat"] == "K(q)")
+    assert effect_grens["nieuw"] == grens and "verschil" not in effect_grens
+
     aannames["beslissende_lacunes"] = {"waarde": [], "reden": "Convenanten zijn vastgesteld"}
     vrijgegeven = _variant(analyse, geblokkeerd, aannames)
     wijziging = _wijzigingen(_geslaagd(analyse("toon", vrijgegeven)))
@@ -421,6 +444,14 @@ def test_snapshotkeuze_en_ontbrekende_verwijzingen(  # noqa: PLR0913, PLR0917 �
     assert '"vindplaats":"2026-11-02.close"' in toon
     assert "opening.omzet 999" in toon
     assert len(_wijzigingen(toon)) == 1 and "opening.omzet" in _wijzigingen(toon)[0]
+    lijst = client.get(f"/api/v1/securities/{effect}/analyses", headers=_HEADERS).json()
+    assert lijst[0]["id"] == variant
+    assert lijst[0]["snapshot_peildatum"] == "2026-11-03"
+    assert lijst[0]["koersdatum"] == "2026-11-02"
+    assert (Decimal(lijst[0]["p0"]), lijst[0]["valuta"]) == (Decimal("12.34"), "EUR")
+    respons = client.get(f"/api/v1/securities/{effect}/analyses/{variant}", headers=_HEADERS)
+    assert respons.status_code == 200
+    assert respons.json()["samenvatting"] == lijst[0]
     assert _rij(test_database_url, ouder) == voor
     assert use_cases.snapshot(runtime.securities, runtime.evidence, effect, oud.id) == oud
 
@@ -462,3 +493,323 @@ def test_dossierverwijdering_wist_alleen_eigen_runs(
 
     assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 1
     assert _rij(test_database_url, andere) == voor
+
+
+def _decimale_api_waarden(waarde: Json) -> Json:
+    if isinstance(waarde, bool):
+        return waarde
+    if isinstance(waarde, int | Decimal):
+        return str(waarde)
+    if isinstance(waarde, dict):
+        return {veld: _decimale_api_waarden(item) for veld, item in waarde.items()}
+    if isinstance(waarde, list):
+        return [_decimale_api_waarden(item) for item in waarde]
+    return waarde
+
+
+def _assert_analysedetail(detail: dict[str, Any], opgeslagen: Run, op_h: str) -> None:
+    uitvoer = opgeslagen.uitvoer
+    waarden = opgeslagen.opgeloste_invoer["waarden"]
+    herkomst = opgeslagen.opgeloste_invoer["herkomst"]
+    assert isinstance(waarden, dict) and isinstance(herkomst, dict)
+    samenvatting = detail["samenvatting"]
+    assert datetime.fromisoformat(samenvatting["tijdstip"]) == opgeslagen.tijdstip
+    gewogen = uitvoer["gewogen"]
+    assert isinstance(gewogen, dict)
+    for veld in ("koopgrens", "irr"):
+        assert samenvatting[veld] == _decimale_api_waarden(gewogen[veld])
+    assert detail["effect_id"] == str(opgeslagen.effect_id)
+    assert detail["snapshot_id"] == str(opgeslagen.snapshot_id)
+    assert detail["rekenversie"] == opgeslagen.calculation_version
+    assert detail["contractversie"] == opgeslagen.contractversie
+    assert (detail["h"], detail["n"]) == (waarden["h"], waarden["n"])
+    assert detail["methode"] == _decimale_api_waarden(waarden["methode"])
+    assert detail["k_e_zoekinterval"] == _decimale_api_waarden(waarden.get("k_e_zoekinterval"))
+    assert detail["k_e_zoekinterval_bron"] == _decimale_api_waarden(
+        herkomst.get("k_e_zoekinterval")
+    )
+    for veld in (
+        "eigenvermogenskosten",
+        "omgekeerde_toets",
+        "gewogen_omslagmultiple",
+        "omslag_k_e",
+        "stress",
+        "p_fcfe_toets",
+    ):
+        assert detail[veld] == _decimale_api_waarden(uitvoer.get(veld)), veld
+    assert detail["omgekeerde_toets"]["vaste_invoer"]
+    assert detail["gewogen_multiplemaat"] is None
+
+    scenarios = uitvoer["scenarios"]
+    assert isinstance(scenarios, list)
+    verwachte_scenarios: list[Json] = []
+    for scenario in scenarios:
+        assert isinstance(scenario, dict)
+        waardering = scenario["waardering"]
+        horizon = scenario["horizonrendement"]
+        assert isinstance(waardering, dict) and isinstance(horizon, dict)
+        verwacht = {
+            veld: scenario[veld]
+            for veld in (
+                "rol",
+                "gewicht",
+                "koopgrens",
+                "langetermijnrendement",
+                "indexvergelijking",
+                "gekozen_verkoop",
+                "verkoopaanname",
+                "omslagmultiple",
+                "horizonbrug",
+            )
+        }
+        verwacht.update(
+            v0=waardering["v0"],
+            p_h=waardering["p_h"],
+            modelprijs=horizon["modelprijs"],
+            irr=horizon["irr"],
+            verkoopsoort="economisch",
+            multiplemaat=None,
+        )
+        verwachte_scenarios.append(verwacht)
+    assert detail["scenarios"] == _decimale_api_waarden(verwachte_scenarios)
+    assert [Decimal(s["gewicht"]) for s in detail["scenarios"]] == [Decimal(".25")] * 4
+
+    # Het lege synthetische snapshot bevat geen boekjaren.
+    assert detail["multiples"] == _decimale_api_waarden(
+        {
+            "historie": [],
+            "laatste_jaar": None,
+            "kw_band": lees_document(_GEEN_BAND),
+            "ev_band": lees_document(_GEEN_BAND),
+            "bij_p0": lees_document(_MULTIPLES_BIJ_P0),
+            "op_h": lees_document(op_h),
+        }
+    )
+
+
+# Vaste referentie uit `toon` in artifacts/analyse-r1-integration.log, regels 206-209, 263-266
+# en 271-280: dezelfde synthetische ouder en EBIT-margevariant uit test_varianten_en_identiteit.
+# `toon` was voor die rijen byte-gelijk aan main (937e430, artifacts/analyse-r1-toon-diff.log).
+_GEEN_BAND = '{"jaren":[],"reden":"Geen boekjaar met een berekenbare multiple."}'
+_MULTIPLES_BIJ_P0 = (
+    '{"ev_ebitda":{"redenen":["aandelen_uitstaand ontbreekt","bruto_schuld_totaal ontbreekt",'
+    '"liquide_middelen ontbreekt","kortlopende_beleggingen ontbreekt",'
+    '"minderheidsbelangen ontbreekt","bedrijfsresultaat_ifrs ontbreekt",'
+    '"afschrijvingen_amortisatie ontbreekt"],"status":"onbeschikbaar","waarde":null},'
+    '"kw":{"redenen":["wpa_verwaterd_underlying ontbreekt"],'
+    '"status":"onbeschikbaar","waarde":null}}'
+)
+_EV_OP_H = (
+    '"ev_ebitda":{"redenen":["kortlopende_beleggingen ontbreekt","minderheidsbelangen ontbreekt"],'
+    '"status":"onbeschikbaar","waarde":null}'
+)
+_OP_H_OUDER = "{" + _EV_OP_H + ',"kw":{"redenen":[],"status":"bruikbaar","waarde":10}}'
+_OP_H_VARIANT = (
+    "{" + _EV_OP_H + ',"kw":{"redenen":[],"status":"bruikbaar",'
+    '"waarde":10.33333333333333333333333333333333}}'
+)
+
+
+def _maat(waarde: str) -> str:
+    return f'{{"redenen":[],"status":"bruikbaar","waarde":{waarde}}}'
+
+
+_V0 = "75.1314800901577761081893313298272"
+
+
+def _gelijk(waarde: str) -> str:
+    return f'{{"nieuw":{_maat(waarde)},"oud":{_maat(waarde)},"verschil":0}}'
+
+
+# K(q) zijn de twee koopgrenzen die test_analyses_per_effect zelf in beide runs opslaat.
+_VARIANTEFFECT: list[tuple[str, str | None, str]] = [
+    (
+        "IRR",
+        None,
+        f'{{"nieuw":{_maat("0.315206057142812825829227241611681")},'
+        f'"oud":{_maat("0.259921049894873164767210607278228")},'
+        '"verschil":0.05528500724793966106201663433}',
+    ),
+    (
+        "K(q)",
+        None,
+        f'{{"nieuw":{_maat("49.99999999999999999999999999999")},"oud":{_maat("50")},'
+        '"verschil":-1E-29}',
+    ),
+    ("V0", "negatief", _gelijk(_V0)),
+    ("P[H]", "negatief", _gelijk("100")),
+    ("V0", "bescheiden tegenvaller", _gelijk(_V0)),
+    ("P[H]", "bescheiden tegenvaller", _gelijk("100")),
+    (
+        "V0",
+        "basis",
+        f'{{"nieuw":{_maat("116.4537941397445529676934635612322")},"oud":{_maat(_V0)},'
+        '"verschil":41.32231404958677685950413223}',
+    ),
+    ("P[H]", "basis", f'{{"nieuw":{_maat("155")},"oud":{_maat("100")},"verschil":55}}'),
+    ("V0", "positief", _gelijk(_V0)),
+    ("P[H]", "positief", _gelijk("100")),
+]
+
+
+def _assert_varianteffect(effect: list[dict[str, Any]]) -> None:
+    assert [(rij["maat"], rij["rol"]) for rij in effect] == [
+        (maat, rol) for maat, rol, _ in _VARIANTEFFECT
+    ]
+    for rij, (maat, rol, tekst) in zip(effect, _VARIANTEFFECT, strict=True):
+        verwacht = lees_document(tekst)
+        uitkomst = rij["uitkomst"]
+        assert set(uitkomst) == set(verwacht)
+        for zijde in ("oud", "nieuw"):
+            assert uitkomst[zijde] == _decimale_api_waarden(verwacht[zijde]), (maat, rol)
+        # De referentie laat overtollige nullen weg. Vergelijk de decimale tekst op exacte waarde.
+        assert isinstance(uitkomst["verschil"], str)
+        assert Decimal(uitkomst["verschil"]) == verwacht["verschil"], (maat, rol)
+        assert rij["ongewijzigd"] is (
+            rol is not None and verwacht["verschil"] == 0 and verwacht["oud"] == verwacht["nieuw"]
+        )
+
+
+def test_analyses_per_effect(
+    runtime: Runtime,
+    client: TestClient,
+    analyse: Analyse,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    effect = _security(runtime)
+    ander_effect = _security(runtime, ASML)
+    leeg_effect = _security(
+        runtime,
+        replace(
+            ASML,
+            isin="US0378331005",
+            name="USD",
+            listings=(replace(ASML.listings[0], symbol="USD"),),
+        ),
+    )
+    snapshot = _snapshot(runtime, effect)
+    aannames = _aannames()
+    ouder = _nieuwe_run(analyse, snapshot, effect, aannames)
+    _marge(aannames)
+    variant = _variant(analyse, ouder, aannames)
+    ander = _nieuwe_run(analyse, _snapshot(runtime, ander_effect), ander_effect, _aannames())
+
+    # De prijzen zijn op centen gelijk. Alleen de exacte gelijkheid haalt de norm.
+    for run, grens in (
+        (ouder, Decimal("50")),
+        (variant, Decimal("49.99999999999999999999999999999")),
+    ):
+        _execute(
+            test_database_url,
+            """UPDATE analytics.runs SET output =
+                jsonb_set(output, '{gewogen,koopgrens,waarde}', CAST(:grens AS jsonb))
+                WHERE id = :id""",
+            grens=str(grens),
+            id=UUID(run),
+        )
+    voor = {run: _rij(test_database_url, run) for run in (ouder, variant, ander)}
+    with runtime.dossier() as dossier:
+        opgeslagen_runs = {run: dossier.analytics.toon(UUID(run)) for run in (ouder, variant)}
+
+    def geen_netwerk(*args: object, **kwargs: object) -> None:
+        pytest.fail("Lezen opent een netwerkverbinding buiten PostgreSQL")
+
+    monkeypatch.setattr(socket.socket, "connect", geen_netwerk)
+    basispad = f"/api/v1/securities/{effect}/analyses"
+    assert client.get(basispad).status_code == 401
+    assert client.get(f"{basispad}/{ouder}").status_code == 401
+    assert client.get(f"/api/v1/securities/{uuid4()}/analyses", headers=_HEADERS).status_code == 404
+    for onbekend in (ander, str(uuid4())):
+        assert client.get(f"{basispad}/{onbekend}", headers=_HEADERS).status_code == 404
+    assert (
+        client.get(f"/api/v1/securities/{uuid4()}/analyses/{ouder}", headers=_HEADERS).status_code
+        == 404
+    )
+    assert client.get(f"/api/v1/securities/{leeg_effect}/analyses", headers=_HEADERS).json() == []
+
+    lijst = client.get(basispad, headers=_HEADERS).json()
+    assert [(rij["id"], rij["nummer"], rij["ouder_nummer"]) for rij in lijst] == [
+        (variant, 2, 1),
+        (ouder, 1, None),
+    ]
+    assert [rij["q_bij_p0"] for rij in lijst] == ["q niet gehaald", "q gehaald"]
+    assert lijst[0]["koopgrens"]["waarde"] == "49.99999999999999999999999999999"
+    assert lijst[1]["koopgrens"]["waarde"] == "50"
+    assert lijst[0]["gewijzigde_aannames"] == [
+        {"scenario": "basis", "aanname": "ebitmarge", "jaar": None}
+    ]
+    assert lijst[1]["gewijzigde_aannames"] == []
+    for rij in lijst:
+        run = rij["id"]
+        respons = client.get(f"{basispad}/{run}", headers=_HEADERS)
+        assert respons.status_code == 200
+        detail = respons.json()
+        assert detail["samenvatting"] == rij
+        assert rij["snapshot_peildatum"] == "2026-11-03" and rij["koersdatum"] == "2026-11-21"
+        assert rij["p0"] == "50" and Decimal(rij["q"]) == Decimal(".1")
+        assert rij["valuta"] is None and rij["verkoopmethode"] == "economisch"
+        # Waarden uit analytics-aannamebestand.json, gedeeld door beide runs.
+        assert detail["opening"] == {
+            "omzet": "100",
+            "cash": "0",
+            "bruto_schuld": "0",
+            "aandelen": "1",
+            "werkkapitaal": "0",
+        }
+        assert (detail["p0_bron"], detail["openingsherkomst"]) == (
+            {"reden": "Synthetische aankoopkoers"},
+            {
+                veld: {"reden": "Synthetische openingsstand"}
+                for veld in ("omzet", "cash", "bruto_schuld", "aandelen", "werkkapitaal")
+            },
+        )
+        op_h = _OP_H_OUDER if run == ouder else _OP_H_VARIANT
+        _assert_analysedetail(detail, opgeslagen_runs[run], op_h)
+        if run == ouder:
+            assert detail["ouder_id"] is None
+            assert detail["invoerverschillen"] == detail["effect"] == []
+        else:
+            _assert_margevariant(detail, ouder)
+    assert {run: _rij(test_database_url, run) for run in voor} == voor
+
+
+def _assert_margevariant(detail: dict[str, Any], ouder: str) -> None:
+    assert detail["ouder_id"] == ouder
+    assert detail["invoerverschillen"] == [
+        {
+            "pad": "scenarios[basis].jaren[3].ebitmarge",
+            "aannamepad": {"scenario": "basis", "aanname": "ebitmarge", "jaar": 2028},
+            "oud": {"waarde": "0.1"},
+            "nieuw": {"waarde": "0.15", "reden": "Lagere bedrijfskosten"},
+        }
+    ]
+    _assert_varianteffect(detail["effect"])
+
+
+def test_analysedetail_gemengde_multiplematen(
+    runtime: Runtime, client: TestClient, analyse: Analyse, test_database_url: str
+) -> None:
+    effect = _security(runtime)
+    run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames())
+    invoer = _ev_invoer()
+    scenarios = tuple(
+        replace(s, verkoopaanname=FcfeVerkoop(naam="P/FCFE", p_fcfe="zonder herwaardering"))
+        if s.rol == "basis"
+        else s
+        for s in invoer.scenarios
+    )
+    uitvoer = json_tekst(json_waarde(bereken(replace(invoer, scenarios=scenarios))))
+    _execute(
+        test_database_url,
+        "UPDATE analytics.runs SET output = CAST(:uitvoer AS jsonb)",
+        uitvoer=uitvoer,
+    )
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
+    assert detail["samenvatting"]["verkoopmethode"] == "gemengd"
+    assert detail["gewogen_multiplemaat"] is None
+    assert detail["gewogen_omslagmultiple"] == {
+        "status": "niet van toepassing",
+        "redenen": ["Gemengde maten voor multipleverkoop."],
+        "waarde": None,
+    }
