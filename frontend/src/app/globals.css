@@ -2285,6 +2285,12 @@ button.link-quiet:hover {
   background: var(--elevated);
 }
 
+@media (min-width: 481px) {
+  .analysis-lijst-table td:is(:nth-child(2), :nth-child(3)) {
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 640px) {
   .analysis-results {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2331,13 +2337,22 @@ button.link-quiet:hover {
     padding-inline: var(--s3);
   }
 
-  .analysis .analysis-lijst-table td:first-child,
-  .analysis .analysis-lijst-table td:has(.analysis-no-parent) {
+  .analysis .analysis-lijst-table tbody tr {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .analysis .analysis-lijst-table.table-stack td:first-child,
+  .analysis .analysis-lijst-table.table-stack td:has(.analysis-no-parent) {
     display: none;
   }
 
   .analysis-mobile {
     display: inline;
+  }
+
+  .analysis-lijst-table a {
+    display: inline-block;
+    padding-block: var(--s1);
   }
 
   .analysis-lijst-table td:nth-child(2),
