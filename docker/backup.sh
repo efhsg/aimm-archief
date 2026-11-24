@@ -239,7 +239,8 @@ claim_version_backup() {
         return 1
     fi
     if [ -z "$observed_version" ] && [ -z "$listed" ] &&
-        [ "$(sql -c "SELECT NOT EXISTS (SELECT 1 FROM backup.jobs WHERE status = 'succeeded')")" = t ]; then
+        [ -z "$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit)" ] &&
+        [ "$(sql -c "SELECT NOT EXISTS (SELECT 1 FROM backup.jobs)")" = t ]; then
         observed_version=$new_version
         return 1
     fi

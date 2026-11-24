@@ -1231,7 +1231,8 @@ volgende geslaagde sync.
 
 **Vervangende host.** Voer de systeemcommando's op de nieuwe host uit. Kies een verse
 back-upmap en stel `PMA_SETUP` in op het absolute pad naar `setup-agent-docker.sh`
-in de PromptManager-checkout. Voer het setupcommando vanuit die checkout uit.
+in de PromptManager-checkout. Voer het setupcommando vanuit die checkout uit. Ga
+bij een fout pas verder nadat het commando is geslaagd.
 
 ```sh
 BACKUP_DIR=/srv/aimm-backups
@@ -1247,12 +1248,15 @@ fi
 sudo env BACKUP_DIR="$BACKUP_DIR" BACKUP_REMOTE="$TEMP_REMOTE" bash "$PMA_SETUP"
 sudo systemctl stop pma-aimm-backup-sync.timer
 sudo systemctl stop pma-aimm-backup-sync.service
+systemctl show -p ActiveState pma-aimm-backup-sync.timer pma-aimm-backup-sync.service
 sudo systemctl cat pma-aimm-backup-sync.service
 ```
 
-Controleer dat de service het tijdelijke doel gebruikt. Stel `RCLONE_CONFIG` in op
+Controleer dat beide units `inactive` zijn en de service het tijdelijke doel gebruikt.
+Stel `RCLONE_CONFIG` in op
 het absolute pad naar de rclone-configuratie met de `gdrive`-remote die de service
-gebruikt. Kopieer daarna de hele spiegel. Ga pas verder als `rclone check` exit 0
+gebruikt. Richt zo nodig die remote in met `sudo rclone --config "$RCLONE_CONFIG" config`.
+Kopieer daarna de hele spiegel. Ga pas verder als `rclone check` exit 0
 geeft. Die controle vergelijkt de bestandsnamen in beide richtingen en leest de
 inhoud aan beide kanten, ook onder `documents/`. Noteer de dumpnamen uit de spiegel
 zodat je ze na het starten van de dienst kunt herkennen.
@@ -1265,26 +1269,47 @@ sudo rclone --config "$RCLONE_CONFIG" lsf --files-only "$MIRROR"
 sudo chown -R pma-docker:pma-docker "$BACKUP_DIR"
 ```
 
-Gebruik in de AIMM-checkout de codeversie waarvan Alembic-head bij de te herstellen
-dump hoort. Herstel werkt binnen dezelfde schemaversie. Richt `.env` op de
-[agent-Engine](#bijwerken-na-een-merge-aimm-dev) in volgens [Installatie en start](#installatie-en-start) en zet
-daarin `COMPOSE_PROJECT_NAME=aimm-dev` en `AIMM_BACKUP_DIR` op het gekozen `BACKUP_DIR`.
-Gebruik dezelfde `POSTGRES_USER` als op de oude host. Bouw en migreer de lege database
-terwijl `backup` stilstaat. Het SQL-commando toont de versie waarmee je start.
+Maak in de AIMM-checkout een `.env` op de
+[agent-Engine](#bijwerken-na-een-merge-aimm-dev).
+
+```sh
+export DOCKER_CONTEXT=pma-agent
+sh docker/setup-env.sh
+```
+
+Zet in `.env` de projectnaam op `COMPOSE_PROJECT_NAME=aimm-dev` en `AIMM_BACKUP_DIR`
+op het gekozen `BACKUP_DIR`. Neem `POSTGRES_USER` over van de oude host. Laat
+`AIMM_DB_TEST_AS_APP` leeg. Maak bij `AIMM_CODEX_EXTERNAL=true` het externe volume
+aan met `docker volume create aimm-codex`.
+
+Kies een dump uit de genoteerde spiegelbestanden, met uitzondering van de oudste
+`daily`. Vul die bestandsnaam in bij `DUMP`. De volgende commando's lezen de
+Alembic-versie uit de dump en tonen de schemaversie van de AIMM-checkout.
 
 ```sh
 docker compose build db api web backup
+DUMP=aimm-YYYYMMDDTHHMMSSZ-manual.dump
+docker compose run --rm -T --no-deps --entrypoint pg_restore backup \
+    --data-only --schema=public --table=alembic_version --file=- "/backups/$DUMP"
+docker compose run --rm -T --no-deps migrate alembic heads
+```
+
+Ga verder als de versie onder `COPY public.alembic_version` gelijk is aan de getoonde
+Alembic-head. Gebruik zo nodig een passende AIMM-codeversie en herhaal de vergelijking
+met de daarbij gebouwde images. Migreer daarna de lege database terwijl `backup`
+stilstaat. Het SQL-commando toont de databaseversie ter controle. Start `backup` als
+die versie bij de dump past.
+
+```sh
 docker compose up -d --wait db
 docker compose run --rm migrate
 docker compose exec -T db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT version_num FROM public.alembic_version"'
 docker compose up -d --wait api web
-docker compose up -d backup
 ```
 
-Kies in **Beheer** een passende dump uit de genoteerde spiegelbestanden. Kies een
-andere dump dan de oudste `daily`. De eerste nieuwe `daily` kan die wegroteren.
-De dienst kan na de start ook dumps van de lege database hebben gemaakt. Gebruik
-de bestandsnaam uit de spiegel om die over te slaan. Kies **Herstellen** en
+Start de dienst met `docker compose up -d backup`. De eerste nieuwe `daily` kan de
+oudste `daily` wegroteren. Open **Beheer**, zoek de eerder gekozen bron op met de
+bestandsnaam uit de spiegel en kies **Herstellen** en
 **Bevestig herstel**. Gebruik bij een verloren documentvolume
 [Documentvolume verloren](#documenten-per-aandeel-f24). Maak zodra Beheer geslaagd
 herstel meldt via **Back-up maken** een nieuwe dump.
