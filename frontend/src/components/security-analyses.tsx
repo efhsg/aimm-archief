@@ -29,7 +29,8 @@ const doc = (value?: Value): Record<string, Value> =>
 const numberText = (value?: Value) =>
   typeof value === "number" || typeof value === "string" ? String(value) : null;
 const strings = (value?: Value) => Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
-const amount = (currency: string | null): Formatter => (value) => [formatAmount(value), currency].filter(Boolean).join(" ");
+const amount = (currency: string | null, min = 2, max = min): Formatter => (value) =>
+  [formatAmount(value, min, max), currency].filter(Boolean).join(" ");
 
 function numeric(value: Value | undefined, format: Formatter): string {
   const shown = numberText(value);
@@ -65,13 +66,18 @@ function assumptionFormat(key: string, money: Formatter): Formatter {
   if (["omzet", "cash", "bruto_schuld", "werkkapitaal", "p0", "bedrag_per_aandeel", "cashcorrectie",
     "bufferpad", "slotkoers", "fcfe_h", "referentie", "overtollige_cash_p0", "overtollige_cash_h",
     "verkoopprijs", "economische_prijs", "ebit", "afschrijvingen", "kortlopende_beleggingen", "minderheidsbelangen",
-    "nettowinst", "pensioenverplichtingen", "leaseverplichtingen"].includes(key)) return money;
+    "nettowinst", "pensioenverplichtingen", "leaseverplichtingen", "fcfe", "overtollige_cash",
+    "aflossing", "nieuwe_schuld", "overige_nietkas", "compensatie_inkoopprijs", "dividendvloer",
+    "bedrag", "prijs", "afwikkelingswaarde", "referentieprijs"].includes(key)) return money;
   return (value) => formatAmount(value, 0, 4);
 }
 
 function Facts({ value, field, money }: { value: Value; field: string; money: Formatter }) {
   if (value === null) return <span className="muted">—</span>;
   if (typeof value === "boolean") return value ? "ja" : "nee";
+  if (typeof value === "string" && ["reden", "redenen", "keuzereden"].includes(field)) {
+    return <span className="mono">{value}</span>;
+  }
   if (typeof value === "number" || (typeof value === "string" && /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value))) {
     return <span className="mono">{assumptionFormat(field, money)(String(value))}</span>;
   }
@@ -199,6 +205,7 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
   const economic = run.scenarios.every((s) => s.verkoopsoort === "economisch" && s.omslagmultiple != null);
   const columns = ["Scenario", "Gewicht", "V0", "P[H]", "Verkoop op H", "M(q)", "IRR", "K_s"];
   if (!economic) columns.push("Omslagmultiple");
+  const reasons = economic ? [...new Set(run.scenarios.flatMap((s) => strings(doc(s.omslagmultiple).redenen)))] : [];
   return <section className="analysis-section">
     <div className="card-h"><h3>Scenario&apos;s</h3></div>
     <Table label="Scenario's" kind="scenario" columns={columns} rows={run.scenarios.map((s) => {
@@ -218,8 +225,7 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
       if (!economic) cells.push(<Measure key="omslag" value={s.omslagmultiple} format={formatMultiple} suffix={s.multiplemaat} />);
       return { key: s.rol, cells };
     })} />
-    {economic && <p className="card-note">Omslagmultiples · {Array.from(new Set(run.scenarios.flatMap((s) =>
-      strings(doc(s.omslagmultiple).redenen)))).join(" ")}</p>}
+    {economic && <p className="card-note">Omslagmultiples · <span className="mono">{reasons.join(" ")}</span></p>}
   </section>;
 }
 
@@ -273,7 +279,7 @@ function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSumma
         {groei.waarde != null && terugrekening.berekend != null ? <>
           <div>Bij <Measure value={test.omzetgroei} format={formatPercent} /> omzetgroei per jaar
             komt V0 in Basis op {numeric(terugrekening.berekend, money)} in de terugrekening.</div>
-          {terugrekening.tolerantie != null && <p>Modeltolerantie {numeric(terugrekening.tolerantie, money)}.</p>}
+          {terugrekening.tolerantie != null && <p>Modeltolerantie {numeric(terugrekening.tolerantie, amount(head.valuta, 0, 10))}.</p>}
         </> : <p><Measure value={test.omzetgroei} format={formatPercent} /></p>}
         {test.aantal_oplossingen != null && <p>Gevonden oplossingen {numeric(test.aantal_oplossingen, (v) => formatAmount(v, 0))}.</p>}
         {test.vaste_invoer == null ? <p>Vaste aannames · {missing}</p> : <>

@@ -2242,6 +2242,7 @@ button.link-quiet:hover {
 
 .analysis-fields {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   margin: 0.25rem 0;
 }
@@ -2257,7 +2258,7 @@ button.link-quiet:hover {
   padding-inline-start: 1rem;
 }
 
-.analysis :is(td, dd, p, .card-h) {
+.analysis :is(td, dt, dd, p, .card-h) {
   overflow-wrap: anywhere;
 }
 
