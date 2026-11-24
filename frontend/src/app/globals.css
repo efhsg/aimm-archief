@@ -2270,6 +2270,10 @@ button.link-quiet:hover {
   vertical-align: top;
 }
 
+.analysis-mobile {
+  display: none;
+}
+
 .analysis-table a {
   display: inline-flex;
   align-items: center;
@@ -2289,10 +2293,6 @@ button.link-quiet:hover {
     grid-column: 1 / -1;
   }
 
-  .analysis .table-box .analysis-effect .table {
-    min-width: 0;
-  }
-
   .analysis-effect .table-box > .table {
     min-width: 0;
     table-layout: fixed;
@@ -2302,5 +2302,80 @@ button.link-quiet:hover {
   .analysis-effect .table th {
     padding-inline: 0.35rem;
     white-space: normal;
+  }
+}
+
+@media (max-width: 480px) {
+  .analysis .analysis-table.table-stack td {
+    display: block;
+    padding: 0;
+    border: 0;
+    margin: 0;
+    font-family: var(--font);
+    text-align: left;
+    white-space: normal;
+  }
+
+  .analysis .table-stack td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--text-2);
+    font-family: var(--font);
+    font-weight: 400;
+  }
+
+  .analysis :is(.analysis-lijst-table, .analysis-scenario-table) tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s1) var(--s3);
+    padding-inline: var(--s3);
+  }
+
+  .analysis .analysis-lijst-table td:first-child,
+  .analysis .analysis-lijst-table td:has(.analysis-no-parent) {
+    display: none;
+  }
+
+  .analysis-mobile {
+    display: inline;
+  }
+
+  .analysis-lijst-table td:nth-child(2),
+  .analysis-scenario-table td:first-child {
+    grid-row: 1;
+    grid-column: 1;
+    align-self: center;
+    font-weight: 600;
+  }
+
+  .analysis .analysis-lijst-table td:nth-child(7),
+  .analysis .analysis-scenario-table td:nth-child(8) {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: center;
+    text-align: right;
+  }
+
+  .analysis-lijst-table td:last-child,
+  .analysis-scenario-table td:nth-child(5) {
+    grid-column: 1 / -1;
+  }
+
+  .analysis-lijst-table td:nth-child(9),
+  .analysis-scenario-table td:nth-child(9) {
+    grid-column: 1 / -1;
+  }
+
+  .analysis .analysis-lijst-table td:is(:nth-child(2), :nth-child(9))::before,
+  .analysis .analysis-scenario-table td:first-child::before,
+  .analysis .analysis-invoer-table td:first-child::before {
+    content: none;
+  }
+
+  .analysis .analysis-invoer-table td {
+    margin-bottom: var(--s1);
+  }
+
+  .analysis .analysis-invoer-table td:first-child {
+    font-weight: 600;
   }
 }

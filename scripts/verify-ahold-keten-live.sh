@@ -466,7 +466,7 @@ for scenario in api["scenarios"]:
     offset = regels.index("Scenario " + scenario["rol"])
     blok = regels[offset + 1:offset + 8]
     toets("  V0 ", scenario["v0"], blok)
-    toets("  P[H] ", scenario["p_h"], blok[0].split(" · ", 1)[1:])
+    toets("P[H] ", scenario["p_h"], blok[0].split(" · ", 1)[1:])
     toets("  Verkoop op H ", scenario["gekozen_verkoop"], blok)
     toets("  K_s ", scenario["koopgrens"], blok)
 multiples = api["multiples"]

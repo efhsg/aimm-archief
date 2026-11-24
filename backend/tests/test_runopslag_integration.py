@@ -542,8 +542,8 @@ def test_analyses_per_effect(
     assert client.get(basispad).status_code == 401
     assert client.get(f"{basispad}/{ouder}").status_code == 401
     assert client.get(f"/api/v1/securities/{uuid4()}/analyses", headers=_HEADERS).status_code == 404
-    for run in (ander, uuid4()):
-        assert client.get(f"{basispad}/{run}", headers=_HEADERS).status_code == 404
+    for onbekend in (ander, str(uuid4())):
+        assert client.get(f"{basispad}/{onbekend}", headers=_HEADERS).status_code == 404
     assert (
         client.get(f"/api/v1/securities/{uuid4()}/analyses/{ouder}", headers=_HEADERS).status_code
         == 404

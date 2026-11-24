@@ -44,7 +44,7 @@ function Measure({ value, format, suffix }: { value?: Value; format: Formatter; 
     {maat.waarde != null && <span className="mono">{numeric(maat.waarde, format)}{suffix && ` ${suffix}`}</span>}
     {typeof maat.status === "string" && maat.status !== "bruikbaar" && <> <Badge>{maat.status}</Badge></>}
     {reasons.length > 0 && <span className="analysis-reasons">{reasons.map((reason, i) =>
-      <span className="mono" key={i}>{reason}</span>)}</span>}
+      <span className="mono" key={i}>{reason === "geen oplossing in het interval" ? <Badge>{reason}</Badge> : reason}</span>)}</span>}
   </>;
 }
 
@@ -63,7 +63,9 @@ function assumptionFormat(key: string, money: Formatter): Formatter {
   if (percentFields.has(key)) return formatPercent;
   if (key === "ev_ebitda" || key === "multiple") return formatMultiple;
   if (["omzet", "cash", "bruto_schuld", "werkkapitaal", "p0", "bedrag_per_aandeel", "cashcorrectie",
-    "bufferpad", "slotkoers", "fcfe_h", "referentie", "overtollige_cash_p0", "overtollige_cash_h"].includes(key)) return money;
+    "bufferpad", "slotkoers", "fcfe_h", "referentie", "overtollige_cash_p0", "overtollige_cash_h",
+    "verkoopprijs", "economische_prijs", "ebit", "afschrijvingen", "kortlopende_beleggingen", "minderheidsbelangen",
+    "nettowinst", "pensioenverplichtingen", "leaseverplichtingen"].includes(key)) return money;
   return (value) => formatAmount(value, 0, 4);
 }
 
@@ -113,14 +115,18 @@ function Side({ value, path, money }: { value: Value; path: Path; money: Formatt
   </>;
 }
 
-function Table({ label, columns, rows, stack = true }: {
-  label: string; columns: string[]; rows: { key: string; cells: ReactNode[]; selected?: boolean }[]; stack?: boolean;
+const numericColumns = new Set(["Nr.", "P0", "q", "K(q)", "IRR", "Gewicht", "V0", "P[H]", "Verkoop op H",
+  "M(q)", "K_s", "Omslagmultiple", "Oud", "Nieuw", "Verschil", "Slotkoers", "K/W", "EV/EBITDA"]);
+
+function Table({ label, columns, rows, kind, stack = true }: {
+  label: string; columns: string[]; rows: { key: string; cells: ReactNode[]; selected?: boolean }[];
+  kind?: string; stack?: boolean;
 }) {
-  return <div className="table-box"><table aria-label={label} className={`table analysis-table${stack ? " table-stack" : ""}`}>
-    <thead><tr>{columns.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+  return <div className="table-box"><table aria-label={label} className={`table analysis-table${stack ? " table-stack" : ""}${kind ? ` analysis-${kind}-table` : ""}`}>
+    <thead><tr>{columns.map((label) => <th key={label} scope="col" className={kind !== "invoer" && numericColumns.has(label) ? "num" : undefined}>{label}</th>)}</tr></thead>
     <tbody>{rows.map(({ key, cells, selected }) =>
-      <tr key={key} className={selected ? "analysis-selected" : undefined}>{cells.map((cell, i) =>
-        <td key={i} data-label={columns[i]}>{cell}</td>)}</tr>)}</tbody>
+      <tr key={key} className={selected ? "analysis-selected" : undefined}>{columns.map((column, i) =>
+        <td key={column} data-label={column} className={kind !== "invoer" && numericColumns.has(column) ? "num" : undefined}>{cells[i]}</td>)}</tr>)}</tbody>
   </table></div>;
 }
 
@@ -130,17 +136,19 @@ function AnalysisList({ runs, selected }: { runs: AnalysisSummary[]; selected: s
     {runs.length === 0 ? <div className="card-b"><Empty title="Nog geen analyses">
       Analyses en varianten ontstaan via de CLI met <code>aimm analyse run</code>. Daarna verschijnen ze hier.
     </Empty></div> : <>
-      <Table label="Analyses" columns={["Nr.", "Tijdstip", "Peildatum snapshot", "P0", "q", "Verkoopmethode", "K(q)", "IRR", "q bij P0", "Variant van"]}
+      <Table label="Analyses" kind="lijst" columns={["Nr.", "Tijdstip", "Peildatum snapshot", "P0", "q", "Verkoopmethode", "K(q)", "IRR", "q bij P0", "Variant van"]}
         rows={runs.map((run) => {
           const money = amount(run.valuta);
           return { key: run.id, selected: run.id === selected, cells: [
             <span key="number" className="mono">{run.nummer}</span>,
-            <a key="link" href={runLink(run.id)} aria-current={run.id === selected ? "location" : undefined}>{formatDateTime(run.tijdstip)}</a>,
+            <a key="link" href={runLink(run.id)} aria-current={run.id === selected ? "location" : undefined}>
+              <span className="analysis-mobile">Nr. {run.nummer} · </span>{formatDateTime(run.tijdstip)}</a>,
             formatDate(run.snapshot_peildatum), <span key="p0" className="mono">{money(run.p0)}</span>,
             <span key="q" className="mono">{formatPercent(run.q, 0, 2)}</span>, run.verkoopmethode ?? missing,
             <Measure key="k" value={run.koopgrens} format={money} />,
             <Measure key="irr" value={run.irr} format={formatPercent} />, <Badge key="status">{run.q_bij_p0}</Badge>,
-            run.ouder_nummer == null ? "—" : `nr. ${run.ouder_nummer} · ${run.gewijzigde_aannames.map(pathName).join(", ")}`,
+            run.ouder_nummer == null ? <span className="analysis-no-parent">—</span> :
+              `nr. ${run.ouder_nummer} · ${run.gewijzigde_aannames.map(pathName).join(", ")}`,
           ] };
         })} />
       <p className="card-note">Analyses en varianten ontstaan via de CLI. Dit scherm leest alleen.</p>
@@ -154,7 +162,7 @@ function Variant({ run, parentId, money, oldMoney }: { run: Analysis; parentId: 
     <section className="analysis-section">
       <div className="card-h"><h3>Variant van analyse nr. {run.samenvatting.ouder_nummer}</h3>
         <a href={runLink(parentId)}>Ouder openen</a></div>
-      <Table label="Gewijzigde invoer" columns={["Gewijzigde invoer", "Oud", "Nieuw"]}
+      <Table label="Gewijzigde invoer" kind="invoer" columns={["Gewijzigde invoer", "Oud", "Nieuw"]}
         rows={run.invoerverschillen.map((change) => ({ key: change.pad, cells: [
           pathName(change.aannamepad),
           <Side key="old" value={change.oud} path={change.aannamepad} money={oldMoney} />,
@@ -193,7 +201,7 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
   if (!economic) columns.push("Omslagmultiple");
   return <section className="analysis-section">
     <div className="card-h"><h3>Scenario&apos;s</h3></div>
-    <Table label="Scenario's" columns={columns} rows={run.scenarios.map((s) => {
+    <Table label="Scenario's" kind="scenario" columns={columns} rows={run.scenarios.map((s) => {
       const sale = doc(s.verkoopaanname);
       const cells: ReactNode[] = [role(s.rol), numeric(s.gewicht, formatPercent),
         <Measure key="v0" value={s.v0} format={money} />,
@@ -222,6 +230,8 @@ function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSumma
   const test = run.omgekeerde_toets;
   const fixed = doc(test.vaste_invoer);
   const interval = doc(test.interval);
+  const groei = doc(test.omzetgroei);
+  const terugrekening = doc(test.terugrekening);
   const history = run.multiples;
   const p0 = history.bij_p0;
   const close = <a className="btn-sm" href="#analyse">Sluiten</a>;
@@ -234,11 +244,13 @@ function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSumma
     <section className="analysis-section">
       <div className="card-h"><h3>Uitkomst bij P0</h3></div>
       <dl className="analysis-results card-b">
-        <div><dt>P0</dt><dd><strong className="mono">{money(head.p0)}</strong><small>{formatDate(head.koersdatum)}</small>
+        <div><dt>P0</dt><dd><strong className="mono">{money(head.p0)}</strong><small>
+          {Array.isArray(run.p0_bron.bronnen) ? "Slotkoers" : "Handmatige koers"} {formatDate(head.koersdatum)}</small>
           <small>EV/EBITDA bij P0 <Measure value={p0.ev_ebitda} format={formatMultiple} /></small></dd></div>
         <div><dt>Gewogen K(q)</dt><dd><Measure value={head.koopgrens} format={money} />
-          {["q gehaald", "q niet gehaald"].includes(head.q_bij_p0) && <small><Badge>{head.q_bij_p0}</Badge></small>}</dd></div>
-        <div><dt>Gewogen IRR</dt><dd><Measure value={head.irr} format={formatPercent} /></dd></div>
+          {["q gehaald", "q niet gehaald"].includes(head.q_bij_p0) && <small><Badge>{head.q_bij_p0}</Badge></small>}
+          <small>Koopgrens bij q {formatPercent(head.q, 0, 2)}</small></dd></div>
+        <div><dt>Gewogen IRR</dt><dd><Measure value={head.irr} format={formatPercent} /><small>Bij P0</small></dd></div>
         <div><dt>Stressverlies bij P0</dt><dd><Measure value={stress.verlies_p0} format={formatPercent} />
           {typeof stress.rol === "string" && <small>Stresspad {role(stress.rol)}</small>}</dd></div>
         <div><dt>Gewogen omslagmultiple</dt><dd><Measure value={run.gewogen_omslagmultiple} format={formatMultiple} suffix={run.gewogen_multiplemaat} />
@@ -258,9 +270,12 @@ function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSumma
       <section><h3>Omgekeerde toets</h3>
         <p>Met een uniforme jaarlijkse omzetgroei van {numeric(interval.ondergrens, formatPercent)} tot {numeric(interval.bovengrens, formatPercent)}
           {" "}is gezocht wanneer V0 in Basis gelijk is aan P0 ({money(head.p0)}) binnen de modeltolerantie.</p>
-        {doc(test.omzetgroei).status === "bruikbaar" ? <p>Bij {numeric(doc(test.omzetgroei).waarde, formatPercent)} omzetgroei per jaar
-          komt V0 in Basis op {numeric(doc(test.terugrekening).berekend, money)} in de terugrekening.</p> :
-          <p><Measure value={test.omzetgroei} format={formatPercent} /></p>}
+        {groei.waarde != null && terugrekening.berekend != null ? <>
+          <div>Bij <Measure value={test.omzetgroei} format={formatPercent} /> omzetgroei per jaar
+            komt V0 in Basis op {numeric(terugrekening.berekend, money)} in de terugrekening.</div>
+          {terugrekening.tolerantie != null && <p>Modeltolerantie {numeric(terugrekening.tolerantie, money)}.</p>}
+        </> : <p><Measure value={test.omzetgroei} format={formatPercent} /></p>}
+        {test.aantal_oplossingen != null && <p>Gevonden oplossingen {numeric(test.aantal_oplossingen, (v) => formatAmount(v, 0))}.</p>}
         {test.vaste_invoer == null ? <p>Vaste aannames · {missing}</p> : <>
           <p>De opgeslagen openingswaarden, EBIT-marge, investeringen, financiering, kapitaalkosten en overige aannames
             bleven vast tijdens het zoeken.</p>
@@ -304,6 +319,7 @@ function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSumma
       <p>K/W <Measure value={history.op_h.kw} format={formatMultiple} /> · EV/EBITDA <Measure value={history.op_h.ev_ebitda} format={formatMultiple} /></p>
       {run.scenarios.map((s) => <section key={s.rol}>
         <h4>{role(s.rol)}</h4>
+        {typeof s.verkoopaanname?.naam === "string" && <p>Verkoopaanname {s.verkoopaanname.naam}</p>}
         <p>Impliciet LT-rendement <Measure value={s.langetermijnrendement} format={formatPercent} /></p>
         <h5>Indexvergelijking</h5><Facts value={s.indexvergelijking} field="indexvergelijking" money={money} />
         <h5>Jaar-H-brug</h5>{s.horizonbrug == null ? missing : <Facts value={s.horizonbrug} field="horizonbrug" money={money} />}
