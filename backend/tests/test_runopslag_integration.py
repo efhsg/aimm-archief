@@ -570,6 +570,13 @@ def test_analyses_per_effect(
         assert rij["snapshot_peildatum"] == "2026-11-03" and rij["koersdatum"] == "2026-11-21"
         assert rij["p0"] == "50" and Decimal(rij["q"]) == Decimal(".1")
         assert rij["valuta"] is None and rij["verkoopmethode"] == "economisch"
+        assert (detail["p0_bron"], detail["openingsherkomst"]) == (
+            {"reden": "Synthetische aankoopkoers"},
+            {
+                veld: {"reden": "Synthetische openingsstand"}
+                for veld in ("omzet", "cash", "bruto_schuld", "aandelen", "werkkapitaal")
+            },
+        )
         for label, maat in (
             ("Gewogen koopgrens K(q)", rij["koopgrens"]),
             ("Gewogen IRR", rij["irr"]),

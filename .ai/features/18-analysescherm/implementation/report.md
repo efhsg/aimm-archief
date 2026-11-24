@@ -5,6 +5,32 @@ De SHA-256 van de bevroren [spec.md](../spec.md) is
 De SHA-256 van het [ontwerp](../design.md) is
 `0d1d2f94ce125d48ffd6534b8fb1a49aa81551fcc19225ca4fb5d06e66dc1f61`.
 
+## Herstel na review R1
+
+| Bevinding | Herstel | Waargenomen bewijs |
+|---|---|---|
+| R1-F1 | Gericht opruimen vereist een tijdgestempelde `BEWAARD:`-regel voor precies het gevraagde project. Het controleert de logafsluiting en de bewaarregel onder het logslot en houdt het slot vast tot de verwijdering klaar is. | Een afgesloten log met vrij slot en alleen `AFWIJKING: verwachtte BEWAARD: wegwerpproject <naam>; melding bleef uit` gaf exit 1. De proef bevestigde dat de claimcontainer, het volume, het env-bestand met dezelfde inhoud en het andere project aanwezig bleven. De bestaande weigeringen, het behoud bij een verwijderfout en volledige gerichte verwijdering slaagden ook. |
+| R1-F2 | De indexvergelijking formatteert de opgeslagen indexwaarde met `formatPercent` en het opgeslagen verschil met dezelfde formatter in pp. | Chromium toonde bij de opgeslagen Ahold-ouderrun **4,60%**. Het bestaande rekenvoorbeeld geeft verschil 0,02. Met die waarde in de browserrespons verscheen **2,00 pp**. |
+| R1-F3 | De economische scenariosamenvatting toont de gedeelde opgeslagen maat met dezelfde statusbadge en redenenweergave als de scenariorijen. Verschillende uitkomsten blijven per scenario zichtbaar. | Chromium toonde bij de economische Ahold-ouderrun de status **niet van toepassing** en letterlijk **Geen multipleverkoop.** in de scenariosamenvatting. |
+| R1-F4 | De detailtest vergelijkt voor zowel de synthetische ouderrun als de EBIT-margevariant de exacte P0-bron en openingsherkomst van alle vijf openingsposten. | `test_analyses_per_effect` slaagde op PostgreSQL met beide vergelijkingen. Dezelfde toets controleert effectisolatie, de ongewijzigde runrijen en de netwerkblokkade tijdens het lezen. |
+| R1-F5 | De bronweergave laat de technische oorsprongs-ID weg en toont de bron, datum, vindplaats en opgeslagen reden. | Chromium vond bij de gewijzigde P0 in de USD-koersvariant de bron, datum, vindplaats en reden. De leverings-UUID uit de API kwam nergens voor in de tekst van Analyse, ook met Meer gegevens geopend. Het scherm mat 375/375 px. |
+
+Herstelbestanden zijn `scripts/verify-cleanup.sh`, `frontend/src/components/security-analyses.tsx`,
+`backend/tests/test_runopslag_integration.py` en dit verslag.
+
+| Commando | Uitkomst | Log |
+|---|---|---|
+| `sh -n scripts/verify-cleanup.sh`, `python3 artifacts/analyse-cleanup-proef.py` en `sh scripts/verify-cleanup.sh` | Alle exit 0. De gerichte proef bevat de extra `AFWIJKING`-regel. De bestaande selectie hield het bewaarde Ahold-proefproject aan. | [Gerichte proef](../../../../artifacts/analyse-r1-cleanup-gericht.log), [selectie](../../../../artifacts/analyse-r1-cleanup-select.log) |
+| `AIMM_DB_PORT=28603 docker compose -p aimm-analyse-192-test run --build --rm -T test pytest -q tests/test_runopslag_integration.py` | Exit 0, 12 geslaagd. De afzonderlijke testdatabase is na de `toon`-vergelijking opgeruimd. | [PostgreSQL](../../../../artifacts/analyse-r1-integration.log) |
+| `cd backend && uv run --locked pytest -q tests/test_analytics.py::test_marge_en_indexvergelijking` | Exit 0, één geslaagd. | [Rekenvoorbeeld](../../../../artifacts/analyse-r1-indexvoorbeeld.log) |
+| `docker compose -p <proefproject> --env-file <proef-env> up -d --build --no-deps web`, daarna `docker compose -p <proefproject> --env-file <proef-env> run --rm -T --no-deps e2e node --input-type=module - <Ahold-ID> <ouder-ID> <USD-ID> <koersvariant-ID> < artifacts/analyse-r1-browser.mjs` met Ahold-ouder en USD-koersvariant uit het bewaarde proefproject hieronder | Beide exit 0. De weergaveproef hergebruikte het bewaarde project en speelde voor het vergelijkbare verschil alleen in Chromium het bestaande rekenvoorbeeld af. | [Build](../../../../artifacts/analyse-r1-web-build.log), [Chromium](../../../../artifacts/analyse-r1-browser.log), [proefbestand](../../../../artifacts/analyse-r1-browser.mjs) |
+| `git show 937e430:backend/src/aimm/application/cli.py \| AIMM_DB_PORT=28603 docker compose -p aimm-analyse-192-test run --rm -T test python -c "$(cat artifacts/analyse-toon-diff.py)"` | Exit 0. Dezelfde opgeslagen ouderrun gaf aan beide kanten 7.570 bytes en dezelfde EBIT-margevariant 9.723 bytes. Beide diffs waren leeg. | [CLI-diff](../../../../artifacts/analyse-r1-toon-diff.log) |
+| `pnpm exec tsc --noEmit` en `pnpm exec eslint src/components/security-analyses.tsx` vanuit `frontend`. `uv run --locked ruff format --check tests/test_runopslag_integration.py` en `uv run --locked ruff check tests/test_runopslag_integration.py` vanuit `backend`. | Alle exit 0. | [Frontend](../../../../artifacts/analyse-r1-frontend.log), [Ruff](../../../../artifacts/analyse-r1-ruff.log) |
+
+`git diff --check` gaf exit 0 en beide bevroren hashes kwamen overeen met het manifest.
+De volledige laag 1 en integratiesuite vallen onder de servercontroles. Voor dit herstel is
+de live-leveranciersproef niet opnieuw uitgevoerd en zijn geen nieuwe screenshots gemaakt.
+
 ## Resultaten per eis
 
 | Eis | Waarom dit werkt | Uitgevoerde proef |

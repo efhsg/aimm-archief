@@ -93,7 +93,11 @@ function Facts({ value, field, money }: { value: Value; field: string; money: Fo
     return <Measure value={value} format={assumptionFormat(field, money)} />;
   }
   return <dl className="analysis-fields">{Object.entries(data).map(([key, item]) =>
-    <div key={key}><dt>{nameOf(key)}</dt><dd><Facts value={item} field={key} money={money} /></dd></div>)}</dl>;
+    <div key={key}><dt>{nameOf(key)}</dt><dd>
+      {field === "indexvergelijking" && key === "verschil" && item != null ?
+        <span className="mono">{numeric(item, (v) => formatPercent(v, 2, 2, "pp"))}</span> :
+        <Facts value={item} field={field === "indexrendement" && key === "waarde" ? field : key} money={money} />}
+    </dd></div>)}</dl>;
 }
 
 function Provenance({ value, money }: { value: Record<string, Value>; money: Formatter }) {
@@ -102,6 +106,7 @@ function Provenance({ value, money }: { value: Record<string, Value>; money: For
     {Array.isArray(bronnen) && bronnen.map((item, i) => {
       const source = doc(item);
       const { bron, datum, vindplaats, ...details } = source;
+      delete details.oorsprong;
       return <div key={i}>
         {[bron, proseDate(datum), vindplaats].filter((item) => typeof item === "string").join(" · ")}
         <Facts value={details} field="bron" money={money} />
@@ -202,10 +207,12 @@ function Band({ value }: { value: Value }) {
 }
 
 function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
-  const economic = run.scenarios.every((s) => s.verkoopsoort === "economisch" && s.omslagmultiple != null);
+  const firstMultiple = run.scenarios[0]?.omslagmultiple;
+  const summary = JSON.stringify(firstMultiple);
+  const economic = firstMultiple != null && run.scenarios.every((s) => s.verkoopsoort === "economisch" &&
+    JSON.stringify(s.omslagmultiple) === summary);
   const columns = ["Scenario", "Gewicht", "V0", "P[H]", "Verkoop op H", "M(q)", "IRR", "K_s"];
   if (!economic) columns.push("Omslagmultiple");
-  const reasons = economic ? [...new Set(run.scenarios.flatMap((s) => strings(doc(s.omslagmultiple).redenen)))] : [];
   return <section className="analysis-section">
     <div className="card-h"><h3>Scenario&apos;s</h3></div>
     <Table label="Scenario's" kind="scenario" columns={columns} rows={run.scenarios.map((s) => {
@@ -225,7 +232,7 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
       if (!economic) cells.push(<Measure key="omslag" value={s.omslagmultiple} format={formatMultiple} suffix={s.multiplemaat} />);
       return { key: s.rol, cells };
     })} />
-    {economic && <p className="card-note">Omslagmultiples · <span className="mono">{reasons.join(" ")}</span></p>}
+    {economic && <div className="card-note">Omslagmultiples · <Measure value={firstMultiple} format={formatMultiple} /></div>}
   </section>;
 }
 

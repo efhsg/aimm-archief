@@ -82,6 +82,11 @@ logs_for() {
     done
 }
 
+# Alleen de eigen, tijdgestempelde melding van de verify-run telt als bewaarregel.
+kept_message() {
+    grep -qE "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z BEWAARD: wegwerpproject $1;" "$2"
+}
+
 # Leeftijd in seconden van een UTC-tijd die `date -d` leest; leeg als dat niet lukt.
 age_of() { t=$(date -u -d "$1" +%s 2>/dev/null) && echo $(($(date -u +%s) - t)); }
 
@@ -101,7 +106,7 @@ assess() {
         if ! flock -n "$file" true 2>/dev/null; then
             log_state="lopend ($file: lock bezet)"
             break
-        elif grep -qF -- "BEWAARD: wegwerpproject $1;" "$file"; then
+        elif kept_message "$1" "$file"; then
             log_state="bewaard met --keep ($file)"
             kept_env="$(dirname "$file")/.$(basename "$file" .log).env"
         elif tail -n 1 "$file" | grep -qE '^[0-9TZ:-]+ Log: '; then
@@ -132,7 +137,7 @@ remove_kept() (
     exec 8<"$2"
     flock -n 8 || { say "BLIJFT $1: logslot bezet ($2)"; exit 1; }
     if ! tail -n 1 "$2" | grep -qE '^[0-9TZ:-]+ Log: ' ||
-        ! grep -qF -- "BEWAARD: wegwerpproject $1;" "$2"; then
+        ! kept_message "$1" "$2"; then
         say "BLIJFT $1: geen afgesloten log met passende BEWAARD-melding ($2)"
         exit 2
     fi
@@ -153,7 +158,7 @@ if [ -n "$target" ]; then
     fi
     logs_for "$target" | (
         while IFS= read -r file; do
-            if grep -qF -- "BEWAARD: wegwerpproject $target;" "$file"; then
+            if kept_message "$target" "$file"; then
                 remove_kept "$target" "$file"
                 exit $?
             fi
