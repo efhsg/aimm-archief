@@ -2,13 +2,13 @@
 
 **Datum:** 24 november 2026
 
-**Status:** fase 1 en 2 geaccepteerd; fase 3 loopt; fase 6 is niet gestart. Sinds 22 november
+**Status:** fase 1, 2 en 3 geaccepteerd; fase 6 is niet gestart. Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
 en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm_na_mvp.md).
-Resterende volgorde: acceptatie fase 3, analysescherm, beslissen en herbeoordelen,
+Resterende volgorde: analysescherm, beslissen en herbeoordelen,
 afsluiting.
 
-**Volgende opdracht:** Erwins acceptatie van fase 3 en de Ahold-analyse; daarna opdracht 18.
+**Volgende opdracht:** opdracht 18, het analysescherm (nog geen spec).
 
 **Stand op `main` (`418cbc6`, 24 november):** aimm-dev draait op `9808834` (run 186,
 `artifacts/deploy-20261124T113405Z.log`). Migratie 0026, catalogusversie 13,
@@ -33,19 +33,9 @@ cyclus. Afgeronde fasen en de volledige tekst van oudere items staan in het
 
 ## Fase 3 — Eerste financiële analyse
 
-Acceptatie: F3.1–F3.6 in het plan van aanpak.
-
-- [x] **5. Financieel contract** — run 177, merge `6c4c456`, 21 november. [Verslag](../.ai/features/.archive/05-financieel-contract/implementation/report.md)
-- [x] **6. Rekenkern** — run 178, merge `7e57bf5`, 21 november; bugfix omgekeerde toets `4d956fc`. [Verslag](../.ai/features/.archive/06-rekenkern/implementation/report.md)
-- [x] **7. Runopslag, herhalen en varianten** — run 179, merge `1513ee5`, 22 november; bugfix methodereden `afbd1ba`. [Verslag](../.ai/features/.archive/07-runopslag/implementation/report.md)
-- [x] **8. Ahold door de hele keten** — run 180, merge `97afd6a`, 22 november; open: bètavergelijking zonder kas, schuld en leases (middel). Beoordeling: [LLM-evaluatie](evaluaties/beoordeling-methode-ahold.md). [Verslag](../.ai/features/.archive/08-ahold-keten/implementation/report.md)
-- [ ] **9. Bevindingen verwerken en afsluiting fase 3** — sluit F3.1–F3.6.
-  - [x] **Herbeoordeling Ahold-waardering** — run 181, merge `84ecb09`, 22 november. [Verslag](../.ai/features/.archive/09-ahold-waardering/implementation/report.md)
-  - [x] **Besluiten Erwin over BMA-01 tot en met -07** — 22 november; BMA-08 tot en met -12 zonder afhandeling. [Evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen)
-  - [x] **Verkoop tegen een multiple en omslagpunten** — run 182, merge `e5a9565`, 22 november; rekenversie 3. [Verslag](../.ai/features/.archive/09-verkoop-omslag/implementation/report.md)
-  - [x] **Back-up vóór de eerste blijvende analyse** — run 186, merge `9808834`, 24 november; migratie 0026. Open: reviewbevinding (middel) dat de oude 0025-dienst in de herstelroute van Resultaat 5 opnieuw roteert; acceptatieproef onvolledig, release door Erwin geaccepteerd. [Verslag](../.ai/features/.archive/backup-herstelbaar/implementation/report.md) · [Afhandeling F3](evaluaties/fase-2/functionaliteit.md#f3--herstel-van-een-back-up-werkt-alleen-binnen-één-schemaversie)
-  - [x] **Ahold-analyse met de besluiten** — 24 november, zeven runs op `aimm-dev` (snapshot `fd7afd8b`, P0 €34,58); K(q) €31,63, gewogen IRR 6,53%, omslagmultiple 6,86×. Acceptatie eigenaar open. [Vastlegging](evaluaties/beoordeling-methode-ahold.md#analyse-met-de-besluiten-op-24-november-2026) · [Opdracht](opdrachten/ahold-analyse-besluiten.md)
-  - [x] **Doorloop F3.1–F3.6** — 24 november: F3.2–F3.5 voldaan, F3.1 met beperking (menselijke beoordeling), F3.6 deels (gegevenslijst na de MVP). Acceptatie Erwin open. [Doorloop](evaluaties/fase-3-doorloop.md)
+- [x] Op 24 november door Erwin geaccepteerd, met twee beperkingen: F3.1 zonder menselijke
+  beoordeling (niet geverifieerd) en F3.6 deels (gegevenslijst na de MVP). Zie de
+  [doorloop](evaluaties/fase-3-doorloop.md) en het [archief](aimm_todo_archief.md#fase-3--eerste-financiële-analyse-geaccepteerd-24-november).
 
 ## Fase 4 en 5 — geparkeerd
 

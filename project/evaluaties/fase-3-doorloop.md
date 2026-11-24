@@ -3,6 +3,8 @@
 24 november 2026, Claude Code (Claude Opus 5.5). Eén oordeel per criterium uit het
 [plan van aanpak](../aimm_plan_van_aanpak.md#6-fase-3--eerste-financiële-analyse).
 
+**Acceptatie:** op 24 november door Erwin geaccepteerd, met de beperkingen hieronder.
+
 **Oordeel:** vier criteria voldaan, F3.1 voldaan met een beperking, F3.6 deels. Er is geen
 bouw nodig om fase 3 af te sluiten; beide gaten liggen buiten het MVP of bij een mens.
 
@@ -30,5 +32,3 @@ de Ahold-runs op `aimm-dev`
 - **F3.1:** zonder menselijke beoordeling blijft de inhoud niet geverifieerd; F6.4 houdt dit
   zichtbaar.
 - **F3.6:** de bevestiging van de gegevenslijst volgt met opdracht 10, na de MVP.
-- **Ahold-analyse:** de acceptatie door Erwin van de [vastlegging](beoordeling-methode-ahold.md#analyse-met-de-besluiten-op-24-november-2026)
-  staat open.

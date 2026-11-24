@@ -201,3 +201,19 @@ Acceptatie: F3.1–F3.6 in het plan van aanpak.
   - [ ] **Back-up vóór de eerste blijvende analyse** — per bestand tonen of herstel kan (schemaversie), kiezen of er een kopie buiten de host komt, en de bewaarregel vastleggen (evaluatie voorstel 3, F3). Trigger bereikt: de Ahold-analyse hieronder is de eerste analyse met blijvende waarde (besluit Erwin, 22 november); runopslag staat sinds 22 november op aimm-dev. Nog geen spec.
   - [ ] **Ahold-analyse met de besluiten** — [opdracht](opdrachten/ahold-analyse-besluiten.md), na de release van de spec hierboven (gereleased op 22 november) én de back-uptaak (besluit Erwin, 22 november): geen bouw, runs op `aimm-dev` door een agent met Erwins akkoord, als variant op een ouderrun met het aannamebestand van opdracht 8 (kₑ 8,30%, 6,36× en stress 5,54×, marge 3,7% in jaar 1–4); uitkomst en afhandeling van BMA-01 tot en met -07 in de evaluatie. Twee reviewrondes met template 293 (`artifacts/spec-review/ahold-analyse-besluiten/review_1/`): 13 bevindingen, alle verwerkt; inhoudelijk gereed op `5b1a5cd`.
   - [ ] **Doorloop F3.1–F3.6** — één oordeel per criterium; F3.1 met de LLM-beoordeling en Erwins besluiten, de ontbrekende menselijke beoordeling als beperking.
+
+## Fase 3 — Eerste financiële analyse (geaccepteerd 24 november)
+
+Acceptatie: F3.1–F3.6 in het plan van aanpak.
+
+- [x] **5. Financieel contract** — run 177, merge `6c4c456`, 21 november. [Verslag](../.ai/features/.archive/05-financieel-contract/implementation/report.md)
+- [x] **6. Rekenkern** — run 178, merge `7e57bf5`, 21 november; bugfix omgekeerde toets `4d956fc`. [Verslag](../.ai/features/.archive/06-rekenkern/implementation/report.md)
+- [x] **7. Runopslag, herhalen en varianten** — run 179, merge `1513ee5`, 22 november; bugfix methodereden `afbd1ba`. [Verslag](../.ai/features/.archive/07-runopslag/implementation/report.md)
+- [x] **8. Ahold door de hele keten** — run 180, merge `97afd6a`, 22 november; open: bètavergelijking zonder kas, schuld en leases (middel). Beoordeling: [LLM-evaluatie](evaluaties/beoordeling-methode-ahold.md). [Verslag](../.ai/features/.archive/08-ahold-keten/implementation/report.md)
+- [x] **9. Bevindingen verwerken en afsluiting fase 3** — sluit F3.1–F3.6.
+  - [x] **Herbeoordeling Ahold-waardering** — run 181, merge `84ecb09`, 22 november. [Verslag](../.ai/features/.archive/09-ahold-waardering/implementation/report.md)
+  - [x] **Besluiten Erwin over BMA-01 tot en met -07** — 22 november; BMA-08 tot en met -12 zonder afhandeling. [Evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen)
+  - [x] **Verkoop tegen een multiple en omslagpunten** — run 182, merge `e5a9565`, 22 november; rekenversie 3. [Verslag](../.ai/features/.archive/09-verkoop-omslag/implementation/report.md)
+  - [x] **Back-up vóór de eerste blijvende analyse** — run 186, merge `9808834`, 24 november; migratie 0026. Open: reviewbevinding (middel) dat de oude 0025-dienst in de herstelroute van Resultaat 5 opnieuw roteert; acceptatieproef onvolledig, release door Erwin geaccepteerd. [Verslag](../.ai/features/.archive/backup-herstelbaar/implementation/report.md) · [Afhandeling F3](evaluaties/fase-2/functionaliteit.md#f3--herstel-van-een-back-up-werkt-alleen-binnen-één-schemaversie)
+  - [x] **Ahold-analyse met de besluiten** — 24 november, zeven runs op `aimm-dev` (snapshot `fd7afd8b`, P0 €34,58); K(q) €31,63, gewogen IRR 6,53%, omslagmultiple 6,86×. [Vastlegging](evaluaties/beoordeling-methode-ahold.md#analyse-met-de-besluiten-op-24-november-2026) · [Opdracht](opdrachten/ahold-analyse-besluiten.md)
+  - [x] **Doorloop F3.1–F3.6** — 24 november: F3.2–F3.5 voldaan, F3.1 met beperking (menselijke beoordeling), F3.6 deels (gegevenslijst na de MVP). [Doorloop](evaluaties/fase-3-doorloop.md)
