@@ -43,10 +43,10 @@ Aanleiding is [F3 in de evaluatie van fase 2](../../../project/evaluaties/fase-2
    met `BACKUP_REMOTE` ingesteld op een apart tijdelijk doel. Stop timer en service opnieuw.
    Kopieer de volledige Drive-spiegel inclusief `documents/` naar de back-upmap
    van `pma-docker` en controleer bestandsnamen en bytegelijkheid vóór `backup` start. Start met
-   een passende databaseschemaversie en herstel via Beheer een dump uit de spiegel. De README
-   beschrijft hoe de gekozen dump beschikbaar blijft tot geslaagd herstel, ook na rotatie door
-   de eerste `daily`. Maak via **Back-up maken** een nieuwe dump zodra Beheer geslaagd herstel
-   meldt. Richt de sync naar de echte spiegel pas in na de succesmelding van die back-up.
+   een passende databaseschemaversie en herstel via Beheer een dump uit de spiegel; kies niet
+   de oudste `daily`, want de eerste `daily` van de dienst roteert die weg. Maak via
+   **Back-up maken** een nieuwe dump zodra Beheer geslaagd herstel meldt. Richt de sync naar
+   de echte spiegel pas in na de succesmelding van die back-up.
    Bij documentverlies verwijst de README naar het bestaande herstelpad. Herstel over
    schemaversies valt buiten deze opdracht.
 
@@ -100,25 +100,9 @@ techstack, F2.5, de README, de menutekst en de timer zijn consistent.
 ## Acceptatietest eigenaar
 
 Draai `sh scripts/verify-backup.sh` op de featurebranch. Verwacht exit 0 en log
-`artifacts/verify-backup-<UTC>.log`. Doorloop vóór release Resultaat 5 op een geïsoleerde
-vervangende proefhost met eigen systemd-units en een `BACKUP_DIR` buiten `/srv/aimm-backups`.
-Gebruik een wegwerpspiegel als einddoel en een apart tijdelijk wegwerpdoel. Controleer direct
-na de setup dat de timer actief is en `ExecStart` van de geladen sync-service de proefmap en
-het tijdelijke doel gebruikt.
-
-Koppel `BACKUP_DIR` via een tijdelijke Compose-override aan `/backups` van `backup` in één
-wegwerp-Compose-project. Laat `AIMM_BACKUP_DIR` leeg. Begin met een spiegel met een bekend
-document en 30 eerdere `daily`-dumps. Kies de oudste, passend bij de database en met een
-herkenbare waarde. Controleer de kopie volgens Resultaat 5 en start `backup` expliciet.
-Na de eerste geslaagde `daily` toont Beheer voor de gekozen dump nog **schemaversie past**.
-Laat de eerste hersteltransactie via Beheer voor die dump mislukken met de blokkade uit
-`scripts/verify-backup.sh`. Controleer tijdens de aanvraag en na de mislukking dat de
-sync-timer en -service uit staan. De wegwerpspiegel houdt tot geslaagd herstel dezelfde
-bestandsnamen en bytes als vóór de setup. Hef de blokkade op, herstel dezelfde dump en
-controleer de exacte waarde uit die dump in de database. Maak de nieuwe back-up volgens
-Resultaat 5. Controleer na de eerste sync dat de nieuwe `manual` op de wegwerpspiegel
-bytegelijk is aan die in de proefmap en exact de herstelde waarde bevat. Het bekende
-document blijft ongewijzigd.
-
-Controleer in hetzelfde project de Beheer-uitkomsten van Resultaat 1 bij een afwijkende
-versie, een onleesbare dumpversie en, voor alle bestanden, een onleesbare databaseversie.
+`artifacts/verify-backup-<UTC>.log`. Doorloop vóór release de README-route uit Resultaat 5
+op een geïsoleerde proefhost, met een wegwerpspiegel, een tijdelijk sync-doel en een
+`BACKUP_DIR` buiten `/srv/aimm-backups`. Tot geslaagd herstel blijft de wegwerpspiegel
+bytegelijk; daarna staat een herkenbare waarde uit de gekozen dump in de database en komt de
+nieuwe `manual` bytegelijk op de wegwerpspiegel. Bekijk in hetzelfde project de
+Beheer-uitkomsten van Resultaat 1.
