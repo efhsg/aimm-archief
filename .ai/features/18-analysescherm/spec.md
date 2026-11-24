@@ -11,59 +11,57 @@ wijzigt geen run en doet geen webrequest.
 **Cyclus:** [lus van PromptManager](../../../.claude/rules/workflow.md#lus-van-promptmanager).
 **Geraakt:** Analytics (adapter: runs per effect), Application (use-case, HTTP, CLI `toon`),
 frontend (nieuw dossiertabblad), twee verify-scripts. Rekenkern, Evidence en Securities niet.
-**Specreview:** ronde 1 (AS-01 tot en met AS-09) en de ontwerpreview in het canvas
-["Analysescherm review"](https://claude.ai/artifact/EGwYD2gvhDq45JFg1HA6tp) (R1–R7) en een
-beleggersreview van dat ontwerp verwerkt.
 
 ## Resultaat
 
 1. **Eén projectie.** Eén use-case levert voor een effect en een run wat `toon` nu toont: de
    kop, P0 en de openingswaarden met opgeslagen herkomst, de gewogen uitkomst, de scenario's,
    de historische multiples (`analyse_multiples`) en bij een variant de ouderrun, de
-   gewijzigde opgeloste invoer (`invoerverschillen`, met de opgeslagen herkomst of reden
-   waar aanwezig) en het effect (oud, nieuw, verschil per maat en scenariorol). Een veld
-   dat een oudere versie mist, heet "niet in deze versie" en krijgt geen status of waarde.
-   Een K(q) of K_s met een status anders dan bruikbaar draagt geen waarde. Het verschil is
-   nieuw min oud en bestaat alleen bij twee getallen. `aimm analyse toon` rendert die projectie.
-   Daarnaast levert de projectie per scenario het opgeslagen gewicht. `toon` drukt dat niet
-   af, maar zonder gewichten is de gewogen uitkomst niet te controleren.
+   gewijzigde opgeloste invoer (`invoerverschillen`, per zijde met alle opgeslagen herkomst en
+   redenen) en het effect (oud, nieuw, verschil per maat en scenariorol). Een ontbrekend veld uit
+   een oudere versie heet "niet in deze versie" en krijgt geen status of waarde. K(q) en K_s
+   dragen alleen bij status bruikbaar een waarde. Het effectverschil bestaat alleen bij twee
+   getallen en is nieuw min oud in de bestaande Decimal-context van `toon`. `toon` rendert
+   deze projectie. Voor het scherm levert zij ook de opgeslagen scenariogewichten en `vaste_invoer`.
 2. **Runs per effect.** De Analytics-adapter geeft de runs van één effect, nieuwste eerst; een
-   tweede use-case maakt daar een lijst van met per run een volgnummer binnen het effect (oudste
-   1), tijdstip, snapshotpeildatum, P0 met koersdatum, q, verkoopmethode, gewogen K(q) en IRR
-   (volgens punt 1), of q bij P0 gehaald is (ja bij een bruikbare K(q) van minstens P0, nee
-   daaronder, anders de status van K(q)), en bij een variant het volgnummer van de ouder en
-   de gewijzigde aannames (scenario en aanname, zonder jaar). Het tijdstip alleen onderscheidt
-   runs niet: een script maakt er meerdere in één minuut.
+   tweede use-case maakt de lijst met volgnummer binnen het effect (oudste 1), tijdstip,
+   snapshotpeildatum, P0 met koersdatum, q, verkoopmethode, gewogen K(q) en IRR volgens punt 1,
+   en bij een variant het nummer van de ouder en de gewijzigde aannames (scenario en aanname,
+   zonder jaar).
+   Voor q bij P0 vergelijkt zij bruikbare K(q) vóór weergaveafronding (ja bij ≥ P0, nee daaronder)
+   en geeft anders de status. De schermlijst toont deze velden met de koersdatum alleen in het
+   detail. Lijst en detail noemen de soort verkoopaanname als alle scenario's die delen, anders
+   "gemengd". Neem de eventuele valuta uit de opgeslagen P0-bron op in de lijstprojectie. Toon
+   koers- en modelbedragen in lijst en detail met die valuta per run, zonder valutalabel als zij ontbreekt.
 3. **API**, met de toegang en het patroon van de Snapshots-router:
    `GET /api/v1/securities/{security_id}/analyses` en `GET …/analyses/{run_id}`. Zonder
    ontgrendeling 401; onbekend effect, onbekende run of een run van een ander effect 404.
    Decimal-waarden zonder precisieverlies, volgens de bestaande conventie van de API;
    frontendtypen uit OpenAPI.
 4. **Tabblad Analyse** in het dossier, na Snapshots, volgens de [UI-regels](../../../.claude/rules/ui.md)
-   en het [ontwerp](design.md); bij verschil gaat deze spec voor:
-   - lijst: de velden uit punt 2 zonder koersdatum; zonder analyses een leeg blok dat zegt dat
-     analyses via de CLI ontstaan;
-   - één analyse: alles uit punt 1, in deze volgorde:
-     - kop met q en verkoopmethode; de labels zeggen dat q de eigen rendementseis is en kₑ de
-       kapitaalkosten;
-     - "Uitkomst bij P0": K(q), P0, IRR, stressverlies en de omslagmultiple naast de
-       EV/EBITDA bij P0 en de historische bandbreedte;
-     - variant en effect; één regel vat de scenario's zonder verschil samen ("ongewijzigd,
-       verschil 0");
-     - scenario's met gewicht, stress, de P/FCFE-toets, de omgekeerde toets in zinnen in
-       plaats van JSON, en de multiples. Stress toont niets wat "Uitkomst bij P0" al toont;
-     - ingeklapt: reken- en contractversie, kₑ-zoekinterval, jaar-H-brug, de multiples van
-       P[H] en de openingsposten;
+   en het [ontwerp](design.md). Deze spec gaat voor bij verschil en is de enige norm voor de
+   toestanden van oudere, geblokkeerde en conditionele maten.
+   - Toon alles uit punt 1. De opgeslagen verkoopaanname staat bij de verkoopprijs op H van
+     elk scenario en vervangt de algemene verkoopuitleg uit het ontwerp. Label omslagmultiples met
+     hun maat (EV/EBITDA of P/FCFE). Voor de gewogen multiple geldt de bestaande berekening buiten
+     het stresspad, met alleen status en reden uit `toon` bij gemengde multiplematen. Zet de
+     EV/EBITDA bij P0 en de historische bandbreedte bij de EV/EBITDA-omslagmultiple.
+   - Beschrijf in zinnen welke uniforme jaarlijkse omzetgroei in Basis V0 binnen de
+     modeltolerantie gelijk maakt aan P0. Noem de vaste aannames uit de opgeslagen `vaste_invoer`
+     en het zoekinterval. Toon de oplossing met terugrekening of de reden uit `toon`.
+   - Licht het effectverschil toe als nieuw min oud volgens `toon`. Vat alleen scenariomaten
+     met gelijke waarden, statussen en redenen én een aanwezig verschil van exact 0 samen
+     als "ongewijzigd, verschil 0".
    - weergave: een invoerpad staat als "scenario · aanname · jaar" met Nederlandse namen via
-     `conceptName`, herkomst als "bron · datum · vindplaats". Bij gewijzigde invoer staat per
-     zijde de opgeslagen herkomst of reden, of een melding dat die ontbreekt. Een maat met een
-     andere status dan bruikbaar toont status en reden en behoudt haar eventuele getal uit
-     `toon`, ook bij "conditioneel". Een reden staat letterlijk zoals in `toon`, als
-     uitgelezen tekst. Voor K(q) en K_s geldt punt 1;
+     `conceptName`, herkomst als "bron · datum · vindplaats". Toon per zijde de gegevens uit punt 1,
+     met een melding als herkomst en reden allebei ontbreken. Een maat met een andere status dan
+     bruikbaar toont status en reden en behoudt haar eventuele getal uit `toon`, ook bij
+     "conditioneel". Toon redenen letterlijk zoals in `toon`, als uitgelezen tekst.
+     Voor K(q) en K_s geldt punt 1;
    - het adres is `#analyse/<run-id>`; `partOf` herkent het onderdeel vóór de slash. Herladen
      behoudt de selectie, Terug herstelt de selectie uit het vorige adres. Een onbekende run
      houdt het tabblad open met een melding;
-   - het scherm rekent niets; afronding alleen met de formatteerfuncties uit `ui.tsx`,
+   - het scherm rekent niets; weergaveafronding alleen met de formatteerfuncties uit `ui.tsx`,
      aangevuld met `formatPercent` en `formatMultiple`, die alleen schalen voor weergave. Een
      verschil tussen twee percentages staat in procentpunt ("−4,28 pp").
 5. **`ui.md`**: in de woordenlijst *analyse* (een opgeslagen run) en *variant* (een analyse
@@ -78,8 +76,9 @@ beleggersreview van dat ontwerp verwerkt.
    opruiminstructie het commando uit punt 7 met de projectnaam ingevuld.
 7. **Opruimen per project:** `scripts/verify-cleanup.sh --apply --project <naam>` ruimt het
    genoemde wegwerpproject direct op met `remove_project`, alleen als het afgesloten log de
-   `BEWAARD`-melding van `--keep` voor die naam bevat en het logslot vrij is. Na volledige
-   verwijdering verdwijnt het bijbehorende env-bestand. Zonder `--project` gelden de bestaande
+   `BEWAARD`-melding van `--keep` voor die naam bevat en het logslot vrij is. Ook bij `--project`
+   gelden het bestaande naampatroon voor wegwerpprojecten en de weigering van de werkinstantie.
+   Na volledige verwijdering verdwijnt het env-bestand. Zonder `--project` gelden de bestaande
    selectie en leeftijdsgrens.
 8. **Kerntests** voor Meetbare acceptatie 1–3.
 9. **Verslag** in `implementation/report.md`: proeven, de `toon`-diff en de screenshots.
@@ -96,23 +95,27 @@ vergelijken (alleen variant tegen ouder).
    run) en effect C (geen runs): voor run en variant van A geeft de API exact de projectie van
    punt 1. Bij de bestaande EBIT-margevariant geeft zij precies één gewijzigd invoerpad met
    oud alleen de waarde en nieuw de waarde en reden. De lijst van A geeft uitsluitend zijn
-   runs, nieuwste eerst, met de exacte samenvattingen uit punt 2. De lijst van C is leeg.
+   runs, nieuwste eerst, met de exacte samenvattingen uit punt 2. C geeft een lege lijst.
+   Toets een bruikbare K(q) exact gelijk aan P0 en een net lagere K(q) met dezelfde prijs op centen.
+   Verwacht respectievelijk "q gehaald" en "q niet gehaald".
    Controleer in `test_snapshotkeuze_en_ontbrekende_verwijzingen` ook de lijstsamenvatting met
    snapshotpeildatum 2026-11-03 en koersdatum 2026-11-02. Faalgevallen: beide routes zonder
-   toegang 401; onbekend effect, onbekende run en de run van B onder A 404.
-2. De bestaande gevallen voor een oudere versie (`test_vorige_runversies_blijven_ongewijzigd`)
-   en een geblokkeerde koopgrens ("Kredietvoorwaarden ontbreken") geven via de API: de
-   ontbrekende velden als "niet in deze versie", en bij de geblokkeerde K(q) status en reden
-   zonder waarde en in het variant-effect geen verschil.
+   toegang 401; onbekend effect, onbekende run en de run van B onder A 404. Hergebruik voor de
+   projectie het gemengde geval uit `test_gewogen_omslagmultiple_zonder_passende_maat`. Verwacht
+   gewogen "niet van toepassing" met reden "Gemengde maten voor multipleverkoop.", zonder multiplemaat.
+2. Toets via de API de ontbrekende velden uit `test_vorige_runversies_blijven_ongewijzigd` en
+   de geblokkeerde K(q) door "Kredietvoorwaarden ontbreken" aan Resultaat 1 en 4. Bij die K(q)
+   ontbreekt ook het verschil in het variant-effect.
 3. Na het lezen van lijst en detail is de rij in `runs` byte-gelijk en is geen verbinding
    buiten PostgreSQL geopend (de bestaande netwerkblokkade).
 4. `sh scripts/verify-ahold-keten-live.sh` eindigt met exit 0 en de runtelling blijft acht.
    Voor de run en de margevariant zijn via de API exact gelijk aan `toon` van dezelfde run
    (vindplaats: het log van het script): K(q), IRR en stressverlies; per scenario V0, P[H],
-   verkoop op H en K_s; bandbreedte EV/EBITDA en multiple bij P0; de gewijzigde paden met oud,
-   nieuw en eventuele opgeslagen herkomst of reden; en het effect met oud, nieuw en ongerond verschil.
-5. `toon` van dezelfde opgeslagen synthetische run is op `main` en op de branch byte-gelijk
-   (lege diff in het verslag); de bestaande `toon`-controles blijven slagen.
+   verkoop op H en K_s; bandbreedte EV/EBITDA en multiple bij P0; de invoerverschillen uit punt 1;
+   en het effect met oud, nieuw en het exacte verschil uit `toon` vóór weergaveafronding.
+5. `toon` is op `main` en de branch byte voor byte gelijk voor dezelfde opgeslagen synthetische
+   ouderrun en haar variant (een lege diff per run in het verslag). De bestaande `toon`-controles
+   blijven slagen.
 6. `sh scripts/check.sh` slaagt, met de frontendtypen uit OpenAPI.
 
 ## Beoordeelbare acceptatie
@@ -135,28 +138,47 @@ vergelijken (alleen variant tegen ouder).
 1. De agent draait `sh scripts/verify-ahold-keten-live.sh --keep` op de branchcode, met de
    sleutels uit de `.env` van de worktree. Verwacht: exit 0, `VERIFICATIE GESLAAGD`, een
    gemelde dossier-URL en een bewaard project.
-2. Open die URL, ontgrendel met de `AIMM_API_KEY` uit het gemelde env-bestand en open tabblad
-   Analyse. Vergelijk de lijstvelden uit Resultaat 4 voor de ouderrun en de margevariant met
-   de API-lijst. Open eerst de ouderrun en daarna de margevariant. Vergelijk voor beide alle
-   onderdelen uit Resultaat 1 met `toon` van die run in het log, en de gewichten met de API,
-   met de gebruikelijke afronding voor weergave. Verwacht q 10% en bij de variant alleen de
-   gewijzigde EBIT-marge van de basis (één aanname, meerdere jaarpaden), met reden en effect.
-   Controleer bij het effect exact nul voor V0 van het scenario Negatief (in de regel
-   "ongewijzigd") en het minteken bij het verschil in K(q), met de ongeronde verschillen uit
-   hetzelfde log als referentie.
+2. Open de URL in een browser op de host van de Docker-daemon. Ontgrendel met de `AIMM_API_KEY`
+   uit het gemelde env-bestand. Vergelijk de lijst voor ouderrun en margevariant met de API-lijst
+   volgens Resultaat 2. Open beide in die volgorde. Vergelijk gewichten met de API, vaste aannames
+   met de opgeslagen `vaste_invoer` en de overige onderdelen uit Resultaat 1 met `toon` in het log
+   op weergaveprecisie, inclusief omgekeerde toets en eventuele statusreden. Verwacht q 10% en bij
+   de variant alleen de gewijzigde EBIT-marge van Basis (één aanname, meerdere jaarpaden), met
+   reden en effect. Controleer V0 van Negatief in "ongewijzigd" (exact 0) en het minteken van het
+   verschil in K(q) tegen de verschillen in het log.
 3. Herlaad de variant en ga Terug. Verwacht eerst dezelfde variant, daarna de ouderrun. Open
    vervolgens de EV/EBITDA-variant van 6,36× uit dezelfde proef en vergelijk de numerieke
    omslagmultiples met haar `toon`-uitvoer, met dezelfde afronding. Verwacht in de lijst bij
-   deze variant "q niet gehaald" en bij de ouderrun "q gehaald".
+   deze variant "q niet gehaald" en bij de ouderrun "q gehaald". Open ook de P/FCFE-run uit die
+   proef. Verwacht 17,24× gewogen op weergaveprecisie volgens het
+   [verslag van opdracht 9](../.archive/09-verkoop-omslag/implementation/report.md#regressie-en-varianten-uit-toon),
+   met P/FCFE als maat bij de gewogen en de scenario-omslagmultiples. Controleer in de stressvariant
+   uit dat verslag bij Negatief de aanname 5,54× EV/EBITDA bij de verkoopprijs 17,35 op weergaveprecisie.
 4. Maak screenshots van lijst en variant op 1280 en 375 px, licht en donker, en meet op 375 px
-   `scrollWidth` tegen `innerWidth`. Verwacht: geen overloop. Open een Ahold-adres met een
-   onbekende run-ID en verwacht de melding binnen Analyse. Maak via Nieuw aandeel een tweede
-   dossier in hetzelfde wegwerpproject en verwacht in Analyse het lege blok met de CLI-melding.
-   Open ook de synthetische analyses uit Meetbare acceptatie 2 en een run met het buffertekort
-   uit `test_tekort_op_opening_blijft_blokkeren_na_herstel`. Een ontbrekend veld toont "niet in
-   deze versie" zonder waarde of status. Een geblokkeerde K(q) toont status en reden zonder
-   getal. Bij het buffertekort staan V0, M(q) en IRR uit `toon` met status "conditioneel" en reden.
+   `scrollWidth` tegen `innerWidth`. Verwacht op 375 px geen overloop en controleer daar de
+   snapshotpeildatum in de lijst en M(q), IRR en omslagmultiple per scenario in de EV/EBITDA-variant.
+   Verwacht bij een onbekende Ahold-run de melding binnen Analyse. Maak via Nieuw aandeel een
+   tweede dossier met USD-notering in hetzelfde wegwerpproject en verwacht het lege blok met
+   CLI-melding. Maak daar een snapshot en via de CLI een run met
+   `backend/tests/fixtures/analytics-aannamebestand.json` met openingscash 25, buffers
+   [25, 30, 30, 30] en cashcorrectie 35 in jaar 1 per scenario.
+   Maak een variant met de kredietlacune uit Meetbare acceptatie 2 en een met openingsbuffer 30
+   per scenario en reden (tekort 5, herstel in jaar 1 volgens
+   `test_tekort_op_opening_blijft_blokkeren_na_herstel`). Laad voor de USD-notering lokaal de
+   slotkoers uit de `FakeEodhd`-fixture van Meetbare acceptatie 1. Maak een nieuw snapshot en
+   een variant met P0 als verwijzing naar die slotkoers, met reden. Zet daarna alleen de
+   ouderrun op versie 2/2.0 volgens `test_vorige_runversies_blijven_ongewijzigd`. Leg de lokale
+   commando's en dossier-URL vast in het verslag.
+   Open de runs in dezelfde browser. Toets de oudere velden, de geblokkeerde K(q) en bij het
+   buffertekort de conditionele V0, M(q) en IRR aan Resultaat 1 en 4. In de buffervariant blijft
+   V0 met verschil 0 en gewijzigde status of reden apart zichtbaar. Controleer in lijst en
+   detail bedragen zonder valutalabel bij handmatige P0 en bedragen in USD bij de USD-variant.
+   Bij de gewijzigde P0 toont de nieuwe zijde zowel de snapshotbron als de reden.
 5. Ruim de zojuist bewaarde proef op met het gemelde commando uit Resultaat 7. Verwacht direct
    alleen dit project en zijn env-bestand weg. Controleer met dezelfde gerichte opdracht dat
    projectresources en env-bestand aanwezig blijven bij een afgesloten log zonder passende
-   `BEWAARD`-melding en apart bij een afgesloten log met passende melding en bezet logslot.
+   `BEWAARD`-melding, bij een afgesloten log met passende melding en bezet logslot en bij een
+   open log met passende melding en vrij slot. Simuleer een geldige wegwerpnaam als naam van de
+   werkinstantie met een afgesloten log, passende melding en vrij slot. Verwacht weigering met
+   behoud van resources en env-bestand. Bij achtergebleven resources na een verwijderfout blijft
+   het env-bestand aanwezig.
