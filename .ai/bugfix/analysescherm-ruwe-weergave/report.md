@@ -37,14 +37,14 @@ Gezien in tabblad Analyse van het Ahold-dossier (margevariant, nr. 2) en het USD
 ## Oorzaak
 
 - 1: `nameOf` in `frontend/src/components/security-analyses.tsx` (regel 26) valt terug op de
-  sleutel met spaties als `conceptName` geen naam kent. De velden van `p_fcfe_toets` staan
-  niet in `conceptName`.
+  sleutel met spaties als `conceptName` geen naam kent; zo lijkt een onbekende sleutel een
+  label, tegen de UI-regel in. De velden van `p_fcfe_toets` staan niet in `conceptName`.
 - 2, 3, 4 en 5: dit zijn redenen en bronteksten uit de projectie. Resultaat 4 zegt: "Toon
   redenen letterlijk zoals in `toon`, als uitgelezen tekst." Die zin botst hier met de
   UI-regel tegen ruwe API-waarden. Bij 3 komt `vindplaats` uit de opgeslagen koersbron.
 - 6: geldbedragen gaan via `formatAmount` (`frontend/src/components/ui.tsx`, regel 121). Die
   gebruikt `toLocaleString` en geeft een koppelteken. `formatPercent` zet de min om naar `−`.
-- 7: de kopregel (`security-analyses.tsx`, regel 254) heeft geen label na kₑ.
+- 7: de kopregel (`security-analyses.tsx`, regel 253) heeft geen label na kₑ.
 - 8: `SecurityAnalyses` zet het detail na `AnalysisList` (`security-analyses.tsx`, regels
   400–401). De klikhandler `follow` in `security-dossier.tsx` (regels 146–156) roept
   `preventDefault` aan en zet alleen de hash. Blijft het onderdeel gelijk, zoals bij een
@@ -53,15 +53,18 @@ Gezien in tabblad Analyse van het Ahold-dossier (margevariant, nr. 2) en het USD
 ## Gewenst gedrag
 
 - Elk veld van de P/FCFE-toets heeft een Nederlandse naam via `conceptName`, zoals
-  "IRR", "FCFE in jaar H", "Overtollige cash op H".
+  "IRR", "FCFE in jaar H", "Overtollige cash op H". `nameOf` valt terug op de sleutel zelf,
+  zonder spaties: een onbekende sleutel blijft zichtbaar als sleutel, zoals de UI-regel zegt.
 - Een ontbrekend begrip in een reden of bron verschijnt met zijn Nederlandse naam uit
-  `conceptName`: "Winst per aandeel, verwaterd underlying ontbreekt". Een onbekende sleutel blijft zichtbaar
-  als sleutel, zoals de UI-regel al zegt.
+  `conceptName`: "Winst per aandeel, verwaterd underlying ontbreekt". In vrije tekst vertaalt
+  het scherm alleen sleutels met een underscore, `k_e` en de rolnaam vóór de dubbele punt;
+  gewone woorden zoals "referentie" blijven staan.
 - De koersbron toont bron, handelsdatum en een leesbare vindplaats ("slotkoers"), zonder
   `2025-12-24.close`.
 - "k_e" staat als "kₑ"; een scenario in een reden heeft dezelfde naam als in de tabel
   ("Negatief").
-- Een negatief bedrag staat met hetzelfde minteken als een percentage.
+- Een negatief bedrag staat met hetzelfde minteken als een percentage, via `formatAmount` in
+  `ui.tsx`; dat geldt dus op elk scherm, ook voor multiples.
 - De kopregel zegt "kₑ 5,97% kapitaalkosten".
 - Na het kiezen van een analyse staat de kop van het detail bovenaan in beeld en heeft hij de
   focus. Herladen en Terug brengen het detail ook in beeld. De lijst blijft erboven staan.
@@ -71,8 +74,9 @@ Gezien in tabblad Analyse van het Ahold-dossier (margevariant, nr. 2) en het USD
 ## Besluit
 
 Punten 2–5 vertalen tekst die Resultaat 4 "letterlijk zoals in `toon`" wil tonen. Erwin koos
-op 24 november de UI-regel: het scherm vertaalt bekende sleutels en rolnamen in die tekst via
-`conceptName`, en de rest van de reden blijft letterlijk. Opgeslagen runs en `toon` blijven
+op 24 november de UI-regel: het scherm vertaalt bekende sleutels via `conceptName`, rolnamen
+via `roleNames` en de vindplaats van de koersbron naar leesbare tekst; de rest van de reden
+blijft letterlijk. Opgeslagen runs en `toon` blijven
 ongewijzigd.
 
 ## Acceptatie
@@ -85,6 +89,9 @@ ongewijzigd.
 2. `aimm analyse toon` van nr. 2 is byte-gelijk aan die op `94e625c`.
 3. `sh scripts/check.sh` slaagt. De frontend heeft geen eigen testsuite; punt 1 is het bewijs
    op het scherm.
+4. De agent die de acceptatie draait, opent het `--keep`-project zelf in de ingebouwde browser
+   op 1280 en 375 px, controleert punt 1 en meldt per punt wat hij zag, met de link. Kan hij
+   het scherm niet openen, dan is de acceptatie onvolledig.
 
 ## Buiten deze reparatie
 
