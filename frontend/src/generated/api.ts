@@ -807,6 +807,14 @@ export interface components {
             created_at: string;
             /** Size Bytes */
             size_bytes: number;
+            /** Schema Version */
+            schema_version: string | null;
+            /** Database Schema Version */
+            database_schema_version: string | null;
+            /** Schema Matches */
+            schema_matches: boolean;
+            /** Schema Reason */
+            schema_reason: ("database_version_unknown" | "backup_version_unknown" | "version_mismatch") | null;
         };
         /** BackupJobResponse */
         BackupJobResponse: {

@@ -3080,13 +3080,59 @@
           "size_bytes": {
             "type": "integer",
             "title": "Size Bytes"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "database_schema_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database Schema Version"
+          },
+          "schema_matches": {
+            "type": "boolean",
+            "title": "Schema Matches"
+          },
+          "schema_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "database_version_unknown",
+                  "backup_version_unknown",
+                  "version_mismatch"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Reason"
           }
         },
         "type": "object",
         "required": [
           "name",
           "created_at",
-          "size_bytes"
+          "size_bytes",
+          "schema_version",
+          "database_schema_version",
+          "schema_matches",
+          "schema_reason"
         ],
         "title": "BackupFileResponse"
       },

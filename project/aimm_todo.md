@@ -8,7 +8,7 @@ en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm
 Resterende volgorde: back-up, Ahold-analyse, doorloop fase 3, analysescherm, beslissen en
 herbeoordelen, afsluiting.
 
-**Volgende opdracht:** de lus voor de [back-uptaak](../.ai/features/backup-herstelbaar/spec.md) starten.
+**Volgende opdracht:** [Ahold-analyse met de besluiten](opdrachten/ahold-analyse-besluiten.md) na de back-uptaak.
 
 **Stand op `main` (`2b0a8e5`, 22 november):** aimm-dev draait op `e5a9565` (run 182,
 `artifacts/deploy-20261122T222100Z.log`). Migratie 0025, catalogusversie 13,
@@ -43,7 +43,7 @@ Acceptatie: F3.1–F3.6 in het plan van aanpak.
   - [x] **Herbeoordeling Ahold-waardering** — run 181, merge `84ecb09`, 22 november. [Verslag](../.ai/features/.archive/09-ahold-waardering/implementation/report.md)
   - [x] **Besluiten Erwin over BMA-01 tot en met -07** — 22 november; BMA-08 tot en met -12 zonder afhandeling. [Evaluatie](evaluaties/beoordeling-methode-ahold.md#bevindingen)
   - [x] **Verkoop tegen een multiple en omslagpunten** — run 182, merge `e5a9565`, 22 november; rekenversie 3. [Verslag](../.ai/features/.archive/09-verkoop-omslag/implementation/report.md)
-  - [ ] **Back-up vóór de eerste blijvende analyse** — per bestand tonen of herstel kan (schemaversie), bewaarregel per soort, de bestaande kopie op Google Drive vastleggen. [Spec](../.ai/features/backup-herstelbaar/spec.md), 23 november; review 1 (BH-01 tot en met -10) getrieerd; lus nog niet gestart.
+  - [ ] **Back-up vóór de eerste blijvende analyse** — schemaversie per bestand, bewaarregel per soort en herstel vanuit de Drive-spiegel. [Spec](../.ai/features/backup-herstelbaar/spec.md) · [Afhandeling F3](evaluaties/fase-2/functionaliteit.md#f3--herstel-van-een-back-up-werkt-alleen-binnen-één-schemaversie).
   - [ ] **Ahold-analyse met de besluiten** — geen bouw; runs op `aimm-dev` door een agent met Erwins akkoord, na de back-uptaak. [Opdracht](opdrachten/ahold-analyse-besluiten.md)
   - [ ] **Doorloop F3.1–F3.6** — één oordeel per criterium; ontbrekende menselijke beoordeling van F3.1 als beperking.
 

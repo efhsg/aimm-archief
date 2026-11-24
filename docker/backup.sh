@@ -7,7 +7,9 @@
 #     `restore` weigert een back-up met een andere schemaversie (alembic) dan de
 #     database, maakt anders eerst een back-up van de huidige stand (`pre-restore`) en
 #     zet dan de gekozen back-up terug, in één transactie (mislukt: database ongewijzigd).
-#   - Rotatie na elke back-up: maximaal $keep eigen bestanden; de oudste gaan eerst.
+#   - Bij start en na een schemaversiewijziging: een handmatige back-up als er geen
+#     passende dump is, behalve bij een schone start met lege back-upmap.
+#   - Rotatie na elke back-up: maximaal $keep eigen bestanden per soort.
 #     Eigen bestanden: aimm-<UTC>-<soort>.dump; andere bestanden blijven altijd staan.
 #   - Daarna ververst de dienst de lijst voor het menu (backup.files).
 #   - Documenten (F2.4): na elke geslaagde dump kopieert de dienst de nog ontbrekende
@@ -54,11 +56,16 @@ fi
 # gelijk aan BACKUP_NAME_PATTERN (aimm.backups.contracts) en migratie 0003.
 d8='[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
 t6='[0-9][0-9][0-9][0-9][0-9][0-9]'
-own_files() {
-    for path in "$dir"/aimm-${d8}T${t6}Z-daily.dump "$dir"/aimm-${d8}T${t6}Z-manual.dump \
-        "$dir"/aimm-${d8}T${t6}Z-pre-restore.dump; do
+files_of_kind() {
+    for path in "$dir"/aimm-${d8}T${t6}Z-"$1".dump; do
         [ -f "$path" ] && printf '%s\n' "${path##*/}"
-    done | sort
+    done | LC_ALL=C sort
+}
+
+own_files() {
+    for kind in daily manual pre-restore; do
+        files_of_kind "$kind"
+    done
 }
 
 # Maakt een back-up; zet $made op de bestandsnaam, of $error bij een mislukking.
@@ -122,19 +129,21 @@ copy_documents() {
 }
 
 rotate() {
-    excess=$(($(own_files | wc -l) - keep))
-    [ "$excess" -gt 0 ] || return 0
-    own_files | head -n "$excess" | while IFS= read -r old; do
-        rm -f -- "$dir/$old" && log "Rotatie: $old verwijderd"
+    for rotation_kind in daily manual pre-restore; do
+        files_of_kind "$rotation_kind" | head -n "-$keep" | while IFS= read -r old; do
+            rm -f -- "$dir/$old" && log "Rotatie: $old verwijderd"
+        done
     done
 }
 
 # Schemaversie (alembic_version) van de database en van een back-up; leeg als die
 # ontbreekt of het bestand geen leesbare back-up is.
-db_version() { sql -c "SELECT version_num FROM public.alembic_version"; }
+db_version() { sql -c "SELECT backup.database_version()"; }
 dump_version() {
-    pg_restore --data-only --schema=public --table=alembic_version -f - "$dir/$1" 2>/dev/null |
-        sed -n '/^COPY public\.alembic_version /,/^\\\.$/p' | sed '1d;$d'
+    dump_sql=$(pg_restore --data-only --schema=public --table=alembic_version -f - "$dir/$1" 2>/dev/null) ||
+        return 1
+    printf '%s\n' "$dump_sql" | sed -n '/^COPY public\.alembic_version /,/^\\\.$/p' |
+        sed '1d;$d' | awk 'NR == 1 { version = $0 } END { if (NR == 1) print version }'
 }
 
 # Zet $error als de back-up niet bij de schemaversie van de database past.
@@ -147,8 +156,7 @@ check_version() {
         error="schemaversie van de database niet leesbaar"
         return 1
     fi
-    backup_version=$(dump_version "$1")
-    if [ -z "$backup_version" ]; then
+    if ! backup_version=$(dump_version "$1") || [ -z "$backup_version" ]; then
         error="schemaversie van de back-up niet leesbaar; is dit een back-up van AIMM?"
         return 1
     fi
@@ -170,20 +178,21 @@ restore() {
 
 # Lijst voor het menu: alleen eigen bestanden, alleen bij een wijziging. Het tijdstip
 # is de bestandstijd: een eigen naam met een onmogelijke datum breekt de lijst niet.
-listed=
 refresh_list() {
     current=$(own_files | while IFS= read -r file; do
-        stat -c '%n %s %Y' "$dir/$file"
+        stat -c '%n %s %i %Z %y' "$dir/$file"
     done)
-    [ "$current" != "$listed" ] || return 0
+    [ "${listed+x}" != x ] || [ "$current" != "$listed" ] || return 0
     {
         echo "BEGIN; DELETE FROM backup.files;"
-        # Namen komen uit own_files (vast patroon, zonder aanhalingstekens of spaties).
-        printf '%s\n' "$current" | while read -r path size mtime; do
+        echo "COPY backup.files (name, size_bytes, created_at, schema_version) FROM STDIN WITH (FORMAT csv);"
+        printf '%s\n' "$current" | while read -r path size _inode _ctime mtime; do
             [ -n "$path" ] || continue
-            echo "INSERT INTO backup.files VALUES ('${path##*/}', $size, to_timestamp($mtime));"
+            version=$(dump_version "${path##*/}") || version=
+            [ -z "$version" ] || version=$(printf '"%s"' "$(printf '%s' "$version" | sed 's/"/""/g')")
+            printf '%s,%s,%s,%s\n' "${path##*/}" "$size" "$mtime" "$version"
         done
-        echo "COMMIT;"
+        printf '\\.\nCOMMIT;\n'
     } | sql && listed=$current
 }
 
@@ -217,9 +226,37 @@ run_job() { # id soort [bestand]
             ;;
     esac
     # Na een herstel pas roteren: de gekozen back-up kan de oudste zijn.
-    rotate
-    finish "$1" "$status" "$file" "$message" || log "Status van aanvraag $1 niet opgeslagen"
+    [ -z "$made" ] || rotate
     refresh_list
+    finish "$1" "$status" "$file" "$message" || log "Status van aanvraag $1 niet opgeslagen"
+}
+
+# Eén poging per waargenomen versie. Een open aanvraag krijgt eerst haar beurt.
+observed_version=
+claim_version_backup() {
+    if ! new_version=$(db_version) || [ -z "$new_version" ] ||
+        [ "$new_version" = "$observed_version" ]; then
+        return 1
+    fi
+    if [ -z "$observed_version" ] && [ -z "$listed" ] &&
+        [ -z "$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit)" ] &&
+        [ "$(sql -c "SELECT NOT EXISTS (SELECT 1 FROM backup.jobs)")" = t ]; then
+        observed_version=$new_version
+        return 1
+    fi
+    if ! has_match=$(sql -v version="$new_version" <<'SQL'
+SELECT EXISTS (SELECT 1 FROM backup.files WHERE schema_version = :'version');
+SQL
+    ); then
+        return 1
+    fi
+    if [ "$has_match" = t ]; then
+        observed_version=$new_version
+        return 1
+    fi
+    id=$(sql -c "INSERT INTO backup.jobs (kind, status) VALUES ('manual', 'running')
+        ON CONFLICT DO NOTHING RETURNING id") && [ -n "$id" ] || return 1
+    observed_version=$new_version
 }
 
 # Volgende aanvraag uit het menu: "id|soort|bestand", of leeg.
@@ -249,7 +286,7 @@ SQL
 
 trap 'log "Gestopt"; exit 0' TERM INT
 
-log "Back-updienst gestart: map $dir, maximaal $keep eigen back-ups"
+log "Back-updienst gestart: map $dir, maximaal $keep eigen back-ups per soort"
 rm -f -- "$dir"/.aimm-*.dump.part "$documents_copy"/*/.*.part
 ready=
 while :; do
@@ -261,6 +298,12 @@ while :; do
             ready=1
             log "Database bereikbaar; aanvragen worden verwerkt"
         fi
+    fi
+    if [ -z "$ready" ] || ! refresh_list; then
+        :
+    elif claim_version_backup; then
+        log "Back-up voor schemaversie $observed_version (aanvraag $id)"
+        run_job "$id" manual
     elif job=$(claim) && [ -n "$job" ]; then
         IFS='|' read -r id kind file <<EOF
 $job
@@ -270,8 +313,6 @@ EOF
     elif id=$(claim_daily) && [ -n "$id" ]; then
         log "Dagelijkse back-up (aanvraag $id)"
         run_job "$id" daily
-    else
-        refresh_list
     fi
     sleep 5 &
     wait $!

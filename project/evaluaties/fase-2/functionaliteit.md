@@ -41,7 +41,7 @@ Legenda: **browser** = Erwin kan het zelf op `aimm-dev`; **CLI** = alleen via de
 | Lokale bedrijfsdata met herkomst | browser | Bedrijfsdata: knop per dataset en "Alle bedrijfsdata importeren"; Bevestiging toont waarde, bron en vindplaats | Koersen, dividenden en splitsingen zijn geïmporteerd maar nergens te zien (F1) |
 | Bevestiging, waarneming en keuze | browser, kwartalen via CLI | Bevestiging: boekjaar vastleggen uit ESEF, waarneming met document en pagina, keuze en intrekken | Kwartaalperioden alleen via `aimm kalender vastleggen --soort kwartaal` (F4) |
 | Snapshot met volledigheid | browser | Snapshots: maken met peildatum, lijst en detail; Overzicht toont kerncijfers uit het laatste snapshot | Kerncijfers pas na kalender, bevestiging en snapshot; of Ahold op `aimm-dev` er een heeft is onbekend (F2) |
-| Back-up | browser | Beheer: back-up maken, lijst, herstellen; dagelijks automatisch | Herstel alleen bij gelijke schemaversie, en alleen een kopie op dezelfde host (F3) |
+| Back-up | browser | Beheer: back-up maken, lijst, herstellen; dagelijks automatisch | Herstel alleen bij gelijke schemaversie. Zie F3 voor de afhandeling van de versie-informatie en de kopie buiten de host. |
 
 Buiten fase 2 en dus terecht nog niet gebouwd: waardeanalyse, volledige analyse, aannames,
 beslissing, herbeoordeling, forecast, rapport en chat (MVP §2, fasen 3–6).
@@ -93,6 +93,11 @@ beslissing, herbeoordeling, forecast, rapport en chat (MVP §2, fasen 3–6).
   bestand of het herstelbaar is. (b) Kies of een kopie buiten de host nodig is en hoe (handmatig
   of met een vaste map). Niet vóór opdracht 5; wel vóór de eerste analyses in fase 3 blijvende
   waarde krijgen.
+- **Afhandeling:** Beheer toont per dump de passendheid bij de actuele databaseversie.
+  Bij start en na een versieovergang maakt de dienst zo nodig een passende dump.
+  [Techstack → Back-up](../../aimm_techstack.md#back-up--vastgesteld) legt de bewaarregel
+  per soort vast. De [README](../../../README.md#kopie-buiten-de-host) beschrijft de
+  uurlijkse Drive-spiegel en herstel op een vervangende host.
 
 ### F4 — Kwartaalperioden alleen via de CLI
 
@@ -154,8 +159,8 @@ bevestigt tegen de methode.
 1. **Besluit, vóór opdracht 5:** Erwin doorloopt bij Ahold op `aimm-dev` kalender, bevestiging en
    snapshot en meldt waar hij vastloopt (F2).
 2. **Todo-regel, vóór opdracht 8:** laatste slotkoers met peildatum in het dossieroverzicht (F1).
-3. **Besluit, vóór blijvende analyses in fase 3:** herstelbaarheid per back-up tonen en een kopie
-   buiten de host kiezen (F3).
+3. **Afgehandeld in de back-uptaak:** passendheid per back-up tonen en de bestaande
+   Drive-spiegel vastleggen (F3).
 4. **Besluit bij opdracht 5:** geen nieuwe dataset of bron zonder berekening die hem nodig heeft
    (gebouwd zonder behoefte).
 5. **Todo-regels met trigger:** notering toevoegen (F6), zoeken over dossiers (F5); kwartalen in de
