@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { FIGURES, conceptName, figure, type LatestSnapshot } from "@/components/dossier-overview";
-import { groupDigits } from "@/components/security-confirmation";
-import { Badge, Empty, Loading, StatusLine, formatDate, formatDateTime, formatPeriod } from "@/components/ui";
+import { Badge, Empty, Loading, StatusLine, formatDate, formatDateTime, formatPeriod, groupDigits } from "@/components/ui";
 import {
   errorMessage,
   getSnapshot,

@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PartReport, TodoPoint } from "@/components/dossier-overview";
 import type { CompanyFacts } from "@/components/dossier-setup";
-import { groupDigits } from "@/components/security-confirmation";
-import { Badge, Loading, formatDate, formatDateTime, formatPeriod } from "@/components/ui";
+import { Badge, Loading, formatDate, formatDateTime, formatPeriod, groupDigits } from "@/components/ui";
 import {
   ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, importDataset,
   importReports, isUnauthorized, type DatasetStatus, type ReportsStatus, type Security,

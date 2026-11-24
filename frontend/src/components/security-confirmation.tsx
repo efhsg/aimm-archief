@@ -8,7 +8,7 @@ import {
   ConceptLabel, conceptName, figure, type CoverageFacts, type PartReport, type TodoPoint,
 } from "@/components/dossier-overview";
 import { calendarPoint, type YearFacts } from "@/components/dossier-setup";
-import { Badge, Loading, Question, formatDate, formatDateTime, type Ask } from "@/components/ui";
+import { Badge, Loading, Question, formatDate, formatDateTime, groupDigits, type Ask } from "@/components/ui";
 
 import {
   errorMessage,
@@ -87,17 +87,6 @@ function display(unit: string | null): Show {
     const shown = figure(value);
     return unit !== null || !shown.unit ? shown.text : `${shown.text} ${shown.unit}`;
   };
-}
-
-// Cijfergroepering op de decimale tekst zelf: geen omzetting naar een JavaScript-getal,
-// zodat geen cijfer of decimaal wegvalt.
-export function groupDigits(value: string): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
-  const whole = match?.[2];
-  if (!match || whole === undefined) return value;
-  const [, sign, , fraction] = match;
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return `${sign}${grouped}${fraction === undefined ? "" : `,${fraction}`}`;
 }
 
 function amount(value: string, currency: string | null): string {

@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
 import { DossierSetup, type CompanyFacts, type YearFacts } from "@/components/dossier-setup";
-import { groupDigits } from "@/components/security-confirmation";
-import { Badge, SourceGate, formatDate, formatDateTime, type Source } from "@/components/ui";
+import { Badge, SourceGate, formatDate, formatDateTime, groupDigits, type Source } from "@/components/ui";
 import {
   errorMessage,
   getSnapshot,
@@ -159,6 +158,15 @@ const CONCEPT_NAMES: Record<string, string> = {
   bovengrens: "Bovengrens",
   ev_ebitda: "EV/EBITDA",
   p_fcfe: "P/FCFE",
+  irr: "IRR",
+  fcfe_h: "FCFE in jaar H",
+  multiple: "Multiple",
+  referentie: "Referentie",
+  verkoopprijs: "Verkoopprijs",
+  economische_prijs: "Economische prijs",
+  overtollige_cash_h: "Overtollige cash op H",
+  overtollige_cash_p0: "Overtollige cash bij P0",
+  k_e: "kₑ",
   identiteit: "Identiteit",
   leverancierscode: "Leverancierscode",
   rapportagevaluta_standaard: "Rapportagevaluta en standaard",
