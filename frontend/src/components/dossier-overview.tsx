@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
 import { DossierSetup, type CompanyFacts, type YearFacts } from "@/components/dossier-setup";
-import { groupDigits } from "@/components/security-confirmation";
-import { Badge, SourceGate, formatDate, formatDateTime, type Source } from "@/components/ui";
+import { Badge, SourceGate, formatDate, formatDateTime, groupDigits, type Source } from "@/components/ui";
 import {
   errorMessage,
   getSnapshot,

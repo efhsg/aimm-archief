@@ -245,7 +245,7 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
   </section>;
 }
 
-function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSummary }) {
+function AnalysisDetail({ run, parent, reselection }: { run: Analysis; parent?: AnalysisSummary; reselection: number }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // Wacht bij Terug tot de browser de vorige scrollpositie heeft hersteld.
@@ -254,7 +254,7 @@ function AnalysisDetail({ run, parent }: { run: Analysis; parent?: AnalysisSumma
       heading.current?.scrollIntoView({ block: "start", behavior: "instant" });
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [reselection]);
   const head = run.samenvatting;
   const money = amount(head.valuta);
   const stress = doc(run.stress);
@@ -366,8 +366,8 @@ function UnknownRun({ name }: { name: string }) {
   </div>;
 }
 
-function AnalysisRequest({ securityId, name, runId, runs, onLocked }: {
-  securityId: string; name: string; runId: string; runs: AnalysisSummary[]; onLocked: () => void;
+function AnalysisRequest({ securityId, name, runId, runs, reselection, onLocked }: {
+  securityId: string; name: string; runId: string; runs: AnalysisSummary[]; reselection: number; onLocked: () => void;
 }) {
   const [detail, setDetail] = useState<State<Analysis>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -384,15 +384,16 @@ function AnalysisRequest({ securityId, name, runId, runs, onLocked }: {
     return () => controller.abort();
   }, [securityId, runId, onLocked, attempt]);
   if (detail === null) return <div className="card card-b"><Loading>Analyse laden…</Loading></div>;
-  if ("data" in detail) return <AnalysisDetail run={detail.data} parent={runs.find((run) => run.id === detail.data.ouder_id)} />;
+  if ("data" in detail) return <AnalysisDetail run={detail.data}
+    parent={runs.find((run) => run.id === detail.data.ouder_id)} reselection={reselection} />;
   if (detail.failure instanceof ApiError && detail.failure.status === 404) return <UnknownRun name={name} />;
   return <LoadError onRetry={() => { setDetail(null); setAttempt((value) => value + 1); }}>
     {errorMessage(detail.failure)}
   </LoadError>;
 }
 
-export function SecurityAnalyses({ securityId, name, runId, onLocked }: {
-  securityId: string; name: string; runId: string; onLocked: () => void;
+export function SecurityAnalyses({ securityId, name, runId, reselection, onLocked }: {
+  securityId: string; name: string; runId: string; reselection: number; onLocked: () => void;
 }) {
   const [runs, setRuns] = useState<State<AnalysisSummary[]>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -416,7 +417,8 @@ export function SecurityAnalyses({ securityId, name, runId, onLocked }: {
   const selected = runs.data.some((run) => run.id === runId);
   return <section className="analysis">
     <AnalysisList runs={runs.data} selected={runId} />
-    {runId && (selected ? <AnalysisRequest key={runId} securityId={securityId} name={name} runId={runId} runs={runs.data} onLocked={onLocked} /> :
+    {runId && (selected ? <AnalysisRequest key={runId} securityId={securityId} name={name} runId={runId}
+      runs={runs.data} reselection={reselection} onLocked={onLocked} /> :
       <UnknownRun name={name} />)}
   </section>;
 }

@@ -102,22 +102,27 @@ ongewijzigd.
 
 ## Reparatie
 
-De analyseweergave miste de acht P/FCFE-labels, verving underscores in onbekende sleutels
-door spaties en toonde redenen en koersvindplaatsen rechtstreeks. Het bedragformaat gaf
-een koppelteken. De detailkop kreeg na het laden geen focus en de pagina bleef bij de lijst.
+- **R1-F1.** Elke keuze van een analyse moet de detailkop bovenaan in beeld brengen en
+  focussen. Bij een herhaalde keuze bleef de hash gelijk en draaide het focuseffect
+  alleen bij de eerste weergave. Het dossier geeft een herhaalde keuze nu door aan
+  hetzelfde focuseffect voor de al geladen detailkop. De herhaalde keuze maakt geen
+  nieuw geschiedenisitem en vraagt de analyse niet opnieuw op.
+- **R1-F2.** Negatieve bedragen moeten op elk scherm hetzelfde minteken gebruiken als
+  percentages. De exacte bedragweergave nam het ASCII-koppelteken over uit de decimale
+  tekst. `groupDigits` staat nu bij de bedragformatters in `ui.tsx` en gebruikt dezelfde
+  omzetting naar `−` als `formatAmount`. De cijfergroepering en de precisie van de
+  decimale tekst blijven behouden.
 
-De acht labels staan nu in `conceptName`. De weergave vertaalt bekende sleutels met
-underscores, `k_e`, de scenariorol vóór de dubbele punt en de koersvindplaats `datum.close`
-naar leesbare tekst. Onbekende sleutels en gewone woorden in redenen blijven behouden.
-`formatAmount` gebruikt `−`, ook voor multiples. De kopregel benoemt de kapitaalkosten.
-Na het laden krijgt de detailkop focus en schuift hij bovenaan in beeld. Het scrollen is
-ingepland met `requestAnimationFrame` vanwege het scrollherstel van de browser bij Terug.
+### Controles
 
-- `pnpm exec tsc --noEmit`, ESLint op de drie gewijzigde componentbestanden en
+- `pnpm exec tsc --noEmit`, ESLint op de zeven gewijzigde componentbestanden en
   `git diff --check` eindigden met exit 0.
-- De lokale Chromium-proef met nagebootste API en acht analyses eindigde met exit 0 op
-  1280 en 375 px. De proef zag de nieuwe labels, de vertaalde redenen, `slotkoers`,
-  `kₑ 5,97% kapitaalkosten`, `−4,39 EUR`, `−4,29 pp` en `−2,40×`. De detailkop had
-  focus en stond bovenaan na kiezen, herladen en Terug.
-- `git diff --exit-code 94e625c -- backend scripts/verify-ahold-keten-live.sh` eindigde
-  met exit 0.
+- De Chromium-proef met een nagebootste API en acht analyses eindigde met exit 0 op
+  1280 en 375 px. De detailkop stond bovenaan en had focus na eerste en herhaalde keuzes
+  met muis en toetsenbord, bij Terug en Vooruit en na herladen. Een herhaalde keuze
+  voegde geen geschiedenisitem toe en deed geen nieuw detailverzoek.
+- Dezelfde proef zag `−4,39 EUR` en `−2,40×` in Analyse en controleerde negatieve
+  bedragen, grote waarden met exacte decimalen, exponentnotatie, positieve waarden
+  en miljoenen in Kerncijfers, Bevestiging en Snapshots. Ook de bronwaarden in
+  Snapshots gebruikten `−`.
+- Log van de Chromium-proef: `artifacts/verify-analyse-reparatie-20261124T234622Z.log`.
