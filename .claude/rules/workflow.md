@@ -24,7 +24,8 @@ review zonder bevindingen gaat direct naar `/finalize-changes`; na herstel volgt
 review. Een spec past op één pagina, met doel en vereiste kwaliteit bovenaan en de koppen
 Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
 Acceptatietest eigenaar. Die acceptatietest draait elk verify-script dat Meetbare acceptatie
-noemt. Een spec bouwt voor elk aandeel (een concreet aandeel is proefgeval), gebruikt
+noemt; proefdata en voorbereiding maakt dat script, de eigenaar opent en kijkt alleen. Een
+spec bouwt voor elk aandeel (een concreet aandeel is proefgeval), gebruikt
 bestaande mechanismen in plaats van een tweede route, en geeft een verwacht getal een
 vindplaats en tolerantie; een eigen narekening is nooit een eis. Een nieuwe spec gaat vóór
 de commit op `main` één keer door specreview 293 (modus Rapport), in een andere context dan de
