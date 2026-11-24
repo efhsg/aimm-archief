@@ -68,13 +68,23 @@ host nodig te hebben.
 
 ## Acceptatietest eigenaar
 
-Draai `sh scripts/verify-backup.sh` en verwacht exit 0. Doorloop daarna de README-route in een
-wegwerpproject met een wegwerpspiegel. Controleer de meetbare criteria en bekijk de herstelde
-data in Beheer. Vergelijk de bestandsnamen en inhoud van de wegwerpspiegel vóór en na de
-geslaagde route. Verwacht exacte gelijkheid.
+De acceptatieagent voert de proef vóór de merge uit op de aangeboden commit. Erwin beslist over de release.
 
-Volg de README ook bij geweigerd of mislukt herstel en beoordeel in de README het geval waarin
-de migratie na geslaagd herstel mislukt. Controleer voor beide foutpaden dat de route stopt, de
-sync-timer en -service gestopt blijven en voor de wegwerpspiegel dezelfde gelijkheid geldt.
-Controleer in de README dat de route vóór de start van een AIMM-release stopt als Erwin geen
-commit kan vaststellen die aan de eisen van Resultaat 1 voldoet.
+1. Draai `sh scripts/verify-backup.sh` en verwacht exit 0. Gebruik voor de hostproef
+   `sh scripts/verify-herstel-oudere-dump.sh`. Dit script richt in een eigen Compose-project
+   een tijdelijke Ubuntu-host in met Docker, een werkende systemd-gebruikerssessie en rclone.
+   Gebruik de synthetische dump uit Meetbare acceptatie, een wegwerpspiegel met `documents/`
+   en een afzonderlijk tijdelijk syncdoel. Leg de commit en de gekozen proefwaarden vast in het proeflog.
+2. Doorloop de README-route. Controleer via `systemctl --user` als de gebruiker van de syncdienst
+   dat de geïnstalleerde timer en service na het ophalen gestopt zijn. Herstel via Beheer,
+   controleer de meetbare criteria en bekijk de herstelde data in Beheer. Vergelijk de namen
+   en bytes van alle spiegelbestanden vóór de route en na de geslaagde migratie. Verwacht exacte gelijkheid.
+3. Toets daarna de synchronisatie afzonderlijk. Maak via Beheer een nieuwe handmatige back-up.
+   Start na de succesmelding de sync naar de wegwerpspiegel en controleer dat de nieuwe dump daar bytegelijk aankomt.
+4. Volg de README ook bij geweigerd of mislukt herstel. Beoordeel de beschreven route bij een
+   mislukte migratie na herstel. Controleer voor beide foutpaden dat de route stopt, de timer en
+   service gestopt blijven en de spiegel bytegelijk blijft. Controleer ook dat de README vóór
+   het starten van AIMM stopt als geen passende commit uit Resultaat 1 vaststaat.
+
+Het hostproefscript ruimt de proefhost, volumes en tijdelijke doelen ook bij fouten op.
+De acceptatieagent bewaart het proeflog onder `artifacts/` en vermeldt welke stappen zijn uitgevoerd.
