@@ -43,8 +43,9 @@ Aanleiding is [F3 in de evaluatie van fase 2](../../../project/evaluaties/fase-2
    met `BACKUP_REMOTE` ingesteld op een apart tijdelijk doel. Stop timer en service opnieuw.
    Kopieer de volledige Drive-spiegel inclusief `documents/` naar de back-upmap
    van `pma-docker` en controleer bestandsnamen en bytegelijkheid vóór `backup` start. Start met
-   een passende databaseschemaversie en herstel via Beheer een dump uit de spiegel; kies niet
-   de oudste `daily`, want de eerste `daily` van de dienst roteert die weg. Maak via
+   een passende databaseschemaversie en herstel via Beheer een dump uit de spiegel, niet een
+   dump die de dienst na de start van de lege database maakte; kies niet de oudste `daily`,
+   want de eerste `daily` van de dienst roteert die weg. Maak via
    **Back-up maken** een nieuwe dump zodra Beheer geslaagd herstel meldt. Richt de sync naar
    de echte spiegel pas in na de succesmelding van die back-up.
    Bij documentverlies verwijst de README naar het bestaande herstelpad. Herstel over
