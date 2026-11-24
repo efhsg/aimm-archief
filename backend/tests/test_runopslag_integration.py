@@ -4,14 +4,16 @@ import io
 import socket
 import sys
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import ProgrammingError
+from test_analytics import _ev_invoer
 from test_evidence_integration import _import as import_market
 from test_keuze_snapshot_integration import (
     _NOW,
@@ -22,11 +24,12 @@ from test_keuze_snapshot_integration import (
 )
 from test_security_delete_integration import _execute
 from test_security_identity import ASML
-from test_waarneming_integration import _app_url, _cli, _scalar, _security
+from test_waarneming_integration import _HEADERS, _app_url, _cli, _scalar, _security
 
-from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
+from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE, bereken
+from aimm.analytics.contracts import FcfeVerkoop
 from aimm.analytics.run_contracts import Document
-from aimm.analytics.runs import json_tekst, lees_document
+from aimm.analytics.runs import json_tekst, json_waarde, lees_document
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
@@ -148,7 +151,7 @@ def test_herhaal_en_rechten(
 
 
 def test_vorige_runversies_blijven_ongewijzigd(
-    runtime: Runtime, test_database_url: str, analyse: Analyse
+    runtime: Runtime, test_database_url: str, analyse: Analyse, client: TestClient
 ) -> None:
     effect = _security(runtime)
     run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames())
@@ -165,6 +168,10 @@ def test_vorige_runversies_blijven_ongewijzigd(
     assert "Rekenversie 2 · contractversie 2.0" in toon
     assert "Multiples van P[H]" in toon and "Gewogen koopgrens K(q)" in toon
     assert "Omslag" not in toon and "omslagmultiple" not in toon
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
+    assert detail["rekenversie"] == 2 and detail["contractversie"] == "2.0"
+    assert detail["gewogen_omslagmultiple"] is detail["omslag_k_e"] is None
+    assert all(s["omslagmultiple"] is s["horizonbrug"] is None for s in detail["scenarios"])
     assert _rij(test_database_url, run) == voor
     status, _, fout = analyse("herhaal", run)
     assert status == 1
@@ -195,8 +202,12 @@ def test_verkoopverwijzing_zonder_minderheidsbelang_geeft_geen_run(
     assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 0
 
 
-def test_varianten_en_identiteit(
-    runtime: Runtime, test_database_url: str, analyse: Analyse, capsys: pytest.CaptureFixture[str]
+def test_varianten_en_identiteit(  # noqa: PLR0915 — varianten en hun leesuitkomst delen de ouder
+    runtime: Runtime,
+    test_database_url: str,
+    analyse: Analyse,
+    capsys: pytest.CaptureFixture[str],
+    client: TestClient,
 ) -> None:
     effect = _security(runtime)
     snapshot = _snapshot(runtime, effect)
@@ -268,6 +279,17 @@ def test_varianten_en_identiteit(
         "geblokkeerd" in regel and "Kredietvoorwaarden ontbreken" in regel for regel in grensregels
     )
     assert '"waarde"' not in grensregels[0] and '"verschil"' not in grensregels[1]
+    detail = client.get(
+        f"/api/v1/securities/{effect}/analyses/{geblokkeerd}", headers=_HEADERS
+    ).json()
+    grens = detail["samenvatting"]["koopgrens"]
+    assert grens["status"] == "geblokkeerd" and "waarde" not in grens
+    assert any("Kredietvoorwaarden ontbreken" in reden for reden in grens["redenen"])
+    assert detail["samenvatting"]["q_bij_p0"] == "geblokkeerd"
+    assert all("waarde" not in s["koopgrens"] for s in detail["scenarios"])
+    effect_grens = next(e["uitkomst"] for e in detail["effect"] if e["maat"] == "K(q)")
+    assert effect_grens["nieuw"] == grens and "verschil" not in effect_grens
+
     aannames["beslissende_lacunes"] = {"waarde": [], "reden": "Convenanten zijn vastgesteld"}
     vrijgegeven = _variant(analyse, geblokkeerd, aannames)
     wijziging = _wijzigingen(_geslaagd(analyse("toon", vrijgegeven)))
@@ -421,6 +443,14 @@ def test_snapshotkeuze_en_ontbrekende_verwijzingen(  # noqa: PLR0913, PLR0917 �
     assert '"vindplaats":"2026-11-02.close"' in toon
     assert "opening.omzet 999" in toon
     assert len(_wijzigingen(toon)) == 1 and "opening.omzet" in _wijzigingen(toon)[0]
+    lijst = client.get(f"/api/v1/securities/{effect}/analyses", headers=_HEADERS).json()
+    assert lijst[0]["id"] == variant
+    assert lijst[0]["snapshot_peildatum"] == "2026-11-03"
+    assert lijst[0]["koersdatum"] == "2026-11-02"
+    assert (Decimal(lijst[0]["p0"]), lijst[0]["valuta"]) == (Decimal("12.34"), "EUR")
+    respons = client.get(f"/api/v1/securities/{effect}/analyses/{variant}", headers=_HEADERS)
+    assert respons.status_code == 200
+    assert respons.json()["samenvatting"] == lijst[0]
     assert _rij(test_database_url, ouder) == voor
     assert use_cases.snapshot(runtime.securities, runtime.evidence, effect, oud.id) == oud
 
@@ -462,3 +492,138 @@ def test_dossierverwijdering_wist_alleen_eigen_runs(
 
     assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 1
     assert _rij(test_database_url, andere) == voor
+
+
+def test_analyses_per_effect(
+    runtime: Runtime,
+    client: TestClient,
+    analyse: Analyse,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    effect = _security(runtime)
+    ander_effect = _security(runtime, ASML)
+    leeg_effect = _security(
+        runtime,
+        replace(
+            ASML,
+            isin="US0378331005",
+            name="USD",
+            listings=(replace(ASML.listings[0], symbol="USD"),),
+        ),
+    )
+    snapshot = _snapshot(runtime, effect)
+    aannames = _aannames()
+    ouder = _nieuwe_run(analyse, snapshot, effect, aannames)
+    _marge(aannames)
+    variant = _variant(analyse, ouder, aannames)
+    ander = _nieuwe_run(analyse, _snapshot(runtime, ander_effect), ander_effect, _aannames())
+
+    # De prijzen zijn op centen gelijk. Alleen de exacte gelijkheid haalt de norm.
+    for run, grens in (
+        (ouder, Decimal("50")),
+        (variant, Decimal("49.99999999999999999999999999999")),
+    ):
+        _execute(
+            test_database_url,
+            """UPDATE analytics.runs SET output =
+                jsonb_set(output, '{gewogen,koopgrens,waarde}', CAST(:grens AS jsonb))
+                WHERE id = :id""",
+            grens=str(grens),
+            id=UUID(run),
+        )
+    voor = {run: _rij(test_database_url, run) for run in (ouder, variant, ander)}
+
+    def geen_netwerk(*args: object, **kwargs: object) -> None:
+        pytest.fail("Lezen opent een netwerkverbinding buiten PostgreSQL")
+
+    monkeypatch.setattr(socket.socket, "connect", geen_netwerk)
+    basispad = f"/api/v1/securities/{effect}/analyses"
+    assert client.get(basispad).status_code == 401
+    assert client.get(f"{basispad}/{ouder}").status_code == 401
+    assert client.get(f"/api/v1/securities/{uuid4()}/analyses", headers=_HEADERS).status_code == 404
+    for run in (ander, uuid4()):
+        assert client.get(f"{basispad}/{run}", headers=_HEADERS).status_code == 404
+    assert (
+        client.get(f"/api/v1/securities/{uuid4()}/analyses/{ouder}", headers=_HEADERS).status_code
+        == 404
+    )
+    assert client.get(f"/api/v1/securities/{leeg_effect}/analyses", headers=_HEADERS).json() == []
+
+    lijst = client.get(basispad, headers=_HEADERS).json()
+    assert [(rij["id"], rij["nummer"], rij["ouder_nummer"]) for rij in lijst] == [
+        (variant, 2, 1),
+        (ouder, 1, None),
+    ]
+    assert [rij["q_bij_p0"] for rij in lijst] == ["q niet gehaald", "q gehaald"]
+    assert lijst[0]["koopgrens"]["waarde"] == "49.99999999999999999999999999999"
+    assert lijst[1]["koopgrens"]["waarde"] == "50"
+    assert lijst[0]["gewijzigde_aannames"] == [
+        {"scenario": "basis", "aanname": "ebitmarge", "jaar": None}
+    ]
+    assert lijst[1]["gewijzigde_aannames"] == []
+    for rij in lijst:
+        run = rij["id"]
+        detail = client.get(f"{basispad}/{run}", headers=_HEADERS).json()
+        toon = _geslaagd(analyse("toon", run))
+        assert detail["samenvatting"] == rij
+        assert rij["snapshot_peildatum"] == "2026-11-03" and rij["koersdatum"] == "2026-11-21"
+        assert rij["p0"] == "50" and Decimal(rij["q"]) == Decimal(".1")
+        assert rij["valuta"] is None and rij["verkoopmethode"] == "economisch"
+        for label, maat in (
+            ("Gewogen koopgrens K(q)", rij["koopgrens"]),
+            ("Gewogen IRR", rij["irr"]),
+        ):
+            waarde = lees_document(
+                next(line for line in toon.splitlines() if line.startswith(label)).removeprefix(
+                    label
+                )
+            )
+            assert maat["status"] == waarde["status"]
+            assert maat["redenen"] == waarde["redenen"]
+            assert Decimal(maat["waarde"]) == waarde["waarde"]
+        assert [Decimal(s["gewicht"]) for s in detail["scenarios"]] == [Decimal(".25")] * 4
+        assert detail["omgekeerde_toets"]["vaste_invoer"]
+    assert detail["ouder_id"] is None
+    assert detail["invoerverschillen"] == detail["effect"] == []
+    detail = client.get(f"{basispad}/{variant}", headers=_HEADERS).json()
+    assert detail["ouder_id"] == ouder
+    assert detail["invoerverschillen"] == [
+        {
+            "pad": "scenarios[basis].jaren[3].ebitmarge",
+            "aannamepad": {"scenario": "basis", "aanname": "ebitmarge", "jaar": 2028},
+            "oud": {"waarde": "0.1"},
+            "nieuw": {"waarde": "0.15", "reden": "Lagere bedrijfskosten"},
+        }
+    ]
+    grens = next(e["uitkomst"] for e in detail["effect"] if e["maat"] == "K(q)")
+    assert Decimal(grens["verschil"]) == Decimal("-1e-29")
+    assert {run: _rij(test_database_url, run) for run in voor} == voor
+
+
+def test_analysedetail_gemengde_multiplematen(
+    runtime: Runtime, client: TestClient, analyse: Analyse, test_database_url: str
+) -> None:
+    effect = _security(runtime)
+    run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames())
+    invoer = _ev_invoer()
+    scenarios = tuple(
+        replace(s, verkoopaanname=FcfeVerkoop(naam="P/FCFE", p_fcfe="zonder herwaardering"))
+        if s.rol == "basis"
+        else s
+        for s in invoer.scenarios
+    )
+    uitvoer = json_tekst(json_waarde(bereken(replace(invoer, scenarios=scenarios))))
+    _execute(
+        test_database_url,
+        "UPDATE analytics.runs SET output = CAST(:uitvoer AS jsonb)",
+        uitvoer=uitvoer,
+    )
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
+    assert detail["samenvatting"]["verkoopmethode"] == "gemengd"
+    assert detail["gewogen_multiplemaat"] is None
+    assert detail["gewogen_omslagmultiple"] == {
+        "status": "niet van toepassing",
+        "redenen": ["Gemengde maten voor multipleverkoop."],
+        "waarde": None,
+    }

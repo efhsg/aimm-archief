@@ -17,14 +17,13 @@ import json
 import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
-from decimal import Decimal, DecimalException
+from decimal import DecimalException
 from uuid import UUID
 
 from sqlalchemy.exc import OperationalError
 
-from aimm.analytics.run_contracts import Document, Json, Run
-from aimm.analytics.runs import invoerverschillen, json_tekst, json_waarde, lees_document
-from aimm.application import use_cases
+from aimm.analytics.runs import json_tekst, lees_document
+from aimm.application import analysis_read, use_cases
 from aimm.application.bootstrap import Runtime, eodhd_client, reporting_source
 from aimm.application.config import (
     ConfigurationError,
@@ -66,7 +65,6 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportOutcome,
     Snapshot,
-    SnapshotSource,
     SnapshotValue,
     SourceKind,
     SourceValue,
@@ -897,180 +895,110 @@ def _snapshot_value_line(value: SnapshotValue) -> str:
     return f"{head} — {value.origin}: {sources}"
 
 
-def _analyse_object(waarde: Json) -> Document:
-    if not isinstance(waarde, dict):
-        raise ValueError("Ongeldig object in bewaarde run")
-    return waarde
-
-
-def _analyse_lijst(waarde: Json) -> list[Json]:
-    if not isinstance(waarde, list):
-        raise ValueError("Ongeldige lijst in bewaarde run")
-    return waarde
-
-
-def _statistiek(maat: Json, *, koopgrens: bool = False) -> Document:
-    waarde = _analyse_object(maat)
-    if koopgrens and waarde["status"] != "bruikbaar":
-        return {"status": waarde["status"], "redenen": waarde["redenen"]}
-    return waarde
-
-
-def _effect(oud: Json, nieuw: Json, *, koopgrens: bool = False) -> str:
-    vorige = _statistiek(oud, koopgrens=koopgrens)
-    huidige = _statistiek(nieuw, koopgrens=koopgrens)
-    wijziging: Document = {"oud": vorige, "nieuw": huidige}
-    a, b = vorige.get("waarde"), huidige.get("waarde")
-    if isinstance(a, int | Decimal) and isinstance(b, int | Decimal):
-        wijziging["verschil"] = Decimal(b) - Decimal(a)
-    return json_tekst(wijziging)
-
-
-def _analyse_regels(run: Run) -> list[str]:
-    waarden = _analyse_object(run.opgeloste_invoer["waarden"])
-    herkomst = _analyse_object(run.opgeloste_invoer["herkomst"])
-    gewogen = _analyse_object(run.uitvoer["gewogen"])
-    toets = _analyse_object(run.uitvoer["omgekeerde_toets"])
-    opening = _analyse_object(waarden["opening"])
-    koersdag = _analyse_object(waarden["peildatum"])
-    datum = date(*(int(str(koersdag[veld])) for veld in ("jaar", "maand", "dag")))
+def _analyse_regels(run: analysis_read.Analyse) -> list[str]:
+    kop = run.samenvatting
+    toets = {k: v for k, v in run.omgekeerde_toets.items() if k != "vaste_invoer"}
     regels = [
-        f"Run {run.id} · effect {run.effect_id} · snapshot {run.snapshot_id}",
-        f"Rekenversie {run.calculation_version} · contractversie {run.contractversie}",
-        f"Methode {json_tekst(waarden['methode'])}",
-        f"H {waarden['h']} jaar · N {waarden['n']} jaar · q {json_tekst(waarden['q'])}"
-        f" · k_e {json_tekst(run.uitvoer['eigenvermogenskosten'])}",
-        f"Peildatum snapshot {run.opgeloste_invoer['snapshot_peildatum']} · koersdatum P0 {datum}",
-        f"P0 {json_tekst(waarden['p0'])} · {json_tekst(herkomst['p0'])}",
+        f"Run {kop.id} · effect {run.effect_id} · snapshot {run.snapshot_id}",
+        f"Rekenversie {run.rekenversie} · contractversie {run.contractversie}",
+        f"Methode {json_tekst(run.methode)}",
+        f"H {run.h} jaar · N {run.n} jaar · q {json_tekst(kop.q)}"
+        f" · k_e {json_tekst(run.eigenvermogenskosten)}",
+        f"Peildatum snapshot {kop.snapshot_peildatum} · koersdatum P0 {kop.koersdatum}",
+        f"P0 {json_tekst(kop.p0)} · {json_tekst(run.p0_bron)}",
         *(
-            f"opening.{veld} {json_tekst(waarde)} · {json_tekst(herkomst[f'opening.{veld}'])}"
-            for veld, waarde in opening.items()
+            f"opening.{veld} {json_tekst(waarde)} · {json_tekst(run.openingsherkomst[veld])}"
+            for veld, waarde in run.opening.items()
         ),
-        f"Gewogen koopgrens K(q) {json_tekst(_statistiek(gewogen['koopgrens'], koopgrens=True))}",
-        f"Gewogen IRR {json_tekst(gewogen['irr'])}",
-        "Omgekeerde toets " + json_tekst({k: v for k, v in toets.items() if k != "vaste_invoer"}),
+        f"Gewogen koopgrens K(q) {json_tekst(kop.koopgrens)}",
+        f"Gewogen IRR {json_tekst(kop.irr)}",
+        f"Omgekeerde toets {json_tekst(toets)}",
     ]
-    if "gewogen_omslagmultiple" in run.uitvoer:
+    if run.gewogen_omslagmultiple is not None:
         regels.extend(
             (
-                "Gewogen omslagmultiple " + json_tekst(run.uitvoer["gewogen_omslagmultiple"]),
-                "Omslag-k_e " + json_tekst(run.uitvoer["omslag_k_e"]),
+                "Gewogen omslagmultiple " + json_tekst(run.gewogen_omslagmultiple),
+                "Omslag-k_e " + json_tekst(run.omslag_k_e),
             )
         )
-        if (interval := waarden.get("k_e_zoekinterval")) is not None:
+        if run.k_e_zoekinterval is not None:
             regels.append(
-                f"k_e-zoekinterval {json_tekst(interval)} · "
-                f"{json_tekst(herkomst['k_e_zoekinterval'])}"
+                f"k_e-zoekinterval {json_tekst(run.k_e_zoekinterval)} · "
+                f"{json_tekst(run.k_e_zoekinterval_bron)}"
             )
-    if (stress := run.uitvoer.get("stress")) is not None:
-        gegevens = _analyse_object(stress)
+    if (stress := run.stress) is not None:
         regels.extend(
             (
-                f"Stresspad {gegevens['rol']} · verlies bij P0 "
-                f"{json_tekst(gegevens['verlies_p0'])}",
-                f"Stressverlies bij K(q) {json_tekst(gegevens['verlies_koopgrens'])}",
+                f"Stresspad {stress['rol']} · verlies bij P0 {json_tekst(stress['verlies_p0'])}",
+                f"Stressverlies bij K(q) {json_tekst(stress['verlies_koopgrens'])}",
                 "Positielimiet "
                 + (
                     "niet vastgesteld"
-                    if gegevens["positielimiet"] is None
-                    else json_tekst(gegevens["positielimiet"])
+                    if stress["positielimiet"] is None
+                    else json_tekst(stress["positielimiet"])
                     + " · concentratiegrens bindt: "
-                    + ("ja" if gegevens["concentratiegrens_bindt"] else "nee")
+                    + ("ja" if stress["concentratiegrens_bindt"] else "nee")
                 ),
             )
         )
-    if (toets_fcfe := run.uitvoer.get("p_fcfe_toets")) is not None:
-        regels.append("P/FCFE op H zonder herwaardering " + json_tekst(toets_fcfe))
-    for item in _analyse_lijst(run.uitvoer["scenarios"]):
-        scenario = _analyse_object(item)
-        waardering = _analyse_object(scenario["waardering"])
-        horizon = _analyse_object(scenario["horizonrendement"])
-        grens = _statistiek(scenario["koopgrens"], koopgrens=True)
-        voorwaarde = "bindend M(q)" if grens["status"] == "bruikbaar" else "blokkerende voorwaarde"
+    if run.p_fcfe_toets is not None:
+        regels.append("P/FCFE op H zonder herwaardering " + json_tekst(run.p_fcfe_toets))
+    for scenario in run.scenarios:
+        grens = scenario.koopgrens
+        bruikbaar = grens["status"] == "bruikbaar"
+        voorwaarde = "bindend M(q)" if bruikbaar else "blokkerende voorwaarde"
         verkoopregels: tuple[str, ...] = ()
-        if "omslagmultiple" in scenario:
+        if scenario.omslagmultiple is not None:
             verkoopregels = (
-                f"  Verkoop op H {json_tekst(scenario['gekozen_verkoop'])}"
-                f" · {json_tekst(scenario['verkoopaanname'])}",
-                f"  Omslagmultiple {json_tekst(scenario['omslagmultiple'])}",
-                f"  Jaar-H-brug {json_tekst(scenario['horizonbrug'])}",
+                f"  Verkoop op H {json_tekst(scenario.gekozen_verkoop)}"
+                f" · {json_tekst(scenario.verkoopaanname)}",
+                f"  Omslagmultiple {json_tekst(scenario.omslagmultiple)}",
+                f"  Jaar-H-brug {json_tekst(scenario.horizonbrug)}",
             )
         regels.extend(
             (
-                f"Scenario {scenario['rol']}",
-                f"  V0 {json_tekst(waardering['v0'])} · P[H] {json_tekst(waardering['p_h'])}",
+                f"Scenario {scenario.rol}",
+                f"  V0 {json_tekst(scenario.v0)} · P[H] {json_tekst(scenario.p_h)}",
                 *verkoopregels,
-                f"  M(q) {json_tekst(horizon['modelprijs'])} · IRR {json_tekst(horizon['irr'])}",
+                f"  M(q) {json_tekst(scenario.modelprijs)} · IRR {json_tekst(scenario.irr)}",
                 f"  K_s {json_tekst(grens)} · {voorwaarde}",
-                f"  Impliciet LT-rendement {json_tekst(scenario['langetermijnrendement'])}"
-                f" · indexvergelijking {json_tekst(scenario['indexvergelijking'])}",
+                f"  Impliciet LT-rendement {json_tekst(scenario.langetermijnrendement)}"
+                f" · indexvergelijking {json_tekst(scenario.indexvergelijking)}",
             )
         )
     return regels
 
 
-def _bronkoers(bron: SnapshotSource | None) -> Document | None:
-    if bron is None:
-        return None
-    return {
-        "slotkoers": bron.value,
-        "bron": bron.source,
-        "levering": bron.origin,
-        "handelsdatum": bron.on_date.isoformat() if bron.on_date else None,
-        "vindplaats": bron.source_path,
-    }
-
-
-def _multipleregels(vergelijking: use_cases.Multiplevergelijking) -> list[str]:
+def _multipleregels(vergelijking: analysis_read.AnalyseMultiples) -> list[str]:
     jaar = vergelijking.laatste_jaar or "onbekend"
     return [
         *(
             f"Multiples boekjaar {item.jaar} "
-            + json_tekst(
-                {"koers": _bronkoers(item.koers), "multiples": json_waarde(item.multiples)}
-            )
+            + json_tekst({"koers": item.koers, "multiples": item.multiples})
             for item in vergelijking.historie
         ),
         "Bandbreedte K/W " + json_tekst(vergelijking.kw_band),
         "Bandbreedte EV/EBITDA " + json_tekst(vergelijking.ev_band),
-        f"Multiples bij P0 op boekjaar {jaar} " + json_tekst(json_waarde(vergelijking.bij_p0)),
+        f"Multiples bij P0 op boekjaar {jaar} " + json_tekst(vergelijking.bij_p0),
         "Multiples van P[H] in de basis (kortlopende beleggingen en minderheidsbelangen "
         f"op snapshotwaarde van boekjaar {jaar}, modelnettowinst per aandeel als underlying) "
-        + json_tekst(json_waarde(vergelijking.op_h)),
+        + json_tekst(vergelijking.op_h),
     ]
 
 
-def _variant_regels(ouder: Run, run: Run) -> list[str]:
-    regels = [f"Ouderrun {ouder.id}", "Gewijzigde opgeloste invoer"]
+def _variant_regels(run: analysis_read.Analyse) -> list[str]:
+    regels = [f"Ouderrun {run.ouder_id}", "Gewijzigde opgeloste invoer"]
     regels.extend(
         f"  {verschil.pad} · oud {json_tekst(verschil.oud)} · nieuw {json_tekst(verschil.nieuw)}"
-        for verschil in invoerverschillen(ouder, run)
+        for verschil in run.invoerverschillen
     )
     regels.append("Effect van de variant")
-    oud = _analyse_object(ouder.uitvoer["gewogen"])
-    nieuw = _analyse_object(run.uitvoer["gewogen"])
-    grens = _effect(oud["koopgrens"], nieuw["koopgrens"], koopgrens=True)
-    regels.extend(
-        (
-            f"  Gewogen IRR {_effect(oud['irr'], nieuw['irr'])}",
-            f"  Gewogen koopgrens K(q) {grens}",
-        )
-    )
-    per_rol = {
-        str(item["rol"]): item
-        for item in map(_analyse_object, _analyse_lijst(ouder.uitvoer["scenarios"]))
-    }
-    for item in _analyse_lijst(run.uitvoer["scenarios"]):
-        scenario = _analyse_object(item)
-        rol = str(scenario["rol"])
-        oud = _analyse_object(per_rol[rol]["waardering"])
-        nieuw = _analyse_object(scenario["waardering"])
-        regels.extend(
-            (
-                f"  {rol} V0 {_effect(oud['v0'], nieuw['v0'])}",
-                f"  {rol} P[H] {_effect(oud['p_h'], nieuw['p_h'])}",
-            )
-        )
+    for effect in run.effect:
+        if effect.rol is not None:
+            label = f"{effect.rol} {effect.maat}"
+        else:
+            label = "Gewogen IRR" if effect.maat == "IRR" else "Gewogen koopgrens K(q)"
+        regels.append(f"  {label} {json_tekst(effect.uitkomst)}")
     return regels
 
 
@@ -1089,21 +1017,20 @@ def _run_analyse(runtime: Runtime, args: argparse.Namespace) -> int:
             print(f"Run {made.run.id} ({'nieuw' if made.created else 'bestaand'})")
             return 0
 
-        with runtime.dossier() as dossier:
-            if args.action == "herhaal":
+        if args.action == "herhaal":
+            with runtime.dossier() as dossier:
                 verschillen = dossier.analytics.herhaal(args.run_id)
-                print(f"Run {args.run_id}: {len(verschillen)} verschillen")
-                for verschil in verschillen:
-                    print(
-                        f"  {verschil.pad}: {json_tekst(verschil.oud)}"
-                        f" → {json_tekst(verschil.nieuw)}"
-                    )
-                return int(bool(verschillen))
-            run = dossier.analytics.toon(args.run_id)
-            regels = _analyse_regels(run)
-            regels.extend(_multipleregels(use_cases.analyse_multiples(dossier, run)))
-            if run.ouder_id is not None:
-                regels.extend(_variant_regels(dossier.analytics.toon(run.ouder_id), run))
+            print(f"Run {args.run_id}: {len(verschillen)} verschillen")
+            for verschil in verschillen:
+                print(
+                    f"  {verschil.pad}: {json_tekst(verschil.oud)} → {json_tekst(verschil.nieuw)}"
+                )
+            return int(bool(verschillen))
+        run = analysis_read.analyse(runtime.dossier, args.run_id)
+        regels = _analyse_regels(run)
+        regels.extend(_multipleregels(run.multiples))
+        if run.ouder_id is not None:
+            regels.extend(_variant_regels(run))
         print("\n".join(regels))
     except (ValueError, SecurityNotFoundError, DecimalException) as error:
         print(f"Analyse mislukt: {error}", file=sys.stderr)

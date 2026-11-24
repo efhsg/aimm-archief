@@ -31,6 +31,7 @@ _ONTBREEKT = object()
 
 class RunStore(Protocol):
     def get(self, run_id: UUID) -> Run | None: ...
+    def voor_effect(self, effect_id: UUID) -> tuple[Run, ...]: ...
     def add(self, run: Run) -> RunMade: ...
     def delete_dossier(self, effect_id: UUID) -> None: ...
 
@@ -199,6 +200,9 @@ class Runs:
         if run is None:
             raise ValueError(f"Run {run_id} bestaat niet")
         return run
+
+    def voor_effect(self, effect_id: UUID) -> tuple[Run, ...]:
+        return self._store.voor_effect(effect_id)
 
     def herhaal(self, run_id: UUID) -> tuple[Verschil, ...]:
         run = self.toon(run_id)

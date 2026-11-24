@@ -2212,3 +2212,95 @@ button.link-quiet:hover {
 .note-question::backdrop {
   background: var(--backdrop);
 }
+
+.analysis {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.analysis-section {
+  border-top: 1px solid var(--border);
+}
+
+.analysis-results {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s4);
+  margin: 0;
+}
+
+.analysis-results dd,
+.analysis-fields dd {
+  margin: 0;
+}
+
+.analysis-results dt,
+.analysis-fields dt {
+  font-weight: 600;
+}
+
+.analysis-fields {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.25rem 0;
+}
+
+.analysis-fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.5rem;
+}
+
+.analysis-values {
+  margin: 0;
+  padding-inline-start: 1rem;
+}
+
+.analysis :is(td, dd, p, .card-h) {
+  overflow-wrap: anywhere;
+}
+
+.analysis small,
+.analysis-reasons > span {
+  display: block;
+}
+
+.analysis-table td {
+  vertical-align: top;
+}
+
+.analysis-table a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+.analysis-selected {
+  background: var(--elevated);
+}
+
+@media (max-width: 640px) {
+  .analysis-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .analysis-results > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .analysis .table-box .analysis-effect .table {
+    min-width: 0;
+  }
+
+  .analysis-effect .table-box > .table {
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  .analysis-effect .table td,
+  .analysis-effect .table th {
+    padding-inline: 0.35rem;
+    white-space: normal;
+  }
+}

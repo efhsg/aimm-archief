@@ -42,7 +42,7 @@ from pydantic import (
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
-from aimm.application import use_cases
+from aimm.application import analysis_read, use_cases
 from aimm.application.auth import issue_session_token, key_matches, session_token_valid
 from aimm.application.bootstrap import Runtime, eodhd_client, instrument_search
 from aimm.application.config import (
@@ -1154,6 +1154,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_passage_search_router(runtime, access))
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))
+    app.include_router(_analyses_router(runtime, access))
     app.include_router(_note_search_router(runtime, access))
     app.include_router(_notes_router(runtime, access))
     app.include_router(_health_router(runtime))
@@ -2436,6 +2437,34 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
         except InvalidSnapshotError as error:
             raise HTTPException(status_code=404, detail=str(error)) from None
         return SnapshotResponse.from_contract(found)
+
+    return router
+
+
+def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/analyses",
+        dependencies=[Depends(access.require)],
+        responses={
+            401: {"description": "Niet ontgrendeld"},
+            403: {"description": "Origin"},
+            404: {"description": "Onbekend effect of analyse"},
+        },
+    )
+
+    @router.get("")
+    def list_analyses(security_id: UUID) -> tuple[analysis_read.AnalyseSamenvatting, ...]:
+        try:
+            return analysis_read.analyses(runtime.dossier, security_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+
+    @router.get("/{run_id}")
+    def get_analysis(security_id: UUID, run_id: UUID) -> analysis_read.Analyse:
+        try:
+            return analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
+        except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
+            raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
 
     return router
 

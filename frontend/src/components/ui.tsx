@@ -17,12 +17,14 @@ const TONE: Record<string, "ok" | "info" | "neutral" | "warn" | "err"> = {
   "extractie gereed": "ok",
   "rapportage-identiteit bevestigd": "ok",
   "klaar": "ok",
+  "q gehaald": "ok",
   "leidend": "info",
   "afgeleid": "info",
   "nu": "info",
   "extractie bezig": "info",
   "één bron": "neutral",
   "Fictief": "neutral",
+  "niet van toepassing": "neutral",
   "keuze nodig": "warn",
   "conflict": "warn",
   "conflicterend": "warn",
@@ -31,6 +33,9 @@ const TONE: Record<string, "ok" | "info" | "neutral" | "warn" | "err"> = {
   "ingetrokken": "warn",
   "onvolledig": "warn",
   "geblokkeerd": "warn",
+  "q niet gehaald": "warn",
+  "conditioneel": "warn",
+  "geen oplossing in het interval": "warn",
   "ontbrekend": "err",
   "ongeldig": "err",
   "mislukt": "err",
@@ -51,6 +56,13 @@ export function Loading({ children }: { children: string }) {
       <span className="skeleton" aria-hidden="true" />
     </div>
   );
+}
+
+export function LoadError({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
+  return <div className="card card-b" role="alert">
+    <p>{children}</p>
+    <button type="button" onClick={onRetry}>Opnieuw proberen</button>
+  </div>;
 }
 
 // Een bron waar een kaart op steunt: `name` in de melding, `see` het onderdeel waar de bron staat.
@@ -108,6 +120,20 @@ export function formatPeriod(start: string, end: string): string {
 // De API levert het getal als decimale tekst; alleen de weergave rondt af.
 export function formatAmount(value: string, min = 2, max = min): string {
   return Number(value).toLocaleString("nl-NL", { minimumFractionDigits: min, maximumFractionDigits: max });
+}
+
+export function formatPercent(value: string, min = 2, max = min, unit = "%"): string {
+  const shown = new Intl.NumberFormat("nl-NL", {
+    style: "percent", minimumFractionDigits: min, maximumFractionDigits: max,
+  }).formatToParts(Number(value));
+  return shown.map(({ type, value: part }) =>
+    type === "percentSign" ? (unit === "%" ? unit : ` ${unit}`) :
+      type === "minusSign" ? "−" : part,
+  ).join("");
+}
+
+export function formatMultiple(value: string): string {
+  return `${formatAmount(value)}×`;
 }
 
 // De uitkomst van een handeling: één regel, met het tijdstip in de tekst.
