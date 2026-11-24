@@ -54,8 +54,8 @@ Gezien in tabblad Analyse van het Ahold-dossier (margevariant, nr. 2) en het USD
 
 - Elk veld van de P/FCFE-toets heeft een Nederlandse naam via `conceptName`, zoals
   "IRR", "FCFE in jaar H", "Overtollige cash op H".
-- Een ontbrekend begrip in een reden of bron verschijnt met zijn Nederlandse naam:
-  "Verwaterde underlying winst per aandeel ontbreekt". Een onbekende sleutel blijft zichtbaar
+- Een ontbrekend begrip in een reden of bron verschijnt met zijn Nederlandse naam uit
+  `conceptName`: "Winst per aandeel, verwaterd underlying ontbreekt". Een onbekende sleutel blijft zichtbaar
   als sleutel, zoals de UI-regel al zegt.
 - De koersbron toont bron, handelsdatum en een leesbare vindplaats ("slotkoers"), zonder
   `2025-12-24.close`.
@@ -68,12 +68,12 @@ Gezien in tabblad Analyse van het Ahold-dossier (margevariant, nr. 2) en het USD
 
 `toon` blijft letterlijk gelijk. Alleen de weergave op het scherm vertaalt.
 
-## Te beslissen
+## Besluit
 
-Punten 2–5 vertalen tekst die Resultaat 4 "letterlijk zoals in `toon`" wil tonen. Dit
-rapport kiest de UI-regel: het scherm vertaalt sleutels en rolnamen in die tekst, en de
-inhoud van de reden blijft verder gelijk. Wil Erwin de letterlijke tekst houden, dan vervallen
-punten 2–5 en blijft alleen het label uit 1, 6 en 7.
+Punten 2–5 vertalen tekst die Resultaat 4 "letterlijk zoals in `toon`" wil tonen. Erwin koos
+op 24 november de UI-regel: het scherm vertaalt bekende sleutels en rolnamen in die tekst via
+`conceptName`, en de rest van de reden blijft letterlijk. Opgeslagen runs en `toon` blijven
+ongewijzigd.
 
 ## Acceptatie
 

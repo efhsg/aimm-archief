@@ -81,5 +81,5 @@ wat het geval vraagt.
 | Betaalde belasting en rente, overnames | **open** | kandidaat voor de gegevenslijst van opdracht 10 |
 | Ingekochte aandelen in aantallen | **open** | kandidaat voor opdracht 10 |
 | Geïnvesteerd kapitaal en ROIC | **open** | na de MVP |
-| Beslislog (anders 3) | **open** | na de MVP, of samen met opdracht 19 (beslissingen) |
+| Beslislog (anders 3) | gepland | in opdracht 19, als aanbeveling per run (besluit 24 november) |
 | Positionering en marktgedrag | **open** | na de MVP; tot dan als blinde vlek in het rapport |

@@ -8,9 +8,8 @@ en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm
 Resterende volgorde: herstel analysescherm, beslissen en herbeoordelen,
 afsluiting.
 
-**Volgende opdracht:** de bugfix [ruwe weergave op het analysescherm](../.ai/bugfix/analysescherm-ruwe-weergave/report.md);
-eerst besluit Erwin of punten 2–5 (letterlijke tekst uit `toon`) meegaan. Daarna opdracht 19;
-daarvoor bestaat nog geen spec.
+**Volgende opdracht:** de bugfix [ruwe weergave op het analysescherm](../.ai/bugfix/analysescherm-ruwe-weergave/report.md),
+klaar voor de bouw. Daarna opdracht 19; daarvoor bestaat nog geen spec.
 
 **Stand op `main` (`8838e69`, 24 november):** aimm-dev draait op `d334488` (run 192,
 `artifacts/deploy-20261124T192504Z.log`). Migratie 0026, catalogusversie 13,
@@ -48,9 +47,9 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 Acceptatie: F6.1, F6.2, F6.4 en F6.5 in het plan van aanpak.
 
 - [x] **18. Analysescherm** — F6.1. Runs en varianten in tabblad Analyse, met dezelfde definities als `aimm analyse toon`. Run 192, review 4 PASS, op 24 november gereleased (merge `d334488`, `artifacts/release-20261124T192457Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG, omdat de agent het scherm niet kon openen. [Verslag](../.ai/features/.archive/18-analysescherm/implementation/report.md).
-- [ ] **18a. Ruwe weergave op het analysescherm** — bugfix na de schermcontrole van run 192 (`verify-ahold-keten-live-20261124T192900Z.log`): ruwe sleutels, ongelijke mintekens, kₑ zonder label en een gekozen analyse buiten beeld. Besluit Erwin over punten 2–5 open. [Bugfix](../.ai/bugfix/analysescherm-ruwe-weergave/report.md).
-- [ ] **19. Beslissen en herbeoordelen** — sluit F6.2. Een aanbeveling en een eigen beslissing met reden aan een run koppelen; herbeoordelen als nieuwe run naast de oude, met de verschillen in feiten en aannames. Forecastevaluatie geparkeerd.
-- [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. De MVP-criteria en het herstel van een databaseback-up toetsen met Ahold en gerichte fictieve gevallen. Daarna één doorloop met een oordeel per criterium.
+- [ ] **18a. Ruwe weergave op het analysescherm** — bugfix na de schermcontrole van run 192 (`verify-ahold-keten-live-20261124T192900Z.log`): ruwe sleutels, ongelijke mintekens, kₑ zonder label en een gekozen analyse buiten beeld. Erwin besloot op 24 november dat het scherm sleutels in redenen vertaalt (punten 2–5). [Bugfix](../.ai/bugfix/analysescherm-ruwe-weergave/report.md).
+- [ ] **19. Beslissen en herbeoordelen** — sluit F6.2. Besluit Erwin (24 november): per run een aanbeveling door een agent (KOPEN, HOUDEN, AFBOUWEN, VERKOPEN of ONVOLDOENDE BASIS, these in drie zinnen, dragende aannames met getallen, wat de these ontkracht; dekt "Volledige analyse" uit MVP §2 en de beslislog van de beleggingsexpert); een eigen beslissing met reden, apart en mag afwijken; herbeoordelen als nieuwe run naast de oude met de bestaande vergelijking. Nooit overschrijven; eigenaar Equity Intelligence. `verify-backup.sh` toetst dat aanbeveling en beslissing een herstel overleven. Forecastevaluatie, notities als analysebron en `$aandeel` geparkeerd. Spec nog te schrijven.
+- [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. Besluit Erwin (24 november, KISS): geen spec en geen bouw. Spec 19 laat `verify-backup.sh` aanbeveling en beslissing na herstel toetsen (F6.5); 20 is één doorloop van MVP §8 (1–9, 11, 12) met een oordeel per criterium, zoals de [doorloop fase 3](evaluaties/fase-3-doorloop.md). Een gevonden gat wordt een bugfix.
 
 ## Na de MVP
 
@@ -59,25 +58,25 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 - [ ] **Beoordeling door een beleggingsexpert** (20 november 2026) — de punten met status open
   in de [beoordeling](evaluaties/beleggingsexpert.md): data-eisen naar gevoeligheid, catalogus
   los van Ahold, methode terugschalen per geval, kasposten en aandelenaantallen, ROIC,
-  beslislog, positionering. Trigger: afsluiting van fase 6; de catalogus uiterlijk bij
+  positionering (de beslislog gaat mee in opdracht 19). Trigger: afsluiting van fase 6; de catalogus uiterlijk bij
   opdracht 13, de kasposten zo mogelijk in opdracht 10 (beide geparkeerd).
+- [ ] Herstel van een dump met een oudere schemaversie na verlies van de host. [Spec](../.ai/features/herstel-oudere-dump/spec.md), nog niet door specreview 293. Na de MVP (besluit Erwin, 24 november); F6.5 vraagt herstel op dezelfde schemaversie.
 
 ## Nice-to-have — geen oplevervoorwaarde
 
 - [ ] Director leest bewijs (PromptManager, na run 174): onafhankelijke herreview van het herstel. Zie het [archief](aimm_todo_archief.md#opdrachten).
-- [ ] Rf, impliciete ERP en sectorbèta uit de datasets van Damodaran (NYU Stern) als automatische bron importeren, met peildatum, zodat k_e en het indexrendement geen handmatige invoer zijn (besluit vakbron, 21 november). Trigger bereikt: opdracht 8 gebruikte k_e 5,97% als invoer van de analist (CAPM met bron en peildatum).
+- [ ] Rf, impliciete ERP en sectorbèta uit de datasets van Damodaran (NYU Stern) als automatische bron importeren, met peildatum, zodat k_e en het indexrendement geen handmatige invoer zijn (besluit vakbron, 21 november). Na de MVP (besluit Erwin, 24 november): opdracht 8 gebruikte k_e 5,97% als analistinvoer met bron en peildatum, en dat volstaat. Trigger: k_e voor een tweede aandeel.
 - [ ] Tolerantie tussen bronnen: de conflictlogica past de materialiteitsgrens uit `.claude/rules/workflow.md` toe, zodat een verschil tussen bronnen binnen de grens geen conflict geeft (bij Ahold: Q4 2025-bericht 18.404 tegenover EODHD 18.403 mln). Trigger: een volgend begrip met een document- en een EODHD-bron.
 - [ ] Grote documenten in delen lezen (meer dan 300.000 tekens), met het werk van looprun 170 als naslag. Trigger: een benodigde waarde die alleen in een groot jaarverslag staat.
 
 - [x] Laag 2 in de PromptManager-runner beschikbaar; zie het [archief fase 1](aimm_implementation_report_phase1.md#gebruiksketen-31-oktober).
-- [ ] Herstel van een dump met een oudere schemaversie na verlies van de host. [Spec](../.ai/features/herstel-oudere-dump/spec.md), nog niet door specreview 293. Trigger: Erwin besluit tot de bouw.
 - [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
 - [ ] Private HTTPS-ingang inrichten zodra AIMM vanaf een ander apparaat wordt gebruikt.
 - [ ] Productie op de Mac Mini, zonder PromptManager (notitie Erwin, 16 november 2026; nog geen spec). Route: Docker Desktop of OrbStack, clone, `docker/setup-env.sh`, `scripts/deploy.sh` op de standaard-Engine, data via back-up van aimm-dev en herstel, Codex-login en Claude-token op de Mac; updates met `git pull` en `deploy.sh`. Nodig: arm64-images (de Codex CLI is nu vast `x86_64` in `docker/backend.Dockerfile`; de Claude CLI uit ai-providers idem), de private HTTPS-ingang hierboven, `AIMM_BACKUP_DIR` op macOS, en een proef met een verse clone als eerste bewijs van zelfstandigheid op een andere host. Trigger: Erwin besluit tot een productieomgeving.
 - [ ] Zichtbaarheid van `efhsg/aimm` heroverwegen (AIMM is ook een werkproef): leveranciersdata alleen synthetisch in Git, geen persoonlijke dossiers, secret-scan, en de geschiedenis controleren vóór openbaar maken.
 - [x] Ontwerp van het notitiescherm verbeteren: lijst, actieve notitie, knoppen, lange notities en werkbalk. [Spec](../.ai/features/.archive/f2-2-notities-ontwerp/spec.md). Gebouwd in run 125; acceptatie AKKOORD, op 12 november gereleased (merge `60c553e`, `artifacts/release-20261112T151050Z.log`). De lus sloeg het archiveren en het runspoor over, omdat de hoofdmap toen ongecommitte wijzigingen had; op 12 november met de hand gearchiveerd, met een kort [verslag](../.ai/features/.archive/f2-2-notities-ontwerp/implementation/report.md).
 - [x] SEC-2026-02: eigenaar van het actuele Securities-contract is [ARCHITECTURE → Securities](../ARCHITECTURE.md#securities), met de details in de specs (besluit Erwin, 12 november). Codestandaard, implementatieplan en de statusregel van ARCHITECTURE verwijzen ernaar. Zie het [moduleverslag Securities](onderhoud/securities.md#herstelpakket).
-- [ ] SEC-2026-03: bepaal welke "relevante wijzigingen" Securities volgens het [MVP](aimm_mvp.md) moet bewaren, en in welke fase. Trigger: de specificatie van fase 6 of het eerste echte aandeel met een naam- of tickerwijziging.
+- [ ] SEC-2026-03: bepaal welke "relevante wijzigingen" Securities volgens het [MVP](aimm_mvp.md) moet bewaren, en in welke fase. Niet in het MVP; opdracht 19 heeft het niet nodig (besluit Erwin, 24 november). Trigger: het eerste echte aandeel met een naam- of tickerwijziging.
 - [ ] SEC-2026-04, -05 en -06: leg de tekstregels voor effectidentiteit vast in de README of verwerp ze: 1–200 tekens, stuurtekens ook bij hernoemen, hoofdletters voor ISIN, MIC en ticker. Trigger: de volgende wijziging aan de tekst- of normalisatieregels in `securities/api.py` (`_text`, `rename_security`, de normalisatie van ISIN, MIC en ticker); voor -06 uiterlijk vóór het eerste aandeel dat handmatig met een ticker in kleine letters wordt ingevoerd.
 - [ ] SEC-2026-07: laat de OpenAPI-beschrijving van 409 bij het bevestigen van de rapportage-identiteit (`application/http.py`) de regel per effect noemen, zoals sinds run 126. Trigger: de volgende wijziging aan de route `/reporting-identity`, of samen met SEC-2026-02. Zie het [moduleverslag Securities](onderhoud/securities.md).
 - [ ] EVI-2026-02: weiger een NUL-teken in de redenvelden van waarneming en keuze met 422 in plaats van 500. Trigger: de volgende wijziging aan de validatie in `evidence/api.py`. Zie het [moduleverslag Evidence](onderhoud/evidence.md).
@@ -91,7 +90,7 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 - [ ] Een notering toevoegen na het aanmaken van een aandeel (evaluatie voorstel 11, F6). Trigger: het eerste aandeel dat een notering mist.
 - [ ] Zoeken over alle dossiers (evaluatie voorstel 11, F5). Trigger: het vijfde dossier.
 - [x] Kwartaalperioden in de browser vastleggen; nu alleen via `aimm kalender vastleggen --soort kwartaal` (evaluatie voorstel 11, F4). Trigger: de eerste opdracht die kwartalen nodig heeft. Wordt gedekt door de [spec kwartalen-automatisch](../.ai/features/.archive/kwartalen-automatisch/spec.md) (kwartaalvoorstellen op het scherm Kalender).
-- [ ] Frontend-parsers in `api-client.ts` naar de gedeelde helpers (`pick`, `text`, `list`, `record`) omzetten (evaluatie voorstel 11, CQ-07). Trigger: de volgende wijziging aan een parser.
+- [ ] **Technische schuld** (CQ-07, evaluatie voorstel 11): de bestaande frontend-parsers in `api-client.ts` gebruiken de gedeelde helpers (`pick`, `text`, `list`, `record`) nog niet. Nieuwe parsers, zoals die van opdracht 19, gebruiken ze wel; de oude blijven tot na de MVP (besluit Erwin, 24 november). Trigger: na de MVP, of een fout in een oude parser.
 - [ ] Spreker per transcriptpassage vastleggen volgens [canonical-validatie §6](aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker). Passages bestaan inmiddels, maar naam, functie en organisatie van de spreker ontbreken nog.
 - [ ] Eenmalige posten en segmentcijfers (V*) uit de ESEF-toelichtingen halen. Underlying bedrijfsresultaat (V) komt sinds run 176 (merge `7d9ac34`) zonder LLM uit het segmenttekstblok, via het getagde bedrijfsresultaat en een somcontrole; alleen met Ahold onderbouwd. Uitgesteld in de [spec gewogen aantal aandelen](../.ai/features/.archive/esef-gewogen-aandelen/spec.md), keuze 1. Trigger: fase 5, of eerder als Erwin het besluit.
 - [x] Bruto schuld zonder leases (V) generiek afleiden: ESEF tagt bij Ahold `LongtermBorrowings`, maar het kortlopende deel niet apart. Afgeleid uit EODHD-totaal min leaseverplichtingen uit één levering in run 172 (merge `fde259f`); alleen voor Ahold onderbouwd.
