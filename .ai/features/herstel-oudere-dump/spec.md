@@ -9,7 +9,7 @@ Herstel van andere bewaarde schemaversies blijft een open punt.
 AIMM-release, herstel via Beheer en daarna de gewone migratie. Er komt geen herstel buiten de
 back-updienst.
 
-**Herkomst:** afgesplitst uit [backup-herstelbaar](../backup-herstelbaar/spec.md) (speclus
+**Herkomst:** afgesplitst uit [backup-herstelbaar](../.archive/backup-herstelbaar/spec.md) (speclus
 #184, bevindingen S3 en S9). Nog niet door specreview 293. Erwin bepaalt wanneer dit gebouwd
 wordt.
 
@@ -22,7 +22,7 @@ laatste migratie is op een vervangende host dus niet via Beheer te herstellen.
 Bouw:
 
 1. **Route in de README.** Voor het veilig stilleggen van de sync en het ophalen en controleren
-   van de spiegel volgt Erwin [backup-herstelbaar](../backup-herstelbaar/spec.md#resultaat),
+   van de spiegel volgt Erwin [backup-herstelbaar](../.archive/backup-herstelbaar/spec.md#resultaat),
    Resultaat 5, tot en met de controle van bestandsnamen en bytegelijkheid. Gebruik bij
    `setup-agent-docker.sh` een `BACKUP_DIR` buiten `/srv/aimm-backups` voor de opgehaalde kopie
    en een apart tijdelijk `BACKUP_REMOTE`. De README laat Erwin de Alembic-revisie uit de gekozen

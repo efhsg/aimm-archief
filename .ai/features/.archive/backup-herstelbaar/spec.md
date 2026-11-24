@@ -11,7 +11,7 @@ bestand dat de bewaarregel per soort houdt.
 
 ## Resultaat
 
-Aanleiding is [F3 in de evaluatie van fase 2](../../../project/evaluaties/fase-2/functionaliteit.md#f3--herstel-van-een-back-up-werkt-alleen-binnen-één-schemaversie).
+Aanleiding is [F3 in de evaluatie van fase 2](../../../../project/evaluaties/fase-2/functionaliteit.md#f3--herstel-van-een-back-up-werkt-alleen-binnen-één-schemaversie).
 
 1. **Schemaversie per bestand.** De back-updienst legt bij elk eigen bestand de schemaversie
    vast. Gebruik daarvoor de bestaande `dump_version` uit `docker/backup.sh`. Bestaande
@@ -30,11 +30,11 @@ Aanleiding is [F3 in de evaluatie van fase 2](../../../project/evaluaties/fase-2
    pas na afloop van de herstelpoging. De dagelijkse reeks groeit met geslaagde dagback-ups
    vanaf de reeks die na de laatste rotatie door de oude dienst overblijft bij deze deploy.
 4. **Vastleggen.** De bewaarregel staat in
-   [Techstack → Back-up](../../../project/aimm_techstack.md#back-up--vastgesteld), de eigenaar
+   [Techstack → Back-up](../../../../project/aimm_techstack.md#back-up--vastgesteld), de eigenaar
    van het beleid. Schrap bij **Tekst uit bronbestanden** de uitzondering voor oorspronkelijke
    bestanden en behoud de verwijzing naar **Back-up**. Beheer krijgt de regel in de bestaande
-   menutekst. F2.5 in het [plan van aanpak](../../../project/aimm_plan_van_aanpak.md) en de
-   rotatiezin in de [README](../../../README.md#back-up-en-herstel) verwijzen naar die bron.
+   menutekst. F2.5 in het [plan van aanpak](../../../../project/aimm_plan_van_aanpak.md) en de
+   rotatiezin in de [README](../../../../README.md#back-up-en-herstel) verwijzen naar die bron.
    Werk de afhandeling van F3 in de evaluatie bij.
 5. **Kopie buiten de host.** De README legt vast wie de uurlijkse `rclone sync` van
    `/srv/aimm-backups` naar `gdrive:bu/lenovo-ubuntu/aimm` inricht en hoe rotatie doorwerkt.
@@ -83,7 +83,7 @@ API en de rotatie via de bestaande bestandscontrole in `/backups`.
 
 ## Beoordeelbare acceptatie
 
-De weergave uit Resultaat 1 is zonder uitleg te begrijpen ([UI-regels](../../../.claude/rules/ui.md)).
+De weergave uit Resultaat 1 is zonder uitleg te begrijpen ([UI-regels](../../../../.claude/rules/ui.md)).
 Met alleen de README kan Erwin Resultaat 5 veilig op een vervangende host uitvoeren. De
 techstack, F2.5, de README, de menutekst en de timer zijn consistent.
 
