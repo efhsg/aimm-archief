@@ -39,7 +39,8 @@ beleggersreview van dat ontwerp verwerkt.
    ontgrendeling 401; onbekend effect, onbekende run of een run van een ander effect 404.
    Decimal-waarden zonder precisieverlies, volgens de bestaande conventie van de API;
    frontendtypen uit OpenAPI.
-4. **Tabblad Analyse** in het dossier, na Snapshots, volgens de [UI-regels](../../../.claude/rules/ui.md):
+4. **Tabblad Analyse** in het dossier, na Snapshots, volgens de [UI-regels](../../../.claude/rules/ui.md)
+   en het [ontwerp](design.md); bij verschil gaat deze spec voor:
    - lijst: de velden uit punt 2 zonder koersdatum; zonder analyses een leeg blok dat zegt dat
      analyses via de CLI ontstaan;
    - één analyse: alles uit punt 1, in deze volgorde:
