@@ -72,7 +72,7 @@ Beide fouten zijn vóór de wijziging vastgelegd met proefinvoer via `lees_docum
   tussen componenten blijft een exacte labelvergelijking: `FY2025` naast `2025` geeft
   ‘Ongelijke jaarperiode’, omdat een boekjaar niet zonder bron gelijk is aan een kalenderjaar.
 - **R2-F2 · numerieke ID.** Een eindige numerieke `id` (int of eindig Decimal uit
-  `lees_document`) krijgt als sleutel haar canonieke getalstekst (`json_tekst`), zodat 42 en
+  `lees_document`) krijgt als sleutel haar getalswaarde (sinds R3-F1 als `Decimal`), zodat 42 en
   42.0 één transactie zijn. Tekst-ID's blijven als tekst vergeleken. Dezelfde ID met andere
   gegevens maakt de uitgifte onbruikbaar met reden; verschillende ID's (`L1`, `L2`) blijven
   afzonderlijke leveringen.
@@ -83,6 +83,21 @@ Beide fouten zijn vóór de wijziging vastgelegd met proefinvoer via `lees_docum
   de leveringen `L1`/`L2` in de bestaande tests slagen ongewijzigd.
 
 De HTTP-controle in `verify-ahold-keten-live.sh` en de spec zijn niet gewijzigd.
+
+## Herstel na review (R3-F1)
+
+De R2-reparatie zette een numerieke `id` om naar haar getalstekst. Daardoor kregen het
+JSON-getal 42.0 en de tekst-ID "42" dezelfde sleutel. Nu bewaart de sleutel het type: een
+numerieke ID wordt een `Decimal` (42 en 42.0 zijn gelijk), een tekst-ID blijft `str`. Een
+`Decimal` en een `str` zijn nooit gelijk.
+
+Proef via `lees_document` (`test_jaarlabel_en_numerieke_id_uit_json`), invoer als hierboven:
+
+| Geval | Vóór herstel, checkpoint `547841b` (`pytest-r3-voor.log`) | Na herstel (`pytest-r3-na.log`) |
+|---|---|---|
+| `id` 42 en 42.0, beide 2 aandelen à €50 | uitgifte 100, netto inkoop 400, totaal 0.07 (geslaagd) | idem (geslaagd) |
+| `id` 42 en 42.0 met aantal 2 en 3 | uitgifte leeg met reden ‘transactie 42.0 staat er met verschillende gegevens’ (geslaagd) | idem (geslaagd) |
+| `id` 42.0 en "42", elk 1 aandeel à €50 | uitgifte leeg als tegenstrijdig, totaal leeg (gefaald, `KeyError: 'bedrag'`) | uitgifte 100, netto inkoop 400, totaal exact 0.07, bruikbaar (geslaagd) |
 
 ## Acceptatiescript
 
@@ -123,6 +138,10 @@ v4-uitkeringstest is vervangen), `test_analytics.py` en `test_runopslag_integrat
 | `cd backend && uv run --locked pytest -o addopts= -q tests/test_rekenregels_v5.py tests/test_rekenregels_v4.py tests/test_analytics.py` (na R2-herstel) | Exit 0, 121 geslaagd. `pytest-kern-r2.log` |
 | Dezelfde nieuwe test (`-k json`) met `decision.py` van `eb249bc` | 3 gefaald. `pytest-r2-voor.log` |
 | `sh scripts/check.sh` (na R2-herstel) | Exit 0, `LAAG 1 GESLAAGD` (570 geslaagd). `check-r2.log` |
+| `cd backend && uv run --locked pytest -o addopts= -q tests/test_rekenregels_v5.py -k json` vóór R3-herstel (op `547841b` plus nieuwe proef) | 1 gefaald, 3 geslaagd. `pytest-r3-voor.log` |
+| Dezelfde opdracht na R3-herstel | Exit 0, 4 geslaagd. `pytest-r3-na.log` |
+| `cd backend && uv run --locked pytest -o addopts= -q tests/test_rekenregels_v5.py tests/test_rekenregels_v4.py tests/test_analytics.py` (na R3-herstel) | Exit 0, 122 geslaagd. `pytest-kern-r3.log` |
+| `sh scripts/check.sh` (na R3-herstel) | Exit 0, `LAAG 1 GESLAAGD` (571 geslaagd). `check-r3.log` |
 
 De integratietests en `vergelijk_v4_v5.py` zijn na het herstel niet opnieuw gedraaid; het
 herstel raakt alleen de uitgifte- en periodecontrole van rekenversie 5.

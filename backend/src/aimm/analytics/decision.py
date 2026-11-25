@@ -9,7 +9,6 @@ from decimal import Decimal
 from math import prod
 from typing import Literal, cast
 
-from aimm.analytics._run_input import json_tekst
 from aimm.analytics.contracts import GewogenUitvoer, Maat, Scenariouitvoer
 from aimm.analytics.projection import EEN, NUL, controle
 from aimm.analytics.run_contracts import Document, Json
@@ -148,7 +147,8 @@ def _uitgiftebedrag(invoer: Document) -> Decimal | str:
     """Aantal maal prijs voor emissie en aandelenbeloning; een kasbeloning telt voor nul.
 
     Regels met dezelfde `id` zijn dezelfde gedocumenteerde transactie en tellen eenmaal;
-    numerieke ID's vergelijken op getalswaarde (42 en 42.0 zijn dezelfde transactie).
+    numerieke ID's vergelijken op getalswaarde (42 en 42.0 zijn dezelfde transactie), maar
+    een getal en een tekst blijven verschillend (42.0 en "42" zijn twee transacties).
     """
     transacties = invoer["transacties"]
     if "bedrag" in invoer:
@@ -156,12 +156,12 @@ def _uitgiftebedrag(invoer: Document) -> Decimal | str:
     if not isinstance(transacties, list):
         return "Uitgifte: transacties vereisen een lijst."
     bedrag = NUL
-    gezien: dict[str, Json] = {}
+    gezien: dict[Decimal | str, Json] = {}
     for transactie in transacties:
         sleutel = transactie.get("id") if isinstance(transactie, dict) else None
         getal = _getal(sleutel)
-        id_ = json_tekst(getal) if getal is not None else sleutel if _tekst(sleutel) else None
-        if isinstance(id_, str):
+        id_ = getal if getal is not None else sleutel if _tekst(sleutel) else None
+        if isinstance(id_, Decimal | str):
             if id_ in gezien:
                 if gezien[id_] != transactie:
                     return f"Uitgifte: transactie {sleutel} staat er met verschillende gegevens."

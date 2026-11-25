@@ -107,6 +107,7 @@ _JSON_LEVERING = '{"id": %s, "soort": "aandelenbeloning", "aantal": %s, "prijs":
         ("FY2025", f"[{_JSON_LEVERING % (1, 2)}]", D(".07")),
         ("2026", f"[{_JSON_LEVERING % (42, 2)}, {_JSON_LEVERING % ('42.0', 2)}]", D(".07")),
         ("2026", f"[{_JSON_LEVERING % (42, 2)}, {_JSON_LEVERING % ('42.0', 3)}]", None),
+        ("2026", f"[{_JSON_LEVERING % ('42.0', 1)}, {_JSON_LEVERING % ('"42"', 1)}]", D(".07")),
     ],
 )
 def test_jaarlabel_en_numerieke_id_uit_json(
