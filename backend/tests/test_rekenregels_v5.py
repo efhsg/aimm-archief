@@ -57,11 +57,21 @@ def _bereken(invoer: Document) -> Document:
     return uitkeringsrendement(invoer, D(100), "EUR", _P0_DAG)
 
 
+_GELEVERD: Document = {"id": "L1", "soort": "aandelenbeloning", "aantal": 2, "prijs": 50}
+
+
 @pytest.mark.parametrize(
     ("uitgifte", "bedrag", "netto", "totaal"),
     [
         (
             _bron(transacties=[{"soort": "aandelenbeloning", "aantal": 2, "prijs": 50}]),
+            100,
+            400,
+            D(".07"),
+        ),
+        (_bron(transacties=[_GELEVERD, _GELEVERD]), 100, 400, D(".07")),
+        (
+            _bron(transacties=[_GELEVERD | {"aantal": 1}, _GELEVERD | {"id": "L2", "aantal": 1}]),
             100,
             400,
             D(".07"),
@@ -114,6 +124,22 @@ _ZONDER_BRON: Document = {"bedrag": 10000, "valuta": "EUR", "peildatum": _P0_DAG
             {"dividend", "netto_inkoop"},
         ),
         (_uitkeringen(_LEVERING | {"bedrag": 100}), {"dividend", "inkoop"}),
+        (
+            _uitkeringen(
+                _LEVERING | {"periode": "2026-Q3"},
+                dividend=_bron(3, periode="2026-Q3"),
+                inkoop=_bron(500, periode="2026-Q3"),
+            ),
+            set(),
+        ),
+        (
+            _uitkeringen(_LEVERING, dividend=_bron(3, periode="2026-Q3")),
+            {"inkoop", "uitgifte", "netto_inkoop", "netto_inkooprendement"},
+        ),
+        (
+            _uitkeringen(_bron(transacties=[_GELEVERD, _GELEVERD | {"aantal": 3}])),
+            {"dividend", "inkoop"},
+        ),
     ],
 )
 def test_onbruikbare_uitkering_behoudt_deeluitkomsten(

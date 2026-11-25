@@ -613,11 +613,17 @@ waarde = Decimal(totaal["waarde"])
 assert binnen(waarde, verwacht), (totaal, verwacht)
 assert (totaal["periode"], totaal["grondslag"]) == ("2026", "aangekondigd"), totaal
 houden, blokkade = analyse["gevoeligheden"]
-assert houden["naam"] == "Hogere koopnorm" and houden["modelzone"]["waarde"] == "HOUDEN", houden
-assert houden["irr"]["status"] == "bruikbaar", houden
-assert blokkade["modelzone"] == {
-    "waarde": None, "status": "geblokkeerd",
-    "redenen": ["Financiering van de Tesco-overname niet vastgesteld."]}, blokkade
+verwacht_zone = {
+    "Hogere koopnorm": {"waarde": "HOUDEN", "status": "bruikbaar", "redenen": []},
+    "Financiering Tesco-overname": {"waarde": None, "status": "geblokkeerd",
+        "redenen": ["Financiering van de Tesco-overname niet vastgesteld."]},
+}
+assert [houden["naam"], blokkade["naam"]] == list(verwacht_zone), (houden, blokkade)
+for rij in (houden, blokkade):
+    irr = rij["irr"]
+    assert irr["waarde"] is not None and irr["status"] == "bruikbaar" and irr["redenen"] == [], rij
+    Decimal(irr["waarde"])
+    assert rij["modelzone"] == verwacht_zone[rij["naam"]], rij
 for rij in (houden, blokkade):
     print(rij["naam"], "IRR", rij["irr"], "modelzone", rij["modelzone"])
 scherm = (waarde * 100).quantize(Decimal(".01"), ROUND_HALF_UP)

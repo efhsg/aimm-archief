@@ -25,6 +25,34 @@ de broncommit en met deze werkboom. Daarna vergelijkt het alle gedeelde paden bi
 hernoemde waarden vergelijkt het onder hun nieuwe naam. Verschillen zitten alleen in
 `calculation_version`, `uitkeringsrendement` en p10/p90/limitation van de historische reeks.
 
+## Herstel na review (R1-F1, R1-F2, R1-F5)
+
+- **R1-F1 · jaarperiode.** `_brongebonden` weigert nu elke component waarvan `periode` geen
+  jaarperiode `jjjj` is, met de reden ‘de periode moet een jaarperiode (jjjj) zijn’. Bij drie
+  bedragen voor 2026-Q3 krijgen dividend, inkoop, uitgifte, netto inkoop, netto-inkooprendement
+  en totaal elk een status en reden; de beurswaarde blijft bruikbaar. Is alleen het dividend
+  een kwartaal, dan blijven inkoop, uitgifte, netto inkoop en netto-inkooprendement bruikbaar.
+  Een onbruikbaar totaal draagt geen periode, dus Analyse toont geen kwartaal als jaarperiode.
+  Bewijs: twee nieuwe gevallen in `test_onbruikbare_uitkering_behoudt_deeluitkomsten`.
+- **R1-F2 · één transactie eenmaal.** Transacties mogen een `id` hebben. Regels met dezelfde
+  `id` en dezelfde gegevens zijn één gedocumenteerde transactie en tellen eenmaal; dezelfde
+  `id` met andere gegevens maakt de uitgifte onbruikbaar met reden. Regels zonder of met
+  verschillende `id` blijven afzonderlijke transacties. Bewijs in `test_netto_uitkeringsrendement`:
+  de dubbele proefregel (twee keer `L1`, 2 aandelen à €50) geeft uitgifte €100, netto inkoop
+  €400 en exact 0,07; twee leveringen `L1` en `L2` van 1 aandeel à €50 geven ook €100 en 0,07.
+  Het tegenstrijdige geval staat in `test_onbruikbare_uitkering_behoudt_deeluitkomsten`.
+- **R1-F5 · HTTP-proef.** De controle in `verify-ahold-keten-live.sh` toetst per gevoeligheid
+  de naam, een ingevulde IRR met status ‘bruikbaar’ zonder redenen, en de volledige modelzone
+  (waarde, status en redenen): ‘Hogere koopnorm’ HOUDEN/bruikbaar, ‘Financiering
+  Tesco-overname’ leeg/geblokkeerd met de financieringsreden. De bestaande eisen aan versie,
+  centrale zone, uitgifte, netto totaal, periode, grondslag en schermuitvoer blijven staan.
+  Bewijs (`controle-proef.log`): het controlefragment geeft exit 0 op de eerder opgeslagen
+  run, exit 1 bij een HOUDEN-zone met status ‘geblokkeerd’ en exit 1 bij een ontbrekende IRR
+  van de financieringsblokkade.
+
+Op het oude checkpoint falen de vier nieuwe testgevallen (dubbele `L1`, kwartaal overal,
+kwartaal bij dividend, tegenstrijdige `id`); met het herstel slagen ze.
+
 ## Acceptatiescript
 
 `scripts/verify-ahold-keten-live.sh --acceptatie` maakt na de profielrun een Ahold-run met
@@ -53,12 +81,16 @@ v4-uitkeringstest is vervangen), `test_analytics.py` en `test_runopslag_integrat
 
 | Opdracht | Uitkomst en log in `artifacts/r1-herstel/` |
 |---|---|
-| `cd backend && uv run --locked pytest -o addopts= -q tests/test_rekenregels_v5.py tests/test_rekenregels_v4.py tests/test_analytics.py` | Exit 0, 113 geslaagd. `pytest-kern.log` |
+| `cd backend && uv run --locked pytest -o addopts= -q tests/test_rekenregels_v5.py tests/test_rekenregels_v4.py tests/test_analytics.py` (na herstel) | Exit 0, 118 geslaagd. `pytest-kern.log` |
+| `python3 artifacts/r1-herstel/controle.py <run>` op de opgeslagen run en twee gewijzigde kopieën (na herstel) | Exit 0, 1 en 1. `controle-proef.log` |
 | `docker compose run --build --rm -T test pytest -o addopts= -q -m integration` met vijf tests uit `test_runopslag_integration.py` (v4-run, vorige versies, analyses per effect, snapshotkeuze, dossierverwijdering) | Exit 0, 5 geslaagd. `pytest-postgres.log` |
 | `cd backend && uv run --locked python ../artifacts/r1-herstel/vergelijk_v4_v5.py <broncommit-src>` | Exit 0, `GESLAAGD`. `vergelijk-v4-v5.log` |
 | `proef_acceptatie.py` en `controle.py` (fragmenten uit het acceptatiescript) | Exit 0, netto 6,71%. |
-| `sh scripts/check.sh` | Exit 0, `LAAG 1 GESLAAGD` (562 geslaagd, API-typen actueel). `check.log` |
+| `sh scripts/check.sh` (na herstel) | Exit 0, `LAAG 1 GESLAAGD` (567 geslaagd, API-typen actueel). `check.log` |
 | `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0 |
+
+De integratietests en `vergelijk_v4_v5.py` zijn na het herstel niet opnieuw gedraaid; het
+herstel raakt alleen de uitgifte- en periodecontrole van rekenversie 5.
 
 Nog open: de volledige integratiesuite, de live acceptatie en een browsercontrole van
 Analyse op 375 en 1280 px.

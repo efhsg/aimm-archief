@@ -144,14 +144,25 @@ _UITKERINGEN = {"dividend": "Dividend", "inkoop": "Bruto inkoop", "uitgifte": "U
 
 
 def _uitgiftebedrag(invoer: Document) -> Decimal | str:
-    """Aantal maal prijs voor emissie en aandelenbeloning; een kasbeloning telt voor nul."""
+    """Aantal maal prijs voor emissie en aandelenbeloning; een kasbeloning telt voor nul.
+
+    Regels met dezelfde `id` zijn dezelfde gedocumenteerde transactie en tellen eenmaal.
+    """
     transacties = invoer["transacties"]
     if "bedrag" in invoer:
         return "Uitgifte: geef een bedrag of transacties, zodat elke transactie eenmaal telt."
     if not isinstance(transacties, list):
         return "Uitgifte: transacties vereisen een lijst."
     bedrag = NUL
+    gezien: dict[str, Json] = {}
     for transactie in transacties:
+        sleutel = transactie.get("id") if isinstance(transactie, dict) else None
+        if _tekst(sleutel) or type(sleutel) is int:
+            if str(sleutel) in gezien:
+                if gezien[str(sleutel)] != transactie:
+                    return f"Uitgifte: transactie {sleutel} staat er met verschillende gegevens."
+                continue
+            gezien[str(sleutel)] = transactie
         soort = transactie.get("soort") if isinstance(transactie, dict) else None
         if soort == "kasbeloning":
             continue
@@ -175,6 +186,8 @@ def _brongebonden(  # noqa: PLR0911 — elke onbruikbare component krijgt een ei
         return _status(f"{naam}: grondslag ontbreekt of is onbruikbaar.")
     if not (_tekst(invoer.get("periode")) and _bron(invoer.get("bron"))):
         return _status(f"{naam}: periode of bron ontbreekt.")
+    if not re.fullmatch(r"\d{4}", cast(str, invoer["periode"]).strip()):
+        return _status(f"{naam}: de periode moet een jaarperiode (jjjj) zijn.")
     dag = _dag(invoer.get("peildatum"))
     if dag is None or dag > koersdatum:
         return _status(f"{naam}: de bron moet uiterlijk op de koersdatum van P0 beschikbaar zijn.")
