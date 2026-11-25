@@ -2,15 +2,15 @@
 
 **Datum:** 25 november 2026
 
-**Status:** fase 1, 2 en 3 geaccepteerd; fase 6 loopt (opdracht 18, 19 en bugfixes 18a en 19a opgeleverd). Sinds 22 november
+**Status:** fase 1, 2 en 3 geaccepteerd; fase 6 loopt (opdracht 18, 19 en bugfixes 18a, 19a en 20a opgeleverd). Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
 en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm_na_mvp.md).
 Resterend: afsluiting (opdracht 20).
 
-**Volgende opdracht:** opdracht 20, een doorloop van MVP §8 zonder spec en zonder bouw.
+**Volgende opdracht:** afronding van opdracht 20; de [doorloop](evaluaties/fase-6-doorloop.md) is gedaan, open: F6.2 live en acceptatie door Erwin.
 
-**Stand op `main` (`9d84966`, 25 november):** aimm-dev draait op `6fd3246` (bugfix 19a,
-`artifacts/deploy-20261125T120315Z.log`). Migratie 0027, catalogusversie 13,
+**Stand op `main` (`ff4a31d`, 25 november):** aimm-dev draait op `ff4a31d` (bugfix 20a,
+`artifacts/release-20261125T132537Z.log`). Migratie 0027, catalogusversie 13,
 ESEF-normalisatieversie 6, rekenversie 3, contractversie 3.0. Modules: Securities, Evidence,
 Equity Intelligence, Backups en Analytics. Analyses staan in de CLI (`aimm analyse`) en in
 tabblad Analyse van het dossier; aanbevelingen via `aimm aanbeveling vastleggen`, beslissingen
@@ -49,7 +49,8 @@ Acceptatie: F6.1, F6.2, F6.4 en F6.5 in het plan van aanpak.
 - [x] **18a. Ruwe weergave op het analysescherm** — bugfix na de schermcontrole van run 192: ruwe sleutels, ongelijke mintekens, kₑ zonder label en een gekozen analyse buiten beeld; het scherm vertaalt sleutels in redenen (besluit Erwin, 24 november). Run 193, review 2 PASS, op 25 november gereleased (merge `3609532`, `artifacts/release-20261124T235208Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG. Twee bevindingen Midden van review 2 staan onder Nice-to-have. [Bugfix](../.ai/bugfix/.archive/analysescherm-ruwe-weergave/report.md).
 - [x] **19. Beslissen en herbeoordelen** — F6.2 en beslisherstel uit F6.5. Aanbeveling per run via `aimm aanbeveling vastleggen` (agent), eigen beslissing met reden via het Analyse-formulier, herbeoordeling als variant; nooit overschrijven, eigenaar Equity Intelligence, migratie 0027. Run 195, review 2 PASS, op 25 november gereleased (merge `1585034`, `artifacts/release-20261125T014351Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG (4 van 5 stappen open, geen proefdata), hersteld in 19a. [Verslag](../.ai/features/.archive/19-beslissen/implementation/report.md).
 - [x] **19a. Live-proefdata in de acceptatieomgeving** — bugfix na run 195: de vier live-scripts met `--keep` kennen `--acceptatie` en laden proefdata in de acceptatieomgeving van de worktree; weigert hoofdmap en `aimm-dev`. Drie reviews FAIL, alles hersteld zonder vierde review (besluit Erwin); op 25 november gereleased (merge `6fd3246`, `artifacts/release-20261125T120308Z.log`). [Verslag](aimm_implementation_report.md#bugfix-live-proefdata-in-de-acceptatieomgeving-25-november-2026).
-- [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. Besluit Erwin (24 november, KISS): geen spec en geen bouw. `verify-backup.sh` toetst sinds run 195 aanbeveling en beslissing na herstel (F6.5); 20 is één doorloop van MVP §8 (1–9, 11, 12) met een oordeel per criterium, zoals de [doorloop fase 3](evaluaties/fase-3-doorloop.md). Een gevonden gat wordt een bugfix.
+- [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. [Doorloop](evaluaties/fase-6-doorloop.md) op 25 november: alle criteria voldaan, twee met beperking (3, F6.2); `verify-backup.sh` exit 0 met advies en beslissing (`artifacts/verify-backup-20261125T122254Z.log`). Open: een echte aanbeveling en eigen beslissing voor Ahold op `aimm-dev` (F6.2 live), daarna acceptatie door Erwin.
+- [x] **20a. Liquiditeit in het variant-effect** — bugfix uit de doorloop (criterium 8, besluit Erwin 25 november): per scenario de kleinste liquiditeitsruimte met toetsmoment en soort, in API, scherm en `toon`. Run 196, op 25 november gereleased (merge `ff4a31d`, `artifacts/release-20261125T132537Z.log`). [Bugfix](../.ai/bugfix/.archive/variant-liquiditeit/report.md).
 
 ## Na de MVP
 

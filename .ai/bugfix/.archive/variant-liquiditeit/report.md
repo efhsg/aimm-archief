@@ -1,13 +1,13 @@
 # Variant-effect toont geen liquiditeit
 
-**Status:** open
-**Vastgelegd:** 25 november 2026 (besluit Erwin na de [doorloop fase 6](../../../project/evaluaties/fase-6-doorloop.md), criterium 8)
+**Status:** gerepareerd; run 196, op 25 november gereleased (merge `ff4a31d`, `artifacts/release-20261125T132537Z.log`)
+**Vastgelegd:** 25 november 2026 (besluit Erwin na de [doorloop fase 6](../../../../project/evaluaties/fase-6-doorloop.md), criterium 8)
 **Herkomst:** opdracht 20; MVP §8.8 eist dat de gebruiker bij een variant "het effect op
 waarde, rendement en liquiditeit" kan bekijken.
 **Git-basis bij onderzoek:** `c79d7f9d6f473e5b51767488038789e35cb51554`
-**Spec:** [analysescherm](../../features/.archive/18-analysescherm/spec.md), Resultaat 1 en 4
-(projectie en weergave van het variant-effect); [MVP §8](../../../project/aimm_mvp.md#8-oplevercriteria), criterium 8;
-[MVP A.6](../../../project/aimm_mvp.md#a6-liquiditeit-convenanten-en-blokkerende-uitkomsten).
+**Spec:** [analysescherm](../../../features/.archive/18-analysescherm/spec.md), Resultaat 1 en 4
+(projectie en weergave van het variant-effect); [MVP §8](../../../../project/aimm_mvp.md#8-oplevercriteria), criterium 8;
+[MVP A.6](../../../../project/aimm_mvp.md#a6-liquiditeit-convenanten-en-blokkerende-uitkomsten).
 
 ## Symptoom
 
@@ -48,7 +48,7 @@ beide missen het.
 
 Breid `test_analyses_per_effect` of `test_varianten_en_identiteit` in
 `backend/tests/test_runopslag_integration.py` uit. Maak de ouderrun met de
-[bestaande fixture](../../../backend/tests/fixtures/analytics-aannamebestand.json),
+[bestaande fixture](../../../../backend/tests/fixtures/analytics-aannamebestand.json),
 openingscash 25 en alle buffers 0. Vergelijk de volgende varianten elk met diezelfde
 ouder. API-detail en `toon` leveren per zijde hetzelfde bedrag, dezelfde soort en
 hetzelfde toetsmoment, plus het exacte verschil.
