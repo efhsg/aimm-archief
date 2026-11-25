@@ -1,7 +1,7 @@
 # R2 — Rapport zoals de skill
 
 **Doel** — Download vanuit Analyse het vijfpagina-rapport van de skill `aandeel` voor een AIMM-run.
-**Vereiste kwaliteit** — Behoud opmaak, F/M/O-legenda en herleidbaarheid van feiten, model en oordeel.
+**Vereiste kwaliteit** — Behoud de skillopmaak en F/M/O-legenda. De lezer kan feiten, modeluitkomsten en oordeel herleiden en ziet waarom het advies afwijkt van de modelzone.
 **Bron** — `/projects/aim/aandeel-report-handoff` (buiten Git, `SHA256SUMS`), export 3.57.2, `source/aandeel/scripts`.
 Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Vereist** — R1 (rekenversie 4).
 
@@ -16,11 +16,14 @@ Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Ve
    De onveranderlijke aanbeveling verwijst naar tekst en vindplaats uit één extractierevisie. Evidence bewaart alle drie onveranderlijk.
    Het bestaande verwijderpad trekt geciteerde documenten in en behoudt bestand en bron. Opslag deelt het documentslot via modulecontracten.
 3. **Adapter.** Application vertaalt publieke contracten via één pad naar schema 8. Adviesvelden en handelingslabel volgen de nieuwste aanbeveling van de run. Positie is ‘onbekend’.
-   1. Voorpagina — aandeel, koersdatum, koers, K(q), gewogen IRR, normen, positielimiet en modelzone uit de run, advies en beschikbare kansen en risico’s.
+   1. Voorpagina — aandeel, koers, K(q), gewogen IRR, normen, positielimiet en modelzone (M) uit de run, advies (O) en beschikbare kansen en risico’s.
+      Zet koersdatum en adviesdatum naast elkaar. Toon bij afwijkend advies de vastgelegde these (O) als reden voor die keuze.
+      Geeft een beschikbare R1-gevoeligheid een andere modelzone, toon dan naast het oordeel de gewijzigde aanname, gewogen horizon-IRR en bijbehorende zone (M).
+      Bij gelijke koop- en houdnorm en een bruikbare positieve K(q) toont de koersgrafiek KOPEN tot en met K(q) en VERKOPEN erboven.
       Bij onbruikbare K(q), onbeschikbare IRR of positielimiet volstaan de eigen opgeslagen status en redenen. Ontbreken die bij IRR of positielimiet, toon ‘[ontbreekt: veld]’.
       Kasstroombasis `fcfe` betekent ‘Operationele kasstroom min investeringen plus netto schuldopname.’
    2. Prijs en kwaliteit — `price_quality_data` met R1-scenariopaden, waarderingsmaten en beschikbare snapshothistorie.
-   3. Waardering — `valuation_view` met R1-waarderings- en normtoetsen en beschikbare adviesduiding.
+   3. Waardering — `valuation_view` met R1-waarderings- en normtoetsen en beschikbare adviesduiding. Een omslagpunt benoemt de modelzone waarop het betrekking heeft.
    4. Bedrijf — snapshotfeiten, runprojecties en beschikbaar kwaliteitsoordeel.
    5. Verantwoording — `audit_page.prepared` met R1-alternatieven, bronnen, vaste begrippen en beschikbare risico’s en volgmomenten.
 
@@ -39,9 +42,12 @@ Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Ve
    F/M/O en P0, K(q) en IRR op centen en 0,1 procentpunt volgens `samenvatting` in de Analyse-API (`p0`, `koopgrens.waarde`, `irr.waarde`).
    Toets koersdatum, kasstroomdefinitie, normen, positielimiet en modeluitkomst (M) aan de doelrun, en een feit (F), periode en bronmarkering
    aan het runsnapshot. Een later snapshot wijkt af in koers en in waarde en bron van dat feit.
-   Twee adviezen verschillen in uitkomst, tekst en bron. Verwacht ‘positie onbekend’, modelzone KOPEN en handelingslabel HOUDEN van het nieuwste advies.
-   De nieuwste tekst (O) heeft een bronmarkering naar upload en positie op p. 5, zonder URL en met onbekende publicatiedatum. Een geblokkeerde
-   v4-run (EV/EBITDA, EBITDA ≤ 0 ook op het stresspad, advies ONVOLDOENDE BASIS) geeft vijf pagina’s met status, redenen of lacunes volgens Resultaat 3 en zonder getallen voor K(q), IRR en positielimiet.
+   Twee adviezen verschillen in datum, uitkomst, these en bron. Het nieuwste motiveert HOUDEN met een publicatie van ná de koersdatum.
+   P. 1 toont beide datums uit run en aanbeveling, ‘positie onbekend’, modelzone KOPEN (M), HOUDEN (O) en de reden uit de nieuwste these.
+   Volg de bronmarkering van het nieuwste onderbouwingsveld naar beide uploads en posities op p. 5. Bij de latere publicatie staat de datum, bij de ongedateerde upload zonder URL ‘publicatiedatum onbekend’.
+   Kies een R1-gevoeligheid waarin een andere verkoopwaardering de zone wijzigt. Vergelijk aanname, gewogen IRR (op 0,1 procentpunt) en zone op p. 1 met die R1-uitkomst. De omslagtekst op p. 3 beschrijft uitsluitend de modelzone.
+   Met gelijke normen en een bruikbare positieve koopgrens toont de PDF één grens met twee zones. Op de grens hoort de koers bij KOPEN.
+   Een geblokkeerde v4-run (EV/EBITDA, EBITDA ≤ 0 ook op het stresspad, advies ONVOLDOENDE BASIS) geeft vijf pagina’s met status, redenen of lacunes volgens Resultaat 3 en zonder getallen voor K(q), IRR en positielimiet.
 2. Exit 1 zonder nieuw advies bij onbekend veld, lege tekst of bronlijst, 301 tekens in nieuwe tekst, getal buiten bronposities, positie 0,
    onbekend document, document van een ander effect of ontbrekende passage. Een these van 2.000 tekens zonder onderbouwing slaagt.
    Lees na gewijzigde herextractie via Evidence de oorspronkelijke tekst, vindplaats en revisie. Toets ook bij overlap met opslag dat tekst
@@ -55,7 +61,7 @@ Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Ve
 
 ## Beoordeelbare acceptatie
 
-Erwin herkent de vijf skillpagina’s en beoordeelt inhoud, economische duiding en presentatie.
+Erwin herkent de vijf skillpagina’s en kan op de voorpagina aanwijzen waarom het advies afwijkt, welke informatie later bekend werd en bij welke verkoopwaardering de modelzone verandert.
 
 ## Beschermde invarianten
 
