@@ -938,6 +938,8 @@ export interface components {
             houdprijs: components["schemas"]["AnalyseDocument"];
             modelzone: components["schemas"]["AnalyseDocument"];
             zonevergelijking: components["schemas"]["AnalyseDocument"] | null;
+            uitkeringsrendement: components["schemas"]["AnalyseDocument"];
+            gevoeligheden: components["schemas"]["AnalyseWaarde"];
             /** Scenarios */
             scenarios: components["schemas"]["AnalyseScenario"][];
             multiples: components["schemas"]["AnalyseMultiples"];

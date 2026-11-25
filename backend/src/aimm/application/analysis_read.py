@@ -147,6 +147,8 @@ class Analyse:
     houdprijs: AnalyseDocument
     modelzone: AnalyseDocument
     zonevergelijking: AnalyseDocument | None
+    uitkeringsrendement: AnalyseDocument
+    gevoeligheden: AnalyseWaarde
     scenarios: tuple[AnalyseScenario, ...]
     multiples: AnalyseMultiples
     invoerverschillen: tuple[Invoerverschil, ...]
@@ -504,6 +506,12 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         houdprijs=_versieveld(run, "houdprijs"),
         modelzone=_versieveld(run, "modelzone"),
         zonevergelijking=_optioneel(uitvoer.get("zonevergelijking")),
+        uitkeringsrendement=_versieveld(run, "uitkeringsrendement"),
+        gevoeligheden=(
+            uitvoer["gevoeligheden"]
+            if run.calculation_version >= 4
+            else _versieveld(run, "gevoeligheden")
+        ),
         scenarios=scenarios,
         multiples=vergelijking,
         invoerverschillen=verschillen,

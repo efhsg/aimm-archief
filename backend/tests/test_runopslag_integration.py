@@ -187,6 +187,32 @@ def test_vorige_runversies_blijven_ongewijzigd(
     assert _rij(test_database_url, run) == voor
 
 
+def test_v4_run_blijft_leesbaar_en_herhaal_weigert(
+    runtime: Runtime, test_database_url: str, analyse: Analyse, client: TestClient
+) -> None:
+    effect = _security(runtime)
+    run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames())
+    _execute(
+        test_database_url,
+        """UPDATE analytics.runs SET calculation_version = 4,
+            output = jsonb_set(
+                (output - 'gewicht_verliesscenarios')
+                    || jsonb_build_object('modelverlieskans', output->'gewicht_verliesscenarios'),
+                '{modelverdeling}',
+                ((output->'modelverdeling') - 'gewogen_irr')
+                    || jsonb_build_object('mean', output->'modelverdeling'->'gewogen_irr'))""",
+    )
+    voor = _rij(test_database_url, run)
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
+    assert detail["rekenversie"] == 4
+    assert detail["uitkeringsrendement"]["totaal"]["status"] == "niet van toepassing"
+    assert detail["gevoeligheden"]["status"] == "niet van toepassing"
+    status, _, fout = analyse("herhaal", run)
+    assert status == 1 and "Opgeslagen rekenversie 4 en contractversie" in fout
+    assert f"huidige rekenversie {CALCULATION_VERSION}" in fout
+    assert _rij(test_database_url, run) == voor
+
+
 def test_verkoopverwijzing_zonder_minderheidsbelang_geeft_geen_run(
     runtime: Runtime, test_database_url: str, analyse: Analyse
 ) -> None:
@@ -861,8 +887,9 @@ def _exacte_koopgrenzen(test_database_url: str, ouder: str, variant: str) -> Non
                     jsonb_set(output, '{gewogen,koopgrens,waarde}', CAST(:grens AS jsonb)),
                     '{calculation_version}', '3'
                 ) - ARRAY['houdgrens', 'houdprijs', 'modelzone', 'q_toets', 'zonevergelijking',
-                    'grensafstanden', 'uitkeringsrendement', 'alternatieven', 'modelverlieskans',
-                    'positielimiet', 'gevoeligheden', 'historie', 'modelverdeling', 'waardering']
+                    'grensafstanden', 'uitkeringsrendement', 'alternatieven',
+                    'gewicht_verliesscenarios', 'positielimiet', 'gevoeligheden', 'historie',
+                    'modelverdeling', 'waardering']
                 WHERE id = :id""",
             grens=str(grens),
             id=UUID(run),

@@ -522,7 +522,8 @@ PY
     cp "$out" "$scratch/beslisprofiel.json"
     must call_api "$security_id" analyse "$profiel_run"
     cp "$out" "$scratch/profiel-run.json"
-    must python3 - "$scratch/beslisprofiel.json" "$scratch/profiel-run.json" <<'PY'
+    # run leest stdin uit /dev/null; de controle staat daarom in een bestand.
+    cat >"$scratch/profiel-controle.py" <<'PY'
 import json, sys
 from decimal import Decimal
 with open(sys.argv[1]) as bestand:
@@ -533,7 +534,7 @@ assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
 }, profiel
 with open(sys.argv[2]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 4, analyse["rekenversie"]
+assert analyse["rekenversie"] == 5, analyse["rekenversie"]
 assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
 assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
 for veld in ("houdgrens", "houdprijs", "modelzone"):
@@ -542,7 +543,90 @@ for veld in ("houdgrens", "houdprijs", "modelzone"):
     print(veld, maat)
 print("Standaardprofiel", profiel)
 PY
+    must python3 "$scratch/profiel-controle.py" "$scratch/beslisprofiel.json" "$scratch/profiel-run.json"
+    expect "Standaardprofiel"
     say "Ahold met persoonlijke normen: $origin/aandelen/$security_id#analyse/$profiel_run"
+
+    begin "Ahold-run met uitgifte, centrale zone KOPEN en twee gevoeligheden"
+    # Proefinvoer: q en houdgrens rond de centrale IRR, zodat de centrale zone KOPEN is
+    # en een hogere koopnorm HOUDEN geeft. De uitkeringen zijn proefbedragen.
+    python3 - "$aannames" "$scratch/api-$run_id.json" <<'PY' >"$scratch/ahold-uitkeringen.json"
+import json, sys
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand)
+with open(sys.argv[2]) as bestand:
+    centraal = json.load(bestand)["samenvatting"]
+irr = Decimal(centraal["irr"]["waarde"])
+q = irr.quantize(Decimal(".001"), ROUND_FLOOR) - Decimal(".001")
+hoog = irr.quantize(Decimal(".001"), ROUND_CEILING) + Decimal(".01")
+assert Decimal(0) < q and hoog <= 1, irr
+p0, dag = Decimal(centraal["p0"]), centraal["koersdatum"]
+reden = "Proefinvoer acceptatie R1-herstel."
+bron = {"periode": "2026", "bron": ["Proefinvoer acceptatie R1-herstel"],
+        "grondslag": "aangekondigd", "valuta": "EUR", "peildatum": dag}
+aannames |= {
+    "q": {"waarde": str(q), "reden": reden + " Koopnorm net onder de centrale IRR."},
+    "houdgrens": {"waarde": str(q / 2), "reden": reden},
+    "uitkeringen": {"waarde": {
+        # JSON-getallen: lees_document leest ze als Decimal.
+        "dividend": bron | {"bedrag": 1.17},
+        "inkoop": bron | {"bedrag": 1000},
+        "uitgifte": bron | {"transacties": [
+            {"soort": "aandelenbeloning", "aantal": 2.5, "prijs": 30},
+            {"soort": "kasbeloning"}]},
+        "beurswaarde": {"bedrag": float(p0 * 900), "valuta": "EUR", "peildatum": dag,
+                        "bron": ["Proefinvoer: P0 maal 900 mln aandelen"]},
+    }, "reden": reden},
+    "gevoeligheden": [
+        {"waarde": {"naam": "Hogere koopnorm", "wijzigingen": {"q": str(hoog)}},
+         "reden": reden + " Koopnorm boven de centrale IRR."},
+        {"waarde": {"naam": "Financiering Tesco-overname", "wijzigingen": {
+            "beslissende_lacunes": ["Financiering van de Tesco-overname niet vastgesteld."]}},
+         "reden": reden + " Ontbrekende financiering blokkeert de koopgrens."},
+    ],
+}
+print(json.dumps(aannames))
+PY
+    must analyse_stdin "$scratch/ahold-uitkeringen.json" run --effect "$security_id" --snapshot "$snapshot_id"
+    uitkering_run=$(awk '/^Run / {print $2}' "$out")
+    must call_api "$security_id" analyse "$uitkering_run"
+    cp "$out" "$scratch/uitkering-run.json"
+    cat >"$scratch/uitkering-controle.py" <<'PY'
+import json, sys
+from decimal import ROUND_HALF_UP, Decimal
+with open(sys.argv[1]) as bestand:
+    analyse = json.load(bestand)
+assert analyse["rekenversie"] == 5, analyse["rekenversie"]
+assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
+p0 = Decimal(analyse["samenvatting"]["p0"])
+uitkering = analyse["uitkeringsrendement"]
+beurswaarde = Decimal(uitkering["beurswaarde"]["bedrag"])
+def binnen(a, b):
+    return abs(a - b) <= max(Decimal("1e-9"), Decimal("1e-8") * max(abs(a), abs(b)))
+assert binnen(beurswaarde, p0 * 900), (beurswaarde, p0)
+assert Decimal(uitkering["uitgifte"]["bedrag"]) == 75, uitkering["uitgifte"]
+verwacht = Decimal("1.17") / p0 + (Decimal(1000) - Decimal("2.5") * 30) / beurswaarde
+totaal = uitkering["totaal"]
+assert totaal["status"] == "bruikbaar", totaal
+waarde = Decimal(totaal["waarde"])
+assert binnen(waarde, verwacht), (totaal, verwacht)
+assert (totaal["periode"], totaal["grondslag"]) == ("2026", "aangekondigd"), totaal
+houden, blokkade = analyse["gevoeligheden"]
+assert houden["naam"] == "Hogere koopnorm" and houden["modelzone"]["waarde"] == "HOUDEN", houden
+assert houden["irr"]["status"] == "bruikbaar", houden
+assert blokkade["modelzone"] == {
+    "waarde": None, "status": "geblokkeerd",
+    "redenen": ["Financiering van de Tesco-overname niet vastgesteld."]}, blokkade
+for rij in (houden, blokkade):
+    print(rij["naam"], "IRR", rij["irr"], "modelzone", rij["modelzone"])
+scherm = (waarde * 100).quantize(Decimal(".01"), ROUND_HALF_UP)
+print("Netto uitkeringsrendement", waarde, "op het scherm", str(scherm).replace(".", ",") + "%")
+PY
+    must python3 "$scratch/uitkering-controle.py" "$scratch/uitkering-run.json"
+    expect "Netto uitkeringsrendement"
+    say "Ahold met uitgifte en gevoeligheden: $origin/aandelen/$security_id#analyse/$uitkering_run"
+    say "$(grep '^Netto uitkeringsrendement' "$out")"
 fi
 
 begin "Advies bij de Ahold-ouderrun en margevariant"

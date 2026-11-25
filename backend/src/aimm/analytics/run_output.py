@@ -1,4 +1,4 @@
-"""V4-uitvoer uit de rekenkern, vastgelegde bronwaarden en normen."""
+"""V5-uitvoer uit de rekenkern, vastgelegde bronwaarden en normen."""
 
 from dataclasses import replace
 from datetime import date
@@ -422,7 +422,6 @@ def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
         extra = _object(opgelost["aanvullend"])
         herkomst = _object(opgelost["herkomst"])
         valuta = _object(herkomst["p0"]).get("valuta")
-        peildatum = date.fromisoformat(str(opgelost["snapshot_peildatum"]))
         koersdatum = date(invoer.peildatum.jaar, invoer.peildatum.maand, invoer.peildatum.dag)
         limiet = basis.stress.positielimiet
         modelzone = document_van(zone)
@@ -445,12 +444,12 @@ def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
                 "houdprijs": document_van(grensafstand(houdprijs, invoer.p0)),
             },
             "uitkeringsrendement": uitkeringsrendement(
-                extra.get("uitkeringen"), invoer.p0, valuta, peildatum
+                extra.get("uitkeringen"), invoer.p0, valuta, koersdatum
             ),
             "alternatieven": alternatieven(
                 extra.get("alternatieven"), invoer.h, koersdatum, gewogen, valuta
             ),
-            "modelverlieskans": verdeling["loss_share"],
+            "gewicht_verliesscenarios": verdeling["loss_share"],
             "modelverdeling": verdeling,
             "positielimiet": document_van(
                 Maat(limiet, basis.stress.verlies_p0.status, basis.stress.verlies_p0.redenen)
