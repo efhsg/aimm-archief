@@ -45,21 +45,23 @@
 #       bouwt de image en draait alleen `codex login --device-auth` interactief, met het
 #       volume aimm-codex (eenmalig; maakt het volume aan als het ontbreekt)
 #   EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-documentcijfers-live.sh
-#       [--provider codex|claude|beide] [--keep]
+#       [--provider codex|claude|beide] [--keep | --acceptatie]
 #       de proef, standaard met beide providers; met --keep blijft het wegwerpproject
 #       draaien en toont het script de URL van het dossier. Ruim daarna op met
 #       sh scripts/verify-cleanup.sh --apply --max-age 0.
 # Log: artifacts/verify-documentcijfers-live-<UTC>.log.
 set -u
 usage() {
-    echo 'Gebruik: sh scripts/verify-documentcijfers-live.sh [--provider codex|claude|beide] [--keep] | --login' >&2
+    echo 'Gebruik: sh scripts/verify-documentcijfers-live.sh [--provider codex|claude|beide] [--keep | --acceptatie] | --login' >&2
     exit 2
 }
 mode=proef
+acceptatie=
 providers="codex claude"
 while [ $# -gt 0 ]; do
     case $1 in
         --keep) [ "$mode" = proef ] || usage; mode=keep ;;
+        --acceptatie) [ "$mode" = proef ] || usage; mode=keep; acceptatie=1 ;;
         --login) [ "$mode" = proef ] || usage; mode=login ;;
         --provider)
             [ $# -ge 2 ] || usage
@@ -413,7 +415,7 @@ read_with() {
 source_commit start
 
 begin "Wegwerpproject en images, met de nieuwste CLI's (AIMM_AI_CLI_REFRESH=$AIMM_AI_CLI_REFRESH)"
-create_project
+live_project
 must dc build db api
 [ "$mode" != keep ] || must dc build web
 

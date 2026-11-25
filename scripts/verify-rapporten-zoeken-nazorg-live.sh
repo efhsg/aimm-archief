@@ -21,15 +21,18 @@
 #    het pad van het env-bestand, en laat het project draaien.
 #
 # Gebruik:
-#   sh scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep]
+#   sh scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep | --acceptatie]
 #       Ruim na --keep op met sh scripts/verify-cleanup.sh --apply --max-age 0.
 # Log: artifacts/verify-rapporten-zoeken-nazorg-live-<UTC>.log.
 set -u
 mode=proef
+acceptatie=
+[ $# -le 1 ] || { echo 'Gebruik: sh scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep | --acceptatie]' >&2; exit 2; }
 case ${1:-} in
     "") ;;
     --keep) mode=keep ;;
-    *) echo 'Gebruik: sh scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep]' >&2; exit 2 ;;
+    --acceptatie) mode=keep; acceptatie=1 ;;
+    *) echo 'Gebruik: sh scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep | --acceptatie]' >&2; exit 2 ;;
 esac
 codex_volume=aimm-codex
 if ! docker volume inspect "$codex_volume" >/dev/null 2>&1; then
@@ -135,7 +138,7 @@ expect_line() { grep -qxF -- "$1" "$out" || fail "verwacht als regel in uitvoer:
 source_commit start
 
 begin "Wegwerpproject en images"
-create_project
+live_project
 must dc build db api
 [ "$mode" != keep ] || must dc build web
 

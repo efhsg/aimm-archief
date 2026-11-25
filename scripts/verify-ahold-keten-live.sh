@@ -1,10 +1,12 @@
 #!/bin/sh
 # Ahold door de analyseketen in een leeg wegwerpproject.
-# Start vanuit de runworktree met sh scripts/verify-ahold-keten-live.sh [--keep].
+# Start vanuit de runworktree met sh scripts/verify-ahold-keten-live.sh [--keep | --acceptatie].
 set -eu
+acceptatie=
 case "${1:-}" in
     "") mode=run ;;
     --keep) mode=keep; shift ;;
+    --acceptatie) mode=keep; acceptatie=1; shift ;;
     *) exit 2 ;;
 esac
 [ "$#" -eq 0 ] || exit 2
@@ -24,7 +26,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 
 source_commit start
 begin "Lege database en API"
-create_project
+live_project
 must dc build db api
 [ "$mode" != keep ] || must dc build web
 must dc up -d --wait db
@@ -636,8 +638,5 @@ if [ "$mode" = keep ]; then
     say "USD-ouderrun: $origin/aandelen/$usd_security#analyse/$usd_ouder"
     say "USD-koersvariant: $origin/aandelen/$usd_security#analyse/$usd_koers"
     say "USD-proefruns: ouder versie 2/2.0 $usd_ouder, kredietlacune $usd_krediet, buffertekort $usd_buffer, USD-koers $usd_koers"
-    owned=
-    kept=1
-    say "BEWAARD: wegwerpproject $project; env-bestand $env_file"
-    say "Opruimen: sh scripts/verify-cleanup.sh --apply --project $project"
+    keep_project
 fi

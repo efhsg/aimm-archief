@@ -52,15 +52,18 @@ quarter_expectations='2025-Q1 723000000 10
 2025-Q4 733000000 13'
 #
 # Gebruik:
-#   EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-rapporten-zoeken-live.sh [--keep]
+#   EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-rapporten-zoeken-live.sh [--keep | --acceptatie]
 #       Ruim na --keep op met sh scripts/verify-cleanup.sh --apply --max-age 0.
 # Log: artifacts/verify-rapporten-zoeken-live-<UTC>.log.
 set -u
 mode=proef
+acceptatie=
+[ $# -le 1 ] || { echo 'Gebruik: sh scripts/verify-rapporten-zoeken-live.sh [--keep | --acceptatie]' >&2; exit 2; }
 case ${1:-} in
     "") ;;
     --keep) mode=keep ;;
-    *) echo 'Gebruik: sh scripts/verify-rapporten-zoeken-live.sh [--keep]' >&2; exit 2 ;;
+    --acceptatie) mode=keep; acceptatie=1 ;;
+    *) echo 'Gebruik: sh scripts/verify-rapporten-zoeken-live.sh [--keep | --acceptatie]' >&2; exit 2 ;;
 esac
 codex_volume=aimm-codex
 live_key=${EODHD_API_KEY:-}
@@ -414,7 +417,7 @@ quarter_run() {
 source_commit start
 
 begin "Wegwerpproject en images"
-create_project
+live_project
 must dc build db api
 [ "$mode" != keep ] || must dc build web
 
