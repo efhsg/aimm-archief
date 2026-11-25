@@ -8,7 +8,7 @@ from typing import cast
 import pytest
 from test_analytics import _invoer, _met_verkoop, _verkoop
 
-from aimm.analytics._run_input import document_van
+from aimm.analytics._run_input import document_van, lees_document
 from aimm.analytics.contracts import Datum
 from aimm.analytics.decision import historical_distribution, uitkeringsrendement
 from aimm.analytics.run_contracts import Document, Json
@@ -94,6 +94,47 @@ def test_netto_uitkeringsrendement(
         "status": "bruikbaar",
         "redenen": [],
         "periode": "2026",
+        "grondslag": "aangekondigd",
+    }
+
+
+_JSON_LEVERING = '{"id": %s, "soort": "aandelenbeloning", "aantal": %s, "prijs": 50}'
+
+
+@pytest.mark.parametrize(
+    ("periode", "transacties", "totaal"),
+    [
+        ("FY2025", f"[{_JSON_LEVERING % (1, 2)}]", D(".07")),
+        ("2026", f"[{_JSON_LEVERING % (42, 2)}, {_JSON_LEVERING % ('42.0', 2)}]", D(".07")),
+        ("2026", f"[{_JSON_LEVERING % (42, 2)}, {_JSON_LEVERING % ('42.0', 3)}]", None),
+    ],
+)
+def test_jaarlabel_en_numerieke_id_uit_json(
+    periode: str, transacties: str, totaal: Decimal | None
+) -> None:
+    rij = f'"periode": "{periode}", "bron": [1], "grondslag": "aangekondigd", "valuta": "EUR"'
+    rij += f', "peildatum": "{_P0_DAG.isoformat()}"'
+    beurswaarde = f'"bedrag": 10000, "valuta": "EUR", "bron": [2], "peildatum": "{_P0_DAG}"'
+    invoer = lees_document(
+        f'{{"dividend": {{{rij}, "bedrag": 3}}, "inkoop": {{{rij}, "bedrag": 500}}, '
+        f'"uitgifte": {{{rij}, "transacties": {transacties}}}, "beurswaarde": {{{beurswaarde}}}}}'
+    )
+    uitkomst = _bereken(invoer)
+    uitgifte = cast(Document, uitkomst["uitgifte"])
+    if totaal is None:
+        assert uitgifte["status"] == "niet van toepassing"
+        assert uitgifte["redenen"] == [
+            "Uitgifte: transactie 42.0 staat er met verschillende gegevens."
+        ]
+        assert cast(Document, uitkomst["totaal"])["waarde"] is None
+        return
+    assert uitgifte["bedrag"] == 100
+    assert cast(Document, uitkomst["netto_inkoop"])["waarde"] == 400
+    assert uitkomst["totaal"] == {
+        "waarde": totaal,
+        "status": "bruikbaar",
+        "redenen": [],
+        "periode": periode,
         "grondslag": "aangekondigd",
     }
 

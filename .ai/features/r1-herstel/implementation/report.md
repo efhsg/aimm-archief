@@ -28,7 +28,8 @@ hernoemde waarden vergelijkt het onder hun nieuwe naam. Verschillen zitten allee
 ## Herstel na review (R1-F1, R1-F2, R1-F5)
 
 - **R1-F1 · jaarperiode.** `_brongebonden` weigert nu elke component waarvan `periode` geen
-  jaarperiode `jjjj` is, met de reden ‘de periode moet een jaarperiode (jjjj) zijn’. Bij drie
+  jaarperiode `jjjj` is, met de reden ‘de periode moet een jaarperiode (jjjj) zijn’ (na R2-F1:
+  `jjjj` of `FYjjjj`). Bij drie
   bedragen voor 2026-Q3 krijgen dividend, inkoop, uitgifte, netto inkoop, netto-inkooprendement
   en totaal elk een status en reden; de beurswaarde blijft bruikbaar. Is alleen het dividend
   een kwartaal, dan blijven inkoop, uitgifte, netto inkoop en netto-inkooprendement bruikbaar.
@@ -52,6 +53,36 @@ hernoemde waarden vergelijkt het onder hun nieuwe naam. Verschillen zitten allee
 
 Op het oude checkpoint falen de vier nieuwe testgevallen (dubbele `L1`, kwartaal overal,
 kwartaal bij dividend, tegenstrijdige `id`); met het herstel slagen ze.
+
+## Herstel na review (R2-F1, R2-F2)
+
+Beide fouten zijn vóór de wijziging vastgelegd met proefinvoer via `lees_document`
+(`artifacts/r1-herstel/proef_r2.py`): P0 €100, dividend €3, bruto inkoop €500, beurswaarde
+€10.000 en twee geleverde aandelen à €50.
+
+| Geval | Vóór herstel (`proef-r2-voor.log`) | Na herstel (`proef-r2-na.log`) |
+|---|---|---|
+| Alle drie componenten `FY2025` | uitgifte leeg, totaal leeg, reden ‘Dividend: de periode moet een jaarperiode (jjjj) zijn.’ | uitgifte 100, netto inkoop 400, totaal 0.07, bruikbaar |
+| Dezelfde levering met `id` 42 en 42.0 | uitgifte 200, netto inkoop 300, totaal 0.06 | uitgifte 100, netto inkoop 400, totaal 0.07, bruikbaar |
+| `id` 42 en 42.0 met ander aantal (2 en 3) | uitgifte 250, totaal 0.055, bruikbaar | uitgifte leeg met reden ‘transactie 42.0 staat er met verschillende gegevens’, totaal leeg |
+| Alle drie componenten `2026-Q3` | totaal leeg met reden | totaal leeg met reden ‘… (jjjj of FYjjjj) zijn.’ |
+
+- **R2-F1 · boekjaarlabel.** `_brongebonden` accepteert als jaarperiode `jjjj` en `FYjjjj`.
+  Kwartalen en andere labels blijven geweigerd met status en reden. Gelijkheid van de periode
+  tussen componenten blijft een exacte labelvergelijking: `FY2025` naast `2025` geeft
+  ‘Ongelijke jaarperiode’, omdat een boekjaar niet zonder bron gelijk is aan een kalenderjaar.
+- **R2-F2 · numerieke ID.** Een eindige numerieke `id` (int of eindig Decimal uit
+  `lees_document`) krijgt als sleutel haar canonieke getalstekst (`json_tekst`), zodat 42 en
+  42.0 één transactie zijn. Tekst-ID's blijven als tekst vergeleken. Dezelfde ID met andere
+  gegevens maakt de uitgifte onbruikbaar met reden; verschillende ID's (`L1`, `L2`) blijven
+  afzonderlijke leveringen.
+- **Bewijs.** `test_jaarlabel_en_numerieke_id_uit_json` leest drie gevallen via
+  `lees_document`: FY2025 geeft exact 0,07 met periode `FY2025`; 42/42.0 geeft uitgifte 100,
+  netto 400 en exact 0,07; 42/42.0 met ander aantal geeft status en reden. Op checkpoint
+  `eb249bc` falen alle drie (`pytest-r2-voor.log`); na herstel slagen ze. Het kwartaalgeval en
+  de leveringen `L1`/`L2` in de bestaande tests slagen ongewijzigd.
+
+De HTTP-controle in `verify-ahold-keten-live.sh` en de spec zijn niet gewijzigd.
 
 ## Acceptatiescript
 
@@ -88,6 +119,10 @@ v4-uitkeringstest is vervangen), `test_analytics.py` en `test_runopslag_integrat
 | `proef_acceptatie.py` en `controle.py` (fragmenten uit het acceptatiescript) | Exit 0, netto 6,71%. |
 | `sh scripts/check.sh` (na herstel) | Exit 0, `LAAG 1 GESLAAGD` (567 geslaagd, API-typen actueel). `check.log` |
 | `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0 |
+| `cd backend && uv run --locked python ../artifacts/r1-herstel/proef_r2.py` vóór en na R2-herstel | Exit 0 beide; zie tabel hierboven. `proef-r2-voor.log`, `proef-r2-na.log` |
+| `cd backend && uv run --locked pytest -o addopts= -q tests/test_rekenregels_v5.py tests/test_rekenregels_v4.py tests/test_analytics.py` (na R2-herstel) | Exit 0, 121 geslaagd. `pytest-kern-r2.log` |
+| Dezelfde nieuwe test (`-k json`) met `decision.py` van `eb249bc` | 3 gefaald. `pytest-r2-voor.log` |
+| `sh scripts/check.sh` (na R2-herstel) | Exit 0, `LAAG 1 GESLAAGD` (570 geslaagd). `check-r2.log` |
 
 De integratietests en `vergelijk_v4_v5.py` zijn na het herstel niet opnieuw gedraaid; het
 herstel raakt alleen de uitgifte- en periodecontrole van rekenversie 5.
