@@ -42,6 +42,7 @@ from pydantic import (
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
+from aimm.analytics.run_contracts import Beslisprofiel
 from aimm.application import analysis_decisions, analysis_read, use_cases
 from aimm.application.auth import issue_session_token, key_matches, session_token_valid
 from aimm.application.bootstrap import Runtime, eodhd_client, instrument_search
@@ -1160,6 +1161,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))
     app.include_router(_analyses_router(runtime, access))
+    app.include_router(_beslisprofiel_router(runtime, access))
     app.include_router(_note_search_router(runtime, access))
     app.include_router(_notes_router(runtime, access))
     app.include_router(_health_router(runtime))
@@ -2442,6 +2444,41 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
         except InvalidSnapshotError as error:
             raise HTTPException(status_code=404, detail=str(error)) from None
         return SnapshotResponse.from_contract(found)
+
+    return router
+
+
+class BeslisprofielRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    q: Decimal
+    houdgrens: Decimal | None
+    verliesbudget: Decimal
+    concentratiegrens: Decimal
+
+
+def _beslisprofiel_router(runtime: Runtime, access: _Access) -> APIRouter:
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/beslisprofiel",
+        dependencies=[Depends(access.require)],
+        responses={401: {"description": "Niet ontgrendeld"}},
+    )
+
+    @router.get("")
+    def get_profiel() -> Beslisprofiel:
+        return use_cases.lees_beslisprofiel(runtime.analytics)
+
+    @router.put(
+        "",
+        responses={403: {"description": "Origin"}, 415: {"description": "Mediatype"}},
+    )
+    def put_profiel(body: BeslisprofielRequest) -> Beslisprofiel:
+        try:
+            return use_cases.schrijf_beslisprofiel(
+                runtime.analytics,
+                Beslisprofiel(body.q, body.houdgrens, body.verliesbudget, body.concentratiegrens),
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
 
     return router
 

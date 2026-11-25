@@ -10,6 +10,14 @@ type Document = dict[str, Json]
 
 
 @dataclass(frozen=True, slots=True)
+class Beslisprofiel:
+    q: Decimal
+    houdgrens: Decimal | None
+    verliesbudget: Decimal
+    concentratiegrens: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class SnapshotGetal:
     begrip: str
     periode: Document | None
@@ -26,6 +34,7 @@ class SnapshotInvoer:
     peildatum: date
     waarden: tuple[SnapshotGetal, ...]
     laatste_boekjaareinde: date | None = None
+    historie: tuple[Document, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -11,9 +11,8 @@ from pydantic import GetPydanticSchema, JsonValue, PlainSerializer
 
 from aimm.analytics.run_contracts import Document, Json, Run, Verschil
 from aimm.analytics.runs import invoerverschillen, json_waarde
-from aimm.application.use_cases import Dossier, OpenDossier, analyse_multiples
+from aimm.application.use_cases import Dossier, OpenDossier, analyse_multiples, bronkoers
 from aimm.equity_intelligence.contracts import Aanbeveling, Beslissing, Keuze, Uitkomst
-from aimm.evidence.contracts import SnapshotSource
 
 
 def _api_value(waarde: Json) -> JsonValue:
@@ -144,6 +143,10 @@ class Analyse:
     k_e_zoekinterval_bron: AnalyseDocument | None
     stress: AnalyseDocument | None
     p_fcfe_toets: AnalyseDocument | None
+    houdgrens: AnalyseDocument
+    houdprijs: AnalyseDocument
+    modelzone: AnalyseDocument
+    zonevergelijking: AnalyseDocument | None
     scenarios: tuple[AnalyseScenario, ...]
     multiples: AnalyseMultiples
     invoerverschillen: tuple[Invoerverschil, ...]
@@ -287,6 +290,8 @@ def q_status(koopgrens: Document, p0: Decimal) -> str:
 
 
 def koopstatus(run: Run) -> str:
+    if run.calculation_version >= 4:
+        return str(_object(run.uitvoer["q_toets"])["status"])
     waarden = _object(run.opgeloste_invoer["waarden"])
     grens = _object(run.uitvoer["gewogen"])["koopgrens"]
     return q_status(_koopgrens(grens), _getal(waarden["p0"]))
@@ -321,7 +326,7 @@ def _samenvatting(
         next(iter(soorten)) if len(soorten) == 1 else "gemengd",
         koopgrens,
         _object(gewogen["irr"]),
-        q_status(koopgrens, p0),
+        koopstatus(run),
         nummers.get(run.ouder_id) if run.ouder_id is not None else None,
         tuple(aannames),
         uitkomst,
@@ -338,16 +343,47 @@ def _verschillen(ouder: Run | None, run: Run) -> tuple[Invoerverschil, ...]:
     return () if ouder is None else tuple(map(projecteer, invoerverschillen(ouder, run)))
 
 
-def _bronkoers(bron: SnapshotSource | None) -> Document | None:
-    if bron is None:
-        return None
-    return {
-        "slotkoers": bron.value,
-        "bron": bron.source,
-        "levering": bron.origin,
-        "handelsdatum": bron.on_date.isoformat() if bron.on_date else None,
-        "vindplaats": bron.source_path,
-    }
+def _versieveld(run: Run, veld: str) -> Document:
+    if run.calculation_version < 4:
+        return {"waarde": None, "status": "niet in deze versie", "redenen": []}
+    return _object(run.uitvoer[veld])
+
+
+def _multiples(dossier: Dossier, run: Run) -> AnalyseMultiples:
+    if run.calculation_version >= 4:
+        bewaard = _object(run.uitvoer["historie"])
+        jaren = bewaard["boekjaren"]
+        if not isinstance(jaren, list):
+            raise ValueError("Ongeldige boekjaren in bewaarde analyse")
+        laatste_jaar = bewaard["laatste_jaar"]
+        return AnalyseMultiples(
+            historie=tuple(
+                HistorischMultiple(
+                    str(jaar["jaar"]), _optioneel(jaar["koers"]), _object(jaar["multiples"])
+                )
+                for jaar in map(_object, jaren)
+            ),
+            kw_band=_object(bewaard["kw_band"]),
+            ev_band=_object(bewaard["ev_band"]),
+            laatste_jaar=None if laatste_jaar is None else str(laatste_jaar),
+            bij_p0=_object(bewaard["bij_p0"]),
+            op_h=_object(bewaard["op_h"]),
+        )
+
+    vergelijking = analyse_multiples(dossier, run)
+    return AnalyseMultiples(
+        historie=tuple(
+            HistorischMultiple(
+                item.jaar, bronkoers(item.koers), _object(json_waarde(item.multiples))
+            )
+            for item in vergelijking.historie
+        ),
+        kw_band=vergelijking.kw_band,
+        ev_band=vergelijking.ev_band,
+        laatste_jaar=vergelijking.laatste_jaar,
+        bij_p0=_object(json_waarde(vergelijking.bij_p0)),
+        op_h=_object(json_waarde(vergelijking.op_h)),
+    )
 
 
 def _scenario(scenario: Document) -> AnalyseScenario:
@@ -415,7 +451,7 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         # Lees beslissingen eerst: elk zichtbaar advies-ID moet ook in het vervolgresultaat staan.
         beslissingen = dossier.equity_intelligence.decisions(run_id) if effect_id else ()
         aanbevelingen = dossier.equity_intelligence.recommendations(run_id) if effect_id else ()
-        vergelijking = analyse_multiples(dossier, run)
+        vergelijking = _multiples(dossier, run)
         nummers = _nummers(dossier.analytics.voor_effect(run.effect_id))
         ouder = None if run.ouder_id is None else dossier.analytics.toon(run.ouder_id)
 
@@ -464,20 +500,12 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         k_e_zoekinterval_bron=_optioneel(herkomst.get("k_e_zoekinterval")),
         stress=stress,
         p_fcfe_toets=_optioneel(uitvoer.get("p_fcfe_toets")),
+        houdgrens=_versieveld(run, "houdgrens"),
+        houdprijs=_versieveld(run, "houdprijs"),
+        modelzone=_versieveld(run, "modelzone"),
+        zonevergelijking=_optioneel(uitvoer.get("zonevergelijking")),
         scenarios=scenarios,
-        multiples=AnalyseMultiples(
-            historie=tuple(
-                HistorischMultiple(
-                    item.jaar, _bronkoers(item.koers), _object(json_waarde(item.multiples))
-                )
-                for item in vergelijking.historie
-            ),
-            kw_band=vergelijking.kw_band,
-            ev_band=vergelijking.ev_band,
-            laatste_jaar=vergelijking.laatste_jaar,
-            bij_p0=_object(json_waarde(vergelijking.bij_p0)),
-            op_h=_object(json_waarde(vergelijking.op_h)),
-        ),
+        multiples=vergelijking,
         invoerverschillen=verschillen,
         effect=() if ouder is None else _variant_effect(ouder, run),
         aanbevelingen=aanbevelingen,

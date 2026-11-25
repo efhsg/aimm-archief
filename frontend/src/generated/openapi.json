@@ -2814,6 +2814,88 @@
         }
       }
     },
+    "/api/v1/beslisprofiel": {
+      "get": {
+        "summary": "Get Profiel",
+        "operationId": "get_profiel_api_v1_beslisprofiel_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Beslisprofiel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Put Profiel",
+        "operationId": "put_profiel_api_v1_beslisprofiel_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeslisprofielRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Beslisprofiel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "415": {
+            "description": "Mediatype"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/securities/{security_id}/notes/search": {
       "get": {
         "summary": "Search Notes",
@@ -3491,6 +3573,25 @@
               }
             ]
           },
+          "houdgrens": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "houdprijs": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "modelzone": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "zonevergelijking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "scenarios": {
             "items": {
               "$ref": "#/components/schemas/AnalyseScenario"
@@ -3553,6 +3654,10 @@
           "k_e_zoekinterval_bron",
           "stress",
           "p_fcfe_toets",
+          "houdgrens",
+          "houdprijs",
+          "modelzone",
+          "zonevergelijking",
           "scenarios",
           "multiples",
           "invoerverschillen",
@@ -4032,6 +4137,101 @@
           "jobs"
         ],
         "title": "BackupOverviewResponse"
+      },
+      "Beslisprofiel": {
+        "properties": {
+          "q": {
+            "type": "string",
+            "title": "Q"
+          },
+          "houdgrens": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Houdgrens"
+          },
+          "verliesbudget": {
+            "type": "string",
+            "title": "Verliesbudget"
+          },
+          "concentratiegrens": {
+            "type": "string",
+            "title": "Concentratiegrens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "q",
+          "houdgrens",
+          "verliesbudget",
+          "concentratiegrens"
+        ],
+        "title": "Beslisprofiel"
+      },
+      "BeslisprofielRequest": {
+        "properties": {
+          "q": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Q"
+          },
+          "houdgrens": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Houdgrens"
+          },
+          "verliesbudget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Verliesbudget"
+          },
+          "concentratiegrens": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Concentratiegrens"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "q",
+          "houdgrens",
+          "verliesbudget",
+          "concentratiegrens"
+        ],
+        "title": "BeslisprofielRequest"
       },
       "Beslissing": {
         "properties": {

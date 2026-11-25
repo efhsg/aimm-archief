@@ -177,6 +177,12 @@ class Runtime:
             yield EquityIntelligence(PostgresEquityIntelligenceStore(session))
 
     @contextmanager
+    def analytics(self) -> Iterator[Runs]:
+        """Transactie voor het persoonlijke beslisprofiel."""
+        with self._sessions.begin() as session:
+            yield Runs(PostgresRunStore(session))
+
+    @contextmanager
     def dossier(self) -> Iterator[Dossier]:
         """De dossiermodules delen één sessie en één transactie."""
         with self._sessions.begin() as session:

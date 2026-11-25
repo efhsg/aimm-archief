@@ -1,0 +1,473 @@
+"""V4-uitvoer uit de rekenkern, vastgelegde bronwaarden en normen."""
+
+from dataclasses import replace
+from datetime import date
+from decimal import Context, Decimal, localcontext
+from math import ceil, floor
+from typing import cast
+
+from aimm.analytics._run_input import NORMEN, _decimaal, document_van, rekeninvoer
+from aimm.analytics.api import bereken, historische_multiples, horizonmultiples
+from aimm.analytics.contracts import Invoer, Maat, Multiples, Uitvoer
+from aimm.analytics.decision import (
+    _getal,
+    alternatieven,
+    beslis,
+    grensafstand,
+    stock_distribution,
+    uitkeringsrendement,
+)
+from aimm.analytics.projection import EEN, NUL
+from aimm.analytics.returns import (
+    benodigde_verkoop,
+    gewogen_omslagmultiple,
+    horizonrendement,
+    niet_van_toepassing,
+)
+from aimm.analytics.run_contracts import Document, Json
+
+
+def multiplewaarde(document: Json, *velden: str) -> Decimal | None:
+    waarde: Json = document
+    for veld in velden:
+        waarde = waarde.get(veld) if isinstance(waarde, dict) else None
+    return Decimal(waarde) if isinstance(waarde, int | Decimal) else None
+
+
+def multiples_op_h(
+    uitvoer: Document, waarden: Document, jaarwaarden: dict[str, Decimal]
+) -> Multiples:
+    scenarios = cast(list[Document], uitvoer["scenarios"])
+    basis = next(s for s in scenarios if s["rol"] == "basis")
+    koers = multiplewaarde(basis, "waardering", "p_h", "waarde")
+    brug = basis.get("horizonbrug")
+    if isinstance(brug, dict):
+        jaar: Json = brug
+        eind: Json = brug
+        operationele_leases = brug["operationele_leases"] is True
+        if isinstance(posten := brug["ev_posten"], dict):
+            jaarwaarden = {
+                begrip: waarde
+                for begrip in ("kortlopende_beleggingen", "minderheidsbelangen")
+                if (waarde := multiplewaarde(posten, begrip)) is not None
+            }
+    else:
+        # Oudere runs bewaren alleen de jaarbrug.
+        jaar = cast(list[Json], basis["jaren"])[cast(int, waarden["h"]) - 1]
+        eind = cast(Document, jaar)["eind"]
+        operationele_leases = cast(Document, waarden["methode"]).get("leases") == "operationeel"
+
+    posts = {
+        "aandelen_uitstaand": multiplewaarde(eind, "aandelen"),
+        "bruto_schuld_totaal": multiplewaarde(eind, "bruto_schuld"),
+        "liquide_middelen": multiplewaarde(eind, "cash"),
+        "kortlopende_beleggingen": jaarwaarden.get("kortlopende_beleggingen"),
+        "minderheidsbelangen": jaarwaarden.get("minderheidsbelangen"),
+        "bedrijfsresultaat_ifrs": multiplewaarde(jaar, "ebit"),
+        "afschrijvingen_amortisatie": multiplewaarde(jaar, "afschrijvingen"),
+    }
+    return horizonmultiples(
+        koers,
+        {post: waarde for post, waarde in posts.items() if waarde is not None},
+        nettowinst=multiplewaarde(jaar, "nettowinst"),
+        operationele_leases=operationele_leases,
+    )
+
+
+def multipleband(reeks: list[tuple[str, Decimal]]) -> Document:
+    band: Document = {"jaren": [jaar for jaar, _ in reeks]}
+    if reeks:
+        band.update(
+            laag=min(waarde for _, waarde in reeks), hoog=max(waarde for _, waarde in reeks)
+        )
+    else:
+        band["reden"] = "Geen boekjaar met een berekenbare multiple."
+    return band
+
+
+def alle_normen(waarden: Document) -> Document:
+    return {pad: waarden[pad] for pad in NORMEN if pad in waarden}
+
+
+def _object(waarde: Json) -> Document:
+    return cast(Document, waarde)
+
+
+def _meetwaarde(waarde: Json, pad: str) -> Decimal | None:
+    return None if waarde is None else _decimaal(waarde, pad)
+
+
+def _gevoeligheden(
+    invoer: Invoer, rijen: Json, houdgrens: Decimal | None, herkomst: Document
+) -> Json:
+    if rijen is None:
+        return {"status": "niet van toepassing", "redenen": ["Geen gevoeligheden doorgerekend."]}
+    if not isinstance(rijen, list):
+        raise ValueError("gevoeligheden vereist een lijst")
+    uitvoer: list[Json] = []
+    for i, rij in enumerate(rijen):
+        info = herkomst.get(f"gevoeligheden[{i}]")
+        reden = info.get("reden") if isinstance(info, dict) else None
+        if (
+            not isinstance(rij, dict)
+            or not isinstance(rij.get("wijzigingen"), dict)
+            or not isinstance(rij.get("naam"), str)
+            or not str(rij["naam"]).strip()
+            or not isinstance(reden, str)
+        ):
+            raise ValueError("gevoeligheden vereist per variant een naam, reden en wijzigingen")
+        wijzigingen = _object(rij["wijzigingen"])
+        variant = rekeninvoer({**document_van(invoer), **wijzigingen})
+        if houdgrens is not None and houdgrens > variant.q:
+            raise ValueError(f"gevoeligheden[{i}].q mag niet onder de houdgrens liggen")
+        resultaat = bereken(variant).gewogen
+        _, _, zone = beslis(resultaat, variant.q, houdgrens)
+        uitvoer.append(
+            {
+                "naam": rij["naam"],
+                "reden": reden,
+                "wijzigingen": wijzigingen,
+                "irr": document_van(resultaat.irr),
+                "modelzone": document_van(zone),
+            }
+        )
+    return uitvoer
+
+
+def _jaarmaatstaven(waarden: dict[str, Decimal]) -> Document:
+    ebit = waarden.get("bedrijfsresultaat_ifrs")
+    afschrijving = waarden.get("afschrijvingen_amortisatie")
+    omzet = waarden.get("netto_omzet")
+    cfo = waarden.get("operationele_kasstroom")
+    capex = waarden.get("capex_totaal")
+    return {
+        "ebitda": document_van(
+            Maat(ebit + afschrijving, "bruikbaar", ())
+            if ebit is not None and afschrijving is not None
+            else niet_van_toepassing("EBIT of afschrijvingen ontbreken.")
+        ),
+        "ebitmarge": document_van(
+            Maat(ebit / omzet, "bruikbaar", ())
+            if ebit is not None and omzet is not None and omzet > NUL
+            else niet_van_toepassing("EBIT of positieve netto-omzet ontbreekt.")
+        ),
+        "cash_fcf": document_van(
+            Maat(cfo - capex, "bruikbaar", ())
+            if cfo is not None and capex is not None
+            else niet_van_toepassing("Operationele kasstroom of capex ontbreekt.")
+        ),
+    }
+
+
+def _historie(rijen: Json, invoerwaarden: Document, uitvoer: Document) -> Document:
+    boekjaren: list[Json] = []
+    kw_reeks: list[tuple[str, Decimal]] = []
+    ev_reeks: list[tuple[str, Decimal]] = []
+    waarden: dict[str, Decimal] = {}
+    laatste_jaar = None
+    for item in cast(list[Json], rijen):
+        jaar = _object(item)
+        laatste_jaar = str(jaar["jaar"])
+        waarden = {pad: _decimaal(getal, pad) for pad, getal in _object(jaar["waarden"]).items()}
+        koers = jaar["koers"]
+        slotkoers = (
+            _meetwaarde(_object(koers)["slotkoers"], "slotkoers") if koers is not None else None
+        )
+        multiples = historische_multiples(slotkoers, waarden)
+        if multiples.kw.waarde is not None:
+            kw_reeks.append((laatste_jaar, multiples.kw.waarde))
+        if multiples.ev_ebitda.waarde is not None and multiples.ev_ebitda.status == "bruikbaar":
+            ev_reeks.append((laatste_jaar, multiples.ev_ebitda.waarde))
+        boekjaren.append(
+            {
+                "jaar": laatste_jaar,
+                "begin": jaar["begin"],
+                "einde": jaar["einde"],
+                "koers": koers,
+                "maatstaven": _jaarmaatstaven(waarden),
+                "multiples": document_van(multiples),
+            }
+        )
+    return {
+        "status": "bruikbaar" if boekjaren else "niet van toepassing",
+        "redenen": [] if boekjaren else ["Geen afgesloten boekjaar in het snapshot."],
+        "boekjaren": boekjaren,
+        "laatste_jaar": laatste_jaar,
+        "kw_band": multipleband(kw_reeks),
+        "ev_band": multipleband(ev_reeks),
+        "bij_p0": document_van(
+            historische_multiples(
+                multiplewaarde(invoerwaarden, "p0"),
+                waarden,
+            )
+        ),
+        "op_h": document_van(multiples_op_h(uitvoer, invoerwaarden, waarden)),
+    }
+
+
+def _zonevergelijking(
+    uitvoer: Uitvoer, normen: Document, oudernormen: Json, zone: Document
+) -> Document | None:
+    if oudernormen is None:
+        return None
+    ouder = _object(oudernormen)
+    if all(pad in ouder and ouder[pad] == normen.get(pad) for pad in ("q", "houdgrens")):
+        return None
+    if "houdgrens" in ouder and "q" in ouder:
+        _, _, zone_ouder = beslis(
+            uitvoer.gewogen,
+            _decimaal(ouder["q"], "q"),
+            _meetwaarde(ouder["houdgrens"], "houdgrens"),
+        )
+        oud = document_van(zone_ouder)
+    else:
+        oud = {"waarde": None, "status": "niet in deze versie", "redenen": []}
+    return {
+        "oud": {"normen": ouder, "modelzone": oud},
+        "nieuw": {"normen": normen, "modelzone": zone},
+    }
+
+
+def _curve_status(reden: str) -> Document:
+    return {**document_van(niet_van_toepassing(reden)), "punten": []}
+
+
+def _curveanker(waarde: Decimal | None, verkoop: Maat, reden: str) -> Maat:
+    if waarde is None:
+        return niet_van_toepassing(reden)
+    return Maat(waarde, verkoop.status, verkoop.redenen)
+
+
+def _waarderingscurve(
+    uitvoer: Uitvoer, invoer: Invoer, houdgrens: Decimal | None, grondslag: Json
+) -> Document:
+    """Schaal volgens belief_results.derive_curve, op de gewogen AIMM-kasstromen."""
+    gegevens = grondslag if isinstance(grondslag, dict) else {}
+    noemer = _getal(gegevens.get("maatstaf_op_h"))
+    bruggen = gegevens.get("netto_brug_op_h")
+    if noemer is None or noemer <= NUL or not isinstance(bruggen, dict):
+        return _curve_status(
+            "Een positieve verkoopmaatstaf en netto brug per scenario zijn vereist."
+        )
+
+    gewogen = uitvoer.gewogen
+    if gewogen.verkoop.waarde is None:
+        return {**document_van(gewogen.verkoop), "punten": []}
+    operationeel = vast = NUL
+    modelmultiple = NUL
+    fundamenteel = None
+    for scenario in uitvoer.scenarios:
+        netto = _getal(bruggen.get(scenario.rol))
+        verkoop = scenario.gekozen_verkoop.waarde
+        if netto is None or verkoop is None or verkoop < netto:
+            return _curve_status(
+                "Een verkoopwaarde of bruikbare netto brug per scenario ontbreekt."
+            )
+        operationeel += scenario.gewicht * (verkoop - netto)
+        vast += scenario.gewicht * netto
+        if scenario.rol == "basis":
+            modelmultiple = (verkoop - netto) / noemer
+            if (prijs := scenario.waardering.p_h.waarde) is not None:
+                fundamenteel = (prijs - netto) / noemer
+    if modelmultiple <= NUL or operationeel <= NUL:
+        return _curve_status("Een positieve operationele verkoopwaarde is vereist.")
+
+    def omslag(norm: Decimal) -> Decimal | None:
+        prijs = benodigde_verkoop(invoer.p0, gewogen.dividenden, norm)
+        factor = (prijs - vast) / operationeel
+        return factor * modelmultiple if Decimal(".05") <= factor <= 10 else None
+
+    koop = omslag(invoer.q)
+    houd = omslag(houdgrens) if houdgrens is not None else None
+    basis_nu = _getal(gegevens.get("maatstaf_nu"))
+    brug_nu = _getal(gegevens.get("netto_brug_nu"))
+    nu = (
+        (invoer.p0 - brug_nu) / basis_nu
+        if basis_nu is not None and basis_nu > NUL and brug_nu is not None and invoer.p0 > brug_nu
+        else None
+    )
+    bandinvoer = gegevens.get("historische_band")
+    band: Document = document_van(niet_van_toepassing("Geen vergelijkbare historische band."))
+    historisch: tuple[Decimal, ...] = ()
+    if isinstance(bandinvoer, dict):
+        bandlaag, bandhoog = _getal(bandinvoer.get("laag")), _getal(bandinvoer.get("hoog"))
+        if bandlaag is not None and bandhoog is not None and bandlaag <= bandhoog:
+            historisch = (bandlaag, bandhoog)
+            band = {"laag": bandlaag, "hoog": bandhoog, "status": "bruikbaar", "redenen": []}
+    onder = min(x for x in (modelmultiple, nu, houd, *historisch) if x is not None)
+    boven = max(x for x in (modelmultiple, nu, koop, fundamenteel, *historisch) if x is not None)
+    laag = max(Decimal(".05") * modelmultiple, Decimal(floor(onder - 1)))
+    hoog = min(10 * modelmultiple, Decimal(ceil(boven + Decimal("1.5"))))
+    if laag >= hoog:
+        return _curve_status("Geen bereik binnen schaalfactor 0,05 tot 10.")
+    veelvouden = {
+        laag,
+        hoog,
+        modelmultiple,
+        *(Decimal(i) / 4 for i in range(ceil(laag * 4), floor(hoog * 4) + 1)),
+        *(x for x in (nu, houd, koop) if x is not None and laag <= x <= hoog),
+    }
+    punten: list[Json] = []
+    for multiple in sorted(veelvouden):
+        factor = multiple / modelmultiple
+        prijs = factor * operationeel + vast
+        verkoopmaat = (
+            Maat(prijs, gewogen.verkoop.status, gewogen.verkoop.redenen)
+            if prijs >= NUL
+            else Maat(None, "onbeschikbaar", ("De geschaalde verkoopprijs is negatief.",))
+        )
+        horizon, _ = horizonrendement(invoer.p0, invoer.q, gewogen.dividenden, verkoopmaat)
+        punten.append({"multiple": multiple, "factor": factor, "irr": document_van(horizon.irr)})
+    return {
+        "status": gewogen.verkoop.status,
+        "redenen": list(gewogen.verkoop.redenen),
+        "domein": [laag, hoog],
+        "ankers": document_van(
+            {
+                "model": Maat(modelmultiple, gewogen.verkoop.status, gewogen.verkoop.redenen),
+                "nu": _curveanker(
+                    nu, gewogen.verkoop, "Een vergelijkbare huidige multiple ontbreekt."
+                ),
+                "q": _curveanker(
+                    koop, gewogen.verkoop, "Geen omslag voor q binnen schaalfactor 0,05 tot 10."
+                ),
+                "houdgrens": _curveanker(
+                    houd,
+                    gewogen.verkoop,
+                    "Houdgrens uitgeschakeld."
+                    if houdgrens is None
+                    else "Geen omslag voor de houdgrens binnen schaalfactor 0,05 tot 10.",
+                ),
+                "fundamenteel": _curveanker(
+                    fundamenteel,
+                    gewogen.verkoop,
+                    "Economische verkoopwaarde van het basispad ontbreekt.",
+                ),
+            }
+        ),
+        "historische_band": band,
+        "punten": punten,
+    }
+
+
+def _waardering(
+    uitvoer: Uitvoer, invoer: Invoer, houdgrens: Decimal | None, houdprijs: Maat
+) -> Document:
+    gewogen = uitvoer.gewogen
+    q_grens = gewogen.koopgrens
+    waarden = [(s.gewicht, s.waardering.v0) for s in uitvoer.scenarios if s.gewicht > NUL]
+    ontbrekend = next((maat for _, maat in waarden if maat.waarde is None), None)
+    redenen = tuple(
+        dict.fromkeys(
+            f"{s.rol}: {r}"
+            for s in uitvoer.scenarios
+            if s.gewicht > NUL
+            for r in s.waardering.v0.redenen
+        )
+    )
+    v0 = ontbrekend or Maat(
+        sum((gewicht * maat.waarde for gewicht, maat in waarden if maat.waarde is not None), NUL),
+        "conditioneel" if redenen else "bruikbaar",
+        redenen,
+    )
+    verkoop = gewogen.verkoop
+    totaalrendement = (
+        verkoop
+        if verkoop.waarde is None
+        else Maat(
+            (sum(gewogen.dividenden, NUL) + verkoop.waarde) / invoer.p0 - EEN,
+            verkoop.status,
+            verkoop.redenen,
+        )
+    )
+    verkoop_q = Maat(
+        benodigde_verkoop(invoer.p0, gewogen.dividenden, invoer.q)
+        if q_grens.status == "bruikbaar"
+        else None,
+        q_grens.status,
+        q_grens.redenen,
+    )
+    verkoop_houd = Maat(
+        benodigde_verkoop(invoer.p0, gewogen.dividenden, houdgrens)
+        if houdgrens is not None and houdprijs.status == "bruikbaar"
+        else None,
+        houdprijs.status,
+        houdprijs.redenen,
+    )
+    omslag_houd = (
+        gewogen_omslagmultiple(
+            replace(invoer, q=houdgrens), uitvoer.scenarios, houdprijs, gewogen.dividenden
+        )
+        if houdgrens is not None and houdprijs.status == "bruikbaar"
+        else houdprijs
+    )
+    return {
+        "gewogen_v0": document_van(v0),
+        "afstand_gewogen_v0": document_van(grensafstand(v0, invoer.p0)),
+        "totaalrendement_h": document_van(totaalrendement),
+        "benodigde_verkoop_q": document_van(verkoop_q),
+        "benodigde_verkoop_houdgrens": document_van(verkoop_houd),
+        "omslagmultiple_houdgrens": document_van(omslag_houd),
+    }
+
+
+def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
+    with localcontext(Context(prec=34)):
+        basis = bereken(invoer)
+        invoerwaarden = _object(opgelost["waarden"])
+        normen = alle_normen(invoerwaarden)
+        houdgrens = _meetwaarde(normen["houdgrens"], "houdgrens")
+        gewogen = basis.gewogen
+        toets, houdprijs, zone = beslis(gewogen, invoer.q, houdgrens)
+        extra = _object(opgelost["aanvullend"])
+        herkomst = _object(opgelost["herkomst"])
+        valuta = _object(herkomst["p0"]).get("valuta")
+        peildatum = date.fromisoformat(str(opgelost["snapshot_peildatum"]))
+        koersdatum = date(invoer.peildatum.jaar, invoer.peildatum.maand, invoer.peildatum.dag)
+        limiet = basis.stress.positielimiet
+        modelzone = document_van(zone)
+        vergelijking = _zonevergelijking(basis, normen, opgelost.get("oudernormen"), modelzone)
+        uitvoer = document_van(basis)
+        verdeling = stock_distribution(basis.scenarios, gewogen.irr)
+        return {
+            **uitvoer,
+            "houdgrens": document_van(
+                Maat(houdgrens, "bruikbaar", ())
+                if houdgrens is not None
+                else Maat(None, "niet van toepassing", ("Houdgrens uitgeschakeld.",))
+            ),
+            "houdprijs": document_van(houdprijs),
+            "modelzone": modelzone,
+            "q_toets": document_van(toets),
+            "zonevergelijking": vergelijking,
+            "grensafstanden": {
+                "koopgrens": document_van(grensafstand(gewogen.koopgrens, invoer.p0)),
+                "houdprijs": document_van(grensafstand(houdprijs, invoer.p0)),
+            },
+            "uitkeringsrendement": uitkeringsrendement(
+                extra.get("uitkeringen"), invoer.p0, valuta, peildatum
+            ),
+            "alternatieven": alternatieven(
+                extra.get("alternatieven"), invoer.h, koersdatum, gewogen, valuta
+            ),
+            "modelverlieskans": verdeling["loss_share"],
+            "modelverdeling": verdeling,
+            "positielimiet": document_van(
+                Maat(limiet, basis.stress.verlies_p0.status, basis.stress.verlies_p0.redenen)
+                if limiet is not None
+                else Maat(
+                    None,
+                    "niet van toepassing",
+                    basis.stress.verlies_p0.redenen
+                    or ("Verliesbudget of concentratiegrens ontbreekt.",),
+                )
+            ),
+            "gevoeligheden": _gevoeligheden(
+                invoer, extra.get("gevoeligheden"), houdgrens, herkomst
+            ),
+            "historie": _historie(extra["historie"], invoerwaarden, uitvoer),
+            "waardering": {
+                **_waardering(basis, invoer, houdgrens, houdprijs),
+                "curve": _waarderingscurve(basis, invoer, houdgrens, extra.get("waarderingsbasis")),
+            },
+        }

@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import ProgrammingError
-from test_analytics import _ev_invoer
+from test_analytics import JAAR, _ev_invoer, _invoer, _met_verkoop, _verkoop
 from test_evidence_integration import _import as import_market
 from test_keuze_snapshot_integration import (
     _NOW,
@@ -35,6 +35,7 @@ from aimm.analytics.contracts import FcfeVerkoop
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.runs import json_tekst, json_waarde, lees_document
 from aimm.application import use_cases
+from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
@@ -524,7 +525,7 @@ def _wijzigingen(toon: str) -> list[str]:
     return deel.split("Effect van de variant", maxsplit=1)[0].splitlines()
 
 
-def test_snapshotkeuze_en_ontbrekende_verwijzingen(  # noqa: PLR0913, PLR0917 â€” fixtures
+def test_snapshotkeuze_en_ontbrekende_verwijzingen(  # noqa: PLR0913, PLR0915, PLR0917 â€” snapshots en herhaling
     runtime: Runtime,
     client: TestClient,
     analyse: Analyse,
@@ -551,6 +552,44 @@ def test_snapshotkeuze_en_ontbrekende_verwijzingen(  # noqa: PLR0913, PLR0917 â€
     omzet: Document = {"snapshot": "netto_omzet", "periode": "2025"}
     opening["omzet"] = omzet
     aannames["p0"] = {"snapshot": "slotkoers", "datum": "2026-11-03"}
+    aannames["alternatieven"] = {
+        "beleggersvaluta": "EUR",
+        "rijen": [
+            {
+                "name": "Fictieve brede index",
+                "role": "benchmark",
+                "return_kind": "historical",
+                "currency": "EUR",
+                "as_of": "2026-11-01",
+                "source_refs": ["Proefreeks 2022-2025"],
+                "comparison": {"horizon_years": 3, "costs": "before", "tax": "before"},
+                "distribution": {
+                    "kind": "historical_annual",
+                    "return_basis": "total_return",
+                    "period": "2022-2025",
+                    "values": [0, 0, 1, 0],
+                    "source_refs": ["Proefreeks 2022-2025"],
+                },
+            },
+            {
+                "role": "riskfree",
+                "return_kind": "ytm",
+                "annual_return": Decimal(".03"),
+                "currency": "EUR",
+                "as_of": "2026-11-03",
+                "source_refs": ["Fictieve EUR-rente"],
+                "comparison": {"horizon_years": 3, "costs": "before", "tax": "before"},
+                "holding_basis": "to_maturity",
+                "maturity_date": "2029-11-02",
+            },
+        ],
+    }
+    aannames["waarderingsbasis"] = {
+        "maatstaf_op_h": 10,
+        "netto_brug_op_h": {
+            rol: 0 for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief")
+        },
+    }
     del aannames["peildatum"]
     ouder = _nieuwe_run(analyse, oud, effect, aannames)
     voor = _rij(test_database_url, ouder)
@@ -570,6 +609,25 @@ def test_snapshotkeuze_en_ontbrekende_verwijzingen(  # noqa: PLR0913, PLR0917 â€
     assert respons.json()["samenvatting"] == lijst[0]
     assert _rij(test_database_url, ouder) == voor
     assert use_cases.snapshot(runtime.securities, runtime.evidence, effect, oud.id) == oud
+    with runtime.dossier() as dossier:
+        doel = dossier.analytics.toon(UUID(ouder))
+        latere = dossier.analytics.toon(UUID(variant))
+    assert doel.opgeloste_invoer["aanvullend"] != latere.opgeloste_invoer["aanvullend"]
+    alternatieven = cast(Document, doel.uitvoer["alternatieven"])
+    assert alternatieven["status"] == "bruikbaar"
+    rente = cast(list[Document], alternatieven["rijen"])[1]
+    assert rente["redenen"] == ["Een peildatum uiterlijk op de analysepeildatum is vereist."]
+    waardering = cast(Document, doel.uitvoer["waardering"])
+    curve = cast(Document, waardering["curve"])
+    assert curve["punten"]
+    profiel_pad = "/api/v1/beslisprofiel"
+    profiel = client.get(profiel_pad, headers=_HEADERS).json()
+    assert (
+        client.put(profiel_pad, headers=_HEADERS, json=profiel | {"houdgrens": ".04"}).status_code
+        == 200
+    )
+    assert "0 verschillen" in _geslaagd(analyse("herhaal", ouder))
+    assert _rij(test_database_url, ouder) == voor
 
     status, _, fout = analyse(
         "run", "--effect", str(andere_effect), "--snapshot", str(nieuw.id), aannames=aannames
@@ -796,8 +854,15 @@ def _exacte_koopgrenzen(test_database_url: str, ouder: str, variant: str) -> Non
     ):
         _execute(
             test_database_url,
-            """UPDATE analytics.runs SET output =
-                jsonb_set(output, '{gewogen,koopgrens,waarde}', CAST(:grens AS jsonb))
+            """UPDATE analytics.runs SET calculation_version = 3,
+                resolved_input = (resolved_input #- '{waarden,houdgrens}')
+                    - ARRAY['aanvullend', 'oudernormen'],
+                output = jsonb_set(
+                    jsonb_set(output, '{gewogen,koopgrens,waarde}', CAST(:grens AS jsonb)),
+                    '{calculation_version}', '3'
+                ) - ARRAY['houdgrens', 'houdprijs', 'modelzone', 'q_toets', 'zonevergelijking',
+                    'grensafstanden', 'uitkeringsrendement', 'alternatieven', 'modelverlieskans',
+                    'positielimiet', 'gevoeligheden', 'historie', 'modelverdeling', 'waardering']
                 WHERE id = :id""",
             grens=str(grens),
             id=UUID(run),
@@ -868,6 +933,9 @@ def test_analyses_per_effect(
         assert respons.status_code == 200
         detail = respons.json()
         assert detail["samenvatting"] == rij
+        assert detail["rekenversie"] == 3
+        for veld in ("houdgrens", "houdprijs", "modelzone"):
+            assert detail[veld]["status"] == "niet in deze versie"
         assert rij["snapshot_peildatum"] == "2026-11-03" and rij["koersdatum"] == "2026-11-21"
         assert rij["p0"] == "50" and Decimal(rij["q"]) == Decimal(".1")
         assert rij["valuta"] is None and rij["verkoopmethode"] == "economisch"
@@ -924,7 +992,7 @@ def test_analysedetail_gemengde_multiplematen(
     uitvoer = json_tekst(json_waarde(bereken(replace(invoer, scenarios=scenarios))))
     _execute(
         test_database_url,
-        "UPDATE analytics.runs SET output = CAST(:uitvoer AS jsonb)",
+        "UPDATE analytics.runs SET output = output || CAST(:uitvoer AS jsonb)",
         uitvoer=uitvoer,
     )
     detail = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
@@ -1131,3 +1199,155 @@ def test_verwijderen_overlapt_met_advies(
         client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).status_code
         == 404
     )
+
+
+def test_beslisprofiel_http(app_runtime: Runtime) -> None:
+    client = _client(app_runtime)
+    pad = "/api/v1/beslisprofiel"
+    standaard = {
+        "q": "0.10",
+        "houdgrens": "0.05",
+        "verliesbudget": "0.04",
+        "concentratiegrens": "0.10",
+    }
+    gewijzigd = standaard | {"q": "0.08", "houdgrens": None}
+    origin = {"Origin": "http://aimm-test.localhost"}
+
+    assert client.get(pad).status_code == client.put(pad, json=gewijzigd).status_code == 401
+    assert client.get(pad, headers=_HEADERS).json() == standaard
+    assert client.post("/api/v1/auth/unlock", headers=origin, json={"key": _KEY}).status_code == 204
+
+    for status, headers, body in (
+        (403, {"Origin": "http://elders.localhost"}, gewijzigd),
+        (415, origin | {"Content-Type": "text/plain"}, gewijzigd),
+        (422, origin, gewijzigd | {"verliesbudget": "0"}),
+        (422, origin, gewijzigd | {"houdgrens": "0.09"}),
+    ):
+        assert client.put(pad, headers=headers, json=body).status_code == status
+        assert client.get(pad).json() == standaard
+
+    respons = client.put(pad, headers=origin, json=gewijzigd)
+    assert respons.status_code == 200 and respons.json() == gewijzigd
+    assert client.get(pad).json() == gewijzigd
+    assert respons.headers["Cache-Control"] == "no-store"
+
+
+def _h1_invoer(verkoop: str | None = None) -> Document:
+    invoer = _invoer(jaren=(replace(JAAR, ebitmarge=Decimal(".11")),))
+    if verkoop is not None:
+        invoer = _met_verkoop(invoer, _verkoop(verkoop))
+    document = cast(Document, json_waarde(replace(invoer, p0=Decimal(100))))
+    document.pop("verliesbudget")
+    document.pop("concentratiegrens")
+    document["p0"] = {"waarde": 100, "reden": "Proefkoers"}
+    document["opening"] = {
+        veld: {"waarde": waarde, "reden": "Proefstand"}
+        for veld, waarde in cast(Document, document["opening"]).items()
+    }
+    for veld in ("stresspad", "core_fcfe_referentie"):
+        document[veld] = {"waarde": document[veld], "reden": "Proefinvoer"}
+    return document
+
+
+def test_profielwijziging_en_variant(
+    runtime: Runtime, client: TestClient, analyse: Analyse, test_database_url: str
+) -> None:
+    effect = _security(runtime)
+    snapshot = _snapshot(runtime, effect)
+    aannames = _h1_invoer()
+    ouder = _nieuwe_run(analyse, snapshot, effect, aannames)
+    ouder_voor = _rij(test_database_url, ouder)
+    profiel_pad = "/api/v1/beslisprofiel"
+    profiel = client.get(profiel_pad, headers=_HEADERS).json()
+    assert client.put(profiel_pad, headers=_HEADERS, json=profiel | {"q": ".08"}).status_code == 200
+
+    del aannames["q"]
+    scenarios = cast(list[Document], aannames["scenarios"])
+    for scenario in scenarios:
+        (jaar,) = cast(list[Document], scenario["jaren"])
+        jaar["ebitmarge"] = {"waarde": ".109", "reden": "Verwachte marge daalt"}
+    geweigerd = aannames | {"q": ".09"}
+    assert analyse("variant", ouder, aannames=geweigerd)[0] == 1
+    assert analyse("variant", ouder, aannames=aannames | {"houdgrens": ".09"})[0] == 1
+    assert _scalar(test_database_url, "SELECT count(*) FROM analytics.runs") == 1
+
+    variant = _variant(analyse, ouder, aannames)
+    assert _variant(analyse, ouder, aannames) == variant
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{variant}", headers=_HEADERS).json()
+    vergelijking = detail["zonevergelijking"]
+    assert vergelijking["oud"]["modelzone"]["waarde"] == "HOUDEN"
+    assert vergelijking["nieuw"]["modelzone"]["waarde"] == "KOPEN"
+    assert Decimal(vergelijking["oud"]["normen"]["q"]) == Decimal(".10")
+    assert Decimal(vergelijking["nieuw"]["normen"]["q"]) == Decimal(".08")
+    verschillen = {verschil["pad"]: verschil for verschil in detail["invoerverschillen"]}
+    assert verschillen["q"]["nieuw"] == {"waarde": "0.08", "bron": "beslisprofiel"}
+    assert (
+        verschillen["scenarios[basis].jaren[1].ebitmarge"]["nieuw"]["reden"]
+        == "Verwachte marge daalt"
+    )
+    assert _rij(test_database_url, ouder) == ouder_voor
+
+    assert client.put(profiel_pad, headers=_HEADERS, json=profiel | {"q": ".07"}).status_code == 200
+    assert _variant(analyse, ouder, aannames) != variant
+    assert "0 verschillen" in _geslaagd(analyse("herhaal", variant))
+
+    _exacte_koopgrenzen(test_database_url, ouder, variant)
+    assert client.put(profiel_pad, headers=_HEADERS, json=profiel | {"q": ".06"}).status_code == 200
+    nieuwe_variant = _variant(analyse, ouder, aannames)
+    detail = client.get(
+        f"/api/v1/securities/{effect}/analyses/{nieuwe_variant}", headers=_HEADERS
+    ).json()
+    assert detail["zonevergelijking"]["oud"]["modelzone"]["status"] == "niet in deze versie"
+    assert "Opgeslagen rekenversie 3" in analyse("herhaal", ouder)[2]
+
+
+@pytest.mark.parametrize(
+    ("verkoop", "houdgrens", "lacune", "zone", "toets"),
+    (
+        ("109.99999995", ".05", False, "KOPEN", "q gehaald"),
+        ("109.99999995", ".10", False, "KOPEN", "q gehaald"),
+        ("109.99999980", ".05", False, "HOUDEN", "q niet gehaald"),
+        ("111", None, False, None, "q gehaald"),
+        ("111", None, True, None, "geblokkeerd"),
+        ("111", ".05", True, None, "geblokkeerd"),
+    ),
+)
+def test_v4_advies_volgt_opgeslagen_q_toets(  # noqa: PLR0913, PLR0917 â€” fixtures en grensgevallen
+    runtime: Runtime,
+    analyse: Analyse,
+    client: TestClient,
+    verkoop: str,
+    houdgrens: str | None,
+    lacune: bool,
+    zone: str | None,
+    toets: str,
+) -> None:
+    effect = _security(runtime)
+    aannames = _h1_invoer(verkoop)
+    aannames["houdgrens"] = houdgrens
+    if lacune:
+        aannames["beslissende_lacunes"] = ["Kredietvoorwaarden ontbreken."]
+    run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, aannames)
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
+    assert detail["modelzone"]["waarde"] == zone
+    assert detail["samenvatting"]["q_bij_p0"] == toets
+    if lacune:
+        assert detail["modelzone"]["status"] == detail["houdprijs"]["status"] == toets
+        assert (
+            detail["modelzone"]["redenen"]
+            == detail["houdprijs"]["redenen"]
+            == aannames["beslissende_lacunes"]
+        )
+    elif houdgrens is None:
+        assert (
+            detail["modelzone"]["status"] == detail["houdprijs"]["status"] == "niet van toepassing"
+        )
+    with runtime.dossier() as dossier:
+        opgeslagen = dossier.analytics.toon(UUID(run))
+    assert cast(Document, opgeslagen.uitvoer["q_toets"])["status"] == toets
+    advies = AanbevelingInput("KOPEN", "Proefthese", ("Proefaanname",), "Tegenbewijs", "Proef")
+    if toets == "q gehaald":
+        assert aanbeveling_vastleggen(runtime.dossier, UUID(run), advies).uitkomst == "KOPEN"
+    else:
+        with pytest.raises(ValueError, match="KOPEN vereist q gehaald"):
+            aanbeveling_vastleggen(runtime.dossier, UUID(run), advies)

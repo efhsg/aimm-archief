@@ -8,7 +8,13 @@ from types import UnionType
 from typing import Literal, TypeAliasType, cast, get_args, get_origin
 
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
-from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_contracts import (
+    Beslisprofiel,
+    Document,
+    Json,
+    SnapshotGetal,
+    SnapshotInvoer,
+)
 
 _EENHEDEN = {
     "opening.omzet": "bedrag",
@@ -334,7 +340,12 @@ def _los_ev_posten_op(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
         raise ValueError("\n".join(fouten))
 
 
-def los_op(aannames: Document, snapshot: SnapshotInvoer) -> tuple[Invoer, Document]:
+NORMEN = ("q", "houdgrens", "verliesbudget", "concentratiegrens")
+
+
+def los_op(
+    aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel
+) -> tuple[Invoer, Document]:
     waarden, redenen = ontvouw(aannames)
     herkomst = _vul_in(waarden, snapshot, redenen)
     _los_ev_posten_op(waarden, snapshot, herkomst)
@@ -343,13 +354,28 @@ def los_op(aannames: Document, snapshot: SnapshotInvoer) -> tuple[Invoer, Docume
     for pad in ("stresspad", "core_fcfe_referentie", "verliesbudget", "concentratiegrens"):
         if pad in waarden and pad not in redenen:
             raise ValueError(f"{pad} vereist een waarde met een reden")
+    for pad in NORMEN:
+        if pad not in waarden:
+            waarden[pad] = getattr(profiel, pad)
+            herkomst[pad] = {"bron": "beslisprofiel"}
+    grens = waarden.pop("houdgrens")
+    houdgrens = None if grens is None else _decimaal(grens, "houdgrens")
+    aanvullend: Document = {
+        pad: waarden.pop(pad)
+        for pad in ("uitkeringen", "alternatieven", "gevoeligheden", "waarderingsbasis")
+        if pad in waarden
+    }
+    aanvullend["historie"] = list(snapshot.historie)
     invoer = rekeninvoer(waarden)
+    if houdgrens is not None and not 0 <= houdgrens <= invoer.q:
+        raise ValueError("houdgrens moet tussen 0 en q liggen")
     if invoer.ev_posten is None and any(
         isinstance(s.verkoopaanname, EvEbitdaVerkoop) for s in invoer.scenarios
     ):
         raise ValueError("EV/EBITDA-verkoop vereist beide snapshotverwijzingen in ev_posten")
     return invoer, {
-        "waarden": json_waarde(invoer),
+        "waarden": {**document_van(invoer), "houdgrens": houdgrens},
         "herkomst": herkomst,
         "snapshot_peildatum": snapshot.peildatum.isoformat(),
+        "aanvullend": aanvullend,
     }

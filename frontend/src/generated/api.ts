@@ -734,6 +734,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/beslisprofiel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profiel */
+        get: operations["get_profiel_api_v1_beslisprofiel_get"];
+        /** Put Profiel */
+        put: operations["put_profiel_api_v1_beslisprofiel_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/notes/search": {
         parameters: {
             query?: never;
@@ -916,6 +934,10 @@ export interface components {
             k_e_zoekinterval_bron: components["schemas"]["AnalyseDocument"] | null;
             stress: components["schemas"]["AnalyseDocument"] | null;
             p_fcfe_toets: components["schemas"]["AnalyseDocument"] | null;
+            houdgrens: components["schemas"]["AnalyseDocument"];
+            houdprijs: components["schemas"]["AnalyseDocument"];
+            modelzone: components["schemas"]["AnalyseDocument"];
+            zonevergelijking: components["schemas"]["AnalyseDocument"] | null;
             /** Scenarios */
             scenarios: components["schemas"]["AnalyseScenario"][];
             multiples: components["schemas"]["AnalyseMultiples"];
@@ -1060,6 +1082,28 @@ export interface components {
             files: components["schemas"]["BackupFileResponse"][];
             /** Jobs */
             jobs: components["schemas"]["BackupJobResponse"][];
+        };
+        /** Beslisprofiel */
+        Beslisprofiel: {
+            /** Q */
+            q: string;
+            /** Houdgrens */
+            houdgrens: string | null;
+            /** Verliesbudget */
+            verliesbudget: string;
+            /** Concentratiegrens */
+            concentratiegrens: string;
+        };
+        /** BeslisprofielRequest */
+        BeslisprofielRequest: {
+            /** Q */
+            q: number | string;
+            /** Houdgrens */
+            houdgrens: number | string | null;
+            /** Verliesbudget */
+            verliesbudget: number | string;
+            /** Concentratiegrens */
+            concentratiegrens: number | string;
         };
         /** Beslissing */
         Beslissing: {
@@ -5493,6 +5537,87 @@ export interface operations {
                 content?: never;
             };
             /** @description Verwacht application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_profiel_api_v1_beslisprofiel_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beslisprofiel"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_profiel_api_v1_beslisprofiel_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeslisprofielRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beslisprofiel"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mediatype */
             415: {
                 headers: {
                     [name: string]: unknown;
