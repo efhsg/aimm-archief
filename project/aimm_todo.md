@@ -1,18 +1,17 @@
 # AIMM — Todo
 
-**Datum:** 24 november 2026
+**Datum:** 25 november 2026
 
-**Status:** fase 1, 2 en 3 geaccepteerd; fase 6 loopt (opdracht 18 opgeleverd). Sinds 22 november
+**Status:** fase 1, 2 en 3 geaccepteerd; fase 6 loopt (opdracht 18 en bugfix 18a opgeleverd). Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
 en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm_na_mvp.md).
-Resterende volgorde: herstel analysescherm, beslissen en herbeoordelen,
-afsluiting.
+Resterende volgorde: beslissen en herbeoordelen, afsluiting.
 
-**Volgende opdracht:** de bugfix [ruwe weergave op het analysescherm](../.ai/bugfix/.archive/analysescherm-ruwe-weergave/report.md),
-klaar voor de bouw. Daarna opdracht 19; de spec is gereviewd.
+**Volgende opdracht:** [opdracht 19](../.ai/features/19-beslissen/spec.md), klaar voor de lus; de
+spec is gereviewd en vereenvoudigd (`bd767bf`). Daarna opdracht 20.
 
-**Stand op `main` (`8838e69`, 24 november):** aimm-dev draait op `d334488` (run 192,
-`artifacts/deploy-20261124T192504Z.log`). Migratie 0026, catalogusversie 13,
+**Stand op `main` (`da82ae1`, 25 november):** aimm-dev draait op `3609532` (run 193,
+`artifacts/deploy-20261124T235217Z.log`). Migratie 0026, catalogusversie 13,
 ESEF-normalisatieversie 6, rekenversie 3, contractversie 3.0. Modules: Securities, Evidence,
 Equity Intelligence, Backups en Analytics. Analyses staan in de CLI (`aimm analyse`) en in
 tabblad Analyse van het dossier; beslissingen bestaan nog niet. Vastgesteld uit Git, code,
@@ -47,8 +46,8 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 Acceptatie: F6.1, F6.2, F6.4 en F6.5 in het plan van aanpak.
 
 - [x] **18. Analysescherm** — F6.1. Runs en varianten in tabblad Analyse, met dezelfde definities als `aimm analyse toon`. Run 192, review 4 PASS, op 24 november gereleased (merge `d334488`, `artifacts/release-20261124T192457Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG, omdat de agent het scherm niet kon openen. [Verslag](../.ai/features/.archive/18-analysescherm/implementation/report.md).
-- [ ] **18a. Ruwe weergave op het analysescherm** — bugfix na de schermcontrole van run 192 (`verify-ahold-keten-live-20261124T192900Z.log`): ruwe sleutels, ongelijke mintekens, kₑ zonder label en een gekozen analyse buiten beeld. Erwin besloot op 24 november dat het scherm sleutels in redenen vertaalt (punten 2–5). [Bugfix](../.ai/bugfix/.archive/analysescherm-ruwe-weergave/report.md).
-- [ ] **19. Beslissen en herbeoordelen** — sluit F6.2. Besluit Erwin (24 november): per run een aanbeveling door een agent (KOPEN, HOUDEN, AFBOUWEN, VERKOPEN of ONVOLDOENDE BASIS, these in drie zinnen, dragende aannames met getallen, wat de these ontkracht; dekt "Volledige analyse" uit MVP §2 en de beslislog van de beleggingsexpert); een eigen beslissing met reden, apart en mag afwijken; herbeoordelen als nieuwe run naast de oude met de bestaande vergelijking. Nooit overschrijven; eigenaar Equity Intelligence. `verify-backup.sh` toetst dat aanbeveling en beslissing een herstel overleven. Forecastevaluatie, notities als analysebron en `$aandeel` geparkeerd. [Spec](../.ai/features/19-beslissen/spec.md); specreview 293 (H1, M1–M5) verwerkt, klaar voor de lus na 18a.
+- [x] **18a. Ruwe weergave op het analysescherm** — bugfix na de schermcontrole van run 192: ruwe sleutels, ongelijke mintekens, kₑ zonder label en een gekozen analyse buiten beeld; het scherm vertaalt sleutels in redenen (besluit Erwin, 24 november). Run 193, review 2 PASS, op 25 november gereleased (merge `3609532`, `artifacts/release-20261124T235208Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG. Twee bevindingen Midden van review 2 staan onder Nice-to-have. [Bugfix](../.ai/bugfix/.archive/analysescherm-ruwe-weergave/report.md).
+- [ ] **19. Beslissen en herbeoordelen** — sluit F6.2. Besluit Erwin (24 november): per run een aanbeveling door een agent (KOPEN, HOUDEN, AFBOUWEN, VERKOPEN of ONVOLDOENDE BASIS, these in drie zinnen, dragende aannames met getallen, wat de these ontkracht; dekt "Volledige analyse" uit MVP §2 en de beslislog van de beleggingsexpert); een eigen beslissing met reden, apart en mag afwijken; herbeoordelen als variant met een eigen aanbeveling, naast de ouder met de bestaande vergelijking. Nooit overschrijven; eigenaar Equity Intelligence. `verify-backup.sh` toetst dat aanbeveling en beslissing een herstel overleven. Forecastevaluatie, notities als analysebron en `$aandeel` geparkeerd. [Spec](../.ai/features/19-beslissen/spec.md); specreview 293 (H1, M1–M5) verwerkt en vereenvoudigd volgens KISS (`bd767bf`); klaar voor de lus.
 - [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. Besluit Erwin (24 november, KISS): geen spec en geen bouw. Spec 19 laat `verify-backup.sh` aanbeveling en beslissing na herstel toetsen (F6.5); 20 is één doorloop van MVP §8 (1–9, 11, 12) met een oordeel per criterium, zoals de [doorloop fase 3](evaluaties/fase-3-doorloop.md). Een gevonden gat wordt een bugfix.
 
 ## Na de MVP
@@ -90,6 +89,7 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 - [ ] Een notering toevoegen na het aanmaken van een aandeel (evaluatie voorstel 11, F6). Trigger: het eerste aandeel dat een notering mist.
 - [ ] Zoeken over alle dossiers (evaluatie voorstel 11, F5). Trigger: het vijfde dossier.
 - [x] Kwartaalperioden in de browser vastleggen; nu alleen via `aimm kalender vastleggen --soort kwartaal` (evaluatie voorstel 11, F4). Trigger: de eerste opdracht die kwartalen nodig heeft. Wordt gedekt door de [spec kwartalen-automatisch](../.ai/features/.archive/kwartalen-automatisch/spec.md) (kwartaalvoorstellen op het scherm Kalender).
+- [ ] **Restpunten bugfix 18a** (review 2 van run 193, Midden): een documentvindplaats met een underscore wordt vertaald (`bruto_schuld_totaal.pdf p. 15` wordt "Bruto schuld inclusief leases.pdf p. 15"), en de koersas op Overzicht toont een negatief getal met een koppelteken (`axisText` in `dossier-market.tsx`). Trigger: een document met zo'n bestandsnaam als bron van een run, of een negatieve koers.
 - [ ] **Technische schuld** (CQ-07, evaluatie voorstel 11): de bestaande frontend-parsers in `api-client.ts` gebruiken de gedeelde helpers (`pick`, `text`, `list`, `record`) nog niet. Nieuwe parsers, zoals die van opdracht 19, gebruiken ze wel; de oude blijven tot na de MVP (besluit Erwin, 24 november). Trigger: na de MVP, of een fout in een oude parser.
 - [ ] Spreker per transcriptpassage vastleggen volgens [canonical-validatie §6](aimm_canonical_validatie.md#6-eis-voor-f24f28-brontype-en-spreker). Passages bestaan inmiddels, maar naam, functie en organisatie van de spreker ontbreken nog.
 - [ ] Eenmalige posten en segmentcijfers (V*) uit de ESEF-toelichtingen halen. Underlying bedrijfsresultaat (V) komt sinds run 176 (merge `7d9ac34`) zonder LLM uit het segmenttekstblok, via het getagde bedrijfsresultaat en een somcontrole; alleen met Ahold onderbouwd. Uitgesteld in de [spec gewogen aantal aandelen](../.ai/features/.archive/esef-gewogen-aandelen/spec.md), keuze 1. Trigger: fase 5, of eerder als Erwin het besluit.
