@@ -4,11 +4,54 @@
 # shellcheck source=scripts/verify-lib.sh
 . "$(dirname "$0")/verify-lib.sh"
 
+# Gezet door een live-script bij --acceptatie: zoals --keep, maar de proefdata komen in de
+# draaiende acceptatieomgeving van de PromptManager-lus in plaats van een wegwerpproject.
+# Het script parseert zijn argumenten vóór het inlezen; daarom hier alleen een standaard.
+: "${acceptatie:=}"
+
+# Het project van de proef: een wegwerpproject (create_project) of, met --acceptatie, het
+# Compose-project uit de .env van deze worktree. Dat leegt de proef eerst (down --volumes;
+# een extern volume blijft), zodat ze net als in een wegwerpproject van een lege database
+# uitgaat. De omgeving blijft daarna draaien en de lus ruimt haar op. Weigert in de
+# hoofdmap (daar draait aimm-dev) en bij een .env die geen acceptatieomgeving beschrijft.
+live_project() {
+    if [ -z "$acceptatie" ]; then
+        create_project
+        return
+    fi
+    [ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ] ||
+        fail "--acceptatie weigert in de hoofdmap: daar draait aimm-dev"
+    [ -f .env ] || fail "--acceptatie: geen .env in $root"
+    # Zonder de leverancierssleutels die compose-setup.sh toevoegt, zoals het env-bestand
+    # van een wegwerpproject; het script geeft ze alleen via de omgeving mee.
+    (umask 077 && grep -v -E '^(EODHD_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)=' .env >"$env_file") ||
+        fail "--acceptatie: kan .env niet kopiëren"
+    project=$(env_value COMPOSE_PROJECT_NAME)
+    host=$(env_value AIMM_HOSTNAME)
+    port=$(env_value AIMM_WEB_PORT)
+    [ -n "$project" ] && [ "$host" = "$project.localhost" ] && [ -n "$port" ] ||
+        fail "--acceptatie: .env heeft geen COMPOSE_PROJECT_NAME met AIMM_HOSTNAME <project>.localhost en AIMM_WEB_PORT"
+    AIMM_KEY=$(env_value AIMM_API_KEY)
+    export AIMM_KEY
+    AIMM_COOKIE=
+    export AIMM_COOKIE
+    origin="http://$host:$port"
+    # shellcheck disable=SC2034 # voor de verify-scripts: web via de servicenaam
+    web=http://web:3000
+    say "Acceptatieomgeving $project, web-origin $origin; de proef leegt haar eerst"
+    must dc down --volumes --remove-orphans
+}
+
 # Laat het wegwerpproject en zijn env-bestand (met AIMM_API_KEY) staan; alleen na een
-# geslaagde proef, aan het eind van een live-script met --keep.
+# geslaagde proef, aan het eind van een live-script met --keep. Met --acceptatie blijft
+# alleen de acceptatieomgeving staan, niet de kopie van haar .env.
 keep_project() {
     owned=
+    if [ -n "$acceptatie" ]; then
+        say "ACCEPTATIEOMGEVING: proefdata staan in $project ($origin); de lus ruimt haar op"
+        return
+    fi
     kept=1
     say "BEWAARD: wegwerpproject $project; env-bestand $env_file"
-    say "Opruimen: sh scripts/verify-cleanup.sh --apply --max-age 0"
+    say "Opruimen: sh scripts/verify-cleanup.sh --apply --project $project"
 }
