@@ -93,3 +93,25 @@ label “tussentijdse liquiditeit niet vastgesteld”.
   TypeScript en ESLint voor het gewijzigde component slaagden (exit 0).
   `sh scripts/api-types.sh --check` bevestigde dat de frontendtypen overeenkomen
   met de OpenAPI-export (exit 0).
+
+De acceptatiedata moeten in de applicatiedatabase van deze worktree staan om ze in
+Analyse te kunnen openen. De acceptatiestart maakte alleen het fictieve aandeel aan.
+De ouder en varianten uit de integratieproef stonden in de aparte database `aimm_test`.
+
+De acceptatiestart van de werkbranch voor dit dossier vult nu **AIMM Demo-aandeel**
+via het live-script met `--acceptatie`. Het script gebruikt de bestaande fixture
+en opslagroute. Het maakt één ouderanalyse met openingscash 25 en buffers 0,
+en twee varianten van die ouder met openingsbuffer 5 en 30 in Basis. Open
+**Aandelen → AIMM Demo-aandeel → Analyse** om de drie analyses te zien.
+
+- De acceptatiestart eindigde met `ACCEPTANCE_URL` (exit 0). Bij herhaling
+  hadden de ouder en beide varianten dezelfde ID's.
+  Zie `artifacts/variant-liquiditeit-acceptatiestart-herhaling.log`.
+- De Chromium-proef opende beide varianten vanuit Analyse (exit 0). Bij Basis
+  stond voor beide zijden Opening, met 25 → 20 en verschil −5 bij buffer 5,
+  en 25 → −5 en verschil −30 bij buffer 30. De variant met buffer 30 vermeldde
+  buffertekort van 5. De eenheid, de jaarultimo’s tot en met N en het label over
+  tussentijdse liquiditeit waren zichtbaar. Zie `artifacts/variant-liquiditeit-browser.log`.
+- Shellsyntax, Ruff-formatcontrole, Ruff-lint en mypy voor het nieuwe script en
+  `sh scripts/verify-compose-setup.sh` slaagden (exit 0).
+  Zie `artifacts/variant-liquiditeit-compose-setup.log` voor de Compose-proef.
