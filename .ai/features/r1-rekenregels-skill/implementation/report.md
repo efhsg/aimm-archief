@@ -116,3 +116,15 @@ SQLAlchemy-waarschuwingen over `Result.tuples()`.
 
 De volledige integratiesuite en `sh scripts/check.sh` wachten op de servercontrole.
 De live Ahold-acceptatie heeft geen uitvoeringsbewijs voor dit herstel.
+
+## Herstel van R2-F2
+
+De regel **Waarderingscurve** in [A.13](../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles)
+legt voor Resultaat 6 de status ‘Geldig · alleen skill’, `belief_results.derive_curve`
+en het inclusieve bereik van de schaalfactor 0,05 tot 10 vast. De factor schaalt per
+scenario de operationele verkoopwaarde per aandeel op H. A.13 geldt voor de ongeronde
+getallen en vereist exacte aansluiting voor aantallen en statussen.
+
+De [bestaande Ahold-vergelijking bij R1-F1](#herstel-van-r1-f1-r1-f2-r1-f4-en-r1-f5)
+gaf in `artifacts/r1/herstel-skillvergelijking.log` 29 curvepunten aan beide kanten.
+De multiples, factoren, ankers en IRR’s sloten aan binnen de A.13-toleranties.
