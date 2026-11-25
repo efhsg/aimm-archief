@@ -18,8 +18,10 @@ Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Ve
 3. **Adapter.** Application vertaalt publieke contracten via één pad naar schema 8. Adviesvelden en handelingslabel volgen de nieuwste aanbeveling van de run. Positie is ‘onbekend’.
    1. Voorpagina — aandeel, koers, K(q), gewogen IRR, normen, positielimiet en modelzone (M) uit de run, advies (O) en beschikbare kansen en risico’s.
       Zet koersdatum en adviesdatum naast elkaar. Toon bij afwijkend advies de vastgelegde these (O) als reden voor die keuze.
-      Toon ‘Netto uitkeringsrendement’ met het opgeslagen totaal of de bijbehorende status en reden. Vermeld periode en grondslag per uitkeringscomponent.
-      Geeft een beschikbare R1-gevoeligheid een andere modelzone, toon dan naast het oordeel de gewijzigde aanname, gewogen horizon-IRR en bijbehorende zone (M).
+      Toon ‘Netto uitkeringsrendement’ uit `uitkeringsrendement.totaal`, gesplitst in dividend en netto inkoop (`netto_inkooprendement`), met periode en grondslag,
+      of de opgeslagen status en reden. Schema 8 krijgt deze rendementen in plaats van bedragen. Validatie en tekenpad rekenen niet na en tekenen een negatieve netto inkoop met teken, zonder gestapelde balk.
+      Heeft een R1-gevoeligheid (`gevoeligheden[]`) een ingevuld zonelabel dat afwijkt van de centrale zone, toon dan naast het oordeel de gewijzigde aanname, gewogen horizon-IRR en bijbehorende zone (M).
+      Een gevoeligheid zonder zonelabel, zoals een financieringsblokkade, toont haar status en reden en geldt niet als zoneomslag.
       Bij gelijke koop- en houdnorm en een bruikbare positieve K(q) toont de koersgrafiek KOPEN tot en met K(q) en VERKOPEN erboven.
       Bij onbruikbare K(q), onbeschikbare IRR of positielimiet volstaan de eigen opgeslagen status en redenen. Ontbreken die bij IRR of positielimiet, toon ‘[ontbreekt: veld]’.
       Kasstroombasis `fcfe` betekent ‘Operationele kasstroom min investeringen plus netto schuldopname.’
@@ -27,6 +29,8 @@ Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Ve
    3. Waardering — `valuation_view` met R1-waarderings- en normtoetsen en beschikbare adviesduiding. Een omslagpunt benoemt de modelzone waarop het betrekking heeft.
    4. Bedrijf — snapshotfeiten, runprojecties en beschikbaar kwaliteitsoordeel.
    5. Verantwoording — `audit_page.prepared` met R1-alternatieven, bronnen, vaste begrippen en beschikbare risico’s en volgmomenten.
+      Historische rijen gebruiken de opgeslagen `statistics`, ook lege p10/p90 met `limitation`. De aandeelregel gebruikt `modelverdeling.gewogen_irr`
+      en `gewicht_verliesscenarios` en noemt dat ‘gewicht verliesscenario’s’, niet ‘modelkans op verlies’.
 
    Snapshotfeiten en -historie volgen `snapshot_id` van de doelrun. Gevulde `sources7` koppelt waarden aan Evidence-herkomst en
    oordeeltekst aan de vastgelegde vindplaats. Een lokale vindplaats volstaat. Toon ‘publicatiedatum onbekend’ bij een ontbrekende datum.
@@ -46,7 +50,10 @@ Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Ve
    Twee adviezen verschillen in datum, uitkomst, these en bron. Het nieuwste motiveert HOUDEN met een publicatie van ná de koersdatum.
    P. 1 toont beide datums uit run en aanbeveling, ‘positie onbekend’, modelzone KOPEN (M), HOUDEN (O) en de reden uit de nieuwste these.
    Volg de bronmarkering van het nieuwste onderbouwingsveld naar beide uploads en posities op p. 5. Bij de latere publicatie staat de datum, bij de ongedateerde upload zonder URL ‘publicatiedatum onbekend’.
-   Kies een R1-gevoeligheid waarin een andere verkoopwaardering de zone wijzigt. Vergelijk aanname, gewogen IRR (op 0,1 procentpunt) en zone op p. 1 met die R1-uitkomst. De omslagtekst op p. 3 beschrijft uitsluitend de modelzone.
+   Het acceptatiescript voegt aan de [R1-herstel](../.archive/r1-herstel/implementation/report.md#acceptatiescript)-run een gevoeligheid toe waarin een lagere verkoopwaardering de zone KOPEN wijzigt.
+   Vergelijk aanname, gewogen IRR (op 0,1 procentpunt) en zone op p. 1 met die R1-uitkomst. ‘Financiering Tesco-overname’ staat er met status en reden, zonder zoneomslag. De omslagtekst op p. 3 beschrijft uitsluitend de modelzone.
+   P. 1 toont netto uitkeringsrendement, dividend en netto inkoop met periode en grondslag, gelijk aan `uitkeringsrendement` in de Analyse-API op weergaveprecisie.
+   Een proefrun met negatieve netto inkoop houdt het teken. De p. 5-proefinvoer uit R1 (H = 3, 13 niet-overlappende vensters) toont geen band en wel de opgeslagen limitation.
    Met gelijke normen en een bruikbare positieve koopgrens toont de PDF één grens met twee zones. Op de grens hoort de koers bij KOPEN.
    Een geblokkeerde v5-run (EV/EBITDA, EBITDA ≤ 0 ook op het stresspad, onderbouwd advies ONVOLDOENDE BASIS) geeft vijf pagina’s met status, redenen of lacunes volgens Resultaat 3 en zonder getallen voor K(q), IRR en positielimiet.
 2. Exit 1 zonder nieuw advies bij onbekend veld, lege tekst of bronlijst, 301 tekens in nieuwe tekst, getal buiten bronposities, positie 0,
