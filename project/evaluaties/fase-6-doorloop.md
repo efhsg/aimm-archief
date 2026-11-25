@@ -5,11 +5,12 @@
 [plan van aanpak](../aimm_plan_van_aanpak.md#9-fase-6--beslissen-en-herbeoordelen).
 Criteria 10, 13 en 14 staan in [Na de MVP](../aimm_na_mvp.md#oplevercriteria-uit-mvp-8).
 
-**Oordeel:** alle criteria voldaan, twee met een beperking (3 en F6.2). Het gat in
+**Acceptatie:** op 25 november door Erwin geaccepteerd, met de beperking hieronder.
+
+**Oordeel:** alle criteria voldaan, criterium 3 met een beperking (F3.1). Het gat in
 criterium 8 (liquiditeit ontbrak in het variant-effect) is hersteld met
 [bugfix 20a](../../.ai/bugfix/.archive/variant-liquiditeit/report.md) (run 196, merge `ff4a31d`).
-Open: een echte aanbeveling en Erwins eigen beslissing voor Ahold op `aimm-dev` (F6.2 live).
-Niet door Erwin geaccepteerd.
+F6.2 is live aangetoond met Ahold: aanbeveling en Erwins eigen beslissing bij de besluitenrun.
 
 **Getoetste versie:** `main` op `c79d7f9`; code gelijk aan merge `6fd3246` (bugfix 19a),
 de stand van `aimm-dev`. Rekenversie 3, contractversie 3.0, migratie 0027. Gemeenschappelijk
@@ -35,15 +36,14 @@ op `aimm-dev` is niet gelezen; de lezende query werd door de omgeving geweigerd.
 | ID | Bewijs | Oordeel |
 |---|---|---|
 | F6.1 | Run 192, review 4 PASS, release `d334488`; bugfix 18a (run 193). Lusproef ONVOLLEDIG; Erwin accepteerde na eigen schermcontrole. | **Voldaan** |
-| F6.2 | Run 195, review 2 PASS, release `1585034`: advies en beslissing apart, beslissing mag afwijken en verwijst naar de getoonde adviesversie; herbeoordeling als variant met "herbeoordeling van nr. X". Live-proef met proefadviezen in de acceptatieomgeving geslaagd (`artifacts/verify-ahold-keten-live-20261125T115452Z.log`, bugfix 19a). | **Voldaan met beperking:** een echte agentaanbeveling voor Ahold en Erwins afwijkende beslissing op `aimm-dev` zijn niet aangetoond (stand onbekend). |
+| F6.2 | Run 195, review 2 PASS, release `1585034`: advies en beslissing apart, beslissing mag afwijken en verwijst naar de getoonde adviesversie; herbeoordeling als variant met "herbeoordeling van nr. X". Live op `aimm-dev`, 25 november: de agent legde bij besluitenrun `e3260913` aanbeveling `da0c1d0c` vast (VERKOPEN, beslisregel MVP A.10; CLI exit 0); Erwin legde daarna in tabblad Analyse zijn eigen beslissing vast (melding Erwin; niet door de agent gelezen). | **Voldaan** |
 | F6.4 | Deze doorloop. | **Voldaan**, met de beperkingen hierboven zichtbaar. |
 | F6.5 | `verify-backup.sh` (zie 12): na verwijdering en herstel komen advies, beslissing en koppeling identiek terug via de analyseroute (stap 12, regel 1185 van het log); een dump met een andere schemaversie wordt vóór wijziging geweigerd. | **Voldaan.** Getoetst via de API die het scherm leest, niet op het scherm zelf. |
 
-## Open na deze doorloop
+## Beperkingen bij acceptatie
 
-- **F6.2 live:** een agent legt voor de nieuwste Ahold-run een aanbeveling vast met
-  `aimm aanbeveling vastleggen`; Erwin legt in tabblad Analyse zijn eigen beslissing vast.
-- **F3.1:** de menselijke beoordeling van methode en Ahold-dossier blijft open.
+- **F3.1:** de menselijke beoordeling van methode en Ahold-dossier blijft open
+  ([Na de MVP](../aimm_na_mvp.md)); de inhoud blijft niet geverifieerd.
 - Twee achtergebleven wegwerpprojecten op de agent-Engine (`aimm-verify-20261124t182107z-407b2d`,
   `aimm-verify-20261125t012324z-37d4d5`) en `aimm-analyse-192-test-db-1`; opruimen met
   `sh scripts/verify-cleanup.sh` als ze niet meer nodig zijn.
