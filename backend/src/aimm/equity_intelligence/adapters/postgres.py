@@ -7,21 +7,28 @@ adapter commit nooit.
 """
 
 import json
+from dataclasses import asdict
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Row, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aimm import text_search
 from aimm.equity_intelligence.contracts import (
+    Aanbeveling,
+    AnalysisRecordNotFoundError,
+    Beslissing,
     FragmentPart,
+    Keuze,
     Note,
     NoteHit,
     NoteSearch,
     NoteSummary,
     PreparedNote,
+    Uitkomst,
 )
 
 _COLUMNS = "id, security_id, title, content, schema_version, revision, created_at, updated_at"
@@ -40,7 +47,7 @@ def _json(content: dict[str, object]) -> str:
     return json.dumps(content, ensure_ascii=False, separators=(",", ":"))
 
 
-class PostgresNotesStore:
+class PostgresEquityIntelligenceStore:
     def __init__(self, session: Session) -> None:
         self._session = session
 
@@ -206,4 +213,98 @@ class PostgresNotesStore:
         self._session.execute(
             text("UPDATE equity_intelligence.notes SET search_text = :search_text WHERE id = :id"),
             {"id": note_id, "search_text": search_text},
+        )
+
+    def _insert_record(self, sql: str, run_id: UUID, values: dict[str, Any]) -> None:
+        try:
+            self._session.execute(text(sql), {"run_id": run_id, **values})
+        except IntegrityError as error:
+            constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+            if constraint in {"recommendation_run", "decision_run", "decision_recommendation"}:
+                raise AnalysisRecordNotFoundError(
+                    "Analyse of aanbeveling bij deze analyse niet gevonden"
+                ) from None
+            raise
+
+    def add_recommendation(self, run_id: UUID, note: Aanbeveling) -> None:
+        values = asdict(note)
+        values["dragende_aannames"] = list(note.dragende_aannames)
+        self._insert_record(
+            """
+            INSERT INTO equity_intelligence.recommendations
+                (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur)
+            VALUES (:id, :run_id, :tijdstip, :uitkomst, :these, :dragende_aannames,
+                    :tegenbewijs, :auteur)
+            """,
+            run_id,
+            values,
+        )
+
+    def add_decision(self, run_id: UUID, decision: Beslissing) -> None:
+        self._insert_record(
+            """
+            INSERT INTO equity_intelligence.decisions
+                (id, run_id, tijdstip, keuze, reden, aanbeveling_id)
+            VALUES (:id, :run_id, :tijdstip, :keuze, :reden, :aanbeveling_id)
+            """,
+            run_id,
+            asdict(decision),
+        )
+
+    def recommendations(self, run_id: UUID) -> tuple[Aanbeveling, ...]:
+        rows = self._session.execute(
+            text("""
+                SELECT uitkomst, these, dragende_aannames, tegenbewijs, auteur, id, tijdstip
+                FROM equity_intelligence.recommendations WHERE run_id = :run_id
+                ORDER BY sequence DESC
+                """),
+            {"run_id": run_id},
+        )
+        return tuple(
+            Aanbeveling(uitkomst, these, tuple(aannames), tegenbewijs, auteur, record_id, tijdstip)
+            for uitkomst, these, aannames, tegenbewijs, auteur, record_id, tijdstip in rows
+        )
+
+    def decisions(self, run_id: UUID) -> tuple[Beslissing, ...]:
+        rows = self._session.execute(
+            text("""
+                SELECT keuze, reden, aanbeveling_id, id, tijdstip
+                FROM equity_intelligence.decisions WHERE run_id = :run_id
+                ORDER BY sequence DESC
+                """),
+            {"run_id": run_id},
+        )
+        return tuple(Beslissing(*row) for row in rows)
+
+    def latest_outcomes(self, run_ids: tuple[UUID, ...]) -> dict[UUID, Uitkomst]:
+        return dict(
+            self._session.execute(
+                text("""
+                SELECT DISTINCT ON (run_id) run_id, uitkomst
+                FROM equity_intelligence.recommendations
+                WHERE run_id = ANY(:run_ids) ORDER BY run_id, sequence DESC
+                """),
+                {"run_ids": list(run_ids)},
+            )
+            .tuples()
+            .all()
+        )
+
+    def latest_choices(self, run_ids: tuple[UUID, ...]) -> dict[UUID, Keuze]:
+        return dict(
+            self._session.execute(
+                text("""
+                SELECT DISTINCT ON (run_id) run_id, keuze FROM equity_intelligence.decisions
+                WHERE run_id = ANY(:run_ids) ORDER BY run_id, sequence DESC
+                """),
+                {"run_ids": list(run_ids)},
+            )
+            .tuples()
+            .all()
+        )
+
+    def delete_analysis_records(self, security_id: UUID) -> None:
+        self._session.execute(
+            text("SELECT equity_intelligence.delete_analysis_records(:security_id)"),
+            {"security_id": security_id},
         )

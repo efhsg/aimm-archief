@@ -42,7 +42,7 @@ from pydantic import (
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
-from aimm.application import analysis_read, use_cases
+from aimm.application import analysis_decisions, analysis_read, use_cases
 from aimm.application.auth import issue_session_token, key_matches, session_token_valid
 from aimm.application.bootstrap import Runtime, eodhd_client, instrument_search
 from aimm.application.config import (
@@ -66,8 +66,12 @@ from aimm.backups.contracts import (
     BackupSchemaReason,
 )
 from aimm.equity_intelligence.contracts import (
+    AnalysisRecordNotFoundError,
+    Beslissing,
+    BeslissingInput,
     InvalidNoteError,
     InvalidNoteTermError,
+    Keuze,
     Note,
     NoteInput,
     NoteNotFoundError,
@@ -1040,6 +1044,7 @@ class _Access:
                         "/choices",
                         "/withdrawal",
                         "/snapshots",
+                        "/decisions",
                         "/notes",
                         "/fiscal-calendar",
                     )
@@ -2441,6 +2446,12 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
     return router
 
 
+class DecisionRequest(BaseModel):
+    keuze: Keuze
+    reden: StrictStr
+    aanbeveling_id: UUID | None = None
+
+
 def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}/analyses",
@@ -2465,6 +2476,26 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
             return analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
         except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
             raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
+
+    @router.post(
+        "/{run_id}/decisions",
+        status_code=201,
+        responses={415: {"description": "Verwacht application/json"}},
+    )
+    def create_decision(security_id: UUID, run_id: UUID, body: DecisionRequest) -> Beslissing:
+        try:
+            return analysis_decisions.beslissing_vastleggen(
+                runtime.dossier,
+                security_id,
+                run_id,
+                BeslissingInput(body.keuze, body.reden, body.aanbeveling_id),
+            )
+        except analysis_read.AnalysisNotFoundError, AnalysisRecordNotFoundError:
+            raise HTTPException(
+                status_code=404, detail="Analyse of aanbeveling niet gevonden"
+            ) from None
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
 
     return router
 

@@ -717,6 +717,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/analyses/{run_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Decision */
+        post: operations["create_decision_api_v1_securities__security_id__analyses__run_id__decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/notes/search": {
         parameters: {
             query?: never;
@@ -830,6 +847,28 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Aanbeveling */
+        Aanbeveling: {
+            uitkomst: components["schemas"]["Uitkomst"];
+            /** These */
+            these: string;
+            /** Dragende Aannames */
+            dragende_aannames: string[];
+            /** Tegenbewijs */
+            tegenbewijs: string;
+            /** Auteur */
+            auteur: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Tijdstip
+             * Format: date-time
+             */
+            tijdstip: string;
+        };
         /** Aannamepad */
         Aannamepad: {
             /** Scenario */
@@ -884,6 +923,10 @@ export interface components {
             invoerverschillen: components["schemas"]["Invoerverschil"][];
             /** Effect */
             effect: components["schemas"]["VariantEffect"][];
+            /** Aanbevelingen */
+            aanbevelingen: components["schemas"]["Aanbeveling"][];
+            /** Beslissingen */
+            beslissingen: components["schemas"]["Beslissing"][];
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -939,6 +982,8 @@ export interface components {
             ouder_nummer: number | null;
             /** Gewijzigde Aannames */
             gewijzigde_aannames: components["schemas"]["Aannamepad"][];
+            uitkomst: components["schemas"]["Uitkomst"] | null;
+            keuze: components["schemas"]["Keuze"] | null;
         };
         /** AnalyseScenario */
         AnalyseScenario: {
@@ -1015,6 +1060,24 @@ export interface components {
             files: components["schemas"]["BackupFileResponse"][];
             /** Jobs */
             jobs: components["schemas"]["BackupJobResponse"][];
+        };
+        /** Beslissing */
+        Beslissing: {
+            keuze: components["schemas"]["Keuze"];
+            /** Reden */
+            reden: string;
+            /** Aanbeveling Id */
+            aanbeveling_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Tijdstip
+             * Format: date-time
+             */
+            tijdstip: string;
         };
         /**
          * CalendarGap
@@ -1356,6 +1419,14 @@ export interface components {
             stored_from?: string | null;
             /** Stored Until */
             stored_until?: string | null;
+        };
+        /** DecisionRequest */
+        DecisionRequest: {
+            keuze: components["schemas"]["Keuze"];
+            /** Reden */
+            reden: string;
+            /** Aanbeveling Id */
+            aanbeveling_id?: string | null;
         };
         /**
          * DisputedValue
@@ -1921,6 +1992,8 @@ export interface components {
             nieuw: components["schemas"]["AnalyseWaarde"];
         };
         JsonValue: unknown;
+        /** @enum {string} */
+        Keuze: "KOPEN" | "NIET KOPEN" | "HOUDEN" | "AFBOUWEN" | "VERKOPEN";
         /**
          * LastClose
          * @description De laatste koers met een slotkoers, in de valuta van de notering.
@@ -2961,6 +3034,8 @@ export interface components {
             /** Choosable */
             choosable: boolean;
         };
+        /** @enum {string} */
+        Uitkomst: "KOPEN" | "HOUDEN" | "AFBOUWEN" | "VERKOPEN" | "ONVOLDOENDE BASIS";
         /** UnlockRequest */
         UnlockRequest: {
             /** Key */
@@ -5355,6 +5430,70 @@ export interface operations {
             };
             /** @description Onbekend effect of analyse */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_decision_api_v1_securities__security_id__analyses__run_id__decisions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beslissing"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of analyse */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Verwacht application/json */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

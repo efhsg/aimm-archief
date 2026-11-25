@@ -13,6 +13,7 @@
 # nieuwere revisie terug naar de dataset van de back-up, gelezen via de API met gelijke
 # data en nul leveranciersrequests (nepleverancier scripts/eodhd-fake.mjs, geblokkeerd).
 # Analytics (opdracht 7): een run en variant zijn na herstel gelijk en herhaalbaar.
+# Beslissen (opdracht 19): advies, beslissing en hun koppeling komen identiek terug.
 # Geen geheimen, ook niet de synthetische EODHD-sleutel, in de back-uplogs.
 # Stopt bij de eerste afwijking (exit 1); log: artifacts/verify-backup-<UTC>.log. De
 # werkinstantie (aimm-dev of een worktree) en de back-upmap van main blijven
@@ -68,6 +69,11 @@ analyse_variant() {
         dc exec -T api aimm analyse variant "$1"
 }
 
+backup_advice() {
+    printf '%s\n' '{"uitkomst":"HOUDEN","these":"Back-upproef","dragende_aannames":["EBIT-marge 10%"],"tegenbewijs":"Marge onder 8%","auteur":"Back-upproef"}' |
+        dc exec -T api aimm aanbeveling vastleggen "$1"
+}
+
 # SQL als aimm_app; `run`, zodat een weigering gecontroleerd kan worden. Een SQL-fout
 # toont alleen de SQLSTATE.
 app_sql() { run dc exec -T db sh -c 'PGPASSWORD="$AIMM_DB_APP_PASSWORD" psql -X -h 127.0.0.1 -U aimm_app -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -Atc "$1"' sh "$1"; }
@@ -88,6 +94,33 @@ api() {
     say "\$ api $path --auth bearer $*"
     web_run "$web$path" --auth bearer "$@" <"$root/scripts/http-check.mjs"
     [ "$rc" -eq 0 ] || fail "geen HTTP-antwoord voor $path"
+}
+
+analysis_records() {
+    say "Advies en beslissing lezen via de analyseroute"
+    web_run "$@" <<'JS'
+import assert from "node:assert/strict";
+const [path, adviceId] = process.argv.slice(2);
+const url = process.env.WEB + path;
+const headers = { Authorization: "Bearer " + process.env.AIMM_KEY, "Content-Type": "application/json" };
+if (adviceId) {
+  const written = await fetch(url + "/decisions", {
+    method: "POST", headers,
+    body: JSON.stringify({ keuze: "NIET KOPEN", reden: "Back-upproef", aanbeveling_id: adviceId }),
+  });
+  assert.equal(written.status, 201);
+}
+const response = await fetch(url, { headers });
+assert.equal(response.status, 200);
+const { aanbevelingen, beslissingen } = await response.json();
+assert.equal(aanbevelingen.length, 1);
+assert.equal(beslissingen.length, 1);
+assert.equal(beslissingen[0].aanbeveling_id, aanbevelingen[0].id);
+console.log("VASTLEGGINGEN " + JSON.stringify({ aanbevelingen, beslissingen }));
+JS
+    [ "$rc" -eq 0 ] || fail "vastleggingen lezen via analyseroute mislukt"
+    records=$(sed -n 's/^VASTLEGGINGEN //p' "$out")
+    [ -n "$records" ] || fail "geen advies en beslissing gelezen"
 }
 
 # Inline Node-script via stdin (WEB, ORIGIN, AIMM_KEY); $1: wat faalt bij exit ≠ 0.
@@ -411,6 +444,12 @@ must dc exec -T api aimm analyse toon "$run_id"
 run_reference=$(cat "$out")
 must dc exec -T api aimm analyse toon "$variant_id"
 variant_reference=$(cat "$out")
+must backup_advice "$run_id"
+advice_id=$(awk '/^Aanbeveling / {print $2}' "$out")
+[ -n "$advice_id" ] || fail "geen advies-ID"
+analysis_path="/api/v1/securities/$eodhd_id/analyses/$run_id"
+analysis_records "$analysis_path" "$advice_id"
+records_reference=$records
 db_sql "UPDATE securities.securities SET name = 'Stand van de back-up' WHERE id = '$security_id'"
 request_job ""
 chosen=$(printf '%s' "$job" | cut -d'|' -f3)
@@ -421,8 +460,10 @@ fake /__mode/blocked POST
 read_data
 expect "DATASET eod current prijzen 4 "
 db_sql "UPDATE securities.securities SET name = 'Stand vóór herstel' WHERE id = '$security_id'"
-db_sql "DELETE FROM analytics.runs WHERE security_id = '$eodhd_id'"
-expect "DELETE 2"
+api "/api/v1/securities/$eodhd_id" --method DELETE
+expect_status 204
+api "$analysis_path"
+expect_status 404
 backups
 pre_count=$(pre_restores)
 request_job "/$chosen/restore"
@@ -454,6 +495,9 @@ for restored_run in "$run_id" "$variant_id"; do
     expect "0 verschillen"
 done
 say "Analytics-herstel: run en variant zijn gelijk en herhaalbaar"
+analysis_records "$analysis_path"
+[ "$records" = "$records_reference" ] || fail "advies of beslissing verschilt na herstel"
+say "Advies, beslissing en koppeling identiek na herstel"
 
 begin "Herstel van een back-up met een andere schemaversie: geweigerd vóór enige wijziging"
 check_schema "$other" verify_start "$head" version_mismatch

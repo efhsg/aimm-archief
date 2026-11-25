@@ -500,6 +500,24 @@ for id in "$run_id" "$variant_id"; do
     must compare_analysis "$id"
 done
 
+begin "Advies bij de Ahold-ouderrun en margevariant"
+proefadvies() {
+    dc exec -T api python -c '
+import json, sys
+these, aanname, tegenbewijs = sys.argv[1:]
+print(json.dumps({
+    "uitkomst": "HOUDEN", "these": "Proef: " + these,
+    "dragende_aannames": [aanname],
+    "tegenbewijs": tegenbewijs,
+    "auteur": "AIMM-ketenproef",
+}))
+' "$2" "$3" "$4" | dc exec -T api aimm aanbeveling vastleggen "$1"
+}
+must proefadvies "$run_id" "Aanhouden op basis van het margepad." "EBIT-marge 3,8% in het eerste Basisjaar" \
+    "De Basis-marge loopt op naar 4,0%; een structurele marge onder 3,4% ontkracht de these."
+must proefadvies "$variant_id" "Aanhouden ondanks een lager margepad." "EBIT-marge 3,4% in elk Basisjaar" \
+    "De variant houdt rekening met vier jaar prijsinvesteringen; een blijvend lagere marge ontkracht de these."
+
 if [ "$mode" = keep ]; then
     begin "USD-proefdossier voor oudere, geblokkeerde en conditionele analyses"
     must call_api usd
@@ -596,6 +614,12 @@ finally:
         must dc exec -T api aimm analyse toon "$id"
     done
 
+    begin "Advies bij USD-ouderrun en koersvariant"
+    must proefadvies "$usd_ouder" "Aanhouden bij de handmatige koers." "Handmatige P0 van 50" \
+        "De handmatige koers is 50; een nieuwe koers boven de berekende koopgrens maakt herbeoordeling nodig."
+    must proefadvies "$usd_koers" "Aanhouden na toets aan de slotkoers." "Slotkoers 12,34 USD" \
+        "De slotkoers uit de proeflevering is 12,34 USD; een structurele daling van de kasstroom ontkracht de these."
+
     begin "Dossiers serveren met web"
     must dc up -d --wait web
     for id in "$security_id" "$usd_security"; do
@@ -606,9 +630,11 @@ fi
 source_commit end
 say "VERIFICATIE GESLAAGD"
 if [ "$mode" = keep ]; then
-    say "Ahold-dossier: $origin/aandelen/$security_id#analyse"
+    say "Ahold-ouderrun: $origin/aandelen/$security_id#analyse/$run_id"
+    say "Ahold-margevariant: $origin/aandelen/$security_id#analyse/$variant_id"
     say "Ahold-runs: ouder $run_id, marge $variant_id, EV/EBITDA $ev_id, P/FCFE $fcfe_id, stress $stress_id"
-    say "USD-dossier: $origin/aandelen/$usd_security#analyse"
+    say "USD-ouderrun: $origin/aandelen/$usd_security#analyse/$usd_ouder"
+    say "USD-koersvariant: $origin/aandelen/$usd_security#analyse/$usd_koers"
     say "USD-proefruns: ouder versie 2/2.0 $usd_ouder, kredietlacune $usd_krediet, buffertekort $usd_buffer, USD-koers $usd_koers"
     owned=
     kept=1

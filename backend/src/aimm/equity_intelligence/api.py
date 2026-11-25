@@ -1,7 +1,7 @@
 """Publieke Equity Intelligence-operaties: onderzoeksnotities per effect (F2.2) en zoeken
 daarin (F2.3).
 
-Validatie en revisiecontrole zitten hier; de opslag wordt geïnjecteerd via `_NotesStore`.
+Validatie en revisiecontrole zitten hier. De opslag wordt geïnjecteerd.
 Zoeken gebruikt de zoekvector van PostgreSQL (migratie 0018) over titel en `search_text`;
 `rebuild_search_text` leidt `search_text` opnieuw af na een wijziging van de extractor.
 Of een nieuwe bronverwijzing naar een bestaande pagina of passage wijst, controleert
@@ -10,6 +10,7 @@ Application via Evidence: deze module kent documenten alleen als ID.
 
 from datetime import datetime
 from typing import NoReturn, Protocol
+from unicodedata import category
 from uuid import UUID, uuid4
 
 from aimm.equity_intelligence import content as _content
@@ -17,8 +18,13 @@ from aimm.equity_intelligence.contracts import (
     NOTE_HIT_LIMIT,
     NOTE_SCHEMA_VERSION,
     NOTE_TERM_MAX_LENGTH,
+    Aanbeveling,
+    AanbevelingInput,
+    Beslissing,
+    BeslissingInput,
     InvalidNoteError,
     InvalidNoteTermError,
+    Keuze,
     Note,
     NoteInput,
     NoteNotFoundError,
@@ -28,6 +34,7 @@ from aimm.equity_intelligence.contracts import (
     PreparedNote,
     SearchRebuild,
     SourceReference,
+    Uitkomst,
 )
 
 
@@ -59,7 +66,21 @@ def note_term(raw: str) -> str:
     return term
 
 
-class _NotesStore(Protocol):
+class _EquityIntelligenceStore(Protocol):
+    def add_recommendation(self, run_id: UUID, note: Aanbeveling) -> None: ...
+
+    def add_decision(self, run_id: UUID, decision: Beslissing) -> None: ...
+
+    def recommendations(self, run_id: UUID) -> tuple[Aanbeveling, ...]: ...
+
+    def decisions(self, run_id: UUID) -> tuple[Beslissing, ...]: ...
+
+    def latest_outcomes(self, run_ids: tuple[UUID, ...]) -> dict[UUID, Uitkomst]: ...
+
+    def latest_choices(self, run_ids: tuple[UUID, ...]) -> dict[UUID, Keuze]: ...
+
+    def delete_analysis_records(self, security_id: UUID) -> None: ...
+
     def notes(self, security_id: UUID) -> list[NoteSummary]:
         """Laatst gewijzigd eerst."""
         ...
@@ -101,7 +122,7 @@ class _NotesStore(Protocol):
 
 
 class EquityIntelligence:
-    def __init__(self, store: _NotesStore) -> None:
+    def __init__(self, store: _EquityIntelligenceStore) -> None:
         self._store = store
 
     def notes(self, security_id: UUID) -> list[NoteSummary]:
@@ -193,3 +214,53 @@ class EquityIntelligence:
 
     def _refuse(self, security_id: UUID, note_id: UUID) -> NoReturn:
         raise NoteRevisionConflictError(self.note(security_id, note_id).revision)
+
+    def recommend(self, run_id: UUID, advice: AanbevelingInput, now: datetime) -> Aanbeveling:
+        if not 1 <= len(advice.dragende_aannames) <= 3:
+            raise ValueError("Geef één tot drie dragende aannames")
+        for value in (advice.these, *advice.dragende_aannames, advice.tegenbewijs, advice.auteur):
+            if not 1 <= len(value) <= 2000 or any(category(c) in {"Cc", "Cs"} for c in value):
+                raise ValueError("Gebruik per tekst 1 tot 2.000 tekens zonder stuurtekens")
+        record = Aanbeveling(
+            advice.uitkomst,
+            advice.these,
+            advice.dragende_aannames,
+            advice.tegenbewijs,
+            advice.auteur,
+            uuid4(),
+            now,
+        )
+        self._store.add_recommendation(run_id, record)
+        return record
+
+    def decide(self, run_id: UUID, decision: BeslissingInput, now: datetime) -> Beslissing:
+        if (
+            not decision.reden.strip()
+            or "\x00" in decision.reden
+            or any(category(c) == "Cs" for c in decision.reden)
+        ):
+            raise ValueError("Geef een geldige reden voor de beslissing")
+        record = Beslissing(
+            decision.keuze,
+            decision.reden,
+            decision.aanbeveling_id,
+            uuid4(),
+            now,
+        )
+        self._store.add_decision(run_id, record)
+        return record
+
+    def recommendations(self, run_id: UUID) -> tuple[Aanbeveling, ...]:
+        return self._store.recommendations(run_id)
+
+    def decisions(self, run_id: UUID) -> tuple[Beslissing, ...]:
+        return self._store.decisions(run_id)
+
+    def latest_outcomes(self, run_ids: tuple[UUID, ...]) -> dict[UUID, Uitkomst]:
+        return self._store.latest_outcomes(run_ids)
+
+    def latest_choices(self, run_ids: tuple[UUID, ...]) -> dict[UUID, Keuze]:
+        return self._store.latest_choices(run_ids)
+
+    def delete_analysis_records(self, security_id: UUID) -> None:
+        self._store.delete_analysis_records(security_id)

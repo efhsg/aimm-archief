@@ -36,6 +36,7 @@ _NOW = "2026-11-15T12:00:00+00:00"
 
 # Per tabel de rijen van het dossier (:s aandeel, :c onderneming, :l noteringen). Elke tabel
 # in de drie schema's staat hier; een nieuwe tabel laat de test falen tot ze erbij staat.
+_RUNS = "SELECT id FROM analytics.runs WHERE security_id = :s"
 _DOCS = "SELECT id FROM evidence.documents WHERE security_id = :s"
 _OF_DOSSIER = {
     "securities.companies": "id = :c",
@@ -67,6 +68,9 @@ _OF_DOSSIER = {
         "choice_id IN (SELECT id FROM evidence.choices WHERE company_id = :c)"
     ),
     "evidence.snapshots": "company_id = :c",
+    "analytics.runs": "security_id = :s",
+    "equity_intelligence.recommendations": f"run_id IN ({_RUNS})",
+    "equity_intelligence.decisions": f"run_id IN ({_RUNS})",
     "equity_intelligence.notes": "security_id = :s",
     "securities.dossier_deletions": "security_id = :s",  # na elke commit leeg
 }
@@ -192,6 +196,18 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
              snapshot_values, completeness, recorded_at)
         VALUES (gen_random_uuid(), :company, '2026-11-15', 1, 'onvolledig', repeat('c', 64),
                 '[]', '{}', :now);
+        INSERT INTO analytics.runs
+            (id, security_id, snapshot_id, assumptions, resolved_input, output,
+             calculation_version, contract_version, input_hash, recorded_at)
+        SELECT :run, :security, id, '{}', '{}', '{}', 1, '1.0', 'proef', :now
+            FROM evidence.snapshots WHERE company_id = :company;
+        INSERT INTO equity_intelligence.recommendations
+            (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur)
+        VALUES (:advice, :run, :now, 'HOUDEN', 'Proefthese', ARRAY['Proefaanname'],
+                'Proeftegenbewijs', 'Proef');
+        INSERT INTO equity_intelligence.decisions
+            (id, run_id, tijdstip, keuze, reden, aanbeveling_id)
+        VALUES (gen_random_uuid(), :run, :now, 'HOUDEN', 'Proefreden', :advice);
         INSERT INTO equity_intelligence.notes
             (id, security_id, title, content, schema_version, revision, search_text,
              created_at, updated_at)
@@ -202,6 +218,8 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
         VALUES (gen_random_uuid(), :security, 'gereed', :now, :now, 'codex',
                 '[{"url": "https://example.org/jv", "period": "2025", "outcome": "toegevoegd"}]');
         """,
+        run=uuid4(),
+        advice=uuid4(),
         eod=eod,
         esef=esef,
         listing=listing,
@@ -218,14 +236,15 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
 
 
 def _dump(url: str) -> dict[str, set[str]]:
-    """Elke rij van elke tabel in de drie schema's, als JSON-tekst."""
+    """Elke rij van elke tabel in de dossierschema's, als JSON-tekst."""
     engine = create_engine(url, hide_parameters=True)
     try:
         with engine.connect() as connection:
             tables = connection.execute(
                 text(
                     "SELECT table_schema || '.' || table_name FROM information_schema.tables "
-                    "WHERE table_schema IN ('securities', 'evidence', 'equity_intelligence') "
+                    "WHERE table_schema IN "
+                    "('securities', 'evidence', 'equity_intelligence', 'analytics') "
                     "AND table_type = 'BASE TABLE'"
                 )
             ).scalars()
@@ -475,7 +494,7 @@ def test_the_database_functions_only_delete_a_whole_dossier_together(
     def refused(*steps: tuple[str, Mapping[str, object]], immediate: bool = False) -> None:
         with pytest.raises(ProgrammingError) as error, engine.begin() as connection:
             if immediate:
-                connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+                connection.execute(text("SET CONSTRAINTS securities.whole_dossier IMMEDIATE"))
             for statement, params in steps:
                 connection.execute(text(statement), params)
         assert "heel dossier" in str(error.value)
@@ -504,10 +523,22 @@ def test_the_database_functions_only_delete_a_whole_dossier_together(
         ]
         for scope in wrong:
             refused(securities, (_EVIDENCE_FN, scope))
-        # Securities in een eigen transactie (twee losse transacties; Evidence los weigert
-        # hierboven al), of Evidence voor één van twee gewiste aandelen: de commit faalt.
-        refused(securities)
-        refused(securities, (_SECURITIES_FN, {"s": asml.id}), (_EVIDENCE_FN, whole))
+        records = "SELECT equity_intelligence.delete_analysis_records(:s)"
+        runs = "SELECT analytics.delete_dossier(:s)"
+        ahold_scope = {"s": ahold.id}
+        asml_scope = {"s": asml.id}
+        refused(securities, (records, asml_scope))
+        # Ruim ook de runs op, zodat bij commit de onvolledige toestemming de fout bepaalt.
+        refused(securities, (records, ahold_scope), (runs, ahold_scope))
+        refused(
+            securities,
+            (_SECURITIES_FN, asml_scope),
+            (records, ahold_scope),
+            (runs, ahold_scope),
+            (records, asml_scope),
+            (runs, asml_scope),
+            (_EVIDENCE_FN, whole),
+        )
         # Een zelf ingevoegde toestemming kan aimm_app niet maken.
         with (
             pytest.raises(ProgrammingError, match="permission denied"),
@@ -542,6 +573,8 @@ def test_the_database_functions_only_delete_a_whole_dossier_together(
         # Samen, met precies de scope, in één transactie: het dossier verdwijnt.
         with engine.begin() as connection:
             connection.execute(text(_SECURITIES_FN), {"s": ahold.id})
+            connection.execute(text(records), ahold_scope)
+            connection.execute(text(runs), ahold_scope)
             connection.execute(text(_EVIDENCE_FN), whole)
     finally:
         engine.dispose()

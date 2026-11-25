@@ -1080,9 +1080,15 @@ export async function getSnapshot(securityId: string, snapshotId: string, signal
 
 export type AnalysisSummary = components["schemas"]["AnalyseSamenvatting"];
 export type Analysis = components["schemas"]["Analyse"];
+export type DecisionInput = components["schemas"]["DecisionRequest"];
+export type Decision = components["schemas"]["Beslissing"];
 
 function analysesPath(securityId: string): string {
   return `${securityPath(securityId)}/analyses`;
+}
+
+function analysisPath(securityId: string, runId: string): string {
+  return `${analysesPath(securityId)}/${encodeURIComponent(runId)}`;
 }
 
 function parseAnalysisSummary(value: unknown): AnalysisSummary {
@@ -1096,6 +1102,8 @@ function parseAnalysisSummary(value: unknown): AnalysisSummary {
   nullableText(item.valuta);
   nullableText(item.verkoopmethode);
   text(item.q_bij_p0);
+  nullableText(item.uitkomst);
+  nullableText(item.keuze);
   record(item.koopgrens);
   record(item.irr);
   if (typeof item.nummer !== "number" || !Array.isArray(item.gewijzigde_aannames)) throw unexpected();
@@ -1107,13 +1115,38 @@ export async function listAnalyses(securityId: string, signal: AbortSignal): Pro
 }
 
 export async function getAnalysis(securityId: string, runId: string, signal: AbortSignal): Promise<Analysis> {
-  const detail = record(await requestJson(`${analysesPath(securityId)}/${encodeURIComponent(runId)}`, signal));
+  const detail = record(await requestJson(analysisPath(securityId, runId), signal));
   parseAnalysisSummary(detail.samenvatting);
   record(detail.omgekeerde_toets);
   record(detail.multiples);
   if (!Array.isArray(detail.scenarios) || !Array.isArray(detail.invoerverschillen) ||
       !Array.isArray(detail.effect)) throw unexpected();
+  list(detail.aanbevelingen, (value) => {
+    const item = record(value);
+    text(item.id);
+    text(item.tijdstip);
+    text(item.uitkomst);
+    text(item.these);
+    list(item.dragende_aannames, text);
+    text(item.tegenbewijs);
+    text(item.auteur);
+  });
+  list(detail.beslissingen, parseDecision);
   return detail as Analysis;
+}
+
+function parseDecision(value: unknown): Decision {
+  const item = record(value);
+  text(item.id);
+  text(item.tijdstip);
+  text(item.keuze);
+  text(item.reden);
+  nullableText(item.aanbeveling_id);
+  return item as Decision;
+}
+
+export async function saveDecision(securityId: string, runId: string, body: DecisionInput, signal: AbortSignal): Promise<Decision> {
+  return parseDecision(await requestJson(`${analysisPath(securityId, runId)}/decisions`, signal, { method: "POST", body }));
 }
 
 // --- Notities (F2.2) ---------------------------------------------------------------------

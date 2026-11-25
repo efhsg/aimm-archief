@@ -11,7 +11,8 @@ from pydantic import GetPydanticSchema, JsonValue, PlainSerializer
 
 from aimm.analytics.run_contracts import Document, Json, Run, Verschil
 from aimm.analytics.runs import invoerverschillen, json_waarde
-from aimm.application.use_cases import OpenDossier, analyse_multiples
+from aimm.application.use_cases import Dossier, OpenDossier, analyse_multiples
+from aimm.equity_intelligence.contracts import Aanbeveling, Beslissing, Keuze, Uitkomst
 from aimm.evidence.contracts import SnapshotSource
 
 
@@ -64,6 +65,8 @@ class AnalyseSamenvatting:
     q_bij_p0: str
     ouder_nummer: int | None
     gewijzigde_aannames: tuple[Aannamepad, ...]
+    uitkomst: Uitkomst | None
+    keuze: Keuze | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +148,8 @@ class Analyse:
     multiples: AnalyseMultiples
     invoerverschillen: tuple[Invoerverschil, ...]
     effect: tuple[VariantEffect, ...]
+    aanbevelingen: tuple[Aanbeveling, ...]
+    beslissingen: tuple[Beslissing, ...]
 
 
 def _object(waarde: Json) -> Document:
@@ -246,8 +251,25 @@ def _valuta(run: Run) -> str | None:
     return valuta if isinstance(valuta, str) else None
 
 
+def q_status(koopgrens: Document, p0: Decimal) -> str:
+    status = str(koopgrens["status"])
+    if status == "bruikbaar":
+        return "q gehaald" if _getal(koopgrens["waarde"]) >= p0 else "q niet gehaald"
+    return status
+
+
+def koopstatus(run: Run) -> str:
+    waarden = _object(run.opgeloste_invoer["waarden"])
+    grens = _object(run.uitvoer["gewogen"])["koopgrens"]
+    return q_status(_koopgrens(grens), _getal(waarden["p0"]))
+
+
 def _samenvatting(
-    run: Run, nummers: dict[UUID, int], verschillen: tuple[Invoerverschil, ...]
+    run: Run,
+    nummers: dict[UUID, int],
+    verschillen: tuple[Invoerverschil, ...],
+    uitkomst: Uitkomst | None,
+    keuze: Keuze | None,
 ) -> AnalyseSamenvatting:
     waarden = _object(run.opgeloste_invoer["waarden"])
     koersdag = _object(waarden["peildatum"])
@@ -255,9 +277,6 @@ def _samenvatting(
     gewogen = _object(run.uitvoer["gewogen"])
     koopgrens = _koopgrens(gewogen["koopgrens"])
     p0 = _getal(waarden["p0"])
-    q_bij_p0 = str(koopgrens["status"])
-    if q_bij_p0 == "bruikbaar":
-        q_bij_p0 = "q gehaald" if _getal(koopgrens["waarde"]) >= p0 else "q niet gehaald"
     soorten = {_verkoopsoort(scenario) for scenario in _scenarios(run)}
     aannames = dict.fromkeys(
         Aannamepad(v.aannamepad.scenario, v.aannamepad.aanname, None) for v in verschillen
@@ -274,9 +293,11 @@ def _samenvatting(
         next(iter(soorten)) if len(soorten) == 1 else "gemengd",
         koopgrens,
         _object(gewogen["irr"]),
-        q_bij_p0,
+        q_status(koopgrens, p0),
         nummers.get(run.ouder_id) if run.ouder_id is not None else None,
         tuple(aannames),
+        uitkomst,
+        keuze,
     )
 
 
@@ -335,22 +356,37 @@ def analyses(open_dossier: OpenDossier, effect_id: UUID) -> tuple[AnalyseSamenva
         runs = dossier.analytics.voor_effect(effect_id)
         nummers = _nummers(runs)
         per_id = {run.id: run for run in runs}
+        run_ids = tuple(per_id)
+        uitkomsten = dossier.equity_intelligence.latest_outcomes(run_ids)
+        keuzes = dossier.equity_intelligence.latest_choices(run_ids)
         return tuple(
-            _samenvatting(run, nummers, _verschillen(per_id[run.ouder_id], run))
-            if run.ouder_id is not None
-            else _samenvatting(run, nummers, ())
+            _samenvatting(
+                run,
+                nummers,
+                _verschillen(per_id.get(run.ouder_id) if run.ouder_id else None, run),
+                uitkomsten.get(run.id),
+                keuzes.get(run.id),
+            )
             for run in runs
         )
 
 
+def dossier_run(dossier: Dossier, run_id: UUID, effect_id: UUID | None = None) -> Run:
+    try:
+        run = dossier.analytics.toon(run_id)
+    except ValueError as error:
+        raise AnalysisNotFoundError(str(error)) from error
+    if effect_id is not None and effect_id != run.effect_id:
+        raise AnalysisNotFoundError(f"Run {run_id} bestaat niet bij dit effect")
+    return run
+
+
 def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None = None) -> Analyse:
     with open_dossier() as dossier:
-        try:
-            run = dossier.analytics.toon(run_id)
-        except ValueError as error:
-            raise AnalysisNotFoundError(str(error)) from error
-        if effect_id is not None and effect_id != run.effect_id:
-            raise AnalysisNotFoundError(f"Run {run_id} bestaat niet bij dit effect")
+        run = dossier_run(dossier, run_id, effect_id)
+        # Lees beslissingen eerst: elk zichtbaar advies-ID moet ook in het vervolgresultaat staan.
+        beslissingen = dossier.equity_intelligence.decisions(run_id) if effect_id else ()
+        aanbevelingen = dossier.equity_intelligence.recommendations(run_id) if effect_id else ()
         vergelijking = analyse_multiples(dossier, run)
         nummers = _nummers(dossier.analytics.voor_effect(run.effect_id))
         ouder = None if run.ouder_id is None else dossier.analytics.toon(run.ouder_id)
@@ -365,7 +401,13 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
     maten = {s.multiplemaat for s in scenarios if s.multiplemaat is not None and s.rol != stressrol}
     gewogen = _optioneel(uitvoer.get("gewogen_omslagmultiple"))
     return Analyse(
-        samenvatting=_samenvatting(run, nummers, verschillen),
+        samenvatting=_samenvatting(
+            run,
+            nummers,
+            verschillen,
+            aanbevelingen[0].uitkomst if aanbevelingen else None,
+            beslissingen[0].keuze if beslissingen else None,
+        ),
         effect_id=run.effect_id,
         snapshot_id=run.snapshot_id,
         ouder_id=run.ouder_id,
@@ -410,4 +452,6 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         ),
         invoerverschillen=verschillen,
         effect=() if ouder is None else _variant_effect(ouder, run),
+        aanbevelingen=aanbevelingen,
+        beslissingen=beslissingen,
     )

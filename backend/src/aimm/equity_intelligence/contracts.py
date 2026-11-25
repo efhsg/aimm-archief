@@ -8,6 +8,7 @@ lezen van Evidence en staat niet in de notitie.
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 # De versie van het inhoudsschema hieronder (toegestane nodes, marks en attributen).
@@ -123,3 +124,39 @@ class NoteRevisionConflictError(Exception):
     def __init__(self, current_revision: int) -> None:
         super().__init__(f"De opgeslagen revisie is {current_revision}")
         self.current_revision = current_revision
+
+
+type Uitkomst = Literal["KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN", "ONVOLDOENDE BASIS"]
+type Keuze = Literal["KOPEN", "NIET KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN"]
+
+
+@dataclass(frozen=True, slots=True)
+class AanbevelingInput:
+    uitkomst: Uitkomst
+    these: str
+    dragende_aannames: tuple[str, ...]
+    tegenbewijs: str
+    auteur: str
+
+
+@dataclass(frozen=True, slots=True)
+class Aanbeveling(AanbevelingInput):
+    id: UUID
+    tijdstip: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class BeslissingInput:
+    keuze: Keuze
+    reden: str
+    aanbeveling_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class Beslissing(BeslissingInput):
+    id: UUID
+    tijdstip: datetime
+
+
+class AnalysisRecordNotFoundError(ValueError):
+    """De run of de gekoppelde aanbeveling bij die run bestaat niet."""
