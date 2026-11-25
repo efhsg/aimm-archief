@@ -2,12 +2,12 @@
 
 **Doel** — Rekenversie 4 levert alle financiële waarden en toetsuitkomsten voor de vijf tekenpaden van
 `report7_pdf.render` (schema 8), zodat R2 zonder financiële berekeningen rendert.
-**Vereiste kwaliteit** — Hergebruik AIMM-berekeningen. Evenaar de skill bij gelijke invoer binnen [A.13-tolerantie](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles).
+**Vereiste kwaliteit** — Hergebruik AIMM-berekeningen. Evenaar de skill bij gelijke invoer binnen [A.13-tolerantie](../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles).
 **Bron** — `aandeel` 3.57.2, `/projects/aim/aandeel-report-handoff` (buiten Git, `SHA256SUMS`).
 
 ## Resultaat
 
-1. **Run-uitvoer.** Bewaar [financiële R2-uitkomsten](../r2-rapport/spec.md#resultaat), ook grensafstanden en afleidingen uit
+1. **Run-uitvoer.** Bewaar [financiële R2-uitkomsten](../../r2-rapport/spec.md#resultaat), ook grensafstanden en afleidingen uit
    snapshothistorie, als waarde of status met reden. Horizon-IRR volgt uitsluitend uit gewogen kasstromen en verkoop.
    Bruto uitkeringsrendement = dividend per aandeel / koers + bruto jaarinkoop / beurswaarde. Bewaar per component
    periode, bron en grondslag (gerealiseerd of aangekondigd). Vereis positieve delers, niet-negatieve uitkeringen en passende
@@ -18,11 +18,11 @@
    (A.13, `atol = 1e−9`) vanaf q KOPEN, vanaf houdgrens HOUDEN, anders VERKOPEN. Zone, Analyse en koopadviestoelating delen de
    opgeslagen v4-q-toets met A.10-blokkades, ook bij uitgeschakelde houdgrens. Oudere runs behouden blokkades en toetsen
    K(q) ≥ P0 exact bij bruikbare K(q). Bewaar gewogen IRR en zone per getoonde A.11-gevoeligheid.
-3. **Beslisprofiel.** Analytics migreert één profiel volgens [Erwin besluit 2](../../../project/opdrachten/ui-ux-na-mvp.md#besluiten-van-erwin-25-november-2026).
-   Beheer → **Persoonlijke normen** gebruikt GET en PUT op `/api/v1/beslisprofiel` volgens het [schrijfcontract](../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b).
+3. **Beslisprofiel.** Analytics migreert één profiel volgens [Erwin besluit 2](../../../../project/opdrachten/ui-ux-na-mvp.md#besluiten-van-erwin-25-november-2026).
+   Beheer → **Persoonlijke normen** gebruikt GET en PUT op `/api/v1/beslisprofiel` volgens het [schrijfcontract](../../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b).
    PUT geeft 422 buiten (0, 1] of bij houdgrens > q. Weglating erft het actuele profiel (‘beslisprofiel’), ook na expliciete invoer.
    Expliciete variantwijziging vereist een reden. `houdgrens: null` schakelt uit. Opgeloste houdgrens buiten [0, q] geeft veldreden
-   zonder opslag. [Runidentiteit](../.archive/07-runopslag/spec.md#resultaat) omvat opgeloste normen. Bij gewijzigde q of houdgrens
+   zonder opslag. [Runidentiteit](../07-runopslag/spec.md#resultaat) omvat opgeloste normen. Bij gewijzigde q of houdgrens
    toont Analyse zones met opgeslagen ouder- en variantnormen, beide op variantkasstromen en -blokkades (Resultaat 2).
    Ontbrekend ouderveld geeft aan ouderzijde de versiemelding (Resultaat 5).
 4. **Alternatieven (p. 5).** Bewaar brongebonden analistinvoer (aannamebestand, inclusief CAPM-eis) vóór kosten en belasting,
@@ -33,9 +33,9 @@
    Vergelijk model-IRR en historie beschrijvend, bij valutaverschil uitsluitend als context met reden. Ontbrekende of
    onbruikbare invoer geeft ‘niet van toepassing’ met reden.
 5. **Weergave.** V4 toont houdgrens, K(houdgrens) en zone in `toon` en Analyse. V3 toont in Analyse per nieuw veld
-   [‘niet in deze versie’](../.archive/18-analysescherm/spec.md#resultaat). Volg de [UI-regels](../../../.claude/rules/ui.md) voor Beheer en Analyse.
+   [‘niet in deze versie’](../18-analysescherm/spec.md#resultaat). Volg de [UI-regels](../../../../.claude/rules/ui.md) voor Beheer en Analyse.
 6. **Bijlage A.** Herstel houdgrens en modelzone in A.10, A.13, A.14 en geraakte verwijzingen. Gebruik in A.10 en de
-   [statustabel](../../../project/aimm_mvp.md#statustabel) dezelfde gewogen prijsregel voor q en houdgrens. Schrap in A.10
+   [statustabel](../../../../project/aimm_mvp.md#statustabel) dezelfde gewogen prijsregel voor q en houdgrens. Schrap in A.10
    de vervallen minimumformule. Leg per nieuwe regel ‘Geldig · alleen skill’, skillfunctie, toepassingsgrens en tolerantie vast.
 
 ## Meetbare acceptatie
@@ -98,6 +98,6 @@ Beheer → Persoonlijke normen en de gemelde run met de scriptuitvoer.
 
 ## Buiten deze opdracht
 
-PDF, rapportmodule, adapter naar schema 8 en inhoudelijke adviesonderbouwing vallen onder [R2](../r2-rapport/spec.md).
+PDF, rapportmodule, adapter naar schema 8 en inhoudelijke adviesonderbouwing vallen onder [R2](../../r2-rapport/spec.md).
 Bij gelijke normen en een bruikbare positieve K(q) toont de R2-koersgrafiek die exacte theoretische prijsgrens.
 De voorpagina onderscheidt die grens zichtbaar van de opgeslagen actuele modelzone.

@@ -28,7 +28,7 @@ de skill `aandeel` (overdrachtspakket in `/opt/dev/aim/aandeel-report-handoff`, 
 
 | Spec | Resultaat | Na |
 |---|---|---|
-| [R1 Rekenregels uit de skill](../../.ai/features/r1-rekenregels-skill/spec.md) | Rekenversie 4 levert alle getallen van het rapport, met houdgrens en zone in `toon` en Analyse; normen instelbaar in Beheer. | — |
+| [R1 Rekenregels uit de skill](../../.ai/features/.archive/r1-rekenregels-skill/spec.md) | Rekenversie 4 levert alle getallen van het rapport, met houdgrens en zone in `toon` en Analyse; normen instelbaar in Beheer. | — |
 | [R2 Rapport zoals de skill](../../.ai/features/r2-rapport/spec.md) | Knop Rapport in Analyse levert de PDF van vijf pagina's; de agent levert de teksten bij de aanbeveling. | R1 |
 | A1 Alles importeren | Eén knop in stap 2 van Inrichten importeert alle datasets en ESEF. | — |
 | A2 Inrichten doorzetten | AIMM stelt de boekjaarkalender voor en maakt het snapshot; stopt alleen bij een keuze. | A1 |

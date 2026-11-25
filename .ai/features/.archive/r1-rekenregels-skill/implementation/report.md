@@ -19,7 +19,7 @@ Gebouwd vanuit `ffdd5687700f4cc5264d69946a3a36f441069234`. Het bevroren
 | 3 · Beslisprofiel | `test_beslisprofiel_http` las de migratiewaarden 10%, 5%, 4% en 10% via GET. Een geldige PUT met q 8% en `houdgrens: null` bleef na GET staan. 401, 403, 415 en beide 422-gevallen behielden het profiel. `test_profielwijziging_en_variant` controleert herkomst `beslisprofiel` bij weglating van eerder expliciete q, verplichte reden bij expliciete wijziging, afwijzing bij een ongeldige opgeloste houdgrens en run-ID bij herhaling. Op de gedaalde variantkasstromen gaf het oude profiel HOUDEN en het nieuwe KOPEN. De ouder bleef bytegelijk. `test_snapshotkeuze_en_ontbrekende_verwijzingen` herhaalde de doelrun met afwijkende latere snapshothistorie en gewijzigd profiel. De opgeslagen alternatieven en normen leidden tot nul verschillen. |
 | 4 · Alternatieven | `decision.alternatieven` bewaart maatstaf, valuta, bron, peildatum en de grondslag vóór kosten en belastingen. De vergelijkingsproef op de skillfixture gaf bij H = 3 precies 38 overlappende USD-vensters over 1985–2024. De EUR-vergelijking had status ‘context’ met reden. Min/max, gemiddelde, p10/p90 en verliesfrequentie sloten aan. `test_historie_met_nul_en_totaalverlies` controleert nul, −100%, korte reeks, afgesloten jaren, bron en toepasselijkheid van percentielen. De proef controleerde 3%, nul en −1% geldige rente en onbruikbare bron, peildatum, looptijd en valuta. |
 | 5 · Weergave | V4-`toon` en Analyse tonen houdgrens, K(houdgrens) en modelzone met waarde of status. `test_analyses_per_effect` controleert drie v3-versiemeldingen, behoud van de runs, de exacte q-grens en nul webverbindingen. `test_advies_en_beslissing_per_run` gebruikt dezelfde exacte v3-grens voor advies. De v3-`toon`-proef vergeleek 6.598 bytes met de formatter en leesprojectie uit de broncommit. Beide hadden SHA-256 `f57e7e80af1f45724f8f0b7cbea481c7ab69431f1338a94b0c8c065f42417729`. V3-`herhaal` gaf de versieweigering. |
-| 6 · Bijlage A | [Bijlage A](../../../../project/aimm_mvp.md#a10-persoonlijke-koopgrens-en-beslislogica) en de [statustabel](../../../../project/aimm_mvp.md#statustabel) gebruiken dezelfde gewogen regel (K(r) = Σ_s w_s K_s(r)) voor q en houdgrens. A.13 vermeldt per regel de skillfunctie, toepassingsgrens en tolerantie. A.14 noemt de opgeloste normen en modelzone. De formulecontrole en de grensproeven gebruiken geen afgeronde getallen. |
+| 6 · Bijlage A | [Bijlage A](../../../../../project/aimm_mvp.md#a10-persoonlijke-koopgrens-en-beslislogica) en de [statustabel](../../../../../project/aimm_mvp.md#statustabel) gebruiken dezelfde gewogen regel (K(r) = Σ_s w_s K_s(r)) voor q en houdgrens. A.13 vermeldt per regel de skillfunctie, toepassingsgrens en tolerantie. A.14 noemt de opgeloste normen en modelzone. De formulecontrole en de grensproeven gebruiken geen afgeronde getallen. |
 
 ## Koppeling met de skill
 
@@ -119,7 +119,7 @@ De live Ahold-acceptatie heeft geen uitvoeringsbewijs voor dit herstel.
 
 ## Herstel van R2-F2
 
-De regel **Waarderingscurve** in [A.13](../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles)
+De regel **Waarderingscurve** in [A.13](../../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles)
 legt voor Resultaat 6 de status ‘Geldig · alleen skill’, `belief_results.derive_curve`
 en het inclusieve bereik van de schaalfactor 0,05 tot 10 vast. De factor schaalt per
 scenario de operationele verkoopwaarde per aandeel op H. A.13 geldt voor de ongeronde
@@ -128,3 +128,55 @@ getallen en vereist exacte aansluiting voor aantallen en statussen.
 De [bestaande Ahold-vergelijking bij R1-F1](#herstel-van-r1-f1-r1-f2-r1-f4-en-r1-f5)
 gaf in `artifacts/r1/herstel-skillvergelijking.log` 29 curvepunten aan beide kanten.
 De multiples, factoren, ankers en IRR’s sloten aan binnen de A.13-toleranties.
+
+<!-- promptmanager-loop-run-trace run=201 -->
+## Runspoor looprun #201
+
+Dit runspoor vat het opgeslagen bewijs van looprun #201 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 201
+- Keten: `Implementation loop`
+- Branch: `delivery/run-201-r1-rekenregels-skill` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `48cf9892a9f8`, spec `fd1fb9f7e30f`
+
+### Release
+
+- Releasecommit: `a27fd86a1ad4`
+- Mergecommit: `f817f4858f27`
+- Gedeployde commit: `f817f4858f27`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `48cf9892a9f8`, spec `fd1fb9f7e30f`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `48cf9892a9f8`, spec `fd1fb9f7e30f`
+- Eerdere controlerondes: 2
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `0cfb2f12c4cc`, spec `fd1fb9f7e30f`, bevindingen: 5
+  - hoog: Resultaat 1 vereist opgeslagen financiële waarden voor alle vijf tekenpaden, maar voor Ahold ontbreken de rendementspunten van 'confidence\_page.valuation\_view.curve' (bij 12× is de IRR 0,023155286045140264) en statusredenen voor die punten, waardoor R2 de waarderingsgrafiek alleen kan vullen door o…
+  - hoog: Resultaat 4 begrenst alternatieven op de analysepeildatum, maar met een P0-datum van 2 november en een snapshot van 4 november accepteert de run een rentepeildatum van 3 november doordat hij de snapshotdatum gebruikt.
+  - hoog: Bij een geldige handmatige P0 voor een aandeel met één EUR-notering ontbreekt de koersvaluta in de P0-herkomst, waardoor gedocumenteerd EUR-dividend en EUR-nulinkoop als onbruikbaar worden opgeslagen en het totaal uit Resultaat 1 en acceptatiepunt 1 ontbreekt.
+  - hoog: Resultaat 1 vereist periode, bron en grondslag per component in de run-uitvoer, maar bij het voorgeschreven faalgeval met dividendbedrag −1 verliest de dividenduitvoer ook de aangeleverde periode FY2025, bron 2 en grondslag ‘gerealiseerd’.
+  - hoog: Resultaat 4 vereist voor risicovrije rente een looptijd H, maar de EUR-voorbeeldrente van 3% blijft ‘bruikbaar’ wanneer de vervaldatum ontbreekt en 'holding\_basis' verkoop vóór afloop aangeeft, zolang de ingestelde vergelijkingshorizon gelijk is aan H.
+  - Tegelijk met de controles (item #2957): controles red in 197 s, review in 168 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `83bc450f5c55`, spec `fd1fb9f7e30f`, bevindingen: 2
+  - hoog: Bij de kredietlacune uit acceptatiepunt 2 bewaart de waarderingscurve met H=1, koers €100, verkoop €111, maatstaf 10 en nulbruggen de q- en houdomslag van 11× en 10,5× als ‘bruikbaar’ zonder reden, waardoor deze normtoetsen de A.10-blokkade uit Resultaat 2 omzeilen.
+  - middel: Voor de nieuwe waarderingscurve die bij Ahold 29 IRR-punten opslaat, mist A.13 de vermelding ‘Geldig · alleen skill’, de functie 'belief\_results.derive\_curve' en de toepassingsgrens van schaalfactor 0,05 tot 10 die Resultaat 6 per nieuwe regel vereist.
+  - Tegelijk met de controles (item #2964): controles green in 183 s, review in 146 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `48cf9892a9f8`, spec `fd1fb9f7e30f`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #2971): controles green in 178 s, review in 25 s
+
+### Acceptatieproeven
+
+- Versie `a27fd86a1ad4`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-25 23:25:24: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
