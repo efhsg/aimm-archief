@@ -469,7 +469,7 @@ function UnknownRun({ name }: { name: string }) {
 
 function AnalysisRequest({ securityId, name, runId, runs, reselection, onLocked, onSaved }: {
   securityId: string; name: string; runId: string; runs: AnalysisSummary[]; reselection: number; onLocked: () => void;
-  onSaved: (runId: string, decision: Decision) => void;
+  onSaved: () => void;
 }) {
   const [detail, setDetail] = useState<State<Analysis>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -495,7 +495,7 @@ function AnalysisRequest({ securityId, name, runId, runs, reselection, onLocked,
         ...data, beslissingen: [decision, ...data.beslissingen],
         samenvatting: { ...data.samenvatting, keuze: decision.keuze },
       } });
-      onSaved(runId, decision);
+      onSaved();
     }} />;
   if (detail.failure instanceof ApiError && detail.failure.status === 404) return <UnknownRun name={name} />;
   return <LoadError onRetry={() => { setDetail(null); setAttempt((value) => value + 1); }}>
@@ -530,9 +530,7 @@ export function SecurityAnalyses({ securityId, name, runId, reselection, onLocke
     <AnalysisList runs={runs.data} selected={runId} />
     {runId && (selected ? <AnalysisRequest key={runId} securityId={securityId} name={name} runId={runId}
       runs={runs.data} reselection={reselection} onLocked={onLocked}
-      onSaved={(id, decision) => setRuns((current) => current && "data" in current ? {
-        data: current.data.map((run) => run.id === id ? { ...run, keuze: decision.keuze } : run),
-      } : current)} /> :
+      onSaved={() => setAttempt((value) => value + 1)} /> :
       <UnknownRun name={name} />)}
   </section>;
 }
