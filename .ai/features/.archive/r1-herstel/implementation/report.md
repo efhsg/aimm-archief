@@ -18,7 +18,7 @@ Gebouwd vanuit `785cad52f5498451b8a46b56c2bfcdfd83cd9275`. Het bevroren
 | 3 · Namen | `gewicht_verliesscenarios` vervangt `modelverlieskans` en `modelverdeling.gewogen_irr` vervangt `modelverdeling.mean`. `test_hernoemde_modelverdeling` toetst dat de oude sleutels ontbreken en de waarden gelijk blijven. |
 | 4 · Analyse | De leesprojectie levert `uitkeringsrendement` en `gevoeligheden`. Bij v3 krijgen beide de status ‘niet in deze versie’. Analyse toont ‘Netto uitkeringsrendement’ (v5) met jaarperiode en grondslag, en ‘Bruto uitkeringsrendement’ (v4), telkens als percentage of als status met reden. Onder Modelzone staat de tabel ‘Modelzone per gevoeligheid’ met naam, gewogen IRR en modelzone. De markering ‘andere zone’ verschijnt alleen als beide zonelabels ingevuld zijn en verschillen. De OpenAPI-typen zijn opnieuw gegenereerd. In een browser is dit niet bekeken. Wel gaf de kernproef `proef_acceptatie.py` centraal KOPEN, ‘Hogere koopnorm’ HOUDEN en een gevoeligheid met status ‘geblokkeerd’ en de opgeslagen reden. |
 | 5 · Versie | `CALCULATION_VERSION = 5`. `test_v4_run_blijft_leesbaar_en_herhaal_weigert` maakt een v4-run met de oude sleutels. GET leest die run, de rij blijft bytegelijk en `herhaal` geeft de versieweigering. `test_snapshotkeuze_en_ontbrekende_verwijzingen` herhaalt een v5-run met nul verschillen. |
-| 6 · Bijlage A | [A.13](../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles) bevat een tabel voor rekenversie 5. Daarin staan de drie regels met ‘Geldig · afwijking van skill’, reden, toepassingsgrens en tolerantie. |
+| 6 · Bijlage A | [A.13](../../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles) bevat een tabel voor rekenversie 5. Daarin staan de drie regels met ‘Geldig · afwijking van skill’, reden, toepassingsgrens en tolerantie. |
 
 **Meetbare acceptatie 3.** `vergelijk_v4_v5.py` rekent dezelfde v4-proefinvoer (H = 3) door met
 de broncommit en met deze werkboom. Daarna vergelijkt het alle gedeelde paden binnen A.13. De
@@ -148,3 +148,58 @@ herstel raakt alleen de uitgifte- en periodecontrole van rekenversie 5.
 
 Nog open: de volledige integratiesuite, de live acceptatie en een browsercontrole van
 Analyse op 375 en 1280 px.
+
+<!-- promptmanager-loop-run-trace run=202 -->
+## Runspoor looprun #202
+
+Dit runspoor vat het opgeslagen bewijs van looprun #202 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 202
+- Keten: `Implementation loop`
+- Branch: `delivery/run-202-r1-herstel` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `a411330db659`, spec `305c84147e8b`
+
+### Release
+
+- Releasecommit: `a8aab89137e3`
+- Mergecommit: `2a0491bba33b`
+- Gedeployde commit: `2a0491bba33b`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `a411330db659`, spec `305c84147e8b`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `a411330db659`, spec `305c84147e8b`
+- Eerdere controlerondes: 3
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `827706d5a105`, spec `305c84147e8b`, bevindingen: 5
+  - hoog: Resultaat 1 vereist een jaarperiode, maar met drie gerealiseerde bedragen voor 2026-Q3 slaat de berekening 0,07 als bruikbaar totaal op en toont Analyse het kwartaal als jaarperiode.
+  - hoog: Dezelfde gedocumenteerde levering van twee aandelen à €50 wordt bij twee regels met dezelfde transactie-ID dubbel geteld, waardoor het totaal van acceptatie 1 op 0,06 uitkomt waar de specificatie exact 0,07 vereist.
+  - hoog: Voor een EUR-aandeel met een handmatig vastgelegde P0 van €100 levert de geldige proefinvoer van acceptatie 1 een leeg totaal op, doordat de ondersteunde handmatige koersinvoer nooit een valuta doorgeeft.
+  - hoog: De vervangende v5-tests laten bestaande controles voor een ontbrekende grondslag, een negatief dividend, USD-inkoop bij een EUR-koers en een beurswaarde van nul vervallen, terwijl Resultaat 1 voor onbruikbare invoer een status en reden blijft vereisen.
+  - hoog: De HTTP-acceptatiecontrole slaagt ook als de HOUDEN-gevoeligheid de status ‘geblokkeerd’ met een financieringsreden heeft en de IRR van de tweede gevoeligheid ontbreekt, terwijl de acceptatietest beide gevoeligheden met hun status en reden moet toetsen.
+  - Tegelijk met de controles (item #2981): controles green in 208 s, review in 193 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `0674a1d5995f`, spec `305c84147e8b`, bevindingen: 2
+  - hoog: Resultaat 1 (specregels 18–21) vereist dezelfde jaarperiode, maar de nieuwe formaatcontrole weigert het in R1 gebruikte boekjaarlabel FY2025 en geeft bij de proefinvoer met alle drie de componenten op FY2025 een leeg totaal waar acceptatie 1 exact 0,07 vereist.
+  - hoog: Dezelfde levering van twee aandelen à €50 telt met de numeriek gelijke JSON-ID’s 42 en 42.0 dubbel, waardoor het totaal 0,06 wordt terwijl Resultaat 1 en acceptatie 1 vereisen dat de levering eenmaal telt en exact 0,07 oplevert.
+  - Tegelijk met de controles (item #2988): controles green in 208 s, review in 97 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `3924f3be56b1`, spec `305c84147e8b`, bevindingen: 1
+  - hoog: De reparatie geeft het JSON-getal 42.0 en de tekst-ID "42" dezelfde sleutel, waardoor twee afzonderlijke leveringen van elk één aandeel à €50 als tegenstrijdig worden afgewezen en het totaal leeg blijft, terwijl Resultaat 1 (specregels 13–15) beide transacties eenmaal telt en acceptatie 1 (regels 4…
+  - Tegelijk met de controles (item #2995): controles green in 197 s, review in 65 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `a411330db659`, spec `305c84147e8b`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #3002): controles green in 193 s, review in 32 s
+
+### Acceptatieproeven
+
+- Versie `a8aab89137e3`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-26 00:50:37: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

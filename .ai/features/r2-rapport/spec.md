@@ -3,7 +3,7 @@
 **Doel** — Download vanuit Analyse het vijfpagina-rapport van de skill `aandeel` voor een AIMM-run.
 **Vereiste kwaliteit** — Behoud de skillopmaak en F/M/O-legenda. De lezer kan feiten, modeluitkomsten en oordeel herleiden en ziet waarom het advies afwijkt van de modelzone.
 **Bron** — `/projects/aim/aandeel-report-handoff` (buiten Git, `SHA256SUMS`), export 3.57.2, `source/aandeel/scripts`.
-Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Vereist** — R1 en [R1-herstel](../r1-herstel/spec.md) (rekenversie 5).
+Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Vereist** — R1 en [R1-herstel](../.archive/r1-herstel/spec.md) (rekenversie 5).
 
 ## Resultaat
 

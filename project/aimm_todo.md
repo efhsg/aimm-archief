@@ -51,7 +51,7 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
 - [ ] **R1 — Rekenregels uit de skill.** Rekenversie 4, persoonlijke normen en financiële rapportuitvoer gebouwd. [Bouwverslag](../.ai/features/.archive/r1-rekenregels-skill/implementation/report.md)
-- [ ] **R1-herstel — Leesbare beslisuitkomsten.** Rekenversie 5: netto uitkeringsrendement, percentielband, namen en gevoeligheidszones in Analyse gebouwd. [Bouwverslag](../.ai/features/r1-herstel/implementation/report.md)
+- [ ] **R1-herstel — Leesbare beslisuitkomsten.** Rekenversie 5: netto uitkeringsrendement, percentielband, namen en gevoeligheidszones in Analyse gebouwd. [Bouwverslag](../.ai/features/.archive/r1-herstel/implementation/report.md)
 
 - [ ] **Beoordeling door een beleggingsexpert** (20 november 2026) — de punten met status open
   in de [beoordeling](evaluaties/beleggingsexpert.md): data-eisen naar gevoeligheid, catalogus

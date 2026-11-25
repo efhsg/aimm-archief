@@ -3,8 +3,8 @@
 **Doel** — Rekenversie 5 maakt drie opgeslagen uitkomsten van R1 economisch juist leesbaar, en Analyse toont of
 een gevoeligheid de modelzone omslaat. Dit geldt voor elk aandeel.
 **Vereiste kwaliteit** — Wijzig alleen de genoemde regels. Alle andere v4-uitkomsten blijven gelijk bij gelijke invoer
-binnen [A.13](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles), statussen exact.
-**Vereist** — [R1](../.archive/r1-rekenregels-skill/spec.md) (rekenversie 4).
+binnen [A.13](../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles), statussen exact.
+**Vereist** — [R1](../r1-rekenregels-skill/spec.md) (rekenversie 4).
 
 ## Resultaat
 
@@ -29,7 +29,7 @@ binnen [A.13](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitco
    als ‘Bruto uitkeringsrendement’. Toon het percentage of de opgeslagen status met reden. Onder Modelzone staat
    voor v4 en v5 per opgeslagen gevoeligheid de naam, gewogen IRR en modelzone, elk resultaat met eigen waarde of
    status en reden. Markeer ‘andere zone’ uitsluitend bij twee ingevulde, verschillende zonelabels. V3 houdt de
-   bestaande versiemelding. Volg de [UI-regels](../../../.claude/rules/ui.md).
+   bestaande versiemelding. Volg de [UI-regels](../../../../.claude/rules/ui.md).
 5. **Versie.** Nieuwe runs krijgen rekenversie 5. V4-runs blijven leesbaar en ongewijzigd; `herhaal` weigert ze
    met de bestaande versiemelding.
 6. **Bijlage A.** Leg in A.13 regels 1–3 vast met ‘Geldig · afwijking van skill’, reden, toepassingsgrens en
