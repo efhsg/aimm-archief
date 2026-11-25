@@ -4,7 +4,7 @@
 
 **Datum:** 22 november 2026
 
-**Status:** MVP-afbakening en bouwbasis  
+**Status:** MVP-afbakening; opgeleverd en op 25 november 2026 door Erwin geaccepteerd ([doorloop fase 6](evaluaties/fase-6-doorloop.md)), met één beperking: F3.1 zonder menselijke beoordeling  
 **Uitgangspunt:** de AIMM-definitie, de vastgelegde techstack en de ontwerpbespreking over `$aandeel`, `$waarde`, modulegrenzen en geheugen.
 
 De [statustabel van bijlage A](#statustabel) bepaalt welke financiële regels gelden

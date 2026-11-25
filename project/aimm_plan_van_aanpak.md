@@ -2,7 +2,8 @@
 
 **Datum:** 22 november 2026  
 **Versie:** 1.5  
-**Status:** Vastgelegde fasering; uitvoering en acceptatie nog te realiseren.
+**Status:** Uitgevoerd; fase 1–3 en 6 door Erwin geaccepteerd, fase 6 op 25 november 2026
+([doorloop fase 6](evaluaties/fase-6-doorloop.md)). Fase 4 en 5 staan in [Na de MVP](aimm_na_mvp.md).
 
 ## 1. Doel en gebruik
 
