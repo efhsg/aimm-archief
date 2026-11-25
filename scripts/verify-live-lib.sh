@@ -21,7 +21,7 @@ live_project() {
     [ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ] ||
         fail "--acceptatie weigert in de hoofdmap: daar draait aimm-dev"
     [ -f .env ] || fail "--acceptatie: geen .env in $root"
-    # Eerst het doel vaststellen; pas daarna komt een kopie van de .env in artifacts/.
+    # Eerst het doel vaststellen; pas daarna komt er een kopie van de .env.
     project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -n 1)
     host=$(sed -n 's/^AIMM_HOSTNAME=//p' .env | tail -n 1)
     port=$(sed -n 's/^AIMM_WEB_PORT=//p' .env | tail -n 1)
@@ -33,13 +33,22 @@ live_project() {
         aimm-dev | "${main_project:-aimm-dev}") fail "--acceptatie weigert project $project: dat is de werkinstantie van de hoofdmap" ;;
     esac
     # Alleen een project waarvan elke container uit deze worktree is gestart, zodat een
-    # gekopieerde .env van een andere worktree die niet leegt. Vergelijkt de mapnaam van het
-    # Compose-label working_dir: PromptManager start de hook mogelijk onder een ander mountpunt.
-    dirs=$(docker ps -aq --filter "label=com.docker.compose.project=$project" |
-        xargs -r docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' | sort -u)
-    [ -n "$dirs" ] || fail "--acceptatie: project $project heeft geen containers; start eerst de acceptatieomgeving"
-    other=$(printf '%s\n' "$dirs" | while IFS= read -r dir; do [ "${dir##*/}" = "${root##*/}" ] || printf '%s ' "$dir"; done)
+    # gekopieerde .env van een andere worktree die niet leegt. Vergelijkt het volledige pad in
+    # het Compose-label working_dir; in de runner staat /opt/dev op /projects
+    # (implementatieplan hoofdstuk 3), en PromptManager start de hook mogelijk daar.
+    ids=$(docker ps -aq --filter "label=com.docker.compose.project=$project") ||
+        fail "--acceptatie: kan de containers van $project niet opvragen"
+    [ -n "$ids" ] || fail "--acceptatie: project $project heeft geen containers; start eerst de acceptatieomgeving"
+    # shellcheck disable=SC2086 # container-ID's zonder spaties
+    dirs=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' $ids) ||
+        fail "--acceptatie: kan niet alle containers van $project inspecteren"
+    here=$(printf '%s' "$root" | sed 's#^/opt/dev/#/projects/#')
+    other=$(printf '%s\n' "$dirs" | sort -u | while IFS= read -r dir; do
+        [ "$(printf '%s' "$dir" | sed 's#^/opt/dev/#/projects/#')" = "$here" ] || printf '%s ' "${dir:-<geen label>}"
+    done)
     [ -z "$other" ] || fail "--acceptatie: project $project is gestart vanuit ${other% }, niet vanuit $root"
+    # Buiten artifacts/ (geen geheimen daar, rules/security.md); cleanup verwijdert de kopie.
+    env_file=$(mktemp) || fail "--acceptatie: geen tijdelijk bestand"
     # Zonder de leverancierssleutels die compose-setup.sh toevoegt, zoals het env-bestand
     # van een wegwerpproject; het script geeft ze alleen via de omgeving mee.
     (umask 077 && grep -v -E '^[[:space:]]*(export[[:space:]]+)?(EODHD_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)[[:space:]]*=' .env >"$env_file") ||
