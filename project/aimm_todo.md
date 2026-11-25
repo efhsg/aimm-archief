@@ -2,19 +2,19 @@
 
 **Datum:** 25 november 2026
 
-**Status:** fase 1, 2 en 3 geaccepteerd; fase 6 loopt (opdracht 18 en bugfix 18a opgeleverd). Sinds 22 november
+**Status:** fase 1, 2 en 3 geaccepteerd; fase 6 loopt (opdracht 18, 19 en bugfixes 18a en 19a opgeleverd). Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
 en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm_na_mvp.md).
-Resterende volgorde: beslissen en herbeoordelen, afsluiting.
+Resterend: afsluiting (opdracht 20).
 
-**Volgende opdracht:** [opdracht 19](../.ai/features/.archive/19-beslissen/spec.md), klaar voor de lus; de
-spec is gereviewd en vereenvoudigd (`bd767bf`). Daarna opdracht 20.
+**Volgende opdracht:** opdracht 20, een doorloop van MVP §8 zonder spec en zonder bouw.
 
-**Stand op `main` (`da82ae1`, 25 november):** aimm-dev draait op `3609532` (run 193,
-`artifacts/deploy-20261124T235217Z.log`). Migratie 0026, catalogusversie 13,
+**Stand op `main` (`9d84966`, 25 november):** aimm-dev draait op `6fd3246` (bugfix 19a,
+`artifacts/deploy-20261125T120315Z.log`). Migratie 0027, catalogusversie 13,
 ESEF-normalisatieversie 6, rekenversie 3, contractversie 3.0. Modules: Securities, Evidence,
 Equity Intelligence, Backups en Analytics. Analyses staan in de CLI (`aimm analyse`) en in
-tabblad Analyse van het dossier; beslissingen bestaan nog niet. Vastgesteld uit Git, code,
+tabblad Analyse van het dossier; aanbevelingen via `aimm aanbeveling vastleggen`, beslissingen
+via het Analyse-formulier. Vastgesteld uit Git, code,
 verslagen en logs; geen tests of controles tegen `aimm-dev`.
 
 Dit is de enige afvinkbare voortgangslijst: één regel per item met een link naar het verslag;
@@ -47,8 +47,9 @@ Acceptatie: F6.1, F6.2, F6.4 en F6.5 in het plan van aanpak.
 
 - [x] **18. Analysescherm** — F6.1. Runs en varianten in tabblad Analyse, met dezelfde definities als `aimm analyse toon`. Run 192, review 4 PASS, op 24 november gereleased (merge `d334488`, `artifacts/release-20261124T192457Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG, omdat de agent het scherm niet kon openen. [Verslag](../.ai/features/.archive/18-analysescherm/implementation/report.md).
 - [x] **18a. Ruwe weergave op het analysescherm** — bugfix na de schermcontrole van run 192: ruwe sleutels, ongelijke mintekens, kₑ zonder label en een gekozen analyse buiten beeld; het scherm vertaalt sleutels in redenen (besluit Erwin, 24 november). Run 193, review 2 PASS, op 25 november gereleased (merge `3609532`, `artifacts/release-20261124T235208Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG. Twee bevindingen Midden van review 2 staan onder Nice-to-have. [Bugfix](../.ai/bugfix/.archive/analysescherm-ruwe-weergave/report.md).
-- [ ] **19. Beslissen en herbeoordelen** — sluit F6.2. Besluit Erwin (24 november): per run een aanbeveling door een agent (KOPEN, HOUDEN, AFBOUWEN, VERKOPEN of ONVOLDOENDE BASIS, these in drie zinnen, dragende aannames met getallen, wat de these ontkracht; dekt "Volledige analyse" uit MVP §2 en de beslislog van de beleggingsexpert); een eigen beslissing met reden, apart en mag afwijken; herbeoordelen als variant met een eigen aanbeveling, naast de ouder met de bestaande vergelijking. Nooit overschrijven; eigenaar Equity Intelligence. `verify-backup.sh` toetst dat aanbeveling en beslissing een herstel overleven. Forecastevaluatie, notities als analysebron en `$aandeel` geparkeerd. [Spec](../.ai/features/.archive/19-beslissen/spec.md); specreview 293 (H1, M1–M5) verwerkt en vereenvoudigd volgens KISS (`bd767bf`); klaar voor de lus.
-- [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. Besluit Erwin (24 november, KISS): geen spec en geen bouw. Spec 19 laat `verify-backup.sh` aanbeveling en beslissing na herstel toetsen (F6.5); 20 is één doorloop van MVP §8 (1–9, 11, 12) met een oordeel per criterium, zoals de [doorloop fase 3](evaluaties/fase-3-doorloop.md). Een gevonden gat wordt een bugfix.
+- [x] **19. Beslissen en herbeoordelen** — F6.2 en beslisherstel uit F6.5. Aanbeveling per run via `aimm aanbeveling vastleggen` (agent), eigen beslissing met reden via het Analyse-formulier, herbeoordeling als variant; nooit overschrijven, eigenaar Equity Intelligence, migratie 0027. Run 195, review 2 PASS, op 25 november gereleased (merge `1585034`, `artifacts/release-20261125T014351Z.log`) en door Erwin geaccepteerd; de acceptatieproef van de lus was ONVOLLEDIG (4 van 5 stappen open, geen proefdata), hersteld in 19a. [Verslag](../.ai/features/.archive/19-beslissen/implementation/report.md).
+- [x] **19a. Live-proefdata in de acceptatieomgeving** — bugfix na run 195: de vier live-scripts met `--keep` kennen `--acceptatie` en laden proefdata in de acceptatieomgeving van de worktree; weigert hoofdmap en `aimm-dev`. Drie reviews FAIL, alles hersteld zonder vierde review (besluit Erwin); op 25 november gereleased (merge `6fd3246`, `artifacts/release-20261125T120308Z.log`). [Verslag](aimm_implementation_report.md#bugfix-live-proefdata-in-de-acceptatieomgeving-25-november-2026).
+- [ ] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. Besluit Erwin (24 november, KISS): geen spec en geen bouw. `verify-backup.sh` toetst sinds run 195 aanbeveling en beslissing na herstel (F6.5); 20 is één doorloop van MVP §8 (1–9, 11, 12) met een oordeel per criterium, zoals de [doorloop fase 3](evaluaties/fase-3-doorloop.md). Een gevonden gat wordt een bugfix.
 
 ## Na de MVP
 
@@ -57,7 +58,7 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 - [ ] **Beoordeling door een beleggingsexpert** (20 november 2026) — de punten met status open
   in de [beoordeling](evaluaties/beleggingsexpert.md): data-eisen naar gevoeligheid, catalogus
   los van Ahold, methode terugschalen per geval, kasposten en aandelenaantallen, ROIC,
-  positionering (de beslislog gaat mee in opdracht 19). Trigger: afsluiting van fase 6; de catalogus uiterlijk bij
+  positionering (de beslislog ging mee in opdracht 19). Trigger: afsluiting van fase 6; de catalogus uiterlijk bij
   opdracht 13, de kasposten zo mogelijk in opdracht 10 (beide geparkeerd).
 - [ ] Herstel van een dump met een oudere schemaversie na verlies van de host. [Spec](../.ai/features/herstel-oudere-dump/spec.md), nog niet door specreview 293. Na de MVP (besluit Erwin, 24 november); F6.5 vraagt herstel op dezelfde schemaversie.
 
