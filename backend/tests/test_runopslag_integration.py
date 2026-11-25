@@ -305,6 +305,117 @@ def test_varianten_en_identiteit(  # noqa: PLR0915 — varianten en hun leesuitk
         ' · nieuw {"reden":"Convenanten zijn vastgesteld","waarde":[]}'
     ]
     assert _rij(test_database_url, ouder) == voor
+    _assert_liquiditeitsvarianten(analyse, client, snapshot, effect)
+
+
+def _liquiditeitsvariant_invoer(
+    cash: int, buffer: int, *, cashdaling_in_jaar: int | None = None
+) -> Document:
+    aannames = _aannames()
+    opening, scenarios = aannames["opening"], aannames["scenarios"]
+    assert isinstance(opening, dict) and isinstance(opening["cash"], dict)
+    opening["cash"]["waarde"] = cash
+    assert isinstance(scenarios, list)
+    basis = next(s for s in scenarios if isinstance(s, dict) and s["rol"] == "basis")
+    bufferpad, jaren = basis["bufferpad"], basis["jaren"]
+    assert isinstance(bufferpad, list) and isinstance(jaren, list)
+    if buffer:
+        bufferpad[0] = {"waarde": buffer, "reden": "Andere openingsbuffer"}
+    if cashdaling_in_jaar is not None:
+        for nummer, jaar in enumerate(jaren, 1):
+            assert isinstance(jaar, dict)
+            jaar["cashcorrectie"] = (
+                {"waarde": -10, "reden": "Eenmalige kasuitgave"}
+                if nummer == cashdaling_in_jaar
+                else {"waarde": 0, "reden": "Geen kasuitgave in dit jaar"}
+            )
+    return aannames
+
+
+def _liquiditeitszijde(waarde: int, soort: str, moment: str = "Opening") -> Document:
+    return {
+        "waarde": waarde,
+        "eenheid": "bedrag",
+        "toetsmoment": moment,
+        "soort": soort,
+        "tekort": max(-waarde, 0),
+    }
+
+
+def _liquiditeitseffect(detail: dict[str, Any], toon: str, verwacht: Document) -> None:
+    regels = toon.splitlines()
+    rijen = {
+        rij["rol"]: rij for rij in detail["effect"] if rij["maat"] == "Kleinste liquiditeitsruimte"
+    }
+    assert set(rijen) == {"negatief", "bescheiden tegenvaller", "basis", "positief"}
+    for rol, rij in rijen.items():
+        label = f"  {rol} Kleinste liquiditeitsruimte "
+        regel = next(regel for regel in regels if regel.startswith(label))
+        uitkomst = lees_document(regel.removeprefix(label))
+        assert rij["uitkomst"] == _decimale_api_waarden(uitkomst)
+        assert rij["ongewijzigd"] is (rol != "basis")
+        if rol == "basis":
+            assert uitkomst == verwacht
+        else:
+            assert uitkomst["oud"] == uitkomst["nieuw"] and uitkomst["verschil"] == 0
+
+
+def _assert_liquiditeitsvarianten(
+    analyse: Analyse, client: TestClient, snapshot: Snapshot, effect: UUID
+) -> None:
+    def lees(run: str) -> tuple[dict[str, Any], str]:
+        respons = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS)
+        assert respons.status_code == 200
+        return respons.json(), _geslaagd(analyse("toon", run))
+
+    ouder = _nieuwe_run(analyse, snapshot, effect, _liquiditeitsvariant_invoer(25, 0))
+    for buffer, soort in ((5, "toereikend"), (30, "buffertekort")):
+        variant = _variant(analyse, ouder, _liquiditeitsvariant_invoer(25, buffer))
+        detail, toon = lees(variant)
+        verwacht: Document = {
+            "oud": _liquiditeitszijde(25, "toereikend"),
+            "nieuw": _liquiditeitszijde(25 - buffer, soort),
+            "verschil": -buffer,
+        }
+        _liquiditeitseffect(detail, toon, verwacht)
+        grens = next(rij["uitkomst"] for rij in detail["effect"] if rij["maat"] == "K(q)")
+        assert grens["oud"]["status"] == "bruikbaar"
+        if buffer == 5:
+            assert grens["nieuw"]["status"] == "bruikbaar"
+        else:
+            assert grens["nieuw"] == {
+                "status": "geblokkeerd",
+                "redenen": ["basis: Opening: buffertekort van 5."],
+            }
+
+    # Jaar 2 en 3 liggen na H. Beide delen het openingsminimum met financieringstekort.
+    invoer = _liquiditeitsvariant_invoer(5, 10)
+    invoer["h"] = 1
+    ouder = _nieuwe_run(analyse, snapshot, effect, invoer)
+    invoer = _liquiditeitsvariant_invoer(5, 10, cashdaling_in_jaar=2)
+    invoer["h"] = 1
+    variant = _variant(analyse, ouder, invoer)
+    _liquiditeitseffect(
+        *lees(variant),
+        {
+            "oud": _liquiditeitszijde(-5, "buffertekort"),
+            "nieuw": _liquiditeitszijde(-5, "financieringstekort", "Jaar 2"),
+            "verschil": 0,
+        },
+    )
+
+    # De soort en de ruimte blijven gelijk terwijl het minimum naar jaar 3 verschuift.
+    invoer = _liquiditeitsvariant_invoer(5, 10, cashdaling_in_jaar=3)
+    invoer["h"] = 1
+    later = _variant(analyse, variant, invoer)
+    _liquiditeitseffect(
+        *lees(later),
+        {
+            "oud": _liquiditeitszijde(-5, "financieringstekort", "Jaar 2"),
+            "nieuw": _liquiditeitszijde(-5, "financieringstekort", "Jaar 3"),
+            "verschil": 0,
+        },
+    )
 
 
 def test_herhaal_behoudt_decimale_schaal_in_redenen(
@@ -658,6 +769,8 @@ _VARIANTEFFECT: list[tuple[str, str | None, str]] = [
 
 
 def _assert_varianteffect(effect: list[dict[str, Any]]) -> None:
+    # De liquiditeitsrijen worden apart gecontroleerd met buffervarianten.
+    effect = [rij for rij in effect if rij["maat"] != "Kleinste liquiditeitsruimte"]
     assert [(rij["maat"], rij["rol"]) for rij in effect] == [
         (maat, rol) for maat, rol, _ in _VARIANTEFFECT
     ]

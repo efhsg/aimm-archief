@@ -191,6 +191,25 @@ def _effect(maat: str, rol: str | None, oud: Document, nieuw: Document) -> Varia
     )
 
 
+def _kleinste_liquiditeitsruimte(scenario: Document) -> Document:
+    moment = min(
+        _objecten(scenario["liquiditeit"]),
+        key=lambda punt: (
+            _getal(punt["ruimte"]),
+            punt["soort"] != "financieringstekort",
+            _getal(punt["jaar"]),
+        ),
+    )
+    jaar = int(_getal(moment["jaar"]))
+    return {
+        "waarde": moment["ruimte"],
+        "eenheid": "bedrag",
+        "toetsmoment": f"Jaar {jaar}" if jaar else "Opening",
+        "soort": moment["soort"],
+        "tekort": moment["tekort"],
+    }
+
+
 def _variant_effect(ouder: Run, run: Run) -> tuple[VariantEffect, ...]:
     oud = _object(ouder.uitvoer["gewogen"])
     nieuw = _object(run.uitvoer["gewogen"])
@@ -198,14 +217,23 @@ def _variant_effect(ouder: Run, run: Run) -> tuple[VariantEffect, ...]:
         _effect("IRR", None, _object(oud["irr"]), _object(nieuw["irr"])),
         _effect("K(q)", None, _koopgrens(oud["koopgrens"]), _koopgrens(nieuw["koopgrens"])),
     ]
-    per_rol = {str(s["rol"]): _object(s["waardering"]) for s in _scenarios(ouder)}
+    per_rol = {str(s["rol"]): s for s in _scenarios(ouder)}
     for scenario in _scenarios(run):
         rol = str(scenario["rol"])
-        vorig = per_rol[rol]
+        ouder_scenario = per_rol[rol]
+        vorig = _object(ouder_scenario["waardering"])
         huidig = _object(scenario["waardering"])
         effect.extend(
             _effect(maat, rol, _object(vorig[veld]), _object(huidig[veld]))
             for veld, maat in (("v0", "V0"), ("p_h", "P[H]"))
+        )
+        effect.append(
+            _effect(
+                "Kleinste liquiditeitsruimte",
+                rol,
+                _kleinste_liquiditeitsruimte(ouder_scenario),
+                _kleinste_liquiditeitsruimte(scenario),
+            )
         )
     return tuple(effect)
 
