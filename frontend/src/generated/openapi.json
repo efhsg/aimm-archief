@@ -3592,6 +3592,12 @@
               }
             ]
           },
+          "uitkeringsrendement": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "gevoeligheden": {
+            "$ref": "#/components/schemas/AnalyseWaarde"
+          },
           "scenarios": {
             "items": {
               "$ref": "#/components/schemas/AnalyseScenario"
@@ -3658,6 +3664,8 @@
           "houdprijs",
           "modelzone",
           "zonevergelijking",
+          "uitkeringsrendement",
+          "gevoeligheden",
           "scenarios",
           "multiples",
           "invoerverschillen",

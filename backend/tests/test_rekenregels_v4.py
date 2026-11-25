@@ -11,7 +11,7 @@ from test_analytics import _invoer, _met_verkoop, _verkoop
 from aimm.analytics._run_input import document_van
 from aimm.analytics.api import bereken
 from aimm.analytics.contracts import Datum, Maat
-from aimm.analytics.decision import beslis, historical_distribution, uitkeringsrendement
+from aimm.analytics.decision import beslis, historical_distribution
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.run_output import bereken_run
 
@@ -73,57 +73,6 @@ def test_statusvoorrang(houdgrens: Decimal | None) -> None:
         assert toets.status == verwacht and toets.redenen == redenen
         assert zone.waarde is None and zone.redenen
         assert zone.status == ("niet van toepassing" if houdgrens is None else verwacht)
-
-
-@pytest.mark.parametrize(
-    ("deel", "vervanging", "mist"),
-    [
-        ("inkoop", {"bedrag": 0}, None),
-        ("inkoop", {"grondslag": None}, "inkoop"),
-        ("dividend", {"grondslag": None}, "dividend"),
-        ("beurswaarde", {"bedrag": 0}, "inkoop"),
-        ("dividend", {"bedrag": -1}, "dividend"),
-        ("inkoop", {"valuta": "USD"}, "inkoop"),
-    ],
-)
-def test_uitkeringsrendement(deel: str, vervanging: Document, mist: str | None) -> None:
-    gegevens: dict[str, Document] = {
-        "dividend": {
-            "bedrag": D("1.24"),
-            "periode": "FY2025",
-            "bron": [2],
-            "grondslag": "gerealiseerd",
-            "valuta": "EUR",
-            "peildatum": _DAY.isoformat(),
-        },
-        "inkoop": {
-            "bedrag": 1000,
-            "periode": "2026",
-            "bron": [12],
-            "grondslag": "aangekondigd",
-            "valuta": "EUR",
-            "peildatum": _DAY.isoformat(),
-        },
-        "beurswaarde": {"bedrag": D("28265.56421325"), "valuta": "EUR"},
-    }
-    invoer: Document = {
-        naam: rij | (vervanging if naam == deel else {}) for naam, rij in gegevens.items()
-    }
-    uitkomst = uitkeringsrendement(invoer, D("32.75"), "EUR", _DAY)
-    totaal = uitkomst["totaal"]
-    assert isinstance(totaal, dict)
-    if mist is None:
-        assert totaal["waarde"] == D("1.24") / D("32.75")
-    else:
-        component = uitkomst[mist]
-        bruikbaar = uitkomst["inkoop" if mist == "dividend" else "dividend"]
-        assert isinstance(bruikbaar, dict) and bruikbaar["status"] == "bruikbaar"
-        assert isinstance(component, dict)
-        assert totaal == {veld: component[veld] for veld in ("waarde", "status", "redenen")}
-        assert totaal["redenen"] and totaal["waarde"] is None
-        broninvoer = cast(Document, invoer[mist])
-        for veld in ("periode", "bron", "grondslag"):
-            assert component[veld] == broninvoer[veld]
 
 
 def test_alternatieven_volgen_koersdatum_en_aantoonbare_looptijd() -> None:

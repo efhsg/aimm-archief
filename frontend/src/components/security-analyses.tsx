@@ -139,7 +139,7 @@ function Side({ value, path, money }: { value: Value; path: Path; money: Formatt
 }
 
 const numericColumns = new Set(["Nr.", "P0", "q", "K(q)", "IRR", "Gewicht", "V0", "P[H]", "Verkoop op H",
-  "M(q)", "K_s", "Omslagmultiple", "Oud", "Nieuw", "Verschil", "Slotkoers", "K/W", "EV/EBITDA"]);
+  "M(q)", "K_s", "Omslagmultiple", "Oud", "Nieuw", "Verschil", "Slotkoers", "K/W", "EV/EBITDA", "Gewogen IRR"]);
 
 function Table({ label, columns, rows, kind, stack = true }: {
   label: string; columns: string[]; rows: { key: string; cells: ReactNode[]; selected?: boolean }[];
@@ -242,6 +242,23 @@ function Variant({ run, parentId, money, oldMoney }: { run: Analysis; parentId: 
       <p className="card-note">Verschil is nieuw min oud volgens <code>aimm analyse toon</code>.</p>
     </section>
   </>;
+}
+
+function Sensitivities({ run }: { run: Analysis }) {
+  const rows: Value = run.gevoeligheden;
+  if (!Array.isArray(rows)) return <p className="card-b">Gevoeligheden <Measure value={rows} /></p>;
+  const central = doc(run.modelzone).waarde;
+  return <Table label="Modelzone per gevoeligheid" columns={["Gevoeligheid", "Gewogen IRR", "Modelzone", "Ten opzichte van centraal"]}
+    rows={rows.map((item, i) => {
+      const row = doc(item);
+      const zone = doc(row.modelzone).waarde;
+      return { key: String(i), cells: [
+        typeof row.naam === "string" ? row.naam : missing,
+        <Measure key="irr" value={row.irr} format={formatPercent} />,
+        <Measure key="zone" value={row.modelzone} />,
+        typeof central === "string" && typeof zone === "string" && central !== zone ? "andere zone" : "",
+      ] };
+    })} />;
 }
 
 function Band({ value }: { value: Value }) {
@@ -393,6 +410,8 @@ function AnalysisDetail({ run, parent, reselection, securityId, onLocked, onSave
   const head = run.samenvatting;
   const money = amount(head.valuta);
   const stress = doc(run.stress);
+  const payout = doc(run.uitkeringsrendement);
+  const payoutTotal = doc(payout.totaal);
   const test = run.omgekeerde_toets;
   const fixed = doc(test.vaste_invoer);
   const interval = doc(test.interval);
@@ -420,11 +439,16 @@ function AnalysisDetail({ run, parent, reselection, securityId, onLocked, onSave
         <div><dt>Houdgrens</dt><dd><Measure value={run.houdgrens} format={formatPercent} /></dd></div>
         <div><dt>Gewogen K(houdgrens)</dt><dd><Measure value={run.houdprijs} format={money} /></dd></div>
         <div><dt>Modelzone</dt><dd><Measure value={run.modelzone} /></dd></div>
+        <div><dt>{run.rekenversie >= 5 ? "Netto uitkeringsrendement" : "Bruto uitkeringsrendement"}</dt>
+          <dd><Measure value={payout.status === missing ? payout : payout.totaal} format={formatPercent} />
+            {run.rekenversie >= 5 && typeof payoutTotal.periode === "string" &&
+              <small>Jaarperiode {payoutTotal.periode} · {String(payoutTotal.grondslag)}</small>}</dd></div>
         <div><dt>Stressverlies bij P0</dt><dd><Measure value={stress.verlies_p0} format={formatPercent} />
           {typeof stress.rol === "string" && <small>Stresspad {role(stress.rol)}</small>}</dd></div>
         <div><dt>Gewogen omslagmultiple</dt><dd><Measure value={run.gewogen_omslagmultiple} format={formatMultiple} suffix={run.gewogen_multiplemaat} />
           {run.gewogen_multiplemaat === "EV/EBITDA" && <small>Historisch <Band value={history.ev_band} /></small>}</dd></div>
       </dl>
+      <Sensitivities run={run} />
     </section>
     <AnalysisDecisions run={run} securityId={securityId} onLocked={onLocked} onSaved={onSaved} />
     {run.ouder_id && <Variant run={run} parentId={run.ouder_id} money={money} oldMoney={amount(parent?.valuta ?? null)} />}

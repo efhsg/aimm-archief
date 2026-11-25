@@ -78,7 +78,7 @@ __all__ = (
     "horizonmultiples",
 )
 
-CALCULATION_VERSION = 4
+CALCULATION_VERSION = 5
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"

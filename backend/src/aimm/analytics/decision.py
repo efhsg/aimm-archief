@@ -1,7 +1,8 @@
-"""Rekenversie 4: normtoetsen en brongebonden rapportuitkomsten."""
+"""Rekenversie 5: normtoetsen en brongebonden rapportuitkomsten."""
 
 import calendar
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -139,66 +140,176 @@ def _looptijd_klopt(invoer: Document, vergelijking: Document, peildatum: date, h
     )
 
 
-def _component(  # noqa: PLR0911 — elke onbruikbare component krijgt een eigen reden
-    naam: str, invoer: Json, deler: Decimal | None, valuta: Json, peildatum: date
+_UITKERINGEN = {"dividend": "Dividend", "inkoop": "Bruto inkoop", "uitgifte": "Uitgifte"}
+
+
+def _uitgiftebedrag(invoer: Document) -> Decimal | str:
+    """Aantal maal prijs voor emissie en aandelenbeloning; een kasbeloning telt voor nul.
+
+    Regels met dezelfde `id` zijn dezelfde gedocumenteerde transactie en tellen eenmaal;
+    numerieke ID's vergelijken op getalswaarde (42 en 42.0 zijn dezelfde transactie), maar
+    een getal en een tekst blijven verschillend (42.0 en "42" zijn twee transacties).
+    """
+    transacties = invoer["transacties"]
+    if "bedrag" in invoer:
+        return "Uitgifte: geef een bedrag of transacties, zodat elke transactie eenmaal telt."
+    if not isinstance(transacties, list):
+        return "Uitgifte: transacties vereisen een lijst."
+    bedrag = NUL
+    gezien: dict[Decimal | str, Json] = {}
+    for transactie in transacties:
+        sleutel = transactie.get("id") if isinstance(transactie, dict) else None
+        getal = _getal(sleutel)
+        id_ = getal if getal is not None else sleutel if _tekst(sleutel) else None
+        if isinstance(id_, Decimal | str):
+            if id_ in gezien:
+                if gezien[id_] != transactie:
+                    return f"Uitgifte: transactie {sleutel} staat er met verschillende gegevens."
+                continue
+            gezien[id_] = transactie
+        soort = transactie.get("soort") if isinstance(transactie, dict) else None
+        if soort == "kasbeloning":
+            continue
+        aantal = _getal(cast(Document, transactie).get("aantal")) if soort else None
+        prijs = _getal(cast(Document, transactie).get("prijs")) if soort else None
+        if soort not in ("emissie", "aandelenbeloning") or aantal is None or prijs is None:
+            return "Uitgifte: elke transactie vereist soort, aantal en prijs."
+        if aantal < NUL or prijs < NUL:
+            return "Uitgifte: aantal en prijs mogen niet negatief zijn."
+        bedrag += aantal * prijs
+    return bedrag
+
+
+def _brongebonden(  # noqa: PLR0911 — elke onbruikbare component krijgt een eigen reden
+    naam: str, invoer: Json, valuta: Json, koersdatum: date
 ) -> Document:
+    """Bedrag van een uitkeringscomponent, of status met reden."""
     if not isinstance(invoer, dict):
         return _status(f"{naam}: brongebonden invoer ontbreekt.")
-    bedrag = _getal(invoer.get("bedrag"))
-    dag = _dag(invoer.get("peildatum"))
     if invoer.get("grondslag") not in ("gerealiseerd", "aangekondigd"):
         return _status(f"{naam}: grondslag ontbreekt of is onbruikbaar.")
     if not (_tekst(invoer.get("periode")) and _bron(invoer.get("bron"))):
         return _status(f"{naam}: periode of bron ontbreekt.")
-    if dag is None or dag > peildatum:
-        return _status(
-            f"{naam}: peildatum ontbreekt, is onbruikbaar of ligt na de analysepeildatum."
-        )
+    if not re.fullmatch(r"(FY)?\d{4}", cast(str, invoer["periode"]).strip()):
+        return _status(f"{naam}: de periode moet een jaarperiode (jjjj of FYjjjj) zijn.")
+    dag = _dag(invoer.get("peildatum"))
+    if dag is None or dag > koersdatum:
+        return _status(f"{naam}: de bron moet uiterlijk op de koersdatum van P0 beschikbaar zijn.")
+    bedrag = _getal(invoer.get("bedrag"))
+    if naam == _UITKERINGEN["uitgifte"] and "transacties" in invoer:
+        afgeleid = _uitgiftebedrag(invoer)
+        if isinstance(afgeleid, str):
+            return _status(afgeleid)
+        bedrag = afgeleid
     if bedrag is None or bedrag < NUL:
         return _status(f"{naam}: een niet-negatieve uitkering is vereist.")
-    if deler is None or deler <= NUL:
-        return _status(f"{naam}: een positieve deler is vereist.")
     if not _tekst(valuta) or invoer.get("valuta") != valuta:
-        return _status(f"{naam}: valuta komt niet overeen met de deler.")
-    return {"waarde": bedrag / deler, "status": "bruikbaar", "redenen": []}
+        return _status(f"{naam}: valuta komt niet overeen met de koers.")
+    return {"waarde": bedrag, "status": "bruikbaar", "redenen": []}
 
 
-def uitkeringsrendement(invoer: Json, koers: Decimal, valuta: Json, peildatum: date) -> Document:
-    gegevens = invoer if isinstance(invoer, dict) else {}
-    markt = gegevens.get("beurswaarde")
-    markt = markt if isinstance(markt, dict) else {}
-    dividendinvoer = gegevens.get("dividend")
-    inkoopinvoer = gegevens.get("inkoop")
-    dividend = _component("Dividend", dividendinvoer, koers, valuta, peildatum)
-    inkoop = _component(
-        "Bruto inkoop",
-        inkoopinvoer,
-        _getal(markt.get("bedrag")),
-        markt.get("valuta") if markt.get("valuta") == valuta else None,
-        peildatum,
-    )
-    onbruikbaar = next((deel for deel in (dividend, inkoop) if deel["status"] != "bruikbaar"), None)
-    totaal: Document
-    if onbruikbaar is None:
-        totaal = {
-            "waarde": cast(Decimal, dividend["waarde"]) + cast(Decimal, inkoop["waarde"]),
-            "status": "bruikbaar",
-            "redenen": [],
-        }
+def _beurswaarde(invoer: Json, valuta: Json, koersdatum: date) -> Document:
+    if not isinstance(invoer, dict):
+        return _status("Beurswaarde ontbreekt.")
+    bedrag = _getal(invoer.get("bedrag"))
+    if bedrag is None or bedrag <= NUL:
+        reden = "Beurswaarde: een positief bedrag is vereist."
+    elif not _bron(invoer.get("bron")):
+        reden = "Beurswaarde: bron ontbreekt."
+    elif _dag(invoer.get("peildatum")) != koersdatum:
+        reden = "Beurswaarde: moet gelden op de koersdatum van P0."
+    elif not _tekst(valuta) or invoer.get("valuta") != valuta:
+        reden = "Beurswaarde: valuta komt niet overeen met de koers."
     else:
-        totaal = {veld: onbruikbaar[veld] for veld in ("waarde", "status", "redenen")}
+        return {**invoer, "waarde": bedrag, "status": "bruikbaar", "redenen": []}
+    return {**invoer, **_status(reden)}
+
+
+def _uitkomst(
+    delen: tuple[Document, ...], reden: str | None, waarde: Callable[[], Decimal]
+) -> Document:
+    """Waarde bij bruikbare delen; anders status en reden van het eerste getroffen deel."""
+    onbruikbaar = next((deel for deel in delen if deel["status"] != "bruikbaar"), None)
+    if onbruikbaar is not None:
+        return {veld: onbruikbaar[veld] for veld in ("waarde", "status", "redenen")}
+    if reden is not None:
+        return _status(reden)
+    return {"waarde": waarde(), "status": "bruikbaar", "redenen": []}
+
+
+def _vergelijkbaar(invoer: dict[str, Document], namen: tuple[str, ...]) -> str | None:
+    tekst = ", ".join(_UITKERINGEN[naam].lower() for naam in namen)
+    if len({str(invoer[naam].get("periode")) for naam in namen}) > 1:
+        return f"Ongelijke jaarperiode bij {tekst}."
+    if len({str(invoer[naam].get("grondslag")) for naam in namen}) > 1:
+        return f"Gemengde grondslagen bij {tekst}."
+    return None
+
+
+def uitkeringsrendement(invoer: Json, koers: Decimal, valuta: Json, koersdatum: date) -> Document:
+    """Netto uitkeringsrendement: dividend / P0 + (bruto inkoop - uitgifte) / beurswaarde."""
+    gegevens = invoer if isinstance(invoer, dict) else {}
+    markt = _beurswaarde(gegevens.get("beurswaarde"), valuta, koersdatum)
+    bron = {
+        naam: rij if isinstance(rij := gegevens.get(naam), dict) else {} for naam in _UITKERINGEN
+    }
+    bedrag = {
+        naam: _brongebonden(label, gegevens.get(naam), valuta, koersdatum)
+        for naam, label in _UITKERINGEN.items()
+    }
+
+    def deel(teller: Document, deler: Decimal) -> Callable[[], Decimal]:
+        return lambda: cast(Decimal, teller["waarde"]) / deler
+
+    positieve_koers = _status("Dividend: een positieve deler is vereist.")
+    dividend = (
+        _uitkomst((bedrag["dividend"],), None, deel(bedrag["dividend"], koers))
+        if koers > NUL
+        else positieve_koers
+    )
+    beurswaarde = cast(Decimal, markt["waarde"])
+    inkoop, uitgifte = (
+        _uitkomst((bedrag[naam], markt), None, deel(bedrag[naam], beurswaarde))
+        for naam in ("inkoop", "uitgifte")
+    )
+    netto = _uitkomst(
+        (bedrag["inkoop"], bedrag["uitgifte"]),
+        _vergelijkbaar(bron, ("inkoop", "uitgifte")),
+        lambda: (
+            cast(Decimal, bedrag["inkoop"]["waarde"]) - cast(Decimal, bedrag["uitgifte"]["waarde"])
+        ),
+    )
+    netto_rendement = _uitkomst((netto, markt), None, deel(netto, beurswaarde))
+    totaal = _uitkomst(
+        (dividend, netto_rendement),
+        _vergelijkbaar(bron, tuple(_UITKERINGEN)),
+        lambda: cast(Decimal, dividend["waarde"]) + cast(Decimal, netto_rendement["waarde"]),
+    )
+    if totaal["status"] == "bruikbaar":
+        totaal |= {veld: bron["dividend"][veld] for veld in ("periode", "grondslag")}
+    uitgiftebedrag = (
+        {"bedrag": bedrag["uitgifte"]["waarde"]}
+        if bedrag["uitgifte"]["status"] == "bruikbaar"
+        else {}
+    )
     return {
-        "dividend": {**(dividendinvoer if isinstance(dividendinvoer, dict) else {}), **dividend},
-        "inkoop": {**(inkoopinvoer if isinstance(inkoopinvoer, dict) else {}), **inkoop},
+        "dividend": {**bron["dividend"], **dividend},
+        "inkoop": {**bron["inkoop"], **inkoop},
+        "uitgifte": {**bron["uitgifte"], **uitgiftebedrag, **uitgifte},
         "beurswaarde": markt,
+        "netto_inkoop": netto,
+        "netto_inkooprendement": netto_rendement,
         "totaal": totaal,
     }
+
+
+_MINIMUM_VENSTERS = 30
 
 
 def historical_distribution(  # noqa: PLR0911 — onderscheid vorm, periode, dekking en bron
     invoer: Json, h: int, peildatum: date
 ) -> Document:
-    """aandeel 3.57.2 decision_evidence.historical_distribution."""
+    """aandeel 3.57.2 decision_evidence.historical_distribution; band vanaf 30 losse vensters."""
     if not isinstance(invoer, dict):
         return _status("Jaarlijkse totaalrendementen ontbreken.")
     periode = invoer.get("period")
@@ -231,6 +342,8 @@ def historical_distribution(  # noqa: PLR0911 — onderscheid vorm, periode, dek
     windows = [prod(factoren[i : i + h]) ** (EEN / h) - EEN for i in range(len(jaren) - h + 1)]
     geordend = sorted(windows)
     aantal = len(windows)
+    los = len(jaren) // h
+    band = los >= _MINIMUM_VENSTERS
 
     def percentiel(fractie: Decimal) -> Decimal:
         positie = (aantal - 1) * fractie
@@ -252,9 +365,12 @@ def historical_distribution(  # noqa: PLR0911 — onderscheid vorm, periode, dek
         "max": geordend[-1],
         "mean": sum(windows, NUL) / aantal,
         "loss_share": Decimal(sum(r < NUL for r in windows)) / aantal,
-        "p10": percentiel(Decimal(".1")) if aantal >= 30 else None,
-        "p90": percentiel(Decimal(".9")) if aantal >= 30 else None,
-        "limitation": f"{aantal} perioden: te weinig voor percentielband." if aantal < 30 else None,
+        "niet_overlappende_vensters": los,
+        "p10": percentiel(Decimal(".1")) if band else None,
+        "p90": percentiel(Decimal(".9")) if band else None,
+        "limitation": None
+        if band
+        else f"{los} niet-overlappende vensters: te weinig voor percentielband.",
     }
 
 
@@ -386,6 +502,6 @@ def stock_distribution(scenarios: tuple[Scenariouitvoer, ...], irr: Maat) -> Doc
         "points": punten,
         "min": min(rendementen) if len(rendementen) == len(scenarios) else None,
         "max": max(rendementen) if len(rendementen) == len(scenarios) else None,
-        "mean": irr.waarde,
+        "gewogen_irr": irr.waarde,
         "loss_share": verlies,
     }
