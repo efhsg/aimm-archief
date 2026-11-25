@@ -4261,3 +4261,40 @@ deploylog: `artifacts/deploy-20261121T233741Z.log`. Back-up vooraf:
 
 DEPLOY GESLAAGD: aimm-dev op afbd1ba.
 
+## Bugfix live-proefdata in de acceptatieomgeving (25 november 2026)
+
+Branch `bugfix/verify-acceptatieomgeving`. Herkomst: Loop #195 (19-beslissen). De acceptatieproef
+mocht het wegwerpproject van `verify-ahold-keten-live.sh --keep` niet laten staan, en de
+acceptatieomgeving had alleen de demoseed; daardoor bleven 4 van 5 stappen van de acceptatietest
+open.
+
+De vier live-scripts met `--keep` (Ahold-keten, rapporten-zoeken, rapporten-zoeken-nazorg,
+documentcijfers) kennen `--acceptatie`: `live_project` in `scripts/verify-live-lib.sh` leegt de
+draaiende acceptatieomgeving van de worktree (`down --volumes`) en laadt de proefdata daar. Het
+weigert vóór de reset de hoofdmap, `aimm-dev` en het project van de hoofdmap, een project zonder
+containers en elk project waarvan een container niet uit deze worktree is gestart (volledig
+pad van `working_dir`, `/opt/dev` gelijk aan `/projects`). De env-kopie staat zonder
+leverancierssleutels in een `mktemp`-bestand. `.claude/rules/workflow.md` schrijft `--acceptatie`
+voor bij data voor de eigenaar.
+
+Review: OpenAI/GPT-6, drie rondes FAIL (t/m `0a659ba`, `b2ec71b`, `4db8feb`); alle geldige
+bevindingen hersteld in `b2ec71b`, `4db8feb` en `2582a57`, zonder vierde review (besluit Erwin).
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `sh scripts/verify-ahold-keten-live.sh --acceptatie` op `2582a57` | Exit 0, "VERIFICATIE GESLAAGD"; Ahold-pagina HTTP 200 | `artifacts/verify-ahold-keten-live-20261125T115452Z.log` |
+| `sh scripts/check.sh` | Exit 0, "LAAG 1 GESLAAGD" (in de runner) | geen apart log |
+| `sh scripts/verify-cleanup.sh` | Exit 0, niets op te ruimen | `artifacts/verify-cleanup-20261125T120028Z.log` |
+
+De weigeringen zijn aangetoond met een proef met gestubde `must` en echte Docker-opvragingen.
+`verify-select.sh a748d52` selecteert `check.sh` en `verify-cleanup.sh`; de drie andere
+live-scripts draaiden niet met `--acceptatie`.
+
+## Merge en deploy bugfix live-proefdata in de acceptatieomgeving (25 november 2026)
+
+`sh scripts/release.sh bugfix/verify-acceptatieomgeving`, exit 0: merge-commit `6fd3246` gepusht
+naar `origin/main`. Release-log: `artifacts/release-20261125T120308Z.log`; deploylog:
+`artifacts/deploy-20261125T120315Z.log`. Back-up vooraf:
+`/srv/aimm-backups/aimm-20261125T120322Z-manual.dump`.
+
+DEPLOY GESLAAGD: aimm-dev op 6fd3246.
