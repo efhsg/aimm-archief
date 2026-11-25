@@ -11,7 +11,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from threading import Event
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -34,9 +34,10 @@ from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE, bereken
 from aimm.analytics.contracts import FcfeVerkoop
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.runs import json_tekst, json_waarde, lees_document
-from aimm.application import analysis_decisions, use_cases
+from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.contracts import Snapshot
 
@@ -862,7 +863,7 @@ def test_advies_en_beslissing_per_run(  # noqa: PLR0913, PLR0915, PLR0917 — tr
     def detail(pad: str = ouderpad) -> dict[str, Any]:
         response = client.get(pad, headers=_HEADERS)
         assert response.status_code == 200, response.text
-        return response.json()
+        return cast("dict[str, Any]", response.json())
 
     def besluit(pad: str, keuze: str, reden: str, advies_id: str | None = None) -> dict[str, Any]:
         response = client.post(
@@ -875,7 +876,7 @@ def test_advies_en_beslissing_per_run(  # noqa: PLR0913, PLR0915, PLR0917 — tr
             },
         )
         assert response.status_code == 201, response.text
-        return response.json()
+        return cast("dict[str, Any]", response.json())
 
     toon_voor = _geslaagd(analyse("toon", ouder))
     los = besluit(besluitpad, "HOUDEN", "Eerst zonder advies")
@@ -980,19 +981,21 @@ def test_advies_en_beslissing_per_run(  # noqa: PLR0913, PLR0915, PLR0917 — tr
 
 
 def test_verwijderen_overlapt_met_advies(
-    runtime: Runtime, app_runtime: Runtime, analyse: Analyse
+    runtime: Runtime, app_runtime: Runtime, analyse: Analyse, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     effect = _security(runtime)
     run = UUID(_nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames()))
     deleting = Event()
+    original_delete = PostgresEquityIntelligenceStore.delete_analysis_records
 
-    def verwijderen() -> int:
+    def vertraag_verwijderen(store: PostgresEquityIntelligenceStore, security_id: UUID) -> None:
         deleting.set()
-        return (
-            _client(app_runtime)
-            .delete(f"/api/v1/securities/{effect}", headers=_HEADERS)
-            .status_code
-        )
+        original_delete(store, security_id)
+
+    monkeypatch.setattr(
+        PostgresEquityIntelligenceStore, "delete_analysis_records", vertraag_verwijderen
+    )
+    client = _client(app_runtime)
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         with app_runtime.dossier() as dossier:
@@ -1001,10 +1004,12 @@ def test_verwijderen_overlapt_met_advies(
                 AanbevelingInput("HOUDEN", "Proefthese", ("10% marge",), "8% marge", "Proef"),
                 _NOW,
             )
-            pending = pool.submit(verwijderen)
+            pending = pool.submit(client.delete, f"/api/v1/securities/{effect}", headers=_HEADERS)
             assert deleting.wait(timeout=5)
-        assert pending.result(timeout=10) == 204
+        assert pending.result(timeout=10).status_code == 204
     with app_runtime.dossier() as dossier:
         assert dossier.equity_intelligence.recommendations(run) == ()
-        with pytest.raises(ValueError, match="bestaat niet"):
-            analysis_decisions.dossier_run(dossier, run, effect)
+    assert (
+        client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).status_code
+        == 404
+    )

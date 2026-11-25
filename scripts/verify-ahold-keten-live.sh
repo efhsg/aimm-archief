@@ -504,17 +504,19 @@ begin "Advies bij de Ahold-ouderrun en margevariant"
 proefadvies() {
     dc exec -T api python -c '
 import json, sys
-these, aanname = sys.argv[1:]
+these, aanname, tegenbewijs = sys.argv[1:]
 print(json.dumps({
     "uitkomst": "HOUDEN", "these": "Proef: " + these,
     "dragende_aannames": [aanname],
-    "tegenbewijs": "Proef: als de geprojecteerde marge structureel onder 10% ligt, vervalt de aanhoudthese.",
+    "tegenbewijs": tegenbewijs,
     "auteur": "AIMM-ketenproef",
 }))
-' "$2" "$3" | dc exec -T api aimm aanbeveling vastleggen "$1"
+' "$2" "$3" "$4" | dc exec -T api aimm aanbeveling vastleggen "$1"
 }
-must proefadvies "$run_id" "Aanhouden op basis van de bestaande marge-aanname." "Basismarge 10% in het eerste jaar"
-must proefadvies "$variant_id" "De margeverbetering steunt de aanhoudthese." "Hogere marge in het aangepaste jaar"
+must proefadvies "$run_id" "Aanhouden op basis van het margepad." "EBIT-marge 3,8% in het eerste Basisjaar" \
+    "De Basis-marge loopt op naar 4,0%; een structurele marge onder 3,4% ontkracht de these."
+must proefadvies "$variant_id" "Aanhouden ondanks een lager margepad." "EBIT-marge 3,4% in elk Basisjaar" \
+    "De variant houdt rekening met vier jaar prijsinvesteringen; een blijvend lagere marge ontkracht de these."
 
 if [ "$mode" = keep ]; then
     begin "USD-proefdossier voor oudere, geblokkeerde en conditionele analyses"
@@ -613,8 +615,10 @@ finally:
     done
 
     begin "Advies bij USD-ouderrun en koersvariant"
-    must proefadvies "$usd_ouder" "Aanhouden bij de handmatige koers." "Handmatige P0 van 50"
-    must proefadvies "$usd_koers" "Aanhouden na toets aan de slotkoers." "Koersdatum 3 november 2026"
+    must proefadvies "$usd_ouder" "Aanhouden bij de handmatige koers." "Handmatige P0 van 50" \
+        "De handmatige koers is 50; een nieuwe koers boven de berekende koopgrens maakt herbeoordeling nodig."
+    must proefadvies "$usd_koers" "Aanhouden na toets aan de slotkoers." "Slotkoers 12,34 USD" \
+        "De slotkoers uit de proeflevering is 12,34 USD; een structurele daling van de kasstroom ontkracht de these."
 
     begin "Dossiers serveren met web"
     must dc up -d --wait web
