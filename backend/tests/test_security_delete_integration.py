@@ -494,7 +494,7 @@ def test_the_database_functions_only_delete_a_whole_dossier_together(
     def refused(*steps: tuple[str, Mapping[str, object]], immediate: bool = False) -> None:
         with pytest.raises(ProgrammingError) as error, engine.begin() as connection:
             if immediate:
-                connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+                connection.execute(text("SET CONSTRAINTS securities.whole_dossier IMMEDIATE"))
             for statement, params in steps:
                 connection.execute(text(statement), params)
         assert "heel dossier" in str(error.value)

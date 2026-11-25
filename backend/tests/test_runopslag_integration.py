@@ -880,7 +880,11 @@ def test_advies_en_beslissing_per_run(  # noqa: PLR0913, PLR0915, PLR0917 — tr
 
     toon_voor = _geslaagd(analyse("toon", ouder))
     los = besluit(besluitpad, "HOUDEN", "Eerst zonder advies")
-    assert los["aanbeveling_id"] is None
+    assert (los["keuze"], los["reden"], los["aanbeveling_id"]) == (
+        "HOUDEN",
+        "Eerst zonder advies",
+        None,
+    )
     assert advies(variant, uitkomst="KOPEN")[0] == 1
     assert advies(ouder, dragende_aannames=["a", "b", "c", "d"])[0] == 1
     assert advies(ouder, these="Regel\nmet stuurteken")[0] == 1
@@ -892,6 +896,7 @@ def test_advies_en_beslissing_per_run(  # noqa: PLR0913, PLR0915, PLR0917 — tr
     tweede = besluit(besluitpad, "NIET KOPEN", "Ik wacht op nieuwe cijfers", b_id)
     resultaat = detail()
     assert [row["id"] for row in resultaat["aanbevelingen"]] == [b_id, a_id]
+    assert resultaat["aanbevelingen"][0]["these"] == "Herziene aanhoudthese."
     assert resultaat["aanbevelingen"][1] == a
     assert resultaat["beslissingen"] == [tweede, eerste, los]
     assert _geslaagd(analyse("toon", ouder)) == toon_voor
