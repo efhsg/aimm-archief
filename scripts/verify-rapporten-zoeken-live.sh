@@ -58,6 +58,7 @@ quarter_expectations='2025-Q1 723000000 10
 set -u
 mode=proef
 acceptatie=
+[ $# -le 1 ] || { echo 'Gebruik: sh scripts/verify-rapporten-zoeken-live.sh [--keep | --acceptatie]' >&2; exit 2; }
 case ${1:-} in
     "") ;;
     --keep) mode=keep ;;

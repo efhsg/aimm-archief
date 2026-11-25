@@ -27,6 +27,7 @@
 set -u
 mode=proef
 acceptatie=
+[ $# -le 1 ] || { echo 'Gebruik: sh scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep | --acceptatie]' >&2; exit 2; }
 case ${1:-} in
     "") ;;
     --keep) mode=keep ;;

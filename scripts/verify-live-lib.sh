@@ -21,13 +21,10 @@ live_project() {
     [ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ] ||
         fail "--acceptatie weigert in de hoofdmap: daar draait aimm-dev"
     [ -f .env ] || fail "--acceptatie: geen .env in $root"
-    # Zonder de leverancierssleutels die compose-setup.sh toevoegt, zoals het env-bestand
-    # van een wegwerpproject; het script geeft ze alleen via de omgeving mee.
-    (umask 077 && grep -v -E '^[[:space:]]*(export[[:space:]]+)?(EODHD_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)[[:space:]]*=' .env >"$env_file") ||
-        fail "--acceptatie: kan .env niet kopiëren"
-    project=$(env_value COMPOSE_PROJECT_NAME)
-    host=$(env_value AIMM_HOSTNAME)
-    port=$(env_value AIMM_WEB_PORT)
+    # Eerst het doel vaststellen; pas daarna komt een kopie van de .env in artifacts/.
+    project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -n 1)
+    host=$(sed -n 's/^AIMM_HOSTNAME=//p' .env | tail -n 1)
+    port=$(sed -n 's/^AIMM_WEB_PORT=//p' .env | tail -n 1)
     [ -n "$project" ] && [ "$host" = "$project.localhost" ] && [ -n "$port" ] ||
         fail "--acceptatie: .env heeft geen COMPOSE_PROJECT_NAME met AIMM_HOSTNAME <project>.localhost en AIMM_WEB_PORT"
     # Ook een naar de worktree gekopieerde .env van de hoofdmap mag aimm-dev nooit legen.
@@ -35,6 +32,18 @@ live_project() {
     case $project in
         aimm-dev | "${main_project:-aimm-dev}") fail "--acceptatie weigert project $project: dat is de werkinstantie van de hoofdmap" ;;
     esac
+    # Alleen een project waarvan elke container uit deze worktree is gestart, zodat een
+    # gekopieerde .env van een andere worktree die niet leegt. Vergelijkt de mapnaam van het
+    # Compose-label working_dir: PromptManager start de hook mogelijk onder een ander mountpunt.
+    dirs=$(docker ps -aq --filter "label=com.docker.compose.project=$project" |
+        xargs -r docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' | sort -u)
+    [ -n "$dirs" ] || fail "--acceptatie: project $project heeft geen containers; start eerst de acceptatieomgeving"
+    other=$(printf '%s\n' "$dirs" | while IFS= read -r dir; do [ "${dir##*/}" = "${root##*/}" ] || printf '%s ' "$dir"; done)
+    [ -z "$other" ] || fail "--acceptatie: project $project is gestart vanuit ${other% }, niet vanuit $root"
+    # Zonder de leverancierssleutels die compose-setup.sh toevoegt, zoals het env-bestand
+    # van een wegwerpproject; het script geeft ze alleen via de omgeving mee.
+    (umask 077 && grep -v -E '^[[:space:]]*(export[[:space:]]+)?(EODHD_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)[[:space:]]*=' .env >"$env_file") ||
+        fail "--acceptatie: kan .env niet kopiëren"
     AIMM_KEY=$(env_value AIMM_API_KEY)
     export AIMM_KEY
     AIMM_COOKIE=
