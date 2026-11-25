@@ -8,7 +8,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from aimm.analytics._run_input import (
-    document_van,
+    NORMEN,
     is_verwijzing,
     json_tekst,
     json_waarde,
@@ -20,9 +20,18 @@ from aimm.analytics._run_input import (
     rekeninvoer,
     veldpad,
 )
-from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE, bereken
+from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
 from aimm.analytics.projection import controle
-from aimm.analytics.run_contracts import Document, Json, Run, RunMade, SnapshotInvoer, Verschil
+from aimm.analytics.run_contracts import (
+    Beslisprofiel,
+    Document,
+    Json,
+    Run,
+    RunMade,
+    SnapshotInvoer,
+    Verschil,
+)
+from aimm.analytics.run_output import alle_normen, bereken_run
 
 __all__ = ("RunStore", "Runs", "invoerverschillen", "json_tekst", "json_waarde", "lees_document")
 
@@ -30,6 +39,8 @@ _ONTBREEKT = object()
 
 
 class RunStore(Protocol):
+    def profiel(self) -> Beslisprofiel: ...
+    def bewaar_profiel(self, profiel: Beslisprofiel) -> Beslisprofiel: ...
     def get(self, run_id: UUID) -> Run | None: ...
     def voor_effect(self, effect_id: UUID) -> tuple[Run, ...]: ...
     def add(self, run: Run) -> RunMade: ...
@@ -68,9 +79,15 @@ def _veldherkomst[T](herkomst: dict[str, T]) -> dict[str, T]:
     return {pad: info for pad, info in herkomst.items() if pad != "methode"}
 
 
-def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document) -> None:
-    if snapshot_id == ouder.snapshot_id and json_tekst(aannames) == json_tekst(ouder.aannames):
-        raise ValueError("Een variant vereist een nieuw aannamebestand of snapshot")
+def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen: Document) -> None:
+    oude_waarden = _waarden(ouder.opgeloste_invoer)
+    zelfde_normen = alle_normen(oude_waarden) == normen
+    if (
+        snapshot_id == ouder.snapshot_id
+        and json_tekst(aannames) == json_tekst(ouder.aannames)
+        and zelfde_normen
+    ):
+        raise ValueError("Een variant vereist een nieuw aannamebestand, snapshot of normen")
     oud, oude_redenen = ontvouw(ouder.aannames)
     nieuw, redenen = ontvouw(aannames)
     oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)
@@ -84,6 +101,7 @@ def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document) -> None
             oude_velden.get(pad, _ONTBREEKT) != nieuwe_velden.get(pad, _ONTBREEKT)
             or reden_bij(pad, oude_redenen) != reden_bij(pad, redenen)
         )
+        and (pad not in NORMEN or pad in nieuw)
         and reden_bij(pad, redenen) is None
     ]
     if onverklaard:
@@ -170,15 +188,31 @@ class Runs:
     def __init__(self, store: RunStore) -> None:
         self._store = store
 
+    def profiel(self) -> Beslisprofiel:
+        return self._store.profiel()
+
+    def bewaar_profiel(self, profiel: Beslisprofiel) -> Beslisprofiel:
+        for pad in NORMEN:
+            waarde = getattr(profiel, pad)
+            if pad == "houdgrens" and waarde is None:
+                continue
+            if waarde is None or not waarde.is_finite() or not 0 < waarde <= 1:
+                raise ValueError(f"{pad} moet groter zijn dan 0 en hoogstens 1 zijn")
+        if profiel.houdgrens is not None and profiel.houdgrens > profiel.q:
+            raise ValueError("houdgrens mag niet hoger zijn dan q")
+        return self._store.bewaar_profiel(profiel)
+
     def maak(
         self, effect_id: UUID, snapshot: SnapshotInvoer, aannames: Document, ouder: Run | None
     ) -> RunMade:
+        if ouder is not None and ouder.effect_id != effect_id:
+            raise ValueError("Een variant hoort bij het effect van de ouderrun")
+        invoer, opgelost = los_op(aannames, snapshot, self.profiel())
+        normen = alle_normen(_waarden(opgelost))
         if ouder is not None:
-            if ouder.effect_id != effect_id:
-                raise ValueError("Een variant hoort bij het effect van de ouderrun")
-            _valideer_variant(ouder, snapshot.id, aannames)
-        invoer, opgelost = los_op(aannames, snapshot)
-        uitvoer = document_van(bereken(invoer))
+            _valideer_variant(ouder, snapshot.id, aannames, normen)
+            opgelost["oudernormen"] = alle_normen(_waarden(ouder.opgeloste_invoer))
+        uitvoer = bereken_run(invoer, opgelost)
         return self._store.add(
             Run(
                 id=uuid4(),
@@ -190,7 +224,9 @@ class Runs:
                 uitvoer=uitvoer,
                 calculation_version=CALCULATION_VERSION,
                 contractversie=CONTRACTVERSIE,
-                invoerhash=sha256(json_tekst(aannames).encode()).hexdigest(),
+                invoerhash=sha256(
+                    json_tekst({"aannames": aannames, "normen": normen}).encode()
+                ).hexdigest(),
                 tijdstip=datetime.now(UTC),
             )
         )
@@ -212,8 +248,10 @@ class Runs:
                 f"{run.contractversie}; huidige rekenversie {CALCULATION_VERSION} "
                 f"en contractversie {CONTRACTVERSIE}"
             )
-        uitvoer = bereken(rekeninvoer(_waarden(run.opgeloste_invoer)))
-        return tuple(_uitvoerverschillen(run.uitvoer, json_waarde(uitvoer)))
+        waarden = _waarden(run.opgeloste_invoer)
+        invoer = rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"})
+        uitvoer = bereken_run(invoer, run.opgeloste_invoer)
+        return tuple(_uitvoerverschillen(run.uitvoer, uitvoer))
 
     def delete_dossier(self, effect_id: UUID) -> None:
         self._store.delete_dossier(effect_id)

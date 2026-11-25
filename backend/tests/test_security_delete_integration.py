@@ -35,7 +35,7 @@ _SHARED = b"Jaarverslag 2025, synthetisch.\n\nTweede passage.\n"
 _NOW = "2026-11-15T12:00:00+00:00"
 
 # Per tabel de rijen van het dossier (:s aandeel, :c onderneming, :l noteringen). Elke tabel
-# in de drie schema's staat hier; een nieuwe tabel laat de test falen tot ze erbij staat.
+# in de onderzochte schema's moet hier of bij de globale tabellen staan.
 _RUNS = "SELECT id FROM analytics.runs WHERE security_id = :s"
 _DOCS = "SELECT id FROM evidence.documents WHERE security_id = :s"
 _OF_DOSSIER = {
@@ -74,6 +74,7 @@ _OF_DOSSIER = {
     "equity_intelligence.notes": "security_id = :s",
     "securities.dossier_deletions": "security_id = :s",  # na elke commit leeg
 }
+_GLOBAL = {"analytics.beslisprofiel"}
 
 
 @pytest.fixture
@@ -335,7 +336,8 @@ def test_delete_removes_the_whole_dossier_and_leaves_the_other_untouched(
 ) -> None:
     ahold, asml = two_dossiers
     before = _dump(test_database_url)
-    assert set(before) == set(_OF_DOSSIER), "elke tabel moet in _OF_DOSSIER staan"
+    assert set(before) == set(_OF_DOSSIER) | _GLOBAL
+    assert len(before["analytics.beslisprofiel"]) == 1
     of_ahold = _of_dossier(test_database_url, ahold)
     empty = [table for table, count in of_ahold.items() if count == 0]
     assert empty == ["securities.dossier_deletions"]  # alleen binnen de verwijdertransactie
@@ -357,7 +359,7 @@ def test_delete_removes_the_whole_dossier_and_leaves_the_other_untouched(
     after = _dump(test_database_url)
     for table, rows in after.items():
         assert rows <= before[table], f"{table}: een rij is veranderd of bijgekomen"
-        assert len(before[table]) - len(rows) == of_ahold[table], table
+        assert len(before[table]) - len(rows) == (0 if table in _GLOBAL else of_ahold[table]), table
     assert _files(tmp_path) == sorted(
         [_file(tmp_path, _SHARED), _file(tmp_path, b"Alleen bij ASML.\n")]
     )

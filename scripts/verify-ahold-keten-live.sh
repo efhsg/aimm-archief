@@ -46,6 +46,10 @@ def request(path="", data=None):
     with urllib.request.urlopen(req, timeout=180) as answer:
         return json.load(answer)
 
+if sys.argv[1:] == ["beslisprofiel"]:
+    base = base.removesuffix("/securities")
+    print(json.dumps(request("/beslisprofiel")))
+    sys.exit(0)
 if sys.argv[1:] == ["usd"]:
     security = request(data={
         "company_name": "USD-proefdossier", "name": "USD-proefdossier",
@@ -501,6 +505,45 @@ for id in "$run_id" "$variant_id"; do
     cp "$out" "$scratch/api-$id.json"
     must compare_analysis "$id"
 done
+
+if [ -n "$acceptatie" ]; then
+    begin "Ahold-run met persoonlijke normen uit Beheer"
+    python3 - "$aannames" <<'PY' >"$scratch/ahold-beslisprofiel.json"
+import json, sys
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand)
+for veld in ("q", "houdgrens", "verliesbudget", "concentratiegrens"):
+    aannames.pop(veld, None)
+print(json.dumps(aannames))
+PY
+    must analyse_stdin "$scratch/ahold-beslisprofiel.json" run --effect "$security_id" --snapshot "$snapshot_id"
+    profiel_run=$(awk '/^Run / {print $2}' "$out")
+    must call_api beslisprofiel
+    cp "$out" "$scratch/beslisprofiel.json"
+    must call_api "$security_id" analyse "$profiel_run"
+    cp "$out" "$scratch/profiel-run.json"
+    must python3 - "$scratch/beslisprofiel.json" "$scratch/profiel-run.json" <<'PY'
+import json, sys
+from decimal import Decimal
+with open(sys.argv[1]) as bestand:
+    profiel = json.load(bestand)
+assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
+    "q": Decimal(".10"), "houdgrens": Decimal(".05"),
+    "verliesbudget": Decimal(".04"), "concentratiegrens": Decimal(".10"),
+}, profiel
+with open(sys.argv[2]) as bestand:
+    analyse = json.load(bestand)
+assert analyse["rekenversie"] == 4, analyse["rekenversie"]
+assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
+assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
+for veld in ("houdgrens", "houdprijs", "modelzone"):
+    maat = analyse[veld]
+    assert maat["waarde"] is not None or maat["status"] and maat["redenen"], (veld, maat)
+    print(veld, maat)
+print("Standaardprofiel", profiel)
+PY
+    say "Ahold met persoonlijke normen: $origin/aandelen/$security_id#analyse/$profiel_run"
+fi
 
 begin "Advies bij de Ahold-ouderrun en margevariant"
 proefadvies() {

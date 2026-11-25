@@ -11,6 +11,8 @@ export type Security = components["schemas"]["SecurityResponse"];
 export type BackupFile = components["schemas"]["BackupFileResponse"];
 export type BackupJob = components["schemas"]["BackupJobResponse"];
 export type BackupOverview = components["schemas"]["BackupOverviewResponse"];
+export type DecisionProfile = components["schemas"]["Beslisprofiel"];
+type DecisionProfileInput = components["schemas"]["BeslisprofielRequest"];
 export type CreateSecurityRequest = components["schemas"]["CreateSecurityRequest"];
 export type DatasetStatus = components["schemas"]["DatasetStatus"];
 export type MarketSummary = components["schemas"]["MarketSummary"];
@@ -170,6 +172,24 @@ async function requestJson(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseDecisionProfile(value: unknown): DecisionProfile {
+  const item = record(value);
+  return {
+    q: text(item.q),
+    houdgrens: nullableText(item.houdgrens),
+    verliesbudget: text(item.verliesbudget),
+    concentratiegrens: text(item.concentratiegrens),
+  };
+}
+
+export async function getDecisionProfile(signal: AbortSignal): Promise<DecisionProfile> {
+  return parseDecisionProfile(await requestJson("/api/v1/beslisprofiel", signal));
+}
+
+export async function putDecisionProfile(body: DecisionProfileInput, signal: AbortSignal): Promise<DecisionProfile> {
+  return parseDecisionProfile(await requestJson("/api/v1/beslisprofiel", signal, { method: "PUT", body }));
 }
 
 function parseSecurity(value: unknown): Security {
@@ -1119,6 +1139,10 @@ export async function getAnalysis(securityId: string, runId: string, signal: Abo
   parseAnalysisSummary(detail.samenvatting);
   record(detail.omgekeerde_toets);
   record(detail.multiples);
+  record(detail.houdgrens);
+  record(detail.houdprijs);
+  record(detail.modelzone);
+  if (detail.zonevergelijking !== null) record(detail.zonevergelijking);
   if (!Array.isArray(detail.scenarios) || !Array.isArray(detail.invoerverschillen) ||
       !Array.isArray(detail.effect)) throw unexpected();
   list(detail.aanbevelingen, (value) => {

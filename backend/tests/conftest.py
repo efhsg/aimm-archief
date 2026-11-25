@@ -54,11 +54,18 @@ def reset_test_database(url: str, revision: str) -> None:
             tables = connection.scalars(
                 text(
                     "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables "
-                    "WHERE schemaname = ANY(:schemas) ORDER BY 1"
+                    "WHERE schemaname = ANY(:schemas) "
+                    "AND (schemaname, tablename) <> ('analytics', 'beslisprofiel') ORDER BY 1"
                 ),
                 {"schemas": _SCHEMAS},
             ).all()
             connection.execute(text(f"TRUNCATE TABLE {', '.join(tables)} RESTART IDENTITY"))
+            connection.execute(
+                text("""
+                UPDATE analytics.beslisprofiel SET q = DEFAULT, houdgrens = DEFAULT,
+                    verliesbudget = DEFAULT, concentratiegrens = DEFAULT
+                """)
+            )
             return
         for schema in _SCHEMAS:
             connection.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))

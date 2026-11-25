@@ -21,10 +21,18 @@ from typing import cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from aimm.analytics.api import historische_multiples, horizonmultiples
+from aimm.analytics.api import historische_multiples
 from aimm.analytics.contracts import Multiples
+from aimm.analytics.run_contracts import (
+    Beslisprofiel,
+    Json,
+    Run,
+    RunMade,
+    SnapshotGetal,
+    SnapshotInvoer,
+)
 from aimm.analytics.run_contracts import Document as AnalyseDocument
-from aimm.analytics.run_contracts import Json, Run, RunMade, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_output import multipleband, multiples_op_h, multiplewaarde
 from aimm.analytics.runs import Runs
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
@@ -1600,13 +1608,49 @@ def analyse_run(
         security = dossier.securities.get_security(effect_id)
         bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
         boekjaren = _snapshot_boekjaren(bron)
+        koersen = dossier.evidence.snapshot_year_end_closes(bron, tuple(p.end for p in boekjaren))
+        historie: list[AnalyseDocument] = [
+            {
+                "jaar": periode.label,
+                "begin": periode.start.isoformat(),
+                "einde": periode.end.isoformat(),
+                "koers": bronkoers(koersen.get(periode.end)),
+                "waarden": dict(_boekjaarwaarden(bron, periode)),
+            }
+            for periode in boekjaren
+        ]
         invoer = SnapshotInvoer(
             bron.id,
             bron.reference_date,
             tuple(_analysewaarde(waarde) for waarde in bron.values),
             boekjaren[-1].end if boekjaren else None,
+            tuple(historie),
         )
         return dossier.analytics.maak(security.id, invoer, aannames, ouder)
+
+
+def lees_beslisprofiel(open_analytics: Callable[[], AbstractContextManager[Runs]]) -> Beslisprofiel:
+    with open_analytics() as analytics:
+        return analytics.profiel()
+
+
+def schrijf_beslisprofiel(
+    open_analytics: Callable[[], AbstractContextManager[Runs]], profiel: Beslisprofiel
+) -> Beslisprofiel:
+    with open_analytics() as analytics:
+        return analytics.bewaar_profiel(profiel)
+
+
+def bronkoers(bron: SnapshotSource | None) -> AnalyseDocument | None:
+    if bron is None:
+        return None
+    return {
+        "slotkoers": bron.value,
+        "bron": bron.source,
+        "levering": bron.origin,
+        "handelsdatum": bron.on_date.isoformat() if bron.on_date else None,
+        "vindplaats": bron.source_path,
+    }
 
 
 def _boekjaarwaarden(snapshot: Snapshot, periode: ReportingPeriod) -> dict[str, Decimal]:
@@ -1628,54 +1672,6 @@ def _boekjaarwaarden(snapshot: Snapshot, periode: ReportingPeriod) -> dict[str, 
     return waarden
 
 
-def _multiplewaarde(document: Json, *velden: str) -> Decimal | None:
-    waarde: Json = document
-    for veld in velden:
-        waarde = waarde.get(veld) if isinstance(waarde, dict) else None
-    return Decimal(waarde) if isinstance(waarde, int | Decimal) else None
-
-
-def _vergelijking_h(run: Run, jaarwaarden: dict[str, Decimal]) -> Multiples:
-    scenarios = cast(list[AnalyseDocument], run.uitvoer["scenarios"])
-    basis = next(s for s in scenarios if s["rol"] == "basis")
-    koers = _multiplewaarde(basis, "waardering", "p_h", "waarde")
-    brug = basis.get("horizonbrug")
-    if isinstance(brug, dict):
-        jaar: Json = brug
-        eind: Json = brug
-        operationele_leases = brug["operationele_leases"] is True
-        if isinstance(posten := brug["ev_posten"], dict):
-            jaarwaarden = {
-                begrip: waarde
-                for begrip in ("kortlopende_beleggingen", "minderheidsbelangen")
-                if (waarde := _multiplewaarde(posten, begrip)) is not None
-            }
-    else:
-        # Oudere runs bewaren alleen de jaarbrug.
-        waarden = cast(AnalyseDocument, run.opgeloste_invoer["waarden"])
-        jaar = cast(list[Json], basis["jaren"])[cast(int, waarden["h"]) - 1]
-        eind = cast(AnalyseDocument, jaar)["eind"]
-        operationele_leases = (
-            cast(AnalyseDocument, waarden["methode"]).get("leases") == "operationeel"
-        )
-
-    posts = {
-        "aandelen_uitstaand": _multiplewaarde(eind, "aandelen"),
-        "bruto_schuld_totaal": _multiplewaarde(eind, "bruto_schuld"),
-        "liquide_middelen": _multiplewaarde(eind, "cash"),
-        "kortlopende_beleggingen": jaarwaarden.get("kortlopende_beleggingen"),
-        "minderheidsbelangen": jaarwaarden.get("minderheidsbelangen"),
-        "bedrijfsresultaat_ifrs": _multiplewaarde(jaar, "ebit"),
-        "afschrijvingen_amortisatie": _multiplewaarde(jaar, "afschrijvingen"),
-    }
-    return horizonmultiples(
-        koers,
-        {post: waarde for post, waarde in posts.items() if waarde is not None},
-        nettowinst=_multiplewaarde(jaar, "nettowinst"),
-        operationele_leases=operationele_leases,
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class Jaarmultiples:
     jaar: str
@@ -1691,17 +1687,6 @@ class Multiplevergelijking:
     laatste_jaar: str | None
     bij_p0: Multiples
     op_h: Multiples
-
-
-def _multipleband(reeks: list[tuple[str, Decimal]]) -> AnalyseDocument:
-    band: AnalyseDocument = {"jaren": [jaar for jaar, _ in reeks]}
-    if reeks:
-        band.update(
-            laag=min(waarde for _, waarde in reeks), hoog=max(waarde for _, waarde in reeks)
-        )
-    else:
-        band["reden"] = "Geen boekjaar met een berekenbare multiple."
-    return band
 
 
 def _snapshot_boekjaren(snapshot: Snapshot) -> list[ReportingPeriod]:
@@ -1738,14 +1723,14 @@ def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
         historie.append(Jaarmultiples(periode.label, bron, multiples))
     return Multiplevergelijking(
         historie=tuple(historie),
-        kw_band=_multipleband(
+        kw_band=multipleband(
             [
                 (item.jaar, waarde)
                 for item in historie
                 if (waarde := item.multiples.kw.waarde) is not None
             ]
         ),
-        ev_band=_multipleband(
+        ev_band=multipleband(
             [
                 (item.jaar, waarde)
                 for item in historie
@@ -1755,9 +1740,11 @@ def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
         ),
         laatste_jaar=perioden[-1].label if perioden else None,
         bij_p0=historische_multiples(
-            _multiplewaarde(run.opgeloste_invoer, "waarden", "p0"), jaarwaarden
+            multiplewaarde(run.opgeloste_invoer, "waarden", "p0"), jaarwaarden
         ),
-        op_h=_vergelijking_h(run, jaarwaarden),
+        op_h=multiples_op_h(
+            run.uitvoer, cast(AnalyseDocument, run.opgeloste_invoer["waarden"]), jaarwaarden
+        ),
     )
 
 

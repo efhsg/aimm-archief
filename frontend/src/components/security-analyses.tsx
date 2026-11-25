@@ -19,7 +19,7 @@ const percentFields = new Set([
   "q", "gewicht", "omzetgroei", "ebitmarge", "afschrijvingsratio", "sbc_ratio", "schuldrentevoet",
   "cashrentevoet", "belasting", "belastingtarief", "werkkapitaalratio", "capexratio", "payout",
   "groei", "rendement_nieuw_eigen_vermogen", "eigenvermogenskosten", "cashbeloningsratio",
-  "rf", "erp", "concentratiegrens", "irr", "indexrendement",
+  "rf", "erp", "houdgrens", "verliesbudget", "concentratiegrens", "irr", "indexrendement",
 ]);
 const runLink = (id: string) => `#analyse/${id}`;
 const role = (name: string) => (Object.hasOwn(roleNames, name) ? roleNames[name] : undefined) ?? name;
@@ -46,15 +46,18 @@ function numeric(value: Value | undefined, format: Formatter): string {
   return shown === null ? missing : format(shown);
 }
 
-function Measure({ value, format, suffix }: { value?: Value; format: Formatter; suffix?: string | null }) {
+function Measure({ value, format, suffix }: { value?: Value; format?: Formatter; suffix?: string | null }) {
   if (value == null) return <span className="muted">{missing}</span>;
   const maat = doc(value);
+  if (maat.status === missing) return <span className="muted">{missing}</span>;
   const reasons = strings(maat.redenen);
   return <>
-    {maat.waarde != null && <span className="mono">{numeric(maat.waarde, format)}{suffix && ` ${suffix}`}</span>}
+    {maat.waarde != null && (format ?
+      <span className="mono">{numeric(maat.waarde, format)}{suffix && ` ${suffix}`}</span> :
+      numberText(maat.waarde))}
     {typeof maat.status === "string" && maat.status !== "bruikbaar" && <> <Badge>{maat.status}</Badge></>}
     {reasons.length > 0 && <span className="analysis-reasons">{reasons.map((reason, i) =>
-      <span className="mono" key={i}>{reason === "geen oplossing in het interval" ? <Badge>{reason}</Badge> : reasonText(reason)}</span>)}</span>}
+      <span key={i}>{reason === "geen oplossing in het interval" ? <Badge>{reason}</Badge> : reasonText(reason)}</span>)}</span>}
   </>;
 }
 
@@ -191,6 +194,7 @@ function LiquiditySide({ value }: { value?: Value }) {
 
 function Variant({ run, parentId, money, oldMoney }: { run: Analysis; parentId: string; money: Formatter; oldMoney: Formatter }) {
   const unchanged = run.effect.filter((effect) => effect.ongewijzigd);
+  const zones = doc(run.zonevergelijking);
   return <>
     <section className="analysis-section">
       <div className="card-h"><h3>Herbeoordeling van nr. {run.samenvatting.ouder_nummer}</h3>
@@ -201,6 +205,17 @@ function Variant({ run, parentId, money, oldMoney }: { run: Analysis; parentId: 
           <Side key="old" value={change.oud} path={change.aannamepad} money={oldMoney} />,
           <Side key="new" value={change.nieuw} path={change.aannamepad} money={money} />,
         ] }))} />
+      {run.zonevergelijking && <Table label="Modelzone op de variantkasstromen" columns={["Normen", "Koopnorm q", "Houdgrens", "Modelzone"]}
+        rows={([["oud", "Oudernormen"], ["nieuw", "Variantnormen"]] as const).map(([key, label]) => {
+          const side = doc(zones[key]);
+          const normen = doc(side.normen);
+          return { key, cells: [
+            label,
+            numeric(normen.q, formatPercent),
+            Object.hasOwn(normen, "houdgrens") && normen.houdgrens === null ? "niet van toepassing" : numeric(normen.houdgrens, formatPercent),
+            <Measure key="zone" value={side.modelzone} />,
+          ] };
+        })} />}
     </section>
     <section className="analysis-section analysis-effect">
       <div className="card-h"><h3>Effect van de variant</h3></div>
@@ -402,6 +417,9 @@ function AnalysisDetail({ run, parent, reselection, securityId, onLocked, onSave
           {["q gehaald", "q niet gehaald"].includes(head.q_bij_p0) && <small><Badge>{head.q_bij_p0}</Badge></small>}
           <small>Koopgrens bij q {formatPercent(head.q, 0, 2)}</small></dd></div>
         <div><dt>Gewogen IRR</dt><dd><Measure value={head.irr} format={formatPercent} /><small>Bij P0</small></dd></div>
+        <div><dt>Houdgrens</dt><dd><Measure value={run.houdgrens} format={formatPercent} /></dd></div>
+        <div><dt>Gewogen K(houdgrens)</dt><dd><Measure value={run.houdprijs} format={money} /></dd></div>
+        <div><dt>Modelzone</dt><dd><Measure value={run.modelzone} /></dd></div>
         <div><dt>Stressverlies bij P0</dt><dd><Measure value={stress.verlies_p0} format={formatPercent} />
           {typeof stress.rol === "string" && <small>Stresspad {role(stress.rol)}</small>}</dd></div>
         <div><dt>Gewogen omslagmultiple</dt><dd><Measure value={run.gewogen_omslagmultiple} format={formatMultiple} suffix={run.gewogen_multiplemaat} />

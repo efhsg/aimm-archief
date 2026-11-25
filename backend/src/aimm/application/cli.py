@@ -930,6 +930,14 @@ def _analyse_regels(run: analysis_read.Analyse) -> list[str]:
         f"Gewogen IRR {json_tekst(kop.irr)}",
         f"Omgekeerde toets {json_tekst(toets)}",
     ]
+    if run.rekenversie >= 4:
+        regels.extend(
+            (
+                f"Houdgrens {json_tekst(run.houdgrens)}",
+                f"Gewogen K(houdgrens) {json_tekst(run.houdprijs)}",
+                f"Modelzone {json_tekst(run.modelzone)}",
+            )
+        )
     if run.gewogen_omslagmultiple is not None:
         regels.extend(
             (

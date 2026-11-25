@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import RowMapping, text
 from sqlalchemy.orm import Session
 
-from aimm.analytics.run_contracts import Run, RunMade
+from aimm.analytics.run_contracts import Beslisprofiel, Run, RunMade
 from aimm.analytics.runs import json_tekst, lees_document
 
 _KOLOMMEN = """
@@ -58,6 +58,32 @@ def _run(rij: RowMapping) -> Run:
 class PostgresRunStore:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def profiel(self) -> Beslisprofiel:
+        rij = self._session.execute(
+            text(
+                "SELECT q, houdgrens, verliesbudget, concentratiegrens FROM analytics.beslisprofiel"
+            )
+        ).one()
+        return Beslisprofiel(*rij)
+
+    def bewaar_profiel(self, profiel: Beslisprofiel) -> Beslisprofiel:
+        rij = self._session.execute(
+            text("""
+                UPDATE analytics.beslisprofiel
+                SET q = :q, houdgrens = :houdgrens, verliesbudget = :verliesbudget,
+                    concentratiegrens = :concentratiegrens
+                WHERE singleton
+                RETURNING q, houdgrens, verliesbudget, concentratiegrens
+            """),
+            {
+                "q": profiel.q,
+                "houdgrens": profiel.houdgrens,
+                "verliesbudget": profiel.verliesbudget,
+                "concentratiegrens": profiel.concentratiegrens,
+            },
+        ).one()
+        return Beslisprofiel(*rij)
 
     def get(self, run_id: UUID) -> Run | None:
         rij = self._session.execute(_LEES, {"id": run_id}).mappings().one_or_none()

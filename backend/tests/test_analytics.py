@@ -36,7 +36,7 @@ from aimm.analytics.contracts import (
     Verkoopbedrag,
     Verwateringspad,
 )
-from aimm.application.use_cases import _multipleband
+from aimm.analytics.run_output import multipleband
 
 D = Decimal
 NUL = D(0)
@@ -467,7 +467,7 @@ def test_marge_en_indexvergelijking() -> None:
     capaciteit = bereken(invoer)
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
     assert capaciteit.contractversie == "3.0"
-    assert capaciteit.calculation_version == 3
+    assert capaciteit.calculation_version == 4
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     _bijna(".02", capaciteit.scenarios[0].indexvergelijking.verschil)
@@ -1267,10 +1267,10 @@ def test_historische_ev_band_neemt_alleen_positieve_ebitda_op() -> None:
         maat = historische_multiples(D(10), {**posten, "bedrijfsresultaat_ifrs": ebit}).ev_ebitda
         if maat.waarde is None:
             assert maat.status == "onbeschikbaar" and maat.redenen == ("EBITDA niet positief",)
-            assert _multipleband(historie)["reden"]
+            assert multipleband(historie)["reden"]
         else:
             historie.append((jaar, maat.waarde))
-    assert _multipleband(historie) == {"jaren": ["2025"], "laag": D(5), "hoog": D(5)}
+    assert multipleband(historie) == {"jaren": ["2025"], "laag": D(5), "hoog": D(5)}
 
 
 def _fcfe_invoer(ebit: Decimal, fcfe: Decimal) -> Invoer:
