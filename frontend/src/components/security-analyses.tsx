@@ -176,6 +176,19 @@ function AnalysisList({ runs, selected }: { runs: AnalysisSummary[]; selected: s
   </article>;
 }
 
+function LiquiditySide({ value }: { value?: Value }) {
+  const { toetsmoment, soort, tekort } = doc(value);
+  return <>
+    <Measure value={value} format={formatAmount} />
+    <div>{typeof toetsmoment === "string" && toetsmoment}
+      {typeof soort === "string" && ` · ${soort}`}
+      {(soort === "buffertekort" || soort === "financieringstekort") && <>
+        {" van "}<span className="mono">{numeric(tekort, formatAmount)}</span>
+      </>}
+    </div>
+  </>;
+}
+
 function Variant({ run, parentId, money, oldMoney }: { run: Analysis; parentId: string; money: Formatter; oldMoney: Formatter }) {
   const unchanged = run.effect.filter((effect) => effect.ongewijzigd);
   return <>
@@ -191,16 +204,23 @@ function Variant({ run, parentId, money, oldMoney }: { run: Analysis; parentId: 
     </section>
     <section className="analysis-section analysis-effect">
       <div className="card-h"><h3>Effect van de variant</h3></div>
+      <p className="card-note">
+        Kleinste liquiditeitsruimte (cash min buffer) op de opening en alle jaarultimo’s tot en met
+        prognosejaar N, ook na H. Totaalbedragen in de eenheid van het aannamebestand.
+        {" · tussentijdse liquiditeit niet vastgesteld"}
+      </p>
       <Table label="Effect van de variant" columns={["Maat", "Oud", "Nieuw", "Verschil"]} stack={false}
         rows={run.effect.filter((effect) => !effect.ongewijzigd).map(({ maat, rol, uitkomst }) => {
           const label = `${rol ? role(rol) : "Gewogen"} · ${maat}`;
+          const liquidity = maat === "Kleinste liquiditeitsruimte";
           const oldFormat = maat === "IRR" ? formatPercent : oldMoney;
           const format = maat === "IRR" ? formatPercent : money;
+          const differenceFormat = maat === "IRR" ? (v: string) => formatPercent(v, 2, 2, "pp")
+            : liquidity ? formatAmount : money;
           return { key: label, cells: [label,
-            <Measure key="old" value={uitkomst.oud} format={oldFormat} />,
-            <Measure key="new" value={uitkomst.nieuw} format={format} />,
-            uitkomst.verschil == null ? "—" : <span key="delta" className="mono">{numeric(uitkomst.verschil,
-              maat === "IRR" ? (v) => formatPercent(v, 2, 2, "pp") : money)}</span>,
+            liquidity ? <LiquiditySide key="old" value={uitkomst.oud} /> : <Measure key="old" value={uitkomst.oud} format={oldFormat} />,
+            liquidity ? <LiquiditySide key="new" value={uitkomst.nieuw} /> : <Measure key="new" value={uitkomst.nieuw} format={format} />,
+            uitkomst.verschil == null ? "—" : <span key="delta" className="mono">{numeric(uitkomst.verschil, differenceFormat)}</span>,
           ] };
         })} />
       {unchanged.length > 0 && <p className="card-note">Ongewijzigd, verschil 0 · {unchanged.map(({ rol, maat }) => `${role(rol ?? "")} ${maat}`).join(", ")}</p>}

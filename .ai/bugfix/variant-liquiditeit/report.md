@@ -67,3 +67,51 @@ hetzelfde toetsmoment, plus het exacte verschil.
 - Erwin ziet in tabblad Analyse bij de buffervariant voor Basis beide bedragen,
   toetsmomenten en het verschil. Hij herkent de eenheid, het bereik van de jaarlijkse toets
   en bij de variant met openingsbuffer 30 het buffertekort.
+
+## Reparatie
+
+De leesprojectie vergeleek per scenario alleen V0 en P[H]. Daardoor bleef het
+opgeslagen liquiditeitspad buiten het variant-effect.
+
+De gedeelde vergelijking voor API-detail en `aimm analyse toon` kiest per zijde de
+kleinste opgeslagen ruimte uit de opening en alle jaarultimo’s tot en met N. Bij
+gelijke ruimte gaat financieringstekort voor en telt daarna het vroegste moment.
+Elke zijde bevat het bedrag, het toetsmoment, de soort en het tekort. Het scherm
+toont die gegevens en het verschil, met de eenheid van het aannamebestand en het
+label “tussentijdse liquiditeit niet vastgesteld”.
+
+- De gerichte PostgreSQL-proef met `test_varianten_en_identiteit` en
+  `test_analyses_per_effect` slaagde (2 tests, exit 0). API-detail en `toon`
+  gaven voor Basis 25 → 20 (−5) en 25 → −5 (−30), beide op de opening.
+  De gewogen koopgrens bleef bruikbaar bij openingsbuffer 5 en werd geblokkeerd
+  bij openingsbuffer 30, met de bestaande reden voor het buffertekort van 5.
+  De drie andere scenario’s waren ongewijzigd.
+  Bij gelijk minimum bleven de overgang naar financieringstekort en de verschuiving
+  van jaar 2 naar jaar 3 als wijzigingen zichtbaar. De uitvoer staat in
+  `artifacts/variant-liquiditeit-integratie.log`.
+- Ruff-formatcontrole en Ruff-lint voor de gewijzigde Python-bestanden, mypy,
+  TypeScript en ESLint voor het gewijzigde component slaagden (exit 0).
+  `sh scripts/api-types.sh --check` bevestigde dat de frontendtypen overeenkomen
+  met de OpenAPI-export (exit 0).
+
+De acceptatiedata moeten in de applicatiedatabase van deze worktree staan om ze in
+Analyse te kunnen openen. De acceptatiestart maakte alleen het fictieve aandeel aan.
+De ouder en varianten uit de integratieproef stonden in de aparte database `aimm_test`.
+
+De acceptatiestart van de werkbranch voor dit dossier vult nu **AIMM Demo-aandeel**
+via het live-script met `--acceptatie`. Het script gebruikt de bestaande fixture
+en opslagroute. Het maakt één ouderanalyse met openingscash 25 en buffers 0,
+en twee varianten van die ouder met openingsbuffer 5 en 30 in Basis. Open
+**Aandelen → AIMM Demo-aandeel → Analyse** om de drie analyses te zien.
+
+- De acceptatiestart eindigde met `ACCEPTANCE_URL` (exit 0). Bij herhaling
+  hadden de ouder en beide varianten dezelfde ID's.
+  Zie `artifacts/variant-liquiditeit-acceptatiestart-herhaling.log`.
+- De Chromium-proef opende beide varianten vanuit Analyse (exit 0). Bij Basis
+  stond voor beide zijden Opening, met 25 → 20 en verschil −5 bij buffer 5,
+  en 25 → −5 en verschil −30 bij buffer 30. De variant met buffer 30 vermeldde
+  buffertekort van 5. De eenheid, de jaarultimo’s tot en met N en het label over
+  tussentijdse liquiditeit waren zichtbaar. Zie `artifacts/variant-liquiditeit-browser.log`.
+- Shellsyntax, Ruff-formatcontrole, Ruff-lint en mypy voor het nieuwe script en
+  `sh scripts/verify-compose-setup.sh` slaagden (exit 0).
+  Zie `artifacts/variant-liquiditeit-compose-setup.log` voor de Compose-proef.

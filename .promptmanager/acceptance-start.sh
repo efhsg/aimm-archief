@@ -57,7 +57,14 @@ fi
 docker compose build db api web
 docker compose up -d --wait db
 docker compose run --rm migrate
-docker compose run --rm api aimm seed
+# Dit dossier heeft twee varianten nodig in de applicatiedatabase.
+case $(git branch --show-current) in
+    delivery/run-*-variant-liquiditeit)
+        docker compose run --rm -T api python -c "$(cat scripts/verify-variant-liquiditeit-live.py)" \
+            --acceptatie < backend/tests/fixtures/analytics-aannamebestand.json
+        ;;
+    *) docker compose run --rm api aimm seed ;;
+esac
 docker compose up -d --wait api web
 
 echo "ACCEPTANCE_URL=http://$host:$port"
