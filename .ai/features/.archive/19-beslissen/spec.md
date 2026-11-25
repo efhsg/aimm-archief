@@ -3,8 +3,8 @@
 **Doel:** Erwin leest agentadvies, bewaart zijn gemotiveerde keuze en vergelijkt herbeoordeling met ouderrun.
 **Vereiste kwaliteit:** advies en beslissing blijven ook na databaseherstel apart herkenbaar,
 onveranderlijk en elk gekoppeld aan één run van het effect. Koopblokkade verbiedt KOPEN-advies
-([MVP A.10](../../../project/aimm_mvp.md#a10-persoonlijke-koopgrens-en-beslislogica), §8.7).
-**Sluit:** F6.2 en beslisherstel uit F6.5 ([plan §9](../../../project/aimm_plan_van_aanpak.md#9-fase-6--beslissen-en-herbeoordelen)).
+([MVP A.10](../../../../project/aimm_mvp.md#a10-persoonlijke-koopgrens-en-beslislogica), §8.7).
+**Sluit:** F6.2 en beslisherstel uit F6.5 ([plan §9](../../../../project/aimm_plan_van_aanpak.md#9-fase-6--beslissen-en-herbeoordelen)).
 **Vereist:** opdracht 18 en bugfix 18a.
 **Geraakt:** Equity Intelligence, Application en tabblad Analyse.
 
@@ -21,12 +21,12 @@ onveranderlijk en elk gekoppeld aan één run van het effect. Koopblokkade verbi
    `POST /api/v1/securities/{id}/analyses/{run_id}/decisions`. KOPEN mag bij koopblokkade.
 3. **Opslag:** Equity Intelligence bezit beide. `aimm_app` leest en voegt toe. Wissen vergt hele
    dossierverwijdering die Securities voor hetzelfde dossier in dezelfde transactie startte
-   ([patroon](../../../ARCHITECTURE.md#securities)). Bij overlap met vastleggen blijven runkoppelingen geldig.
-4. **API en [scherm](../../../.claude/rules/ui.md):** lijst krijgt per run alleen nieuwste uitkomst en keuze.
+   ([patroon](../../../../ARCHITECTURE.md#securities)). Bij overlap met vastleggen blijven runkoppelingen geldig.
+4. **API en [scherm](../../../../.claude/rules/ui.md):** lijst krijgt per run alleen nieuwste uitkomst en keuze.
    Detail geeft beide geschiedenissen nieuwste eerst, met advieskoppeling per beslissing. Detailscherm toont
    Aanbeveling (alle velden uit 1) en Beslissing (keuze, reden en bij koppeling een herkenbare verwijzing naar die adviesversie).
    Toegang en foutcodes volgens opdracht 18. POST volgens
-   [schrijfcontract](../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b), met 422 bij ongeldige invoer.
+   [schrijfcontract](../../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b), met 422 bij ongeldige invoer.
 5. **Herbeoordeling:** `aimm analyse variant` met of zonder nieuw snapshot. Advies op variant én ouder.
    Lijst en detail tonen "herbeoordeling van nr. X", vergelijking volgens opdracht 18.
 
