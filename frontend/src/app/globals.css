@@ -2262,6 +2262,10 @@ button.link-quiet:hover {
   overflow-wrap: anywhere;
 }
 
+.analysis-decision-reason {
+  white-space: pre-wrap;
+}
+
 .analysis small,
 .analysis-reasons > span {
   display: block;

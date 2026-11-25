@@ -18,7 +18,7 @@ from aimm.application.config import AiSettings, EodhdSettings, Settings
 from aimm.application.use_cases import Dossier, FigureRunRecovery
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
-from aimm.equity_intelligence.adapters.postgres import PostgresNotesStore
+from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
 from aimm.equity_intelligence.api import EquityIntelligence
 from aimm.evidence.adapters.claude import ClaudeFigureReader, ClaudeReportFinder
 from aimm.evidence.adapters.codex import CodexFigureReader, CodexReportFinder
@@ -174,7 +174,7 @@ class Runtime:
     def equity_intelligence(self) -> Iterator[EquityIntelligence]:
         """Eén sessie en één transactie, zoals `securities`."""
         with self._sessions.begin() as session:
-            yield EquityIntelligence(PostgresNotesStore(session))
+            yield EquityIntelligence(PostgresEquityIntelligenceStore(session))
 
     @contextmanager
     def dossier(self) -> Iterator[Dossier]:
@@ -183,7 +183,7 @@ class Runtime:
             yield Dossier(
                 Securities(PostgresSecuritiesStore(session)),
                 Evidence(PostgresEvidenceStore(session), self._documents),
-                EquityIntelligence(PostgresNotesStore(session)),
+                EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),
             )
 

@@ -500,6 +500,22 @@ for id in "$run_id" "$variant_id"; do
     must compare_analysis "$id"
 done
 
+begin "Advies bij de Ahold-ouderrun en margevariant"
+proefadvies() {
+    dc exec -T api python -c '
+import json, sys
+these, aanname = sys.argv[1:]
+print(json.dumps({
+    "uitkomst": "HOUDEN", "these": "Proef: " + these,
+    "dragende_aannames": [aanname],
+    "tegenbewijs": "Proef: als de geprojecteerde marge structureel onder 10% ligt, vervalt de aanhoudthese.",
+    "auteur": "AIMM-ketenproef",
+}))
+' "$2" "$3" | dc exec -T api aimm aanbeveling vastleggen "$1"
+}
+must proefadvies "$run_id" "Aanhouden op basis van de bestaande marge-aanname." "Basismarge 10% in het eerste jaar"
+must proefadvies "$variant_id" "De margeverbetering steunt de aanhoudthese." "Hogere marge in het aangepaste jaar"
+
 if [ "$mode" = keep ]; then
     begin "USD-proefdossier voor oudere, geblokkeerde en conditionele analyses"
     must call_api usd
@@ -596,6 +612,10 @@ finally:
         must dc exec -T api aimm analyse toon "$id"
     done
 
+    begin "Advies bij USD-ouderrun en koersvariant"
+    must proefadvies "$usd_ouder" "Aanhouden bij de handmatige koers." "Handmatige P0 van 50"
+    must proefadvies "$usd_koers" "Aanhouden na toets aan de slotkoers." "Koersdatum 3 november 2026"
+
     begin "Dossiers serveren met web"
     must dc up -d --wait web
     for id in "$security_id" "$usd_security"; do
@@ -606,9 +626,11 @@ fi
 source_commit end
 say "VERIFICATIE GESLAAGD"
 if [ "$mode" = keep ]; then
-    say "Ahold-dossier: $origin/aandelen/$security_id#analyse"
+    say "Ahold-ouderrun: $origin/aandelen/$security_id#analyse/$run_id"
+    say "Ahold-margevariant: $origin/aandelen/$security_id#analyse/$variant_id"
     say "Ahold-runs: ouder $run_id, marge $variant_id, EV/EBITDA $ev_id, P/FCFE $fcfe_id, stress $stress_id"
-    say "USD-dossier: $origin/aandelen/$usd_security#analyse"
+    say "USD-ouderrun: $origin/aandelen/$usd_security#analyse/$usd_ouder"
+    say "USD-koersvariant: $origin/aandelen/$usd_security#analyse/$usd_koers"
     say "USD-proefruns: ouder versie 2/2.0 $usd_ouder, kredietlacune $usd_krediet, buffertekort $usd_buffer, USD-koers $usd_koers"
     owned=
     kept=1

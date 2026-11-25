@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { conceptName } from "@/components/dossier-overview";
-import { Badge, Empty, LoadError, Loading, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
+import { Badge, Empty, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
 import type { components } from "@/generated/api";
-import { ApiError, errorMessage, getAnalysis, isUnauthorized, listAnalyses, type Analysis, type AnalysisSummary } from "@/lib/api-client";
+import { ApiError, errorMessage, getAnalysis, isUnauthorized, listAnalyses, saveDecision, type Analysis, type AnalysisSummary, type Decision, type DecisionInput } from "@/lib/api-client";
 
 type Value = components["schemas"]["JsonValue"];
 type Path = components["schemas"]["Aannamepad"];
@@ -156,7 +156,7 @@ function AnalysisList({ runs, selected }: { runs: AnalysisSummary[]; selected: s
     {runs.length === 0 ? <div className="card-b"><Empty title="Nog geen analyses">
       Analyses en varianten ontstaan via de CLI met <code>aimm analyse run</code>. Daarna verschijnen ze hier.
     </Empty></div> : <>
-      <Table label="Analyses" kind="lijst" columns={["Nr.", "Tijdstip", "Peildatum snapshot", "P0", "q", "Verkoopmethode", "K(q)", "IRR", "q bij P0", "Variant van"]}
+      <Table label="Analyses" kind="lijst" columns={["Nr.", "Tijdstip", "Peildatum snapshot", "P0", "q", "Verkoopmethode", "K(q)", "IRR", "q bij P0", "Herbeoordeling", "Aanbeveling", "Beslissing"]}
         rows={runs.map((run) => {
           const money = amount(run.valuta);
           return { key: run.id, selected: run.id === selected, cells: [
@@ -168,10 +168,10 @@ function AnalysisList({ runs, selected }: { runs: AnalysisSummary[]; selected: s
             <Measure key="k" value={run.koopgrens} format={money} />,
             <Measure key="irr" value={run.irr} format={formatPercent} />, <Badge key="status">{run.q_bij_p0}</Badge>,
             run.ouder_nummer == null ? <span className="analysis-no-parent">—</span> :
-              `nr. ${run.ouder_nummer} · ${run.gewijzigde_aannames.map(pathName).join(", ")}`,
+              [`herbeoordeling van nr. ${run.ouder_nummer}`, ...run.gewijzigde_aannames.map(pathName)].join(" · "),
+            run.uitkomst ?? "—", run.keuze ?? "—",
           ] };
         })} />
-      <p className="card-note">Analyses en varianten ontstaan via de CLI. Dit scherm leest alleen.</p>
     </>}
   </article>;
 }
@@ -180,7 +180,7 @@ function Variant({ run, parentId, money, oldMoney }: { run: Analysis; parentId: 
   const unchanged = run.effect.filter((effect) => effect.ongewijzigd);
   return <>
     <section className="analysis-section">
-      <div className="card-h"><h3>Variant van analyse nr. {run.samenvatting.ouder_nummer}</h3>
+      <div className="card-h"><h3>Herbeoordeling van nr. {run.samenvatting.ouder_nummer}</h3>
         <a href={runLink(parentId)}>Ouder openen</a></div>
       <Table label="Gewijzigde invoer" kind="invoer" columns={["Gewijzigde invoer", "Oud", "Nieuw"]}
         rows={run.invoerverschillen.map((change) => ({ key: change.pad, cells: [
@@ -245,7 +245,107 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
   </section>;
 }
 
-function AnalysisDetail({ run, parent, reselection }: { run: Analysis; parent?: AnalysisSummary; reselection: number }) {
+const choices: DecisionInput["keuze"][] = ["KOPEN", "NIET KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN"];
+
+function AnalysisDecisions({ run, securityId, onLocked, onSaved }: {
+  run: Analysis; securityId: string; onLocked: () => void; onSaved: (decision: Decision) => void;
+}) {
+  const [choice, setChoice] = useState<DecisionInput["keuze"] | "">("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Decision | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const shown = run.aanbevelingen[0];
+  const versions = new Map(run.aanbevelingen.map((advice, i) => [
+    advice.id, `Advies nr. ${run.aanbevelingen.length - i} · ${advice.uitkomst} · ${formatDateTime(advice.tijdstip)}`,
+  ]));
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !choice || !reason.trim()) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setFailure(null);
+    setSaved(null);
+    try {
+      const decision = await saveDecision(securityId, run.samenvatting.id, {
+        keuze: choice, reden: reason, aanbeveling_id: shown?.id ?? null,
+      }, controller.signal);
+      if (controller.signal.aborted) return;
+      setSaved(decision);
+      setChoice("");
+      setReason("");
+      onSaved(decision);
+    } catch (error: unknown) {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setFailure(errorMessage(error));
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return <>
+    <section className="analysis-section">
+      <div className="card-h"><h3>Aanbeveling</h3></div>
+      <div className="card-b">
+        {run.aanbevelingen.length === 0 && <Empty title="Nog geen aanbeveling">
+          Agentadvies verschijnt hier zodra het is vastgelegd.
+        </Empty>}
+        {run.aanbevelingen.map((advice) => <article key={advice.id}>
+          <h4>{versions.get(advice.id)}</h4>
+          <dl className="analysis-fields">
+            <div><dt>Auteur</dt><dd>{advice.auteur}</dd></div>
+            <div><dt>These</dt><dd>{advice.these}</dd></div>
+            <div><dt>Dragende aannames</dt><dd><ul className="analysis-values">
+              {advice.dragende_aannames.map((assumption, i) => <li key={i}>{assumption}</li>)}
+            </ul></dd></div>
+            <div><dt>Tegenbewijs</dt><dd>{advice.tegenbewijs}</dd></div>
+          </dl>
+        </article>)}
+      </div>
+    </section>
+    <section className="analysis-section">
+      <div className="card-h"><h3>Beslissing</h3></div>
+      <div className="card-b">
+        <form aria-label="Beslissing vastleggen" onSubmit={submit}>
+          <p>{shown ? `Bij ${versions.get(shown.id)}` : "Zonder aanbeveling"}</p>
+          <div className="form-row">
+            <label htmlFor="analysis-choice">Keuze</label>
+            <select id="analysis-choice" value={choice} disabled={busy} required
+              onChange={(event) => setChoice(event.target.value as typeof choice)}>
+              <option value="">Kies…</option>
+              {choices.map((option) => <option key={option}>{option}</option>)}
+            </select>
+          </div>
+          <div className="form-row">
+            <label htmlFor="analysis-reason">Reden</label>
+            <textarea id="analysis-reason" value={reason} disabled={busy} required
+              onChange={(event) => setReason(event.target.value)} />
+          </div>
+          <button type="submit" className="btn-primary" disabled={busy || !choice || !reason.trim()}>
+            {busy ? "Bezig…" : "Beslissing bewaren"}
+          </button>
+        </form>
+        {saved && <StatusLine>{saved.keuze} vastgelegd · {formatDateTime(saved.tijdstip)}</StatusLine>}
+        {failure && <p role="alert">{failure}</p>}
+        {run.beslissingen.map((decision) => <article key={decision.id}>
+          <h4>{decision.keuze} · {formatDateTime(decision.tijdstip)}</h4>
+          <p className="analysis-decision-reason">{decision.reden}</p>
+          {decision.aanbeveling_id && <p>Bij {versions.get(decision.aanbeveling_id)}</p>}
+        </article>)}
+      </div>
+    </section>
+  </>;
+}
+
+function AnalysisDetail({ run, parent, reselection, securityId, onLocked, onSaved }: {
+  run: Analysis; parent?: AnalysisSummary; reselection: number; securityId: string;
+  onLocked: () => void; onSaved: (decision: Decision) => void;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // Wacht bij Terug tot de browser de vorige scrollpositie heeft hersteld.
@@ -267,7 +367,7 @@ function AnalysisDetail({ run, parent, reselection }: { run: Analysis; parent?: 
   const p0 = history.bij_p0;
   const close = <a className="btn-sm" href="#analyse">Sluiten</a>;
   return <article className="card analysis-detail">
-    <div className="card-h"><h2 ref={heading} tabIndex={-1}>Analyse nr. {head.nummer} · {formatDateTime(head.tijdstip)}{run.ouder_id && " · variant"}</h2>{close}</div>
+    <div className="card-h"><h2 ref={heading} tabIndex={-1}>Analyse nr. {head.nummer} · {formatDateTime(head.tijdstip)}{head.ouder_nummer != null && ` · herbeoordeling van nr. ${head.ouder_nummer}`}</h2>{close}</div>
     <p className="card-note">q {formatPercent(head.q, 0, 2)} eigen rendementseis · Verkoopmethode {head.verkoopmethode ?? missing}
       {" · "}H {run.h} jaar · N {run.n} jaar · kₑ {formatPercent(run.eigenvermogenskosten)} kapitaalkosten
       {" · "}Omslag-kₑ <Measure value={run.omslag_k_e} format={formatPercent} />
@@ -288,6 +388,7 @@ function AnalysisDetail({ run, parent, reselection }: { run: Analysis; parent?: 
           {run.gewogen_multiplemaat === "EV/EBITDA" && <small>Historisch <Band value={history.ev_band} /></small>}</dd></div>
       </dl>
     </section>
+    <AnalysisDecisions run={run} securityId={securityId} onLocked={onLocked} onSaved={onSaved} />
     {run.ouder_id && <Variant run={run} parentId={run.ouder_id} money={money} oldMoney={amount(parent?.valuta ?? null)} />}
     <Scenarios run={run} money={money} />
     <div className="split card-b analysis-section">
@@ -366,8 +467,9 @@ function UnknownRun({ name }: { name: string }) {
   </div>;
 }
 
-function AnalysisRequest({ securityId, name, runId, runs, reselection, onLocked }: {
+function AnalysisRequest({ securityId, name, runId, runs, reselection, onLocked, onSaved }: {
   securityId: string; name: string; runId: string; runs: AnalysisSummary[]; reselection: number; onLocked: () => void;
+  onSaved: (runId: string, decision: Decision) => void;
 }) {
   const [detail, setDetail] = useState<State<Analysis>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -385,7 +487,16 @@ function AnalysisRequest({ securityId, name, runId, runs, reselection, onLocked 
   }, [securityId, runId, onLocked, attempt]);
   if (detail === null) return <div className="card card-b"><Loading>Analyse laden…</Loading></div>;
   if ("data" in detail) return <AnalysisDetail run={detail.data}
-    parent={runs.find((run) => run.id === detail.data.ouder_id)} reselection={reselection} />;
+    parent={runs.find((run) => run.id === detail.data.ouder_id)} reselection={reselection}
+    securityId={securityId} onLocked={onLocked}
+    onSaved={(decision) => {
+      const data = detail.data;
+      setDetail({ data: {
+        ...data, beslissingen: [decision, ...data.beslissingen],
+        samenvatting: { ...data.samenvatting, keuze: decision.keuze },
+      } });
+      onSaved(runId, decision);
+    }} />;
   if (detail.failure instanceof ApiError && detail.failure.status === 404) return <UnknownRun name={name} />;
   return <LoadError onRetry={() => { setDetail(null); setAttempt((value) => value + 1); }}>
     {errorMessage(detail.failure)}
@@ -418,7 +529,10 @@ export function SecurityAnalyses({ securityId, name, runId, reselection, onLocke
   return <section className="analysis">
     <AnalysisList runs={runs.data} selected={runId} />
     {runId && (selected ? <AnalysisRequest key={runId} securityId={securityId} name={name} runId={runId}
-      runs={runs.data} reselection={reselection} onLocked={onLocked} /> :
+      runs={runs.data} reselection={reselection} onLocked={onLocked}
+      onSaved={(id, decision) => setRuns((current) => current && "data" in current ? {
+        data: current.data.map((run) => run.id === id ? { ...run, keuze: decision.keuze } : run),
+      } : current)} /> :
       <UnknownRun name={name} />)}
   </section>;
 }

@@ -20,10 +20,11 @@ from datetime import UTC, date, datetime
 from decimal import DecimalException
 from uuid import UUID
 
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.exc import OperationalError
 
 from aimm.analytics.runs import json_tekst, lees_document
-from aimm.application import analysis_read, use_cases
+from aimm.application import analysis_decisions, analysis_read, use_cases
 from aimm.application.bootstrap import Runtime, eodhd_client, reporting_source
 from aimm.application.config import (
     ConfigurationError,
@@ -32,7 +33,7 @@ from aimm.application.config import (
     load_settings,
 )
 from aimm.application.http import openapi_document
-from aimm.equity_intelligence.contracts import InvalidNoteError
+from aimm.equity_intelligence.contracts import AanbevelingInput, InvalidNoteError
 from aimm.evidence.api import EodhdPort, ReportingSource, find_reporting_identity
 from aimm.evidence.contracts import (
     DATASETS,
@@ -156,6 +157,19 @@ def _parser() -> argparse.ArgumentParser:
     _choice_parser(commands)
     _snapshot_parser(commands)
     _analyse_parser(commands)
+    advies = commands.add_parser("aanbeveling", help="leg agentadvies vast bij een analyse")
+    vastleggen = advies.add_subparsers(dest="action", required=True).add_parser(
+        "vastleggen",
+        description=(
+            "Lees één JSON-object op stdin met uitkomst (KOPEN, HOUDEN, AFBOUWEN, VERKOPEN of "
+            "ONVOLDOENDE BASIS), these, dragende_aannames (één tot drie), tegenbewijs en auteur. "
+            "Gebruik per tekst 1 tot 2.000 tekens zonder stuurtekens. KOPEN vereist q gehaald. "
+            "Een beslissend niet te begrenzen informatiegat wordt ONVOLDOENDE BASIS. "
+            "Schrijf maximaal drie thesezinnen. Geef dragende aannames met getallen uit de run. "
+            "Bespreek bestaand bewijs en geef aan welk tegenbewijs de these ontkracht."
+        ),
+    )
+    vastleggen.add_argument("run_id", type=UUID, metavar="run")
     notes = commands.add_parser("notities", help="onderzoeksnotities (alleen lokaal)")
     notes_commands = notes.add_subparsers(dest="action", required=True)
     notes_commands.add_parser(
@@ -331,6 +345,8 @@ def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
         return _run_import(runtime, args, eodhd)
     if args.command == "analyse":
         return _run_analyse(runtime, args)
+    if args.command == "aanbeveling":
+        return _run_aanbeveling(runtime, args.run_id)
     if args.command == "waarneming":
         return _run_observation(runtime, args)
     if args.command in {"keuze", "snapshot"}:
@@ -1035,4 +1051,18 @@ def _run_analyse(runtime: Runtime, args: argparse.Namespace) -> int:
     except (ValueError, SecurityNotFoundError, DecimalException) as error:
         print(f"Analyse mislukt: {error}", file=sys.stderr)
         return 1
+    return 0
+
+
+def _run_aanbeveling(runtime: Runtime, run_id: UUID) -> int:
+    try:
+        advice = TypeAdapter(AanbevelingInput).validate_json(sys.stdin.read())
+        record = analysis_decisions.aanbeveling_vastleggen(runtime.dossier, run_id, advice)
+    except ValidationError as error:
+        print(error.json(include_input=False, include_url=False), file=sys.stderr)
+        return 1
+    except ValueError as error:
+        print(f"Aanbeveling mislukt: {error}", file=sys.stderr)
+        return 1
+    print(f"Aanbeveling {record.id}")
     return 0

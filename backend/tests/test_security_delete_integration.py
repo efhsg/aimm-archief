@@ -36,6 +36,7 @@ _NOW = "2026-11-15T12:00:00+00:00"
 
 # Per tabel de rijen van het dossier (:s aandeel, :c onderneming, :l noteringen). Elke tabel
 # in de drie schema's staat hier; een nieuwe tabel laat de test falen tot ze erbij staat.
+_RUNS = "SELECT id FROM analytics.runs WHERE security_id = :s"
 _DOCS = "SELECT id FROM evidence.documents WHERE security_id = :s"
 _OF_DOSSIER = {
     "securities.companies": "id = :c",
@@ -67,6 +68,8 @@ _OF_DOSSIER = {
         "choice_id IN (SELECT id FROM evidence.choices WHERE company_id = :c)"
     ),
     "evidence.snapshots": "company_id = :c",
+    "equity_intelligence.recommendations": f"run_id IN ({_RUNS})",
+    "equity_intelligence.decisions": f"run_id IN ({_RUNS})",
     "equity_intelligence.notes": "security_id = :s",
     "securities.dossier_deletions": "security_id = :s",  # na elke commit leeg
 }
@@ -192,6 +195,18 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
              snapshot_values, completeness, recorded_at)
         VALUES (gen_random_uuid(), :company, '2026-11-15', 1, 'onvolledig', repeat('c', 64),
                 '[]', '{}', :now);
+        INSERT INTO analytics.runs
+            (id, security_id, snapshot_id, assumptions, resolved_input, output,
+             calculation_version, contract_version, input_hash, recorded_at)
+        SELECT :run, :security, id, '{}', '{}', '{}', 1, '1.0', 'proef', :now
+            FROM evidence.snapshots WHERE company_id = :company;
+        INSERT INTO equity_intelligence.recommendations
+            (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur)
+        VALUES (:advice, :run, :now, 'HOUDEN', 'Proefthese', ARRAY['Proefaanname'],
+                'Proeftegenbewijs', 'Proef');
+        INSERT INTO equity_intelligence.decisions
+            (id, run_id, tijdstip, keuze, reden, aanbeveling_id)
+        VALUES (gen_random_uuid(), :run, :now, 'HOUDEN', 'Proefreden', :advice);
         INSERT INTO equity_intelligence.notes
             (id, security_id, title, content, schema_version, revision, search_text,
              created_at, updated_at)
@@ -202,6 +217,8 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
         VALUES (gen_random_uuid(), :security, 'gereed', :now, :now, 'codex',
                 '[{"url": "https://example.org/jv", "period": "2025", "outcome": "toegevoegd"}]');
         """,
+        run=uuid4(),
+        advice=uuid4(),
         eod=eod,
         esef=esef,
         listing=listing,

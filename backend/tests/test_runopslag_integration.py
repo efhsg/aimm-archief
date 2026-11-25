@@ -1,13 +1,16 @@
 """Runopslag, herhaling en varianten via de CLI en echte PostgreSQL-rechten."""
 
 import io
+import json
 import socket
 import sys
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from threading import Event
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -25,15 +28,16 @@ from test_keuze_snapshot_integration import (
 )
 from test_security_delete_integration import _execute
 from test_security_identity import ASML
-from test_waarneming_integration import _HEADERS, _app_url, _cli, _scalar, _security
+from test_waarneming_integration import _HEADERS, _KEY, _app_url, _cli, _client, _scalar, _security
 
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE, bereken
 from aimm.analytics.contracts import FcfeVerkoop
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.runs import json_tekst, json_waarde, lees_document
-from aimm.application import use_cases
+from aimm.application import analysis_decisions, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.contracts import Snapshot
 
 __all__ = ("client", "runtime")
@@ -670,6 +674,22 @@ def _assert_varianteffect(effect: list[dict[str, Any]]) -> None:
         )
 
 
+def _exacte_koopgrenzen(test_database_url: str, ouder: str, variant: str) -> None:
+    # De prijzen zijn op centen gelijk. Alleen de exacte gelijkheid haalt de norm.
+    for run, grens in (
+        (ouder, Decimal("50")),
+        (variant, Decimal("49.99999999999999999999999999999")),
+    ):
+        _execute(
+            test_database_url,
+            """UPDATE analytics.runs SET output =
+                jsonb_set(output, '{gewogen,koopgrens,waarde}', CAST(:grens AS jsonb))
+                WHERE id = :id""",
+            grens=str(grens),
+            id=UUID(run),
+        )
+
+
 def test_analyses_per_effect(
     runtime: Runtime,
     client: TestClient,
@@ -695,19 +715,7 @@ def test_analyses_per_effect(
     variant = _variant(analyse, ouder, aannames)
     ander = _nieuwe_run(analyse, _snapshot(runtime, ander_effect), ander_effect, _aannames())
 
-    # De prijzen zijn op centen gelijk. Alleen de exacte gelijkheid haalt de norm.
-    for run, grens in (
-        (ouder, Decimal("50")),
-        (variant, Decimal("49.99999999999999999999999999999")),
-    ):
-        _execute(
-            test_database_url,
-            """UPDATE analytics.runs SET output =
-                jsonb_set(output, '{gewogen,koopgrens,waarde}', CAST(:grens AS jsonb))
-                WHERE id = :id""",
-            grens=str(grens),
-            id=UUID(run),
-        )
+    _exacte_koopgrenzen(test_database_url, ouder, variant)
     voor = {run: _rij(test_database_url, run) for run in (ouder, variant, ander)}
     with runtime.dossier() as dossier:
         opgeslagen_runs = {run: dossier.analytics.toon(UUID(run)) for run in (ouder, variant)}
@@ -813,3 +821,190 @@ def test_analysedetail_gemengde_multiplematen(
         "redenen": ["Gemengde maten voor multipleverkoop."],
         "waarde": None,
     }
+
+
+_ADVIES = {
+    "uitkomst": "HOUDEN",
+    "these": "De kasstroom ondersteunt de positie.",
+    "dragende_aannames": ["EBIT-marge 10%"],
+    "tegenbewijs": "Een terugval onder 8% ontkracht de these.",
+    "auteur": "Integratieproef",
+}
+
+
+def test_advies_en_beslissing_per_run(  # noqa: PLR0913, PLR0915, PLR0917 — transports en DB-rechten in één proef
+    runtime: Runtime,
+    app_runtime: Runtime,
+    analyse: Analyse,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    effect = _security(runtime)
+    ander_effect = _security(runtime, ASML)
+    snapshot = _snapshot(runtime, effect)
+    aannames = _aannames()
+    ouder = _nieuwe_run(analyse, snapshot, effect, aannames)
+    _marge(aannames)
+    variant = _variant(analyse, ouder, aannames)
+    ander = _nieuwe_run(analyse, _snapshot(runtime, ander_effect), ander_effect, _aannames())
+    _exacte_koopgrenzen(test_database_url, ouder, variant)
+
+    def advies(run: str, **overrides: object) -> tuple[int, str, str]:
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_ADVIES | overrides)))
+        return _cli(app_runtime, capsys, "aanbeveling", "vastleggen", run)
+
+    client = _client(app_runtime)
+    basis = f"/api/v1/securities/{effect}/analyses"
+    ouderpad = f"{basis}/{ouder}"
+    besluitpad = f"{ouderpad}/decisions"
+
+    def detail(pad: str = ouderpad) -> dict[str, Any]:
+        response = client.get(pad, headers=_HEADERS)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def besluit(pad: str, keuze: str, reden: str, advies_id: str | None = None) -> dict[str, Any]:
+        response = client.post(
+            pad,
+            headers=_HEADERS,
+            json={
+                "keuze": keuze,
+                "reden": reden,
+                "aanbeveling_id": advies_id,
+            },
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    toon_voor = _geslaagd(analyse("toon", ouder))
+    los = besluit(besluitpad, "HOUDEN", "Eerst zonder advies")
+    assert los["aanbeveling_id"] is None
+    assert advies(variant, uitkomst="KOPEN")[0] == 1
+    assert advies(ouder, dragende_aannames=["a", "b", "c", "d"])[0] == 1
+    assert advies(ouder, these="Regel\nmet stuurteken")[0] == 1
+    a_id = _geslaagd(advies(ouder, uitkomst="KOPEN")).split()[1]
+    a = detail()["aanbevelingen"][0]
+    assert a == _ADVIES | {"uitkomst": "KOPEN", "id": a_id, "tijdstip": a["tijdstip"]}
+    eerste = besluit(besluitpad, "KOPEN", "Op de koopgrens", a_id)
+    b_id = _geslaagd(advies(ouder, these="Herziene aanhoudthese.")).split()[1]
+    tweede = besluit(besluitpad, "NIET KOPEN", "Ik wacht op nieuwe cijfers", b_id)
+    resultaat = detail()
+    assert [row["id"] for row in resultaat["aanbevelingen"]] == [b_id, a_id]
+    assert resultaat["aanbevelingen"][1] == a
+    assert resultaat["beslissingen"] == [tweede, eerste, los]
+    assert _geslaagd(analyse("toon", ouder)) == toon_voor
+    lijst = client.get(basis, headers=_HEADERS).json()
+    assert lijst[1] == resultaat["samenvatting"]
+    assert (lijst[1]["uitkomst"], lijst[1]["keuze"]) == ("HOUDEN", "NIET KOPEN")
+    assert {"aanbevelingen", "beslissingen"}.isdisjoint(lijst[1])
+
+    _execute(
+        test_database_url,
+        """
+        UPDATE analytics.runs SET output = jsonb_set(output, '{gewogen,koopgrens}',
+            '{"status":"geblokkeerd","redenen":["Proefblokkade"]}'::jsonb) WHERE id = :id
+        """,
+        id=UUID(variant),
+    )
+    assert advies(variant, uitkomst="KOPEN")[0] == 1
+    variant_id = _geslaagd(advies(variant)).split()[1]
+    assert (
+        besluit(f"{basis}/{variant}/decisions", "KOPEN", "Eigen afweging", variant_id)["keuze"]
+        == "KOPEN"
+    )
+
+    invoer = {"keuze": "HOUDEN", "reden": "Proef"}
+    assert client.post(besluitpad, json=invoer).status_code == 401
+    assert (
+        client.post(f"{basis}/{ander}/decisions", headers=_HEADERS, json=invoer).status_code == 404
+    )
+    assert (
+        client.post(
+            besluitpad,
+            headers=_HEADERS,
+            json=invoer
+            | {
+                "aanbeveling_id": variant_id,
+            },
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(besluitpad, headers=_HEADERS, json=invoer | {"reden": " \t\n "}).status_code
+        == 422
+    )
+    origin = "http://aimm-test.localhost"
+    assert (
+        client.post(
+            "/api/v1/auth/unlock", headers={"Origin": origin}, json={"key": _KEY}
+        ).status_code
+        == 204
+    )
+    assert (
+        client.post(
+            besluitpad, headers={"Origin": "http://elders.localhost"}, json=invoer
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            besluitpad,
+            headers={"Origin": origin, "Content-Type": "text/plain"},
+            content=json.dumps(invoer),
+        ).status_code
+        == 415
+    )
+    assert detail() == resultaat
+
+    ander_pad = f"/api/v1/securities/{ander_effect}/analyses/{ander}"
+    ander_id = _geslaagd(advies(ander)).split()[1]
+    besluit(f"{ander_pad}/decisions", "HOUDEN", "Tweede dossier", ander_id)
+    ander_voor = detail(ander_pad)
+    for sql in (
+        "UPDATE equity_intelligence.recommendations SET these = 'gewijzigd'",
+        "UPDATE equity_intelligence.decisions SET reden = 'gewijzigd'",
+        "DELETE FROM equity_intelligence.recommendations",
+        "DELETE FROM equity_intelligence.decisions",
+        f"SELECT equity_intelligence.delete_analysis_records('{effect}')",
+    ):
+        with pytest.raises(ProgrammingError) as geweigerd:
+            _execute(_app_url(test_database_url), sql)
+        assert getattr(geweigerd.value.orig, "sqlstate", None) == "42501"
+    assert detail() == resultaat
+    assert client.delete(f"/api/v1/securities/{effect}", headers=_HEADERS).status_code == 204
+    assert client.get(ouderpad, headers=_HEADERS).status_code == 404
+    assert detail(ander_pad) == ander_voor
+    for table in ("recommendations", "decisions"):
+        assert _scalar(test_database_url, f"SELECT count(*) FROM equity_intelligence.{table}") == 1  # noqa: S608
+
+
+def test_verwijderen_overlapt_met_advies(
+    runtime: Runtime, app_runtime: Runtime, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    run = UUID(_nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames()))
+    deleting = Event()
+
+    def verwijderen() -> int:
+        deleting.set()
+        return (
+            _client(app_runtime)
+            .delete(f"/api/v1/securities/{effect}", headers=_HEADERS)
+            .status_code
+        )
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with app_runtime.dossier() as dossier:
+            dossier.equity_intelligence.recommend(
+                run,
+                AanbevelingInput("HOUDEN", "Proefthese", ("10% marge",), "8% marge", "Proef"),
+                _NOW,
+            )
+            pending = pool.submit(verwijderen)
+            assert deleting.wait(timeout=5)
+        assert pending.result(timeout=10) == 204
+    with app_runtime.dossier() as dossier:
+        assert dossier.equity_intelligence.recommendations(run) == ()
+        with pytest.raises(ValueError, match="bestaat niet"):
+            analysis_decisions.dossier_run(dossier, run, effect)
