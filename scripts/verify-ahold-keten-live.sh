@@ -2,6 +2,7 @@
 # Ahold door de analyseketen in een leeg wegwerpproject.
 # Start vanuit de runworktree met sh scripts/verify-ahold-keten-live.sh [--keep | --acceptatie].
 set -eu
+acceptatie=
 case "${1:-}" in
     "") mode=run ;;
     --keep) mode=keep; shift ;;

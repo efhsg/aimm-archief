@@ -6,8 +6,7 @@
 
 # Gezet door een live-script bij --acceptatie: zoals --keep, maar de proefdata komen in de
 # draaiende acceptatieomgeving van de PromptManager-lus in plaats van een wegwerpproject.
-# Het script parseert zijn argumenten vóór het inlezen; daarom hier alleen een standaard.
-: "${acceptatie:=}"
+# Het script zet acceptatie vóór het parsen leeg, zodat een geëxporteerde waarde niet telt.
 
 # Het project van de proef: een wegwerpproject (create_project) of, met --acceptatie, het
 # Compose-project uit de .env van deze worktree. Dat leegt de proef eerst (down --volumes;
@@ -15,7 +14,7 @@
 # uitgaat. De omgeving blijft daarna draaien en de lus ruimt haar op. Weigert in de
 # hoofdmap (daar draait aimm-dev) en bij een .env die geen acceptatieomgeving beschrijft.
 live_project() {
-    if [ -z "$acceptatie" ]; then
+    if [ -z "${acceptatie:-}" ]; then
         create_project
         return
     fi
@@ -24,13 +23,18 @@ live_project() {
     [ -f .env ] || fail "--acceptatie: geen .env in $root"
     # Zonder de leverancierssleutels die compose-setup.sh toevoegt, zoals het env-bestand
     # van een wegwerpproject; het script geeft ze alleen via de omgeving mee.
-    (umask 077 && grep -v -E '^(EODHD_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)=' .env >"$env_file") ||
+    (umask 077 && grep -v -E '^[[:space:]]*(export[[:space:]]+)?(EODHD_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)[[:space:]]*=' .env >"$env_file") ||
         fail "--acceptatie: kan .env niet kopiëren"
     project=$(env_value COMPOSE_PROJECT_NAME)
     host=$(env_value AIMM_HOSTNAME)
     port=$(env_value AIMM_WEB_PORT)
     [ -n "$project" ] && [ "$host" = "$project.localhost" ] && [ -n "$port" ] ||
         fail "--acceptatie: .env heeft geen COMPOSE_PROJECT_NAME met AIMM_HOSTNAME <project>.localhost en AIMM_WEB_PORT"
+    # Ook een naar de worktree gekopieerde .env van de hoofdmap mag aimm-dev nooit legen.
+    main_project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.env" 2>/dev/null | tail -n 1)
+    case $project in
+        aimm-dev | "${main_project:-aimm-dev}") fail "--acceptatie weigert project $project: dat is de werkinstantie van de hoofdmap" ;;
+    esac
     AIMM_KEY=$(env_value AIMM_API_KEY)
     export AIMM_KEY
     AIMM_COOKIE=
@@ -47,7 +51,7 @@ live_project() {
 # alleen de acceptatieomgeving staan, niet de kopie van haar .env.
 keep_project() {
     owned=
-    if [ -n "$acceptatie" ]; then
+    if [ -n "${acceptatie:-}" ]; then
         say "ACCEPTATIEOMGEVING: proefdata staan in $project ($origin); de lus ruimt haar op"
         return
     fi

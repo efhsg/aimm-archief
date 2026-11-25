@@ -56,6 +56,7 @@ usage() {
     exit 2
 }
 mode=proef
+acceptatie=
 providers="codex claude"
 while [ $# -gt 0 ]; do
     case $1 in

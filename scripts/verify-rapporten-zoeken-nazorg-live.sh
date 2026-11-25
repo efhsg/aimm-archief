@@ -26,6 +26,7 @@
 # Log: artifacts/verify-rapporten-zoeken-nazorg-live-<UTC>.log.
 set -u
 mode=proef
+acceptatie=
 case ${1:-} in
     "") ;;
     --keep) mode=keep ;;

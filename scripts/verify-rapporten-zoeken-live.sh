@@ -57,6 +57,7 @@ quarter_expectations='2025-Q1 723000000 10
 # Log: artifacts/verify-rapporten-zoeken-live-<UTC>.log.
 set -u
 mode=proef
+acceptatie=
 case ${1:-} in
     "") ;;
     --keep) mode=keep ;;
