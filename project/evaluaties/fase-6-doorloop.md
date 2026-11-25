@@ -44,6 +44,7 @@ op `aimm-dev` is niet gelezen; de lezende query werd door de omgeving geweigerd.
 
 - **F3.1:** de menselijke beoordeling van methode en Ahold-dossier blijft open
   ([Na de MVP](../aimm_na_mvp.md)); de inhoud blijft niet geverifieerd.
-- Twee achtergebleven wegwerpprojecten op de agent-Engine (`aimm-verify-20261124t182107z-407b2d`,
-  `aimm-verify-20261125t012324z-37d4d5`) en `aimm-analyse-192-test-db-1`; opruimen met
-  `sh scripts/verify-cleanup.sh` als ze niet meer nodig zijn.
+- De achtergebleven wegwerpprojecten `aimm-verify-20261124t182107z-407b2d` en
+  `aimm-verify-20261125t012324z-37d4d5` zijn op 25 november opgeruimd met
+  `sh scripts/verify-cleanup.sh --apply` (`artifacts/verify-cleanup-20261125T134843Z.log`),
+  `aimm-analyse-192-test` met de hand (container, volume en netwerk).
