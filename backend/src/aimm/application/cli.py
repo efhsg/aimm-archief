@@ -16,6 +16,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from dataclasses import fields
 from datetime import UTC, date, datetime
 from decimal import DecimalException
 from uuid import UUID
@@ -166,7 +167,11 @@ def _parser() -> argparse.ArgumentParser:
             "Gebruik per tekst 1 tot 2.000 tekens zonder stuurtekens. KOPEN vereist q gehaald. "
             "Een beslissend niet te begrenzen informatiegat wordt ONVOLDOENDE BASIS. "
             "Schrijf maximaal drie thesezinnen. Geef dragende aannames met getallen uit de run. "
-            "Bespreek bestaand bewijs en geef aan welk tegenbewijs de these ontkracht."
+            "Bespreek bestaand bewijs en geef aan welk tegenbewijs de these ontkracht. "
+            "Optioneel onderbouwing: een object met kwaliteitsoordeel, risico, kans en/of "
+            "volgmoment, elk met tekst (1 tot 300 tekens) en bronnen: minstens één "
+            '{"document_id": "<uuid>", "positie": <pagina of passage vanaf 1>} van een '
+            "uitgelezen document van hetzelfde effect. Weglaten of {} is geen onderbouwing."
         ),
     )
     vastleggen.add_argument("run_id", type=UUID, metavar="run")
@@ -1063,8 +1068,15 @@ def _run_analyse(runtime: Runtime, args: argparse.Namespace) -> int:
 
 
 def _run_aanbeveling(runtime: Runtime, run_id: UUID) -> int:
+    invoer = sys.stdin.read()
     try:
-        advice = TypeAdapter(AanbevelingInput).validate_json(sys.stdin.read())
+        velden = json.loads(invoer)
+        if not isinstance(velden, dict):
+            raise ValueError("Geef één JSON-object")
+        onbekend = sorted(set(velden) - {f.name for f in fields(AanbevelingInput)})
+        if onbekend:
+            raise ValueError(f"Onbekend veld: {', '.join(onbekend)}")
+        advice = TypeAdapter(AanbevelingInput).validate_json(invoer)
         record = analysis_decisions.aanbeveling_vastleggen(runtime.dossier, run_id, advice)
     except ValidationError as error:
         print(error.json(include_input=False, include_url=False), file=sys.stderr)

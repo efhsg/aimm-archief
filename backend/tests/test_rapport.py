@@ -1,0 +1,395 @@
+"""Rapport (R2, Resultaat 1 en 3): schema 8 uit de opgeslagen run en tekenen zonder database.
+
+Risico's: een getal dat niet uit de run komt, een afwijkend advies zonder reden, een
+gevoeligheid die ten onrechte als zoneomslag telt, een gestapelde negatieve inkoop, een
+verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst laat overlopen.
+"""
+
+import copy
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
+
+from aimm.application import rapport
+from aimm.application.rapport_schema import schema8
+from aimm.evidence.contracts import ReportingPeriod, SnapshotSource, SnapshotValue
+from aimm.report import ReportError, render
+
+
+def _schema(**run: Any) -> dict[str, Any]:
+    return schema8(rapportinvoer(run_document(**run)))
+
+
+def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
+    invoer = rapportinvoer()
+    eerste, tweede = render(schema8(invoer)), render(schema8(invoer))
+    assert eerste == tweede
+    assert eerste.count(b"/Type /Page\n") + eerste.count(b"/Type /Page ") == 5
+
+
+def test_voorpagina_volgt_de_run_en_de_nieuwste_aanbeveling() -> None:
+    data = _schema()
+    cover = data["cover"]
+    run: Any = run_document()
+    assert cover["price"] == 100.0
+    assert cover["tiles"][0]["value"] == "10,0%"  # gewogen IRR op 0,1 procentpunt
+    assert cover["tiles"][1]["value"] == "€100,00"  # K(q) op centen
+    assert cover["action_label"] == "HOUDEN" and cover["modelzone"] == "KOPEN"
+    assert cover["these"]["text"] == "Proefthese."
+    assert "positie onbekend" in cover["header_line"]
+    assert cover["quote_note"] == "koers 21 nov 2026 · advies 24 nov 2026"
+    assert cover["cashflow_definition"] == (
+        "Operationele kasstroom min investeringen plus netto schuldopname."
+    )
+    uitkering = run["uitkeringsrendement"]
+    assert cover["payout"]["total"] == float(uitkering["totaal"]["waarde"])
+    assert (cover["payout"]["period"], cover["payout"]["basis"]) == ("2026", "aangekondigd")
+    # Gelijk advies en modelzone: geen these als reden.
+    gelijk = schema8(rapportinvoer(uitkomst="KOPEN"))["cover"]
+    assert gelijk["these"] is None
+
+
+def test_gevoeligheid_telt_alleen_als_omslag_bij_een_ander_zonelabel() -> None:
+    hoger, blokkade = _schema()["cover"]["sensitivities"]
+    assert (hoger["zone"], hoger["flip"], hoger["assumption"]) == ("HOUDEN", True, "q 20,0%")
+    assert (blokkade["zone"], blokkade["flip"]) == (None, False)
+    assert blokkade["zone_label"] == "geblokkeerd: Financiering niet vastgesteld."
+
+
+def test_gewijzigde_verkoopwaardering_staat_met_bedrag_en_p0_bij_de_gevoeligheid() -> None:
+    run: Any = run_document()
+    scenarios = copy.deepcopy(run["_opgelost"]["waarden"]["scenarios"])
+    for scenario in scenarios:
+        scenario["verkoopaanname"] = {"naam": "Lager", "bedrag_per_aandeel": "80.00"}
+    run["gevoeligheden"][0]["wijzigingen"] = {"scenarios": scenarios}
+    lager = schema8(rapportinvoer(run))["cover"]["sensitivities"][0]
+    assert lager["assumption"] == "verkoop €80,00 per aandeel, bij P0 €100,00"
+    # Gelijk aan de centrale invoer: geen gewijzigde aanname, alleen de sleutel.
+    run["gevoeligheden"][0]["wijzigingen"] = {"q": run["_opgelost"]["waarden"]["q"]}
+    assert schema8(rapportinvoer(run))["cover"]["sensitivities"][0]["assumption"] == "q"
+
+
+def test_negatieve_netto_inkoop_houdt_haar_teken_zonder_stapel() -> None:
+    payout = _schema(uitgifte=600)["cover"]["payout"]
+    assert payout["buyback"] == pytest.approx(-0.01)
+    assert payout["total"] == pytest.approx(0.02)
+    render(_schema(uitgifte=600))
+
+
+def test_gelijke_normen_geven_een_grens_met_twee_zones() -> None:
+    data = _schema(houdgrens=".10")
+    assert data["cover"]["zones"]["equal"] is True
+    assert data["cover"]["zones"]["buy"] == 100.0
+    render(data)
+
+
+def test_lacunes_worden_benoemd() -> None:
+    data = _schema()
+    assert data["cover"]["header_line"].startswith("[ontbreekt: sector]")
+    assert data["cover"]["peer_text"] == "Sectorgenoten: [ontbreekt: sectorgenoten]"
+    assert data["company_page"]["headline"]["text"] == "[ontbreekt: kwaliteitsoordeel]"
+    assert data["business_page"]["price_quality_data"]["watch_reason"] == (
+        "[ontbreekt: controlepunten]"
+    )
+    assert "[ontbreekt: deeloordelen]" in data["company_page"]["summary"]["text"]
+
+
+def test_bronnen_koppelen_oordeel_aan_vindplaats_en_publicatiedatum() -> None:
+    data = _schema()
+    risico = data["cover"]["risico"]
+    assert len(risico["source_refs"]) == 2
+    getoond = [vindplaatsen_p5(data)[n][1] for n in risico["source_refs"]]
+    assert any("passage 2" in t and "publicatiedatum onbekend" in t for t in getoond)
+    assert any("passage 1" in t and "24 nov 2026" in t for t in getoond)
+
+
+def test_tekstoverloop_en_ontbrekend_citaat_geven_een_weigering() -> None:
+    with pytest.raises(ReportError, match="tekst te lang"):
+        render(schema8(rapportinvoer(these="Een lange these. " * 120)))
+    invoer = rapportinvoer()
+    with pytest.raises(ValueError, match="citaat"):
+        schema8(replace(invoer, citaten={}))
+    run: Any = run_document()
+    run["methode"] = {**run["methode"], "kasstroombasis": "fcff"}
+    with pytest.raises(ValueError, match="kasstroombasis"):
+        schema8(rapportinvoer(run))
+
+
+def test_geblokkeerde_ev_ebitda_run_geeft_vijf_paginas_met_status_zonder_getallen() -> None:
+    # EV/EBITDA-verkoop met EBITDA nul op elk pad, ook het stresspad: berekend door de rekenkern.
+    run: Any = run_document(ebitda_nul=True)
+    assert run["gewogen"]["irr"]["waarde"] is None
+    data = schema8(rapportinvoer(run, uitkomst="ONVOLDOENDE BASIS"))
+    tegels = data["cover"]["tiles"]
+    assert [t["value"] for t in tegels] == [None, None, None]
+    assert all("EBITDA niet positief" in t["status"] for t in tegels)
+    # Elke opgeslagen reden blijft staan, één keer per reden met de paden erbij.
+    assert data["cover"]["modelzone_label"].startswith(
+        "geblokkeerd: EBITDA niet positief (alle scenario's)."
+    )
+    assert data["confidence_page"]["weighted_return"] is None
+    pdf = render(data)
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
+
+
+def test_omslagpunt_op_p3_benoemt_alleen_de_modelzone() -> None:
+    subtitle = _schema()["confidence_page"]["valuation_view"]["subtitle"]
+    assert subtitle.startswith("Omslagpunten: modelzone KOPEN vanaf ")
+    run: Any = run_document()
+    run["waardering"]["curve"]["ankers"] = {}
+    assert schema8(rapportinvoer(run))["confidence_page"]["valuation_view"]["subtitle"] == (
+        "Geen omslagpunt van de modelzone binnen het bereik."
+    )
+
+
+def _met_waarden(*waarden: SnapshotValue, **run: Any) -> dict[str, Any]:
+    invoer = rapportinvoer(run_document(**run))
+    snapshot = replace(invoer.snapshot, values=invoer.snapshot.values + waarden)
+    return schema8(replace(invoer, snapshot=snapshot))
+
+
+def _waarde(
+    concept: str, bron: SnapshotSource, *, op: date | None = None, jaar: int = 2025
+) -> SnapshotValue:
+    periode = ReportingPeriod("boekjaar", str(jaar), date(jaar, 1, 1), date(jaar, 12, 31))
+    eenheid: Any = "bedrag" if op is None else "bedrag_per_aandeel"
+    return SnapshotValue(
+        concept,
+        periode if op is None else None,
+        op,
+        bron.value,
+        eenheid,
+        "EUR",
+        "bevestigd",
+        (bron,),
+        False,
+    )
+
+
+def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    return {b["id"]: b for b in data["sources7"]}
+
+
+_EBIT_PAD = "ifrs:ProfitLossFromOperatingActivities"
+
+
+def _koppeling(data: dict[str, Any]) -> dict[str, tuple[set[str], set[str]]]:
+    """Per boekjaar de vindplaatsen achter omzet en EBIT, uit de brontabel op p. 4."""
+    plaatsen = _bronnen(data)
+    return {
+        rij["period"]: tuple(  # type: ignore[misc]
+            {plaatsen[n]["location"] for n in rij[kant]}
+            for kant in ("primary_refs", "secondary_refs")
+        )
+        for rij in data["company_page"]["growth"]["source_rows"]
+    }
+
+
+def _nummers(data: dict[str, Any], waarde: SnapshotValue) -> list[int]:
+    """De bronnummers van één snapshotwaarde, in de volgorde van haar bronnen."""
+    nummers = {(b["title"], b["location"]): b["id"] for b in data["sources7"]}
+    soort = {"esef": "ESEF", "eodhd": "EODHD"}
+    return [nummers[f"{soort[b.source]} · {b.origin}", b.source_path] for b in waarde.sources]
+
+
+def test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats() -> None:
+    ebit = SnapshotSource("esef", "filing 2025", _EBIT_PAD, Decimal(80))
+    data = _met_waarden(_waarde("bedrijfsresultaat_ifrs", ebit))
+    assert _koppeling(data) == {"2025": ({"ifrs:Revenue"}, {_EBIT_PAD})}
+    assert data["company_page"]["growth"]["history"][-1]["secondary"] == 80.0
+    # Dezelfde vindplaats in dezelfde filing blijft één bron.
+    zelfde = SnapshotSource("esef", "filing 2025", "ifrs:Revenue", Decimal(1000))
+    data = _met_waarden(_waarde("netto_omzet", zelfde))
+    assert len([b for b in data["sources7"] if b["location"] == "ifrs:Revenue"]) == 1
+
+
+_LEVERING = "0b2f6c1e-5d3a-4e58-9c57-3f1a2b4c5d6e"
+
+
+def vier_boekjaren() -> tuple[SnapshotValue, ...]:
+    """Vier boekjaren waarin ESEF en EODHD elk omzet en EBIT bevestigen: zestien bronnen, met
+    vindplaatsen zoals Evidence ze vastlegt (filing-ID met feit en periode, leveringspad)."""
+    waarden = []
+    for jaar in range(2022, 2026):
+        filing = str(5520000 + jaar)
+        periode = f"{jaar - 1}-12-30T00:00:00/{jaar}-12-29T00:00:00"
+        for begrip, feit, veld, bedrag in (
+            ("netto_omzet", "ifrs-full:Revenue", "totalRevenue", 1000 + jaar),
+            (
+                "bedrijfsresultaat_ifrs",
+                _EBIT_PAD.replace("ifrs:", "ifrs-full:"),
+                "operatingIncome",
+                80,
+            ),
+        ):
+            esef = SnapshotSource("esef", filing, f"{filing} {feit} {periode}", Decimal(bedrag))
+            eodhd_pad = f"Financials.Income_Statement.yearly.{jaar}-12-31.{veld}"
+            eodhd = SnapshotSource("eodhd", _LEVERING, eodhd_pad, Decimal(bedrag))
+            waarde = _waarde(begrip, esef, jaar=jaar)
+            waarden.append(replace(waarde, sources=(esef, eodhd)))
+    return tuple(waarden)
+
+
+def vindplaatsen_p5(data: dict[str, Any]) -> dict[int, tuple[str, str]]:
+    """Per bronmarkering de herkomst en de volledige vindplaats met datum op p. 5: het eigen
+    stuk van de markering op de plek van '…' in wat haar deel deelt."""
+    getoond = {}
+    for rij in data["audit_page"]["prepared"]["sources_view"]:
+        for item in rij.get("items", []):
+            getoond[item["id"]] = ("", item["title"])
+        for groep in rij.get("groups", []):
+            for deel in groep["parts"]:
+                for item in deel["items"]:
+                    plaats = deel["shared"].replace("…", item["own"]) or item["own"]
+                    herkomst = f"{rij['title']} · {groep['title']}"
+                    getoond[item["id"]] = (herkomst, f"{plaats} · {deel['date']}")
+    return getoond
+
+
+def _delen(data: dict[str, Any], soort: str) -> dict[str, list[tuple[str, list[str]]]]:
+    """Per herkomst van een bronsoort op p. 5: wat elk deel deelt en de eigen stukken."""
+    (rij,) = [r for r in data["audit_page"]["prepared"]["sources_view"] if r.get("title") == soort]
+    return {
+        groep["title"]: [(d["shared"], [i["own"] for i in d["items"]]) for d in groep["parts"]]
+        for groep in rij["groups"]
+    }
+
+
+def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas() -> None:
+    invoer = rapportinvoer()
+    waarden = vier_boekjaren()
+    data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=waarden)))
+    assert _koppeling(data) == {
+        w.period.label: tuple(  # type: ignore[union-attr]
+            {b.source_path for b in v.sources} for v in waarden if v.period == w.period
+        )
+        for w in waarden
+    }
+    # P. 5 noemt elke bronsoort en elke herkomst één keer. Een padsegment dat markeringen
+    # delen staat er één keer: de periode van een filing, het boekjaar van een levering.
+    esef, eodhd = _delen(data, "ESEF"), _delen(data, "EODHD")
+    assert list(esef) == [str(5520000 + jaar) for jaar in range(2022, 2026)]
+    assert esef["5522025"] == [
+        (
+            "ifrs-full:… 2024-12-30T00:00:00/2025-12-29T00:00:00",
+            ["Revenue", "ProfitLossFromOperatingActivities"],
+        )
+    ]
+    assert list(eodhd) == [_LEVERING] and eodhd[_LEVERING][-1] == (
+        "Financials.Income_Statement.yearly.2025-12-31.…",
+        ["totalRevenue", "operatingIncome"],
+    )
+    # Elke markering houdt haar herkomst, haar volledige vindplaats (zonder het herhaalde
+    # filing-ID) en haar datum.
+    getoond = vindplaatsen_p5(data)
+    for waarde in waarden:
+        assert waarde.period is not None
+        jaar = waarde.period.label
+        for bron, nummer in zip(waarde.sources, _nummers(data, waarde), strict=True):
+            soort = "ESEF" if bron.source == "esef" else "EODHD"
+            plaats = bron.source_path.removeprefix(bron.origin + " ")
+            assert getoond[nummer] == (f"{soort} · {bron.origin}", f"{plaats} · 31 dec {jaar}")
+    pdf = render(data)
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
+    # Past de lijst niet op p. 5, dan blijft het een weigering.
+    rijen = data["audit_page"]["prepared"]["sources_view"]
+    rijen.extend(copy.deepcopy(rijen) * 4)
+    with pytest.raises(ReportError, match="Verantwoording"):
+        render(data)
+
+
+def test_zonder_gedeeld_padsegment_blijft_elke_vindplaats_heel() -> None:
+    # Een vindplaats die in haar geheel het slot van een andere is, en een derde die niets
+    # deelt: er valt geen teken weg en er staat geen '…'.
+    def bron(pad: str) -> SnapshotSource:
+        return SnapshotSource("eodhd", "levering", pad, Decimal(1))
+
+    omzet = _waarde("netto_omzet", bron("Highlights"))
+    ebit = _waarde("bedrijfsresultaat_ifrs", bron("General.Highlights"))
+    eerder = _waarde("netto_omzet", bron("Earnings.Trend"), jaar=2024)
+    invoer = rapportinvoer()
+    waarden = (eerder, omzet, ebit)
+    data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=waarden)))
+    assert _delen(data, "EODHD")["levering"] == [
+        ("", ["Earnings.Trend"]),
+        ("", ["Highlights", "General.Highlights"]),
+    ]
+    getoond = vindplaatsen_p5(data)
+    assert {t for herkomst, t in getoond.values() if herkomst == "EODHD · levering"} == {
+        "Earnings.Trend · 31 dec 2024",
+        "Highlights · 31 dec 2025",
+        "General.Highlights · 31 dec 2025",
+    }
+    render(data)
+
+
+def test_p0_volgt_de_vastgelegde_herkomst() -> None:
+    later = date(2026, 11, 25)
+    koers = SnapshotSource("eodhd", "levering 1", f"{KOERSDATUM}.close", Decimal(100), KOERSDATUM)
+    slotkoers = _waarde("slotkoers", koers, op=later)
+    # Handmatige P0 met hetzelfde bedrag als de slotkoers op de handelsdatum: de analist.
+    data = _met_waarden(slotkoers)
+    (nummer,) = data["cover"]["price_refs"]
+    assert _bronnen(data)[nummer]["kind"] == "analist"
+    # Een snapshotverwijzing in een snapshot met latere peildatum: die slotkoers.
+    run: Any = run_document()
+    run["_opgelost"]["herkomst"]["p0"] = {
+        "verwijzing": {"snapshot": "slotkoers", "datum": later.isoformat()},
+        "valuta": "EUR",
+    }
+    invoer = rapportinvoer(run)
+    snapshot = replace(invoer.snapshot, values=(slotkoers,), reference_date=later)
+    data = schema8(replace(invoer, snapshot=snapshot))
+    (nummer,) = data["cover"]["price_refs"]
+    assert _bronnen(data)[nummer]["kind"] == "snapshot"
+    assert _bronnen(data)[nummer]["location"] == f"{KOERSDATUM}.close"
+
+
+def test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie() -> None:
+    run: Any = run_document()
+    for scenario in run["scenarios"]:
+        for jaar in scenario["jaren"]:
+            jaar["cash_fcf"] = "0"
+    data = schema8(rapportinvoer(run))
+    kasstroom = data["business_page"]["price_quality_data"]["charts"][1]
+    assert [e["value"] for e in kasstroom["ends"]] == [0.0, 0.0, 0.0, 0.0]
+    assert kasstroom["history"] == []
+    assert kasstroom["history_reason"] == "Historie: [ontbreekt: kerncijfers] in het snapshot."
+    render(data)
+    # Zonder scenariopad op H in de run: de lacune.
+    for scenario in run["scenarios"]:
+        scenario["jaren"] = []
+    kasstroom = schema8(rapportinvoer(run))["business_page"]["price_quality_data"]["charts"][1]
+    assert kasstroom["reason"].startswith("[ontbreekt: kerncijfers]")
+
+
+def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.MonkeyPatch) -> None:
+    run: Any = run_document()
+    # Een fractie onder de precisie van een float blijft een fractie.
+    for dag in ("onbekend", "20.5", Decimal("20.0000000000000001")):
+        run["_opgelost"]["waarden"]["peildatum"]["dag"] = dag
+        with pytest.raises(ValueError, match="peildatum in de run is geen geldige datum"):
+            schema8(rapportinvoer(copy.deepcopy(run)))
+    run["_opgelost"]["waarden"]["peildatum"]["dag"] = KOERSDATUM.day
+    assert schema8(rapportinvoer(copy.deepcopy(run)))["as_of"] == KOERSDATUM.isoformat()
+    del run["_opgelost"]["waarden"]["peildatum"]["dag"]
+    with pytest.raises(ValueError, match="peildatum"):
+        schema8(rapportinvoer(run))
+    # Elk ander ontbrekend veld wordt in de use-case een weigering (409) met de oorzaak.
+    velden = ("security", "run", "snapshot", "aanbeveling", "citaten", "documenten")
+    gelezen = SimpleNamespace(**dict.fromkeys(velden))
+    monkeypatch.setattr(rapport, "_lees", lambda *_: gelezen)
+    monkeypatch.setattr(rapport, "Rapportinvoer", lambda *_: None)
+
+    def ontbreekt(_: object) -> None:
+        raise KeyError("houdgrens")
+
+    monkeypatch.setattr(rapport, "schema8", ontbreekt)
+    with pytest.raises(rapport.RapportGeweigerdError, match="'houdgrens' ontbreekt"):
+        rapport.rapport_pdf(lambda: None, uuid4(), uuid4())  # type: ignore[arg-type, return-value]

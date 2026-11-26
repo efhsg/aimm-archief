@@ -633,6 +633,315 @@ PY
     expect "Netto uitkeringsrendement"
     say "Ahold met uitgifte en gevoeligheden: $origin/aandelen/$security_id#analyse/$uitkering_run"
     say "$(grep '^Netto uitkeringsrendement' "$out")"
+
+    begin "R2: run met lagere verkoopwaardering als derde gevoeligheid en een waarderingsbasis"
+    db_sql "SELECT resolved_input->'waarden'->'scenarios' FROM analytics.runs WHERE id = '$uitkering_run'"
+    cp "$out" "$scratch/r2-scenarios.json"
+    python3 - "$scratch/ahold-uitkeringen.json" "$scratch/r2-scenarios.json" "$scratch/uitkering-run.json" <<'PY' >"$scratch/ahold-r2.json"
+import json, re, sys
+from decimal import Decimal
+# Decimalen exact: een float zou een opgeslagen aanname (zoals de eigenvermogenskosten)
+# afronden, waardoor de gevoeligheid ook die zou wijzigen.
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand, parse_float=Decimal)
+with open(sys.argv[2]) as bestand:
+    scenarios = json.loads(bestand.read().strip(), parse_float=Decimal)
+with open(sys.argv[3]) as bestand:
+    p0 = Decimal(json.load(bestand)["samenvatting"]["p0"])
+verkoop = str((p0 * Decimal("0.8")).quantize(Decimal("0.01")))
+for scenario in scenarios:
+    scenario["verkoopaanname"] = {"naam": "Lagere verkoopwaardering", "bedrag_per_aandeel": verkoop}
+aannames["gevoeligheden"].append({
+    "waarde": {"naam": "Lagere verkoopwaardering", "wijzigingen": {"scenarios": scenarios}},
+    "reden": "Proefinvoer acceptatie R2: verkoop op H tegen 80% van P0 in elk scenario."})
+# Proefinvoer: een verkoopmaatstaf per aandeel op H en een expliciete netto brug van nul,
+# zodat de waarderingscurve op p. 3 omslagpunten van de modelzone heeft.
+aannames["waarderingsbasis"] = {
+    # JSON-getallen: lees_document leest ze als Decimal.
+    "waarde": {"maatstaf_op_h": 2.6, "netto_brug_op_h": {
+        rol: 0 for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief")}},
+    "reden": "Proefinvoer acceptatie R2: winst per aandeel op H; netto brug nul."}
+# Een Decimal als JSON-getal met precies zijn cijfers.
+print(re.sub(r'"@@([^"@]*)@@"', r"\1", json.dumps(aannames, default=lambda d: f"@@{d}@@")))
+PY
+    must analyse_stdin "$scratch/ahold-r2.json" run --effect "$security_id" --snapshot "$snapshot_id"
+    r2_run=$(awk '/^Run / {print $2}' "$out")
+    # Bewijs op de opgeslagen decimalen dat de derde gevoeligheid tegenover de centrale
+    # invoer van de run alleen de verkoopaanname wijzigt.
+    db_sql "SELECT jsonb_build_array(resolved_input->'waarden'->'scenarios',
+        resolved_input->'aanvullend'->'gevoeligheden'->2)::text
+        FROM analytics.runs WHERE id = '$r2_run'"
+    cp "$out" "$scratch/r2-gevoeligheid.json"
+    cat >"$scratch/r2-gevoeligheid.py" <<'PY'
+import json, sys
+from decimal import Decimal
+with open(sys.argv[1]) as bestand:
+    centraal, lager = json.loads(bestand.read().strip(), parse_float=Decimal)
+def bladeren(waarde, pad=""):
+    if isinstance(waarde, dict):
+        return {k: v for s, w in waarde.items() for k, v in bladeren(w, f"{pad}.{s}").items()}
+    if isinstance(waarde, list):
+        return {k: v for i, w in enumerate(waarde) for k, v in bladeren(w, f"{pad}[{i}]").items()}
+    return {pad: waarde}
+assert lager["naam"] == "Lagere verkoopwaardering", lager["naam"]
+assert list(lager["wijzigingen"]) == ["scenarios"], list(lager["wijzigingen"])
+oud, nieuw = bladeren(centraal), bladeren(lager["wijzigingen"]["scenarios"])
+anders = sorted(p for p in oud.keys() | nieuw.keys()
+                if oud.get(p, "ontbreekt") != nieuw.get(p, "ontbreekt"))
+assert anders and all(".verkoopaanname." in p for p in anders), anders
+gedeeld = len(oud.keys() & nieuw.keys())
+print("ALLEEN VERKOOPAANNAME", len(anders), "bladeren anders,", gedeeld, "gedeeld:", anders)
+PY
+    must python3 "$scratch/r2-gevoeligheid.py" "$scratch/r2-gevoeligheid.json"
+    expect "ALLEEN VERKOOPAANNAME"
+
+    begin "R2: twee proefdocumenten, een keuze voor de omzetbron en een later snapshot"
+    later_dag=$(date -u +%F)
+    cat >"$scratch/r2-voorbereiding.py" <<'PY'
+import json, sys
+from datetime import UTC, date, datetime
+from uuid import UUID
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.contracts import ChoiceInput, DocumentUpload, ObservationInput, WebPage
+
+effect, run_snapshot, later_dag = UUID(sys.argv[1]), UUID(sys.argv[2]), date.fromisoformat(sys.argv[3])
+runtime = Runtime(load_settings())
+nu = lambda: datetime.now(UTC)
+HTML = (b"<html><head><title>Proefpublicatie acceptatie R2</title>"
+        b"<meta property='article:published_time' content='2026-11-24T08:00:00Z'></head><body>"
+        b"<p>Proefpublicatie acceptatie R2: aanhoudende prijsdruk in de Amerikaanse winkels.</p>"
+        b"<p>Proefpublicatie acceptatie R2: herstel pas na de integratie van Tesco.</p>"
+        b"</body></html>")
+
+class ProefWeb:
+    def fetch(self, url: str) -> WebPage:
+        return WebPage(url, url, "text/html", "utf-8", HTML, nu())
+
+def uitlezen(document_id: UUID) -> str:
+    start = use_cases.start_extraction(runtime.evidence, effect, document_id, nu())
+    gelezen = use_cases.run_extraction(runtime.evidence, runtime.document_reader, effect,
+                                       document_id, start.run_id, nu)
+    assert gelezen is not None and gelezen.status == "gereed", gelezen
+    return str(start.run_id)[:8]
+
+def omzet_2025(snapshot):
+    rij = next(w for w in snapshot.values if w.concept == "netto_omzet"
+               and w.period is not None and w.period.label == "2025")
+    return {"waarde": str(rij.value), "herkomst": rij.origin,
+            "bronnen": sorted({b.source for b in rij.sources}),
+            "oorsprongen": sorted({b.origin for b in rij.sources}),
+            "vindplaatsen": sorted([b.source, b.origin, b.source_path] for b in rij.sources)}
+
+def slotkoers(snapshot):
+    rij = next(w for w in snapshot.values if w.concept == "slotkoers")
+    return {"waarde": str(rij.value), "handelsdatum": str(rij.sources[0].on_date)}
+
+try:
+    publicatie = use_cases.add_document_from_url(
+        runtime.securities, runtime.evidence, runtime.document_storage,
+        runtime.document_file_lock, ProefWeb(), effect,
+        "https://proef.aimm.invalid/acceptatie-r2", "overig",
+        "Proefpublicatie acceptatie R2", nu()).document
+    upload = use_cases.add_document(
+        runtime.securities, runtime.evidence, runtime.document_storage,
+        runtime.document_file_lock, effect,
+        DocumentUpload("proef-r2-notitie.txt", "text/plain",
+                       "Proefnotitie acceptatie R2, zonder datum.\n\n"
+                       "Netto-omzet 2025 volgens de proefnotitie: 1.000.\n".encode(),
+                       "overig", "Proefupload zonder URL"), nu()).document
+    revisies = {str(d.id): uitlezen(d.id) for d in (publicatie, upload)}
+    # Het latere snapshot: een latere peildatum (andere slotkoers) en voor de netto-omzet
+    # 2025 een gekozen documentwaarde in plaats van de ESEF-waarde van het runsnapshot.
+    # De keuze noemt de proefwaarneming bij haar ID (haar Evidence-oorsprong): het ingelezen
+    # Q4-bericht biedt voor dezelfde combinatie een andere documentwaarde.
+    waarneming = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
+        ObservationInput("netto_omzet", "2025", "1000", "EUR", upload.id, 2,
+                         "Proefwaarneming acceptatie R2"), nu())
+    use_cases.record_choice(runtime.securities, runtime.evidence, effect,
+        ChoiceInput("netto_omzet", "2025", "document", "Proefkeuze acceptatie R2",
+                    origin=str(waarneming.id)), nu())
+    later = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, later_dag,
+                                    nu()).snapshot
+    oud = use_cases.snapshot(runtime.securities, runtime.evidence, effect, run_snapshot)
+    verschil = {"run": {"id": str(oud.id), "peildatum": str(oud.reference_date),
+                        "slotkoers": slotkoers(oud), "omzet": omzet_2025(oud)},
+                "later": {"id": str(later.id), "peildatum": str(later.reference_date),
+                          "slotkoers": slotkoers(later), "omzet": omzet_2025(later)}}
+    assert verschil["later"]["id"] != verschil["run"]["id"], verschil
+    assert verschil["later"]["slotkoers"]["waarde"] != verschil["run"]["slotkoers"]["waarde"], verschil
+    assert verschil["later"]["omzet"]["waarde"] != verschil["run"]["omzet"]["waarde"], verschil
+    assert verschil["later"]["omzet"]["bronnen"] == ["document"], verschil
+    assert verschil["later"]["omzet"]["oorsprongen"] == [str(waarneming.id)], verschil
+    # De concrete Evidence-herkomst verschilt. Een documentbron in het runsnapshot mag: het
+    # Q4-bericht kan de ESEF-omzet daar bevestigen. De proefwaarneming bestond toen niet.
+    assert str(waarneming.id) not in verschil["run"]["omzet"]["oorsprongen"], verschil
+    assert verschil["later"]["omzet"]["vindplaatsen"] != verschil["run"]["omzet"]["vindplaatsen"], verschil
+    print("SNAPSHOTS", json.dumps(verschil))
+    print(json.dumps({"publicatie": str(publicatie.id), "upload": str(upload.id), "revisies": revisies}))
+finally:
+    runtime.dispose()
+PY
+    must dc exec -T api python -c "$(cat "$scratch/r2-voorbereiding.py")" "$security_id" "$snapshot_id" "$later_dag"
+    expect "SNAPSHOTS"
+    grep '^SNAPSHOTS ' "$out" | sed 's/^SNAPSHOTS //' >"$scratch/r2-snapshots.json"
+    tail -n 1 "$out" >"$scratch/r2-documenten.json"
+
+    begin "R2: twee onderbouwde adviezen op verschillende dagen"
+    # Het oudere advies krijgt een vaste eerdere dag via de echte use-case; het nieuwste
+    # wordt nu vastgelegd, na de publicatie van 24 november.
+    cat >"$scratch/r2-advies.py" <<'PY'
+import sys
+from datetime import UTC, datetime
+from uuid import UUID
+from pydantic import TypeAdapter
+from aimm.application import analysis_decisions
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.equity_intelligence.contracts import AanbevelingInput
+
+if len(sys.argv) > 2:
+    moment = datetime.fromisoformat(sys.argv[2])
+    assert moment < datetime.now(UTC), moment
+
+    class Eerder(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return moment
+
+    analysis_decisions.datetime = Eerder
+runtime = Runtime(load_settings())
+try:
+    advies = TypeAdapter(AanbevelingInput).validate_json(sys.stdin.read())
+    vastgelegd = analysis_decisions.aanbeveling_vastleggen(runtime.dossier, UUID(sys.argv[1]), advies)
+    print("AANBEVELING", vastgelegd.id, vastgelegd.tijdstip.date().isoformat())
+finally:
+    runtime.dispose()
+PY
+    r2_advies() {
+        soort=$1
+        shift
+        python3 - "$scratch/r2-documenten.json" "$soort" <<'PY' >"$scratch/r2-advies-$soort.json"
+import json, sys
+documenten = json.load(open(sys.argv[1]))
+pub, upload = documenten["publicatie"], documenten["upload"]
+if sys.argv[2] == "oud":
+    advies = {"uitkomst": "KOPEN", "these": "Proef: kopen; de modelzone is KOPEN.",
+              "onderbouwing": {"kans": {"tekst": "Proef: de proefnotitie ondersteunt de omzet.",
+                  "bronnen": [{"document_id": upload, "positie": 1}]}}}
+else:
+    advies = {"uitkomst": "HOUDEN",
+              "these": "Proef: houden; de publicatie van 24 november meldt aanhoudende prijsdruk.",
+              "onderbouwing": {"risico": {
+                  "tekst": "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie.",
+                  "bronnen": [{"document_id": pub, "positie": 1},
+                              {"document_id": upload, "positie": 2}]}}}
+advies |= {"dragende_aannames": ["Gewogen IRR uit de run boven q"],
+           "tegenbewijs": "Herstel van de Amerikaanse marge ontkracht de these.",
+           "auteur": "AIMM-acceptatie R2"}
+print(json.dumps(advies))
+PY
+        dc exec -T api python -c "$(cat "$scratch/r2-advies.py")" "$r2_run" "$@" \
+            <"$scratch/r2-advies-$soort.json"
+    }
+    must r2_advies oud 2026-11-21T09:00:00+00:00
+    expect "AANBEVELING"
+    oud_advies=$(awk '/^AANBEVELING / {print $3}' "$out")
+    must r2_advies nieuw
+    expect "AANBEVELING"
+    nieuw_advies=$(awk '/^AANBEVELING / {print $3}' "$out")
+    [ "$oud_advies" != "$nieuw_advies" ] || fail "beide adviezen hebben datum $oud_advies"
+
+    begin "R2: rapport downloaden en per pagina toetsen"
+    rapport_pdf() {
+        dc exec -T api python -c '
+import os, sys, urllib.request
+req = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] +
+    "/analyses/" + sys.argv[2] + "/rapport.pdf",
+    headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
+with urllib.request.urlopen(req, timeout=180) as answer:
+    assert answer.headers["Content-Type"] == "application/pdf"
+    sys.stdout.buffer.write(answer.read())
+' "$1" "$2" >"$3"
+    }
+    rapport_pdf "$security_id" "$r2_run" "$scratch/r2-rapport.pdf" || fail "rapport niet gedownload"
+    # -raw volgt de tekenvolgorde: een alinea blijft aaneen, ook naast een andere kolom.
+    dc exec -T api pdftotext -raw - - <"$scratch/r2-rapport.pdf" >"$scratch/r2-rapport.txt" \
+        || fail "pdftotext faalde"
+    must call_api "$security_id" analyse "$r2_run"
+    cp "$out" "$scratch/r2-run.json"
+    cat >"$scratch/r2-controle.py" <<'PY'
+import json, re, sys
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+paginas = open(sys.argv[1]).read().split("\f")[:-1]
+analyse = json.load(open(sys.argv[2]))
+snapshots = json.load(open(sys.argv[3]))
+oud_advies, nieuw_advies = date.fromisoformat(sys.argv[4]), date.fromisoformat(sys.argv[5])
+assert len(paginas) == 5, len(paginas)
+p1, p3, p5 = (" ".join(paginas[i].split()) for i in (0, 2, 4))
+MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
+def dag(d):
+    return f"{d.day} {MAANDEN[d.month - 1]} {d.year}"
+def euro(waarde):
+    tekst = f"{Decimal(waarde).quantize(Decimal('.01'), ROUND_HALF_UP):,.2f}"
+    return "€" + tekst.replace(",", " ").replace(".", ",").replace(" ", ".")
+def pct(waarde):
+    return f"{(Decimal(waarde) * 100).quantize(Decimal('.1'), ROUND_HALF_UP)}".replace(".", ",") + "%"
+s = analyse["samenvatting"]
+koersdatum = date.fromisoformat(s["koersdatum"])
+assert oud_advies < nieuw_advies and koersdatum < date(2026, 11, 24) <= nieuw_advies, (
+    koersdatum, oud_advies, nieuw_advies)
+# Het feit (F) uit het runsnapshot: netto-omzet 2025 op de weergaveprecisie van p. 1.
+omzet = Decimal(snapshots["run"]["omzet"]["waarde"])
+deler, naam = next(((d, n) for d, n in ((Decimal("1e9"), "mrd"), (Decimal("1e6"), "mln"))
+                    if abs(omzet) >= d), (Decimal(1), ""))
+feit = f"Netto-omzet boekjaar 2025 (F): {omzet / deler:.1f}".replace(".", ",") + f" {naam} EUR ["
+lager = next(g for g in analyse["gevoeligheden"] if g["naam"] == "Lagere verkoopwaardering")
+assert lager["modelzone"]["waarde"] not in (None, "KOPEN"), lager
+verkoop = (Decimal(s["p0"]) * Decimal("0.8")).quantize(Decimal("0.01"))
+for tekst in ("feit", "model", "oordeel", "positie onbekend",
+              f"koers {dag(koersdatum)} · advies {dag(nieuw_advies)}",
+              "Advies HOUDEN (O) · modelzone KOPEN (M)",
+              "Proef: houden; de publicatie van 24 november meldt aanhoudende prijsdruk.",
+              euro(s["p0"]), euro(s["koopgrens"]["waarde"]), pct(s["irr"]["waarde"]),
+              "Netto uitkeringsrendement", pct(analyse["uitkeringsrendement"]["totaal"]["waarde"]),
+              f"Lagere verkoopwaardering (verkoop {euro(verkoop)} per aandeel, bij P0 "
+              f"{euro(s['p0'])}): gewogen IRR {pct(lager['irr']['waarde'])} → modelzone "
+              f"{lager['modelzone']['waarde']} · andere zone",
+              "Financiering Tesco-overname: geblokkeerd: Financiering van de Tesco-overname "
+              "niet vastgesteld. · geen zoneomslag",
+              feit,
+              "Operationele kasstroom min investeringen plus netto schuldopname."):
+    assert tekst in p1, ("p. 1", tekst)
+assert dag(oud_advies) not in p1, ("p. 1 toont het oudere advies", dag(oud_advies))
+# P. 3: een werkelijk omslagpunt dat alleen de modelzone benoemt.
+assert re.search(r"Omslagpunten: modelzone (KOPEN|HOUDEN) vanaf \d+,\d×", p3), p3[:400]
+assert "Geen omslagpunt" not in p3 and "advies" not in p3.lower(), "p. 3"
+documenten = json.load(open(sys.argv[6]))
+risico = "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie."
+markers = re.search(re.escape(risico) + r" (\[\d+\]) (\[\d+\])", p1)
+assert markers and markers[1] != markers[2], ("p. 1", risico)
+assert f"{risico} {markers[1]} {markers[2]}" in p5, ("p. 5", risico)
+for marker, soort, bestand, positie, datum in (
+    (markers[1], "publicatie", "Proefpublicatie acceptatie R2.html", 1, "24 nov 2026"),
+    (markers[2], "upload", "proef-r2-notitie.txt", 2, "publicatiedatum onbekend"),
+):
+    revisie = documenten["revisies"][documenten[soort]]
+    bron = f"O {marker} {bestand} · passage {positie} · {datum} · revisie {revisie}"
+    assert bron in p5, ("p. 5", bron)
+    print("CITAAT GETOETST", bron)
+print("RAPPORT GETOETST", s["id"])
+print("Later snapshot", snapshots["later"]["peildatum"], "slotkoers",
+      snapshots["run"]["slotkoers"]["waarde"], "→", snapshots["later"]["slotkoers"]["waarde"],
+      "· netto-omzet 2025", snapshots["run"]["omzet"], "→", snapshots["later"]["omzet"])
+PY
+    must python3 "$scratch/r2-controle.py" "$scratch/r2-rapport.txt" "$scratch/r2-run.json" \
+        "$scratch/r2-snapshots.json" "$oud_advies" "$nieuw_advies" "$scratch/r2-documenten.json"
+    expect "RAPPORT GETOETST"
+    say "$(grep '^Later snapshot' "$out")"
+    say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"
 fi
 
 begin "Advies bij de Ahold-ouderrun en margevariant"

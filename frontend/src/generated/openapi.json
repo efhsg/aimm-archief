@@ -2734,6 +2734,73 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/analyses/{run_id}/rapport.pdf": {
+      "get": {
+        "summary": "Get Report",
+        "description": "Het vijfpagina-rapport van deze analyse als PDF. Leest alleen, zonder netwerk.",
+        "operationId": "get_report_api_v1_securities__security_id__analyses__run_id__rapport_pdf_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Het vijfpagina-rapport",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of analyse"
+          },
+          "409": {
+            "description": "Geen rapport; `detail` noemt de oorzaak"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/analyses/{run_id}/decisions": {
       "post": {
         "summary": "Create Decision",
@@ -3389,6 +3456,14 @@
             "type": "string",
             "format": "date-time",
             "title": "Tijdstip"
+          },
+          "onderbouwing": {
+            "items": {
+              "$ref": "#/components/schemas/Onderbouwingsregel"
+            },
+            "type": "array",
+            "title": "Onderbouwing",
+            "default": []
           }
         },
         "type": "object",
@@ -4282,6 +4357,32 @@
           "tijdstip"
         ],
         "title": "Beslissing"
+      },
+      "Bronvermelding": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "positie": {
+            "type": "integer",
+            "title": "Positie"
+          },
+          "citaat_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Citaat Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "positie",
+          "citaat_id"
+        ],
+        "title": "Bronvermelding",
+        "description": "Een bronverwijzing met het citaat dat Evidence onveranderlijk vastlegde: tekst,\nvindplaats en extractierevisie staan bij dat citaat."
       },
       "CalendarGap": {
         "properties": {
@@ -7409,6 +7510,41 @@
         ],
         "title": "ObservationResponse",
         "description": "Een waarneming met haar vindplaats; `document_security_id` is het effect van het\ndocument. `withdrawn_at` en `withdrawal_reason` alleen na intrekken; `figure` alleen bij\neen automatische waarde uit een figure-run."
+      },
+      "Onderbouwingsregel": {
+        "properties": {
+          "veld": {
+            "$ref": "#/components/schemas/Onderbouwingsveld"
+          },
+          "tekst": {
+            "type": "string",
+            "title": "Tekst"
+          },
+          "bronnen": {
+            "items": {
+              "$ref": "#/components/schemas/Bronvermelding"
+            },
+            "type": "array",
+            "title": "Bronnen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "veld",
+          "tekst",
+          "bronnen"
+        ],
+        "title": "Onderbouwingsregel",
+        "description": "Eén vastgelegd veld van de onderbouwing van een aanbeveling."
+      },
+      "Onderbouwingsveld": {
+        "type": "string",
+        "enum": [
+          "kwaliteitsoordeel",
+          "risico",
+          "kans",
+          "volgmoment"
+        ]
       },
       "PassageHitResponse": {
         "properties": {

@@ -717,6 +717,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/analyses/{run_id}/rapport.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report
+         * @description Het vijfpagina-rapport van deze analyse als PDF. Leest alleen, zonder netwerk.
+         */
+        get: operations["get_report_api_v1_securities__security_id__analyses__run_id__rapport_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/analyses/{run_id}/decisions": {
         parameters: {
             query?: never;
@@ -886,6 +906,11 @@ export interface components {
              * Format: date-time
              */
             tijdstip: string;
+            /**
+             * Onderbouwing
+             * @default []
+             */
+            onderbouwing: components["schemas"]["Onderbouwingsregel"][];
         };
         /** Aannamepad */
         Aannamepad: {
@@ -1124,6 +1149,25 @@ export interface components {
              * Format: date-time
              */
             tijdstip: string;
+        };
+        /**
+         * Bronvermelding
+         * @description Een bronverwijzing met het citaat dat Evidence onveranderlijk vastlegde: tekst,
+         *     vindplaats en extractierevisie staan bij dat citaat.
+         */
+        Bronvermelding: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Positie */
+            positie: number;
+            /**
+             * Citaat Id
+             * Format: uuid
+             */
+            citaat_id: string;
         };
         /**
          * CalendarGap
@@ -2405,6 +2449,19 @@ export interface components {
             withdrawal_reason: string | null;
             figure: components["schemas"]["FigureEvidenceResponse"] | null;
         };
+        /**
+         * Onderbouwingsregel
+         * @description Eén vastgelegd veld van de onderbouwing van een aanbeveling.
+         */
+        Onderbouwingsregel: {
+            veld: components["schemas"]["Onderbouwingsveld"];
+            /** Tekst */
+            tekst: string;
+            /** Bronnen */
+            bronnen: components["schemas"]["Bronvermelding"][];
+        };
+        /** @enum {string} */
+        Onderbouwingsveld: "kwaliteitsoordeel" | "risico" | "kans" | "volgmoment";
         /**
          * PassageHitResponse
          * @description Een treffer: het document met bronrevisie `sha256` en intrekmoment, de fysieke
@@ -5476,6 +5533,66 @@ export interface operations {
             };
             /** @description Onbekend effect of analyse */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_api_v1_securities__security_id__analyses__run_id__rapport_pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Het vijfpagina-rapport */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of analyse */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Geen rapport; `detail` noemt de oorzaak */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

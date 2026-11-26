@@ -9,6 +9,7 @@ dependencies = [
     "iso4217>=1.14,<2",
     "psycopg[binary]>=3.3.6,<4",
     "pydantic>=2.14.2,<3",
+    "reportlab>=4.4.9,<5",
     "sqlalchemy>=2.1.6,<3",
     "uvicorn>=0.54.0",
 ]
@@ -165,6 +166,41 @@ forbidden_modules = [
     "aimm.evidence",
     "aimm.equity_intelligence",
 ]
+
+[[tool.importlinter.contracts]]
+name = "De rapportmodule kent geen andere module van AIMM en geen infrastructuur"
+type = "forbidden"
+source_modules = ["aimm.report"]
+forbidden_modules = [
+    "aimm.application",
+    "aimm.securities",
+    "aimm.backups",
+    "aimm.evidence",
+    "aimm.equity_intelligence",
+    "aimm.analytics",
+    "aimm.text_search",
+    "alembic",
+    "fastapi",
+    "psycopg",
+    "sqlalchemy",
+    "starlette",
+    "uvicorn",
+    "urllib",
+    "http",
+]
+
+[[tool.importlinter.contracts]]
+name = "Alleen Application importeert de rapportmodule"
+type = "forbidden"
+source_modules = [
+    "aimm.securities",
+    "aimm.backups",
+    "aimm.evidence",
+    "aimm.equity_intelligence",
+    "aimm.analytics",
+    "aimm.text_search",
+]
+forbidden_modules = ["aimm.report"]
 
 [[tool.importlinter.contracts]]
 name = "Afhankelijkheden tussen modules blijven acyclisch"

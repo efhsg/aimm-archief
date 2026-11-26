@@ -33,6 +33,7 @@ from aimm.evidence.contracts import (
     CapitalActionKind,
     CheckOutcome,
     Choice,
+    Citation,
     CombinationResult,
     CompletenessResult,
     CompletenessStatus,
@@ -175,6 +176,7 @@ _LATEST_FIGURE_RUN = (
 )
 # Een document met zijn laatste extractie (of zonder, als het nooit is uitgelezen), zijn
 # intrekmoment (leeg bij een actief document), charset, herkomst en laatste figure-run.
+_CITATION_COLUMNS = "id, document_id, position, extraction_run, location, text, cited_at"
 _DOCUMENT_COLUMNS = (
     "d.id, d.security_id, d.filename, d.media_type, d.size_bytes, d.sha256, d.added_at, "
     f"d.source_type, d.source_description, {_EXTRACTION_COLUMNS}, w.withdrawn_at, "
@@ -1530,11 +1532,44 @@ class PostgresEvidenceStore:
             self._session.execute(
                 text(
                     "SELECT EXISTS (SELECT 1 FROM evidence.manual_observations "
+                    "WHERE document_id = :id) OR EXISTS (SELECT 1 FROM evidence.citations "
                     "WHERE document_id = :id)"
                 ),
                 {"id": document_id},
             ).scalar_one()
         )
+
+    def add_citation(
+        self, citation_id: UUID, document_id: UUID, position: int, now: datetime
+    ) -> Citation | None:
+        # Eén opdracht: tekst en run komen uit dezelfde vastgelegde extractie.
+        row = self._session.execute(
+            text(
+                "INSERT INTO evidence.citations (id, document_id, position, extraction_run, "  # noqa: S608 — vaste tekst
+                "location, text, cited_at) "
+                "SELECT :id, p.document_id, p.position, x.run_id, "
+                "CASE WHEN d.media_type = 'application/pdf' THEN 'pagina ' ELSE 'passage ' END "
+                "|| p.position, p.text, :now "
+                "FROM evidence.document_passages p "
+                "JOIN evidence.document_extractions x ON x.document_id = p.document_id "
+                "JOIN evidence.documents d ON d.id = p.document_id "
+                "WHERE p.document_id = :document_id AND p.position = :position "
+                "AND x.status = 'gereed' "
+                f"RETURNING {_CITATION_COLUMNS}"
+            ),
+            {"id": citation_id, "document_id": document_id, "position": position, "now": now},
+        ).one_or_none()
+        return None if row is None else Citation(*row)
+
+    def citations(self, citation_ids: tuple[UUID, ...]) -> list[Citation]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_CITATION_COLUMNS} FROM evidence.citations "  # noqa: S608 — vaste tekst
+                "WHERE id = ANY(:ids)"
+            ),
+            {"ids": list(citation_ids)},
+        ).all()
+        return [Citation(*row) for row in rows]
 
     def withdraw_document(self, document_id: UUID) -> None:
         # Opnieuw intrekken verandert niets: het eerste intrekmoment blijft.

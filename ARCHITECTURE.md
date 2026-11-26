@@ -153,7 +153,7 @@ in Evidence vastgelegd. Deze route wijzigt het lokale financiële leespad niet.
 ## Modules in de eerste implementatie
 
 Securities en Application bestaan sinds stap 1a, Backups, Evidence en Equity Intelligence
-sinds fase 2 (`backend/src/aimm/`). Voeg toekomstige modules pas toe wanneer ze daadwerkelijk
+sinds fase 2, Rapport sinds R2 (`backend/src/aimm/`). Voeg toekomstige modules pas toe wanneer ze daadwerkelijk
 worden gebouwd. De grotere modulekaart staat in het MVP. De importgrenzen worden
 gecontroleerd met import-linter (`[tool.importlinter]` in `backend/pyproject.toml`).
 
@@ -428,6 +428,29 @@ op stdin volgens `Invoer`. Een periodeverwijzing gebruikt het periodelabel of de
 met `kind`, `label`, `start` en `end`. Een datumverwijzing gebruikt de datum van de
 snapshotwaarde. Bij P0 levert de bron de handelsdatum en bij een aanname bevat het
 bestand de koersdatum in `peildatum`.
+
+### Rapport
+
+Tekent het vijfpagina-rapport van de skill `aandeel` (export 3.57.2) als PDF: `aimm/report/`,
+geport uit `report7_pdf.render`, `report7.validate` en de vijf draw-functies, met Liberation
+Sans en DejaVu uit de backendimage in plaats van Inter en NimbusSans. De module krijgt één
+voorbereid schema-8-object en doet alleen geometrie, weergaveafronding, tekstopmaak en de
+controle op tekstoverloop; zij rekent niets na en kent geen database, netwerk of andere module
+van AIMM (import-linter). Alleen Application importeert haar.
+
+`application/rapport.py` is de enige adapter naar schema 8. De use-case leest run, snapshot
+(`snapshot_id` van de run), effect, de nieuwste aanbeveling met haar onderbouwing en de
+citaten met hun documenten in één korte leestransactie, en rendert daarna buiten elke
+transactie. Een rekenversie onder 5, een ontbrekend advies of ontbrekende onderbouwing,
+ongeldige of onvolledige invoer en tekstoverloop geven `RapportGeweigerdError`; HTTP maakt daar
+409 van, zonder PDF (`GET /api/v1/securities/{id}/analyses/{run_id}/rapport.pdf`).
+
+De onderbouwing van een aanbeveling (`aimm aanbeveling vastleggen`) is optioneel: Equity
+Intelligence toetst de velden (`check_onderbouwing`), Application toetst elke bron via
+`Evidence.passage` en laat Evidence haar vastleggen (`Evidence.cite`, tabel
+`evidence.citations`): tekst, vindplaats en extractierevisie, onveranderlijk, in dezelfde
+transactie als de aanbeveling. Citeren vergrendelt het document gedeeld, zoals een waarneming;
+`use_cases.delete_document` trekt een geciteerd document daarom in in plaats van het te wissen.
 
 ### Gedeelde zoekcode
 

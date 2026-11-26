@@ -1134,6 +1134,20 @@ export async function listAnalyses(securityId: string, signal: AbortSignal): Pro
   return list(await requestJson(analysesPath(securityId), signal), parseAnalysisSummary);
 }
 
+// Het vijfpagina-rapport als PDF; een 409 draagt de oorzaak in `detail` (ApiError.message).
+export async function getAnalysisReport(securityId: string, runId: string, signal: AbortSignal): Promise<Blob> {
+  const response = await request(`${analysisPath(securityId, runId)}/rapport.pdf`, signal, { timeoutMs: 60_000 });
+  if (response.headers.get("Content-Type") !== "application/pdf") {
+    throw new ApiError("invalid-response", "De API gaf geen PDF.");
+  }
+  try {
+    return await response.blob();
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.");
+  }
+}
+
 export async function getAnalysis(securityId: string, runId: string, signal: AbortSignal): Promise<Analysis> {
   const detail = record(await requestJson(analysisPath(securityId, runId), signal));
   parseAnalysisSummary(detail.samenvatting);
