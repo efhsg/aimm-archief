@@ -7,17 +7,12 @@ nagerekend: elke financiële waarde komt uit de opgeslagen run (rekenversie 5) o
 snapshot; deze module rondt alleen af voor weergave, kiest teksten en meldt lacunes.
 """
 
-from dataclasses import dataclass
 from uuid import UUID
 
-from aimm.analytics.run_contracts import Run
 from aimm.application.analysis_read import dossier_run
 from aimm.application.rapport_schema import Rapportinvoer, schema8
 from aimm.application.use_cases import OpenDossier
-from aimm.equity_intelligence.contracts import Aanbeveling
-from aimm.evidence.contracts import Citation, Document, Snapshot
 from aimm.report import ReportError, render
-from aimm.securities.contracts import Security
 
 RAPPORT_REKENVERSIE = 5
 
@@ -26,17 +21,7 @@ class RapportGeweigerdError(ValueError):
     """Geen rapport voor deze analyse; de melding noemt de oorzaak (HTTP 409)."""
 
 
-@dataclass(frozen=True, slots=True)
-class _Gelezen:
-    security: Security
-    run: Run
-    snapshot: Snapshot
-    aanbeveling: Aanbeveling
-    citaten: dict[UUID, Citation]
-    documenten: dict[UUID, Document]
-
-
-def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> _Gelezen:
+def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportinvoer:
     with open_dossier() as dossier:
         security = dossier.securities.get_security(effect_id)
         run = dossier_run(dossier, run_id, effect_id)
@@ -58,7 +43,8 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> _Gelezen:
         ids = tuple(b.citaat_id for regel in nieuwste.onderbouwing for b in regel.bronnen)
         citaten = dossier.evidence.citations(ids)
         documenten = {d.id: d for d in dossier.evidence.documents(effect_id)}
-    return _Gelezen(security, run, snapshot, nieuwste, citaten, documenten)
+        waarnemingen = dossier.evidence.manual_observations(security.company_id)
+    return Rapportinvoer(security, run, snapshot, nieuwste, citaten, documenten, waarnemingen)
 
 
 def rapport_pdf(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> bytes:
@@ -66,16 +52,7 @@ def rapport_pdf(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> byt
     zijn. Leest alleen en doet geen webrequest."""
     gelezen = _lees(open_dossier, effect_id, run_id)
     try:
-        data = schema8(
-            Rapportinvoer(
-                gelezen.security,
-                gelezen.run,
-                gelezen.snapshot,
-                gelezen.aanbeveling,
-                gelezen.citaten,
-                gelezen.documenten,
-            )
-        )
+        data = schema8(gelezen)
     except ValueError as error:
         raise RapportGeweigerdError(f"Onvolledige of ongeldige invoer: {error}") from None
     except (KeyError, IndexError, TypeError, ArithmeticError) as error:

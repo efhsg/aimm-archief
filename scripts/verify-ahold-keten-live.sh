@@ -635,32 +635,44 @@ PY
     say "$(grep '^Netto uitkeringsrendement' "$out")"
 
     begin "R2: run met lagere verkoopwaardering als derde gevoeligheid en een waarderingsbasis"
-    db_sql "SELECT resolved_input->'waarden'->'scenarios' FROM analytics.runs WHERE id = '$uitkering_run'"
-    cp "$out" "$scratch/r2-scenarios.json"
-    python3 - "$scratch/ahold-uitkeringen.json" "$scratch/r2-scenarios.json" "$scratch/uitkering-run.json" <<'PY' >"$scratch/ahold-r2.json"
+    python3 - "$scratch/ahold-uitkeringen.json" "$scratch/fcfe-aannames.json" \
+        "$scratch/fcfe.json" <<'PY' >"$scratch/ahold-r2.json"
 import json, re, sys
-from decimal import Decimal
+from decimal import Context, Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 # Decimalen exact: een float zou een opgeslagen aanname (zoals de eigenvermogenskosten)
 # afronden, waardoor de gevoeligheid ook die zou wijzigen.
 with open(sys.argv[1]) as bestand:
     aannames = json.load(bestand, parse_float=Decimal)
 with open(sys.argv[2]) as bestand:
-    scenarios = json.loads(bestand.read().strip(), parse_float=Decimal)
+    aannames["scenarios"] = json.load(bestand, parse_float=Decimal)["scenarios"]
 with open(sys.argv[3]) as bestand:
-    p0 = Decimal(json.load(bestand)["samenvatting"]["p0"])
+    fcfe = json.load(bestand, parse_float=Decimal)
+scenarios = fcfe["invoer"]["scenarios"]
+p0 = Decimal(fcfe["invoer"]["p0"])
+irr = Decimal(fcfe["uitvoer"]["gewogen"]["irr"]["waarde"])
+q = irr.quantize(Decimal(".001"), ROUND_FLOOR) - Decimal(".001")
+hoog = irr.quantize(Decimal(".001"), ROUND_CEILING) + Decimal(".01")
+assert Decimal(0) < q and hoog <= 1, irr
+aannames["q"]["waarde"] = str(q)
+aannames["houdgrens"]["waarde"] = str(q / 2)
+aannames["gevoeligheden"][0]["waarde"]["wijzigingen"]["q"] = str(hoog)
 verkoop = str((p0 * Decimal("0.8")).quantize(Decimal("0.01")))
 for scenario in scenarios:
     scenario["verkoopaanname"] = {"naam": "Lagere verkoopwaardering", "bedrag_per_aandeel": verkoop}
 aannames["gevoeligheden"].append({
     "waarde": {"naam": "Lagere verkoopwaardering", "wijzigingen": {"scenarios": scenarios}},
     "reden": "Proefinvoer acceptatie R2: verkoop op H tegen 80% van P0 in elk scenario."})
-# Proefinvoer: een verkoopmaatstaf per aandeel op H en een expliciete netto brug van nul,
-# zodat de waarderingscurve op p. 3 omslagpunten van de modelzone heeft.
-aannames["waarderingsbasis"] = {
-    # JSON-getallen: lees_document leest ze als Decimal.
-    "waarde": {"maatstaf_op_h": 2.6, "netto_brug_op_h": {
-        rol: 0 for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief")}},
-    "reden": "Proefinvoer acceptatie R2: winst per aandeel op H; netto brug nul."}
+# Gebruik de FCFE en overtollige kas per aandeel op H uit de bestaande FCFE-proefrun.
+bruggen = {s["rol"]: s["horizonbrug"] for s in fcfe["uitvoer"]["scenarios"]}
+basis = bruggen["basis"]
+with localcontext(Context(prec=34)):
+    aannames["waarderingsbasis"] = {
+        "waarde": {
+            "maatstaf_op_h": Decimal(basis["fcfe"]) / basis["aandelen"],
+            "netto_brug_op_h": {rol: Decimal(brug["overtollige_cash"]) / brug["aandelen"]
+                                for rol, brug in bruggen.items()},
+        },
+        "reden": "Proefinvoer acceptatie R2: FCFE en overtollige kas per aandeel op H."}
 # Een Decimal als JSON-getal met precies zijn cijfers.
 print(re.sub(r'"@@([^"@]*)@@"', r"\1", json.dumps(aannames, default=lambda d: f"@@{d}@@")))
 PY
@@ -880,7 +892,7 @@ analyse = json.load(open(sys.argv[2]))
 snapshots = json.load(open(sys.argv[3]))
 oud_advies, nieuw_advies = date.fromisoformat(sys.argv[4]), date.fromisoformat(sys.argv[5])
 assert len(paginas) == 5, len(paginas)
-p1, p3, p5 = (" ".join(paginas[i].split()) for i in (0, 2, 4))
+p1, p2, p3, p5 = (" ".join(paginas[i].split()) for i in (0, 1, 2, 4))
 MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 def dag(d):
     return f"{d.day} {MAANDEN[d.month - 1]} {d.year}"
@@ -917,7 +929,11 @@ for tekst in ("feit", "model", "oordeel", "positie onbekend",
     assert tekst in p1, ("p. 1", tekst)
 assert dag(oud_advies) not in p1, ("p. 1 toont het oudere advies", dag(oud_advies))
 # P. 3: een werkelijk omslagpunt dat alleen de modelzone benoemt.
+assert "koers/FCFE" in p2 and "koers/FCFE" in p3, "p. 2 en 3"
 assert re.search(r"Omslagpunten: modelzone (KOPEN|HOUDEN) vanaf \d+,\d×", p3), p3[:400]
+assert "[ontbreekt: curve]" not in p3, ("p. 3", "waarderingscurve ontbreekt")
+assert re.search(r"modelzone (KOPEN|HOUDEN) ≥ \d+(?:,\d+)?×", p3), (
+    "p. 3", "omslagmarker ontbreekt")
 assert "Geen omslagpunt" not in p3 and "advies" not in p3.lower(), "p. 3"
 documenten = json.load(open(sys.argv[6]))
 risico = "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie."

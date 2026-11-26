@@ -55,3 +55,73 @@ over wat binnen het gewenste gedrag valt.
   van boekjaar 2025.
 
 `sh scripts/verify-ahold-keten-live.sh --acceptatie` bereidt de Ahold-run in de acceptatieomgeving voor.
+
+## Reparatie
+
+- Pagina 2 combineerde EV/EBITDA bij P0 en uit de historische band met omslagmultiples in de
+  verkoopmaatstaf van de run. Op pagina 3 had de curve een generiek aslabel. Beide kaarten volgen nu
+  de verkoopaanname van het basispad en tonen opgeslagen waarden in die maatstaf. Een afwijkende
+  aanname of een ontbrekende waarde geeft een lacune. De curve verschijnt als haar grondslag past
+  bij het basispad en de paden met gewicht dezelfde maatstaf gebruiken. Het bereik omvat alle
+  getekende waarden. De Ahold-proefinvoer gebruikt de FCFE-grondslag op H uit de bestaande proefrun.
+- De feitenkaarten selecteerden per begrip de laatste datum. Daardoor konden Q4 en het boekjaar
+  door elkaar staan. Beide kaarten gebruiken nu het laatste afgesloten boekjaar in het snapshot.
+  De balans gebruikt ook de standen op het einde van dat boekjaar. Ontbrekende begrippen staan
+  met naam op de kaart.
+- `uv run --locked pytest tests/test_rapport.py -q` gaf vanuit `backend` 20 geslaagde tests.
+  De regressieproeven controleerden beide maatstaven, ontbrekende en afwijkende waarden,
+  PDF-opbouw en het jaardividend naast een nulwaarde voor Q4 op dezelfde einddatum.
+- Ruff-formaatcontrole en Ruff-lint slaagden voor de tien gewijzigde Python-bestanden.
+  Mypy controleerde 167 bronbestanden zonder fouten. De importcontrole meldde 15 geldige
+  contracten. De shellsyntax van het Ahold-script, compilatie van de elf Python-blokken
+  daarin en `git diff --check` slaagden.
+
+- R1-F1. De balans mag alleen waarden van het laatste afgesloten boekjaar tonen. Bij
+  EODHD-standen was de einddatum het enige selectiecriterium. Daardoor telde een
+  Q4-stand mee als Q4 en het boekjaar op dezelfde dag eindigden. De balans gebruikt
+  nu ook het bronpad om EODHD-jaarstanden te herkennen. Een stand met uitsluitend
+  kwartaalbronnen geeft een lacune. Een stand die ook uit een jaarbron komt, blijft
+  zichtbaar.
+- R1-F2. De historische band moet uit de opgeslagen run komen en bij de
+  verkoopmaatstaf van het basispad passen. De adapter las de getypeerde invoerband
+  alleen om de maatstaf van de curveband te bepalen. Als de curve uitvalt doordat de
+  netto brug ontbreekt, tonen beide pagina's nu de opgeslagen invoerband zodra de
+  maatstaf past en beide grenzen bruikbaar zijn.
+- De drie gerichte regressiegevallen faalden vóór de codewijziging en slaagden erna
+  (17 tests gedeselecteerd). Ze controleerden een Q4-stand op het boekjaareinde met
+  en zonder jaarbron en een opgeslagen historieband zonder curve voor beide maatstaven.
+  Ruff-formaatcontrole en Ruff-lint slaagden voor beide gewijzigde Python-bestanden.
+  Mypy controleerde 167 bronbestanden zonder fouten. `git diff --check` slaagde.
+
+- R2-F1. Een balansstand op een gedeelde einddatum moet bij het laatste volledige boekjaar
+  horen. De balans liet een EODHD-kwartaalstand door zodra ook een document dezelfde waarde
+  droeg. Bij een stand met EODHD-bronnen vereist de balans nu een EODHD-jaarbron of een
+  ESEF-bron. Zonder die jaaronderbouwing toont de kaart de lacune.
+- R2-F2. Beide waarderingskaarten moeten een ontbrekende historieband melden. De terugval
+  op de opgeslagen invoerband liet de getalconversie mislukken bij een niet-numerieke grens.
+  Een onbruikbare grens in die invoerband geeft nu op beide kaarten `[ontbreekt: historie]`
+  en de PDF wordt opgebouwd. Een bruikbare invoerband in de juiste maatstaf blijft zichtbaar.
+- De gerichte rapporttests gaven vóór de reparatie 3 mislukkingen en 5 geslaagde gevallen.
+  Na de reparatie slaagden alle 8 gevallen, met 17 tests gedeselecteerd. De tests controleerden
+  kwartaalstanden met en zonder document, een stand met een jaarbron en PDF-opbouw bij
+  bruikbare, niet-numerieke, ontbrekende en omgekeerde bandgrenzen. Ruff-formaatcontrole en
+  Ruff-lint slaagden voor beide gewijzigde Python-bestanden. Mypy controleerde 167
+  bronbestanden zonder fouten. `git diff --check` slaagde.
+
+- R3-F1. De Balans toont standen van het laatste volledige boekjaar. De filter liet
+  standen met uitsluitend documentbronnen door op basis van de einddatum. Het rapport
+  koppelt een documentbron in het snapshot nu via het waarnemings-ID aan de vastgelegde
+  periodesoort, het label en de einddatum. Een stand uit alleen een Q4-document geeft
+  daardoor `[ontbreekt: Liquide middelen]`.
+- R3-F2. Dezelfde regel geldt als Evidence meerdere bronnen voor één bedrag bewaart.
+  De filter sloot de jaarstand uit zodra de documentbron vergezeld ging van een
+  EODHD-kwartaalbron met hetzelfde bedrag. Eén bron voor het juiste boekjaar volstaat
+  nu. Ook een later ingetrokken waarneming blijft via haar ID bruikbaar voor het
+  historische snapshot waarin zij is opgenomen.
+- Vóór de reparatie faalden 3 gerichte gevallen en slaagden er 4. Na de reparatie
+  slaagden alle 8 geselecteerde tests, inclusief de bestaande test voor een weigering
+  bij onvolledige invoer. De tests dekten jaar- en Q4-documenten met en zonder gelijke
+  EODHD-kwartaalbron en een afwijkend boekjaarlabel op dezelfde einddatum.
+  Ruff-formaatcontrole en Ruff-lint slaagden voor de drie gewijzigde Python-bestanden.
+  Mypy controleerde 167 bronbestanden zonder fouten. De importcontrole meldde 15
+  geldige contracten. `git diff --check` slaagde.

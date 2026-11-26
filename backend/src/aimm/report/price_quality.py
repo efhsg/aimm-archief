@@ -319,15 +319,16 @@ def ladder(p: Pen, d: Data, y: float) -> None:
     ]
     values += [r["value"] for r in d.get("scenarios", [])] + d.get("history", [])
     if not values:
-        p.text(
-            _unavailable(d.get("reason", "vergelijkbare waarderingsmaatstaf ontbreekt.")),
-            44,
-            y + 35,
-            706,
-            11,
-            color=MUTED,
-            maxh=45,
-        )
+        if not d.get("note"):
+            p.text(
+                _unavailable(d.get("reason", "vergelijkbare waarderingsmaatstaf ontbreekt.")),
+                44,
+                y + 35,
+                706,
+                11,
+                color=MUTED,
+                maxh=45,
+            )
         return
     low, high = math.floor(min(values) - 1), math.ceil(max(values) + 1)
 
@@ -338,15 +339,13 @@ def ladder(p: Pen, d: Data, y: float) -> None:
     if hist:
         a, b = map(xx, hist)
         p.box(a, y + 44, b - a, 22, "#e6e9ee", 3)
-        p.text(
-            "historie " + trim(hist[0], 0) + "–" + trim(hist[1], 0) + "×",
-            a,
+        p.label(
+            "historie " + trim(hist[0]) + "–" + trim(hist[1]) + "×",
+            (a + b) / 2,
             y + 47,
-            b - a,
-            10,
+            44,
+            750,
             color=SECOND,
-            align=1,
-            maxh=16,
         )
     p.line(44, y + 66, 750, y + 66, AXIS)
     for key, color, dash in [("current", INK, None), ("norm", "#a3470d", [5, 4])]:
@@ -470,17 +469,21 @@ def draw(c: Any, data: Data, source_page: int) -> None:
         )
     p.text("2 · Prijs: welke verkoopmultiple is nodig?", 44, 707, 706, 15, True, maxh=22)
     ladder(p, d["valuation"], 735)
-    p.text(d["valuation"].get("note", ""), 44, 858, 706, 11, color=SECOND, leading=15.4, maxh=32)
-    p.text("3 · Wat moet je volgen?", 44, 898, 706, 15, True, maxh=22)
+    # Gebruik de ruimte boven de voettekst en reserveer 45 punten voor de volgmelding.
+    note_height = p.text(
+        d["valuation"].get("note", ""), 44, 858, 706, 11, color=SECOND, leading=15.4, maxh=100
+    )
+    watch_shift = max(0.0, note_height - 32)
+    p.text("3 · Wat moet je volgen?", 44, 898 + watch_shift, 706, 15, True, maxh=22)
     starts = [44, 186, 354.32, 551.05]
     col_widths = [130, 156.32, 184.73, 198.95]
     for s, x, cw in zip(
         ("WANNEER", "WAT METEN", "DREMPEL", "GEVOLG"), starts, col_widths, strict=False
     ):
-        p.text(s, x, 925, cw, 10, True, MUTED, maxh=15)
-        p.line(x, 940, x + cw, 940)
+        p.text(s, x, 925 + watch_shift, cw, 10, True, MUTED, maxh=15)
+        p.line(x, 940 + watch_shift, x + cw, 940 + watch_shift)
     rows = d.get("watch", [])
-    y = 947.0
+    y = 947.0 + watch_shift
     if not rows:
         p.text(
             _unavailable(

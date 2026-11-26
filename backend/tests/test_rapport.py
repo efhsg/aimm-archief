@@ -6,11 +6,12 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 """
 
 import copy
+from contextlib import nullcontext
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal, cast
 from uuid import uuid4
 
 import pytest
@@ -18,7 +19,13 @@ from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 
 from aimm.application import rapport
 from aimm.application.rapport_schema import schema8
-from aimm.evidence.contracts import ReportingPeriod, SnapshotSource, SnapshotValue
+from aimm.application.use_cases import OpenDossier
+from aimm.evidence.contracts import (
+    ManualObservation,
+    ReportingPeriod,
+    SnapshotSource,
+    SnapshotValue,
+)
 from aimm.report import ReportError, render
 
 
@@ -138,14 +145,118 @@ def test_geblokkeerde_ev_ebitda_run_geeft_vijf_paginas_met_status_zonder_getalle
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
 
 
-def test_omslagpunt_op_p3_benoemt_alleen_de_modelzone() -> None:
-    subtitle = _schema()["confidence_page"]["valuation_view"]["subtitle"]
-    assert subtitle.startswith("Omslagpunten: modelzone KOPEN vanaf ")
-    run: Any = run_document()
-    run["waardering"]["curve"]["ankers"] = {}
-    assert schema8(rapportinvoer(run))["confidence_page"]["valuation_view"]["subtitle"] == (
-        "Geen omslagpunt van de modelzone binnen het bereik."
+def test_basisverkoop_zonder_multiple_geeft_maatstaflacune_op_beide_paginas() -> None:
+    data = _schema()
+    assert data["business_page"]["price_quality_data"]["valuation"]["reason"] == (
+        "[ontbreekt: maatstaf]"
     )
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert curve["points"] == [] and curve["limitations"] == ["[ontbreekt: maatstaf]"]
+
+
+@pytest.mark.parametrize(
+    ("soort", "naam", "grondslag_op_h", "nu", "band"),
+    [
+        ("p_fcfe", "koers/FCFE", ("5", "5"), 24, [12, 18]),
+        ("ev_ebitda", "EV/EBITDA", ("10", "-26"), 6, [6, 7]),
+    ],
+)
+def test_verkoopwaardering_volgt_de_maatstaf_van_het_basispad(
+    soort: Literal["p_fcfe", "ev_ebitda"],
+    naam: str,
+    grondslag_op_h: tuple[str, str],
+    nu: int,
+    band: list[int],
+) -> None:
+    run: Any = run_document(verkoopmaatstaf=soort)
+    run["historie"]["bij_p0"]["ev_ebitda"] = {"waarde": 6, "status": "bruikbaar"}
+    run["historie"]["ev_band"] = {"laag": 6, "hoog": 7}
+    run["p_fcfe_toets"]["multiple"] = 24
+    grondslag = run["_opgelost"]["aanvullend"]["waarderingsbasis"]
+    noemer, brug = grondslag_op_h
+    grondslag.update(
+        maatstaf_op_h=Decimal(noemer),
+        netto_brug_op_h={"basis": Decimal(brug)},
+        historische_band={"maatstaf": "P/FCFE", "laag": 12, "hoog": 18},
+    )
+    opgeslagen_curve = run["waardering"]["curve"]
+    opgeslagen_curve.update(
+        status="bruikbaar",
+        historische_band={"status": "bruikbaar", "laag": 12, "hoog": 18},
+        domein=[15, 22],
+        ankers={"q": {"waarde": 21, "status": "bruikbaar"}},
+        punten=[
+            {"multiple": x, "irr": {"waarde": rendement, "status": "bruikbaar"}}
+            for x, rendement in ((15, ".01"), (21, ".10"), (22, ".12"))
+        ],
+    )
+
+    data = schema8(rapportinvoer(run))
+    ladder = data["business_page"]["price_quality_data"]["valuation"]
+    view = data["confidence_page"]["valuation_view"]
+    curve = view["curve"]
+    assert ladder["metric_label"] == curve["metric_label"] == naam
+    assert ladder["current"] == curve["multiple"]["now"] == nu
+    assert ladder["history"] == [curve["history"]["low"], curve["history"]["high"]] == band
+    assert ladder["norm"] == curve["norm"] == float(run["gewogen_omslagmultiple"]["waarde"])
+    assert [m["value"] for m in ladder["scenarios"]] == [
+        float(s["omslagmultiple"]["waarde"]) for s in run["scenarios"]
+    ]
+    assert curve["points"] and curve["domain"] == [min(15, nu, band[0]), max(22, nu)]
+    assert view["subtitle"].startswith("Omslagpunten: modelzone KOPEN vanaf ")
+    render(data)
+
+    # De getypeerde invoerband is bruikbaar als de curve door een ontbrekende brug uitvalt.
+    bruggen = grondslag.pop("netto_brug_op_h")
+    grondslag["historische_band"] = {"maatstaf": naam, "laag": "12", "hoog": "18"}
+    run["historie"]["ev_band"] = {}
+    run["waardering"]["curve"] = {"status": "onbeschikbaar", "punten": []}
+    data = schema8(rapportinvoer(run))
+    ladder = data["business_page"]["price_quality_data"]["valuation"]
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert ladder["history"] == [12, 18]
+    assert curve["history"] == {"low": 12, "high": 18, "label": "band"}
+    assert curve["points"] == [] and "[ontbreekt: curve]" in curve["limitations"]
+    assert "[ontbreekt: historie]" not in curve["limitations"]
+    render(data)
+
+    positief = next(s for s in run["scenarios"] if s["rol"] == "positief")
+    positief["verkoopaanname"] = {"ev_ebitda" if soort == "p_fcfe" else "p_fcfe": 20}
+    grondslag["netto_brug_op_h"] = bruggen
+    grondslag["historische_band"]["maatstaf"] = "koers/winst"
+    run["waardering"]["curve"] = opgeslagen_curve
+    run["historie"].pop("bij_p0")
+    run.pop("p_fcfe_toets")
+    data = schema8(rapportinvoer(run))
+    ladder = data["business_page"]["price_quality_data"]["valuation"]
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert ladder["current"] is None and ladder["norm"] is None and ladder["history"] == []
+    for veld in ("Positief", "nu", "norm", "historie"):
+        assert f"[ontbreekt: {veld}]" in ladder["note"]
+    assert curve["points"] == [] and "[ontbreekt: curve]" in curve["limitations"]
+    assert next(p for p in curve["paths"] if p["kind"] == "positief")["value"] is None
+    render(data)
+
+
+@pytest.mark.parametrize(
+    ("laag", "hoog"),
+    [("n.v.t.", 18), (12, "n.v.t."), (None, 18), (18, 12)],
+)
+def test_onbruikbare_invoerband_zonder_curve_geeft_historielacune(
+    laag: str | int | None, hoog: str | int
+) -> None:
+    run: Any = run_document(verkoopmaatstaf="p_fcfe")
+    grondslag = run["_opgelost"]["aanvullend"]["waarderingsbasis"]
+    grondslag["historische_band"] = {"maatstaf": "P/FCFE", "laag": laag, "hoog": hoog}
+    run["waardering"]["curve"] = {"status": "onbeschikbaar", "punten": []}
+
+    data = schema8(rapportinvoer(run))
+    ladder = data["business_page"]["price_quality_data"]["valuation"]
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert ladder["history"] == [] and curve["history"] is None
+    assert "[ontbreekt: historie]" in ladder["limitations"]
+    assert "[ontbreekt: historie]" in curve["limitations"]
+    render(data)
 
 
 def _met_waarden(*waarden: SnapshotValue, **run: Any) -> dict[str, Any]:
@@ -170,6 +281,135 @@ def _waarde(
         (bron,),
         False,
     )
+
+
+@pytest.mark.parametrize("met_document", [False, True])
+def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar(met_document: bool) -> None:
+    bron = SnapshotSource("esef", "filing 2025", "ifrs:DividendsPaid", Decimal(1))
+    dividend = _waarde("betaald_dividend", bron)
+    einddatum = date(2025, 12, 31)
+    kwartaal = ReportingPeriod("kwartaal", "2025-Q4", date(2025, 10, 1), einddatum)
+    kwartaaldividend = replace(dividend, period=kwartaal, value=Decimal(0))
+    vorig_jaar = _waarde("operationele_kasstroom", bron, jaar=2024)
+    jaarbron = SnapshotSource(
+        "eodhd", "levering", "Financials.Balance_Sheet.yearly.2025-12-31.cash", Decimal(3)
+    )
+    kwartaalbron = replace(
+        jaarbron, source_path="Financials.Balance_Sheet.quarterly.2025-12-31.cash"
+    )
+    kas = _waarde("liquide_middelen", jaarbron, op=einddatum)
+    kwartaalbronnen: tuple[SnapshotSource, ...] = (replace(kwartaalbron, value=Decimal(9)),)
+    if met_document:
+        kwartaalbronnen += (SnapshotSource("document", "waarneming", "Q4.pdf p. 4", Decimal(9)),)
+    kwartaalstand = replace(
+        kas, value=Decimal(9), sources=kwartaalbronnen, document_confirmed=met_document
+    )
+    data = _met_waarden(dividend, vorig_jaar, kwartaaldividend, kwartaalstand)
+    kasstroom = data["company_page"]["vulnerability"]
+    balans = data["company_page"]["balance"]
+    assert kasstroom["period"] == balans["period"] == "2025"
+    assert {item["name"]: item["value"] for item in kasstroom["items"]} == {
+        "Betaald dividend": 1.0,
+    }
+    assert "[ontbreekt: Operationele kasstroom]" in kasstroom["note"]
+    assert balans["items"] == []
+    assert "[ontbreekt: Liquide middelen]" in balans["note"]
+
+    kas = replace(
+        kas,
+        sources=(*(replace(b, value=kas.value) for b in kwartaalbronnen), jaarbron),
+        document_confirmed=met_document,
+    )
+    data = _met_waarden(
+        dividend,
+        vorig_jaar,
+        kwartaaldividend,
+        kas,
+        replace(kwartaalstand, period=kwartaal, on_date=None),
+    )
+    balans = data["company_page"]["balance"]
+    assert {item["name"]: item["value"] for item in balans["items"]} == {"Liquide middelen": 3.0}
+    assert "[ontbreekt: Leaseverplichtingen]" in balans["note"]
+    render(data)
+
+
+@pytest.mark.parametrize(
+    ("periodesoort", "periodelabel", "met_eodhd", "zichtbaar"),
+    [
+        ("kwartaal", "2025-Q4", False, False),
+        ("kwartaal", "2025-Q4", True, False),
+        ("boekjaar", "2025", False, True),
+        ("boekjaar", "2025", True, True),
+        ("boekjaar", "2024", False, False),
+    ],
+)
+def test_balans_volgt_de_periode_van_de_snapshotdocumentbron(
+    monkeypatch: pytest.MonkeyPatch,
+    periodesoort: Literal["boekjaar", "kwartaal"],
+    periodelabel: str,
+    met_eodhd: bool,
+    zichtbaar: bool,
+) -> None:
+    invoer = rapportinvoer()
+    einddatum = date(2025, 12, 31)
+    waarneming = ManualObservation(
+        id=uuid4(),
+        company_id=invoer.security.company_id,
+        concept="liquide_middelen",
+        period_kind=periodesoort,
+        period_label=periodelabel,
+        period_start=None,
+        period_end=einddatum,
+        value=Decimal(3),
+        unit="bedrag",
+        currency="EUR",
+        document_id=uuid4(),
+        document_security_id=invoer.security.id,
+        filename="Verslag.pdf",
+        media_type="application/pdf",
+        position=4,
+        reason="Vastgelegde stand",
+        recorded_at=datetime(2026, 1, 1, tzinfo=UTC),
+        withdrawn_at=datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    bron = SnapshotSource("document", str(waarneming.id), waarneming.location, waarneming.value)
+    kas = _waarde("liquide_middelen", bron, op=einddatum)
+    kwartaalbron = SnapshotSource(
+        "eodhd", "levering", "Financials.Balance_Sheet.quarterly.2025-12-31.cash", kas.value
+    )
+    kas = replace(
+        kas,
+        unit="bedrag",
+        origin="keuze",
+        sources=(kwartaalbron, bron) if met_eodhd else (bron,),
+        document_confirmed=True,
+        choice_id=uuid4(),
+        choice_reason="Stand uit het verslag",
+    )
+    snapshot = replace(invoer.snapshot, values=(*invoer.snapshot.values, kas))
+    dossier = SimpleNamespace(
+        securities=SimpleNamespace(get_security=lambda _: invoer.security),
+        analytics=SimpleNamespace(toon=lambda _: invoer.run),
+        equity_intelligence=SimpleNamespace(recommendations=lambda _: (invoer.aanbeveling,)),
+        evidence=SimpleNamespace(
+            snapshot=lambda *_: snapshot,
+            citations=lambda _: invoer.citaten,
+            documents=lambda _: tuple(invoer.documenten.values()),
+            manual_observations=lambda _: (waarneming,),
+        ),
+    )
+
+    def controleer_balans(data: dict[str, Any]) -> bytes:
+        balans = data["company_page"]["balance"]
+        assert balans["period"] == "2025"
+        bedragen = {item["name"]: item["value"] for item in balans["items"]}
+        assert bedragen == ({"Liquide middelen": 3.0} if zichtbaar else {})
+        assert ("[ontbreekt: Liquide middelen]" in balans["note"]) is not zichtbaar
+        return render(data)
+
+    monkeypatch.setattr(rapport, "render", controleer_balans)
+    open_dossier = cast(OpenDossier, lambda: nullcontext(dossier))
+    rapport.rapport_pdf(open_dossier, invoer.security.id, invoer.run.id)
 
 
 def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
@@ -382,10 +622,7 @@ def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.Mon
     with pytest.raises(ValueError, match="peildatum"):
         schema8(rapportinvoer(run))
     # Elk ander ontbrekend veld wordt in de use-case een weigering (409) met de oorzaak.
-    velden = ("security", "run", "snapshot", "aanbeveling", "citaten", "documenten")
-    gelezen = SimpleNamespace(**dict.fromkeys(velden))
-    monkeypatch.setattr(rapport, "_lees", lambda *_: gelezen)
-    monkeypatch.setattr(rapport, "Rapportinvoer", lambda *_: None)
+    monkeypatch.setattr(rapport, "_lees", lambda *_: None)
 
     def ontbreekt(_: object) -> None:
         raise KeyError("houdgrens")

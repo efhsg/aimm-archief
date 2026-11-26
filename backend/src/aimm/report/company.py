@@ -471,18 +471,6 @@ def _facts(
     line: LineFn,
     box: BoxFn,
 ) -> None:
-    if not block["items"]:
-        text(labelled_text(block["title"]), x + 12, top + 12, w - 24, 11.1, True, maxh=28)
-        text(
-            block.get("note") or "[ontbreekt: kerncijfers]",
-            x + 12,
-            top + 50,
-            w - 24,
-            9.5,
-            color=MUTED,
-            maxh=50,
-        )
-        return
     inner = x + 12
     iw = w - 24
     titleh = text(labelled_text(block["title"]), inner, top + 12, iw, 11.1, True, maxh=28)
@@ -500,7 +488,9 @@ def _facts(
         maxh=22,
     )
     start = top + 24 + titleh + ph
-    if mode == "columns":
+    if not items:
+        conclusion_top = start
+    elif mode == "columns":
         lo, hi, grid = ticks([item["value"] for item in items])
         charttop = start + 10
         bottom = top + h - 68
