@@ -144,6 +144,36 @@ boekjaren, 750 in de kerntest. Vóór het herstel was de lijst 359 punten hoog, 
 | `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0 |
 | `sh scripts/verify-ahold-keten-live.sh --acceptatie` | Niet gedraaid. `git status --short` toont gewijzigde bestanden en het script test alleen de gecommitte HEAD. Ik commit niet zelf; dat doet de lus. |
 
+## Herstel na review R5
+
+Dit herstel vervangt de bronnenlijst van p. 5 uit R4-F1.
+
+| Bevinding | Waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R5-F1 · p. 5 loopt over met de bronset van de proef | P. 5 toont een gedeeld padsegment één keer. Elke bronsoort (ESEF, EODHD, Aannamebestand) is één alinea over de volle breedte, met elke herkomst één keer in vet. Binnen een herkomst staan de markeringen met dezelfde datum en hetzelfde begin of hetzelfde slot van de vindplaats bij elkaar. Wat ze delen staat één keer, met ‘…’ op de plek van het eigen stuk: `ifrs-full:… 2024-12-30T00:00:00/2025-12-29T00:00:00 · 31 dec 2025: [9] Revenue; [20] ProfitLossFromOperatingActivities`. Het gedeelde met het eigen stuk op de plek van ‘…’ is de volledige vindplaats; er valt geen teken weg. Naast de kop staat ‘… = het eigen stuk achter elke markering’. Een markering zonder gedeeld segment houdt haar hele vindplaats. Losse bronnen, zoals citaten, blijven in twee kolommen met hun link. Het register (`sources7`) en de markeringen op p. 1–4 zijn ongewijzigd. Past de lijst niet, dan blijft het een weigering (409). | Download via HTTP (`_ahold_proef_in_de_download` in `test_rapport_integration.py`): de Ahold-aannames (kopie in `tests/fixtures/ahold-aannames.json`) met P0 €34,58 als analistinvoer en de proefinvoer van het acceptatiescript (uitkeringen, drie gevoeligheden, waarderingsbasis), vier boekjaren met ESEF en EODHD voor omzet en EBIT, een ouder advies en een nieuwste advies met twee citaten. Met de oude code gaf deze proef 409 ‘Het rapport past niet: Verantwoording: inhoud past niet op pagina bij 8,5 pt.’ (`pytest-integratie-rood-r5.log`). Nu: 200, vijf pagina's, geen twee woordvakken die elkaar meer dan een halve punt overlappen en geen woord buiten het afdrukgebied (`pdftotext -bbox`, alle pagina's). De test leest de 21 bronnen van p. 5 terug: de zestien markeringen van p. 4 leiden elk naar de herkomst, de volledige vindplaats en de datum van hun waarde; de drie bronnen uit het aannamebestand en beide citaten (passage 1 en 2) staan er ook. Overloop blijft 409 (lange these, zelfde test; te lange lijst in `test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas`). Kerntests: die test en `test_zonder_gedeeld_padsegment_blijft_elke_vindplaats_heel`. P. 1 en p. 5 van de download bekeken als PNG (`r5-http-p1.png`, `r5-http-p5.png`). |
+
+Gemeten ruimte op p. 5 (onderkant van de inhoud, grens 755 pt), met `r5_meet.py` op dezelfde
+aannames en bronnen als de HTTP-proef:
+
+| Invoer | Alternatieven | Risico's | Bronnen | Begrippen | Onderkant |
+|---|---|---|---|---|---|
+| Proef, 21 bronnen, oude code | 132,4 | 98,8 | 245,0 | 90,2 | 750,4 (reviewer: 763,6) |
+| Proef, 21 bronnen, nu | 132,4 | 98,8 | 164,6 | 90,2 | 670,0 |
+| Proef met drie alternatieven erbij, 22 bronnen | 231,4 | 98,8 | 164,6 | 90,2 | 769,0: weigering |
+| Nagebootst volledig snapshot, 37 bronnen | 132,4 | 98,8 | 256,4 | 90,2 | 761,8: weigering |
+
+In de PDF van de HTTP-proef eindigt het laatste woord van Begrippen op 667,0 pt
+(`pdftotext -bbox`). De lokale proef met 21 bronnen kwam met de oude code net onder de grens;
+de reviewer mat met zijn invoer 763,6. Beide liggen binnen één regel van de grens.
+
+| Opdracht (herstel R5) | Uitkomst en log in `artifacts/r2-rapport/` |
+|---|---|
+| `uv run --locked pytest -q tests/test_rapport.py` | 17 geslaagd |
+| `docker compose run --build --rm -T test pytest -o addopts= -q -m integration tests/test_rapport_integration.py` | Exit 0, 1 geslaagd. `pytest-integratie-13.log` |
+| Dezelfde test met de oude `rapport_schema.py` en `audit.py` | Exit 1: 409 bij de Ahold-proef. `pytest-integratie-rood-r5.log` |
+| `sh scripts/check.sh` | Exit 0, `LAAG 1 GESLAAGD`, 588 geslaagd. `check-9.log` |
+| `twee_renders.py` in de testimage (na de rendererwijziging) | 5 pagina's, tekst en pixels gelijk. `twee-renders-6.log` |
+
 ## Bestanden en controles
 
 - **Nieuw**: `backend/src/aimm/report/` (10 bestanden), `application/rapport.py`, `application/rapport_schema.py`, migratie `0029_onderbouwing.py`, `tests/rapport_fixture.py`, `tests/test_rapport.py`, `tests/test_onderbouwing_integration.py` en `tests/test_rapport_integration.py`.

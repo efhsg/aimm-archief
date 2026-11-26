@@ -11,10 +11,13 @@ import shutil
 import socket
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import replace
+from datetime import date
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from pathlib import Path
-from typing import NoReturn
-from uuid import uuid4
+from typing import Any, NoReturn
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,6 +28,7 @@ from test_security_delete_integration import _execute
 from test_security_identity import ASML
 from test_waarneming_integration import _HEADERS, _cli, _scalar, _security, _upload
 
+from aimm.analytics.runs import lees_document
 from aimm.application import rapport
 from aimm.application.bootstrap import Runtime
 
@@ -78,12 +82,178 @@ def _overlap(pdf: bytes, tmp_path: Path) -> list[tuple[int, str, str]]:
     return gevonden
 
 
-def _vier_boekjaren_in_de_download(
-    client: TestClient, pad: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+_AHOLD = Path(__file__).parent / "fixtures/ahold-aannames.json"
+_KOERSDAG = date(2026, 11, 20)
+_ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
+_DATUM = r"(?:\d{1,2} [a-z]{3} \d{4}|publicatiedatum onbekend)"
+
+
+def _buiten_afdrukgebied(pdf: bytes, tmp_path: Path) -> list[tuple[int, str]]:
+    """Woorden buiten de marges van de handoff (25 pt links, rechts en boven; de voet tot het
+    paginanummer), en op p. 5 buiten haar tekstkolom van 30 tot 565 pt."""
+    vak = re.compile(r'<word xMin="(.+?)" yMin="(.+?)" xMax="(.+?)" yMax="(.+?)">(.*?)</word>')
+    buiten = []
+    for nummer, pagina in enumerate(_pdftotext(pdf, tmp_path, "-bbox").split("<page ")[1:], 1):
+        links, rechts = (29.9, 565.1) if nummer == 5 else (25.0, 570.3)
+        for m in vak.finditer(pagina):
+            x_min, y_min, x_max, y_max = (float(m[i]) for i in range(1, 5))
+            if x_min < links or x_max > rechts or y_min < 25 or y_max > 838:
+                buiten.append((nummer, m[5]))
+    return buiten
+
+
+def _bronnen_p5(p5: str) -> dict[int, tuple[str, str, str]]:
+    """Per bronmarkering van een gedeelde herkomst op p. 5: herkomst, volledige vindplaats en
+    datum. Het eigen stuk van een markering staat op de plek van '…' in wat haar deel deelt."""
+    lijst = p5.split("Bronnen en vindplaatsen", 1)[1].split(" Begrippen ", 1)[0]
+    koppen = list(re.finditer(r" F (ESEF|EODHD|Aannamebestand) · ", lijst))
+    gevonden: dict[int, tuple[str, str, str]] = {}
+    for kop, einde in zip(koppen, [k.start() for k in koppen[1:]] + [len(lijst)], strict=True):
+        for groep in lijst[kop.end() : einde].split(" — "):
+            oorsprong, _, delen = groep.partition(": ")
+            herkomst = f"{kop[1]} · {oorsprong}"
+            for deel in delen.split(" | "):
+                los = re.fullmatch(rf"\[(\d+)\] (.+) · ({_DATUM})", deel)
+                if los is not None:
+                    gevonden[int(los[1])] = (herkomst, los[2], los[3])
+                    continue
+                samen = re.fullmatch(rf"(?:(.+) · )?({_DATUM}): (\[\d+\] .+)", deel)
+                assert samen is not None, deel
+                for nummer, eigen in re.findall(r"\[(\d+)\] (.+?)(?=; \[\d+\] |$)", samen[3]):
+                    plaats = samen[1].replace("…", eigen) if samen[1] else eigen
+                    gevonden[int(nummer)] = (herkomst, plaats, samen[2])
+    return gevonden
+
+
+def _ahold_v5(basis: dict[str, Any], irr: Decimal, scenarios: list[Any]) -> dict[str, Any]:
+    """De Ahold-aannames met de proefinvoer van het acceptatiescript: uitkeringen, een koopnorm
+    net onder de centrale IRR, drie gevoeligheden (hogere koopnorm, financieringsblokkade,
+    lagere verkoopwaardering) en een waarderingsbasis."""
+    q = irr.quantize(Decimal(".001"), ROUND_FLOOR) - Decimal(".001")
+    hoog = irr.quantize(Decimal(".001"), ROUND_CEILING) + Decimal(".01")
+    reden = "Proefinvoer acceptatie R1-herstel."
+    bron = {
+        "periode": "2026",
+        "bron": ["Proefinvoer acceptatie R1-herstel"],
+        "grondslag": "aangekondigd",
+        "valuta": "EUR",
+        "peildatum": _KOERSDAG.isoformat(),
+    }
+    for scenario in scenarios:
+        scenario["verkoopaanname"] = {
+            "naam": "Lagere verkoopwaardering",
+            "bedrag_per_aandeel": "27.66",
+        }
+    blokkade = {"beslissende_lacunes": ["Financiering van de Tesco-overname niet vastgesteld."]}
+    return basis | {
+        "q": {"waarde": str(q), "reden": reden + " Koopnorm net onder de centrale IRR."},
+        "houdgrens": {"waarde": str(q / 2), "reden": reden},
+        "uitkeringen": {
+            "waarde": {
+                "dividend": bron | {"bedrag": Decimal("1.17")},
+                "inkoop": bron | {"bedrag": 1000},
+                "uitgifte": bron
+                | {
+                    "transacties": [
+                        {"soort": "aandelenbeloning", "aantal": Decimal("2.5"), "prijs": 30},
+                        {"soort": "kasbeloning"},
+                    ]
+                },
+                "beurswaarde": {
+                    "bedrag": Decimal("34.58") * 900,
+                    "valuta": "EUR",
+                    "peildatum": _KOERSDAG.isoformat(),
+                    "bron": ["Proefinvoer: P0 maal 900 mln aandelen"],
+                },
+            },
+            "reden": reden,
+        },
+        "gevoeligheden": [
+            {
+                "waarde": {"naam": "Hogere koopnorm", "wijzigingen": {"q": str(hoog)}},
+                "reden": reden + " Koopnorm boven de centrale IRR.",
+            },
+            {
+                "waarde": {"naam": "Financiering Tesco-overname", "wijzigingen": blokkade},
+                "reden": reden + " Ontbrekende financiering blokkeert de koopgrens.",
+            },
+            {
+                "waarde": {
+                    "naam": "Lagere verkoopwaardering",
+                    "wijzigingen": {"scenarios": scenarios},
+                },
+                "reden": "Proefinvoer acceptatie R2: verkoop op H tegen 80% van P0.",
+            },
+        ],
+        "waarderingsbasis": {
+            "waarde": {
+                "maatstaf_op_h": Decimal("2.6"),
+                "netto_brug_op_h": dict.fromkeys(_ROLLEN, 0),
+            },
+            "reden": "Proefinvoer acceptatie R2: winst per aandeel op H; netto brug nul.",
+        },
+    }
+
+
+def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0917 — één HTTP-proef
+    client: TestClient,
+    nieuwe_run: Callable[[dict[str, Any]], str],
+    advies: Callable[..., None],
+    effect: UUID,
+    document: str,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    """Vier boekjaren waarin ESEF en EODHD omzet en EBIT bevestigen, met vindplaatsen in de
-    vorm van Evidence: vijf pagina's zonder overlap, en elke bronmarkering op p. 4 leidt op
-    p. 5 naar de herkomst, vindplaats en datum van die waarde."""
+    """De proef van R5-F1 via HTTP: de Ahold-v5-aannames met P0 €34,58, vier boekjaren waarin
+    ESEF en EODHD omzet en EBIT bevestigen, en een nieuwste advies met twee citaten. Vijf
+    pagina's zonder overlap of tekst buiten het afdrukgebied; elke bronmarkering leidt op
+    p. 5 naar haar herkomst, volledige vindplaats en datum."""
+    basis: dict[str, Any] = dict(lees_document(_AHOLD.read_text()))
+    p0_reden = "Slotkoers AD.AS op Euronext Amsterdam, 20 november 2026"
+    basis["p0"] = {"waarde": "34.58", "reden": p0_reden}
+    basis["peildatum"] = {"jaar": 2026, "maand": 11, "dag": 20}
+    basis["opening"]["aandelen"] = {"waarde": "880000000", "reden": "Proef: uitstaande aandelen"}
+    centraal = nieuwe_run(basis)
+    samenvatting = client.get(
+        f"/api/v1/securities/{effect}/analyses/{centraal}", headers=_HEADERS
+    ).json()["samenvatting"]
+    assert Decimal(samenvatting["p0"]) == Decimal("34.58")
+    scenarios = json.loads(
+        str(
+            _scalar(
+                test_database_url,
+                "SELECT (resolved_input->'waarden'->'scenarios')::text "  # noqa: S608
+                f"FROM analytics.runs WHERE id = '{UUID(centraal)}'",
+            )
+        ),
+        parse_float=Decimal,
+    )
+    run = nieuwe_run(_ahold_v5(basis, Decimal(samenvatting["irr"]["waarde"]), scenarios))
+    advies(
+        run,
+        uitkomst="KOPEN",
+        these="Proef: kopen; de modelzone is KOPEN.",
+        onderbouwing={
+            "kans": {
+                "tekst": "Proef: de proefnotitie ondersteunt de omzet.",
+                "bronnen": [{"document_id": document, "positie": 1}],
+            }
+        },
+    )
+    advies(
+        run,
+        these="Proef: houden; de publicatie van 24 november meldt aanhoudende prijsdruk.",
+        onderbouwing={
+            "risico": {
+                "tekst": "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie.",
+                "bronnen": [
+                    {"document_id": document, "positie": 1},
+                    {"document_id": document, "positie": 2},
+                ],
+            }
+        },
+    )
     lees = rapport._lees  # alleen het snapshot krijgt de proefwaarden
     waarden = vier_boekjaren()
 
@@ -93,37 +263,69 @@ def _vier_boekjaren_in_de_download(
         return replace(gelezen, snapshot=snapshot)
 
     monkeypatch.setattr(rapport, "_lees", met_vier_boekjaren)
-    respons = client.get(pad, headers=_HEADERS)
+    respons = client.get(
+        f"/api/v1/securities/{effect}/analyses/{run}/rapport.pdf", headers=_HEADERS
+    )
     monkeypatch.undo()
     assert respons.status_code == 200, respons.text
     paginas = [" ".join(p.split()) for p in _pdf_tekst(respons.content, tmp_path, "-raw")]
     assert len(paginas) == 5
     assert _overlap(respons.content, tmp_path) == []
-    # P. 4 in kolommen: boekjaar, bronnen van de omzet, bronnen van de EBIT.
+    assert _buiten_afdrukgebied(respons.content, tmp_path) == []
+    assert "Advies HOUDEN (O) · modelzone KOPEN (M)" in paginas[0]
+    assert "bij P0 €34,58" in paginas[0] and "geen zoneomslag" in paginas[0]
+    # P. 4 in kolommen: boekjaar, bronnen van de omzet, bronnen van de EBIT. Elke markering
+    # leidt op p. 5 naar de herkomst, de volledige vindplaats en de datum van die waarde.
     p4 = _pdf_tekst(respons.content, tmp_path)[3]
     verwacht = {
         (w.period.label, w.concept): {(b.source, b.origin, b.source_path) for b in w.sources}
         for w in waarden
         if w.period is not None
     }
-    # P. 5 noemt een gedeelde herkomst één keer, met daaronder de markeringen.
-    koppen = [(m.start(), m[1], m[2]) for m in re.finditer(r"(ESEF|EODHD) · (\S+): ", paginas[4])]
-    assert sorted(oorsprong for _, _, oorsprong in koppen) == sorted(
-        {b.origin for w in waarden for b in w.sources}
-    )
+    getoond = _bronnen_p5(paginas[4])
     rijen = re.findall(r"(?m)^\s*(20\d\d)\s{2,}((?:\[\d+\] ?)+)\s{2,}((?:\[\d+\] ?)+)$", p4)
     assert [jaar for jaar, _, _ in rijen] == ["2022", "2023", "2024", "2025"]
+    snapshotbronnen = set()
     for jaar, omzet, ebit in rijen:
         for begrip, cel in (("netto_omzet", omzet), ("bedrijfsresultaat_ifrs", ebit)):
             plaatsen = set()
-            for nummer in re.findall(r"\[(\d+)\]", cel):
-                regel = re.search(rf"\[{nummer}\] (.+?) · 31 dec {jaar}(?:;|$| )", paginas[4])
-                assert regel is not None, (nummer, paginas[4])
-                _, soort, oorsprong = [k for k in koppen if k[0] < regel.start()][-1]
+            for nummer in map(int, re.findall(r"\[(\d+)\]", cel)):
+                herkomst, plaats, datum = getoond[nummer]
+                soort, oorsprong = herkomst.split(" · ")
+                assert datum == f"31 dec {jaar}"
                 esef = soort == "ESEF"
-                plaats = f"{oorsprong} {regel[1]}" if esef else regel[1]
-                plaatsen.add(("esef" if esef else "eodhd", oorsprong, plaats))
+                plaatsen.add(
+                    (
+                        "esef" if esef else "eodhd",
+                        oorsprong,
+                        f"{oorsprong} {plaats}" if esef else plaats,
+                    )
+                )
+                snapshotbronnen.add(nummer)
             assert plaatsen == verwacht[(jaar, begrip)]
+    # De volledige bronset van de proef: zestien vindplaatsen uit het snapshot, drie uit het
+    # aannamebestand en beide citaten van het nieuwste advies. De bronsoort en een gedeeld
+    # padsegment staan er één keer.
+    analist = {n: v for n, v in getoond.items() if v[0].startswith("Aannamebestand")}
+    assert len(snapshotbronnen) == 16 and set(getoond) == snapshotbronnen | set(analist)
+    assert sorted(analist.values()) == [
+        ("Aannamebestand · analistinvoer bij de run", tekst, "publicatiedatum onbekend")
+        for tekst in sorted(
+            (p0_reden, "Proefinvoer acceptatie R1-herstel", "Proefinvoer: P0 maal 900 mln aandelen")
+        )
+    ]
+    citaten = re.findall(
+        r"O \[(\d+)\] bron\.txt · passage ([12]) · publicatiedatum onbekend · revisie \w{8}",
+        paginas[4],
+    )
+    assert sorted(positie for _, positie in citaten) == ["1", "2"]
+    assert len(getoond) + len(citaten) == 21
+    assert (
+        f"Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie. [{citaten[0][0]}]"
+        in (paginas[4])
+    )
+    for eenmaal in ("F ESEF · ", "F EODHD · ", "Financials.Income_Statement.yearly.2025-12-31.…"):
+        assert paginas[4].count(eenmaal) == 1, eenmaal
 
 
 def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 — één keten
@@ -137,7 +339,8 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
 ) -> None:
     effect = _security(runtime)
     ander = _security(runtime, ASML)
-    run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames())
+    snapshot = _snapshot(runtime, effect)
+    run = _nieuwe_run(analyse, snapshot, effect, _aannames())
     andere_run = _nieuwe_run(analyse, _snapshot(runtime, ander), ander, _aannames())
     document = _upload(client, effect)
     pad = f"/api/v1/securities/{effect}/analyses/{run}/rapport.pdf"
@@ -207,7 +410,16 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     assert "Prijsdruk raakt de marge." in "".join(paginas)
     assert "passage 2" in paginas[4] and "publicatiedatum onbekend" in paginas[4]
 
-    _vier_boekjaren_in_de_download(client, pad, monkeypatch, tmp_path)
+    _ahold_proef_in_de_download(
+        client,
+        lambda aannames: _nieuwe_run(analyse, snapshot, effect, aannames),
+        advies,
+        effect,
+        document,
+        test_database_url,
+        monkeypatch,
+        tmp_path,
+    )
 
     # Een ongeldige opgeslagen peildatum, ook een dag met een fractie onder de precisie van
     # een float: 409 met de oorzaak, geen PDF. Daarna de opgeslagen dag terug: dezelfde PDF.

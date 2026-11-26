@@ -237,11 +237,27 @@ def vier_boekjaren() -> tuple[SnapshotValue, ...]:
 
 
 def vindplaatsen_p5(data: dict[str, Any]) -> dict[int, tuple[str, str]]:
-    """Per bronmarkering de herkomst en de eigen regel (vindplaats en datum) op p. 5."""
+    """Per bronmarkering de herkomst en de volledige vindplaats met datum op p. 5: het eigen
+    stuk van de markering op de plek van '…' in wat haar deel deelt."""
+    getoond = {}
+    for rij in data["audit_page"]["prepared"]["sources_view"]:
+        for item in rij.get("items", []):
+            getoond[item["id"]] = ("", item["title"])
+        for groep in rij.get("groups", []):
+            for deel in groep["parts"]:
+                for item in deel["items"]:
+                    plaats = deel["shared"].replace("…", item["own"]) or item["own"]
+                    herkomst = f"{rij['title']} · {groep['title']}"
+                    getoond[item["id"]] = (herkomst, f"{plaats} · {deel['date']}")
+    return getoond
+
+
+def _delen(data: dict[str, Any], soort: str) -> dict[str, list[tuple[str, list[str]]]]:
+    """Per herkomst van een bronsoort op p. 5: wat elk deel deelt en de eigen stukken."""
+    (rij,) = [r for r in data["audit_page"]["prepared"]["sources_view"] if r.get("title") == soort]
     return {
-        item["id"]: (rij["title"], item["title"])
-        for rij in data["audit_page"]["prepared"]["sources_view"]
-        for item in rij["items"]
+        groep["title"]: [(d["shared"], [i["own"] for i in d["items"]]) for d in groep["parts"]]
+        for groep in rij["groups"]
     }
 
 
@@ -255,11 +271,22 @@ def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas() -> None:
         )
         for w in waarden
     }
-    # P. 5 noemt elke gedeelde herkomst één keer; elke markering houdt haar eigen vindplaats
-    # (zonder het herhaalde filing-ID) en haar datum.
-    rijen = data["audit_page"]["prepared"]["sources_view"]
-    assert len([r for r in rijen if r["title"] == f"EODHD · {_LEVERING}"]) == 1
-    assert len([r for r in rijen if r["title"].startswith("ESEF · ")]) == 4
+    # P. 5 noemt elke bronsoort en elke herkomst één keer. Een padsegment dat markeringen
+    # delen staat er één keer: de periode van een filing, het boekjaar van een levering.
+    esef, eodhd = _delen(data, "ESEF"), _delen(data, "EODHD")
+    assert list(esef) == [str(5520000 + jaar) for jaar in range(2022, 2026)]
+    assert esef["5522025"] == [
+        (
+            "ifrs-full:… 2024-12-30T00:00:00/2025-12-29T00:00:00",
+            ["Revenue", "ProfitLossFromOperatingActivities"],
+        )
+    ]
+    assert list(eodhd) == [_LEVERING] and eodhd[_LEVERING][-1] == (
+        "Financials.Income_Statement.yearly.2025-12-31.…",
+        ["totalRevenue", "operatingIncome"],
+    )
+    # Elke markering houdt haar herkomst, haar volledige vindplaats (zonder het herhaalde
+    # filing-ID) en haar datum.
     getoond = vindplaatsen_p5(data)
     for waarde in waarden:
         assert waarde.period is not None
@@ -270,10 +297,36 @@ def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas() -> None:
             assert getoond[nummer] == (f"{soort} · {bron.origin}", f"{plaats} · 31 dec {jaar}")
     pdf = render(data)
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
-    # Past de gegroepeerde lijst niet op p. 5, dan blijft het een weigering.
-    rijen.extend(copy.deepcopy(rijen) * 2)
+    # Past de lijst niet op p. 5, dan blijft het een weigering.
+    rijen = data["audit_page"]["prepared"]["sources_view"]
+    rijen.extend(copy.deepcopy(rijen) * 4)
     with pytest.raises(ReportError, match="Verantwoording"):
         render(data)
+
+
+def test_zonder_gedeeld_padsegment_blijft_elke_vindplaats_heel() -> None:
+    # Een vindplaats die in haar geheel het slot van een andere is, en een derde die niets
+    # deelt: er valt geen teken weg en er staat geen '…'.
+    def bron(pad: str) -> SnapshotSource:
+        return SnapshotSource("eodhd", "levering", pad, Decimal(1))
+
+    omzet = _waarde("netto_omzet", bron("Highlights"))
+    ebit = _waarde("bedrijfsresultaat_ifrs", bron("General.Highlights"))
+    eerder = _waarde("netto_omzet", bron("Earnings.Trend"), jaar=2024)
+    invoer = rapportinvoer()
+    waarden = (eerder, omzet, ebit)
+    data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=waarden)))
+    assert _delen(data, "EODHD")["levering"] == [
+        ("", ["Earnings.Trend"]),
+        ("", ["Highlights", "General.Highlights"]),
+    ]
+    getoond = vindplaatsen_p5(data)
+    assert {t for herkomst, t in getoond.values() if herkomst == "EODHD · levering"} == {
+        "Earnings.Trend · 31 dec 2024",
+        "Highlights · 31 dec 2025",
+        "General.Highlights · 31 dec 2025",
+    }
+    render(data)
 
 
 def test_p0_volgt_de_vastgelegde_herkomst() -> None:

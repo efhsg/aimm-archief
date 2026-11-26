@@ -1258,6 +1258,58 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
     return rijen, notities
 
 
+_SEGMENTGRENS = re.compile(r"([ .]|:(?=[A-Za-z]))")
+
+
+def _delen(bronnen: list[tuple[int, str, str]], paden: bool) -> list[Data]:
+    """De bronmarkeringen van één herkomst, zo dat een gedeeld padsegment één keer staat.
+
+    Een deel bundelt de markeringen met dezelfde datum en hetzelfde begin of hetzelfde slot
+    van de vindplaats. `shared` toont wat ze delen, met '…' op de plek van het eigen stuk
+    (`own`) van elke markering: 'shared' met `own` op die plek is de volledige vindplaats. Er
+    valt geen teken weg. Een segment eindigt bij een spatie, een punt of het voorvoegsel van
+    een feit ('ifrs-full:'). Van de twee indelingen (zelfde begin, zelfde slot) telt de
+    kortste. Zonder paden (analistinvoer) deelt een groep alleen de datum.
+    """
+
+    def indeling(sleutel: int) -> list[Data]:
+        groepen: dict[tuple[str, object], list[tuple[int, list[str]]]] = {}
+        for nummer, plaats, datum in bronnen:
+            segmenten = [s for s in _SEGMENTGRENS.split(plaats) if s] if paden else [plaats]
+            kenmerk = tuple(segmenten[:-1]) if sleutel == 0 else segmenten[-1]
+            groepen.setdefault((datum, kenmerk), []).append((nummer, segmenten))
+        delen: list[Data] = []
+        for (datum, _), leden in groepen.items():
+            ruimte = min(len(segmenten) for _, segmenten in leden) - 1
+            voor = na = 0
+            if len(leden) > 1:
+                while voor < ruimte and len({s[voor] for _, s in leden}) == 1:
+                    voor += 1
+                while na < ruimte - voor and len({s[-1 - na] for _, s in leden}) == 1:
+                    na += 1
+            eerste = leden[0][1]
+            delen.append(
+                {
+                    "shared": "".join(eerste[:voor]) + "…" + "".join(eerste[len(eerste) - na :])
+                    if voor or na
+                    else "",
+                    "date": datum,
+                    "items": [
+                        {"id": nummer, "own": "".join(s[voor : len(s) - na])} for nummer, s in leden
+                    ],
+                }
+            )
+        return delen
+
+    def lengte(delen: list[Data]) -> int:
+        return sum(
+            len(d["shared"]) + len(d["date"]) + sum(len(i["own"]) + 6 for i in d["items"])
+            for d in delen
+        )
+
+    return min((indeling(0), indeling(1)), key=lengte)
+
+
 def _pagina5(ctx: _Context) -> Data:
     rijen, notities = _alternatieven(ctx)
     waarden = [ctx.q, 0.0] + [
@@ -1285,33 +1337,44 @@ def _pagina5(ctx: _Context) -> Data:
                 "signal": "O" if oordeel else "—",
             }
         )
-    # Een gedeelde herkomst (Evidence-bron met oorsprong, of het aannamebestand) staat één
-    # keer; elke bronmarkering houdt daaronder haar eigen vindplaats en datum.
+    # Een losse bron, zoals een citaat, houdt haar eigen regel (`items`). Een bronsoort met een
+    # gedeelde herkomst (Evidence-bron met oorsprong, of het aannamebestand) staat één keer, met
+    # per herkomst (`groups`) haar bronmarkeringen per datum en gedeeld padsegment (`parts`).
+    badges = {"snapshot": "F", "document": "O", "analist": "F"}
     bronnen: list[Data] = []
-    groepen: dict[str, Data] = {}
+    soorten: dict[tuple[str, str], dict[str, list[tuple[int, str, str]]]] = {}
     for bron in ctx.bronnen.rijen:
         datum = bron.get("date")
         datumtekst = datum_kort(date.fromisoformat(datum)) if datum else "publicatiedatum onbekend"
         herkomst = bron.get("group")
-        groep = groepen.get(herkomst) if herkomst else None
-        if groep is None:
-            groep = {
-                "badge": {"snapshot": "F", "document": "O", "analist": "F"}[bron["kind"]],
-                "title": herkomst or "",
+        if herkomst:
+            soort = bron["short_title"]
+            oorsprong = herkomst.removeprefix(soort + " · ")
+            markering = (bron["id"], bron["place"], datumtekst)
+            soorten.setdefault((soort, bron["kind"]), {}).setdefault(oorsprong, []).append(
+                markering
+            )
+            continue
+        onderdelen = [bron["title"], bron.get("location"), datumtekst, bron.get("detail")]
+        titel = " · ".join(str(o) for o in onderdelen if o)
+        bronnen.append(
+            {
+                "badge": badges[bron["kind"]],
                 "url": bron.get("url"),
-                "items": [],
+                "items": [{"id": bron["id"], "title": titel}],
             }
-            bronnen.append(groep)
-            if herkomst:
-                groepen[herkomst] = groep
-        onderdelen = (
-            [bron["place"], datumtekst]
-            if herkomst
-            else [bron["title"], bron.get("location"), datumtekst, bron.get("detail")]
         )
-        groep["items"].append(
-            {"id": bron["id"], "title": " · ".join(str(o) for o in onderdelen if o)}
-        )
+    bronnen += [
+        {
+            "badge": badges[kind],
+            "title": soort,
+            "groups": [
+                {"title": oorsprong, "parts": _delen(markeringen, kind == "snapshot")}
+                for oorsprong, markeringen in herkomsten.items()
+            ],
+        }
+        for (soort, kind), herkomsten in soorten.items()
+    ]
     zone = _zonelabel(ctx.uitvoer.get("modelzone"))
     return {
         "layout": "alternatives",
