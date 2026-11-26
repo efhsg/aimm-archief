@@ -38,6 +38,7 @@ docker/backup.sh                          verify-backup
 docker/db.Dockerfile                      verify-backup
 frontend/next.config.ts                   verify-backup
 .promptmanager/*                          verify-compose-setup
+.promptmanager/acceptance-start.sh        verify-acceptance-start
 docker/setup-env.sh                       verify-compose-setup
 backend/src/aimm/evidence/adapters/eodhd.py     verify-f2.6
 backend/src/aimm/evidence/adapters/postgres.py  verify-f2.6

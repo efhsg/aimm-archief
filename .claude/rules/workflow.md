@@ -26,7 +26,9 @@ Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten
 Acceptatietest eigenaar. Die acceptatietest draait elk verify-script dat Meetbare acceptatie
 noemt; proefdata en voorbereiding maakt dat script, de eigenaar opent en kijkt alleen. Data
 voor de eigenaar maakt een live-script met `--acceptatie` in de acceptatieomgeving van de
-lus, niet met `--keep` in een wegwerpproject dat de lus niet kent. Een
+lus, niet met `--keep` in een wegwerpproject dat de lus niet kent. Begint daar een regel met
+`` `sh scripts/verify-<naam>-live.sh --acceptatie` ``, dan draait de hook het script en leest
+de acceptatieproef het log `artifacts/acceptatie/verify-<naam>-live.log`. Een
 spec bouwt voor elk aandeel (een concreet aandeel is proefgeval), gebruikt
 bestaande mechanismen in plaats van een tweede route, en geeft een verwacht getal een
 vindplaats en tolerantie; een eigen narekening is nooit een eis. Een nieuwe spec gaat vóór

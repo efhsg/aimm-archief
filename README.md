@@ -27,13 +27,14 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/deploy.sh` | Brengt aimm-dev na een merge naar de stand van `main` ([Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)) |
 | `scripts/verify-deploy.sh` | Laag-2-verificatie van `deploy.sh` in een wegwerpproject, nooit op aimm-dev |
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
+| `scripts/verify-acceptance-start.sh` | Laag-2-verificatie van `.promptmanager/acceptance-start.sh` in een wegwerpclone met een nagebootste `docker` ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.6.sh` | Laag-2-verificatie van de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-invoerbehoud.sh` | De enige browserproef: onopgeslagen notitietekst overleeft een 401 en ontgrendelen, en een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing; nagebootste API via `scripts/invoerbehoud.mjs` in de `e2e`-container |
 | `scripts/verify-f2.9-live.sh` | Bronregel esef-leidend-4 op echte data via de API van het dossier: kwartaalvoorstellen, jaarsom van EODHD-kwartalen, nulkwartalen van betaald dividend, controles, documentconflict, gebonden keuze, herstel en onveranderlijke snapshots (F2.9), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
-| `.promptmanager/acceptance-start.sh` | Acceptatieomgeving van een loop van PromptManager: stack met seeddata en de URL als laatste regel |
+| `.promptmanager/acceptance-start.sh` | Acceptatieomgeving van een loop van PromptManager: stack met seeddata of de proefdata van de opdracht, en de URL als laatste regel |
 | `compose.yaml` | Diensten `db`, `api`, `web`, `backup` en de eenmalige `migrate`, `test` en `e2e` |
 | `.github/workflows/check.yml` | Lichte CI bij elke push: `scripts/check.sh` |
 
@@ -161,10 +162,14 @@ je zelf nog moet opruimen: [werkwijze](.claude/rules/workflow.md#branches-en-wor
 Voor een loop start PromptManager na een geslaagde review
 `sh .promptmanager/acceptance-start.sh <naam>` met alleen `PATH`, `HOME` en `DOCKER_HOST`.
 Het [script](.promptmanager/acceptance-start.sh) weigert in de hoofdmap, bouwt `db`, `api` en
-`web`, migreert, draait `aimm seed` en start `api` en `web` met `--wait`; `backup` start
-niet. De laatste regel is `ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`. Opnieuw
-draaien laat bestaande data staan. De omgeving heeft de eigen geheimen van de worktree,
-geen geheimen van aimm-dev, behalve de EODHD-sleutel.
+`web`, migreert en start `api` en `web` met `--wait`; `backup` start niet. Heeft de opdracht
+in `PROMPTMANAGER_TASK_PATH` onder ‘Acceptatietest eigenaar’ (`spec.md`) of ‘Acceptatie’
+(`report.md`) een regel `` `sh scripts/verify-<naam>-live.sh --acceptatie` ``, dan draait de hook
+dat script eenmaal (log `artifacts/acceptatie/verify-<naam>-live.log`); het leegt en vult de
+omgeving. Anders draait `aimm seed` en blijft bestaande data staan. De laatste regel is
+`ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`. De omgeving heeft de eigen geheimen
+van de worktree, geen geheimen van aimm-dev, behalve de EODHD-sleutel en de Claude-login.
+`sh scripts/verify-acceptance-start.sh` toetst de hook met een nagebootste `docker`.
 
 ## Bijwerken na een merge (aimm-dev)
 

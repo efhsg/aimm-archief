@@ -1,0 +1,338 @@
+#!/bin/sh
+# Acceptatiehook van PromptManager-loops (.promptmanager/acceptance-start.sh) in een
+# wegwerpclone met een tijdelijke worktree onder artifacts/. Een nagebootste `docker`
+# vooraan in PATH legt elke aanroep vast; er draait geen echte container en deze
+# werkboom, zijn .env en aimm-dev blijven onaangeraakt. Een proefscript
+# scripts/verify-proef-live.sh (alleen in de clone) laadt de echte verify-live-lib.sh,
+# legt zijn argumenten en omgeving vast en gedraagt zich volgens een stuurbestand.
+# Toetst: één aanroep met losse argumenten en alleen EODHD_API_KEY en
+# CLAUDE_CODE_OAUTH_TOKEN erbij (feature en bugfix), herstart leegt de omgeving, de seed
+# zonder regel of taakpad, weigeringen vóór de eerste Docker-actie, falen, time-out en
+# geen geheimen in uitvoer, logs of de .out van run (ook niet tijdens de aanroep), en
+# de weigeringen van live_project vóór elke Compose-actie; een nieuwe omgeving start.
+# De geheimen zijn synthetisch.
+set -u
+[ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-acceptance-start.sh' >&2; exit 2; }
+verify_name=verify-acceptance-start
+. "$(dirname "$0")/verify-lib.sh"
+
+name=$project-a
+base="$root/artifacts/.$verify_name-$started"
+clone="$base/clone"
+tree="$base/worktree"
+fakebin="$base/bin"
+state="$base/state"
+ctl="$base/ctl"
+hook_log=artifacts/acceptatie/verify-proef-live.log
+url="ACCEPTANCE_URL=http://$name.localhost:8999"
+fake_key=synthetisch-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+fake_token=synthetisch-token-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+fake_api=synthetisch-api-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+
+# Draait de hook in map $dir met naam $hook_name; argumenten: extra omgeving (VAR=waarde).
+dir=$tree
+hook_name=$name
+hook() {
+    : >"$state/calls"
+    rm -f "$ctl/calls" "$ctl/env" "$ctl/args" "$ctl/run.out"
+    say "\$ (cd ${dir#"$base"/} && env -i PATH HOME DOCKER_HOST $* sh .promptmanager/acceptance-start.sh $hook_name)"
+    t0=$(date +%s)
+    { (cd "$dir" && env -i PATH="$fakebin:$PATH" HOME="$HOME" DOCKER_HOST=unix:///nagebootst "$@" \
+        sh .promptmanager/acceptance-start.sh "$hook_name") 2>&1; echo $? >"$rc_file"; } </dev/null | tee "$out" | stamp
+    rc=$(cat "$rc_file")
+    elapsed=$(($(date +%s) - t0))
+    say "  exit $rc na $elapsed s"
+    # Het proefscript maakt per seconde één eigen log.
+    sleep 1
+}
+
+feature() {
+    task=$1
+    shift
+    hook PROMPTMANAGER_TASK_PATH=.ai/features/"$task" "$@"
+}
+
+expect_rc() { [ "$rc" -eq "$1" ] || fail "verwacht exit $1, kreeg $rc"; }
+expect_url() { [ "$(tail -n 1 "$out")" = "$url" ] || fail "laatste regel is niet $url"; }
+expect_no_url() { expect_not ACCEPTANCE_URL; }
+calls() { if [ -f "$ctl/calls" ]; then wc -l <"$ctl/calls" | tr -d ' '; else echo 0; fi; }
+expect_calls() { [ "$(calls)" -eq "$1" ] || fail "verwacht $1 aanroep(en) van het proefscript, kreeg $(calls)"; }
+expect_no_docker() { [ ! -s "$state/calls" ] || fail "Docker aangeroepen vóór de weigering: $(head -n 1 "$state/calls")"; }
+expect_no_compose() { if grep -q '^compose ' "$state/calls"; then fail "Compose aangeroepen vóór de weigering: $(grep -m 1 '^compose ' "$state/calls")"; fi; }
+expect_log_ref() { expect "log: $hook_log"; }
+mode() { echo "$1" >"$ctl/mode"; }
+
+# Argumenten precies `--acceptatie` en de omgeving van de hook plus alleen de twee
+# geheimen uit de .env; vergelijkt zonder waarden te tonen. $1: het taakpad.
+expect_call() {
+    expect_calls 1
+    printf '1\n--acceptatie\n' | cmp -s - "$ctl/args" || fail "argumenten van het proefscript: $(tr '\n' ' ' <"$ctl/args")"
+    {
+        echo "CLAUDE_CODE_OAUTH_TOKEN=$fake_token"
+        echo "DOCKER_HOST=unix:///nagebootst"
+        echo "EODHD_API_KEY=$fake_key"
+        echo "HOME=$HOME"
+        echo "PATH=$fakebin:$PATH"
+        echo "PROMPTMANAGER_TASK_PATH=$1"
+    } | sort >"$ctl/expected"
+    grep -vE '^(PWD|OLDPWD|SHLVL|_)=' "$ctl/env" | sort >"$ctl/actual"
+    cmp -s "$ctl/expected" "$ctl/actual" ||
+        fail "omgeving van het proefscript wijkt af; namen: $(sed 's/=.*//' "$ctl/actual" | tr '\n' ' ')"
+    say "  één aanroep met --acceptatie; omgeving: hook plus EODHD_API_KEY en CLAUDE_CODE_OAUTH_TOKEN"
+}
+
+expect_success() {
+    expect_rc 0
+    expect_url
+    [ "$(grep -c ACCEPTATIEOMGEVING "$tree/$hook_log")" -eq 1 ] || fail "$hook_log heeft niet precies één regel ACCEPTATIEOMGEVING"
+}
+
+expect_no_secrets() {
+    for secret in "$fake_key" "$fake_token"; do
+        for file in "$out" "$tree/$hook_log" "$tree"/artifacts/verify-proef-live-*.log; do
+            if [ -f "$file" ] && grep -qF -- "$secret" "$file"; then fail "geheim in ${file#"$base"/}"; fi
+        done
+    done
+    say "  geen geheimen in hookuitvoer, $hook_log en de logs van het proefscript"
+}
+
+worktree_env() {
+    {
+        echo "COMPOSE_PROJECT_NAME=$1"
+        echo "AIMM_HOSTNAME=$1.localhost"
+        echo "AIMM_WEB_PORT=8999"
+        echo "AIMM_API_KEY=$fake_api"
+        echo "EODHD_API_KEY=$fake_key"
+        echo 'EODHD_API_KEY='
+        echo "CLAUDE_CODE_OAUTH_TOKEN=$fake_token"
+    } >"$tree/.env"
+}
+
+spec_with() {
+    mkdir -p "$clone/.ai/features/$1"
+    printf '# Proef\n\n## Resultaat\n\n`sh scripts/verify-proef-live.sh --acceptatie`\n\n## Acceptatietest eigenaar\n\n%s\nErwin kijkt.\n\n## Buiten deze opdracht\n\n`sh scripts/verify-proef-live.sh --acceptatie`\n' "$2" >"$clone/.ai/features/$1/spec.md"
+}
+
+source_commit start
+
+begin "Wegwerpclone met proefscript en opdrachten, worktree op branch variant-liquiditeit"
+scratch=$base
+mkdir -p "$base" "$fakebin" "$state/volume" "$ctl" || fail "kan $base niet aanmaken"
+must git clone --quiet --no-checkout "$root" "$clone"
+must git -C "$clone" checkout --quiet --detach "$source_sha"
+cat >"$fakebin/docker" <<FAKE
+#!/bin/sh
+printf '%s\n' "\$*" >>"$state/calls"
+case "\$*" in
+    "compose up -d --wait db") [ ! -f "$state/delay" ] || sleep "\$(cat "$state/delay")"; : >"$state/running" ;;
+    "compose run --rm api aimm seed") echo "Seed gereed (nagebootst)" ;;
+    "ps -aq --filter label=com.docker.compose.project="*) [ ! -f "$state/running" ] || echo nagebootst1 ;;
+    "inspect -f "*) cat "$state/working_dir" ;;
+    *" down --volumes"*) rm -rf "$state/volume" && mkdir "$state/volume" ;;
+esac
+FAKE
+chmod +x "$fakebin/docker" || fail "kan $fakebin/docker niet uitvoerbaar maken"
+[ "$(PATH="$fakebin:$PATH" command -v docker)" = "$fakebin/docker" ] || fail "de nagebootste docker staat niet vooraan in PATH"
+cat >"$clone/scripts/verify-proef-live.sh" <<STUB
+#!/bin/sh
+# Proefscript van verify-acceptance-start.sh; alleen in de wegwerpclone.
+set -eu
+env >"$ctl/env"
+printf '%s\n' "\$#" "\$@" >"$ctl/args"
+echo aanroep >>"$ctl/calls"
+key=\${EODHD_API_KEY:-}
+token=\${CLAUDE_CODE_OAUTH_TOKEN:-}
+acceptatie=
+[ "\$*" = --acceptatie ] || exit 2
+acceptatie=1
+verify_name=verify-proef-live
+. "\$(dirname "\$0")/verify-live-lib.sh"
+source_commit start
+begin "Proef"
+live_project
+case \$(cat "$ctl/mode") in
+    ok) keep_project ;;
+    fail)
+        # Diagnostiek via run; de aanroep kopieert \$out terwijl run nog loopt.
+        run sh -c 'printf "diagnose via run: %s %s\\n" "\$1" "\$2"; sleep 1; cp "\$3" "\$4"' _ "\$key" "\$token" "\$out" "$ctl/run.out"
+        say "diagnose: EODHD_API_KEY=\$key CLAUDE_CODE_OAUTH_TOKEN=\$token"
+        echo "diagnose op stderr: \$key \$token" >&2
+        fail "nagebootste fout"
+        ;;
+    noline) say "klaar zonder succesregel" ;;
+    sleep) sleep 600 ;;
+esac
+STUB
+rule='`sh scripts/verify-proef-live.sh --acceptatie`'
+spec_with proef "$rule"
+spec_with toelichting "$rule toelichting; met puntkomma && pijp |"
+spec_with zonder-regel 'Erwin opent de seed.'
+spec_with twee-regels "$rule
+$rule"
+spec_with onbekend-script '`sh scripts/verify-bestaat-niet-live.sh --acceptatie`'
+spec_with keep '`sh scripts/verify-proef-live.sh --keep`'
+spec_with keep-zonder-live '`sh scripts/verify-proef.sh --keep`'
+spec_with extra-argument '`sh scripts/verify-proef-live.sh --acceptatie --keep`'
+spec_with puntkomma '`sh scripts/verify-proef-live.sh --acceptatie; true`'
+spec_with en '`sh scripts/verify-proef-live.sh --acceptatie && true`'
+spec_with pijp '`sh scripts/verify-proef-live.sh --acceptatie | cat`'
+spec_with bash '`bash scripts/verify-proef-live.sh --acceptatie`'
+spec_with pijp-zonder-live '`sh scripts/verify-proef.sh | cat`'
+mkdir -p "$clone/.ai/bugfix/proef-bugfix"
+printf '# Bugfix\n\n## Acceptatie\n\n%s met toelichting.\n\n## Reparatie\n\nNiets.\n' "$rule" >"$clone/.ai/bugfix/proef-bugfix/report.md"
+mkdir -p "$clone/.ai/bugfix/keep-bugfix"
+printf '# Bugfix\n\n## Acceptatie\n\n%s\n\n## Reparatie\n\nNiets.\n' '`sh scripts/verify-proef.sh --keep`' >"$clone/.ai/bugfix/keep-bugfix/report.md"
+mkdir -p "$clone/.ai/bugfix/pijp-bugfix"
+printf '# Bugfix\n\n## Acceptatie\n\n%s\n\n## Reparatie\n\nNiets.\n' '`sh scripts/verify-proef.sh | cat`' >"$clone/.ai/bugfix/pijp-bugfix/report.md"
+must git -C "$clone" add -A
+must git -C "$clone" -c user.name=verify -c user.email=verify@localhost commit --quiet -m proef
+must git -C "$clone" worktree add --quiet -b delivery/run-1-variant-liquiditeit "$tree" HEAD
+worktree_env "$name"
+printf '%s' "$tree" >"$state/working_dir"
+
+begin "Zonder taakpad op branch variant-liquiditeit: standaardseed"
+hook
+expect_rc 0
+expect_url
+grep -qx 'compose run --rm api aimm seed' "$state/calls" || fail "geen aimm seed"
+expect_calls 0
+cp "$out" "$base/seed-variant.out"
+must git -C "$tree" switch --quiet -c delivery/run-1-iets-anders
+hook
+expect_rc 0
+cmp -s "$out" "$base/seed-variant.out" || fail "uitvoer wijkt af van die op branch variant-liquiditeit"
+say "  zelfde uitvoer en exit op een andere branch"
+
+begin "Feature zonder voorbereidingsregel: standaardseed"
+feature zonder-regel
+expect_rc 0
+cmp -s "$out" "$base/seed-variant.out" || fail "uitvoer wijkt af van het standaardpad"
+expect_calls 0
+
+begin "Feature met regel, nieuwe omgeving zonder containers: één aanroep, succes"
+rm -f "$state/running"
+mode ok
+feature proef
+expect_success
+expect_call .ai/features/proef
+if grep -qx 'compose run --rm api aimm seed' "$state/calls"; then fail "seed naast de voorbereiding"; fi
+expect_no_secrets
+
+begin "Herstart: een vooraf geplaatst gegeven verdwijnt, de eigenaarstest slaagt opnieuw"
+echo proef >"$state/volume/herkenbaar"
+feature proef
+expect_success
+[ ! -e "$state/volume/herkenbaar" ] || fail "het herkenbare gegeven staat er nog"
+say "  herkenbaar gegeven verdwenen"
+
+begin "Bugfix met regel in Acceptatie: één aanroep, succes"
+hook PROMPTMANAGER_TASK_PATH=.ai/bugfix/proef-bugfix
+expect_success
+expect_call .ai/bugfix/proef-bugfix
+
+begin "Regel met toelichting die ; bevat: aanvaard"
+feature toelichting
+expect_success
+expect_calls 1
+
+for case in twee-regels onbekend-script keep keep-zonder-live extra-argument puntkomma en pijp bash pijp-zonder-live bugfix/keep-bugfix bugfix/pijp-bugfix; do
+    begin "Weigering vóór Docker: $case"
+    case $case in
+        bugfix/*) hook PROMPTMANAGER_TASK_PATH=.ai/"$case" ;;
+        *) feature "$case" ;;
+    esac
+    expect_rc 1
+    expect Geweigerd
+    expect_no_url
+    expect_no_docker
+    expect_calls 0
+done
+
+begin "Scriptfalen met diagnostiek: exit 1, log genoemd, geen geheimen"
+mode fail
+feature proef
+expect_rc 1
+expect_log_ref
+expect_no_url
+grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
+own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
+grep -qF 'diagnose: EODHD_API_KEY=*** CLAUDE_CODE_OAUTH_TOKEN=***' "$own" || fail "geen gefilterde diagnostiek in ${own#"$base"/}"
+grep -qF 'diagnose via run: *** ***' "$ctl/run.out" || fail "geen gefilterde diagnostiek in de .out van run tijdens de aanroep"
+for secret in "$fake_key" "$fake_token"; do
+    if grep -qF -- "$secret" "$ctl/run.out"; then fail "geheim in de .out van run tijdens de aanroep"; fi
+done
+say "  .out van run tijdens de aanroep zonder geheimen"
+expect_no_secrets
+
+begin "Exit 0 zonder ACCEPTATIEOMGEVING"
+mode noline
+feature proef
+expect_rc 1
+expect_log_ref
+expect_no_url
+
+begin "Script-time-out (scripttijd 5 s)"
+mode sleep
+feature proef AIMM_ACCEPTATIE_SCRIPTTIJD=5
+expect_rc 1
+expect time-out
+expect_log_ref
+expect_no_url
+[ "$elapsed" -lt 25 ] || fail "time-out duurde $elapsed s"
+
+begin "Vertraagde omgevingsstart: resterende hooktijd korter dan de scriptlimiet"
+echo 8 >"$state/delay"
+feature proef AIMM_ACCEPTATIE_HOOKTIJD=50 AIMM_ACCEPTATIE_SCRIPTTIJD=40
+expect_rc 1
+expect time-out
+expect_log_ref
+expect_no_url
+given=$(sed -n 's/^Voorbereiding: .*(hooguit \([0-9]*\) s).*$/\1/p' "$out")
+[ -n "$given" ] && [ "$given" -lt 40 ] || fail "scripttijd ${given:-onbekend} is niet korter dan de scriptlimiet 40"
+[ "$elapsed" -lt 50 ] || fail "time-outmelding na $elapsed s, niet vóór de hooktijd van 50 s"
+say "  scripttijd $given s; melding na $elapsed s"
+
+begin "Geen scripttijd over: het script start niet"
+echo 25 >"$state/delay"
+feature proef AIMM_ACCEPTATIE_HOOKTIJD=50
+expect_rc 1
+expect 'niet gestart'
+expect_no_url
+expect_calls 0
+rm -f "$state/delay"
+
+begin "Hoofdmap van de clone: weigering zonder Docker"
+mode ok
+dir=$clone
+feature proef
+expect_rc 1
+expect Geweigerd
+expect_no_docker
+dir=$tree
+
+begin "Projectmetadata van aimm-dev in de gekoppelde worktree: weigering zonder reset"
+worktree_env aimm-dev
+echo proef >"$state/volume/herkenbaar"
+hook_name=aimm-dev
+feature proef
+expect_rc 1
+expect 'weigert project aimm-dev'
+expect_no_url
+expect_no_compose
+expect_calls 0
+[ -e "$state/volume/herkenbaar" ] || fail "het gegeven is verdwenen"
+hook_name=$name
+worktree_env "$name"
+
+begin "Project gestart vanuit een andere working_dir: weigering zonder reset"
+printf '%s' /elders/worktree >"$state/working_dir"
+feature proef
+expect_rc 1
+expect 'is gestart vanuit /elders/worktree'
+expect_no_url
+expect_no_compose
+expect_calls 0
+[ -e "$state/volume/herkenbaar" ] || fail "het gegeven is verdwenen"
+
+source_commit end
+say "VERIFICATIE GESLAAGD"

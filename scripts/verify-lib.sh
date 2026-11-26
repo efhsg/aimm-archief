@@ -19,9 +19,14 @@
 # Live-scripts laden de uitbreiding scripts/verify-live-lib.sh; die levert keep_project.
 # `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
 # controleren die aan het eind; elk verify-script roept beide aan.
-# Verder: tijdgestempeld loggen (say, stamp), stappen (begin), uitvoeren en controleren
+# Verder: tijdgestempeld loggen zonder meegekregen geheimen (say, stamp, run), stappen (begin), uitvoeren en controleren
 # (run, must, expect, expect_regex, expect_not, expect_status, fail, fail_without_logs), env_value,
 # container en wait_healthy.
+
+# Geheimen die het script meekrijgt (de acceptatiehook geeft ze mee): say en stamp
+# vervangen ze door *** voordat een regel het log of de terminal bereikt.
+hidden_eodhd=${EODHD_API_KEY:-}
+hidden_claude=${CLAUDE_CODE_OAUTH_TOKEN:-}
 
 # Alleen het wegwerp-env-bestand bepaalt de Compose-variabelen: een geëxporteerde
 # variabele zou daar voorrang op krijgen.
@@ -66,11 +71,42 @@ step=-1
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-say() { printf '%s %s\n' "$(ts)" "$*" | tee -a "$log"; }
+# $1 zonder de meegekregen en de nu gezette geheimen.
+hide() {
+    hide_text=$1
+    for hide_value in "$hidden_eodhd" "$hidden_claude" "${EODHD_API_KEY:-}" "${CLAUDE_CODE_OAUTH_TOKEN:-}"; do
+        [ -n "$hide_value" ] || continue
+        hide_out=
+        while :; do
+            case $hide_text in
+                *"$hide_value"*)
+                    hide_out=$hide_out${hide_text%%"$hide_value"*}'***'
+                    hide_text=${hide_text#*"$hide_value"}
+                    ;;
+                *) break ;;
+            esac
+        done
+        hide_text=$hide_out$hide_text
+    done
+    printf '%s' "$hide_text"
+}
+
+# Regels van stdin zonder de geheimen; zonder geheimen ongewijzigd doorgegeven.
+hide_lines() {
+    if [ -z "$hidden_eodhd$hidden_claude${EODHD_API_KEY:-}${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+        cat
+        return
+    fi
+    while IFS= read -r hide_line || [ -n "$hide_line" ]; do
+        printf '%s\n' "$(hide "$hide_line")"
+    done
+}
+
+say() { printf '%s %s\n' "$(ts)" "$(hide "$*")" | tee -a "$log"; }
 
 stamp() {
     while IFS= read -r line || [ -n "$line" ]; do
-        printf '%s   %s\n' "$(ts)" "$line"
+        printf '%s   %s\n' "$(ts)" "$(hide "$line")"
     done | tee -a "$log"
 }
 
@@ -189,10 +225,11 @@ begin() {
     say "=== Stap $step: $*"
 }
 
-# Voert een commando uit; uitvoer naar terminal en log, en ruw naar $out voor controles.
+# Voert een commando uit; uitvoer naar terminal en log, en naar $out voor controles. De
+# geheimen verdwijnen vóór tee, zodat ook $out ze nooit bevat.
 run() {
     say "\$ $*"
-    { "$@" 2>&1; echo $? >"$rc_file"; } </dev/null | tee "$out" | stamp
+    { "$@" 2>&1; echo $? >"$rc_file"; } </dev/null | hide_lines | tee "$out" | stamp
     rc=$(cat "$rc_file")
     say "  exit $rc"
     return "$rc"
