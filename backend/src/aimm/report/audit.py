@@ -59,26 +59,39 @@ def _draw(c: Any, view: Data) -> None:
         right_bound=565,
     )
     t, line, box = p.text, p.line, p.box
-    t(view["header_left"], 30, 25, 365, 9, True, MUTED, maxh=22)
-    t(view["header_right"], 407, 25, 158, 8.5, color=MUTED, maxh=22, align=2)
-    line(30, 49, 565, 49, INK, 1)
-    t(view["headline_provenance"] + " · " + view["headline"], 30, 61, 375, 18.5, True, maxh=45)
+    header_height = max(
+        t(view["header_left"], 30, 25, 365, 9, True, MUTED, maxh=22),
+        t(view["header_right"], 407, 25, 158, 8.5, color=MUTED, maxh=22, align=2),
+    )
+    rule = 25 + header_height + 5
+    line(30, rule, 565, rule, INK, 1)
+    y = rule + 8
+    title_height = t(
+        view["headline_provenance"] + " · " + view["headline"], 30, y, 375, 18.5, True, maxh=45
+    )
+    subtitle_y = y + title_height + 4
+    left_end = subtitle_y + t(view["subtitle"], 30, subtitle_y, 374, 9.5, color=MUTED, maxh=35)
     style = view["judgment_style"]
-    box(423, 61, 142, 51, style["background"], 6)
-    t(view["action"], 433, 67, 122, 9.5, True, style["color"], maxh=13)
-    t(view["weighted_label"], 433, 85, 122, 17, True, style["color"], maxh=22, align=2)
-    t(view["norms_label"], 410, 115, 155, 8.5, color=MUTED, maxh=12, align=2)
-    t(view["qualification"], 410, 128, 155, 8.5, color=MUTED, maxh=21, align=2)
-    t(view["subtitle"], 30, 111, 374, 9.5, color=MUTED, maxh=35)
-    top = 157.0
-    top = _alternatives(view, p, top)
-    top = _risks(view, p, top + 9)
-    top = _sources(view, p, top + 9)
-    top = _glossary(view, p, top + 9)
-    if top > 755:
+    box(423, y, 142, 43, style["background"], 6)
+    t(view["action"], 433, y + 3, 122, 9.5, True, style["color"], maxh=13)
+    t(view["weighted_label"], 433, y + 18, 122, 17, True, style["color"], maxh=22, align=2)
+    norms_y = y + 46
+    norms_height = t(view["norms_label"], 410, norms_y, 155, 8.5, color=MUTED, maxh=12, align=2)
+    qual_y = norms_y + norms_height + 2
+    right_end = qual_y + t(
+        view["qualification"], 410, qual_y, 155, 8.5, color=MUTED, maxh=21, align=2
+    )
+    top = _alternatives(view, p, max(left_end, right_end) + 8)
+    top = _risks(view, p, top + 7)
+    top = _sources(view, p, top + 7)
+    top = _glossary(view, p, top + 7)
+
+    footnote = " ".join(view["footnotes"])
+    footer_y = 837 - text_height(p, footnote, 510)
+    if top + 10 > footer_y:
         raise ValueError("Verantwoording: inhoud past niet op pagina bij 8,5 pt.")
-    line(30, 770, 565, 770)
-    t(" ".join(view["footnotes"]), 30, 774, 518, 8.5, color=MUTED, maxh=51)
+    line(30, footer_y - 5, 565, footer_y - 5)
+    t(footnote, 30, footer_y, 510, 8.5, color=MUTED, maxh=51)
     t("5", 551, 827, 14, 8.5, color=MUTED, maxh=11, align=2)
 
 
@@ -233,21 +246,12 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
 
 def _risks(view: Data, p: Drawing, top: float) -> float:
     """Oordelen (O) uit de onderbouwing, met hun bronnen; een lacune als '[ontbreekt: …]'."""
-    t, line = p.text, p.line
-    t("VERANTWOORDING · Risico's en volgmomenten O", 30, top, 535, 10.5, True, BLUE, maxh=16)
-    y = top + 23
-    for label, x, w in (("Onderwerp", 30, 99), ("Oordeel met bronnen", 132, 433)):
-        t(label, x, y, w, 8.5, True, MUTED, maxh=23)
-    y += 15
-    line(30, y - 3, 565, y - 3, LINE)
-    for row in view["risks"]:
-        detail = row["detail"] + " " + citation_text(row["source_refs"])
-        height = max(text_height(p, row["name"], 99, bold=True), text_height(p, detail, 433)) + 5
-        t(row["name"], 30, y, 99, 8.5, True, maxh=height)
-        t(detail, 132, y, 433, 8.5, maxh=height)
-        y += height
-        line(30, y - 2, 565, y - 2, LINE, 0.5)
-    return float(y)
+    p.text("VERANTWOORDING · Risico's en volgmomenten O", 30, top, 535, 10.5, True, BLUE, maxh=16)
+    entries = [
+        (row["name"], row["detail"] + " " + citation_text(row["source_refs"]))
+        for row in view["risks"]
+    ]
+    return _two_columns(p, top + 17, entries)
 
 
 def _source_label(row: Data) -> str:
@@ -312,21 +316,19 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
 
 
 def _glossary(view: Data, p: Drawing, top: float) -> float:
-    t = p.text
-    t("Begrippen", 30, top, 535, 10.5, True, maxh=15)
-    y = top + 20
-    rows = view["glossary"]
-    for index in range(0, len(rows), 2):
-        selected = rows[index : index + 2]
-        content = ["<b>" + escape(r["term"]) + "</b> " + escape(r["definition"]) for r in selected]
-        heights = [
-            t(value, 30, 0, 257, 8.5, maxh=1000, markup=True, measure=True) for value in content
-        ]
-        height = max(heights)
-        for col, value in enumerate(content):
-            t(value, 30 + col * 278, y, 257, 8.5, maxh=height, markup=True)
-        y += height + 3
-    return float(y)
+    p.text("Begrippen", 30, top, 535, 10.5, True, maxh=15)
+    return _two_columns(p, top + 17, [(r["term"], r["definition"]) for r in view["glossary"]])
+
+
+def _two_columns(p: Drawing, top: float, entries: list[tuple[str, str]]) -> float:
+    """Iedere rij schuift door met de hoogte van haar langste alinea."""
+    for index in range(0, len(entries), 2):
+        heights = []
+        for col, (label, detail) in enumerate(entries[index : index + 2]):
+            content = "<b>" + escape(label) + "</b> " + escape(detail)
+            heights.append(p.text(content, 30 + col * 273, top, 262, 8.5, maxh=1000, markup=True))
+        top += max(heights) + 3
+    return top
 
 
 def draw(c: Any, data: Data) -> None:

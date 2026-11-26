@@ -14,7 +14,7 @@ from datetime import date
 from typing import Any
 from xml.sax.saxutils import escape
 
-from aimm.report.canvas import A4, HexColor, Paragraph, ParagraphStyle, pdfmetrics
+from aimm.report.canvas import A4, HexColor, Paragraph, ParagraphStyle, label_positions, pdfmetrics
 from aimm.report.fonts import register_fonts
 from aimm.report.text import citation_text
 from aimm.report.text import compact_percentage as pct
@@ -267,6 +267,7 @@ def draw(c: Any, data: Data, source_page: int) -> str:
     _outcomes(d, p)
     _limits(d, p)
     _event(d, p)
+    p.text("Kasstroombasis: " + d["cashflow_definition"], 40, 1162, 820, 12, color=MUTED, maxh=48)
     p.line(40, 1222, 860, 1222)
     legend = (
         "F feit · M model · O oordeel · bronnen: "
@@ -409,14 +410,33 @@ def _price(d: Data, p: Pen) -> None:
             return float(57 + 370 * (val - lo) / (hi - lo))
 
         p.line(57, 600, 427, 600, "#E3E7EB", 4)
-        for i, r in enumerate(rows):
-            now = r["kind"] == "current"
-            x = xx(r["value"])
+        markers = [
+            {
+                "x": xx(row["value"]),
+                "label": row["label"] + " " + fmt(row["value"]) + "×",
+                "current": row["kind"] == "current",
+                "lane": 1 if row["kind"] == "current" or i % 2 == 0 else -1,
+            }
+            for i, row in enumerate(rows)
+        ]
+        for marker in label_positions(markers, 57, 427, 600, 11):
+            x, now = marker["x"], marker["current"]
+            top = 610 if marker["lane"] == 1 else 578
+            middle = marker["left"] + marker["width"] / 2
+            if abs(middle - x) > 4:
+                p.line(x, 600, middle, top if marker["lane"] == 1 else top + 14, MUTED)
             p.dot(x, 600, 10 if now else 6, INK if now else "#8C96A3")
-            top = 610 if now or i % 2 == 0 else 578
-            left = max(57, min(x - 35, 427 - 70))
-            label = r["label"] + " " + fmt(r["value"]) + "×"
-            p.text(label, left, top, 70, 11, now, INK if now else MUTED, maxh=16, align=1)
+            p.text(
+                marker["label"],
+                marker["left"],
+                top,
+                marker["width"],
+                11,
+                now,
+                INK if now else MUTED,
+                maxh=16,
+                align=1,
+            )
     else:
         missing(p, "vergelijkbare eigen historie", 57, 590)
     p.text(

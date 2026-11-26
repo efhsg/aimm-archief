@@ -173,6 +173,57 @@ de reviewer mat met zijn invoer 763,6. Beide liggen binnen één regel van de gr
 | Dezelfde test met de oude `rapport_schema.py` en `audit.py` | Exit 1: 409 bij de Ahold-proef. `pytest-integratie-rood-r5.log` |
 | `sh scripts/check.sh` | Exit 0, `LAAG 1 GESLAAGD`, 588 geslaagd. `check-9.log` |
 | `twee_renders.py` in de testimage (na de rendererwijziging) | 5 pagina's, tekst en pixels gelijk. `twee-renders-6.log` |
+| `sh scripts/verify-ahold-keten-live.sh --acceptatie` op commit `a882ff8` (schone werkboom) | **Exit 1 in stap 20**: de download van de echte Ahold-run geeft 409 ‘Het rapport past niet: Verantwoording: tekst buiten pagina.’ Stap 0–19 slaagden. `ahold-live-4.log` en `artifacts/verify-ahold-keten-live-20261126T030445Z.log` |
+
+### Liveproef: de echte bronset past niet op p. 5
+
+De liveproef draaide op de gecommitte HEAD `a882ff8` in de acceptatieomgeving
+`pm36-wt245-0e1407`. Die commit heb ik zelf gemaakt, omdat het script alleen een schone,
+gecommitte werkboom test. De omgeving draait nog (`api` en `db`) met de proefdata; de
+R2-run is `b7805b93-8eec-4615-9309-57be8408f138` van effect
+`9f655f56-25fb-4704-8ae5-e310b74307db`.
+
+De echte run heeft 48 bronnen, niet de 21 van de HTTP-proef: ESEF 19, EODHD 19, documenten 6,
+aannamebestand 2 en citaten 2. De oorzaken: elk boekjaar staat in twee filings (het eigen jaar
+en het vergelijkende jaar van de volgende filing), de omzethistorie op p. 2 telt zes
+boekjaren, de vrije kasstroom komt uit vijf Q4-berichten en p. 4 toont negen feiten.
+Gemeten met `r5_live_meet.py` op de uitgelezen rapportinvoer (`r5-live-invoer.pickle`):
+
+| Blok op p. 5 | Hoogte | Onderkant |
+|---|---|---|
+| Alternatieven | 132,4 | 289,4 |
+| Risico's en volgmomenten | 98,8 | 397,2 |
+| Bronnen, 48 stuks, nieuwe notatie | 351,2 | 757,4 |
+| Begrippen | 90,2 | past niet meer (grens 755) |
+
+Voor de bronnen is ongeveer 250 pt beschikbaar; de lijst vraagt 351 pt. Er ontbreekt dus
+ongeveer 100 pt, tien regels. P. 5 is de enige blokkade: met een ingekorte bronnenlijst
+tekenen p. 1–4 van dezelfde run (`r5_live_rest.py`, alleen diagnose).
+
+Verder inkorten met dezelfde regel lost dit niet op. Mijn schatting, niet gemeten: ook als
+elk gedeeld segment over alle niveaus één keer staat, blijft de lijst rond 310 pt. De echte
+run past dus alleen met minder bronmarkeringen of met meer ruimte op p. 5. Dat is een keuze
+over de inhoud van het rapport; die heb ik niet gemaakt (zie Open).
+
+Wel bewezen door deze liveproef, op de echte keten:
+
+- De derde gevoeligheid wijzigt alleen de verkoopaanname: ‘ALLEEN VERKOOPAANNAME 8 bladeren
+  anders, 352 gedeeld’ (R2-F1).
+- Het latere snapshot verschilt in slotkoers, omzetwaarde en omzetbron van het runsnapshot;
+  de keuze via de waarneming-ID werkt naast het Q4-bericht (R2-F5, R3-F2).
+- Twee adviezen op verschillende dagen: 21 en 26 november 2026 (R1-F7).
+- Netto uitkeringsrendement 6,36% in de run met uitgifte (R1-herstel).
+
+Niet bewezen: de download van het echte rapport en de controles van p. 1, p. 3 en p. 5 in
+stap 20 (omslagpunten op p. 3, datums en gevoeligheidsregels op p. 1). De eigenaarstest is
+dus niet geslaagd.
+
+Een eerdere start van dezelfde proef brak na drie seconden af: het proces overleefde het
+einde van mijn opdracht niet. Het script had de acceptatieomgeving toen al geleegd
+(`down --volumes`). Daarna weigerde het script, omdat het project geen containers meer had
+(`ahold-live-3.log`). Ik heb `db` opnieuw gestart met `docker compose up -d --wait db`, de
+toestand van vóór de proef, en de proef opnieuw gedraaid. Vóór de eerste start was de
+database leeg (geen schema's), dus er is geen data verloren.
 
 ## Bestanden en controles
 
@@ -194,8 +245,63 @@ aangepast en de herhaling slaagde.
 
 ## Open
 
-- **Acceptatiescript**: de live acceptatie met `--acceptatie` is ook na herstel R4 niet uitgevoerd. Blokkade: het herstel is niet gecommit en het script test alleen de gecommitte HEAD. De acceptatieomgeving bestaat (`pm36-wt245-0e1407`, alleen `db` draait). Onbewezen zijn dus nog: de exacte decimalen in de derde gevoeligheid (R2-F1), de keuze via de waarneming-ID naast het Q4-bericht (R2-F5, R3-F2), de afwijkende slotkoers op de proefdag, het advies met vaste eerdere tijd en de omslagpunten op p. 3. Het script faalt hard als een van deze niet uitkomt. `scripts/verify-select.sh` (na de commit) is om dezelfde reden niet gedraaid.
-- **Ruimte voor bronnen op p. 5**: groeperen haalt de herhaalde herkomst weg, maar een vindplaats in de vorm van Evidence vult zelf bijna een regel. Elke bronmarkering kost dus ongeveer één regel van 10 punten. Met één alternatievenrij passen de zestien vindplaatsen van de proef plus ongeveer twee regels. Elke extra alternatievenrij kost 33 punten. Een echt Ahold-snapshot heeft meer bronnen: de voorpagina, omzet en vrije kasstroom per boekjaar op p. 2 en zeven feiten op p. 4, elk met ESEF en EODHD. Ik schat dat op ongeveer veertig markeringen; geteld is dat niet, want er is geen echt snapshot buiten `aimm-dev`. De liveproef geeft dan waarschijnlijk 409 ‘Het rapport past niet’ en geen onjuiste PDF. Dat vraagt een keuze die deze opdracht niet maakt: een kortere notatie van de vindplaats, of minder markeringen op p. 2 en p. 4.
+- **Echte Ahold-run past niet op p. 5 (blokkeert de eigenaarstest)**: de liveproef geeft 409 doordat 48 bronnen 351 pt vragen waar ongeveer 250 pt is (zie ‘Liveproef’ hierboven). De nagebootste HTTP-proef met 21 bronnen past wel, met 85 pt over. Nodig is een keuze: minder bronmarkeringen (bijvoorbeeld alleen de leidende bron per waarde, of geen markeringen bij de historiegrafieken op p. 2) of meer ruimte op p. 5. De spec en review R1-F3 vragen nu alle bronnen van een waarde.
+- **Alternatieven naast de bronset**: met drie alternatieven erbij past ook de proef met 22 bronnen niet (769 pt bij grens 755). Dat geeft 409 met oorzaak, geen onjuiste PDF.
+- **Acceptatieomgeving**: zij draait met de proefdata van de mislukte liveproef. De R2-run geeft daar 409; **Rapport** in Analyse toont dus de weigering.
+- **Kopie van de Ahold-aannames**: `backend/tests/fixtures/ahold-aannames.json` is een kopie van `.ai/features/.archive/08-ahold-keten/ahold-aannames.json`, omdat de testimage alleen `backend/` bevat.
 - **Rand op p. 4**: in de download staat ‘EBIT · EUR’ direct onder de rij EBIT-cijfers. De woordvakken raken elkaar (0,02 punt ertussen) en overlappen niet. Dit is niet gewijzigd.
 - **Browser**: Analyse met de knop **Rapport** is niet bekeken op 375 en 1280 px.
 - **Ontbrekende gegevens**: AIMM heeft geen sector, koersbereik over 12 maanden, sectorgenoten, omzetblootstelling of controlepunten. Het rapport toont daarvoor ‘[ontbreekt: …]’.
+
+## Vervolg op a882ff8 — volledige Ahold-run
+
+De vorige liveproef stopte in stap 20. Op dezelfde opgeslagen run
+`b7805b93-8eec-4615-9309-57be8408f138` gaf de oorspronkelijke API opnieuw HTTP 409 met
+“Het rapport past niet: Verantwoording: tekst buiten pagina.” De ongewijzigde invoer uit
+`r5-live-invoer.pickle` reproduceerde de overloop bij Begrippen.
+
+### Resultaat 3 en meetbare acceptatie 1 en 4
+
+P. 5 volgt de gemeten onderkant van de kop. De vier oordelen staan met hun bronnen in twee
+kolommen. Per rij telt de hoogte van de langste alinea. De begrippen gebruiken dezelfde
+indeling. De gemeten voetnoot bepaalt hoeveel ruimte de vier secties samen hebben.
+De brontekst en de lettergrootte van 8,5 pt zijn behouden.
+
+| Sectie p. 5 | Vóór, van–tot (pt) | Herstel, van–tot (pt) |
+|---|---:|---:|
+| Alternatieven | 157,0–289,4 | 125,2–257,6 |
+| Risico’s en volgmomenten | 298,4–397,2 | 264,6–318,2 |
+| Bronnen | 406,2–757,4 | 325,2–676,4 |
+| Begrippen | overloop | 683,4–770,6 |
+
+De grens voor de secties ligt bij deze voetnoot op 816,8 pt. De volledige invoer laat
+46,2 pt vrij. De proef met vier boekjaren, drie extra alternatieven en 22 bronnen eindigt
+op 672,8 pt. De eerdere open punten over de ruimte op p. 5 zijn hiermee opgelost.
+
+De eerste complete download liet op p. 1 overlappende EV/EBITDA-labels zien bij vergelijkbare
+waarden. De voorpagina verdeelt de labels nu met de bestaande functie voor twee rijen en
+verbindt een verschoven label met zijn punt. Ook toont p. 1 de kasstroomdefinitie uit het
+rapportschema. De pagina had hiervoor ruimte onder Kansen en risico’s.
+
+### Resultaat 4 en de twee adviescitaten
+
+Op de oorspronkelijke acceptatiedatabase leverde de herstelde backend via de HTTP-route twee
+keer dezelfde PDF van 112.576 bytes, identiek aan de render van de vastgelegde invoer. Alle
+48 bronmarkeringen komen elk één keer voor in de bronnenlijst. Het risico op p. 1 en p. 5
+verwijst naar [1] en [2]. [1] leidt naar `Proefpublicatie acceptatie R2.html`, passage 1,
+24 nov 2026, revisie `cca482a8`. [2] leidt naar `proef-r2-notitie.txt`, passage 2,
+‘publicatiedatum onbekend’, revisie `ffe98255`. Het live-script controleert beide volledige
+verwijzingen tegen de revisies van de voorbereide documenten.
+
+| Controle | Waargenomen resultaat | Log in `artifacts/r2-rapport/` |
+|---|---|---|
+| `r5_live_meet.py` met de vastgelegde invoer, vóór en na herstel | Overloop gereproduceerd, daarna vijf pagina’s met 48 bronnen | `herstel-vol-rood.log`, `herstel-vol.log` |
+| `r5_meet.py vier alternatieven` | Vijf pagina’s met de extra alternatieven | `herstel-alternatieven.log` |
+| `herstel_pdf.py` op de oorspronkelijke run via HTTP | Tweemaal 200. Op alle vijf pagina’s gelijke tekst en pixels bij 72 dpi. Onder de 1.553 woordvakken geen enkele doorsnijding of overschrijding van het afdrukgebied. P. 1 en p. 5 ook als PNG bekeken | `herstel-http.log`, `herstel-http.pdf` |
+| Paginacontrole uit stap 20 op de oorspronkelijke run | P. 1, 3 en 5 geslaagd, inclusief de twee adviescitaten | `herstel-stap20.log` |
+| `uv run --locked pytest -q tests/test_rapport.py` | Exit 0, 17 geslaagd | `herstel-kern.log` |
+| `docker compose run --build --rm -T test pytest -o addopts= -q -m integration tests/test_rapport_integration.py` | Exit 0. De vierboekjarenproef controleert alle vindplaatsen. Bij een te lange bron op p. 5 geeft dezelfde route 409 met oorzaak en zonder PDF | `herstel-integratie.log` |
+| `uv run --locked mypy` | Exit 0, 165 bronbestanden | `herstel-mypy.log` |
+
+Gewijzigd in dit herstel: `report/audit.py`, `report/cover.py`,
+`tests/test_rapport_integration.py`, `scripts/verify-ahold-keten-live.sh` en dit bouwverslag.

@@ -719,11 +719,12 @@ class ProefWeb:
     def fetch(self, url: str) -> WebPage:
         return WebPage(url, url, "text/html", "utf-8", HTML, nu())
 
-def uitlezen(document_id: UUID) -> None:
+def uitlezen(document_id: UUID) -> str:
     start = use_cases.start_extraction(runtime.evidence, effect, document_id, nu())
     gelezen = use_cases.run_extraction(runtime.evidence, runtime.document_reader, effect,
                                        document_id, start.run_id, nu)
     assert gelezen is not None and gelezen.status == "gereed", gelezen
+    return str(start.run_id)[:8]
 
 def omzet_2025(snapshot):
     rij = next(w for w in snapshot.values if w.concept == "netto_omzet"
@@ -750,8 +751,7 @@ try:
                        "Proefnotitie acceptatie R2, zonder datum.\n\n"
                        "Netto-omzet 2025 volgens de proefnotitie: 1.000.\n".encode(),
                        "overig", "Proefupload zonder URL"), nu()).document
-    for document in (publicatie, upload):
-        uitlezen(document.id)
+    revisies = {str(d.id): uitlezen(d.id) for d in (publicatie, upload)}
     # Het latere snapshot: een latere peildatum (andere slotkoers) en voor de netto-omzet
     # 2025 een gekozen documentwaarde in plaats van de ESEF-waarde van het runsnapshot.
     # De keuze noemt de proefwaarneming bij haar ID (haar Evidence-oorsprong): het ingelezen
@@ -779,7 +779,7 @@ try:
     assert str(waarneming.id) not in verschil["run"]["omzet"]["oorsprongen"], verschil
     assert verschil["later"]["omzet"]["vindplaatsen"] != verschil["run"]["omzet"]["vindplaatsen"], verschil
     print("SNAPSHOTS", json.dumps(verschil))
-    print(json.dumps({"publicatie": str(publicatie.id), "upload": str(upload.id)}))
+    print(json.dumps({"publicatie": str(publicatie.id), "upload": str(upload.id), "revisies": revisies}))
 finally:
     runtime.dispose()
 PY
@@ -919,15 +919,26 @@ assert dag(oud_advies) not in p1, ("p. 1 toont het oudere advies", dag(oud_advie
 # P. 3: een werkelijk omslagpunt dat alleen de modelzone benoemt.
 assert re.search(r"Omslagpunten: modelzone (KOPEN|HOUDEN) vanaf \d+,\d×", p3), p3[:400]
 assert "Geen omslagpunt" not in p3 and "advies" not in p3.lower(), "p. 3"
-for tekst in ("proef-r2-notitie.txt", "publicatiedatum onbekend", "passage 2", "24 nov 2026"):
-    assert tekst in p5, ("p. 5", tekst)
+documenten = json.load(open(sys.argv[6]))
+risico = "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie."
+markers = re.search(re.escape(risico) + r" (\[\d+\]) (\[\d+\])", p1)
+assert markers and markers[1] != markers[2], ("p. 1", risico)
+assert f"{risico} {markers[1]} {markers[2]}" in p5, ("p. 5", risico)
+for marker, soort, bestand, positie, datum in (
+    (markers[1], "publicatie", "Proefpublicatie acceptatie R2.html", 1, "24 nov 2026"),
+    (markers[2], "upload", "proef-r2-notitie.txt", 2, "publicatiedatum onbekend"),
+):
+    revisie = documenten["revisies"][documenten[soort]]
+    bron = f"O {marker} {bestand} · passage {positie} · {datum} · revisie {revisie}"
+    assert bron in p5, ("p. 5", bron)
+    print("CITAAT GETOETST", bron)
 print("RAPPORT GETOETST", s["id"])
 print("Later snapshot", snapshots["later"]["peildatum"], "slotkoers",
       snapshots["run"]["slotkoers"]["waarde"], "→", snapshots["later"]["slotkoers"]["waarde"],
       "· netto-omzet 2025", snapshots["run"]["omzet"], "→", snapshots["later"]["omzet"])
 PY
     must python3 "$scratch/r2-controle.py" "$scratch/r2-rapport.txt" "$scratch/r2-run.json" \
-        "$scratch/r2-snapshots.json" "$oud_advies" "$nieuw_advies"
+        "$scratch/r2-snapshots.json" "$oud_advies" "$nieuw_advies" "$scratch/r2-documenten.json"
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
     say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"

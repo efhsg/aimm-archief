@@ -31,6 +31,7 @@ from test_waarneming_integration import _HEADERS, _cli, _scalar, _security, _upl
 from aimm.analytics.runs import lees_document
 from aimm.application import rapport
 from aimm.application.bootstrap import Runtime
+from aimm.evidence.contracts import SnapshotValue
 
 __all__ = ("analyse", "client", "runtime")
 
@@ -263,9 +264,8 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0917 — één HTTP-proef
         return replace(gelezen, snapshot=snapshot)
 
     monkeypatch.setattr(rapport, "_lees", met_vier_boekjaren)
-    respons = client.get(
-        f"/api/v1/securities/{effect}/analyses/{run}/rapport.pdf", headers=_HEADERS
-    )
+    pad = f"/api/v1/securities/{effect}/analyses/{run}/rapport.pdf"
+    respons = client.get(pad, headers=_HEADERS)
     monkeypatch.undo()
     assert respons.status_code == 200, respons.text
     paginas = [" ".join(p.split()) for p in _pdf_tekst(respons.content, tmp_path, "-raw")]
@@ -274,15 +274,33 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0917 — één HTTP-proef
     assert _buiten_afdrukgebied(respons.content, tmp_path) == []
     assert "Advies HOUDEN (O) · modelzone KOPEN (M)" in paginas[0]
     assert "bij P0 €34,58" in paginas[0] and "geen zoneomslag" in paginas[0]
+    _controleer_ahold_bronnen(
+        _pdf_tekst(respons.content, tmp_path)[3], paginas[4], waarden, p0_reden
+    )
+
+    # Een geldige vindplaats die te veel regels vraagt, blijft een weigering op p. 5.
+    eerste, *rest = waarden
+    bron, *overige = eerste.sources
+    lang = replace(bron, source_path=bron.source_path + " rapportonderdeel" * 400)
+    waarden = (replace(eerste, sources=(lang, *overige)), *rest)
+    with monkeypatch.context() as patch:
+        patch.setattr(rapport, "_lees", met_vier_boekjaren)
+        overloop = client.get(pad, headers=_HEADERS)
+    assert overloop.status_code == 409 and b"%PDF" not in overloop.content
+    assert overloop.json()["detail"].startswith("Het rapport past niet: Verantwoording:")
+
+
+def _controleer_ahold_bronnen(
+    p4: str, p5: str, waarden: tuple[SnapshotValue, ...], p0_reden: str
+) -> None:
     # P. 4 in kolommen: boekjaar, bronnen van de omzet, bronnen van de EBIT. Elke markering
     # leidt op p. 5 naar de herkomst, de volledige vindplaats en de datum van die waarde.
-    p4 = _pdf_tekst(respons.content, tmp_path)[3]
     verwacht = {
         (w.period.label, w.concept): {(b.source, b.origin, b.source_path) for b in w.sources}
         for w in waarden
         if w.period is not None
     }
-    getoond = _bronnen_p5(paginas[4])
+    getoond = _bronnen_p5(p5)
     rijen = re.findall(r"(?m)^\s*(20\d\d)\s{2,}((?:\[\d+\] ?)+)\s{2,}((?:\[\d+\] ?)+)$", p4)
     assert [jaar for jaar, _, _ in rijen] == ["2022", "2023", "2024", "2025"]
     snapshotbronnen = set()
@@ -316,16 +334,14 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0917 — één HTTP-proef
     ]
     citaten = re.findall(
         r"O \[(\d+)\] bron\.txt · passage ([12]) · publicatiedatum onbekend · revisie \w{8}",
-        paginas[4],
+        p5,
     )
     assert sorted(positie for _, positie in citaten) == ["1", "2"]
     assert len(getoond) + len(citaten) == 21
-    assert (
-        f"Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie. [{citaten[0][0]}]"
-        in (paginas[4])
-    )
+    risico = "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie."
+    assert f"{risico} [{citaten[0][0]}] [{citaten[1][0]}]" in p5
     for eenmaal in ("F ESEF · ", "F EODHD · ", "Financials.Income_Statement.yearly.2025-12-31.…"):
-        assert paginas[4].count(eenmaal) == 1, eenmaal
+        assert p5.count(eenmaal) == 1, eenmaal
 
 
 def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 — één keten
