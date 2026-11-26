@@ -13,9 +13,10 @@ RUN groupadd --gid 1000 aimm \
     && useradd --uid 1000 --gid 1000 --create-home aimm \
     && install -d -o 1000 -g 1000 /opt/venv /work /app \
     && install -d -o 1000 -g 1000 -m 755 /data/documents
-# pdftotext voor de tekstextractie van Evidence (F2.8); prlimit komt uit util-linux.
+# pdftotext voor de tekstextractie van Evidence (F2.8); prlimit komt uit util-linux. De vrije
+# lettertypen Liberation Sans en DejaVu voor het rapport (R2, `aimm/report/fonts.py`).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends poppler-utils \
+    && apt-get install -y --no-install-recommends poppler-utils fonts-liberation fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 USER 1000:1000
 WORKDIR /work

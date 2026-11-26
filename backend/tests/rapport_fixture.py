@@ -1,0 +1,183 @@
+"""Een v5-run met onderbouwd advies als rapportinvoer, zonder database (R2-kerntests)."""
+
+from dataclasses import replace
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Any, cast
+from uuid import UUID, uuid4
+
+from test_analytics import PEILDATUM, _invoer, _met_verkoop, _verkoop
+
+from aimm.analytics._run_input import document_van
+from aimm.analytics.run_contracts import Document, Run
+from aimm.analytics.run_output import bereken_run
+from aimm.application.rapport_schema import Rapportinvoer
+from aimm.equity_intelligence.contracts import Aanbeveling, Bronvermelding, Onderbouwingsregel
+from aimm.evidence.contracts import (
+    Citation,
+    DocumentOrigin,
+    ReportingPeriod,
+    Snapshot,
+    SnapshotSource,
+    SnapshotValue,
+)
+from aimm.evidence.contracts import Document as EvidenceDocument
+from aimm.securities.contracts import Security
+
+D = Decimal
+KOERSDATUM = date(PEILDATUM.jaar, PEILDATUM.maand, PEILDATUM.dag)
+
+
+def _bron(bedrag: object) -> Document:
+    return {
+        "periode": "2026",
+        "bron": ["Proefbron"],
+        "grondslag": "aangekondigd",
+        "valuta": "EUR",
+        "peildatum": KOERSDATUM.isoformat(),
+        "bedrag": cast(Decimal, bedrag),
+    }
+
+
+def run_document(
+    *,
+    verkoop: str = "110",
+    houdgrens: str = ".05",
+    uitgifte: int = 0,
+    q: str = ".10",
+    lacunes: tuple[str, ...] = (),
+) -> Document:
+    invoer = replace(
+        _met_verkoop(_invoer(), _verkoop(verkoop)), p0=D(100), q=D(q), beslissende_lacunes=lacunes
+    )
+    uitgiftebron = _bron(uitgifte)
+    gevoeligheid: Document = {
+        "naam": "Hogere koopnorm",
+        "wijzigingen": {"q": D(".2")},
+    }
+    blokkade: Document = {
+        "naam": "Financiering",
+        "wijzigingen": {"beslissende_lacunes": ["Financiering niet vastgesteld."]},
+    }
+    opgelost: Document = {
+        "waarden": {**document_van(invoer), "houdgrens": D(houdgrens)},
+        "snapshot_peildatum": KOERSDATUM.isoformat(),
+        "herkomst": {
+            "p0": {"valuta": "EUR"},
+            "gevoeligheden[0]": {"reden": "Proef"},
+            "gevoeligheden[1]": {"reden": "Proef"},
+        },
+        "aanvullend": {
+            "historie": [],
+            "gevoeligheden": [gevoeligheid, blokkade],
+            "uitkeringen": {
+                "dividend": _bron(3),
+                "inkoop": _bron(500),
+                "uitgifte": uitgiftebron,
+                "beurswaarde": {
+                    "bedrag": 10000,
+                    "valuta": "EUR",
+                    "bron": ["Proefbron beurswaarde"],
+                    "peildatum": KOERSDATUM.isoformat(),
+                },
+            },
+        },
+    }
+    return bereken_run(invoer, opgelost) | {"_opgelost": opgelost}
+
+
+def rapportinvoer(
+    uitvoer: Document | None = None, *, uitkomst: str = "HOUDEN", these: str = "Proefthese."
+) -> Rapportinvoer:
+    uitvoer = dict(uitvoer or run_document())
+    opgelost = cast(Document, uitvoer.pop("_opgelost"))
+    effect = uuid4()
+    run = Run(
+        uuid4(), effect, uuid4(), None, {}, opgelost, uitvoer, 5, "3.0", "", datetime.now(UTC)
+    )
+    periode = ReportingPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31))
+    snapshot = Snapshot(
+        uuid4(),
+        uuid4(),
+        KOERSDATUM,
+        1,
+        datetime.now(UTC),
+        (
+            SnapshotValue(
+                "netto_omzet",
+                periode,
+                None,
+                D("1000"),
+                "bedrag",
+                "EUR",
+                "bevestigd",
+                (SnapshotSource("esef", "filing 2025", "ifrs:Revenue", D("1000")),),
+                False,
+            ),
+        ),
+        cast(Any, None),
+    )
+    upload, publicatie = uuid4(), uuid4()
+    documenten = {
+        upload: EvidenceDocument(
+            upload,
+            effect,
+            "notitie.txt",
+            "text/plain",
+            10,
+            "a" * 64,
+            datetime.now(UTC),
+            "overig",
+            None,
+        ),
+        publicatie: EvidenceDocument(
+            publicatie,
+            effect,
+            "publicatie.html",
+            "text/html",
+            10,
+            "b" * 64,
+            datetime.now(UTC),
+            "overig",
+            None,
+            origins=(
+                DocumentOrigin(
+                    "https://voorbeeld.invalid/p",
+                    "https://voorbeeld.invalid/p",
+                    datetime.now(UTC),
+                    "Publicatie",
+                    date(2026, 11, 24),
+                ),
+            ),
+        ),
+    }
+    citaten = {}
+    for document_id, positie in ((upload, 2), (publicatie, 1)):
+        citaat = Citation(
+            uuid4(),
+            document_id,
+            positie,
+            uuid4(),
+            f"passage {positie}",
+            "Tekst.",
+            datetime.now(UTC),
+        )
+        citaten[citaat.id] = citaat
+    bronnen = tuple(Bronvermelding(c.document_id, c.position, c.id) for c in citaten.values())
+    aanbeveling = Aanbeveling(
+        cast(Any, uitkomst),
+        these,
+        ("Aanname",),
+        "Tegenbewijs",
+        "Proef",
+        uuid4(),
+        datetime(2026, 11, 24, 9, tzinfo=UTC),
+        (Onderbouwingsregel("risico", "Prijsdruk houdt aan.", bronnen),),
+    )
+    security = Security(
+        effect, "Proef NV", "PRF", "XAMS", "EUR", False, uuid4(), "Proef NV", None, None, ()
+    )
+    return Rapportinvoer(security, run, snapshot, aanbeveling, citaten, documenten)
+
+
+__all__ = ("UUID", "rapportinvoer", "run_document")

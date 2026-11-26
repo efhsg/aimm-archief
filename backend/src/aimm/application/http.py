@@ -43,7 +43,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from aimm.analytics.run_contracts import Beslisprofiel
-from aimm.application import analysis_decisions, analysis_read, use_cases
+from aimm.application import analysis_decisions, analysis_read, rapport, use_cases
 from aimm.application.auth import issue_session_token, key_matches, session_token_valid
 from aimm.application.bootstrap import Runtime, eodhd_client, instrument_search
 from aimm.application.config import (
@@ -2513,6 +2513,31 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
             return analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
         except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
             raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
+
+    @router.get(
+        "/{run_id}/rapport.pdf",
+        response_class=Response,
+        responses={
+            200: {"content": {"application/pdf": {}}, "description": "Het vijfpagina-rapport"},
+            409: {"description": "Geen rapport; `detail` noemt de oorzaak"},
+        },
+    )
+    def get_report(security_id: UUID, run_id: UUID) -> Response:
+        """Het vijfpagina-rapport van deze analyse als PDF. Leest alleen, zonder netwerk."""
+        try:
+            pdf = rapport.rapport_pdf(runtime.dossier, security_id, run_id)
+        except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
+            raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
+        except rapport.RapportGeweigerdError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from None
+        return Response(
+            pdf,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="rapport-{run_id}.pdf"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @router.post(
         "/{run_id}/decisions",

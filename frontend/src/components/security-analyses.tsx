@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { conceptName } from "@/components/dossier-overview";
 import { Badge, Empty, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
 import type { components } from "@/generated/api";
-import { ApiError, errorMessage, getAnalysis, isUnauthorized, listAnalyses, saveDecision, type Analysis, type AnalysisSummary, type Decision, type DecisionInput } from "@/lib/api-client";
+import { ApiError, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, saveDecision, type Analysis, type AnalysisSummary, type Decision, type DecisionInput } from "@/lib/api-client";
 
 type Value = components["schemas"]["JsonValue"];
 type Path = components["schemas"]["Aannamepad"];
@@ -394,6 +394,51 @@ function AnalysisDecisions({ run, securityId, onLocked, onSaved }: {
   </>;
 }
 
+function ReportDownload({ run, securityId, onLocked }: { run: Analysis; securityId: string; onLocked: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [downloaded, setDownloaded] = useState<string | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function download() {
+    if (busy) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setFailure(null);
+    try {
+      const pdf = await getAnalysisReport(securityId, run.samenvatting.id, controller.signal);
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `rapport-analyse-${run.samenvatting.nummer}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setDownloaded(new Date().toISOString());
+    } catch (error: unknown) {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setFailure(errorMessage(error));
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return <section className="analysis-section">
+    <div className="card-h"><h3>Rapport</h3></div>
+    <div className="card-b">
+      <p>Het vijfpagina-rapport van deze analyse met de nieuwste aanbeveling, als PDF.</p>
+      <button type="button" className="btn-primary" disabled={busy} onClick={() => void download()}>
+        {busy ? "Bezig…" : "Rapport"}
+      </button>
+      {downloaded && <StatusLine>Rapport gedownload · {formatDateTime(downloaded)}</StatusLine>}
+      {failure && <p role="alert">Geen rapport: {failure}</p>}
+    </div>
+  </section>;
+}
+
 function AnalysisDetail({ run, parent, reselection, securityId, onLocked, onSaved }: {
   run: Analysis; parent?: AnalysisSummary; reselection: number; securityId: string;
   onLocked: () => void; onSaved: (decision: Decision) => void;
@@ -450,6 +495,7 @@ function AnalysisDetail({ run, parent, reselection, securityId, onLocked, onSave
       </dl>
       <Sensitivities run={run} />
     </section>
+    <ReportDownload run={run} securityId={securityId} onLocked={onLocked} />
     <AnalysisDecisions run={run} securityId={securityId} onLocked={onLocked} onSaved={onSaved} />
     {run.ouder_id && <Variant run={run} parentId={run.ouder_id} money={money} oldMoney={amount(parent?.valuta ?? null)} />}
     <Scenarios run={run} money={money} />

@@ -633,6 +633,157 @@ PY
     expect "Netto uitkeringsrendement"
     say "Ahold met uitgifte en gevoeligheden: $origin/aandelen/$security_id#analyse/$uitkering_run"
     say "$(grep '^Netto uitkeringsrendement' "$out")"
+
+    begin "R2: run met lagere verkoopwaardering als derde gevoeligheid"
+    db_sql "SELECT resolved_input->'waarden'->'scenarios' FROM analytics.runs WHERE id = '$uitkering_run'"
+    cp "$out" "$scratch/r2-scenarios.json"
+    python3 - "$scratch/ahold-uitkeringen.json" "$scratch/r2-scenarios.json" "$scratch/uitkering-run.json" <<'PY' >"$scratch/ahold-r2.json"
+import json, sys
+from decimal import Decimal
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand)
+with open(sys.argv[2]) as bestand:
+    scenarios = json.loads(bestand.read().strip())
+with open(sys.argv[3]) as bestand:
+    p0 = Decimal(json.load(bestand)["samenvatting"]["p0"])
+verkoop = str((p0 * Decimal("0.8")).quantize(Decimal("0.01")))
+for scenario in scenarios:
+    scenario["verkoopaanname"] = {"naam": "Lagere verkoopwaardering", "bedrag_per_aandeel": verkoop}
+aannames["gevoeligheden"].append({
+    "waarde": {"naam": "Lagere verkoopwaardering", "wijzigingen": {"scenarios": scenarios}},
+    "reden": "Proefinvoer acceptatie R2: verkoop op H tegen 80% van P0 in elk scenario."})
+print(json.dumps(aannames))
+PY
+    must analyse_stdin "$scratch/ahold-r2.json" run --effect "$security_id" --snapshot "$snapshot_id"
+    r2_run=$(awk '/^Run / {print $2}' "$out")
+
+    begin "R2: twee proefdocumenten, twee onderbouwde adviezen en een later snapshot"
+    cat >"$scratch/r2-voorbereiding.py" <<'PY'
+import json, sys
+from datetime import UTC, date, datetime
+from uuid import UUID
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.contracts import ChoiceInput, DocumentUpload, ObservationInput, WebPage
+
+effect = UUID(sys.argv[1])
+runtime = Runtime(load_settings())
+nu = lambda: datetime.now(UTC)
+HTML = (b"<html><head><title>Proefpublicatie acceptatie R2</title>"
+        b"<meta property='article:published_time' content='2026-11-24T08:00:00Z'></head><body>"
+        b"<p>Proefpublicatie acceptatie R2: aanhoudende prijsdruk in de Amerikaanse winkels.</p>"
+        b"<p>Proefpublicatie acceptatie R2: herstel pas na de integratie van Tesco.</p>"
+        b"</body></html>")
+
+class ProefWeb:
+    def fetch(self, url: str) -> WebPage:
+        return WebPage(url, url, "text/html", "utf-8", HTML, nu())
+
+def uitlezen(document_id: UUID) -> None:
+    start = use_cases.start_extraction(runtime.evidence, effect, document_id, nu())
+    gelezen = use_cases.run_extraction(runtime.evidence, runtime.document_reader, effect,
+                                       document_id, start.run_id, nu)
+    assert gelezen is not None and gelezen.status == "gereed", gelezen
+
+try:
+    publicatie = use_cases.add_document_from_url(
+        runtime.securities, runtime.evidence, runtime.document_storage,
+        runtime.document_file_lock, ProefWeb(), effect,
+        "https://proef.aimm.invalid/acceptatie-r2", "overig",
+        "Proefpublicatie acceptatie R2", nu()).document
+    upload = use_cases.add_document(
+        runtime.securities, runtime.evidence, runtime.document_storage,
+        runtime.document_file_lock, effect,
+        DocumentUpload("proef-r2-notitie.txt", "text/plain",
+                       "Proefnotitie acceptatie R2, zonder datum.\n\n"
+                       "Netto-omzet 2025 volgens de proefnotitie: 1.000.\n".encode(),
+                       "overig", "Proefupload zonder URL"), nu()).document
+    for document in (publicatie, upload):
+        uitlezen(document.id)
+    # Een later snapshot met een andere waarde en bron voor de netto-omzet 2025.
+    use_cases.record_observation(runtime.securities, runtime.evidence, effect,
+        ObservationInput("netto_omzet", "2025", "1000", "EUR", upload.id, 2,
+                         "Proefwaarneming acceptatie R2"), nu())
+    print(json.dumps({"publicatie": str(publicatie.id), "upload": str(upload.id)}))
+finally:
+    runtime.dispose()
+PY
+    must dc exec -T api python -c "$(cat "$scratch/r2-voorbereiding.py")" "$security_id"
+    tail -n 1 "$out" >"$scratch/r2-documenten.json"
+    r2_advies() {
+        python3 - "$scratch/r2-documenten.json" "$1" <<'PY' >"$scratch/r2-advies-$1.json"
+import json, sys
+documenten = json.load(open(sys.argv[1]))
+pub, upload = documenten["publicatie"], documenten["upload"]
+if sys.argv[2] == "oud":
+    advies = {"uitkomst": "KOPEN", "these": "Proef: kopen; de modelzone is KOPEN.",
+              "onderbouwing": {"kans": {"tekst": "Proef: de proefnotitie ondersteunt de omzet.",
+                  "bronnen": [{"document_id": upload, "positie": 1}]}}}
+else:
+    advies = {"uitkomst": "HOUDEN",
+              "these": "Proef: houden; de publicatie van 24 november meldt aanhoudende prijsdruk.",
+              "onderbouwing": {"risico": {
+                  "tekst": "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie.",
+                  "bronnen": [{"document_id": pub, "positie": 1},
+                              {"document_id": upload, "positie": 2}]}}}
+advies |= {"dragende_aannames": ["Gewogen IRR uit de run boven q"],
+           "tegenbewijs": "Herstel van de Amerikaanse marge ontkracht de these.",
+           "auteur": "AIMM-acceptatie R2"}
+print(json.dumps(advies))
+PY
+        dc exec -T api aimm aanbeveling vastleggen "$r2_run" <"$scratch/r2-advies-$1.json"
+    }
+    must r2_advies oud
+    must r2_advies nieuw
+    must call_api "$security_id" snapshot
+    later_snapshot=$(cat "$out")
+    [ "$later_snapshot" != "$snapshot_id" ] || fail "het latere snapshot is gelijk aan dat van de run"
+
+    begin "R2: rapport downloaden en per pagina toetsen"
+    rapport_pdf() {
+        dc exec -T api python -c '
+import os, sys, urllib.request
+req = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] +
+    "/analyses/" + sys.argv[2] + "/rapport.pdf",
+    headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
+with urllib.request.urlopen(req, timeout=180) as answer:
+    assert answer.headers["Content-Type"] == "application/pdf"
+    sys.stdout.buffer.write(answer.read())
+' "$1" "$2" >"$3"
+    }
+    rapport_pdf "$security_id" "$r2_run" "$scratch/r2-rapport.pdf" || fail "rapport niet gedownload"
+    dc exec -T api pdftotext -layout - - <"$scratch/r2-rapport.pdf" >"$scratch/r2-rapport.txt" \
+        || fail "pdftotext faalde"
+    must call_api "$security_id" analyse "$r2_run"
+    cp "$out" "$scratch/r2-run.json"
+    cat >"$scratch/r2-controle.py" <<'PY'
+import json, sys
+from decimal import ROUND_HALF_UP, Decimal
+paginas = open(sys.argv[1]).read().split("\f")[:-1]
+analyse = json.load(open(sys.argv[2]))
+assert len(paginas) == 5, len(paginas)
+p1, p3, p5 = paginas[0], paginas[2], paginas[4]
+def euro(waarde):
+    tekst = f"{Decimal(waarde).quantize(Decimal('.01'), ROUND_HALF_UP):,.2f}"
+    return tekst.replace(",", " ").replace(".", ",").replace(" ", ".")
+def pct(waarde):
+    return f"{(Decimal(waarde) * 100).quantize(Decimal('.1'), ROUND_HALF_UP)}".replace(".", ",") + "%"
+s = analyse["samenvatting"]
+for tekst in ("feit", "model", "oordeel", "positie onbekend", "HOUDEN", "KOPEN",
+              euro(s["p0"]), euro(s["koopgrens"]["waarde"]), pct(s["irr"]["waarde"]),
+              "Netto uitkeringsrendement", pct(analyse["uitkeringsrendement"]["totaal"]["waarde"]),
+              "Lagere verkoopwaardering", "Financiering Tesco-overname",
+              "Operationele kasstroom min investeringen plus netto schuldopname."):
+    assert tekst in " ".join(p1.split()), ("p. 1", tekst)
+assert "modelzone" in p3.lower() and "advies" not in p3.lower(), "p. 3"
+for tekst in ("proef-r2-notitie.txt", "publicatiedatum onbekend", "passage 2", "24 nov 2026"):
+    assert tekst in " ".join(p5.split()), ("p. 5", tekst)
+print("RAPPORT GETOETST", s["id"])
+PY
+    must python3 "$scratch/r2-controle.py" "$scratch/r2-rapport.txt" "$scratch/r2-run.json"
+    expect "RAPPORT GETOETST"
+    say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"
 fi
 
 begin "Advies bij de Ahold-ouderrun en margevariant"

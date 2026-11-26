@@ -584,6 +584,20 @@ class DocumentPassage:
 
 
 @dataclass(frozen=True, slots=True)
+class Citation:
+    """Een geciteerde pagina of passage, onveranderlijk vastgelegd: de tekst en vindplaats
+    (`location`, bijvoorbeeld "pagina 3") uit één extractierevisie (`extraction_run`)."""
+
+    id: UUID
+    document_id: UUID
+    position: int
+    extraction_run: UUID
+    location: str
+    text: str
+    cited_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class ExtractedText:
     """Uitkomst van een extractor: de tekst per pagina of passage, of de reden van falen."""
 
@@ -888,6 +902,11 @@ class DocumentFileUnavailableError(Exception):
 
 class PassageNotFoundError(Exception):
     """Geen pagina of passage met dit nummer bij dit document."""
+
+
+class InvalidCitationError(ValueError):
+    """Het document kan nu niet geciteerd worden; de melding zegt waarom. Er is niets
+    vastgelegd."""
 
 
 # --- Zoeken in uitgelezen tekst (F2.8 zoeken) -------------------------------------------

@@ -119,6 +119,7 @@ from aimm.evidence.contracts import (
     CapitalAction,
     Choice,
     ChoiceInput,
+    Citation,
     ClosingPrice,
     CombinationKey,
     CompletenessInput,
@@ -168,6 +169,7 @@ from aimm.evidence.contracts import (
     ImportTarget,
     InstrumentMatch,
     InvalidChoiceError,
+    InvalidCitationError,
     InvalidDeliveryError,
     InvalidDocumentError,
     InvalidFiscalPeriodError,
@@ -469,7 +471,19 @@ class _EvidenceStore(Protocol):
         ...
 
     def document_referenced(self, document_id: UUID) -> bool:
-        """Verwijst een handmatige waarneming, ook een ingetrokken, naar dit document?"""
+        """Verwijst een handmatige waarneming (ook een ingetrokken) of een citaat naar dit
+        document?"""
+        ...
+
+    def add_citation(
+        self, citation_id: UUID, document_id: UUID, position: int, now: datetime
+    ) -> Citation | None:
+        """Leg tekst en vindplaats van de pagina of passage vast uit de extractie `gereed`, met
+        haar run als revisie, in één opdracht; None (en niets vastgelegd) als die er niet is."""
+        ...
+
+    def citations(self, citation_ids: tuple[UUID, ...]) -> list[Citation]:
+        """De citaten met deze ID's, in willekeurige volgorde."""
         ...
 
     def withdraw_document(self, document_id: UUID) -> None:
@@ -2721,6 +2735,29 @@ class Evidence:
         if passage is None:
             raise PassageNotFoundError
         return passage
+
+    def cite(self, security_id: UUID, document_id: UUID, position: int, now: datetime) -> Citation:
+        """Leg een pagina of passage van een document van dit aandeel onveranderlijk vast, in de
+        transactie van de aanroeper: tekst, vindplaats en extractierevisie komen uit één
+        opdracht. Het document blijft gedeeld vergrendeld tot de commit, net als bij een
+        waarneming, zodat een gelijktijdige verwijdering het citaat ziet en intrekt; is het
+        document eerst gewist, dan geeft dit niet-gevonden. Een ingetrokken document of een
+        extractie die niet `gereed` is, geeft InvalidCitationError."""
+        document = self._store.lock_document(security_id, document_id, exclusive=False)
+        if document is None:
+            raise DocumentNotFoundError
+        if document.withdrawn_at is not None:
+            raise InvalidCitationError(f"Document {document.filename} is ingetrokken")
+        if document.extraction is None or document.extraction.status != "gereed":
+            raise InvalidCitationError(f"Document {document.filename} is niet uitgelezen")
+        citation = self._store.add_citation(uuid4(), document_id, position, now)
+        if citation is None:
+            raise PassageNotFoundError
+        return citation
+
+    def citations(self, citation_ids: tuple[UUID, ...]) -> dict[UUID, Citation]:
+        """De vastgelegde citaten per ID; alleen lezen."""
+        return {c.id: c for c in self._store.citations(citation_ids)}
 
     def search_passages(self, security_id: UUID, raw_term: str) -> PassageSearch:
         """Zoek in de uitgelezen tekst van de documenten van dit aandeel (F2.8 zoeken); een

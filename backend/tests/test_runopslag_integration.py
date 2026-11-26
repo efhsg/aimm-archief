@@ -1098,7 +1098,12 @@ def test_advies_en_beslissing_per_run(  # noqa: PLR0913, PLR0915, PLR0917 — tr
     assert advies(ouder, these="Regel\nmet stuurteken")[0] == 1
     a_id = _geslaagd(advies(ouder, uitkomst="KOPEN")).split()[1]
     a = detail()["aanbevelingen"][0]
-    assert a == _ADVIES | {"uitkomst": "KOPEN", "id": a_id, "tijdstip": a["tijdstip"]}
+    assert a == _ADVIES | {
+        "uitkomst": "KOPEN",
+        "id": a_id,
+        "tijdstip": a["tijdstip"],
+        "onderbouwing": [],
+    }
     eerste = besluit(besluitpad, "KOPEN", "Op de koopgrens", a_id)
     b_id = _geslaagd(advies(ouder, these="Herziene aanhoudthese.")).split()[1]
     tweede = besluit(besluitpad, "NIET KOPEN", "Ik wacht op nieuwe cijfers", b_id)

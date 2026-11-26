@@ -1,0 +1,1243 @@
+# ruff: noqa: RUF001 — Nederlandse typografie (maalteken, kastlijn) in rapportteksten
+"""Vertaal de publieke contracten naar schema 8 van de rapportmodule (R2, Resultaat 3).
+
+Eén pad: `schema8`. Elke financiële waarde komt uit de opgeslagen run (rekenversie 5) of uit
+het snapshot van de run; hier wordt niets nagerekend. Wel: weergaveafronding, teksten,
+lacunes ('[ontbreekt: …]'), opgeslagen statussen met hun redenen en de bronregistratie.
+Een ontbrekend of ongeldig verplicht veld geeft ValueError met de oorzaak.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from aimm.analytics.run_contracts import Document, Json, Run
+from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
+from aimm.evidence.contracts import Citation, Snapshot, SnapshotValue
+from aimm.evidence.contracts import Document as EvidenceDocument
+from aimm.securities.contracts import Security
+
+type Data = dict[str, Any]
+
+FCFE_DEFINITIE = "Operationele kasstroom min investeringen plus netto schuldopname."
+_MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
+_ROLLEN = {
+    "negatief": "Negatief",
+    "bescheiden tegenvaller": "Tegenvaller",
+    "basis": "Basis",
+    "positief": "Positief",
+}
+_SKILLROL = {
+    "negatief": "negatief",
+    "bescheiden tegenvaller": "tegenvaller",
+    "basis": "basis",
+    "positief": "positief",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Rapportinvoer:
+    security: Security
+    run: Run
+    snapshot: Snapshot
+    aanbeveling: Aanbeveling
+    citaten: dict[UUID, Citation]
+    documenten: dict[UUID, EvidenceDocument]
+
+
+def ontbreekt(reden: str) -> str:
+    return f"[ontbreekt: {reden}]"
+
+
+def _object(waarde: Json, pad: str) -> Document:
+    if not isinstance(waarde, dict):
+        raise ValueError(f"{pad} ontbreekt in de run")
+    return waarde
+
+
+def _lijst(waarde: Json, pad: str) -> list[Json]:
+    if not isinstance(waarde, list):
+        raise ValueError(f"{pad} ontbreekt in de run")
+    return waarde
+
+
+def getal(waarde: Json) -> float | None:
+    """Een opgeslagen Decimal als float voor de geometrie; None blijft None."""
+    if waarde is None:
+        return None
+    if isinstance(waarde, bool) or not isinstance(waarde, int | Decimal | str):
+        raise ValueError(f"Ongeldig getal in de run: {waarde!r}")
+    return float(Decimal(waarde))
+
+
+@dataclass(frozen=True, slots=True)
+class Maat:
+    """Een opgeslagen maat: waarde alleen bij status bruikbaar of conditioneel, anders de
+    status met haar redenen."""
+
+    waarde: float | None
+    status: str
+    redenen: tuple[str, ...]
+
+    @property
+    def bruikbaar(self) -> bool:
+        return self.waarde is not None and self.status == "bruikbaar"
+
+    def reden(self) -> str:
+        redenen = " ".join(self.redenen)
+        return self.status + (": " + redenen if redenen else "")
+
+    def kort(self) -> str:
+        """Status met de eerste reden, voor een smal vak; het aantal overige redenen erbij."""
+        if not self.redenen:
+            return self.status
+        rest = f" (+{len(self.redenen) - 1})" if len(self.redenen) > 1 else ""
+        return f"{self.status}: {self.redenen[0]}{rest}"
+
+
+def maat(document: Json, pad: str) -> Maat:
+    gegevens = _object(document, pad)
+    status = gegevens.get("status")
+    redenen = gegevens.get("redenen", [])
+    if not isinstance(status, str) or not isinstance(redenen, list):
+        raise ValueError(f"{pad} mist status of redenen")
+    return Maat(getal(gegevens.get("waarde")), status, tuple(str(r) for r in redenen))
+
+
+def statusmaat(document: Json, pad: str) -> Maat:
+    """Status en redenen van een maat met een tekstwaarde (zoals de modelzone)."""
+    gegevens = _object(document, pad)
+    return maat({**gegevens, "waarde": None}, pad)
+
+
+def datum_kort(dag: date, jaar: bool = True) -> str:
+    return f"{dag.day} {_MAANDEN[dag.month - 1]}" + (f" {dag.year}" if jaar else "")
+
+
+def procent(waarde: float, decimalen: int = 1) -> str:
+    tekst = f"{waarde * 100:.{decimalen}f}".replace(".", ",").replace("-", "\N{MINUS SIGN}")
+    return tekst + "%"
+
+
+@dataclass(slots=True)
+class Bronnen:
+    """Bronregister van het rapport: elke bron krijgt één nummer, in volgorde van gebruik."""
+
+    rijen: list[Data] = field(default_factory=list)
+    _sleutels: dict[tuple[str, ...], int] = field(default_factory=dict)
+
+    def nummer(self, sleutel: tuple[str, ...], bron: Data) -> int:
+        if sleutel not in self._sleutels:
+            nummer = len(self.rijen) + 1
+            self._sleutels[sleutel] = nummer
+            self.rijen.append({"id": nummer, **bron})
+        return self._sleutels[sleutel]
+
+    def snapshotwaarde(self, waarde: SnapshotValue, snapshot: Snapshot) -> list[int]:
+        """De Evidence-herkomst van een snapshotwaarde: per bronwaarde de bron en vindplaats."""
+        nummers: list[int] = []
+        for bron in waarde.sources:
+            soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron.source]
+            dag = bron.on_date or (waarde.period.end if waarde.period else waarde.on_date)
+            nummers.append(
+                self.nummer(
+                    ("snapshot", bron.source, bron.origin),
+                    {
+                        "title": f"{soort} · {bron.origin}",
+                        "short_title": soort,
+                        "kind": "snapshot",
+                        "url": None,
+                        "date": None if dag is None else dag.isoformat(),
+                        "location": bron.source_path,
+                        "detail": f"snapshot {snapshot.reference_date.isoformat()} · "
+                        f"herkomst {waarde.origin}",
+                    },
+                )
+            )
+        return sorted(set(nummers))
+
+    def citaat(self, citaat: Citation, document: EvidenceDocument | None) -> int:
+        """Een vastgelegd citaat: document, vindplaats, revisie en publicatiedatum."""
+        herkomst = document.origins[0] if document and document.origins else None
+        gepubliceerd = herkomst.published_on if herkomst else None
+        naam = document.filename if document else str(citaat.document_id)
+        return self.nummer(
+            ("citaat", str(citaat.document_id), str(citaat.position), str(citaat.extraction_run)),
+            {
+                "title": naam,
+                "short_title": naam,
+                "kind": "document",
+                "url": herkomst.final_url if herkomst else None,
+                "date": None if gepubliceerd is None else gepubliceerd.isoformat(),
+                "location": citaat.location,
+                "detail": f"revisie {str(citaat.extraction_run)[:8]}",
+            },
+        )
+
+    def analist(self, bron: Json) -> list[int]:
+        """Bronnen uit het aannamebestand van de run (analistinvoer)."""
+        items = bron if isinstance(bron, list) else [] if bron is None else [bron]
+        return [
+            self.nummer(
+                ("analist", str(item)),
+                {
+                    "title": f"Aannamebestand · {item}",
+                    "short_title": "Aannamebestand",
+                    "kind": "analist",
+                    "url": None,
+                    "date": None,
+                    "location": None,
+                    "detail": "analistinvoer bij de run",
+                },
+            )
+            for item in items
+        ]
+
+
+def onderbouwingstekst(regel: Onderbouwingsregel, invoer: Rapportinvoer, bronnen: Bronnen) -> Data:
+    """Een oordeeltekst (O) met de bronnummers van haar vastgelegde vindplaatsen."""
+    nummers = [
+        bronnen.citaat(invoer.citaten[b.citaat_id], invoer.documenten.get(b.document_id))
+        for b in regel.bronnen
+        if b.citaat_id in invoer.citaten
+    ]
+    if len(nummers) != len(regel.bronnen):
+        raise ValueError(f"Een citaat van de onderbouwing ({regel.veld}) ontbreekt in Evidence")
+    return {"label": "O", "text": regel.tekst, "source_refs": sorted(set(nummers))}
+
+
+# ---------------------------------------------------------------------------- context
+
+
+@dataclass(slots=True)
+class _Context:
+    """De gelezen invoer met de veelgebruikte opgeslagen waarden van de run."""
+
+    invoer: Rapportinvoer
+    bronnen: Bronnen
+    uitvoer: Document
+    waarden: Document
+    herkomst: Document
+    p0: float
+    koersdatum: date
+    valuta: str
+    q: float
+    houdgrens: float | None
+    h: int
+    advies: str
+    modelzone: Maat
+    irr: Maat
+    koopgrens: Maat
+    houdprijs: Maat
+    positielimiet: Maat
+    oordelen: dict[str, Data]
+
+    def scenarios(self) -> list[Document]:
+        return [_object(s, "scenarios[]") for s in _lijst(self.uitvoer["scenarios"], "scenarios")]
+
+    def geld(self, waarde: float, decimalen: int = 2) -> str:
+        teken = {"EUR": "€", "USD": "$", "GBP": "£"}.get(self.valuta, self.valuta + " ")
+        tekst = f"{abs(waarde):,.{decimalen}f}".replace(",", " ").replace(".", ",")
+        tekst = tekst.replace(" ", ".")
+        return ("\N{MINUS SIGN}" if waarde < 0 else "") + teken + tekst
+
+
+def _koersdatum(waarden: Document) -> date:
+    dag = _object(waarden.get("peildatum"), "peildatum")
+    return date(*(int(getal(dag[veld]) or 0) for veld in ("jaar", "maand", "dag")))
+
+
+def _context(invoer: Rapportinvoer) -> _Context:
+    run = invoer.run
+    uitvoer = run.uitvoer
+    waarden = _object(run.opgeloste_invoer.get("waarden"), "waarden")
+    herkomst = _object(run.opgeloste_invoer.get("herkomst"), "herkomst")
+    p0 = getal(waarden.get("p0"))
+    q = getal(waarden.get("q"))
+    h = getal(waarden.get("h"))
+    if p0 is None or p0 <= 0 or q is None or h is None:
+        raise ValueError("P0, q of H ontbreekt in de run")
+    p0_bron = _object(herkomst.get("p0", {}), "herkomst.p0")
+    valuta = p0_bron.get("valuta")
+    bronnen = Bronnen()
+    oordelen: dict[str, Data] = {
+        regel.veld: onderbouwingstekst(regel, invoer, bronnen)
+        for regel in invoer.aanbeveling.onderbouwing
+    }
+    gewogen = _object(uitvoer.get("gewogen"), "gewogen")
+    return _Context(
+        invoer=invoer,
+        bronnen=bronnen,
+        uitvoer=uitvoer,
+        waarden=waarden,
+        herkomst=herkomst,
+        p0=p0,
+        koersdatum=_koersdatum(waarden),
+        valuta=valuta if isinstance(valuta, str) else invoer.security.currency,
+        q=q,
+        houdgrens=maat(uitvoer.get("houdgrens"), "houdgrens").waarde,
+        h=int(h),
+        advies=invoer.aanbeveling.uitkomst,
+        modelzone=statusmaat(uitvoer.get("modelzone"), "modelzone"),
+        irr=maat(gewogen.get("irr"), "gewogen.irr"),
+        koopgrens=maat(gewogen.get("koopgrens"), "gewogen.koopgrens"),
+        houdprijs=maat(uitvoer.get("houdprijs"), "houdprijs"),
+        positielimiet=maat(uitvoer.get("positielimiet"), "positielimiet"),
+        oordelen=oordelen,
+    )
+
+
+def _zone_tekst(zone: Maat) -> str:
+    if zone.status == "bruikbaar" and zone.waarde is None:
+        return "onbekend"
+    return zone.reden()
+
+
+def _zonelabel(document: Json) -> str | None:
+    zone = _object(document, "modelzone")
+    waarde = zone.get("waarde")
+    return waarde if isinstance(waarde, str) else None
+
+
+def _maattekst(m: Maat, opmaak: str) -> str:
+    """Een waarde in weergaveprecisie, of de opgeslagen status met reden."""
+    if m.waarde is None:
+        return m.reden()
+    tekst = opmaak.format(m.waarde).replace(".", ",")
+    return tekst if m.status == "bruikbaar" else f"{tekst} ({m.reden()})"
+
+
+def _of_ontbreekt(m: Maat, veld: str, opmaak: str, *, kort: bool = False) -> str:
+    """Status en redenen van de run; ontbreken die, dan '[ontbreekt: veld]'."""
+    if m.waarde is None and not m.redenen:
+        return ontbreekt(veld)
+    if not m.bruikbaar:
+        # Geen getal bij een maat die niet bruikbaar is: alleen status en redenen.
+        return m.kort() if kort else m.reden()
+    return _maattekst(m, opmaak)
+
+
+# ------------------------------------------------------------------------ snapshot
+
+
+def _jaarwaarden(ctx: _Context, begrip: str) -> list[tuple[SnapshotValue, int]]:
+    """De boekjaarwaarden van één begrip uit het snapshot van de run, oudste eerst, met
+    hun bronnummers."""
+    snapshot = ctx.invoer.snapshot
+    rijen = [
+        w
+        for w in snapshot.values
+        if w.concept == begrip and w.period is not None and w.period.kind == "boekjaar"
+    ]
+    rijen.sort(key=lambda w: w.period.end if w.period else date.min)
+    return [(w, (ctx.bronnen.snapshotwaarde(w, snapshot) or [0])[0]) for w in rijen]
+
+
+def _standen(ctx: _Context, begrip: str) -> list[SnapshotValue]:
+    snapshot = ctx.invoer.snapshot
+    rijen = [w for w in snapshot.values if w.concept == begrip]
+    rijen.sort(key=lambda w: (w.period.end if w.period else w.on_date) or date.min)
+    return rijen
+
+
+def _schaal(waarden: list[float]) -> tuple[float, str]:
+    grootste = max((abs(w) for w in waarden), default=0)
+    for deler, naam in ((1e9, "mrd"), (1e6, "mln")):
+        if grootste >= deler:
+            return deler, naam
+    return 1.0, ""
+
+
+# ------------------------------------------------------------------------ pagina 1
+
+
+def _p0_bronnen(ctx: _Context) -> list[int]:
+    """De bron van P0: de snapshotwaarde op de koersdatum, anders de analistinvoer."""
+    for waarde in _standen(ctx, "slotkoers"):
+        if waarde.on_date == ctx.koersdatum and float(waarde.value) == ctx.p0:
+            return ctx.bronnen.snapshotwaarde(waarde, ctx.invoer.snapshot)
+    bron = _object(ctx.herkomst.get("p0", {}), "herkomst.p0")
+    return ctx.bronnen.analist(bron.get("reden") or "P0 uit het aannamebestand")
+
+
+def _uitkering(ctx: _Context) -> Data:
+    """Netto uitkeringsrendement uit `uitkeringsrendement` van de run, of status met reden."""
+    gegevens = _object(ctx.uitvoer.get("uitkeringsrendement"), "uitkeringsrendement")
+    totaal = maat(gegevens.get("totaal"), "uitkeringsrendement.totaal")
+    dividend = maat(gegevens.get("dividend"), "uitkeringsrendement.dividend")
+    netto = maat(gegevens.get("netto_inkooprendement"), "netto_inkooprendement")
+    refs: list[int] = []
+    for veld in ("dividend", "inkoop", "uitgifte", "beurswaarde"):
+        onderdeel = gegevens.get(veld)
+        if isinstance(onderdeel, dict):
+            refs += ctx.bronnen.analist(onderdeel.get("bron"))
+    if not totaal.bruikbaar or totaal.waarde is None:
+        return {"total": None, "reason": totaal.kort(), "source_refs": sorted(set(refs))}
+    totaaldoc = _object(gegevens["totaal"], "totaal")
+    return {
+        "total": totaal.waarde,
+        "total_label": procent(totaal.waarde),
+        "period": str(totaaldoc.get("periode")),
+        "basis": str(totaaldoc.get("grondslag")),
+        "dividend": dividend.waarde,
+        "dividend_reason": None if dividend.bruikbaar else dividend.kort(),
+        "buyback": netto.waarde,
+        "buyback_reason": None if netto.bruikbaar else netto.kort(),
+        "source_refs": sorted(set(refs)),
+    }
+
+
+def _gevoeligheden(ctx: _Context) -> list[Data]:
+    rijen = ctx.uitvoer.get("gevoeligheden")
+    if not isinstance(rijen, list):
+        return []
+    centraal = _zonelabel(ctx.uitvoer.get("modelzone"))
+    uitkomst: list[Data] = []
+    for rij in rijen:
+        gegevens = _object(rij, "gevoeligheden[]")
+        zone = _zonelabel(gegevens.get("modelzone"))
+        irr = maat(gegevens.get("irr"), "gevoeligheden[].irr")
+        zonemaat = statusmaat(gegevens.get("modelzone"), "gevoeligheden[].modelzone")
+        wijzigingen = _object(gegevens.get("wijzigingen", {}), "wijzigingen")
+        omslag = zone is not None and centraal is not None and zone != centraal
+        uitkomst.append(
+            {
+                "name": str(gegevens.get("naam")),
+                "assumption": ", ".join(sorted(wijzigingen)),
+                "irr": irr.waarde,
+                "irr_label": _maattekst(irr, "{:.1%}").replace(".", ","),
+                "zone": zone,
+                "zone_label": zone if zone is not None else _zone_tekst(zonemaat),
+                "flip": omslag,
+            }
+        )
+    return uitkomst
+
+
+def _geldmaat(ctx: _Context, m: Maat, veld: str) -> str:
+    if not m.bruikbaar or m.waarde is None:
+        return _of_ontbreekt(m, veld, "{}")
+    return ctx.geld(m.waarde)
+
+
+def _afstanden(afstanden: Document) -> str | None:
+    """De opgeslagen grensafstanden tot K(q) en K(houdgrens), op weergaveprecisie."""
+    delen = []
+    for veld, naam in (("koopgrens", "koopgrens"), ("houdprijs", "houdprijs")):
+        m = maat(afstanden.get(veld), f"grensafstanden.{veld}")
+        if m.bruikbaar and m.waarde is not None:
+            teken = "+" if m.waarde > 0 else ""
+            delen.append(f"{teken}{procent(m.waarde)} tot {naam}")
+    return " · ".join(delen) or None
+
+
+def _pagina1(ctx: _Context) -> Data:
+    run = ctx.uitvoer
+    methode = _object(run.get("methode"), "methode")
+    if methode.get("kasstroombasis") != "fcfe":
+        raise ValueError("kasstroombasis ontbreekt of is onbekend")
+    zone = _zonelabel(run.get("modelzone"))
+    aanbeveling = ctx.invoer.aanbeveling
+    afwijkend = zone is None or zone != ctx.advies
+    q_tekst = procent(ctx.q, 1).replace(",0%", "%")
+    h_tekst = "uit" if ctx.houdgrens is None else procent(ctx.houdgrens, 1).replace(",0%", "%")
+    irr_waarde = ctx.irr.waarde if ctx.irr.bruikbaar else None
+    marge = (
+        f"{(ctx.irr.waarde - ctx.q) * 100:+.1f}".replace(".", ",") + f" pp t.o.v. q {q_tekst}"
+        if irr_waarde is not None and ctx.irr.waarde is not None
+        else None
+    )
+    afstanden = _object(run.get("grensafstanden"), "grensafstanden")
+    koopafstand = maat(afstanden.get("koopgrens"), "grensafstanden.koopgrens")
+    stress = run.get("stress")
+    stressverlies = (
+        maat(_object(stress, "stress").get("verlies_p0"), "stress.verlies_p0")
+        if isinstance(stress, dict)
+        else None
+    )
+    scenarios = []
+    for scenario in ctx.scenarios():
+        horizon = _object(scenario.get("horizonrendement"), "horizonrendement")
+        irr = maat(horizon.get("irr"), "scenario.irr")
+        rol = str(scenario.get("rol"))
+        scenarios.append(
+            {
+                "kind": _SKILLROL.get(rol, "basis"),
+                "label": _ROLLEN.get(rol, rol),
+                "weight": getal(scenario.get("gewicht")),
+                "irr": irr.waarde,
+                "irr_label": _maattekst(irr, "{:.1%}").replace(".", ","),
+            }
+        )
+    historie = _object(run.get("historie"), "historie")
+    bij_p0 = _object(_object(historie.get("bij_p0"), "bij_p0").get("ev_ebitda"), "ev_ebitda")
+    ev_p0 = maat(bij_p0, "historie.bij_p0.ev_ebitda")
+    punten = []
+    for jaar in _lijst(historie.get("boekjaren", []), "boekjaren"):
+        gegevens = _object(jaar, "boekjaren[]")
+        ev = maat(_object(gegevens.get("multiples"), "multiples").get("ev_ebitda"), "ev_ebitda")
+        if ev.bruikbaar and ev.waarde is not None:
+            punten.append(
+                {"label": str(gegevens.get("jaar")), "value": ev.waarde, "kind": "history"}
+            )
+    if ev_p0.bruikbaar and ev_p0.waarde is not None:
+        punten.append({"label": "nu", "value": ev_p0.waarde, "kind": "current"})
+    omzet = _jaarwaarden(ctx, "netto_omzet")
+    if omzet:
+        laatste, nummer = omzet[-1]
+        deler, naam = _schaal([float(laatste.value)])
+        periode = laatste.period.label if laatste.period else ""
+        feit = (
+            f"Netto-omzet boekjaar {periode} (F): {float(laatste.value) / deler:.1f}".replace(
+                ".", ","
+            )
+            + f" {naam} {laatste.currency or ''} [{nummer}]"
+        )
+    else:
+        feit = "Netto-omzet (F): " + ontbreekt("kerncijfers")
+    p0_refs = _p0_bronnen(ctx)
+    these = {"label": "O", "text": aanbeveling.these, "source_refs": []}
+    return {
+        "cashflow_definition": FCFE_DEFINITIE,
+        "price": ctx.p0,
+        "price_label": ctx.geld(ctx.p0),
+        "price_refs": p0_refs,
+        "currency_code": ctx.valuta,
+        "required_return": ctx.q,
+        "hold_floor": ctx.houdgrens,
+        "current_position": None,
+        "horizon_label": f"{ctx.h} jaar",
+        "header_line": f"{ontbreekt('sector')} · horizon {ctx.h} jaar · q {q_tekst} · houdgrens "
+        f"{h_tekst} · positie onbekend",
+        "quote_note": f"koers {datum_kort(ctx.koersdatum)} · advies "
+        f"{datum_kort(aanbeveling.tijdstip.date())}",
+        "action_label": ctx.advies,
+        "formal_advice": ctx.advies,
+        "modelzone": zone,
+        "modelzone_label": zone if zone is not None else _zone_tekst(ctx.modelzone),
+        "advice_note": "Modelzone " + (zone or ctx.modelzone.status) + " (M)",
+        "deviates": afwijkend,
+        "these": these if afwijkend else None,
+        "tiles": [
+            {
+                "label": "Gewogen IRR",
+                "value": procent(irr_waarde) if irr_waarde is not None else None,
+                "status": _of_ontbreekt(ctx.irr, "gewogen IRR", "{}", kort=True),
+                "note": marge or "",
+            },
+            {
+                "label": "Koopgrens K(q)",
+                "value": ctx.geld(ctx.koopgrens.waarde)
+                if ctx.koopgrens.bruikbaar and ctx.koopgrens.waarde is not None
+                else None,
+                "status": _of_ontbreekt(ctx.koopgrens, "koopgrens", "{}", kort=True),
+                "note": (
+                    procent(koopafstand.waarde) + " t.o.v. koers"
+                    if koopafstand.bruikbaar and koopafstand.waarde is not None
+                    else ""
+                ),
+            },
+            {
+                "label": "Positielimiet",
+                "value": procent(ctx.positielimiet.waarde, 0)
+                if ctx.positielimiet.bruikbaar and ctx.positielimiet.waarde is not None
+                else None,
+                "status": _of_ontbreekt(ctx.positielimiet, "positielimiet", "{}", kort=True),
+                "note": (
+                    "stressverlies " + procent(stressverlies.waarde)
+                    if stressverlies is not None
+                    and stressverlies.bruikbaar
+                    and stressverlies.waarde is not None
+                    else ""
+                ),
+            },
+        ],
+        "limits": [
+            {"label": "Koopgrens K(q)", "text": _geldmaat(ctx, ctx.koopgrens, "koopgrens")},
+            {"label": "Houdprijs K(houdgrens)", "text": _geldmaat(ctx, ctx.houdprijs, "houdprijs")},
+            {
+                "label": "Positielimiet",
+                "text": _of_ontbreekt(ctx.positielimiet, "positielimiet", "{:.0%}"),
+            },
+            {
+                "label": "Stressverlies bij P0",
+                "text": _of_ontbreekt(stressverlies, "stressverlies", "{:.1%}")
+                if stressverlies is not None
+                else ontbreekt("stressverlies"),
+            },
+        ],
+        "zones": {
+            "distance_label": _afstanden(afstanden),
+            "buy": ctx.koopgrens.waarde if ctx.koopgrens.bruikbaar else None,
+            "sell": ctx.houdprijs.waarde if ctx.houdprijs.bruikbaar else None,
+            "equal": ctx.houdgrens is not None and ctx.houdgrens == ctx.q,
+            "note": "K(q) " + _of_ontbreekt(ctx.koopgrens, "koopgrens", "{}")
+            if not ctx.koopgrens.bruikbaar
+            else "K(houdgrens) " + _of_ontbreekt(ctx.houdprijs, "houdprijs", "{}"),
+        },
+        "multiple": {"value": ev_p0.waarde, "label": "EV/EBITDA bij P0"}
+        if ev_p0.bruikbaar
+        else {"value": None, "reason": ev_p0.kort()},
+        "payout": _uitkering(ctx),
+        "multiple_points": punten,
+        "returns": {"r": irr_waarde, "reason": _of_ontbreekt(ctx.irr, "gewogen IRR", "{}")},
+        "peer_text": "Sectorgenoten: " + ontbreekt("sectorgenoten"),
+        "fact_text": feit,
+        "scenarios": scenarios,
+        "sensitivities": _gevoeligheden(ctx),
+        "kans": ctx.oordelen.get("kans"),
+        "risico": ctx.oordelen.get("risico"),
+        "source_caption": "p. 5",
+    }
+
+
+# ------------------------------------------------------------------------ pagina 2
+
+
+def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
+    """Snapshothistorie (F) en de eindwaarde van elk scenariopad op H (M), in één schaal."""
+    historie = _jaarwaarden(ctx, begrip)
+    einden: list[tuple[str, float]] = []
+    for scenario in ctx.scenarios():
+        jaren = _lijst(scenario.get("jaren"), "jaren")
+        if len(jaren) < ctx.h:
+            continue
+        jaar = _object(jaren[ctx.h - 1], "jaren[]")
+        waarde = (
+            getal(_object(jaar.get("eind"), "eind").get(eindveld))
+            if eindveld in ("omzet",)
+            else getal(jaar.get(eindveld))
+        )
+        if waarde is not None:
+            einden.append((_SKILLROL.get(str(scenario.get("rol")), "basis"), waarde))
+    if not historie or not einden:
+        return {"title": titel, "reason": ontbreekt("kerncijfers") + " in snapshot of run."}
+    deler, naam = _schaal([float(w.value) for w, _ in historie] + [w for _, w in einden])
+    refs = sorted({n for _, n in historie})
+    eind = ctx.koersdatum.year + ctx.h
+    return {
+        "title": f"{titel} ({naam} {ctx.valuta})".replace("( ", "("),
+        "history": [
+            {"label": w.period.label if w.period else "", "value": float(w.value) / deler}
+            for w, _ in historie
+        ],
+        "ends": [{"kind": soort, "value": w / deler} for soort, w in einden],
+        "end_label": str(eind),
+        "note": f"Grijs: snapshot (F) {' '.join(f'[{n}]' for n in refs)}; kleur: scenariopad "
+        f"op H uit de run (M).",
+    }
+
+
+def _pagina2(ctx: _Context) -> Data:
+    run = ctx.uitvoer
+    toets = _object(run.get("omgekeerde_toets"), "omgekeerde_toets")
+    groei = maat(toets.get("omzetgroei"), "omgekeerde_toets.omzetgroei")
+    gewogen_multiple = maat(run.get("gewogen_omslagmultiple"), "gewogen_omslagmultiple")
+    historie = _object(run.get("historie"), "historie")
+    band = _object(historie.get("ev_band"), "ev_band")
+    ev_p0 = maat(
+        _object(_object(historie.get("bij_p0"), "bij_p0").get("ev_ebitda"), "ev_ebitda"),
+        "ev_ebitda",
+    )
+    afstand = maat(_object(run.get("grensafstanden"), "grensafstanden").get("koopgrens"), "afstand")
+    scenarios = []
+    multiples = []
+    for scenario in ctx.scenarios():
+        soort = _SKILLROL.get(str(scenario.get("rol")), "basis")
+        scenarios.append({"kind": soort, "weight": getal(scenario.get("gewicht")) or 0.0})
+        omslag = scenario.get("omslagmultiple")
+        if isinstance(omslag, dict):
+            m = maat(omslag, "omslagmultiple")
+            if m.bruikbaar and m.waarde is not None:
+                multiples.append({"kind": soort, "value": m.waarde})
+    ladder: Data = {
+        "current": ev_p0.waarde if ev_p0.bruikbaar else None,
+        "norm": gewogen_multiple.waarde if gewogen_multiple.bruikbaar else None,
+        "scenarios": multiples,
+        "history": [getal(band["laag"]), getal(band["hoog"])] if "laag" in band else None,
+        "note": "EV/EBITDA: nu bij P0 (F/M), norm = gewogen omslagmultiple voor q (M), "
+        "scenario's = omslagmultiple per pad (M); historie = band uit de run.",
+        "reason": "omslagmultiple " + gewogen_multiple.kort(),
+    }
+    if not ladder["history"]:
+        ladder.pop("history")
+    advies = ctx.advies
+    zone = _zonelabel(run.get("modelzone")) or _zone_tekst(ctx.modelzone)
+    groei_tekst = procent(groei.waarde) if groei.bruikbaar and groei.waarde is not None else None
+    return {
+        "header": f"{ctx.invoer.security.name} · prijs en kwaliteit · advies {advies} (p.1)",
+        "dateline": f"{datum_kort(ctx.koersdatum)} · {ctx.geld(ctx.p0)}",
+        "title": "Wat zit er in de koers, en wat leveren de scenario's?",
+        "subtitle": f"Modelzone {zone} (M) bij q {procent(ctx.q)}; scenariopaden en "
+        "waarderingsmaten uit de run, historie uit het snapshot.",
+        "tiles": [
+            {
+                "label": "KOERS P0 · F",
+                "value": ctx.geld(ctx.p0),
+                "lines": [f"koersdatum {datum_kort(ctx.koersdatum)}"],
+            },
+            {
+                "label": "KOOPGRENS K(q) · M",
+                "value": ctx.geld(ctx.koopgrens.waarde)
+                if ctx.koopgrens.bruikbaar and ctx.koopgrens.waarde is not None
+                else None,
+                "lines": [
+                    procent(afstand.waarde) + " t.o.v. P0"
+                    if afstand.bruikbaar and afstand.waarde is not None
+                    else _of_ontbreekt(ctx.koopgrens, "koopgrens", "{}")
+                ],
+            },
+            {
+                "label": "IMPLICIETE OMZETGROEI · M",
+                "value": groei_tekst,
+                "lines": [] if groei_tekst else [groei.kort()],
+            },
+        ],
+        "growth": {"market": groei.waarde if groei_tekst else None, "norm": None},
+        "quality_heading": "1 · Kwaliteit: omzet en vrije kasstroom per scenario",
+        "scenarios": scenarios,
+        "charts": [
+            _fan(ctx, "Netto-omzet", "netto_omzet", "omzet"),
+            _fan(ctx, "Vrije kasstroom", "vrije_kasstroom_ahold", "cash_fcf"),
+        ],
+        "valuation": ladder,
+        "watch": [],
+        "watch_reason": ontbreekt("controlepunten"),
+        "footnote": "F = snapshot van de run, M = run (rekenversie 5), O = aanbeveling. "
+        "Bronnen: p. {source_page}.",
+    }
+
+
+# ------------------------------------------------------------------------ pagina 3
+
+
+def _pagina3(ctx: _Context) -> Data:
+    run = ctx.uitvoer
+    waardering = _object(run.get("waardering"), "waardering")
+    curve = _object(waardering.get("curve"), "waardering.curve")
+    ankers = _object(curve.get("ankers", {}), "ankers")
+
+    def anker(naam: str) -> float | None:
+        if naam not in ankers:
+            return None
+        m = maat(ankers[naam], f"curve.ankers.{naam}")
+        return m.waarde
+
+    punten = []
+    for punt in _lijst(curve.get("punten", []), "curve.punten"):
+        gegevens = _object(punt, "punt")
+        irr = maat(gegevens.get("irr"), "punt.irr")
+        if irr.waarde is not None:
+            punten.append(
+                {"multiple": getal(gegevens.get("multiple")), "annual_return": irr.waarde}
+            )
+    status = str(curve.get("status"))
+    redenen = [str(r) for r in _lijst(curve.get("redenen", []), "curve.redenen")]
+    band = _object(curve.get("historische_band", {}), "historische_band")
+    history = (
+        {"low": getal(band["laag"]), "high": getal(band["hoog"]), "label": "band"}
+        if "laag" in band and band.get("status") == "bruikbaar"
+        else None
+    )
+    domein = curve.get("domein")
+    kopen, houden = anker("q"), anker("houdgrens")
+    zinnen = []
+    if kopen is not None:
+        zinnen.append(f"modelzone KOPEN vanaf {kopen:.1f}×".replace(".", ","))
+    if houden is not None:
+        zinnen.append(f"modelzone HOUDEN vanaf {houden:.1f}×".replace(".", ","))
+    subtitle = (
+        ("Omslagpunten: " + "; ".join(zinnen) + "; daaronder VERKOPEN.")
+        if zinnen
+        else "Geen omslagpunt van de modelzone binnen het bereik."
+    )
+    tegels = []
+    for label, sleutel in (
+        ("Gewogen V0", "gewogen_v0"),
+        ("Verkoop nodig voor q", "benodigde_verkoop_q"),
+        ("Verkoop nodig voor houdgrens", "benodigde_verkoop_houdgrens"),
+    ):
+        m = maat(waardering.get(sleutel), f"waardering.{sleutel}")
+        tegels.append(
+            {
+                "label": label,
+                "provenance": "M",
+                "value": ctx.geld(m.waarde) if m.bruikbaar and m.waarde is not None else "—",
+                "sub": "per aandeel" if m.bruikbaar else m.kort(),
+            }
+        )
+    totaal = maat(waardering.get("totaalrendement_h"), "totaalrendement_h")
+    tegels.append(
+        {
+            "label": f"Totaalrendement {ctx.h} jaar",
+            "provenance": "M",
+            "value": procent(totaal.waarde)
+            if totaal.bruikbaar and totaal.waarde is not None
+            else "—",
+            "sub": "gewogen, dividend en verkoop" if totaal.bruikbaar else totaal.kort(),
+        }
+    )
+    lager = [ctx.oordelen["risico"]] if "risico" in ctx.oordelen else []
+    hoger = [ctx.oordelen["kans"]] if "kans" in ctx.oordelen else []
+    zone = _zonelabel(run.get("modelzone"))
+    return {
+        "valuation_view": {
+            "horizon_years": ctx.h,
+            "headline_provenance": "M",
+            "headline": "Bij welke verkoopwaardering verandert de modelzone?",
+            "subtitle": subtitle,
+            "judgment_style": {"background": "#e8eef6", "color": "#1d2a3a"},
+            "qualification": "modelzone (M)",
+            "tiles": tegels,
+            "curve": {
+                "points": punten if status in ("bruikbaar", "conditioneel") else [],
+                "domain": [getal(domein[0]), getal(domein[1])]
+                if isinstance(domein, list) and len(domein) == 2
+                else [0.0, 1.0],
+                "history": history,
+                "multiple": {
+                    "now": anker("nu"),
+                    "model": anker("model"),
+                    "hold": houden,
+                    "required": kopen,
+                    "constant_return": None,
+                },
+                "fundamental": anker("fundamenteel"),
+                "ke": getal(run.get("eigenvermogenskosten")),
+                "now_label": "bij P0",
+                "metric_label": "multiple van de verkoopmaatstaf (waarderingsbasis)",
+                "limitations": redenen if not punten or status != "bruikbaar" else [],
+            },
+            "evidence": {"lower": lager, "higher": hoger},
+            "notes": [],
+            "footnote": "Curve, omslagpunten en tegels uit de run (rekenversie 5); "
+            "argumenten zijn oordeel (O) uit de aanbeveling. Bronnen: p. 5.",
+        },
+        "weighted_return": ctx.irr.waarde if ctx.irr.bruikbaar else None,
+        "required_return": ctx.q,
+        "hold_floor": ctx.houdgrens,
+        "action": "MODELZONE " + (zone or ctx.modelzone.status.upper()),
+        "price": ctx.p0,
+    }
+
+
+# ------------------------------------------------------------------------ pagina 4
+
+
+def _feiten(
+    ctx: _Context,
+    titel: str,
+    begrippen: tuple[tuple[str, str, str], ...],
+    deler: float,
+    eenheid: str,
+) -> Data:
+    """Standen of jaarstromen uit het snapshot op hun laatste datum, met bronnen (F)."""
+    items: list[Data] = []
+    refs: set[int] = set()
+    periode = ""
+    for begrip, naam, soort in begrippen:
+        rijen = _standen(ctx, begrip)
+        if not rijen:
+            continue
+        waarde = rijen[-1]
+        refs.update(ctx.bronnen.snapshotwaarde(waarde, ctx.invoer.snapshot))
+        if waarde.period is not None:
+            label = waarde.period.label
+        else:
+            label = "" if waarde.on_date is None else datum_kort(waarde.on_date)
+        periode = periode or label
+        items.append(
+            {
+                "name": naam,
+                "value": float(waarde.value) / deler,
+                "unit": eenheid,
+                "format": "number",
+                "decimals": 1,
+                "group": "bedrag",
+                "kind": soort,
+            }
+        )
+    return {
+        "title": {"label": "F", "text": titel},
+        "period": periode or ontbreekt("kerncijfers"),
+        "source_refs": sorted(refs),
+        "mode": "bars",
+        "items": items,
+        "note": "" if items else ontbreekt("kerncijfers"),
+    }
+
+
+def _pagina4(ctx: _Context) -> Data:
+    omzet = _jaarwaarden(ctx, "netto_omzet")
+    ebit = {
+        (w.period.label if w.period else ""): float(w.value)
+        for w, _ in _jaarwaarden(ctx, "bedrijfsresultaat_ifrs")
+    }
+    basis = next((s for s in ctx.scenarios() if s.get("rol") == "basis"), None)
+    prognose: list[Data] = []
+    if basis is not None:
+        for i, jaar in enumerate(_lijst(basis.get("jaren"), "jaren")):
+            gegevens = _object(jaar, "jaren[]")
+            waarde = getal(_object(gegevens.get("eind"), "eind").get("omzet"))
+            if waarde is not None:
+                prognose.append(
+                    {
+                        "period": str(ctx.koersdatum.year + i),
+                        "value": waarde,
+                        "secondary": getal(gegevens.get("ebit")),
+                        "period_index": i,
+                    }
+                )
+    deler, naam = _schaal([float(w.value) for w, _ in omzet] + [p["value"] for p in prognose])
+    eenheid = f"{naam} {ctx.valuta}".strip()
+
+    def geschaald(waarde: float | None) -> float | None:
+        return None if waarde is None else waarde / deler
+
+    marges = []
+    historie = _object(ctx.uitvoer.get("historie"), "historie")
+    for jaar in _lijst(historie.get("boekjaren", []), "boekjaren"):
+        gegevens = _object(jaar, "boekjaren[]")
+        m = maat(_object(gegevens.get("maatstaven"), "maatstaven").get("ebitmarge"), "ebitmarge")
+        if m.bruikbaar and m.waarde is not None:
+            marges.append(
+                {
+                    "name": str(gegevens.get("jaar")),
+                    "value": m.waarde,
+                    "start": 0.0,
+                    "end": m.waarde,
+                }
+            )
+    kwaliteit = ctx.oordelen.get("kwaliteitsoordeel")
+    snapshot = ctx.invoer.snapshot
+    return {
+        "layout": "fundamentals",
+        "headline": kwaliteit or {"label": "O", "text": ontbreekt("kwaliteitsoordeel")},
+        "summary": {
+            "label": "F",
+            "text": f"Feiten uit snapshot {datum_kort(snapshot.reference_date)} (Evidence); "
+            "projecties uit het Basispad van de run (M). Omzetblootstelling: "
+            + ontbreekt("omzetblootstelling"),
+            "source_refs": [],
+        },
+        "growth": {
+            "title": {"label": "F/M", "text": "Omzet en EBIT: historie en Basispad"},
+            "primary": {"unit": eenheid, "label": "Netto-omzet", "format": "number"},
+            "secondary": {"label": "EBIT", "unit": eenheid, "format": "number"},
+            "decimals": 1,
+            "secondary_decimals": 1,
+            "scenario_type": "basis",
+            "history": [
+                {
+                    "period": w.period.label if w.period else "",
+                    "value": float(w.value) / deler,
+                    "secondary": geschaald(ebit.get(w.period.label if w.period else "")),
+                    "period_end": w.period.end.isoformat() if w.period else None,
+                    "source_refs": [n],
+                }
+                for w, n in omzet[-4:]
+            ],
+            "forecast": [
+                {**p, "value": p["value"] / deler, "secondary": geschaald(p["secondary"])}
+                for p in prognose[:4]
+            ],
+            "note": "Grijs: snapshot (F); kleur: Basispad van de run (M). Cijfers onder de "
+            "staven: EBIT.",
+            "missing": ontbreekt("kerncijfers"),
+        },
+        "vulnerability": _feiten(
+            ctx,
+            "Kasstroom en uitkeringen",
+            (
+                ("operationele_kasstroom", "Operationele kasstroom", "available"),
+                ("capex_totaal", "Investeringen", "commitment"),
+                ("betaald_dividend", "Betaald dividend", "commitment"),
+                ("inkoop_eigen_aandelen", "Inkoop eigen aandelen", "commitment"),
+            ),
+            deler,
+            eenheid,
+        ),
+        "quality": {
+            "title": {"label": "M", "text": "EBIT-marge per boekjaar (run)"},
+            "metric": {"unit": "%", "format": "pct", "decimals": 1},
+            "period": "boekjaren" if marges else ontbreekt("deeloordelen"),
+            "mode": "comparison",
+            "derived_rows": marges,
+            "note": "" if marges else ontbreekt("kerncijfers"),
+        },
+        "balance": _feiten(
+            ctx,
+            "Balans",
+            (
+                ("liquide_middelen", "Liquide middelen", "available"),
+                ("bruto_schuld_zonder_leases", "Bruto schuld zonder leases", "debt"),
+                ("leaseverplichtingen", "Leaseverplichtingen", "debt"),
+            ),
+            deler,
+            eenheid,
+        ),
+    }
+
+
+# ------------------------------------------------------------------------ pagina 5
+
+_BEGRIPPEN = (
+    ("K(q)", "Koopgrens: de koers waarbij de gewogen horizon-IRR precies q haalt (run)."),
+    ("Houdgrens", "Laagste rendement waarbij je een positie houdt; daaronder VERKOPEN."),
+    ("Modelzone", "KOPEN, HOUDEN of VERKOPEN uit de run (M); het advies is oordeel (O)."),
+    (
+        "Gewicht verliesscenario's",
+        "Som van de scenariogewichten met een IRR onder nul; geen kans op verlies.",
+    ),
+    (
+        "Netto uitkeringsrendement",
+        "Dividend / P0 plus (bruto inkoop min uitgifte) / beurswaarde, per jaarperiode.",
+    ),
+    ("F / M / O", "Feit uit Evidence, uitkomst van het model, oordeel van de analist."),
+)
+
+
+def _ticks(laag: float, hoog: float) -> list[float]:
+    """Hooguit zes ronde aslabels binnen [laag, hoog] (geometrie)."""
+    stap = next(s for s in (0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0) if (hoog - laag) / s <= 5)
+    begin = int(laag / stap) - (1 if laag < 0 else 0)
+    return [
+        round((begin + i) * stap, 6)
+        for i in range(int((hoog - laag) / stap) + 3)
+        if laag - 1e-9 <= (begin + i) * stap <= hoog + 1e-9
+    ]
+
+
+def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
+    rijen: list[Any] = []
+    notities: list[str] = []
+    verdeling = _object(ctx.uitvoer.get("modelverdeling"), "modelverdeling")
+    gewicht = maat(ctx.uitvoer.get("gewicht_verliesscenarios"), "gewicht_verliesscenarios")
+    gewogen = getal(verdeling.get("gewogen_irr"))
+    punten = []
+    for punt in _lijst(verdeling.get("points", []), "modelverdeling.points"):
+        gegevens = _object(punt, "point")
+        waarde = getal(gegevens.get("waarde"))
+        if waarde is not None:
+            gewicht_punt = getal(gegevens.get("gewicht")) or 0.0
+            punten.append(
+                {
+                    "value": waarde,
+                    "weight": gewicht_punt,
+                    "radius": 2 + 5 * gewicht_punt,
+                    "color": "#2b5fa8",
+                }
+            )
+    laagste, hoogste = getal(verdeling.get("min")), getal(verdeling.get("max"))
+    rijen.append(
+        {
+            "provenance": "M",
+            "label": ctx.invoer.security.name,
+            "basis_label": f"scenario-IRR, {ctx.h} jaar",
+            "kind": "stock" if gewogen is not None and laagste is not None else "status",
+            "min": laagste,
+            "max": hoogste,
+            "mean": gewogen,
+            "points": punten,
+            "loss_share": gewicht.waarde,
+            "loss_label": procent(gewicht.waarde, 0) if gewicht.waarde is not None else "—",
+            "worst_label": procent(laagste) if laagste is not None else "—",
+            "center_label": procent(gewogen) if gewogen is not None else "—",
+            "status": None if gewogen is not None else "gewogen IRR ontbreekt",
+        }
+    )
+    alternatieven = _object(ctx.uitvoer.get("alternatieven"), "alternatieven")
+    alternatiefrijen = alternatieven.get("rijen")
+    for rij in alternatiefrijen if isinstance(alternatiefrijen, list) else []:
+        gegevens = _object(rij, "alternatieven.rijen[]")
+        label = str(gegevens.get("label") or gegevens.get("name") or gegevens.get("role") or "")
+        refs = ctx.bronnen.analist(gegevens.get("source_refs"))
+        basis = " ".join(f"[{n}]" for n in refs)
+        if gegevens.get("status") != "bruikbaar":
+            rijen.append(
+                {
+                    "provenance": "F",
+                    "label": label,
+                    "basis_label": basis,
+                    "kind": "status",
+                    "status": maat(gegevens, "alternatief").kort(),
+                    "min": None,
+                    "max": None,
+                    "loss_share": None,
+                    "loss_label": "—",
+                    "worst_label": "—",
+                    "center_label": "—",
+                }
+            )
+            continue
+        if gegevens.get("return_kind") == "historical":
+            stat = _object(gegevens.get("statistics"), "statistics")
+            if stat.get("limitation"):
+                notities.append(f"{label}: {stat['limitation']}")
+            rijen.append(
+                {
+                    "provenance": "F",
+                    "label": label,
+                    "basis_label": f"{stat.get('period')}, {stat.get('count')} vensters {basis}",
+                    "kind": "historical",
+                    "min": getal(stat.get("min")),
+                    "max": getal(stat.get("max")),
+                    "mean": getal(stat.get("mean")),
+                    "p10": getal(stat.get("p10")),
+                    "p90": getal(stat.get("p90")),
+                    "loss_share": getal(stat.get("loss_share")),
+                    "loss_label": procent(getal(stat.get("loss_share")) or 0.0, 0),
+                    "worst_label": procent(getal(stat.get("min")) or 0.0),
+                    "center_label": procent(getal(stat.get("mean")) or 0.0),
+                }
+            )
+        else:
+            waarde = getal(gegevens.get("waarde"))
+            rijen.append(
+                {
+                    "provenance": "F",
+                    "label": label,
+                    "basis_label": f"{gegevens.get('return_kind')} {basis}",
+                    "kind": "capm_required"
+                    if gegevens.get("return_kind") == "capm_required"
+                    else "point",
+                    "point": waarde,
+                    "point_label": procent(waarde or 0.0),
+                    "min": None,
+                    "max": None,
+                    "loss_share": None,
+                    "loss_label": "—",
+                    "worst_label": "—",
+                    "center_label": procent(waarde or 0.0),
+                }
+            )
+    if alternatieven.get("status") != "bruikbaar":
+        notities.append("Alternatieven: " + maat(alternatieven, "alternatieven").reden())
+    for rij in rijen:
+        if rij["kind"] in ("stock", "historical"):
+            rij["min_label"] = procent(rij["min"])
+            rij["max_label"] = procent(rij["max"])
+    return rijen, notities
+
+
+def _pagina5(ctx: _Context) -> Data:
+    rijen, notities = _alternatieven(ctx)
+    waarden = [ctx.q, 0.0] + [
+        v
+        for r in rijen
+        for v in (r.get("min"), r.get("max"), r.get("point"), r.get("mean"))
+        if isinstance(v, float)
+    ]
+    laag, hoog = min(waarden) - 0.02, max(waarden) + 0.02
+    ticks = _ticks(laag, hoog)
+    laag, hoog = min([laag, *ticks]), max([hoog, *ticks])
+    risicos = []
+    for veld, naam in (
+        ("risico", "Risico"),
+        ("volgmoment", "Volgmoment"),
+        ("kwaliteitsoordeel", "Kwaliteit"),
+        ("kans", "Kans"),
+    ):
+        oordeel = ctx.oordelen.get(veld)
+        risicos.append(
+            {
+                "name": naam,
+                "detail": oordeel["text"] if oordeel else ontbreekt(naam.lower()),
+                "source_refs": oordeel["source_refs"] if oordeel else [],
+                "signal": "O" if oordeel else "—",
+            }
+        )
+    bronnen = []
+    for bron in ctx.bronnen.rijen:
+        datum = bron.get("date")
+        datumtekst = datum_kort(date.fromisoformat(datum)) if datum else "publicatiedatum onbekend"
+        onderdelen = [bron["title"], bron.get("location"), datumtekst, bron.get("detail")]
+        bronnen.append(
+            {
+                "id": bron["id"],
+                "badge": {"snapshot": "F", "document": "O", "analist": "F"}[bron["kind"]],
+                "title": " · ".join(str(o) for o in onderdelen if o),
+                "url": bron.get("url"),
+                "kind": bron["kind"],
+            }
+        )
+    zone = _zonelabel(ctx.uitvoer.get("modelzone"))
+    return {
+        "layout": "alternatives",
+        "prepared": {
+            "layout": "alternatives",
+            "header_left": f"{ctx.invoer.security.name} · verantwoording",
+            "header_right": f"{datum_kort(ctx.koersdatum)} · koers {ctx.geld(ctx.p0)}",
+            "headline_provenance": "M",
+            "judgment_style": {"background": "#e8eef6", "color": "#1d2a3a"},
+            "headline": "Wat levert het aandeel tegenover alternatieven, en waarop rust het?",
+            "action": zone or ctx.modelzone.status.upper(),
+            "weighted_label": procent(ctx.irr.waarde)
+            if ctx.irr.bruikbaar and ctx.irr.waarde is not None
+            else ctx.irr.status,
+            "norms_label": f"q {procent(ctx.q)} · houdgrens "
+            + (procent(ctx.houdgrens) if ctx.houdgrens is not None else "uit"),
+            "qualification": "modelzone en gewogen horizon-IRR (M)",
+            "subtitle": "Alternatieven uit het aannamebestand en de run; vóór kosten en belasting.",
+            "section_title": f"rendement per jaar over {ctx.h} jaar",
+            "axis": {
+                "low": laag,
+                "high": hoog,
+                "ticks": ticks,
+                "tick_labels": [procent(t, 0) for t in ticks],
+            },
+            "required_return": ctx.q,
+            "norm_label": "q " + procent(ctx.q, 0),
+            "rows": rijen,
+            "legend": "Ruit = gewogen IRR of gemiddelde; band = p10–p90 (alleen bij 30 of meer "
+            "losse vensters); stippen = scenario's.",
+            "caption": " ".join(notities)
+            or "Historische rijen gebruiken de opgeslagen statistieken van de run.",
+            "risks": risicos,
+            "sources_view": bronnen,
+            "glossary": [{"term": t, "definition": d} for t, d in _BEGRIPPEN],
+            "footnotes": [
+                f"Rekenversie {ctx.invoer.run.calculation_version}, run "
+                f"{str(ctx.invoer.run.id)[:8]}, snapshot "
+                f"{ctx.invoer.snapshot.reference_date.isoformat()}. "
+                f"{ctx.valuta}, vóór kosten en belasting."
+            ],
+        },
+    }
+
+
+# ------------------------------------------------------------------------ schema 8
+
+
+def schema8(invoer: Rapportinvoer) -> Data:
+    """Het schema-8-object voor `aimm.report.render`; ValueError bij onvolledige invoer."""
+    ctx = _context(invoer)
+    cover = _pagina1(ctx)
+    pagina2 = _pagina2(ctx)
+    pagina3 = _pagina3(ctx)
+    pagina4 = _pagina4(ctx)
+    pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
+    security = invoer.security
+    return {
+        "schema_version": 8,
+        "pages": [{"layout": x} for x in ("cover", "business", "confidence", "company", "audit")],
+        "company": security.name,
+        "ticker": security.symbol,
+        "exchange": security.exchange,
+        "currency_code": ctx.valuta,
+        "currency": {"EUR": "€", "USD": "$", "GBP": "£"}.get(ctx.valuta, ctx.valuta + " "),
+        "as_of": ctx.koersdatum.isoformat(),
+        "horizon_years": ctx.h,
+        "advice": ctx.advies,
+        "action": ctx.advies,
+        "cover": cover,
+        "business_page": {"price_quality_data": pagina2},
+        "confidence_page": pagina3,
+        "company_page": pagina4,
+        "audit_page": pagina5,
+        "sources7": list(ctx.bronnen.rijen),
+    }

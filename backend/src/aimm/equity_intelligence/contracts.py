@@ -6,7 +6,7 @@ van een document van hetzelfde effect, als document-ID en positie; het label kom
 lezen van Evidence en staat niet in de notitie.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -130,19 +130,72 @@ type Uitkomst = Literal["KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN", "ONVOLDOENDE 
 type Keuze = Literal["KOPEN", "NIET KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN"]
 
 
+type Onderbouwingsveld = Literal["kwaliteitsoordeel", "risico", "kans", "volgmoment"]
+ONDERBOUWINGSVELDEN: tuple[Onderbouwingsveld, ...] = (
+    "kwaliteitsoordeel",
+    "risico",
+    "kans",
+    "volgmoment",
+)
+ONDERBOUWING_MAX_LENGTH = 300
+
+
+@dataclass(frozen=True, slots=True)
+class Bronverwijzing:
+    """Een pagina of passage van een document van hetzelfde effect; `positie` vanaf 1."""
+
+    document_id: UUID
+    positie: int
+
+
+@dataclass(frozen=True, slots=True)
+class Bronvermelding(Bronverwijzing):
+    """Een bronverwijzing met het citaat dat Evidence onveranderlijk vastlegde: tekst,
+    vindplaats en extractierevisie staan bij dat citaat."""
+
+    citaat_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Onderbouwingsdeel:
+    """Eén gecontroleerd veld van de onderbouwing, met de bronnen zoals aangeleverd."""
+
+    veld: Onderbouwingsveld
+    tekst: str
+    bronnen: tuple[Bronverwijzing, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Onderbouwingsregel:
+    """Eén vastgelegd veld van de onderbouwing van een aanbeveling."""
+
+    veld: Onderbouwingsveld
+    tekst: str
+    bronnen: tuple[Bronvermelding, ...]
+
+
 @dataclass(frozen=True, slots=True)
 class AanbevelingInput:
+    """`onderbouwing` is het ongecontroleerde JSON-object; weglaten en `{}` zijn afwezig."""
+
     uitkomst: Uitkomst
     these: str
     dragende_aannames: tuple[str, ...]
     tegenbewijs: str
     auteur: str
+    onderbouwing: object = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True, slots=True)
-class Aanbeveling(AanbevelingInput):
+class Aanbeveling:
+    uitkomst: Uitkomst
+    these: str
+    dragende_aannames: tuple[str, ...]
+    tegenbewijs: str
+    auteur: str
     id: UUID
     tijdstip: datetime
+    onderbouwing: tuple[Onderbouwingsregel, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +209,10 @@ class BeslissingInput:
 class Beslissing(BeslissingInput):
     id: UUID
     tijdstip: datetime
+
+
+class InvalidOnderbouwingError(ValueError):
+    """De onderbouwing is ongeldig; de melding zegt waarom. Er is niets vastgelegd."""
 
 
 class AnalysisRecordNotFoundError(ValueError):

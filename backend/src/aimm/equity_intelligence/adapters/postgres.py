@@ -21,12 +21,14 @@ from aimm.equity_intelligence.contracts import (
     Aanbeveling,
     AnalysisRecordNotFoundError,
     Beslissing,
+    Bronvermelding,
     FragmentPart,
     Keuze,
     Note,
     NoteHit,
     NoteSearch,
     NoteSummary,
+    Onderbouwingsregel,
     PreparedNote,
     Uitkomst,
 )
@@ -45,6 +47,24 @@ def _to_note(row: Row[*tuple[Any, ...]]) -> Note:
 
 def _json(content: dict[str, object]) -> str:
     return json.dumps(content, ensure_ascii=False, separators=(",", ":"))
+
+
+def _onderbouwing(opgeslagen: object) -> tuple[Onderbouwingsregel, ...]:
+    if opgeslagen is None:
+        return ()
+    if not isinstance(opgeslagen, list):  # ck_recommendations_onderbouwing: een lijst
+        raise ValueError("Ongeldige onderbouwing in equity_intelligence.recommendations")
+    return tuple(
+        Onderbouwingsregel(
+            regel["veld"],
+            regel["tekst"],
+            tuple(
+                Bronvermelding(UUID(b["document_id"]), b["positie"], UUID(b["citaat_id"]))
+                for b in regel["bronnen"]
+            ),
+        )
+        for regel in opgeslagen
+    )
 
 
 class PostgresEquityIntelligenceStore:
@@ -229,12 +249,35 @@ class PostgresEquityIntelligenceStore:
     def add_recommendation(self, run_id: UUID, note: Aanbeveling) -> None:
         values = asdict(note)
         values["dragende_aannames"] = list(note.dragende_aannames)
+        # Afwezig blijft NULL; anders per veld tekst en bronnen met hun citaat.
+        values["onderbouwing"] = (
+            json.dumps(
+                [
+                    {
+                        "veld": regel.veld,
+                        "tekst": regel.tekst,
+                        "bronnen": [
+                            {
+                                "document_id": str(bron.document_id),
+                                "positie": bron.positie,
+                                "citaat_id": str(bron.citaat_id),
+                            }
+                            for bron in regel.bronnen
+                        ],
+                    }
+                    for regel in note.onderbouwing
+                ]
+            )
+            if note.onderbouwing
+            else None
+        )
         self._insert_record(
             """
             INSERT INTO equity_intelligence.recommendations
-                (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur)
+                (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur,
+                 onderbouwing)
             VALUES (:id, :run_id, :tijdstip, :uitkomst, :these, :dragende_aannames,
-                    :tegenbewijs, :auteur)
+                    :tegenbewijs, :auteur, CAST(:onderbouwing AS jsonb))
             """,
             run_id,
             values,
@@ -254,15 +297,25 @@ class PostgresEquityIntelligenceStore:
     def recommendations(self, run_id: UUID) -> tuple[Aanbeveling, ...]:
         rows = self._session.execute(
             text("""
-                SELECT uitkomst, these, dragende_aannames, tegenbewijs, auteur, id, tijdstip
+                SELECT uitkomst, these, dragende_aannames, tegenbewijs, auteur, id, tijdstip,
+                    onderbouwing
                 FROM equity_intelligence.recommendations WHERE run_id = :run_id
                 ORDER BY sequence DESC
                 """),
             {"run_id": run_id},
         )
         return tuple(
-            Aanbeveling(uitkomst, these, tuple(aannames), tegenbewijs, auteur, record_id, tijdstip)
-            for uitkomst, these, aannames, tegenbewijs, auteur, record_id, tijdstip in rows
+            Aanbeveling(
+                row.uitkomst,
+                row.these,
+                tuple(row.dragende_aannames),
+                row.tegenbewijs,
+                row.auteur,
+                row.id,
+                row.tijdstip,
+                _onderbouwing(row.onderbouwing),
+            )
+            for row in rows
         )
 
     def decisions(self, run_id: UUID) -> tuple[Beslissing, ...]:
