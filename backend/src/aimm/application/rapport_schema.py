@@ -780,17 +780,23 @@ def _verkoopwaardering(
         ev_band = historie.get("ev_band")
         if isinstance(ev_band, dict):
             band = ev_band
+    invoerband = grondslag.get("historische_band")
     if band.get("laag") is None or band.get("hoog") is None:
         curveband = curve.get("historische_band")
-        invoerband = grondslag.get("historische_band")
         if isinstance(curveband, dict) and curveband.get("status") == "bruikbaar":
             bandsoort = curveband.get("maatstaf")
             if bandsoort is None and isinstance(invoerband, dict):
                 bandsoort = invoerband.get("maatstaf")
             if bandsoort in (soort, naam):
                 band = curveband
+    if (
+        (band.get("laag") is None or band.get("hoog") is None)
+        and isinstance(invoerband, dict)
+        and invoerband.get("maatstaf") in (soort, naam)
+    ):
+        band = invoerband
     laag, hoog = getal(band.get("laag")), getal(band.get("hoog"))
-    historisch = [laag, hoog] if laag is not None and hoog is not None else []
+    historisch = [laag, hoog] if laag is not None and hoog is not None and laag <= hoog else []
 
     scenarios = ctx.scenarios()
     stress = _object(run.get("stress", {}), "stress").get("rol")
@@ -1121,10 +1127,17 @@ def _pagina4(ctx: _Context) -> Data:
     jaarwaarden = {
         w.concept: w for w in snapshot.values if periode is not None and w.period == periode
     }
+    # EODHD-standen bewaren hun periodesoort in het bronpad, ook als Q4 en boekjaar samenvallen.
     standen = {
         w.concept: w
         for w in snapshot.values
-        if periode is not None and w.period is None and w.on_date == periode.end
+        if periode is not None
+        and w.period is None
+        and w.on_date == periode.end
+        and any(
+            b.source != "eodhd" or b.source_path.startswith("Financials.Balance_Sheet.yearly.")
+            for b in w.sources
+        )
     }
     historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet[-4:]]
     ebit_bronnen = {

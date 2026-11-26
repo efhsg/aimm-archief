@@ -199,10 +199,25 @@ def test_verkoopwaardering_volgt_de_maatstaf_van_het_basispad(
     assert view["subtitle"].startswith("Omslagpunten: modelzone KOPEN vanaf ")
     render(data)
 
+    # De getypeerde invoerband is bruikbaar als de curve door een ontbrekende brug uitvalt.
+    bruggen = grondslag.pop("netto_brug_op_h")
+    grondslag["historische_band"]["maatstaf"] = naam
+    run["historie"]["ev_band"] = {}
+    run["waardering"]["curve"] = {"status": "onbeschikbaar", "punten": []}
+    data = schema8(rapportinvoer(run))
+    ladder = data["business_page"]["price_quality_data"]["valuation"]
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert ladder["history"] == [12, 18]
+    assert curve["history"] == {"low": 12, "high": 18, "label": "band"}
+    assert curve["points"] == [] and "[ontbreekt: curve]" in curve["limitations"]
+    assert "[ontbreekt: historie]" not in curve["limitations"]
+    render(data)
+
     positief = next(s for s in run["scenarios"] if s["rol"] == "positief")
     positief["verkoopaanname"] = {"ev_ebitda" if soort == "p_fcfe" else "p_fcfe": 20}
+    grondslag["netto_brug_op_h"] = bruggen
     grondslag["historische_band"]["maatstaf"] = "koers/winst"
-    run["historie"]["ev_band"] = {}
+    run["waardering"]["curve"] = opgeslagen_curve
     run["historie"].pop("bij_p0")
     run.pop("p_fcfe_toets")
     data = schema8(rapportinvoer(run))
@@ -247,9 +262,17 @@ def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar() -> None:
     kwartaal = ReportingPeriod("kwartaal", "2025-Q4", date(2025, 10, 1), einddatum)
     kwartaaldividend = replace(dividend, period=kwartaal, value=Decimal(0))
     vorig_jaar = _waarde("operationele_kasstroom", bron, jaar=2024)
-    kas = _waarde("liquide_middelen", replace(bron, value=Decimal(3)), op=einddatum)
-    kwartaalstand = replace(kas, period=kwartaal, on_date=None, value=Decimal(9))
-    data = _met_waarden(dividend, vorig_jaar, kas, kwartaaldividend, kwartaalstand)
+    jaarbron = SnapshotSource(
+        "eodhd", "levering", "Financials.Balance_Sheet.yearly.2025-12-31.cash", Decimal(3)
+    )
+    kwartaalbron = replace(
+        jaarbron, source_path="Financials.Balance_Sheet.quarterly.2025-12-31.cash"
+    )
+    kas = _waarde("liquide_middelen", jaarbron, op=einddatum)
+    kwartaalstand = replace(
+        kas, value=Decimal(9), sources=(replace(kwartaalbron, value=Decimal(9)),)
+    )
+    data = _met_waarden(dividend, vorig_jaar, kwartaaldividend, kwartaalstand)
     kasstroom = data["company_page"]["vulnerability"]
     balans = data["company_page"]["balance"]
     assert kasstroom["period"] == balans["period"] == "2025"
@@ -257,6 +280,18 @@ def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar() -> None:
         "Betaald dividend": 1.0,
     }
     assert "[ontbreekt: Operationele kasstroom]" in kasstroom["note"]
+    assert balans["items"] == []
+    assert "[ontbreekt: Liquide middelen]" in balans["note"]
+
+    kas = replace(kas, sources=(kwartaalbron, jaarbron))
+    data = _met_waarden(
+        dividend,
+        vorig_jaar,
+        kwartaaldividend,
+        kas,
+        replace(kwartaalstand, period=kwartaal, on_date=None),
+    )
+    balans = data["company_page"]["balance"]
     assert {item["name"]: item["value"] for item in balans["items"]} == {"Liquide middelen": 3.0}
     assert "[ontbreekt: Leaseverplichtingen]" in balans["note"]
     render(data)

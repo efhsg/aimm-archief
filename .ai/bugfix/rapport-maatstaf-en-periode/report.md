@@ -75,3 +75,20 @@ over wat binnen het gewenste gedrag valt.
   Mypy controleerde 167 bronbestanden zonder fouten. De importcontrole meldde 15 geldige
   contracten. De shellsyntax van het Ahold-script, compilatie van de elf Python-blokken
   daarin en `git diff --check` slaagden.
+
+- R1-F1. De balans mag alleen waarden van het laatste afgesloten boekjaar tonen. Bij
+  EODHD-standen was de einddatum het enige selectiecriterium. Daardoor telde een
+  Q4-stand mee als Q4 en het boekjaar op dezelfde dag eindigden. De balans gebruikt
+  nu ook het bronpad om EODHD-jaarstanden te herkennen. Een stand met uitsluitend
+  kwartaalbronnen geeft een lacune. Een stand die ook uit een jaarbron komt, blijft
+  zichtbaar.
+- R1-F2. De historische band moet uit de opgeslagen run komen en bij de
+  verkoopmaatstaf van het basispad passen. De adapter las de getypeerde invoerband
+  alleen om de maatstaf van de curveband te bepalen. Als de curve uitvalt doordat de
+  netto brug ontbreekt, tonen beide pagina's nu de opgeslagen invoerband zodra de
+  maatstaf past en beide grenzen bruikbaar zijn.
+- De drie gerichte regressiegevallen faalden vóór de codewijziging en slaagden erna
+  (17 tests gedeselecteerd). Ze controleerden een Q4-stand op het boekjaareinde met
+  en zonder jaarbron en een opgeslagen historieband zonder curve voor beide maatstaven.
+  Ruff-formaatcontrole en Ruff-lint slaagden voor beide gewijzigde Python-bestanden.
+  Mypy controleerde 167 bronbestanden zonder fouten. `git diff --check` slaagde.
