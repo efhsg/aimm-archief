@@ -130,6 +130,8 @@ case "\$*" in
     *" down --volumes"*) rm -rf "$state/volume" && mkdir "$state/volume" ;;
 esac
 FAKE
+chmod +x "$fakebin/docker" || fail "kan $fakebin/docker niet uitvoerbaar maken"
+[ "$(PATH="$fakebin:$PATH" command -v docker)" = "$fakebin/docker" ] || fail "de nagebootste docker staat niet vooraan in PATH"
 cat >"$clone/scripts/verify-proef-live.sh" <<STUB
 #!/bin/sh
 # Proefscript van verify-acceptance-start.sh; alleen in de wegwerpclone.
