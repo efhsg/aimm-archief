@@ -305,3 +305,26 @@ verwijzingen tegen de revisies van de voorbereide documenten.
 
 Gewijzigd in dit herstel: `report/audit.py`, `report/cover.py`,
 `tests/test_rapport_integration.py`, `scripts/verify-ahold-keten-live.sh` en dit bouwverslag.
+
+### Nieuwe eigenaarstest op 9de337f
+
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` draaide op de schone herstelcommit in
+`pm36-wt245-0e1407`. Exit 1 bij stap 4. De import en boekjaarkalender slaagden. De API
+haalde het Q4-bericht over 2021 op. Het lezen van de cijfers meldde “fout van de Claude CLI”.
+Een afzonderlijke aanroep vanuit dezelfde API-container met dezelfde CLI, hetzelfde model
+en hetzelfde abonnement gaf exit 1, API-status 429 en `rate_limit_error`.
+Logs: `artifacts/verify-ahold-keten-live-20261126T032407Z.log` en
+`artifacts/r2-rapport/herstel-provider.log`.
+
+Deze poging bereikte stap 20 niet. Het script heeft de eerdere acceptatiedatabase bij
+aanvang opnieuw opgebouwd en laat de deelinvoer van stap 4 achter. Er is geen nieuwe
+run-URL voor Erwins klik op **Rapport**. De eerder geverifieerde HTTP-download staat in
+`artifacts/r2-rapport/herstel-http.pdf`. Zodra het abonnement weer aanvragen accepteert,
+kan de eigenaarstest op deze branch opnieuw draaien.
+
+De aanvullende terugleesproef reconstrueerde voor alle 48 markeringen op p. 5 de herkomst,
+vindplaats en datum uit de gedownloade PDF en vergeleek die met de vastgelegde invoer.
+`herstel_vindplaatsen.py` gaf exit 0 (`herstel-vindplaatsen.log`). Ook het nagebootste snapshot
+met 37 bronnen past, tot 665,6 pt (`herstel-37.log`). De gerichte HTTP-integratietest op
+commit `9de337f` slaagde in 5,15 seconden. De volledige laag 1 en integratiesuite zijn
+servercontroles in deze lus. Voor deze herstelcommit is hun uitkomst nog open.
