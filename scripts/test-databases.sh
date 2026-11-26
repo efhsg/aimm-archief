@@ -2,8 +2,10 @@
 # Werkerdatabases voor de parallelle integratietests op een bestaand testvolume.
 # docker/db-init.sh maakt aimm_test_gw0 t/m aimm_test_gw3 alleen bij een nieuw volume;
 # dit script maakt op een bestaand volume alleen de ontbrekende, als migratierol, met
-# eigenaar aimm_test en dezelfde ACL als aimm_test (geen rechten voor PUBLIC). Rollen,
-# lidmaatschappen en bestaande databases blijven ongemoeid; herhalen wijzigt niets.
+# eigenaar aimm_test en de effectieve ACL van aimm_test (geen rechten voor PUBLIC, geen
+# CONNECT voor aimm_app); pas daarna is ze bereikbaar. Rollen, lidmaatschappen en
+# bereikbare databases blijven ongemoeid; herhalen wijzigt niets, ook niet na een
+# onderbroken aanroep.
 #
 # Gebruik vanuit de worktree-root (de db-dienst draait):
 #   sh scripts/test-databases.sh [--env-file <bestand>]   standaard .env
@@ -37,13 +39,48 @@ DO $$ BEGIN
         RAISE EXCEPTION 'rol aimm_test ontbreekt; dit volume heeft geen testrol';
     END IF;
 END $$;
--- Gelijk aan docker/db-init.sh.
-SELECT format('CREATE DATABASE %I OWNER aimm_test', name),
-       format('REVOKE ALL ON DATABASE %I FROM PUBLIC', name),
-       format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO aimm_test', name)
+-- Een ontbrekende werkerdatabase ontstaat onbereikbaar: zonder ALLOW_CONNECTIONS kan
+-- niemand verbinden, ook niet via de standaardrechten van PUBLIC.
+SELECT format('CREATE DATABASE %I OWNER aimm_test ALLOW_CONNECTIONS false', name)
 FROM unnest(ARRAY['aimm_test_gw0', 'aimm_test_gw1', 'aimm_test_gw2', 'aimm_test_gw3']) AS name
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = name)
 \gexec
+-- Elke nog onbereikbare werkerdatabase (nieuw, of van een onderbroken aanroep) krijgt in
+-- één transactie de effectieve ACL van aimm_test, zonder rechten voor PUBLIC en zonder
+-- CONNECT voor aimm_app, en pas daarna verbindingen. Een onderbreking laat haar
+-- onbereikbaar; de volgende aanroep begint opnieuw. Bereikbare databases blijven ongemoeid.
+BEGIN;
+WITH target AS (
+    SELECT datname FROM pg_database
+    WHERE datname IN ('aimm_test_gw0', 'aimm_test_gw1', 'aimm_test_gw2', 'aimm_test_gw3')
+      AND NOT datallowconn
+), current_acl AS (
+    -- Alles wat er nu staat (standaard: eigenaar en PUBLIC) gaat eruit.
+    SELECT DISTINCT t.datname, a.grantee
+    FROM target t JOIN pg_database d USING (datname),
+         aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+), source_acl AS (
+    SELECT a.grantee, a.privilege_type, a.is_grantable
+    FROM pg_database d, aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+    WHERE d.datname = 'aimm_test'
+      AND a.grantee <> 0
+      AND NOT (a.grantee = 'aimm_app'::regrole AND a.privilege_type = 'CONNECT')
+), statement AS (
+    -- Als superuser verleent en intrekt de migratierol namens de eigenaar aimm_test.
+    SELECT 1 AS step, datname, format('REVOKE ALL ON DATABASE %I FROM %s CASCADE', datname,
+        CASE grantee WHEN 0 THEN 'PUBLIC' ELSE grantee::regrole::text END) AS sql
+    FROM current_acl
+    UNION ALL
+    SELECT 2, t.datname, format('GRANT %s ON DATABASE %I TO %s%s', s.privilege_type, t.datname,
+        s.grantee::regrole::text, CASE WHEN s.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END)
+    FROM target t, source_acl s
+    UNION ALL
+    SELECT 3, datname, format('ALTER DATABASE %I WITH ALLOW_CONNECTIONS true', datname)
+    FROM target
+)
+SELECT sql FROM statement ORDER BY datname, step, sql
+\gexec
+COMMIT;
 \pset tuples_only on
 SELECT 'Werkerdatabase ' || datname || ' aanwezig' FROM pg_database
 WHERE datname LIKE 'aimm\_test\_gw_' ORDER BY datname;

@@ -1416,7 +1416,8 @@ omgeving met dezelfde toolversies. Tests die PostgreSQL nodig hebben krijgen de 
 
 Tests met de marker `integration` draaien in de dienst `test` tegen de testdatabases van
 het eigen Compose-project, nooit tegen `aimm-dev`: zonder projectnaam of voor `aimm-dev`
-weigert de suite vóór databasecontact. Vanuit de worktree-root:
+stopt Compose al bij het laden (`docker/test-project/aimm-dev.env`), vóór het de db-dienst
+start, en weigert ook de suite zelf vóór databasecontact. Vanuit de worktree-root:
 
 ```sh
 docker compose run --build --rm test                                                 # parallel: vier werkers
@@ -1431,8 +1432,10 @@ fixture exact de toegewezen database en gebruiker `aimm_test`.
 
 Een nieuw databasevolume van een testproject krijgt de werkerdatabases van
 `docker/db-init.sh`. Op een bestaand volume maakt dit script alleen de ontbrekende aan, als
-migratierol en met eigenaar en rechten van `aimm_test`; rollen en data blijven staan en
-herhalen wijzigt niets. Het weigert voor `aimm-dev` of zonder projectnaam:
+migratierol en met eigenaar en effectieve rechten van `aimm_test` (zonder rechten voor
+`PUBLIC` en zonder `CONNECT` voor `aimm_app`); pas daarna is ze bereikbaar. Rollen en data
+blijven staan; herhalen, ook na een onderbroken aanroep, maakt het werk af en wijzigt
+verder niets. Het weigert voor `aimm-dev` of zonder projectnaam:
 
 ```sh
 docker compose up -d db

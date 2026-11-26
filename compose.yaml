@@ -162,6 +162,12 @@ services:
       dockerfile: docker/backend.Dockerfile
       target: test
     image: ${COMPOSE_PROJECT_NAME:?}-backend-test
+    # Projectgrens vóór de db-dienst: voor aimm-dev bestaat dit bestand en stopt Compose
+    # al bij het laden (docker/test-project/aimm-dev.env); een leeg project weigert
+    # ${COMPOSE_PROJECT_NAME:?}. Andere projecten hebben geen bestand.
+    env_file:
+      - path: docker/test-project/${COMPOSE_PROJECT_NAME:?}.env
+        required: false
     environment:
       TEST_DATABASE_URL: postgresql+psycopg://aimm_test:${AIMM_DB_TEST_PASSWORD:?}@db:5432/aimm_test
       # Projectgrens: de suite weigert vóór databasecontact voor aimm-dev of zonder naam.

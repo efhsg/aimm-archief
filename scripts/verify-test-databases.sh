@@ -6,10 +6,13 @@
 #   herstelmelding, en blijven alle werkerdatabases ongewijzigd; met vier kloppende
 #   werkerdatabases draaien vier werkers (de afwijkende databasenaam dekt
 #   backend/tests/test_testdatabases.py);
-# - scripts/test-databases.sh op een bestaand volume zonder aimm_test_gw2: maakt alleen
-#   die aan, met eigenaar en ACL van aimm_test; rollen, lidmaatschappen en proefrijen
-#   blijven gelijk; herhalen wijzigt niets;
-# - script en suite weigeren een nagebootst aimm-dev vóór databasecontact;
+# - scripts/test-databases.sh op een bestaand volume zonder aimm_test_gw2, waar aimm_app
+#   TEMPORARY maar geen CONNECT op aimm_test heeft: een onderbroken aanroep laat gw2
+#   onbereikbaar; de volgende maakt alleen gw2 af, met eigenaar en effectieve ACL van
+#   aimm_test (ook die TEMPORARY) zonder CONNECT voor aimm_app; rollen, lidmaatschappen
+#   en proefrijen blijven gelijk; herhalen wijzigt niets;
+# - script en suite weigeren een nagebootst aimm-dev vóór databasecontact; beide
+#   README-commando's stoppen al bij het laden, vóór Compose de db-dienst start;
 # - geen synthetisch wachtwoord in de uitvoer of dit log, ook niet bij verbindingsfouten.
 # Stopt bij de eerste afwijking (exit 1); log: artifacts/verify-test-databases-<UTC>.log.
 #
@@ -61,6 +64,9 @@ contents() {
 like_aimm_test() {
     printf '%s\n' $1 | grep -qE "^$2\|[0-9]+\|aimm_test\|\{aimm_test=CTc/aimm_test\}\|-1\$"
 }
+
+# Eigenaar, ACL en limiet van database $2 in snapshot $1 (zonder oid).
+acl_of() { printf '%s\n' $1 | grep "^$2|" | cut -d'|' -f3-; }
 
 proefrij() {
     db_in "$1" "CREATE TABLE IF NOT EXISTS public.proef (waarde text); INSERT INTO public.proef VALUES ('proefrij-$1')"
@@ -114,16 +120,34 @@ done
 begin "Terugval: één werkerdatabase ontbreekt"
 fallback "ontbrekende aimm_test_gw2"
 
-begin "Provisioningsscript: maakt alleen aimm_test_gw2, rollen en proefrijen blijven"
+begin "Geldige extra toekenning: aimm_app krijgt TEMPORARY, geen CONNECT, op aimm_test"
+db_in aimm "GRANT TEMPORARY ON DATABASE aimm_test TO aimm_app"
+databases_before=$(databases)
+
+begin "Onderbroken scriptaanroep: aimm_test_gw2 staat er, nog zonder rechten, onbereikbaar"
+# De eerste stap van het script; daarna valt de verbinding weg.
+db_in aimm "CREATE DATABASE aimm_test_gw2 OWNER aimm_test ALLOW_CONNECTIONS false"
+run dc exec -T db psql -X -U aimm_app -d aimm_test_gw2 -c "SELECT 1" &&
+    fail "aimm_app kan verbinden met de onderbroken aimm_test_gw2"
+expect "is not currently accepting connections"
+say "aimm_app kan niet verbinden met de onderbroken aimm_test_gw2"
+
+begin "Provisioningsscript: maakt alleen aimm_test_gw2 af, rollen en proefrijen blijven"
 existing="aimm_test aimm_test_gw0 aimm_test_gw1 aimm_test_gw3"
 contents_before=$(contents $existing)
 must sh scripts/test-databases.sh --env-file "$env_file"
 databases_first=$(databases)
-for database in aimm_test $workers; do
-    like_aimm_test "$databases_first" "$database" || fail "$database ontbreekt of wijkt af na het script"
-done
+[ "$(acl_of "$databases_first" aimm_test_gw2)" = "$(acl_of "$databases_first" aimm_test)" ] ||
+    fail "aimm_test_gw2 wijkt af van aimm_test: $(acl_of "$databases_first" aimm_test_gw2)"
+case $(acl_of "$databases_first" aimm_test_gw2) in
+    'aimm_test|{aimm_test=CTc/aimm_test,aimm_app=T/aimm_test}|-1') ;;
+    *) fail "aimm_test_gw2 mist eigenaar aimm_test of de TEMPORARY-toekenning" ;;
+esac
+db_in aimm "SELECT has_database_privilege('aimm_app', 'aimm_test_gw2', 'CONNECT') || ' ' || has_database_privilege('aimm_app', 'aimm_test_gw2', 'TEMPORARY') || ' ' || (SELECT datallowconn FROM pg_database WHERE datname = 'aimm_test_gw2')" >/dev/null
+[ "$(value)" = "false true true" ] || fail "aimm_test_gw2: CONNECT, TEMPORARY, bereikbaar voor aimm_app = $(value)"
+say "aimm_test_gw2: eigenaar en ACL gelijk aan aimm_test, TEMPORARY zonder CONNECT voor aimm_app, bereikbaar"
 for database in $existing; do
-    old=$(printf '%s\n' $databases_new | grep "^$database|")
+    old=$(printf '%s\n' $databases_before | grep "^$database|")
     new=$(printf '%s\n' $databases_first | grep "^$database|")
     [ "$old" = "$new" ] || fail "$database is gewijzigd door het script ($old -> $new)"
 done
@@ -169,6 +193,22 @@ expect "Geweigerd"
 
 begin "Nagebootst aimm-dev: de suite weigert vóór databasecontact (database gestopt)"
 must dc stop db
+# Een echt project aimm-dev raakt deze proef niet: DOCKER_HOST wijst naar een socket
+# zonder Engine. Zonder weigering zou Compose die eerst aanroepen (tegenproef hieronder).
+no_engine="unix://$fake_dir/geen-engine.sock"
+for args in "" "pytest -m integration -n 0 -p no:cacheprovider"; do
+    # shellcheck disable=SC2086 # de README-argumenten bewust gesplitst
+    run env DOCKER_HOST="$no_engine" docker compose -f "$root/compose.yaml" --project-directory "$root" \
+        --env-file "$fake_dir/aimm-dev.env" run --build --rm test $args &&
+        fail "Compose accepteerde project aimm-dev (run --build --rm test $args)"
+    expect "Geweigerd: integratietests alleen in een testomgeving, niet voor project aimm-dev"
+    expect_not "docker API"
+done
+run env DOCKER_HOST="$no_engine" docker compose -f "$root/compose.yaml" --project-directory "$root" \
+    --env-file "$env_file" run --build --rm test && fail "tegenproef: Compose draaide zonder Engine"
+expect "docker API"
+expect_not "Geweigerd"
+say "README-commando's: aimm-dev geweigerd bij het laden, zonder Engine-contact; het eigen project zoekt de Engine wel"
 for mode in auto 0; do
     run dc run --rm -T --no-deps -e AIMM_COMPOSE_PROJECT=aimm-dev test \
         pytest -m integration -n "$mode" -p no:cacheprovider tests/test_seed_integration.py &&
